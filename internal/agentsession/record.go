@@ -172,6 +172,7 @@ type Observed struct {
 	OpenCodePrompts      map[string]openCodePrompt `yaml:"opencode_prompts,omitempty"`
 	OpenCodeLastPromptAt time.Time                 `yaml:"opencode_last_prompt_at,omitempty"`
 	OpenCodeRuntime      *openCodeRuntime          `yaml:"opencode_runtime,omitempty"`
+	Compaction           *ObservedCompaction       `yaml:"compaction,omitempty"`
 
 	ID         string         `yaml:"id,omitempty"`
 	At         time.Time      `yaml:"at,omitempty"`
@@ -213,6 +214,17 @@ type Divergence struct {
 	Source string    `yaml:"source,omitempty"`
 	At     time.Time `yaml:"at"`
 	ReadAt time.Time `yaml:"read_at"`
+}
+
+// ObservedCompaction is the last native completion for a foreground
+// conversation in the observation's launch generation.
+type ObservedCompaction struct {
+	Session string    `yaml:"session"`
+	At      time.Time `yaml:"at"`
+}
+
+func (c ObservedCompaction) valid(format string) bool {
+	return agentprofile.ValidSessionID(format, c.Session) && !c.At.IsZero() && observe.StorableTime(c.At)
 }
 
 // Observation sources: which agent report last set a value. Records written
@@ -487,6 +499,9 @@ func (r *Record) Validate() error {
 		}
 		if o.State != nil && !o.State.valid() {
 			return errors.New("session record has an invalid observed state")
+		}
+		if o.Compaction != nil && !o.Compaction.valid(r.IDFormat) {
+			return errors.New("session record has invalid compaction evidence")
 		}
 		if len(o.OpenCodePrompts) > maxDeferredPrompts || r.IDFormat != agentprofile.SessionIDFormatOpenCode &&
 			(len(o.OpenCodePrompts) != 0 || !o.OpenCodeLastPromptAt.IsZero()) {

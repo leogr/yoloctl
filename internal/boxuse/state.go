@@ -34,11 +34,13 @@ type cursor struct {
 
 type activity struct {
 	Sequence     uint64 `json:"sequence"`
+	LastNonFocus uint64 `json:"last_non_focus"`
 	PeerRevision uint64 `json:"peer_revision"`
 	LastPeer     string `json:"last_peer,omitempty"`
 }
 
-type observation struct {
+// Observation is a managed view of the holder's visible screen and input.
+type Observation struct {
 	Revision  uint64      `json:"revision"`
 	Rows      int         `json:"rows"`
 	Cols      int         `json:"cols"`
@@ -64,7 +66,7 @@ type state struct {
 	mu              sync.Mutex
 	vt              *terminal.Terminal
 	session, client string
-	screen          observation
+	screen          Observation
 	changed         chan struct{}
 	lastChange      time.Time
 	ended           bool
@@ -149,9 +151,12 @@ func (s *state) apply(ctx context.Context, e session.ViewEvent) error {
 			// peer already seen. A new snapshot can seed that peer here.
 			activity = e.LastNonFocus
 		}
-		if activity != nil && activity.Source != "" && activity.Source != s.client {
-			next.Input.PeerRevision = activity.Sequence
-			next.Input.LastPeer = activity.Source
+		if activity != nil && activity.Source != "" {
+			next.Input.LastNonFocus = activity.Sequence
+			if activity.Source != s.client {
+				next.Input.PeerRevision = activity.Sequence
+				next.Input.LastPeer = activity.Source
+			}
 		}
 	}
 	next.Holding = s.vt.Holding()
@@ -206,7 +211,7 @@ func boundLines(lines []string) ([]string, bool) {
 	return out, false
 }
 
-func (s *state) observe(since uint64, previous observation) (observation, observation) {
+func (s *state) observe(since uint64, previous Observation) (Observation, Observation) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	full := s.screen

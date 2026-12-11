@@ -18,7 +18,7 @@ var kinds = []string{"free", "closable", "person", "busy"}
 // Outcomes a recipe's own stop may give; the engine adds the others
 // (unexpected_screen, partial, delivery_unknown, command_not_started,
 // invalid_recipe, no_running_session).
-var stopOutcomes = []string{"ok", "needs_human", "busy", "unsupported", "unconfirmed", "command_failed"}
+var stopOutcomes = []string{"ok", "needs_human", "busy", "unsupported", "unconfirmed", "command_failed", "no_change", "cancelled"}
 
 // Box metadata a recipe may read as ${box.NAME}.
 var boxFields = []string{"name", "space", "agent", "account", "state", "session", "workdir", "agent_version"}
@@ -140,7 +140,7 @@ func checkScreen(name string, sc Screen) error {
 	if !validIdent(name) {
 		return fmt.Errorf("screen name %q: use letters, digits and _", name)
 	}
-	if len(sc.Line) == 0 && len(sc.NotLine) == 0 && sc.CursorRow == "" && sc.CursorCol == nil && sc.After == nil {
+	if sc.Scope == nil && len(sc.Line) == 0 && len(sc.NotLine) == 0 && sc.CursorRow == "" && sc.CursorCol == nil && sc.After == nil {
 		return fmt.Errorf("screen %s has no condition", name)
 	}
 	if sc.Kind != "" && !slices.Contains(kinds, sc.Kind) {
@@ -155,8 +155,20 @@ func checkScreen(name string, sc Screen) error {
 		}
 	}
 	pats := append(append([]string{}, sc.Line...), sc.NotLine...)
+	if scope := sc.Scope; scope != nil {
+		if scope.Start == "" || scope.End == "" {
+			return fmt.Errorf("screen %s: scope needs start and end", name)
+		}
+		pats = append(pats, scope.Start, scope.End)
+	}
 	if sc.CursorRow != "" {
 		pats = append(pats, sc.CursorRow)
+	}
+	if sc.CursorBorder != "" {
+		if !sc.Prompt || sc.CursorRow == "" {
+			return fmt.Errorf("screen %s: cursor_border needs a prompt with cursor_row", name)
+		}
+		pats = append(pats, sc.CursorBorder)
 	}
 	if sc.After != nil {
 		pats = append(pats, sc.After.Label, sc.After.Pattern)
@@ -314,6 +326,11 @@ func collectVars(steps []Step, vars map[string]bool) {
 	for i := range steps {
 		s := &steps[i]
 		if s.Read != nil {
+			if s.Read.Clear != "" {
+				for _, field := range []string{"clear_wake", "cleared", "conversation", "listener"} {
+					vars[field] = true
+				}
+			}
 			for f := range s.Read.Fields {
 				vars[f] = true
 			}
@@ -353,7 +370,7 @@ func (c *checker) staticSteps(steps []Step) {
 		s := &steps[i]
 		line := c.r.Line(s)
 		n := 0
-		for _, set := range []bool{s.Wait != nil, s.If != nil, s.Repeat != nil, s.Key != nil, s.Type != nil, s.Submit != nil, s.Exec != nil, s.Read != nil, s.Set != nil, s.Stop != nil} {
+		for _, set := range []bool{s.Wait != nil, s.Restart != nil, s.If != nil, s.Repeat != nil, s.Key != nil, s.Type != nil, s.Submit != nil, s.Exec != nil, s.Read != nil, s.Set != nil, s.Stop != nil} {
 			if set {
 				n++
 			}
@@ -366,6 +383,10 @@ func (c *checker) staticSteps(steps []Step) {
 			c.fail(line, "then/else belong to if")
 		}
 		switch {
+		case s.Restart != nil:
+			if !s.Restart.NewSession {
+				c.fail(line, "restart requires new_session: true")
+			}
 		case s.Wait != nil:
 			w := s.Wait
 			if (len(w.For) == 0) == (w.Gone == "") {
@@ -450,19 +471,19 @@ func (c *checker) checkStop(line int, st Stop) {
 
 func (c *checker) checkCond(line int, cd Cond, guard bool) {
 	n := 0
-	for _, set := range []bool{cd.Screen != "", len(cd.ScreenIn) > 0, cd.Kind != "", cd.AnyKind != "", cd.PeerInput != "", cd.Box != nil, cd.Input != nil, cd.Var != nil, cd.Match != nil} {
+	for _, set := range []bool{cd.Screen != "", len(cd.ScreenIn) > 0, cd.Kind != "", cd.AnyKind != "", cd.PeerInput != "", cd.Box != nil, cd.Input != nil, cd.Var != nil, cd.Equal != nil, cd.Match != nil} {
 		if set {
 			n++
 		}
 	}
 	if n != 1 {
-		c.fail(line, "a test has exactly one of screen, screen_in, kind, any_kind, peer_input, box, input, var, match (found %d)", n)
+		c.fail(line, "a test has exactly one of screen, screen_in, kind, any_kind, peer_input, box, input, var, equal, match (found %d)", n)
 	}
 	if cd.While != "" && !guard {
 		c.fail(line, "while is for guards only")
 	}
 	if guard {
-		if cd.Box != nil || cd.Input != nil || cd.Var != nil || cd.Match != nil {
+		if cd.Box != nil || cd.Input != nil || cd.Var != nil || cd.Equal != nil || cd.Match != nil {
 			c.fail(line, "a guard tests the screen or peer input only")
 		}
 		if cd.While != "" && cd.While != "key" && cd.While != "wait" {
@@ -490,6 +511,14 @@ func (c *checker) checkCond(line int, cd Cond, guard bool) {
 	for k := range cd.Var {
 		c.checkVarName(line, k)
 	}
+	if cd.Equal != nil {
+		if len(cd.Equal) != 2 {
+			c.fail(line, "equal needs exactly two variable names")
+		}
+		for _, name := range cd.Equal {
+			c.checkVarName(line, name)
+		}
+	}
 	if m := cd.Match; m != nil {
 		c.checkVarName(line, m.Var)
 		if _, err := Pattern(m.Pattern, nil); err != nil {
@@ -500,31 +529,68 @@ func (c *checker) checkCond(line int, cd Cond, guard bool) {
 
 func (c *checker) checkRead(line int, rd *Read) {
 	n := 0
-	for _, set := range []bool{len(rd.On) > 0, rd.NewBlock != nil, rd.From != ""} {
+	for _, set := range []bool{len(rd.On) > 0, rd.NewBlock != nil || rd.Conversation != "", rd.From != "", rd.Clear != ""} {
 		if set {
 			n++
 		}
 	}
 	if n != 1 {
-		c.fail(line, "read has exactly one of on, new_block, from")
+		c.fail(line, "read has exactly one of on, new_block, from, conversation, clear")
+	}
+	if rd.ClearID != "" && rd.Clear == "" {
+		c.fail(line, "clear_id requires a clear read")
+	}
+	if rd.Clear != "" {
+		if rd.ClearID != "" && !c.vars[rd.ClearID] {
+			c.fail(line, "clear_id must name a captured field")
+		}
+		if !slices.Contains([]string{"capture", "fresh", "armed"}, rd.Clear) || len(rd.Fields) != 0 {
+			c.fail(line, "read clear takes capture, fresh or armed with no fields")
+		}
+		return
+	}
+	if rd.Conversation != "" {
+		if !slices.Contains([]string{"capture", "compacted", "unchanged"}, rd.Conversation) {
+			c.fail(line, "read conversation must be capture, compacted or unchanged")
+		}
+		if rd.NewBlock == nil {
+			if len(rd.Fields) != 0 {
+				c.fail(line, "read conversation takes no fields without a new_block")
+			}
+			return
+		}
+		if rd.Conversation != "compacted" || len(rd.Fields) == 0 {
+			c.fail(line, "a conversation read can match a new_block only while waiting for compaction and with fields to read")
+		}
 	}
 	if rd.From != "" && rd.From != "exec" && rd.From != "exec_stderr" {
 		c.fail(line, "read from %q must be exec or exec_stderr", rd.From)
 	}
 	if nb := rd.NewBlock; nb != nil {
-		if nb.AfterCommand == "" || nb.Start == "" || nb.End == "" {
-			c.fail(line, "new_block needs after_command, start and end")
+		if nb.AfterCommand == "" || nb.Start == "" {
+			c.fail(line, "new_block needs after_command and start")
+		}
+		if nb.Standalone {
+			if nb.End != "" || len(nb.ClippedPrefix) > 0 {
+				c.fail(line, "a standalone new_block takes no end or clipped_prefix")
+			}
+		} else if nb.End == "" {
+			c.fail(line, "a multiline new_block needs end")
 		}
 		if slices.Contains(nb.ClippedPrefix, "") {
 			c.fail(line, "new_block clipped_prefix has an empty pattern")
 		}
-		for _, p := range slices.Concat([]string{nb.Start, nb.End}, nb.ClippedPrefix) {
+		patterns := slices.Concat([]string{nb.Start}, nb.ClippedPrefix)
+		if nb.End != "" {
+			patterns = append(patterns, nb.End)
+		}
+		for _, p := range patterns {
 			if _, err := Pattern(p, nil); err != nil {
 				c.fail(line, "%v", err)
 			}
 		}
 	}
-	if len(rd.Fields) == 0 {
+	if len(rd.Fields) == 0 && (rd.NewBlock == nil || !rd.NewBlock.Standalone) {
 		c.fail(line, "read fields is empty")
 	}
 	for name, f := range rd.Fields {
@@ -895,6 +961,8 @@ func (c *checker) agentStep(s *Step, typed bool) (bool, flow) {
 		f.cont.Texts[text]++
 		f.cont.keys++
 		typed = true
+	case s.Submit != nil && s.Submit.Clear != "" && !slices.Contains([]string{"switch", "arm"}, s.Submit.Clear):
+		c.fail(line, "submit clear takes switch or arm")
 	case s.Submit != nil:
 		if !typed {
 			c.refuse(line, "submit with no type before it: Enter only on the text this run typed")
@@ -902,6 +970,9 @@ func (c *checker) agentStep(s *Step, typed bool) (bool, flow) {
 		f.cont.Enters++
 		f.cont.keys++
 		typed = false
+	case s.Restart != nil:
+		f.cont.Commands[clearRestartCommand]++
+		f.cont.commands++
 	case s.Exec != nil:
 		f.cont.Commands[CommandLine(s.Exec.Run)]++
 		f.cont.commands++

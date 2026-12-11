@@ -52,5 +52,5 @@ stopped container must start before that update. [9](#source-9) [10](#source-10)
 10. <a id="source-10"></a> [Inspect selection](../../cmd/yoloctl/agentbox_inspect.go#L145-L172) — source, version and refresh remedy.
 11. <a id="source-11"></a> [Ordinary applier](../../internal/agentbox/live.go#L430-L436) — seed after an exact allocation.
 12. <a id="source-12"></a> [Release fixture](../../internal/controller/agy_capture_test.go#L13-L52) — version available before work is queued.
-13. <a id="source-13"></a> [Pinned holder start](../../cmd/yoloctl/session_client.go#L638-L670).
+13. <a id="source-13"></a> [Pinned holder start](../../cmd/yoloctl/session_client.go#L639-L671).
 14. <a id="source-14"></a> [Holder fixture](../../cmd/yoloctl/agy_models_test.go#L20-L96) — one selection on fresh start and no new selection on reattach.

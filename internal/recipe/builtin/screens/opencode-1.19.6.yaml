@@ -1,0 +1,21 @@
+version: 1
+description: OpenCode 1.19.6 session composer from the managed PTY replay
+screens:
+  dialog:
+    line: '(?i)^\s*(permission required|permission request|select a model|connect a provider)\b'
+    kind: person
+  prompt_draft:
+    cursor_row: '^  ┃  \S'
+    cursor_col: {min: 6}
+    kind: person
+    prompt: true
+  working:
+    line: '(?i)\besc\s+(again to\s+)?interrupt\b'
+    kind: busy
+  prompt_empty:
+    line: '(?i)\bctrl\+p\s+commands\b'
+    not_line: '(?i)\besc\s+(again to\s+)?interrupt\b'
+    cursor_row: '^  ┃$'
+    cursor_col: 5
+    kind: free
+    prompt: true

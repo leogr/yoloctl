@@ -4,37 +4,27 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+
+	"github.com/leogr/yoloctl/internal/boxuse"
 )
 
-// screenReply is a box use reply with its screen, as far as a run reads it.
 type screenReply struct {
-	Type   string `json:"type"`
-	Screen *struct {
-		Revision uint64 `json:"revision"`
-		Rows     int    `json:"rows"`
-		Cols     int    `json:"cols"`
-		Holding  bool   `json:"holding"`
-		Input    struct {
-			PeerRevision uint64 `json:"peer_revision"`
-		} `json:"input"`
-		StartRow  int  `json:"start_row"`
-		Truncated bool `json:"truncated"`
-		Cursor    struct {
-			Row int `json:"row"`
-			Col int `json:"col"`
-		} `json:"cursor"`
-		Full  bool     `json:"full"`
-		Lines []string `json:"lines"`
-	} `json:"screen"`
+	Type   string              `json:"type"`
+	Screen *boxuse.Observation `json:"screen"`
 }
 
 func (r screenReply) frame() (Frame, bool) {
-	s := r.Screen
-	if s == nil || !s.Full {
+	if r.Screen == nil || !r.Screen.Full {
 		return Frame{}, false
 	}
+	return ObservationFrame(*r.Screen), true
+}
+
+// ObservationFrame uses the same visible rows and input in live and saved views.
+func ObservationFrame(s boxuse.Observation) Frame {
 	return Frame{Revision: s.Revision, Lines: s.Lines, Rows: s.Rows, Cols: s.Cols, StartRow: s.StartRow, Truncated: s.Truncated,
-		CursorRow: s.Cursor.Row, CursorCol: s.Cursor.Col, PeerRevision: s.Input.PeerRevision, Holding: s.Holding}, true
+		CursorRow: s.Cursor.Row, CursorCol: s.Cursor.Col, PeerRevision: s.Input.PeerRevision, Holding: s.Holding,
+		LastNonFocus: s.Input.LastNonFocus}
 }
 
 // ScreenFrame decodes one box use reply carrying a full screen; ok is false

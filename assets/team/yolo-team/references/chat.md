@@ -45,6 +45,14 @@ keeps it from coming back. After changing models in the picker, send one
 normal prompt in this conversation. The next chat delivery uses its saved
 model.
 
+Before running `yoloctl recipe run clear BOX`, check the recipe with
+`yoloctl recipe check clear`. On tracked agents it interrupts the box's
+processes and forwards. If it reports `cleared=true` without an armed
+listener, resolve the reported remedy from the new conversation. For agy,
+use one native daemon task with `airc wait space --deliver --wake MODE`,
+using the selected wake mode. In Pi, inspect any pending delivery before
+re-arming with `/airc-listen`.
+
 After reconnect, listen for new messages as usual. On a supporting room,
 AIRC can deliver one catch-up notice for retained channel activity. It may
 report incomplete history and it excludes DMs. A quiet reconnect can have

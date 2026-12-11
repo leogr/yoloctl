@@ -15,7 +15,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/chatui"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/recipe"
 	"github.com/spf13/cobra"
@@ -43,8 +46,8 @@ ${box.session}, ${box.workdir} and ${box.agent_version}.
 Operators run recipes in their current space, using the same controller checks
 as box use. The caller reads recipe names and --file paths locally.
 
-A recipe never starts a box: a box that is not running gets the command to
-start it. It may run commands in the box (box exec) with your authority,
+A box that is not running gets the command to start it. The built-in Clear
+recipe replaces a tracked runtime and interrupts its forwards. It may run commands in the box (box exec) with your authority,
 exactly as yoloctl box exec would, so a command can change the box's files;
 recipe check lists every command it can run. A command's output is never printed, only the outputs
 the recipe declares. The exit status is 0 only for outcome=ok.
@@ -130,7 +133,13 @@ says so (outcome=unconfirmed) and never runs it again.`,
 			if _, ok := ctx.Deadline(); !ok && !hasTerminal(cmd) {
 				failSafe = recipeWaitFailSafe
 			}
-			var term recipe.Terminal
+			runCtx := ctx
+			var term *boxUseTerminal
+			defer func() {
+				if term != nil {
+					_ = term.close(runCtx)
+				}
+			}()
 			if recipe.NeedsScreen(r, fields["agent"]) {
 				// Before the first step: attach to exactly the launch read, or
 				// end the run having sent nothing. Never a start.
@@ -141,17 +150,45 @@ says so (outcome=unconfirmed) and never runs it again.`,
 				if err != nil {
 					return printRecipeResult(cmd, it, recipeAttachResult(ctx, err), r.Outputs, asJSON)
 				}
-				defer func() { _ = t.close(ctx) }()
 				term = t
 			}
-			boxContext := recipe.Box{Fields: fields, Terminal: term, Exec: func(ctx context.Context, argv []string) (recipe.ExecResult, error) {
+			boxContext := recipe.Box{Fields: fields, Exec: func(ctx context.Context, argv []string) (recipe.ExecResult, error) {
 				if failSafe > 0 {
 					var cancel context.CancelFunc
 					ctx, cancel = context.WithTimeout(ctx, failSafe)
 					defer cancel()
 				}
 				return recipeExec(ctx, target, box, argv)
+			}, Conversation: func(ctx context.Context) (recipe.ConversationEvidence, error) {
+				return readRecipeConversation(ctx, target, box, runtime)
+			}, Clear: func(ctx context.Context, foreground string) (recipe.ClearEvidence, error) {
+				return readRecipeClear(ctx, target, box, runtime, foreground)
 			}}
+			if term != nil {
+				boxContext.Terminal = term
+			}
+			if it.Source == recipe.SourceBuiltin && it.Name == "clear" {
+				boxContext.RestartClear = func(ctx context.Context, proof recipe.ClearRestartProof) (recipe.Terminal, error) {
+					if term == nil {
+						return nil, errors.New("the Clear recipe lost the attachment before attempting a restart")
+					}
+					old := term
+					term = nil
+					if err := old.close(ctx); err != nil {
+						return nil, fmt.Errorf("detach the old holder before restart: %w", err)
+					}
+					next, err := restartRecipeBox(ctx, target, box, runtime, proof)
+					if err != nil {
+						return nil, err
+					}
+					term, err = startBoxUseTerminal(runCtx, target, box, next.Launch, failSafe)
+					if err != nil {
+						return nil, fmt.Errorf("inspect the new holder after restart: %w", err)
+					}
+					runtime = next
+					return term, nil
+				}
+			}
 			run := &recipe.Run{Recipe: r, Name: it.Name, Inputs: resolved, Box: boxContext, ScreenWaitFailSafe: failSafe}
 			return printRecipeResult(cmd, it, run.Execute(ctx), r.Outputs, asJSON)
 		},
@@ -166,8 +203,8 @@ says so (outcome=unconfirmed) and never runs it again.`,
 }
 
 // recipeSessionPrecheck decides, from the inventory alone, whether a run
-// that needs the box's session can attach: only to a launch the inventory
-// proves running. A confirmed stopped session gets the attach command (which
+// that needs the box's session can attach: only to a launch or Pi holder
+// the inventory proves running. A confirmed stopped session gets the attach command (which
 // starts it) as its remedy; a running one the inventory cannot tie to a
 // tracked launch is reported as unverifiable, with no start hint.
 func recipeSessionPrecheck(target controllerTarget, box, agent string, rt recipeRuntime) (recipe.Result, bool) {
@@ -243,66 +280,127 @@ type recipeRuntime struct {
 	// running launch it proves (zero when it proves none).
 	Session boxstate.SessionState
 	Launch  recipeLaunch
+	BoxID   string
 }
 
-func recipeBoxFields(ctx context.Context, target controllerTarget, box string) (map[string]string, recipeRuntime, error) {
+func readRecipeBox(ctx context.Context, target controllerTarget, box string, conversation bool) (controllerBoxView, error) {
 	var out bytes.Buffer
 	var errOut bytes.Buffer
-	none := recipeRuntime{}
-	req := controller.Request{ID: rand.Text(), Method: "box.inventory", Space: target.Space, Dash: -1}
+	req := controller.Request{ID: rand.Text(), Method: "box.inventory", Space: target.Space, Args: []string{box}, Dash: -1}
+	if conversation {
+		req.Flags = map[string][]string{"recipe-conversation": {"true"}}
+	}
 	if err := target.Call(ctx, req, controller.ClientIO{In: strings.NewReader(""), Out: &out, Err: &errOut}); err != nil {
 		if line := capturedLastLine(errOut.Bytes()); line != "" {
-			return nil, none, fmt.Errorf("read box %s: %s", box, line)
+			return controllerBoxView{}, fmt.Errorf("read box %s: %s", box, line)
 		}
-		return nil, none, fmt.Errorf("read box %s: %w", box, err)
+		return controllerBoxView{}, fmt.Errorf("read box %s: %w", box, err)
 	}
 	var views []controllerBoxView
 	if err := json.Unmarshal(out.Bytes(), &views); err != nil {
-		return nil, none, fmt.Errorf("read box %s: %w", box, err)
+		return controllerBoxView{}, fmt.Errorf("read box %s: %w", box, err)
 	}
 	for _, v := range views {
-		if v.State.Name != box {
-			continue
+		if v.State.Name == box && v.State.Declaration == boxstate.DeclarationDeclared && v.Config != nil {
+			return v, nil
 		}
-		if v.State.Declaration != boxstate.DeclarationDeclared || v.Config == nil {
-			return nil, none, missingBox(target.Space, box)
-		}
-		agent := v.Config.Agent
-		if agent == "" {
-			agent = "none"
-		}
-		fields := map[string]string{
-			"name":    box,
-			"space":   target.Space,
-			"agent":   agent,
-			"account": v.Config.Account,
-			"state":   string(v.State.Runtime),
-			"session": string(v.State.Session.State),
-			"workdir": v.Config.Workdir.ContainerPath(),
-		}
-		fields["agent_version"] = recipe.Unavailable
-		if c := v.State.Conversation; c != nil && c.Observed != nil && c.Observed.Version != nil {
-			fields["agent_version"] = c.Observed.Version.Value
-		}
-		// The resolver's own words: each reason's message, else its code.
-		var details []string
-		if v.State.RuntimeText != "" {
-			details = append(details, v.State.RuntimeText)
-		}
-		for _, r := range v.State.Reasons {
-			if r.Message != "" {
-				details = append(details, r.Message)
-			} else {
-				details = append(details, string(r.Code))
-			}
-		}
-		rt := recipeRuntime{State: v.State.Runtime, Detail: strings.Join(details, "; "), Session: v.State.Session.State}
-		if l := verifiedLaunch(v); l.Holder != "" {
-			rt.Launch = recipeLaunch{Generation: l.Generation, Holder: l.Holder}
-		}
-		return fields, rt, nil
 	}
-	return nil, none, missingBox(target.Space, box)
+	return controllerBoxView{}, missingBox(target.Space, box)
+}
+
+func recipeBoxFields(ctx context.Context, target controllerTarget, box string) (map[string]string, recipeRuntime, error) {
+	v, err := readRecipeBox(ctx, target, box, false)
+	if err != nil {
+		return nil, recipeRuntime{}, err
+	}
+	agent := v.Config.Agent
+	if agent == "" {
+		agent = "none"
+	}
+	fields := map[string]string{
+		"name": box, "space": target.Space, "agent": agent, "account": v.Config.Account,
+		"state": string(v.State.Runtime), "session": string(v.State.Session.State),
+		"workdir": v.Config.Workdir.ContainerPath(), "agent_version": recipe.Unavailable,
+	}
+	if c := v.State.Conversation; c != nil && c.Observed != nil && c.Observed.Version != nil {
+		fields["agent_version"] = c.Observed.Version.Value
+	}
+	// The resolver's own words: each reason's message, else its code.
+	var details []string
+	if v.State.RuntimeText != "" {
+		details = append(details, v.State.RuntimeText)
+	}
+	for _, r := range v.State.Reasons {
+		if r.Message != "" {
+			details = append(details, r.Message)
+		} else {
+			details = append(details, string(r.Code))
+		}
+	}
+	rt := recipeRuntime{State: v.State.Runtime, Detail: strings.Join(details, "; "), Session: v.State.Session.State,
+		Launch: recipeBoxLaunch(v), BoxID: v.Config.ID}
+	return fields, rt, nil
+}
+
+func verifiedRecipeLaunch(v controllerBoxView) chatui.LaunchIdentity {
+	return verifiedLaunchWithNote(v, recipeLaunchNote(v))
+}
+
+// recipeLaunchNote permits the first-prompt note when reading or attaching
+// to the fresh OpenCode holder. The proof still checks its generation and marker.
+func recipeLaunchNote(v controllerBoxView) string {
+	if c := v.State.Conversation; v.Config != nil && v.Config.ID != "" && agentprofile.BuiltinRecipeAdapter(v.Config.Agent) == agentprofile.RecipeRoutedRoot && c.AwaitingOpenCodePrompt() {
+		return c.Note
+	}
+	return ""
+}
+
+func recipeBoxLaunch(v controllerBoxView) recipeLaunch {
+	if l := verifiedRecipeLaunch(v); l.Holder != "" {
+		return recipeLaunch{Generation: l.Generation, Holder: l.Holder}
+	}
+	return existingPiRecipeLaunch(v.State, v.Config)
+}
+
+func readRecipeConversation(ctx context.Context, target controllerTarget, box string, expected recipeRuntime) (recipe.ConversationEvidence, error) {
+	v, err := readRecipeBox(ctx, target, box, true)
+	if err != nil {
+		return recipe.ConversationEvidence{}, err
+	}
+	if v.Config.ID != expected.BoxID || expected.Launch.Holder == "" || recipeBoxLaunch(v) != expected.Launch {
+		return recipe.ConversationEvidence{}, errors.New("the box or holder changed during the recipe")
+	}
+	if expected.Launch.Declaration != "" {
+		if v.PiRecipe == nil {
+			return recipe.ConversationEvidence{}, errors.New("the running Pi holder has no conversation report; check its current session in box attach")
+		}
+		return recipe.ConversationEvidence{ID: v.PiRecipe.Session, CompactedAt: v.PiRecipe.CompactedAt, ReadAt: v.RecipeReadAt}, nil
+	}
+	c := v.State.Conversation
+	if c == nil || c.Observed == nil || c.Observed.Generation != expected.Launch.Generation ||
+		c.Observed.Live != "current" || c.Observed.Health != string(observe.HealthOK) {
+		return recipe.ConversationEvidence{}, errors.New("the agent's foreground conversation is unavailable")
+	}
+	evidence := recipe.ConversationEvidence{ReadAt: v.RecipeReadAt}
+	adapter := agentprofile.BuiltinRecipeAdapter(v.Config.Agent)
+	if adapter == agentprofile.RecipeRoutedRoot {
+		evidence.ID = c.Observed.OpenCodeRoot
+	} else if c.Current != nil && c.Current.Generation == expected.Launch.Generation {
+		evidence.ID = c.Current.ID
+	}
+	if evidence.ID == "" {
+		return recipe.ConversationEvidence{}, errors.New("the agent did not verify its foreground conversation")
+	}
+	if adapter == agentprofile.RecipeNativeWait {
+		evidence.State = "unknown"
+		if c.Observed.State != nil {
+			evidence.State = c.Observed.State.Kind
+		}
+	}
+	if compact := c.Observed.Compaction; compact != nil && compact.Session == evidence.ID {
+		evidence.CompactedAt = compact.At
+	}
+	return evidence, nil
 }
 
 // hasTerminal reports a person who can press Ctrl+C: a terminal on standard

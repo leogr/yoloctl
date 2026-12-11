@@ -15,6 +15,33 @@ import (
 	"github.com/leogr/yoloctl/internal/session"
 )
 
+// ReadScreen reads one canonical snapshot from the exact holder. It sends
+// neither terminal input nor geometry updates.
+func ReadScreen(ctx context.Context, transport io.ReadWriteCloser, holder string) (Observation, error) {
+	if holder == "" {
+		_ = transport.Close()
+		return Observation{}, errors.New("box-use: the requested snapshot requires a holder identity")
+	}
+	s := newState()
+	defer s.close()
+	var screen Observation
+	received := errors.New("box-use: requested snapshot received")
+	err := session.Attach(ctx, transport, session.AttachIO{Expect: holder, OnEvent: func(e session.ViewEvent) error {
+		if err := s.apply(ctx, e); err != nil {
+			return err
+		}
+		screen, _ = s.observe(0, Observation{})
+		return received
+	}})
+	if err == nil {
+		return Observation{}, errors.New("box-use: holder ended before the requested snapshot")
+	}
+	if !errors.Is(err, received) {
+		return Observation{}, err
+	}
+	return screen, ctx.Err()
+}
+
 type request struct {
 	ID        string   `json:"id"`
 	Op        string   `json:"op"`
@@ -34,7 +61,7 @@ type response struct {
 	Version  int          `json:"version,omitempty"`
 	Session  string       `json:"session,omitempty"`
 	Client   string       `json:"client,omitempty"`
-	Screen   *observation `json:"screen,omitempty"`
+	Screen   *Observation `json:"screen,omitempty"`
 	TimedOut bool         `json:"timed_out,omitempty"`
 	History  *history     `json:"history,omitempty"`
 	Error    string       `json:"error,omitempty"`
@@ -227,10 +254,10 @@ func Run(parent context.Context, transport io.ReadWriteCloser, input io.Reader, 
 			}
 		}
 	}()
-	var previous observation
+	var previous Observation
 	var submitted uint64
 	finish := func() error {
-		view, _ := s.observe(0, observation{})
+		view, _ := s.observe(0, Observation{})
 		result := response{Type: "exit", Screen: &view}
 		status := 0
 		var exit *session.ExitError
@@ -286,7 +313,7 @@ func Run(parent context.Context, transport io.ReadWriteCloser, input io.Reader, 
 						result.TimedOut, err = s.wait(ctx, r.Since, time.Duration(timeout)*time.Millisecond, time.Duration(settle)*time.Millisecond)
 					}
 					if err == nil {
-						var view observation
+						var view Observation
 						view, previous = s.observe(r.Since, previous)
 						result.Screen = &view
 					}

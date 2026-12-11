@@ -13,6 +13,45 @@ import (
 	"github.com/leogr/yoloctl/internal/strictyaml"
 )
 
+func TestOpenCodeCompactionEvidenceUsesTheForegroundRoot(t *testing.T) {
+	const root = "ses_0123456789abCdEf0123456789"
+	const other = "ses_1123456789abCdEf0123456789"
+	const gen = uint64(7)
+	now := time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)
+	r := Record{
+		IDFormat: agentprofile.SessionIDFormatOpenCode, Launch: &Launch{Generation: gen},
+		Current: &Current{ID: root, Generation: gen},
+	}
+	r.Apply(observe.Result{
+		Cursor: observe.Cursor{Generation: gen, K: 1, Offset: 50},
+		Observations: []observe.Observation{
+			{Event: observe.OpenCodeRuntime, SessionID: other, PID: 1, OpenCodeSample: 1, OpenCodeRouteVerified: true, Generation: gen, K: 1, Offset: 10, AgentTS: now},
+			{Event: observe.OpenCodeCompacted, SessionID: other, Generation: gen - 1, K: 1, Offset: 20, AgentTS: now.Add(time.Second)},
+			{Event: observe.OpenCodeCompacted, SessionID: other, Generation: gen, K: 1, Offset: 30, AgentTS: now},
+			{Event: observe.OpenCodeCompacted, SessionID: root, Generation: gen, K: 1, Offset: 40, AgentTS: now.Add(time.Second)},
+			{Event: observe.OpenCodeCompacted, SessionID: other, Generation: gen, K: 1, Offset: 50, AgentTS: now.Add(time.Second), Subagent: true},
+		},
+	}, Fold{})
+	view := observedView(r.Observed)
+	got := view.Compaction
+	if got == nil || got.Session != other || !got.At.Equal(now) || r.Current.ID != root {
+		t.Fatalf("compaction: %+v", got)
+	}
+	if view.OpenCodeRoot != other {
+		t.Fatalf("foreground root = %q after a switch with no prompt", view.OpenCodeRoot)
+	}
+	r.Apply(observe.Result{
+		Cursor: observe.Cursor{Generation: gen, K: 1, Offset: 70},
+		Observations: []observe.Observation{
+			{Event: observe.OpenCodeRuntime, PID: 1, OpenCodeSample: 3, OpenCodeRouteVerified: true, Generation: gen, K: 1, Offset: 60, AgentTS: now.Add(time.Second)},
+			{Event: observe.OpenCodeRuntime, SessionID: other, PID: 1, OpenCodeSample: 2, OpenCodeRouteVerified: true, Generation: gen, K: 1, Offset: 70, AgentTS: now},
+		},
+	}, Fold{})
+	if got := observedView(r.Observed).OpenCodeRoot; got != "" {
+		t.Fatalf("leaving the selected root kept stale proof %q", got)
+	}
+}
+
 func TestOpenCodeLearnsAndResumesByExactID(t *testing.T) {
 	profile, err := agentprofile.Lookup("opencode")
 	if err != nil {

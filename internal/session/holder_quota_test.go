@@ -62,7 +62,7 @@ func TestQuotaAfterTerminalFocus(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
-			attach, attachPeer, output, input := session.QuotaHolderFixture(t, start.Rows, start.Cols)
+			attach, attachPeer, output, input, _ := session.QuotaHolderFixture(t, start.Rows, start.Cols)
 			view, own := attach()
 			peer := attachPeer()
 			output(quotaTestScreen(start))
@@ -148,7 +148,7 @@ func TestBoxUseFirstScreenAfterFocus(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
-			attach, attachPeer, _, received := session.QuotaHolderFixture(t, 24, 80)
+			attach, attachPeer, _, received, marker := session.QuotaHolderFixture(t, 24, 80)
 			open := func() *quotaStream {
 				view, _ := attach()
 				return startQuotaStream(t, ctx, view, io.Discard)
@@ -175,7 +175,7 @@ func TestBoxUseFirstScreenAfterFocus(t *testing.T) {
 			before := observeQuotaInput(t, observer, uint64(len(tt.beforeFocus)))
 			send(focusing, tt.focus)
 			want := before.Input
-			if want.PeerRevision != tt.wantPeer || (want.LastPeer != "") != (tt.wantPeer != 0) {
+			if want.PeerRevision != tt.wantPeer || want.LastNonFocus != tt.wantPeer || (want.LastPeer != "") != (tt.wantPeer != 0) {
 				t.Fatalf("input before focus: %+v, want peer revision %d", want, tt.wantPeer)
 			}
 			want.Sequence += uint64(len(tt.focus))
@@ -183,6 +183,15 @@ func TestBoxUseFirstScreenAfterFocus(t *testing.T) {
 			fresh := observeQuotaInput(t, open(), 0)
 			if current.Input != want || fresh.Input != want {
 				t.Fatalf("continued input %+v, fresh input %+v, want %+v", current.Input, fresh.Input, want)
+			}
+			view, _ := attach()
+			screen, err := boxuse.ReadScreen(ctx, view, marker)
+			if err != nil || screen.Input.LastNonFocus != want.LastNonFocus || screen.Input.Sequence != want.Sequence {
+				t.Fatalf("exact snapshot input %+v, want %+v, err %v", screen.Input, want, err)
+			}
+			view, _ = attach()
+			if _, err := boxuse.ReadScreen(ctx, view, "replaced-holder"); err == nil {
+				t.Fatal("snapshot admitted a different holder")
 			}
 		})
 	}
@@ -192,6 +201,7 @@ type quotaObservation struct {
 	Revision uint64
 	Input    struct {
 		Sequence     uint64
+		LastNonFocus uint64 `json:"last_non_focus"`
 		PeerRevision uint64 `json:"peer_revision"`
 		LastPeer     string `json:"last_peer"`
 	}

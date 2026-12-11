@@ -11,15 +11,16 @@ import (
 const (
 	OpenCodeCandidate  = "opencode_candidate"
 	OpenCodeForeground = "opencode_foreground"
+	OpenCodeCompacted  = "opencode_compacted"
 )
 
 func IsOpenCodePromptEvent(event string) bool {
 	return event == OpenCodeCandidate || event == OpenCodeForeground
 }
 
-// A prompt line contains IDs and the native creation time. An empty session
-// ID represents an imported ID which cannot be stored or used for resume.
-func parseOpenCodePrompt(line []byte, gen, k uint64, end int64, readAt time.Time) (Observation, bool) {
+// A prompt can have an empty session ID for an imported ID. A compaction
+// must name its native session and carries no prompt ID.
+func parseOpenCodeEvidence(line []byte, gen, k uint64, end int64, readAt time.Time) (Observation, bool) {
 	var w struct {
 		Version   int     `json:"v"`
 		Event     string  `json:"event"`
@@ -37,8 +38,15 @@ func parseOpenCodePrompt(line []byte, gen, k uint64, end int64, readAt time.Time
 	at, err := time.Parse(time.RFC3339Nano, w.Time)
 	const format = agentprofile.SessionIDFormatOpenCode
 	if err != nil || at.IsZero() || len(w.Time) > 40 || w.Version != 1 || w.PID < 1 ||
-		w.Duration < 0 || w.Duration > 60_000 || !agentprofile.ValidPromptID(format, w.PromptID) ||
-		w.SessionID != "" && !agentprofile.ValidSessionID(format, w.SessionID) {
+		w.Duration < 0 || w.Duration > 60_000 {
+		return Observation{}, false
+	}
+	validSession := agentprofile.ValidSessionID(format, w.SessionID)
+	if w.Event == OpenCodeCompacted {
+		if !validSession || w.PromptID != "" {
+			return Observation{}, false
+		}
+	} else if !agentprofile.ValidPromptID(format, w.PromptID) || w.SessionID != "" && !validSession {
 		return Observation{}, false
 	}
 	return Observation{

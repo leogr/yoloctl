@@ -1,5 +1,5 @@
-//! OpenCode prompt evidence and foreground observations share the existing
-//! generation writer. Only the prompt events carry a prompt ID.
+//! OpenCode prompt, compaction and foreground evidence share the generation
+//! writer. Only the prompt events carry a prompt ID.
 
 use crate::payload::{count, error_code, printable};
 use crate::writer::{self, Line};
@@ -26,11 +26,15 @@ fn opencode_id(s: &str, prefix: &str) -> bool {
 }
 
 const RUNTIME_EVENT: &str = "opencode_runtime";
+const COMPACTION_EVENT: &str = "opencode_compacted";
 const RUNTIME_KEYS: &[&str] = &[
     "event",
     "session_id",
     "created",
     "sample",
+    "route_verified",
+    "route_home",
+    "directory",
     "model",
     "model_source",
     "effort",
@@ -68,14 +72,46 @@ fn record(payload: &Map<String, Value>, pid: i64) -> Option<Line> {
     );
     let mut out = writer::line(event, pid, &ts);
     if event == RUNTIME_EVENT {
-        if !opencode_id(session, "ses_")
-            || payload.keys().any(|k| !RUNTIME_KEYS.contains(&k.as_str()))
-        {
+        if payload.keys().any(|k| !RUNTIME_KEYS.contains(&k.as_str())) {
             return None;
         }
         let sample = payload.get("sample")?.as_u64().filter(|&n| n > 0)?;
         out.insert("sample".into(), sample.into());
-        runtime_values(payload, &mut out);
+        let route_verified = payload.get("route_verified").and_then(Value::as_bool) == Some(true);
+        if route_verified {
+            out.insert("route_verified".into(), true.into());
+        }
+        if session.is_empty() {
+            // The TUI left its verified root. Keep the ordering fields only.
+            let home = payload.get("route_home").and_then(Value::as_bool) == Some(true);
+            if !route_verified
+                || payload.len() != if home { 6 } else { 5 }
+                || payload.contains_key("directory")
+            {
+                return None;
+            }
+            if home {
+                out.insert("route_home".into(), true.into());
+            }
+        } else {
+            if !opencode_id(session, "ses_") {
+                return None;
+            }
+            if let Some(dir) = payload
+                .get("directory")
+                .and_then(Value::as_str)
+                .filter(|s| {
+                    s.starts_with('/') && s.len() <= 2048 && !s.chars().any(char::is_control)
+                })
+            {
+                out.insert("directory".into(), dir.into());
+            }
+            runtime_values(payload, &mut out);
+        }
+    } else if event == COMPACTION_EVENT {
+        if payload.len() != 3 || !opencode_id(session, "ses_") {
+            return None;
+        }
     } else {
         if !EVENTS.contains(&event)
             || !payload.keys().map(String::as_str).eq(KEYS.iter().copied())
@@ -144,6 +180,38 @@ fn runtime_values(payload: &Map<String, Value>, out: &mut Line) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compaction_carries_only_the_native_session() {
+        let payload = serde_json::json!({
+            "event": COMPACTION_EVENT,
+            "session_id": "ses_0123456789abAbCdEfGhIjKlMn",
+            "created": 1796947200000_u64,
+        });
+        let mut fields = payload.as_object().unwrap().clone();
+        let line = record(&fields, 9).unwrap();
+        assert_eq!(line["session_id"], fields["session_id"]);
+        assert!(!line.contains_key("prompt_id"));
+        fields.insert("prompt_id".into(), "msg_0123456789abAbCdEfGhIjKlMn".into());
+        assert!(record(&fields, 9).is_none());
+    }
+
+    #[test]
+    fn no_route_keeps_only_the_native_ordering_stamp() {
+        let payload = serde_json::json!({
+            "event": RUNTIME_EVENT,
+            "session_id": "",
+            "created": 1796947200000_u64,
+            "sample": 4,
+            "route_verified": true,
+        });
+        let mut fields = payload.as_object().unwrap().clone();
+        let line = record(&fields, 9).unwrap();
+        assert_eq!(line["session_id"], "");
+        assert_eq!(line["route_verified"], true);
+        fields.insert("state".into(), "idle".into());
+        assert!(record(&fields, 9).is_none());
+    }
 
     #[test]
     fn ids() {

@@ -511,7 +511,9 @@ For Claude Code, `yolo.chat.skill` installs AIRC's
 `airc-delivery` plugin at `/usr/local/share/airc/claude-plugin`. The image-level
 drop-in `/etc/claude-code/managed-settings.d/50-airc-delivery.json` enables it.
 That drop-in sets only `CLAUDE_CODE_PLUGIN_DIRS` and `AIRC_DELIVERY_SESSION=space`,
-and nothing is written to the shared account leaf. The plugin's monitor waits
+and leaves the shared account leaf untouched. The packaged monitor command
+passes the current Claude session ID as an argument so Clear can verify the
+binding without reading another process's environment. The plugin's monitor waits
 until the managed `space` client is connected, then runs
 `airc subscribe space --wake mentions --min-interval 15 --max-bytes 2560 --wrap 480 -- -`.
 Each batch reaches the session as a monitor notification, with no per-wake read,

@@ -14,6 +14,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentplan"
+	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -33,6 +34,10 @@ type controllerBoxView struct {
 	// account and agent (sharedPlans); the box's own reading and session
 	// values stay in State.Conversation.Observed.
 	Plan *agentplan.Shared `json:"plan,omitempty"`
+	// These are populated only for a named recipe conversation refresh.
+	RecipeReadAt time.Time                 `json:"recipe_read_at,omitzero"`
+	PiRecipe     *observe.PiRecipeEvidence `json:"pi_recipe,omitempty"`
+	OpenCodeAIRC *observe.OpenCodeAIRC     `json:"opencode_airc,omitempty"`
 }
 
 var callControllerView = callHostController
@@ -312,6 +317,14 @@ func runControllerView(ctx context.Context, req controller.Request, out io.Write
 		return true, json.NewEncoder(out).Encode(view)
 	case "box.inventory":
 		// One named box, or the whole space.
+		recipeConversation := slices.Equal(req.Flags["recipe-conversation"], []string{"true"})
+		if recipeConversation && len(req.Args) != 1 {
+			return true, errors.New("a recipe conversation refresh requires one box")
+		}
+		var recipeReadAt time.Time
+		if recipeConversation {
+			recipeReadAt = time.Now()
+		}
 		var boxes []boxstate.Box
 		switch len(req.Args) {
 		case 0:
@@ -332,7 +345,13 @@ func runControllerView(ctx context.Context, req controller.Request, out io.Write
 		default:
 			return true, errors.New("box inventory names at most one box")
 		}
-		return true, json.NewEncoder(out).Encode(boxInventoryView(ctx, boxes))
+		view := boxInventoryView(ctx, boxes)
+		if recipeConversation {
+			view[0].RecipeReadAt = recipeReadAt
+			view[0].PiRecipe = piRecipeView(boxes[0])
+			view[0].OpenCodeAIRC = openCodeAIRCView(boxes[0], view[0])
+		}
+		return true, json.NewEncoder(out).Encode(view)
 	case "image.inventory":
 		filter := "yoloctl/*"
 		if values := req.Flags["all"]; len(values) > 0 && values[0] == "true" {

@@ -76,11 +76,11 @@ the declaration names another agent or account than the reading's
 
 ## Sources
 
-1. <a id="source-1"></a> [Observed view](../../internal/agentsession/status.go#L98-L138) — `ObservedView.Plan`, `Session`, `SessionView`; `PlanReading` at L248 (set for a record matching the declaration, L453), `ContainerPlan` at L262, `planReading` at L348.
+1. <a id="source-1"></a> [Observed view](../../internal/agentsession/status.go#L98-L141) — `ObservedView.Plan`, `Session`, `SessionView`; `PlanReading` at L248 (set for a record matching the declaration, L453), `ContainerPlan` at L262, `planReading` at L348.
 2. <a id="source-2"></a> [View regressions](../../internal/agentsession/apply_test.go#L404-L427) — `TestObservedViewCarriesPlanAndSession`; the JSON keys in cmd/yoloctl/box_session_test.go `checkConversationShape`.
 3. <a id="source-3"></a> [Fold](../../cmd/yoloctl/plan_share.go#L1-L111) — `sharedPlans`, `boxPlanKey`, `boxInventoryView`, `boxSharedPlan`, `plansUnavailable`, `telemetryBoxes`.
 4. <a id="source-4"></a> [Plan shape](../../internal/agentplan/plan.go#L1-L98) — `Reading`, `Key`, `Shared`, `Fold`, `ForAccount`.
-5. <a id="source-5"></a> [Inventory reply](../../cmd/yoloctl/controller_views.go#L313-L335) — `box.inventory`; `controllerBoxView.Plan` at L35.
+5. <a id="source-5"></a> [Inventory reply](../../cmd/yoloctl/controller_views.go#L318-L354) — `box.inventory`; `controllerBoxView.Plan` at L35.
 6. <a id="source-6"></a> [Telemetry inventory](../../cmd/yoloctl/space_telemetry.go#L185-L199) — `inventory`, its `boxes` through `telemetryBoxes`; `Box.Plan` and `Account.Plans` in internal/spacetelemetry/telemetry.go.
 7. <a id="source-7"></a> [Account view](../../cmd/yoloctl/account.go#L273-L293) — `accountSpaceBoxes`, `accountPlans`; `writeAccountShowJSON` `plans` and `plans_error`.
 8. <a id="source-8"></a> [Fold regressions](../../cmd/yoloctl/plan_share_test.go#L1-L521) — real saved records: the three boxes and a reread, keys, declaration edits, the container's current reports, the inventory, telemetry and account replies.

@@ -94,10 +94,11 @@ export function runtimeObserver(api, report, now = Date.now) {
   function selection() {
     const route = api.route.current;
     const id = route.name === "session" ? route.params?.sessionID : undefined;
+    const home = route.name === "home";
     const session = id && sessionID.test(id) ? api.state.session.get(id) : undefined;
     const workspace = session?.workspaceID;
-    if (!visit || visit.id !== id || visit.workspace !== workspace) {
-      visit = { id, workspace, sequence: 0 };
+    if (!visit || visit.id !== id || visit.workspace !== workspace || visit.home !== home) {
+      visit = { id, workspace, home, sequence: 0 };
     }
     return visit;
   }
@@ -128,7 +129,15 @@ export function runtimeObserver(api, report, now = Date.now) {
     if (disposed) return;
     const current = selection();
     const session = root(current);
-    if (!session) return;
+    if (!session) {
+      // Leaving a root or selecting a row that is not yet resolved must
+      // retire the previous foreground before a recipe can read it.
+      if (current.fingerprint !== "no-root") {
+        current.fingerprint = "no-root";
+        report({ event: "opencode_runtime", session_id: "", created: now(), sample: ++sample, route_verified: true, ...(current.home ? { route_home: true } : {}) });
+      }
+      return;
+    }
     if (!current.requested) {
       current.requested = true;
       if (!current.sequence) void readStatus(current, current.sequence);
@@ -150,6 +159,7 @@ export function runtimeObserver(api, report, now = Date.now) {
     if (api.state.session.permission(current.id)?.length) state = "waiting_permission";
     else if (api.state.session.question(current.id)?.length) state = "waiting_input";
     const values = {
+      directory: session.directory,
       ...modelValues(api, assistant, user?.model, session.model && { ...session.model, modelID: session.model.id }),
       ...contextValues(api, messages),
       version: api.app.version,
@@ -159,7 +169,7 @@ export function runtimeObserver(api, report, now = Date.now) {
     const fingerprint = JSON.stringify(values);
     if (current.fingerprint === fingerprint && forceID !== current.id) return;
     current.fingerprint = fingerprint;
-    report({ event: "opencode_runtime", session_id: current.id, created: now(), sample: ++sample, ...values });
+    report({ event: "opencode_runtime", session_id: current.id, created: now(), sample: ++sample, route_verified: true, ...values });
   }
 
   const stopStatus = api.event.on("session.status", ({ properties }) => {

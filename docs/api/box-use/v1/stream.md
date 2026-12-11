@@ -54,8 +54,8 @@ Revisions belong to one attachment. For a persistent request, omitted
 screen/wait observation in that attachment. With no prior observation, the
 batch requests a baseline and prints that extra `screen` under a generated
 `yoloctl-baseline-N` ID. Explicit `since: 0` sends zero in either mode.
-Use an integer-preserving JSON decoder for `since`, `revision`, `sequence`
-and `peer_revision`. They can exceed the exact range of a float64.
+Use an integer-preserving JSON decoder for `since`, `revision`, `sequence`,
+`last_non_focus` and `peer_revision`. They can exceed the exact range of a float64.
 
 Replace the local screen on `full: true`. Apply a `full: false` delta to
 the immediately preceding observation of that attachment and replace the
@@ -63,10 +63,12 @@ metadata. A metadata-only delta can omit both `lines` and `changed`. The
 row coordinates in changed entries and the cursor are zero-based screen
 coordinates. The first returned full row has index `start_row`. `holding`
 indicates that synchronized output is being held. `input.sequence`,
-`input.peer_revision` and optional `input.last_peer` report advisory
-input activity, including when no text changes. A packet containing only
-complete terminal focus reports advances `input.sequence` alone. The first
-screen also retains the revision and source of the last real input. A packet
+`input.last_non_focus`, `input.peer_revision` and optional `input.last_peer`
+report advisory input activity, including when no text changes. A packet
+containing only complete terminal focus reports advances `input.sequence`
+alone. When present, `input.last_non_focus` includes input from the observing
+attachment and its peers. It is zero before the holder queues any real input.
+The first screen retains the revision and source of the last real input. A packet
 with other bytes, or an incomplete focus sequence, still counts as peer input
 when it comes from another attachment.
 

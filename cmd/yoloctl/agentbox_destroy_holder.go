@@ -51,11 +51,20 @@ func withdrawNativeHolderWith(ctx context.Context, unit string, inventory func(c
 	}
 	// This is a fresh pre-effect service observation, not historical Stop proof.
 	// Outer admission prevents managed holder starts throughout this operation.
+	check := clearStopCheckFrom(ctx)
 	if !slices.Contains(known, unit) {
+		if check != nil {
+			return errors.New("the selected holder ended before Clear; inspect the box session before retrying")
+		}
 		return nil
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if check != nil {
+		if err := check(ctx); err != nil {
+			return err
+		}
 	}
 	if err := stop(ctx, unit); err != nil {
 		return &agentbox.NativeEffectsUncertain{Cause: fmt.Errorf("native holder withdrawal was not acknowledged; no retry: %w", err)}

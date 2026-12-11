@@ -2604,6 +2604,9 @@ func stopAgentboxRuntimeRetiringParts(ctx context.Context, c *container.Client, 
 			return retired, err
 		}
 	}
+	if clearStopCheckFrom(ctx) != nil {
+		return nil, errors.New("the Clear recipe requires the selected holder's native runtime; inspect the box session before retrying")
+	}
 	if err := lifecycleStopHolderUnit(ctx, c, name); err != nil {
 		cliWarn(logging.Box, "session holder cleanup for %s: %v", name, err)
 	}
@@ -2671,6 +2674,7 @@ func newAgentboxRestartCmd() *cobra.Command {
 		noAttach      bool
 		newSession    bool
 		staleHolder   string
+		clearFrom     string
 		startWorkload bool
 	)
 	cmd := &cobra.Command{
@@ -2709,6 +2713,18 @@ keep the installed version.
 			// with no runtime just materializes on start), so stop errors are
 			// reported as a warning rather than aborting the start.
 			c := container.New(spaceName)
+			var clearAdmission clearRestartAdmission
+			if clearFrom != "" {
+				if !spaceenv.Native() || !noAttach || !noAutoupdate || !newSession || staleHolder != "" || startWorkload {
+					return errors.New("the Clear recipe requires the controller's scoped fresh-session restart")
+				}
+				ctx, admission, err := requireClearRestart(cmd.Context(), c, spaceName, name, clearFrom)
+				if err != nil {
+					return err
+				}
+				clearAdmission = admission
+				cmd.SetContext(ctx)
+			}
 			// The post-update offer's restart stops only the listed old-build
 			// session, checked before anything else happens.
 			if staleHolder != "" {
@@ -2733,6 +2749,9 @@ keep the installed version.
 			// A pre-native confined box is stopped (its exact run, session-aware)
 			// and refused: recreation is its only route to a new run.
 			if err := preflightAgentboxRestart(cmd.Context(), c, spaceName, name); err != nil {
+				if clearFrom != "" {
+					return err
+				}
 				return refuseLegacyRun(cmd.Context(), c, spaceName, name, cmd.ErrOrStderr(), err, legacyRestart)
 			}
 			// A box stop beside this restart ends the run preflight read: the
@@ -2742,9 +2761,13 @@ keep the installed version.
 			}
 			// A native stop that completed its whole sequence retires its run;
 			// the start below then acts only on that run, without retiring it again.
-			retired, err := stopAgentboxRuntimeRetiring(cmd.Context(), c, spaceName, name, cmd.ErrOrStderr())
+			stopCtx := cmd.Context()
+			if clearAdmission.check != nil {
+				stopCtx = context.WithValue(stopCtx, clearStopCheckKey{}, clearAdmission.check)
+			}
+			retired, err := stopAgentboxRuntimeRetiring(stopCtx, c, spaceName, name, cmd.ErrOrStderr())
 			if err != nil {
-				if !isContainerGone(err) {
+				if clearFrom != "" || !isContainerGone(err) {
 					return err
 				}
 				cliNotice(logging.Box, "box %s has no running container to stop; starting it from its declaration", name)
@@ -2757,6 +2780,9 @@ keep the installed version.
 			if err != nil {
 				return err
 			}
+			if clearFrom != "" {
+				return finishClearRestart(cmd.Context(), c, spaceName, name, clearAdmission.old, cmd.OutOrStdout(), cmd.ErrOrStderr())
+			}
 			if startWorkload {
 				return startRestartedWorkload(cmd.Context(), c, spaceName, name, cmd.ErrOrStderr())
 			}
@@ -2768,6 +2794,8 @@ keep the installed version.
 	addPassthroughFlag(cmd)
 	cmd.Flags().BoolVar(&noAttach, "no-attach", false, "Skip the automatic attach to the box's session when the command finishes")
 	cmd.Flags().BoolVar(&newSession, newSessionFlag, false, "Replace the agent conversation: after the stop, the next session starts a new one instead of resuming it")
+	cmd.Flags().StringVar(&clearFrom, clearRestartFlag, "", "Bind Clear's restart to its previously inspected holder")
+	_ = cmd.Flags().MarkHidden(clearRestartFlag)
 	cmd.Flags().StringVar(&staleHolder, staleSessionFlag, "", "Restart only while the box runs this holder incarnation and it answers as another build (used after a controller update)")
 	_ = cmd.Flags().MarkHidden(staleSessionFlag)
 	cmd.Flags().BoolVar(&startWorkload, startWorkloadFlag, false, "After the restart, start the box's declared session_command workload again without attaching (used after a controller update)")

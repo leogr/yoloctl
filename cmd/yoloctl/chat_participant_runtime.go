@@ -221,11 +221,13 @@ func reporterHint(b controllerBoxView, note string) string {
 // recorded launch launched and bound to the holder whose marker the running
 // session carries. Anything less is the zero identity.
 func verifiedLaunch(b controllerBoxView) chatui.LaunchIdentity {
-	st := b.State.Conversation
-	if b.Config == nil || b.Config.ID == "" || b.State.Runtime != boxstate.RuntimeRunning || b.State.Session.State != boxstate.SessionRunning ||
-		st == nil || st.Note != "" || st.Launch == nil || st.Launch.State != agentsession.StateLaunched ||
-		st.Launch.Holder == "" || st.Launch.Holder != b.State.Session.Holder {
+	return verifiedLaunchWithNote(b, "")
+}
+
+func verifiedLaunchWithNote(b controllerBoxView, note string) chatui.LaunchIdentity {
+	generation, holder := provenLaunchWithNote(b.State, note)
+	if b.Config == nil || b.Config.ID == "" || holder == "" {
 		return chatui.LaunchIdentity{}
 	}
-	return chatui.LaunchIdentity{BoxID: b.Config.ID, Generation: st.Launch.Generation, Holder: st.Launch.Holder}
+	return chatui.LaunchIdentity{BoxID: b.Config.ID, Generation: generation, Holder: holder}
 }

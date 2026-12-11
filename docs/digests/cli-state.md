@@ -141,7 +141,7 @@ adding a new command. [3](#source-3) [11](#source-11)
 11. <a id="source-11"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L23) — native mutation guard.
 12. <a id="source-12"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L111) — public execution routing.
 13. <a id="source-13"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L96-L139) — running/build checks.
-14. <a id="source-14"></a> [cmd/yoloctl/controller_views.go](../../cmd/yoloctl/controller_views.go#L61) — aggregation and space metadata views.
+14. <a id="source-14"></a> [cmd/yoloctl/controller_views.go](../../cmd/yoloctl/controller_views.go#L66) — aggregation and space metadata views.
 15. <a id="source-15"></a> [cmd/yoloctl/controller_completion.go](../../cmd/yoloctl/controller_completion.go#L34) — completion routing.
 16. <a id="source-16"></a> [cmd/yoloctl/run.go](../../cmd/yoloctl/run.go#L59) — `applyAgentProfileDefaults` preserves explicit image selection.
 17. <a id="source-17"></a> [cmd/yoloctl/box_run_removed_test.go](../../cmd/yoloctl/box_run_removed_test.go#L1) — actual CLI/help/completion and controller removal regressions; supported agentless session flags.

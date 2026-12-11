@@ -216,14 +216,25 @@ catalog and files. Catalog editing requires the host CLI. [44](#source-44)
 
 [FACT] `recipe run NAME|--file PATH BOX` runs a recipe against a running box
 from the caller's side, with the box's metadata as `${box.*}` and commands as
-ordinary `box exec` requests; it never starts or changes a box, prints the
-outcome first and only declared outputs, and uses a command's exit only when
+ordinary `box exec` requests. It prints the outcome first and only declared
+outputs and uses a command's exit only when
 its receipt proves the command started. [45](#source-45) A run that reaches a
 screen step attaches first, through box use, to exactly the running launch
 the inventory proves, never starting one, and types only on an empty prompt
 what it then sees whole; Enter goes once, on that text. Operators run recipes
 in their current space through the same controller checks as box use.
 [45](#source-45) [46](#source-46)
+
+[FACT] `recipe run compact BOX` waits for the live conversation to be idle,
+sends one native `/compact`, and checks that compaction finished in the same
+conversation before returning success. If the result is uncertain, attach
+to that box and inspect its foreground conversation before sending another
+command. [46](#source-46)
+
+[FACT] `recipe run clear BOX` replaces a tracked conversation through a
+box restart or uses native `/new` on Pi. Success requires a live AIRC
+listener bound to the new conversation. `recipe check clear` shows the
+restart and input. [54](#source-54)
 
 [FACT] Read-only `box session BOX [--json]` shows the conversation record: the
 assigned ID and how it was assigned (chosen, learned or switched), the last
@@ -484,3 +495,4 @@ the displayed timezone. [49](#source-49)
 51. <a id="source-51"></a> [Running exec attachment](../digests/exec-attach.md).
 52. <a id="source-52"></a> [Native per-box data folders](../digests/box-data-mounts.md).
 53. <a id="source-53"></a> [Lifecycle trigger declarations](../digests/lifecycle-triggers.md).
+54. <a id="source-54"></a> [Clear a conversation and restore chat delivery](../digests/recipe-clear.md).

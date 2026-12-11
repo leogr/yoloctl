@@ -1,0 +1,231 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"io"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/agentsession/observe"
+	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/features"
+	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/recipe"
+)
+
+func openCodeAIRCView(box boxstate.Box, view controllerBoxView) *observe.OpenCodeAIRC {
+	if box.Config == nil || agentprofile.BuiltinRecipeAdapter(box.Config.Agent) != agentprofile.RecipeRoutedRoot {
+		return nil
+	}
+	generation := verifiedRecipeLaunch(view).Generation
+	dir, err := layout.AgentObserveDir(box.Name)
+	uid, _, ok := observationOwnerFn()
+	if err != nil || !ok {
+		return nil
+	}
+	evidence, err := observe.ReadOpenCodeAIRC(dir, generation, uid)
+	if err != nil {
+		return nil
+	}
+	return &evidence
+}
+
+func readRecipeClear(ctx context.Context, target controllerTarget, box string, expected recipeRuntime, foreground string) (recipe.ClearEvidence, error) {
+	var evidence recipe.ClearEvidence
+	v, err := readRecipeBox(ctx, target, box, true)
+	if err != nil {
+		return evidence, err
+	}
+	if v.Config.ID != expected.BoxID || expected.Launch.Holder == "" || recipeBoxLaunch(v) != expected.Launch ||
+		v.State.Runtime != boxstate.RuntimeRunning {
+		return evidence, errors.New("the box or holder changed during Clear")
+	}
+	agent := v.Config.Agent
+	adapter := agentprofile.BuiltinRecipeAdapter(agent)
+	evidence.ReadAt = v.RecipeReadAt
+	c := v.State.Conversation
+	switch adapter {
+	case agentprofile.RecipeRoutedRoot:
+		evidence.CanRestart = true
+		evidence.Wake = "mentions"
+		evidence.Kind = "subscribe"
+		evidence.Remedy = "Attach to this OpenCode conversation, check airc status space, and call airc_listen_here there once the named client is connected and any conflicting binding is settled."
+		if c != nil && c.Observed != nil && c.Observed.Live == "current" &&
+			c.Observed.Generation == expected.Launch.Generation && c.Observed.Health == string(observe.HealthOK) {
+			sl := c.Observed
+			evidence.Home, evidence.ForegroundAt = sl.OpenCodeHome, sl.OpenCodeRouteAt
+			if sl.OpenCodeDirectory != "" {
+				evidence.Foreground = recipe.ClearForeground{ID: sl.OpenCodeRoot, Directory: sl.OpenCodeDirectory}
+			}
+		}
+		if v.OpenCodeAIRC == nil {
+			return evidence, errors.New("the installed OpenCode plugin did not report its listener support; inspect the chat feature")
+		}
+		b := v.OpenCodeAIRC
+		evidence.Binding = recipe.ClearBinding{
+			Foreground: recipe.ClearForeground{ID: b.Root, Directory: b.Directory},
+			PID:        b.PID, Since: b.Since,
+		}
+	case agentprofile.RecipeHolderExtension:
+		evidence.Wake, evidence.Kind = "mentions", "subscribe"
+		evidence.Remedy = "Attach to the foreground Pi conversation, inspect airc status space, and use /airc-listen after stopping any old wait and reviewing pending delivery."
+		if v.PiRecipe == nil || !v.PiRecipe.ClearReady {
+			return evidence, errors.New("the Pi holder has no managed listener extension; recreate it with the updated image")
+		}
+		evidence.Foreground = recipe.ClearForeground{ID: v.PiRecipe.Session}
+		evidence.ForegroundAt = v.PiRecipe.StartedAt
+		evidence.Binding = recipe.ClearBinding{Foreground: evidence.Foreground, PID: v.PiRecipe.ListenerPID, Since: v.PiRecipe.ListenerSince}
+	case agentprofile.RecipeStatusPanel, agentprofile.RecipeObservedHook, agentprofile.RecipeNativeWait:
+		evidence.CanRestart = true
+		evidence.Kind = "subscribe"
+		evidence.Remedy = "Attach to the new conversation and follow the installed AIRC listener procedure after checking airc status space and pending delivery."
+		if adapter == agentprofile.RecipeNativeWait {
+			evidence.Kind = "wait"
+			evidence.Remedy = "In the new agy conversation, inspect airc status space and pending delivery, then start one native daemon task: airc wait space --deliver --wake MODE. Use your selected wake mode (mentions, messages or all)."
+			// A fresh agy composer may not name a conversation until its
+			// first turn. Only the exact replacement run may use this state.
+			evidence.Home = c != nil && c.Current == nil
+			evidence.ForegroundAt = v.RecipeReadAt
+		}
+		if adapter == agentprofile.RecipeStatusPanel {
+			evidence.Foreground = recipe.ClearForeground{ID: foreground}
+			evidence.ForegroundAt = v.RecipeReadAt
+		} else if c != nil && c.Current != nil && c.Current.Generation == expected.Launch.Generation &&
+			c.Observed != nil && c.Observed.Live == "current" && c.Observed.Health == string(observe.HealthOK) {
+			evidence.Foreground = recipe.ClearForeground{ID: c.Current.ID}
+			evidence.ForegroundAt = c.Current.At
+		}
+	default:
+		return evidence, errors.New("this agent does not have a managed Clear listener handoff")
+	}
+	var room managedchat.Status
+	if err := callChatTargetInto(ctx, target, "chat.status", chatRuntimeRequest{}, &room, io.Discard); err != nil {
+		return evidence, err
+	}
+	for _, m := range room.Members {
+		if m.Name == box && m.BoxID == expected.BoxID && m.ID != "" && m.Bound && !m.Revoked {
+			evidence.Enrollment = m.ID
+			break
+		}
+	}
+	if evidence.Enrollment == "" {
+		evidence.Remedy = "Run yoloctl chat status and enroll and connect the box before clearing its conversation."
+		return evidence, nil
+	}
+	status, err := recipeExec(ctx, target, box, []string{"airc", "status", defaultChatClient})
+	if err != nil || status.Exit != 0 {
+		return evidence, nil
+	}
+	account, err := managedchat.AuthAccount(evidence.Enrollment)
+	if err != nil {
+		return evidence, err
+	}
+	parseClearStatus(&evidence, string(status.Stdout), account)
+	if adapter != agentprofile.RecipeRoutedRoot && adapter != agentprofile.RecipeHolderExtension && evidence.StatusRead && evidence.Connected {
+		consumer := evidence.Consumer
+		evidence.Wake = "mentions"
+		if consumer.Wake != "" {
+			evidence.Wake = consumer.Wake
+		}
+		check, err := recipeExec(ctx, target, box, []string{features.AgentClearListener, "ready", agent})
+		if err != nil || check.Exit != 0 {
+			return evidence, errors.New("the installed box has no listener verifier; recreate it with the updated image")
+		}
+		if evidence.Foreground.ID != "" && consumer.Kind == evidence.Kind {
+			read, err := recipeExec(ctx, target, box, []string{features.AgentClearListener, "inspect", agent,
+				strconv.Itoa(consumer.PID), consumer.Wake, evidence.Foreground.ID})
+			start, startErr := strconv.ParseUint(strings.TrimSpace(string(read.Stdout)), 10, 64)
+			if err == nil && read.Exit == 0 && startErr == nil && start != 0 {
+				again, err := recipeExec(ctx, target, box, []string{"airc", "status", defaultChatClient})
+				if err != nil || again.Exit != 0 {
+					evidence.StatusRead = false
+				} else {
+					parseClearStatus(&evidence, string(again.Stdout), account)
+					if evidence.StatusRead && evidence.Connected && evidence.Consumer == consumer {
+						evidence.Binding = recipe.ClearBinding{Foreground: evidence.Foreground, PID: consumer.PID, Since: consumer.Since}
+					}
+				}
+			}
+		}
+	}
+	// The status command is read-only. Confirm that it still refers to the same holder.
+	latest, err := readRecipeBox(ctx, target, box, false)
+	if err != nil || latest.Config.ID != expected.BoxID || recipeBoxLaunch(latest) != expected.Launch {
+		return recipe.ClearEvidence{}, errors.New("the box or holder changed while reading the AIRC listener")
+	}
+	return evidence, nil
+}
+
+func parseClearStatus(e *recipe.ClearEvidence, out, account string) {
+	e.StatusRead = false
+	e.Consumer = recipe.ClearConsumer{}
+	header, _, _ := strings.Cut(out, "\n")
+	prefix, _, _ := strings.Cut(header, "); epoch=")
+	_, actual, _ := strings.Cut(prefix, "(")
+	e.Connected = strings.HasPrefix(header, "connected; ") && account != "" && actual == account
+	var seenDelivery, seenWaiter, seenConsumer bool
+	for line := range strings.SplitSeq(out, "\n") {
+		switch {
+		case strings.HasPrefix(line, "delivery: "):
+			if seenDelivery {
+				return
+			}
+			if line == "delivery: unused" {
+				seenDelivery = true
+				continue
+			}
+			for _, f := range strings.Fields(line) {
+				if pending, ok := strings.CutPrefix(f, "pending="); ok {
+					seenDelivery = pending != ""
+					e.Pending = pending != "none"
+					break
+				}
+			}
+		case strings.HasPrefix(line, "waiter: "):
+			if seenWaiter {
+				return
+			}
+			seenWaiter = true
+			e.Waiter = line != "waiter: none"
+		case strings.HasPrefix(line, "delivery consumer: "):
+			if seenConsumer {
+				return
+			}
+			seenConsumer = true
+			var ok bool
+			e.Consumer, ok = parseClearConsumer(strings.TrimPrefix(line, "delivery consumer: "))
+			if !ok {
+				return
+			}
+		}
+	}
+	e.StatusRead = seenDelivery && seenWaiter && seenConsumer
+}
+
+func parseClearConsumer(line string) (recipe.ClearConsumer, bool) {
+	var c recipe.ClearConsumer
+	if line == "none" {
+		return c, true
+	}
+	kind, fields, ok := strings.Cut(line, " ")
+	if !ok || (kind != "wait" && kind != "subscribe") {
+		return c, false
+	}
+	c.Kind = kind
+	for _, f := range strings.Fields(fields) {
+		key, value, _ := strings.Cut(f, "=")
+		switch key {
+		case "pid":
+			c.PID, _ = strconv.Atoi(value)
+		case "since":
+			c.Since, _ = time.Parse(time.RFC3339Nano, value)
+		case "wake":
+			c.Wake = value
+		}
+	}
+	return c, c.PID > 0 && !c.Since.IsZero() && (c.Wake == "mentions" || c.Wake == "messages" || c.Wake == "all")
+}

@@ -35,3 +35,19 @@ func TestOpenCodePromptWireUsesNativeIDs(t *testing.T) {
 		}
 	}
 }
+func TestOpenCodeCompactionEvidence(t *testing.T) {
+	const root = "ses_0123456789abAbCdEfGhIjKlMn"
+	line := []byte(fmt.Sprintf(`{"v":1,"event":"opencode_compacted","pid":14,"ts":"2026-12-11T00:00:00Z","session_id":"%s"}`+"\n", root))
+	got, ok := ParseLine(line)
+	if !ok || got.Event != "opencode_compacted" || got.SessionID != root || got.AgentTS.IsZero() {
+		t.Fatalf("compaction: %+v, accepted=%v", got, ok)
+	}
+	for _, invalid := range []string{
+		`{"v":1,"event":"opencode_compacted","pid":14,"ts":"2026-12-11T00:00:00Z","session_id":""}`,
+		`{"v":1,"event":"opencode_compacted","pid":14,"ts":"2026-12-11T00:00:00Z","session_id":"ses_0123456789abAbCdEfGhIjKlMn","prompt_id":"msg_0123456789abAbCdEfGhIjKlMn"}`,
+	} {
+		if _, ok := ParseLine([]byte(invalid + "\n")); ok {
+			t.Fatalf("accepted malformed compaction: %s", invalid)
+		}
+	}
+}

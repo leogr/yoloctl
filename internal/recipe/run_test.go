@@ -34,6 +34,26 @@ func runRecipe(t *testing.T, r *Recipe, inputs map[string]string, fields map[str
 
 var agentless = map[string]string{"name": "builder", "agent": "none", "workdir": "/workdir/home/me/project dir"}
 
+func TestRecipeVarComparisonPreservesLiteralReferences(t *testing.T) {
+	r, err := ParseRecipe([]byte(`version: 1
+steps:
+  - set: {HOME: expanded}
+  - exec: {run: [fixture]}
+  - read: {from: exec, fields: {actual: {pattern: '^(.+)$'}}}
+  - if: {var: {actual: '${HOME}'}}
+    then:
+      - stop: {outcome: ok}
+  - stop: {outcome: unconfirmed}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := runRecipe(t, r, nil, agentless, &fakeExec{results: []ExecResult{{Stdout: []byte("${HOME}\n")}}})
+	if result.Outcome != OutcomeOK {
+		t.Fatalf("a literal comparison changed meaning: %+v", result)
+	}
+}
+
 // workdir-changes: one Git command, its exit checked before counting; the
 // workdir with a space stays one argument; the branch is named before the
 // first commit.

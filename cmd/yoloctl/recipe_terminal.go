@@ -22,11 +22,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// recipeLaunch is the running launch a run read from the inventory: it
-// attaches to exactly that session or to nothing.
+// recipeLaunch is the exact session read from inventory. Generation names
+// a tracked launch. Declaration names the box for Pi's untracked holder.
 type recipeLaunch struct {
-	Generation uint64
-	Holder     string
+	Generation  uint64
+	Holder      string
+	Declaration string
 }
 
 // errRecipeSessionChanged is an exact attach refused because the session
@@ -103,13 +104,17 @@ func startBoxUseTerminal(ctx context.Context, target controllerTarget, box strin
 	cmd.SetOut(write)
 	var diag bytes.Buffer
 	cmd.SetErr(&diag)
-	req := controller.Request{ID: rand.Text(), Method: "box.attach", Space: target.Space, Args: []string{box}, Dash: -1, Cwd: cwd,
-		Flags: map[string][]string{
-			"box-use":         {"true"},
-			"no-autoupdate":   {"true"},
-			"chat-generation": {strconv.FormatUint(launch.Generation, 10)},
-			"chat-holder":     {launch.Holder},
-		}}
+	flags := map[string][]string{
+		"box-use":       {"true"},
+		"no-autoupdate": {"true"},
+		"chat-holder":   {launch.Holder},
+	}
+	if launch.Declaration == "" {
+		flags["chat-generation"] = []string{strconv.FormatUint(launch.Generation, 10)}
+	} else {
+		flags[recipeDeclarationFlag] = []string{launch.Declaration}
+	}
+	req := controller.Request{ID: rand.Text(), Method: "box.attach", Space: target.Space, Args: []string{box}, Dash: -1, Cwd: cwd, Flags: flags}
 	go func() {
 		err := callControllerBoxUse(cmd, target, req)
 		_ = write.CloseWithError(io.EOF)

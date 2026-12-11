@@ -1,0 +1,24 @@
+version: 1
+description: Pi 1.9.0 and 1.9.1 bordered composer and slash menu
+screens:
+  dialog:
+    line: '(?i)^\s*(select a provider|select a model|please log in|authentication required|allow this command|radius extends your pi)\b'
+    kind: person
+  working:
+    line: '(?i)^─+\s+\S+\s+(working|compacting context)\b.*─+$'
+    kind: busy
+  prompt_draft:
+    cursor_row: '^\s*\S'
+    cursor_border: &border '^─{3,}$'
+    kind: person
+    prompt: true
+  slash_menu:
+    cursor_row: '^→\s+\S'
+    kind: person
+  prompt_empty:
+    line: '^\s*(?:[↑↓RW][0-9.]+[kKmM]?\s+|CH[0-9.]+%\s+|\$[0-9.]+(?: \(sub\))?\s+)*(\?|[0-9.]+%)/[0-9.]+[kKmM]?(?: \(auto\))?\s+\S'
+    cursor_row: '^\s*$'
+    cursor_col: 0
+    cursor_border: *border
+    kind: free
+    prompt: true

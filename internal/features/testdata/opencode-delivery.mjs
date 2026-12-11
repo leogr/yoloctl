@@ -13,10 +13,15 @@ const source = fileURLToPath(new URL("../", import.meta.url));
 const rawAPI = JSON.stringify(store);
 const choiceDir = join(stage, "cache", "yoloctl");
 const choice = join(choiceDir, "opencode-airc-listener.json");
+const observations = join(stage, "agent");
+const generation = "7";
+const receipt = join(observations, "gen-" + generation, "opencode-airc.json");
+await mkdir(dirname(receipt), { recursive: true });
+process.env.YOLOCTL_AGENT_GEN = generation;
 for (const name of ["server", "sink"]) {
   const text = await readFile(join(source, `opencode-delivery-${name}.mjs`), "utf8");
   await writeFile(join(stage, `${name}.mjs`), text.replace('"@managed-airc-state-dir@"', rawAPI)
-    .replace('"@box-cache-dir@"', JSON.stringify(choiceDir)));
+    .replace('"@box-cache-dir@"', JSON.stringify(choiceDir)).replace('"/run/yoloctl/agent"', JSON.stringify(observations)));
 }
 await mkdir(state, { recursive: true });
 const env = { ...process.env, PATH: stage + ":" + process.env.PATH };
@@ -43,7 +48,7 @@ if (fs.existsSync(store + '/disconnected')) {
   setInterval(() => {}, 60000);
 } else
 if (input[2] === 'status') {
-  console.log('delivery consumer: ' + (fs.existsSync(lease) ? 'subscribe pid=' + JSON.parse(fs.readFileSync(lease)).pid + ' since=t' : 'none'));
+  console.log('delivery consumer: ' + (fs.existsSync(lease) ? 'subscribe pid=' + JSON.parse(fs.readFileSync(lease)).pid + ' since=2026-12-11T00:00:00.001Z' : 'none'));
 } else if (input[2] === 'subscribe') {
   if (!input.includes('mentions') || input[input.indexOf('--sink-timeout') + 1] !== '0') process.exit(22);
   if (fs.existsSync(store + '/exit-while-arming')) process.exit(17);
@@ -121,10 +126,18 @@ try {
   assert.deepEqual(JSON.parse(await readFile(choice, "utf8")), { root, directory: stage });
   assert.equal((await stat(choice)).mode & 0o777, 0o600);
   const originalLease = await readFile(join(store, "consumer"), "utf8");
+  const live = JSON.parse(originalLease);
+  const armedReceipt = { root, directory: stage, pid: live.pid, since: "2026-12-11T00:00:00.001Z", state: "armed" };
+  assert.deepEqual(JSON.parse(await readFile(receipt, "utf8")), armedReceipt);
+  assert.equal((await stat(receipt)).mode & 0o777, 0o600);
   assert.match(await call("airc_listen_here"), /Listening in/);
   assert.equal(await readFile(join(store, "consumer"), "utf8"), originalLease);
   assert.match(await call("airc_listen_here", { ...context, sessionID: "ses_other" }), /not active\. Stop the current/);
   assert.match(await call("airc_stop_listening", { ...context, sessionID: "ses_other" }), /continues\. Stop it from the bound conversation ses_working/);
+  assert.deepEqual(JSON.parse(await readFile(receipt, "utf8")), armedReceipt);
+  assert.match(await call("airc_stop_listening"), /listening stopped and is not restored/);
+  await assert.rejects(readFile(join(store, "consumer")), { code: "ENOENT" });
+  assert.match(await call("airc_listen_here"), /Listening in/);
 
   variant = "high";
   const text = "[airc batch]\nFirst message\nSecond message\n";

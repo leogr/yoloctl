@@ -76,7 +76,7 @@ conversation resumes or validate login/provider behavior.
 8. <a id="source-8"></a> [Controller-owned setup](../../cmd/yoloctl/controller_internal.go#L675) — worker context marks owned attach setup.
 9. <a id="source-9"></a> [Account-state action](../../internal/accountstate/guest_linux.go#L986) — `resumeFilePresent`, `projectHolds`, `accountOperation`, descriptor helpers.
 10. <a id="source-10"></a> [Conversation record](../../internal/agentsession/record.go#L75-L85) — replacement reason, validation (L524), `retire` (L636), `save` (L618).
-11. <a id="source-11"></a> [Shared status](../../internal/agentsession/status.go#L216) — `PreviousView.Text`, `Describe` note.
+11. <a id="source-11"></a> [Shared status](../../internal/agentsession/status.go#L229) — `PreviousView.Text`, `Describe` note.
 12. <a id="source-12"></a> [Action fixtures](../../internal/accountstate/guest_linux_test.go#L1) — `TestGuestResumeFile*`: read-only presence, permissions, links/types and incomplete search.
 13. <a id="source-13"></a> [Launch regressions](../../cmd/yoloctl/session_resume_file_test.go#L22) — pre-dispatch decisions, replay and explicit native outcomes.
 14. <a id="source-14"></a> [Pattern regressions](../../internal/agentprofile/resume_file_test.go#L1) — valid/invalid grammar and state/argv requirements.

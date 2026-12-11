@@ -1,0 +1,26 @@
+version: 1
+description: Antigravity CLI 1.5.28 bordered prompt and compaction progress
+screens:
+  person:
+    line: '(?i)^\s*(select login method|sign in|authenticate|choose an account|choose your color scheme|terms of service & data use|do you trust the contents|approve this action|allow this command)\b'
+    kind: person
+  draft:
+    cursor_row: '^>\s+\S'
+    cursor_col: {min: 3}
+    cursor_border: &border '^─{3,}$'
+    kind: person
+    prompt: true
+  working:
+    line:
+      - '(?i)^\s*(esc to (cancel|interrupt)|ctrl\+c to stop)\b'
+      - '^\s*(?:[⠀-⣿]\s+)?(?:Generating\.\.\.|Compacting conversation…)(\s|$)'
+    kind: busy
+  prompt_empty:
+    line:
+      - '^\? for shortcuts(\s|$)'
+    not_line: '(?i)(esc to (interrupt|cancel)|ctrl\+c to stop)'
+    cursor_row: '^>\s*$'
+    cursor_col: 2
+    cursor_border: *border
+    kind: free
+    prompt: true

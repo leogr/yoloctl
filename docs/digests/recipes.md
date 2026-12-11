@@ -4,6 +4,7 @@ Verification: `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying change
 repeat's earlier round verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. `recipe check` reads
 and checks files; it runs nothing. Operators can list, show and check the
 same local catalog. Explicit file paths are resolved by the caller.
+Compact additions verified on `6c8d77b2` and accompanying changes.
 
 [FACT] A recipe is one strict YAML file (`version: 1`): declared `inputs`,
 `outputs`, per-agent `screens` (a screen-set name per agent) and
@@ -13,17 +14,20 @@ are errors; step lines and screen order come from a node pass. [1](#source-1) [2
 [FACT] A step is exactly one of `wait` (`for` screens, optional `within`, or
 `gone`), `if` with `then`/`else`, `repeat` (`max`, `until` tested before each
 round, `steps`, `else`), `key` (a `box use` key name `on` named screens),
-`type` (`text` or an `input`, `on` a free prompt), `submit`, `exec` (`run`,
-one argument per element), `read` (`on` screens, `new_block`, or `from` exec
+`type` (`text` or an `input`, `on` a free prompt), `submit`, `restart` (Clear’s tracked branch), `exec` (`run`,
+one argument per element), `read` (`on` screens, `new_block`, `conversation`, or `from` exec
 or exec_stderr; fields by `pattern` group or `count`), `set` (whole-number `+`
 and `-` with `=`), or `stop` (`ok`, `needs_human`, `busy`, `unsupported`,
-`unconfirmed`, `command_failed`). There are no jumps, recursion or calls. A
+`unconfirmed`, `command_failed`, `no_change`, `cancelled`). There are no jumps, recursion or calls. A
 guard tests the screen, a kind, `any_kind` or `peer_input`, optionally only
 `while: key` or `wait`, with a stop. [1](#source-1) [3](#source-3)
+`var` tests a variable against a literal string. `equal` compares two
+available variables by name. [Clear](recipe-clear.md) adds its listener read and explicit runtime restart.
 
 [FACT] A screen holds when all its conditions do: `line` (each pattern
 matches some line), `not_line`, `cursor_row`, `cursor_col` (exact or
-`{min: N}`) and `after` (the lines after a label, up to the next empty line,
+`{min: N}`), `cursor_border` (each row immediately beside the composer),
+and `after` (the lines after a label, up to the next empty line,
 are exactly one line and it matches, so a wrapped command never matches). Its
 `kind` is free, closable (with `close_key`), person or busy; `prompt: true`
 marks the agent's input prompt. A recipe's extra screens are tested before
@@ -31,6 +35,8 @@ its set's, each in file order; the first match is the screen shown; an extra
 screen may not reuse a name from its set. `${input.NAME}` enters a pattern as
 one group `(?:…)`, and each input must be a pattern by itself, so it cannot
 close that group. [4](#source-4)
+An optional `scope` restricts the line matches and reads to the complete
+panel containing the cursor, between and including `start` and `end` rows.
 
 [FACT] Frames keep `box use`'s row offset and truncation: the cursor row is
 absolute (lines start at `start_row`); the last line counts as possibly cut
@@ -48,6 +54,9 @@ A new reply block is a whole block right below the command's own line whose
 own text matches no block, whole or cut by the screen edge, of the frame
 before the command; recorded Codex frames give 57% context left and never the
 older 60%, also when it scrolled away and back. [4](#source-4) [5](#source-5)
+`standalone: true` reads one fresh native result line without a command echo.
+Its requirements are in `standaloneReply`; `readConversation` checks native
+session identity and compact evidence. [4](#source-4) [12](#source-12)
 
 [FACT] `recipe check` validates the file, then walks the steps each agent can
 reach: paths that end in `stop` go no further, and `if: {box: {agent: X}}`
@@ -69,7 +78,7 @@ recorded `box use` replies and prints each agent's screen per frame; with
 [6](#source-6)
 
 [FACT] The catalog works like features: built-ins `quota`, `prompt`,
-`workdir-changes` and screen sets `screens/claude`, `screens/codex` are
+`workdir-changes`, `compact`, `clear` and the built-in screen sets are
 embedded; custom items are `recipes/NAME.yaml` and `recipes/screens/NAME.yaml`
 under the config root; a custom name reusing a built-in is an error; `recipe
 ls/show/copy/edit/destroy` share the catalog commands, `copy` keeps the file's
@@ -97,8 +106,8 @@ exec and view attachment. [10](#source-10) [11](#source-11)
 
 1. <a id="source-1"></a> [Format](../../internal/recipe/format.go#L22) — `Recipe`, `Step`, `Screen`.
 2. <a id="source-2"></a> [Parsing](../../internal/recipe/lines.go#L13) — `ParseRecipe`.
-3. <a id="source-3"></a> [Check](../../internal/recipe/validate.go#L204) — `Check`, `checkAgent`, `agentSteps`, `Bound`, `CommandLine`.
-4. <a id="source-4"></a> [Screens](../../internal/recipe/screen.go#L103) — `Pattern`, `Match`, `ReadFields`, `NewReply`.
+3. <a id="source-3"></a> [Check](../../internal/recipe/validate.go#L216) — `Check`, `checkAgent`, `agentSteps`, `Bound`, `CommandLine`.
+4. <a id="source-4"></a> [Screens](../../internal/recipe/screen.go#L105) — `Pattern`, `Match`, `ReadFields`, `NewReply`.
 5. <a id="source-5"></a> [Tests](../../internal/recipe/recipe_test.go#L62) — bounds, saved frames, new reply, wrapped and cut lines, Enter rules, catalog.
 6. <a id="source-6"></a> [CLI](../../cmd/yoloctl/recipe.go#L20) — `newRecipeCmd`, `recipeKind`, `newRecipeCheckCmd`.
 7. <a id="source-7"></a> [Catalog](../../internal/recipe/catalog.go#L51) — `Lookup`, `CustomNames`, `ScreensFor`; `Dir` (recipes/ under `layout.ConfigRoot`).
@@ -106,3 +115,4 @@ exec and view attachment. [10](#source-10) [11](#source-11)
 9. <a id="source-9"></a> [Read and verify a recipe snapshot](../../internal/recipe/snapshot.go#L29).
 10. <a id="source-10"></a> [Invocation snapshot](../../cmd/yoloctl/trigger_dispatch_linux.go#L76).
 11. <a id="source-11"></a> [Snapshot paths](../../internal/recipe/snapshot.go#L29).
+12. <a id="source-12"></a> [Conversation reads](../../internal/recipe/conversation.go#L43) — `readConversation`.

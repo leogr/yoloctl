@@ -184,6 +184,9 @@ func (r *Record) Apply(res observe.Result, rule Fold) bool {
 		if ob.Subagent {
 			continue
 		}
+		if ob.Event == observe.OpenCodeCompacted || ob.Event == "SessionStart" && ob.Source == "compact" {
+			changed = r.applyCompaction(o, ob) || changed
+		}
 		switch {
 		case r.IDFormat == agentprofile.SessionIDFormatOpenCode && ob.Event == observe.OpenCodeRuntime:
 			changed = r.foldOpenCodeRuntime(o, ob, rule) || changed
@@ -204,6 +207,23 @@ func (r *Record) Apply(res observe.Result, rule Fold) bool {
 		o.Cursor, changed = cursor, true
 	}
 	return changed
+}
+
+func (r *Record) applyCompaction(o *Observed, ob observe.Observation) bool {
+	if ob.Event == observe.OpenCodeCompacted {
+		if r.IDFormat != agentprofile.SessionIDFormatOpenCode || o.OpenCodeRuntime == nil ||
+			!o.OpenCodeRuntime.Route || o.OpenCodeRuntime.Session != ob.SessionID {
+			return false
+		}
+	} else if r.Current == nil || r.Current.Generation != o.Generation || r.Current.ID != ob.SessionID {
+		return false
+	}
+	c := ObservedCompaction{Session: ob.SessionID, At: ob.AgentTS}
+	if !c.valid(r.IDFormat) || o.Compaction != nil && !c.At.After(o.Compaction.At) {
+		return false
+	}
+	o.Compaction = &c
+	return true
 }
 
 // Divergence reports the current launch's recorded divergence: the agent

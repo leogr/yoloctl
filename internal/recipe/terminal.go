@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -62,6 +63,7 @@ type draft struct {
 	peer         uint64 // the peer revision when it was seen
 	text         string
 	beforeTyping Frame
+	border       *regexp.Regexp
 }
 
 type submission struct {
@@ -87,10 +89,12 @@ type session struct {
 	submitted *draft
 	// typing is the text being typed until the prompt shows it whole: its
 	// echo, whole or in part, is this run's own text too.
-	typing     *draft
-	start      string // the cursor row before typing (trailing spaces trimmed)
-	lastSubmit *submission
-	sent       []string
+	typing       *draft
+	start        string // the cursor row before typing (trailing spaces trimmed)
+	lastSubmit   *submission
+	sent         []string
+	conversation *conversationCapture
+	clear        *clearProof
 }
 
 func (run *Run) screenSession(s *Step) (*session, bool) {
@@ -204,7 +208,7 @@ func (run *Run) peerInput() string {
 func (ss *session) ownDraft() bool {
 	f := ss.frame
 	if d := ss.draft; d != nil {
-		return !f.Holding && f.PeerRevision == d.peer && f.CursorRow == d.row && showsExactly(f, d.line, d.col)
+		return !f.Holding && d.shownOn(f)
 	}
 	if d := ss.submitted; d != nil && d.shownOn(f) {
 		// Just submitted: until the agent takes it in, the prompt still
@@ -215,7 +219,7 @@ func (ss *session) ownDraft() bool {
 		// Its echo so far: the row as it was, then a beginning of the text,
 		// up to the cursor.
 		line := strings.TrimRight(cursorLine(f), " ")
-		return f.PeerRevision == d.peer && f.CursorRow == d.row && strings.HasPrefix(line, strings.TrimRight(ss.start, " ")) &&
+		return f.PeerRevision == d.peer && d.typingOn(f) && strings.HasPrefix(line, strings.TrimRight(ss.start, " ")) &&
 			strings.HasPrefix(d.line, line)
 	}
 	return false
@@ -235,7 +239,14 @@ func showsExactly(f Frame, want string, col int) bool {
 // shownOn reports whether f shows exactly this text where it was typed, with
 // no one else's input since.
 func (d *draft) shownOn(f Frame) bool {
-	return f.PeerRevision == d.peer && f.CursorRow == d.row && showsExactly(f, d.line, d.col)
+	return f.PeerRevision == d.peer && f.CursorRow == d.row && d.typingOn(f) && showsExactly(f, d.line, d.col)
+}
+
+func (d *draft) typingOn(f Frame) bool {
+	if d.border == nil {
+		return f.CursorRow == d.row
+	}
+	return f.Cols == d.beforeTyping.Cols && f.Rows == d.beforeTyping.Rows && cursorBorder(f, d.border)
 }
 
 // freshDraft reports the draft this run typed and saw, not yet submitted:
@@ -243,7 +254,7 @@ func (d *draft) shownOn(f Frame) bool {
 // quiet (ownDraft) but never allows a second Enter.
 func (ss *session) freshDraft() bool {
 	d, f := ss.draft, ss.frame
-	return d != nil && !f.Holding && f.PeerRevision == d.peer && f.CursorRow == d.row && showsExactly(f, d.line, d.col)
+	return d != nil && !f.Holding && d.shownOn(f)
 }
 
 // kind is the kind of a matched screen; a prompt screen showing this run's
@@ -445,6 +456,16 @@ func (run *Run) typeText(ctx context.Context, s *Step) {
 		run.end(s, OutcomeNeedsHuman, fmt.Sprintf("text is typed only on an empty prompt; %s is %s", ss.showing, k))
 		return
 	}
+	composer, _ := ss.screens.Get(ss.showing)
+	var border *regexp.Regexp
+	if composer.CursorBorder != "" {
+		var err error
+		border, err = Pattern(composer.CursorBorder, run.Inputs)
+		if err != nil {
+			run.end(s, OutcomeInvalid, err.Error())
+			return
+		}
+	}
 	f := ss.frame
 	// Text goes in at the cursor: what the row shows from there on (an
 	// empty prompt's placeholder, say) is not part of it.
@@ -462,7 +483,7 @@ func (run *Run) typeText(ctx context.Context, s *Step) {
 	}
 	ss.typing, ss.start = &draft{
 		row: f.CursorRow, line: want, col: col, peer: f.PeerRevision,
-		text: text, beforeTyping: f,
+		text: text, beforeTyping: f, border: border,
 	}, start
 	defer func() { ss.typing = nil }()
 	if err := ss.t.Text(ctx, text); err != nil {
@@ -483,8 +504,9 @@ func (run *Run) typeText(ctx context.Context, s *Step) {
 			run.end(s, OutcomePartial, "text=queued enter=not_sent: someone else's input reached the session while this run typed")
 			return
 		}
-		if !g.Holding && g.CursorRow == f.CursorRow && showsExactly(g, want, col) {
+		if !g.Holding && ss.typing.typingOn(g) && showsExactly(g, want, col) {
 			// The proof keeps the peer revision from before typing.
+			ss.typing.row = g.CursorRow
 			ss.draft, ss.typing = ss.typing, nil
 			return
 		}
@@ -510,6 +532,27 @@ func (run *Run) typeText(ctx context.Context, s *Step) {
 }
 
 func (run *Run) submit(ctx context.Context, s *Step) {
+	if ss := run.term; ss != nil && ss.conversation != nil && ss.draft != nil && ss.draft.text == "/compact" {
+		readCtx, cancel := ScreenWaitContext(ctx, run.ScreenWaitFailSafe)
+		evidence, ok := run.conversationEvidence(readCtx, s)
+		cancel()
+		if !ok {
+			run.result.Outcome = OutcomePartial
+			run.result.Reason = "text=queued enter=not_sent: " + run.result.Reason
+			run.result.Sent = append(ss.sent, "enter not sent")
+			return
+		}
+		if evidence.State != "" && evidence.State != "idle" {
+			run.result.Sent = append(ss.sent, "enter not sent")
+			run.end(s, OutcomePartial, "text=queued enter=not_sent: the agent reports foreground state "+evidence.State)
+			return
+		}
+		ss.conversation.evidence = evidence
+		ss.conversation.submit = ss.lastSubmit
+	}
+	if s.Submit.Clear != "" && !run.checkClearSubmit(ctx, s) {
+		return
+	}
 	if !run.look(ctx, s, "key") {
 		return
 	}
@@ -527,8 +570,30 @@ func (run *Run) submit(ctx context.Context, s *Step) {
 	ss.lastSubmit = &submission{
 		command: ss.draft.text, beforeTyping: ss.draft.beforeTyping, beforeEnter: before,
 	}
+	switch s.Submit.Clear {
+	case "switch":
+		ss.clear.switchSubmit = ss.lastSubmit
+	case "arm":
+		ss.clear.armSubmitted = true
+	}
 	ss.draft, ss.submitted = nil, ss.draft
 	ss.sent = append(ss.sent, "enter")
+}
+
+func (ss *session) submittedReply(match NewBlock) ([]string, bool, error) {
+	submitted := ss.lastSubmit
+	if submitted == nil {
+		return nil, false, errors.New("new_block reads the reply to a submit, and none was sent")
+	}
+	// A reply without its command echo can only belong to the exact
+	// command this run submitted, once the draft has cleared.
+	if ss.submitted != nil || submitted.command != match.AfterCommand {
+		match.ClippedPrefix = nil
+		if match.Standalone {
+			return nil, false, nil
+		}
+	}
+	return NewReply(submitted.beforeEnter, ss.frame, match, submitted.beforeTyping)
 }
 
 // readScreen reads fields from the screen or from the reply a submit added.
@@ -543,11 +608,6 @@ func (run *Run) readScreen(ctx context.Context, s *Step) {
 	ss := run.term
 	var lines []string
 	if nb := s.Read.NewBlock; nb != nil {
-		submitted := ss.lastSubmit
-		if submitted == nil {
-			run.end(s, OutcomeInvalid, "new_block reads the reply to a submit, and none was sent")
-			return
-		}
 		// The reply comes after Enter: wait for it on fresh frames, under
 		// the caller's deadline; the guards apply to each before its reply
 		// is taken.
@@ -555,13 +615,7 @@ func (run *Run) readScreen(ctx context.Context, s *Step) {
 		defer cancel()
 		since := ss.frame.Revision
 		for {
-			match := *nb
-			// A reply without its command echo can only belong to the exact
-			// command this run submitted, once the draft has cleared.
-			if ss.submitted != nil || submitted.command != nb.AfterCommand {
-				match.ClippedPrefix = nil
-			}
-			block, ok, err := NewReply(submitted.beforeEnter, ss.frame, match, submitted.beforeTyping)
+			block, ok, err := ss.submittedReply(*nb)
 			if err != nil {
 				run.end(s, OutcomeInvalid, err.Error())
 				return
@@ -591,8 +645,18 @@ func (run *Run) readScreen(ctx context.Context, s *Step) {
 		if !run.expectOn(s, s.Read.On) {
 			return
 		}
-		lines = ss.frame.CertainLines()
+		screen, _ := ss.screens.Get(ss.showing)
+		var err error
+		lines, err = screen.readLines(ss.frame, run.Inputs)
+		if err != nil {
+			run.end(s, OutcomeInvalid, err.Error())
+			return
+		}
 	}
+	run.setScreenFields(s, lines)
+}
+
+func (run *Run) setScreenFields(s *Step, lines []string) {
 	vals, err := ReadFields(lines, s.Read.Fields, run.Inputs)
 	if err != nil {
 		run.end(s, OutcomeInvalid, err.Error())
@@ -640,7 +704,7 @@ func stepsNeedScreen(steps []Step, agent string) (needs, stops bool) {
 		switch {
 		case s.Stop != nil:
 			return false, true
-		case s.Wait != nil || s.Key != nil || s.Type != nil || s.Submit != nil:
+		case s.Wait != nil || s.Key != nil || s.Type != nil || s.Submit != nil || s.Restart != nil:
 			return true, false
 		case s.Read != nil && s.Read.From == "":
 			return true, false

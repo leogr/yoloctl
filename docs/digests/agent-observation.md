@@ -127,6 +127,14 @@ writer's bounds, status line fields and the Claude 2.1.311 vectors, the
 links and the bind lifecycle. The real mount, a VM reboot and a live
 Claude run need the isolated live check. [12](#source-12) [13](#source-13) [14](#source-14)
 
+[FACT] Pi's managed extension writes its session ID fingerprint and, on
+native compaction, the completion timestamp. Each fresh holder prepares a
+private `pi-recipe` leaf on the observation tmpfs. The controller checks
+the file owner, mode and holder binding before a named recipe read.
+Only the session fingerprint and compact timestamp leave the controller.
+Verified on `6c8d77b2` and accompanying changes.
+[20](#source-20) [21](#source-21) [22](#source-22)
+
 ## Sources
 
 1. <a id="source-1"></a> [Root path](../../internal/layout/observe.go#L1-L24) — `AgentObserveParent`, `AgentObserveDir`.
@@ -137,9 +145,9 @@ Claude run need the isolated live check. [12](#source-12) [13](#source-13) [14](
 6. <a id="source-6"></a> [Start and destroy](../../cmd/yoloctl/agentbox.go#L2455-L2457) — `startExistingAgentboxContainer` remounts; `agentbox_destroy.go` calls `RemoveObservationRuntime` after the container's VM state.
 7. <a id="source-7"></a> [Generations](../../internal/agentsession/observe/generation.go#L1-L108) — `Prepare` (discardable evidence, proof-gated retry), `parseGenName`, `createGeneration`; `removeAt` in root.go.
 8. <a id="source-8"></a> [Feature](../../internal/features/agent_observe.go#L1-L151) — `AgentObserveProgram`, status line, async hooks, `agentObserveLinks` and drop-in.
-9. <a id="source-9"></a> [Writer](../../helpers/agent-observe/src/lib.rs#L1-L85) — mode by name in `run`, the C `main` in src/main.rs; `record`, `statusline_record` in src/claude.rs, `record` in src/codex.rs, `locked`, `take`, `append` in src/writer.rs; only used values decoded in src/payload.rs; set member `ObserveName` in internal/browserbridge/pair.go.
+9. <a id="source-9"></a> [Writer](../../helpers/agent-observe/src/lib.rs#L1-L90) — mode by name in `run`, the C `main` in src/main.rs; `record`, `statusline_record` in src/claude.rs, `record` in src/codex.rs, `locked`, `take`, `append` in src/writer.rs; only used values decoded in src/payload.rs; set member `ObserveName` in internal/browserbridge/pair.go.
 10. <a id="source-10"></a> [Catalog entry](../../internal/features/features.go#L113-L117) — `yolo.agent.observe`.
-11. <a id="source-11"></a> [Reader](../../internal/agentsession/observe/read.go#L1-L588) — `Health`, `Context`, `StatusLine`, `Query`, the states, `Cursor`, `Observation`, `Read`, `listEvents`, `wireEvent`, `parseLine`.
+11. <a id="source-11"></a> [Reader](../../internal/agentsession/observe/read.go#L1-L594) — `Health`, `Context`, `StatusLine`, `Query`, the states, `Cursor`, `Observation`, `Read`, `listEvents`, `wireEvent`, `parseLine`.
 12. <a id="source-12"></a> [Substrate regressions](../../internal/agentsession/observe/observe_test.go#L1-L1130) — root, generations, exhaustion recovery, reader, status line and query validation, the Claude and Codex vectors.
 13. <a id="source-13"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L230-L813) — the reporter's test build, its lines read by the reader's own line check: fixtures, skipped values, status line, hand-over and settings lookup, the question marker, Codex mode and its daemon read, OpenCode, rotation, lock contention, a linked generation and a short write; unit tests in its src; links in internal/features/agent_observe_test.go.
 14. <a id="source-14"></a> [Binding regressions](../../internal/agentbox/observe_test.go#L1-L128) — bind, overlap, runtime remount, destroy, no recreate reason.
@@ -148,3 +156,6 @@ Claude run need the isolated live check. [12](#source-12) [13](#source-13) [14](
 17. <a id="source-17"></a> [Default base](../../assets/containers/agentbox/Dockerfile#L60-L67) — installs Python and links `/usr/local/bin/python3`.
 18. <a id="source-18"></a> [Managed hook configuration](../../internal/features/agent_observe.go#L61-L124).
 19. <a id="source-19"></a> [Prompt reader](../../helpers/agent-observe/src/prompt.rs#L10-L52).
+20. <a id="source-20"></a> [Pi observation extension](../../internal/features/pi-recipe-observe.mjs#L7) — `session_start` and `session_compact`.
+21. <a id="source-21"></a> [Pi evidence](../../internal/agentsession/observe/pi.go#L40) — `PreparePiRecipe`, `ReadPiRecipe`.
+22. <a id="source-22"></a> [Pi launch binding](../../cmd/yoloctl/session_pi_observe.go#L17) — `preparePiRecipeBinding`.

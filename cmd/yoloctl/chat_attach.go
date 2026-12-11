@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
@@ -52,6 +53,8 @@ func resolveChatAttachTarget(r *managedchat.Room, boxes []boxstate.Box, memberID
 
 var chatAttachIdentityFlags = []string{"chat-room-id", "chat-member-id", "chat-box-id"}
 
+const recipeDeclarationFlag = "recipe-declaration-id"
+
 func addChatAttachFlags(cmd *cobra.Command) {
 	for _, name := range chatAttachIdentityFlags {
 		cmd.Flags().String(name, "", "Expected managed chat identity for a typed participant attachment")
@@ -67,6 +70,8 @@ func addChatAttachFlags(cmd *cobra.Command) {
 	cmd.Flags().String("chat-declaration-id", "", "Expected declaration identity of that box, when it has one")
 	_ = cmd.Flags().MarkHidden("chat-disk-id")
 	_ = cmd.Flags().MarkHidden("chat-declaration-id")
+	cmd.Flags().String(recipeDeclarationFlag, "", "Expected Pi declaration for an existing-holder recipe attachment")
+	_ = cmd.Flags().MarkHidden(recipeDeclarationFlag)
 }
 
 // chatAttachSessionFlags name a box outside the chat by its exact session.
@@ -120,6 +125,9 @@ func chatAttachNamesRoom(cmd *cobra.Command) bool {
 }
 
 func chatAttachGuardPresent(cmd *cobra.Command) bool {
+	if cmd.Flags().Changed(recipeDeclarationFlag) {
+		return true
+	}
 	for _, name := range append(append([]string{"chat-allow-start", "chat-generation", "chat-holder"}, chatAttachIdentityFlags...), chatAttachSessionFlags...) {
 		if cmd.Flags().Changed(name) {
 			return true
@@ -145,6 +153,12 @@ func validateChatAttachCommand(cmd *cobra.Command, space string, args []string) 
 	if err != nil {
 		return err
 	}
+	if cmd.Flags().Changed(recipeDeclarationFlag) {
+		if given != 0 || outside {
+			return errors.New("an existing-holder recipe attachment cannot include chat identities")
+		}
+		return validateRecipeExistingPiAttach(cmd, space, args[0])
+	}
 	if given == 0 {
 		// No chat identity: only the exact running session a caller read
 		// (generation and holder together, never start consent). The room
@@ -167,10 +181,13 @@ func validateChatAttachCommand(cmd *cobra.Command, space string, args []string) 
 			}
 			return validateChatAttachSession([]boxstate.Box{b}, args[0], generation, holder)
 		}
-		if err := validateChatAttachSession([]boxstate.Box{b}, args[0], generation, holder); errors.Is(err, errChatSessionChanged) {
+		allowedNote := ""
+		if boxUse, _ := cmd.Flags().GetBool("box-use"); boxUse {
+			allowedNote = recipeLaunchNote(controllerBoxView{State: b, Config: b.Config})
+		}
+		actualGeneration, actualHolder := provenLaunchWithNote(b, allowedNote)
+		if b.Name != args[0] || actualGeneration != generation || actualHolder != holder {
 			return errExactSessionChanged
-		} else if err != nil {
-			return err
 		}
 		return nil
 	}
@@ -228,6 +245,40 @@ func validateChatAttachCommand(cmd *cobra.Command, space string, args []string) 
 		}
 	}
 	return nil
+}
+
+// validateRecipeExistingPiAttach is the exact box-use path for Pi profiles
+// without tracked launches. The holder's own marker still gates the stream.
+func validateRecipeExistingPiAttach(cmd *cobra.Command, space, name string) error {
+	flags := cmd.Flags()
+	declaration, _ := flags.GetString(recipeDeclarationFlag)
+	boxUse, _ := flags.GetBool("box-use")
+	_, holder := chatAttachExpected(cmd)
+	if !boxUse || layout.ValidateIdentity(declaration) != nil || holder == "" {
+		return errors.New("an existing-holder recipe attachment requires box use, a declaration and a holder")
+	}
+	for _, name := range []string{"chat-generation", "chat-allow-start", newSessionFlag, "exec", "interactive", "passthrough", chatViewFlag} {
+		if flags.Changed(name) {
+			return errors.New("an existing-holder recipe attachment cannot change the attach mode or start a session")
+		}
+	}
+	box, err := resolveChatSessionBox(cmd.Context(), space, name)
+	if err != nil {
+		return err
+	}
+	if box.Name != name || existingPiRecipeLaunch(box, box.Config) != (recipeLaunch{Holder: holder, Declaration: declaration}) {
+		return errExactSessionChanged
+	}
+	return nil
+}
+
+func existingPiRecipeLaunch(state boxstate.Box, cfg *agentbox.Config) recipeLaunch {
+	if cfg == nil || agentprofile.BuiltinRecipeAdapter(cfg.Agent) != agentprofile.RecipeHolderExtension || cfg.ID == "" ||
+		state.Runtime != boxstate.RuntimeRunning || state.Session.State != boxstate.SessionRunning || state.Session.Holder == "" ||
+		state.Conversation != nil && state.Conversation.Tracked {
+		return recipeLaunch{}
+	}
+	return recipeLaunch{Holder: state.Session.Holder, Declaration: cfg.ID}
 }
 
 func validateChatAttachIdentity(r *managedchat.Room, boxes []boxstate.Box, expected managedchat.AttachTarget, allowStart bool) error {
@@ -292,10 +343,8 @@ func validateChatAttachSession(boxes []boxstate.Box, name string, generation uin
 		if b.Name != name {
 			continue
 		}
-		st := b.Conversation
-		if b.Runtime != boxstate.RuntimeRunning || b.Session.State != boxstate.SessionRunning || b.Session.Holder != holder ||
-			st == nil || st.Note != "" || st.Launch == nil || st.Launch.State != agentsession.StateLaunched ||
-			st.Launch.Generation != generation || st.Launch.Holder != holder {
+		actualGeneration, actualHolder := provenLaunch(b)
+		if actualHolder == "" || actualGeneration != generation || actualHolder != holder {
 			return errChatSessionChanged
 		}
 		return nil
@@ -314,9 +363,13 @@ var resolveChatSessionBox = func(ctx context.Context, space, name string) (boxst
 // launched and bound to the holder whose marker the running session
 // carries. Anything less is none.
 func provenLaunch(box boxstate.Box) (uint64, string) {
+	return provenLaunchWithNote(box, "")
+}
+
+func provenLaunchWithNote(box boxstate.Box, allowedNote string) (uint64, string) {
 	st := box.Conversation
 	if box.Runtime != boxstate.RuntimeRunning || box.Session.State != boxstate.SessionRunning ||
-		st == nil || st.Note != "" || st.Launch == nil || st.Launch.State != agentsession.StateLaunched ||
+		st == nil || (st.Note != "" && st.Note != allowedNote) || st.Launch == nil || st.Launch.State != agentsession.StateLaunched ||
 		st.Launch.Holder == "" || st.Launch.Holder != box.Session.Holder {
 		return 0, ""
 	}

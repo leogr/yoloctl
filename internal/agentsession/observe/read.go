@@ -192,7 +192,10 @@ type Observation struct {
 	PromptID  string
 	ErrorCode string
 	// OpenCodeSample orders foreground snapshots from the same launch process.
-	OpenCodeSample uint64
+	OpenCodeSample        uint64
+	OpenCodeRouteVerified bool
+	OpenCodeRouteHome     bool
+	OpenCodeDirectory     string
 	// Plan and Session come from status line and query reports (plan.go).
 	Plan    *Plan
 	Session *Session
@@ -365,6 +368,9 @@ func listEvents(gd int) (files []uint64, ignored int, ok bool) {
 		return nil, 0, false
 	}
 	for _, name := range names {
+		if name == openCodeAIRCFile || strings.HasPrefix(name, openCodeAIRCFile+".") {
+			continue
+		}
 		var st unix.Stat_t
 		if unix.Fstatat(gd, name, &st, unix.AT_SYMLINK_NOFOLLOW) != nil || st.Mode&unix.S_IFMT != unix.S_IFREG {
 			return nil, 0, false
@@ -520,8 +526,8 @@ func parseLine(line []byte, gen, k uint64, end int64, readAt time.Time) (Observa
 		return Observation{}, false
 	}
 	ts, err := time.Parse(time.RFC3339Nano, w.TS)
-	if IsOpenCodePromptEvent(w.Event) {
-		return parseOpenCodePrompt(line, gen, k, end, readAt)
+	if IsOpenCodePromptEvent(w.Event) || w.Event == OpenCodeCompacted {
+		return parseOpenCodeEvidence(line, gen, k, end, readAt)
 	}
 	ctx, ctxOK := w.context()
 	plan, planOK := w.plan()

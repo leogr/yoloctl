@@ -78,10 +78,10 @@ wait or a failure, so it is never tagged, and agentless boxes have no state.
 
 1. <a id="source-1"></a> [Reader](../../internal/agentsession/observe/read.go#L86-L113) — `Context.Valid`, the `State*` constants, `ValidState`, `Waiting`; `stateEvents`, `contextEvents`, `stateOnlyEvents` at L485-L493, `wireEvent.context` at L456-L475, `parseLine` at L501-L571.
 2. <a id="source-2"></a> [Reader regressions](../../internal/agentsession/observe/observe_test.go#L1086-L1130) — `TestReadStateAndUsedOnlyContext`: state values and events, subagent and state-only lines, used-only context.
-3. <a id="source-3"></a> [Fold](../../internal/agentsession/apply.go#L237-L395) — `applyLine`: the conversation reset, context and state.
-4. <a id="source-4"></a> [Record](../../internal/agentsession/record.go#L1-L667) — `ObservedState`, `ObservedContext` with optional size and percent, the state and context checks in `Validate`.
+3. <a id="source-3"></a> [Fold](../../internal/agentsession/apply.go#L257-L415) — `applyLine`: the conversation reset, context and state.
+4. <a id="source-4"></a> [Record](../../internal/agentsession/record.go#L1-L682) — `ObservedState`, `ObservedContext` with optional size and percent, the state and context checks in `Validate`.
 5. <a id="source-5"></a> [Fold regressions](../../internal/agentsession/apply_test.go#L771-L1021) — `TestApplyFoldsTheAgentState`: order cases, subagents, used-only context, line and details text; `TestApplyClearsACodexFailureOnlyOnACompletedRequest`: recovery and its negatives; state validation cases at L297-L298.
-6. <a id="source-6"></a> [Public view](../../internal/agentsession/status.go#L173-L205) — `StateView`, `StateText`; `ContextView.text` at L571, `Lines` at L532, `Line` at L584.
+6. <a id="source-6"></a> [Public view](../../internal/agentsession/status.go#L184-L216) — `StateView`, `StateText`; `ContextView.text` at L585, `Lines` at L546, `Line` at L598.
 7. <a id="source-7"></a> [Shape regressions](../../cmd/yoloctl/box_session_test.go#L101-L196) — `statusFixture`, `checkConversationShape` with the state keys.
 8. <a id="source-8"></a> [Chat state](../../internal/chatui/runtime.go#L36-L94) — `RuntimeState`, the state constants, `SourceActivity`; `RuntimeContext.text` at L350, `runtimeRows` at L369, `stateOf`, `stateText`, `stateTag`, `failureLabels` at L446-L517.
 9. <a id="source-9"></a> [Panel tag](../../internal/chatui/roster.go#L385-L514) — `memberCard`, `rosterFailure`; the adapter in cmd/yoloctl/chat_participant_runtime.go `participantRuntime`.

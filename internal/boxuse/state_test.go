@@ -48,7 +48,7 @@ func applyText(t *testing.T, s *state, p string) {
 
 func TestScreenRestoresAndDiffsWithoutRedrawNoise(t *testing.T) {
 	s := testState(t, "\x1b[2J\x1b[Hheader\r\n漢字 👩‍💻\r\nold")
-	first, base := s.observe(0, observation{})
+	first, base := s.observe(0, Observation{})
 	if !first.Full || first.Lines[1] != "漢字 👩‍💻" || first.Rows != 6 || first.Cols != 40 {
 		t.Fatalf("screen: %+v", first)
 	}
@@ -93,9 +93,9 @@ func TestScreenRestoresAndDiffsWithoutRedrawNoise(t *testing.T) {
 
 func TestHoldAndPeerActivityAreAdvisory(t *testing.T) {
 	s := testState(t, "before")
-	first, _ := s.observe(0, observation{})
+	first, _ := s.observe(0, Observation{})
 	applyText(t, s, "\x1b[?2026h\x1b[Hafter\x1b[K")
-	held, _ := s.observe(0, observation{})
+	held, _ := s.observe(0, Observation{})
 	if !held.Holding || held.Lines[0] != first.Lines[0] {
 		t.Fatalf("published held update: %+v", held)
 	}
@@ -111,8 +111,8 @@ func TestHoldAndPeerActivityAreAdvisory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	after, _ := s.observe(0, observation{})
-	if after.Holding || after.Lines[0] != "after" || after.Input.Sequence != 3 || after.Input.PeerRevision != 1 || after.Input.LastPeer != "peer" {
+	after, _ := s.observe(0, Observation{})
+	if after.Holding || after.Lines[0] != "after" || after.Input.Sequence != 3 || after.Input.LastNonFocus != 2 || after.Input.PeerRevision != 1 || after.Input.LastPeer != "peer" {
 		t.Fatalf("observation: %+v", after)
 	}
 	if _, err := s.encode(request{Op: "text", Text: "still interactive"}); err != nil {
@@ -122,7 +122,7 @@ func TestHoldAndPeerActivityAreAdvisory(t *testing.T) {
 
 func TestWaitChangeTimeoutCancellationAndEnd(t *testing.T) {
 	s := testState(t, "ready")
-	view, _ := s.observe(0, observation{})
+	view, _ := s.observe(0, Observation{})
 	if timedOut, err := s.wait(context.Background(), view.Revision, time.Millisecond, 0); err != nil || !timedOut {
 		t.Fatalf("timeout: %v %v", timedOut, err)
 	}
@@ -139,7 +139,7 @@ func TestWaitChangeTimeoutCancellationAndEnd(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	current, _ := s.observe(0, observation{})
+	current, _ := s.observe(0, Observation{})
 	if _, err := s.wait(ctx, current.Revision, time.Second, 0); err != context.Canceled {
 		t.Fatalf("cancel: %v", err)
 	}

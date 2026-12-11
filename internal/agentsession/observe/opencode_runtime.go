@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
+	"path"
+	"strings"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentfailure"
@@ -39,6 +41,9 @@ func parseOpenCodeRuntime(line []byte, gen, k uint64, end int64, readAt time.Tim
 		Time        string          `json:"ts"`
 		SessionID   string          `json:"session_id"`
 		Sample      uint64          `json:"sample"`
+		Home        bool            `json:"route_home"`
+		Directory   string          `json:"directory"`
+		Route       bool            `json:"route_verified"`
 		Duration    float64         `json:"dur_ms"`
 		Model       string          `json:"model"`
 		ModelSource string          `json:"model_source"`
@@ -58,12 +63,19 @@ func parseOpenCodeRuntime(line []byte, gen, k uint64, end int64, readAt time.Tim
 	at, err := time.Parse(time.RFC3339Nano, w.Time)
 	if err != nil || at.IsZero() || len(w.Time) > 40 || w.Version != 1 || w.Event != OpenCodeRuntime ||
 		w.PID < 1 || w.Sample == 0 || w.Duration < 0 || w.Duration > 60_000 ||
-		w.ErrorCode != "" && (w.State != StateFailed || !agentfailure.ValidCode(w.ErrorCode)) ||
-		!agentprofile.ValidSessionID(agentprofile.SessionIDFormatOpenCode, w.SessionID) {
+		w.ErrorCode != "" && (w.State != StateFailed || !agentfailure.ValidCode(w.ErrorCode)) {
 		return Observation{}, false
 	}
 	o := Observation{Generation: gen, K: k, Offset: end, PID: w.PID, Event: w.Event, SessionID: w.SessionID,
-		AgentTS: at, ReadAt: readAt, OpenCodeSample: w.Sample, ErrorCode: w.ErrorCode}
+		AgentTS: at, ReadAt: readAt, OpenCodeSample: w.Sample, OpenCodeRouteVerified: w.Route, OpenCodeRouteHome: w.Home, OpenCodeDirectory: w.Directory, ErrorCode: w.ErrorCode}
+	if w.SessionID == "" {
+		bare := w.Model == "" && w.ModelSource == "" && w.Effort == "" && w.Running == "" &&
+			w.State == "" && w.ErrorCode == "" && len(w.Used) == 0 && len(w.Size) == 0 && len(w.Percent) == 0
+		return o, w.Route && bare && w.Directory == ""
+	}
+	if w.Home || w.Directory != "" && (!path.IsAbs(w.Directory) || strings.ContainsAny(w.Directory, "\x00\r\n")) || !agentprofile.ValidSessionID(agentprofile.SessionIDFormatOpenCode, w.SessionID) {
+		return Observation{}, false
+	}
 	if ValidModel(w.Model) && ValidOpenCodeModelSource(w.ModelSource) {
 		o.Model, o.Source = w.Model, w.ModelSource
 		if ValidEffort(w.Effort) {

@@ -8,10 +8,82 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
+
+func TestRecipeExactExistingPiHolder(t *testing.T) {
+	previous := resolveChatSessionBox
+	t.Cleanup(func() { resolveChatSessionBox = previous })
+	const id = "0123456789abcdef0123456789abcdef"
+	const otherID = "1123456789abcdef0123456789abcdef"
+	for _, tt := range []struct {
+		name        string
+		agent       string
+		id          string
+		holder      string
+		session     boxstate.SessionState
+		changeFlag  string
+		flagValue   string
+		wantChanged bool
+	}{
+		{name: "running Pi", agent: "pi", id: id, holder: exactHolder, session: boxstate.SessionRunning},
+		{name: "replacement holder", agent: "pi", id: id, holder: "different", session: boxstate.SessionRunning, wantChanged: true},
+		{name: "holder lost", agent: "pi", id: id, session: boxstate.SessionLost, wantChanged: true},
+		{name: "replacement box", agent: "pi", id: otherID, holder: exactHolder, session: boxstate.SessionRunning, wantChanged: true},
+		{name: "tracked agent", agent: "codex", id: id, holder: exactHolder, session: boxstate.SessionRunning, wantChanged: true},
+		{name: "new session refused", agent: "pi", id: id, holder: exactHolder, session: boxstate.SessionRunning, changeFlag: "new-session", flagValue: "true"},
+		{name: "start consent refused", agent: "pi", id: id, holder: exactHolder, session: boxstate.SessionRunning, changeFlag: "chat-allow-start", flagValue: "true"},
+		{name: "plain attach refused", agent: "pi", id: id, holder: exactHolder, session: boxstate.SessionRunning, changeFlag: "box-use", flagValue: "false"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			reads := 0
+			resolveChatSessionBox = func(context.Context, string, string) (boxstate.Box, error) {
+				reads++
+				return boxstate.Box{
+					Name: "pi-box", Runtime: boxstate.RuntimeRunning,
+					Config:  &agentbox.Config{ID: tt.id, Agent: tt.agent},
+					Session: boxstate.SessionInfo{State: tt.session, Holder: tt.holder},
+				}, nil
+			}
+			cmd := newAgentboxAttachCmd()
+			cmd.SetContext(t.Context())
+			for key, value := range map[string]string{
+				"box-use": "true", "chat-holder": exactHolder, "recipe-declaration-id": id,
+			} {
+				if err := cmd.Flags().Set(key, value); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tt.changeFlag != "" {
+				if err := cmd.Flags().Set(tt.changeFlag, tt.flagValue); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !chatAttachGuardPresent(cmd) {
+				t.Fatal("expected guarded attach")
+			}
+			err := validateChatAttachCommand(cmd, "dev", []string{"pi-box"})
+			switch {
+			case tt.changeFlag != "":
+				if err == nil || reads != 0 {
+					t.Fatalf("malformed request: %v, reads=%d", err, reads)
+				}
+			case tt.wantChanged:
+				if !errors.Is(err, errExactSessionChanged) || reads != 1 {
+					t.Fatalf("changed: %v, reads=%d", err, reads)
+				}
+			default:
+				if err != nil || reads != 1 {
+					t.Fatalf("existing holder: %v, reads=%d", err, reads)
+				}
+			}
+		})
+	}
+}
 
 // The exact-attach guard, one rule (archyFable, #14 slice 3 plan): with all
 // three chat identities it is the chat's attachment as before; with none of
@@ -154,5 +226,59 @@ func TestRecipeSessionPrecheck(t *testing.T) {
 		if ok != (c.outcome == "") || res.Outcome != c.outcome || (res.Remedy != "") != c.remedy {
 			t.Errorf("%s: %+v ok=%v", c.name, res, ok)
 		}
+	}
+}
+
+func TestRecipeExactAttachAdmitsFreshOpenCodeLearnHolder(t *testing.T) {
+	previous := resolveChatSessionBox
+	t.Cleanup(func() { resolveChatSessionBox = previous })
+
+	for _, tt := range []struct {
+		name   string
+		boxUse bool
+		change func(*boxstate.Box)
+		refuse bool
+	}{
+		{name: "fresh recipe holder", boxUse: true},
+		{name: "plain exact attach stays strict", refuse: true},
+		{name: "another generation", boxUse: true, refuse: true, change: func(b *boxstate.Box) { b.Conversation.Launch.Generation++ }},
+		{name: "another holder", boxUse: true, refuse: true, change: func(b *boxstate.Box) { b.Session.Holder = "other" }},
+		{name: "untracked note", boxUse: true, refuse: true, change: func(b *boxstate.Box) { b.Conversation.Note = agentsession.Untracked }},
+		{name: "resume", boxUse: true, refuse: true, change: func(b *boxstate.Box) { b.Conversation.Launch.Kind = agentsession.KindResume }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			box := exactBox(2, exactHolder, exactHolder)
+			box.Config = &agentbox.Config{ID: "declaration", Agent: "opencode"}
+			box.Conversation.Provider = "opencode"
+			box.Conversation.Tracked = true
+			box.Conversation.Note = "OpenCode remembers the selected conversation after an accepted prompt"
+			box.Conversation.Launch.Kind = agentsession.KindLearn
+			if tt.change != nil {
+				tt.change(&box)
+			}
+			resolveChatSessionBox = func(context.Context, string, string) (boxstate.Box, error) {
+				return box, nil
+			}
+			cmd := newAgentboxAttachCmd()
+			cmd.SetContext(t.Context())
+			for name, val := range map[string]string{"chat-generation": "2", "chat-holder": exactHolder} {
+				if err := cmd.Flags().Set(name, val); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tt.boxUse {
+				if err := cmd.Flags().Set("box-use", "true"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err := validateChatAttachCommand(cmd, "dev", []string{"coder"})
+			if tt.refuse {
+				if !errors.Is(err, errExactSessionChanged) {
+					t.Fatalf("expected exact holder refusal, got %v", err)
+				}
+			} else if err != nil {
+				t.Fatalf("the exact new OpenCode holder should attach before its first prompt: %v", err)
+			}
+		})
 	}
 }

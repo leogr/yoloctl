@@ -48,6 +48,10 @@ type Box struct {
 	// Terminal is the box's running session, nil when the run has none:
 	// a screen step then ends the run as unsupported.
 	Terminal Terminal
+	// Conversation reads the foreground evidence scoped to Terminal's holder.
+	Conversation func(context.Context) (ConversationEvidence, error)
+	Clear        func(context.Context, string) (ClearEvidence, error)
+	RestartClear func(context.Context, ClearRestartProof) (Terminal, error)
 }
 
 // Result is what a run reports.
@@ -235,6 +239,10 @@ func (run *Run) steps(ctx context.Context, steps []Step) {
 			run.repeat(ctx, s)
 		case s.Read != nil && s.Read.From != "":
 			run.read(s)
+		case s.Read != nil && s.Read.Clear != "":
+			run.readClear(ctx, s)
+		case s.Read != nil && s.Read.Conversation != "":
+			run.readConversation(ctx, s)
 		case s.Read != nil:
 			run.readScreen(ctx, s)
 		case s.Wait != nil:
@@ -245,6 +253,8 @@ func (run *Run) steps(ctx context.Context, steps []Step) {
 			run.typeText(ctx, s)
 		case s.Submit != nil:
 			run.submit(ctx, s)
+		case s.Restart != nil:
+			run.restartClear(ctx, s)
 		case s.Set != nil:
 			run.set(s)
 		case s.Stop != nil:
@@ -370,6 +380,9 @@ func (run *Run) cond(ctx context.Context, s *Step, c Cond) (ok, done bool) {
 			}
 		}
 		return true, false
+	case c.Equal != nil:
+		left, right := run.value(c.Equal[0]), run.value(c.Equal[1])
+		return left != Unavailable && left == right, false
 	case c.Match != nil:
 		re, err := Pattern(c.Match.Pattern, run.Inputs)
 		if err != nil {

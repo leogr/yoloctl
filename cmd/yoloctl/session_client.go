@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/config"
@@ -707,11 +708,19 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			return cfg.Agent, tracked.launch(ctx, c, cfg, kind, start)
 		}
 	}
-	argv, selection, err := resolveSessionArgv(ctx, cfg)
-	if err != nil {
-		return "", err
-	}
-	err = startUntracked(argv, func(argv []string, token string) error {
+	err = startUntracked(func(token string) error {
+		var binding string
+		if managed && agentprofile.BuiltinRecipeAdapter(cfg.Agent) == agentprofile.RecipeHolderExtension {
+			var err error
+			binding, err = preparePiRecipeBinding(ctx, c, cfg, token)
+			if err != nil {
+				return err
+			}
+		}
+		argv, selection, err := resolveSessionArgvWithPiBinding(ctx, cfg, binding)
+		if err != nil {
+			return err
+		}
 		if err := start(argv, token, selection); err != nil {
 			return err
 		}
@@ -735,12 +744,12 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 // startUntracked gives an untracked launch its own token too, so its
 // startup exit can be told apart from an older session's record. Nothing
 // reserves or settles it.
-func startUntracked(argv []string, start func([]string, string) error) error {
+func startUntracked(start func(string) error) error {
 	token, err := agentsession.NewToken()
 	if err != nil {
 		return err
 	}
-	return start(argv, token)
+	return start(token)
 }
 
 // startupExitResult is the attach's result for a session that ran and ended
@@ -832,6 +841,10 @@ func sessionHostWorkdir(w agentbox.Workdir) string {
 // run with a custom positional `-- COMMAND` revives with these defaults —
 // argv is not persisted (documented in `box attach --help`).
 func resolveSessionArgv(ctx context.Context, cfg *agentbox.Config) ([]string, *session.ModelSelection, error) {
+	return resolveSessionArgvWithPiBinding(ctx, cfg, "")
+}
+
+func resolveSessionArgvWithPiBinding(ctx context.Context, cfg *agentbox.Config, piBinding string) ([]string, *session.ModelSelection, error) {
 	if !cfg.HasAgent() {
 		if len(cfg.SessionCommand) > 0 {
 			return applyLaunchEnv(nil, append([]string(nil), cfg.SessionCommand...)), nil, nil
@@ -849,6 +862,9 @@ func resolveSessionArgv(ctx context.Context, cfg *agentbox.Config) ([]string, *s
 	argv := append([]string{profile.Command}, profile.DefaultArgs...)
 	argv = append(argv, cfg.AgentExtraArgs...)
 	argv, selection := selectManagedModel(ctx, cfg, profile, "", argv)
+	if piBinding != "" {
+		argv = piRecipeArgv(argv, piBinding)
+	}
 	return applyLaunchEnv(openCodeLaunchProfile(profile, cfg, false, ""), argv, unset...), selection, nil
 }
 

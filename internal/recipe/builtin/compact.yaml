@@ -1,0 +1,181 @@
+version: 1
+description: Compact the running conversation and confirm that the same agent is idle again
+screens: {claude: claude, codex: codex, opencode: opencode-1.19.6, pi: pi-1.9, agy: agy-1.5.28}
+extra_screens:
+  codex:
+    compacting:
+      line: '^\s*[•◦]\s+Compacting context \(.*esc to interrupt'
+      kind: busy
+    status_session:
+      scope: &status_scope
+        start: '^\s+>_ Session status\s+v0\.\d+\.\d+\s*$'
+        end: '^\s+(?:←/→ tabs\s+(?:.+\s+)?esc close|←→\s+(?:.+\s+)?esc)\s*$'
+      line:
+        - '^\s+(?:Overview|‹)\s+Configuration\s+Session\s*$'
+        - '^\s+Collaboration mode:\s+\S'
+    status_panel:
+      scope: *status_scope
+      line: '^\s+Overview\s+Configuration\s+(?:Session|›)\s*$'
+    status_layout:
+      line:
+        - '^\s+>_ Session status\s+v0\.\d+\.\d+\s*$'
+        - '^\s+(?:Overview\s+Configuration\s+(?:Session|›)|‹\s+Configuration\s+Session)\s*$'
+      kind: closable
+    # Stock Codex can move the composer when typing hides its shortcut hint.
+    prompt_empty_bordered:
+      cursor_row: '^›( Ask Codex to do anything)?$'
+      cursor_col: 2
+      cursor_border: '^─{3,}$'
+      not_line: 'Working \(.*esc to interrupt'
+      kind: free
+      prompt: true
+guards:
+  - if: {any_kind: person}
+    stop: {outcome: needs_human, reason: "a person's screen: ${screen}"}
+  - if: {kind: closable}
+    stop: {outcome: needs_human, reason: "close the open panel and widen the view if the status controls are clipped"}
+  - if: {peer_input: "yes"}
+    stop: {outcome: needs_human, reason: "someone else is typing"}
+  - if: {any_kind: busy, while: key}
+    stop: {outcome: busy, reason: "the agent resumed work before the command was sent"}
+steps:
+  - if: {box: {agent: claude}}
+    then:
+      - &idle {wait: {for: prompt_empty}}
+      - &before {read: {conversation: capture}}
+      - &type {type: {text: /compact, on: prompt_empty}}
+      - &submit {submit: {}}
+      - read:
+          conversation: compacted
+          new_block:
+            after_command: /compact
+            start: '^\s*⎿[\s\x{00A0}]+Not enough messages to compact\.$'
+            standalone: true
+          fields:
+            claude_empty: {count: 'Not enough messages to compact\.$'}
+      - if: {var: {claude_empty: "1"}}
+        then:
+          - stop: {outcome: no_change, reason: "Claude reported that the conversation has too few messages to compact"}
+      - *idle
+      - &same {read: {conversation: unchanged}}
+      - &done {stop: {outcome: ok}}
+  - if: {box: {agent: codex}}
+    then:
+      - &codex_idle {wait: {for: [prompt_empty_bordered, prompt_empty]}}
+      - &status {type: {text: /status, on: [prompt_empty_bordered, prompt_empty]}}
+      - *submit
+      - &status_panel {wait: {for: status_panel}}
+      - &status_tab {key: {name: arrow_left, on: status_panel}}
+      - &status_session {wait: {for: status_session}}
+      - read:
+          on: status_session
+          fields:
+            thread_before: &status_id {pattern: '^\s+Session:\s+([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s*$'}
+      - &close_status {key: {name: escape, on: status_session}}
+      - *codex_idle
+      - if: {var: {thread_before: unavailable}}
+        then:
+          - stop: {outcome: unconfirmed, reason: "Codex did not display its live foreground thread before compaction"}
+      - type: {text: /compact, on: [prompt_empty_bordered, prompt_empty]}
+      - *submit
+      - read:
+          new_block:
+            after_command: /compact
+            start: '^\s*(• Context compacted · [0-9].*|■ Conversation interrupted - use /feedback if something went wrong)$'
+            standalone: true
+          fields:
+            codex_cancelled: {count: '^\s*■ Conversation interrupted - use /feedback if something went wrong$'}
+      - if: {var: {codex_cancelled: "1"}}
+        then:
+          - stop: {outcome: cancelled, reason: "Codex interrupted compaction"}
+      - *codex_idle
+      - *status
+      - *submit
+      - *status_panel
+      - *status_tab
+      - *status_session
+      - read:
+          on: status_session
+          fields: {thread_after: *status_id}
+      - *close_status
+      - *codex_idle
+      - if: {var: {thread_after: unavailable}}
+        then:
+          - stop: {outcome: unconfirmed, reason: "Codex did not display its live foreground thread after compaction"}
+      - if: {equal: [thread_before, thread_after]}
+        then:
+          - *done
+        else:
+          - stop: {outcome: unconfirmed, reason: "Codex changed the foreground thread during compaction"}
+  - if: {box: {agent: opencode}}
+    then:
+      - *idle
+      - *before
+      - *type
+      - *submit
+      - read:
+          conversation: compacted
+          new_block:
+            after_command: /compact
+            start: '^\s*▣\s+Compaction · .+ · interrupted\s*$'
+            standalone: true
+          fields:
+            opencode_cancelled: {count: '^\s*▣\s+Compaction · .+ · interrupted\s*$'}
+      - if: {var: {opencode_cancelled: "1"}}
+        then:
+          - stop: {outcome: cancelled, reason: "OpenCode interrupted compaction"}
+      - *idle
+      - *same
+      - *done
+  - if: {box: {agent: pi}}
+    then:
+      - *idle
+      - *before
+      - *type
+      - *submit
+      - read:
+          conversation: compacted
+          new_block:
+            after_command: /compact
+            start: '^\s*Error: Compaction (cancelled|failed: .+)$'
+            standalone: true
+          fields:
+            compact_reply: {pattern: '^\s*(Error: Compaction .*)$'}
+      - if: {var: {compact_reply: "Error: Compaction failed: Nothing to compact (session too small)"}}
+        then:
+          - stop: {outcome: no_change, reason: "Pi reported that the session is too small to compact"}
+      - if: {var: {compact_reply: "Error: Compaction cancelled"}}
+        then:
+          - stop: {outcome: cancelled, reason: "Pi cancelled compaction"}
+      - if: {match: {var: compact_reply, pattern: '^Error: Compaction failed:'}}
+        then:
+          - stop: {outcome: command_failed, reason: "Pi reported a compaction failure"}
+      - *idle
+      - *same
+      - *done
+  - if: {box: {agent: agy}}
+    then:
+      - *idle
+      - *before
+      - *type
+      - *submit
+      - read:
+          new_block:
+            after_command: /compact
+            start: '^\s*(?:>\s+)?(\d+ steps? summarized · context .+ · took .+|Nothing to compact yet\.|Compaction cancelled\. Conversation was not compacted\.|Compaction failed[:.].*)$'
+            standalone: true
+          fields:
+            agy_compact_reply: {pattern: '^\s*(?:>\s+)?(\d+ steps? summarized|Nothing to compact yet\.|Compaction cancelled|Compaction failed)'}
+      - if: {var: {agy_compact_reply: "Nothing to compact yet."}}
+        then:
+          - stop: {outcome: no_change, reason: "agy reported that the conversation has nothing to compact"}
+      - if: {var: {agy_compact_reply: "Compaction cancelled"}}
+        then:
+          - stop: {outcome: cancelled, reason: "agy cancelled compaction"}
+      - if: {var: {agy_compact_reply: "Compaction failed"}}
+        then:
+          - stop: {outcome: command_failed, reason: "agy reported a compaction failure"}
+      - *idle
+      - *same
+      - *done
+  - stop: {outcome: unsupported, reason: "no qualified compact screen for agent ${box.agent}"}

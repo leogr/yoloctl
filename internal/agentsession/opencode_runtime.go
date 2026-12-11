@@ -1,6 +1,8 @@
 package agentsession
 
 import (
+	"path"
+	"strings"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentfailure"
@@ -15,6 +17,9 @@ type openCodeRuntime struct {
 	Session     string           `yaml:"session"`
 	PID         int              `yaml:"pid"`
 	Sample      uint64           `yaml:"sample"`
+	Home        bool             `yaml:"route_home,omitempty"`
+	Directory   string           `yaml:"directory,omitempty"`
+	Route       bool             `yaml:"route_verified,omitempty"`
 	At          time.Time        `yaml:"at"`
 	ReadAt      time.Time        `yaml:"read_at"`
 	Model       string           `yaml:"model,omitempty"`
@@ -29,8 +34,14 @@ type openCodeRuntime struct {
 const sourceOpenCode = "opencode"
 
 func (s *openCodeRuntime) valid() bool {
-	return agentprofile.ValidSessionID(agentprofile.SessionIDFormatOpenCode, s.Session) &&
-		s.PID > 0 && s.Sample > 0 && !s.At.IsZero() && observe.StorableTime(s.At) &&
+	if s.PID < 1 || s.Sample == 0 || s.At.IsZero() || !observe.StorableTime(s.At) {
+		return false
+	}
+	if s.Session == "" {
+		return s.Route && s.Directory == "" && s.Model == "" && s.ModelSource == "" && s.Effort == "" && s.Version == "" &&
+			s.State == "" && s.ErrorCode == "" && s.Context == nil
+	}
+	return !s.Home && (s.Directory == "" || path.IsAbs(s.Directory) && !strings.ContainsAny(s.Directory, "\x00\r\n")) && agentprofile.ValidSessionID(agentprofile.SessionIDFormatOpenCode, s.Session) &&
 		(s.Model == "" && s.ModelSource == "" && s.Effort == "" ||
 			observe.ValidModel(s.Model) && observe.ValidOpenCodeModelSource(s.ModelSource) &&
 				(s.Effort == "" || observe.ValidEffort(s.Effort))) &&
@@ -42,7 +53,7 @@ func (s *openCodeRuntime) valid() bool {
 
 func (r *Record) foldOpenCodeRuntime(o *Observed, ob observe.Observation, rule Fold) bool {
 	s := &openCodeRuntime{
-		Session: ob.SessionID, PID: ob.PID, Sample: ob.OpenCodeSample, At: ob.AgentTS, ReadAt: ob.ReadAt,
+		Session: ob.SessionID, PID: ob.PID, Sample: ob.OpenCodeSample, Route: ob.OpenCodeRouteVerified, Home: ob.OpenCodeRouteHome, Directory: ob.OpenCodeDirectory, At: ob.AgentTS, ReadAt: ob.ReadAt,
 		Model: ob.Model, ModelSource: ob.Source, Effort: ob.Effort, Version: ob.Version,
 		State: ob.State, ErrorCode: ob.ErrorCode, Context: ob.Context,
 	}

@@ -25,6 +25,8 @@ type Frame struct {
 	// sent to the session (box use's input.peer_revision); Holding says the
 	// session holds its output, so the lines may be stale.
 	PeerRevision uint64
+	// LastNonFocus includes real input from this attachment and its peers.
+	LastNonFocus uint64
 	Holding      bool
 }
 
@@ -135,16 +137,20 @@ func Pattern(p string, inputs map[string]string) (*regexp.Regexp, error) {
 
 // Match reports whether all of a screen's conditions hold on f.
 func (sc Screen) Match(f Frame, inputs map[string]string) (bool, error) {
+	lines, err := sc.readLines(f, inputs)
+	if err != nil || sc.Scope != nil && len(lines) == 0 {
+		return false, err
+	}
 	for _, p := range sc.Line {
 		re, err := Pattern(p, inputs)
 		if err != nil {
 			return false, err
 		}
-		if !anyLine(f.CertainLines(), re) {
+		if !anyLine(lines, re) {
 			return false, nil
 		}
 	}
-	if len(sc.NotLine) > 0 && f.Truncated {
+	if len(sc.NotLine) > 0 && f.Truncated && sc.Scope == nil {
 		return false, nil // a left-out line could hold what must be absent
 	}
 	for _, p := range sc.NotLine {
@@ -152,7 +158,7 @@ func (sc Screen) Match(f Frame, inputs map[string]string) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if anyLine(f.Lines, re) {
+		if anyLine(lines, re) {
 			return false, nil
 		}
 	}
@@ -171,6 +177,12 @@ func (sc Screen) Match(f Frame, inputs map[string]string) (bool, error) {
 			return false, nil
 		}
 	}
+	if sc.CursorBorder != "" {
+		re, err := Pattern(sc.CursorBorder, inputs)
+		if err != nil || !cursorBorder(f, re) {
+			return false, err
+		}
+	}
 	if a := sc.After; a != nil {
 		label, err := Pattern(a.Label, inputs)
 		if err != nil {
@@ -183,12 +195,39 @@ func (sc Screen) Match(f Frame, inputs map[string]string) (bool, error) {
 		// Exactly one line after the label, ended by an empty line on the
 		// frame: a command wrapped over two lines, or cut by the frame's end,
 		// never matches, so it gets no key.
-		block, ok := afterBlock(f.CertainLines(), label)
+		block, ok := afterBlock(lines, label)
 		if !ok || len(block) != 1 || !re.MatchString(block[0]) {
 			return false, nil
 		}
 	}
 	return true, nil
+}
+
+func (sc Screen) readLines(f Frame, inputs map[string]string) ([]string, error) {
+	if sc.Scope == nil {
+		return f.CertainLines(), nil
+	}
+	start, err := Pattern(sc.Scope.Start, inputs)
+	if err != nil {
+		return nil, err
+	}
+	end, err := Pattern(sc.Scope.End, inputs)
+	if err != nil {
+		return nil, err
+	}
+	row := f.CursorRow - f.StartRow
+	for _, region := range blocks(f, start, end) {
+		if region.start >= 0 && region.start <= row && row <= region.end {
+			return region.lines, nil
+		}
+	}
+	return nil, nil
+}
+
+func cursorBorder(f Frame, re *regexp.Regexp) bool {
+	row := f.CursorRow - f.StartRow
+	lines := f.CertainLines()
+	return row > 0 && row+1 < len(lines) && re.MatchString(lines[row-1]) && re.MatchString(lines[row+1])
 }
 
 func anyLine(lines []string, re *regexp.Regexp) bool {
@@ -345,11 +384,14 @@ func NewReply(before, after Frame, nb NewBlock, earlier ...Frame) ([]string, boo
 	if err != nil {
 		return nil, false, err
 	}
+	previous := append([]Frame{before}, earlier...)
+	if nb.Standalone {
+		return standaloneReply(previous, after, start)
+	}
 	end, err := Pattern(nb.End, nil)
 	if err != nil {
 		return nil, false, err
 	}
-	previous := append([]Frame{before}, earlier...)
 	var old []block
 	for _, frame := range previous {
 		old = append(old, blocks(frame, start, end)...)
@@ -370,16 +412,58 @@ func NewReply(before, after Frame, nb NewBlock, earlier ...Frame) ([]string, boo
 	return clippedReply(previous, after, start, end, nb.ClippedPrefix)
 }
 
-func clippedReply(previous []Frame, after Frame, title, end *regexp.Regexp, prefix []string) ([]string, bool, error) {
-	if len(prefix) == 0 || after.Truncated || anyLine(after.CertainLines(), title) {
+// standaloneReply accepts one new occurrence in the same complete viewport.
+// The caller has already checked the submitted command and its cleared draft.
+func standaloneReply(previous []Frame, after Frame, result *regexp.Regexp) ([]string, bool, error) {
+	if !freshReplyFrames(previous, after) {
 		return nil, false, nil
+	}
+	seen := map[string]int{}
+	for _, before := range previous {
+		counts := map[string]int{}
+		for _, line := range before.CertainLines() {
+			if result.MatchString(line) {
+				line = strings.TrimSpace(line)
+				counts[line]++
+				seen[line] = max(seen[line], counts[line])
+			}
+		}
+	}
+	var fresh []string
+	for _, line := range after.CertainLines() {
+		if !result.MatchString(line) {
+			continue
+		}
+		key := strings.TrimSpace(line)
+		if seen[key] > 0 {
+			seen[key]--
+			continue
+		}
+		if fresh != nil {
+			return nil, false, nil
+		}
+		fresh = []string{line}
+	}
+	return fresh, fresh != nil, nil
+}
+
+func freshReplyFrames(previous []Frame, after Frame) bool {
+	if after.Truncated {
+		return false
 	}
 	for _, before := range previous {
 		if after.Revision <= before.Revision || before.Truncated ||
 			before.Rows != after.Rows || before.Cols != after.Cols || before.StartRow != after.StartRow ||
 			before.PeerRevision != after.PeerRevision {
-			return nil, false, nil
+			return false
 		}
+	}
+	return true
+}
+
+func clippedReply(previous []Frame, after Frame, title, end *regexp.Regexp, prefix []string) ([]string, bool, error) {
+	if len(prefix) == 0 || !freshReplyFrames(previous, after) || anyLine(after.CertainLines(), title) {
+		return nil, false, nil
 	}
 	first, err := Pattern(prefix[0], nil)
 	if err != nil {

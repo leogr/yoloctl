@@ -118,15 +118,12 @@ func TestStartupExitAfterTheMkfifoRefusal(t *testing.T) {
 // different one on each start.
 func TestUntrackedStartHasItsOwnToken(t *testing.T) {
 	var tokens []string
-	start := func(argv []string, token string) error {
-		if len(argv) != 1 || argv[0] != "bash" {
-			t.Fatalf("argv %q", argv)
-		}
+	start := func(token string) error {
 		tokens = append(tokens, token)
 		return nil
 	}
 	for range 2 {
-		if err := startUntracked([]string{"bash"}, start); err != nil {
+		if err := startUntracked(start); err != nil {
 			t.Fatal(err)
 		}
 	}

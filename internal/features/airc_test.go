@@ -120,6 +120,20 @@ func TestAIRCClaudeDeliverySettings(t *testing.T) {
 	if !strings.Contains(recipe, "printf '%s\\n' '"+aircClaudeSettingsJSON()+"' > "+aircClaudeSettings+"\n") {
 		t.Fatal("the drop-in must be written verbatim as one single-quoted word")
 	}
+	_, launcher, found := strings.Cut(recipe, "# The launcher is installed on every base")
+	if !found || !strings.Contains(launcher, `printf '%s\n' '`+aircClaudeMonitorsJSON+"' > "+aircClaudePlugin+"/monitors/monitors.json") {
+		t.Fatal("the monitor binding must also be installed on bases with the pinned plugin")
+	}
+	var monitors []struct {
+		Name, Command string
+	}
+	if err := json.Unmarshal([]byte(aircClaudeMonitorsJSON), &monitors); err != nil {
+		t.Fatal(err)
+	}
+	if len(monitors) != 1 || monitors[0].Name != "airc-delivery" ||
+		monitors[0].Command != `"${CLAUDE_PLUGIN_ROOT}"/scripts/airc-delivery "$CLAUDE_CODE_SESSION_ID"` {
+		t.Fatalf("the monitor must receive only the session ID: %+v", monitors)
+	}
 	if strings.Contains(recipe, "/home/sandbox/.claude") || strings.Contains(recipe, "/etc/claude-code/managed-settings.json") {
 		t.Fatal("delivery must not write the shared account leaf or replace the base managed settings")
 	}

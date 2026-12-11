@@ -78,7 +78,8 @@ accepted-input activity: a packet sequence plus the source's cumulative queued
 bytes, without key contents. Every attachment remains
 interactive. Managed observers receive activity from managed and passthrough
 participants; compatibility viewers receive only their terminal stream. The
-frontend reports the latest sequence and most recent peer revision/source,
+frontend reports the latest sequence, the last non-focus sequence for all
+attachments and the most recent peer revision and source,
 without ownership locks, priorities or inferred intent.
 A packet made entirely of complete terminal focus reports advances the
 sequence only. An initial snapshot after one of these packets also carries
@@ -117,7 +118,7 @@ success nor graphical parity. [2](#source-2) [7](#source-7)
 
 1. <a id="source-1"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L124) — `newAgentboxAttachCmd`, help and mutual exclusion.
 2. <a id="source-2"></a> [box_use.go](../../cmd/yoloctl/box_use.go#L68) — `boxUseInput`, `isNullDevice`, `callControllerBoxUse`, private channel and receipt cleanup.
-3. <a id="source-3"></a> [frontend.go](../../internal/boxuse/frontend.go#L18) — request/response types, `parseRequest`, `Run` input acceptance, history.
+3. <a id="source-3"></a> [frontend.go](../../internal/boxuse/frontend.go#L45) — request/response types, `parseRequest`, `Run` input acceptance, history.
 4. <a id="source-4"></a> [state.go](../../internal/boxuse/state.go#L19) — bounds, `apply`, `observe`, `wait`, `awaitInput`, `encode`.
 5. <a id="source-5"></a> [view.go](../../internal/session/view.go#L59-L67) — `InputActivity` attachment counters and focus-only marker.
 6. <a id="source-6"></a> [holder_view_test.go](../../internal/session/holder_view_test.go#L109) — peer activity and per-source bytes.
@@ -139,5 +140,5 @@ success nor graphical parity. [2](#source-2) [7](#source-7)
 22. <a id="source-22"></a> [box-use-schema](../../scripts/box-use-schema/main.go#L28-L81) — local schema loading and strict checks in the test tool.
 23. <a id="source-23"></a> [Result handling](../../cmd/yoloctl/box_use.go#L159-L195) — controller receipt and empty-handshake error precedence; a recorded startup exit (`StartupExitKey`).
 24. <a id="source-24"></a> [Failed dial regression](../../cmd/yoloctl/box_use_cli_test.go#L474) — both public routes preserve the dial error and exit class.
-25. <a id="source-25"></a> [Activity projection](../../internal/boxuse/state.go#L136-L156) — the latest input sequence and the source and revision of the latest non-focus input.
+25. <a id="source-25"></a> [Activity projection](../../internal/boxuse/state.go#L138-L161) — the latest input sequence and the source and revision of the latest non-focus input.
 26. <a id="source-26"></a> [Snapshot activity](../../internal/session/holder_view.go#L284-L293) — the initial metadata includes the last non-focus packet when a focus packet followed it.

@@ -1,4 +1,5 @@
 import { execFile, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdir, mkdtemp, open, readFile, realpath, rename, rmdir, unlink } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -14,6 +15,36 @@ const clientState = join(storeRoot, "space");
 const recipe = "/usr/local/share/yoloctl/opencode-chat-delivery/README.md";
 const sink = fileURLToPath(new URL("./sink.mjs", import.meta.url));
 const aircArgs = ["--state-dir", storeRoot];
+const observationRoot = "/run/yoloctl/agent";
+
+function observationFile() {
+  const generation = process.env.YOLOCTL_AGENT_GEN ?? "";
+  if (!/^[1-9][0-9]*$/.test(generation)) return undefined;
+  return join(observationRoot, `gen-${generation}`, "opencode-airc.json");
+}
+
+async function observeBinding(file, state, job) {
+  if (!file || (job && !job.registeredSince)) return;
+  const report = JSON.stringify(job ? {
+    root: job.root, directory: job.directory, pid: job.child.pid, since: job.registeredSince, state,
+  } : { state });
+  const temporary = job ? `${file}.${process.pid}.${randomUUID()}` : file;
+  let created = false;
+  try {
+    const handle = await open(temporary, "wx", 0o600);
+    created = true;
+    try {
+      await handle.writeFile(report);
+    } finally {
+      await handle.close();
+    }
+    if (job) await rename(temporary, file);
+  } catch {
+    // The recipe needs positive evidence. An optional report cannot change
+    // the result of Listen or Stop.
+    if (created) await unlink(temporary).catch(() => {});
+  }
+}
 // The chosen conversation survives restart and recreate on the box's own
 // cache mount; a copied, destroyed or cleared box has none.
 const savedChoice = join("@box-cache-dir@", "opencode-airc-listener.json");
@@ -227,6 +258,10 @@ export default async function ({ client, directory }) {
     return job.closing;
   }
 
+  const observation = observationFile();
+  const canListen = ["get", "messages", "prompt"].every(name => typeof client?.session?.[name] === "function");
+  if (canListen) void observeBinding(observation, "ready");
+
   async function start(job) {
     const selected = await savedSettings(job);
     job.signal.throwIfAborted();
@@ -267,12 +302,17 @@ export default async function ({ client, directory }) {
       if (stdout.startsWith("stopped;")) throw Object.assign(new Error("The AIRC client space is stopped."), { stopped: true });
       const consumer = /^delivery consumer: (.+)$/m.exec(stdout)?.[1];
       if (!consumer) throw new Error("Check that the box is enrolled and that airc status space works.");
-      if (consumer.startsWith(`subscribe pid=${job.child.pid} `)) break;
+      if (consumer.startsWith(`subscribe pid=${job.child.pid} `)) {
+        const since = /(?:^| )since=(\S+)/.exec(consumer)?.[1];
+        if (since && Number.isFinite(Date.parse(since))) job.registeredSince = since;
+        break;
+      }
       if (consumer !== "none") throw new Error(`Another AIRC consumer already holds this client (${consumer}).`);
       await sleep(100, undefined, { signal: job.signal });
     }
     job.signal.throwIfAborted();
     job.listening = true;
+    await observeBinding(observation, "armed", job);
     let kept = "";
     try {
       await saveChoice(job);
@@ -285,8 +325,7 @@ export default async function ({ client, directory }) {
   async function listen(context) {
     if (disposed || !context.sessionID || !context.directory) throw new Error("OpenCode delivery is unavailable in this conversation.");
     context.abort?.throwIfAborted();
-    const required = ["get", "messages", "prompt"];
-    if (!required.every(name => typeof client?.session?.[name] === "function")) {
+    if (!canListen) {
       throw new Error("This OpenCode worker lacks the chat delivery API. Use the installed AIRC skill to check chat.");
     }
     if (binding) {

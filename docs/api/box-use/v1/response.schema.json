@@ -109,6 +109,7 @@
       "required": ["sequence", "peer_revision"],
       "properties": {
         "sequence": { "$ref": "#/$defs/uint64" },
+        "last_non_focus": { "$ref": "#/$defs/uint64" },
         "peer_revision": { "$ref": "#/$defs/uint64" },
         "last_peer": { "$ref": "#/$defs/nonempty" }
       }

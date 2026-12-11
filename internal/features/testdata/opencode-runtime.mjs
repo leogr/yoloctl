@@ -60,7 +60,7 @@ const navigate = (id) => {
 observer.refresh();
 assert.deepEqual(current(), {
   event: "opencode_runtime", session_id: root, created: 1_793_136_000_123, sample: 1,
-  model: "test/saved", model_source: "saved", version: "1.19.6",
+  route_verified: true, model: "test/saved", model_source: "saved", version: "1.19.6",
 });
 status("busy");
 status("idle", child);
@@ -185,7 +185,9 @@ navigate(root);
 const oldVisit = reads.at(-1);
 const beforeChild = reports.length;
 navigate(child);
-assert.equal(reports.length, beforeChild, "child routes publish nothing");
+assert.equal(reports.length, beforeChild + 1, "a child route invalidates the previous foreground");
+assert.equal(current().session_id, "");
+assert.equal(current().state, undefined);
 navigate(root);
 const newVisit = reads.at(-1);
 assert.notEqual(newVisit, oldVisit);

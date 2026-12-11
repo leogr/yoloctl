@@ -53,18 +53,19 @@ type Guard struct {
 
 // Step is exactly one action; Then/Else belong to If.
 type Step struct {
-	Wait   *Wait             `yaml:"wait,omitempty"`
-	If     *Cond             `yaml:"if,omitempty"`
-	Then   []Step            `yaml:"then,omitempty"`
-	Else   []Step            `yaml:"else,omitempty"`
-	Repeat *Repeat           `yaml:"repeat,omitempty"`
-	Key    *Key              `yaml:"key,omitempty"`
-	Type   *TypeStep         `yaml:"type,omitempty"`
-	Submit *Submit           `yaml:"submit,omitempty"`
-	Exec   *Exec             `yaml:"exec,omitempty"`
-	Read   *Read             `yaml:"read,omitempty"`
-	Set    map[string]string `yaml:"set,omitempty"`
-	Stop   *Stop             `yaml:"stop,omitempty"`
+	Restart *Restart          `yaml:"restart,omitempty"`
+	Wait    *Wait             `yaml:"wait,omitempty"`
+	If      *Cond             `yaml:"if,omitempty"`
+	Then    []Step            `yaml:"then,omitempty"`
+	Else    []Step            `yaml:"else,omitempty"`
+	Repeat  *Repeat           `yaml:"repeat,omitempty"`
+	Key     *Key              `yaml:"key,omitempty"`
+	Type    *TypeStep         `yaml:"type,omitempty"`
+	Submit  *Submit           `yaml:"submit,omitempty"`
+	Exec    *Exec             `yaml:"exec,omitempty"`
+	Read    *Read             `yaml:"read,omitempty"`
+	Set     map[string]string `yaml:"set,omitempty"`
+	Stop    *Stop             `yaml:"stop,omitempty"`
 }
 
 // Cond is exactly one test. While is for guards only.
@@ -77,6 +78,7 @@ type Cond struct {
 	Box       map[string]string `yaml:"box,omitempty"`
 	Input     map[string]string `yaml:"input,omitempty"`
 	Var       map[string]string `yaml:"var,omitempty"`
+	Equal     Names             `yaml:"equal,omitempty"`
 	Match     *MatchCond        `yaml:"match,omitempty"`
 	While     string            `yaml:"while,omitempty"`
 }
@@ -116,7 +118,14 @@ type TypeStep struct {
 }
 
 // Submit is Enter on the text this run typed and saw.
-type Submit struct{}
+type Submit struct {
+	Clear string `yaml:"clear,omitempty"`
+}
+
+// Restart is the managed Clear replacement of one exact tracked box run.
+type Restart struct {
+	NewSession bool `yaml:"new_session"`
+}
 
 // Exec runs one command in the box; each element is one argument.
 type Exec struct {
@@ -126,18 +135,22 @@ type Exec struct {
 // Read puts values from a screen, a new reply block or the last command's
 // output into variables.
 type Read struct {
-	On       Names            `yaml:"on,omitempty"`
-	NewBlock *NewBlock        `yaml:"new_block,omitempty"`
-	From     string           `yaml:"from,omitempty"` // exec | exec_stderr
-	Fields   map[string]Field `yaml:"fields"`
+	ClearID      string           `yaml:"clear_id,omitempty"`
+	Clear        string           `yaml:"clear,omitempty"`
+	On           Names            `yaml:"on,omitempty"`
+	NewBlock     *NewBlock        `yaml:"new_block,omitempty"`
+	From         string           `yaml:"from,omitempty"` // exec | exec_stderr
+	Conversation string           `yaml:"conversation,omitempty"`
+	Fields       map[string]Field `yaml:"fields"`
 }
 
 // NewBlock names a reply that a command appends to the conversation.
 type NewBlock struct {
 	AfterCommand  string   `yaml:"after_command"`
 	Start         string   `yaml:"start"`
-	End           string   `yaml:"end"`
+	End           string   `yaml:"end,omitempty"`
 	ClippedPrefix []string `yaml:"clipped_prefix,omitempty"` // ordered body rows when the title has scrolled off
+	Standalone    bool     `yaml:"standalone,omitempty"`     // a native result row with no command echo
 }
 
 // Field is one value: Pattern's first group, searched from the After line to
@@ -165,16 +178,27 @@ type ScreenSet struct {
 
 // Screen is a few conditions that must all hold, and its kind.
 type Screen struct {
-	Line      Names    `yaml:"line,omitempty"`
-	NotLine   Names    `yaml:"not_line,omitempty"`
-	CursorRow string   `yaml:"cursor_row,omitempty"`
-	CursorCol *Column  `yaml:"cursor_col,omitempty"`
-	After     *AfterOn `yaml:"after,omitempty"`
-	Kind      string   `yaml:"kind,omitempty"`
-	CloseKey  string   `yaml:"close_key,omitempty"`
+	Scope     *ScreenScope `yaml:"scope,omitempty"`
+	Line      Names        `yaml:"line,omitempty"`
+	NotLine   Names        `yaml:"not_line,omitempty"`
+	CursorRow string       `yaml:"cursor_row,omitempty"`
+	CursorCol *Column      `yaml:"cursor_col,omitempty"`
+	// CursorBorder matches each line immediately beside a one-row composer.
+	// It identifies that composer when a completion menu moves it vertically.
+	CursorBorder string   `yaml:"cursor_border,omitempty"`
+	After        *AfterOn `yaml:"after,omitempty"`
+	Kind         string   `yaml:"kind,omitempty"`
+	CloseKey     string   `yaml:"close_key,omitempty"`
 	// Prompt marks a screen that shows the agent's input prompt: Enter there
 	// is only `submit`, on the text this run typed and saw.
 	Prompt bool `yaml:"prompt,omitempty"`
+}
+
+// ScreenScope limits a screen and its reads to the complete panel containing
+// the cursor, between and including the two matching rows.
+type ScreenScope struct {
+	Start string `yaml:"start"`
+	End   string `yaml:"end"`
 }
 
 // AfterOn holds when the lines after the Label line, up to the next empty

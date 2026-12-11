@@ -4,7 +4,8 @@
 //! the controller created and internal/agentsession/observe reads. The
 //! program never creates that directory or follows a link into it. The
 //! separate prompt hook reads instructions from the read-only prompt mount.
-//! A failed hook exits 0 without supplying any data.
+//! A failed hook exits 0 without supplying any data. The Clear listener probe
+//! checks one confined process and returns its start ticks or a nonzero exit.
 
 use std::ffi::CStr;
 use std::io::Read;
@@ -13,6 +14,8 @@ use std::time::Instant;
 
 mod agy;
 mod claude;
+#[cfg(target_os = "linux")]
+mod clear;
 mod codex;
 mod opencode;
 mod payload;
@@ -60,7 +63,7 @@ pub(crate) struct Run<'a> {
     pub started: Instant,
 }
 
-/// Runs the mode named by the last component of `argv[0]`; always 0.
+/// Runs the mode named by the last component of `argv[0]`.
 pub fn run(paths: &Paths, argv: &[Vec<u8>]) -> i32 {
     let run = Run {
         paths,
@@ -75,6 +78,8 @@ pub fn run(paths: &Paths, argv: &[Vec<u8>]) -> i32 {
         b"agent-observe" => claude::hook(&run),
         b"agent-statusline" => statusline::run(&run, statusline::Agent::Claude),
         b"agent-statusline-agy" => statusline::run(&run, statusline::Agent::Agy),
+        #[cfg(target_os = "linux")]
+        b"agent-clear-listener" => return clear::listener(args),
         b"agent-observe-codex" => codex::hook(&run),
         b"agent-observe-codex-query" => codex::query(&run, args),
         b"agent-observe-opencode" => opencode::hook(&run),

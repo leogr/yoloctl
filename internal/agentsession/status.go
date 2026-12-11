@@ -109,6 +109,12 @@ type ObservedView struct {
 	Context    *ContextView       `json:"context,omitempty"`
 	State      *StateView         `json:"state,omitempty"`
 	Diverged   *DivergenceView    `json:"diverged,omitempty"`
+	Compaction *CompactionView    `json:"compaction,omitempty"`
+	// OpenCodeRoot follows the selected TUI route, including before a prompt.
+	OpenCodeRoot      string    `json:"opencode_root,omitempty"`
+	OpenCodeDirectory string    `json:"opencode_directory,omitempty"`
+	OpenCodeHome      bool      `json:"opencode_home,omitempty"`
+	OpenCodeRouteAt   time.Time `json:"opencode_route_at,omitzero"`
 	// Plan is this box's own plan reading; the reading every box of its
 	// space, creating account and agent shares comes from the space's
 	// views (agentplan.Fold).
@@ -120,6 +126,11 @@ type ObservedView struct {
 	// PendingOutcome is an outcome the latest reports would decide. It is
 	// agent-reported and pending the persisted fold at the next start.
 	PendingOutcome string `json:"pending_outcome,omitempty"`
+}
+
+type CompactionView struct {
+	Session string    `json:"session"`
+	At      time.Time `json:"at"`
 }
 
 // SessionView is the agent's own totals for its conversation: cost
@@ -238,6 +249,15 @@ func (s *Status) SelectionNeedsPrompt() bool {
 	return s != nil && s.idFormat == agentprofile.SessionIDFormatOpenCode
 }
 
+const openCodeAwaitingPrompt = "OpenCode remembers the selected conversation after an accepted prompt"
+
+// AwaitingOpenCodePrompt identifies a fresh learn launch whose root will be
+// named by its first accepted prompt. It also works on the inventory JSON view.
+func (s *Status) AwaitingOpenCodePrompt() bool {
+	return s != nil && agentprofile.BuiltinRecipeAdapter(s.Provider) == agentprofile.RecipeRoutedRoot && s.Tracked && s.Note == openCodeAwaitingPrompt &&
+		s.ID == "" && s.Current == nil && s.Launch != nil && s.Launch.Kind == KindLearn
+}
+
 // PendingTurnID names a tracked turn that still needs a final result.
 func (s *Status) PendingTurnID() string { return s.pendingTurn }
 
@@ -332,6 +352,15 @@ func observedView(o *Observed) *ObservedView {
 	}
 	if d := o.Diverged; d != nil {
 		view.Diverged = &DivergenceView{ID: d.ID, Source: d.Source, At: d.At, ReadAt: d.ReadAt}
+	}
+	if c := o.Compaction; c != nil {
+		view.Compaction = &CompactionView{Session: c.Session, At: c.At}
+	}
+	if s := o.OpenCodeRuntime; s != nil && s.Route {
+		view.OpenCodeRoot = s.Session
+		view.OpenCodeDirectory = s.Directory
+		view.OpenCodeHome = s.Home
+		view.OpenCodeRouteAt = s.At
 	}
 	view.Plan = planReading(o.Plan)
 	if s := o.Session; s != nil {
@@ -477,7 +506,7 @@ func DescribeContext(ctx context.Context, cfg *agentbox.Config, profile *agentpr
 	if st.Note == "" && rec.IDFormat == agentprofile.SessionIDFormatOpenCode {
 		o := st.Observed
 		if o == nil || o.Model == nil && o.Version == nil && o.State == nil && o.Context == nil {
-			st.Note = "OpenCode remembers the selected conversation after an accepted prompt"
+			st.Note = openCodeAwaitingPrompt
 		}
 	}
 	return st

@@ -11,10 +11,12 @@ import (
 // without a sandbox or VM. Input is what the holder queued for the agent.
 func QuotaHolderFixture(t *testing.T, rows, cols int) (
 	attach func() (net.Conn, func([]byte) error), attachPeer func() func([]byte) error,
-	output func([]byte), input <-chan string,
+	output func([]byte), input <-chan string, marker string,
 ) {
 	t.Helper()
 	h, listener := fanoutHolder(t)
+	marker = "fixture-holder-marker"
+	h.identity.Store(&marker)
 	if err := h.resizeView(terminal.Geometry{Rows: rows, Cols: cols}); err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +35,7 @@ func QuotaHolderFixture(t *testing.T, rows, cols int) (
 			return err
 		}
 	}
-	return attach, attachPeer, h.broadcast, received
+	return attach, attachPeer, h.broadcast, received, marker
 }
 
 type quotaHolderInput chan string

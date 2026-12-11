@@ -92,7 +92,7 @@ reason and the original system requirements remain in effect.
 4. <a id="source-4"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L85-L107) — the Codex block, `resume_omit_value_args`.
 5. <a id="source-5"></a> [Codex 0.170 resume configuration](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/tui/src/app/config_persistence.rs#L31-L55) — native restore and explicit overrides.
 6. <a id="source-6"></a> [Native selection](../../cmd/yoloctl/session_model.go#L16-L81) — `selectManagedModel` uses the built-in selection contract.
-7. <a id="source-7"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L834-L853) — `resolveSessionArgv`.
+7. <a id="source-7"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L835-L854) — `resolveSessionArgv`.
 8. <a id="source-8"></a> [Holder check](../../internal/boxstate/boxstate.go#L652-L670) — `probeHolderMarker` and `acceptHolderStats`.
 9. <a id="source-9"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L127-L202) — `buildInspectModelResolution`.
 10. <a id="source-10"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L290-L393) — selection after the saved target check and before environment wrapping.
