@@ -78,14 +78,16 @@ controller (exec proof by receipt, a stopped box, inputs). [7](#source-7)
 [8](#source-8)
 
 [FACT] When a saved trigger runs a named recipe, its CLI completion passes
-the recipe outcome, step and any author-written literal stop reason to the
-controller. The recipe still returns its ordinary exit status. Expanded
-reasons, declared outputs and command streams stay outside Activity. [15](#source-15) [16](#source-16)
+the recipe outcome, step, literal stop reason and supported remedy to the
+controller. The recipe still returns its ordinary exit status. Activity
+can include the agy `new-session` command built from validated box, space and wake
+arguments. Expanded stop prose, declared outputs and command streams stay
+inside the recipe run. [15](#source-15) [16](#source-16)
 
 ## Sources
 
 1. <a id="source-1"></a> [Command](../../cmd/yoloctl/recipe_run.go#L33) — `newRecipeRunCmd`, `parseRecipeInputs`, `printRecipeResult`.
-2. <a id="source-2"></a> [Runner](../../internal/recipe/run.go#L139) — `Execute`, `steps`, `cond`, `repeat`, `read`, `set`, `arithmetic`.
+2. <a id="source-2"></a> [Runner](../../internal/recipe/run.go#L148) — `Execute`, `steps`, `cond`, `repeat`, `read`, `set`, `arithmetic`.
 3. <a id="source-3"></a> [Box metadata](../../cmd/yoloctl/recipe_run.go#L311) — `recipeBoxFields`.
 4. <a id="source-4"></a> [Exec proof](../../cmd/yoloctl/recipe_run.go#L435) — `recipeExec`, `recipeExecReceipt`, `execExitRecords`, `recipeWaitFailSafe`.
 5. <a id="source-5"></a> [Effect phase](../../internal/controller/receipts.go#L36) — `waiting` proves no permission; `started` permits effects.
@@ -99,4 +101,4 @@ reasons, declared outputs and command streams stay outside Activity. [15](#sourc
 13. <a id="source-13"></a> [Named inventory](../../cmd/yoloctl/controller_views.go#L320-L349) — recipe `box.inventory` fields.
 14. <a id="source-14"></a> [Compact](../../internal/recipe/builtin/compact.yaml#L62) — the Codex status path.
 15. <a id="source-15"></a> [Typed recipe completion](../../cmd/yoloctl/recipe_run.go#L532-L535).
-16. <a id="source-16"></a> [Literal stop projection](../../internal/recipe/run.go#L194-L199).
+16. <a id="source-16"></a> [Literal stop projection](../../internal/recipe/run.go#L203-L212).

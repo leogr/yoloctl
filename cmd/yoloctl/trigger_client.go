@@ -71,7 +71,7 @@ func (c *triggerClient) setRecipeResult(res recipe.Result) {
 	defer c.resultMu.Unlock()
 	c.result.Outcome = res.Outcome
 	c.result.Step = res.Step
-	c.result.LiteralReason = res.LiteralStop
+	c.result.LiteralReason = res.PublicStopReason()
 }
 
 func (c *triggerClient) setRefusal(refusal controller.TriggerRefusal) {

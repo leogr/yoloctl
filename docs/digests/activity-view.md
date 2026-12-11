@@ -83,10 +83,12 @@ and completion offers running spaces. [10](#source-10)
 
 [FACT] A saved action's detail names the source box, entry and event. It
 links the originating operation and admitted child operations when present.
-Recipe stops show the outcome and step. An author-written literal reason is
-shown when the recipe did not expand it. Recreate without confirmation has
-its own remedy. This receipt owns no mutation reservation. Bound values,
-argv, command output and expanded reasons are excluded. [11](#source-11) [12](#source-12) [13](#source-13) [14](#source-14)
+Recipe stops show the outcome, step, author-written literal reason and
+supported remedy when present. agy's registered listener remedy uses the
+validated target box, space and requested wake mode. Recreate without
+confirmation has its own remedy. This receipt owns no mutation reservation.
+Bound values, argv, command output and expanded stop reasons stay in the
+recipe run. [11](#source-11) [12](#source-12) [13](#source-13) [14](#source-14)
 
 [FACT] Activity explains a known saved-entry, declaration, run or session
 refusal and points to the source box and entry. The private controller
@@ -110,6 +112,6 @@ child operations only when it has a child admission.
 11. <a id="source-11"></a> [Trigger Activity fields and recording](../../internal/controller/trigger_activity.go#L54).
 12. <a id="source-12"></a> [Activity details](../../internal/activityui/view.go#L405).
 13. <a id="source-13"></a> [Non-reserving attempt](../../internal/controller/holds.go#L29).
-14. <a id="source-14"></a> [Literal stop projection](../../internal/recipe/run.go#L190).
+14. <a id="source-14"></a> [Literal stop projection](../../internal/recipe/run.go#L75-L81).
 15. <a id="source-15"></a> [Known private admission refusals](../../internal/controller/server.go#L360-L411).
 16. <a id="source-16"></a> [Worker refusal on effect recheck](../../cmd/yoloctl/controller_internal.go#L684-L708).

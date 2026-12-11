@@ -1,0 +1,90 @@
+version: 1
+description: Ask an enrolled Antigravity session to arm its named AIRC listener
+inputs:
+  client: {required: true}
+  wake: {default: mentions}
+outputs: [observed]
+screens: {agy: agy-1.5.28}
+extra_screens:
+  agy:
+    busy_progress:
+      line: '^\s*(?:[⠀-⣿]\s+)?(?:Generating\.\.\.|Compacting conversation…)(\s|$)'
+      kind: busy
+    busy_interrupt:
+      line: '(?i)^\s*(esc to (cancel|interrupt)|ctrl\+c to stop)\b'
+      kind: busy
+guards:
+  - if: {any_kind: person}
+    stop: {outcome: needs_human, reason: "Free the agy prompt, then inspect the AIRC client before retrying."}
+  - if: {peer_input: "yes"}
+    stop: {outcome: needs_human, reason: "Another viewer is typing. Inspect the AIRC client before retrying."}
+  - if: {any_kind: busy}
+    stop: {outcome: busy, reason: "Wait for agy to finish, then inspect the AIRC client before retrying."}
+steps:
+  - set: {observed: not_submitted}
+  - if: {box: {agent: agy}}
+    else: [{stop: {outcome: unsupported, reason: "This recipe needs a managed agy session."}}]
+  - if: {match: {var: input.client, pattern: '^[A-Za-z0-9_][A-Za-z0-9_-]{0,31}$'}}
+    else: [{stop: {outcome: needs_human, reason: "Supply a named AIRC client that starts with a letter, digit or underscore."}}]
+  - if: {match: {var: input.wake, pattern: '^(mentions|messages|all)$'}}
+    else: [{stop: {outcome: needs_human, reason: "Set wake to mentions, messages or all."}}]
+  - &status
+    exec: {run: [airc, status, --, "${input.client}"]}
+  - &check_exit
+    if: {var: {exec.exit: "0"}}
+    else:
+      - read:
+          from: exec_stderr
+          fields:
+            missing: {pattern: '^!?\s*(session [A-Za-z0-9_-]+ is stopped);'}
+      - if: {match: {var: missing, pattern: '^session '}}
+        then:
+          - stop: {outcome: needs_human, reason: "Connect the enrolled chat client with yoloctl chat connect, then retry."}
+      - stop: {outcome: needs_human, reason: "Inspect the named AIRC client before retrying."}
+  - &read_status
+    read:
+      from: exec
+      fields:
+        connection: {pattern: '^(connected|stopped); '}
+        waiter: {pattern: '^waiter: (.+)$'}
+        consumer: {pattern: '^delivery consumer: (.+)$'}
+  - &check_stopped
+    if: {var: {connection: stopped}}
+    then:
+      - stop: {outcome: needs_human, reason: "Connect the enrolled chat client with yoloctl chat connect, then retry."}
+  - &check_connected
+    if: {var: {connection: connected}}
+    else:
+      - stop: {outcome: needs_human, reason: "Inspect the named AIRC client before retrying."}
+  - &check_waiter_field
+    if: {match: {var: waiter, pattern: '^(none|armed wake=(mentions|messages|all) since=\S+ deadline=\S+)$'}}
+    else:
+      - &inspect_status
+        stop: {outcome: needs_human, reason: "Run airc status with the recipe's client name in the current agy box to inspect its listener and wake mode."}
+  - &check_consumer_field
+    if: {match: {var: consumer, pattern: '^(none|(wait|subscribe) pid=[1-9][0-9]* since=\S+ last_request=\S+ wake=(mentions|messages|all)(\s+.*)?)$'}}
+    else: [*inspect_status]
+  - &check_registration
+    if: {var: {waiter: none, consumer: none}}
+    else:
+      - if: {input: {client: space}}
+        then:
+          - stop:
+              outcome: needs_human
+              reason: "AIRC already has a listener whose agy conversation could not be verified."
+              remedy: new-session-agy-listener
+        else: [*inspect_status]
+  - wait: {for: prompt_empty}
+  # A registration may have appeared while the recipe waited for the prompt.
+  - *status
+  - *check_exit
+  - *read_status
+  - *check_stopped
+  - *check_connected
+  - *check_waiter_field
+  - *check_consumer_field
+  - *check_registration
+  - type: {text: "Daemon task: airc wait ${input.client} --deliver --wake ${input.wake}", on: prompt_empty}
+  - submit: {}
+  - set: {observed: submitted}
+  - stop: {outcome: ok}

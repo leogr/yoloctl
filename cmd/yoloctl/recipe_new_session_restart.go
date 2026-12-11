@@ -182,6 +182,12 @@ func buildNewSessionStopCheck(agent string, lastNonFocus uint64, read func(conte
 	}, nil
 }
 
+type newSessionListenerOwnerKey struct{}
+
+func withNewSessionListenerOwner(ctx context.Context, box string) context.Context {
+	return context.WithValue(ctx, newSessionListenerOwnerKey{}, box)
+}
+
 func finishNewSessionRestart(ctx context.Context, c *container.Client, space, name string, old container.Run, out, errw io.Writer) error {
 	expected, ok := container.ExpectedRunsFrom(ctx).Started(name)
 	if !ok || !container.SameRun(expected, expected) || container.SameRun(old, expected) {
@@ -191,7 +197,7 @@ func finishNewSessionRestart(ctx context.Context, c *container.Client, space, na
 		return err
 	}
 	var updated bool
-	if _, err := ensureAgentSession(ctx, c, space, name, errw, true, &updated, sessionStartOptions{}); err != nil {
+	if _, err := ensureAgentSession(withNewSessionListenerOwner(ctx, name), c, space, name, errw, true, &updated, sessionStartOptions{}); err != nil {
 		return err
 	}
 	if _, err := c.CheckExpectedRun(ctx, name, "reading the replacement holder"); err != nil {

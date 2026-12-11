@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/logging"
@@ -133,12 +134,15 @@ func reportSessionStarted(ctx context.Context, c *container.Client, cfg *agentbo
 	if holder == "" {
 		return
 	}
+	owner, _ := ctx.Value(newSessionListenerOwnerKey{}).(string)
 	var facts []controller.LifecycleFact
 	for _, event := range []trigger.Event{trigger.SessionStarted, trigger.AgentSessionStarted} {
 		if event == trigger.AgentSessionStarted && !reportsForegroundStart(reporter) {
 			continue
 		}
 		if fact, ok := lifecycleFact(ctx, cfg, event); ok {
+			fact.NewSessionOwnsListener = event == trigger.SessionStarted && owner == cfg.Name &&
+				agentprofile.BuiltinRecipeAdapter(cfg.Agent) == agentprofile.RecipeNativeWait
 			facts = append(facts, fact)
 		}
 	}

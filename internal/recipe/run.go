@@ -68,7 +68,16 @@ type Result struct {
 	Remedy string   `json:"remedy,omitempty"`
 	// LiteralStop is the author-written reason on the actual stop taken.
 	// Expanded reasons and ordinary run diagnostics never populate it.
-	LiteralStop string `json:"-"`
+	LiteralStop  string `json:"-"`
+	publicRemedy string
+}
+
+// PublicStopReason excludes expanded stop prose and runtime diagnostics.
+func (r Result) PublicStopReason() string {
+	if r.publicRemedy == "" {
+		return r.LiteralStop
+	}
+	return strings.TrimSpace(r.LiteralStop + " " + r.publicRemedy)
 }
 
 // CommandReport is one command a run sent; its output is never reported.
@@ -195,6 +204,10 @@ func (run *Run) stopAt(s *Step, stop Stop) {
 	run.end(s, stop.Outcome, run.expand(stop.Reason))
 	if !strings.Contains(stop.Reason, "${") {
 		run.result.LiteralStop = stop.Reason
+	}
+	if remedy := run.stopRemedy(stop.Remedy); remedy != "" {
+		run.result.Remedy = remedy
+		run.result.publicRemedy = remedy
 	}
 }
 

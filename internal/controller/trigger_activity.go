@@ -60,7 +60,7 @@ type TriggerAttempt struct {
 }
 
 // TriggerOutcome comes from the binding stage and the private client result.
-// Recipe reasons are included only when the parsed stop supplied a literal.
+// Recipe reasons include literal stop text and validated recipe remedies.
 type TriggerOutcome struct {
 	Failure       string         `json:"failure,omitempty"`
 	Recipe        string         `json:"recipe,omitempty"`

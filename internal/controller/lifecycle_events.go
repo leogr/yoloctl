@@ -39,8 +39,10 @@ type LifecycleFact struct {
 	Mode          string
 	HookSource    string
 	HookSessionID string
-	Entries       trigger.List
-	Origin        string `json:"-"`
+	// The new-session recipe owns arming the listener on this replacement holder.
+	NewSessionOwnsListener bool `json:",omitempty"`
+	Entries                trigger.List
+	Origin                 string `json:"-"`
 }
 
 type lifecycleRecorderKey struct{}

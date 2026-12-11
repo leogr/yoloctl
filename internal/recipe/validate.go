@@ -467,6 +467,9 @@ func (c *checker) checkStop(line int, st Stop) {
 		c.fail(line, "stop outcome %q is not one of %s", st.Outcome, strings.Join(stopOutcomes, ", "))
 	}
 	c.checkRefs(line, st.Reason)
+	if st.Remedy != "" && (st.Remedy != newSessionAgyListenerRemedy || st.Outcome != OutcomeNeedsHuman) {
+		c.fail(line, "stop remedy must be new-session-agy-listener on a needs_human outcome")
+	}
 }
 
 func (c *checker) checkCond(line int, cd Cond, guard bool) {

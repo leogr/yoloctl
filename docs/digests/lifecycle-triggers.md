@@ -67,6 +67,18 @@ run yields no replacement event. Enrollment and revocation with
 `--recreate` share the run recorder from the typed chat operation.
 [18](#source-18) [19](#source-19) [21](#source-21)
 
+[FACT] The built-in agy arming recipe reads the live AIRC client
+before and after its prompt wait. It can submit once on a free composer
+when waiter and consumer fields both report absence. An existing
+registration of unknown ownership, a disconnected client and a person
+screen cause no input. A confirmed registration on `space` gives a
+`new-session` remedy with validated box, space and wake arguments. An unreadable
+status gives the client inspection remedy. The output records
+submission. Registration and wake require separate observations. The
+`new-session` recipe keeps its own arming attempt on the replacement holder. The controller
+retains the session event and its other actions, including an arming
+action for a different box. [22](#source-22) [23](#source-23) [24](#source-24)
+
 ## Sources
 
 1. <a id="source-1"></a> [Events and strict declaration types](../../internal/trigger/trigger.go#L15).
@@ -83,10 +95,13 @@ run yields no replacement event. Enrollment and revocation with
 12. <a id="source-12"></a> [Dispatch and recording](../../cmd/yoloctl/trigger_dispatch_linux.go#L35-L73).
 13. <a id="source-13"></a> [Attempt settlement and links](../../internal/controller/trigger_activity.go#L72-L133).
 14. <a id="source-14"></a> [Receipt reservations](../../internal/controller/holds.go#L29).
-15. <a id="source-15"></a> [Tracked holder and separate trigger lists](../../cmd/yoloctl/lifecycle_events.go#L132-L157).
-16. <a id="source-16"></a> [Observer at release](../../internal/controller/lifecycle_events.go#L106-L147).
+15. <a id="source-15"></a> [Tracked holder and separate trigger lists](../../cmd/yoloctl/lifecycle_events.go#L133-L161).
+16. <a id="source-16"></a> [Observer at release](../../internal/controller/lifecycle_events.go#L108-L149).
 17. <a id="source-17"></a> [Scoped report reader and current launch checks](../../cmd/yoloctl/lifecycle_foreground.go#L16-L109).
 18. <a id="source-18"></a> [Managed recreate completion](../../cmd/yoloctl/managed_applier.go#L134-L195).
 19. <a id="source-19"></a> [Replacement observation and event order](../../cmd/yoloctl/lifecycle_recreate.go#L11-L60).
 20. <a id="source-20"></a> [Foreground-capable reporter features](../../cmd/yoloctl/lifecycle_foreground.go#L111-L114).
 21. <a id="source-21"></a> [Membership recreation run recorder](../../cmd/yoloctl/chat_runtime.go#L105-L109).
+22. <a id="source-22"></a> [agy arming recipe](../../internal/recipe/builtin/arm-chat-listener.yaml#L1) — `TestArmChatListenerRechecksStatusAfterPromptWait` exercises a registration that appears between the two reads.
+23. <a id="source-23"></a> [new-session advice](../../internal/recipe/stop_remedy.go#L11-L24) — enrolled agy client and validated arguments.
+24. <a id="source-24"></a> [Replacement dispatch](../../cmd/yoloctl/trigger_lifecycle_linux.go#L19-L50) — same-box arming omitted from the replacement delivery.

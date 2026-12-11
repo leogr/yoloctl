@@ -165,6 +165,7 @@ type Field struct {
 type Stop struct {
 	Outcome string `yaml:"outcome"`
 	Reason  string `yaml:"reason,omitempty"`
+	Remedy  string `yaml:"remedy,omitempty"`
 }
 
 // ScreenSet is one screen-set file.

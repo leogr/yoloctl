@@ -68,8 +68,8 @@ these native recipe adapters. [15](#source-15)
 
 1. <a id="source-1"></a> [new-session](../../internal/recipe/builtin/new-session.yaml#L1) — built-in screen, switch and arming sequence.
 2. <a id="source-2"></a> [Admission and evidence](../../cmd/yoloctl/recipe_new_session.go#L37) — `readRecipeNewSession`, `parseNewSessionStatus`.
-3. <a id="source-3"></a> [Recipe bounds](../../internal/recipe/validate.go#L841) — `agentStep` includes the explicit restart command.
-4. <a id="source-4"></a> [Exact restart](../../cmd/yoloctl/recipe_new_session_restart.go#L58) — old holder, tracking, live account, new run and new holder in `finishNewSessionRestart` at L185.
+3. <a id="source-3"></a> [Recipe bounds](../../internal/recipe/validate.go#L844) — `agentStep` includes the explicit restart command.
+4. <a id="source-4"></a> [Exact restart](../../cmd/yoloctl/recipe_new_session_restart.go#L58) — old holder, tracking, live account, new run and new holder in `finishNewSessionRestart` at L191.
 5. <a id="source-5"></a> [Runner](../../internal/recipe/new_session.go#L19) — guarded restart and arming, proof and partial results.
 6. <a id="source-6"></a> [Confined process proof](../../helpers/agent-observe/src/new_session.rs#L102-L168) — managed Claude, Codex and agy AIRC process checks.
 7. <a id="source-7"></a> [OpenCode subscriber](../../internal/features/opencode-delivery-server.mjs#L265) — registration evidence after Listen.

@@ -74,6 +74,11 @@ view, follow the trigger's record from the originating operation to any
 operations it admitted. Recipe stops show the outcome and step. If an
 action fails, use the remedy in its record before requesting another run.
 
+For an enrolled agy box, a saved `session.started` trigger can run
+`arm-chat-listener` with `client` bound from `chat.client` and `wake`
+set to the room's desired mode. Check Activity for submission. Confirm
+registration with `airc status space` and use a new mention to check wake.
+
 ## Settings first, launch last
 
 | Stage | Check at the decision point | Record |

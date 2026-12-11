@@ -33,6 +33,14 @@ to confirm it.
 
 ## After a restart
 
+An enrolled agy box with the saved `arm-chat-listener` trigger can
+arm on a new managed session. If the recipe finds a listener whose
+ownership it cannot establish, it leaves that registration alone.
+For the enrolled `space` client, follow the `new-session` command in Activity
+when a fresh conversation is wanted and pending delivery is settled.
+If the recipe could not read the status, inspect the named AIRC client
+in the current box first.
+
 yoloctl connects `space` when an enrolled box starts, recreates or is
 rebuilt, including when attach or use starts a missing or stopped container.
 If the connect fails, the start says why and what to run. Claude and Codex

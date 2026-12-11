@@ -282,6 +282,71 @@ Operators cannot exec/attach/use the managed server's human terminal. Finite
 server lifecycle remains available and skips incidental attachment. See the
 [operator chat boundary](digests/operator-chat.md).
 
+## Arm agy from a saved session trigger
+
+Use this template when an enrolled agy box should arm its listener at
+managed session start. Save it as
+`CONFIG_ROOT/box-templates/agy-chat/manifest.yaml`, where
+`yoloctl version` shows `CONFIG_ROOT`.
+
+```yaml
+agent: agy
+workdir:
+  mode: ephemeral
+features:
+  - yolo.chat.skill
+triggers:
+  - name: arm-chat
+    on: session.started
+    when:
+      box.agent: agy
+      chat.enrolled: "true"
+    run:
+      recipe: arm-chat-listener
+      inputs:
+        client: {from: chat.client}
+        wake: mentions
+```
+
+With a managed room in space `dev` and an existing agy account
+`agy-test`, declare and enroll the box before starting its session.
+
+```sh
+yoloctl box template show user/agy-chat --space dev
+yoloctl box create writer --space dev --template user/agy-chat --account agy-test --manifest-only
+yoloctl chat enroll writer --space dev
+yoloctl chat status --space dev --json
+yoloctl box use writer screen --space dev
+```
+
+The startup path connects the named client before the new holder.
+The recipe waits for the free composer and checks that the live client
+has neither a waiter nor a delivery consumer. It repeats that check
+before submitting one native daemon-task instruction. Attaching again
+to the same holder produces no new session event. The `new-session` recipe arms its
+own replacement, and other saved session-start actions still run. A container-only
+`box start --no-attach` needs a separate action to start a holder.
+
+Check `airc status space` in the box for registration and use a new
+mention to verify wake. The recipe's submitted outcome records that
+Enter reached the composer. If a listener is already registered and
+its ownership is unknown, the recipe leaves it alone. For a registered
+managed `space` listener, Activity gives the exact `new-session` command.
+Run it once agy is idle and pending delivery is settled when you want to
+start a fresh conversation and re-arm chat. For an unreadable status
+or another client, inspect the named client in the current box.
+
+If the recipe ends before input, inspect Activity for the step and
+check the live client. Once its composer is free and the client shows
+no waiter or consumer, the same recipe can run explicitly.
+
+```sh
+yoloctl recipe run arm-chat-listener writer --space dev --input client=space --input wake=mentions
+```
+
+If Activity reports uncertain input, inspect the current composer and
+listener before starting another run.
+
 ## A manual AIRC server box
 
 The managed room above is the supported human path. For agent-only experiments, a
