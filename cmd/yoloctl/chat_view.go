@@ -1187,7 +1187,7 @@ func (s *chatSession) viewEvent(link *chatLink, e chatstream.Event) tea.Msg {
 	s.mu.Lock()
 	current, header := s.link, s.header
 	s.mu.Unlock()
-	if (e.Kind == "availability" || e.Kind == "history-lookup" || e.Kind == "pins" || e.Kind == "connection" || e.Kind == "membership-preference" || e.Kind == "restore-error") && current != link {
+	if (e.Kind == "availability" || e.Kind == "history-lookup" || e.Kind == "pins" || e.Kind == "connection" || e.Kind == "membership-preference" || e.Kind == "restore-error" || e.Kind == "channels-restored") && current != link {
 		return nil
 	}
 	if e.MembershipChange != nil {
@@ -1229,7 +1229,9 @@ func chatViewEventFor(e chatstream.Event, header chatstream.Header) tea.Msg {
 		if err != nil && strings.Contains(err.Error(), "IRC registration failed (433)") {
 			err = errChatNickTaken
 		}
-		return chatui.ConnectionMsg{Connected: e.Connected, MaxBytes: e.Limits.MaxBytes, MaxLines: e.Limits.MaxLines, Attachments: e.Attachments, ChannelPins: e.ChannelPins, ChannelPinReads: e.ChannelPinReads, Err: err}
+		return chatui.ConnectionMsg{Connected: e.Connected, RestoringChannels: e.RestoringChannels, MaxBytes: e.Limits.MaxBytes, MaxLines: e.Limits.MaxLines, Attachments: e.Attachments, ChannelPins: e.ChannelPins, ChannelPinReads: e.ChannelPinReads, Err: err}
+	case "channels-restored":
+		return chatui.ChannelsRestoredMsg{}
 	case "catalog":
 		if e.Catalog == nil {
 			if e.Err != nil {

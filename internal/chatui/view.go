@@ -855,6 +855,12 @@ func (m *Model) composerStatus() composerStatus {
 			hintKey:     "offline",
 			hintAction:  "draft kept",
 		}
+	case m.restoringChannels:
+		return composerStatus{
+			placeholder: restoringChannelsNotice + " · draft kept",
+			hintKey:     "restoring…",
+			hintAction:  "draft kept",
+		}
 	case m.opts.Send == nil:
 		return composerStatus{
 			placeholder: "Sending unavailable · view is read-only",

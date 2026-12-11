@@ -127,7 +127,8 @@ uncertain deliveries, never resends or automatically takes over a nickname,
 and disables duplicate activation while reconnecting. Literal editor text,
 paste and overlays keep priority. A failure remains visible and permits
 explicit retry; telemetry-only loss does not request IRC reconnect.
-[46](#source-46)
+The view holds sends and channel actions until saved channel setup settles.
+[46](#source-46) [18](#source-18)
 
 [FACT] Chat, space view, VM follow and audit show an exact start command
 when the selected VM adapter confirms the space stopped. They never start

@@ -102,7 +102,7 @@ when it invokes an entry that uses them. [25](#source-25)
 4. <a id="source-4"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L63-L149) — `managedRoomTelemetry`, `managedPresenceStatus`; `refresh` at L378-L413.
 5. <a id="source-5"></a> [space_telemetry_chat.go](../../cmd/yoloctl/space_telemetry_chat.go#L225-L271) — reader validation and backend evidence in `room`.
 6. <a id="source-6"></a> [space_telemetry.go](../../cmd/yoloctl/space_telemetry.go#L211-L216) — inventory wiring of the managed room; stream lease lifetime and early inventory at L275-L307.
-7. <a id="source-7"></a> [client.go](../../internal/chatstream/client.go#L593-L719) — WHO flags and `AWAY` in the roster.
+7. <a id="source-7"></a> [client.go](../../internal/chatstream/client.go#L594-L720) — WHO flags and `AWAY` in the roster.
 8. <a id="source-8"></a> [presence.go](../../internal/spacetelemetry/presence.go#L1-L41) — `PresenceEvidence`, `ClassifyPresence`.
 9. <a id="source-9"></a> [chat_view_telemetry.go](../../cmd/yoloctl/chat_view_telemetry.go#L12-L38) — `streamChatTelemetry`.
 10. <a id="source-10"></a> [telemetry.go](../../internal/chatui/telemetry.go#L1-L155) — `participantBox`, `memberPresence`, pulse tick and frame time.
@@ -120,5 +120,5 @@ when it invokes an entry that uses them. [25](#source-25)
 21. <a id="source-21"></a> [Listener frame handling](../../internal/chatstream/listener.go#L1-L58) — authenticated reports, bootstrap buffering and invalidation. The viewing capability comes from `ready.listener` in channels_client.go.
 22. <a id="source-22"></a> [Channel events](../../internal/chatstream/channel_events.go#L163-L279) — connection-wide routing to joined rosters. `membershipEvent` resets the applicable roster, and `gap` in channels_client.go clears the view.
 23. <a id="source-23"></a> [Participant card](../../internal/chatui/overlay.go#L911-L983) — `cardRows` uses current roster evidence for the box listener field.
-24. <a id="source-24"></a> [Listener loopback](../../internal/chatstream/airc_channels_integration_test.go#L297) — `TestRealAIRCListenerSnapshotAndWaiterExpiry`, with synthetic roster and UI controls in listener_test.go and presence_panel_test.go. Verified at `8041c3aa` and accompanying changes against AIRC `0363687`.
+24. <a id="source-24"></a> [Listener loopback](../../internal/chatstream/airc_channels_integration_test.go#L305) — `TestRealAIRCListenerSnapshotAndWaiterExpiry`, with synthetic roster and UI controls in listener_test.go and presence_panel_test.go. Verified at `8041c3aa` and accompanying changes against AIRC `0363687`.
 25. <a id="source-25"></a> [Trigger observation and enrollment](../../cmd/yoloctl/trigger_dispatch_linux.go#L126-L155).

@@ -122,7 +122,8 @@ type DeliveryMsg struct {
 
 // ConnectionMsg reports the client connection, not container/server liveness.
 type ConnectionMsg struct {
-	Connected bool
+	Connected         bool
+	RestoringChannels bool
 	// Negotiated per-message bounds; zero keeps the current limits.
 	MaxBytes, MaxLines int
 	// Attachments: this connection can send text and images as one message.
@@ -131,6 +132,11 @@ type ConnectionMsg struct {
 	PinLink                      uint64
 	Err                          error
 }
+
+// ChannelsRestoredMsg marks the end of startup JOIN and WHO work.
+type ChannelsRestoredMsg struct{}
+
+const restoringChannelsNotice = "Restoring chat channels"
 
 // GapMsg makes bounded history loss visible without inventing missing
 // context. An empty Channel means the whole connection: every channel's
@@ -469,10 +475,11 @@ type Model struct {
 	trueColor     bool
 	width, height int
 	// Zero is WcWidth, as in Bubble Tea before a supported mode-2027 report.
-	widthMethod ansi.Method
-	connected   bool
-	pasting     bool
-	hoverY      int // the screen row of the last hover
+	widthMethod       ansi.Method
+	connected         bool
+	restoringChannels bool
+	pasting           bool
+	hoverY            int // the screen row of the last hover
 	// pointerMsg is the message under a buttonless pointer, any of its rows:
 	// a channel operator sees its blue pin mark (hoverPinMark). It is found
 	// again on each frame from where the pointer is (pointer), so rows that
@@ -1101,6 +1108,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd := m.connection(msg)
 		m.pinConnection(msg)
 		return m, cmd
+	case ChannelsRestoredMsg:
+		m.restoringChannels = false
+		if m.notice == restoringChannelsNotice || m.notice == restoringChannelsNotice+". Draft retained" {
+			m.clearNotice()
+		}
 	case PinResultMsg:
 		m.pinResult(msg)
 	case stoppedSpaceMsg:
@@ -1280,6 +1292,7 @@ func (m *Model) connection(msg ConnectionMsg) tea.Cmd {
 	m.dropHistory() // positions read before a new stream may not mean the same
 	wasConnected := m.connected
 	m.connected, m.connectionEnded = msg.Connected, !msg.Connected
+	m.restoringChannels = msg.RestoringChannels
 	m.ownState, m.ownReason = "unknown", ""
 	if msg.Connected {
 		m.ownState, m.attachments = "back", msg.Attachments
@@ -2283,6 +2296,8 @@ func (m *Model) draftSendBlock() string {
 	switch {
 	case !m.connected || m.opts.Send == nil:
 		return "Chat is disconnected; draft retained"
+	case m.restoringChannels:
+		return restoringChannelsNotice + ". Draft retained"
 	case !m.canSend():
 		if m.deleted {
 			return m.name + " was deleted; this view is read-only. Draft retained"

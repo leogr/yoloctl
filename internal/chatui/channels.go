@@ -690,6 +690,8 @@ func (m *Model) controlReady() bool {
 		m.say(levelWarn, "Chat actions are not available in this view")
 	case !m.connected:
 		m.say(levelWarn, "Chat is disconnected")
+	case m.restoringChannels:
+		m.say(levelWait, restoringChannelsNotice)
 	case m.pending != nil && m.pending.uncertain:
 		target := m.pending.Kind
 		if m.pending.Channel != "" {

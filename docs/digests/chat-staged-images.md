@@ -93,14 +93,14 @@ AIRC needs a host check. [6](#source-6) [7](#source-7) [10](#source-10)
 2. <a id="source-2"></a> [Attachment grammar](../../internal/chatstream/attachments.go#L1-L122) — `ValidAttach`, `attachmentsFromTags`, `SameAttachments`, `ParseAttachmentRefusal`.
 3. <a id="source-3"></a> [Request allowlist](../../internal/chatstream/protocol.go#L113-L269) — `decodeChannelRequest` attach gate, `FilterChannels`.
 4. <a id="source-4"></a> [Staged composer](../../internal/chatui/staging.go#L1-L281) — `stagedDraft`, `sendStaged`, `imageStaged`, `expire`, `stagedOutcome`, `stagedRefusal`, `publishedAs`, `attachmentText`.
-5. <a id="source-5"></a> [Composer hooks](../../internal/chatui/model.go#L2196-L2413) — `sendDraft` staged branch; `delivery` passes the submitted message to `stagedOutcome`; staging branches in attachments.go `imageUploaded`, `imageUncertainText`, `imageUnresolved`.
+5. <a id="source-5"></a> [Composer hooks](../../internal/chatui/model.go#L2209-L2428) — `sendDraft` staged branch; `delivery` passes the submitted message to `stagedOutcome`; staging branches in attachments.go `imageUploaded`, `imageUncertainText`, `imageUnresolved`.
 6. <a id="source-6"></a> [Composer regressions](../../internal/chatui/staging_test.go#L1-L406) — ordered stages, renumbering, edits, fresh paste, uncertainty, refusals including consumed proof and in-flight reply edits, rendering, legacy fallback, identical pastes.
 7. <a id="source-7"></a> [Stream regressions](../../internal/chatstream/attachments_test.go#L1-L171) — offsets, reserved tags, refusals, forwarding, echo identity.
 8. <a id="source-8"></a> [Staging request](../../cmd/yoloctl/chat_image_protocol.go#L24-L188) — `Stage`, `decodeChatImageStageReply`, `decodeChatImageResult`; host `UploadImage` in chat_image_host.go.
 9. <a id="source-9"></a> [Staging runtime](../../cmd/yoloctl/chat_image_runtime.go#L65-L147) — feature requirement and `--stage` argv.
 10. <a id="source-10"></a> [Controller regressions](../../cmd/yoloctl/chat_image_staging_test.go#L1-L124) — feature gate, argv, non-stage replies uncertain, probe flag, view conversion.
 11. <a id="source-11"></a> [Source pin](../../internal/aircrelease/manifest.json#L1) — AIRC release source commit and archive checksums; the pinned `src/lib.rs` L38 lists the feature.
-12. <a id="source-12"></a> [Pre-write refusal](../../internal/chatstream/client.go#L365-L453) — `localRejection` from `exchange` becomes a `rejected` delivery in `driver.send`; chat-stream.md has the stream contract.
+12. <a id="source-12"></a> [Pre-write refusal](../../internal/chatstream/client.go#L366-L454) — `localRejection` from `exchange` becomes a `rejected` delivery in `driver.send`; chat-stream.md has the stream contract.
 13. <a id="source-13"></a> [Rejection regression](../../internal/chatui/prewrite_rejection_test.go#L12-L57) — `TestPreWriteRejectionKeepsTheStagedDraftForAnExplicitResend`.
 14. <a id="source-14"></a> [Server temporary directory](../../internal/agentbox/chat.go#L166-L171) — `chatServerEnvironment`; the baseline's writable paths in compose.go `baselineFilesystem`.
 15. <a id="source-15"></a> [SQLite temporary files](https://www.sqlite.org/tempfiles.html#temporary_file_storage_locations) — the directories SQLite tries, in order.

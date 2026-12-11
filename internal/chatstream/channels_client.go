@@ -141,7 +141,8 @@ func (d *channelDriver) run(ctx context.Context, outgoing <-chan Send, older <-c
 		d.channels[h.Channel].until = deadlineAfter(d.wire.replyTimeout)
 	}
 	limits.MaxBytes = min(limits.MaxBytes, MaxMessageBytes)
-	emit(Event{Kind: "connection", Connected: true, NoInitialJoin: h.NoInitialJoin, Limits: limits, Attachments: d.wire.header.Attachments, ChannelPins: d.wire.channelPins, ChannelPinReads: d.wire.channelPinReads})
+	restoringChannels := h.NoInitialJoin && d.joinedPreference != nil
+	emit(Event{Kind: "connection", Connected: true, NoInitialJoin: h.NoInitialJoin, RestoringChannels: restoringChannels, Limits: limits, Attachments: d.wire.header.Attachments, ChannelPins: d.wire.channelPins, ChannelPinReads: d.wire.channelPinReads})
 	d.availabilityKnown = true
 	d.emitAvailability()
 	// The header establishes identity, not whether the server applied the
@@ -163,6 +164,10 @@ func (d *channelDriver) run(ctx context.Context, outgoing <-chan Send, older <-c
 		}
 		if err := d.joinNext(); err != nil {
 			return err
+		}
+		if restoringChannels && len(d.restoreIDs) == 0 && d.control == nil && !d.setupPending() {
+			restoringChannels = false
+			emit(Event{Kind: "channels-restored"})
 		}
 		select {
 		case <-ctx.Done():

@@ -45,6 +45,7 @@ type realChannelFixture struct {
 	room                      *managedchat.Room
 	header                    Header
 	humanAccount, peerAccount string
+	stopServer                func()
 }
 
 func newRealChannelFixture(t *testing.T) *realChannelFixture {
@@ -82,13 +83,21 @@ func newRealChannelFixture(t *testing.T) *realChannelFixture {
 	}
 	f.write("token", aircTestToken)
 	f.serverConfig(1, []string{f.humanAccount, f.peerAccount}, []string{f.humanAccount, f.peerAccount})
-	server := exec.Command(filepath.Join(bin, "aircd"), "serve", "--config", filepath.Join(dir, "server.toml"))
+	f.startServer()
+	f.write("human.toml", fmt.Sprintf("unix = \"endpoint/irc.sock\"\naccount = %q\nnick = %q\ntoken_file = \"token\"\nchannels = [\"#space\"]\n", f.humanAccount, header.Nick))
+	return f
+}
+
+func (f *realChannelFixture) startServer() {
+	t := f.t
+	t.Helper()
+	server := exec.Command(filepath.Join(f.bin, "aircd"), "serve", "--config", filepath.Join(f.dir, "server.toml"))
 	if err := server.Start(); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan struct{})
 	go func() { _ = server.Wait(); close(done) }()
-	t.Cleanup(func() {
+	f.stopServer = sync.OnceFunc(func() {
 		_ = server.Process.Kill()
 		select {
 		case <-done:
@@ -96,6 +105,7 @@ func newRealChannelFixture(t *testing.T) *realChannelFixture {
 			t.Error("aircd fixture did not stop")
 		}
 	})
+	t.Cleanup(f.stopServer)
 	for deadline := time.Now().Add(10 * time.Second); ; {
 		if _, err := f.control().Call(t.Context(), "status"); err == nil {
 			break
@@ -110,8 +120,6 @@ func newRealChannelFixture(t *testing.T) *realChannelFixture {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	f.write("human.toml", fmt.Sprintf("unix = \"endpoint/irc.sock\"\naccount = %q\nnick = %q\ntoken_file = \"token\"\nchannels = [\"#space\"]\n", f.humanAccount, header.Nick))
-	return f
 }
 
 func (f *realChannelFixture) write(name, text string) {

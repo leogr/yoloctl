@@ -365,3 +365,46 @@ func TestChatReopenNoticeScopesDraftToThisView(t *testing.T) {
 		t.Fatalf("nickname prompt did not explain Cancel:\n%s", frame)
 	}
 }
+
+func TestChatReopenKeepsDraftUntilSavedChannelsFinishSetup(t *testing.T) {
+	m, sends, _ := channelModel(t)
+	m.opts.Reconnect = func() tea.Cmd { return func() tea.Msg { return nil } }
+	m.Update(MembershipMsg{Channel: "#build", State: "joined"})
+	m.switchTo("#build")
+	paste(m, "draft for #build")
+	m.Update(ConnectionMsg{Err: errors.New("space stopped")})
+	if cmd := m.reopen(); cmd == nil {
+		t.Fatal("Reopen was not offered")
+	}
+	m.Update(SessionMsg{Nick: "human"})
+	m.Update(ConnectionMsg{Connected: true, RestoringChannels: true})
+	press(m, tea.KeyEnter, 0)
+	if len(*sends) != 0 || !strings.Contains(m.notice, "Restoring chat channels") {
+		t.Fatalf("previous membership let the draft send: %v, %q", *sends, m.notice)
+	}
+	for _, channel := range []string{"#space", "#build"} {
+		m.Update(MembershipMsg{Channel: channel, State: "left"})
+		m.Update(MembershipMsg{Channel: channel, State: "joined"})
+	}
+	if frame := view(m); strings.Contains(frame, "Enter send") || !strings.Contains(frame, "restoring…") {
+		t.Fatalf("composer footer advertised a send before WHO completed: %q", frame)
+	}
+	if placeholder := m.composerStatus().placeholder; !strings.HasPrefix(placeholder, "Restoring chat channels") {
+		t.Fatalf("composer placeholder before restore completion: %q", placeholder)
+	}
+	press(m, tea.KeyEnter, 0)
+	if len(*sends) != 0 || m.Draft() != "draft for #build" {
+		t.Fatalf("JOIN treated as completed setup: %v, draft %q", *sends, m.Draft())
+	}
+	m.Update(ChannelsRestoredMsg{})
+	if frame := view(m); !strings.Contains(frame, "Enter send") || !strings.Contains(frame, "draft for #build") {
+		t.Fatalf("composer footer or draft after restore completion: %q", frame)
+	}
+	if len(*sends) != 0 || strings.Contains(m.notice, "Restoring chat channels") {
+		t.Fatal("completed setup replayed the draft or left its wait notice")
+	}
+	press(m, tea.KeyEnter, 0)
+	if len(*sends) != 1 || (*sends)[0].Channel != "#build" || (*sends)[0].Text != "draft for #build" {
+		t.Fatalf("explicit send after setup: %v", *sends)
+	}
+}

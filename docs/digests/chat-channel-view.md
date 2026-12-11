@@ -15,6 +15,12 @@ confirmed default JOIN seeds an absent preference. Export uses temporary
 joins on its own stream.
 [31](#source-31) [32](#source-32) [33](#source-33) [34](#source-34)
 
+[FACT] Fresh open and Reopen hold sends and channel actions while the
+stream restores saved channels and settles JOIN and WHO setup. The view
+keeps the draft and requires a new send action after setup. Per-channel
+membership still needs the current stream's own confirmation.
+[35](#source-35) [36](#source-36)
+
 [FACT] The chat view keeps one view per channel, embedded as the visible one:
 draft/reply, messages/caches, reading position, selection,
 history cursor, roster, notices, topic, unread/mention counts,
@@ -163,7 +169,7 @@ reads, retry and both catalog modes for a Firecracker-service declaration.
 
 1. <a id="source-1"></a> [Channel views](../../internal/chatui/channels.go#L45) — `channelView`, `offeredChannels`, `openCatalogChannels`, `within`, `switchTo`, `selectChannel`, `cycle`, `refreshForUnknown`, `catalog`, `membershipChanged`, `showJoined`, `control`, `controlDone`, `unjoined`, `channelCommand`, `trimAggregate`.
 2. <a id="source-2"></a> [Channel regressions](../../internal/chatui/channels_test.go#L26-L275) — drafts, sends, membership, commands, catalog, trimming, identities.
-3. <a id="source-3"></a> [Submit and routing](../../internal/chatui/model.go#L794-L2351) — `Update`, `submit`, `slashCommand`.
+3. <a id="source-3"></a> [Submit and routing](../../internal/chatui/model.go#L801-L2366) — `Update`, `submit`, `slashCommand`.
 4. <a id="source-4"></a> [Channel rail](../../internal/chatui/roster.go#L178) — `channelRail`.
 5. <a id="source-5"></a> [Panel navigation](../../internal/chatui/panel_focus.go#L1) — `panelItems`, `keepPanelCursor`, `focusPanel`, `panelKey`, `panelFollow`, `openPanelItem`; `channelRail` in roster.go; `TestRestyleCtrlGMovesToThePanel`.
 6. <a id="source-6"></a> [Host channel view](../../cmd/yoloctl/chat_view.go#L337-L992) — link lifetime, `adoptCatalogFor`, `refreshCatalogRead`, `refreshLoop` and `control`.
@@ -185,7 +191,7 @@ reads, retry and both catalog modes for a Firecracker-service declaration.
 20. <a id="source-20"></a> [UI regressions](../../internal/chatui/catalog_unobserved_test.go#L8) — unobserved transitions and refresh ownership.
 21. <a id="source-21"></a> [Driver regression](../../internal/chatstream/catalog_unobserved_test.go#L5) — removal of applied/pending claims while preserving local read identity.
 
-22. <a id="source-22"></a> [Startup header projection](../../internal/chatstream/channels_client.go#L147) — initial catalog is unobserved, with no applied/pending claim.
+22. <a id="source-22"></a> [Startup header projection](../../internal/chatstream/channels_client.go#L148) — initial catalog is unobserved, with no applied/pending claim.
 
 23. <a id="source-23"></a> [Human selection regressions](../../internal/chatui/channel_select_test.go#L1) — picker keyboard/mouse, rail, Alt navigation, propagated commands, current unjoined view, drafts, duplicate activation, refusal/uncertainty, explicit part and background exclusion. Agent AIRC paths are unchanged; these are fake-callback UI checks, not live server qualification.
 
@@ -200,3 +206,6 @@ reads, retry and both catalog modes for a Firecracker-service declaration.
 32. <a id="source-32"></a> [Restore scheduler](../../internal/chatstream/channel_restore.go#L10-L48) — reads one preference, selects the default for first use and launches typed joins. `membershipEvent` (channel_events.go L318–L342) and `finishControlCode` (L22–L38) report outcomes.
 33. <a id="source-33"></a> [Restore fixtures](../../internal/chatstream/airc_views_integration_test.go#L15) — private-channel link, known empty, first use and server refusal with the real launcher; `TestChatRelayRefusesOnlyRevokedJoin` (cmd/yoloctl/chat_stream_test.go L160) covers the controller denial.
 34. <a id="source-34"></a> [Host preference queue](../../cmd/yoloctl/chat_joined.go#L37-L107) — queues confirmed changes, retains failed writes and overlays the remaining edits on reconnect.
+
+35. <a id="source-35"></a> [Restore completion](../../internal/chatstream/channels_client.go#L157-L172) — the channel driver reports completion after the restore queue and pending setup settle. Real AIRC restart in airc_views_integration_test.go.
+36. <a id="source-36"></a> [Send guard](../../internal/chatui/model.go#L2295) — `draftSendBlock` retains drafts until setup. The retained-view regression is in reopen_test.go.

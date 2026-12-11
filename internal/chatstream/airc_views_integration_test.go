@@ -183,3 +183,49 @@ func TestRealAIRCHumanViewTakeOver(t *testing.T) {
 	var fourth bytes.Buffer
 	refused(view(true, &fourth), &fourth, "take-over of another account's nickname", "IRC registration failed (433)")
 }
+
+func TestRealAIRCHumanChannelsAfterServerRestart(t *testing.T) {
+	f := newRealChannelFixture(t)
+	f.header.NoInitialJoin = true
+	f.write("human.toml", fmt.Sprintf("unix = \"endpoint/irc.sock\"\naccount = %q\nnick = %q\ntoken_file = \"token\"\nchannels = []\n", f.humanAccount, f.header.Nick))
+	picked := []string{f.header.Channels[0].ID, f.header.Channels[1].ID}
+	open := func() *channelStream {
+		client := exec.Command(filepath.Join(f.bin, "airc"), "--config", filepath.Join(f.dir, "human.toml"), "--jsonl", "2")
+		return f.streamWithPreference(f.header, client, func(Header) ([]string, error) { return picked, nil })
+	}
+	usable := func(view *channelStream, stage string) {
+		t.Helper()
+		buildReady := false
+		view.next(t, stage+" completed channel restore", func(e Event) bool {
+			if e.Kind == "members" && e.Channel == "#build" && e.ListenerComplete {
+				buildReady = true
+			}
+			return e.Kind == "channels-restored"
+		})
+		if !buildReady {
+			t.Fatalf("%s opened sending before the second channel's WHO completed", stage)
+		}
+		for _, channel := range []string{"#space", "#build"} {
+			id := stage + "-" + strings.TrimPrefix(channel, "#")
+			view.outgoing <- Send{ID: id, Channel: channel, Text: id}
+			e := view.next(t, id, func(e Event) bool { return e.Kind == "delivery" && e.ID == id })
+			if e.State != "confirmed" {
+				t.Fatalf("%s %s: %v", stage, channel, e.Err)
+			}
+		}
+	}
+	first := open()
+	usable(first, "fresh")
+	f.stopServer()
+	select {
+	case err := <-first.done:
+		if err == nil {
+			t.Fatal("server loss ended the stream without a disconnect error")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("server loss did not end the stream")
+	}
+	first.close()
+	f.startServer()
+	usable(open(), "reopened")
+}

@@ -76,16 +76,17 @@ type Event struct {
 	Refusal *AttachmentRefusal
 	// Attachments reports, on connection, that this stream may send staged
 	// attachments (the confined client has the AIRC feature).
-	Attachments      bool
-	ChannelPins      bool      // negotiated on this JSONL v2 connection
-	ChannelPinReads  bool      // authorized pages also work without joined membership
-	Pins             *PinEvent // whole reply, live update or invalidation
-	Connected        bool
-	NoInitialJoin    bool
-	MembershipChange *MembershipChange
-	Limits           Limits
-	Members          []Member
-	ListenerComplete bool // negotiated listener capability and a complete roster
+	Attachments       bool
+	ChannelPins       bool      // negotiated on this JSONL v2 connection
+	ChannelPinReads   bool      // authorized pages also work without joined membership
+	Pins              *PinEvent // whole reply, live update or invalidation
+	Connected         bool
+	NoInitialJoin     bool
+	RestoringChannels bool
+	MembershipChange  *MembershipChange
+	Limits            Limits
+	Members           []Member
+	ListenerComplete  bool // negotiated listener capability and a complete roster
 	// Messages is a history-window page, oldest first.
 	Messages []Message
 	// Count of messages in a finished older page; 0 = no older history,
