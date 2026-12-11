@@ -522,7 +522,7 @@ re-arm delivery. Once every materialized helper is Go and every selector is
 removed, the pre-selector controller can read the space.
 
 
-yoloctl is developed with yoloctl. The [yolo-dev skill](skills/yolo-dev/SKILL.md)
+yoloctl is developed with yoloctl. The [yolo-dev skill](https://github.com/leogr/yoloctl/blob/v0.5.0/skills/yolo-dev/SKILL.md)
 helps a team of agents take assigned roles—coordinator, architect, dev,
 researcher and DevOps—and move work through plan, build, review, QA and merge.
 
@@ -551,8 +551,8 @@ path to review.
 
 Start at the [knowledge base](docs/README.md) to find the relevant contract,
 then read [AGENTS.md](AGENTS.md) for engineering rules and required checks.
-When working with coding agents, follow its bootstrap instructions to install
-the [yolo-dev skill](skills/yolo-dev/SKILL.md), assign a role and load that role's
+For the v0.5.0 workflow, follow the [tagged bootstrap instructions](https://github.com/leogr/yoloctl/blob/v0.5.0/AGENTS.md#development-workflow-skill) to install
+the [yolo-dev skill](https://github.com/leogr/yoloctl/blob/v0.5.0/skills/yolo-dev/SKILL.md), assign a role and load that role's
 reference. Keep implementation in an isolated worktree, update affected
 contracts and tests, and include validation results with your PR.
 

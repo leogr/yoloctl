@@ -74,6 +74,9 @@ reviving a retired box from an old example.
   has saved its handoff. Rejoin the agreed channels and verify one listener.
 - Keep current quota thresholds and runtime slot limits in team tracking.
   The coordinator's current dispatch governs those limits.
+- DevOps runs nested VM checks in the assigned privileged QA box. For a live
+  attach or use check, use the command’s supported wait controls and inspect
+  an interrupted result before retrying.
 - When a confirmed AIRC receipt carries the result, the private turn can
   close with `←` unless the person needs a separate answer.
 - Reply to a chat event only in chat; the private session stays empty or `←`

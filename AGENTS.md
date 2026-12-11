@@ -5,33 +5,12 @@ local-first CLI/TUI that runs coding agents in OpenShell-confined containers
 inside VMs selected through a shared adapter (Firecracker by default on Linux
 amd64, Lima on other platforms). Linux is the reference host.
 
-## Development workflow skill
+## Working on yoloctl
 
-For yoloctl development, install and use the repository's
-[yolo-dev skill](skills/yolo-dev/SKILL.md), then load only your assigned role's
-reference. It extends the shared yolo-team guidance with this repository's
-development operations. This guide remains authoritative for engineering rules.
-
-First identify the stable canonical checkout and a supported, writable skill
-discovery directory for the installed agent. Use the coordinator's checkout
-when assigned; do not infer it by removing `/.git` from a Git common-directory
-path. Do not target a disposable worktree or guess that every agent uses the
-same discovery directory. Set `YOLO_DEV_REPO` and `YOLO_DEV_SKILLS_DIR` to those
-verified absolute paths, then run:
-
-```sh
-python3 "$YOLO_DEV_REPO/skills/yolo-dev/scripts/bootstrap.py" \
-  --repo "$YOLO_DEV_REPO" --skills-dir "$YOLO_DEV_SKILLS_DIR"
-```
-
-The helper checks before creating anything: an existing symlink to this skill
-is accepted, an absent installation is linked, and a concurrent installation
-is rechecked. A conflicting file, directory, wrong or dangling link is never
-overwritten. Skill directories may be shared by agents on the same account.
-Do not force replacement, edit another agent's configuration or copy account
-state. If the location is unknown or installation is unavailable/prohibited,
-report that boundary and read the repository skill directly; do not claim it
-was installed. No live installation is implied while reviewing a draft skill.
+Use [TEAM.md](TEAM.md) for this project's team workflow. In a yoloctl box,
+follow the installed yolo-team skill. On the host, read the [team skill in
+this checkout](assets/team/yolo-team/SKILL.md) when working with the team.
+For UI changes, use the [UI rules](docs/digests/ui-rules.md).
 
 ## Finding the implementation
 
@@ -333,6 +312,14 @@ descriptions. This overrides any agent or harness default. Always write
 commit messages in the Conventional Commits format (`type(scope): summary`,
 for example `fix(lima): pin the full container stack`).
 
+Only leogr publishes main. He runs `bash scripts/push-main-checked.sh`, which
+checks the candidate on Linux and macOS before fast-forwarding remote main.
+
+When a plan adds an alternative to an existing product workflow, keep it
+opt-in until leogr approves a change to the default. Use a real example to
+show what the choice changes for the user. Describe each route's limits and
+how to verify it.
+
 When replacing or upgrading an implementation, functional parity with the
 existing behavior is the bar. When a component is ported to another language,
 parity means its product behaviour: the inputs, outputs, files and effects
@@ -383,6 +370,11 @@ suffix or a `//go:build linux` constraint; the darwin cross-vet in
 `make check` enforces it. Test fixtures stay portable: Unix socket paths short
 enough for macOS (under 104 bytes), no Linux-only devices or paths without a
 `t.Skip` on other systems.
+
+For macOS-facing changes, check the affected BSD file, process or terminal
+behavior. For file creation, cover parent-group inheritance and the caller's
+umask. Use macOS-compatible shell commands in host fixtures. Record the
+macOS and toolchain architecture when reporting a native run or a Rosetta run.
 
 For behavior changes, update CLI and manifest/runtime contracts together,
 preserve shared resolver/lifecycle paths, and add focused regression coverage.
