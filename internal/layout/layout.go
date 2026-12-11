@@ -361,10 +361,10 @@ func BoxSessionPath(space, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := ValidateName("agentbox", name); err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, "state", "boxes", name+".session"+ext), nil
+	// Use the same state layout when the bundle is resolved by space name or
+	// when an archive reader already has the source disk's bundle directory.
+	// In the latter case there may be no running native space.
+	return BoxSessionPathAt(dir, name)
 }
 
 // BoxLockPath returns the flock sibling of an agentbox YAML
@@ -491,4 +491,12 @@ func DefaultBinDir() (string, error) {
 		return "", err
 	}
 	return filepath.Join(home, ".local", "bin"), nil
+}
+
+// BoxSessionPathAt returns a box's conversation record inside a known bundle.
+func BoxSessionPathAt(bundle, name string) (string, error) {
+	if err := ValidateName("agentbox", name); err != nil {
+		return "", err
+	}
+	return filepath.Join(bundle, "state", "boxes", name+".session"+ext), nil
 }

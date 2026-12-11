@@ -50,9 +50,9 @@ func TestNativeChatPrewarmRetainsCachedImageBeforeApply(t *testing.T) {
 		if err := requireWarmImage(ctx, nil, p); err != nil {
 			t.Fatal("recreation lost the original cached-image lease", err)
 		}
-		ref, handled, err := f.state.consume(ctx, p)
-		if err != nil || !handled || ref != f.target.Digest {
-			t.Fatal("did not consume original retained digest", ref, handled, err)
+		image, handled, err := f.state.consume(ctx, p)
+		if err != nil || !handled || image.Reference != f.target.Digest {
+			t.Fatal("did not consume original retained digest", image.Reference, handled, err)
 		}
 		changed := p
 		changed.DesiredRef = "local/chat:changed"

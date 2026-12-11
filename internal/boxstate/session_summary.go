@@ -18,14 +18,14 @@ func WithHolderStatsAttempt(ctx context.Context, attempt time.Duration) context.
 	return context.WithValue(ctx, holderStatsAttemptKey{}, attempt)
 }
 
-func readHolderBuild(ctx context.Context, name string) SessionBuild {
+func readHolderStats(ctx context.Context, name string) (SessionBuild, session.Stats) {
 	if attempt, ok := ctx.Value(holderStatsAttemptKey{}).(time.Duration); ok {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, attempt)
 		defer cancel()
 	}
-	_, err := session.ReadStats(ctx, session.SocketPath(name))
-	return sessionBuild(err)
+	stats, err := session.ReadStats(ctx, session.SocketPath(name))
+	return sessionBuild(err), stats
 }
 
 func defersInventoryDetails(ctx context.Context) bool {
@@ -102,9 +102,13 @@ func (r Resolver) enrichSessionSummary(ctx context.Context, boxes []Box) ([]Box,
 	// while conversation projection consumes the resolved rows in order.
 	const holderReaders = 8
 	pending := make(chan int, len(boxes))
-	builds := make([]SessionBuild, len(boxes))
+	type holderProbe struct {
+		build SessionBuild
+		stats session.Stats
+	}
+	probes := make([]holderProbe, len(boxes))
 	for i, box := range boxes {
-		if r.HolderBuild != nil && box.Session.State == SessionRunning && box.Session.Build == SessionBuildUnknown {
+		if r.HolderStats != nil && box.Session.State == SessionRunning && box.Session.Build == SessionBuildUnknown {
 			pending <- i
 		}
 	}
@@ -116,7 +120,7 @@ func (r Resolver) enrichSessionSummary(ctx context.Context, boxes []Box) ([]Box,
 				if optional.Err() != nil {
 					return
 				}
-				builds[i] = r.HolderBuild(optional, boxes[i].Name)
+				probes[i].build, probes[i].stats = r.HolderStats(optional, boxes[i].Name)
 			}
 		})
 	}
@@ -131,9 +135,9 @@ func (r Resolver) enrichSessionSummary(ctx context.Context, boxes []Box) ([]Box,
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	for i, build := range builds {
-		if build != "" {
-			boxes[i].Session.Build = build
+	for i, probe := range probes {
+		if boxes[i].Session.Build == SessionBuildUnknown {
+			boxes[i].Session.acceptHolderStats(probe.build, probe.stats)
 		}
 	}
 	return boxes, nil

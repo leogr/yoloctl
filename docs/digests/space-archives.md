@@ -85,7 +85,11 @@ steps that stay inside its leaf. Parent steps after a named component can
 depend on an intermediate symlink and are refused. Clean
 absolute symlinks within the same native folder or guest bind translate to
 relative links. Restore stages complete roots, gives leaves and their files
-the destination UID/GID, and keeps controller parents private.
+the destination UID/GID, and keeps controller parents private. For
+Codex, only a `requirements.toml` verified as a source-generated projection
+is omitted. Explicitly mounted and unverified files retain their bytes.
+The imported declaration still supplies the requested model and effort for
+the destination's first compatible allocation.
 [22](#source-22) [5](#source-5)
 
 [FACT] Chat retains desired membership and private server data. The separate
@@ -147,5 +151,5 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 19. <a id="source-19"></a> [Service room import backend](../../internal/controller/chat.go#L61) — `ImportedChatRoom`.
 20. <a id="source-20"></a> [Export progress](../../cmd/yoloctl/space_archive.go#L194-L283) — `exportSpace`, `spaceExportProgress`, `writeExclusiveArchive`.
 21. <a id="source-21"></a> [Payload passes](../../internal/spacearchive/archive.go#L99-L160) — `WriteWithProgress`, `writePart`.
-22. <a id="source-22"></a> [Native box-data state](../../internal/spacearchive/box_data.go#L23) — writer, link validation and restore.
+22. <a id="source-22"></a> [Native box-data state](../../internal/spacearchive/box_data.go#L24-L71) — writer, link validation and restore.
 23. <a id="source-23"></a> [Imported chat projections](../../internal/managedchat/archive_member.go#L17) — generated credential files and ownership.

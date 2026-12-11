@@ -530,6 +530,8 @@ func newAgentboxSetCmd() *cobra.Command {
 		privileged        bool
 		sessionCommand    []string
 		triggerList       string
+		model             string
+		effort            string
 		agentExtraArgs    []string
 		noTeamSkill       bool
 		noDefaultPrompt   bool
@@ -601,6 +603,8 @@ dedicated commands (` + "`port forward`" + `) or ` + "`box edit`" + `.`,
 				ReadOnly:          boolFlag(cmd, "read-only", readOnly),
 				UnconfinedNetwork: boolFlag(cmd, "unconfined-network", unconfinedNetwork),
 				Privileged:        boolFlag(cmd, "privileged", privileged),
+				Model:             stringFlag(cmd, "model", model),
+				Effort:            stringFlag(cmd, "effort", effort),
 				AgentExtraArgs:    stringSliceFlag(cmd, "agent-extra-args", agentExtraArgs),
 				NoTeamSkill:       boolFlag(cmd, "no-team-skill", noTeamSkill),
 				NoDefaultPrompt:   boolFlag(cmd, "no-default-prompt", noDefaultPrompt),
@@ -623,6 +627,8 @@ dedicated commands (` + "`port forward`" + `) or ` + "`box edit`" + `.`,
 	cmd.Flags().BoolVar(&privileged, "privileged", false, privilegedFlagHelp+" Switching to privileged clears the saved OpenShell helper choice. Apply the saved mode with box recreate.")
 	cmd.Flags().StringVar(&triggerList, "triggers", "", "Replace the saved lifecycle trigger list as YAML or JSON; [] clears it")
 	cmd.Flags().StringArrayVar(&sessionCommand, "session-command", nil, "Replace agentless session_command argv (repeat for each argument; --session-command= clears it). Applied on next session start; non-secret only.")
+	cmd.Flags().StringVar(&model, "model", "", "Set the model request for a new managed conversation (--model= clears it)")
+	cmd.Flags().StringVar(&effort, "effort", "", "Set the effort request for a new managed conversation (--effort= clears it)")
 	cmd.Flags().StringSliceVar(&agentExtraArgs, "agent-extra-args", nil, "Replace persisted agent_extra_args (repeatable / comma-separated). Applied at the next managed agent start. On tracked Codex resumes, use -- before a prompt so -m/--model can be omitted. Non-secret only.")
 	cmd.Flags().BoolVar(&noTeamSkill, "no-team-skill", false, "Toggle the team's skill for this box. A skill mount change requires a recreate.")
 	cmd.Flags().BoolVar(&noDefaultPrompt, "no-default-prompt", false, "Omit yoloctl's per-box instructions at the next managed agent start")
@@ -648,6 +654,8 @@ type setOptions struct {
 	ReadOnly          *bool
 	UnconfinedNetwork *bool
 	Privileged        *bool
+	Model             *string
+	Effort            *string
 	AgentExtraArgs    *[]string
 	NoTeamSkill       *bool
 	NoDefaultPrompt   *bool
@@ -664,7 +672,7 @@ type setOptions struct {
 func (o setOptions) empty() bool {
 	return o.Triggers == nil && o.Image == nil && o.CPUs == nil && o.Memory == nil && o.ReadOnly == nil &&
 		o.UnconfinedNetwork == nil && o.Privileged == nil && o.AgentExtraArgs == nil && o.SessionResume == nil && o.SessionCommand == nil && o.Features == nil &&
-		o.NoTeamSkill == nil && o.NoDefaultPrompt == nil && o.Role == nil &&
+		o.NoTeamSkill == nil && o.NoDefaultPrompt == nil && o.Model == nil && o.Effort == nil && o.Role == nil &&
 		len(o.Capabilities) == 0 && len(o.FeatureOptions) == 0 && len(o.SecretInjection) == 0
 }
 
@@ -788,6 +796,16 @@ func runSet(ctx context.Context, out io.Writer, spaceName, name string, opts set
 func applySetOptions(cfg *agentbox.Config, opts setOptions) (bool, error) {
 	// mutated tracks whether the manifest really changes: every field is
 	// compared, so a flag repeating the stored value is not a rewrite.
+	model, effort := cfg.Model, cfg.Effort
+	if opts.Model != nil {
+		model = *opts.Model
+	}
+	if opts.Effort != nil {
+		effort = *opts.Effort
+	}
+	if err := agentbox.ValidateModelRequest(cfg.Agent, model, effort); err != nil {
+		return false, asUserError(err)
+	}
 	if opts.Role != nil {
 		if err := boxrole.Validate(*opts.Role); err != nil {
 			return false, asUserError(err)
@@ -796,6 +814,10 @@ func applySetOptions(cfg *agentbox.Config, opts setOptions) (bool, error) {
 	mutated := cfg.AddSecretInjection(opts.SecretInjection)
 	if opts.Triggers != nil && !equalTriggers(cfg.Triggers, *opts.Triggers) {
 		cfg.Triggers = *opts.Triggers
+		mutated = true
+	}
+	if model != cfg.Model || effort != cfg.Effort {
+		cfg.Model, cfg.Effort = model, effort
 		mutated = true
 	}
 	if opts.Role != nil && (cfg.Role != *opts.Role || cfg.DefaultRole != nil) {

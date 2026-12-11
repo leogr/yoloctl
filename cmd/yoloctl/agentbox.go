@@ -1205,6 +1205,8 @@ func registerAgentboxCreateFlags(cmd *cobra.Command, opts *agentboxCreateOptions
 	cmd.Flags().StringVar(&opts.Image, "image", defaultAgentboxImage, "Container image (overrides the agent image)")
 	cmd.Flags().StringVar(&opts.Agent, "agent", "", fmt.Sprintf("Agent this box will host (%v). Pre-fills --image (the agent definition's plain base image) and --features (the agent's requires_features, which install the agent CLI); those features pull in their required capabilities. Required for 'yoloctl agent update AGENT' to find this box. Omit (or pass 'none') for a generic-shell box.", agentProfileNames()))
 	cmd.Flags().StringVar(&opts.Account, "account", "", "Account this box selects (a plain name, e.g. default or personal). Defaults to the space's initial account for a real --agent; the selected account must exist in that space ('yoloctl account create --space SPACE'). Generic-shell boxes use 'none'.")
+	cmd.Flags().StringVar(&opts.Model, "model", "", "Request a model family or exact ID for a new managed conversation (--model= clears the request)")
+	cmd.Flags().StringVar(&opts.Effort, "effort", "", "Request the agent's effort for a new managed conversation (--effort= clears the request)")
 	cmd.Flags().StringSliceVar(&opts.AgentExtraArgs, "agent-extra-args", nil, "Extra args appended after the agent definition's default_args when yoloctl starts a managed agent session. On tracked Codex resumes, use -- before a prompt so -m/--model can be omitted. Persisted as agent_extra_args in the box manifest. Repeatable / comma-separated. Non-secret only.")
 	cmd.Flags().BoolVar(&opts.NoTeamSkill, "no-team-skill", false, "Omit the default yolo-team skill from this box")
 	cmd.Flags().BoolVar(&opts.NoDefaultPrompt, "no-default-prompt", false, "Omit yoloctl's per-box instructions when a managed agent session starts")
@@ -1259,6 +1261,8 @@ type agentboxCreateOptions struct {
 	// createAgentbox: a real agent with no --account gets account.Default;
 	// --agent omitted/none yields "none".
 	Account string
+	Model   string
+	Effort  string
 	// AgentExtraArgs are persistent per-box args appended after the selected
 	// agent definition's default_args whenever yoloctl starts the managed
 	// session. Non-secret: argv is observable.
@@ -1746,6 +1750,9 @@ func buildAgentboxConfig(ctx context.Context, opts agentboxCreateOptions) (*agen
 	// (default-deny). That is a valid sandbox, not a misconfiguration, so there
 	// is no "must declare a policy" guard here: the empty set IS the safest box.
 
+	if err := agentbox.ValidateModelRequest(opts.Agent, opts.Model, opts.Effort); err != nil {
+		return nil, agentStateMount{}, asUserError(err)
+	}
 	if len(opts.AgentExtraArgs) > 0 && !hasRealAgent(opts.Agent) {
 		return nil, agentStateMount{}, asUserError(errors.New("--agent-extra-args requires a real --agent (generic-shell boxes do not have managed agent argv)"))
 	}
@@ -1826,6 +1833,8 @@ func buildAgentboxConfig(ctx context.Context, opts agentboxCreateOptions) (*agen
 		Agent:           opts.Agent,
 		Account:         opts.Account,
 		Image:           opts.Image,
+		Model:           opts.Model,
+		Effort:          opts.Effort,
 		AgentExtraArgs:  append([]string(nil), opts.AgentExtraArgs...),
 		NoTeamSkill:     opts.NoTeamSkill,
 		NoDefaultPrompt: opts.NoDefaultPrompt,

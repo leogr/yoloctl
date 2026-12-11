@@ -767,7 +767,7 @@ func TestManualCodexResumeKeepsBoxModel(t *testing.T) {
 	if err != nil || tracking != nil {
 		t.Fatalf("manual Codex launch tracked: %v (%v)", tracking, err)
 	}
-	got, err := resolveSessionArgv("work", cfg)
+	got, _, err := resolveSessionArgv(cfg)
 	want := []string{"env", "YOLOCTL_PROMPT_FILE=/usr/local/share/yoloctl/prompt/coder/AGENTS.md",
 		"codex", "--ask-for-approval", "never", "--sandbox", "danger-full-access",
 		"resume", "7c9e6679-7425-40de-944b-e07fc1f90ae7", "-m", "gpt-6.1-sol"}

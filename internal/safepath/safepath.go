@@ -284,3 +284,9 @@ func RemoveFile(root, rel string) error {
 	}
 	return nil
 }
+
+// CreateFileOwned publishes a new file with the specified owner without
+// replacing an existing entry.
+func CreateFileOwned(root, rel string, body []byte, perm fs.FileMode, uid, gid int) error {
+	return writeFileOwned(root, rel, body, perm, uid, gid, false)
+}

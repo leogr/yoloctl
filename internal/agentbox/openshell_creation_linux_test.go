@@ -16,9 +16,9 @@ func TestNativeCreateRouteDoesNotFallBackToLegacyAfterQualificationRefusal(t *te
 	client, log := nativeImageClientFixture(t, "[]", 97)
 	a := (LiveApplier{Client: client}).WithNativeCreationRelease(release, nil)
 	selections := 0
-	ctx := agentboximage.WithPreparedImage(t.Context(), func(context.Context, agentboximage.PreparedContext) (string, bool, error) {
+	ctx := agentboximage.WithPreparedImage(t.Context(), func(context.Context, agentboximage.PreparedContext) (agentboximage.RuntimeImage, bool, error) {
 		selections++
-		return "sha256:" + strings.Repeat("a", 64), true, nil
+		return agentboximage.RuntimeImage{Reference: "sha256:" + strings.Repeat("a", 64)}, true, nil
 	})
 	err := a.Create(ctx, c, []byte("desired policy"))
 	if !errors.Is(err, errNativeInfrastructure) || selections != 0 {
@@ -38,9 +38,9 @@ func TestNativeCreateSelectionPreservesPrivilegedGuardBeforeImageSelection(t *te
 	InspectEndpointBinaryFn = func(context.Context, *container.Client) (EndpointBinary, error) {
 		return EndpointBinary{}, want
 	}
-	ctx := agentboximage.WithPreparedImage(t.Context(), func(context.Context, agentboximage.PreparedContext) (string, bool, error) {
+	ctx := agentboximage.WithPreparedImage(t.Context(), func(context.Context, agentboximage.PreparedContext) (agentboximage.RuntimeImage, bool, error) {
 		t.Fatal("privileged guard ran after image/native setup")
-		return "", true, nil
+		return agentboximage.RuntimeImage{}, true, nil
 	})
 	a := (LiveApplier{}).WithNativeCreationRelease(release, nil)
 	if err := a.Create(ctx, c, nil); !errors.Is(err, want) {

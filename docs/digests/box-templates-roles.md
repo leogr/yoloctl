@@ -1,6 +1,6 @@
 # Box templates and roles
 
-Verification: `7bb854d201e838a663d33b87986ddb89af340aaa` and accompanying changes.
+Verification: `c3bee5c8ef8e0953d7ddc6a4df74d52846b59e33` and accompanying changes.
 
 [FACT] The host library stores templates at `box-templates/NAME/manifest.yaml`.
 `box template list/show/copy` uses qualified references `builtin/NAME` and
@@ -65,6 +65,11 @@ spaces. The next publication omits that field, and chat ensure removes old
 generated role files from verified member projections.
 [8](#source-8) [13](#source-13) [14](#source-14)
 
+[FACT] Templates and their variants can supply `model` and `effort`.
+Preview shows the requested values and their origins. An empty `--model=` or
+`--effort=` clears the inherited request and contributes to the preview digest.
+[18](#source-18) [19](#source-19)
+
 ## Sources
 
 1. <a id="source-1"></a> [Qualified selection and no-follow reads](../../internal/boxtemplate/catalog.go#L115).
@@ -73,14 +78,16 @@ generated role files from verified member projections.
 4. <a id="source-4"></a> [Manifest and merge](../../internal/boxtemplate/variants.go#L24).
 5. <a id="source-5"></a> [Selection, flags, preview and digest](../../cmd/yoloctl/box_template.go#L122).
 6. <a id="source-6"></a> [Variant completion](../../cmd/yoloctl/box_template_catalog.go#L128).
-7. <a id="source-7"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L2018).
+7. <a id="source-7"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L2027).
 8. <a id="source-8"></a> [Confirmation and Team role view](../../cmd/yoloctl/chat_manage.go#L211).
-9. <a id="source-9"></a> [Template provenance](../../internal/agentbox/agentbox.go#L184).
+9. <a id="source-9"></a> [Template provenance](../../internal/agentbox/agentbox.go#L189-L192).
 10. <a id="source-10"></a> [Role value and folder](../../internal/boxrole/role.go#L21).
 11. <a id="source-11"></a> [Visibility comparison](../../internal/agentbox/role.go#L13).
-12. <a id="source-12"></a> [Role-only set and legacy clearance](../../cmd/yoloctl/agentbox_reconcile.go#L700).
+12. <a id="source-12"></a> [Role-only set and legacy clearance](../../cmd/yoloctl/agentbox_reconcile.go#L737-L762).
 13. <a id="source-13"></a> [Compatibility reader](../../internal/managedchat/model.go#L149).
 14. <a id="source-14"></a> [Old projection cleanup](../../internal/managedchat/archive_member.go#L85) — `RemoveLegacyRoleProjections`.
 15. <a id="source-15"></a> [Per-box prompt writer](../../cmd/yoloctl/box_prompt.go#L30-L103) — role path and startup publication.
 16. <a id="source-16"></a> [Legacy mount retirement](../../internal/agentbox/skills.go#L93-L125) — verified legacy prompt cleanup.
-17. <a id="source-17"></a> [Effective trigger settings](../../cmd/yoloctl/box_template.go#L259-L262) — template selection and CLI override.
+17. <a id="source-17"></a> [Effective trigger settings](../../cmd/yoloctl/box_template.go#L268) — template selection and CLI override.
+18. <a id="source-18"></a> [Template model and effort requests](../../cmd/yoloctl/box_template.go#L214-L227).
+19. <a id="source-19"></a> [Requested values and origins in preview](../../cmd/yoloctl/box_template.go#L414-L437).

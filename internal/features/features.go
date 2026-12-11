@@ -27,6 +27,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/leogr/yoloctl/internal/agentnpm"
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/browserbridge"
@@ -448,6 +449,9 @@ func renderDockerfile(base string, resolved []Feature, plans []ocifeature.Plan) 
 			return "", nil, err
 		}
 		b.WriteString(fragment)
+	}
+	if npm.agent == agentnpm.CodexPackage {
+		b.WriteString(codexRequirementsDockerfile())
 	}
 	switch {
 	case npm.installed:

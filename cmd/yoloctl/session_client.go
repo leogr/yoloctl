@@ -634,7 +634,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 	// A managed launch (an agent or a declared session command) learns how
 	// its box starts a session (directive 56); a plain shell never asks.
 	managed := cfg.HasAgent() || len(cfg.SessionCommand) > 0
-	start := func(argv []string, token string) error {
+	start := func(argv []string, token string, selection *session.ModelSelection) error {
 		if !managed {
 			cliInfo(logging.Session, "%s", plainShellInfo(name))
 		}
@@ -672,6 +672,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			HostWorkdir:      sessionHostWorkdir(cfg.Workdir),
 			Run:              run,
 			LaunchToken:      token,
+			ModelSelection:   selection,
 			StartMain:        mode == startMain,
 			MarkMain:         mode == startMarked,
 			MainRecord:       mainRecord,
@@ -690,12 +691,12 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			return cfg.Agent, tracked.launch(ctx, c, cfg, kind, start)
 		}
 	}
-	argv, err := resolveSessionArgv(space, cfg)
+	argv, selection, err := resolveSessionArgv(cfg)
 	if err != nil {
 		return "", err
 	}
 	err = startUntracked(argv, func(argv []string, token string) error {
-		if err := start(argv, token); err != nil {
+		if err := start(argv, token, selection); err != nil {
 			return err
 		}
 		if managed && controller.LifecycleCaptureFrom(ctx).Record != nil {
@@ -814,24 +815,25 @@ func sessionHostWorkdir(w agentbox.Workdir) string {
 // login shell unless SessionCommand supplies explicit argv. A box originally
 // run with a custom positional `-- COMMAND` revives with these defaults —
 // argv is not persisted (documented in `box attach --help`).
-func resolveSessionArgv(_ string, cfg *agentbox.Config) ([]string, error) {
+func resolveSessionArgv(cfg *agentbox.Config) ([]string, *session.ModelSelection, error) {
 	if !cfg.HasAgent() {
 		if len(cfg.SessionCommand) > 0 {
-			return applyLaunchEnv(nil, append([]string(nil), cfg.SessionCommand...)), nil
+			return applyLaunchEnv(nil, append([]string(nil), cfg.SessionCommand...)), nil, nil
 		}
-		return applyLaunchEnv(nil, genericShellArgv()), nil
+		return applyLaunchEnv(nil, genericShellArgv()), nil, nil
 	}
 	profile, err := lookupBoxAgentProfile(cfg.Agent)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	profile, unset, err := agentPromptProfile(cfg, profile)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	argv := append([]string{profile.Command}, profile.DefaultArgs...)
 	argv = append(argv, cfg.AgentExtraArgs...)
-	return applyLaunchEnv(openCodeLaunchProfile(profile, cfg, false, ""), argv, unset...), nil
+	argv, selection := selectManagedModel(cfg, profile, "", argv)
+	return applyLaunchEnv(openCodeLaunchProfile(profile, cfg, false, ""), argv, unset...), selection, nil
 }
 
 // sessionHolderTuning reads tui.yaml for a new holder: the replay-ring

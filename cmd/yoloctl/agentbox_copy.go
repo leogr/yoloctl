@@ -259,6 +259,16 @@ func copyOptionsFromSource(changed func(string) bool, flags agentboxCreateOption
 		return agentboxCreateOptions{}, nil, err
 	}
 	opts.Agent, opts.Account = resolvedAgent, resolvedAccount
+	opts.Model, opts.Effort = src.Model, src.Effort
+	if changed("model") {
+		opts.Model = flags.Model
+	}
+	if changed("effort") {
+		opts.Effort = flags.Effort
+	}
+	if err := agentbox.ValidateModelRequest(opts.Agent, opts.Model, opts.Effort); err != nil {
+		return agentboxCreateOptions{}, nil, asUserError(err)
+	}
 
 	opts.SecretInjection = slices.Clone(src.SecretInjection)
 	if changed("secret") {

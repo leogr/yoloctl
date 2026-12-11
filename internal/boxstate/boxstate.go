@@ -145,6 +145,9 @@ type SessionInfo struct {
 	// marker, empty when tokenless or unread. It binds the session to a
 	// conversation record; it is not shown.
 	LaunchToken string `json:"-"`
+	// ModelSelection comes from the marker for the matching ready holder.
+	ModelSelection    *session.ModelSelection `json:"-"`
+	modelStatsSession string
 }
 
 type Box struct {
@@ -188,8 +191,8 @@ type Resolver struct {
 	// Conversation describes a declared agent box's conversation identity.
 	// Nil skips it.
 	Conversation func(context.Context, Box) *agentsession.Status
-	// HolderBuild samples the optional build of a known running holder.
-	HolderBuild func(context.Context, string) SessionBuild
+	// HolderStats samples the build and identity of a known running holder.
+	HolderStats func(context.Context, string) (SessionBuild, session.Stats)
 	// Launcher reads how a box's container takes a managed session. Nil
 	// skips it; a failed read adds nothing (it is a warning only).
 	Launcher func(ctx context.Context, space, name string) (agentbox.LauncherSupport, error)
@@ -218,11 +221,11 @@ func NewResolver() Resolver {
 			// Only a native worker beside the holders can ask them; a remote
 			// probe would need a bridge per session.
 			if info.State == SessionRunning && spaceenv.Native() {
-				info.Build, info.Holder, info.LaunchToken = probeHolderMarker(ctx, c, name)
+				probeHolderMarker(ctx, c, name, &info)
 			}
 			return info
 		},
-		HolderBuild: readHolderBuild,
+		HolderStats: readHolderStats,
 		Conversation: func(ctx context.Context, b Box) *agentsession.Status {
 			// Records live on the native disk; only a worker can read them.
 			if !spaceenv.Native() || b.Config == nil || !b.Config.HasAgent() {
@@ -639,20 +642,31 @@ func ProbeSession(ctx context.Context, c *container.Client, name string, contain
 // build and core, asked through the read-only stats handshake that admits no
 // viewer, and its incarnation from its marker ("" when unreadable).
 func ProbeHolder(ctx context.Context, c *container.Client, name string) (SessionBuild, string) {
-	build, holder, _ := probeHolderMarker(ctx, c, name)
-	return build, holder
+	var info SessionInfo
+	probeHolderMarker(ctx, c, name, &info)
+	return info.Build, info.Holder
 }
 
-// probeHolderMarker is ProbeHolder plus the launch token in the marker.
-func probeHolderMarker(ctx context.Context, c *container.Client, name string) (SessionBuild, string, string) {
-	holder, token := "", ""
+// probeHolderMarker reads the marker now and the stats handshake now or in
+// the optional per-view pass. The handshake binds selection to a ready holder.
+func probeHolderMarker(ctx context.Context, c *container.Client, name string, info *SessionInfo) {
 	if m, ok := session.ReadVMMarker(ctx, c, name); ok {
-		holder, token = m.Identity(), m.LaunchToken
+		info.Holder, info.LaunchToken = m.Identity(), m.LaunchToken
+		info.ModelSelection, info.modelStatsSession = m.ModelSelection, m.ModelStatsSession
 	}
-	if defersInventoryDetails(ctx) {
-		return SessionBuildUnknown, holder, token
+	info.Build = SessionBuildUnknown
+	if !defersInventoryDetails(ctx) {
+		info.acceptHolderStats(readHolderStats(ctx, name))
 	}
-	return readHolderBuild(ctx, name), holder, token
+}
+
+func (info *SessionInfo) acceptHolderStats(build SessionBuild, stats session.Stats) {
+	if build != "" {
+		info.Build = build
+	}
+	if build != SessionBuildCurrent || stats.Session == "" || stats.Session != info.modelStatsSession {
+		info.ModelSelection = nil
+	}
 }
 
 // sessionBuild classifies a stats handshake: only the holder's explicit

@@ -96,9 +96,19 @@ func composedImageRef(base string, candidates []string, uid, gid int, plans ...o
 // Composed refs are non-catalog, so they cannot route through EnsureImage
 // (which no-ops them); this is their dedicated build path.
 func EnsureComposedImage(ctx context.Context, c Client, base string, candidates []string, opts Options) (string, error) {
-	if ref, handled, err := preparedImage(ctx, base, candidates, opts); handled {
-		return ref, err
+	image, err := EnsureRuntimeImage(ctx, c, base, candidates, opts)
+	return image.Reference, err
+}
+
+func EnsureRuntimeImage(ctx context.Context, c Client, base string, candidates []string, opts Options) (RuntimeImage, error) {
+	if image, handled, err := preparedImage(ctx, base, candidates, opts); handled {
+		return image, err
 	}
+	ref, err := ensureUnpreparedComposedImage(ctx, c, base, candidates, opts)
+	return RuntimeImage{Reference: ref}, err
+}
+
+func ensureUnpreparedComposedImage(ctx context.Context, c Client, base string, candidates []string, opts Options) (string, error) {
 	if opts.Notice == nil {
 		opts.Notice = io.Discard
 	}

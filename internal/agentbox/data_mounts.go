@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/leogr/yoloctl/internal/agentnpm"
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/features"
@@ -29,6 +30,10 @@ type DataMount struct {
 // ResolveDataMounts uses the same feature set as policy. Each folder has one
 // owner even when two declarations ask for the same bind mode.
 func ResolveDataMounts(c *Config) ([]DataMount, error) {
+	return resolveDataMounts(c, spaceenv.Native())
+}
+
+func resolveDataMounts(c *Config, native bool) ([]DataMount, error) {
 	byName := map[string]DataMount{}
 	add := func(d boxdata.Declarations, origin string) error {
 		if err := d.Validate(); err != nil {
@@ -58,6 +63,10 @@ func ResolveDataMounts(c *Config) ([]DataMount, error) {
 		if err := add(f.DataMounts, fmt.Sprintf("feature %q", name)); err != nil {
 			return nil, err
 		}
+	}
+	if _, declared := byName[agentnpm.CodexDataFolder]; native && !declared && canBindCodexProjection(c) {
+		folder := agentnpm.CodexDataFolder
+		byName[folder] = DataMount{Folder: folder, Mode: boxdata.ReadOnly, Origin: codexProjectionOrigin, Target: path.Join(layout.BoxDataGuestRoot, folder)}
 	}
 	var result []DataMount
 	for _, name := range slices.Sorted(maps.Keys(byName)) {
@@ -281,5 +290,5 @@ func (a LiveApplier) RemoveBoxData(ctx context.Context, space, name string) erro
 	if err := storage.Remove(name); err != nil {
 		return dataStorageError(c, err)
 	}
-	return nil
+	return releaseCodexProjection(c)
 }

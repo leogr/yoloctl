@@ -15,23 +15,23 @@ func TestNativePreparedImageNeverFallsBackToClientEffects(t *testing.T) {
 	}
 	want := errors.New("prepared recipe changed")
 	calls := 0
-	ctx := WithPreparedImage(t.Context(), func(context.Context, PreparedContext) (string, bool, error) {
+	ctx := WithPreparedImage(t.Context(), func(context.Context, PreparedContext) (RuntimeImage, bool, error) {
 		calls++
-		return "", true, want
+		return RuntimeImage{}, true, want
 	})
 	if _, err := RequirePreparedImage(ctx, nil, "custom/image:latest", nil, Options{}); !errors.Is(err, want) || calls != 1 {
 		t.Fatal("preparation error was retried or replaced", err, calls)
 	}
 	calls = 0
-	ctx = WithPreparedImage(t.Context(), func(context.Context, PreparedContext) (string, bool, error) {
+	ctx = WithPreparedImage(t.Context(), func(context.Context, PreparedContext) (RuntimeImage, bool, error) {
 		calls++
-		return "sha256:" + strings.Repeat("a", 64), false, nil
+		return RuntimeImage{Reference: "sha256:" + strings.Repeat("a", 64)}, false, nil
 	})
 	if ref, err := RequirePreparedImage(ctx, nil, "custom/image:latest", nil, Options{}); err == nil || ref != "" || calls != 1 {
 		t.Fatal("declined callback used its nonempty reference or a client fallback", ref, err, calls)
 	}
-	ctx = WithPreparedImage(t.Context(), func(context.Context, PreparedContext) (string, bool, error) {
-		return "sha256:retained-target", true, nil
+	ctx = WithPreparedImage(t.Context(), func(context.Context, PreparedContext) (RuntimeImage, bool, error) {
+		return RuntimeImage{Reference: "sha256:retained-target"}, true, nil
 	})
 	if ref, err := RequirePreparedImage(ctx, nil, "custom/image:latest", nil, Options{}); err != nil || ref != "sha256:retained-target" {
 		t.Fatal("prepared target changed", ref, err)

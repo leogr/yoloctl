@@ -286,7 +286,7 @@ var listBoxNamesFn = agentbox.ListNames
 // launch allocates, dispatches and starts the holder for kind, then binds the
 // launch to the holder whose marker carries its token. The dispatching write
 // precedes StartHolderUnit.
-func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *agentbox.Config, kind string, start func(argv []string, token string) error) error {
+func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *agentbox.Config, kind string, start func(argv []string, token string, selection *session.ModelSelection) error) error {
 	now := sessionNow()
 	rec := l.rec
 	// Only a closed previous launch proves its holder gone. Retiring an absent
@@ -352,12 +352,21 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 	if err != nil {
 		return err
 	}
-	argv, modelSkipped, err := agentsession.ArgvWithCarry(profile, kind, l.conversation(), cfg.AgentExtraArgs, carried)
+	argv, err := agentsession.Argv(profile, kind, l.conversation(), cfg.AgentExtraArgs)
 	if err != nil {
 		return err
 	}
-	if modelSkipped && l.notice != nil {
-		cliWarn(logging.Session, "using the box's model arguments because an option cannot be separated safely for model carry; check the option's value and put -- before any prompt")
+	argv, selection := selectManagedModel(cfg, profile, kind, argv)
+	if kind == agentsession.KindResume && carried != (agentsession.Carried{}) {
+		// Check native overrides before the resume helper adds observed values.
+		var modelSkipped bool
+		argv, modelSkipped, err = agentsession.ArgvWithCarry(profile, kind, l.conversation(), cfg.AgentExtraArgs, carried, selection != nil)
+		if err != nil {
+			return err
+		}
+		if modelSkipped && l.notice != nil {
+			cliWarn(logging.Session, "using the box's model arguments because an option cannot be separated safely for model carry; check the option's value and put -- before any prompt")
+		}
 	}
 	resumeID := ""
 	if kind == agentsession.KindResume {
@@ -370,7 +379,7 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 	if missing != "" && l.notice != nil {
 		cliInfo(logging.Session, "no saved conversation found for %s; starting a new conversation %s", missing, rec.Assigned.ID)
 	}
-	startErr := start(argv, token)
+	startErr := start(argv, token, selection)
 	err = errors.Join(startErr, l.settle(ctx, c, generation, token, startErr))
 	if err == nil && rec.Launch.State == agentsession.StateLaunched && controller.LifecycleCaptureFrom(ctx).Record != nil {
 		mode := kind

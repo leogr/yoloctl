@@ -81,7 +81,11 @@ ordinary launch arguments. A tracked Codex resume can omit the box's `-m`/`--mod
 so Codex can restore the thread's saved model and effort without fresh reports.
 Use `--` before a positional prompt in the box arguments to preserve its
 boundary. Other explicit Codex configuration overrides still apply. A new
-conversation uses the box arguments. Records stay on the space's disk
+conversation uses the box arguments. For a fresh Claude launch, optional box
+`model` and `effort` become native selectors unless native arguments already
+select either of them. Inspect can show the request, the running holder's
+launch selection and later agent reports. [25](#source-25)
+Records stay on the space's disk
 across space recreate but are not exported; an imported box starts a new
 tracked conversation. `box session NAME` shows a record read-only; an
 undecidable holder probe shows as unknown, never idle. [12](#source-12) [25](#source-25)

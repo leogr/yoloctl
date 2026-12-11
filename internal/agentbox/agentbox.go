@@ -28,6 +28,7 @@ import (
 	"github.com/leogr/yoloctl/internal/manifestio"
 	"github.com/leogr/yoloctl/internal/ocifeature"
 	"github.com/leogr/yoloctl/internal/resources"
+	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/strictyaml"
 	"github.com/leogr/yoloctl/internal/trigger"
 	"gopkg.in/yaml.v3"
@@ -92,6 +93,10 @@ type Config struct {
 	// (account-state/<account>/<agent>/).
 	Account string `yaml:"account"`
 	Image   string `yaml:"image,omitempty"`
+
+	// Model and Effort specify the requested selection for a new conversation.
+	Model  string `yaml:"model,omitempty"`
+	Effort string `yaml:"effort,omitempty"`
 
 	// AgentExtraArgs are persistent, per-box arguments appended to the selected
 	// agent profile's command line after profile.DefaultArgs whenever yoloctl
@@ -634,6 +639,9 @@ func (c *Config) Validate() error {
 			return err
 		}
 	}
+	if err := ValidateModelRequest(c.Agent, c.Model, c.Effort); err != nil {
+		return err
+	}
 	if len(c.AgentExtraArgs) > 0 && !c.HasAgent() {
 		return errors.New("agent_extra_args requires a real agent (generic-shell boxes must leave it empty)")
 	}
@@ -765,7 +773,8 @@ func (c *Config) Save() error {
 		}
 		path = resolved
 	}
-	if err := c.preserveIdentity(path); err != nil {
+	previousAgent, err := c.preserveIdentity(path)
+	if err != nil {
 		return err
 	}
 	if err := ValidateChatDeclaration(c); err != nil {
@@ -784,7 +793,10 @@ func (c *Config) Save() error {
 		return err
 	}
 	c.path = path
-	return nil
+	if spaceenv.Native() && agentprofile.ModelAdapterFor(previousAgent) == agentprofile.ModelCodex && agentprofile.ModelAdapterFor(c.Agent) != agentprofile.ModelCodex {
+		return releaseCodexProjection(c)
+	}
+	return c.refreshSavedCodexProjection()
 }
 
 // Delete removes the agentbox YAML file. Returns fs.ErrNotExist if

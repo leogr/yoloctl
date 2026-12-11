@@ -28,7 +28,7 @@ func TestOpenCodeManagedLaunchAndState(t *testing.T) {
 		Name: "reviewer", Space: "default", Agent: "opencode", Account: "personal",
 		Image: profile.Image, AgentExtraArgs: []string{"--model", "test-model"},
 	}
-	argv, err := resolveSessionArgv("default", cfg)
+	argv, _, err := resolveSessionArgv(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +264,7 @@ func TestOpenCodeManualLaunchComposesChatDelivery(t *testing.T) {
 		if err != nil || tracking != nil {
 			t.Fatalf("manual session should use the untracked launch: %v, %v", tracking, err)
 		}
-		argv, err := resolveSessionArgv("work", cfg)
+		argv, _, err := resolveSessionArgv(cfg)
 		if err != nil {
 			t.Fatal(err)
 		}

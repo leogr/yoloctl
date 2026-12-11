@@ -219,6 +219,12 @@ func applyTemplateSettings(cmd *cobra.Command, opts *agentboxCreateOptions, s bo
 	templateSetting(cmd, t, "agent", "agent", s.Has("agent"), &opts.Agent, s.Agent)
 	templateSetting(cmd, t, "account", "account", s.Has("account"), &opts.Account, s.Account)
 	templateSetting(cmd, t, "image", "image", s.Has("image"), &opts.Image, s.Image)
+	if s.Has("model") || flagChanged(cmd, "model") {
+		templateSetting(cmd, t, "model", "model", s.Has("model"), &opts.Model, s.Model)
+	}
+	if s.Has("effort") || flagChanged(cmd, "effort") {
+		templateSetting(cmd, t, "effort", "effort", s.Has("effort"), &opts.Effort, s.Effort)
+	}
 	templateSetting(cmd, t, "role", "role", s.Has("role"), &opts.Role, s.Role)
 	templateSetting(cmd, t, "agent-extra-args", "agent_extra_args", s.Has("agent_extra_args"), &opts.AgentExtraArgs, s.AgentExtraArgs)
 	templateSetting(cmd, t, "no-team-skill", "no_team_skill", s.Has("no_team_skill"), &opts.NoTeamSkill, s.NoTeamSkill)
@@ -379,6 +385,8 @@ type templatePreview struct {
 	OpenShellHelper *agentbox.HelperFamily   `json:"openshell_helper,omitempty"`
 	Privileged      bool                     `json:"privileged"`
 	Skill           templatePreviewSkill     `json:"skill"`
+	Model           string                   `json:"model,omitempty"`
+	Effort          string                   `json:"effort,omitempty"`
 	Role            string                   `json:"role,omitempty"`
 	AgentExtraArgs  []string                 `json:"agent_extra_args,omitempty"`
 	Warnings        []string                 `json:"warnings,omitempty"`
@@ -417,15 +425,21 @@ func printTemplatePreview(out io.Writer, p templatePreview, asJSON bool) error {
 		}
 		helper += "\n"
 	}
+	var request strings.Builder
+	for _, setting := range []struct{ name, value string }{{"model", p.Model}, {"effort", p.Effort}} {
+		if origin := p.Origins[setting.name]; origin != "" && origin != "default" {
+			_, _ = fmt.Fprintf(&request, "Requested %s %q (%s)\n", setting.name, setting.value, origin)
+		}
+	}
 	label := p.Template.Reference
 	if p.Template.Variant != "" {
 		label += " (variant " + p.Template.Variant + ")"
 	} else if p.variantChoices {
 		label += " (default)"
 	}
-	_, err := fmt.Fprintf(out, "%s → %s in %s\nAgent %s, account %s, image %s\nWorkdir %s (%s, writable=%t)\nNetwork %s, operator=%t, privileged=%t\n%sPreview digest %s\nUse --preview --json for grants, origins and role instructions.\n",
+	_, err := fmt.Fprintf(out, "%s → %s in %s\nAgent %s, account %s, image %s\nWorkdir %s (%s, writable=%t)\nNetwork %s, operator=%t, privileged=%t\n%s%sPreview digest %s\nUse --preview --json for grants, origins and role instructions.\n",
 		label, p.Target.Box, p.Target.Space, p.Agent, p.Account, p.Image, p.Workdir.Source, p.Workdir.Mode,
-		p.Workdir.Writable, p.Network.Mode, p.Operator, p.Privileged, helper, p.Digest)
+		p.Workdir.Writable, p.Network.Mode, p.Operator, p.Privileged, request.String(), helper, p.Digest)
 	writeDataMountView(out, p.DataMounts)
 	writeTriggerView(out, p.Triggers)
 	for _, choice := range p.Template.Skipped {
@@ -491,6 +505,8 @@ func buildTemplatePreview(ctx context.Context, opts agentboxCreateOptions, cfg *
 		OpenShellHelper: cfg.OpenShellHelper,
 		Privileged:      cfg.Privileged,
 		Skill:           templatePreviewSkill{NoTeamSkill: cfg.NoTeamSkill, NoDefaultPrompt: cfg.NoDefaultPrompt},
+		Model:           cfg.Model,
+		Effort:          cfg.Effort,
 		Role:            cfg.Role,
 		AgentExtraArgs:  cfg.AgentExtraArgs,
 		Warnings:        slices.Clone(opts.template.variant.Warnings),

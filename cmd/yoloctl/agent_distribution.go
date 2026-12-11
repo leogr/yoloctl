@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentnpm"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/callerhttp"
@@ -115,6 +116,9 @@ func fetchInstalledAgentVersion(ctx context.Context, c *container.Client, box st
 // target selects the container; name is the box name error remedies use.
 func installAgentLatest(ctx context.Context, c *container.Client, target, name string, p *agentprofile.Profile) error {
 	if p.NativeRelease == "" {
+		if agentprofile.ModelAdapterFor(p.Name) == agentprofile.ModelCodex && p.NpmPackage == agentnpm.CodexPackage {
+			return installCodexWithCatalog(ctx, c, target, name)
+		}
 		return npmInstallGlobalAtLatest(ctx, c, target, name, p.NpmPackage)
 	}
 	r, err := nativerelease.Lookup(p.NativeRelease)

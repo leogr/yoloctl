@@ -31,6 +31,15 @@ recipes render exactly as before; a pinned custom npm feature that is the agent'
 package installs `@latest`. OpenCode's executable check follows the prefix in
 use. [1](#source-1) [4](#source-4) [5](#source-5) [6](#source-6) [7](#source-7)
 
+[FACT] The managed Codex image recipe runs `codex debug models --bundled`
+once immediately after npm. The capture uses the maintenance user, a fresh
+temporary home, EOF on stdin and a build step without networking. The managed
+prefix holds the raw catalog and a copy of the package manifest taken at
+capture. Extraction compares the captured version with the final image's
+installed version. A failed Codex capture leaves the catalog absent so the
+image can still be used with native defaults. The unmanaged Codex tool
+recipe does not capture it. [30](#source-30) [31](#source-31)
+
 [FACT] Runtime npm installs (lifecycle autoupdate and `agent update`) run
 `nerdctl exec --user yoloctl-maint --workdir /var/lib/yoloctl-maint` with the
 fixed system PATH, that HOME and TMPDIR, the managed prefix and cache, and the
@@ -47,6 +56,27 @@ errors propagate with `--no-autoupdate` guidance for npm; when a follow-up
 the error instead says so and names `yoloctl box recreate NAME --space SPACE`
 with the box name the caller passes; a probe that fails keeps the npm error. [8](#source-8) [9](#source-9) [10](#source-10)
 [11](#source-11) [12](#source-12)
+
+[FACT] For a Codex container using projected requirements, runtime install
+first restores the original system requirements. After npm succeeds,
+the exact managed executable captures its bundled catalog over confined
+SSH as sandbox, with neutral temporary state and EOF. It reads the
+installed package manifest in the same capture. Matching-version automatic
+updates skip npm and capture. Explicit reinstalls capture again. Before
+publication the worker rechecks the selected run. On install failure it
+keeps npm's error and restores the former projection only when the package
+metadata, launcher and selected executable still match and both programs
+remain executable as sandbox. When capture fails, the original requirements
+stay in effect and inspect gives the explicit update command. When an active
+projection's receipt is unavailable, explicit update refuses before npm and
+gives the rebuild-and-recreate command. If the running container still projects
+requirements after the saved mount gives the folder to the person, the
+remedy is `yoloctl box recreate BOX --space SPACE` using the saved mounts.
+The replacement uses the ordinary package update path. Human and JSON
+inspect show the same command and the container-local data warning even
+when the declaration has no model or effort request. Automatic update
+shows the same repair and continues with the installed agent.
+[24](#source-24) [32](#source-32) [33](#source-33) [34](#source-34) [35](#source-35)
 
 [FACT] Native maintenance verifies the mounted installer in the exact
 container's program set. When the reported mounts show no installer (no set,
@@ -98,15 +128,15 @@ governs registry dial, TLS and response reads. [21](#source-21)
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/agentnpm/agentnpm.go](../../internal/agentnpm/agentnpm.go#L1-L37) — `Prefix`, `User`, `Home`, `Cache`, `PackageJSON`.
-2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L80-L84) — `NPMGlobalPrefix`, the box user's prefix.
+1. <a id="source-1"></a> [internal/agentnpm/agentnpm.go](../../internal/agentnpm/agentnpm.go#L1-L48) — `Prefix`, `User`, `Home`, `Cache`, `PackageJSON`.
+2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L81-L85) — `NPMGlobalPrefix`, the box user's prefix.
 3. <a id="source-3"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L128-L147) — `AgentNpmPackage`.
 4. <a id="source-4"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L31-L62) — `RuntimeFeatures`.
-5. <a id="source-5"></a> [internal/features/agentnpm.go](../../internal/features/agentnpm.go#L1-L134) — runtime feature name, `LookupRuntime`, `npmInstaller`, `recipe`, `agentNpmInstallDockerfile`, `agentNpmFinalPath`.
-6. <a id="source-6"></a> [internal/features/features.go](../../internal/features/features.go#L402-L467) — `renderDockerfile`.
-7. <a id="source-7"></a> [Rendering regressions](../../internal/features/agentnpm_test.go#L1-L150) — tool vs agent, first supplier, appended/pinned/duplicate, OpenCode check, names.
-8. <a id="source-8"></a> [cmd/yoloctl/autoupdate.go](../../cmd/yoloctl/autoupdate.go#L112-L189) — `agentMaintenanceExecArgs`, `npmInstallGlobalAtLatest`, `predatesAgentNpm`, `npmInstallGlobalAtLatestArgs`, `fetchInstalledNpmVersion`.
-9. <a id="source-9"></a> [Native install argv](../../cmd/yoloctl/agent_distribution.go#L115-L170) — `nativeInstallArgs` uses the shared exec builder.
+5. <a id="source-5"></a> [internal/features/agentnpm.go](../../internal/features/agentnpm.go#L1-L138) — runtime feature name, `LookupRuntime`, `npmInstaller`, `recipe`, `agentNpmInstallDockerfile`, `agentNpmFinalPath`.
+6. <a id="source-6"></a> [internal/features/features.go](../../internal/features/features.go#L403-L471) — `renderDockerfile`.
+7. <a id="source-7"></a> [Rendering regressions](../../internal/features/agentnpm_test.go#L1-L152) — tool vs agent, first supplier, appended/pinned/duplicate, OpenCode check, names.
+8. <a id="source-8"></a> [cmd/yoloctl/autoupdate.go](../../cmd/yoloctl/autoupdate.go#L116-L193) — `agentMaintenanceExecArgs`, `npmInstallGlobalAtLatest`, `predatesAgentNpm`, `npmInstallGlobalAtLatestArgs`, `fetchInstalledNpmVersion`.
+9. <a id="source-9"></a> [Native install argv](../../cmd/yoloctl/agent_distribution.go#L116-L174) — `nativeInstallArgs` uses the shared exec builder.
 10. <a id="source-10"></a> [Maintenance argv regression](../../cmd/yoloctl/autoupdate_test.go#L18-L70) — `TestNpmAgentMaintenanceUsesExplicitConfigPaths`, `TestNpmAgentMaintenanceEndsOptionsBeforeThePackage`.
 11. <a id="source-11"></a> [Target and failure regressions](../../cmd/yoloctl/container_target_test.go#L68-L215) — `TestMaintenanceExecsUseSystemPathAndExactlySelectedContainer`, `TestNpmMaintenanceFailureExplainsSystemPathAndAutoupdateOptOut`, `TestNpmMaintenanceOnABoxWithoutTheManagedFolderNamesRecreate`.
 12. <a id="source-12"></a> [Explicit update](../../cmd/yoloctl/agent.go#L138-L174) — selected ID, probe and same-version install.
@@ -117,14 +147,20 @@ governs registry dial, TLS and response reads. [21](#source-21)
 16. <a id="source-16"></a> [Image regression](../../internal/agentbox/resolved_image_test.go#L112-L197) — `TestResolvedImage_AgentNpmPackageSelectsTheManagedPrefix`, `TestResolvedImage_UnsuppliedAgentNpmInstallFollowsOCIFeatures`.
 17. <a id="source-17"></a> [scripts/smoke/image-ensure.sh](../../scripts/smoke/image-ensure.sh#L23-L27) — managed and user package paths, write refusal and forced update.
 18. <a id="source-18"></a> [scripts/smoke/common.sh](../../scripts/smoke/common.sh#L105-L128) — `smoke_check_image_identity` managed-prefix owner and mode.
-19. <a id="source-19"></a> [Package names](../../internal/agentnpm/agentnpm.go#L39-L59) — `ValidatePackage`, `ShellQuote`; used by `Profile.Validate` and the runtime-name parser; regressions in agentnpm_test.go and profile_test.go `TestValidate`.
+19. <a id="source-19"></a> [Package names](../../internal/agentnpm/agentnpm.go#L50-L70) — `ValidatePackage`, `ShellQuote`; used by `Profile.Validate` and the runtime-name parser; regressions in agentnpm_test.go and profile_test.go `TestValidate`.
 20. <a id="source-20"></a> [OCI alias check](../../internal/ocifeature/runtime_env.go#L317-L338) — `networkToolPrefixes`; regression `TestAliasGuardLeavesTheManagedNpmPrefixToLinkGuard`.
 21. <a id="source-21"></a> [Prepared lookups](../../cmd/yoloctl/autoupdate_prepare.go#L50) — optional npm preparation and fallback.
 22. <a id="source-22"></a> [Status rows and shared latest budget](../../cmd/yoloctl/agent_status.go#L119).
 23. <a id="source-23"></a> [Registry transport](../../internal/callerhttp/transport.go#L1) — request ownership and cancellation; `agentRegistryTransport` in cmd/yoloctl/agent_distribution.go.
-24. <a id="source-24"></a> [Autoupdate skip](../../cmd/yoloctl/autoupdate.go#L27-L113) — soft lookup errors and caller cancellation.
+24. <a id="source-24"></a> [Autoupdate skip](../../cmd/yoloctl/autoupdate.go#L27-L117) — soft lookup errors and caller cancellation.
 25. <a id="source-25"></a> [Bulk and explicit selection](../../cmd/yoloctl/agent.go#L190-L242).
 26. <a id="source-26"></a> [Agent update regression](../../cmd/yoloctl/agent_update_test.go#L71) — stopped boxes, uncertain statuses, no-op, explicit target and failure paths.
 27. <a id="source-27"></a> [Affirmative stopped status](../../cmd/yoloctl/box_cache.go#L131-L149).
 28. <a id="source-28"></a> [npm registry lookups](../../cmd/yoloctl/agent.go#L438-L474) — version-only lifecycle reply and metadata with publish times.
 29. <a id="source-29"></a> [Agentless rows skipped](../../cmd/yoloctl/agent_status.go#L137-L141) — covered by `TestAgentStatusSkipsAgentlessBoxes`.
+30. <a id="source-30"></a> [Codex capture recipe](../../internal/features/codex.go#L47-L63) — `codexCatalogDockerfile`.
+31. <a id="source-31"></a> [Managed install and capture](../../internal/features/agentnpm.go#L103-L132) — the managed Codex package alone adds the capture after npm and before returning to root.
+32. <a id="source-32"></a> [Runtime Codex update](../../cmd/yoloctl/codex_catalog.go#L36-L180) — shared install sequence, invalidation, old-installation comparison and restore.
+33. <a id="source-33"></a> [Confined Codex capture](../../cmd/yoloctl/codex_catalog.go#L182-L243) — run gate, managed executable and catalog decoding.
+34. <a id="source-34"></a> [Installed catalog publication](../../internal/agentbox/codex_projection.go#L327-L345) — `PublishCodexUpdate`.
+35. <a id="source-35"></a> [Inspect without a declared model request](../../cmd/yoloctl/agentbox_inspect.go#L441-L455) — publishes actionable Codex runtime diagnostics even when no launch selection exists.

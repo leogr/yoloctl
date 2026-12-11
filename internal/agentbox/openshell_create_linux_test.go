@@ -14,13 +14,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/openshell"
 	"golang.org/x/crypto/ssh"
 )
 
 func TestNativeSDKCreationRefusesOrdinaryExecutorBeforeEffects(t *testing.T) {
-	if err := (LiveApplier{}).createNativeContainer(t.Context(), &Config{}, "fixture", nil, openshell.QualifiedRelease{}, nil); err == nil {
+	if err := (LiveApplier{}).createNativeContainer(t.Context(), &Config{}, agentboximage.RuntimeImage{Reference: "fixture"}, nil, openshell.QualifiedRelease{}, nil); err == nil {
 		t.Fatal("ordinary executor reached native creation")
 	}
 }

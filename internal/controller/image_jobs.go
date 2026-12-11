@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/imagejob"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 	digest "github.com/opencontainers/go-digest"
 )
@@ -107,7 +108,10 @@ type ImageBackend interface {
 	Release(context.Context, PinnedImage) error
 }
 
-type PinnedImage struct{ JobID, Reference, Digest, Lease string }
+type PinnedImage struct {
+	JobID, Reference, Digest, Lease string
+	Models                          *modelcatalog.PreparedModels `json:"models,omitempty"`
+}
 
 type imageJob struct {
 	log                                    imageBuildLog

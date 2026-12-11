@@ -4,13 +4,17 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentnpm"
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
@@ -240,4 +244,110 @@ func restoreBoxDataFixture(t *testing.T, disk string, boot *spaceconfig.Bootstra
 		t.Fatal(err)
 	}
 	return dst
+}
+
+func TestCodexArchiveLeavesRoomForRegenerationAndRetainsOwnerFiles(t *testing.T) {
+	disk, boot := fixture(t)
+	if os.Geteuid() != 0 {
+		boot.UID, boot.GID = os.Geteuid(), os.Getegid()
+	}
+	const generated = "[models.new_thread]\nmodel = \"gpt-6.2-sol\"\n"
+	const personal = "# user's retained requirements\n"
+	const note = "keep other files in the managed folder"
+	boxes := []struct {
+		name     string
+		file     string
+		explicit bool
+		wantOmit bool
+	}{
+		{name: "managed", file: generated, wantOmit: true},
+		{name: "explicit", file: generated, explicit: true},
+		{name: "retained", file: personal},
+	}
+	storage := boxdata.Storage{Disk: disk, UID: boot.UID, GID: boot.GID}
+	for _, box := range boxes {
+		cfg := &agentbox.Config{
+			SchemaVersion: 1, Name: box.name, Space: boot.Name, Agent: "codex", Account: "trial", ID: agentbox.NewIdentity(),
+			Model: "sol", Effort: "high", Image: "local/codex:fixture", Workdir: agentbox.NewEphemeralWorkdir(box.name),
+		}
+		if box.explicit {
+			cfg.DataMounts = boxdata.Declarations{agentnpm.CodexDataFolder: boxdata.ReadOnly}
+		}
+		declaration, err := yaml.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := safepath.WriteFile(disk, filepath.Join("config", "boxes", cfg.Name+".yaml"), declaration, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := storage.Ensure(cfg.Name, []string{agentnpm.CodexDataFolder}); err != nil {
+			t.Fatal(err)
+		}
+		leaf := filepath.Join(layout.BoxDataRoot, cfg.Name, agentnpm.CodexDataFolder)
+		for name, content := range map[string]string{agentnpm.CodexRequirementsFile: box.file, "notes": note} {
+			if err := safepath.WriteFileOwned(disk, filepath.Join(leaf, name), []byte(content), 0o600, boot.UID, boot.GID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// The receipt is absent. Only the private record proves which physical
+		// bytes were generated. Use the same old proof for the retained file
+		// and the explicit mount to exercise the content and declaration guards.
+		owner := fmt.Sprintf(`{"declaration":%q,"sha256":"%x"}`, cfg.ID, sha256.Sum256([]byte(generated)))
+		path := filepath.Join("config", "state", "boxes", cfg.Name+".codex-model-resolution.json.owner")
+		if err := safepath.WriteFile(disk, path, []byte(owner), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	state := stateFile(t)
+	if err := WriteState(t.Context(), state, disk, boot); err != nil {
+		t.Fatal(err)
+	}
+	var archive bytes.Buffer
+	if err := Write(t.Context(), &archive, *boot, state); err != nil {
+		t.Fatal(err)
+	}
+	restored := stateFile(t)
+	manifest, bundle, err := Read(t.Context(), &archive, restored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := t.TempDir()
+	if err := os.Mkdir(filepath.Join(target, "account-state"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	next := *boot
+	next.DiskID, next.DiskUUID = agentbox.NewIdentity(), "copied-codex-boxes"
+	if _, err := restored.Seek(0, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+	if err := RestoreState(t.Context(), restored, target, &next, manifest.StateSHA256, manifest.StateSize); err != nil {
+		t.Fatal(err)
+	}
+	docs, err := bundle.Documents(&next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, box := range boxes {
+		cfg, err := agentbox.ParseManifest(docs[filepath.Join("boxes", box.name+".yaml")])
+		if err != nil || cfg.Space != next.Name || cfg.Model != "sol" || cfg.Effort != "high" {
+			t.Fatalf("import lost declared model or effort for %s: %+v, %v", box.name, cfg, err)
+		}
+		leaf := filepath.Join(layout.BoxDataRoot, box.name, agentnpm.CodexDataFolder)
+		rel := filepath.Join(leaf, agentnpm.CodexRequirementsFile)
+		if raw, err := os.ReadFile(filepath.Join(disk, rel)); err != nil || string(raw) != box.file {
+			t.Fatalf("export changed source requirements for %s: %q, %v", box.name, raw, err)
+		}
+		raw, err := os.ReadFile(filepath.Join(target, rel))
+		if box.wantOmit {
+			if !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("generated requirements reached the destination as retained data: %q, %v", raw, err)
+			}
+		} else if err != nil || string(raw) != box.file {
+			t.Errorf("import lost the owner's requirements for %s: %q, %v", box.name, raw, err)
+		}
+		if raw, err := os.ReadFile(filepath.Join(target, leaf, "notes")); err != nil || string(raw) != note {
+			t.Errorf("import lost sibling data for %s: %q, %v", box.name, raw, err)
+		}
+	}
 }

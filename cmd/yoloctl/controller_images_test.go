@@ -61,7 +61,8 @@ func TestConsumptionPublishesNewManagedBaseWithComposedImage(t *testing.T) {
 				_, err = warmManualImage(ctx, p)
 			} else {
 				var ref string
-				ref, _, err = state.consume(ctx, p)
+				image, _, consumeErr := state.consume(ctx, p)
+				ref, err = image.Reference, consumeErr
 				if err == nil && ref != composed.Digest {
 					t.Fatalf("consumed %s", ref)
 				}
@@ -142,9 +143,9 @@ func TestPreparedConsumptionPassesImmutableTargetDigestToNerdctl(t *testing.T) {
 	state := &imageWarmState{entries: map[string]warmImage{p.DesiredRef: {context: p, pin: controller.PinnedImage{JobID: "job", Reference: "yoloctl/prepared/job", Digest: digest}}}, call: func(context.Context, controller.ImageRequest) (controller.ImageReply, error) {
 		return controller.ImageReply{}, nil
 	}}
-	ref, handled, err := state.consume(t.Context(), p)
-	if err != nil || !handled || ref != digest {
-		t.Fatal("consumption needs a mutable or unexported alias", ref, handled, err)
+	image, handled, err := state.consume(t.Context(), p)
+	if err != nil || !handled || image.Reference != digest {
+		t.Fatal("consumption needs a mutable or unexported alias", image.Reference, handled, err)
 	}
 }
 

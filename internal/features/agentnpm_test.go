@@ -1,8 +1,16 @@
 package features
 
 import (
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/leogr/yoloctl/internal/agentnpm"
+	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/sandbox"
 )
 
 const (
@@ -145,6 +153,84 @@ func TestAgentNpmRuntimeNameIsInternal(t *testing.T) {
 	} {
 		if _, err := LookupRuntime(bad); err == nil {
 			t.Fatalf("invalid runtime name %q accepted", bad)
+		}
+	}
+}
+
+func TestManagedCodexBundleCaptureIsOfflineAndOnlyRunsOnce(t *testing.T) {
+	const pkg = "@openai/codex"
+	npm := &npmInstaller{agent: pkg}
+	first := codexInstall(npm)
+	if strings.Count(first, "debug models --bundled") != 1 {
+		t.Fatalf("expected one capture in %s", first)
+	}
+	installAt := strings.Index(first, "npm install -g")
+	captureAt := strings.Index(first, "RUN --network=none")
+	rootAt := strings.LastIndex(first, "USER root")
+	if installAt < 0 || captureAt < installAt || rootAt < captureAt ||
+		!strings.Contains(first, `CODEX_HOME="$state"`) || !strings.Contains(first, "</dev/null") {
+		t.Fatalf("capture did not use the installed program and private state: %s", first)
+	}
+	stamp := `cp -- ` + agentnpm.PackageJSON(pkg) + ` "$state/package.json"`
+	capture := strings.Index(first, "debug models --bundled")
+	if stampAt := strings.Index(first, stamp); stampAt < captureAt || stampAt > capture ||
+		!strings.Contains(first, `mv -- "$state/package.json" `+agentnpm.CodexCaptureManifest) {
+		t.Fatal("the captured catalog did not record its producer's package version")
+	}
+	if later := npm.install(pkg, "latest"); later != "" {
+		t.Fatalf("repeated managed install or capture: %s", later)
+	}
+	if unmanaged := codexInstall(nil); strings.Contains(unmanaged, "debug models --bundled") {
+		t.Fatal("unmanaged npm install captured a managed catalog")
+	}
+}
+
+func TestCodexRequirementsShimPreservesOriginalUntilProjectionIsReady(t *testing.T) {
+	root := t.TempDir()
+	shim := filepath.Join(root, "entrypoint")
+	system := filepath.Join(root, "etc", agentnpm.CodexRequirementsFile)
+	projected := filepath.Join(root, "box", agentnpm.CodexRequirementsFile)
+	for _, file := range []string{system, projected} {
+		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for file, raw := range map[string]string{
+		shim:      "#!/bin/sh\nexec \"$@\"\n",
+		system:    "image requirements",
+		projected: "merged requirements",
+	} {
+		if err := os.WriteFile(file, []byte(raw), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recipe := codexRequirementsDockerfile()
+	_, tail, ok := strings.Cut(recipe, "RUN <<'YOLOCTL_CODEX_SETUP'\n")
+	setup, _, ended := strings.Cut(tail, "\nYOLOCTL_CODEX_SETUP\n")
+	if !ok || !ended {
+		t.Fatal("missing image setup script")
+	}
+	setup = strings.NewReplacer(
+		sandbox.EntrypointShimPath, shim,
+		path.Join(layout.BoxDataGuestRoot, agentnpm.CodexDataFolder, agentnpm.CodexRequirementsFile), projected,
+		agentnpm.CodexRequirementsPath, system,
+		"/etc/codex", filepath.Dir(system),
+	).Replace(setup)
+	if out, err := exec.CommandContext(t.Context(), "/bin/sh", "-c", setup).CombinedOutput(); err != nil {
+		t.Fatalf("install the shim: %v\n%s", err, out)
+	}
+	for _, test := range []struct {
+		flag, want string
+	}{
+		{"", "image requirements"},
+		{"1", "merged requirements"},
+		{"1", "merged requirements"},
+	} {
+		t.Setenv(agentnpm.CodexRequirementsEnv, test.flag)
+		run := exec.CommandContext(t.Context(), shim, "/bin/cat", system)
+		out, err := run.CombinedOutput()
+		if err != nil || string(out) != test.want {
+			t.Fatalf("start with projection flag %q: %q, %v", test.flag, out, err)
 		}
 	}
 }

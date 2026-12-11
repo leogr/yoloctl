@@ -15,6 +15,17 @@ import (
 )
 
 const (
+	CodexPackage              = "@openai/codex"
+	CodexArtifact             = Prefix + "/share/yoloctl/codex-models.json"
+	CodexCaptureManifest      = Prefix + "/share/yoloctl/codex-models-package.json"
+	CodexCatalogLabel         = "io.yoloctl.agent.codex-bundled-models"
+	CodexRequirementsLabel    = "io.yoloctl.agent.codex-requirements"
+	CodexRequirementsEnv      = "YOLOCTL_CODEX_REQUIREMENTS"
+	CodexDataFolder           = "model-resolution"
+	CodexRequirementsOccupied = CodexRequirementsEnv + "=occupied"
+	CodexRequirementsTooLarge = CodexRequirementsEnv + "=too-large"
+	CodexRequirementsFile     = "requirements.toml"
+	CodexRequirementsPath     = "/etc/codex/" + CodexRequirementsFile
 	// Prefix is the npm global prefix of the agent's program.
 	Prefix = "/opt/yoloctl/npm"
 	// Bin is the folder placed first on the image PATH.

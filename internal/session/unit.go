@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -41,7 +42,8 @@ type UnitSpec struct {
 	Run RunIdentity
 	// LaunchToken, when set, is written into the holder's marker and
 	// tombstone so the controller can tell which launch they belong to.
-	LaunchToken string
+	LaunchToken    string
+	ModelSelection *ModelSelection
 	// StartMain starts the session as the box's main process (route M-b).
 	StartMain bool
 	// MarkMain marks a privileged box's session as its main session.
@@ -102,6 +104,13 @@ func holderUnitArgs(spec UnitSpec) ([]string, error) {
 			return nil, fmt.Errorf("session: holder unit for %s has an invalid launch token", spec.Agentbox)
 		}
 		args = append(args, "--launch-token", spec.LaunchToken)
+	}
+	if spec.ModelSelection != nil {
+		raw, err := json.Marshal(spec.ModelSelection)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, "--model-selection", string(raw))
 	}
 	if spec.StartMain && spec.MarkMain {
 		return nil, fmt.Errorf("session: holder unit for %s has two start modes", spec.Agentbox)

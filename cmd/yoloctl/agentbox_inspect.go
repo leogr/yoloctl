@@ -6,16 +6,23 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"text/tabwriter"
 
+	"github.com/containerd/platforms"
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentnpm"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/port"
+	"github.com/leogr/yoloctl/internal/session"
+	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/strictyaml"
 	"github.com/leogr/yoloctl/internal/trigger"
 	"github.com/spf13/cobra"
@@ -98,14 +105,15 @@ generated policy or diagnose why a box is drifted.
 // ---- report types ----------------------------------------------------------
 
 type inspectReport struct {
-	Identity          inspectIdentity       `json:"identity"`
-	Manifest          *inspectManifest      `json:"manifest,omitempty"`
-	ManifestError     string                `json:"manifest_error,omitempty"`
-	Profile           *inspectProfile       `json:"resolved_profile,omitempty"`
-	ProfileError      string                `json:"profile_error,omitempty"`
-	Capabilities      []inspectEffectiveCap `json:"effective_capabilities,omitempty"`
-	CapsError         string                `json:"effective_capabilities_error,omitempty"`
-	OperatorAuthority string                `json:"operator_authority,omitempty"`
+	Identity          inspectIdentity         `json:"identity"`
+	Manifest          *inspectManifest        `json:"manifest,omitempty"`
+	ModelResolution   *inspectModelResolution `json:"model_resolution,omitempty"`
+	ManifestError     string                  `json:"manifest_error,omitempty"`
+	Profile           *inspectProfile         `json:"resolved_profile,omitempty"`
+	ProfileError      string                  `json:"profile_error,omitempty"`
+	Capabilities      []inspectEffectiveCap   `json:"effective_capabilities,omitempty"`
+	CapsError         string                  `json:"effective_capabilities_error,omitempty"`
+	OperatorAuthority string                  `json:"operator_authority,omitempty"`
 	// PrivilegedAuthority is set for a box declared privileged; OpenShell
 	// policy is then recorded, not enforced.
 	PrivilegedAuthority string          `json:"privileged_authority,omitempty"`
@@ -114,6 +122,93 @@ type inspectReport struct {
 	Runtime             *inspectRuntime `json:"runtime,omitempty"`
 	RuntimeError        string          `json:"runtime_error,omitempty"`
 	Drift               inspectDrift    `json:"drift"`
+}
+
+type inspectModelResolution struct {
+	RequestedModel  string                       `json:"requested_model,omitempty"`
+	RequestedEffort string                       `json:"requested_effort,omitempty"`
+	Launch          *session.ModelSelection      `json:"launch,omitempty"`
+	Observed        *inspectObservedModel        `json:"observed,omitempty"`
+	Image           *modelcatalog.ImageSelection `json:"image,omitempty"`
+	ImageReason     string                       `json:"image_reason,omitempty"`
+	CodexDefaults   *inspectCodexDefaults        `json:"codex_defaults,omitempty"`
+}
+
+type inspectCodexDefaults struct {
+	Model   string `json:"model,omitempty"`
+	Effort  string `json:"effort,omitempty"`
+	Version string `json:"version,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+}
+
+type inspectObservedModel struct {
+	Generation uint64                          `json:"generation,omitempty"`
+	Model      *agentsession.ObservedValueView `json:"model,omitempty"`
+	Effort     *agentsession.ObservedValueView `json:"effort,omitempty"`
+	Version    *agentsession.ObservedValueView `json:"version,omitempty"`
+}
+
+func buildInspectModelResolution(b boxstate.Box) *inspectModelResolution {
+	cfg := b.Config
+	if cfg == nil || cfg.Model == "" && cfg.Effort == "" && b.Session.ModelSelection == nil {
+		return nil
+	}
+	out := &inspectModelResolution{
+		RequestedModel: cfg.Model, RequestedEffort: cfg.Effort,
+		Launch: b.Session.ModelSelection,
+	}
+	if state := b.Conversation; state != nil && state.Observed != nil {
+		o := state.Observed
+		if o.Model != nil || o.Effort != nil || o.Version != nil {
+			out.Observed = &inspectObservedModel{
+				Generation: o.Generation, Model: o.Model, Effort: o.Effort, Version: o.Version,
+			}
+		}
+	}
+	return out
+}
+
+func inspectCodexImageModels(rt *inspectRuntime, state boxstate.RuntimeState, registry modelcatalog.Registry, platform, name, space string) (*modelcatalog.ImageSelection, string) {
+	if state == boxstate.RuntimeMissing {
+		return nil, "build a composed image with the bundled Codex catalog before creating the container"
+	}
+	if rt == nil || rt.imageDigest == "" {
+		return nil, "inspect the box again when its container image can be verified"
+	}
+	models, err := registry.Load(rt.imageDigest, platform)
+	if err != nil || models.Codex == nil {
+		return models.Selection(platform), codexProjectionRebuild(name, space)
+	}
+	return models.Selection(platform), ""
+}
+
+func inspectCodexProjection(cfg *agentbox.Config, rt *inspectRuntime) *inspectCodexDefaults {
+	if rt == nil {
+		return nil
+	}
+	if rt.codexProjection {
+		projection, err := verifiedCodexProjection(cfg, rt.imageDigest, rt.containerID)
+		if err != nil {
+			return &inspectCodexDefaults{Reason: err.Error()}
+		}
+		return &inspectCodexDefaults{
+			Model: projection.Model, Effort: projection.Effort, Version: projection.Version, Reason: projection.Reason,
+		}
+	}
+	if rt.codexProjectionOccupied {
+		return &inspectCodexDefaults{Reason: fmt.Sprintf("%s. %s", agentbox.ErrCodexRequirementsOccupied, cfg.CodexRequirementsOccupiedRemedy())}
+	}
+	if rt.codexProjectionTooLarge {
+		return &inspectCodexDefaults{Reason: "the prepared Codex requirements exceed the controller's image reply capacity; use native model arguments"}
+	}
+	if modelcatalog.CodexModelOption(cfg.AgentExtraArgs) != "" {
+		return nil
+	}
+	selected, err := agentbox.CodexProjectionMountSelected(cfg)
+	if err == nil && selected {
+		return &inspectCodexDefaults{Reason: fmt.Sprintf("this container has no Codex requirements projection; %s", codexProjectionRebuild(cfg.Name, cfg.Space))}
+	}
+	return &inspectCodexDefaults{Reason: codexProjectionMountRemedy}
 }
 
 // inspectEffectiveCap is one entry in the effective capability set: the
@@ -247,21 +342,26 @@ type inspectPolicy struct {
 }
 
 type inspectRuntime struct {
-	OpenShellHelper     string                    `json:"openshell_helper,omitempty"`
-	HelperSHA256        string                    `json:"openshell_helper_sha256,omitempty"`
-	QualificationSHA256 string                    `json:"openshell_qualification_sha256,omitempty"`
-	MemoryLimit         string                    `json:"memory_limit_bytes,omitempty"`
-	WorkloadMemory      *container.WorkloadMemory `json:"workload_memory,omitempty"`
-	WorkloadMemoryError string                    `json:"workload_memory_error,omitempty"`
-	Status              string                    `json:"status,omitempty"`
-	Running             bool                      `json:"running"`
-	Image               string                    `json:"image,omitempty"`
-	Labels              map[string]string         `json:"labels,omitempty"`
-	Mounts              []inspectMount            `json:"mounts,omitempty"`
-	EnvKeys             []string                  `json:"env_keys,omitempty"`
-	ActivePolicySHA256  string                    `json:"active_policy_sha256,omitempty"`
-	ActivePolicyMatches *bool                     `json:"active_policy_matches_computed,omitempty"`
-	Ports               []inspectPort             `json:"ports,omitempty"`
+	OpenShellHelper         string                    `json:"openshell_helper,omitempty"`
+	HelperSHA256            string                    `json:"openshell_helper_sha256,omitempty"`
+	QualificationSHA256     string                    `json:"openshell_qualification_sha256,omitempty"`
+	MemoryLimit             string                    `json:"memory_limit_bytes,omitempty"`
+	WorkloadMemory          *container.WorkloadMemory `json:"workload_memory,omitempty"`
+	WorkloadMemoryError     string                    `json:"workload_memory_error,omitempty"`
+	Status                  string                    `json:"status,omitempty"`
+	Running                 bool                      `json:"running"`
+	Image                   string                    `json:"image,omitempty"`
+	imageDigest             string
+	containerID             string
+	codexProjection         bool
+	codexProjectionTooLarge bool
+	codexProjectionOccupied bool
+	Labels                  map[string]string `json:"labels,omitempty"`
+	Mounts                  []inspectMount    `json:"mounts,omitempty"`
+	EnvKeys                 []string          `json:"env_keys,omitempty"`
+	ActivePolicySHA256      string            `json:"active_policy_sha256,omitempty"`
+	ActivePolicyMatches     *bool             `json:"active_policy_matches_computed,omitempty"`
+	Ports                   []inspectPort     `json:"ports,omitempty"`
 	// RuntimeMode is the verified launch mode (privileged or confined), empty
 	// when the evidence is incomplete or inconsistent (RuntimeModeReason).
 	// Launcher and LauncherSHA256 are the privileged endpoint recorded at
@@ -309,6 +409,7 @@ func buildInspectReport(ctx context.Context, space, name string, b boxstate.Box)
 			r.Identity.ManifestHash = fmt.Sprintf("sha256:%x", sha256.Sum256(raw))
 		}
 		r.Manifest = buildInspectManifest(cfg)
+		r.ModelResolution = buildInspectModelResolution(b)
 		r.Profile, r.ProfileError = buildInspectProfile(cfg)
 		r.Capabilities, r.CapsError = buildInspectEffectiveCaps(cfg)
 		if enabled, err := agentbox.OperatorEnabled(cfg); err == nil && enabled {
@@ -335,6 +436,20 @@ func buildInspectReport(ctx context.Context, space, name string, b boxstate.Box)
 		r.Runtime = rt
 		if rtErr != "" {
 			r.RuntimeError = rtErr
+		}
+	}
+	if cfg := b.Config; cfg != nil && agentprofile.ModelAdapterFor(cfg.Agent) == agentprofile.ModelCodex && spaceenv.Native() {
+		if resolution := r.ModelResolution; resolution != nil {
+			root, err := layout.CacheRoot()
+			if err == nil {
+				resolution.Image, resolution.ImageReason = inspectCodexImageModels(r.Runtime, b.Runtime,
+					modelcatalog.Registry{Root: root}, platforms.Format(platforms.Normalize(platforms.DefaultSpec())), name, space)
+			}
+			resolution.CodexDefaults = inspectCodexProjection(cfg, r.Runtime)
+		} else if rt := r.Runtime; rt != nil && (rt.codexProjection || rt.codexProjectionOccupied || rt.codexProjectionTooLarge) {
+			if defaults := inspectCodexProjection(cfg, rt); defaults != nil && defaults.Reason != "" {
+				r.ModelResolution = &inspectModelResolution{CodexDefaults: defaults}
+			}
 		}
 	}
 	// A replacement can finish after the drift read. Use the same verified
@@ -530,16 +645,21 @@ func buildInspectRuntime(ctx context.Context, space, name string, computed *insp
 	}
 	evidence := agentbox.ClassifyRuntime(d)
 	rt := &inspectRuntime{
-		MemoryLimit:       d.Memory,
-		Status:            d.Status,
-		Running:           d.Running,
-		Image:             d.Image,
-		EnvKeys:           envKeysOnly(d.Env),
-		Labels:            filterUserLabels(d.Labels),
-		RuntimeMode:       string(evidence.Mode),
-		RuntimeModeReason: evidence.Reason,
-		Launcher:          evidence.Launcher,
-		LauncherSHA256:    d.Labels[agentbox.LabelLauncherSHA256],
+		MemoryLimit:             d.Memory,
+		Status:                  d.Status,
+		Running:                 d.Running,
+		Image:                   d.Image,
+		imageDigest:             d.ImageID,
+		containerID:             d.ID,
+		codexProjection:         slices.Contains(d.Env, agentnpm.CodexRequirementsEnv+"=1"),
+		codexProjectionTooLarge: slices.Contains(d.Env, agentnpm.CodexRequirementsTooLarge),
+		codexProjectionOccupied: slices.Contains(d.Env, agentnpm.CodexRequirementsOccupied),
+		EnvKeys:                 envKeysOnly(d.Env),
+		Labels:                  filterUserLabels(d.Labels),
+		RuntimeMode:             string(evidence.Mode),
+		RuntimeModeReason:       evidence.Reason,
+		Launcher:                evidence.Launcher,
+		LauncherSHA256:          d.Labels[agentbox.LabelLauncherSHA256],
 	}
 	if memory, err := client.WorkloadMemory(ctx); err == nil {
 		rt.WorkloadMemory = memory
@@ -648,6 +768,42 @@ func writeInspectHuman(w io.Writer, r inspectReport) error {
 		writeInspectManifest(w, m)
 	}
 
+	if m := r.ModelResolution; m != nil {
+		_, _ = fmt.Fprintln(w, "\nModel resolution")
+		writeInspectModelValues(w, "Requested", m.RequestedModel, m.RequestedEffort, "", "", "")
+		if image := m.Image; image != nil && image.CodexVersion != "" {
+			_, _ = fmt.Fprintf(w, "  Image Codex version: %s (%s)\n", image.CodexVersion, image.Platform)
+		}
+		if defaults := m.CodexDefaults; defaults != nil {
+			writeInspectModelValues(w, "Codex new-thread defaults", defaults.Model, defaults.Effort, "", "", defaults.Version)
+			if defaults.Reason != "" {
+				_, _ = fmt.Fprintf(w, "  Defaults: %s\n", defaults.Reason)
+			}
+		}
+		if m.ImageReason != "" {
+			if m.CodexDefaults == nil || !strings.Contains(m.CodexDefaults.Reason, m.ImageReason) {
+				_, _ = fmt.Fprintf(w, "  Catalog: %s\n", m.ImageReason)
+			}
+		} else if m.Image != nil && m.Image.CodexCatalog {
+			_, _ = fmt.Fprintln(w, "  Catalog: bundled with the image")
+		}
+		if launch := m.Launch; launch != nil {
+			if launch.Reason != "" && (m.CodexDefaults == nil || m.CodexDefaults.Reason != launch.Reason) {
+				_, _ = fmt.Fprintf(w, "  Launch: %s\n", launch.Reason)
+			}
+			writeInspectModelValues(w, "Launched", launch.Model, launch.Effort, launch.Provider, launch.Source, launch.Version)
+		}
+		if o := m.Observed; o != nil {
+			value := func(v *agentsession.ObservedValueView) string {
+				if v == nil {
+					return ""
+				}
+				return v.Value
+			}
+			writeInspectModelValues(w, "Observed", value(o.Model), value(o.Effort), "", "", value(o.Version))
+		}
+	}
+
 	if r.ProfileError != "" {
 		_, _ = fmt.Fprintf(w, "\nResolved agent: ERROR: %s\n", r.ProfileError)
 	} else if p := r.Profile; p != nil {
@@ -712,6 +868,20 @@ func writeInspectHuman(w io.Writer, r inspectReport) error {
 		_, _ = fmt.Fprintf(w, "  - %s\n", reason)
 	}
 	return nil
+}
+
+func writeInspectModelValues(w io.Writer, label, model, effort, provider, source, version string) {
+	var values []string
+	for _, field := range []struct{ name, value string }{
+		{"model", model}, {"effort", effort}, {"provider", provider}, {"source", source}, {"version", version},
+	} {
+		if field.value != "" {
+			values = append(values, fmt.Sprintf("%s %q", field.name, field.value))
+		}
+	}
+	if len(values) > 0 {
+		_, _ = fmt.Fprintf(w, "  %s: %s\n", label, strings.Join(values, ", "))
+	}
 }
 
 func writeInspectManifest(w io.Writer, m *inspectManifest) {

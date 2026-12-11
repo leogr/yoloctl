@@ -88,7 +88,7 @@ pins and policy retirement need VM root and are not exercised.
 2. <a id="source-2"></a> [Start wiring](../../internal/agentbox/openshell_generation_start_transaction_linux.go#L12-L58) — `retireSuperseded`; hooks in openshell_generation_start_linux.go L203–L213.
 3. <a id="source-3"></a> [Namespace](../../internal/openshell/generation_linux.go#L945-L1334) — `namespaceRetirer`: `settle`, `finish`, `removeChain`, `removeOrphans`, `judgeExisting`, `settleExisting`.
 4. <a id="source-4"></a> [Detach and delete](../../internal/openshell/generation_linux.go#L740-L943) — `removeUnit`, `detachUnder`, `detachMountAt`, `removeTreeAt`.
-5. <a id="source-5"></a> [Create stage](../../internal/agentbox/openshell_create_transaction.go#L78-L118) — `sweep`; wired in openshell_create_linux.go L155; destroy's call in cmd/yoloctl/agentbox_destroy.go L165–L171.
+5. <a id="source-5"></a> [Create stage](../../internal/agentbox/openshell_create_transaction.go#L78-L118) — `sweep`; wired in openshell_create_linux.go L162; destroy's call in cmd/yoloctl/agentbox_destroy.go L165–L171.
 6. <a id="source-6"></a> [Two reads](../../internal/agentbox/openshell_sweep_linux.go#L14-L112) — `runNativeSweep`, `nativeSweepReferences`; `Client.ListAllFull` in internal/container/container.go L620–L634.
 7. <a id="source-7"></a> [Sweep](../../internal/openshell/container_removal_scope_linux.go#L289-L677) — `SweepUnreferencedIncarnations`, `sourceChain`, `incarnationSweep.run`, `removeIncarnation`, `RemoveNativeIncarnationFolders`, `announce`, `originBox`.
 8. <a id="source-8"></a> [retired/ first](../../internal/openshell/container_removal_scope_linux.go#L117-L129) — in `withNativeRemovalReadScope`, before `captureNativeContainerOwnershipAt`.

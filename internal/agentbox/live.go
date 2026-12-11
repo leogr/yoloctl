@@ -347,20 +347,20 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 		if err := a.nativeCreationPrerequisite(ctx); err != nil {
 			return err
 		}
-		runtimeImage, err := agentboximage.RequirePreparedImage(ctx, a.Client, c.Image, candidates, agentboximage.Options{FeaturePlan: plan})
+		runtimeImage, err := agentboximage.RequirePreparedRuntimeImage(ctx, c.Image, candidates, agentboximage.Options{FeaturePlan: plan})
 		if err != nil {
 			return err
 		}
 		return a.createQualifiedNativeContainer(ctx, c, runtimeImage, policy)
 	}
-	runtimeImage, err := agentboximage.EnsureComposedImage(ctx, a.Client, c.Image, candidates, agentboximage.Options{Notice: agentboximage.LogNotices, FeaturePlan: plan})
+	runtimeImage, err := agentboximage.EnsureRuntimeImage(ctx, a.Client, c.Image, candidates, agentboximage.Options{Notice: agentboximage.LogNotices, FeaturePlan: plan})
 	if err != nil {
 		return fmt.Errorf("ensure runtime image for %s: %w", c.Name, err)
 	}
 	if err := stagePolicyOnVM(ctx, a.Client, c, policy); err != nil {
 		return err
 	}
-	runOpts, err := buildRunOptions(c, runtimeImage, endpointBinary)
+	runOpts, err := buildRunOptions(c, runtimeImage.Reference, endpointBinary)
 	if err != nil {
 		return err
 	}
@@ -396,6 +396,12 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 		)
 	}
 	if err := a.addDataMountRunOptions(ctx, c, &runOpts); err != nil {
+		if enabled {
+			_ = os.RemoveAll(endpoint.Directory())
+		}
+		return err
+	}
+	if err := prepareCodexProjection(c, &runOpts, runtimeImage.Models); err != nil {
 		if enabled {
 			_ = os.RemoveAll(endpoint.Directory())
 		}

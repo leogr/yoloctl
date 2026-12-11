@@ -140,6 +140,16 @@ func serveImageCheckpoint(ctx context.Context, file io.Writer, call ImageCall, r
 	if err != nil {
 		return err
 	}
+	if len(raw) > MaxFrame && reply.Pin.Models != nil && reply.Pin.Models.CodexInputs != nil {
+		// Optional projection inputs must not prevent use of the image itself.
+		summary := *reply.Pin.Models
+		summary.CodexInputs = nil
+		reply.Pin.Models = &summary
+		raw, err = json.Marshal(reply)
+		if err != nil {
+			return err
+		}
+	}
 	header := make([]byte, 4)
 	binary.BigEndian.PutUint32(header, uint32(len(raw)))
 	return writeAll(file, append(header, raw...))

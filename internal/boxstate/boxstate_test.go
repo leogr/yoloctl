@@ -399,13 +399,13 @@ func TestOptionalHolderSummaryKeepsResponsivePeer(t *testing.T) {
 	}
 	silent := make(chan struct{}, 1)
 	r := Resolver{
-		HolderBuild: func(ctx context.Context, name string) SessionBuild {
+		HolderStats: func(ctx context.Context, name string) (SessionBuild, session.Stats) {
 			if name == "responding" {
-				return SessionBuildCurrent
+				return SessionBuildCurrent, session.Stats{}
 			}
 			silent <- struct{}{}
 			<-ctx.Done()
-			return SessionBuildUnknown
+			return SessionBuildUnknown, session.Stats{}
 		},
 	}
 	got, err := r.enrichSessionSummary(t.Context(), slices.Clone(boxes))
@@ -460,6 +460,47 @@ func TestHelperChangeInReadOnlyView(t *testing.T) {
 			if reason != pending || (b.Drift == DriftNeedsRecreate) != pending || (b.State == DisplayDrifted) != pending ||
 				b.DiffPlan.NeedsRecreate || b.DiffPlan.NeedsRestart != (tc.action == DriftNeedsRestart) {
 				t.Fatalf("read-only view: %+v, plan %+v", b, b.DiffPlan)
+			}
+		})
+	}
+}
+
+func TestHolderModelRequiresMatchingReadySession(t *testing.T) {
+	selection := &session.ModelSelection{Model: "opus", Effort: "medium", Source: "claude argv"}
+	const holderStats = "ea6011028fedf231"
+	for _, tc := range []struct {
+		name, markerDigest, statsDigest string
+		build                           SessionBuild
+		want                            *session.ModelSelection
+	}{
+		{"ready", holderStats, holderStats, SessionBuildCurrent, selection},
+		{"still starting", holderStats, "", SessionBuildUnknown, nil},
+		{"another holder", holderStats, "77d8834bd1c14801", SessionBuildCurrent, nil},
+		{"other build", holderStats, holderStats, SessionBuildOther, nil},
+		{"older marker", "", holderStats, SessionBuildCurrent, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			info := SessionInfo{
+				State: SessionRunning, Build: SessionBuildUnknown,
+				modelStatsSession: tc.markerDigest, ModelSelection: selection,
+			}
+			stats := session.Stats{Session: tc.statsDigest}
+			direct := info
+			direct.acceptHolderStats(tc.build, stats)
+			if direct.Build != tc.build || direct.ModelSelection != tc.want {
+				t.Fatalf("direct probe: build %s, selection %+v, want %s and %+v", direct.Build, direct.ModelSelection, tc.build, tc.want)
+			}
+
+			r := Resolver{HolderStats: func(context.Context, string) (SessionBuild, session.Stats) {
+				return tc.build, stats
+			}}
+			boxes, err := r.enrichSessionSummary(t.Context(), []Box{{Name: "coder", Session: info}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			deferred := boxes[0].Session
+			if deferred.Build != tc.build || deferred.ModelSelection != tc.want {
+				t.Fatalf("deferred probe: build %s, selection %+v, want %s and %+v", deferred.Build, deferred.ModelSelection, tc.build, tc.want)
 			}
 		})
 	}

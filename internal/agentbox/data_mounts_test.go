@@ -92,3 +92,20 @@ func TestDataMountReservedTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCodexGeneratedDataMountRequiresNativeAllocation(t *testing.T) {
+	cfg := &Config{Name: "trial", Space: "default", Agent: "codex"}
+	legacy, err := resolveDataMounts(cfg, false)
+	if err != nil || len(legacy) != 0 {
+		t.Fatalf("legacy mount resolution: %+v, %v", legacy, err)
+	}
+	native, err := resolveDataMounts(cfg, true)
+	if err != nil || len(native) != 1 || native[0].Folder != "model-resolution" || native[0].Mode != boxdata.ReadOnly {
+		t.Fatalf("native mount resolution: %+v, %v", native, err)
+	}
+	cfg.DataMounts = boxdata.Declarations{"retained": boxdata.ReadOnly}
+	legacy, err = resolveDataMounts(cfg, false)
+	if err != nil || len(legacy) != 1 || legacy[0].Folder != "retained" {
+		t.Fatalf("explicit declaration outside native allocation: %+v, %v", legacy, err)
+	}
+}

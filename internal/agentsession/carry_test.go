@@ -27,13 +27,28 @@ func TestAgyCarryRespectsBoxArgumentBoundaries(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			original := slices.Clone(tc.extra)
-			argv, skipped, err := ArgvWithCarry(profile, KindResume, convA, tc.extra, Carried{Model: tc.model})
 			want := append([]string{"agy", "--conversation", convA}, profile.DefaultArgs...)
 			want = append(want, tc.want...)
-			if err != nil || skipped != tc.skipped || !slices.Equal(argv, want) || !slices.Equal(tc.extra, original) {
-				t.Fatalf("argv = %q, skipped = %t (%v), want %q, skipped = %t, extra = %q", argv, skipped, err, want, tc.skipped, tc.extra)
+			for _, beforePrompt := range []bool{false, true} {
+				argv, skipped, err := ArgvWithCarry(profile, KindResume, convA, tc.extra, Carried{Model: tc.model}, beforePrompt)
+				if err != nil || skipped != tc.skipped || !slices.Equal(argv, want) || !slices.Equal(tc.extra, original) {
+					t.Fatalf("beforePrompt = %t: argv = %q, skipped = %t (%v), want %q, skipped = %t, extra = %q", beforePrompt, argv, skipped, err, want, tc.skipped, tc.extra)
+				}
 			}
 		})
+	}
+}
+
+func TestArgvWithCarryKeepsPromptDelimiter(t *testing.T) {
+	profile, err := agentprofile.Lookup("claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra := []string{"--", "literal prompt"}
+	argv, skipped, err := ArgvWithCarry(profile, KindResume, convA, extra, Carried{Model: "opus", Effort: "high"}, true)
+	want := []string{"--effort", "high", "--model", "opus", "--", "literal prompt"}
+	if err != nil || skipped || len(argv) < len(want) || !slices.Equal(argv[len(argv)-len(want):], want) {
+		t.Fatalf("argv = %q, skipped = %t (%v), want suffix %q", argv, skipped, err, want)
 	}
 }
 

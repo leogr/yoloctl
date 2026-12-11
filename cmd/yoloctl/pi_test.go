@@ -23,7 +23,7 @@ func TestPiManagedLaunchAndState(t *testing.T) {
 		Name: "reviewer", Space: "default", Agent: "pi", Account: "personal",
 		Image: profile.Image, AgentExtraArgs: []string{"--model", "test-model"},
 	}
-	argv, err := resolveSessionArgv("default", cfg)
+	argv, _, err := resolveSessionArgv(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

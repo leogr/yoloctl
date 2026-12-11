@@ -181,6 +181,6 @@ ends the remaining advice walk. [9](#source-9)
 
 12. <a id="source-12"></a> [CLI log routing](cli-logging.md) — installer presentation and data separation.
 
-13. <a id="source-13"></a> [Ordinary helper selection](../../internal/agentbox/agentbox.go#L344) — `DeclaredHelperFamily`;
+13. <a id="source-13"></a> [Ordinary helper selection](../../internal/agentbox/agentbox.go#L349) — `DeclaredHelperFamily`;
     [recorded family](../../internal/agentbox/openshell_native_linux.go#L55) — `OpenShellHelperRecreateReason`;
     [reserved server](../../internal/agentbox/chat.go#L81) — `ValidateChatServer`. Default selection verified at `95999f36` with accompanying changes.

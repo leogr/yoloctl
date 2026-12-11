@@ -112,11 +112,11 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L72) — upstream client, server and skill.
 7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — under `assets/team/yolo-team/`, see rule 8 and **Every chat message** in `SKILL.md`. Under `references/`, see the board, standing tasks, fingerprint and channel notes in `team.md`, **In the chat** and **When the skill changes** in `coordinator.md`, **Quick start in #space** in `setup.md`, retention, reconnect, catch-up and Mermaid in `chat.md`, and stage setup and reset in `stage.md`.
 8. <a id="source-8"></a> [Prompt specification](../../internal/agentprofile/default_prompt.go#L16) — one environment, argv or JSON route.
-9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L817) — wake, fallback and prompt composition.
-10. <a id="source-10"></a> [Tracked prompt launch](../../cmd/yoloctl/session_identity.go#L351-L366) — managed starts and resumes.
+9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L818) — wake, fallback and prompt composition.
+10. <a id="source-10"></a> [Tracked prompt launch](../../cmd/yoloctl/session_identity.go#L351-L375) — managed starts and resumes.
 11. <a id="source-11"></a> [Baseline policy](../../internal/agentbox/compose.go#L474) — read-only `/usr`.
 12. <a id="source-12"></a> [Runtime comparison](../../internal/agentbox/skills.go#L36-L65) — classifies and compares inspected skill mounts.
-13. <a id="source-13"></a> [Native creation](../../internal/agentbox/openshell_create_linux.go#L50-L55) — resolved mounts on the confined container.
+13. <a id="source-13"></a> [Native creation](../../internal/agentbox/openshell_create_linux.go#L51-L56) — resolved mounts on the confined container.
 14. <a id="source-14"></a> [Privileged creation](../../internal/agentbox/live.go#L380-L382) — the same resolved mounts.
 15. <a id="source-15"></a> [Runtime features](../../internal/agentbox/privileged.go#L35-L47) — includes operator image setup from an effective capability.
 16. <a id="source-16"></a> [Replacement consent](../../internal/agentbox/reconcile.go#L184-L186) — protects the existing container before applying effects.

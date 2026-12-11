@@ -213,8 +213,9 @@ type Carried struct{ Effort, Model string }
 
 // ArgvWithCarry builds a tracked launch. If the carried model requires
 // omitting a box option that cannot be separated safely, skip that model
-// and report the fallback to the caller.
-func ArgvWithCarry(profile *agentprofile.Profile, kind, id string, extra []string, carried Carried) (argv []string, modelSkipped bool, err error) {
+// and report the fallback to the caller. beforePrompt keeps appended
+// carry options ahead of a positional prompt delimiter.
+func ArgvWithCarry(profile *agentprofile.Profile, kind, id string, extra []string, carried Carried, beforePrompt bool) (argv []string, modelSkipped bool, err error) {
 	if kind != KindResume {
 		argv, err = Argv(profile, kind, id, extra)
 		return argv, false, err
@@ -237,9 +238,9 @@ func ArgvWithCarry(profile *agentprofile.Profile, kind, id string, extra []strin
 	if err != nil {
 		return nil, false, err
 	}
-	if modelUsesOmissions && !modelSkipped {
+	if beforePrompt || modelUsesOmissions && !modelSkipped {
 		if i := slices.Index(argv, "--"); i >= 0 {
-			return slices.Insert(argv, i, carry...), false, nil
+			return slices.Insert(argv, i, carry...), modelSkipped, nil
 		}
 	}
 	return append(argv, carry...), modelSkipped, nil

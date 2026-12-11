@@ -20,12 +20,12 @@ model. With `--` before the prompt, the carry goes before that delimiter and
 the prompt stays intact. If removing an effort would disturb a value boundary,
 the launcher keeps the box arguments and warns that it skipped the model carry.
 Fresh, manual and no-carry launches retain the box's effort. [2](#source-2)
-[3](#source-3) [6](#source-6)
+[3](#source-3) [21](#source-21)
 
 [FACT — attributed] A 2026-12-10 headless probe with agy 1.5.25 passed
 `--model gemini-3.8-flash-medium --effort medium --model "Gemini 4 Neon (Medium)"`.
 agy used the last `--model`, rejected the separate `--effort` for that
-display label, and exited 1. [6](#source-6)
+display label, and exited 1. [21](#source-21)
 
 [FACT] A built-in Codex tracked resume can omit the box's `-m`/`--model`
 so Codex can restore the saved settings even without a fresh observation.
@@ -36,11 +36,74 @@ First starts, `--new-session` and manual launches keep the model option.
 Explicit Codex model, provider or effort configuration can override saved settings.
 [3](#source-3) [4](#source-4) [5](#source-5)
 
+[FACT] A box can request `model` and `effort` for its next new managed
+conversation. The built-in Claude adapter passes each supplied value as a
+native option, including aliases such as `opus`. The logged-in Claude
+configuration resolves aliases and provider routes. A raw model or effort
+option takes precedence over both fields. The launcher reports the override
+once and leaves the native arguments and prompt boundary intact. Resuming
+a conversation uses its existing selection and ordinary resume carry.
+Attaching to a running holder does not apply the new request.
+[6](#source-6) [7](#source-7) [10](#source-10)
+
+[FACT] Box inspect distinguishes the declared request, the options sent by
+the running holder's launch or its fallback reason, and later agent reports.
+A holder writes its existing stats-session digest into the launch marker
+alongside the selection. Inspect shows that selection only when the stats
+handshake confirms the build and returns the same digest. A native option such as `--model opus` is a selector.
+The model reported by the agent can be a resolved ID.
+[8](#source-8) [9](#source-9) [11](#source-11) [12](#source-12)
+
+Model-request paths verified on `e8308768` and accompanying changes.
+
+[FACT] Native inspect reports the version and bundled catalog availability
+for the exact image used by a Codex container when a model request is
+present. This is image evidence. The declared request, holder's launch and
+reported runtime version remain separate. If the catalog is unavailable,
+the request keeps native defaults. Inspect names building a composed image
+before first allocation, or `yoloctl box reconcile BOX --space SPACE --rebuild`
+for a retained box whose image lacks a usable catalog. The catalog groups
+visible numeric GPT IDs by family using numeric version order and a stable
+exact-ID tie-break. Every visible exact ID is selectable and retains its
+advertised efforts. This table is captured with the image.
+[13](#source-13) [14](#source-14) [15](#source-15)
+
+Image registration paths verified on `e8308768` and accompanying changes.
+
+[FACT] A compatible Codex image links `/etc/codex/requirements.toml` to the
+box's read-only `model-resolution` leaf when the controller has published
+the file. The projection preserves other system requirements and changes
+only `models.new_thread` defaults. Initial allocation uses the replacement
+image even with `--no-autoupdate`. The worker uses the pinned catalog and
+requirements without reopening them. Declaration edits refresh the projected
+pair while the folder still belongs to the managed projection. Native model, effort or profile arguments take precedence, and
+resuming keeps the native thread settings. Inspect gives the projected
+pair and installed version separately from the holder's launch receipt
+and later agent reports. A literal ID stays literal. If a family is absent
+or the catalog advertises different effort levels, inspect reports the
+reason and the original system requirements remain in effect.
+[16](#source-16) [17](#source-17) [18](#source-18) [19](#source-19) [20](#source-20)
+
 ## Sources
 
 1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L154-L215) — `SessionSpec`, `ResumeCarry`, `CarryArgs`; `validateSession`.
-2. <a id="source-2"></a> [Resume carry](../../internal/agentsession/policy.go#L213-L306) — `ArgvWithCarry`, `Carried`, `CarryArgs`, `plainModelID`, `modelLabel`; `ObservedValue.Session` set in apply.go `applyLine`; `trackedLaunch.launch` in cmd/yoloctl/session_identity.go; tests carry_test.go, statusline_identity_test.go and `TestResumeCarriesTheConversationsLastEffortAndModel`.
+2. <a id="source-2"></a> [Resume carry](../../internal/agentsession/policy.go#L213-L307) — `ArgvWithCarry`, `Carried`, `CarryArgs`, `plainModelID`, `modelLabel`; `ObservedValue.Session` set in apply.go `applyLine`; `trackedLaunch.launch` in cmd/yoloctl/session_identity.go; tests carry_test.go, statusline_identity_test.go and `TestResumeCarriesTheConversationsLastEffortAndModel`.
 3. <a id="source-3"></a> [policy.go](../../internal/agentsession/policy.go#L133-L208) — `Argv`, `withoutValueArgs`.
 4. <a id="source-4"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L85-L107) — the Codex block, `resume_omit_value_args`.
 5. <a id="source-5"></a> [Codex 0.170 resume configuration](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/tui/src/app/config_persistence.rs#L31-L55) — native restore and explicit overrides.
-6. <a id="source-6"></a> [agy.yaml](../../internal/agentprofile/builtin/agy.yaml#L52-L60) — model label and conditional `omit_value_args`; `TestAgyLearnsFromItsStatusLineAndResumesWithItsModel` and `TestAgyFailedResumeRetriesWithTheBoxArguments` in cmd/yoloctl/agy_session_test.go. The native flag result is from the team's 2026-12-10 headless `-p "/effort"` probe on agy 1.5.25.
+6. <a id="source-6"></a> [Native selection](../../cmd/yoloctl/session_model.go#L15-L58) — `selectManagedModel` uses the built-in selection contract.
+7. <a id="source-7"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L818-L837) — `resolveSessionArgv`.
+8. <a id="source-8"></a> [Holder check](../../internal/boxstate/boxstate.go#L652-L670) — `probeHolderMarker` and `acceptHolderStats`.
+9. <a id="source-9"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L127-L167) — `buildInspectModelResolution`.
+10. <a id="source-10"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L290-L393) — selection after the saved target check and before environment wrapping.
+11. <a id="source-11"></a> [Marker publication](../../internal/session/holder.go#L282-L289) — the holder stores the same stats-session digest that it reports through its socket.
+12. <a id="source-12"></a> [Real holder test](../../internal/session/stats_test.go#L410) — `TestModelSelectionMatchesRealHolderStats` compares the published marker and socket response.
+13. <a id="source-13"></a> [Image lookup for inspect](../../cmd/yoloctl/agentbox_inspect.go#L171-L213) — `inspectCodexImageModels`.
+14. <a id="source-14"></a> [Codex table normalization](../../internal/modelcatalog/catalog.go#L44-L92) — `NormalizeCodex`.
+15. <a id="source-15"></a> [Installed catalog registration](../../internal/modelcatalog/registry.go#L104-L198) — `Registry.Save` and `Registry.Load`.
+16. <a id="source-16"></a> [Codex image requirements path](../../internal/features/codex.go#L19-L44) — `codexRequirementsDockerfile`.
+17. <a id="source-17"></a> [Per-box projection](../../internal/agentbox/codex_projection.go#L188-L302) — prepare, verify and refresh.
+18. <a id="source-18"></a> [Family resolution and TOML merge](../../internal/modelcatalog/codex_requirements.go#L17-L75) — `ResolveCodexModel` and `CodexRequirements`.
+19. <a id="source-19"></a> [Codex managed new-thread defaults](https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/tui/src/managed_new_thread_defaults.rs#L6-L33) — native CLI overrides take precedence over the managed pair.
+20. <a id="source-20"></a> [Prepared model inputs](../../internal/modelcatalog/registry.go#L45-L68) — restored and passed to the image worker by digest and platform.
+21. <a id="source-21"></a> [agy.yaml](../../internal/agentprofile/builtin/agy.yaml#L52-L60) — model label and conditional `omit_value_args`; `TestAgyLearnsFromItsStatusLineAndResumesWithItsModel` and `TestAgyFailedResumeRetriesWithTheBoxArguments` in cmd/yoloctl/agy_session_test.go. The native flag result is from the team's 2026-12-10 headless `-p "/effort"` probe on agy 1.5.25.

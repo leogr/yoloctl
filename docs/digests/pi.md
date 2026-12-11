@@ -89,7 +89,7 @@ Unauthorized curl still requires an attributed denial. [7](#source-7)
 12. <a id="source-12"></a> [Pi v1.0.3 providers](https://github.com/earendil-works/pi/tree/v1.0.3/packages/ai/src/providers) — Anthropic, OpenAI, legacy Codex, Google and OpenRouter modules.
 13. <a id="source-13"></a> [Pi v1.0.3 state paths](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/src/config.ts#L605).
 14. <a id="source-14"></a> [Pi v1.0.3 skill discovery](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/src/core/package-manager.ts#L2549).
-15. <a id="source-15"></a> [Composed builder](../../internal/agentboximage/composed.go#L37-L81) — identity and npm ownership (base preparation at L167-L174).
+15. <a id="source-15"></a> [Composed builder](../../internal/agentboximage/composed.go#L37-L81) — identity and npm ownership (base preparation at L177-L184).
 16. <a id="source-16"></a> [Pi golden](../../internal/agentbox/testdata/policy_golden/pi.yaml#L1).
 17. <a id="source-17"></a> [Pi v1.0.3 CLI options](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/src/cli/args.ts#L290).
 18. <a id="source-18"></a> [Pi v1.0.3 startup](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/src/main.ts#L573).

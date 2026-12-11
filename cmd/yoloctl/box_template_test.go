@@ -464,3 +464,36 @@ variants:
 		t.Fatalf("variant completions: %v", names)
 	}
 }
+
+func TestTemplateVariantModelRequestPreview(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, boxtemplate.TemplateCatalog, "work")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	manifest := []byte("agent: codex\nmodel: default-model\neffort: medium\nvariants: [{name: deep, model: chosen-model, effort: high}]\n")
+	if err := os.WriteFile(filepath.Join(dir, boxtemplate.ManifestFile), manifest, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	template, err := boxtemplate.Load(root, "user/work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	variant := template.Variants[0]
+	cmd := &cobra.Command{}
+	cmd.Flags().String("effort", "", "")
+	if err := cmd.Flags().Set("effort", ""); err != nil {
+		t.Fatal(err)
+	}
+	opts := agentboxCreateOptions{template: &resolvedCreateTemplate{variant: variant, origins: map[string]string{}}}
+	applyTemplateSettings(cmd, &opts, variant.Settings)
+	var out bytes.Buffer
+	if err := printTemplatePreview(&out, templatePreview{Model: opts.Model, Effort: opts.Effort, Origins: opts.template.origins}, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`Requested model "chosen-model" (variant deep)`, `Requested effort "" (override)`} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("preview missing %q in %s", want, out.String())
+		}
+	}
+}

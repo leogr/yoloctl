@@ -237,6 +237,12 @@ func templatePreviewLines(raw []byte) (*chatui.TemplatePreview, error) {
 		lines = append(lines, chatui.PreviewLine{Label: label, Value: value, Origin: origin(keys...)})
 	}
 	add("Agent", p.Agent, "agent")
+	if p.Model != "" || p.Origins["model"] == "override" || p.Origins["model"] == "template" {
+		add("Requested model", strconv.Quote(p.Model), "model")
+	}
+	if p.Effort != "" || p.Origins["effort"] == "override" || p.Origins["effort"] == "template" {
+		add("Requested effort", strconv.Quote(p.Effort), "effort")
+	}
 	add("Account", p.Account, "account")
 	if p.Image != "" {
 		add("Image", p.Image, "image")

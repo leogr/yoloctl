@@ -128,14 +128,14 @@ it is for Claude. [1](#source-1) [7](#source-7)
 
 1. <a id="source-1"></a> [Official status line docs](https://www.antigravity.google/docs/cli/statusline) — payload fields, `statusLine` keys, triggers, rate limit and timeout, read 2026-10-28; `quota` buckets and their optional `disabled` reread 2026-12-06.
 2. <a id="source-2"></a> [Official settings docs](https://www.antigravity.google/docs/cli/settings) — user settings path, hooks files; no system layer, read 2026-10-28.
-3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L47-L51) — `AgentObserveAgyStatusLine`, `agentObserveAgyInstallDockerfile`; catalog entry in features.go L120.
+3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L47-L51) — `AgentObserveAgyStatusLine`, `agentObserveAgyInstallDockerfile`; catalog entry in features.go L128–L132.
 4. <a id="source-4"></a> [Feature regression](../../internal/features/agent_observe_test.go#L118-L124) — `TestAgentObserveAgyInstall`.
 5. <a id="source-5"></a> [Writer](../../helpers/agent-observe/src/agy.rs#L15-L151) — `state`, `record`, `plan_session`, `saved_command`; `read_settings`, `command` and `run` in src/statusline.rs L33-L113.
 6. <a id="source-6"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L230-L304) — `TestAgentObserveFixtures` on the agy-docs-synthetic and agy-1.5.25-synthetic payloads; the saved command in `TestAgentObserveStatusLine` (`agy runs the saved command`).
 7. <a id="source-7"></a> [Vectors](../../internal/agentsession/observe/testdata/agy-docs-synthetic/SOURCE.txt#L1) — payloads, order and expected lines; read in observe_test.go `TestReadAcceptsTheAgyVectors`.
 8. <a id="source-8"></a> [Launcher seed](../../helpers/agy-launch/src/main.rs#L36-L63) — `seed_settings`, the seeded `statusLine`.
 9. <a id="source-9"></a> [Seed regression](../../helpers/agy-launch/src/main.rs#L168) — new and existing accounts; the installed check in scripts/smoke/agy.sh L60.
-10. <a id="source-10"></a> [Command](../../cmd/yoloctl/account_observe.go#L1-L130) — `newAccountObserveCmd`; `account.observe` in controller_internal.go L125.
+10. <a id="source-10"></a> [Command](../../cmd/yoloctl/account_observe.go#L1-L130) — `newAccountObserveCmd`; `account.observe` in controller_internal.go L126.
 11. <a id="source-11"></a> [Guest action](../../internal/accountstate/guest_linux.go#L516-L800) — `parseStrictObject`, `strictValue`, `loadSettings`, `prepareSettings`, `runsCommand`, `statusLine`; dispatch in `accountOperation`; `StatusLine`, `StatusLineFileError` in state.go.
 12. <a id="source-12"></a> [Guest regressions](../../internal/accountstate/guest_linux_test.go#L1) — set and restore, raw bytes and member order, both size limits, the legacy stash, refusals and links.
 13. <a id="source-13"></a> [Command regressions](../../cmd/yoloctl/account_observe_test.go#L1-L163) — request, outcomes, native repair paths, refusals, registry class, launcher match.

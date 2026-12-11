@@ -8,5 +8,6 @@ func agyInstallDockerfile() string {
 		panic(err)
 	}
 	return release.Dockerfile() + `
-RUN ln -sf /opt/yoloctl/box-programs/agy-launch /usr/local/bin/agy`
+RUN ln -sf /opt/yoloctl/box-programs/agy-launch /usr/local/bin/agy
+LABEL ` + nativerelease.AgyVersionLabel + `=1`
 }

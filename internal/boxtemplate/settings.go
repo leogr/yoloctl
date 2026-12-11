@@ -23,6 +23,8 @@ type Settings struct {
 	Agent             string                         `yaml:"agent"`
 	Account           string                         `yaml:"account"`
 	Image             string                         `yaml:"image"`
+	Model             string                         `yaml:"model"`
+	Effort            string                         `yaml:"effort"`
 	AgentExtraArgs    []string                       `yaml:"agent_extra_args"`
 	NoTeamSkill       bool                           `yaml:"no_team_skill"`
 	NoDefaultPrompt   bool                           `yaml:"no_default_prompt"`

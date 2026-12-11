@@ -57,6 +57,26 @@ Noncolliding contexts resolve immutable metadata directly. [30](#source-30)
 [31](#source-31) [32](#source-32)
 Builds, base refresh and pulls stay private until publication. [6](#source-6) [23](#source-23) [24](#source-24)
 
+[FACT] Native private preparation reads managed Codex catalog and package
+metadata, or managed agy release metadata, from the exact selected image.
+The controller reads a temporary read-only snapshot of that image's layers;
+it launches no image workload. It accepts a Codex table only when the
+version recorded at capture matches the final installed version. Its cache
+binds the installed versions and Codex table to the immutable target digest
+and platform. Controller startup verifies saved registrations and restores
+their selections to memory. A warm retain of an already registered image
+carries the normalized Codex catalog and original system requirements on
+the private prepared-image reply. Container allocation uses those inputs
+directly, including replacement with `--no-autoupdate`. If optional Codex
+inputs exceed the existing reply capacity, the image remains usable with
+its native requirements. A completed
+inspection also records when the image has neither agent label or has no
+usable metadata, so repeated retains reuse that result across restart. Failed or
+canceled reads leave the image eligible for another inspection. Explicit
+rebuild refreshes the selection. A successful recapture atomically replaces
+the shared table bytes. Absent metadata leaves the image usable.
+[41](#source-41) [42](#source-42) [43](#source-43) [44](#source-44) [45](#source-45) [46](#source-46) [47](#source-47)
+
 [FACT] BuildKit connects after service startup and bounded readiness checks.
 Each service-start/worker phase and the following native connection/Wait phase
 has its own two-minute total budget; they are not build timeouts. Lima's
@@ -125,7 +145,7 @@ not retry. Lost application replies retain the normal fence contract.
 
 ## Sources
 
-1. <a id="source-1"></a> [Image jobs](../../internal/controller/image_jobs.go#L138) — `ImageJobs`, `NewImageJobs`, `Acquire`, `acquireWithProgress`, `leave`, `run`. Registration and reservation checks verified at `4624036d2ea68a359c1e308a4f6b2651921ffba5` and accompanying changes.
+1. <a id="source-1"></a> [Image jobs](../../internal/controller/image_jobs.go#L142) — `ImageJobs`, `NewImageJobs`, `Acquire`, `acquireWithProgress`, `leave`, `run`. Registration and reservation checks verified at `4624036d2ea68a359c1e308a4f6b2651921ffba5` and accompanying changes.
 2. <a id="source-2"></a> [server.go](../../internal/controller/server.go#L1) — private image callback and finalization.
 3. <a id="source-3"></a> [controller_images.go](../../cmd/yoloctl/controller_images.go#L1) — prepare driver and consumption.
 4. <a id="source-4"></a> [space_operation.go](../../cmd/yoloctl/space_operation.go#L1) — deferred apply gate.
@@ -154,16 +174,24 @@ not retry. Lost application replies retain the normal fence contract.
 27. <a id="source-27"></a> [autoupdate_prepare.go](../../cmd/yoloctl/autoupdate_prepare.go#L1) — npm preparation.
 28. <a id="source-28"></a> [advisory.go](../../internal/controller/advisory.go#L1) — blocker ownership.
 29. <a id="source-29"></a> [image_connection.go](../../internal/controller/image_connection.go#L1) — namespace isolation and readiness.
-30. <a id="source-30"></a> [image_backend.go](../../internal/controller/image_backend.go#L117) — `privateSolveOptions`, immutable context targets and stage exclusions.
+30. <a id="source-30"></a> [image_backend.go](../../internal/controller/image_backend.go#L119) — `privateSolveOptions`, immutable context targets and stage exclusions.
 31. <a id="source-31"></a> [image_sources.go](../../internal/controller/image_sources.go#L19) — `dockerfileStageContexts`, frontend parser and normalized alias exclusions.
 32. <a id="source-32"></a> [image_frontend_test.go](../../internal/controller/image_frontend_test.go#L62) — `TestImageNamedContextsPreserveDockerfileStageInstructions`, actual frontend graph with synthetic metadata and production policy.
 33. <a id="source-33"></a> [box_edit_native_warm_test.go](../../cmd/yoloctl/box_edit_native_warm_test.go#L1) — `TestNativeBoxEditPreEffectCheckRetainsWhatReconcileRequires`, `TestBoxMutationPreEffectChecksUseTheCreationMode`; call sites in `controller_documents.go` (edit apply) and `agentbox_reconcile.go` (`runSet`, `mutateAndReconcile`) on main `1d265df3` and accompanying changes.
 
 34. <a id="source-34"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L427) — `ensureAgentSession` missing-container warm context.
 35. <a id="source-35"></a> [session_native_image_test.go](../../cmd/yoloctl/session_native_image_test.go#L27) — `TestMissingSessionRetainsExistingImageBeforeApply`.
-36. <a id="source-36"></a> [controller_native_images_test.go](../../cmd/yoloctl/controller_native_images_test.go#L351) — creation-mode and post-effect rejection controls.
+36. <a id="source-36"></a> [controller_native_images_test.go](../../cmd/yoloctl/controller_native_images_test.go#L353) — creation-mode and post-effect rejection controls.
 
 37. <a id="source-37"></a> [Builder service readiness](../../internal/container/container.go#L476) — `EnsureBuilder`; scoped shared policy in internal/vmapi/readiness.go.
 38. <a id="source-38"></a> [BuildKit connection readiness](../../internal/controller/image_connection.go#L40) — `readyBuilder`, known not-started failure and caller cancellation.
-39. <a id="source-39"></a> [Installer context](../../internal/controller/image_backend.go#L746-L786) — `writeBuildContext`; `NativeReleaseInstallerFor` in internal/browserbridge/pair.go. Verified at 77b9f2cd and accompanying changes.
+39. <a id="source-39"></a> [Installer context](../../internal/controller/image_backend.go#L756-L796) — `writeBuildContext`; `NativeReleaseInstallerFor` in internal/browserbridge/pair.go. Verified at 77b9f2cd and accompanying changes.
 40. <a id="source-40"></a> [Chat data upgrade](../../cmd/yoloctl/controller_chat_data_upgrade.go#L122-L162) — select replacement images and admit the migration batch.
+41. <a id="source-41"></a> [Managed metadata extraction](../../internal/controller/image_agent_models.go#L20-L130) — `preparedImageModels`, `registeredImageModels`, `readImageModels`. Verified on `e8308768` and accompanying changes.
+42. <a id="source-42"></a> [Native preparation hook](../../internal/controller/image_backend.go#L227-L233) — `Build` attaches image model metadata to the immutable pin.
+43. <a id="source-43"></a> [Image and version registry](../../internal/modelcatalog/registry.go#L104-L198) — `Registry.Save`, `Registry.Load` and table verification.
+44. <a id="source-44"></a> [Controller startup](../../internal/controller/image_backend_linux.go#L13-L27) — `NewNativeImageBackend` restores the selection cache.
+45. <a id="source-45"></a> [Restored selections](../../internal/modelcatalog/selections.go#L26-L87) — verifies saved entries and shared tables once, then serves exact digest/platform selections and completed inspections with no metadata from memory.
+
+46. <a id="source-46"></a> [Prepared worker selection](../../cmd/yoloctl/controller_images.go#L313-L343) — the verified digest and prepared model inputs travel together.
+47. <a id="source-47"></a> [Private image reply](../../internal/controller/image_channel.go#L126-L156) — omit optional projection inputs when they overrun the existing frame capacity.

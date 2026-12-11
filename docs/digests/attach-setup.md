@@ -100,7 +100,7 @@ facts. [21](#source-21) [22](#source-22) [23](#source-23) [24](#source-24)
 
 1. <a id="source-1"></a> [cmd/yoloctl/controller_internal.go](../../cmd/yoloctl/controller_internal.go#L104) — `controllerOperations["box.attach"]`.
 2. <a id="source-2"></a> [internal/controller/protocol.go](../../internal/controller/protocol.go#L239) — `Operation.OwnedSetup`; the `detached` frame (`Frame.Owned`).
-3. <a id="source-3"></a> [internal/controller/server.go](../../internal/controller/server.go#L587) — `ServeConn` execution context, input holding, signals, `setupDone`, gate and finalization.
+3. <a id="source-3"></a> [internal/controller/server.go](../../internal/controller/server.go#L319) — `ServeConn` execution context, input holding, signals, `setupDone`, gate and finalization.
 4. <a id="source-4"></a> [internal/controller/ownership.go](../../internal/controller/ownership.go#L1) — `setupOwner` (`detach`: `goneAtHandoff`), `clientOutput`, `clientSink`, `ErrClientDetached`, `ClientDetached`.
 5. <a id="source-5"></a> [internal/controller/effects.go](../../internal/controller/effects.go#L159) — acknowledged `WorkerCheckpoints.Release`, `serveWorkerCheckpoints`.
 6. <a id="source-6"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L57) — `releaseSpaceOperation`, wrapper gate order; operation_scope.go `beginOperationEffects` (L430).
@@ -116,8 +116,8 @@ facts. [21](#source-21) [22](#source-22) [23](#source-23) [24](#source-24)
 16. <a id="source-16"></a> [Initial and repeated qualification](../../internal/agentbox/openshell_policy_restart_linux.go#L79-L120) — saved-policy qualification reused by `NativePreparedStart`.
 17. <a id="source-17"></a> [Generation start preflight](../../internal/agentbox/openshell_generation_start_linux.go#L160-L187) — independent read; `readServiceInventory` in vmservice inventory_bounded.go owns the two-minute capture.
 18. <a id="source-18"></a> [Missing container attach](../../cmd/yoloctl/session_client.go#L574-L584) — reconcile before session launch.
-19. <a id="source-19"></a> [Native create transaction wiring](../../internal/agentbox/openshell_create_linux.go#L139-L160) — checks before reservation.
-20. <a id="source-20"></a> [Native create forward qualification](../../internal/agentbox/openshell_create_linux.go#L525-L544) — owned inventory, retained and conflicting services.
+19. <a id="source-19"></a> [Native create transaction wiring](../../internal/agentbox/openshell_create_linux.go#L143-L164) — checks before reservation.
+20. <a id="source-20"></a> [Native create forward qualification](../../internal/agentbox/openshell_create_linux.go#L529-L548) — owned inventory, retained and conflicting services.
 
 21. <a id="source-21"></a> [Lifecycle fact publication](../../cmd/yoloctl/space_operation.go#L218-L239) — worker role synchronization and release.
 22. <a id="source-22"></a> [Acknowledged handoff](../../internal/controller/server.go#L709-L748) — release of the originating admission before dispatch.

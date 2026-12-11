@@ -114,7 +114,7 @@ or interactive terminal behavior; those require separate live validation. [5](#s
 14. <a id="source-14"></a> [Native installer](../../helpers/native-release-install/src/main.rs#L102-L219) — verified download and atomic replacement.
 15. <a id="source-15"></a> [Lifecycle autoupdate](../../cmd/yoloctl/autoupdate.go#L18) — distribution dispatch.
 16. <a id="source-16"></a> [Launcher regression](../../helpers/agy-launch/src/main.rs#L168) — atomic first-use seed and preservation of existing settings.
-17. <a id="source-17"></a> [Image recipe](../../internal/features/agy.go#L5-L12) — the public symlink.
+17. <a id="source-17"></a> [Image recipe](../../internal/features/agy.go#L5-L13) — the public symlink.
 18. <a id="source-18"></a> [Program set](../../internal/browserbridge/pair.go#L65-L170) — `readPair`, `readReceipt` and receipt identity. Launcher evidence verified at 982646ba and accompanying changes.
-19. <a id="source-19"></a> [Native maintenance admission](../../cmd/yoloctl/agent_distribution.go#L115-L170) — verifies the bound set and gives the recreate remedy. Installer evidence verified at e206607e and accompanying changes.
+19. <a id="source-19"></a> [Native maintenance admission](../../cmd/yoloctl/agent_distribution.go#L116-L174) — verifies the bound set and gives the recreate remedy. Installer evidence verified at e206607e and accompanying changes.
 20. <a id="source-20"></a> [Installer context](../../internal/agentboximage/feature_context.go#L13-L48) — `FeatureBuildFiles`, `WithNativeReleaseInstaller`; `writeBuildContext` in internal/controller/image_backend.go and the digest line in `renderDockerfile`, internal/features/features.go. Verified at 77b9f2cd and accompanying changes.

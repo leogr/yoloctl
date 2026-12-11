@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentnpm"
 	"github.com/leogr/yoloctl/internal/atomicfile"
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -33,7 +34,16 @@ func writeBoxData(ctx context.Context, tw *tar.Writer, disk string, boot *spacec
 		preserveTimes:  true,
 		allowHardlinks: true,
 		skip: func(rel string, info os.FileInfo) bool {
-			return strings.Count(rel, "/") >= 2 && info.Mode()&os.ModeSocket != 0
+			if strings.Count(rel, "/") >= 2 && info.Mode()&os.ModeSocket != 0 {
+				return true
+			}
+			box, file, _ := strings.Cut(rel, "/")
+			if !info.Mode().IsRegular() || file != path.Join(agentnpm.CodexDataFolder, agentnpm.CodexRequirementsFile) {
+				return false
+			}
+			cfg, err := agentbox.ParseManifest(boxes[box])
+			return err == nil && cfg.Name == box && cfg.Space == boot.Name &&
+				agentbox.GeneratedCodexRequirements(disk, filepath.Join(disk, "config"), cfg)
 		},
 		rewriteLink: boxDataArchiveLink(disk),
 		check: func(h *tar.Header) error {

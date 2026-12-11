@@ -104,6 +104,10 @@ func agentNpmInstallDockerfile(pkg string) string {
 	const (
 		user, home, prefix, shell = agentnpm.User, agentnpm.Home, agentnpm.Prefix, agentnpm.Shell
 	)
+	capture := ""
+	if pkg == agentnpm.CodexPackage {
+		capture = codexCatalogDockerfile()
+	}
 	return fmt.Sprintf(`RUN set -e; \
     if id -u %[1]s >/dev/null 2>&1; then \
         [ "$(getent passwd %[1]s | cut -d: -f6-)" = "%[2]s:%[4]s" ] \
@@ -123,8 +127,8 @@ func agentNpmInstallDockerfile(pkg string) string {
 USER %[1]s
 RUN --mount=type=cache,id=yoloctl-npm-v1,target=/var/cache/yoloctl/npm,sharing=locked,mode=0777 \
     cd %[2]s && HOME=%[2]s TMPDIR=%[2]s npm install -g --prefix=%[3]s --cache="/var/cache/yoloctl/npm/$(id -u)" --prefer-online -- %[5]s
-USER root
-ENV PATH=%[6]s:$PATH`, user, home, prefix, shell, agentnpm.ShellQuote(pkg+"@latest"), agentnpm.Bin)
+%[7]sUSER root
+ENV PATH=%[6]s:$PATH`, user, home, prefix, shell, agentnpm.ShellQuote(pkg+"@latest"), agentnpm.Bin, capture)
 }
 
 // agentNpmFinalPath keeps the agent's folder first on PATH after every

@@ -81,7 +81,7 @@ No live VM calibration is recorded here.
 
 ## Sources
 
-1. <a id="source-1"></a> [holder.go](../../internal/session/holder.go#L329-L336) — PTY read count and input count at L646-L652.
+1. <a id="source-1"></a> [holder.go](../../internal/session/holder.go#L333-L340) — PTY read count and input count at L650-L656.
 2. <a id="source-2"></a> [stats.go](../../internal/session/stats.go#L17-L112) — `Stats`, `serveStats`, `sessionDigest`, `ReadStats`, `readStats`.
 3. <a id="source-3"></a> [holder_view.go](../../internal/session/holder_view.go#L243-L246) — stats admission branch.
 4. <a id="source-4"></a> [protocol.go](../../internal/session/protocol.go#L70-L72) — `frameStats`.

@@ -196,7 +196,7 @@ func TestFinishAttachDetachHint(t *testing.T) {
 // A generic-shell box revives yoloctl's built-in login shell — the same argv
 // `box create NAME --agent none` starts — instead of failing the profile lookup.
 func TestResolveSessionArgvGenericShell(t *testing.T) {
-	argv, err := resolveSessionArgv("default", &agentbox.Config{Name: "shellbox", Agent: "none"})
+	argv, _, err := resolveSessionArgv(&agentbox.Config{Name: "shellbox", Agent: "none"})
 	if err != nil {
 		t.Fatalf("resolveSessionArgv: %v", err)
 	}

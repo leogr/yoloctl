@@ -406,3 +406,33 @@ func TestMarkerIdentityNeedsPIDAndStart(t *testing.T) {
 		}
 	}
 }
+
+func TestModelSelectionMatchesRealHolderStats(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		selection ModelSelection
+	}{
+		{"launch arguments", ModelSelection{Model: "opus", Effort: "medium", Source: "claude argv"}},
+		{"native override", ModelSelection{Reason: "--effort in the native agent arguments overrides the requested model and effort"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts, _ := testPaths(t)
+			opts.ModelSelection = &tc.selection
+			fs := startFakeSandbox(t, opts.SSHSocket)
+			res := runHolderAsync(t.Context(), opts)
+			<-fs.started
+			stats := pollStats(t, opts.AttachSocket)
+			marker, err := readSessionFile[Marker](opts.MarkerPath)
+			fs.exit(0)
+			if r := <-res; r.err != nil || r.status != 0 {
+				t.Fatalf("holder exit: %+v", r)
+			}
+			if err != nil || marker.ModelSelection == nil || *marker.ModelSelection != tc.selection {
+				t.Fatalf("launch selection missing from marker: %+v, %v", marker, err)
+			}
+			if stats.Session == "" || marker.ModelStatsSession != stats.Session {
+				t.Fatalf("stats session %q, marker stats session %q", stats.Session, marker.ModelStatsSession)
+			}
+		})
+	}
+}

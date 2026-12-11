@@ -24,6 +24,7 @@ import (
 	"github.com/distribution/reference"
 	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/imagejob"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/nativerelease"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	bk "github.com/moby/buildkit/client"
@@ -39,15 +40,16 @@ import (
 // NativeImageBackend is used only by the root VM controller. Worker requests
 // can describe copied inputs, but cannot supply exporter options or sockets.
 type NativeImageBackend struct {
-	PreflightBuild func(context.Context, ImageRecipe) error
-	EnsureBuilder  func(context.Context) error
-	Containerd     *cd.Client
-	Builder        *bk.Client
-	builderMu      sync.Mutex
-	closed         bool
-	newBuilder     func(context.Context) (*bk.Client, error)
-	legacyServer   *Server
-	legacyBoot     string
+	PreflightBuild  func(context.Context, ImageRecipe) error
+	EnsureBuilder   func(context.Context) error
+	Containerd      *cd.Client
+	Builder         *bk.Client
+	builderMu       sync.Mutex
+	closed          bool
+	newBuilder      func(context.Context) (*bk.Client, error)
+	legacyServer    *Server
+	legacyBoot      string
+	modelSelections *modelcatalog.ImageSelections
 }
 
 // ConfigureLegacy binds strict earlier-format facts to this controller and
@@ -223,6 +225,14 @@ func validatePrivateExport(o bk.SolveOpt, p ImagePhase) error {
 }
 
 func (b *NativeImageBackend) Build(ctx context.Context, r ImageRecipe, p ImagePhase) (PinnedImage, error) {
+	pin, err := b.build(ctx, r, p)
+	if err == nil && b.modelSelections != nil {
+		pin.Models = b.preparedImageModels(ctx, pin, r.Platform, r.Force)
+	}
+	return pin, err
+}
+
+func (b *NativeImageBackend) build(ctx context.Context, r ImageRecipe, p ImagePhase) (PinnedImage, error) {
 	if r.Builder == imagejob.LocalRetainBuilder {
 		return b.localRetain(ctx, r, p)
 	}

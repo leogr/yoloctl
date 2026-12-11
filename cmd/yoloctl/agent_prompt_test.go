@@ -46,7 +46,7 @@ func TestDefaultPromptOnManagedLaunch(t *testing.T) {
 		if optOut {
 			want = "unset"
 		}
-		untracked, err := resolveSessionArgv("dev", cfg)
+		untracked, _, err := resolveSessionArgv(cfg)
 		if err != nil {
 			t.Fatal(err)
 		}

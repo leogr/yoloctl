@@ -106,13 +106,13 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 ## Sources
 
 1. <a id="source-1"></a> [internal/features/airc.go](../../internal/features/airc.go#L72) — `aircInstallDockerfile` and source download.
-2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L95) — feature registry; `Lookup` and `removedFeatures` at L286–L321.
+2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L96) — feature registry; `Lookup` and `removedFeatures` at L287–L322.
 3. <a id="source-3"></a> [Source pin](../../internal/aircrelease/manifest.json#L1) — public repository, release tag, source commit and per-architecture archive URL/SHA-256.
 4. <a id="source-4"></a> [internal/agentboximage/composed.go](../../internal/agentboximage/composed.go#L45) — recipe identity.
-5. <a id="source-5"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L115) — `SessionCommand`; `Config.Validate` at L586.
-6. <a id="source-6"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L351) — `ensureAgentSession`; `resolveSessionArgv` at L817.
-7. <a id="source-7"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L817) — `resolveSessionArgv` for agentless commands and login-shell fallback.
-8. <a id="source-8"></a> [cmd/yoloctl/agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L700) — `runSet` command replacement.
+5. <a id="source-5"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L120) — `SessionCommand`; `Config.Validate` at L591.
+6. <a id="source-6"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L351) — `ensureAgentSession`; `resolveSessionArgv` at L818.
+7. <a id="source-7"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L818) — `resolveSessionArgv` for agentless commands and login-shell fallback.
+8. <a id="source-8"></a> [cmd/yoloctl/agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L708) — `runSet` command replacement.
 9. <a id="source-9"></a> [cmd/yoloctl/airc_test.go](../../cmd/yoloctl/airc_test.go#L13) — persistence, copy, set/clear and inspect regressions.
 10. <a id="source-10"></a> [scripts/smoke/airc-runtime.py](../../scripts/smoke/airc-runtime.py#L74) — direct `aircd` and real-client driver; `shared_msgid`/`confirmed` at L51–L65 check named-client references.
 11. <a id="source-11"></a> [scripts/smoke/airc.sh](../../scripts/smoke/airc.sh#L1) — isolated deployment.

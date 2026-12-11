@@ -10,11 +10,13 @@ import (
 	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/imagejob"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 )
 
 type nativeWorkerImageFixture struct {
 	t            *testing.T
+	models       *modelcatalog.PreparedModels
 	state        *imageWarmState
 	target       imagejob.LocalTarget
 	platform     string
@@ -82,7 +84,7 @@ func (f *nativeWorkerImageFixture) call(ctx context.Context, r controller.ImageR
 		}
 		id := strings.Repeat("b", 64)
 		return controller.ImageReply{Pin: controller.PinnedImage{
-			JobID: id, Reference: "yoloctl/prepared/" + id, Digest: f.target.Digest, Lease: "yoloctl-image-" + id,
+			JobID: id, Reference: "yoloctl/prepared/" + id, Digest: f.target.Digest, Lease: "yoloctl-image-" + id, Models: f.models,
 		}}, nil
 	case "validate":
 		if r.JobID != strings.Repeat("b", 64) {
@@ -342,9 +344,9 @@ func TestNewComposedPublicationDoesNotRepublishLocallyRetainedManagedBase(t *tes
 	f.state.entries[agentboximage.RefAgentbox] = warmImage{local: &nativeLocalImage{source: agentboximage.RefAgentbox}}
 	f.state.entries[p.DesiredRef] = warmImage{context: p, pin: controller.PinnedImage{JobID: "composed-job", Digest: f.target.Digest}}
 	ctx := controller.WithEffectRecorder(t.Context(), &imagePublicationRecorder{})
-	ref, handled, err := f.state.consume(ctx, p)
-	if err != nil || !handled || ref != f.target.Digest || !slices.Equal(f.publications, []string{p.DesiredRef}) {
-		t.Fatal("new composition republished a retained public source", ref, handled, err, f.publications)
+	image, handled, err := f.state.consume(ctx, p)
+	if err != nil || !handled || image.Reference != f.target.Digest || !slices.Equal(f.publications, []string{p.DesiredRef}) {
+		t.Fatal("new composition republished a retained public source", image.Reference, handled, err, f.publications)
 	}
 }
 
@@ -369,12 +371,51 @@ func TestNativeImageMarkerIsRequiredOnlyForNewCreationAndCannotConsumeUnleasedIm
 	f.state.entries[p.DesiredRef] = warmImage{context: p,
 		pin:   controller.PinnedImage{JobID: "unleased", Reference: "yoloctl/prepared/unleased", Digest: f.target.Digest},
 		local: &nativeLocalImage{source: "docker.io/local/custom:one", platform: f.platform, target: f.target}}
-	if ref, _, err := f.state.consume(marked, p); err == nil || ref != "" {
-		t.Fatal("local metadata replaced retained lease ownership", ref, err)
+	if image, _, err := f.state.consume(marked, p); err == nil || image.Reference != "" {
+		t.Fatal("local metadata replaced retained lease ownership", image.Reference, err)
 	}
 	delete(f.state.entries, p.DesiredRef)
 	f.state.applied = true
 	if err := requireWarmImage(marked, nil, p); err == nil || imageWarmPending(err) {
 		t.Fatal("post-apply image miss may replay the handler", err)
+	}
+}
+
+func TestNativeWorkerCarriesCodexInputsThroughReplacementPreparation(t *testing.T) {
+	ctrl := newNativeWorkerImageFixture(t)
+	model := "gpt-6.3-sol"
+	ctrl.models = &modelcatalog.PreparedModels{
+		ImageSelection: modelcatalog.ImageSelection{Platform: ctrl.platform, CodexVersion: "0.176.0", CodexRequirements: true, CodexCatalog: true},
+		CodexInputs: &modelcatalog.CodexProjectionInputs{
+			Catalog: &modelcatalog.Catalog{Families: map[string]modelcatalog.Model{"sol": {ID: model}}},
+		},
+	}
+	const base = "local/codex:current"
+	p, err := agentboximage.PrepareComposed(t.Context(), base, nil, agentboximage.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	work := controller.WorkerInput{Request: controller.Request{Args: []string{"box", "recreate", "coder", "--no-autoupdate"}}}
+	err = runPreparedControllerWorker(t.Context(), work, ctrl.state, func(ctx context.Context, w controller.WorkerInput) error {
+		cmd := newAgentboxRecreateCmd()
+		if err := cmd.ParseFlags(w.Request.Args[2:]); err != nil {
+			t.Fatal(err)
+		}
+		if disabled, err := cmd.Flags().GetBool("no-autoupdate"); err != nil || !disabled {
+			t.Fatal("replacement must test the no-autoupdate path", err)
+		}
+		ctx = withNativeCreationImagePreparation(ctx)
+		if err := requireWarmImage(ctx, nil, p); err != nil {
+			return err
+		}
+		image, err := agentboximage.RequirePreparedRuntimeImage(ctx, base, nil, agentboximage.Options{})
+		if err != nil || image.Reference != ctrl.target.Digest || image.Models != ctrl.models ||
+			image.Models.CodexInputs.Catalog.Families["sol"].ID != model {
+			t.Fatalf("replacement lost prepared Codex inputs: %+v, %v", image, err)
+		}
+		return nil
+	})
+	if err != nil || len(ctrl.recipes) != 1 {
+		t.Fatalf("replacement re-requested image preparation: %v, %v", err, ctrl.actions)
 	}
 }

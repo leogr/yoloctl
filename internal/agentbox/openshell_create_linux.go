@@ -10,6 +10,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/openshell"
 	"github.com/leogr/yoloctl/internal/operator"
@@ -25,7 +26,7 @@ import (
 // is the immutable runtime selected by main's existing image preparation path.
 // This function neither builds images nor ends a holder/session. Replacement
 // callers must qualify artifacts BEFORE destructive teardown, separately.
-func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image string, policy []byte, release openshell.QualifiedRelease, rego []byte) error {
+func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image agentboximage.RuntimeImage, policy []byte, release openshell.QualifiedRelease, rego []byte) error {
 	if !spaceenv.Native() || os.Geteuid() != 0 || os.Getegid() != 0 || a.Client == nil || a.VerifyStorage == nil || c == nil || c.Privileged {
 		return errors.New("native creation requires admitted ordinary VM-root infrastructure")
 	}
@@ -39,11 +40,11 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 	if err := a.VerifyStorage(ctx); err != nil {
 		return err
 	}
-	if err := a.PreflightNativeImage(ctx, image); err != nil {
+	if err := a.PreflightNativeImage(ctx, image.Reference); err != nil {
 		return err
 	}
 	current := spaceenv.Current()
-	options, plan, operatorEnabled, err := planNativeCreation(ctx, c, image, *current, release, policy)
+	options, plan, operatorEnabled, err := planNativeCreation(ctx, c, image.Reference, *current, release, policy)
 	if err != nil {
 		return err
 	}
@@ -66,6 +67,9 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 		return err
 	}
 	if err := a.addDataMountRunOptions(ctx, c, &options); err != nil {
+		return err
+	}
+	if err := prepareCodexProjection(c, &options, image.Models); err != nil {
 		return err
 	}
 	var reservation *openshell.NativeReservation
@@ -141,7 +145,7 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 			if err := a.VerifyStorage(check); err != nil {
 				return err
 			}
-			if err := a.PreflightNativeImage(check, image); err != nil {
+			if err := a.PreflightNativeImage(check, image.Reference); err != nil {
 				return err
 			}
 			if err := a.Client.RequireWorkloadPool(check); err != nil {

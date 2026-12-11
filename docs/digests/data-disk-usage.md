@@ -77,7 +77,7 @@ No live VM measurement is established by them. [16](#source-16)
 
 ## Sources
 
-1. <a id="source-1"></a> [Selection](../../cmd/yoloctl/space_storage_data.go#L54-L67) — `dataStorageView`, `parseSpaceStorageFlags`; dispatch in `controller_views.go` at L289–L297.
+1. <a id="source-1"></a> [Selection](../../cmd/yoloctl/space_storage_data.go#L54-L67) — `dataStorageView`, `parseSpaceStorageFlags`; dispatch in `controller_views.go` at L290–L298.
 2. <a id="source-2"></a> [CLI](../../cmd/yoloctl/space_storage.go#L482-L524) — `--disk` validation, data request and rendering; help at L436–L443; completion in `completion.go` at L242.
 3. <a id="source-3"></a> [Host-only entry](../../cmd/yoloctl/controller_internal.go#L140) — `space.storage` has no box scope.
 4. <a id="source-4"></a> [Non-Linux stub](../../cmd/yoloctl/space_storage_data_other.go#L12) — `runDataStorageView`.

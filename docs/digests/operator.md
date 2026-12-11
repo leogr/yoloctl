@@ -129,7 +129,7 @@ box can act as VM root. [32](#source-32)
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/features/features.go](../../internal/features/features.go#L132) — built-in operator installation recipe.
+1. <a id="source-1"></a> [internal/features/features.go](../../internal/features/features.go#L133) — built-in operator installation recipe.
 2. <a id="source-2"></a> [internal/capabilities/capabilities.go](../../internal/capabilities/capabilities.go#L146) — operator filesystem grant.
 3. <a id="source-3"></a> [cmd/yoloctl/controller_test.go](../../cmd/yoloctl/controller_test.go#L191) — CLI fidelity, authority and path tests.
 4. <a id="source-4"></a> [cmd/yoloctl/controller_operator.go](../../cmd/yoloctl/controller_operator.go#L31) — authorization, provisioning support, warnings and path translation.
@@ -164,5 +164,5 @@ box can act as VM root. [32](#source-32)
 28. <a id="source-28"></a> [Operator CLI command guard](../../cmd/yoloctl/controller_mounts.go#L188-L226) — local recipe and activity allowlist.
 29. <a id="source-29"></a> [Registered box operations](../../cmd/yoloctl/controller_internal.go#L103-L111) — inventory, exec and attach.
 30. <a id="source-30"></a> [Antigravity launcher](../../helpers/agy-launch/src/main.rs#L65-L97) — native-account discovery link and its rename.
-31. <a id="source-31"></a> [Antigravity image recipe](../../internal/features/agy.go#L5-L12) — links the mounted launcher.
+31. <a id="source-31"></a> [Antigravity image recipe](../../internal/features/agy.go#L5-L13) — links the mounted launcher.
 32. <a id="source-32"></a> [Exec view authorization](../../cmd/yoloctl/exec_view.go#L65) — `checkExecTarget` under the native lock for discovery, completion and subscription.

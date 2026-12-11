@@ -92,13 +92,13 @@ the system-disk cache. [23](#source-23)
 2. <a id="source-2"></a> [cache.go](../../internal/agentbox/cache.go#L1) — cache option assembly, overlap and retained-bind checks.
 3. <a id="source-3"></a> [openshell_create_linux.go](../../internal/agentbox/openshell_create_linux.go#L1) — native creation adds the cache bind after image/storage qualification.
 4. <a id="source-4"></a> [live.go](../../internal/agentbox/live.go#L1) — `LiveInspector` separates cache mounts, `Create` shares cache assembly.
-5. <a id="source-5"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L720-L722) — `Config.Validate` rejects overlapping declarations.
-6. <a id="source-6"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L2453-L2455) — existing-container start prepares the retained cache.
+5. <a id="source-5"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L728-L730) — `Config.Validate` rejects overlapping declarations.
+6. <a id="source-6"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L2462-L2464) — existing-container start prepares the retained cache.
 7. <a id="source-7"></a> [agentbox_destroy.go](../../cmd/yoloctl/agentbox_destroy.go#L1) — explicit destroy cache cleanup before declaration removal.
 8. <a id="source-8"></a> [cache_test.go](../../internal/boxcache/cache_test.go#L1) — filesystem retention, ownership, links and exact removal.
 9. <a id="source-9"></a> [cache_test.go](../../internal/agentbox/cache_test.go#L1) — mount assembly, overlap, policy and drift controls.
 
-10. <a id="source-10"></a> [boxstate.go](../../internal/boxstate/boxstate.go#L530) — narrow cache conflict validation in `declaredBoxes`.
+10. <a id="source-10"></a> [boxstate.go](../../internal/boxstate/boxstate.go#L533) — narrow cache conflict validation in `declaredBoxes`.
 11. <a id="source-11"></a> [cache_preflight_test.go](../../cmd/yoloctl/cache_preflight_test.go#L1) — persisted recreate entry, managed pre-teardown and common runtime-preparation controls.
 
 12. <a id="source-12"></a> [clear.go](../../internal/boxcache/clear.go#L1) — owned leaf clear, footprint measurement, cancellable traversal and private recreation.

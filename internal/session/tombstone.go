@@ -21,6 +21,17 @@ type Tombstone struct {
 	LaunchToken string `yaml:"launch_token,omitempty"`
 }
 
+// ModelSelection records the inputs sent for one launch and their source.
+// An agent report can later describe a different effective pair.
+type ModelSelection struct {
+	Model    string `yaml:"model,omitempty" json:"model,omitempty"`
+	Effort   string `yaml:"effort,omitempty" json:"effort,omitempty"`
+	Provider string `yaml:"provider,omitempty" json:"provider,omitempty"`
+	Source   string `yaml:"source,omitempty" json:"source,omitempty"`
+	Version  string `yaml:"version,omitempty" json:"version,omitempty"`
+	Reason   string `yaml:"reason,omitempty" json:"reason,omitempty"`
+}
+
 // Marker records that an agent session was started and may still be
 // running. Written by the holder at startup, removed when the agent
 // exits through the holder. See MarkerPath for how its presence is
@@ -32,7 +43,10 @@ type Marker struct {
 	// launch (UnitSpec.LaunchToken). It binds the holder to one conversation
 	// reservation; it is not a secret and grants nothing. Empty for holders
 	// started without one, including every older build's.
-	LaunchToken string `yaml:"launch_token,omitempty"`
+	LaunchToken    string          `yaml:"launch_token,omitempty"`
+	ModelSelection *ModelSelection `yaml:"model_selection,omitempty"`
+	// ModelStatsSession matches the opaque session in this holder's stats.
+	ModelStatsSession string `yaml:"model_stats_session,omitempty"`
 }
 
 // Identity names one holder incarnation: its PID and start time, which every

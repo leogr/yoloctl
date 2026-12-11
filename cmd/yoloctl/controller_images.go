@@ -310,36 +310,36 @@ func (s *imageWarmState) prepareImages(ctx context.Context, p agentboximage.Prep
 	s.entries[p.DesiredRef] = warmImage{context: p, pin: result.Pin}
 	return nil
 }
-func (s *imageWarmState) consume(ctx context.Context, p agentboximage.PreparedContext) (string, bool, error) {
+func (s *imageWarmState) consume(ctx context.Context, p agentboximage.PreparedContext) (agentboximage.RuntimeImage, bool, error) {
 	entry, ok := s.entries[p.DesiredRef]
 	if !ok {
 		if nativeCreationImagePreparation(ctx) {
-			return "", true, errors.New("native image consumption lacks its retained preparation")
+			return agentboximage.RuntimeImage{}, true, errors.New("native image consumption lacks its retained preparation")
 		}
-		return "", false, nil
+		return agentboximage.RuntimeImage{}, false, nil
 	}
 	if entry.local != nil {
 		if !sameContext(entry.context, p) {
-			return "", true, errors.New("local image recipe changed before consumption")
+			return agentboximage.RuntimeImage{}, true, errors.New("local image recipe changed before consumption")
 		}
 		if err := s.validateNativeLocalImage(ctx, entry); err != nil {
-			return "", true, err
+			return agentboximage.RuntimeImage{}, true, err
 		}
-		return entry.pin.Digest, true, nil
+		return agentboximage.RuntimeImage{Reference: entry.pin.Digest, Models: entry.pin.Models}, true, nil
 	}
 	// Force is consumed once; Create must never build a second refresh.
 	compare := p
 	compare.Recipe.Force = entry.context.Recipe.Force
 	compare.Recipe.NoCache = entry.context.Recipe.NoCache
 	if !sameContext(entry.context, compare) {
-		return "", true, errors.New("prepared image recipe changed before consumption")
+		return agentboximage.RuntimeImage{}, true, errors.New("prepared image recipe changed before consumption")
 	}
 	if err := s.publishPrepared(ctx, p, entry); err != nil {
-		return "", true, err
+		return agentboximage.RuntimeImage{}, true, err
 	}
 	// nerdctl v2.4.2 resolves a bare OCI target digest through its image
 	// walker. A name@digest needs a separate alias, deliberately not exported.
-	return entry.pin.Digest, true, nil
+	return agentboximage.RuntimeImage{Reference: entry.pin.Digest, Models: entry.pin.Models}, true, nil
 }
 func runPreparedControllerWorker(ctx context.Context, work controller.WorkerInput, state *imageWarmState, execute func(context.Context, controller.WorkerInput) error) error {
 	// The inherited view belongs to the whole request. A preparation miss

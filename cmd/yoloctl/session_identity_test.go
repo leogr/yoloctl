@@ -114,8 +114,8 @@ func (f *identityFixture) begin(cfg *agentbox.Config) *trackedLaunch {
 
 // start is the fake holder launch: it records argv, captures the record as
 // StartHolderUnit would find it, and writes this launch's marker.
-func (f *identityFixture) start(name string) func([]string, string) error {
-	return func(argv []string, token string) error {
+func (f *identityFixture) start(name string) func([]string, string, *session.ModelSelection) error {
+	return func(argv []string, token string, selection *session.ModelSelection) error {
 		f.starts = append(f.starts, argv)
 		rec, _, err := agentsession.Load("work", name)
 		if err != nil {
@@ -126,7 +126,7 @@ func (f *identityFixture) start(name string) func([]string, string) error {
 			return f.startErr
 		}
 		f.unit[name] = true
-		f.marker[name] = session.Marker{StartedAt: time.Unix(100, 0), HolderPID: 7, LaunchToken: token}
+		f.marker[name] = session.Marker{StartedAt: time.Unix(100, 0), HolderPID: 7, LaunchToken: token, ModelSelection: selection}
 		return nil
 	}
 }

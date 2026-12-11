@@ -115,7 +115,7 @@ the yoloctl skill paths. [20](#source-20)
 
 ## Sources
 
-1. <a id="source-1"></a> [CLI options](../../cmd/yoloctl/agentbox.go#L1219-L1220) — create/copy flags.
+1. <a id="source-1"></a> [CLI options](../../cmd/yoloctl/agentbox.go#L1221-L1222) — create/copy flags.
 2. <a id="source-2"></a> [Plan](../../internal/ocifeature/plan.go#L75) — `Definition`, `Compatible`, `RuntimeRequests`, `Values`, `ApplyOptions`, `Resolve`, `Dockerfile`.
 3. <a id="source-3"></a> [Persistence](../../internal/agentbox/oci_features.go#L16) — `ResolveFeatures`, `FeaturePlan`.
 4. <a id="source-4"></a> [Registry](../../internal/ocifeature/registry.go#L85) — `Parse`, `get`, `Resolve`, `Files`, `unpack`.
@@ -124,10 +124,10 @@ the yoloctl skill paths. [20](#source-20)
 7. <a id="source-7"></a> [Advisory cache](../../internal/ocifeature/completion.go#L30) — `remember`, `MetadataForCompletion`, `CachedReferences`.
 8. <a id="source-8"></a> [Resolver tests](../../internal/ocifeature/oci_test.go#L66) — registry, archive, options and dependencies.
 9. <a id="source-9"></a> [Declaration tests](../../internal/agentbox/oci_features_test.go#L10) — persisted pins and option drift.
-10. <a id="source-10"></a> [Set options](../../cmd/yoloctl/agentbox_reconcile.go#L874-L883) — replacement and option updates.
+10. <a id="source-10"></a> [Set options](../../cmd/yoloctl/agentbox_reconcile.go#L896-L905) — replacement and option updates.
 11. <a id="source-11"></a> [Manual builds](../../cmd/yoloctl/image.go#L361-L418) — Feature-aware build context.
 12. <a id="source-12"></a> [Image composition](../../internal/agentboximage/composed.go#L45) — recipe identity and archive context.
-13. <a id="source-13"></a> [OCI lookup](../../internal/features/features.go#L295) — no implicit capability requirements.
+13. <a id="source-13"></a> [OCI lookup](../../internal/features/features.go#L296) — no implicit capability requirements.
 14. <a id="source-14"></a> [Cobra registration](../../cmd/yoloctl/completion.go#L284) — feature and option completion.
 15. <a id="source-15"></a> [Completion tests](../../cmd/yoloctl/completion_features_test.go#L14) — CLI routes and metadata values.
 16. <a id="source-16"></a> [Runtime notice](../../cmd/yoloctl/feature_runtime_notice.go#L14) — `noticeIgnoredRuntime`; tests `internal/ocifeature/runtime_test.go`, `cmd/yoloctl/feature_runtime_notice_test.go`.

@@ -8,7 +8,10 @@ import (
 	"strings"
 )
 
-const AgyBinary = "/home/sandbox/.local/share/yoloctl/agy/agy"
+const (
+	AgyBinary       = "/home/sandbox/.local/share/yoloctl/agy/agy"
+	AgyVersionLabel = "io.yoloctl.agent.agy-installed-version"
+)
 
 // Release identifies a reviewed distribution with an architecture-specific
 // JSON manifest containing version, url and sha512. Custom profiles may select

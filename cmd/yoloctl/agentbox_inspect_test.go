@@ -9,14 +9,51 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentnpm"
+	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/boxendpoint"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 )
 
 const inspectSecretLiteral = "topsecret-literal-value"
+
+func TestInspectCodexCatalogUsesTheContainerImage(t *testing.T) {
+	const platform = "linux/amd64"
+	registry := modelcatalog.Registry{Root: t.TempDir()}
+	first := "sha256:" + strings.Repeat("a", 64)
+	second := "sha256:" + strings.Repeat("b", 64)
+	table, err := modelcatalog.NormalizeCodex([]byte(`{"models":[{"slug":"gpt-6.2-sol","visibility":"list"}]}`), "0.175.0", platform)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Save(first, platform, modelcatalog.ImageModels{CodexVersion: table.Version, Codex: table}); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Save(second, platform, modelcatalog.ImageModels{CodexVersion: "0.176.0"}); err != nil {
+		t.Fatal(err)
+	}
+
+	runtime := &inspectRuntime{Image: "local/codex:current", imageDigest: first}
+	models, reason := inspectCodexImageModels(runtime, boxstate.RuntimeRunning, registry, platform, "coder", "work")
+	if models == nil || models.CodexVersion != "0.175.0" || !models.CodexCatalog || reason != "" {
+		t.Fatalf("retained container: %+v, %q", models, reason)
+	}
+	// A replacement can keep the desired tag while gaining a different
+	// actual image and installed version, including a missing catalog.
+	runtime.imageDigest = second
+	models, reason = inspectCodexImageModels(runtime, boxstate.RuntimeRunning, registry, platform, "coder", "work")
+	if models == nil || models.CodexVersion != "0.176.0" || models.CodexCatalog || !strings.Contains(reason, "yoloctl box reconcile coder --space work --rebuild") {
+		t.Fatalf("replacement container: %+v, %q", models, reason)
+	}
+	models, reason = inspectCodexImageModels(nil, boxstate.RuntimeMissing, registry, platform, "coder", "work")
+	if models != nil || !strings.Contains(reason, "build a composed image") {
+		t.Fatalf("missing container: %+v, %q", models, reason)
+	}
+}
 
 func inspectTestConfig() *agentbox.Config {
 	return &agentbox.Config{
@@ -473,5 +510,54 @@ func TestInspectPolicyNeedsObservedContainerOrKnownAbsence(t *testing.T) {
 				t.Fatalf("program grant present=%v for %s", got, tc.name)
 			}
 		})
+	}
+}
+
+func TestInspectCodexShowsTheRepairForMissingCatalogOrDefaults(t *testing.T) {
+	registry := modelcatalog.Registry{Root: t.TempDir()}
+	const platform = "linux/amd64"
+	const command = "yoloctl box reconcile coder --space work --rebuild"
+	rt := &inspectRuntime{imageDigest: "sha256:" + strings.Repeat("a", 64), containerID: "existing", codexProjection: true}
+	cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "codex", Model: "sol"}
+	selection, reason := inspectCodexImageModels(rt, boxstate.RuntimeRunning, registry, platform, cfg.Name, cfg.Space)
+	explicit := *cfg
+	explicit.DataMounts = boxdata.Declarations{agentnpm.CodexDataFolder: boxdata.ReadOnly}
+	for _, test := range []struct {
+		name      string
+		defaults  *inspectCodexDefaults
+		image     *modelcatalog.ImageSelection
+		imageNote string
+		want      string
+	}{
+		{
+			name: "prepared image without a catalog", defaults: &inspectCodexDefaults{Reason: "the installed Codex catalog is unavailable"},
+			image: selection, imageNote: reason, want: "Catalog: run " + command,
+		},
+		{
+			name: "active projection without a receipt", defaults: inspectCodexProjection(cfg, rt),
+			image: &modelcatalog.ImageSelection{CodexCatalog: true}, want: "Defaults: could not verify Codex defaults for this container; run " + command,
+		},
+		{
+			name: "same-mode owner change with the old projection running", defaults: inspectCodexProjection(&explicit, rt),
+			want: "Run yoloctl box recreate coder --space work to apply the saved mounts.",
+		},
+		{
+			name: "retained file blocks a new projection", defaults: inspectCodexProjection(cfg, &inspectRuntime{codexProjectionOccupied: true}),
+			want: "Recreate with data_mounts.model-resolution set to rw so you can move /var/lib/yoloctl/box-data/model-resolution/requirements.toml aside",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var out bytes.Buffer
+			err := writeInspectHuman(&out, inspectReport{ModelResolution: &inspectModelResolution{
+				RequestedModel: cfg.Model, Image: test.image, ImageReason: test.imageNote, CodexDefaults: test.defaults,
+			}})
+			if err != nil || !strings.Contains(out.String(), test.want) || strings.Contains(out.String(), "agent update") {
+				t.Fatalf("inspect did not show a usable repair: %v\n%s", err, out.String())
+			}
+		})
+	}
+	_, err := verifiedCodexProjection(cfg, rt.imageDigest, rt.containerID)
+	if !errors.Is(err, errCodexProjectionUnavailable) || !strings.Contains(err.Error(), command) {
+		t.Fatalf("update did not refuse missing projection with the same remedy: %v", err)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/openshell"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 )
@@ -67,8 +68,8 @@ func (a LiveApplier) preflightQualifiedNativeCreation(ctx context.Context, c *Co
 	return err
 }
 
-func (a LiveApplier) createQualifiedNativeContainer(ctx context.Context, c *Config, image string, policy []byte) error {
-	if err := a.preflightQualifiedNativeCreation(ctx, c, image, policy); err != nil {
+func (a LiveApplier) createQualifiedNativeContainer(ctx context.Context, c *Config, image agentboximage.RuntimeImage, policy []byte) error {
+	if err := a.preflightQualifiedNativeCreation(ctx, c, image.Reference, policy); err != nil {
 		return err
 	}
 	return a.createNativeContainer(ctx, c, image, policy, a.nativeCreation.release, a.nativeCreation.rego)
