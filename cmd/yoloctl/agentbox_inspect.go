@@ -365,7 +365,8 @@ type inspectProfile struct {
 	NativeRelease        string            `json:"native_release,omitempty"`
 	StateContainerPath   string            `json:"state_container_path,omitempty"`
 	StateArchiveExcludes []string          `json:"state_archive_excludes,omitempty"`
-	LaunchEnv            map[string]string `json:"launch_env,omitempty"`
+	RequiredEnv          map[string]string `json:"required_env,omitempty"`
+	Env                  map[string]string `json:"env,omitempty"`
 	RequiresFeatures     []string          `json:"requires_features,omitempty"`
 	AuthConfigured       bool              `json:"auth_configured"`
 }
@@ -628,7 +629,8 @@ func buildInspectProfile(cfg *agentbox.Config) (*inspectProfile, string) {
 		NativeRelease:        p.NativeRelease,
 		StateContainerPath:   p.StateContainerPath,
 		StateArchiveExcludes: p.StateArchiveExcludes,
-		LaunchEnv:            p.LaunchEnv,
+		RequiredEnv:          p.RequiredEnv,
+		Env:                  p.Env,
 		RequiresFeatures:     p.RequiresFeatures,
 	}
 	if p.Auth != nil {
@@ -1020,8 +1022,11 @@ func writeInspectProfile(w io.Writer, p *inspectProfile) {
 	if p.StateContainerPath != "" {
 		_, _ = fmt.Fprintf(w, "  State path:   %s\n", p.StateContainerPath)
 	}
-	for _, k := range sortedStringKeys(p.LaunchEnv) {
-		_, _ = fmt.Fprintf(w, "  Launch env:   %s=%s\n", k, p.LaunchEnv[k])
+	for _, k := range sortedStringKeys(p.RequiredEnv) {
+		_, _ = fmt.Fprintf(w, "  Required env: %s=%s\n", k, p.RequiredEnv[k])
+	}
+	for _, k := range sortedStringKeys(p.Env) {
+		_, _ = fmt.Fprintf(w, "  Default env:  %s=%s\n", k, p.Env[k])
 	}
 	if p.AuthConfigured {
 		_, _ = fmt.Fprintf(w, "  Auth:         configured\n")

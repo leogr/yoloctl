@@ -83,9 +83,9 @@ action for a different box. [22](#source-22) [23](#source-23) [24](#source-24)
 
 1. <a id="source-1"></a> [Events and strict declaration types](../../internal/trigger/trigger.go#L15).
 2. <a id="source-2"></a> [Catalog and save-time action validation](../../cmd/yoloctl/triggers.go#L62).
-3. <a id="source-3"></a> [Template overrides](../../cmd/yoloctl/box_template.go#L214).
+3. <a id="source-3"></a> [Template overrides](../../cmd/yoloctl/box_template.go#L215).
 4. <a id="source-4"></a> [Declaration-only set](../../cmd/yoloctl/agentbox_reconcile.go#L737-L762).
-5. <a id="source-5"></a> [Box inspect manifest](../../cmd/yoloctl/agentbox_inspect.go#L604-L610).
+5. <a id="source-5"></a> [Box inspect manifest](../../cmd/yoloctl/agentbox_inspect.go#L605-L611).
 6. <a id="source-6"></a> [Declaration identity](../../internal/agentbox/identity.go#L26-L45).
 7. <a id="source-7"></a> [Recipe and screen snapshots](../../internal/recipe/snapshot.go#L29).
 8. <a id="source-8"></a> [Private invocation and snapshot](../../cmd/yoloctl/trigger_dispatch_linux.go#L76).

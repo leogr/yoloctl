@@ -91,5 +91,5 @@ the controller. [26](#source-26)
 22. <a id="source-22"></a> [Settings save and stale projection retirement](../../internal/agentbox/codex_projection.go#L282-L302).
 23. <a id="source-23"></a> [Native projection file ownership](../../internal/agentbox/codex_projection.go#L125-L178) — declaration identity and digests for complete generated files.
 24. <a id="source-24"></a> [Source ownership for archive](../../internal/agentbox/codex_projection.go#L98-L111) — checks the source declaration and the retained file before omission.
-25. <a id="source-25"></a> [Inspect manifest JSON](../../cmd/yoloctl/agentbox_inspect.go#L604-L610).
+25. <a id="source-25"></a> [Inspect manifest JSON](../../cmd/yoloctl/agentbox_inspect.go#L605-L611).
 26. <a id="source-26"></a> [Native projection regression](../../internal/agentbox/data_mounts_test.go#L96-L111) — legacy resolution keeps only explicit leaves.

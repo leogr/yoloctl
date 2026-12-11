@@ -89,7 +89,7 @@ No live VM measurement is established by them. [16](#source-16)
 10. <a id="source-10"></a> [Collector](../../cmd/yoloctl/space_storage_data_linux.go#L402-L554) — `sortDataLeaves`; `collectDataStorage` at L421: claims, budget, remainder.
 11. <a id="source-11"></a> [Reply](../../cmd/yoloctl/space_storage_data_linux.go#L74-L80) — `runDataStorageView` returns `ctx.Err()`.
 12. <a id="source-12"></a> [Report](../../cmd/yoloctl/space_storage_data.go#L24-L52) — JSON fields and labels; text in `writeDataStorage` at L73–L140.
-13. <a id="source-13"></a> [Popup](../../internal/tui/spaceview/popup.go#L357-L370) — `openDisk` command and decode.
+13. <a id="source-13"></a> [Popup](../../internal/tui/spaceview/popup.go#L359-L372) — `openDisk` command and decode.
 14. <a id="source-14"></a> [Rows](../../internal/tui/spaceview/disk_usage.go#L14-L159) — `dataFillLines`, `binaryBytes`.
 15. <a id="source-15"></a> [Composition](../../internal/tui/spaceview/disk_accounts.go#L21-L40) — `diskLines` order.
 16. <a id="source-16"></a> [Collector tests](../../cmd/yoloctl/space_storage_data_linux_test.go#L88-L565) — fixture disk, boundaries, partial listings, mounts, shares and cancellation.

@@ -50,7 +50,7 @@ metrics sample alone leaves them unavailable. [3](#source-3)
 ## Sources
 
 1. <a id="source-1"></a> [Account chip](../../internal/tui/spaceview/layout.go#L640-L672) — `summaryChips` routes to `tDisk`.
-2. <a id="source-2"></a> [Popup setup](../../internal/tui/spaceview/popup.go#L357-L370) — `openDisk`, reached through `tDisk` at L178–L179. `builder.popup` redraws the local content at L1050–L1051.
+2. <a id="source-2"></a> [Popup setup](../../internal/tui/spaceview/popup.go#L359-L372) — `openDisk`, reached through `tDisk` at L179–L180. `builder.popup` redraws the local content at L1052–L1053.
 3. <a id="source-3"></a> [Disk and account rows](../../internal/tui/spaceview/disk_accounts.go#L11-L162) — width, layout, attribution and errors.
 4. <a id="source-4"></a> [Shared plan readings](plan-sharing.md) — telemetry fold and formatting.
 5. <a id="source-5"></a> [Width regressions](../../internal/tui/spaceview/disk_plan_test.go#L46-L230) — narrow and wide renders, scroll, redraw, inventory errors and wrapped names.
@@ -59,8 +59,8 @@ metrics sample alone leaves them unavailable. [3](#source-3)
 8. <a id="source-8"></a> [Inventory freshness](../../internal/tui/spaceview/model.go#L428-L454) — connection changes and inventory admission.
 9. <a id="source-9"></a> [Usage tests](../../internal/tui/spaceview/usage_test.go#L1) — routing, rendered layouts, provider units and labels, missing and unavailable readings, and reconnect.
 10. <a id="source-10"></a> [Compact body](../../internal/tui/spaceview/layout.go#L1513) — clickable Usage fallback.
-11. <a id="source-11"></a> [Popup header](../../internal/tui/spaceview/popup.go#L1078-L1097) — title, remaining width and close target.
+11. <a id="source-11"></a> [Popup header](../../internal/tui/spaceview/popup.go#L1080-L1099) — title, remaining width and close target.
 12. <a id="source-12"></a> [Profile presentation](../../internal/agentprofile/usage.go#L5-L46) — optional wording and local catalog snapshot.
-13. <a id="source-13"></a> [Claude wording](../../internal/agentprofile/builtin/claude.yaml#L177) — reset timestamps and eligibility.
-14. <a id="source-14"></a> [Codex wording](../../internal/agentprofile/builtin/codex.yaml#L132) — inline resets, credits and eligibility.
+13. <a id="source-13"></a> [Claude wording](../../internal/agentprofile/builtin/claude.yaml#L178) — reset timestamps and eligibility.
+14. <a id="source-14"></a> [Codex wording](../../internal/agentprofile/builtin/codex.yaml#L134) — inline resets, credits and eligibility.
 15. <a id="source-15"></a> [Antigravity wording](../../internal/agentprofile/builtin/agy.yaml#L63-L73) — quota, countdown and eligibility.

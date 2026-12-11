@@ -834,7 +834,7 @@ func sessionHostWorkdir(w agentbox.Workdir) string {
 
 // resolveSessionArgv rebuilds the persisted session command line: for a real
 // agent, the profile command + the profile's DefaultArgs + the box's
-// AgentExtraArgs, with the profile's launch_env prefix applied (so claude's
+// AgentExtraArgs, with the profile's required_env prefix applied (so claude's
 // ~/.claude.json relocation also holds on recreate/attach, not just on the
 // initial run). A generic-shell box (agent none) revives yoloctl's built-in
 // login shell unless SessionCommand supplies explicit argv. A box originally
@@ -847,9 +847,9 @@ func resolveSessionArgv(ctx context.Context, cfg *agentbox.Config) ([]string, *s
 func resolveSessionArgvWithPiBinding(ctx context.Context, cfg *agentbox.Config, piBinding string) ([]string, *session.ModelSelection, error) {
 	if !cfg.HasAgent() {
 		if len(cfg.SessionCommand) > 0 {
-			return applyLaunchEnv(nil, append([]string(nil), cfg.SessionCommand...)), nil, nil
+			return applyRequiredEnv(nil, append([]string(nil), cfg.SessionCommand...)), nil, nil
 		}
-		return applyLaunchEnv(nil, genericShellArgv()), nil, nil
+		return applyRequiredEnv(nil, genericShellArgv()), nil, nil
 	}
 	profile, err := lookupBoxAgentProfile(cfg.Agent)
 	if err != nil {
@@ -865,7 +865,7 @@ func resolveSessionArgvWithPiBinding(ctx context.Context, cfg *agentbox.Config, 
 	if piBinding != "" {
 		argv = piRecipeArgv(argv, piBinding)
 	}
-	return applyLaunchEnv(openCodeLaunchProfile(profile, cfg, false, ""), argv, unset...), selection, nil
+	return openCodeLaunchArgv(profile, cfg, false, "", argv, unset...), selection, nil
 }
 
 // sessionHolderTuning reads tui.yaml for a new holder: the replay-ring
@@ -1149,6 +1149,9 @@ func sessionStartModeOf(ctx context.Context, c *container.Client, name string) (
 	var programs agentbox.HostPrograms
 	if run.Valid() {
 		programs = agentbox.HostProgramsReady(d)
+	}
+	if support.RuntimeNeedsRecreate {
+		warnStartModeOnce(ctx, agentbox.RecreateWarningFor(name, damagedProgramSetFn(c.Env())))
 	}
 	switch {
 	case support.NeedsRecreate:

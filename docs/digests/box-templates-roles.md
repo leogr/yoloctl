@@ -1,6 +1,6 @@
 # Box templates and roles
 
-Verification: `53018e0698203de9fb5e4bb099bf75be1d2acc01` and accompanying built-in templates.
+Verification: `53018e0698203de9fb5e4bb099bf75be1d2acc01` and accompanying built-in templates. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
 
 [FACT] The executable reads the six built-ins from the embedded team skill.
 `box template list` and `box template ls` show their bare names. The host library
@@ -29,7 +29,8 @@ warning names both entries. Identical mappings merge once. Distinct published
 listeners can share the same box port and protocol. A variant startup command
 replaces the template command with a warning. A field in `replace` drops the
 template value before merging and suppresses its warning. Explicit creation flags win over the
-selected settings. Templates have no `read_only` field.
+selected settings. Each `--env KEY=VALUE` sets one entry in the materialized
+declaration and keeps other selected env keys. Templates have no `read_only` field.
 [4](#source-4) [5](#source-5)
 
 [FACT] A saved template can name a recipe or a command action. An explicit `--triggers` list replaces the template's trigger list.
@@ -88,7 +89,7 @@ Preview shows the requested values and their origins. An empty `--model=` or
 2. <a id="source-2"></a> [Catalog publication](../../internal/boxtemplate/publish.go#L19).
 3. <a id="source-3"></a> [Dependencies](../../internal/boxtemplate/catalog.go#L225).
 4. <a id="source-4"></a> [Manifest and merge](../../internal/boxtemplate/variants.go#L24).
-5. <a id="source-5"></a> [Selection, flags, preview and digest](../../cmd/yoloctl/box_template.go#L122).
+5. <a id="source-5"></a> [Selection, flags, preview and digest](../../cmd/yoloctl/box_template.go#L123).
 6. <a id="source-6"></a> [Variant completion](../../cmd/yoloctl/box_template_catalog.go#L128).
 7. <a id="source-7"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L2027).
 8. <a id="source-8"></a> [Confirmation and Team role view](../../cmd/yoloctl/chat_manage.go#L211).
@@ -100,9 +101,9 @@ Preview shows the requested values and their origins. An empty `--model=` or
 14. <a id="source-14"></a> [Old projection cleanup](../../internal/managedchat/archive_member.go#L85) — `RemoveLegacyRoleProjections`.
 15. <a id="source-15"></a> [Per-box prompt writer](../../cmd/yoloctl/box_prompt.go#L30-L103) — role path and startup publication.
 16. <a id="source-16"></a> [Legacy mount retirement](../../internal/agentbox/skills.go#L93-L125) — verified legacy prompt cleanup.
-17. <a id="source-17"></a> [Effective trigger settings](../../cmd/yoloctl/box_template.go#L268) — template selection and CLI override.
-18. <a id="source-18"></a> [Template model and effort requests](../../cmd/yoloctl/box_template.go#L214-L227).
-19. <a id="source-19"></a> [Requested values and origins in preview](../../cmd/yoloctl/box_template.go#L414-L437).
+17. <a id="source-17"></a> [Effective trigger settings](../../cmd/yoloctl/box_template.go#L269) — template selection and CLI override.
+18. <a id="source-18"></a> [Template model and effort requests](../../cmd/yoloctl/box_template.go#L215-L228).
+19. <a id="source-19"></a> [Requested values and origins in preview](../../cmd/yoloctl/box_template.go#L420-L443).
 20. <a id="source-20"></a> [Embedded skill assets](../../assets/embed.go#L21-L24) — one source for the shipped catalog and skill publication.
 21. <a id="source-21"></a> [Manager template](../../assets/team/yolo-team/templates/manager/manifest.yaml#L1-L12) — the common settings, explicit operator feature and ordered model choices.
 22. <a id="source-22"></a> [Architect template](../../assets/team/yolo-team/templates/architect/manifest.yaml#L1-L22) — PTY allocation and named variants.

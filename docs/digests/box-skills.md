@@ -141,7 +141,7 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 25. <a id="source-25"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L7-L9).
 26. <a id="source-26"></a> [OpenCode profile](../../internal/agentprofile/builtin/opencode.yaml#L1-L5).
 27. <a id="source-27"></a> [agy profile](../../internal/agentprofile/builtin/agy.yaml#L1-L4).
-28. <a id="source-28"></a> [Pi profile](../../internal/agentprofile/builtin/pi.yaml#L1-L26).
+28. <a id="source-28"></a> [Pi profile](../../internal/agentprofile/builtin/pi.yaml#L1-L27).
 29. <a id="source-29"></a> [Profile selection and opt-out](../../cmd/yoloctl/agent_prompt.go#L10-L28).
 30. <a id="source-30"></a> [Embedded template reader](../../internal/boxtemplate/catalog.go#L80-L115) — one team asset for catalog lookup and publication.
 31. <a id="source-31"></a> [Board tool link](../../internal/features/team_skill.go#L26-L28) — the team skill feature links `yolo-team` from the mounted program set.

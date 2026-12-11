@@ -16,7 +16,7 @@ requires_features:
   - github
   - yolo.agent.observe-agy
   - yolo.agent.pty-agy
-launch_env:
+required_env:
   # This must be "true", not "1" (verified with release 1.2.17).
   AGY_CLI_DISABLE_AUTO_UPDATE: "true"
 auth:

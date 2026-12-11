@@ -106,8 +106,8 @@ session:
 # config dir ($CLAUDE_CONFIG_DIR/.claude.json) instead of $HOME/.claude.json,
 # pulling it into the mount. {{state_dir}} expands to state_container_path.
 # Delivered as a launch-command env prefix (the sandbox SSH session strips
-# `nerdctl -e` env); non-secret path only (applyLaunchEnv).
-launch_env:
+# `nerdctl -e` env); non-secret path only (applyRequiredEnv).
+required_env:
   CLAUDE_CONFIG_DIR: "{{state_dir}}"
   # Keep the complete Anthropic SDK profile tree inside the existing leaf.
   ANTHROPIC_CONFIG_DIR: "{{state_dir}}/anthropic"
@@ -126,6 +126,7 @@ launch_env:
   # update path. Disabling the in-box updater silences the
   # doomed attempts without widening default egress.
   DISABLE_AUTOUPDATER: "1"
+env:
   # DISABLE_AUTOUPDATER alone would also turn off marketplace/plugin
   # auto-updates, which yoloctl does NOT replace (it only owns CLI updates).
   # keep plugin auto-updates running while the CLI updater stays off:

@@ -21,6 +21,15 @@ func BoxLauncher(ctx context.Context, client *container.Client, name string, det
 	if details == nil {
 		return LauncherSupport{}, errors.New("launcher: no container details")
 	}
+	support, err := launcherSupport(ctx, client, name, details)
+	if err != nil {
+		return LauncherSupport{}, err
+	}
+	support.RuntimeNeedsRecreate = !support.LegacyRuntime && CreatedBeforeRuntimeRevision(details, client.Env(), name)
+	return support, nil
+}
+
+func launcherSupport(ctx context.Context, client *container.Client, name string, details *container.Details) (LauncherSupport, error) {
 	ev := ClassifyRuntime(details)
 	switch {
 	case ev.Mode == RuntimeModePrivileged:

@@ -60,6 +60,10 @@ const (
 	// otherwise. It is a record, not evidence: ClassifyRuntime also requires
 	// the runtime's privileged setting, PID 1 argv and endpoint bind.
 	LabelRuntimeMode = "yoloctl.runtime_mode"
+	// LabelRuntimeRevision records the create-time workload contract, shared
+	// by confined and privileged boxes. Restart does not change it.
+	LabelRuntimeRevision = "yoloctl.runtime_revision"
+	runtimeRevision      = "1"
 	// LabelLauncher records the privileged endpoint's protocol identity
 	// (boxendpoint.Launcher) at creation; a different value is drift.
 	LabelLauncher = "yoloctl.launcher"

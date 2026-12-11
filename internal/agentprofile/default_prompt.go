@@ -12,7 +12,7 @@ import (
 )
 
 // DefaultPromptSpec supplies a mounted path through argv, an environment
-// variable, or a JSON list in an existing non-secret launch_env setting.
+// variable, or a JSON list in an existing non-secret required_env setting.
 type DefaultPromptSpec struct {
 	Args        []string `yaml:"args,omitempty"`
 	Env         string   `yaml:"env,omitempty"`
@@ -49,20 +49,20 @@ func (p *Profile) WithDefaultPrompt(box string) (*Profile, error) {
 		if !ValidEnvName(spec.Env) {
 			return nil, fmt.Errorf("env %q is not a valid environment variable name", spec.Env)
 		}
-		out.LaunchEnv = maps.Clone(p.LaunchEnv)
-		if out.LaunchEnv == nil {
-			out.LaunchEnv = make(map[string]string)
+		out.RequiredEnv = maps.Clone(p.RequiredEnv)
+		if out.RequiredEnv == nil {
+			out.RequiredEnv = make(map[string]string)
 		}
-		out.LaunchEnv[spec.Env] = file
+		out.RequiredEnv[spec.Env] = file
 	case len(spec.Args) == 0 && spec.Env == "" && spec.JSONEnv != "" && spec.JSONListKey != "":
 		var data map[string]json.RawMessage
-		if err := json.Unmarshal([]byte(p.LaunchEnv[spec.JSONEnv]), &data); err != nil || data == nil {
-			return nil, fmt.Errorf("launch_env %s must contain a JSON object", spec.JSONEnv)
+		if err := json.Unmarshal([]byte(p.RequiredEnv[spec.JSONEnv]), &data); err != nil || data == nil {
+			return nil, fmt.Errorf("required_env %s must contain a JSON object", spec.JSONEnv)
 		}
 		var paths []string
 		if raw, ok := data[spec.JSONListKey]; ok {
 			if err := json.Unmarshal(raw, &paths); err != nil {
-				return nil, fmt.Errorf("launch_env %s key %s must be a JSON string list", spec.JSONEnv, spec.JSONListKey)
+				return nil, fmt.Errorf("required_env %s key %s must be a JSON string list", spec.JSONEnv, spec.JSONListKey)
 			}
 		}
 		if !slices.Contains(paths, file) {
@@ -73,8 +73,8 @@ func (p *Profile) WithDefaultPrompt(box string) (*Profile, error) {
 		if err != nil {
 			return nil, err
 		}
-		out.LaunchEnv = maps.Clone(p.LaunchEnv)
-		out.LaunchEnv[spec.JSONEnv] = string(settings)
+		out.RequiredEnv = maps.Clone(p.RequiredEnv)
+		out.RequiredEnv[spec.JSONEnv] = string(settings)
 	default:
 		return nil, errors.New("declare one of args, env, or json_env and json_list_key")
 	}

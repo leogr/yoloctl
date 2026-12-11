@@ -141,6 +141,6 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 27. <a id="source-27"></a> [Pinned AIRC store](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/src/store.rs#L93-L136) — transactional schema upgrades through 8 and newer-schema refusal.
 28. <a id="source-28"></a> [Managed client store](../../internal/features/airc.go#L12-L54) — `ManagedAIRCStateDir`, `aircLauncherScript`; its installation after the revision guard and the PATH entry at L115–L124.
 29. <a id="source-29"></a> [Store regressions](../../internal/features/airc_test.go#L220-L306) — launcher arguments and environments, installation and PATH order; cmd/yoloctl `chat_participation_airc_test.go` with the pinned client: one worker for the controller and OpenCode, receiver argv and environment, unchanged probe, JSONL and artifact calls.
-30. <a id="source-30"></a> [Fresh-session image guard](../../cmd/yoloctl/session_remedy.go#L284-L307) — `guardFreshSessionImage` refuses a new agent session when the image needs recreation; live-holder attach never calls it.
+30. <a id="source-30"></a> [Fresh-session image guard](../../cmd/yoloctl/session_remedy.go#L292-L315) — `guardFreshSessionImage` refuses a new agent session when the image needs recreation; live-holder attach never calls it.
 
 31. <a id="source-31"></a> [Mounted rc.3 reconnect fixture](../../cmd/yoloctl/chat_participation_airc_test.go#L479) — real AIRC client, server and image wrapper with box paths mapped to temporary directories.

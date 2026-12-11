@@ -561,6 +561,7 @@ func buildRunOptionsWithEnv(c *Config, runtimeImage string, endpoint *EndpointBi
 		return container.RunOptions{}, err
 	}
 	labels[resources.WorkloadLabel] = resources.WorkloadVersion
+	labels[LabelRuntimeRevision] = runtimeRevision
 	if desired, _, err := ResolvedImage(c); err != nil {
 		return container.RunOptions{}, err
 	} else {
@@ -588,10 +589,10 @@ func buildRunOptionsWithEnv(c *Config, runtimeImage string, endpoint *EndpointBi
 		opts.Mounts = withoutLegacyOpenShellBinds(opts.Mounts)
 		opts.Command = sandbox.PrivilegedEntrypointArgs(c.Workdir.ContainerPath())
 		opts.Mounts = append(opts.Mounts, container.Mount{Source: boxendpoint.BinaryDir, Destination: boxendpoint.BinaryDir, ReadOnly: true})
-		// The endpoint gives its children only a fixed base plus the account
-		// map; the declared Feature environment rides its own variable.
-		if features := privilegedFeatureEnvironment(c); len(features) > 0 {
-			raw, err := json.Marshal(features)
+		// The endpoint applies these non-secret literals below the
+		// separate account environment.
+		if literals := privilegedFeatureEnvironment(c); len(literals) > 0 {
+			raw, err := json.Marshal(literals)
 			if err != nil {
 				return container.RunOptions{}, err
 			}

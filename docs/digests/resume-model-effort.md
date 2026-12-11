@@ -86,10 +86,10 @@ reason and the original system requirements remain in effect.
 
 ## Sources
 
-1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L157-L218) — `SessionSpec`, `ResumeCarry`, `CarryArgs`; `validateSession`.
+1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L161-L223) — `SessionSpec`, `ResumeCarry`, `CarryArgs`; `validateSession`.
 2. <a id="source-2"></a> [Resume carry](../../internal/agentsession/policy.go#L213-L307) — `ArgvWithCarry`, `Carried`, `CarryArgs`, `plainModelID`, `modelLabel`; `ObservedValue.Session` set in apply.go `applyLine`; `trackedLaunch.launch` in cmd/yoloctl/session_identity.go; tests carry_test.go, statusline_identity_test.go and `TestResumeCarriesTheConversationsLastEffortAndModel`.
 3. <a id="source-3"></a> [policy.go](../../internal/agentsession/policy.go#L133-L208) — `Argv`, `withoutValueArgs`.
-4. <a id="source-4"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L85-L107) — the Codex block, `resume_omit_value_args`.
+4. <a id="source-4"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L87-L109) — the Codex block, `resume_omit_value_args`.
 5. <a id="source-5"></a> [Codex 0.170 resume configuration](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/tui/src/app/config_persistence.rs#L31-L55) — native restore and explicit overrides.
 6. <a id="source-6"></a> [Native selection](../../cmd/yoloctl/session_model.go#L16-L81) — `selectManagedModel` uses the built-in selection contract.
 7. <a id="source-7"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L835-L854) — `resolveSessionArgv`.

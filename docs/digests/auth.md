@@ -1,6 +1,6 @@
 # Account authentication and mutation safety
 
-Verification: `cae7f0d106ee85c3193168becc12a3ee8fdc25c6` and accompanying changes; re-read cited sources when changing behavior. Per-box mapping and launch paths verified on `7ebfb55569107f56773798c76f68c515e0cf609d` and accompanying changes. Source symbols re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`. Native auth and account-view waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes.
+Verification: `cae7f0d106ee85c3193168becc12a3ee8fdc25c6` and accompanying changes; re-read cited sources when changing behavior. Per-box mapping and launch paths verified on `7ebfb55569107f56773798c76f68c515e0cf609d` and accompanying changes. Source symbols re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`. Native auth and account-view waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
 
 [FACT] At creation, `userEnvironmentJSON` loads the selected account and
 projects nonempty values from the profile and the box's extra
@@ -10,9 +10,10 @@ environment entry. An unreadable or invalid account fails creation, even
 with no rules. [1](#source-1) [17](#source-17) [18](#source-18)
 
 [FACT] Extra rules require a real agent and account. Exact pairs coalesce.
-A target with a second source, a literal, a profile launch variable, or a
-reserved OpenShell or managed chat name is rejected before reading values.
-Account secrets retain precedence over Feature defaults. [1](#source-1)
+Validation refuses two sources for one target and reserved OpenShell or
+managed chat names. A present account value overrides any delivered literal
+for its target. A missing or empty value leaves the lower environment in
+place. [1](#source-1)
 [17](#source-17) [19](#source-19)
 
 [FACT] The built-in Claude adapter declares `ANTHROPIC_API_KEY`, a native
@@ -23,10 +24,11 @@ Storing `OPENAI_API_KEY` in an account alone therefore does not configure the
 shipped Codex adapter. Native credentials are written by the agent or imported
 once. [2](#source-2) [3](#source-3)
 
-[FACT] `launch_env` becomes a sorted `env K=V ...` command prefix. It carries
-nonsecret launch configuration across the sandbox SSH environment boundary.
-It is visible in process argv and is not the secret-delivery mechanism.
-[4](#source-4)
+[FACT] `required_env` supplies the managed agent's nonsecret command prefix
+after account injection. Its assignments appear in process argv. Custom
+profiles using the old `launch_env` key must rename it in the host catalog
+YAML before using the profile. Codex launches with `CODEX_HOME` pointing
+at its bound leaf. [4](#source-4) [15](#source-15) [20](#source-20)
 
 [FACT] Native import reads an explicit `--file` or the profile's preferred
 host filenames followed by its credential filename. It requires an existing
@@ -90,10 +92,10 @@ cancellation ends either request. [5](#source-5) [7](#source-7)
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/agentbox/secret_injection.go](../../internal/agentbox/secret_injection.go#L23-L164) — validation, snapshot and `userEnvironmentJSON`.
-2. <a id="source-2"></a> [internal/agentprofile/builtin/claude.yaml](../../internal/agentprofile/builtin/claude.yaml#L48-L126) — `launch_env`, `auth`, `secret_injection`.
-3. <a id="source-3"></a> [internal/agentprofile/builtin/codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L14) — `command`, `requires_features`, `auth` (line 121).
-4. <a id="source-4"></a> [cmd/yoloctl/launchenv.go](../../cmd/yoloctl/launchenv.go#L26-L52) — `applyLaunchEnv`.
+1. <a id="source-1"></a> [internal/agentbox/secret_injection.go](../../internal/agentbox/secret_injection.go#L23-L156) — validation, snapshot and `userEnvironmentJSON`.
+2. <a id="source-2"></a> [internal/agentprofile/builtin/claude.yaml](../../internal/agentprofile/builtin/claude.yaml#L110-L176) — native state and managed environment.
+3. <a id="source-3"></a> [internal/agentprofile/builtin/codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L123-L132) — native `auth` and the four optional AWS secret rules.
+4. <a id="source-4"></a> [cmd/yoloctl/launchenv.go](../../cmd/yoloctl/launchenv.go#L26-L52) — `applyRequiredEnv`.
 5. <a id="source-5"></a> [cmd/yoloctl/account_auth.go](../../cmd/yoloctl/account_auth.go#L129-L424) — `resolveAccountAuthTarget`, `defaultHostAuthPaths`, `newAccountAuthImportCmd`, `importSecretIntoAccount`, `accountAuthStatus`.
 6. <a id="source-6"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L81) — authoritative consumer matching.
 7. <a id="source-7"></a> [cmd/yoloctl/account.go](../../cmd/yoloctl/account.go#L224) — show, edit, deletion, secret commands.
@@ -108,8 +110,9 @@ cancellation ends either request. [5](#source-5) [7](#source-7)
 13. <a id="source-13"></a> [OpenCode adapter](opencode.md) — native runtime, account and validation contracts.
 
 14. <a id="source-14"></a> [Claude profile storage](claude-auth.md) — managed relocation, supported local formats, import and preservation order.
-15. <a id="source-15"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L1) — same primary state path, native status format and explicit optional AWS injection.
+15. <a id="source-15"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L44-L47) — native state path and required environment.
 16. <a id="source-16"></a> [cmd/yoloctl/secret_prompt_unix.go](../../cmd/yoloctl/secret_prompt_unix.go#L22) — `readHiddenLine`: echo off before the prompt, a polled read with nothing left reading after cancellation, settings restored on every return.
 17. <a id="source-17"></a> [Native launch plan](../../internal/agentbox/openshell_container_plan_linux.go#L147) — private bootstrap and literal precedence in `bootstrapForCreated`.
 18. <a id="source-18"></a> [Privileged engine launch](../../internal/container/container.go#L82) — private entry inheritance with only its key in argv.
-19. <a id="source-19"></a> [Privileged child environment](../../internal/boxendpoint/boxendpoint.go#L148-L201) — Feature defaults and account-map precedence.
+19. <a id="source-19"></a> [Privileged child environment](../../internal/boxendpoint/boxendpoint.go#L148-L201) — workload literals and account-map precedence.
+20. <a id="source-20"></a> [Profile decode](../../internal/agentprofile/profile.go#L939-L955) — strict load and rename diagnostic.

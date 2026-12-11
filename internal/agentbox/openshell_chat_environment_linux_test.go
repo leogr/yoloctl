@@ -41,17 +41,13 @@ func TestNativeChatAccountInjectionRetainsDiscoveryPrivately(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	public := childEnvironment(t, options)
-	for key, want := range public {
-		if key == "LITERAL_ONLY" {
-			continue // account overrides still replace arbitrary literal/image maps
-		}
-		if input.Environment[key] != want {
-			t.Fatalf("missing controller chat key %s", key)
-		}
-	}
-	if input.Environment["ANTHROPIC_API_KEY"] != "private-account-fixture" || len(input.Environment) != 4 {
-		t.Fatal("account channel lost or literal/image map broadened")
+	want := childEnvironment(t, options)
+	delete(want, "LITERAL_ONLY") // account overrides still replace arbitrary literal/image maps
+	want["ANTHROPIC_API_KEY"] = "private-account-fixture"
+	want["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
+	want["FORCE_AUTOUPDATE_PLUGINS"] = "1"
+	if !maps.Equal(input.Environment, want) {
+		t.Fatal("private bootstrap did not preserve the chat keys, account injection and workload defaults")
 	}
 	for _, exposed := range []string{strings.Join(options.Env, "\n"), strings.Join(options.Command, "\n"), fmt.Sprint(options.Labels), fmt.Sprintf("%v %#v", plan, plan)} {
 		if strings.Contains(exposed, "private-account-fixture") {

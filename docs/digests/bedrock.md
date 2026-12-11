@@ -105,15 +105,15 @@ fixtures. No AWS account was available for live provider testing.
 
 ## Sources
 
-1. <a id="source-1"></a> [Claude profile](../../internal/agentprofile/builtin/claude.yaml#L1-L161) — explicit optional AWS and existing Anthropic-key declarations.
-2. <a id="source-2"></a> [Private projection](../../internal/agentbox/secret_injection.go#L1-L186) — profile narrowing and create-time account reload; native/chat regression in `aws_environment_linux_test.go`.
+1. <a id="source-1"></a> [Claude profile](../../internal/agentprofile/builtin/claude.yaml#L1-L162) — explicit optional AWS and existing Anthropic-key declarations.
+2. <a id="source-2"></a> [Private projection](../../internal/agentbox/secret_injection.go#L1-L178) — profile narrowing and create-time account reload; native/chat regression in `aws_environment_linux_test.go`.
 3. <a id="source-3"></a> [Auth status](../../cmd/yoloctl/account_auth.go#L1-L417) — value-free summary through `awsSecretsPresent` and retained native errors.
 4. <a id="source-4"></a> [Verified installer](../../internal/features/aws-install.sh#L1-L36) — signing-key fingerprint, architecture selection and verification before execution.
 5. <a id="source-5"></a> [AWS invalidation test](../../internal/agentboximage/aws_recipe_test.go#L1-L56) — installer/key bytes in the recipe consumed by `composedImageRef`.
 6. <a id="source-6"></a> [Secret input](../../cmd/yoloctl/account.go#L753) — `newAccountSecretSetCmd`, private stdin/from-env.
 7. <a id="source-7"></a> [Example validation](../../cmd/yoloctl/account_auth_aws_test.go#L1-L128) — actual Cobra flags, strict custom-grant loading and policy composition; implementations in `agentbox.go`, `internal/capabilities/user.go` and `internal/agentbox/compose.go`.
 8. <a id="source-8"></a> [Official OpenAI Bedrock guidance](https://learn.chatgpt.com/docs/amazon-bedrock) — documented provider/region configuration, checked 2026-11-06; not installed-provider execution proof.
-9. <a id="source-9"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L125-L130) — four-key AWS declarations; OpenAI auth remains native.
+9. <a id="source-9"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L127-L132) — four-key AWS declarations; OpenAI auth remains native.
 10. <a id="source-10"></a> [Claude Bedrock guidance](https://code.claude.com/docs/en/amazon-bedrock) — documented provider/region configuration, checked 2026-11-06.
 11. <a id="source-11"></a> [AWS installation reference](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) — official architectures, runtime requirements and signing key, checked 2026-11-06.
 12. <a id="source-12"></a> [Host wildcard rule](../../internal/agentbox/compose.go#L405-L425) — `lintHostPattern`.

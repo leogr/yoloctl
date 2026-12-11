@@ -164,7 +164,7 @@ the receipts of its child admissions in that controller generation. [33](#source
 24. <a id="source-24"></a> [internal/controller/holds.go](../../internal/controller/holds.go#L1) — `heldError`, `loadHolds` and dependency intersections.
 
 25. <a id="source-25"></a> [Controller entry](../../cmd/yoloctl/controller_internal.go#L160) — `runControllerInternal`, `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle` and `prepareRuntimeStorage`.
-26. <a id="source-26"></a> [Box secret resolution](../../internal/agentbox/secret_injection.go#L154-L174) — request uses the selected account and profile.
+26. <a id="source-26"></a> [Box secret resolution](../../internal/agentbox/secret_injection.go#L146-L166) — request uses the selected account and profile.
 27. <a id="source-27"></a> [Box skills](box-skills.md) — exact skill set, mount and discovery links.
 28. <a id="source-28"></a> [Operator CLI command guard](../../cmd/yoloctl/controller_mounts.go#L188-L232) — local recipe and activity allowlist.
 29. <a id="source-29"></a> [Registered box operations](../../cmd/yoloctl/controller_internal.go#L104-L112) — inventory, exec and attach.

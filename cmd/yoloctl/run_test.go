@@ -31,10 +31,12 @@ func TestAgentProfiles_BuiltIns(t *testing.T) {
 			DefaultPrompt:      &agentprofile.DefaultPromptSpec{Env: "YOLOCTL_PROMPT_FILE"},
 			NpmPackage:         "@anthropic-ai/claude-code",
 			StateContainerPath: "/home/sandbox/.claude",
-			LaunchEnv: map[string]string{
-				"CLAUDE_CONFIG_DIR":               "{{state_dir}}",
-				"ANTHROPIC_CONFIG_DIR":            "{{state_dir}}/anthropic",
-				"DISABLE_AUTOUPDATER":             "1",
+			RequiredEnv: map[string]string{
+				"CLAUDE_CONFIG_DIR":    "{{state_dir}}",
+				"ANTHROPIC_CONFIG_DIR": "{{state_dir}}/anthropic",
+				"DISABLE_AUTOUPDATER":  "1",
+			},
+			Env: map[string]string{
 				"FORCE_AUTOUPDATE_PLUGINS":        "1",
 				"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
 			},
@@ -87,6 +89,7 @@ func TestAgentProfiles_BuiltIns(t *testing.T) {
 			DefaultArgs:        []string{"--ask-for-approval", "never", "--sandbox", "danger-full-access"},
 			NpmPackage:         "@openai/codex",
 			StateContainerPath: "/home/sandbox/.codex",
+			RequiredEnv:        map[string]string{"CODEX_HOME": "{{state_dir}}"},
 			StateArchiveExcludes: []string{
 				"tmp/arg0", "tmp/arg0-linux", "app-server-control/app-server-control.sock",
 				"app-server-daemon/daemon.pid", "app-server-daemon/daemon-updater.pid",

@@ -55,9 +55,6 @@ func (c *Config) validateSecretInjection(profile *agentprofile.Profile) error {
 			target == "YOLOCTL_CHAT_CONFIG", target == "YOLOCTL_CHAT_ROOM", target == "YOLOCTL_CHAT_ACCOUNT":
 			return fmt.Errorf("secret_injection target %q is reserved", target)
 		}
-		if _, ok := c.Env[target]; ok {
-			return fmt.Errorf("secret_injection target %q also has a box env literal", target)
-		}
 		if previous, ok := sources[target]; ok && previous != rule.Secret {
 			return secretTargetConflict(target, previous, rule.Secret)
 		}
@@ -67,11 +64,6 @@ func (c *Config) validateSecretInjection(profile *agentprofile.Profile) error {
 		for _, rule := range profile.SecretInjection {
 			if source, ok := sources[rule.EnvName()]; ok && source != rule.Secret {
 				return secretTargetConflict(rule.EnvName(), rule.Secret, source)
-			}
-		}
-		for _, rule := range c.SecretInjection {
-			if _, ok := profile.LaunchEnv[rule.EnvName()]; ok {
-				return fmt.Errorf("secret_injection target %q also has an agent launch_env entry", rule.EnvName())
 			}
 		}
 	}

@@ -8,7 +8,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentprofile"
 )
 
-// applyLaunchEnv prepends the profile's launch_env as an `env K=V … <argv>`
+// applyRequiredEnv prepends the profile's required_env as an `env K=V … <argv>`
 // command prefix, expanding the {{state_dir}} token to the profile's
 // StateContainerPath. Selected unsets also remove the profile's assignment
 // and precede the remaining assignments, even when none remain.
@@ -20,14 +20,14 @@ import (
 // CLAUDE_CONFIG_DIR, which relocates claude's stray ~/.claude.json into the
 // persisted state mount so it survives `box recreate`.
 //
-// launch_env carries NON-SECRET config only (paths): the command line is
+// required_env carries NON-SECRET config only (paths): the command line is
 // visible in /proc/*/cmdline, so secrets must never be delivered this way
 // (see userEnvironmentJSON for secret delivery). Keys are emitted in sorted
 // order so the rendered command line is deterministic.
-func applyLaunchEnv(profile *agentprofile.Profile, argv []string, unset ...string) []string {
+func applyRequiredEnv(profile *agentprofile.Profile, argv []string, unset ...string) []string {
 	var env map[string]string
 	if profile != nil {
-		env = profile.LaunchEnv
+		env = profile.RequiredEnv
 	}
 	keys := make([]string, 0, len(env))
 	for k := range env {

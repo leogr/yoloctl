@@ -73,7 +73,7 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 
 ## Sources
 
-1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L147-L157) — `Profile.Session`, `SessionSpec`, `ObserveSpec`; `validateSession`.
+1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L146-L198) — `Profile.Session` and `SessionSpec`; `ObserveSpec` at L231 and `validateSession` at L601.
 2. <a id="source-2"></a> [claude.yaml](../../internal/agentprofile/builtin/claude.yaml#L58) — the Claude block.
 3. <a id="source-3"></a> [policy.go](../../internal/agentsession/policy.go#L53) — `EffectivePolicy`, `ReservedArg`, `Argv`.
 4. <a id="source-4"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L202-L222) — `AgentSession`, `ResumePolicy`; validation at L648–L656; cmd checks in `requireResolvableManifest`.
@@ -91,6 +91,6 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 16. <a id="source-16"></a> [launch_token_test.go](../../internal/session/launch_token_test.go#L1) — legacy decoding, token format; holder round trip in `TestHolderLifecycle`.
 17. <a id="source-17"></a> [session_records_test.go](../../internal/spacearchive/session_records_test.go#L1) — export omission; readDeclarations in state.go L31-L75.
 18. <a id="source-18"></a> [box_session.go](../../cmd/yoloctl/box_session.go#L1) — view, probes and output; tests in box_session_test.go.
-19. <a id="source-19"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L85-L107) — the Codex block; `TestCodexLearnsAndResumesByThread` in internal/agentsession/agentsession_test.go.
+19. <a id="source-19"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L87-L109) — the Codex block; `TestCodexLearnsAndResumesByThread` in internal/agentsession/agentsession_test.go.
 20. <a id="source-20"></a> [session_resume_file.go](../../cmd/yoloctl/session_resume_file.go#L17) — bounded native presence request and explicit outcomes.
 21. <a id="source-21"></a> [session_resume_file_test.go](../../cmd/yoloctl/session_resume_file_test.go#L22) — absent/saved/unknown, Target, replay and persistent status regressions.

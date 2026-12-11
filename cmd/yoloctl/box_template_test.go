@@ -56,6 +56,7 @@ openshell_helper: rust
 workdir: {mode: ephemeral}
 role: /workdir/reviewer
 ports: [{published: 8080, target: 8080}]
+env: {KEEP: template, REPLACE: template, CLEAR: template}
 feature_options: {"ghcr.io/devcontainers/features/go:1": {version: "1.25", keep: "yes"}}
 triggers: [{name: check-peer, on: box.started, run: {command: [box, show, peer]}}]
 variants:
@@ -92,7 +93,7 @@ variants:
 				return worker.ExecuteContext(ctx)
 			}}, nil
 	}
-	base := []string{"box", "create", "ivy", "--template", "user/reviewer", "--manifest-only", "--read-only=false", "--port="}
+	base := []string{"box", "create", "ivy", "--template", "user/reviewer", "--manifest-only", "--read-only=false", "--port=", "--env", "REPLACE=flag", "--env", "ADDED=a=b", "--env", "CLEAR="}
 	run := func(extra ...string) (templatePreview, error) {
 		t.Helper()
 		out, _, err := execCmd(t, newClientRootCmd(), "", append(slices.Clone(base), extra...)...)
@@ -225,6 +226,12 @@ variants:
 	cfg, err := agentbox.Load("default", "ivy")
 	if err != nil || cfg.OpenShellHelper == nil || *cfg.OpenShellHelper != "rust" || len(cfg.Ports) != 0 || len(cfg.Triggers) != 1 || !cfg.WorkdirWritable() || cfg.Role != "/workdir/new-reviewer" || cfg.Template == nil || cfg.Template.Reference != "user/reviewer" {
 		t.Fatalf("applied config differs from review: %+v (%v)", cfg, err)
+	}
+	wantEnv := map[string]string{"KEEP": "template", "REPLACE": "flag", "ADDED": "a=b", "CLEAR": ""}
+	for key, want := range wantEnv {
+		if got, ok := cfg.Env[key]; !ok || got.Literal != want {
+			t.Errorf("saved env[%q] = %q (present %t), want %q", key, got.Literal, ok, want)
+		}
 	}
 	if method != "box.create" {
 		t.Fatalf("apply used %s", method)

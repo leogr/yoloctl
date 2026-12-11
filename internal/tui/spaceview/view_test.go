@@ -435,7 +435,7 @@ func TestClickAgentNameShowsAgent(t *testing.T) {
 	var ran []string
 	m.opts.Run = func(_ context.Context, args ...string) ([]byte, error) {
 		ran = args
-		return []byte(`{"name":"codex","source":"built-in","image":"img","command":"codex","npm_package":"@openai/codex","requires_features":["codex"]}`), nil
+		return []byte(`{"name":"codex","source":"built-in","image":"img","command":"codex","npm_package":"@openai/codex","requires_features":["codex"],"required_env":{"CODEX_HOME":"{{state_dir}}"},"env":{"EDITOR":"vi"}}`), nil
 	}
 	m.View()
 	x, y := findTarget(t, m, target{tAgent, "codex"})
@@ -447,6 +447,12 @@ func TestClickAgentNameShowsAgent(t *testing.T) {
 	}
 	if screen := m.last.c.plain(); !strings.Contains(screen, "npm @openai/codex@latest") || !strings.Contains(screen, "docs-bot") {
 		t.Fatalf("agent popup:\n%s", screen)
+	}
+	screen := m.last.c.plain()
+	for _, row := range []string{"Required env", "CODEX_HOME={{state_dir}}", "Default env", "EDITOR=vi"} {
+		if !strings.Contains(screen, row) {
+			t.Errorf("agent popup missing %q:\n%s", row, screen)
+		}
 	}
 }
 

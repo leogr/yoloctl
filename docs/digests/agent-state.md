@@ -100,10 +100,10 @@ wait or a failure, so it is never tagged, and agentless boxes have no state.
 13. <a id="source-13"></a> [Claude failure mappings](../../internal/agentprofile/builtin/claude.yaml#L77-L87) — `session.observe.errors`.
 14. <a id="source-14"></a> [Category labels](../../internal/agentfailure/category.go#L7-L36) — `Category.Labels`, `ValidCode`.
 15. <a id="source-15"></a> [Prompt state fold](../../internal/agentsession/prompt_state.go#L10) — `applyReportedState`, `applyCodexTurn` and `classifyPromptFailure`.
-16. <a id="source-16"></a> [Codex failure mappings](../../internal/agentprofile/builtin/codex.yaml#L95) — `session.observe.errors`.
+16. <a id="source-16"></a> [Codex failure mappings](../../internal/agentprofile/builtin/codex.yaml#L97) — `session.observe.errors`.
 17. <a id="source-17"></a> [Codex refresh read](codex-refresh-read.md) — the exact-turn read.
-18. <a id="source-18"></a> [OpenCode failure mappings](../../internal/agentprofile/builtin/opencode.yaml#L83) — `opencode_root_failure` and its built-in categories.
+18. <a id="source-18"></a> [OpenCode failure mappings](../../internal/agentprofile/builtin/opencode.yaml#L84) — `opencode_root_failure` and its built-in categories.
 19. <a id="source-19"></a> [OpenCode fold regression](../../internal/agentsession/opencode_failure_test.go#L11) — prompt pair, record reload, unmapped codes, stale samples and fresh activity.
 20. <a id="source-20"></a> [Pi session and settlement](../../internal/features/pi-recipe-observe.mjs#L41-L94) — failure clearing and branch navigation.
 21. <a id="source-21"></a> [Pi holder and label](../../cmd/yoloctl/session_pi_observe.go#L70-L105) — `readPiHolderEvidence`, `piFailureView`.
-22. <a id="source-22"></a> [Pi failure mapping](../../internal/agentprofile/builtin/pi.yaml#L27-L31) — `holder_failure`.
+22. <a id="source-22"></a> [Pi failure mapping](../../internal/agentprofile/builtin/pi.yaml#L28-L32) — `holder_failure`.

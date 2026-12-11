@@ -146,7 +146,8 @@ func writeAgentShowJSON(w io.Writer, p *agentprofile.Profile, builtin bool) erro
 		StateContainerPath   string            `json:"state_container_path,omitempty"`
 		StateArchiveExcludes []string          `json:"state_archive_excludes,omitempty"`
 		RequiresFeatures     []string          `json:"requires_features,omitempty"`
-		LaunchEnv            map[string]string `json:"launch_env,omitempty"`
+		RequiredEnv          map[string]string `json:"required_env,omitempty"`
+		Env                  map[string]string `json:"env,omitempty"`
 	}
 	source := "custom"
 	if builtin {
@@ -163,7 +164,8 @@ func writeAgentShowJSON(w io.Writer, p *agentprofile.Profile, builtin bool) erro
 		StateContainerPath:   p.StateContainerPath,
 		StateArchiveExcludes: p.StateArchiveExcludes,
 		RequiresFeatures:     p.RequiresFeatures,
-		LaunchEnv:            p.LaunchEnv,
+		RequiredEnv:          p.RequiredEnv,
+		Env:                  p.Env,
 	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")

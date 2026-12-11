@@ -3,6 +3,7 @@ package agentbox
 import (
 	"context"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentprofile"
@@ -65,7 +66,7 @@ func FeatureRuntimeOf(c *Config) (FeatureRuntime, error) {
 	if err != nil {
 		return FeatureRuntime{}, err
 	}
-	return FeatureRuntime{Grants: featureGrants(plan, eff, c.Mounts), Env: featureEnv(plan, c)}, nil
+	return FeatureRuntime{Grants: featureGrants(plan, eff, c.Mounts), Env: featureEnv(plan, workloadProfile(c))}, nil
 }
 
 func featureGrants(plan ocifeature.Plan, eff *capabilities.EffectiveSet, mounts []Mount) []FeatureGrant {
@@ -125,18 +126,23 @@ func pathWithin(p, root string) bool {
 	return p == root || strings.HasPrefix(p, strings.TrimSuffix(root, "/")+"/")
 }
 
-// featureEnv adds the profile rule to the Feature's declared environment: a
-// name the agent profile sets (launch_env, secret injection) is skipped.
-func featureEnv(plan ocifeature.Plan, c *Config) []ocifeature.EnvEntry {
+func workloadProfile(c *Config) *agentprofile.Profile {
+	if !c.HasAgent() {
+		return nil
+	}
+	p, _ := agentprofile.Lookup(c.Agent)
+	return p
+}
+
+// featureEnv skips names already owned by required settings or secret injection.
+func featureEnv(plan ocifeature.Plan, p *agentprofile.Profile) []ocifeature.EnvEntry {
 	owned := map[string]bool{}
-	if c.HasAgent() {
-		if p, err := agentprofile.Lookup(c.Agent); err == nil {
-			for key := range p.LaunchEnv {
-				owned[key] = true
-			}
-			for _, s := range p.SecretInjection {
-				owned[s.EnvName()] = true
-			}
+	if p != nil {
+		for key := range p.RequiredEnv {
+			owned[key] = true
+		}
+		for _, s := range p.SecretInjection {
+			owned[s.EnvName()] = true
 		}
 	}
 	env := plan.Environment()
@@ -156,7 +162,7 @@ func FeatureEnvironment(c *Config) map[string]string {
 		return nil
 	}
 	out := map[string]string{}
-	for _, e := range featureEnv(plan, c) {
+	for _, e := range featureEnv(plan, workloadProfile(c)) {
 		if e.Skip != "" {
 			continue
 		}
@@ -168,15 +174,29 @@ func FeatureEnvironment(c *Config) map[string]string {
 	return out
 }
 
-// workloadLiterals are the declared literals a native child bootstrap gets:
-// the dev container Feature environment first, then the box's own Env, which
-// replaces it. The private account map still overrides both later.
-// Runtime-control keys keep the reserved namespace filtering.
-func workloadLiterals(c *Config) map[string]string {
-	out := make(map[string]string, len(c.Env))
-	for key, value := range FeatureEnvironment(c) {
-		out[key] = value
+func profileAndFeatureLiterals(c *Config, p *agentprofile.Profile) map[string]string {
+	out := make(map[string]string)
+	if p != nil {
+		for key, value := range p.Env {
+			if !strings.HasPrefix(key, "OPENSHELL_") {
+				out[key] = value
+			}
+		}
 	}
+	if plan, ok := featurePlanLenient(c); ok {
+		for _, entry := range featureEnv(plan, p) {
+			if entry.Skip == "" {
+				out[entry.Key] = entry.Value
+			}
+		}
+	}
+	return out
+}
+
+// workloadLiterals overlays box values after profile and Feature defaults.
+// The private account map is applied later by the native bootstrap.
+func workloadLiterals(c *Config) map[string]string {
+	out := profileAndFeatureLiterals(c, workloadProfile(c))
 	for key, value := range c.Env {
 		if !strings.HasPrefix(key, "OPENSHELL_") {
 			out[key] = value.Literal
@@ -185,24 +205,24 @@ func workloadLiterals(c *Config) map[string]string {
 	return out
 }
 
-// privilegedFeatureEnvironment is the map the privileged endpoint applies
-// below the account map. Its children otherwise get no box literals, so a
-// box --env value for a key the Feature declares (and may deliver) rides
-// here too: the box value wins over the Feature's, as on the native path.
+// The privileged endpoint applies this map below the private account map.
+// Box literals are projected for profile defaults, eligible Feature keys and
+// secret targets, where the literal can remain if the account has no value.
 func privilegedFeatureEnvironment(c *Config) map[string]string {
-	plan, ok := featurePlanLenient(c)
-	if !ok {
-		return nil
+	p := workloadProfile(c)
+	out := profileAndFeatureLiterals(c, p)
+	rules := c.SecretInjection
+	if p != nil {
+		rules = slices.Concat(p.SecretInjection, rules)
 	}
-	out := map[string]string{}
-	for _, e := range featureEnv(plan, c) {
-		if e.Skip != "" {
-			continue
+	for _, rule := range rules {
+		if value, ok := c.Env[rule.EnvName()]; ok {
+			out[rule.EnvName()] = value.Literal
 		}
-		if v, overridden := c.Env[e.Key]; overridden {
-			out[e.Key] = v.Literal
-		} else {
-			out[e.Key] = e.Value
+	}
+	for key := range out {
+		if value, ok := c.Env[key]; ok {
+			out[key] = value.Literal
 		}
 	}
 	return out

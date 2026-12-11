@@ -474,7 +474,7 @@ func (r Resolver) resolveSpace(ctx context.Context, space string, depth Depth, s
 		if depth != RuntimeInventory && r.Launcher != nil && b.Declaration == DeclarationDeclared && (b.Runtime == RuntimeRunning || b.Runtime == RuntimeStopped) {
 			if support, err := r.Launcher(ctx, space, b.Name); err == nil {
 				switch {
-				case support.NeedsRecreate:
+				case support.NeedsRecreate || support.RuntimeNeedsRecreate:
 					b.Reasons = append(b.Reasons, Reason{Code: ReasonLauncherRecreate, Message: agentbox.RecreateWarning(b.Name)})
 					b.LegacyRuntime = support.LegacyRuntime
 				case support.NeedsRestart:

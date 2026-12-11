@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxcache"
 	"github.com/leogr/yoloctl/internal/boxendpoint"
@@ -222,10 +223,12 @@ func TestCargoEgressGlobScope(t *testing.T) {
 	}
 }
 
-func TestPrivilegedChildGetsBoxOverrideOfFeatureKey(t *testing.T) {
+func TestPrivilegedChildGetsProfileAndFeatureOverrides(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	c := &Config{Name: "coder", Space: "default", Image: "ubuntu:24.04", Features: []string{ociGoRef}, FeatureLocks: ociGoRustLocks()[:1], Privileged: true,
-		Env: map[string]EnvVar{"GOPATH": {Literal: "/my-go"}, "UNRELATED": {Literal: "box-only"}}}
+	meta := strings.Replace(ociGoMetadata, `"containerEnv":{`, `"containerEnv":{"FORCE_AUTOUPDATE_PLUGINS":"0","CLAUDE_CONFIG_DIR":"/feature",`, 1)
+	c := &Config{Name: "coder", Space: "default", Agent: "claude", Image: "ubuntu:24.04", Features: []string{ociGoRef}, FeatureLocks: []ocifeature.Lock{ociLock(ociGoRef, "a", meta)}, Privileged: true,
+		Env:             map[string]EnvVar{"GOPATH": {Literal: "/my-go"}, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": {Literal: "0"}, "SECRET": {Literal: "fallback"}, "UNRELATED": {Literal: "box-only"}},
+		SecretInjection: []agentprofile.SecretInjection{{Secret: "configured", Env: "SECRET"}}}
 	opts, err := buildRunOptionsWithEnv(c, "image", &EndpointBinary{SHA256: strings.Repeat("a", 64)}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -240,20 +243,20 @@ func TestPrivilegedChildGetsBoxOverrideOfFeatureKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"GOPATH=/my-go", "GOROOT=/usr/local/go", "SECRET=from-account", "HOME=/home/sandbox"} {
+	for _, want := range []string{"GOPATH=/my-go", "GOROOT=/usr/local/go", "SECRET=from-account", "HOME=/home/sandbox", "FORCE_AUTOUPDATE_PLUGINS=0", "CLAUDE_CODE_DISABLE_AUTO_MEMORY=0"} {
 		if !slices.Contains(child, want) {
 			t.Fatalf("privileged child lacks %s: %v", want, child)
 		}
 	}
 	for _, e := range child {
-		if strings.HasPrefix(e, "UNRELATED=") {
+		if strings.HasPrefix(e, "UNRELATED=") || strings.HasPrefix(e, "CLAUDE_CONFIG_DIR=") {
 			t.Fatalf("a box literal the Feature doesn't declare joined the Feature channel: %v", child)
 		}
 	}
 	// The account map still wins over a box override.
 	child, _ = boxendpoint.ChildEnvironmentWithFeatures("/home/sandbox", "sandbox", "/usr/bin", featureEnv, `{"GOPATH":"/account"}`)
-	if !slices.Contains(child, "GOPATH=/account") {
-		t.Fatalf("account map lost precedence: %v", child)
+	if !slices.Contains(child, "GOPATH=/account") || !slices.Contains(child, "SECRET=fallback") {
+		t.Fatalf("account precedence or missing-value fallback: %v", child)
 	}
 }
 

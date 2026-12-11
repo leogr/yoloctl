@@ -15,29 +15,36 @@ import (
 // fresh launch. The plugin restores a saved listener only for that root.
 const openCodeResumeEnv = "YOLOCTL_OPENCODE_RESUME_ID"
 
+func openCodeObserved(p *agentprofile.Profile, observed bool) bool {
+	return observed && p.Session.RecordIDFormat() == agentprofile.SessionIDFormatOpenCode &&
+		p.PushFeature() == features.OpenCodeObserveFeature
+}
+
+func openCodeLaunchArgv(p *agentprofile.Profile, cfg *agentbox.Config, observed bool, resumeID string, argv []string, unset ...string) []string {
+	argv = applyRequiredEnv(openCodeLaunchProfile(p, cfg, observed, resumeID), argv, unset...)
+	if !openCodeObserved(p, observed) {
+		return argv
+	}
+	// The child already has its applied workload environment. An empty value
+	// is intentional. The required prefix in argv still runs last.
+	return append([]string{"/bin/sh", "-c", `export OPENCODE_TUI_CONFIG="${OPENCODE_TUI_CONFIG-$1}"; shift; exec "$@"`, "sh", features.OpenCodeTUIConfig}, argv...)
+}
+
 func openCodeLaunchProfile(p *agentprofile.Profile, cfg *agentbox.Config, observed bool, resumeID string) *agentprofile.Profile {
 	if p.Session.RecordIDFormat() != agentprofile.SessionIDFormatOpenCode {
 		return p
 	}
-	resume := observed && p.PushFeature() == features.OpenCodeObserveFeature
+	resume := openCodeObserved(p, observed)
 	delivery := slices.Contains(cfg.Features, "yolo.chat.skill") || slices.Contains(p.RequiresFeatures, "yolo.chat.skill")
 	if !resume && !delivery {
 		return p
 	}
 	out := *p
-	out.LaunchEnv = maps.Clone(p.LaunchEnv)
-	if out.LaunchEnv == nil {
-		out.LaunchEnv = make(map[string]string)
+	out.RequiredEnv = maps.Clone(p.RequiredEnv)
+	if out.RequiredEnv == nil {
+		out.RequiredEnv = make(map[string]string)
 	}
 
-	if resume {
-		const tui = "OPENCODE_TUI_CONFIG"
-		if _, set := cfg.Env[tui]; !set {
-			if _, set := out.LaunchEnv[tui]; !set {
-				out.LaunchEnv[tui] = features.OpenCodeTUIConfig
-			}
-		}
-	}
 	const config = "OPENCODE_CONFIG_CONTENT"
 	var plugins []string
 	if resume {
@@ -45,10 +52,10 @@ func openCodeLaunchProfile(p *agentprofile.Profile, cfg *agentbox.Config, observ
 	}
 	if delivery {
 		plugins = append(plugins, features.OpenCodeDeliveryServer)
-		out.LaunchEnv[openCodeResumeEnv] = resumeID
+		out.RequiredEnv[openCodeResumeEnv] = resumeID
 	}
-	if merged, ok := openCodeConfigPlugin(out.LaunchEnv[config], plugins...); ok {
-		out.LaunchEnv[config] = merged
+	if merged, ok := openCodeConfigPlugin(out.RequiredEnv[config], plugins...); ok {
+		out.RequiredEnv[config] = merged
 	}
 	return &out
 }

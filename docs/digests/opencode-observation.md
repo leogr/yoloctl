@@ -60,6 +60,6 @@ fold matches it to the selected root in the current launch. Verified on
 9. <a id="source-9"></a> [OpenCode completed error handling](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/session/processor.ts#L607-L637) — assistant completion and transient compaction errors.
 10. <a id="source-10"></a> [Plugin error code](../../internal/features/opencode-resume-runtime.mjs#L52) — typed and structured fields from the completed assistant.
 11. <a id="source-11"></a> [Provider error translation](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/provider/error.ts#L102-L195) — the structured stream body and HTTP status.
-12. <a id="source-12"></a> [Built-in mapping](../../internal/agentprofile/builtin/opencode.yaml#L83) — known codes from an OpenCode root failure.
+12. <a id="source-12"></a> [Built-in mapping](../../internal/agentprofile/builtin/opencode.yaml#L84) — known codes from an OpenCode root failure.
 13. <a id="source-13"></a> [Native event bridge](../../internal/features/opencode-resume-server.mjs#L7) — `session.compacted`; `reportCompaction` in `opencode-resume-writer.mjs`.
 14. <a id="source-14"></a> [Compaction fold](../../internal/agentsession/apply.go#L212) — `applyCompaction`.

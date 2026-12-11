@@ -43,6 +43,8 @@ default_args:
 
 npm_package: "@openai/codex"
 state_container_path: /home/sandbox/.codex
+required_env:
+  CODEX_HOME: "{{state_dir}}"
 
 # Process-local aliases, control endpoints and PID files are recreated at
 # startup and must not be restored into a new VM/container. Keep settings,

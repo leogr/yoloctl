@@ -90,6 +90,9 @@ its grants. Apply the same inputs with
 choose explicitly or `--manifest-only` for a declaration. `box set --role`
 changes the box's instructions for its next managed session. [47](#source-47)
 
+[FACT] Each `box create --env KEY=VALUE` sets one nonsecret entry and leaves
+other template env keys alone. [47](#source-47)
+
 [FACT] Use `box create` or `box set` with `--triggers` to replace the saved
 list, or edit the list with `box edit`. Use `[]` to clear it. A trigger-only
 edit does not restart a box. Preview shows the effective list before creation

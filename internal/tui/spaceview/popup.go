@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -256,7 +257,8 @@ func (m *Model) agentLines(name string, raw []byte) ([]line, error) {
 		NativeRelease      string            `json:"native_release"`
 		StateContainerPath string            `json:"state_container_path"`
 		RequiresFeatures   []string          `json:"requires_features"`
-		LaunchEnv          map[string]string `json:"launch_env"`
+		Env                map[string]string `json:"env"`
+		RequiredEnv        map[string]string `json:"required_env"`
 	}
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return nil, fmt.Errorf("unexpected agent show output: %w", err)
@@ -276,13 +278,13 @@ func (m *Model) agentLines(name string, raw []byte) ([]line, error) {
 	if len(a.RequiresFeatures) > 0 {
 		out = append(out, kv(t, "Features", txt(strings.Join(a.RequiresFeatures, ", "), t.Feature)))
 	}
-	keys := make([]string, 0, len(a.LaunchEnv))
-	for k := range a.LaunchEnv {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	for _, k := range keys {
-		out = append(out, kv(t, "Launch env", txt(k+"="+a.LaunchEnv[k], t.Text)))
+	for _, settings := range []struct {
+		label  string
+		values map[string]string
+	}{{"Default env", a.Env}, {"Required env", a.RequiredEnv}} {
+		for _, k := range slices.Sorted(maps.Keys(settings.values)) {
+			out = append(out, kv(t, settings.label, txt(k+"="+settings.values[k], t.Text)))
+		}
 	}
 	out = append(out, nil, append(kv(t, "Boxes"), m.boxChips(func(b spacetelemetry.Box) bool { return b.Agent == name })...))
 	return out, nil

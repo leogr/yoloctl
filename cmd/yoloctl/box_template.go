@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -267,7 +268,12 @@ func applyTemplateSettings(cmd *cobra.Command, opts *agentboxCreateOptions, s bo
 	templateSetting(cmd, t, "data_mounts", "data_mounts", s.Has("data_mounts"), &opts.DataMounts, s.DataMounts)
 	templateSetting(cmd, t, "triggers", "triggers", s.Has("triggers"), &opts.Triggers, s.Triggers)
 	templateSetting(cmd, t, "port", "ports", s.Has("ports"), &opts.Ports, s.Ports)
+	explicitEnv := opts.Env
 	templateSetting(cmd, t, "env", "env", s.Has("env"), &opts.Env, s.Env)
+	if flagChanged(cmd, "env") && len(s.Env) > 0 {
+		opts.Env = maps.Clone(s.Env)
+		maps.Copy(opts.Env, explicitEnv)
+	}
 	templateSetting(cmd, t, "secret", "secret_injection", s.Has("secret_injection"), &opts.SecretInjection, s.SecretInjection)
 	templateSetting(cmd, t, "unconfined-network", "unconfined_network", s.Has("unconfined_network"), &opts.UnconfinedNetwork, s.UnconfinedNetwork)
 	templateSetting(cmd, t, "openshell-helper", "openshell_helper", s.Has("openshell_helper"), &opts.OpenShellHelper, s.OpenShellHelper)

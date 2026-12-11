@@ -1,6 +1,6 @@
 # Pi CLI adapter
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; install prefix `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; upstream Pi `v1.0.3` (`d78dc83d633229d12f8b79631384c4c2717c399f`). Re-read cited sources when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; install prefix `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; upstream Pi `v1.0.3` (`d78dc83d633229d12f8b79631384c4c2717c399f`). Re-read cited sources when changing behavior. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
 
 [FACT] The embedded `pi` profile uses the Ubuntu base, requires `pi` and
 `github`, and launches the Node CLI `pi`. The existing TUI icon is `π`.
@@ -17,14 +17,14 @@ the user prefix is owned by sandbox, the managed one by `yoloctl-maint`. Existin
 metadata/version/update paths handle Pi without an agent-name branch.
 [3](#source-3) [4](#source-4) [10](#source-10) [15](#source-15)
 
-[FACT] Managed launches set `PI_CODING_AGENT_DIR={{state_dir}}/agent`,
-`PI_OFFLINE=1` and `PI_TELEMETRY=0`. These nonsecret values cross the SSH
-environment reset through the launch-command prefix. Upstream offline mode
+[FACT] Managed launches require `PI_CODING_AGENT_DIR={{state_dir}}/agent`.
+`PI_OFFLINE=1` and `PI_TELEMETRY=0` are workload defaults that a box can
+override. Upstream offline mode
 suppresses automatic catalog refresh, missing-tool downloads, package fetching
 and version checks; it does not disable explicit model requests. Telemetry is
 disabled independently. Bundled/cached models and installed resources remain
-available. Direct `box exec ... -- pi` needs the corresponding explicit `env`
-prefix to get these managed startup settings. [1](#source-1) [4](#source-4)
+available. Use an explicit `env PI_CODING_AGENT_DIR=...` prefix to select
+that path on a direct invocation. [1](#source-1) [4](#source-4)
 [11](#source-11) [18](#source-18) [19](#source-19)
 
 [FACT] `network.pi` permits `/usr/bin/node` on port 443 to seven literal hosts:

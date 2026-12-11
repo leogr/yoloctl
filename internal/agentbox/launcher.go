@@ -1,5 +1,7 @@
 package agentbox
 
+import "github.com/leogr/yoloctl/internal/container"
+
 // LauncherSupport is how a box's container takes a managed session (stop-box
 // route M-b, contract sections 2, 7 and 8; directive 56).
 type LauncherSupport struct {
@@ -7,6 +9,9 @@ type LauncherSupport struct {
 	// process is the launcher (created before it), or one on the old
 	// upstream runtime.
 	NeedsRecreate bool
+	// RuntimeNeedsRecreate is a stale creation-time contract. It uses the
+	// same recreation advice without changing how the existing box launches.
+	RuntimeNeedsRecreate bool
 	// LegacyRuntime: the NeedsRecreate box runs the pre-native upstream
 	// runtime. It is never started or restarted again (LegacyRuntimeError);
 	// a running one keeps its current run.
@@ -20,6 +25,17 @@ type LauncherSupport struct {
 	// Privileged: the box's own endpoint takes the session; a main session
 	// starts with exec after the endpoint's main-session request.
 	Privileged bool
+}
+
+// CreatedBeforeRuntimeRevision reads the allocation stamp of an identified box.
+// Callers verify the launch mode separately.
+func CreatedBeforeRuntimeRevision(details *container.Details, space, name string) bool {
+	if details == nil || details.Name != name || container.ValidateContainerID(details.ID) != nil {
+		return false
+	}
+	labels := details.Labels
+	return labels[LabelKind] == KindAgentbox && labels[LabelAgentbox] == name &&
+		labels[LabelSpace] == space && labels[LabelRuntimeRevision] == ""
 }
 
 // RecreateWarning is the directive-56 warning for a box that needs recreate.

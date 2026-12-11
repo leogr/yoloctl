@@ -12,9 +12,32 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/boxendpoint"
+	"github.com/leogr/yoloctl/internal/container"
 
 	"golang.org/x/crypto/ssh"
 )
+
+func TestBoxLauncherUsesRecordedRuntimeRevision(t *testing.T) {
+	cfg := privilegedConfig()
+	details := privilegedDetails(cfg)
+	details.ID = strings.Repeat("a", 64)
+	details.Running = false
+	delete(details.Labels, LabelRuntimeRevision)
+	client := container.New(cfg.Space)
+	old, err := BoxLauncher(t.Context(), client, cfg.Name, details)
+	if err != nil || !old.RuntimeNeedsRecreate || old.NeedsRecreate || old.NeedsRestart {
+		t.Fatalf("old runtime selected the wrong launch mode: %+v, %v", old, err)
+	}
+	opts, err := buildRunOptionsWithEnv(cfg, cfg.Image, &EndpointBinary{SHA256: details.Labels[LabelLauncherSHA256]}, nil)
+	if err != nil || opts.Labels[LabelRuntimeRevision] == "" {
+		t.Fatalf("replacement has no runtime revision: %v", err)
+	}
+	details.Labels = opts.Labels
+	current, err := BoxLauncher(t.Context(), client, cfg.Name, details)
+	if err != nil || current.RuntimeNeedsRecreate {
+		t.Fatalf("replacement still requires recreation: %+v, %v", current, err)
+	}
+}
 
 // endpoint answers the main-session request with accept, and records every
 // request it saw (nothing else may be asked).

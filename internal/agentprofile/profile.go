@@ -40,6 +40,7 @@ import (
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/nativerelease"
 	"github.com/leogr/yoloctl/internal/strictyaml"
+	"gopkg.in/yaml.v3"
 )
 
 const (
@@ -88,7 +89,7 @@ type Profile struct {
 	// exclude their subtree. No globs, parent traversal or leaf-root exclusion.
 	// It never deletes source files and is unrelated to credential import.
 	StateArchiveExcludes []string `yaml:"state_archive_excludes,omitempty"`
-	// LaunchEnv is non-secret environment prepended to the agent command
+	// RequiredEnv is non-secret environment prepended to the agent command
 	// as an `env K=V … <command>` prefix at every managed session launch
 	// (create/start/recreate/attach). Its main purpose is to RELOCATE the agent's whole
 	// related config footprint into StateContainerPath — the primary persisted
@@ -104,7 +105,10 @@ type Profile struct {
 	// command-prefix `env` survives. NON-SECRET ONLY — the command line is
 	// visible in /proc/*/cmdline. SecretInjection and native auth files
 	// provide secret delivery; never put secrets here.
-	LaunchEnv map[string]string `yaml:"launch_env,omitempty"`
+	RequiredEnv map[string]string `yaml:"required_env,omitempty"`
+	// Env holds non-secret workload defaults. Features, box literals and
+	// private account values can replace them at container allocation.
+	Env map[string]string `yaml:"env,omitempty"`
 	// Auth, when set, describes where this agent's subscription / OAuth login
 	// lives in an ACCOUNT's native state. It drives the account-scoped auth
 	// commands (cmd/yoloctl/account.go): `account auth import ACCOUNT AGENT`
@@ -526,7 +530,7 @@ func Delete(name string) error {
 //   - Image is non-empty
 //   - Command is non-empty
 //   - StateContainerPath, when set, is an absolute path
-//   - launch_env keys are valid env names; values' only template token
+//   - required_env keys are valid env names; values' only template token
 //     is {{state_dir}}, which requires state_container_path to be set
 func (p *Profile) Validate() error {
 	if err := layout.ValidateName("agent-profile", p.Name); err != nil {
@@ -563,8 +567,13 @@ func (p *Profile) Validate() error {
 			return err
 		}
 	}
-	if err := p.validateLaunchEnv(); err != nil {
+	if err := p.validateRequiredEnv(); err != nil {
 		return err
+	}
+	for key, value := range p.Env {
+		if !ValidEnvName(key) || strings.ContainsRune(value, 0) {
+			return fmt.Errorf("agent-profile %q: env[%q] must have a valid environment name and a literal value without NUL", p.Name, key)
+		}
 	}
 	if _, err := p.WithDefaultPrompt("box"); err != nil {
 		return fmt.Errorf("agent-profile %q: default_prompt: %w", p.Name, err)
@@ -775,7 +784,7 @@ func validateSecretInjection(profileName string, rules []SecretInjection) error 
 	return nil
 }
 
-// validateLaunchEnv checks the optional launch_env block. No-op
+// validateRequiredEnv checks the optional required_env block. No-op
 // when empty.
 //
 // Rules:
@@ -787,21 +796,21 @@ func validateSecretInjection(profileName string, rules []SecretInjection) error 
 //   - if any value uses {{state_dir}}, state_container_path must be set
 //     (it's what the token expands to — an empty expansion would yield a
 //     meaningless `KEY=`).
-func (p *Profile) validateLaunchEnv() error {
+func (p *Profile) validateRequiredEnv() error {
 	usesStateDir := false
-	for k, v := range p.LaunchEnv {
+	for k, v := range p.RequiredEnv {
 		if !ValidEnvName(k) {
-			return fmt.Errorf("agent-profile %q: launch_env key %q is not a valid environment variable name", p.Name, k)
+			return fmt.Errorf("agent-profile %q: required_env key %q is not a valid environment variable name", p.Name, k)
 		}
 		if strings.Contains(v, "{{state_dir}}") {
 			usesStateDir = true
 		}
 		if stripped := strings.ReplaceAll(v, "{{state_dir}}", ""); strings.Contains(stripped, "{{") || strings.Contains(stripped, "}}") {
-			return fmt.Errorf("agent-profile %q: launch_env[%s] value %q has an unknown template token (only {{state_dir}} is supported)", p.Name, k, v)
+			return fmt.Errorf("agent-profile %q: required_env[%s] value %q has an unknown template token (only {{state_dir}} is supported)", p.Name, k, v)
 		}
 	}
 	if usesStateDir && p.StateContainerPath == "" {
-		return fmt.Errorf("agent-profile %q: launch_env references {{state_dir}} but state_container_path is empty", p.Name)
+		return fmt.Errorf("agent-profile %q: required_env references {{state_dir}} but state_container_path is empty", p.Name)
 	}
 	return nil
 }
@@ -923,15 +932,22 @@ func openFile(path, expectedName string) (*Profile, error) {
 // built-in or an on-disk custom file. source is included in diagnostics.
 //
 // The decode is strict: an agent definition routes credentials
-// (secret_injection, auth, launch_env), so a misspelled field must fail
+// (secret_injection, auth, required_env), so a misspelled field must fail
 // closed rather than silently vanish and leave the agent running with
 // different injection/auth behavior than the definition's author declared.
 // Trailing YAML documents are rejected for the same reason.
 func parseProfile(raw []byte, source, expectedName string) (*Profile, error) {
-	var p Profile
-	if err := strictyaml.Decode(raw, &p); err != nil {
+	var decoded struct {
+		Profile   `yaml:",inline"`
+		LaunchEnv yaml.Node `yaml:"launch_env"`
+	}
+	if err := strictyaml.Decode(raw, &decoded); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", source, err)
 	}
+	if !decoded.LaunchEnv.IsZero() {
+		return nil, fmt.Errorf("%s: rename launch_env to required_env in the host agent catalog file", source)
+	}
+	p := decoded.Profile
 	if p.Name == "" {
 		return nil, fmt.Errorf("%s: `name` is required", source)
 	}

@@ -163,4 +163,4 @@ governs registry dial, TLS and response reads. [21](#source-21)
 32. <a id="source-32"></a> [Runtime Codex update](../../cmd/yoloctl/codex_catalog.go#L36-L180) — shared install sequence, invalidation, old-installation comparison and restore.
 33. <a id="source-33"></a> [Confined Codex capture](../../cmd/yoloctl/codex_catalog.go#L182-L243) — run gate, managed executable and catalog decoding.
 34. <a id="source-34"></a> [Installed catalog publication](../../internal/agentbox/codex_projection.go#L327-L345) — `PublishCodexUpdate`.
-35. <a id="source-35"></a> [Inspect without a declared model request](../../cmd/yoloctl/agentbox_inspect.go#L476-L493) — publishes actionable Codex runtime diagnostics even when no launch selection exists.
+35. <a id="source-35"></a> [Inspect without a declared model request](../../cmd/yoloctl/agentbox_inspect.go#L477-L494) — publishes actionable Codex runtime diagnostics even when no launch selection exists.

@@ -59,13 +59,13 @@ func TestDefaultPromptOnManagedLaunch(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Contains(check(applyLaunchEnv(p, argv, unset...), want), id) {
+			if !slices.Contains(check(applyRequiredEnv(p, argv, unset...), want), id) {
 				t.Fatalf("%s opt-out %t: unexpected argv %v", kind, optOut, argv)
 			}
 		}
 		check(untracked, want)
 	}
-	if _, changed := track.LaunchEnv[boxskills.PromptEnv]; changed {
+	if _, changed := track.RequiredEnv[boxskills.PromptEnv]; changed {
 		t.Fatal("adjusting launch environment mutated the agent profile")
 	}
 }
@@ -75,7 +75,7 @@ func TestDefaultPromptOptOutUnsetsCustomRoute(t *testing.T) {
 	cfg := &agentbox.Config{Name: "coder", NoDefaultPrompt: true}
 	p := &agentprofile.Profile{
 		DefaultPrompt: &agentprofile.DefaultPromptSpec{Env: key},
-		LaunchEnv:     map[string]string{key: "profile", boxskills.PromptEnv: "profile", "OTHER": "keep"},
+		RequiredEnv:   map[string]string{key: "profile", boxskills.PromptEnv: "profile", "OTHER": "keep"},
 	}
 	t.Setenv(key, "inherited")
 	t.Setenv(boxskills.PromptEnv, "inherited")
@@ -83,7 +83,7 @@ func TestDefaultPromptOptOutUnsetsCustomRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	argv := applyLaunchEnv(profile, []string{"sh", "-c", `printf '%s\n' "${CUSTOM_INSTRUCTIONS-unset}" "${YOLOCTL_PROMPT_FILE-unset}" "$OTHER"`}, unset...)
+	argv := applyRequiredEnv(profile, []string{"sh", "-c", `printf '%s\n' "${CUSTOM_INSTRUCTIONS-unset}" "${YOLOCTL_PROMPT_FILE-unset}" "$OTHER"`}, unset...)
 	out, err := exec.Command(argv[0], argv[1:]...).Output()
 	if err != nil || string(out) != "unset\nunset\nkeep\n" {
 		t.Fatalf("managed child: %q, %v", out, err)

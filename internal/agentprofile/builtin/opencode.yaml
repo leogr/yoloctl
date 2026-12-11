@@ -14,19 +14,20 @@ requires_features:
   - github
   - yolo.agent.observe-opencode
 # Keep XDG config, cache and state inside this account's single native leaf.
-# Nonsecret only: launch_env is visible in process argv and crosses SSH reset.
-launch_env:
+# Nonsecret only: required_env is visible in process argv and crosses SSH reset.
+required_env:
   XDG_DATA_HOME: /home/sandbox/.local/share
   XDG_CONFIG_HOME: "{{state_dir}}/config"
   XDG_CACHE_HOME: "{{state_dir}}/cache"
   XDG_STATE_HOME: "{{state_dir}}/state"
   NPM_CONFIG_CACHE: "{{state_dir}}/cache/npm"
   OPENCODE_DISABLE_AUTOUPDATE: "true"
-  OPENCODE_DISABLE_MODELS_FETCH: "true"
-  OPENCODE_DISABLE_LSP_DOWNLOAD: "true"
-  # Sharing is disabled; the bundled model catalog updates with the CLI.
   OPENCODE_CONFIG_CONTENT: '{"share":"disabled"}'
   NO_PROXY: localhost,127.0.0.1,::1
+env:
+  # The bundled model catalog updates with the CLI.
+  OPENCODE_DISABLE_MODELS_FETCH: "true"
+  OPENCODE_DISABLE_LSP_DOWNLOAD: "true"
 auth:
   credential_file: auth.json
   import_home_dir: .local/share/opencode

@@ -1227,7 +1227,7 @@ func registerAgentboxCreateFlags(cmd *cobra.Command, opts *agentboxCreateOptions
 	cmd.Flags().StringVar(&specs.Triggers, "triggers", "", "Set the lifecycle trigger list as YAML or JSON; [] clears it")
 	cmd.Flags().StringArrayVar(&specs.Mounts, "mount", nil, "Extra bind mount source:target[:ro] (repeatable; host source accepts ~ or relative paths, target must be absolute). Advanced escape hatch beyond /workdir and the managed account-state mount.")
 	cmd.Flags().StringArrayVar(&specs.Secrets, "secret", nil, "Request an account secret by KEY or KEY:ENV (repeatable)")
-	cmd.Flags().StringArrayVar(&specs.Envs, "env", nil, "Set a literal environment variable KEY=VALUE in the box (repeatable). Non-secret by convention — put secrets in the box's account.")
+	cmd.Flags().StringArrayVar(&specs.Envs, "env", nil, "Set or replace one box environment entry KEY=VALUE (repeatable). Keeps other template entries. Put secrets in the box's account.")
 	cmd.Flags().StringArrayVar(&specs.Ports, "port", nil, "Forward a port into the box (repeatable). Docker host:container order: published:target (e.g. 8080:3000), or a bare target (e.g. 3000) which publishes on the same port. host_ip/protocol default to 127.0.0.1/tcp.")
 	cmd.Flags().BoolVar(&opts.ManifestOnly, "manifest-only", false, "Write the box manifest on the running space controller without creating a container. Materialize later with: yoloctl box reconcile NAME.")
 	cmd.Flags().BoolVar(&opts.NoAutoupdate, "no-autoupdate", false, "Skip the agent CLI update after create")

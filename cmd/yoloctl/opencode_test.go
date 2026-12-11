@@ -3,6 +3,7 @@ package main
 import (
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -35,7 +36,7 @@ func TestOpenCodeManagedLaunchAndState(t *testing.T) {
 	want := []string{
 		"env", "-u", "YOLOCTL_PROMPT_FILE", "NO_PROXY=localhost,127.0.0.1,::1", "NPM_CONFIG_CACHE=/home/sandbox/.local/share/opencode/cache/npm",
 		`OPENCODE_CONFIG_CONTENT={"instructions":["/usr/local/share/yoloctl/prompt/reviewer/AGENTS.md"],"share":"disabled"}`,
-		"OPENCODE_DISABLE_AUTOUPDATE=true", "OPENCODE_DISABLE_LSP_DOWNLOAD=true", "OPENCODE_DISABLE_MODELS_FETCH=true",
+		"OPENCODE_DISABLE_AUTOUPDATE=true",
 		"XDG_CACHE_HOME=/home/sandbox/.local/share/opencode/cache", "XDG_CONFIG_HOME=/home/sandbox/.local/share/opencode/config",
 		"XDG_DATA_HOME=/home/sandbox/.local/share", "XDG_STATE_HOME=/home/sandbox/.local/share/opencode/state",
 		"opencode", "--auto", "--model", "test-model",
@@ -185,25 +186,53 @@ func TestAuthImportHomeDirPreservesPreferredOrder(t *testing.T) {
 	}
 }
 
-func TestOpenCodeLaunchPreservesConfigAndUserTUIOverride(t *testing.T) {
+func TestOpenCodeLaunchPreservesConfigAndInheritsTUI(t *testing.T) {
 	p, err := agentprofile.Lookup("opencode")
 	if err != nil {
 		t.Fatal(err)
 	}
 	cfg := &agentbox.Config{}
-	p.LaunchEnv["OPENCODE_CONFIG_CONTENT"] = `{"share":"disabled","instructions":["file.md"],"plugin":[["file:///one.mjs",{"enabled":true}]]}`
+	p.RequiredEnv["OPENCODE_CONFIG_CONTENT"] = `{"share":"disabled","instructions":["file.md"],"plugin":[["file:///one.mjs",{"enabled":true}]]}`
 	got := openCodeLaunchProfile(p, cfg, true, "")
-	if got.LaunchEnv["OPENCODE_CONFIG_CONTENT"] != `{"instructions":["file.md"],"plugin":[["file:///one.mjs",{"enabled":true}],"file:///usr/local/share/yoloctl/opencode/resume-server.mjs"],"share":"disabled"}` ||
-		got.LaunchEnv["OPENCODE_TUI_CONFIG"] != "/usr/local/share/yoloctl/opencode/tui.json" {
-		t.Fatalf("managed profile = %+v", got.LaunchEnv)
+	if got.RequiredEnv["OPENCODE_CONFIG_CONTENT"] != `{"instructions":["file.md"],"plugin":[["file:///one.mjs",{"enabled":true}],"file:///usr/local/share/yoloctl/opencode/resume-server.mjs"],"share":"disabled"}` {
+		t.Fatalf("managed profile = %+v", got.RequiredEnv)
 	}
-	if strings.Contains(p.LaunchEnv["OPENCODE_CONFIG_CONTENT"], "resume-server") {
+	if strings.Contains(p.RequiredEnv["OPENCODE_CONFIG_CONTENT"], "resume-server") {
 		t.Fatal("modified original profile")
 	}
-	cfg.Env = map[string]agentbox.EnvVar{"OPENCODE_TUI_CONFIG": {Literal: "./custom/tui.json"}}
-	got = openCodeLaunchProfile(p, cfg, true, "")
-	if _, present := got.LaunchEnv["OPENCODE_TUI_CONFIG"]; present || !strings.Contains(got.LaunchEnv["OPENCODE_CONFIG_CONTENT"], "resume-server.mjs") {
-		t.Fatalf("managed profile with user TUI override = %+v", got.LaunchEnv)
+	const key = "OPENCODE_TUI_CONFIG"
+	cfg = featureEnvConfig()
+	cfg.Agent = "opencode"
+	cfg.FeatureLocks[0] = goFeatureLock(cfg.Features[0], `{"id":"rust","version":"1","containerEnv":{"OPENCODE_TUI_CONFIG":"./feature/tui.json"}}`)
+	featureValue := agentbox.FeatureEnvironment(cfg)[key]
+	if featureValue != "./feature/tui.json" {
+		t.Fatalf("Feature fixture delivered %q", featureValue)
+	}
+	for _, tc := range []struct {
+		name      string
+		inherited []string
+		required  string
+		want      string
+	}{
+		{name: "fallback", want: features.OpenCodeTUIConfig},
+		{name: "Feature", inherited: []string{key + "=" + featureValue}, want: featureValue},
+		{name: "account", inherited: []string{key + "=./account/tui.json"}, want: "./account/tui.json"},
+		{name: "empty", inherited: []string{key + "="}},
+		{name: "required", inherited: []string{key + "=" + featureValue}, required: "./required/tui.json", want: "./required/tui.json"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.required != "" {
+				p.RequiredEnv[key] = tc.required
+				t.Cleanup(func() { delete(p.RequiredEnv, key) })
+			}
+			argv := openCodeLaunchArgv(p, cfg, true, "", []string{"sh", "-c", `printf '%s' "$OPENCODE_TUI_CONFIG"`})
+			cmd := exec.CommandContext(t.Context(), argv[0], argv[1:]...)
+			cmd.Env = append([]string{"PATH=" + os.Getenv("PATH")}, tc.inherited...)
+			out, err := cmd.CombinedOutput()
+			if err != nil || string(out) != tc.want {
+				t.Fatalf("launch output = %q (%v), want %q", out, err, tc.want)
+			}
+		})
 	}
 }
 
@@ -214,14 +243,14 @@ func TestOpenCodeLaunchRequiresObservationAndReporter(t *testing.T) {
 	}
 	cfg := &agentbox.Config{}
 	if got := openCodeLaunchProfile(profile, cfg, false, ""); got != profile {
-		t.Fatalf("launch without observation changed the profile: %+v", got.LaunchEnv)
+		t.Fatalf("launch without observation changed the profile: %+v", got.RequiredEnv)
 	}
 	custom := *profile
 	session := *profile.Session
 	session.Observe = nil
 	custom.Session = &session
 	if got := openCodeLaunchProfile(&custom, cfg, true, ""); got != &custom {
-		t.Fatalf("launch without the declared reporter changed the profile: %+v", got.LaunchEnv)
+		t.Fatalf("launch without the declared reporter changed the profile: %+v", got.RequiredEnv)
 	}
 }
 
@@ -230,11 +259,11 @@ func TestOpenCodeLaunchAddsChatPluginIndependently(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	profile.LaunchEnv["OPENCODE_CONFIG_CONTENT"] = `{"share":"disabled","plugin":[["file:///owner.mjs",{"mode":"keep"}]]}`
+	profile.RequiredEnv["OPENCODE_CONFIG_CONTENT"] = `{"share":"disabled","plugin":[["file:///owner.mjs",{"mode":"keep"}]]}`
 	cfg := &agentbox.Config{Features: []string{"yolo.chat.skill"}}
 	for _, observed := range []bool{false, true} {
 		launch := openCodeLaunchProfile(profile, cfg, observed, "")
-		content := launch.LaunchEnv["OPENCODE_CONFIG_CONTENT"]
+		content := launch.RequiredEnv["OPENCODE_CONFIG_CONTENT"]
 		if !strings.Contains(content, `[["file:///owner.mjs",{"mode":"keep"}]`) ||
 			!strings.Contains(content, `"share":"disabled"`) || strings.Count(content, features.OpenCodeDeliveryServer) != 1 ||
 			strings.Contains(content, features.OpenCodeResumeServer) != observed {
@@ -244,7 +273,7 @@ func TestOpenCodeLaunchAddsChatPluginIndependently(t *testing.T) {
 			t.Fatalf("composing already installed delivery changed the config: %q → %q", content, again)
 		}
 	}
-	if strings.Contains(profile.LaunchEnv["OPENCODE_CONFIG_CONTENT"], features.OpenCodeDeliveryServer) {
+	if strings.Contains(profile.RequiredEnv["OPENCODE_CONFIG_CONTENT"], features.OpenCodeDeliveryServer) {
 		t.Fatal("modified the original profile")
 	}
 }
@@ -293,7 +322,7 @@ func TestOpenCodeResumeThroughTrackedLaunch(t *testing.T) {
 		t.Fatalf("first launch = %+v, argv %q", first.Launch, firstArgv)
 	}
 	if !strings.Contains(strings.Join(firstArgv, " "), "resume-server.mjs") ||
-		!slices.Contains(firstArgv, "OPENCODE_TUI_CONFIG="+features.OpenCodeTUIConfig) {
+		!slices.Contains(firstArgv, features.OpenCodeTUIConfig) {
 		t.Fatalf("managed launch did not load both reporters: %q", firstArgv)
 	}
 	const id = "ses_0123456789abCdEf0123456789"

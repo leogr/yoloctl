@@ -1,6 +1,6 @@
 # OpenCode adapter
 
-Verification: `bfa83927136293f6dfdbfe32ddf7eca3b235a2c8` and accompanying changes; resume verified at `a5aee59742bfa7a3c3feb49f18c61194e5f94374` and accompanying changes; AIRC client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes.
+Verification: `bfa83927136293f6dfdbfe32ddf7eca3b235a2c8` and accompanying changes; resume verified at `a5aee59742bfa7a3c3feb49f18c61194e5f94374` and accompanying changes; AIRC client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
 Upstream inspected at `v1.18.34` (`aec0b9a6d8898f68f923aaf08b7306d931fd9d76`).
 Re-read cited sources when changing behavior.
 
@@ -25,6 +25,12 @@ common provider APIs, ChatGPT OAuth and npm plugins; it is not arbitrary
 web egress. Custom registries/providers require explicit capabilities. Shell PTYs
 remain opt-in. Policy goldens cover isolated, GitHub and read-only compositions.
 [7](#source-7) [8](#source-8) [9](#source-9) [10](#source-10)
+
+[FACT] Managed OpenCode keeps state paths, the CLI update switch, its plugin
+configuration and loopback bypass in `required_env`. Model fetching and LSP
+downloads are disabled through overridable profile defaults. Observed
+launches supply the packaged TUI config when `OPENCODE_TUI_CONFIG` is unset.
+[1](#source-1) [31](#source-31)
 
 [FACT] The account's OpenCode leaf binds at
 `/home/sandbox/.local/share/opencode`. XDG data retains that conventional path;
@@ -93,7 +99,7 @@ categories to Chat Participants and Details.
 ## Sources
 
 1. <a id="source-1"></a> [Embedded profile](../../internal/agentprofile/builtin/opencode.yaml#L1) — launch, state and secrets.
-2. <a id="source-2"></a> [Adapter tests](../../cmd/yoloctl/opencode_test.go#L21) — launch, install, import and completion.
+2. <a id="source-2"></a> [Adapter tests](../../cmd/yoloctl/opencode_test.go#L22) — launch, install, import and completion.
 3. <a id="source-3"></a> [Upstream TUI CLI](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/src/cli/cmd/tui.ts#L108) — auto approval.
 4. <a id="source-4"></a> [Icon table](../../internal/config/tui.go#L211) — OpenCode defaults.
 5. <a id="source-5"></a> [Feature recipe](../../internal/features/opencode.go#L3) — installation.
@@ -105,7 +111,7 @@ categories to Chat Participants and Details.
 11. <a id="source-11"></a> [Upstream XDG paths](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/global.ts#L10) — persistent and temporary directories.
 12. <a id="source-12"></a> [Upstream auth storage](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/src/auth/index.ts#L10) — credential file.
 13. <a id="source-13"></a> [Import implementation](../../cmd/yoloctl/account_auth.go#L157) — defaultHostAuthPaths and import.
-14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L857) — validateAuth.
+14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L866) — validateAuth.
 15. <a id="source-15"></a> [Secret projection tests](../../internal/agentbox/secret_injection_test.go#L15) — declared keys and argv/label isolation.
 16. <a id="source-16"></a> [Confined exec](../../cmd/yoloctl/run.go#L110) — explicit argv through OpenShell SSH.
 17. <a id="source-17"></a> [Upstream catalog](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/models-dev.ts#L217) — snapshot and fetch control.
@@ -122,3 +128,4 @@ categories to Chat Participants and Details.
 28. <a id="source-28"></a> [State parent installation](../../internal/features/agent_state_parents.go#L20-L91).
 29. <a id="source-29"></a> [Image home ownership](../../internal/agentboximage/composed.go#L70-L78).
 30. <a id="source-30"></a> [Managed AIRC client store](../../internal/features/airc.go#L12-L54) — `ManagedAIRCStateDir` and the launcher; cmd/yoloctl `chat_participation_airc_test.go` runs it in OpenCode's launch environment.
+31. <a id="source-31"></a> [Managed OpenCode launch](../../cmd/yoloctl/opencode_launch.go#L18-L59) — `openCodeLaunchArgv` and the required OpenCode config.

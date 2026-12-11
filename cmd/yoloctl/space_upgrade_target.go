@@ -30,6 +30,9 @@ type upgradeTarget struct {
 	Run          container.Run
 	Running      bool
 	Mode         agentbox.RuntimeMode
+
+	// Planning evidence only. The consent binding already names this exact container.
+	runtimeNeedsRecreate bool
 }
 
 type upgradeRecreateBinding struct {
@@ -78,7 +81,10 @@ func readUpgradeTarget(ctx context.Context, b boxstate.Box) (*upgradeTarget, str
 	if err != nil {
 		return nil, "", err
 	}
-	return &upgradeTarget{ManifestHash: hash, Run: container.RunOf(details), Running: details.Running, Mode: mode.Mode}, helperReason, nil
+	return &upgradeTarget{
+		ManifestHash: hash, Run: container.RunOf(details), Running: details.Running, Mode: mode.Mode,
+		runtimeNeedsRecreate: !b.LegacyRuntime && agentbox.CreatedBeforeRuntimeRevision(details, b.Space, b.Name),
+	}, helperReason, nil
 }
 
 func upgradeRecreateRequest(space string, row spaceUpgradeRow) (controller.Request, error) {

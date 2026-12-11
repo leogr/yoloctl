@@ -266,8 +266,8 @@ func TestBoxSecretInjectionValidation(t *testing.T) {
 		{"same target", []agentprofile.SecretInjection{{Secret: "FIRST", Env: "TOKEN"}, {Secret: "SECOND", Env: "TOKEN"}}, "maps both"},
 		{"invalid target", []agentprofile.SecretInjection{{Secret: "team:token"}}, "environment variable name"},
 		{"blank source", []agentprofile.SecretInjection{{Secret: " ", Env: "TOKEN"}}, "nonblank"},
-		{"literal", []agentprofile.SecretInjection{{Secret: "TOKEN", Env: "DECLARED"}}, "box env literal"},
-		{"launch env", []agentprofile.SecretInjection{{Secret: "TOKEN", Env: "CLAUDE_CONFIG_DIR"}}, "launch_env"},
+		{"literal", []agentprofile.SecretInjection{{Secret: "TOKEN", Env: "DECLARED"}}, ""},
+		{"required env", []agentprofile.SecretInjection{{Secret: "TOKEN", Env: "CLAUDE_CONFIG_DIR"}}, ""},
 		{"OpenShell", []agentprofile.SecretInjection{{Secret: "TOKEN", Env: "OPENSHELL_ENDPOINT"}}, "reserved"},
 		{"chat", []agentprofile.SecretInjection{{Secret: "TOKEN", Env: "YOLOCTL_CHAT_CONFIG"}}, "reserved"},
 	} {

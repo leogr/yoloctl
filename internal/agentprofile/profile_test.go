@@ -407,17 +407,17 @@ func TestValidate(t *testing.T) {
 		{"auth-import-files-absolute", Profile{Name: "claude", Image: "i", Command: "c", StateContainerPath: "/abs",
 			Auth: &AuthSpec{CredentialFile: ".credentials.json", ImportFiles: []string{"/etc/passwd"}}}, "must be relative"},
 		{"launch-env-ok", Profile{Name: "claude", Image: "i", Command: "c", StateContainerPath: "/home/sandbox/.claude",
-			LaunchEnv: map[string]string{"CLAUDE_CONFIG_DIR": "{{state_dir}}"}}, ""},
+			RequiredEnv: map[string]string{"CLAUDE_CONFIG_DIR": "{{state_dir}}"}}, ""},
 		{"launch-env-state-dir-needs-state-path", Profile{Name: "claude", Image: "i", Command: "c",
-			LaunchEnv: map[string]string{"CLAUDE_CONFIG_DIR": "{{state_dir}}"}}, "state_container_path is empty"},
+			RequiredEnv: map[string]string{"CLAUDE_CONFIG_DIR": "{{state_dir}}"}}, "state_container_path is empty"},
 		{"launch-env-bad-key", Profile{Name: "claude", Image: "i", Command: "c", StateContainerPath: "/abs",
-			LaunchEnv: map[string]string{"BAD-NAME": "x"}}, "not a valid environment variable name"},
+			RequiredEnv: map[string]string{"BAD-NAME": "x"}}, "not a valid environment variable name"},
 		{"launch-env-leading-digit-key", Profile{Name: "claude", Image: "i", Command: "c", StateContainerPath: "/abs",
-			LaunchEnv: map[string]string{"1ABC": "x"}}, "not a valid environment variable name"},
+			RequiredEnv: map[string]string{"1ABC": "x"}}, "not a valid environment variable name"},
 		{"launch-env-unknown-token", Profile{Name: "claude", Image: "i", Command: "c", StateContainerPath: "/abs",
-			LaunchEnv: map[string]string{"FOO": "{{bar}}"}}, "unknown template token"},
+			RequiredEnv: map[string]string{"FOO": "{{bar}}"}}, "unknown template token"},
 		{"launch-env-non-template-value-ok", Profile{Name: "claude", Image: "i", Command: "c",
-			LaunchEnv: map[string]string{"FOO": "plain-value"}}, ""},
+			RequiredEnv: map[string]string{"FOO": "plain-value"}}, ""},
 		{"session-ok", Profile{Name: "claude", Image: "i", Command: "c", Session: &SessionSpec{IDFormat: "uuid",
 			AssignArgs: []string{"--session-id", "{{session_id}}"}, ResumeArgv: []string{"{{command}}", "--resume", "{{session_id}}"},
 			ReservedArgs: []string{"--resume"}}}, ""},
@@ -531,7 +531,7 @@ func TestValidate(t *testing.T) {
 }
 
 // TestParseProfile_RejectsUnknownFields pins strict decoding: an agent
-// definition routes credentials (secret_injection, auth, launch_env), so a
+// definition routes credentials (secret_injection, auth, required_env), so a
 // misspelled field must fail CLOSED — with the lenient parser it silently
 // vanished and the agent ran with different injection/auth behavior than the
 // file's author declared. Table covers the security-sensitive spellings plus
@@ -546,7 +546,7 @@ func TestParseProfile_RejectsUnknownFields(t *testing.T) {
 	}{
 		{"misspelled secret_injection", base +
 			"secret_injections:\n  - secret: ANTHROPIC_API_KEY\n", "secret_injections"},
-		{"misspelled launch_env", base +
+		{"misspelled required_env", base +
 			"launch_environment:\n  CLAUDE_CONFIG_DIR: /x\n", "launch_environment"},
 		{"misspelled auth block", base +
 			"auth_files:\n  credential_file: auth.json\n", "auth_files"},
@@ -572,7 +572,7 @@ func TestParseProfile_RejectsUnknownFields(t *testing.T) {
 	// The exact correct spellings still parse (guards against the strict
 	// decoder rejecting valid schema).
 	good := base + `state_container_path: /home/sandbox/.x
-launch_env:
+required_env:
   CLAUDE_CONFIG_DIR: "{{state_dir}}"
 auth:
   credential_file: auth.json
@@ -582,6 +582,28 @@ secret_injection:
 `
 	if _, err := parseProfile([]byte(good), "test.yaml", "my-agent"); err != nil {
 		t.Fatalf("valid profile rejected: %v", err)
+	}
+}
+
+func TestProfileLaunchEnvRename(t *testing.T) {
+	const base = "name: example\nimage: test:latest\ncommand: test\n"
+	for _, field := range []string{"launch_env: null\n", "launch_env: {}\n", "launch_env:\n  KEY: value\n"} {
+		_, err := parseProfile([]byte(base+field), "agents/example.yaml", "example")
+		if err == nil || !strings.Contains(err.Error(), "agents/example.yaml: rename launch_env to required_env") {
+			t.Fatalf("legacy field %q: %v", field, err)
+		}
+	}
+	setupTestConfig(t)
+	profile, err := parseProfile([]byte(base+"required_env:\n  KEY: required\nenv:\n  KEY: default\n"), "agents/example.yaml", "example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := profile.Save(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Lookup("example")
+	if err != nil || got.RequiredEnv["KEY"] != "required" || got.Env["KEY"] != "default" {
+		t.Fatalf("profile round trip: %+v, %v", got, err)
 	}
 }
 

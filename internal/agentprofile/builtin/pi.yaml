@@ -9,8 +9,9 @@ state_container_path: /home/sandbox/.pi
 requires_features:
   - pi
   - github
-launch_env:
+required_env:
   PI_CODING_AGENT_DIR: "{{state_dir}}/agent"
+env:
   # Offline means no automatic catalog/package/tool downloads or version checks;
   # explicit provider requests and login still work. yoloctl owns CLI updates.
   PI_OFFLINE: "1"

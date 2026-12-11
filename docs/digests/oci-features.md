@@ -1,6 +1,6 @@
 # OCI Dev Container Features
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; ignored runtime requests verified on `1faf621b2de05046711d5177863d326146cf122b` and accompanying changes; Feature folders and environment verified on `0a1e47d47001eab39274faf83f3af36419b04f2b` and accompanying changes; re-read cited sources when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; ignored runtime requests verified on `1faf621b2de05046711d5177863d326146cf122b` and accompanying changes; Feature folders and environment verified on `0a1e47d47001eab39274faf83f3af36419b04f2b` and accompanying changes; re-read cited sources when changing behavior. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
 
 Environment validation verified on `4624036d2ea68a359c1e308a4f6b2651921ffba5` and accompanying changes.
 Catalog binary lookup verified on `5a4b9acf13bce7f18501300ad49117613ee08a91` and accompanying changes.
@@ -78,11 +78,12 @@ pass, including built-in binaries. [17](#source-17) [19](#source-19)
 
 [FACT] The expanded `containerEnv` (Dockerfile order, `${NAME}`/`$NAME`, Feature
 values only; 4 KiB per value, 64 KiB and 1024 variables per plan; unresolvable,
-oversized or other `$` forms unset the key; `PATH`, reserved and agent-profile
-names skipped) reaches native and privileged children below box `--env`, the
-account map and `launch_env`; a privileged child gets the box value of a
-Feature key. Notices list skipped folders and variables; `box show`/`inspect`
-list declared values. Existing boxes need `box recreate`.
+oversized or other `$` forms unset the key) overrides profile `env` defaults.
+`PATH`, reserved names, required profile settings and profile secret targets
+are skipped. Box literals and account values apply next. Privileged children
+receive box literals for profile-default, eligible Feature and secret-target
+keys. The managed agent's `required_env` prefix applies last. Notices list
+skipped folders and variables. Apply allocation changes with `box recreate`.
 [17](#source-17) [18](#source-18)
 
 [FACT] Definition validation checks each environment name and value before
@@ -131,7 +132,7 @@ the yoloctl skill paths. [20](#source-20)
 14. <a id="source-14"></a> [Cobra registration](../../cmd/yoloctl/completion.go#L284) — feature and option completion.
 15. <a id="source-15"></a> [Completion tests](../../cmd/yoloctl/completion_features_test.go#L14) — CLI routes and metadata values.
 16. <a id="source-16"></a> [Runtime notice](../../cmd/yoloctl/feature_runtime_notice.go#L14) — `noticeIgnoredRuntime`; tests `internal/ocifeature/runtime_test.go`, `cmd/yoloctl/feature_runtime_notice_test.go`.
-17. <a id="source-17"></a> [Feature runtime](../../internal/agentbox/feature_runtime.go#L59) — `FeatureRuntimeOf`, `featureGrants`, `FeatureEnvironment`, `workloadLiterals`; `compilePolicy`; `ChildEnvironmentWithFeatures`; tests `feature_runtime_test.go`, golden `oci_go_rust.yaml`.
+17. <a id="source-17"></a> [Feature runtime](../../internal/agentbox/feature_runtime.go#L60) — `FeatureRuntimeOf`, `featureGrants`, `FeatureEnvironment`, `workloadLiterals`; `compilePolicy`; `ChildEnvironmentWithFeatures`; tests `feature_runtime_test.go`, golden `oci_go_rust.yaml`.
 18. <a id="source-18"></a> [Expansion and folders](../../internal/ocifeature/runtime_env.go#L79) — `Environment`, `PathCandidates`, `ProtectedPath`, `linkGuard`; tests `runtime_env_test.go`.
 19. <a id="source-19"></a> [Catalog binaries and parity](../../internal/capabilities/capabilities.go#L440-L450) — `CatalogNetworkBinaries`; differential cases in `internal/agentbox/catalog_snapshot_test.go`.
 20. <a id="source-20"></a> [Box skills](box-skills.md) — built-in composition and delivery.

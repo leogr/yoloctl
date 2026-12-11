@@ -28,7 +28,7 @@ func TestPiManagedLaunchAndState(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"env", "-u", "YOLOCTL_PROMPT_FILE", "PI_CODING_AGENT_DIR=/home/sandbox/.pi/agent",
-		"PI_OFFLINE=1", "PI_TELEMETRY=0", "pi", "--model", "test-model"}
+		"pi", "--model", "test-model"}
 	if !slices.Equal(argv, want) {
 		t.Fatalf("managed launch = %v, want %v", argv, want)
 	}

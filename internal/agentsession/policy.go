@@ -124,7 +124,7 @@ func ReservedArg(spec *agentprofile.SessionSpec, args []string) string {
 	return ""
 }
 
-// Argv builds the agent command line, before launch_env, for a launch of
+// Argv builds the agent command line, before required_env, for a launch of
 // kind with conversation id: command, default_args and the assign arguments
 // for a new conversation, resume_argv and default_args for the recorded one,
 // or command and default_args for a learn launch, which takes no id.

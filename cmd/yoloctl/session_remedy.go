@@ -210,17 +210,25 @@ func collectBoxDriftView(parent context.Context, space string, names []string, u
 					read.err = errors.New("upgrade target not read")
 				}
 				target, helperReason, targetErr := read.target, read.helperReason, read.err
+				oldRuntime := target != nil && target.runtimeNeedsRecreate
 				view[i].Upgrade = target
 				if targetErr != nil {
 					view[i].Error = targetErr.Error()
-				} else if helperReason != "" {
+				} else if helperReason != "" || oldRuntime {
 					switch view[i].Drift {
 					case boxstate.DriftInSync, boxstate.DriftNeedsRestart, boxstate.DriftLiveOnly, boxstate.DriftNeedsRecreate:
 						view[i].Drift = boxstate.DriftNeedsRecreate
-						view[i].Reasons = slices.Concat(view[i].Reasons, []boxstate.Reason{{
-							Code: boxstate.ReasonHelperRecreate, Message: helperReason,
-						}})
-						// The helper needs a new container: ask the resolution's
+						if helperReason != "" {
+							view[i].Reasons = slices.Concat(view[i].Reasons, []boxstate.Reason{{
+								Code: boxstate.ReasonHelperRecreate, Message: helperReason,
+							}})
+						}
+						if oldRuntime && upgradeDriftReason(view[i], boxstate.ReasonLauncherRecreate) == "" {
+							view[i].Reasons = append(view[i].Reasons, boxstate.Reason{
+								Code: boxstate.ReasonLauncherRecreate, Message: agentbox.RecreateWarning(name),
+							})
+						}
+						// The runtime needs a new container: ask the resolution's
 						// one answer about this VM's copy of the box programs.
 						if boxstate.ProgramSetDamageMessage(view[i].Reasons) == "" {
 							if damage := boxes[i].ProgramSetDamage(); damage != nil {

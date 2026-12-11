@@ -78,7 +78,7 @@ unit tests alone do not validate either backend's kernel enforcement.
 8. <a id="source-8"></a> [agentbox/live.go](../../internal/agentbox/live.go#L353) — create-time pool membership label.
 9. <a id="source-9"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L154-L178) — preflight before session teardown (binding in `newManagedLiveApplier`).
 10. <a id="source-10"></a> [container/memory.go](../../internal/container/memory.go#L16) — bounded aggregate counter reads.
-11. <a id="source-11"></a> [agentbox_inspect.go](../../cmd/yoloctl/agentbox_inspect.go#L678-L706) — `buildInspectRuntime` fills memory fields in `inspectRuntime`, and `writeInspectRuntime` at L1031–L1044 prints the human diagnostics.
+11. <a id="source-11"></a> [agentbox_inspect.go](../../cmd/yoloctl/agentbox_inspect.go#L680-L708) — `buildInspectRuntime` fills memory fields in `inspectRuntime`, and `writeInspectRuntime` at L1036–L1049 prints the human diagnostics.
 12. <a id="source-12"></a> [resources/workloads_test.go](../../internal/resources/workloads_test.go#L11) — budgets, worker configuration and units.
 13. <a id="source-13"></a> [vmguest/buildkit_linux_test.go](../../internal/vmguest/buildkit_linux_test.go#L14) — process recovery and bounded readiness.
 14. <a id="source-14"></a> [smoke/memory.sh](../../scripts/smoke/memory.sh#L1) — isolated runtime gate.

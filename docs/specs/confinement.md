@@ -169,14 +169,16 @@ adds no PTY grant. [6](#source-6)
 HTTPS grants and npm plugin installation enabled, including scoped packages.
 Registry access is restricted to that executable; custom registries need explicit
 grants. It includes ripgrep and no extra PTY grant. Managed launch
-disables self-updates, model-catalog fetching, sharing and automatic LSP downloads. [7](#source-7)
+disables CLI self-updates and sharing. Model-catalog fetching and automatic
+LSP downloads are disabled by overridable workload defaults. [7](#source-7)
 
 [FACT] OCI Dev Container Features install pinned tooling with typed options and
 shell/palette completion. Their privilege, runtime and lifecycle requests are
 ignored with a logged notice, and other unknown properties fail before
 declaration persistence. Their declared folders join the box policy (homes
 writable unless they hold a network-granted binary, protected places never) and
-their declared environment reaches box processes below box `--env`. [9](#source-9)
+their declared environment overrides profile defaults and sits below box
+`--env` and account values. [9](#source-9)
 
 [FACT] Opt-in Falco auditing observes the space VM through modern eBPF and
 performs no remediation. It is outside box confinement; access is host-only.

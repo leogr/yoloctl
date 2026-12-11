@@ -196,7 +196,7 @@ func (f *aircBoxFixture) stockEnv() []string {
 }
 
 // openCodeEnv adds the OpenCode profile's launch environment, as
-// applyLaunchEnv expands it for the agent and every tool it runs.
+// applyRequiredEnv expands it for the agent and every tool it runs.
 func (f *aircBoxFixture) openCodeEnv() []string {
 	return append(f.stockEnv(), "XDG_STATE_HOME="+filepath.Join(f.root, "h/.local/share/opencode/state"))
 }

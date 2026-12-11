@@ -23,7 +23,7 @@ func TestClaudeManagedAndExplicitLoginUseTheSameNativeProfileTree(t *testing.T) 
 	if err := os.WriteFile(program, []byte("#!/bin/sh\nset -eu\n: \"${ANTHROPIC_CONFIG_DIR:?profile directory required}\"\nmkdir -p \"$ANTHROPIC_CONFIG_DIR\"\nprintf 'synthetic-profile' > \"$ANTHROPIC_CONFIG_DIR/selected\"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	managed := applyLaunchEnv(profile, []string{program})
+	managed := applyRequiredEnv(profile, []string{program})
 	direct := []string{"env", "CLAUDE_CONFIG_DIR=" + leaf, "ANTHROPIC_CONFIG_DIR=" + leaf + "/anthropic", program}
 	for _, argv := range [][]string{managed, direct} {
 		cmd := exec.Command(argv[0], argv[1:]...)
@@ -49,15 +49,15 @@ func TestApplyLaunchEnv(t *testing.T) {
 		Name:               "claude",
 		Command:            "claude",
 		StateContainerPath: "/home/sandbox/.claude",
-		LaunchEnv:          map[string]string{"CLAUDE_CONFIG_DIR": "{{state_dir}}"},
+		RequiredEnv:        map[string]string{"CLAUDE_CONFIG_DIR": "{{state_dir}}"},
 	}
 	multi := &agentprofile.Profile{
 		Name:               "multi",
 		StateContainerPath: "/home/sandbox/.claude",
 		// Two keys, declared out of order, to prove sorted output.
-		LaunchEnv: map[string]string{"ZED": "z", "ABC": "{{state_dir}}/sub"},
+		RequiredEnv: map[string]string{"ZED": "z", "ABC": "{{state_dir}}/sub"},
 	}
-	bare := &agentprofile.Profile{Name: "codex", Command: "codex"} // no launch_env
+	bare := &agentprofile.Profile{Name: "codex", Command: "codex"} // no required_env
 
 	cases := []struct {
 		name    string
@@ -77,14 +77,14 @@ func TestApplyLaunchEnv(t *testing.T) {
 			[]string{"claude"},
 			[]string{"env", "ABC=/home/sandbox/.claude/sub", "ZED=z", "claude"},
 		},
-		{"no launch_env is a passthrough", bare, []string{"codex", "--foo"}, []string{"codex", "--foo"}},
+		{"no required_env is a passthrough", bare, []string{"codex", "--foo"}, []string{"codex", "--foo"}},
 		{"nil profile is a passthrough", nil, []string{"bash"}, []string{"bash"}},
-		{"empty launch_env is a passthrough", &agentprofile.Profile{LaunchEnv: map[string]string{}}, []string{"sh"}, []string{"sh"}},
+		{"empty required_env is a passthrough", &agentprofile.Profile{RequiredEnv: map[string]string{}}, []string{"sh"}, []string{"sh"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := applyLaunchEnv(c.profile, c.argv); !reflect.DeepEqual(got, c.want) {
-				t.Errorf("applyLaunchEnv() = %v, want %v", got, c.want)
+			if got := applyRequiredEnv(c.profile, c.argv); !reflect.DeepEqual(got, c.want) {
+				t.Errorf("applyRequiredEnv() = %v, want %v", got, c.want)
 			}
 		})
 	}
@@ -95,12 +95,12 @@ func TestApplyLaunchEnv(t *testing.T) {
 func TestApplyLaunchEnv_DoesNotMutateInput(t *testing.T) {
 	p := &agentprofile.Profile{
 		StateContainerPath: "/home/sandbox/.claude",
-		LaunchEnv:          map[string]string{"CLAUDE_CONFIG_DIR": "{{state_dir}}"},
+		RequiredEnv:        map[string]string{"CLAUDE_CONFIG_DIR": "{{state_dir}}"},
 	}
 	argv := []string{"claude", "--flag"}
-	_ = applyLaunchEnv(p, argv)
+	_ = applyRequiredEnv(p, argv)
 	if !reflect.DeepEqual(argv, []string{"claude", "--flag"}) {
-		t.Errorf("applyLaunchEnv mutated its input argv: %v", argv)
+		t.Errorf("applyRequiredEnv mutated its input argv: %v", argv)
 	}
 }
 
@@ -119,10 +119,8 @@ func TestResolveSessionArgv_AppendsAgentExtraArgs(t *testing.T) {
 	want := []string{
 		"env",
 		"ANTHROPIC_CONFIG_DIR=/home/sandbox/.claude/anthropic",
-		"CLAUDE_CODE_DISABLE_AUTO_MEMORY=1",
 		"CLAUDE_CONFIG_DIR=/home/sandbox/.claude",
 		"DISABLE_AUTOUPDATER=1",
-		"FORCE_AUTOUPDATE_PLUGINS=1",
 		"YOLOCTL_PROMPT_FILE=/usr/local/share/yoloctl/prompt/coder/AGENTS.md",
 		"claude",
 		"--dangerously-skip-permissions",

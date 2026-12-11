@@ -112,6 +112,9 @@ dashboard behind ignores hover and keys, and a click outside only closes it.
 A published TCP port can be opened on the host unless `seams.browser` is off.
 [21](#source-21) [17](#source-17) [2](#source-2)
 
+[FACT] The agent popup shows profile literals under Default env and launch
+requirements under Required env. [37](#source-37)
+
 [FACT] Tests cover parsers and confinement, frame bounds, stream ordering and
 room derivation. They also cover layout at every width, clicks, confirmation,
 popups, privilege pills and the tab channel through a PTY child. The inspect
@@ -141,7 +144,7 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 18. <a id="source-18"></a> [tab_requests.go](../../internal/tui/tab_requests.go#L31-L110) — request handler and validation.
 19. <a id="source-19"></a> [session.go](../../internal/tui/term/session.go#L122) — request channel for a tab child.
 20. <a id="source-20"></a> [tabrequest.go](../../internal/termio/tabrequest.go#L19-L270) — request wire format.
-21. <a id="source-21"></a> [popup.go](../../internal/tui/spaceview/popup.go#L68) — popup loading and JSON decoders.
+21. <a id="source-21"></a> [popup.go](../../internal/tui/spaceview/popup.go#L69) — popup loading and JSON decoders.
 22. <a id="source-22"></a> [telemetry_test.go](../../internal/spacetelemetry/telemetry_test.go#L1) — parser, room and collector tests.
 23. <a id="source-23"></a> [space_telemetry_test.go](../../cmd/yoloctl/space_telemetry_test.go#L1) — stream tests.
 24. <a id="source-24"></a> [view_test.go](../../internal/tui/spaceview/view_test.go#L1) — layout and interaction tests.
@@ -151,11 +154,12 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 28. <a id="source-28"></a> [model.go](../../internal/tui/spaceview/model.go#L246-L255) — `agentIcon` two-column slot.
 
 29. <a id="source-29"></a> [Shared visual helpers](../../internal/tui/spaceview/visual.go#L9) — `ChatIcon`.
-30. <a id="source-30"></a> [Layout regressions](../../internal/tui/spaceview/view_test.go#L593) — `TestVMFrameNamesTheSpaceRightAligned`, `TestLegendPrecedesTheCPUGraph`.
+30. <a id="source-30"></a> [Layout regressions](../../internal/tui/spaceview/view_test.go#L599) — `TestVMFrameNamesTheSpaceRightAligned`, `TestLegendPrecedesTheCPUGraph`.
 31. <a id="source-31"></a> [First row](../../internal/tui/spaceview/theme.go#L79-L93) — `FirstRowBG`, `FirstRow`; `putFirstRow` in canvas.go L228; first_row_test.go `TestFirstRowIsBlackInEveryState`, `TestFirstRowOperatorWarningStaysDistinct`.
 32. <a id="source-32"></a> [Space view memory readings](space-view-memory.md) — VM, pool and box memory presentation.
 33. <a id="source-33"></a> [privileged.go](../../internal/agentbox/privileged.go#L96-L131) — `ClassifyRuntime`; `TestParseRuntimeStatesCarriesLaunchEvidence` in `runtime_state_test.go` at L62, `TestTelemetryInventoryCarriesPrivilege` in `space_telemetry_test.go` at L319.
-34. <a id="source-34"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1409-L1434) — `privilegeMark`, `privilegedPill`; hover in `hint`, compact chip in `compactBody`, click in `popup.go` at L186; `privileged_test.go` and its `privilegedFixtureModel` in `fixture_test.go`.
+34. <a id="source-34"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1409-L1434) — `privilegeMark`, `privilegedPill`; hover in `hint`, compact chip in `compactBody`, click in `popup.go` at L187; `privileged_test.go` and its `privilegedFixtureModel` in `fixture_test.go`.
 
 35. <a id="source-35"></a> [Scrollbar layout](../../internal/tui/spaceview/layout.go#L123) — `Model.render`, `builder.scrollbar`; `TestScrollbarHasOwnColumnBesideVMFrame` in view_test.go.
-36. <a id="source-36"></a> [Managed room detail](../../internal/tui/spaceview/popup.go#L940-L970) — `roomLines`; `TestManagedChatRoomPopupShowsBackendAndConnections` in chat_room_test.go.
+36. <a id="source-36"></a> [Managed room detail](../../internal/tui/spaceview/popup.go#L942-L972) — `roomLines`; `TestManagedChatRoomPopupShowsBackendAndConnections` in chat_room_test.go.
+37. <a id="source-37"></a> [Agent popup](../../internal/tui/spaceview/popup.go#L243-L291) — `openAgent`, `agentLines` and the rendered rows, exercised by `TestClickAgentNameShowsAgent`.
