@@ -72,6 +72,43 @@ context the assignment needs.
 
 History is bounded and nothing is resent after a disconnect.
 
+## Sending a close and the next question
+
+You can send both messages in one shell call. Run the close first and use
+`&&` to send the new question after AIRC confirms the close. If a send is
+unconfirmed, check its receipt and the channel history before sending
+anything again.
+
+For a single close, put the original question's `m:` reference in both
+`--reply` and the outcome block. For a grouped close, post once in the
+original channel, omit `--reply` and put each original question's `m:`
+reference in its own outcome block. Group questions from different
+channels separately.
+
+Omit `--reply` for the next question, including when you ask in plain
+words. Mention any relevant earlier decision in the new question's text.
+Keep files and images off structured close and choices messages.
+
+Use one foreground shell call in a channel you have joined. Substitute
+the original question's reference in both places.
+
+````sh
+airc send space '#work' --reply m:PyqcHntNTg-aayyNHl96kA --stdin <<'CLOSE' &&
+```choices:recorded
+m:PyqcHntNTg-aayyNHl96kA
+Linux build selected.
+```
+CLOSE
+airc send space '#work' --stdin <<'ASK'
+@mira For the Linux build:
+```choices
+Which build should I test next?
+- Signed build
+- Nightly
+```
+ASK
+````
+
 ## What the person's chat draws
 
 | You write | They see |

@@ -130,6 +130,17 @@ it with the `Team skill:` line of `TEAM.md`.
   about process or skill wording through the manager.
 - Plain words, the user's terms, a concrete before/after or one row per
   option when they must choose. Keep the choice with them.
+- Before asking the person about a fix in an area with earlier tickets,
+  list those tickets. For a recurring problem, review them and bring one
+  analysis of the whole area with one recommendation.
+- Explain today's process before proposing a change. Use one table row per step,
+  in order from input to output. Show when the step runs, what it takes in,
+  what it does, and what it passes on, overwrites or loses. Give each cause
+  its reason in one sentence.
+- Before relaying a command for the person to run, check that it applies
+  to their own space and verify any existing target it needs. Treat a check
+  report's steps as evidence about its fixture. Use the person's setup to
+  decide which commands apply.
 - Report progress by copying the board's **In progress** table as it is, plus Done rows since your last
   report. Do not invent another format for a recap.
 
@@ -138,6 +149,11 @@ it with the `Team skill:` line of `TEAM.md`.
 You are responsible for seeing that settled questions are closed. Usually
 the asker closes their own question. You may close any question, including
 when its asker is unavailable. Use the form in [Every chat message](../SKILL.md#every-chat-message).
+
+When taking decisions in sequence, record the answer to a single previous
+question in its thread. Ask the next numbered question in a fresh message,
+even when it follows directly from that answer. See
+[Sending a close and the next question](chat.md#sending-a-close-and-the-next-question).
 
 ### Topic and quota
 

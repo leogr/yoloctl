@@ -167,16 +167,25 @@ On it
 - Closing blocks can go anywhere at the top level of the message. Several
   can appear in the same message. Each closes the question named by its
   own `m:` reference. Leave files and images off a message with these blocks.
-- You can close the previous question (`choices:recorded` …) and ask the next in the same message; the `choices` block stays last.
 
-For example, after writing the first decision down:
+When you acknowledge an answer or close a question and have another question
+to ask, send two messages. For a single question, reply to that question with
+the acknowledgment or close. Start a new message for the next question and
+address whoever must answer. See [Sending a close and the next question](references/chat.md#sending-a-close-and-the-next-question).
+
+After recording the Linux build choice, reply to the original question:
 
 ````markdown
-@mira I recorded the Linux build choice.
 ```choices:recorded
 m:PyqcHntNTg-aayyNHl96kA
+Linux build selected.
 ```
+````
 
+Then ask in a fresh message:
+
+````markdown
+@mira For the Linux build:
 ```choices
 Which build should I test next?
 - Signed build
