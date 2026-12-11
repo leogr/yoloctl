@@ -119,7 +119,7 @@ func (m *Model) markedMessageRows(text string, style spaceview.Style, width int)
 	var rows [][]run
 	for _, line := range strings.Split(text, "\n") {
 		if strings.ContainsFunc(line, markdownview.IsReorderingControl) {
-			rows = append(rows, flowParts(m.widthMethod, m.markedRuns(deco(line, style), false), width)...)
+			rows = append(rows, flowParts(m.widthMethod, m.markedRuns(deco(line, style), false), width, false)...)
 			continue
 		}
 		for _, part := range wrapPlain(m.widthMethod, line, width) {

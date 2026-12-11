@@ -20,8 +20,9 @@ uniqueness. An outcome after the question leaves the question as ordinary
 Markdown. See [closing a question](chat-your-call-closing.md).
 [1](#source-1) [10](#source-10) [11](#source-11)
 
-[FACT] The transcript shows the context, then the prompt and one chip per
-label plus `Write a reply`. Confirmed answers use the steel-blue primary
+[FACT] The transcript shows the context, then the full prompt wrapped to
+the text width. One chip per label and `Write a reply` follow the prompt.
+Confirmed answers use the steel-blue primary
 dialog style. `Write a reply` keeps the neutral surface. A wrapped label makes one full-width button spanning
 its rows. The next button starts on a fresh row. Source view and copying keep the original Markdown, and Quote maps
 a highlight in the context. The message actions bar keeps Reply, Copy,
@@ -31,7 +32,7 @@ A redraw keeps that choice bound to the question and label. Mouse and keyboard
 activation use the button's cells after panels and popups are drawn. A repeated
 size notification with unchanged dimensions preserves those cells. Holding
 Enter sends a choice once. After a rejection, a fresh activation can retry it. A question awaiting its own echo shows inert chips. [2](#source-2)
-[3](#source-3) [4](#source-4) [6](#source-6) [9](#source-9)
+[3](#source-3) [4](#source-4) [6](#source-6) [9](#source-9) [13](#source-13)
 
 [FACT] The first known confirmed reply from the local account to the question
 disables all its answer buttons. The matching label keeps the primary face.
@@ -69,7 +70,7 @@ The chat feature installs AIRC's own skill. [7](#source-7) [11](#source-11)
 ## Sources
 
 1. <a id="source-1"></a> [Recognition](../../internal/markdownview/choices.go#L26) — `ParseChoices`, `Choices`.
-2. <a id="source-2"></a> [Chat choices](../../internal/chatui/choices.go#L1) — `messageChoices` (cached), `literalDraft`, `choiceRows`, `wrapButtons`, `activateChoice`, `hasChoiceDraft`, `prepareReply`, `heldDraftKey`.
+2. <a id="source-2"></a> [Chat choices](../../internal/chatui/choices.go#L139) — `choiceRows`, `wrapButtons`, cached `messageChoices`, `literalDraft`, `activateChoice`, `hasChoiceDraft`, `prepareReply`, `heldDraftKey`.
 3. <a id="source-3"></a> [Rendering](../../internal/chatui/transcript.go#L135) — `body` (context only), `transcript` (choice rows); `replyRow` and the cursor in view.go.
 4. <a id="source-4"></a> [Keys and literal drafts](../../internal/chatui/model.go#L1385) — `key`, `escape`, `slashCommand`, `sendChoiceReply`, `draftSendBlock`, `delivery`; `refreshSuggest`/`acceptSuggestion` in suggest.go; `channelView.prepared`, `held`, `literalFor` and `choices` in channels.go; `quoteSource` and `insertQuote` in quote.go.
 5. <a id="source-5"></a> [Recognition regressions](../../internal/markdownview/choices_test.go#L9) — `TestParseChoicesRecognizesOnlyTheFinalTopLevelBlock`.
@@ -77,7 +78,9 @@ The chat feature installs AIRC's own skill. [7](#source-7) [11](#source-11)
 7. <a id="source-7"></a> [Skill packaging](box-skills.md) — team skill and AIRC delivery.
 8. <a id="source-8"></a> [Mouse gestures](../../internal/chatui/mouse.go#L15) — `sameAnswerClick`, `recordAnswerClick`, `mouseDown` and `mouseUp`; regressions in choice_review_test.go.
 
-9. <a id="source-9"></a> [Visible buttons](../../internal/chatui/choices.go#L372-L421) — `recordPaintedActions`, `coverTranscriptActions`, `replyButtonDrawn`; `paintOverlayRow` in overlay.go; `TestQuickReplyParticipantsPanelUsesVisibleButtons` and `TestQuickReplySameSizeNotificationKeepsButtons` in choice_focus_test.go.
+9. <a id="source-9"></a> [Visible buttons](../../internal/chatui/choices.go#L373-L422) — `recordPaintedActions`, `coverTranscriptActions`, `replyButtonDrawn`; `paintOverlayRow` in overlay.go; `TestQuickReplyParticipantsPanelUsesVisibleButtons` and `TestQuickReplySameSizeNotificationKeepsButtons` in choice_focus_test.go.
 10. <a id="source-10"></a> [Close mark](../../internal/markdownview/choice_outcome.go#L1) — `ParseChoiceOutcomes`, `IsChoiceOutcomeFence`.
 11. <a id="source-11"></a> [Close mark and skill tests](../../internal/markdownview/choice_outcome_test.go#L1) — the recognition table, ordinary code-block rendering, `TestTeamSkillCloseExampleIsAnOutcome` and `TestTeamSkillQuestionExampleParsesChoices`.
 12. <a id="source-12"></a> [Answered choices](../../internal/chatui/choice_answered_test.go#L12) — rendered faces and cells, reply after an answer, live and replayed replies, leaving and returning to the sending account or room, jumps after eviction, both Your call layouts and exact reference previews.
+
+13. <a id="source-13"></a> [Long question regressions](../../internal/chatui/choices_wrap_test.go#L28) — narrow and wide transcript prompts, wrapped actions, original Markdown copy and closed questions.

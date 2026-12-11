@@ -190,8 +190,10 @@ func (m *Model) appendYourCallThread(out []transcriptRow, r yourCallRow, self st
 // question's answers are offered, below the thread.
 func (m *Model) threadChoiceRows(c markdownview.Choices, indent []run, width int) []transcriptRow {
 	t := m.theme
-	rows := []transcriptRow{{kind: rowDecor, runs: append(slicesCloneRuns(indent),
-		m.clipMarked(m.markedRuns(deco(c.Prompt, spaceview.Style{FG: t.Text, Bold: true}), false), width)...)}}
+	var rows []transcriptRow
+	for _, prompt := range m.markedMessageRows(c.Prompt, spaceview.Style{FG: t.Text, Bold: true}, width) {
+		rows = append(rows, transcriptRow{kind: rowDecor, runs: append(slicesCloneRuns(indent), prompt...)})
+	}
 	if len(c.Labels) == 0 {
 		return rows
 	}

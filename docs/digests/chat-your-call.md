@@ -49,17 +49,18 @@ Act here. Selecting or opening never moves the list. Under BOXES and QUESTIONS h
 detail wraps its header and renders the question's Markdown context with
 the transcript renderer, omitting a leading mention of this account. Command
 cards are decided on the original fence and placed in the trimmed context. The
-prompt follows, then the question's thread: each loaded message in either
+full prompt wraps to the detail pane width in both open and In resolution
+requests. Then comes the question's thread: each loaded message in either
 list of its channel whose reply chain reaches the question, oldest first,
 with its transcript header and body, once even when both lists hold it; a
 reply to a reply names its parent from either list. A reply's own question
-shows its prompt and answers as text, and a reply not sent or uncertain keeps
+wraps its full prompt and answers as text. A reply not sent or uncertain keeps
 its reason line. A chain that stops at a message not
 loaded is left out. A question in a paged-back window
 that does not join the live list gets one line, "Earlier replies are not
 loaded in #channel", before the live list's replies. The thread's links,
 authors and command cards do nothing there, as in the context. The answer
-buttons and `Write a reply` follow the thread. [10](#source-10) A wrapped label fills the button
+buttons and `Write a reply` follow the thread. [10](#source-10) [11](#source-11) A wrapped label fills the button
 width on each row and following buttons start on a fresh row. `Open message` and
 `Dismiss` are links. A box shows its wait,
 its report time under "reported at", its screen and its actions. The frame
@@ -102,3 +103,5 @@ Membership is checked again before acting. [1](#source-1) [4](#source-4) [8](#so
 8. <a id="source-8"></a> [Send and history](../../internal/chatui/model.go#L2249) — `sendText`, `sendChoiceReply`, `onLive` in window.go; regressions in choice_review_test.go.
 9. <a id="source-9"></a> [Markdown frame parity](../../internal/chatui/yourcall_markdown_test.go#L15) — the transcript and the detail draw the same table, code, link, posted image chip and format marks at the same text width in both layouts. Tests also cover a shown image before the choices and placing a command card after a stripped mention.
 10. <a id="source-10"></a> [Thread](../../internal/chatui/yourcall_thread.go#L20) — `questionThread` (members by server ID, hole), `appendYourCallThread`, `threadChoiceRows`, `inertRuns`; `replyLabel` and `messageErrorRuns` in transcript.go; the split at Write a reply in `yourCallDetail`; regressions in yourcall_thread_test.go.
+
+11. <a id="source-11"></a> [Question wrap regression](../../internal/chatui/choices_wrap_test.go#L72) — narrow and split detail, thread prompts, and In resolution.

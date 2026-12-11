@@ -102,6 +102,8 @@ snapshot. Rewrites and manual refresh discard the previous checks.
 
 [FACT] Markdown parsing/layout/copy geometry comes from `markdownview`, with
 unlimited document rows for this caller; chat retains its default row bound.
+A `choices` fence in a followed file wraps the full question and answer lines
+as code and keeps the original text available for copy. [17](#source-17)
 Admitted `mermaid` fences are drawn as described in [Mermaid views](mermaid-views.md),
 and linked local pictures as in [Markdown pictures](markdown-images.md).
 [References to posted images](markdown-posted-images.md) show their caption.
@@ -155,3 +157,5 @@ and light themes. [7](#source-7) [8](#source-8)
 14. <a id="source-14"></a> [Firecracker reader lifetime](../../internal/followview/session.go#L15) — `ForView`, `exchange`, `stop`.
 15. <a id="source-15"></a> [Connection regressions](../../internal/followview/session_test.go#L19) — reselection, retry, reply framing and cleanup.
 16. <a id="source-16"></a> [Build remedy](../../cmd/yoloctl/follow.go#L342) — `currentFollowGrants` captures a known selected bundle for the lazy `VMAccess.Remedy`; `withRemedy` and `VMReader.call` in internal/followview/source.go; `TestReaderRemedyOnlyWithoutAValidReply` and `TestReaderRemedyForRejectedPayload` in guest_test.go.
+
+17. <a id="source-17"></a> [Choices fence regression](../../internal/followview/choices_test.go#L11) — all question and answer bytes at narrow and wide widths.

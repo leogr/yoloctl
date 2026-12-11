@@ -460,7 +460,7 @@ func (m *Model) yourCallDetail(q yourCallRequest, width, height int) []transcrip
 		}
 	}
 	inner := max(width-1, 1)
-	for _, line := range flowParts(wm, m.markLabels(parts), inner) {
+	for _, line := range flowParts(wm, m.markLabels(parts), inner, true) {
 		out = append(out, row(line...))
 	}
 	out = append(out, spacer)
@@ -712,9 +712,9 @@ func (m *Model) yourCallPeekAt(x, y int) bool {
 }
 
 // flowParts lays parts out on rows of width cells: a part that does not fit
-// after the others starts a new row without its leading separator, and a
-// part wider than a row is wrapped.
-func flowParts(wm ansi.Method, parts []run, width int) [][]run {
+// after the others starts a new row, and a part wider than a row wraps.
+// Header parts can drop their leading separators when they start a new row.
+func flowParts(wm ansi.Method, parts []run, width int, trimSeparators bool) [][]run {
 	var rows [][]run
 	var cur []run
 	used := 0
@@ -723,7 +723,7 @@ func flowParts(wm ansi.Method, parts []run, width int) [][]run {
 		if i > 0 && used+w > width {
 			rows, cur, used = append(rows, cur), nil, 0
 		}
-		if used == 0 && i > 0 {
+		if trimSeparators && used == 0 && i > 0 {
 			p.Text = strings.TrimLeft(p.Text, " ·")
 			w = wm.StringWidth(p.Text)
 		}

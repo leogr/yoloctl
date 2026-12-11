@@ -139,8 +139,10 @@ func (v *channelView) messageChoices(msg *Message) (markdownview.Choices, bool) 
 func (m *Model) choiceRows(msg *Message, key string, c markdownview.Choices, indent []run, width int) []transcriptRow {
 	t := m.theme
 	line := len(m.bodyCache[key].lines) + lineChoices
-	rows := []transcriptRow{{key: key, line: line, kind: rowDecor, runs: append(slicesCloneRuns(indent),
-		m.clipMarked(m.markedRuns(deco(c.Prompt, spaceview.Style{FG: t.Text, Bold: true}), false), width)...)}}
+	var rows []transcriptRow
+	for _, prompt := range m.markedMessageRows(c.Prompt, spaceview.Style{FG: t.Text, Bold: true}, width) {
+		rows = append(rows, transcriptRow{key: key, line: line + len(rows), kind: rowDecor, runs: append(slicesCloneRuns(indent), prompt...)})
+	}
 	confirmed := msg.ID != ""
 	// A closed question no longer offers its answers: it says how it was
 	// closed, where they were.
@@ -161,7 +163,7 @@ func (m *Model) choiceRows(msg *Message, key string, c markdownview.Choices, ind
 			}
 			runs = append(runs, tail...)
 		}
-		return append(rows, transcriptRow{key: key, line: line + 1, kind: rowDecor, runs: runs})
+		return append(rows, transcriptRow{key: key, line: line + len(rows), kind: rowDecor, runs: runs})
 	}
 	answer, answered := m.choiceAnswer(questionKey{m.name, msg.ID})
 	var buttons []run
@@ -184,8 +186,7 @@ func (m *Model) choiceRows(msg *Message, key string, c markdownview.Choices, ind
 		buttons = append(buttons, run{Text: shown, Style: style, Act: act})
 	}
 	for _, row := range m.wrapButtons(buttons, width) {
-		line++
-		rows = append(rows, transcriptRow{key: key, line: line, kind: rowDecor, runs: append(slicesCloneRuns(indent), row...)})
+		rows = append(rows, transcriptRow{key: key, line: line + len(rows), kind: rowDecor, runs: append(slicesCloneRuns(indent), row...)})
 	}
 	return rows
 }
@@ -235,7 +236,7 @@ func (m *Model) wrapButtons(buttons []run, width int) [][]run {
 					wrapped = append(wrapped, []run{part})
 				}
 			} else {
-				wrapped = flowParts(m.widthMethod, parts, content)
+				wrapped = flowParts(m.widthMethod, parts, content, false)
 			}
 			for _, line := range wrapped {
 				line = padChoiceButton(line, button, pad)
