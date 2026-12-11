@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentfailure"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"golang.org/x/sys/unix"
 )
@@ -19,15 +20,23 @@ const (
 	PiRecipeBindingEnv = "YOLOCTL_PI_RECIPE_BINDING"
 )
 
-// PiRecipeEvidence is an untracked Pi holder's latest foreground session
-// and compact completion. The session value is a fingerprint of Pi's ID.
+// PiRecipeEvidence is an untracked Pi holder's foreground session evidence.
+// The session value is a fingerprint of Pi's ID.
 type PiRecipeEvidence struct {
-	Session         string    `json:"session"`
-	CompactedAt     time.Time `json:"compacted_at,omitzero"`
-	StartedAt       time.Time `json:"started_at,omitzero"`
-	NewSessionReady bool      `json:"clear_ready,omitempty"`
-	ListenerPID     int       `json:"listener_pid,omitempty"`
-	ListenerSince   time.Time `json:"listener_since,omitzero"`
+	Session         string             `json:"session"`
+	CompactedAt     time.Time          `json:"compacted_at,omitzero"`
+	StartedAt       time.Time          `json:"started_at,omitzero"`
+	NewSessionReady bool               `json:"clear_ready,omitempty"`
+	ListenerPID     int                `json:"listener_pid,omitempty"`
+	ListenerSince   time.Time          `json:"listener_since,omitzero"`
+	Failure         *PiFailureEvidence `json:"failure,omitempty"`
+}
+
+// PiFailureEvidence describes a settled foreground error. Only a symbolic code
+// crosses the boundary, and unclassified errors omit it.
+type PiFailureEvidence struct {
+	Code string    `json:"code,omitempty"`
+	At   time.Time `json:"at"`
 }
 
 func PiRecipeBinding(launchToken string) string {
@@ -94,6 +103,10 @@ func ReadPiRecipe(dir, launchToken string, uid int) (PiRecipeEvidence, error) {
 		!report.ListenerSince.IsZero() && (!report.NewSessionReady || report.ListenerPID < 1 || !StorableTime(report.ListenerSince)) ||
 		report.ListenerSince.IsZero() && report.ListenerPID != 0 {
 		return empty, errors.New("the Pi observation has invalid conversation evidence")
+	}
+	if failure := report.Failure; failure != nil &&
+		(failure.At.IsZero() || !StorableTime(failure.At) || failure.Code != "" && !agentfailure.ValidCode(failure.Code)) {
+		return empty, errors.New("the Pi observation has invalid failure evidence")
 	}
 	return report.PiRecipeEvidence, nil
 }

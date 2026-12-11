@@ -14,6 +14,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentplan"
+	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
@@ -33,7 +34,8 @@ type controllerBoxView struct {
 	// Plan is the plan reading shared by the boxes of this space, creating
 	// account and agent (sharedPlans); the box's own reading and session
 	// values stay in State.Conversation.Observed.
-	Plan *agentplan.Shared `json:"plan,omitempty"`
+	Plan      *agentplan.Shared       `json:"plan,omitempty"`
+	PiFailure *agentsession.StateView `json:"pi_failure,omitempty"`
 	// These are populated only for a named recipe conversation refresh.
 	RecipeReadAt time.Time                 `json:"recipe_read_at,omitzero"`
 	PiRecipe     *observe.PiRecipeEvidence `json:"pi_recipe,omitempty"`

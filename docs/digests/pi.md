@@ -73,6 +73,16 @@ establishes reachability, not API/auth success; 5xx and transport errors fail.
 Unauthorized curl still requires an attributed denial. [7](#source-7)
 [22](#source-22) [23](#source-23)
 
+[FACT] The Pi feature embeds the extension that supplies Chat's
+[current-holder failure labels](agent-state.md#source-20). A box using an
+older image receives it when recreated with the revised feature image.
+Verified on `831852f0` and accompanying changes. [24](#source-24)
+
+[FACT] `yoloctl agent copy pi NAME` copies the launch and state settings.
+The `holder_failure` mapping belongs to the built-in profile. The custom
+copy omits it because the holder extension is selected by the built-in
+agent name. [25](#source-25)
+
 ## Sources
 
 1. <a id="source-1"></a> [Pi profile](../../internal/agentprofile/builtin/pi.yaml#L1) — adapter declarations.
@@ -98,3 +108,5 @@ Unauthorized curl still requires an attributed denial. [7](#source-7)
 21. <a id="source-21"></a> [Pi v1.0.3 credential precedence](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/docs/models.md#L25).
 22. <a id="source-22"></a> [HTTPS checks](../../scripts/smoke/common.sh#L48) — `smoke_check_https_status`, `smoke_require_allowed_egress`.
 23. <a id="source-23"></a> [Probe regressions](../../scripts/test_vm_smoke.py#L122) — status handling and attributed allowances.
+24. <a id="source-24"></a> [Extension packaging](../../internal/features/pi.go#L8-L36) — `PiRecipeExtension` and the Pi feature's image recipe.
+25. <a id="source-25"></a> [Custom Pi copy](../../cmd/yoloctl/agent_catalog.go#L85-L94) — `copyAgent`.

@@ -127,13 +127,14 @@ writer's bounds, status line fields and the Claude 2.1.311 vectors, the
 links and the bind lifecycle. The real mount, a VM reboot and a live
 Claude run need the isolated live check. [12](#source-12) [13](#source-13) [14](#source-14)
 
-[FACT] Pi's managed extension writes its session ID fingerprint and, on
-native compaction, the completion timestamp. Each fresh holder prepares a
-private `pi-recipe` leaf on the observation tmpfs. The controller checks
-the file owner, mode and holder binding before a named recipe read.
-Only the session fingerprint and compact timestamp leave the controller.
-Verified on `6c8d77b2` and accompanying changes.
-[20](#source-20) [21](#source-21) [22](#source-22)
+[FACT] Pi's managed extension writes its foreground session fingerprint,
+compaction and listener evidence, and optional settled failure. Each fresh
+holder prepares a private `pi-recipe` leaf on the observation tmpfs. The
+controller checks the file owner, mode and holder binding. Named recipe
+refreshes receive only the recipe evidence. Box inventory projects the
+failure as a state and optional category for Chat. The symbolic code stays
+private. Verified on `831852f0` and accompanying changes.
+[20](#source-20) [21](#source-21) [22](#source-22) [23](#source-23)
 
 ## Sources
 
@@ -156,6 +157,7 @@ Verified on `6c8d77b2` and accompanying changes.
 17. <a id="source-17"></a> [Default base](../../assets/containers/agentbox/Dockerfile#L60-L67) — installs Python and links `/usr/local/bin/python3`.
 18. <a id="source-18"></a> [Managed hook configuration](../../internal/features/agent_observe.go#L61-L124).
 19. <a id="source-19"></a> [Prompt reader](../../helpers/agent-observe/src/prompt.rs#L10-L52).
-20. <a id="source-20"></a> [Pi observation extension](../../internal/features/pi-recipe-observe.mjs#L7) — `session_start` and `session_compact`.
-21. <a id="source-21"></a> [Pi evidence](../../internal/agentsession/observe/pi.go#L40) — `PreparePiRecipe`, `ReadPiRecipe`.
-22. <a id="source-22"></a> [Pi launch binding](../../cmd/yoloctl/session_pi_observe.go#L17) — `preparePiRecipeBinding`.
+20. <a id="source-20"></a> [Pi observation extension](../../internal/features/pi-recipe-observe.mjs#L7-L95) — session lifecycle, compaction and settlement reports.
+21. <a id="source-21"></a> [Pi evidence](../../internal/agentsession/observe/pi.go#L49-L112) — `PreparePiRecipe`, `ReadPiRecipe`.
+22. <a id="source-22"></a> [Pi launch binding](../../cmd/yoloctl/session_pi_observe.go#L20) — `preparePiRecipeBinding`.
+23. <a id="source-23"></a> [Pi state projection](../../cmd/yoloctl/session_pi_observe.go#L61-L105) — `piRecipeView`, `piFailureView`.

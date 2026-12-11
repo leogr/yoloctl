@@ -305,6 +305,30 @@ func TestAgentCatalogViaAgentCmd(t *testing.T) {
 	}
 }
 
+func TestAgentCopyPiOmitsBuiltinHolderMapping(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	if _, _, err := execCmd(t, newAgentCmd(), "", "copy", "pi", "pi-local"); err != nil {
+		t.Fatalf("agent copy pi pi-local: %v", err)
+	}
+	custom, err := agentprofile.Lookup("pi-local")
+	if err != nil {
+		t.Fatalf("reload custom profile: %v", err)
+	}
+	stock, err := agentprofile.Lookup("pi")
+	if err != nil {
+		t.Fatalf("reload built-in profile: %v", err)
+	}
+	if custom.Command != stock.Command || custom.NpmPackage != stock.NpmPackage ||
+		custom.StateContainerPath != stock.StateContainerPath || custom.HolderFailure != nil {
+		t.Fatalf("unexpected custom Pi settings: command=%q package=%q state=%q mapping=%v",
+			custom.Command, custom.NpmPackage, custom.StateContainerPath, custom.HolderFailure)
+	}
+	if got := stock.HolderFailure.Category(agentprofile.PiHolderFailureSource, "anthropic_refusal", ""); got != "policy_refusal" {
+		t.Fatalf("stock Pi refusal category = %q", got)
+	}
+}
+
 // Fixtures for the destroy reference guard. The box lives in a bundle without
 // a space.yaml: the scan walks box manifests, not space configs.
 const (

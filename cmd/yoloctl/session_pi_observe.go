@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
@@ -59,14 +62,44 @@ func piRecipeView(box boxstate.Box) *observe.PiRecipeEvidence {
 	if existingPiRecipeLaunch(box, box.Config).Holder == "" {
 		return nil
 	}
+	evidence := readPiHolderEvidence(box)
+	if evidence != nil {
+		evidence.Failure = nil
+	}
+	return evidence
+}
+
+var readPiRecipeFn = observe.ReadPiRecipe
+
+func readPiHolderEvidence(box boxstate.Box) *observe.PiRecipeEvidence {
 	dir, err := layout.AgentObserveDir(box.Name)
 	uid, _, ok := observationOwnerFn()
 	if err != nil || !ok {
 		return nil
 	}
-	evidence, err := observe.ReadPiRecipe(dir, box.Session.LaunchToken, uid)
+	evidence, err := readPiRecipeFn(dir, box.Session.LaunchToken, uid)
 	if err != nil {
 		return nil
 	}
 	return &evidence
+}
+
+// piFailureView projects the current untracked holder's verified evidence into
+// the same state and label vocabulary as the tracked agent reporters.
+func piFailureView(box boxstate.Box) *agentsession.StateView {
+	if !runningPiHolder(box, box.Config) {
+		return nil
+	}
+	evidence := readPiHolderEvidence(box)
+	if evidence == nil || evidence.Failure == nil {
+		return nil
+	}
+	state := &agentsession.StateView{
+		Kind: observe.StateFailed, Source: agentsession.SourceHook,
+		At: evidence.Failure.At, ReadAt: time.Now(),
+	}
+	if profile, err := agentprofile.Lookup(box.Config.Agent); err == nil {
+		state.Category = profile.HolderFailure.Category(agentprofile.PiHolderFailureSource, evidence.Failure.Code, "")
+	}
+	return state
 }

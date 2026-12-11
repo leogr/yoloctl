@@ -343,7 +343,7 @@ written in Go or Rust: Go for the main executable, Rust usually for a small,
 self-contained binary, especially where performance matters. Other languages
 in product code need leogr's explicit exception. Standing exceptions: shell,
 where a container entrypoint, a launcher or an image build step needs it;
-JavaScript for OpenCode plugins, which OpenCode loads only in JavaScript; Zig
+JavaScript for OpenCode plugins and Pi extensions; Zig
 for the Ghostty terminal bridge. Tests and maintenance tools may use another
 language when it helps. Any guarantee, proof or check beyond what the
 current implementation provides needs leogr's explicit approval, with its cost

@@ -17,6 +17,9 @@ const CodexFailedTurnSource = "codex_failed_turn"
 // OpenCodeRootFailureSource names a completed failure on the foreground root.
 const OpenCodeRootFailureSource = "opencode_root_failure"
 
+// PiHolderFailureSource names a settled foreground error from the Pi holder.
+const PiHolderFailureSource = "pi_holder_failure"
+
 // ErrorObservation maps a reporter's symbolic results to shared categories.
 // The reporter parses its own protocol. A profile only supplies data.
 type ErrorObservation struct {
@@ -31,7 +34,12 @@ type FailureRule struct {
 }
 
 func (e *ErrorObservation) validate() error {
-	if (e.Source != StopFailureSource && e.Source != CodexFailedTurnSource && e.Source != OpenCodeRootFailureSource) || len(e.Codes) == 0 {
+	switch e.Source {
+	case StopFailureSource, CodexFailedTurnSource, OpenCodeRootFailureSource, PiHolderFailureSource:
+	default:
+		return fmt.Errorf("expected a supported source and at least one code")
+	}
+	if len(e.Codes) == 0 {
 		return fmt.Errorf("expected a supported source and at least one code")
 	}
 	for code, rule := range e.Codes {

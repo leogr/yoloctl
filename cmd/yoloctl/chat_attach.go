@@ -273,12 +273,16 @@ func validateRecipeExistingPiAttach(cmd *cobra.Command, space, name string) erro
 }
 
 func existingPiRecipeLaunch(state boxstate.Box, cfg *agentbox.Config) recipeLaunch {
-	if cfg == nil || agentprofile.BuiltinRecipeAdapter(cfg.Agent) != agentprofile.RecipeHolderExtension || cfg.ID == "" ||
-		state.Runtime != boxstate.RuntimeRunning || state.Session.State != boxstate.SessionRunning || state.Session.Holder == "" ||
-		state.Conversation != nil && state.Conversation.Tracked {
+	if !runningPiHolder(state, cfg) || cfg.ID == "" {
 		return recipeLaunch{}
 	}
 	return recipeLaunch{Holder: state.Session.Holder, Declaration: cfg.ID}
+}
+
+func runningPiHolder(state boxstate.Box, cfg *agentbox.Config) bool {
+	return cfg != nil && agentprofile.BuiltinRecipeAdapter(cfg.Agent) == agentprofile.RecipeHolderExtension &&
+		state.Runtime == boxstate.RuntimeRunning && state.Session.State == boxstate.SessionRunning && state.Session.Holder != "" &&
+		(state.Conversation == nil || !state.Conversation.Tracked)
 }
 
 func validateChatAttachIdentity(r *managedchat.Room, boxes []boxstate.Box, expected managedchat.AttachTarget, allowStart bool) error {

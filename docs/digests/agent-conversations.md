@@ -73,7 +73,7 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 
 ## Sources
 
-1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L147-L154) — `Profile.Session`, `SessionSpec`, `ObserveSpec`; `validateSession`.
+1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L147-L157) — `Profile.Session`, `SessionSpec`, `ObserveSpec`; `validateSession`.
 2. <a id="source-2"></a> [claude.yaml](../../internal/agentprofile/builtin/claude.yaml#L58) — the Claude block.
 3. <a id="source-3"></a> [policy.go](../../internal/agentsession/policy.go#L53) — `EffectivePolicy`, `ReservedArg`, `Argv`.
 4. <a id="source-4"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L202-L222) — `AgentSession`, `ResumePolicy`; validation at L648–L656; cmd checks in `requireResolvableManifest`.

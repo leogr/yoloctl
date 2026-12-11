@@ -88,6 +88,8 @@ func copyAgent(src, newName string) error {
 		return err
 	}
 	p.Name = newName
+	// A custom name does not select the built-in holder extension.
+	p.HolderFailure = nil
 	return p.Save()
 }
 

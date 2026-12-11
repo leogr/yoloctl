@@ -1,6 +1,9 @@
 package agentprofile
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestFailureMappingValidation(t *testing.T) {
 	for _, tc := range []struct {
@@ -13,6 +16,7 @@ func TestFailureMappingValidation(t *testing.T) {
 		{"valid", StopFailureSource, "rate_limit", FailureRule{Category: "rate_limit"}, true},
 		{"valid OpenCode", OpenCodeRootFailureSource, "http429", FailureRule{Category: "rate_limit"}, true},
 		{"valid Codex", CodexFailedTurnSource, "cyberPolicy", FailureRule{Category: "policy_refusal"}, true},
+		{"valid Pi", PiHolderFailureSource, "anthropic_refusal", FailureRule{Category: "policy_refusal"}, true},
 		{"bad source", "free_text", "rate_limit", FailureRule{Category: "rate_limit"}, false},
 		{"bad code", StopFailureSource, "text from user", FailureRule{Category: "rate_limit"}, false},
 		{"bad category", StopFailureSource, "rate_limit", FailureRule{Category: "plugin_label"}, false},
@@ -27,15 +31,50 @@ func TestFailureMappingValidation(t *testing.T) {
 	}
 }
 
-func TestOtherStockProfilesHaveNoFailureMapping(t *testing.T) {
-	for _, agent := range []string{"agy", "pi"} {
-		p, err := Lookup(agent)
-		if err != nil {
-			t.Fatal(err)
+func TestAgyHasNoFailureMapping(t *testing.T) {
+	p, err := Lookup("agy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.HolderFailure != nil || p.Session.Observe.Errors != nil {
+		t.Fatal("agy has an unexpected failure source")
+	}
+}
+
+func TestPiHolderFailureMapping(t *testing.T) {
+	profile, err := Lookup("pi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if profile.Session != nil || profile.PushFeature() != "" {
+		t.Fatal("the Pi mapping must not enable tracked observation")
+	}
+	for _, tc := range []struct {
+		source, code, want string
+	}{
+		{PiHolderFailureSource, "anthropic_refusal", "policy_refusal"},
+		{PiHolderFailureSource, "other_error", ""},
+		{StopFailureSource, "anthropic_refusal", ""},
+	} {
+		if got := profile.HolderFailure.Category(tc.source, tc.code, ""); string(got) != tc.want {
+			t.Errorf("%s/%s: got %q, want %q", tc.source, tc.code, got, tc.want)
 		}
-		if p.Session != nil && p.Session.Observe != nil && p.Session.Observe.Errors != nil {
-			t.Errorf("%s has an unexpected failure source", agent)
-		}
+	}
+}
+
+func TestHolderFailureMappingValidatedAtLoad(t *testing.T) {
+	const profile = `name: pi
+image: fixture
+command: pi
+holder_failure:
+  source: pi_holder_failure
+  codes:
+    anthropic_refusal:
+      category: invalid_category
+`
+	if _, err := parseProfile([]byte(profile), "fixture", "pi"); err == nil ||
+		!strings.Contains(err.Error(), "holder_failure: code \"anthropic_refusal\" has unknown category") {
+		t.Fatalf("invalid category: %v", err)
 	}
 }
 

@@ -10,9 +10,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentsession"
+	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/chatui"
+	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 )
 
@@ -37,6 +39,66 @@ func currentObservation(cfg *agentbox.Config, model, effort string) controllerBo
 func values(b controllerBoxView) (model, effort, note string) {
 	rt := participantRuntime(b)
 	return rt.Model.Value, rt.Effort.Value, rt.Note
+}
+
+func TestChatPiFailureUsesCurrentHolder(t *testing.T) {
+	cfg := &agentbox.Config{Name: "pi", ID: "box-pi", Agent: "pi"}
+	box := boxstate.Box{
+		Name: cfg.Name, Config: cfg, Runtime: boxstate.RuntimeRunning,
+		Session: boxstate.SessionInfo{State: boxstate.SessionRunning, Holder: "holder", LaunchToken: "report-owner"},
+	}
+	dir, err := layout.AgentObserveDir(box.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const uid, token = 1010, "report-owner"
+	beforeOwner, beforeRead := observationOwnerFn, readPiRecipeFn
+	t.Cleanup(func() { observationOwnerFn, readPiRecipeFn = beforeOwner, beforeRead })
+	observationOwnerFn = func() (int, int, bool) { return uid, uid, true }
+	report := observe.PiRecipeEvidence{Failure: &observe.PiFailureEvidence{Code: "anthropic_refusal", At: time.Now().UTC()}}
+	reads := 0
+	readPiRecipeFn = func(path, launch string, owner int) (observe.PiRecipeEvidence, error) {
+		reads++
+		if path != dir || owner != uid {
+			t.Fatalf("read path/owner %q/%d, want %q/%d", path, owner, dir, uid)
+		}
+		if launch != token {
+			return observe.PiRecipeEvidence{}, observe.ErrUnavailable
+		}
+		return report, nil
+	}
+	header := chatstream.Header{Bootstrap: managedchat.Bootstrap{Identities: []managedchat.BootstrapIdentity{
+		{Account: "mpi", BoxID: cfg.ID},
+	}}}
+	runtime := func(box boxstate.Box) chatui.AgentRuntime {
+		view := boxInventoryView(t.Context(), []boxstate.Box{box})
+		return chatParticipantRuntime(header, view)["mpi"]
+	}
+	if got := runtime(box); got.State.Kind != observe.StateFailed || got.State.Category != "policy_refusal" ||
+		got.State.At != report.Failure.At || got.Launch.Holder != "" || got.Unread {
+		t.Fatalf("current Pi refusal: %+v", got)
+	}
+	for _, code := range []string{"", "unmapped_symbol"} {
+		report.Failure.Code = code
+		if got := runtime(box); got.State.Kind != observe.StateFailed || got.State.Category != "" {
+			t.Fatalf("unclassified Pi failure %q: %+v", code, got)
+		}
+	}
+	replacement := box
+	replacement.Session.LaunchToken = "replacement"
+	if got := runtime(replacement); got.State.Kind != "" || got.Unread {
+		t.Fatalf("old holder's evidence must not survive the new holder: %+v", got)
+	}
+	stopped := box
+	stopped.Runtime = boxstate.RuntimeStopped
+	beforeStop := reads
+	if got := runtime(stopped); got.State.Kind != "" || reads != beforeStop {
+		t.Fatalf("stopped box has no current failure: %+v, reads=%d", got, reads)
+	}
+	report.Failure = nil
+	if got := runtime(box); got.State.Kind != "" || got.Unread {
+		t.Fatalf("cleared report must remove the prior label: %+v", got)
+	}
 }
 
 // Observations count only for the running, recorded, current launch with a

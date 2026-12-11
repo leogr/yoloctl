@@ -128,7 +128,7 @@ facts of that version, not a contract. [6](#source-6) [7](#source-7) [8](#source
 
 ## Sources
 
-1. <a id="source-1"></a> [Profile](../../internal/agentprofile/profile.go#L167-L238) — `ObserveSpec`, `PushFeature`, `LegacyObserveFeature`; validation at L701-L714; `requires_features` and `session.observe` in builtin/claude.yaml L47-L72.
+1. <a id="source-1"></a> [Profile](../../internal/agentprofile/profile.go#L170-L241) — `ObserveSpec`, `PushFeature`, `LegacyObserveFeature`; validation at L712-L725; `requires_features` and `session.observe` in builtin/claude.yaml L47-L72.
 2. <a id="source-2"></a> [Requirement regressions](../../cmd/yoloctl/session_observe_test.go#L244-L273) — `TestEveryClaudeBoxRequiresItsReporter`; profile cases in internal/agentprofile/profile_test.go (`session-observe-*`); the older container's recreate note in `TestLaunchCarriesTheGenerationOnlyWhenObservable`.
 3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L85-L151) — `agentObserveEvents`, `agentObserveQuestionEnd`, `agentObserveSettingsJSON`, `agentObserveLinks`, `agentObserveInstallDockerfile`; the finished file in agent_observe_test.go `TestAgentObserveSettingsAreTheFinishedFile`, links in `TestAgentObserveInstall`.
 4. <a id="source-4"></a> [Reporter fields](../../helpers/agent-observe/src/claude.rs#L19-L134) — `EVENTS`, `EFFORTS`, `notification_state`, `record`; `statusline_record` L254, `used_tokens` L293; `write` and `locked` in src/writer.rs L73-L96, `user_command` in src/statusline.rs L68, `stage` L119, `pipe` L140, `run` L33, `hand_over` L165; the C `main` in src/main.rs.

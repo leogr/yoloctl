@@ -24,3 +24,8 @@ secret_injection:
   - secret: OPENAI_API_KEY
   - secret: GEMINI_API_KEY
   - secret: OPENROUTER_API_KEY
+holder_failure:
+  source: pi_holder_failure
+  codes:
+    anthropic_refusal:
+      category: policy_refusal

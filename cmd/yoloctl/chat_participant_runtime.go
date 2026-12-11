@@ -83,6 +83,7 @@ func outsideLaunch(b controllerBoxView, disk string) chatui.LaunchIdentity {
 // participantRuntime is a box's observed values; a missing one stays
 // unknown, with a note saying why.
 func participantRuntime(b controllerBoxView) chatui.AgentRuntime {
+	const partialReportNote = "the agent has not reported every value in this launch"
 	o, note := observedRuntime(b)
 	// A live read that missed the current launch's reports is transient:
 	// the view keeps the values it already had for this box's same launch.
@@ -93,6 +94,11 @@ func participantRuntime(b controllerBoxView) chatui.AgentRuntime {
 		rt.PlanOwner = b.Plan.Owner(b.Config.Agent, b.Config.Account)
 	}
 	if o == nil {
+		if s := b.PiFailure; s != nil {
+			rt.State = participantState(s)
+			rt.Note = partialReportNote
+			return rt
+		}
 		rt.Hint = reporterHint(b, note)
 		return rt
 	}
@@ -113,17 +119,21 @@ func participantRuntime(b controllerBoxView) chatui.AgentRuntime {
 		}
 	}
 	if s := o.State; s != nil {
-		rt.State = chatui.RuntimeState{Kind: s.Kind, Source: s.Source, At: s.At, Category: s.Category}
+		rt.State = participantState(s)
 	}
 	if s := o.Session; s != nil {
 		rt.Session = &chatui.RuntimeSession{CostUSD: s.CostUSD, CostEstimate: s.CostEstimate, LinesAdded: s.LinesAdded,
 			LinesRemoved: s.LinesRemoved, CacheWarm: s.CacheWarm, CacheExpires: s.CacheExpires}
 	}
 	if rt.Model.Value == "" || rt.Effort.Value == "" {
-		rt.Note = "the agent has not reported every value in this launch"
+		rt.Note = partialReportNote
 	}
 	rt.Conversation = participantConversation(b.State.Conversation)
 	return rt
+}
+
+func participantState(s *agentsession.StateView) chatui.RuntimeState {
+	return chatui.RuntimeState{Kind: s.Kind, Source: s.Source, At: s.At, Category: s.Category}
 }
 
 // participantConversation is the details card's conversation of the running

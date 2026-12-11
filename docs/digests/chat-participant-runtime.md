@@ -61,7 +61,7 @@ box it marked `Unread`, which keeps its earlier values and their read time. Valu
 non-revoked members, so a same-name box with a new ID gets none.
 [3](#source-3) [4](#source-4) [5](#source-5)
 
-[FACT] An observed value is the agent's own report for the launch running now:
+[FACT] A tracked observation is the agent's own report for the launch running now:
 a running box and session whose recorded launch is `launched`, is the running
 holder's launch (no untracked note) and has the observation's generation, read
 live in this request (`Live` is `current`) with `ok` health. A stored earlier
@@ -70,7 +70,9 @@ model report does not age it; the read time does. Missing effort stays unknown
 beside a known model. Nothing else fills a gap: `--model` in a box's
 `agent_extra_args` yields no value and the note `no agent reports for this box`.
 Model, effort, context, version and plan never come from the space telemetry
-stream, which chat reads only for [box activity](chat-presence.md). [3](#source-3) [5](#source-5) [7](#source-7)
+stream, which chat reads only for [box activity](chat-presence.md). Pi's
+untracked holder can supply only a failure state, from its own bound snapshot.
+[3](#source-3) [5](#source-5) [7](#source-7) [13](#source-13)
 
 [FACT] The card has a Version row, the agent CLI's version with the report
 that carried it (a status line, or a query of the agent's own server), under
@@ -91,13 +93,14 @@ Codex boxes report through their hook reporter ([Codex reporter](codex-observati
 
 1. <a id="source-1"></a> [Runtime display](../../internal/chatui/runtime.go#L16-L438) — `AgentRuntime`, `RuntimeValue`, `SourceHook`/`SourceStatusLine`/`SourceQuery`, `RuntimeContext`, `modelNames`, `agents`, `runtimeStale`, `runtimeSummary`, `reportedBy`, `tokens`, `RuntimeContext.text`, `runtimeRows`; card rows in overlay.go `cardRows` L911; Help row in overlay.go L154.
 2. <a id="source-2"></a> [Participant detail line](../../internal/chatui/roster.go#L385-L426) — `memberCard`; the line from `roleLine` in marquee.go L67; `agentBox` in runtime.go; model-first truncation and scrolled cards in presence_panel_test.go `TestParticipantAwayDetails` L160.
-3. <a id="source-3"></a> [Participant runtime](../../cmd/yoloctl/chat_participant_runtime.go#L14-L197) — `chatParticipantRuntime`, `participantRuntime`, `participantConversation`, `observedRuntime`.
+3. <a id="source-3"></a> [Participant runtime](../../cmd/yoloctl/chat_participant_runtime.go#L14-L207) — `chatParticipantRuntime`, `participantRuntime`, `participantConversation`, `observedRuntime`.
 4. <a id="source-4"></a> [Serial reads](../../cmd/yoloctl/chat_view.go#L626-L808) — `refreshAgents`, `agentsLoop`, `loadAgents`, `adoptCatalogFor`.
-5. <a id="source-5"></a> [Host regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L73-L163) — box IDs, observed values with sources and context, launch arguments ignored, superseded and failed reads, and the `Unread` marker in `TestObservedRuntimeIsCurrentLaunchOnly`.
+5. <a id="source-5"></a> [Host regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L135-L225) — box IDs, observed values with sources and context, launch arguments ignored, superseded and failed reads, and the `Unread` marker in `TestObservedRuntimeIsCurrentLaunchOnly`.
 6. <a id="source-6"></a> [UI regressions](../../internal/chatui/ui_package_test.go#L506-L703) — `cardRole`, `TestParticipantsShowObservedModelAndEffortOnly`: every line case, banned panel words (context included), stale and failed reads (kept within two minutes), sources and the Context row, effort-only, no-report, unverified and disconnected cards; `TestRuntimeContextText`.
-7. <a id="source-7"></a> [Observation regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L19-L81) — `currentObservation`, `values`, `TestObservedRuntimeIsCurrentLaunchOnly`.
+7. <a id="source-7"></a> [Observation regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L21-L143) — `currentObservation`, `values`, `TestObservedRuntimeIsCurrentLaunchOnly`.
 8. <a id="source-8"></a> [Claude reporter](claude-reporter.md) — the required status line and hook reporter.
 9. <a id="source-9"></a> [Hover scrolling](../../internal/chatui/marquee.go#L13-L239) — `marqueeHold`/`marqueeStep`/`marqueeEnd`/`marqueeMin`, `hoveredLabel`, `marqueeSteps`, `marqueeWindow`, `roleText`, `settleMarquee`, `marqueeAdvance`; `cardWidth` set in roster.go `participantRows` L279, the footer fallback in hover.go `hoverHint` L277-L280, the update hook in model.go L901-L903 and L1002-L1003.
 10. <a id="source-10"></a> [Hover regressions](../../internal/chatui/marquee_test.go#L88-L319) — injected ticks: fitting, clipped and empty rows, delays, width, true suffix, invalidation and stale ticks, compact/NoMotion/narrow, CJK, combining and ZWJ graphemes.
 11. <a id="source-11"></a> [Version and hint regressions](../../internal/chatui/participant_version_test.go#L1) — card Version row, stale card, hint-only empty card; chat_participant_runtime_test.go `TestParticipantRuntimeCarriesTheReportedVersion`, `TestReporterHintOnlyForAnAccountStatusLineAgentWithoutReports`, `TestAgentsLoopReadsEveryIntervalAndStopsOnClose`; `reporterHint` in chat_participant_runtime.go.
 12. <a id="source-12"></a> [Kept values](../../internal/chatui/runtime.go#L225) — `agents`, `runtimeStale`, `AgentRuntime.Unread`; cmd/yoloctl/chat_participant_runtime.go `reportsUnreadNote`; `TestRefreshKeepsLastGoodValues` in runtime_keep_test.go.
+13. <a id="source-13"></a> [Pi participant regression](../../cmd/yoloctl/chat_participant_runtime_test.go#L44) — `TestChatPiFailureUsesCurrentHolder`.

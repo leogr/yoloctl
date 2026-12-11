@@ -86,7 +86,7 @@ reason and the original system requirements remain in effect.
 
 ## Sources
 
-1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L154-L215) — `SessionSpec`, `ResumeCarry`, `CarryArgs`; `validateSession`.
+1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L157-L218) — `SessionSpec`, `ResumeCarry`, `CarryArgs`; `validateSession`.
 2. <a id="source-2"></a> [Resume carry](../../internal/agentsession/policy.go#L213-L307) — `ArgvWithCarry`, `Carried`, `CarryArgs`, `plainModelID`, `modelLabel`; `ObservedValue.Session` set in apply.go `applyLine`; `trackedLaunch.launch` in cmd/yoloctl/session_identity.go; tests carry_test.go, statusline_identity_test.go and `TestResumeCarriesTheConversationsLastEffortAndModel`.
 3. <a id="source-3"></a> [policy.go](../../internal/agentsession/policy.go#L133-L208) — `Argv`, `withoutValueArgs`.
 4. <a id="source-4"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L85-L107) — the Codex block, `resume_omit_value_args`.

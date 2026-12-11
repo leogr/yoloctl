@@ -50,6 +50,15 @@ maps known codes to the shared labels. Bare 403, excluded usage and
 content-filter failures show the generic stopped state with the built-in
 profile. Fresh activity clears the failure. [18](#source-18) [19](#source-19)
 
+[FACT] Pi's managed extension reports a foreground error at settlement.
+The profile's `holder_failure` mapping classifies Anthropic Messages'
+explicit refusal as `refused`. Unmapped settled errors show `stopped`.
+Retries that succeed and aborted turns leave no failure. Fresh activity,
+a conversation switch or a change of branch through `/tree` clears the
+old label. The inventory accepts the snapshot only for the current holder.
+Verified on `831852f0` and accompanying changes.
+[20](#source-20) [21](#source-21) [22](#source-22)
+
 [FACT] The public view adds `observed.state` (`{kind, source, at,
 read_at, category?}`); `context.size` and `context.percent` are omitted when unknown, so
 `box show`, `box list` and `box session` share one shape.
@@ -95,3 +104,6 @@ wait or a failure, so it is never tagged, and agentless boxes have no state.
 17. <a id="source-17"></a> [Codex refresh read](codex-refresh-read.md) — the exact-turn read.
 18. <a id="source-18"></a> [OpenCode failure mappings](../../internal/agentprofile/builtin/opencode.yaml#L83) — `opencode_root_failure` and its built-in categories.
 19. <a id="source-19"></a> [OpenCode fold regression](../../internal/agentsession/opencode_failure_test.go#L11) — prompt pair, record reload, unmapped codes, stale samples and fresh activity.
+20. <a id="source-20"></a> [Pi session and settlement](../../internal/features/pi-recipe-observe.mjs#L41-L94) — failure clearing and branch navigation.
+21. <a id="source-21"></a> [Pi holder and label](../../cmd/yoloctl/session_pi_observe.go#L70-L105) — `readPiHolderEvidence`, `piFailureView`.
+22. <a id="source-22"></a> [Pi failure mapping](../../internal/agentprofile/builtin/pi.yaml#L27-L31) — `holder_failure`.
