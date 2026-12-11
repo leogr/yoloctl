@@ -1,6 +1,6 @@
 # Codex hook reporter
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; query version from initialize `f28bf6f93e5c002fd127e67c6c671c7aadc5bad2` and accompanying changes; states, tokens used and the refresh read `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; completed-request recovery `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Plan read `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes. The Rust reporter, with reset credits and usage allowed, `f8465fa051bbebe154f5fa9d3ee4cee44a29be3e` and accompanying changes. The plan read without the thread's values on `f03e70a9ab28e56bdf5fd43f76c5a4db823c4aac` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; query version from initialize `f28bf6f93e5c002fd127e67c6c671c7aadc5bad2` and accompanying changes; states, tokens used and the refresh read `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; completed-request recovery `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Plan read `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes. The Rust reporter, with reset credits and usage allowed, `f8465fa051bbebe154f5fa9d3ee4cee44a29be3e` and accompanying changes. The plan read without the thread's values on `f03e70a9ab28e56bdf5fd43f76c5a4db823c4aac` and accompanying changes. Shared-daemon recovery and upgrade priorities verified at `9703eb48`.
 
 [FACT] The `yolo.agent.observe-codex` feature installs three links to the
 box's reporter, `/opt/yoloctl/box-programs/agent-observe`:
@@ -106,9 +106,29 @@ ends the daemon with its container; in one that does not (it needs recreate),
 a daemon can outlive its launch and a later TUI may reuse it ([stop-box](stop-box.md)).
 A stale socket file a killed daemon leaves is refused and skipped. [6](#source-6) [9](#source-9)
 
+[FACT] A prestarted daemon uses its own launch environment for hooks, even
+when a later holder supplies a new generation or `YOLOCTL_PROMPT_FILE`.
+Without the current values, the reporter can miss current-generation
+reports and the prompt hook can miss startup instructions. If a confirmed
+prestarted local Codex daemon is using an old hook environment, run
+`yoloctl box restart NAME --space SPACE --no-autoupdate` so the next holder and
+daemon start together. The restart follows the box's normal saved-thread
+policy. [4](#source-4) [14](#source-14) [15](#source-15) [16](#source-16)
+[17](#source-17)
+
 [FACT] The controller also reads each box's daemon at refresh time, through
 the writer's `codex-query` mode, which can read the tracked turn's final
 result [10](#source-10).
+
+## Upgrade promise
+
+Keep Codex's stock shared daemon for eligible managed local launches. When a
+Codex update causes a regression, fix hooks and startup instructions, default
+AIRC queue delivery, and saved-thread resume first. Show daemon readings and
+opt-in idle-wait or active-turn delivery as unavailable when their required
+evidence is missing. Keep the original time on any earlier reading.
+[1](#source-1) [10](#source-10) [14](#source-14) [17](#source-17)
+[18](#source-18)
 
 ## Sources
 
@@ -125,3 +145,8 @@ result [10](#source-10).
 11. <a id="source-11"></a> [State fold](../../internal/agentsession/apply.go#L392-L415) — legacy attempt recovery and the tracked turn dispatch; `applyCodexTurn` in prompt_state.go.
 12. <a id="source-12"></a> [Plan read](../../helpers/agent-observe/src/codex.rs#L689-L771) — `window_name`, `balance`, `codex_plan`; `LIMITS_WAIT` at L38, the limits stage of `run` at L531, the plan line in `hook` at L119; the `windows` unit test; reader `PlanLine` in internal/agentsession/observe/read.go and `TestReadAcceptsAPlanLineOnlyWithItsThreadAndPlan` in its observe_test.go; testdata/codex-0.172-plan-synthetic read in helpers/agent-observe/reporter_linux_test.go `TestAgentObserveFixtures` and observe_test.go `TestReadAcceptsTheCodexPlanVectorsWithASlowAnswer`.
 13. <a id="source-13"></a> [Reset credits](../../helpers/agent-observe/src/codex.rs#L760-L769) — `codex_plan`'s `reset_credits` and `usage_allowed`; the read's `excludeResetCreditDetails` at L588, unit test `reset_credits_and_usage_allowed` at L865; `PLAN_KEYS` in src/writer.rs L31 with `long_lines_lose_the_session_group_then_the_plan_group`; helpers/agent-observe/reporter_linux_test.go `TestAgentObserveFixtures` on testdata/codex-0.174-plan-synthetic with the request's parameters; reader `TestReadAcceptsTheCodexResetCreditVectors` in internal/agentsession/observe/observe_test.go; field names from app-server-protocol `v2/account.rs` `GetAccountRateLimitsParams`, `GetAccountRateLimitsResponse`, `RateLimitResetCreditsSummary` (rust-v0.174.0).
+14. <a id="source-14"></a> [Codex 0.177.1 daemon](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/app-server-daemon/README.md#L13-L26) — shared clients use the daemon's original environment.
+15. <a id="source-15"></a> [Startup prompt hook](../../helpers/agent-observe/src/prompt.rs#L10-L28) — `hook` and `read_prompt` read the launch's `YOLOCTL_PROMPT_FILE`.
+16. <a id="source-16"></a> [Session-aware restart](../../cmd/yoloctl/session_client.go#L1206-L1209) — `restartForMainSession` documents the shared restart and `--no-autoupdate` path.
+17. <a id="source-17"></a> [Saved conversations](agent-conversations.md) — regular restart keeps the box's resume policy.
+18. <a id="source-18"></a> [Codex delivery modes](airc-upstream.md) — default queue, opt-in idle-wait and active-turn, and pending-delivery recovery.
