@@ -133,6 +133,11 @@ func ensureManagedChatService(ctx context.Context, space string, store managedch
 	default:
 		return fmt.Errorf("managed chat service state is %s; inspect it before retrying", observed.State)
 	}
+	if observed.State != "active" && r.ArtifactMaxBytes != 0 {
+		if err := requireChatServiceArtifact8(ctx, c); err != nil {
+			return err
+		}
+	}
 	proof, err := store.Render(r)
 	if err != nil {
 		return err

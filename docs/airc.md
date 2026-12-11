@@ -472,13 +472,35 @@ messages do not establish an attachment's origin or media type. Use the agent
 harness's actual image-reading tool to inspect a supported image; downloading a
 file alone does not prove visual inspection.
 
+A new managed room starts at 8 MiB when its installed reader supports that
+size. Existing rooms keep their saved cap through `space upgrade`. Upgrade
+the host CLI, controller and chat reader before switching an existing room.
+On Firecracker, use `space recreate SPACE --update-vm-image` if the guest
+reader is old. On the legacy box backend, use the offered explicit box
+recreation if the bound relay is old.
+
+Stop the chat server before changing its cap. The managed service can be
+stopped with `yoloctl space export SPACE ARCHIVE.tar.gz --stop`, which also
+leaves the boxes stopped. For the legacy box, use
+`yoloctl box stop CHAT --space SPACE`. Then run on the host:
+
+```sh
+yoloctl chat ensure --space SPACE --file-limit 8MiB
+```
+
+The room applies the new cap when its server starts with the saved
+configuration. Use the same stop and ensure sequence with `--file-limit 4MiB`
+to reverse it. Existing files up to 8 MiB remain readable. The lower cap
+applies to new upload and stage bodies. A client may still publish an
+unexpired file it staged before the restart.
+
 In the native human view, explicit Ctrl+V can prepare a PNG for intentional
-publication. `seams.clipboard: false` disables the host clipboard read. Managed
-images are limited to 4 MiB and share the room's artifact retention (32 per
-channel). Upload requires a currently joined speaking session. A lost reply can
-follow publication: inspect the request receipt and authenticated channel
-history, and never automatically repeat the upload. See
-[image transport](digests/chat-images.md).
+publication. `seams.clipboard: false` disables the host clipboard read.
+Pasted PNGs follow the room's upload cap and share the 32-per-channel artifact
+retention. Preview, Save and ZIP read posted files up to 8 MiB on the upgraded
+reader. Upload requires a currently joined speaking session. If the reply is
+lost, inspect the request receipt and authenticated channel history before
+another attempt. See [image transport](digests/chat-images.md).
 
 For Codex, keep one retained subscriber job for the current named client and
 thread. The packaged `airc-codex` adapter queues the delivered message batch

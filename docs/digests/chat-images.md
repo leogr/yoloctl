@@ -19,9 +19,11 @@ channel name, random publication token, byte length and SHA256, plus an optional
 stage flag for [staged images](chat-staged-images.md). It accepts no
 file path, URL, caller argv or terminal/session options. Stdin carries one
 four-byte big-endian length followed by exactly that many bytes and EOF.
-Both host and controller require a nonempty PNG of at most 4 MiB; the existing
-PNG validator also bounds decoded pixels and checks the complete image.
-The controller verifies the length and hash before opening the upload path.
+Both host and controller require a nonempty PNG within the room's saved
+upload cap, up to 8 MiB. An older chat header without the cap uses 4 MiB.
+The PNG validator also bounds decoded pixels and checks the complete image.
+The controller checks the current room cap before reading the frame and again
+before the confined upload, and verifies the frame's length and hash.
 [2](#source-2) [3](#source-3) [4](#source-4) [9](#source-9)
 
 [FACT] Publication uses the shared verified, pinned managed-chat connection,
@@ -71,13 +73,13 @@ authority, AIRC HTTP interoperability or provider image consumption.
 
 ## Sources
 
-1. <a id="source-1"></a> [Host callbacks](../../cmd/yoloctl/chat_image_host.go#L33-L207) — `configureChatImages`, `imageLinkLive`, `chatImageIdentity`, lines 33–207.
-2. <a id="source-2"></a> [Typed protocol](../../cmd/yoloctl/chat_image_protocol.go#L21-L191) — request validation, framing, identity and reply checks, lines 21–191.
-3. <a id="source-3"></a> [Controller publisher](../../cmd/yoloctl/chat_image_runtime.go#L24-L147) — `runControllerChatImage`, `executeChatImageUpload`, `runChatImageCommand`, lines 24–147.
+1. <a id="source-1"></a> [Host callbacks](../../cmd/yoloctl/chat_image_host.go#L33-L215) — `configureChatImages`, `imageLinkLive`, `chatImageIdentity`, lines 33–207.
+2. <a id="source-2"></a> [Typed protocol](../../cmd/yoloctl/chat_image_protocol.go#L22-L200) — request validation, framing, identity and reply checks, lines 21–191.
+3. <a id="source-3"></a> [Controller publisher](../../cmd/yoloctl/chat_image_runtime.go#L24-L157) — `runControllerChatImage`, `executeChatImageUpload`, `runChatImageCommand`, lines 24–147.
 4. <a id="source-4"></a> [PNG bounds](../../internal/hostintegration/host.go#L57) — `ValidateImage`.
 5. <a id="source-5"></a> [Receipt contents](../../internal/controller/receipts.go#L22) — `Receipt`.
 6. <a id="source-6"></a> [Reserved metadata](../../internal/chatstream/artifact.go#L8) — `Artifact`, `artifactFromTags`.
-7. <a id="source-7"></a> [Protocol regressions](../../cmd/yoloctl/chat_image_protocol_test.go#L46) — metadata, framing, identity and reply validation.
+7. <a id="source-7"></a> [Protocol regressions](../../cmd/yoloctl/chat_image_protocol_test.go#L47) — metadata, framing, identity and reply validation.
 8. <a id="source-8"></a> [Receipt boundary fixture](../../cmd/yoloctl/chat_image_receipt_test.go#L21) — `TestChatImageReceiptSeparatesPreEffectCancellationFromPossiblePOST`.
 9. <a id="source-9"></a> [Operation registration](../../cmd/yoloctl/controller_internal.go#L46) — `controllerOperations`.
 10. <a id="source-10"></a> [Stream mapping](../../internal/chatstream/client.go#L849-L856) — authenticated message adaptation.

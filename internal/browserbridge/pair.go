@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
 const bridgeName = "browser-bridge"
@@ -33,11 +35,12 @@ const NativeReleaseInstallName = "native-release-install"
 const ObserveName = "agent-observe"
 
 type artifact struct {
-	Target     string `json:"target"`
-	Bridge     string `json:"bridge_sha256"`
-	Shim       string `json:"shim_sha256"`
-	Relay      string `json:"chat_artifact_relay_sha256,omitempty"`
-	ImagePaste string `json:"image_paste_sha256,omitempty"`
+	Target        string `json:"target"`
+	Bridge        string `json:"bridge_sha256"`
+	Shim          string `json:"shim_sha256"`
+	Relay         string `json:"chat_artifact_relay_sha256,omitempty"`
+	RelayMaxBytes int    `json:"chat_artifact_relay_max_bytes,omitempty"`
+	ImagePaste    string `json:"image_paste_sha256,omitempty"`
 	// Observe is absent from a set published before the reporter joined it.
 	Observe              string `json:"observe_sha256,omitempty"`
 	AgyLaunch            string `json:"agy_launch_sha256,omitempty"`
@@ -174,6 +177,9 @@ func readReceipt(record []byte, arch string) (artifact, string, error) {
 	}
 	if info.Relay != "" && !isDigest(info.Relay) {
 		return artifact{}, "", errors.New("invalid chat artifact relay hash")
+	}
+	if info.RelayMaxBytes != 0 && (info.Relay == "" || info.RelayMaxBytes != vmwire.ChatArtifactLimit) {
+		return artifact{}, "", errors.New("invalid chat artifact relay read limit")
 	}
 	if info.ImagePaste != "" && !isDigest(info.ImagePaste) {
 		return artifact{}, "", errors.New("box program receipt has an invalid image-paste hash")

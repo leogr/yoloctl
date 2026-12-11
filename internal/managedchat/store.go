@@ -12,6 +12,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/safepath"
+	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
 // Store is used only below a disk already verified by the controller for UUID,
@@ -173,6 +174,11 @@ func (s Store) Ensure(server, human string, inventory Inventory) (*Room, error) 
 // EnsureBackend reserves the controller-selected backend in the first
 // manifest write. An existing room's backend cannot be changed here.
 func (s Store) EnsureBackend(server, human string, inventory Inventory, backend ServerBackend) (*Room, error) {
+	return s.EnsureBackendWithArtifactLimit(server, human, inventory, backend, 0)
+}
+
+// EnsureBackendWithArtifactLimit records a qualified cap only on a new reservation.
+func (s Store) EnsureBackendWithArtifactLimit(server, human string, inventory Inventory, backend ServerBackend, newRoomMaxBytes int) (*Room, error) {
 	if err := s.validate(); err != nil {
 		return nil, err
 	}
@@ -191,7 +197,7 @@ func (s Store) EnsureBackend(server, human string, inventory Inventory, backend 
 			return nil, errors.New("managed chat server name conflicts with an existing box")
 		}
 		r = &Room{Schema: 1, ID: NewID(), DiskID: s.DiskID, Server: Box{server, NewID()}, Channel: DefaultChannel,
-			Generation: 1, Human: Member{ID: NewID(), Name: human}, Backend: backend}
+			Generation: 1, Human: Member{ID: NewID(), Name: human}, Backend: backend, ArtifactMaxBytes: newRoomMaxBytes}
 		if backend.IsService() {
 			r.Channels = r.ChannelCatalog()
 			r.Schema = 2
@@ -329,6 +335,24 @@ func (s Store) mutationRoom(generation uint64, inventory Inventory) (*Room, erro
 		return nil, err
 	}
 	return r, nil
+}
+
+// SelectArtifactLimit updates desired state under the caller's native lock.
+// The caller verifies the exact reader and stopped server before this call.
+func (s Store) SelectArtifactLimit(generation uint64, inventory Inventory, cap int) error {
+	r, err := s.mutation(generation, inventory)
+	if err != nil {
+		return err
+	}
+	if cap == vmwire.ChatArtifactDefaultLimit {
+		cap = 0
+	}
+	if r.ArtifactMaxBytes == cap {
+		return nil
+	}
+	r.ArtifactMaxBytes = cap
+	r.Generation++
+	return s.save(r)
 }
 
 func (s Store) Enroll(box Box, generation uint64, inventory Inventory) (*Room, error) {

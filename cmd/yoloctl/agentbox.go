@@ -2451,7 +2451,9 @@ func startExistingAgentboxContainerPrepared(ctx context.Context, c *container.Cl
 			return err
 		}
 	}
-	if err := agentbox.PrepareChatRuntime(cfg); err != nil {
+	if err := agentbox.PrepareChatRuntime(cfg, func() (*container.Details, error) {
+		return details, nil
+	}); err != nil {
 		return err
 	}
 	// A VM reboot empties /run: remount the capped root a bound container

@@ -18,6 +18,7 @@ import (
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/termio"
+	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
 // ChannelFDEnv names the private image control channel a TUI gives only to a
@@ -33,7 +34,7 @@ const MaxFrame = 16 << 10
 
 // Bounds an image request may name.
 const (
-	MaxArtifactBytes = 4 << 20
+	MaxArtifactBytes = vmwire.ChatArtifactLimit
 	maxTokenBytes    = 64
 )
 

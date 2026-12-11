@@ -15,6 +15,7 @@ import (
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/termio"
+	"github.com/leogr/yoloctl/internal/vmwire"
 	"github.com/spf13/cobra"
 )
 
@@ -31,7 +32,11 @@ func newChatCmd() *cobra.Command {
 	ensure := &cobra.Command{Use: "ensure", Short: "Create or start the owned chat server and apply membership", Args: cobra.NoArgs}
 	chatIdentityFlags(ensure)
 	ensure.Flags().Bool("json", false, "Print observed desired and applied state as JSON")
+	ensure.Flags().String("file-limit", "", "Set a stopped room's upload limit to 8MiB or 4MiB and start its server (host only)")
 	ensure.RunE = func(cmd *cobra.Command, _ []string) error {
+		if cmd.Flags().Changed("file-limit") {
+			return runChatFileLimit(cmd)
+		}
 		if jsonOutput, _ := cmd.Flags().GetBool("json"); !jsonOutput && recreateOfferInteractive(cmd) {
 			// Interactive only: read the room's server, then offer before ensure.
 			if status, err := callChatController(cmd.Context(), cmd, "chat.status", chatRuntimeRequest{}); err == nil {
@@ -92,6 +97,23 @@ func newChatCmd() *cobra.Command {
 	cmd.AddCommand(ensure, status, enroll, revoke, nickname, newChatChannelCmd(), newChatExportCmd())
 	addChatParticipationCommands(cmd)
 	return cmd
+}
+
+func runChatFileLimit(cmd *cobra.Command) error {
+	value, _ := cmd.Flags().GetString("file-limit")
+	var maxBytes int
+	switch value {
+	case "8MiB":
+		maxBytes = vmwire.ChatArtifactLimit
+	case "4MiB":
+		maxBytes = vmwire.ChatArtifactDefaultLimit
+	default:
+		return errors.New("use --file-limit 8MiB or --file-limit 4MiB")
+	}
+	if cmd.Flags().Changed("box") || cmd.Flags().Changed("human") {
+		return errors.New("omit --box and --human when changing an existing room's upload limit")
+	}
+	return runChatCommand(cmd, "chat.ensure", chatRuntimeRequest{ArtifactMaxBytes: maxBytes})
 }
 
 func chatIdentityFlags(cmd *cobra.Command) {

@@ -15,6 +15,7 @@ import (
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/hostintegration"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
 func chatImageFixture(t *testing.T) ([]byte, chatImageRequest, *managedchat.Room) {
@@ -175,5 +176,33 @@ func TestChatImageReplyValidation(t *testing.T) {
 	input.PublicationToken = managedchat.NewID()
 	if _, err := decodeChatImageResult(raw, input, "request1"); err == nil {
 		t.Fatal("reply from another publication accepted")
+	}
+}
+
+func TestChatImageArtifactUploadCap(t *testing.T) {
+	small, input, room := chatImageFixture(t)
+	for _, size := range []int{vmwire.ChatArtifactDefaultLimit + 1, chatImageLimit, chatImageLimit + 1} {
+		// Put a valid ancillary chunk before IEND without changing decoded pixels.
+		end := len(small) - 12
+		pngBytes := make([]byte, size)
+		copy(pngBytes, small[:end])
+		binary.BigEndian.PutUint32(pngBytes[end:], uint32(size-len(small)-12))
+		copy(pngBytes[end+4:], "paDd")
+		crcAt := size - 16
+		binary.BigEndian.PutUint32(pngBytes[crcAt:], crc32.ChecksumIEEE(pngBytes[end+4:crcAt]))
+		copy(pngBytes[size-12:], small[end:])
+		input.Bytes, input.SHA256 = int64(size), chatImageHash(pngBytes)
+		room.ArtifactMaxBytes = 0
+		if err := input.matchesRoom(room); err == nil {
+			t.Fatalf("4 MiB room admitted %d bytes", size)
+		}
+		room.ArtifactMaxBytes = chatImageLimit
+		want := size <= chatImageLimit
+		if err := input.matchesRoom(room); (err == nil) != want {
+			t.Fatalf("8 MiB room, size %d: %v", size, err)
+		}
+		if _, err := readChatImage(chatImageFrame(pngBytes), input); (err == nil) != want {
+			t.Fatalf("image frame, size %d: %v", size, err)
+		}
 	}
 }

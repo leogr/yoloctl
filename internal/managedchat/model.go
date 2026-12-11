@@ -14,6 +14,7 @@ import (
 	"io"
 
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
 const MaxDocument = 1 << 20
@@ -71,6 +72,7 @@ type Room struct {
 	ArchivedChannels        []ArchivedChannel `json:"archived_channels,omitempty"`
 	ChannelLifecycle        *ChannelLifecycle `json:"channel_lifecycle,omitempty"`
 	ChannelLifecyclePending bool              `json:"channel_lifecycle_pending,omitempty"`
+	ArtifactMaxBytes        int               `json:"artifact_max_bytes,omitempty"`
 	Generation              uint64            `json:"generation"`
 	Prepared                bool              `json:"prepared"`
 	Backend                 ServerBackend     `json:"backend,omitempty"`
@@ -95,6 +97,9 @@ func (b Box) Validate() error {
 }
 
 func (r *Room) Validate() error {
+	if r.ArtifactMaxBytes != 0 && r.ArtifactMaxBytes != vmwire.ChatArtifactLimit {
+		return errors.New("invalid managed chat artifact upload limit")
+	}
 	if (r.Schema != 1 && r.Schema != 2) || r.Channel != DefaultChannel || r.Generation == 0 || r.Generation == ^uint64(0) || len(r.Members) > MaxMembers {
 		return errors.New("invalid managed chat schema, channel, generation or member count")
 	}

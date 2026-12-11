@@ -27,7 +27,7 @@ func NewRequest(space string, frame chatimage.Frame) (Request, error) {
 		return Request{}, err
 	}
 	if frame.Bytes > chatimage.MaxArtifactBytes {
-		return Request{}, errors.New("Chat saves files up to 4 MiB. Ask the sender to repost this file in parts of 4 MiB or less.") //nolint:staticcheck // shown to the person as written
+		return Request{}, errors.New("Chat saves files up to 8 MiB. Ask the sender to repost this file in parts of 8 MiB or less.") //nolint:staticcheck // shown to the person as written
 	}
 	dir, err := Directory()
 	return Request{Space: space, Frame: frame, Dir: dir}, err

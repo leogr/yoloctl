@@ -417,7 +417,7 @@ image reads. Host-terminal copy/paste remains independent; native clipboard
 reads inside a box are unsupported. [3](#source-3) [13](#source-13)
 `seams.images` (default on, read at TUI start) independently allows chat image
 previews and linked pictures. `seams.downloads` independently controls
-saving files up to 4 MiB from chat. It defaults to `ask`; `on` saves on a click and
+saving files up to 8 MiB from chat. It defaults to `ask`; `on` saves on a click and
 `off` hides Save. Follow uses the channel only for images. [92](#source-92)
 `seams.image_previews` (default 5) is how many a chat or Follow view shows at
 once; below 1 is refused and points to `seams.images: false`. [47](#source-47) [71](#source-71)

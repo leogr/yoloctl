@@ -87,8 +87,8 @@ func ValidateChatServer(c *Config, reserved managedchat.Box) error {
 
 // PrepareChatRuntime is shared by container create and existing-container start.
 // It only prepares stable directory binds; it never removes socket inodes.
-func PrepareChatRuntime(c *Config) error {
-	if err := VerifyChatServerPublication(c); err != nil {
+func PrepareChatRuntime(c *Config, inspect func() (*container.Details, error)) error {
+	if err := VerifyChatServerStart(c, inspect); err != nil {
 		return err
 	}
 	if c.chat == nil {
@@ -98,12 +98,10 @@ func PrepareChatRuntime(c *Config) error {
 	return managedchat.PrepareEndpoints(spaceenv.RunRoot, c.chat, native.UID, native.GID)
 }
 
-// VerifyChatServerPublication validates the current native reservation and
-// published configuration before a fresh server process can start. Container
-// preparation and holder-only revival share this check: a running container
-// does not prove that its next server process would load current authority.
-// This never prepares endpoints, renders files or retries an uncertain reload.
-func VerifyChatServerPublication(c *Config) error {
+// VerifyChatServerStart checks the published reservation before a fresh server
+// process can start, even when the holder alone is being replaced. An existing
+// container also supplies its inspected reader for saved 8 MiB rooms.
+func VerifyChatServerStart(c *Config, inspect func() (*container.Details, error)) error {
 	if err := refreshChatProjection(c); err != nil {
 		return err
 	}
@@ -116,7 +114,20 @@ func VerifyChatServerPublication(c *Config) error {
 	if err != nil {
 		return err
 	}
-	return store.VerifyPublished(r)
+	if err := store.VerifyPublished(r); err != nil {
+		return err
+	}
+	if r.ArtifactMaxBytes == 0 || inspect == nil {
+		return nil
+	}
+	details, err := inspect()
+	if err != nil {
+		return fmt.Errorf("cannot verify the chat server's mounted reader; inspect the box and retry: %w", err)
+	}
+	if err := verifyChatRuntimeProjection(c, details); err != nil {
+		return err
+	}
+	return RequireChatRelay8(c.Space, c.Name, details)
 }
 
 func chatMounts(p *managedchat.Projection) []Mount {
@@ -138,7 +149,7 @@ func chatRole(p *managedchat.Projection) string {
 }
 
 func addChatRunOptions(c *Config, opts *container.RunOptions) error {
-	if err := PrepareChatRuntime(c); err != nil {
+	if err := PrepareChatRuntime(c, nil); err != nil {
 		return err
 	}
 	p := c.chat

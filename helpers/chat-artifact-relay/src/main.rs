@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
-const MAX_BYTES: usize = 4 << 20;
+const MAX_BYTES: usize = 8 << 20;
 const OUTPUT_LIMIT: usize = 8 << 10;
 type Result<T> = std::result::Result<T, &'static str>;
 
@@ -353,5 +353,33 @@ fn main() {
     if let Err((code, message)) = result {
         let _ = writeln!(io::stderr(), "artifact relay: {message}");
         std::process::exit(code);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_and_export_admit_eight_mib() {
+        for export in [false, true] {
+            for (size, accepted) in [
+                (0, export),
+                ((4 << 20) + 1, true),
+                (8 << 20, true),
+                ((8 << 20) + 1, false),
+            ] {
+                let mut args = vec![
+                    "/test/client.toml".into(),
+                    "01234567-89ab-cdef-0123-456789abcdef".into(),
+                    size.to_string(),
+                    "a".repeat(64),
+                ];
+                if export {
+                    args.push("--report-unavailable".into());
+                }
+                assert_eq!(Request::parse(&args).is_ok(), accepted, "size={size}, export={export}");
+            }
+        }
     }
 }

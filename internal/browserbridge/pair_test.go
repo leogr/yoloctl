@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
 func TestBrowserPairSelectsBothPeersForOneArchitecture(t *testing.T) {
@@ -119,5 +121,29 @@ func TestNamedInstallerRefusesOtherBytesWithItsRemedy(t *testing.T) {
 	if _, err := namedInstaller(installer, other); err == nil || !strings.Contains(err.Error(), other) ||
 		!strings.Contains(err.Error(), "run the command again") {
 		t.Fatalf("changed installer: %v", err)
+	}
+}
+
+func TestChatArtifactLimitUsesTheVerifiedRelayReceipt(t *testing.T) {
+	entry := artifact{Target: "x86_64-unknown-linux-musl", Bridge: digest([]byte("bridge")), Shim: digest([]byte("shim")), Relay: digest([]byte("relay"))}
+	receipt := func(a artifact) []byte {
+		raw, err := json.Marshal(map[string]any{"compiler": "rustc 1.95.0", "artifacts": map[string]artifact{"amd64": a}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	old, oldID, err := readReceipt(receipt(entry), "amd64")
+	if err != nil || old.RelayMaxBytes != 0 {
+		t.Fatalf("old relay receipt: %v", err)
+	}
+	entry.RelayMaxBytes = vmwire.ChatArtifactLimit
+	next, nextID, err := readReceipt(receipt(entry), "amd64")
+	if err != nil || next.RelayMaxBytes != vmwire.ChatArtifactLimit || nextID == oldID {
+		t.Fatalf("new relay receipt: %v", err)
+	}
+	entry.Relay = ""
+	if _, _, err := readReceipt(receipt(entry), "amd64"); err == nil {
+		t.Fatal("accepted a limit without a relay hash")
 	}
 }

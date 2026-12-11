@@ -105,6 +105,7 @@ type serverChannel struct {
 type serverArtifacts struct {
 	ListenUnix string `toml:"listen_unix"`
 	PublicURL  string `toml:"public_url"`
+	MaxBytes   int    `toml:"max_bytes,omitempty"`
 }
 type clientDocument struct {
 	Unix         string   `toml:"unix"`
@@ -252,7 +253,7 @@ func (s Store) buildRender(r *Room) (renderPlan, error) {
 	doc := serverDocument{
 		ServerName: "yoloctl-" + r.ID[:12], ListenUnix: EndpointMount + "/irc.sock", ControlUnix: ControlMount + "/control.sock",
 		Generation: r.Generation, Database: ServerDataMount + "/airc.sqlite3",
-		Artifacts: serverArtifacts{ListenUnix: EndpointMount + "/artifacts.sock", PublicURL: "http://airc.local"},
+		Artifacts: serverArtifacts{ListenUnix: EndpointMount + "/artifacts.sock", PublicURL: "http://airc.local", MaxBytes: r.ArtifactMaxBytes},
 	}
 	all := append([]Member{r.Human}, r.Members...)
 	human, _ := AuthAccount(r.Human.ID)

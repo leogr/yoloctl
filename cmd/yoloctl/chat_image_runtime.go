@@ -31,11 +31,21 @@ func runControllerChatImage(ctx context.Context, req controller.Request, in *os.
 	}
 	stop := context.AfterFunc(ctx, func() { _ = in.Close() })
 	defer stop()
-	png, err := readChatImage(in, input)
-	if err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	store, err := controller.NativeChatStore()
+	if err != nil {
+		return err
+	}
+	room, err := store.ReadManifestSnapshot()
+	if err != nil {
+		return err
+	}
+	if err := input.matchesRoom(room); err != nil {
+		return err
+	}
+	png, err := readChatImage(in, input)
 	if err != nil {
 		return err
 	}

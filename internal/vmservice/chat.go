@@ -129,6 +129,12 @@ func RequireChatExportDownload(ctx context.Context, c *container.Client, unit st
 	return err
 }
 
+// ChatArtifact8Supported checks the reader before the chat service is started.
+// On Lima the selected controller companion runs the artifact client.
+func ChatArtifact8Supported(ctx context.Context, c *container.Client) (bool, error) {
+	return chatClientSupports(ctx, c, "", vmwire.ChatArtifact8CapabilityAction, vmwire.ChatArtifact8Capability)
+}
+
 func chatClientSupports(ctx context.Context, c *container.Client, unit, action, capability string) (bool, error) {
 	native, err := microvm(c)
 	if err != nil || !native {

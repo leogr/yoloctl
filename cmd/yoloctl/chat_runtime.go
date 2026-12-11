@@ -25,21 +25,24 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/spacelock"
 	"github.com/leogr/yoloctl/internal/sshtransport"
+	"github.com/leogr/yoloctl/internal/vmwire"
 	"golang.org/x/crypto/ssh"
 )
 
 type chatRuntimeRequest struct {
-	ServerBox    string `json:"server_box,omitempty"`
-	Human        string `json:"human,omitempty"`
-	DefaultHuman string `json:"default_human,omitempty"`
-	ExpectedRoom string `json:"expected_room,omitempty"`
-	Box          string `json:"box,omitempty"`
-	MemberID     string `json:"member_id,omitempty"`
-	Generation   uint64 `json:"generation,omitempty"`
-	Recreate     bool   `json:"recreate,omitempty"`
-	Nickname     string `json:"nickname,omitempty"`
+	ServerBox        string `json:"server_box,omitempty"`
+	Human            string `json:"human,omitempty"`
+	DefaultHuman     string `json:"default_human,omitempty"`
+	ExpectedRoom     string `json:"expected_room,omitempty"`
+	Box              string `json:"box,omitempty"`
+	MemberID         string `json:"member_id,omitempty"`
+	Generation       uint64 `json:"generation,omitempty"`
+	Recreate         bool   `json:"recreate,omitempty"`
+	Nickname         string `json:"nickname,omitempty"`
+	ArtifactMaxBytes int    `json:"artifact_max_bytes,omitempty"`
 
-	backend managedchat.ServerBackend // selected by the worker under its native space lock
+	backend                 managedchat.ServerBackend // selected by the worker under its native space lock
+	newRoomArtifactMaxBytes int
 }
 
 // chatEnsurePayload alone carries authority for an explicit human open.
@@ -82,6 +85,15 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		}
 		if err != nil {
 			return true, errors.New("invalid managed chat request")
+		}
+	}
+	if input.ArtifactMaxBytes != 0 {
+		if req.Method != "chat.ensure" || explicitOpen || !currentControllerPrincipal(ctx).Admin() {
+			return true, errors.New("change the managed chat file limit with yoloctl chat ensure --file-limit on the space host")
+		}
+		if input != (chatRuntimeRequest{ArtifactMaxBytes: input.ArtifactMaxBytes}) ||
+			(input.ArtifactMaxBytes != vmwire.ChatArtifactLimit && input.ArtifactMaxBytes != vmwire.ChatArtifactDefaultLimit) {
+			return true, errors.New("use only --file-limit 8MiB or --file-limit 4MiB to change the room's upload limit")
 		}
 	}
 	if input.ExpectedRoom != "" && (explicitOpen || req.Method != "chat.ensure" || input != (chatRuntimeRequest{ExpectedRoom: input.ExpectedRoom}) || layout.ValidateIdentity(input.ExpectedRoom) != nil || !currentControllerPrincipal(ctx).Admin()) {
@@ -134,6 +146,8 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return true, err
+	} else if input.ArtifactMaxBytes != 0 {
+		return true, fmt.Errorf("create the room first with yoloctl chat ensure --space %s", req.Space)
 	}
 	// A failed role or membership publication after a save withholds the
 	// completion checkpoint, at every site below.
@@ -224,6 +238,16 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		return true, err
 	}
 	if req.Method == "chat.ensure" {
+		if input.ArtifactMaxBytes != 0 {
+			if err := selectExistingChatArtifactLimit(ctx, req.Space, store, input.ArtifactMaxBytes, inventory); err != nil {
+				return true, err
+			}
+		} else {
+			input.newRoomArtifactMaxBytes, err = newChatArtifactLimit(ctx, req.Space, store, input.backend)
+			if err != nil {
+				return true, err
+			}
+		}
 		if _, err := ensureManagedRoom(store, input, inventory); err != nil {
 			return true, err
 		}
@@ -426,7 +450,7 @@ func ensureManagedRoom(store managedchat.Store, input chatRuntimeRequest, invent
 		return nil, errors.New("first room creation needs --human NAME")
 	}
 	if r == nil || !r.Prepared {
-		r, err = store.EnsureBackend(server, human, inventory, input.backend)
+		r, err = store.EnsureBackendWithArtifactLimit(server, human, inventory, input.backend, input.newRoomArtifactMaxBytes)
 		if err != nil {
 			return nil, err
 		}

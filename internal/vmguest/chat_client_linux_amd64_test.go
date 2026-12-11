@@ -306,3 +306,14 @@ func TestChatClientExportDownload(t *testing.T) {
 		})
 	}
 }
+
+func TestChatArtifact8CapabilityDoesNotNeedARunningService(t *testing.T) {
+	req := vmwire.UnitRequest{Action: vmwire.ChatArtifact8CapabilityAction}
+	if got, err := manageUnit(req); got != vmwire.ChatArtifact8Capability || err != nil {
+		t.Fatal(got, err)
+	}
+	req.Unit.Name = vmwire.AuditUnitName
+	if _, err := manageUnit(req); err == nil {
+		t.Fatal("accepted a service identity in the read-only capability request")
+	}
+}

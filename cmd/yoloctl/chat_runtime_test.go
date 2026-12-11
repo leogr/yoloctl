@@ -1,14 +1,18 @@
 package main
 
 import (
+	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
 func roomRuntimeFixture(t *testing.T) (managedchat.Store, managedchat.Inventory) {
@@ -137,5 +141,32 @@ func TestManagedServerDeclarationRequiresExactConfinedWorkload(t *testing.T) {
 		if validateManagedServer(&copy, r) == nil {
 			t.Fatal("nonreserved workload accepted")
 		}
+	}
+}
+
+func TestChatFileLimitRequiresAnExplicitHostEnsure(t *testing.T) {
+	valid := chatRuntimeRequest{ArtifactMaxBytes: vmwire.ChatArtifactLimit}
+	for _, tc := range []struct {
+		name      string
+		method    string
+		principal controller.Principal
+		input     chatRuntimeRequest
+	}{
+		{"operator", "chat.ensure", controller.Principal{Box: "operator", Incarnation: "live"}, valid},
+		{"unrelated operation", "chat.enroll", controller.Principal{}, valid},
+		{"unsupported limit", "chat.ensure", controller.Principal{}, chatRuntimeRequest{ArtifactMaxBytes: 16 << 20}},
+		{"combined fields", "chat.ensure", controller.Principal{}, chatRuntimeRequest{ArtifactMaxBytes: vmwire.ChatArtifactLimit, Human: "sam"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			payload, err := json.Marshal(tc.input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := controller.Request{Space: "work", Method: tc.method, Payload: payload}
+			handled, err := runControllerChatRuntime(withControllerPrincipal(t.Context(), tc.principal), req, io.Discard, io.Discard)
+			if !handled || err == nil || !strings.Contains(err.Error(), "--file-limit") {
+				t.Fatalf("invalid request reached the runtime: %t, %v", handled, err)
+			}
+		})
 	}
 }

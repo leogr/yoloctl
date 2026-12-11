@@ -85,6 +85,10 @@ func configureChatImages(s *chatSession, opts *chatui.Options, enabled bool, rea
 				}
 				return result
 			}
+			if err := checkChatImageUploadLimit(int64(len(image.Data)), header.ArtifactMaxBytes); err != nil {
+				result.Err = err
+				return result
+			}
 			if err := validateChatImage(image.Data); err != nil {
 				result.Err = err
 				return result
@@ -140,6 +144,10 @@ func configureChatImages(s *chatSession, opts *chatui.Options, enabled bool, rea
 			current, err := chatImageIdentity(header, want.Channel)
 			if err != nil || current.RoomID != draft.request.RoomID || current.DiskID != draft.request.DiskID || current.HumanID != draft.request.HumanID || current.ChannelID != draft.request.ChannelID {
 				result.Err = errors.New("image draft identity changed; paste again after reconnecting")
+				return result
+			}
+			if err := checkChatImageUploadLimit(draft.request.Bytes, header.ArtifactMaxBytes); err != nil {
+				result.Err = err
 				return result
 			}
 			result.RequestID = rand.Text()

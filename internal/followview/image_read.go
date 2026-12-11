@@ -13,8 +13,8 @@ import (
 	"github.com/leogr/yoloctl/internal/chatimage"
 )
 
-// imageBytes is the most a picture may be, as chat's previews allow.
-const imageBytes = chatimage.MaxArtifactBytes
+// imageBytes bounds reading local linked pictures in the host or VM.
+const imageBytes = 4 << 20
 
 // imageTooLargeText is how both readers refuse a picture over imageBytes;
 // the guest reader (guest.go) says the same.

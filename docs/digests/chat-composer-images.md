@@ -19,7 +19,7 @@ whose undo snapshots share one payload pointer. It moves and deletes as one
 unit like a collapsed paste but never expands, undo/redo restore or remove that
 same image, and kills never yank its label as text. Images and pastes are
 numbered separately within a draft, and each channel keeps its own. At most 8
-images of up to 4 MiB are held across drafts, including ones only undo could
+images within the room’s upload cap (up to 8 MiB) are held across drafts, including ones only undo could
 restore; those give way first to a new paste. The chip is styled by state
 (italic while read or sent, yellow while uncertain); a click puts the cursor
 after it and describes it. [3](#source-3) [1](#source-1) [4](#source-4)
@@ -67,12 +67,12 @@ six captures sent together after eleven virtual minutes of composing. [6](#sourc
 
 ## Sources
 
-1. <a id="source-1"></a> [Image drafts](../../internal/chatui/attachments.go#L19-L458) — `pasteImage`, `roomForImage`, `imagePrepared`, `dropImage`, `settleImages`, `uploadImage`, `imageUploaded`, `leadingBlank`, `imageUnresolved`, `lostImage`, `published`, `imageChipStyle`; wrapped notes in presence.go `presenceRows`.
+1. <a id="source-1"></a> [Image drafts](../../internal/chatui/attachments.go#L20-L459) — `pasteImage`, `roomForImage`, `imagePrepared`, `dropImage`, `settleImages`, `uploadImage`, `imageUploaded`, `leadingBlank`, `imageUnresolved`, `lostImage`, `published`, `imageChipStyle`; wrapped notes in presence.go `presenceRows`.
 2. <a id="source-2"></a> [Image contract](../../internal/chatui/images.go#L1) — `ImageRequest`, `ImagePreparedMsg`, `ImageUpload`, `ImageUploadedMsg`, `ArtifactRef`; host wiring in `cmd/yoloctl/chat_image_host.go` (`configureChatImages`).
 3. <a id="source-3"></a> [Image folds](../../internal/chatui/editor.go#L23-L529) — `editState.remainder`, `fold`, `replace`, `remove`, `kill`, `restore`, `expandFold`, `insertImage`, `held`, `commit`, `forget`.
 4. <a id="source-4"></a> [Chips and clicks](../../internal/chatui/view.go#L904-L944) — `inputRow`; `chipLabel` in render.go, `hitFold` in mouse.go `clickHit`, `hoverHint` in hover.go.
-5. <a id="source-5"></a> [Ordered sends](../../internal/chatui/model.go#L808) — `Update` (settle and resume), `submit`, `sendDraft`, `slashCommand`, `delivery`.
-6. <a id="source-6"></a> [Image regressions](../../internal/chatui/attachments_test.go#L83) — reads, bounds, ordered parts, in-flight protection, edits mid-send, uncertainty, artifact chips.
+5. <a id="source-5"></a> [Ordered sends](../../internal/chatui/model.go#L810) — `Update` (settle and resume), `submit`, `sendDraft`, `slashCommand`, `delivery`.
+6. <a id="source-6"></a> [Image regressions](../../internal/chatui/attachments_test.go#L85) — reads, bounds, ordered parts, in-flight protection, edits mid-send, uncertainty, artifact chips.
 7. <a id="source-7"></a> [Composer regressions](../../internal/chatui/composer_test.go#L13) — inline order, undo/redo and cuts, per-channel drafts, remainder provenance, confirmed-part history boundaries.
 8. <a id="source-8"></a> [Host snapshot regression](../../cmd/yoloctl/chat_image_host_test.go#L240) — `TestChatPasteStagesEachClipboardSnapshot`.
-9. <a id="source-9"></a> [Host clipboard snapshot and token](../../cmd/yoloctl/chat_image_host.go#L33-L116) — `configureChatImages`.
+9. <a id="source-9"></a> [Host clipboard snapshot and token](../../cmd/yoloctl/chat_image_host.go#L33-L120) — `configureChatImages`.

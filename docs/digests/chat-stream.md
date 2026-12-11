@@ -106,7 +106,7 @@ never every connection of the account. [14](#source-14)
 4. <a id="source-4"></a> [OpenShell v0.0.72](https://github.com/NVIDIA/OpenShell/blob/v0.0.72/crates/openshell-supervisor-process/src/ssh.rs#L53) — `ssh_server_init`.
 5. <a id="source-5"></a> [Controller stream](../../cmd/yoloctl/chat_stream.go#L22-L95) — setup and relay.
 6. <a id="source-6"></a> [JSONL adapter](../../internal/chatstream/client.go#L202) — `Run`, receipt/echo correlation.
-7. <a id="source-7"></a> [Stream allowlist](../../internal/chatstream/protocol.go#L114) — `DecodeRequest`, `Filter`.
+7. <a id="source-7"></a> [Stream allowlist](../../internal/chatstream/protocol.go#L115) — `DecodeRequest`, `Filter`.
 8. <a id="source-8"></a> [Host view](../../cmd/yoloctl/chat_view.go#L35) — `runChatView`.
 9. <a id="source-9"></a> [Stream diagnostics](../../cmd/yoloctl/chat_stream_stderr.go#L28) — `callChatStream`, bounded `stderrTail`; real controller transport regression in `chat_stream_stderr_test.go`.
 10. <a id="source-10"></a> [Frame failures](../../internal/chatstream/client.go#L349-L383) — `closeFor`, `frameError`; deadline and malformed-input regressions in `stream_diag_test.go`.

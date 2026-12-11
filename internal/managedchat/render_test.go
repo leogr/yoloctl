@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/vmwire"
 	"github.com/pelletier/go-toml/v2"
 )
 
@@ -194,4 +195,68 @@ func TestImmutableAccountEncodingCollisionFailsClosed(t *testing.T) {
 		t.Fatal("ambiguous authentication accounts accepted")
 	}
 	_ = i
+}
+
+func TestChatArtifactLimitPreservesExistingProjectionUntilSelected(t *testing.T) {
+	store, inventory, room, before := renderedFixture(t)
+	saved, err := store.VerifiedManifest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := filepath.Join(store.Disk, layout.ChatState, room.ID, "server", "config", "server.toml")
+	raw, err := os.ReadFile(server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(saved, []byte("artifact_max_bytes")) || bytes.Contains(raw, []byte("max_bytes")) {
+		t.Fatal("omitted cap changed the original room or AIRC projection")
+	}
+	ensured, err := store.EnsureBackendWithArtifactLimit(room.Server.Name, room.Human.Name, inventory, room.Backend, vmwire.ChatArtifactLimit)
+	if err != nil || ensured.ArtifactMaxBytes != 0 {
+		t.Fatalf("ordinary ensure changed an existing cap: %v", err)
+	}
+	after, err := store.Expected(ensured)
+	if err != nil || before.ConfigSHA256 != after.ConfigSHA256 {
+		t.Fatalf("ordinary ensure changed the exact proof: %v", err)
+	}
+
+	for _, cap := range []int{vmwire.ChatArtifactLimit, vmwire.ChatArtifactDefaultLimit} {
+		if err := store.SelectArtifactLimit(room.Generation, inventory, cap); err != nil {
+			t.Fatal(err)
+		}
+		next, err := store.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if next.Generation != room.Generation+1 || vmwire.ChatUploadLimit(next.ArtifactMaxBytes) != cap || !reflect.DeepEqual(next.Members, room.Members) {
+			t.Fatal("wrong saved cap, generation or members")
+		}
+		if err := store.VerifyPublished(next); err == nil {
+			t.Fatal("prior configuration accepted after selection")
+		}
+		if _, err := store.Render(next); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.VerifyPublished(next); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(server)
+		if err != nil || bytes.Contains(raw, []byte("max_bytes = 8388608")) != (cap == vmwire.ChatArtifactLimit) {
+			t.Fatalf("wrong AIRC projection for %d: %v", cap, err)
+		}
+		room = next
+	}
+}
+
+func TestChatArtifactLimitDefaultOnFirstReservation(t *testing.T) {
+	for _, backend := range []ServerBackend{"", ServerBackendVM} {
+		store, inventory := fixture(t)
+		room, err := store.EnsureBackendWithArtifactLimit("", "human", inventory, backend, vmwire.ChatArtifactLimit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if room.ArtifactMaxBytes != vmwire.ChatArtifactLimit {
+			t.Fatal("new room lost the qualified upload cap")
+		}
+	}
 }

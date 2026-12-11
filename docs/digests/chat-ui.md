@@ -95,4 +95,4 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 14. <a id="source-14"></a> [Nickname-in-use prompt](../../internal/chatui/overlay.go#L581-L584) — Cancel wording.
 15. <a id="source-15"></a> [Room header](../../internal/chatui/view.go#L591) — `topBar`; the away mark and the source view label in `composerDivider`; topic scrolling in marquee.go `hoveredLabel` and `topicWindow`; `TestRestyleTopBar` in restyle_panel_test.go and `TestUIRulesHeaderCarriesNoCounts` in ui_rules_test.go.
-16. <a id="source-16"></a> [Disconnect event](../../internal/chatui/model.go#L1285) — `connection` records the line on the live-to-offline transition; `presenceEvent.text` and `presenceRows` in presence.go format it with the leave arrow and local time.
+16. <a id="source-16"></a> [Disconnect event](../../internal/chatui/model.go#L1287) — `connection` records the line on the live-to-offline transition; `presenceEvent.text` and `presenceRows` in presence.go format it with the leave arrow and local time.

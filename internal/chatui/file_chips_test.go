@@ -25,7 +25,8 @@ func TestChipKindsByNameAndSize(t *testing.T) {
 		{"loop.gif", 10, fileAnimation},
 		{"notes.pdf", 10, fileOther},
 		{"noext", 10, fileOther},
-		{"huge.png", 5 << 20, fileOther},
+		{"full.png", 8 << 20, fileImage},
+		{"huge.png", (8 << 20) + 1, fileOther},
 		{"empty.png", 0, fileOther},
 	} {
 		if got := chipKind(ArtifactRef{Name: c.name, Bytes: c.bytes}); got != c.want {

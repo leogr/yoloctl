@@ -14,13 +14,13 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/hostintegration"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
+	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
 // Pasted image bounds: the managed room's artifact cap, and at most
 // maxDraftImages images held across all drafts, counting those an undo could
 // restore.
 const (
-	maxImageBytes  = 4 << 20
 	maxDraftImages = 8
 	// maxLateImages bounds the tokens of published images whose host
 	// outcome had not arrived yet, so a late one can still be reported.
@@ -204,6 +204,7 @@ func (m *Model) imagePrepared(msg ImagePreparedMsg) {
 		img := r.img
 		f, present := m.editor.imageFold(img)
 		level, problem := levelError, ""
+		maxImageBytes := vmwire.ChatUploadLimit(m.artifactMaxBytes)
 		switch {
 		case errors.Is(msg.Err, hostintegration.ErrNoImage):
 			level, problem = levelInfo, "No PNG image on the clipboard; paste text with your terminal (for example Ctrl+Shift+V)"

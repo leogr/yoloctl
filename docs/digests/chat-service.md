@@ -79,11 +79,11 @@ box. [Lima service provisioning and runtime](lima-chat-service.md)
 4. <a id="source-4"></a> [Private client](../../internal/vmguest/chat_client_linux.go#L86) — `runChatClientChild`, `chatClientArgv`, `downloadChatArtifact`; `enterChatSandbox` in chat_sandbox_linux.go.
 5. <a id="source-5"></a> [Service logs](../../internal/vmservice/service.go#L39) — `LogCommand` and `logArgv`.
 6. <a id="source-6"></a> [Export handoff](../../cmd/yoloctl/space_archive_internal.go#L91) — `exportNativeSpace`; `quiesceChatForArchive`, `chatArchiveGroupEmpty` in internal/vmguest/chat_archive_linux.go.
-7. <a id="source-7"></a> [Import refusal](../../internal/managedchat/model.go#L203) — `Room.Reidentify`; durable state in internal/spacearchive/chat.go.
+7. <a id="source-7"></a> [Import refusal](../../internal/managedchat/model.go#L208) — `Room.Reidentify`; durable state in internal/spacearchive/chat.go.
 
 8. <a id="source-8"></a> [Ready-only restore](../../cmd/yoloctl/chat_open.go#L17) — `inspectOrEnsureChat`, `openChatHeader`; `reopenAll` in internal/tui/layout_restore.go; `TestChatPassiveRestoreLosingReadinessOffersReopen` in cmd/yoloctl/chat_passive_restore_test.go.
 
 9. <a id="source-9"></a> [Import backend](../../internal/controller/chat.go#L61) — `ImportedChatRoom` is shared by the host seed and native restorer.
 10. <a id="source-10"></a> [Upgrade cutover](../../cmd/yoloctl/chat_migration.go#L53) — `migrateChatRoom`, `verifyMigratedChat`.
 11. <a id="source-11"></a> [Migration record and backup](../../cmd/yoloctl/chat_migration_state.go#L40) — `readChatMigration`, `backupMigrationChat`.
-12. <a id="source-12"></a> [Export capability](../../internal/vmservice/chat.go#L122-L151) — `RequireChatExportDownload` and `chatClientSupports`.
+12. <a id="source-12"></a> [Export capability](../../internal/vmservice/chat.go#L122-L157) — `RequireChatExportDownload` and `chatClientSupports`.

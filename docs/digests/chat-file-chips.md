@@ -7,7 +7,7 @@ as a chip in its message: a type mark, the name in bold, its size and kind
 (the name's extension, `2048 B · PDF`) on a raised background, then its
 buttons. The kind comes from the name and size only: a `.png`, `.jpg` or
 `.jpeg` name is an image (▣), `.gif` an animation (▣ too: it shows still), each up to the host's
-fetch bound (`chatimage.MaxArtifactBytes`, 4 MiB); anything else, or larger,
+fetch bound (`chatimage.MaxArtifactBytes`, 8 MiB); anything else, or larger,
 is a document (≡). Whether a file is an image is still decided by the host's
 decode. [1](#source-1)
 

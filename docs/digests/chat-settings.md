@@ -120,19 +120,19 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 2. <a id="source-2"></a> [Native settings](../../internal/managedchat/settings.go#L26) — `SetHumanNickname`, `SetOperators`.
 3. <a id="source-3"></a> [Mutation guard](../../cmd/yoloctl/space_operation.go#L57) — `releaseSpaceOperation`, `registerSpaceOperations`.
 4. <a id="source-4"></a> [Observation](../../cmd/yoloctl/chat_status.go#L22) — `observeManagedChat`.
-5. <a id="source-5"></a> [CLI](../../cmd/yoloctl/chat.go#L23) — `newChatCmd`.
-6. <a id="source-6"></a> [Trusted header](../../internal/chatstream/protocol.go#L40) — `RoomHeader`.
+5. <a id="source-5"></a> [CLI](../../cmd/yoloctl/chat.go#L24) — `newChatCmd`.
+6. <a id="source-6"></a> [Trusted header](../../internal/chatstream/protocol.go#L41) — `RoomHeader`.
 7. <a id="source-7"></a> [Attachment boundary](../../cmd/yoloctl/chat_attach.go#L19) — lookup, complete guard validation and action-time checks.
 8. <a id="source-8"></a> [Settings regressions](../../internal/managedchat/settings_test.go#L17).
 9. <a id="source-9"></a> [Role regressions](../../cmd/yoloctl/chat_roles_test.go#L27).
 10. <a id="source-10"></a> [Real AIRC fixture](../../internal/managedchat/airc_integration_test.go#L22) — `TestRealAIRCControlContract`.
-11. <a id="source-11"></a> [Renderer](../../internal/managedchat/render.go#L192) — private nick/role metadata and `VerifyPublished`.
-12. <a id="source-12"></a> [Import](../../internal/managedchat/model.go#L203) — `Reidentify`.
+11. <a id="source-11"></a> [Renderer](../../internal/managedchat/render.go#L193) — private nick/role metadata and `VerifyPublished`.
+12. <a id="source-12"></a> [Import](../../internal/managedchat/model.go#L208) — `Reidentify`.
 13. <a id="source-13"></a> [Editor](../../cmd/yoloctl/controller_documents.go#L149) — deferred synchronization.
-14. <a id="source-14"></a> [Dispatcher](../../cmd/yoloctl/chat_runtime.go#L60) — `runControllerChatRuntime`.
+14. <a id="source-14"></a> [Dispatcher](../../cmd/yoloctl/chat_runtime.go#L63) — `runControllerChatRuntime`.
 15. <a id="source-15"></a> [Header regression](../../internal/chatstream/settings_test.go#L9).
 16. <a id="source-16"></a> [Attachment regressions](../../cmd/yoloctl/chat_attach_test.go#L26).
-17. <a id="source-17"></a> [Server preparation](../../internal/agentbox/chat.go#L106) — shared `VerifyChatServerPublication` invariant.
+17. <a id="source-17"></a> [Server preparation](../../internal/agentbox/chat.go#L104-L130) — shared `VerifyChatServerStart` publication and reader checks.
 18. <a id="source-18"></a> [Fresh holder launch](../../cmd/yoloctl/session_client.go#L439) — publication verification even when the container is running.
 19. <a id="source-19"></a> [Holder revival regression](../../cmd/yoloctl/chat_session_publication_test.go#L29) — actual session path with isolated native files and inert service-command spies.
 20. <a id="source-20"></a> [Locked transport selection](../../cmd/yoloctl/session_client.go#L82) — `selectSessionTransport`.
@@ -147,5 +147,5 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 
 29. <a id="source-29"></a> [Verified channel history](../../cmd/yoloctl/chat_choice_operator_store.go#L65-L154) — derived from the exact rendered operators, scoped ledger and atomic private union.
 30. <a id="source-30"></a> [Recording after application](../../cmd/yoloctl/chat_choice_operators.go#L24-L80) — ordinary startup checks the applied digest; history failure is reported separately.
-31. <a id="source-31"></a> [Service ensure](../../cmd/yoloctl/chat_service.go#L140-L172) — matching status and successful application paths record evidence.
-32. <a id="source-32"></a> [Box-backed ensure](../../cmd/yoloctl/chat_runtime.go#L582-L606) — matching status without a reload; `TestChoiceOperatorsFirstSeedViaMatchingEnsure` covers both schemas.
+31. <a id="source-31"></a> [Service ensure](../../cmd/yoloctl/chat_service.go#L145-L177) — matching status and successful application paths record evidence.
+32. <a id="source-32"></a> [Box-backed ensure](../../cmd/yoloctl/chat_runtime.go#L606-L630) — matching status without a reload; `TestChoiceOperatorsFirstSeedViaMatchingEnsure` covers both schemas.

@@ -18,11 +18,11 @@ is full, it tells the person to choose Save again.
 [4](#source-4) [5](#source-5) [6](#source-6) [7](#source-7) [8](#source-8)
 
 [FACT] Save uses the existing export attachment operation for files from
-zero bytes through 4 MiB. For a larger file, clicking Save shows the limit
-and asks for the file to be reposted in parts of 4 MiB or less. The host
+zero bytes through 8 MiB. For a larger file, clicking Save shows the limit
+and asks for the file to be reposted in parts of 8 MiB or less. The host
 makes that check before resolving the destination, opening a confirmation
-or requesting the file. Stock managed rooms inherit AIRC's 4 MiB attachment
-limit. [9](#source-9) [10](#source-10) [11](#source-11)
+or requesting the file. This read limit also covers retained 8 MiB files
+after a room lowers its upload cap. [9](#source-9) [10](#source-10) [11](#source-11)
 
 [FACT] The existing host-only `chat.artifact.read` rechecks room identity
 and membership and runs the confined artifact reader with the bound human
@@ -48,18 +48,18 @@ verification remove the temporary file. The Darwin writer sets
 
 1. <a id="source-1"></a> [Save action admission and selected attachment](../../internal/chatui/download.go#L17-L35).
 2. <a id="source-2"></a> [Publication frame](../../cmd/yoloctl/chat_image_preview.go#L142-L154).
-3. <a id="source-3"></a> [Typed channel request validation](../../internal/chatimage/protocol.go#L134-L158).
+3. <a id="source-3"></a> [Typed channel request validation](../../internal/chatimage/protocol.go#L135-L159).
 4. <a id="source-4"></a> [Host Save admission and dialog](../../internal/tui/chat_download.go#L35-L104).
 5. <a id="source-5"></a> [Standalone confirmation](../../cmd/yoloctl/chat_download_standalone.go#L28-L57).
 6. <a id="source-6"></a> [Download policy default](../../internal/config/tui.go#L347-L354).
 7. <a id="source-7"></a> [Host prompt scope](../../internal/chatdownload/request.go#L36-L40).
 8. <a id="source-8"></a> [Save inbox refusal](../../internal/tui/image_broker.go#L183-L192).
 9. <a id="source-9"></a> [Size check before choosing a destination](../../internal/chatdownload/request.go#L24-L34).
-10. <a id="source-10"></a> [Managed room artifact settings](../../internal/managedchat/render.go#L252-L256).
+10. <a id="source-10"></a> [Managed room artifact settings](../../internal/managedchat/render.go#L253-L257).
 11. <a id="source-11"></a> [Pinned AIRC server attachment default](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/src/config.rs#L132-L146).
 12. <a id="source-12"></a> [Save export adapter](../../cmd/yoloctl/chat_artifact_host.go#L65-L89).
 13. <a id="source-13"></a> [Bounded single-file export fetch](../../cmd/yoloctl/chat_export_zip.go#L69-L88).
-14. <a id="source-14"></a> [Controller authorization and guest selection](../../cmd/yoloctl/chat_artifact_read.go#L90-L163).
+14. <a id="source-14"></a> [Controller authorization and guest selection](../../cmd/yoloctl/chat_artifact_read.go#L91-L175).
 15. <a id="source-15"></a> [Existing service export capability](../../internal/vmservice/chat.go#L122-L130).
 16. <a id="source-16"></a> [Destination selection](../../internal/chatdownload/save.go#L21-L81).
 17. <a id="source-17"></a> [Temporary file and verification](../../internal/chatdownload/save.go#L85-L129).

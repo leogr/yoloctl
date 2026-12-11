@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/vmwire"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/hostintegration"
@@ -128,7 +130,7 @@ func TestImageReadFailuresAreBoundedAndExplained(t *testing.T) {
 	}{
 		{"no image", func(p *ImagePreparedMsg) { p.Err = fmt.Errorf("read: %w", hostintegration.ErrNoImage) }, "No PNG image"},
 		{"failure", func(p *ImagePreparedMsg) { p.Err = errors.New("xclip failed") }, "xclip failed"},
-		{"oversized", func(p *ImagePreparedMsg) { p.Data = make([]byte, maxImageBytes+1) }, "up to 4.0 MiB"},
+		{"oversized", func(p *ImagePreparedMsg) { p.Data = make([]byte, vmwire.ChatArtifactDefaultLimit+1) }, "up to 4.0 MiB"},
 		{"unprepared", func(p *ImagePreparedMsg) { p.Token = "" }, "did not prepare"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

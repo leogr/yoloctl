@@ -25,7 +25,7 @@ func TestChatSaveUsesVerifiedExportFrame(t *testing.T) {
 	}{
 		{name: "empty", wantReads: 1},
 		{name: "at the limit", size: chatimage.MaxArtifactBytes, wantReads: 1},
-		{name: "over the limit", size: chatimage.MaxArtifactBytes + 1, wantError: "at most 4 MiB"},
+		{name: "over the limit", size: chatimage.MaxArtifactBytes + 1, wantError: "at most 8 MiB"},
 		{name: "unavailable empty file", unavailable: true, wantError: "no longer available", wantReads: 1},
 		{name: "wrong hash", size: 1, wrongHash: true, wantError: "do not match", wantReads: 1},
 	} {

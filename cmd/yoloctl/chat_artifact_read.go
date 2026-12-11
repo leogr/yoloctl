@@ -22,6 +22,7 @@ import (
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/vmservice"
+	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
 // chatArtifactReadRequest names one artifact of an authenticated message by
@@ -51,7 +52,7 @@ func (r chatArtifactReadRequest) validate() error {
 	}
 	if !chatstream.ValidArtifactID(r.MessageID) || !chatstream.ValidArtifactID(r.Artifact) ||
 		!chatstream.ValidArtifactHash(r.SHA256) || r.Bytes < 0 || (r.Bytes == 0 && !r.Export) || r.Bytes > chatimage.MaxArtifactBytes {
-		return errors.New("artifact read needs a valid message, artifact, SHA256 and a size of at most 4 MiB")
+		return errors.New("artifact read needs a valid message, artifact, SHA256 and a size of at most 8 MiB")
 	}
 	return nil
 }
@@ -123,7 +124,7 @@ func runControllerChatArtifactRead(ctx context.Context, req controller.Request, 
 		if err := input.matchesRoom(current); err != nil {
 			return err
 		}
-		return conn.checkArtifactRelay(ctx, req.Space, input.Export)
+		return conn.checkArtifactRelay(ctx, req.Space, input.Export, input.Bytes)
 	})
 	if err != nil {
 		return err
@@ -146,14 +147,25 @@ func writeChatArtifactResult(out io.Writer, input chatArtifactReadRequest, data 
 
 // A verified service uses its typed guest reader. Only legacy box reads need
 // the executable in the inspected server container's immutable mount.
-func (c *managedChatConnection) checkArtifactRelay(ctx context.Context, space string, export bool) error {
+func (c *managedChatConnection) checkArtifactRelay(ctx context.Context, space string, export bool, size int64) error {
 	if c.service != nil {
+		if size > vmwire.ChatArtifactDefaultLimit {
+			return requireChatServiceArtifact8(ctx, container.New(space))
+		}
 		if export {
 			return vmservice.RequireChatExportDownload(ctx, container.New(space), c.service.Name)
 		}
 		return nil
 	}
-	available, err := agentbox.ChatRelayAvailable(c.details)
+	check := agentbox.ChatRelayAvailable
+	if size > vmwire.ChatArtifactDefaultLimit {
+		check = agentbox.ChatRelay8Available
+	}
+	available, err := check(c.details)
+	var damage browserbridge.DamagedCurrentSet
+	if errors.As(err, &damage) {
+		return missingChatRelay{box: c.Room.Server.Name, space: space, export: export, damage: err}
+	}
 	if err != nil {
 		return err
 	}

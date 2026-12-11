@@ -17,16 +17,28 @@ const (
 	ChatClientUpload         = "upload"
 	ChatClientDownload       = "download"
 	ChatClientExportDownload = "export-download"
-	ChatArtifactLimit        = 4 << 20
+	ChatArtifactDefaultLimit = 4 << 20
+	ChatArtifactLimit        = 8 << 20
 
 	// ChatClientCapabilityAction asks the guest init whether its stream
 	// accepts SystemMessages. An older init refuses the action before any
 	// effect, so its controller never sends the field there.
-	ChatClientCapabilityAction = "chat-client-capability"
-	ChatClientCapability       = "yoloctl-chat-client/system-messages"
-	ChatExportCapabilityAction = "chat-export-capability"
-	ChatExportCapability       = "yoloctl-chat-client/export-download"
+	ChatClientCapabilityAction    = "chat-client-capability"
+	ChatClientCapability          = "yoloctl-chat-client/system-messages"
+	ChatExportCapabilityAction    = "chat-export-capability"
+	ChatExportCapability          = "yoloctl-chat-client/export-download"
+	ChatArtifact8CapabilityAction = "chat-artifact-8mib-capability"
+	ChatArtifact8Capability       = "yoloctl-chat-client/artifact-8mib"
 )
+
+// ChatUploadLimit interprets an omitted upload limit from a saved room or an
+// older chat header. The reader ceiling is independent of the selected cap.
+func ChatUploadLimit(maxBytes int) int {
+	if maxBytes == ChatArtifactLimit {
+		return maxBytes
+	}
+	return ChatArtifactDefaultLimit
+}
 
 // ChatClientRequest is data for a fixed AIRC operation. The controller cannot
 // select an executable, file path, credential or arbitrary arguments.

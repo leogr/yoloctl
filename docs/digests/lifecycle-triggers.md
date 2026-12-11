@@ -101,7 +101,7 @@ action for a different box. [22](#source-22) [23](#source-23) [24](#source-24)
 18. <a id="source-18"></a> [Managed recreate completion](../../cmd/yoloctl/managed_applier.go#L134-L195).
 19. <a id="source-19"></a> [Replacement observation and event order](../../cmd/yoloctl/lifecycle_recreate.go#L11-L60).
 20. <a id="source-20"></a> [Foreground-capable reporter features](../../cmd/yoloctl/lifecycle_foreground.go#L111-L114).
-21. <a id="source-21"></a> [Membership recreation run recorder](../../cmd/yoloctl/chat_runtime.go#L105-L109).
+21. <a id="source-21"></a> [Membership recreation run recorder](../../cmd/yoloctl/chat_runtime.go#L117-L121).
 22. <a id="source-22"></a> [agy arming recipe](../../internal/recipe/builtin/arm-chat-listener.yaml#L1) — `TestArmChatListenerRechecksStatusAfterPromptWait` exercises a registration that appears between the two reads.
 23. <a id="source-23"></a> [new-session advice](../../internal/recipe/stop_remedy.go#L11-L24) — enrolled agy client and validated arguments.
 24. <a id="source-24"></a> [Replacement dispatch](../../cmd/yoloctl/trigger_lifecycle_linux.go#L19-L50) — same-box arming omitted from the replacement delivery.

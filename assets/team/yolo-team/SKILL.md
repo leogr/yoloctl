@@ -196,8 +196,9 @@ Which build should I test next?
 ### Sharing a file
 
 `airc artifact upload` shares a file in a channel; share only what the person
-allowed. It appears as a file chip. A PNG up to 4 MiB can be previewed in
-place on a terminal that supports pictures. When you download one, check its
+allowed. It appears as a file chip. Managed rooms set to 8 MiB accept files
+and pasted PNGs up to that size. A supported image up to 8 MiB can be previewed
+in place on a terminal that supports pictures. When you download one, check its
 size and hash against the message before you use it.
 
 The person can run `yoloctl chat export --attachments --space SPACE` on the

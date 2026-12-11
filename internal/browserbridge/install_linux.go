@@ -98,6 +98,12 @@ func HasRelay(source string) (bool, error) {
 	return info.Relay != "", err
 }
 
+// HasRelay8 verifies the mounted set and reads the limit in its own receipt.
+func HasRelay8(source string) (bool, error) {
+	info, err := readBoundPeers(source)
+	return info.RelayMaxBytes != 0, currentSetError(source, Source(), err)
+}
+
 // HasChatClientLaunch distinguishes a verified older set, whose chat server
 // must be recreated before chat opens, from an unreadable or damaged set. What
 // the check of the set this build binds now observed wrong is a

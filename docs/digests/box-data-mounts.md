@@ -84,7 +84,7 @@ the controller. [26](#source-26)
 15. <a id="source-15"></a> [Show JSON](../../cmd/yoloctl/agentbox.go#L664-L713).
 16. <a id="source-16"></a> [Owned storage](../../internal/boxdata/storage.go#L21-L215).
 17. <a id="source-17"></a> [Generic creation](../../internal/agentbox/live.go#L383-L419).
-18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2454-L2466).
+18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2454-L2468).
 19. <a id="source-19"></a> [Native box data in space archives](../../internal/spacearchive/box_data.go#L24-L71).
 20. <a id="source-20"></a> [Codex mount compatibility and paths](../../internal/agentbox/codex_projection.go#L28-L50).
 21. <a id="source-21"></a> [Activation of the Codex requirements leaf](../../internal/agentbox/codex_projection.go#L187-L231).

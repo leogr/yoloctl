@@ -261,3 +261,30 @@ printf '{"bytes":%d,"sha256":"%x"}\n'
 		})
 	}
 }
+
+func TestRelayEightMiBReadInBothModes(t *testing.T) {
+	const size = 8 << 20
+	data := bytes.Repeat([]byte{0x2a}, size)
+	input := filepath.Join(t.TempDir(), "payload")
+	if err := os.WriteFile(input, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("YOLOCTL_TEST_RELAY_LARGE_INPUT", input)
+	sum := sha256.Sum256(data)
+	script := fmt.Sprintf(`umask 077; cat "$YOLOCTL_TEST_RELAY_LARGE_INPUT" > "$6" || exit 9
+printf '{"bytes":%d,"sha256":"%x"}\n'`, size, sum)
+	fixture := relayUnderTest(t, script, "30.0")
+	for _, mode := range []string{"preview", "export"} {
+		t.Run(mode, func(t *testing.T) {
+			args := relayArgs(data)
+			if mode == "export" {
+				args = append(args, "--report-unavailable")
+			}
+			got := runRelay(t, fixture, args, -1)
+			if got.code != 0 || len(got.stdout) != size+4 || binary.BigEndian.Uint32(got.stdout[:4]) != size ||
+				!bytes.Equal(got.stdout[4:], data) {
+				t.Fatalf("exit %d, received %d bytes: %s", got.code, len(got.stdout), got.stderr)
+			}
+		})
+	}
+}

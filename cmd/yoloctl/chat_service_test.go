@@ -241,3 +241,35 @@ func TestChatOpenKeepsMediaRemedyWithAnUnsettledArchive(t *testing.T) {
 		}
 	}
 }
+
+func TestChatFileLimitWithoutRoomRefusesBeforeImageWarmup(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	store, _ := roomRuntimeFixture(t)
+	oldStore, oldResolver := nativeChatStoreFn, newBoxStateResolver
+	t.Cleanup(func() { nativeChatStoreFn, newBoxStateResolver = oldStore, oldResolver })
+	nativeChatStoreFn = func() (managedchat.Store, error) { return store, nil }
+	newBoxStateResolver = func() boxstate.Resolver {
+		return boxstate.Resolver{
+			ListSpaces: func(context.Context) ([]vmhost.Instance, error) {
+				return []vmhost.Instance{{Name: "work", Status: "Running"}}, nil
+			},
+			ListContainers: func(context.Context, string) ([]container.Container, error) { return nil, nil },
+		}
+	}
+	ctx := context.WithValue(t.Context(), warmKey{}, &imageWarmState{enabled: true})
+	ctx = controller.WithEffectGate(ctx, func(context.Context, controller.EffectIntent) error {
+		t.Fatal("changing the limit without a room reached the effect gate")
+		return nil
+	})
+	payload, err := json.Marshal(chatRuntimeRequest{ArtifactMaxBytes: vmwire.ChatArtifactLimit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	handled, err := runControllerChatRuntime(ctx, controller.Request{Method: "chat.ensure", Space: "work", Payload: payload}, io.Discard, io.Discard)
+	if !handled || err == nil || err.Error() != "create the room first with yoloctl chat ensure --space work" {
+		t.Fatalf("handled=%v, error=%v, want the ordinary chat ensure remedy", handled, err)
+	}
+	if _, err := store.Load(); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("changing the limit wrote room state: %v", err)
+	}
+}

@@ -5,7 +5,7 @@ Verification: `982646ba0416196f9de2dce6667e2ae5709a4664` and accompanying change
 [FACT] The confined chat server box runs the static Rust relay from its read-only
 program set. The relay runs `airc artifact download --config CONFIG UUID PATH`
 into a new private `/tmp` directory, as its one child in a new process group
-under a 4 MiB file-size limit. Standard input is cancel-only (end of input
+under an 8 MiB file-size limit. Standard input is cancel-only (end of input
 means cancel). The download and reply each have a two-minute fail-safe.
 The relay sends TERM then KILL to a stuck download group and reaps its child.
 It collects up to 8 KiB each from stdout and stderr. It replies with a 4-byte length and the bytes only after exit 0, a JSON reply naming the
@@ -22,7 +22,7 @@ stored only in the container.
 effect gate, not box- or operator-allowed). It accepts only typed metadata of
 at most 2 KiB: room, disk, human and channel identities, channel name, message
 ID and the artifact UUID, explicit numeric byte count and SHA-256 (preview
-accepts 1 B–4 MiB). Under the request context
+accepts 1 B–8 MiB). Under the request context
 it opens the verified managed chat connection, requires the room, disk and human
 to match and the human to be a current member of that channel, requires the
 client's `artifact-cli` feature, re-verifies the peer and the room, then runs

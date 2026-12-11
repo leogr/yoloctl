@@ -91,7 +91,7 @@ func TestStandaloneChatDownloadReportsLimitBeforeApproval(t *testing.T) {
 				t.Fatal("expected an over-limit notice without a prompt")
 			}
 			got := cmd().(chatui.DownloadResultMsg)
-			if got.Err == nil || got.Err.Error() != "Chat saves files up to 4 MiB. Ask the sender to repost this file in parts of 4 MiB or less." {
+			if got.Err == nil || got.Err.Error() != "Chat saves files up to 8 MiB. Ask the sender to repost this file in parts of 8 MiB or less." {
 				t.Fatalf("got %+v", got)
 			}
 		})

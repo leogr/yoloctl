@@ -43,7 +43,7 @@ When a break is pending, Jump to latest still opens the cached live list.
 ## Sources
 
 1. <a id="source-1"></a> [View layout](../../internal/chatui/view.go#L200) — `View`, `place`, `topBar`, `composerDivider`, `composerStatus`, `inputRow`, `stoppedRecoveryShown`, `footer`.
-2. <a id="source-2"></a> [Keys and actions](../../internal/chatui/model.go#L1409) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
+2. <a id="source-2"></a> [Keys and actions](../../internal/chatui/model.go#L1412) — `key`, `escape`, `runAction`, `append`, `pick`, `jumpToLatest`.
 3. <a id="source-3"></a> [Selection](../../internal/chatui/selection.go#L15) — `selPoint`, `selectedText`, `pointAt`, `copySelection`.
 4. <a id="source-4"></a> [Mouse routing](../../internal/chatui/mouse.go#L176) — `mouseDown`, `mouseMove`, `dragStep`, `mouseUp`.
 5. <a id="source-5"></a> [Shared copy text](../../internal/markdownview/body.go#L145) — `DisplayLine.CopyText`; shared rows.go owns `HitRun`; chat selection.go owns message/gesture routing.

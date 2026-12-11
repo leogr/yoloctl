@@ -151,7 +151,7 @@ func TestChatArtifactReadOldServerAndExistingGuest(t *testing.T) {
 	_, _, room := readFixture(t)
 	room.Server.Name = "pictures"
 	conn := managedChatConnection{Room: room, details: &container.Details{}}
-	err := conn.checkArtifactRelay(t.Context(), "work", false)
+	err := conn.checkArtifactRelay(t.Context(), "work", false, 1)
 	var missing missingChatRelay
 	if !errors.As(err, &missing) || missing.box != "pictures" || missing.space != "work" {
 		t.Fatal(err)
@@ -184,11 +184,11 @@ func TestChatArtifactReadOldServerAndExistingGuest(t *testing.T) {
 		}
 	}
 	conn.details = nil // A failed inspection is a different result.
-	if err := conn.checkArtifactRelay(t.Context(), "work", false); err == nil || errors.As(err, &missing) {
+	if err := conn.checkArtifactRelay(t.Context(), "work", false, 1); err == nil || errors.As(err, &missing) {
 		t.Fatal(err)
 	}
 	conn.service = &vmwire.UnitProcess{}
-	if err := conn.checkArtifactRelay(t.Context(), "work", false); err != nil {
+	if err := conn.checkArtifactRelay(t.Context(), "work", false, 1); err != nil {
 		t.Fatal(err)
 	}
 }

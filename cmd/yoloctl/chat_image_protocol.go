@@ -16,9 +16,10 @@ import (
 	"github.com/leogr/yoloctl/internal/hostintegration"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
-const chatImageLimit = 4 << 20
+const chatImageLimit = vmwire.ChatArtifactLimit
 const chatImageReplyLimit = 8192
 
 // chatImageRequest carries no filenames, URLs, credentials or image bytes.
@@ -59,7 +60,7 @@ func (r chatImageRequest) validate() error {
 		return err
 	}
 	if r.Bytes < 1 || r.Bytes > chatImageLimit || !chatstream.ValidArtifactHash(r.SHA256) {
-		return errors.New("image publication needs a SHA256 and a nonempty PNG of at most 4 MiB")
+		return errors.New("image publication needs a SHA256 and a nonempty PNG of at most 8 MiB")
 	}
 	return nil
 }
@@ -83,15 +84,23 @@ func (r chatImageRequest) matchesRoom(room *managedchat.Room) error {
 	}
 	for _, channel := range room.ChannelCatalog() {
 		if channel.ID == r.ChannelID && channel.Name == r.Channel && slices.Contains(channel.Members, r.HumanID) {
-			return nil
+			return checkChatImageUploadLimit(r.Bytes, room.ArtifactMaxBytes)
 		}
 	}
 	return errors.New("image draft channel identity or access changed; paste again after reconnecting")
 }
 
+func checkChatImageUploadLimit(size int64, maxBytes int) error {
+	limit := vmwire.ChatUploadLimit(maxBytes)
+	if size > int64(limit) {
+		return fmt.Errorf("this room accepts files up to %d MiB; paste a smaller PNG", limit>>20)
+	}
+	return nil
+}
+
 func validateChatImage(p []byte) error {
 	if len(p) == 0 || len(p) > chatImageLimit {
-		return errors.New("chat image must be a nonempty PNG of at most 4 MiB")
+		return errors.New("chat image must be a nonempty PNG of at most 8 MiB")
 	}
 	return hostintegration.ValidateImage(p)
 }

@@ -1250,7 +1250,7 @@ func chatViewEventFor(e chatstream.Event, header chatstream.Header) tea.Msg {
 		if err != nil && strings.Contains(err.Error(), "IRC registration failed (433)") {
 			err = errChatNickTaken
 		}
-		return chatui.ConnectionMsg{Connected: e.Connected, RestoringChannels: e.RestoringChannels, MaxBytes: e.Limits.MaxBytes, MaxLines: e.Limits.MaxLines, Attachments: e.Attachments, ChannelPins: e.ChannelPins, ChannelPinReads: e.ChannelPinReads, Err: err}
+		return chatui.ConnectionMsg{Connected: e.Connected, RestoringChannels: e.RestoringChannels, MaxBytes: e.Limits.MaxBytes, MaxLines: e.Limits.MaxLines, ArtifactMaxBytes: header.ArtifactMaxBytes, Attachments: e.Attachments, ChannelPins: e.ChannelPins, ChannelPinReads: e.ChannelPinReads, Err: err}
 	case "channels-restored":
 		return chatui.ChannelsRestoredMsg{}
 	case "catalog":

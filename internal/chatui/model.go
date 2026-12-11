@@ -131,6 +131,7 @@ type ConnectionMsg struct {
 	RestoringChannels bool
 	// Negotiated per-message bounds; zero keeps the current limits.
 	MaxBytes, MaxLines int
+	ArtifactMaxBytes   int
 	// Attachments: this connection can send text and images as one message.
 	Attachments                  bool
 	ChannelPins, ChannelPinReads bool
@@ -406,8 +407,9 @@ const (
 
 // Model implements tea.Model. Feed transport messages via the hosting program.
 type Model struct {
-	diagramImages markdownview.DiagramImages
-	pins          pinView
+	artifactMaxBytes int
+	diagramImages    markdownview.DiagramImages
+	pins             pinView
 	// commandGen counts redraws of the command cards' chips (their targets
 	// were read again), in every channel; it is part of each body's cache key.
 	commandGen uint64
@@ -1306,6 +1308,7 @@ func (m *Model) connection(msg ConnectionMsg) tea.Cmd {
 	m.ownState, m.ownReason = "unknown", ""
 	if msg.Connected {
 		m.ownState, m.attachments = "back", msg.Attachments
+		m.artifactMaxBytes = msg.ArtifactMaxBytes
 	}
 	m.eachView(func() {
 		m.listenerComplete = false

@@ -625,7 +625,9 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 	// A server child can exit normally while its container keeps running.
 	// Such holder-only revival bypasses container preparation, so verify the
 	// same current publication here before launching a new server process.
-	if err := agentbox.VerifyChatServerPublication(cfg); err != nil {
+	if err := agentbox.VerifyChatServerStart(cfg, func() (*container.Details, error) {
+		return c.Inspect(ctx, name)
+	}); err != nil {
 		return "", err
 	}
 	if err := prepareSessionPromptFn(ctx, c, cfg); err != nil {

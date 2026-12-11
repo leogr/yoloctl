@@ -56,7 +56,7 @@ func TestNativeChatSavePolicyWithoutImages(t *testing.T) {
 		if m.approveDownload(msg) != nil || m.browserDialog != nil || len(m.images.downloads) != 0 || calls != 0 {
 			t.Fatalf("%s started or prompted for an over-limit Save", policy)
 		}
-		if len(m.notices) == 0 || m.notices[len(m.notices)-1].text != "Chat saves files up to 4 MiB. Ask the sender to repost this file in parts of 4 MiB or less." {
+		if len(m.notices) == 0 || m.notices[len(m.notices)-1].text != "Chat saves files up to 8 MiB. Ask the sender to repost this file in parts of 8 MiB or less." {
 			t.Fatalf("%s did not show the limit: %+v", policy, m.notices)
 		}
 	}

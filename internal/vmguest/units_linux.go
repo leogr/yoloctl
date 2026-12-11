@@ -471,6 +471,12 @@ func (m *unitRegistry) waitStopped(u *managedUnit) error {
 }
 
 func (m *unitRegistry) manage(r vmwire.UnitRequest) (string, error) {
+	if r.Action == vmwire.ChatArtifact8CapabilityAction {
+		if r.Unit.Name != "" || len(r.Unit.Args) != 0 || len(r.Unit.Env) != 0 || r.Unit.Restart || r.Unit.Description != "" {
+			return "", errors.New("invalid chat artifact capability query")
+		}
+		return vmwire.ChatArtifact8Capability, nil
+	}
 	if r.Action == vmwire.ChatServiceCapabilityAction {
 		if r.Unit.Name != "" || len(r.Unit.Args) != 0 || len(r.Unit.Env) != 0 || r.Unit.Restart || r.Unit.Description != "" {
 			return "", errors.New("invalid chat service capability query")

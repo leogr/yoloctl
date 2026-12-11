@@ -30,7 +30,7 @@ has it. Frames are a 4-byte length plus strict JSON of at most
 16 KiB, version 1, with a closed set of operations: the host sends capability,
 ready, error and shown. The child sends preview, diagram controls and
 release (a host-issued token). A posted preview carries validated room, disk, human and channel
-identities, channel name, message, artifact UUID, hash and 1 B–4 MiB size.
+identities, channel name, message, artifact UUID, hash and 1 B–8 MiB size.
 A linked file preview carries a clean absolute path and printable caption.
 Either preview may carry the previous placement order for a refit. Fields of
 another operation, unknown keys,
@@ -89,7 +89,7 @@ with the terminal owner. [10](#source-10)
 1. <a id="source-1"></a> [filter.go](../../internal/chatimage/filter.go#L1-L292) — `Placement`, `Registry`, `diacriticIndex`, `FilterLine`, `escapeLen`, `NeutralizeText` (also chatui render.go `oneLine`); tests in filter_test.go and chatui chrome_cells_test.go.
 2. <a id="source-2"></a> [frames.go](../../internal/tui/frames.go#L53-L122) — `consoleDisplayFrame`, `sessionFrame`, `filterImages`; `View` captures in tui.go.
 3. <a id="source-3"></a> [image_filter_test.go](../../internal/tui/image_filter_test.go#L1) — owner, forging pane, console, composed view, release and a placeholder title; `emulator.Title` and the browser popup URL use `NeutralizeText`.
-4. <a id="source-4"></a> [protocol.go](../../internal/chatimage/protocol.go#L1-L432) — `Frame`, `Validate`, `Conn.Send`/`Receive`, `ChannelPair`, `InheritedChannel`; tests in protocol_test.go.
+4. <a id="source-4"></a> [protocol.go](../../internal/chatimage/protocol.go#L1-L433) — `Frame`, `Validate`, `Conn.Send`/`Receive`, `ChannelPair`, `InheritedChannel`; tests in protocol_test.go.
 5. <a id="source-5"></a> [session.go](../../internal/tui/term/session.go#L666-L698) — `Options.OnImage`, channel setup in `Start`, reader, close in `pump`, `SendImage`, `QueueImage` and the per-pane writer; image_channel_test.go with a real child.
 6. <a id="source-6"></a> [detect.go](../../internal/chatimage/detect.go#L1) — `ParseTerminalVersion`, `Terminal.Supported`, `Probe`; ids.go `IDs`; detect_test.go.
 7. <a id="source-7"></a> [image_probe.go](../../internal/tui/image_probe.go#L1) — `startImageProbe`, `imageProbeMsg`, `checkImageProbe`, `imagesSupported`; image_probe_test.go.

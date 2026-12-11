@@ -119,6 +119,7 @@ def build(work, fixture_out=None):
                                       "bridge_sha256": digest(bridge),
                                       "image_paste_sha256": digest(image),
                                       "chat_artifact_relay_sha256": digest(relay),
+                                      "chat_artifact_relay_max_bytes": 8 << 20,
                                       "observe_sha256": digest(reporter),
                                       "agy_launch_sha256": digest(launcher),
                                       "chat_client_launch_sha256": digest(chat_launch),

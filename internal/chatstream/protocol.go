@@ -35,7 +35,8 @@ type Header struct {
 	// (`origin`). Without it no record can be yoloctl's own (system.go).
 	SystemLocal bool `json:"system_local,omitempty"`
 	// NoInitialJoin is verified against the published human client config.
-	NoInitialJoin bool `json:"no_initial_join,omitempty"`
+	NoInitialJoin    bool `json:"no_initial_join,omitempty"`
+	ArtifactMaxBytes int  `json:"artifact_max_bytes,omitempty"`
 	managedchat.Bootstrap
 }
 
@@ -48,7 +49,7 @@ func RoomHeader(r *managedchat.Room) (Header, error) {
 	if err != nil {
 		return Header{}, err
 	}
-	h := Header{Event: "managed-room", Channel: r.Channel, Nick: nicks[r.Human.ID], Bootstrap: managedchat.Bootstrap{
+	h := Header{Event: "managed-room", Channel: r.Channel, Nick: nicks[r.Human.ID], ArtifactMaxBytes: r.ArtifactMaxBytes, Bootstrap: managedchat.Bootstrap{
 		Schema: 1, RoomID: r.ID, DiskID: r.DiskID, Generation: r.Generation, HumanAccount: account, SelfAccount: account,
 	}}
 	if r.Schema == 2 {
