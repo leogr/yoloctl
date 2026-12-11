@@ -94,7 +94,7 @@ type session struct {
 	lastSubmit   *submission
 	sent         []string
 	conversation *conversationCapture
-	clear        *clearProof
+	newSession   *newSessionProof
 }
 
 func (run *Run) screenSession(s *Step) (*session, bool) {
@@ -550,7 +550,7 @@ func (run *Run) submit(ctx context.Context, s *Step) {
 		ss.conversation.evidence = evidence
 		ss.conversation.submit = ss.lastSubmit
 	}
-	if s.Submit.Clear != "" && !run.checkClearSubmit(ctx, s) {
+	if s.Submit.NewSession != "" && !run.checkNewSessionSubmit(ctx, s) {
 		return
 	}
 	if !run.look(ctx, s, "key") {
@@ -570,11 +570,11 @@ func (run *Run) submit(ctx context.Context, s *Step) {
 	ss.lastSubmit = &submission{
 		command: ss.draft.text, beforeTyping: ss.draft.beforeTyping, beforeEnter: before,
 	}
-	switch s.Submit.Clear {
+	switch s.Submit.NewSession {
 	case "switch":
-		ss.clear.switchSubmit = ss.lastSubmit
+		ss.newSession.switchSubmit = ss.lastSubmit
 	case "arm":
-		ss.clear.armSubmitted = true
+		ss.newSession.armSubmitted = true
 	}
 	ss.draft, ss.submitted = nil, ss.draft
 	ss.sent = append(ss.sent, "enter")

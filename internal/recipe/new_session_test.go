@@ -8,39 +8,39 @@ import (
 	"time"
 )
 
-func TestClearRequiresFreshConversationAndLiveBinding(t *testing.T) {
+func TestNewSessionRequiresFreshConversationAndLiveBinding(t *testing.T) {
 	now := time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)
-	old := ClearForeground{ID: "previous", Directory: "/work"}
-	fresh := ClearForeground{ID: "next", Directory: "/work"}
-	previous := ClearConsumer{Kind: "subscribe", PID: 50, Since: now.Add(-time.Hour), Wake: "mentions"}
-	next := ClearConsumer{Kind: "subscribe", PID: 51, Since: now.Add(time.Second), Wake: "mentions"}
-	proof := clearProof{old: old, consumer: previous, checkedAt: now, kind: "subscribe", wake: "mentions"}
+	old := NewSessionForeground{ID: "previous", Directory: "/work"}
+	fresh := NewSessionForeground{ID: "next", Directory: "/work"}
+	previous := NewSessionConsumer{Kind: "subscribe", PID: 50, Since: now.Add(-time.Hour), Wake: "mentions"}
+	next := NewSessionConsumer{Kind: "subscribe", PID: 51, Since: now.Add(time.Second), Wake: "mentions"}
+	proof := newSessionProof{old: old, consumer: previous, checkedAt: now, kind: "subscribe", wake: "mentions"}
 
 	for _, tt := range []struct {
 		name       string
-		foreground ClearForeground
-		owner      ClearForeground
-		consumer   ClearConsumer
+		foreground NewSessionForeground
+		owner      NewSessionForeground
+		consumer   NewSessionConsumer
 		ownerPID   int
 		connected  bool
 		want       bool
 	}{
 		{"old foreground", old, old, previous, 50, true, false},
-		{"fresh but unarmed", fresh, ClearForeground{}, ClearConsumer{}, 0, true, false},
+		{"fresh but unarmed", fresh, NewSessionForeground{}, NewSessionConsumer{}, 0, true, false},
 		{"old listener still registered", fresh, old, previous, 50, true, false},
 		{"second listener belongs to previous root", fresh, old, next, 51, true, false},
-		{"second listener belongs to another workspace", fresh, ClearForeground{ID: "next", Directory: "/elsewhere"}, next, 51, true, false},
+		{"second listener belongs to another workspace", fresh, NewSessionForeground{ID: "next", Directory: "/elsewhere"}, next, 51, true, false},
 		{"live PID disagrees with adapter", fresh, fresh, next, 52, true, false},
 		{"disconnected", fresh, fresh, next, 51, false, false},
 		{"same registration now claiming new root", fresh, fresh, previous, 50, true, false},
-		{"wrong wake", fresh, fresh, ClearConsumer{Kind: "subscribe", PID: 51, Since: next.Since, Wake: "all"}, 51, true, false},
-		{"wrong kind", fresh, fresh, ClearConsumer{Kind: "wait", PID: 51, Since: next.Since, Wake: "mentions"}, 51, true, false},
+		{"wrong wake", fresh, fresh, NewSessionConsumer{Kind: "subscribe", PID: 51, Since: next.Since, Wake: "all"}, 51, true, false},
+		{"wrong kind", fresh, fresh, NewSessionConsumer{Kind: "wait", PID: 51, Since: next.Since, Wake: "mentions"}, 51, true, false},
 		{"fresh binding", fresh, fresh, next, 51, true, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			evidence := ClearEvidence{
+			evidence := NewSessionEvidence{
 				Foreground: tt.foreground,
-				Binding:    ClearBinding{Foreground: tt.owner, PID: tt.ownerPID, Since: tt.consumer.Since},
+				Binding:    NewSessionBinding{Foreground: tt.owner, PID: tt.ownerPID, Since: tt.consumer.Since},
 				Consumer:   tt.consumer,
 				Connected:  tt.connected,
 				StatusRead: true,
@@ -52,13 +52,13 @@ func TestClearRequiresFreshConversationAndLiveBinding(t *testing.T) {
 	}
 }
 
-func TestClearOwnershipRequiresTheLiveRegistration(t *testing.T) {
+func TestNewSessionOwnershipRequiresTheLiveRegistration(t *testing.T) {
 	now := time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)
-	old := ClearForeground{ID: "old", Directory: "/work"}
-	consumer := ClearConsumer{Kind: "wait", PID: 50, Since: now.Add(-time.Hour), Wake: "mentions"}
-	before := ClearEvidence{
+	old := NewSessionForeground{ID: "old", Directory: "/work"}
+	consumer := NewSessionConsumer{Kind: "wait", PID: 50, Since: now.Add(-time.Hour), Wake: "mentions"}
+	before := NewSessionEvidence{
 		Foreground: old,
-		Binding:    ClearBinding{Foreground: old, PID: 50, Since: consumer.Since},
+		Binding:    NewSessionBinding{Foreground: old, PID: 50, Since: consumer.Since},
 		Consumer:   consumer,
 		Connected:  true,
 		StatusRead: true,
@@ -70,19 +70,19 @@ func TestClearOwnershipRequiresTheLiveRegistration(t *testing.T) {
 	if before.ownsConsumer() {
 		t.Fatal("live PID owned by another consumer must not be released")
 	}
-	before.Binding = ClearBinding{Foreground: ClearForeground{ID: old.ID, Directory: "/other"}, PID: 50, Since: consumer.Since}
+	before.Binding = NewSessionBinding{Foreground: NewSessionForeground{ID: old.ID, Directory: "/other"}, PID: 50, Since: consumer.Since}
 	if before.ownsConsumer() {
 		t.Fatal("same root ID in another workspace must not authorize release")
 	}
-	before.Binding = ClearBinding{Foreground: old, PID: 50, Since: consumer.Since}
+	before.Binding = NewSessionBinding{Foreground: old, PID: 50, Since: consumer.Since}
 	before.StatusRead = false
 	if before.ownsConsumer() {
 		t.Fatal("adapter record alone must not authorize release")
 	}
 }
 
-func TestClearTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
-	item, err := Lookup("clear")
+func TestNewSessionTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
+	item, err := Lookup("new-session")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,19 +93,19 @@ func TestClearTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
 	report := Check(r)
 	for _, agent := range []string{"claude", "codex", "opencode", "agy"} {
 		got := reportFor(report, agent)
-		if !report.Valid() || len(got.Refused) != 0 || got.Bound.Commands[clearRestartCommand] != 1 {
+		if !report.Valid() || len(got.Refused) != 0 || got.Bound.Commands[newSessionRestartCommand] != 1 {
 			t.Fatalf("check %s: %+v", agent, report)
 		}
 	}
 	pi := reportFor(report, "pi")
-	if len(pi.Refused) != 0 || pi.Bound.Commands[clearRestartCommand] != 0 || pi.Bound.Enters != 2 {
+	if len(pi.Refused) != 0 || pi.Bound.Commands[newSessionRestartCommand] != 0 || pi.Bound.Enters != 2 {
 		t.Fatalf("check Pi = %+v", pi)
 	}
 	now := time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)
-	old := ClearForeground{ID: "previous"}
-	fresh := ClearForeground{ID: "next"}
-	previous := ClearConsumer{Kind: "subscribe", PID: 50, Since: now.Add(-time.Hour), Wake: "mentions"}
-	next := ClearConsumer{Kind: "subscribe", PID: 51, Since: now.Add(time.Second), Wake: "mentions"}
+	old := NewSessionForeground{ID: "previous"}
+	fresh := NewSessionForeground{ID: "next"}
+	previous := NewSessionConsumer{Kind: "subscribe", PID: 50, Since: now.Add(-time.Hour), Wake: "mentions"}
+	next := NewSessionConsumer{Kind: "subscribe", PID: 51, Since: now.Add(time.Second), Wake: "mentions"}
 	for _, tt := range []struct {
 		name     string
 		tracked  bool
@@ -132,7 +132,7 @@ func TestClearTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
 			reads := 0
 			run := Run{Recipe: r, Inputs: map[string]string{"wake": ""}, Box: Box{
 				Fields: map[string]string{"agent": "claude"}, Terminal: oldTerm,
-				RestartClear: func(_ context.Context, proof ClearRestartProof) (Terminal, error) {
+				RestartNewSession: func(_ context.Context, proof NewSessionRestartProof) (Terminal, error) {
 					restarts++
 					if proof.Enrollment != "enrolled" || proof.LastNonFocus != 27 {
 						t.Fatalf("restart proof = %+v", proof)
@@ -142,9 +142,9 @@ func TestClearTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
 					}
 					return newTerm, nil
 				},
-				Clear: func(context.Context, string) (ClearEvidence, error) {
+				NewSession: func(context.Context, string) (NewSessionEvidence, error) {
 					reads++
-					e := ClearEvidence{StatusRead: true, Connected: true, Enrollment: "enrolled", ReadAt: now,
+					e := NewSessionEvidence{StatusRead: true, Connected: true, Enrollment: "enrolled", ReadAt: now,
 						Kind: "subscribe", Wake: "mentions", CanRestart: tt.tracked, Remedy: "inspect in the current conversation"}
 					if restarts == 0 {
 						if tt.oldPeer && reads == 2 {
@@ -155,10 +155,10 @@ func TestClearTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
 					}
 					e.Foreground, e.ForegroundAt = fresh, now.Add(time.Second)
 					e.Consumer = next
-					e.Binding = ClearBinding{Foreground: fresh, PID: next.PID, Since: next.Since}
+					e.Binding = NewSessionBinding{Foreground: fresh, PID: next.PID, Since: next.Since}
 					if tt.stale {
 						e.Consumer = previous
-						e.Binding = ClearBinding{Foreground: old, PID: previous.PID, Since: previous.Since}
+						e.Binding = NewSessionBinding{Foreground: old, PID: previous.PID, Since: previous.Since}
 					}
 					return e, nil
 				},
@@ -177,13 +177,13 @@ func TestClearTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
 	}
 }
 
-type clearKickoffTerminal struct {
+type newSessionKickoffTerminal struct {
 	*codexCompactTestTerminal
 	idle  Frame
 	armed bool
 }
 
-func (term *clearKickoffTerminal) Key(ctx context.Context, name string) error {
+func (term *newSessionKickoffTerminal) Key(ctx context.Context, name string) error {
 	if name == "enter" && term.events[len(term.events)-1] != "text /status" {
 		term.events = append(term.events, "key enter")
 		term.armed = true
@@ -193,7 +193,7 @@ func (term *clearKickoffTerminal) Key(ctx context.Context, name string) error {
 	return term.codexCompactTestTerminal.Key(ctx, name)
 }
 
-func TestClearKickoffFitsTheDefaultHolder(t *testing.T) {
+func TestNewSessionKickoffFitsTheDefaultHolder(t *testing.T) {
 	const old = "01a26284-af51-72f3-9f53-1b01fcf299f7"
 	const fresh = "01a2628b-d0ec-7ab4-b4b2-0e305274b0ee"
 	const cols = 80
@@ -223,8 +223,8 @@ func TestClearKickoffFitsTheDefaultHolder(t *testing.T) {
 					prompt, kind = "> ", "wait"
 				}
 				idle.Cols = cols
-				terminal := func(start Frame, ids ...string) *clearKickoffTerminal {
-					term := &clearKickoffTerminal{
+				terminal := func(start Frame, ids ...string) *newSessionKickoffTerminal {
+					term := &newSessionKickoffTerminal{
 						codexCompactTestTerminal: &codexCompactTestTerminal{
 							fakeAgent: newFakeAgent(t, start), threadIDs: ids,
 							cols: cols, footer: "  ←/→ tabs · ↑/↓/j/k select · c copy all · esc close",
@@ -260,15 +260,15 @@ func TestClearKickoffFitsTheDefaultHolder(t *testing.T) {
 				}
 				a, b := terminal(idle, old), terminal(replacement, fresh, fresh)
 				restarts := 0
-				run := Run{Recipe: builtinRecipe(t, "clear"), Inputs: map[string]string{"wake": wake}, Box: Box{
+				run := Run{Recipe: builtinRecipe(t, "new-session"), Inputs: map[string]string{"wake": wake}, Box: Box{
 					Fields: map[string]string{"agent": agent}, Terminal: a,
-					RestartClear: func(context.Context, ClearRestartProof) (Terminal, error) {
+					RestartNewSession: func(context.Context, NewSessionRestartProof) (Terminal, error) {
 						restarts++
 						return b, nil
 					},
-					Clear: func(_ context.Context, id string) (ClearEvidence, error) {
-						e := ClearEvidence{StatusRead: true, Connected: true, Enrollment: "enrolled", ReadAt: now,
-							Kind: kind, Wake: wake, CanRestart: true, Foreground: ClearForeground{ID: old}}
+					NewSession: func(_ context.Context, id string) (NewSessionEvidence, error) {
+						e := NewSessionEvidence{StatusRead: true, Connected: true, Enrollment: "enrolled", ReadAt: now,
+							Kind: kind, Wake: wake, CanRestart: true, Foreground: NewSessionForeground{ID: old}}
 						if restarts == 0 {
 							if agent == "codex" && id != old {
 								t.Fatalf("old foreground = %q", id)
@@ -278,10 +278,10 @@ func TestClearKickoffFitsTheDefaultHolder(t *testing.T) {
 						if agent == "codex" && id != fresh && id != "" {
 							t.Fatalf("new foreground = %q", id)
 						}
-						e.Foreground, e.ForegroundAt = ClearForeground{ID: fresh}, now.Add(time.Second)
+						e.Foreground, e.ForegroundAt = NewSessionForeground{ID: fresh}, now.Add(time.Second)
 						if b.armed {
-							e.Consumer = ClearConsumer{Kind: kind, PID: 50, Since: now.Add(time.Second), Wake: wake}
-							e.Binding = ClearBinding{Foreground: e.Foreground, PID: 50, Since: e.Consumer.Since}
+							e.Consumer = NewSessionConsumer{Kind: kind, PID: 50, Since: now.Add(time.Second), Wake: wake}
+							e.Binding = NewSessionBinding{Foreground: e.Foreground, PID: 50, Since: e.Consumer.Since}
 						}
 						return e, nil
 					},

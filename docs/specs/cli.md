@@ -231,9 +231,9 @@ conversation before returning success. If the result is uncertain, attach
 to that box and inspect its foreground conversation before sending another
 command. [46](#source-46)
 
-[FACT] `recipe run clear BOX` replaces a tracked conversation through a
+[FACT] `recipe run new-session BOX` replaces a tracked conversation through a
 box restart or uses native `/new` on Pi. Success requires a live AIRC
-listener bound to the new conversation. `recipe check clear` shows the
+listener bound to the new conversation. `recipe check new-session` shows the
 restart and input. [54](#source-54)
 
 [FACT] Read-only `box session BOX [--json]` shows the conversation record: the
@@ -495,4 +495,4 @@ the displayed timezone. [49](#source-49)
 51. <a id="source-51"></a> [Running exec attachment](../digests/exec-attach.md).
 52. <a id="source-52"></a> [Native per-box data folders](../digests/box-data-mounts.md).
 53. <a id="source-53"></a> [Lifecycle trigger declarations](../digests/lifecycle-triggers.md).
-54. <a id="source-54"></a> [Clear a conversation and restore chat delivery](../digests/recipe-clear.md).
+54. <a id="source-54"></a> [Start a new conversation and restore chat delivery](../digests/recipe-new-session.md).

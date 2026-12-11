@@ -4,8 +4,8 @@
 //! the controller created and internal/agentsession/observe reads. The
 //! program never creates that directory or follows a link into it. The
 //! separate prompt hook reads instructions from the read-only prompt mount.
-//! A failed hook exits 0 without supplying any data. The Clear listener probe
-//! checks one confined process and returns its start ticks or a nonzero exit.
+//! A failed hook exits 0 without supplying any data. The new-session listener
+//! probe checks one confined process and returns its start ticks or a nonzero exit.
 
 use std::ffi::CStr;
 use std::io::Read;
@@ -14,9 +14,9 @@ use std::time::Instant;
 
 mod agy;
 mod claude;
-#[cfg(target_os = "linux")]
-mod clear;
 mod codex;
+#[cfg(target_os = "linux")]
+mod new_session;
 mod opencode;
 mod payload;
 mod plan;
@@ -79,7 +79,7 @@ pub fn run(paths: &Paths, argv: &[Vec<u8>]) -> i32 {
         b"agent-statusline" => statusline::run(&run, statusline::Agent::Claude),
         b"agent-statusline-agy" => statusline::run(&run, statusline::Agent::Agy),
         #[cfg(target_os = "linux")]
-        b"agent-clear-listener" => return clear::listener(args),
+        b"agent-clear-listener" => return new_session::listener(args),
         b"agent-observe-codex" => codex::hook(&run),
         b"agent-observe-codex-query" => codex::query(&run, args),
         b"agent-observe-opencode" => opencode::hook(&run),

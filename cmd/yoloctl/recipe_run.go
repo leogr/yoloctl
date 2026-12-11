@@ -46,7 +46,7 @@ ${box.session}, ${box.workdir} and ${box.agent_version}.
 Operators run recipes in their current space, using the same controller checks
 as box use. The caller reads recipe names and --file paths locally.
 
-A box that is not running gets the command to start it. The built-in Clear
+A box that is not running gets the command to start it. The built-in new-session
 recipe replaces a tracked runtime and interrupts its forwards. It may run commands in the box (box exec) with your authority,
 exactly as yoloctl box exec would, so a command can change the box's files;
 recipe check lists every command it can run. A command's output is never printed, only the outputs
@@ -161,16 +161,16 @@ says so (outcome=unconfirmed) and never runs it again.`,
 				return recipeExec(ctx, target, box, argv)
 			}, Conversation: func(ctx context.Context) (recipe.ConversationEvidence, error) {
 				return readRecipeConversation(ctx, target, box, runtime)
-			}, Clear: func(ctx context.Context, foreground string) (recipe.ClearEvidence, error) {
-				return readRecipeClear(ctx, target, box, runtime, foreground)
+			}, NewSession: func(ctx context.Context, foreground string) (recipe.NewSessionEvidence, error) {
+				return readRecipeNewSession(ctx, target, box, runtime, foreground)
 			}}
 			if term != nil {
 				boxContext.Terminal = term
 			}
-			if it.Source == recipe.SourceBuiltin && it.Name == "clear" {
-				boxContext.RestartClear = func(ctx context.Context, proof recipe.ClearRestartProof) (recipe.Terminal, error) {
+			if it.Source == recipe.SourceBuiltin && it.Name == "new-session" {
+				boxContext.RestartNewSession = func(ctx context.Context, proof recipe.NewSessionRestartProof) (recipe.Terminal, error) {
 					if term == nil {
-						return nil, errors.New("the Clear recipe lost the attachment before attempting a restart")
+						return nil, errors.New("the new-session recipe lost the attachment before attempting a restart")
 					}
 					old := term
 					term = nil

@@ -14,7 +14,7 @@ are errors; step lines and screen order come from a node pass. [1](#source-1) [2
 [FACT] A step is exactly one of `wait` (`for` screens, optional `within`, or
 `gone`), `if` with `then`/`else`, `repeat` (`max`, `until` tested before each
 round, `steps`, `else`), `key` (a `box use` key name `on` named screens),
-`type` (`text` or an `input`, `on` a free prompt), `submit`, `restart` (Clear’s tracked branch), `exec` (`run`,
+`type` (`text` or an `input`, `on` a free prompt), `submit`, `restart` (`new-session`’s tracked branch), `exec` (`run`,
 one argument per element), `read` (`on` screens, `new_block`, `conversation`, or `from` exec
 or exec_stderr; fields by `pattern` group or `count`), `set` (whole-number `+`
 and `-` with `=`), or `stop` (`ok`, `needs_human`, `busy`, `unsupported`,
@@ -22,7 +22,7 @@ and `-` with `=`), or `stop` (`ok`, `needs_human`, `busy`, `unsupported`,
 guard tests the screen, a kind, `any_kind` or `peer_input`, optionally only
 `while: key` or `wait`, with a stop. [1](#source-1) [3](#source-3)
 `var` tests a variable against a literal string. `equal` compares two
-available variables by name. [Clear](recipe-clear.md) adds its listener read and explicit runtime restart.
+available variables by name. [new-session](recipe-new-session.md) adds its listener read and explicit runtime restart.
 
 [FACT] A screen holds when all its conditions do: `line` (each pattern
 matches some line), `not_line`, `cursor_row`, `cursor_col` (exact or
@@ -78,12 +78,16 @@ recorded `box use` replies and prints each agent's screen per frame; with
 [6](#source-6)
 
 [FACT] The catalog works like features: built-ins `quota`, `prompt`,
-`workdir-changes`, `compact`, `clear` and the built-in screen sets are
+`workdir-changes`, `compact`, `new-session` and the built-in screen sets are
 embedded; custom items are `recipes/NAME.yaml` and `recipes/screens/NAME.yaml`
 under the config root; a custom name reusing a built-in is an error; `recipe
 ls/show/copy/edit/destroy` share the catalog commands, `copy` keeps the file's
 bytes, and destroying a custom screen set lists the custom recipes using it.
 `check --file PATH` reads a recipe by path. [6](#source-6) [7](#source-7)
+
+Use `<verb>-session` for a recipe that replaces or branches the conversation,
+such as `new-session`. Use a plain verb for an action inside the current
+conversation, such as `compact`.
 
 [FACT] `quota` and `prompt` carry three guards (a person's screen, someone
 else's input, a busy screen before a key); `workdir-changes` has no screen

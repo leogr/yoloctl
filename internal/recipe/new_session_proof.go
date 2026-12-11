@@ -2,38 +2,38 @@ package recipe
 
 import "time"
 
-// ClearForeground identifies the foreground, including the root's working
+// NewSessionForeground identifies the foreground, including the root's working
 // directory where an adapter routes delivery using both values.
-type ClearForeground struct {
+type NewSessionForeground struct {
 	ID        string
 	Directory string
 }
 
-// ClearConsumer is an AIRC registration, read from the named client.
-type ClearConsumer struct {
+// NewSessionConsumer is an AIRC registration, read from the named client.
+type NewSessionConsumer struct {
 	Kind  string
 	PID   int
 	Since time.Time
 	Wake  string
 }
 
-func (c ClearConsumer) valid() bool {
+func (c NewSessionConsumer) valid() bool {
 	return (c.Kind == "subscribe" || c.Kind == "wait") && c.PID > 0 && !c.Since.IsZero()
 }
 
-// ClearBinding is an adapter's acknowledgment of its own live registration.
+// NewSessionBinding is an adapter's acknowledgment of its own live registration.
 // The adapter checks process identity before reporting a PID.
-type ClearBinding struct {
-	Foreground ClearForeground
+type NewSessionBinding struct {
+	Foreground NewSessionForeground
 	PID        int
 	Since      time.Time
 }
 
-// ClearEvidence is a read of one exact holder and its enrolled AIRC client.
-type ClearEvidence struct {
-	Foreground   ClearForeground
-	Binding      ClearBinding
-	Consumer     ClearConsumer
+// NewSessionEvidence is a read of one exact holder and its enrolled AIRC client.
+type NewSessionEvidence struct {
+	Foreground   NewSessionForeground
+	Binding      NewSessionBinding
+	Consumer     NewSessionConsumer
 	Connected    bool
 	StatusRead   bool
 	Enrollment   string
@@ -48,15 +48,15 @@ type ClearEvidence struct {
 	Remedy       string
 }
 
-func (e ClearEvidence) ownsConsumer() bool {
+func (e NewSessionEvidence) ownsConsumer() bool {
 	return e.StatusRead && e.Connected && e.Consumer.valid() &&
 		e.Foreground.ID != "" && e.Binding.Foreground == e.Foreground &&
 		e.Binding.PID == e.Consumer.PID && e.Binding.Since.Equal(e.Consumer.Since)
 }
 
-type clearProof struct {
-	old            ClearForeground
-	consumer       ClearConsumer
+type newSessionProof struct {
+	old            NewSessionForeground
+	consumer       NewSessionConsumer
 	checkedAt      time.Time
 	armAt          time.Time
 	kind           string
@@ -69,15 +69,15 @@ type clearProof struct {
 	fresh          bool
 }
 
-func (p clearProof) sameClient(e ClearEvidence) bool {
+func (p newSessionProof) sameClient(e NewSessionEvidence) bool {
 	return e.StatusRead && e.Connected && e.Enrollment == p.enrollment
 }
 
-func (p clearProof) switched(current ClearForeground) bool {
+func (p newSessionProof) switched(current NewSessionForeground) bool {
 	return current.ID != "" && current.ID != p.old.ID
 }
 
-func (p clearProof) armed(fresh ClearForeground, e ClearEvidence) bool {
+func (p newSessionProof) armed(fresh NewSessionForeground, e NewSessionEvidence) bool {
 	return e.Enrollment == p.enrollment && !e.Waiter && p.switched(fresh) && e.Foreground == fresh && e.ownsConsumer() &&
 		e.Consumer.Kind == p.kind && e.Consumer.Wake == p.wake &&
 		!e.Consumer.Since.Before(p.checkedAt) && !e.Consumer.Since.Before(p.armAt) &&

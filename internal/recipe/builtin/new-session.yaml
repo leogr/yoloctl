@@ -140,4 +140,4 @@ steps:
       - read: {clear: armed, clear_id: thread_armed}
       - *done
     else:
-      - stop: {outcome: unsupported, reason: "There is no managed Clear listener handoff for this agent; use its installed listen procedure."}
+      - stop: {outcome: unsupported, reason: "There is no managed new-session listener handoff for this agent; use its installed listen procedure."}

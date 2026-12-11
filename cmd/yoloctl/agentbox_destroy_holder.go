@@ -51,10 +51,10 @@ func withdrawNativeHolderWith(ctx context.Context, unit string, inventory func(c
 	}
 	// This is a fresh pre-effect service observation, not historical Stop proof.
 	// Outer admission prevents managed holder starts throughout this operation.
-	check := clearStopCheckFrom(ctx)
+	check := newSessionStopCheckFrom(ctx)
 	if !slices.Contains(known, unit) {
 		if check != nil {
-			return errors.New("the selected holder ended before Clear; inspect the box session before retrying")
+			return errors.New("the selected holder ended before running new-session; inspect the box session before retrying")
 		}
 		return nil
 	}

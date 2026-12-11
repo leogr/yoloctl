@@ -2604,8 +2604,8 @@ func stopAgentboxRuntimeRetiringParts(ctx context.Context, c *container.Client, 
 			return retired, err
 		}
 	}
-	if clearStopCheckFrom(ctx) != nil {
-		return nil, errors.New("the Clear recipe requires the selected holder's native runtime; inspect the box session before retrying")
+	if newSessionStopCheckFrom(ctx) != nil {
+		return nil, errors.New("the new-session recipe requires the selected holder's native runtime; inspect the box session before retrying")
 	}
 	if stopContainer && container.RequiresStopRun(ctx) {
 		// On the non-native route, closing a privileged holder or signalling
@@ -2678,13 +2678,13 @@ func preflightAgentboxRestart(ctx context.Context, c *container.Client, space, n
 // container files survive; recreate-only drift requires explicit replacement.
 func newAgentboxRestartCmd() *cobra.Command {
 	var (
-		spaceName     string
-		noAutoupdate  bool
-		noAttach      bool
-		newSession    bool
-		staleHolder   string
-		clearFrom     string
-		startWorkload bool
+		spaceName      string
+		noAutoupdate   bool
+		noAttach       bool
+		newSession     bool
+		staleHolder    string
+		newSessionFrom string
+		startWorkload  bool
 	)
 	cmd := &cobra.Command{
 		Use:   "restart BOX",
@@ -2722,16 +2722,16 @@ keep the installed version.
 			// with no runtime just materializes on start), so stop errors are
 			// reported as a warning rather than aborting the start.
 			c := container.New(spaceName)
-			var clearAdmission clearRestartAdmission
-			if clearFrom != "" {
+			var newSessionAdmission newSessionRestartAdmission
+			if newSessionFrom != "" {
 				if !spaceenv.Native() || !noAttach || !noAutoupdate || !newSession || staleHolder != "" || startWorkload {
-					return errors.New("the Clear recipe requires the controller's scoped fresh-session restart")
+					return errors.New("the new-session recipe requires the controller's scoped fresh-session restart")
 				}
-				ctx, admission, err := requireClearRestart(cmd.Context(), c, spaceName, name, clearFrom)
+				ctx, admission, err := requireNewSessionRestart(cmd.Context(), c, spaceName, name, newSessionFrom)
 				if err != nil {
 					return err
 				}
-				clearAdmission = admission
+				newSessionAdmission = admission
 				cmd.SetContext(ctx)
 			}
 			// The post-update offer's restart stops only the listed old-build
@@ -2758,7 +2758,7 @@ keep the installed version.
 			// A pre-native confined box is stopped (its exact run, session-aware)
 			// and refused: recreation is its only route to a new run.
 			if err := preflightAgentboxRestart(cmd.Context(), c, spaceName, name); err != nil {
-				if clearFrom != "" {
+				if newSessionFrom != "" {
 					return err
 				}
 				return refuseLegacyRun(cmd.Context(), c, spaceName, name, cmd.ErrOrStderr(), err, legacyRestart)
@@ -2771,12 +2771,12 @@ keep the installed version.
 			// A native stop that completed its whole sequence retires its run;
 			// the start below then acts only on that run, without retiring it again.
 			stopCtx := cmd.Context()
-			if clearAdmission.check != nil {
-				stopCtx = context.WithValue(stopCtx, clearStopCheckKey{}, clearAdmission.check)
+			if newSessionAdmission.check != nil {
+				stopCtx = context.WithValue(stopCtx, newSessionStopCheckKey{}, newSessionAdmission.check)
 			}
 			retired, err := stopAgentboxRuntimeRetiring(stopCtx, c, spaceName, name, cmd.ErrOrStderr())
 			if err != nil {
-				if clearFrom != "" || !isContainerGone(err) {
+				if newSessionFrom != "" || !isContainerGone(err) {
 					return err
 				}
 				cliNotice(logging.Box, "box %s has no running container to stop; starting it from its declaration", name)
@@ -2789,8 +2789,8 @@ keep the installed version.
 			if err != nil {
 				return err
 			}
-			if clearFrom != "" {
-				return finishClearRestart(cmd.Context(), c, spaceName, name, clearAdmission.old, cmd.OutOrStdout(), cmd.ErrOrStderr())
+			if newSessionFrom != "" {
+				return finishNewSessionRestart(cmd.Context(), c, spaceName, name, newSessionAdmission.old, cmd.OutOrStdout(), cmd.ErrOrStderr())
 			}
 			if startWorkload {
 				return startRestartedWorkload(cmd.Context(), c, spaceName, name, cmd.ErrOrStderr())
@@ -2803,8 +2803,8 @@ keep the installed version.
 	addPassthroughFlag(cmd)
 	cmd.Flags().BoolVar(&noAttach, "no-attach", false, "Skip the automatic attach to the box's session when the command finishes")
 	cmd.Flags().BoolVar(&newSession, newSessionFlag, false, "Replace the agent conversation: after the stop, the next session starts a new one instead of resuming it")
-	cmd.Flags().StringVar(&clearFrom, clearRestartFlag, "", "Bind Clear's restart to its previously inspected holder")
-	_ = cmd.Flags().MarkHidden(clearRestartFlag)
+	cmd.Flags().StringVar(&newSessionFrom, newSessionRestartFlag, "", "Bind the new-session recipe's restart to its previously inspected holder")
+	_ = cmd.Flags().MarkHidden(newSessionRestartFlag)
 	cmd.Flags().StringVar(&staleHolder, staleSessionFlag, "", "Restart only while the box runs this holder incarnation and it answers as another build (used after a controller update)")
 	_ = cmd.Flags().MarkHidden(staleSessionFlag)
 	cmd.Flags().BoolVar(&startWorkload, startWorkloadFlag, false, "After the restart, start the box's declared session_command workload again without attaching (used after a controller update)")

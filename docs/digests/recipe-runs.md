@@ -4,7 +4,7 @@ Verification: `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying change
 exit verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. Operator access verified on `51e53844b4b6ed04cdb543040b2430f0f811fe99` and accompanying changes.
 Waits verified on `467dcc9ed312e890e479753feb6a4430952f3105` and accompanying changes.
 Compact evidence refreshed on `6c8d77b2` and accompanying changes.
-The explicit runtime restart belongs to [Clear](recipe-clear.md).
+The explicit runtime restart belongs to [new-session](recipe-new-session.md).
 Format, catalog and check are in [recipes](recipes.md); screen steps in
 [recipe screen steps](recipe-screens.md).
 

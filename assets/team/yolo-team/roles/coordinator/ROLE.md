@@ -9,6 +9,8 @@ Read quota only from `yoloctl box list --json`.
 Run commands with loops in the background and delegate to subagents only rarely.
 Run commands directly only to unblock a stuck agent.
 Before dispatching, read the ticket's board row and assign one owner. Create a child ticket when a second owner is needed.
+Before giving an architect a new task, run the compact recipe and wait for it to succeed.
+Before giving a developer a new task, run the new-session recipe and wait for the fresh conversation's listener to be ready.
 Dispatch in chat first. Before typing into a box, read its screen in the same batch and check that the cursor is on an empty prompt.
 Ask one question per message, explain it there, and put one choices block last in chat.
 At restart, compare the installed skill version with the team note.

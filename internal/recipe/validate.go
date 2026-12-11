@@ -326,7 +326,7 @@ func collectVars(steps []Step, vars map[string]bool) {
 	for i := range steps {
 		s := &steps[i]
 		if s.Read != nil {
-			if s.Read.Clear != "" {
+			if s.Read.NewSession != "" {
 				for _, field := range []string{"clear_wake", "cleared", "conversation", "listener"} {
 					vars[field] = true
 				}
@@ -529,7 +529,7 @@ func (c *checker) checkCond(line int, cd Cond, guard bool) {
 
 func (c *checker) checkRead(line int, rd *Read) {
 	n := 0
-	for _, set := range []bool{len(rd.On) > 0, rd.NewBlock != nil || rd.Conversation != "", rd.From != "", rd.Clear != ""} {
+	for _, set := range []bool{len(rd.On) > 0, rd.NewBlock != nil || rd.Conversation != "", rd.From != "", rd.NewSession != ""} {
 		if set {
 			n++
 		}
@@ -537,14 +537,14 @@ func (c *checker) checkRead(line int, rd *Read) {
 	if n != 1 {
 		c.fail(line, "read has exactly one of on, new_block, from, conversation, clear")
 	}
-	if rd.ClearID != "" && rd.Clear == "" {
+	if rd.NewSessionID != "" && rd.NewSession == "" {
 		c.fail(line, "clear_id requires a clear read")
 	}
-	if rd.Clear != "" {
-		if rd.ClearID != "" && !c.vars[rd.ClearID] {
+	if rd.NewSession != "" {
+		if rd.NewSessionID != "" && !c.vars[rd.NewSessionID] {
 			c.fail(line, "clear_id must name a captured field")
 		}
-		if !slices.Contains([]string{"capture", "fresh", "armed"}, rd.Clear) || len(rd.Fields) != 0 {
+		if !slices.Contains([]string{"capture", "fresh", "armed"}, rd.NewSession) || len(rd.Fields) != 0 {
 			c.fail(line, "read clear takes capture, fresh or armed with no fields")
 		}
 		return
@@ -961,7 +961,7 @@ func (c *checker) agentStep(s *Step, typed bool) (bool, flow) {
 		f.cont.Texts[text]++
 		f.cont.keys++
 		typed = true
-	case s.Submit != nil && s.Submit.Clear != "" && !slices.Contains([]string{"switch", "arm"}, s.Submit.Clear):
+	case s.Submit != nil && s.Submit.NewSession != "" && !slices.Contains([]string{"switch", "arm"}, s.Submit.NewSession):
 		c.fail(line, "submit clear takes switch or arm")
 	case s.Submit != nil:
 		if !typed {
@@ -971,7 +971,7 @@ func (c *checker) agentStep(s *Step, typed bool) (bool, flow) {
 		f.cont.keys++
 		typed = false
 	case s.Restart != nil:
-		f.cont.Commands[clearRestartCommand]++
+		f.cont.Commands[newSessionRestartCommand]++
 		f.cont.commands++
 	case s.Exec != nil:
 		f.cont.Commands[CommandLine(s.Exec.Run)]++

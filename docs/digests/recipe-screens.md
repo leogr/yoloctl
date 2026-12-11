@@ -5,7 +5,7 @@ repeat's `until` verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and acco
 Claude weekly-only panels and attachment deadlines verified on `467dcc9ed312e890e479753feb6a4430952f3105`
 and accompanying changes. Clipped Codex status replies verified on `db7ddbed`
 and accompanying changes. Compact and Pi attachment verified on `6c8d77b2`
-and accompanying changes. [Clear](recipe-clear.md) first attaches through
+and accompanying changes. [new-session](recipe-new-session.md) first attaches through
 this path. Its tracked branch then replaces the runtime before attaching to
 the new exact holder.
 Commands and box metadata are in the recipe runs digest; the format and

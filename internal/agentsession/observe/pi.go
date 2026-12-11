@@ -22,12 +22,12 @@ const (
 // PiRecipeEvidence is an untracked Pi holder's latest foreground session
 // and compact completion. The session value is a fingerprint of Pi's ID.
 type PiRecipeEvidence struct {
-	Session       string    `json:"session"`
-	CompactedAt   time.Time `json:"compacted_at,omitzero"`
-	StartedAt     time.Time `json:"started_at,omitzero"`
-	ClearReady    bool      `json:"clear_ready,omitempty"`
-	ListenerPID   int       `json:"listener_pid,omitempty"`
-	ListenerSince time.Time `json:"listener_since,omitzero"`
+	Session         string    `json:"session"`
+	CompactedAt     time.Time `json:"compacted_at,omitzero"`
+	StartedAt       time.Time `json:"started_at,omitzero"`
+	NewSessionReady bool      `json:"clear_ready,omitempty"`
+	ListenerPID     int       `json:"listener_pid,omitempty"`
+	ListenerSince   time.Time `json:"listener_since,omitzero"`
 }
 
 func PiRecipeBinding(launchToken string) string {
@@ -91,7 +91,7 @@ func ReadPiRecipe(dir, launchToken string, uid int) (PiRecipeEvidence, error) {
 	if hash, err := hex.DecodeString(report.Session); err != nil || len(hash) != sha256.Size ||
 		!report.CompactedAt.IsZero() && !StorableTime(report.CompactedAt) ||
 		!report.StartedAt.IsZero() && !StorableTime(report.StartedAt) ||
-		!report.ListenerSince.IsZero() && (!report.ClearReady || report.ListenerPID < 1 || !StorableTime(report.ListenerSince)) ||
+		!report.ListenerSince.IsZero() && (!report.NewSessionReady || report.ListenerPID < 1 || !StorableTime(report.ListenerSince)) ||
 		report.ListenerSince.IsZero() && report.ListenerPID != 0 {
 		return empty, errors.New("the Pi observation has invalid conversation evidence")
 	}

@@ -18,8 +18,8 @@ import (
 // the box data mount and survives ordinary recreation.
 const ManagedAIRCStateDir = managedchat.ClientDataMount
 
-// AgentClearListener is the confined probe for the enrolled listener.
-const AgentClearListener = "/usr/local/libexec/yoloctl/agent-clear-listener"
+// AgentNewSessionListener is the confined probe for the enrolled listener.
+const AgentNewSessionListener = "/usr/local/libexec/yoloctl/agent-clear-listener"
 
 // The launcher comes first on the image PATH; the pinned client stays at
 // aircBinary, where the controller calls it by its absolute path.
@@ -73,7 +73,7 @@ func aircClaudeSettingsJSON() string {
 }
 
 // The pinned monitor ignores its positional argument. Give it only the
-// non-secret session ID so Clear can read the binding from the monitor's
+// non-secret session ID so the recipe can read the binding from the monitor's
 // argv without reading another process's environment.
 const aircClaudeMonitorsJSON = `[{"name":"airc-delivery","command":"\"${CLAUDE_PLUGIN_ROOT}\"/scripts/airc-delivery \"$CLAUDE_CODE_SESSION_ID\"","description":"AIRC chat delivery"}]`
 
@@ -124,7 +124,7 @@ ENV PATH=%s:$PATH`, manifest.Revision, amd64.URL, amd64.SHA256, arm64.URL, arm64
 		aircClaudePlugin, aircClaudePlugin, aircClaudePlugin, aircClaudeSettingsJSON(), aircClaudeSettings,
 		manifest.Revision, aircLauncherDir, aircLauncherDir, aircBase64Lines([]byte(aircLauncherScript(aircBinary))), aircLauncherDir,
 		aircClaudeMonitorsJSON, aircClaudePlugin, aircLauncherDir)
-	return install + "\n" + openCodeDeliveryInstallDockerfile() + "\n" + agentObserveLinks(nil, []string{AgentClearListener}, "")
+	return install + "\n" + openCodeDeliveryInstallDockerfile() + "\n" + agentObserveLinks(nil, []string{AgentNewSessionListener}, "")
 }
 
 // aircBase64Lines wraps embedded file bytes for a Dockerfile heredoc.

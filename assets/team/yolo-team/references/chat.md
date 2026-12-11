@@ -45,8 +45,8 @@ keeps it from coming back. After changing models in the picker, send one
 normal prompt in this conversation. The next chat delivery uses its saved
 model.
 
-Before running `yoloctl recipe run clear BOX`, check the recipe with
-`yoloctl recipe check clear`. On tracked agents it interrupts the box's
+Before running `yoloctl recipe run new-session BOX`, check the recipe with
+`yoloctl recipe check new-session`. On tracked agents it interrupts the box's
 processes and forwards. If it reports `cleared=true` without an armed
 listener, resolve the reported remedy from the new conversation. For agy,
 use one native daemon task with `airc wait space --deliver --wake MODE`,

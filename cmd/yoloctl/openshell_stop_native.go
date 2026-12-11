@@ -21,7 +21,7 @@ func tryNativeAgentboxStop(ctx context.Context, c *container.Client, name string
 	}
 	details, err := c.InspectStopTarget(ctx, name)
 	if err != nil {
-		if isContainerGone(err) && clearStopCheckFrom(ctx) == nil {
+		if isContainerGone(err) && newSessionStopCheckFrom(ctx) == nil {
 			return true, nil, nil // old path: a missing container has nothing to stop
 		}
 		return false, nil, err

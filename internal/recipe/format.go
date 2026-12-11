@@ -119,10 +119,10 @@ type TypeStep struct {
 
 // Submit is Enter on the text this run typed and saw.
 type Submit struct {
-	Clear string `yaml:"clear,omitempty"`
+	NewSession string `yaml:"clear,omitempty"`
 }
 
-// Restart is the managed Clear replacement of one exact tracked box run.
+// Restart is the new-session recipe's replacement of one exact tracked box run.
 type Restart struct {
 	NewSession bool `yaml:"new_session"`
 }
@@ -135,8 +135,8 @@ type Exec struct {
 // Read puts values from a screen, a new reply block or the last command's
 // output into variables.
 type Read struct {
-	ClearID      string           `yaml:"clear_id,omitempty"`
-	Clear        string           `yaml:"clear,omitempty"`
+	NewSessionID string           `yaml:"clear_id,omitempty"`
+	NewSession   string           `yaml:"clear,omitempty"`
 	On           Names            `yaml:"on,omitempty"`
 	NewBlock     *NewBlock        `yaml:"new_block,omitempty"`
 	From         string           `yaml:"from,omitempty"` // exec | exec_stderr

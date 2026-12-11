@@ -34,15 +34,15 @@ func openCodeAIRCView(box boxstate.Box, view controllerBoxView) *observe.OpenCod
 	return &evidence
 }
 
-func readRecipeClear(ctx context.Context, target controllerTarget, box string, expected recipeRuntime, foreground string) (recipe.ClearEvidence, error) {
-	var evidence recipe.ClearEvidence
+func readRecipeNewSession(ctx context.Context, target controllerTarget, box string, expected recipeRuntime, foreground string) (recipe.NewSessionEvidence, error) {
+	var evidence recipe.NewSessionEvidence
 	v, err := readRecipeBox(ctx, target, box, true)
 	if err != nil {
 		return evidence, err
 	}
 	if v.Config.ID != expected.BoxID || expected.Launch.Holder == "" || recipeBoxLaunch(v) != expected.Launch ||
 		v.State.Runtime != boxstate.RuntimeRunning {
-		return evidence, errors.New("the box or holder changed during Clear")
+		return evidence, errors.New("the box or holder changed during the new-session recipe")
 	}
 	agent := v.Config.Agent
 	adapter := agentprofile.BuiltinRecipeAdapter(agent)
@@ -59,26 +59,26 @@ func readRecipeClear(ctx context.Context, target controllerTarget, box string, e
 			sl := c.Observed
 			evidence.Home, evidence.ForegroundAt = sl.OpenCodeHome, sl.OpenCodeRouteAt
 			if sl.OpenCodeDirectory != "" {
-				evidence.Foreground = recipe.ClearForeground{ID: sl.OpenCodeRoot, Directory: sl.OpenCodeDirectory}
+				evidence.Foreground = recipe.NewSessionForeground{ID: sl.OpenCodeRoot, Directory: sl.OpenCodeDirectory}
 			}
 		}
 		if v.OpenCodeAIRC == nil {
 			return evidence, errors.New("the installed OpenCode plugin did not report its listener support; inspect the chat feature")
 		}
 		b := v.OpenCodeAIRC
-		evidence.Binding = recipe.ClearBinding{
-			Foreground: recipe.ClearForeground{ID: b.Root, Directory: b.Directory},
+		evidence.Binding = recipe.NewSessionBinding{
+			Foreground: recipe.NewSessionForeground{ID: b.Root, Directory: b.Directory},
 			PID:        b.PID, Since: b.Since,
 		}
 	case agentprofile.RecipeHolderExtension:
 		evidence.Wake, evidence.Kind = "mentions", "subscribe"
 		evidence.Remedy = "Attach to the foreground Pi conversation, inspect airc status space, and use /airc-listen after stopping any old wait and reviewing pending delivery."
-		if v.PiRecipe == nil || !v.PiRecipe.ClearReady {
+		if v.PiRecipe == nil || !v.PiRecipe.NewSessionReady {
 			return evidence, errors.New("the Pi holder has no managed listener extension; recreate it with the updated image")
 		}
-		evidence.Foreground = recipe.ClearForeground{ID: v.PiRecipe.Session}
+		evidence.Foreground = recipe.NewSessionForeground{ID: v.PiRecipe.Session}
 		evidence.ForegroundAt = v.PiRecipe.StartedAt
-		evidence.Binding = recipe.ClearBinding{Foreground: evidence.Foreground, PID: v.PiRecipe.ListenerPID, Since: v.PiRecipe.ListenerSince}
+		evidence.Binding = recipe.NewSessionBinding{Foreground: evidence.Foreground, PID: v.PiRecipe.ListenerPID, Since: v.PiRecipe.ListenerSince}
 	case agentprofile.RecipeStatusPanel, agentprofile.RecipeObservedHook, agentprofile.RecipeNativeWait:
 		evidence.CanRestart = true
 		evidence.Kind = "subscribe"
@@ -92,15 +92,15 @@ func readRecipeClear(ctx context.Context, target controllerTarget, box string, e
 			evidence.ForegroundAt = v.RecipeReadAt
 		}
 		if adapter == agentprofile.RecipeStatusPanel {
-			evidence.Foreground = recipe.ClearForeground{ID: foreground}
+			evidence.Foreground = recipe.NewSessionForeground{ID: foreground}
 			evidence.ForegroundAt = v.RecipeReadAt
 		} else if c != nil && c.Current != nil && c.Current.Generation == expected.Launch.Generation &&
 			c.Observed != nil && c.Observed.Live == "current" && c.Observed.Health == string(observe.HealthOK) {
-			evidence.Foreground = recipe.ClearForeground{ID: c.Current.ID}
+			evidence.Foreground = recipe.NewSessionForeground{ID: c.Current.ID}
 			evidence.ForegroundAt = c.Current.At
 		}
 	default:
-		return evidence, errors.New("this agent does not have a managed Clear listener handoff")
+		return evidence, errors.New("this agent does not have a managed new-session listener handoff")
 	}
 	var room managedchat.Status
 	if err := callChatTargetInto(ctx, target, "chat.status", chatRuntimeRequest{}, &room, io.Discard); err != nil {
@@ -124,19 +124,19 @@ func readRecipeClear(ctx context.Context, target controllerTarget, box string, e
 	if err != nil {
 		return evidence, err
 	}
-	parseClearStatus(&evidence, string(status.Stdout), account)
+	parseNewSessionStatus(&evidence, string(status.Stdout), account)
 	if adapter != agentprofile.RecipeRoutedRoot && adapter != agentprofile.RecipeHolderExtension && evidence.StatusRead && evidence.Connected {
 		consumer := evidence.Consumer
 		evidence.Wake = "mentions"
 		if consumer.Wake != "" {
 			evidence.Wake = consumer.Wake
 		}
-		check, err := recipeExec(ctx, target, box, []string{features.AgentClearListener, "ready", agent})
+		check, err := recipeExec(ctx, target, box, []string{features.AgentNewSessionListener, "ready", agent})
 		if err != nil || check.Exit != 0 {
 			return evidence, errors.New("the installed box has no listener verifier; recreate it with the updated image")
 		}
 		if evidence.Foreground.ID != "" && consumer.Kind == evidence.Kind {
-			read, err := recipeExec(ctx, target, box, []string{features.AgentClearListener, "inspect", agent,
+			read, err := recipeExec(ctx, target, box, []string{features.AgentNewSessionListener, "inspect", agent,
 				strconv.Itoa(consumer.PID), consumer.Wake, evidence.Foreground.ID})
 			start, startErr := strconv.ParseUint(strings.TrimSpace(string(read.Stdout)), 10, 64)
 			if err == nil && read.Exit == 0 && startErr == nil && start != 0 {
@@ -144,9 +144,9 @@ func readRecipeClear(ctx context.Context, target controllerTarget, box string, e
 				if err != nil || again.Exit != 0 {
 					evidence.StatusRead = false
 				} else {
-					parseClearStatus(&evidence, string(again.Stdout), account)
+					parseNewSessionStatus(&evidence, string(again.Stdout), account)
 					if evidence.StatusRead && evidence.Connected && evidence.Consumer == consumer {
-						evidence.Binding = recipe.ClearBinding{Foreground: evidence.Foreground, PID: consumer.PID, Since: consumer.Since}
+						evidence.Binding = recipe.NewSessionBinding{Foreground: evidence.Foreground, PID: consumer.PID, Since: consumer.Since}
 					}
 				}
 			}
@@ -155,14 +155,14 @@ func readRecipeClear(ctx context.Context, target controllerTarget, box string, e
 	// The status command is read-only. Confirm that it still refers to the same holder.
 	latest, err := readRecipeBox(ctx, target, box, false)
 	if err != nil || latest.Config.ID != expected.BoxID || recipeBoxLaunch(latest) != expected.Launch {
-		return recipe.ClearEvidence{}, errors.New("the box or holder changed while reading the AIRC listener")
+		return recipe.NewSessionEvidence{}, errors.New("the box or holder changed while reading the AIRC listener")
 	}
 	return evidence, nil
 }
 
-func parseClearStatus(e *recipe.ClearEvidence, out, account string) {
+func parseNewSessionStatus(e *recipe.NewSessionEvidence, out, account string) {
 	e.StatusRead = false
-	e.Consumer = recipe.ClearConsumer{}
+	e.Consumer = recipe.NewSessionConsumer{}
 	header, _, _ := strings.Cut(out, "\n")
 	prefix, _, _ := strings.Cut(header, "); epoch=")
 	_, actual, _ := strings.Cut(prefix, "(")
@@ -197,7 +197,7 @@ func parseClearStatus(e *recipe.ClearEvidence, out, account string) {
 			}
 			seenConsumer = true
 			var ok bool
-			e.Consumer, ok = parseClearConsumer(strings.TrimPrefix(line, "delivery consumer: "))
+			e.Consumer, ok = parseNewSessionConsumer(strings.TrimPrefix(line, "delivery consumer: "))
 			if !ok {
 				return
 			}
@@ -206,8 +206,8 @@ func parseClearStatus(e *recipe.ClearEvidence, out, account string) {
 	e.StatusRead = seenDelivery && seenWaiter && seenConsumer
 }
 
-func parseClearConsumer(line string) (recipe.ClearConsumer, bool) {
-	var c recipe.ClearConsumer
+func parseNewSessionConsumer(line string) (recipe.NewSessionConsumer, bool) {
+	var c recipe.NewSessionConsumer
 	if line == "none" {
 		return c, true
 	}

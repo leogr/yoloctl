@@ -106,3 +106,17 @@ func TestRecipeCheckJSONWithFrames(t *testing.T) {
 		t.Errorf("frames %+v", got.Frames)
 	}
 }
+
+func TestNewSessionRecipeNameAndRestartCheck(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	out, _, err := execCmd(t, newRecipeCmd(), "", "check", "new-session")
+	if err != nil || !strings.Contains(out, "new-session: valid · built-in") ||
+		!strings.Contains(out, "box restart") || !strings.Contains(out, "--new-session") {
+		t.Fatalf("check new-session: %v\n%s", err, out)
+	}
+	out, _, err = execCmd(t, newRecipeCmd(), "", "ls")
+	if err != nil || !strings.Contains(out, "new-session\t(built-in)") ||
+		strings.Contains("\n"+out, "\nclear\t(built-in)") {
+		t.Fatalf("recipe ls: %v\n%s", err, out)
+	}
+}

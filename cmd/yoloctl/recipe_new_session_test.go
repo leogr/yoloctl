@@ -11,7 +11,7 @@ import (
 	"github.com/leogr/yoloctl/internal/recipe"
 )
 
-func TestScopedClearRestartRejectsReplacedHolderAndUntracked(t *testing.T) {
+func TestScopedNewSessionRestartRejectsReplacedHolderAndUntracked(t *testing.T) {
 	cfg := &agentbox.Config{ID: "declaration", Agent: "claude"}
 	v := controllerBoxView{
 		Config: cfg,
@@ -23,30 +23,30 @@ func TestScopedClearRestartRejectsReplacedHolderAndUntracked(t *testing.T) {
 			}},
 		},
 	}
-	from := clearRestartTarget{BoxID: cfg.ID, Generation: 7, Holder: "holder", Enrollment: "enrolled"}
-	if err := checkClearRestartTarget(v, from, true); err != nil {
+	from := newSessionRestartTarget{BoxID: cfg.ID, Generation: 7, Holder: "holder", Enrollment: "enrolled"}
+	if err := checkNewSessionRestartTarget(v, from, true); err != nil {
 		t.Fatalf("the exact tracked holder was refused: %v", err)
 	}
 	for _, tt := range []struct {
 		name    string
-		target  clearRestartTarget
+		target  newSessionRestartTarget
 		tracked bool
 	}{
 		{name: "untracked before stop", target: from},
-		{name: "reused name", target: clearRestartTarget{BoxID: "another", Generation: 7, Holder: "holder", Enrollment: "enrolled"}, tracked: true},
-		{name: "replaced holder", target: clearRestartTarget{BoxID: cfg.ID, Generation: 7, Holder: "another", Enrollment: "enrolled"}, tracked: true},
-		{name: "replaced generation", target: clearRestartTarget{BoxID: cfg.ID, Generation: 8, Holder: "holder", Enrollment: "enrolled"}, tracked: true},
-		{name: "missing enrollment", target: clearRestartTarget{BoxID: cfg.ID, Generation: 7, Holder: "holder", Enrollment: ""}, tracked: true},
+		{name: "reused name", target: newSessionRestartTarget{BoxID: "another", Generation: 7, Holder: "holder", Enrollment: "enrolled"}, tracked: true},
+		{name: "replaced holder", target: newSessionRestartTarget{BoxID: cfg.ID, Generation: 7, Holder: "another", Enrollment: "enrolled"}, tracked: true},
+		{name: "replaced generation", target: newSessionRestartTarget{BoxID: cfg.ID, Generation: 8, Holder: "holder", Enrollment: "enrolled"}, tracked: true},
+		{name: "missing enrollment", target: newSessionRestartTarget{BoxID: cfg.ID, Generation: 7, Holder: "holder", Enrollment: ""}, tracked: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := checkClearRestartTarget(v, tt.target, tt.tracked); err == nil {
+			if err := checkNewSessionRestartTarget(v, tt.target, tt.tracked); err == nil {
 				t.Fatal("restart admitted a target other than the exact tracked enrollment")
 			}
 		})
 	}
 }
 
-func TestClearStatusComparesTheEnrolledAccountAndLiveConsumer(t *testing.T) {
+func TestNewSessionStatusComparesTheEnrolledAccountAndLiveConsumer(t *testing.T) {
 	const fresh = "connected; sample(enrolled); epoch=fixture; unread=0\ndelivery: unused\nwaiter: none\ndelivery consumer: none\n"
 	const armed = "connected; sample(enrolled); epoch=fixture; unread=0\ndelivery: cursor=1 pending=none\nwaiter: none\ndelivery consumer: subscribe pid=51 since=2026-12-11T00:00:00.001Z last_request=2026-12-11T00:00:00.001Z wake=mentions max-bytes=8192 wrap=off min-interval=0\n"
 	for _, tt := range []struct {
@@ -66,8 +66,8 @@ func TestClearStatusComparesTheEnrolledAccountAndLiveConsumer(t *testing.T) {
 		{name: "missing subscriber PID", status: strings.Replace(armed, "pid=51", "pid=unknown", 1), connected: true, pid: 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			var e recipe.ClearEvidence
-			parseClearStatus(&e, tt.status, "enrolled")
+			var e recipe.NewSessionEvidence
+			parseNewSessionStatus(&e, tt.status, "enrolled")
 			if e.StatusRead != tt.read || e.Connected != tt.connected || e.Consumer.PID != tt.pid || e.Pending != tt.pending {
 				t.Fatalf("status = %+v", e)
 			}
@@ -75,7 +75,7 @@ func TestClearStatusComparesTheEnrolledAccountAndLiveConsumer(t *testing.T) {
 	}
 }
 
-func TestClearRechecksTheHolderAfterRestartPreflight(t *testing.T) {
+func TestNewSessionRechecksTheHolderAfterRestartPreflight(t *testing.T) {
 	const unit = "fixture-holder"
 	for _, tt := range []struct {
 		name      string
@@ -89,13 +89,13 @@ func TestClearRechecksTheHolderAfterRestartPreflight(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			frame := recipe.Frame{Rows: 2, Cols: 80, Lines: []string{"", "❯"}, CursorRow: 1, CursorCol: 2, LastNonFocus: 3}
-			check, err := newClearStopCheck("claude", frame.LastNonFocus, func(context.Context) (recipe.Frame, error) {
+			check, err := buildNewSessionStopCheck("claude", frame.LastNonFocus, func(context.Context) (recipe.Frame, error) {
 				return frame, nil
 			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			ctx := context.WithValue(t.Context(), clearStopCheckKey{}, check)
+			ctx := context.WithValue(t.Context(), newSessionStopCheckKey{}, check)
 			stopped := false
 			reads := 0
 			err = withdrawNativeHolderWith(ctx, unit, func(context.Context) ([]string, error) {
@@ -103,7 +103,7 @@ func TestClearRechecksTheHolderAfterRestartPreflight(t *testing.T) {
 				if reads != 1 {
 					return nil, nil
 				}
-				// Preflight has the Clear proof already. Model the new peer
+				// Preflight has the new-session proof already. Model the new peer
 				// acceptance or screen change during the inventory RPC.
 				if tt.interrupt != nil {
 					tt.interrupt(&frame)
@@ -124,7 +124,7 @@ func TestClearRechecksTheHolderAfterRestartPreflight(t *testing.T) {
 	}
 }
 
-func TestClearUsesTheLaunchedOpenCodeHolderBeforeItsFirstPrompt(t *testing.T) {
+func TestNewSessionUsesTheLaunchedOpenCodeHolderBeforeItsFirstPrompt(t *testing.T) {
 	cfg := &agentbox.Config{ID: "declaration", Agent: "opencode"}
 	view := controllerBoxView{
 		Config: cfg,

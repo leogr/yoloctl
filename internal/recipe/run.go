@@ -49,9 +49,9 @@ type Box struct {
 	// a screen step then ends the run as unsupported.
 	Terminal Terminal
 	// Conversation reads the foreground evidence scoped to Terminal's holder.
-	Conversation func(context.Context) (ConversationEvidence, error)
-	Clear        func(context.Context, string) (ClearEvidence, error)
-	RestartClear func(context.Context, ClearRestartProof) (Terminal, error)
+	Conversation      func(context.Context) (ConversationEvidence, error)
+	NewSession        func(context.Context, string) (NewSessionEvidence, error)
+	RestartNewSession func(context.Context, NewSessionRestartProof) (Terminal, error)
 }
 
 // Result is what a run reports.
@@ -239,8 +239,8 @@ func (run *Run) steps(ctx context.Context, steps []Step) {
 			run.repeat(ctx, s)
 		case s.Read != nil && s.Read.From != "":
 			run.read(s)
-		case s.Read != nil && s.Read.Clear != "":
-			run.readClear(ctx, s)
+		case s.Read != nil && s.Read.NewSession != "":
+			run.readNewSession(ctx, s)
 		case s.Read != nil && s.Read.Conversation != "":
 			run.readConversation(ctx, s)
 		case s.Read != nil:
@@ -254,7 +254,7 @@ func (run *Run) steps(ctx context.Context, steps []Step) {
 		case s.Submit != nil:
 			run.submit(ctx, s)
 		case s.Restart != nil:
-			run.restartClear(ctx, s)
+			run.restartNewSession(ctx, s)
 		case s.Set != nil:
 			run.set(s)
 		case s.Stop != nil:
