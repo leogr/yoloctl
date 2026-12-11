@@ -44,8 +44,9 @@ is unclear; **Build** is implementation, **binary build** is compilation.
 | Researcher | [Researcher](references/researcher.md) |
 | DevOps | [DevOps](references/devops.md) |
 
-[Shared chat guidance](../../assets/team/yolo-team/references/chat.md) covers
-AIRC routing and quick replies. The installed `airc` skill owns the listener and
+[Every chat message](../../assets/team/yolo-team/SKILL.md#every-chat-message)
+covers routing and quick replies. The [chat reference](../../assets/team/yolo-team/references/chat.md)
+covers restarts and Mermaid. The installed `airc` skill owns the listener and
 transport procedures. Authorized operator work uses the installed
 `yolo-space-operator` skill and the [operator contract](../../docs/digests/operator.md).
 

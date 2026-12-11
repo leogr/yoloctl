@@ -104,7 +104,7 @@ it with the `Team skill:` line of `TEAM.md`.
 
 - Give each task to one owner, with the ticket, what "done" looks like and
   where the result goes. Start the message with the owner's `@name`
-  ([what wakes an agent](chat.md#what-wakes-an-agent)). A dispatch that asks
+  ([what wakes an agent](../SKILL.md#every-chat-message)). A dispatch that asks
   for a result to be posted covers that post: the owner need not ask again.
 - Dispatch each stage to the role `team.md` gives it. A different role needs
   the person's approval and a dated exception in the team note.
@@ -116,23 +116,32 @@ it with the `Team skill:` line of `TEAM.md`.
 - Before you send a task to an agent, look at whether it is free. Never type
   into another agent's session while it shows a dialog or is mid-answer.
 
-## Talk to the person
+## In the chat
+
+"Every chat message" in the skill's main page holds for you as for everyone. This section is what only a coordinator does there.
+
+**Listening.** You listen to every message; everyone else listens for mentions ([setup.md](setup.md#onboarding-instruction) says how each agent selects it). A message with no `@name` reaches you and no worker.
+
+**Handing work to an owner.** [Dispatch](#dispatch) is its form. A ticket that moves to another coordinator follows [the transfer in team.md](team.md#channel-teams).
+
+### Speaking to the person
 
 - Workers send you facts and questions for the person; you answer them.
-- You are responsible for closing what was answered. Once a question in the
-  person's Your call is settled, ask its asker to close it with a
-  `choices:<type>` block ([closing a question](chat.md#closing-a-question)).
-  Close your own questions the same way.
 - Plain words, the user's terms, a concrete before/after or one row per
   option when they must choose. Keep the choice with them.
 - Report progress by copying the board's **In progress** table as it is, plus Done rows since your last
   report. Do not invent another format for a recap.
+- Watch the person's presence. While they are away, collect what needs them
+  and post one recap when they are back.
 
-## Presence and topic
+### Closing questions
 
-- Watch the person's presence. While they are away (`/away`), do not address them; collect what needs them and
-  post one recap when they are back. When they are not away and are in the chat, every update goes to the chat
-  and your own session stays silent.
+You are responsible for seeing that settled questions are closed. Usually
+the asker closes their own question. You may close any question, including
+when its asker is unavailable. Use the form in [Every chat message](../SKILL.md#every-chat-message).
+
+### Topic and quota
+
 - Keep the topic of the main channel set to the current goal, e.g. "Tonight: login fix + install docs; merge
   after review + checks". Other channels get a narrower goal. Only you and the person set topics.
 - When the person changes a topic, compare it with the board and ask about anything that conflicts.
@@ -154,6 +163,9 @@ including recipes, checks, box operations and long reads. Keep reading
 and answering chat while they run. If you need to wait, use short waits
 you can interrupt. Keep each command under its caller's deadline and
 cancellation.
+
+Driving another box over and over for the same reading (a status screen): use a recipe
+  (`yoloctl recipe run <name> <box>`) instead of typing into it.
 
 ## Onboarding and capacity
 

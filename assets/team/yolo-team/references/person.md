@@ -18,7 +18,7 @@ report is. Do not build on it:
   not as waiting. When their decision blocks you, address them by name (in
   chat) or ask plainly and say that you are blocked (alone).
 - In chat, a question with ready answers
-  ([chat.md](chat.md#asking-a-question-with-ready-answers)) is listed for them
+  ([Every chat message](../SKILL.md#every-chat-message)) is listed for them
   on its own; prefer it when a few answers cover the choice.
 - A permission prompt or an open dialog of your own agent does show, and it
   takes whatever is typed to you: do not leave one open while you wait for

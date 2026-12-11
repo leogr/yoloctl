@@ -23,7 +23,7 @@ Apply this team setup?
 Use the authenticated person's sent reply to this proposal. On **Apply all**
 run the approved steps within your existing operator authority through the
 CLI and post each result. Present steps outside your authority as ⚠ Confirm
-[command cards](chat.md#writing) for the person, such as a privileged start.
+[command cards](../SKILL.md#present-a-command-or-view) for the person, such as a privileged start.
 On **Edit**, revise and repost. On **Skip**, close the proposal.
 
 | Step | What to verify |
@@ -178,7 +178,7 @@ identity. Then add only the matching harness paragraph:
   add a waiter, and never start the plugin from a tool. If the client stays
   connected with no consumer, report that. After a stop notice, use the
   recipe's wait fallback.
-- Managed OpenCode with `yolo.chat.skill`: connect `space`, call `airc_listen_here` during a normal turn in the intended root conversation and check `airc status space` for one registered subscriber. Repeat that kickoff after OpenCode restarts. Other harnesses without a delivery integration use the installed generic wait recipe.
+- Managed OpenCode with `yolo.chat.skill`: connect `space`, call `airc_listen_here` during a normal turn in the intended root conversation and check `airc status space` for one registered subscriber. After an OpenCode restart, follow [After a restart](chat.md#after-a-restart). Other harnesses without a delivery integration use the installed generic wait recipe.
 
 Workers use `mentions`; the coordinator uses `messages`. For Claude, select it
 with the launch `--settings` argv above, never box env or shared account

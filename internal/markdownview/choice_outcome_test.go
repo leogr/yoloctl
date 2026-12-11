@@ -2,6 +2,7 @@ package markdownview
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -85,21 +86,35 @@ func TestChoiceOutcomeRemainsAnOrdinaryFenceOutsideChat(t *testing.T) {
 // The team skill's close example is a close mark: the skill cannot teach a
 // form the chat does not recognise.
 func TestTeamSkillCloseExampleIsAnOutcome(t *testing.T) {
-	raw, err := os.ReadFile("../../assets/team/yolo-team/references/chat.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := string(raw)
-	start := strings.Index(text, "## Closing a question")
-	if start < 0 {
-		t.Fatal("no Closing a question section")
-	}
-	_, block, found := strings.Cut(text[start:], "````markdown\n")
-	example, _, closed := strings.Cut(block, "\n````")
-	if !found || !closed {
-		t.Fatal("no example block in the section")
-	}
+	example := teamSkillExample(t, "### Closing a question")
 	if marks := ParseChoiceOutcomes(example); len(marks) != 1 || marks[0].Kind != OutcomeAck || marks[0].Label != "On it" || marks[0].Ref == "" {
 		t.Fatalf("the skill's example is not a close mark with a reason: %+v\n%s", marks, example)
 	}
+}
+
+func TestTeamSkillQuestionExampleParsesChoices(t *testing.T) {
+	example := teamSkillExample(t, "**A question**")
+	choices, ok := ParseChoices(example)
+	if !ok || choices.Prompt != "Which build should I test?" || !slices.Equal(choices.Labels, []string{"Signed build", "Nightly"}) {
+		t.Fatalf("the skill's example did not parse as the expected question: %+v %v\n%s", choices, ok, example)
+	}
+}
+
+func teamSkillExample(t *testing.T, heading string) string {
+	t.Helper()
+	raw, err := os.ReadFile("../../assets/team/yolo-team/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, found := strings.Cut(string(raw), "\n"+heading+"\n")
+	if !found {
+		t.Fatalf("no %s section", heading)
+	}
+	section, _, _ = strings.Cut(section, "\n### ")
+	_, block, found := strings.Cut(section, "\n````markdown\n")
+	example, _, closed := strings.Cut(block, "\n````\n")
+	if !found || !closed {
+		t.Fatalf("no example block in %s", heading)
+	}
+	return example
 }

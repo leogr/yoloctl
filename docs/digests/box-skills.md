@@ -5,6 +5,7 @@ Workflow pages verified at `467dcc9ed312e890e479753feb6a4430952f3105` and accomp
 Channel setup workflow verified at `b7fc6130` and accompanying changes.
 Operator skill rename verified on `4a7f243c` and accompanying changes.
 Per-box startup instructions verified on `8041c3aa` and accompanying changes.
+Shared chat rules verified on `e1a17226` and accompanying changes.
 
 [FACT] On controller startup, including a controller upgrade, yoloctl writes
 its embedded skill pages under `/opt/yoloctl/box-skills`. Four
@@ -32,8 +33,11 @@ skill folders and at `~/.agents/skills`. The runtime recipe includes the
 operator links when the operator grant comes from a capability alone.
 The account’s normal native state
 mount remains independent. AIRC continues to ship its own skill through
-`yolo.chat.skill`, and the team skill’s chat reference explains quick
-replies. [5](#source-5) [6](#source-6) [7](#source-7) [15](#source-15)
+`yolo.chat.skill`. The team skill's main page teaches chat routing, quick
+replies, closing questions, file sharing and command cards under **Every chat
+message**. Its chat reference covers retained channels, restart, catch-up and Mermaid. The coordinator
+reference adds the coordinator's chat duties. [5](#source-5) [6](#source-6)
+[7](#source-7) [15](#source-15)
 
 [FACT] The controller publishes `yolo-space-operator` in the operator and
 combined sets and retires the previous name there. Existing operator boxes
@@ -46,8 +50,9 @@ Explicit recreation installs the new links through the changed image recipe.
 In progress, To do and Done tables. The coordinator moves Done rows to
 `ARCHIVED.md` under the project team note's archive rule. The default is
 once the row's commit is pushed. The person's explicit approval precedes
-any change to the team process. The chat and coordinator references cover
-message formatting, presence and channel topics. The coordinator compares
+any change to the team process. The main skill covers message formatting.
+The coordinator reference explains the role's presence and topic duties.
+The coordinator compares
 the installed skill fingerprint with `TEAM.md` and proposes a migration
 before adopting a changed version. At startup and after context loss the
 coordinator reads the project's standing tasks and current directives.
@@ -105,7 +110,7 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 4. <a id="source-4"></a> [Feature defaults](../../internal/agentbox/compose.go#L165) — effective feature union and opt-out.
 5. <a id="source-5"></a> [Discovery links](../../internal/features/team_skill.go#L10) — system and shared skill paths.
 6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L72) — upstream client, server and skill.
-7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — rule 8 in `SKILL.md` L53–L56. Under `assets/team/yolo-team/references/`: board, standing tasks, fingerprint and channel notes in `team.md` L93–L184. Startup and directives, migration, presence and delegation in `coordinator.md` L37–L56, L81–L95, L122–L131 and L153–L179. Quick start in `setup.md` L6–L40. Chat guidance in `chat.md` L8–L20 and L35–L63. Stage setup and reset in `stage.md` L1–L17.
+7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — under `assets/team/yolo-team/`, see rule 8 and **Every chat message** in `SKILL.md`. Under `references/`, see the board, standing tasks, fingerprint and channel notes in `team.md`, **In the chat** and **When the skill changes** in `coordinator.md`, **Quick start in #space** in `setup.md`, retention, reconnect, catch-up and Mermaid in `chat.md`, and stage setup and reset in `stage.md`.
 8. <a id="source-8"></a> [Prompt specification](../../internal/agentprofile/default_prompt.go#L16) — one environment, argv or JSON route.
 9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L817) — wake, fallback and prompt composition.
 10. <a id="source-10"></a> [Tracked prompt launch](../../cmd/yoloctl/session_identity.go#L351-L366) — managed starts and resumes.

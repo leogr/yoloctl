@@ -62,8 +62,9 @@ that empty the draft. Changing or cancelling the reply ends that state. See
 [2](#source-2) [4](#source-4) [6](#source-6)
 
 [FACT] The controller-delivered `yolo-team` skill carries the format and an
-example in its chat reference. The chat feature installs AIRC's own skill.
-[7](#source-7)
+example under **Every chat message** in `SKILL.md`. The tests read the
+shipped question and closing examples and pass them to the chat parsers.
+The chat feature installs AIRC's own skill. [7](#source-7) [11](#source-11)
 
 ## Sources
 
@@ -78,5 +79,5 @@ example in its chat reference. The chat feature installs AIRC's own skill.
 
 9. <a id="source-9"></a> [Visible buttons](../../internal/chatui/choices.go#L372-L421) — `recordPaintedActions`, `coverTranscriptActions`, `replyButtonDrawn`; `paintOverlayRow` in overlay.go; `TestQuickReplyParticipantsPanelUsesVisibleButtons` and `TestQuickReplySameSizeNotificationKeepsButtons` in choice_focus_test.go.
 10. <a id="source-10"></a> [Close mark](../../internal/markdownview/choice_outcome.go#L1) — `ParseChoiceOutcomes`, `IsChoiceOutcomeFence`.
-11. <a id="source-11"></a> [Close mark tests](../../internal/markdownview/choice_outcome_test.go#L1) — the recognition table, independent fence occurrences, and ordinary code-block rendering.
+11. <a id="source-11"></a> [Close mark and skill tests](../../internal/markdownview/choice_outcome_test.go#L1) — the recognition table, ordinary code-block rendering, `TestTeamSkillCloseExampleIsAnOutcome` and `TestTeamSkillQuestionExampleParsesChoices`.
 12. <a id="source-12"></a> [Answered choices](../../internal/chatui/choice_answered_test.go#L12) — rendered faces and cells, reply after an answer, live and replayed replies, leaving and returning to the sending account or room, jumps after eviction, both Your call layouts and exact reference previews.
