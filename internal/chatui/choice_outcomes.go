@@ -119,6 +119,9 @@ func (m *Model) outcomeLines(lines []displayLine, outcomes []outcomePresentation
 			continue
 		}
 		occurrence++
+		if lines[n].Quote {
+			continue
+		}
 		var outcome outcomePresentation
 		if len(outcomes) > 0 && outcomes[0].mark.Occurrence == occurrence {
 			outcome = outcomes[0]

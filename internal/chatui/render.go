@@ -263,30 +263,22 @@ func draftLayout(wm ansi.Method, text string, folds []fold, cursor, width int) (
 	return rows, at, min(atCol, width)
 }
 
-func firstCode(text string) (string, bool) {
-	lines := strings.SplitAfter(text, "\n")
-	fence := ""
-	outcome := false
-	var code strings.Builder
-	for _, line := range lines {
-		trim := strings.TrimSpace(line)
-		if fence == "" {
-			fence = fenceMarker(trim)
-			outcome = fence != "" && markdownview.IsChoiceOutcomeFence(strings.TrimSpace(strings.TrimPrefix(trim, fence)))
+func (m *Model) messageCode(msg *Message) (string, bool) {
+	first, ok := markdownview.FirstCodeBlock(msg.Text)
+	if !ok || m.source || first.Nested || first.Text != markdownview.CommandInfo {
+		return first.Block, ok
+	}
+	for _, line := range m.body(msg, max(m.lastTextWidth, 1)).lines {
+		if line.Fence != markdownview.FenceOpen {
 			continue
 		}
-		if closesFence(trim, fence) {
-			if outcome {
-				fence = ""
-				continue
-			}
-			return code.String(), true
+		// A rendered command card copies the pinned command, like its button.
+		if !line.Nested && line.Text == markdownview.CommandInfo && line.Block != "" {
+			return line.Block, true
 		}
-		if !outcome {
-			code.WriteString(line)
-		}
+		break
 	}
-	return code.String(), fence != "" && !outcome
+	return first.Block, true
 }
 
 func firstLink(text string) string {

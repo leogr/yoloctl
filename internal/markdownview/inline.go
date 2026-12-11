@@ -399,11 +399,13 @@ func alignOrdered(lines []DisplayLine) {
 	}
 	for n := range lines {
 		li := lines[n].List
-		if li.Content == 0 {
+		if li.Content == 0 || n > 0 && lines[n-1].QuoteDepth != lines[n].QuoteDepth {
 			for _, r := range open {
 				end(r)
 			}
 			open = open[:0]
+		}
+		if li.Content == 0 {
 			continue
 		}
 		for len(open) > 0 && open[len(open)-1].indent > li.Marker {

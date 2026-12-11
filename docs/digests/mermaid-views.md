@@ -5,7 +5,7 @@ Verification: `b4a1c67f731092a5714834932418178d5483f31a` and accompanying change
 Text viewport verified on `94d5d5b4d421f6fa0248aa37749bb61f959b2e3d` and accompanying changes.
 
 [FACT] `markdownview.Parse` takes an optional non-blocking `Diagrams` lookup,
-called (in rendered mode only) with the source of each closed fence whose info
+called (in rendered mode only) with the source of each closed, unquoted fence whose info
 string is exactly `mermaid`, case-insensitive. A drawing replaces that fence's
 code rows with its rows: card-styled Code lines tagged with the fence number,
 never highlighted or re-wrapped when requested at `DiagramWidth` (the layout
@@ -13,7 +13,7 @@ width minus both card paddings). The opener keeps the fence source in `Block`
 for its copy control. A note adds one dim italic Decor row after the closer and is omitted from
 copy. A pending diagram can suppress the code rows while keeping that note
 and the opener’s original-source copy control.
-Source mode, other fences and unclosed fences never call the lookup.
+Chat uses the same opener predicate when assigning rows to diagram occurrences.
 [1](#source-1) [2](#source-2) [5](#source-5)
 
 [FACT] Drag copy of a text drawing takes its visible text. With source maps, every drawing row
@@ -97,7 +97,7 @@ image opens. **Source** or **Text** releases the tile. [15](#source-15)
 
 ## Sources
 
-1. <a id="source-1"></a> [Parse options](../../internal/markdownview/document.go#L98) — `ParseOptions.Diagrams`, `Diagram`, `DiagramWidth`, `IsMermaid`.
+1. <a id="source-1"></a> [Mermaid fence eligibility](../../internal/markdownview/document.go#L274) — `MermaidFence`, `ParseOptions.Diagrams`, `Diagram`, `DiagramWidth`.
 2. <a id="source-2"></a> [Drawing rows](../../internal/markdownview/body.go#L82) — `drawDiagram`, the fence-close branch and note row in `parseLines`.
 3. <a id="source-3"></a> [Quote mapping](../../internal/markdownview/quote.go#L117-L230) — `LineSource.Diagram`, `LineStart`, `LineEnd`.
 4. <a id="source-4"></a> [Follow drawing](../../internal/followview/mermaid.go#L22) — `drawBudget`, eligibility, attempt lifetimes, fallback timer and queue.

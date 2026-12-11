@@ -20,7 +20,6 @@ type quoteLine = markdownview.QuoteLine
 const fenceOpen = markdownview.FenceOpen
 
 var actionAt = markdownview.ActionAt
-var closesFence = markdownview.ClosesFence
 var deco = markdownview.Deco
 var displayWidth = markdownview.DisplayWidth
 var expandTabsMap = markdownview.ExpandTabsMap

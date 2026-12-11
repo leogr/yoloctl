@@ -1907,7 +1907,7 @@ func (m *Model) messageActions() []messageAction {
 	if msg.ID != "" {
 		out = append(out, messageAction{"thread", "Thread", ""})
 	}
-	if _, ok := firstCode(msg.Text); ok {
+	if _, ok := m.messageCode(msg); ok {
 		out = append(out, messageAction{"code", "Copy code", "Alt+C"})
 	}
 	for _, c := range m.messageChips(msg) {
@@ -2125,16 +2125,7 @@ func (m *Model) runAction(id string) tea.Cmd {
 		m.say(levelOK, "Copied the file id of "+target)
 		return m.opts.Copy(ids[0])
 	case "code":
-		code, ok := firstCode(msg.Text)
-		// A command card copies the command as typed, like its Copy button.
-		for _, dl := range m.body(msg, max(m.lastTextWidth, 1)).lines {
-			if dl.Fence == markdownview.FenceOpen {
-				if dl.Text == markdownview.CommandInfo && dl.Block != "" {
-					code = dl.Block
-				}
-				break
-			}
-		}
+		code, ok := m.messageCode(msg)
 		switch {
 		case !ok:
 			m.say(levelWarn, "No fenced code block in "+target)

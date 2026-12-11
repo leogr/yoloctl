@@ -179,7 +179,7 @@ func fenceLines(lines []displayLine, fences int) []int {
 		switch {
 		case lines[i].Fence == markdownview.FenceOpen:
 			open = -1
-			if markdownview.IsMermaid(lines[i].Text) && occ < fences {
+			if lines[i].MermaidFence() && occ < fences {
 				open = i
 			}
 		case lines[i].Fence == markdownview.FenceClose && open >= 0:

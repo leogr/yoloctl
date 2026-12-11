@@ -20,7 +20,7 @@ type Choices struct {
 }
 
 // ParseChoices recognizes text's quick-reply question with the same parser
-// that renders it. Anything else, including a second choices fence, one
+// that renders it. Anything else, including a second unquoted choices fence, one
 // followed by any visible block, unclosed, quoted, inside a list item, or
 // holding a line that is not a "- label", is ordinary Markdown.
 func ParseChoices(text string) (Choices, bool) {
@@ -51,7 +51,7 @@ func ParseChoices(text string) (Choices, bool) {
 		return Choices{}, false
 	}
 	for i := range lines {
-		if i != opener && lines[i].Fence == FenceOpen && lines[i].Text == ChoicesInfo {
+		if i != opener && lines[i].Fence == FenceOpen && !lines[i].Quote && lines[i].Text == ChoicesInfo {
 			return Choices{}, false
 		}
 	}

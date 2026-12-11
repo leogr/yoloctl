@@ -202,12 +202,13 @@ source/copy/Quote behavior and rendering limits remain. [43](#source-43)
 effects. The extraction preserved the existing syntax and bounds; the subset
 since adds code-span table pipes, heading levels, aligned ordered items, list
 hanging indents, rules and angle autolinks, then GitHub-aligned setext and
-closing-hash headings, rule spellings, nested quotes, TAB-indented items,
+closing-hash headings, rule spellings, Markdown blocks inside quotes, TAB-indented items,
 indented code cards and a small HTML subset (`<br>` in table cells included),
 with recorded deviations; source view applies none. [43](#source-43) [53](#source-53)
 
-[FACT] In chat and Markdown Follow a one-line ```` ```yoloctl ```` fence is a
-command card: it shows and copies the command as the palette of that window
+[FACT] In chat and Markdown Follow a closed top-level one-line ```` ```yoloctl ````
+fence is a command card. The same fence in a quote renders as code. A card
+shows and copies the command as the palette of that window
 would run it, with the space written in, and offers **Show** for a file view
 it can open. In a host TUI, `box list`, `box exec` on an ordinary running
 box, `box start`, `box stop` and `box restart` of an ordinary box, and the

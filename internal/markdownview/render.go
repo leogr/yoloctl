@@ -5,6 +5,7 @@ import (
 	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
 func Plain(s string) string {
@@ -65,4 +66,21 @@ func FenceMarker(line string) string {
 func ClosesFence(line, fence string) bool {
 	marker := FenceMarker(line)
 	return len(marker) >= len(fence) && marker[0] == fence[0] && strings.TrimSpace(line[len(marker):]) == ""
+}
+
+// FirstCodeBlock finds the first code fence for message-level Copy Code.
+// The original bytes go through the block parser, independent of source
+// view, so quote prefixes are removed without cleaning the code itself.
+func FirstCodeBlock(text string) (DisplayLine, bool) {
+	if !strings.Contains(text, "```") && !strings.Contains(text, "~~~") && !strings.Contains(text, ">") {
+		return DisplayLine{}, false
+	}
+	var sources []LineSource
+	lines := parseLines(ansi.WcWidth, text, false, spaceview.Theme{}, nil, &sources, nil, nil, nil, nil, false, true)
+	for i, line := range lines {
+		if line.Fence == FenceOpen && (line.Quote || sources[i].Fence > 0 && !IsChoiceOutcomeFence(line.Text)) {
+			return line, true
+		}
+	}
+	return DisplayLine{}, false
 }

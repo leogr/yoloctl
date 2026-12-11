@@ -33,8 +33,9 @@ same message, shows **Question already closed**. [1](#source-1)
 [FACT] A recognized outcome shows its symbol and label (`✓ Recorded` for a
 default Recorded) and a clipped link to the original question. Malformed or
 unauthorized outcomes show literal text. A valid reference to an unloaded
-question keeps an explicit jump. Outcome fences have no fence Copy action.
-Whole-message Copy retains the original Markdown. [6](#source-6)
+question keeps an explicit jump. Top-level outcome fences have no fence
+Copy action. A quoted example stays ordinary code. Whole-message Copy
+retains the original Markdown. [6](#source-6)
 [7](#source-7) [10](#source-10)
 
 [FACT] **Close** sends `choices:ack` and **Dismiss as not needed** sends

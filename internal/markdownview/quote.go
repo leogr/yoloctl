@@ -237,7 +237,12 @@ func Fenced(text string, srcs []LineSource, la, lb, s, e int) string {
 func fenced(text string, srcs []LineSource, la, lb, s, e int, q string) string {
 	if f := srcs[la].Fence; f > 0 {
 		if open := FenceLine(srcs, f, true); open >= 0 && s > srcs[open].Start {
-			q = text[srcs[open].Start:srcs[open].End] + "\n" + q
+			line := text[srcs[open].Start:srcs[open].End]
+			if s > srcs[la].Start {
+				_, content := quoteMarkers(line)
+				q = line[:len(line)-len(content)] + q
+			}
+			q = line + "\n" + q
 		}
 	}
 	if f := srcs[lb].Fence; f > 0 {
@@ -247,7 +252,9 @@ func fenced(text string, srcs []LineSource, la, lb, s, e int, q string) string {
 			q += "\n" + text[srcs[end].Start:srcs[end].End]
 		case end == open && open >= 0:
 			// The source never closes it: close with its own marker.
-			q += "\n" + FenceMarker(strings.TrimLeft(text[srcs[open].Start:srcs[open].End], " "))
+			line := text[srcs[open].Start:srcs[open].End]
+			_, content := quoteMarkers(line)
+			q += "\n" + line[:len(line)-len(content)] + FenceMarker(strings.TrimLeft(content, " "))
 		}
 	}
 	return q

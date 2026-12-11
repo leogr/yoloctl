@@ -89,7 +89,7 @@ func TestQuoteMarkers(t *testing.T) {
 	}{
 		{">x", 1, "x"}, {"> x", 1, "x"}, {">>x", 2, "x"}, {"> > x", 2, "x"}, {">  > x", 2, "x"},
 		{"   > x", 1, "x"}, {"    > x", 0, ""}, {"\t> x", 0, ""},
-		{"> - item", 1, "- item"}, {"> ```", 1, "```"}, {"> | a | b |", 1, "| a | b |"},
+		{"> - item", 1, "• item"}, {"> ```", 1, ""}, {"> | a | b |", 1, "| a | b |"},
 		{strings.Repeat(">", 8) + " deep", 8, "deep"}, {"x > y", 0, ""},
 	} {
 		mapped(t, tc.input, func(_ ansi.Method, doc Document) {

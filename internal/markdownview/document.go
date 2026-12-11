@@ -270,6 +270,11 @@ func DiagramWidth(width int) int { return max(width-2*CardPad(width), 1) }
 // IsMermaid reports whether a fence opener's info string selects Mermaid.
 func IsMermaid(info string) bool { return strings.EqualFold(strings.TrimSpace(info), "mermaid") }
 
+// MermaidFence is a fence opener eligible for diagram lookup when closed.
+func (line DisplayLine) MermaidFence() bool {
+	return line.Fence == FenceOpen && !line.Quote && IsMermaid(line.Text)
+}
+
 type Document struct {
 	Lines   []DisplayLine
 	Sources []LineSource // nil unless MapSource was requested

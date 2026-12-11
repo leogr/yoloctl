@@ -1,13 +1,15 @@
 # Tolerant Markdown rules
 
-Verification: `e1f574bdf359d6c3f63c6bb573a7f3088bd8e294` and accompanying changes.
+Verification: `e1f574bdf359d6c3f63c6bb573a7f3088bd8e294`. Quote blocks
+re-read at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
 
 [FACT] Beside an open fence, the parser carries an open comment block, an open
 indented code block and a list context. An open block owns its lines before
-anything else is recognized; otherwise the first rule that matches applies:
-comment opener, fence opener (up to 3 columns of indentation, any inside a
-list), indented code start, table, setext heading, rule, `#` heading, quote,
-list item, text. Columns expand leading TABs to the next multiple of 4.
+anything else is recognized. After recognizing explicit quote prefixes, the
+parser checks comment, fence, indented code, table, heading, rule, list item
+and text in their usual precedence. Fence openers accept up to three
+columns of indentation, or any inside a list. Columns expand leading TABs
+to the next multiple of 4.
 Source mode applies none of these rules. [1](#source-1)
 
 [FACT] Headings drop a closing run of unescaped `#` after a space or TAB
@@ -15,8 +17,12 @@ Source mode applies none of these rules. [1](#source-1)
 then 3 or more of one of `-`, `*`, `_`, optionally spaced. Under paragraph text
 a line of `=` or `-` is a setext underline: the text run becomes a level 1 or 2
 heading and the underline a hidden line, so text followed by `---` is a heading.
-Quotes accept `>` with or without a space and strip every nested level, one
-two-cell bar each, as many bars as leave the text one cell. [1](#source-1) [2](#source-2)
+Quotes accept `>` with or without a space. The block rules run within runs
+of equally quoted lines. A fence consumes only its enclosing markers so
+further `>` characters stay in its code, and ends when the quote ends.
+Tables, lists and code cards fit within the quote gutter, with one bar per
+level that fits. Original quote markers remain in source maps.
+[1](#source-1) [2](#source-2) [8](#source-8)
 
 [FACT] The list context stacks open items by source column: an item's content
 column is its marker column and width plus the 1 to 4 spaces after it, or 1 for
@@ -57,7 +63,7 @@ such as a TAB-indented line under a quote, is refused. [1](#source-1) [6](#sourc
 an unclosed `<!--` stays literal (D1); a comment opened in the middle of a line
 must close on that line (D2); `<details>` collapses nothing and its content is
 parsed like any line (D3). Still unsupported: lazy continuation of quotes or list
-paragraphs, blocks inside a quote, blocks inside a list item beyond the existing
+paragraphs, blocks inside a list item beyond the existing
 display, reference links and entities. [1](#source-1)
 
 [FACT] When an inline link opener finds no `]` followed by `(` in its suffix,
@@ -78,7 +84,8 @@ source line, including Prepend and spacing-mark cases). [6](#source-6)
 2. <a id="source-2"></a> [inline.go](../../internal/markdownview/inline.go#L38) — `InlineMarkdownMap`: escapes (`#`, `<` added).
 3. <a id="source-3"></a> [blocks.go](../../internal/markdownview/blocks.go#L1) — `indentCols`, `listMarker`, `listContext`.
 4. <a id="source-4"></a> [html_inline.go](../../internal/markdownview/html_inline.go#L1) — `stripTags`, `scanTags`, `tagAt`, `styleTags`.
-5. <a id="source-5"></a> [table cells](../../internal/markdownview/body.go#L1367) — `tableLines`, `tableCell`, `segments`, `cellBreaks`, `fitTableColumns`; table_compact.go `rowClipped`, `compactRecord`; table_fallback.go `labelledTable`; `TestTableCellLineBreakInLinkLabel`, verified at `61397bf` and accompanying changes.
+5. <a id="source-5"></a> [Table cells](../../internal/markdownview/body.go#L1480) — `tableLines`, `tableCell`, `segments`, `cellBreaks`, `fitTableColumns`; table_compact.go `rowClipped`, `compactRecord`; table_fallback.go `labelledTable`; `TestTableCellLineBreakInLinkLabel`, verified at `61397bf` and accompanying changes.
 6. <a id="source-6"></a> [tolerant_test.go](../../internal/markdownview/tolerant_test.go#L1) — rule, corpus, mapping and fuzz tests; chatui `TestSetextHeadingInChat`, `TestRuleInChat`, markdown_parity_test.go.
 
-7. <a id="source-7"></a> [Indented code blank runs](../../internal/markdownview/body.go#L290) — `parseLines` and `TestIndentedCodeBlankRuns`, verified at `4624036` and accompanying changes.
+7. <a id="source-7"></a> [Indented code blank runs](../../internal/markdownview/body.go#L320) — `codeContinues` and `TestIndentedCodeBlankRuns`, verified at `4624036` and accompanying changes.
+8. <a id="source-8"></a> [Quoted block checks](../../internal/markdownview/quote_blocks_test.go#L10) — table and list gutters, fence boundaries, source view and command admission.

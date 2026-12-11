@@ -6,7 +6,7 @@ Verification: `7902b51f738497843021b1df3223424229044350` for the parser. Direct 
 fence (at most three spaces of indentation, outside list items and quotes) is
 a quick-reply question. The fence's first nonblank line is the prompt; each
 further nonblank line must be `- label`. Text before the fence, as the parser's
-plain text holds it (CRLF included), is its context. A second `choices` fence,
+plain text holds it (CRLF included), is its context. A second unquoted `choices` fence,
 any visible block after it (a rule counts; a hidden comment does not), an
 unclosed one, or any other line inside it leaves the message ordinary Markdown.
 Recognition uses the same parser that renders the message; it runs once per
@@ -15,10 +15,10 @@ holds) and not at all for text without the word `choices`. Messages with images 
 [2](#source-2) [5](#source-5)
 
 [FACT] Each valid `choices:<type>` outcome can close its own earlier question.
-Outcomes may precede the final question. Only a second question opener defeats
-uniqueness. An outcome after the question leaves the question as ordinary
+Outcomes may precede the final question. Quoted examples stay code and
+leave a final top-level question eligible. An outcome after the question leaves the question as ordinary
 Markdown. See [closing a question](chat-your-call-closing.md).
-[1](#source-1) [10](#source-10) [11](#source-11)
+[1](#source-1) [10](#source-10) [11](#source-11) [14](#source-14)
 
 [FACT] The transcript shows the context, then the full prompt wrapped to
 the text width. One chip per label and `Write a reply` follow the prompt.
@@ -84,3 +84,4 @@ The chat feature installs AIRC's own skill. [7](#source-7) [11](#source-11)
 12. <a id="source-12"></a> [Answered choices](../../internal/chatui/choice_answered_test.go#L12) — rendered faces and cells, reply after an answer, live and replayed replies, leaving and returning to the sending account or room, jumps after eviction, both Your call layouts and exact reference previews.
 
 13. <a id="source-13"></a> [Long question regressions](../../internal/chatui/choices_wrap_test.go#L28) — narrow and wide transcript prompts, wrapped actions, original Markdown copy and closed questions.
+14. <a id="source-14"></a> [Quoted examples](../../internal/chatui/quote_markdown_test.go#L60) — real choice buttons and outcomes alongside quoted examples.

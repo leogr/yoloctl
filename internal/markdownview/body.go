@@ -33,7 +33,7 @@ type DisplayLine struct {
 	Decor      bool // a fence frame or table rule: shown, never copied
 	Code       bool // fenced code: hard-wrapped inside its block's card
 	Fence      FenceFrame
-	// Nested is set on a fence opener inside a list item.
+	// Nested is set on a fence opener inside a list item or quote.
 	Nested bool
 	// Command marks a command card's added rows (the command as typed and
 	// its chip): decoration that wraps at the width instead of being cut,
@@ -207,14 +207,34 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 	if len(preserveControls) == 0 || !preserveControls[0] {
 		text = Plain(text)
 	}
-	lines := strings.Split(text, "\n")
+	rawLines := strings.Split(text, "\n")
+	lines := rawLines
+	var quoteDepths []int
+	if !source && strings.Contains(text, ">") {
+		lines = make([]string, len(rawLines))
+		quoteDepths = make([]int, len(rawLines))
+		for i, line := range rawLines {
+			quoteDepths[i], lines[i] = quoteMarkers(line)
+		}
+	}
+	depthAt := func(i int) int {
+		if quoteDepths == nil {
+			return 0
+		}
+		return quoteDepths[i]
+	}
 	opener := -1 // the open fence's display line
+	fenceDepth := 0
 	var block strings.Builder
 	var lang *syntax // the open fence's highlighter, nil for plain
 	var hl hlState
 	at := 0      // the source offset of lines[idx]
 	literal := 0 // lines of a rejected table: shown as text, never re-detected
-	var lists listContext
+	var rootLists, quoteLists listContext
+	// Lookahead for a table, heading or list stays in the current run of
+	// explicitly marked lines at the same depth. An open fence has its own
+	// depth and can treat further quote markers as literal code.
+	scopeEnd := 0
 	// Comment blocks (C1): closer[k] is the first line at or after k that
 	// holds "-->", from one backward pass, so no opener searches the rest of
 	// the message; commentEnd is the open block's closing line.
@@ -226,7 +246,14 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 			closer[k] = k
 		}
 	}
-	commentStart, commentEnd := -1, -1
+	commentStart, commentEnd, commentDepth := -1, -1, 0
+	commentAt := func(k int) int {
+		end := commentBlockEnd(lines, closer, k)
+		if depthAt(k) > 0 && end >= scopeEnd {
+			return -1
+		}
+		return end
+	}
 	// setext[k] is the heading level of paragraph line k when its run ends
 	// in an underline, -1 for line k being that underline, 0 when decided
 	// otherwise; a missing key is not decided yet.
@@ -234,8 +261,8 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 	noTable := 0 // lines before it are known not to start a table
 	paragraphLine := func(k int) bool {
 		l := lines[k]
-		if strings.TrimSpace(l) == "" || FenceMarker(strings.TrimLeft(l, " ")) != "" || thematicBreak(l) || atxHeading(l) || commentBlockEnd(lines, closer, k) >= 0 ||
-			quoteDepth(l) > 0 || setextUnderline(l) > 0 {
+		if strings.TrimSpace(l) == "" || FenceMarker(strings.TrimLeft(l, " ")) != "" || thematicBreak(l) || atxHeading(l) || commentAt(k) >= 0 ||
+			setextUnderline(l) > 0 {
 			return false
 		}
 		if _, _, item := listMarker(l); item {
@@ -249,7 +276,7 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 		}
 		// A rejected table's lines are text: scan them once, as the main
 		// loop does.
-		table, n := tableLines(wm, lines[k:], theme, decorate, links, images, markFormat)
+		table, n := tableLines(wm, lines[k:scopeEnd], theme, decorate, links, images, markFormat)
 		if table == nil && n > 0 {
 			noTable = k + n
 		}
@@ -259,11 +286,11 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 	// run ends in an underline, all its lines are that heading.
 	decideSetext := func(k int) {
 		j := k + 1
-		for j < len(lines) && paragraphLine(j) {
+		for j < scopeEnd && paragraphLine(j) {
 			j++
 		}
 		level := 0
-		if j < len(lines) {
+		if j < scopeEnd {
 			level = setextUnderline(lines[j])
 		}
 		for r := k; r < j; r++ {
@@ -276,11 +303,11 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 	// An open indented code block (C2): its opener display line and the
 	// code it copies; prevText is whether the previous line was paragraph or
 	// quote text, which a code block cannot start under.
-	codeOpener, prevText := -1, false
+	codeOpener, codeDepth, prevText := -1, 0, false
 	var code strings.Builder
 	closeCode := func(end int) {
 		out[codeOpener].Block = strings.TrimSuffix(code.String(), "\n")
-		closer := DisplayLine{Decor: true, Fence: FenceClose, Pieces: []Piece{{Style: spaceview.Style{FG: theme.Dim, BG: CodeCard(theme)}}}}
+		closer := DisplayLine{Decor: true, Fence: FenceClose, Quote: codeDepth > 0, QuoteDepth: codeDepth, Pieces: []Piece{{Style: spaceview.Style{FG: theme.Dim, BG: CodeCard(theme)}}}}
 		out = append(out, closer)
 		if srcs != nil {
 			*srcs = append(*srcs, LineSource{Start: end, End: end})
@@ -294,7 +321,7 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 		if k < codeBlankEnd {
 			return true
 		}
-		for codeBlankEnd = k + 1; codeBlankEnd < len(lines); codeBlankEnd++ {
+		for codeBlankEnd = k + 1; codeBlankEnd < scopeEnd; codeBlankEnd++ {
 			if strings.TrimSpace(lines[codeBlankEnd]) != "" {
 				col, _ := indentCols(lines[codeBlankEnd])
 				return col >= 4
@@ -302,8 +329,44 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 		}
 		return false
 	}
-	for idx := 0; idx < len(lines); at, idx = at+len(lines[idx])+1, idx+1 {
+	for idx := 0; idx < len(lines); at, idx = at+len(rawLines[idx])+1, idx+1 {
+		raw, depth := rawLines[idx], depthAt(idx)
+		if idx == scopeEnd {
+			scopeEnd = idx + 1
+			for scopeEnd < len(lines) && depthAt(scopeEnd) == depth {
+				scopeEnd++
+			}
+			quoteLists.open = quoteLists.open[:0]
+			if depth > 0 {
+				prevText = false
+			}
+		}
 		line := lines[idx]
+		if depth > 0 && (fence == "" || fenceDepth > 0) && (idx > commentEnd || commentDepth > 0) {
+			rootLists.other(raw)
+		}
+		if fence != "" {
+			if depth < fenceDepth {
+				// The quote ended before a closing marker.
+				out[opener].Block = block.String()
+				fence = ""
+			} else if fenceDepth == 0 {
+				depth, line = 0, raw
+			} else if depth > fenceDepth {
+				depth, line = quoteMarkersUpTo(raw, fenceDepth)
+			}
+		}
+		if idx <= commentEnd && commentDepth == 0 {
+			depth, line = 0, raw
+		}
+		content, cut := line, len(raw)-len(line)
+		lists := &rootLists
+		if depth > 0 {
+			lists = &quoteLists
+		}
+		if codeOpener >= 0 && depth != codeDepth {
+			closeCode(at - 1)
+		}
 		textAbove := prevText
 		prevText = false
 		col, _ := indentCols(line)
@@ -316,51 +379,63 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 				closeCode(at - 1)
 			}
 			if codeOpener < 0 {
-				if end := commentBlockEnd(lines, closer, idx); end >= 0 {
-					commentStart, commentEnd = idx, end
+				if end := commentAt(idx); end >= 0 {
+					commentStart, commentEnd, commentDepth = idx, end, depth
 				}
 			}
 		}
 		if !source && idx <= commentEnd {
 			// An open comment owns its lines: hidden, and the text after
 			// "-->" on its last line is shown literally.
-			out = append(out, commentLine(wm, lines[idx], idx == commentStart, idx == commentEnd, at, theme, srcs))
+			dl := commentLine(wm, line, idx == commentStart, idx == commentEnd, at+cut, theme, srcs)
+			dl.Quote, dl.QuoteDepth = depth > 0, depth
+			includeQuotePrefix(srcs, at, cut)
+			out = append(out, dl)
 			continue
 		}
 		if !source && fence == "" {
 			if codeOpener < 0 && !blank && col >= 4 && !lists.active() && !textAbove {
 				// A code block starts: a card like a fence without a language.
-				codeOpener = len(out)
+				codeOpener, codeDepth = len(out), depth
 				code.Reset()
-				out = append(out, DisplayLine{Decor: true, Fence: FenceOpen, Pieces: []Piece{{Style: spaceview.Style{FG: theme.Dim, BG: CodeCard(theme)}}}})
+				out = append(out, DisplayLine{Decor: true, Fence: FenceOpen, Quote: depth > 0, QuoteDepth: depth, Pieces: []Piece{{Style: spaceview.Style{FG: theme.Dim, BG: CodeCard(theme)}}}})
 				if srcs != nil {
 					*srcs = append(*srcs, LineSource{Start: at, End: at})
 				}
 			}
 			if codeOpener >= 0 {
-				out = append(out, indentedCodeLine(wm, line, at, theme, srcs))
-				code.WriteString(out[len(out)-1].Text + "\n")
+				dl := indentedCodeLine(wm, line, at+cut, theme, srcs)
+				dl.Quote, dl.QuoteDepth = depth > 0, depth
+				includeQuotePrefix(srcs, at, cut)
+				out = append(out, dl)
+				code.WriteString(dl.Text + "\n")
 				continue
 			}
 		}
 		tableLimit := false
 		// A fence opener always wins over a table, even with pipes in it.
 		if !source && fence == "" && idx >= literal && FenceMarker(strings.TrimLeft(line, " ")) == "" {
-			table, n := tableLines(wm, lines[idx:], theme, decorate, links, images, markFormat)
+			table, n := tableLines(wm, lines[idx:scopeEnd], theme, decorate, links, images, markFormat)
 			if table != nil {
 				// A blank or whitespace-only neighbour already separates the
 				// table; the message's own edges need nothing.
 				table[0].Table.SpaceBefore = idx > 0 && strings.TrimSpace(lines[idx-1]) != ""
 				table[0].Table.SpaceAfter = idx+n < len(lines) && strings.TrimSpace(lines[idx+n]) != ""
+				for k := range table {
+					table[k].Quote, table[k].QuoteDepth = depth > 0, depth
+				}
 				out = append(out, table...)
-				if srcs != nil {
-					// A table's display lines are its source lines, rebuilt:
-					// header, rule (the delimiter row), then each row.
-					for k := range n {
-						*srcs = append(*srcs, LineSource{Start: at, End: at + len(lines[idx+k])})
-						if k < n-1 {
-							at += len(lines[idx+k]) + 1
-						}
+				// A table's display lines are its source lines, rebuilt:
+				// header, rule (the delimiter row), then each row.
+				for k := range n {
+					if srcs != nil {
+						*srcs = append(*srcs, LineSource{Start: at, End: at + len(rawLines[idx+k])})
+					}
+					if k < n-1 {
+						at += len(rawLines[idx+k]) + 1
+					}
+					if depth > 0 && k > 0 {
+						rootLists.other(rawLines[idx+k])
 					}
 				}
 				idx += n - 1
@@ -371,8 +446,8 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 		}
 		st := spaceview.Style{FG: theme.Text}
 		trim := strings.TrimLeft(line, " ")
-		dl := DisplayLine{TableLimit: tableLimit}
-		ls := LineSource{Start: at, End: at + len(line)}
+		dl := DisplayLine{TableLimit: tableLimit, Quote: depth > 0, QuoteDepth: depth}
+		ls := LineSource{Start: at, End: at + len(raw)}
 		var lead *SourceMap // line → lines[idx], when mapping
 		if srcs != nil {
 			lead = &SourceMap{Hi: len(line)}
@@ -383,9 +458,9 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 				var note string
 				var card *CommandCard
 				if fence == "" {
-					fence, fences = marker, fences+1
+					fence, fences, fenceDepth = marker, fences+1, depth
 					dl.Text, dl.Fence = strings.TrimSpace(strings.TrimPrefix(trim, marker)), FenceOpen
-					dl.Nested = lists.active()
+					dl.Nested = dl.Quote || lists.active()
 					opener, openerAt = len(out), at
 					block.Reset()
 					lang, hl = syntaxFor(dl.Text), hlState{}
@@ -394,7 +469,7 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 					out[opener].Block = block.String()
 					// The card belongs to this fence only when its line is the one
 					// decided on the original text.
-					if c, ok := cards[openerAt]; ok && out[opener].Text == CommandInfo && fenceLine(out[opener].Block) == c.fence {
+					if c, ok := cards[openerAt]; ok && !out[opener].Nested && out[opener].Text == CommandInfo && fenceLine(out[opener].Block) == c.fence {
 						card = &c
 						written, _ := singleLine(out[opener].Block)
 						out[opener].Block = c.Line // Copy copies the command as typed
@@ -402,7 +477,7 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 							c.Line = "" // the card already shows it
 						}
 					}
-					if diagrams != nil && IsMermaid(out[opener].Text) {
+					if diagrams != nil && out[opener].MermaidFence() {
 						if d, ok := diagrams(out[opener].Block); ok {
 							note = d.Note
 							if d.Pending {
@@ -477,16 +552,15 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 			case atxHeading(line):
 				prose = true
 				if n := len(trim) - len(strings.TrimLeft(trim, "#")); n <= 6 && strings.HasPrefix(trim[n:], " ") {
-					content := strings.TrimLeft(trim[n:], " ")
-					from := len(lines[idx]) - len(content)
-					line, st.FG, st.Bold = withoutClosingHashes(content), HeadingColor(theme, n), true
-					lead.Add(line, lines[idx], from, from+len(line))
+					heading := strings.TrimLeft(trim[n:], " ")
+					line, st.FG, st.Bold = withoutClosingHashes(heading), HeadingColor(theme, n), true
+					from := len(content) - len(heading)
+					lead.Add(line, content, from, from+len(line))
 				}
-			case quoteDepth(line) > 0:
-				dl.QuoteDepth, line = quoteMarkers(line)
-				st.FG, prose, dl.Quote = theme.Dim, true, true
-				prevText = true
 			default:
+				if dl.Quote {
+					st.FG = theme.Dim
+				}
 				line, dl.List, lead = tolerantListItem(line, lead, lists.active())
 				prose = true
 				if dl.List.Content == 0 && !lists.active() && strings.TrimSpace(lines[idx]) != "" {
@@ -504,7 +578,7 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 							if setext[idx+1] == -1 {
 								// A whole-line end of the heading's last line takes
 								// its underline too.
-								lead.Hi = len(lines[idx]) + 1 + len(lines[idx+1])
+								lead.Hi = len(lines[idx]) + 1 + len(rawLines[idx+1])
 							}
 							lead.Add(line, lines[idx], from, from+len(line))
 						}
@@ -518,7 +592,7 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 		}
 		if lead != nil && len(lead.At) == 0 {
 			// line is what remains of lines[idx] after a marker the view drops.
-			lead.Add(line, lines[idx], len(lines[idx])-len(line), len(lines[idx]))
+			lead.Add(line, content, len(content)-len(line), len(content))
 		}
 		var tabs, inline *SourceMap
 		if srcs != nil {
@@ -576,7 +650,8 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 			if inline != nil {
 				m = inline.Then(m)
 			}
-			ls.Src = m.Shift(at)
+			ls.Src = m.Shift(at + cut)
+			ls.Src.Lo = at
 		}
 		parts, partSrcs := splitAtBreaks(dl, ls, breaks, srcs != nil)
 		out = append(out, parts...)
@@ -632,6 +707,11 @@ func tolerantListItem(line string, lead *SourceMap, inList bool) (string, ListIt
 // level's '>' allowed after up to 3 more spaces. It returns the number of
 // levels (0 when line is no quote) and the text after them.
 func quoteMarkers(line string) (int, string) {
+	return quoteMarkersUpTo(line, 0)
+}
+
+// A limit greater than zero keeps any further markers in the content.
+func quoteMarkersUpTo(line string, limit int) (int, string) {
 	col, i := 0, 0
 	for ; i < len(line) && (line[i] == ' ' || line[i] == '\t'); i++ {
 		if line[i] == '\t' {
@@ -650,6 +730,9 @@ func quoteMarkers(line string) (int, string) {
 		if i < len(line) && line[i] == ' ' {
 			i++
 		}
+		if depth == limit {
+			break
+		}
 		next := i
 		for next < len(line) && next-i < 3 && line[next] == ' ' {
 			next++
@@ -661,9 +744,14 @@ func quoteMarkers(line string) (int, string) {
 	return depth, line[i:]
 }
 
-func quoteDepth(line string) int {
-	depth, _ := quoteMarkers(line)
-	return depth
+func includeQuotePrefix(srcs *[]LineSource, at, cut int) {
+	if srcs != nil && cut > 0 {
+		ls := &(*srcs)[len(*srcs)-1]
+		ls.Start = at
+		if ls.Src != nil {
+			ls.Src.Lo = at
+		}
+	}
 }
 
 // tableCell renders one table cell's text: inline Markdown and the inline
@@ -1050,7 +1138,7 @@ func bodyRows(wm ansi.Method, lines []DisplayLine, width int, theme spaceview.Th
 		rowLimit = int(^uint(0) >> 1)
 	}
 	var rows []BodyRow
-	cards, pad := CodeCards(wm, lines, width), CardPad(width)
+	cards := CodeCards(wm, lines, width)
 	tableIndex := -1
 	var fitted [][]BodyRow // the current table's rows, nil when it renders as text
 	var rowRule []Run      // shared decorative divider between logical body rows
@@ -1065,9 +1153,25 @@ func bodyRows(wm ansi.Method, lines []DisplayLine, width int, theme spaceview.Th
 		if dl.Hidden {
 			continue
 		}
+		gutter := quoteColumns(dl, width)
+		contentWidth := width - gutter
+		var bar Run
+		if gutter > 0 {
+			text := strings.Repeat("│ ", gutter/2)
+			if gutter == 1 {
+				text = "│"
+			}
+			bar = Deco(text, spaceview.Style{FG: theme.Frame})
+		}
+		appendRow := func(row BodyRow) {
+			if gutter > 0 {
+				row.Runs = append([]Run{bar}, row.Runs...)
+			}
+			rows = append(rows, row)
+		}
 		tbl := dl.Table
 		if dl.TableLimit {
-			rows = append(rows, tableNotice(wm, n, width, theme, "Table over the display limit; showing its text."))
+			appendRow(tableNotice(wm, n, contentWidth, theme, "Table over the display limit; showing its text."))
 			if len(rows) >= rowLimit {
 				return limit(n, 0)
 			}
@@ -1075,7 +1179,7 @@ func bodyRows(wm ansi.Method, lines []DisplayLine, width int, theme spaceview.Th
 		if tbl != nil && (n == 0 || lines[n-1].Table != tbl) {
 			tableIndex++
 			if tbl.SpaceBefore {
-				rows = append(rows, BodyRow{Line: n, Decor: true})
+				appendRow(BodyRow{Line: n, Decor: true})
 				if len(rows) >= rowLimit {
 					return limit(n, 0)
 				}
@@ -1086,14 +1190,14 @@ func bodyRows(wm ansi.Method, lines []DisplayLine, width int, theme spaceview.Th
 			}
 			var reason TableFitReason
 			var denied []TableRowID
-			fitted, reason, denied = fitTableInView(wm, lines[n:], n, tableIndex, width, rowLimit-len(rows)-after, theme, options)
+			fitted, reason, denied = fitTableInView(wm, lines[n:], n, tableIndex, contentWidth, rowLimit-len(rows)-after, theme, options)
 			*refused = append(*refused, denied...)
 
 			first = n
 			if reason != TableFits && reason != TableLaidOut {
-				fitted = labelledTable(wm, lines[n:], n, width, rowLimit-len(rows)-after, theme, reason)
+				fitted = labelledTable(wm, lines[n:], n, contentWidth, rowLimit-len(rows)-after, theme, reason)
 				if fitted == nil {
-					rows = append(rows, tableNotice(wm, n, width, theme, "Table over the display limit; showing its text."))
+					appendRow(tableNotice(wm, n, contentWidth, theme, "Table over the display limit; showing its text."))
 					if len(rows) >= rowLimit {
 						return limit(n, 0)
 					}
@@ -1108,27 +1212,30 @@ func bodyRows(wm ansi.Method, lines []DisplayLine, width int, theme spaceview.Th
 						rule += run.Text
 					}
 				}
-				rowRule = TableRowRule(wm, rule, width, theme)
+				rowRule = TableRowRule(wm, rule, contentWidth, theme)
 			}
 		}
 		if tbl != nil && rowRule != nil && n > first+2 && dl.Cells != nil {
-			rows = append(rows, BodyRow{Line: n, Decor: true, Runs: rowRule})
+			appendRow(BodyRow{Line: n, Decor: true, Runs: rowRule})
 			if len(rows) >= rowLimit {
 				return limit(n, 0)
 			}
 		}
 		var prefix, suffix []Run
-		textWidth := width
+		textWidth := contentWidth
 		if cards[n] > 0 {
 			// Every row of a fenced block, frames included, fills its card.
 			bg := spaceview.Style{BG: CodeCard(theme)}
+			pad := CardPad(contentWidth)
 			textWidth = max(cards[n]-2*pad, 1)
 			prefix = []Run{Deco(strings.Repeat(" ", pad), bg)}
 			suffix = []Run{Deco("", bg)}
 		}
 		switch {
 		case tbl != nil && fitted != nil:
-			rows = append(rows, fitted[n-first]...)
+			for _, row := range fitted[n-first] {
+				appendRow(row)
+			}
 		case dl.Command || dl.Fence == FenceNone && dl.Decor && dl.DiagramID != "":
 			// Wrapped, never cut; not copyable text; the chip keeps its action.
 			for _, r := range WrapRanges(wm, dl.Text, textWidth, true) {
@@ -1138,7 +1245,7 @@ func bodyRows(wm ansi.Method, lines []DisplayLine, width int, theme spaceview.Th
 						runs = append(runs, Run{Text: dl.Text[s:e], Style: p.Style, Act: p.Act})
 					}
 				}
-				rows = append(rows, BodyRow{Line: n, Runs: PadCard(wm, append(runs, suffix...), cards[n]), Decor: true})
+				appendRow(BodyRow{Line: n, Runs: PadCard(wm, append(runs, suffix...), cards[n]), Decor: true})
 				if len(rows) >= rowLimit {
 					return limit(n, 0)
 				}
@@ -1156,18 +1263,11 @@ func bodyRows(wm ansi.Method, lines []DisplayLine, width int, theme spaceview.Th
 				runs = append(CloneRuns(prefix), button...)
 			}
 			runs = append(runs, suffix...)
-			rows = append(rows, BodyRow{Line: n, Runs: PadCard(wm, runs, cards[n]), Decor: true})
+			appendRow(BodyRow{Line: n, Runs: PadCard(wm, runs, cards[n]), Decor: true})
 			if len(rows) >= rowLimit {
 				return limit(n, 0)
 			}
 		default:
-			if dl.Quote {
-				// One bar per level, each two cells; at least one is drawn and
-				// the text keeps a cell: deeper levels than fit are not drawn.
-				bars := max(min(dl.QuoteDepth, (width-1)/2), 1)
-				prefix = []Run{Deco(strings.Repeat("│ ", bars), spaceview.Style{FG: theme.Frame})}
-				textWidth = max(width-2*bars, 1)
-			}
 			ranges, pad, hang, ok := listRanges(wm, dl, textWidth)
 			if !ok {
 				ranges = WrapRanges(wm, dl.Text, textWidth, !dl.Code)
@@ -1194,20 +1294,32 @@ func bodyRows(wm ansi.Method, lines []DisplayLine, width int, theme spaceview.Th
 					}
 				}
 				runs = PadCard(wm, append(runs, suffix...), cards[n])
-				rows = append(rows, BodyRow{Line: n, Start: r[0], End: r[1], Runs: runs})
+				appendRow(BodyRow{Line: n, Start: r[0], End: r[1], Runs: runs})
 				if len(rows) >= rowLimit {
 					return limit(n, r[1])
 				}
 			}
 		}
 		if tbl != nil && tbl.SpaceAfter && (n+1 == len(lines) || lines[n+1].Table != tbl) {
-			rows = append(rows, BodyRow{Line: n + 1, Decor: true})
+			appendRow(BodyRow{Line: n + 1, Decor: true})
 			if len(rows) >= rowLimit {
 				return limit(n+1, 0)
 			}
 		}
 	}
 	return rows
+}
+
+// Quote bars leave at least one cell for content. At width two the single
+// bar gives up its following space.
+func quoteColumns(line DisplayLine, width int) int {
+	if !line.Quote {
+		return 0
+	}
+	if width == 2 {
+		return 1
+	}
+	return 2 * min(max(line.QuoteDepth, 1), max(width-1, 0)/2)
 }
 
 // listMinText is the narrowest text column a list item keeps beside its
@@ -1222,7 +1334,7 @@ const listMinText = 8
 // than listMinText.
 func listRanges(wm ansi.Method, dl DisplayLine, textWidth int) (ranges [][2]int, pad, hang int, ok bool) {
 	li := dl.List
-	if li.Content == 0 || li.Content > len(dl.Text) || dl.Code || dl.Quote {
+	if li.Content == 0 || li.Content > len(dl.Text) || dl.Code {
 		return nil, 0, 0, false
 	}
 	hang = li.Pad + wm.StringWidth(dl.Text[:li.Content])
@@ -1242,12 +1354,13 @@ func listRanges(wm ansi.Method, dl DisplayLine, textWidth int) (ranges [][2]int,
 // within width. Other lines get 0.
 func CodeCards(wm ansi.Method, lines []DisplayLine, width int) []int {
 	cards := make([]int, len(lines))
-	pad := CardPad(width)
 	for n := 0; n < len(lines); {
 		if lines[n].Fence != FenceOpen {
 			n++
 			continue
 		}
+		contentWidth := width - quoteColumns(lines[n], width)
+		pad := CardPad(contentWidth)
 		end, inner := n+1, wm.StringWidth(lines[n].Text)
 		if lines[n].Block != "" {
 			inner += CopyGap(lines[n].Text) + wm.StringWidth(CopyLabel)
@@ -1260,7 +1373,7 @@ func CodeCards(wm ansi.Method, lines []DisplayLine, width int) []int {
 			end++
 		}
 		for k := n; k < end; k++ {
-			cards[k] = min(inner+2*pad, width)
+			cards[k] = min(inner+2*pad, contentWidth)
 		}
 		n = end
 	}
