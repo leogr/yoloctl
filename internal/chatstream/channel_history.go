@@ -10,6 +10,9 @@ import (
 	"github.com/leogr/yoloctl/internal/managedchat"
 )
 
+// ErrHistoryCursorLost reports that a page's exclusive anchor has expired.
+var ErrHistoryCursorLost = errors.New("the message this page continues from is no longer retained")
+
 type channelHistory struct {
 	HistoryRequest
 	latest bool
@@ -278,7 +281,7 @@ func (d *channelDriver) historyRecord(r record) (bool, error) {
 				return true, nil
 			default:
 				// An edge page's anchor is gone: nothing is known of either side.
-				d.finishHistory(false, errors.New("the message this page continues from is no longer retained"))
+				d.finishHistory(false, ErrHistoryCursorLost)
 				return true, nil
 			}
 		}

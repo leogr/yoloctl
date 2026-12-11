@@ -353,7 +353,7 @@ func TestCopyReference(t *testing.T) {
 // A deleted channel's kept history still navigates without joining.
 func TestReferencesReachOtherOpenChannels(t *testing.T) {
 	m, sends, actions := channelModel(t)
-	m.opts.LoadOlder = func(HistoryRequest) tea.Cmd { t.Fatal("a reference requested history"); return nil }
+	m.opts.LoadWindow = func(HistoryRequest) tea.Cmd { t.Fatal("a reference requested history"); return nil }
 	m.Update(IncomingMsg{Message: Message{ID: refTarget, Channel: "#space", Nick: "x", Text: "space message"}})
 	alt(m, '2')
 	m.Update(IncomingMsg{Message: Message{ID: refMissing, Channel: "#build", Nick: "x", Text: "build message"}})

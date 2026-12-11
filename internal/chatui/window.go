@@ -2,10 +2,13 @@ package chatui
 
 import (
 	"crypto/rand"
+	"errors"
+	"fmt"
 	"maps"
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leogr/yoloctl/internal/chatstream"
 )
 
 // WindowPageMsg completes one window page request: the whole page, as its
@@ -34,8 +37,9 @@ type window struct {
 }
 
 type windowEdge struct {
-	id, cursor string
-	after      bool
+	id, cursor, liveTail string
+	after                bool
+	wait                 uint64
 }
 
 // onLive runs f on the live list, also when a window shows in its place.
@@ -64,11 +68,15 @@ func (v *channelView) liveMessages() []Message {
 
 // edgeID is the ordered message nearest the list's bottom or top edge.
 func (m *Model) edgeID(after bool) string {
-	for i := range m.messages {
+	return historyEdgeID(m.messages, after)
+}
+
+func historyEdgeID(rows []Message, after bool) string {
+	for i := range rows {
 		if after {
-			i = len(m.messages) - 1 - i
+			i = len(rows) - 1 - i
 		}
-		if row := m.messages[i]; row.ID != "" && !row.awaitingOrder {
+		if row := rows[i]; orderedHistoryRow(row) {
 			return row.ID
 		}
 	}
@@ -117,8 +125,9 @@ func (m *Model) showWindow(page []Message) {
 		m.win = &window{live: live}
 	} else {
 		replaced = m.messages
+		m.cancelWindowEdge()
 	}
-	m.win.edge, m.win.start, m.win.end = nil, false, false
+	m.win.start, m.win.end = false, false
 	m.messageList = messageList{messages: slices.Clone(page), selected: -1}
 	for _, msg := range page {
 		m.observeAnswer(msg)
@@ -195,6 +204,7 @@ func (m *Model) closeWindow() []Message {
 	if m.win == nil {
 		return nil
 	}
+	m.cancelWindowEdge()
 	gone := m.messages
 	m.messageList, m.win = m.win.live, nil
 	m.lastTranscript, m.lastRows = nil, 0
@@ -241,23 +251,41 @@ func liveJoin(page []Message, live *messageList) (s, p int, ok bool) {
 }
 
 // listFits reports whether a and b together fit one view's display bounds.
-func listFits(a, b []Message) bool {
-	n, bytes, lines := len(a)+len(b), 0, 0
+func (m *Model) listFits(a, b []Message) bool {
+	n, bytes, lines := 0, 0, 0
 	for _, list := range [][]Message{a, b} {
 		for _, msg := range list {
+			if countsTowardHistoryLimit(msg) {
+				n++
+			}
 			bytes += len(msg.Text)
 			lines += logicalLines(msg.Text)
 		}
 	}
-	return n <= maxMessages && bytes <= maxHistoryBytes && lines <= maxLogicalLines
+	return n <= m.historyCount() && bytes <= maxHistoryBytes && lines <= maxLogicalLines
+}
+
+func orderedHistoryRow(msg Message) bool {
+	return msg.ID != "" && !msg.awaitingOrder
+}
+
+func countsTowardHistoryLimit(msg Message) bool {
+	return orderedHistoryRow(msg) || msg.Delivery == Rejected
+}
+
+func (m *Model) historyCount() int {
+	if m.opts.HistoryWindowMessages > 0 {
+		return m.opts.HistoryWindowMessages
+	}
+	return maxMessages
 }
 
 // mergeable reports the rows of page to put in front of live: only when
 // every live row is newer (page meets the live list at its first row) and
 // all of them fit, so nothing the page shows is lost.
-func mergeable(page []Message, live *messageList) ([]Message, bool) {
+func (m *Model) mergeable(page []Message, live *messageList) ([]Message, bool) {
 	s, p, ok := liveJoin(page, live)
-	if !ok || p != 0 || !listFits(page[:s], live.messages) {
+	if !ok || p != 0 || !m.listFits(page[:s], live.messages) {
 		return nil, false
 	}
 	return page[:s], true
@@ -356,14 +384,18 @@ func (m *Model) mergeWindow() bool {
 	if w == nil {
 		return false
 	}
-	rows, ok := mergeable(m.messages, &w.live)
+	rows, ok := m.mergeable(m.messages, &w.live)
 	if !ok {
 		return false
 	}
 	at := m.here()
+	start := w.start
 	rows = slices.Clone(rows)
 	gone := m.closeWindow()
 	m.prependLive(rows)
+	if start || len(rows) != 0 {
+		m.historyEnd = start
+	}
 	m.carryRows(gone, m.messages)
 	m.release(gone) // only what the merged list does not hold
 	m.placeAt(at)
@@ -395,11 +427,90 @@ func (m *Model) switchAtShared() bool {
 	return true
 }
 
+func (m *Model) historyScrollTop() int {
+	if m.follow {
+		return max(m.lastRows-m.lastBodyHeight, 0)
+	}
+	return m.scroll
+}
+
+// crossedHistoryGap finds the first separator a gesture would cross.
+func (m *Model) crossedHistoryGap(from int, after bool) int {
+	lo, hi := min(from, m.scroll), min(max(from, m.scroll), len(m.lastTranscript)-1)
+	if lo >= hi {
+		return -1
+	}
+	for i := lo; i <= hi; i++ {
+		j := i
+		if !after {
+			j = hi + lo - i
+		}
+		row := m.lastTranscript[j]
+		if row.line == lineGap {
+			return m.indexOf(row.key)
+		}
+	}
+	return -1
+}
+
+// seedHistoryWindow leaves the live list in place for arrivals and starts
+// paging from the continuous range on the reader's side of the edge.
+func (m *Model) seedHistoryWindow(boundary int, after bool) tea.Cmd {
+	if m.opts.LoadWindow == nil || !m.connected || m.deleted || m.membership != "joined" {
+		return nil
+	}
+	rows := m.messages[boundary:]
+	if after {
+		rows = m.messages[:boundary]
+		for i := len(rows) - 1; i > 0; i-- {
+			if rows[i].breakBefore {
+				rows = rows[i:]
+				break
+			}
+		}
+	} else {
+		for i := 1; i < len(rows); i++ {
+			if rows[i].breakBefore {
+				rows = rows[:i]
+				break
+			}
+		}
+	}
+	rows = slices.DeleteFunc(slices.Clone(rows), func(row Message) bool { return !orderedHistoryRow(row) })
+	if len(rows) == 0 {
+		return nil
+	}
+	at := m.here()
+	at.follow = false
+	m.showWindow(rows)
+	if !m.placeAt(at) {
+		anchor := rows[0]
+		if after {
+			anchor = rows[len(rows)-1]
+		}
+		m.anchor = &viewAnchor{key: messageKey(anchor)}
+	}
+	m.trimAggregate()
+	return m.windowEdge(after)
+}
+
 // scrollDown moves toward newer messages. In a window, its bottom asks for
 // the next page instead of returning to the live tail.
 func (m *Model) scrollDown(rows int) tea.Cmd {
+	from := m.historyScrollTop()
+	unread, mentions := m.unread, m.unreadMentions
 	m.moveScroll(rows)
-	if m.win == nil || m.mergeWindow() || m.switchAtShared() {
+	if m.win == nil {
+		if gap := m.crossedHistoryGap(from, true); gap >= 0 {
+			cmd := m.seedHistoryWindow(gap, true)
+			if m.win != nil {
+				m.unread, m.unreadMentions = unread, mentions
+			}
+			return cmd
+		}
+		return nil
+	}
+	if m.mergeWindow() || m.switchAtShared() {
 		return nil
 	}
 	if m.scroll >= max(m.lastRows-m.lastBodyHeight, 0) {
@@ -425,14 +536,35 @@ func (m *Model) windowEdge(after bool) tea.Cmd {
 	if cursor == "" {
 		return nil
 	}
-	w.edge = &windowEdge{id: rand.Text(), cursor: cursor, after: after}
+	label := "Loading older history…"
+	if after {
+		label = "Loading newer history…"
+	}
+	w.edge = &windowEdge{id: rand.Text(), cursor: cursor, after: after, wait: m.sayWait(label)}
+	m.touch()
 	r := HistoryRequest{ID: w.edge.id, Channel: m.name, Window: true}
 	if after {
 		r.After = cursor
+		w.edge.liveTail = historyEdgeID(w.live.messages, true)
 	} else {
 		r.Before = cursor
 	}
 	return m.opts.LoadWindow(r)
+}
+
+func (m *Model) cancelWindowEdge() {
+	if m.win != nil && m.win.edge != nil {
+		m.endWait(m.win.edge.wait)
+		m.win.edge = nil
+		m.touch()
+	}
+}
+
+func (m *Model) historyAtStart() bool {
+	if m.win != nil && !m.win.swapped {
+		return m.win.start
+	}
+	return m.historyEnd
 }
 
 // edgePage applies a correlated edge page. Its rows are what the server
@@ -445,49 +577,103 @@ func (m *Model) edgePage(msg WindowPageMsg) {
 	}
 	edge := w.edge
 	after := edge.after
-	w.edge = nil
+	ownWait := m.noticeSeq == edge.wait
+	m.cancelWindowEdge()
 	if m.edgeID(after) != edge.cursor {
 		return
 	}
 	if msg.Err != nil {
-		m.say(levelWarn, "More history is unavailable: "+oneLine(msg.Err.Error()))
+		text := "More history is unavailable: " + oneLine(msg.Err.Error())
+		if errors.Is(msg.Err, chatstream.ErrHistoryCursorLost) {
+			tail := historyEdgeID(w.live.messages, true)
+			if tail != "" && tail != edge.cursor {
+				text += ". Jump to latest."
+			} else {
+				text += ". Reopen Chat."
+			}
+		}
+		m.say(levelWarn, text)
 		return
 	}
 	var rows []Message
 	for _, r := range msg.Messages {
 		if r.ID != "" && m.indexOfID(r.ID) < 0 {
 			r.Delivery = Confirmed
+			r.Replay = true
 			rows = append(rows, r)
 		}
 	}
-	if len(rows) == 0 {
+	if len(msg.Messages) == 0 {
 		if after {
-			w.end = true
+			w.end = edge.liveTail == historyEdgeID(w.live.messages, true)
 		} else {
 			w.start = true
 			m.say(levelInfo, "Beginning of retained history")
 		}
 		return
 	}
+	if len(rows) == 0 {
+		return
+	}
 	at := m.here()
+	rows = m.historyPageNearest(rows, after)
 	for _, row := range rows {
 		m.observeAnswer(row)
 	}
 	if after {
 		m.messages = append(m.messages, rows...)
 	} else {
+		m.messages[0].breakBefore = false
 		m.messages = append(rows, m.messages...)
 	}
 	// The page can bring in the history copy of a message the live list
 	// holds with another key: the reader's own, with rows opened there.
 	m.carryRows(w.live.messages, rows)
 	m.touch()
-	m.boundWindow()
-	m.placeAt(at)
+	if after {
+		for len(m.messages) > 1 && !m.listFits(m.messages, nil) {
+			m.evict(0)
+			w.start = false
+		}
+	} else {
+		for len(m.messages) > 1 && !m.listFits(m.messages, nil) {
+			m.evict(len(m.messages) - 1)
+			w.end = false
+		}
+	}
+	if !m.placeAt(at) && !after {
+		m.anchor = &viewAnchor{key: messageKey(rows[len(rows)-1])}
+	}
+	if m.filter != nil && ownWait {
+		visible, shown := m.shown(m.bindings()), 0
+		for _, row := range rows {
+			if i := m.indexOfID(row.ID); i >= 0 && visible[i] {
+				shown++
+			}
+		}
+		direction := "older"
+		if after {
+			direction = "newer"
+		}
+		m.say(levelInfo, fmt.Sprintf("Loaded %d %s messages; %d shown by the filter", len(rows), direction, shown))
+	}
 	if after {
 		m.mergeWindow()
 	}
 	m.trimAggregate()
+}
+
+// historyPageNearest keeps the contiguous part of an oversized page that
+// touches the requested cursor.
+func (m *Model) historyPageNearest(rows []Message, after bool) []Message {
+	for len(rows) > 1 && !m.listFits(rows, nil) {
+		if after {
+			rows = rows[:len(rows)-1]
+		} else {
+			rows = rows[1:]
+		}
+	}
+	return rows
 }
 
 // visibleKeys are the messages the last frame showed.
@@ -534,17 +720,9 @@ func (m *Model) windowEvictOne(keep map[string]bool) bool {
 		if e := m.win.edge; e != nil && e.after == (i != 0) {
 			// Its page would continue from the row just dropped and leave a
 			// hole: the read is void, and the next continues from the new edge.
-			m.win.edge = nil
+			m.cancelWindowEdge()
 		}
 		return true
 	}
 	return false
-}
-
-// boundWindow keeps the shown window within one view's display bounds.
-func (m *Model) boundWindow() {
-	m.captureAnchor()
-	keep := m.visibleKeys()
-	for !listFits(m.messages, nil) && m.windowEvictOne(keep) {
-	}
 }

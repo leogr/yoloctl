@@ -91,7 +91,7 @@ func TestUnloadedReferenceJumpsAcrossJoinedChannels(t *testing.T) {
 	press(m, tea.KeyEscape, 0)
 	if m.overlay != nil || m.name != "#yolo-skill" || m.Draft() != "draft to preserve" ||
 		m.follow || !m.picked || m.selected != 0 ||
-		len(m.messages) != 1 || m.loadingOlder || m.historyEnd || m.unread != 0 {
+		len(m.messages) != 1 || m.win != nil || m.historyAtStart() || m.unread != 0 {
 		t.Fatal("Esc did not return to the source channel as it was")
 	}
 	if m.sel == nil {

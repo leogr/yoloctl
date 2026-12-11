@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/markdownview"
 )
 
@@ -35,7 +36,7 @@ func newJumpRig(t *testing.T, channels ...string) *jumpRig {
 		r.calls = append(r.calls, h)
 		return nil
 	}
-	m.opts.LookupReference, m.opts.LoadWindow, m.opts.LoadOlder = record, record, record
+	m.opts.LookupReference, m.opts.LoadWindow = record, record
 	m.switchTo(channels[0])
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	m.View()
@@ -274,14 +275,14 @@ func TestWindowPagingStateIsItsOwn(t *testing.T) {
 		t.Fatal("an empty page before the window is the start of its history")
 	}
 	press(m, tea.KeyEscape, 0)
-	if m.win != nil || m.historyEnd || m.loadingOlder {
+	if m.win != nil || m.historyAtStart() {
 		t.Fatal("the live list came back with the window's paging state")
 	}
 	m.View()
 	m.scrollUp(1000)
 	m.View()
 	m.scrollUp(1)
-	if q := r.last(); q.Window || q.Before != mid(200) {
+	if q := r.last(); !q.Window || q.Before != mid(200) {
 		t.Fatalf("Page Up in the live list should still load older messages: %+v", q)
 	}
 }
@@ -707,9 +708,12 @@ func TestWindowsCountInTheWholeViewBounds(t *testing.T) {
 	total := func() int {
 		n := 0
 		for _, v := range m.views {
-			n += len(v.messages)
-			if v.win != nil {
-				n += len(v.win.live.messages)
+			for _, list := range v.lists() {
+				for _, row := range list {
+					if orderedHistoryRow(row) {
+						n++
+					}
+				}
 			}
 		}
 		return n
@@ -786,11 +790,14 @@ func TestEdgeFailureKeepsTheEdge(t *testing.T) {
 	r.jump(mid(25), "#space", msgs("#space", 1, 50))
 	m.scrollDown(100000)
 	q := r.last()
-	m.Update(WindowPageMsg{ID: q.ID, Channel: "#space", Err: errors.New("the message this page continues from is no longer retained")})
+	m.Update(WindowPageMsg{ID: q.ID, Channel: "#space", Err: chatstream.ErrHistoryCursorLost})
+	if !strings.Contains(m.notice, "Jump to latest") {
+		t.Fatalf("lost anchor did not point to the held live range: %q", m.notice)
+	}
 	calls := len(r.calls)
 	m.View()
 	m.scrollDown(100000)
-	if m.win.end || len(r.calls) != calls+1 || !strings.Contains(m.notice, "unavailable") && m.notice != "" {
+	if m.win.end || len(r.calls) != calls+1 || r.last().After != q.After {
 		t.Fatalf("a failed edge was taken as the end: end %v", m.win.end)
 	}
 }

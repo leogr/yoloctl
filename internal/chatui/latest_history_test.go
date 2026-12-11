@@ -3,6 +3,8 @@ package chatui
 import (
 	"slices"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestLatestHistoryKeepsBatchOrderThroughALiveEcho(t *testing.T) {
@@ -139,7 +141,12 @@ func TestOlderPageKeepsQuestionBeforeGapUnknown(t *testing.T) {
 	if len(m.messages) != 2 || !m.messages[1].breakBefore {
 		t.Fatal("setup failed: no gap")
 	}
-	m.Update(IncomingMsg{Message: Message{ID: "q", Channel: "#space", Account: "sol", Nick: "sol", Text: question("human", "Ship it?"), Older: true, Replay: true, Time: t0}})
+	var page HistoryRequest
+	m.opts.LoadWindow = func(q HistoryRequest) tea.Cmd { page = q; return nil }
+	m.seedHistoryWindow(0, false)
+	m.Update(WindowPageMsg{ID: page.ID, Channel: "#space", Messages: []Message{
+		{ID: "q", Channel: "#space", Account: "sol", Nick: "sol", Text: question("human", "Ship it?"), Time: t0},
+	}})
 	if got := stageOfRow(m); got != stageUnknown {
 		t.Fatalf("older question has stage %d, want unknown (%d) while the gap remains", got, stageUnknown)
 	}

@@ -264,7 +264,10 @@ it cannot map exactly (a rendered table contributes selected cell text with
 TAB between cells and one line per row), without the clipboard [30](#source-30),
 renderer-matched Unicode widths for layout and hits (wcwidth until a supported
 mode-2027 report; grapheme widths thereafter),
-older-history paging, per-channel views with typed join/part/topic actions,
+scroll paging in both directions through retained history (the positive
+`chat.history_window_messages` setting defaults to 256 ordered messages
+per list, with byte and line bounds still applied), per-channel views
+with typed join/part/topic actions,
 explicit connection-wide `/away [reason]` and `/back` with confirmed own status
 (shown beside For me on the composer's top line; pending/unknown/offline remain distinct, with no typing auto-back or reconnect
 replay; see [chat presence](../digests/chat-presence.md)),
@@ -645,7 +648,7 @@ the displayed timezone. [88](#source-88)
 23. <a id="source-23"></a> [Participant model and effort](../digests/chat-participant-runtime.md).
 24. <a id="source-24"></a> [Chat message references](../digests/chat-references.md).
 25. <a id="source-25"></a> [Chat message filter and mention identities](../digests/chat-filter.md).
-26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2809-L2877) — `tabStrip`: the active tab drops the surface background.
+26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2818-L2886) — `tabStrip`: the active tab drops the surface background.
 27. <a id="source-27"></a> [Space view memory readings](../digests/space-view-memory.md).
 28. <a id="source-28"></a> [VM disks in space view and `space storage`](../digests/space-view-disks.md).
 29. <a id="source-29"></a> [Chat thread view](../digests/chat-thread-filter.md).

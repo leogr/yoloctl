@@ -102,7 +102,7 @@ func TestReferencePreviewFollowsWhatIsLoaded(t *testing.T) {
 	if lineOf(m, "t1", 0).Subs != nil {
 		t.Fatal("no target yet")
 	}
-	m.Update(IncomingMsg{Message: Message{ID: refTarget, Account: "mq", Nick: "qa", Text: "older plan", Older: true, Time: time.Unix(900, 0)}})
+	m.prependLive([]Message{{ID: refTarget, Account: "mq", Nick: "qa", Text: "older plan", Time: time.Unix(900, 0)}})
 	m.View()
 	if dl := lineOf(m, "t1", 0); dl.Text != "see ↗ qa: older plan" || m.sel != nil {
 		t.Fatalf("an older target: %q, highlight %v", dl.Text, m.sel)

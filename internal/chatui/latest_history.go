@@ -135,10 +135,11 @@ func (m *Model) breakHistory() {
 	m.yourCallHistoryGap(m.name)
 	m.onLive(func() {
 		m.historyBreakPending = len(m.messages) != 0
-		m.loadingOlder, m.olderRequest, m.olderWait = false, "", 0
+		m.historyEnd = false
 	})
 	if m.win != nil {
-		m.win.edge, m.win.end = nil, false
+		m.cancelWindowEdge()
+		m.win.start, m.win.end = false, false
 	}
 }
 
@@ -156,4 +157,5 @@ func (m *Model) orderLiveRow(i int, row Message) {
 	copy(m.messages[i:], m.messages[i+1:])
 	m.messages[len(m.messages)-1] = row
 	m.placeAt(at)
+	m.boundLive()
 }

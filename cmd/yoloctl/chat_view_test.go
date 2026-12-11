@@ -176,9 +176,9 @@ func TestChannelEventsKeepTheirChannel(t *testing.T) {
 			v, ok := m.(chatui.TopicMsg)
 			return ok && v.Unknown && v.Channel == "#build"
 		}},
-		{chatstream.Event{Kind: "history-page", Channel: "#build", ID: "h1", Count: 3}, func(m tea.Msg) bool {
-			v, ok := m.(chatui.HistoryPageMsg)
-			return ok && v.ID == "h1" && v.Channel == "#build" && v.Count == 3
+		{chatstream.Event{Kind: "history-window", Channel: "#build", ID: "h1", Messages: []chatstream.Message{{ID: "m0"}}}, func(m tea.Msg) bool {
+			v, ok := m.(chatui.WindowPageMsg)
+			return ok && v.ID == "h1" && v.Channel == "#build" && len(v.Messages) == 1
 		}},
 		{chatstream.Event{Kind: "message", Channel: "#build", Message: chatstream.Message{ID: "m1", Text: "x"}}, func(m tea.Msg) bool {
 			v, ok := m.(chatui.IncomingMsg)
@@ -262,7 +262,7 @@ func TestEndedStreamReportsUnreadRequestsAsNotSent(t *testing.T) {
 	l := &chatLink{outgoing: make(chan chatstream.Send, 1), older: make(chan chatstream.HistoryRequest, 1), actions: make(chan chatstream.Action, 1)}
 	l.outgoing <- chatstream.Send{ID: "s1", Channel: "#build", Text: "x"}
 	l.actions <- chatstream.Action{ID: "a1", Kind: "join", Channel: "#ops"}
-	l.older <- chatstream.HistoryRequest{ID: "h1", Channel: "#build", Before: "m1"}
+	l.older <- chatstream.HistoryRequest{ID: "h1", Channel: "#build", Before: "m1", Window: true}
 	got := l.close()
 	if len(got) != 3 || len(l.unread()) != 0 {
 		t.Fatalf("unread requests: %#v", got)
@@ -280,8 +280,8 @@ func TestEndedStreamReportsUnreadRequestsAsNotSent(t *testing.T) {
 			if v.ID != "a1" || v.State != "refused" {
 				t.Fatalf("action: %+v", v)
 			}
-		case chatui.HistoryPageMsg:
-			if v.ID != "h1" || v.Count != -1 {
+		case chatui.WindowPageMsg:
+			if v.ID != "h1" || v.Err == nil {
 				t.Fatalf("history: %+v", v)
 			}
 		default:

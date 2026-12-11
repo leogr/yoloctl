@@ -47,8 +47,7 @@ func TestLinkConfirmationFreezesDestinationAndPreservesInput(t *testing.T) {
 	}
 	// Async room state and history remain live, even if selection changes.
 	m.Update(IncomingMsg{Message: Message{ID: "new", Text: "https://example.org/second"}})
-	m.Update(IncomingMsg{Message: Message{ID: "old", Older: true, Text: "older history"}})
-	m.Update(HistoryPageMsg{Count: 1})
+	m.prependLive([]Message{{ID: "old", Text: "older history"}})
 	m.Update(MembersMsg{Members: []Member{{Nick: "peer"}}})
 	m.selected = len(m.messages) - 1
 	press(m, 'o', tea.ModCtrl)

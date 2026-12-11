@@ -418,7 +418,8 @@ func TestYourCallGapAfterEvictingTheStart(t *testing.T) {
 	if slices.Contains(gaps, "#space") {
 		t.Fatal("history start reached: no gap")
 	}
-	v.evictedOldest = true
+	arriveIn(m, "#space", "oldest", "sol", "sol", "start of history", t0)
+	m.evict(0)
 	if _, gaps := m.yourCallRows(); !slices.Contains(gaps, "#space") {
 		t.Fatal("the start was evicted since: a gap again")
 	}

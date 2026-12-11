@@ -344,12 +344,8 @@ func (m *Model) transcript(width int) []transcriptRow {
 		rows = append(rows, m.filterScopeRows(count, width)...)
 	}
 	rows = append(rows, m.presenceRows("", 0, []run{deco("    ", spaceview.Style{})}, width)...)
-	if m.historyEnd && len(m.messages) > 0 {
-		label := "beginning of retained history"
-		if m.olderSkipped > 0 {
-			label = "older history is not shown in this view"
-		}
-		rows = append(rows, separator(m.widthMethod, messageKey(m.messages[0]), lineBegin, label, width, spaceview.Style{FG: t.Faint}, t))
+	if m.historyAtStart() && len(m.messages) > 0 {
+		rows = append(rows, separator(m.widthMethod, messageKey(m.messages[0]), lineBegin, "beginning of retained history", width, spaceview.Style{FG: t.Faint}, t))
 	}
 	loaded := make(map[string]int, len(m.messages)) // a reference's target
 	for i := range m.messages {

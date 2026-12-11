@@ -270,7 +270,7 @@ func TestHistoryBoundKeepsPendingReceipt(t *testing.T) {
 	for i := range maxMessages + 10 {
 		m.Update(IncomingMsg{Message: Message{ID: fmt.Sprint(i), Text: "message"}})
 	}
-	if len(m.Messages()) != maxMessages || m.Messages()[0].ClientID != (*sends)[0].ID {
+	if len(m.Messages()) != maxMessages+1 || m.Messages()[0].ClientID != (*sends)[0].ID {
 		t.Fatal("bounded display evicted the pending receipt correlation")
 	}
 	if m.notice != "A relevant warning" || m.noticeLevel != levelWarn {

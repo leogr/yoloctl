@@ -79,6 +79,9 @@ type TUIChat struct {
 	// "live" (default) adds Act here, a live view that takes keys after an
 	// explicit choice; "readonly" shows the read-only screen and Attach.
 	TerminalPeek string `yaml:"terminal_peek,omitempty"`
+	// HistoryWindowMessages selects the number of ordered messages per list.
+	// An unset or nonpositive value uses Chat's default.
+	HistoryWindowMessages int `yaml:"history_window_messages,omitempty"`
 }
 
 // TerminalPeekMode reports chat.terminal_peek: "readonly" when set so,
@@ -88,6 +91,15 @@ func (t *TUI) TerminalPeekMode() string {
 		return "readonly"
 	}
 	return "live"
+}
+
+const DefaultChatHistoryWindowMessages = 256
+
+func (t *TUI) ChatHistoryWindowMessages() int {
+	if t != nil && t.Chat.HistoryWindowMessages > 0 {
+		return t.Chat.HistoryWindowMessages
+	}
+	return DefaultChatHistoryWindowMessages
 }
 
 // TUIMarkdown is how rendered Markdown views (chat, follow) draw content.
@@ -457,6 +469,9 @@ chat:
   # here, answering inside the view after you choose it; readonly shows a
   # read-only screen and Attach only.
   terminal_peek: live
+  # A larger window keeps more messages between page requests. The byte
+  # and line budgets still apply, and Page Up can read past this window.
+  history_window_messages: 256
 `
 
 // LoadTUI reads tui.yaml. A missing file is materialized with explicit

@@ -163,37 +163,33 @@ func TestPeoplePanelKeepsTheReadingPosition(t *testing.T) {
 }
 
 func TestOlderPagesInsertBeforeHistoryWithoutUnread(t *testing.T) {
-	var requested []string
-	m, _ := readyModel()
-	m.opts.LoadOlder = func(r HistoryRequest) tea.Cmd { requested = append(requested, r.Before); return nil }
-	m.Update(IncomingMsg{Message: Message{ID: "c", Nick: "a", Text: "third", Replay: true}})
-	m.Update(IncomingMsg{Message: Message{ID: "d", Nick: "a", Text: "fourth"}})
+	r := newJumpRig(t, "#space")
+	m := r.m
+	r.history("#space", 3, 4)
 	press(m, tea.KeyPgUp, 0)
-	if len(requested) != 1 || requested[0] != "c" || !m.loadingOlder {
-		t.Fatalf("PgUp at the top requests the page before the oldest ID: %v", requested)
+	if q := r.last(); q.Before != mid(3) || !q.Window {
+		t.Fatalf("PgUp requests the page before the oldest ID: %+v", q)
 	}
 	press(m, tea.KeyPgUp, 0)
-	if len(requested) != 1 {
+	if len(r.calls) != 1 {
 		t.Fatal("only one older page is outstanding")
 	}
-	for _, id := range []string{"a", "b"} {
-		m.Update(IncomingMsg{Message: Message{ID: id, Nick: "a", Text: id, Replay: true, Older: true}})
+	q := r.last()
+	m.Update(WindowPageMsg{ID: q.ID, Channel: q.Channel, Messages: msgs(q.Channel, 1, 2)})
+	if got := strings.Join(ids(m.Messages()), " "); got != "msg-001 msg-002 msg-003 msg-004" || m.unread != 0 || m.win.edge != nil {
+		t.Fatalf("older page order/unread: %s unread=%d", got, m.unread)
 	}
-	m.Update(HistoryPageMsg{Count: 2})
-	var order []string
-	for _, msg := range m.Messages() {
-		order = append(order, msg.ID)
-	}
-	if strings.Join(order, "") != "abcd" || m.unread != 0 || m.loadingOlder {
-		t.Fatalf("older page order/unread: %v unread=%d", order, m.unread)
-	}
+	m.View()
 	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
-	if len(requested) != 2 || requested[1] != "a" {
-		t.Fatalf("wheel at the top requests the next page: %v", requested)
+	m.View()
+	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
+	q = r.last()
+	if len(r.calls) != 2 || q.Before != mid(1) {
+		t.Fatalf("wheel at the top requests the next page: %+v", r.calls)
 	}
-	m.Update(HistoryPageMsg{Count: 0})
+	m.Update(WindowPageMsg{ID: q.ID, Channel: q.Channel})
 	press(m, tea.KeyPgUp, 0)
-	if len(requested) != 2 || !strings.Contains(view(m), "Beginning of retained history") {
+	if len(r.calls) != 2 || !strings.Contains(strings.ToLower(view(m)), "beginning of retained history") {
 		t.Fatal("an empty page ends paging visibly")
 	}
 }
@@ -201,134 +197,73 @@ func TestOlderPagesInsertBeforeHistoryWithoutUnread(t *testing.T) {
 func TestOlderPageEndsOnlyItsOwnWait(t *testing.T) {
 	for _, newer := range []string{"", "A later warning"} {
 		t.Run(fmt.Sprintf("newer=%q", newer), func(t *testing.T) {
-			m, _ := readyModel()
-			var request HistoryRequest
-			m.opts.LoadOlder = func(r HistoryRequest) tea.Cmd { request = r; return nil }
-			m.Update(IncomingMsg{Message: Message{ID: "latest", Text: "newest displayed"}})
+			r := newJumpRig(t, "#space")
+			m := r.m
+			r.history("#space", 2, 2)
 			press(m, tea.KeyPgUp, 0)
-			if request.ID == "" || !strings.Contains(view(m), "Loading older history") {
-				t.Fatalf("older page did not start its wait: %+v, %q", request, m.notice)
+			q := r.last()
+			if !strings.Contains(view(m), "Loading older history") {
+				t.Fatalf("older page did not start its wait: %+v, %q", q, m.notice)
 			}
-			m.Update(HistoryPageMsg{ID: "stale", Count: 1})
-			if !m.loadingOlder || m.noticeLevel != levelWait || m.notice == "" {
+			m.Update(WindowPageMsg{ID: "stale", Channel: q.Channel, Messages: msgs(q.Channel, 1, 1)})
+			if m.win.edge == nil || m.noticeLevel != levelWait || m.notice == "" {
 				t.Fatal("stale page finished the current wait")
 			}
 			if newer != "" {
 				m.say(levelWarn, newer)
 			}
-			m.Update(IncomingMsg{Message: Message{ID: "older", Text: "older displayed", Replay: true, Older: true}})
-			m.Update(HistoryPageMsg{ID: request.ID, Count: 1})
-			got := m.Messages()
-			if len(got) != 2 || got[0].ID != "older" || got[1].ID != "latest" || m.loadingOlder {
-				t.Fatalf("page did not insert the older row and settle: %+v", got)
+			m.Update(WindowPageMsg{ID: q.ID, Channel: q.Channel, Messages: msgs(q.Channel, 1, 1)})
+			if got := strings.Join(ids(m.Messages()), " "); got != "msg-001 msg-002" || m.win.edge != nil {
+				t.Fatalf("page did not insert the older row and settle: %s", got)
 			}
 			if m.notice != newer || newer != "" && m.noticeLevel != levelWarn {
 				t.Fatalf("notice after page = %q, want %q", m.notice, newer)
 			}
-			if frame := view(m); m.status.running || strings.Contains(frame, "Loading older history") || strings.Contains(frame, "Loaded 1 older") {
-				t.Fatal("completed page still displays progress or a count")
+			if frame := view(m); m.status.running || strings.Contains(frame, "Loading older history") {
+				t.Fatal("completed page still displays progress")
 			}
 		})
 	}
 }
 
-func TestOlderPagesKeepTheNewestContiguousWithinDisplayBounds(t *testing.T) {
-	for _, bound := range []struct {
-		name  string
-		count int
-		body  string
-	}{
-		{"logical lines", 34, strings.Repeat("x\n", 1023) + "x"},
-		{"messages", maxMessages + 40, "x"},
-	} {
-		t.Run(bound.name, func(t *testing.T) {
-			var requested []string
-			m, _ := readyModel()
-			m.opts.LoadOlder = func(r HistoryRequest) tea.Cmd { requested = append(requested, r.Before); return nil }
-			m.Update(IncomingMsg{Message: Message{ID: "latest", Text: "newest displayed"}})
-			press(m, tea.KeyPgUp, 0)
-			for i := range bound.count {
-				m.Update(IncomingMsg{Message: Message{ID: fmt.Sprintf("older-%03d", i), Text: bound.body, Replay: true, Older: true}})
-			}
-			m.Update(HistoryPageMsg{Count: bound.count})
-			shown := m.Messages()
-			lines := 0
-			for _, msg := range shown {
-				lines += logicalLines(msg.Text)
-			}
-			if len(shown) < 2 || shown[len(shown)-1].ID != "latest" || lines > maxLogicalLines || len(shown) > maxMessages {
-				t.Fatalf("older pages must respect display bounds without displacing newer messages: %d messages, %d lines", len(shown), lines)
-			}
-			// The page's oldest messages give way, so no hole precedes "latest".
-			skipped := bound.count - (len(shown) - 1)
-			for i, msg := range shown[:len(shown)-1] {
-				if msg.ID != fmt.Sprintf("older-%03d", skipped+i) {
-					t.Fatalf("shown older history is not contiguous at %d: %s", i, msg.ID)
-				}
-			}
-			if want := fmt.Sprintf("%d older messages were not shown", skipped); skipped == 0 || !strings.Contains(m.notice, want) {
-				t.Fatalf("page completion must keep the skip notice %q: %q", want, m.notice)
-			}
-			press(m, tea.KeyPgUp, 0)
-			if len(requested) != 1 {
-				t.Fatalf("paging must stop once the display is full: %v", requested)
-			}
-		})
-	}
-}
-
-// Live arrivals can evict a page's inserted messages while it loads; the
-// insertion point must follow, so overflow never evicts a newer message.
-func TestOlderInsertionTracksDisplayEvictions(t *testing.T) {
-	ids := func(m *Model) string {
-		var out []string
-		for _, msg := range m.Messages() {
-			out = append(out, msg.ID)
-		}
-		return strings.Join(out, " ")
-	}
-	live := func(m *Model, id string) { m.Update(IncomingMsg{Message: Message{ID: id, Text: id}}) }
-	older := func(m *Model, id string) {
-		m.Update(IncomingMsg{Message: Message{ID: id, Text: id, Replay: true, Older: true}})
-	}
-	var want []string
-
-	// A full display: the only inserted older message is evicted by a live one.
-	m, _ := readyModel()
-	for i := range maxMessages - 1 {
-		live(m, fmt.Sprintf("n%03d", i))
-		want = append(want, fmt.Sprintf("n%03d", i))
-	}
-	m.loadingOlder = true
-	older(m, "o1")
-	live(m, "x")
-	older(m, "o2")
-	if got := ids(m); got != strings.Join(append(want, "x"), " ") || !m.historyEnd {
-		t.Fatalf("an older message displaced newer history: %.80s…", got)
-	}
-
-	// A requested page interleaved with live arrivals stays in order.
-	m, _ = readyModel()
-	m.opts.LoadOlder = func(HistoryRequest) tea.Cmd { return nil }
-	want = nil
-	for i := range maxMessages - 50 {
-		live(m, fmt.Sprintf("n%03d", i))
-	}
+func TestOlderPageShortenedByLinesKeepsTheContiguousNearSide(t *testing.T) {
+	r := newJumpRig(t, "#space")
+	m := r.m
+	r.history("#space", 51, 51)
 	press(m, tea.KeyPgUp, 0)
-	for i := range 49 {
-		older(m, fmt.Sprintf("o%03d", i))
+	q := r.last()
+	page := msgs(q.Channel, 1, 50)
+	for i := range page {
+		page[i].Text = strings.Repeat("x\n", 1023) + "x"
 	}
-	live(m, "x0")
-	live(m, "x1")    // evicts o000
-	older(m, "o049") // the display is full: o001 gives way
-	for i := 2; i < 50; i++ {
-		want = append(want, fmt.Sprintf("o%03d", i))
+	m.Update(WindowPageMsg{ID: q.ID, Channel: q.Channel, Messages: page})
+	shown := m.Messages()
+	if len(shown) != 32 || shown[0].ID != mid(19) || shown[len(shown)-1].ID != mid(50) || m.historyAtStart() {
+		t.Fatalf("shortened page: %d rows, IDs %v", len(shown), ids(shown))
 	}
-	for i := range maxMessages - 50 {
-		want = append(want, fmt.Sprintf("n%03d", i))
+	for i, row := range shown {
+		if row.ID != mid(19+i) {
+			t.Fatalf("the kept part has a hole: %v", ids(shown))
+		}
 	}
-	if got := ids(m); got != strings.Join(append(want, "x0", "x1"), " ") {
-		t.Fatalf("older insertion lost its position after a live eviction:\n%s", got)
+}
+
+func TestLiveArrivalsStayInTheirListWhileAnOlderPageLoads(t *testing.T) {
+	r := newJumpRig(t, "#space")
+	m := r.m
+	r.history("#space", 51, 306)
+	for i := 0; i < maxMessages && len(r.calls) == 0; i++ {
+		press(m, tea.KeyPgUp, 0)
+		m.View()
+	}
+	q := r.last()
+	r.arrive("#space", 307, 308)
+	m.Update(WindowPageMsg{ID: q.ID, Channel: q.Channel, Messages: msgs(q.Channel, 1, 50)})
+	if m.messages[0].ID != mid(1) || m.messages[len(m.messages)-1].ID != mid(256) {
+		t.Fatalf("page displaced the wrong reading rows: %v", ids(m.messages))
+	}
+	if live := m.liveMessages(); len(live) != maxMessages || live[0].ID != mid(53) || live[len(live)-1].ID != mid(308) {
+		t.Fatalf("the live arrivals did not keep their own bounded list: %v", ids(live))
 	}
 }
 

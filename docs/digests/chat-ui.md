@@ -1,6 +1,6 @@
 # Native chat UI component
 
-Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; re-read affected cited symbols when changing behavior. Top bar: `95a060d4179873739dd9af959ba996da0f784924` and accompanying changes. Display-history notices re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. Disconnect line: `4a7f243c50b789b0b5dc67363c924b07fc097ca0` and accompanying changes.
+Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; re-read affected cited symbols when changing behavior. Top bar: `95a060d4179873739dd9af959ba996da0f784924` and accompanying changes. Display-history notices re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. Disconnect line: `4a7f243c50b789b0b5dc67363c924b07fc097ca0` and accompanying changes. The shared history pager and preference verified on `ef57db875d05d2ce3c782e230946cad7d4497bc5` and accompanying changes.
 
 Editing, submission, drafts and `/away` are in [composer](chat-composer.md);
 Markdown display, code cards, tables and widths in [message display](chat-display.md).
@@ -34,14 +34,16 @@ non-repeat Ctrl+O in a local prompt displaying the fixed destination. Esc/Ctrl+C
 cancels; text, paste and Enter neither approve nor edit the obscured draft. URLs
 are revalidated before opening. [3](#source-3) [4](#source-4)
 
-[FACT] PgUp, Ctrl+↑ or the wheel at the top calls `LoadOlder` with the oldest
-ID. Older messages insert in order without unread; one page is outstanding, none
-while disconnected. A completed unfiltered page clears its own waiting status
-and preserves any newer notice. An empty page ends paging with a top marker.
-Past display bounds a page's oldest messages give way, keeping history
-contiguous. Routine eviction past 256 messages, 2 MiB or 32768 logical lines
-keeps unresolved correlation without adding a notice. A body past 16384 rows shows a limit notice; its
-original stays copyable. [1](#source-1) [5](#source-5)
+[FACT] Scroll gestures page at the edges of a bounded history window. Pages
+arrive in server order without marking messages unread. One page is pending
+at a time per window. Its completion clears its own wait and preserves newer
+notices. Only a successful empty older page proves the start of retained
+history. `chat.history_window_messages` defaults to 256 ordered messages per
+list. The 2 MiB and 32768 logical line bounds still apply. Rejected sends
+share the display budget. The unresolved send keeps its receipt correlation
+alongside the ordered rows. A body past
+16384 rows shows a limit notice and its original stays copyable.
+[1](#source-1) [5](#source-5)
 
 [FACT] The `chatstream` adapter reports the v2 `ready` limits, then requests
 history, NAMES and WHO. The roster follows NAMES, JOIN/PART/QUIT/KICK/NICK and
@@ -74,11 +76,11 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 ## Sources
 
-1. <a id="source-1"></a> [Model and integration types](../../internal/chatui/model.go#L39) — messages, `Options`, `Update`, `submit`, `delivery`, `incoming`, `historyPage`, `append`, `evict`.
+1. <a id="source-1"></a> [Model and integration types](../../internal/chatui/model.go#L39) — messages, `Options`, `Update`, `submit`, `delivery`, `incoming`, `append`, `evict`. The pager lives in window.go and the preference in internal/config/tui.go.
 
-2. <a id="source-2"></a> [Transcript](../../internal/chatui/transcript.go#L51-L612) — `humanGlyph`, `identify`, `transcript`, `header`; `iconSlot` in hover.go.
+2. <a id="source-2"></a> [Transcript](../../internal/chatui/transcript.go#L51-L608) — `humanGlyph`, `identify`, `transcript`, `header`; `iconSlot` in hover.go.
 3. <a id="source-3"></a> [Browser confirmation](../../internal/chatui/link_prompt.go#L19) — fixed destination and modal input.
-4. <a id="source-4"></a> [Host browser policy](../../cmd/yoloctl/chat_view.go#L1170-L1188) — `configureChatBrowser`, validation and cancellation.
+4. <a id="source-4"></a> [Host browser policy](../../cmd/yoloctl/chat_view.go#L1171-L1189) — `configureChatBrowser`, validation and cancellation.
 5. <a id="source-5"></a> [Scrolling and anchors](../../internal/chatui/render.go#L298) — `moveScroll`, `captureAnchor`; `place` in view.go.
 6. <a id="source-6"></a> [Stream adapter](../../internal/chatstream/client.go#L202) — `Run`, `topicEvent`, `rosterEvent`, `record`, `historyGap`.
 7. <a id="source-7"></a> [Roster, paging and topic regressions](../../internal/chatstream/roster_test.go#L9) — counts, refusals, gaps, `TestTopicEvents`.
@@ -95,4 +97,4 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 14. <a id="source-14"></a> [Nickname-in-use prompt](../../internal/chatui/overlay.go#L581-L584) — Cancel wording.
 15. <a id="source-15"></a> [Room header](../../internal/chatui/view.go#L591) — `topBar`; the away mark and the source view label in `composerDivider`; topic scrolling in marquee.go `hoveredLabel` and `topicWindow`; `TestRestyleTopBar` in restyle_panel_test.go and `TestUIRulesHeaderCarriesNoCounts` in ui_rules_test.go.
-16. <a id="source-16"></a> [Disconnect event](../../internal/chatui/model.go#L1287) — `connection` records the line on the live-to-offline transition; `presenceEvent.text` and `presenceRows` in presence.go format it with the leave arrow and local time.
+16. <a id="source-16"></a> [Disconnect event](../../internal/chatui/model.go#L1249) — `connection` records the line on the live-to-offline transition; `presenceEvent.text` and `presenceRows` in presence.go format it with the leave arrow and local time.

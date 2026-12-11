@@ -543,12 +543,8 @@ type reconnectGap struct {
 	fresh map[string]bool
 }
 
-// yourCallArrival notes evidence from the current stream. A BEFORE page reads
-// older history and cannot place its rows on the live side of a gap.
+// yourCallArrival notes ordered evidence from the current live stream.
 func (m *Model) yourCallArrival(msg Message) {
-	if msg.Older {
-		return
-	}
 	name := strings.ToLower(msg.Channel)
 	if name == "" {
 		name = strings.ToLower(m.opts.Channel)

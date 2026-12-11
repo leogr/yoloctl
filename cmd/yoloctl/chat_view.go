@@ -113,6 +113,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	identities, members := chatIdentities(header)
 	opts := chatui.Options{Space: target.Space, RoomID: header.RoomID, Channel: header.Channel, Nick: header.Nick, Account: header.SelfAccount, MaxMessageBytes: chatstream.MaxMessageBytes,
 		Clipboard: clipboard, Browser: prefs.BrowserPolicy(), Identities: identities, Icons: prefs.GetAgentIcons(), PassiveRestore: passive}
+	opts.HistoryWindowMessages = prefs.ChatHistoryWindowMessages()
 	s := &chatSession{catalogRead: mode, ctx: ctx, target: target, members: members, header: header, agentsWake: make(chan struct{}, 1)}
 	opts.YourCall = chatYourCall(header)
 	if !target.Operator {
@@ -143,7 +144,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 		// Refused, not guessed: no previews, and the chat says why once.
 		opts.PreviewImage, opts.PreviewsRefused = nil, limitErr.Error()
 	}
-	opts.LoadOlder, opts.LookupReference, opts.LoadWindow, opts.FetchReference = s.loadHistory, s.loadHistory, s.loadHistory, s.loadHistory
+	opts.LookupReference, opts.LoadWindow, opts.FetchReference = s.loadHistory, s.loadHistory, s.loadHistory
 	opts.Send = s.send
 	opts.Copy = func(text string) tea.Cmd {
 		sequence, notice := termio.EvaluateOSC52(termio.OSC52{Selection: "c", Payload: base64.StdEncoding.EncodeToString([]byte(text))}, prefs.ClipboardEnabled())
@@ -941,7 +942,7 @@ func chatHistoryUnsent(r chatstream.HistoryRequest, err error) tea.Msg {
 	if r.Lookup != "" {
 		return chatui.ReferenceLookupMsg{Channel: r.Channel, ID: r.ID, Err: err}
 	}
-	return chatui.HistoryPageMsg{Channel: r.Channel, ID: r.ID, Count: -1}
+	return chatui.ActionResultMsg{Err: err}
 }
 
 func (s *chatSession) send(out chatui.Outgoing) tea.Cmd {
@@ -1281,8 +1282,6 @@ func chatViewEventFor(e chatstream.Event, header chatstream.Header) tea.Msg {
 		return chatui.ActionResultMsg{Err: fmt.Errorf("read joined chat channels: %w", e.Err)}
 	case "control":
 		return chatui.ControlMsg{ID: e.ID, Channel: e.Channel, Kind: e.Action, State: e.State, Code: e.Code, Err: e.Err}
-	case "history-page":
-		return chatui.HistoryPageMsg{Channel: e.Channel, ID: e.ID, Count: e.Count}
 	case "history-lookup":
 		return chatui.ReferenceLookupMsg{Channel: e.Channel, ID: e.ID, Err: e.Err, Message: chatViewMessage(e.Message, e.Message.Channel, header)}
 	case "delivery":
@@ -1304,8 +1303,8 @@ func chatViewEventFor(e chatstream.Event, header chatstream.Header) tea.Msg {
 		}
 		return chatui.WindowPageMsg{Channel: e.Channel, ID: e.ID, Messages: page, Err: e.Err}
 	case "message":
-		if e.LatestReplay != "" {
-			return nil // the completed batch places these rows in server order
+		if e.LatestReplay != "" || e.Message.Older {
+			return nil // Chat applies history through whole-page results
 		}
 		channel := e.Channel
 		if channel == "" {
@@ -1378,7 +1377,7 @@ func chatViewMessage(m chatstream.Message, channel string, header chatstream.Hea
 			channelID = scope.ChannelID
 		}
 	}
-	row := chatui.Message{ID: m.ID, ClientID: m.ClientID, Channel: channel, RoomID: header.RoomID, ChannelID: channelID, Account: m.Account, Nick: m.Nick, Text: m.Text, ReplyTo: m.ReplyTo, Time: m.Time, Replay: m.Replay, Older: m.Older, Delivery: chatui.Confirmed, Artifact: artifact, Attachments: attachments}
+	row := chatui.Message{ID: m.ID, ClientID: m.ClientID, Channel: channel, RoomID: header.RoomID, ChannelID: channelID, Account: m.Account, Nick: m.Nick, Text: m.Text, ReplyTo: m.ReplyTo, Time: m.Time, Replay: m.Replay, Delivery: chatui.Confirmed, Artifact: artifact, Attachments: attachments}
 	if m.Pin != nil {
 		row.Pin = &chatui.PinSnapshot{Mark: *m.Pin}
 	}

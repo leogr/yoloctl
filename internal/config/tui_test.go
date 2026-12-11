@@ -218,6 +218,9 @@ func TestDefaultTUIYAMLMatchesDefaults(t *testing.T) {
 	if parsed.TerminalPeekMode() != zero.TerminalPeekMode() || parsed.Chat.TerminalPeek != "live" {
 		t.Errorf("chat.terminal_peek %q != default live", parsed.Chat.TerminalPeek)
 	}
+	if got := parsed.ChatHistoryWindowMessages(); got != 256 || got != zero.ChatHistoryWindowMessages() {
+		t.Fatalf("default chat history window = %d, want 256", got)
+	}
 	if parsed.GetPaletteBg() != "auto" {
 		t.Errorf("palette_bg %q != auto", parsed.GetPaletteBg())
 	}

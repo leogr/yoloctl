@@ -518,16 +518,16 @@ func (m *Model) filterScopeRows(shown, width int) []transcriptRow {
 	pad := deco(strings.Repeat(" ", max(width-runsWidth(m.widthMethod, label)-runsWidth(m.widthMethod, []run{button}), 1)), spaceview.Style{})
 	scope := fmt.Sprintf("%d of %d loaded messages", shown, len(m.messages))
 	switch {
-	case m.olderSkipped > 0:
-		scope += " · older history is not shown in this view"
+	case m.win != nil && m.win.edge != nil:
+		if m.win.edge.after {
+			scope += " · loading newer history…"
+		} else {
+			scope += " · loading older history…"
+		}
 	case m.filter.thread != "" && !open:
 		scope += " · from the start of the thread"
-	case m.historyEnd:
+	case m.historyAtStart():
 		scope += " · from the beginning of retained history"
-	case m.loadingOlder:
-		scope += " · loading older history…"
-	case len(m.messages) > maxMessages-50:
-		scope += " · display history is full"
 	case open:
 		scope += " · the thread may start earlier: Page Up loads older history"
 	default:

@@ -139,7 +139,7 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 8. <a id="source-8"></a> [keys_test.go](../../internal/tui/keys_test.go#L1-L122) — legacy decode/encode, Control text, reserved chords and DECCKM.
 9. <a id="source-9"></a> [dependencies_test.go](../../internal/tui/dependencies_test.go#L1-L136) — pinned host decoder/renderer/keyboard-stack regressions and palette input loop.
 10. <a id="source-10"></a> [Mouse delivery and selection boundaries](terminal-mouse.md) — native encoding, gesture ownership, console coordinates and selection limits.
-11. <a id="source-11"></a> [tui.go](../../internal/config/tui.go#L1-L467) — configuration, commented defaults and load.
+11. <a id="source-11"></a> [tui.go](../../internal/config/tui.go#L1-L482) — configuration, commented defaults and load.
 12. <a id="source-12"></a> [debug.go](../../internal/tui/debug.go#L1-L28) — opt-in input diagnostics.
 13. <a id="source-13"></a> [tui.go](../../internal/tui/tui.go#L2074) — `View`, host keyboard enhancement requests.
 14. <a id="source-14"></a> [Display snapshots, history and focus](terminal-display.md) — focus state, mode gating and input-delivery regressions.
@@ -150,10 +150,10 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 18. <a id="source-18"></a> [Compatibility evidence](terminal-compatibility.md) — legacy input, committed text, focus/cursor coverage and limits.
 19. <a id="source-19"></a> [Host integrations](host-integrations.md) — explicit PNG paste ownership and live browser approval.
 20. <a id="source-20"></a> [palette_paste_test.go](../../internal/tui/palette_paste_test.go#L13) — host-reader paste/focus and cursor alignment regression.
-21. <a id="source-21"></a> [Palette input row](../../internal/tui/tui.go#L2505) — `inputLine` lays out the palette legends and budgets header width. Related helpers are `contextChip` and `promptLine`.
+21. <a id="source-21"></a> [Palette input row](../../internal/tui/tui.go#L2514) — `inputLine` lays out the palette legends and budgets header width. Related helpers are `contextChip` and `promptLine`.
 22. <a id="source-22"></a> [tui_test.go](../../internal/tui/tui_test.go#L878) — wave width, context position and command echo regressions.
 
-23. <a id="source-23"></a> [Tab labels](../../internal/tui/tui.go#L2769) — `tabStripLabels`.
+23. <a id="source-23"></a> [Tab labels](../../internal/tui/tui.go#L2778) — `tabStripLabels`.
 24. <a id="source-24"></a> [Tab title regressions](../../internal/tui/microfix_ui_test.go#L12) — `TestTabStripStripsOnlyExactLeadingYoloctlPrefix`.
 25. <a id="source-25"></a> [Window title format](../../internal/tui/windowtitle/title.go#L11-L59) — `trimWrapper`, `Format` and `TabLabel`.
 26. <a id="source-26"></a> [Window title regressions](../../internal/tui/microfix_ui_test.go#L50) — `TestWindowTitleCollapsesOnlyExactGeneratedPrefixes`.
@@ -165,7 +165,7 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 32. <a id="source-32"></a> [tui.go](../../internal/tui/tui.go#L1436-L1475) — `reportViewErrors` routes private attachment diagnostics.
 33. <a id="source-33"></a> [Selected space update](../../internal/tui/space_switch.go#L571) — `switchTo` (also through `switchSpace`) changes `ctxSpace`; `initSpace` initializes it.
 34. <a id="source-34"></a> [Space switch title regression](../../internal/tui/space_switch_test.go#L49) — `TestSpaceSwitchConfirmationAndWarnings`.
-35. <a id="source-35"></a> [Window title inputs](../../internal/tui/tui.go#L2157-L2165) — `View` uses the selected or attached space and current tab title.
+35. <a id="source-35"></a> [Window title inputs](../../internal/tui/tui.go#L2166-L2174) — `View` uses the selected or attached space and current tab title.
 36. <a id="source-36"></a> [Chat window title](../../internal/chatui/view.go#L470) — `View` formats its title using `opts.Space`.
 37. <a id="source-37"></a> [Space view window title](../../internal/tui/spaceview/model.go#L733) — `View` formats its title using `opts.Space`.
 38. <a id="source-38"></a> [Standalone attachment space](../../cmd/yoloctl/controller_client.go#L429-L447) — `callControllerTerminal` passes `req.Space` to `RunAttached`.

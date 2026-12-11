@@ -112,7 +112,7 @@ var helpSections = []struct {
 	}},
 	{"Reading", [][2]string{
 		{"Reopen · Shift+Tab, r/Enter", "When disconnected, click Reopen or focus it with Shift+Tab, then r/Enter. Tab/Esc returns to the draft. Nothing is resent."},
-		{"PgUp  PgDn  wheel", "Scroll; at the top, the page before the oldest message loads"},
+		{"PgUp  PgDn  Ctrl+↑/↓  wheel", "Scroll through retained history. At a window edge, the next page loads in that direction."},
 		{"Alt+End  Esc  click ↓", "Jump to the latest messages, keeping the draft, reply and selection. Scrolled back, the view stays put as messages arrive."},
 		{"Esc  Ctrl+[  click ‹  mouse back", "After a jump to a message, go back to where you were (‹ back to where you were on the message, ‹ before Jump to latest). On a Mac, Ctrl keys need no Option setting."},
 		{"click ›  mouse forward", "After going back, go to the message you left again (› again after the link you clicked)."},

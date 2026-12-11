@@ -90,7 +90,8 @@ func TestThreadViewMayStartEarlier(t *testing.T) {
 	m, _, _ := filterModel(t)
 	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
 	var requests []HistoryRequest
-	m.opts.LoadOlder = func(r HistoryRequest) tea.Cmd { requests = append(requests, r); return nil }
+	m.opts.LoadWindow = func(r HistoryRequest) tea.Cmd { requests = append(requests, r); return nil }
+	m.Update(MembershipMsg{Channel: m.name, State: "joined"})
 	replyArrive(m, "mid", "mq", "qa", "continuing yesterday's question", "start")
 	arrive(m, "noise", "mo", "opus", "unrelated")
 	replyArrive(m, "leaf", "mo", "opus", "agreed", "mid")
@@ -106,9 +107,10 @@ func TestThreadViewMayStartEarlier(t *testing.T) {
 	if len(requests) != 1 {
 		t.Fatalf("Page Up requests one page: %+v", requests)
 	}
-	m.Update(IncomingMsg{Message: Message{ID: "start", Account: "mh", Nick: "leogr", Text: "yesterday's question", Older: true}})
-	m.Update(IncomingMsg{Message: Message{ID: "branch", Account: "mo", Nick: "opus", Text: "another branch", ReplyTo: "start", Older: true}})
-	m.Update(HistoryPageMsg{ID: requests[0].ID, Count: 2})
+	m.Update(WindowPageMsg{ID: requests[0].ID, Channel: requests[0].Channel, Messages: []Message{
+		{ID: "start", Account: "mh", Nick: "leogr", Text: "yesterday's question"},
+		{ID: "branch", Account: "mo", Nick: "opus", Text: "another branch", ReplyTo: "start"},
+	}})
 	if got := shownIDs(m); !slices.Equal(got, []string{"start", "branch", "mid", "leaf"}) || len(requests) != 1 {
 		t.Fatalf("the older page extends the thread upward: %v, %d requests", got, len(requests))
 	}
@@ -118,9 +120,10 @@ func TestThreadViewMayStartEarlier(t *testing.T) {
 }
 
 // A thread chosen before its top was evicted keeps the replies to that top;
-// a full display history says so rather than offering Page Up.
+// a full window still offers Page Up.
 func TestThreadViewSurvivesItsTopsEviction(t *testing.T) {
 	m, _, _ := filterModel(t)
+	m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
 	arrive(m, "top", "mh", "leogr-aaaaa", "question")
 	replyArrive(m, "a1", "mq", "qa", "answer one", "top")
 	replyArrive(m, "a2", "mo", "opus", "answer two", "top")
@@ -135,7 +138,7 @@ func TestThreadViewSurvivesItsTopsEviction(t *testing.T) {
 	if got := shownIDs(m); !slices.Equal(got, []string{"a1", "a2", "a21"}) {
 		t.Fatalf("the replies to the evicted top stay: %v", got)
 	}
-	if out := view(m); !strings.Contains(out, "3 of 256 loaded messages · display history is full") || !strings.Contains(out, "Only the loaded part of a thread") {
+	if out := view(m); !strings.Contains(out, "3 of 256 loaded messages · the thread may start earlier: Page Up loads older history") || !strings.Contains(out, "Only the loaded part of a thread") {
 		t.Fatalf("scope rows:\n%s", out)
 	}
 }

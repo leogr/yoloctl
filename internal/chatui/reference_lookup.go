@@ -225,7 +225,8 @@ func (m *Model) openPage(r *referenceLookup, msg WindowPageMsg) {
 		m.say(levelWarn, "Couldn't open that message: "+oneLine(msg.Err.Error()))
 		return
 	}
-	if !slices.ContainsFunc(msg.Messages, func(x Message) bool { return x.ID == r.target }) {
+	anchor := slices.IndexFunc(msg.Messages, func(x Message) bool { return x.ID == r.target })
+	if anchor < 0 {
 		if r.forward != nil {
 			m.fwd = m.fwd[:len(m.fwd)-1] // it is gone: forward stops offering it
 		}
@@ -244,11 +245,20 @@ func (m *Model) openPage(r *referenceLookup, msg WindowPageMsg) {
 		m.switchTo(v.name)
 		m.clearInfo()
 	}
-	page := slices.Clone(msg.Messages)
+	page := msg.Messages
+	for len(page) > 1 && !m.listFits(page, nil) {
+		if anchor > len(page)-1-anchor {
+			page = page[1:]
+			anchor--
+		} else {
+			page = page[:len(page)-1]
+		}
+	}
+	page = slices.Clone(page)
 	for i := range page {
 		page[i].Channel, page[i].Delivery = v.name, Confirmed
 	}
-	if rows, ok := mergeable(page, v.liveList()); ok {
+	if rows, ok := m.mergeable(page, v.liveList()); ok {
 		gone := m.closeWindow()
 		m.prependLive(rows)
 		m.carryRows(gone, m.messages)
@@ -268,9 +278,6 @@ func (m *Model) openPage(r *referenceLookup, msg WindowPageMsg) {
 	default:
 		m.selectLoaded(r.target)
 		m.pushBack(r.origin)
-	}
-	if m.win != nil {
-		m.boundWindow()
 	}
 	m.trimAggregate()
 }

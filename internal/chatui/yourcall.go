@@ -243,7 +243,10 @@ func (m *Model) yourCallQuestions() (rows []yourCallRow, gaps []string, order ma
 		if !m.yourCallChannel(v) {
 			continue
 		}
-		end := (v.historyEnd || v.win != nil && v.win.live.historyEnd) && !v.evictedOldest
+		end := v.liveList().historyEnd
+		if !end && v.win != nil && v.win.start {
+			_, _, end = liveJoin(v.messages, v.liveList())
+		}
 		if !end {
 			gaps = append(gaps, name)
 		}

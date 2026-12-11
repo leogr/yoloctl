@@ -46,11 +46,9 @@ type Outgoing struct {
 type Message struct {
 	ID, ClientID, Account, Nick, Text, ReplyTo string
 	// Channel is the message's channel; empty means the default channel.
-	Channel string
-	Time    time.Time
-	Replay  bool
-	// Older inserts a message from an explicitly requested older page.
-	Older    bool
+	Channel  string
+	Time     time.Time
+	Replay   bool
 	Delivery Delivery
 	Error    string
 	// Artifact is set only from validated server-reserved artifact tags.
@@ -102,14 +100,6 @@ type MembersMsg struct {
 	Channel          string
 	Members          []Member
 	ListenerComplete bool // the viewer negotiated listener support and saw a complete roster
-}
-
-// HistoryPageMsg finishes an older-history request: Count messages arrived;
-// 0 means no older retained history, negative means the request failed. ID
-// is the HistoryRequest's, when the stream reports it.
-type HistoryPageMsg struct {
-	Channel, ID string
-	Count       int
 }
 
 // IncomingMsg carries one assembled message from the caller's client stream.
@@ -298,9 +288,6 @@ type Options struct {
 	Identities map[string]Identity
 	// Icons are the TUI agent_icons, for agent glyphs and colors.
 	Icons map[string]config.AgentIcon
-	// LoadOlder requests the page of a channel before its oldest message ID;
-	// the caller answers with older IncomingMsgs and one HistoryPageMsg.
-	LoadOlder func(HistoryRequest) tea.Cmd
 	// LookupReference asks the same stream for one exact retained record.
 	LookupReference func(HistoryRequest) tea.Cmd
 	// FetchReference looks up one record for a preview without opening a history page.
@@ -309,6 +296,9 @@ type Options struct {
 	// with Window: around a message, or after or before one); the caller
 	// answers with one WindowPageMsg once the page's batch closed.
 	LoadWindow func(HistoryRequest) tea.Cmd
+	// HistoryWindowMessages is the count of ordered messages in a history
+	// list. A nonpositive value selects the default.
+	HistoryWindowMessages int
 	// Control runs one channel or connection-availability action and answers with
 	// ControlMsg; membership and topic changes arrive as their own messages.
 	Control func(Action) tea.Cmd
@@ -375,7 +365,7 @@ type Options struct {
 	Mermaid DiagramRenderer
 }
 
-const maxMessages = 256
+const maxMessages = config.DefaultChatHistoryWindowMessages
 const maxHistoryBytes = 2 << 20
 const maxLogicalLines = 32768
 
@@ -1064,8 +1054,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.refreshForUnknown(accounts...)
 	case LatestHistoryMsg:
 		m.latestHistory(msg)
-	case HistoryPageMsg:
-		m.within(msg.Channel, func() { m.onLive(func() { m.historyPage(msg) }) })
 	case ReferenceLookupMsg:
 		if cmd, handled := m.referencePreviewResult(msg); handled {
 			return m, cmd
@@ -1109,7 +1097,13 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.onLive(func() {
 				m.captureAnchor()
 				m.delivery(msg)
+				if msg.State == Rejected {
+					m.boundLive()
+				}
 			})
+			if msg.State == Rejected {
+				m.trimAggregate()
+			}
 			m.touch()
 		})
 	case ConnectionMsg:
@@ -1239,38 +1233,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// historyPage finishes the visible-or-hidden view's older-page request.
-func (m *Model) historyPage(msg HistoryPageMsg) {
-	if msg.ID != "" && m.olderRequest != "" && msg.ID != m.olderRequest {
-		return // a page this view did not ask for
-	}
-	m.captureAnchor()
-	wait := m.olderWait
-	m.loadingOlder, m.olderRequest, m.olderWait = false, "", 0
-	m.touch()
-	switch {
-	case msg.Count == 0:
-		m.historyEnd, m.evictedOldest = true, false
-		m.say(levelInfo, "Beginning of retained history")
-	case msg.Count < 0:
-		m.say(levelWarn, "Older history is unavailable")
-	case m.olderSkipped > 0:
-		m.say(levelWarn, fmt.Sprintf("Display history is full; %d older messages were not shown", m.olderSkipped))
-	case m.filter != nil:
-		// The page is the one before the oldest underlying message, matched
-		// or not; nothing else is fetched until the next explicit Page Up.
-		keep, shown := m.shown(m.bindings()), 0
-		for i := range min(m.olderAt, len(m.messages)) {
-			if keep[i] {
-				shown++
-			}
-		}
-		m.say(levelInfo, fmt.Sprintf("Loaded %d older messages; %d shown by the filter · Page Up loads more", msg.Count, shown))
-	default:
-		m.endWait(wait)
-	}
-}
-
 // gap marks continuity lost in one channel or, for an empty channel, in all
 // of them: their roster, topic and membership are unknown until reported.
 func (m *Model) gap(msg GapMsg) {
@@ -1325,14 +1287,7 @@ func (m *Model) connection(msg ConnectionMsg) tea.Cmd {
 			}
 			// Unknown until the next stream lists the room again.
 			m.members, m.rosterSeen = nil, false
-			if m.reconnecting && msg.Err == nil {
-				m.onLive(func() { m.loadingOlder, m.historyEnd, m.olderWait = false, false, 0 })
-			}
-			if m.win != nil {
-				// A window stays like any reading position; its pending
-				// page is lost with the stream.
-				m.win.edge, m.win.end = nil, false
-			}
+
 		}
 		m.touch()
 	})
@@ -2514,35 +2469,6 @@ func (m *Model) incoming(msg Message) {
 		}
 	}
 	msg.Delivery = Confirmed
-	if msg.Older {
-		// Older pages arrive oldest first, before the previously oldest message.
-		// They never displace newer messages: past the display bounds this
-		// page's oldest messages give way, so what is shown stays contiguous,
-		// and paging stops visibly for this view.
-		for !m.olderFits(msg) && m.olderAt > 0 {
-			m.evict(0)
-			m.olderSkipped++
-		}
-		fits := m.olderFits(msg)
-		if !fits {
-			m.olderSkipped++
-		}
-		if m.olderSkipped > 0 {
-			m.historyEnd = true
-			m.say(levelWarn, "Display history is full; some older messages were not shown")
-		}
-		if !fits {
-			return
-		}
-		at := min(m.olderAt, len(m.messages))
-		m.observeAnswer(msg)
-		m.messages = slices.Insert(m.messages, at, msg)
-		m.olderAt = at + 1
-		if m.selected >= at {
-			m.selected++
-		}
-		return
-	}
 	if !msg.Replay {
 		m.markLiveOrder(&msg)
 	}
@@ -2561,10 +2487,14 @@ func (m *Model) incoming(msg Message) {
 	}
 }
 
-// scrollUp moves toward older messages; at the top it requests the page before
-// the oldest message once, while the display has room for it.
+// scrollUp moves toward older messages and requests the next page at an edge.
 func (m *Model) scrollUp(rows int) tea.Cmd {
 	atTop := !m.follow && m.scroll == 0 || m.lastRows <= m.lastBodyHeight
+	from := m.historyScrollTop()
+	if m.follow {
+		// A gap already on screen at the live tail can sit below its top row.
+		from += max(m.lastBodyHeight-1, 0)
+	}
 	m.moveScroll(-rows)
 	if m.win != nil {
 		if atTop {
@@ -2572,24 +2502,17 @@ func (m *Model) scrollUp(rows int) tea.Cmd {
 		}
 		return nil
 	}
-	if atTop && m.historyEnd {
+	if gap := m.crossedHistoryGap(from, false); gap >= 0 {
+		return m.seedHistoryWindow(gap, false)
+	}
+	if !atTop {
+		return nil
+	}
+	if m.historyEnd {
 		m.say(levelInfo, "Beginning of retained history")
-	}
-	if !atTop || m.loadingOlder || m.historyEnd || m.opts.LoadOlder == nil || !m.connected || m.deleted || m.membership == "archived" {
 		return nil
 	}
-	oldest := m.edgeID(false)
-	switch {
-	case oldest == "":
-		return nil
-	case len(m.messages) > maxMessages-50:
-		m.say(levelNotice, "Display history is full; older pages are not loaded in this view")
-		return nil
-	}
-	m.loadingOlder, m.olderAt, m.olderSkipped = true, 0, 0
-	m.olderRequest = rand.Text()
-	m.olderWait = m.sayWait("Loading older history…")
-	return m.opts.LoadOlder(HistoryRequest{ID: m.olderRequest, Channel: m.name, Before: oldest})
+	return m.seedHistoryWindow(0, false)
 }
 
 // wireLines estimates the IRC lines a logical message needs.
@@ -2644,36 +2567,55 @@ func (m *Model) append(msg Message) {
 }
 
 func (m *Model) boundLive() {
-	bytes := 0
-	lines := 0
+	count, bytes, lines := 0, 0, 0
 	for _, message := range m.messages {
+		if countsTowardHistoryLimit(message) {
+			count++
+		}
 		bytes += len(message.Text)
 		lines += logicalLines(message.Text)
 	}
-	for (len(m.messages) > maxMessages || bytes > maxHistoryBytes || lines > maxLogicalLines) && len(m.messages) > 1 {
-		i := 0
-		if m.messages[0].ClientID == m.inflight && m.inflight != "" {
-			// Never evict the only receipt correlation while a send is unresolved.
-			i = 1
+	for count > m.historyCount() || bytes > maxHistoryBytes || lines > maxLogicalLines {
+		i := m.oldestLiveEvictable()
+		if i < 0 {
+			break
 		}
-		bytes -= len(m.messages[i].Text)
-		lines -= logicalLines(m.messages[i].Text)
+		msg := m.messages[i]
+		if countsTowardHistoryLimit(msg) {
+			count--
+		}
+		bytes -= len(msg.Text)
+		lines -= logicalLines(msg.Text)
 		m.evict(i)
-	}
-	if len(m.bodyCache) > maxMessages {
-		m.bodyCache = map[string]cachedBody{}
 	}
 }
 
-// evict drops the displayed message at i with its cached body and anchor. It
-// keeps olderAt counting only this page's inserted messages, so overflow never
-// evicts a newer one. A selection touching it is dropped with it.
+// oldestLiveEvictable leaves one ordered cursor and the pending send
+// available even when history is configured to hold a single message.
+func (m *Model) oldestLiveEvictable() int {
+	newest := -1
+	for i, msg := range slices.Backward(m.messages) {
+		if orderedHistoryRow(msg) {
+			newest = i
+			break
+		}
+	}
+	for i, msg := range m.messages {
+		if i == newest || m.inflight != "" && msg.ClientID == m.inflight {
+			continue
+		}
+		return i
+	}
+	return -1
+}
+
+// evict drops a row, its cached body and any selection that touches it.
 func (m *Model) evict(i int) {
 	msg := m.messages[i]
 	evicted := messageKey(msg)
 	m.touch()
-	if i == 0 {
-		m.evictedOldest = true // the start of retained history is gone
+	if orderedHistoryRow(msg) && !slices.ContainsFunc(m.messages[:i], orderedHistoryRow) {
+		m.historyEnd = false
 	}
 	m.messages = slices.Delete(m.messages, i, i+1)
 	if m.win == nil || m.win.swapped {
@@ -2689,9 +2631,6 @@ func (m *Model) evict(i int) {
 		delete(m.choices, evicted)
 		delete(m.pictureLinks, evicted)
 		delete(m.postedPictures.failed, evicted)
-	}
-	if i < m.olderAt {
-		m.olderAt--
 	}
 	if i == m.selected && m.picked {
 		// Its actions must not move to a neighbour. Keyboard focus belongs
@@ -2720,16 +2659,6 @@ func (m *Model) evict(i int) {
 // visible channel's, not a list set aside behind its window.
 func (m *Model) showsList() bool {
 	return m.isCurrent() && (m.win == nil || !m.win.swapped)
-}
-
-// olderFits reports whether an older message fits the display bounds.
-func (m *Model) olderFits(msg Message) bool {
-	bytes, lines := len(msg.Text), logicalLines(msg.Text)
-	for _, held := range m.messages {
-		bytes += len(held.Text)
-		lines += logicalLines(held.Text)
-	}
-	return len(m.messages) < maxMessages && bytes <= maxHistoryBytes && lines <= maxLogicalLines
 }
 
 func logicalLines(text string) int { return strings.Count(text, "\n") + 1 }

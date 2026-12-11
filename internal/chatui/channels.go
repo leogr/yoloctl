@@ -28,12 +28,7 @@ type messageList struct {
 	lastRows       int
 	anchor         *viewAnchor
 	lastTranscript []transcriptRow
-	loadingOlder   bool
-	olderRequest   string
-	olderWait      uint64
 	historyEnd     bool
-	olderAt        int
-	olderSkipped   int
 	sel            *selection
 	// historyBreakPending marks the gap at the next ordered live row.
 	historyBreakPending bool
@@ -95,9 +90,6 @@ type channelView struct {
 	// held: a choice was refused because this draft exists; Enter does
 	// nothing until the person returns to the draft deliberately.
 	held bool
-	// evictedOldest: the oldest retained message was evicted since history
-	// last reached its start, so earlier messages are no longer loaded.
-	evictedOldest bool
 	// choices caches quick-reply recognitions by message (choices.go).
 	choices map[string]choiceResult
 	// statuses is the same cache for close marks (messageOutcomes).
@@ -961,14 +953,16 @@ func (m *Model) trimAggregate() {
 		messages, bytes, lines := 0, 0, 0
 		for _, v := range m.views {
 			for _, list := range v.lists() {
-				messages += len(list)
 				for _, msg := range list {
+					if countsTowardHistoryLimit(msg) {
+						messages++
+					}
 					bytes += len(msg.Text)
 					lines += logicalLines(msg.Text)
 				}
 			}
 		}
-		if messages <= maxTotalMessages && bytes <= maxTotalBytes && lines <= maxTotalLines {
+		if messages <= max(maxTotalMessages, m.historyCount()) && bytes <= maxTotalBytes && lines <= maxTotalLines {
 			return
 		}
 		var victims []*channelView
@@ -998,16 +992,11 @@ func (m *Model) trimAggregate() {
 func (m *Model) trimOne() bool {
 	trimmed := false
 	m.onLive(func() {
-		if len(m.messages) <= 1 {
+		i := m.oldestLiveEvictable()
+		if i < 0 {
 			return
 		}
-		i := 0
-		if m.messages[0].ClientID == m.inflight && m.inflight != "" {
-			i = 1
-		}
 		m.evict(i)
-		m.historyEnd = true
-		m.olderSkipped++
 		trimmed = true
 	})
 	if trimmed || m.win == nil {

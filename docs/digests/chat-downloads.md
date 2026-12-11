@@ -51,7 +51,7 @@ verification remove the temporary file. The Darwin writer sets
 3. <a id="source-3"></a> [Typed channel request validation](../../internal/chatimage/protocol.go#L135-L159).
 4. <a id="source-4"></a> [Host Save admission and dialog](../../internal/tui/chat_download.go#L35-L104).
 5. <a id="source-5"></a> [Standalone confirmation](../../cmd/yoloctl/chat_download_standalone.go#L28-L57).
-6. <a id="source-6"></a> [Download policy default](../../internal/config/tui.go#L347-L354).
+6. <a id="source-6"></a> [Download policy default](../../internal/config/tui.go#L359-L366).
 7. <a id="source-7"></a> [Host prompt scope](../../internal/chatdownload/request.go#L36-L40).
 8. <a id="source-8"></a> [Save inbox refusal](../../internal/tui/image_broker.go#L183-L192).
 9. <a id="source-9"></a> [Size check before choosing a destination](../../internal/chatdownload/request.go#L24-L34).

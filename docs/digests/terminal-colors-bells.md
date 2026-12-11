@@ -93,12 +93,12 @@ or live Lima validation. [3](#source-3) [8](#source-8) [10](#source-10)
 13. <a id="source-13"></a> [terminal_state.go](../../internal/session/terminal_state.go#L1-L90) — filter errors, evicted-prefix ownership and replay admission.
 14. <a id="source-14"></a> [bell_test.go](../../internal/terminal/bell_test.go#L1-L66) — native classification and Unicode boundaries.
 15. <a id="source-15"></a> [holder_test.go](../../internal/session/holder_test.go#L690) — `TestHolderBellsAreLiveOnly`: quiet replay with unchanged live bells and titles.
-16. <a id="source-16"></a> [cell.go](../../third_party/ultraviolet/cell.go#L416-L446) — palette-aware `colorEqual` and `paletteIndex`.
+16. <a id="source-16"></a> [cell.go](../../third_party/ultraviolet/cell.go#L420-L450) — palette-aware `colorEqual` and `paletteIndex`.
 17. <a id="source-17"></a> [palette_identity_test.go](../../internal/tui/palette_identity_test.go#L14-L97) — actual renderer transitions and color-only repaint.
 18. <a id="source-18"></a> [vendor-ultraviolet.py](../../scripts/vendor-ultraviolet.py#L1-L55) — module pin, checksum, isolated patches and reproduction comparison.
 
 19. <a id="source-19"></a> [Canonical session state](session-replay.md) — query/color ownership, native snapshots and compatibility replay.
 20. <a id="source-20"></a> [colors_test.go](../../internal/tui/colors_test.go#L66-L249) — `TestHostPaletteBurstThroughHostInputLoop`, `TestHostPalettePartialRepliesFlushAtFixedDeadline`.
-21. <a id="source-21"></a> [chat_view.go](../../cmd/yoloctl/chat_view.go#L294) — standalone chat program without the host palette probe or focus reports.
+21. <a id="source-21"></a> [chat_view.go](../../cmd/yoloctl/chat_view.go#L295) — standalone chat program without the host palette probe or focus reports.
 22. <a id="source-22"></a> [tui.go](../../internal/tui/tui.go#L256-L309) — `Run` builds its program with `programOptions`.
 23. <a id="source-23"></a> [attach.go](../../internal/tui/attach.go#L21-L29) — `RunAttached` uses the same terminal program options.

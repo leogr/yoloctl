@@ -174,7 +174,8 @@ func TestFilterStaysWithItsChannel(t *testing.T) {
 func TestFilteredPagingLoadsOlderOnlyOnRequest(t *testing.T) {
 	m, _, _ := filterModel(t)
 	var requests []HistoryRequest
-	m.opts.LoadOlder = func(r HistoryRequest) tea.Cmd { requests = append(requests, r); return nil }
+	m.opts.LoadWindow = func(r HistoryRequest) tea.Cmd { requests = append(requests, r); return nil }
+	m.Update(MembershipMsg{Channel: m.name, State: "joined"})
 	arrive(m, "q1", "mq", "qa", "unrelated one")
 	arrive(m, "q2", "mq", "qa", "unrelated two")
 	m.setFilter("mo", "opus")
@@ -189,10 +190,10 @@ func TestFilteredPagingLoadsOlderOnlyOnRequest(t *testing.T) {
 	if len(requests) != 1 || requests[0].Before != "q1" {
 		t.Fatalf("page before the oldest underlying message: %+v", requests)
 	}
-	for _, id := range []string{"o1", "o2"} {
-		m.Update(IncomingMsg{Message: Message{ID: id, Account: "mq", Nick: "qa", Text: "older noise", Older: true}})
-	}
-	m.Update(HistoryPageMsg{ID: requests[0].ID, Count: 2})
+	m.Update(WindowPageMsg{ID: requests[0].ID, Channel: requests[0].Channel, Messages: []Message{
+		{ID: "o1", Account: "mq", Nick: "qa", Text: "older noise"},
+		{ID: "o2", Account: "mq", Nick: "qa", Text: "older noise"},
+	}})
 	if len(requests) != 1 || !strings.Contains(m.notice, "Loaded 2 older messages; 0 shown by the filter") {
 		t.Fatalf("a page must not chain: %d requests, %q", len(requests), m.notice)
 	}
@@ -203,13 +204,12 @@ func TestFilteredPagingLoadsOlderOnlyOnRequest(t *testing.T) {
 	if len(requests) != 2 || requests[1].Before != "o1" {
 		t.Fatalf("the next explicit Page Up pages on: %+v", requests)
 	}
-	m.Update(IncomingMsg{Message: Message{ID: "o0", Account: "mo", Nick: "opus", Text: "older match", Older: true}})
-	m.Update(HistoryPageMsg{ID: requests[1].ID, Count: 1})
+	m.Update(WindowPageMsg{ID: requests[1].ID, Channel: requests[1].Channel, Messages: []Message{{ID: "o0", Account: "mo", Nick: "opus", Text: "older match"}}})
 	if got := shownIDs(m); !slices.Equal(got, []string{"o0"}) || !strings.Contains(m.notice, "1 shown by the filter") {
 		t.Fatalf("an older match: %v %q", got, m.notice)
 	}
 	press(m, tea.KeyPgUp, 0)
-	m.Update(HistoryPageMsg{ID: requests[2].ID, Count: 0})
+	m.Update(WindowPageMsg{ID: requests[2].ID, Channel: requests[2].Channel})
 	if out := view(m); !strings.Contains(out, "1 of 5 loaded messages · from the beginning of retained history") {
 		t.Fatalf("history end:\n%s", out)
 	}
@@ -721,7 +721,8 @@ func TestForMeShowsRepliesUnderMyMessages(t *testing.T) {
 func TestThreadRepliesNeedTheirLoadedParent(t *testing.T) {
 	m, _, _ := filterModel(t)
 	var requests []HistoryRequest
-	m.opts.LoadOlder = func(r HistoryRequest) tea.Cmd { requests = append(requests, r); return nil }
+	m.opts.LoadWindow = func(r HistoryRequest) tea.Cmd { requests = append(requests, r); return nil }
+	m.Update(MembershipMsg{Channel: m.name, State: "joined"})
 	replyArrive(m, "child", "mq", "qa", "answering your older question", "parent")
 	replyArrive(m, "prefix", "mq", "qa", "a near miss", "paren")
 	m.toggleForMe()
@@ -732,8 +733,7 @@ func TestThreadRepliesNeedTheirLoadedParent(t *testing.T) {
 	if len(requests) != 1 {
 		t.Fatalf("Page Up requests one page: %+v", requests)
 	}
-	m.Update(IncomingMsg{Message: Message{ID: "parent", Account: "mh", Nick: "leogr", Text: "my older question", Older: true}})
-	m.Update(HistoryPageMsg{ID: requests[0].ID, Count: 1})
+	m.Update(WindowPageMsg{ID: requests[0].ID, Channel: requests[0].Channel, Messages: []Message{{ID: "parent", Account: "mh", Nick: "leogr", Text: "my older question"}}})
 	if got := shownIDs(m); !slices.Equal(got, []string{"parent", "child"}) || len(requests) != 1 {
 		t.Fatalf("the loaded parent shows its reply: %v, %d requests", got, len(requests))
 	}

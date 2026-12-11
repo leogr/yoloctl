@@ -231,7 +231,7 @@ func TestAggregateBoundsTrimHiddenChannelsFirst(t *testing.T) {
 	trimmed := false
 	for _, v := range m.views {
 		total += len(v.messages)
-		if v != m.cur && v.historyEnd && v.olderSkipped > 0 {
+		if v != m.cur && v.name != "#build" && len(v.messages) < 200 {
 			trimmed = true
 		}
 	}
@@ -243,19 +243,19 @@ func TestAggregateBoundsTrimHiddenChannelsFirst(t *testing.T) {
 func TestOlderPagesBelongToTheirChannel(t *testing.T) {
 	m, _, _ := channelModel(t)
 	var requests []HistoryRequest
-	m.opts.LoadOlder = func(r HistoryRequest) tea.Cmd { requests = append(requests, r); return nil }
+	m.opts.LoadWindow = func(r HistoryRequest) tea.Cmd { requests = append(requests, r); return nil }
 	alt(m, '2')
 	m.Update(IncomingMsg{Message: Message{ID: "b1", Channel: "#build", Nick: "x", Text: "first", Replay: true}})
 	press(m, tea.KeyPgUp, 0)
 	if len(requests) != 1 || requests[0].Channel != "#build" || requests[0].Before != "b1" || requests[0].ID == "" {
 		t.Fatalf("history request: %+v", requests)
 	}
-	m.Update(HistoryPageMsg{Channel: "#build", ID: "someone-else", Count: 0})
-	if !m.loadingOlder {
+	m.Update(WindowPageMsg{Channel: "#build", ID: "someone-else"})
+	if m.win == nil || m.win.edge == nil {
 		t.Fatal("a page for another request must not finish this one")
 	}
-	m.Update(HistoryPageMsg{Channel: "#build", ID: requests[0].ID, Count: 0})
-	if m.loadingOlder || !m.historyEnd {
+	m.Update(WindowPageMsg{Channel: "#build", ID: requests[0].ID})
+	if m.win == nil || m.win.edge != nil || !m.historyAtStart() {
 		t.Fatal("the matching page ends paging for #build")
 	}
 	if m.views["#space"].historyEnd {

@@ -13,7 +13,7 @@ import (
 // in-view reconnect reopens it for a channel created with the same name.
 func TestDeletedChannelViewStaysReadOnly(t *testing.T) {
 	m, sends, actions := channelModel(t)
-	m.opts.LoadOlder = func(HistoryRequest) tea.Cmd { t.Fatal("history requested for a deleted channel"); return nil }
+	m.opts.LoadWindow = func(HistoryRequest) tea.Cmd { t.Fatal("history requested for a deleted channel"); return nil }
 	alt(m, '2')
 	m.Update(IncomingMsg{Message: Message{ID: "b1", Channel: "#build", Nick: "x", Text: "kept history"}})
 	paste(m, "unsent draft")
