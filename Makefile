@@ -238,7 +238,7 @@ docs-check:
 	python3 -B -m unittest discover -s scripts -p test_check_docs.py
 
 # check is the pre-commit/pre-push gate, matching the checks run in CI.
-check: docs-check test-scripts vet vet-darwin vet-linux-arm64 test lint check-native-reproducible test-browser-bridge test-agent-observe test-agy-launch test-chat-client-launch
+check: docs-check test-scripts vet vet-darwin vet-linux-arm64 test lint check-native-reproducible test-browser-bridge test-agent-observe test-agy-launch test-chat-client-launch test-team-board
 
 # test-rego runs OPA's test suite against the sandbox policy. Requires
 # `opa` on PATH (https://www.openpolicyagent.org/docs/latest/#running-
@@ -531,3 +531,10 @@ test-chat-client-launch:
 		cd ../.. && \
 		YOLOCTL_TEST_CHAT_CLIENT_LAUNCH="$(CHAT_CLIENT_LAUNCH_TARGET)/$(BOX_PROGRAM_MUSL)/release/chat-client-launch" go test $(GOFLAGS) -count=1 -run 'TestClientLauncher|TestRealAIRC' ./internal/chatstream; \
 	else echo "chat client launcher tests require Linux"; fi
+
+.PHONY: test-team-board
+test-team-board:
+	@if [ "$(BUILD_HOST_OS)" = linux ]; then \
+		cd helpers/yolo-team && \
+		RUSTUP_TOOLCHAIN=$(BOX_PROGRAM_RUST) CARGO_TARGET_DIR="$(abspath $(BIN_DIR)/team-board-target)" cargo test $(BOX_PROGRAM_TEST_BUILD); \
+	else echo "team board tests require Linux"; fi

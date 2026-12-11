@@ -197,6 +197,11 @@ func verifyBoundPeers(root *os.File, name, arch string, uid, gid uint32) (artifa
 			return artifact{}, err
 		}
 	}
+	if info.TeamTool != "" {
+		if err := verifyPeerHash(fd, TeamToolName, info.TeamTool, uid, gid); err != nil {
+			return artifact{}, err
+		}
+	}
 	if info.NativeReleaseInstall != "" {
 		if err := verifyPeerHash(fd, NativeReleaseInstallName, info.NativeReleaseInstall, uid, gid); err != nil {
 			return artifact{}, err
@@ -287,6 +292,9 @@ func (p pair) members() []member {
 	}
 	if len(p.agy) != 0 {
 		members = append(members, member{agyName, 0o555, p.agy})
+	}
+	if len(p.teamTool) != 0 {
+		members = append(members, member{TeamToolName, 0o555, p.teamTool})
 	}
 	if len(p.chatLaunch) != 0 {
 		members = append(members, member{chatLaunchName, 0o555, p.chatLaunch})

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/boxskills"
+	"github.com/leogr/yoloctl/internal/browserbridge"
 )
 
 func boxSkillLinks(name string) string {
@@ -20,4 +21,8 @@ install -d -o sandbox -g sandbox /home/sandbox/.agents /home/sandbox/.agents/ski
 	}
 	steps.WriteString("YOLO_SKILL_LINKS")
 	return steps.String()
+}
+
+func teamSkillInstallDockerfile() string {
+	return boxSkillLinks(boxskills.TeamName) + fmt.Sprintf("\nRUN install -d /usr/local/bin && ln -sfnT %s/%s /usr/local/bin/yolo-team\n", browserbridge.Mount, browserbridge.TeamToolName)
 }

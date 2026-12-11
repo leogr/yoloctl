@@ -120,7 +120,7 @@ Main: <commit> · pushed: <commit> · updated <HH:MM zone>
 ## Done
 | Ticket | Commit | Date | Notes |
 |---|---|---|---|
-| [fix-crash-on-empty](tasks/fix-crash-on-empty/) | 4f2a9c1 | 11-30 | not pushed yet |
+| [fix-crash-on-empty](tasks/fix-crash-on-empty/) | 4f2a9c1 | 2026-11-30 | not pushed yet |
 ```
 
 - **One ticket, one row, one table.** A ticket is never in two rows. Moving it means removing its row from one

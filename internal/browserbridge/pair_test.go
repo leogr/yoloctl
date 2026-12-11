@@ -23,7 +23,9 @@ func TestBrowserPairSelectsBothPeersForOneArchitecture(t *testing.T) {
 		files["embedded/"+arch+"/"+relayName] = &fstest.MapFile{Data: relay}
 		chatLaunch := []byte("chat client launcher for " + arch)
 		files["embedded/"+arch+"/"+chatLaunchName] = &fstest.MapFile{Data: chatLaunch}
-		artifacts[arch] = artifact{Target: target, Bridge: digest(bridge), Shim: digest(shim), Observe: digest(observe), AgyLaunch: digest(agy), Relay: digest(relay), ChatClientLaunch: digest(chatLaunch), NativeReleaseInstall: digest(installer)}
+		board := []byte("board tool for " + arch)
+		files["embedded/"+arch+"/"+TeamToolName] = &fstest.MapFile{Data: board}
+		artifacts[arch] = artifact{TeamTool: digest(board), Target: target, Bridge: digest(bridge), Shim: digest(shim), Observe: digest(observe), AgyLaunch: digest(agy), Relay: digest(relay), ChatClientLaunch: digest(chatLaunch), NativeReleaseInstall: digest(installer)}
 	}
 	image := []byte("image-paste for amd64")
 	info := artifacts["amd64"]
@@ -45,6 +47,20 @@ func TestBrowserPairSelectsBothPeersForOneArchitecture(t *testing.T) {
 	if err != nil || string(second.shim) != "shim for arm64" || string(second.bridge) != "bridge for arm64" || first.identity == second.identity {
 		t.Fatalf("arm64 selection: %q, %q, %v", second.shim, second.bridge, err)
 	}
+	if string(first.teamTool) != "board tool for amd64" || string(second.teamTool) != "board tool for arm64" {
+		t.Fatalf("yolo-team selection: %q, %q", first.teamTool, second.teamTool)
+	}
+	boardKey := "embedded/arm64/" + TeamToolName
+	board := files[boardKey]
+	delete(files, boardKey)
+	if _, err := readPair(files, "arm64"); err == nil {
+		t.Fatal("accepted a new companion without yolo-team")
+	}
+	files[boardKey] = files["embedded/amd64/"+TeamToolName]
+	if _, err := readPair(files, "arm64"); err == nil {
+		t.Fatal("accepted yolo-team from the other architecture")
+	}
+	files[boardKey] = board
 	if len(second.image) != 0 {
 		t.Fatal("enabled image paste on an older receipt")
 	}

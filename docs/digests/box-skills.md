@@ -6,6 +6,7 @@ Channel setup workflow verified at `b7fc6130` and accompanying changes.
 Operator skill rename verified on `4a7f243c` and accompanying changes.
 Per-box startup instructions verified on `8041c3aa` and accompanying changes.
 Shared chat rules verified on `e1a17226` and accompanying changes.
+Team board delivery verified on `53018e06` and accompanying changes.
 
 [FACT] On controller startup, including a controller upgrade, yoloctl writes
 its embedded skill pages under `/opt/yoloctl/box-skills`. Four
@@ -51,6 +52,11 @@ can read the renamed skill in the mounted set immediately after the controller
 update. Old images still point their discovery links at the retired name.
 Explicit recreation installs the new links through the changed image recipe.
 [2](#source-2) [5](#source-5) [15](#source-15) [18](#source-18)
+
+[FACT] The team skill feature links the standalone `yolo-team` board and
+ticket tool into `/usr/local/bin` from the mounted box programs. Recreation
+installs the link in an existing box after the controller upgrade. See
+[team board tool](team-board.md). [31](#source-31)
 
 [FACT] The team skill defines one default `BOARD.md` with In progress,
 To do and Done tables. The manager keeps it current and moves completed rows
@@ -112,7 +118,7 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 2. <a id="source-2"></a> [Skill publisher](../../cmd/yoloctl/controller_skills.go#L18) — embedded pages, safe folders and file replacement.
 3. <a id="source-3"></a> [Skill mounts](../../internal/agentbox/skills.go#L20) — exact selection and read-only mount targets.
 4. <a id="source-4"></a> [Feature defaults](../../internal/agentbox/compose.go#L165) — effective feature union and opt-out.
-5. <a id="source-5"></a> [Discovery links](../../internal/features/team_skill.go#L10) — system and shared skill paths.
+5. <a id="source-5"></a> [Discovery links](../../internal/features/team_skill.go#L11) — system and shared skill paths.
 6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L72) — upstream client, server and skill.
 7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — under `assets/team/yolo-team/`, see rule 8 and **Every chat message** in `SKILL.md` and the manager and coordinator duties in `roles/manager/ROLE.md` and `roles/coordinator/ROLE.md`. Under `references/`, see the board, standing tasks, fingerprint and channel notes in `team.md`, **In the chat** and **When the skill changes** in `coordinator.md`, **Quick start in #space** in `setup.md`, retention, reconnect, catch-up and Mermaid in `chat.md`, and stage setup and reset in `stage.md`.
 8. <a id="source-8"></a> [Prompt specification](../../internal/agentprofile/default_prompt.go#L16) — one environment, argv or JSON route.
@@ -138,3 +144,4 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 28. <a id="source-28"></a> [Pi profile](../../internal/agentprofile/builtin/pi.yaml#L1-L26).
 29. <a id="source-29"></a> [Profile selection and opt-out](../../cmd/yoloctl/agent_prompt.go#L10-L28).
 30. <a id="source-30"></a> [Embedded template reader](../../internal/boxtemplate/catalog.go#L80-L115) — one team asset for catalog lookup and publication.
+31. <a id="source-31"></a> [Board tool link](../../internal/features/team_skill.go#L26-L28) — the team skill feature links `yolo-team` from the mounted program set.

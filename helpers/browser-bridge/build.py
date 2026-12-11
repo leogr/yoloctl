@@ -18,6 +18,7 @@ RELAY = ROOT / "helpers/chat-artifact-relay"
 OBSERVE = ROOT / "helpers/agent-observe"
 AGY = ROOT / "helpers/agy-launch"
 CHAT_LAUNCH = ROOT / "helpers/chat-client-launch"
+TEAM_TOOL = ROOT / "helpers/yolo-team"
 NATIVE_RELEASE = ROOT / "helpers/native-release-install"
 PACKAGED = ROOT / "internal/browserbridge/embedded"
 PINS = ROOT / "third_party/openshell/pins.json"
@@ -30,7 +31,7 @@ def digest(data):
 
 def source_inputs():
     paths = [CRATE / "build.py", PINS, REMAP]
-    for crate in (CRATE, IMAGE_PASTE, OBSERVE, AGY, NATIVE_RELEASE, RELAY, CHAT_LAUNCH):
+    for crate in (CRATE, IMAGE_PASTE, OBSERVE, AGY, NATIVE_RELEASE, RELAY, CHAT_LAUNCH, TEAM_TOOL):
         paths.extend([crate / "Cargo.toml", crate / "Cargo.lock", *crate.glob("src/**/*.rs")])
     return {str(path.relative_to(ROOT)): digest(path.read_bytes()) for path in sorted(paths)}
 
@@ -44,7 +45,7 @@ def build(work, fixture_out=None):
     installer = work / "native-release-install"
     for crate, staged in ((CRATE, source), (IMAGE_PASTE, paste), (OBSERVE, observe),
                           (AGY, agy), (NATIVE_RELEASE, installer), (RELAY, work / "relay"),
-                          (CHAT_LAUNCH, work / "chat-launch")):
+                          (CHAT_LAUNCH, work / "chat-launch"), (TEAM_TOOL, work / "team-tool")):
         shutil.copytree(crate / "src", staged / "src")
         for name in ("Cargo.toml", "Cargo.lock"):
             shutil.copyfile(crate / name, staged / name)
@@ -104,6 +105,8 @@ def build(work, fixture_out=None):
                        cwd=observe, env=env, stdout=sys.stderr, check=True)
         subprocess.run(build_cmd, cwd=agy, env=env, stdout=sys.stderr, check=True)
         subprocess.run(build_cmd, cwd=work / "chat-launch", env=env, stdout=sys.stderr, check=True)
+        subprocess.run(build_cmd, cwd=work / "team-tool", env=env, stdout=sys.stderr, check=True)
+        team_tool = (stage / "yolo-team").read_bytes()
         native = (stage / "native-release-install").read_bytes()
         launcher = (stage / "agy-launch").read_bytes()
         chat_launch = (stage / "chat-client-launch").read_bytes()
@@ -119,6 +122,7 @@ def build(work, fixture_out=None):
                                       "observe_sha256": digest(reporter),
                                       "agy_launch_sha256": digest(launcher),
                                       "chat_client_launch_sha256": digest(chat_launch),
+                                      "yolo_team_sha256": digest(team_tool),
                                       "native_release_install_sha256": digest(native)}
         payloads[f"{arch}/browser-bridge"] = bridge
         payloads[f"{arch}/open-url"] = shim
@@ -126,6 +130,7 @@ def build(work, fixture_out=None):
         payloads[f"{arch}/agent-observe"] = reporter
         payloads[f"{arch}/agy-launch"] = launcher
         payloads[f"{arch}/chat-client-launch"] = chat_launch
+        payloads[f"{arch}/yolo-team"] = team_tool
         payloads[f"{arch}/native-release-install"] = native
     return receipt, payloads
 

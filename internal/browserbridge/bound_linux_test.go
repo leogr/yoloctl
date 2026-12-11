@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -306,12 +307,14 @@ func browserPairFixture(t *testing.T, bridge, shim, image []byte) pair {
 	}
 	observe := []byte("reporter")
 	info := artifact{Target: target, Bridge: digest(bridge), Shim: digest(shim), Observe: digest(observe)}
-	var relay, chatLaunch []byte
+	var relay, chatLaunch, teamTool []byte
 	if len(image) > 0 {
 		relay = []byte("chat relay")
 		info.Relay = digest(relay)
 		chatLaunch = []byte("chat client launcher")
 		info.ChatClientLaunch = digest(chatLaunch)
+		teamTool = []byte("board tool")
+		info.TeamTool = digest(teamTool)
 		info.ImagePaste = digest(image)
 	}
 	receipt := map[string]any{
@@ -326,7 +329,7 @@ func browserPairFixture(t *testing.T, bridge, shim, image []byte) pair {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return pair{relay: relay, chatLaunch: chatLaunch, identity: identity, bridge: bridge, shim: shim, image: image, observe: observe, record: record}
+	return pair{teamTool: teamTool, relay: relay, chatLaunch: chatLaunch, identity: identity, bridge: bridge, shim: shim, image: image, observe: observe, record: record}
 }
 
 func exerciseBoundBridge(t *testing.T, source, endpoint string) {
@@ -394,6 +397,45 @@ func exerciseBoundBridge(t *testing.T, source, endpoint string) {
 		}
 		if err := cmd.Wait(); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+func TestBrowserBoundSetVerifiesTeamToolOnlyWhenNamed(t *testing.T) {
+	root, err := os.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	uid, gid := uint32(os.Geteuid()), uint32(os.Getegid())
+	for _, current := range []bool{false, true} {
+		var image []byte
+		if current {
+			image = []byte("image helper")
+		}
+		p := browserPairFixture(t, []byte("bridge"), []byte("shim"), image)
+		if err := installPair(t.Context(), root, p, uid, gid); err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(root.Name(), p.identity)
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+		info, err := verifyBoundPeers(root, p.identity, runtime.GOARCH, uid, gid)
+		if err != nil || (info.TeamTool != "") != current {
+			t.Fatalf("bound set with team tool %t: %q, %v", current, info.TeamTool, err)
+		}
+		if current {
+			if err := os.Chmod(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(filepath.Join(dir, TeamToolName)); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(dir, 0o555); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := verifyBoundPeers(root, p.identity, runtime.GOARCH, uid, gid); err == nil || !strings.Contains(err.Error(), TeamToolName) {
+				t.Fatalf("missing team tool: %v", err)
+			}
 		}
 	}
 }

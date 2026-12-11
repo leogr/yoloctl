@@ -9,6 +9,8 @@ the `yolo-space-operator` skill within the person's delegation.
 
 ## Keep one list
 
+Use `yolo-team ticket` to create and update the project's tickets and `yolo-team board` to regenerate the board.
+
 Keep the records for your assigned work current ([team.md](team.md#tickets)).
 Send the manager the changes and supporting receipts for the project-wide
 list. The person decides what work starts and in which order. Record

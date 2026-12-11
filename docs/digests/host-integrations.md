@@ -48,6 +48,11 @@ supply the compatible peers. A chat server box whose set predates
 view is refused, naming the recreation.
 [30](#source-30) [31](#source-31) [32](#source-32) [34](#source-34) [39](#source-39)
 
+[FACT] The team board executable `yolo-team` joins the immutable program set
+for both Linux architectures. Only the team skill feature links it into PATH.
+New companions require it. A bound set whose receipt predates the member can
+still supply the programs it verifies. [46](#source-46) [47](#source-47)
+
 [FACT] A damaged copy of the box programs in the VM refuses `box create` and
 `box recreate` with "This VM's copy of the box programs is damaged. Run yoloctl
 space recreate SPACE. It removes the files stored only in the space's
@@ -206,3 +211,5 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 43. <a id="source-43"></a> [One sentence](../../internal/agentbox/browser.go#L43-L85) — `DamagedProgramSet` and `ProgramSetDamage`; `newContainerDamage` and its two calls (reconcile.go L104-L127, L170); `RecreateWarningFor` (launcher.go L30-L38); `TestDamagedProgramSetIsTheOneSentence` and `TestReconcileNamesTheSpaceRecreateBeforeANewContainer` in program_set_damage_test.go; verified at `5f61fa11` and accompanying changes.
 44. <a id="source-44"></a> [Reason](../../internal/boxstate/boxstate.go#L754-L795) — `ProgramSetDamage`, `needsNewContainer`, `addProgramSetDamage` and `ProgramSetDamageMessage`; `program_set_damaged` (L124-L127), asked once per resolution (L455-L462, L485) and after a helper change (session_summary.go L69); `TestProgramSetDamageIsOneMoreReason` in program_set_damage_test.go; verified at `5f61fa11` and accompanying changes.
 45. <a id="source-45"></a> [Readers](../../cmd/yoloctl/program_set_damage.go#L10-L23) — `damagedProgramSetFn`, used by the dry-run plan (agentbox_reconcile.go L242-L285), `managedServerPlanError` (chat_runtime.go L682-L686), the chat lines (chat_stream.go L141-L148, chat_artifact_read.go L161-L184), the installer lines (agent_distribution.go L140-L161) and the launcher warning (launcher_warning.go L87, session_client.go L1138); the reason's readers in agentbox_inspect.go (`inspectDrift`, `buildInspectDrift`), recreate_offer.go L94-L103, session_remedy.go L118-L132, L222-L231, L300-L302 and L328-L336, controller_sessions.go L433-L436 and space_upgrade.go L221-L240, L381-L383, L452 and L511-L513; the tests in cmd/yoloctl/program_set_damage_test.go; verified at `5f61fa11` and accompanying changes.
+46. <a id="source-46"></a> [New program member](../../internal/browserbridge/pair.go#L126-L133) — `readPair`, linked by `teamSkillInstallDockerfile` in `internal/features/team_skill.go`; verified at `53018e06` and accompanying changes.
+47. <a id="source-47"></a> [Bound set verification](../../internal/browserbridge/install_linux.go#L200-L210) — `verifyBoundPeers` checks a board member only if its receipt names it.
