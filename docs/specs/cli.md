@@ -97,6 +97,13 @@ its own space. The stopped event accepts ordinary operator command actions
 and requires a peer for any command that needs a running box. Follow the
 action and its child operations in Activity. [53](#source-53)
 
+[FACT] `session.started` observes a new managed holder.
+`agent.session_started` observes the first qualifying foreground startup
+or resume report from a reporter that emits this hook and can bind the hook source and session ID.
+`box.recreated` observes a verified replacement. If the new run starts,
+matching recreated entries run before matching started entries.
+[53](#source-53)
+
 [FACT] VM backend completion lists adapters linked into the host build without
 probing a VM. Prepared-image arguments complete host directories. These
 callbacks cover both space creation and import. [1](#source-1)

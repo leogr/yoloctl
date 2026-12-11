@@ -141,3 +141,51 @@ func TestChatChannelsWithholdCompletionAfterUnconfirmedPublication(t *testing.T)
 		})
 	}
 }
+
+func TestChatMemberRecreateStartsRunRecordingBeforeEffects(t *testing.T) {
+	f := newReplacementFixture(t)
+	store, inventory := roomRuntimeFixture(t)
+	inventory.Declarations[f.cfg.Name] = f.cfg.ID
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "human"}, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Enroll(managedchat.Box{Name: f.cfg.Name, ID: f.cfg.ID}, room.Generation, inventory); err != nil {
+		t.Fatal(err)
+	}
+	oldStore, oldResolver := nativeChatStoreFn, newBoxStateResolver
+	t.Cleanup(func() { nativeChatStoreFn, newBoxStateResolver = oldStore, oldResolver })
+	nativeChatStoreFn = func() (managedchat.Store, error) { return store, nil }
+	newBoxStateResolver = func() boxstate.Resolver {
+		return boxstate.Resolver{
+			ListSpaces: func(context.Context) ([]vmhost.Instance, error) {
+				return []vmhost.Instance{{Name: f.cfg.Space, Status: "Running"}}, nil
+			},
+			ListContainers: func(context.Context, string) ([]container.Container, error) { return nil, nil },
+		}
+	}
+	stop := errors.New("stop before effects")
+	for _, tc := range []struct {
+		method string
+		input  chatRuntimeRequest
+	}{
+		{"chat.enroll", chatRuntimeRequest{Box: f.cfg.Name, Recreate: true}},
+		{"chat.revoke", chatRuntimeRequest{MemberID: f.cfg.Name, Recreate: true}},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			payload, err := json.Marshal(tc.input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := controller.WithEffectGate(t.Context(), func(ctx context.Context, _ controller.EffectIntent) error {
+				if container.ExpectedRunsFrom(ctx) == nil {
+					t.Error("chat member recreation entered effects without a run record")
+				}
+				return stop
+			})
+			if handled, err := runControllerChatRuntime(ctx, controller.Request{Space: f.cfg.Space, Method: tc.method, Payload: payload}, io.Discard, io.Discard); !handled || !errors.Is(err, stop) {
+				t.Fatalf("got handled=%v error=%v, want the effect checkpoint", handled, err)
+			}
+		})
+	}
+}

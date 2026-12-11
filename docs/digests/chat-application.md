@@ -72,5 +72,5 @@ SQLite quiescence or graphical fidelity; isolated host validation remains requir
 16. <a id="source-16"></a> [Request bounds](../../internal/chatstream/protocol_test.go#L10) — foreign authority and partial frame rejection.
 17. <a id="source-17"></a> [Archive independence](../../internal/spacearchive/chat_test.go#L82) — fresh identities/credentials and retained synthetic data.
 18. <a id="source-18"></a> [Real control interoperability](../../internal/managedchat/airc_integration_test.go#L22) — `TestRealAIRCControlContract`; opt-in published server, stubbed local peer verification.
-19. <a id="source-19"></a> [Imported room ensure](../../cmd/yoloctl/chat_runtime.go#L894) — `warmChatServer` validates the reservation and restored storage before warming.
+19. <a id="source-19"></a> [Imported room ensure](../../cmd/yoloctl/chat_runtime.go#L897) — `warmChatServer` validates the reservation and restored storage before warming.
 20. <a id="source-20"></a> [Imported room regression](../../cmd/yoloctl/chat_import_ensure_test.go#L24) — image retention, effect admission and preservation of imported state.

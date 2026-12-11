@@ -18,7 +18,7 @@ func TestLifecycleFactsWaitForReleaseAndDeduplicateExactStops(t *testing.T) {
 	dispatched := make(chan LifecycleFact, 3)
 	scheduler := NewLifecycleScheduler(t.Context(), func(_ context.Context, fact LifecycleFact) {
 		dispatched <- fact
-	})
+	}, nil)
 	t.Cleanup(scheduler.Close)
 	s := &Server{Hello: Hello{Space: "dev"}, DiskID: "disk", Lifecycle: scheduler}
 	normal := s.lifecycleFacts("stop-normal")
@@ -92,7 +92,7 @@ func TestLifecycleCheckpointDispatchesAfterOriginRelease(t *testing.T) {
 				case dispatched <- fact:
 				case <-ctx.Done():
 				}
-			})
+			}, nil)
 			defer s.Lifecycle.Close()
 			workerDone := make(chan struct{})
 			var viewerFact LifecycleFact
@@ -167,5 +167,72 @@ func TestLifecycleCheckpointDispatchesAfterOriginRelease(t *testing.T) {
 				t.Fatalf("unexpected event %+v", viewerFact)
 			}
 		})
+	}
+}
+
+func TestLifecycleForegroundRegistrationWaitsForReleaseAndDoesNotBlockDispatch(t *testing.T) {
+	entered, readHook := make(chan LifecycleFact, 1), make(chan struct{})
+	dispatched := make(chan LifecycleFact, 2)
+	scheduler := NewLifecycleScheduler(t.Context(), func(ctx context.Context, fact LifecycleFact) {
+		select {
+		case dispatched <- fact:
+		case <-ctx.Done():
+		}
+	}, func(ctx context.Context, launch LifecycleFact) (LifecycleFact, bool) {
+		select {
+		case entered <- launch:
+		case <-ctx.Done():
+			return LifecycleFact{}, false
+		}
+		select {
+		case <-readHook:
+			launch.HookSource, launch.HookSessionID = "startup", "first"
+			return launch, true
+		case <-ctx.Done():
+			return LifecycleFact{}, false
+		}
+	})
+	defer scheduler.Close()
+	server := &Server{Hello: Hello{Space: "dev"}, DiskID: "disk", Lifecycle: scheduler}
+	origin := server.lifecycleFacts("launch-request")
+	observed := LifecycleFact{
+		Event: AgentSessionStarted, DiskID: "disk", Space: "dev", Box: "writer", DeclarationID: "decl",
+		Run:    container.Run{ID: strings.Repeat("a", 64), StartedAt: "run-one", PID: 42},
+		Holder: "holder", LaunchToken: "token", Generation: 7,
+		Entries: trigger.List{{Name: "foreground", On: AgentSessionStarted}},
+	}
+	forged := observed
+	forged.HookSource, forged.HookSessionID = "startup", "supplied-by-worker"
+	if err := origin.record(t.Context(), forged); err == nil {
+		t.Fatal("worker was allowed to supply a foreground report")
+	}
+	if err := origin.record(t.Context(), observed); err != nil {
+		t.Fatal(err)
+	}
+	session := observed
+	session.Event, session.Entries = SessionStarted, trigger.List{{Name: "session", On: SessionStarted}}
+	if err := origin.record(t.Context(), session); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-entered:
+		t.Fatal("observation started before release")
+	default:
+	}
+	origin.release()
+	select {
+	case reg := <-entered:
+		if reg.Origin != "launch-request" || reg.Entries[0].Name != "foreground" {
+			t.Fatalf("registered launch = %+v", reg)
+		}
+	case <-t.Context().Done():
+		t.Fatal(t.Context().Err())
+	}
+	if got := <-dispatched; got.Event != SessionStarted {
+		t.Fatalf("registration dispatched before a foreground report: %+v", got)
+	}
+	close(readHook)
+	if got := <-dispatched; got.Event != AgentSessionStarted || got.HookSessionID != "first" || got.Origin != "launch-request" {
+		t.Fatalf("foreground dispatch = %+v", got)
 	}
 }

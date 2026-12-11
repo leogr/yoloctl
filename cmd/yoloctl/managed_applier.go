@@ -138,7 +138,11 @@ func (a managedApplier) Recreate(ctx context.Context, c *agentbox.Config, policy
 		if err := a.endSession(ctx, c, sessionEndedByRecreate); err != nil {
 			return err
 		}
-		return a.inner.Create(ctx, c, bytes.Clone(policy))
+		if err := a.inner.Create(ctx, c, bytes.Clone(policy)); err != nil {
+			return err
+		}
+		reportBoxStarted(ctx, c, inspect)
+		return nil
 	}
 	if inspect != nil {
 		if !agentbox.ChatRecreateAllowed(ctx) {
@@ -175,12 +179,19 @@ func (a managedApplier) Recreate(ctx context.Context, c *agentbox.Config, policy
 		return err
 	}
 	if nativeReplacement {
-		return a.recreateNative(ctx, c, policy, details)
+		if err := a.recreateNative(ctx, c, policy, details); err != nil {
+			return err
+		}
+	} else {
+		if err := a.endSession(ctx, c, sessionEndedByRecreate); err != nil {
+			return err
+		}
+		if err := a.inner.Recreate(ctx, c, policy); err != nil {
+			return err
+		}
 	}
-	if err := a.endSession(ctx, c, sessionEndedByRecreate); err != nil {
-		return err
-	}
-	return a.inner.Recreate(ctx, c, policy)
+	reportBoxReplacement(ctx, c, details, inspect)
+	return nil
 }
 
 func (a managedApplier) Restart(ctx context.Context, c *agentbox.Config, policy []byte) error {

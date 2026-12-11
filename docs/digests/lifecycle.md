@@ -126,7 +126,7 @@ physical power loss.
 
 1. <a id="source-1"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L208-L235) — Diff and recreateReason.
 2. <a id="source-2"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L79-L239) — `Inspect` and `liveWorkdirMount`, lines 76–229.
-3. <a id="source-3"></a> [cmd/yoloctl/managed_applier.go](../../cmd/yoloctl/managed_applier.go#L277) — managed session cleanup.
+3. <a id="source-3"></a> [cmd/yoloctl/managed_applier.go](../../cmd/yoloctl/managed_applier.go#L288) — managed session cleanup.
 4. <a id="source-4"></a> [internal/agentbox/readiness.go](../../internal/agentbox/readiness.go#L24-L62) — `WaitForSandboxSocket`: SSH readiness and container exit probe, space controller only; verified at `e4aeb915` and accompanying changes.
 5. <a id="source-5"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L23) — native setup locks and streaming release.
 6. <a id="source-6"></a> [internal/spacelock/lock.go](../../internal/spacelock/lock.go#L17-L43) — stable lock, wait notification and cancellation.

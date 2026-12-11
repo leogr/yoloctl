@@ -386,7 +386,7 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 		if kind == agentsession.KindAssign {
 			mode = "new"
 		}
-		reportSessionStarted(ctx, c, cfg, token, rec.Launch.Holder, generation, mode)
+		reportSessionStarted(ctx, c, cfg, token, rec.Launch.Holder, generation, mode, l.profile.PushFeature())
 	}
 	return err
 }

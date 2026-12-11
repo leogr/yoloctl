@@ -129,16 +129,29 @@ func explicitStopLifecycle(ctx context.Context, space, name string) (controller.
 	return lifecycleFact(ctx, cfg, controller.BoxStopped)
 }
 
-func reportSessionStarted(ctx context.Context, c *container.Client, cfg *agentbox.Config, token, holder string, generation uint64, mode string) {
-	fact, ok := lifecycleFact(ctx, cfg, controller.SessionStarted)
-	if !ok || holder == "" {
+func reportSessionStarted(ctx context.Context, c *container.Client, cfg *agentbox.Config, token, holder string, generation uint64, mode, reporter string) {
+	if holder == "" {
+		return
+	}
+	var facts []controller.LifecycleFact
+	for _, event := range []trigger.Event{trigger.SessionStarted, trigger.AgentSessionStarted} {
+		if event == trigger.AgentSessionStarted && !reportsForegroundStart(reporter) {
+			continue
+		}
+		if fact, ok := lifecycleFact(ctx, cfg, event); ok {
+			facts = append(facts, fact)
+		}
+	}
+	if len(facts) == 0 {
 		return
 	}
 	details, err := c.CheckExpectedRun(ctx, cfg.Name, "reporting the new session")
 	if err != nil || details == nil || details.AmbiguousTaskStateObserved {
 		return
 	}
-	fact.Run = container.RunOf(details)
-	fact.Holder, fact.LaunchToken, fact.Generation, fact.Mode = holder, token, generation, mode
-	publishLifecycle(ctx, fact)
+	for _, fact := range facts {
+		fact.Run = container.RunOf(details)
+		fact.Holder, fact.LaunchToken, fact.Generation, fact.Mode = holder, token, generation, mode
+		publishLifecycle(ctx, fact)
+	}
 }

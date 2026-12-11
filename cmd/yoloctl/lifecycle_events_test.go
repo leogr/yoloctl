@@ -166,6 +166,45 @@ func TestTrackedLaunchPublishesNewAndResumedHolderEvidence(t *testing.T) {
 	cfg.ID = agentbox.NewIdentity()
 	cfg.Triggers = trigger.List{{Name: "fixture", On: trigger.SessionStarted,
 		Run: trigger.Action{Command: []string{"box", "show", cfg.Name}}}}
+	var events []controller.LifecycleFact
+	run := captureTrackedLaunchLifecycle(t, f, cfg, &events)
+	for i, mode := range []string{"new", "resume"} {
+		entries := cfg.Triggers
+		foreground := trigger.Entry{Name: "foreground", On: trigger.AgentSessionStarted,
+			Run: trigger.Action{Command: []string{"box", "show", cfg.Name}}}
+		if i == 0 {
+			cfg.Triggers = trigger.List{foreground}
+		} else {
+			cfg.Triggers = append(slices.Clone(entries), foreground)
+		}
+		rec, err := f.launchOnce(cfg, sessionStartOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []trigger.Event{trigger.AgentSessionStarted}
+		if i > 0 {
+			want = []trigger.Event{trigger.SessionStarted, trigger.AgentSessionStarted}
+		}
+		if len(events) != len(want) {
+			t.Fatalf("%s emitted %d facts, want %d", mode, len(events), len(want))
+		}
+		for j, event := range want {
+			got := events[j]
+			if got.Event != event || got.Mode != mode || got.Generation != rec.Launch.Generation ||
+				got.LaunchToken != rec.Launch.Token || got.Holder != rec.Launch.Holder || got.Run != run ||
+				len(got.Entries) != 1 || got.Entries[0].On != event {
+				t.Fatalf("holder fact = %+v, launch = %+v", got, rec.Launch)
+			}
+		}
+		events = nil
+		cfg.Triggers = entries
+		f.exit(cfg.Name, 0)
+		f.noteExit(cfg)
+	}
+}
+
+func captureTrackedLaunchLifecycle(t *testing.T, f *identityFixture, cfg *agentbox.Config, events *[]controller.LifecycleFact) container.Run {
+	t.Helper()
 	saveSpaceForTest(t, cfg.Space, t.TempDir())
 	bin := t.TempDir()
 	t.Setenv("LIMA_HOME", t.TempDir())
@@ -181,24 +220,30 @@ esac
 	if err := os.WriteFile(filepath.Join(bin, "limactl"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	var events []controller.LifecycleFact
-	f.launchCtx = container.WithExpectedRuns(captureLifecycleForTest(t, &events))
+	f.launchCtx = container.WithExpectedRuns(captureLifecycleForTest(t, events))
 	container.ExpectedRunsFrom(f.launchCtx).Expect(cfg.Name, run)
-	for i, mode := range []string{"new", "resume"} {
-		rec, err := f.launchOnce(cfg, sessionStartOptions{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(events) != i+1 {
-			t.Fatalf("%s emitted %d facts, want %d", mode, len(events), i+1)
-		}
-		got := events[i]
-		if got.Event != controller.SessionStarted || got.Mode != mode || got.Generation != rec.Launch.Generation ||
-			got.LaunchToken != rec.Launch.Token || got.Holder != rec.Launch.Holder || got.Run != run {
-			t.Fatalf("holder fact = %+v, launch = %+v", got, rec.Launch)
-		}
-		f.exit(cfg.Name, 0)
-		f.noteExit(cfg)
+	return run
+}
+
+func TestTrackedLaunchPublishesHolderWithoutForegroundReporter(t *testing.T) {
+	for _, agent := range []string{"agy", "opencode"} {
+		t.Run(agent, func(t *testing.T) {
+			f := newIdentityFixture(t)
+			cfg := claudeBox()
+			cfg.Agent, cfg.ID = agent, agentbox.NewIdentity()
+			cfg.Triggers = trigger.List{
+				{Name: "holder", On: trigger.SessionStarted},
+				{Name: "hook", On: trigger.AgentSessionStarted},
+			}
+			var events []controller.LifecycleFact
+			run := captureTrackedLaunchLifecycle(t, f, cfg, &events)
+			if _, err := f.launchOnce(cfg, sessionStartOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			if len(events) != 1 || events[0].Event != trigger.SessionStarted || events[0].Run != run {
+				t.Fatalf("holder events without a foreground reporter: %+v", events)
+			}
+		})
 	}
 }
 

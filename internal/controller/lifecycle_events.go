@@ -12,9 +12,11 @@ import (
 type LifecycleEvent = trigger.Event
 
 const (
-	BoxStarted     = trigger.BoxStarted
-	BoxStopped     = trigger.BoxStopped
-	SessionStarted = trigger.SessionStarted
+	BoxStarted          = trigger.BoxStarted
+	BoxStopped          = trigger.BoxStopped
+	BoxRecreated        = trigger.BoxRecreated
+	SessionStarted      = trigger.SessionStarted
+	AgentSessionStarted = trigger.AgentSessionStarted
 )
 
 // LifecycleFact is private evidence from one successful effect. Its origin
@@ -30,10 +32,13 @@ type LifecycleFact struct {
 	Workdir       string
 	State         string
 	Run           container.Run
+	PreviousRun   container.Run
 	Holder        string
 	LaunchToken   string
 	Generation    uint64
 	Mode          string
+	HookSource    string
+	HookSessionID string
 	Entries       trigger.List
 	Origin        string `json:"-"`
 }
@@ -61,14 +66,16 @@ func LifecycleCaptureFrom(ctx context.Context) LifecycleCapture {
 // initiated the transition. Dispatch can admit child operations on that same
 // controller, so it never runs while holding a scheduler lock.
 type LifecycleScheduler struct {
-	ctx      context.Context
-	cancel   context.CancelFunc
-	dispatch func(context.Context, LifecycleFact)
-	done     chan struct{}
-	wake     chan struct{}
-	mu       sync.Mutex
-	pending  []LifecycleFact
-	stops    map[stoppedRun]struct{}
+	ctx       context.Context
+	cancel    context.CancelFunc
+	dispatch  func(context.Context, LifecycleFact)
+	observe   func(context.Context, LifecycleFact) (LifecycleFact, bool)
+	observers sync.WaitGroup
+	done      chan struct{}
+	wake      chan struct{}
+	mu        sync.Mutex
+	pending   []LifecycleFact
+	stops     map[stoppedRun]struct{}
 }
 
 type stoppedRun struct {
@@ -76,10 +83,10 @@ type stoppedRun struct {
 	pid                              int
 }
 
-func NewLifecycleScheduler(ctx context.Context, dispatch func(context.Context, LifecycleFact)) *LifecycleScheduler {
+func NewLifecycleScheduler(ctx context.Context, dispatch func(context.Context, LifecycleFact), observe func(context.Context, LifecycleFact) (LifecycleFact, bool)) *LifecycleScheduler {
 	ctx, cancel := context.WithCancel(ctx)
 	s := &LifecycleScheduler{
-		ctx: ctx, cancel: cancel, dispatch: dispatch,
+		ctx: ctx, cancel: cancel, dispatch: dispatch, observe: observe,
 		wake: make(chan struct{}, 1), done: make(chan struct{}),
 		stops: make(map[stoppedRun]struct{}),
 	}
@@ -88,16 +95,36 @@ func NewLifecycleScheduler(ctx context.Context, dispatch func(context.Context, L
 }
 
 func (s *LifecycleScheduler) Close() {
+	// Serialize cancellation with observer registration in enqueue.
+	s.mu.Lock()
 	s.cancel()
+	s.mu.Unlock()
 	<-s.done
+	s.observers.Wait()
 }
 
 func (s *LifecycleScheduler) enqueue(facts []LifecycleFact) {
-	if len(facts) == 0 || s.ctx.Err() != nil {
+	if len(facts) == 0 {
 		return
 	}
 	s.mu.Lock()
+	if s.ctx.Err() != nil {
+		s.mu.Unlock()
+		return
+	}
 	for _, fact := range facts {
+		// A worker can register a tracked launch. Only the controller
+		// observer supplies the foreground report that fires the event.
+		if fact.Event == AgentSessionStarted && fact.HookSource == "" {
+			if s.observe != nil {
+				s.observers.Go(func() {
+					if ready, ok := s.observe(s.ctx, fact); ok {
+						s.enqueue([]LifecycleFact{ready})
+					}
+				})
+			}
+			continue
+		}
 		if fact.Event == BoxStopped {
 			key := stoppedRun{fact.DiskID, fact.DeclarationID, fact.Run.ID, fact.Run.StartedAt, fact.Run.PID}
 			if _, duplicate := s.stops[key]; duplicate {
@@ -174,9 +201,19 @@ func (o *operationLifecycle) record(_ context.Context, fact LifecycleFact) error
 		if fact.State != "stopped" || fact.Run.PID < 2 {
 			return errors.New("invalid box stop observation")
 		}
+	case BoxRecreated:
+		if container.ValidateContainerID(fact.PreviousRun.ID) != nil || fact.PreviousRun.ID == fact.Run.ID ||
+			(fact.State != "running" && fact.State != "stopped") {
+			return errors.New("invalid box replacement observation")
+		}
 	case SessionStarted:
 		if fact.Holder == "" || fact.LaunchToken == "" {
 			return errors.New("invalid session start observation")
+		}
+	case AgentSessionStarted:
+		if fact.Generation == 0 || fact.Holder == "" || fact.LaunchToken == "" ||
+			fact.HookSource != "" || fact.HookSessionID != "" {
+			return errors.New("invalid foreground launch registration")
 		}
 	default:
 		return errors.New("unknown lifecycle event")

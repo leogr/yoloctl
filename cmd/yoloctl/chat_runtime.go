@@ -102,6 +102,9 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 	if req.Method == "chat.nickname" && (input.ServerBox != "" || input.Human != "" || input.DefaultHuman != "" || input.Box != "" || input.MemberID != "" || input.Recreate || input.Nickname == "") {
 		return true, errors.New("chat nickname accepts only nickname and desired generation")
 	}
+	if input.Recreate && (req.Method == "chat.enroll" || req.Method == "chat.revoke") {
+		ctx = container.WithExpectedRuns(ctx)
+	}
 	store, err := nativeChatStoreFn()
 	if err != nil {
 		return true, err
@@ -672,7 +675,6 @@ func stopChatEnrollmentRun(ctx context.Context, space string, cfg *agentbox.Conf
 		if err := guardPrivilegedLaunch(ctx, cfg, launchRecreate, details, nil); err != nil {
 			return err
 		}
-		ctx = container.WithExpectedRuns(ctx)
 		container.ExpectedRunsFrom(ctx).ExpectIfUnset(cfg.Name, container.RunOf(details))
 		lock, err := lockSessionBoxFn(space, cfg.Name)
 		if err != nil {
@@ -705,6 +707,7 @@ func recreateChatMember(ctx context.Context, space string, m managedchat.Member,
 	if cfg.ID != m.BoxID {
 		return errors.New("member box name was reused; refusing to recreate its replacement")
 	}
+	ctx = container.WithExpectedRuns(ctx)
 	_, err = reconcileManaged(agentbox.WithChatRecreate(ctx), lock, newChatRuntimeClient(space, notice), cfg, notice)
 	return err
 }

@@ -721,7 +721,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 				if cfg.HasAgent() {
 					mode = "manual"
 				}
-				reportSessionStarted(ctx, c, cfg, token, marker.Identity(), 0, mode)
+				reportSessionStarted(ctx, c, cfg, token, marker.Identity(), 0, mode, "")
 			}
 		}
 		return nil

@@ -48,6 +48,25 @@ admissions when present. It owns no mutation reservation. A process restart
 can lose pending actions. Interrupted actions are never replayed.
 [12](#source-12) [13](#source-13) [14](#source-14)
 
+[FACT] A tracked launch with an `agent.session_started` entry registers a
+controller observer at release when the launch's reporter emits this hook.
+The observer reads the
+generation's report directory with its own cursor, including early
+reports. The first current, foreground `SessionStart` with source
+`startup` or `resume` supplies `hook.source` and `hook.session_id`.
+The observer checks the exact launch, holder and run again before
+dispatch. An ordinary `session.started` entry fires independently.
+[15](#source-15) [16](#source-16) [17](#source-17) [20](#source-20)
+
+[FACT] A managed recreate qualifies the old container and the exact run
+this operation started. A verified replacement still running orders
+`box.recreated` before `box.started`. A verified replacement already
+stopped yields its recreated event only. A successful initial
+materialization can produce a start. Failure, rollback or a different
+run yields no replacement event. Enrollment and revocation with
+`--recreate` share the run recorder from the typed chat operation.
+[18](#source-18) [19](#source-19) [21](#source-21)
+
 ## Sources
 
 1. <a id="source-1"></a> [Events and strict declaration types](../../internal/trigger/trigger.go#L15).
@@ -64,3 +83,10 @@ can lose pending actions. Interrupted actions are never replayed.
 12. <a id="source-12"></a> [Dispatch and recording](../../cmd/yoloctl/trigger_dispatch_linux.go#L35-L73).
 13. <a id="source-13"></a> [Attempt settlement and links](../../internal/controller/trigger_activity.go#L72-L133).
 14. <a id="source-14"></a> [Receipt reservations](../../internal/controller/holds.go#L29).
+15. <a id="source-15"></a> [Tracked holder and separate trigger lists](../../cmd/yoloctl/lifecycle_events.go#L132-L157).
+16. <a id="source-16"></a> [Observer at release](../../internal/controller/lifecycle_events.go#L106-L147).
+17. <a id="source-17"></a> [Scoped report reader and current launch checks](../../cmd/yoloctl/lifecycle_foreground.go#L16-L109).
+18. <a id="source-18"></a> [Managed recreate completion](../../cmd/yoloctl/managed_applier.go#L134-L195).
+19. <a id="source-19"></a> [Replacement observation and event order](../../cmd/yoloctl/lifecycle_recreate.go#L11-L60).
+20. <a id="source-20"></a> [Foreground-capable reporter features](../../cmd/yoloctl/lifecycle_foreground.go#L111-L114).
+21. <a id="source-21"></a> [Membership recreation run recorder](../../cmd/yoloctl/chat_runtime.go#L105-L109).

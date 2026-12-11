@@ -148,4 +148,4 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 29. <a id="source-29"></a> [Verified channel history](../../cmd/yoloctl/chat_choice_operator_store.go#L65-L154) — derived from the exact rendered operators, scoped ledger and atomic private union.
 30. <a id="source-30"></a> [Recording after application](../../cmd/yoloctl/chat_choice_operators.go#L24-L80) — ordinary startup checks the applied digest; history failure is reported separately.
 31. <a id="source-31"></a> [Service ensure](../../cmd/yoloctl/chat_service.go#L140-L172) — matching status and successful application paths record evidence.
-32. <a id="source-32"></a> [Box-backed ensure](../../cmd/yoloctl/chat_runtime.go#L579-L603) — matching status without a reload; `TestChoiceOperatorsFirstSeedViaMatchingEnsure` covers both schemas.
+32. <a id="source-32"></a> [Box-backed ensure](../../cmd/yoloctl/chat_runtime.go#L582-L606) — matching status without a reload; `TestChoiceOperatorsFirstSeedViaMatchingEnsure` covers both schemas.
