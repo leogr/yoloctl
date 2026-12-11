@@ -5,7 +5,9 @@ repeat's `until` verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and acco
 Claude weekly-only panels and attachment deadlines verified on `467dcc9ed312e890e479753feb6a4430952f3105`
 and accompanying changes. Clipped Codex status replies verified on `db7ddbed`
 and accompanying changes. Compact and Pi attachment verified on `6c8d77b2`
-and accompanying changes. [new-session](recipe-new-session.md) first attaches through
+and accompanying changes.
+Tracked launch and first-prompt attachment verified on `129dbf7a0104b60457e517f6a36b4a32376b0ba4` and accompanying changes.
+[new-session](recipe-new-session.md) first attaches through
 this path. Its tracked branch then replaces the runtime before attaching to
 the new exact holder.
 Commands and box metadata are in the recipe runs digest; the format and
@@ -16,15 +18,16 @@ check in [recipes](recipes.md).
 `box.agent` follows only that agent's branch, and nothing after a stop on
 every path counts; a repeat's `else` counts only when a round can finish and
 an `until` decides) needs the box's running
-session before its first step. It attaches only to the launch the inventory
-proves running (`verifiedRecipeLaunch`: runtime and session running, the recorded
-launch launched and bound to the running holder), or Pi's running holder
-and declaration ID. Without one it sends
-nothing: a confirmed stopped session (`none`, `exited`, `lost`) is
-`no_running_session` with the `box attach` command as remedy; a running
-session without a tracked launch (manual tracking) is `unconfirmed`, "cannot
-verify"; an unreadable state is `unconfirmed`; an agentless box with no
-session is `unsupported`. An exec-only recipe never attaches. [1](#source-1) [2](#source-2)
+session before its first step. Ordinary tracked recipes use the inventory's
+generation and matching running holder, including on an ID-less declaration.
+Pi's untracked attachment requires its declaration ID and holder.
+Built-in `new-session` checks the declaration ID before attaching.
+For those two missing-ID refusals, the output points to host `box attach`
+and the manual action in the agent. A confirmed stopped session
+(`none`, `exited`, `lost`) is `no_running_session` with `box attach` as
+its remedy. Untracked or unreadable sessions are `unconfirmed`. An
+agentless box with no session is `unsupported`. An exec-only recipe
+runs without a terminal attachment. [1](#source-1) [2](#source-2)
 
 [FACT] The run attaches through the ordinary `box.attach` operation with box
 use, naming that launch's generation and holder and no chat identity. The
@@ -125,7 +128,7 @@ or error replies produce `no_change`, `cancelled` or `command_failed`.
 
 ## Sources
 
-1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L210) — `recipeSessionPrecheck`, `recipeAttachResult`, `recipeBoxLaunch`. `verifiedRecipeLaunch` at L345.
+1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L211) — `recipeSessionPrecheck`, `recipeAttachResult`, `recipeBoxLaunch` at L369 and `verifiedRecipeLaunch` at L356. The ID remedies are in stop_remedy.go.
 2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L695) — `NeedsScreen`.
 3. <a id="source-3"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L142) — `validateChatAttachCommand`, `existingPiRecipeLaunch`.
 4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L734) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.
@@ -139,4 +142,4 @@ or error replies produce `no_change`, `cancelled` or `command_failed`.
 12. <a id="source-12"></a> [Reply matching](../../internal/recipe/screen.go#L382) — `NewReply`, `standaloneReply`, `clippedReply`.
 13. <a id="source-13"></a> [Compact](../../internal/recipe/builtin/compact.yaml#L41) — per-agent evidence, inputs and outcomes.
 14. <a id="source-14"></a> [Conversation reads](../../internal/recipe/conversation.go#L43) — `readConversation`.
-15. <a id="source-15"></a> [Holder-scoped evidence](../../cmd/yoloctl/recipe_run.go#L365) — `readRecipeConversation`.
+15. <a id="source-15"></a> [Holder-scoped evidence](../../cmd/yoloctl/recipe_run.go#L378) — `readRecipeConversation`.

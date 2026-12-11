@@ -40,7 +40,7 @@ func readRecipeNewSession(ctx context.Context, target controllerTarget, box stri
 	if err != nil {
 		return evidence, err
 	}
-	if v.Config.ID != expected.BoxID || expected.Launch.Holder == "" || recipeBoxLaunch(v) != expected.Launch ||
+	if v.Config.ID == "" || v.Config.ID != expected.BoxID || expected.Launch.Holder == "" || recipeBoxLaunch(v) != expected.Launch ||
 		v.State.Runtime != boxstate.RuntimeRunning {
 		return evidence, errors.New("the box or holder changed during the new-session recipe")
 	}

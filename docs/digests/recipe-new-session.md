@@ -1,9 +1,12 @@
 # Start a new conversation and restore chat delivery
 
 Verification: `9703eb48b0d5cf2d44733d88ee0709fedf169526` and accompanying changes.
+The missing-declaration precheck verified on `129dbf7a0104b60457e517f6a36b4a32376b0ba4` and accompanying changes.
 
 [FACT] `yoloctl recipe run new-session BOX` starts with an exact attachment to a
-running, enrolled box. The run checks the idle composer, the current
+running, enrolled box. When an otherwise eligible running box has no
+declaration ID, the precheck gives host attach and the agent's native
+new-conversation action. [16](#source-16) The run checks the idle composer, the current
 conversation and the named AIRC client's authenticated account. A pending
 delivery gets an inspection remedy before replacement. The built-in
 `recipe check new-session` lists the runtime restart on the tracked paths, its
@@ -77,7 +80,8 @@ these native recipe adapters. [15](#source-15)
 9. <a id="source-9"></a> [Native holder withdrawal](../../cmd/yoloctl/agentbox_destroy_holder.go#L41) — `new-session` rechecks the selected holder between inventory and the stop acknowledgement.
 10. <a id="source-10"></a> [Idle proof](../../cmd/yoloctl/recipe_new_session_restart.go#L140) — `buildNewSessionStopCheck` compares the latest input and classifies the fresh screen.
 11. <a id="source-11"></a> [Claude monitor declaration](../../internal/features/airc.go#L74) — passes the session ID into the packaged monitor's argv.
-12. <a id="source-12"></a> [OpenCode launch lookup](../../cmd/yoloctl/recipe_run.go#L345) — verifies the holder independently of the fresh root's first prompt.
+12. <a id="source-12"></a> [OpenCode launch lookup](../../cmd/yoloctl/recipe_run.go#L356) — verifies the holder independently of the fresh root's first prompt.
 13. <a id="source-13"></a> [Draft proof](../../internal/recipe/terminal.go#L239-L258) — recognizes the composer by its qualified borders and checks the exact draft and peer input.
 14. <a id="source-14"></a> [Exact recipe attach](../../cmd/yoloctl/chat_attach.go#L184-L192) — applies the fresh OpenCode note rule while matching the running generation and holder.
 15. <a id="source-15"></a> [Built-in recipe adapters](../../internal/agentprofile/recipe.go#L3-L36) — evidence adapter table, `CanArmFromHome`, `CanSelectWake`.
+16. <a id="source-16"></a> [Pre-attach declaration check](../../cmd/yoloctl/recipe_run.go#L211-L223).

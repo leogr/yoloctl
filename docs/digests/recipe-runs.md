@@ -4,6 +4,7 @@ Verification: `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying change
 exit verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. Operator access verified on `51e53844b4b6ed04cdb543040b2430f0f811fe99` and accompanying changes.
 Waits verified on `467dcc9ed312e890e479753feb6a4430952f3105` and accompanying changes.
 Compact evidence refreshed on `6c8d77b2` and accompanying changes.
+Pre-attach remedies and public outcomes verified on `129dbf7a0104b60457e517f6a36b4a32376b0ba4` and accompanying changes.
 The explicit runtime restart belongs to [new-session](recipe-new-session.md).
 Format, catalog and check are in [recipes](recipes.md); screen steps in
 [recipe screen steps](recipe-screens.md).
@@ -81,15 +82,16 @@ controller (exec proof by receipt, a stopped box, inputs). [7](#source-7)
 the recipe outcome, step, literal stop reason and supported remedy to the
 controller. The recipe still returns its ordinary exit status. Activity
 can include the agy `new-session` command built from validated box, space and wake
-arguments. Expanded stop prose, declared outputs and command streams stay
-inside the recipe run. [15](#source-15) [16](#source-16)
+arguments, or the pre-attach manual remedy for ID-less Pi or `new-session`.
+Expanded stop prose, declared outputs and command streams stay inside the
+recipe run. [15](#source-15) [16](#source-16) [17](#source-17)
 
 ## Sources
 
 1. <a id="source-1"></a> [Command](../../cmd/yoloctl/recipe_run.go#L33) — `newRecipeRunCmd`, `parseRecipeInputs`, `printRecipeResult`.
 2. <a id="source-2"></a> [Runner](../../internal/recipe/run.go#L148) — `Execute`, `steps`, `cond`, `repeat`, `read`, `set`, `arithmetic`.
-3. <a id="source-3"></a> [Box metadata](../../cmd/yoloctl/recipe_run.go#L311) — `recipeBoxFields`.
-4. <a id="source-4"></a> [Exec proof](../../cmd/yoloctl/recipe_run.go#L435) — `recipeExec`, `recipeExecReceipt`, `execExitRecords`, `recipeWaitFailSafe`.
+3. <a id="source-3"></a> [Box metadata](../../cmd/yoloctl/recipe_run.go#L322) — `recipeBoxFields`.
+4. <a id="source-4"></a> [Exec proof](../../cmd/yoloctl/recipe_run.go#L448) — `recipeExec`, `recipeExecReceipt`, `execExitRecords`, `recipeWaitFailSafe`.
 5. <a id="source-5"></a> [Effect phase](../../internal/controller/receipts.go#L36) — `waiting` proves no permission; `started` permits effects.
 6. <a id="source-6"></a> [Receipt visibility](../../internal/controller/operation_views.go#L17-L43) — `visibleReceipt` and `operationView`.
 7. <a id="source-7"></a> [Runner tests](../../internal/recipe/run_test.go#L60) — `TestWorkdirChangesRun` and the exec, exit, input, repeat and deadline cases.
@@ -97,8 +99,9 @@ inside the recipe run. [15](#source-15) [16](#source-16)
 9. <a id="source-9"></a> [Exit record](../../cmd/yoloctl/run.go#L215) — `ExecExitStatusKey`, `recordExecExit`.
 10. <a id="source-10"></a> [Operator route and space selection](../../cmd/yoloctl/controller_client.go#L49-L97) — `selectControllerTarget`, `operatorTarget`.
 11. <a id="source-11"></a> [Exact-session box use attachment](../../cmd/yoloctl/recipe_terminal.go#L90-L159) — `startBoxUseTerminal`.
-12. <a id="source-12"></a> [Conversation refresh](../../cmd/yoloctl/recipe_run.go#L365) — `readRecipeConversation`.
+12. <a id="source-12"></a> [Conversation refresh](../../cmd/yoloctl/recipe_run.go#L378) — `readRecipeConversation`.
 13. <a id="source-13"></a> [Named inventory](../../cmd/yoloctl/controller_views.go#L320-L356) — recipe `box.inventory` fields.
 14. <a id="source-14"></a> [Compact](../../internal/recipe/builtin/compact.yaml#L62) — the Codex status path.
-15. <a id="source-15"></a> [Typed recipe completion](../../cmd/yoloctl/recipe_run.go#L532-L535).
+15. <a id="source-15"></a> [Typed recipe completion](../../cmd/yoloctl/recipe_run.go#L545-L548).
 16. <a id="source-16"></a> [Literal stop projection](../../internal/recipe/run.go#L203-L212).
+17. <a id="source-17"></a> [Manual pre-attach remedy](../../internal/recipe/stop_remedy.go#L28-L40) — generated from validated box and space names.

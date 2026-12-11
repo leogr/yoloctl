@@ -140,10 +140,11 @@ says so (outcome=unconfirmed) and never runs it again.`,
 					_ = term.close(runCtx)
 				}
 			}()
+			newSession := it.Source == recipe.SourceBuiltin && it.Name == "new-session"
 			if recipe.NeedsScreen(r, fields["agent"]) {
 				// Before the first step: attach to exactly the launch read, or
 				// end the run having sent nothing. Never a start.
-				if res, ok := recipeSessionPrecheck(target, box, fields["agent"], runtime); !ok {
+				if res, ok := recipeSessionPrecheck(target, box, fields["agent"], runtime, newSession); !ok {
 					return printRecipeResult(cmd, it, res, r.Outputs, asJSON)
 				}
 				t, err := startBoxUseTerminal(ctx, target, box, runtime.Launch, failSafe)
@@ -167,7 +168,7 @@ says so (outcome=unconfirmed) and never runs it again.`,
 			if term != nil {
 				boxContext.Terminal = term
 			}
-			if it.Source == recipe.SourceBuiltin && it.Name == "new-session" {
+			if newSession {
 				boxContext.RestartNewSession = func(ctx context.Context, proof recipe.NewSessionRestartProof) (recipe.Terminal, error) {
 					if term == nil {
 						return nil, errors.New("the new-session recipe lost the attachment before attempting a restart")
@@ -204,10 +205,18 @@ says so (outcome=unconfirmed) and never runs it again.`,
 
 // recipeSessionPrecheck decides, from the inventory alone, whether a run
 // that needs the box's session can attach: only to a launch or Pi holder
-// the inventory proves running. A confirmed stopped session gets the attach command (which
-// starts it) as its remedy; a running one the inventory cannot tie to a
-// tracked launch is reported as unverifiable, with no start hint.
-func recipeSessionPrecheck(target controllerTarget, box, agent string, rt recipeRuntime) (recipe.Result, bool) {
+// the inventory proves running. The built-in new-session recipe needs
+// declaration identity before any terminal input, including a status-panel
+// read. A confirmed stopped session gets ordinary attach as its remedy.
+func recipeSessionPrecheck(target controllerTarget, box, agent string, rt recipeRuntime, newSession bool) (recipe.Result, bool) {
+	if rt.BoxID == "" {
+		switch {
+		case newSession && (rt.Launch.Holder != "" || rt.UntrackedPiHolder):
+			return recipe.MissingScreenDeclaration(box, target.Space, true), false
+		case rt.UntrackedPiHolder:
+			return recipe.MissingScreenDeclaration(box, target.Space, false), false
+		}
+	}
 	if rt.Launch.Holder != "" {
 		return recipe.Result{}, true
 	}
@@ -281,6 +290,8 @@ type recipeRuntime struct {
 	Session boxstate.SessionState
 	Launch  recipeLaunch
 	BoxID   string
+	// UntrackedPiHolder records its running holder independently of the declaration ID.
+	UntrackedPiHolder bool
 }
 
 func readRecipeBox(ctx context.Context, target controllerTarget, box string, conversation bool) (controllerBoxView, error) {
@@ -338,7 +349,7 @@ func recipeBoxFields(ctx context.Context, target controllerTarget, box string) (
 		}
 	}
 	rt := recipeRuntime{State: v.State.Runtime, Detail: strings.Join(details, "; "), Session: v.State.Session.State,
-		Launch: recipeBoxLaunch(v), BoxID: v.Config.ID}
+		Launch: recipeBoxLaunch(v), BoxID: v.Config.ID, UntrackedPiHolder: runningPiHolder(v.State, v.Config)}
 	return fields, rt, nil
 }
 
@@ -349,15 +360,17 @@ func verifiedRecipeLaunch(v controllerBoxView) chatui.LaunchIdentity {
 // recipeLaunchNote permits the first-prompt note when reading or attaching
 // to the fresh OpenCode holder. The proof still checks its generation and marker.
 func recipeLaunchNote(v controllerBoxView) string {
-	if c := v.State.Conversation; v.Config != nil && v.Config.ID != "" && agentprofile.BuiltinRecipeAdapter(v.Config.Agent) == agentprofile.RecipeRoutedRoot && c.AwaitingOpenCodePrompt() {
+	if c := v.State.Conversation; v.Config != nil && agentprofile.BuiltinRecipeAdapter(v.Config.Agent) == agentprofile.RecipeRoutedRoot && c.AwaitingOpenCodePrompt() {
 		return c.Note
 	}
 	return ""
 }
 
 func recipeBoxLaunch(v controllerBoxView) recipeLaunch {
-	if l := verifiedRecipeLaunch(v); l.Holder != "" {
-		return recipeLaunch{Generation: l.Generation, Holder: l.Holder}
+	if v.Config != nil {
+		if generation, holder := provenLaunchWithNote(v.State, recipeLaunchNote(v)); holder != "" {
+			return recipeLaunch{Generation: generation, Holder: holder}
+		}
 	}
 	return existingPiRecipeLaunch(v.State, v.Config)
 }

@@ -222,7 +222,7 @@ func TestRecipeSessionPrecheck(t *testing.T) {
 		{"unknown", "claude", recipeRuntime{Session: boxstate.SessionUnknown}, "unconfirmed", false},
 		{"agentless without a session", "none", recipeRuntime{Session: boxstate.SessionNone}, "unsupported", false},
 	} {
-		res, ok := recipeSessionPrecheck(target, "qa", c.agent, c.rt)
+		res, ok := recipeSessionPrecheck(target, "qa", c.agent, c.rt, false)
 		if ok != (c.outcome == "") || res.Outcome != c.outcome || (res.Remedy != "") != c.remedy {
 			t.Errorf("%s: %+v ok=%v", c.name, res, ok)
 		}
