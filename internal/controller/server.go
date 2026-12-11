@@ -311,6 +311,14 @@ func (s *Server) admitOperation(req Request, principal Principal, operation Oper
 }
 
 func (s *Server) check(ctx context.Context, p Principal) error {
+	if p.Trigger() {
+		proof := TriggerProofFrom(ctx)
+		if proof == nil || proof.Invocation == "" || proof.Principal() != p ||
+			proof.DiskID != s.DiskID || proof.Generation != s.Hello.Generation || proof.Space != s.Hello.Space {
+			return errors.New("saved trigger invocation proof is unavailable")
+		}
+	}
+
 	if s.CheckPrincipal != nil {
 		return s.CheckPrincipal(ctx, p)
 	}
@@ -385,6 +393,16 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 	if req.Space != s.Hello.Space {
 		fail(errors.New("request targets a different space"))
 		return
+	}
+	if principal.Trigger() {
+		if strings.HasPrefix(req.Method, "control.") && req.Method != "control.status" {
+			fail(errors.New("saved triggers can only read their own operation receipts"))
+			return
+		}
+		if err := s.check(connCtx, principal); err != nil {
+			fail(err)
+			return
+		}
 	}
 	_ = conn.SetDeadline(time.Time{})
 	// Control methods cannot execute arbitrary workers.

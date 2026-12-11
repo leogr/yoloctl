@@ -59,6 +59,13 @@ space management and controller-recovery acknowledgment are also host-owned.
 Enrollment and peer lifecycle are ordinary operator operations; see the
 installed operator skill and the running build’s help.
 
+## Saved lifecycle actions
+
+A saved trigger grants the controller its action in the box's own space.
+Review the effective list before launch. A trigger can still run after the
+person or operator who saved it leaves. Change or remove the entry from the
+declaration to withdraw its grant for new requests.
+
 ## Settings first, launch last
 
 | Stage | Check at the decision point | Record |

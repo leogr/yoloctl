@@ -38,6 +38,13 @@ const (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == privateTriggerCommand {
+		ctx, stop := commandSignalContext()
+		status := runTriggerClient(ctx, os.Args[2:])
+		stop()
+		os.Exit(status)
+	}
+
 	// This probe runs as the ordinary VM user before a dynamic Linux build is
 	// installed. Do not initialize configuration, Lima, or a workload here.
 	if len(os.Args) == 2 && os.Args[1] == session.BinaryCheckArgument {

@@ -481,6 +481,7 @@ func serveController(ctx context.Context) (result error) {
 		}
 	}()
 	serviceCtx := ctx
+	defer startControllerTriggers(serviceCtx, server)()
 	prepareRecovery := func(ctx context.Context) error {
 		if err := verifyStorage(ctx); err != nil {
 			return err
@@ -602,6 +603,12 @@ func runControllerWorker(ctx context.Context) error {
 	if err := controller.VerifyStoreDirectories(spaceenv.Current().DiskMount); err != nil {
 		return err
 	}
+	ctx = controller.WithTriggerProof(ctx, work.Trigger)
+	if work.Principal.Trigger() {
+		if _, err := checkTriggerGrant(ctx, work.Principal); err != nil {
+			return err
+		}
+	}
 	if err := controller.Authorize(work.Principal, work.Request, spaceenv.Current().Space, controllerOperations); err != nil {
 		return err
 	}
@@ -672,6 +679,11 @@ func runControllerWorker(ctx context.Context) error {
 		checkpoints.Gate()
 		ctx = withWorkerNativeIncarnation(ctx, operation, checkpoints)
 		ctx = controller.WithEffectGate(ctx, func(ctx context.Context, intent controller.EffectIntent) error {
+			if work.Principal.Trigger() {
+				if err := checkTriggerEffect(ctx, work.Principal, work.Request); err != nil {
+					return err
+				}
+			}
 			if err := checkpoints.BeginEffects(ctx, intent); err != nil {
 				return err
 			}

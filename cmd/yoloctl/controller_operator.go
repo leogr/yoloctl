@@ -398,6 +398,11 @@ func scannedOperatorRegistration(name string, raw []byte) (operator.Registration
 }
 
 func checkOperatorPrincipal(ctx context.Context, p controller.Principal) error {
+	if p.Trigger() {
+		_, err := checkTriggerGrant(ctx, p)
+		return err
+	}
+
 	_, err := operatorRuntime(ctx, p)
 	if err != nil {
 		return fmt.Errorf("box operator denied: %w", err)
@@ -477,6 +482,12 @@ func mapOperatorPath(raw, cwd string, mounts []container.DetailMount, grants *sp
 func translateOperatorRequest(ctx context.Context, p controller.Principal, req *controller.Request) error {
 	if p.Admin() {
 		return nil
+	}
+	if p.Trigger() {
+		if _, err := checkTriggerGrant(ctx, p); err != nil {
+			return err
+		}
+		return validateTriggerPaths(req.Space, req.Flags, nil, req.Method == "box.copy")
 	}
 	details, err := operatorRuntime(ctx, p)
 	if err != nil {

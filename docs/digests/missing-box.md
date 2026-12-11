@@ -41,13 +41,13 @@ visible. An edit whose target disappeared keeps the edited file.
 2. <a id="source-2"></a> [Document routing](../../cmd/yoloctl/controller_documents.go#L113-L189) — cross-space source and edit's locked read.
 3. <a id="source-3"></a> [Named command fixtures](../../cmd/yoloctl/box_missing_test.go#L71-L162).
 4. <a id="source-4"></a> [Locked stop and result](../../cmd/yoloctl/box_stop_result.go#L91-L174).
-5. <a id="source-5"></a> [Stop beside another operation](../../cmd/yoloctl/box_stop_beside.go#L94-L146).
+5. <a id="source-5"></a> [Stop beside another operation](../../cmd/yoloctl/box_stop_beside.go#L93-L152).
 6. <a id="source-6"></a> [Unfiltered quiet inventory](../../internal/container/container.go#L644-L663).
 7. <a id="source-7"></a> [nerdctl 2.4.2 name and ID prefix selection](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/idutil/containerwalker/containerwalker.go#L43-L54).
 8. <a id="source-8"></a> [Structured attach exit](../../cmd/yoloctl/box_use.go#L163-L194).
 9. <a id="source-9"></a> [File export client](../../cmd/yoloctl/agentbox_cp.go#L136-L159).
-10. <a id="source-10"></a> [Host edit draft retention](../../cmd/yoloctl/controller_client.go#L358-L366).
+10. <a id="source-10"></a> [Host edit draft retention](../../cmd/yoloctl/controller_client.go#L362-L370).
 11. <a id="source-11"></a> [nerdctl single-object inspection](https://github.com/containerd/nerdctl/blob/v2.4.2/cmd/nerdctl/inspect/inspect.go#L127-L162).
-12. <a id="source-12"></a> [Worker publishes the typed diagnostic](../../cmd/yoloctl/controller_internal.go#L693-L755).
+12. <a id="source-12"></a> [Worker publishes the typed diagnostic](../../cmd/yoloctl/controller_internal.go#L705-L767).
 13. <a id="source-13"></a> [Client carries the diagnostic in the known exit](../../internal/controller/client.go#L447-L490).
 14. <a id="source-14"></a> [Stop and controller round-trip fixtures](../../cmd/yoloctl/box_missing_test.go#L274-L441).

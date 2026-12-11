@@ -57,12 +57,13 @@ says so (outcome=unconfirmed) and never runs it again.`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var it recipe.Item
+			parse := recipe.ParseRecipe
 			var err error
 			switch {
 			case file != "" && len(args) == 1:
 				it, err = recipe.FromFile(file)
 			case file == "" && len(args) == 2:
-				it, err = recipe.Lookup(args[0])
+				it, parse, err = namedCommandRecipe(cmd.Context(), args[0])
 				args = args[1:]
 			default:
 				return asUserError(errors.New("give a recipe NAME and a BOX, or --file PATH and a BOX"))
@@ -77,7 +78,7 @@ says so (outcome=unconfirmed) and never runs it again.`,
 			if err := validateAgentboxName(box); err != nil {
 				return err
 			}
-			r, err := recipe.ParseRecipe(it.Raw)
+			r, err := parse(it.Raw)
 			if err != nil {
 				return printRecipeResult(cmd, it, recipe.Result{Outcome: recipe.OutcomeInvalid, Reason: err.Error()}, nil, asJSON)
 			}

@@ -47,6 +47,10 @@ var loadOperatorClient = controller.LoadOperatorClient
 var controllerTargetForCommand = selectControllerTarget
 
 func selectControllerTarget(ctx context.Context, cmd *cobra.Command) (controllerTarget, error) {
+	if c := currentTriggerClient(ctx); c != nil {
+		return c.target(cmd)
+	}
+
 	operator, err := loadOperatorClient()
 	if err != nil {
 		return controllerTarget{}, err
@@ -139,7 +143,7 @@ func routeControllerCommands(root *cobra.Command) {
 	runLocal := root.RunE
 	root.RunE = func(cmd *cobra.Command, args []string) (result error) {
 		method := baseMethod
-		if method == "box.template.list" || method == "box.template.show" {
+		if (method == "box.template.list" || method == "box.template.show") && currentTriggerClient(cmd.Context()) == nil {
 			operator, err := loadOperatorClient()
 			if err != nil {
 				return err

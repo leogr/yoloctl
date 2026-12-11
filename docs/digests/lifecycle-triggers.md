@@ -30,12 +30,28 @@ and its declared screen sets without following symlinks. When upgrading an
 existing space without the share, stop it and start it with
 `yoloctl space start SPACE --update-controller`. [2](#source-2) [7](#source-7)
 
+[FACT] The saved entry grants its action in the same space. The controller
+validates it again before admission and before effects. Replacing the
+source declaration invalidates that grant. An action against its own source
+also checks the selected container run. For a stopped source, the controller
+requires confirmed absence or a positively inactive task. A session trigger
+checks both the current holder and its matching marker. A busy stop checks
+the actual container selected for that stop. [11](#source-11)
+The controller launches the deployed CLI as the space's non-root developer
+with a private inherited route and EOF on stdin. The CLI uses the ordinary
+operation registry and cannot open the host frontend. A recipe invocation
+uses one snapshot of its named recipe and screen files. [8](#source-8) [9](#source-9) [10](#source-10)
+
 ## Sources
 
 1. <a id="source-1"></a> [Events and strict declaration types](../../internal/trigger/trigger.go#L15).
 2. <a id="source-2"></a> [Catalog and save-time action validation](../../cmd/yoloctl/triggers.go#L62).
 3. <a id="source-3"></a> [Template overrides](../../cmd/yoloctl/box_template.go#L214).
-4. <a id="source-4"></a> [Declaration-only set](../../cmd/yoloctl/agentbox_reconcile.go#L727-L746).
+4. <a id="source-4"></a> [Declaration-only set](../../cmd/yoloctl/agentbox_reconcile.go#L737-L762).
 5. <a id="source-5"></a> [Box inspect manifest](../../cmd/yoloctl/agentbox_inspect.go#L604-L610).
-6. <a id="source-6"></a> [Declaration identity](../../internal/agentbox/identity.go#L25).
+6. <a id="source-6"></a> [Declaration identity](../../internal/agentbox/identity.go#L26-L45).
 7. <a id="source-7"></a> [Recipe and screen snapshots](../../internal/recipe/snapshot.go#L29).
+8. <a id="source-8"></a> [Private invocation and snapshot](../../cmd/yoloctl/trigger_dispatch_linux.go#L65).
+9. <a id="source-9"></a> [Grant and exact source checks](../../cmd/yoloctl/trigger_grant.go#L26).
+10. <a id="source-10"></a> [Restricted client startup](../../cmd/yoloctl/trigger_client_linux.go#L22).
+11. <a id="source-11"></a> [Busy stop target check](../../cmd/yoloctl/box_stop_beside.go#L102).

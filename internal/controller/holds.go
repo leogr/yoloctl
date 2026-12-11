@@ -252,6 +252,9 @@ func explainHolds(s *Server) string {
 
 // publicReceipt retains the outcome and footprint without private verifier material.
 func publicReceipt(r Receipt) Receipt {
+	if r.Principal.Trigger() {
+		r.Principal.Incarnation = ""
+	}
 	r.Proofs = nil
 	return r
 }

@@ -50,8 +50,7 @@ func liveBesideSteps(c *container.Client, space, name string) besideSteps {
 			if d.Name != name || d.Labels[agentbox.LabelAgentbox] != name || d.Labels[agentbox.LabelSpace] != space {
 				return boxTarget{}, fmt.Errorf("container %s named %s is not box %s's container in space %s", shortID(d.ID), name, name, space)
 			}
-			return boxTarget{ID: d.ID, Present: true, Running: d.Running, Run: container.RunOf(d),
-				RunUncertain: d.AmbiguousTaskStateObserved, RunStopped: d.InactiveTaskFieldsObserved}, nil
+			return inspectedBoxTarget(d), nil
 		},
 		stop: func(ctx context.Context, id string) error { return c.StopContainerID(ctx, id, false) },
 	}
@@ -97,6 +96,13 @@ func stopTargetBeside(ctx context.Context, name string, steps besideSteps) error
 	first, err := steps.read(ctx)
 	if err != nil {
 		return err
+	}
+	// The busy path has no space lock. A prior effect-gate read can be
+	// overtaken by a replacement before this command selects its target.
+	if proof := controller.TriggerProofFrom(ctx); currentControllerPrincipal(ctx).Trigger() && proof != nil && proof.Source == name {
+		if err := checkTriggerSourceRun(proof, first); err != nil {
+			return err
+		}
 	}
 	var engineErr error
 	stopped := false

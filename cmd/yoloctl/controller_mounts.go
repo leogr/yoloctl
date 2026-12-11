@@ -194,6 +194,12 @@ func guardOperatorCommands(root *cobra.Command) {
 	}
 	run := root.RunE
 	root.RunE = func(cmd *cobra.Command, args []string) error {
+		if client := currentTriggerClient(cmd.Context()); client != nil {
+			if err := client.allowCommand(cmd, args); err != nil {
+				return asUserError(err)
+			}
+			return run(cmd, args)
+		}
 		operator, err := loadOperatorClient()
 		if err != nil {
 			return err

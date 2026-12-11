@@ -70,12 +70,12 @@ controller (exec proof by receipt, a stopped box, inputs). [7](#source-7)
 
 1. <a id="source-1"></a> [Command](../../cmd/yoloctl/recipe_run.go#L30) — `newRecipeRunCmd`, `parseRecipeInputs`, `printRecipeResult`.
 2. <a id="source-2"></a> [Runner](../../internal/recipe/run.go#L132) — `Execute`, `steps`, `cond`, `repeat`, `read`, `set`, `arithmetic`.
-3. <a id="source-3"></a> [Box metadata](../../cmd/yoloctl/recipe_run.go#L247) — `recipeBoxFields`.
-4. <a id="source-4"></a> [Exec proof](../../cmd/yoloctl/recipe_run.go#L336) — `recipeExec`, `recipeExecReceipt`, `execExitRecords`, `recipeWaitFailSafe`.
+3. <a id="source-3"></a> [Box metadata](../../cmd/yoloctl/recipe_run.go#L248) — `recipeBoxFields`.
+4. <a id="source-4"></a> [Exec proof](../../cmd/yoloctl/recipe_run.go#L337) — `recipeExec`, `recipeExecReceipt`, `execExitRecords`, `recipeWaitFailSafe`.
 5. <a id="source-5"></a> [Effect phase](../../internal/controller/receipts.go#L36) — `waiting` proves no permission; `started` permits effects.
-6. <a id="source-6"></a> [Receipt visibility](../../internal/controller/operation_views.go#L17) — `visibleReceipt`.
+6. <a id="source-6"></a> [Receipt visibility](../../internal/controller/operation_views.go#L17-L43) — `visibleReceipt` and `operationView`.
 7. <a id="source-7"></a> [Runner tests](../../internal/recipe/run_test.go#L40) — `TestWorkdirChangesRun` and the exec, exit, input, repeat and deadline cases.
 8. <a id="source-8"></a> [CLI tests](../../cmd/yoloctl/recipe_run_test.go#L105) — `TestRecipeRunExecProof` and the runtime, timeout and input cases.
 9. <a id="source-9"></a> [Exit record](../../cmd/yoloctl/run.go#L215) — `ExecExitStatusKey`, `recordExecExit`.
-10. <a id="source-10"></a> [Operator route and space selection](../../cmd/yoloctl/controller_client.go#L49-L93) — `selectControllerTarget`, `operatorTarget`.
+10. <a id="source-10"></a> [Operator route and space selection](../../cmd/yoloctl/controller_client.go#L49-L97) — `selectControllerTarget`, `operatorTarget`.
 11. <a id="source-11"></a> [Exact-session box use attachment](../../cmd/yoloctl/recipe_terminal.go#L89-L157) — `startBoxUseTerminal`.

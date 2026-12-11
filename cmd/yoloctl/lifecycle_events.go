@@ -99,16 +99,21 @@ func reportBoxStarted(ctx context.Context, cfg *agentbox.Config, inspect func(co
 // target and a separate terminal read. The engine can acknowledge a stop
 // request after that task has already exited.
 func stoppedRunEvidence(before, after boxTarget, requested bool) container.Run {
-	if !requested || !before.Running || before.RunUncertain || after.Running || after.RunUncertain {
+	if !requested || !before.Running || before.RunUncertain {
 		return container.Run{}
 	}
 	if before.Run.ID == "" || before.Run.StartedAt == "" || before.Run.PID < 2 {
 		return container.Run{}
 	}
-	if after.Absent || after.RunStopped && container.SameRun(before.Run, after.Run) {
+	if provenStoppedRun(before.Run, after) {
 		return before.Run
 	}
 	return container.Run{}
+}
+
+func provenStoppedRun(expected container.Run, after boxTarget) bool {
+	return !after.Running && !after.RunUncertain &&
+		(after.Absent || after.RunStopped && container.SameRun(expected, after.Run))
 }
 
 func explicitStopLifecycle(ctx context.Context, space, name string) (controller.LifecycleFact, bool) {

@@ -104,7 +104,7 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 
 ## Sources
 
-1. <a id="source-1"></a> [Controller startup](../../cmd/yoloctl/controller_internal.go#L532) — publishes before serving.
+1. <a id="source-1"></a> [Controller startup](../../cmd/yoloctl/controller_internal.go#L533) — publishes before serving.
 2. <a id="source-2"></a> [Skill publisher](../../cmd/yoloctl/controller_skills.go#L18) — embedded pages, safe folders and file replacement.
 3. <a id="source-3"></a> [Skill mounts](../../internal/agentbox/skills.go#L20) — exact selection and read-only mount targets.
 4. <a id="source-4"></a> [Feature defaults](../../internal/agentbox/compose.go#L165) — effective feature union and opt-out.

@@ -99,7 +99,7 @@ cancellation ends either request. [5](#source-5) [7](#source-7)
 7. <a id="source-7"></a> [cmd/yoloctl/account.go](../../cmd/yoloctl/account.go#L224) — show, edit, deletion, secret commands.
 8. <a id="source-8"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L217-L250) — account name and reference-pair drift; `reconcile.go` implements the replacement refusal.
 9. <a id="source-9"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L303-L323) — native import and profile digest validation.
-10. <a id="source-10"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L188-L223) — caller secret capture and local editor.
+10. <a id="source-10"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L192-L227) — caller secret capture and local editor.
 
 11. <a id="source-11"></a> [Antigravity adapter](agy.md) — native installation, auth and runtime contracts.
 

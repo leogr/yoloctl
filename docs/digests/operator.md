@@ -127,16 +127,21 @@ completion and attachment. The protected managed chat server's exec inventory
 and viewers are unavailable to operators. Interactive input to a privileged
 box can act as VM root. [32](#source-32)
 
+[FACT] A saved trigger uses ordinary same-space operator operations. Its
+authority comes from the current disk, declaration and saved entry. The
+inherited connection carries proof from the controller. A trigger can read
+the receipts of its child admissions in that controller generation. [33](#source-33) [34](#source-34)
+
 ## Sources
 
 1. <a id="source-1"></a> [internal/features/features.go](../../internal/features/features.go#L133) — built-in operator installation recipe.
 2. <a id="source-2"></a> [internal/capabilities/capabilities.go](../../internal/capabilities/capabilities.go#L146) — operator filesystem grant.
 3. <a id="source-3"></a> [cmd/yoloctl/controller_test.go](../../cmd/yoloctl/controller_test.go#L191) — CLI fidelity, authority and path tests.
 4. <a id="source-4"></a> [cmd/yoloctl/controller_operator.go](../../cmd/yoloctl/controller_operator.go#L31) — authorization, provisioning support, warnings and path translation.
-5. <a id="source-5"></a> [internal/controller/server.go](../../internal/controller/server.go#L322) — `ServeConn`: trusted principal, request admission and execution cancellation.
+5. <a id="source-5"></a> [internal/controller/server.go](../../internal/controller/server.go#L330) — `ServeConn`: trusted principal, request admission and execution cancellation.
 6. <a id="source-6"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L378-L395) — operator mounts and incarnation labels.
 7. <a id="source-7"></a> [internal/operator/endpoint.go](../../internal/operator/endpoint.go#L58) — registration lifecycle and endpoint provisioning.
-8. <a id="source-8"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L107) — shared frontend routing and cross-space copy.
+8. <a id="source-8"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L111) — shared frontend routing and cross-space copy.
 9. <a id="source-9"></a> [assets/embed.go](../../assets/embed.go#L19) — embedded BoxOperatorSkill.
 10. <a id="source-10"></a> [OpenAI skills documentation](https://learn.chatgpt.com/docs/build-skills) — administrator scope `/etc/codex/skills`, consulted 2026-09-30.
 11. <a id="source-11"></a> [Claude Code skills documentation](https://code.claude.com/docs/en/skills) — managed Linux skills path, consulted 2026-09-30.
@@ -154,15 +159,17 @@ box can act as VM root. [32](#source-32)
 20. <a id="source-20"></a> [Preset regressions](../../cmd/yoloctl/agentbox_operator_test.go#L17) — decoded controller requests, saved settings, validation and real Cobra completion.
 21. <a id="source-21"></a> [Operator chat boundary](operator-chat.md) — allowed administration, participation and protected human server.
 22. <a id="source-22"></a> [Privileged development boxes](privileged-boxes.md) — host-started launch boundary.
-23. <a id="source-23"></a> [cmd/yoloctl/controller_operator.go](../../cmd/yoloctl/controller_operator.go#L411-L421) — `revalidateOperator`, called under the lock by `registerSpaceOperations` and box edit apply.
+23. <a id="source-23"></a> [cmd/yoloctl/controller_operator.go](../../cmd/yoloctl/controller_operator.go#L416-L426) — `revalidateOperator`, called under the lock by `registerSpaceOperations` and box edit apply.
 
 24. <a id="source-24"></a> [internal/controller/holds.go](../../internal/controller/holds.go#L1) — `heldError`, `loadHolds` and dependency intersections.
 
 25. <a id="source-25"></a> [Controller entry](../../cmd/yoloctl/controller_internal.go#L160) — `runControllerInternal`, `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle` and `prepareRuntimeStorage`.
 26. <a id="source-26"></a> [Box secret resolution](../../internal/agentbox/secret_injection.go#L154-L174) — request uses the selected account and profile.
 27. <a id="source-27"></a> [Box skills](box-skills.md) — exact skill set, mount and discovery links.
-28. <a id="source-28"></a> [Operator CLI command guard](../../cmd/yoloctl/controller_mounts.go#L188-L226) — local recipe and activity allowlist.
+28. <a id="source-28"></a> [Operator CLI command guard](../../cmd/yoloctl/controller_mounts.go#L188-L232) — local recipe and activity allowlist.
 29. <a id="source-29"></a> [Registered box operations](../../cmd/yoloctl/controller_internal.go#L104-L112) — inventory, exec and attach.
 30. <a id="source-30"></a> [Antigravity launcher](../../helpers/agy-launch/src/main.rs#L65-L97) — native-account discovery link and its rename.
 31. <a id="source-31"></a> [Antigravity image recipe](../../internal/features/agy.go#L5-L13) — links the mounted launcher.
 32. <a id="source-32"></a> [Exec view authorization](../../cmd/yoloctl/exec_view.go#L65) — `checkExecTarget` under the native lock for discovery, completion and subscription.
+33. <a id="source-33"></a> [Private controller route](../../internal/controller/trigger_proof.go#L57).
+34. <a id="source-34"></a> [Visibility per admission](../../internal/controller/operation_views.go#L17).

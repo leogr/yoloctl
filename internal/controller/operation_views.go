@@ -14,7 +14,12 @@ type operationView struct {
 	NotStored  bool     `json:"not_stored,omitempty"`
 }
 
-func visibleReceipt(p Principal, r Receipt) bool { return p.Admin() || p == r.Principal }
+func (s *Server) visibleReceipt(p Principal, r Receipt) bool {
+	if p.Trigger() && (r.DiskID != s.DiskID || r.Generation != s.Hello.Generation) {
+		return false
+	}
+	return p.Admin() || p == r.Principal
+}
 
 // operationView runs under s.mu and applies visibility independently to both
 // admissions sharing an ID. It never substitutes old completion for new work.
@@ -27,15 +32,15 @@ func (s *Server) operationView(id string, p Principal) (operationView, error) {
 	if entry != nil {
 		r := *entry.receipt
 		r.RecordedLate = entry.late
-		if !visibleReceipt(p, r) {
-			if collision && visibleReceipt(p, note.historical) {
+		if !s.visibleReceipt(p, r) {
+			if collision && s.visibleReceipt(p, note.historical) {
 				old := s.visibleHistorical(note.historical)
 				return operationView{Receipt: Receipt{ID: id, State: "not-recorded"}, Source: "history-only", Historical: &old, NotStored: true}, nil
 			}
 			return operationView{}, errors.New("operation receipt not available")
 		}
 		view := operationView{Receipt: publicReceipt(r), Source: "memory", NotStored: collision}
-		if collision && visibleReceipt(p, note.historical) {
+		if collision && s.visibleReceipt(p, note.historical) {
 			old := note.historical
 			if latest, err := s.currentHistory(id); err == nil && sameAdmission(latest, old) {
 				old = latest
@@ -46,8 +51,8 @@ func (s *Server) operationView(id string, p Principal) (operationView, error) {
 		return view, nil
 	}
 	if collision {
-		if !visibleReceipt(p, note.later) {
-			if visibleReceipt(p, note.historical) {
+		if !s.visibleReceipt(p, note.later) {
+			if s.visibleReceipt(p, note.historical) {
 				old := s.visibleHistorical(note.historical)
 				return operationView{Receipt: Receipt{ID: id, State: "not-recorded"}, Source: "history-only", Historical: &old, NotStored: true}, nil
 			}
@@ -57,8 +62,8 @@ func (s *Server) operationView(id string, p Principal) (operationView, error) {
 		// note must not serialize a remembered completion as a receipt outcome.
 		later := Receipt{ID: note.later.ID, Method: note.later.Method, Principal: note.later.Principal,
 			Started: note.later.Started, Generation: note.later.Generation, DiskID: note.later.DiskID, State: "not-recorded"}
-		view := operationView{Receipt: later, Source: "controller-log", NotStored: true}
-		if visibleReceipt(p, note.historical) {
+		view := operationView{Receipt: publicReceipt(later), Source: "controller-log", NotStored: true}
+		if s.visibleReceipt(p, note.historical) {
 			old := note.historical
 			if latest, err := s.currentHistory(id); err == nil && sameAdmission(latest, old) {
 				old = latest
@@ -69,14 +74,14 @@ func (s *Server) operationView(id string, p Principal) (operationView, error) {
 		return view, nil
 	}
 	if r, ok := s.historical[id]; ok {
-		if !visibleReceipt(p, r) {
+		if !s.visibleReceipt(p, r) {
 			return operationView{}, errors.New("operation receipt not available")
 		}
 		r.RecordedLate = true
 		return operationView{Receipt: publicReceipt(r), Source: "memory"}, nil
 	}
 	r, err := s.currentReceipt(id)
-	if err != nil || !visibleReceipt(p, r) {
+	if err != nil || !s.visibleReceipt(p, r) {
 		return operationView{}, errors.New("operation receipt not available")
 	}
 	return operationView{Receipt: publicReceipt(r), Source: "history"}, nil

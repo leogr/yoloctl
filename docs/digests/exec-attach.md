@@ -57,7 +57,7 @@ session re-attach action. [1](#source-1) [4](#source-4) [7](#source-7) [13](#sou
 3. <a id="source-3"></a> [SSH observation](../../internal/sshtransport/client.go#L73) — `RunClientObserved`.
 4. <a id="source-4"></a> [Client framing and stdin](../../internal/controller/client.go#L164) — `Call`.
 5. <a id="source-5"></a> [Spool and viewers](../../internal/controller/exec_view.go#L338) — `append`, `mirror`, `view`.
-6. <a id="source-6"></a> [Controller stream](../../internal/controller/server.go#L322) — `ServeConn`, exact-run removal on worker exit and final result publication.
+6. <a id="source-6"></a> [Controller stream](../../internal/controller/server.go#L330) — `ServeConn`, exact-run removal on worker exit and final result publication.
 7. <a id="source-7"></a> [Passive rendering](../../cmd/yoloctl/exec_view.go#L157) — `callExecAttachment`, `execDisplay.paint`.
 8. <a id="source-8"></a> [Session report](../../cmd/yoloctl/box_session.go#L111) — `readBoxSession`.
 9. <a id="source-9"></a> [Live registry](../../internal/controller/exec_view.go#L86) — `prepare`, `list`, `subscribe`.

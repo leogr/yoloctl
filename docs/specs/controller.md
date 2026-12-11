@@ -204,6 +204,10 @@ skips running audit reservations; interrupted audit outcomes hold nothing. Firec
 read-only support query before toggles; unsupported media needs explicit host
 image recreation. [18](#source-18)
 
+[FACT] Saved lifecycle actions use the space controller's private client
+route and ordinary same-space operator operations. Each action depends on
+its saved entry and source declaration. [26](#source-26)
+
 ## Sources
 
 1. <a id="source-1"></a> [Controller implementation](../digests/controller.md).
@@ -235,3 +239,4 @@ image recreation. [18](#source-18)
 23. <a id="source-23"></a> [Managed chat human stream](../digests/chat-stream.md).
 24. <a id="source-24"></a> [Activity view](../digests/activity-view.md).
 25. <a id="source-25"></a> [Running exec attachment](../digests/exec-attach.md).
+26. <a id="source-26"></a> [Lifecycle trigger declarations and execution](../digests/lifecycle-triggers.md).

@@ -192,11 +192,16 @@ type recipeAgent struct {
 }
 
 func checkItem(it recipe.Item) recipeCheck {
+	return checkParsedItem(it, recipe.ParseRecipe)
+}
+
+func checkParsedItem(it recipe.Item, parse func([]byte) (*recipe.Recipe, error)) recipeCheck {
+
 	out := recipeCheck{Name: it.Name, Source: string(it.Source)}
 	if it.Path != "" && it.Source == recipe.SourceFile {
 		out.Source = it.Path
 	}
-	r, err := recipe.ParseRecipe(it.Raw)
+	r, err := parse(it.Raw)
 	if err != nil {
 		out.Errors = []string{err.Error()}
 		return out
@@ -311,11 +316,12 @@ sees and every screen that matches.`,
 				return asUserError(errors.New("name a recipe or pass --file PATH"))
 			}
 			var it recipe.Item
+			parse := recipe.ParseRecipe
 			var err error
 			if file != "" {
 				it, err = recipe.FromFile(file)
 			} else {
-				it, err = recipe.Lookup(args[0])
+				it, parse, err = namedCommandRecipe(cmd.Context(), args[0])
 			}
 			if err != nil {
 				return asUserError(err)
@@ -323,7 +329,7 @@ sees and every screen that matches.`,
 			if strings.HasPrefix(it.Name, recipe.ScreensPrefix) {
 				return asUserError(errors.New("check takes a recipe; a screen set is checked with the recipes that use it"))
 			}
-			c := checkItem(it)
+			c := checkParsedItem(it, parse)
 			if c.Valid && framesPath != "" {
 				if c.Frames, err = replayRecipeFrames(it, framesPath); err != nil {
 					return err

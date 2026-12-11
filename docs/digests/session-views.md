@@ -114,7 +114,7 @@ holder view are unaffected. [24](#source-24)
 
 ## Sources
 
-1. <a id="source-1"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L408) — `callControllerTerminal`, recursive frontend guard and request routing.
+1. <a id="source-1"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L412) — `callControllerTerminal`, recursive frontend guard and request routing.
 2. <a id="source-2"></a> [attach.go](../../internal/tui/attach.go#L21) — `RunAttached`, standalone input; detach in `attachedKey` (L60), `isStandaloneDetachKey`/`isStandaloneCloseKey` (L110–L132); shared model in `tui.go`.
 3. <a id="source-3"></a> [attach_test.go](../../internal/tui/attach_test.go#L13) — standalone PTY key/mouse and notice regressions; `TestStandaloneTmuxStyleDetachKeys` (L61), `TestStandaloneDoubledCustomPrefixStillForwards` (L112).
 4. <a id="source-4"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L124) — shared attach help and `addPassthroughFlag`.
@@ -122,8 +122,8 @@ holder view are unaffected. [24](#source-24)
 6. <a id="source-6"></a> [view.go](../../internal/session/view.go#L21) — subscription, `Relay`, snapshot/event validation and clipboard framing.
 7. <a id="source-7"></a> [protocol.go](../../internal/session/protocol.go#L40-L88) — session version, frame bounds and status.
 8. <a id="source-8"></a> [channel.go](../../internal/termio/channel.go#L15-L54) — private pollable socket pair and inherited descriptor validation.
-9. <a id="source-9"></a> [server.go](../../internal/controller/server.go#L387) — separate view queues, worker streams and receipt completion; client counterpart in `client.go`.
-10. <a id="source-10"></a> [worker.go](../../internal/controller/worker.go#L27) — private worker descriptor and bounded output drain; request validation in `protocol.go`.
+9. <a id="source-9"></a> [server.go](../../internal/controller/server.go#L395) — separate view queues, worker streams and receipt completion; client counterpart in `client.go`.
+10. <a id="source-10"></a> [worker.go](../../internal/controller/worker.go#L24) — private worker descriptor and bounded output drain; request validation in `protocol.go`.
 11. <a id="source-11"></a> [managed.go](../../internal/tui/term/managed.go#L63) — private attachment and replica publication; PTY ownership in `session.go` and `emulator.go`.
 12. <a id="source-12"></a> [view_test.go](../../internal/controller/view_test.go#L17) — real RPC/worker/PTY stream, status and cancellation tests.
 13. <a id="source-13"></a> [managed_process_test.go](../../internal/tui/term/managed_process_test.go#L23) — inherited-channel fixture, `TestManagedExitFitsLocalViewport`, PTY forgery and typeahead; state contracts in `managed_test.go`.
