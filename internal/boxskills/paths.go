@@ -5,13 +5,18 @@ const (
 	Root         = "/opt/yoloctl/box-skills"
 	Skills       = "/usr/local/share/yoloctl/skills"
 	Prompt       = "/usr/local/share/yoloctl/prompt"
-	PromptFile   = Prompt + "/AGENTS.md"
+	PromptSet    = "prompt"
+	PromptLeaf   = "AGENTS.md"
+	PromptEnv    = "YOLOCTL_PROMPT_FILE"
 	Role         = "/usr/local/share/yoloctl/role"
-	RolePrompt   = Role + "/AGENTS.md"
 	TeamName     = "yolo-team"
 	OperatorName = "yolo-space-operator"
 	TeamFeature  = "yolo.team.skill"
 )
+
+// PromptDir and PromptFile address the guest's publication for a validated box name.
+func PromptDir(box string) string  { return Prompt + "/" + box }
+func PromptFile(box string) string { return PromptDir(box) + "/" + PromptLeaf }
 
 // Set names the exact skills visible in a box's read-only directory.
 func Set(team, operator bool) string {

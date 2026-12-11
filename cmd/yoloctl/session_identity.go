@@ -344,7 +344,7 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 	if err := l.save(); err != nil {
 		return err
 	}
-	profile, err := agentPromptProfile(cfg, l.profile)
+	profile, unset, err := agentPromptProfile(cfg, l.profile)
 	if err != nil {
 		return err
 	}
@@ -359,7 +359,7 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 	if kind == agentsession.KindResume {
 		resumeID = l.conversation()
 	}
-	argv = applyLaunchEnv(openCodeLaunchProfile(profile, cfg, len(env) > 0, resumeID), argv)
+	argv = applyLaunchEnv(openCodeLaunchProfile(profile, cfg, len(env) > 0, resumeID), argv, unset...)
 	if len(env) > 0 {
 		argv = append(append([]string{"env"}, env...), argv...)
 	}

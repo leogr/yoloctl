@@ -144,7 +144,7 @@ physical power loss.
 17. <a id="source-17"></a> [scripts/smoke/box-stop.sh](../../scripts/smoke/box-stop.sh#L1) — isolated graceful shutdown acceptance.
 18. <a id="source-18"></a> [internal/sandbox/stop_test.go](../../internal/sandbox/stop_test.go#L18) — SSH request, timeout and fallback tests.
 19. <a id="source-19"></a> [OpenShell v0.0.72 process runner](https://github.com/NVIDIA/OpenShell/blob/v0.0.72/crates/openshell-supervisor-process/src/run.rs) — supervised entrypoint wait/cleanup.
-20. <a id="source-20"></a> [cmd/yoloctl/agentbox_destroy.go](../../cmd/yoloctl/agentbox_destroy.go#L49-L55) — `newAgentboxDestroyCmd` requires `RuntimeInventory` before teardown.
+20. <a id="source-20"></a> [cmd/yoloctl/agentbox_destroy.go](../../cmd/yoloctl/agentbox_destroy.go#L50-L56) — `newAgentboxDestroyCmd` requires `RuntimeInventory` before teardown.
 21. <a id="source-21"></a> [cmd/yoloctl/agentbox_test.go](../../cmd/yoloctl/agentbox_test.go#L30) — `TestAgentboxDestroyUncertainRuntimePreservesDeclaration`: inventory failures, force/keep-manifest combinations.
 22. <a id="source-22"></a> [Inspector regressions](../../internal/agentbox/live_inspect_test.go#L20) — convergence, drift and refusal.
 23. <a id="source-23"></a> [Inspect selection](../../internal/container/container.go#L681-L795) — `parseContainerIP`, `parseInspect`, `selectInspectEntry`;

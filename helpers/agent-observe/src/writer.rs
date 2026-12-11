@@ -36,7 +36,7 @@ pub const PLAN_KEYS: &[&str] = &[
     "usage_allowed",
 ];
 
-const DIR_FLAGS: libc::c_int =
+pub(crate) const DIR_FLAGS: libc::c_int =
     libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC;
 const FILE_FLAGS: libc::c_int = libc::O_WRONLY
     | libc::O_APPEND
@@ -104,7 +104,7 @@ fn open_dir(root: &str, gen: &str) -> Option<File> {
     )?))
 }
 
-fn open(dir: libc::c_int, name: &str, flags: libc::c_int) -> Option<OwnedFd> {
+pub(crate) fn open(dir: libc::c_int, name: &str, flags: libc::c_int) -> Option<OwnedFd> {
     let name = CString::new(name).ok()?;
     // SAFETY: a valid C string; the result is checked.
     let fd = unsafe { libc::openat(dir, name.as_ptr(), flags, 0o600 as libc::c_uint) };

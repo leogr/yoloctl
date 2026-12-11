@@ -3,21 +3,28 @@ package main
 import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/logging"
 )
 
-func agentPromptProfile(c *agentbox.Config, p *agentprofile.Profile) (*agentprofile.Profile, error) {
+func agentPromptProfile(c *agentbox.Config, p *agentprofile.Profile) (*agentprofile.Profile, []string, error) {
+	unset := []string{boxskills.PromptEnv}
+	spec := p.DefaultPrompt
 	if c.NoDefaultPrompt {
-		return p, nil
+		if spec != nil && spec.Env != "" && spec.Env != boxskills.PromptEnv {
+			unset = append(unset, spec.Env)
+		}
+		return p, unset, nil
 	}
-	if p.DefaultPrompt == nil {
+	if spec == nil {
 		warnMissingAgentPrompt(p)
-		return p, nil
+		return p, unset, nil
 	}
-	if c.DefaultRole != nil {
-		return p.WithRolePrompt()
+	if spec.Env == boxskills.PromptEnv {
+		unset = nil
 	}
-	return p.WithDefaultPrompt()
+	profile, err := p.WithDefaultPrompt(c.Name)
+	return profile, unset, err
 }
 
 func warnMissingAgentPrompt(p *agentprofile.Profile) {

@@ -626,6 +626,9 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 	if err := agentbox.VerifyChatServerPublication(cfg); err != nil {
 		return "", err
 	}
+	if err := prepareSessionPromptFn(ctx, c, cfg); err != nil {
+		return "", err
+	}
 	termName, cols, rows := sessionTermGeometry()
 	ringBytes, titleTemplate, titleStrip := sessionHolderTuning(ctx, name, space, cfg.Agent, cfg.Account)
 	// A managed launch (an agent or a declared session command) learns how
@@ -818,13 +821,13 @@ func resolveSessionArgv(_ string, cfg *agentbox.Config) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	profile, err = agentPromptProfile(cfg, profile)
+	profile, unset, err := agentPromptProfile(cfg, profile)
 	if err != nil {
 		return nil, err
 	}
 	argv := append([]string{profile.Command}, profile.DefaultArgs...)
 	argv = append(argv, cfg.AgentExtraArgs...)
-	return applyLaunchEnv(openCodeLaunchProfile(profile, cfg, false, ""), argv), nil
+	return applyLaunchEnv(openCodeLaunchProfile(profile, cfg, false, ""), argv, unset...), nil
 }
 
 // sessionHolderTuning reads tui.yaml for a new holder: the replay-ring

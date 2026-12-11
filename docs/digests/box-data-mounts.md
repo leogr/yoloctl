@@ -55,7 +55,7 @@ source ownership. [19](#source-19)
 7. <a id="source-7"></a> [Read and write policy](../../internal/agentbox/compose.go#L45-L80).
 8. <a id="source-8"></a> [Observed mounts and drift](../../internal/agentbox/diff.go#L369-L388).
 9. <a id="source-9"></a> [Copy carries declarations](../../cmd/yoloctl/agentbox_copy.go#L296-L324).
-10. <a id="source-10"></a> [Destroy ordering](../../cmd/yoloctl/agentbox_destroy.go#L133-L174).
+10. <a id="source-10"></a> [Destroy ordering](../../cmd/yoloctl/agentbox_destroy.go#L134-L180).
 11. <a id="source-11"></a> [Data-disk remainder calculation](../../cmd/yoloctl/space_storage_data_linux.go#L538-L552).
 12. <a id="source-12"></a> [Template settings](../../internal/boxtemplate/settings.go#L29-L44).
 13. <a id="source-13"></a> [Feature manifest](../../internal/features/features.go#L42-L60).

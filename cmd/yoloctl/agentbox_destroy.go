@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -153,6 +154,11 @@ are preserved.`,
 			}
 			if err := agentbox.RemoveCacheRuntime(name); err != nil {
 				return fmt.Errorf("remove box cache: %w", err)
+			}
+			if spaceenv.Native() {
+				if err := removeBoxPrompt(boxskills.Root, name); err != nil {
+					return fmt.Errorf("remove startup instructions for box %s: %w", name, err)
+				}
 			}
 			// Membership verification still has the declaration and old data
 			// after runtime retirement. Revocation can warn and leave a repair

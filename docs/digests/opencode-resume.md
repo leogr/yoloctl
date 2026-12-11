@@ -85,7 +85,7 @@ records. [4](#source-4) [12](#source-12) [14](#source-14)
 15. <a id="source-15"></a> [Observation admission](../../cmd/yoloctl/session_observe.go#L168-L200) — observation bind and generation.
 16. <a id="source-16"></a> [Profile reporter](../../internal/agentprofile/builtin/opencode.yaml#L80) — names the feature that installs the reporters.
 17. <a id="source-17"></a> [Launch regression](../../cmd/yoloctl/opencode_test.go#L210) — reporter config requires observation and the declared feature.
-18. <a id="source-18"></a> [Shared link installer](../../internal/features/agent_observe.go#L125-L138) — `agentObserveLinks`: directories, one link per entry point to `AgentObserveProgram`, then the feature's files.
+18. <a id="source-18"></a> [Shared link installer](../../internal/features/agent_observe.go#L133-L146) — `agentObserveLinks`: directories, one link per entry point to `AgentObserveProgram`, then the feature's files.
 19. <a id="source-19"></a> [Composed image identity](../../internal/agentboximage/composed.go#L50-L83) — recipe changes select a new tag.
 20. <a id="source-20"></a> [OpenCode writer mode](../../helpers/agent-observe/src/opencode.rs#L14-L142) — `opencode_id`, `hook`: prompt and runtime envelope checks and the shared `writer::write`; `TestAgentObserveOpenCode` in reporter_linux_test.go.
 21. <a id="source-21"></a> [Fresh-session image guard](../../cmd/yoloctl/session_remedy.go#L284-L305) — resolves image drift before admitting a fresh managed launch.

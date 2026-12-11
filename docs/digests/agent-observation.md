@@ -49,6 +49,12 @@ the Codex, agy and OpenCode features install their own entry points
 called by selects the mode. A feature links only its own names; the build runs
 nothing and the image needs no interpreter. [8](#source-8) [9](#source-9)
 
+[FACT] The Claude and Codex features also install `agent-prompt`, a
+synchronous `SessionStart` hook in the same static program. It reads the
+per-box startup file selected by `YOLOCTL_PROMPT_FILE` and returns
+`hookSpecificOutput.additionalContext`. An absent key or unreadable file
+yields no context. It writes no observation. [18](#source-18) [19](#source-19)
+
 [FACT] The observe features run without Python. Image paste uses the static
 `image-paste` helper from the same program set and works on a custom base
 without Python. The default base still installs Python.
@@ -130,13 +136,15 @@ Claude run need the isolated live check. [12](#source-12) [13](#source-13) [14](
 5. <a id="source-5"></a> [Create and inspect](../../internal/agentbox/live.go#L134-L137) — `ObservationEnabled` classification; `Create` calls `addObservationRunOptions` after chat options; `ActualState.ObservationEnabled` in diff.go.
 6. <a id="source-6"></a> [Start and destroy](../../cmd/yoloctl/agentbox.go#L2422-L2424) — `startExistingAgentboxContainer` remounts; `agentbox_destroy.go` calls `RemoveObservationRuntime` after the container's VM state.
 7. <a id="source-7"></a> [Generations](../../internal/agentsession/observe/generation.go#L1-L108) — `Prepare` (discardable evidence, proof-gated retry), `parseGenName`, `createGeneration`; `removeAt` in root.go.
-8. <a id="source-8"></a> [Feature](../../internal/features/agent_observe.go#L1-L143) — `AgentObserveProgram`, status line, async hooks, `agentObserveLinks` and drop-in.
-9. <a id="source-9"></a> [Writer](../../helpers/agent-observe/src/lib.rs#L1-L80) — mode by name in `run`, the C `main` in src/main.rs; `record`, `statusline_record` in src/claude.rs, `record` in src/codex.rs, `locked`, `take`, `append` in src/writer.rs; only used values decoded in src/payload.rs; set member `ObserveName` in internal/browserbridge/pair.go.
+8. <a id="source-8"></a> [Feature](../../internal/features/agent_observe.go#L1-L151) — `AgentObserveProgram`, status line, async hooks, `agentObserveLinks` and drop-in.
+9. <a id="source-9"></a> [Writer](../../helpers/agent-observe/src/lib.rs#L1-L85) — mode by name in `run`, the C `main` in src/main.rs; `record`, `statusline_record` in src/claude.rs, `record` in src/codex.rs, `locked`, `take`, `append` in src/writer.rs; only used values decoded in src/payload.rs; set member `ObserveName` in internal/browserbridge/pair.go.
 10. <a id="source-10"></a> [Catalog entry](../../internal/features/features.go#L112-L116) — `yolo.agent.observe`.
 11. <a id="source-11"></a> [Reader](../../internal/agentsession/observe/read.go#L1-L588) — `Health`, `Context`, `StatusLine`, `Query`, the states, `Cursor`, `Observation`, `Read`, `listEvents`, `wireEvent`, `parseLine`.
 12. <a id="source-12"></a> [Substrate regressions](../../internal/agentsession/observe/observe_test.go#L1-L1130) — root, generations, exhaustion recovery, reader, status line and query validation, the Claude and Codex vectors.
-13. <a id="source-13"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L195-L777) — the reporter's test build, its lines read by the reader's own line check: fixtures, skipped values, status line, hand-over and settings lookup, the question marker, Codex mode and its daemon read, OpenCode, rotation, lock contention, a linked generation and a short write; unit tests in its src; links in internal/features/agent_observe_test.go.
+13. <a id="source-13"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L230-L813) — the reporter's test build, its lines read by the reader's own line check: fixtures, skipped values, status line, hand-over and settings lookup, the question marker, Codex mode and its daemon read, OpenCode, rotation, lock contention, a linked generation and a short write; unit tests in its src; links in internal/features/agent_observe_test.go.
 14. <a id="source-14"></a> [Binding regressions](../../internal/agentbox/observe_test.go#L1-L128) — bind, overlap, runtime remount, destroy, no recreate reason.
 15. <a id="source-15"></a> [session_summary.go](../../internal/boxstate/session_summary.go#L97) — optional enrichment after required box inventory.
 16. <a id="source-16"></a> [Image paste in the box](../../internal/session/host_bridge.go#L206-L249) — `sandboxImages.upload` and `reuse` run the mounted `ImageCommand`.
 17. <a id="source-17"></a> [Default base](../../assets/containers/agentbox/Dockerfile#L60-L67) — installs Python and links `/usr/local/bin/python3`.
+18. <a id="source-18"></a> [Managed hook configuration](../../internal/features/agent_observe.go#L61-L124).
+19. <a id="source-19"></a> [Prompt reader](../../helpers/agent-observe/src/prompt.rs#L10-L52).

@@ -65,7 +65,7 @@ func newBox(t *testing.T) *box {
 	}
 	binary := reporter(t)
 	for _, name := range []string{"agent-observe", "agent-statusline", "agent-statusline-agy", "agent-observe-codex",
-		"agent-observe-codex-query", "agent-observe-opencode"} {
+		"agent-observe-codex-query", "agent-observe-opencode", "agent-prompt"} {
 		must(t, os.Symlink(binary, filepath.Join(b.bin, name)))
 	}
 	return b
@@ -83,6 +83,7 @@ func (b *box) run(mode string, stdin []byte, env map[string]string, args ...stri
 		"PATH": "/usr/bin:/bin", "HOME": b.home, "YOLOCTL_AGENT_GEN": "3",
 		"AGENT_OBSERVE_TEST_ROOT": b.root, "AGENT_OBSERVE_TEST_TMP": b.tmp,
 		"AGENT_OBSERVE_TEST_DAEMON_DIR": filepath.Join(b.dir, "codex-daemon-"),
+		"AGENT_OBSERVE_TEST_PROMPT":     filepath.Join(b.dir, "prompt"),
 	}
 	for k, v := range env {
 		base[k] = v
@@ -106,6 +107,40 @@ func (b *box) run(mode string, stdin []byte, env map[string]string, args ...stri
 		b.t.Fatal(err)
 	}
 	return result{code, out.Bytes(), errs.Bytes()}
+}
+
+func TestAgentObservePrompt(t *testing.T) {
+	b := newBox(t)
+	root := filepath.Join(b.dir, "prompt")
+	dir := filepath.Join(root, "first")
+	file := filepath.Join(dir, "AGENTS.md")
+	text := "Read the \"skill\".\n\nThen read the role.\n"
+	must(t, os.MkdirAll(dir, 0o755))
+	must(t, os.WriteFile(file, []byte(text), 0o644))
+	must(t, os.Symlink(dir, filepath.Join(root, "linked-box")))
+	must(t, os.Mkdir(filepath.Join(root, "linked-leaf"), 0o755))
+	must(t, os.Symlink(file, filepath.Join(root, "linked-leaf", "AGENTS.md")))
+	const prefix = "/usr/local/share/yoloctl/prompt/"
+	for _, path := range []string{"-", "", file, prefix + "linked-box/AGENTS.md", prefix + "linked-leaf/AGENTS.md",
+		prefix + "missing/AGENTS.md", prefix + "first/../first/AGENTS.md", prefix + "first/role.md"} {
+		got := b.run("agent-prompt", nil, map[string]string{"YOLOCTL_PROMPT_FILE": path})
+		if got.code != 0 || len(got.stdout)+len(got.stderr) != 0 {
+			t.Fatalf("path %q yielded %d, stdout %q, stderr %q", path, got.code, got.stdout, got.stderr)
+		}
+	}
+	for _, payload := range []string{`{"hook_event_name":"SessionStart","source":"startup"}`, `{"hook_event_name":"SessionStart","source":"compact"}`} {
+		got := b.run("agent-prompt", []byte(payload), map[string]string{"YOLOCTL_PROMPT_FILE": prefix + "first/AGENTS.md"})
+		var output struct {
+			Hook struct {
+				Event string `json:"hookEventName"`
+				Text  string `json:"additionalContext"`
+			} `json:"hookSpecificOutput"`
+		}
+		if err := json.Unmarshal(got.stdout, &output); err != nil || got.code != 0 || len(got.stderr) != 0 ||
+			output.Hook.Event != "SessionStart" || output.Hook.Text != text || bytes.Count(got.stdout, []byte("\n")) != 1 {
+			t.Fatalf("payload %q yielded %d, stdout %q, stderr %q, decode %v", payload, got.code, got.stdout, got.stderr, err)
+		}
+	}
 }
 
 // read is what the reader makes of generation 3's files: each a plain
@@ -768,7 +803,8 @@ func TestAgentObserveShortWrite(t *testing.T) {
 	must(t, os.WriteFile(events, []byte(line), 0o600))
 	cmd := exec.Command(prlimit, fmt.Sprintf("--fsize=%d", len(line)+10), filepath.Join(b.bin, "agent-observe"))
 	cmd.Env = []string{"YOLOCTL_AGENT_GEN=3", "AGENT_OBSERVE_TEST_ROOT=" + b.root, "AGENT_OBSERVE_TEST_TMP=" + b.tmp,
-		"AGENT_OBSERVE_TEST_DAEMON_DIR=" + filepath.Join(b.dir, "codex-daemon-")}
+		"AGENT_OBSERVE_TEST_DAEMON_DIR=" + filepath.Join(b.dir, "codex-daemon-"),
+		"AGENT_OBSERVE_TEST_PROMPT=" + filepath.Join(b.dir, "prompt")}
 	cmd.Stdin = strings.NewReader(`{"hook_event_name":"Stop","session_id":"` + session + `"}`)
 	must(t, cmd.Run())
 	if data, _ := os.ReadFile(events); string(data) != line {

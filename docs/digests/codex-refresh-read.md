@@ -61,6 +61,6 @@ its refusals. [3](#source-3) [5](#source-5) [6](#source-6) [7](#source-7) [8](#s
 4. <a id="source-4"></a> [Holder probe](../../cmd/yoloctl/box_session.go#L164-L181) — `probeBoxSession`; `resetObservationViewBudget` in cmd/yoloctl/session_observe.go.
 5. <a id="source-5"></a> [Conversation view](../../internal/agentsession/status.go#L388) — `Describe`: the read-time fold and `LiveLaunch`.
 6. <a id="source-6"></a> [App Server turn history and state](https://learn.chatgpt.com/docs/app-server#list-thread-turns) — `thread/turns/list` request and item-free view. The v0.172.0 schema exposes the typed result.
-7. <a id="source-7"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L416-L467) — `TestAgentObserveCodex`: the controller's read with an exact failed turn and its code, and invalid arguments writing nothing.
+7. <a id="source-7"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L451-L502) — `TestAgentObserveCodex`: the controller's read with an exact failed turn and its code, and invalid arguments writing nothing.
 8. <a id="source-8"></a> [Metadata fold](../../internal/agentsession/apply.go#L302-L316) — `applyLine` query branch.
 9. <a id="source-9"></a> [Metadata regression](../../internal/agentsession/apply_test.go#L1166) — `TestApplyKeepsNewerMetadataWhenOlderQueryAppendsLast`.

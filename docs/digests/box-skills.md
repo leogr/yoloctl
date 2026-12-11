@@ -4,17 +4,19 @@ Verification: `08f48ee0594d1f1543434d89bf948e4b28078d0a` and accompanying box sk
 Workflow pages verified at `467dcc9ed312e890e479753feb6a4430952f3105` and accompanying changes.
 Channel setup workflow verified at `b7fc6130` and accompanying changes.
 Operator skill rename verified on `4a7f243c` and accompanying changes.
+Per-box startup instructions verified on `8041c3aa` and accompanying changes.
 
 [FACT] On controller startup, including a controller upgrade, yoloctl writes
-its embedded skill and prompt pages under `/opt/yoloctl/box-skills`. Four
+its embedded skill pages under `/opt/yoloctl/box-skills`. Four
 skill directories contain the empty, team, operator and combined sets. A
 refresh replaces individual files in those directories, so a box bound to a
-directory can read the updated text. [1](#source-1) [2](#source-2)
+directory can read the updated text. The controller also retires the old
+shared prompt file, preserving the prompt mount and any per-box prompt
+directory named `AGENTS.md`. [1](#source-1) [2](#source-2)
 
 [FACT] Each published folder is set to mode 0755 explicitly, also when it
 already exists, because the controller's umask 077 would otherwise leave it
-unreadable by the box user, and Claude exits when it cannot read its prompt
-file. [2](#source-2)
+unreadable by the box user. [2](#source-2)
 
 [FACT] Real agent boxes default to `yolo.team.skill`. Use
 `--no-team-skill` on create, copy or set to omit it. Every agent box binds
@@ -66,13 +68,26 @@ connection and listener across channels. [7](#source-7)
 It covers template preview, host confirmation for a privileged start,
 a private SSH alias and a throwaway space for VM-wide tests. [7](#source-7)
 
-[FACT] An agent box also mounts the controller prompt directory read-only
-at `/usr/local/share/yoloctl/prompt`. On a managed start, including resume,
-a profile’s `default_prompt` passes the mounted file or directory by
-argument, or appends the file to a list in one of its JSON launch settings.
-`--no-default-prompt` leaves skill links available and skips this launch
-addition. A profile with no route warns on creation and managed start.
+[FACT] An agent box mounts the controller prompt directory read-only at
+`/usr/local/share/yoloctl/prompt`. Before starting a new managed process,
+including conversation resume, the controller writes `BOX/AGENTS.md`
+with mode 0644. The text points to the installed skills and, when selected,
+to the box's role. Reattaching to a live holder skips publication.
+`--no-default-prompt` retires the box's file at its next managed launch
+and clears the launch environment key for the hook. Opt-out and runtime
+destruction also remove temporary files from interrupted prompt writes.
+Skill links have their own opt-out.
+[3](#source-3) [19](#source-19) [20](#source-20) [21](#source-21) [29](#source-29)
+
+[FACT] A profile's `default_prompt` supplies the file as an environment
+value, passes the file or directory in argv, or appends the file to one
+list in a JSON launch setting. Claude and Codex use the environment route
+with a synchronous `SessionStart` hook. OpenCode uses its instruction list
+and agy uses `--add-dir`. A profile with no route warns on creation and
+managed start. The built-in Pi profile has no route.
 [3](#source-3) [8](#source-8) [9](#source-9) [10](#source-10)
+[22](#source-22) [23](#source-23) [24](#source-24) [25](#source-25)
+[26](#source-26) [27](#source-27) [28](#source-28)
 
 [FACT] Both paths are already readable under the confinement policy’s
 `/usr` grant. Inspection identifies controller mounts by their reserved
@@ -86,19 +101,30 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 
 1. <a id="source-1"></a> [Controller startup](../../cmd/yoloctl/controller_internal.go#L531) — publishes before serving.
 2. <a id="source-2"></a> [Skill publisher](../../cmd/yoloctl/controller_skills.go#L18) — embedded pages, safe folders and file replacement.
-3. <a id="source-3"></a> [Skill mounts](../../internal/agentbox/skills.go#L18) — exact selection and read-only mount targets.
+3. <a id="source-3"></a> [Skill mounts](../../internal/agentbox/skills.go#L19) — exact selection and read-only mount targets.
 4. <a id="source-4"></a> [Feature defaults](../../internal/agentbox/compose.go#L165) — effective feature union and opt-out.
 5. <a id="source-5"></a> [Discovery links](../../internal/features/team_skill.go#L10) — system and shared skill paths.
 6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L72) — upstream client, server and skill.
 7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — rule 8 in `SKILL.md` L53–L56. Under `assets/team/yolo-team/references/`: board, standing tasks, fingerprint and channel notes in `team.md` L93–L184. Startup and directives, migration, presence and delegation in `coordinator.md` L37–L56, L81–L95, L122–L131 and L153–L179. Quick start in `setup.md` L6–L40. Chat guidance in `chat.md` L8–L20 and L35–L63. Stage setup and reset in `stage.md` L1–L17.
-8. <a id="source-8"></a> [Prompt specification](../../internal/agentprofile/default_prompt.go#L16) — additive argv or JSON settings list.
-9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L789) — wake, fallback and prompt composition.
-10. <a id="source-10"></a> [Tracked prompt launch](../../cmd/yoloctl/session_identity.go#L346) — managed starts and resumes.
+8. <a id="source-8"></a> [Prompt specification](../../internal/agentprofile/default_prompt.go#L16) — one environment, argv or JSON route.
+9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L813) — wake, fallback and prompt composition.
+10. <a id="source-10"></a> [Tracked prompt launch](../../cmd/yoloctl/session_identity.go#L347-L362) — managed starts and resumes.
 11. <a id="source-11"></a> [Baseline policy](../../internal/agentbox/compose.go#L474) — read-only `/usr`.
-12. <a id="source-12"></a> [Runtime comparison](../../internal/agentbox/skills.go#L39-L62) — classifies and compares inspected skill mounts.
+12. <a id="source-12"></a> [Runtime comparison](../../internal/agentbox/skills.go#L40-L63) — classifies and compares inspected skill mounts.
 13. <a id="source-13"></a> [Native creation](../../internal/agentbox/openshell_create_linux.go#L50-L55) — resolved mounts on the confined container.
 14. <a id="source-14"></a> [Privileged creation](../../internal/agentbox/live.go#L380-L382) — the same resolved mounts.
 15. <a id="source-15"></a> [Runtime features](../../internal/agentbox/privileged.go#L35-L47) — includes operator image setup from an effective capability.
 16. <a id="source-16"></a> [Replacement consent](../../internal/agentbox/reconcile.go#L184-L186) — protects the existing container before applying effects.
 17. <a id="source-17"></a> [Diff plan](../../internal/agentbox/diff.go#L233-L251) — records the mount difference independently of the displayed reason.
 18. <a id="source-18"></a> [Composed image](../../internal/agentboximage/composed.go#L39-L47) — the rendered recipe determines the image reference.
+19. <a id="source-19"></a> [Prompt publication](../../cmd/yoloctl/box_prompt.go#L27) — render, replace and retire the per-box file.
+20. <a id="source-20"></a> [Managed launch](../../cmd/yoloctl/session_client.go#L625-L638).
+21. <a id="source-21"></a> [Runtime destruction](../../cmd/yoloctl/agentbox_destroy.go#L151-L162) — calls `removeBoxPrompt`.
+22. <a id="source-22"></a> [Hook settings](../../internal/features/agent_observe.go#L61-L124).
+23. <a id="source-23"></a> [Hook reader](../../helpers/agent-observe/src/prompt.rs#L10-L52).
+24. <a id="source-24"></a> [Claude profile](../../internal/agentprofile/builtin/claude.yaml#L7-L9).
+25. <a id="source-25"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L7-L9).
+26. <a id="source-26"></a> [OpenCode profile](../../internal/agentprofile/builtin/opencode.yaml#L1-L5).
+27. <a id="source-27"></a> [agy profile](../../internal/agentprofile/builtin/agy.yaml#L1-L4).
+28. <a id="source-28"></a> [Pi profile](../../internal/agentprofile/builtin/pi.yaml#L1-L26).
+29. <a id="source-29"></a> [Profile selection and opt-out](../../cmd/yoloctl/agent_prompt.go#L10-L28).

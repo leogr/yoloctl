@@ -43,9 +43,13 @@ A template does not give the operator a privileged launch route.
 [FACT] A default role freezes its source, digest and Markdown in the native
 box declaration. Creation binds its own read-only role directory at
 `/usr/local/share/yoloctl/role`. Supported startup routes point to the role
-through a role-specific prompt and preserve the existing default-prompt and
-team-skill opt-outs. A role is instructions; actual grants govern access.
-[6](#source-6) [7](#source-7) [8](#source-8)
+through the new session's per-box prompt. On a new managed process in a
+reused role-bearing container, the controller verifies the current role
+bind and retires its obsolete `AGENTS.md`, keeping the role directory and
+`role.md`. If inspection does not report the mounts, it directs the operator
+to inspect and retry. A reported mismatch gives the recreation remedy.
+The startup prompt and team skill have separate opt-outs.
+Actual grants govern access. [6](#source-6) [7](#source-7) [8](#source-8)
 
 [FACT] `box role assign` uses current host or same-space operator authority.
 It verifies the applied channel ACL and exact channel, member and declaration
@@ -73,9 +77,9 @@ the matching VM image. [11](#source-11) [12](#source-12) [14](#source-14)
 3. <a id="source-3"></a> [Catalog mounts](../../cmd/yoloctl/controller_deploy.go#L30).
 4. <a id="source-4"></a> [Template settings and overrides](../../cmd/yoloctl/box_template.go#L146).
 5. <a id="source-5"></a> [Preview grants and digest](../../cmd/yoloctl/box_template.go#L326).
-6. <a id="source-6"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L1996).
-7. <a id="source-7"></a> [Default role mount and startup prompt](../../internal/agentbox/skills.go#L113).
-8. <a id="source-8"></a> [Role-aware profile prompt](../../cmd/yoloctl/agent_prompt.go#L9).
+6. <a id="source-6"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L1997).
+7. <a id="source-7"></a> [Default role bind and legacy prompt retirement](../../internal/agentbox/skills.go#L114-L149).
+8. <a id="source-8"></a> [Per-box prompt with role path](../../cmd/yoloctl/box_prompt.go#L27-L77).
 9. <a id="source-9"></a> [Exact channel role assignment](../../cmd/yoloctl/box_role.go#L194).
 10. <a id="source-10"></a> [Private per-member delivery](../../internal/managedchat/channel_roles.go#L202).
 11. <a id="source-11"></a> [Independent import](../../internal/managedchat/model.go#L204).

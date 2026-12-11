@@ -11,32 +11,26 @@ import (
 	"github.com/leogr/yoloctl/internal/boxskills"
 )
 
-// DefaultPromptSpec either supplies argv with a mounted path token or appends
-// that path to a JSON list in one existing, non-secret launch_env setting.
+// DefaultPromptSpec supplies a mounted path through argv, an environment
+// variable, or a JSON list in an existing non-secret launch_env setting.
 type DefaultPromptSpec struct {
 	Args        []string `yaml:"args,omitempty"`
+	Env         string   `yaml:"env,omitempty"`
 	JSONEnv     string   `yaml:"json_env,omitempty"`
 	JSONListKey string   `yaml:"json_list_key,omitempty"`
 }
 
 // WithDefaultPrompt returns a launch-only copy so catalog entries and the
 // person's other defaults cannot change as a side effect of launching a box.
-func (p *Profile) WithDefaultPrompt() (*Profile, error) {
-	return p.withPrompt(boxskills.Prompt, boxskills.PromptFile)
-}
-
-func (p *Profile) WithRolePrompt() (*Profile, error) {
-	return p.withPrompt(boxskills.Role, boxskills.RolePrompt)
-}
-
-func (p *Profile) withPrompt(dir, file string) (*Profile, error) {
+func (p *Profile) WithDefaultPrompt(box string) (*Profile, error) {
 	spec := p.DefaultPrompt
 	if spec == nil {
 		return p, nil
 	}
+	dir, file := boxskills.PromptDir(box), boxskills.PromptFile(box)
 	out := *p
 	switch {
-	case len(spec.Args) > 0 && spec.JSONEnv == "" && spec.JSONListKey == "":
+	case len(spec.Args) > 0 && spec.Env == "" && spec.JSONEnv == "" && spec.JSONListKey == "":
 		out.DefaultArgs = slices.Clone(p.DefaultArgs)
 		replace := strings.NewReplacer("{{prompt_file}}", file, "{{prompt_dir}}", dir)
 		found := false
@@ -51,7 +45,16 @@ func (p *Profile) withPrompt(dir, file string) (*Profile, error) {
 		if !found {
 			return nil, errors.New("prompt args need {{prompt_file}} or {{prompt_dir}}")
 		}
-	case len(spec.Args) == 0 && spec.JSONEnv != "" && spec.JSONListKey != "":
+	case len(spec.Args) == 0 && spec.Env != "" && spec.JSONEnv == "" && spec.JSONListKey == "":
+		if !ValidEnvName(spec.Env) {
+			return nil, fmt.Errorf("env %q is not a valid environment variable name", spec.Env)
+		}
+		out.LaunchEnv = maps.Clone(p.LaunchEnv)
+		if out.LaunchEnv == nil {
+			out.LaunchEnv = make(map[string]string)
+		}
+		out.LaunchEnv[spec.Env] = file
+	case len(spec.Args) == 0 && spec.Env == "" && spec.JSONEnv != "" && spec.JSONListKey != "":
 		var data map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(p.LaunchEnv[spec.JSONEnv]), &data); err != nil || data == nil {
 			return nil, fmt.Errorf("launch_env %s must contain a JSON object", spec.JSONEnv)
@@ -73,7 +76,7 @@ func (p *Profile) withPrompt(dir, file string) (*Profile, error) {
 		out.LaunchEnv = maps.Clone(p.LaunchEnv)
 		out.LaunchEnv[spec.JSONEnv] = string(settings)
 	default:
-		return nil, errors.New("declare either args or json_env and json_list_key")
+		return nil, errors.New("declare one of args, env, or json_env and json_list_key")
 	}
 	return &out, nil
 }

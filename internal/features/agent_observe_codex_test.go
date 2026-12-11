@@ -24,7 +24,7 @@ func TestAgentObserveClaudeRecipeMatchesContract(t *testing.T) {
 }
 
 // The System-layer config holds only the hooks table, in Codex's schema
-// (config/src/hook_config.rs): one command hook per kept event.
+// (config/src/hook_config.rs): the reporter and the SessionStart prompt.
 func TestAgentObserveCodexHooksTOML(t *testing.T) {
 	type handler struct {
 		Type    string `toml:"type"`
@@ -47,8 +47,17 @@ func TestAgentObserveCodexHooksTOML(t *testing.T) {
 	var events []string
 	for event, groups := range cfg.Hooks {
 		events = append(events, event)
-		if len(groups) != 1 || groups[0].Matcher != nil || len(groups[0].Hooks) != 1 {
-			t.Fatalf("%s: want one unmatched group with one hook, got %+v", event, groups)
+		want := 1
+		if event == "SessionStart" {
+			want = 2
+		}
+		if len(groups) != 1 || groups[0].Matcher != nil || len(groups[0].Hooks) != want {
+			t.Fatalf("%s: want one unmatched group with %d hook(s), got %+v", event, want, groups)
+		}
+		if event == "SessionStart" {
+			if prompt := groups[0].Hooks[1]; prompt != (handler{Type: "command", Command: agentPromptHook}) {
+				t.Fatalf("SessionStart prompt must be synchronous: %+v", prompt)
+			}
 		}
 		h := groups[0].Hooks[0]
 		if h.Type != "command" || h.Command != agentObserveCodexHook {
@@ -71,7 +80,7 @@ func TestAgentObserveCodexHooksTOML(t *testing.T) {
 
 func TestAgentObserveCodexInstall(t *testing.T) {
 	recipe, script := installScript(t, "yolo.agent.observe-codex")
-	runLinks(t, script, agentObserveCodexHook, AgentObserveCodexQuery)
+	runLinks(t, script, agentObserveCodexHook, AgentObserveCodexQuery, agentPromptHook)
 	if strings.Contains(recipe, "/home/sandbox") || strings.Contains(recipe, ".codex/") || strings.Contains(recipe, "hooks.json") {
 		t.Fatal("the feature must not write the shared account leaf")
 	}

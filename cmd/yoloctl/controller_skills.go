@@ -61,15 +61,30 @@ func publishBoxSkills(root string) error {
 			}
 		}
 	}
-	prompt, err := assets.BoxTeamSkill.ReadFile("team/default-prompt/AGENTS.md")
-	if err != nil {
-		return err
-	}
-	dest := filepath.Join(root, "prompt")
+	dest := filepath.Join(root, boxskills.PromptSet)
 	if err := ensureBoxSkillDirectory(dest); err != nil {
 		return err
 	}
-	return safepath.WriteFile(dest, "AGENTS.md", prompt, 0o644)
+	return retireSharedBoxPrompt(dest)
+}
+
+func retireSharedBoxPrompt(dir string) error {
+	legacy := filepath.Join(dir, boxskills.PromptLeaf)
+	var st unix.Stat_t
+	if err := unix.Lstat(legacy, &st); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return &os.PathError{Op: "lstat", Path: legacy, Err: err}
+	}
+	if st.Mode&unix.S_IFMT == unix.S_IFDIR {
+		// AGENTS.md is also a valid box name. Keep that box's directory.
+		return checkBoxSkillDirectory(legacy)
+	}
+	if err := checkBoxPromptFile(legacy, st); err != nil {
+		return err
+	}
+	return safepath.RemoveFile(dir, boxskills.PromptLeaf)
 }
 
 func ensureBoxSkillDirectory(path string) error {
@@ -80,8 +95,7 @@ func ensureBoxSkillDirectory(path string) error {
 		return err
 	}
 	// The controller's umask 077 would leave a new directory, or one an earlier
-	// build created, unreadable by the box user, and Claude exits when it cannot
-	// read its prompt file. Set the mode explicitly.
+	// build created, unreadable by the box user. Set the mode explicitly.
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return err

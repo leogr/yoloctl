@@ -563,7 +563,7 @@ func (p *Profile) Validate() error {
 	if err := p.validateLaunchEnv(); err != nil {
 		return err
 	}
-	if _, err := p.WithDefaultPrompt(); err != nil {
+	if _, err := p.WithDefaultPrompt("box"); err != nil {
 		return fmt.Errorf("agent-profile %q: default_prompt: %w", p.Name, err)
 	}
 	if err := p.validateAuth(); err != nil {

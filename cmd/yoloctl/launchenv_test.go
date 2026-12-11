@@ -108,6 +108,7 @@ func TestResolveSessionArgv_AppendsAgentExtraArgs(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
 	cfg := &agentbox.Config{
+		Name:           "coder",
 		Agent:          "claude",
 		AgentExtraArgs: []string{"--model", "opus"},
 	}
@@ -121,10 +122,9 @@ func TestResolveSessionArgv_AppendsAgentExtraArgs(t *testing.T) {
 		"CLAUDE_CONFIG_DIR=/home/sandbox/.claude",
 		"DISABLE_AUTOUPDATER=1",
 		"FORCE_AUTOUPDATE_PLUGINS=1",
+		"YOLOCTL_PROMPT_FILE=/usr/local/share/yoloctl/prompt/coder/AGENTS.md",
 		"claude",
 		"--dangerously-skip-permissions",
-		"--append-system-prompt-file",
-		"/usr/local/share/yoloctl/prompt/AGENTS.md",
 		"--model",
 		"opus",
 	}

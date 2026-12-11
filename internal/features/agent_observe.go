@@ -12,6 +12,8 @@ import (
 // called by selects the mode. The image runs nothing and needs no interpreter.
 const AgentObserveProgram = "/opt/yoloctl/box-programs/agent-observe"
 
+const agentPromptHook = "/usr/local/libexec/yoloctl/agent-prompt"
+
 // Claude Code runs the reporter from an image-level managed-settings
 // drop-in, never through the shared account leaf: as its status line (model,
 // effort, context and version, after each assistant message and at start or
@@ -66,12 +68,15 @@ func agentObserveCodexTOML() string {
 		} else {
 			b.WriteString("async = true\n")
 		}
+		if event == "SessionStart" {
+			fmt.Fprintf(&b, "[[hooks.SessionStart.hooks]]\ntype = \"command\"\ncommand = %q\n", agentPromptHook)
+		}
 	}
 	return b.String()
 }
 
 func agentObserveCodexInstallDockerfile() string {
-	return agentObserveLinks([]string{"/etc/codex"}, []string{agentObserveCodexHook, AgentObserveCodexQuery},
+	return agentObserveLinks([]string{"/etc/codex"}, []string{agentObserveCodexHook, AgentObserveCodexQuery, agentPromptHook},
 		fmt.Sprintf("cat > %s <<'AGENT_OBSERVE_CODEX'\n%sAGENT_OBSERVE_CODEX", agentObserveCodexConfig, agentObserveCodexTOML()))
 }
 
@@ -89,7 +94,7 @@ var (
 const agentObserveQuestionMatcher = "^AskUserQuestion$"
 
 // agentObserveSettingsJSON is the drop-in. The managed statusLine wins over
-// the user's own, which the reporter then runs itself (D2). Hooks are async, so
+// the user's own, which the reporter then runs itself (D2). Report hooks are async, so
 // Claude neither waits for nor times them out; the reporter bounds itself (a
 // 0.5 s lock wait, one append). The status line has no refreshInterval: it
 // runs only on Claude's own triggers.
@@ -108,6 +113,9 @@ func agentObserveSettingsJSON() string {
 	for _, event := range agentObserveEvents {
 		hooks[event] = []matcher{{Hooks: hook}}
 	}
+	hooks["SessionStart"] = []matcher{{Hooks: []command{
+		hook[0], {Type: "command", Command: agentPromptHook},
+	}}}
 	hooks[agentObservePermissionEvent] = []matcher{{Hooks: hook}}
 	for _, event := range agentObserveQuestionEnd {
 		hooks[event] = []matcher{{Hooks: hook, Matcher: agentObserveQuestionMatcher}}
@@ -138,6 +146,6 @@ AGENT_OBSERVE_INSTALL`, strings.Join(append([]string{"/usr/local/libexec/yoloctl
 }
 
 func agentObserveInstallDockerfile() string {
-	return agentObserveLinks([]string{"/etc/claude-code/managed-settings.d"}, []string{agentObserveHook, agentObserveStatusLine},
+	return agentObserveLinks([]string{"/etc/claude-code/managed-settings.d"}, []string{agentObserveHook, agentObserveStatusLine, agentPromptHook},
 		fmt.Sprintf("printf '%%s\\n' '%s' > %s", agentObserveSettingsJSON(), agentObserveSettings))
 }

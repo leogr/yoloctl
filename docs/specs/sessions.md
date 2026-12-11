@@ -87,6 +87,11 @@ tracked conversation. `box session NAME` shows a record read-only; an
 undecidable holder probe shows as unknown, never idle. [12](#source-12) [25](#source-25)
 [17](#source-17) [21](#source-21) [23](#source-23)
 
+[FACT] Starting a new managed agent process publishes its box's startup
+instructions, including when resuming the saved conversation.
+`--no-default-prompt` suppresses them at the next launch. Attaching to an
+existing holder uses the same process. [32](#source-32)
+
 [FACT] Default interactive attachment uses the shared renderer, including a
 standalone view without tabs/palette. Full native snapshots preserve screen,
 history and input state; only the holder answers terminal queries. Effects
@@ -257,3 +262,4 @@ a read showing it stopped (never after a lost or uncertain result).
 29. <a id="source-29"></a> [OpenCode conversation resume](../digests/opencode-resume.md).
 30. <a id="source-30"></a> [Running exec attachment](../digests/exec-attach.md).
 31. <a id="source-31"></a> [OpenCode foreground observation](../digests/opencode-observation.md).
+32. <a id="source-32"></a> [Per-box startup instructions](../digests/box-skills.md).

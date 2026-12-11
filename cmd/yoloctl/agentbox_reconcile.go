@@ -622,7 +622,7 @@ dedicated commands (` + "`port forward`" + `) or ` + "`box edit`" + `.`,
 	cmd.Flags().StringArrayVar(&sessionCommand, "session-command", nil, "Replace agentless session_command argv (repeat for each argument; --session-command= clears it). Applied on next session start; non-secret only.")
 	cmd.Flags().StringSliceVar(&agentExtraArgs, "agent-extra-args", nil, "Replace persisted agent_extra_args (repeatable / comma-separated). Applied at the next managed agent start. On tracked Codex resumes, use -- before a prompt so -m/--model can be omitted. Non-secret only.")
 	cmd.Flags().BoolVar(&noTeamSkill, "no-team-skill", false, "Toggle the team's skill for this box. A skill mount change requires a recreate.")
-	cmd.Flags().BoolVar(&noDefaultPrompt, "no-default-prompt", false, "Toggle skipping the yoloctl prompt at the next managed agent start.")
+	cmd.Flags().BoolVar(&noDefaultPrompt, "no-default-prompt", false, "Omit yoloctl's per-box instructions at the next managed agent start")
 	cmd.Flags().StringVar(&sessionResume, "agent-session-resume", "", "Set the conversation policy: last, never or manual (--agent-session-resume= unsets it). Applied on the next session start.")
 	cmd.Flags().StringArrayVar(&extraFeatures, "feature", nil, "Replace explicit features with these names or OCI references (repeatable)")
 	cmd.Flags().StringArrayVar(&featureOptions, "feature-option", nil, "Set OCI Feature option FEATURE.OPTION=VALUE (repeatable; non-secret)")

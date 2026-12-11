@@ -691,7 +691,7 @@ func TestBoxSessionTextNamesALearnedConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.Release()
-	if !slices.Equal(f.starts[0], []string{"env", "YOLOCTL_AGENT_GEN=1", "env", "ANTHROPIC_CONFIG_DIR=/home/sandbox/.claude/anthropic", "CLAUDE_CONFIG_DIR=/home/sandbox/.claude", "DISABLE_AUTOUPDATER=1", "FORCE_AUTOUPDATE_PLUGINS=1", "claude", "--dangerously-skip-permissions", "--append-system-prompt-file", "/usr/local/share/yoloctl/prompt/AGENTS.md"}) {
+	if !slices.Equal(f.starts[0], []string{"env", "YOLOCTL_AGENT_GEN=1", "env", "ANTHROPIC_CONFIG_DIR=/home/sandbox/.claude/anthropic", "CLAUDE_CONFIG_DIR=/home/sandbox/.claude", "DISABLE_AUTOUPDATER=1", "FORCE_AUTOUPDATE_PLUGINS=1", "YOLOCTL_PROMPT_FILE=/usr/local/share/yoloctl/prompt/coder/AGENTS.md", "claude", "--dangerously-skip-permissions"}) {
 		t.Fatalf("a learn launch is today's argv with the generation: %v", f.starts[0])
 	}
 	const learned = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
@@ -725,7 +725,8 @@ func TestCodexRestartsLeaveModelToTheSavedConversation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := append([]string{"env", "YOLOCTL_AGENT_GEN=" + strconv.Itoa(gen), "codex"}, args...)
+		want := append([]string{"env", "YOLOCTL_AGENT_GEN=" + strconv.Itoa(gen),
+			"env", "YOLOCTL_PROMPT_FILE=/usr/local/share/yoloctl/prompt/coder/AGENTS.md", "codex"}, args...)
 		if got := f.starts[gen-1]; !slices.Equal(got, want) {
 			t.Fatalf("launch %d argv = %q, want %q", gen, got, want)
 		}
@@ -767,7 +768,8 @@ func TestManualCodexResumeKeepsBoxModel(t *testing.T) {
 		t.Fatalf("manual Codex launch tracked: %v (%v)", tracking, err)
 	}
 	got, err := resolveSessionArgv("work", cfg)
-	want := []string{"codex", "--ask-for-approval", "never", "--sandbox", "danger-full-access",
+	want := []string{"env", "YOLOCTL_PROMPT_FILE=/usr/local/share/yoloctl/prompt/coder/AGENTS.md",
+		"codex", "--ask-for-approval", "never", "--sandbox", "danger-full-access",
 		"resume", "7c9e6679-7425-40de-944b-e07fc1f90ae7", "-m", "gpt-6.1-sol"}
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("manual argv = %q (%v), want %q", got, err, want)

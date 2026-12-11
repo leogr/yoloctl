@@ -33,8 +33,8 @@ func TestOpenCodeManagedLaunchAndState(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"env", "NO_PROXY=localhost,127.0.0.1,::1", "NPM_CONFIG_CACHE=/home/sandbox/.local/share/opencode/cache/npm",
-		`OPENCODE_CONFIG_CONTENT={"instructions":["/usr/local/share/yoloctl/prompt/AGENTS.md"],"share":"disabled"}`,
+		"env", "-u", "YOLOCTL_PROMPT_FILE", "NO_PROXY=localhost,127.0.0.1,::1", "NPM_CONFIG_CACHE=/home/sandbox/.local/share/opencode/cache/npm",
+		`OPENCODE_CONFIG_CONTENT={"instructions":["/usr/local/share/yoloctl/prompt/reviewer/AGENTS.md"],"share":"disabled"}`,
 		"OPENCODE_DISABLE_AUTOUPDATE=true", "OPENCODE_DISABLE_LSP_DOWNLOAD=true", "OPENCODE_DISABLE_MODELS_FETCH=true",
 		"XDG_CACHE_HOME=/home/sandbox/.local/share/opencode/cache", "XDG_CONFIG_HOME=/home/sandbox/.local/share/opencode/config",
 		"XDG_DATA_HOME=/home/sandbox/.local/share", "XDG_STATE_HOME=/home/sandbox/.local/share/opencode/state",

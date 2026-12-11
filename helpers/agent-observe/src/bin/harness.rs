@@ -11,6 +11,7 @@ extern "C" fn main(argc: libc::c_int, argv: *const *const libc::c_char) -> libc:
         root: var("AGENT_OBSERVE_TEST_ROOT"),
         daemon_dir: var("AGENT_OBSERVE_TEST_DAEMON_DIR"),
         tmp: var("AGENT_OBSERVE_TEST_TMP"),
+        prompt: var("AGENT_OBSERVE_TEST_PROMPT"),
     };
     yoloctl_agent_observe::run(&paths, &args)
 }

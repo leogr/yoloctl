@@ -1,10 +1,10 @@
 //! yoloctl's box agent reporter: one program, its mode chosen by the name it
-//! is called by. Each mode appends what an agent reported to the launch's
+//! is called by. Reporter hooks append what an agent reported to the launch's
 //! observation directory, /run/yoloctl/agent/gen-$YOLOCTL_AGENT_GEN, which
 //! the controller created and internal/agentsession/observe reads. The
-//! program never creates that directory, never follows a link into it and
-//! never holds up the agent: on any failure it writes nothing, prints
-//! nothing and exits 0.
+//! program never creates that directory or follows a link into it. The
+//! separate prompt hook reads instructions from the read-only prompt mount.
+//! A failed hook exits 0 without supplying any data.
 
 use std::ffi::CStr;
 use std::io::Read;
@@ -17,6 +17,7 @@ mod codex;
 mod opencode;
 mod payload;
 mod plan;
+mod prompt;
 mod statusline;
 mod writer;
 
@@ -28,6 +29,8 @@ pub struct Paths {
     pub daemon_dir: String,
     /// Where the status line input is staged.
     pub tmp: String,
+    /// The mounted parent of the per-box instructions.
+    pub prompt: String,
 }
 
 impl Default for Paths {
@@ -36,6 +39,7 @@ impl Default for Paths {
             root: "/run/yoloctl/agent".into(),
             daemon_dir: "/tmp/codex-daemon-".into(),
             tmp: "/tmp".into(),
+            prompt: prompt::GUEST_ROOT.into(),
         }
     }
 }
@@ -74,6 +78,7 @@ pub fn run(paths: &Paths, argv: &[Vec<u8>]) -> i32 {
         b"agent-observe-codex" => codex::hook(&run),
         b"agent-observe-codex-query" => codex::query(&run, args),
         b"agent-observe-opencode" => opencode::hook(&run),
+        b"agent-prompt" => prompt::hook(&paths.prompt),
         _ => {}
     }
     0

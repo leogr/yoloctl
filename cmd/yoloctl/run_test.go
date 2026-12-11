@@ -28,7 +28,7 @@ func TestAgentProfiles_BuiltIns(t *testing.T) {
 			Image:              "yoloctl/agentbox:ubuntu-24.04",
 			Command:            "claude",
 			DefaultArgs:        []string{"--dangerously-skip-permissions"},
-			DefaultPrompt:      &agentprofile.DefaultPromptSpec{Args: []string{"--append-system-prompt-file", "{{prompt_file}}"}},
+			DefaultPrompt:      &agentprofile.DefaultPromptSpec{Env: "YOLOCTL_PROMPT_FILE"},
 			NpmPackage:         "@anthropic-ai/claude-code",
 			StateContainerPath: "/home/sandbox/.claude",
 			LaunchEnv: map[string]string{
@@ -80,6 +80,7 @@ func TestAgentProfiles_BuiltIns(t *testing.T) {
 				Reset:         &agentprofile.UsageReset{Clock: "15:04", Dated: "15:04 on Jan 2", Upcoming: "resets", Passed: "reset", Inline: true},
 			},
 			Name:               "codex",
+			DefaultPrompt:      &agentprofile.DefaultPromptSpec{Env: "YOLOCTL_PROMPT_FILE"},
 			Image:              "yoloctl/agentbox:ubuntu-24.04",
 			Command:            "codex",
 			DefaultArgs:        []string{"--ask-for-approval", "never", "--sandbox", "danger-full-access"},

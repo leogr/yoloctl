@@ -2,18 +2,20 @@
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; query version from initialize `f28bf6f93e5c002fd127e67c6c671c7aadc5bad2` and accompanying changes; states, tokens used and the refresh read `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; completed-request recovery `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Plan read `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes. The Rust reporter, with reset credits and usage allowed, `f8465fa051bbebe154f5fa9d3ee4cee44a29be3e` and accompanying changes. The plan read without the thread's values on `f03e70a9ab28e56bdf5fd43f76c5a4db823c4aac` and accompanying changes.
 
-[FACT] The `yolo.agent.observe-codex` feature installs two links to the
+[FACT] The `yolo.agent.observe-codex` feature installs three links to the
 box's reporter, `/opt/yoloctl/box-programs/agent-observe`:
 `/usr/local/libexec/yoloctl/agent-observe-codex`, which runs it in Codex hook
-mode, and `agent-observe-codex-query` for the controller's refresh read. The
+mode, `agent-observe-codex-query` for the controller's refresh read, and
+`agent-prompt` for the box's startup instructions. The
 name a link is called by selects the mode. The build runs nothing and needs no
 interpreter. [1](#source-1) [2](#source-2)
 
 [FACT] It writes `/etc/codex/config.toml`, Codex's System configuration layer,
-with only a hooks table: one command hook per kept event, `SessionStart`,
+with only a hooks table: one reporter hook per kept event, `SessionStart`,
 `Stop`, `SessionEnd`, `SubagentStart`, `UserPromptSubmit`, `PostModelRequest`
-and `PermissionRequest`. Codex runs System hooks as
-managed hooks without a per-hook trust prompt. The hooks are async except
+and `PermissionRequest`. The unfiltered `SessionStart` group also runs
+`agent-prompt` synchronously. Codex runs System hooks as managed hooks
+without a per-hook trust prompt. Reporter hooks are async except
 `SessionEnd`, which Codex always runs synchronously; it carries
 `timeout = 2`, and the writer bounds itself to a 0.5 s lock wait. The file
 sets no feature flag, model or approval key, and the account's own
@@ -110,12 +112,12 @@ result [10](#source-10).
 
 ## Sources
 
-1. <a id="source-1"></a> [Codex observe feature](../../internal/features/agent_observe.go#L59-L78) — `agentObserveCodexTOML`, `agentObserveCodexInstallDockerfile`; `agentObserveLinks` at L127.
+1. <a id="source-1"></a> [Codex observe feature](../../internal/features/agent_observe.go#L61-L83) — `agentObserveCodexTOML`, `agentObserveCodexInstallDockerfile`; `agentObserveLinks` at L135.
 2. <a id="source-2"></a> [Feature tests](../../internal/features/agent_observe_codex_test.go#L1) — Claude recipe golden, TOML schema and links.
 3. <a id="source-3"></a> [Feature registry](../../internal/features/features.go#L117) — `yolo.agent.observe-codex`.
 4. <a id="source-4"></a> [Writer](../../helpers/agent-observe/src/codex.rs#L42-L339) — `record`, `hook`, `query_daemon`, `daemon_sockets`, `identity`, `connect` (non-blocking); the WebSocket client `Client` at L342, its peer check `peer` at L499 and `run` at L531.
 5. <a id="source-5"></a> [Codex vectors](../../internal/agentsession/observe/testdata/codex-0.164-synthetic/expected.jsonl#L1-L8) — synthetic payload lines.
-6. <a id="source-6"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L416-L467) — `TestAgentObserveCodex` against a fake app-server: the thread's values, a peer that is not `codex app-server`, a slow daemon left at 500 ms; `TestAgentObserveCodexRead` at L666: which hooks ask and how many plan reads, a thread with a null effort, a refused plan read with a second socket, another or an unloaded thread, a stale socket, a shared daemon directory, a failed or slow plan read; the 0.164 payloads in `TestAgentObserveFixtures`.
+6. <a id="source-6"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L451-L502) — `TestAgentObserveCodex` against a fake app-server: the thread's values, a peer that is not `codex app-server`, a slow daemon left at 500 ms; `TestAgentObserveCodexRead` at L703: which hooks ask and how many plan reads, a thread with a null effort, a refused plan read with a second socket, another or an unloaded thread, a stale socket, a shared daemon directory, a failed or slow plan read; the 0.164 payloads in `TestAgentObserveFixtures`.
 7. <a id="source-7"></a> [Codex 0.165 daemon exclusion](https://github.com/openai/codex/blob/rust-v0.165.0/codex-rs/tui/src/daemon_startup.rs#L61) — overrides that run no daemon.
 8. <a id="source-8"></a> [Codex 0.165 `--no-daemon`](https://github.com/openai/codex/blob/rust-v0.165.0/codex-rs/tui/src/cli.rs#L87) — the explicit switch.
 9. <a id="source-9"></a> [Stop-box start modes](stop-box.md) — the reaper is gone.

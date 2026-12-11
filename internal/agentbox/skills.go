@@ -1,13 +1,14 @@
 package agentbox
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/leogr/yoloctl/assets"
 	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/container"
@@ -25,7 +26,7 @@ func boxSkillMounts(c *Config, operator bool) []container.Mount {
 	}
 	if c.HasAgent() {
 		mounts = append(mounts, container.Mount{
-			Source: filepath.Join(boxskills.Root, "prompt"), Destination: boxskills.Prompt, ReadOnly: true,
+			Source: filepath.Join(boxskills.Root, boxskills.PromptSet), Destination: boxskills.Prompt, ReadOnly: true,
 		})
 	}
 	if c.DefaultRole != nil {
@@ -44,7 +45,7 @@ func isBoxSkillMount(m container.DetailMount) bool {
 			return true
 		}
 	case boxskills.Prompt:
-		return m.Source == boxskills.Root+"/prompt"
+		return m.Source == filepath.Join(boxskills.Root, boxskills.PromptSet)
 	case boxskills.Role:
 		return strings.HasPrefix(m.Source, boxskills.Root+"/roles/")
 	}
@@ -122,16 +123,28 @@ func publishDefaultRole(root string, c *Config) error {
 		return err
 	}
 	roleFile := filepath.Join(dir, boxrole.FileName)
-	if err := safepath.WriteFileOwned(root, roleFile, []byte(c.DefaultRole.Text), 0400, uid, gid); err != nil {
+	return safepath.WriteFileOwned(root, roleFile, []byte(c.DefaultRole.Text), 0400, uid, gid)
+}
+
+// RetireLegacyRolePrompt removes the obsolete prompt from the verified role
+// mount of a reused container. The bound directory and role stay in place.
+func RetireLegacyRolePrompt(root string, c *Config, details *container.Details) error {
+	if details == nil || !details.MountsObserved {
+		return fmt.Errorf("the container runtime did not report the box's mounts; inspect with yoloctl box inspect %s --space %s, then retry the session start", c.Name, c.Space)
+	}
+	dir := boxRoleDirectory(c)
+	want := container.DetailMount{
+		Source: filepath.Join(root, dir), Destination: boxskills.Role, ReadOnly: true,
+	}
+	if !slices.Contains(details.Mounts, want) {
+		return &SkillMountChange{Box: c.Name, Space: c.Space}
+	}
+	uid, gid := spaceenv.Identity()
+	if err := safepath.VerifyPrivateDirectory(root, dir, uid, gid); err != nil {
+		return fmt.Errorf("verify the mounted role directory %s: %w", filepath.Join(root, dir), err)
+	}
+	if err := safepath.RemoveFile(root, filepath.Join(dir, boxskills.PromptLeaf)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if !c.HasAgent() {
-		return nil
-	}
-	prompt, err := assets.BoxTeamSkill.ReadFile("team/default-prompt/AGENTS.md")
-	if err != nil {
-		return err
-	}
-	prompt = fmt.Appendf(prompt, "\nRead %s/%s for this box's assigned instructions. Access still comes from the box's actual grants.\n", boxskills.Role, boxrole.FileName)
-	return safepath.WriteFileOwned(root, filepath.Join(dir, "AGENTS.md"), prompt, 0400, uid, gid)
+	return nil
 }

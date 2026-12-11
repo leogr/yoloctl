@@ -15,7 +15,7 @@ func TestDefaultPromptPreservesProfileJSON(t *testing.T) {
 		LaunchEnv:     map[string]string{key: original, "OTHER": "keep"},
 		DefaultPrompt: &DefaultPromptSpec{JSONEnv: key, JSONListKey: "instructions"},
 	}
-	got, err := p.WithDefaultPrompt()
+	got, err := p.WithDefaultPrompt("box-one")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,10 +26,42 @@ func TestDefaultPromptPreservesProfileJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(got.LaunchEnv[key]), &settings); err != nil {
 		t.Fatal(err)
 	}
-	if settings.Share != "disabled" || !slices.Equal(settings.Instructions, []string{"person.md", boxskills.PromptFile}) {
+	if settings.Share != "disabled" || !slices.Equal(settings.Instructions, []string{"person.md", boxskills.PromptFile("box-one")}) {
 		t.Fatalf("unexpected settings %+v", settings)
 	}
 	if p.LaunchEnv[key] != original || got.LaunchEnv["OTHER"] != "keep" {
 		t.Fatal("profile launch settings changed")
+	}
+}
+
+func TestDefaultPromptEnvironmentIsLaunchLocal(t *testing.T) {
+	const key = "CUSTOM_INSTRUCTIONS"
+	for _, original := range []map[string]string{nil, {key: "old", "OTHER": "keep"}} {
+		p := &Profile{DefaultPrompt: &DefaultPromptSpec{Env: key}, LaunchEnv: original}
+		first, err := p.WithDefaultPrompt("box-one")
+		if err != nil {
+			t.Fatal(err)
+		}
+		second, err := p.WithDefaultPrompt("box-two")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if first.LaunchEnv[key] != boxskills.PromptFile("box-one") ||
+			second.LaunchEnv[key] != boxskills.PromptFile("box-two") ||
+			p.LaunchEnv[key] == first.LaunchEnv[key] || second.LaunchEnv["OTHER"] != original["OTHER"] {
+			t.Fatal("launch settings leaked across profile expansions")
+		}
+	}
+}
+
+func TestDefaultPromptRejectsMixedAndInvalidEnvironmentRoutes(t *testing.T) {
+	for _, spec := range []DefaultPromptSpec{
+		{Env: "INVALID=KEY"},
+		{Env: "KEY", Args: []string{"{{prompt_file}}"}},
+		{Env: "KEY", JSONEnv: "JSON", JSONListKey: "instructions"},
+	} {
+		if _, err := (&Profile{DefaultPrompt: &spec}).WithDefaultPrompt("box-one"); err == nil {
+			t.Errorf("accepted %+v", spec)
+		}
 	}
 }

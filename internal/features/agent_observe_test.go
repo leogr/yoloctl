@@ -19,6 +19,9 @@ func TestAgentObserveSettingsAreTheFinishedFile(t *testing.T) {
 	for _, event := range []string{"SessionStart", "SessionEnd", "PostModelSwitch", "Stop", "UserPromptSubmit", "Notification", "StopFailure", "PermissionRequest"} {
 		hooks[event] = []any{map[string]any{"hooks": hook}}
 	}
+	hooks["SessionStart"] = []any{map[string]any{"hooks": []any{
+		hook[0], map[string]any{"type": "command", "command": agentPromptHook},
+	}}}
 	for _, event := range []string{"PermissionDenied", "PostToolUse", "PostToolUseFailure"} {
 		hooks[event] = []any{map[string]any{"hooks": hook, "matcher": "^AskUserQuestion$"}}
 	}
@@ -98,7 +101,7 @@ func runLinks(t *testing.T, script string, links ...string) map[string]string {
 
 func TestAgentObserveInstall(t *testing.T) {
 	recipe, script := installScript(t, "yolo.agent.observe")
-	runLinks(t, script, agentObserveHook, agentObserveStatusLine)
+	runLinks(t, script, agentObserveHook, agentObserveStatusLine, agentPromptHook)
 	if !strings.HasSuffix(script, "\nprintf '%s\\n' '"+agentObserveSettingsJSON()+"' > "+agentObserveSettings) {
 		t.Fatal("the drop-in must be written verbatim as one single-quoted word")
 	}
