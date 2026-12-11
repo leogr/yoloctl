@@ -46,7 +46,7 @@ func (m *model) nextImageID() (uint32, bool) {
 // or is running.
 func (m *model) startImageProbe() tea.Cmd {
 	h := &m.imageHost
-	if h.state != imageUnknown {
+	if !m.cfg.ImagesEnabled() || h.state != imageUnknown {
 		return nil
 	}
 	id, ok := m.nextImageID()

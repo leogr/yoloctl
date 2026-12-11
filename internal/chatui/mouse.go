@@ -562,13 +562,16 @@ func (m *Model) activate(act action) tea.Cmd {
 		return m.requestAttach(act.Extra, act.Value)
 	case actReply, actRef:
 		return m.showMessage(act.Value)
-	case actPreview:
+	case actPreview, actSave:
 		k, err := strconv.Atoi(act.Extra)
 		if err != nil {
 			return nil
 		}
 		for i := range m.messages {
 			if m.messages[i].ID == act.Value {
+				if act.Kind == actSave {
+					return m.saveChip(&m.messages[i], k)
+				}
 				return m.togglePreview(&m.messages[i], k)
 			}
 		}

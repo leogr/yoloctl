@@ -142,8 +142,8 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 24. <a id="source-24"></a> [Lock-free lookup](../../cmd/yoloctl/chat_attach_observe.go#L22-L71) — `observeChatAttachTarget`, dispatched before the lock in chat_runtime.go `runControllerChatRuntime`.
 25. <a id="source-25"></a> [Lookup regressions](../../cmd/yoloctl/chat_attach_observe_test.go#L82) — held lock, deadline, unavailable inventory, room change, name reuse, revocation.
 26. <a id="source-26"></a> [Stream nickname](../../cmd/yoloctl/chat_stream.go#L50-L74) — `runControllerChatStream` registers `RoomHeader`'s saved human nickname.
-27. <a id="source-27"></a> [Native nickname save](../../cmd/yoloctl/chat_view.go#L230-L243) — `runChatView` wires `SaveNick` to `chat.nickname` and returns `NickSavedMsg`; chatui/model.go `slashCommand`/`nickSaved` and overlay.go `saveNick`/`activateSetting`; nickname_display_test.go `TestNicknameSaveReconnectRefreshesOpenLabels` exercises the component with fake callbacks, not the host/controller stream.
-28. <a id="source-28"></a> [File link settings](../../cmd/yoloctl/chat_view.go#L168-L189) — optional workdir and link-admission setup.
+27. <a id="source-27"></a> [Native nickname save](../../cmd/yoloctl/chat_view.go#L235-L248) — `runChatView` wires `SaveNick` to `chat.nickname` and returns `NickSavedMsg`; chatui/model.go `slashCommand`/`nickSaved` and overlay.go `saveNick`/`activateSetting`; nickname_display_test.go `TestNicknameSaveReconnectRefreshesOpenLabels` exercises the component with fake callbacks, not the host/controller stream.
+28. <a id="source-28"></a> [File link settings](../../cmd/yoloctl/chat_view.go#L173-L194) — optional workdir and link-admission setup.
 
 29. <a id="source-29"></a> [Verified channel history](../../cmd/yoloctl/chat_choice_operator_store.go#L65-L154) — derived from the exact rendered operators, scoped ledger and atomic private union.
 30. <a id="source-30"></a> [Recording after application](../../cmd/yoloctl/chat_choice_operators.go#L24-L80) — ordinary startup checks the applied digest; history failure is reported separately.

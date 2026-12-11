@@ -21,8 +21,8 @@ import (
 // Bounds of the preview broker's queues. Image control frames from chat
 // panes wait in imageInbox until the event loop drains them; frames to a chat
 // pane wait in that pane's own queue for its writer (term.Session.QueueImage),
-// so a pane that stops reading holds only itself. Overflowing frames are
-// dropped: a child gets no answer and keeps its chip.
+// so a pane that stops reading holds only itself. The host reports a
+// refused Save even when the frame inbox is full.
 const (
 	imageInboxCap = 16
 	// Preview requests held while the host terminal is probed.
@@ -82,10 +82,13 @@ type imageJob struct {
 }
 
 type imageBroker struct {
-	mu         sync.Mutex
-	inbox      []imageMsg
-	refitInbox []imageMsg // latest refit received from each pane before the next update
-	pending    []imageMsg // preview requests waiting for the probe
+	downloadContext context.Context
+	downloads       map[*downloadJob]struct{}
+	mu              sync.Mutex
+	inbox           []imageMsg
+	saveRefused     bool       // one host retry notice per inbox drain
+	refitInbox      []imageMsg // latest refit received from each pane before the next update
+	pending         []imageMsg // preview requests waiting for the probe
 	// queue hands a frame to a pane's writer; nil means
 	// (*term.Session).QueueImage. A seam for tests.
 	queue func(*term.Session, chatimage.Frame) bool
@@ -132,6 +135,7 @@ func (m *model) imageHandlerFor(space string, follow bool, nav *atomic.Pointer[f
 			b.inbox = append(b.inbox, msg)
 		default:
 			queued = false
+			b.saveRefused = b.saveRefused || f.Op == chatimage.OpSave && !follow
 		}
 		b.mu.Unlock()
 		if !queued && f.Op == chatimage.OpDiagram {
@@ -165,7 +169,7 @@ func (m *model) sendImagePlacement(s *term.Session, f chatimage.Frame) bool {
 
 func (m *model) capabilityFrame() chatimage.Frame {
 	a := m.images.advertised
-	f := chatimage.Frame{Op: chatimage.OpCapability, Generation: a.generation, Supported: a.supported}
+	f := chatimage.Frame{Op: chatimage.OpCapability, Generation: a.generation, Supported: a.supported, Downloads: m.downloadsEnabled()}
 	if a.supported {
 		f.MaxCols, f.MaxRows = chatimage.MaxPreviewCells, chatimage.MaxPreviewCells
 		f.Pixels = chatimage.CellPixels{Width: m.hostGeometry.width, Height: m.hostGeometry.height}
@@ -179,13 +183,16 @@ func (m *model) capabilityFrame() chatimage.Frame {
 func (m *model) syncImages() tea.Cmd {
 	b := &m.images
 	b.mu.Lock()
-	inbox, refits := b.inbox, b.refitInbox
-	b.inbox, b.refitInbox = nil, nil
+	inbox, refits, saveRefused := b.inbox, b.refitInbox, b.saveRefused
+	b.inbox, b.refitInbox, b.saveRefused = nil, nil, false
 	b.mu.Unlock()
 
+	if saveRefused && m.downloadsEnabled() {
+		m.postNotice(prettylog.KindWarn, "Chat is busy. Choose Save again.")
+	}
 	var cmd tea.Cmd
 	var shown []tea.Cmd
-	if known := m.imageHost.state == imageSupported || m.imageHost.state == imageUnsupported; known {
+	if known := !m.cfg.ImagesEnabled() || m.imageHost.state == imageSupported || m.imageHost.state == imageUnsupported; known {
 		supported := m.imagesSupported()
 		if !b.advertised.known || b.advertised.supported != supported {
 			b.advertised.known, b.advertised.supported = true, supported
@@ -215,6 +222,14 @@ func (m *model) syncImages() tea.Cmd {
 			}
 		}
 	})
+	for job := range b.downloads {
+		if !live[job.surface] {
+			m.cancelDownloads(job.surface)
+		}
+	}
+	if d := m.browserDialog; d != nil && d.download != nil && !live[d.surface] {
+		m.closeDownloadPrompt()
+	}
 	for s := range b.told {
 		if !live[s] {
 			delete(b.told, s)
@@ -239,6 +254,10 @@ func (m *model) syncImages() tea.Cmd {
 	}
 	for _, msg := range inbox {
 		switch msg.frame.Op {
+		case chatimage.OpSave:
+			if live[msg.session] {
+				shown = append(shown, m.approveDownload(msg))
+			}
 		case chatimage.OpDiagram:
 			if live[msg.session] {
 				m.answerDiagram(msg)
@@ -546,6 +565,7 @@ func (m *model) previewLimit() int {
 // and frees the single slot, its result is dropped, and an ended chat
 // connection clears the preview cache.
 func (m *model) endImagePane(s *term.Session) {
+	m.cancelDownloads(s)
 	if job := m.images.job; job != nil && job.msg.session == s {
 		kept := false
 		for _, w := range job.followers {
@@ -577,14 +597,11 @@ func (m *model) deleteOwnedImages(w io.Writer) {
 // chat pane may ask for posted files and linked pictures, a Follow pane for
 // linked pictures only; nav is the navigation context the pane registers.
 func (m *model) paneImageHandler(args []string, nav *atomic.Pointer[filelink.Context]) func(*term.Session, chatimage.Frame) {
-	if !m.cfg.ImagesEnabled() {
-		return nil // seams.images off: no channel, so no probe, download or graphics
-	}
 	v, ok := parseReopenView(args)
-	if ok && v.kind == "chat" {
+	if ok && v.kind == "chat" && (m.cfg.ImagesEnabled() || m.downloadsEnabled()) {
 		return m.imageHandlerFor(chatPaneSpace(v, m.ctxSpace), false, nav)
 	}
-	if ok && v.kind == "follow" {
+	if ok && v.kind == "follow" && m.cfg.ImagesEnabled() {
 		return m.imageHandlerFor(v.space, true, nav)
 	}
 	return nil

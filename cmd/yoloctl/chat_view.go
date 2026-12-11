@@ -133,6 +133,11 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	} else {
 		previews.configure(s, &opts)
 	}
+	downloadPolicy := prefs.DownloadPolicy()
+	standaloneSave := previews.conn == nil && os.Getenv("YOLOCTL_TUI") != "1" && downloadPolicy != "off"
+	if standaloneSave {
+		configureStandaloneDownloads(s, &opts)
+	}
 	opts.PreviewLimit = limit
 	if limitErr != nil {
 		// Refused, not guessed: no previews, and the chat says why once.
@@ -280,6 +285,11 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 	var model tea.Model = nativeModel
 	if standalone != nil {
 		model = standalone.wrap(model)
+	}
+	if standaloneSave {
+		downloadCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		model = &standaloneChatDownloads{Model: model, ctx: downloadCtx, policy: downloadPolicy, read: writeChatArtifactForSave}
 	}
 	s.program = tea.NewProgram(model, tea.WithoutSignalHandler(), tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout()))
 	if standalone != nil {

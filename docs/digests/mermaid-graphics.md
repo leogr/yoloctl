@@ -61,7 +61,7 @@ recover the fence including its boundaries. [4](#source-4) [8](#source-8) [9](#s
 10. <a id="source-10"></a> [Chat inputs](../../internal/chatui/diagram_input.go#L1).
 11. <a id="source-11"></a> [Follow inputs](../../internal/followview/diagram_input.go#L1).
 12. <a id="source-12"></a> [Chat transcript layout](../../internal/chatui/view.go#L145-L193).
-13. <a id="source-13"></a> [Tab ready handoff](../../internal/tui/image_broker.go#L499-L515).
+13. <a id="source-13"></a> [Tab ready handoff](../../internal/tui/image_broker.go#L518-L534).
 14. <a id="source-14"></a> [Standalone refit scheduling](../../cmd/yoloctl/diagram_image_standalone.go#L42-L86).
 15. <a id="source-15"></a> [Standalone focus and resize measurement](../../cmd/yoloctl/chat_image_standalone.go#L134-L166).
 16. <a id="source-16"></a> [Follow width relayout](../../internal/followview/mermaid.go#L83-L161).

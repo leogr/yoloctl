@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -273,6 +274,8 @@ type Options struct {
 	// PreviewImage asks the host to show one artifact's image; nil means no
 	// previews. ReleasePreview frees a shown image by its host token.
 	PreviewImage   func(PreviewRequest) tea.Cmd
+	SaveArtifact   func(SaveRequest) tea.Cmd
+	StandaloneSave bool
 	ReleasePreview func(token string) tea.Cmd
 	// PreviewLimit is how many previews show at once (seams.image_previews),
 	// 1 when unset; showing one more releases the oldest. PreviewsRefused,
@@ -1902,6 +1905,16 @@ func (m *Model) messageActions() []messageAction {
 	for _, c := range m.messageChips(msg) {
 		out = append(out, messageAction{c.id(), c.label, ""})
 	}
+	if m.canSave(msg) {
+		refs := chipRefs(msg)
+		for k, ref := range refs {
+			label := "Save"
+			if len(refs) > 1 {
+				label += " · " + oneLine(ref.Name)
+			}
+			out = append(out, messageAction{"save:" + strconv.Itoa(k), label, ""})
+		}
+	}
 	// Refused files (no image in their bytes) offer no Show image.
 	if m.previewShown(msg) || m.canPreview(msg) && m.nextPreview(msg) >= 0 {
 		out = append(out, messageAction{"image", m.imageActionLabel(msg), ""})
@@ -2027,6 +2040,13 @@ func (m *Model) runAction(id string) tea.Cmd {
 			}
 		}
 		return nil
+	}
+	if chip, ok := strings.CutPrefix(id, "save:"); ok {
+		k, err := strconv.Atoi(chip)
+		if err != nil {
+			return nil
+		}
+		return m.saveChip(msg, k)
 	}
 	if artifact, ok := strings.CutPrefix(id, "copy-markdown-image:"); ok {
 		return m.copyPostedMarkdown(msg, artifact)

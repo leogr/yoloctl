@@ -1,6 +1,6 @@
 # Chat image fetch
 
-Verification: `982646ba0416196f9de2dce6667e2ae5709a4664` and accompanying changes for the preview and export relay. Earlier verification on `fc48bca38d7777c07e13bb1610611f9a15c8c17d` and accompanying changes; preview area on `e05d46a47654617a90ab791905dafbf7f8a9b000` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes; linked pictures on `9f7b734e0dce17d8902111bed1cb659e47c0305d`.
+Verification: `982646ba0416196f9de2dce6667e2ae5709a4664` and accompanying changes for the preview and export relay. Save reuse verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes. Earlier verification on `fc48bca38d7777c07e13bb1610611f9a15c8c17d` and accompanying changes; preview area on `e05d46a47654617a90ab791905dafbf7f8a9b000` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes; linked pictures on `9f7b734e0dce17d8902111bed1cb659e47c0305d`.
 
 [FACT] The confined chat server box runs the static Rust relay from its read-only
 program set. The relay runs `airc artifact download --config CONFIG UUID PATH`
@@ -41,6 +41,10 @@ Both readers require an explicit matching byte count and file digest for a
 found file. The controller checks completion before interpreting either
 result and rejects partial frames and trailing data. [1](#source-1)
 [2](#source-2) [7](#source-7) [9](#source-9)
+
+[FACT] [Save](chat-downloads.md) reuses the bounded export read for one posted
+file. The host checks the same export frame and writes the verified bytes to
+the selected Downloads directory. [10](#source-10)
 
 [FACT] In the TUI, a preview request from a chat pane (which also carries its
 chip text, one printable line of at most 512 bytes, and the area it may
@@ -96,5 +100,6 @@ reported yet can re-show an image this human already opened in this TUI.
 5. <a id="source-5"></a> [preview_image.go](../../internal/chatui/preview_image.go#L1) — `canPreview` (truecolor, `connected`, `canSend`), `previewUpdate` collapse on disconnect or membership loss; preview_image_test.go.
 6. <a id="source-6"></a> [cache.go](../../internal/chatimage/cache.go#L1) — `Cache`, `CacheKey`, `CacheEntries`, `CacheBytes`; cache_test.go.
 7. <a id="source-7"></a> [chat_service_connection.go](../../cmd/yoloctl/chat_service_connection.go#L103-L114) — fixed argv to typed guest download.
-8. <a id="source-8"></a> [chat_artifact_host.go](../../cmd/yoloctl/chat_artifact_host.go#L20-L60) — only the controller's known recreation remedy becomes a host notice.
+8. <a id="source-8"></a> [chat_artifact_host.go](../../cmd/yoloctl/chat_artifact_host.go#L23-L63) — only the controller's known recreation remedy becomes a host notice.
 9. <a id="source-9"></a> [Guest download](../../internal/vmguest/chat_client_linux.go#L236-L297) — `runChatDownload` and `finishChatDownload`.
+10. <a id="source-10"></a> [Save export fetch](../../cmd/yoloctl/chat_artifact_host.go#L65-L89).

@@ -108,7 +108,7 @@ child operations only when it has a child admission.
 7. <a id="source-7"></a> [Recorded target](../../internal/controller/receipt_target.go#L7-L27) — `boxTargetMethods`, `RequestTarget`; `beginExecution` in internal/controller/live_receipts.go (L42).
 8. <a id="source-8"></a> [Strict receipt decoding](../../internal/controller/receipts.go#L22) — `Receipt`, `Receipts.Read` (L63), `Receipts.List` (L311).
 9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L335) — `state`, `stepsAt` (L392), `clock`, `wrapped`, `on` (L279), `visible` (L120), `selectedIndex`, `record`, `layout` (L576), `View` (L661), `noteRows`. Rendered regressions in internal/activityui/layout_theme_test.go.
-10. <a id="source-10"></a> [TUI routing](../../internal/tui/tui.go#L543) — `opensLiveSurface`; `parseReopenView` in internal/tui/reopen_args.go; `reusableView` in internal/tui/palette_reuse.go; the completion table in cmd/yoloctl/completion.go.
+10. <a id="source-10"></a> [TUI routing](../../internal/tui/tui.go#L546) — `opensLiveSurface`; `parseReopenView` in internal/tui/reopen_args.go; `reusableView` in internal/tui/palette_reuse.go; the completion table in cmd/yoloctl/completion.go.
 11. <a id="source-11"></a> [Trigger Activity fields and recording](../../internal/controller/trigger_activity.go#L54).
 12. <a id="source-12"></a> [Activity details](../../internal/activityui/view.go#L405).
 13. <a id="source-13"></a> [Non-reserving attempt](../../internal/controller/holds.go#L29).

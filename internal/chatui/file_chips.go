@@ -2,6 +2,7 @@ package chatui
 
 import (
 	"path"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -91,7 +92,7 @@ type chipPart struct {
 	act   action
 }
 
-func chipParts(t spaceview.Theme, wm ansi.Method, a ArtifactRef, previewID string, k int, show bool, st chipState, maxW int) []chipPart {
+func chipParts(t spaceview.Theme, wm ansi.Method, a ArtifactRef, previewID string, k int, show bool, st chipState, maxW int, save bool) []chipPart {
 	kind := chipKind(a)
 	meta := sizeLabel(int(a.Bytes))
 	if label := fileTypeLabel(a.Name); label != "" {
@@ -125,6 +126,11 @@ func chipParts(t spaceview.Theme, wm ansi.Method, a ArtifactRef, previewID strin
 	if previewID != "" && kind != fileOther && show && !st.shown {
 		parts = append(parts, chipPart{text: " "},
 			chipPart{text: " Show ", style: spaceview.Style{FG: t.Label, BG: t.Surface, Bold: true}, act: chipAction(previewID, k)})
+	}
+	if previewID != "" && save {
+		parts = append(parts, chipPart{text: " "},
+			chipPart{text: " Save ", style: spaceview.Style{FG: t.Label, BG: t.Surface, Bold: true},
+				act: action{Kind: actSave, Value: previewID, Extra: strconv.Itoa(k)}})
 	}
 	// Too wide for the line: the name gives way first (to one letter and
 	// …), then the kind, then the size; the mark and the button stay. Only

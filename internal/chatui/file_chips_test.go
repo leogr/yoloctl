@@ -285,3 +285,32 @@ func TestGIFLeavesARowForItsCaption(t *testing.T) {
 		}
 	}
 }
+
+func TestSaveChipWithoutImageSupportUsesOnlyPostedAttachment(t *testing.T) {
+	m, _ := previewModel(t)
+	var got SaveRequest
+	m.opts.SaveArtifact = func(r SaveRequest) tea.Cmd { got = r; return nil }
+	const id = "bbeb4b77-cfbd-4b90-aec6-538014c4108d"
+	msg := attachmentMessage(id, "see [Image #1] here", "notes.pdf")
+	msg.RoomID, msg.ChannelID = "room", "channel"
+	m.Update(IncomingMsg{Message: msg})
+	for _, canSave := range []bool{false, true, false} {
+		m.Update(PreviewCapabilityMsg{Generation: 1, Downloads: canSave})
+		line := chipLine(m, "notes.pdf")
+		if hasSave := strings.Contains(line, "Save"); hasSave != canSave || strings.Contains(line, "Show") {
+			t.Fatalf("save %v: %q", canSave, line)
+		}
+		if canSave {
+			_ = m.activate(action{Kind: actSave, Value: id, Extra: "0"})
+			if got.Channel != "#space" || got.Poster != msg.Nick || got.RoomID != msg.RoomID ||
+				got.ChannelID != msg.ChannelID || got.MessageID != id || got.Artifact != msg.Attachments[0].ArtifactRef {
+				t.Fatal(got)
+			}
+		}
+	}
+	m.opts.StandaloneSave = true
+	m.touch()
+	if line := chipLine(m, "notes.pdf"); !strings.Contains(line, "Save") {
+		t.Fatal(line)
+	}
+}

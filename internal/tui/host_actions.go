@@ -54,7 +54,8 @@ type browserDialog struct {
 	// present is a chip's ⚠ Confirm (present.go) held in the same slot, so
 	// every place that keeps input from the panes under a prompt does so
 	// for it too. surface is then the view session that asked.
-	present *presentConfirm
+	present  *presentConfirm
+	download *downloadPrompt
 }
 
 type browserRequestMsg browserPrompt
@@ -212,6 +213,9 @@ func (m *model) browserKey(k tea.Key) (tea.Cmd, bool) {
 	if m.browserDialog.present != nil {
 		return m.presentKey(k), true
 	}
+	if m.browserDialog.download != nil {
+		return m.downloadKey(k), true
+	}
 	prompt := m.currentBrowserPrompt()
 	if prompt == nil || k.IsRepeat {
 		return nil, true
@@ -241,6 +245,9 @@ func (m *model) browserKey(k tea.Key) (tea.Cmd, bool) {
 }
 
 func (m *model) browserPopup(rows int) []string {
+	if d := m.browserDialog; d != nil && d.download != nil {
+		return m.downloadPopup(rows)
+	}
 	if d := m.browserDialog; d != nil && d.present != nil {
 		return m.presentPopup(rows)
 	}

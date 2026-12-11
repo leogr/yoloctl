@@ -141,6 +141,8 @@ type TUISeams struct {
 	Clipboard *bool `yaml:"clipboard,omitempty"`
 	// Browser is on (default), ask, or off, independent of clipboard policy.
 	Browser string `yaml:"browser,omitempty"`
+	// Downloads controls saving posted chat files on this host.
+	Downloads string `yaml:"downloads,omitempty"`
 	// Images controls images in chat and follow (chat's posted images and
 	// the pictures Markdown links to), defaulting on, independently of the
 	// clipboard policy.
@@ -342,6 +344,14 @@ func (t *TUI) BrowserPolicy() string {
 	return "ask"
 }
 
+// DownloadPolicy defaults to asking for confirmation before writing a file.
+func (t *TUI) DownloadPolicy() string {
+	if t != nil && (t.Seams.Downloads == "on" || t.Seams.Downloads == "off") {
+		return t.Seams.Downloads
+	}
+	return "ask"
+}
+
 // defaultTUIYAML is the commented template materialized into a fresh
 // tui.yaml: every implemented field with its default spelled out, so the
 // knobs are discoverable on disk. An
@@ -425,6 +435,8 @@ seams:
   # Open a box's HTTP(S) links on this host: on (default) | ask | off.
   # "ask" opens a prompt with the destination; Ctrl+O opens, Esc cancels.
   browser: "on"
+  # Save posted chat files to this computer: ask (default) | on | off.
+  downloads: "ask"
   # Images in Kitty and Ghostty (on by default): previews of images posted
   # in chat, and the pictures a Markdown file or message links to, in chat
   # and follow. Off never reads an image or sends graphics to your terminal;

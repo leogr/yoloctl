@@ -38,7 +38,7 @@ unavailable; explicit reconnect starts back with no replay. [6](#source-6)
 
 ## Sources
 
-1. <a id="source-1"></a> [Model and integration types](../../internal/chatui/model.go#L38) — messages, `Options`, `Update`, `submit`, `delivery`, `incoming`, `append`, `evict`.
+1. <a id="source-1"></a> [Model and integration types](../../internal/chatui/model.go#L39) — messages, `Options`, `Update`, `submit`, `delivery`, `incoming`, `append`, `evict`.
 2. <a id="source-2"></a> [Editor](../../internal/chatui/editor.go#L67) — bounds, `cleanInput`, grapheme editing and undo.
 3. <a id="source-3"></a> [Draft layout](../../internal/chatui/render.go#L158) — `draftLayout`, shared by cursor and composer.
 4. <a id="source-4"></a> [Composer readiness](../../internal/chatui/view.go#L838-L1120) — `composerStatus`, `inputRow`, `footer`.

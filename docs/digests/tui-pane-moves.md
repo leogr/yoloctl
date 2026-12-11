@@ -88,7 +88,7 @@ break, a join and dock drags.
 
 1. <a id="source-1"></a> [Empty pane](../../internal/tui/placeholder.go#L1-L102) — `openPlaceholder`, `fillPlaceholder`, `inChooser`, `syncPlaceholder`, `placeholderRows`.
 2. <a id="source-2"></a> [Bar buttons and drop](../../internal/tui/panes/layout.go#L304-L480) — `Pane.Empty` at L65; `Layout.Empty`, `Replace`, `barButtons` at L761, `barSegs`, `Drop`, `DropAt`, `SetDrop`, `ShownDrop`, `Drop.rect`.
-3. <a id="source-3"></a> [View and keys](../../internal/tui/tui.go#L2068-L2165) — `View`, `hostCursor` (L2281); `handleKey` (L1611), `handleChromeClick` (L1491), paste in `Update` (L1370).
+3. <a id="source-3"></a> [View and keys](../../internal/tui/tui.go#L2074-L2171) — `View`, `hostCursor` (L2287); `handleKey` (L1617), `handleChromeClick` (L1497), paste in `Update` (L1376).
 4. <a id="source-4"></a> [Pane keys](../../internal/tui/pane_prefix.go#L406-L480) — `splitAct`, the `!` and `j` rows of `paneKeys`.
 5. <a id="source-5"></a> [Requests](../../internal/tui/tab_requests.go#L71-L110) — `handleTabRequest`; `dispatch` in tui.go.
 6. <a id="source-6"></a> [Session paths](../../internal/tui/frames.go#L20-L212) — `eachSession`, `tabFrame`, `scroller`, `syncFocus`; guards in selection, mouse and geometry files.

@@ -413,7 +413,9 @@ a privileged box without the operator grant uses its own config root.
 image reads. Host-terminal copy/paste remains independent; native clipboard
 reads inside a box are unsupported. [3](#source-3) [13](#source-13)
 `seams.images` (default on, read at TUI start) independently allows chat image
-previews and linked pictures; off gives chat and Follow panes no image channel.
+previews and linked pictures. `seams.downloads` independently controls
+saving files up to 4 MiB from chat. It defaults to `ask`; `on` saves on a click and
+`off` hides Save. Follow uses the channel only for images. [92](#source-92)
 `seams.image_previews` (default 5) is how many a chat or Follow view shows at
 once; below 1 is refused and points to `seams.images: false`. [47](#source-47) [71](#source-71)
 
@@ -633,7 +635,7 @@ the displayed timezone. [88](#source-88)
 23. <a id="source-23"></a> [Participant model and effort](../digests/chat-participant-runtime.md).
 24. <a id="source-24"></a> [Chat message references](../digests/chat-references.md).
 25. <a id="source-25"></a> [Chat message filter and mention identities](../digests/chat-filter.md).
-26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2803-L2871) — `tabStrip`: the active tab drops the surface background.
+26. <a id="source-26"></a> [Tab strip](../../internal/tui/tui.go#L2809-L2877) — `tabStrip`: the active tab drops the surface background.
 27. <a id="source-27"></a> [Space view memory readings](../digests/space-view-memory.md).
 28. <a id="source-28"></a> [VM disks in space view and `space storage`](../digests/space-view-disks.md).
 29. <a id="source-29"></a> [Chat thread view](../digests/chat-thread-filter.md).
@@ -714,3 +716,4 @@ the displayed timezone. [88](#source-88)
 89. <a id="source-89"></a> [Running exec attachment](../digests/exec-attach.md).
 90. <a id="source-90"></a> [Mermaid graphics](../digests/mermaid-graphics.md).
 91. <a id="source-91"></a> [Data disk usage](../digests/data-disk-usage.md).
+92. <a id="source-92"></a> [Saving a file from chat](../digests/chat-downloads.md).

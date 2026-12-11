@@ -26,6 +26,7 @@ import (
 // PreviewCapabilityMsg is the host's current image capability.
 type PreviewCapabilityMsg struct {
 	Supported        bool
+	Downloads        bool
 	Generation       uint64
 	MaxCols, MaxRows int
 	Pixels           chatimage.CellPixels
@@ -612,6 +613,13 @@ func (m *Model) previewUpdate(msg tea.Msg) (tea.Cmd, bool) {
 			return m.releaseWhere(func(p *imagePreview) bool { return strings.EqualFold(msg.Channel, p.channel) }), false
 		}
 		return nil, false
+	case DownloadResultMsg:
+		if msg.Err != nil {
+			m.say(levelWarn, msg.Err.Error())
+		} else {
+			m.say(levelInfo, msg.Text)
+		}
+		return nil, true
 	case PreviewCapabilityMsg:
 		if msg.Supported && m.opts.PreviewsRefused != "" && !m.refusalSaid {
 			// Previews are off by a refused setting: said once, plainly.
@@ -619,7 +627,7 @@ func (m *Model) previewUpdate(msg tea.Msg) (tea.Cmd, bool) {
 			m.say(levelWarn, "Image previews are off: "+m.opts.PreviewsRefused)
 		}
 		changed := msg.Generation != m.previewCap.Generation || !msg.Supported
-		if msg.Supported != m.previewCap.Supported {
+		if msg.Supported != m.previewCap.Supported || msg.Downloads != m.previewCap.Downloads {
 			m.touch() // chips gain or lose their Show button on the next frame
 		}
 		m.previewCap = msg
@@ -927,7 +935,7 @@ func chipRefs(msg *Message) []ArtifactRef {
 // no image in its bytes) is a plain file chip. A token in a table, or one not
 // seen exactly once, reports false: the caller then shows the chips as plain
 // text.
-func placeChips(lines []displayLine, tokens []rune, refs []ArtifactRef, labels []string, previewID string, show bool, states []chipState, t spaceview.Theme, wm ansi.Method, maxW int) ([]displayLine, bool) {
+func placeChips(lines []displayLine, tokens []rune, refs []ArtifactRef, labels []string, previewID string, show, save bool, states []chipState, t spaceview.Theme, wm ansi.Method, maxW int) ([]displayLine, bool) {
 	index := map[rune]int{}
 	for k, r := range tokens {
 		index[r] = k
@@ -951,7 +959,7 @@ func placeChips(lines []displayLine, tokens []rune, refs []ArtifactRef, labels [
 			if k < len(states) {
 				st = states[k]
 			}
-			for j, part := range chipParts(t, wm, refs[k], previewID, k, show, st, maxW) {
+			for j, part := range chipParts(t, wm, refs[k], previewID, k, show, st, maxW, save) {
 				replacement := markdownview.Replacement{Start: at, End: at, Text: chatimage.NeutralizeText(part.text), Style: part.style, Act: part.act}
 				copied := ""
 				if j == 0 { // the token's own place: copy keeps the plain label

@@ -181,6 +181,7 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 		previewID = msg.ID
 	}
 	show := m.canPreview(msg) || m.previewShown(msg)
+	save := m.canSave(msg)
 	// A linked chip needs a server ID. Confirmation changes the picture cache key.
 	pictures := msg.ID != "" && (m.canShowPictures() || m.previewShown(msg))
 	refs := chipRefs(msg)
@@ -196,7 +197,7 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 	// belongs to the key.
 	chipW := ""
 	for k, a := range refs {
-		if chipWidth(m.widthMethod, chipParts(m.theme, m.widthMethod, a, previewID, k, show, states[k], 0)) > width {
+		if chipWidth(m.widthMethod, chipParts(m.theme, m.widthMethod, a, previewID, k, show, states[k], 0, save)) > width {
 			chipW = strconv.Itoa(width)
 		}
 	}
@@ -209,7 +210,7 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 	if strings.Contains(commandSource, "yoloctl") {
 		gen = strconv.FormatUint(m.commandGen, 10)
 	}
-	cacheRest := gen + "\x00" + strings.Join(chips, "\x00") + "\x00" + previewID + "\x00" + strconv.FormatBool(show) + strconv.FormatBool(pictures) + m.shownPictureMarks(msg) + "\x00" + marks.String() + "\x00" + chipW
+	cacheRest := gen + "\x00" + strings.Join(chips, "\x00") + "\x00" + previewID + "\x00" + strconv.FormatBool(show) + strconv.FormatBool(save) + strconv.FormatBool(pictures) + m.shownPictureMarks(msg) + "\x00" + marks.String() + "\x00" + chipW
 	if strings.Contains(text, markdownview.ArtifactPrefix) {
 		cacheRest += "\x00" + strconv.FormatUint(m.postedPictures.revision, 10)
 	}
@@ -238,7 +239,7 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 		}
 		base := parse(text, commandSource)
 		if len(tokens) > 0 {
-			placed, placedOK := placeChips(base, tokens, refs, chips, previewID, show, states, m.theme, m.widthMethod, width)
+			placed, placedOK := placeChips(base, tokens, refs, chips, previewID, show, save, states, m.theme, m.widthMethod, width)
 			switch {
 			case placedOK && len(placed) == len(base):
 				base = placed

@@ -51,6 +51,7 @@ const (
 	OpError      = "error"
 	OpPreview    = "preview"
 	OpRelease    = "release"
+	OpSave       = "save"
 	// OpShown tells a pane the host answered hidden that it is now visible
 	// (its tab is current, no sibling is zoomed over it).
 	OpShown = "shown"
@@ -73,6 +74,7 @@ type Frame struct {
 	// capability: the largest preview area; preview: MaxCols×MaxRows is
 	// the area the pane can show, which the preview fits inside without
 	// enlarging the image.
+	Downloads bool       `json:"downloads,omitempty"`
 	Supported bool       `json:"supported,omitempty"`
 	MaxCols   int        `json:"max_cols,omitempty"`
 	MaxRows   int        `json:"max_rows,omitempty"`
@@ -89,7 +91,9 @@ type Frame struct {
 	Bytes     int64  `json:"bytes,omitempty"`
 	SHA256    string `json:"sha256,omitempty"`
 	// Chip is the attachment chip text the pane shows, recorded for copy.
-	Chip string `json:"chip,omitempty"`
+	Chip   string `json:"chip,omitempty"`
+	Name   string `json:"name,omitempty"`
+	Poster string `json:"poster,omitempty"`
 	// SourceFile reads Path under the pane's navigation context.
 	// SourcePosted reads the artifact tuple afresh. Empty uses the ordinary
 	// posted chip preview and its cache.
@@ -134,10 +138,22 @@ func (f Frame) Validate() error {
 	var allowed map[string]bool
 	switch f.Op {
 	case OpCapability:
-		allowed = set("Generation", "Supported", "MaxCols", "MaxRows", "Pixels")
+		allowed = set("Generation", "Supported", "Downloads", "MaxCols", "MaxRows", "Pixels")
 		if f.Generation == 0 || f.Supported && (f.MaxCols < 1 || f.MaxCols > 512 || f.MaxRows < 1 || f.MaxRows > 256) ||
 			f.Pixels != (CellPixels{}) && (!f.Supported || !f.Pixels.Known()) {
 			return errors.New("invalid image capability")
+		}
+	case OpSave:
+		allowed = set("RoomID", "DiskID", "HumanID", "ChannelID", "Channel", "MessageID", "Artifact", "Bytes", "SHA256", "Name", "Poster")
+		for _, id := range []string{f.RoomID, f.DiskID, f.HumanID, f.ChannelID} {
+			if layout.ValidateIdentity(id) != nil {
+				return errors.New("file save needs valid room, disk, human and channel identities")
+			}
+		}
+		if managedchat.ValidateChannelName(f.Channel) != nil || !chatstream.ValidArtifactID(f.MessageID) ||
+			!chatstream.ValidArtifactID(f.Artifact) || !chatstream.ValidArtifactHash(f.SHA256) ||
+			f.Bytes < 0 || !chatstream.ValidArtifactName(f.Name) || !validChip(f.Poster) {
+			return errors.New("file save needs valid publication metadata")
 		}
 	case OpPreview:
 		allowed = set("Generation", "Request", "RoomID", "DiskID", "HumanID", "ChannelID", "Channel", "MessageID", "Artifact", "Bytes", "SHA256", "Chip", "MaxCols", "MaxRows", "Auto", "Order")
@@ -243,7 +259,7 @@ func set(names ...string) map[string]bool {
 func (f Frame) present() map[string]bool {
 	return map[string]bool{
 		"Generation": f.Generation != 0, "Request": f.Request != 0,
-		"Supported": f.Supported, "MaxCols": f.MaxCols != 0, "MaxRows": f.MaxRows != 0, "Pixels": f.Pixels != (CellPixels{}),
+		"Supported": f.Supported, "Downloads": f.Downloads, "Name": f.Name != "", "Poster": f.Poster != "", "MaxCols": f.MaxCols != 0, "MaxRows": f.MaxRows != 0, "Pixels": f.Pixels != (CellPixels{}),
 		"RoomID": f.RoomID != "", "DiskID": f.DiskID != "", "HumanID": f.HumanID != "", "ChannelID": f.ChannelID != "",
 		"Channel": f.Channel != "", "MessageID": f.MessageID != "", "Artifact": f.Artifact != "",
 		"Bytes": f.Bytes != 0, "SHA256": f.SHA256 != "", "Chip": f.Chip != "",

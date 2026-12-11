@@ -1,5 +1,7 @@
 # Explicit host image paste and browser requests
 
+For the host's download prompt and file writer, see [Saving a file from chat](chat-downloads.md).
+
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; open-view fail-safes on `910bb54b2de768615ffda1dff1d11a236b77a04a` and accompanying changes; browser reply pointer on `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; mounted peers verified on `b467b7db` and accompanying changes; re-read cited sources when changing behavior.
 The agent reporter in the set and mounted image paste verified at `353c7c89`
 and accompanying changes.
@@ -168,11 +170,11 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 
 1. <a id="source-1"></a> [host_actions.go](../../internal/session/host_actions.go#L87) — routing, HostClient lifecycle and bounded imageReceiver.
 2. <a id="source-2"></a> [view.go](../../internal/session/view.go#L108-L130) — private admission/delivery.
-3. <a id="source-3"></a> [host_actions.go](../../internal/tui/host_actions.go#L30-L75) — prompts, approval and ordered image key ownership.
+3. <a id="source-3"></a> [host_actions.go](../../internal/tui/host_actions.go#L30-L76) — prompts, approval and ordered image key ownership.
 4. <a id="source-4"></a> [host_bridge.go](../../internal/session/host_bridge.go#L37) — startBrowserBridge and browserLaunch.
 5. <a id="source-5"></a> [holder.go](../../internal/session/holder.go#L181-L214) — independent image and browser setup.
 6. <a id="source-6"></a> [host.go](../../internal/hostintegration/host.go#L22) — validators, desktop dispatch, bounds and deadlines.
-7. <a id="source-7"></a> [tui.go](../../internal/config/tui.go#L277-L350) — policies and commented defaults.
+7. <a id="source-7"></a> [tui.go](../../internal/config/tui.go#L279-L360) — policies and commented defaults.
 8. <a id="source-8"></a> [input.go](../../internal/tui/term/input.go#L65) — Transform reserves ordered input.
 9. <a id="source-9"></a> [host_actions_test.go](../../internal/session/host_actions_test.go#L1) — protocol/cancellation tests.
 10. <a id="source-10"></a> [host_actions_test.go](../../internal/tui/host_actions_test.go#L242) — TestBrowserPromptsSurviveRepeatedRequestsAndDisconnect and key/paste tests.

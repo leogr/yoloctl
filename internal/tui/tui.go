@@ -260,6 +260,9 @@ func Run(ctx context.Context, readWelcome func(context.Context, string) WelcomeS
 	}
 	m := &model{pending: &atomic.Bool{}, focusPalette: true, cfg: cfg, imageLedger: chatimage.NewLedger()}
 	m.imageRegistry = chatimage.NewRegistry(m.imageLedger)
+	downloadContext, cancelDownloads := context.WithCancel(ctx)
+	defer cancelDownloads()
+	m.images.downloadContext = downloadContext
 	var fallback string
 	m.prefixChord, fallback = resolvePanePrefix(cfg) // a fallback says so once
 	m.prefixResolved = true
@@ -1342,6 +1345,9 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		return m.handleKey(tea.KeyPressMsg(normalizeHostKey(msg.Key(), m.hostKitty)))
 	case browserRequestMsg:
 		return m, m.browserRequest(msg)
+	case downloadFinished:
+		m.finishDownload(msg)
+		return m, nil
 	case browserFinishedMsg:
 		m.finishBrowserPrompt(msg.surface, msg.id)
 		if msg.err != nil {

@@ -55,7 +55,7 @@ recheck the exact installed agent before diagnosing those failures.
 ## Sources
 
 1. <a id="source-1"></a> [internal/termio/osc52.go](../../internal/termio/osc52.go#L46-L64) — `EvaluateOSC52`.
-2. <a id="source-2"></a> [internal/config/tui.go](../../internal/config/tui.go#L277) — `ClipboardEnabled` and deny-only legacy opt-outs.
+2. <a id="source-2"></a> [internal/config/tui.go](../../internal/config/tui.go#L279) — `ClipboardEnabled` and deny-only legacy opt-outs.
 3. <a id="source-3"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L116) — `attachToSession`.
 4. <a id="source-4"></a> [internal/termio/osc52.go](../../internal/termio/osc52.go#L1-L318) — `OSC52Scanner`, `EvaluateOSC52`, `OSC52Filter`.
 5. <a id="source-5"></a> [internal/tui/term/term_test.go](../../internal/tui/term/term_test.go#L18-L61) — `TestOSC52InterceptedBeforeCore` through `TestOSC52InterceptorDoesNotHoldUTF8Prompt`.

@@ -63,6 +63,21 @@ func (c *chatPreviews) configure(s *chatSession, opts *chatui.Options) {
 			return nil
 		}
 	}
+	opts.SaveArtifact = func(req chatui.SaveRequest) tea.Cmd {
+		s.mu.Lock()
+		header := s.header
+		s.mu.Unlock()
+		return func() tea.Msg {
+			frame, err := chatSaveFrame(header, req)
+			if err == nil {
+				err = conn.Send(frame)
+			}
+			if err != nil {
+				return chatui.DownloadResultMsg{Err: err}
+			}
+			return nil
+		}
+	}
 	opts.ReleasePreview = func(token string) tea.Cmd {
 		return func() tea.Msg {
 			_ = conn.Send(chatimage.Frame{Op: chatimage.OpRelease, Token: token})
@@ -86,7 +101,7 @@ func (c *chatPreviews) relay(send func(tea.Msg)) {
 			}
 			switch f.Op {
 			case chatimage.OpCapability:
-				send(chatui.PreviewCapabilityMsg{Supported: f.Supported, Generation: f.Generation, MaxCols: f.MaxCols, MaxRows: f.MaxRows, Pixels: f.Pixels})
+				send(chatui.PreviewCapabilityMsg{Supported: f.Supported, Downloads: f.Downloads, Generation: f.Generation, MaxCols: f.MaxCols, MaxRows: f.MaxRows, Pixels: f.Pixels})
 			case chatimage.OpReady:
 				send(chatui.PreviewReadyMsg{Request: f.Request, Generation: f.Generation, Token: f.Token, ID: f.ID, Cols: f.Cols, Rows: f.Rows, Format: f.Format, Animated: f.Animated, Order: f.Order, Tile: f.Tile})
 			case chatimage.OpError:
@@ -122,4 +137,18 @@ func chatPreviewFrame(header chatstream.Header, req chatui.PreviewRequest) (chat
 		RoomID: id.RoomID, DiskID: id.DiskID, HumanID: id.HumanID, ChannelID: id.ChannelID, Channel: req.Channel,
 		MessageID: req.MessageID, Artifact: req.Artifact.ID, Bytes: req.Artifact.Bytes, SHA256: req.Artifact.SHA256,
 		Chip: req.Chip, MaxCols: req.Cols, MaxRows: req.Rows, Auto: req.Auto, Order: req.Order}, nil
+}
+
+func chatSaveFrame(header chatstream.Header, req chatui.SaveRequest) (chatimage.Frame, error) {
+	id, err := chatImageIdentity(header, req.Channel)
+	if err != nil {
+		return chatimage.Frame{}, err
+	}
+	if req.RoomID != id.RoomID || req.ChannelID != id.ChannelID {
+		return chatimage.Frame{}, errors.New("the file's publication has changed; reopen chat")
+	}
+	return chatimage.Frame{Op: chatimage.OpSave,
+		RoomID: id.RoomID, DiskID: id.DiskID, HumanID: id.HumanID, ChannelID: id.ChannelID, Channel: req.Channel,
+		MessageID: req.MessageID, Artifact: req.Artifact.ID, Name: req.Artifact.Name, Poster: req.Poster,
+		Bytes: req.Artifact.Bytes, SHA256: req.Artifact.SHA256}, nil
 }

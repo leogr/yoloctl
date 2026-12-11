@@ -86,7 +86,7 @@ agent name. [25](#source-25)
 ## Sources
 
 1. <a id="source-1"></a> [Pi profile](../../internal/agentprofile/builtin/pi.yaml#L1) — adapter declarations.
-2. <a id="source-2"></a> [TUI icon](../../internal/config/tui.go#L202) — `DefaultAgentIcons`.
+2. <a id="source-2"></a> [TUI icon](../../internal/config/tui.go#L204) — `DefaultAgentIcons`.
 3. <a id="source-3"></a> [Installer](../../internal/features/pi.go#L20) — latest npm and search-tool recipe.
 4. <a id="source-4"></a> [CLI regressions](../../cmd/yoloctl/pi_test.go#L16) — launch, maintenance, import, completion.
 5. <a id="source-5"></a> [Capability](../../internal/capabilities/capabilities.go#L238-L254).

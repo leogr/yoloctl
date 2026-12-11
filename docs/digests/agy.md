@@ -106,7 +106,7 @@ See [Antigravity model resolution](agy-model-resolution.md) for managed model an
 ## Sources
 
 1. <a id="source-1"></a> [agy profile](../../internal/agentprofile/builtin/agy.yaml#L1) — launch/auth/state declarations.
-2. <a id="source-2"></a> [TUI defaults](../../internal/config/tui.go#L202) — `DefaultAgentIcons` and YAML template.
+2. <a id="source-2"></a> [TUI defaults](../../internal/config/tui.go#L204) — `DefaultAgentIcons` and YAML template.
 3. <a id="source-3"></a> [Native distribution](../../internal/nativerelease/release.go#L1) — reviewed source, verification and replacement.
 4. <a id="source-4"></a> [Distribution dispatch](../../cmd/yoloctl/agent_distribution.go#L1) — latest, installed version and maintenance.
 5. <a id="source-5"></a> [Adapter regressions](../../cmd/yoloctl/agy_test.go#L16) — launch, account leaf, nested import and completion.
