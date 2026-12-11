@@ -6,6 +6,9 @@ package features
 // prefix this image uses for the package. Keep both paths in sync with
 // network.opencode; do not grant Node the native agent's egress.
 func opencodeInstall(npm *npmInstaller) string {
-	return aptInstallDockerfile("ripgrep") + npm.install("opencode-ai", "latest") + `
-RUN test -x ` + npm.prefix("opencode-ai") + `/lib/node_modules/opencode-ai/bin/opencode.exe`
+	return joinDockerfileFragments(
+		aptInstallDockerfile("ripgrep"),
+		npm.install("opencode-ai", "latest"),
+		"\nRUN test -x "+npm.prefix("opencode-ai")+"/lib/node_modules/opencode-ai/bin/opencode.exe",
+	)
 }

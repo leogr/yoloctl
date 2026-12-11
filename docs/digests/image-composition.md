@@ -36,6 +36,10 @@ resets cache mounts under that flag. [1](#source-1) [2](#source-2) [5](#source-5
 GC. `--prefer-online` revalidates metadata; agent features retain `latest`.
 [6](#source-6) [7](#source-7)
 
+[FACT] The Codex, OpenCode and Pi recipes join installer fragments at
+instruction boundaries. An empty fragment contributes nothing. The join
+supplies a line break when neither side has one. [33](#source-33)
+
 [FACT] Base and builtin apt installers retain both signed indexes and debs in
 locked BuildKit caches outside image layers. Each install still revalidates
 indexes with three retries and `--error-on=any`; unavailable indexes stop it.
@@ -126,3 +130,4 @@ the updated policy is active. [30](#source-30) [31](#source-31) [32](#source-32)
 30. <a id="source-30"></a> [GitHub capability](../../internal/capabilities/capabilities.go#L257-L273) — `github` and `github-actions-storage` grants.
 31. <a id="source-31"></a> [GitHub feature](../../internal/features/features.go#L209-L217) — required capability. The five profiles in `internal/agentprofile/builtin/` require this feature.
 32. <a id="source-32"></a> [Policy drift](../../internal/agentbox/diff.go#L108-L114) — the byte comparison triggers a restart.
+33. <a id="source-33"></a> [Dockerfile fragment join](../../internal/features/dockerfile.go#L5-L21) — used by `codexInstall`, `opencodeInstall` and `piInstall`.

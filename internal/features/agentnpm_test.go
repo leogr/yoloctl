@@ -234,3 +234,29 @@ func TestCodexRequirementsShimPreservesOriginalUntilProjectionIsReady(t *testing
 		}
 	}
 }
+
+func TestDockerfileFragmentsAfterNpmInstall(t *testing.T) {
+	const follow = "RUN install -d /usr/local/share/yoloctl\n"
+	for _, tc := range []struct {
+		name  string
+		agent string
+	}{
+		{name: "tool"},
+		{name: "agent", agent: "@earendil-works/pi-coding-agent"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			npm := &npmInstaller{agent: tc.agent}
+			install := npm.install("@earendil-works/pi-coding-agent", "latest")
+			want := install + "\n" + follow
+			for _, fragments := range [][]string{
+				{install, "", follow},
+				{install + "\n", follow},
+				{install, "\n" + follow},
+			} {
+				if got := joinDockerfileFragments(fragments...); got != want {
+					t.Errorf("joined recipe:\n%s\nwant:\n%s", got, want)
+				}
+			}
+		})
+	}
+}
