@@ -32,10 +32,11 @@ func TestAgentProfiles_BuiltIns(t *testing.T) {
 			NpmPackage:         "@anthropic-ai/claude-code",
 			StateContainerPath: "/home/sandbox/.claude",
 			LaunchEnv: map[string]string{
-				"CLAUDE_CONFIG_DIR":        "{{state_dir}}",
-				"ANTHROPIC_CONFIG_DIR":     "{{state_dir}}/anthropic",
-				"DISABLE_AUTOUPDATER":      "1",
-				"FORCE_AUTOUPDATE_PLUGINS": "1",
+				"CLAUDE_CONFIG_DIR":               "{{state_dir}}",
+				"ANTHROPIC_CONFIG_DIR":            "{{state_dir}}/anthropic",
+				"DISABLE_AUTOUPDATER":             "1",
+				"FORCE_AUTOUPDATE_PLUGINS":        "1",
+				"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
 			},
 			Auth: &agentprofile.AuthSpec{
 				CredentialFile: ".credentials.json",

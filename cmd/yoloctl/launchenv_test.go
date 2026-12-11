@@ -119,6 +119,7 @@ func TestResolveSessionArgv_AppendsAgentExtraArgs(t *testing.T) {
 	want := []string{
 		"env",
 		"ANTHROPIC_CONFIG_DIR=/home/sandbox/.claude/anthropic",
+		"CLAUDE_CODE_DISABLE_AUTO_MEMORY=1",
 		"CLAUDE_CONFIG_DIR=/home/sandbox/.claude",
 		"DISABLE_AUTOUPDATER=1",
 		"FORCE_AUTOUPDATE_PLUGINS=1",
