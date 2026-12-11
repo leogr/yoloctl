@@ -52,11 +52,12 @@ session:
   # A resume keeps the model last reported for the same conversation, after
   # the box's own args. agy's status line reports a display label
   # ("Gemini 3.8 Flash (High)"), so it is carried as one argument in the
-  # label format. No effort is carried.
+  # label format. A carried label rejects a separate --effort.
   resume_carry:
     model:
       args: ["--model", "{{model}}"]
       format: label
+      omit_value_args: [--effort]
 
 usage:
   missing_status: Usage data not available

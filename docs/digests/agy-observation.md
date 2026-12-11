@@ -92,8 +92,10 @@ inside the VM; its contents never leave it:
 [FACT] The profile learns its conversation from this status line
 (`session.observe.identity: statusline`), resumes with `agy --conversation
 <id>`, reserves `--conversation`, `--continue` and `-c`, and defaults to
-`last`. A resume appends `--model` with the label its conversation last
-reported, after the box's arguments, as one argument. The requested ID
+`last`. A resume carries the last reported model label as one `--model`
+value and omits the box's separable `--effort` for that launch. See
+[model and effort on resume](resume-model-effort.md) for the argument
+boundaries and fallback. The requested ID
 leaves a resume `unverified`; another is a `mismatch`
 ([following switches](conversation-following.md)). Carry is launch-scoped:
 a resume that exits before any report is retried with the same ID and box
@@ -107,8 +109,11 @@ and `--model` in `--agent-extra-args`; it deletes nothing. [14](#source-14)
 [FACT — attributed] Installed 1.5.3 `--help` lists `--conversation` (no short
 alias), `--continue`/`-c` and `--model`; a live report named a UUID and model
 `Gemini 3.8 Flash (High)`. Conversations live under `antigravity-cli/` in the
-bound leaf. Unverified: that label as `--model`, which repeated `--model`
-wins, and history restored across restart or recreate. [17](#source-17)
+bound leaf. The 1.5.3 observation leaves that label as `--model` and history
+restoration across restart or recreate unverified. A later agy 1.5.25
+headless probe used the last `--model` and rejected separate effort with the
+tested display label. See [model and effort on resume](resume-model-effort.md).
+[17](#source-17)
 
 [FACT] Observed live 2026-10-28, agy 1.4.9, a pre-release candidate (nested
 Firecracker space): agy rewrites its settings about 1 s after launch, dropping
@@ -134,7 +139,7 @@ it is for Claude. [1](#source-1) [7](#source-7)
 11. <a id="source-11"></a> [Guest action](../../internal/accountstate/guest_linux.go#L516-L800) — `parseStrictObject`, `strictValue`, `loadSettings`, `prepareSettings`, `runsCommand`, `statusLine`; dispatch in `accountOperation`; `StatusLine`, `StatusLineFileError` in state.go.
 12. <a id="source-12"></a> [Guest regressions](../../internal/accountstate/guest_linux_test.go#L1) — set and restore, raw bytes and member order, both size limits, the legacy stash, refusals and links.
 13. <a id="source-13"></a> [Command regressions](../../cmd/yoloctl/account_observe_test.go#L1-L163) — request, outcomes, native repair paths, refusals, registry class, launcher match.
-14. <a id="source-14"></a> [Profile](../../internal/agentprofile/builtin/agy.yaml#L26-L59) — `session`; `StatusLineIdentity`, `CarryArgs.Format` in profile.go.
+14. <a id="source-14"></a> [Profile](../../internal/agentprofile/builtin/agy.yaml#L26-L60) — `session`; `StatusLineIdentity`, `CarryArgs.Format`, `CarryArgs.OmitValueArgs` in profile.go.
 15. <a id="source-15"></a> [Fold](../../internal/agentsession/apply.go#L404) — `statusLineIdentity`; `modelLabel` in policy.go; `unlearnedNote` in status.go; cmd/yoloctl/agy_session_test.go.
 16. <a id="source-16"></a> [Quoting](../../internal/session/shell_join_test.go#L13) — the label stays one argument.
 17. <a id="source-17"></a> [CLI reference](https://antigravity.google/docs/cli/reference), read 2026-11-09; installed 1.5.3 help, report and layout read by a team researcher, not re-executed.

@@ -195,7 +195,7 @@ func TestBuiltinShape(t *testing.T) {
 		ReservedArgs: []string{"--conversation", "--continue", "-c"},
 		Observe: &ObserveSpec{Push: "yolo.agent.observe-agy", Selection: SelectionUnknown, Identity: IdentityStatusLine,
 			AccountStatusLine: &AccountStatusLine{Settings: "antigravity-cli/settings.json", Command: "/usr/local/libexec/yoloctl/agent-statusline-agy"}},
-		ResumeCarry: &ResumeCarry{Model: &CarryArgs{Args: []string{"--model", "{{model}}"}, Format: CarryFormatLabel}},
+		ResumeCarry: &ResumeCarry{Model: &CarryArgs{Args: []string{"--model", "{{model}}"}, Format: CarryFormatLabel, OmitValueArgs: []string{"--effort"}}},
 	}
 	if !reflect.DeepEqual(agy.Session, wantAgy) || !agy.Session.Resumes() || !agy.Session.StatusLineIdentity() ||
 		len(agy.Session.AssignArgs) != 0 || !slices.Contains(agy.RequiresFeatures, agy.PushFeature()) {

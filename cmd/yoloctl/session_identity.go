@@ -348,11 +348,13 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 	if err != nil {
 		return err
 	}
-	argv, err := agentsession.Argv(profile, kind, l.conversation(), cfg.AgentExtraArgs)
+	argv, modelSkipped, err := agentsession.ArgvWithCarry(profile, kind, l.conversation(), cfg.AgentExtraArgs, carried)
 	if err != nil {
 		return err
 	}
-	argv = append(argv, agentsession.CarryArgs(l.profile, carried)...)
+	if modelSkipped && l.notice != nil {
+		cliWarn(logging.Session, "using the box's model arguments because an option cannot be separated safely for model carry; check the option's value and put -- before any prompt")
+	}
 	resumeID := ""
 	if kind == agentsession.KindResume {
 		resumeID = l.conversation()

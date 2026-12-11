@@ -205,11 +205,13 @@ type ResumeCarry struct {
 // carried); Model takes none. Format applies to Model only: id (the default)
 // carries a plain model id, label also a reported display label with spaces
 // and parentheses, for an agent that reports only that; either way the value
-// is one argument, never split or evaluated.
+// is one argument, never split or evaluated. Model may also name box options
+// to omit only when carrying it.
 type CarryArgs struct {
-	Args   []string `yaml:"args"`
-	Values []string `yaml:"values,omitempty"`
-	Format string   `yaml:"format,omitempty"`
+	Args          []string `yaml:"args"`
+	Values        []string `yaml:"values,omitempty"`
+	Format        string   `yaml:"format,omitempty"`
+	OmitValueArgs []string `yaml:"omit_value_args,omitempty"`
 }
 
 // Model carry formats of CarryArgs.Format.
@@ -622,10 +624,16 @@ func (p *Profile) validateSession() error {
 	if len(s.ResumeOmitValueArgs) > 0 && !s.Resumes() {
 		return fmt.Errorf("agent-profile %q: session.resume_omit_value_args requires resume_argv", p.Name)
 	}
-	for _, a := range s.ResumeOmitValueArgs {
-		if len(a) < 2 || a[0] != '-' || a == "--" || (a[1] != '-' && len(a) != 2) || strings.ContainsAny(a, "= \t\r\n") {
-			return fmt.Errorf("agent-profile %q: session.resume_omit_value_args entry %q must name a short or long option without its value", p.Name, a)
+	checkValueArgs := func(field string, args []string) error {
+		for _, a := range args {
+			if len(a) < 2 || a[0] != '-' || a == "--" || (a[1] != '-' && len(a) != 2) || strings.ContainsAny(a, "= \t\r\n") {
+				return fmt.Errorf("agent-profile %q: session.%s entry %q must name a short or long option without its value", p.Name, field, a)
+			}
 		}
+		return nil
+	}
+	if err := checkValueArgs("resume_omit_value_args", s.ResumeOmitValueArgs); err != nil {
+		return err
 	}
 	if s.ResumeFile != "" {
 		if p.StateContainerPath == "" || len(s.AssignArgs) == 0 || !s.Resumes() {
@@ -674,6 +682,14 @@ func (p *Profile) validateSession() error {
 				return fmt.Errorf("agent-profile %q: session.resume_carry.model.format %q must be %s or %s", p.Name, e.Format, CarryFormatID, CarryFormatLabel)
 			default:
 				return fmt.Errorf("agent-profile %q: session.resume_carry.%s takes no format", p.Name, carry.name)
+			}
+			if len(e.OmitValueArgs) > 0 {
+				if carry.name != "model" || !s.Resumes() {
+					return fmt.Errorf("agent-profile %q: session.resume_carry.%s.omit_value_args requires model carry and resume_argv", p.Name, carry.name)
+				}
+				if err := checkValueArgs("resume_carry.model.omit_value_args", e.OmitValueArgs); err != nil {
+					return err
+				}
 			}
 			for _, v := range e.Values {
 				if v == "" || strings.Trim(v, "abcdefghijklmnopqrstuvwxyz") != "" {

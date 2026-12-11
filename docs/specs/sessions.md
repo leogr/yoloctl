@@ -195,7 +195,8 @@ current user prompt can carry a cause classified by the profile. Reminders
 leave that failure in place. Unknown notifications report nothing. Print-mode Claude sessions
 report no model, effort or context [15](#source-15). agy's reporter is the status line in the
 account's own settings; its profile learns the conversation from that line and
-resumes it with `--conversation`, carrying the reported model label. A
+resumes it with `--conversation`. When it carries the reported model label,
+it omits the box's separable `--effort`. [25](#source-25) A
 reported ID does not verify the resume [17](#source-17) [18](#source-18). Codex's
 daemon refresh can classify the exact tracked turn after it fails. An
 attempt or a retry supplies no cause. [28](#source-28)

@@ -9,6 +9,34 @@ import (
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 )
 
+func TestAgyCarryRespectsBoxArgumentBoundaries(t *testing.T) {
+	profile, err := agentprofile.Lookup("agy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const label = "Gemini 4 Neon (Medium)"
+	for _, tc := range []struct {
+		name, model string
+		extra, want []string
+		skipped     bool
+	}{
+		{"literal prompt", label, []string{"--effort", "medium", "--", "--effort=high"}, []string{"--model", label, "--", "--effort=high"}, false},
+		{"missing effort value", label, []string{"--effort", "--", "prompt"}, []string{"--effort", "--", "prompt"}, true},
+		{"ambiguous prompt", label, []string{"--model", "gemini-4-neon", "--effort=medium", "prompt"}, []string{"--model", "gemini-4-neon", "--effort=medium", "prompt"}, true},
+		{"invalid model label", "--wrong", []string{"--effort=medium"}, []string{"--effort=medium"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			original := slices.Clone(tc.extra)
+			argv, skipped, err := ArgvWithCarry(profile, KindResume, convA, tc.extra, Carried{Model: tc.model})
+			want := append([]string{"agy", "--conversation", convA}, profile.DefaultArgs...)
+			want = append(want, tc.want...)
+			if err != nil || skipped != tc.skipped || !slices.Equal(argv, want) || !slices.Equal(tc.extra, original) {
+				t.Fatalf("argv = %q, skipped = %t (%v), want %q, skipped = %t, extra = %q", argv, skipped, err, want, tc.skipped, tc.extra)
+			}
+		})
+	}
+}
+
 // Only values a report of the conversation itself set are carried.
 func TestCarriedIsTheConversationsOwnReport(t *testing.T) {
 	at := time.Unix(100, 0)

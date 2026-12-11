@@ -83,5 +83,5 @@ foreground conversation. [3](#source-3) [12](#source-12) [13](#source-13)
 15. <a id="source-15"></a> [Resume root for the plugin](../../cmd/yoloctl/opencode_launch.go#L13-L18) — `openCodeResumeEnv`.
 16. <a id="source-16"></a> [Plugin fixture](../../internal/features/testdata/opencode-delivery.mjs#L1) — readable failures, Stop, disposal and the restore cases.
 17. <a id="source-17"></a> [Restore and tools](../../internal/features/opencode-delivery-server.mjs#L318-L415) — `restore`, `airc_listen_here`, `airc_stop_listening`.
-18. <a id="source-18"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L355-L359) — the resumed root passed to the launch profile.
+18. <a id="source-18"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L358-L362) — the resumed root passed to the launch profile.
 19. <a id="source-19"></a> [Cache folder](../../internal/features/opencode_delivery.go#L15-L44) — `OpenCodeDeliveryChoiceDir` and the packaged placeholder.

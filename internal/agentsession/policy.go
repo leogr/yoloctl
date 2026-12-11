@@ -164,7 +164,7 @@ func Argv(profile *agentprofile.Profile, kind, id string, extra []string) ([]str
 	case KindResume:
 		argv = append(expand(spec.ResumeArgv), profile.DefaultArgs...)
 		if len(spec.ResumeOmitValueArgs) > 0 {
-			extra = withoutValueArgs(extra, spec.ResumeOmitValueArgs)
+			extra, _ = withoutValueArgs(extra, spec.ResumeOmitValueArgs)
 		}
 	default:
 		return nil, fmt.Errorf("unknown launch kind %q", kind)
@@ -172,12 +172,12 @@ func Argv(profile *agentprofile.Profile, kind, id string, extra []string) ([]str
 	return append(argv, extra...), nil
 }
 
-func withoutValueArgs(extra, omit []string) []string {
+func withoutValueArgs(extra, omit []string) ([]string, bool) {
 	out := make([]string, 0, len(extra))
 	for i := 0; i < len(extra); i++ {
 		arg := extra[i]
 		if arg == "--" {
-			return append(out, extra[i:]...)
+			return append(out, extra[i:]...), true
 		}
 		name, _, inline := strings.Cut(arg, "=")
 		if len(name) > 2 && name[0] == '-' && name[1] != '-' {
@@ -191,18 +191,18 @@ func withoutValueArgs(extra, omit []string) []string {
 		if !inline {
 			if next == len(extra) || optionToken(extra[next]) {
 				// Preserve the original arguments for the agent's diagnostic.
-				return extra
+				return extra, false
 			}
 			next++
 		}
 		if i > 0 && next < len(extra) && !optionToken(extra[next]) {
 			// The removed option may delimit a value list. Keep a bare word
 			// from becoming another value of an earlier option.
-			return extra
+			return extra, false
 		}
 		i = next - 1
 	}
-	return out
+	return out, true
 }
 
 func optionToken(arg string) bool { return len(arg) > 1 && arg[0] == '-' }
@@ -210,6 +210,40 @@ func optionToken(arg string) bool { return len(arg) > 1 && arg[0] == '-' }
 // Carried is what a resume of one conversation may carry from its last
 // observation.
 type Carried struct{ Effort, Model string }
+
+// ArgvWithCarry builds a tracked launch. If the carried model requires
+// omitting a box option that cannot be separated safely, skip that model
+// and report the fallback to the caller.
+func ArgvWithCarry(profile *agentprofile.Profile, kind, id string, extra []string, carried Carried) (argv []string, modelSkipped bool, err error) {
+	if kind != KindResume {
+		argv, err = Argv(profile, kind, id, extra)
+		return argv, false, err
+	}
+	carry := CarryArgs(profile, carried)
+	modelUsesOmissions := false
+	if len(carry) > 0 {
+		model := profile.Session.ResumeCarry.Model
+		if model != nil && len(model.OmitValueArgs) > 0 && carriedModel(model.Format, carried.Model) {
+			modelUsesOmissions = true
+			var safe bool
+			extra, safe = withoutValueArgs(extra, model.OmitValueArgs)
+			if !safe {
+				modelSkipped = true
+				carry = CarryArgs(profile, Carried{Effort: carried.Effort})
+			}
+		}
+	}
+	argv, err = Argv(profile, kind, id, extra)
+	if err != nil {
+		return nil, false, err
+	}
+	if modelUsesOmissions && !modelSkipped {
+		if i := slices.Index(argv, "--"); i >= 0 {
+			return slices.Insert(argv, i, carry...), false, nil
+		}
+	}
+	return append(argv, carry...), modelSkipped, nil
+}
 
 // Carried returns the effort and model last reported by conversation id
 // itself: a value set by a report naming another conversation, or none, is

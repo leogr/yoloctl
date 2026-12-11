@@ -89,5 +89,5 @@ records. [4](#source-4) [12](#source-12) [14](#source-14)
 19. <a id="source-19"></a> [Composed image identity](../../internal/agentboximage/composed.go#L50-L83) — recipe changes select a new tag.
 20. <a id="source-20"></a> [OpenCode writer mode](../../helpers/agent-observe/src/opencode.rs#L14-L142) — `opencode_id`, `hook`: prompt and runtime envelope checks and the shared `writer::write`; `TestAgentObserveOpenCode` in reporter_linux_test.go.
 21. <a id="source-21"></a> [Fresh-session image guard](../../cmd/yoloctl/session_remedy.go#L284-L305) — resolves image drift before admitting a fresh managed launch.
-22. <a id="source-22"></a> [New-session retirement](../../cmd/yoloctl/session_identity.go#L399-L423) — `retireForNewSession`.
+22. <a id="source-22"></a> [New-session retirement](../../cmd/yoloctl/session_identity.go#L410-L434) — `retireForNewSession`.
 23. <a id="source-23"></a> [Restart regression](../../cmd/yoloctl/opencode_test.go#L345) — an unfolded learned root after `applySessionStart` with a new session.

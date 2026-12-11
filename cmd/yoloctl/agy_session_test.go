@@ -40,7 +40,7 @@ func describeAgy(t *testing.T, cfg *agentbox.Config, f *observeFixture) *agentse
 // afresh with the box's arguments only.
 func TestAgyLearnsFromItsStatusLineAndResumesWithItsModel(t *testing.T) {
 	const conv = "0f8fad5b-d9cb-469f-a165-70867728950e"
-	box := []string{"--model", "gemini-box-default"}
+	box := []string{"--model", "gemini-box-default", "--effort", "medium"}
 	f := newObserveFixture(t)
 	cfg := agyBox(box...)
 	rec, err := f.planObserved(cfg, sessionStartOptions{})
@@ -277,13 +277,14 @@ func TestAgyUnlearnedLaunchNamesTheReporterOptIn(t *testing.T) {
 func TestAgyFailedResumeRetriesWithTheBoxArguments(t *testing.T) {
 	const conv = "0f8fad5b-d9cb-469f-a165-70867728950e"
 	f := newObserveFixture(t)
-	cfg := agyBox("--model", "gemini-box-default")
+	box := []string{"--model", "gemini-box-default", "--effort=medium"}
+	cfg := agyBox(slices.Clone(box)...)
 	learnedAgy(t, f, cfg, conv)
 	if _, err := f.planObserved(cfg, sessionStartOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if argv := f.starts[1]; argv[len(argv)-1] != agyModelLabel {
-		t.Fatalf("the resume carries the label: %v", argv)
+	if argv := f.starts[1]; argv[len(argv)-1] != agyModelLabel || slices.Contains(argv, "--effort=medium") {
+		t.Fatalf("the resume carries the label and omits the inline effort: %v", argv)
 	}
 	f.exit("coder", 1)
 	f.noteExit(cfg)
@@ -296,7 +297,7 @@ func TestAgyFailedResumeRetriesWithTheBoxArguments(t *testing.T) {
 		t.Fatalf("retry warning:\n%q\nwant\n%q", f.notices.String(), want)
 	}
 	argv := f.starts[2]
-	if rec.Resume.Requested != conv || !slices.Contains(argv, conv) || slices.Contains(argv, agyModelLabel) || argv[len(argv)-1] != "gemini-box-default" || len(rec.Previous) != 0 {
-		t.Fatalf("the retry keeps the conversation with the box's model: %+v %v", rec.Resume, argv)
+	if rec.Resume.Requested != conv || !slices.Contains(argv, conv) || slices.Contains(argv, agyModelLabel) || !slices.Equal(argv[len(argv)-len(box):], box) || len(rec.Previous) != 0 {
+		t.Fatalf("the retry keeps the conversation with the box's model and effort: %+v %v", rec.Resume, argv)
 	}
 }
