@@ -27,7 +27,7 @@ func (r Receipt) unresolved() bool { return false }
 // completion is such a disposition; an authorized exec's remote command is
 // never tracked as controller state, so neither reserves.
 func (r Receipt) reserving() bool {
-	return (r.Image == nil || r.Image.PrivateVersion != 1 || r.Image.Stage != "preflight") && !r.abandonedImage() && r.State == "pending" && r.EffectPhase != EffectWaiting && !r.SetupComplete && r.Completion == nil && !authorizedCommand(r)
+	return r.Method != triggerAttemptMethod && (r.Image == nil || r.Image.PrivateVersion != 1 || r.Image.Stage != "preflight") && !r.abandonedImage() && r.State == "pending" && r.EffectPhase != EffectWaiting && !r.SetupComplete && r.Completion == nil && !authorizedCommand(r)
 }
 
 // boundedScope returns the receipt's footprint when it can be trusted for

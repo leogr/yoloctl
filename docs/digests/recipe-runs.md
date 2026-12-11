@@ -66,10 +66,15 @@ argument, outside a repository, a broken index) and the CLI against a fake
 controller (exec proof by receipt, a stopped box, inputs). [7](#source-7)
 [8](#source-8)
 
+[FACT] When a saved trigger runs a named recipe, its CLI completion passes
+the recipe outcome, step and any author-written literal stop reason to the
+controller. The recipe still returns its ordinary exit status. Expanded
+reasons, declared outputs and command streams stay outside Activity. [12](#source-12) [13](#source-13)
+
 ## Sources
 
 1. <a id="source-1"></a> [Command](../../cmd/yoloctl/recipe_run.go#L30) — `newRecipeRunCmd`, `parseRecipeInputs`, `printRecipeResult`.
-2. <a id="source-2"></a> [Runner](../../internal/recipe/run.go#L132) — `Execute`, `steps`, `cond`, `repeat`, `read`, `set`, `arithmetic`.
+2. <a id="source-2"></a> [Runner](../../internal/recipe/run.go#L135) — `Execute`, `steps`, `cond`, `repeat`, `read`, `set`, `arithmetic`.
 3. <a id="source-3"></a> [Box metadata](../../cmd/yoloctl/recipe_run.go#L248) — `recipeBoxFields`.
 4. <a id="source-4"></a> [Exec proof](../../cmd/yoloctl/recipe_run.go#L337) — `recipeExec`, `recipeExecReceipt`, `execExitRecords`, `recipeWaitFailSafe`.
 5. <a id="source-5"></a> [Effect phase](../../internal/controller/receipts.go#L36) — `waiting` proves no permission; `started` permits effects.
@@ -79,3 +84,5 @@ controller (exec proof by receipt, a stopped box, inputs). [7](#source-7)
 9. <a id="source-9"></a> [Exit record](../../cmd/yoloctl/run.go#L215) — `ExecExitStatusKey`, `recordExecExit`.
 10. <a id="source-10"></a> [Operator route and space selection](../../cmd/yoloctl/controller_client.go#L49-L97) — `selectControllerTarget`, `operatorTarget`.
 11. <a id="source-11"></a> [Exact-session box use attachment](../../cmd/yoloctl/recipe_terminal.go#L89-L157) — `startBoxUseTerminal`.
+12. <a id="source-12"></a> [Typed recipe completion](../../cmd/yoloctl/recipe_run.go#L434).
+13. <a id="source-13"></a> [Literal stop projection](../../internal/recipe/run.go#L190).

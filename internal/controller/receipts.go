@@ -42,16 +42,17 @@ type Receipt struct {
 	// Recovery evidence (ProofVersion >= 1). The scope and verifier are
 	// durable before effect permission; proofs precede their writes; the
 	// completion checkpoint follows every effect. None holds a payload.
-	ProofVersion int          `json:"proof_version,omitempty"`
-	DiskID       string       `json:"disk_id,omitempty"`
-	Scope        *Scope       `json:"scope,omitempty"`
-	Verifier     string       `json:"verifier,omitempty"`
-	Proofs       []Proof      `json:"proofs,omitempty"`
-	Completion   *Completion  `json:"completion,omitempty"`
-	Recovery     *Recovery    `json:"recovery,omitempty"`
-	Image        *ImagePhase  `json:"image,omitempty"`
-	Observation  *Observation `json:"observation,omitempty"`
-	RecordedLate bool         `json:"recorded_late,omitempty"`
+	ProofVersion int             `json:"proof_version,omitempty"`
+	DiskID       string          `json:"disk_id,omitempty"`
+	Scope        *Scope          `json:"scope,omitempty"`
+	Verifier     string          `json:"verifier,omitempty"`
+	Proofs       []Proof         `json:"proofs,omitempty"`
+	Completion   *Completion     `json:"completion,omitempty"`
+	Recovery     *Recovery       `json:"recovery,omitempty"`
+	Image        *ImagePhase     `json:"image,omitempty"`
+	Observation  *Observation    `json:"observation,omitempty"`
+	RecordedLate bool            `json:"recorded_late,omitempty"`
+	Trigger      *TriggerAttempt `json:"trigger,omitempty"`
 }
 
 // Receipts is serialized by Server.mu. Finished receipts, including unknown

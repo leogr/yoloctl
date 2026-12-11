@@ -600,12 +600,18 @@ func runControllerWorker(ctx context.Context) error {
 		workerLog = logging.InitWorker(logFile, verbosity)
 		defer func() { _ = workerLog.Close() }()
 	}
+	reportTriggerRefusal := func(err error) {
+		if refusal, ok := triggerWorkerRefusal(work.Principal, err); workerLog != nil && ok {
+			workerLog.Outcome(prettylog.OutcomeFailed, err.Error(), prettylog.Actor(logging.Box), refusal)
+		}
+	}
 	if err := controller.VerifyStoreDirectories(spaceenv.Current().DiskMount); err != nil {
 		return err
 	}
 	ctx = controller.WithTriggerProof(ctx, work.Trigger)
 	if work.Principal.Trigger() {
 		if _, err := checkTriggerGrant(ctx, work.Principal); err != nil {
+			reportTriggerRefusal(err)
 			return err
 		}
 	}
@@ -699,6 +705,8 @@ func runControllerWorker(ctx context.Context) error {
 
 	state.force = work.Request.Method == "box.reconcile" && len(work.Request.Flags["rebuild"]) > 0 && work.Request.Flags["rebuild"][0] == "true"
 	err = runPreparedControllerWorker(ctx, work, state, executeControllerWorker)
+	reportTriggerRefusal(err)
+
 	finish := checkpoints.Finish
 	if workerEffectsUncertain(err) {
 		finish = checkpoints.FinishUncertain

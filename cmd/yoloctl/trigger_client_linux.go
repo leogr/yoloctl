@@ -53,7 +53,8 @@ func runTriggerClient(ctx context.Context, args []string) int {
 		return exitRuntime
 	}
 	defer func() { _ = route.Close() }()
-	ctx = context.WithValue(ctx, triggerClientKey{}, &triggerClient{startup: input, dial: func(ctx context.Context) (io.ReadWriteCloser, error) { return route.Dial(ctx) }})
+	client := &triggerClient{startup: input, dial: func(ctx context.Context) (io.ReadWriteCloser, error) { return route.Dial(ctx) }}
+	ctx = context.WithValue(ctx, triggerClientKey{}, client)
 	root := newClientRootCmd()
 	root.SetArgs(input.Argv)
 	root.SetIn(strings.NewReader(""))
@@ -61,7 +62,7 @@ func runTriggerClient(ctx context.Context, args []string) int {
 	root.SetErr(io.Discard)
 	root.SilenceErrors, root.SilenceUsage = true, true
 	err = root.ExecuteContext(ctx)
-	completion := triggerClientResult{Exit: classifyError(err)}
+	completion := client.completion(classifyError(err))
 	if err := json.NewEncoder(result).Encode(completion); err != nil {
 		return exitRuntime
 	}

@@ -185,7 +185,7 @@ func (run *Run) observe(s *Step, f Frame, phase string) bool {
 			continue
 		}
 		if run.screenCond(g.If) {
-			run.end(s, g.Stop.Outcome, run.expand(g.Stop.Reason))
+			run.stopAt(s, g.Stop)
 			return false
 		}
 	}

@@ -136,6 +136,8 @@ type Frame struct {
 	ExecID     string      `json:"exec_id,omitempty"`
 	ExecToken  string      `json:"exec_token,omitempty"`
 	PTY        bool        `json:"pty,omitempty"`
+	// TriggerRefusal is used on the private client route for a known refusal.
+	TriggerRefusal TriggerRefusal `json:"trigger_refusal,omitempty"`
 }
 
 type Wire struct {

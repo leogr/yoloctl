@@ -306,6 +306,13 @@ unknown and are not hidden in the remainder. Feature-declared cache directories
 are prepared at creation/start and restored after explicit clearing. Go and Cargo
 features place their caches inside this bind by default. [25](#source-25)
 
+[FACT] Saved lifecycle actions run after the effect that produced their
+event releases its locks or finishes its owned setup. Stopping an
+already-stopped box and attaching to an existing holder create no matching
+event. A successful stop can have a subsequent start in Activity when an
+entry such as `restore` requests `[box, start, writer, --no-attach]` on
+`box.stopped`. The stop and the trigger each keep their own outcome. [43](#source-43)
+
 ## Sources
 
 1. <a id="source-1"></a> [Reconcile, locking and teardown evidence](../digests/lifecycle.md).
@@ -361,3 +368,4 @@ features place their caches inside this bind by default. [25](#source-25)
 40. <a id="source-40"></a> [Chat connect at box start](../digests/chat-start-connect.md).
 41. <a id="source-41"></a> [Managed chat human stream: the launch choice](../digests/chat-stream.md).
 42. <a id="source-42"></a> [Native per-box data folders](../digests/box-data-mounts.md).
+43. <a id="source-43"></a> [Lifecycle trigger declarations and execution](../digests/lifecycle-triggers.md).

@@ -26,6 +26,8 @@ through their named AIRC connection.
 The human chat panel shows a green dot for an enrolled box with a reported
 listener. A hollow mark means connected with no listener reported or
 explicitly not listening. Listener availability and AWAY are separate.
+If a saved lifecycle action reports a failure, open its record in the host
+Activity view for the outcome and any linked operations.
 Check `airc status space` for your own listener registration when you need
 to confirm it.
 

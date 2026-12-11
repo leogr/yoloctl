@@ -15,7 +15,7 @@ type operationView struct {
 }
 
 func (s *Server) visibleReceipt(p Principal, r Receipt) bool {
-	if p.Trigger() && (r.DiskID != s.DiskID || r.Generation != s.Hello.Generation) {
+	if p.Trigger() && (r.Method == triggerAttemptMethod || r.DiskID != s.DiskID || r.Generation != s.Hello.Generation) {
 		return false
 	}
 	return p.Admin() || p == r.Principal

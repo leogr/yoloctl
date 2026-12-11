@@ -32,9 +32,7 @@ type triggerObservation struct {
 	hookSession       string
 }
 
-type triggerAttemptResult func(controller.TriggerProof, string, triggerClientResult, error)
-
-func dispatchTriggerObservation(ctx context.Context, server *controller.Server, fact triggerObservation, report triggerAttemptResult) {
+func dispatchTriggerObservation(ctx context.Context, server *controller.Server, fact triggerObservation) {
 	chatEnrollment := sync.OnceValues(fact.enrolled)
 	observed := &triggerValues{seen: map[string]triggerValue{}, observe: func(field string) triggerValue {
 		return fact.value(field, chatEnrollment)
@@ -49,16 +47,29 @@ func dispatchTriggerObservation(ctx context.Context, server *controller.Server, 
 		if !matched {
 			continue
 		}
-		var result triggerClientResult
+		proof.AttemptID = rand.Text()
+		server.BeginTriggerAttempt(proof, fact.origin)
 		if err == nil {
 			proof.Digest, err = triggerDigest(entry)
 		}
-		if err == nil {
-			result, err = invokeTriggerObservation(ctx, server, proof, entry, argv)
+		if err != nil {
+			server.FinishTriggerAttempt(proof, exitRuntime, controller.TriggerOutcome{Failure: "bind"})
+			continue
 		}
-		if report != nil {
-			report(proof, fact.origin, result, err)
+		result, err := invokeTriggerObservation(ctx, server, proof, entry, argv)
+		if err != nil {
+			if ctx.Err() != nil {
+				server.InterruptTriggerAttempt(proof)
+				return
+			}
+			outcome := controller.TriggerOutcome{Refusal: controller.TriggerRefusalFrom(err)}
+			if outcome.Refusal == "" {
+				outcome.Failure = "invoke"
+			}
+			server.FinishTriggerAttempt(proof, exitRuntime, outcome)
+			continue
 		}
+		server.FinishTriggerAttempt(proof, result.Exit, result.publicOutcome())
 	}
 }
 

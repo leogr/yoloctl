@@ -1,4 +1,4 @@
-# Lifecycle trigger declarations
+# Lifecycle trigger declarations and execution
 
 Verification: `40e501907d6a332187b47a363c207423149f7e81` and the accompanying declaration and catalog changes.
 
@@ -42,6 +42,12 @@ with a private inherited route and EOF on stdin. The CLI uses the ordinary
 operation registry and cannot open the host frontend. A recipe invocation
 uses one snapshot of its named recipe and screen files. [8](#source-8) [9](#source-9) [10](#source-10)
 
+[FACT] Activity records each attempted action, including a bind or launch
+failure. Its record links the originating operation and its own child
+admissions when present. It owns no mutation reservation. A process restart
+can lose pending actions. Interrupted actions are never replayed.
+[12](#source-12) [13](#source-13) [14](#source-14)
+
 ## Sources
 
 1. <a id="source-1"></a> [Events and strict declaration types](../../internal/trigger/trigger.go#L15).
@@ -51,7 +57,10 @@ uses one snapshot of its named recipe and screen files. [8](#source-8) [9](#sour
 5. <a id="source-5"></a> [Box inspect manifest](../../cmd/yoloctl/agentbox_inspect.go#L604-L610).
 6. <a id="source-6"></a> [Declaration identity](../../internal/agentbox/identity.go#L26-L45).
 7. <a id="source-7"></a> [Recipe and screen snapshots](../../internal/recipe/snapshot.go#L29).
-8. <a id="source-8"></a> [Private invocation and snapshot](../../cmd/yoloctl/trigger_dispatch_linux.go#L65).
-9. <a id="source-9"></a> [Grant and exact source checks](../../cmd/yoloctl/trigger_grant.go#L26).
+8. <a id="source-8"></a> [Private invocation and snapshot](../../cmd/yoloctl/trigger_dispatch_linux.go#L76).
+9. <a id="source-9"></a> [Grant and exact source checks](../../cmd/yoloctl/trigger_grant.go#L25).
 10. <a id="source-10"></a> [Restricted client startup](../../cmd/yoloctl/trigger_client_linux.go#L22).
 11. <a id="source-11"></a> [Busy stop target check](../../cmd/yoloctl/box_stop_beside.go#L102).
+12. <a id="source-12"></a> [Dispatch and recording](../../cmd/yoloctl/trigger_dispatch_linux.go#L35-L73).
+13. <a id="source-13"></a> [Attempt settlement and links](../../internal/controller/trigger_activity.go#L72-L133).
+14. <a id="source-14"></a> [Receipt reservations](../../internal/controller/holds.go#L29).

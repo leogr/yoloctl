@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -27,11 +26,11 @@ func checkTriggerGrant(ctx context.Context, principal controller.Principal) (*co
 	proof, native := controller.TriggerProofFrom(ctx), spaceenv.Current()
 	if proof == nil || native == nil || proof.Invocation == "" || principal != proof.Principal() ||
 		native.DiskID != proof.DiskID || native.Space != proof.Space || native.Generation != proof.Generation || proof.Declaration == "" {
-		return nil, errors.New("saved trigger no longer matches this controller and declaration")
+		return nil, controller.TriggerContextChanged
 	}
 	cfg, err := agentbox.Load(proof.Space, proof.Source)
 	if err != nil || cfg.ID != proof.Declaration {
-		return nil, errors.New("saved trigger source declaration has changed")
+		return nil, controller.TriggerDeclarationChanged
 	}
 	for _, entry := range cfg.Triggers {
 		if entry.Name == proof.Entry && entry.On == proof.Event {
@@ -42,7 +41,7 @@ func checkTriggerGrant(ctx context.Context, principal controller.Principal) (*co
 			break
 		}
 	}
-	return nil, errors.New("saved trigger entry was changed or removed before this request")
+	return nil, controller.TriggerEntryChanged
 }
 
 func checkTriggerEffect(ctx context.Context, principal controller.Principal, req controller.Request) error {
@@ -69,17 +68,17 @@ func checkTriggerEffect(ctx context.Context, principal controller.Principal, req
 	if proof.Holder != "" {
 		live, err := holderUnitStateFn(ctx, client, proof.Source)
 		if err != nil {
-			return errors.New("saved trigger's observed source session could not be verified")
+			return controller.TriggerSessionUnverified
 		}
 		if !live {
-			return errors.New("saved trigger's observed source session has changed")
+			return controller.TriggerSessionChanged
 		}
 		marker, present, err := probeVMMarkerFn(ctx, client, proof.Source)
 		if err != nil {
-			return errors.New("saved trigger's observed source session could not be verified")
+			return controller.TriggerSessionUnverified
 		}
 		if !present || marker.Identity() != proof.Holder || marker.LaunchToken != proof.LaunchToken {
-			return errors.New("saved trigger's observed source session has changed")
+			return controller.TriggerSessionChanged
 		}
 	}
 	if expected := container.ExpectedRunsFrom(ctx); expected != nil {
@@ -99,16 +98,16 @@ func checkTriggerSourceRun(proof *controller.TriggerProof, target boxTarget) err
 		if provenStoppedRun(proof.Run, target) {
 			return nil
 		}
-		return errors.New("saved trigger's source could not be verified as the stopped run")
+		return controller.TriggerStoppedRunUnverified
 	}
 	if !target.Present || target.RunUncertain {
-		return errors.New("saved trigger's observed source run could not be verified")
+		return controller.TriggerRunUnverified
 	}
 	if !container.SameRun(proof.Run, target.Run) {
-		return errors.New("saved trigger's observed source run has changed")
+		return controller.TriggerRunChanged
 	}
 	if !target.Running {
-		return errors.New("saved trigger's observed source run has stopped")
+		return controller.TriggerRunStopped
 	}
 	return nil
 }

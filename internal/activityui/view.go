@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -264,6 +265,9 @@ func who(o Operation) string {
 
 // what turns a method into the command people type: "box.start" is "box start".
 func what(o Operation) string {
+	if o.Trigger != nil {
+		return "trigger " + o.Trigger.Entry
+	}
 	if o.Method == "image.job" {
 		return "image build"
 	}
@@ -398,7 +402,50 @@ func (m Model) stepsAt(o Operation, width int) []string {
 	if o.Principal.Box != "" {
 		by = "asked by box " + o.Principal.Box + " (operator)"
 	}
-	add(o.Started, 0, "accepted by the controller · "+by)
+	if trigger := o.Trigger; trigger != nil {
+		add(o.Started, 0, fmt.Sprintf("saved action %s matched %s on box %s", trigger.Entry, trigger.Event, o.Target))
+		if trigger.Origin != "" {
+			add(time.Time{}, 0, "originating operation "+trigger.Origin)
+		}
+		for _, id := range trigger.ChildIDs {
+			add(time.Time{}, 0, "child operation "+id)
+		}
+		outcome := trigger.Outcome
+		switch {
+		case outcome.Refusal == controller.TriggerRecreateConfirmation:
+			add(time.Time{}, t.Warn, "Recreate requires confirmation. Run it interactively or add --force to the saved command if it should run unattended.")
+		case outcome.Refusal.Known():
+			add(time.Time{}, t.Warn, outcome.Refusal.Error()+". Inspect the source box and its saved entry.")
+		case outcome.Failure == "bind":
+			add(time.Time{}, t.Warn, "Could not read the fields needed by this action. Check the saved entry in the source box declaration.")
+		case outcome.Failure == "invoke":
+			add(time.Time{}, t.Warn, "Could not invoke the saved action. Inspect its source box and entry.")
+		case outcome.Recipe == "" && o.State == "complete" && o.Status != 0:
+			inspection := "Inspect the source box’s saved entry."
+			if len(trigger.ChildIDs) > 0 {
+				inspection = "Inspect the child operations above and the source box’s saved entry."
+			}
+			add(time.Time{}, t.Warn, inspection)
+		}
+		if outcome.Recipe != "" {
+			text := "recipe outcome " + outcome.Recipe
+			if outcome.Step != "" {
+				text += " at " + outcome.Step
+			}
+			add(time.Time{}, 0, text)
+			if outcome.LiteralReason != "" {
+				literal := strings.Map(func(r rune) rune {
+					if unicode.IsControl(r) {
+						return ' '
+					}
+					return r
+				}, outcome.LiteralReason)
+				add(time.Time{}, 0, literal)
+			}
+		}
+	} else {
+		add(o.Started, 0, "accepted by the controller · "+by)
+	}
 	if o.Image != nil && o.Image.Stage != "" {
 		add(time.Time{}, 0, "image stage: "+o.Image.Stage)
 	}

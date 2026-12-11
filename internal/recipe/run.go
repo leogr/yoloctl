@@ -62,6 +62,9 @@ type Result struct {
 	// last entry marked (unknown) may or may not have arrived.
 	Sent   []string `json:"sent,omitempty"`
 	Remedy string   `json:"remedy,omitempty"`
+	// LiteralStop is the author-written reason on the actual stop taken.
+	// Expanded reasons and ordinary run diagnostics never populate it.
+	LiteralStop string `json:"-"`
 }
 
 // CommandReport is one command a run sent; its output is never reported.
@@ -184,6 +187,13 @@ func (run *Run) end(s *Step, outcome, reason string) {
 	run.stopped = true
 }
 
+func (run *Run) stopAt(s *Step, stop Stop) {
+	run.end(s, stop.Outcome, run.expand(stop.Reason))
+	if !strings.Contains(stop.Reason, "${") {
+		run.result.LiteralStop = stop.Reason
+	}
+}
+
 func (run *Run) steps(ctx context.Context, steps []Step) {
 	for i := range steps {
 		if run.stopped {
@@ -238,7 +248,7 @@ func (run *Run) steps(ctx context.Context, steps []Step) {
 		case s.Set != nil:
 			run.set(s)
 		case s.Stop != nil:
-			run.end(s, s.Stop.Outcome, run.expand(s.Stop.Reason))
+			run.stopAt(s, *s.Stop)
 			return
 		default:
 			run.end(s, OutcomeInvalid, "a step with nothing to do")

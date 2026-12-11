@@ -6,6 +6,9 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -16,10 +19,12 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/recipe"
 	"github.com/leogr/yoloctl/internal/terminal"
+	"github.com/leogr/yoloctl/internal/trigger"
 )
 
 func TestDeployedTriggerClientUsesPrivateController(t *testing.T) {
@@ -53,7 +58,15 @@ func TestDeployedTriggerClientUsesPrivateController(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	replacement := newReplacementFixture(t)
+	const commandOutput = "child-output-sentinel"
+	const inputValue = "bound-input-sentinel"
+	const expandedValue = "expanded-message-sentinel"
 	var attached atomic.Int32
+	var requestRead atomic.Bool
+	const refusedEntry = "revoked-before-admission"
+	const changedRunEntry = "changed-before-effect"
+	const rawError = "raw-error-sentinel"
 	var sawChat, sawAttach, sawExec, sawReceipt atomic.Bool
 	server := &controller.Server{
 		Hello: hello, DiskID: disk, Receipts: controller.Receipts{Dir: t.TempDir()},
@@ -61,15 +74,19 @@ func TestDeployedTriggerClientUsesPrivateController(t *testing.T) {
 			"box.inventory": {BoxAllowed: true},
 			"box.attach":    {BoxAllowed: true},
 			"box.exec":      {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintBox},
+			"box.recreate":  {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintBox},
 			"chat.status":   {BoxAllowed: true},
 		},
-		CheckPrincipal: func(_ context.Context, p controller.Principal) error {
+		CheckPrincipal: func(ctx context.Context, p controller.Principal) error {
 			if p.Box != source || !p.Trigger() {
 				return errors.New("invalid fixture principal")
 			}
+			if controller.TriggerProofFrom(ctx).Entry == refusedEntry && requestRead.Load() {
+				return fmt.Errorf("%s: %w", rawError, controller.TriggerEntryChanged)
+			}
 			return nil
 		},
-		Execute: func(ctx context.Context, _ controller.Principal, req controller.Request, streams controller.Streams) (int, error) {
+		Execute: func(ctx context.Context, p controller.Principal, req controller.Request, streams controller.Streams) (int, error) {
 			switch req.Method {
 			case "chat.status":
 				sawChat.Store(true)
@@ -79,7 +96,7 @@ func TestDeployedTriggerClientUsesPrivateController(t *testing.T) {
 				state.Name, state.Declaration = "peer", boxstate.DeclarationDeclared
 				return 0, json.NewEncoder(streams.Out).Encode([]controllerBoxView{{
 					State:  state,
-					Config: &agentbox.Config{ID: agentbox.NewIdentity(), Agent: "claude", Account: "agent-account"},
+					Config: &agentbox.Config{ID: agentbox.NewIdentity(), Agent: "claude", Account: expandedValue},
 				}})
 			case "box.attach":
 				if streams.View == nil || !req.View {
@@ -101,9 +118,33 @@ func TestDeployedTriggerClientUsesPrivateController(t *testing.T) {
 					return 2, errors.New("recipe closed the view before exec")
 				}
 				sawExec.Store(true)
+				_, _ = io.WriteString(streams.Out, commandOutput)
 				// Refuse before the effect gate. The recipe client must open its own
 				// receipt while the independent terminal attachment is still open.
 				return 2, errors.New("recording fixture refused before command dispatch")
+			case "box.recreate":
+				cmd := newAgentboxRecreateCmd()
+				cmd.SetContext(ctx)
+				cmd.SetIn(streams.In)
+				cmd.SetErr(streams.Err)
+				var err error
+				if proof := controller.TriggerProofFrom(ctx); proof.Entry == changedRunEntry {
+					err = checkTriggerSourceRun(proof, boxTarget{Present: true, Running: true})
+					if err == nil {
+						return 2, errors.New("fixture did not refuse a replaced source run")
+					}
+					err = fmt.Errorf("%s: %w", rawError, err)
+				} else {
+					err = recreateAgentbox(cmd, hello.Space, replacement.cfg.Name, false, false, true, nil)
+				}
+				refusal, ok := triggerWorkerRefusal(p, err)
+				if !ok {
+					return 2, errors.New("fixture did not produce the worker refusal")
+				}
+				record := slog.NewRecord(time.Now(), slog.LevelWarn, commandOutput, 0)
+				record.AddAttrs(refusal)
+				_ = streams.Log.Handle(ctx, record)
+				return classifyError(err), err
 			}
 			return 2, errors.New("unexpected fixture request")
 		},
@@ -114,19 +155,41 @@ func TestDeployedTriggerClientUsesPrivateController(t *testing.T) {
 	)}, Screens: map[string]recipe.Item{"screens/sample": {Name: "screens/sample", Raw: []byte(
 		"version: 1\nscreens: {ready: {line: 'READY', kind: free}}\n",
 	)}}}
+	stop := func(name, reason string) *recipe.Snapshot {
+		return &recipe.Snapshot{Recipe: recipe.Item{Name: name, Raw: []byte(
+			"version: 1\ninputs: {target: {required: true}}\nsteps:\n  - stop: {outcome: needs_human, reason: '" + reason + "'}\n",
+		)}}
+	}
 	for _, test := range []struct {
 		argv     []string
 		recipe   *recipe.Snapshot
 		expected int
+		outcome  controller.TriggerOutcome
+		entry    string
 	}{
-		{[]string{"chat", "status", "--json"}, nil, 0},
-		{[]string{"box", "use", "peer", "screen"}, nil, 0},
-		{[]string{"recipe", "run", "probe", "peer"}, &named, exitUser},
+		{[]string{"chat", "status", "--json"}, nil, 0, controller.TriggerOutcome{}, "probe"},
+		{[]string{"box", "use", "peer", "screen"}, nil, 0, controller.TriggerOutcome{}, "probe"},
+		{[]string{"recipe", "run", "probe", "peer"}, &named, exitUser, controller.TriggerOutcome{}, "probe"},
+		{[]string{"box", "recreate", replacement.cfg.Name}, nil, exitUser, controller.TriggerOutcome{Refusal: controller.TriggerRecreateConfirmation}, "probe"},
+		{[]string{"box", "recreate", replacement.cfg.Name}, nil, exitRuntime, controller.TriggerOutcome{Refusal: controller.TriggerEntryChanged}, refusedEntry},
+		{[]string{"box", "recreate", replacement.cfg.Name}, nil, exitRuntime, controller.TriggerOutcome{Refusal: controller.TriggerRunChanged}, changedRunEntry},
+		{[]string{"recipe", "run", "literal", "peer", "--input=target=" + inputValue},
+			stop("literal", "Return to the agent prompt"), exitUser,
+			controller.TriggerOutcome{Recipe: "needs_human", Step: "literal.yaml:4", LiteralReason: "Return to the agent prompt"}, "probe"},
+		{[]string{"recipe", "run", "expanded", "peer", "--input=target=" + inputValue},
+			stop("expanded", "Use ${input.target} in ${box.account}"), exitUser,
+			controller.TriggerOutcome{Recipe: "needs_human", Step: "expanded.yaml:4"}, "probe"},
 	} {
-		proof := controller.TriggerProof{Invocation: agentbox.NewIdentity(), Source: source, Space: hello.Space, DiskID: disk, Generation: hello.Generation}
-		input := triggerClientInput{Hello: hello, DiskID: disk, Source: source, Entry: "probe", Argv: test.argv, Recipe: test.recipe}
+		proof := controller.TriggerProof{Invocation: agentbox.NewIdentity(), AttemptID: agentbox.NewIdentity(), Source: source, Entry: test.entry,
+			Run:   container.Run{ID: "previous", StartedAt: "2026-01-02T03:04:05Z", PID: 50},
+			Event: trigger.BoxStarted, Space: hello.Space, DiskID: disk, Generation: hello.Generation}
+		server.BeginTriggerAttempt(proof, "originating-request")
+		input := triggerClientInput{Hello: hello, DiskID: disk, Source: source, Entry: test.entry, Argv: test.argv, Recipe: test.recipe}
 		result, err := runTriggerExecutable(ctx, executable, uid, gid, input, func(ctx context.Context, conn net.Conn) {
 			server.ServeTriggerConn(ctx, &triggerFixtureConn{Conn: conn, observe: func(req controller.Request) {
+				if test.entry == refusedEntry {
+					requestRead.Store(true)
+				}
 				if req.Method == "control.status" && attached.Load() == 1 {
 					sawReceipt.Store(true)
 				}
@@ -134,6 +197,29 @@ func TestDeployedTriggerClientUsesPrivateController(t *testing.T) {
 		})
 		if err != nil || result.Exit != test.expected {
 			t.Fatalf("private client %s: result=%+v, err=%v", strings.Join(test.argv, " "), result, err)
+		}
+		server.FinishTriggerAttempt(proof, result.Exit, result.publicOutcome())
+		receipt, err := server.Receipts.Read(proof.AttemptID)
+		if err != nil || receipt.Trigger == nil || receipt.State != "complete" || receipt.Status != test.expected {
+			t.Fatalf("saved trigger receipt = %+v, %v", receipt, err)
+		}
+		if test.outcome != (controller.TriggerOutcome{}) && receipt.Trigger.Outcome != test.outcome {
+			t.Fatalf("saved trigger outcome = %+v, want %+v", receipt.Trigger.Outcome, test.outcome)
+		}
+		if test.entry == refusedEntry && len(receipt.Trigger.ChildIDs) != 0 {
+			t.Fatalf("refused request produced a child: %+v", receipt.Trigger)
+		}
+		if test.argv[1] == "recreate" && test.entry != refusedEntry && len(receipt.Trigger.ChildIDs) != 1 {
+			t.Fatalf("recreate admission was not linked: %+v", receipt.Trigger)
+		}
+		raw, err := json.Marshal(receipt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, private := range []string{commandOutput, inputValue, expandedValue, rawError} {
+			if bytes.Contains(raw, []byte(private)) {
+				t.Fatalf("saved trigger receipt exposed %s: %s", private, raw)
+			}
 		}
 	}
 	if !sawChat.Load() || !sawAttach.Load() || !sawExec.Load() || !sawReceipt.Load() {

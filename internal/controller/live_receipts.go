@@ -40,6 +40,10 @@ func sameAdmission(a, b Receipt) bool {
 // command, but protects that path from ALL publication until a conclusive read.
 // Callers hold s.mu; strict image.job working facts use Receipts.begin instead.
 func (s *Server) beginExecution(req Request, p Principal, gated bool) (*Receipt, error) {
+	return s.beginRecordedExecution(req, p, gated, nil)
+}
+
+func (s *Server) beginRecordedExecution(req Request, p Principal, gated bool, trigger *TriggerAttempt) (*Receipt, error) {
 	if s.executions == nil {
 		s.executions = map[string]*liveReceipt{}
 	}
@@ -61,6 +65,9 @@ func (s *Server) beginExecution(req Request, p Principal, gated bool) (*Receipt,
 	}
 	unknown := !errors.Is(err, fs.ErrNotExist)
 	r := &Receipt{ID: req.ID, Method: req.Method, Principal: p, State: "pending", Started: time.Now().UTC(), Generation: s.Hello.Generation, Target: RequestTarget(req)}
+	if trigger != nil {
+		r.Target, r.Trigger = p.Box, trigger
+	}
 	if s.DiskID != "" {
 		r.ProofVersion, r.DiskID = documentProofVersion, s.DiskID
 	}

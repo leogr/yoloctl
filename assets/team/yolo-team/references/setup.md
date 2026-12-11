@@ -64,7 +64,10 @@ installed operator skill and the running build’s help.
 A saved trigger grants the controller its action in the box's own space.
 Review the effective list before launch. A trigger can still run after the
 person or operator who saved it leaves. Change or remove the entry from the
-declaration to withdraw its grant for new requests.
+declaration to withdraw its grant for new requests. In the host Activity
+view, follow the trigger's record from the originating operation to any
+operations it admitted. Recipe stops show the outcome and step. If an
+action fails, use the remedy in its record before requesting another run.
 
 ## Settings first, launch last
 

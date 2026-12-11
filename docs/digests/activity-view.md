@@ -81,15 +81,35 @@ shrink to their headings to make room for the result. [9](#source-9)
 brings that tab forward, an ended tab with an explicit space offers a reopen,
 and completion offers running spaces. [10](#source-10)
 
+[FACT] A saved action's detail names the source box, entry and event. It
+links the originating operation and admitted child operations when present.
+Recipe stops show the outcome and step. An author-written literal reason is
+shown when the recipe did not expand it. Recreate without confirmation has
+its own remedy. This receipt owns no mutation reservation. Bound values,
+argv, command output and expanded reasons are excluded. [11](#source-11) [12](#source-12) [13](#source-13) [14](#source-14)
+
+[FACT] Activity explains a known saved-entry, declaration, run or session
+refusal and points to the source box and entry. The private controller
+exit and worker outcome carry that typed reason. If the attempt also has a
+recipe outcome, Activity shows both. A generic failed attempt points to
+child operations only when it has a child admission.
+[12](#source-12) [15](#source-15) [16](#source-16)
+
 ## Sources
 
 1. <a id="source-1"></a> [Command and stream loop](../../cmd/yoloctl/activity.go#L28-L179) — `selectActivityTarget`, `newActivityCmd`, `streamActivity`, `activityLines`; `operatorTarget` (L74), `hostTarget` (L93) in cmd/yoloctl/controller_client.go; `guardOperatorCommands` in cmd/yoloctl/controller_mounts.go. Tests in cmd/yoloctl/activity_test.go.
 2. <a id="source-2"></a> [Watch frames](../../internal/controller/receipt_watch.go#L15-L102) — `ReceiptWatchFrame`, `receiptList`, `watchFrame`, `watchReceipts`; dispatch in internal/controller/server.go `ServeConn` (L468).
 3. <a id="source-3"></a> [Watch tests](../../internal/controller/receipt_watch_test.go#L163) — blocked write, idle client and drain, operator access, history availability.
-4. <a id="source-4"></a> [Change signal](../../internal/controller/live_receipts.go#L79) — `persistExecution`, `saveImageJob` (L222), `publishHistorical` (L249), `noteNativeStorageFailure` (L388); `receiptsChanged`, `notifyReceipts` in internal/controller/holds.go.
+4. <a id="source-4"></a> [Change signal](../../internal/controller/live_receipts.go#L86) — `persistExecution`, `saveImageJob` (L229), `publishHistorical` (L256), `noteNativeStorageFailure` (L395); `receiptsChanged`, `notifyReceipts` in internal/controller/holds.go.
 5. <a id="source-5"></a> [Storage and maintenance signals](../../internal/controller/recovery_scheduler.go#L234) — `repairStorage`; `Drain` (L145) and `reopenLocked` (L234) in internal/controller/server.go.
-6. <a id="source-6"></a> [Handshake check](../../internal/controller/server.go#L310) — `Server.check` and the request space check in `ServeConn` (L383).
+6. <a id="source-6"></a> [Handshake check](../../internal/controller/server.go#L313) — `Server.check` and the request space check in `ServeConn` (L399).
 7. <a id="source-7"></a> [Recorded target](../../internal/controller/receipt_target.go#L7-L27) — `boxTargetMethods`, `RequestTarget`; `beginExecution` in internal/controller/live_receipts.go (L42).
-8. <a id="source-8"></a> [Strict receipt decoding](../../internal/controller/receipts.go#L22) — `Receipt`, `Receipts.Read` (L62), `Receipts.List` (L310).
-9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L331) — `state`, `stepsAt` (L388), `clock`, `wrapped`, `on` (L275), `visible` (L119), `selectedIndex`, `record`, `layout` (L529), `View` (L614), `noteRows`. Rendered regressions in internal/activityui/layout_theme_test.go.
+8. <a id="source-8"></a> [Strict receipt decoding](../../internal/controller/receipts.go#L22) — `Receipt`, `Receipts.Read` (L63), `Receipts.List` (L311).
+9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L335) — `state`, `stepsAt` (L392), `clock`, `wrapped`, `on` (L279), `visible` (L120), `selectedIndex`, `record`, `layout` (L576), `View` (L661), `noteRows`. Rendered regressions in internal/activityui/layout_theme_test.go.
 10. <a id="source-10"></a> [TUI routing](../../internal/tui/tui.go#L543) — `opensLiveSurface`; `parseReopenView` in internal/tui/reopen_args.go; `reusableView` in internal/tui/palette_reuse.go; the completion table in cmd/yoloctl/completion.go.
+11. <a id="source-11"></a> [Trigger Activity fields and recording](../../internal/controller/trigger_activity.go#L54).
+12. <a id="source-12"></a> [Activity details](../../internal/activityui/view.go#L405).
+13. <a id="source-13"></a> [Non-reserving attempt](../../internal/controller/holds.go#L29).
+14. <a id="source-14"></a> [Literal stop projection](../../internal/recipe/run.go#L190).
+15. <a id="source-15"></a> [Known private admission refusals](../../internal/controller/server.go#L360-L411).
+16. <a id="source-16"></a> [Worker refusal on effect recheck](../../cmd/yoloctl/controller_internal.go#L684-L708).

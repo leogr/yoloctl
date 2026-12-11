@@ -2970,7 +2970,7 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 			return err
 		}
 		if !proceed {
-			return asUserError(errors.New("recreate not confirmed; nothing changed (answer y at the prompt, or rerun with --force)"))
+			return asUserError(recreateConfirmationRefusal{})
 		}
 		if state != nil {
 			state.recreateApproved = true

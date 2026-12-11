@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
+	"sync"
 
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/recipe"
@@ -15,8 +17,10 @@ const privateTriggerCommand = "controller-trigger-client"
 type triggerClientKey struct{}
 
 type triggerClient struct {
-	startup triggerClientInput
-	dial    func(context.Context) (io.ReadWriteCloser, error)
+	startup  triggerClientInput
+	dial     func(context.Context) (io.ReadWriteCloser, error)
+	resultMu sync.Mutex
+	result   triggerClientResult
 }
 
 type triggerClientInput struct {
@@ -29,9 +33,80 @@ type triggerClientInput struct {
 }
 
 // triggerClientResult is a private completion; command streams never supply
-// Activity data. Slice G adds typed confirmation and recipe outcomes.
+// its Activity data.
 type triggerClientResult struct {
-	Exit int
+	Exit          int
+	Outcome       string
+	Step          string
+	LiteralReason string
+	Refusal       controller.TriggerRefusal
+}
+
+func (r triggerClientResult) publicOutcome() controller.TriggerOutcome {
+	return controller.TriggerOutcome{Recipe: r.Outcome, Step: r.Step, LiteralReason: r.LiteralReason, Refusal: r.Refusal}
+}
+
+const triggerRefusalLogKey = "saved_trigger_refusal"
+
+func triggerWorkerRefusal(p controller.Principal, err error) (slog.Attr, bool) {
+	var confirmation recreateConfirmationRefusal
+	if !p.Trigger() {
+		return slog.Attr{}, false
+	}
+	refusal := controller.TriggerRefusalFrom(err)
+	if errors.As(err, &confirmation) {
+		refusal = controller.TriggerRecreateConfirmation
+	}
+	return slog.String(triggerRefusalLogKey, string(refusal)), refusal != ""
+}
+
+type recreateConfirmationRefusal struct{}
+
+func (recreateConfirmationRefusal) Error() string {
+	return "recreate not confirmed; nothing changed (answer y at the prompt, or rerun with --force)"
+}
+
+func (c *triggerClient) setRecipeResult(res recipe.Result) {
+	c.resultMu.Lock()
+	defer c.resultMu.Unlock()
+	c.result.Outcome = res.Outcome
+	c.result.Step = res.Step
+	c.result.LiteralReason = res.LiteralStop
+}
+
+func (c *triggerClient) setRefusal(refusal controller.TriggerRefusal) {
+	if refusal.Known() {
+		c.resultMu.Lock()
+		c.result.Refusal = refusal
+		c.resultMu.Unlock()
+	}
+}
+
+func (c *triggerClient) completion(status int) triggerClientResult {
+	c.resultMu.Lock()
+	defer c.resultMu.Unlock()
+	result := c.result
+	result.Exit = status
+	return result
+}
+
+type triggerRefusalRecords struct {
+	client *triggerClient
+	next   controller.LogSink
+}
+
+func (t triggerRefusalRecords) Handle(ctx context.Context, record slog.Record) error {
+	record.Attrs(func(attr slog.Attr) bool {
+		if attr.Key == triggerRefusalLogKey && attr.Value.Kind() == slog.KindString {
+			t.client.setRefusal(controller.TriggerRefusal(attr.Value.String()))
+			return false
+		}
+		return true
+	})
+	if t.next != nil {
+		return t.next.Handle(ctx, record)
+	}
+	return nil
 }
 
 func currentTriggerClient(ctx context.Context) *triggerClient {
@@ -55,7 +130,13 @@ func (c *triggerClient) target(cmd *cobra.Command) (controllerTarget, error) {
 				return err
 			}
 			streams.DialExecMirror = dial
-			return controller.Call(ctx, conn, hello, req, streams)
+			streams.Log = triggerRefusalRecords{client: c, next: streams.Log}
+			err = controller.Call(ctx, conn, hello, req, streams)
+			var exit *controller.ExitError
+			if errors.As(err, &exit) {
+				c.setRefusal(exit.TriggerRefusal)
+			}
+			return err
 		},
 	}, nil
 }

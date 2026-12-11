@@ -63,4 +63,4 @@ Neutral `Notices` opens retained history when the count reaches zero. [5](#sourc
 7. <a id="source-7"></a> [Preview and input frame](../../internal/chatui/peek.go#L297-L463).
 8. <a id="source-8"></a> [Participant card](../../internal/chatui/roster.go#L385).
 9. <a id="source-9"></a> [Space view session label](../../internal/tui/spaceview/layout.go#L1217).
-10. <a id="source-10"></a> [Activity palette](../../internal/activityui/view.go#L331) — `state`, `paint`, `row`, `View`.
+10. <a id="source-10"></a> [Activity palette](../../internal/activityui/view.go#L335) — `state`, `paint`, `row`, `View`.

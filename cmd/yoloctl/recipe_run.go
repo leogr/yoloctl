@@ -432,6 +432,10 @@ func recipeExecReceipt(ctx context.Context, target controllerTarget, id string) 
 }
 
 func printRecipeResult(cmd *cobra.Command, it recipe.Item, res recipe.Result, outputs []string, asJSON bool) error {
+	if client := currentTriggerClient(cmd.Context()); client != nil {
+		client.setRecipeResult(res)
+	}
+
 	source := string(it.Source)
 	if it.Source == recipe.SourceFile {
 		source = it.Path

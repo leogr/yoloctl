@@ -28,7 +28,7 @@ template value before merging and suppresses its warning. Explicit creation flag
 selected settings. Templates have no `read_only` field.
 [4](#source-4) [5](#source-5)
 
-[FACT] An explicit `--triggers` list replaces the template's trigger list.
+[FACT] A saved template can name a recipe or a command action. An explicit `--triggers` list replaces the template's trigger list.
 Use `--triggers=[]` to clear it. The preview and digest include the effective
 list. [17](#source-17)
 

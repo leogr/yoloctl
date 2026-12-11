@@ -14,6 +14,7 @@ import (
 // inherited by the worker through WorkerInput, never taken from Request.
 type TriggerProof struct {
 	Invocation  string
+	AttemptID   string
 	DiskID      string
 	Space       string
 	Generation  string

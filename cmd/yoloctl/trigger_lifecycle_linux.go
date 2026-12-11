@@ -17,7 +17,7 @@ func startControllerTriggers(ctx context.Context, server *controller.Server) fun
 			proof: proof, entries: fact.Entries, origin: fact.Origin,
 			agent: fact.Agent, account: fact.Account, workdir: fact.Workdir,
 			sessionGeneration: fact.Generation, sessionMode: fact.Mode,
-		}, nil)
+		})
 	})
 	server.Lifecycle = scheduler
 	return scheduler.Close

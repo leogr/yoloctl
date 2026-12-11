@@ -206,7 +206,8 @@ image recreation. [18](#source-18)
 
 [FACT] Saved lifecycle actions use the space controller's private client
 route and ordinary same-space operator operations. Each action depends on
-its saved entry and source declaration. [26](#source-26)
+its saved entry and source declaration. Its own Activity record links the
+origin and child admissions, with no mutation reservation. [26](#source-26)
 
 ## Sources
 

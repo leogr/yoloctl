@@ -171,5 +171,5 @@ the receipts of its child admissions in that controller generation. [33](#source
 30. <a id="source-30"></a> [Antigravity launcher](../../helpers/agy-launch/src/main.rs#L65-L97) — native-account discovery link and its rename.
 31. <a id="source-31"></a> [Antigravity image recipe](../../internal/features/agy.go#L5-L13) — links the mounted launcher.
 32. <a id="source-32"></a> [Exec view authorization](../../cmd/yoloctl/exec_view.go#L65) — `checkExecTarget` under the native lock for discovery, completion and subscription.
-33. <a id="source-33"></a> [Private controller route](../../internal/controller/trigger_proof.go#L57).
+33. <a id="source-33"></a> [Private controller route](../../internal/controller/trigger_proof.go#L58).
 34. <a id="source-34"></a> [Visibility per admission](../../internal/controller/operation_views.go#L17).

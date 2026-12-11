@@ -92,7 +92,10 @@ changes the box's instructions for its next managed session. [47](#source-47)
 [FACT] Use `box create` or `box set` with `--triggers` to replace the saved
 list, or edit the list with `box edit`. Use `[]` to clear it. A trigger-only
 edit does not restart a box. Preview shows the effective list before creation
-and box inspect shows the saved list. [53](#source-53)
+and box inspect shows the saved list. The saved entry grants that action in
+its own space. The stopped event accepts ordinary operator command actions
+and requires a peer for any command that needs a running box. Follow the
+action and its child operations in Activity. [53](#source-53)
 
 [FACT] VM backend completion lists adapters linked into the host build without
 probing a VM. Prepared-image arguments complete host directories. These

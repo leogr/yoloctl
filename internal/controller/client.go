@@ -57,6 +57,8 @@ type ExitError struct {
 	// caller that shows the result somewhere other than the host log, such
 	// as the chat's live view, says why with it. Error is unchanged.
 	Outcome string
+	// TriggerRefusal is supplied by the controller on the private trigger route.
+	TriggerRefusal TriggerRefusal
 }
 
 // MissingBoxRemedy identifies the worker’s scoped missing-box diagnostic.
@@ -188,7 +190,7 @@ func Call(parent context.Context, conn io.ReadWriteCloser, hello Hello, req Requ
 		return fmt.Errorf("controller handshake: %w", err)
 	}
 	if first.Type == "exit" {
-		return &ExitError{Status: first.Status, Message: first.Error}
+		return &ExitError{Status: first.Status, Message: first.Error, TriggerRefusal: first.TriggerRefusal}
 	}
 	if first.Type != "hello" || first.Hello == nil {
 		return errors.New("invalid controller handshake")
@@ -476,6 +478,7 @@ func Call(parent context.Context, conn io.ReadWriteCloser, hello Hello, req Requ
 			exit := &ExitError{Status: f.Status, Message: f.Error, Rendered: rendered, State: f.State}
 			if f.State == "" && f.Status != 0 {
 				exit.Remedy = remedy // a known failure only, never an unknown result
+				exit.TriggerRefusal = f.TriggerRefusal
 				if rendered {
 					exit.Outcome = failedMessage
 				}

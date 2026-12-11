@@ -201,13 +201,30 @@ func TestTriggerGrantRechecksDeclarationEntryRunAndHolder(t *testing.T) {
 		})
 	}
 
-	action := cfg.Triggers[0].Run.Command
+	savedEntry := cfg.Triggers[0]
 	cfg.Triggers[0].Run.Command = []string{"box", "show", cfg.Name}
 	write()
 	if err := checkTriggerEffect(ctx, principal, peer); err == nil || !strings.Contains(err.Error(), "entry was changed") {
 		t.Fatalf("changed entry result: %v", err)
 	}
-	cfg.Triggers[0].Run.Command = action
+	server := &controller.Server{
+		Hello: controller.Hello{Space: native.Space, Generation: native.Generation}, DiskID: native.DiskID,
+		Receipts: controller.Receipts{Dir: t.TempDir()},
+	}
+	dispatchTriggerObservation(t.Context(), server, triggerObservation{
+		proof:   proof,
+		entries: trigger.List{savedEntry},
+	})
+	receipts, err := server.Receipts.List()
+	if err != nil || len(receipts) != 1 {
+		t.Fatalf("prelaunch refusal receipts: %+v, %v", receipts, err)
+	}
+	details := receipts[0].Trigger
+	if details == nil || len(details.ChildIDs) != 0 ||
+		details.Outcome.Refusal != controller.TriggerEntryChanged {
+		t.Fatalf("prelaunch grant refusal = %+v", details)
+	}
+	cfg.Triggers[0] = savedEntry
 	cfg.ID = agentbox.NewIdentity()
 	write()
 	if err := checkOperatorPrincipal(ctx, principal); err == nil || !strings.Contains(err.Error(), "source declaration has changed") {

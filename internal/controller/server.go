@@ -315,7 +315,7 @@ func (s *Server) check(ctx context.Context, p Principal) error {
 		proof := TriggerProofFrom(ctx)
 		if proof == nil || proof.Invocation == "" || proof.Principal() != p ||
 			proof.DiskID != s.DiskID || proof.Generation != s.Hello.Generation || proof.Space != s.Hello.Space {
-			return errors.New("saved trigger invocation proof is unavailable")
+			return TriggerInvocationUnavailable
 		}
 	}
 
@@ -357,7 +357,13 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 		_ = conn.SetWriteDeadline(time.Now().Add(controllerFailSafe))
 		return wire.Write(f)
 	}
-	fail := func(err error) { _ = writeFrame(Frame{Type: "exit", Status: 2, Error: err.Error()}) }
+	fail := func(err error) {
+		exit := Frame{Type: "exit", Status: 2, Error: err.Error()}
+		if principal.Trigger() {
+			exit.TriggerRefusal = TriggerRefusalFrom(err)
+		}
+		_ = writeFrame(exit)
+	}
 	frame, err := readFrame()
 	if err != nil {
 		return
@@ -539,6 +545,9 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 	if err != nil {
 		fail(err)
 		return
+	}
+	if receipt != nil {
+		s.linkTriggerChild(TriggerProofFrom(parent), *receipt)
 	}
 	lifecycle := s.lifecycleFacts(req.ID)
 	type agyCapture struct {
@@ -1180,6 +1189,9 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 	}
 	if runErr != nil && exit.Error == "" {
 		exit.Error = runErr.Error()
+		if principal.Trigger() {
+			exit.TriggerRefusal = TriggerRefusalFrom(runErr)
+		}
 	}
 
 	if exec != nil {

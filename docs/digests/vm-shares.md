@@ -60,6 +60,11 @@ validation or power-loss durability proof. [6](#source-6) [7](#source-7)
 and uncached for the controller. Starting or changing a box does not widen
 its VM's grants or give the box a catalog bind. [19](#source-19)
 
+[FACT] The controller mounts the host recipe catalog read-only and
+uncached. If an existing space lacks the recipe share, stop the space and
+start it with `yoloctl space start SPACE --update-controller`.
+[20](#source-20)
+
 ## Sources
 
 1. <a id="source-1"></a> [Share adapter](../../internal/vmshare/share.go#L25) — `Share`, `Open`, `fileHandle.SetStat`, `SetStat`.
@@ -81,3 +86,4 @@ its VM's grants or give the box a catalog bind. [19](#source-19)
 17. <a id="source-17"></a> [Share transport](../../internal/vmguest/share_linux.go#L1) — `startShareTransport`, `awaitShare`.
 18. <a id="source-18"></a> [Host inactivity watch](../../internal/firecracker/boot_activity_linux.go#L41) — `bootActivity.observe`.
 19. <a id="source-19"></a> [Controller catalog mounts](../../cmd/yoloctl/controller_deploy.go#L30).
+20. <a id="source-20"></a> [Controller catalog mounts](../../cmd/yoloctl/controller_deploy.go#L43).

@@ -269,6 +269,11 @@ that instruction; input delivery alone does not prove the agent has read it or
 started listening. Do not start a second provider process on an active session
 as a substitute for a supported wake interface.
 
+If a saved lifecycle action fails during enrollment recovery or startup,
+open its host Activity record. The record identifies the saved entry and
+links its admitted operations. Use `airc status space` in the box to check
+the named client's actual listener registration.
+
 Self-enrollment without `--recreate` returns pending binds. Self `--recreate`
 is rejected before changes; a peer operator can explicitly recreate that box
 from its independent persistent session after the reply. A synchronous command
