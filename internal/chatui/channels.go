@@ -35,6 +35,8 @@ type messageList struct {
 	olderAt        int
 	olderSkipped   int
 	sel            *selection
+	// historyBreakPending marks the gap at the next ordered live row.
+	historyBreakPending bool
 }
 
 // channelView is one channel's view: its draft and reply, the message list
@@ -55,6 +57,8 @@ type channelView struct {
 	lastBodyHeight int
 	lastTextWidth  int
 	bodyCache      map[string]cachedBody
+	// latestHistoryID is cleared when this join loses continuity.
+	latestHistoryID string
 	// rowCache holds each shown message's body rows as the last
 	// transcript assembled them (transcript.go assembleRows), at
 	// rowCacheWidth, the width of the last build.
@@ -621,6 +625,9 @@ func (m *Model) membershipChanged(msg MembershipMsg) {
 		}
 		if msg.State != "joined" {
 			m.rosterSeen = false // known again only from the next roster
+			if before == "joined" {
+				m.breakHistory()
+			}
 		}
 		m.touch()
 		switch msg.State {

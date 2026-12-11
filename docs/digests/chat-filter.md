@@ -1,6 +1,6 @@
 # Native chat message filter and mention identities
 
-Verification: `d9aec4ac854ffd5b4f60a93817b8c5afce10847d` and accompanying changes; jump clicks re-read at `0398f1f6638de276139c93675958ecade7782073` and accompanying changes. Selection notices under filters re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
+Verification: `d9aec4ac854ffd5b4f60a93817b8c5afce10847d` and accompanying changes; jump clicks re-read at `0398f1f6638de276139c93675958ecade7782073` and accompanying changes. Selection notices under filters re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. Completed startup replay was checked at `1e70704ce` and accompanying changes.
 
 [FACT] One resolver names who an `@token` means, case-folded, with the
 existing mention boundaries (an `@` not after a nickname byte, then nickname
@@ -78,7 +78,8 @@ matches are all Activity lines, it reports that no messages are selectable.
 
 [FACT] A change keeps the reading anchor on the nearest shown message, clears
 a drag highlight and ends a pick it hides. After any roster, message,
-delivery, catalog or connection event, changed bindings rebuild every
+delivery, catalog or connection event, or after a completed startup
+replay, changed bindings rebuild every
 channel's rows, so evidence from a hidden channel updates the visible filter
 and self marks on the next frame; a filtered view's pick that is no longer
 shown ends rather than moving to a neighbour. Ctrl+R and the other actions'
@@ -108,10 +109,10 @@ both aliases and not counting a mention of the human's other alias. [13](#source
 4. <a id="source-4"></a> [Suggestions](../../internal/chatui/suggest.go#L64-L245) — `refreshSuggest`, `refreshOpenSuggest`, `accountAway`, `joinDetail`; `complete` and mention actions in model.go. `TestMentionsUseTheSavedNickPerAccount` (filter_test.go L448–495) checks name-prefix matching without displaying the name; nickname_display_test.go `TestIdentityRefreshKeepsSuggestionSelection`, `TestCatalogRefreshTracksSelectedAccountWhenRowsMove` and `TestCatalogRefreshClampsMissingSuggestion` cover selection retention and fallback.
 5. <a id="source-5"></a> [Mouse actions](../../internal/chatui/mouse.go#L378-L698) — `clickHit` (`hitFilter`), `activate` (`actFilter`), `showMessage`, `mentionCard`.
 6. <a id="source-6"></a> [Cards and picker](../../internal/chatui/overlay.go#L428-L493) — `cardActions`, `cardAction`; `overlayFilter` in `overlayActivate` and `overlayLines`; `cardRows` shows the saved nick and a connection alias; `savedNick` serves Settings and `saveNick`.
-7. <a id="source-7"></a> [Transcript marks](../../internal/chatui/transcript.go#L134-L474) — `body` keyed by `selfNames`, `transcript`; unread mentions in model.go `incoming`.
+7. <a id="source-7"></a> [Transcript marks](../../internal/chatui/transcript.go#L135-L478) — `body` keyed by `selfNames`, `transcript`; unread mentions in model.go `incoming`.
 8. <a id="source-8"></a> [Divider](../../internal/chatui/view.go#L671-L804) — `composerDivider`, `withChip`.
-9. <a id="source-9"></a> [Channel state](../../internal/chatui/channels.go#L83-L85) — `channelView.filter`.
-10. <a id="source-10"></a> [Model paths](../../internal/chatui/model.go#L1222-L2758) — `historyPage`, `slashCommand`, `incoming`, `selectedMessage`, `selectMessage`.
+9. <a id="source-9"></a> [Channel state](../../internal/chatui/channels.go#L87-L89) — `channelView.filter`.
+10. <a id="source-10"></a> [Model paths](../../internal/chatui/model.go#L1228-L2784) — `historyPage`, `slashCommand`, `incoming`, `selectedMessage`, `selectMessage`.
 11. <a id="source-11"></a> [Notices](../../internal/chatui/presence.go#L237-L251) — `presenceRows` keeps transport notices.
 12. <a id="source-12"></a> [Selection](../../internal/chatui/selection.go#L83-L138) — `selectedText` skips hidden messages.
 13. <a id="source-13"></a> [Filter regressions](../../internal/chatui/filter_test.go#L87-L892) — reply matching, filter controls and `TestReapplyingForMeByMouseUsesOnlyTheChip`; `TestOverlayControlsReceiveClicksAndHover` and `TestChatHeaderSharesDashboardStyle` keep card and band behavior.

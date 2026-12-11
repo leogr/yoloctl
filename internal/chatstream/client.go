@@ -87,8 +87,10 @@ type Event struct {
 	Limits            Limits
 	Members           []Member
 	ListenerComplete  bool // negotiated listener capability and a complete roster
-	// Messages is a history-window page, oldest first.
+	// Messages holds the rows of a completed history-latest or history-window batch, oldest first.
 	Messages []Message
+	// LatestReplay identifies a message streamed inside the current LATEST batch.
+	LatestReplay string
 	// Count of messages in a finished older page; 0 = no older history,
 	// -1 = the request was refused.
 	Count int

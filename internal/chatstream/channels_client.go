@@ -233,10 +233,12 @@ func (d *channelDriver) addChannel(name, membership string) {
 				}
 				return
 			}
-			if h := d.history; h != nil && h.Window && h.Channel == name && h.batch != "" && event.historyBatch == h.batch {
-				// A window page reaches the view whole, once its batch closes.
+			if h := d.history; h != nil && (h.latest || h.Window) && h.Channel == name && h.batch != "" && event.historyBatch == h.batch {
 				h.rows = append(h.rows, event.Message)
-				return
+				if h.Window {
+					return // the view gets the whole window when its batch closes
+				}
+				event.LatestReplay = h.ID
 			}
 		}
 		if event.Kind == "history-page" && d.history != nil && d.history.Channel == name {

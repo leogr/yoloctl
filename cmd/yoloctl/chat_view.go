@@ -1197,8 +1197,12 @@ func (s *chatSession) viewEvent(link *chatLink, e chatstream.Event) tea.Msg {
 	s.mu.Lock()
 	current, header := s.link, s.header
 	s.mu.Unlock()
-	if (e.Kind == "availability" || e.Kind == "history-lookup" || e.Kind == "pins" || e.Kind == "connection" || e.Kind == "membership-preference" || e.Kind == "restore-error" || e.Kind == "channels-restored") && current != link {
-		return nil
+	switch e.Kind {
+	case "availability", "channels-restored", "connection", "gap", "membership", "message", "membership-preference",
+		"history-latest-start", "history-latest", "history-lookup", "history-window", "pins", "restore-error":
+		if current != link {
+			return nil
+		}
 	}
 	if e.MembershipChange != nil {
 		if err := s.draftWrites.enqueueJoined(header, *e.MembershipChange); err != nil {
@@ -1216,6 +1220,13 @@ func (s *chatSession) viewEvent(link *chatLink, e chatstream.Event) tea.Msg {
 	case chatui.IncomingMsg:
 		if msg.Message.Pin != nil {
 			msg.Message.Pin.Link = link.id
+		}
+		return msg
+	case chatui.LatestHistoryMsg:
+		for i := range msg.Messages {
+			if msg.Messages[i].Pin != nil {
+				msg.Messages[i].Pin.Link = link.id
+			}
 		}
 		return msg
 	case chatui.WindowPageMsg:
@@ -1280,6 +1291,12 @@ func chatViewEventFor(e chatstream.Event, header chatstream.Header) tea.Msg {
 			d.Refusal = &chatui.AttachmentRefusal{Reason: r.Reason, Index: r.Index, MessageID: r.MessageID}
 		}
 		return d
+	case "history-latest-start", "history-latest":
+		page := make([]chatui.Message, 0, len(e.Messages))
+		for _, m := range e.Messages {
+			page = append(page, chatViewMessage(m, e.Channel, header))
+		}
+		return chatui.LatestHistoryMsg{Channel: e.Channel, ID: e.ID, Started: e.Kind == "history-latest-start", Messages: page, Err: e.Err}
 	case "history-window":
 		page := make([]chatui.Message, 0, len(e.Messages))
 		for _, m := range e.Messages {
@@ -1287,6 +1304,9 @@ func chatViewEventFor(e chatstream.Event, header chatstream.Header) tea.Msg {
 		}
 		return chatui.WindowPageMsg{Channel: e.Channel, ID: e.ID, Messages: page, Err: e.Err}
 	case "message":
+		if e.LatestReplay != "" {
+			return nil // the completed batch places these rows in server order
+		}
 		channel := e.Channel
 		if channel == "" {
 			channel = e.Message.Channel

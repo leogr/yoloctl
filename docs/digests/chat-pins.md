@@ -75,7 +75,7 @@ chat view state. [7](#source-7) [8](#source-8) [9](#source-9)
 8. <a id="source-8"></a> [Activating a channel pin](../../internal/chatui/reference_lookup.go#L90-L145).
 9. <a id="source-9"></a> [Expired entries](../../internal/chatui/reference_lookup.go#L278-L289).
 10. <a id="source-10"></a> [Following the focused picker row](../../internal/chatui/overlay.go#L610-L617).
-11. <a id="source-11"></a> [Drawing and clicking the mark](../../internal/chatui/transcript.go#L561) — `header`; `hoverRow` in hover.go; `pointerAt`, `transcriptAction`, `activate` in mouse.go; Alt+T and the bar's hint in model.go and view.go; tests in pins_mark_test.go and restyle_fable_review_test.go (held Alt+T, the mark after rows move, the back chip beside it).
+11. <a id="source-11"></a> [Drawing and clicking the mark](../../internal/chatui/transcript.go#L565) — `header`; `hoverRow` in hover.go; `pointerAt`, `transcriptAction`, `activate` in mouse.go; Alt+T and the bar's hint in model.go and view.go; tests in pins_mark_test.go and restyle_fable_review_test.go (held Alt+T, the mark after rows move, the back chip beside it).
 
 12. <a id="source-12"></a> [Native pin refusal test](../../cmd/yoloctl/chat_stream_test.go#L156).
 13. <a id="source-13"></a> [Per-request channel admission](../../internal/chatstream/protocol.go#L234) — `FilterChannelsWithPinRefusals`.

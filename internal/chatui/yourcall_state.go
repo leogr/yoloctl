@@ -3,6 +3,7 @@ package chatui
 import (
 	"crypto/rand"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -410,7 +411,9 @@ func (m *Model) evidencePage(msg WindowPageMsg) (bool, tea.Cmd) {
 			live = gap.fresh
 		} else {
 			for _, l := range v.liveMessages() {
-				live[l.ID] = true
+				if l.ID != "" && !l.awaitingOrder {
+					live[l.ID] = true
+				}
 			}
 		}
 		priorClose := s.close.id
@@ -496,6 +499,41 @@ func (m *Model) yourCallDisconnected() {
 	}
 }
 
+// yourCallHistoryGap invalidates one channel's reads when a gap or membership
+// change makes previously requested pages unusable.
+func (m *Model) yourCallHistoryGap(channel string) {
+	if m.yourCallGaps == nil {
+		m.yourCallGaps = map[string]*reconnectGap{}
+	}
+	m.yourCallGaps[channel] = &reconnectGap{fresh: map[string]bool{}}
+	for key, scan := range m.yourCallScans {
+		if key.channel == channel {
+			m.endWait(scan.wait)
+			scan.done, scan.request = false, ""
+		}
+	}
+	m.yourCallScanQueue = slices.DeleteFunc(m.yourCallScanQueue, func(key questionKey) bool {
+		return key.channel == channel
+	})
+}
+
+func (m *Model) yourCallCompletedLatest(gap *reconnectGap, overlappedOld bool) {
+	clear(gap.fresh)
+	sawBreak := false
+	for _, row := range m.messages {
+		if row.breakBefore {
+			sawBreak = true
+			clear(gap.fresh)
+		}
+		if row.ID != "" && !row.awaitingOrder {
+			gap.fresh[row.ID] = true
+		}
+	}
+	if overlappedOld && !sawBreak {
+		delete(m.yourCallGaps, m.name)
+	}
+}
+
 // reconnectGap is a channel's possible unread interval after a disconnect:
 // a reconnect replays only the newest messages. A question held before the
 // disconnect, open or in resolution, in the live list or a window, is
@@ -505,10 +543,12 @@ type reconnectGap struct {
 	fresh map[string]bool
 }
 
-// yourCallArrival notes a message arriving while a channel has a gap: a
-// replayed message already held closes the gap (the replay reached back);
-// any other is fresh, received on the new connection.
+// yourCallArrival notes evidence from the current stream. A BEFORE page reads
+// older history and cannot place its rows on the live side of a gap.
 func (m *Model) yourCallArrival(msg Message) {
+	if msg.Older {
+		return
+	}
 	name := strings.ToLower(msg.Channel)
 	if name == "" {
 		name = strings.ToLower(m.opts.Channel)

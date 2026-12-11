@@ -34,8 +34,8 @@ type window struct {
 }
 
 type windowEdge struct {
-	id    string
-	after bool
+	id, cursor string
+	after      bool
 }
 
 // onLive runs f on the live list, also when a window shows in its place.
@@ -50,23 +50,29 @@ func (m *Model) onLive(f func()) {
 	f()
 }
 
-// liveMessages is the live list's messages, shown or set aside.
-func (v *channelView) liveMessages() []Message {
+// liveList is the live list, shown or set aside.
+func (v *channelView) liveList() *messageList {
 	if v.win != nil && !v.win.swapped {
-		return v.win.live.messages
+		return &v.win.live
 	}
-	return v.messages
+	return &v.messageList
 }
 
-// edgeID is the message at the window's bottom (after) or top edge.
+func (v *channelView) liveMessages() []Message {
+	return v.liveList().messages
+}
+
+// edgeID is the ordered message nearest the list's bottom or top edge.
 func (m *Model) edgeID(after bool) string {
-	if len(m.messages) == 0 {
-		return ""
+	for i := range m.messages {
+		if after {
+			i = len(m.messages) - 1 - i
+		}
+		if row := m.messages[i]; row.ID != "" && !row.awaitingOrder {
+			return row.ID
+		}
 	}
-	if after {
-		return m.messages[len(m.messages)-1].ID
-	}
-	return m.messages[0].ID
+	return ""
 }
 
 // lists is the channel's lists: the one in the view, and the one beside it.
@@ -205,11 +211,18 @@ func (m *Model) heldBeside(key string) bool {
 
 // liveJoin finds where page meets live: page[s:] is the run of live
 // messages from p on, by ID. Only a suffix of the page can meet the live
-// list without a hole between them.
-func liveJoin(page, live []Message) (s, p int, ok bool) {
-	at := make(map[string]int, len(live))
-	for i, msg := range live {
-		if msg.ID != "" {
+// list without a hole between them. After a gap, cached overlap cannot
+// establish continuity until the current stream supplies ordered evidence.
+func liveJoin(page []Message, live *messageList) (s, p int, ok bool) {
+	if live.historyBreakPending {
+		return 0, 0, false
+	}
+	at := make(map[string]int, len(live.messages))
+	for i, msg := range live.messages {
+		if msg.breakBefore {
+			clear(at)
+		}
+		if msg.ID != "" && !msg.awaitingOrder {
 			at[msg.ID] = i
 		}
 	}
@@ -242,9 +255,9 @@ func listFits(a, b []Message) bool {
 // mergeable reports the rows of page to put in front of live: only when
 // every live row is newer (page meets the live list at its first row) and
 // all of them fit, so nothing the page shows is lost.
-func mergeable(page, live []Message) ([]Message, bool) {
+func mergeable(page []Message, live *messageList) ([]Message, bool) {
 	s, p, ok := liveJoin(page, live)
-	if !ok || p != 0 || !listFits(page[:s], live) {
+	if !ok || p != 0 || !listFits(page[:s], live.messages) {
 		return nil, false
 	}
 	return page[:s], true
@@ -343,7 +356,7 @@ func (m *Model) mergeWindow() bool {
 	if w == nil {
 		return false
 	}
-	rows, ok := mergeable(m.messages, w.live.messages)
+	rows, ok := mergeable(m.messages, &w.live)
 	if !ok {
 		return false
 	}
@@ -366,7 +379,7 @@ func (m *Model) switchAtShared() bool {
 	if w == nil || m.scroll >= len(m.lastTranscript) {
 		return false
 	}
-	s, _, ok := liveJoin(m.messages, w.live.messages)
+	s, _, ok := liveJoin(m.messages, &w.live)
 	if !ok {
 		return false
 	}
@@ -408,12 +421,16 @@ func (m *Model) windowEdge(after bool) tea.Cmd {
 	if after && w.end || m.opts.LoadWindow == nil || !m.connected || m.deleted || m.membership != "joined" {
 		return nil
 	}
-	w.edge = &windowEdge{id: rand.Text(), after: after}
+	cursor := m.edgeID(after)
+	if cursor == "" {
+		return nil
+	}
+	w.edge = &windowEdge{id: rand.Text(), cursor: cursor, after: after}
 	r := HistoryRequest{ID: w.edge.id, Channel: m.name, Window: true}
 	if after {
-		r.After = m.edgeID(true)
+		r.After = cursor
 	} else {
-		r.Before = m.edgeID(false)
+		r.Before = cursor
 	}
 	return m.opts.LoadWindow(r)
 }
@@ -426,8 +443,12 @@ func (m *Model) edgePage(msg WindowPageMsg) {
 	if w == nil || w.edge == nil || msg.ID != w.edge.id {
 		return
 	}
-	after := w.edge.after
+	edge := w.edge
+	after := edge.after
 	w.edge = nil
+	if m.edgeID(after) != edge.cursor {
+		return
+	}
 	if msg.Err != nil {
 		m.say(levelWarn, "More history is unavailable: "+oneLine(msg.Err.Error()))
 		return

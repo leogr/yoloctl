@@ -84,7 +84,7 @@ under the earlier room are no requests. [2](#source-2) [4](#source-4)
 
 1. <a id="source-1"></a> [State](../../internal/chatui/yourcall_state.go#L1) — `messageOutcomes`, `mayClose`, `closingMark`, `questionStage`, `noteClose`, `closeMarkText`, `evidenceScan`, `loadNewer`, `evidencePage`.
 2. <a id="source-2"></a> [View](../../internal/chatui/yourcall.go#L26) — `YourCallOptions`, `noteOwnReply`, `yourCallQuestions`, `yourCallCounts`, `setYourCall`, `actions`, `yourCallHeading`, `runYourCall`, `replyFromYourCall`; the list groups in `yourCallList` (yourcall_layout.go).
-3. <a id="source-3"></a> [Page routing](../../internal/chatui/model.go#L1062) — `WindowPageMsg` goes to `evidencePage` first.
+3. <a id="source-3"></a> [Page routing](../../internal/chatui/model.go#L1068) — `WindowPageMsg` goes to `evidencePage` first.
 4. <a id="source-4"></a> [Host scope](../../cmd/yoloctl/chat_yourcall.go#L15) — `chatYourCall`; regressions in chat_yourcall_test.go.
 5. <a id="source-5"></a> [Regressions](../../internal/chatui/yourcall_state_test.go#L1) — authors, another channel's operator, stage order, a mark naming its question (two in one thread, outside the thread, a wrong or missing reference, another channel), a question in a closed thread, list groups, the transcript chip, own receipts, Status not known, Load newer messages (one window away, no close, close then reply, empty page, interrupted and resumed), a live question.
 6. <a id="source-6"></a> [Closed question in the channel](../../internal/chatui/choices.go#L139) — `choiceRows`; `loadAllNewer` and `yourCallLoadAllKey` in yourcall_state.go, the heading in yourcall_layout.go `yourCallList`; `TestRestyleYourCallAfterAGap` and `TestRestyleClosedQuestionInTheChannel` in restyle_panel_test.go.
@@ -93,5 +93,5 @@ under the earlier room are no requests. [2](#source-2) [4](#source-4)
 8. <a id="source-8"></a> [Outcome parser](../../internal/markdownview/choice_outcome.go#L35-L63) — `ParseChoiceOutcomes` counts recognized openers and interprets valid top-level fences.
 9. <a id="source-9"></a> [Verified history](../../internal/chatui/choice_operators.go#L75-L135) — channel identity and refresh ordering; `reopenChoiceScans`.
 10. <a id="source-10"></a> [Compound publication regression](../../internal/chatui/choice_outcomes_test.go#L267) — two targets, repeat, final question, command card, ordinary code, Copy and Quote.
-11. <a id="source-11"></a> [Tied publication order](../../internal/chatui/yourcall_state.go#L171-L224) — overlapping page/window order and the fallback for incomparable publications.
-12. <a id="source-12"></a> [Scan continuation](../../internal/chatui/yourcall_state.go#L416-L452) — the saved close precedes the next page; `TestChoiceOutcomeScanOrdersTiedClosesThroughOverlap` covers one page, split pages and disjoint scans.
+11. <a id="source-11"></a> [Tied publication order](../../internal/chatui/yourcall_state.go#L172-L225) — overlapping page/window order and the fallback for incomparable publications.
+12. <a id="source-12"></a> [Scan continuation](../../internal/chatui/yourcall_state.go#L419-L455) — the saved close precedes the next page; `TestChoiceOutcomeScanOrdersTiedClosesThroughOverlap` covers one page, split pages and disjoint scans.

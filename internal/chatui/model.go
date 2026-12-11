@@ -66,6 +66,10 @@ type Message struct {
 	Activity *Activity
 	// System marks any other SYSTEM record: one dim event row.
 	System *SystemLine
+	// A receipt can acknowledge a send before its ordered message arrives.
+	awaitingOrder   bool
+	breakBefore     bool
+	latestHistoryID string
 }
 
 // Identity is a trusted room mapping for one authenticated account.
@@ -1056,6 +1060,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			accounts = append(accounts, member.Account)
 		}
 		return m, m.refreshForUnknown(accounts...)
+	case LatestHistoryMsg:
+		m.latestHistory(msg)
 	case HistoryPageMsg:
 		m.within(msg.Channel, func() { m.onLive(func() { m.historyPage(msg) }) })
 	case ReferenceLookupMsg:
@@ -1267,6 +1273,7 @@ func (m *Model) historyPage(msg HistoryPageMsg) {
 // of them: their roster, topic and membership are unknown until reported.
 func (m *Model) gap(msg GapMsg) {
 	mark := func() {
+		m.breakHistory()
 		m.addPresence(presenceGap, oneLine(msg.Text))
 		m.touch()
 	}
@@ -1309,6 +1316,7 @@ func (m *Model) connection(msg ConnectionMsg) tea.Cmd {
 			m.joinedAt = time.Now()
 		}
 		if !msg.Connected {
+			m.breakHistory()
 			if wasConnected && m.canSend() {
 				m.addPresence(presenceDisconnect, "Chat disconnected")
 			}
@@ -2424,6 +2432,9 @@ func (m *Model) delivery(d DeliveryMsg) {
 			m.say(levelError, msg.Error)
 		}
 		if d.State == Confirmed {
+			if msg.ID == "" {
+				msg.awaitingOrder = true
+			}
 			msg.ID = d.MessageID
 			msg.Error = ""
 			if m.inflight == d.ID {
@@ -2484,6 +2495,11 @@ func (m *Model) incoming(msg Message) {
 					m.messages[i].Artifact, m.messages[i].Attachments = msg.Artifact, msg.Attachments
 				}
 			}
+			if old.awaitingOrder && !msg.Replay {
+				row := m.messages[i]
+				row.awaitingOrder = false
+				m.orderLiveRow(i, row)
+			}
 			m.observeAnswer(msg)
 			return // history/live replay overlap must not duplicate or wake unread
 		}
@@ -2494,7 +2510,11 @@ func (m *Model) incoming(msg Message) {
 			}
 			m.delivery(DeliveryMsg{ID: msg.ClientID, MessageID: msg.ID, State: Confirmed})
 			msg.Delivery = Confirmed
-			m.messages[i] = msg
+			if msg.Replay {
+				m.messages[i] = msg
+			} else {
+				m.orderLiveRow(i, msg)
+			}
 			m.observeAnswer(msg)
 			return
 		}
@@ -2529,6 +2549,9 @@ func (m *Model) incoming(msg Message) {
 		}
 		return
 	}
+	if !msg.Replay {
+		m.markLiveOrder(&msg)
+	}
 	m.append(msg)
 	if msg.eventLine() {
 		return // an event row reports: it is never unread, new or a mention
@@ -2561,13 +2584,7 @@ func (m *Model) scrollUp(rows int) tea.Cmd {
 	if !atTop || m.loadingOlder || m.historyEnd || m.opts.LoadOlder == nil || !m.connected || m.deleted || m.membership == "archived" {
 		return nil
 	}
-	oldest := ""
-	for _, msg := range m.messages {
-		if msg.ID != "" {
-			oldest = msg.ID
-			break
-		}
-	}
+	oldest := m.edgeID(false)
 	switch {
 	case oldest == "":
 		return nil
@@ -2624,6 +2641,15 @@ func (m *Model) append(msg Message) {
 	m.touch()
 	m.observeAnswer(msg)
 	m.messages = append(m.messages, msg)
+	m.boundLive()
+	// A deliberately picked message stays the target of its actions.
+	if m.follow && !m.picked || m.selected < 0 {
+		m.selected = len(m.messages) - 1
+	}
+	m.trimAggregate()
+}
+
+func (m *Model) boundLive() {
 	bytes := 0
 	lines := 0
 	for _, message := range m.messages {
@@ -2643,11 +2669,6 @@ func (m *Model) append(msg Message) {
 	if len(m.bodyCache) > maxMessages {
 		m.bodyCache = map[string]cachedBody{}
 	}
-	// A deliberately picked message stays the target of its actions.
-	if m.follow && !m.picked || m.selected < 0 {
-		m.selected = len(m.messages) - 1
-	}
-	m.trimAggregate()
 }
 
 // evict drops the displayed message at i with its cached body and anchor. It
@@ -2661,6 +2682,11 @@ func (m *Model) evict(i int) {
 		m.evictedOldest = true // the start of retained history is gone
 	}
 	m.messages = slices.Delete(m.messages, i, i+1)
+	if m.win == nil || m.win.swapped {
+		if gap := m.yourCallGaps[m.name]; gap != nil {
+			delete(gap.fresh, msg.ID)
+		}
+	}
 	if !m.heldBeside(evicted) {
 		// A copy in the other list (window or live) still shows it.
 		delete(m.channelView.pins.marks, msg.ID)

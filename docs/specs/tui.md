@@ -305,6 +305,8 @@ live trusted-identity refresh from one desired controller catalog by default
 and acceptance-owned warning recovery [18](#source-18), receipt-aware
 draft retention, a safe highlight/drag reset on a late width-method change
 while preserving draft and reading position [40](#source-40),
+visible breaks between held ranges after a history gap and replay ordered
+by the server's completed batch [40](#source-40),
 hover highlights consistent with space view, long pastes
 collapsed into chips that still send their full text, and Ctrl+V images as
 inline `[Image #n]` placeholders that keep the bytes captured at each paste.

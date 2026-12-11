@@ -18,13 +18,15 @@ type channelHistory struct {
 	found  Message
 	wrong  bool
 	left   bool
-	rows   []Message // a window page, collected until its batch closes
+	rows   []Message // latest or window rows in their batch's server order
+
+	channelID  string
+	joinCursor uint64
 }
 
-// emitLatest reports how a channel's initial LATEST page ended: Err is nil
-// once its batch closed. The view ignores it; an export waits for it.
-func (d *channelDriver) emitLatest(channel, id string, err error) {
-	d.emit(Event{Kind: "history-latest", Channel: channel, ID: id, Err: err})
+func (h *channelHistory) sameJoin(channel *channelState) bool {
+	return channel != nil && channel.membership == "joined" && h.channelID == channel.id &&
+		h.joinCursor == channel.bootstrapAt
 }
 
 func (d *channelDriver) requestHistory(request HistoryRequest, latest bool) {
@@ -78,6 +80,7 @@ func (d *channelDriver) requestHistory(request HistoryRequest, latest bool) {
 		refused()
 		return
 	}
+	pending.channelID, pending.joinCursor = channel.id, channel.bootstrapAt
 	// Keep the single preview behind explicit reads, including initial pages.
 	if queuedPreview && !request.Preview {
 		d.queue = slices.Insert(d.queue, last, pending)
@@ -138,8 +141,8 @@ func (d *channelDriver) advance() error {
 	history := d.history
 	history.until = deadlineAfter(d.partialTimeout)
 	channel := d.channels[history.Channel]
-	if channel == nil || channel.membership != "joined" {
-		d.finishHistory(false, errors.New("channel left before history request"))
+	if !history.sameJoin(channel) {
+		d.finishHistory(false, errors.New("the channel changed before the history request; read history again in the current channel"))
 		return nil
 	}
 	reply, err := d.wire.exchange(history.wireRequest())
@@ -167,7 +170,7 @@ func (d *channelDriver) failHistory(request *channelHistory, err error) {
 	}
 	switch {
 	case request.latest:
-		d.emitLatest(request.Channel, request.ID, err)
+		d.emit(Event{Kind: "history-latest", Channel: request.Channel, ID: request.ID, Err: err})
 	case request.Window:
 		d.emit(Event{Kind: "history-window", Channel: request.Channel, ID: request.ID, Err: err})
 	case request.Lookup != "":
@@ -185,8 +188,10 @@ func (d *channelDriver) finishHistory(success bool, err error) {
 	switch {
 	case !success:
 		d.failHistory(request, err)
+	case !request.sameJoin(d.channels[request.Channel]):
+		d.failHistory(request, errors.New("the channel changed during the history request; read history again in the current channel"))
 	case request.latest:
-		d.emitLatest(request.Channel, request.ID, nil)
+		d.emit(Event{Kind: "history-latest", Channel: request.Channel, ID: request.ID, Messages: request.rows})
 	case request.Lookup != "":
 		if request.left {
 			d.failHistory(request, errors.New("channel left during preview lookup"))
@@ -321,5 +326,11 @@ func (d *channelDriver) historyRecord(r record) (bool, error) {
 	if d.history != nil {
 		d.history.batch = id
 	}
-	return true, d.channels[owner].adapter.record(r)
+	if err := d.channels[owner].adapter.record(r); err != nil {
+		return true, err
+	}
+	if d.history != nil && d.history.latest {
+		d.emit(Event{Kind: "history-latest-start", Channel: owner, ID: d.history.ID})
+	}
+	return true, nil
 }

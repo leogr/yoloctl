@@ -268,6 +268,70 @@ func TestChannelsHistoryIsGloballySerializedAndChannelCorrelated(t *testing.T) {
 	}
 }
 
+func TestLatestHistoryCompletionContainsOnlyItsBatchInServerOrder(t *testing.T) {
+	for _, outcome := range []string{"complete", "gap", "part", "rejoin"} {
+		t.Run(outcome, func(t *testing.T) {
+			d, events, _ := channelDriverFixture(t)
+			d.initialHistory("#space")
+			if err := d.advance(); err != nil {
+				t.Fatal(err)
+			}
+			recordEvent := func(r record) {
+				t.Helper()
+				if err := d.record(r); err != nil {
+					t.Fatal(err)
+				}
+			}
+			recordMessage := func(id, batch string) {
+				t.Helper()
+				tags := map[string]string{"msgid": id, "account": "peer-account"}
+				if batch != "" {
+					tags["batch"] = batch
+				}
+				recordEvent(record{Command: "PRIVMSG", Prefix: "peer!peer-account@airc", Params: []string{"#space", id}, Tags: tags})
+			}
+			recordEvent(record{Command: "BATCH", Prefix: d.serverPrefix(), Params: []string{"+latest", "chathistory", "#space"}})
+			recordMessage("51", "latest")
+			recordMessage("53", "")
+			recordMessage("54", "")
+			recordMessage("52", "latest")
+			recordMessage("53", "latest")
+			switch outcome {
+			case "gap":
+				d.gap()
+			case "part":
+				d.cancelChannelHistory("#space")
+			case "rejoin":
+				d.channels["#space"].bootstrapAt++
+			}
+			recordEvent(record{Command: "BATCH", Prefix: d.serverPrefix(), Params: []string{"-latest"}})
+			var completions []Event
+			for _, e := range *events {
+				if e.Kind == "history-latest" {
+					completions = append(completions, e)
+				}
+			}
+			if len(completions) != 1 || completions[0].Channel != "#space" || completions[0].ID == "" {
+				t.Fatalf("unexpected completion: %+v", completions)
+			}
+			got := completions[0]
+			if outcome != "complete" {
+				if got.Err == nil || len(got.Messages) != 0 {
+					t.Fatalf("abandoned replay published history evidence: %+v", got)
+				}
+				return
+			}
+			var ids []string
+			for _, row := range got.Messages {
+				ids = append(ids, row.ID)
+			}
+			if got.Err != nil || !reflect.DeepEqual(ids, []string{"51", "52", "53"}) {
+				t.Fatalf("batch IDs = %v, error = %v", ids, got.Err)
+			}
+		})
+	}
+}
+
 func TestChannelsGapAndKickPreserveUncertaintyWithoutAutojoin(t *testing.T) {
 	d, events, requests := channelDriverFixture(t)
 	d.requestHistory(HistoryRequest{ID: "page", Channel: "#build", Before: "anchor"}, false)

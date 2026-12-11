@@ -24,6 +24,7 @@ import (
 const (
 	lineTop      = -9
 	lineFilter   = -8 // and -7: a filtered transcript's scope rows, keyed ""
+	lineGap      = -6
 	lineBegin    = -5
 	lineDay      = -4
 	lineJoined   = -3
@@ -376,6 +377,9 @@ func (m *Model) transcript(width int) []transcriptRow {
 	for i := range m.messages {
 		msg := &m.messages[i]
 		key := messageKey(*msg)
+		if msg.breakBefore && i > 0 {
+			rows = append(rows, separator(m.widthMethod, key, lineGap, "history gap", width, spaceview.Style{FG: t.Faint}, t))
+		}
 		if !shown[i] {
 			rows = append(rows, m.presenceRows(key, len(m.body(msg, textWidth).lines), []run{deco("    ", spaceview.Style{})}, width)...)
 			continue

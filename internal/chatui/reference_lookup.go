@@ -248,7 +248,7 @@ func (m *Model) openPage(r *referenceLookup, msg WindowPageMsg) {
 	for i := range page {
 		page[i].Channel, page[i].Delivery = v.name, Confirmed
 	}
-	if rows, ok := mergeable(page, v.liveMessages()); ok {
+	if rows, ok := mergeable(page, v.liveList()); ok {
 		gone := m.closeWindow()
 		m.prependLive(rows)
 		m.carryRows(gone, m.messages)

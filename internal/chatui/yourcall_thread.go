@@ -79,7 +79,7 @@ func questionThread(v *channelView, q Message) (msgs []Message, hole bool) {
 		if v.win.swapped {
 			window = v.win.live.messages
 		}
-		if _, _, joined := liveJoin(window, v.liveMessages()); !joined {
+		if _, _, joined := liveJoin(window, v.liveList()); !joined {
 			hole = true
 		}
 	}
