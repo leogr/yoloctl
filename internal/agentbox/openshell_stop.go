@@ -24,7 +24,7 @@ func (a LiveApplier) StopRetiring(ctx context.Context, name string) (*NativeReti
 	if a.Client == nil {
 		return nil, errors.New("runtime stop requires a container client")
 	}
-	details, err := a.Client.Inspect(ctx, name)
+	details, err := a.Client.InspectStopTarget(ctx, name)
 	if err != nil {
 		return nil, err
 	}

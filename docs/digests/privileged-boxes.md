@@ -172,7 +172,7 @@ were not run. [28](#source-28)
 15. <a id="source-15"></a> [cmd/yoloctl/managed_applier.go](../../cmd/yoloctl/managed_applier.go#L65-L111) — launch guards before teardown and the shared recreate gate.
 16. <a id="source-16"></a> [internal/port/port.go](../../internal/port/port.go#L40-L48) — direct routing; teardown at L190-L223.
 17. <a id="source-17"></a> [cmd/yoloctl/privileged_operator.go](../../cmd/yoloctl/privileged_operator.go#L18-L241) — flag help, `guardPrivilegedLaunch`, `privilegedLaunchReason`, continuation, `authorizePrivilegedRestart`, create refusal, `savedDeclarationError` and `warnBoxAuthority`.
-18. <a id="source-18"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2418-L2424) — `startExistingAgentboxContainer` guard; explicit restart's start-leg context at L2709–L2714 and L2743–L2745.
+18. <a id="source-18"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2418-L2424) — `startExistingAgentboxContainer` guard; explicit restart's start-leg context at L2752–L2757 and L2784–L2788.
 19. <a id="source-19"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2066-L2083) — manifest-only notice and create/copy refusal; saved-declaration reports in `agentbox_reconcile.go` at L837 and L924.
 20. <a id="source-20"></a> [internal/boxendpoint/server_linux_test.go](../../internal/boxendpoint/server_linux_test.go#L1) — protocol tests.
 21. <a id="source-21"></a> [internal/session/holder_endpoint_linux_test.go](../../internal/session/holder_endpoint_linux_test.go#L1) — holder against the endpoint.

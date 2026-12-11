@@ -2607,6 +2607,15 @@ func stopAgentboxRuntimeRetiringParts(ctx context.Context, c *container.Client, 
 	if clearStopCheckFrom(ctx) != nil {
 		return nil, errors.New("the Clear recipe requires the selected holder's native runtime; inspect the box session before retrying")
 	}
+	if stopContainer && container.RequiresStopRun(ctx) {
+		// On the non-native route, closing a privileged holder or signalling
+		// workloads can end the main before the engine call. Dispatch the
+		// checked stop while the admitted run is still live.
+		if err := c.Stop(ctx, name); err != nil {
+			return nil, err
+		}
+		stopContainer = false
+	}
 	if err := lifecycleStopHolderUnit(ctx, c, name); err != nil {
 		cliWarn(logging.Box, "session holder cleanup for %s: %v", name, err)
 	}

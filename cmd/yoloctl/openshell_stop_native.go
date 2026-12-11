@@ -16,15 +16,18 @@ var lifecycleTryNativeStop = tryNativeAgentboxStop
 // handling, a second Stop or the generic orphan-netns reaper. The retirement
 // is returned only when the whole sequence, engine stop included, succeeded.
 func tryNativeAgentboxStop(ctx context.Context, c *container.Client, name string, stopContainer bool) (bool, *agentbox.NativeRetirement, error) {
-	if c == nil || !spaceenv.Native() {
+	if c == nil || !spaceenv.Native() && !container.RequiresStopRun(ctx) {
 		return false, nil, nil
 	}
-	details, err := c.Inspect(ctx, name)
+	details, err := c.InspectStopTarget(ctx, name)
 	if err != nil {
 		if isContainerGone(err) && clearStopCheckFrom(ctx) == nil {
 			return true, nil, nil // old path: a missing container has nothing to stop
 		}
 		return false, nil, err
+	}
+	if !spaceenv.Native() {
+		return false, nil, nil
 	}
 	native, err := agentbox.NativeRuntimeRoute(details)
 	if err != nil || !native {

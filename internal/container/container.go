@@ -285,7 +285,7 @@ const stopGraceSeconds = "30"
 // signal their confined children through sandbox.Stop. ctr tasks kill --all
 // cannot do that: modern runc ignores --all for SIGTERM and signals only PID 1.
 func (c *Client) Stop(ctx context.Context, name string) error {
-	id, err := c.ResolveContainerID(ctx, name)
+	id, err := c.resolveStopContainerID(ctx, name)
 	if err != nil {
 		return err
 	}

@@ -669,19 +669,22 @@ func stopChatEnrollmentRun(ctx context.Context, space string, cfg *agentbox.Conf
 		if err != nil {
 			return err
 		}
-		if details == nil || !details.Running || box.Container == nil || details.ID != box.Container.ID {
+		// Inventory may carry nerdctl's display ID. Keep the inspected full
+		// identity for the stop and its expected run.
+		if details == nil || !details.Running || box.Container == nil || container.ValidateContainerID(details.ID) != nil ||
+			(box.Container.ID != details.ID && box.Container.ID != shortID(details.ID)) {
 			return errors.New("box runtime changed before chat enrollment; check box status before retrying")
 		}
 		if err := guardPrivilegedLaunch(ctx, cfg, launchRecreate, details, nil); err != nil {
 			return err
 		}
-		container.ExpectedRunsFrom(ctx).ExpectIfUnset(cfg.Name, container.RunOf(details))
+		stop := container.WithRequiredStopRun(ctx, cfg.Name, container.RunOf(details), "enrollment teardown. Check box status before retrying")
 		lock, err := lockSessionBoxFn(space, cfg.Name)
 		if err != nil {
 			return err
 		}
 		defer lock.Release()
-		return stopAgentboxRuntime(ctx, client, space, cfg.Name, notice)
+		return stopAgentboxRuntime(stop, client, space, cfg.Name, notice)
 	}
 	return nil
 }

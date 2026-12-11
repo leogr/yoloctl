@@ -346,6 +346,11 @@ func (c nativeRuntimeStopChecks) verify(ctx context.Context, inactive bool) erro
 	if err != nil {
 		return err
 	}
+	if !inactive {
+		if err := container.CheckRequiredStopRun(ctx, details); err != nil {
+			return err
+		}
+	}
 	if err := validateNativeStopObservation(c.selected, current, details, inactive); err != nil {
 		return err
 	}
