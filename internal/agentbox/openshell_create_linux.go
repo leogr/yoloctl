@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentboximage"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/openshell"
 	"github.com/leogr/yoloctl/internal/operator"
 	"github.com/leogr/yoloctl/internal/sandbox"
@@ -384,7 +386,15 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 			return cleanup.step(reservation.RemoveAfterContainerRemoval)
 		},
 	}
-	return completeNativeContainerCreation(ctx, actions)
+	if err := completeNativeContainerCreation(ctx, actions); err != nil {
+		return err
+	}
+	if agentprofile.ModelAdapterFor(c.Agent) == agentprofile.ModelAgy {
+		modelcatalog.SeedAgyInstallation(ctx, modelcatalog.AgyInstall{
+			Box: c.Name, Declaration: c.ID, Container: id, Account: c.Account,
+		}, image.Models)
+	}
+	return nil
 }
 
 func readNativeCreatedContainer(ctx context.Context, wait func(context.Context, func(context.Context) error) error,

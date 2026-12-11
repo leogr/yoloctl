@@ -135,8 +135,8 @@ governs registry dial, TLS and response reads. [21](#source-21)
 5. <a id="source-5"></a> [internal/features/agentnpm.go](../../internal/features/agentnpm.go#L1-L138) — runtime feature name, `LookupRuntime`, `npmInstaller`, `recipe`, `agentNpmInstallDockerfile`, `agentNpmFinalPath`.
 6. <a id="source-6"></a> [internal/features/features.go](../../internal/features/features.go#L403-L471) — `renderDockerfile`.
 7. <a id="source-7"></a> [Rendering regressions](../../internal/features/agentnpm_test.go#L1-L152) — tool vs agent, first supplier, appended/pinned/duplicate, OpenCode check, names.
-8. <a id="source-8"></a> [cmd/yoloctl/autoupdate.go](../../cmd/yoloctl/autoupdate.go#L116-L193) — `agentMaintenanceExecArgs`, `npmInstallGlobalAtLatest`, `predatesAgentNpm`, `npmInstallGlobalAtLatestArgs`, `fetchInstalledNpmVersion`.
-9. <a id="source-9"></a> [Native install argv](../../cmd/yoloctl/agent_distribution.go#L116-L174) — `nativeInstallArgs` uses the shared exec builder.
+8. <a id="source-8"></a> [cmd/yoloctl/autoupdate.go](../../cmd/yoloctl/autoupdate.go#L124-L201) — `agentMaintenanceExecArgs`, `npmInstallGlobalAtLatest`, `predatesAgentNpm`, `npmInstallGlobalAtLatestArgs`, `fetchInstalledNpmVersion`.
+9. <a id="source-9"></a> [Native install argv](../../cmd/yoloctl/agent_distribution.go#L116-L195) — `nativeInstallArgs` uses the shared exec builder.
 10. <a id="source-10"></a> [Maintenance argv regression](../../cmd/yoloctl/autoupdate_test.go#L18-L70) — `TestNpmAgentMaintenanceUsesExplicitConfigPaths`, `TestNpmAgentMaintenanceEndsOptionsBeforeThePackage`.
 11. <a id="source-11"></a> [Target and failure regressions](../../cmd/yoloctl/container_target_test.go#L68-L215) — `TestMaintenanceExecsUseSystemPathAndExactlySelectedContainer`, `TestNpmMaintenanceFailureExplainsSystemPathAndAutoupdateOptOut`, `TestNpmMaintenanceOnABoxWithoutTheManagedFolderNamesRecreate`.
 12. <a id="source-12"></a> [Explicit update](../../cmd/yoloctl/agent.go#L138-L174) — selected ID, probe and same-version install.
@@ -152,7 +152,7 @@ governs registry dial, TLS and response reads. [21](#source-21)
 21. <a id="source-21"></a> [Prepared lookups](../../cmd/yoloctl/autoupdate_prepare.go#L50) — optional npm preparation and fallback.
 22. <a id="source-22"></a> [Status rows and shared latest budget](../../cmd/yoloctl/agent_status.go#L119).
 23. <a id="source-23"></a> [Registry transport](../../internal/callerhttp/transport.go#L1) — request ownership and cancellation; `agentRegistryTransport` in cmd/yoloctl/agent_distribution.go.
-24. <a id="source-24"></a> [Autoupdate skip](../../cmd/yoloctl/autoupdate.go#L27-L117) — soft lookup errors and caller cancellation.
+24. <a id="source-24"></a> [Autoupdate skip](../../cmd/yoloctl/autoupdate.go#L27-L125) — soft lookup errors and caller cancellation.
 25. <a id="source-25"></a> [Bulk and explicit selection](../../cmd/yoloctl/agent.go#L190-L242).
 26. <a id="source-26"></a> [Agent update regression](../../cmd/yoloctl/agent_update_test.go#L71) — stopped boxes, uncertain statuses, no-op, explicit target and failure paths.
 27. <a id="source-27"></a> [Affirmative stopped status](../../cmd/yoloctl/box_cache.go#L131-L149).
@@ -163,4 +163,4 @@ governs registry dial, TLS and response reads. [21](#source-21)
 32. <a id="source-32"></a> [Runtime Codex update](../../cmd/yoloctl/codex_catalog.go#L36-L180) — shared install sequence, invalidation, old-installation comparison and restore.
 33. <a id="source-33"></a> [Confined Codex capture](../../cmd/yoloctl/codex_catalog.go#L182-L243) — run gate, managed executable and catalog decoding.
 34. <a id="source-34"></a> [Installed catalog publication](../../internal/agentbox/codex_projection.go#L327-L345) — `PublishCodexUpdate`.
-35. <a id="source-35"></a> [Inspect without a declared model request](../../cmd/yoloctl/agentbox_inspect.go#L441-L455) — publishes actionable Codex runtime diagnostics even when no launch selection exists.
+35. <a id="source-35"></a> [Inspect without a declared model request](../../cmd/yoloctl/agentbox_inspect.go#L476-L493) — publishes actionable Codex runtime diagnostics even when no launch selection exists.

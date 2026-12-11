@@ -23,7 +23,7 @@ func TestAgyManagedLaunchAndState(t *testing.T) {
 		Name: "reviewer", Space: "default", Agent: "agy", Account: "personal",
 		Image: profile.Image, AgentExtraArgs: []string{"--model", "test-model"},
 	}
-	argv, _, err := resolveSessionArgv(cfg)
+	argv, _, err := resolveSessionArgv(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

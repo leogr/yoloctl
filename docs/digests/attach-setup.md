@@ -98,9 +98,9 @@ facts. [21](#source-21) [22](#source-22) [23](#source-23) [24](#source-24)
 
 ## Sources
 
-1. <a id="source-1"></a> [cmd/yoloctl/controller_internal.go](../../cmd/yoloctl/controller_internal.go#L104) — `controllerOperations["box.attach"]`.
+1. <a id="source-1"></a> [cmd/yoloctl/controller_internal.go](../../cmd/yoloctl/controller_internal.go#L105) — `controllerOperations["box.attach"]`.
 2. <a id="source-2"></a> [internal/controller/protocol.go](../../internal/controller/protocol.go#L239) — `Operation.OwnedSetup`; the `detached` frame (`Frame.Owned`).
-3. <a id="source-3"></a> [internal/controller/server.go](../../internal/controller/server.go#L319) — `ServeConn` execution context, input holding, signals, `setupDone`, gate and finalization.
+3. <a id="source-3"></a> [internal/controller/server.go](../../internal/controller/server.go#L325) — `ServeConn` execution context, input holding, signals, `setupDone`, gate and finalization.
 4. <a id="source-4"></a> [internal/controller/ownership.go](../../internal/controller/ownership.go#L1) — `setupOwner` (`detach`: `goneAtHandoff`), `clientOutput`, `clientSink`, `ErrClientDetached`, `ClientDetached`.
 5. <a id="source-5"></a> [internal/controller/effects.go](../../internal/controller/effects.go#L159) — acknowledged `WorkerCheckpoints.Release`, `serveWorkerCheckpoints`.
 6. <a id="source-6"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L57) — `releaseSpaceOperation`, wrapper gate order; operation_scope.go `beginOperationEffects` (L430).
@@ -111,15 +111,15 @@ facts. [21](#source-21) [22](#source-22) [23](#source-23) [24](#source-24)
 11. <a id="source-11"></a> [scripts/smoke/attach-interrupt.sh](../../scripts/smoke/attach-interrupt.sh#L1) — live kill and closed-pipe gate with receipt-traced phases; opt-in after-handoff stage.
 12. <a id="source-12"></a> [cmd/yoloctl/attach_signal_test.go](../../cmd/yoloctl/attach_signal_test.go#L1) — CLI-path signal regressions before and after handoff; `reportClientDetached`, `exitDetached` in `controller_client.go`/`main.go`.
 13. <a id="source-13"></a> [cmd/yoloctl/signals.go](../../cmd/yoloctl/signals.go#L20) — `commandSignalContext`: first signal forwarded, second cancels.
-14. <a id="source-14"></a> [Worker setup marker](../../cmd/yoloctl/controller_internal.go#L658-L663) — owned attach budget selection.
+14. <a id="source-14"></a> [Worker setup marker](../../cmd/yoloctl/controller_internal.go#L665-L670) — owned attach budget selection.
 15. <a id="source-15"></a> [Start inventory selector](../../internal/agentbox/openshell_start_inventory.go#L12-L24) — all-box inventory and caller context.
 16. <a id="source-16"></a> [Initial and repeated qualification](../../internal/agentbox/openshell_policy_restart_linux.go#L79-L120) — saved-policy qualification reused by `NativePreparedStart`.
 17. <a id="source-17"></a> [Generation start preflight](../../internal/agentbox/openshell_generation_start_linux.go#L160-L187) — independent read; `readServiceInventory` in vmservice inventory_bounded.go owns the two-minute capture.
-18. <a id="source-18"></a> [Missing container attach](../../cmd/yoloctl/session_client.go#L574-L584) — reconcile before session launch.
-19. <a id="source-19"></a> [Native create transaction wiring](../../internal/agentbox/openshell_create_linux.go#L143-L164) — checks before reservation.
-20. <a id="source-20"></a> [Native create forward qualification](../../internal/agentbox/openshell_create_linux.go#L529-L548) — owned inventory, retained and conflicting services.
+18. <a id="source-18"></a> [Missing container attach](../../cmd/yoloctl/session_client.go#L575-L585) — reconcile before session launch.
+19. <a id="source-19"></a> [Native create transaction wiring](../../internal/agentbox/openshell_create_linux.go#L145-L166) — checks before reservation.
+20. <a id="source-20"></a> [Native create forward qualification](../../internal/agentbox/openshell_create_linux.go#L539-L558) — owned inventory, retained and conflicting services.
 
 21. <a id="source-21"></a> [Lifecycle fact publication](../../cmd/yoloctl/space_operation.go#L218-L239) — worker role synchronization and release.
-22. <a id="source-22"></a> [Acknowledged handoff](../../internal/controller/server.go#L709-L748) — release of the originating admission before dispatch.
+22. <a id="source-22"></a> [Acknowledged handoff](../../internal/controller/server.go#L727-L767) — release of the originating admission before dispatch.
 23. <a id="source-23"></a> [Attach publication fixtures](../../cmd/yoloctl/attach_effects_test.go#L141-L170) — failed and successful role synchronization.
 24. <a id="source-24"></a> [Private release fixture](../../internal/controller/lifecycle_events_test.go#L57) — child admission with a viewer still open.

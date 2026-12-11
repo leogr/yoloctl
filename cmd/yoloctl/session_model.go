@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"slices"
 	"strings"
 
@@ -15,7 +16,7 @@ import (
 // selectManagedModel applies a box's request only to a new conversation.
 // argv is already assembled for the actual target, before launch environment
 // wrapping. Native configuration and raw options take precedence as a pair.
-func selectManagedModel(cfg *agentbox.Config, profile *agentprofile.Profile, kind string, argv []string) ([]string, *session.ModelSelection) {
+func selectManagedModel(ctx context.Context, cfg *agentbox.Config, profile *agentprofile.Profile, kind string, argv []string) ([]string, *session.ModelSelection) {
 	if cfg.Model == "" && cfg.Effort == "" {
 		return argv, nil
 	}
@@ -39,22 +40,44 @@ func selectManagedModel(cfg *agentbox.Config, profile *agentprofile.Profile, kin
 		// The separate projection receipt and agent reports describe them.
 		return argv, nil
 	}
+	if adapter == agentprofile.ModelAgy {
+		catalog, version := agyLaunchCatalog(ctx)
+		selection.Source, selection.Version = "agy shipped catalog", version
+		if len(catalog) != 0 {
+			selection.Source = "agy account catalog"
+		}
+		model, available := catalog.ResolveAgyModel(cfg.Model)
+		if !available {
+			selection.Reason = agyMissingFamilyReason(cfg.Model)
+			return argv, selection
+		}
+		selection.Model, selection.Effort = model, cfg.Effort
+		if selection.Effort != "" && modelcatalog.AgyModelHasEffort(selection.Model) {
+			selection.Effort = ""
+			selection.Reason = "the selected agy model already includes its effort"
+		}
+		return modelFlagArguments(argv, selection), selection
+	}
 	if adapter != agentprofile.ModelClaude {
 		selection.Reason = "structured model selection is unavailable for this adapter; using native defaults"
 		return argv, selection
 	}
 	selection.Model, selection.Effort = cfg.Model, cfg.Effort
 	selection.Source = "claude argv"
+	return modelFlagArguments(argv, selection), selection
+}
+
+func modelFlagArguments(argv []string, selection *session.ModelSelection) []string {
 	var flags []string
-	if cfg.Model != "" {
-		flags = append(flags, "--model", cfg.Model)
+	if selection.Model != "" {
+		flags = append(flags, "--model", selection.Model)
 	}
-	if cfg.Effort != "" {
-		flags = append(flags, "--effort", cfg.Effort)
+	if selection.Effort != "" {
+		flags = append(flags, "--effort", selection.Effort)
 	}
 	// Inserting at the command keeps positional prompt operands and the
 	// delimiter in their original order.
-	return slices.Insert(argv, 1, flags...), selection
+	return slices.Insert(argv, 1, flags...)
 }
 
 func rawModelOption(agent string, args []string) string {

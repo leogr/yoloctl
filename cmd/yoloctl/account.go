@@ -18,9 +18,11 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentplan"
 	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/manifestio"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -632,6 +634,14 @@ func runAccountDestroy(cmd *cobra.Command, space, name string, force, yes bool) 
 	}
 	if _, err := accountStateOperation(cmd.Context(), space, accountstate.Request{Action: "remove", Account: name}); err != nil {
 		return fmt.Errorf("remove account state (manifest kept): %w", err)
+	}
+
+	if state, _ := cmd.Context().Value(warmKey{}).(*imageWarmState); state != nil && state.call != nil {
+		if _, err := state.call(cmd.Context(), controller.ImageRequest{
+			Action: "agy-forget-account", Agy: &modelcatalog.AgyInstall{Account: name},
+		}); err != nil {
+			return fmt.Errorf("retire the account's agy model tables (manifest kept): %w", err)
+		}
 	}
 
 	if err := c.Delete(); err != nil {

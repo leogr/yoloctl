@@ -84,11 +84,11 @@ and completion offers running spaces. [10](#source-10)
 ## Sources
 
 1. <a id="source-1"></a> [Command and stream loop](../../cmd/yoloctl/activity.go#L28-L179) — `selectActivityTarget`, `newActivityCmd`, `streamActivity`, `activityLines`; `operatorTarget` (L74), `hostTarget` (L93) in cmd/yoloctl/controller_client.go; `guardOperatorCommands` in cmd/yoloctl/controller_mounts.go. Tests in cmd/yoloctl/activity_test.go.
-2. <a id="source-2"></a> [Watch frames](../../internal/controller/receipt_watch.go#L15-L102) — `ReceiptWatchFrame`, `receiptList`, `watchFrame`, `watchReceipts`; dispatch in internal/controller/server.go `ServeConn` (L462).
+2. <a id="source-2"></a> [Watch frames](../../internal/controller/receipt_watch.go#L15-L102) — `ReceiptWatchFrame`, `receiptList`, `watchFrame`, `watchReceipts`; dispatch in internal/controller/server.go `ServeConn` (L468).
 3. <a id="source-3"></a> [Watch tests](../../internal/controller/receipt_watch_test.go#L163) — blocked write, idle client and drain, operator access, history availability.
 4. <a id="source-4"></a> [Change signal](../../internal/controller/live_receipts.go#L79) — `persistExecution`, `saveImageJob` (L222), `publishHistorical` (L249), `noteNativeStorageFailure` (L388); `receiptsChanged`, `notifyReceipts` in internal/controller/holds.go.
 5. <a id="source-5"></a> [Storage and maintenance signals](../../internal/controller/recovery_scheduler.go#L234) — `repairStorage`; `Drain` (L145) and `reopenLocked` (L234) in internal/controller/server.go.
-6. <a id="source-6"></a> [Handshake check](../../internal/controller/server.go#L304) — `Server.check` and the request space check in `ServeConn` (L377).
+6. <a id="source-6"></a> [Handshake check](../../internal/controller/server.go#L310) — `Server.check` and the request space check in `ServeConn` (L383).
 7. <a id="source-7"></a> [Recorded target](../../internal/controller/receipt_target.go#L7-L27) — `boxTargetMethods`, `RequestTarget`; `beginExecution` in internal/controller/live_receipts.go (L42).
 8. <a id="source-8"></a> [Strict receipt decoding](../../internal/controller/receipts.go#L22) — `Receipt`, `Receipts.Read` (L62), `Receipts.List` (L310).
 9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L331) — `state`, `stepsAt` (L388), `clock`, `wrapped`, `on` (L275), `visible` (L119), `selectedIndex`, `record`, `layout` (L529), `View` (L614), `noteRows`. Rendered regressions in internal/activityui/layout_theme_test.go.

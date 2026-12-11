@@ -80,6 +80,14 @@ func updateAgentInRun(ctx context.Context, c *container.Client, agentboxName str
 		return nil
 	}
 	if installed == latest {
+		target := verifiedAgyInstall(ctx, c, agentboxName, profile, expected)
+		if target.Box != "" {
+			current, _ := callAgySelection(ctx, "agy-selection", target, nil)
+			if current.Agy == nil || current.Agy.Version != installed {
+				target.Version = installed
+				_, _ = callAgySelection(ctx, "agy-install", target, nil)
+			}
+		}
 		// Already at latest. Quiet — host claude doesn't announce
 		// "already up to date" either.
 		return nil

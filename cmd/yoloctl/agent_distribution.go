@@ -158,7 +158,28 @@ func installAgentLatest(ctx context.Context, c *container.Client, target, name s
 		return fmt.Errorf("%w. Run yoloctl box recreate %s --space %s to update this box's program set. Recreation removes files stored only in the container",
 			errNativeInstallerAbsent, name, c.Env())
 	}
-	return c.Shell(ctx, nativeInstallArgs(id, r)...)
+	agy := verifiedAgyInstall(ctx, c, name, p, details)
+	if agy.Box != "" {
+		if _, err := callAgySelection(ctx, "agy-install", agy, nil); err != nil {
+			return fmt.Errorf("mark the agy installation before update: %w", err)
+		}
+	}
+	if err := c.Shell(ctx, nativeInstallArgs(id, r)...); err != nil {
+		return err
+	}
+	if agy.Box != "" {
+		version, err := fetchInstalledVersionFile(ctx, c, id, r.MetadataPath())
+		if err == nil {
+			agy.Version = version
+			var run *container.Run
+			if details.Running {
+				observed := container.RunOf(details)
+				run = &observed
+			}
+			_, _ = callAgySelection(ctx, "agy-install", agy, run)
+		}
+	}
+	return nil
 }
 
 var inspectNativeInstaller = agentbox.NativeReleaseInstallerReady

@@ -113,12 +113,12 @@ refuses the stop (`persistExecution`, `deferExecution` in live_receipts.go). [14
 7. <a id="source-7"></a> [internal/agentbox/openshell_stop_endpoint_linux_test.go](../../internal/agentbox/openshell_stop_endpoint_linux_test.go#L52) — endpoint kept unless every check holds.
 8. <a id="source-8"></a> [cmd/yoloctl/agentbox_start_test.go](../../cmd/yoloctl/agentbox_start_test.go#L29) — `TestBoxStartAndRestartPreserveExistingContainer`: start rollback, restart unchanged.
 9. <a id="source-9"></a> [internal/controller/receipts.go](../../internal/controller/receipts.go#L79-L185) — `interrupt`, `terminal`.
-10. <a id="source-10"></a> [internal/controller/server.go](../../internal/controller/server.go#L1076-L1083) — finalization exit state; interruption text in observation.go; `explainOutcome` in holds.go.
+10. <a id="source-10"></a> [internal/controller/server.go](../../internal/controller/server.go#L1132-L1139) — finalization exit state; interruption text in observation.go; `explainOutcome` in holds.go.
 11. <a id="source-11"></a> [internal/controller/interrupted_test.go](../../internal/controller/interrupted_test.go#L13) — classification, holds and reservations.
 12. <a id="source-12"></a> [internal/agentbox/openshell_stop_result_test.go](../../internal/agentbox/openshell_stop_result_test.go#L65) — replacement never targeted; `openshell_stop_result_linux_test.go` storage failure and transaction accounting.
 13. <a id="source-13"></a> [internal/container/engine_calls.go](../../internal/container/engine_calls.go#L1-L87) — `EngineCalls`, marked in `Client.Start`, `createOrRun`, `Stop`, `StopContainerID`.
 14. <a id="source-14"></a> [cmd/yoloctl/box_stop_beside.go](../../cmd/yoloctl/box_stop_beside.go#L1) — `stopBoxBeside`, `stopTargetBeside`; wired in `registerSpaceOperations`.
-15. <a id="source-15"></a> [internal/controller/server.go](../../internal/controller/server.go#L257) — `Operation.Beside` in admission and the effect gate; `holds.unresolvedOnly`.
+15. <a id="source-15"></a> [internal/controller/server.go](../../internal/controller/server.go#L263) — `Operation.Beside` in admission and the effect gate; `holds.unresolvedOnly`.
 16. <a id="source-16"></a> [cmd/yoloctl/box_stop_beside_test.go](../../cmd/yoloctl/box_stop_beside_test.go#L1) — results, wrapper; controller `beside_test.go`.
 17. <a id="source-17"></a> [Failed-start result](../../internal/agentbox/openshell_generation_start_transaction_linux.go#L75-L96) — the original failure and lost cleanup reply retain their causes.
 18. <a id="source-18"></a> [Retirement worker wait](../../internal/openshell/namespace_retire_linux.go#L392-L413) — `runNativeRetirementChild`: the worker owns its deadline through its exit or reply.

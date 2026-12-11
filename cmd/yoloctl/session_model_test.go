@@ -13,6 +13,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/boxtemplate"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/spf13/cobra"
 )
@@ -36,7 +37,7 @@ func TestManagedModelClaudeLaunch(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &agentbox.Config{Agent: "claude", Model: tc.requested, Effort: "medium", AgentExtraArgs: tc.extra}
 			argv := append([]string{"claude", "--dangerously-skip-permissions"}, tc.extra...)
-			got, selection := selectManagedModel(cfg, profile, tc.kind, argv)
+			got, selection := selectManagedModel(t.Context(), cfg, profile, tc.kind, argv)
 			want := append([]string{"claude"}, tc.flags...)
 			want = append(want, argv[1:]...)
 			if !slices.Equal(got, want) {
@@ -198,5 +199,51 @@ func TestManagedModelInspectKeepsRequestLaunchAndObservationSeparate(t *testing.
 	box.Session.ModelSelection = nil
 	if result := buildInspectModelResolution(box); result.Launch != nil {
 		t.Fatalf("inspect treated the request as an accepted launch: %+v", result)
+	}
+}
+
+func TestManagedModelAgyLaunch(t *testing.T) {
+	profile, err := agentprofile.Lookup("agy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, kind, requested, effort, reason string
+		extra, flags                          []string
+		models                                modelcatalog.AgyCatalog
+		lookups                               int
+	}{
+		{name: "before login", requested: "neon", effort: "xhigh", flags: []string{"--model", "gemini-4-neon", "--effort", "xhigh"}, lookups: 1},
+		{name: "template pair", requested: "hydrogen", effort: "high", flags: []string{"--model", "gemini-4-hydrogen", "--effort", "high"}, lookups: 1},
+		{name: "account version", requested: "neon", effort: "xhigh", models: modelcatalog.AgyCatalog{"gemini-5-neon"}, flags: []string{"--model", "gemini-5-neon", "--effort", "xhigh"}, lookups: 1},
+		{name: "missing known family", requested: "hydrogen", effort: "high", models: modelcatalog.AgyCatalog{"gemini-5-neon"}, reason: "no model for family \"hydrogen\"", lookups: 1},
+		{name: "literal missing from account", requested: "gemini-4-hydrogen", effort: "high", models: modelcatalog.AgyCatalog{"gemini-5-neon"}, flags: []string{"--model", "gemini-4-hydrogen", "--effort", "high"}, lookups: 1},
+		{name: "literal with effort", requested: "gemini-4-neon-high", effort: "xhigh", reason: "already includes its effort", flags: []string{"--model", "gemini-4-neon-high"}, lookups: 1},
+		{name: "raw pair override", requested: "hydrogen", effort: "high", extra: []string{"--effort=low"}, reason: "overrides the requested model and effort"},
+		{name: "managed resume", requested: "neon", effort: "xhigh", kind: agentsession.KindResume, reason: "resuming with"},
+		{name: "native resume", requested: "neon", effort: "xhigh", extra: []string{"--conversation=saved"}, reason: "resuming with"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls int
+			ctx := context.WithValue(t.Context(), agyLaunchCatalogKey{}, agyCatalogLookup(func() (modelcatalog.AgyCatalog, string) {
+				calls++
+				return tc.models, "1.5.25"
+			}))
+			extra := append(slices.Clone(tc.extra), "--", "literal prompt")
+			cfg := &agentbox.Config{Agent: "agy", Model: tc.requested, Effort: tc.effort, AgentExtraArgs: extra}
+			argv := append([]string{"agy", "--sandbox=false"}, extra...)
+			got, selection := selectManagedModel(ctx, cfg, profile, tc.kind, argv)
+			want := append([]string{"agy"}, tc.flags...)
+			want = append(want, argv[1:]...)
+			if !slices.Equal(got, want) || calls != tc.lookups {
+				t.Fatalf("argv = %q with %d catalog lookups, want %q with %d", got, calls, want, tc.lookups)
+			}
+			if selection == nil || !strings.Contains(selection.Reason, tc.reason) {
+				t.Fatalf("selection = %+v, want reason containing %q", selection, tc.reason)
+			}
+			if tc.lookups != 0 && selection.Version != "1.5.25" {
+				t.Fatalf("launch did not preserve the selected installed version: %+v", selection)
+			}
+		})
 	}
 }

@@ -28,6 +28,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/logging"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/operator"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
@@ -548,6 +549,8 @@ func serveController(ctx context.Context) (result error) {
 	defer stopStorageGC()
 	stopCodexObserve := startControllerCodexObserve(ctx, server)
 	defer stopCodexObserve()
+	stopAgyCapture := startControllerAgyCapture(ctx, server, meta)
+	defer stopAgyCapture()
 	operatorDone := make(chan error, 1)
 	go func() { operatorDone <- serveOperatorEndpoints(ctx, server); cancel() }()
 	defer func() {
@@ -652,6 +655,10 @@ func runControllerWorker(ctx context.Context) error {
 			DiskID: spaceenv.Current().DiskID, Record: checkpoints.RecordLifecycle,
 		})
 	}
+	ctx = modelcatalog.WithAgyPublisher(ctx, func(ctx context.Context, target modelcatalog.AgyInstall) error {
+		_, err := checkpoints.Image(ctx, controller.ImageRequest{Action: "agy-install", Agy: &target})
+		return err
+	})
 	state := &imageWarmState{call: checkpoints.Image, entries: map[string]warmImage{}, enabled: warmingPath(strings.ReplaceAll(work.Request.Method, ".", " ")) || work.Request.Method == "box.edit.apply" || strings.HasPrefix(work.Request.Method, "chat.")}
 	state.imagesEnabled = work.Request.Method != "box.restart"
 	state.probeEnabled = npmProbeMethod(work.Request.Method) && (len(work.Request.Flags["no-autoupdate"]) == 0 || work.Request.Flags["no-autoupdate"][0] != "true")

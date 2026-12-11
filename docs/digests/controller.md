@@ -168,7 +168,7 @@ this test seam does not change server authorization. [19](#source-19)
 ## Sources
 
 1. <a id="source-1"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L30) — newClientRootCmd.
-2. <a id="source-2"></a> [cmd/yoloctl/controller_internal.go](../../cmd/yoloctl/controller_internal.go#L45) — controllerOperations, runControllerWorker, controllerCommandArgs.
+2. <a id="source-2"></a> [cmd/yoloctl/controller_internal.go](../../cmd/yoloctl/controller_internal.go#L46) — controllerOperations, runControllerWorker, controllerCommandArgs.
 3. <a id="source-3"></a> [internal/controller/runtime.go](../../internal/controller/runtime.go#L18) — `LoadRuntime`, `VerifyRuntimeStorage`, `PrepareRuntimeForLifecycle`, `PrivateDir`.
 4. <a id="source-4"></a> [internal/spaceconfig/bootstrap.go](../../internal/spaceconfig/bootstrap.go#L25) — Bootstrap, Settings.
 5. <a id="source-5"></a> [internal/manifestio/io.go](../../internal/manifestio/io.go#L26) — Read, Write, Remove.
@@ -178,7 +178,7 @@ this test seam does not change server authorization. [19](#source-19)
 9. <a id="source-9"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L23) — native mutation guard and fast attach.
 10. <a id="source-10"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L179-L271) — revision checks and editor apply.
 11. <a id="source-11"></a> [internal/controller/catalogs.go](../../internal/controller/catalogs.go#L16) — CatalogSnapshot.
-12. <a id="source-12"></a> [internal/controller/server.go](../../internal/controller/server.go#L152) — Drain, admission, recovery refusal, receipts and stream dispatch.
+12. <a id="source-12"></a> [internal/controller/server.go](../../internal/controller/server.go#L158) — Drain, admission, recovery refusal, receipts and stream dispatch.
 13. <a id="source-13"></a> [internal/controller/receipts.go](../../internal/controller/receipts.go#L102) — authorizedCommand, interrupt, Recover, Begin, retention.
 14. <a id="source-14"></a> [internal/controller/protocol_test.go](../../internal/controller/protocol_test.go#L21) — recovery, framing, stream, drain and publication regressions; `drain_caller_test.go` a drain its caller ends.
 15. <a id="source-15"></a> [internal/controller/worker_test.go](../../internal/controller/worker_test.go#L114) — worker byte streams, PTY and cancellation regressions.
@@ -220,6 +220,6 @@ this test seam does not change server authorization. [19](#source-19)
 41. <a id="source-41"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L408) — `callControllerTerminal`.
 42. <a id="source-42"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L120-L139) — `checkControllerSpace`.
 43. <a id="source-43"></a> [Worker drain](../../internal/controller/worker.go#L381-L458) — `drainUntil`, checkpoint and output joins after the group kill, own output pipes (L196), `drainSource` (L493), `pollableDup` (L556).
-44. <a id="source-44"></a> [Opening exchange](../../internal/controller/server.go#L335-L363) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L988–L994), the cancellation before exit in finalization (L1048–L1053), the exit frame write (L1098).
+44. <a id="source-44"></a> [Opening exchange](../../internal/controller/server.go#L341-L369) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L1044–L1050), the cancellation before exit in finalization (L1104–L1109), the exit frame write (L1154).
 45. <a id="source-45"></a> [Fail-safe](../../internal/controller/failsafe.go#L9) — `controllerFailSafe`.
 46. <a id="source-46"></a> [Stopped-space diagnostic](../../cmd/yoloctl/view_space_status.go#L15) — preflight wording, pinned lookup and error wrapping.

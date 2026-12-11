@@ -55,7 +55,7 @@ afterwards. An unproved cleanup or in-sync reconcile records nothing.
 
 1. <a id="source-1"></a> [space_operation.go](../../cmd/yoloctl/space_operation.go#L47) — `spaceOperationHeld`, `attachFastPathEligible`; witness at L285-L288.
 2. <a id="source-2"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L59) — `sessionTrackingFor`, `beginTrackedSession`.
-3. <a id="source-3"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L342-L544) — `ensureAgentSession`.
+3. <a id="source-3"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L343-L545) — `ensureAgentSession`.
 4. <a id="source-4"></a> [launch.go](../../internal/agentsession/launch.go#L107) — `Allocate`, `Dispatch`, `Bind`, `CloseExit`, `SettleResume`, `Close`, `SandboxReplaced`, `Uncertain`.
 5. <a id="source-5"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L288) — `launch`, `settle`.
 6. <a id="source-6"></a> [tombstone.go](../../internal/session/tombstone.go#L13-L74) — `LaunchToken`, `ValidLaunchToken`; holder writes at holder.go L286, L449.

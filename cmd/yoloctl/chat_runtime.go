@@ -864,7 +864,11 @@ func runManagedChatExec(ctx context.Context, cfg *agentbox.Config, argv []string
 	if !spaceenv.Native() {
 		return errors.New("managed chat requires the native controller")
 	}
-	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", sandbox.SocketHostPath(cfg.Name))
+	return runNativeBoxExec(ctx, cfg.Name, argv, in, out, notice)
+}
+
+func runNativeBoxExec(ctx context.Context, box string, argv []string, in *os.File, out, notice io.Writer) error {
+	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", sandbox.SocketHostPath(box))
 	if err != nil {
 		return err
 	}

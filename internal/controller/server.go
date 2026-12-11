@@ -13,7 +13,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/termio"
 )
 
@@ -78,6 +80,10 @@ type Server struct {
 	PIDAnchor  WorkerPIDAnchor
 	lockHolder *lockAdvisory
 	Images     *ImageJobs
+	// Agy is optional controller-owned model selection state. CaptureAgy is
+	// a background listing on the exact container of a completed update.
+	Agy        *modelcatalog.AgyState
+	CaptureAgy func(modelcatalog.AgyInstall, container.Run)
 	Lifecycle  *LifecycleScheduler
 	Hello      Hello
 	Operations map[string]Operation
@@ -517,9 +523,21 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 		return
 	}
 	lifecycle := s.lifecycleFacts(req.ID)
+	type agyCapture struct {
+		install modelcatalog.AgyInstall
+		run     container.Run
+	}
+	var captures []agyCapture
+	releaseAgyCaptures := func() {
+		for _, capture := range captures {
+			s.CaptureAgy(capture.install, capture.run)
+		}
+		captures = nil
+	}
 	defer func() {
 		release()
 		lifecycle.release()
+		releaseAgyCaptures()
 	}()
 	switch req.Method {
 	case ExecAttachMethod, ExecListMethod, execMirrorMethod:
@@ -738,6 +756,7 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 		release()
 		if err == nil {
 			lifecycle.release()
+			releaseAgyCaptures()
 			if !attached {
 				err = ErrClientDetached
 			}
@@ -852,6 +871,43 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 	var imageInterrupted *ImageInterrupted
 	var imagePublicationError error
 	imageCall := func(ctx context.Context, r ImageRequest) (ImageReply, error) {
+		if r.Agy != nil {
+			if s.Agy == nil {
+				return ImageReply{}, nil
+			}
+			target := *r.Agy
+			switch r.Action {
+			case "agy-selection":
+				installed, models := s.Agy.Selection(target)
+				return ImageReply{Agy: &installed, AgyCatalog: models}, nil
+			case "agy-forget-account":
+				if req.Method != "account.destroy" || !operation.Mutates {
+					return ImageReply{}, errors.New("retiring agy catalogs requires account destroy")
+				}
+				if err := layout.ValidateName("account", target.Account); err != nil {
+					return ImageReply{}, err
+				}
+				return ImageReply{}, s.Agy.ForgetAccount(target.Account)
+			case "agy-install":
+				if !operation.Mutates {
+					return ImageReply{}, errors.New("agy installation requires a mutation")
+				}
+				if err := layout.ValidateName("box", target.Box); err != nil {
+					return ImageReply{}, err
+				}
+				installed, err := s.Agy.Install(target)
+				if err != nil {
+					return ImageReply{}, err
+				}
+				if run := r.AgyRun; s.CaptureAgy != nil && installed.Version != "" &&
+					run != nil && run.ID == installed.Container && run.StartedAt != "" {
+					captures = append(captures, agyCapture{install: installed, run: *run})
+				}
+				return ImageReply{Agy: &installed}, nil
+			default:
+				return ImageReply{}, errors.New("unknown agy model selection action")
+			}
+		}
 		if s.Images == nil {
 			return ImageReply{}, errors.New("controller image jobs unavailable")
 		}

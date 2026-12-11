@@ -59,12 +59,12 @@ nothing. [6](#source-6) [7](#source-7) [8](#source-8) [9](#source-9)
 6. <a id="source-6"></a> [Copy notice](../../cmd/yoloctl/agentbox_copy_chat.go#L18-L112) — `copySourceDocument`, `decodeCopySource`, `sourceChatEnrollment`, `chatEnrollmentOf`, `copySourceChatFor`, `copyChatNotice`.
 7. <a id="source-7"></a> [Copy command](../../cmd/yoloctl/agentbox_copy.go#L181) — the notice after success, before attach.
 8. <a id="source-8"></a> [Cross-space source](../../cmd/yoloctl/controller_documents.go#L129) — sent by the source controller.
-9. <a id="source-9"></a> [Cross-space receipt](../../cmd/yoloctl/controller_internal.go#L905-L916) — the destination decodes the document with `decodeCopySource`.
+9. <a id="source-9"></a> [Cross-space receipt](../../cmd/yoloctl/controller_internal.go#L912-L923) — the destination decodes the document with `decodeCopySource`.
 10. <a id="source-10"></a> [Server status marking](../../cmd/yoloctl/chat_participation.go#L316-L363) — `requireChatParticipationServer` marks a failed status request; `serverControlRemedy` adds `chat ensure`.
 11. <a id="source-11"></a> [Start regressions](../../cmd/yoloctl/chat_participation_test.go#L167-L290).
 12. <a id="source-12"></a> [Copy regression](../../cmd/yoloctl/agentbox_copy_chat_test.go#L14).
 13. <a id="source-13"></a> [Managed reconcile tail](../../cmd/yoloctl/agentbox_reconcile.go#L985-L994) — `settleManagedReconcile`.
 14. <a id="source-14"></a> [Verified client paths](../../internal/agentbox/chat.go#L338) — `ChatClientPaths`.
-15. <a id="source-15"></a> [Attach and use startup](../../cmd/yoloctl/session_client.go#L572-L624) — fresh container branches call connect before holder launch; the living holder returns at L352–L359.
+15. <a id="source-15"></a> [Attach and use startup](../../cmd/yoloctl/session_client.go#L573-L625) — fresh container branches call connect before holder launch; the living holder returns at L353–L360.
 16. <a id="source-16"></a> [Attach order fixture](../../cmd/yoloctl/agentbox_start_test.go#L199) — `TestAttachConnectsChatBeforeFreshHolder` checks stopped, holder-only and repeated-attach paths.
 17. <a id="source-17"></a> [Recreate connect](../../cmd/yoloctl/agentbox.go#L3004-L3024) — connect after replacement while still inside the managed operation.

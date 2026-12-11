@@ -217,7 +217,7 @@ func TestImportRemapsGrantsAndCreatesIndependentIdentity(t *testing.T) {
 	if !slices.Equal(restored.Features, opts.Features) || !slices.Equal(restored.SessionCommand, opts.SessionCommand) {
 		t.Fatalf("cross-backend import lost AIRC features or literal session argv: %+v", restored)
 	}
-	argv, _, err := resolveSessionArgv(restored)
+	argv, _, err := resolveSessionArgv(t.Context(), restored)
 	if err != nil || !slices.Equal(argv, opts.SessionCommand) {
 		t.Fatalf("restored AIRC session would launch %q: %v", argv, err)
 	}

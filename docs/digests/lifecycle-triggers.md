@@ -36,6 +36,6 @@ existing space without the share, stop it and start it with
 2. <a id="source-2"></a> [Catalog and save-time action validation](../../cmd/yoloctl/triggers.go#L62).
 3. <a id="source-3"></a> [Template overrides](../../cmd/yoloctl/box_template.go#L214).
 4. <a id="source-4"></a> [Declaration-only set](../../cmd/yoloctl/agentbox_reconcile.go#L727-L746).
-5. <a id="source-5"></a> [Box inspect manifest](../../cmd/yoloctl/agentbox_inspect.go#L566-L572).
+5. <a id="source-5"></a> [Box inspect manifest](../../cmd/yoloctl/agentbox_inspect.go#L604-L610).
 6. <a id="source-6"></a> [Declaration identity](../../internal/agentbox/identity.go#L25).
 7. <a id="source-7"></a> [Recipe and screen snapshots](../../internal/recipe/snapshot.go#L29).

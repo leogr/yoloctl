@@ -72,7 +72,7 @@ the controller. [26](#source-26)
 3. <a id="source-3"></a> [Show and inspect](../../cmd/yoloctl/agentbox.go#L452-L468).
 4. <a id="source-4"></a> [Relative and guest layout](../../internal/layout/boxdata.go#L1-L29).
 5. <a id="source-5"></a> [Disk proof, bind construction and lifecycle checks](../../internal/agentbox/data_mounts.go#L102-L294).
-6. <a id="source-6"></a> [Ordinary creation](../../internal/agentbox/openshell_create_linux.go#L57-L77).
+6. <a id="source-6"></a> [Ordinary creation](../../internal/agentbox/openshell_create_linux.go#L59-L79).
 7. <a id="source-7"></a> [Read and write policy](../../internal/agentbox/compose.go#L45-L80).
 8. <a id="source-8"></a> [Observed mounts and drift](../../internal/agentbox/diff.go#L369-L388).
 9. <a id="source-9"></a> [Copy carries declarations](../../cmd/yoloctl/agentbox_copy.go#L310-L338).
@@ -83,7 +83,7 @@ the controller. [26](#source-26)
 14. <a id="source-14"></a> [Folder and mode validation](../../internal/boxdata/declaration.go#L17-L32).
 15. <a id="source-15"></a> [Show JSON](../../cmd/yoloctl/agentbox.go#L664-L713).
 16. <a id="source-16"></a> [Owned storage](../../internal/boxdata/storage.go#L21-L215).
-17. <a id="source-17"></a> [Generic creation](../../internal/agentbox/live.go#L381-L417).
+17. <a id="source-17"></a> [Generic creation](../../internal/agentbox/live.go#L383-L419).
 18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2454-L2466).
 19. <a id="source-19"></a> [Native box data in space archives](../../internal/spacearchive/box_data.go#L24-L71).
 20. <a id="source-20"></a> [Codex mount compatibility and paths](../../internal/agentbox/codex_projection.go#L28-L50).
@@ -91,5 +91,5 @@ the controller. [26](#source-26)
 22. <a id="source-22"></a> [Settings save and stale projection retirement](../../internal/agentbox/codex_projection.go#L282-L302).
 23. <a id="source-23"></a> [Native projection file ownership](../../internal/agentbox/codex_projection.go#L125-L178) — declaration identity and digests for complete generated files.
 24. <a id="source-24"></a> [Source ownership for archive](../../internal/agentbox/codex_projection.go#L98-L111) — checks the source declaration and the retained file before omission.
-25. <a id="source-25"></a> [Inspect manifest JSON](../../cmd/yoloctl/agentbox_inspect.go#L566-L572).
+25. <a id="source-25"></a> [Inspect manifest JSON](../../cmd/yoloctl/agentbox_inspect.go#L604-L610).
 26. <a id="source-26"></a> [Native projection regression](../../internal/agentbox/data_mounts_test.go#L96-L111) — legacy resolution keeps only explicit leaves.

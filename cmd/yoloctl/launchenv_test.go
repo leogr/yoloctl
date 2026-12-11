@@ -112,7 +112,7 @@ func TestResolveSessionArgv_AppendsAgentExtraArgs(t *testing.T) {
 		Agent:          "claude",
 		AgentExtraArgs: []string{"--model", "opus"},
 	}
-	got, _, err := resolveSessionArgv(cfg)
+	got, _, err := resolveSessionArgv(t.Context(), cfg)
 	if err != nil {
 		t.Fatalf("resolveSessionArgv: %v", err)
 	}

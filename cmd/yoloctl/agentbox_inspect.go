@@ -132,6 +132,41 @@ type inspectModelResolution struct {
 	Image           *modelcatalog.ImageSelection `json:"image,omitempty"`
 	ImageReason     string                       `json:"image_reason,omitempty"`
 	CodexDefaults   *inspectCodexDefaults        `json:"codex_defaults,omitempty"`
+	AgyCatalog      *inspectAgyCatalog           `json:"agy_catalog,omitempty"`
+}
+
+type inspectAgyCatalog struct {
+	Version string `json:"version,omitempty"`
+	Source  string `json:"source"`
+	Remedy  string `json:"remedy,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+}
+
+func inspectAgySelection(ctx context.Context, b boxstate.Box, rt *inspectRuntime) *inspectAgyCatalog {
+	if b.Runtime != boxstate.RuntimeMissing && (rt == nil || rt.containerID == "") {
+		// The runtime section already reports the failed inspection.
+		return nil
+	}
+	var install modelcatalog.AgyInstall
+	var catalog modelcatalog.AgyCatalog
+	if rt != nil {
+		install, catalog = readAgySelection(ctx, b.Config, rt.containerID)
+	}
+	out := &inspectAgyCatalog{Version: install.Version, Source: "account catalog"}
+	if _, available := catalog.ResolveAgyModel(b.Config.Model); !available {
+		out.Reason = agyMissingFamilyReason(b.Config.Model)
+	}
+	if len(catalog) == 0 {
+		out.Source = "shipped catalog"
+		if b.Runtime != boxstate.RuntimeMissing {
+			update := fmt.Sprintf("yoloctl agent update agy --agentbox %s --space %s", b.Name, b.Space)
+			out.Remedy = fmt.Sprintf("Run %s to refresh the installed selection and catalog", update)
+			if b.Runtime == boxstate.RuntimeStopped {
+				out.Remedy = fmt.Sprintf("Run yoloctl box start %s --space %s, then %s to refresh the installed selection and catalog", b.Name, b.Space, update)
+			}
+		}
+	}
+	return out
 }
 
 type inspectCodexDefaults struct {
@@ -451,6 +486,9 @@ func buildInspectReport(ctx context.Context, space, name string, b boxstate.Box)
 				r.ModelResolution = &inspectModelResolution{CodexDefaults: defaults}
 			}
 		}
+	}
+	if cfg := b.Config; r.ModelResolution != nil && cfg != nil && agentprofile.ModelAdapterFor(cfg.Agent) == agentprofile.ModelAgy && spaceenv.Native() {
+		r.ModelResolution.AgyCatalog = inspectAgySelection(ctx, b, r.Runtime)
 	}
 	// A replacement can finish after the drift read. Use the same verified
 	// generation for the installed hashes and any advice to replace it.
@@ -786,6 +824,15 @@ func writeInspectHuman(w io.Writer, r inspectReport) error {
 			}
 		} else if m.Image != nil && m.Image.CodexCatalog {
 			_, _ = fmt.Fprintln(w, "  Catalog: bundled with the image")
+		}
+		if catalog := m.AgyCatalog; catalog != nil {
+			writeInspectModelValues(w, "Agy catalog", "", "", "", catalog.Source, catalog.Version)
+			if catalog.Reason != "" && (m.Launch == nil || m.Launch.Reason != catalog.Reason) {
+				_, _ = fmt.Fprintf(w, "  Catalog: %s\n", catalog.Reason)
+			}
+			if catalog.Remedy != "" {
+				_, _ = fmt.Fprintf(w, "  Catalog: %s\n", catalog.Remedy)
+			}
 		}
 		if launch := m.Launch; launch != nil {
 			if launch.Reason != "" && (m.CodexDefaults == nil || m.CodexDefaults.Reason != launch.Reason) {

@@ -300,6 +300,9 @@ func serveWorkerCheckpoints(ctx context.Context, file *os.File, streams Streams)
 			if err := readCheckpointBody(file, &request); err != nil {
 				return err
 			}
+			if request.Agy != nil && request.Action != "agy-selection" && (released || completed || streams.BeginEffects != nil && !begun) {
+				return errors.New("invalid agy installation checkpoint phase")
+			}
 			if err := serveImageCheckpoint(ctx, file, streams.Image, request); err != nil {
 				return err
 			}

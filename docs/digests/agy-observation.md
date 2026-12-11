@@ -135,7 +135,7 @@ it is for Claude. [1](#source-1) [7](#source-7)
 7. <a id="source-7"></a> [Vectors](../../internal/agentsession/observe/testdata/agy-docs-synthetic/SOURCE.txt#L1) — payloads, order and expected lines; read in observe_test.go `TestReadAcceptsTheAgyVectors`.
 8. <a id="source-8"></a> [Launcher seed](../../helpers/agy-launch/src/main.rs#L36-L63) — `seed_settings`, the seeded `statusLine`.
 9. <a id="source-9"></a> [Seed regression](../../helpers/agy-launch/src/main.rs#L168) — new and existing accounts; the installed check in scripts/smoke/agy.sh L60.
-10. <a id="source-10"></a> [Command](../../cmd/yoloctl/account_observe.go#L1-L130) — `newAccountObserveCmd`; `account.observe` in controller_internal.go L126.
+10. <a id="source-10"></a> [Command](../../cmd/yoloctl/account_observe.go#L1-L130) — `newAccountObserveCmd`; `account.observe` in controller_internal.go L127.
 11. <a id="source-11"></a> [Guest action](../../internal/accountstate/guest_linux.go#L516-L800) — `parseStrictObject`, `strictValue`, `loadSettings`, `prepareSettings`, `runsCommand`, `statusLine`; dispatch in `accountOperation`; `StatusLine`, `StatusLineFileError` in state.go.
 12. <a id="source-12"></a> [Guest regressions](../../internal/accountstate/guest_linux_test.go#L1) — set and restore, raw bytes and member order, both size limits, the legacy stash, refusals and links.
 13. <a id="source-13"></a> [Command regressions](../../cmd/yoloctl/account_observe_test.go#L1-L163) — request, outcomes, native repair paths, refusals, registry class, launcher match.

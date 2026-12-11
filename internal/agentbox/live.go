@@ -13,12 +13,14 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentboximage"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxcache"
 	"github.com/leogr/yoloctl/internal/boxendpoint"
 	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/openshell"
 	"github.com/leogr/yoloctl/internal/operator"
 	"github.com/leogr/yoloctl/internal/port"
@@ -424,6 +426,12 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 	}
 	if err := WaitForSandboxSocketFn(ctx, c.Space, c.Name, SandboxReadyFailSafe); err != nil {
 		return err
+	}
+	if agentprofile.ModelAdapterFor(c.Agent) == agentprofile.ModelAgy {
+		run, _ := container.ExpectedRunsFrom(ctx).Started(c.Name)
+		modelcatalog.SeedAgyInstallation(ctx, modelcatalog.AgyInstall{
+			Box: c.Name, Declaration: c.ID, Container: run.ID, Account: c.Account,
+		}, runtimeImage.Models)
 	}
 	return a.applyPortForwards(ctx, c, c.Ports)
 }

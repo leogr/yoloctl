@@ -356,7 +356,7 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 	if err != nil {
 		return err
 	}
-	argv, selection := selectManagedModel(cfg, profile, kind, argv)
+	argv, selection := selectManagedModel(ctx, cfg, profile, kind, argv)
 	if kind == agentsession.KindResume && carried != (agentsession.Carried{}) {
 		// Check native overrides before the resume helper adds observed values.
 		var modelSkipped bool

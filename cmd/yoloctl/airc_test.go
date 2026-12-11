@@ -26,7 +26,7 @@ func TestAgentlessSessionCommandPersistsAndResolves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	argv, _, err := resolveSessionArgv(cfg)
+	argv, _, err := resolveSessionArgv(t.Context(), cfg)
 	if err != nil || !slices.Equal(argv, opts.SessionCommand) {
 		t.Fatalf("resolved = %q, %v", argv, err)
 	}

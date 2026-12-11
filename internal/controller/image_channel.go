@@ -11,16 +11,20 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/imagejob"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 )
 
 type ImageRequest struct {
-	Box       string      `json:"box,omitempty"`
-	Remote    bool        `json:"remote,omitempty"`
-	Action    string      `json:"action"`
-	Recipe    ImageRecipe `json:"recipe,omitempty"`
-	Reference string      `json:"reference,omitempty"`
-	JobID     string      `json:"job_id,omitempty"`
+	AgyRun    *container.Run           `json:"agy_run,omitempty"`
+	Agy       *modelcatalog.AgyInstall `json:"agy,omitempty"`
+	Box       string                   `json:"box,omitempty"`
+	Remote    bool                     `json:"remote,omitempty"`
+	Action    string                   `json:"action"`
+	Recipe    ImageRecipe              `json:"recipe,omitempty"`
+	Reference string                   `json:"reference,omitempty"`
+	JobID     string                   `json:"job_id,omitempty"`
 	// Features names some of a composed image's features in a "preparing"
 	// notice (display only, at most ProgressFeatures); MoreFeatures counts the
 	// rest.
@@ -78,13 +82,15 @@ func plainName(n string) bool {
 }
 
 type ImageReply struct {
-	Pin          PinnedImage           `json:"pin,omitempty"`
-	LocalTarget  *imagejob.LocalTarget `json:"local_target,omitempty"`
-	LocalMissing bool                  `json:"local_missing,omitempty"`
-	Digest       string                `json:"digest,omitempty"`
-	Platform     string                `json:"platform,omitempty"`
-	Uncertain    bool                  `json:"uncertain,omitempty"`
-	Error        string                `json:"error,omitempty"`
+	Agy          *modelcatalog.AgyInstall `json:"agy,omitempty"`
+	AgyCatalog   modelcatalog.AgyCatalog  `json:"agy_catalog,omitempty"`
+	Pin          PinnedImage              `json:"pin,omitempty"`
+	LocalTarget  *imagejob.LocalTarget    `json:"local_target,omitempty"`
+	LocalMissing bool                     `json:"local_missing,omitempty"`
+	Digest       string                   `json:"digest,omitempty"`
+	Platform     string                   `json:"platform,omitempty"`
+	Uncertain    bool                     `json:"uncertain,omitempty"`
+	Error        string                   `json:"error,omitempty"`
 }
 type ImageService interface {
 	Resolve(context.Context, string) (string, string, error)
@@ -145,6 +151,13 @@ func serveImageCheckpoint(ctx context.Context, file io.Writer, call ImageCall, r
 		summary := *reply.Pin.Models
 		summary.CodexInputs = nil
 		reply.Pin.Models = &summary
+		raw, err = json.Marshal(reply)
+		if err != nil {
+			return err
+		}
+	}
+	if len(raw) > MaxFrame && len(reply.AgyCatalog) > 0 {
+		reply.AgyCatalog = nil
 		raw, err = json.Marshal(reply)
 		if err != nil {
 			return err

@@ -20,6 +20,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/logging"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/terminal"
@@ -634,21 +635,36 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 	// A managed launch (an agent or a declared session command) learns how
 	// its box starts a session (directive 56); a plain shell never asks.
 	managed := cfg.HasAgent() || len(cfg.SessionCommand) > 0
+	type startRun struct {
+		mode     sessionStartMode
+		run      session.RunIdentity
+		programs agentbox.HostPrograms
+	}
+	prepareRun := sync.OnceValues(func() (startRun, error) {
+		if managed {
+			mode, run, programs, err := sessionStartModeFn(ctx, c, name)
+			return startRun{mode: mode, run: run, programs: programs}, err
+		}
+		run, programs := runIdentityFn(ctx, c, name)
+		return startRun{mode: startExec, run: run, programs: programs}, nil
+	})
+	ctx = context.WithValue(ctx, agyLaunchCatalogKey{}, agyCatalogLookup(func() (modelcatalog.AgyCatalog, string) {
+		prepared, err := prepareRun()
+		if err != nil {
+			return nil, ""
+		}
+		installed, models := readAgySelection(ctx, cfg, prepared.run.ContainerID)
+		return models, installed.Version
+	}))
 	start := func(argv []string, token string, selection *session.ModelSelection) error {
 		if !managed {
 			cliInfo(logging.Session, "%s", plainShellInfo(name))
 		}
-		mode := startExec
-		var run session.RunIdentity
-		var programs agentbox.HostPrograms
-		if managed {
-			var err error
-			if mode, run, programs, err = sessionStartModeFn(ctx, c, name); err != nil {
-				return err
-			}
-		} else {
-			run, programs = runIdentityFn(ctx, c, name)
+		prepared, err := prepareRun()
+		if err != nil {
+			return err
 		}
+		mode, run, programs := prepared.mode, prepared.run, prepared.programs
 		var mainRecord, mainRecordSHA string
 		if mode == startMain {
 			// The holder's exit-status fallback reads PID 1's record for
@@ -691,7 +707,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			return cfg.Agent, tracked.launch(ctx, c, cfg, kind, start)
 		}
 	}
-	argv, selection, err := resolveSessionArgv(cfg)
+	argv, selection, err := resolveSessionArgv(ctx, cfg)
 	if err != nil {
 		return "", err
 	}
@@ -815,7 +831,7 @@ func sessionHostWorkdir(w agentbox.Workdir) string {
 // login shell unless SessionCommand supplies explicit argv. A box originally
 // run with a custom positional `-- COMMAND` revives with these defaults —
 // argv is not persisted (documented in `box attach --help`).
-func resolveSessionArgv(cfg *agentbox.Config) ([]string, *session.ModelSelection, error) {
+func resolveSessionArgv(ctx context.Context, cfg *agentbox.Config) ([]string, *session.ModelSelection, error) {
 	if !cfg.HasAgent() {
 		if len(cfg.SessionCommand) > 0 {
 			return applyLaunchEnv(nil, append([]string(nil), cfg.SessionCommand...)), nil, nil
@@ -832,7 +848,7 @@ func resolveSessionArgv(cfg *agentbox.Config) ([]string, *session.ModelSelection
 	}
 	argv := append([]string{profile.Command}, profile.DefaultArgs...)
 	argv = append(argv, cfg.AgentExtraArgs...)
-	argv, selection := selectManagedModel(cfg, profile, "", argv)
+	argv, selection := selectManagedModel(ctx, cfg, profile, "", argv)
 	return applyLaunchEnv(openCodeLaunchProfile(profile, cfg, false, ""), argv, unset...), selection, nil
 }
 
