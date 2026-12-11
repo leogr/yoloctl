@@ -2,11 +2,11 @@
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; reporter `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes;
 official Linux amd64 release `1.2.17`, inspected 2026-10-05. Re-read cited
-sources when changing behavior.
+sources when changing behavior. PTY policy verified at `34c0176b` and accompanying changes.
 
 [FACT] The `agy` profile requires `agy`, `github` and its status line
-reporter `yolo.agent.observe-agy` ([agy reporter](agy-observation.md)), uses the Ubuntu base,
-and launches `agy --dangerously-skip-permissions --sandbox=false` with
+reporter `yolo.agent.observe-agy` ([agy reporter](agy-observation.md)) plus
+`yolo.agent.pty-agy`. It uses the Ubuntu base and launches `agy --dangerously-skip-permissions --sandbox=false` with
 `AGY_CLI_DISABLE_AUTO_UPDATE=true`. OpenShell supplies confinement. The native
 CLI's help accepts those flags; a confined startup logged that `true` disables
 updates, while `1` still spawned an updater. The icon is `⋏` (U+22CF).
@@ -84,7 +84,13 @@ package-download or Google-wide wildcard access. Confined 1.2.17 probes observed
 the same executable running its language server and requesting daily Code Assist,
 userinfo and feature configuration. Its language server also attempted
 `play.googleapis.com/log` with the seeded false preference; that host remains
-denied. PTY allocation remains opt-in. [7](#source-7) [8](#source-8)
+denied. [7](#source-7) [8](#source-8)
+
+[FACT] The profile's policy-only `yolo.agent.pty-agy` feature requires
+`fs.pty.allocate` for nested terminal allocation, including agy's daemon tasks.
+It makes `/dev/pts` and `/dev/tty` writable in the confined policy. The composed
+image reference stays the same. [1](#source-1) [21](#source-21) [22](#source-22)
+[23](#source-23) [24](#source-24)
 
 [FACT] Regressions cover launch/state, nested import, secret isolation,
 distribution validation, rejected archive preservation, settings preservation,
@@ -120,3 +126,8 @@ See [Antigravity model resolution](agy-model-resolution.md) for managed model an
 18. <a id="source-18"></a> [Program set](../../internal/browserbridge/pair.go#L70-L185) — `readPair`, `readReceipt` and receipt identity. Launcher evidence verified at 982646ba and accompanying changes.
 19. <a id="source-19"></a> [Native maintenance admission](../../cmd/yoloctl/agent_distribution.go#L116-L195) — verifies the bound set and gives the recreate remedy. Installer evidence verified at e206607e and accompanying changes.
 20. <a id="source-20"></a> [Installer context](../../internal/agentboximage/feature_context.go#L13-L48) — `FeatureBuildFiles`, `WithNativeReleaseInstaller`; `writeBuildContext` in internal/controller/image_backend.go and the digest line in `renderDockerfile`, internal/features/features.go. Verified at 77b9f2cd and accompanying changes.
+
+21. <a id="source-21"></a> [PTY feature](../../internal/features/features.go#L134-L138) — policy-only capability requirement.
+22. <a id="source-22"></a> [PTY paths](../../internal/capabilities/capabilities.go#L121-L124) — writable terminal devices.
+23. <a id="source-23"></a> [Managed box regression](../../cmd/yoloctl/agy_test.go#L46-L64) — effective feature and image identity.
+24. <a id="source-24"></a> [Profile policy golden](../../internal/agentbox/testdata/policy_golden/agy_github.yaml#L20-L28) — compiled device grants.

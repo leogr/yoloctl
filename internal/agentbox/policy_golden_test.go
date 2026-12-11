@@ -93,9 +93,8 @@ var policyGoldenCases = []struct {
 	// cannot add the cwd back as an implicit Landlock write grant.
 	{"claude_read_only", &Config{Name: "coder", Space: "default", Features: []string{"claude"}}},
 
-	// Opt-in PTY allocation: fs.pty.allocate appends exactly /dev/pts and
-	// /dev/tty to read_write, after /workdir. Every other golden above proves
-	// the negative: without the capability no terminal device path is granted.
+	// Explicit PTY allocation appends /dev/pts and /dev/tty after /workdir.
+	// The agy_github golden also exercises the grant via the agy profile.
 	{"claude_pty", &Config{Name: "coder", Space: "default", Features: []string{"claude"}, Capabilities: []string{capabilities.WorkdirWriteCapability, capabilities.PTYAllocateCapability}}},
 
 	// Declared extra mounts: a read-only bind outside the baseline is added to

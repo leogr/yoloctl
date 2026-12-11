@@ -114,7 +114,7 @@ result [10](#source-10).
 
 1. <a id="source-1"></a> [Codex observe feature](../../internal/features/agent_observe.go#L61-L83) — `agentObserveCodexTOML`, `agentObserveCodexInstallDockerfile`; `agentObserveLinks` at L135.
 2. <a id="source-2"></a> [Feature tests](../../internal/features/agent_observe_codex_test.go#L1) — Claude recipe golden, TOML schema and links.
-3. <a id="source-3"></a> [Feature registry](../../internal/features/features.go#L118) — `yolo.agent.observe-codex`.
+3. <a id="source-3"></a> [Feature registry](../../internal/features/features.go#L119) — `yolo.agent.observe-codex`.
 4. <a id="source-4"></a> [Writer](../../helpers/agent-observe/src/codex.rs#L42-L339) — `record`, `hook`, `query_daemon`, `daemon_sockets`, `identity`, `connect` (non-blocking); the WebSocket client `Client` at L342, its peer check `peer` at L499 and `run` at L531.
 5. <a id="source-5"></a> [Codex vectors](../../internal/agentsession/observe/testdata/codex-0.164-synthetic/expected.jsonl#L1-L8) — synthetic payload lines.
 6. <a id="source-6"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L451-L502) — `TestAgentObserveCodex` against a fake app-server: the thread's values, a peer that is not `codex app-server`, a slow daemon left at 500 ms; `TestAgentObserveCodexRead` at L703: which hooks ask and how many plan reads, a thread with a null effort, a refused plan read with a second socket, another or an unloaded thread, a stale socket, a shared daemon directory, a failed or slow plan read; the 0.164 payloads in `TestAgentObserveFixtures`.

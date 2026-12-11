@@ -18,6 +18,6 @@ runtime notes.
 ## Sources
 
 1. <a id="source-1"></a> [Built-in agent inventory](../../internal/agentprofile/builtin_test.go#L11-L19) — the exact embedded profile set.
-2. <a id="source-2"></a> [Feature registry](../../internal/features/features.go#L177-L207) — the shipped agent install features.
+2. <a id="source-2"></a> [Feature registry](../../internal/features/features.go#L183-L213) — the shipped agent install features.
 3. <a id="source-3"></a> [Agent lookup](../../internal/agentprofile/profile.go#L946-L954) — box resolution adds the removal message after a missing-file result.
-4. <a id="source-4"></a> [Feature lookup](../../internal/features/features.go#L313-L318) — removed Gemini feature and recovery message.
+4. <a id="source-4"></a> [Feature lookup](../../internal/features/features.go#L319-L324) — removed Gemini feature and recovery message.

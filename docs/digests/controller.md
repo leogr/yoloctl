@@ -214,7 +214,7 @@ this test seam does not change server authorization. [19](#source-19)
 36. <a id="source-36"></a> [Deployment readiness](../../cmd/yoloctl/controller_deploy.go#L407) — `controllerReadyTimeout`, `waitControllerReady`.
 37. <a id="source-37"></a> [Snapshot loader](../../internal/catalogsnapshot/catalog.go#L14-L46) — `Use`, `Loader`; `executeControllerWorker` selects the private copy before dispatch.
 38. <a id="source-38"></a> [Capability consumers](../../internal/capabilities/capabilities.go#L440-L529) — `CatalogNetworkBinaries`, `EffectiveSet.Add`, `Capabilities`, `Effective`; reader check in `cmd/yoloctl/catalog_snapshot_consumers_test.go`.
-39. <a id="source-39"></a> [Feature install planning](../../internal/features/features.go#L483-L518) — `InstallPlan`, using the snapshot loader from `internal/features/user.go`.
+39. <a id="source-39"></a> [Feature install planning](../../internal/features/features.go#L489-L524) — `InstallPlan`, using the snapshot loader from `internal/features/user.go`.
 40. <a id="source-40"></a> [Helper input audit](../../scripts/check-helper-inputs.py#L37-L76) — compares the compiled identity and actual Linux amd64/arm64 production inputs against Go's selected packages.
 
 41. <a id="source-41"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L412) — `callControllerTerminal`.

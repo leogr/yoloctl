@@ -50,9 +50,11 @@ directory), its home, `/run`, `/dev/null` and `/dev/zero`. [1](#source-1)
 read-only or writable mode. When data folders are selected, the shared mount
 builder rejects a workdir or other bind that overlaps the box data root. [21](#source-21)
 
-[FACT] PTY access is opt-in through `/dev/pts` and `/dev/tty`; writable symlink
-paths such as `/dev/ptmx` are rejected by policy composition. Preserve policy
-goldens and the runtime feature smoke when changing grants. [1](#source-1)
+[FACT] The `fs.pty.allocate` capability grants writable `/dev/pts` and
+`/dev/tty`. A box can get it from an explicit grant or an effective feature.
+Policy composition rejects writable symlink paths such as `/dev/ptmx`.
+Preserve policy goldens and the runtime feature smoke when changing grants.
+[1](#source-1) [3](#source-3)
 
 [FACT] `box show` reports Landlock from the VM kernel's ABI query in the
 controller plus the retained OpenShell log. `available` names the kernel ABI and
@@ -152,8 +154,9 @@ daemon across package versions; it retains the existing HTTPS endpoint scope.
 [1](#source-1) [17](#source-17)
 
 [FACT] Antigravity (`agy`) uses verified native releases, executable-scoped
-egress and OpenShell confinement with its nested sandbox disabled. It adds no
-PTY grant. Its static launcher runs from the mounted box program set. Existing
+egress and OpenShell confinement with its nested sandbox disabled. Its built-in
+profile grants PTY allocation for daemon tasks through a required feature.
+Its static launcher runs from the mounted box program set. Existing
 account settings survive launcher initialization. Native maintenance uses
 the verified installer from the mounted program set. [3](#source-3)
 

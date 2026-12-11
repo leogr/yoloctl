@@ -47,12 +47,20 @@ func TestAgyManagedLaunchAndState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(effective, []string{"yolo.team.skill", "agy", "github", "yolo.agent.observe-agy"}) {
+	imageFeatures := []string{"yolo.team.skill", "agy", "github", "yolo.agent.observe-agy"}
+	if !slices.Equal(effective, append(slices.Clone(imageFeatures), "yolo.agent.pty-agy")) {
 		t.Fatalf("effective features = %v", effective)
 	}
-	_, recipe, installed, err := agentboximage.ComposedImageRef(cfg.Image, effective)
+	ref, recipe, installed, err := agentboximage.ComposedImageRef(cfg.Image, effective)
 	if err != nil || !installed || !strings.Contains(recipe, "manifest_base") {
 		t.Fatalf("Agy image does not install CLI: installed=%v, error=%v", installed, err)
+	}
+	oldRef, oldRecipe, _, err := agentboximage.ComposedImageRef(cfg.Image, imageFeatures)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ref != oldRef || recipe != oldRecipe {
+		t.Fatalf("PTY feature changed the composed image: %s to %s", oldRef, ref)
 	}
 	if profile.NativeRelease != "antigravity" || profile.NpmPackage != "" {
 		t.Fatalf("wrong native distribution: %+v", profile)

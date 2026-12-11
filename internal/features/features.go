@@ -31,6 +31,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/browserbridge"
+	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/nativerelease"
 	"github.com/leogr/yoloctl/internal/ocifeature"
@@ -129,6 +130,11 @@ var registry = map[string]Feature{
 		Name:        "yolo.agent.observe-agy",
 		Description: "Antigravity CLI status line launcher reporting model, effort, context and state to the launch's observation directory; enabled by the account's settings (seeded for new accounts, `yoloctl account observe` for existing ones); agent-reported, inert without a controller launch generation",
 		Install:     &Install{Kind: InstallDockerfile, Dockerfile: agentObserveAgyInstallDockerfile()},
+	},
+	"yolo.agent.pty-agy": {
+		Name:                 "yolo.agent.pty-agy",
+		Description:          "PTY allocation for Antigravity CLI daemon tasks",
+		RequiresCapabilities: []string{capabilities.PTYAllocateCapability},
 	},
 	operator.Capability: {
 		Name:                 operator.Capability,

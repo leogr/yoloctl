@@ -22,6 +22,8 @@ filesystem_policy:
         - /dev/null
         - /dev/zero
         - /workdir
+        - /dev/pts
+        - /dev/tty
 landlock:
     compatibility: best_effort
 process:

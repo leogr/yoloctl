@@ -10,13 +10,12 @@ import (
 
 // terminalDevicePaths are the /dev entries that give a sandboxed process a
 // terminal it did not inherit. None of them may appear in a composed policy
-// unless the box opted into fs.pty.allocate.
+// unless the box has fs.pty.allocate.
 var terminalDevicePaths = []string{"/dev", "/dev/pts", "/dev/ptmx", "/dev/pts/ptmx", "/dev/tty", "/dev/console"}
 
 // TestCompose_PTYDeniedByDefault locks the default: PTY allocation is NOT part
-// of the confinement baseline. A box without fs.pty.allocate (including every
-// agent/feature combination in the golden table) grants no terminal device
-// path, read-only or read-write.
+// of the confinement baseline. A box without fs.pty.allocate grants no
+// terminal device path, read-only or read-write.
 func TestCompose_PTYDeniedByDefault(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	cfgs := []*Config{
@@ -24,6 +23,7 @@ func TestCompose_PTYDeniedByDefault(t *testing.T) {
 		{Name: "x", Space: "default", Capabilities: []string{capabilities.WorkdirWriteCapability}},
 		{Name: "x", Space: "default", Agent: "claude", Features: []string{"go", "github", "npm", "pypi", "cargo"}, Capabilities: []string{capabilities.WorkdirWriteCapability}},
 		{Name: "x", Space: "default", Agent: "codex", Capabilities: []string{capabilities.WorkdirWriteCapability}},
+		{Name: "x", Space: "default", Features: []string{"agy"}},
 	}
 	for _, cfg := range cfgs {
 		doc := roundTripCompose(t, cfg)
@@ -33,6 +33,19 @@ func TestCompose_PTYDeniedByDefault(t *testing.T) {
 					cfg.Agent, cfg.Features, p, capabilities.PTYAllocateCapability,
 					doc.FilesystemPolicy.ReadOnly, doc.FilesystemPolicy.ReadWrite)
 			}
+		}
+	}
+}
+
+func TestCompose_AgyProfilePTYAllocation(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	doc := roundTripCompose(t, &Config{Name: "x", Space: "default", Agent: "agy"})
+	for _, path := range terminalDevicePaths {
+		wantWrite := path == "/dev/pts" || path == "/dev/tty"
+		if slices.Contains(doc.FilesystemPolicy.ReadWrite, path) != wantWrite ||
+			slices.Contains(doc.FilesystemPolicy.ReadOnly, path) {
+			t.Errorf("%s: want read_write=%t, read_only=false (ro=%v rw=%v)",
+				path, wantWrite, doc.FilesystemPolicy.ReadOnly, doc.FilesystemPolicy.ReadWrite)
 		}
 	}
 }

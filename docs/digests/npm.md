@@ -56,7 +56,7 @@ the smoke. Its existence is not evidence of a successful live run.
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/features/features.go](../../internal/features/features.go#L227-L232) — builtin `npm` install and required capability.
+1. <a id="source-1"></a> [internal/features/features.go](../../internal/features/features.go#L233-L238) — builtin `npm` install and required capability.
 2. <a id="source-2"></a> [internal/features/npm.go](../../internal/features/npm.go#L11) — `npmInstallDockerfile` runtime verification and user config.
 3. <a id="source-3"></a> [assets/containers/agentbox/Dockerfile](../../assets/containers/agentbox/Dockerfile#L9) — Node version/install, sandbox identity and global-command PATH.
 4. <a id="source-4"></a> [assets/containers/agentbox/yoloctl-entrypoint.sh](../../assets/containers/agentbox/yoloctl-entrypoint.sh#L28-L46) — identity alignment and home ownership.

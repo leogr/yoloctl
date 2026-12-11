@@ -77,7 +77,7 @@ hosts gain no grant. Existing ancestor matching remains unchanged. [18](#source-
 ## Sources
 
 1. <a id="source-1"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L44-L320) — `ComposePolicy` through `compilePolicy`, including `AgentNpmPackage`.
-2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L1-L157) — `Feature`, builtin install and capability declarations.
+2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L1-L163) — `Feature`, builtin install and capability declarations.
 3. <a id="source-3"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L344-L425) — `lintReadWriteDevSymlink` through `lintHostPattern`.
 4. <a id="source-4"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L345) — runtime options, bind mounts and environment.
 5. <a id="source-5"></a> [assets/containers/agentbox/yoloctl-entrypoint.sh](../../assets/containers/agentbox/yoloctl-entrypoint.sh#L26) — GID-zero guard and identity alignment.
@@ -86,7 +86,7 @@ hosts gain no grant. Existing ancestor matching remains unchanged. [18](#source-
 7. <a id="source-7"></a> [internal/features/features_test.go](../../internal/features/features_test.go#L187) — `TestGenerateDockerfile_AgentNpmFeaturesUseLatest`.
 8. <a id="source-8"></a> [internal/capabilities/capabilities.go](../../internal/capabilities/capabilities.go#L88-L130) — `PTYAllocateCapability`, `ptyGrants`, `PTYGrants`.
 9. <a id="source-9"></a> [internal/sandbox/sandbox.go](../../internal/sandbox/sandbox.go#L113-L139) — `EntrypointArgs` and process-mode selection.
-10. <a id="source-10"></a> [internal/agentbox/policy_golden_test.go](../../internal/agentbox/policy_golden_test.go#L51-L141) — `policyGoldenCases`, `TestPolicyGolden`.
+10. <a id="source-10"></a> [internal/agentbox/policy_golden_test.go](../../internal/agentbox/policy_golden_test.go#L51-L140) — `policyGoldenCases`, `TestPolicyGolden`.
 11. <a id="source-11"></a> [assets/entrypoint_test.go](../../assets/entrypoint_test.go#L11) — prepared-identity no-op, group collisions and rejection before mutation.
 12. <a id="source-12"></a> [Operator implementation](operator.md).
 
@@ -98,7 +98,7 @@ hosts gain no grant. Existing ancestor matching remains unchanged. [18](#source-
 
 18. <a id="source-18"></a> [OpenAI capability](../../internal/capabilities/capabilities.go#L173) — `network.openai` executable paths and endpoints.
 19. <a id="source-19"></a> [Codex egress regressions](../../internal/agentbox/codex_egress_test.go#L19) — `TestCodexEgressGlobScope` checks composed binary paths with OPA glob.match; skips without the optional OPA tool.
-20. <a id="source-20"></a> [Extra mount regressions](../../internal/agentbox/policy_golden_test.go#L405) — `TestPolicyGrantsDeclaredExtraMounts`; golden `extra_mounts`.
+20. <a id="source-20"></a> [Extra mount regressions](../../internal/agentbox/policy_golden_test.go#L404) — `TestPolicyGrantsDeclaredExtraMounts`; golden `extra_mounts`.
 21. <a id="source-21"></a> [Static composition regressions](../../internal/agentbox/compose_surface_test.go#L1) — `TestComposeExplicitNetworkCapabilitiesMatchGoldens`, `TestComposeUnconfinedNetworkKeepsFilesystemPolicy`, `TestComposeExtraReadOnlyMountDesiredPolicy`; `ComposePolicy` and `compilePolicy` in compose.go L42-L300.
 22. <a id="source-22"></a> [Baseline filesystem](../../internal/agentbox/compose.go#L474) — `baselineFilesystem`; `TestCompose_VarTmpReadWrite` in compose_var_tmp_test.go; the goldens in testdata/policy_golden.
 23. <a id="source-23"></a> [Pinned OpenShell validator](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-policy-runtime-interface/src/l7/mod.rs#L380-L421) — `validate_host_wildcard`.

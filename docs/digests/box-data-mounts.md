@@ -79,7 +79,7 @@ the controller. [26](#source-26)
 10. <a id="source-10"></a> [Destroy ordering](../../cmd/yoloctl/agentbox_destroy.go#L134-L180).
 11. <a id="source-11"></a> [Data-disk remainder calculation](../../cmd/yoloctl/space_storage_data_linux.go#L538-L552).
 12. <a id="source-12"></a> [Template settings](../../internal/boxtemplate/settings.go#L33-L48).
-13. <a id="source-13"></a> [Feature manifest](../../internal/features/features.go#L43-L61).
+13. <a id="source-13"></a> [Feature manifest](../../internal/features/features.go#L44-L62).
 14. <a id="source-14"></a> [Folder and mode validation](../../internal/boxdata/declaration.go#L17-L32).
 15. <a id="source-15"></a> [Show JSON](../../cmd/yoloctl/agentbox.go#L664-L713).
 16. <a id="source-16"></a> [Owned storage](../../internal/boxdata/storage.go#L21-L215).
