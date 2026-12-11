@@ -15,6 +15,12 @@ directory can read the updated text. The controller also retires the old
 shared prompt file, preserving the prompt mount and any per-box prompt
 directory named `AGENTS.md`. [1](#source-1) [2](#source-2)
 
+[FACT] The published team skill includes the six built-in templates under
+`yolo-team/templates/NAME/manifest.yaml` and the matching instructions under
+`yolo-team/roles/NAME/ROLE.md`. The catalog reads those templates from the
+same embedded assets. Preview and creation work before the new box sees the
+read-only skill mount. [2](#source-2) [30](#source-30)
+
 [FACT] Each published folder is set to mode 0755 explicitly, also when it
 already exists, because the controller's umask 077 would otherwise leave it
 unreadable by the box user. [2](#source-2)
@@ -46,32 +52,30 @@ update. Old images still point their discovery links at the retired name.
 Explicit recreation installs the new links through the changed image recipe.
 [2](#source-2) [5](#source-5) [15](#source-15) [18](#source-18)
 
-[FACT] The team skill's workflow pages define one default `BOARD.md` with
-In progress, To do and Done tables. The coordinator moves Done rows to
-`ARCHIVED.md` under the project team note's archive rule. The default is
-once the row's commit is pushed. The person's explicit approval precedes
-any change to the team process. The main skill covers message formatting.
-The coordinator reference explains the role's presence and topic duties.
-The coordinator compares
-the installed skill fingerprint with `TEAM.md` and proposes a migration
-before adopting a changed version. At startup and after context loss the
-coordinator reads the project's standing tasks and current directives.
-After restart the coordinator checks which standing tasks are running or
-scheduled before resuming them. [7](#source-7)
+[FACT] The team skill defines one default `BOARD.md` with In progress,
+To do and Done tables. The manager keeps it current and moves completed rows
+to `ARCHIVED.md` under the team note's archive rule. The default rule archives
+a row once its commit is pushed. Coordinators keep assigned ticket records
+current and give the manager their changes and receipts. The manager compares
+the installed skill fingerprint with the team note, and the person's approval
+precedes migration. The shared coordinator reference covers reading current
+directives and checking the state of standing tasks after restart.
+[7](#source-7)
 
-[FACT] The setup reference gives the coordinator an Apply all / Edit / Skip
-proposal in `#space`. Apply all runs the reviewed CLI steps within the
-coordinator's operator grant. Host steps are offered to the person as
-Confirm cards. Setup records applied access, role acknowledgment, runtime binds,
-JOIN and READY separately. The coordinator and team references keep
-conversational delegation, withdrawal and per-channel assignments in
-project notes linked from `TEAM.md`. The chat reference uses one named
-connection and listener across channels. [7](#source-7)
+[FACT] The manager presents the initial Apply all / Edit / Skip proposal in
+`#space`. Apply all runs the reviewed CLI steps within the manager's effective
+operator grant. Host steps are offered to the person as Confirm cards. Setup
+records applied access, role acknowledgment, runtime binds, JOIN and READY
+separately. Coordinators join `#space` and record their delegated channels and
+boxes in the team note or its linked channel notes. The chat reference uses
+one named connection and listener across channels. [7](#source-7)
 
 [FACT] The stage reference gives DevOps one reusable agentless
 `stage-<project>` box with a recorded reset and project exceptions.
-It covers template preview, host confirmation for a privileged start,
-a private SSH alias and a throwaway space for VM-wide tests. [7](#source-7)
+The project environment records any privileged box, whether it has KVM and
+root, and who owns it. The stage reference covers template preview, host
+confirmation for a privileged start, a private SSH alias and a throwaway
+space for VM-wide tests. [7](#source-7)
 
 [FACT] An agent box mounts the controller prompt directory read-only at
 `/usr/local/share/yoloctl/prompt`. Before starting a new managed process,
@@ -110,7 +114,7 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 4. <a id="source-4"></a> [Feature defaults](../../internal/agentbox/compose.go#L165) — effective feature union and opt-out.
 5. <a id="source-5"></a> [Discovery links](../../internal/features/team_skill.go#L10) — system and shared skill paths.
 6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L72) — upstream client, server and skill.
-7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — under `assets/team/yolo-team/`, see rule 8 and **Every chat message** in `SKILL.md`. Under `references/`, see the board, standing tasks, fingerprint and channel notes in `team.md`, **In the chat** and **When the skill changes** in `coordinator.md`, **Quick start in #space** in `setup.md`, retention, reconnect, catch-up and Mermaid in `chat.md`, and stage setup and reset in `stage.md`.
+7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — under `assets/team/yolo-team/`, see rule 8 and **Every chat message** in `SKILL.md` and the manager and coordinator duties in `roles/manager/ROLE.md` and `roles/coordinator/ROLE.md`. Under `references/`, see the board, standing tasks, fingerprint and channel notes in `team.md`, **In the chat** and **When the skill changes** in `coordinator.md`, **Quick start in #space** in `setup.md`, retention, reconnect, catch-up and Mermaid in `chat.md`, and stage setup and reset in `stage.md`.
 8. <a id="source-8"></a> [Prompt specification](../../internal/agentprofile/default_prompt.go#L16) — one environment, argv or JSON route.
 9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L834) — wake, fallback and prompt composition.
 10. <a id="source-10"></a> [Tracked prompt launch](../../cmd/yoloctl/session_identity.go#L351-L375) — managed starts and resumes.
@@ -133,3 +137,4 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 27. <a id="source-27"></a> [agy profile](../../internal/agentprofile/builtin/agy.yaml#L1-L4).
 28. <a id="source-28"></a> [Pi profile](../../internal/agentprofile/builtin/pi.yaml#L1-L26).
 29. <a id="source-29"></a> [Profile selection and opt-out](../../cmd/yoloctl/agent_prompt.go#L10-L28).
+30. <a id="source-30"></a> [Embedded template reader](../../internal/boxtemplate/catalog.go#L80-L115) — one team asset for catalog lookup and publication.

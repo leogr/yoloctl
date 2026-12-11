@@ -1,13 +1,17 @@
 # Box templates and roles
 
-Verification: `c3bee5c8ef8e0953d7ddc6a4df74d52846b59e33` and accompanying changes.
+Verification: `53018e0698203de9fb5e4bb099bf75be1d2acc01` and accompanying built-in templates.
 
-[FACT] The host library stores templates at `box-templates/NAME/manifest.yaml`.
-`box template list/show/copy` uses qualified references `builtin/NAME` and
-`user/NAME`. Publication uses the existing catalog lock and exchanges a complete
-directory. The controller snapshots the selected manifest through a no-follow
-directory descriptor along with the dependencies from all choices.
-[1](#source-1) [2](#source-2) [3](#source-3)
+[FACT] The executable reads the six built-ins from the embedded team skill.
+`box template list` and `box template ls` show their bare names. The host library
+stores custom templates at `box-templates/NAME/manifest.yaml`, selected as
+`user/NAME`. A bare name selects the built-in even when a custom template
+shares its name. Copy publishes to the host library under the catalog lock.
+For a custom template, the controller snapshots the selected manifest and its
+dependencies through a no-follow directory descriptor. Old built-in references stay readable in
+saved declarations. A new request for either retired name points to the
+replacement template for preview.
+[1](#source-1) [2](#source-2) [3](#source-3) [20](#source-20)
 
 [FACT] A template can name a default agent and an ordered `variants` list.
 Explicit `--variant NAME` selects that entry. Otherwise the default goes first,
@@ -44,6 +48,14 @@ mount grants. The box records its template reference and selected variant for
 future creates.
 [5](#source-5) [7](#source-7) [8](#source-8) [9](#source-9)
 
+[FACT] Each shipped template carries its corresponding role, the chat skill,
+the space's host workdir and open networking. Manager, coordinator and DevOps
+templates explicitly grant the operator feature. Architect and dev templates
+explicitly grant PTY allocation. The YAML declares the default and ordered
+variants with their requested model and effort. Selecting a role alone
+selects instructions.
+[20](#source-20) [21](#source-21) [22](#source-22)
+
 [FACT] `role:` uses the same value in a box, template and variant. A built-in
 name refers to a folder in the mounted team skill. A clean absolute path names
 a folder in the box. Custom instructions live in that folder's `ROLE.md`.
@@ -72,9 +84,9 @@ Preview shows the requested values and their origins. An empty `--model=` or
 
 ## Sources
 
-1. <a id="source-1"></a> [Qualified selection and no-follow reads](../../internal/boxtemplate/catalog.go#L115).
+1. <a id="source-1"></a> [Built-in and custom selection](../../internal/boxtemplate/catalog.go#L80-L115).
 2. <a id="source-2"></a> [Catalog publication](../../internal/boxtemplate/publish.go#L19).
-3. <a id="source-3"></a> [Dependencies](../../internal/boxtemplate/catalog.go#L216).
+3. <a id="source-3"></a> [Dependencies](../../internal/boxtemplate/catalog.go#L225).
 4. <a id="source-4"></a> [Manifest and merge](../../internal/boxtemplate/variants.go#L24).
 5. <a id="source-5"></a> [Selection, flags, preview and digest](../../cmd/yoloctl/box_template.go#L122).
 6. <a id="source-6"></a> [Variant completion](../../cmd/yoloctl/box_template_catalog.go#L128).
@@ -91,3 +103,6 @@ Preview shows the requested values and their origins. An empty `--model=` or
 17. <a id="source-17"></a> [Effective trigger settings](../../cmd/yoloctl/box_template.go#L268) — template selection and CLI override.
 18. <a id="source-18"></a> [Template model and effort requests](../../cmd/yoloctl/box_template.go#L214-L227).
 19. <a id="source-19"></a> [Requested values and origins in preview](../../cmd/yoloctl/box_template.go#L414-L437).
+20. <a id="source-20"></a> [Embedded skill assets](../../assets/embed.go#L21-L24) — one source for the shipped catalog and skill publication.
+21. <a id="source-21"></a> [Manager template](../../assets/team/yolo-team/templates/manager/manifest.yaml#L1-L12) — the common settings, explicit operator feature and ordered model choices.
+22. <a id="source-22"></a> [Architect template](../../assets/team/yolo-team/templates/architect/manifest.yaml#L1-L22) — PTY allocation and named variants.

@@ -1,0 +1,12 @@
+role: researcher
+workdir: {mode: host}
+unconfined_network: true
+features: [yolo.chat.skill]
+agent: agy
+model: hydrogen
+effort: high
+variants:
+  - name: sonnet
+    agent: claude
+    model: sonnet
+    effort: high

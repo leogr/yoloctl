@@ -4,6 +4,8 @@ The person or coordinator can ask DevOps for a stage to build, test or demonstra
 
 **Use one reusable `stage-<project>` box by default.** For example, `stage-yoloctl`. Create it once as an ordinary agentless box (`agent: none`, `account: none`) and reuse it across the project's channels. Keep its identity, allowed access and reset steps in `TEAM.md`. In the requesting channel, link the run to its ticket, candidate and evidence. If two jobs need the same stage, the coordinator assigns a named slot.
 
+Record the [project environment](team.md#project-environment) in the team note.
+
 For initial setup, use the project's approved template when it has one. Preview the actual box with `box create NAME --template REF --manifest-only --preview --json`. Review the image, workdir, network, grants and privileged mode. Apply the same inputs with `--expect-preview DIGEST` in place of `--preview --json`, then start it separately. DevOps uses the approved stage for later runs. Check which runtime and candidate are actually ready before reporting the result.
 
 | When the ordinary stage is insufficient | How to run it |

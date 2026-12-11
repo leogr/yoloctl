@@ -5,7 +5,7 @@ running build’s help before issuing a command that changes a box.
 
 ## Quick start in #space
 
-As the main coordinator, turn the person's request into one setup proposal
+As the [manager](../roles/manager/ROLE.md), turn the person's request into one setup proposal
 in `#space`. Show the channel and who could read it, including `#space` access
 from new room enrollment. Show the coordinating operator, each box to reuse
 or create, its box role, and its effective account, checkout, tools,
@@ -40,6 +40,11 @@ as separate results. See [channel coordination](coordinator.md#channels-and-dele
 for the handoff and later requests.
 
 ## Shape each box
+
+Use `box template ls` to see the shipped names. For example, preview an
+architect with `box create BOX --template architect --manifest-only --preview --json`.
+Check the selected variant and all grants before applying. Record each
+coordinator's channels and boxes in the team note and have them join #space.
 
 Grants are explicit task decisions. Do not infer them from a role name.
 Choose network, PTY and filesystem access for the assigned work. Check the
@@ -190,7 +195,7 @@ identity. Then add only the matching harness paragraph:
   recipe's wait fallback.
 - Managed OpenCode with `yolo.chat.skill`: connect `space`, call `airc_listen_here` during a normal turn in the intended root conversation and check `airc status space` for one registered subscriber. After an OpenCode restart, follow [After a restart](chat.md#after-a-restart). Other harnesses without a delivery integration use the installed generic wait recipe.
 
-Workers use `mentions`; the coordinator uses `messages`. For Claude, select it
+Workers use `mentions`. The manager and coordinators use `messages`. For Claude, select it
 with the launch `--settings` argv above, never box env or shared account
 settings. Each instruction ends with: send one confirmed READY, then wait.
 

@@ -1,0 +1,13 @@
+role: devops
+workdir: {mode: host}
+unconfined_network: true
+features: [yolo.chat.skill, yolo.space.operator]
+variants:
+  - name: opus
+    agent: claude
+    model: opus
+    effort: high
+  - name: sol
+    agent: codex
+    model: sol
+    effort: high

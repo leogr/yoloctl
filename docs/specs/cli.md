@@ -83,8 +83,9 @@ the changed list with `box recreate`. [40](#source-40)
 including omission. Inspect distinguishes the desired and installed helpers.
 [50](#source-50)
 
-[FACT] `box create --template REF --preview --json` reviews a qualified
-template's available variant and its grants. Apply the same inputs with
+[FACT] `box template ls` lists built-in names and `user/NAME` references.
+`box create --template REF --preview --json` reviews the selected variant and
+its grants. Apply the same inputs with
 `--expect-preview` to bind creation to that review. Use `--variant NAME` to
 choose explicitly or `--manifest-only` for a declaration. `box set --role`
 changes the box's instructions for its next managed session. [47](#source-47)

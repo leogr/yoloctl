@@ -45,7 +45,7 @@ type resolvedCreateTemplate struct {
 
 func registerTemplateCreateFlags(cmd *cobra.Command, opts *templateCreateFlags) {
 	flags := cmd.Flags()
-	flags.StringVar(&opts.Reference, "template", "", "Use a qualified box template (builtin/NAME or user/NAME)")
+	flags.StringVar(&opts.Reference, "template", "", "Use a box template (built-in NAME or user/NAME)")
 	flags.BoolVar(&opts.Preview, "preview", false, "Show resolved template settings without creating a box")
 	flags.BoolVar(&opts.JSON, "json", false, "Print the template preview as JSON")
 	flags.StringVar(&opts.Expect, "expect-preview", "", "Create from the reviewed template preview digest")
@@ -82,7 +82,7 @@ func catalogLookupError(root, kind, reference string, err error) error {
 func resolveCreateTemplate(cmd *cobra.Command, opts *agentboxCreateOptions, flags templateCreateFlags) error {
 	if flags.Reference == "" {
 		if flags.Preview || flags.JSON || flagChanged(cmd, "variant") || flags.Expect != "" || flagChanged(cmd, "template") {
-			return asUserError(errors.New("template creation options require --template builtin/NAME or user/NAME"))
+			return asUserError(errors.New("template creation options require --template NAME or user/NAME"))
 		}
 		return nil
 	}

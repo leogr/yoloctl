@@ -1,0 +1,18 @@
+role: dev
+workdir: {mode: host}
+unconfined_network: true
+features: [yolo.chat.skill]
+capabilities: [fs.pty.allocate]
+variants:
+  - name: opus
+    agent: claude
+    model: opus
+    effort: xhigh
+  - name: sol
+    agent: codex
+    model: sol
+    effort: xhigh
+  - name: neon
+    agent: agy
+    model: neon
+    effort: high

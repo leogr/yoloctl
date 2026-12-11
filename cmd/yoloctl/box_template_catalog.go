@@ -23,7 +23,7 @@ func newBoxTemplateListCmd() *cobra.Command {
 	var space string
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use: "list", Short: "List qualified template references",
+		Use: "list", Aliases: []string{"ls"}, Short: "List built-in and user template references",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			root, err := templateCatalogRoot()

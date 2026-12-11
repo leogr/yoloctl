@@ -19,7 +19,7 @@ const FileName = "ROLE.md"
 
 const BuiltinRoot = boxskills.Skills + "/" + boxskills.TeamName + "/roles"
 
-var builtins = []string{"architect", "dev"}
+var builtins = []string{"architect", "coordinator", "dev", "devops", "manager", "researcher"}
 
 func Builtins() []string { return slices.Clone(builtins) }
 

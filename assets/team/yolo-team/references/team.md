@@ -5,12 +5,13 @@ gives the real roles, stages and rules, and wins.
 
 ## Roles
 
-Take the role the person or the coordinator gave you; if none was given, ask.
+Take the role assigned by the person, the manager or your delegated coordinator. Ask if you have no assignment.
 A role says what you answer for. It grants no authority.
 
 | Role | You answer for | You do not |
 |---|---|---|
-| Coordinator | the list of work, who does what, moving work from stage to stage, speaking to the person ([coordinator.md](coordinator.md)) | implement or review, unless the person says so |
+| Manager | space-wide work, resources and reporting to the person in #space ([manager role](../roles/manager/ROLE.md)) | widen a delegation without the person's approval |
+| Coordinator | assigned channels and boxes, who does what, moving work from stage to stage, reporting to the manager ([coordinator role](../roles/coordinator/ROLE.md)) | implement or review, unless the person says so |
 | Architect | the plan (scope, what "done" means, how it will be checked), challenging plans, reviewing candidates | merge, or rewrite the candidate you review |
 | Dev | building the assigned plan in your own branch or copy, with its checks | change the plan silently, merge your own work |
 | Researcher | facts with sources, small throwaway experiments when allowed | turn an experiment into the product |
@@ -48,7 +49,7 @@ postponed or completed; "completed" is about that stage, not the whole work.
 - One row per ticket ([the board format](#the-board-format)), one owner at a time, one current stage.
   Plans,
   reviews and logs live under the ticket, not in the list.
-- The coordinator changes the list; everyone else reports to the coordinator.
+- The manager owns the list. Coordinators keep assigned ticket records current and send the manager their changes and receipts.
 - The person decides what is worked on and in which order. A recommendation
   is written beside their decision, never in its place. "Important" is about
   the goal; "urgent" needs a real deadline or a cost of waiting.
@@ -72,17 +73,16 @@ By default, in a folder of the project that is kept out of commits:
 ```
 
 - One folder per project. From a branch copy or a worktree, use that one; never start a second.
-- The main coordinator writes the project's `TEAM.md`, `BOARD.md`,
-  `ARCHIVED.md`, `STANDING.md` and `DIRECTIVES.md`. Each channel's coordinator
-  writes that channel's team notes at the path linked from the project's
-  `TEAM.md`. Channel coordinators send the main coordinator changes that
-  belong in a project file, with the supporting receipt. Workers write under
+- The manager owns the project's `TEAM.md`, `BOARD.md`, `ARCHIVED.md`,
+  `STANDING.md` and `DIRECTIVES.md`. Each coordinator writes their assigned
+  channels' team notes at the paths linked from `TEAM.md` and sends project
+  changes with their supporting receipts to the manager. Workers write under
   `tasks/<their ticket>/` and report the path.
 - Nothing in it is thrown away because git ignores it. A new run goes in a new subfolder.
 - If your box cannot see the project folder, say so to the coordinator; do not keep a list of your own.
 
 **If the project already keeps its tickets somewhere** (a tracker, other
-files, a board), that is a case for rule 7 of the skill: the coordinator asks
+files, a board), that is a case for rule 7 of the skill: the manager asks
 the person whether to move them into this folder or to continue the existing
 way, and writes the answer in `TEAM.md`. Until there is an answer nobody
 starts a second list. The person may change the answer later, for example
@@ -92,6 +92,10 @@ says "keep the tracker as it is", issue 14 keeps its number, its labels and
 whoever owns it there, and the naming and ownership rules under "Tickets"
 do not replace them. The folder above is created only when that way is the
 one chosen.
+
+## Project environment
+
+In the project's environment definition, record any privileged box, whether it has KVM and root, and the DevOps responsible for it.
 
 ## The board format
 
@@ -162,8 +166,8 @@ their decision. The rows below are examples.
 ## Skill version
 
 `TEAM.md` says which version of this skill the team process was set up with (`Team skill: yolo-team
-<fingerprint>`). Only the coordinator updates it, after the person approved the migration to a newer version.
-If you notice that your skill differs from it, tell the coordinator; do not change how you work on your own.
+<fingerprint>`). Only the manager updates it, after the person approved the migration to a newer version.
+If you notice that your skill differs from it, tell the manager. Do not change how you work on your own.
 
 ```sh
 cd /usr/local/share/yoloctl/skills/yolo-team && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-12
@@ -171,24 +175,25 @@ cd /usr/local/share/yoloctl/skills/yolo-team && find . -type f | LC_ALL=C sort |
 
 ## Channel teams
 
-The main coordinator links channel notes from the project `TEAM.md` and
+The manager links channel notes from the project `TEAM.md` and
 shares that index in `#space`. Give each entry the space, room and channel
-IDs and a note path in the authorized project folder. Use the native room
-snapshot for current access, operators and lifecycle. The channel's
+IDs and a note path in the authorized project folder. Coordinators join
+`#space` and keep their delegated channels and boxes in the team notes.
+Use the native room snapshot for current access, operators and lifecycle. The channel's
 coordinator records each active assignment in the channel's team notes with
 the ticket link, coordinator's name, the person's delegation message
-reference, receipts and outstanding steps. The main coordinator handles
+reference, receipts and outstanding steps. The manager handles
 tickets without a current channel assignment. The board's Owner column names
 the agent doing the work.
 
 Before dispatching work raised in a channel, its coordinator checks the
 project board and linked channel notes. The channel coordinator forwards news
 of an existing ticket to its coordinator and routes new work according to the
-recorded delegation. The main coordinator resolves unclear or overlapping
+recorded delegation. The manager resolves unclear or overlapping
 scope before dispatch.
 
 Workers report results and questions to their ticket's coordinator. If a newer
-receipt changes the stage, that coordinator sends it to the main coordinator.
+receipt changes the stage, that coordinator sends it to the manager.
 Quote the board row for status once it reflects the receipt. Only the ticket's
 coordinator sends a reminder, after checking the row and latest receipt to see
 whether action is still due.
@@ -198,8 +203,8 @@ sending coordinator gives the receiving coordinator the ticket link, latest
 receipt and next action. The sending coordinator remains responsible until the
 receiving coordinator accepts in chat. Each records that acceptance in their
 own notes. The sender ends the old assignment, the receiver records the new
-one, and the main coordinator updates the existing board row. When the main
-coordinator is one of the parties, the board row serves as the project-side
+one, and the manager updates the existing board row. When the
+manager is one of the parties, the board row serves as the project-side
 record.
 
 A box in two channels can have a different role in each.

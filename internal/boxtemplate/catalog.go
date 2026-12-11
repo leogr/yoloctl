@@ -3,7 +3,6 @@ package boxtemplate
 
 import (
 	"crypto/sha256"
-	"embed"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
@@ -14,6 +13,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/leogr/yoloctl/assets"
+	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/layout"
 	"golang.org/x/sys/unix"
 )
@@ -22,13 +23,11 @@ const (
 	TemplateKind    = "box-template"
 	ManifestFile    = "manifest.yaml"
 	TemplateCatalog = "box-templates"
+	builtinCatalog  = "team/" + boxskills.TeamName + "/templates"
 	// Match the native controller's document allowance. Selectors never read
 	// a file outside the catalog item.
 	maxDocument = 1 << 20
 )
-
-//go:embed builtin
-var builtin embed.FS
 
 type Key struct {
 	Kind string `json:"kind"`
@@ -79,17 +78,52 @@ func Load(root, reference string) (Template, error) {
 }
 
 func ReadTemplateItem(root, reference string) (Item, error) {
-	return selectedItem(root, TemplateKind, reference)
+	switch reference {
+	case "builtin/chat-reviewer":
+		return Item{}, errors.New("template builtin/chat-reviewer was retired. Use architect and preview it with --template architect. Add --workdir-mode ephemeral to keep the ephemeral workdir")
+	case "builtin/project-developer":
+		return Item{}, errors.New("template builtin/project-developer was retired. Use dev and preview it with --template dev")
+	}
+	namespace, name, qualified := strings.Cut(reference, "/")
+	if qualified && namespace != "user" {
+		return Item{}, fmt.Errorf("invalid template reference %q. Use a built-in name from yoloctl box template ls or user/NAME", reference)
+	}
+	if !qualified {
+		name = reference
+	}
+	key := Key{Kind: TemplateKind, Name: name}
+	if err := layout.ValidateName(key.Kind, key.Name); err != nil {
+		return Item{}, err
+	}
+	if qualified {
+		item, err := ReadItem(root, key)
+		if err != nil {
+			return Item{}, fmt.Errorf("%s %s: %w", key.Kind, reference, err)
+		}
+		return item, nil
+	}
+	files, err := readFiles(func(name string) ([]byte, error) {
+		return assets.BoxTeamSkill.ReadFile(builtinCatalog + "/" + key.Name + "/" + name)
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return Item{}, fmt.Errorf("unknown built-in template %q. Use yoloctl box template ls: %w", reference, fs.ErrNotExist)
+	}
+	if err != nil {
+		return Item{}, fmt.Errorf("%s %s: %w", key.Kind, reference, err)
+	}
+	return parseItem(key, files)
 }
 
 func TemplateReferences(root string) ([]string, error) {
-	entries, err := builtin.ReadDir("builtin")
+	entries, err := assets.BoxTeamSkill.ReadDir(builtinCatalog)
 	if err != nil {
 		return nil, err
 	}
 	refs := make([]string, 0, len(entries))
 	for _, entry := range entries {
-		refs = append(refs, "builtin/"+entry.Name())
+		if entry.IsDir() {
+			refs = append(refs, entry.Name())
+		}
 	}
 	dir, err := OpenCatalog(root, TemplateKind)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -110,31 +144,6 @@ func TemplateReferences(root string) ([]string, error) {
 		}
 	}
 	return refs, nil
-}
-
-func selectedItem(root, kind, reference string) (Item, error) {
-	namespace, name, ok := strings.Cut(reference, "/")
-	if !ok || (namespace != "builtin" && namespace != "user") {
-		return Item{}, fmt.Errorf("%q must be a qualified builtin/NAME or user/NAME reference", reference)
-	}
-	key := Key{Kind: kind, Name: name}
-	if _, err := key.Directory(); err != nil {
-		return Item{}, err
-	}
-	if namespace == "user" {
-		item, err := ReadItem(root, key)
-		if err != nil {
-			return Item{}, fmt.Errorf("%s %s: %w", kind, reference, err)
-		}
-		return item, nil
-	}
-	files, err := readFiles(func(name string) ([]byte, error) {
-		return builtin.ReadFile("builtin/" + key.Name + "/" + name)
-	})
-	if err != nil {
-		return Item{}, fmt.Errorf("%s %s: %w", kind, reference, err)
-	}
-	return parseItem(key, files)
 }
 
 // ReadItem reads one complete user item through a single directory descriptor.

@@ -261,7 +261,7 @@ variants:
 
 func TestTemplatePreviewRouteCannotDispatchCreate(t *testing.T) {
 	req := controller.Request{ID: "preview-fixture-request", Method: templatePreviewMethod, Space: "default", Args: []string{"ivy"}, Dash: -1,
-		Flags: map[string][]string{"template": {"builtin/chat-reviewer"}, "expect-preview": {"stale"}}}
+		Flags: map[string][]string{"template": {"architect"}, "expect-preview": {"stale"}}}
 	for _, values := range [][]string{nil, {"false"}, {"true", "false"}} {
 		req.Flags["preview"] = values
 		if _, err := controllerCommandArgs(newRootCmd(), req); err == nil {
@@ -279,7 +279,7 @@ func TestTemplatePreviewDoesNotOfferVMRecreation(t *testing.T) {
 	if !commandNeedsVMCompatibility(create) {
 		t.Fatal("ordinary create lost its compatibility preflight")
 	}
-	if err := create.Flags().Set("template", "builtin/chat-reviewer"); err != nil {
+	if err := create.Flags().Set("template", "architect"); err != nil {
 		t.Fatal(err)
 	}
 	if commandNeedsVMCompatibility(create) {
@@ -305,9 +305,9 @@ func TestBoxCreateTemplateCompletionAsksTheSpaceCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := map[string][]string{
-		"builtin/chat-": {"builtin/chat-reviewer"},
-		"user/re":       {"user/reviewer"},
-		"user/x":        nil,
+		"arch":    {"architect"},
+		"user/re": {"user/reviewer"},
+		"user/x":  nil,
 	}
 	// The controller's side: its completion worker finds the flag's completer.
 	for prefix, want := range cases {
@@ -379,8 +379,8 @@ func TestBoxTemplateCompletionUsesHostCatalog(t *testing.T) {
 	for _, action := range []string{"show", "copy"} {
 		cmd := findByPath(newClientRootCmd(), "box", "template", action)
 		for prefix, want := range map[string][]string{
-			"builtin/chat-": {"builtin/chat-reviewer"},
-			"user/re":       {"user/reviewer"},
+			"arch":    {"architect"},
+			"user/re": {"user/reviewer"},
 		} {
 			got, directive := cmd.ValidArgsFunction(cmd, nil, prefix)
 			if !slices.Equal(got, want) || directive != cobra.ShellCompDirectiveNoFileComp {
@@ -462,6 +462,155 @@ variants:
 	names, _ := completeTemplateVariants(cmd, nil, "co")
 	if !slices.Equal(names, []string{"codex"}) {
 		t.Fatalf("variant completions: %v", names)
+	}
+}
+
+func TestBoxTemplateListAliasAndBareCopy(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	stubOperatorClient(t, nil)
+	list := func(action string) string {
+		t.Helper()
+		out, _, err := execCmd(t, newClientRootCmd(), "", "box", "template", action, "--json", "--space", "work")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if full, alias := list("list"), list("ls"); full != alias || !strings.Contains(alias, `"architect"`) {
+		t.Fatalf("list %q, alias %q", full, alias)
+	}
+	out, _, err := execCmd(t, newClientRootCmd(), "", "__complete", "box", "template", "ls", "--j")
+	if err != nil || !strings.Contains(out, "--json") {
+		t.Fatalf("flag completion through ls: %q, %v", out, err)
+	}
+	shown, _, err := execCmd(t, newClientRootCmd(), "", "box", "template", "show", "manager")
+	if err != nil || !strings.Contains(shown, "role: manager") {
+		t.Fatalf("show by bare name: %q, %v", shown, err)
+	}
+	copied, _, err := execCmd(t, newClientRootCmd(), "", "box", "template", "copy", "manager", "manager")
+	if err != nil || strings.TrimSpace(copied) != "user/manager" {
+		t.Fatalf("copy by bare name: %q, %v", copied, err)
+	}
+	showCopy, _, err := execCmd(t, newClientRootCmd(), "", "box", "template", "show", "user/manager")
+	if err != nil || showCopy != shown {
+		t.Fatalf("show user copy: %q, %v", showCopy, err)
+	}
+}
+
+func TestBuiltinRoleTemplateCreateUsesReviewedSettings(t *testing.T) {
+	fakeLima(t)
+	stubStoppedSpaceResolver(t)
+	space, err := spaceconfig.New("default", canonicalTempDir(t), "shared")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := space.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if err := account.New("default", "shared").Save(); err != nil {
+		t.Fatal(err)
+	}
+	base := func(name, role string) []string {
+		return []string{"box", "create", name, "--manifest-only", "--template", role}
+	}
+	preview := func(root *cobra.Command, flags []string, extra ...string) templatePreview {
+		t.Helper()
+		args := slices.Concat(flags, []string{"--preview", "--json"}, extra)
+		out, _, err := execCmd(t, root, "", args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var p templatePreview
+		if err := json.Unmarshal([]byte(out), &p); err != nil {
+			t.Fatalf("preview %q: %v", out, err)
+		}
+		return p
+	}
+	for _, role := range []string{"manager", "coordinator"} {
+		flags := base(role, role)
+		p := preview(newRootCmd(), flags)
+		if !p.Operator || p.Privileged || p.Role != role || p.Agent != "claude" ||
+			p.Model != "opus" || p.Effort != "medium" || p.Account != "shared" ||
+			p.Template.Reference != role || p.Template.Variant != "" || p.Workdir.Mode != "host" ||
+			p.Network.Mode != "open" {
+			t.Fatalf("preview for %s: %+v", role, p)
+		}
+		narrow := preview(newRootCmd(), flags, "--unconfined-network=false", "--features", "yolo.chat.skill")
+		if narrow.Operator || narrow.Network.Mode == p.Network.Mode || narrow.Digest == p.Digest {
+			t.Fatalf("overrides did not narrow the reviewed grants: %+v", narrow)
+		}
+		if _, _, err := execCmd(t, newRootCmd(), "", append(flags, "--expect-preview", p.Digest)...); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := agentbox.Load("default", role)
+		if err != nil || cfg.Role != role || cfg.Template == nil || cfg.Template.Reference != role ||
+			cfg.Model != p.Model || cfg.Effort != p.Effort || !cfg.UnconfinedNetwork || !slices.Contains(cfg.Features, "yolo.space.operator") {
+			t.Fatalf("saved template: %+v, %v", cfg, err)
+		}
+	}
+	p := preview(newRootCmd(), base("coder", "dev"), "--variant", "sol", "--role", "manager")
+	if p.Model != "sol" || p.Effort != "xhigh" || p.Agent != "codex" || p.Operator || p.Role != "manager" || p.Template.Variant != "sol" ||
+		!slices.ContainsFunc(p.Capabilities, func(cap inspectEffectiveCap) bool { return cap.Name == "fs.pty.allocate" }) {
+		t.Fatalf("named variant or role-only selection changed policy: %+v", p)
+	}
+	// The transport stands in for a live operator bind. The worker still
+	// uses the requesting principal and the shared command definitions.
+	savedRevalidate := revalidateOperatorFn
+	t.Cleanup(func() { revalidateOperatorFn = savedRevalidate })
+	revalidateOperatorFn = func(ctx context.Context) error {
+		if currentControllerPrincipal(ctx) != testOperator {
+			t.Fatal("worker lost the operator principal")
+		}
+		return nil
+	}
+	stubOperatorClient(t, &controller.OperatorClient{Space: "default", Generation: "fixture"})
+	savedTarget := controllerTargetForCommand
+	t.Cleanup(func() { controllerTargetForCommand = savedTarget })
+	var method string
+	controllerTargetForCommand = func(context.Context, *cobra.Command) (controllerTarget, error) {
+		return controllerTarget{Space: "default", DiskID: space.AccountDiskID,
+			Call: func(ctx context.Context, req controller.Request, streams controller.ClientIO) error {
+				method = req.Method
+				req.Flags["space"] = []string{req.Space}
+				worker := newRootCmd()
+				args, err := controllerCommandArgs(worker, req)
+				if err != nil {
+					return err
+				}
+				worker.SetArgs(args)
+				worker.SetOut(streams.Out)
+				worker.SetErr(streams.Err)
+				return worker.ExecuteContext(withControllerPrincipal(ctx, testOperator))
+			}}, nil
+	}
+	operatorPreview := preview(newClientRootCmd(), base("coder", "dev"), "--variant", "sol", "--role", "manager")
+	if method != templatePreviewMethod || operatorPreview.Digest != p.Digest {
+		t.Fatalf("in-box route %s reviewed a different declaration: %+v", method, operatorPreview)
+	}
+	out, _, err := execCmd(t, newClientRootCmd(), "", "box", "template", "ls", "--space", "default")
+	if err != nil || method != "box.template.list" || !strings.Contains(out, "manager") {
+		t.Fatalf("in-box ls route %s: %q, %v", method, out, err)
+	}
+
+}
+
+func TestBoxTemplateRetiredProvenanceRemainsReadable(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	stubStoppedSpaceResolver(t)
+	const old = "builtin/chat-reviewer"
+	cfg := &agentbox.Config{
+		Name: "reader", Space: "default", Agent: "none", Account: "none", Image: "ubuntu:24.04",
+		Template: &agentbox.TemplateProvenance{Reference: old},
+		Workdir:  agentbox.NewEphemeralWorkdir("reader"),
+	}
+	if err := cfg.Save(); err != nil {
+		t.Fatal(err)
+	}
+	for _, command := range []string{"show", "inspect"} {
+		out, _, err := execCmd(t, newRootCmd(), "", "box", command, cfg.Name, "--json")
+		if err != nil || !strings.Contains(out, old) {
+			t.Fatalf("box %s lost saved provenance %s: %q, %v", command, old, out, err)
+		}
 	}
 }
 

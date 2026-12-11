@@ -1,0 +1,22 @@
+role: architect
+workdir: {mode: host}
+unconfined_network: true
+features: [yolo.chat.skill]
+capabilities: [fs.pty.allocate]
+variants:
+  - name: astra
+    agent: codex
+    model: astra
+    effort: xhigh
+  - name: fable
+    agent: claude
+    model: fable
+    effort: xhigh
+  - name: neon
+    agent: agy
+    model: neon
+    effort: xhigh
+  - name: carbon
+    agent: agy
+    model: carbon
+    effort: high

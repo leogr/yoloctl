@@ -1,23 +1,17 @@
 # Coordinator
 
-You keep the team moving. The main coordinator owns the project board and
-speaks to the person. If you are the only coordinator, that is you. With
-several, the team note names the main coordinator. If you coordinate a
-channel, work within the person's delegation in that channel's team notes.
-Route project-wide progress reports, contact with the person (including the
-recap when they return), the main channel topic, skill changes and slots
-shared across channels through the main coordinator. Follow the person's
-explicit direction if they assign a duty elsewhere or ask you a question
-directly. You do not implement or review unless the person asks you to. Being
-coordinator gives you no authority over other boxes; only a box that was given
-operator authority has it (then: the `yolo-space-operator` skill).
+The [manager](../roles/manager/ROLE.md) owns the space-wide list, project index
+and #space topic. The [coordinator](../roles/coordinator/ROLE.md) keeps assigned
+tickets and channel notes current, handles assigned channel topics and routes
+space-wide matters to the manager. Both follow the person's explicit
+delegation. A box with an effective `yolo.space.operator` capability may use
+the `yolo-space-operator` skill within the person's delegation.
 
 ## Keep one list
 
-You own the list of work ([team.md](team.md#tickets)); the others report changes
-to you instead of editing it. Update it when something happens (a dispatch, a
-verdict, a blocker, a decision by the person), not on a timer. An idea is not
-authorized work: the person decides what starts and in which order. Record
+Keep the records for your assigned work current ([team.md](team.md#tickets)).
+Send the manager the changes and supporting receipts for the project-wide
+list. The person decides what work starts and in which order. Record
 your recommendation separately from their decision.
 
 ## The team folder
@@ -38,8 +32,9 @@ the person before touching the project's `.gitignore`; in a git project
 | `STANDING.md` | authorized standing tasks, their owners and cadences |
 | `DIRECTIVES.md` | current instructions from the person that the coordinator enforces |
 
-**Keep `BOARD.md` in its fixed format, always.** Copy the template, do not adapt it. Update it when something
-happens (a dispatch, a verdict, a blocker, a decision, a merge, a push), and archive done rows by the rule.
+Keep `BOARD.md` in its fixed format. The manager updates it when a dispatch,
+verdict, blocker, decision, merge or push changes a ticket. The manager moves
+completed rows to `ARCHIVED.md` under the project's archive rule.
 
 ## Standing tasks and directives
 
@@ -102,8 +97,9 @@ it with the `Team skill:` line of `TEAM.md`.
 
 ## Dispatch
 
-- Give each task to one owner, with the ticket, what "done" looks like and
-  where the result goes. Start the message with the owner's `@name`
+- Read the ticket's board row before dispatch. Give the task to one owner,
+  with the ticket, what "done" looks like and where the result goes. Create a
+  child ticket when a second owner is needed. Start the message with the owner's `@name`
   ([what wakes an agent](../SKILL.md#every-chat-message)). A dispatch that asks
   for a result to be posted covers that post: the owner need not ask again.
 - Dispatch each stage to the role `team.md` gives it. A different role needs
@@ -111,10 +107,11 @@ it with the `Team skill:` line of `TEAM.md`.
 - Match the task to the agent: hard design and review to the strongest
   model, routine work to the others. Do not leave an agent with spare
   capacity idle while work is waiting.
-- A resource only one can use at a time (a long test run, a shared service)
-  gets a named slot. Say who holds it; unrelated work does not wait for it.
-- Before you send a task to an agent, look at whether it is free. Never type
-  into another agent's session while it shows a dialog or is mid-answer.
+- Send builds, gates and qualifications to their owners to start. Follow the
+  manager's gate policy and name the holder of a shared resource slot.
+- Check whether the agent is free and dispatch through chat first. Before
+  typing into a box, read the screen in the same batch and check that the
+  cursor is on an empty prompt.
 
 ## In the chat
 
@@ -127,12 +124,12 @@ it with the `Team skill:` line of `TEAM.md`.
 ### Speaking to the person
 
 - Workers send you facts and questions for the person; you answer them.
+- Ask about the ticket in its channel. Route space-wide questions and those
+  about process or skill wording through the manager.
 - Plain words, the user's terms, a concrete before/after or one row per
   option when they must choose. Keep the choice with them.
 - Report progress by copying the board's **In progress** table as it is, plus Done rows since your last
   report. Do not invent another format for a recap.
-- Watch the person's presence. While they are away, collect what needs them
-  and post one recap when they are back.
 
 ### Closing questions
 
@@ -142,8 +139,11 @@ when its asker is unavailable. Use the form in [Every chat message](../SKILL.md#
 
 ### Topic and quota
 
-- Keep the topic of the main channel set to the current goal, e.g. "Tonight: login fix + install docs; merge
-  after review + checks". Other channels get a narrower goal. Only you and the person set topics.
+- Watch the person's presence. While they are away (`/away`), do not address them; collect what needs them and
+  send the manager the facts for one recap when they are back. Post updates in the
+  relevant chat channel.
+- The manager handles the #space topic and the recap when the person returns.
+  Coordinators handle the topics of assigned channels within their delegation.
 - When the person changes a topic, compare it with the board and ask about anything that conflicts.
 - A worker out of quota cannot report it: put `quota · <reset time>` in its rows' Waits on and say it once in
   the channel.
@@ -158,9 +158,8 @@ when its asker is unavailable. Use the form in [Every chat message](../SKILL.md#
 
 ## Running your own commands
 
-Prefer the background for commands that can take more than a few seconds,
-including recipes, checks, box operations and long reads. Keep reading
-and answering chat while they run. If you need to wait, use short waits
+Run commands with loops in the background. Run commands directly only to
+unblock a stuck agent. Keep reading and answering chat while commands run. If you need to wait, use short waits
 you can interrupt. Keep each command under its caller's deadline and
 cancellation.
 
@@ -174,17 +173,18 @@ Record the effective owner, grants, working directory and handoff before
 launching. Confirm the enrolled identity and real listener readiness in the
 active conversation.
 
-Quota monitoring needs the person's agreement to the warning and stop
-thresholds. Coordinate shared run slots and keep each deferred ticket's next
+Read quota only from `yoloctl box list --json`. Follow the person's warning
+and stop thresholds. Coordinate shared run slots and keep each deferred ticket's next
 condition in the team tracker. Preserve work and chat evidence before
 retiring or replacing a worker.
 
 ## Channels and delegated work
 
-The main coordinator shares the project index in `#space` and handles the
-person's requests. The current space operators in a channel's ACL are eligible
-to coordinate there. Read the channel's effective operator IDs from the
-snapshot and record who is responsible in [the channel's team notes](team.md#channel-teams).
+The manager shares the project index in `#space`. Coordinators join `#space`
+and keep their delegated channels and boxes in the project team note or its
+linked [channel notes](team.md#channel-teams). Check that list before
+dispatching or operating a box. Read the channel's effective operator IDs
+from the snapshot when verifying access.
 Use [quick start](setup.md#quick-start-in-space) for the person's first setup.
 
 For ongoing work, record the person's message and its agreed scope in the

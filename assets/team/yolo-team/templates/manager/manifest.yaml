@@ -1,0 +1,12 @@
+role: manager
+workdir: {mode: host}
+unconfined_network: true
+features: [yolo.chat.skill, yolo.space.operator]
+agent: claude
+model: opus
+effort: medium
+variants:
+  - name: sol
+    agent: codex
+    model: sol
+    effort: high
