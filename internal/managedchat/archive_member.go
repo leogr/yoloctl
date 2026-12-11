@@ -11,11 +11,13 @@ import (
 	"github.com/leogr/yoloctl/internal/safepath"
 )
 
+const legacyRoleProjectionFile = "channel-roles.json"
+
 // GeneratedMemberFile reports which directly provisioned files an independent
 // import replaces. Additional files and directories remain box data.
 func GeneratedMemberFile(name string) bool {
 	switch name {
-	case memberOwnerFile, "token", ClientConfigFile, "identity.json", ChannelRolesFile:
+	case memberOwnerFile, "token", ClientConfigFile, "identity.json", legacyRoleProjectionFile:
 		return true
 	}
 	return false
@@ -39,7 +41,7 @@ func StripImportedProjection(dir string, room *Room, member Member) (bool, error
 		return false, err
 	}
 	defer func() { _ = root.Close() }()
-	for _, name := range []string{memberOwnerFile, "token", ClientConfigFile, "identity.json", ChannelRolesFile} {
+	for _, name := range []string{memberOwnerFile, "token", ClientConfigFile, "identity.json", legacyRoleProjectionFile} {
 		if err := root.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return false, fmt.Errorf("remove archived generated chat file %s: %w", name, err)
 		}
@@ -75,4 +77,34 @@ func (s Store) PrepareImportedProjection(room *Room, source Member) error {
 		return errors.New("restore destination has another chat member owner")
 	}
 	return s.prepareMemberToken(rel)
+}
+
+// RemoveLegacyRoleProjections cleans up authoring data from older controllers.
+// Active member ownership and the disk are verified before unlinking the exact
+// generated file. Other files in the projection remain untouched.
+func (s Store) RemoveLegacyRoleProjections(room *Room) error {
+	if room == nil || !room.Prepared || room.DiskID != s.DiskID {
+		return nil
+	}
+	var failures []error
+	for _, member := range room.Members {
+		if member.Revoked {
+			continue
+		}
+		rel, err := s.memberRelative(room, member)
+		if err == nil {
+			name := filepath.Join(rel, legacyRoleProjectionFile)
+			_, err = privateFile(s.Disk, name, MaxDocument, s.UID, s.GID)
+			if err == nil {
+				err = s.verifyMember(room, member)
+				if err == nil {
+					err = safepath.RemoveFile(s.Disk, name)
+				}
+			}
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			failures = append(failures, fmt.Errorf("member %s: %w", member.Name, err))
+		}
+	}
+	return errors.Join(failures...)
 }

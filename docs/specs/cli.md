@@ -84,10 +84,10 @@ including omission. Inspect distinguishes the desired and installed helpers.
 [50](#source-50)
 
 [FACT] `box create --template REF --preview --json` reviews a qualified
-template and its grants. Applying the same inputs with `--expect-preview`
-checks the current resolution before saving. Template creation supports
-`--manifest-only`. `box role assign` freezes instructions for an exact applied
-channel membership, separately from changing that access. [47](#source-47)
+template's available variant and its grants. Apply the same inputs with
+`--expect-preview` to bind creation to that review. Use `--variant NAME` to
+choose explicitly or `--manifest-only` for a declaration. `box set --role`
+changes the box's instructions for its next managed session. [47](#source-47)
 
 [FACT] Use `box create` or `box set` with `--triggers` to replace the saved
 list, or edit the list with `box edit`. Use `[]` to clear it. A trigger-only

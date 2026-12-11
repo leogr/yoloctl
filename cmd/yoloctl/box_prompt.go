@@ -6,14 +6,17 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/leogr/yoloctl/assets"
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"golang.org/x/sys/unix"
@@ -28,26 +31,49 @@ func prepareSessionPrompt(ctx context.Context, client *container.Client, cfg *ag
 	if !spaceenv.Native() || !cfg.HasAgent() {
 		return nil
 	}
-	if cfg.DefaultRole != nil {
-		details, err := client.CheckExpectedRun(ctx, cfg.Name, "retiring the old role prompt")
-		if err != nil {
-			return err
-		}
-		if details == nil {
-			details, err = client.Inspect(ctx, cfg.Name)
-			if err != nil {
-				return fmt.Errorf("inspect the mounted role for box %s: %w", cfg.Name, err)
-			}
-		}
-		if err := agentbox.RetireLegacyRolePrompt(boxskills.Root, cfg, details); err != nil {
-			return fmt.Errorf("retire the old role prompt for box %s: %w", cfg.Name, err)
-		}
+	return prepareAgentPrompt(ctx, client, boxskills.Root, cfg)
+}
+
+func prepareAgentPrompt(ctx context.Context, client *container.Client, root string, cfg *agentbox.Config) error {
+	if warning := agentbox.RoleReadWarning(cfg); warning != "" {
+		cliWarn(logging.Session, "%s", warning)
 	}
-	if err := publishBoxPrompt(boxskills.Root, cfg); err != nil {
+	if cfg.DefaultRole != nil {
+		cliWarn(logging.Session, "box %s has a frozen role from %s that yoloctl no longer uses; choose one with yoloctl box set %s --space %s --role NAME-OR-PATH",
+			cfg.Name, cfg.DefaultRole.Source, cfg.Name, cfg.Space)
+	}
+	if err := retireSessionRolePrompt(ctx, client, root, cfg); err != nil {
+		return fmt.Errorf("retire the old role prompt for box %s: %w", cfg.Name, err)
+	}
+	if err := publishBoxPrompt(root, cfg); err != nil {
 		return fmt.Errorf("publish startup instructions for box %s at %s: %w", cfg.Name,
-			filepath.Join(boxskills.Root, boxskills.PromptSet, cfg.Name, boxskills.PromptLeaf), err)
+			filepath.Join(root, boxskills.PromptSet, cfg.Name, boxskills.PromptLeaf), err)
 	}
 	return nil
+}
+
+func retireSessionRolePrompt(ctx context.Context, client *container.Client, root string, cfg *agentbox.Config) error {
+	// Assignment or clearing can remove the snapshot while a retained box
+	// still has the old bind. The legacy directory only selects inspection.
+	if cfg.DefaultRole == nil {
+		if _, err := os.Lstat(filepath.Join(root, "roles", cfg.Name)); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+	}
+	details, err := client.CheckExpectedRun(ctx, cfg.Name, "retiring the old role prompt")
+	if err != nil {
+		return err
+	}
+	if details == nil {
+		details, err = client.Inspect(ctx, cfg.Name)
+		if err != nil {
+			return fmt.Errorf("inspect the mounted role: %w", err)
+		}
+	}
+	return agentbox.RetireLegacyRolePrompt(root, cfg, details)
 }
 
 func publishBoxPrompt(root string, cfg *agentbox.Config) error {
@@ -69,11 +95,23 @@ func publishBoxPrompt(root string, cfg *agentbox.Config) error {
 	if err != nil {
 		return err
 	}
-	if cfg.DefaultRole != nil {
-		body = fmt.Appendf(body, "\nYour role: read `%s/%s` completely and follow it, at the same moments. It gives you instructions; what you can access still comes from this box's grants.\n",
-			boxskills.Role, boxrole.FileName)
+	if cfg.Role != "" {
+		roleFile := path.Join(boxrole.Folder(cfg.Role), boxrole.FileName)
+		body = fmt.Appendf(body, "\nYour role: read %s completely and follow it, at the same moments. It gives you instructions; what you can access still comes from this box's grants.\n", roleCodeSpan(roleFile))
 	}
 	return safepath.WriteFile(dir, boxskills.PromptLeaf, body, 0o644)
+}
+
+// Use a delimiter longer than any run of backticks in a literal role path.
+func roleCodeSpan(roleFile string) string {
+	fence := "`"
+	for strings.Contains(roleFile, fence) {
+		fence += "`"
+	}
+	if len(fence) != 1 {
+		roleFile = " " + roleFile + " "
+	}
+	return fence + roleFile + fence
 }
 
 // removeBoxPrompt retires this box's publication and any interrupted writes.

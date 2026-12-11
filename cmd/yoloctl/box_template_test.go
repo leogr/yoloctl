@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/account"
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxtemplate"
 	"github.com/leogr/yoloctl/internal/chatui"
@@ -42,15 +43,29 @@ func TestBoxTemplatePreviewAndApplyUsesOneResolver(t *testing.T) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	manifest, role := filepath.Join(dir, boxtemplate.ManifestFile), filepath.Join(dir, "role.md")
+	manifest := filepath.Join(dir, boxtemplate.ManifestFile)
 	write := func(path, raw string) {
 		t.Helper()
 		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	write(manifest, "agent: none\nopenshell_helper: rust\nworkdir: {mode: ephemeral}\nread_only: true\nports: [{published: 8080, target: 8080}]\ntriggers: [{name: check-peer, on: box.started, run: {command: [box, show, peer]}}]\n")
-	write(role, "Original role\n")
+	// Use an unselected OCI reference to exercise the origin contract offline.
+	write(manifest, `agent: none
+openshell_helper: rust
+workdir: {mode: ephemeral}
+role: /workdir/reviewer
+ports: [{published: 8080, target: 8080}]
+feature_options: {"ghcr.io/devcontainers/features/go:1": {version: "1.25", keep: "yes"}}
+triggers: [{name: check-peer, on: box.started, run: {command: [box, show, peer]}}]
+variants:
+  - name: scoped
+    role: /workdir/scoped
+    feature_options: {"ghcr.io/devcontainers/features/go:1": {version: "1.26"}}
+  - name: clean
+    replace: [feature_options]
+    feature_options: {"ghcr.io/devcontainers/features/go:1": {version: "1.26"}}
+`)
 	recipeDir := filepath.Join(root, recipe.Catalog)
 	if err := os.MkdirAll(recipeDir, 0700); err != nil {
 		t.Fatal(err)
@@ -94,7 +109,7 @@ func TestBoxTemplatePreviewAndApplyUsesOneResolver(t *testing.T) {
 		t.Fatal(err)
 	}
 	if method != templatePreviewMethod || controllerOperations[method].Mutates || preview.Digest == "" ||
-		!preview.ManifestOnly || !preview.Workdir.Writable || preview.Role.Role == nil || preview.Role.Role.Text != "Original role\n" ||
+		!preview.ManifestOnly || !preview.Workdir.Writable || preview.Role != "/workdir/reviewer" ||
 		preview.Origins["port"] != "override" {
 		t.Fatalf("incorrect preview route or overrides: %s %+v", method, preview)
 	}
@@ -148,6 +163,17 @@ func TestBoxTemplatePreviewAndApplyUsesOneResolver(t *testing.T) {
 	if preview.OpenShellHelper == nil || *preview.OpenShellHelper != "rust" || preview.Origins["openshell-helper"] != "template" {
 		t.Fatal("template lost its helper selection")
 	}
+	named, err := run("--preview", "--json", "--variant", "scoped")
+	if err != nil || named.Template.Variant != "scoped" || named.Role != "/workdir/scoped" ||
+		named.Origins["role"] != "variant scoped" || len(named.Triggers) != 1 || named.Digest == preview.Digest {
+		t.Fatalf("named variant preview: %+v, %v", named, err)
+	}
+	clean, err := run("--preview", "--json", "--variant", "clean")
+	if err != nil || preview.Origins["feature-option"] != "template" ||
+		named.Origins["feature-option"] != "merged" || clean.Origins["feature-option"] != "replace" {
+		t.Fatalf("feature option origins: default %q, merged %q, replaced %q, error %v",
+			preview.Origins["feature-option"], named.Origins["feature-option"], clean.Origins["feature-option"], err)
+	}
 	override, err := run("--preview", "--json", "--openshell-helper=go")
 	if err != nil || override.OpenShellHelper == nil || *override.OpenShellHelper != "go" || override.Origins["openshell-helper"] != "override" || override.Digest == preview.Digest {
 		t.Fatal("helper override lost on controller preview", err)
@@ -187,7 +213,7 @@ func TestBoxTemplatePreviewAndApplyUsesOneResolver(t *testing.T) {
 		}
 	}
 	assertAbsent()
-	write(role, "New role\n")
+	write(manifest, strings.Replace(string(original), "/workdir/reviewer", "/workdir/new-reviewer", 1))
 	fresh, err := run("--expect-preview", preview.Digest)
 	if err == nil || !strings.Contains(err.Error(), "preview changed") || fresh.Digest == "" || fresh.Digest == preview.Digest {
 		t.Fatalf("stale apply: preview=%+v error=%v", fresh, err)
@@ -197,11 +223,26 @@ func TestBoxTemplatePreviewAndApplyUsesOneResolver(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, err := agentbox.Load("default", "ivy")
-	if err != nil || cfg.OpenShellHelper == nil || *cfg.OpenShellHelper != "rust" || len(cfg.Ports) != 0 || !cfg.WorkdirWritable() || cfg.DefaultRole == nil || cfg.DefaultRole.Text != "New role\n" {
+	if err != nil || cfg.OpenShellHelper == nil || *cfg.OpenShellHelper != "rust" || len(cfg.Ports) != 0 || len(cfg.Triggers) != 1 || !cfg.WorkdirWritable() || cfg.Role != "/workdir/new-reviewer" || cfg.Template == nil || cfg.Template.Reference != "user/reviewer" {
 		t.Fatalf("applied config differs from review: %+v (%v)", cfg, err)
 	}
 	if method != "box.create" {
 		t.Fatalf("apply used %s", method)
+	}
+	base[2] = "scoped"
+	named, err = run("--preview", "--json", "--variant", "scoped")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run("--expect-preview", named.Digest); err == nil || !strings.Contains(err.Error(), "preview changed") {
+		t.Fatalf("applying without the reviewed variant should refuse: %v", err)
+	}
+	if _, err := run("--expect-preview", named.Digest, "--variant", "scoped"); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = agentbox.Load("default", "scoped")
+	if err != nil || cfg.Template == nil || cfg.Template.Variant != "scoped" || cfg.Role != "/workdir/scoped" {
+		t.Fatalf("applied variant: %+v, %v", cfg, err)
 	}
 	base[2] = "implicit"
 	write(manifest, strings.Replace(string(original), "openshell_helper: rust\n", "", 1))
@@ -350,5 +391,76 @@ func TestBoxTemplateCompletionUsesHostCatalog(t *testing.T) {
 		if len(got) > 0 || directive != cobra.ShellCompDirectiveNoFileComp {
 			t.Fatalf("%s offered completion after its catalog reference: %v (%v)", action, got, directive)
 		}
+	}
+}
+
+func TestTemplateVariantSelectionWithAccountOverride(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	root, err := layout.ConfigRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const space = "work"
+	if err := account.New(space, "ready").Save(); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, boxtemplate.TemplateCatalog, "worker")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	manifest := `
+agent: claude
+account: missing
+variants:
+  - name: codex
+    agent: codex
+    account: ready
+  - name: claude
+    account: ready
+`
+	if err := os.WriteFile(filepath.Join(dir, boxtemplate.ManifestFile), []byte(manifest), 0600); err != nil {
+		t.Fatal(err)
+	}
+	source, err := boxtemplate.Load(root, "user/worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name, pick, account, selected, failure string
+		skipped                                int
+	}{
+		{name: "first available", selected: "codex", skipped: 1},
+		{name: "named", pick: "claude", selected: "claude"},
+		{name: "flag makes default available", account: "ready"},
+		{name: "unknown", pick: "missing", failure: "its variants are: codex, claude"},
+		{name: "explicit unavailable", pick: "codex", account: "absent", failure: `account "absent" does not exist`},
+		{name: "none available", account: "absent", failure: "variant claude:"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			cmd := newAgentboxCreateCmd()
+			opts := &agentboxCreateOptions{Space: space}
+			if test.account != "" {
+				if err := cmd.Flags().Set("account", test.account); err != nil {
+					t.Fatal(err)
+				}
+				opts.Account = test.account
+			}
+			choice, skipped, err := selectTemplateVariant(cmd, opts, source, test.pick)
+			if test.failure != "" {
+				if err == nil || !strings.Contains(err.Error(), test.failure) {
+					t.Fatalf("selection: %v, want %q", err, test.failure)
+				}
+			} else if err != nil || choice.Name != test.selected || len(skipped) != test.skipped {
+				t.Fatalf("selection: %q, skipped=%+v, err=%v", choice.Name, skipped, err)
+			}
+		})
+	}
+	cmd := newAgentboxCreateCmd()
+	if err := cmd.Flags().Set("template", "user/worker"); err != nil {
+		t.Fatal(err)
+	}
+	names, _ := completeTemplateVariants(cmd, nil, "co")
+	if !slices.Equal(names, []string{"codex"}) {
+		t.Fatalf("variant completions: %v", names)
 	}
 }

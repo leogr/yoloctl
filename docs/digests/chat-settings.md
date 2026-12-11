@@ -127,9 +127,9 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 9. <a id="source-9"></a> [Role regressions](../../cmd/yoloctl/chat_roles_test.go#L27).
 10. <a id="source-10"></a> [Real AIRC fixture](../../internal/managedchat/airc_integration_test.go#L22) — `TestRealAIRCControlContract`.
 11. <a id="source-11"></a> [Renderer](../../internal/managedchat/render.go#L192) — private nick/role metadata and `VerifyPublished`.
-12. <a id="source-12"></a> [Import](../../internal/managedchat/model.go#L204) — `Reidentify`.
+12. <a id="source-12"></a> [Import](../../internal/managedchat/model.go#L203) — `Reidentify`.
 13. <a id="source-13"></a> [Editor](../../cmd/yoloctl/controller_documents.go#L149) — deferred synchronization.
-14. <a id="source-14"></a> [Dispatcher](../../cmd/yoloctl/chat_runtime.go#L59) — `runControllerChatRuntime`.
+14. <a id="source-14"></a> [Dispatcher](../../cmd/yoloctl/chat_runtime.go#L60) — `runControllerChatRuntime`.
 15. <a id="source-15"></a> [Header regression](../../internal/chatstream/settings_test.go#L9).
 16. <a id="source-16"></a> [Attachment regressions](../../cmd/yoloctl/chat_attach_test.go#L26).
 17. <a id="source-17"></a> [Server preparation](../../internal/agentbox/chat.go#L106) — shared `VerifyChatServerPublication` invariant.
@@ -148,4 +148,4 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 29. <a id="source-29"></a> [Verified channel history](../../cmd/yoloctl/chat_choice_operator_store.go#L65-L154) — derived from the exact rendered operators, scoped ledger and atomic private union.
 30. <a id="source-30"></a> [Recording after application](../../cmd/yoloctl/chat_choice_operators.go#L24-L80) — ordinary startup checks the applied digest; history failure is reported separately.
 31. <a id="source-31"></a> [Service ensure](../../cmd/yoloctl/chat_service.go#L140-L172) — matching status and successful application paths record evidence.
-32. <a id="source-32"></a> [Box-backed ensure](../../cmd/yoloctl/chat_runtime.go#L577-L601) — matching status without a reload; `TestChoiceOperatorsFirstSeedViaMatchingEnsure` covers both schemas.
+32. <a id="source-32"></a> [Box-backed ensure](../../cmd/yoloctl/chat_runtime.go#L579-L603) — matching status without a reload; `TestChoiceOperatorsFirstSeedViaMatchingEnsure` covers both schemas.

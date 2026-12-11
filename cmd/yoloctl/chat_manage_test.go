@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/chatui"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -151,7 +150,7 @@ func TestManageTemplatePreview(t *testing.T) {
 			Binaries:  []string{"/usr/bin/git", "/usr/bin/gh"},
 		}}},
 		Skill: templatePreviewSkill{NoDefaultPrompt: true},
-		Role:  templatePreviewRole{Mode: "keep", Role: &boxrole.Snapshot{Source: "user/parser-dev", Digest: "abcdef0123456789"}},
+		Role:  "dev",
 		Origins: map[string]string{
 			"agent": "template", "account": "--account", "workdir": "template", "workdir-mode": "--workdir-mode",
 			"unconfined-network": "template", "operator": "operator", "mount": "--mount", "cpus": "template", "memory": "--memory",
@@ -175,7 +174,7 @@ func TestManageTemplatePreview(t *testing.T) {
 		"Resources=4 CPU, 8GiB memory|template, --memory", "Features=gh|template", "Capabilities=net.github|feature gh",
 		"Mount=/home/p/data → /data (read-only)|--mount", "Network=proxy|template", "Space operator=no|operator",
 		"Egress=github: github.com:443 api.github.com:443 (encoded slashes allowed) (by /usr/bin/git, /usr/bin/gh)|net.github", "Privileged=no|",
-		"Team skill=yes|", "Default prompt=no|--no-default-prompt", "Role=keep user/parser-dev (abcdef01)|",
+		"Team skill=yes|", "Default prompt=no|--no-default-prompt", "Role=dev|",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing %q in\n%s", want, joined)
@@ -319,8 +318,7 @@ func TestManageSnapshotRead(t *testing.T) {
 	}
 }
 
-// Each Team member's role in the channel: the channel's assignment, else
-// the box default (labelled), else none.
+// Each Team member shows its box role.
 func TestManageRoles(t *testing.T) {
 	previous := runManageOutputFn
 	t.Cleanup(func() { runManageOutputFn = previous })
@@ -329,19 +327,19 @@ func TestManageRoles(t *testing.T) {
 		ran = append(ran, strings.Join(argv, " "))
 		switch argv[3] {
 		case "ivy":
-			return []byte(`{"assignment":{"source":"user/reviewer","digest":"d1"},"default_role":{"source":"user/dev","digest":"d2"}}`), nil
+			return []byte(`{"role":"/workdir/reviewer"}`), nil
 		case "lead":
-			return []byte(`{"default_role":{"source":"builtin/coordinator","digest":"d3"}}`), nil
+			return []byte(`{"role":"dev"}`), nil
 		}
 		return []byte(`{}`), nil
 	}
 	req := chatui.RolesRequest{Channel: "#research", Boxes: []string{"ivy", "lead", "pip"}, Visit: 3}
 	msg := manageRoles(t.Context(), "dev")(req)().(chatui.RolesMsg)
-	if msg.Err != nil || !reflect.DeepEqual(msg.Request, req) || msg.Roles["ivy"] != "role user/reviewer" ||
-		msg.Roles["lead"] != "role builtin/coordinator (box default)" || msg.Roles["pip"] != "no role" {
+	if msg.Err != nil || !reflect.DeepEqual(msg.Request, req) || msg.Roles["ivy"] != "role /workdir/reviewer" ||
+		msg.Roles["lead"] != "role dev" || msg.Roles["pip"] != "no role" {
 		t.Fatalf("%+v", msg)
 	}
-	if ran[0] != "box role show ivy --channel #research --json --space dev" {
+	if ran[0] != "box role show ivy --json --space dev" {
 		t.Fatalf("ran %q", ran)
 	}
 }

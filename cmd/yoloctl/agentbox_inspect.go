@@ -171,8 +171,10 @@ type inspectEnv struct {
 }
 
 type inspectManifest struct {
-	OpenShellHelper string `json:"openshell_helper,omitempty"` // effective family for a new allocation
-	Image           string `json:"image,omitempty"`
+	Role            string                       `json:"role,omitempty"`
+	Template        *agentbox.TemplateProvenance `json:"template,omitempty"`
+	OpenShellHelper string                       `json:"openshell_helper,omitempty"` // effective family for a new allocation
+	Image           string                       `json:"image,omitempty"`
 	// RuntimeImage is the image the box ACTUALLY runs: the base Image when the
 	// effective feature set installs nothing, else the content-addressed
 	// feature-composed ref (yoloctl/agentbox-composed:<hash>), build-or-selected
@@ -391,6 +393,8 @@ func buildInspectDrift(b boxstate.Box) inspectDrift {
 func buildInspectManifest(cfg *agentbox.Config) *inspectManifest {
 	family, _ := cfg.DeclaredHelperFamily() // loaded declarations have passed validation
 	m := &inspectManifest{
+		Role:              cfg.Role,
+		Template:          cfg.Template,
 		OpenShellHelper:   family,
 		Image:             cfg.Image,
 		WorkdirWrite:      cfg.WorkdirWritable(),
@@ -712,6 +716,12 @@ func writeInspectHuman(w io.Writer, r inspectReport) error {
 
 func writeInspectManifest(w io.Writer, m *inspectManifest) {
 	_, _ = fmt.Fprintln(w, "\nManifest (declared desired state)")
+	if m.Role != "" {
+		_, _ = fmt.Fprintf(w, "  Role:         %s\n", m.Role)
+	}
+	if m.Template != nil {
+		_, _ = fmt.Fprintf(w, "  Template:     %s\n", *m.Template)
+	}
 	if m.Image != "" {
 		_, _ = fmt.Fprintf(w, "  Image:        %s  (base)\n", m.Image)
 	}

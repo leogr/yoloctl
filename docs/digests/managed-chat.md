@@ -120,6 +120,6 @@ they establish no live VM, SQLite, Unix-socket or AIRC revocation behavior.
 19. <a id="source-19"></a> [Destroy revocation](../../cmd/yoloctl/agentbox_destroy_chat.go#L1) — `revokeDestroyedChatMember`, `activeChatMember`; caller in agentbox_destroy.go; `chatMemberServer` and the `box destroy` case of `spaceOperationIntent` in operation_scope.go.
 20. <a id="source-20"></a> [Destroy revocation regressions](../../cmd/yoloctl/agentbox_destroy_chat_test.go#L1) — reuse after destroy, other or unknown identities, warn-only cleanup, footprint, wrapped release (unapplied revocation succeeds without replay; unreadable store keeps the release failure).
 21. <a id="source-21"></a> [Stale member messages](../../cmd/yoloctl/chat_status.go#L1) — `staleMemberReason`; `resolveChatEnrollment` in chat_runtime.go; `TestStaleMemberMessagesNameTheExactRevokeCommand` in cmd/yoloctl/chat_reused_name_test.go (main `a27b598` and accompanying changes).
-22. <a id="source-22"></a> [Backend reservation](../../internal/managedchat/store.go#L175) — `EnsureBackend`. The backend decoder and import check are in model.go.
+22. <a id="source-22"></a> [Backend reservation](../../internal/managedchat/store.go#L174) — `EnsureBackend`. The backend decoder and import check are in model.go.
 23. <a id="source-23"></a> [Member directory selection and cleanup](../../internal/managedchat/member_storage.go#L18-L204).
-24. <a id="source-24"></a> [Desired-only exact-ID repair](../../internal/managedchat/store.go#L416-L449).
+24. <a id="source-24"></a> [Desired-only exact-ID repair](../../internal/managedchat/store.go#L415-L448).

@@ -105,8 +105,7 @@ func TestLibraryRoundTripAndUnregisteredFiles(t *testing.T) {
 		"recipes/mine.yaml":                "# recipe\n",
 		"recipes/screens/mine.yaml":        "# screen\n",
 		"box-templates/mine/manifest.yaml": "agent: none\n",
-		"box-templates/mine/role.md":       "bundled role\n",
-		"box-roles/unused/role.md":         "unused role\n",
+		"box-roles/unused/role.md":         "excluded legacy role\n",
 		"tui.yaml":                         "# tui settings\n",
 		"context.yaml":                     "context excluded\n",
 		"chat/member/client.toml":          "credentials excluded\n",
@@ -117,7 +116,7 @@ func TestLibraryRoundTripAndUnregisteredFiles(t *testing.T) {
 		}
 	}
 	library := libraryFixture(t, root)
-	if len(library.Items) != 8 {
+	if len(library.Items) != 7 {
 		t.Fatalf("got %d user items", len(library.Items))
 	}
 	var tar bytes.Buffer
@@ -151,20 +150,15 @@ func TestResumeAfterTemplateExchangeBeforeReceiptWrite(t *testing.T) {
 	for _, fixture := range []struct {
 		root     string
 		manifest string
-		role     string
 	}{
-		{root, "agent: none\n", "old role"},
-		{source, "agent: none\nread_only: true\n", ""},
+		{root, "agent: none\nrole: architect\n"},
+		{source, "agent: none\nrole: dev\n"},
 	} {
 		dir := "box-templates/worker/"
 		if err := safepath.WriteFile(fixture.root, dir+"manifest.yaml", []byte(fixture.manifest), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if fixture.role != "" {
-			if err := safepath.WriteFile(fixture.root, dir+"role.md", []byte(fixture.role), 0600); err != nil {
-				t.Fatal(err)
-			}
-		}
+
 	}
 	incoming, local := libraryFixture(t, source), libraryFixture(t, root)
 	scope := digest([]byte("restore work"))
@@ -199,8 +193,8 @@ func TestResumeAfterTemplateExchangeBeforeReceiptWrite(t *testing.T) {
 	if err := publishDefinition(lock, p.Key, live, p.Stage, p.Previous); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "box-templates/worker/role.md")); !os.IsNotExist(err) {
-		t.Fatalf("new template retained the old role: %v", err)
+	if raw, err := os.ReadFile(filepath.Join(root, "box-templates/worker/manifest.yaml")); err != nil || string(raw) != "agent: none\nrole: dev\n" {
+		t.Fatalf("new template role was not exchanged: %q, %v", raw, err)
 	}
 	again, err := LoadReceipt(root, "work")
 	if err != nil {

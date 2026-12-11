@@ -98,7 +98,7 @@ facts. [21](#source-21) [22](#source-22) [23](#source-23) [24](#source-24)
 
 ## Sources
 
-1. <a id="source-1"></a> [cmd/yoloctl/controller_internal.go](../../cmd/yoloctl/controller_internal.go#L105) — `controllerOperations["box.attach"]`.
+1. <a id="source-1"></a> [cmd/yoloctl/controller_internal.go](../../cmd/yoloctl/controller_internal.go#L104) — `controllerOperations["box.attach"]`.
 2. <a id="source-2"></a> [internal/controller/protocol.go](../../internal/controller/protocol.go#L239) — `Operation.OwnedSetup`; the `detached` frame (`Frame.Owned`).
 3. <a id="source-3"></a> [internal/controller/server.go](../../internal/controller/server.go#L587) — `ServeConn` execution context, input holding, signals, `setupDone`, gate and finalization.
 4. <a id="source-4"></a> [internal/controller/ownership.go](../../internal/controller/ownership.go#L1) — `setupOwner` (`detach`: `goneAtHandoff`), `clientOutput`, `clientSink`, `ErrClientDetached`, `ClientDetached`.
@@ -111,7 +111,7 @@ facts. [21](#source-21) [22](#source-22) [23](#source-23) [24](#source-24)
 11. <a id="source-11"></a> [scripts/smoke/attach-interrupt.sh](../../scripts/smoke/attach-interrupt.sh#L1) — live kill and closed-pipe gate with receipt-traced phases; opt-in after-handoff stage.
 12. <a id="source-12"></a> [cmd/yoloctl/attach_signal_test.go](../../cmd/yoloctl/attach_signal_test.go#L1) — CLI-path signal regressions before and after handoff; `reportClientDetached`, `exitDetached` in `controller_client.go`/`main.go`.
 13. <a id="source-13"></a> [cmd/yoloctl/signals.go](../../cmd/yoloctl/signals.go#L20) — `commandSignalContext`: first signal forwarded, second cancels.
-14. <a id="source-14"></a> [Worker setup marker](../../cmd/yoloctl/controller_internal.go#L659-L664) — owned attach budget selection.
+14. <a id="source-14"></a> [Worker setup marker](../../cmd/yoloctl/controller_internal.go#L658-L663) — owned attach budget selection.
 15. <a id="source-15"></a> [Start inventory selector](../../internal/agentbox/openshell_start_inventory.go#L12-L24) — all-box inventory and caller context.
 16. <a id="source-16"></a> [Initial and repeated qualification](../../internal/agentbox/openshell_policy_restart_linux.go#L79-L120) — saved-policy qualification reused by `NativePreparedStart`.
 17. <a id="source-17"></a> [Generation start preflight](../../internal/agentbox/openshell_generation_start_linux.go#L160-L187) — independent read; `readServiceInventory` in vmservice inventory_bounded.go owns the two-minute capture.

@@ -76,10 +76,9 @@ type Room struct {
 	Backend                 ServerBackend     `json:"backend,omitempty"`
 	// RuntimeEnabled opts into controller-derived binds. It is desired state,
 	// never proof that a workload or ACL generation is applied.
-	RuntimeEnabled bool          `json:"runtime_enabled,omitempty"`
-	Human          Member        `json:"human"`
-	Members        []Member      `json:"members,omitempty"`
-	ChannelRoles   []ChannelRole `json:"channel_roles,omitempty"`
+	RuntimeEnabled bool     `json:"runtime_enabled,omitempty"`
+	Human          Member   `json:"human"`
+	Members        []Member `json:"members,omitempty"`
 }
 
 func NewID() string {
@@ -144,10 +143,7 @@ func (r *Room) Validate() error {
 			active[m.Name] = true
 		}
 	}
-	if err := r.validateChannels(); err != nil {
-		return err
-	}
-	return r.validateChannelRoles()
+	return r.validateChannels()
 }
 
 func Parse(raw []byte) (*Room, error) {
@@ -157,7 +153,10 @@ func Parse(raw []byte) (*Room, error) {
 	var r Room
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
-	if err := d.Decode(&r); err != nil {
+	if err := d.Decode(&struct {
+		*Room
+		LegacyRoleInstructions json.RawMessage `json:"channel_roles"`
+	}{Room: &r}); err != nil {
 		return nil, errors.New("invalid managed chat declaration")
 	}
 	if err := d.Decode(new(any)); err != io.EOF {
@@ -231,6 +230,5 @@ func (r *Room) Reidentify(disk string) (*Room, error) {
 	}
 	next.reidentifyChannels(disk)
 	next.reidentifyArchivedChannels(disk)
-	next.reidentifyChannelRoles(disk)
 	return &next, next.Validate()
 }

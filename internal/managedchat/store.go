@@ -125,7 +125,6 @@ func (s Store) save(r *Room) error {
 	if r.DiskID != s.DiskID {
 		return errors.New("managed chat disk identity mismatch")
 	}
-	r.pruneChannelRoles()
 	raw, err := r.Marshal()
 	if err != nil {
 		return err

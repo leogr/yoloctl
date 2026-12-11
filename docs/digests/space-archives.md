@@ -148,4 +148,4 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 20. <a id="source-20"></a> [Export progress](../../cmd/yoloctl/space_archive.go#L194-L283) — `exportSpace`, `spaceExportProgress`, `writeExclusiveArchive`.
 21. <a id="source-21"></a> [Payload passes](../../internal/spacearchive/archive.go#L99-L160) — `WriteWithProgress`, `writePart`.
 22. <a id="source-22"></a> [Native box-data state](../../internal/spacearchive/box_data.go#L23) — writer, link validation and restore.
-23. <a id="source-23"></a> [Imported chat projections](../../internal/managedchat/archive_member.go#L15) — generated credential files and ownership.
+23. <a id="source-23"></a> [Imported chat projections](../../internal/managedchat/archive_member.go#L17) — generated credential files and ownership.

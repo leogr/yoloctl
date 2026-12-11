@@ -3,3 +3,5 @@ workdir:
   mode: ephemeral
 features:
   - yolo.chat.skill
+
+role: architect

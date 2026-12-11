@@ -1,90 +1,86 @@
 # Box templates and roles
 
-Verification: `b7fc61300fb6833eb94e5a30f28d3031c71e3516` and accompanying S4 implementation.
+Verification: `7bb854d201e838a663d33b87986ddb89af340aaa` and accompanying changes.
 
-[FACT] Host libraries store user templates at `box-templates/NAME/manifest.yaml`,
-with an optional sibling `role.md`, and standalone roles at
-`box-roles/NAME/role.md`. Template references are qualified as `builtin/NAME`
-or `user/NAME`. `box template list/show/copy` inspect the library or copy an
-entry to the host catalog. `box role import NAME FILE` copies the selected
-Markdown into the host library. Publication holds the common host catalog lock;
-replacement exchanges the complete directory and retains the old group at the
-stage for recovery. The worker snapshots a selected group through one
-no-follow directory descriptor. [1](#source-1) [2](#source-2)
+[FACT] The host library stores templates at `box-templates/NAME/manifest.yaml`.
+`box template list/show/copy` uses qualified references `builtin/NAME` and
+`user/NAME`. Publication uses the existing catalog lock and exchanges a complete
+directory. The controller snapshots the selected manifest through a no-follow
+directory descriptor along with the dependencies from all choices.
+[1](#source-1) [2](#source-2) [3](#source-3)
 
-[FACT] New deployments add the two narrow read-only catalog mounts. A stopped
-space started with the new controller can receive the mounts; box commands
-never widen host grants. A same-space operator uses the controller's catalogs
-without a host config bind. Template settings take precedence over ordinary
-defaults. Explicit flags win, including false and cleared collections.
-A lone `--session-command=` clears the template's startup argv. After an
-executable, the same flag supplies an empty argument.
-An explicit `--triggers` list replaces the template's entire trigger list,
-including `[]` to clear it. Preview and its digest include the effective list.
-[16](#source-16)
-Stored host paths are absolute; the existing grant rules still apply. The
-template role can be kept, replaced with `--role REF`, or cleared with
-`--no-role`. [3](#source-3) [4](#source-4) [5](#source-5)
+[FACT] A template can name a default agent and an ordered `variants` list.
+Explicit `--variant NAME` selects that entry. Otherwise the default goes first,
+followed by variants in manifest order, until an agent profile and account
+exist in the space with the requested flags applied. Templates cannot mix real
+agents and `none`. Every variant names an agent when the template omits one.
+Variant names complete from the selected template.
+[4](#source-4) [5](#source-5) [6](#source-6)
 
-[FACT] `box create NAME --template REF --preview --json` is read-only and
-returns the target and resolved settings, grant origins, network mode, role
-and digest. Each feature lists its origins, including the template, explicit
-override, operator preset, agent profile or default. Open networking from
-`--operator` is credited to the preset. Confined egress lists each effective
-capability's policy, host
-patterns, ports and applicable binaries. With the same settings,
-`--expect-preview DIGEST` checks the
-current resolution under the box lock before saving. A stale digest refuses
-the write and returns the fresh review. For a declaration without a container,
-pass `--manifest-only` to both calls. Starting remains a separate command.
-A template does not give the operator a privileged launch route.
-[4](#source-4) [5](#source-5) [6](#source-6) [13](#source-13) [15](#source-15)
+[FACT] A variant overrides scalars and struct fields. It overlays maps,
+appends extra arguments, and deduplicates feature and capability names.
+A replacement mount, port or secret mapping matches by box target, box port
+and protocol, or destination environment variable. The variant wins and the
+warning names both entries. Identical mappings merge once. Distinct published
+listeners can share the same box port and protocol. A variant startup command
+replaces the template command with a warning. A field in `replace` drops the
+template value before merging and suppresses its warning. Explicit creation flags win over the
+selected settings. Templates have no `read_only` field.
+[4](#source-4) [5](#source-5)
 
-[FACT] A default role freezes its source, digest and Markdown in the native
-box declaration. Creation binds its own read-only role directory at
-`/usr/local/share/yoloctl/role`. Supported startup routes point to the role
-through the new session's per-box prompt. On a new managed process in a
-reused role-bearing container, the controller verifies the current role
-bind and retires its obsolete `AGENTS.md`, keeping the role directory and
-`role.md`. If inspection does not report the mounts, it directs the operator
-to inspect and retry. A reported mismatch gives the recreation remedy.
-The startup prompt and team skill have separate opt-outs.
-Actual grants govern access. [6](#source-6) [7](#source-7) [8](#source-8)
+[FACT] An explicit `--triggers` list replaces the template's trigger list.
+Use `--triggers=[]` to clear it. The preview and digest include the effective
+list. [17](#source-17)
 
-[FACT] `box role assign` uses current host or same-space operator authority.
-It verifies the applied channel ACL and exact channel, member and declaration
-IDs under the native space lock. The private room record stores the role apart
-from participant bootstrap and keeps the ACL generation unchanged. An absent
-container does not bar assignment after the server proves the ACL. Each member
-reads its own active roles in the read-only member bind at
-`/var/lib/yoloctl/box-data/chat-member/channel-roles.json`, or the legacy
-member directory until migration. `box role show` distinguishes the
-channel assignment from the default role and reports delivery. A saved role
-with pending delivery can be repaired by `chat ensure`. Removing membership
-clears the affected role and leaves other channel assignments in place.
-[9](#source-9) [10](#source-10) [14](#source-14)
+[FACT] `box create NAME --template REF --preview --json` returns the selection,
+skipped choices and their reasons, resolved settings, warnings, field and grant
+origins, and digest. The feature-option origin shows a merge or replacement.
+The confirmation shows the selected variant and its warnings. Apply with the
+same inputs and `--expect-preview DIGEST`. A changed resolution
+refuses the write and returns a fresh preview. Pass `--manifest-only` to both
+commands to create just the declaration. Creation still checks authority and
+mount grants. The box records its template reference and selected variant for
+`box show`, `box inspect` and `box copy`. Changes to the template take effect on
+future creates.
+[5](#source-5) [7](#source-7) [8](#source-8) [9](#source-9)
 
-[FACT] Independent import remaps the channel, member and declaration IDs while
-retaining frozen role bytes and digests. The imported space can deliver them
-without the source role library. The VM chat service reads the strict
-room document from its VM start program, so new role-aware declarations need
-the matching VM image. [11](#source-11) [12](#source-12) [14](#source-14)
+[FACT] `role:` uses the same value in a box, template and variant. A built-in
+name refers to a folder in the mounted team skill. A clean absolute path names
+a folder in the box. Custom instructions live in that folder's `ROLE.md`.
+The per-box startup instructions link to the selected role for each new
+managed process. Existing containers can retain their old frozen role bind.
+At a new managed start, the controller retires the obsolete `AGENTS.md`
+in the verified legacy bind, including after role reassignment or clearing
+and when the default prompt is disabled. The original `role.md` stays in the
+bound directory. [15](#source-15) [16](#source-16)
+Preview, `box set --role` and managed session start warn when the path is outside
+the declared read grants. The check compares paths. The old frozen role stays
+viewable with `box role show` until `box set --role VALUE` or `--role=` clears
+it from the declaration. Role-only sets save without recreating the box.
+[10](#source-10) [11](#source-11) [12](#source-12)
+
+[FACT] Team displays the box's role. Channel access still follows the applied
+ACL. The room reader accepts the legacy role-instructions field for existing
+spaces. The next publication omits that field, and chat ensure removes old
+generated role files from verified member projections.
+[8](#source-8) [13](#source-13) [14](#source-14)
 
 ## Sources
 
-1. <a id="source-1"></a> [Qualified library selection](../../internal/boxtemplate/catalog.go#L132).
-2. <a id="source-2"></a> [Whole-item publication](../../internal/boxtemplate/publish.go#L19).
-3. <a id="source-3"></a> [Catalog mounts](../../cmd/yoloctl/controller_deploy.go#L30).
-4. <a id="source-4"></a> [Template settings and overrides](../../cmd/yoloctl/box_template.go#L146).
-5. <a id="source-5"></a> [Preview grants and digest](../../cmd/yoloctl/box_template.go#L326).
-6. <a id="source-6"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L1997).
-7. <a id="source-7"></a> [Default role bind and legacy prompt retirement](../../internal/agentbox/skills.go#L114-L149).
-8. <a id="source-8"></a> [Per-box prompt with role path](../../cmd/yoloctl/box_prompt.go#L27-L77).
-9. <a id="source-9"></a> [Exact channel role assignment](../../cmd/yoloctl/box_role.go#L194).
-10. <a id="source-10"></a> [Private per-member delivery](../../internal/managedchat/channel_roles.go#L202).
-11. <a id="source-11"></a> [Independent import](../../internal/managedchat/model.go#L204).
-12. <a id="source-12"></a> [Guest chat service reads the room](../../internal/vmguest/chat_service_linux.go#L83).
-13. <a id="source-13"></a> [Create preview and stale apply test](../../cmd/yoloctl/box_template_test.go#L27).
-14. <a id="source-14"></a> [Channel role lifecycle test](../../internal/managedchat/channel_roles_test.go#L14).
-15. <a id="source-15"></a> [Operator preset](../../cmd/yoloctl/agentbox_operator.go#L16).
-16. <a id="source-16"></a> [Lifecycle trigger overrides and preview](../../cmd/yoloctl/box_template.go#L146).
+1. <a id="source-1"></a> [Qualified selection and no-follow reads](../../internal/boxtemplate/catalog.go#L115).
+2. <a id="source-2"></a> [Catalog publication](../../internal/boxtemplate/publish.go#L19).
+3. <a id="source-3"></a> [Dependencies](../../internal/boxtemplate/catalog.go#L216).
+4. <a id="source-4"></a> [Manifest and merge](../../internal/boxtemplate/variants.go#L24).
+5. <a id="source-5"></a> [Selection, flags, preview and digest](../../cmd/yoloctl/box_template.go#L122).
+6. <a id="source-6"></a> [Variant completion](../../cmd/yoloctl/box_template_catalog.go#L128).
+7. <a id="source-7"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L2018).
+8. <a id="source-8"></a> [Confirmation and Team role view](../../cmd/yoloctl/chat_manage.go#L211).
+9. <a id="source-9"></a> [Template provenance](../../internal/agentbox/agentbox.go#L184).
+10. <a id="source-10"></a> [Role value and folder](../../internal/boxrole/role.go#L21).
+11. <a id="source-11"></a> [Visibility comparison](../../internal/agentbox/role.go#L13).
+12. <a id="source-12"></a> [Role-only set and legacy clearance](../../cmd/yoloctl/agentbox_reconcile.go#L700).
+13. <a id="source-13"></a> [Compatibility reader](../../internal/managedchat/model.go#L149).
+14. <a id="source-14"></a> [Old projection cleanup](../../internal/managedchat/archive_member.go#L85) — `RemoveLegacyRoleProjections`.
+15. <a id="source-15"></a> [Per-box prompt writer](../../cmd/yoloctl/box_prompt.go#L30-L103) — role path and startup publication.
+16. <a id="source-16"></a> [Legacy mount retirement](../../internal/agentbox/skills.go#L93-L125) — verified legacy prompt cleanup.
+17. <a id="source-17"></a> [Effective trigger settings](../../cmd/yoloctl/box_template.go#L259-L262) — template selection and CLI override.

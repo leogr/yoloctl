@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -16,7 +17,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/chatui"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -135,7 +135,7 @@ func TestChoiceOperatorsFirstSeedViaMatchingEnsure(t *testing.T) {
 	for _, sizeBound := range []bool{false, true} {
 		name := "legacy"
 		if sizeBound {
-			name = "full compact role snapshots"
+			name = "full compact archive catalog"
 		}
 		t.Run(name, func(t *testing.T) {
 			store, inventory, room := choiceOperatorFixture(t)
@@ -183,7 +183,7 @@ func TestChoiceOperatorsFirstSeedViaMatchingEnsure(t *testing.T) {
 	}
 }
 
-// Use compact, validated role snapshots to reach the actual document limit.
+// Use archived rosters to reach the compact room document limit.
 func fullChoiceOperatorRoom(t *testing.T, store managedchat.Store, inventory managedchat.Inventory, room *managedchat.Room) *managedchat.Room {
 	t.Helper()
 	for n := 1; n < 32; n++ {
@@ -200,32 +200,48 @@ func fullChoiceOperatorRoom(t *testing.T, store managedchat.Store, inventory man
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, member := range room.Members {
-		role, err := boxrole.New("fixture", nil)
-		if err != nil {
-			t.Fatal(err)
+	appendArchive := func(boxes, namePadding int) {
+		index := len(room.ArchivedChannels)
+		members := []string{room.Human.ID}
+		for _, member := range room.Members[:boxes] {
+			members = append(members, member.ID)
 		}
-		room.ChannelRoles = append(room.ChannelRoles, managedchat.ChannelRole{
-			ChannelID: room.Channels[0].ID, MemberID: member.ID, BoxID: member.BoxID, Role: *role,
+		slices.Sort(members)
+		room.ArchivedChannels = append(room.ArchivedChannels, managedchat.ArchivedChannel{
+			Channel: managedchat.Channel{
+				ID: managedchat.NewID(), Name: fmt.Sprintf("#archive-%04d%s", index, strings.Repeat("x", namePadding)), Members: members,
+			},
+			AIRCID: fmt.Sprintf("00000000-0000-0000-0001-%012x", index),
 		})
 	}
-	empty, err := room.Marshal()
+	appendArchive(0, 0)
+	first, err := room.Marshal()
 	if err != nil {
 		t.Fatal(err)
 	}
-	roomForText := managedchat.MaxDocument - len(empty)
-	for i := range room.ChannelRoles {
-		size := roomForText / (len(room.ChannelRoles) - i)
-		role, err := boxrole.New("fixture", bytes.Repeat([]byte("x"), size))
-		if err != nil {
-			t.Fatal(err)
-		}
-		room.ChannelRoles[i].Role = *role
-		roomForText -= size
+	entry, err := json.Marshal(room.ArchivedChannels[0])
+	if err != nil {
+		t.Fatal(err)
 	}
+	const memberBytes = 35 // a 32-byte ID, quotes and a comma
+	emptySize := len(entry) + 1
+	fullSize := emptySize + len(room.Members)*memberBytes
+	remaining := managedchat.MaxDocument - len(first)
+	for remaining >= fullSize+emptySize {
+		appendArchive(len(room.Members), 0)
+		remaining -= fullSize
+	}
+	// Leave enough for the final entry. Its name absorbs up to one member's
+	// worth of bytes within the channel-name limit.
+	if remaining >= fullSize+memberBytes {
+		appendArchive(0, 0)
+		remaining -= emptySize
+	}
+	last := remaining - emptySize
+	appendArchive(last/memberBytes, last%memberBytes)
 	raw, err := room.Marshal()
 	if err != nil || len(raw) != managedchat.MaxDocument {
-		t.Fatal("compact role fixture size", len(raw), err)
+		t.Fatal("compact archive fixture size", len(raw), err)
 	}
 	if err := os.WriteFile(filepath.Join(store.Disk, layout.ChatManifest), raw, 0600); err != nil {
 		t.Fatal(err)

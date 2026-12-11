@@ -101,9 +101,11 @@ type Config struct {
 	// Non-secret only: argv is visible in process listings.
 	AgentExtraArgs []string `yaml:"agent_extra_args,omitempty"`
 
-	NoTeamSkill     bool              `yaml:"no_team_skill,omitempty"`
-	NoDefaultPrompt bool              `yaml:"no_default_prompt,omitempty"`
-	DefaultRole     *boxrole.Snapshot `yaml:"default_role,omitempty"`
+	NoTeamSkill     bool                `yaml:"no_team_skill,omitempty"`
+	NoDefaultPrompt bool                `yaml:"no_default_prompt,omitempty"`
+	Role            string              `yaml:"role,omitempty"`
+	DefaultRole     *boxrole.Snapshot   `yaml:"default_role,omitempty"` // legacy text, available until role is set
+	Template        *TemplateProvenance `yaml:"template,omitempty"`
 
 	// AgentSession selects how yoloctl owns the agent's conversation identity
 	// when its profile declares a session block. Nil leaves the policy unset:
@@ -175,6 +177,20 @@ type Config struct {
 	// features never do. A recreate-level field that only an explicit box
 	// recreate switches (CheckRuntimeModeChange).
 	Privileged bool `yaml:"privileged,omitempty"`
+}
+
+// TemplateProvenance records the choice made at creation. Reconcile never
+// reads the original template to change an existing box.
+type TemplateProvenance struct {
+	Reference string `yaml:"reference" json:"reference"`
+	Variant   string `yaml:"variant,omitempty" json:"variant,omitempty"`
+}
+
+func (t TemplateProvenance) String() string {
+	if t.Variant == "" {
+		return t.Reference
+	}
+	return t.Reference + ", variant " + t.Variant
 }
 
 // AgentSession is a box's conversation-identity policy.
@@ -584,8 +600,11 @@ func (c *Config) Validate() error {
 	if err := c.DefaultRole.Validate(); err != nil {
 		return fmt.Errorf("default role: %w", err)
 	}
-	if err := validateRoleMountTargets(c); err != nil {
+	if err := boxrole.Validate(c.Role); err != nil {
 		return err
+	}
+	if c.Template != nil && c.Template.Reference == "" {
+		return errors.New("template provenance needs a reference; set it or remove the template record")
 	}
 	if err := ValidateChatMountTargets(c); err != nil {
 		return err

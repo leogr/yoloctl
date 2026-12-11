@@ -48,6 +48,6 @@ visible. An edit whose target disappeared keeps the edited file.
 9. <a id="source-9"></a> [File export client](../../cmd/yoloctl/agentbox_cp.go#L136-L159).
 10. <a id="source-10"></a> [Host edit draft retention](../../cmd/yoloctl/controller_client.go#L358-L366).
 11. <a id="source-11"></a> [nerdctl single-object inspection](https://github.com/containerd/nerdctl/blob/v2.4.2/cmd/nerdctl/inspect/inspect.go#L127-L162).
-12. <a id="source-12"></a> [Worker publishes the typed diagnostic](../../cmd/yoloctl/controller_internal.go#L687-L749).
+12. <a id="source-12"></a> [Worker publishes the typed diagnostic](../../cmd/yoloctl/controller_internal.go#L686-L748).
 13. <a id="source-13"></a> [Client carries the diagnostic in the known exit](../../internal/controller/client.go#L447-L490).
 14. <a id="source-14"></a> [Stop and controller round-trip fixtures](../../cmd/yoloctl/box_missing_test.go#L274-L441).

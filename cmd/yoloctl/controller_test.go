@@ -321,7 +321,7 @@ func TestControllerBoxCommandInventoryAndSharedSurface(t *testing.T) {
 	}
 	groups := map[string][]string{
 		"cache":    {"clear"},
-		"role":     {"assign", "import", "show"},
+		"role":     {"show"},
 		"template": {"copy", "list", "show"},
 	}
 	var leaves []*cobra.Command
@@ -346,7 +346,7 @@ func TestControllerBoxCommandInventoryAndSharedSurface(t *testing.T) {
 		method := commandMethod(cmd)
 		hostLocal := false
 		switch method {
-		case "box.cp", "box.role.import", "box.template.copy":
+		case "box.cp", "box.template.copy":
 			hostLocal = true
 			if _, registered := controllerOperations[method]; registered {
 				t.Fatalf("%s must stay host-local", method)

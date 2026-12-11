@@ -22,7 +22,6 @@ import (
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxdata"
-	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/container"
@@ -438,6 +437,7 @@ func writeAgentboxShow(w io.Writer, d *container.Details, querySpace string, ll 
 	}
 	if resolved != nil {
 		writeRequestedSecrets(w, resolved.Config)
+		writeBoxProvenance(w, resolved.Config)
 	}
 	if meta.Policy != "" {
 		_, _ = fmt.Fprintf(w, "Policy:   %s\n", meta.Policy)
@@ -520,6 +520,7 @@ func writeBoxStateSummary(w io.Writer, b boxstate.Box) error {
 		_, _ = fmt.Fprintf(w, "Image:       %s\n", b.Config.Image)
 		_, _ = fmt.Fprintf(w, "Workdir:     %s\n", boxStateWorkdirField(b))
 		writeRequestedSecrets(w, b.Config)
+		writeBoxProvenance(w, b.Config)
 	}
 	if reason := boxStateReasonField(b); reason != "" {
 		_, _ = fmt.Fprintf(w, "Reason:      %s\n", reason)
@@ -531,6 +532,18 @@ func writeBoxStateSummary(w io.Writer, b boxstate.Box) error {
 		_, _ = fmt.Fprintf(w, "Next:        yoloctl box start %s --space %s\n", b.Name, b.Space)
 	}
 	return nil
+}
+
+func writeBoxProvenance(w io.Writer, cfg *agentbox.Config) {
+	if cfg == nil {
+		return
+	}
+	if cfg.Role != "" {
+		_, _ = fmt.Fprintf(w, "Role:     %s\n", cfg.Role)
+	}
+	if cfg.Template != nil {
+		_, _ = fmt.Fprintf(w, "Template: %s\n", *cfg.Template)
+	}
 }
 
 func writeRequestedSecrets(w io.Writer, cfg *agentbox.Config) {
@@ -641,6 +654,8 @@ func writeAgentboxShowJSON(w io.Writer, d *container.Details, querySpace string,
 		// values.
 		Account         string                         `json:"account,omitempty"`
 		SecretInjection []agentprofile.SecretInjection `json:"secret_injection,omitempty"`
+		Role            string                         `json:"role,omitempty"`
+		Template        *agentbox.TemplateProvenance   `json:"template,omitempty"`
 		Policy          string                         `json:"policy,omitempty"`
 		// UnconfinedNetwork is the declared network confinement posture; true
 		// means open egress (no allow-list / L7 proxy — openshell --mode=process).
@@ -703,6 +718,9 @@ func writeAgentboxShowJSON(w io.Writer, d *container.Details, querySpace string,
 	if resolved != nil {
 		out.State = string(resolved.State)
 		out.SecretInjection = requestedSecretsJSON(resolved.Config)
+		if resolved.Config != nil {
+			out.Role, out.Template = resolved.Config.Role, resolved.Config.Template
+		}
 		out.Dimensions = &boxDimensionsJSON{
 			Declaration: string(resolved.Declaration),
 			Runtime:     string(resolved.Runtime),
@@ -1190,6 +1208,7 @@ func registerAgentboxCreateFlags(cmd *cobra.Command, opts *agentboxCreateOptions
 	cmd.Flags().StringSliceVar(&opts.AgentExtraArgs, "agent-extra-args", nil, "Extra args appended after the agent definition's default_args when yoloctl starts a managed agent session. On tracked Codex resumes, use -- before a prompt so -m/--model can be omitted. Persisted as agent_extra_args in the box manifest. Repeatable / comma-separated. Non-secret only.")
 	cmd.Flags().BoolVar(&opts.NoTeamSkill, "no-team-skill", false, "Omit the default yolo-team skill from this box")
 	cmd.Flags().BoolVar(&opts.NoDefaultPrompt, "no-default-prompt", false, "Omit yoloctl's per-box instructions when a managed agent session starts")
+	cmd.Flags().StringVar(&opts.Role, "role", "", "Role folder as a built-in name or absolute box path (--role= clears it). Applied at the next managed session start.")
 	cmd.Flags().StringVar(&opts.AgentSessionResume, "agent-session-resume", "", "Conversation policy for agents that declare one (Claude): last resumes the box's own conversation on every start, never starts a new one each time, manual leaves identity to agent_extra_args. Unset means manual when agent_extra_args carry an identity flag (such as --resume), otherwise last.")
 	cmd.Flags().StringArrayVar(&opts.SessionCommand, "session-command", nil, "Persist one argv element for an agentless managed session (repeat for each argument; no shell expansion). Applied on the next session start. Non-secret only.")
 	cmd.Flags().StringVar(&opts.CPUs, "cpus", "", "CPU time cap in CPUs, e.g. 2 or 0.5 (omit to share all VM CPUs without a box cap)")
@@ -1216,13 +1235,14 @@ func registerAgentboxCreateFlags(cmd *cobra.Command, opts *agentboxCreateOptions
 
 // agentboxCreateOptions is the input to the shared createAgentbox core.
 type agentboxCreateOptions struct {
-	DataMounts  boxdata.Declarations
-	Triggers    trigger.List
-	template    *resolvedCreateTemplate
-	defaultRole *boxrole.Snapshot
-	Space       string
-	Name        string
-	Image       string
+	DataMounts boxdata.Declarations
+	Triggers   trigger.List
+	template   *resolvedCreateTemplate
+	Role       string
+	provenance *agentbox.TemplateProvenance
+	Space      string
+	Name       string
+	Image      string
 	// Workdir is the raw --workdir flag value (host path, may be ".").
 	// WorkdirMode selects host (default) or ephemeral (VM-local) storage;
 	// the resolved block lands in workdir.
@@ -1809,7 +1829,8 @@ func buildAgentboxConfig(ctx context.Context, opts agentboxCreateOptions) (*agen
 		AgentExtraArgs:  append([]string(nil), opts.AgentExtraArgs...),
 		NoTeamSkill:     opts.NoTeamSkill,
 		NoDefaultPrompt: opts.NoDefaultPrompt,
-		DefaultRole:     opts.defaultRole,
+		Role:            opts.Role,
+		Template:        opts.provenance,
 		SessionCommand:  append([]string(nil), opts.SessionCommand...),
 		Workdir:         opts.workdir,
 		Resources:       agentbox.Resources{CPUs: opts.CPUs, Memory: opts.Memory},
@@ -1843,7 +1864,7 @@ func buildAgentboxConfig(ctx context.Context, opts agentboxCreateOptions) (*agen
 		cfg.AgentSession = &agentbox.AgentSession{Resume: opts.AgentSessionResume}
 	}
 	if opts.template != nil {
-		cfg.DefaultRole = opts.template.role
+		cfg.Template = &agentbox.TemplateProvenance{Reference: opts.template.source.Reference, Variant: opts.template.variant.Name}
 	}
 
 	// Every declared name must resolve before any caller persists this config:
@@ -2019,8 +2040,9 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 	if err := agentbox.ValidateBrowserDeclaration(cfg); err != nil {
 		return asUserError(err)
 	}
+	var preview templatePreview
 	if opts.template != nil {
-		preview, err := buildTemplatePreview(ctx, opts, cfg)
+		preview, err = buildTemplatePreview(ctx, opts, cfg)
 		if err != nil {
 			return err
 		}
@@ -2037,6 +2059,7 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 			}
 		}
 		noticeEphemeralWorkdir(cfg)
+		warnTemplatePreview(preview)
 		if err := persistBoxManifestWithAccount(cfg); err != nil {
 			return err
 		}
@@ -2058,6 +2081,7 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 
 	// Warming may unwind and re-enter create; only announce after it succeeds.
 	noticeEphemeralWorkdir(cfg)
+	warnTemplatePreview(preview)
 
 	// Persist under the account lock; the space guard covers runtime setup.
 	if err := persistBoxManifestWithAccount(cfg); err != nil {
@@ -3292,7 +3316,12 @@ func writeBoxStateJSON(w io.Writer, b boxstate.Box) error {
 	out := struct {
 		boxStateRowJSON
 		SecretInjection []agentprofile.SecretInjection `json:"secret_injection,omitempty"`
+		Role            string                         `json:"role,omitempty"`
+		Template        *agentbox.TemplateProvenance   `json:"template,omitempty"`
 	}{boxStateRowJSON: boxStateJSONRow(b), SecretInjection: requestedSecretsJSON(b.Config)}
+	if b.Config != nil {
+		out.Role, out.Template = b.Config.Role, b.Config.Template
+	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(out)

@@ -8,7 +8,7 @@ running build’s help before issuing a command that changes a box.
 As the main coordinator, turn the person's request into one setup proposal
 in `#space`. Show the channel and who could read it, including `#space` access
 from new room enrollment. Show the coordinating operator, each box to reuse
-or create, its role in the channel, and its effective account, checkout, tools,
+or create, its box role, and its effective account, checkout, tools,
 network and grants. A parser developer may need a writable checkout. A brief
 reviewer may need only an ephemeral workdir. Share a grant summary in chat and
 keep private details in the authorized preview. End the proposal with this block.
@@ -30,12 +30,12 @@ On **Edit**, revise and repost. On **Skip**, close the proposal.
 |---|---|
 | Declare a new box | For a template, use `--manifest-only` in the preview and in the apply bound by `--expect-preview`. Keep the reviewed inputs. Check the declaration and absent runtime. |
 | Enroll and grant access | Enroll a new member with `chat enroll BOX`. Confirm the declaration and exact member ID with `#space` access. For another channel, add the current member using the reviewed channel ID and fresh generation. A box with an active enrollment goes straight to the missing channel grant. Confirm the exact ACL and that `applied_generation` matches `generation`. |
-| Assign its role | Use the separate `box role assign` operation with the exact channel, member and declaration IDs from the applied membership. Confirm the saved role and its delivery. If delivery is pending, report it, run `chat ensure` for repair, and recheck delivery. |
+| Set its role | Review the template’s selected variant and role before applying. For an existing box, use `box set BOX --role NAME-OR-PATH`. A custom path is the box-side folder containing `ROLE.md`. The next managed session reads it through the startup instructions. |
 | Start and hand off | If the plan calls for a running box, use the named start step after access and the role are set. Check the private chat binds, then observe JOIN and READY. A pre-existing container can have applied membership and still need recreation for its binds. Show that as a separate explicit choice. |
 
 After a lost reply, inspect the current identities and receipts before
 continuing with the missing step. A matching server generation proves the ACL
-even when the container is absent. Track the bind, role delivery, JOIN and READY
+even when the container is absent. Track the bind, role acknowledgment, JOIN and READY
 as separate results. See [channel coordination](coordinator.md#channels-and-delegated-work)
 for the handoff and later requests.
 

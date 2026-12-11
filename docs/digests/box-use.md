@@ -115,7 +115,7 @@ success nor graphical parity. [2](#source-2) [7](#source-7)
 
 ## Sources
 
-1. <a id="source-1"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L125) — `newAgentboxAttachCmd`, help and mutual exclusion.
+1. <a id="source-1"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L124) — `newAgentboxAttachCmd`, help and mutual exclusion.
 2. <a id="source-2"></a> [box_use.go](../../cmd/yoloctl/box_use.go#L68) — `boxUseInput`, `isNullDevice`, `callControllerBoxUse`, private channel and receipt cleanup.
 3. <a id="source-3"></a> [frontend.go](../../internal/boxuse/frontend.go#L18) — request/response types, `parseRequest`, `Run` input acceptance, history.
 4. <a id="source-4"></a> [state.go](../../internal/boxuse/state.go#L19) — bounds, `apply`, `observe`, `wait`, `awaitInput`, `encode`.

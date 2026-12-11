@@ -5,8 +5,7 @@ Verification: `49b9a7e41361d356639c4e8951657144e41f8054` with the accompanying h
 [FACT] The version-2 and version-3 outer manifests separately verify the native and host
 tar members by size and SHA-256. Export captures registered host files, including
 unused definitions. The inventory includes custom profiles, features, capabilities,
-recipes, screen sets, templates, roles and `tui.yaml`. The template manifest and its
-bundled role are one item. Standalone roles are separate. The archive index binds
+recipes, screen sets, template manifests and `tui.yaml`. The archive index binds
 each logical key to its allowed filenames and their digests. Source built-ins are
 identified by build version and digest. Version 1 remains importable using the
 destination's own catalog. [1](#source-1) [2](#source-2) [3](#source-3)
@@ -23,11 +22,13 @@ and shows file contents in its terminal only on an explicit diff request.
 **Add** publishes an absent item. **Replace** publishes the incoming bytes in place
 of an existing different item. **Keep mine** continues with the local definition.
 **Skip** omits the archive item, so any existing local definition remains
-available to the imported space. The normal loaders validate imported boxes,
+available to the imported space. Older archives may include standalone
+`box-role` entries. Review offers only Skip for those items, and `diff box-role/NAME`
+shows the archived Markdown. The normal loaders validate imported boxes,
 definitions being published and their dependencies against the prospective catalog.
 An unused skipped definition can remain unresolved. Effective policy can change
 under Keep mine or Skip. [3](#source-3)
-[4](#source-4) [5](#source-5) [6](#source-6)
+[4](#source-4) [5](#source-5) [6](#source-6) [9](#source-9) [10](#source-10)
 
 [FACT] For unattended import, save the `plan` object from
 `space import SPACE ARCHIVE --preview --json`, set one listed `choice` for each
@@ -57,9 +58,11 @@ abandon commands leave the native disk and VM alone. [7](#source-7) [8](#source-
 
 1. <a id="source-1"></a> [Outer archive and compatibility](../../internal/spacearchive/archive.go#L27-L61) — manifest fields and validation.
 2. <a id="source-2"></a> [Host part](../../internal/hostdefinitions/archive.go#L71-L122) — file and item metadata with canonical keys.
-3. <a id="source-3"></a> [Registered inventory](../../internal/hostdefinitions/catalog.go#L83) — explicit config root and catalog-owned paths.
+3. <a id="source-3"></a> [Registered inventory](../../internal/hostdefinitions/catalog.go#L86) — explicit config root and catalog-owned paths.
 4. <a id="source-4"></a> [CLI review](../../cmd/yoloctl/space_host_import.go#L123) — read-only comparison and interactive/unattended input.
 5. <a id="source-5"></a> [Private resolver](../../cmd/yoloctl/space_import_catalog.go#L93) — staged policy, dependency and manifest validation.
 6. <a id="source-6"></a> [Decision and review digest](../../internal/hostdefinitions/review.go#L47) — available choices and prospective catalog.
 7. <a id="source-7"></a> [Receipt and publication](../../internal/hostdefinitions/receipt.go#L117) — journal, per-item admission and explicit recovery.
 8. <a id="source-8"></a> [Abandon command](../../cmd/yoloctl/space_host_import.go#L593) — lock order and native destination guard.
+9. <a id="source-9"></a> [Private staging](../../internal/hostdefinitions/catalog.go#L224-L243) — retired roles are skipped when staging the catalog.
+10. <a id="source-10"></a> [Archived Markdown diff](../../cmd/yoloctl/space_host_import.go#L484-L499) — the diff reads the original archive items.

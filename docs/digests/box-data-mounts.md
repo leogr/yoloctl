@@ -46,7 +46,7 @@ source ownership. [19](#source-19)
 
 ## Sources
 
-1. <a id="source-1"></a> [Box manifest](../../internal/agentbox/agentbox.go#L141-L154).
+1. <a id="source-1"></a> [Box manifest](../../internal/agentbox/agentbox.go#L143-L156).
 2. <a id="source-2"></a> [Resolution and collision handling](../../internal/agentbox/data_mounts.go#L28-L87).
 3. <a id="source-3"></a> [Show and inspect](../../cmd/yoloctl/agentbox.go#L452-L468).
 4. <a id="source-4"></a> [Relative and guest layout](../../internal/layout/boxdata.go#L1-L29).
@@ -54,15 +54,15 @@ source ownership. [19](#source-19)
 6. <a id="source-6"></a> [Ordinary creation](../../internal/agentbox/openshell_create_linux.go#L56-L73).
 7. <a id="source-7"></a> [Read and write policy](../../internal/agentbox/compose.go#L45-L80).
 8. <a id="source-8"></a> [Observed mounts and drift](../../internal/agentbox/diff.go#L369-L388).
-9. <a id="source-9"></a> [Copy carries declarations](../../cmd/yoloctl/agentbox_copy.go#L296-L324).
+9. <a id="source-9"></a> [Copy carries declarations](../../cmd/yoloctl/agentbox_copy.go#L300-L328).
 10. <a id="source-10"></a> [Destroy ordering](../../cmd/yoloctl/agentbox_destroy.go#L134-L180).
 11. <a id="source-11"></a> [Data-disk remainder calculation](../../cmd/yoloctl/space_storage_data_linux.go#L538-L552).
-12. <a id="source-12"></a> [Template settings](../../internal/boxtemplate/settings.go#L29-L44).
+12. <a id="source-12"></a> [Template settings](../../internal/boxtemplate/settings.go#L31-L46).
 13. <a id="source-13"></a> [Feature manifest](../../internal/features/features.go#L42-L60).
 14. <a id="source-14"></a> [Folder and mode validation](../../internal/boxdata/declaration.go#L17-L32).
-15. <a id="source-15"></a> [Show JSON](../../cmd/yoloctl/agentbox.go#L649-L698).
+15. <a id="source-15"></a> [Show JSON](../../cmd/yoloctl/agentbox.go#L664-L713).
 16. <a id="source-16"></a> [Owned storage](../../internal/boxdata/storage.go#L21-L215).
 17. <a id="source-17"></a> [Generic creation](../../internal/agentbox/live.go#L381-L411).
-18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2406-L2423).
+18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2445-L2457).
 19. <a id="source-19"></a> [Native box data in space archives](../../internal/spacearchive/box_data.go#L23).
-20. <a id="source-20"></a> [Inspect manifest JSON](../../cmd/yoloctl/agentbox_inspect.go#L447-L453).
+20. <a id="source-20"></a> [Inspect manifest JSON](../../cmd/yoloctl/agentbox_inspect.go#L451-L457).

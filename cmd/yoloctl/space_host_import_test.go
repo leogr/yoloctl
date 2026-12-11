@@ -32,7 +32,44 @@ func TestHostImportPreviewKeepsLocalCatalogAndShowsPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	archive := hostArchiveFixture(t, project)
+	legacyRole := hostdefinitions.Key{Kind: hostdefinitions.Role, Name: "old-reviewer"}
+	legacyMarkdown := []byte("# Reviewer\nKeep these archived instructions.\n")
+	roleFiles := []hostdefinitions.File{{
+		Name: "role.md", Size: int64(len(legacyMarkdown)), SHA256: importSHA(legacyMarkdown), Data: legacyMarkdown,
+	}}
+	metadata, err := json.Marshal(roleFiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive := hostArchiveFixture(t, project, hostdefinitions.Item{Key: legacyRole, Files: roleFiles, SHA256: importSHA(metadata)})
+	archiveFile, err := os.Open(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = archiveFile.Close() }()
+	parts := t.TempDir()
+	statePart, err := os.Create(filepath.Join(parts, "state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = statePart.Close() }()
+	hostPart, err := os.Create(filepath.Join(parts, "host"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = hostPart.Close() }()
+	if _, _, err := spacearchive.ReadWithHost(t.Context(), archiveFile, statePart, hostPart); err != nil {
+		t.Fatal(err)
+	}
+	library, err := hostdefinitions.Read(t.Context(), hostPart)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var diff bytes.Buffer
+	printHostDefinitionDiff(&diff, legacyRole.String(), nil, library.Items)
+	if !strings.Contains(diff.String(), "Keep these archived instructions.") {
+		t.Fatalf("diff omitted archived Markdown: %s", &diff)
+	}
 	const capability = "capabilities/build.yaml"
 	const local = "name: build\ngrants:\n  workdir:\n    write: true\n"
 	if err := safepath.WriteFile(root, capability, []byte(local), 0600); err != nil {
@@ -65,9 +102,14 @@ func TestHostImportPreviewKeepsLocalCatalogAndShowsPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(initial.Items) != 2 || !strings.Contains(initial.Archive["shell"].Policy, "/workdir") ||
+	if len(initial.Items) != 3 || !strings.Contains(initial.Archive["shell"].Policy, "/workdir") ||
 		initial.Archive["shell"].Policy == initial.Local["shell"].Policy {
 		t.Fatalf("preview omitted changed grants: %+v", initial)
+	}
+	roleIndex := slices.IndexFunc(initial.Items, func(item hostdefinitions.Comparison) bool { return item.Key == legacyRole })
+	if roleIndex < 0 || !slices.Equal(initial.Items[roleIndex].Choices, []hostdefinitions.Choice{hostdefinitions.Skip}) ||
+		!strings.Contains(initial.Definitions[legacyRole.String()].Problem, "diff box-role/old-reviewer") {
+		t.Fatalf("legacy role needs a skip-only review with a recovery path: %+v", initial)
 	}
 	for _, decision := range initial.Plan.Decisions {
 		if decision.Choice != "" {
@@ -78,7 +120,7 @@ func TestHostImportPreviewKeepsLocalCatalogAndShowsPolicy(t *testing.T) {
 		switch initial.Plan.Decisions[i].Kind {
 		case hostdefinitions.Capability:
 			initial.Plan.Decisions[i].Choice = hostdefinitions.KeepMine
-		case hostdefinitions.Recipe:
+		case hostdefinitions.Recipe, hostdefinitions.Role:
 			initial.Plan.Decisions[i].Choice = hostdefinitions.Skip
 		}
 	}
@@ -127,7 +169,7 @@ func TestHostImportPreviewKeepsLocalCatalogAndShowsPolicy(t *testing.T) {
 	}
 	for _, path := range []string{
 		filepath.Join(root, ".host-imports"), filepath.Join(root, ".host-catalog.lock"),
-		filepath.Join(root, "spaces", "restored"), filepath.Join(root, "tui.yaml"),
+		filepath.Join(root, "spaces", "restored"), filepath.Join(root, "tui.yaml"), filepath.Join(root, "box-roles"),
 	} {
 		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("review created %s: %v", path, err)
@@ -146,7 +188,9 @@ func TestHostImportPreviewKeepsLocalCatalogAndShowsPolicy(t *testing.T) {
 	// Exercise the real validation worker and host publication, then stop in
 	// the fake backend before allocation or start can affect a real VM.
 	for i := range initial.Plan.Decisions {
-		initial.Plan.Decisions[i].Choice = hostdefinitions.Replace
+		if initial.Plan.Decisions[i].Kind != hostdefinitions.Role {
+			initial.Plan.Decisions[i].Choice = hostdefinitions.Replace
+		}
 	}
 	writePlan(initial.Plan)
 	blocked, err := run("--preview", "--json", "--host-plan", plan)
@@ -222,7 +266,7 @@ func TestHostImportValidatesRetainedDependencies(t *testing.T) {
 	}
 }
 
-func hostArchiveFixture(t *testing.T, project string) string {
+func hostArchiveFixture(t *testing.T, project string, extra ...hostdefinitions.Item) string {
 	t.Helper()
 	disk := t.TempDir()
 	c, err := spaceconfig.New("original", project, "trial")
@@ -279,6 +323,7 @@ func hostArchiveFixture(t *testing.T, project string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	incoming.Items = append(incoming.Items, extra...)
 	scratch := t.TempDir()
 	open := func(name string) *os.File {
 		t.Helper()

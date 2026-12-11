@@ -3,10 +3,9 @@ package boxtemplate
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
-
-	"github.com/leogr/yoloctl/internal/boxrole"
 )
 
 func writeFiles(t *testing.T, root, rel string, files ...File) string {
@@ -23,12 +22,10 @@ func writeFiles(t *testing.T, root, rel string, files ...File) string {
 	return path
 }
 
-func TestQualifiedTemplatesAndRoleInventory(t *testing.T) {
+func TestQualifiedTemplateInventory(t *testing.T) {
 	root := t.TempDir()
 	writeFiles(t, root, filepath.Join(TemplateCatalog, "chat-reviewer"),
-		File{ManifestFile, []byte("agent: claude\nfeatures: []\nprivileged: false\n")},
-		File{boxrole.FileName, []byte("User role\n")})
-	writeFiles(t, root, filepath.Join(RoleCatalog, "reviewer"), File{boxrole.FileName, []byte("Standalone role\n")})
+		File{ManifestFile, []byte("agent: claude\nfeatures: []\nprivileged: false\nrole: /workdir/reviewer\nvariants: [{name: other, agent: codex}]\n")})
 	writeFiles(t, root, filepath.Join(TemplateCatalog, ".staging-receipt"))
 
 	user, err := Load(root, "user/chat-reviewer")
@@ -42,21 +39,15 @@ func TestQualifiedTemplatesAndRoleInventory(t *testing.T) {
 	if user.Settings.Agent != "claude" || shipped.Settings.Agent != "codex" || user.Digest == shipped.Digest {
 		t.Fatalf("qualified reference selected the wrong template: user=%+v built-in=%+v", user.Settings, shipped.Settings)
 	}
-	if !user.Settings.Has("features") || !user.Settings.Has("privileged") || user.Settings.Has("account") || user.Role.Text != "User role\n" {
+	if !user.Settings.Has("features") || !user.Settings.Has("privileged") || user.Settings.Has("account") || user.Settings.Role != "/workdir/reviewer" || shipped.Settings.Role != "architect" {
 		t.Fatalf("presence or sibling role lost: %+v", user)
 	}
-	role, err := LoadRole(root, "user/reviewer")
-	if err != nil || role.Text != "Standalone role\n" {
-		t.Fatalf("standalone role: %+v, %v", role, err)
-	}
 	items, err := Inventory(root)
-	if err != nil || len(items) != 2 {
+	if err != nil || len(items) != 1 || len(items[0].Files) != 1 || items[0].Digest != user.Digest {
 		t.Fatalf("inventory: %+v, %v", items, err)
 	}
-	if items[0].Key.Kind != TemplateKind || len(items[0].Files) != 2 || items[0].Digest != user.Digest || items[1].Key.Kind != RoleKind {
-		t.Fatalf("template and standalone role must be separate, complete items: %+v", items)
-	}
-	if len(items[0].Dependencies) != 1 || items[0].Dependencies[0] != (Key{Kind: "agent-profile", Name: "claude"}) {
+	want := []Key{{Kind: "agent-profile", Name: "claude"}, {Kind: "agent-profile", Name: "codex"}}
+	if !slices.Equal(items[0].Dependencies, want) {
 		t.Fatalf("unexpected dependencies: %+v", items[0].Dependencies)
 	}
 }
@@ -75,7 +66,7 @@ func TestTemplateRejectsInstanceStateAndLinkedRole(t *testing.T) {
 		}
 	}
 	path := writeFiles(t, root, filepath.Join(TemplateCatalog, "bad"), File{ManifestFile, []byte("{}\n")})
-	if err := os.Symlink(ManifestFile, filepath.Join(path, boxrole.FileName)); err != nil {
+	if err := os.Symlink(ManifestFile, filepath.Join(path, "role.md")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Load(root, "user/bad"); err == nil {

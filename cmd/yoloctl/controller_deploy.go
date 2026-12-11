@@ -40,7 +40,7 @@ func controllerMounts(boot *spaceconfig.Bootstrap) ([]vmhost.Mount, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, kind := range []string{"agents", "features", "capabilities", boxtemplate.TemplateCatalog, boxtemplate.RoleCatalog, recipe.Catalog} {
+	for _, kind := range []string{"agents", "features", "capabilities", boxtemplate.TemplateCatalog, recipe.Catalog} {
 		path := filepath.Join(root, kind)
 		if err := os.MkdirAll(path, 0o700); err != nil {
 			return nil, err

@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/leogr/yoloctl/internal/hostcatalog"
 )
 
@@ -17,7 +16,7 @@ func TestPublishItemExchangesCompleteGroup(t *testing.T) {
 	}
 	defer func() { _ = lock.Close() }()
 	key := Key{Kind: TemplateKind, Name: "reviewer"}
-	oldFiles := []File{{ManifestFile, []byte("agent: codex\n")}, {boxrole.FileName, []byte("Original role\n")}}
+	oldFiles := []File{{ManifestFile, []byte("agent: codex\nrole: dev\n")}}
 	old, err := AddItem(lock, key, oldFiles)
 	if err != nil {
 		t.Fatal(err)
@@ -65,7 +64,7 @@ func TestPublishItemExchangesCompleteGroup(t *testing.T) {
 		}
 	}
 	loaded, err := Load(root, "user/reviewer")
-	if err != nil || loaded.Role != nil || loaded.Settings.Agent != "claude" || loaded.Digest != next.Digest {
+	if err != nil || loaded.Settings.Role != "" || loaded.Settings.Agent != "claude" || loaded.Digest != next.Digest {
 		t.Fatalf("fresh reader saw mixed group: %+v (%v)", loaded, err)
 	}
 }

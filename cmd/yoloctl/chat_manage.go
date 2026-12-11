@@ -318,49 +318,42 @@ func templatePreviewLines(raw []byte) (*chatui.TemplatePreview, error) {
 	}
 	add("Team skill", yes(!p.Skill.NoTeamSkill), "no-team-skill")
 	add("Default prompt", yes(!p.Skill.NoDefaultPrompt), "no-default-prompt")
-	role := p.Role.Mode
-	if s := p.Role.Role; s != nil {
-		role = strings.TrimSpace(role + " " + s.Source + " (" + shortBoxID(s.Digest) + ")")
+	add("Role", p.Role, "role")
+	if len(p.AgentExtraArgs) != 0 {
+		add("Agent arguments", fmt.Sprintf("%q", p.AgentExtraArgs), "agent-extra-args")
 	}
-	add("Role", role, "role")
+	if p.Template.Variant != "" {
+		add("Variant", p.Template.Variant)
+	}
+	for _, choice := range p.Template.Skipped {
+		add("Skipped "+choice.label(), choice.Reason)
+	}
+	for _, warning := range p.Warnings {
+		add("Warning", warning)
+	}
 	return &chatui.TemplatePreview{Digest: p.Digest, Lines: lines}, nil
 }
 
-// manageRoleShow is the part of S4's `box role show --json` the Team shows.
-type manageRoleShow struct {
-	Assignment *struct {
-		Source string `json:"source"`
-		Digest string `json:"digest"`
-	} `json:"assignment"`
-	Default *struct {
-		Source string `json:"source"`
-		Digest string `json:"digest"`
-	} `json:"default_role"`
-}
-
-// manageRoles is the Roles hook: each box's role in channel, the channel's
-// assignment or, labelled, the box's default.
+// manageRoles reads each declared box role for the Team view.
 func manageRoles(ctx context.Context, space string) func(chatui.RolesRequest) tea.Cmd {
 	return func(req chatui.RolesRequest) tea.Cmd {
-		channel := req.Channel
 		return func() tea.Msg {
 			roles := map[string]string{}
 			for _, box := range req.Boxes {
-				out, err := runManageOutputFn(ctx, []string{"box", "role", "show", box, "--channel", channel, "--json", "--space", space})
+				out, err := runManageOutputFn(ctx, []string{"box", "role", "show", box, "--json", "--space", space})
 				if err != nil {
 					return chatui.RolesMsg{Request: req, Err: err}
 				}
-				var r manageRoleShow
+				var r struct {
+					Role string `json:"role"`
+				}
 				if err := json.Unmarshal(out, &r); err != nil {
 					return chatui.RolesMsg{Request: req, Err: fmt.Errorf("read %s's role: %w", box, err)}
 				}
-				switch {
-				case r.Assignment != nil:
-					roles[box] = "role " + r.Assignment.Source
-				case r.Default != nil:
-					roles[box] = "role " + r.Default.Source + " (box default)"
-				default:
+				if r.Role == "" {
 					roles[box] = "no role"
+				} else {
+					roles[box] = "role " + r.Role
 				}
 			}
 			return chatui.RolesMsg{Request: req, Roles: roles}

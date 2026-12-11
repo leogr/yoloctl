@@ -215,9 +215,10 @@ destination controller. Cross-space copying requires both spaces running.
 //     the source's selection is structurally incompatible with the new agent.
 func copyOptionsFromSource(changed func(string) bool, flags agentboxCreateOptions, src *agentbox.Config, destSpace, newName string) (agentboxCreateOptions, []string, error) {
 	opts := agentboxCreateOptions{
-		Space:       destSpace,
-		Name:        newName,
-		defaultRole: src.DefaultRole,
+		Space:      destSpace,
+		Name:       newName,
+		Role:       src.Role,
+		provenance: src.Template,
 		// The source's Ports are the persisted devcontainer snapshot;
 		// re-discovery would union today's file into a verbatim copy.
 		skipDevcontainerPorts: true,
@@ -226,6 +227,9 @@ func copyOptionsFromSource(changed func(string) bool, flags agentboxCreateOption
 		NoAttach:              flags.NoAttach,
 	}
 	var notices []string
+	if changed("role") {
+		opts.Role = flags.Role
+	}
 
 	// --agent / --account feed resolveAgentAndAccount with the same raw
 	// shapes create uses. When --agent changes the box's agent-ness and

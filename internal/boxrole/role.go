@@ -1,31 +1,53 @@
-// Package boxrole describes frozen instructions for one box or channel member.
+// Package boxrole resolves a box's role folder.
 package boxrole
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"path"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/leogr/yoloctl/internal/boxskills"
 )
 
-const FileName = "role.md"
+const FileName = "ROLE.md"
 
-// Snapshot carries the exact selected Markdown and its catalog provenance.
-// It contains no capability, membership or launch settings.
+const BuiltinRoot = boxskills.Skills + "/" + boxskills.TeamName + "/roles"
+
+var builtins = []string{"architect", "dev"}
+
+func Builtins() []string { return slices.Clone(builtins) }
+
+func Validate(role string) error {
+	if role == "" || slices.Contains(builtins, role) {
+		return nil
+	}
+	if !strings.Contains(role, "/") {
+		return fmt.Errorf("unknown built-in role %q; choose %s or use an absolute path to a role folder", role, strings.Join(builtins, ", "))
+	}
+	if !path.IsAbs(role) || path.Clean(role) != role || !utf8.ValidString(role) || strings.ContainsFunc(role, unicode.IsControl) {
+		return errors.New("role folder must be a clean absolute path inside the box")
+	}
+	return nil
+}
+
+func Folder(role string) string {
+	if role == "" || path.IsAbs(role) {
+		return role
+	}
+	return path.Join(BuiltinRoot, role)
+}
+
+// Snapshot decodes old box manifests and keeps their role text recoverable.
 type Snapshot struct {
 	Source string `json:"source" yaml:"source"`
 	Digest string `json:"digest" yaml:"digest"`
 	Text   string `json:"markdown" yaml:"markdown"`
-}
-
-func New(source string, text []byte) (*Snapshot, error) {
-	snapshot := &Snapshot{Source: source, Digest: digest(text), Text: string(text)}
-	if err := snapshot.Validate(); err != nil {
-		return nil, err
-	}
-	return snapshot, nil
 }
 
 func (s *Snapshot) Validate() error {

@@ -62,7 +62,7 @@ scheduled before resuming them. [7](#source-7)
 [FACT] The setup reference gives the coordinator an Apply all / Edit / Skip
 proposal in `#space`. Apply all runs the reviewed CLI steps within the
 coordinator's operator grant. Host steps are offered to the person as
-Confirm cards. Setup records applied access, role delivery, runtime binds,
+Confirm cards. Setup records applied access, role acknowledgment, runtime binds,
 JOIN and READY separately. The coordinator and team references keep
 conversational delegation, withdrawal and per-channel assignments in
 project notes linked from `TEAM.md`. The chat reference uses one named
@@ -77,7 +77,7 @@ a private SSH alias and a throwaway space for VM-wide tests. [7](#source-7)
 `/usr/local/share/yoloctl/prompt`. Before starting a new managed process,
 including conversation resume, the controller writes `BOX/AGENTS.md`
 with mode 0644. The text points to the installed skills and, when selected,
-to the box's role. Reattaching to a live holder skips publication.
+to the box's role file. Reattaching to a live holder skips publication.
 `--no-default-prompt` retires the box's file at its next managed launch
 and clears the launch environment key for the hook. Opt-out and runtime
 destruction also remove temporary files from interrupted prompt writes.
@@ -104,9 +104,9 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 
 ## Sources
 
-1. <a id="source-1"></a> [Controller startup](../../cmd/yoloctl/controller_internal.go#L532) — publishes before serving.
+1. <a id="source-1"></a> [Controller startup](../../cmd/yoloctl/controller_internal.go#L531) — publishes before serving.
 2. <a id="source-2"></a> [Skill publisher](../../cmd/yoloctl/controller_skills.go#L18) — embedded pages, safe folders and file replacement.
-3. <a id="source-3"></a> [Skill mounts](../../internal/agentbox/skills.go#L19) — exact selection and read-only mount targets.
+3. <a id="source-3"></a> [Skill mounts](../../internal/agentbox/skills.go#L20) — exact selection and read-only mount targets.
 4. <a id="source-4"></a> [Feature defaults](../../internal/agentbox/compose.go#L165) — effective feature union and opt-out.
 5. <a id="source-5"></a> [Discovery links](../../internal/features/team_skill.go#L10) — system and shared skill paths.
 6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L72) — upstream client, server and skill.
@@ -115,14 +115,14 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L817) — wake, fallback and prompt composition.
 10. <a id="source-10"></a> [Tracked prompt launch](../../cmd/yoloctl/session_identity.go#L351-L366) — managed starts and resumes.
 11. <a id="source-11"></a> [Baseline policy](../../internal/agentbox/compose.go#L474) — read-only `/usr`.
-12. <a id="source-12"></a> [Runtime comparison](../../internal/agentbox/skills.go#L40-L63) — classifies and compares inspected skill mounts.
+12. <a id="source-12"></a> [Runtime comparison](../../internal/agentbox/skills.go#L36-L65) — classifies and compares inspected skill mounts.
 13. <a id="source-13"></a> [Native creation](../../internal/agentbox/openshell_create_linux.go#L50-L55) — resolved mounts on the confined container.
 14. <a id="source-14"></a> [Privileged creation](../../internal/agentbox/live.go#L380-L382) — the same resolved mounts.
 15. <a id="source-15"></a> [Runtime features](../../internal/agentbox/privileged.go#L35-L47) — includes operator image setup from an effective capability.
 16. <a id="source-16"></a> [Replacement consent](../../internal/agentbox/reconcile.go#L184-L186) — protects the existing container before applying effects.
 17. <a id="source-17"></a> [Diff plan](../../internal/agentbox/diff.go#L233-L251) — records the mount difference independently of the displayed reason.
 18. <a id="source-18"></a> [Composed image](../../internal/agentboximage/composed.go#L39-L47) — the rendered recipe determines the image reference.
-19. <a id="source-19"></a> [Prompt publication](../../cmd/yoloctl/box_prompt.go#L27) — render, replace and retire the per-box file.
+19. <a id="source-19"></a> [Prompt publication](../../cmd/yoloctl/box_prompt.go#L30) — render, replace and retire the per-box file.
 20. <a id="source-20"></a> [Managed launch](../../cmd/yoloctl/session_client.go#L625-L638).
 21. <a id="source-21"></a> [Runtime destruction](../../cmd/yoloctl/agentbox_destroy.go#L151-L162) — calls `removeBoxPrompt`.
 22. <a id="source-22"></a> [Hook settings](../../internal/features/agent_observe.go#L61-L124).

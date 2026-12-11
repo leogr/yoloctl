@@ -14,13 +14,13 @@ import (
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
-	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/boxtemplate"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/operator"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/trigger"
@@ -30,15 +30,15 @@ import (
 const templatePreviewMethod = "box.create-preview"
 
 type templateCreateFlags struct {
-	Reference, Expect, Role string
-	Preview, JSON, NoRole   bool
+	Reference, Expect, Variant string
+	Preview, JSON              bool
 }
 
 type resolvedCreateTemplate struct {
 	source         boxtemplate.Template
 	expect         string
-	role           *boxrole.Snapshot
-	roleMode       string
+	variant        boxtemplate.Variant
+	skipped        []templateSkippedChoice
 	origins        map[string]string
 	featureOrigins map[string][]string
 }
@@ -49,8 +49,7 @@ func registerTemplateCreateFlags(cmd *cobra.Command, opts *templateCreateFlags) 
 	flags.BoolVar(&opts.Preview, "preview", false, "Show resolved template settings without creating a box")
 	flags.BoolVar(&opts.JSON, "json", false, "Print the template preview as JSON")
 	flags.StringVar(&opts.Expect, "expect-preview", "", "Create from the reviewed template preview digest")
-	flags.StringVar(&opts.Role, "role", "", "Replace the template's role with a qualified role reference")
-	flags.BoolVar(&opts.NoRole, "no-role", false, "Clear the template's role")
+	flags.StringVar(&opts.Variant, "variant", "", "Choose a named template variant")
 }
 
 func templateCatalogRoot() (string, error) {
@@ -82,7 +81,7 @@ func catalogLookupError(root, kind, reference string, err error) error {
 
 func resolveCreateTemplate(cmd *cobra.Command, opts *agentboxCreateOptions, flags templateCreateFlags) error {
 	if flags.Reference == "" {
-		if flags.Preview || flags.JSON || flags.NoRole || flags.Role != "" || flags.Expect != "" || flagChanged(cmd, "template") {
+		if flags.Preview || flags.JSON || flagChanged(cmd, "variant") || flags.Expect != "" || flagChanged(cmd, "template") {
 			return asUserError(errors.New("template creation options require --template builtin/NAME or user/NAME"))
 		}
 		return nil
@@ -93,9 +92,6 @@ func resolveCreateTemplate(cmd *cobra.Command, opts *agentboxCreateOptions, flag
 	if flags.JSON && !flags.Preview {
 		return asUserError(errors.New("--json is only supported with --preview"))
 	}
-	if flags.NoRole && flags.Role != "" {
-		return asUserError(errors.New("select --role or --no-role"))
-	}
 	root, err := templateCatalogRoot()
 	if err != nil {
 		return err
@@ -104,81 +100,172 @@ func resolveCreateTemplate(cmd *cobra.Command, opts *agentboxCreateOptions, flag
 	if err != nil {
 		return catalogLookupError(root, boxtemplate.TemplateKind, flags.Reference, err)
 	}
-	template := &resolvedCreateTemplate{
+	if flagChanged(cmd, "variant") && flags.Variant == "" {
+		return asUserError(errors.New("give --variant a name or omit it to choose automatically"))
+	}
+	choice, skipped, err := selectTemplateVariant(cmd, opts, source, flags.Variant)
+	if err != nil {
+		return err
+	}
+	opts.template = &resolvedCreateTemplate{
 		source:         source,
 		expect:         flags.Expect,
-		role:           source.Role,
-		roleMode:       "keep",
+		variant:        choice,
+		skipped:        skipped,
 		origins:        make(map[string]string),
 		featureOrigins: make(map[string][]string),
 	}
-	switch {
-	case flags.NoRole:
-		template.role, template.roleMode = nil, "clear"
-	case flags.Role != "":
-		template.role, err = boxtemplate.LoadRole(root, flags.Role)
-		if err != nil {
-			return catalogLookupError(root, boxtemplate.RoleKind, flags.Role, err)
-		}
-		template.roleMode = "replace"
-	}
-	opts.template = template
-	applyTemplateSettings(cmd, opts, source.Settings)
+	applyTemplateSettings(cmd, opts, choice.Settings)
 	return nil
 }
 
-func createSettingSupplied(cmd *cobra.Command, opts *agentboxCreateOptions, flag string) bool {
-	return flagChanged(cmd, flag) || opts.template != nil && opts.template.origins[flag] == "template"
+func selectTemplateVariant(cmd *cobra.Command, opts *agentboxCreateOptions, source boxtemplate.Template, name string) (boxtemplate.Variant, []templateSkippedChoice, error) {
+	def := boxtemplate.Variant{Settings: source.Settings}
+	if len(source.Variants) == 0 {
+		if name != "" {
+			return def, nil, asUserError(fmt.Errorf("template %s has no variants; remove --variant", source.Reference))
+		}
+		return def, nil, nil
+	}
+	available := func(choice boxtemplate.Variant) error {
+		agent, account := choice.Settings.Agent, choice.Settings.Account
+		if flagChanged(cmd, "agent") {
+			agent = opts.Agent
+		}
+		if flagChanged(cmd, "account") {
+			account = opts.Account
+		}
+		agent, account, err := resolveAgentAndAccount(opts.Space, agent, account)
+		if err != nil {
+			return err
+		}
+		if hasRealAgent(agent) {
+			if _, err := lookupAgentProfile(agent); err != nil {
+				return err
+			}
+		}
+		return requireAccountForCreate(opts.Space, account)
+	}
+	if name != "" {
+		var names []string
+		for _, variant := range source.Variants {
+			if variant.Name == name {
+				return variant, nil, available(variant)
+			}
+			names = append(names, variant.Name)
+		}
+		return def, nil, asUserError(fmt.Errorf("template %s has no variant %q; its variants are: %s", source.Reference, name, strings.Join(names, ", ")))
+	}
+	choices := source.Variants
+	if source.Settings.Agent != "" {
+		choices = append([]boxtemplate.Variant{def}, choices...)
+	}
+	var skipped []templateSkippedChoice
+	for _, choice := range choices {
+		if err := available(choice); err != nil {
+			skipped = append(skipped, templateSkippedChoice{Variant: choice.Name, Reason: err.Error()})
+			continue
+		}
+		return choice, skipped, nil
+	}
+	reasons := make([]string, 0, len(skipped))
+	for _, choice := range skipped {
+		reasons = append(reasons, choice.label()+": "+choice.Reason)
+	}
+	return def, nil, asUserError(fmt.Errorf("template %s cannot be used in space %s: %s", source.Reference, opts.Space, strings.Join(reasons, "; ")))
 }
 
-func templateSetting[T any](cmd *cobra.Command, template *resolvedCreateTemplate, flag string, present bool, target *T, value T) {
+func createSettingSupplied(cmd *cobra.Command, opts *agentboxCreateOptions, flag string) bool {
+	if flagChanged(cmd, flag) {
+		return true
+	}
+	if opts.template == nil {
+		return false
+	}
+	origin := opts.template.origins[flag]
+	if origin == "replace" {
+		return opts.template.variant.Settings.Has(strings.ReplaceAll(flag, "-", "_"))
+	}
+	return origin != "" && origin != "default"
+}
+
+func templateSetting[T any](cmd *cobra.Command, template *resolvedCreateTemplate, flag, field string, present bool, target *T, value T) {
+	origin := template.variant.Origins[field]
+	if group, _, subfield := strings.Cut(field, "."); subfield && template.variant.Origins[group] == "replace" {
+		origin = "replace"
+	}
 	switch {
 	case flagChanged(cmd, flag):
 		template.origins[flag] = "override"
 	case present:
-		template.origins[flag] = "template"
+		if origin == "" {
+			origin = "template"
+		}
+		template.origins[flag] = origin
 		*target = value
 	default:
 		template.origins[flag] = "default"
+		if origin == "replace" {
+			template.origins[flag] = "replace"
+		}
 	}
 }
 
 func applyTemplateSettings(cmd *cobra.Command, opts *agentboxCreateOptions, s boxtemplate.Settings) {
 	t := opts.template
-	templateSetting(cmd, t, "agent", s.Has("agent"), &opts.Agent, s.Agent)
-	templateSetting(cmd, t, "account", s.Has("account"), &opts.Account, s.Account)
-	templateSetting(cmd, t, "image", s.Has("image"), &opts.Image, s.Image)
-	templateSetting(cmd, t, "agent-extra-args", s.Has("agent_extra_args"), &opts.AgentExtraArgs, s.AgentExtraArgs)
-	templateSetting(cmd, t, "no-team-skill", s.Has("no_team_skill"), &opts.NoTeamSkill, s.NoTeamSkill)
-	templateSetting(cmd, t, "no-default-prompt", s.Has("no_default_prompt"), &opts.NoDefaultPrompt, s.NoDefaultPrompt)
+	if flagChanged(cmd, "read-only") {
+		t.origins["read-only"] = "override"
+	}
+	templateSetting(cmd, t, "agent", "agent", s.Has("agent"), &opts.Agent, s.Agent)
+	templateSetting(cmd, t, "account", "account", s.Has("account"), &opts.Account, s.Account)
+	templateSetting(cmd, t, "image", "image", s.Has("image"), &opts.Image, s.Image)
+	templateSetting(cmd, t, "role", "role", s.Has("role"), &opts.Role, s.Role)
+	templateSetting(cmd, t, "agent-extra-args", "agent_extra_args", s.Has("agent_extra_args"), &opts.AgentExtraArgs, s.AgentExtraArgs)
+	templateSetting(cmd, t, "no-team-skill", "no_team_skill", s.Has("no_team_skill"), &opts.NoTeamSkill, s.NoTeamSkill)
+	templateSetting(cmd, t, "no-default-prompt", "no_default_prompt", s.Has("no_default_prompt"), &opts.NoDefaultPrompt, s.NoDefaultPrompt)
 	if len(opts.SessionCommand) == 1 && opts.SessionCommand[0] == "" {
 		opts.SessionCommand = nil
 	}
-	templateSetting(cmd, t, "session-command", s.Has("session_command"), &opts.SessionCommand, s.SessionCommand)
+	templateSetting(cmd, t, "session-command", "session_command", s.Has("session_command"), &opts.SessionCommand, s.SessionCommand)
+	var resume string
 	if s.AgentSession != nil {
-		templateSetting(cmd, t, "agent-session-resume", true, &opts.AgentSessionResume, s.AgentSession.Resume)
+		resume = s.AgentSession.Resume
 	}
-	templateSetting(cmd, t, "workdir", s.Workdir.Source != "" && !flagChanged(cmd, "workdir-mode"), &opts.Workdir, s.Workdir.Source)
-	templateSetting(cmd, t, "workdir-mode", s.Workdir.Mode != "" && !flagChanged(cmd, "workdir"), &opts.WorkdirMode, s.Workdir.Mode)
-	templateSetting(cmd, t, "cpus", s.Resources.CPUs != "", &opts.CPUs, s.Resources.CPUs)
-	templateSetting(cmd, t, "memory", s.Resources.Memory != "", &opts.Memory, s.Resources.Memory)
-	templateSetting(cmd, t, "features", s.Has("features"), &opts.Features, s.Features)
-	t.noteFeatureOrigins(opts.Features, t.origins["features"])
+	templateSetting(cmd, t, "agent-session-resume", "agent_session.resume", s.HasSubfield("agent_session", "resume"), &opts.AgentSessionResume, resume)
+	templateSetting(cmd, t, "workdir", "workdir.source", s.HasSubfield("workdir", "source") && !flagChanged(cmd, "workdir-mode"), &opts.Workdir, s.Workdir.Source)
+	templateSetting(cmd, t, "workdir-mode", "workdir.mode", s.HasSubfield("workdir", "mode") && !flagChanged(cmd, "workdir"), &opts.WorkdirMode, s.Workdir.Mode)
+	templateSetting(cmd, t, "cpus", "resources.cpus", s.HasSubfield("resources", "cpus"), &opts.CPUs, s.Resources.CPUs)
+	templateSetting(cmd, t, "memory", "resources.memory", s.HasSubfield("resources", "memory"), &opts.Memory, s.Resources.Memory)
+	templateSetting(cmd, t, "features", "features", s.Has("features"), &opts.Features, s.Features)
+	for _, name := range opts.Features {
+		origins := t.variant.FeatureOrigins[name]
+		if len(origins) == 0 || flagChanged(cmd, "features") {
+			origins = []string{t.origins["features"]}
+		}
+		for _, origin := range origins {
+			t.noteFeatureOrigins([]string{name}, origin)
+		}
+	}
 	t.noteFeatureOrigins(opts.ExtraFeatures, "override")
-	if !flagChanged(cmd, "features") {
-		opts.FeatureOptions = s.FeatureOptions
+	if flagChanged(cmd, "features") {
+		t.origins["feature-option"] = "override"
+	} else {
+		templateSetting(cmd, t, "feature-option", "feature_options", s.Has("feature_options"), &opts.FeatureOptions, s.FeatureOptions)
+		if flagChanged(cmd, "feature-option") {
+			// Explicit option flags overlay the template values later.
+			opts.FeatureOptions = s.FeatureOptions
+		}
 	}
-	templateSetting(cmd, t, "capability", s.Has("capabilities"), &opts.Capabilities, s.Capabilities)
-	templateSetting(cmd, t, "mount", s.Has("mounts"), &opts.Mounts, s.Mounts)
-	opts.DataMounts = s.DataMounts
-	templateSetting(cmd, t, "triggers", s.Has("triggers"), &opts.Triggers, s.Triggers)
-	templateSetting(cmd, t, "port", s.Has("ports"), &opts.Ports, s.Ports)
-	templateSetting(cmd, t, "env", s.Has("env"), &opts.Env, s.Env)
-	templateSetting(cmd, t, "secret", s.Has("secret_injection"), &opts.SecretInjection, s.SecretInjection)
-	templateSetting(cmd, t, "read-only", s.Has("read_only"), &opts.ReadOnly, s.ReadOnly)
-	templateSetting(cmd, t, "unconfined-network", s.Has("unconfined_network"), &opts.UnconfinedNetwork, s.UnconfinedNetwork)
-	templateSetting(cmd, t, "openshell-helper", s.Has("openshell_helper"), &opts.OpenShellHelper, s.OpenShellHelper)
-	templateSetting(cmd, t, "privileged", s.Has("privileged"), &opts.Privileged, s.Privileged)
+	templateSetting(cmd, t, "capability", "capabilities", s.Has("capabilities"), &opts.Capabilities, s.Capabilities)
+	templateSetting(cmd, t, "mount", "mounts", s.Has("mounts"), &opts.Mounts, s.Mounts)
+	templateSetting(cmd, t, "data_mounts", "data_mounts", s.Has("data_mounts"), &opts.DataMounts, s.DataMounts)
+	templateSetting(cmd, t, "triggers", "triggers", s.Has("triggers"), &opts.Triggers, s.Triggers)
+	templateSetting(cmd, t, "port", "ports", s.Has("ports"), &opts.Ports, s.Ports)
+	templateSetting(cmd, t, "env", "env", s.Has("env"), &opts.Env, s.Env)
+	templateSetting(cmd, t, "secret", "secret_injection", s.Has("secret_injection"), &opts.SecretInjection, s.SecretInjection)
+	templateSetting(cmd, t, "unconfined-network", "unconfined_network", s.Has("unconfined_network"), &opts.UnconfinedNetwork, s.UnconfinedNetwork)
+	templateSetting(cmd, t, "openshell-helper", "openshell_helper", s.Has("openshell_helper"), &opts.OpenShellHelper, s.OpenShellHelper)
+	templateSetting(cmd, t, "privileged", "privileged", s.Has("privileged"), &opts.Privileged, s.Privileged)
 }
 
 func (t *resolvedCreateTemplate) noteFeatureOrigins(names []string, origin string) {
@@ -196,13 +283,22 @@ type templatePreviewTarget struct {
 }
 
 type templatePreviewSource struct {
-	Reference string `json:"reference"`
-	Digest    string `json:"digest"`
+	Reference string                  `json:"reference"`
+	Digest    string                  `json:"digest"`
+	Variant   string                  `json:"variant,omitempty"`
+	Skipped   []templateSkippedChoice `json:"skipped,omitempty"`
 }
 
-type templatePreviewRole struct {
-	Mode string            `json:"mode"`
-	Role *boxrole.Snapshot `json:"snapshot,omitempty"`
+type templateSkippedChoice struct {
+	Variant string `json:"variant,omitempty"`
+	Reason  string `json:"reason"`
+}
+
+func (s templateSkippedChoice) label() string {
+	if s.Variant == "" {
+		return "default"
+	}
+	return "variant " + s.Variant
 }
 
 type templatePreviewWorkdir struct {
@@ -263,6 +359,7 @@ type templatePreviewSkill struct {
 }
 
 type templatePreview struct {
+	variantChoices  bool
 	Target          templatePreviewTarget    `json:"target"`
 	Template        templatePreviewSource    `json:"template"`
 	Digest          string                   `json:"preview_digest"`
@@ -282,7 +379,9 @@ type templatePreview struct {
 	OpenShellHelper *agentbox.HelperFamily   `json:"openshell_helper,omitempty"`
 	Privileged      bool                     `json:"privileged"`
 	Skill           templatePreviewSkill     `json:"skill"`
-	Role            templatePreviewRole      `json:"role"`
+	Role            string                   `json:"role,omitempty"`
+	AgentExtraArgs  []string                 `json:"agent_extra_args,omitempty"`
+	Warnings        []string                 `json:"warnings,omitempty"`
 	Origins         map[string]string        `json:"origins"`
 }
 
@@ -297,6 +396,9 @@ func showTemplatePreview(cmd *cobra.Command, opts agentboxCreateOptions, asJSON 
 	preview, err := buildTemplatePreview(cmd.Context(), opts, cfg)
 	if err != nil {
 		return err
+	}
+	if !asJSON {
+		warnTemplatePreview(preview)
 	}
 	return printTemplatePreview(cmd.OutOrStdout(), preview, asJSON)
 }
@@ -315,12 +417,33 @@ func printTemplatePreview(out io.Writer, p templatePreview, asJSON bool) error {
 		}
 		helper += "\n"
 	}
+	label := p.Template.Reference
+	if p.Template.Variant != "" {
+		label += " (variant " + p.Template.Variant + ")"
+	} else if p.variantChoices {
+		label += " (default)"
+	}
 	_, err := fmt.Fprintf(out, "%s → %s in %s\nAgent %s, account %s, image %s\nWorkdir %s (%s, writable=%t)\nNetwork %s, operator=%t, privileged=%t\n%sPreview digest %s\nUse --preview --json for grants, origins and role instructions.\n",
-		p.Template.Reference, p.Target.Box, p.Target.Space, p.Agent, p.Account, p.Image, p.Workdir.Source, p.Workdir.Mode,
+		label, p.Target.Box, p.Target.Space, p.Agent, p.Account, p.Image, p.Workdir.Source, p.Workdir.Mode,
 		p.Workdir.Writable, p.Network.Mode, p.Operator, p.Privileged, helper, p.Digest)
 	writeDataMountView(out, p.DataMounts)
 	writeTriggerView(out, p.Triggers)
+	for _, choice := range p.Template.Skipped {
+		_, _ = fmt.Fprintf(out, "Skipped %s: %s\n", choice.label(), choice.Reason)
+	}
+	if p.Role != "" {
+		_, _ = fmt.Fprintf(out, "Role %s (%s)\n", p.Role, p.Origins["role"])
+	}
+	if len(p.AgentExtraArgs) != 0 {
+		_, _ = fmt.Fprintf(out, "Agent arguments %q (%s)\n", p.AgentExtraArgs, p.Origins["agent-extra-args"])
+	}
 	return err
+}
+
+func warnTemplatePreview(p templatePreview) {
+	for _, warning := range p.Warnings {
+		cliWarn(logging.Box, "%s", warning)
+	}
 }
 
 func buildTemplatePreview(ctx context.Context, opts agentboxCreateOptions, cfg *agentbox.Config) (templatePreview, error) {
@@ -348,8 +471,12 @@ func buildTemplatePreview(ctx context.Context, opts agentboxCreateOptions, cfg *
 		return templatePreview{}, err
 	}
 	p := templatePreview{
-		Target:          templatePreviewTarget{Space: cfg.Space, Box: cfg.Name},
-		Template:        templatePreviewSource{Reference: opts.template.source.Reference, Digest: opts.template.source.Digest},
+		Target: templatePreviewTarget{Space: cfg.Space, Box: cfg.Name},
+		Template: templatePreviewSource{
+			Reference: opts.template.source.Reference, Digest: opts.template.source.Digest,
+			Variant: opts.template.variant.Name, Skipped: opts.template.skipped,
+		},
+		variantChoices:  len(opts.template.source.Variants) != 0,
 		ManifestOnly:    opts.ManifestOnly,
 		Agent:           cfg.Agent,
 		Account:         cfg.Account,
@@ -364,10 +491,15 @@ func buildTemplatePreview(ctx context.Context, opts agentboxCreateOptions, cfg *
 		OpenShellHelper: cfg.OpenShellHelper,
 		Privileged:      cfg.Privileged,
 		Skill:           templatePreviewSkill{NoTeamSkill: cfg.NoTeamSkill, NoDefaultPrompt: cfg.NoDefaultPrompt},
-		Role:            templatePreviewRole{Mode: opts.template.roleMode, Role: cfg.DefaultRole},
+		Role:            cfg.Role,
+		AgentExtraArgs:  cfg.AgentExtraArgs,
+		Warnings:        slices.Clone(opts.template.variant.Warnings),
 		Origins:         opts.template.origins,
 	}
 	p.Triggers = cfg.Triggers
+	if warning := agentbox.RoleReadWarning(cfg); warning != "" {
+		p.Warnings = append(p.Warnings, warning)
+	}
 	p.DataMounts, err = agentbox.ResolveDataMounts(cfg)
 	if err != nil {
 		return templatePreview{}, err

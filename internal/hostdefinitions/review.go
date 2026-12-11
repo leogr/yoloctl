@@ -59,10 +59,12 @@ func Compare(incoming, local Library, scope string) (Review, error) {
 		}
 		cmp := Comparison{Key: item.Key, Incoming: item.SHA256, Local: localByKey[item.Key].SHA256}
 		decision := Decision{Key: item.Key}
-		switch cmp.Local {
-		case "":
+		switch {
+		case item.Kind == Role:
+			cmp.Choices = []Choice{Skip}
+		case cmp.Local == "":
 			cmp.Choices = []Choice{Add, Skip}
-		case cmp.Incoming:
+		case cmp.Local == cmp.Incoming:
 			cmp.Choices = []Choice{KeepMine}
 			decision.Choice = KeepMine
 		default:

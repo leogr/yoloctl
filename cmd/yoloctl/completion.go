@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/container"
@@ -128,8 +130,6 @@ func registerCompletions(root *cobra.Command) {
 		{[]string{"box", "template", "show"}, firstArgOnly(completeTemplates)},
 		{[]string{"box", "template", "copy"}, copyArgs(completeTemplates)},
 		{[]string{"box", "role", "show"}, firstArgOnly(completeAgentboxes)},
-		{[]string{"box", "role", "assign"}, firstArgOnly(completeChatParticipantBoxes)},
-		{[]string{"box", "role", "import"}, argSequence(completeNoArgs, completeHostFiles)},
 
 		// Root attach mirrors box attach completion.
 		{[]string{"attach"}, firstArgOnly(completeAgentboxes)},
@@ -249,6 +249,7 @@ func registerFlagCompleters(root *cobra.Command) {
 		// The controller resolves --template from the space's catalog, so its
 		// completion asks the controller like the other box create flags.
 		{[]string{"box", "create"}, "template", completeTemplates},
+		{[]string{"box", "create"}, "variant", completeTemplateVariants},
 		{[]string{"box", "copy"}, "mount", completeGrantedMountSources},
 		{[]string{"box", "list"}, "workdir", completeDeclaredWorkdirs},
 		{[]string{"account", "auth", "import"}, "file", completeHostFiles},
@@ -272,6 +273,7 @@ func registerFlagCompleters(root *cobra.Command) {
 
 	flagFns := map[string]cobra.CompletionFunc{
 		"backend":        completeVMBackends,
+		"role":           completeBoxRoles,
 		"vm-image":       completeHostDirs,
 		"space":          completeSpaces, // any configured space (the command ensures it runs if needed)
 		"from-space":     completeSpaces, // `box copy` source space
@@ -919,4 +921,10 @@ func completionAccountSpace(cmd *cobra.Command) string {
 		return ""
 	}
 	return space
+}
+
+func completeBoxRoles(_ *cobra.Command, _ []string, prefix string) ([]cobra.Completion, cobra.ShellCompDirective) {
+	names := boxrole.Builtins()
+	names = slices.DeleteFunc(names, func(name string) bool { return !strings.HasPrefix(name, prefix) })
+	return complete(names, nil)
 }

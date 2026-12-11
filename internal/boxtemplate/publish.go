@@ -100,7 +100,7 @@ func AddItem(lock *hostcatalog.Lock, key Key, files []File) (Item, error) {
 	}
 	defer func() { _ = os.RemoveAll(stage) }()
 	for _, file := range files {
-		if file.Name != ManifestFile && file.Name != "role.md" {
+		if file.Name != ManifestFile {
 			return Item{}, fmt.Errorf("unexpected catalog file %q", file.Name)
 		}
 		if err := safepath.WriteFile(stage, file.Name, file.Data, 0600); err != nil {

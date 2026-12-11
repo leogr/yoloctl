@@ -1,4 +1,4 @@
-// Package boxtemplate loads host box settings and role instructions.
+// Package boxtemplate loads host box templates.
 package boxtemplate
 
 import (
@@ -14,17 +14,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/leogr/yoloctl/internal/layout"
 	"golang.org/x/sys/unix"
 )
 
 const (
 	TemplateKind    = "box-template"
-	RoleKind        = "box-role"
 	ManifestFile    = "manifest.yaml"
 	TemplateCatalog = "box-templates"
-	RoleCatalog     = "box-roles"
 	// Match the native controller's document allowance. Selectors never read
 	// a file outside the catalog item.
 	maxDocument = 1 << 20
@@ -45,8 +42,6 @@ func (k Key) Directory() (string, error) {
 	switch k.Kind {
 	case TemplateKind:
 		return filepath.Join(TemplateCatalog, k.Name), nil
-	case RoleKind:
-		return filepath.Join(RoleCatalog, k.Name), nil
 	default:
 		return "", fmt.Errorf("unknown template catalog kind %q", k.Kind)
 	}
@@ -68,7 +63,7 @@ type Template struct {
 	Reference string
 	Digest    string
 	Settings  Settings
-	Role      *boxrole.Snapshot
+	Variants  []Variant
 }
 
 func Load(root, reference string) (Template, error) {
@@ -76,15 +71,11 @@ func Load(root, reference string) (Template, error) {
 	if err != nil {
 		return Template{}, err
 	}
-	settings, err := parseSettings(item.Files[0].Data)
+	settings, variants, err := parseManifest(item.Files[0].Data)
 	if err != nil {
 		return Template{}, fmt.Errorf("template %s: %w", reference, err)
 	}
-	result := Template{Reference: reference, Digest: item.Digest, Settings: settings}
-	if len(item.Files) == 2 {
-		result.Role, err = boxrole.New(reference+"/"+boxrole.FileName, item.Files[1].Data)
-	}
-	return result, err
+	return Template{Reference: reference, Digest: item.Digest, Settings: settings, Variants: variants}, nil
 }
 
 func ReadTemplateItem(root, reference string) (Item, error) {
@@ -121,14 +112,6 @@ func TemplateReferences(root string) ([]string, error) {
 	return refs, nil
 }
 
-func LoadRole(root, reference string) (*boxrole.Snapshot, error) {
-	item, err := selectedItem(root, RoleKind, reference)
-	if err != nil {
-		return nil, err
-	}
-	return boxrole.New(reference, item.Files[0].Data)
-}
-
 func selectedItem(root, kind, reference string) (Item, error) {
 	namespace, name, ok := strings.Cut(reference, "/")
 	if !ok || (namespace != "builtin" && namespace != "user") {
@@ -145,7 +128,7 @@ func selectedItem(root, kind, reference string) (Item, error) {
 		}
 		return item, nil
 	}
-	files, err := readFiles(kind, func(name string) ([]byte, error) {
+	files, err := readFiles(func(name string) ([]byte, error) {
 		return builtin.ReadFile("builtin/" + key.Name + "/" + name)
 	})
 	if err != nil {
@@ -178,8 +161,6 @@ func catalogDirectory(kind string) (string, error) {
 	switch kind {
 	case TemplateKind:
 		return TemplateCatalog, nil
-	case RoleKind:
-		return RoleCatalog, nil
 	default:
 		return "", fmt.Errorf("unknown template catalog kind %q", kind)
 	}
@@ -201,7 +182,7 @@ func OpenCatalog(root, kind string) (*os.File, error) {
 
 func readDirectory(dir *os.File, key Key) (Item, error) {
 	read := func() ([]File, error) {
-		return readFiles(key.Kind, func(name string) ([]byte, error) {
+		return readFiles(func(name string) ([]byte, error) {
 			return readCatalogFile(dir, name)
 		})
 	}
@@ -219,42 +200,30 @@ func readDirectory(dir *os.File, key Key) (Item, error) {
 	return parseItem(key, files)
 }
 
-func readFiles(kind string, read func(string) ([]byte, error)) ([]File, error) {
-	primary := ManifestFile
-	if kind == RoleKind {
-		primary = boxrole.FileName
-	}
-	raw, err := read(primary)
+func readFiles(read func(string) ([]byte, error)) ([]File, error) {
+	raw, err := read(ManifestFile)
 	if err != nil {
 		return nil, err
 	}
-	files := []File{{Name: primary, Data: raw}}
-	if kind == TemplateKind {
-		role, err := read(boxrole.FileName)
-		if err == nil {
-			files = append(files, File{Name: boxrole.FileName, Data: role})
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
-		}
+	if _, err := read("role.md"); err == nil {
+		return nil, errors.New("put role: NAME-OR-PATH in manifest.yaml and move role.md into the role folder as ROLE.md")
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
 	}
-	return files, nil
+	return []File{{Name: ManifestFile, Data: raw}}, nil
 }
 
 func parseItem(key Key, files []File) (Item, error) {
-	item := Item{Key: key, Files: files, Digest: digestFiles(files)}
-	if key.Kind == TemplateKind {
-		settings, err := parseSettings(files[0].Data)
-		if err != nil {
-			return Item{}, fmt.Errorf("%s: %w", ManifestFile, err)
-		}
-		item.Dependencies = settings.dependencies()
+	settings, variants, err := parseManifest(files[0].Data)
+	if err != nil {
+		return Item{}, fmt.Errorf("%s: %w", ManifestFile, err)
 	}
-	if files[len(files)-1].Name == boxrole.FileName {
-		if _, err := boxrole.New(key.Name+"/"+boxrole.FileName, files[len(files)-1].Data); err != nil {
-			return Item{}, err
-		}
+	dependencies := settings.dependencies()
+	for _, variant := range variants {
+		dependencies = append(dependencies, variant.Settings.dependencies()...)
 	}
-	return item, nil
+	slices.SortFunc(dependencies, compareKeys)
+	return Item{Key: key, Files: files, Digest: digestFiles(files), Dependencies: slices.Compact(dependencies)}, nil
 }
 
 func digestFiles(files []File) string {
@@ -271,27 +240,19 @@ func digestFiles(files []File) string {
 // Inventory enumerates the user definitions owned by this catalog. Private
 // staging names and embedded definitions do not enter the host archive.
 func Inventory(root string) ([]Item, error) {
-	var items []Item
-	for _, kind := range []string{TemplateKind, RoleKind} {
-		dir, err := OpenCatalog(root, kind)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		names, err := dir.Readdirnames(-1)
-		_ = dir.Close()
-		if err != nil {
-			return nil, err
-		}
-		group, err := readCatalog(root, kind, names)
-		if err != nil {
-			return nil, err
-		}
-		items = append(items, group...)
+	dir, err := OpenCatalog(root, TemplateKind)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
 	}
-	return items, nil
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = dir.Close() }()
+	names, err := dir.Readdirnames(-1)
+	if err != nil {
+		return nil, err
+	}
+	return readCatalog(root, TemplateKind, names)
 }
 
 func readCatalog(root, kind string, names []string) ([]Item, error) {

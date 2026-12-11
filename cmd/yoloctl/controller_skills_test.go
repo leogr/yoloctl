@@ -10,7 +10,6 @@ import (
 
 	"github.com/leogr/yoloctl/assets"
 	"github.com/leogr/yoloctl/internal/agentbox"
-	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/leogr/yoloctl/internal/boxskills"
 )
 
@@ -145,7 +144,7 @@ func TestPerBoxPromptPublication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	withRole := &agentbox.Config{Name: "AGENTS.md", Agent: "codex", Account: "shared", DefaultRole: &boxrole.Snapshot{}}
+	withRole := &agentbox.Config{Name: "AGENTS.md", Agent: "codex", Account: "shared", Role: "dev"}
 	plain := &agentbox.Config{Name: "other", Agent: withRole.Agent, Account: withRole.Account}
 	publish := func(cfg *agentbox.Config) {
 		t.Helper()
@@ -168,7 +167,7 @@ func TestPerBoxPromptPublication(t *testing.T) {
 			t.Fatalf("%s: got %q, %v", leaf, text, err)
 		}
 	}
-	roleLine := "\nYour role: read `/usr/local/share/yoloctl/role/role.md` completely and follow it, at the same moments. It gives you instructions; what you can access still comes from this box's grants.\n"
+	roleLine := "\nYour role: read `/usr/local/share/yoloctl/skills/yolo-team/roles/dev/ROLE.md` completely and follow it, at the same moments. It gives you instructions; what you can access still comes from this box's grants.\n"
 	publish(withRole)
 	publish(plain)
 	if err := publishBoxSkills(root); err != nil {
@@ -190,7 +189,7 @@ func TestPerBoxPromptPublication(t *testing.T) {
 	if err := removeBoxPrompt(root, plain.Name); err != nil {
 		t.Fatal(err)
 	}
-	plain.DefaultRole = withRole.DefaultRole
+	plain.Role = withRole.Role
 	publish(plain)
 	check(plain, string(common)+roleLine)
 }

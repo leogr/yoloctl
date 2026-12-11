@@ -84,7 +84,7 @@ hover and popups with fixtures. No live VM measurement is established by them.
 6. <a id="source-6"></a> [layout.go](../../internal/tui/spaceview/layout.go#L440-L450) — Disk hover hints; `tSystemDisk` at L32; click in `popup.go` at L182.
 7. <a id="source-7"></a> [disks.go](../../internal/tui/spaceview/disks.go#L169-L231) — `diskAlerts`, `diskEvents`; title slot in `layout.go` at L257-L272.
 8. <a id="source-8"></a> [data.go](../../internal/tui/spaceview/data.go#L169) — disk events per sample.
-9. <a id="source-9"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L142) — `space.storage` entry; view in `controller_views.go` at L289–L297.
+9. <a id="source-9"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L141) — `space.storage` entry; view in `controller_views.go` at L289–L297.
 10. <a id="source-10"></a> [space_storage.go](../../cmd/yoloctl/space_storage.go#L401) — `newSpaceStorageCmd`; registered in `controller_lifecycle.go` at L49.
 11. <a id="source-11"></a> [collectSpaceStorage](../../cmd/yoloctl/space_storage.go#L150) — measurement budget and partial results.
 12. <a id="source-12"></a> [storage.go](../../internal/container/storage.go#L129-L245) — keyed/global snapshot measurements and strict parsers.

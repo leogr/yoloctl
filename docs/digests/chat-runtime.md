@@ -80,7 +80,7 @@ through its provisioned profile. See [VM chat service](chat-service.md).
 ## Sources
 
 1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat.go#L23) — `newChatCmd`, `callChatController`, `writeChatStatus`; chat_open.go `offerChatServerRecreate`, `openChatHeader`.
-2. <a id="source-2"></a> [Runtime service](../../cmd/yoloctl/chat_runtime.go#L59) — dispatcher, `ensureManagedRoom`, `ensureManagedServer`, membership apply/recreate.
+2. <a id="source-2"></a> [Runtime service](../../cmd/yoloctl/chat_runtime.go#L60) — dispatcher, `ensureManagedRoom`, `ensureManagedServer`, membership apply/recreate.
 3. <a id="source-3"></a> [Box projection](../../internal/agentbox/chat.go#L15) — creation, discovery, drift and live verification.
 
 4. <a id="source-4"></a> [Observation](../../cmd/yoloctl/chat_status.go#L22) — `observeManagedChat`.
@@ -96,7 +96,7 @@ through its provisioned profile. See [VM chat service](chat-service.md).
 11. <a id="source-11"></a> [Temporary directory regressions](../../internal/agentbox/chat_env_test.go#L90-L213) — generated maps, conflicts, envelope cases, Diff and the start preflight, the unchanged literal; native `TestChatServerTemporaryDirectoryIsDeploymentDrift` in cmd/yoloctl/chat_server_tmpdir_test.go: an older server verifies, connects and shows status drift, ensure's decision refuses it, and explicit recreation replaces it.
 
 12. <a id="source-12"></a> [Native chat environment](../../internal/agentbox/openshell_chat_environment_linux.go#L10-L45) — `retainChatEnvironment`; called after chat option assembly in `openshell_create_linux.go`. `openshell_chat_environment_linux_test.go` covers actual plan/bootstrap, account secrecy, reserved collisions and unchanged no-injection/server selection.
-13. <a id="source-13"></a> [Native chat warming](../../cmd/yoloctl/chat_runtime.go#L888) — `runControllerChatRuntime` and `warmChatServer` call `warmBoxBeforeEffects` with `defaultCreationContext`; `TestNativeChatPrewarmRetainsCachedImageBeforeApply` in cmd/yoloctl/chat_native_warm_test.go (integration tree `ea2671d0`).
-14. <a id="source-14"></a> [Server socket readiness](../../cmd/yoloctl/chat_runtime.go#L805-L830) — `waitManagedServer`.
+13. <a id="source-13"></a> [Native chat warming](../../cmd/yoloctl/chat_runtime.go#L890) — `runControllerChatRuntime` and `warmChatServer` call `warmBoxBeforeEffects` with `defaultCreationContext`; `TestNativeChatPrewarmRetainsCachedImageBeforeApply` in cmd/yoloctl/chat_native_warm_test.go (integration tree `ea2671d0`).
+14. <a id="source-14"></a> [Server socket readiness](../../cmd/yoloctl/chat_runtime.go#L807-L832) — `waitManagedServer`.
 15. <a id="source-15"></a> [Backend selection](../../cmd/yoloctl/chat_service.go#L29) — selection, status, launch and reload. The host opener's upgrade remedy is in chat_open.go.
 16. <a id="source-16"></a> [Control peer](../../cmd/yoloctl/chat_service_peer_linux.go#L16) — PID, executable and credentials. Guest projection is in vmguest/chat_service_linux.go.

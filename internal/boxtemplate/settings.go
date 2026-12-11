@@ -10,9 +10,11 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/boxdata"
+	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/strictyaml"
 	"github.com/leogr/yoloctl/internal/trigger"
+	"gopkg.in/yaml.v3"
 )
 
 // Settings are authorable inputs to box create. Runtime IDs, resolved mounts
@@ -37,7 +39,7 @@ type Settings struct {
 	Mounts            []agentbox.Mount               `yaml:"mounts"`
 	DataMounts        boxdata.Declarations           `yaml:"data_mounts"`
 	Triggers          trigger.List                   `yaml:"triggers"`
-	ReadOnly          bool                           `yaml:"read_only"`
+	Role              string                         `yaml:"role"`
 	UnconfinedNetwork bool                           `yaml:"unconfined_network"`
 	OpenShellHelper   agentbox.HelperFamily          `yaml:"openshell_helper"`
 	Privileged        bool                           `yaml:"privileged"`
@@ -56,44 +58,52 @@ func (s Settings) Has(field string) bool {
 	return present
 }
 
-func parseSettings(raw []byte) (Settings, error) {
-	var settings Settings
+func decodeSettings(fields map[string]any) (Settings, error) {
+	if _, exists := fields["read_only"]; exists {
+		return Settings{}, errors.New("remove read_only from the template manifest; use the box creation flag for a read-only workdir")
+	}
+	raw, err := yaml.Marshal(fields)
+	if err != nil {
+		return Settings{}, err
+	}
+	settings := Settings{fields: fields}
 	if err := strictyaml.Decode(raw, &settings); err != nil {
 		return Settings{}, err
 	}
-	if err := strictyaml.Decode(raw, &settings.fields); err != nil {
-		return Settings{}, err
-	}
-	if settings.fields == nil {
-		return Settings{}, errors.New("template manifest must be a mapping")
+	return settings, nil
+}
+
+func (settings Settings) validate() error {
+	if err := boxrole.Validate(settings.Role); err != nil {
+		return err
 	}
 	if settings.Has("openshell_helper") && settings.OpenShellHelper == "" {
-		return Settings{}, errors.New("openshell_helper must be go or rust")
+		return errors.New("openshell_helper must be go or rust")
 	}
 	if settings.Workdir.Mode != "" && settings.Workdir.Mode != agentbox.WorkdirModeHost && settings.Workdir.Mode != agentbox.WorkdirModeEphemeral {
-		return Settings{}, fmt.Errorf("unknown template workdir mode %q", settings.Workdir.Mode)
+		return fmt.Errorf("unknown template workdir mode %q", settings.Workdir.Mode)
 	}
 	if settings.Workdir.Mode == agentbox.WorkdirModeEphemeral && settings.Workdir.Source != "" {
-		return Settings{}, errors.New("an ephemeral template workdir cannot name a source path")
+		return errors.New("an ephemeral template workdir cannot name a source path")
 	}
 	if err := validateSourcePath(settings.Workdir.Source); err != nil {
-		return Settings{}, err
+		return err
 	}
 	if err := settings.Triggers.Validate(); err != nil {
-		return Settings{}, err
+		return err
 	}
 	if err := settings.DataMounts.Validate(); err != nil {
-		return Settings{}, err
+		return err
 	}
 	for _, mount := range settings.Mounts {
 		if mount.Source == "" || mount.Target == "" {
-			return Settings{}, errors.New("template mounts need source and target paths")
+			return errors.New("template mounts need source and target paths")
 		}
 		if err := validateSourcePath(mount.Source); err != nil {
-			return Settings{}, err
+			return err
 		}
 	}
-	return settings, nil
+	return nil
 }
 
 // Catalog paths use the host's granted namespace, independent of the
@@ -104,6 +114,12 @@ func validateSourcePath(path string) error {
 	}
 	return nil
 }
+func (s Settings) HasSubfield(field, name string) bool {
+	values, _ := s.fields[field].(map[string]any)
+	_, present := values[name]
+	return present
+}
+
 func (s Settings) dependencies() []Key {
 	var keys []Key
 	if s.Agent != "" && s.Agent != "none" {
@@ -117,8 +133,10 @@ func (s Settings) dependencies() []Key {
 	for _, name := range s.Capabilities {
 		keys = append(keys, Key{Kind: "capability", Name: name})
 	}
-	slices.SortFunc(keys, func(a, b Key) int {
-		return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Name, b.Name))
-	})
+	slices.SortFunc(keys, compareKeys)
 	return slices.Compact(keys)
+}
+
+func compareKeys(a, b Key) int {
+	return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Name, b.Name))
 }

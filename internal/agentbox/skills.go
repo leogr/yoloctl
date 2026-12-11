@@ -1,6 +1,8 @@
 package agentbox
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -9,7 +11,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/safepath"
@@ -27,11 +28,6 @@ func boxSkillMounts(c *Config, operator bool) []container.Mount {
 	if c.HasAgent() {
 		mounts = append(mounts, container.Mount{
 			Source: filepath.Join(boxskills.Root, boxskills.PromptSet), Destination: boxskills.Prompt, ReadOnly: true,
-		})
-	}
-	if c.DefaultRole != nil {
-		mounts = append(mounts, container.Mount{
-			Source: filepath.Join(boxskills.Root, boxRoleDirectory(c)), Destination: boxskills.Role, ReadOnly: true,
 		})
 	}
 	return mounts
@@ -60,7 +56,12 @@ func skillMountsChanged(c *Config, a ActualState) bool {
 	for _, m := range boxSkillMounts(c, a.OperatorEnabled) {
 		want = append(want, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
 	}
-	return extraMountsRecreateReason(want, a.SkillMounts) != ""
+	// Retained containers can still carry their old frozen role bind. The
+	// prompt does not use it, and role changes alone must keep the runtime.
+	actual := slices.DeleteFunc(slices.Clone(a.SkillMounts), func(m Mount) bool {
+		return m.Target == boxskills.Role && strings.HasPrefix(m.Source, boxskills.Root+"/roles/")
+	})
+	return extraMountsRecreateReason(want, actual) != ""
 }
 
 const skillMountRecreateReason = "yoloctl skill mounts changed"
@@ -85,59 +86,33 @@ func addBoxSkillMounts(c *Config, operator bool, opts *container.RunOptions) err
 			}
 		}
 	}
-	if c.DefaultRole != nil {
-		if err := publishDefaultRole(boxskills.Root, c); err != nil {
-			return err
-		}
-	}
 	opts.Mounts = append(opts.Mounts, skills...)
 	return nil
 }
 
-func boxRoleDirectory(c *Config) string {
-	return filepath.Join("roles", c.Name, c.DefaultRole.Digest)
-}
-
-func validateRoleMountTargets(c *Config) error {
-	if c.DefaultRole == nil {
-		return nil
-	}
-	for _, mount := range c.Mounts {
-		target := path.Clean(mount.Target)
-		if pathWithin(target, boxskills.Role) || pathWithin(boxskills.Role, target) {
-			return fmt.Errorf("mount target %s overlaps the managed role at %s", target, boxskills.Role)
-		}
-	}
-	return nil
-}
-
-func publishDefaultRole(root string, c *Config) error {
-	if err := c.DefaultRole.Validate(); err != nil {
-		return err
-	}
-	dir := boxRoleDirectory(c)
-	uid, gid := spaceenv.Identity()
-	// The native parent remains controller-owned. The sandbox user can
-	// traverse its own leaf through the read-only directory bind.
-	if err := safepath.PrivateDirectory(root, dir, uid, gid); err != nil {
-		return err
-	}
-	roleFile := filepath.Join(dir, boxrole.FileName)
-	return safepath.WriteFileOwned(root, roleFile, []byte(c.DefaultRole.Text), 0400, uid, gid)
-}
-
 // RetireLegacyRolePrompt removes the obsolete prompt from the verified role
-// mount of a reused container. The bound directory and role stay in place.
+// mount of a reused container, including after its role snapshot is cleared.
 func RetireLegacyRolePrompt(root string, c *Config, details *container.Details) error {
 	if details == nil || !details.MountsObserved {
 		return fmt.Errorf("the container runtime did not report the box's mounts; inspect with yoloctl box inspect %s --space %s, then retry the session start", c.Name, c.Space)
 	}
-	dir := boxRoleDirectory(c)
-	want := container.DetailMount{
-		Source: filepath.Join(root, dir), Destination: boxskills.Role, ReadOnly: true,
+	legacyRoot := filepath.Join(root, "roles") + string(filepath.Separator)
+	boxRoot := filepath.Join(legacyRoot, c.Name) + string(filepath.Separator)
+	var dir string
+	for _, mount := range details.Mounts {
+		if mount.Destination != boxskills.Role || !strings.HasPrefix(mount.Source, legacyRoot) {
+			continue
+		}
+		digest, owned := strings.CutPrefix(mount.Source, boxRoot)
+		decoded, err := hex.DecodeString(digest)
+		if dir != "" || !mount.ReadOnly || !owned || err != nil || len(decoded) != sha256.Size ||
+			digest != strings.ToLower(digest) || (c.DefaultRole != nil && digest != c.DefaultRole.Digest) {
+			return &SkillMountChange{Box: c.Name, Space: c.Space}
+		}
+		dir = filepath.Join("roles", c.Name, digest)
 	}
-	if !slices.Contains(details.Mounts, want) {
-		return &SkillMountChange{Box: c.Name, Space: c.Space}
+	if dir == "" {
+		return nil
 	}
 	uid, gid := spaceenv.Identity()
 	if err := safepath.VerifyPrivateDirectory(root, dir, uid, gid); err != nil {

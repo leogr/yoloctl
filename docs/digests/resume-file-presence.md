@@ -73,7 +73,7 @@ conversation resumes or validate login/provider behavior.
 5. <a id="source-5"></a> [Restricted pattern](../../internal/agentprofile/resume_file.go#L11) — `validateResumeFile`.
 6. <a id="source-6"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L288) — `launch`, owner/preflight ordering and ordinary allocation/settlement.
 7. <a id="source-7"></a> [Presence request](../../cmd/yoloctl/session_resume_file.go#L17) — `resumeFilePresent`.
-8. <a id="source-8"></a> [Controller-owned setup](../../cmd/yoloctl/controller_internal.go#L656) — worker context marks owned attach setup.
+8. <a id="source-8"></a> [Controller-owned setup](../../cmd/yoloctl/controller_internal.go#L655) — worker context marks owned attach setup.
 9. <a id="source-9"></a> [Account-state action](../../internal/accountstate/guest_linux.go#L986) — `resumeFilePresent`, `projectHolds`, `accountOperation`, descriptor helpers.
 10. <a id="source-10"></a> [Conversation record](../../internal/agentsession/record.go#L75-L85) — replacement reason, validation (L524), `retire` (L636), `save` (L618).
 11. <a id="source-11"></a> [Shared status](../../internal/agentsession/status.go#L216) — `PreviousView.Text`, `Describe` note.

@@ -36,7 +36,7 @@ var mutationGates = map[string]string{
 	"box.edit.apply": "document", "account.edit.apply": "document", "account.auth.import": "document",
 	"chat.state.ensure": "chat-state", "chat.state.enroll": "chat-state", "chat.state.revoke": "chat-state",
 	// Handlers that already gated keep their placement, now with a footprint.
-	"box.exec": "handler", "box.role.assign": "handler", "chat.artifact.upload": "handler", "chat.channel.create": "handler",
+	"box.exec": "handler", "chat.artifact.upload": "handler", "chat.channel.create": "handler",
 	"chat.channel.add": "handler", "chat.channel.remove": "handler", "chat.channel.delete": "handler",
 	"chat.channel.archive": "handler", "chat.channel.restore": "handler", "chat.channel.purge": "handler",
 	"chat.stream": "handler", "chat.ensure": "handler", chatMigrateMethod: "handler", chatDataUpgradeMethod: "handler", "chat.enroll": "handler", "chat.revoke": "handler",
@@ -65,7 +65,7 @@ func TestEveryMutationIsGatedAndClassified(t *testing.T) {
 			t.Errorf("%s is classified as wrapper-gated but the wrapper does not gate it", method)
 		}
 	}
-	if mutations != 54 || len(mutationGates) != 54 {
+	if mutations != 53 || len(mutationGates) != 53 {
 		t.Fatalf("%d mutations, %d classified", mutations, len(mutationGates))
 	}
 }

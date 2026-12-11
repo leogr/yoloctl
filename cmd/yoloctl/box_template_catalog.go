@@ -53,7 +53,7 @@ func newBoxTemplateListCmd() *cobra.Command {
 func newBoxTemplateShowCmd() *cobra.Command {
 	var space string
 	cmd := &cobra.Command{
-		Use: "show REF", Short: "Show one template's settings and bundled role",
+		Use: "show REF", Short: "Show one template's raw manifest",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			root, err := templateCatalogRoot()
@@ -78,7 +78,7 @@ func newBoxTemplateShowCmd() *cobra.Command {
 
 func newBoxTemplateCopyCmd() *cobra.Command {
 	return &cobra.Command{
-		Use: "copy REF NAME", Short: "Copy a template and its bundled role into the host library",
+		Use: "copy REF NAME", Short: "Copy a template into the host library",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			root, err := hostDefinitionRoot()
@@ -110,7 +110,7 @@ func hostDefinitionRoot() (string, error) {
 		return "", err
 	}
 	if operator != nil {
-		return "", asUserError(errors.New("host template and role definitions are edited on the host"))
+		return "", asUserError(errors.New("host template definitions are edited on the host"))
 	}
 	return layout.ConfigRoot()
 }
@@ -123,4 +123,26 @@ func completeTemplates(_ *cobra.Command, _ []string, prefix string) ([]cobra.Com
 	refs, err := boxtemplate.TemplateReferences(root)
 	refs = slices.DeleteFunc(refs, func(ref string) bool { return !strings.HasPrefix(ref, prefix) })
 	return complete(refs, err)
+}
+
+func completeTemplateVariants(cmd *cobra.Command, _ []string, prefix string) ([]cobra.Completion, cobra.ShellCompDirective) {
+	ref, _ := cmd.Flags().GetString("template")
+	if ref == "" {
+		return complete(nil, nil)
+	}
+	root, err := templateCatalogRoot()
+	if err != nil {
+		return complete(nil, err)
+	}
+	source, err := boxtemplate.Load(root, ref)
+	if err != nil {
+		return complete(nil, err)
+	}
+	var names []string
+	for _, variant := range source.Variants {
+		if strings.HasPrefix(variant.Name, prefix) {
+			names = append(names, variant.Name)
+		}
+	}
+	return complete(names, nil)
 }

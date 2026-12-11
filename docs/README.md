@@ -64,7 +64,7 @@ The root README.md describes the latest tagged release; change it only when prep
 | What does `box show` report about Landlock, and what does that prove? | [Confinement](specs/confinement.md) | [Landlock status](digests/landlock-status.md) |
 | How do OCI Features, options, pinned artifacts and autocomplete work? | [Confinement](specs/confinement.md) | [OCI Features](digests/oci-features.md) |
 | Which yoloctl skills does a box receive, where is the team workflow, and how does a box get or skip its startup instructions? | [Confinement](specs/confinement.md), [Accounts](specs/accounts.md), [Sessions](specs/sessions.md) | [Box skills and startup prompt](digests/box-skills.md) |
-| How do host templates, grants review and per-channel roles work? | [CLI](specs/cli.md) | [Box templates and roles](digests/box-templates-roles.md) |
+| How do template variants, grants review and box roles work? | [CLI](specs/cli.md) | [Box templates and roles](digests/box-templates-roles.md) |
 | Which box names and space/state/output contracts are accepted? | [CLI](specs/cli.md) | [CLI and resolver](digests/cli-state.md), [missing box diagnostics](digests/missing-box.md) |
 | How do live panes, native commands and logs report a stopped space? | [TUI](specs/tui.md), [CLI](specs/cli.md) | [Chat](digests/chat-ui.md), [space view](digests/space-view.md), [follow](digests/follow-view.md), [audit](digests/audit-output.md) |
 | What does `space view` show, where do its live numbers and chat links come from, what does a click do, and how can I compare accounts in Usage? | [CLI](specs/cli.md), [TUI](specs/tui.md) | [Live space view](digests/space-view.md), [observed box activity](digests/box-activity.md), [account plan comparison](digests/space-account-plans.md) |

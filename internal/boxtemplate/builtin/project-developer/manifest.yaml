@@ -3,3 +3,5 @@ workdir:
   mode: host
 features:
   - yolo.chat.skill
+
+role: dev

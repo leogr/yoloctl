@@ -74,7 +74,7 @@ refusal on older servers. None of these proves a VM or live room.
 3. <a id="source-3"></a> [Registry](../../cmd/yoloctl/controller_internal.go#L64) — `chat.channel.delete`; `operatorChatMethod` in chat_operator.go.
 4. <a id="source-4"></a> [Ledger](../../internal/managedchat/channels.go#L14-L281) — `DeletedChannel`, `ValidateDeletedChannels`, `RemovedChannelNames`, `reidentifyChannels`.
 5. <a id="source-5"></a> [Mutation](../../internal/managedchat/channels.go#L370-L400) — `DeleteChannel`.
-6. <a id="source-6"></a> [Apply](../../cmd/yoloctl/chat_channels_runtime.go#L294-L404) — `mutateChatChannels`, `applyChatChannelProof`.
+6. <a id="source-6"></a> [Apply](../../cmd/yoloctl/chat_channels_runtime.go#L289-L399) — `mutateChatChannels`, `applyChatChannelProof`.
 7. <a id="source-7"></a> [Rendering](../../internal/managedchat/render.go#L76-L164) — `removed_channels`, `Bootstrap.DeletedChannels`; filled at L296.
 8. <a id="source-8"></a> [Stream header](../../internal/chatstream/protocol.go#L40-L69) — `RoomHeader`; catalog reads in `chatChannelCatalog` (chat_channels.go L350).
 9. <a id="source-9"></a> [Relay](../../cmd/yoloctl/chat_stream.go#L323-L374) — `chatStreamOrigin`, `authorizeChatStreamChannel`.

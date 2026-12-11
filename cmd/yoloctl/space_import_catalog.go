@@ -222,7 +222,7 @@ func inspectImportItem(key hostdefinitions.Key) catalogItemReading {
 				err = set.Validate()
 			}
 		}
-	case hostdefinitions.Template, hostdefinitions.Role:
+	case hostdefinitions.Template:
 		var root string
 		root, err = layout.ConfigRoot()
 		if err == nil {
@@ -234,6 +234,8 @@ func inspectImportItem(key hostdefinitions.Key) catalogItemReading {
 				}
 			}
 		}
+	case hostdefinitions.Role:
+		result.Problem = fmt.Sprintf("Skip this retired standalone role. To recover its Markdown, use diff %s during interactive review or extract role.md from the archive.", key)
 	case hostdefinitions.TUI:
 		path, pathErr := layout.TUIPath()
 		data, readErr := os.ReadFile(path)

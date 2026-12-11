@@ -86,7 +86,6 @@ var controllerOperations = map[string]controller.Operation{
 	"box.template.list":     {BoxAllowed: true},
 	"box.template.show":     {BoxAllowed: true},
 	"box.role.show":         {BoxAllowed: true},
-	"box.role.assign":       {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintBox | controller.FootprintChat},
 	"box.copy":              {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintBox | controller.FootprintPorts | controller.FootprintChat | controller.FootprintImages},
 	"box.start":             {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintBox | controller.FootprintPorts | controller.FootprintChat | controller.FootprintImages},
 	"box.stop":              {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintBox | controller.FootprintPorts | controller.FootprintChat | controller.FootprintImages, Beside: true},

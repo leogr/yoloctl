@@ -60,7 +60,10 @@ func liveLocation(key Key) (location, error) {
 	if !key.valid() {
 		return location{}, fmt.Errorf("invalid host definition %s", key)
 	}
-	if key.Kind == Template || key.Kind == Role {
+	if key.Kind == Role {
+		return location{}, fmt.Errorf("extract the old Markdown for %s into a box-visible role folder as ROLE.md and select it with box set --role", key.Name)
+	}
+	if key.Kind == Template {
 		dir, err := (boxtemplate.Key{Kind: key.Kind, Name: key.Name}).Directory()
 		return location{path: dir, grouped: true}, err
 	}
@@ -137,7 +140,7 @@ func Inventory(ctx context.Context, root, version, builtin string) (Library, err
 	}
 	groups, err := boxtemplate.Inventory(root)
 	if err != nil {
-		return Library{}, fmt.Errorf("read template and role inventory: %w", err)
+		return Library{}, fmt.Errorf("read template inventory: %w", err)
 	}
 	for _, group := range groups {
 		item := fromGroupedItem(group)
@@ -222,6 +225,10 @@ func Materialize(ctx context.Context, root string, items []Item) error {
 	for _, item := range items {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		// Retired standalone roles stay in the archive for review and recovery.
+		if item.Kind == Role {
+			continue
 		}
 		loc, err := liveLocation(item.Key)
 		if err != nil {

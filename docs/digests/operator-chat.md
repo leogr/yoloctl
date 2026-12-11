@@ -83,17 +83,17 @@ confinement or AIRC connection proof.
 
 1. <a id="source-1"></a> [Registry and worker](../../cmd/yoloctl/controller_internal.go#L45) — `controllerOperations`, `runControllerWorker`.
 2. <a id="source-2"></a> [Operator preflight](../../cmd/yoloctl/chat_operator.go#L43) — `checkOperatorChatRuntime`, `validateOperatorChatRuntime`.
-3. <a id="source-3"></a> [Runtime membership](../../cmd/yoloctl/chat_runtime.go#L59) — `runControllerChatRuntime`, enrollment/apply/recreate.
+3. <a id="source-3"></a> [Runtime membership](../../cmd/yoloctl/chat_runtime.go#L60) — `runControllerChatRuntime`, enrollment/apply/recreate.
 4. <a id="source-4"></a> [Participation](../../cmd/yoloctl/chat_participation.go#L93) — dispatcher, `resolveChatParticipant`, server proof and `executeChatParticipation`.
 5. <a id="source-5"></a> [Protected target](../../cmd/yoloctl/chat_operator_server.go#L33) — `operatorManagedServerTarget`, `protectedManagedServerTarget`.
 6. <a id="source-6"></a> [Native admission](../../cmd/yoloctl/space_operation.go#L78) — `registerSpaceOperations`.
 7. <a id="source-7"></a> [Attachment](../../cmd/yoloctl/session_client.go#L51) — `prepareAutoAttach`, `selectSessionTransport`, `ensureAndAttachSession`.
-8. <a id="source-8"></a> [Rebuild](../../cmd/yoloctl/agentbox_reconcile.go#L172) — `runRebuild`.
+8. <a id="source-8"></a> [Rebuild](../../cmd/yoloctl/agentbox_reconcile.go#L173) — `runRebuild`.
 9. <a id="source-9"></a> [Installed guidance](../../assets/embed.go#L19) — `BoxOperatorSkill` embeds the managed chat workflow and independent peer-session rule.
 10. <a id="source-10"></a> [Authority tests](../../cmd/yoloctl/chat_operator_test.go#L18) — allowlist, scope, first human identity and self-recreation preflight.
 11. <a id="source-11"></a> [Typed frontend](../../cmd/yoloctl/chat.go#L122) — `callChatControllerInto`.
 12. <a id="source-12"></a> [Exec](../../cmd/yoloctl/run.go#L111) — `execInAgentboxInteractive`.
-13. <a id="source-13"></a> [Finite tail](../../cmd/yoloctl/agentbox.go#L316) — `maybeAutoAttach`.
+13. <a id="source-13"></a> [Finite tail](../../cmd/yoloctl/agentbox.go#L315) — `maybeAutoAttach`.
 14. <a id="source-14"></a> [Server declaration](../../internal/agentbox/chat.go#L78) — `ValidateChatServer`.
 15. <a id="source-15"></a> [Copy](../../cmd/yoloctl/agentbox_copy.go#L206) — `copyOptionsFromSource`.
 16. <a id="source-16"></a> [Participation tests](../../cmd/yoloctl/chat_participation_test.go#L28) — identity, fixed argv, bounded output and no replay; `chat_participation_airc_test.go` runs that argv with the pinned client beside OpenCode's environment.

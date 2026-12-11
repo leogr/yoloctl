@@ -6,8 +6,8 @@ Verification: `d483bbbde3441d5414b7229aa994f94891cb60cb` and accompanying change
 box's TUI offers none, since one of its reads, `box.run-target`, is host-only. It opens one dialog that lists the active channels, then
 the archived ones. A channel opens its **Team**: each member with
 "coordinator" when it is a channel operator that also holds
-`yolo.space.operator` (or which half it is missing), its role there (the channel's assignment from `box role show`, else
-its box default, labelled), whether it joined (unknown until this view has seen
+`yolo.space.operator` (or which half it is missing), its declared box role
+from `box role show`, whether it joined (unknown until this view has seen
 that channel's roster, and again after this client leaves or is kicked), and the other channels it is in. A long detail wraps under its column. A
 role read answers only the Team visit that asked. A member opens **Box
 details**, which repeats its role.

@@ -208,11 +208,6 @@ func runControllerChatChannels(ctx context.Context, req controller.Request, out 
 	if err != nil {
 		return true, err
 	}
-	if err := refreshAppliedChannelRoles(store, status); err != nil {
-		// The ACL is already applied and owns its own receipt. Keep the
-		// separate role projection recoverable through chat ensure.
-		status.Pending = append(status.Pending, "channel role delivery pending; run chat ensure: "+err.Error())
-	}
 	snapshot, err := channelSnapshot(status)
 	if err != nil {
 		return true, err

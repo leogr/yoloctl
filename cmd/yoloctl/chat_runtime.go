@@ -19,6 +19,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/sandbox"
 	"github.com/leogr/yoloctl/internal/spaceenv"
@@ -338,9 +339,10 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 	if err != nil {
 		return true, err
 	}
-	if err := refreshAppliedChannelRoles(store, status); err != nil {
-		publicationFailed = true
-		return true, fmt.Errorf("channel role delivery pending: %w", err)
+	if req.Method == "chat.ensure" {
+		if err := store.RemoveLegacyRoleProjections(status.Room); err != nil {
+			cliWarn(logging.Chat, "could not remove older role instructions: %v", err)
+		}
 	}
 	return true, json.NewEncoder(out).Encode(status)
 }
