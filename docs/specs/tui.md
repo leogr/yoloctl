@@ -145,7 +145,9 @@ or adding a notice `!` to the tab. Standalone attachment shows a failure notice.
 [1](#source-1)
 
 [FACT] `activity` opens in a tab unless help is requested; the same typed
-line brings its open tab forward. [84](#source-84)
+line brings its open tab forward. Running operations appear first with
+START times. Finished operations follow with END times. Each section is
+newest first by its displayed time. [84](#source-84)
 
 [FACT] `space view` opens in a tab unless help is requested. Only that tab
 and native `chat` tabs may request new attach tabs through the private channel. Through it, the view can

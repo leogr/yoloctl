@@ -1,6 +1,6 @@
 ACTIVITY  /  yolospace   what the controller recorded: who, what, on what, how it ended
 
-  WHEN      WHO   WHAT       ON   STATE
+  START     WHO   WHAT       ON   STATE
 ▸ 14:04:20  host  box attach sol5 ◐ running · 7 m 40 s
 
 

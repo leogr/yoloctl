@@ -1,6 +1,6 @@
 # Activity view
 
-Verification: `5a96980ff100e3d001aba01e8025dd80e06e58cf` and accompanying changes. Activity's controller note re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. Columns re-read at `c7d4475f11e654020dc1d8795ae1f6e71b21a40a` and accompanying changes.
+Verification: `5a96980ff100e3d001aba01e8025dd80e06e58cf` and accompanying changes. Activity's controller note re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. Columns re-read at `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.
 
 [FACT] `yoloctl activity [SPACE] [--operation ID]` is a live, read-only view
 of the operations the space's controller records. On the host, SPACE defaults
@@ -48,9 +48,16 @@ resolved at start (the header's, never the space now in use), with a
 restarted controller's generation, and reopens the watch under a new request
 ID, one try at a time until the view closes. [1](#source-1)
 
-[FACT] Rows show WHEN (the time today, "Nov 30 14:06" for an earlier day, as
-in the steps), WHO, WHAT, ON and STATE, running first, then by end time. ON is the recorded scope (an image build's tag when it names one), else
-the target, else `—`. STATE comes only from typed facts: `preparing` (no
+[FACT] The running section shows START and sorts by start time, newest
+first. Below a divider, the finished section shows END and sorts by end
+time, newest first. Each header also shows WHO, WHAT, ON and STATE. The
+END column uses the recorded finish, completion or recovery time, in that
+order. It shows `—` when none exists and uses the start only to place that
+row. Off-day times include the short date, as in the steps.
+[17](#source-17) [18](#source-18)
+
+[FACT] ON is the recorded scope (an image build's tag when it names one),
+else the target, else `—`. STATE comes only from typed facts: `preparing` (no
 permission yet), `running`, `done`, `failed (exit N)`, `recovered` for a result
 taken from a completion record, `nothing was changed` for not-applied,
 `account declaration` or `revocation on disk` for applied, and `outcome
@@ -107,11 +114,13 @@ child operations only when it has a child admission.
 6. <a id="source-6"></a> [Handshake check](../../internal/controller/server.go#L313) — `Server.check` and the request space check in `ServeConn` (L399).
 7. <a id="source-7"></a> [Recorded target](../../internal/controller/receipt_target.go#L7-L27) — `boxTargetMethods`, `RequestTarget`; `beginExecution` in internal/controller/live_receipts.go (L42).
 8. <a id="source-8"></a> [Strict receipt decoding](../../internal/controller/receipts.go#L22) — `Receipt`, `Receipts.Read` (L63), `Receipts.List` (L311).
-9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L335) — `state`, `stepsAt` (L392), `clock`, `wrapped`, `on` (L279), `visible` (L120), `selectedIndex`, `record`, `layout` (L576), `View` (L661), `noteRows`. Rendered regressions in internal/activityui/layout_theme_test.go.
+9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L342) — `state`, `stepsAt` (L399), `clock`, `wrapped`, `on` (L286), `visible` (L127), `selectedIndex`, `record`, `layout` (L594), `View` (L716), `noteRows`. Rendered regressions in internal/activityui/layout_theme_test.go.
 10. <a id="source-10"></a> [TUI routing](../../internal/tui/tui.go#L546) — `opensLiveSurface`; `parseReopenView` in internal/tui/reopen_args.go; `reusableView` in internal/tui/palette_reuse.go; the completion table in cmd/yoloctl/completion.go.
 11. <a id="source-11"></a> [Trigger Activity fields and recording](../../internal/controller/trigger_activity.go#L54).
-12. <a id="source-12"></a> [Activity details](../../internal/activityui/view.go#L405).
+12. <a id="source-12"></a> [Activity details](../../internal/activityui/view.go#L412).
 13. <a id="source-13"></a> [Non-reserving attempt](../../internal/controller/holds.go#L29).
 14. <a id="source-14"></a> [Literal stop projection](../../internal/recipe/run.go#L75-L81).
 15. <a id="source-15"></a> [Known private admission refusals](../../internal/controller/server.go#L360-L411).
 16. <a id="source-16"></a> [Worker refusal on effect recheck](../../cmd/yoloctl/controller_internal.go#L684-L708).
+17. <a id="source-17"></a> [Section order and end time](../../internal/activityui/view.go#L85-L125) — `running`, `recordedEndTime`, `sortOps`.
+18. <a id="source-18"></a> [Section rendering](../../internal/activityui/view.go#L579-L675) — `tableStamp`, `table`; ordering and selection regressions in internal/activityui/view_test.go.

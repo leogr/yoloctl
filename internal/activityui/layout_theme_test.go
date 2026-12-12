@@ -72,8 +72,8 @@ func TestEarlierDayKeepsFailureAt60Columns(t *testing.T) {
 			list = append(rows, old)
 		}
 		_, out := render(t, newModel(Options{}), 60, 30, frame(list, true))
-		if strings.Contains(out, "2026-11-30 14:06") != withEarlierDay {
-			t.Fatalf("earlier day %t: date in WHEN:\n%s", withEarlierDay, out)
+		if strings.Contains(out, "2026-11-30 14:10") != withEarlierDay {
+			t.Fatalf("earlier day %t: date in END:\n%s", withEarlierDay, out)
 		}
 		if !strings.Contains(out, "✗ failed (exit 2)") {
 			t.Errorf("earlier day %t: STATE lost the exit status:\n%s", withEarlierDay, out)

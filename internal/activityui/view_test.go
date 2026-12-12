@@ -477,49 +477,103 @@ func TestARecordFromAnEarlierDayShowsItsDay(t *testing.T) {
 		o.Scope = writes(boxRes("coder"))
 	})
 	old.Started, old.Finished = old.Started.AddDate(0, 0, -1), old.Finished.AddDate(0, 0, -1)
-	today := op("op-today", "box.stop", "", "complete", "14:06:02", "14:06:05", func(o *Operation) { o.Scope = writes(boxRes("web")) })
+	today := op("op-today", "box.stop", "", "complete", "14:06:02", "14:06:05", func(o *Operation) {
+		o.Started = o.Started.AddDate(0, 0, -1)
+		o.Scope = writes(boxRes("web"))
+	})
 	m, out := render(t, newModel(Options{Host: true, Operation: "op-yesterday"}), 120, 30, frame([]Operation{old, today}, true))
-	if !strings.Contains(out, "2026-11-30 14:06  host  box recreate") || !strings.Contains(strings.Join(strings.Fields(out), " "), "14:06:02 host box stop") {
-		t.Fatalf("WHEN does not tell the days apart:\n%s", out)
+	if !strings.Contains(out, "2026-11-30 14:10  host  box recreate") || !strings.Contains(strings.Join(strings.Fields(out), " "), "14:06:05 host box stop") {
+		t.Fatalf("END does not tell the days apart:\n%s", out)
 	}
 	if steps := strings.Join(m.steps(old), "\n"); !strings.Contains(steps, "2026-11-30 14:06  accepted by the controller") || !strings.Contains(steps, "2026-11-30 14:10  ended: done") {
 		t.Fatalf("steps do not tell the day:\n%s", steps)
 	}
 }
 
-// WHO is the asker, between WHEN and WHAT (leogr, ux-activity-who-column). At
-// any width it shrinks no further than its heading, as WHAT and ON do, and
-// two spaces separate it from WHAT, so a full-width asker does not read into
-// the operation.
-func TestWhoColumnFollowsWhen(t *testing.T) {
+// WHO is the asker. Both headers and every row keep it two spaces before WHAT,
+// even where a narrow pane shrinks columns to their headings.
+func TestWhoColumnFollowsSectionTime(t *testing.T) {
 	for _, width := range []int{120, 80, 60, 44, 36} {
 		_, out := render(t, newModel(Options{}), width, 30, frame(sample(), true))
 		lines := strings.Split(out, "\n")
-		at := -1
-		for i, line := range lines {
-			if strings.HasPrefix(strings.TrimSpace(line), "WHEN") {
-				at = i
-				break
+		for _, label := range []string{"START", "END"} {
+			at := -1
+			for i, line := range lines {
+				if strings.Join(strings.Fields(line), " ") == label+" WHO WHAT ON STATE" {
+					at = i
+					break
+				}
+			}
+			if at < 0 {
+				t.Fatalf("width %d: no %s WHO WHAT ON STATE header:\n%s", width, label, out)
+			}
+			whatAt := strings.Index(lines[at], "WHAT") // the header is ASCII
+			rows := 0
+			for _, line := range lines[at+1:] {
+				cells := []rune(line)
+				if len(cells) <= whatAt || strings.TrimSpace(line) == "" || strings.HasPrefix(line, "─") {
+					break
+				}
+				if string(cells[whatAt-2:whatAt]) != "  " || cells[whatAt] == ' ' {
+					t.Fatalf("width %d: WHO and WHAT are not two spaces apart in %s:\n%s\n%s", width, label, lines[at], line)
+				}
+				rows++
+			}
+			if rows == 0 {
+				t.Fatalf("width %d: no rows under %s:\n%s", width, label, out)
 			}
 		}
-		if at < 0 || strings.Join(strings.Fields(lines[at]), " ") != "WHEN WHO WHAT ON STATE" {
-			t.Fatalf("width %d: no WHEN WHO WHAT ON STATE header:\n%s", width, out)
+	}
+}
+
+func TestActivitySectionsShowTheirSortTime(t *testing.T) {
+	ops := []Operation{
+		op("newer-start", "box.stop", "", "complete", "14:08:00", "14:08:05", nil),
+		op("running-old", "box.attach", "", "pending", "14:04:20", "", nil),
+		op("earlier-start", "box.recreate", "", "complete", "14:06:02", "14:10:04", nil),
+		op("unknown-end", "box.destroy", "", "interrupted", "14:01:00", "", nil),
+		op("running-new", "box.restart", "", "pending", "14:11:50", "", nil),
+		op("recovered", "box.start", "", "recovered", "14:02:00", "", func(o *Operation) {
+			o.Recovery = &controller.Recovery{At: at("14:05:00")}
+		}),
+	}
+	_, screen := render(t, newModel(Options{}), 120, 20, frame(ops, true))
+	remaining := strings.Join(strings.Fields(screen), " ")
+	for _, text := range []string{
+		"START WHO WHAT ON STATE",
+		"14:11:50 host box restart",
+		"14:04:20 host box attach",
+		strings.Repeat("─", 120),
+		"END WHO WHAT ON STATE",
+		"14:10:04 host box recreate",
+		"14:08:05 host box stop",
+		"14:05:00 host box start",
+		"— host box destroy",
+	} {
+		_, after, found := strings.Cut(remaining, text)
+		if !found {
+			t.Fatalf("missing or out of order %q:\n%s", text, screen)
 		}
-		gap := []rune(lines[at])
-		whatAt := strings.Index(lines[at], "WHAT") // the header is ASCII
-		rows := 0
-		for _, line := range lines[at+1:] {
-			cells := []rune(line)
-			if len(cells) <= whatAt || strings.TrimSpace(line) == "" {
-				break
-			}
-			if string(cells[whatAt-2:whatAt]) != "  " || cells[whatAt] == ' ' {
-				t.Fatalf("width %d: WHO and WHAT are not two spaces apart:\n%s\n%s", width, string(gap), line)
-			}
-			rows++
+		remaining = after
+	}
+}
+
+func TestActivitySelectionCrossesSectionDividerInShortPane(t *testing.T) {
+	ops := sample()
+	m, _ := render(t, newModel(Options{}), 60, 8, frame(ops, true), key("down"))
+	chosen, ok := m.record()
+	if !ok || !running(chosen) {
+		t.Fatal("expected to select a running operation")
+	}
+	chosen.State, chosen.Finished = "complete", at("14:11:58")
+	for i := range ops {
+		if ops[i].ID == chosen.ID {
+			ops[i] = chosen
 		}
-		if rows == 0 {
-			t.Fatalf("width %d: no rows under the header:\n%s", width, out)
-		}
+	}
+	m, screen := render(t, m, 60, 8, frame(ops, true))
+	if m.selectedID != chosen.ID || !strings.Contains(screen, "▸ 14:11:58") ||
+		!strings.Contains(strings.Join(strings.Fields(screen), " "), "END WHO WHAT ON STATE") {
+		t.Fatalf("lost the selection or its header when it finished:\n%s", screen)
 	}
 }

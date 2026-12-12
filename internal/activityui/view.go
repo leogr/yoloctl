@@ -85,6 +85,13 @@ func next() tea.Cmd { return tea.Tick(time.Second, func(time.Time) tea.Msg { ret
 func running(o Operation) bool { return o.State == "pending" }
 
 func endTime(o Operation) time.Time {
+	if t := recordedEndTime(o); !t.IsZero() {
+		return t
+	}
+	return o.Started
+}
+
+func recordedEndTime(o Operation) time.Time {
 	switch {
 	case !o.Finished.IsZero():
 		return o.Finished
@@ -93,7 +100,7 @@ func endTime(o Operation) time.Time {
 	case o.Recovery != nil && !o.Recovery.At.IsZero():
 		return o.Recovery.At
 	}
-	return o.Started
+	return time.Time{}
 }
 
 // sortOps puts running operations first, newest first, then the others by
@@ -567,23 +574,34 @@ func pad(s string, n int) string {
 	return s + strings.Repeat(" ", n-w)
 }
 
-type columns struct{ when, who, what, on int }
+type columns struct{ stamp, who, what, on int }
+
+func (m Model) tableStamp(o Operation) string {
+	stamp := o.Started
+	if !running(o) {
+		stamp = recordedEndTime(o)
+	}
+	if stamp.IsZero() {
+		return "—"
+	}
+	return m.clock(stamp)
+}
 
 // layout fits WHO, WHAT and ON to their content and leaves STATE the rest. On
 // a narrow terminal ON and WHO give way before WHAT, so STATE keeps 29
 // columns where it can. At tight widths the other columns can shrink to
 // their headings to leave room for the result.
 func (m Model) layout(width int, rows []Operation) columns {
-	c := columns{when: 8, who: len("WHO"), what: len("WHAT"), on: len("ON")}
+	c := columns{stamp: 8, who: len("WHO"), what: len("WHAT"), on: len("ON")}
 	for _, o := range rows {
-		c.when = max(c.when, ansi.StringWidth(m.clock(o.Started)))
+		c.stamp = max(c.stamp, ansi.StringWidth(m.tableStamp(o)))
 		c.what = max(c.what, ansi.StringWidth(what(o)))
 		c.on = max(c.on, ansi.StringWidth(on(o)))
 		c.who = max(c.who, ansi.StringWidth(who(o)))
 	}
 	c.what, c.on, c.who = min(c.what, 24), min(c.on, 18), min(c.who, 16)
-	c.when += 2
-	rest := max(0, width-2-c.when) // the marker and WHEN
+	c.stamp += 2
+	rest := max(0, width-2-c.stamp) // the marker and time column
 	// The gaps: two after WHO, so it does not read into WHAT, and one each
 	// after WHAT and ON.
 	room := rest - 4 - max(18, min(29, rest-30))
@@ -604,7 +622,7 @@ func (m Model) layout(width int, rows []Operation) columns {
 func (m Model) row(o Operation, c columns, selected bool) string {
 	t := m.theme
 	stateText, stateInk := m.state(o)
-	when := pad(m.clock(o.Started), c.when)
+	stamp := pad(m.tableStamp(o), c.stamp)
 	whoText := pad(who(o), c.who) + "  "
 	whatText := pad(what(o), c.what) + " "
 	rest := pad(on(o), c.on) + " "
@@ -615,10 +633,47 @@ func (m Model) row(o Operation, c columns, selected bool) string {
 	if selected || running(o) {
 		whatText = m.paint(spaceview.Style{FG: t.Bright, Bold: true}, whatText)
 	} else {
-		when, whoText, rest = m.ink(t.Dim, when), m.ink(t.Dim, whoText), m.ink(t.Dim, rest)
+		stamp, whoText, rest = m.ink(t.Dim, stamp), m.ink(t.Dim, whoText), m.ink(t.Dim, rest)
 		whatText = m.ink(t.Dim, whatText)
 	}
-	return marker + when + whoText + whatText + rest + m.ink(stateInk, stateText)
+	return marker + stamp + whoText + whatText + rest + m.ink(stateInk, stateText)
+}
+
+// table keeps the selected operation visible. Headers and the divider take
+// screen lines, while selection and scrolling count only operation rows.
+func (m Model) table(rows []Operation, width, room int) []string {
+	c := m.layout(width, rows)
+	header := func(stamp string) string {
+		return m.ink(m.theme.Dim, "  "+pad(stamp, c.stamp)+pad("WHO", c.who)+"  "+pad("WHAT", c.what)+" "+pad("ON", c.on)+" STATE")
+	}
+	selected := m.selectedIndex(rows)
+	anchor := selected
+	if anchor < 0 {
+		anchor = min(m.selected, len(rows)-1)
+	}
+	finished := sort.Search(len(rows), func(i int) bool { return !running(rows[i]) })
+	// Reserve a header. If the selection crosses the boundary, also reserve
+	// a divider and the second header, unless the viewport starts below them.
+	offset := max(0, anchor-room+2)
+	if offset < finished && anchor >= finished {
+		offset = min(finished, max(offset, anchor-room+4))
+	}
+
+	stampLabel := "END"
+	if offset < finished {
+		stampLabel = "START"
+	}
+	lines := []string{header(stampLabel)}
+	for i := offset; i < len(rows) && len(lines) < room; i++ {
+		if i == finished && i != offset {
+			if room-len(lines) < 3 {
+				break
+			}
+			lines = append(lines, m.ink(m.theme.Frame, strings.Repeat("─", width)), header("END"))
+		}
+		lines = append(lines, m.row(rows[i], c, i == selected))
+	}
+	return lines
 }
 
 func (m Model) detail(o Operation, width int) []string {
@@ -683,9 +738,6 @@ func (m Model) View() tea.View {
 	}
 	lines = append(lines, "")
 	rows := m.visible()
-	c := m.layout(width, rows)
-	lines = append(lines, m.ink(t.Dim, "  "+pad("WHEN", c.when)+pad("WHO", c.who)+"  "+pad("WHAT", c.what)+" "+pad("ON", c.on)+" STATE"))
-	selected := m.selectedIndex(rows)
 	var details []string
 	if m.details && m.loaded && m.selectedID != "" {
 		if o, ok := m.record(); ok {
@@ -703,19 +755,9 @@ func (m Model) View() tea.View {
 		lines = append(lines, "  No operation matches "+m.filter+".")
 	case len(rows) == 0:
 		lines = append(lines, "  No operations recorded yet.")
-	}
-	room := max(1, height-len(lines)-len(details)-1)
-	offset, anchor := 0, selected
-	if anchor < 0 {
-		// The selected record is gone: keep the table where it was, within
-		// the rows there are now.
-		anchor = min(m.selected, len(rows)-1)
-	}
-	if anchor >= room {
-		offset = anchor - room + 1
-	}
-	for i := offset; i < len(rows) && i < offset+room; i++ {
-		lines = append(lines, m.row(rows[i], c, i == selected))
+	default:
+		room := max(2, height-len(lines)-len(details)-1)
+		lines = append(lines, m.table(rows, width, room)...)
 	}
 	for len(lines) < height-len(details)-1 {
 		lines = append(lines, "")
