@@ -140,8 +140,6 @@ func TestMain(m *testing.M) {
 			finishExit(0)
 		}
 		switch work.Request.Method {
-		case "test.native-phase":
-			nativePhaseTestWorker(released, work)
 		case "test.pid-namespace":
 			workerPIDNamespaceTestWorker(released, work, pidNamespace)
 		case "test.native-nonce":

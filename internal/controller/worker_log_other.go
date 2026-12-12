@@ -8,3 +8,5 @@ import "os"
 func OpenWorkerLog(WorkerInput) *os.File { return nil }
 
 func OpenWorkerExec(WorkerInput) *os.File { return nil }
+
+func workerPipeIdentity(int) (*workerPipeID, bool) { return nil, false }

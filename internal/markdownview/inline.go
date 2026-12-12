@@ -21,33 +21,18 @@ type Span struct {
 	Auto       bool // an angle autolink: shown and linked as a whole
 }
 
-// inlineMarkdown renders a deliberately small inline subset of one line:
+// pictureCaption is a picture reference without alt text.
+const pictureCaption = "Image"
+
+// inlineMarkdownMap renders a deliberately small inline subset of one line:
 // `code` (accent text, no background or padding), **strong**/__strong__,
 // *emphasis*/_emphasis_ (italic), ***both***/___both___, ~~strikethrough~~,
 // [text](url) and <http(s)://url>, shown without its brackets. The result
 // is display text with its style spans; markers are removed only when they
 // pair up, and an explicit link keeps its target visible unless a caller policy admits a
 // label-only action. Code spans are literal. The original message text is never
-// changed.
-func InlineMarkdown(line string, base spaceview.Style, theme spaceview.Theme) (string, []Span) {
-	return InlineMarkdownMap(line, base, theme, nil)
-}
-
-// inlineMarkdownMap is inlineMarkdown that, given src, also records where
-// each display byte comes from in line (see srcMap).
-func InlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme, src *SourceMap, policies ...LinkPolicy) (string, []Span) {
-	var policy LinkPolicy
-	if len(policies) > 0 {
-		policy = policies[0]
-	}
-	return inlineMarkdownMap(line, base, theme, src, policy, nil)
-}
-
-// pictureCaption is a picture reference without alt text.
-const pictureCaption = "Image"
-
-// inlineMarkdownMap is InlineMarkdownMap that also shows picture references,
-// ![alt](dest), as a caption when images classifies dest as a picture.
+// changed. When src is supplied, it maps display bytes back to the source.
+// Picture references receive captions when images classifies them as pictures.
 func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme, src *SourceMap, policy LinkPolicy, images ImagePolicy) (string, []Span) {
 	var out strings.Builder
 	var spans []Span

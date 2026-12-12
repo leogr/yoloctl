@@ -65,7 +65,7 @@ func TestPictureReferences(t *testing.T) {
 		t.Fatalf("pending admission: %+v", spans)
 	}
 	// Without an image policy nothing changes.
-	if got, _ := InlineMarkdown("![x](img/a.png)", spaceview.Style{}, spaceview.Theme{}); got != "!x (img/a.png)" {
+	if got, _ := inlineMarkdownMap("![x](img/a.png)", spaceview.Style{}, spaceview.Theme{}, nil, nil, nil); got != "!x (img/a.png)" {
 		t.Fatalf("no policy: %q", got)
 	}
 }

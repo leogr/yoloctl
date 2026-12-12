@@ -1,6 +1,6 @@
 # Host and Lima diagnostics
 
-Verification: `a4322a8c233da5f9eeb51239db68fab34d55f9b0` and accompanying changes. Chat catalog expiry record re-read at `cf438cae7e03d2ab30246241b487dfb4dfba0a23` and accompanying changes.
+Verification: `a4322a8c233da5f9eeb51239db68fab34d55f9b0` and accompanying changes. Chat catalog expiry record re-read at `cf438cae7e03d2ab30246241b487dfb4dfba0a23` and accompanying changes. Updated source anchors checked at `eb2f9469` and accompanying changes.
 
 [FACT] Lima inventory, VM create/start/stop/delete/copy and account-disk calls
 capture launcher stderr, including successful warnings/debug output. They append
@@ -74,7 +74,7 @@ exact debug bytes. These are not native macOS/Lima/TUI qualification.
 ## Sources
 
 1. <a id="source-1"></a> [Layout](../../internal/layout/layout.go#L118-L210) — `HostDiagnosticsLogPath` and `ConfigRoot` selection.
-2. <a id="source-2"></a> [Capture and log](../../internal/lima/diagnostics.go#L24-L218) — `LogDiagnostics`, `openLogsDirectory`, `appendHostLog`, `openHostLog` (ENOENT retry), `recordDiagnostics`, `runWithDiagnostics`.
+2. <a id="source-2"></a> [Capture and log](../../internal/lima/diagnostics.go#L30-L262) — `LogSpaceDiagnostics`, `openLogsDirectory`, `appendHostLog`, `RecordSpaceDiagnostics` and `runWithDiagnostics`; the ENOENT retry is in `Appender.Append` in internal/rotatelog/append.go at L64–L68.
 3. <a id="source-3"></a> [Lima commands](../../internal/lima/lima.go#L32-L123) — `Create`, `runSpace`, `runDisk`.
 4. <a id="source-4"></a> [Inventory](../../internal/lima/list.go#L28-L158) — `Client.List`, `homeHasInstances`.
 5. <a id="source-5"></a> [Lima regressions](../../internal/lima/diagnostics_test.go#L66) — warning, skip, operation, error, daemon, planted-log, rotation, ENOENT-retry and logs-directory mode tests.

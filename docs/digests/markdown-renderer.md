@@ -1,6 +1,6 @@
 # Shared Markdown renderer
 
-Verification: `cd7ed7ef2b2c16e0e362e0f9073b8f82fccd89c8` and accompanying changes. Styled width tests on `7b73c96` and accompanying changes. Navigation symbols re-read at `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes. Replacements in table cells re-read at `7902b51f738497843021b1df3223424229044350` and accompanying changes.
+Verification: `cd7ed7ef2b2c16e0e362e0f9073b8f82fccd89c8` and accompanying changes. Styled width tests on `7b73c96` and accompanying changes. Navigation symbols re-read at `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes. Replacements in table cells re-read at `7902b51f738497843021b1df3223424229044350` and accompanying changes. Updated source anchors checked at `eb2f9469` and accompanying changes.
 
 [FACT] `internal/markdownview` owns the existing Markdown subset's pure parser,
 lexer, logical lines, layout, source maps and copy/hit geometry. `Parse` takes
@@ -134,7 +134,7 @@ component parity, not native terminal, live-room or future file-view behavior.
 2. <a id="source-2"></a> [Logical lines and layout](../../internal/markdownview/body.go#L26) — `DisplayLine`, `parseLines`, `bodyRows`, `tableLines`, limits and code cards.
 3. <a id="source-3"></a> [Rows and painting](../../internal/markdownview/rows.go#L21) — `Run`, `Paint`, `WrapRanges`, `HitRun`, `ActionAt`.
 4. <a id="source-4"></a> [Sanitization and tabs](../../internal/markdownview/render.go#L11-L26) — `Plain`, `ExpandTabsMap`, fence helpers; width.go owns selected-method clipping.
-5. <a id="source-5"></a> [Inline parsing](../../internal/markdownview/inline.go#L38) — `InlineMarkdownMap`; highlight.go holds the existing lexer.
+5. <a id="source-5"></a> [Inline parsing](../../internal/markdownview/inline.go#L36) — `inlineMarkdownMap`; highlight.go holds the existing lexer.
 6. <a id="source-6"></a> [Source mapping](../../internal/markdownview/quote.go#L10) — `SourceMap`, `LineSource`, `TableText`, `LineStart`, `LineEnd`, `Fenced`.
 7. <a id="source-7"></a> [Source selection](../../internal/markdownview/selection.go#L15) — `SourceSelection.Blank`, `Exact`.
 8. <a id="source-8"></a> [Chat adapters](../../internal/chatui/markdown.go#L10) — aliases, `chatDecorator`, `displayLinesMap`, `bodyRows`.

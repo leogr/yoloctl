@@ -1,6 +1,6 @@
 # Markdown pictures of local files
 
-Verification: `6b8c08b1880a536574df7e461e8b64394bce5654`.
+Verification: `6b8c08b1880a536574df7e461e8b64394bce5654`. Updated source anchors checked at `eb2f9469` and accompanying changes.
 
 See [posted images](markdown-posted-images.md) for `yoloctl://artifact/…`.
 
@@ -80,7 +80,7 @@ and Follow deletes its pictures from the terminal when it exits.
 
 ## Sources
 
-1. <a id="source-1"></a> [Picture syntax](../../internal/markdownview/inline.go#L199) — the `!` case of `inlineMarkdownMap`, `pictureAt`, `emitPicture`, `emitRun` (emphasis), `pictureCaption`; `Picture`, `ImagePolicy`, `numberPictures`, `cellPictures`, `ParseOptions.Images` and `IntentImage` in document.go; `tableLines` and `tableCell` in body.go.
+1. <a id="source-1"></a> [Picture syntax](../../internal/markdownview/inline.go#L184) — the `!` case of `inlineMarkdownMap`, `pictureAt`, `emitPicture`, `emitRun` (emphasis), `pictureCaption`; `Picture`, `ImagePolicy`, `numberPictures`, `cellPictures`, `ParseOptions.Images` and `IntentImage` in document.go; `tableLines` and `tableCell` in body.go.
 2. <a id="source-2"></a> [Syntax regressions](../../internal/markdownview/images_test.go#L35) — `TestPictureReferences`, `TestPictureReferenceMapsToItsSource`, `TestPictureReferencesInADocument` (numbering, tables, emphasis), `TestPictureShownOffersNoShow`; pictures_parse_test.go (emphasis, an unfinished label).
 3. <a id="source-3"></a> [Follow pictures](../../internal/followview/pictures.go#L161) — `imagePolicy`, `pictureKey`, `ambiguous`, `pictureFailureNotes`, `placePictures`, `framedPicture`, `pictureArea`, `fits`, `togglePicture`, `refitPictures`, `cancelPicture`, `pictureState`, `makePictureRoom`, `picturesUpdate`, `keepDrawnPictures`; the hooks in model.go (`renderFileTables`, resize, Esc, footer hints, `Options.PictureLimit` and `PicturesRefused`); `GIFCaption` and `Reason` in chatimage/frame.go; pictures_test.go, pictures_cases_test.go, pictures_refused_test.go, refit_abandoned_test.go, picture_failure_layout_test.go.
 4. <a id="source-4"></a> [Bounded reads](../../internal/followview/image_read.go#L35) — `HostReader.ReadImage`, `VMReader.ReadImage`, `imageReplyBytes`, `errImageTooLarge` (a `chatimage.ErrTooLarge`); `guestReadImage` and `guestBudget` in guest.go; image_read_test.go, `TestGuestPictureLimit` in guest_test.go.

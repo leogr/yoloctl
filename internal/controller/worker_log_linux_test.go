@@ -73,7 +73,7 @@ func TestOpenWorkerLogAcceptsOnlyTheRecordedPipe(t *testing.T) {
 	read, write := pipe()
 	otherRead, otherWrite := pipe()
 	defer func() { _ = unix.Close(read); _ = unix.Close(otherRead); _ = unix.Close(otherWrite) }()
-	other, _ := nativePhasePipeIdentity(otherWrite)
+	other, _ := workerPipeIdentity(otherWrite)
 	if f := OpenWorkerLog(WorkerInput{LogFD: write, LogPipe: other}); f != nil {
 		t.Fatal("claimed a descriptor that is not the recorded pipe")
 	}
@@ -86,7 +86,7 @@ func TestOpenWorkerLogAcceptsOnlyTheRecordedPipe(t *testing.T) {
 	_ = unix.SetNonblock(write, false)
 	flags, _ := unix.FcntlInt(uintptr(write), unix.F_GETFD, 0)
 	_, _ = unix.FcntlInt(uintptr(write), unix.F_SETFD, flags&^unix.FD_CLOEXEC)
-	id, _ := nativePhasePipeIdentity(write)
+	id, _ := workerPipeIdentity(write)
 	f := OpenWorkerLog(WorkerInput{LogFD: write, LogPipe: id})
 	if f == nil {
 		t.Fatal("refused the recorded pipe")

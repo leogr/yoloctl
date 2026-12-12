@@ -94,19 +94,8 @@ func PrepareEndpointRemoval(ctx context.Context, endpoint Endpoint, verifyOwned 
 }
 
 func prepareEndpointRemovalAt(ctx context.Context, root string, endpoint Endpoint, uid, gid int, verifyOwned func(context.Context) error) (*PreparedEndpointRemoval, error) {
-	return prepareRegistrationProfileAt(ctx, root, LegacyRegistrationIdentity(endpoint), uid, gid, verifyOwned, endpointCompleteRegistration)
+	return prepareRegistrationRemovalAt(ctx, root, LegacyRegistrationIdentity(endpoint), uid, gid, verifyOwned)
 }
-
-func prepareIncompleteEndpointRemovalAt(ctx context.Context, root string, endpoint Endpoint, uid, gid int, verifyOwned func(context.Context) error) (*PreparedEndpointRemoval, error) {
-	return prepareRegistrationProfileAt(ctx, root, LegacyRegistrationIdentity(endpoint), uid, gid, verifyOwned, endpointIncompleteRegistration)
-}
-
-type endpointRegistrationProfile uint8
-
-const (
-	endpointCompleteRegistration endpointRegistrationProfile = iota + 1
-	endpointIncompleteRegistration
-)
 
 // PrepareRegistrationRemoval preserves the complete selected legacy/native
 // tag. Identity equality is observation only; actual native ownership/current
@@ -115,11 +104,7 @@ func PrepareRegistrationRemoval(ctx context.Context, identity RegistrationIdenti
 	if !spaceenv.Native() || os.Geteuid() != 0 || os.Getegid() != 0 {
 		return nil, errors.New("prepared operator withdrawal requires native VM-root infrastructure")
 	}
-	return prepareRegistrationProfileAt(ctx, Root, identity, 0, 0, verifyOwned, endpointCompleteRegistration)
-}
-
-func prepareEndpointProfileAt(ctx context.Context, root string, endpoint Endpoint, uid, gid int, verifyOwned func(context.Context) error, profile endpointRegistrationProfile) (*PreparedEndpointRemoval, error) {
-	return prepareRegistrationProfileAt(ctx, root, LegacyRegistrationIdentity(endpoint), uid, gid, verifyOwned, profile)
+	return prepareRegistrationRemovalAt(ctx, Root, identity, 0, 0, verifyOwned)
 }
 
 // Identity returns a copied original tagged observation, never a deletion grant.
@@ -135,14 +120,11 @@ func (p *PreparedEndpointRemoval) Identity() (RegistrationIdentity, error) {
 	return p.identity, p.identity.Validate()
 }
 
-func prepareRegistrationProfileAt(ctx context.Context, root string, identity RegistrationIdentity, uid, gid int, verifyOwned func(context.Context) error, profile endpointRegistrationProfile) (_ *PreparedEndpointRemoval, err error) {
+func prepareRegistrationRemovalAt(ctx context.Context, root string, identity RegistrationIdentity, uid, gid int, verifyOwned func(context.Context) error) (_ *PreparedEndpointRemoval, err error) {
 	if err := identity.Validate(); err != nil {
 		return nil, err
 	}
 	endpoint := identity.Endpoint
-	if profile != endpointCompleteRegistration && profile != endpointIncompleteRegistration {
-		return nil, errors.New("operator withdrawal registration profile is unavailable")
-	}
 	if err := endpoint.Validate(); err != nil {
 		return nil, err
 	}
@@ -216,12 +198,8 @@ func prepareRegistrationProfileAt(ctx context.Context, root string, identity Reg
 	if identityErr != nil || observed != identity {
 		return nil, errors.New("operator withdrawal lacks its original identity")
 	}
-	_, hasClient := p.members["client.json"]
-	if profile == endpointCompleteRegistration && !hasClient {
+	if _, ok := p.members["client.json"]; !ok {
 		return nil, errors.New("operator withdrawal lacks original complete registration")
-	}
-	if profile == endpointIncompleteRegistration && hasClient {
-		return nil, errors.New("incomplete operator withdrawal requires originally absent routing metadata")
 	}
 	if err := p.check(ctx, verifyOwned); err != nil {
 		return nil, err

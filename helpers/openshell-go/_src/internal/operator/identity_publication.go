@@ -24,22 +24,7 @@ func prepareLegacyIdentityAt(directory string, endpoint Endpoint) (err error) {
 // publish is private fault scheduling for an actual no-replace publication;
 // production always supplies the platform's descriptor-relative operation.
 func prepareLegacyIdentityWithPublisher(directory string, endpoint Endpoint, publish func(int, string, string) error) (err error) {
-	return prepareRegistrationIdentityWithPublisher(directory, LegacyRegistrationIdentity(endpoint), true, publish)
-}
-
-// prepareNativeIdentityAt is a private filesystem primitive, not the native
-// publisher/receipt protocol. Its future original parent caller must reserve
-// scanner ownership BEFORE visibility and independently qualify origin/storage
-// and effect permission. Cold restoration has different authority and must not
-// call this to overwrite or adopt an existing registration.
-func prepareNativeIdentityAt(directory string, identity RegistrationIdentity) error {
-	if identity.Mode != RegistrationOpenShellNative {
-		return errors.New("native identity publication requires its explicit native variant")
-	}
-	return prepareRegistrationIdentityWithPublisher(directory, identity, false, renameLegacyIdentityNoReplace)
-}
-
-func prepareRegistrationIdentityWithPublisher(directory string, identity RegistrationIdentity, reuseExisting bool, publish func(int, string, string) error) (err error) {
+	identity := LegacyRegistrationIdentity(endpoint)
 	if publish == nil {
 		return errors.New("identity publication lacks its original operation")
 	}
@@ -51,14 +36,7 @@ func prepareRegistrationIdentityWithPublisher(directory string, identity Registr
 		return err
 	}
 	defer func() { err = errors.Join(err, unix.Close(fd)) }()
-	checkExisting := func() error {
-		err := checkRegistrationIdentityAt(fd, identity)
-		if err == nil && !reuseExisting {
-			return os.ErrExist // matching metadata is never a native create ACK
-		}
-		return err
-	}
-	if err := checkExisting(); !errors.Is(err, os.ErrNotExist) {
+	if err := checkRegistrationIdentityAt(fd, identity); !errors.Is(err, os.ErrNotExist) {
 		return err // existing matching bytes remain unchanged
 	}
 	var nonce [16]byte
@@ -102,7 +80,7 @@ func prepareRegistrationIdentityWithPublisher(directory string, identity Registr
 	// reader can mistake a temporary second link for foreign identity.
 	if err := publish(fd, name, "identity.json"); err != nil {
 		if errors.Is(err, unix.EEXIST) {
-			return checkExisting()
+			return checkRegistrationIdentityAt(fd, identity)
 		}
 		return err
 	}

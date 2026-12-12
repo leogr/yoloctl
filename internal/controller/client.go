@@ -501,7 +501,7 @@ func Call(parent context.Context, conn io.ReadWriteCloser, hello Hello, req Requ
 // does run a worker and keeps the ordinary streaming path.
 func methodHasInput(method string) bool {
 	switch method {
-	case ExecAttachMethod, ExecListMethod, "control.ping", "control.drain", "control.resume", "control.receipts", "control.receipts.watch", "control.status", "control.native-trace":
+	case ExecAttachMethod, ExecListMethod, "control.ping", "control.drain", "control.resume", "control.receipts", "control.receipts.watch", "control.status":
 		return false
 	default:
 		return true

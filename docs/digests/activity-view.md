@@ -1,6 +1,7 @@
 # Activity view
 
 Verification: `5a96980ff100e3d001aba01e8025dd80e06e58cf` and accompanying changes. Activity's controller note re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. Columns re-read at `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.
+Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
 
 [FACT] `yoloctl activity [SPACE] [--operation ID]` is a live, read-only view
 of the operations the space's controller records. On the host, SPACE defaults
@@ -107,11 +108,11 @@ child operations only when it has a child admission.
 ## Sources
 
 1. <a id="source-1"></a> [Command and stream loop](../../cmd/yoloctl/activity.go#L28-L179) — `selectActivityTarget`, `newActivityCmd`, `streamActivity`, `activityLines`; `operatorTarget` (L74), `hostTarget` (L93) in cmd/yoloctl/controller_client.go; `guardOperatorCommands` in cmd/yoloctl/controller_mounts.go. Tests in cmd/yoloctl/activity_test.go.
-2. <a id="source-2"></a> [Watch frames](../../internal/controller/receipt_watch.go#L15-L102) — `ReceiptWatchFrame`, `receiptList`, `watchFrame`, `watchReceipts`; dispatch in internal/controller/server.go `ServeConn` (L468).
+2. <a id="source-2"></a> [Watch frames](../../internal/controller/receipt_watch.go#L15-L102) — `ReceiptWatchFrame`, `receiptList`, `watchFrame`, `watchReceipts`; dispatch in internal/controller/server.go `ServeConn` (L489–L493).
 3. <a id="source-3"></a> [Watch tests](../../internal/controller/receipt_watch_test.go#L163) — blocked write, idle client and drain, operator access, history availability.
 4. <a id="source-4"></a> [Change signal](../../internal/controller/live_receipts.go#L86) — `persistExecution`, `saveImageJob` (L229), `publishHistorical` (L256), `noteNativeStorageFailure` (L395); `receiptsChanged`, `notifyReceipts` in internal/controller/holds.go.
-5. <a id="source-5"></a> [Storage and maintenance signals](../../internal/controller/recovery_scheduler.go#L234) — `repairStorage`; `Drain` (L145) and `reopenLocked` (L234) in internal/controller/server.go.
-6. <a id="source-6"></a> [Handshake check](../../internal/controller/server.go#L313) — `Server.check` and the request space check in `ServeConn` (L399).
+5. <a id="source-5"></a> [Storage and maintenance signals](../../internal/controller/recovery_scheduler.go#L234) — `repairStorage`; `Drain` (L158) and `reopenLocked` (L247) in internal/controller/server.go.
+6. <a id="source-6"></a> [Handshake check](../../internal/controller/server.go#L310) — `Server.check` and the request space check in `ServeConn` (L396–L399).
 7. <a id="source-7"></a> [Recorded target](../../internal/controller/receipt_target.go#L7-L27) — `boxTargetMethods`, `RequestTarget`; `beginExecution` in internal/controller/live_receipts.go (L42).
 8. <a id="source-8"></a> [Strict receipt decoding](../../internal/controller/receipts.go#L22) — `Receipt`, `Receipts.Read` (L63), `Receipts.List` (L311).
 9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L342) — `state`, `stepsAt` (L399), `clock`, `wrapped`, `on` (L286), `visible` (L127), `selectedIndex`, `record`, `layout` (L594), `View` (L716), `noteRows`. Rendered regressions in internal/activityui/layout_theme_test.go.
@@ -120,7 +121,7 @@ child operations only when it has a child admission.
 12. <a id="source-12"></a> [Activity details](../../internal/activityui/view.go#L412).
 13. <a id="source-13"></a> [Non-reserving attempt](../../internal/controller/holds.go#L29).
 14. <a id="source-14"></a> [Literal stop projection](../../internal/recipe/run.go#L75-L81).
-15. <a id="source-15"></a> [Known private admission refusals](../../internal/controller/server.go#L360-L411).
-16. <a id="source-16"></a> [Worker refusal on effect recheck](../../cmd/yoloctl/controller_internal.go#L684-L708).
+15. <a id="source-15"></a> [Known private admission refusals](../../internal/controller/server.go#L357-L409).
+16. <a id="source-16"></a> [Worker refusal on effect recheck](../../cmd/yoloctl/controller_internal.go#L673-L697).
 17. <a id="source-17"></a> [Section order and end time](../../internal/activityui/view.go#L85-L125) — `running`, `recordedEndTime`, `sortOps`.
 18. <a id="source-18"></a> [Section rendering](../../internal/activityui/view.go#L579-L675) — `tableStamp`, `table`; ordering and selection regressions in internal/activityui/view_test.go.

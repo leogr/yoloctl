@@ -19,6 +19,12 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// A worker output descriptor is tied to the pipe the controller created.
+type workerPipeID struct {
+	Device uint64 `json:"device"`
+	Inode  uint64 `json:"inode"`
+}
+
 // WorkerInput is transported over a private inherited descriptor. Sensitive
 // values never become worker argv, environment variables or operation receipts.
 type WorkerInput struct {
@@ -27,19 +33,16 @@ type WorkerInput struct {
 	Request          Request       `json:"request"`
 	Trigger          *TriggerProof `json:"trigger,omitempty"`
 	// Original private ExtraFiles index, never a public request/argv setting.
-	PIDNamespaceFD          int                `json:"pid_namespace_fd,omitempty"`
-	PIDNamespaceBootstrapFD int                `json:"pid_namespace_bootstrap_fd,omitempty"`
-	WorkerAssociationDigest string             `json:"worker_association_digest,omitempty"`
-	NativePhaseFD           int                `json:"native_phase_fd,omitempty"`
-	NativePhasePipe         *NativePhasePipeID `json:"native_phase_pipe,omitempty"`
+	PIDNamespaceFD          int    `json:"pid_namespace_fd,omitempty"`
+	PIDNamespaceBootstrapFD int    `json:"pid_namespace_bootstrap_fd,omitempty"`
+	WorkerAssociationDigest string `json:"worker_association_digest,omitempty"`
 	// LogFD is the write end of the worker's structured log pipe. It
-	// follows every slot above so it never moves the payload, checkpoint,
-	// view, phase or namespace descriptors.
-	LogFD   int                `json:"log_fd,omitempty"`
-	LogPipe *NativePhasePipeID `json:"log_pipe,omitempty"`
+	// follows the payload, checkpoint, optional view and namespace slots.
+	LogFD   int           `json:"log_fd,omitempty"`
+	LogPipe *workerPipeID `json:"log_pipe,omitempty"`
 	// ExecFD is present only for the trusted worker payload of a routed exec.
-	ExecFD   int                `json:"exec_fd,omitempty"`
-	ExecPipe *NativePhasePipeID `json:"exec_pipe,omitempty"`
+	ExecFD   int           `json:"exec_fd,omitempty"`
+	ExecPipe *workerPipeID `json:"exec_pipe,omitempty"`
 }
 
 // WorkerPIDAnchor is supplied only by actual controller launch admission.
@@ -58,12 +61,6 @@ func RunWorker(ctx context.Context, p Principal, req Request, streams Streams) (
 }
 
 func runWorker(ctx context.Context, p Principal, req Request, streams Streams, kill func(int, syscall.Signal) error) (int, error) {
-	defer streams.NativePhase.Exited()
-	observation := streams.NativePhase
-	if observation != nil && !observation.matches(p, req) {
-		observation.markUnavailable()
-		observation = nil
-	}
 	workerCtx, cancelWorker := context.WithCancel(ctx)
 	defer cancelWorker()
 	executable, err := os.Executable()
@@ -88,7 +85,7 @@ func runWorker(ctx context.Context, p Principal, req Request, streams Streams, k
 	}
 	defer func() { _ = logRead.Close() }()
 	defer func() { _ = logWrite.Close() }()
-	logPipe, _ := nativePhasePipeIdentity(int(logWrite.Fd()))
+	logPipe, _ := workerPipeIdentity(int(logWrite.Fd()))
 	logSink := streams.Log
 	if logSink == nil {
 		logSink = plainLogSink(streams.Err)
@@ -111,16 +108,13 @@ func runWorker(ctx context.Context, p Principal, req Request, streams Streams, k
 		defer func() { _ = viewChild.Close() }()
 		cmd.ExtraFiles = append(cmd.ExtraFiles, viewChild)
 	}
-	// Phase is appended FIRST; the optional namespace/bootstrap pair follows it.
-	phaseFD, phasePipe, closePhaseWrite := prepareNativePhaseTransport(cmd, observation)
-	defer closePhaseWrite()
-	work := WorkerInput{Principal: p, Request: req, CaptureLifecycle: streams.RecordLifecycle != nil, Trigger: TriggerProofFrom(ctx), NativePhaseFD: phaseFD, NativePhasePipe: phasePipe, LogPipe: logPipe}
+	work := WorkerInput{Principal: p, Request: req, CaptureLifecycle: streams.RecordLifecycle != nil, Trigger: TriggerProofFrom(ctx), LogPipe: logPipe}
 	var execRead, execWrite *os.File
 	if streams.ExecPayload != nil {
 		execRead, execWrite, err = os.Pipe()
 		if err == nil {
 			defer func() { _ = execRead.Close(); _ = execWrite.Close() }()
-			work.ExecPipe, _ = nativePhasePipeIdentity(int(execWrite.Fd()))
+			work.ExecPipe, _ = workerPipeIdentity(int(execWrite.Fd()))
 		}
 	}
 	var prepared workerPreparedHandoff
@@ -133,11 +127,7 @@ func runWorker(ctx context.Context, p Principal, req Request, streams Streams, k
 		if work.ExecPipe != nil {
 			candidateWork.ExecFD = candidateWork.LogFD + 1
 		}
-		var phaseChild *os.File
-		if phaseFD != 0 {
-			phaseChild = observation.pipe()
-		}
-		candidate, proofErr := streams.WorkerHandoff.Prepare(candidateWork, workerHandoffFiles{Payload: payloadRead, Checkpoint: releasedWrite, View: viewChild, Phase: phaseChild})
+		candidate, proofErr := streams.WorkerHandoff.Prepare(candidateWork, workerHandoffFiles{Payload: payloadRead, Checkpoint: releasedWrite, View: viewChild})
 		if proofErr == nil && candidate != nil {
 			prepared = candidate
 			work = prepared.Input()
@@ -237,8 +227,6 @@ func runWorker(ctx context.Context, p Principal, req Request, streams Streams, k
 	if prepared != nil {
 		_ = prepared.PublishStarted(cmd.Process)
 	}
-	observation.Started(cmd.Process.Pid)
-	closePhaseWrite()
 	_ = logWrite.Close()
 	logDone := make(chan struct{})
 	var logErr error
@@ -386,7 +374,6 @@ func runWorker(ctx context.Context, p Principal, req Request, streams Streams, k
 	}()
 	err = cmd.Wait()
 	exited := time.Now()
-	observation.Exited()
 	if streams.Exited != nil {
 		streams.Exited()
 	}

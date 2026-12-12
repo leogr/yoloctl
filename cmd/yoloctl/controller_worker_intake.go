@@ -14,10 +14,6 @@ type earlyWorkerMandatory interface {
 	TakeCheckpoint() (*os.File, error)
 	Close() error
 }
-type earlyWorkerPhase interface {
-	Flush([]byte)
-	Close()
-}
 type workerLaunchObservation interface {
 	Check() error
 	DuplicatePIDNamespace() (*os.File, error)
@@ -87,7 +83,6 @@ func earlyWorkerContext(ctx context.Context) error {
 
 type earlyControllerWorkerOps struct {
 	claim  func(context.Context) (earlyWorkerMandatory, bool, error)
-	phase  func(controller.WorkerInput) earlyWorkerPhase
 	launch func(controller.WorkerInput, string) *workerLaunchCandidate
 	load   func(context.Context) error
 	// log claims the structured log pipe (close-on-exec) before LoadRuntime
@@ -99,7 +94,6 @@ type earlyControllerWorker struct {
 	mandatory   earlyWorkerMandatory
 	work        controller.WorkerInput
 	inputDigest string
-	phase       earlyWorkerPhase
 	launch      *workerLaunchCandidate
 	log         *os.File
 	execOutput  *os.File
@@ -117,20 +111,13 @@ func acquireEarlyControllerWorker(ctx context.Context) (*earlyControllerWorker, 
 			}
 			return p, claimed, err
 		},
-		phase: func(work controller.WorkerInput) earlyWorkerPhase {
-			p := controller.OpenNativePhaseWriter(work)
-			if p == nil {
-				return nil
-			}
-			return p
-		},
 		launch: consumeEarlyWorkerLaunch,
 		load:   controller.LoadRuntime,
 		log:    controller.OpenWorkerLog,
 	})
 }
 func acquireEarlyControllerWorkerWith(ctx context.Context, ops earlyControllerWorkerOps) (_ *earlyControllerWorker, result error) {
-	if ctx == nil || ops.claim == nil || ops.phase == nil || ops.launch == nil || ops.load == nil {
+	if ctx == nil || ops.claim == nil || ops.launch == nil || ops.load == nil {
 		return nil, errors.New("early worker intake unavailable")
 	}
 	e := &earlyControllerWorker{}
@@ -154,12 +141,7 @@ func acquireEarlyControllerWorkerWith(ctx context.Context, ops earlyControllerWo
 	if err := earlyWorkerContext(ctx); err != nil {
 		return nil, err
 	}
-	// THESE exact calls precede the actual LoadRuntime child. Phase FIRST;
-	// no standalone namespace claim can alter one half before whole-pair intake.
-	e.phase = ops.phase(e.work)
-	if err := earlyWorkerContext(ctx); err != nil {
-		return nil, err
-	}
+	// Claim the whole pair before LoadRuntime can start a child.
 	e.launch = ops.launch(e.work, e.inputDigest)
 	if e.launch == nil {
 		e.launch = captureWorkerLaunchCandidate(nil)
@@ -205,7 +187,7 @@ func (e *earlyControllerWorker) Close() error {
 	e.closeOnce.Do(func() {
 		e.mu.Lock()
 		e.closed = true
-		launch, phase, mandatory, logFile := e.launch, e.phase, e.mandatory, e.log
+		launch, mandatory, logFile := e.launch, e.mandatory, e.log
 		e.mu.Unlock()
 		var err error
 		if e.execOutput != nil {
@@ -216,9 +198,6 @@ func (e *earlyControllerWorker) Close() error {
 		}
 		if launch != nil {
 			err = errors.Join(err, launch.Close())
-		}
-		if phase != nil {
-			phase.Close()
 		}
 		if mandatory != nil {
 			err = errors.Join(err, mandatory.Close())

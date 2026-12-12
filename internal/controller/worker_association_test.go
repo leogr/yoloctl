@@ -91,41 +91,34 @@ func TestWorkerAssociationBindsOriginalControllerAndReceiptFields(t *testing.T) 
 }
 func TestWorkerInputDigestUsesFinalTypedSlotsAndSeparateAssociation(t *testing.T) {
 	for _, view := range []bool{false, true} {
-		for _, phase := range []bool{false, true} {
-			work := WorkerInput{Principal: Principal{}, Request: request("test.worker-association"), WorkerAssociationDigest: strings.Repeat("a", 64)}
-			work.Request.View = view
-			next := 5
-			if view {
-				next++
-			}
-			if phase {
-				work.NativePhaseFD = next
-				work.NativePhasePipe = &NativePhasePipeID{Device: 1, Inode: 2}
-				next++
-			}
-			work.PIDNamespaceFD = next
-			work.PIDNamespaceBootstrapFD = next + 1
-			raw, digest, err := CanonicalWorkerInput(work)
-			if err != nil {
-				t.Fatal(err)
-			}
-			expected, err := json.Marshal(work)
-			if err != nil || !bytes.Equal(raw, expected) {
-				t.Fatal("not canonical typed input", err)
-			}
-			sum := sha256.Sum256(expected)
-			if digest != hex.EncodeToString(sum[:]) {
-				t.Fatal("wrong separate input digest")
-			}
-			if bytes.Contains(raw, []byte("input_digest")) {
-				t.Fatal("self-referential input digest")
-			}
-			changed := work
-			changed.PIDNamespaceBootstrapFD++
-			_, other, err := CanonicalWorkerInput(changed)
-			if err != nil || digest == other {
-				t.Fatal("final slots not bound", err)
-			}
+		work := WorkerInput{Principal: Principal{}, Request: request("test.worker-association"), WorkerAssociationDigest: strings.Repeat("a", 64)}
+		work.Request.View = view
+		next := 5
+		if view {
+			next++
+		}
+		work.PIDNamespaceFD = next
+		work.PIDNamespaceBootstrapFD = next + 1
+		raw, digest, err := CanonicalWorkerInput(work)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expected, err := json.Marshal(work)
+		if err != nil || !bytes.Equal(raw, expected) {
+			t.Fatal("not canonical typed input", err)
+		}
+		sum := sha256.Sum256(expected)
+		if digest != hex.EncodeToString(sum[:]) {
+			t.Fatal("wrong separate input digest")
+		}
+		if bytes.Contains(raw, []byte("input_digest")) {
+			t.Fatal("self-referential input digest")
+		}
+		changed := work
+		changed.PIDNamespaceBootstrapFD++
+		_, other, err := CanonicalWorkerInput(changed)
+		if err != nil || digest == other {
+			t.Fatal("final slots not bound", err)
 		}
 	}
 }

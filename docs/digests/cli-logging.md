@@ -1,6 +1,6 @@
 # CLI log routing and outcomes
 
-Verification: `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes, with interrupted outcomes re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`. Step summaries re-read at `0a1e47d47001eab39274faf83f3af36419b04f2b` and accompanying changes.
+Verification: `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes, with interrupted outcomes re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`. Step summaries re-read at `0a1e47d47001eab39274faf83f3af36419b04f2b` and accompanying changes. Updated source anchors checked at `eb2f9469` and accompanying changes.
 
 Lock-wait steps, child stderr and restart diagnostics under the steps block
 are in [CLI output under the steps block](cli-step-output.md).
@@ -98,7 +98,7 @@ notice's existing once-per-attachment rule are unchanged.
 7. <a id="source-7"></a> [Installer output](../../cmd/yoloctl/install_output.go#L34) — `paint`, `ok`, `warn`, `bad`; install.go command outcome wrapper.
 8. <a id="source-8"></a> [Authority warnings](../../cmd/yoloctl/privileged_operator.go#L67) — `guardPrivilegedLaunch`, `warnBoxAuthority`; controller_operator.go `warnBoxOperator`; CLI regression `TestCLIPrivilegedAuthoritySurvivesMessageCap`.
 
-9. <a id="source-9"></a> [Launcher capture](../../internal/lima/diagnostics.go#L191) — `WithProgress`, `runWithProgress`; lima.go lifecycle callers; diagnostics_test.go progress and daemon-FD fixtures.
+9. <a id="source-9"></a> [Launcher capture](../../internal/lima/diagnostics.go#L173-L190) — `WithProgress`, `runWithProgress`; lima.go lifecycle callers; diagnostics_test.go progress and daemon-FD fixtures.
 
 10. <a id="source-10"></a> [Ephemeral notice](../../cmd/yoloctl/agentbox.go#L2008-L2012) — `noticeEphemeralWorkdir`, `createAgentbox`; ephemeral_notice_test.go two-pass warm/admission regression.
 

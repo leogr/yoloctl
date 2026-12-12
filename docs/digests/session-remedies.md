@@ -1,6 +1,6 @@
 # Remedies for sessions of another build
 
-Verification: `3736b1cf9ac349827782dcbe01070d3e5d922a15` and accompanying changes; re-read cited sources when changing behavior.
+Verification: `3736b1cf9ac349827782dcbe01070d3e5d922a15` and accompanying changes; re-read cited sources when changing behavior. Updated source anchors checked at `eb2f9469` and accompanying changes.
 
 [FACT] A view's admission is classified like the stats handshake. The holder's
 exact `session build/core mismatch` refusal, alone or followed by `; ` and the
@@ -122,4 +122,4 @@ over after a two-minute fail-safe. [12](#source-12) [13](#source-13)
 
 12. <a id="source-12"></a> [Managed frontend](../../internal/tui/term/managed.go#L110) — `startView` (base `d8e881d3` and accompanying changes).
 13. <a id="source-13"></a> [Private-socket regressions](../../internal/tui/term/managed_process_test.go#L273) — `TestManagedMismatchPreservesAttachRemedy` and `TestPrivateHandshakeFailureDoesNotLeaveCLIHanging` (base `d8e881d3` and accompanying changes).
-14. <a id="source-14"></a> [Damaged copy](../../cmd/yoloctl/session_remedy.go#L115-L134) — `staleSessionMessage`; the guards at L308-L310 and L336-L344, the early guard's callers (agentbox.go `startAgentboxCore` L908-L921 for a stopped box, `preflightAgentboxRestart` L2649-L2674, session_client.go `ensureAgentSession` L450), the update offer (controller_sessions.go L433-L436) and the offer (recreate_offer.go L94-L103); `TestProgramSetDamageReplacesTheBoxRecreateAdvice`, `TestRecreateOfferWarnsInsteadOfPromptingOnDamage`, `TestFreshSessionOnADamagedCopy` and `TestEarlyRefusalOnADamagedCopy` in program_set_damage_test.go; verified at `5f61fa11` and accompanying changes.
+14. <a id="source-14"></a> [Damaged copy](../../cmd/yoloctl/session_remedy.go#L115-L134) — `staleSessionMessage`; the guards at L308-L310 and L336-L344, the early guard's callers (agentbox.go `startAgentboxCore` L908–L921 for a stopped box, `preflightAgentboxRestart` L2651–L2671, session_client.go `ensureAgentSession` L450), the update offer (controller_sessions.go L433-L436) and the offer (recreate_offer.go L94-L103); `TestProgramSetDamageReplacesTheBoxRecreateAdvice`, `TestRecreateOfferWarnsInsteadOfPromptingOnDamage`, `TestFreshSessionOnADamagedCopy` and `TestEarlyRefusalOnADamagedCopy` in program_set_damage_test.go; verified at `5f61fa11` and accompanying changes.

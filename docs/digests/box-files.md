@@ -3,6 +3,7 @@
 Verification: `ee88de4d528a26a107e3f38384423565b8d773fe` and accompanying changes; re-read cited symbols when changing behavior.
 Linux publication diagnostic verified on `f357061bf0f425f6d0a007d6fb31f575f038c827` and accompanying changes.
 nerdctl export behavior re-read at `fcd4a112` and accompanying changes.
+Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
 
 [FACT] Host-only `box cp BOX:PATH DEST|- [--space SPACE] [--overwrite]`
 exports a retained running or stopped container without starting, stopping,
@@ -75,7 +76,7 @@ retry occurs. [1](#source-1) [6](#source-6)
 6. <a id="source-6"></a> [Archive validation and publication](../../internal/boxexport/export.go#L50-L485) — `Copy`, `receive`, `publishEntry`, `checkLink`.
 7. <a id="source-7"></a> [Host directory authority](../../internal/boxexport/fs_unix.go#L43-L229) — `openHostDirectory`, `newStage`, `moveEntry`, `cleanupStage`; platform `renameExclusive` uses Linux `RENAME_NOREPLACE` / Darwin `RENAME_EXCL`.
 8. <a id="source-8"></a> [Host-only registry](../../cmd/yoloctl/controller_internal.go#L46-L145) — `controllerOperations`;
-   `executeControllerWorker` [dispatches the typed read](../../cmd/yoloctl/controller_internal.go#L906-L907).
+   `executeControllerWorker` [dispatches the typed read](../../cmd/yoloctl/controller_internal.go#L900-L902).
 9. <a id="source-9"></a> [Server authorization](../../internal/controller/protocol.go#L305-L343) — `Authorize`, `BoxAllowed`.
 10. <a id="source-10"></a> [Export-only record decoder](../../internal/openshell/export_record_linux.go#L10-L49) — `DecodeExportRecord`.
 11. <a id="source-11"></a> [nerdctl v2.4.2 source resolution](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/containerutil/cp_resolve_linux.go) — relative-root, source-link and mount mapping.

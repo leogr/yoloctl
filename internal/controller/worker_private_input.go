@@ -11,7 +11,7 @@ import (
 
 // CanonicalWorkerInput is PRIVATE transport data, never permission or a receipt.
 // It hashes json.Marshal of the ACTUAL WorkerInput type, so separately reviewed
-// future typed phase/bootstrap fields participate without guessing an allowlist.
+// future typed fields participate without guessing an allowlist.
 // No input digest is embedded into WorkerInput. Digest/raw bytes must not enter
 // public logs/diagnostics; request payload may contain secrets.
 func CanonicalWorkerInput(work WorkerInput) ([]byte, string, error) {

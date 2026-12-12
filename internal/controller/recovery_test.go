@@ -25,6 +25,19 @@ func evidenceServer(t *testing.T, method string, gated bool) *Server {
 	}
 }
 
+func TestScopeValidateRejectsTooManyResources(t *testing.T) {
+	scope := Scope{
+		Writes: []Resource{{Kind: ResourceBox, Name: "coder"}},
+		Reads:  make([]Resource, maxScopeResources),
+	}
+	for i := range scope.Reads {
+		scope.Reads[i] = Resource{Kind: ResourceBox, Name: fmt.Sprintf("box-%d", i)}
+	}
+	if err := scope.validate(); err == nil || err.Error() != "operation scope exceeds its limit" {
+		t.Fatalf("oversized operation scope: %v", err)
+	}
+}
+
 func TestRecoveryEvidenceThroughRealWorker(t *testing.T) {
 	const secret = "fixture-secret-value-never-persisted"
 	for _, tc := range []struct {

@@ -71,77 +71,76 @@ func TestTaggedRegistrationInventoryRetainsAllModesAndKeepEvidence(t *testing.T)
 	}
 }
 
-func TestTaggedWithdrawalCompleteAndIncompletePreserveIdentityAndEffects(t *testing.T) {
+func TestTaggedWithdrawalPreservesIdentityAndEffects(t *testing.T) {
 	for _, mode := range []RegistrationMode{RegistrationLegacy, RegistrationOpenShellNative} {
-		for _, profile := range []endpointRegistrationProfile{endpointCompleteRegistration, endpointIncompleteRegistration} {
-			t.Run(map[RegistrationMode]string{RegistrationLegacy: "legacy", RegistrationOpenShellNative: "native"}[mode]+map[endpointRegistrationProfile]string{endpointCompleteRegistration: "-complete", endpointIncompleteRegistration: "-incomplete"}[profile], func(t *testing.T) {
-				root := identityFixtureRoot(t)
-				if err := os.Chmod(root, 0o700); err != nil {
-					t.Fatal(err)
+		t.Run(string(mode), func(t *testing.T) {
+			root := identityFixtureRoot(t)
+			if err := os.Chmod(root, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			e := Endpoint{Box: "box", Incarnation: strings.Repeat("a", 32)}
+			i := LegacyRegistrationIdentity(e)
+			if mode == RegistrationOpenShellNative {
+				i = taggedNativeIdentity(e)
+			}
+			raw := writeTaggedIdentityFixture(t, root, i)
+			if missing, err := prepareRegistrationRemovalAt(t.Context(), root, i, os.Geteuid(), os.Getegid(), endpointCurrentOK); err == nil || !strings.Contains(err.Error(), "lacks original complete registration") {
+				if missing != nil {
+					_ = missing.Close()
 				}
-				e := Endpoint{Box: "box", Incarnation: strings.Repeat("a", 32)}
-				i := LegacyRegistrationIdentity(e)
-				if mode == RegistrationOpenShellNative {
-					i = taggedNativeIdentity(e)
+				t.Fatal("withdrawal accepted a registration without routing metadata", err)
+			}
+			name := filepath.Join(root, e.Incarnation, "client.json")
+			if err := os.WriteFile(name, []byte(`{"space":"s","generation":"g"}`), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(name, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if mode == RegistrationOpenShellNative {
+				if old, err := prepareEndpointRemovalAt(t.Context(), root, e, os.Geteuid(), os.Getegid(), endpointCurrentOK); err == nil {
+					_ = old.Close()
+					t.Fatal("legacy withdrawal erased native mode")
 				}
-				raw := writeTaggedIdentityFixture(t, root, i)
-				if profile == endpointCompleteRegistration {
-					name := filepath.Join(root, e.Incarnation, "client.json")
-					if err := os.WriteFile(name, []byte(`{"space":"s","generation":"g"}`), 0o644); err != nil {
-						t.Fatal(err)
-					}
-					if err := os.Chmod(name, 0o644); err != nil {
-						t.Fatal(err)
-					}
-				}
-				if mode == RegistrationOpenShellNative {
-					if old, err := prepareEndpointProfileAt(t.Context(), root, e, os.Geteuid(), os.Getegid(), endpointCurrentOK, profile); err == nil {
-						_ = old.Close()
-						t.Fatal("legacy withdrawal erased native mode")
-					}
-				}
-				p, err := prepareRegistrationProfileAt(t.Context(), root, i, os.Geteuid(), os.Getegid(), endpointCurrentOK, profile)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer func() { _ = p.Close() }()
-				got, err := p.Identity()
-				if err != nil || got != i || !bytes.Equal(p.raw["identity.json"], raw) {
-					t.Fatal("prepared withdrawal lost original identity/raw bytes", got, err)
-				}
-				var effects []string
-				p.unlink = func(fd int, name string, flags int) error {
-					effects = append(effects, "unlink:"+name)
-					return unix.Unlinkat(fd, name, flags)
-				}
-				p.sync = func(fd int) error { effects = append(effects, "sync"); return unix.Fsync(fd) }
-				if err := p.withdraw(t.Context(), endpointCurrentOK); err != nil {
-					t.Fatal(err)
-				}
-				want := "unlink:identity.json,sync,unlink:" + e.Incarnation + ",sync"
-				if profile == endpointCompleteRegistration {
-					want = "unlink:client.json,sync," + want
-				}
-				if strings.Join(effects, ",") != want {
-					t.Fatal("typed withdrawal changed ACK order", effects)
-				}
-				before := len(effects)
-				if err := p.withdraw(t.Context(), endpointCurrentOK); err == nil || len(effects) != before {
-					t.Fatal("typed withdrawal replayed")
-				}
-				if err := p.Close(); err != nil {
-					t.Fatal(err)
-				}
-				if _, err := p.Identity(); err == nil {
-					t.Fatal("closed withdrawal returned original identity")
-				}
-			})
-		}
+			}
+			p, err := prepareRegistrationRemovalAt(t.Context(), root, i, os.Geteuid(), os.Getegid(), endpointCurrentOK)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = p.Close() }()
+			got, err := p.Identity()
+			if err != nil || got != i || !bytes.Equal(p.raw["identity.json"], raw) {
+				t.Fatal("prepared withdrawal lost original identity/raw bytes", got, err)
+			}
+			var effects []string
+			p.unlink = func(fd int, name string, flags int) error {
+				effects = append(effects, "unlink:"+name)
+				return unix.Unlinkat(fd, name, flags)
+			}
+			p.sync = func(fd int) error { effects = append(effects, "sync"); return unix.Fsync(fd) }
+			if err := p.withdraw(t.Context(), endpointCurrentOK); err != nil {
+				t.Fatal(err)
+			}
+			want := "unlink:client.json,sync,unlink:identity.json,sync,unlink:" + e.Incarnation + ",sync"
+			if strings.Join(effects, ",") != want {
+				t.Fatal("typed withdrawal changed ACK order", effects)
+			}
+			before := len(effects)
+			if err := p.withdraw(t.Context(), endpointCurrentOK); err == nil || len(effects) != before {
+				t.Fatal("typed withdrawal replayed")
+			}
+			if err := p.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := p.Identity(); err == nil {
+				t.Fatal("closed withdrawal returned original identity")
+			}
+		})
 	}
 }
 
-func TestNativeWithdrawalRejectsChangedTagRawAndInitialProfile(t *testing.T) {
-	for _, change := range []string{"qualification", "raw-only", "client-added", "client-lost"} {
+func TestNativeWithdrawalRejectsChangedTagRawAndRoutingMetadata(t *testing.T) {
+	for _, change := range []string{"qualification", "raw-only", "client-lost"} {
 		t.Run(change, func(t *testing.T) {
 			root := identityFixtureRoot(t)
 			if err := os.Chmod(root, 0o700); err != nil {
@@ -149,18 +148,14 @@ func TestNativeWithdrawalRejectsChangedTagRawAndInitialProfile(t *testing.T) {
 			}
 			i := taggedNativeIdentity(Endpoint{Box: "box", Incarnation: strings.Repeat("a", 32)})
 			raw := writeTaggedIdentityFixture(t, root, i)
-			profile := endpointIncompleteRegistration
 			client := filepath.Join(root, i.Incarnation, "client.json")
-			if change == "client-lost" {
-				profile = endpointCompleteRegistration
-				if err := os.WriteFile(client, []byte(`{}`), 0o644); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.Chmod(client, 0o644); err != nil {
-					t.Fatal(err)
-				}
+			if err := os.WriteFile(client, []byte(`{}`), 0o644); err != nil {
+				t.Fatal(err)
 			}
-			p, err := prepareRegistrationProfileAt(t.Context(), root, i, os.Geteuid(), os.Getegid(), endpointCurrentOK, profile)
+			if err := os.Chmod(client, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			p, err := prepareRegistrationRemovalAt(t.Context(), root, i, os.Geteuid(), os.Getegid(), endpointCurrentOK)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -173,10 +168,6 @@ func TestNativeWithdrawalRejectsChangedTagRawAndInitialProfile(t *testing.T) {
 				writeIdentityFixtureBytes(t, filepath.Join(root, i.Incarnation), raw)
 			case "raw-only":
 				writeIdentityFixtureBytes(t, filepath.Join(root, i.Incarnation), append(raw, '\n'))
-			case "client-added":
-				if err := os.WriteFile(client, []byte(`{}`), 0o644); err != nil {
-					t.Fatal(err)
-				}
 			case "client-lost":
 				if err := os.Remove(client); err != nil {
 					t.Fatal(err)
@@ -223,5 +214,37 @@ func TestLegacyIdentityPublicationUsesPathOnlyAncestors(t *testing.T) {
 	want, marshalErr := json.Marshal(e)
 	if err != nil || marshalErr != nil || !bytes.Equal(raw, want) {
 		t.Fatal("final readable publication bytes changed", err, marshalErr)
+	}
+}
+
+func TestLegacyIdentityPublicationRefusesLinksBeforeRename(t *testing.T) {
+	endpoint := Endpoint{Box: "box", Incarnation: strings.Repeat("b", 32)}
+	original, err := json.Marshal(endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, link := range map[string]func(string, string) error{"symlink": os.Symlink, "hardlink": os.Link} {
+		t.Run(name, func(t *testing.T) {
+			dir := identityFixtureRoot(t)
+			outside := filepath.Join(identityFixtureRoot(t), "original")
+			if err := os.WriteFile(outside, original, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := link(outside, filepath.Join(dir, "identity.json")); err != nil {
+				t.Fatal(err)
+			}
+			called := false
+			err := prepareLegacyIdentityWithPublisher(dir, endpoint, func(int, string, string) error {
+				called = true
+				return unix.EIO
+			})
+			if err == nil || called {
+				t.Fatal("foreign linked identity reached publication", err)
+			}
+			raw, err := os.ReadFile(outside)
+			if err != nil || !bytes.Equal(raw, original) {
+				t.Fatal("foreign file changed", err)
+			}
+		})
 	}
 }

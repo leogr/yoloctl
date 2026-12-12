@@ -12,8 +12,8 @@ import (
 // single markers stay literal, and the original text is untouched.
 func TestBoldItalicAndStrikethrough(t *testing.T) {
 	theme := New(Options{}).theme
-	base := spaceview.Style{FG: theme.Text}
-	text, spans := inlineMarkdown("a ***both*** b ~~gone~~ c ~one~ ~~open", base, theme)
+	line := parseMarkdownLine("a ***both*** b ~~gone~~ c ~one~ ~~open", theme)
+	text, spans := line.Text, line.Pieces
 	if text != "a both b gone c ~one~ ~~open" {
 		t.Fatalf("rendered %q", text)
 	}

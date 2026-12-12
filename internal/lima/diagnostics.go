@@ -27,17 +27,9 @@ const diagnosticErrorLimit = 2 << 10
 // raw bytes, quoted) always fits.
 const hostLogLimit = 1 << 20
 
-// LogDiagnostics records private host diagnostics without writing a terminal.
-// Callers log a fixed operation label, never command argv, environment or stdin.
-// A returned error is about the log only: callers never turn it into the
-// failure of an operation that succeeded.
-func LogDiagnostics(operation string, raw []byte) error {
-	return LogSpaceDiagnostics("", operation, raw)
-}
-
-// LogSpaceDiagnostics retains the original quoted record fields and appends
-// explicit space context. Global observations use an empty space, never a guess
-// based on diagnostic text.
+// LogSpaceDiagnostics records private host diagnostics without writing to the
+// terminal. Callers use a fixed operation label and pass an empty space for
+// global observations.
 func LogSpaceDiagnostics(space, operation string, raw []byte) error {
 	if len(raw) == 0 {
 		return nil
@@ -124,25 +116,15 @@ func hostLogAppender() rotatelog.Appender {
 	return rotatelog.Appender{Limit: hostLogLimit, Label: "host diagnostics log", Sync: true, Open: openHostLog}
 }
 
-// recordDiagnostics logs a capture and decides what the caller returns: a
-// failure to log never turns a successful operation into an error; when the
-// operation already failed, the log problem is reported beside its error.
-func recordDiagnostics(operation string, raw []byte, err error) error {
-	return RecordSpaceDiagnostics("", operation, raw, err)
-}
-
-// RecordSpaceDiagnostics is RecordDiagnostics with explicit target context.
+// RecordSpaceDiagnostics records a capture with the target space. A log
+// failure is reported alongside an operation error and leaves a successful
+// operation successful.
 func RecordSpaceDiagnostics(space, operation string, raw []byte, err error) error {
 	logErr := LogSpaceDiagnostics(space, operation, raw)
 	if err == nil || logErr == nil {
 		return err
 	}
 	return errors.Join(err, fmt.Errorf("recording diagnostics also failed: %w", logErr))
-}
-
-// RecordDiagnostics is recordDiagnostics for callers outside this package.
-func RecordDiagnostics(operation string, raw []byte, err error) error {
-	return recordDiagnostics(operation, raw, err)
 }
 
 type diagnosticTail struct {

@@ -4,6 +4,7 @@ Verification: `f03e70a9ab28e56bdf5fd43f76c5a4db823c4aac` and accompanying
 changes. Attach startup ordering checked in the P2 change based on
 `8041c3aa` with CLI fixtures. The fresh-container branch was re-read at `40e50190` and
 accompanying changes.
+Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
 
 [FACT] After `box start`, `box restart`, `box recreate` or `box reconcile
 --rebuild` starts a box, and before its autoupdate and agent session, the start
@@ -59,7 +60,7 @@ nothing. [6](#source-6) [7](#source-7) [8](#source-8) [9](#source-9)
 6. <a id="source-6"></a> [Copy notice](../../cmd/yoloctl/agentbox_copy_chat.go#L18-L112) — `copySourceDocument`, `decodeCopySource`, `sourceChatEnrollment`, `chatEnrollmentOf`, `copySourceChatFor`, `copyChatNotice`.
 7. <a id="source-7"></a> [Copy command](../../cmd/yoloctl/agentbox_copy.go#L181) — the notice after success, before attach.
 8. <a id="source-8"></a> [Cross-space source](../../cmd/yoloctl/controller_documents.go#L129) — sent by the source controller.
-9. <a id="source-9"></a> [Cross-space receipt](../../cmd/yoloctl/controller_internal.go#L932-L943) — the destination decodes the document with `decodeCopySource`.
+9. <a id="source-9"></a> [Cross-space receipt](../../cmd/yoloctl/controller_internal.go#L921-L934) — the destination decodes the document with `decodeCopySource`.
 10. <a id="source-10"></a> [Server status marking](../../cmd/yoloctl/chat_participation.go#L316-L363) — `requireChatParticipationServer` marks a failed status request; `serverControlRemedy` adds `chat ensure`.
 11. <a id="source-11"></a> [Start regressions](../../cmd/yoloctl/chat_participation_test.go#L167-L290).
 12. <a id="source-12"></a> [Copy regression](../../cmd/yoloctl/agentbox_copy_chat_test.go#L14).

@@ -1,6 +1,7 @@
 # Image build progress
 
 Verification: `85f67be08d8bceefb03db745cad123ea5bbade49` and accompanying changes.
+Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
 
 [FACT] The preparation driver sends a notice naming the desired image, a
 validated box name and, for a composed image, its first 16 feature names with
@@ -87,7 +88,7 @@ Lima behavior. [5](#source-5) [9](#source-9)
 ## Sources
 
 1. <a id="source-1"></a> [Preparation driver](../../cmd/yoloctl/controller_images.go#L214) — `imageWarmState.prepare`, `warmBoxBeforeEffects`, `warmingPath`.
-2. <a id="source-2"></a> [Request transport](../../internal/controller/server.go#L900-L1023) — `ServeConn` image request callback, private `preparing` action (`log` frame sender), acquire callback and `prepared` drain. The final progress drain is at L1104–L1105.
+2. <a id="source-2"></a> [Request transport](../../internal/controller/server.go#L894-L1017) — `ServeConn` image request callback, private `preparing` action (`log` frame sender), acquire callback and `prepared` drain. The final progress drain is at L1097–L1098.
 3. <a id="source-3"></a> [Solve steps](../../internal/controller/image_solve_progress.go#L1) — `solveImageWithProgress`, `solveSteps.apply`, `detailLines`, `finish`.
 4. <a id="source-4"></a> [Bounded fanout](../../internal/controller/image_progress.go#L1) — `imageProgress.fromJob`/`pushLocked`/`resyncOne`/`next`/`run`, `encodeReplay`, `imageBuildLog.Logger`/`publish`/`replayLocked`/`subscribe`.
 5. <a id="source-5"></a> [Progress regressions](../../internal/controller/image_progress_test.go#L1) — scheduler/fanout/steps and wire fixtures.

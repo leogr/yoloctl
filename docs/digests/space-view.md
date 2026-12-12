@@ -2,6 +2,7 @@
 
 Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; scrollbar layout re-read at `85f67be08d8bceefb03db745cad123ea5bbade49` and accompanying changes; canvas.go anchors re-read at `3c7c5f354342cbee98ca04e980dc7d17a05cac06` and accompanying changes; re-read affected cited symbols when changing behavior. Attach-request feedback re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
 Managed room detail re-read at `04094255ebefbfa3afebfb256521c6e89337e6ff` and accompanying changes.
+Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
 
 [FACT] `space view [SPACE]` is a host-only command added beside export and
 import; its positional completes running spaces. It refuses box operators and
@@ -130,7 +131,7 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 4. <a id="source-4"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L140-L141) — `space.inventory` and `space.telemetry` registry entries.
 5. <a id="source-5"></a> [controller_views.go](../../cmd/yoloctl/controller_views.go#L279) — typed internal views.
 6. <a id="source-6"></a> [controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L120-L139) — `checkControllerSpace`.
-7. <a id="source-7"></a> [server.go](../../internal/controller/server.go#L134-L141) — reads are admitted without active-work accounting.
+7. <a id="source-7"></a> [server.go](../../internal/controller/server.go#L266-L292) — reads are admitted without active-work accounting.
 8. <a id="source-8"></a> [run.go](../../internal/tui/spaceview/run.go#L20-L78) — `Run`, `keepConnected`.
 9. <a id="source-9"></a> [telemetry.go](../../internal/spacetelemetry/telemetry.go#L27-L267) — frame types, limits and decoder.
 10. <a id="source-10"></a> [space_telemetry.go](../../cmd/yoloctl/space_telemetry.go#L29-L84) — cadences, telemetry inventory and the holder stats attempt (managed room at L216, launch evidence at L209–L212, shared plans at L185–L199) and `streamTelemetry` (L277-L307); `telemetryBoxes` in plan_share.go starts each inventory's live-read allowance.

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -175,6 +176,33 @@ func TestWireRejectsMalformedFrames(t *testing.T) {
 	}
 }
 
+func TestWireWriteRejectsInvalidRequestPayload(t *testing.T) {
+	req := request("box.list")
+	req.Payload = json.RawMessage("{")
+	var output bytes.Buffer
+	err := NewWire(nil, &output).Write(Frame{Type: "request", Request: &req})
+	var marshalErr *json.MarshalerError
+	if !errors.As(err, &marshalErr) || output.Len() != 0 {
+		t.Fatalf("invalid payload wrote %d bytes, error = %v", output.Len(), err)
+	}
+}
+
+func TestRequestValidateRejectsShortID(t *testing.T) {
+	req := request("box.list")
+	req.ID = strings.Repeat("a", 15)
+	if err := req.Validate(); err == nil || err.Error() != "invalid controller request ID" {
+		t.Fatalf("short request ID: %v", err)
+	}
+}
+
+func TestRequestValidateRejectsOverlongTerm(t *testing.T) {
+	req := request("box.list")
+	req.Term = strings.Repeat("x", 129)
+	if err := req.Validate(); err == nil || err.Error() != "controller request exceeds limits" {
+		t.Fatalf("overlong terminal name: %v", err)
+	}
+}
+
 func TestScopeAndCompatibilityBeforeExecution(t *testing.T) {
 	ops := map[string]Operation{"box.list": {BoxAllowed: true}, "account.show": {}}
 	p := Principal{"operator", "container-1"}
@@ -241,6 +269,33 @@ func TestInvokeFollowsItsTestNotAFixedDeadline(t *testing.T) {
 	}
 	if err := invoke(t, s, request("box.start"), nil, io.Discard, io.Discard); err != nil {
 		t.Fatal("a slow call lost its result:", err)
+	}
+}
+
+func TestCallRequestWriteFailureReturnsUnknownOutcome(t *testing.T) {
+	client, server := net.Pipe()
+	defer func() { _ = client.Close(); _ = server.Close() }()
+	req, h := request("box.stop"), hello()
+	result := make(chan error, 1)
+	go func() { result <- Call(t.Context(), client, h, req, ClientIO{}) }()
+
+	wire := NewWire(server, server)
+	if _, err := wire.Read(); err != nil {
+		t.Fatal(err)
+	}
+	if err := wire.Write(Frame{Type: "hello", Hello: &h}); err != nil {
+		t.Fatal(err)
+	}
+	// The handshake reached the client. Close the peer before it reads any of
+	// the request so the write fails before the response stream starts.
+	_ = server.Close()
+	err := <-result
+	var outcome *OutcomeUnknown
+	if !errors.As(err, &outcome) || !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatalf("request write error: %v", err)
+	}
+	if outcome.ID != req.ID || outcome.Method != req.Method || outcome.Space != req.Space {
+		t.Fatalf("unknown outcome lost its request identity: %+v", outcome)
 	}
 }
 

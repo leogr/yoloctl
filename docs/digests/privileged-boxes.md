@@ -1,6 +1,6 @@
 # Privileged development boxes
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; managed endpoint shutdown `549d46495e13d1814aff3358c3a68fc7463211be` and accompanying changes; re-read cited sources when changing behavior. Private environment delivery verified on `7ebfb55569107f56773798c76f68c515e0cf609d` and accompanying changes. nerdctl privilege sources re-read at `fcd4a112` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; managed endpoint shutdown `549d46495e13d1814aff3358c3a68fc7463211be` and accompanying changes; re-read cited sources when changing behavior. Private environment delivery verified on `7ebfb55569107f56773798c76f68c515e0cf609d` and accompanying changes. nerdctl privilege sources re-read at `fcd4a112` and accompanying changes. Updated source anchors checked at `eb2f9469` and accompanying changes.
 
 [FACT] Only the box's explicit `privileged: true` setting selects a privileged
 box: `--privileged` on create, copy and set (`=false` clears it), or an edit.
@@ -173,7 +173,7 @@ were not run. [28](#source-28)
 16. <a id="source-16"></a> [internal/port/port.go](../../internal/port/port.go#L40-L48) — direct routing; teardown at L190-L223.
 17. <a id="source-17"></a> [cmd/yoloctl/privileged_operator.go](../../cmd/yoloctl/privileged_operator.go#L18-L241) — flag help, `guardPrivilegedLaunch`, `privilegedLaunchReason`, continuation, `authorizePrivilegedRestart`, create refusal, `savedDeclarationError` and `warnBoxAuthority`.
 18. <a id="source-18"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2418-L2424) — `startExistingAgentboxContainer` guard; explicit restart's start-leg context at L2752–L2757 and L2784–L2788.
-19. <a id="source-19"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2066-L2083) — manifest-only notice and create/copy refusal; saved-declaration reports in `agentbox_reconcile.go` at L837 and L924.
+19. <a id="source-19"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2064-L2084) — manifest-only notice and shared create/copy guard; `savedDeclarationError` calls in cmd/yoloctl/agentbox_reconcile.go at L944 and L1044.
 20. <a id="source-20"></a> [internal/boxendpoint/server_linux_test.go](../../internal/boxendpoint/server_linux_test.go#L1) — protocol tests.
 21. <a id="source-21"></a> [internal/session/holder_endpoint_linux_test.go](../../internal/session/holder_endpoint_linux_test.go#L1) — holder against the endpoint.
 22. <a id="source-22"></a> [internal/agentbox/privileged_test.go](../../internal/agentbox/privileged_test.go#L1) — setting-only resolution, retired-grant refusal without rewrite, setting round trip, installer contract, evidence and drift.

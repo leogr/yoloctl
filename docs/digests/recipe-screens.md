@@ -12,6 +12,7 @@ this path. Its box restart branch then replaces the runtime before attaching to
 the new exact holder.
 Commands and box metadata are in the recipe runs digest; the format and
 check in [recipes](recipes.md).
+Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
 
 [FACT] A run whose path for the box's agent can reach a screen step (`wait`,
 `key`, `type`, `submit`, a screen `read` or a screen test; an `if` on
@@ -131,7 +132,7 @@ or error replies produce `no_change`, `cancelled` or `command_failed`.
 1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L211) — `recipeSessionPrecheck`, `recipeAttachResult`, `recipeBoxLaunch` at L369 and `verifiedRecipeLaunch` at L356. The ID remedies are in stop_remedy.go.
 2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L695) — `NeedsScreen`.
 3. <a id="source-3"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L143) — `validateChatAttachCommand`, `existingPiRecipeLaunch`.
-4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L734) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.
+4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L723) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.
 5. <a id="source-5"></a> [Stream client](../../cmd/yoloctl/recipe_terminal.go#L90) — `startBoxUseTerminal`, `boxUseTerminal`, `refusalRecords`; `boxUseLogSink` in box_use.go; `IsSessionChanged` in internal/session/view.go.
 6. <a id="source-6"></a> [Screen steps](../../internal/recipe/terminal.go#L124) — `look`, `observe`, `screenCond`, `wait`, `checkUnmetWait`, `key`, `readScreen`.
 7. <a id="source-7"></a> [Typing](../../internal/recipe/terminal.go#L443) — `typeText`, `submit`, `ownDraft`, `cellPrefix`.

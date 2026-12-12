@@ -26,15 +26,14 @@ import (
 // newline). It is computed separately, NOT serialized into its own input.
 // These values carry no admission/receipt authority independently of the SAME
 // original source and checkpoint owner in the reviewed production call graph.
-// Version 1 keeps payload3/checkpoint4, view5 if present, phase FIRST, then
-// namespace followed immediately by bootstrap; no public argv/env transport.
+// Version 1 keeps payload3/checkpoint4, view5 if present, then namespace
+// followed immediately by bootstrap; no public argv/env transport.
 type WorkerHandoffRequest struct {
 	ExecutionID       string `json:"execution_id"`
 	Method            string `json:"method"`
 	AssociationDigest string `json:"association_digest"`
 	InputDigest       string `json:"input_digest"`
 	ViewFD            int    `json:"view_fd"`
-	PhaseFD           int    `json:"phase_fd"`
 	NamespaceFD       int    `json:"namespace_fd"`
 	BootstrapFD       int    `json:"bootstrap_fd"`
 }
@@ -42,7 +41,7 @@ type WorkerHandoffRequest struct {
 // WorkerHandoffFiles are BORROWED original child-side mandatory/optional
 // descriptors. This API never closes or wraps them; existing RunWorker owns
 // their framing/Close. Namespace/bootstrap duplicates are owned separately.
-type WorkerHandoffFiles struct{ Payload, Checkpoint, View, Phase *os.File }
+type WorkerHandoffFiles struct{ Payload, Checkpoint, View *os.File }
 
 type workerDescriptor struct {
 	FD     int    `json:"fd"`
@@ -55,7 +54,6 @@ type workerDescriptors struct {
 	Payload    workerDescriptor `json:"payload"`
 	Checkpoint workerDescriptor `json:"checkpoint"`
 	View       workerDescriptor `json:"view"`
-	Phase      workerDescriptor `json:"phase"`
 	Namespace  workerDescriptor `json:"namespace"`
 	Bootstrap  workerDescriptor `json:"bootstrap"`
 }
@@ -84,12 +82,6 @@ func (r WorkerHandoffRequest) validate() error {
 	if r.ViewFD != 0 {
 		if r.ViewFD != next {
 			return errors.New("invalid private worker view slot")
-		}
-		next++
-	}
-	if r.PhaseFD != 0 {
-		if r.PhaseFD != next {
-			return errors.New("phase must precede worker namespace")
 		}
 		next++
 	}
@@ -149,7 +141,7 @@ func producerWorkerDescriptors(r WorkerHandoffRequest, f WorkerHandoffFiles, nam
 		out  *workerDescriptor
 	}{
 		{f.Payload, 3, unix.S_IFIFO, 0, &d.Payload}, {f.Checkpoint, 4, unix.S_IFSOCK, unix.SOCK_STREAM, &d.Checkpoint},
-		{f.View, r.ViewFD, unix.S_IFSOCK, unix.SOCK_STREAM, &d.View}, {f.Phase, r.PhaseFD, unix.S_IFIFO, 0, &d.Phase},
+		{f.View, r.ViewFD, unix.S_IFSOCK, unix.SOCK_STREAM, &d.View},
 		{namespace, r.NamespaceFD, unix.S_IFREG, 0, &d.Namespace}, {bootstrap, r.BootstrapFD, unix.S_IFSOCK, unix.SOCK_SEQPACKET, &d.Bootstrap},
 	} {
 		if v.slot == 0 {
@@ -174,7 +166,7 @@ func consumerWorkerDescriptors(r WorkerHandoffRequest) (d workerDescriptors, err
 		out  *workerDescriptor
 	}{
 		{3, unix.S_IFIFO, 0, &d.Payload}, {4, unix.S_IFSOCK, unix.SOCK_STREAM, &d.Checkpoint},
-		{r.ViewFD, unix.S_IFSOCK, unix.SOCK_STREAM, &d.View}, {r.PhaseFD, unix.S_IFIFO, 0, &d.Phase},
+		{r.ViewFD, unix.S_IFSOCK, unix.SOCK_STREAM, &d.View},
 		{r.NamespaceFD, unix.S_IFREG, 0, &d.Namespace}, {r.BootstrapFD, unix.S_IFSOCK, unix.SOCK_SEQPACKET, &d.Bootstrap},
 	} {
 		if v.slot == 0 {
@@ -260,7 +252,7 @@ func (a *LaunchAnchor) PrepareWorkerHandoff(request WorkerHandoffRequest, files 
 	return t, err
 }
 
-// ChildFiles appends only namespace, then bootstrap; phase is already first.
+// ChildFiles appends only namespace, then bootstrap.
 func (t *WorkerHandoffTransfer) ChildFiles() []*os.File {
 	if t == nil {
 		return nil
@@ -382,7 +374,7 @@ func (t *WorkerHandoffTransfer) Close() error {
 // is NOT a LaunchAnchor constructor or admission token. Explicit SDK use must
 // still reach the SAME live parent receipt/storage/scope/checkpoint closure.
 // Only optional namespace/bootstrap originals transfer ownership at intake;
-// payload/checkpoint/view/phase retain their existing independent owners.
+// payload/checkpoint/view retain their existing independent owners.
 type WorkerHandoff struct {
 	mu                               sync.Mutex
 	root, namespace                  *os.File
@@ -397,7 +389,7 @@ type WorkerHandoff struct {
 }
 
 // ConsumeWorkerHandoff runs after the caller's original bounded canonical
-// input decode and mandatory payload/checkpoint/phase CLOEXEC claim, BEFORE
+// input decode and mandatory payload/checkpoint CLOEXEC claim, BEFORE
 // LoadRuntime or any dependency child. It hashes but never retains/logs secret
 // input. claimed=false leaves BOTH optional originals untouched/no wait;
 // claimed=true transfers BOTH even on error. No received PID/namespace/Hello

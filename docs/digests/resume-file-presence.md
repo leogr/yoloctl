@@ -2,6 +2,7 @@
 
 Verification: `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes;
 upstream documentation checked 2026-11-06. Re-read cited symbols when changing behavior.
+Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
 
 [FACT] Claude documents local transcripts under
 `~/.claude/projects/<project>/<session-id>.jsonl`; `CLAUDE_CONFIG_DIR`
@@ -73,7 +74,7 @@ conversation resumes or validate login/provider behavior.
 5. <a id="source-5"></a> [Restricted pattern](../../internal/agentprofile/resume_file.go#L11) — `validateResumeFile`.
 6. <a id="source-6"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L292) — `launch`, owner/preflight ordering and ordinary allocation/settlement.
 7. <a id="source-7"></a> [Presence request](../../cmd/yoloctl/session_resume_file.go#L17) — `resumeFilePresent`.
-8. <a id="source-8"></a> [Controller-owned setup](../../cmd/yoloctl/controller_internal.go#L675) — worker context marks owned attach setup.
+8. <a id="source-8"></a> [Controller-owned setup](../../cmd/yoloctl/controller_internal.go#L667-L672) — worker context marks owned attach setup.
 9. <a id="source-9"></a> [Account-state action](../../internal/accountstate/guest_linux.go#L986) — `resumeFilePresent`, `projectHolds`, `accountOperation`, descriptor helpers.
 10. <a id="source-10"></a> [Conversation record](../../internal/agentsession/record.go#L75-L85) — replacement reason, validation (L524), `retire` (L636), `save` (L618).
 11. <a id="source-11"></a> [Shared status](../../internal/agentsession/status.go#L229) — `PreviousView.Text`, `Describe` note.

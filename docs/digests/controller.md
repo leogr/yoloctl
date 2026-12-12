@@ -1,6 +1,6 @@
 # VM controller, transport and recovery
 
-Verification: `272abb082790962572505495756706d40d73f06c` and accompanying N1/N2 changes; acknowledgment removal re-read at `433a380405cd3f5dc4b1b12b2ed06a6c4ed4a96e` and accompanying changes; re-read cited sources when changing behavior. Exec-preflight re-read at `351da19df8eb0c537435095db835d13678bc5372` and accompanying changes. The Go account-state action re-read at `6833ceb7d1d75e0cf136d598f0cbbb32eb8e3679` and accompanying changes.
+Verification: `272abb082790962572505495756706d40d73f06c` and accompanying N1/N2 changes; acknowledgment removal re-read at `433a380405cd3f5dc4b1b12b2ed06a6c4ed4a96e` and accompanying changes; re-read cited sources when changing behavior. Exec-preflight re-read at `351da19df8eb0c537435095db835d13678bc5372` and accompanying changes. The Go account-state action re-read at `6833ceb7d1d75e0cf136d598f0cbbb32eb8e3679` and accompanying changes. Updated source anchors checked at `eb2f9469` and accompanying changes.
 Caller and request deadlines re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accompanying changes. A drain its caller ends verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. A rendered failure's message on `ExitError` at `02bc8eb92737785f679257bff9aa85ff01692ea5` and accompanying changes.
 Worker drain and opening-exchange fail-safes verified on `608fe76786cd0cd7bfa4ea8ad3c436d60c048356` and accompanying changes.
 Storage verification route re-read at `b467b7db965825f46b0de9b3b48b992269595df8` and accompanying changes.
@@ -174,7 +174,7 @@ this test seam does not change server authorization. [19](#source-19)
 5. <a id="source-5"></a> [internal/manifestio/io.go](../../internal/manifestio/io.go#L26) — Read, Write, Remove.
 6. <a id="source-6"></a> [internal/safepath/safepath.go](../../internal/safepath/safepath.go#L159) — WriteFile, ReadFileInfo, RemoveFile.
 7. <a id="source-7"></a> [internal/controller/protocol.go](../../internal/controller/protocol.go#L208) — framing, MatchHello, Authorize, Request.Validate.
-8. <a id="source-8"></a> [internal/controller/worker.go](../../internal/controller/worker.go#L55) — RunWorker process/PTY lifecycle.
+8. <a id="source-8"></a> [internal/controller/worker.go](../../internal/controller/worker.go#L59) — RunWorker process/PTY lifecycle.
 9. <a id="source-9"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L23) — native mutation guard and fast attach.
 10. <a id="source-10"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L179-L271) — revision checks and editor apply.
 11. <a id="source-11"></a> [internal/controller/catalogs.go](../../internal/controller/catalogs.go#L16) — CatalogSnapshot.
@@ -197,7 +197,7 @@ this test seam does not change server authorization. [19](#source-19)
 26. <a id="source-26"></a> [No acknowledgment](../../internal/controller/interrupted_test.go#L1) — `TestAcknowledgeMethodsAreGone`; CLI `newSpaceOperationCmd` and `TestSpaceOperationHasNoAcknowledgeOptions` in exec_receipt_test.go.
 27. <a id="source-27"></a> [Owned attach setup](attach-setup.md) — gate order, error-free output, held input and acknowledged handoff.
 
-28. <a id="source-28"></a> [Early worker intake](../../cmd/yoloctl/controller_worker_intake.go#L111) — pre-runtime capture; runtime/auth/effect checks still apply.
+28. <a id="source-28"></a> [Early worker intake](../../cmd/yoloctl/controller_worker_intake.go#L105) — pre-runtime capture; runtime/auth/effect checks still apply.
 29. <a id="source-29"></a> [Mandatory ownership](../../internal/controller/worker_private_input_linux.go#L120) — raw full-pair eligibility and unknown handles untouched.
 30. <a id="source-30"></a> [Canonical payload](../../internal/controller/worker_private_input.go#L33) — exact closed typed worker decoding.
 
@@ -208,7 +208,7 @@ this test seam does not change server authorization. [19](#source-19)
 33. <a id="source-33"></a> [Original handoff checkpoint](../../internal/vmanchor/worker_checkpoint_binding_linux.go#L76) — local cancellation versus sticky original source/stream failure; physical channel classification is outermost-only.
 
 
-34. <a id="source-34"></a> [Worker log pipe](../../internal/controller/worker.go#L85) — log pipe creation, `LogFD`/`LogPipe` after the handoff pair, relay goroutine and `joinWorkerLog` before return; `OpenWorkerLog` in worker_log_linux.go; intake claim in cmd/yoloctl/controller_worker_intake.go and `InitWorker` in controller_internal.go `runControllerWorker`.
+34. <a id="source-34"></a> [Worker log pipe](../../internal/controller/worker.go#L82) — log pipe creation, `LogFD`/`LogPipe` after the handoff pair, relay goroutine and `joinWorkerLog` before return; `OpenWorkerLog` in worker_log_linux.go; intake claim in cmd/yoloctl/controller_worker_intake.go and `InitWorker` in controller_internal.go `runControllerWorker`.
 35. <a id="source-35"></a> [Log frames](../../internal/controller/log_transport.go#L1) — `LogVerbosity`, `frameLog`, `relayWorkerLog`, `joinWorkerLog`; client.go `case "log"`/`"exit"`, `ExitError.Rendered`/`State`/`Outcome`, `OutcomeRendered`; server.go exit `State`.
 
 36. <a id="source-36"></a> [Deployment readiness](../../cmd/yoloctl/controller_deploy.go#L407) — `controllerReadyTimeout`, `waitControllerReady`.
@@ -219,7 +219,7 @@ this test seam does not change server authorization. [19](#source-19)
 
 41. <a id="source-41"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L412) — `callControllerTerminal`.
 42. <a id="source-42"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L120-L139) — `checkControllerSpace`.
-43. <a id="source-43"></a> [Worker drain](../../internal/controller/worker.go#L387-L464) — `drainUntil`, checkpoint and output joins after the group kill, own output pipes (L202–L215), `drainSource` (L495–L506), `pollableDup` (L562–L564).
-44. <a id="source-44"></a> [Opening exchange](../../internal/controller/server.go#L349-L383) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L1087–L1094), the cancellation before exit in finalization (L1147–L1152), the exit frame write (L1200).
+43. <a id="source-43"></a> [Worker drain](../../internal/controller/worker.go#L375-L451) — `drainUntil`, checkpoint and output joins after the group kill, own output pipes (L188–L209), `drainSource` (L482–L512), `pollableDup` (L547–L564).
+44. <a id="source-44"></a> [Opening exchange](../../internal/controller/server.go#L349-L383) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L1080–L1087), the cancellation before exit in finalization (L1130–L1136), the exit frame write (L1183).
 45. <a id="source-45"></a> [Fail-safe](../../internal/controller/failsafe.go#L9) — `controllerFailSafe`.
 46. <a id="source-46"></a> [Stopped-space diagnostic](../../cmd/yoloctl/view_space_status.go#L15) — preflight wording, pinned lookup and error wrapping.

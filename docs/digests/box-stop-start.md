@@ -4,6 +4,7 @@ Verification: `54e0df18de728fadc88d0fae984ece2cee237083` and accompanying change
 Detached cleanup waits verified at `c33648af` and accompanying changes.
 Namespace pin recovery and the retirement worker source verified at `856a69a53ffc78fd88d89e7b3573ea4dd018b66d` and accompanying changes.
 Restart's stop and `Stop` re-read at `bcb511e3` and accompanying changes.
+Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
 
 [FACT] `box stop` runs each step once, in order: read the box's exact container;
 withdraw the session holder; withdraw the box's forwards; one engine stop when the
@@ -118,7 +119,7 @@ refuses the stop (`persistExecution`, `deferExecution` in live_receipts.go). [14
 12. <a id="source-12"></a> [internal/agentbox/openshell_stop_result_test.go](../../internal/agentbox/openshell_stop_result_test.go#L65) — replacement never targeted; `openshell_stop_result_linux_test.go` storage failure and transaction accounting.
 13. <a id="source-13"></a> [internal/container/engine_calls.go](../../internal/container/engine_calls.go#L1-L87) — `EngineCalls`, marked in `Client.Start`, `createOrRun`, `Stop`, `StopContainerID`.
 14. <a id="source-14"></a> [cmd/yoloctl/box_stop_beside.go](../../cmd/yoloctl/box_stop_beside.go#L1) — `stopBoxBeside`, `stopTargetBeside`; wired in `registerSpaceOperations`.
-15. <a id="source-15"></a> [internal/controller/server.go](../../internal/controller/server.go#L263) — `Operation.Beside` in admission and the effect gate; `holds.unresolvedOnly`.
+15. <a id="source-15"></a> [internal/controller/server.go](../../internal/controller/server.go#L266-L271) — `Operation.Beside` in admission. The effect gate uses it at L807–L814 and L832–L840 with `holds.unresolvedOnly`.
 16. <a id="source-16"></a> [cmd/yoloctl/box_stop_beside_test.go](../../cmd/yoloctl/box_stop_beside_test.go#L1) — results, wrapper; controller `beside_test.go`.
 17. <a id="source-17"></a> [Failed-start result](../../internal/agentbox/openshell_generation_start_transaction_linux.go#L75-L96) — the original failure and lost cleanup reply retain their causes.
 18. <a id="source-18"></a> [Retirement worker wait](../../internal/openshell/namespace_retire_linux.go#L392-L413) — `runNativeRetirementChild`: the worker owns its deadline through its exit or reply.

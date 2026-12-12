@@ -301,7 +301,7 @@ func TestTableSeparatorsMatchInlineCodeSpans(t *testing.T) {
 		t.Fatalf("cells %q", cells)
 	}
 	for _, c := range cells[:2] {
-		if text, spans := InlineMarkdown(c, spaceview.Style{}, spaceview.Theme{}); len(spans) != 1 || !spans[0].Code || !strings.Contains(text, "|") {
+		if text, spans := inlineMarkdownMap(c, spaceview.Style{}, spaceview.Theme{}, nil, nil, nil); len(spans) != 1 || !spans[0].Code || !strings.Contains(text, "|") {
 			t.Fatalf("cell %q renders %q", c, text)
 		}
 	}

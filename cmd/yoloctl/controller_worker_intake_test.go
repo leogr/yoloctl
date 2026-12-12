@@ -30,14 +30,6 @@ func (f *workerIntakeOrderFixture) Close() error {
 	return nil
 }
 
-type workerPhaseOrderFixture struct {
-	order  *[]string
-	closes int
-}
-
-func (f *workerPhaseOrderFixture) Flush([]byte) {}
-func (f *workerPhaseOrderFixture) Close()       { f.closes++; *f.order = append(*f.order, "phase-close") }
-
 type workerLaunchOrderFixture struct {
 	order  *[]string
 	closes int
@@ -57,19 +49,17 @@ func (f *workerLaunchOrderFixture) Close() error {
 
 // These fixture callbacks verify the actual entry's ordering and sole owned
 // Close paths. They supply no fake native context or positive VM admission.
-func TestEarlyWorkerIntakePhaseAndWholePairPrecedeRuntimeLoader(t *testing.T) {
+func TestEarlyWorkerIntakeWholePairPrecedeRuntimeLoader(t *testing.T) {
 	for _, optional := range []string{"absent", "foreign", "owned-error", "retained"} {
 		t.Run(optional, func(t *testing.T) {
 			var order []string
 			mandatory := &workerIntakeOrderFixture{order: &order}
-			phase := &workerPhaseOrderFixture{order: &order}
 			launch := &workerLaunchOrderFixture{order: &order}
 			state, err := acquireEarlyControllerWorkerWith(t.Context(), earlyControllerWorkerOps{
 				claim: func(context.Context) (earlyWorkerMandatory, bool, error) {
 					order = append(order, "claim")
 					return mandatory, true, nil
 				},
-				phase: func(controller.WorkerInput) earlyWorkerPhase { order = append(order, "phase"); return phase },
 				launch: func(controller.WorkerInput, string) *workerLaunchCandidate {
 					order = append(order, "whole-pair")
 					return captureWorkerLaunchCandidate(func() (workerLaunchObservation, bool, error) {
@@ -90,8 +80,8 @@ func TestEarlyWorkerIntakePhaseAndWholePairPrecedeRuntimeLoader(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			prefix := []string{"claim", "decode", "phase", "whole-pair"}
-			if !reflect.DeepEqual(order[:4], prefix) || order[len(order)-1] != "loader" {
+			prefix := []string{"claim", "decode", "whole-pair"}
+			if !reflect.DeepEqual(order[:len(prefix)], prefix) || order[len(order)-1] != "loader" {
 				t.Fatal(order)
 			}
 			if optional == "owned-error" && launch.closes != 1 {
@@ -107,8 +97,8 @@ func TestEarlyWorkerIntakePhaseAndWholePairPrecedeRuntimeLoader(t *testing.T) {
 			if optional == "owned-error" || optional == "retained" {
 				want = 1
 			}
-			if mandatory.closes != 1 || phase.closes != 1 || launch.closes != want {
-				t.Fatal("owned lifetime changed", mandatory.closes, phase.closes, launch.closes)
+			if mandatory.closes != 1 || launch.closes != want {
+				t.Fatal("owned lifetime changed", mandatory.closes, launch.closes)
 			}
 			if _, err := state.TakeCheckpoint(); err == nil {
 				t.Fatal("closed intake supplied checkpoint")
@@ -122,7 +112,6 @@ func TestEarlyWorkerIntakeMandatoryAndRuntimeFailuresKeepOriginalError(t *testin
 			var order []string
 			boom := errors.New("original " + stage + " error")
 			mandatory := &workerIntakeOrderFixture{order: &order}
-			phase := &workerPhaseOrderFixture{order: &order}
 			launch := &workerLaunchOrderFixture{order: &order}
 			if stage == "decode" {
 				mandatory.decodeErr = boom
@@ -138,7 +127,6 @@ func TestEarlyWorkerIntakeMandatoryAndRuntimeFailuresKeepOriginalError(t *testin
 					}
 					return mandatory, true, nil
 				},
-				phase: func(controller.WorkerInput) earlyWorkerPhase { order = append(order, "phase"); return phase },
 				launch: func(controller.WorkerInput, string) *workerLaunchCandidate {
 					order = append(order, "whole-pair")
 					return captureWorkerLaunchCandidate(func() (workerLaunchObservation, bool, error) { return launch, true, nil })
@@ -156,11 +144,11 @@ func TestEarlyWorkerIntakeMandatoryAndRuntimeFailuresKeepOriginalError(t *testin
 				t.Fatal(order)
 			}
 			if stage == "loader" {
-				if phase.closes != 1 || launch.closes != 1 {
+				if launch.closes != 1 {
 					t.Fatal("loader failure lost owned observations", order)
 				}
 			} else {
-				if phase.closes != 0 || launch.closes != 0 {
+				if launch.closes != 0 {
 					t.Fatal("early failure touched later handles", order)
 				}
 			}

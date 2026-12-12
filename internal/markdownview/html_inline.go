@@ -142,7 +142,7 @@ func stripTags(line string) tagStrip {
 }
 
 // scanTags finds the tag tokens of line outside code spans, escapes and
-// autolinks, as InlineMarkdownMap reads those.
+// autolinks, as inlineMarkdownMap reads those.
 func scanTags(line string) []tagToken {
 	var tokens []tagToken
 	noCommentEnd := false

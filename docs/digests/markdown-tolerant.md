@@ -2,6 +2,7 @@
 
 Verification: `e1f574bdf359d6c3f63c6bb573a7f3088bd8e294`. Quote blocks
 re-read at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
+Updated source anchors checked at `eb2f9469` and accompanying changes.
 
 [FACT] Beside an open fence, the parser carries an open comment block, an open
 indented code block and a list context. An open block owns its lines before
@@ -67,7 +68,7 @@ paragraphs, blocks inside a list item beyond the existing
 display, reference links and entities. [1](#source-1)
 
 [FACT] When an inline link opener finds no `]` followed by `(` in its suffix,
-`InlineMarkdownMap` skips that search for subsequent openers on the same line.
+`inlineMarkdownMap` skips that search for subsequent openers on the same line.
 `scanTags` similarly stops looking for `-->` after a miss. Each search still uses
 the nearest delimiter when one exists. Verified at `5b64129` and accompanying
 changes. [2](#source-2) [4](#source-4)
@@ -81,7 +82,7 @@ source line, including Prepend and spacing-mark cases). [6](#source-6)
 ## Sources
 
 1. <a id="source-1"></a> [body.go](../../internal/markdownview/body.go#L201) — `parseLines`, `withoutClosingHashes`, `thematicBreak`, `setextUnderline`, `quoteMarkers`, `tolerantListItem`, `indentedCodeLine`, `fenceIndentOK`, `commentBlockEnd`, `commentLine`, `splitAtBreaks`.
-2. <a id="source-2"></a> [inline.go](../../internal/markdownview/inline.go#L38) — `InlineMarkdownMap`: escapes (`#`, `<` added).
+2. <a id="source-2"></a> [inline.go](../../internal/markdownview/inline.go#L36) — `inlineMarkdownMap`: escapes (`#`, `<` added).
 3. <a id="source-3"></a> [blocks.go](../../internal/markdownview/blocks.go#L1) — `indentCols`, `listMarker`, `listContext`.
 4. <a id="source-4"></a> [html_inline.go](../../internal/markdownview/html_inline.go#L1) — `stripTags`, `scanTags`, `tagAt`, `styleTags`.
 5. <a id="source-5"></a> [Table cells](../../internal/markdownview/body.go#L1480) — `tableLines`, `tableCell`, `segments`, `cellBreaks`, `fitTableColumns`; table_compact.go `rowClipped`, `compactRecord`; table_fallback.go `labelledTable`; `TestTableCellLineBreakInLinkLabel`, verified at `61397bf` and accompanying changes.

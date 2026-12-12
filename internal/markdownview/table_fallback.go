@@ -167,12 +167,6 @@ func labelledTable(wm ansi.Method, lines []DisplayLine, first, width, rowsLeft i
 	return out
 }
 
-// FitTable retains the existing rows-only seam for callers that do not need a reason.
-func FitTable(wm ansi.Method, lines []DisplayLine, first, width, rowsLeft int, theme spaceview.Theme) [][]BodyRow {
-	rows, _ := FitTableLayout(wm, lines, first, width, rowsLeft, theme)
-	return rows
-}
-
 // fitTableInView prefers the available width, but a wider allocation must not
 // replace a table that fits at a tighter width with labelled records. Padding
 // and rules count against the same source-sized budget at every attempt.

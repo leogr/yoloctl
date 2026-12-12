@@ -286,7 +286,7 @@ func TestHostDiagnosticsLogRotatesWithinItsBound(t *testing.T) {
 		go func() {
 			var err error
 			for range 10 {
-				if e := LogDiagnostics("writer "+string(rune('a'+w)), record); e != nil && err == nil {
+				if e := LogSpaceDiagnostics("", "writer "+string(rune('a'+w)), record); e != nil && err == nil {
 					err = e
 				}
 			}
@@ -440,7 +440,7 @@ func TestHostDiagnosticsRetryOnlySpuriousENOENT(t *testing.T) {
 				}
 				return saved(dir, name)
 			}
-			err := LogDiagnostics(tc.name, []byte("record "+tc.name))
+			err := LogSpaceDiagnostics("", tc.name, []byte("record "+tc.name))
 			if calls != tc.calls || (err == nil) != tc.ok {
 				t.Fatalf("calls %d err %v", calls, err)
 			}
@@ -470,13 +470,13 @@ func TestHostDiagnosticsLogsDirectoryRequiresOwnerAndPrivateMode(t *testing.T) {
 	if err := os.Chmod(filepath.Dir(path), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := LogDiagnostics("mode", []byte("x")); err == nil || !strings.Contains(err.Error(), "mode 0700") {
+	if err := LogSpaceDiagnostics("", "mode", []byte("x")); err == nil || !strings.Contains(err.Error(), "mode 0700") {
 		t.Fatalf("group-readable logs directory accepted: %v", err)
 	}
 	if err := os.Chmod(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := LogDiagnostics("mode", []byte("x")); err != nil {
+	if err := LogSpaceDiagnostics("", "mode", []byte("x")); err != nil {
 		t.Fatal(err)
 	}
 }

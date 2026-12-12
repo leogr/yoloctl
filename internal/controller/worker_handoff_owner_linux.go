@@ -251,8 +251,8 @@ func (h *nativeWorkerHandoffOwner) Prepare(work WorkerInput, files workerHandoff
 		if work.Request.View {
 			viewFD = 5
 		}
-		request := vmanchor.WorkerHandoffRequest{ExecutionID: work.Request.ID, Method: work.Request.Method, AssociationDigest: digest, InputDigest: inputDigest, ViewFD: viewFD, PhaseFD: work.NativePhaseFD, NamespaceFD: work.PIDNamespaceFD, BootstrapFD: work.PIDNamespaceBootstrapFD}
-		transfer, err := h.source.PrepareWorkerHandoff(request, vmanchor.WorkerHandoffFiles{Payload: files.Payload, Checkpoint: files.Checkpoint, View: files.View, Phase: files.Phase})
+		request := vmanchor.WorkerHandoffRequest{ExecutionID: work.Request.ID, Method: work.Request.Method, AssociationDigest: digest, InputDigest: inputDigest, ViewFD: viewFD, NamespaceFD: work.PIDNamespaceFD, BootstrapFD: work.PIDNamespaceBootstrapFD}
+		transfer, err := h.source.PrepareWorkerHandoff(request, vmanchor.WorkerHandoffFiles{Payload: files.Payload, Checkpoint: files.Checkpoint, View: files.View})
 		if err != nil {
 			return err
 		}

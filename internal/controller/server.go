@@ -23,7 +23,6 @@ type Size struct{ Cols, Rows uint16 }
 
 type Streams struct {
 	ExecPayload    func(Frame) error
-	NativePhase    *WorkerObservation // optional diagnostic custody
 	WorkerHandoff  workerHandoffOwner // SAME original execution owner
 	PIDAnchor      WorkerPIDAnchor
 	PIDAnchorCheck func(context.Context, string) error
@@ -72,8 +71,6 @@ type Server struct {
 	// setup lock. The callback runs before the checked target is released.
 	ExecTarget           func(context.Context, Principal, string, string, func(ExecTarget) error) error
 	ExecSpoolDir         string
-	NativePhases         *NativePhaseStore
-	VMIncarnation        string
 	operatorPublications operatorPublicationClaims
 	// Set only from actual launch admission BEFORE workers are exposed, never
 	// a process-view constructor. Immutable for this controller lifetime.
@@ -413,9 +410,6 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 	_ = conn.SetDeadline(time.Time{})
 	// Control methods cannot execute arbitrary workers.
 	switch req.Method {
-	case "control.native-trace":
-		s.serveNativePhase(conn, wire, principal, req)
-		return
 	case "control.ping":
 		if !principal.Admin() {
 			fail(errors.New("box operator cannot query controller administration"))
@@ -1071,15 +1065,14 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 			pidAnchorCheck = func(context.Context, string) error { return errors.New("original worker handoff unavailable") }
 		}
 	}
-	phase := s.reserveNativePhase(principal, req, receipt, operation)
 	// Only a cancellation that preceded the worker's exit interrupts its known
 	// result. A client that leaves while the finished output is still being
 	// delivered cancels the connection afterwards and changes nothing.
 	workerExited, cancelledBeforeExit := false, false
 	status, runErr := s.Execute(execCtx, principal, req, Streams{
-		NativePhase: phase, WorkerHandoff: workerHandoff,
-		ExecPayload: execPayload,
-		In:          input, Out: clientSink{frameWriter{wire, "stdout"}, output}, Err: clientSink{frameWriter{wire, "stderr"}, output},
+		WorkerHandoff: workerHandoff,
+		ExecPayload:   execPayload,
+		In:            input, Out: clientSink{frameWriter{wire, "stdout"}, output}, Err: clientSink{frameWriter{wire, "stderr"}, output},
 		Log:    frameLog{clientSink{frameWriter{wire, "log"}, output}},
 		Resize: sizes, Signals: signals, Release: setupDone, View: viewWorker,
 		BeginEffects: beginEffects, RecordEvidence: evidence, RecordLifecycle: recordLifecycle, Image: imageCall, Advisory: advisoryCall, NativeNonce: nativeNonceCall, OperatorRetire: operatorRetire,
@@ -1113,16 +1106,6 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 	if runErr != nil && status == 0 {
 		status = 2
 	}
-	if phase != nil {
-		s.mu.Lock()
-		var scope *Scope
-		if receipt != nil {
-			scope = cloneScope(receipt.Scope)
-		}
-		s.mu.Unlock()
-		phase.Result(status, nativePhaseResult(runErr, status), scope)
-	}
-
 	if receipt != nil {
 		detached, signal := owner.outcome()
 		s.mu.Lock()

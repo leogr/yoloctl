@@ -1,6 +1,6 @@
 # Native chat Quote
 
-Verification: `3bae6dd1d6ffa1356f7678850584fe6d9cf0fac8` and accompanying changes.
+Verification: `3bae6dd1d6ffa1356f7678850584fe6d9cf0fac8` and accompanying changes. Updated source anchors checked at `eb2f9469` and accompanying changes.
 Quote blocks re-read at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
 
 [FACT] Only the chat view's own drag highlight can be quoted: the view
@@ -97,7 +97,7 @@ They use fake callbacks, not a live room. [7](#source-7) [8](#source-8) [9](#sou
 3. <a id="source-3"></a> [Keys and actions](../../internal/chatui/model.go#L1367-L2106) — `quoteKey`, `messageActions`, `runAction` (`quote`); `clickHit` in mouse.go.
 4. <a id="source-4"></a> [Mouse mode](../../internal/chatui/view.go#L469) — all-motion reporting; `selectionTarget` (internal/tui/selection.go L58-L69) selects locally only when a live tab tracks no mouse.
 5. <a id="source-5"></a> [Help](../../internal/chatui/overlay.go#L114-L132) — Messages and Selecting text rows.
-6. <a id="source-6"></a> [Shared line builders](../../internal/markdownview/body.go#L201) — `parseLines`, `tableLines`, `TableCells`; shared inline.go owns `InlineMarkdownMap`, quote.go owns `SourceMap`, `TableText` and fences, selection.go owns `SourceSelection.Exact`; chat selection.go retains `selectedParts`.
+6. <a id="source-6"></a> [Shared line builders](../../internal/markdownview/body.go#L201) — `parseLines`, `tableLines`, `TableCells`; shared inline.go owns `inlineMarkdownMap`, quote.go owns `SourceMap`, `TableText` and fences, selection.go owns `SourceSelection.Exact`; chat selection.go retains `selectedParts`.
 7. <a id="source-7"></a> [Quote regressions](../../internal/chatui/quote_test.go#L1-L437) — nine tests, `TestQuoteInsertsTheSourceAndReplies` through `TestQuoteEveryHighlightIsExactOrRefused`; `TestTableSpacersCopyNothing` in table_spacing_test.go (L156-L223).
 8. <a id="source-8"></a> [Table Quote regressions](../../internal/chatui/quote_table_test.go#L1-L392) — eight table tests; markdown_improvements_test.go covers list drag/Quote, autolink and rule Quote.
 9. <a id="source-9"></a> [Enter regressions](../../internal/chatui/quote_enter_test.go#L1-L166) — five Enter tests; `escape` (model.go L1676) and `mouseUp` (mouse.go L325) reset the action.

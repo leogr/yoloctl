@@ -1,6 +1,6 @@
 # Markdown file and browser navigation
 
-Verification: `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes; follow link relayout re-read at `ff82fb098295a0c75de64d0e778ecc6b6b239afa` and accompanying changes; pictures on `9f7b734e0dce17d8902111bed1cb659e47c0305d`.
+Verification: `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes; follow link relayout re-read at `ff82fb098295a0c75de64d0e778ecc6b6b239afa` and accompanying changes; pictures on `9f7b734e0dce17d8902111bed1cb659e47c0305d`. Updated source anchors checked at `eb2f9469` and accompanying changes.
 
 [FACT] Native chat and follow classify only explicit Markdown file destinations.
 Chat pins the selected space's controller-owned default workdir as base/root.
@@ -69,7 +69,7 @@ is trimmed from the intent without moving the scan boundary. [10](#source-10)
 2. <a id="source-2"></a> [CLI binding](../../cmd/yoloctl/file_navigation.go#L22) — fileNavigation; follow.go newFollowCmd and chat_view.go runChatView/configureChatBrowser.
 3. <a id="source-3"></a> [Linked readers](../../internal/followview/navigation.go#L17) — openBounded, HostProbe, VMReader.Probe; source.go HostReader.Read/VMReader.call and guest.go `guestOpen`/`guestProbe`.
 4. <a id="source-4"></a> [Follow actions](../../internal/followview/links.go#L119) — activateLink, browserKey, browserView; model.go work/Update/mouse/View.
-5. <a id="source-5"></a> [Pure link mapping](../../internal/markdownview/inline.go#L38) — InlineMarkdownMap; document.go ParseOptions.Links and body.go parseLines/tableLines; the adapter is described in source 8.
+5. <a id="source-5"></a> [Pure link mapping](../../internal/markdownview/inline.go#L36) — `inlineMarkdownMap`; document.go ParseOptions.Links and body.go parseLines/tableLines; the adapter is described in source 8.
 6. <a id="source-6"></a> [Chat admission](../../internal/chatui/file_links.go#L60) — linkPolicy, settleFileLinks, receiveFileLinks, checkedFile; quote.go quoteSource/rendered and mouse.go mouseUp.
 7. <a id="source-7"></a> [Typed parent routing](../../internal/tui/tab_requests.go#L113) — handleFollowRequest, pinFollowSource, navigationForSource; termio/tabrequest.go strict request decoding and follow context/target validation.
 

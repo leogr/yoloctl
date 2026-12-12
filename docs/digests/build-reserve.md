@@ -1,6 +1,7 @@
 # Configurable image-build admission reserve
 
 Verification: `1ea4713a87d08ef6ef50528cde2aff060bcde72b` and accompanying changes; reread cited code when changing behavior. Preflight and reclamation waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes.
+Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
 
 [FACT] Build/pull preflight's final free-space test requires
 `min(Disk.TargetFree(), cap)`, with `TargetFree = total/5`. The default cap is
@@ -57,7 +58,7 @@ are source controls, not live VM or macOS validation. [11](#source-11)
 5. <a id="source-5"></a> [native.go](../../internal/spaceconfig/native.go#L1) — load/save; `Settings` split/compose in `bootstrap.go`.
 6. <a id="source-6"></a> [space_storage_set.go](../../cmd/yoloctl/space_storage_set.go#L1) — host CLI and native mutation handler.
 7. <a id="source-7"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L143) — host-only gated registration and
-   [dispatch](../../cmd/yoloctl/controller_internal.go#L882-L884).
+   [dispatch](../../cmd/yoloctl/controller_internal.go#L864-L872).
 8. <a id="source-8"></a> [build_reserve.go](../../cmd/yoloctl/build_reserve.go#L1) — observation, formatting and fallback.
 9. <a id="source-9"></a> [storage_warning.go](../../cmd/yoloctl/storage_warning.go#L1) — effective threshold and preserved filtering.
 10. <a id="source-10"></a> [space_storage.go](../../cmd/yoloctl/space_storage.go#L151-L174) — optional reserve source (L160-L170), JSON (L91) and human output (L550).

@@ -1,6 +1,7 @@
 # VM image-preparation reserve notices
 
 Verification: `1ea4713a87d08ef6ef50528cde2aff060bcde72b` and accompanying changes.
+Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
 
 [FACT] Human `box create`, `box recreate`, `box start` and `box list` requests
 observe the VM root filesystem once after worker authorization, before image
@@ -33,7 +34,7 @@ events are unchanged. There is no new margin, quota or cleanup ownership.
 2. <a id="source-2"></a> [policy.go](../../internal/storagegc/policy.go#L19) — root statfs, `Low` and `TargetFree`.
 3. <a id="source-3"></a> [controller_internal.go](../../cmd/yoloctl/controller_internal.go#L618-L624) — warning after authorization, outside warming retries.
 4. <a id="source-4"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L185-L200) — successful host start observation.
-5. <a id="source-5"></a> [server.go](../../internal/controller/server.go#L416-L442) — admin ping and opt-in result.
+5. <a id="source-5"></a> [server.go](../../internal/controller/server.go#L413-L440) — admin ping and opt-in result.
 6. <a id="source-6"></a> [controller_views.go](../../cmd/yoloctl/controller_views.go#L81-L97) — human all-space list, JSON suppression and one notice.
 7. <a id="source-7"></a> [storage_warning_test.go](../../cmd/yoloctl/storage_warning_test.go#L1) — threshold, unknown read, JSON and optional host read controls.
 8. <a id="source-8"></a> [Ping controls](../../internal/controller/storage_warning_test.go#L1) — ordinary output, operator refusal and maintenance.

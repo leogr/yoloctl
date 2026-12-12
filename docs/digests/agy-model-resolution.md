@@ -1,6 +1,7 @@
 # Antigravity model resolution
 
 Verification: `e83087689b8d40d5282e829b9169fd09197c3e41` and accompanying changes.
+Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
 
 [FACT] Composed-image preparation records the installed agy version for the
 exact OCI image and platform. Container allocation publishes that version for
@@ -46,7 +47,7 @@ stopped container must start before that update. [9](#source-9) [10](#source-10)
 4. <a id="source-4"></a> [No-op version check](../../cmd/yoloctl/autoupdate.go#L82-L93) — reuse observed installed metadata.
 5. <a id="source-5"></a> [Native selection state](../../internal/modelcatalog/agy_state.go#L41-L168) — restore, select, publish and retire a space account.
 6. <a id="source-6"></a> [Independent capture](../../cmd/yoloctl/controller_agy_capture.go#L24-L112) — exact run, confined listing and publication.
-7. <a id="source-7"></a> [Checkpoint dispatch](../../internal/controller/server.go#L901-L937).
+7. <a id="source-7"></a> [Checkpoint dispatch](../../internal/controller/server.go#L895-L931).
 8. <a id="source-8"></a> [Catalog and seed](../../internal/modelcatalog/agy.go#L23-L110) — model listing normalization, family selection and literal effort.
 9. <a id="source-9"></a> [Launch selection](../../cmd/yoloctl/session_model.go#L19-L70).
 10. <a id="source-10"></a> [Inspect selection](../../cmd/yoloctl/agentbox_inspect.go#L145-L172) — source, version and refresh remedy.

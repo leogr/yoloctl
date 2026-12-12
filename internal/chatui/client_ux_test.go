@@ -8,7 +8,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
 // view is the pane's text; a chip's non-breaking spaces read as spaces.
@@ -303,7 +302,7 @@ func TestInlineMarkdownStylesWithoutChangingTheOriginal(t *testing.T) {
 		{"`unclosed and **open", "`unclosed and **open"},
 		{`escaped \*stars\*`, "escaped *stars*"},
 	} {
-		got, _ := inlineMarkdown(tc.in, spaceview.Style{FG: theme.Text}, theme)
+		got := parseMarkdownLine(tc.in, theme).Text
 		if got != tc.want {
 			t.Errorf("%q rendered %q, want %q", tc.in, got, tc.want)
 		}

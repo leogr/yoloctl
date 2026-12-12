@@ -1,6 +1,7 @@
 # Managed attachment frontends and private transport
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; standalone detach keys re-verified on `3f34df63ba6a0965fd1fcba9e13f515021c89e23` plus the tmux-style detach change; re-read cited sources when changing behavior.
+Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
 
 [FACT] Interactive managed attachment defaults to the shared TUI renderer.
 Inside yoloctl it occupies a tab; standalone attachment uses the same model,
@@ -123,7 +124,7 @@ holder view are unaffected. [24](#source-24)
 7. <a id="source-7"></a> [protocol.go](../../internal/session/protocol.go#L40-L88) — session version, frame bounds and status.
 8. <a id="source-8"></a> [channel.go](../../internal/termio/channel.go#L15-L54) — private pollable socket pair and inherited descriptor validation.
 9. <a id="source-9"></a> [server.go](../../internal/controller/server.go#L401) — separate view queues, worker streams and receipt completion; client counterpart in `client.go`.
-10. <a id="source-10"></a> [worker.go](../../internal/controller/worker.go#L24) — private worker descriptor and bounded output drain; request validation in `protocol.go`.
+10. <a id="source-10"></a> [Worker view descriptor](../../internal/controller/worker.go#L100-L110) — `runWorker` creates the private socket pair and passes the child descriptor to the worker. View relay runs at L237–L248 and view wait and output drain at L405–L435. Request validation is in `protocol.go`.
 11. <a id="source-11"></a> [managed.go](../../internal/tui/term/managed.go#L63) — private attachment and replica publication; PTY ownership in `session.go` and `emulator.go`.
 12. <a id="source-12"></a> [view_test.go](../../internal/controller/view_test.go#L17) — real RPC/worker/PTY stream, status and cancellation tests.
 13. <a id="source-13"></a> [managed_process_test.go](../../internal/tui/term/managed_process_test.go#L23) — inherited-channel fixture, `TestManagedExitFitsLocalViewport`, PTY forgery and typeahead; state contracts in `managed_test.go`.

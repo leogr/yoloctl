@@ -32,7 +32,7 @@ func consumeEarlyWorkerLaunchWith(work controller.WorkerInput, inputDigest strin
 	request := vmanchor.WorkerHandoffRequest{
 		ExecutionID: work.Request.ID, Method: work.Request.Method,
 		AssociationDigest: work.WorkerAssociationDigest, InputDigest: inputDigest,
-		ViewFD: viewFD, PhaseFD: work.NativePhaseFD,
+		ViewFD:      viewFD,
 		NamespaceFD: work.PIDNamespaceFD, BootstrapFD: work.PIDNamespaceBootstrapFD,
 	}
 	// Actual frozen vmanchor API owns all raw pair eligibility, retained

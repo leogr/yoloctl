@@ -80,7 +80,7 @@ func projectWorkerAssociationV1(controller WorkerControllerAssociation, receipt 
 // hashed separately AFTER all private indices/association fields are assigned.
 // InputDigest is NEVER added to WorkerInput or recursively hashed into itself.
 
-type workerHandoffFiles struct{ Payload, Checkpoint, View, Phase *os.File }
+type workerHandoffFiles struct{ Payload, Checkpoint, View *os.File }
 type workerPreparedHandoff interface {
 	Input() WorkerInput
 	CanonicalInput() []byte

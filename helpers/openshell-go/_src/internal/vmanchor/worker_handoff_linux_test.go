@@ -39,15 +39,11 @@ func workerFixtureDigest(raw []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func workerFixtureRequest(view, phase bool) WorkerHandoffRequest {
+func workerFixtureRequest(view bool) WorkerHandoffRequest {
 	r := WorkerHandoffRequest{ExecutionID: "original-execution", Method: "box.destroy", AssociationDigest: workerFixtureDigest([]byte("original-owner/receipt/storage/scope")), InputDigest: workerFixtureDigest([]byte(`{}`))}
 	next := 5
 	if view {
 		r.ViewFD = next
-		next++
-	}
-	if phase {
-		r.PhaseFD = next
 		next++
 	}
 	r.NamespaceFD, r.BootstrapFD = next, next+1
@@ -56,26 +52,17 @@ func workerFixtureRequest(view, phase bool) WorkerHandoffRequest {
 
 func TestWorkerHandoffRequestSlotsAndClosedFrame(t *testing.T) {
 	for _, view := range []bool{false, true} {
-		for _, phase := range []bool{false, true} {
-			r := workerFixtureRequest(view, phase)
-			if err := r.validate(); err != nil {
-				t.Fatal(err)
-			}
-			bad := r
-			bad.BootstrapFD = bad.NamespaceFD
-			if err := bad.validate(); err == nil {
-				t.Fatal("duplicate slots accepted")
-			}
-			if phase {
-				bad = r
-				bad.PhaseFD = bad.NamespaceFD
-				if err := bad.validate(); err == nil {
-					t.Fatal("namespace before phase accepted")
-				}
-			}
+		r := workerFixtureRequest(view)
+		if err := r.validate(); err != nil {
+			t.Fatal(err)
+		}
+		bad := r
+		bad.BootstrapFD = bad.NamespaceFD
+		if err := bad.validate(); err == nil {
+			t.Fatal("duplicate slots accepted")
 		}
 	}
-	frame := workerHandoffFrame{Version: 1, Transfer: strings.Repeat("a", 32), ControllerLaunch: strings.Repeat("b", 32), Boot: "original", Request: workerFixtureRequest(false, false)}
+	frame := workerHandoffFrame{Version: 1, Transfer: strings.Repeat("a", 32), ControllerLaunch: strings.Repeat("b", 32), Boot: "original", Request: workerFixtureRequest(false)}
 	raw, err := json.Marshal(frame)
 	if err != nil {
 		t.Fatal(err)
@@ -98,12 +85,12 @@ func TestWorkerHandoffRequestSlotsAndClosedFrame(t *testing.T) {
 }
 
 func TestWorkerHandoffUnavailableInputUntouched(t *testing.T) {
-	r := workerFixtureRequest(false, false)
+	r := workerFixtureRequest(false)
 	r.InputDigest = workerFixtureDigest([]byte(`{"original":true}`))
 	if w, claimed, err := ConsumeWorkerHandoff(r, []byte(`{}`)); w != nil || claimed || err == nil {
 		t.Fatal("wrong input digest claimed handles")
 	}
-	r = workerFixtureRequest(false, false)
+	r = workerFixtureRequest(false)
 	if w, claimed, err := ConsumeWorkerHandoff(r, []byte(`{}`)); w != nil || claimed || err == nil {
 		t.Fatal("unrelated absent pair claimed")
 	}
@@ -127,7 +114,7 @@ func TestWorkerHandoffUnavailableInputUntouched(t *testing.T) {
 // private test-parent launch receiver. They are project continuity mechanics,
 // NOT original PID1/VM provenance, receipt admission or actual RunWorker tests.
 func TestWorkerHandoffOriginalChild(t *testing.T) {
-	for _, mode := range []string{"plain", "view", "phase", "view-phase", "association", "input", "indices", "payload", "checkpoint", "creator", "sender", "stale-child", "closed-source"} {
+	for _, mode := range []string{"plain", "view", "association", "input", "indices", "payload", "checkpoint", "creator", "sender", "stale-child", "closed-source"} {
 		t.Run(mode, func(t *testing.T) {
 			s := fixtureSource(t)
 			tr, err := s.PrepareLaunch()
@@ -200,9 +187,8 @@ func TestWorkerHandoffControllerChild(t *testing.T) {
 		os.Exit(42)
 	}
 	defer func() { _ = checkpointParent.Close(); _ = checkpoint.Close() }()
-	view := mode == "view" || mode == "view-phase" || workerCheckpointFixtureMode(mode)
-	phase := mode == "phase" || mode == "view-phase"
-	request := workerFixtureRequest(view, phase)
+	view := mode == "view" || workerCheckpointFixtureMode(mode)
+	request := workerFixtureRequest(view)
 	files := WorkerHandoffFiles{Payload: payload, Checkpoint: checkpoint}
 	extra := []*os.File{payload, checkpoint}
 	var checkpointControl, checkpointControlChild *os.File
@@ -217,15 +203,6 @@ func TestWorkerHandoffControllerChild(t *testing.T) {
 		if workerCheckpointFixtureMode(mode) {
 			checkpointControl, checkpointControlChild = left, right
 		}
-	}
-	if phase {
-		left, right, err := os.Pipe()
-		if err != nil {
-			os.Exit(44)
-		}
-		defer func() { _ = left.Close(); _ = right.Close() }()
-		files.Phase = right
-		extra = append(extra, right)
 	}
 	// InputDigest is separately derived over canonical input, never self-hashed.
 	wireRequest := request
@@ -366,7 +343,7 @@ func TestWorkerHandoffControllerChild(t *testing.T) {
 		_ = cmd.Wait()
 		os.Exit(52)
 	}
-	if mode == "plain" || mode == "view" || mode == "phase" || mode == "view-phase" {
+	if mode == "plain" || mode == "view" {
 		if ready[0] != 1 || tr.Check() != nil {
 			os.Exit(53)
 		}
@@ -447,7 +424,7 @@ func TestWorkerHandoffWorkerChild(t *testing.T) {
 		os.Exit(0)
 	}
 	ready := byte(1)
-	good := input.Mode == "plain" || input.Mode == "view" || input.Mode == "phase" || input.Mode == "view-phase"
+	good := input.Mode == "plain" || input.Mode == "view"
 	if good {
 		if err != nil || !claimed || w == nil || w.Check() != nil {
 			os.Exit(63)
@@ -505,7 +482,7 @@ func TestWorkerHandoffWorkerChild(t *testing.T) {
 
 func TestWorkerHandoffClosedSourceAndTransfer(t *testing.T) {
 	var a *LaunchAnchor
-	r := workerFixtureRequest(false, false)
+	r := workerFixtureRequest(false)
 	if tr, e := a.PrepareWorkerHandoff(r, WorkerHandoffFiles{}); tr != nil || e == nil {
 		t.Fatal("unavailable anchor minted transfer")
 	}

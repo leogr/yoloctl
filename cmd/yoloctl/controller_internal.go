@@ -622,17 +622,6 @@ func runControllerWorker(ctx context.Context) error {
 		return err
 	}
 	warnControllerDisk(work.Request)
-	// Reuse the phase writer ALREADY raw-claimed before LoadRuntime. Exact
-	// collector/final-flush behavior is the accepted ae33 replay, not a second claim.
-	if phaseWriter := early.phase; phaseWriter != nil {
-		collector := operator.NewNativePhaseCollector()
-		ctx = operator.WithNativePhaseCollector(ctx, collector)
-		defer func() {
-			if raw, phaseErr := collector.MarshalFinal(); phaseErr == nil {
-				phaseWriter.Flush(raw)
-			}
-		}()
-	}
 	// Retain optional opaque observation through Finish/actual worker return.
 	// No SDK accessor or Server.PIDAnchor assignment is installed by this value.
 	ctx = context.WithValue(ctx, workerLaunchCandidateKey{}, early.launch)
