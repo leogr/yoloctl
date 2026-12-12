@@ -622,6 +622,20 @@ func TestSetupOwnerLateDetachKeepsDetachedHandoff(t *testing.T) {
 // After handoff the first signal reaches the attached worker, as before.
 func TestOwnedAttachForwardsSignalAfterHandoff(t *testing.T) {
 	h := newOwnedHarness(t, Principal{})
+	// The sandbox can deliver a single group signal more than once.
+	var forwarded atomic.Int32
+	h.s.Execute = func(ctx context.Context, p Principal, req Request, streams Streams) (int, error) {
+		return runWorker(ctx, p, req, streams, func(pid int, sig syscall.Signal) error {
+			if sig == syscall.SIGHUP {
+				forwarded.Add(1)
+				if pid >= -1 {
+					t.Errorf("HUP target %d, want worker group", pid)
+					return syscall.EINVAL
+				}
+			}
+			return syscall.Kill(pid, sig)
+		})
+	}
 	req := h.request("owned", false)
 	wire, conn := h.rawOwnedClient(req)
 	defer func() { _ = conn.Close() }()
@@ -649,8 +663,17 @@ func TestOwnedAttachForwardsSignalAfterHandoff(t *testing.T) {
 		t.Fatalf("exit %+v", f)
 	}
 	h.wait(h.served, "the attachment to end")
-	if got := h.result(); got.Release != "attached" || len(got.Signals) != 1 || got.Signals[0] != syscall.SIGHUP.String() {
+	if n := forwarded.Load(); n != 1 {
+		t.Fatalf("group HUP calls %d, want 1", n)
+	}
+	got := h.result()
+	if got.Release != "attached" || len(got.Signals) == 0 {
 		t.Fatalf("worker result %+v", got)
+	}
+	for _, received := range got.Signals {
+		if received != syscall.SIGHUP.String() {
+			t.Fatalf("worker result %+v", got)
+		}
 	}
 	if r, err := h.s.Receipts.Read(req.ID); err != nil || r.State != "complete" || r.Status != 17 || r.ClientDetached || r.DetachSignal != "" || h.s.RecoveryRequired {
 		t.Fatal(r, h.s.RecoveryRequired, err)

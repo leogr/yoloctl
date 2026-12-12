@@ -1,6 +1,6 @@
 # Owned attach setup and client loss
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; late detach at `658ead276` and accompanying changes; re-read cited sources when changing behavior. Source symbols re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`. Native start inventory re-read at `44534e62` and accompanying changes. Lifecycle fact capture checked at `40e50190` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; late detach at `658ead276` and accompanying changes; re-read cited sources when changing behavior. Source symbols re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`. Native start inventory re-read at `44534e62` and accompanying changes. Lifecycle fact capture checked at `40e50190` and accompanying changes. Post-handoff signal regression re-read at `1da000dbbfe7e958ea3aa225c8be0c32d9244fd2` and accompanying changes.
 
 [FACT] `box.attach` (box attach/use, root attach, managed, passthrough and
 guarded chat attachments) is the only operation registered as `EffectGated`
@@ -88,6 +88,10 @@ both wrappers) prove that one SIGTERM, SIGINT or SIGHUP during owned setup exits
 the standalone `smoke-attach-interrupt` stage is the live gate.
 [9](#source-9) [10](#source-10) [11](#source-11) [12](#source-12)
 
+[FACT] The post-handoff regression requires one controller call to signal the
+worker group and one or more worker notifications, all SIGHUP.
+[26](#source-26) [27](#source-27)
+
 [FACT] When lifecycle fact capture is enabled on the controller, attach
 setup stages positively observed starts after role synchronization. The
 private setup checkpoint carries the facts alongside its ordinary result.
@@ -127,3 +131,5 @@ original view stays open. [25](#source-25)
 23. <a id="source-23"></a> [Attach publication fixtures](../../cmd/yoloctl/attach_effects_test.go#L141-L170) — failed and successful role synchronization.
 24. <a id="source-24"></a> [Private release fixture](../../internal/controller/lifecycle_events_test.go#L57) — child admission with a viewer still open.
 25. <a id="source-25"></a> [Independent private streams](../../internal/controller/trigger_route_linux.go#L50).
+26. <a id="source-26"></a> [Post-handoff signal regression](../../internal/controller/ownership_test.go#L623) — `TestOwnedAttachForwardsSignalAfterHandoff`.
+27. <a id="source-27"></a> [Group signal callback](../../internal/controller/worker.go#L60) — `RunWorker`, `runWorker` and `signalGroup`.

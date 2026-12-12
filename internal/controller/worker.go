@@ -54,6 +54,10 @@ type WorkerPIDAnchor interface {
 // Cobra flag state and process-local configuration isolated between requests.
 // The binary path and arguments are fixed by trusted infrastructure.
 func RunWorker(ctx context.Context, p Principal, req Request, streams Streams) (int, error) {
+	return runWorker(ctx, p, req, streams, syscall.Kill)
+}
+
+func runWorker(ctx context.Context, p Principal, req Request, streams Streams, kill func(int, syscall.Signal) error) (int, error) {
 	defer streams.NativePhase.Exited()
 	observation := streams.NativePhase
 	if observation != nil && !observation.matches(p, req) {
@@ -273,7 +277,7 @@ func RunWorker(ctx context.Context, p Principal, req Request, streams Streams) (
 	var stopOnce sync.Once
 	stopControls := func() { stopOnce.Do(func() { close(done) }); <-controlsDone }
 	defer stopControls()
-	signalGroup := func(sig syscall.Signal) { _ = syscall.Kill(-cmd.Process.Pid, sig) }
+	signalGroup := func(sig syscall.Signal) { _ = kill(-cmd.Process.Pid, sig) }
 	go func() {
 		select {
 		case <-workerCtx.Done():
