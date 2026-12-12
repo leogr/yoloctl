@@ -33,6 +33,10 @@ type sessionStartOptions struct {
 	// chatEnsureOwnsApply leaves exact server readiness and recording to
 	// the explicit chat ensure path that reconciles the desired ACL.
 	chatEnsureOwnsApply bool
+
+	// piResumeAttachToken receives the token of a Pi resume that reached
+	// socket readiness for this attach.
+	piResumeAttachToken *string
 }
 
 // Seams for tests; production reads the VM and the native disk.
@@ -338,6 +342,13 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 	if err != nil {
 		return err
 	}
+	var piBinding string
+	if agentprofile.BuiltinRecipeAdapter(cfg.Agent) == agentprofile.RecipeHolderExtension {
+		piBinding, err = preparePiRecipeBinding(ctx, c, cfg, token)
+		if err != nil {
+			return err
+		}
+	}
 	incarnation := ""
 	if current := spaceenv.Current(); current != nil {
 		incarnation = current.Generation
@@ -372,6 +383,14 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 	if kind == agentsession.KindResume {
 		resumeID = l.conversation()
 	}
+	piResume := resumeID != "" && agentprofile.BuiltinRecipeAdapter(cfg.Agent) == agentprofile.RecipeHolderExtension
+	if piBinding != "" || piResume {
+		flag := ""
+		if piResume {
+			flag = session.PiResumeValidatorFlag(token)
+		}
+		argv = piRecipeArgv(argv, piBinding, resumeID, flag)
+	}
 	argv = openCodeLaunchArgv(profile, cfg, len(env) > 0, resumeID, argv, unset...)
 	if len(env) > 0 {
 		argv = append(append([]string{"env"}, env...), argv...)
@@ -380,6 +399,13 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 		cliInfo(logging.Session, "no saved conversation found for %s; starting a new conversation %s", missing, rec.Assigned.ID)
 	}
 	startErr := start(argv, token, selection)
+	var early *startupExitError
+	if piResume && errors.As(startErr, &early) {
+		// The holder recorded this launch's exit but its PTY may already be gone.
+		if remedy := early.piResumeRefusal.Remedy(l.name, l.space); remedy != "" {
+			startErr = errors.Join(startErr, errors.New(remedy))
+		}
+	}
 	err = errors.Join(startErr, l.settle(ctx, c, generation, token, startErr))
 	if err == nil && rec.Launch.State == agentsession.StateLaunched && controller.LifecycleCaptureFrom(ctx).Record != nil {
 		mode := kind

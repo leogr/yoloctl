@@ -18,7 +18,11 @@ import (
 // stale decision. The inventory and inspected container are isolated fixtures.
 func sessionImageFixture(t *testing.T, actual string, inspectErr error) *identityFixture {
 	t.Helper()
-	cfg := claudeBox()
+	return sessionImageFixtureFor(t, claudeBox(), actual, inspectErr)
+}
+
+func sessionImageFixtureFor(t *testing.T, cfg *agentbox.Config, actual string, inspectErr error) *identityFixture {
+	t.Helper()
 	f := sessionViewFixture(t, cfg)
 	original := newBoxStateResolver
 	newBoxStateResolver = func() boxstate.Resolver {
@@ -34,6 +38,30 @@ func sessionImageFixture(t *testing.T, actual string, inspectErr error) *identit
 		return r
 	}
 	return f
+}
+
+func TestPiOldImageKeepsItsHolderAndRequiresConsentForFreshLaunch(t *testing.T) {
+	cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "pi", Account: "main"}
+	f := sessionImageFixtureFor(t, cfg, "local/recipe:old", nil)
+	old := ensureVMBinaryFn
+	t.Cleanup(func() { ensureVMBinaryFn = old })
+	ensureVMBinaryFn = func(context.Context, *container.Client) error {
+		t.Fatal("old image reached fresh session setup")
+		return nil
+	}
+	ctx, c := held(t.Context()), container.New(cfg.Space)
+	f.unit[cfg.Name] = true
+	if _, err := ensureAgentSession(ctx, c, cfg.Space, cfg.Name, io.Discard, true, nil, sessionStartOptions{}); err != nil {
+		t.Fatalf("the old holder should remain attachable: %v", err)
+	}
+	f.unit[cfg.Name] = false
+	_, err := ensureAgentSession(ctx, c, cfg.Space, cfg.Name, io.Discard, true, nil, sessionStartOptions{})
+	if err == nil || !strings.Contains(err.Error(), "yoloctl box recreate coder --space work --no-attach") || len(f.starts) != 0 {
+		t.Fatalf("fresh launch on the old image: %v, %d starts", err, len(f.starts))
+	}
+	if _, exists, err := agentsession.Load(cfg.Space, cfg.Name); err != nil || exists {
+		t.Fatalf("attach or refusal wrote a tracking record: %t, %v", exists, err)
+	}
 }
 
 func TestFreshSessionImageDriftRefusesBeforeLaunchOrRecordChange(t *testing.T) {

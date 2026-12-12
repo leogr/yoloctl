@@ -46,11 +46,11 @@ ${box.session}, ${box.workdir} and ${box.agent_version}.
 Operators run recipes in their current space, using the same controller checks
 as box use. The caller reads recipe names and --file paths locally.
 
-A box that is not running gets the command to start it. The built-in new-session
-recipe replaces a tracked runtime and interrupts its forwards. It may run commands in the box (box exec) with your authority,
-exactly as yoloctl box exec would, so a command can change the box's files;
-recipe check lists every command it can run. A command's output is never printed, only the outputs
-the recipe declares. The exit status is 0 only for outcome=ok.
+A box that is not running gets the command to start it. The built-in new-session recipe
+restarts the box for Claude, Codex, OpenCode and agy, interrupting its processes and forwards.
+Pi uses /new in the existing holder. Recipes can run box exec with your authority and change
+files in the box. Recipe check lists every command the recipe can run. Only declared outputs
+are printed. The exit status is 0 only for outcome=ok.
 
 Commands and screen waits follow --timeout (for the whole run) and Ctrl+C.
 With neither a terminal on standard input or error nor a caller deadline,
@@ -211,9 +211,9 @@ says so (outcome=unconfirmed) and never runs it again.`,
 func recipeSessionPrecheck(target controllerTarget, box, agent string, rt recipeRuntime, newSession bool) (recipe.Result, bool) {
 	if rt.BoxID == "" {
 		switch {
-		case newSession && (rt.Launch.Holder != "" || rt.UntrackedPiHolder):
+		case newSession && (rt.Launch.Holder != "" || rt.RunningPiHolder):
 			return recipe.MissingScreenDeclaration(box, target.Space, true), false
-		case rt.UntrackedPiHolder:
+		case rt.RunningPiHolder && rt.Launch.Holder == "":
 			return recipe.MissingScreenDeclaration(box, target.Space, false), false
 		}
 	}
@@ -290,8 +290,8 @@ type recipeRuntime struct {
 	Session boxstate.SessionState
 	Launch  recipeLaunch
 	BoxID   string
-	// UntrackedPiHolder records its running holder independently of the declaration ID.
-	UntrackedPiHolder bool
+	// RunningPiHolder records the running holder independently of the declaration ID.
+	RunningPiHolder bool
 }
 
 func readRecipeBox(ctx context.Context, target controllerTarget, box string, conversation bool) (controllerBoxView, error) {
@@ -349,7 +349,7 @@ func recipeBoxFields(ctx context.Context, target controllerTarget, box string) (
 		}
 	}
 	rt := recipeRuntime{State: v.State.Runtime, Detail: strings.Join(details, "; "), Session: v.State.Session.State,
-		Launch: recipeBoxLaunch(v), BoxID: v.Config.ID, UntrackedPiHolder: runningPiHolder(v.State, v.Config)}
+		Launch: recipeBoxLaunch(v), BoxID: v.Config.ID, RunningPiHolder: runningPiHolder(v.State, v.Config)}
 	return fields, rt, nil
 }
 
@@ -383,7 +383,8 @@ func readRecipeConversation(ctx context.Context, target controllerTarget, box st
 	if v.Config.ID != expected.BoxID || expected.Launch.Holder == "" || recipeBoxLaunch(v) != expected.Launch {
 		return recipe.ConversationEvidence{}, errors.New("the box or holder changed during the recipe")
 	}
-	if expected.Launch.Declaration != "" {
+	adapter := agentprofile.BuiltinRecipeAdapter(v.Config.Agent)
+	if adapter == agentprofile.RecipeHolderExtension {
 		if v.PiRecipe == nil {
 			return recipe.ConversationEvidence{}, errors.New("the running Pi holder has no conversation report; check its current session in box attach")
 		}
@@ -395,7 +396,6 @@ func readRecipeConversation(ctx context.Context, target controllerTarget, box st
 		return recipe.ConversationEvidence{}, errors.New("the agent's foreground conversation is unavailable")
 	}
 	evidence := recipe.ConversationEvidence{ReadAt: v.RecipeReadAt}
-	adapter := agentprofile.BuiltinRecipeAdapter(v.Config.Agent)
 	if adapter == agentprofile.RecipeRoutedRoot {
 		evidence.ID = c.Observed.OpenCodeRoot
 	} else if c.Current != nil && c.Current.Generation == expected.Launch.Generation {

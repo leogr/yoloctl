@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,7 +19,9 @@ import (
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/session"
 	"github.com/spf13/cobra"
 )
 
@@ -169,6 +173,184 @@ func TestLaunchCarriesTheGenerationOnlyWhenObservable(t *testing.T) {
 	want := "the container predates agent observation; it starts with the box's next yoloctl box recreate coder"
 	if rec.Observed.Health != string(observe.HealthUnsupported) || rec.Observed.Detail != want {
 		t.Fatalf("an old container names its recreate: %+v", rec.Observed)
+	}
+}
+
+func TestPiResumeRequiresItsPackagedValidator(t *testing.T) {
+	dir := t.TempDir()
+	program := filepath.Join(dir, "pi")
+	if err := os.WriteFile(program, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
+	flag := session.PiResumeValidatorFlag(startupToken)
+	extension := filepath.Join(dir, "observer.mjs")
+	launch := func(resumeID string) (string, error) {
+		argv := piRecipeArgv([]string{program, "--session", id}, "", resumeID, flag)
+		argv[slices.Index(argv, features.PiRecipeExtension)] = extension
+		out, err := exec.CommandContext(t.Context(), argv[0], argv[1:]...).CombinedOutput()
+		return string(out), err
+	}
+	if out, err := launch(id); err == nil || !strings.Contains(out, "missing or unreadable: --"+flag) || strings.Contains(out, "--session") {
+		t.Fatalf("missing validator launched managed resume: %q, %v", out, err)
+	}
+	if out, err := launch(""); err != nil || !strings.Contains(out, id) || strings.Contains(out, "--extension") {
+		t.Fatalf("missing optional observer blocked manual Pi: %q, %v", out, err)
+	}
+	if err := os.WriteFile(extension, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := launch(id); err != nil || !strings.Contains(out, "--"+flag+"\n--session\n"+id) || strings.Contains(out, "--help") {
+		t.Fatalf("managed resume did not require the validator at launch: %q, %v", out, err)
+	}
+	if out, err := launch(""); err != nil || !strings.Contains(out, "--extension") || strings.Contains(out, "--yoloctl-pi-resume") {
+		t.Fatalf("manual Pi required the optional observer: %q, %v", out, err)
+	}
+}
+
+func TestPiResumeStartupExitKeepsScopedRepair(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		code        int
+		refusal     session.PiResumeRefusal
+		wantCommand string
+	}{
+		{"validator", 1, session.PiResumeValidator, "yoloctl box recreate coder --space work"},
+		{"unverified", 1, session.PiResumeUnverified, "yoloctl box restart coder --space work --new-session"},
+		{"same status without diagnostic", 1, "", ""},
+		{"former status collision", 78, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := startupExitEngine(t, "", "")
+			f := newObserveFixture(t)
+			prepare := preparePiRecipeFn
+			t.Cleanup(func() { preparePiRecipeFn = prepare })
+			preparePiRecipeFn = func(string, int, int) error { return nil }
+			cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "pi", Account: "main"}
+			if _, err := f.planObserved(cfg, sessionStartOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			f.reports[1] = []observe.Observation{{Offset: 10, Event: "SessionStart", SessionID: "0f8fad5b-d9cb-469f-a165-70867728950e", Source: "startup", AgentTS: sessionNow()}}
+			f.exit(cfg.Name, 0)
+			f.noteExit(cfg)
+			l := f.begin(cfg)
+			defer l.Release()
+			if err := l.observeCurrentLaunch(t.Context(), cfg); err != nil {
+				t.Fatal(err)
+			}
+			kind, err := l.plan(sessionStartOptions{}, &f.notices)
+			if err != nil || kind != agentsession.KindResume {
+				t.Fatalf("planned %q, %v", kind, err)
+			}
+			err = l.launch(t.Context(), c, cfg, kind, func(argv []string, token string, _ *session.ModelSelection) error {
+				record := tombstoneRecord(strconv.Itoa(tc.code), token)
+				if tc.refusal != "" {
+					record += "pi_resume_refusal: " + string(tc.refusal) + "\n"
+				}
+				if err := os.WriteFile(os.Getenv("TOMBSTONE_FIXTURE"), []byte(record), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				f.tombstone[cfg.Name] = session.Tombstone{LaunchToken: token, ExitCode: tc.code, ExitedAt: sessionNow()}
+				return waitForAttachSocket(t.Context(), c, cfg.Name, token)
+			})
+			var out strings.Builder
+			t.Cleanup(bindCLITestLogger(t, &out))
+			result, handled := startupExitResult(err)
+			if !handled || classifyError(result) != tc.code || !strings.Contains(out.String(), "before the attach connected") {
+				t.Fatalf("untreated startup exit: %v, %v, %q", result, err, out.String())
+			}
+			if tc.wantCommand != "" {
+				if !strings.Contains(result.Error(), tc.wantCommand) {
+					t.Fatalf("startup exit lost the scoped remedy %q: %v", tc.wantCommand, result)
+				}
+			} else if strings.Contains(result.Error(), "yoloctl box ") {
+				t.Fatalf("unrelated exit got a remedy: %v", result)
+			}
+		})
+	}
+}
+
+func TestPiTrackedLaunchKeepsItsOwnSavedSessionAndHolderBinding(t *testing.T) {
+	f := newObserveFixture(t)
+	f.names = []string{"coder", "other"}
+	old := preparePiRecipeFn
+	t.Cleanup(func() { preparePiRecipeFn = old })
+	var bindings []string
+	preparePiRecipeFn = func(dir string, _, _ int) error {
+		bindings = append(bindings, dir)
+		return nil
+	}
+	first := &agentbox.Config{Name: "coder", Space: "work", Agent: "pi", Account: "main"}
+	second := *first
+	second.Name = "other"
+	for _, cfg := range []*agentbox.Config{first, &second} {
+		rec, err := f.planObserved(cfg, sessionStartOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		argv := f.starts[len(f.starts)-1]
+		if rec.Launch.Kind != agentsession.KindLearn || rec.Target() != "" || slices.Contains(argv, "--session") {
+			t.Fatalf("Pi must choose the initial ID: %+v %v", rec, argv)
+		}
+		dir, err := layout.AgentObserveDir(cfg.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bindings[len(bindings)-1] != dir {
+			t.Fatalf("prepared leaf %q, want %q", bindings[len(bindings)-1], dir)
+		}
+		binding := observe.PiRecipeBinding(rec.Launch.Token)
+		dirIndex := slices.Index(argv, "PI_CODING_AGENT_DIR=/home/sandbox/.pi/agent")
+		bindingIndex := slices.Index(argv, observe.PiRecipeBindingEnv+"="+binding)
+		if argv[1] != "YOLOCTL_AGENT_GEN=1" || dirIndex < 0 || bindingIndex <= dirIndex || !slices.Contains(argv, "YOLOCTL_PI_RESUME_ID=") || argv[len(argv)-1] != "pi" {
+			t.Fatalf("tracked Pi wrapper and prefixes are out of order: %v", argv)
+		}
+	}
+	for _, tt := range []struct {
+		box *agentbox.Config
+		id  string
+	}{
+		{first, "0f8fad5b-d9cb-469f-a165-70867728950e"},
+		{&second, "7c9e6679-7425-40de-944b-e07fc1f90ae7"},
+	} {
+		f.reports[1] = []observe.Observation{{Offset: 10, Event: "SessionStart", SessionID: tt.id, Source: "startup", AgentTS: sessionNow()}}
+		f.exit(tt.box.Name, 0)
+		f.noteExit(tt.box)
+		rec, err := f.planObserved(tt.box, sessionStartOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		argv := f.starts[len(f.starts)-1]
+		if rec.Launch.Kind != agentsession.KindResume || rec.Resume.Requested != tt.id || !slices.Contains(argv, "YOLOCTL_PI_RESUME_ID="+tt.id) || !slices.Equal(argv[len(argv)-3:], []string{"pi", "--session", tt.id}) {
+			t.Fatalf("%s resumed the wrong conversation: %+v %v", tt.box.Name, rec.Resume, argv)
+		}
+		status := agentsession.Describe(tt.box, f.tracking(tt.box).profile, true, "different-token")
+		if untrackedPiConversation(status) {
+			t.Fatalf("a stale launch permits legacy attachment: %+v", status)
+		}
+	}
+	f.exit(first.Name, 0)
+	f.noteExit(first)
+	rec, err := f.planObserved(first, sessionStartOptions{NewSession: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Launch.Kind != agentsession.KindLearn || slices.Contains(f.starts[len(f.starts)-1], "--session") {
+		t.Fatalf("explicit new session retained the Pi UUID: %+v", rec)
+	}
+	f.reports[rec.Launch.Generation] = []observe.Observation{{
+		Offset: 10, Event: "SessionStart", SessionID: "192aef42-4add-4de5-bb33-23ae8f5446bf",
+		Source: "startup", AgentTS: sessionNow(),
+	}}
+	f.exit(first.Name, 0)
+	f.noteExit(first)
+	first.AgentSession = &agentbox.AgentSession{Resume: "never"}
+	rec, err = f.planObserved(first, sessionStartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Launch.Kind != agentsession.KindLearn || slices.Contains(f.starts[len(f.starts)-1], "--session") {
+		t.Fatalf("never resumed the prior Pi UUID: %+v", rec)
 	}
 }
 

@@ -84,6 +84,53 @@ func TestApplyMismatchKeepsBothIDs(t *testing.T) {
 	}
 }
 
+func TestPiResumeUsesTheInitialSavedSession(t *testing.T) {
+	profile, err := agentprofile.Lookup("pi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := FoldFor(profile)
+	for _, tt := range []struct {
+		name    string
+		reports []observe.Observation
+		exit    *int
+		outcome string
+		target  string
+	}{
+		{name: "exact open then switch",
+			reports: []observe.Observation{
+				line(3, 10, "SessionStart", start(convA, "startup")),
+				line(3, 20, "SessionStart", start(convB, "resume")),
+			}, outcome: OutcomeResumed, target: convB},
+		{name: "accepted cross-project fork",
+			reports: []observe.Observation{line(3, 10, "SessionStart", start(convB, "startup"))},
+			outcome: OutcomeMismatch, target: convB},
+		{name: "declined cross-project fork", exit: new(int), outcome: OutcomeUnverified, target: convA},
+		{name: "later resume without initial proof",
+			reports: []observe.Observation{line(3, 10, "SessionStart", start(convB, "resume"))},
+			outcome: OutcomeUnverified, target: convB},
+		{name: "prior generation cannot settle",
+			reports: []observe.Observation{line(2, 10, "SessionStart", start(convA, "startup"))},
+			outcome: OutcomeUnverified, target: convA},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := resuming()
+			r.Provider = "pi"
+			if tt.exit != nil {
+				at := time.Unix(1500, 0).UTC()
+				if err := r.CloseExit(r.Launch.Token, *tt.exit, at, at); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r.Apply(result(3, observe.HealthOK, tt.reports...), rule)
+			r.SettleResume()
+			if r.Resume.Outcome != tt.outcome || r.Resume.Requested != convA || r.Target() != tt.target {
+				t.Fatalf("resume %+v, target %q", r.Resume, r.Target())
+			}
+		})
+	}
+}
+
 func TestApplyIgnoresOtherGenerationsAndStartsNewOnesEmpty(t *testing.T) {
 	r := resuming()
 	if r.applyDefault(result(2, observe.HealthOK, line(2, 10, "SessionStart", start(convA, "resume")))) || r.Observed != nil || r.Resume.Outcome != OutcomeUnverified {

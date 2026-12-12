@@ -54,6 +54,15 @@ func (h *holder) cancelHoldLocked() {
 	}
 }
 
+func (h *holder) endRenderHoldLocked() []*holderClient {
+	h.cancelHoldLocked()
+	h.vt.EndHold()
+	if err := h.vt.Err(); err != nil {
+		h.failViewLocked(err)
+	}
+	return h.emitLocked(frameHoldEnd, []byte{0})
+}
+
 // Query state and replicas must observe the same timed release, including
 // while no viewer is attached. Use a typed event, never bytes injected into a
 // potentially incomplete control sequence. A later hold invalidates this timer.
@@ -69,12 +78,7 @@ func (h *holder) renderHoldLocked(held bool) {
 			h.mu.Unlock()
 			return
 		}
-		h.cancelHoldLocked()
-		h.vt.EndHold()
-		if err := h.vt.Err(); err != nil {
-			h.failViewLocked(err)
-		}
-		dropped := h.emitLocked(frameHoldEnd, []byte{0})
+		dropped := h.endRenderHoldLocked()
 		h.mu.Unlock()
 		h.abortDropped(dropped)
 	})

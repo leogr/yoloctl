@@ -40,6 +40,7 @@ func newSessionHoldCmd() *cobra.Command {
 		runPID          int
 		runStarted      string
 		launchToken     string
+		piResumeSpace   string
 		modelSelection  string
 		startMain       bool
 		markMain        bool
@@ -104,6 +105,7 @@ func newSessionHoldCmd() *cobra.Command {
 				MarkerPath:        marker,
 				TombstonePath:     tombstone,
 				LaunchToken:       launchToken,
+				PiResumeSpace:     piResumeSpace,
 				ModelSelection:    selection,
 				Argv:              argv,
 				Term:              term,
@@ -153,6 +155,7 @@ func newSessionHoldCmd() *cobra.Command {
 	cmd.Flags().StringVar(&titleTemplate, "title-template", "", "Expanded box title template for OSC 0/1/2 rewriting (default \"<box>: <title>\")")
 	cmd.Flags().StringVar(&titleStrip, "title-strip", "", "Agent icon stripped from the front of agent-set titles")
 	cmd.Flags().StringVar(&launchToken, "launch-token", "", "Launch correlation token written into the marker and tombstone (32 lowercase hex characters)")
+	cmd.Flags().StringVar(&piResumeSpace, "pi-resume-space", "", "Space of a managed Pi resume, for validator recovery")
 	cmd.Flags().StringVar(&modelSelection, "model-selection", "", "Managed model selection for this launch")
 	cmd.Flags().BoolVar(&hostIntegration, "host-integration", false, "Enable session-scoped browser requests and sandbox image transfer")
 	cmd.Flags().BoolVar(&browserMount, "browser-mount", false, "Start the browser bridge from the verified read-only box mount")

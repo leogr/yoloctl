@@ -32,6 +32,7 @@ type Fold struct {
 	// statusline). It never verifies a resume; another conversation is a
 	// mismatch.
 	StatusLineIdentity bool
+	PiSavedIdentity    bool
 	Errors             *agentprofile.ErrorObservation
 }
 
@@ -40,7 +41,10 @@ func FoldFor(profile *agentprofile.Profile) Fold {
 	if profile == nil || profile.Session == nil {
 		return Fold{}
 	}
-	rule := Fold{StatusLineIdentity: profile.Session.StatusLineIdentity()}
+	rule := Fold{
+		StatusLineIdentity: profile.Session.StatusLineIdentity(),
+		PiSavedIdentity:    agentprofile.BuiltinRecipeAdapter(profile.Name) == agentprofile.RecipeHolderExtension,
+	}
 	if o := profile.Session.Observe; o != nil {
 		rule.Errors = o.Errors
 	}
@@ -278,6 +282,13 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 	previousConversation := r.currentConversation()
 	switch ob.Event {
 	case "SessionStart":
+		// Pi uses startup even when its native selector opened a transcript.
+		// Later saved selections change the current ID independently.
+		settlesResume := !rule.PiSavedIdentity || ob.Source == "startup"
+		if rule.PiSavedIdentity && settlesResume && r.Launch.Kind == KindResume &&
+			r.Resume != nil && r.Resume.Generation == o.Generation && ob.SessionID == r.Resume.Requested {
+			ob.Source = "resume"
+		}
 		if ob.SessionID != "" {
 			o.ID, o.Source, o.At, o.ReadAt = ob.SessionID, ob.Source, ob.AgentTS, ob.ReadAt
 			changed = true
@@ -294,7 +305,7 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 			if r.Assigned != nil && ob.SessionID != r.Assigned.ID && o.Diverged == nil {
 				o.Diverged = &Divergence{ID: ob.SessionID, Source: ob.Source, At: ob.AgentTS, ReadAt: ob.ReadAt}
 			}
-			if s := r.Resume; s != nil && s.Generation == o.Generation && s.Outcome == OutcomeUnverified {
+			if s := r.Resume; settlesResume && s != nil && s.Generation == o.Generation && s.Outcome == OutcomeUnverified {
 				if ob.Source == "resume" && ob.SessionID == s.Requested {
 					s.Outcome = OutcomeResumed
 					s.Detail = fmt.Sprintf("the agent reported resuming %s at %s", ob.SessionID, ob.AgentTS.UTC().Format("2006-01-02T15:04:05Z"))

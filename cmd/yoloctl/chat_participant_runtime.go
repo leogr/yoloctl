@@ -90,6 +90,11 @@ func participantRuntime(b controllerBoxView) chatui.AgentRuntime {
 	// The shared plan reading is not current-launch evidence: it carries
 	// its own observed time and box, so it shows in every case.
 	rt := chatui.AgentRuntime{Note: note, Unread: note == reportsUnreadNote, Launch: verifiedLaunch(b), Plan: b.Plan}
+	if b.PiSnapshotRead {
+		// The holder's snapshot can show that a failure cleared even when
+		// the separate identity reports are unavailable.
+		rt.Unread = false
+	}
 	if b.Plan != nil && b.Config != nil {
 		rt.PlanOwner = b.Plan.Owner(b.Config.Agent, b.Config.Account)
 	}
@@ -118,7 +123,9 @@ func participantRuntime(b controllerBoxView) chatui.AgentRuntime {
 			rt.Context.Percent = *c.Percent
 		}
 	}
-	if s := o.State; s != nil {
+	if s := b.PiFailure; s != nil {
+		rt.State = participantState(s)
+	} else if s := o.State; s != nil {
 		rt.State = participantState(s)
 	}
 	if s := o.Session; s != nil {

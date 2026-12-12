@@ -73,15 +73,32 @@ establishes reachability, not API/auth success; 5xx and transport errors fail.
 Unauthorized curl still requires an attributed denial. [7](#source-7)
 [22](#source-22) [23](#source-23)
 
-[FACT] The Pi feature embeds the extension that supplies Chat's
-[current-holder failure labels](agent-state.md#source-20). A box using an
-older image receives it when recreated with the revised feature image.
-Verified on `831852f0` and accompanying changes. [24](#source-24)
+[FACT] Built-in Pi learns its saved UUID and starts the next holder with
+`--session UUID`. A native selector keeps the box manual. Pi stores
+timestamped JSONL under its agent directory, partitioned by workdir unless
+a session directory is set. Its extension reports an ID when the transcript
+exists. Pi owns the transcript and cross-project fork prompt. A managed
+resume accepts the requested UUID or a fork from that UUID. It refuses a
+longer ID picked by Pi’s native prefix search. The managed launch requires
+a flag registered by the validator for that launch. On exit 1, the holder
+records a matching validator-load diagnostic or Pi's rejection of the saved
+conversation. Validator failure names `box recreate BOX --space SPACE`.
+An unverified conversation names `box restart BOX --space SPACE --new-session`.
+Attach uses the matching launch's exit record before readiness or after a
+failed dial. The holder writes the saved-conversation refusal and its remedy
+to the managed view after Pi's final output and before delivering exit 1.
+Passthrough shows Pi's own message.
+The only Pi invocation uses the actual launch arguments, including any native
+agent-directory flag.
+[1](#source-1) [26](#source-26) [27](#source-27) [28](#source-28)
+[30](#source-30) [31](#source-31) [32](#source-32) [33](#source-33)
+[34](#source-34) [35](#source-35)
 
-[FACT] `yoloctl agent copy pi NAME` copies the launch and state settings.
-The `holder_failure` mapping belongs to the built-in profile. The custom
-copy omits it because the holder extension is selected by the built-in
-agent name. [25](#source-25)
+[FACT] The extension also supplies Chat's [current-holder failure labels](agent-state.md#source-20)
+and the recipe snapshot. An old image keeps its live holder attachable.
+A fresh launch uses the existing consented recreate remedy. `agent copy pi NAME`
+keeps launch and state settings and omits the stock tracking and holder-failure
+blocks. [24](#source-24) [25](#source-25) [29](#source-29)
 
 ## Sources
 
@@ -108,5 +125,15 @@ agent name. [25](#source-25)
 21. <a id="source-21"></a> [Pi v1.0.3 credential precedence](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/docs/models.md#L25).
 22. <a id="source-22"></a> [HTTPS checks](../../scripts/smoke/common.sh#L48) — `smoke_check_https_status`, `smoke_require_allowed_egress`.
 23. <a id="source-23"></a> [Probe regressions](../../scripts/test_vm_smoke.py#L122) — status handling and attributed allowances.
-24. <a id="source-24"></a> [Extension packaging](../../internal/features/pi.go#L8-L36) — `PiRecipeExtension` and the Pi feature's image recipe.
-25. <a id="source-25"></a> [Custom Pi copy](../../cmd/yoloctl/agent_catalog.go#L85-L94) — `copyAgent`.
+24. <a id="source-24"></a> [Extension packaging](../../internal/features/pi.go#L8-L37) — `PiRecipeExtension` and the Pi feature's image recipe.
+25. <a id="source-25"></a> [Custom Pi copy](../../cmd/yoloctl/agent_catalog.go#L85-L98) — `copyAgent`.
+26. <a id="source-26"></a> [Pi v1.9.1 selector](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/src/main.ts#L433-L461) — local ID, cross-project fork and absent session.
+27. <a id="source-27"></a> [Pi v1.9.1 storage](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/src/core/session-manager.ts#L549-L564) — default path and header.
+28. <a id="source-28"></a> [Saved ID report](../../internal/features/pi-recipe-observe.mjs#L63-L79) — `reportSaved`. Verified on `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.
+29. <a id="source-29"></a> [Image-drift check](../../cmd/yoloctl/session_client.go#L469-L505) — live holder before the fresh-launch guard.
+30. <a id="source-30"></a> [Pi startup verification](../../internal/features/pi-recipe-observe.mjs#L14-L51) — exact UUID or fork from the requested transcript.
+31. <a id="source-31"></a> [Pi launch wrapper](../../cmd/yoloctl/session_pi_observe.go#L46-L69) — required validator for managed resume.
+32. <a id="source-32"></a> [Tracked startup result](../../cmd/yoloctl/session_identity.go#L382-L409) — launch scope and host-visible Pi recovery.
+33. <a id="source-33"></a> [Holder exit](../../internal/session/holder.go#L423-L469) — display and exit record.
+34. <a id="source-34"></a> [Pi diagnostic](../../internal/session/pi_resume.go#L10-L60) — launch flag, matching and scoped remedy.
+35. <a id="source-35"></a> [Attach handoff](../../cmd/yoloctl/session_client.go#L328-L341) — same-launch refusal after a failed dial.

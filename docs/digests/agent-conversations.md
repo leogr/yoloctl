@@ -19,8 +19,9 @@ its status line (`observe.identity: statusline`), and resumes with
 `agy --conversation <id>` ([agy reporter](agy-observation.md)). A block with
 a reporter but no `resume_argv` is observe-only: unset means `never` and
 `last` is refused. OpenCode learns from an accepted prompt and resumes by
-exact ID. [OpenCode resume](opencode-resume.md)
-[1](#source-1) [2](#source-2) [3](#source-3) [19](#source-19)
+exact ID. Pi learns a saved UUID and resumes with `pi --session UUID`.
+Native session selectors keep Pi's manifest manual. [OpenCode resume](opencode-resume.md)
+[1](#source-1) [2](#source-2) [3](#source-3) [19](#source-19) [22](#source-22)
 
 [FACT] A manifest's `agent_session.resume` is `last`, `never` or `manual`.
 Unset means `manual` when `agent_extra_args` carry a reserved argument, else
@@ -80,9 +81,9 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 5. <a id="source-5"></a> [layout.go](../../internal/layout/layout.go#L359) — `BoxSessionPath`.
 6. <a id="source-6"></a> [record.go](../../internal/agentsession/record.go#L90) — `Record`, `Validate`, `Load`, `Remove`, `save`, `retire`, `Target`.
 7. <a id="source-7"></a> [launch.go](../../internal/agentsession/launch.go#L15-L96) — `BoxLock`, `LoadLocked`, `Save`; destroy in cmd/yoloctl agentbox.go `removeAgentboxConfig`.
-8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L175) — `plan`, `launch`, `uncertainError`, `checkOwner`, `namesConversation`.
-9. <a id="source-9"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L423-L528) — `retireForNewSession`, `bindLiveLaunch`, `liveHolderError`.
-10. <a id="source-10"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L127-L166) — `noteExit`, `exitHint`, `noteHolderLost`.
+8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L179) — `plan`, `launch`, `uncertainError`, `checkOwner`, `namesConversation`.
+9. <a id="source-9"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L449-L554) — `retireForNewSession`, `bindLiveLaunch`, `liveHolderError`.
+10. <a id="source-10"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L131-L170) — `noteExit`, `exitHint`, `noteHolderLost`.
 11. <a id="source-11"></a> [status.go](../../internal/agentsession/status.go#L22) — `Status` and its view types, `Describe`, `Line`.
 12. <a id="source-12"></a> [boxstate.go](../../internal/boxstate/boxstate.go#L153-L225) — `Box.Conversation`, resolver hook; projected at L471–L473 after inventory.
 13. <a id="source-13"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L458) — `restartConversationNote`, which names the last reported conversation after a switch.
@@ -94,3 +95,4 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 19. <a id="source-19"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L87-L109) — the Codex block; `TestCodexLearnsAndResumesByThread` in internal/agentsession/agentsession_test.go.
 20. <a id="source-20"></a> [session_resume_file.go](../../cmd/yoloctl/session_resume_file.go#L17) — bounded native presence request and explicit outcomes.
 21. <a id="source-21"></a> [session_resume_file_test.go](../../cmd/yoloctl/session_resume_file_test.go#L22) — absent/saved/unknown, Target, replay and persistent status regressions.
+22. <a id="source-22"></a> [Pi session profile](../../internal/agentprofile/builtin/pi.yaml#L28-L34) — UUID resume, native selectors and reporter. Verified on `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.

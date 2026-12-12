@@ -675,14 +675,18 @@ func TestDefaultHelperOfferWithNewSessionFlag(t *testing.T) {
 	}{
 		{name: "manual", agent: "codex", policy: "manual"},
 		{name: "implicit manual", agent: "codex", extra: []string{"resume", "existing"}},
-		{name: "unsupported profile", agent: "pi"},
+		{name: "unsupported profile", agent: agentWithoutSession},
 		{name: "agentless workload", agent: "none", workload: []string{"worker"}},
 		{name: "tracked default", agent: "codex", tracked: true},
+		{name: "tracked holder extension", agent: "pi", tracked: true},
 		{name: "tracked last", agent: "claude", policy: "last", tracked: true},
 		{name: "tracked never", agent: "codex", policy: "never", tracked: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := savedNoneBox(t, "api")
+			if tc.agent == agentWithoutSession {
+				saveAgentWithoutSession(t)
+			}
 			cfg.Agent, cfg.AgentExtraArgs, cfg.SessionCommand = tc.agent, tc.extra, tc.workload
 			if cfg.HasAgent() {
 				cfg.Account = "person"

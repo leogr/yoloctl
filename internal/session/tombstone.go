@@ -19,6 +19,8 @@ type Tombstone struct {
 	// LaunchToken repeats the holder's launch correlation token (see
 	// Marker.LaunchToken). Empty for holders started without one.
 	LaunchToken string `yaml:"launch_token,omitempty"`
+	// PiResumeRefusal carries a recovery hint for this launch.
+	PiResumeRefusal PiResumeRefusal `yaml:"pi_resume_refusal,omitempty"`
 }
 
 // ModelSelection records the inputs sent for one launch and their source.

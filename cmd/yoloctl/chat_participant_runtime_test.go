@@ -45,7 +45,8 @@ func TestChatPiFailureUsesCurrentHolder(t *testing.T) {
 	cfg := &agentbox.Config{Name: "pi", ID: "box-pi", Agent: "pi"}
 	box := boxstate.Box{
 		Name: cfg.Name, Config: cfg, Runtime: boxstate.RuntimeRunning,
-		Session: boxstate.SessionInfo{State: boxstate.SessionRunning, Holder: "holder", LaunchToken: "report-owner"},
+		Session:      boxstate.SessionInfo{State: boxstate.SessionRunning, Holder: "holder", LaunchToken: "report-owner"},
+		Conversation: &agentsession.Status{Policy: "manual"},
 	}
 	dir, err := layout.AgentObserveDir(box.Name)
 	if err != nil {
@@ -57,12 +58,13 @@ func TestChatPiFailureUsesCurrentHolder(t *testing.T) {
 	observationOwnerFn = func() (int, int, bool) { return uid, uid, true }
 	report := observe.PiRecipeEvidence{Failure: &observe.PiFailureEvidence{Code: "anthropic_refusal", At: time.Now().UTC()}}
 	reads := 0
+	snapshotUnavailable := false
 	readPiRecipeFn = func(path, launch string, owner int) (observe.PiRecipeEvidence, error) {
 		reads++
 		if path != dir || owner != uid {
 			t.Fatalf("read path/owner %q/%d, want %q/%d", path, owner, dir, uid)
 		}
-		if launch != token {
+		if launch != token || snapshotUnavailable {
 			return observe.PiRecipeEvidence{}, observe.ErrUnavailable
 		}
 		return report, nil
@@ -77,6 +79,37 @@ func TestChatPiFailureUsesCurrentHolder(t *testing.T) {
 	if got := runtime(box); got.State.Kind != observe.StateFailed || got.State.Category != "policy_refusal" ||
 		got.State.At != report.Failure.At || got.Launch.Holder != "" || got.Unread {
 		t.Fatalf("current Pi refusal: %+v", got)
+	}
+	tracked := box
+	tracked.Conversation = &agentsession.Status{Provider: "pi", Tracked: true,
+		Launch:   &agentsession.LaunchView{Generation: 3, State: agentsession.StateLaunched, Holder: "holder"},
+		Observed: &agentsession.ObservedView{Generation: 3, Health: "ok", Live: "current"}}
+	if got := runtime(tracked); got.State.Category != "policy_refusal" || got.Launch.Generation != 3 {
+		t.Fatalf("tracked identity obscured the Pi refusal: %+v", got)
+	}
+	tracked.Conversation.Observed.Live = "unavailable"
+	if got := runtime(tracked); got.State.Category != "policy_refusal" || got.Unread {
+		t.Fatalf("unavailable identity should leave the Pi snapshot current: %+v", got)
+	}
+	last := runtime(tracked)
+	snapshotUnavailable = true
+	if got := runtime(tracked); !got.Unread || got.Launch != last.Launch || got.State.Kind != "" {
+		t.Fatalf("both reports unread for the same Pi holder: %+v", got)
+	}
+	newHolder := tracked
+	newHolder.Session.Holder = "new-holder"
+	newHolder.Session.LaunchToken = "new-token"
+	newHolder.Conversation = &agentsession.Status{Provider: "pi", Tracked: true,
+		Launch:   &agentsession.LaunchView{Generation: 4, State: agentsession.StateLaunched, Holder: "new-holder"},
+		Observed: &agentsession.ObservedView{Generation: 4, Live: "unavailable"}}
+	if got := runtime(newHolder); got.Launch.Generation != 4 || got.Launch == last.Launch || got.State.Kind != "" {
+		t.Fatalf("unread new holder shared the old failure: %+v", got)
+	}
+	snapshotUnavailable = false
+	unavailable := tracked
+	unavailable.Conversation = &agentsession.Status{Provider: "pi", Tracked: true, Note: "record unavailable"}
+	if got := runtime(unavailable); got.State.Kind != "" {
+		t.Fatalf("an unverified tracked holder supplied a refusal: %+v", got)
 	}
 	for _, code := range []string{"", "unmapped_symbol"} {
 		report.Failure.Code = code
@@ -98,6 +131,9 @@ func TestChatPiFailureUsesCurrentHolder(t *testing.T) {
 	report.Failure = nil
 	if got := runtime(box); got.State.Kind != "" || got.Unread {
 		t.Fatalf("cleared report must remove the prior label: %+v", got)
+	}
+	if got := runtime(tracked); got.State.Kind != "" || got.Unread {
+		t.Fatalf("unavailable identity must not cache a cleared failure: %+v", got)
 	}
 }
 

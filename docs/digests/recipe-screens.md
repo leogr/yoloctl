@@ -8,7 +8,7 @@ and accompanying changes. Compact and Pi attachment verified on `6c8d77b2`
 and accompanying changes.
 Tracked launch and first-prompt attachment verified on `129dbf7a0104b60457e517f6a36b4a32376b0ba4` and accompanying changes.
 [new-session](recipe-new-session.md) first attaches through
-this path. Its tracked branch then replaces the runtime before attaching to
+this path. Its box restart branch then replaces the runtime before attaching to
 the new exact holder.
 Commands and box metadata are in the recipe runs digest; the format and
 check in [recipes](recipes.md).
@@ -33,7 +33,7 @@ runs without a terminal attachment. [1](#source-1) [2](#source-2)
 use, naming that launch's generation and holder and no chat identity. The
 attach guard takes one rule: all three chat identities, as the chat's
 [exact attachment](exact-session-attach.md); none of them, the generation and
-holder together and no start consent, the exact session only. Pi uses its
+holder together and no start consent, the exact session only. Untracked Pi uses its
 declaration ID and holder with no chat identities or start consent. The
 native lock, operator re-check, effect checkpoint and the holder's own
 check still apply. A session that changed is
@@ -130,13 +130,13 @@ or error replies produce `no_change`, `cancelled` or `command_failed`.
 
 1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L211) — `recipeSessionPrecheck`, `recipeAttachResult`, `recipeBoxLaunch` at L369 and `verifiedRecipeLaunch` at L356. The ID remedies are in stop_remedy.go.
 2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L695) — `NeedsScreen`.
-3. <a id="source-3"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L142) — `validateChatAttachCommand`, `existingPiRecipeLaunch`.
+3. <a id="source-3"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L143) — `validateChatAttachCommand`, `existingPiRecipeLaunch`.
 4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L734) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.
 5. <a id="source-5"></a> [Stream client](../../cmd/yoloctl/recipe_terminal.go#L90) — `startBoxUseTerminal`, `boxUseTerminal`, `refusalRecords`; `boxUseLogSink` in box_use.go; `IsSessionChanged` in internal/session/view.go.
 6. <a id="source-6"></a> [Screen steps](../../internal/recipe/terminal.go#L124) — `look`, `observe`, `screenCond`, `wait`, `checkUnmetWait`, `key`, `readScreen`.
 7. <a id="source-7"></a> [Typing](../../internal/recipe/terminal.go#L443) — `typeText`, `submit`, `ownDraft`, `cellPrefix`.
 8. <a id="source-8"></a> [Engine tests](../../internal/recipe/terminal_test.go#L150) — the scripted prompt cases.
-9. <a id="source-9"></a> [Command tests](../../cmd/yoloctl/recipe_attach_test.go#L91) — guard table, refusal, precheck; recipe_terminal_test.go.
+9. <a id="source-9"></a> [Command tests](../../cmd/yoloctl/recipe_attach_test.go#L103) — guard table, refusal, precheck; recipe_terminal_test.go.
 10. <a id="source-10"></a> [Quota focus regression](../../internal/session/holder_quota_test.go#L19) — the holder, structured stream and recipe process saved Codex frames with focus and peer input.
 11. <a id="source-11"></a> [Claude screen definitions](../../internal/recipe/builtin/screens/claude.yaml#L3-L9) — read and close steps in `internal/recipe/builtin/quota.yaml`; recorded panel test `TestQuotaOnClaudeWeeklyOnlyPanel`.
 12. <a id="source-12"></a> [Reply matching](../../internal/recipe/screen.go#L382) — `NewReply`, `standaloneReply`, `clippedReply`.

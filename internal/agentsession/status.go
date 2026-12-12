@@ -490,6 +490,10 @@ func DescribeContext(ctx context.Context, cfg *agentbox.Config, profile *agentpr
 	}
 	if live && !st.liveLaunch {
 		st.Note = Untracked
+		if agentprofile.BuiltinRecipeAdapter(profile.Name) == agentprofile.RecipeHolderExtension {
+			// Pi's untracked attachment requires confirmed record absence.
+			st.Note = "the running Pi holder does not match the saved launch"
+		}
 	}
 	if st.Note == "" && rec.OpenCodeUnsupported {
 		st.Note = "OpenCode selection cannot be saved for managed resume"

@@ -15,6 +15,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentplan"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
@@ -271,6 +272,16 @@ func TestBoxSessionRegistryAndAuthorization(t *testing.T) {
 	}
 }
 
+const agentWithoutSession = "agent-without-session"
+
+func saveAgentWithoutSession(t *testing.T) {
+	t.Helper()
+	profile := agentprofile.Profile{Name: agentWithoutSession, Image: defaultAgentboxImage, Command: "agent"}
+	if err := profile.Save(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestBoxSessionViewStates(t *testing.T) {
 	t.Run("tracked launch", func(t *testing.T) {
 		f := sessionViewFixture(t, claudeBox())
@@ -332,10 +343,11 @@ func TestBoxSessionViewStates(t *testing.T) {
 			t.Fatalf("manual view = %+v (%v)", view.Conversation, err)
 		}
 		unsupported := claudeBox()
-		unsupported.Agent = "pi"
+		unsupported.Agent = agentWithoutSession
 		sessionViewFixture(t, unsupported)
+		saveAgentWithoutSession(t)
 		if view, _, err := runBoxSession(t, "--json"); err != nil || view.Conversation.Policy != "unsupported" {
-			t.Fatalf("pi view = %+v (%v)", view.Conversation, err)
+			t.Fatalf("unsupported view = %+v (%v)", view.Conversation, err)
 		}
 		shell := &agentbox.Config{Name: "coder", Space: "work", Agent: "none", Account: "none"}
 		sessionViewFixture(t, shell)

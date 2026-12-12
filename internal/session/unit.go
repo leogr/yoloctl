@@ -43,6 +43,7 @@ type UnitSpec struct {
 	// LaunchToken, when set, is written into the holder's marker and
 	// tombstone so the controller can tell which launch they belong to.
 	LaunchToken    string
+	PiResumeSpace  string
 	ModelSelection *ModelSelection
 	// StartMain starts the session as the box's main process (route M-b).
 	StartMain bool
@@ -104,6 +105,9 @@ func holderUnitArgs(spec UnitSpec) ([]string, error) {
 			return nil, fmt.Errorf("session: holder unit for %s has an invalid launch token", spec.Agentbox)
 		}
 		args = append(args, "--launch-token", spec.LaunchToken)
+	}
+	if spec.PiResumeSpace != "" {
+		args = append(args, "--pi-resume-space", spec.PiResumeSpace)
 	}
 	if spec.ModelSelection != nil {
 		raw, err := json.Marshal(spec.ModelSelection)
@@ -256,15 +260,19 @@ func ReadVMTombstone(ctx context.Context, c *container.Client, agentbox string) 
 // status and its time (a missing or null field is no evidence of either).
 func ReadVMRecordedExit(ctx context.Context, c *container.Client, agentbox string) (Tombstone, bool) {
 	var raw struct {
-		ExitCode    *int       `yaml:"exit_code"`
-		ExitedAt    *time.Time `yaml:"exited_at"`
-		LaunchToken string     `yaml:"launch_token"`
+		ExitCode        *int            `yaml:"exit_code"`
+		ExitedAt        *time.Time      `yaml:"exited_at"`
+		LaunchToken     string          `yaml:"launch_token"`
+		PiResumeRefusal PiResumeRefusal `yaml:"pi_resume_refusal"`
 	}
 	out, err := c.ShellOutputQuiet(ctx, "sudo", "cat", TombstonePath(agentbox))
 	if err != nil || yaml.Unmarshal([]byte(out), &raw) != nil || raw.ExitCode == nil || raw.ExitedAt == nil || raw.ExitedAt.IsZero() {
 		return Tombstone{}, false
 	}
-	return Tombstone{ExitCode: *raw.ExitCode, ExitedAt: *raw.ExitedAt, LaunchToken: raw.LaunchToken}, true
+	return Tombstone{
+		ExitCode: *raw.ExitCode, ExitedAt: *raw.ExitedAt, LaunchToken: raw.LaunchToken,
+		PiResumeRefusal: raw.PiResumeRefusal,
+	}, true
 }
 
 func validSHA256Hex(s string) bool {

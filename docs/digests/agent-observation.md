@@ -133,7 +133,10 @@ holder prepares a private `pi-recipe` leaf on the observation tmpfs. The
 controller checks the file owner, mode and holder binding. Named recipe
 refreshes receive only the recipe evidence. Box inventory projects the
 failure as a state and optional category for Chat. The symbolic code stays
-private. Verified on `831852f0` and accompanying changes.
+private. A tracked Pi holder also passes saved IDs to the existing
+ordered generation writer. The snapshot supplies recipes and Chat even
+when the ordered reports are unreadable, with current-holder proof. Verified on
+`86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.
 [20](#source-20) [21](#source-21) [22](#source-22) [23](#source-23)
 
 ## Sources
@@ -157,7 +160,7 @@ private. Verified on `831852f0` and accompanying changes.
 17. <a id="source-17"></a> [Default base](../../assets/containers/agentbox/Dockerfile#L60-L67) — installs Python and links `/usr/local/bin/python3`.
 18. <a id="source-18"></a> [Managed hook configuration](../../internal/features/agent_observe.go#L61-L124).
 19. <a id="source-19"></a> [Prompt reader](../../helpers/agent-observe/src/prompt.rs#L10-L52).
-20. <a id="source-20"></a> [Pi observation extension](../../internal/features/pi-recipe-observe.mjs#L7-L95) — session lifecycle, compaction and settlement reports.
+20. <a id="source-20"></a> [Pi observation extension](../../internal/features/pi-recipe-observe.mjs#L33-L170) — saved IDs, session lifecycle, compaction and settlement.
 21. <a id="source-21"></a> [Pi evidence](../../internal/agentsession/observe/pi.go#L49-L112) — `PreparePiRecipe`, `ReadPiRecipe`.
-22. <a id="source-22"></a> [Pi launch binding](../../cmd/yoloctl/session_pi_observe.go#L20) — `preparePiRecipeBinding`.
-23. <a id="source-23"></a> [Pi state projection](../../cmd/yoloctl/session_pi_observe.go#L61-L105) — `piRecipeView`, `piFailureView`.
+22. <a id="source-22"></a> [Pi launch binding](../../cmd/yoloctl/session_pi_observe.go#L22) — `preparePiRecipeBinding`.
+23. <a id="source-23"></a> [Pi state projection](../../cmd/yoloctl/session_pi_observe.go#L71-L126) — `piRecipeView`, `piFailureView`.

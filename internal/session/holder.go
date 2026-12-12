@@ -32,6 +32,7 @@ type HolderOptions struct {
 	// LaunchToken is copied into the marker and the tombstone (see
 	// Marker.LaunchToken). Empty writes neither.
 	LaunchToken    string
+	PiResumeSpace  string
 	ModelSelection *ModelSelection
 
 	Argv []string // agent command and args, run inside the sandbox
@@ -435,6 +436,16 @@ func RunHolder(ctx context.Context, opts HolderOptions) (int, error) {
 		}
 	}
 	connLost := werr != nil
+	var piRefusal PiResumeRefusal
+	if !connLost && opts.PiResumeSpace != "" && status == 1 {
+		h.mu.Lock()
+		piRefusal = piResumeDiagnostic(opts.LaunchToken, h.ring.buf)
+		h.mu.Unlock()
+		if remedy := piRefusal.Remedy(opts.Agentbox, opts.PiResumeSpace); remedy != "" {
+			// Pi already supplies its saved-conversation advice in passthrough.
+			h.broadcastOutput([]byte("\r\n"+remedy+"\r\n"), piRefusal == PiResumeUnverified)
+		}
+	}
 	h.markDone()
 
 	if connLost {
@@ -446,7 +457,9 @@ func RunHolder(ctx context.Context, opts HolderOptions) (int, error) {
 	}
 
 	logf("agent exited with status %d", status)
-	if err := WriteTombstone(opts.TombstonePath, Tombstone{ExitCode: status, ExitedAt: time.Now(), LaunchToken: opts.LaunchToken}); err != nil {
+	if err := WriteTombstone(opts.TombstonePath, Tombstone{
+		ExitCode: status, ExitedAt: time.Now(), LaunchToken: opts.LaunchToken, PiResumeRefusal: piRefusal,
+	}); err != nil {
 		logf("write tombstone: %v", err)
 	}
 	if err := RemoveMarker(opts.MarkerPath); err != nil {
@@ -523,6 +536,10 @@ func (h *holder) markDone() {
 // broadcast appends p to the ring and queues DATA for each client without
 // waiting for socket I/O. A full queue disconnects only that slow client.
 func (h *holder) broadcast(p []byte) {
+	h.broadcastOutput(p, false)
+}
+
+func (h *holder) broadcastOutput(p []byte, managedOnly bool) {
 	h.mu.Lock()
 	var dropped []*holderClient
 	// Advance the authoritative parser even with no viewers. Queries go back
@@ -545,21 +562,26 @@ func (h *holder) broadcast(p []byte) {
 			dropped = append(dropped, h.emitLocked(frameClipboardEnd, []byte{0})...)
 		}
 	}
-	raw, err := h.vt.FilterPassthrough(p)
-	if err != nil {
-		h.failViewLocked(err)
-	}
-	// The compatibility transcript has no queries, clipboard effects or bells.
-	h.retainReplay(raw)
-	p = bytes.Clone(raw)
-
-	for i := 0; i < len(h.clients); i++ {
-		c := h.clients[i]
-		if !c.managed && !c.enqueue(p) {
-			dropped = append(dropped, c)
-			h.removeClientLocked(i)
-			i--
+	if !managedOnly {
+		raw, err := h.vt.FilterPassthrough(p)
+		if err != nil {
+			h.failViewLocked(err)
 		}
+		// The compatibility transcript has no queries, clipboard effects or bells.
+		h.retainReplay(raw)
+		p = bytes.Clone(raw)
+
+		for i := 0; i < len(h.clients); i++ {
+			c := h.clients[i]
+			if !c.managed && !c.enqueue(p) {
+				dropped = append(dropped, c)
+				h.removeClientLocked(i)
+				i--
+			}
+		}
+	} else if h.vt != nil && h.viewErr == nil && h.vt.Mode(2026) {
+		// This is final output. Publish it even if Pi exited during a redraw.
+		dropped = append(dropped, h.endRenderHoldLocked()...)
 	}
 	h.mu.Unlock()
 	for _, c := range dropped {

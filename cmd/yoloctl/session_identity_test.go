@@ -515,15 +515,13 @@ func TestTrackedStartNeedsTheHeldSpaceLock(t *testing.T) {
 }
 
 // Agentless, manual and unsupported boxes are never tracked and so never
-// take a box lock (the chat server path may already hold it); Claude and
-// Codex boxes are.
+// take a box lock (the chat server path may already hold it).
 func TestOnlyDeclaredSessionBoxesAreTracked(t *testing.T) {
 	newIdentityFixture(t)
 	for name, cfg := range map[string]*agentbox.Config{
 		"agentless": {Name: "chat", Space: "work", Agent: "none", Account: "none"},
 		"manual":    {Name: "m", Space: "work", Agent: "claude", Account: "main", AgentSession: &agentbox.AgentSession{Resume: "manual"}},
 		"legacy":    claudeBox("--continue"),
-		"pi":        {Name: "pi", Space: "work", Agent: "pi", Account: "main"},
 		"pinned":    {Name: "astra", Space: "work", Agent: "codex", Account: "main", AgentExtraArgs: []string{"resume", "4f9a2c1e-8b3d-4e7a-9c5f-1d2e3f4a5b6c"}},
 	} {
 		if tr, _, err := sessionTrackingFor(cfg); err != nil || tr != nil {
@@ -532,6 +530,19 @@ func TestOnlyDeclaredSessionBoxesAreTracked(t *testing.T) {
 	}
 	if tr, _, err := sessionTrackingFor(&agentbox.Config{Name: "cx", Space: "work", Agent: "codex", Account: "main"}); err != nil || tr == nil {
 		t.Errorf("a default Codex box is tracked: tracked=%v err=%v", tr != nil, err)
+	}
+	pi := &agentbox.Config{Name: "pi", Space: "work", Agent: "pi", Account: "main"}
+	if tr, _, err := sessionTrackingFor(pi); err != nil || tr == nil {
+		t.Errorf("a default Pi box is tracked: tracked=%v err=%v", tr != nil, err)
+	}
+	for _, args := range [][]string{
+		{"--session", "a"}, {"--session-id", "a"}, {"--resume"}, {"-r"}, {"--continue"}, {"-c"},
+		{"--fork", "a"}, {"--no-session"},
+	} {
+		pi.AgentExtraArgs = args
+		if tr, policy, err := sessionTrackingFor(pi); err != nil || tr != nil || policy.Policy != agentsession.PolicyManual {
+			t.Errorf("Pi %v: tracked=%v policy=%+v err=%v", args, tr != nil, policy, err)
+		}
 	}
 	explicit := claudeBox("--resume", "x")
 	explicit.AgentSession = &agentbox.AgentSession{Resume: "last"}

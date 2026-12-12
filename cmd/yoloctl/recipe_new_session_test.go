@@ -2,14 +2,76 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentsession"
+	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/recipe"
 )
+
+func TestPiRecipesUseForegroundAndListenerWithEitherAttachment(t *testing.T) {
+	cfg := &agentbox.Config{Name: "pi", Agent: "pi", ID: "declaration"}
+	at := time.Now().UTC()
+	snapshot := &observe.PiRecipeEvidence{
+		Session: "foreground-fingerprint", StartedAt: at, CompactedAt: at, NewSessionReady: true,
+		ListenerPID: 71, ListenerSince: at,
+	}
+	for _, tt := range []struct {
+		name   string
+		status *agentsession.Status
+		launch recipeLaunch
+	}{
+		{name: "manual", status: &agentsession.Status{Policy: "manual"},
+			launch: recipeLaunch{Holder: "holder", Declaration: cfg.ID}},
+		{name: "tracked", status: &agentsession.Status{Tracked: true,
+			Launch:  &agentsession.LaunchView{State: agentsession.StateLaunched, Generation: 3, Holder: "holder"},
+			Current: &agentsession.CurrentView{ID: "previous-saved-id", Generation: 3}},
+			launch: recipeLaunch{Holder: "holder", Generation: 3}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			view := controllerBoxView{
+				Config: cfg, PiRecipe: snapshot, RecipeReadAt: at,
+				State: boxstate.Box{Name: cfg.Name, Declaration: boxstate.DeclarationDeclared, Runtime: boxstate.RuntimeRunning,
+					Session: boxstate.SessionInfo{State: boxstate.SessionRunning, Holder: "holder"}, Conversation: tt.status},
+			}
+			target := controllerTarget{Space: "dev", Call: func(_ context.Context, req controller.Request, streams controller.ClientIO) error {
+				switch req.Method {
+				case "box.inventory":
+					return json.NewEncoder(streams.Out).Encode([]controllerBoxView{view})
+				case "chat.status":
+					return json.NewEncoder(streams.Out).Encode(managedchat.Status{})
+				default:
+					return fmt.Errorf("unexpected %s", req.Method)
+				}
+			}}
+			expected := recipeRuntime{BoxID: cfg.ID, Launch: tt.launch}
+			compact, err := readRecipeConversation(t.Context(), target, cfg.Name, expected)
+			if err != nil || compact.ID != snapshot.Session || !compact.CompactedAt.Equal(at) {
+				t.Fatalf("Compact read the wrong foreground: %+v, %v", compact, err)
+			}
+			fresh, err := readRecipeNewSession(t.Context(), target, cfg.Name, expected, "")
+			if err != nil || fresh.Foreground.ID != snapshot.Session || fresh.Binding.PID != snapshot.ListenerPID ||
+				fresh.Binding.Foreground != fresh.Foreground || !fresh.Binding.Since.Equal(at) {
+				t.Fatalf("New session lost the Pi listener: %+v, %v", fresh, err)
+			}
+			view.State.Session.Holder = "replacement"
+			if _, err := readRecipeConversation(t.Context(), target, cfg.Name, expected); err == nil {
+				t.Fatal("Compact accepted a replacement holder")
+			}
+			if _, err := readRecipeNewSession(t.Context(), target, cfg.Name, expected, ""); err == nil {
+				t.Fatal("New session accepted a replacement holder")
+			}
+		})
+	}
+}
 
 func TestScopedNewSessionRestartRejectsReplacedHolderAndUntracked(t *testing.T) {
 	cfg := &agentbox.Config{ID: "declaration", Agent: "claude"}

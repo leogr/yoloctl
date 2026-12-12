@@ -28,9 +28,11 @@ messages and no start hint; either way nothing else is requested or started. [3]
 
 [FACT] The compact recipe's native read refreshes `box.inventory` for the
 one selected box. The refresh compares the original declaration and holder
-and requires healthy reports from the verified launch. OpenCode uses the
-selected TUI root and Pi uses the session fingerprint from its holder's
-observation leaf. If evidence is unavailable, attach to the box and inspect
+and requires current evidence. OpenCode uses the selected TUI root. Pi
+uses the holder's foreground fingerprint and compaction timestamp for
+tracked and manual launches. The tracked attachment proves generation
+and holder. Manual and pre-tracking attachment prove declaration and holder.
+If evidence is unavailable, attach to the box and inspect
 the live conversation before compacting manually. Codex reads its native
 Session status panel before and after the operation. [12](#source-12)
 [13](#source-13) [14](#source-14)
@@ -100,7 +102,7 @@ recipe run. [15](#source-15) [16](#source-16) [17](#source-17)
 10. <a id="source-10"></a> [Operator route and space selection](../../cmd/yoloctl/controller_client.go#L49-L97) — `selectControllerTarget`, `operatorTarget`.
 11. <a id="source-11"></a> [Exact-session box use attachment](../../cmd/yoloctl/recipe_terminal.go#L90-L159) — `startBoxUseTerminal`.
 12. <a id="source-12"></a> [Conversation refresh](../../cmd/yoloctl/recipe_run.go#L378) — `readRecipeConversation`.
-13. <a id="source-13"></a> [Named inventory](../../cmd/yoloctl/controller_views.go#L320-L356) — recipe `box.inventory` fields.
+13. <a id="source-13"></a> [Named inventory](../../cmd/yoloctl/controller_views.go#L321-L357) — recipe `box.inventory` fields.
 14. <a id="source-14"></a> [Compact](../../internal/recipe/builtin/compact.yaml#L62) — the Codex status path.
 15. <a id="source-15"></a> [Typed recipe completion](../../cmd/yoloctl/recipe_run.go#L545-L548).
 16. <a id="source-16"></a> [Literal stop projection](../../internal/recipe/run.go#L203-L212).

@@ -125,7 +125,7 @@ success nor graphical parity. [2](#source-2) [7](#source-7)
 7. <a id="source-7"></a> [box_use_test.go](../../cmd/yoloctl/box_use_test.go#L105) — routing, input, detach, exit, uncertain setup and holder acceptance.
 8. <a id="source-8"></a> [box-use.py](../../scripts/smoke/box-use.py#L87) — disposable-space `run`.
 9. <a id="source-9"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L420-L425) — frontend routing.
-10. <a id="source-10"></a> [holder.go](../../internal/session/holder.go#L637) — `clientReadLoop` admission, per-attachment bytes and activity.
+10. <a id="source-10"></a> [holder.go](../../internal/session/holder.go#L659) — `clientReadLoop` admission, per-attachment bytes and activity.
 11. <a id="source-11"></a> [protocol.go](../../internal/session/protocol.go#L40) — protocol version 6.
 12. <a id="source-12"></a> [state_test.go](../../internal/boxuse/state_test.go#L49) — observations, redraws, holds, waits, acceptance, input and bounds.
 13. <a id="source-13"></a> [test_box_use.py](../../scripts/test_box_use.py#L18) — local driver framing and failure checks.
@@ -141,4 +141,4 @@ success nor graphical parity. [2](#source-2) [7](#source-7)
 23. <a id="source-23"></a> [Result handling](../../cmd/yoloctl/box_use.go#L159-L195) — controller receipt and empty-handshake error precedence; a recorded startup exit (`StartupExitKey`).
 24. <a id="source-24"></a> [Failed dial regression](../../cmd/yoloctl/box_use_cli_test.go#L474) — both public routes preserve the dial error and exit class.
 25. <a id="source-25"></a> [Activity projection](../../internal/boxuse/state.go#L138-L161) — the latest input sequence and the source and revision of the latest non-focus input.
-26. <a id="source-26"></a> [Snapshot activity](../../internal/session/holder_view.go#L284-L293) — the initial metadata includes the last non-focus packet when a focus packet followed it.
+26. <a id="source-26"></a> [Snapshot activity](../../internal/session/holder_view.go#L288-L297) — the initial metadata includes the last non-focus packet when a focus packet followed it.

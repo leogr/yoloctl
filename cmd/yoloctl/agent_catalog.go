@@ -87,8 +87,12 @@ func copyAgent(src, newName string) error {
 	if err != nil {
 		return err
 	}
+	// A custom name does not select the built-in holder extension or its
+	// saved-conversation reporter.
+	if agentprofile.BuiltinRecipeAdapter(p.Name) == agentprofile.RecipeHolderExtension {
+		p.Session = nil
+	}
 	p.Name = newName
-	// A custom name does not select the built-in holder extension.
 	p.HolderFailure = nil
 	return p.Save()
 }

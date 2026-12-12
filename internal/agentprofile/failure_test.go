@@ -46,8 +46,8 @@ func TestPiHolderFailureMapping(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if profile.Session != nil || profile.PushFeature() != "" {
-		t.Fatal("the Pi mapping must not enable tracked observation")
+	if profile.Session == nil || !profile.Session.Resumes() || profile.PushFeature() != "pi" {
+		t.Fatal("stock Pi should support tracked resume alongside its holder mapping")
 	}
 	for _, tc := range []struct {
 		source, code, want string

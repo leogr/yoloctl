@@ -60,9 +60,10 @@ func boxInventoryView(ctx context.Context, boxes []boxstate.Box) []controllerBox
 	view := make([]controllerBoxView, 0, len(boxes))
 	plans := sharedPlans(ctx, boxes)
 	for _, box := range boxes {
+		failure, piRead := piFailureView(box)
 		view = append(view, controllerBoxView{
 			State: box, Config: box.Config, Container: box.Container,
-			Plan: boxSharedPlan(plans, box), PiFailure: piFailureView(box),
+			Plan: boxSharedPlan(plans, box), PiFailure: failure, PiSnapshotRead: piRead,
 		})
 	}
 	return view

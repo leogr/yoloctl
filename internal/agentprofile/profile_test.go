@@ -205,8 +205,14 @@ func TestBuiltinShape(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lookup pi: %v", err)
 	}
-	if pi.Session != nil {
-		t.Errorf("pi built-in declares an unexpected session block: %+v", pi.Session)
+	wantPi := &SessionSpec{
+		IDFormat:     "uuid",
+		ResumeArgv:   []string{"{{command}}", "--session", "{{session_id}}"},
+		ReservedArgs: []string{"--session", "--session-id", "--resume", "-r", "--continue", "-c", "--fork", "--no-session"},
+		Observe:      &ObserveSpec{Push: "pi", Selection: SelectionReported},
+	}
+	if !reflect.DeepEqual(pi.Session, wantPi) || !slices.Contains(pi.RequiresFeatures, pi.PushFeature()) {
+		t.Errorf("pi built-in session = %+v (features %v), want %+v", pi.Session, pi.RequiresFeatures, wantPi)
 	}
 }
 

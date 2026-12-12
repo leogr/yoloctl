@@ -31,6 +31,8 @@ func TestRecipeRunOnBoxWithoutDeclarationID(t *testing.T) {
 		wantOutcome, wantReason       string
 		wantRemedy                    string
 	}{
+		{name: "tracked Pi", agent: "pi", attaches: true, wantOutcome: "unconfirmed", wantReason: fixtureAttach},
+		{name: "tracked Pi new-session", agent: "pi", recipeName: "new-session", wantOutcome: "unconfirmed", wantReason: "managed new-session needs a declaration ID", wantRemedy: attach + " and use the agent's native new-conversation action."},
 		{name: "tracked Claude", agent: "claude", attaches: true, wantOutcome: "unconfirmed", wantReason: fixtureAttach},
 		{name: "first-prompt OpenCode", agent: "opencode", attaches: true, wantOutcome: "unconfirmed", wantReason: fixtureAttach},
 		{name: "holder replaced after inventory", agent: "claude", replaced: true, attaches: true, wantOutcome: recipe.OutcomeNoRunningSession, wantReason: "session changed"},
@@ -46,6 +48,9 @@ func TestRecipeRunOnBoxWithoutDeclarationID(t *testing.T) {
 				box.Conversation.Provider, box.Conversation.Tracked = "opencode", true
 				box.Conversation.Note = "OpenCode remembers the selected conversation after an accepted prompt"
 				box.Conversation.Launch.Kind = agentsession.KindLearn
+			}
+			if tt.agent == "pi" && !tt.untracked {
+				box.Conversation.Provider, box.Conversation.Tracked = "pi", true
 			}
 			if tt.untracked {
 				box.Conversation = nil

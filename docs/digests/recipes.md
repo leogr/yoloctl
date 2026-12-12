@@ -14,7 +14,7 @@ are errors; step lines and screen order come from a node pass. [1](#source-1) [2
 [FACT] A step is exactly one of `wait` (`for` screens, optional `within`, or
 `gone`), `if` with `then`/`else`, `repeat` (`max`, `until` tested before each
 round, `steps`, `else`), `key` (a `box use` key name `on` named screens),
-`type` (`text` or an `input`, `on` a free prompt), `submit`, `restart` (`new-session`’s tracked branch), `exec` (`run`,
+`type` (`text` or an `input`, `on` a free prompt), `submit`, `restart` (`new-session`’s box restart), `exec` (`run`,
 one argument per element), `read` (`on` screens, `new_block`, `conversation`, or `from` exec
 or exec_stderr; fields by `pattern` group or `count`), `set` (whole-number `+`
 and `-` with `=`), or `stop` (`ok`, `needs_human`, `busy`, `unsupported`,
@@ -22,7 +22,7 @@ and `-` with `=`), or `stop` (`ok`, `needs_human`, `busy`, `unsupported`,
 guard tests the screen, a kind, `any_kind` or `peer_input`, optionally only
 `while: key` or `wait`, with a stop. [1](#source-1) [3](#source-3)
 `var` tests a variable against a literal string. `equal` compares two
-available variables by name. [new-session](recipe-new-session.md) adds its listener read and explicit runtime restart.
+available variables by name. [new-session](recipe-new-session.md) adds its listener read and can restart the box.
 
 [FACT] A screen holds when all its conditions do: `line` (each pattern
 matches some line), `not_line`, `cursor_row`, `cursor_col` (exact or

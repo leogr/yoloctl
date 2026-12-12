@@ -151,8 +151,8 @@ type Profile struct {
 	Session *SessionSpec `yaml:"session,omitempty"`
 	// Usage is optional wording for the dedicated account Usage view.
 	Usage *UsagePresentation `yaml:"usage,omitempty"`
-	// HolderFailure classifies evidence from a holder extension that does
-	// not track conversation identity through Session.
+	// HolderFailure classifies evidence from a built-in holder extension.
+	// The snapshot is independent of the Session identity reports.
 	HolderFailure *ErrorObservation `yaml:"holder_failure,omitempty"`
 }
 
@@ -585,8 +585,8 @@ func (p *Profile) Validate() error {
 		return err
 	}
 	if p.HolderFailure != nil {
-		if BuiltinRecipeAdapter(p.Name) != RecipeHolderExtension || p.Session != nil {
-			return fmt.Errorf("agent-profile %q: holder_failure requires an untracked holder extension", p.Name)
+		if BuiltinRecipeAdapter(p.Name) != RecipeHolderExtension {
+			return fmt.Errorf("agent-profile %q: holder_failure requires a built-in holder extension", p.Name)
 		}
 		if err := p.HolderFailure.validate(); err != nil {
 			return fmt.Errorf("agent-profile %q: holder_failure: %w", p.Name, err)

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
@@ -273,7 +274,7 @@ func validateRecipeExistingPiAttach(cmd *cobra.Command, space, name string) erro
 }
 
 func existingPiRecipeLaunch(state boxstate.Box, cfg *agentbox.Config) recipeLaunch {
-	if !runningPiHolder(state, cfg) || cfg.ID == "" {
+	if !runningPiHolder(state, cfg) || cfg.ID == "" || !untrackedPiConversation(state.Conversation) {
 		return recipeLaunch{}
 	}
 	return recipeLaunch{Holder: state.Session.Holder, Declaration: cfg.ID}
@@ -281,8 +282,11 @@ func existingPiRecipeLaunch(state boxstate.Box, cfg *agentbox.Config) recipeLaun
 
 func runningPiHolder(state boxstate.Box, cfg *agentbox.Config) bool {
 	return cfg != nil && agentprofile.BuiltinRecipeAdapter(cfg.Agent) == agentprofile.RecipeHolderExtension &&
-		state.Runtime == boxstate.RuntimeRunning && state.Session.State == boxstate.SessionRunning && state.Session.Holder != "" &&
-		(state.Conversation == nil || !state.Conversation.Tracked)
+		state.Runtime == boxstate.RuntimeRunning && state.Session.State == boxstate.SessionRunning && state.Session.Holder != ""
+}
+
+func untrackedPiConversation(st *agentsession.Status) bool {
+	return st != nil && (st.Note == agentsession.Untracked || !st.Tracked && strings.HasPrefix(st.Policy, string(agentsession.PolicyManual)))
 }
 
 func validateChatAttachIdentity(r *managedchat.Room, boxes []boxstate.Box, expected managedchat.AttachTarget, allowStart bool) error {

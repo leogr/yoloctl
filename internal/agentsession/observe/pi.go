@@ -20,7 +20,7 @@ const (
 	PiRecipeBindingEnv = "YOLOCTL_PI_RECIPE_BINDING"
 )
 
-// PiRecipeEvidence is an untracked Pi holder's foreground session evidence.
+// PiRecipeEvidence is a Pi holder's foreground session evidence.
 // The session value is a fingerprint of Pi's ID.
 type PiRecipeEvidence struct {
 	Session         string             `json:"session"`

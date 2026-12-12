@@ -305,7 +305,7 @@ func TestAgentCatalogViaAgentCmd(t *testing.T) {
 	}
 }
 
-func TestAgentCopyPiOmitsBuiltinHolderMapping(t *testing.T) {
+func TestAgentCopyPiOmitsBuiltinHolderObservation(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
 	if _, _, err := execCmd(t, newAgentCmd(), "", "copy", "pi", "pi-local"); err != nil {
@@ -320,7 +320,7 @@ func TestAgentCopyPiOmitsBuiltinHolderMapping(t *testing.T) {
 		t.Fatalf("reload built-in profile: %v", err)
 	}
 	if custom.Command != stock.Command || custom.NpmPackage != stock.NpmPackage ||
-		custom.StateContainerPath != stock.StateContainerPath || custom.HolderFailure != nil {
+		custom.StateContainerPath != stock.StateContainerPath || custom.HolderFailure != nil || custom.Session != nil {
 		t.Fatalf("unexpected custom Pi settings: command=%q package=%q state=%q mapping=%v",
 			custom.Command, custom.NpmPackage, custom.StateContainerPath, custom.HolderFailure)
 	}

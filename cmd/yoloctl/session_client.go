@@ -316,6 +316,8 @@ func ensureAndAttachSession(ctx context.Context, c *container.Client, space, nam
 		return err
 	}
 	agentUpdated := alreadyUpdated
+	var piResumeToken string
+	opts.piResumeAttachToken = &piResumeToken
 	agentName, err := ensureAgentSession(ctx, c, space, name, errw, noAutoupdate, &agentUpdated, opts)
 	if result, early := startupExitResult(err); early {
 		return result
@@ -323,7 +325,21 @@ func ensureAndAttachSession(ctx context.Context, c *container.Client, space, nam
 	if err != nil {
 		return err
 	}
-	attachErr := finishAttach(attachToSession(ctx, space, name), space, name)
+	attachErr := attachToSession(ctx, space, name)
+	var dial sessionDialError
+	if piResumeToken != "" && ctx.Err() == nil && errors.As(attachErr, &dial) {
+		// The holder can publish its exit and remove the socket after the
+		// readiness check. Use only a recorded refusal for this launch.
+		exit, ok := readVMRecordedExitFn(ctx, c, name)
+		if ctx.Err() == nil && ok && exit.LaunchToken == piResumeToken && exit.ExitCode == 1 {
+			if remedy := exit.PiResumeRefusal.Remedy(name, space); remedy != "" {
+				early := &startupExitError{Box: name, Status: exit.ExitCode, At: exit.ExitedAt, failed: attachErr}
+				result, _ := startupExitResult(errors.Join(early, errors.New(remedy)))
+				return result
+			}
+		}
+	}
+	attachErr = finishAttach(attachErr, space, name)
 	if shouldWarnPostAutoupdate(agentUpdated, attachErr) {
 		var se *session.ExitError
 		if errors.As(attachErr, &se) {
@@ -659,6 +675,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 		installed, models := readAgySelection(ctx, cfg, prepared.run.ContainerID)
 		return models, installed.Version
 	}))
+	var piResumeSpace string
 	start := func(argv []string, token string, selection *session.ModelSelection) error {
 		if !managed {
 			cliInfo(logging.Session, "%s", plainShellInfo(name))
@@ -676,7 +693,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 				return fmt.Errorf("read the runtime generation of box %s: %w", name, err)
 			}
 		}
-		return startSessionHolder(ctx, c, name, session.UnitSpec{
+		if err := startSessionHolder(ctx, c, name, session.UnitSpec{
 			Agentbox:         name,
 			Argv:             sessionTerminalIdentity(ctx).Command(argv),
 			Term:             termName,
@@ -691,12 +708,19 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			HostWorkdir:      sessionHostWorkdir(cfg.Workdir),
 			Run:              run,
 			LaunchToken:      token,
+			PiResumeSpace:    piResumeSpace,
 			ModelSelection:   selection,
 			StartMain:        mode == startMain,
 			MarkMain:         mode == startMarked,
 			MainRecord:       mainRecord,
 			MainRecordSHA256: mainRecordSHA,
-		})
+		}); err != nil {
+			return err
+		}
+		if piResumeSpace != "" && opts.piResumeAttachToken != nil {
+			*opts.piResumeAttachToken = token
+		}
+		return nil
 	}
 	if tracked != nil {
 		if err := tracked.observeCurrentLaunch(ctx, cfg); err != nil {
@@ -707,6 +731,9 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			return "", err
 		}
 		if kind != "" {
+			if kind == agentsession.KindResume && agentprofile.BuiltinRecipeAdapter(cfg.Agent) == agentprofile.RecipeHolderExtension {
+				piResumeSpace = space
+			}
 			return cfg.Agent, tracked.launch(ctx, c, cfg, kind, start)
 		}
 	}
@@ -865,7 +892,7 @@ func resolveSessionArgvWithPiBinding(ctx context.Context, cfg *agentbox.Config, 
 	argv = append(argv, cfg.AgentExtraArgs...)
 	argv, selection := selectManagedModel(ctx, cfg, profile, "", argv)
 	if piBinding != "" {
-		argv = piRecipeArgv(argv, piBinding)
+		argv = piRecipeArgv(argv, piBinding, "", "")
 	}
 	return openCodeLaunchArgv(profile, cfg, false, "", argv, unset...), selection, nil
 }
@@ -947,10 +974,11 @@ func sessionSummaryLine(s sessionStatus, name string) string {
 // proven by a complete tombstone carrying this launch's token. To every
 // caller but the attach it is the startup failure it always was.
 type startupExitError struct {
-	Box    string
-	Status int
-	At     time.Time
-	failed error
+	Box             string
+	Status          int
+	At              time.Time
+	failed          error
+	piResumeRefusal session.PiResumeRefusal
 }
 
 func (e *startupExitError) sentence() string {
@@ -1005,7 +1033,10 @@ func waitForAttachSocket(ctx context.Context, c *container.Client, name, token s
 					return err
 				}
 				if ok && ts.LaunchToken == token {
-					return &startupExitError{Box: name, Status: ts.ExitCode, At: ts.ExitedAt, failed: failed}
+					return &startupExitError{
+						Box: name, Status: ts.ExitCode, At: ts.ExitedAt, failed: failed,
+						piResumeRefusal: ts.PiResumeRefusal,
+					}
 				}
 			}
 			return failed

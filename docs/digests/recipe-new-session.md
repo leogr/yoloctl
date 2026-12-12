@@ -9,9 +9,9 @@ declaration ID, the precheck gives host attach and the agent's native
 new-conversation action. [16](#source-16) The run checks the idle composer, the current
 conversation and the named AIRC client's authenticated account. A pending
 delivery gets an inspection remedy before replacement. The built-in
-`recipe check new-session` lists the runtime restart on the tracked paths, its
-interruption of running box processes and forwards, and the paths' terminal
-submissions. [1](#source-1) [2](#source-2) [3](#source-3)
+`recipe check new-session` lists terminal submissions for each agent.
+It lists the runtime restart and its interruption of processes and forwards
+for Claude, Codex, OpenCode and agy. [1](#source-1) [2](#source-2) [3](#source-3)
 
 [FACT] Claude, Codex, OpenCode and agy use the scoped
 `box restart --new-session --no-autoupdate` path. The guarded worker checks
@@ -29,7 +29,9 @@ a fresh OpenCode holder while it awaits its first accepted prompt. `new-session`
 then checks the home screen and binds the listener to the root that the
 kickoff creates. [12](#source-12) [14](#source-14)
 An uncertain result carries its request ID for inspection. Pi uses native
-`/new` in the same holder. [1](#source-1) [4](#source-4) [5](#source-5)
+`/new` in the same holder. Both tracked and manual Pi verify the handoff
+with the holder's foreground fingerprint and listener snapshot.
+[1](#source-1) [2](#source-2) [4](#source-4) [5](#source-5)
 
 [FACT] The runner checks a fresh foreground and a live AIRC registration
 for that conversation. Claude's installed monitor keeps its configured wake
@@ -82,6 +84,6 @@ these native recipe adapters. [15](#source-15)
 11. <a id="source-11"></a> [Claude monitor declaration](../../internal/features/airc.go#L74) — passes the session ID into the packaged monitor's argv.
 12. <a id="source-12"></a> [OpenCode launch lookup](../../cmd/yoloctl/recipe_run.go#L356) — verifies the holder independently of the fresh root's first prompt.
 13. <a id="source-13"></a> [Draft proof](../../internal/recipe/terminal.go#L239-L258) — recognizes the composer by its qualified borders and checks the exact draft and peer input.
-14. <a id="source-14"></a> [Exact recipe attach](../../cmd/yoloctl/chat_attach.go#L184-L192) — applies the fresh OpenCode note rule while matching the running generation and holder.
+14. <a id="source-14"></a> [Exact recipe attach](../../cmd/yoloctl/chat_attach.go#L185-L193) — applies the fresh OpenCode note rule while matching the running generation and holder.
 15. <a id="source-15"></a> [Built-in recipe adapters](../../internal/agentprofile/recipe.go#L3-L36) — evidence adapter table, `CanArmFromHome`, `CanSelectWake`.
 16. <a id="source-16"></a> [Pre-attach declaration check](../../cmd/yoloctl/recipe_run.go#L211-L223).

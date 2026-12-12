@@ -26,11 +26,18 @@ func TestRecipeExactExistingPiHolder(t *testing.T) {
 		id          string
 		holder      string
 		session     boxstate.SessionState
+		status      *agentsession.Status
 		changeFlag  string
 		flagValue   string
 		wantChanged bool
 	}{
 		{name: "running Pi", agent: "pi", id: id, holder: exactHolder, session: boxstate.SessionRunning},
+		{name: "retained pretracking Pi", agent: "pi", id: id, holder: exactHolder, session: boxstate.SessionRunning,
+			status: &agentsession.Status{Tracked: true, Note: agentsession.Untracked}},
+		{name: "tracked Pi", agent: "pi", id: id, holder: exactHolder, session: boxstate.SessionRunning, wantChanged: true,
+			status: &agentsession.Status{Tracked: true, Launch: &agentsession.LaunchView{Holder: exactHolder, Generation: 3, State: agentsession.StateLaunched}}},
+		{name: "tracking unavailable", agent: "pi", id: id, holder: exactHolder, session: boxstate.SessionRunning, wantChanged: true,
+			status: &agentsession.Status{Tracked: true, Note: "record unavailable"}},
 		{name: "replacement holder", agent: "pi", id: id, holder: "different", session: boxstate.SessionRunning, wantChanged: true},
 		{name: "holder lost", agent: "pi", id: id, session: boxstate.SessionLost, wantChanged: true},
 		{name: "replacement box", agent: "pi", id: otherID, holder: exactHolder, session: boxstate.SessionRunning, wantChanged: true},
@@ -43,10 +50,15 @@ func TestRecipeExactExistingPiHolder(t *testing.T) {
 			reads := 0
 			resolveChatSessionBox = func(context.Context, string, string) (boxstate.Box, error) {
 				reads++
+				status := tt.status
+				if status == nil {
+					status = &agentsession.Status{Policy: "manual"}
+				}
 				return boxstate.Box{
 					Name: "pi-box", Runtime: boxstate.RuntimeRunning,
-					Config:  &agentbox.Config{ID: tt.id, Agent: tt.agent},
-					Session: boxstate.SessionInfo{State: tt.session, Holder: tt.holder},
+					Config:       &agentbox.Config{ID: tt.id, Agent: tt.agent},
+					Session:      boxstate.SessionInfo{State: tt.session, Holder: tt.holder},
+					Conversation: status,
 				}, nil
 			}
 			cmd := newAgentboxAttachCmd()

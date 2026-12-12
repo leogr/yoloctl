@@ -46,9 +46,13 @@ launch while nothing is assigned: today's argv (command, default args, extra
 args) with generation, token and `YOLOCTL_AGENT_GEN`, no ID. Its first main
 `SessionStart` sets `assigned` (`learned`, agent time) and `current`; without
 a report nothing is assigned and the next start learns again. Claude has
-`assign_args`, so it never learns; Codex has none, so its launches learn.
-[2](#source-2)
-[3](#source-3) [7](#source-7)
+`assign_args`. Codex and Pi learn their IDs from reports. Pi reports persisted IDs. An empty
+`/new` changes the foreground recipe fingerprint and leaves its last saved
+target. Initial startup with the requested UUID verifies a Pi resume.
+Accepting a fork at startup learns the new UUID and records a mismatch.
+Declining keeps the original target. Later saved selections update the next
+target independently of that initial verdict.
+[2](#source-2) [3](#source-3) [7](#source-7) [15](#source-15)
 
 [FACT] A tombstone close records the exit status (`launch.exit_code`). After a
 successful read of the generation, `SettleResume` marks a closed resume launch
@@ -90,15 +94,16 @@ is exercised here. [7](#source-7) [8](#source-8) [13](#source-13)
 
 1. <a id="source-1"></a> [Record](../../internal/agentsession/record.go#L87-L136) — `Record.Current`, `Assigned`, `Current`; sources and reasons L39-L85; `Validate` L406; `CurrentSource` L538; `retire`, `addPrevious`, `Target` L636-L667.
 2. <a id="source-2"></a> [Allocation](../../internal/agentsession/launch.go#L99-L210) — `Allocate` (learn, switch adoption), `CloseExit`, `SettleResume`.
-3. <a id="source-3"></a> [Fold](../../internal/agentsession/apply.go#L92-L337) — `Apply` rules, `applyLine` (learned assignment, `current`).
-4. <a id="source-4"></a> [Fold regressions](../../internal/agentsession/apply_test.go#L608) — `TestApplyCurrentFollowsTheLastMainStart`, `TestApplyLearnsTheFirstReportedConversation`.
-5. <a id="source-5"></a> [Plan](../../cmd/yoloctl/session_identity.go#L176) — `plan`, `uncertainError`, `checkOwner`, `namesConversation`; target check in `launch` L289; `CloseExit` in `noteExit` and `settle`.
-6. <a id="source-6"></a> [Plan regressions](../../cmd/yoloctl/session_observe_test.go#L205) — `TestReportedMismatchResumesTheReportedConversation`, `TestTheNextStartResumesTheLastObservedConversation`; owner by `current` in session_identity_test.go `TestResumeRefusesAConversationOwnedElsewhere`.
-7. <a id="source-7"></a> [Learn regressions](../../cmd/yoloctl/session_observe_test.go#L678) — `TestBoxSessionTextNamesALearnedConversation`; `TestArgvLearnsWithoutAnID` in agentsession_test.go L576 and `Argv` in policy.go L133.
+3. <a id="source-3"></a> [Fold](../../internal/agentsession/apply.go#L96-L348) — `Apply` rules, `applyLine` (learned assignment, `current`).
+4. <a id="source-4"></a> [Fold regressions](../../internal/agentsession/apply_test.go#L655) — `TestApplyCurrentFollowsTheLastMainStart`, `TestApplyLearnsTheFirstReportedConversation`.
+5. <a id="source-5"></a> [Plan](../../cmd/yoloctl/session_identity.go#L180) — `plan`, `uncertainError`, `checkOwner`, `namesConversation`; target check in `launch` L293; `CloseExit` in `noteExit` and `settle`.
+6. <a id="source-6"></a> [Plan regressions](../../cmd/yoloctl/session_observe_test.go#L387) — `TestReportedMismatchResumesTheReportedConversation`, `TestTheNextStartResumesTheLastObservedConversation`; owner by `current` in session_identity_test.go `TestResumeRefusesAConversationOwnedElsewhere`.
+7. <a id="source-7"></a> [Learn regressions](../../cmd/yoloctl/session_observe_test.go#L860) — `TestBoxSessionTextNamesALearnedConversation`; `TestArgvLearnsWithoutAnID` in agentsession_test.go L576 and `Argv` in policy.go L133.
 8. <a id="source-8"></a> [Failed resume](../../cmd/yoloctl/session_observe.go#L215-L237) — `observeCurrentLaunch` settles after a successful read; regressions `TestAFailedResumeIsRetriedNeverReplaced` in session_observe_test.go and `TestSettleResumeDecidesOnlyAReadSilentFailure` in internal/agentsession/agentsession_test.go.
 9. <a id="source-9"></a> [Selection](../../internal/agentprofile/profile.go#L237-L240) — `ObserveSpec.Selection`, `SelectionReport`; validation in `validateSession`; builtin/claude.yaml and builtin/codex.yaml `session.observe`.
 10. <a id="source-10"></a> [Status](../../internal/agentsession/status.go#L22) — `Status` fields, `CurrentView`, `PreviousView.Text`, `LearnsID`, `Switched`; `Describe` L388.
 11. <a id="source-11"></a> [box session](../../cmd/yoloctl/box_session.go#L188) — `writeBoxSession`; keys in box_session_test.go `checkConversationShape`.
-12. <a id="source-12"></a> [Card row](../../cmd/yoloctl/chat_participant_runtime.go#L82-L174) — `participantRuntime`, `participantConversation`, `resumeOutcome`; `AgentRuntime.Conversation` and `runtimeRows` in internal/chatui/runtime.go.
-13. <a id="source-13"></a> [Card regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L147) — `TestParticipantConversationIsCertainOnly`; the card row in internal/chatui/ui_package_test.go `TestParticipantsShowObservedModelAndEffortOnly`.
-14. <a id="source-14"></a> [Status line identity](../../internal/agentsession/apply.go#L25-L48) — `Fold`, `FoldFor`, `statusLineIdentity` at L404; `recordedCurrentSource` in record.go L549; `SettleResume` in launch.go L203; tests statusline_identity_test.go, cmd/yoloctl/agy_session_test.go.
+12. <a id="source-12"></a> [Card row](../../cmd/yoloctl/chat_participant_runtime.go#L82-L181) — `participantRuntime`, `participantConversation`, `resumeOutcome`; `AgentRuntime.Conversation` and `runtimeRows` in internal/chatui/runtime.go.
+13. <a id="source-13"></a> [Card regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L183) — `TestParticipantConversationIsCertainOnly`; the card row in internal/chatui/ui_package_test.go `TestParticipantsShowObservedModelAndEffortOnly`.
+14. <a id="source-14"></a> [Status line identity](../../internal/agentsession/apply.go#L25-L52) — `Fold`, `FoldFor`, `statusLineIdentity` at L435; `recordedCurrentSource` in record.go L549; `SettleResume` in launch.go L203; tests statusline_identity_test.go, cmd/yoloctl/agy_session_test.go.
+15. <a id="source-15"></a> [Pi outcome cases](../../internal/agentsession/apply_test.go#L87) — initial ID, fork outcomes and later switches. Verified on `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.

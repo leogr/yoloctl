@@ -58,14 +58,15 @@ overflow closes its transport rather than silently dropping terminal bytes.
 Final output precedes the known exit status within a shared shutdown budget.
 [5](#source-5)
 
-[FACT] A box whose agent declares conversation identity (Claude, Codex,
-Antigravity) owns its conversation by ID instead of the shared account's last
-one: for Claude yoloctl chooses a fresh ID at launch, for Codex and
-Antigravity it learns the ID from the agent's reports, and later sessions
-resume it, unless
-`agent_session.resume` is `never` or `manual`. Launches bind to their holder
-by a launch token; a launch with no evidence is uncertain and never replayed,
-and explicit `--new-session` can replace a conversation. Before a new Claude
+[FACT] A box whose agent declares conversation identity resumes by its
+recorded ID. Claude gets an ID at launch. Codex, Antigravity, OpenCode
+and Pi report their IDs, and later sessions resume the recorded one under
+`agent_session.resume: last`. Pi reports its saved transcript's UUID.
+[12](#source-12) [33](#source-33)
+
+[FACT] Launches bind to their holder by a launch token. A launch with no
+evidence is uncertain and never replayed. Explicit `--new-session` can
+replace a conversation. Before a new Claude
 resume allocation, confirmed absence of its saved file instead selects one
 fresh ID with a recorded reason and notice; unavailable storage refuses.
 An already allocated launch is reused unchanged. When the agent reports an
@@ -267,3 +268,4 @@ a read showing it stopped (never after a lost or uncertain result).
 30. <a id="source-30"></a> [Running exec attachment](../digests/exec-attach.md).
 31. <a id="source-31"></a> [OpenCode foreground observation](../digests/opencode-observation.md).
 32. <a id="source-32"></a> [Per-box startup instructions](../digests/box-skills.md).
+33. <a id="source-33"></a> [Pi managed resume](../digests/pi.md) — saved UUID, startup evidence and image rollout.

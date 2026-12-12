@@ -25,6 +25,13 @@ secret_injection:
   - secret: OPENAI_API_KEY
   - secret: GEMINI_API_KEY
   - secret: OPENROUTER_API_KEY
+session:
+  id_format: uuid
+  resume_argv: ["{{command}}", "--session", "{{session_id}}"]
+  reserved_args: ["--session", "--session-id", "--resume", "-r", "--continue", "-c", "--fork", "--no-session"]
+  observe:
+    push: pi
+    selection: reported
 holder_failure:
   source: pi_holder_failure
   codes:

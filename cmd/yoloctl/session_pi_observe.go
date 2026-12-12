@@ -17,6 +17,8 @@ import (
 	"github.com/leogr/yoloctl/internal/layout"
 )
 
+var preparePiRecipeFn = observe.PreparePiRecipe
+
 func preparePiRecipeBinding(ctx context.Context, c *container.Client, cfg *agentbox.Config, token string) (string, error) {
 	bound, err := observationBoundFn(ctx, c, cfg)
 	if errors.Is(err, agentbox.ErrObservationBind) {
@@ -33,7 +35,7 @@ func preparePiRecipeBinding(ctx context.Context, c *container.Client, cfg *agent
 	if !ok {
 		return "", nil
 	}
-	if err := observe.PreparePiRecipe(dir, uid, gid); errors.Is(err, observe.ErrRootUnverified) {
+	if err := preparePiRecipeFn(dir, uid, gid); errors.Is(err, observe.ErrRootUnverified) {
 		return "", fmt.Errorf("box %s binds an unverified agent observation root: %w", cfg.Name, err)
 	} else if err != nil {
 		return "", nil
@@ -41,25 +43,33 @@ func preparePiRecipeBinding(ctx context.Context, c *container.Client, cfg *agent
 	return observe.PiRecipeBinding(token), nil
 }
 
-// Older images still start their normal Pi command. The wrapper adds the
-// image-owned extension only when the managed box has it and an evidence leaf.
+// A managed exact resume needs the extension. Pi refuses an unknown flag
+// before accepting a turn, so requiring its flag also detects a load failure.
 const piRecipeLaunchShell = `extension=$1
 program=$2
 shift 2
+if [ -n "$YOLOCTL_PI_RESUME_ID" ]; then
+    if [ ! -r "$extension" ]; then
+        printf 'Pi resume validator is missing or unreadable: --%s\n' "$YOLOCTL_PI_RESUME_FLAG" >&2
+        exit 1
+    fi
+    exec "$program" --extension "$extension" "--$YOLOCTL_PI_RESUME_FLAG" "$@"
+fi
 if [ -r "$extension" ]; then
     exec "$program" --extension "$extension" "$@"
 fi
 exec "$program" "$@"`
 
-func piRecipeArgv(argv []string, binding string) []string {
+func piRecipeArgv(argv []string, binding, resumeID, flag string) []string {
 	return slices.Concat([]string{
-		"env", observe.PiRecipeBindingEnv + "=" + binding,
+		"env", observe.PiRecipeBindingEnv + "=" + binding, "YOLOCTL_PI_RESUME_ID=" + resumeID,
+		"YOLOCTL_PI_RESUME_FLAG=" + flag,
 		"sh", "-c", piRecipeLaunchShell, "yoloctl-pi", features.PiRecipeExtension,
 	}, argv)
 }
 
 func piRecipeView(box boxstate.Box) *observe.PiRecipeEvidence {
-	if existingPiRecipeLaunch(box, box.Config).Holder == "" {
+	if !hasPiHolderEvidence(box) {
 		return nil
 	}
 	evidence := readPiHolderEvidence(box)
@@ -84,15 +94,26 @@ func readPiHolderEvidence(box boxstate.Box) *observe.PiRecipeEvidence {
 	return &evidence
 }
 
-// piFailureView projects the current untracked holder's verified evidence into
-// the same state and label vocabulary as the tracked agent reporters.
-func piFailureView(box boxstate.Box) *agentsession.StateView {
+func hasPiHolderEvidence(box boxstate.Box) bool {
 	if !runningPiHolder(box, box.Config) {
-		return nil
+		return false
+	}
+	_, holder := provenLaunch(box)
+	return holder != "" || untrackedPiConversation(box.Conversation)
+}
+
+// piFailureView returns the current holder's failure and whether its snapshot
+// was read. A verified snapshot can show that the failure cleared.
+func piFailureView(box boxstate.Box) (*agentsession.StateView, bool) {
+	if !hasPiHolderEvidence(box) {
+		return nil, false
 	}
 	evidence := readPiHolderEvidence(box)
-	if evidence == nil || evidence.Failure == nil {
-		return nil
+	if evidence == nil {
+		return nil, false
+	}
+	if evidence.Failure == nil {
+		return nil, true
 	}
 	state := &agentsession.StateView{
 		Kind: observe.StateFailed, Source: agentsession.SourceHook,
@@ -101,5 +122,5 @@ func piFailureView(box boxstate.Box) *agentsession.StateView {
 	if profile, err := agentprofile.Lookup(box.Config.Agent); err == nil {
 		state.Category = profile.HolderFailure.Category(agentprofile.PiHolderFailureSource, evidence.Failure.Code, "")
 	}
-	return state
+	return state, true
 }
