@@ -121,6 +121,7 @@ def build(work, fixture_out=None):
                                       "chat_artifact_relay_sha256": digest(relay),
                                       "chat_artifact_relay_max_bytes": 8 << 20,
                                       "observe_sha256": digest(reporter),
+                                      "codex_resume_listener": True,
                                       "agy_launch_sha256": digest(launcher),
                                       "chat_client_launch_sha256": digest(chat_launch),
                                       "yolo_team_sha256": digest(team_tool),

@@ -343,6 +343,15 @@ func VerifyChatRuntime(c *Config, details *container.Details) error {
 	return nil
 }
 
+// ChatParticipantAccount describes the current native projection. Callers must
+// still verify it against the exact running container before using the client.
+func ChatParticipantAccount(c *Config) (string, error) {
+	if c.chat == nil || c.chat.Server {
+		return "", nil
+	}
+	return managedchat.AuthAccount(c.chat.MemberID)
+}
+
 // ChatClientPaths uses the projection already proved against the retained
 // runtime by VerifyChatRuntime. New member mounts use the same path as the
 // image's airc launcher. The legacy box continues using its original store.

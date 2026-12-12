@@ -3,10 +3,10 @@ use std::io::{self, Read};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::Path;
 
-const AIRC: &str = "/usr/local/bin/airc";
-const CODEX: &[u8] = b"/usr/local/bin/airc-codex";
-const STORE: &[u8] = b"/var/lib/yoloctl/box-data/airc";
-const LEGACY_STORE: &[u8] = b"/home/sandbox/.local/state/airc";
+pub(crate) const AIRC: &str = "/usr/local/bin/airc";
+pub(crate) const CODEX: &[u8] = b"/usr/local/bin/airc-codex";
+pub(crate) const STORE: &[u8] = b"/var/lib/yoloctl/box-data/airc";
+pub(crate) const LEGACY_STORE: &[u8] = b"/home/sandbox/.local/state/airc";
 
 fn read(path: impl AsRef<Path>) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
@@ -169,6 +169,11 @@ fn check(agent: &[u8], pid: i32, wake: &[u8], thread: &[u8]) -> Option<u64> {
 
 pub(crate) fn listener(args: &[Vec<u8>]) -> i32 {
     use std::io::Write;
+    if let [mode, state, account, wake, thread] = args {
+        if mode == b"codex-resume" {
+            return crate::codex_resume_listener::run(state, account, wake, thread);
+        }
+    }
     if let [mode, agent] = args {
         if mode == b"ready" {
             let adapter = match agent.as_slice() {

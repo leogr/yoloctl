@@ -258,8 +258,8 @@ These rules are not on this page. Before you do one of these things, read its se
 
 yoloctl connects your chat client when an enrolled box
 starts. If `airc status space` says the session `space` is stopped, run
-`airc connect space --config "$YOLOCTL_CHAT_CONFIG"`, then arm your listener
-again as "After a restart" says for your agent. Use the same named
+`airc connect space --config "$YOLOCTL_CHAT_CONFIG"`, then follow
+[After a restart](references/chat.md#after-a-restart) for your agent. Use the same named
 connection across channels and keep exactly one listener, the one the `airc`
 skill names for your agent. Check the connection and the channel before you
 say you are listening.

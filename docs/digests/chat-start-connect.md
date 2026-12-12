@@ -50,6 +50,9 @@ unchanged. A failed lookup prints
 nothing. [6](#source-6) [7](#source-7) [8](#source-8) [9](#source-9)
 [12](#source-12)
 
+The [Codex resume listener](codex-resume-listener.md) describes the separate
+holder launch that can arm delivery after a tracked resume.
+
 ## Sources
 
 1. <a id="source-1"></a> [Start connect](../../cmd/yoloctl/chat_participation.go#L198-L276) — `connectStartedChatParticipant`, `startChatConnectWarning`, `chatStartParticipant`, `connectChatParticipantOnStart`.

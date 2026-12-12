@@ -29,6 +29,10 @@ func HasChatClientLaunch(string) (bool, error) {
 	return false, errors.New("chat client launcher inspection requires a Linux guest")
 }
 
+func HasCodexResumeListener(string) (bool, error) {
+	return false, errors.New("Codex resume listener inspection requires a Linux guest")
+}
+
 func Compatible(string) (bool, bool) { return false, false }
 
 func BoundNativeReleaseInstaller(string) (bool, error) {

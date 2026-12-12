@@ -151,6 +151,18 @@ func RequireChatRelay8(space, name string, details *container.Details) error {
 	return nil
 }
 
+// CodexResumeListenerAvailable checks the exact container's read-only program set.
+func CodexResumeListenerAvailable(details *container.Details) (bool, error) {
+	if details == nil || !details.MountsObserved {
+		return false, errors.New("the container runtime did not report the box's mounts")
+	}
+	source, err := inspectedProgramSource(details)
+	if err != nil || source == "" {
+		return false, err
+	}
+	return browserbridge.HasCodexResumeListener(source)
+}
+
 // ChatClientLaunchAvailable is read like ChatRelayAvailable: a chat server
 // whose bound set predates the launcher must be recreated before chat opens.
 func ChatClientLaunchAvailable(details *container.Details) (bool, error) {

@@ -27,6 +27,9 @@ shared `m:` references (named client/native view; local `@N` arguments refused)
 and same-account nick regain.
 [1](#source-1) [3](#source-3) [4](#source-4) [23](#source-23)
 
+For the holder-owned use of the packaged adapter, see
+[Codex resume listener](codex-resume-listener.md).
+
 [AIRC upstream contracts](airc-upstream.md) cover saved state, channel controls,
 recovery, artifacts and monitoring. The manifest selects packaged code;
 upstream support does not prove deployment. [3](#source-3)

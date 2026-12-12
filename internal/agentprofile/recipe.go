@@ -13,16 +13,23 @@ const (
 	RecipeNativeWait
 )
 
-var builtinRecipeAdapters = map[string]RecipeAdapter{
-	"claude":   RecipeObservedHook,
-	"codex":    RecipeStatusPanel,
-	"opencode": RecipeRoutedRoot,
-	"pi":       RecipeHolderExtension,
-	"agy":      RecipeNativeWait,
+var builtinAdapters = map[string]struct {
+	recipe     RecipeAdapter
+	aircResume bool
+}{
+	"claude":   {recipe: RecipeObservedHook},
+	"codex":    {recipe: RecipeStatusPanel, aircResume: true},
+	"opencode": {recipe: RecipeRoutedRoot},
+	"pi":       {recipe: RecipeHolderExtension},
+	"agy":      {recipe: RecipeNativeWait},
 }
 
 // BuiltinRecipeAdapter returns the evidence adapter for a built-in profile.
-func BuiltinRecipeAdapter(name string) RecipeAdapter { return builtinRecipeAdapters[name] }
+func BuiltinRecipeAdapter(name string) RecipeAdapter { return builtinAdapters[name].recipe }
+
+// BuiltinAIRCResume reports whether the built-in profile can use the packaged
+// holder-owned AIRC subscriber for its tracked resume.
+func BuiltinAIRCResume(name string) bool { return builtinAdapters[name].aircResume }
 
 // CanArmFromHome reports whether a fresh home can arm before its first turn
 // assigns a conversation identity.

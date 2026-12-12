@@ -46,7 +46,7 @@ func TestMissingSavedConversationSelectsOneFreshIdentity(t *testing.T) {
 	if probes != 1 || len(f.starts) != 2 || after.Assigned.ID == old || after.Launch.Kind != agentsession.KindAssign || after.Launch.Generation != 2 {
 		t.Fatal("absence did not select exactly one fresh launch")
 	}
-	if slices.Contains(f.starts[1], "--resume") || !slices.Contains(f.starts[1], after.Assigned.ID) || !slices.Contains(f.starts[1], "--session-id") {
+	if f.resumeIDs[1] != "" || slices.Contains(f.starts[1], "--resume") || !slices.Contains(f.starts[1], after.Assigned.ID) || !slices.Contains(f.starts[1], "--session-id") {
 		t.Fatal("absence retained resume argv")
 	}
 	argv := f.starts[1]

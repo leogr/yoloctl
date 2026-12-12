@@ -216,8 +216,9 @@ If connection fails, enrollment remains saved and the command reports partial
 success without retrying either operation. With `--json`, the shortcut emits
 one result containing `enrollment` and either `connection` or `connection_error`.
 Omitting `--connect` preserves the existing enrollment output and behavior.
-The agent remains responsible for reading messages and establishing its own
-delivery consumer or waiter through the installed AIRC skill.
+A standalone connect leaves wake delivery to the agent's installed AIRC skill.
+A new eligible Codex holder can arm after a tracked resume as described under
+[Codex delivery on resume](#codex-delivery-on-resume).
 
 ### Enrollment by participant state
 
@@ -502,8 +503,58 @@ reader. Upload requires a currently joined speaking session. If the reply is
 lost, inspect the request receipt and authenticated channel history before
 another attempt. See [image transport](digests/chat-images.md).
 
-For Codex, keep one retained subscriber job for the current named client and
-thread. The packaged `airc-codex` adapter queues the delivered message batch
+### Codex delivery on resume
+
+An enrolled box using the built-in Codex profile and OpenShell arms one
+listener for the exact saved thread when yoloctl starts a tracked resume.
+The named `space` client must be connected as that enrollment. The holder
+uses the box's saved `AIRC_DELIVERY_WAKE`, which defaults to `mentions` and
+also accepts `messages` and `all`. To arm manually on every resume, put
+`YOLOCTL_CODEX_AIRC_AUTOSTART: "0"` in the box declaration's `env`. For
+example, a coordinator can set up its box this way before first launch:
+
+```yaml
+env:
+  AIRC_DELIVERY_WAKE: messages
+```
+
+Save files stored only in the container before editing either setting on an
+existing box. Use `yoloctl box edit BOX --space SPACE` to change the declaration.
+Saving an environment change can stop the session and replace the container
+immediately, removing those files. The workdir and native account state survive
+replacement. A box using the old mounted program set also needs an explicit
+recreate to enable automatic listening.
+
+The holder checks for an existing waiter, delivery consumer or pending
+batch. It starts the subscriber once after launching Codex and ends it when
+the holder goes away. Attaching again and starting only the container add
+no subscriber. Fresh conversations, `--new-session`, and the `new-session`
+recipe keep their existing arming procedures.
+
+`airc status space` shows listener registration. A successful queue receipt
+can arrive before Codex opens the saved thread. During a cold start an early
+mention can also hit a Codex queue error while the shared daemon starts. In
+that case a batch can remain pending and the terminal can still open. A pending
+batch can also belong to a live consumer. Check `airc status space` first and
+leave any active consumer alone. If the same batch is still pending after the
+consumer ends, inspect it with `airc deliveries space --show ID` and check the
+saved thread's queue before resolving it or arming manually. Look for the
+holder's diagnostic in `yoloctl space logs SPACE --unit yoloctl-session-BOX.service`.
+
+After switching threads inside Codex, stop delivery to the original thread
+with `airc disconnect space` and reconnect using
+`airc connect space --config "$YOLOCTL_CHAT_CONFIG"`. Confirm the old
+consumer has ended, inspect any pending batch and the original queue, and
+arm from the new conversation. For the launch and ownership checks, see
+[Codex resume listener](digests/codex-resume-listener.md).
+
+### Manual Codex delivery
+
+For a managed box, use `space` in place of `work` in the examples and recovery
+commands below. Keep the wake mode selected for the box.
+
+When arming manually, keep one retained subscriber job for the current named
+client and thread. The packaged `airc-codex` adapter queues the delivered message batch
 directly, with no per-wake read, rearm or Python bookkeeping:
 
 ```sh

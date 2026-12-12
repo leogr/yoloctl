@@ -163,6 +163,11 @@ yoloctl detach preserves such a workload, for example `aircd`, through the
 existing holder.
 [9](#source-9)
 
+[FACT] A new OpenShell holder resuming the tracked thread of an enrolled built-in
+Codex box arms the packaged AIRC subscriber for that saved UUID by default.
+The box can opt out. Fresh sessions and the new-session recipe keep their own
+arming. [34](#source-34)
+
 [FACT] The packaged AIRC Codex adapter delivers batches through one persistent
 subscriber. Its default queues input for a later turn; a separately selected
 app-server mode starts idle input or steers the exact active turn, preserving
@@ -269,3 +274,5 @@ a read showing it stopped (never after a lost or uncertain result).
 31. <a id="source-31"></a> [OpenCode foreground observation](../digests/opencode-observation.md).
 32. <a id="source-32"></a> [Per-box startup instructions](../digests/box-skills.md).
 33. <a id="source-33"></a> [Pi managed resume](../digests/pi.md) — saved UUID, startup evidence and image rollout.
+
+34. <a id="source-34"></a> [Codex resume listener](../digests/codex-resume-listener.md).

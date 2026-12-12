@@ -36,6 +36,7 @@ type identityFixture struct {
 	unitErr       map[string]error
 	markerErr     map[string]error
 	starts        [][]string
+	resumeIDs     []string
 	recordAtStart *agentsession.Record
 	startErr      error
 	// notices collects what plan prints on the start's stderr.
@@ -114,9 +115,10 @@ func (f *identityFixture) begin(cfg *agentbox.Config) *trackedLaunch {
 
 // start is the fake holder launch: it records argv, captures the record as
 // StartHolderUnit would find it, and writes this launch's marker.
-func (f *identityFixture) start(name string) func([]string, string, *session.ModelSelection) error {
-	return func(argv []string, token string, selection *session.ModelSelection) error {
+func (f *identityFixture) start(name string) func([]string, string, *session.ModelSelection, string) error {
+	return func(argv []string, token string, selection *session.ModelSelection, resumeID string) error {
 		f.starts = append(f.starts, argv)
+		f.resumeIDs = append(f.resumeIDs, resumeID)
 		rec, _, err := agentsession.Load("work", name)
 		if err != nil {
 			f.t.Fatal(err)
@@ -210,6 +212,9 @@ func TestTrackedLaunchAssignsThenResumes(t *testing.T) {
 	}
 	if i := slices.Index(argv, "--resume"); i < 0 || argv[i+1] != id || slices.Contains(argv, "--session-id") {
 		t.Fatalf("resume argv = %v", argv)
+	}
+	if !slices.Equal(f.resumeIDs, []string{"", id}) {
+		t.Fatalf("holder received resume IDs %q, want only the tracked resume's ID", f.resumeIDs)
 	}
 	if rec.Assigned.ID != id || rec.Launch.Generation != 2 || rec.Resume == nil || rec.Resume.Outcome != agentsession.OutcomeUnverified {
 		t.Fatalf("resume record = %+v %+v", rec.Launch, rec.Resume)

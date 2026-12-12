@@ -676,7 +676,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 		return models, installed.Version
 	}))
 	var piResumeSpace string
-	start := func(argv []string, token string, selection *session.ModelSelection) error {
+	start := func(argv []string, token string, selection *session.ModelSelection, resumeID string) error {
 		if !managed {
 			cliInfo(logging.Session, "%s", plainShellInfo(name))
 		}
@@ -709,6 +709,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			Run:              run,
 			LaunchToken:      token,
 			PiResumeSpace:    piResumeSpace,
+			CodexListener:    planCodexResumeListener(ctx, c, cfg, run, opts.NewSession, resumeID),
 			ModelSelection:   selection,
 			StartMain:        mode == startMain,
 			MarkMain:         mode == startMarked,
@@ -750,7 +751,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 		if err != nil {
 			return err
 		}
-		if err := start(argv, token, selection); err != nil {
+		if err := start(argv, token, selection, ""); err != nil {
 			return err
 		}
 		if managed && controller.LifecycleCaptureFrom(ctx).Record != nil {

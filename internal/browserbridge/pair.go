@@ -43,6 +43,7 @@ type artifact struct {
 	ImagePaste    string `json:"image_paste_sha256,omitempty"`
 	// Observe is absent from a set published before the reporter joined it.
 	Observe              string `json:"observe_sha256,omitempty"`
+	CodexResumeListener  bool   `json:"codex_resume_listener,omitempty"`
 	AgyLaunch            string `json:"agy_launch_sha256,omitempty"`
 	ChatClientLaunch     string `json:"chat_client_launch_sha256,omitempty"`
 	TeamTool             string `json:"yolo_team_sha256,omitempty"`
@@ -162,6 +163,9 @@ func readReceipt(record []byte, arch string) (artifact, string, error) {
 	if manifest.Compiler == "" || info.Target != want || !isDigest(info.Bridge) || !isDigest(info.Shim) ||
 		info.Observe != "" && !isDigest(info.Observe) {
 		return artifact{}, "", errors.New("browser peer receipt omits the selected architecture or executable hashes")
+	}
+	if info.CodexResumeListener && info.Observe == "" {
+		return artifact{}, "", errors.New("box program receipt has no reporter for the Codex resume listener")
 	}
 	if info.NativeReleaseInstall != "" && !isDigest(info.NativeReleaseInstall) {
 		return artifact{}, "", errors.New("box program receipt has an invalid native release installer hash")

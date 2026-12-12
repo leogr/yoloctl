@@ -242,7 +242,7 @@ func TestPiResumeStartupExitKeepsScopedRepair(t *testing.T) {
 			if err != nil || kind != agentsession.KindResume {
 				t.Fatalf("planned %q, %v", kind, err)
 			}
-			err = l.launch(t.Context(), c, cfg, kind, func(argv []string, token string, _ *session.ModelSelection) error {
+			err = l.launch(t.Context(), c, cfg, kind, func(argv []string, token string, _ *session.ModelSelection, _ string) error {
 				record := tombstoneRecord(strconv.Itoa(tc.code), token)
 				if tc.refusal != "" {
 					record += "pi_resume_refusal: " + string(tc.refusal) + "\n"

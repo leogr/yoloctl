@@ -16,6 +16,8 @@ mod agy;
 mod claude;
 mod codex;
 #[cfg(target_os = "linux")]
+mod codex_resume_listener;
+#[cfg(target_os = "linux")]
 mod new_session;
 mod opencode;
 mod payload;

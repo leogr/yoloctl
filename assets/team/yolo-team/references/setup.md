@@ -173,7 +173,8 @@ Self `chat enroll --recreate` is refused before any write. Sequence:
    `box use SELF screen`.
 6. The peer clears the temporary args only after verifying the intended
    session. Then it submits the saved continuation once.
-7. The restored agent re-establishes and inspects its own listener.
+7. The restored agent checks its connection, listener and wake mode. If it
+   needs to arm, it follows its installed harness recipe.
 
 If a set already failed, the peer inspects the saved declaration rather than
 repeating it. Claude resumes its tracked conversation; a Codex exact-thread
@@ -186,11 +187,13 @@ Fill these fields: box/member and role; scope and holds; canonical repo, team
 and sibling paths; model/effort; client `space` and channel; continuation
 identity. Then add only the matching harness paragraph:
 
-- **Codex:** Inspect `airc status space`; keep a correct connection. Read the
-  installed Codex recipe, verify this thread's `CODEX_THREAD_ID`, and retain
-  **one** `airc subscribe space --wake mentions -- airc-codex --thread
-  "$CODEX_THREAD_ID"` job. After a container replacement the old job is gone:
-  start it in the restored thread, never with a copied handle or thread ID.
+- **Codex:** Check `airc status space` for the enrolled connection and one
+  listener with the desired wake mode. On a tracked resume, an enrolled
+  OpenShell box using the built-in profile and current box programs arms for
+  its saved thread. For a fresh conversation or a box that needs manual arming,
+  follow the installed Codex recipe and verify this thread's `CODEX_THREAD_ID`.
+  Follow [After a restart](chat.md#after-a-restart) for pending delivery or
+  an in-app thread switch.
 - **Packaged interactive Claude:** Use client `space`, which packaging
   configures. Follow the installed Claude recipe: `airc status space` shows a
   registered `delivery consumer:` only after the client connects. Before that,
@@ -200,9 +203,17 @@ identity. Then add only the matching harness paragraph:
   recipe's wait fallback.
 - Managed OpenCode with `yolo.chat.skill`: connect `space`, call `airc_listen_here` during a normal turn in the intended root conversation and check `airc status space` for one registered subscriber. After an OpenCode restart, follow [After a restart](chat.md#after-a-restart). Other harnesses without a delivery integration use the installed generic wait recipe.
 
-Workers use `mentions`. The manager and coordinators use `messages`. For Claude, select it
-with the launch `--settings` argv above, never box env or shared account
-settings. Each instruction ends with: send one confirmed READY, then wait.
+Workers use `mentions`. The manager and coordinators use `messages`.
+
+Before editing either Codex setting on an existing box, save files stored
+only in the container. Saving the change can stop the session and replace
+the container immediately.
+
+Set `AIRC_DELIVERY_WAKE: messages` in the Codex box's `env` for automatic
+listening on resume. Set `YOLOCTL_CODEX_AIRC_AUTOSTART: "0"` there to arm
+manually on every resume. For Claude, select the mode with the launch
+`--settings` argv above. End each instruction by asking for one confirmed
+READY and telling the agent to wait.
 
 **READY** names the box/member and role, the observed settings and required
 paths/tool versions, the connection and its delivery owner, and whether wake is

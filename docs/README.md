@@ -112,6 +112,7 @@ The root README.md describes the latest tagged release; change it only when prep
 | How does the chat For me/participant filter choose messages and replies, and whom does an `@name` mean across live aliases? | [TUI](specs/tui.md) | [Message filter and mention identities](digests/chat-filter.md) |
 | How does the chat Thread view pick a whole reply tree, and what happens when its start is not loaded? | [TUI](specs/tui.md) | [Chat thread view](digests/chat-thread-filter.md) |
 | What model, effort, context, state and failure reasons do chat participants show? | [TUI](specs/tui.md) | [Participant model and effort](digests/chat-participant-runtime.md), [agent state](digests/agent-state.md) |
+| When does a tracked Codex resume arm the enrolled box's listener, and how do I change its wake mode or recover a pending delivery? | [Sessions](specs/sessions.md), [Chat setup](airc.md) | [Codex resume listener](digests/codex-resume-listener.md) |
 | How can optional AIRC delivery reach a busy Codex turn, and what prevents uncertain replay? | [Sessions](specs/sessions.md) | [AIRC packaging](digests/airc.md), [upstream delivery contracts](digests/airc-upstream.md) |
 | How does managed OpenCode receive AIRC mentions in its own conversation? | [Chat setup](airc.md) | [OpenCode chat delivery](digests/opencode-chat-delivery.md) |
 | What does a box start connect in chat, and what does box copy say about chat? | [Chat setup](airc.md), [Lifecycle](specs/lifecycle.md) | [Chat connect at start and on copy](digests/chat-start-connect.md) |

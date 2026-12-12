@@ -114,6 +114,13 @@ func HasChatClientLaunch(source string) (bool, error) {
 	return info.ChatClientLaunch != "", currentSetError(source, Source(), err)
 }
 
+// HasCodexResumeListener distinguishes a verified older reporter from the
+// reporter with the holder-owned subscription mode.
+func HasCodexResumeListener(source string) (bool, error) {
+	info, err := readBoundPeers(source)
+	return info.CodexResumeListener, currentSetError(source, Source(), err)
+}
+
 func currentSetError(source, current string, err error) error {
 	if source != "" && source == current {
 		return damage(err)

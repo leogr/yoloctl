@@ -33,6 +33,7 @@ type HolderOptions struct {
 	// Marker.LaunchToken). Empty writes neither.
 	LaunchToken    string
 	PiResumeSpace  string
+	CodexListener  *CodexResumeListener
 	ModelSelection *ModelSelection
 
 	Argv []string // agent command and args, run inside the sandbox
@@ -312,6 +313,10 @@ func RunHolder(ctx context.Context, opts HolderOptions) (int, error) {
 	// Never log the argv itself: agent arguments may carry prompts or
 	// tokens. The program name and the argument count identify the launch.
 	logf("agent started: %s", agentLaunchSummary(opts.Argv))
+
+	if opts.CodexListener != nil {
+		go h.runCodexResumeListener(client, *opts.CodexListener)
+	}
 
 	tr := newTitleRewriter(opts.Agentbox)
 	if opts.TitleTemplate != "" {

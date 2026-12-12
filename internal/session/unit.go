@@ -44,6 +44,7 @@ type UnitSpec struct {
 	// tombstone so the controller can tell which launch they belong to.
 	LaunchToken    string
 	PiResumeSpace  string
+	CodexListener  *CodexResumeListener
 	ModelSelection *ModelSelection
 	// StartMain starts the session as the box's main process (route M-b).
 	StartMain bool
@@ -105,6 +106,13 @@ func holderUnitArgs(spec UnitSpec) ([]string, error) {
 			return nil, fmt.Errorf("session: holder unit for %s has an invalid launch token", spec.Agentbox)
 		}
 		args = append(args, "--launch-token", spec.LaunchToken)
+	}
+	if spec.CodexListener != nil {
+		listener, err := json.Marshal(spec.CodexListener)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, "--codex-resume-listener", string(listener))
 	}
 	if spec.PiResumeSpace != "" {
 		args = append(args, "--pi-resume-space", spec.PiResumeSpace)

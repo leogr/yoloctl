@@ -41,6 +41,7 @@ func newSessionHoldCmd() *cobra.Command {
 		runStarted      string
 		launchToken     string
 		piResumeSpace   string
+		codexListener   string
 		modelSelection  string
 		startMain       bool
 		markMain        bool
@@ -61,6 +62,12 @@ func newSessionHoldCmd() *cobra.Command {
 			}
 			if launchToken != "" && !session.ValidLaunchToken(launchToken) {
 				return fmt.Errorf("invalid --launch-token")
+			}
+			var listener *session.CodexResumeListener
+			if codexListener != "" {
+				if err := json.Unmarshal([]byte(codexListener), &listener); err != nil {
+					return fmt.Errorf("invalid --codex-resume-listener: %w", err)
+				}
 			}
 			var selection *session.ModelSelection
 			if modelSelection != "" {
@@ -106,6 +113,7 @@ func newSessionHoldCmd() *cobra.Command {
 				TombstonePath:     tombstone,
 				LaunchToken:       launchToken,
 				PiResumeSpace:     piResumeSpace,
+				CodexListener:     listener,
 				ModelSelection:    selection,
 				Argv:              argv,
 				Term:              term,
@@ -155,6 +163,7 @@ func newSessionHoldCmd() *cobra.Command {
 	cmd.Flags().StringVar(&titleTemplate, "title-template", "", "Expanded box title template for OSC 0/1/2 rewriting (default \"<box>: <title>\")")
 	cmd.Flags().StringVar(&titleStrip, "title-strip", "", "Agent icon stripped from the front of agent-set titles")
 	cmd.Flags().StringVar(&launchToken, "launch-token", "", "Launch correlation token written into the marker and tombstone (32 lowercase hex characters)")
+	cmd.Flags().StringVar(&codexListener, "codex-resume-listener", "", "Managed Codex subscriber for this resume")
 	cmd.Flags().StringVar(&piResumeSpace, "pi-resume-space", "", "Space of a managed Pi resume, for validator recovery")
 	cmd.Flags().StringVar(&modelSelection, "model-selection", "", "Managed model selection for this launch")
 	cmd.Flags().BoolVar(&hostIntegration, "host-integration", false, "Enable session-scoped browser requests and sandbox image transfer")
