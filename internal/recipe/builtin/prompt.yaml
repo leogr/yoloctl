@@ -4,41 +4,31 @@ inputs:
   prompt:     {required: true}
   wait_reply: {default: "no"}
 outputs: [observed]
-screens: {claude: claude, codex: codex}
+screens: {claude: claude, codex: codex-recipe}
 guards:
   - if: {any_kind: person}
-    stop: {outcome: needs_human, reason: "a person's screen: ${screen}"}
+    stop: {outcome: needs_human, reason: "The agent is showing ${screen}. Have its owner resolve that screen."}
   - if: {peer_input: "yes"}
-    stop: {outcome: needs_human, reason: "someone else is typing"}
-  - if: {kind: busy, while: key}
-    stop: {outcome: busy, reason: "the agent is working"}
+    stop: {outcome: needs_human, reason: "Another viewer sent input to this session. Hand control back to that viewer."}
 steps:
   - if: {box: {agent: claude}}
     then:
-      - wait: {for: [other_panel, working, prompt_empty], within: 3s}
-      - if: {screen: working}
+      - wait: {for: [working, prompt_empty]}
+      - if: {any_kind: busy}
         then:
           - stop: {outcome: busy, reason: "the agent is working; try again when it is ready"}
-      - repeat:
-          max: 2
-          until: {screen: prompt_empty}
-          steps:
-            - if: {screen: other_panel}
-              then:
-                - key: {name: escape, on: other_panel}
-                - wait: {gone: other_panel}
-              else:
-                - stop: {outcome: needs_human, reason: "the prompt is not free: ${screen}"}
     else:
       - if: {box: {agent: codex}}
         then:
-          - wait: {for: [working, prompt_while_working, prompt_empty], within: 3s}
-          - if: {screen_in: [working, prompt_while_working]}
+          - wait: {for: [working, prompt_while_working, prompt_empty, prompt_empty_bordered]}
+          - if: {any_kind: busy}
             then:
               - stop: {outcome: busy, reason: "the agent is working; try again when it is ready"}
         else:
-          - stop: {outcome: unsupported, reason: "no prompt screens for agent ${box.agent}"}
-  - type: {input: prompt, on: prompt_empty}
+          - stop: {outcome: unsupported, reason: "prompt supports Claude and Codex. Use ${box.agent}'s own composer."}
+  - if: {box: {agent: codex}}
+    then: [{type: {input: prompt, on: [prompt_empty, prompt_empty_bordered]}}]
+    else: [{type: {input: prompt, on: prompt_empty}}]
   - submit: {}
   - set: {observed: submitted}
   - if: {input: {wait_reply: "yes"}}
@@ -46,8 +36,9 @@ steps:
       - if: {box: {agent: codex}}
         then:
           - wait: {for: [working, prompt_while_working]}
+          - wait: {for: [prompt_empty_bordered, prompt_empty]}
         else:
           - wait: {for: [working]}
-      - wait: {for: [prompt_empty]}                  # idle again
+          - wait: {for: [prompt_empty]}
       - set: {observed: working_then_ready}
   - stop: {outcome: ok}

@@ -15,19 +15,19 @@ extra_screens:
       kind: busy
 guards:
   - if: {any_kind: person}
-    stop: {outcome: needs_human, reason: "Free the agy prompt, then inspect the AIRC client before retrying."}
+    stop: {outcome: needs_human, reason: "Inspect airc status ${input.client} in ${box.name} before arming here."}
   - if: {peer_input: "yes"}
-    stop: {outcome: needs_human, reason: "Another viewer is typing. Inspect the AIRC client before retrying."}
+    stop: {outcome: needs_human, reason: "Another viewer sent input to this session. Hand control back to that viewer."}
   - if: {any_kind: busy}
-    stop: {outcome: busy, reason: "Wait for agy to finish, then inspect the AIRC client before retrying."}
+    stop: {outcome: busy, reason: "agy is working. Wait for its idle prompt, then inspect airc status ${input.client} in ${box.name}."}
 steps:
   - set: {observed: not_submitted}
   - if: {box: {agent: agy}}
-    else: [{stop: {outcome: unsupported, reason: "This recipe needs a managed agy session."}}]
+    else: [{stop: {outcome: unsupported, reason: "arm-chat-listener is for agy. Use ${box.agent}'s installed AIRC listener procedure in the intended conversation."}}]
   - if: {match: {var: input.client, pattern: '^[A-Za-z0-9_][A-Za-z0-9_-]{0,31}$'}}
-    else: [{stop: {outcome: needs_human, reason: "Supply a named AIRC client that starts with a letter, digit or underscore."}}]
+    else: [{stop: {outcome: needs_human, reason: "Use a client name of 1–32 ASCII letters, digits, underscores or hyphens, starting with a letter, digit or underscore."}}]
   - if: {match: {var: input.wake, pattern: '^(mentions|messages|all)$'}}
-    else: [{stop: {outcome: needs_human, reason: "Set wake to mentions, messages or all."}}]
+    else: [{stop: {outcome: needs_human, reason: "Use wake=mentions, messages or all."}}]
   - &status
     exec: {run: [airc, status, --, "${input.client}"]}
   - &check_exit
@@ -39,8 +39,9 @@ steps:
             missing: {pattern: '^!?\s*(session [A-Za-z0-9_-]+ is stopped);'}
       - if: {match: {var: missing, pattern: '^session '}}
         then:
-          - stop: {outcome: needs_human, reason: "Connect the enrolled chat client with yoloctl chat connect, then retry."}
-      - stop: {outcome: needs_human, reason: "Inspect the named AIRC client before retrying."}
+          - stop: {outcome: needs_human, reason: "${input.client} is stopped. Run yoloctl chat connect ${box.name} --client ${input.client} --space ${box.space}."}
+      - &inspect_status
+        stop: {outcome: needs_human, reason: "Could not read ${input.client}'s connection or listener registration. Inspect airc status ${input.client} in ${box.name}."}
   - &read_status
     read:
       from: exec
@@ -51,16 +52,13 @@ steps:
   - &check_stopped
     if: {var: {connection: stopped}}
     then:
-      - stop: {outcome: needs_human, reason: "Connect the enrolled chat client with yoloctl chat connect, then retry."}
+      - stop: {outcome: needs_human, reason: "${input.client} is stopped. Run yoloctl chat connect ${box.name} --client ${input.client} --space ${box.space}."}
   - &check_connected
     if: {var: {connection: connected}}
-    else:
-      - stop: {outcome: needs_human, reason: "Inspect the named AIRC client before retrying."}
+    else: [*inspect_status]
   - &check_waiter_field
     if: {match: {var: waiter, pattern: '^(none|armed wake=(mentions|messages|all) since=\S+ deadline=\S+)$'}}
-    else:
-      - &inspect_status
-        stop: {outcome: needs_human, reason: "Run airc status with the recipe's client name in the current agy box to inspect its listener and wake mode."}
+    else: [*inspect_status]
   - &check_consumer_field
     if: {match: {var: consumer, pattern: '^(none|(wait|subscribe) pid=[1-9][0-9]* since=\S+ last_request=\S+ wake=(mentions|messages|all)(\s+.*)?)$'}}
     else: [*inspect_status]
@@ -71,9 +69,10 @@ steps:
         then:
           - stop:
               outcome: needs_human
-              reason: "AIRC already has a listener whose agy conversation could not be verified."
+              reason: "The space client already has a listener. Its conversation is unverified. Inspect airc status space in the selected box."
               remedy: new-session-agy-listener
-        else: [*inspect_status]
+        else:
+          - stop: {outcome: needs_human, reason: "${input.client} already has a listener. Its conversation is unverified. Inspect airc status ${input.client} in ${box.name}."}
   - wait: {for: prompt_empty}
   # A registration may have appeared while the recipe waited for the prompt.
   - *status

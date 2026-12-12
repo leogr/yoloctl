@@ -83,7 +83,12 @@ says so (outcome=unconfirmed) and never runs it again.`,
 			}
 			r, err := parse(it.Raw)
 			if err != nil {
-				return printRecipeResult(cmd, it, recipe.Result{Outcome: recipe.OutcomeInvalid, Reason: err.Error()}, nil, asJSON)
+				check := "yoloctl recipe check " + it.Name
+				if it.Source == recipe.SourceFile {
+					check = fmt.Sprintf("yoloctl recipe check --file %q", it.Path)
+				}
+				res := recipe.Result{Outcome: recipe.OutcomeInvalid, Reason: err.Error(), Remedy: "Check it with " + check + "."}
+				return printRecipeResult(cmd, it, res, nil, asJSON)
 			}
 			if timeout < 0 {
 				return asUserError(errors.New("--timeout must not be negative"))
@@ -95,6 +100,9 @@ says so (outcome=unconfirmed) and never runs it again.`,
 			resolved, err := r.ResolveInputs(given)
 			if err != nil {
 				return asUserError(err)
+			}
+			if it.Source == recipe.SourceBuiltin && it.Name == "new-session" && !recipe.ValidNewSessionInterrupt(resolved["interrupt"]) {
+				return asUserError(errors.New("use --input interrupt=yes or --input interrupt=no"))
 			}
 			// The run's deadline covers everything from here, box read included.
 			ctx := cmd.Context()
@@ -114,18 +122,26 @@ says so (outcome=unconfirmed) and never runs it again.`,
 			switch runtime.State {
 			case boxstate.RuntimeRunning:
 			case boxstate.RuntimeStopped, boxstate.RuntimeMissing:
-				res := recipe.Result{Outcome: recipe.OutcomeNoRunningSession, Reason: "box " + box + " is not running", Remedy: "yoloctl box start " + box}
-				if target.Space != "" {
-					res.Remedy += " --space " + target.Space
+				res := recipe.Result{Outcome: recipe.OutcomeNoRunningSession}
+				switch {
+				case runtime.StartRefusal != "":
+					res.Reason = runtime.StartRefusal
+				case runtime.Privileged:
+					res.Reason = "Only the host can start this privileged box."
+					res.Remedy = "yoloctl box start " + box + " --space " + target.Space
+				default:
+					res.Reason = "Box " + box + " has no running container."
+					res.Remedy = "Start it with yoloctl box start " + box + " --space " + target.Space + "."
 				}
 				return printRecipeResult(cmd, it, res, r.Outputs, asJSON)
 			default:
-				// A runtime that could not be read is not a stopped box.
-				reason := "the state of box " + box + " could not be read (" + string(runtime.State) + ")"
+				reason := "Could not read the runtime of " + box + " (" + string(runtime.State) + ")"
 				if runtime.Detail != "" {
 					reason += ": " + runtime.Detail
 				}
-				return printRecipeResult(cmd, it, recipe.Result{Outcome: "unconfirmed", Reason: reason}, r.Outputs, asJSON)
+				res := recipe.Result{Outcome: recipe.OutcomeUnconfirmed, Reason: reason,
+					Remedy: "Inspect it with yoloctl box inspect " + box + " --space " + target.Space + "."}
+				return printRecipeResult(cmd, it, res, r.Outputs, asJSON)
 			}
 			// Give each unattended wait its own fail-safe if the caller has
 			// no deadline. Interactive runs can be ended with Ctrl+C.
@@ -142,14 +158,23 @@ says so (outcome=unconfirmed) and never runs it again.`,
 			}()
 			newSession := it.Source == recipe.SourceBuiltin && it.Name == "new-session"
 			if recipe.NeedsScreen(r, fields["agent"]) {
+				builtin := ""
+				if it.Source == recipe.SourceBuiltin {
+					builtin = it.Name
+				}
 				// Before the first step: attach to exactly the launch read, or
 				// end the run having sent nothing. Never a start.
-				if res, ok := recipeSessionPrecheck(target, box, fields["agent"], runtime, newSession); !ok {
+				if res, ok := recipeSessionPrecheck(target, box, fields["agent"], runtime, builtin); !ok {
 					return printRecipeResult(cmd, it, res, r.Outputs, asJSON)
 				}
 				t, err := startBoxUseTerminal(ctx, target, box, runtime.Launch, failSafe)
 				if err != nil {
-					return printRecipeResult(cmd, it, recipeAttachResult(ctx, err), r.Outputs, asJSON)
+					res := recipeAttachResult(ctx, err)
+					var refusal *controller.ExitError
+					if ctx.Err() == nil && (!errors.As(err, &refusal) || refusal.Remedy == "") {
+						res.Remedy = "Inspect the current session with yoloctl box session " + box + " --space " + target.Space + "."
+					}
+					return printRecipeResult(cmd, it, res, r.Outputs, asJSON)
 				}
 				term = t
 			}
@@ -171,26 +196,30 @@ says so (outcome=unconfirmed) and never runs it again.`,
 			if newSession {
 				boxContext.RestartNewSession = func(ctx context.Context, proof recipe.NewSessionRestartProof) (recipe.Terminal, error) {
 					if term == nil {
-						return nil, errors.New("the new-session recipe lost the attachment before attempting a restart")
+						return nil, fmt.Errorf("the old attachment ended before a restart was requested. Inspect it with yoloctl box session %s --space %s", box, target.Space)
 					}
 					old := term
 					term = nil
 					if err := old.close(ctx); err != nil {
-						return nil, fmt.Errorf("detach the old holder before restart: %w", err)
+						return nil, fmt.Errorf("could not detach the old holder. No restart was requested. Inspect it with yoloctl box session %s --space %s: %w", box, target.Space, err)
 					}
 					next, err := restartRecipeBox(ctx, target, box, runtime, proof)
 					if err != nil {
-						return nil, err
+						return nil, &recipe.NewSessionRestartError{Err: err}
 					}
 					term, err = startBoxUseTerminal(runCtx, target, box, next.Launch, failSafe)
 					if err != nil {
-						return nil, fmt.Errorf("inspect the new holder after restart: %w", err)
+						return nil, &recipe.NewSessionRestartError{
+							Err:       fmt.Errorf("the restart completed but the replacement attachment failed: %w. Inspect the new holder with yoloctl box session %s --space %s", err, box, target.Space),
+							Restarted: true,
+						}
 					}
 					runtime = next
 					return term, nil
 				}
 			}
-			run := &recipe.Run{Recipe: r, Name: it.Name, Inputs: resolved, Box: boxContext, ScreenWaitFailSafe: failSafe}
+			run := &recipe.Run{Recipe: r, Name: it.Name, Source: it.Source, Inputs: resolved, Box: boxContext,
+				Notice: func(message string) { _, _ = fmt.Fprintln(cmd.ErrOrStderr(), message) }, ScreenWaitFailSafe: failSafe}
 			return printRecipeResult(cmd, it, run.Execute(ctx), r.Outputs, asJSON)
 		},
 	}
@@ -208,13 +237,13 @@ says so (outcome=unconfirmed) and never runs it again.`,
 // the inventory proves running. The built-in new-session recipe needs
 // declaration identity before any terminal input, including a status-panel
 // read. A confirmed stopped session gets ordinary attach as its remedy.
-func recipeSessionPrecheck(target controllerTarget, box, agent string, rt recipeRuntime, newSession bool) (recipe.Result, bool) {
+func recipeSessionPrecheck(target controllerTarget, box, agent string, rt recipeRuntime, builtin string) (recipe.Result, bool) {
 	if rt.BoxID == "" {
 		switch {
-		case newSession && (rt.Launch.Holder != "" || rt.RunningPiHolder):
-			return recipe.MissingScreenDeclaration(box, target.Space, true), false
+		case builtin == "new-session" && (rt.Launch.Holder != "" || rt.RunningPiHolder):
+			return recipe.MissingScreenDeclaration(box, target.Space, builtin), false
 		case rt.RunningPiHolder && rt.Launch.Holder == "":
-			return recipe.MissingScreenDeclaration(box, target.Space, false), false
+			return recipe.MissingScreenDeclaration(box, target.Space, builtin), false
 		}
 	}
 	if rt.Launch.Holder != "" {
@@ -224,16 +253,20 @@ func recipeSessionPrecheck(target controllerTarget, box, agent string, rt recipe
 	if target.Space != "" {
 		remedy += " --space " + target.Space
 	}
+	inspect := "Inspect it with yoloctl box session " + box + " --space " + target.Space + "."
+	if rt.StartRefusal != "" {
+		return recipe.Result{Outcome: recipe.OutcomeUnconfirmed, Reason: rt.StartRefusal}, false
+	}
 	switch {
 	case rt.Session == boxstate.SessionRunning:
 		return recipe.Result{Outcome: recipe.OutcomeUnconfirmed,
-			Reason: "box " + box + "'s session is running, but its launch is not tracked, so this run cannot verify it; nothing was sent"}, false
+			Reason: "This running session has no managed launch identity. Use the agent's native action in the current terminal."}, false
 	case agent == "none" && rt.Session != boxstate.SessionUnknown:
 		return recipe.Result{Outcome: recipe.OutcomeUnsupported, Reason: "this recipe needs a running session, and box " + box + " has none"}, false
 	case rt.Session == boxstate.SessionUnknown:
-		return recipe.Result{Outcome: recipe.OutcomeUnconfirmed, Reason: "the session state of box " + box + " could not be read; nothing was sent"}, false
+		return recipe.Result{Outcome: recipe.OutcomeUnconfirmed, Reason: "Session state is unknown. Nothing was sent.", Remedy: inspect}, false
 	}
-	return recipe.Result{Outcome: recipe.OutcomeNoRunningSession, Reason: "box " + box + " has no running session", Remedy: remedy}, false
+	return recipe.Result{Outcome: recipe.OutcomeNoRunningSession, Reason: "Box " + box + " has no running session.", Remedy: "To start one, run " + remedy + "."}, false
 }
 
 // recipeAttachResult is a refused or failed attach: no_running_session only
@@ -283,8 +316,10 @@ func parseRecipeInputs(cmd *cobra.Command, pairs []string, stdinName string) (ma
 // recipeRuntime is the box's runtime state and, when it could not be read,
 // the resolver's explanation.
 type recipeRuntime struct {
-	State  boxstate.RuntimeState
-	Detail string
+	State        boxstate.RuntimeState
+	Detail       string
+	Privileged   bool
+	StartRefusal string
 	// Session is the session state the inventory read; Launch is the
 	// running launch it proves (zero when it proves none).
 	Session boxstate.SessionState
@@ -349,7 +384,18 @@ func recipeBoxFields(ctx context.Context, target controllerTarget, box string) (
 		}
 	}
 	rt := recipeRuntime{State: v.State.Runtime, Detail: strings.Join(details, "; "), Session: v.State.Session.State,
-		Launch: recipeBoxLaunch(v), BoxID: v.Config.ID, RunningPiHolder: runningPiHolder(v.State, v.Config)}
+		Launch: recipeBoxLaunch(v), BoxID: v.Config.ID, RunningPiHolder: runningPiHolder(v.State, v.Config),
+		Privileged: v.Config.Privileged, StartRefusal: boxstate.ProgramSetDamageMessage(v.State.Reasons)}
+	if rt.StartRefusal == "" {
+		for _, reason := range v.State.Reasons {
+			if reason.Code == boxstate.ReasonLauncherRecreate {
+				// This inventory reason alone covers both an old launcher
+				// and a pre-native runtime. The inspection can tell which.
+				rt.StartRefusal = fmt.Sprintf("Inspect %s with yoloctl box inspect %s --space %s.", box, box, target.Space)
+				break
+			}
+		}
+	}
 	return fields, rt, nil
 }
 
@@ -463,9 +509,9 @@ func recipeExec(ctx context.Context, target controllerTarget, box string, argv [
 		result.Exit = code
 		return result, nil
 	case ctx.Err() != nil:
-		return recipe.ExecResult{}, fmt.Errorf("%w: %v", recipe.ErrExecCutOff, ctx.Err())
+		return recipe.ExecResult{}, fmt.Errorf("%w: %v. On the host, inspect yoloctl space operation %s %s", recipe.ErrExecCutOff, ctx.Err(), target.Space, req.ID)
 	case errors.As(err, &exit) && exit.State != "":
-		return recipe.ExecResult{}, fmt.Errorf("%w (%s)", recipe.ErrExecUnknown, exit.State)
+		return recipe.ExecResult{}, fmt.Errorf("%w (%s). On the host, inspect yoloctl space operation %s %s", recipe.ErrExecUnknown, exit.State, target.Space, req.ID)
 	}
 	// The transport's own error, never the command's captured output.
 	cause := "no exit status was received"
@@ -482,11 +528,11 @@ func recipeExec(ctx context.Context, target controllerTarget, box string, argv [
 		}
 		return recipe.ExecResult{}, fmt.Errorf("%w: %s", recipe.ErrNotStarted, reason)
 	case ctx.Err() != nil:
-		return recipe.ExecResult{}, fmt.Errorf("%w: %v", recipe.ErrExecCutOff, ctx.Err())
+		return recipe.ExecResult{}, fmt.Errorf("%w: %v. On the host, inspect yoloctl space operation %s %s", recipe.ErrExecCutOff, ctx.Err(), target.Space, req.ID)
 	case qerr != nil:
-		return recipe.ExecResult{}, fmt.Errorf("%w: %s; its receipt could not be read: %v", recipe.ErrExecUnknown, cause, qerr)
+		return recipe.ExecResult{}, fmt.Errorf("%w: %s; its receipt could not be read: %v. On the host, inspect yoloctl space operation %s %s", recipe.ErrExecUnknown, cause, qerr, target.Space, req.ID)
 	}
-	return recipe.ExecResult{}, fmt.Errorf("%w: %s", recipe.ErrExecUnknown, cause)
+	return recipe.ExecResult{}, fmt.Errorf("%w: %s. On the host, inspect yoloctl space operation %s %s", recipe.ErrExecUnknown, cause, target.Space, req.ID)
 }
 
 // execExitRecords keeps the worker's typed exit record of one request; the

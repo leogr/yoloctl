@@ -1,0 +1,44 @@
+version: 1
+description: Codex's screens, from the team's saved checks
+screens:
+  status_session:
+    scope: &status_scope
+      start: '^\s+>_ Session status\s+v0\.\d+\.\d+\s*$'
+      end: '^\s+(?:←/→ tabs\s+(?:.+\s+)?esc close|←→\s+(?:.+\s+)?esc)\s*$'
+    line:
+      - '^\s+(?:Overview|‹)\s+Configuration\s+Session\s*$'
+      - '^\s+Collaboration mode:\s+\S'
+    kind: closable
+    close_key: escape
+  status_panel:
+    scope: *status_scope
+    line: '^\s+Overview\s+Configuration\s+(?:Session|›)\s*$'
+    kind: closable
+    close_key: escape
+  status_layout:
+    line:
+      - '^\s+>_ Session status\s+v0\.\d+\.\d+\s*$'
+      - '^\s+(?:Overview\s+Configuration\s+(?:Session|›)|‹\s+Configuration\s+Session)\s*$'
+    kind: closable
+    close_key: escape
+  # Codex can move the bordered composer during work or after typing.
+  # The busy matchers below qualify activity independently of its shape.
+  prompt_empty_bordered:
+    cursor_row: '^›( Ask Codex to do anything)?$'
+    cursor_col: 2
+    cursor_border: '^─{3,}$'
+    kind: free
+    prompt: true
+  question:             {line: 'Allow command\?|Would you like to', kind: person}
+  prompt_draft:         {cursor_row: '^› \S', cursor_col: {min: 3}, kind: person, prompt: true}
+  prompt_while_working:
+    line: 'Working \(.*esc to interrupt|^\s*[•◦]\s+Compacting context \(.*esc to interrupt'
+    cursor_row: '^›( Ask Codex to do anything)? *$'
+    cursor_col: 2
+    kind: free
+    prompt: true
+  prompt_empty:         {cursor_row: '^› (Ask Codex to do anything)?$', cursor_col: 2, not_line: 'Working \(.*esc to interrupt', kind: free, prompt: true}
+  working:              {line: 'Working \(.*esc to interrupt', kind: busy}
+  compacting:
+    line: '^\s*[•◦]\s+Compacting context \(.*esc to interrupt'
+    kind: busy

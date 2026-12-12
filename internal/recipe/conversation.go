@@ -2,6 +2,8 @@ package recipe
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
 )
 
@@ -27,17 +29,48 @@ func (run *Run) conversationEvidence(ctx context.Context, s *Step) (Conversation
 	current, err := run.Box.Conversation(ctx)
 	if err != nil {
 		run.end(s, OutcomeUnconfirmed, "could not check the foreground conversation: "+err.Error())
+		run.inspectCompaction()
 		return ConversationEvidence{}, false
 	}
 	if current.ID == "" {
 		run.end(s, OutcomeUnconfirmed, "the agent did not report its foreground conversation")
+		run.inspectCompaction()
 		return ConversationEvidence{}, false
 	}
 	if captured := run.term.conversation; captured != nil && current.ID != captured.evidence.ID {
 		run.end(s, OutcomeUnconfirmed, "the foreground conversation changed during the recipe")
+		run.inspectCompaction()
 		return ConversationEvidence{}, false
 	}
 	return current, true
+}
+
+// ForegroundDecision names the prompt that owns an explicit native wait.
+func ForegroundDecision(state string) string {
+	switch state {
+	case "waiting_permission", "waiting_input", "waiting_dialog":
+		return strings.TrimPrefix(state, "waiting_")
+	default:
+		return ""
+	}
+}
+
+func (run *Run) stopForForegroundState(s *Step, state string) {
+	if decision := ForegroundDecision(state); decision != "" {
+		run.end(s, OutcomeNeedsHuman, fmt.Sprintf("%s reports %s. Have its owner resolve the %s prompt in this conversation.", run.Box.Fields["agent"], state, decision))
+		return
+	}
+	run.end(s, OutcomeUnconfirmed, "Could not confirm the foreground is idle or working.")
+	run.result.Remedy = run.sessionInspection()
+}
+
+func (run *Run) inspectCompaction() {
+	if run.builtin("compact") {
+		if last := run.term.lastSubmit; last != nil && last.command == "/compact" {
+			run.result.Reason += ". /compact was submitted."
+		}
+		run.result.Remedy = run.sessionInspection()
+	}
 }
 
 func (run *Run) readConversation(ctx context.Context, s *Step) {
@@ -70,8 +103,15 @@ func (run *Run) readConversation(ctx context.Context, s *Step) {
 		}
 		idle := current.State == "" || current.State == "idle"
 		if !idle && current.State != "working" {
+			if run.builtin("compact") {
+				run.stopForForegroundState(s, current.State)
+				if ss.lastSubmit != nil && ss.lastSubmit.command == "/compact" {
+					run.result.Reason += " /compact was submitted."
+				}
+				return
+			}
 			outcome := OutcomeUnconfirmed
-			if current.State == "waiting_permission" || current.State == "waiting_input" || current.State == "waiting_dialog" {
+			if ForegroundDecision(current.State) != "" {
 				outcome = OutcomeNeedsHuman
 			}
 			run.end(s, outcome, "the agent reports foreground state "+current.State)
@@ -109,14 +149,15 @@ func (run *Run) readConversation(ctx context.Context, s *Step) {
 		if err != nil {
 			if ctx.Err() != nil {
 				run.end(s, OutcomeUnconfirmed, "the foreground did not reach the requested state")
+				run.inspectCompaction()
 				return
 			}
 			run.sessionError(ctx, s, err)
 			return
 		}
-		since = frame.Revision
-		if !run.observe(s, frame, "wait") {
+		if !run.observe(ctx, s, frame, "wait") {
 			return
 		}
+		since = ss.frame.Revision
 	}
 }

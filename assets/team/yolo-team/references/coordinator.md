@@ -182,6 +182,10 @@ cancellation.
 Driving another box over and over for the same reading (a status screen): use a recipe
   (`yoloctl recipe run <name> <box>`) instead of typing into it.
 
+Let compact and quota run while the agent works. They can wait for the turn
+to finish. Use `--input interrupt=yes` with new-session only when your dispatch
+calls for ending the current turn. Otherwise let it finish.
+
 ## Onboarding and capacity
 
 Use [participant setup](setup.md) when the person authorizes new boxes.

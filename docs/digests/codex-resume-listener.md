@@ -56,7 +56,7 @@ recovery to the named client's pending-batch procedure.
 7. <a id="source-7"></a> [Confined supervisor](../../helpers/agent-observe/src/codex_resume_listener.rs#L23-L200) — reads status, supervises the fixed command and sends a pending UUID on skip or failure.
 8. <a id="source-8"></a> [AIRC v0.4.0-rc.3 registration and pending refusal](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/src/agent_session/mod.rs#L1485-L1504).
 9. <a id="source-9"></a> [Codex 0.177.1 queue backend race](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/tui/src/session_queue_commands.rs#L41-L59).
-10. <a id="source-10"></a> [Exact recipe owner](../../cmd/yoloctl/recipe_new_session_restart.go#L185-L203) — passes the replacement box's owner context.
+10. <a id="source-10"></a> [Exact recipe owner](../../cmd/yoloctl/recipe_new_session_restart.go#L228-L246) — passes the replacement box's owner context.
 11. <a id="source-11"></a> [Running-holder shortcut](../../cmd/yoloctl/session_client.go#L363-L380).
 12. <a id="source-12"></a> [Native projection](../../internal/managedchat/projection.go#L45-L91) — excludes revoked, reused and unrelated identities.
 13. <a id="source-13"></a> [Receipt capability](../../internal/browserbridge/install_linux.go#L117-L122).

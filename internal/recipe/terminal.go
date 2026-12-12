@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/leogr/yoloctl/internal/agentprofile"
 )
 
 // Outcomes of screen steps, beside the engine's other ones.
@@ -136,7 +138,7 @@ func (run *Run) look(ctx context.Context, s *Step, phase string) bool {
 		run.sessionError(ctx, s, err)
 		return false
 	}
-	return run.observe(s, f, phase)
+	return run.observe(ctx, s, f, phase)
 }
 
 // lookWithin is a wait's first look: under wctx, the wait's budget, so a
@@ -158,17 +160,29 @@ func (run *Run) lookWithin(ctx, wctx context.Context, s *Step) (ok, observed boo
 		run.sessionError(ctx, s, err)
 		return false, false
 	}
-	return run.observe(s, f, "wait"), true
+	return run.observe(wctx, s, f, "wait"), true
 }
 
 // observe makes f the run's frame, classifies it and applies the guards.
-func (run *Run) observe(s *Step, f Frame, phase string) bool {
+func (run *Run) observe(ctx context.Context, s *Step, f Frame, phase string) bool {
+	if !run.classify(s, f, phase) {
+		return false
+	}
+	if run.Source == SourceBuiltin && !run.prepareScreen(ctx, s, phase) {
+		return false
+	}
+	return true
+}
+
+// classify applies the recipe guards to the observed frame, before any
+// built-in action on an informational panel or a working composer.
+func (run *Run) classify(s *Step, f Frame, phase string) bool {
 	ss := run.term
 	if !ss.looked {
 		ss.looked, ss.peer0 = true, f.PeerRevision
 	}
 	ss.frame = f
-	if d := ss.submitted; d != nil && !f.Holding && !d.shownOn(f) {
+	if d := ss.submitted; d != nil && !f.Holding && !d.echoOn(f) {
 		// The echo is over once any frame no longer shows it: the same
 		// text shown again later is someone's draft.
 		ss.submitted = nil
@@ -189,7 +203,20 @@ func (run *Run) observe(s *Step, f Frame, phase string) bool {
 			continue
 		}
 		if run.screenCond(g.If) {
+			if run.Source == SourceBuiltin && g.If.AnyKind == "person" {
+				run.stopForPerson(s)
+				if phase == "wait" {
+					run.setStatusWaitRemedy(s, false)
+				}
+				return false
+			}
 			run.stopAt(s, g.Stop)
+			if run.builtin("arm-chat-listener") && g.If.PeerInput == "yes" {
+				run.result.Remedy = run.armClientInspection()
+			}
+			if phase == "wait" {
+				run.setStatusWaitRemedy(s, false)
+			}
 			return false
 		}
 	}
@@ -203,14 +230,14 @@ func (run *Run) peerInput() string {
 	return "no"
 }
 
-// ownDraft reports whether the frame shows exactly this run's unsubmitted
-// text, with no one else's input since it was seen.
+// ownDraft reports whether the frame shows this run's draft or its pending
+// echo, with no one else's input since it was seen.
 func (ss *session) ownDraft() bool {
 	f := ss.frame
 	if d := ss.draft; d != nil {
 		return !f.Holding && d.shownOn(f)
 	}
-	if d := ss.submitted; d != nil && d.shownOn(f) {
+	if d := ss.submitted; d != nil && !f.Holding && d.echoOn(f) {
 		// Just submitted: until the agent takes it in, the prompt still
 		// shows exactly this run's text, which is no one else's draft.
 		return true
@@ -239,7 +266,13 @@ func showsExactly(f Frame, want string, col int) bool {
 // shownOn reports whether f shows exactly this text where it was typed, with
 // no one else's input since.
 func (d *draft) shownOn(f Frame) bool {
-	return f.PeerRevision == d.peer && f.CursorRow == d.row && d.typingOn(f) && showsExactly(f, d.line, d.col)
+	return f.CursorRow == d.row && d.echoOn(f)
+}
+
+// echoOn allows a bordered composer to move while it still shows the whole
+// echo. Before Enter, shownOn also checks the draft's saved row.
+func (d *draft) echoOn(f Frame) bool {
+	return f.PeerRevision == d.peer && d.typingOn(f) && showsExactly(f, d.line, d.col)
 }
 
 func (d *draft) typingOn(f Frame) bool {
@@ -298,15 +331,23 @@ func isScreenCond(c Cond) bool {
 // sessionError ends the run on a terminal failure: the caller's own stop,
 // or the session ending under it.
 func (run *Run) sessionError(ctx context.Context, s *Step, err error) {
-	if errors.Is(context.Cause(ctx), errScreenWaitFailSafe) {
+	switch {
+	case errors.Is(context.Cause(ctx), errScreenWaitFailSafe):
 		run.end(s, OutcomeUnconfirmed, errScreenWaitFailSafe.Error())
-		return
-	}
-	if ctx.Err() != nil {
+	case ctx.Err() != nil:
 		run.end(s, OutcomeUnconfirmed, "the caller stopped the run")
+	default:
+		run.end(s, OutcomeUnconfirmed, "the session ended or could not be read: "+err.Error())
+		if run.Source == SourceBuiltin {
+			run.result.Remedy = run.sessionInspection()
+		}
+		run.setStatusWaitRemedy(s, true)
 		return
 	}
-	run.end(s, OutcomeUnconfirmed, "the session ended or could not be read: "+err.Error())
+	if run.Source == SourceBuiltin && s.Wait != nil {
+		run.reportStoppedWait(s)
+	}
+	run.setStatusWaitRemedy(s, false)
 }
 
 // expectOn ends the run unless the frame shows one of on.
@@ -318,7 +359,11 @@ func (run *Run) expectOn(s *Step, on Names) bool {
 	if saw == "" {
 		saw = "no known screen"
 	}
-	run.end(s, OutcomeUnexpectedScreen, fmt.Sprintf("expected %s, saw %s", strings.Join(on, " or "), saw))
+	if run.Source == SourceBuiltin {
+		run.end(s, OutcomeUnexpectedScreen, fmt.Sprintf("Expected %s, saw %s. Inspect the current terminal at this step.", strings.Join(on, " or "), saw))
+	} else {
+		run.end(s, OutcomeUnexpectedScreen, fmt.Sprintf("expected %s, saw %s", strings.Join(on, " or "), saw))
+	}
 	return false
 }
 
@@ -344,10 +389,7 @@ func (run *Run) wait(ctx context.Context, s *Step) {
 		return
 	}
 	met := func() bool {
-		if w.Gone != "" {
-			return run.term.showing != w.Gone
-		}
-		return slices.Contains(w.For, run.term.showing)
+		return run.waitReached(w)
 	}
 	since := run.term.frame.Revision
 	for fresh && !met() {
@@ -366,9 +408,10 @@ func (run *Run) wait(ctx context.Context, s *Step) {
 		if f.Holding {
 			continue
 		}
-		if !run.observe(s, f, "wait") {
+		if !run.observe(wctx, s, f, "wait") {
 			return
 		}
+		since = run.term.frame.Revision
 	}
 	if fresh && met() {
 		run.vars["seen"] = "yes"
@@ -381,6 +424,9 @@ func (run *Run) wait(ctx context.Context, s *Step) {
 	}
 	if w.Gone != "" {
 		run.end(s, OutcomeUnconfirmed, w.Gone+" did not go")
+		if run.Source == SourceBuiltin && run.term.panel() != "" {
+			run.panelStillVisible(s, w.Gone, w.Gone == "usage_panel")
+		}
 		return
 	}
 	// An unmet look ends the run unless the next step tests it.
@@ -401,10 +447,30 @@ func (run *Run) checkUnmetWait(next *Step, tested bool) {
 	want := w.Wait.For
 	saw := run.vars["screen"]
 	run.end(w, OutcomeUnconfirmed, fmt.Sprintf("waited for %s, saw %s", strings.Join(want, " or "), saw))
+	if run.Source == SourceBuiltin {
+		run.reportStoppedWait(w)
+		run.setStatusWaitRemedy(w, false)
+	}
 }
 
 func (run *Run) key(ctx context.Context, s *Step) {
-	if !run.look(ctx, s, "key") || !run.expectOn(s, s.Key.On) {
+	if !run.look(ctx, s, "key") {
+		return
+	}
+	if run.Source == SourceBuiltin && s.Key.Name == "escape" && run.term.panel() == "" {
+		sc, _ := run.term.screens.Get(s.Key.On[0])
+		if sc.CloseKey == "escape" {
+			return // the panel disappeared before this close
+		}
+	}
+	if !run.expectOn(s, s.Key.On) {
+		return
+	}
+	screen, _ := run.term.screens.Get(run.term.showing)
+	if run.Source == SourceBuiltin && screen.CloseKey != "" && s.Key.Name == screen.CloseKey {
+		ctx, cancel := ScreenWaitContext(ctx, run.ScreenWaitFailSafe)
+		defer cancel()
+		run.closePanel(ctx, s, "key", run.term.showing)
 		return
 	}
 	if s.Key.Name == "enter" {
@@ -427,10 +493,20 @@ func (run *Run) inputError(ctx context.Context, s *Step, what string, err error)
 	case errors.Is(err, ErrInputUnknown):
 		run.result.Sent = append(run.term.sent, what+" (unknown)")
 		run.end(s, OutcomeDeliveryUnknown, what+" may have reached the box; nothing is sent again")
+		if run.Source == SourceBuiltin {
+			run.result.Remedy = "Inspect its effect in the current session before sending anything else."
+			if run.builtin("arm-chat-listener") {
+				run.result.Remedy = run.armClientInspection()
+			}
+		}
 	case what == "enter":
 		// The text stays queued when Enter was not sent.
 		run.result.Sent = append(run.term.sent, "enter not sent")
 		run.end(s, OutcomePartial, "text=queued enter=not_sent: "+err.Error())
+		if run.Source == SourceBuiltin {
+			run.result.Reason = "The text was queued. Enter was refused before delivery: " + err.Error()
+			run.result.Remedy = "Inspect the draft in the same composer."
+		}
 	case what == "text":
 		run.result.Sent = run.term.sent
 		run.end(s, OutcomeUnsupported, "text was not sent: "+err.Error())
@@ -448,7 +524,7 @@ func (run *Run) typeText(ctx context.Context, s *Step) {
 	} else {
 		text = run.expand(text)
 	}
-	if !run.look(ctx, s, "key") || !run.expectOn(s, t.On) {
+	if !run.awaitInput(ctx, s, text, t.On) || !run.expectOn(s, t.On) {
 		return
 	}
 	ss := run.term
@@ -457,6 +533,11 @@ func (run *Run) typeText(ctx context.Context, s *Step) {
 		return
 	}
 	composer, _ := ss.screens.Get(ss.showing)
+	if run.Source == SourceBuiltin && agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"]) == agentprofile.RecipeHolderExtension {
+		// Pi replaces a composer border while working. Draft proof still
+		// checks both borders, exact text, cursor and peer input.
+		composer, _ = ss.screens.Get("prompt_draft")
+	}
 	var border *regexp.Regexp
 	if composer.CursorBorder != "" {
 		var err error
@@ -474,11 +555,17 @@ func (run *Run) typeText(ctx context.Context, s *Step) {
 	col := f.CursorCol + ansi.StringWidth(text)
 	if text == "" || strings.ContainsFunc(text, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
 		run.end(s, OutcomeInvalid, "the text to type is empty or holds control characters (line breaks, tabs)")
+		if run.Source == SourceBuiltin {
+			run.result.Reason = "No text was typed. Supply a nonempty single-line prompt without control characters."
+		}
 		return
 	}
 	if f.Cols == 0 || col >= f.Cols {
 		// It would wrap: the run could not see it whole on its row.
 		run.end(s, OutcomeNeedsHuman, "the text would wrap on the prompt; this run cannot check it, so nothing was typed")
+		if run.Source == SourceBuiltin {
+			run.result.Remedy = "Widen the current view until the line fits."
+		}
 		return
 	}
 	ss.typing, ss.start = &draft{
@@ -512,54 +599,59 @@ func (run *Run) typeText(ctx context.Context, s *Step) {
 		}
 		next, err := ss.t.Wait(ctx, g.Revision, waitSlice)
 		if err != nil {
-			run.result.Sent = append(ss.sent, "enter not sent")
+			run.noteUnsent()
 			if ctx.Err() != nil {
 				run.end(s, OutcomePartial, "text=queued enter=not_sent: the prompt never showed exactly the typed text")
+				if run.Source == SourceBuiltin {
+					run.result.Remedy = "Inspect the draft in that same composer."
+				}
 				return
 			}
 			run.end(s, OutcomePartial, "text=queued enter=not_sent: "+err.Error())
+			if run.Source == SourceBuiltin {
+				run.result.Remedy = run.sessionInspection()
+			}
 			return
 		}
 		if next.Holding {
 			ss.frame = next
 			continue
 		}
-		if !run.observe(s, next, "") {
-			run.result.Sent = append(ss.sent, "enter not sent")
+		if !run.observe(ctx, s, next, "") {
+			run.noteUnsent()
 			return
 		}
 	}
 }
 
 func (run *Run) submit(ctx context.Context, s *Step) {
-	if ss := run.term; ss != nil && ss.conversation != nil && ss.draft != nil && ss.draft.text == "/compact" {
-		readCtx, cancel := ScreenWaitContext(ctx, run.ScreenWaitFailSafe)
-		evidence, ok := run.conversationEvidence(readCtx, s)
-		cancel()
-		if !ok {
-			run.result.Outcome = OutcomePartial
-			run.result.Reason = "text=queued enter=not_sent: " + run.result.Reason
-			run.result.Sent = append(ss.sent, "enter not sent")
-			return
-		}
-		if evidence.State != "" && evidence.State != "idle" {
-			run.result.Sent = append(ss.sent, "enter not sent")
-			run.end(s, OutcomePartial, "text=queued enter=not_sent: the agent reports foreground state "+evidence.State)
-			return
-		}
-		ss.conversation.evidence = evidence
-		ss.conversation.submit = ss.lastSubmit
-	}
-	if s.Submit.NewSession != "" && !run.checkNewSessionSubmit(ctx, s) {
-		return
-	}
-	if !run.look(ctx, s, "key") {
-		return
-	}
 	ss := run.term
+	command := ""
+	if ss != nil && ss.draft != nil {
+		command = ss.draft.text
+	}
+	if !run.awaitInput(ctx, s, command, nil) {
+		return
+	}
+	ss = run.term
+	for s.Submit.NewSession != "" && ss.freshDraft() {
+		if !run.checkNewSessionSubmit(ctx, s) || !run.look(ctx, s, "key") {
+			return
+		}
+		if ss.matchKind("busy") == "" || !ss.freshDraft() {
+			break
+		}
+		// If we wait here, refresh the handoff evidence again before Enter.
+		if !run.awaitInput(ctx, s, command, nil) {
+			return
+		}
+	}
 	if !ss.freshDraft() {
 		run.result.Sent = append(ss.sent, "enter not sent")
 		run.end(s, OutcomePartial, "text=queued enter=not_sent: the prompt no longer shows exactly the text this run typed")
+		if run.Source == SourceBuiltin {
+			run.result.Remedy = "Inspect the draft in that same composer."
+		}
 		return
 	}
 	before := ss.frame
@@ -628,6 +720,13 @@ func (run *Run) readScreen(ctx context.Context, s *Step) {
 			if err != nil {
 				if ctx.Err() != nil {
 					run.end(s, OutcomeUnconfirmed, "the reply to "+nb.AfterCommand+" was not seen")
+					if run.builtin("quota") && agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"]) == agentprofile.RecipeStatusPanel {
+						run.result.Reason = "/status was submitted. No new usage block was confirmed."
+						run.result.Remedy = "Check available quota with yoloctl box list --space " + run.Box.Fields["space"] + " --json."
+					} else if run.builtin("compact") {
+						run.result.Reason = "/compact was submitted. Completion in the original conversation could not be confirmed."
+						run.result.Remedy = "Inspect its result in that conversation."
+					}
 					return
 				}
 				run.sessionError(ctx, s, err)
@@ -637,9 +736,10 @@ func (run *Run) readScreen(ctx context.Context, s *Step) {
 			if f.Holding {
 				continue
 			}
-			if !run.observe(s, f, "wait") {
+			if !run.observe(ctx, s, f, "wait") {
 				return
 			}
+			since = ss.frame.Revision
 		}
 	} else {
 		if !run.expectOn(s, s.Read.On) {

@@ -2,6 +2,9 @@ package recipe
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"slices"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentprofile"
@@ -13,8 +16,21 @@ const newSessionRestartCommand = "box restart --new-session --no-autoupdate (end
 // real input on the old holder when its idle composer was observed.
 type NewSessionRestartProof struct {
 	Enrollment   string
+	ForegroundID string
 	LastNonFocus uint64
+	Interrupt    bool
+	WakeOverride string
 }
+
+// NewSessionRestartError means the restart was requested. Restarted means
+// the controller confirmed the replacement before attachment failed.
+type NewSessionRestartError struct {
+	Err       error
+	Restarted bool
+}
+
+func (e *NewSessionRestartError) Error() string { return e.Err.Error() }
+func (e *NewSessionRestartError) Unwrap() error { return e.Err }
 
 func (run *Run) restartNewSession(ctx context.Context, s *Step) {
 	if run.Box.RestartNewSession == nil {
@@ -39,24 +55,49 @@ func (run *Run) restartNewSession(ctx context.Context, s *Step) {
 	e, err := run.Box.NewSession(readCtx, foreground)
 	if err != nil {
 		run.end(s, OutcomeUnconfirmed, "could not recheck the selected run before restart: "+err.Error())
+		run.result.Remedy = run.sessionInspection()
 		return
 	}
-	if !e.CanRestart || !p.sameClient(e) || e.Pending || e.Foreground != p.old || e.ReadAt.IsZero() {
+	if e.Pending && p.sameClient(e) {
+		run.end(s, OutcomeNeedsHuman, "Delivery is pending. Review it in the original conversation using the installed AIRC recovery procedure.")
+		return
+	}
+	if !e.CanRestart || !p.sameClient(e) || e.Foreground != p.old || e.ReadAt.IsZero() {
 		run.end(s, OutcomeNeedsHuman, "the old foreground or named client changed before running new-session")
+		run.result.Remedy = run.sessionInspection()
 		return
 	}
 	if !run.look(readCtx, s, "key") {
 		return
 	}
-	if ss.kind(ss.showing) != "free" {
-		run.end(s, OutcomeNeedsHuman, "wait for the old conversation's idle composer before restarting")
+	if !run.newSessionActivityAllowsRestart(s, e.ForegroundState) {
+		return
+	}
+	interrupt := run.Inputs["interrupt"] == "yes"
+	if ss.kind(ss.showing) != "free" && (!interrupt || ss.matchKind("busy") == "") {
+		run.end(s, OutcomeNeedsHuman, "The original conversation has no usable composer. Inspect it before restarting.")
+		run.result.Remedy = run.sessionInspection()
 		return
 	}
 	p.checkedAt = e.ReadAt
-	term, err := run.Box.RestartNewSession(ctx, NewSessionRestartProof{Enrollment: p.enrollment, LastNonFocus: ss.frame.LastNonFocus})
+	if interrupt {
+		run.interruptNotice("Restarting this box ends the turn and other box processes and interrupts forwards.")
+	}
+	term, err := run.Box.RestartNewSession(ctx, NewSessionRestartProof{
+		Enrollment: p.enrollment, ForegroundID: p.old.ID, LastNonFocus: ss.frame.LastNonFocus,
+		Interrupt: interrupt, WakeOverride: run.Inputs["wake"],
+	})
 	if err != nil {
-		run.result.Commands = append(run.result.Commands, CommandReport{Line: newSessionRestartCommand, Note: err.Error()})
-		run.end(s, OutcomeUnconfirmed, "inspect the restart operation before trying another action: "+err.Error())
+		var failure *NewSessionRestartError
+		if errors.As(err, &failure) {
+			report := CommandReport{Line: newSessionRestartCommand, Note: err.Error()}
+			if failure.Restarted {
+				exit := 0
+				report.Exit = &exit
+			}
+			run.result.Commands = append(run.result.Commands, report)
+		}
+		run.end(s, OutcomeUnconfirmed, err.Error())
 		return
 	}
 	exit := 0
@@ -64,6 +105,21 @@ func (run *Run) restartNewSession(ctx context.Context, s *Step) {
 	p.restarted = true
 	run.Box.Terminal = term
 	run.term = &session{t: term, screens: ss.screens, sent: ss.sent, newSession: p}
+}
+
+func (run *Run) newSessionActivityAllowsRestart(s *Step, state string) bool {
+	switch state {
+	case "", "idle":
+		return true
+	case "working":
+		if run.Inputs["interrupt"] == "yes" {
+			return true
+		}
+		run.stopNewSessionWorking(s)
+	default:
+		run.stopForForegroundState(s, state)
+	}
+	return false
 }
 
 func (run *Run) checkNewSessionSubmit(ctx context.Context, s *Step) bool {
@@ -87,8 +143,20 @@ func (run *Run) checkNewSessionSubmit(ctx context.Context, s *Step) bool {
 	if err != nil {
 		return run.refuseNewSessionSubmit(s, "the current conversation and listener could not be checked: "+err.Error())
 	}
-	if !p.sameClient(evidence) || evidence.Pending || evidence.Waiter {
-		return run.refuseNewSessionSubmit(s, "the named client changed, is disconnected, or has delivery waiting for inspection")
+	if !p.sameClient(evidence) {
+		return run.refuseNewSessionSubmit(s, "the enrolled client changed or could not be verified")
+	}
+	if evidence.Pending {
+		conversation := "the replacement conversation"
+		if s.Submit.NewSession == "switch" {
+			conversation = "the original conversation"
+		}
+		run.refuseNewSessionSubmit(s, "a delivery is pending on space")
+		run.result.Remedy = "Review that batch in " + conversation + " using the installed AIRC recovery procedure. Inspect the queued draft in that same composer."
+		return false
+	}
+	if evidence.Waiter {
+		return run.refuseNewSessionSubmit(s, "space already has a registered waiter")
 	}
 	switch s.Submit.NewSession {
 	case "switch":
@@ -104,8 +172,10 @@ func (run *Run) checkNewSessionSubmit(ctx context.Context, s *Step) bool {
 		if adapter.CanArmFromHome() {
 			stillFresh = stillFresh || p.restarted && evidence.Home && evidence.Foreground.ID == ""
 		}
-		if !p.fresh || p.armSubmitted || !stillFresh || evidence.ForegroundAt.Before(p.checkedAt) ||
-			evidence.Consumer != (NewSessionConsumer{}) {
+		if evidence.Consumer != (NewSessionConsumer{}) {
+			return run.refuseNewSessionSubmit(s, "space already has a listener whose target is unverified")
+		}
+		if !p.fresh || p.armSubmitted || !stillFresh || evidence.ForegroundAt.Before(p.checkedAt) {
 			return run.refuseNewSessionSubmit(s, "the new conversation or the named client changed before arming")
 		}
 		p.armAt = evidence.ReadAt
@@ -114,8 +184,14 @@ func (run *Run) checkNewSessionSubmit(ctx context.Context, s *Step) bool {
 }
 
 func (run *Run) refuseNewSessionSubmit(s *Step, reason string) bool {
-	run.result.Sent = append(run.term.sent, "enter not sent")
-	run.end(s, OutcomePartial, "text=queued enter=not_sent: "+reason)
+	run.noteUnsent()
+	if s.Submit.NewSession == "switch" {
+		run.end(s, OutcomePartial, "/new was typed in the original conversation. Enter was withheld because "+reason+".")
+		run.result.Remedy = "Inspect that draft in the original conversation."
+	} else {
+		run.end(s, OutcomePartial, "Listener request typed. Enter was withheld because "+reason+".")
+		run.result.Remedy = "Inspect airc status space in the intended replacement. Leave any occupied registration in place."
+	}
 	return false
 }
 
@@ -141,18 +217,17 @@ func (run *Run) readNewSession(ctx context.Context, s *Step) {
 	if s.Read.NewSessionID != "" {
 		foreground = run.vars[s.Read.NewSessionID]
 		if adapter != agentprofile.RecipeStatusPanel || foreground == "" || foreground == Unavailable {
-			run.end(s, OutcomeUnconfirmed, "the native status panel did not prove the foreground thread")
+			run.end(s, OutcomeUnconfirmed, "Session status did not show a usable thread ID. "+run.statusReadPhase())
+			run.result.Remedy = run.sessionInspection()
 			return
 		}
 	}
 	for {
 		evidence, err := run.Box.NewSession(ctx, foreground)
-		if evidence.Remedy != "" {
-			run.result.Remedy = evidence.Remedy
-		}
 		if mode != "capture" && !evidence.ForegroundAt.Before(p.checkedAt) && p.switched(evidence.Foreground) {
 			if id := run.vars["conversation"]; id != "" && id != evidence.Foreground.ID {
 				run.end(s, OutcomeUnconfirmed, "the foreground changed again during listener handoff")
+				run.result.Remedy = run.sessionInspection()
 				return
 			}
 			run.vars["cleared"] = "true"
@@ -160,11 +235,19 @@ func (run *Run) readNewSession(ctx context.Context, s *Step) {
 		}
 		if err != nil {
 			run.end(s, OutcomeUnconfirmed, "could not check the listener handoff: "+err.Error())
+			run.result.Remedy = run.sessionInspection()
 			return
 		}
-		if !evidence.StatusRead || !evidence.Connected || evidence.Enrollment == "" ||
-			p != nil && evidence.Enrollment != p.enrollment {
-			run.end(s, OutcomeNeedsHuman, "the selected enrollment or named chat connection is unavailable")
+		if evidence.Enrollment == "" || p != nil && evidence.Enrollment != p.enrollment {
+			run.end(s, OutcomeNeedsHuman, fmt.Sprintf("No matching bound enrollment for %s. Inspect its membership with yoloctl chat status --space %s.", run.Box.Fields["name"], run.Box.Fields["space"]))
+			return
+		}
+		if !evidence.StatusRead || !evidence.Connected {
+			if evidence.Stopped {
+				run.end(s, OutcomeNeedsHuman, fmt.Sprintf("The enrolled client is stopped. Run yoloctl chat connect %s --space %s.", run.Box.Fields["name"], run.Box.Fields["space"]))
+			} else {
+				run.end(s, OutcomeNeedsHuman, "Could not verify the enrolled client's status or identity. Inspect airc status space in the selected box.")
+			}
 			return
 		}
 		switch mode {
@@ -177,13 +260,32 @@ func (run *Run) readNewSession(ctx context.Context, s *Step) {
 			if adapter.CanSelectWake() && run.Inputs["wake"] != "" {
 				wake = run.Inputs["wake"]
 			} else if run.Inputs["wake"] != "" && run.Inputs["wake"] != wake {
-				run.end(s, OutcomeNeedsHuman, "this adapter uses its installed wake mode")
+				switch {
+				case adapter == agentprofile.RecipeObservedHook && evidence.Consumer == (NewSessionConsumer{}):
+					run.end(s, OutcomeNeedsHuman, "No Claude monitor was registered in the original conversation. The recipe defaults to mentions. Check the Claude delivery notice there before replacing this conversation.")
+				case adapter == agentprofile.RecipeObservedHook:
+					run.end(s, OutcomeNeedsHuman, "Omit the wake override. Claude keeps its monitor setting.")
+				default:
+					run.end(s, OutcomeNeedsHuman, "This adapter uses mentions. Omit the wake override.")
+				}
 				return
 			}
-			if evidence.Foreground.ID == "" || wake == "" || evidence.Kind == "" || evidence.Pending ||
+			if evidence.Pending {
+				run.end(s, OutcomeNeedsHuman, "A delivery is pending on space. Review that batch in the original conversation using the installed AIRC recovery procedure.")
+				return
+			}
+			if evidence.Foreground.ID == "" {
+				run.end(s, OutcomeUnconfirmed, "Could not identify the original foreground.")
+				run.result.Remedy = run.sessionInspection()
+				return
+			}
+			if !run.newSessionActivityAllowsRestart(s, evidence.ForegroundState) {
+				return
+			}
+			if wake == "" || evidence.Kind == "" ||
 				!evidence.CanRestart && (adapter != agentprofile.RecipeHolderExtension || evidence.Waiter ||
 					evidence.Consumer != (NewSessionConsumer{}) && !evidence.ownsConsumer()) {
-				run.end(s, OutcomeNeedsHuman, "the current conversation, wake policy or owner of the chat listener could not be verified")
+				run.end(s, OutcomeNeedsHuman, "Could not establish the listener owner or wake in the original conversation. Inspect airc status space there.")
 				return
 			}
 			ss.newSession = &newSessionProof{old: evidence.Foreground, consumer: evidence.Consumer, enrollment: evidence.Enrollment,
@@ -215,13 +317,147 @@ func (run *Run) readNewSession(ctx context.Context, s *Step) {
 		if err != nil {
 			if ctx.Err() != nil {
 				run.end(s, OutcomeUnconfirmed, "the listener handoff did not reach "+mode)
+				run.reportHandoffStop(mode, evidence)
 				return
 			}
 			run.sessionError(ctx, s, err)
 			return
 		}
-		if !run.observe(s, frame, "wait") {
+		if !run.observe(ctx, s, frame, "wait") {
 			return
+		}
+	}
+}
+
+// ValidNewSessionInterrupt is used before the CLI attaches to a box and
+// also by direct callers of the built-in recipe.
+func ValidNewSessionInterrupt(value string) bool { return value == "yes" || value == "no" }
+
+func (run *Run) originalNewSession() bool {
+	if !run.builtin("new-session") {
+		return false
+	}
+	p := run.term.newSession
+	return p == nil || (!p.restarted && p.switchSubmit == nil)
+}
+
+func (run *Run) stopNewSessionWorking(s *Step) {
+	agent := run.Box.Fields["agent"]
+	reason := fmt.Sprintf("%s is working in the original conversation. No switch was made. Let the turn finish.", agent)
+	if run.term.draft != nil {
+		run.noteUnsent()
+		reason = "Text was queued. Enter was withheld. " + reason
+	}
+	run.end(s, OutcomeBusy, reason)
+	interrupt := NewSessionInterruptRemedy(run.Box.Fields["name"], run.Box.Fields["space"], run.Inputs["wake"])
+	run.setBusyStatusDraftRemedy()
+	if run.term.draft != nil && run.result.Remedy == "" {
+		run.result.Remedy = "Inspect the draft in that same composer."
+	}
+	if run.result.Remedy != "" && interrupt != "" {
+		run.result.Remedy += " "
+	}
+	run.result.Remedy += interrupt
+}
+
+// NewSessionInterruptRemedy keeps an explicit wake selection in the
+// invocation the caller can choose if the dispatch calls for interruption.
+func NewSessionInterruptRemedy(box, space, wake string) string {
+	if box == "" || space == "" {
+		return ""
+	}
+	command := fmt.Sprintf("yoloctl recipe run new-session %s --space %s --input interrupt=yes", box, space)
+	if slices.Contains([]string{"mentions", "messages", "all"}, wake) {
+		command += " --input wake=" + wake
+	}
+	return "Only if the dispatch calls for ending it, run " + command + "."
+}
+
+func (run *Run) interruptNotice(effect string) {
+	if run.Notice != nil {
+		run.Notice(fmt.Sprintf("Interrupt requested for %s in %s. %s", run.Box.Fields["agent"], run.Box.Fields["name"], effect))
+	}
+}
+
+func (run *Run) interruptPi(ctx context.Context, s *Step) bool {
+	ss := run.term
+	p := ss.newSession
+	evidence, err := run.Box.NewSession(ctx, "")
+	if err != nil || !p.sameClient(evidence) || evidence.Foreground != p.old || evidence.ReadAt.IsZero() || evidence.Pending || evidence.Waiter ||
+		evidence.Consumer != (NewSessionConsumer{}) && (!evidence.ownsConsumer() || evidence.Consumer != p.consumer) {
+		run.end(s, OutcomeUnconfirmed, "Could not recheck the original Pi conversation and its listener. Inspect airc status space there.")
+		return false
+	}
+	if !run.look(ctx, s, "key") {
+		return false
+	}
+	if ss.matchKind("busy") == "" {
+		return true
+	}
+	run.interruptNotice("Pi will receive Escape to end the current action. The box stays up.")
+	if err := ss.t.Key(ctx, "escape"); err != nil {
+		run.inputError(ctx, s, "key escape", err)
+		return false
+	}
+	p.interrupted = true
+	ss.sent = append(ss.sent, "key escape")
+	return true
+}
+
+func (run *Run) reportHandoffStop(mode string, e NewSessionEvidence) {
+	id := run.vars["conversation"]
+	p := run.term.newSession
+	adapter := agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"])
+	occupied := e.Consumer != (NewSessionConsumer{}) || e.Waiter
+	if id == "" {
+		run.result.Reason = "The switch was accepted. A different foreground has not been confirmed."
+		run.result.Remedy = run.sessionInspection()
+		return
+	}
+	if mode == "fresh" && e.Pending {
+		run.result.Reason = "The replacement conversation is open. A delivery was pending, so no listener request was sent."
+		run.result.Remedy = "Review that batch in the replacement conversation using the installed AIRC recovery procedure."
+		return
+	}
+	if mode == "fresh" && occupied {
+		run.result.Reason = "The replacement conversation is open. No listener request was sent. The space client already has a listener or waiter whose target is unverified."
+		run.result.Remedy = "Inspect airc status space in the replacement. Leave the registration in place and keep dispatch pending."
+		if adapter == agentprofile.RecipeStatusPanel {
+			run.result.Remedy += " Check the existing subscriber using the installed Codex procedure."
+		}
+		return
+	}
+	if mode != "armed" {
+		run.result.Remedy = run.sessionInspection()
+		return
+	}
+	run.result.Reason = "The replacement conversation is open. Its listener binding is unconfirmed."
+	if p.armSubmitted {
+		run.result.Reason += " The listener request was submitted."
+	}
+	switch {
+	case adapter == agentprofile.RecipeObservedHook && e.ownsConsumer() && e.Foreground.ID == id &&
+		e.Consumer.Kind == p.kind && e.Consumer.Wake != p.wake:
+		run.result.Remedy = fmt.Sprintf("The recipe expected %s and saw %s. Leave the monitor in place and report the wake mismatch to the coordinator.", p.wake, e.Consumer.Wake)
+	case adapter == agentprofile.RecipeObservedHook && !occupied:
+		run.result.Remedy = "In the replacement conversation, check the Claude delivery notice. A waiting monitor resumes after reconnect. If Claude says AIRC delivery stopped, follow the installed Claude wait procedure there. If the client stays connected without a consumer or stop notice, report that to the coordinator."
+	case adapter == agentprofile.RecipeStatusPanel && (p.armSubmitted || occupied):
+		run.result.Remedy = "Check the existing subscriber in that conversation using the installed Codex procedure. Leave any occupied registration in place and keep dispatch pending until its target is verified."
+	case p.armSubmitted || occupied || e.Pending:
+		run.result.Remedy = "Inspect airc status space in that conversation before sending another listener request. Keep dispatch pending until its binding is verified."
+		if occupied {
+			run.result.Remedy += " Leave the registration in place."
+		}
+	default:
+		switch adapter {
+		case agentprofile.RecipeStatusPanel:
+			run.result.Remedy = "Verify the current thread ID in the replacement and arm its one installed Codex subscriber with wake=" + p.wake + "."
+		case agentprofile.RecipeRoutedRoot:
+			run.result.Remedy = "Call airc_listen_here once in the replacement conversation."
+		case agentprofile.RecipeNativeWait:
+			run.result.Remedy = "In the replacement start one native daemon task running airc wait space --deliver --wake " + p.wake + "."
+		case agentprofile.RecipeHolderExtension:
+			run.result.Remedy = "In the replacement use /airc-listen."
 		}
 	}
 }

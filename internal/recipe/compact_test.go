@@ -2,6 +2,7 @@ package recipe
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -70,8 +71,10 @@ func TestCompactPiComposerMovesWithSlashMenu(t *testing.T) {
 		name, line, outcome string
 		edit                func(*Frame)
 		alreadyVisible      bool
+		busyBeforeEnter     bool
 	}{
 		{name: "completed", line: " Compacted from 2,572 tokens (ctrl+o to expand)", outcome: OutcomeOK},
+		{name: "work starts after the draft", line: " Compacted from 2,572 tokens (ctrl+o to expand)", outcome: OutcomeOK, busyBeforeEnter: true},
 		{name: "native completion with an identical visible reply", line: " Compacted from 2,572 tokens (ctrl+o to expand)", outcome: OutcomeOK, alreadyVisible: true},
 		{name: "nothing to compact", line: " Error: Compaction failed: Nothing to compact (session too small)", outcome: "no_change"},
 		{name: "cancelled", line: " Error: Compaction cancelled", outcome: "cancelled"},
@@ -96,7 +99,16 @@ func TestCompactPiComposerMovesWithSlashMenu(t *testing.T) {
 				}
 				return []Frame{f}
 			}
-			run := Run{Recipe: builtinRecipe(t, "compact"), Box: Box{
+			if tt.busyBeforeEnter {
+				term.beforeLook = func(f *fakeAgent) {
+					if len(f.events) == 1 {
+						f.beforeLook = nil
+						f.set(piComposerFrame(true, true, previous))
+						f.queue = append(f.queue, piComposerFrame(true, false, previous))
+					}
+				}
+			}
+			run := Run{Recipe: builtinRecipe(t, "compact"), Name: "compact", Source: SourceBuiltin, Box: Box{
 				Fields: map[string]string{"agent": "pi"}, Terminal: term,
 				Conversation: func(context.Context) (ConversationEvidence, error) {
 					v := ConversationEvidence{ID: "fixture"}
@@ -135,7 +147,7 @@ func TestCompactAgyUsesCheckpointAndVerifiesForeground(t *testing.T) {
 		{name: "nothing to compact", line: "> Nothing to compact yet.", outcome: "no_change"},
 		{name: "cancelled", line: "Compaction cancelled. Conversation was not compacted.", outcome: "cancelled"},
 		{name: "failed", line: "Compaction failed: fixture", outcome: OutcomeCommandFailed},
-		{name: "agent resumed work before Enter", outcome: OutcomePartial, resumedWork: true},
+		{name: "agent resumed work before Enter", line: " 142 steps summarized · context 182.4k → ~31.2k (5.1k summary) · took 48s", outcome: OutcomeOK, resumedWork: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			term := compactReplyTerminal{
@@ -149,13 +161,17 @@ func TestCompactAgyUsesCheckpointAndVerifiesForeground(t *testing.T) {
 				return []Frame{f}
 			}
 			reads := 0
-			run := Run{Recipe: builtinRecipe(t, "compact"), Box: Box{
+			workAtEnter := tt.resumedWork
+			run := Run{Recipe: builtinRecipe(t, "compact"), Name: "compact", Source: SourceBuiltin, Box: Box{
 				Fields: map[string]string{"agent": "agy"}, Terminal: term,
 				Conversation: func(context.Context) (ConversationEvidence, error) {
 					reads++
 					state := "idle"
-					if reads == 1 || tt.resumedWork && len(term.events) == 1 {
+					if reads == 1 || workAtEnter && len(term.events) == 1 {
 						state = "working"
+						if len(term.events) == 1 {
+							workAtEnter = false
+						}
 						term.queue = append(term.queue, term.frame)
 					}
 					return ConversationEvidence{ID: "fixture", State: state}, nil
@@ -164,10 +180,7 @@ func TestCompactAgyUsesCheckpointAndVerifiesForeground(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
 			defer cancel()
 			got := run.Execute(ctx)
-			want := []string{"text /compact"}
-			if !tt.resumedWork {
-				want = append(want, "key enter")
-			}
+			want := []string{"text /compact", "key enter"}
 			if got.Outcome != tt.outcome || !slices.Equal(term.events, want) {
 				t.Fatalf("outcome %+v, sent %q", got, term.events)
 			}
@@ -177,12 +190,15 @@ func TestCompactAgyUsesCheckpointAndVerifiesForeground(t *testing.T) {
 
 type codexCompactTestTerminal struct {
 	*fakeAgent
-	threadIDs []string
-	status    int
-	decoy     string
-	footer    string
-	cols      int
-	bordered  bool
+	threadIDs        []string
+	status           int
+	decoy            string
+	footer           string
+	cols             int
+	bordered         bool
+	queuedStatus     int // one-based /status whose echo moves after Enter
+	afterStatusEnter func(*codexCompactTestTerminal)
+	lookErr          error
 }
 
 func codexCompactFrame(composer, reply string) Frame {
@@ -216,6 +232,22 @@ func (term *codexCompactTestTerminal) idle(reply string) Frame {
 	return f
 }
 
+func moveBorderedEcho(f Frame, row int) Frame {
+	old := f.Lines[f.CursorRow-1 : f.CursorRow+2]
+	f.Lines = slices.Clone(f.Lines)
+	clear(f.Lines[f.CursorRow-1 : f.CursorRow+2])
+	copy(f.Lines[row-1:], old)
+	f.CursorRow = row
+	return f
+}
+
+func (term *codexCompactTestTerminal) Look(ctx context.Context) (Frame, error) {
+	if term.lookErr != nil {
+		return Frame{}, term.lookErr
+	}
+	return term.fakeAgent.Look(ctx)
+}
+
 func (term *codexCompactTestTerminal) Key(_ context.Context, name string) error {
 	previous := term.events[len(term.events)-1]
 	term.events = append(term.events, "key "+name)
@@ -247,13 +279,33 @@ func (term *codexCompactTestTerminal) Key(_ context.Context, name string) error 
 			term.status++
 		}
 	}
+	if name == "enter" && previous == "text /status" && term.queuedStatus == term.status+1 {
+		echo := moveBorderedEcho(term.frame, 21)
+		if term.status == 0 {
+			// Before compaction, the moved echo is already on the first look.
+			term.set(echo)
+		}
+		// After compaction, the wait starts on the submitted row and sees
+		// the move on a later revision, before the status panel opens.
+		term.queue = append(term.queue, echo, moveBorderedEcho(echo, 20))
+	}
 	term.queue = append(term.queue, f)
+	if name == "enter" && previous == "text /status" && term.afterStatusEnter != nil {
+		term.afterStatusEnter(term)
+	}
 	return nil
 }
 
 func TestCompactCodexVerifiesTheSelectedThreadOnBothStatusPanels(t *testing.T) {
 	const first = "01a26284-af51-72f3-9f53-1b01fcf299f7"
 	const changed = "01a2628b-d0ec-7ab4-b4b2-0e305274b0ee"
+	const panelAdvice = "In the same terminal, close the visible Session status panel once with Esc when it appears."
+	const checkCompaction = " Inspect the compaction result in that conversation before considering another run."
+	const busyReason = "the agent resumed work before the command was sent"
+	const working = "◦ Working (0s • esc to interrupt)"
+	const inspect = "`yoloctl box session sample --space dev` from the host to inspect the current session."
+	const fallback = " Leave any person's draft alone. If the observed terminal is unavailable, run " + inspect
+	const failSafe = "the screen wait reached its fail-safe"
 	for _, tt := range []struct {
 		name, before, after, outcome string
 		reason, decoy                string
@@ -262,29 +314,58 @@ func TestCompactCodexVerifiesTheSelectedThreadOnBothStatusPanels(t *testing.T) {
 		compact                      bool
 		manualPanel                  bool
 		bordered                     bool
+		activity                     string
+		bare, moveBeforeEnter        bool
+		queuedStatus                 int
+		interrupt, remedy            string
+		custom                       bool
+		busyStatus                   int
 		draftChange                  func(*Frame)
 	}{
 		{name: "80-column bordered composer moves during typing", cols: 80, bordered: true, before: first, after: first, outcome: OutcomeOK, compact: true},
-		{name: "peer input during bordered reflow", cols: 80, bordered: true, outcome: OutcomeNeedsHuman, reason: "a person's screen: prompt_draft",
+		{name: "queued status echo before compaction", cols: 80, bordered: true, before: first, after: first, outcome: OutcomeOK, compact: true, queuedStatus: 1},
+		{name: "queued status echo after compaction", cols: 80, bordered: true, before: first, after: first, outcome: OutcomeOK, compact: true, queuedStatus: 2},
+		{name: "working bare composer moves during typing", cols: 80, bordered: true, activity: working, bare: true,
+			before: first, after: first, outcome: OutcomeOK, compact: true},
+		{name: "working bare composer moves during typing and after Enter", cols: 80, bordered: true, activity: working, bare: true,
+			before: first, after: first, outcome: OutcomeOK, compact: true, queuedStatus: 1},
+		{name: "working placeholder composer moves during typing and after Enter", cols: 80, bordered: true, activity: working,
+			before: first, after: first, outcome: OutcomeOK, compact: true, queuedStatus: 1},
+		{name: "working composer moves after full echo before Enter", cols: 80, bordered: true, activity: working, moveBeforeEnter: true,
+			outcome: OutcomeNeedsHuman, reason: "The composer contains a draft this run cannot claim. Let its owner finish it."},
+		{name: "busy draft before compaction", cols: 80, bordered: true, before: first, after: first, busyStatus: 1, compact: true, outcome: OutcomeOK},
+		{name: "busy draft after compaction", cols: 80, bordered: true, before: first, after: first, busyStatus: 2, compact: true, outcome: OutcomeOK},
+		{name: "custom compact busy draft", cols: 80, bordered: true, custom: true, busyStatus: 1,
+			outcome: "busy", reason: busyReason},
+		{name: "stalled status before compaction", cols: 80, bordered: true, queuedStatus: 1,
+			interrupt: "stall", outcome: OutcomeUnconfirmed, reason: failSafe + ". /status was submitted before /compact.", remedy: panelAdvice + fallback},
+		{name: "stalled status after compaction", cols: 80, bordered: true, queuedStatus: 2, before: first, compact: true,
+			interrupt: "stall", outcome: OutcomeUnconfirmed, reason: failSafe + ". /status was submitted after compaction returned a result.",
+			remedy: panelAdvice + checkCompaction + fallback},
+		{name: "lost terminal after compaction", cols: 80, bordered: true, queuedStatus: 2, before: first, compact: true,
+			interrupt: "exit", outcome: OutcomeUnconfirmed, reason: "the session ended or could not be read: the session ended. /status was submitted after compaction returned a result.", remedy: "Run " + inspect},
+		{name: "custom recipe named compact", cols: 80, bordered: true, queuedStatus: 1, custom: true,
+			interrupt: "stall", outcome: OutcomeUnconfirmed, reason: failSafe},
+		{name: "peer input during bordered reflow", cols: 80, bordered: true, outcome: OutcomeNeedsHuman, reason: "The composer contains a draft this run cannot claim. Let its owner finish it.",
 			draftChange: func(f *Frame) { f.PeerRevision++ }},
-		{name: "missing border during reflow", cols: 80, bordered: true, outcome: OutcomeNeedsHuman, reason: "a person's screen: prompt_draft",
+		{name: "missing border during reflow", cols: 80, bordered: true, outcome: OutcomeNeedsHuman, reason: "The composer contains a draft this run cannot claim. Let its owner finish it.",
 			draftChange: func(f *Frame) { f.Lines[f.CursorRow+1] = "" }},
 		{name: "same selected thread", before: first, after: first, outcome: OutcomeOK, compact: true},
 		{name: "long legend without separators", footer: "  ←/→ tabs  ↑/↓/j/k select  c copy all  esc close", before: first, after: first, outcome: OutcomeOK, compact: true},
 		{name: "48-column legend with clipped ID", footer: "  ←→  ↑/↓/j/k  c all  esc", cols: 48, before: "01a26284-…",
-			outcome: OutcomeUnconfirmed, reason: "Codex did not display its live foreground thread before compaction"},
+			outcome: OutcomeUnconfirmed, reason: "Session status did not show a usable thread ID before compaction. Inspect the holder and conversation record with yoloctl box session sample --space dev."},
 		{name: "38-column legend with hidden tabs and missing ID", footer: "  ←→  ↑/↓/j/k  c all  esc", cols: 38,
-			outcome: OutcomeUnconfirmed, reason: "Codex did not display its live foreground thread before compaction"},
+			outcome: OutcomeUnconfirmed, reason: "Session status did not show a usable thread ID before compaction. Inspect the holder and conversation record with yoloctl box session sample --space dev."},
 		{name: "compact legend with clipped ID after compaction", footer: "  ←→  ↑/↓/j/k  c all  esc", before: first, after: "01a26284-…",
-			outcome: OutcomeUnconfirmed, reason: "Codex did not display its live foreground thread after compaction", compact: true},
+			outcome: OutcomeUnconfirmed, reason: "Session status did not show a usable thread ID after compaction. Inspect the holder and conversation record with yoloctl box session sample --space dev.", compact: true},
 		{name: "compact legend with single spaces", footer: "  ←→ ↑/↓/j/k c all esc", before: first, after: first, outcome: OutcomeOK, compact: true},
-		{name: "unsupported panel bindings", footer: "  h/l tabs · ↑/↓/j/k select · c copy all · q close", outcome: OutcomeNeedsHuman,
-			reason: "close the open panel and widen the view if the status controls are clipped", manualPanel: true},
-		{name: "missing full ID before compact", before: "01a26284-…", outcome: OutcomeUnconfirmed, reason: "Codex did not display its live foreground thread before compaction"},
-		{name: "missing before field", outcome: OutcomeUnconfirmed, reason: "Codex did not display its live foreground thread before compaction", decoy: first},
-		{name: "missing after field", before: first, outcome: OutcomeUnconfirmed, reason: "Codex did not display its live foreground thread after compaction", decoy: first, compact: true},
+		{name: "unsupported panel bindings", footer: "  h/l tabs · ↑/↓/j/k select · c copy all · q close", outcome: OutcomeUnconfirmed,
+			reason: "Closed Session status. /status was submitted before /compact. The controls were clipped. Widen this terminal to see the Session tab.", manualPanel: true},
+		{name: "missing full ID before compact", before: "01a26284-…", outcome: OutcomeUnconfirmed, reason: "Session status did not show a usable thread ID before compaction. Inspect the holder and conversation record with yoloctl box session sample --space dev."},
+		{name: "missing before field", outcome: OutcomeUnconfirmed, reason: "Session status did not show a usable thread ID before compaction. Inspect the holder and conversation record with yoloctl box session sample --space dev.", decoy: first},
+		{name: "missing after field", before: first, outcome: OutcomeUnconfirmed, reason: "Session status did not show a usable thread ID after compaction. Inspect the holder and conversation record with yoloctl box session sample --space dev.", decoy: first, compact: true},
 		{name: "switch to another thread behind transcript decoy", before: first, after: changed, outcome: OutcomeUnconfirmed,
-			reason: "Codex changed the foreground thread during compaction", decoy: first, compact: true},
+			reason: "The foreground thread changed after /compact. Inspect the original conversation’s result.", decoy: first, compact: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			cols := tt.cols
@@ -296,13 +377,18 @@ func TestCompactCodexVerifiesTheSelectedThreadOnBothStatusPanels(t *testing.T) {
 				footer = "  ←/→ tabs · ↑/↓/j/k select · c copy all · esc close"
 			}
 			term := &codexCompactTestTerminal{
-				bordered:  tt.bordered,
-				threadIDs: []string{tt.before, tt.after},
-				decoy:     tt.decoy,
-				footer:    footer,
-				cols:      cols,
+				bordered:     tt.bordered,
+				queuedStatus: tt.queuedStatus,
+				threadIDs:    []string{tt.before, tt.after},
+				decoy:        tt.decoy,
+				footer:       footer,
+				cols:         cols,
 			}
-			term.fakeAgent = newFakeAgent(t, term.idle(""))
+			initial := term.idle(tt.activity)
+			if tt.bare {
+				initial.Lines[initial.CursorRow] = "›"
+			}
+			term.fakeAgent = newFakeAgent(t, initial)
 			term.onText = func(f *fakeAgent, text string) []Frame {
 				draft := wire(f.frame)
 				if term.bordered {
@@ -318,8 +404,8 @@ func TestCompactCodexVerifiesTheSelectedThreadOnBothStatusPanels(t *testing.T) {
 				}
 				return []Frame{draft}
 			}
-			run := Run{Recipe: builtinRecipe(t, "compact"), Box: Box{
-				Fields: map[string]string{"agent": "codex"}, Terminal: term,
+			run := Run{Recipe: builtinRecipe(t, "compact"), Name: "compact", Source: SourceBuiltin, Box: Box{
+				Fields: map[string]string{"agent": "codex", "name": "sample", "space": "dev"}, Terminal: term,
 				Conversation: func(context.Context) (ConversationEvidence, error) {
 					t.Fatal("Codex used saved reports in place of its live status panel")
 					return ConversationEvidence{}, nil
@@ -329,18 +415,71 @@ func TestCompactCodexVerifiesTheSelectedThreadOnBothStatusPanels(t *testing.T) {
 			defer cancel()
 			status := []string{"text /status", "key enter", "key arrow_left", "key escape"}
 			want := slices.Clone(status)
-			if tt.draftChange != nil {
+			if tt.draftChange != nil || tt.moveBeforeEnter {
 				want = want[:1]
 			}
 			if tt.manualPanel {
-				want = want[:2]
+				want = []string{"text /status", "key enter", "key escape"}
 			}
 			if tt.compact {
 				want = append(want, "text /compact", "key enter")
 				want = append(want, status...)
 			}
-			if got := run.Execute(ctx); got.Outcome != tt.outcome || got.Reason != tt.reason || !slices.Equal(term.events, want) {
+			if tt.busyStatus > 0 {
+				atInput := 1
+				if tt.busyStatus == 2 {
+					atInput = 7
+				}
+				term.beforeLook = func(f *fakeAgent) {
+					if len(f.events) == atInput && cursorLine(f.frame) == "› /status" {
+						busy := wire(f.frame)
+						busy.Lines[4] = "• Working (1s • esc to interrupt)"
+						f.set(busy)
+					}
+				}
+			}
+			if tt.moveBeforeEnter {
+				term.beforeLook = func(f *fakeAgent) {
+					if len(f.events) == 1 && cursorLine(f.frame) == "› /status" {
+						f.set(moveBorderedEcho(f.frame, f.frame.CursorRow-1))
+						f.beforeLook = nil
+					}
+				}
+			}
+			if tt.interrupt != "" {
+				term.afterStatusEnter = func(term *codexCompactTestTerminal) {
+					if term.status+1 != tt.queuedStatus {
+						return
+					}
+					term.queue = term.queue[:len(term.queue)-1] // retain the echo frames without the panel
+					if tt.interrupt == "exit" {
+						term.lookErr = errors.New("the session ended")
+					}
+				}
+				ctx = t.Context()
+				run.ScreenWaitFailSafe = 100 * time.Millisecond
+				want = want[:len(want)-2] // no Left or Esc for the interrupted read
+			}
+			if tt.custom {
+				run.Source = SourceFile
+				if tt.busyStatus != 0 {
+					run.Recipe.Guards = append(run.Recipe.Guards, Guard{
+						If:   Cond{AnyKind: "busy", While: "key"},
+						Stop: Stop{Outcome: OutcomeBusy, Reason: busyReason},
+					})
+					want = want[:1]
+				}
+			}
+			got := run.Execute(ctx)
+			if got.Outcome != tt.outcome || got.Reason != tt.reason || got.Remedy != tt.remedy || !slices.Equal(term.events, want) ||
+				tt.interrupt != "" && !strings.HasPrefix(got.Step, "compact.yaml:") {
 				t.Fatalf("outcome %+v, sent %q", got, term.events)
+			}
+			if tt.moveBeforeEnter && !slices.Equal(got.Sent, []string{"text", "enter not sent"}) {
+				t.Fatalf("input evidence %+v", got.Sent)
+			}
+			if tt.custom && tt.busyStatus != 0 && cursorLine(term.frame) != "› /status" {
+				t.Fatalf("busy stop at %s, composer %q", got.Step, cursorLine(term.frame))
 			}
 		})
 	}

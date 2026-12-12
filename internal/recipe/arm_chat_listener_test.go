@@ -133,6 +133,40 @@ func TestArmChatListenerRechecksStatusAfterPromptWait(t *testing.T) {
 	}
 }
 
+func TestArmChatListenerNamesTheClientAndObservedStatus(t *testing.T) {
+	const ready = "connected; writer(account); epoch=fixture; unread=0\nwaiter: none\n"
+	for _, tt := range []struct {
+		name, reason string
+		status       ExecResult
+	}{
+		{"command failed", "Could not read review's connection", ExecResult{Exit: 1}},
+		{"header unknown", "Could not read review's connection", ExecResult{Stdout: []byte("unknown; fixture\n")}},
+		{"occupied", "review already has a listener", ExecResult{Stdout: []byte(ready + "delivery consumer: wait pid=42 since=then last_request=now wake=mentions\n")}},
+	} {
+		for _, late := range []bool{false, true} {
+			name := tt.name
+			results := []ExecResult{tt.status}
+			if late {
+				name += " after the first read"
+				results = append([]ExecResult{{Stdout: []byte(ready + "delivery consumer: none\n")}}, results...)
+			}
+			t.Run(name, func(t *testing.T) {
+				exec := &fakeExec{results: results}
+				term := newFakeAgent(t, agyArmingFrame(">"))
+				run := Run{Recipe: builtinRecipe(t, "arm-chat-listener"), Name: "arm-chat-listener", Source: SourceBuiltin,
+					Inputs: map[string]string{"client": "review", "wake": "mentions"},
+					Box:    Box{Fields: map[string]string{"agent": "agy", "name": "worker"}, Exec: exec.run, Terminal: term}}
+				res := run.Execute(t.Context())
+				if res.Outcome != OutcomeNeedsHuman || !strings.Contains(res.Reason, tt.reason) ||
+					!strings.Contains(res.Reason, "Inspect airc status review in worker.") ||
+					len(term.events) != 0 || len(exec.calls) != len(results) || res.PublicStopReason() != "" {
+					t.Fatalf("outcome = %+v, status reads = %v, inputs = %v", res, exec.calls, term.events)
+				}
+			})
+		}
+	}
+}
+
 func TestArmChatListenerPublicRemedyUsesValidatedNames(t *testing.T) {
 	const hint = "yoloctl recipe run new-session writer --space dev --input wake=mentions"
 	for _, tc := range []struct {

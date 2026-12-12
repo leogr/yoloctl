@@ -9,7 +9,7 @@ screens:
     kind: busy
   prompt_draft:
     cursor_row: '^\s*\S'
-    cursor_border: &border '^─{3,}$'
+    cursor_border: '(?i)^(?:─{3,}|─+\s+\S+\s+(working|compacting context)\b.*─+)$'
     kind: person
     prompt: true
   slash_menu:
@@ -19,6 +19,6 @@ screens:
     line: '^\s*(?:[↑↓RW][0-9.]+[kKmM]?\s+|CH[0-9.]+%\s+|\$[0-9.]+(?: \(sub\))?\s+)*(\?|[0-9.]+%)/[0-9.]+[kKmM]?(?: \(auto\))?\s+\S'
     cursor_row: '^\s*$'
     cursor_col: 0
-    cursor_border: *border
+    cursor_border: '^─{3,}$'
     kind: free
     prompt: true

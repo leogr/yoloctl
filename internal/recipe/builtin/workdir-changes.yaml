@@ -8,9 +8,9 @@ steps:
       - read: {from: exec_stderr, fields: {not_repo: {pattern: '(not a git repository)'}}}
       - if: {var: {not_repo: unavailable}}
         then:
-          - stop: {outcome: command_failed, reason: "git status failed (exit ${exec.exit})"}
+          - stop: {outcome: command_failed, reason: "git status exited ${exec.exit} in ${box.workdir}. Inspect the error by running git status there."}
         else:
-          - stop: {outcome: unsupported, reason: "no git repository at ${box.workdir}"}
+          - stop: {outcome: unsupported, reason: "${box.workdir} is outside a Git repository. Select a box whose workdir is the intended checkout."}
   - read:
       from: exec
       fields:

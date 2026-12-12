@@ -18,8 +18,8 @@ func TestRecipeCatalogAndCheck(t *testing.T) {
 	}
 	for _, want := range []string{
 		"quota: valid · built-in · screens claude=claude codex=codex",
-		`claude: at most 6 keys (escape ×4, text "/usage", enter)`,
-		`codex: at most 2 keys (text "/status", enter)`,
+		`claude: programmed maximum: 3 keys (escape, text "/usage", enter)`,
+		`codex: programmed maximum: 2 keys (text "/status", enter)`,
 		"other agents: nothing",
 		"answers questions: no",
 	} {

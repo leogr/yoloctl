@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/features"
@@ -53,7 +54,6 @@ func readRecipeNewSession(ctx context.Context, target controllerTarget, box stri
 		evidence.CanRestart = true
 		evidence.Wake = "mentions"
 		evidence.Kind = "subscribe"
-		evidence.Remedy = "Attach to this OpenCode conversation, check airc status space, and call airc_listen_here there once the named client is connected and any conflicting binding is settled."
 		if c != nil && c.Observed != nil && c.Observed.Live == "current" &&
 			c.Observed.Generation == expected.Launch.Generation && c.Observed.Health == string(observe.HealthOK) {
 			sl := c.Observed
@@ -72,9 +72,8 @@ func readRecipeNewSession(ctx context.Context, target controllerTarget, box stri
 		}
 	case agentprofile.RecipeHolderExtension:
 		evidence.Wake, evidence.Kind = "mentions", "subscribe"
-		evidence.Remedy = "Attach to the foreground Pi conversation, inspect airc status space, and use /airc-listen after stopping any old wait and reviewing pending delivery."
 		if v.PiRecipe == nil || !v.PiRecipe.NewSessionReady {
-			return evidence, errors.New("the Pi holder has no managed listener extension; recreate it with the updated image")
+			return evidence, errors.New("could not verify the Pi holder listener extension; inspect the box from the host")
 		}
 		evidence.Foreground = recipe.NewSessionForeground{ID: v.PiRecipe.Session}
 		evidence.ForegroundAt = v.PiRecipe.StartedAt
@@ -82,14 +81,13 @@ func readRecipeNewSession(ctx context.Context, target controllerTarget, box stri
 	case agentprofile.RecipeStatusPanel, agentprofile.RecipeObservedHook, agentprofile.RecipeNativeWait:
 		evidence.CanRestart = true
 		evidence.Kind = "subscribe"
-		evidence.Remedy = "Attach to the new conversation and follow the installed AIRC listener procedure after checking airc status space and pending delivery."
 		if adapter == agentprofile.RecipeNativeWait {
 			evidence.Kind = "wait"
-			evidence.Remedy = "In the new agy conversation, inspect airc status space and pending delivery, then start one native daemon task: airc wait space --deliver --wake MODE. Use your selected wake mode (mentions, messages or all)."
 			// A fresh agy composer may not name a conversation until its
 			// first turn. Only the exact replacement run may use this state.
 			evidence.Home = c != nil && c.Current == nil
 			evidence.ForegroundAt = v.RecipeReadAt
+			_, evidence.ForegroundState = recipeNativeWaitForeground(c, expected.Launch.Generation)
 		}
 		if adapter == agentprofile.RecipeStatusPanel {
 			evidence.Foreground = recipe.NewSessionForeground{ID: foreground}
@@ -113,7 +111,6 @@ func readRecipeNewSession(ctx context.Context, target controllerTarget, box stri
 		}
 	}
 	if evidence.Enrollment == "" {
-		evidence.Remedy = "Run yoloctl chat status and enroll and connect the box before clearing its conversation."
 		return evidence, nil
 	}
 	status, err := recipeExec(ctx, target, box, []string{"airc", "status", defaultChatClient})
@@ -133,7 +130,7 @@ func readRecipeNewSession(ctx context.Context, target controllerTarget, box stri
 		}
 		check, err := recipeExec(ctx, target, box, []string{features.AgentNewSessionListener, "ready", agent})
 		if err != nil || check.Exit != 0 {
-			return evidence, errors.New("the installed box has no listener verifier; recreate it with the updated image")
+			return evidence, errors.New("could not verify that the box has a listener verifier; inspect the box from the host")
 		}
 		if evidence.Foreground.ID != "" && consumer.Kind == evidence.Kind {
 			read, err := recipeExec(ctx, target, box, []string{features.AgentNewSessionListener, "inspect", agent,
@@ -160,13 +157,28 @@ func readRecipeNewSession(ctx context.Context, target controllerTarget, box stri
 	return evidence, nil
 }
 
+// recipeNativeWaitForeground accepts native activity only from the current
+// observation of this generation's foreground. A missing state is unknown.
+func recipeNativeWaitForeground(c *agentsession.Status, generation uint64) (id, state string) {
+	if c == nil || c.Current == nil || c.Current.Generation != generation || c.Observed == nil ||
+		c.Observed.Generation != generation || c.Observed.Live != "current" || c.Observed.Health != string(observe.HealthOK) {
+		return "", "unknown"
+	}
+	if c.Observed.State == nil {
+		return c.Current.ID, "unknown"
+	}
+	return c.Current.ID, c.Observed.State.Kind
+}
+
 func parseNewSessionStatus(e *recipe.NewSessionEvidence, out, account string) {
 	e.StatusRead = false
 	e.Consumer = recipe.NewSessionConsumer{}
+	e.Pending, e.Waiter = false, false
 	header, _, _ := strings.Cut(out, "\n")
 	prefix, _, _ := strings.Cut(header, "); epoch=")
 	_, actual, _ := strings.Cut(prefix, "(")
 	e.Connected = strings.HasPrefix(header, "connected; ") && account != "" && actual == account
+	e.Stopped = strings.HasPrefix(header, "stopped; ") && account != "" && actual == account
 	var seenDelivery, seenWaiter, seenConsumer bool
 	for line := range strings.SplitSeq(out, "\n") {
 		switch {

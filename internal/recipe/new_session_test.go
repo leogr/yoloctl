@@ -145,7 +145,7 @@ func TestNewSessionTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
 				NewSession: func(context.Context, string) (NewSessionEvidence, error) {
 					reads++
 					e := NewSessionEvidence{StatusRead: true, Connected: true, Enrollment: "enrolled", ReadAt: now,
-						Kind: "subscribe", Wake: "mentions", CanRestart: tt.tracked, Remedy: "inspect in the current conversation"}
+						Kind: "subscribe", Wake: "mentions", CanRestart: tt.tracked}
 					if restarts == 0 {
 						if tt.oldPeer && reads == 2 {
 							oldTerm.frame.PeerRevision++
@@ -179,8 +179,9 @@ func TestNewSessionTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
 
 type newSessionKickoffTerminal struct {
 	*codexCompactTestTerminal
-	idle  Frame
-	armed bool
+	idle             Frame
+	armed            bool
+	afterStatusEnter func(*newSessionKickoffTerminal)
 }
 
 func (term *newSessionKickoffTerminal) Key(ctx context.Context, name string) error {
@@ -190,7 +191,11 @@ func (term *newSessionKickoffTerminal) Key(ctx context.Context, name string) err
 		term.queue = append(term.queue, term.idle)
 		return nil
 	}
-	return term.codexCompactTestTerminal.Key(ctx, name)
+	err := term.codexCompactTestTerminal.Key(ctx, name)
+	if err == nil && name == "enter" && term.afterStatusEnter != nil {
+		term.afterStatusEnter(term)
+	}
+	return err
 }
 
 func TestNewSessionKickoffFitsTheDefaultHolder(t *testing.T) {
@@ -199,18 +204,32 @@ func TestNewSessionKickoffFitsTheDefaultHolder(t *testing.T) {
 	const cols = 80
 	now := time.Now()
 	for _, tt := range []struct {
-		name, agent string
-		bordered    bool
-		draftChange func(*Frame)
+		name, agent           string
+		bordered              bool
+		draftChange           func(*Frame)
+		firstLook, laterLooks bool
+		beforeEnter           bool
+		interrupt             string
 	}{
 		{name: "codex", agent: "codex"},
 		{name: "codex-reflow", agent: "codex", bordered: true},
+		{name: "codex-queued-first-look", agent: "codex", bordered: true, firstLook: true},
+		{name: "codex-queued-later-looks", agent: "codex", bordered: true, laterLooks: true},
+		{name: "codex-queued-both", agent: "codex", bordered: true, firstLook: true, laterLooks: true},
 		{name: "codex-reflow-with-peer", agent: "codex", bordered: true, draftChange: func(f *Frame) {
 			f.PeerRevision++
 		}},
 		{name: "codex-reflow-without-border", agent: "codex", bordered: true, draftChange: func(f *Frame) {
 			f.Lines[f.CursorRow+1] = ""
 		}},
+		{name: "codex-moves-before-enter", agent: "codex", bordered: true, beforeEnter: true},
+		{name: "codex-busy-before-enter", agent: "codex", bordered: true, interrupt: "busy before enter"},
+		{name: "codex-busy-on-old-holder", agent: "codex", interrupt: "busy on old holder"},
+		{name: "codex-unsupported-replacement-panel", agent: "codex", interrupt: "unsupported panel bindings"},
+		{name: "codex-question-before-restart", agent: "codex", interrupt: "old question"},
+		{name: "codex-cancelled-before-kickoff", agent: "codex", bordered: true, interrupt: "cancelled"},
+		{name: "codex-fail-safe-before-kickoff", agent: "codex", bordered: true, interrupt: "fail-safe"},
+		{name: "codex-question-after-kickoff", agent: "codex", bordered: true, interrupt: "new question"},
 		{name: "agy", agent: "agy"},
 	} {
 		for _, wake := range []string{"mentions", "messages", "all"} {
@@ -259,38 +278,161 @@ func TestNewSessionKickoffFitsTheDefaultHolder(t *testing.T) {
 					replacement.Lines[23] = "  ? for shortcuts"
 				}
 				a, b := terminal(idle, old), terminal(replacement, fresh, fresh)
+				b.afterStatusEnter = func(term *newSessionKickoffTerminal) {
+					if term.status != 0 {
+						return
+					}
+					if !tt.firstLook && !tt.laterLooks {
+						term.set(term.queue[0])
+						term.queue = nil
+						return
+					}
+					first := moveBorderedEcho(term.frame, 21)
+					if tt.firstLook {
+						term.set(first)
+					}
+					if tt.laterLooks {
+						term.queue = append([]Frame{{Holding: true}, first, moveBorderedEcho(first, 20)}, term.queue...)
+					}
+				}
+				if tt.beforeEnter {
+					b.beforeLook = func(f *fakeAgent) {
+						if len(f.events) == 1 && cursorLine(f.frame) == "› /status" {
+							f.set(moveBorderedEcho(f.frame, 21))
+						}
+					}
+				}
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				question := func(term *newSessionKickoffTerminal) {
+					f := term.queue[0]
+					f.Lines[0] = "Would you like to continue?"
+					term.set(f)
+				}
+				switch tt.interrupt {
+				case "unsupported panel bindings":
+					b.footer = "  h/l tabs · ↑/↓/j/k select · c copy all · q close"
+				case "busy before enter", "busy on old holder":
+					term := b
+					if tt.interrupt == "busy on old holder" {
+						term = a
+					}
+					term.beforeLook = func(f *fakeAgent) {
+						if len(f.events) == 1 && cursorLine(f.frame) == "› /status" {
+							busy := wire(f.frame)
+							busy.Lines[0] = "Working (esc to interrupt)"
+							f.set(busy)
+						}
+					}
+				case "old question":
+					a.afterStatusEnter = question
+				case "cancelled", "fail-safe":
+					b.afterStatusEnter = func(term *newSessionKickoffTerminal) {
+						term.set(moveBorderedEcho(term.frame, 21))
+						term.queue = nil
+						if tt.interrupt == "cancelled" {
+							term.beforeLook = func(*fakeAgent) { cancel() }
+						}
+					}
+				case "new question":
+					b.afterStatusEnter = func(term *newSessionKickoffTerminal) {
+						if term.armed {
+							term.beforeLook = func(*fakeAgent) {
+								if term.events[len(term.events)-1] == "key arrow_left" {
+									question(term)
+								}
+							}
+						}
+					}
+				}
 				restarts := 0
-				run := Run{Recipe: builtinRecipe(t, "new-session"), Inputs: map[string]string{"wake": wake}, Box: Box{
-					Fields: map[string]string{"agent": agent}, Terminal: a,
-					RestartNewSession: func(context.Context, NewSessionRestartProof) (Terminal, error) {
-						restarts++
-						return b, nil
-					},
-					NewSession: func(_ context.Context, id string) (NewSessionEvidence, error) {
-						e := NewSessionEvidence{StatusRead: true, Connected: true, Enrollment: "enrolled", ReadAt: now,
-							Kind: kind, Wake: wake, CanRestart: true, Foreground: NewSessionForeground{ID: old}}
-						if restarts == 0 {
-							if agent == "codex" && id != old {
-								t.Fatalf("old foreground = %q", id)
+				var foregroundReads []string
+				run := Run{Recipe: builtinRecipe(t, "new-session"), Name: "new-session", Source: SourceBuiltin, ScreenWaitFailSafe: time.Second,
+					Inputs: map[string]string{"wake": wake}, Box: Box{
+						Fields: map[string]string{"agent": agent, "name": "sample", "space": "dev"}, Terminal: a,
+						RestartNewSession: func(context.Context, NewSessionRestartProof) (Terminal, error) {
+							restarts++
+							return b, nil
+						},
+						NewSession: func(_ context.Context, id string) (NewSessionEvidence, error) {
+							foregroundReads = append(foregroundReads, id)
+							e := NewSessionEvidence{StatusRead: true, Connected: true, Enrollment: "enrolled", ReadAt: now,
+								Kind: kind, Wake: "mentions", CanRestart: true, Foreground: NewSessionForeground{ID: old}}
+							if restarts == 0 {
+								if agent == "codex" && id != old {
+									t.Fatalf("old foreground = %q", id)
+								}
+								return e, nil
+							}
+							if agent == "codex" && id != fresh && id != "" {
+								t.Fatalf("new foreground = %q", id)
+							}
+							e.Foreground, e.ForegroundAt = NewSessionForeground{ID: fresh}, now.Add(time.Second)
+							if b.armed {
+								e.Consumer = NewSessionConsumer{Kind: kind, PID: 50, Since: now.Add(time.Second), Wake: wake}
+								e.Binding = NewSessionBinding{Foreground: e.Foreground, PID: 50, Since: e.Consumer.Since}
 							}
 							return e, nil
-						}
-						if agent == "codex" && id != fresh && id != "" {
-							t.Fatalf("new foreground = %q", id)
-						}
-						e.Foreground, e.ForegroundAt = NewSessionForeground{ID: fresh}, now.Add(time.Second)
-						if b.armed {
-							e.Consumer = NewSessionConsumer{Kind: kind, PID: 50, Since: now.Add(time.Second), Wake: wake}
-							e.Binding = NewSessionBinding{Foreground: e.Foreground, PID: 50, Since: e.Consumer.Since}
-						}
-						return e, nil
-					},
-				}}
-				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-				defer cancel()
+						},
+					}}
 				got := run.Execute(ctx)
-				if tt.draftChange != nil {
-					if got.Outcome != OutcomeNeedsHuman || restarts != 1 || !slices.Equal(b.events, []string{"text /status"}) {
+				const fallback = " Leave any person's draft alone. If the observed terminal is unavailable, run `yoloctl box session sample --space dev` from the host to inspect the current session before starting or arming anything."
+				kickoffText := "text Arm AIRC space once with the Codex skill recipe, wake=" + wake + "."
+				statusKeys := []string{"text /status", "key enter", "key arrow_left", "key escape"}
+				if tt.interrupt == "busy before enter" || tt.interrupt == "busy on old holder" {
+					const remedy = "When Codex is idle, press Ctrl+U in the same composer only if it still contains the unchanged, unsent /status draft. Leave any changed or peer draft alone."
+					wantOutcome, wantReason, wantRemedy := OutcomePartial, "Text was queued. Enter was withheld. Inspect that draft in the same composer.", remedy
+					wantSent := []string{"text", "enter", "key arrow_left", "key escape", "text", "enter not sent"}
+					wantRestarts, wantOld, wantNew, draftTerm := 1, statusKeys, statusKeys[:1], b
+					if tt.interrupt == "busy on old holder" {
+						wantSent = []string{"text", "enter not sent"}
+						wantRestarts, wantOld, wantNew, draftTerm = 0, statusKeys[:1], nil, a
+						wantOutcome, wantReason = OutcomeBusy, "Text was queued. Enter was withheld. codex is working in the original conversation. No switch was made. Let the turn finish."
+						wantRemedy += " " + NewSessionInterruptRemedy("sample", "dev", wake)
+					}
+					if got.Outcome != wantOutcome || got.Reason != wantReason || !strings.HasPrefix(got.Step, "new-session.yaml:") ||
+						got.Remedy != wantRemedy || !slices.Equal(got.Sent, wantSent) || restarts != wantRestarts ||
+						!slices.Equal(a.events, wantOld) || !slices.Equal(b.events, wantNew) || cursorLine(draftTerm.frame) != "› /status" {
+						t.Fatalf("busy submit = %+v, restarts = %d, old/new input = %q / %q, composer = %q", got, restarts, a.events, b.events, cursorLine(draftTerm.frame))
+					}
+					return
+				}
+				if tt.interrupt != "" {
+					outcome, reason := OutcomeNeedsHuman, "codex is showing a dialog or picker. Have its owner resolve that screen."
+					cleared, conversation := "unconfirmed", Unavailable
+					wantRestarts := 1
+					advice, remedySuffix := "", fallback
+					wantOld, wantNew := statusKeys, statusKeys[:2]
+					switch tt.interrupt {
+					case "unsupported panel bindings":
+						outcome = OutcomeUnconfirmed
+						reason = "Closed Session status. The box restarted. No listener request was sent. Keep dispatch pending. The controls were clipped. Widen this terminal to see the Session tab."
+						remedySuffix = ""
+						wantNew = []string{"text /status", "key enter", "key escape"}
+					case "old question":
+						advice = "Finish the pending status read in the observed terminal. Close a visible Session status panel once with Esc before any new run at an empty idle prompt."
+						wantRestarts, wantOld, wantNew = 0, statusKeys[:2], nil
+					case "cancelled", "fail-safe":
+						advice = "The replacement received /status. No listener request was sent. Close Session status once when visible. At its idle prompt, verify the current thread ID. Arm once with wake=" + wake + " only if the registration is free and delivery is settled."
+						outcome, reason = OutcomeUnconfirmed, "the caller stopped the run"
+						if tt.interrupt == "fail-safe" {
+							reason = "the screen wait reached its fail-safe"
+						}
+						reason += ". The box restarted. No listener request was sent. Keep dispatch pending."
+					case "new question":
+						advice = "In that conversation, close only a visible Session status panel and verify the subscriber with the installed Codex recovery procedure. Never repeat the kickoff on an uncertain result."
+						cleared, conversation = "true", fresh
+						wantNew = append(slices.Clone(statusKeys), kickoffText, "key enter", "text /status", "key enter", "key arrow_left")
+					}
+					if got.Outcome != outcome || got.Reason != reason || !strings.HasPrefix(got.Step, "new-session.yaml:") || got.Remedy != advice+remedySuffix ||
+						got.Outputs["cleared"] != cleared || got.Outputs["conversation"] != conversation || got.Outputs["listener"] != "unconfirmed" ||
+						restarts != wantRestarts || len(got.Commands) != wantRestarts || !slices.Equal(a.events, wantOld) || !slices.Equal(b.events, wantNew) {
+						t.Fatalf("interrupted run = %+v, restarts = %d, old/new keys = %q / %q", got, restarts, a.events, b.events)
+					}
+					return
+				}
+				if tt.draftChange != nil || tt.beforeEnter {
+					if got.Outcome != OutcomeNeedsHuman || got.Remedy != "" || restarts != 1 || !slices.Equal(b.events, []string{"text /status"}) {
 						t.Fatalf("unsafe draft was not refused: %+v, restarts = %d, keys = %q", got, restarts, b.events)
 					}
 					return
@@ -301,9 +443,17 @@ func TestNewSessionKickoffFitsTheDefaultHolder(t *testing.T) {
 						kickoff = append(kickoff, event)
 					}
 				}
-				if got.Outcome != OutcomeOK || restarts != 1 || len(kickoff) != 1 || !b.armed ||
-					agent == "codex" && b.status != 2 {
+				if got.Outcome != OutcomeOK || got.Remedy != "" || restarts != 1 || len(kickoff) != 1 || !b.armed ||
+					got.Outputs["cleared"] != "true" || got.Outputs["conversation"] != fresh || got.Outputs["listener"] != "armed" {
 					t.Fatalf("result = %+v, restarts = %d, keys = %q", got, restarts, b.events)
+				}
+				if agent == "codex" {
+					wantNew := append(slices.Clone(statusKeys), kickoffText, "key enter")
+					wantNew = append(wantNew, statusKeys...)
+					if a.status != 1 || b.status != 2 || !slices.Equal(a.events, statusKeys) || !slices.Equal(b.events, wantNew) ||
+						!slices.Equal(foregroundReads, []string{old, old, fresh, fresh, fresh}) {
+						t.Fatalf("Codex proof reads = %q, old/new keys = %q / %q", foregroundReads, a.events, b.events)
+					}
 				}
 				if agent == "agy" && !strings.Contains(kickoff[0], "airc wait space --deliver --wake "+wake) {
 					t.Fatalf("kickoff does not request the verified waiter: %q", kickoff)

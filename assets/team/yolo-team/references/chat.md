@@ -75,11 +75,9 @@ model.
 Before running `yoloctl recipe run new-session BOX`, check the recipe with
 `yoloctl recipe check new-session`. On Claude, Codex, OpenCode and agy, the
 recipe restarts the box and interrupts its processes and forwards. Pi uses
-`/new` in the existing holder. If it reports `cleared=true` without an armed
-listener, resolve the reported remedy from the new conversation. For agy,
-use one native daemon task with `airc wait space --deliver --wake MODE`,
-using the selected wake mode. In Pi, inspect any pending delivery before
-re-arming with `/airc-listen`.
+`/new` in the existing holder. Follow the recipe's reported recovery in the
+session it names. Dispatch to a fresh conversation only when its listener is
+ready.
 
 After reconnect, listen for new messages as usual. On a supporting room,
 AIRC can deliver one catch-up notice for retained channel activity. It may

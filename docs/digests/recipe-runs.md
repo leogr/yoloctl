@@ -24,7 +24,8 @@ through box use. [1](#source-1) [2](#source-2) [10](#source-10) [11](#source-11)
 reported, else `unavailable`). A stopped or missing container gets
 `outcome=no_running_session` and `remedy=yoloctl box start BOX --space S`; a
 runtime that could not be read is `unconfirmed` with the resolver's reason
-messages and no start hint; either way nothing else is requested or started. [3](#source-3)
+and an inspection remedy. A privileged start belongs to the host. A known
+lifecycle refusal takes precedence over offering a start or attach. [3](#source-3)
 
 [FACT] The compact recipe's native read refreshes `box.inventory` for the
 one selected box. The refresh compares the original declaration and holder
@@ -50,7 +51,8 @@ other case (a lost result, a failure after permission before the command was
 sent, a pending or unreadable receipt) is `delivery_unknown` with fixed words
 and the transport's error, never a captured line (once permitted, captured
 output may be the command's own). Nothing is
-branched on unproven or retried. The receipt is the requester's own
+branched on unproven or retried. An uncertain exec diagnostic names the
+request and the host operation lookup. The receipt is the requester's own
 (`visibleReceipt`), so operator boxes read theirs. [4](#source-4) [5](#source-5)
 [6](#source-6) [9](#source-9)
 

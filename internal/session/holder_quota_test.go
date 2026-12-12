@@ -105,7 +105,7 @@ func TestQuotaAfterTerminalFocus(t *testing.T) {
 				return len(p), nil
 			})
 			terminal := startQuotaStream(t, ctx, view, send)
-			run := &recipe.Run{Recipe: spec, Name: "quota", Box: recipe.Box{
+			run := &recipe.Run{Recipe: spec, Name: "quota", Source: item.Source, Box: recipe.Box{
 				Fields: map[string]string{"agent": "codex"}, Terminal: terminal,
 			}}
 			got := run.Execute(ctx)
@@ -123,7 +123,7 @@ func TestQuotaAfterTerminalFocus(t *testing.T) {
 				if got.Outputs["week_used"] != "81" || got.Outputs["week_resets"] != "7:07 AM on 2 Nov" || got.Outputs["read_from"] != "new_reply" {
 					t.Fatalf("quota outputs %+v", got.Outputs)
 				}
-			} else if (got.Reason != "someone else is typing" && got.Reason != "a person's screen: prompt_draft") || got.Step != "quota.yaml:53" || got.Outputs["week_used"] != recipe.Unavailable {
+			} else if got.Reason != "Another viewer sent input to this session. Hand control back to that viewer." || got.Step != "quota.yaml:41" || got.Outputs["week_used"] != recipe.Unavailable {
 				t.Fatalf("peer guard outcome %+v", got)
 			} else if in := observeQuotaInput(t, terminal, 3).Input; in.PeerRevision != 3 || in.LastPeer == "" {
 				t.Fatalf("last real input did not belong to the external peer: %+v", in)

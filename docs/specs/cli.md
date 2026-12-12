@@ -214,9 +214,10 @@ a nonzero exit status. [3](#source-3)
 [FACT] `recipe ls/show/copy/edit/destroy` manage recipes (small programs over
 one box) and their screen sets like the feature catalog: built-ins plus custom
 files, a built-in name never reused. `recipe check NAME|--file PATH [--frames
-FILE]` validates a recipe and prints, per agent, the most keys it can send,
-every command line, its guards and whether it answers questions; it runs
-nothing. Operators can run `recipe ls`, `show` and `check` against their local
+FILE]` validates a recipe and prints each agent's programmed input bound,
+commands, guards and whether the recipe answers questions. The preview
+shows incidental panel closes and Pi's conditional interruption separately.
+Checking runs no recipe. Operators can run `recipe ls`, `show` and `check` against their local
 catalog and files. Catalog editing requires the host CLI. [44](#source-44)
 
 [FACT] `recipe run NAME|--file PATH BOX` runs a recipe against a running box
@@ -230,16 +231,22 @@ what it then sees whole; Enter goes once, on that text. Operators run recipes
 in their current space through the same controller checks as box use.
 [45](#source-45) [46](#source-46)
 
-[FACT] `recipe run compact BOX` waits for the live conversation to be idle,
-sends one native `/compact`, and checks that compaction finished in the same
-conversation before returning success. If the result is uncertain, attach
-to that box and inspect its foreground conversation before sending another
-command. [46](#source-46)
+[FACT] `recipe run compact BOX` and supported `quota` runs can start while
+the agent works. They wait for commands that need an idle composer. Codex
+can accept the read-only `/status` on a recognized working composer.
+Compact sends one native `/compact` and verifies the result in the same
+conversation. Built-in screen recipes close a recognized informational
+panel once per appearance. They leave decisions, drafts they cannot claim
+and unrecognized screens to the terminal's owner. [46](#source-46)
 
 [FACT] `recipe run new-session BOX` replaces a tracked conversation through a
-box restart or uses native `/new` on Pi. Success requires a live AIRC
-listener bound to the new conversation. `recipe check new-session` shows the
-restart and input. [54](#source-54)
+box restart or uses native `/new` on Pi. The default `interrupt=no` stops on
+recognized work in the original conversation. Use `--input interrupt=yes`
+only when intending to end that work. The restart ends box processes and
+forwards. Pi sends one Escape when needed and keeps the existing holder.
+Success requires a live AIRC listener bound to the new conversation.
+Follow the phase-specific recovery reported by a stopped run in the
+session it names. [54](#source-54)
 
 [FACT] Read-only `box session BOX [--json]` shows the conversation record: the
 assigned ID and how it was assigned (chosen, learned or switched), the last

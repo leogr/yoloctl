@@ -141,7 +141,7 @@ func runPrompt(t *testing.T, term Terminal, prompt string) Result {
 	fields := map[string]string{"name": "qa", "space": "dev", "agent": "claude", "account": "a", "state": "running", "session": "running", "workdir": "/w", "agent_version": "2"}
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
-	run := &Run{Recipe: r, Name: "prompt", Inputs: in, Box: Box{Fields: fields, Terminal: term}}
+	run := &Run{Recipe: r, Name: "prompt", Source: SourceBuiltin, Inputs: in, Box: Box{Fields: fields, Terminal: term}}
 	return run.Execute(ctx)
 }
 
@@ -200,7 +200,7 @@ func TestPeerOnlyDeltaStopsBeforeEnter(t *testing.T) {
 	res := runPrompt(t, f, "hi")
 	// The prompt is no longer only this run's text: the person guard (or
 	// the peer guard after it) stops.
-	if res.Outcome != OutcomeNeedsHuman || !slices.Equal(res.Sent, []string{"text"}) {
+	if res.Outcome != OutcomeNeedsHuman || !slices.Equal(res.Sent, []string{"text", "enter not sent"}) {
 		t.Fatalf("result %+v", res)
 	}
 	if !slices.Equal(f.events, []string{"text hi"}) {
@@ -564,7 +564,7 @@ func TestConfirmedRefusalSurvivesCancel(t *testing.T) {
 	in, _ := r.ResolveInputs(map[string]string{"prompt": "hi"})
 	fields := map[string]string{"name": "qa", "space": "dev", "agent": "claude", "account": "a", "state": "running", "session": "running", "workdir": "/w", "agent_version": "2"}
 	term := &cancelOnText{fakeAgent: f, cancel: cancel}
-	res := (&Run{Recipe: r, Name: "prompt", Inputs: in, Box: Box{Fields: fields, Terminal: term}}).Execute(ctx)
+	res := (&Run{Recipe: r, Name: "prompt", Source: SourceBuiltin, Inputs: in, Box: Box{Fields: fields, Terminal: term}}).Execute(ctx)
 	if res.Outcome != OutcomeUnsupported || len(res.Sent) != 0 {
 		t.Fatalf("result %+v", res)
 	}

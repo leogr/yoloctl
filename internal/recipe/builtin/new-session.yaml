@@ -2,8 +2,9 @@ version: 1
 description: Start a fresh conversation and verify its AIRC listener
 inputs:
   wake: {}
+  interrupt: {default: "no"}
 outputs: [cleared, conversation, listener]
-screens: {claude: claude, codex: codex, opencode: opencode-1.19.6, agy: agy-1.5.28, pi: pi-1.9}
+screens: {claude: claude, codex: codex-recipe, opencode: opencode-1.19.6, agy: agy-1.5.28, pi: pi-1.9}
 extra_screens:
   opencode:
     home_empty:
@@ -18,43 +19,15 @@ extra_screens:
       cursor_col: {min: 7}
       kind: person
       prompt: true
-  codex:
-    # Stock Codex can move the composer when typing hides its shortcut hint.
-    prompt_empty_bordered:
-      cursor_row: '^›( Ask Codex to do anything)?$'
-      cursor_col: 2
-      cursor_border: '^─{3,}$'
-      not_line: 'Working \(.*esc to interrupt'
-      kind: free
-      prompt: true
-    status_session:
-      scope: &status_scope
-        start: '^\s+>_ Session status\s+v0\.\d+\.\d+\s*$'
-        end: '^\s+(?:←/→ tabs\s+(?:.+\s+)?esc close|←→\s+(?:.+\s+)?esc)\s*$'
-      line:
-        - '^\s+(?:Overview|‹)\s+Configuration\s+Session\s*$'
-        - '^\s+Collaboration mode:\s+\S'
-    status_panel:
-      scope: *status_scope
-      line: '^\s+Overview\s+Configuration\s+(?:Session|›)\s*$'
-    status_layout:
-      line:
-        - '^\s+>_ Session status\s+v0\.\d+\.\d+\s*$'
-        - '^\s+(?:Overview\s+Configuration\s+(?:Session|›)|‹\s+Configuration\s+Session)\s*$'
-      kind: closable
 guards:
-  - if: {kind: closable}
-    stop: {outcome: needs_human, reason: "close the open panel and widen the view if the status controls are clipped"}
   - if: {any_kind: person}
-    stop: {outcome: needs_human, reason: "a person's screen: ${screen}"}
+    stop: {outcome: needs_human, reason: "The agent is showing ${screen}. Have its owner resolve that screen."}
   - if: {peer_input: "yes"}
-    stop: {outcome: needs_human, reason: "someone else is typing"}
-  - if: {any_kind: busy, while: key}
-    stop: {outcome: busy, reason: "the agent resumed work before the command was sent"}
+    stop: {outcome: needs_human, reason: "Another viewer sent input to this session. Hand control back to that viewer."}
 steps:
   - set: {cleared: unconfirmed, listener: unconfirmed}
   - if: {match: {var: input.wake, pattern: '^(mentions|messages|all)?$'}}
-    else: [{stop: {outcome: needs_human, reason: "Choose an installed wake mode: mentions, messages or all."}}]
+    else: [{stop: {outcome: needs_human, reason: "Use wake=mentions, messages or all."}}]
   - if: {box: {agent: claude}}
     then:
       - &idle {wait: {for: prompt_empty}}
@@ -103,7 +76,7 @@ steps:
   - if: {box: {agent: codex}}
     then:
       - &codex_idle {wait: {for: [prompt_empty_bordered, prompt_empty]}}
-      - &status {type: {text: /status, on: [prompt_empty_bordered, prompt_empty]}}
+      - &status {type: {text: /status, on: [prompt_empty_bordered, prompt_empty, prompt_while_working]}}
       - &panel_submit {submit: {}}
       - &status_panel {wait: {for: status_panel}}
       - &status_tab {key: {name: arrow_left, on: status_panel}}

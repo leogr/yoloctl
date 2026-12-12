@@ -1,43 +1,11 @@
 version: 1
 description: Compact the running conversation and confirm that the same agent is idle again
-screens: {claude: claude, codex: codex, opencode: opencode-1.19.6, pi: pi-1.9, agy: agy-1.5.28}
-extra_screens:
-  codex:
-    compacting:
-      line: '^\s*[•◦]\s+Compacting context \(.*esc to interrupt'
-      kind: busy
-    status_session:
-      scope: &status_scope
-        start: '^\s+>_ Session status\s+v0\.\d+\.\d+\s*$'
-        end: '^\s+(?:←/→ tabs\s+(?:.+\s+)?esc close|←→\s+(?:.+\s+)?esc)\s*$'
-      line:
-        - '^\s+(?:Overview|‹)\s+Configuration\s+Session\s*$'
-        - '^\s+Collaboration mode:\s+\S'
-    status_panel:
-      scope: *status_scope
-      line: '^\s+Overview\s+Configuration\s+(?:Session|›)\s*$'
-    status_layout:
-      line:
-        - '^\s+>_ Session status\s+v0\.\d+\.\d+\s*$'
-        - '^\s+(?:Overview\s+Configuration\s+(?:Session|›)|‹\s+Configuration\s+Session)\s*$'
-      kind: closable
-    # Stock Codex can move the composer when typing hides its shortcut hint.
-    prompt_empty_bordered:
-      cursor_row: '^›( Ask Codex to do anything)?$'
-      cursor_col: 2
-      cursor_border: '^─{3,}$'
-      not_line: 'Working \(.*esc to interrupt'
-      kind: free
-      prompt: true
+screens: {claude: claude, codex: codex-recipe, opencode: opencode-1.19.6, pi: pi-1.9, agy: agy-1.5.28}
 guards:
   - if: {any_kind: person}
-    stop: {outcome: needs_human, reason: "a person's screen: ${screen}"}
-  - if: {kind: closable}
-    stop: {outcome: needs_human, reason: "close the open panel and widen the view if the status controls are clipped"}
+    stop: {outcome: needs_human, reason: "The agent is showing ${screen}. Have its owner resolve that screen."}
   - if: {peer_input: "yes"}
-    stop: {outcome: needs_human, reason: "someone else is typing"}
-  - if: {any_kind: busy, while: key}
-    stop: {outcome: busy, reason: "the agent resumed work before the command was sent"}
+    stop: {outcome: needs_human, reason: "Another viewer sent input to this session. Hand control back to that viewer."}
 steps:
   - if: {box: {agent: claude}}
     then:
@@ -61,8 +29,8 @@ steps:
       - &done {stop: {outcome: ok}}
   - if: {box: {agent: codex}}
     then:
-      - &codex_idle {wait: {for: [prompt_empty_bordered, prompt_empty]}}
-      - &status {type: {text: /status, on: [prompt_empty_bordered, prompt_empty]}}
+      - &codex_status_ready {wait: {for: [prompt_empty_bordered, prompt_empty, prompt_while_working]}}
+      - &status {type: {text: /status, on: [prompt_empty_bordered, prompt_empty, prompt_while_working]}}
       - *submit
       - &status_panel {wait: {for: status_panel}}
       - &status_tab {key: {name: arrow_left, on: status_panel}}
@@ -72,10 +40,10 @@ steps:
           fields:
             thread_before: &status_id {pattern: '^\s+Session:\s+([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s*$'}
       - &close_status {key: {name: escape, on: status_session}}
-      - *codex_idle
+      - &codex_idle {wait: {for: [prompt_empty_bordered, prompt_empty]}}
       - if: {var: {thread_before: unavailable}}
         then:
-          - stop: {outcome: unconfirmed, reason: "Codex did not display its live foreground thread before compaction"}
+          - stop: {outcome: unconfirmed, reason: "Session status did not show a usable thread ID before compaction. Inspect the holder and conversation record with yoloctl box session ${box.name} --space ${box.space}."}
       - type: {text: /compact, on: [prompt_empty_bordered, prompt_empty]}
       - *submit
       - read:
@@ -88,7 +56,7 @@ steps:
       - if: {var: {codex_cancelled: "1"}}
         then:
           - stop: {outcome: cancelled, reason: "Codex interrupted compaction"}
-      - *codex_idle
+      - *codex_status_ready
       - *status
       - *submit
       - *status_panel
@@ -101,12 +69,12 @@ steps:
       - *codex_idle
       - if: {var: {thread_after: unavailable}}
         then:
-          - stop: {outcome: unconfirmed, reason: "Codex did not display its live foreground thread after compaction"}
+          - stop: {outcome: unconfirmed, reason: "Session status did not show a usable thread ID after compaction. Inspect the holder and conversation record with yoloctl box session ${box.name} --space ${box.space}."}
       - if: {equal: [thread_before, thread_after]}
         then:
           - *done
         else:
-          - stop: {outcome: unconfirmed, reason: "Codex changed the foreground thread during compaction"}
+          - stop: {outcome: unconfirmed, reason: "The foreground thread changed after /compact. Inspect the original conversation’s result."}
   - if: {box: {agent: opencode}}
     then:
       - *idle
@@ -149,7 +117,7 @@ steps:
           - stop: {outcome: cancelled, reason: "Pi cancelled compaction"}
       - if: {match: {var: compact_reply, pattern: '^Error: Compaction failed:'}}
         then:
-          - stop: {outcome: command_failed, reason: "Pi reported a compaction failure"}
+          - stop: {outcome: command_failed, reason: "Pi reported that /compact failed. Read the failure in the current conversation."}
       - *idle
       - *same
       - *done
@@ -174,7 +142,7 @@ steps:
           - stop: {outcome: cancelled, reason: "agy cancelled compaction"}
       - if: {var: {agy_compact_reply: "Compaction failed"}}
         then:
-          - stop: {outcome: command_failed, reason: "agy reported a compaction failure"}
+          - stop: {outcome: command_failed, reason: "agy reported that /compact failed. Read the failure in the current conversation."}
       - *idle
       - *same
       - *done

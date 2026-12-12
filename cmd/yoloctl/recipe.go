@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/recipe"
 	"github.com/spf13/cobra"
 )
@@ -183,12 +184,14 @@ type recipeAgent struct {
 	MaxCommands int      `json:"max_commands"` // most commands in one run
 	// MaxBeyondRange: a maximum exceeded the reporting range; the max fields
 	// then hold that range, never a smaller number.
-	MaxBeyondRange bool           `json:"max_beyond_range,omitempty"`
-	Keys           map[string]int `json:"keys,omitempty"` // every key any path can send, with its most per run
-	Texts          map[string]int `json:"texts,omitempty"`
-	Enters         int            `json:"enters,omitempty"`
-	Commands       []string       `json:"commands,omitempty"`
-	MissingKinds   []string       `json:"missing_kinds,omitempty"`
+	MaxBeyondRange       bool           `json:"max_beyond_range,omitempty"`
+	Keys                 map[string]int `json:"keys,omitempty"` // every key any path can send, with its most per run
+	Texts                map[string]int `json:"texts,omitempty"`
+	Enters               int            `json:"enters,omitempty"`
+	Commands             []string       `json:"commands,omitempty"`
+	MissingKinds         []string       `json:"missing_kinds,omitempty"`
+	IncidentalPanelClose string         `json:"incidental_panel_close,omitempty"`
+	ConditionalInput     string         `json:"conditional_input,omitempty"`
 }
 
 func checkItem(it recipe.Item) recipeCheck {
@@ -214,6 +217,23 @@ func checkParsedItem(it recipe.Item, parse func([]byte) (*recipe.Recipe, error))
 	out.AnswersQuestions = rep.AnswersQuestions
 	for _, a := range rep.Agents {
 		ra := recipeAgent{Agent: a.Agent, Refused: a.Refused, Sends: a.Bound.Describe(), MaxKeys: a.Bound.KeyCount(), MaxCommands: a.Bound.CommandCount(), MaxBeyondRange: a.Bound.Beyond(), Keys: a.Bound.Keys, Texts: a.Bound.Texts, Enters: a.Bound.Enters, MissingKinds: a.MissingKinds}
+		if it.Source == recipe.SourceBuiltin && len(a.Refused) == 0 {
+			screens, found, err := r.ScreensFor(a.Agent)
+			if err == nil && found {
+				for _, name := range screens.Names() {
+					screen, _ := screens.Get(name)
+					if screen.CloseKey == "escape" {
+						ra.IncidentalPanelClose = "One Escape per recognized informational panel appearance."
+						ra.Sends = strings.Replace(ra.Sends, "at most ", "programmed maximum: ", 1)
+						break
+					}
+				}
+			}
+			if it.Name == "new-session" && agentprofile.BuiltinRecipeAdapter(a.Agent) == agentprofile.RecipeHolderExtension {
+				ra.ConditionalInput = "With --input interrupt=yes, one Escape if the original Pi conversation is working."
+				ra.Sends = strings.Replace(ra.Sends, "at most ", "programmed maximum: ", 1)
+			}
+		}
 		for c := range a.Bound.Commands {
 			ra.Commands = append(ra.Commands, c)
 		}
@@ -256,6 +276,12 @@ func writeRecipeCheck(w io.Writer, c recipeCheck) {
 			continue
 		}
 		_, _ = fmt.Fprintf(w, "  %s: %s\n", label, a.Sends)
+		if a.IncidentalPanelClose != "" {
+			_, _ = fmt.Fprintln(w, "    "+a.IncidentalPanelClose)
+		}
+		if a.ConditionalInput != "" {
+			_, _ = fmt.Fprintln(w, "    "+a.ConditionalInput)
+		}
 		for _, cmd := range a.Commands {
 			_, _ = fmt.Fprintf(w, "    %s\n", cmd)
 		}

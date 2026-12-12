@@ -74,12 +74,12 @@ func TestWorkdirChangesRun(t *testing.T) {
 
 	notRepo := &fakeExec{results: []ExecResult{{Exit: 128, Stderr: []byte("fatal: not a git repository (or any of the parent directories): .git\n")}}}
 	res = runRecipe(t, r, nil, agentless, notRepo)
-	if res.Outcome != OutcomeUnsupported || !strings.Contains(res.Reason, "no git repository at /workdir/home/me/project dir") {
+	if res.Outcome != OutcomeUnsupported || !strings.Contains(res.Reason, "/workdir/home/me/project dir") {
 		t.Errorf("outside a repository: %+v", res)
 	}
 	broken := &fakeExec{results: []ExecResult{{Exit: 128, Stderr: []byte("error: bad signature 0x00000000\nfatal: index file corrupt\n")}}}
 	res = runRecipe(t, r, nil, agentless, broken)
-	if res.Outcome != OutcomeCommandFailed || res.Reason != "git status failed (exit 128)" || res.Outputs["changed"] != Unavailable {
+	if res.Outcome != OutcomeCommandFailed || res.Reason != "git status exited 128 in /workdir/home/me/project dir. Inspect the error by running git status there." || res.Outputs["changed"] != Unavailable {
 		t.Errorf("broken index: %+v", res)
 	}
 }
@@ -148,7 +148,7 @@ func TestScreenStepsAndRefusedAgents(t *testing.T) {
 		t.Errorf("quota on claude: %+v", res)
 	}
 	res = runRecipe(t, mustBuiltin(t, "quota"), nil, map[string]string{"agent": "none"}, fx)
-	if res.Outcome != OutcomeUnsupported || res.Reason != "no quota screen for agent none" {
+	if res.Outcome != OutcomeUnsupported || !strings.Contains(res.Reason, "quota has no supported screen for none") {
 		t.Errorf("quota agentless: %+v", res)
 	}
 	r := parse(t, "version: 1\nscreens: {claude: claude}\nsteps:\n  - wait: {for: [nope]}\n")

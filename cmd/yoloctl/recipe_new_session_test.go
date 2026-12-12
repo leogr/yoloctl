@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +18,7 @@ import (
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/recipe"
+	"github.com/spf13/cobra"
 )
 
 func TestPiRecipesUseForegroundAndListenerWithEitherAttachment(t *testing.T) {
@@ -146,14 +150,15 @@ func TestNewSessionRechecksTheHolderAfterRestartPreflight(t *testing.T) {
 	}{
 		{name: "unchanged idle holder"},
 		{name: "peer submits after idle proof", interrupt: func(f *recipe.Frame) { f.LastNonFocus++ }, refusal: "input reached"},
-		{name: "work starts after idle proof", interrupt: func(f *recipe.Frame) { f.Lines[0] = "esc to interrupt" }, refusal: "idle composer"},
-		{name: "new screen held", interrupt: func(f *recipe.Frame) { f.Holding = true }, refusal: "idle composer"},
+		{name: "work starts after idle proof", interrupt: func(f *recipe.Frame) { f.Lines[0] = "esc to interrupt" }, refusal: "working in the original conversation"},
+		{name: "new screen held", interrupt: func(f *recipe.Frame) { f.Holding = true }, refusal: "holding output"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			frame := recipe.Frame{Rows: 2, Cols: 80, Lines: []string{"", "❯"}, CursorRow: 1, CursorCol: 2, LastNonFocus: 3}
-			check, err := buildNewSessionStopCheck("claude", frame.LastNonFocus, func(context.Context) (recipe.Frame, error) {
+			lastInput := frame.LastNonFocus
+			check, err := buildNewSessionStopCheck("claude", "dev", "writer", newSessionRestartTarget{LastNonFocus: &lastInput}, func(context.Context) (recipe.Frame, error) {
 				return frame, nil
-			})
+			}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -220,6 +225,200 @@ func TestNewSessionUsesTheLaunchedOpenCodeHolderBeforeItsFirstPrompt(t *testing.
 			tt.change(&v)
 			if got := recipeBoxLaunch(v); got != (recipeLaunch{}) {
 				t.Fatalf("unexpected recipe launch %+v", got)
+			}
+		})
+	}
+}
+
+// The replacement accepts /status, then sends a box-use exit on the status
+// wait's first screen request. The result should carry only read-only advice.
+func TestNewSessionCodexStatusWaitAfterTerminalExit(t *testing.T) {
+	const thread = "01a26284-af51-72f3-9f53-1b01fcf299f7"
+	const remedy = "Run `yoloctl box session sample --space dev` from the host to inspect the current session before starting or arming anything."
+	const reason = "the session ended or could not be read: the session ended"
+	const step = "new-session.yaml:81"
+	it, err := recipe.Lookup("new-session")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := recipe.ParseRecipe(it.Raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attachment := func(replacement bool) (*boxUseTerminal, *[]map[string]any) {
+		screen, revision := "idle", 1
+		return fakeBoxUse(t, func(req map[string]any) map[string]any {
+			switch req["op"] {
+			case "screen":
+				switch screen {
+				case "draft":
+					reply := screenReply(revision, "", "› /status")
+					reply["screen"].(map[string]any)["cursor"].(map[string]any)["col"] = 9
+					return reply
+				case "panel", "session":
+					var details []string
+					if screen == "session" {
+						details = []string{"  Collaboration mode:  Default", "  Session:             " + thread}
+					}
+					lines := append([]string{"  >_ Session status           v0.177.1", "", "   Overview   Configuration   Session", ""}, details...)
+					lines = append(lines, "  ←/→ tabs · ↑/↓/j/k select · c copy all · esc close")
+					reply := screenReply(revision, lines...)
+					reply["screen"].(map[string]any)["cursor"].(map[string]any)["row"] = 3
+					return reply
+				case "exit":
+					return map[string]any{"type": "exit"}
+				default:
+					return screenReply(revision, "", "› Ask Codex to do anything")
+				}
+			case "wait":
+				return map[string]any{"type": "wait"}
+			case "text":
+				screen = "draft"
+			case "key":
+				switch req["key"] {
+				case "enter":
+					screen = "panel"
+					if replacement {
+						screen = "exit"
+					}
+				case "arrow_left":
+					screen = "session"
+				case "escape":
+					screen = "idle"
+				}
+			}
+			revision++
+			return map[string]any{"type": "sent"}
+		})
+	}
+	old, _ := attachment(false)
+	fresh, requests := attachment(true)
+	restarts, reads := 0, 0
+	now := time.Now()
+	run := recipe.Run{Recipe: r, Name: it.Name, Inputs: map[string]string{"wake": "mentions"}, Box: recipe.Box{
+		Fields: map[string]string{"agent": "codex", "name": "sample", "space": "dev"}, Terminal: old,
+		RestartNewSession: func(context.Context, recipe.NewSessionRestartProof) (recipe.Terminal, error) {
+			restarts++
+			return fresh, nil
+		},
+		NewSession: func(_ context.Context, id string) (recipe.NewSessionEvidence, error) {
+			reads++
+			if restarts != 0 || id != thread {
+				t.Fatalf("unexpected evidence read after %d restarts for %q", restarts, id)
+			}
+			return recipe.NewSessionEvidence{Connected: true, StatusRead: true, Enrollment: "enrolled", CanRestart: true,
+				ReadAt: now, Wake: "mentions", Kind: "subscribe", Foreground: recipe.NewSessionForeground{ID: id},
+			}, nil
+		},
+	}}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	res := run.Execute(ctx)
+	wantSent := []string{"text", "enter", "key arrow_left", "key escape", "text", "enter"}
+	wantOutputs := map[string]string{"cleared": "unconfirmed", "conversation": recipe.Unavailable, "listener": "unconfirmed"}
+	if res.Outcome != recipe.OutcomeUnconfirmed || res.Reason != reason || res.Step != step || res.Remedy != remedy ||
+		!slices.Equal(res.Sent, wantSent) || !reflect.DeepEqual(res.Outputs, wantOutputs) ||
+		restarts != 1 || reads != 2 || len(res.Commands) != 1 || res.Commands[0].Exit == nil || *res.Commands[0].Exit != 0 {
+		t.Fatalf("status wait result = %+v, restarts = %d, evidence reads = %d", res, restarts, reads)
+	}
+	var gotOps []string
+	for _, req := range *requests {
+		gotOps = append(gotOps, req["op"].(string))
+	}
+	if want := []string{"screen", "screen", "text", "wait", "screen", "screen", "key", "screen"}; !slices.Equal(gotOps, want) {
+		t.Fatalf("replacement attachment requests = %q, want %q", gotOps, want)
+	}
+	var buf bytes.Buffer
+	cmd := &cobra.Command{}
+	cmd.SetContext(t.Context())
+	cmd.SetOut(&buf)
+	if err := printRecipeResult(cmd, it, res, r.Outputs, false); err == nil {
+		t.Fatal("text printing made a failed run succeed")
+	}
+	for _, line := range []string{"outcome=unconfirmed", "reason=" + reason, "step=" + step, "remedy=" + remedy,
+		"cleared=unconfirmed", "conversation=unavailable", "listener=unconfirmed", "sent=" + strings.Join(wantSent, ", ")} {
+		if !slices.Contains(strings.Split(buf.String(), "\n"), line) {
+			t.Fatalf("text output lacks %q:\n%s", line, buf.String())
+		}
+	}
+	if strings.Count(buf.String(), "remedy=") != 1 || strings.Contains(buf.String(), "generic capture remedy") {
+		t.Fatalf("extra recovery advice in text output:\n%s", buf.String())
+	}
+	buf.Reset()
+	if err := printRecipeResult(cmd, it, res, r.Outputs, true); err == nil {
+		t.Fatal("JSON printing made a failed run succeed")
+	}
+	var jsonResult recipe.Result
+	if err := json.Unmarshal(buf.Bytes(), &jsonResult); err != nil || !reflect.DeepEqual(jsonResult, res) || strings.Count(buf.String(), `"remedy"`) != 1 {
+		t.Fatalf("JSON output = %s, decode error = %v", buf.String(), err)
+	}
+}
+
+func TestNewSessionWorkerCountsCompactingEvenOnEmptyCodexPrompt(t *testing.T) {
+	// This is the overlap in the saved Codex frame: the empty composer remains
+	// visible during context compaction.
+	for _, interrupt := range []bool{false, true} {
+		for _, peer := range []bool{false, true} {
+			lastInput := uint64(3)
+			frame := recipe.Frame{
+				Rows: 5, Cols: 80, CursorRow: 3, CursorCol: 2, LastNonFocus: lastInput,
+				Lines: []string{"", "• Compacting context (0s • esc to interrupt)", "────────", "› Ask Codex to do anything", "────────"},
+			}
+			if peer {
+				frame.LastNonFocus++
+			}
+			target := newSessionRestartTarget{LastNonFocus: &lastInput, Interrupt: interrupt, WakeOverride: "messages"}
+			check, err := buildNewSessionStopCheck("codex", "dev", "writer", target, func(context.Context) (recipe.Frame, error) {
+				return frame, nil
+			}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = check(t.Context())
+			switch {
+			case peer:
+				if err == nil || !strings.Contains(err.Error(), "input reached") {
+					t.Fatalf("interrupt=%v peer=%v: %v", interrupt, peer, err)
+				}
+			case !interrupt:
+				if err == nil || !strings.Contains(err.Error(), "--input interrupt=yes --input wake=messages") {
+					t.Fatalf("interrupt=%v peer=%v: %v", interrupt, peer, err)
+				}
+			case err != nil:
+				t.Fatalf("interrupt=%v peer=%v: %v", interrupt, peer, err)
+			}
+		}
+	}
+}
+
+func TestNewSessionWorkerChecksNativeActivityOnEditableComposer(t *testing.T) {
+	frame := recipe.Frame{Rows: 4, Cols: 80, Lines: []string{"? for shortcuts", "────────", ">", "────────"}, CursorRow: 2, CursorCol: 2}
+	for _, tt := range []struct {
+		id, state string
+		interrupt bool
+		refusal   string
+	}{
+		{id: "old", state: "idle"},
+		{id: "old", state: "working", refusal: "--input interrupt=yes"},
+		{id: "old", state: "working", interrupt: true},
+		{id: "old", state: "waiting_permission", refusal: "resolve the permission prompt"},
+		{id: "old", state: "waiting_permission", interrupt: true, refusal: "resolve the permission prompt"},
+		{id: "old", state: "waiting_input", interrupt: true, refusal: "resolve the input prompt"},
+		{id: "old", state: "waiting_dialog", interrupt: true, refusal: "resolve the dialog prompt"},
+		{id: "old", state: "unknown", interrupt: true, refusal: "box session"},
+		{id: "different", state: "idle", interrupt: true, refusal: "old foreground"},
+	} {
+		t.Run(fmt.Sprintf("%s/%s/%v", tt.id, tt.state, tt.interrupt), func(t *testing.T) {
+			target := newSessionRestartTarget{ForegroundID: "old", LastNonFocus: &frame.LastNonFocus, Interrupt: tt.interrupt}
+			check, err := buildNewSessionStopCheck("agy", "dev", "writer", target,
+				func(context.Context) (recipe.Frame, error) { return frame, nil },
+				func(context.Context) (string, string) { return tt.id, tt.state })
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = check(t.Context())
+			if tt.refusal == "" && err != nil || tt.refusal != "" && (err == nil || !strings.Contains(err.Error(), tt.refusal)) {
+				t.Fatalf("check = %v, want refusal %q", err, tt.refusal)
 			}
 		})
 	}

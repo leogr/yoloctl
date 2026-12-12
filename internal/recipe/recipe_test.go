@@ -72,7 +72,7 @@ func TestBuiltinsCheckAndBound(t *testing.T) {
 		}
 	}
 	quota := Check(mustBuiltin(t, "quota"))
-	if got := agentReport(t, quota, "claude").Bound.Describe(); got != `at most 6 keys (escape ×4, text "/usage", enter)` {
+	if got := agentReport(t, quota, "claude").Bound.Describe(); got != `at most 3 keys (escape, text "/usage", enter)` {
 		t.Errorf("quota claude: %s", got)
 	}
 	if got := agentReport(t, quota, "codex").Bound.Describe(); got != `at most 2 keys (text "/status", enter)` {
@@ -85,7 +85,7 @@ func TestBuiltinsCheckAndBound(t *testing.T) {
 		t.Error("quota stops on a person's screen: it does not answer questions")
 	}
 	prompt := Check(mustBuiltin(t, "prompt"))
-	if got := agentReport(t, prompt, "claude").Bound.Describe(); got != `at most 4 keys (escape ×2, text "${input.prompt}", enter)` {
+	if got := agentReport(t, prompt, "claude").Bound.Describe(); got != `at most 2 keys (text "${input.prompt}", enter)` {
 		t.Errorf("prompt claude: %s", got)
 	}
 	if got := agentReport(t, prompt, "").Bound.Describe(); got != "nothing" {
@@ -549,7 +549,7 @@ steps:
 	if b.CommandCount() != 1 || b.Commands["pwd"] != 1 || b.Commands["hostname"] != 1 {
 		t.Errorf("stopped repeat body: at most %d commands %v, want 1 (pwd or hostname)", b.CommandCount(), b.Commands)
 	}
-	for name, want := range map[string]string{"claude": `at most 6 keys (escape ×4, text "/usage", enter)`, "codex": `at most 2 keys (text "/status", enter)`} {
+	for name, want := range map[string]string{"claude": `at most 3 keys (escape, text "/usage", enter)`, "codex": `at most 2 keys (text "/status", enter)`} {
 		if got := agentReport(t, Check(mustBuiltin(t, "quota")), name).Bound.Describe(); got != want {
 			t.Errorf("quota %s: %s", name, got)
 		}

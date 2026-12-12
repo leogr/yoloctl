@@ -7,12 +7,13 @@ and accompanying changes. Clipped Codex status replies verified on `db7ddbed`
 and accompanying changes. Compact and Pi attachment verified on `6c8d77b2`
 and accompanying changes.
 Tracked launch and first-prompt attachment verified on `129dbf7a0104b60457e517f6a36b4a32376b0ba4` and accompanying changes.
+Post-submit bordered echoes verified on `dbe3cb27ecc8ff07220e1380205b743f57061416` and accompanying changes.
 [new-session](recipe-new-session.md) first attaches through
 this path. Its box restart branch then replaces the runtime before attaching to
 the new exact holder.
 Commands and box metadata are in the recipe runs digest; the format and
 check in [recipes](recipes.md).
-Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
+Updated worker and controller anchors checked at `eb2f9469`. Built-in panel closes and working prompts verified at `0d06ccf4` and accompanying changes.
 
 [FACT] A run whose path for the box's agent can reach a screen step (`wait`,
 `key`, `type`, `submit`, a screen `read` or a screen test; an `if` on
@@ -75,9 +76,14 @@ revision from before typing: while the prompt shows exactly that text and
 no one else has typed since, a `person` prompt screen counts as `own_draft`,
 also for its echo while it is being typed. A bordered composer can move during
 typing if both adjacent rows match and the viewport dimensions stay the same.
-`submit` sends Enter once, only
-then; the prompt still showing exactly that text is the run's own until a frame no longer shows it. A `new_block` read waits on fresh frames, under the
-caller's deadline for a new reply below its command echo. An optional
+`submit` sends Enter once after a fresh look confirms the draft on its saved
+row. After Enter, an exact echo in the bordered composer can move under the
+same border, viewport, cursor column and peer checks. An unbordered echo
+requires its original row. Held frames do not count, and the first fresh
+mismatch retires the echo for this submission. A pending echo counts as the
+run’s draft for prompt guards. Enter still needs the unsubmitted proof.
+A `new_block` read waits on fresh frames, under the caller's deadline, for a
+new reply below its command echo. An optional
 `clipped_prefix` describes ordered body rows when the title has scrolled
 off. That path requires the exact submitted command's draft to clear, a
 new frame with unchanged dimensions and peer input, and one matching body.
@@ -96,26 +102,31 @@ and marks uncertain entries. [6](#source-6) [7](#source-7)
 controller server and client, the session precheck, the stream client's
 replies, and each rule above on a scripted Claude and Codex prompt, also
 in recipes without guards; the scripted terminal sends rows as box use does.
-The built-in `quota` reads Claude's `/usage` with a session or all-model
-weekly section. Missing fields are `unavailable`. It leaves an already-open
-usage panel in place and presses Escape once for a panel it opened. It waits
-for Codex's `/status` through its `Weekly limit:` row, including a clipped
-card with the Model, Directory, Permissions and Agents.md rows in order.
-Tests replay full and clipped Codex cards and Claude panels with or without
-the session section. [8](#source-8) [9](#source-9) [11](#source-11) [12](#source-12)
+The built-in `quota` reads Claude's Usage panel before closing it once
+with Escape, including when it was open on entry or only weekly usage was
+shown. Missing fields are `unavailable`. It waits for a new Codex `/status`
+output block through its `Weekly limit:` row, including a qualified clipped
+block. A Session status panel alone does not establish a quota reply.
+[8](#source-8) [9](#source-9) [11](#source-11) [12](#source-12)
 
-[FACT] `compact` waits for an empty prompt and captures the foreground
-conversation before submitting bare `/compact` once. The native-read branches
-refresh that identity again before Enter. Codex opens the read-only
-`/status` panel on either side of `/compact`, moves Left to its Session tab,
-reads the full ID within the panel, and closes with Escape even if no valid
-ID appears on one line. The two IDs must match. Compact recognizes Codex's
-bordered composer when it moves during typing. Enter still requires the
-exact draft and unchanged peer input. The panel matcher accepts
-the stock long and compact legends when they show Left and Escape, including
-the tab strip that hides an off-screen tab. If it recognizes the panel
-without those controls, it directs the operator to close it and widen the
-view if the legend is clipped.
+[FACT] The built-ins close a recognized informational panel that obstructs
+the pending step with one Escape and wait for it to disappear. A requested
+read uses its panel first. Peer input and decision guards take precedence,
+and a lost key receipt stops further input. An uncertain close during
+typing remains in the input record before the withheld Enter. Claude's Settings strip and
+Codex's Session status views have close matchers. A startup interrupt
+hint or an unrecognized screen cannot authorize a close.
+[17](#source-17)
+
+[FACT] `compact` waits for idle before its one `/compact`, even when work
+begins after typing. It refreshes native foreground evidence where used
+and rechecks the exact draft before Enter, including when Pi's working
+border replaces the idle border. Codex can send each read-only
+`/status` on an empty working composer, including the bare bordered
+form. It waits for Session status,
+moves Left to Session, reads the full ID and closes the panel. The IDs
+before and after compaction must agree. A recognized layout with clipped
+controls can be closed without guessing the tab key. The stop result reports recovery for the status phase. [16](#source-16) [17](#source-17)
 `read: {conversation: compacted}` waits for native completion dated after
 the read before Enter, even if an earlier report arrives late. When both
 `conversation: compacted` and `new_block` are present, the read can also
@@ -129,18 +140,21 @@ or error replies produce `no_change`, `cancelled` or `command_failed`.
 
 ## Sources
 
-1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L211) — `recipeSessionPrecheck`, `recipeAttachResult`, `recipeBoxLaunch` at L369 and `verifiedRecipeLaunch` at L356. The ID remedies are in stop_remedy.go.
-2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L695) — `NeedsScreen`.
+1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L240) — `recipeSessionPrecheck`, `recipeAttachResult`, `recipeBoxLaunch` and `verifiedRecipeLaunch`. The ID remedies are in stop_remedy.go.
+2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L795) — `NeedsScreen`.
 3. <a id="source-3"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L143) — `validateChatAttachCommand`, `existingPiRecipeLaunch`.
 4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L723) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.
 5. <a id="source-5"></a> [Stream client](../../cmd/yoloctl/recipe_terminal.go#L90) — `startBoxUseTerminal`, `boxUseTerminal`, `refusalRecords`; `boxUseLogSink` in box_use.go; `IsSessionChanged` in internal/session/view.go.
-6. <a id="source-6"></a> [Screen steps](../../internal/recipe/terminal.go#L124) — `look`, `observe`, `screenCond`, `wait`, `checkUnmetWait`, `key`, `readScreen`.
-7. <a id="source-7"></a> [Typing](../../internal/recipe/terminal.go#L443) — `typeText`, `submit`, `ownDraft`, `cellPrefix`.
+6. <a id="source-6"></a> [Screen steps](../../internal/recipe/terminal.go#L126) — `look`, `observe`, `screenCond`, `wait`, `checkUnmetWait`, `key`, `readScreen`.
+7. <a id="source-7"></a> [Draft and echo classification](../../internal/recipe/terminal.go#L232) — `ownDraft`, `shownOn`, `echoOn`, `freshDraft`, `typeText`, `submit` and `cellPrefix`.
 8. <a id="source-8"></a> [Engine tests](../../internal/recipe/terminal_test.go#L150) — the scripted prompt cases.
 9. <a id="source-9"></a> [Command tests](../../cmd/yoloctl/recipe_attach_test.go#L103) — guard table, refusal, precheck; recipe_terminal_test.go.
 10. <a id="source-10"></a> [Quota focus regression](../../internal/session/holder_quota_test.go#L19) — the holder, structured stream and recipe process saved Codex frames with focus and peer input.
 11. <a id="source-11"></a> [Claude screen definitions](../../internal/recipe/builtin/screens/claude.yaml#L3-L9) — read and close steps in `internal/recipe/builtin/quota.yaml`; recorded panel test `TestQuotaOnClaudeWeeklyOnlyPanel`.
 12. <a id="source-12"></a> [Reply matching](../../internal/recipe/screen.go#L382) — `NewReply`, `standaloneReply`, `clippedReply`.
 13. <a id="source-13"></a> [Compact](../../internal/recipe/builtin/compact.yaml#L41) — per-agent evidence, inputs and outcomes.
-14. <a id="source-14"></a> [Conversation reads](../../internal/recipe/conversation.go#L43) — `readConversation`.
-15. <a id="source-15"></a> [Holder-scoped evidence](../../cmd/yoloctl/recipe_run.go#L378) — `readRecipeConversation`.
+14. <a id="source-14"></a> [Conversation reads](../../internal/recipe/conversation.go#L76) — `readConversation`.
+15. <a id="source-15"></a> [Holder-scoped evidence](../../cmd/yoloctl/recipe_run.go#L424) — `readRecipeConversation`.
+16. <a id="source-16"></a> [Status recovery](../../internal/recipe/stop_remedy.go#L51) — `setStatusWaitRemedy`, `setBusyStatusDraftRemedy` and `statusReadPhase`.
+
+17. <a id="source-17"></a> [Built-in inputs and panels](../../internal/recipe/builtin_terminal.go#L56) — `noteUnsent`, `prepareScreen`, `closePanel`, `waitReached`, `awaitInput`.

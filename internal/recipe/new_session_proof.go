@@ -31,21 +31,24 @@ type NewSessionBinding struct {
 
 // NewSessionEvidence is a read of one exact holder and its enrolled AIRC client.
 type NewSessionEvidence struct {
-	Foreground   NewSessionForeground
-	Binding      NewSessionBinding
-	Consumer     NewSessionConsumer
-	Connected    bool
-	StatusRead   bool
-	Enrollment   string
-	Wake         string
-	Kind         string
-	ReadAt       time.Time
-	ForegroundAt time.Time
-	Home         bool
-	Pending      bool
-	Waiter       bool
-	CanRestart   bool
-	Remedy       string
+	Foreground NewSessionForeground
+	// ForegroundState is set by the adapter that can show an editable
+	// composer during work or a decision. Others use their screen.
+	ForegroundState string
+	Binding         NewSessionBinding
+	Consumer        NewSessionConsumer
+	Connected       bool
+	Stopped         bool
+	StatusRead      bool
+	Enrollment      string
+	Wake            string
+	Kind            string
+	ReadAt          time.Time
+	ForegroundAt    time.Time
+	Home            bool
+	Pending         bool
+	Waiter          bool
+	CanRestart      bool
 }
 
 func (e NewSessionEvidence) ownsConsumer() bool {
@@ -64,6 +67,7 @@ type newSessionProof struct {
 	enrollment     string
 	restartAllowed bool
 	restarted      bool
+	interrupted    bool
 	armSubmitted   bool
 	switchSubmit   *submission
 	fresh          bool

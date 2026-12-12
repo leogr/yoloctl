@@ -78,7 +78,7 @@ recorded `box use` replies and prints each agent's screen per frame; with
 [6](#source-6)
 
 [FACT] The catalog works like features: built-ins `quota`, `prompt`,
-`workdir-changes`, `compact`, `new-session` and the built-in screen sets are
+`workdir-changes`, `compact`, `new-session`, `arm-chat-listener` and the built-in screen sets are
 embedded; custom items are `recipes/NAME.yaml` and `recipes/screens/NAME.yaml`
 under the config root; a custom name reusing a built-in is an error; `recipe
 ls/show/copy/edit/destroy` share the catalog commands, `copy` keeps the file's
@@ -89,12 +89,13 @@ Use `<verb>-session` for a recipe that replaces or branches the conversation,
 such as `new-session`. Use a plain verb for an action inside the current
 conversation, such as `compact`.
 
-[FACT] `quota` and `prompt` carry three guards (a person's screen, someone
-else's input, a busy screen before a key); `workdir-changes` has no screen
-step and no guard. On recorded frames the Claude empty prompt
-(`❯` + U+00A0, column 2), the usage panel before the other panel, and Codex's
-placeholder while working (`prompt_while_working`) versus a typed draft are
-recognised. [8](#source-8) [5](#source-5)
+[FACT] Screen guards protect decisions, unowned drafts and peer input.
+`prompt` stops on work before it types or submits. `quota` may read while
+Codex works or wait for a usable composer. `workdir-changes` uses exec
+without a screen guard. The Codex built-ins share the qualified Session
+status matchers through `screens/codex-recipe`. The catalog's
+`screens/codex` remains available to custom recipes.
+[8](#source-8) [13](#source-13)
 
 [FACT] Lifecycle trigger validation resolves a built-in or named recipe and its
 declared screens together. The native controller reads custom files from
@@ -120,3 +121,5 @@ exec and view attachment. [10](#source-10) [11](#source-11)
 10. <a id="source-10"></a> [Invocation snapshot](../../cmd/yoloctl/trigger_dispatch_linux.go#L76).
 11. <a id="source-11"></a> [Snapshot paths](../../internal/recipe/snapshot.go#L29).
 12. <a id="source-12"></a> [Conversation reads](../../internal/recipe/conversation.go#L43) — `readConversation`.
+
+13. <a id="source-13"></a> [Built-in screen behavior](../../internal/recipe/builtin_terminal.go#L59) — `prepareScreen` and `awaitInput`. The shared Codex patterns are in `builtin/screens/codex-recipe.yaml`.

@@ -25,19 +25,21 @@ func TestRecipeRunOnBoxWithoutDeclarationID(t *testing.T) {
 	const private = "private-recipe-account-sentinel"
 	const fixtureAttach = "fixture reached the verified holder"
 	const attach = "From the host, run yoloctl box attach coder --space dev"
+	const inspect = "Inspect the current session with yoloctl box session coder --space dev."
 	for _, tt := range []struct {
 		name, agent, recipeName       string
 		untracked, replaced, attaches bool
 		wantOutcome, wantReason       string
 		wantRemedy                    string
 	}{
-		{name: "tracked Pi", agent: "pi", attaches: true, wantOutcome: "unconfirmed", wantReason: fixtureAttach},
+		{name: "tracked Pi", agent: "pi", attaches: true, wantOutcome: "unconfirmed", wantReason: fixtureAttach, wantRemedy: inspect},
 		{name: "tracked Pi new-session", agent: "pi", recipeName: "new-session", wantOutcome: "unconfirmed", wantReason: "managed new-session needs a declaration ID", wantRemedy: attach + " and use the agent's native new-conversation action."},
-		{name: "tracked Claude", agent: "claude", attaches: true, wantOutcome: "unconfirmed", wantReason: fixtureAttach},
-		{name: "first-prompt OpenCode", agent: "opencode", attaches: true, wantOutcome: "unconfirmed", wantReason: fixtureAttach},
-		{name: "holder replaced after inventory", agent: "claude", replaced: true, attaches: true, wantOutcome: recipe.OutcomeNoRunningSession, wantReason: "session changed"},
-		{name: "untracked Claude", agent: "claude", untracked: true, wantOutcome: "unconfirmed", wantReason: "launch is not tracked"},
+		{name: "tracked Claude", agent: "claude", attaches: true, wantOutcome: "unconfirmed", wantReason: fixtureAttach, wantRemedy: inspect},
+		{name: "first-prompt OpenCode", agent: "opencode", attaches: true, wantOutcome: "unconfirmed", wantReason: fixtureAttach, wantRemedy: inspect},
+		{name: "holder replaced after inventory", agent: "claude", replaced: true, attaches: true, wantOutcome: recipe.OutcomeNoRunningSession, wantReason: "session changed", wantRemedy: inspect},
+		{name: "untracked Claude", agent: "claude", untracked: true, wantOutcome: "unconfirmed", wantReason: "has no managed launch identity"},
 		{name: "Pi without an attachment identity", agent: "pi", untracked: true, wantOutcome: "unconfirmed", wantReason: "Pi's recipe attachment needs a declaration ID", wantRemedy: attach + " and do the task in Pi."},
+		{name: "Pi compact without an attachment identity", agent: "pi", recipeName: "compact", untracked: true, wantOutcome: "unconfirmed", wantReason: "Pi's recipe attachment needs a declaration ID", wantRemedy: attach + " and use Pi's native /compact."},
 		{name: "new-session with ordinary airc storage", agent: "codex", recipeName: "new-session", wantOutcome: "unconfirmed", wantReason: "managed new-session needs a declaration ID", wantRemedy: attach + " and use the agent's native new-conversation action."},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -136,8 +138,12 @@ func TestRecipeRunOnBoxWithoutDeclarationID(t *testing.T) {
 			if !slices.Equal(requests, wantRequests) {
 				t.Errorf("requests %v, want %v", requests, wantRequests)
 			}
-			if completion := client.completion(1); completion.LiteralReason != tt.wantRemedy || strings.Contains(completion.LiteralReason, private) {
-				t.Errorf("public recipe reason %q, want %q", completion.LiteralReason, tt.wantRemedy)
+			public := tt.wantRemedy
+			if tt.attaches {
+				public = "" // attachment diagnostics are local
+			}
+			if completion := client.completion(1); completion.LiteralReason != public || strings.Contains(completion.LiteralReason, private) {
+				t.Errorf("public recipe reason %q, want %q", completion.LiteralReason, public)
 			}
 		})
 	}

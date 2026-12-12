@@ -39,7 +39,7 @@ func newQuotaRun(t *testing.T, agent string, term Terminal) *Run {
 		t.Fatal(err)
 	}
 	fields := map[string]string{"name": "qa", "space": "dev", "agent": agent, "account": "a", "state": "running", "session": "running", "workdir": "/w", "agent_version": "2"}
-	return &Run{Recipe: r, Name: "quota", Inputs: in, Box: Box{Fields: fields, Terminal: term}}
+	return &Run{Recipe: r, Name: "quota", Source: SourceBuiltin, Inputs: in, Box: Box{Fields: fields, Terminal: term}}
 }
 
 // typedOn is f with text typed at its cursor (the prompt row).
@@ -84,7 +84,7 @@ func TestQuotaOnClaudeWeeklyOnlyPanel(t *testing.T) {
 		sent                    []string
 	}{
 		{"opened here", "opened_here", "closed", prompt, []string{"text /usage", "key enter", "key escape"}},
-		{"open on entry", "open_on_entry", "left_open", panel, nil},
+		{"open on entry", "open_on_entry", "closed", panel, []string{"key escape"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -131,9 +131,9 @@ func TestQuotaClaudeWaitsFollowCaller(t *testing.T) {
 		after              map[string]Frame
 		sent               []string
 	}{
-		{"opening", "the caller stopped the run", "quota.yaml:39", 4 * time.Minute, nil, []string{"text /usage", "key enter"}},
-		{"closing", "the caller stopped the run", "quota.yaml:42", time.Second, map[string]Frame{"enter": panel}, []string{"text /usage", "key enter", "key escape"}},
-		{"unattended", "the screen wait reached its fail-safe", "quota.yaml:39", 0, nil, []string{"text /usage", "key enter"}},
+		{"opening", "the caller stopped the run. /usage was submitted. Usage was not observed. Inspect the result in that terminal.", "quota.yaml:28", 4 * time.Minute, nil, []string{"text /usage", "key enter"}},
+		{"closing", "Usage was read. The panel was still visible after Escape. Check it in that terminal.", "quota.yaml:30", time.Second, map[string]Frame{"enter": panel}, []string{"text /usage", "key enter", "key escape"}},
+		{"unattended", "the screen wait reached its fail-safe. /usage was submitted. Usage was not observed. Inspect the result in that terminal.", "quota.yaml:28", 0, nil, []string{"text /usage", "key enter"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -170,19 +170,18 @@ func TestQuotaClaudeWaitsForInitialHeldScreen(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
 		res := newQuotaRun(t, "claude", f).Execute(ctx)
-		if res.Outcome != OutcomeOK || res.Outputs["week_used"] != "93" || len(f.events) != 0 {
+		if res.Outcome != OutcomeOK || res.Outputs["week_used"] != "93" || !slices.Equal(f.events, []string{"key escape"}) {
 			t.Fatalf("result %+v, sent %q", res, f.events)
 		}
 	})
 }
 
-// With the usage panel already open, it reads it, sends nothing and leaves it
-// open.
-func TestQuotaReadsAnOpenPanelWithoutKeys(t *testing.T) {
+// An open Usage panel is read first, then closed once.
+func TestQuotaReadsAndClosesAnOpenPanel(t *testing.T) {
 	panel := recorded(t, "claude-usage-open.jsonl")[1]
 	f := newFakeAgent(t, panel)
 	res := runQuota(t, "claude", f)
-	if res.Outcome != OutcomeOK || res.Outputs["read_from"] != "open_on_entry" || res.Outputs["week_used"] != "15" || len(f.events) != 0 {
+	if res.Outcome != OutcomeOK || res.Outputs["read_from"] != "open_on_entry" || res.Outputs["week_used"] != "15" || !slices.Equal(f.events, []string{"key escape"}) {
 		t.Fatalf("result %+v sent %q", res, f.events)
 	}
 }

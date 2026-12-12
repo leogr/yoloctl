@@ -10,6 +10,7 @@ import (
 	"io"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/boxuse"
@@ -29,7 +30,10 @@ type newSessionRestartTarget struct {
 	Generation   uint64
 	Holder       string
 	Enrollment   string
+	ForegroundID string
 	LastNonFocus *uint64
+	Interrupt    bool
+	WakeOverride string
 }
 
 type newSessionRestartResult struct {
@@ -111,17 +115,31 @@ func requireNewSessionRestart(ctx context.Context, c *container.Client, space, n
 	}
 	var evidence recipe.NewSessionEvidence
 	parseNewSessionStatus(&evidence, out.String(), account)
-	if !evidence.StatusRead || !evidence.Connected || evidence.Pending {
-		return ctx, newSessionRestartAdmission{}, errors.New("inspect airc status space and settle pending delivery before running new-session")
+	if !evidence.StatusRead || !evidence.Connected {
+		return ctx, newSessionRestartAdmission{}, errors.New("could not verify the old client. Inspect airc status space in the original conversation")
 	}
-	check, err := buildNewSessionStopCheck(b.Config.Agent, *from.LastNonFocus, func(ctx context.Context) (recipe.Frame, error) {
+	if evidence.Pending {
+		return ctx, newSessionRestartAdmission{}, errors.New("delivery is pending. Review it in the original conversation using the installed AIRC recovery procedure")
+	}
+	var readActivity func(context.Context) (string, string)
+	if agentprofile.BuiltinRecipeAdapter(b.Config.Agent) == agentprofile.RecipeNativeWait {
+		profile, err := agentprofile.LookupForBox(b.Config.Agent)
+		if err != nil {
+			return ctx, newSessionRestartAdmission{}, err
+		}
+		readActivity = func(ctx context.Context) (string, string) {
+			status := agentsession.DescribeContext(ctx, b.Config, profile, true, b.Session.LaunchToken)
+			return recipeNativeWaitForeground(status, from.Generation)
+		}
+	}
+	check, err := buildNewSessionStopCheck(b.Config.Agent, space, name, from, func(ctx context.Context) (recipe.Frame, error) {
 		transport, err := session.DialVM(ctx, space, name)
 		if err != nil {
 			return recipe.Frame{}, err
 		}
 		screen, err := boxuse.ReadScreen(ctx, transport, from.Holder)
 		return recipe.ObservationFrame(screen), err
-	})
+	}, readActivity)
 	if err != nil {
 		return ctx, newSessionRestartAdmission{}, err
 	}
@@ -137,7 +155,7 @@ func newSessionStopCheckFrom(ctx context.Context) newSessionStopCheck {
 	return check
 }
 
-func buildNewSessionStopCheck(agent string, lastNonFocus uint64, read func(context.Context) (recipe.Frame, error)) (newSessionStopCheck, error) {
+func buildNewSessionStopCheck(agent, space, box string, target newSessionRestartTarget, read func(context.Context) (recipe.Frame, error), readActivity func(context.Context) (id, state string)) (newSessionStopCheck, error) {
 	item, err := recipe.Lookup("new-session")
 	if err != nil {
 		return nil, err
@@ -156,11 +174,15 @@ func buildNewSessionStopCheck(agent string, lastNonFocus uint64, read func(conte
 	return func(ctx context.Context) error {
 		ctx, cancel := recipe.ScreenWaitContext(ctx, recipeWaitFailSafe)
 		defer cancel()
+		var id, state string
+		if readActivity != nil {
+			id, state = readActivity(ctx)
+		}
 		frame, err := read(ctx)
 		if err != nil {
 			return fmt.Errorf("could not recheck the selected holder before running new-session: %w", err)
 		}
-		if frame.LastNonFocus != lastNonFocus {
+		if frame.LastNonFocus != *target.LastNonFocus {
 			return errors.New("input reached the old holder before running new-session; wait for its idle composer and try again")
 		}
 		showing, matches, err := screens.Showing(frame, nil)
@@ -168,15 +190,36 @@ func buildNewSessionStopCheck(agent string, lastNonFocus uint64, read func(conte
 			return err
 		}
 		screen, _ := screens.Get(showing)
-		if frame.Holding || screen.Kind != "free" {
-			return errors.New("wait for the old conversation's idle composer before retrying the new-session recipe")
+		working := false
+		if frame.Holding {
+			return errors.New("the old holder is still holding output; inspect its current session before restarting")
 		}
 		for _, name := range matches {
 			match, _ := screens.Get(name)
 			switch match.Kind {
-			case "busy", "person", "closable":
-				return errors.New("wait for the old conversation's idle composer before retrying the new-session recipe")
+			case "person", "closable":
+				return fmt.Errorf("the selected session changed before restart (showing %s). Inspect it with yoloctl box session %s --space %s", name, box, space)
+			case "busy":
+				working = true
 			}
+		}
+		if readActivity != nil {
+			switch {
+			case id == "" || id != target.ForegroundID:
+				return fmt.Errorf("could not verify the old foreground before restart. Inspect it with yoloctl box session %s --space %s", box, space)
+			case recipe.ForegroundDecision(state) != "":
+				return fmt.Errorf("%s reports %s. Have its owner resolve the %s prompt in the original conversation", agent, state, recipe.ForegroundDecision(state))
+			case state == "working":
+				working = true
+			case state != "idle":
+				return fmt.Errorf("could not confirm the foreground is idle or working. Inspect it with yoloctl box session %s --space %s", box, space)
+			}
+		}
+		if working && !target.Interrupt {
+			return fmt.Errorf("%s is working in the original conversation. No switch was made. Let the turn finish. %s", agent, recipe.NewSessionInterruptRemedy(box, space, target.WakeOverride))
+		}
+		if screen.Kind != "free" && !working {
+			return fmt.Errorf("the old conversation has no verified composer. Inspect it with yoloctl box session %s --space %s", box, space)
 		}
 		return nil
 	}, nil
@@ -218,24 +261,33 @@ func finishNewSessionRestart(ctx context.Context, c *container.Client, space, na
 }
 
 func restartRecipeBox(ctx context.Context, target controllerTarget, box string, current recipeRuntime, proof recipe.NewSessionRestartProof) (recipeRuntime, error) {
-	from, err := json.Marshal(newSessionRestartTarget{BoxID: current.BoxID, Generation: current.Launch.Generation, Holder: current.Launch.Holder, Enrollment: proof.Enrollment, LastNonFocus: &proof.LastNonFocus})
+	from, err := json.Marshal(newSessionRestartTarget{BoxID: current.BoxID, Generation: current.Launch.Generation, Holder: current.Launch.Holder, Enrollment: proof.Enrollment, ForegroundID: proof.ForegroundID, LastNonFocus: &proof.LastNonFocus, Interrupt: proof.Interrupt, WakeOverride: proof.WakeOverride})
 	if err != nil {
 		return recipeRuntime{}, err
 	}
 	req := controller.Request{ID: rand.Text(), Method: "box.restart", Space: target.Space, Args: []string{box}, Dash: -1,
 		Flags: map[string][]string{newSessionRestartFlag: {string(from)}, "no-attach": {"true"}, "no-autoupdate": {"true"}, newSessionFlag: {"true"}}}
 	var out, diag bytes.Buffer
+	lookup := fmt.Sprintf("From the host, inspect yoloctl space operation %s %s.", target.Space, req.ID)
 	if err := target.Call(ctx, req, controller.ClientIO{Out: &out, Err: &diag}); err != nil {
-		if reason := capturedLastLine(diag.Bytes()); reason != "" {
+		reason := capturedLastLine(diag.Bytes())
+		var remote *controller.ExitError
+		if errors.As(err, &remote) && !cliUncertain(err) {
+			if reason == "" {
+				reason = remote.Error()
+			}
 			return recipeRuntime{}, fmt.Errorf("restart request %s: %s", req.ID, reason)
 		}
-		return recipeRuntime{}, fmt.Errorf("restart request %s: %w", req.ID, err)
+		if reason != "" {
+			return recipeRuntime{}, fmt.Errorf("restart request %s has no confirmed replacement: %s. %s", req.ID, reason, lookup)
+		}
+		return recipeRuntime{}, fmt.Errorf("restart request %s has no confirmed replacement: %w. %s", req.ID, err, lookup)
 	}
 	var result newSessionRestartResult
 	if decodeBoundedJSON(&out, &result, 4096) != nil || result.BoxID != current.BoxID ||
 		result.Launch.Holder == "" || result.Launch.Holder == current.Launch.Holder ||
 		result.Launch.Generation <= current.Launch.Generation || !container.SameRun(result.Run, result.Run) {
-		return recipeRuntime{}, fmt.Errorf("the fresh holder was not confirmed; inspect restart request %s", req.ID)
+		return recipeRuntime{}, fmt.Errorf("restart request %s has no confirmed replacement. %s", req.ID, lookup)
 	}
 	return recipeRuntime{State: boxstate.RuntimeRunning, Session: boxstate.SessionRunning, BoxID: result.BoxID, Launch: result.Launch}, nil
 }

@@ -20,6 +20,7 @@ const (
 	OutcomeCommandNotStarted = "command_not_started"
 	OutcomeDeliveryUnknown   = "delivery_unknown"
 	OutcomeNeedsHuman        = "needs_human"
+	OutcomeBusy              = "busy"
 )
 
 // ExecResult is a command that ran in the box and exited.
@@ -91,8 +92,10 @@ type CommandReport struct {
 type Run struct {
 	Recipe *Recipe
 	Name   string // the file name used in step references
+	Source Source
 	Inputs map[string]string
 	Box    Box
+	Notice func(string) // before an intentional interruption
 
 	// ScreenWaitFailSafe applies to each screen wait without a caller or
 	// recipe deadline. Zero leaves those waits under caller cancellation alone.
@@ -138,7 +141,11 @@ func (r *Recipe) ResolveInputs(given map[string]string) (map[string]string, erro
 	}
 	sort.Strings(missing)
 	if len(missing) > 0 {
-		return nil, fmt.Errorf("required input not given: %s", strings.Join(missing, ", "))
+		flags := make([]string, len(missing))
+		for i, name := range missing {
+			flags[i] = "--input " + name + "=VALUE"
+		}
+		return nil, fmt.Errorf("required input not given: %s. Supply %s", strings.Join(missing, ", "), strings.Join(flags, " "))
 	}
 	return out, nil
 }
@@ -146,6 +153,9 @@ func (r *Recipe) ResolveInputs(given map[string]string) (map[string]string, erro
 // Execute runs the recipe. The file must have passed Check for the box's
 // agent; Execute repeats the parts of that check a run depends on.
 func (run *Run) Execute(ctx context.Context) Result {
+	if interrupt, supplied := run.Inputs["interrupt"]; run.builtin("new-session") && supplied && !ValidNewSessionInterrupt(interrupt) {
+		return Result{Outcome: OutcomeInvalid, Reason: "Use --input interrupt=yes or --input interrupt=no."}
+	}
 	rep := Check(run.Recipe)
 	if !rep.Valid() {
 		return Result{Outcome: OutcomeInvalid, Reason: strings.Join(rep.Errors, "; ")}
@@ -216,11 +226,12 @@ func (run *Run) steps(ctx context.Context, steps []Step) {
 		if run.stopped {
 			return
 		}
-		if err := ctx.Err(); err != nil {
-			run.end(&steps[i], "unconfirmed", "the caller stopped the run")
+		s := &steps[i]
+		if ctx.Err() != nil {
+			run.end(s, OutcomeUnconfirmed, "the caller stopped the run")
+			run.setStatusWaitRemedy(s, false)
 			return
 		}
-		s := &steps[i]
 		if run.checkFailedExec(s); run.stopped {
 			return
 		}
@@ -339,7 +350,10 @@ func (run *Run) exec(ctx context.Context, s *Step) {
 		// The caller's deadline, Ctrl+C or the fail-safe ended the wait.
 		report.Note = "did not finish"
 		run.result.Commands = append(run.result.Commands, report)
-		run.end(s, "unconfirmed", "the command did not finish; it may still be running in the box")
+		run.end(s, OutcomeUnconfirmed, "the command did not finish; it may still be running in the box")
+		if run.Source == SourceBuiltin && errors.Is(err, ErrExecCutOff) {
+			run.result.Remedy = err.Error()
+		}
 		return
 	case err != nil:
 		report.Note = "result not known"

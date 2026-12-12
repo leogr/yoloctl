@@ -168,7 +168,7 @@ func TestRecipeRunStoppedBox(t *testing.T) {
 	f := &fakeRecipeController{runtime: boxstate.RuntimeStopped}
 	f.install(t)
 	out, _, err := execCmd(t, newRecipeCmd(), "", "run", "workdir-changes", "builder")
-	if err == nil || !strings.Contains(out, "outcome=no_running_session") || !strings.Contains(out, "remedy=yoloctl box start builder --space dev") {
+	if err == nil || !strings.Contains(out, "outcome=no_running_session") || !strings.Contains(out, "remedy=Start it with yoloctl box start builder --space dev.") {
 		t.Errorf("err %v\n%s", err, out)
 	}
 	if f.methods() != "box.inventory" {
@@ -182,6 +182,10 @@ func TestRecipeRunInputs(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	f := &fakeRecipeController{runtime: boxstate.RuntimeRunning}
 	f.install(t)
+	if _, _, err := execCmd(t, newRecipeCmd(), "", "run", "new-session", "builder", "--input", "interrupt=maybe"); err == nil ||
+		!strings.Contains(err.Error(), "use --input interrupt=yes or --input interrupt=no") {
+		t.Fatalf("invalid interrupt: %v", err)
+	}
 	if _, _, err := execCmd(t, newRecipeCmd(), "", "run", "prompt", "builder"); err == nil || !strings.Contains(err.Error(), "required input not given: prompt") {
 		t.Errorf("missing input: %v", err)
 	}
