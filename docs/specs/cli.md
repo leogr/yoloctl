@@ -122,7 +122,9 @@ home for a new space. Reads and cleanup retain their existing behavior.
 [FACT] Host-only `space upgrade [SPACE]` selects this build for a configured
 space, restarts eligible stale sessions and checks every declared box. It first
 offers a VM recreate when this build proves the VM does not match it. Each
-replacement requires named terminal consent. Explicit declines are reported
+replacement requires terminal consent. For multiple replacements the first
+recreation prompt offers `all` for the displayed list. A yes approves the
+named box. Explicit declines are reported
 with follow-up commands and keep a successful exit when everything else
 completes. Stopped boxes stay stopped. Unresolved actions and failures return
 nonzero. Completion accepts running or stopped configured spaces. [36](#source-36)

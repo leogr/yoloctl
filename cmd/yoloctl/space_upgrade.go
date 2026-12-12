@@ -28,7 +28,10 @@ func newSpaceUpgradeCmd() *cobra.Command {
 		Long: `Selects this yoloctl build for the space controller and restarts
 eligible sessions from the previous build. Reviews the changes needed by the
 space's running boxes and asks before replacing any container. Replacement
-discards files stored only in that container. Stopped boxes stay stopped, with
+discards files stored only in that container. When multiple boxes need
+replacement, the first recreation prompt offers "all" for the listed boxes.
+A yes approves just the named box. Other decisions are separate.
+Stopped boxes stay stopped, with
 a follow-up command for known drift. Explicit declines are warnings. Actions
 that could not be decided or completed return a nonzero exit.
 
@@ -94,6 +97,7 @@ const (
 	upgradeUnanswered spaceUpgradeConsent = iota
 	upgradeDeclined
 	upgradeAccepted
+	upgradeAcceptedAll
 )
 
 type spaceUpgradeOps struct {
@@ -322,6 +326,11 @@ func classifySpaceUpgradeDrift(space string, b boxstate.Box, d boxDriftView, sta
 		r.action, r.reason, r.legacyStop = upgradeRestart, "stop pre-native run; recreation requires separate consent", true
 		r.command = upgradeRecreateCommand(space, b.Name)
 	case needsRecreate:
+		// The review shows the saved mode from inventory. Match that
+		// declaration to the drift target that will bind the replacement.
+		if hash, err := upgradeManifestHash(b.Config); err != nil || hash != d.Upgrade.ManifestHash {
+			return unavailable("box declaration changed during upgrade planning")
+		}
 		r.action, r.confirm = upgradeRecreate, true
 		r.restartIfDeclined = stale && launcherRecreate && !d.LegacyRuntime && d.Drift != boxstate.DriftNeedsRecreate
 		r.reason = helperReason
@@ -389,6 +398,15 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 	}()
 	approved := make([]spaceUpgradeDecision, 0, len(rows))
 	input := bufio.NewReader(ops.in)
+	var replacements []spaceUpgradeRow
+	if ops.interactive {
+		for _, r := range rows {
+			if r.confirm && r.action == upgradeRecreate {
+				replacements = append(replacements, r)
+			}
+		}
+	}
+	approveAll := false
 	for _, r := range rows {
 		action := r.action
 		if r.damage != "" && action == upgradeRestart && !r.legacyStop {
@@ -402,11 +420,21 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 			continue
 		case r.confirm:
 			consent, reason := upgradeUnanswered, "needs terminal consent"
-			if ops.interactive {
+			switch {
+			case action == upgradeRecreate && approveAll:
+				consent = upgradeAccepted
+			case ops.interactive:
+				var offer []spaceUpgradeRow
+				if action == upgradeRecreate && len(replacements) > 1 {
+					offer, replacements = replacements, nil
+				}
 				var err error
-				consent, err = confirmSpaceUpgrade(ctx, input, ops.errw, r)
+				consent, err = confirmSpaceUpgrade(ctx, input, ops.errw, space, r, offer)
 				if err != nil {
 					return fmt.Errorf("controller updated before consent. No box changes started: %w", err)
+				}
+				if consent == upgradeAcceptedAll {
+					approveAll, consent = true, upgradeAccepted
 				}
 				reason = "no yes or no answer received"
 			}
@@ -544,6 +572,11 @@ func spaceUpgradeEffects(r spaceUpgradeRow) []string {
 	case upgradeRestart:
 		details = append(details, "Restart ends the current session.")
 	}
+	return append(details, spaceUpgradeSpecificEffects(r)...)
+}
+
+func spaceUpgradeSpecificEffects(r spaceUpgradeRow) []string {
+	var details []string
 	if r.restartIfDeclined {
 		details = append(details, "If you decline replacement, the upgrade will still restart the stale session in its existing container if it still matches the plan. The replacement remains deferred.")
 	}
@@ -565,7 +598,7 @@ func spaceUpgradeEffects(r spaceUpgradeRow) []string {
 	return details
 }
 
-func confirmSpaceUpgrade(ctx context.Context, input *bufio.Reader, out io.Writer, r spaceUpgradeRow) (spaceUpgradeConsent, error) {
+func confirmSpaceUpgrade(ctx context.Context, input *bufio.Reader, out io.Writer, space string, r spaceUpgradeRow, offer []spaceUpgradeRow) (spaceUpgradeConsent, error) {
 	if err := ctx.Err(); err != nil {
 		return upgradeUnanswered, err
 	}
@@ -578,16 +611,44 @@ func confirmSpaceUpgrade(ctx context.Context, input *bufio.Reader, out io.Writer
 		Format: format, Color: color, Verbosity: prettylog.Normal,
 	}))
 	log := review.Slog()
-	if reason := upgradeDriftReason(r.drift, boxstate.ReasonHelperRecreate); reason != "" {
-		log.LogAttrs(ctx, prettylog.LevelNotice, reason, prettylog.Actor(logging.Host))
-	}
-	for _, line := range spaceUpgradeEffects(r) {
+	notice := func(line string) {
 		log.LogAttrs(ctx, prettylog.LevelNotice, line, prettylog.Actor(logging.Host))
+	}
+	answers := "y/N"
+	if len(offer) > 1 {
+		answers = "y/N/all"
+		notice("Boxes to recreate in " + space)
+		var privileged []string
+		for _, row := range offer {
+			notice(fmt.Sprintf("  %s — %s", row.box.Name, row.reason))
+			for _, line := range spaceUpgradeSpecificEffects(row) {
+				notice("    " + line)
+			}
+			if row.box.Config.Privileged {
+				privileged = append(privileged, row.box.Name)
+			}
+		}
+		notice(recreationEffects)
+		instruction := fmt.Sprintf("Type all to recreate all %d listed boxes", len(offer))
+		if len(privileged) > 0 {
+			instruction += ". Privileged launches: " + strings.Join(privileged, ", ")
+		}
+		notice(instruction + ".")
+	} else {
+		if reason := upgradeDriftReason(r.drift, boxstate.ReasonHelperRecreate); reason != "" {
+			notice(reason)
+		}
+		for _, line := range spaceUpgradeEffects(r) {
+			notice(line)
+		}
 	}
 	if err := review.Close(); err != nil {
 		return upgradeUnanswered, err
 	}
-	if _, err := fmt.Fprintf(out, "%s box %s? [y/N]: ", r.action, r.box.Name); err != nil {
+	if _, err := fmt.Fprintf(out, "%s box %s? [%s]: ", r.action, r.box.Name, answers); err != nil {
+		return upgradeUnanswered, err
+	}
+	if err := ctx.Err(); err != nil {
 		return upgradeUnanswered, err
 	}
 	line, err := input.ReadString('\n')
@@ -602,9 +663,12 @@ func confirmSpaceUpgrade(ctx context.Context, input *bufio.Reader, out io.Writer
 		return upgradeAccepted, ctx.Err()
 	case "", "n", "no":
 		return upgradeDeclined, ctx.Err()
-	default:
-		return upgradeUnanswered, ctx.Err()
+	case "all":
+		if len(offer) > 1 {
+			return upgradeAcceptedAll, ctx.Err()
+		}
 	}
+	return upgradeUnanswered, ctx.Err()
 }
 
 func spaceUpgradeFailure(remaining []spaceUpgradeDecision, err error, completed int) error {

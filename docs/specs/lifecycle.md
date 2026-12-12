@@ -168,8 +168,11 @@ build's default, or Lima container-stack pins other than this build's. It
 reports other Lima template differences as not detectable. It combines the
 controller update and holder-bound restarts with a full box drift plan, including
 earlier-build OpenShell helpers and changes to a box’s selected helper family. A verified Go installation with the selector omitted gets the Rust-default replacement offer.
-Before box changes, named default-No
-questions cover each replacement and each running policy restart. A replacement
+Before box changes, the first recreation prompt offers `all` when two or more
+boxes need replacement. It shows the target list and effects, including each
+privileged launch. `all` approves that list for this run. A yes approves the
+named box. VM, chat data and policy restart decisions have their own prompts.
+A replacement
 drops container-only state, keeping the workdir, account state and separate
 cache. On a qualified Firecracker VM, an existing box-backed chat moves to the
 VM service before box planning and keeps its room and credentials. A retry of

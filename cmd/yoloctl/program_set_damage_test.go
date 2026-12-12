@@ -250,7 +250,7 @@ func TestSpaceUpgradeRowOnADamagedCopy(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := upgradeTestBox("box", tc.runtime, tc.build)
-			d := upgradeTestDrift(b, tc.drift)
+			d := upgradeTestDrift(t, b, tc.drift)
 			d.Reasons = []boxstate.Reason{{Code: tc.reason, Message: "old"}}
 			healthy := classifySpaceUpgradeBox("test", b, d, managedchat.Status{}, nil)
 			d.Reasons = append(d.Reasons, damage)

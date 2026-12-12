@@ -148,6 +148,7 @@ func TestSpaceUpgradeVMRecreateConsent(t *testing.T) {
 		{name: "no", interactive: true, answer: "no\n", declined: true},
 		{name: "EOF", interactive: true, answer: "", unsolved: true},
 		{name: "other answer", interactive: true, answer: "maybe\n", unsolved: true},
+		{name: "box all is unavailable for VM and chat consent", interactive: true, answer: "all\n", unsolved: true},
 		{name: "no terminal", answer: "y\n", unsolved: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -252,7 +253,7 @@ func TestSpaceUpgradeVMResultExitStatus(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			box := upgradeTestBox("idle", boxstate.RuntimeStopped, "")
-			drift := upgradeTestDrift(box, boxstate.DriftInSync)
+			drift := upgradeTestDrift(t, box, boxstate.DriftInSync)
 			var logs bytes.Buffer
 			t.Cleanup(bindCLITestLogger(t, &logs))
 			ops := spaceUpgradeOps{
