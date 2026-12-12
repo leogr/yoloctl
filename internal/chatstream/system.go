@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -19,6 +20,10 @@ const SystemFeature = "system-messages"
 // SystemLocalFeature is the AIRC feature that reports each SYSTEM record's
 // origin: `local` when the room server's private control socket posted it.
 const SystemLocalFeature = "system-local"
+
+// systemSingleDeliveryFeature advertises support for one live SYSTEM event
+// with a list of destinations. The ready frame records actual negotiation.
+const systemSingleDeliveryFeature = "system-single-delivery"
 
 // ActivitySource is the source name yoloctl's controller posts its activity
 // records under through the room server's private socket, and ActivityKind
@@ -165,30 +170,63 @@ func systemObject(data []byte) bool {
 	return true
 }
 
-// systemRecord shows one typed SYSTEM record of this channel, live or in a
-// history page, as a room message gets: a page's record is replay and
-// counts toward the page, and one in a page this stream lost is dropped.
+// decodeSystemRecord validates the whole envelope and route before any
+// destination receives a message.
+func decodeSystemRecord(r record, h Header, routed bool) (Message, []string, error) {
+	m, err := systemMessage(r, h)
+	if err != nil {
+		return Message{}, nil, err
+	}
+	if !routed && len(r.Channels) == 0 {
+		return m, []string{m.Channel}, nil
+	}
+	bad := errors.New("AIRC sent a SYSTEM record with invalid channel routing")
+	var names []string
+	if json.Unmarshal(r.Channels, &names) != nil || len(names) == 0 || names[0] != m.Channel {
+		return Message{}, nil, bad
+	}
+	if (!routed || r.Batch != "") && len(names) != 1 {
+		return Message{}, nil, bad
+	}
+	for i := 1; i < len(names); i++ {
+		if names[i] <= names[i-1] || managedchat.ValidateChannelName(names[i]) != nil {
+			return Message{}, nil, bad
+		}
+	}
+	return m, names, nil
+}
+
 func (d *driver) systemRecord(r record) error {
-	m, err := systemMessage(r, d.header)
+	m, names, err := decodeSystemRecord(r, d.header, d.systemChannels)
 	if err != nil {
 		return err
 	}
-	if m.Channel != d.header.Channel {
+	if !slices.Contains(names, d.header.Channel) {
+		if r.Batch != "" && d.batches[r.Batch] != nil {
+			return errors.New("history child escaped its channel/batch")
+		}
 		return nil
 	}
-	batch := d.batches[r.Batch]
-	if d.historyLost && r.Batch != "" && batch == nil {
-		return nil
+	d.emitSystemMessage(m, r.Batch)
+	return nil
+}
+
+// emitSystemMessage applies the channel's history bookkeeping to a decoded
+// message. A projection never decodes or expands its wire route again.
+func (d *driver) emitSystemMessage(m Message, batchID string) {
+	batch := d.batches[batchID]
+	if d.historyLost && batchID != "" && batch == nil {
+		return
 	}
 	if batch != nil && (batch.discard || batch.older && batch.gapped) {
-		return nil
+		return
 	}
+	m.Channel = d.header.Channel
 	m.Replay, m.Older = batch != nil, batch != nil && batch.older
 	if batch != nil {
 		batch.messages++
 	}
-	d.emit(Event{Kind: "message", Message: m, historyBatch: r.Batch})
-	return nil
+	d.emit(Event{Kind: "message", Message: m, historyBatch: batchID})
 }
 
 // systemRecord routes one typed SYSTEM record to its channel, with the
@@ -205,12 +243,21 @@ func (d *channelDriver) systemRecord(r record) error {
 			return errors.New("history child escaped its channel/batch")
 		}
 	}
-	if channel == nil {
-		return nil
-	}
-	if err := channel.adapter.record(r); err != nil {
+	m, names, err := decodeSystemRecord(r, d.wire.header, d.wire.systemChannels)
+	if err != nil {
 		return err
 	}
+	if r.Batch == "" {
+		// The AIRC client verifies JOINs. Local membership can be unknown
+		// after a gap, so deliver to each known adapter as for scalar events.
+		for _, name := range names {
+			if destination := d.channels[name]; destination != nil {
+				destination.adapter.emitSystemMessage(m, "")
+			}
+		}
+		return nil
+	}
+	channel.adapter.emitSystemMessage(m, r.Batch)
 	if batch := channel.adapter.batches[r.Batch]; batch != nil && !batch.discard && d.history != nil && d.history.batch == r.Batch {
 		if uint64(batch.messages) > d.history.wireRequest().Limit {
 			return errors.New("AIRC history exceeded its requested page bound")

@@ -197,6 +197,10 @@ func (f *realChannelFixture) stream(header Header, client *exec.Cmd) *channelStr
 }
 
 func (f *realChannelFixture) streamWithPreference(header Header, client *exec.Cmd, preference func(Header) ([]string, error)) *channelStream {
+	return f.streamWithOutput(header, client, preference, nil)
+}
+
+func (f *realChannelFixture) streamWithOutput(header Header, client *exec.Cmd, preference func(Header) ([]string, error), output io.Writer) *channelStream {
 	stdin, err := client.StdinPipe()
 	if err != nil {
 		f.t.Fatal(err)
@@ -214,7 +218,11 @@ func (f *realChannelFixture) streamWithPreference(header Header, client *exec.Cm
 	go func() {
 		defer close(exited)
 		_, _ = responseWriter.Write(append(headerLine, '\n'))
-		_, err := io.Copy(responseWriter, stdout)
+		var from io.Reader = stdout
+		if output != nil {
+			from = io.TeeReader(stdout, output)
+		}
+		_, err := io.Copy(responseWriter, from)
 		_ = responseWriter.CloseWithError(err)
 		_ = client.Wait() // only after its stdout reads, as exec.Cmd requires
 	}()

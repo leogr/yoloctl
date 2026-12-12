@@ -436,10 +436,12 @@ func serveController(ctx context.Context) (result error) {
 	if err != nil {
 		return err
 	}
+	systemPoster := &chatSystemPoster{space: c.Space, log: logging.L()}
 	server := &controller.Server{
 		Hello:      controller.Hello{Protocol: controller.ProtocolVersion, Bundle: c.Bundle, Space: c.Space, Generation: c.Generation},
 		Operations: controllerOperations, Execute: controller.RunWorker,
 		StorageWarning: diskReserveWarning,
+		PostChatSystem: systemPoster.post,
 		Receipts:       controller.Receipts{Dir: filepath.Join(meta, "receipts")},
 		Maintenance:    func() error { return safepath.WriteFile(meta, "maintenance", []byte(c.Generation), 0o600) },
 		ResumeAdmission: func() error {

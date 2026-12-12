@@ -116,7 +116,20 @@ func ids(messages []Message) string {
 
 func TestExportPagesToTheEmptyPageAndIgnoresLiveMessages(t *testing.T) {
 	s := newFakeExportStream(append(startup("s5", "s6"), Event{Kind: "message", Channel: "#space", Message: Message{Channel: "#space", ID: "live", Text: "live"}})...)
-	s.onPage = pages("#space", []string{"s3", "s4"}, []string{"s1", "s2"}, nil)
+	history := pages("#space", []string{"s3", "s4"}, []string{"s1", "s2"}, nil)
+	s.onPage = func(r HistoryRequest) []Event {
+		events := history(r)
+		if r.Before == "s5" {
+			// A page containing only SYSTEM records still provides the
+			// anchor for the next page. Export filters these after paging.
+			for i := range events {
+				if events[i].Kind == "message" {
+					events[i].Message.System = &SystemRecord{}
+				}
+			}
+		}
+		return events
+	}
 	s.onAct = joins(nil)
 	results, err := s.run(t, "#space")
 	if err != nil || results[0].Err != nil || results[0].Joined {
@@ -124,6 +137,9 @@ func TestExportPagesToTheEmptyPageAndIgnoresLiveMessages(t *testing.T) {
 	}
 	if got := ids(results[0].Messages); got != "s1,s2,s3,s4,s5,s6" {
 		t.Fatalf("order %s", got)
+	}
+	if results[0].Messages[2].System == nil || results[0].Messages[3].System == nil {
+		t.Fatal("SYSTEM-only page did not reach export")
 	}
 }
 

@@ -351,7 +351,9 @@ view's trust check, draw as one dim line each, a failed one with an `Activity`
 chip whose audit command is one click for the displayed space, and an
 `Activity` chip beside For me shows only them; any other SYSTEM record is a
 plain dim row, and neither kind counts as unread or enters For me or Your
-call. Nothing sends such records yet [86](#source-86) [87](#source-87). A selected message's Thread action or `/thread` instead shows
+call. A routed SYSTEM event appears once in each affected tab, with the same
+message ID for live delivery and history in each tab [86](#source-86)
+[87](#source-87). A selected message's Thread action or `/thread` shows
 its whole loaded reply tree from the top-most loaded ancestor, replacing and
 replaced by those filters, and says when the thread may start above the loaded
 history without fetching it [29](#source-29). Its transport and

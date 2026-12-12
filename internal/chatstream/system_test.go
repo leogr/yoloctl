@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/leogr/yoloctl/internal/managedchat"
 )
 
 // systemFrame is a typed AIRC `system` event as the JSONL v2 client writes
@@ -147,9 +149,6 @@ func TestSystemRecordsInTheChannelDriver(t *testing.T) {
 		t.Fatal("a record without the opt-in was accepted")
 	}
 	d.wire.systemMessages = true
-	for _, channel := range d.channels {
-		channel.adapter.systemMessages = true
-	}
 	if err := d.record(systemFrame(t, map[string]any{"channel": "#build", "msgid": "live"})); err != nil {
 		t.Fatal(err)
 	}
@@ -190,6 +189,126 @@ func TestSystemRecordsInTheChannelDriver(t *testing.T) {
 	}
 }
 
+func TestSystemRecordRouting(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		routed   bool
+		batch    string
+		channels any
+		want     []string
+	}{
+		{name: "legacy scalar", want: []string{"#build"}},
+		{name: "legacy singleton", channels: []string{"#build"}, want: []string{"#build"}},
+		{name: "legacy rejects multiple", channels: []string{"#build", "#space"}},
+		{name: "routed requires list", routed: true},
+		{name: "null", routed: true, channels: json.RawMessage("null")},
+		{name: "scalar", routed: true, channels: "#build"},
+		{name: "empty", routed: true, channels: []string{}},
+		{name: "duplicate", routed: true, channels: []string{"#build", "#build"}},
+		{name: "unsorted", routed: true, channels: []string{"#build", "#space", "#elsewhere"}},
+		{name: "invalid final element", routed: true, channels: []string{"#build", "#space", "bad"}},
+		{name: "mismatched first", routed: true, channels: []string{"#space"}},
+		{name: "routed live", routed: true, channels: []string{"#build", "#space"}, want: []string{"#build", "#space"}},
+		{name: "routed replay", routed: true, batch: "h", channels: []string{"#build"}, want: []string{"#build"}},
+		{name: "routed replay requires list", routed: true, batch: "h"},
+		{name: "replay rejects multiple", routed: true, batch: "h", channels: []string{"#build", "#space"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, events, _ := channelDriverFixture(t)
+			d.wire.systemMessages, d.wire.systemChannels = true, tc.routed
+			d.batchOwner["h"] = "#build"
+			batch := &historyBatch{older: true}
+			d.channels["#build"].adapter.batches["h"] = batch
+			r := systemFrame(t, map[string]any{"channel": "#build", "channels": tc.channels, "batch": tc.batch})
+			err := d.record(r)
+			if (err != nil) != (tc.want == nil) {
+				t.Fatalf("route error %v, want channels %v", err, tc.want)
+			}
+			var got []string
+			for _, e := range *events {
+				if e.Kind != "message" || e.Message.Channel != e.Channel || e.Message.ID != "sys-1" ||
+					e.Message.Replay != (tc.batch != "") || e.Message.Older != e.Message.Replay {
+					t.Fatalf("unexpected projection %+v", e)
+				}
+				got = append(got, e.Channel)
+			}
+			if !slices.Equal(got, tc.want) || (batch.messages == 1) != (tc.batch != "" && tc.want != nil) {
+				t.Fatalf("channels %v, want %v, history count %d", got, tc.want, batch.messages)
+			}
+		})
+	}
+}
+
+func TestSystemRouteSkipsUnknownFirstNameAndSurvivesCatalogRefresh(t *testing.T) {
+	d, events, _ := channelDriverFixture(t)
+	d.wire.systemMessages, d.wire.systemChannels = true, true
+	d.wire.header.SystemLocal = true
+	next := normalizedHeader(d.catalog)
+	next.Generation++
+	next.Channels = append(next.Channels, managedchat.Channel{
+		ID: managedchat.NewID(), Name: "#tools", Members: slices.Clone(next.Channels[0].Members),
+	})
+	if err := d.refreshCatalog(Catalog{Header: next}); err != nil {
+		t.Fatal(err)
+	}
+	r := systemFrame(t, map[string]any{"channel": "#absent", "channels": []string{"#absent", "#space", "#tools"}})
+	if err := d.record(r); err != nil {
+		t.Fatal(err)
+	}
+	var messages []string
+	for _, e := range *events {
+		if e.Kind == "message" {
+			if e.Message.System.Origin != "local" {
+				t.Fatalf("lost live SystemLocal after refresh: %+v", e.Message.System)
+			}
+			messages = append(messages, e.Channel)
+		}
+	}
+	if !slices.Equal(messages, []string{"#space", "#tools"}) || d.channels["#absent"] != nil {
+		t.Fatalf("projection channels %q, adapters %+v", messages, d.channels)
+	}
+
+	var single []Event
+	one := &driver{header: testHeader(t), systemChannels: true, emit: func(e Event) { single = append(single, e) }}
+	if err := one.record(r); err == nil {
+		t.Fatal("routing alone enabled SYSTEM records")
+	}
+	one.systemMessages = true
+	if err := one.record(r); err != nil || len(single) != 1 || single[0].Message.Channel != "#space" {
+		t.Fatalf("single channel projection %+v, error %v", single, err)
+	}
+}
+
+func TestSystemRouteSurvivesEventBufferGap(t *testing.T) {
+	d, events, _ := channelDriverFixture(t)
+	d.wire.systemMessages, d.wire.systemChannels = true, true
+	d.wire.cursor = 8
+	d.wire.exchangeFn = func(request Request) (envelope, error) {
+		if request.Op != "read" || request.After != 8 {
+			t.Fatalf("read request %+v", request)
+		}
+		return envelope{OK: true, Result: json.RawMessage(`{
+			"epoch":"epoch-one","gap":true,"next":12,"latest":14,"events":[{
+				"cursor":12,"event":"system","version":1,"kind":"test.status","severity":"info",
+				"text":"service ready","channel":"#build","channels":["#build","#space"],
+				"publisher":"yoloctl","origin":"local","msgid":"after-gap","time":"2026-12-12T10:00:00Z"
+			}]}`)}, nil
+	}
+	if err := d.readOne(); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range *events {
+		if e.Kind == "message" && e.Message.ID == "after-gap" {
+			got = append(got, e.Channel)
+		}
+	}
+	if !slices.Equal(got, []string{"#build", "#space"}) || d.wire.cursor != 12 || d.latest != 14 ||
+		d.channels["#build"].membership != "unknown" || d.channels["#space"].membership != "unknown" {
+		t.Fatalf("projections %q, cursor %d, latest %d, channels %+v", got, d.wire.cursor, d.latest, d.channels)
+	}
+}
+
 // The launcher adds the client's opt-in only when asked, and refuses any
 // other opt-in argument.
 func TestClientLauncherAddsTheSystemOptInOnlyWhenAsked(t *testing.T) {
@@ -207,22 +326,26 @@ func TestClientLauncherAddsTheSystemOptInOnlyWhenAsked(t *testing.T) {
 		out, err := exec.Command(argv[0], argv[1:]...).Output()
 		return strings.Fields(string(out)), err
 	}
-	plain := ClientArgv(program, fake, published, "leogr", false, false)
-	system := ClientArgv(program, fake, published, "leogr", false, true)
-	if len(system) != len(plain)+1 || system[len(plain)] != SystemFeature || !slices.Equal(system[:len(plain)], plain) {
-		t.Fatalf("%q %q", plain, system)
-	}
-	got, err := launch(plain)
-	if err != nil || slices.Contains(got, "--system-messages") || got[len(got)-1] != "2" {
-		t.Fatalf("%q %v", got, err)
-	}
-	got, err = launch(system)
-	if err != nil || got[len(got)-1] != "--system-messages" || got[len(got)-3] != "--jsonl" {
-		t.Fatalf("%q %v", got, err)
-	}
-	other := slices.Clone(system)
-	other[len(plain)] = "--unconfined"
-	if got, err := launch(other); err == nil {
-		t.Fatalf("another opt-in started the client: %q", got)
+	for _, takeOver := range []bool{false, true} {
+		plain := ClientArgv(program, fake, published, "leogr", takeOver, false)
+		system := ClientArgv(program, fake, published, "leogr", takeOver, true)
+		if !slices.Equal(system, append(slices.Clone(plain), SystemFeature)) {
+			t.Fatalf("%q %q", plain, system)
+		}
+		got, err := launch(plain)
+		if err != nil || slices.Contains(got, "--system-messages") || got[len(got)-1] != "2" {
+			t.Fatalf("%q %v", got, err)
+		}
+		want := append(got[2:], "--system-messages")
+		got, err = launch(system)
+		if err != nil || len(got) < 2 || got[0] != "--config" ||
+			!strings.HasPrefix(got[1], "/proc/self/fd/") || !slices.Equal(got[2:], want) {
+			t.Fatalf("%q, want %q: %v", got, want, err)
+		}
+		other := slices.Clone(system)
+		other[len(plain)] = "system-channels"
+		if got, err := launch(other); err == nil {
+			t.Fatalf("another opt-in started the client: %q", got)
+		}
 	}
 }

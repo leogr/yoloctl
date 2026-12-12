@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/chatpublish"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/modelcatalog"
@@ -85,6 +86,9 @@ type Server struct {
 	Hello      Hello
 	Operations map[string]Operation
 	Execute    Handler
+	// PostChatSystem is send-only. Controller background producers call it
+	// outside the operation path and its locks.
+	PostChatSystem func(context.Context, chatpublish.SystemPost)
 	// StorageWarning is an optional statfs-only observation for an admin ping.
 	StorageWarning func() string
 	// CheckPrincipal validates the endpoint's runtime grant/incarnation at admission.

@@ -433,6 +433,8 @@ func TestChatStreamOptsInToSystemRecordsByTheClientProbe(t *testing.T) {
 		{"v0.2.0", "", false, false},
 		{"v0.3.0", `,"system-messages"`, true, false},
 		{"local api", `,"system-messages","system-local"`, true, true},
+		{"routed delivery", `,"system-messages","system-local","system-single-delivery"`, true, true},
+		{"routing without typed records", `,"system-single-delivery","system-local"`, false, false},
 		{"origin without records", `,"system-local"`, false, false},
 	} {
 		probe := `{"protocol":1,"features":[` + base + tc.extra + `]}`

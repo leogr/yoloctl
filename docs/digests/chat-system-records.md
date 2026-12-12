@@ -1,6 +1,7 @@
 # Chat SYSTEM records
 
 Verification: `dd108cb94f3e1b02c179cc1cde1d66cddd6395ab` and accompanying changes. Launcher re-read at `4e694ee3` and accompanying changes. Preserving `system_local` during refresh checked at `d8e881d3ea922bd54b940db5654ea34319823582` and accompanying changes. Updated source anchors checked at `eb2f9469` and accompanying changes.
+Channel routing and the local sender checked at `ed763248` and accompanying changes against AIRC `656bab58`.
 
 [FACT] The human stream reads AIRC's typed SYSTEM records only when the
 confined client's feature probe lists `system-messages`: then the fixed
@@ -39,11 +40,20 @@ nested containers. With `system_local`, `origin` is required and is `local` or
 own. Anything else ends the stream as a frame error. [5](#source-5)
 [6](#source-6)
 
-[FACT] A record takes a room message's path in both drivers: a live record,
-or one in a history page that is replay, counts toward that page and must stay
-in the page's channel and bound; one for a channel the stream does not hold is
-dropped. It becomes a message with no sender (`Message.System`); the chat
-view drops a message ID it already shows. [5](#source-5) [6](#source-6)
+[FACT] The same opt-in negotiates routing when supported by the client and
+server. With `ready.system_channels` true, the entire ordered, nonempty
+`channels` array is checked before any row is emitted. Each name is canonical,
+the names strictly increase and the first equals `channel`. Replay requires
+a singleton in the page's channel and counts toward its bound. Without
+routing, the reader accepts the scalar channel with an absent array or
+matching singleton. [5](#source-5) [6](#source-6) [16](#source-16)
+
+[FACT] A live event advances the wire cursor once and yields one row per
+known destination. Local membership can be unknown after an event gap.
+AIRC verifies joined destinations and the reader skips unknown channel names
+independently. The single-channel reader takes its name anywhere in the
+route. The view deduplicates replay by message ID within each tab.
+[6](#source-6) [16](#source-16) [17](#source-17) [19](#source-19)
 
 [FACT] The chat view's trust check makes a record an Activity line only when
 its origin is `local`, its publisher `yoloctl`, its kind `yoloctl.activity`,
@@ -60,25 +70,38 @@ records after paging, so a page that holds only records does not end the read
 early. [8](#source-8)
 
 [FACT] The pinned AIRC v0.4.0-rc.3 lists both `system-messages` and
-`system-local`; v0.3.0 lists only the first, and v0.2.0 neither.
-[10](#source-10) Nothing in yoloctl posts SYSTEM records yet. Opt-in
-real-AIRC tests (`YOLOCTL_TEST_AIRC_BIN_DIR`) cover, with a client that lists
-`system-messages`, a granted account's record live and on a fresh
-connection's first page; an opted-in client chatting normally with an older
-server; and, with a client that lists `system-local`, a control-socket post
-reaching the view with origin `local`. [9](#source-9)
+`system-local` and delivers separate records with distinct IDs. A routed
+server gives a legacy client only the first visible channel live. History
+remains available in each affected channel. Real AIRC fixtures cover granted
+account records, local posts, live routing, and cold pages. [9](#source-9)
+[10](#source-10) [16](#source-16) [18](#source-18)
+
+[FACT] The controller callback sends one version-1 `system_publish` as
+`yoloctl` through the private control socket. AIRC selects all active
+channels or the union of active channels for the configured accounts, including
+offline accounts. A success names committed channel records, whose IDs may be
+shared or distinct. A coded refusal or uncertain acknowledgment ends the
+attempt without resend. The callback has no operation-event producers yet.
+[13](#source-13) [14](#source-14) [15](#source-15)
 
 ## Sources
 
 1. <a id="source-1"></a> [Controller stream](../../cmd/yoloctl/chat_stream.go#L62-L63) — `system` from the probe, which `managedChatConnection.clientArgv` passes to `chatstream.ClientArgv` (connection.go L37–L47), and `header.SystemLocal` at L80 (`managedChatFeature` L124); `SystemLocal` in protocol.go `Header`.
-2. <a id="source-2"></a> [Launcher](../../helpers/chat-client-launch/src/main.rs#L212-L258) — `main`: the optional `system-messages` argument, and `exec_client`; `TestClientLauncherAddsTheSystemOptInOnlyWhenAsked` in system_test.go L195, against the `chat-client-launch` build; `TestChatStreamOptsInToSystemRecordsByTheClientProbe` in cmd/yoloctl/chat_stream_test.go.
+2. <a id="source-2"></a> [Launcher](../../helpers/chat-client-launch/src/main.rs#L212-L258) — `main`: the optional `system-messages` argument, and `exec_client`; `TestClientLauncherAddsTheSystemOptInOnlyWhenAsked` in system_test.go L314, against the `chat-client-launch` build; `TestChatStreamOptsInToSystemRecordsByTheClientProbe` in cmd/yoloctl/chat_stream_test.go.
 3. <a id="source-3"></a> [Guest arguments](../../internal/vmguest/chat_client_linux.go#L183-L189) — `chatStreamArgv`, used by `chatClientArgv` L164; the field in vmwire/chat_client.go L37–L41 and `Validate` L73; `TestChatClientStreamOptsInOnlyWhenAsked` in chat_client_linux_amd64_test.go L189; the Lima launch check `verifyLimaChatProfile(true)` and `checkLimaChatPin` in chat_lima_profile_linux.go L74 and L129–L134.
 4. <a id="source-4"></a> [Service translation](../../cmd/yoloctl/chat_service_connection.go#L95-L144) — `chatServiceClientOperation` maps the sixth argument to the field; `runChatServiceClient` keeps it only on the guest's answer; `TestChatServiceStreamOptInFollowsTheGuest` and `TestChatServiceTranslatesBothStreamForms` in chat_activity_test.go L99 and L147.
-5. <a id="source-5"></a> [Drivers](../../internal/chatstream/client.go#L801-L803) — `driver.record`; ready `SystemMessages` (L114–L115, L228); channel_events.go `record` L192; channels_client.go L129 and `addChannel` L203.
-6. <a id="source-6"></a> [Record checks](../../internal/chatstream/system.go#L42-L220) — `SystemRecord`, `systemMessage`, the shape helpers and both `systemRecord` methods; system_test.go `TestSystemRecordDecodeFollowsTheAIRCEnvelope` (L40), `TestSystemOriginIsReadOnlyWithTheHeaderFlag`, `TestSystemRecordsInTheSingleChannelDriver`, `TestSystemRecordsInTheChannelDriver`.
+5. <a id="source-5"></a> [Drivers](../../internal/chatstream/client.go#L805-L807) — `driver.record`; ready flags (L117–L120, L234–L235); channel_events.go `record` L192; channels_client.go L129–L130 and `addChannel` L209.
+6. <a id="source-6"></a> [Record checks and routing](../../internal/chatstream/system.go#L57) — `systemMessage`, `decodeSystemRecord`, `emitSystemMessage` and both `systemRecord` methods.
 7. <a id="source-7"></a> [Trust check](../../cmd/yoloctl/chat_activity.go#L12-L91) — `chatActivity`, `chatActivityMethod`, `chatSystemSeverity`; chat_view.go `chatViewMessage` L1363–L1367; `ActivitySource`/`ActivityKind` in system.go L32–L37; tests in chat_activity_test.go L35 and L76.
 8. <a id="source-8"></a> [Export filter](../../cmd/yoloctl/chat_export.go#L308-L311) — `chatExportMessages`, used by `writeChatExport` and `writeChatExportZIP` in chat_export_zip.go. `TestChatExportLeavesSystemRecordsOut` in chat_activity_test.go L171 and `TestChatExportZIPVerifiesChannelAndFetchesOnlySelectedFiles` in chat_export_zip_test.go.
-9. <a id="source-9"></a> [Real AIRC](../../internal/chatstream/airc_system_integration_test.go#L16-L65) — `pairLists` (a test of what the server sends needs both programs to list the feature), `grantSystemPublisher`, `systemPublisher`; `TestRealAIRCSystemRecordsLiveAndOnAColdPage` (L71), `TestRealAIRCLocalSystemRecordsCarryTheirOrigin` (L117), `TestRealAIRCOptedInClientKeepsOrdinaryChat` (L160), `TestRealAIRCUnoptedStreamNeverReceivesSystemRecords` (L192).
+9. <a id="source-9"></a> [Real AIRC fixtures](../../internal/chatstream/airc_system_integration_test.go#L82-L354) — `TestRealAIRCSystemRecordsLiveAndOnAColdPage`, `TestRealAIRCLocalSystemRecordsCarryTheirOrigin`, `TestRealAIRCRoutedSystemFollowsConfirmedMembership`.
 10. <a id="source-10"></a> [AIRC features](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/src/lib.rs#L16-L49) — `FEATURES` at the pinned source (internal/aircrelease/manifest.json); v0.3.0 has no `system-local` (`79e72428`), and `TestChatStreamOptsInToSystemRecordsByTheClientProbe` covers each probe.
 11. <a id="source-11"></a> [Capability query](../../internal/vmservice/chat.go#L118-L157) — `ChatClientSystemMessages`; an older init's refusals in service.go `unitRequestError` L227–L247; the init's answer in vmguest/units_linux.go L495–L505; `TestChatClientSystemMessagesAsksOnlyTheImagesInit` in chat_client_capability_test.go; on Lima `RunChatClient` runs vmwire `GuestBinary` (chat.go L177), the file the controller service runs (internal/controller/service.go L12).
 12. <a id="source-12"></a> [Catalog refresh](../../internal/chatstream/channel_catalog.go#L135-L139) — restores live connection capabilities before replacing the catalog and wire header.
+13. <a id="source-13"></a> [SYSTEM wire exchange](../../internal/chatpublish/publish.go#L18-L142) — `SystemPost`, `SystemPublish` and reply classification.
+14. <a id="source-14"></a> [AIRC publish contract](https://github.com/leogr/airc/blob/656bab58ef04f70bc45e66521c7674257b1433d0/docs/operations.md#L151-L179) — audiences, records and acknowledgment.
+15. <a id="source-15"></a> [Controller callback](../../cmd/yoloctl/controller_internal.go#L439-L449) — `serveController` wires `PostChatSystem` for background producers.
+16. <a id="source-16"></a> [AIRC JSONL routing](https://github.com/leogr/airc/blob/656bab58ef04f70bc45e66521c7674257b1433d0/docs/agent-api.md#L775-L787).
+17. <a id="source-17"></a> [Page cursor and gap](../../internal/chatstream/channels_client.go#L253-L289) — `readOne`.
+18. <a id="source-18"></a> [Legacy live delivery](https://github.com/leogr/airc/blob/656bab58ef04f70bc45e66521c7674257b1433d0/src/server/core/system.rs#L277-L337).
+19. <a id="source-19"></a> [Per-tab row deduplication](../../internal/chatui/model.go#L2424-L2454) — `incoming`.

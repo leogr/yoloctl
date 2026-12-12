@@ -399,6 +399,11 @@ account identities. Unknown nicknames are omitted; channel operators are not
 reported as IRC server operators.
 
 AIRC is a standalone project; yoloctl supplies optional packaging and confinement.
+When both AIRC programs negotiate SYSTEM channel routing, one live SYSTEM event
+appears in each affected chat tab you have joined. Each tab keeps one row when
+its history includes the same message ID. The current rc.3 pin sends separate
+records with distinct IDs. See [Chat SYSTEM records](digests/chat-system-records.md).
+
 The selected v0.4.0-rc.3 server upgrades the room database to schema 8 and
 records the account's departure boundary for catch-up. Back up the room
 database and configuration consistently before starting it on the room for

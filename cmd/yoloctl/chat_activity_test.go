@@ -106,12 +106,14 @@ func TestChatServiceStreamOptInFollowsTheGuest(t *testing.T) {
 	for _, test := range []struct {
 		name       string
 		system     bool
+		takeOver   bool
 		answer     bool
 		queryErr   error
 		asked, ran bool
 		want       bool
 	}{
 		{name: "accepted", system: true, answer: true, asked: true, ran: true, want: true},
+		{name: "take over", system: true, takeOver: true, answer: true, asked: true, ran: true, want: true},
 		{name: "older init", system: true, asked: true, ran: true},
 		{name: "failed query", system: true, queryErr: errors.New("connection reset"), asked: true},
 		{name: "not opted in", ran: true},
@@ -127,12 +129,12 @@ func TestChatServiceStreamOptInFollowsTheGuest(t *testing.T) {
 			}
 			runChatClientFn = func(_ context.Context, _ *container.Client, req vmwire.ChatClientRequest, _ *os.File, _, _ io.Writer) error {
 				ran = true
-				if req.Operation != vmwire.ChatClientStream || req.SystemMessages != test.want || req.LaunchID != c.service.LaunchID || req.Nick != "person" {
+				if req.Operation != vmwire.ChatClientStream || req.SystemMessages != test.want || req.LaunchID != c.service.LaunchID || req.Nick != "person" || req.TakeOver != test.takeOver {
 					t.Fatalf("%+v", req)
 				}
 				return nil
 			}
-			err := c.runChatServiceClient(t.Context(), chatstream.ClientArgv(browserbridge.ChatClientLaunchCommand, client, config, "person", false, test.system), nil, io.Discard, io.Discard)
+			err := c.runChatServiceClient(t.Context(), chatstream.ClientArgv(browserbridge.ChatClientLaunchCommand, client, config, "person", test.takeOver, test.system), nil, io.Discard, io.Discard)
 			if asked != test.asked || ran != test.ran || (err != nil) != (test.queryErr != nil) {
 				t.Fatalf("asked %v ran %v err %v", asked, ran, err)
 			}

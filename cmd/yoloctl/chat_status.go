@@ -14,7 +14,7 @@ import (
 	"github.com/leogr/yoloctl/internal/vmservice"
 )
 
-// statusServerControlFn is managedServerControl, a seam for status tests.
+// Read-only control lookups use the same verified constructors as mutations.
 var statusServerControlFn = managedServerControl
 var statusServiceControlFn = chatServiceControl
 var statusInspectFn = (*container.Client).Inspect

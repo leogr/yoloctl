@@ -7,8 +7,8 @@ an outcome, a one-line sentence and an operation ID. Only the chat view's
 trust check sets it, for a SYSTEM record that the room server took from its
 private socket under yoloctl's source name and kind, with valid data
 ([SYSTEM records](chat-system-records.md)). Any other SYSTEM record sets
-`System` instead: a plain row with its severity. Nothing posts such records
-yet. [1](#source-1) [5](#source-5) [6](#source-6)
+`System` instead, a plain row with its severity. The controller's send-only
+callback has no Activity producer yet. [1](#source-1) [5](#source-5) [6](#source-6)
 
 [FACT] Such a message is drawn as one event row at the message text's column,
 with no header, sender, glyph or "System": the audit view's mark in its

@@ -11,8 +11,6 @@ import (
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
-// A SYSTEM record that is not an Activity line is one dim event row: its
-// severity's mark, its text and the time; no sender, no chip, no link.
 func TestPlainSystemRowsAreOneDimEventRowEach(t *testing.T) {
 	m, asked, _ := activityRoom(t, 120)
 	before := len(*asked)
@@ -151,3 +149,29 @@ func TestEventRowsAreNeverActionTargets(t *testing.T) {
 		t.Errorf("an event-only channel gave a target: reply %q, links %v", only.replyTo, links)
 	}
 }
+
+func TestSystemRecordDeduplicationIsPerTabAndByID(t *testing.T) {
+	m, _, _ := channelModel(t)
+	for _, channel := range []string{"#build", "#space"} {
+		message := Message{ID: "shared", Channel: channel, Text: "Build complete", System: &SystemLine{Severity: SystemInfo}}
+		m.Update(IncomingMsg{Message: message})
+		message.Replay = true
+		m.Update(IncomingMsg{Message: message})
+	}
+	for _, channel := range []string{"#build", "#space"} {
+		m.within(channel, func() {
+			if len(m.messages) != 1 || m.messages[0].ID != "shared" {
+				t.Fatalf("%s after replay: %+v", channel, m.messages)
+			}
+		})
+	}
+	m.Update(IncomingMsg{Message: Message{ID: "another", Channel: "#build", Text: "Build complete", System: &SystemLine{Severity: SystemInfo}}})
+	m.within("#build", func() {
+		if len(m.messages) != 2 || m.messages[0].ID == m.messages[1].ID {
+			t.Fatalf("same text with distinct IDs: %+v", m.messages)
+		}
+	})
+}
+
+// A SYSTEM record that is not an Activity line is one dim event row: its
+// severity's mark, its text and the time; no sender, no chip, no link.

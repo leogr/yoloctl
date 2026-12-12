@@ -168,6 +168,10 @@ execution/attachment remain host-only. [6](#source-6) [7](#source-7) [8](#source
 the selected guest image on Firecracker. The controller checks daemon identity
 before it opens a human stream. See [VM chat service](../digests/chat-service.md).
 
+[FACT] The controller has a send-only callback for SYSTEM posts through the
+running chat daemon's verified private control socket. It follows the room's
+saved backend and issues one request per attempt [7](#source-7).
+
 [FACT] The finite read-only `chat.channel.catalog` operation returns one verified
 native desired manifest with an explicit runtime-unobserved discriminator.
 It performs no room reread, runtime-wide inventory, mutation lock, repair or

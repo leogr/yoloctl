@@ -3,26 +3,37 @@ package chatstream
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/leogr/yoloctl/internal/chatpublish"
 )
+
+func aircLists(t *testing.T, program, feature string) bool {
+	t.Helper()
+	probe, err := exec.Command(program, "features").Output()
+	if err != nil {
+		t.Fatalf("%s features: %v", program, err)
+	}
+	return strings.Contains(string(probe), `"`+feature+`"`)
+}
 
 // pairLists reports whether the fixture's client and server both list a
 // feature; a test of what the server sends needs both.
 func pairLists(t *testing.T, bin, feature string) bool {
 	t.Helper()
 	for _, name := range []string{"airc", "aircd"} {
-		probe, err := exec.Command(filepath.Join(bin, name), "features").Output()
-		if err != nil {
-			t.Fatalf("%s features: %v", name, err)
-		}
-		if !strings.Contains(string(probe), `"`+feature+`"`) {
+		if !aircLists(t, filepath.Join(bin, name), feature) {
 			return false
 		}
 	}
@@ -110,9 +121,8 @@ func TestRealAIRCSystemRecordsLiveAndOnAColdPage(t *testing.T) {
 	}
 }
 
-// With an AIRC pair that lists system-local, a record posted through the
-// server's private control socket reaches the view with origin local and
-// yoloctl's source as its publisher, and an account's record says account.
+// The private control socket posts to all active channels or to the channels
+// of an offline account. The same records reach the live view and cold history.
 // Skipped on a pair without the feature (v0.3.0 and older).
 func TestRealAIRCLocalSystemRecordsCarryTheirOrigin(t *testing.T) {
 	if runtime.GOOS != "linux" {
@@ -123,6 +133,13 @@ func TestRealAIRCLocalSystemRecordsCarryTheirOrigin(t *testing.T) {
 	if !pairLists(t, f.bin, SystemLocalFeature) {
 		t.Skip("this AIRC client or server has no " + SystemLocalFeature)
 	}
+	// The offline peer belongs to #space only. #build stays active for the
+	// human, so the two target forms must acknowledge different channels.
+	f.serverConfig(2, []string{f.humanAccount}, nil)
+	control := f.control()
+	if _, err := control.Call(t.Context(), "reload"); err != nil {
+		t.Fatal(err)
+	}
 	human, err := headerHuman(f.header)
 	if err != nil {
 		t.Fatal(err)
@@ -130,27 +147,209 @@ func TestRealAIRCLocalSystemRecordsCarryTheirOrigin(t *testing.T) {
 	header := f.header
 	header.SystemLocal = true
 	argv := ClientArgv(launcher, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, false, true)
-	h := f.stream(header, exec.Command(argv[0], argv[1:]...))
-	h.next(t, "initial #space history", func(e Event) bool { return e.Channel == "#space" && e.Kind == "history-latest" })
-	conn, err := net.Dial("unix", filepath.Join(f.dir, "control", "control.sock"))
-	if err != nil {
+	clientRouted := aircLists(t, filepath.Join(f.bin, "airc"), systemSingleDeliveryFeature)
+	serverRouted := aircLists(t, filepath.Join(f.bin, "aircd"), systemSingleDeliveryFeature)
+	routed := clientRouted && serverRouted
+	view := func(output *bytes.Buffer, collect func(Event)) *channelStream {
+		h := f.streamWithOutput(header, exec.Command(argv[0], argv[1:]...), nil, output)
+		waitHistory := func(channel string) {
+			h.next(t, "initial history in "+channel, func(e Event) bool {
+				if collect != nil {
+					collect(e)
+				}
+				return e.Channel == channel && e.Kind == "history-latest" && e.Err == nil
+			})
+		}
+		waitHistory("#space")
+		if e := h.act(t, "join", "#build", nil); e.State != "confirmed" {
+			t.Fatalf("join: %+v", e)
+		}
+		waitHistory("#build")
+		return h
+	}
+	for _, tc := range []struct {
+		name     string
+		target   chatpublish.SystemTarget
+		channels []string
+	}{
+		{"all", chatpublish.SystemTarget{All: true}, []string{"#build", "#space"}},
+		{"offline account", chatpublish.SystemTarget{Accounts: []string{f.peerAccount}}, []string{"#space"}},
+	} {
+		var output bytes.Buffer
+		live := view(&output, nil)
+		post := chatpublish.SystemPost{
+			Kind: ActivityKind, Severity: "error", Text: "Fixture SYSTEM " + tc.name, To: tc.target,
+			Data: map[string]any{"operation": "AAAABBBBCCCCDDDDEEEE", "method": "box.start", "target": "qa-1", "outcome": "failed", "exit": 2},
+		}
+		receipt, err := chatpublish.SystemPublish(t.Context(), control, post)
+		if err != nil || len(receipt.Records) != len(tc.channels) {
+			t.Fatalf("%s: receipt %+v, error %v", tc.name, receipt, err)
+		}
+		ids := make(map[string]string, len(receipt.Records))
+		for _, record := range receipt.Records {
+			ids[record.Channel] = record.MsgID
+		}
+		for _, channel := range tc.channels {
+			if ids[channel] == "" {
+				t.Fatalf("%s: no receipt for %s: %+v", tc.name, channel, receipt)
+			}
+		}
+		if len(ids) == 2 && (ids["#build"] == ids["#space"]) != serverRouted {
+			t.Fatalf("shared receipt ID inconsistent with server feature: %+v", receipt)
+		}
+		collect := func(messages map[string]Message, e Event) {
+			m := e.Message
+			if e.Kind != "message" || m.System == nil || m.Text != post.Text {
+				return
+			}
+			s := m.System
+			if _, duplicate := messages[e.Channel]; duplicate || m.Channel != e.Channel ||
+				m.ID != ids[e.Channel] || !m.Time.Equal(receipt.Time) ||
+				s.Origin != "local" || s.Publisher != ActivitySource || s.Kind != ActivityKind || s.Severity != "error" ||
+				string(s.Data) != `{"exit":2,"method":"box.start","operation":"AAAABBBBCCCCDDDDEEEE","outcome":"failed","target":"qa-1"}` {
+				t.Fatalf("unexpected projection %+v, system %+v", m, s)
+			}
+			messages[e.Channel] = m
+		}
+		wantLive := tc.channels
+		if serverRouted && !clientRouted {
+			wantLive = wantLive[:1]
+		}
+		messages := make(map[string]Message)
+		live.next(t, "all live projections", func(e Event) bool {
+			collect(messages, e)
+			return len(messages) == len(wantLive)
+		})
+		for _, name := range wantLive {
+			if m := messages[name]; m.ID == "" || m.Replay {
+				t.Fatalf("live %s: %+v", name, m)
+			}
+		}
+		// The message echo is ordered behind the post. Reading to it lets
+		// the JSONL capture expose any additional SYSTEM frames.
+		if e := live.deliver(t, "#space", "check live frames"); e.State != "confirmed" {
+			t.Fatalf("barrier: %+v", e)
+		}
+		live.close()
+		ready, records := readSystemFixtureOutput(t, &output, post.Text)
+		if ready.SystemChannels != routed || !ready.SystemMessages {
+			t.Fatalf("ready: %+v", ready)
+		}
+		wantFrames := len(wantLive)
+		if routed {
+			wantFrames = 1
+		}
+		if len(records) != wantFrames {
+			t.Fatalf("wire SYSTEM frames %d, want %d", len(records), wantFrames)
+		}
+		if routed {
+			var channels []string
+			if err := json.Unmarshal(records[0].Channels, &channels); err != nil || !slices.Equal(channels, wantLive) {
+				t.Fatalf("routed destinations %s, want %v", records[0].Channels, wantLive)
+			}
+		}
+		coldMessages := make(map[string]Message)
+		output.Reset()
+		cold := view(&output, func(e Event) { collect(coldMessages, e) })
+		if len(coldMessages) != len(tc.channels) {
+			t.Fatalf("cold history: %+v", coldMessages)
+		}
+		for _, name := range tc.channels {
+			if m := coldMessages[name]; m.ID == "" || !m.Replay {
+				t.Fatalf("cold history %s: %+v", name, m)
+			}
+		}
+		cold.close()
+	}
+}
+
+func readSystemFixtureOutput(t *testing.T, output *bytes.Buffer, matchText string) (envelope, []record) {
+	t.Helper()
+	var ready envelope
+	var events []record
+	decoder := json.NewDecoder(output)
+	for {
+		var frame envelope
+		if err := decoder.Decode(&frame); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		if frame.Event == "ready" {
+			ready = frame
+		}
+		if len(frame.Result) == 0 {
+			continue
+		}
+		var page struct{ Events []record }
+		if err := json.Unmarshal(frame.Result, &page); err != nil {
+			t.Fatal(err)
+		}
+		for _, event := range page.Events {
+			if event.Event == "system" && event.Batch == "" && event.Text == matchText {
+				events = append(events, event)
+			}
+		}
+	}
+	return ready, events
+}
+
+func TestRealAIRCRoutedSystemFollowsConfirmedMembership(t *testing.T) {
+	launcher := clientLauncher(t)
+	f := newRealChannelFixture(t)
+	if !pairLists(t, f.bin, systemSingleDeliveryFeature) {
+		t.Skip("this AIRC client or server has no " + systemSingleDeliveryFeature)
+	}
+	header := f.header
+	header.SystemLocal = true
+	argv := ClientArgv(launcher, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), header.Nick, false, true)
+	var output bytes.Buffer
+	h := f.streamWithOutput(header, exec.Command(argv[0], argv[1:]...), nil, &output)
+	waitHistory := func(channel string) {
+		h.next(t, "initial history in "+channel, func(e Event) bool {
+			return e.Channel == channel && e.Kind == "history-latest" && e.Err == nil
+		})
+	}
+	joinBuild := func() {
+		if e := h.act(t, "join", "#build", nil); e.State != "confirmed" {
+			t.Fatalf("join: %+v", e)
+		}
+		waitHistory("#build")
+	}
+	waitHistory("#space")
+	control := f.control()
+	post := func(text string) {
+		t.Helper()
+		if _, err := chatpublish.SystemPublish(t.Context(), control, chatpublish.SystemPost{
+			Kind: "test.status", Severity: "info", Text: text, To: chatpublish.SystemTarget{All: true},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		h.next(t, text, func(e Event) bool {
+			return e.Kind == "message" && e.Channel == "#space" && e.Message.Text == text && !e.Message.Replay
+		})
+	}
+	post("before join")
+	joinBuild()
+	if e := h.act(t, "part", "#build", nil); e.State != "confirmed" {
+		t.Fatalf("part: %+v", e)
+	}
+	post("after part")
+	joinBuild()
+	f.serverConfig(2, []string{f.peerAccount}, []string{f.peerAccount})
+	if _, err := control.Call(t.Context(), "reload"); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = conn.Close() }()
-	request := `{"op":"system_publish","version":1,"source":"` + ActivitySource + `","kind":"` + ActivityKind + `","severity":"error",` +
-		`"text":"box start qa-1 failed","data":{"operation":"AAAABBBBCCCCDDDDEEEE","method":"box.start","target":"qa-1","outcome":"failed","exit":2},"to":{"all":true}}` + "\n"
-	if _, err := conn.Write([]byte(request)); err != nil {
-		t.Fatal(err)
-	}
-	reply, err := bufio.NewReader(conn).ReadString('\n')
-	if err != nil || !strings.Contains(reply, `"ok":true`) {
-		t.Fatalf("the local post was refused: %s %v", reply, err)
-	}
-	m := h.next(t, "the local record", func(e Event) bool { return e.Kind == "message" && e.Message.System != nil && e.Channel == "#space" }).Message
-	s := m.System
-	if s.Origin != "local" || s.Publisher != ActivitySource || s.Kind != ActivityKind || s.Severity != "error" || m.Text != "box start qa-1 failed" ||
-		string(s.Data) != `{"exit":2,"method":"box.start","operation":"AAAABBBBCCCCDDDDEEEE","outcome":"failed","target":"qa-1"}` {
-		t.Fatalf("%+v %+v %s", m, s, s.Data)
+	h.next(t, "kicked membership", func(e Event) bool {
+		return e.Kind == "membership" && e.Channel == "#build" && e.State == "kicked"
+	})
+	post("after kick")
+	h.close()
+	for _, text := range []string{"before join", "after part", "after kick"} {
+		ready, records := readSystemFixtureOutput(t, bytes.NewBuffer(output.Bytes()), text)
+		if !ready.SystemChannels || len(records) != 1 || string(records[0].Channels) != `["#space"]` {
+			t.Fatalf("%s: ready routing %v, frames %+v", text, ready.SystemChannels, records)
+		}
 	}
 }
 

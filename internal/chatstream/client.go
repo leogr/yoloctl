@@ -116,6 +116,7 @@ type envelope struct {
 	Code                 string          `json:"code"`
 	// SystemMessages: this connection negotiated typed SYSTEM records.
 	SystemMessages bool `json:"system_messages"`
+	SystemChannels bool `json:"system_channels"`
 	Listener       bool `json:"listener"`
 	// ServerError is a closed event's AIRC ERROR reason, if any.
 	ServerError string `json:"server_error"`
@@ -141,6 +142,7 @@ type record struct {
 	Publisher string          `json:"publisher"`
 	Origin    *string         `json:"origin"`
 	Data      json.RawMessage `json:"data"`
+	Channels  json.RawMessage `json:"channels"`
 	pinFrame
 }
 type pendingSend struct {
@@ -190,6 +192,7 @@ type driver struct {
 	channelPins     bool
 	channelPinReads bool
 	systemMessages  bool // the ready frame's system_messages
+	systemChannels  bool // the ready frame's system_channels
 	replyTimeout    time.Duration
 	controlDeadline func() time.Time
 	// closedFor records why this side closed the stream (a reply deadline or
@@ -229,6 +232,7 @@ func Run(ctx context.Context, in io.ReadCloser, out io.WriteCloser, outgoing <-c
 	}
 	d.epoch = ready.Epoch
 	d.systemMessages = ready.SystemMessages
+	d.systemChannels = ready.SystemChannels
 	d.listener = ready.Listener
 	d.beginListenerRoster()
 	// The stream allowlist bounds a request below the server's own limit.
