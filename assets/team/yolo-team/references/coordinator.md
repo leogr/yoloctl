@@ -100,8 +100,8 @@ it with the `Team skill:` line of `TEAM.md`.
 ## Dispatch
 
 - Read the ticket's board row before dispatch. Give the task to one owner,
-  with the ticket, what "done" looks like and where the result goes. Create a
-  child ticket when a second owner is needed. Start the message with the owner's `@name`
+  with the ticket, what "done" looks like and where the result goes.
+  Start the message with the owner's `@name`
   ([what wakes an agent](../SKILL.md#every-chat-message)). A dispatch that asks
   for a result to be posted covers that post: the owner need not ask again.
 - Dispatch each stage to the role `team.md` gives it. A different role needs
@@ -111,9 +111,7 @@ it with the `Team skill:` line of `TEAM.md`.
   capacity idle while work is waiting.
 - Send builds, gates and qualifications to their owners to start. Follow the
   manager's gate policy and name the holder of a shared resource slot.
-- Check whether the agent is free and dispatch through chat first. Before
-  typing into a box, read the screen in the same batch and check that the
-  cursor is on an empty prompt.
+- Check whether the agent is free and dispatch only in chat. Type into a box only to restore its normal operation (a stopped listener, a stuck panel, the first prompt after a recreate), never to give work.
 
 ## In the chat
 

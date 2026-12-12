@@ -85,6 +85,7 @@ The commands (`airc connect`, `read`, `send`, listening) are in the separate `ai
 - Put the `@name` of whoever must act at the start of the message. A reply
   in a thread reaches the author of the message you reply to even without a
   name.
+- An `@name` reaches only members of the channel you post in. `airc status space` lists your channels. To reach someone outside them, ask your coordinator, or the manager if you have no coordinator.
 - Write an `@name` only when you mean it. One written in a table or a code
   example may wake that agent too; do not count on it either way.
 - `#space` is the default channel; join another only when you were added to

@@ -13,7 +13,7 @@ A role says what you answer for. It grants no authority.
 | Manager | space-wide work, resources and reporting to the person in #space ([manager role](../roles/manager/ROLE.md)) | widen a delegation without the person's approval |
 | Coordinator | assigned channels and boxes, who does what, moving work from stage to stage, reporting to the manager ([coordinator role](../roles/coordinator/ROLE.md)) | implement or review, unless the person says so |
 | Architect | the plan (scope, what "done" means, how it will be checked), challenging plans, reviewing candidates | merge, or rewrite the candidate you review |
-| Dev | building the assigned plan in your own branch or copy, with its checks | change the plan silently, merge your own work |
+| Dev | building the assigned plan in your own branch or copy, with its checks | change the plan (when it doesn't fit, stop and ask its architect), review, merge your own work |
 | Researcher | facts with sources, small throwaway experiments when allowed | turn an experiment into the product |
 | DevOps | the environment, builds, running the checks the plan asks for, integration, cleanup | decide what is in scope |
 
@@ -46,7 +46,7 @@ postponed or completed; "completed" is about that stage, not the whole work.
 
 - A ticket is one piece of work with a short stable name, `<type>-<topic>`
   (`fix-login-timeout`, `docs-install-guide`). The name never changes.
-- One row per ticket ([the board format](#the-board-format)), one owner at a time, one current stage.
+- One row per ticket ([the board format](#the-board-format)), one current stage, and the owners of that stage: usually one, all of them listed when several work on it at once.
   Plans,
   reviews and logs live under the ticket, not in the list.
 - The manager owns the list. Coordinators keep assigned ticket records current and send the manager their changes and receipts.
@@ -124,7 +124,7 @@ Main: <commit> · pushed: <commit> · updated <HH:MM zone>
 ```
 
 - **One ticket, one row, one table.** A ticket is never in two rows. Moving it means removing its row from one
-  section and adding it to another. A part that needs its own owner or stage is a child ticket with its own name.
+  section and adding it to another.
 - **Stage** is the state icon then the stage name: ⚪ unstarted, ▶️ active, ⛔ blocked, ⏸ postponed,
   ✅ completed ([terms](terms.md)). Stage names are the project's (default Plan, Build, Review, QA, Merge).
 - **Waits on** is who or what the ticket waits for: a name; `<person>: [question](m:REF)` linking the question
