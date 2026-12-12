@@ -27,6 +27,8 @@ type Cell struct {
 
 	// Width is the mono-spaced width of the grapheme cluster.
 	Width int
+
+	preserveVS16Width bool
 }
 
 // NewCell creates a new cell from the given string grapheme. It will only use
@@ -55,6 +57,7 @@ func (c *Cell) String() string {
 func (c *Cell) Equal(o *Cell) bool {
 	return o != nil &&
 		c.Width == o.Width &&
+		c.preserveVS16Width == o.preserveVS16Width &&
 		c.Content == o.Content &&
 		c.Style.Equal(&o.Style) &&
 		c.Link.Equal(&o.Link)
@@ -83,6 +86,7 @@ func (c *Cell) Clone() (n *Cell) {
 func (c *Cell) Empty() {
 	c.Content = " "
 	c.Width = 1
+	c.preserveVS16Width = false
 }
 
 // NewLink creates a new hyperlink with the given URL and parameters.

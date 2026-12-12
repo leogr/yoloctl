@@ -133,11 +133,19 @@ func (l Line) String() string {
 // styles.
 func (l Line) Render() string {
 	var buf strings.Builder
-	renderLine(&buf, l)
+	renderLine(&buf, l, false)
 	return buf.String()
 }
 
-func renderLine(buf io.StringWriter, l Line) {
+// RenderDisplay serializes a line for StyledString's display decoder, retaining
+// the private width hints of cells that survived composition.
+func (l Line) RenderDisplay() string {
+	var buf strings.Builder
+	renderLine(&buf, l, true)
+	return buf.String()
+}
+
+func renderLine(buf io.StringWriter, l Line, display bool) {
 	var pen Style
 	var link Link
 	var pending bytes.Buffer
@@ -185,6 +193,9 @@ func renderLine(buf io.StringWriter, l Line) {
 		}
 
 		_, _ = buf.WriteString(c.String())
+		if display && c.preserveVS16Width {
+			_, _ = buf.WriteString(vs16Continuation)
+		}
 	}
 
 	if pending.Len() > 0 {
@@ -232,7 +243,7 @@ func (ls Lines) String() string {
 func (ls Lines) Render() string {
 	var buf strings.Builder
 	for i, l := range ls {
-		renderLine(&buf, l)
+		renderLine(&buf, l, false)
 		if i < len(ls)-1 {
 			_ = buf.WriteByte('\n')
 		}

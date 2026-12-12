@@ -1,10 +1,10 @@
 # Terminal compatibility evidence and limits
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; soft reset on `eace98ecbb1991693f7b8629d8bc6d95452b3cad`; re-read cited sources when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; soft reset on `eace98ecbb1991693f7b8629d8bc6d95452b3cad`; VS16 display and fixtures on `dbe3cb27ecc8ff07220e1380205b743f57061416` and accompanying changes.
 
 [FACT] `make test-terminal-fidelity` runs both the strict VT corpus and the
 host-compatibility tests; ordinary `make check` also includes them. The core
-corpus has 35 independent expected results, each tested with five write chunk
+corpus has 36 independent expected results, each tested with five write chunk
 schedules. Host cases use literal input/output bytes and both whole-stream and
 bytewise reads. Passing this gate measures those cases, not a percentage of all
 terminal behavior. [1](#source-1) [2](#source-2) [3](#source-3)
@@ -50,6 +50,23 @@ that cursor and grid are coherent. These fixtures do not measure glyph rasteriza
 cursor blink timing, ZWJ font policies or desktop IME candidate placement.
 [8](#source-8) [9](#source-9)
 
+[FACT] On a host in fallback width mode, the TUI preserves an intact VS16
+cluster that occupies two columns in the composed frame and one in wcwidth.
+In a split the scope is every content row intersecting a visible Follow pane,
+including cells from neighboring panes. An undivided Follow tab marks its
+clipped display rows. The hint follows the intact cell through popup splicing.
+It is consumed in the display decoder. The writer reserves the continuation
+and can restore the next column when the prefix permits repositioning without
+overwriting ink. [14](#source-14) [15](#source-15) [16](#source-16) [17](#source-17)
+
+[FACT] The VS16 host fixtures draw real TUI frames through the fallback writer
+and check physical columns in the embedded Ghostty VT at `573c4a21`, with mode
+2027 both enabled and disabled. They include a right-hand Follow pane, its
+divider and hit coordinates before and after a redraw and split move, and
+guards for styled spaces and Prepend ink. Native kitty and Ghostty checks
+are separate. The inner core corpus also checks that `A▶️ B│` leaves the cursor
+at zero-based column six. [18](#source-18) [19](#source-19)
+
 [FACT] The embedded core acts on the soft terminal reset (DECSTR, `CSI ! p`).
 DECSTR restores selected modes and the margins, pen and cursor style to their
 defaults. It clears the saved cursor and palette overrides and preserves the
@@ -76,3 +93,9 @@ exit. Its guest audit is not a graphical-terminal oracle. [10](#source-10)
 11. <a id="source-11"></a> [Ghostty Terminal.zig at the pinned revision](https://github.com/ghostty-org/ghostty/blob/573c4a21e02311ae87844af26b6a7a179f82858e/src/terminal/Terminal.zig#L5973-L6024) — `softReset`; the stream handler calls it for `.soft_reset` (`src/terminal/stream_terminal.zig` L754). The native patch does not touch it.
 12. <a id="source-12"></a> [bridge.zig](../../internal/terminal/wasm/bridge.zig#L238-L256) — `PassthroughHandler.vt` publishes `.full_reset` and `.soft_reset`.
 13. <a id="source-13"></a> [passthrough_test.go](../../internal/terminal/passthrough_test.go#L50-L71) — `TestPassthroughPreservesOrdinaryDisplayAndInputModes`, a stream ending in `CSI ! p` passes unchanged.
+14. <a id="source-14"></a> [Pane composition](../../internal/tui/panes/compose.go#L61) — `ComposeWithFollowRows` and `renderRow`.
+15. <a id="source-15"></a> [Host View](../../internal/tui/tui.go#L2074) — split and undivided display copies.
+16. <a id="source-16"></a> [Display decoder](../../third_party/ultraviolet/styled.go#L48) — `DisplayLines` and `printString`; `spliceRow` in internal/tui/pane_menu.go retains surviving cells.
+17. <a id="source-17"></a> [Fallback writer](../../third_party/ultraviolet/terminal_renderer.go#L1006) — `repaintUncertainCells`.
+18. <a id="source-18"></a> [Follow host fixtures](../../internal/tui/follow_vs16_test.go#L111) — physical columns, hit coordinates, popup and writer guards.
+19. <a id="source-19"></a> [Core fixture](../../internal/tui/term/testdata/fidelity.json#L518) — `vs16-emoji-before-divider`.

@@ -53,7 +53,17 @@ type cell struct {
 // is composed: the host cursor is the focused pane's, placed by the caller;
 // other panes show none.
 func Compose(l *Layout, rows map[*Pane][]string) []string {
+	return ComposeWithFollowRows(l, rows, nil)
+}
+
+// ComposeWithFollowRows preserves allocated VS16 widths across each content
+// row intersecting a pane matched by follow on a fallback-width host.
+func ComposeWithFollowRows(l *Layout, rows map[*Pane][]string, follow func(*Pane) bool) []string {
 	w, h := l.w, l.h
+	var followRows []bool
+	if follow != nil {
+		followRows = make([]bool, h)
+	}
 	grid := make([][]cell, h)
 	owned := make([][]bool, h)
 	for y := range grid {
@@ -73,7 +83,11 @@ func Compose(l *Layout, rows map[*Pane][]string) []string {
 	visible := l.Visible()
 	for _, p := range visible {
 		r, _ := rect(p)
+		preserve := follow != nil && follow(p)
 		for y := r.Y; y < r.Y+r.H && y < h; y++ {
+			if preserve {
+				followRows[y] = true
+			}
 			for x := r.X; x < r.X+r.W && x < w; x++ {
 				owned[y][x] = true
 			}
@@ -124,7 +138,7 @@ func Compose(l *Layout, rows map[*Pane][]string) []string {
 	out := make([]string, h)
 	run := make(uv.Line, 0, w)
 	for y, row := range grid {
-		out[y] = renderRow(row, run)
+		out[y] = renderRow(row, run, followRows != nil && followRows[y])
 	}
 	return out
 }
@@ -324,23 +338,26 @@ func drawBar(grid [][]cell, l *Layout, p *Pane, bar Rect) {
 // closed with a reset. run is empty scratch with room for the row, shared
 // by the rows of one frame: each run is rendered to text before the next
 // one overwrites its cells.
-func renderRow(row []cell, run uv.Line) string {
+func renderRow(row []cell, run uv.Line, preserve bool) string {
 	var b strings.Builder
 	border := false
 	flush := func() {
 		if len(run) > 0 {
-			b.WriteString(run.Render())
+			b.WriteString(run.RenderDisplay())
 			b.WriteString(ansi.ResetStyle)
 			run = run[:0]
 		}
 	}
-	for _, c := range row {
+	for x, c := range row {
 		if c.Width == 0 {
 			continue
 		}
 		if c.border != border {
 			flush()
 			border = c.border
+		}
+		if preserve && c.Width == 2 && x+1 < len(row) && row[x+1].Width == 0 && row[x+1].border == c.border {
+			c.PreserveVS16Width()
 		}
 		run = append(run, c.Cell)
 	}

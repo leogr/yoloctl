@@ -50,6 +50,10 @@ const (
 // paneViewKey is the key of what p shows.
 func paneViewKey(p *panes.Pane) viewKey { return viewKeyOf(p.Args, p.Command) }
 
+func isFollowPane(p *panes.Pane) bool {
+	return p != nil && paneViewKey(p).kind == viewFollow
+}
+
 // openerViewKey is the key of the view argv would open: the same key a
 // pane opened with argv has.
 func openerViewKey(args []string) viewKey { return viewKeyOf(args, "yoloctl "+strings.Join(args, " ")) }

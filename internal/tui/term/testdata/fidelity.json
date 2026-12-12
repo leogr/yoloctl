@@ -517,6 +517,27 @@
     }
   },
   {
+    "id": "vs16-emoji-before-divider",
+    "profile": "grapheme",
+    "source": "grapheme-policy",
+    "rows": 5,
+    "cols": 16,
+    "steps": [
+      {
+        "write": "A▶️ B│"
+      }
+    ],
+    "want": {
+      "cursor": [
+        6,
+        0
+      ],
+      "lines": {
+        "0": "A▶️ B│"
+      }
+    }
+  },
+  {
     "id": "combining-overwrite",
     "profile": "unicode",
     "source": "unicode",

@@ -441,7 +441,7 @@ func (m *model) applyOverlay(base []string) {
 // the cells on each side; a wide cell cut by an edge becomes a space.
 func spliceRow(row, over string, x, width, total int) string {
 	var cells uv.Line
-	if parsed := uv.NewStyledString(row).Lines(ansi.GraphemeWidth); len(parsed) > 0 {
+	if parsed := uv.NewStyledString(row).DisplayLines(); len(parsed) > 0 {
 		cells = parsed[0]
 	}
 	space := uv.Cell{Content: " ", Width: 1}
@@ -478,12 +478,12 @@ func spliceRow(row, over string, x, width, total int) string {
 		}
 	}
 	var b strings.Builder
-	b.WriteString(line[:min(x, total)].Render())
+	b.WriteString(line[:min(x, total)].RenderDisplay())
 	b.WriteString(ansi.ResetStyle)
 	b.WriteString(over)
 	b.WriteString(ansi.ResetStyle)
 	if end < total {
-		b.WriteString(line[end:].Render())
+		b.WriteString(line[end:].RenderDisplay())
 		b.WriteString(ansi.ResetStyle)
 	}
 	return b.String()

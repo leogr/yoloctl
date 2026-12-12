@@ -1,6 +1,74 @@
+--- a/buffer.go
++++ b/buffer.go
+@@ -133,11 +133,19 @@
+ // styles.
+ func (l Line) Render() string {
+ 	var buf strings.Builder
+-	renderLine(&buf, l)
++	renderLine(&buf, l, false)
+ 	return buf.String()
+ }
+ 
+-func renderLine(buf io.StringWriter, l Line) {
++// RenderDisplay serializes a line for StyledString's display decoder, retaining
++// the private width hints of cells that survived composition.
++func (l Line) RenderDisplay() string {
++	var buf strings.Builder
++	renderLine(&buf, l, true)
++	return buf.String()
++}
++
++func renderLine(buf io.StringWriter, l Line, display bool) {
+ 	var pen Style
+ 	var link Link
+ 	var pending bytes.Buffer
+@@ -185,6 +193,9 @@
+ 		}
+ 
+ 		_, _ = buf.WriteString(c.String())
++		if display && c.preserveVS16Width {
++			_, _ = buf.WriteString(vs16Continuation)
++		}
+ 	}
+ 
+ 	if pending.Len() > 0 {
+@@ -232,7 +243,7 @@
+ func (ls Lines) Render() string {
+ 	var buf strings.Builder
+ 	for i, l := range ls {
+-		renderLine(&buf, l)
++		renderLine(&buf, l, false)
+ 		if i < len(ls)-1 {
+ 			_ = buf.WriteByte('\n')
+ 		}
 --- a/cell.go
 +++ b/cell.go
-@@ -420,9 +420,28 @@
+@@ -27,6 +27,8 @@
+ 
+ 	// Width is the mono-spaced width of the grapheme cluster.
+ 	Width int
++
++	preserveVS16Width bool
+ }
+ 
+ // NewCell creates a new cell from the given string grapheme. It will only use
+@@ -55,6 +57,7 @@
+ func (c *Cell) Equal(o *Cell) bool {
+ 	return o != nil &&
+ 		c.Width == o.Width &&
++		c.preserveVS16Width == o.preserveVS16Width &&
+ 		c.Content == o.Content &&
+ 		c.Style.Equal(&o.Style) &&
+ 		c.Link.Equal(&o.Link)
+@@ -83,6 +86,7 @@
+ func (c *Cell) Empty() {
+ 	c.Content = " "
+ 	c.Width = 1
++	c.preserveVS16Width = false
+ }
+ 
+ // NewLink creates a new hyperlink with the given URL and parameters.
+@@ -420,9 +424,28 @@
  	if c == nil || o == nil {
  		return false
  	}
@@ -150,6 +218,101 @@
  	mod, btn, _, isMotion := parseMouseButton(b)
  
  	// (1,1) is the upper left. We subtract 1 to normalize it to (0,0).
+--- /dev/null
++++ b/display_width.go
+@@ -0,0 +1,45 @@
++package uv
++
++import (
++	"strings"
++
++	"github.com/charmbracelet/x/ansi"
++)
++
++// NUL represents the unprinted continuation in an outer display string.
++// The styled decoder consumes it before the screen cell can reach the writer.
++const vs16Continuation = "\x00"
++
++func narrowVS16(cluster string) bool {
++	return strings.Contains(cluster, "\ufe0f") && ansi.WcWidth.StringWidth(cluster) == 1
++}
++
++// PreserveVS16Width marks a cell whose continuation survived composition.
++func (c *Cell) PreserveVS16Width() {
++	c.preserveVS16Width = c.Width == 2 && narrowVS16(c.Content)
++}
++
++// PreserveVS16DisplayRow annotates a clipped display row without rewriting
++// its styling or hyperlinks.
++func PreserveVS16DisplayRow(row string) string {
++	if !strings.Contains(row, "\ufe0f") {
++		return row
++	}
++	var out strings.Builder
++	p := ansi.GetParser()
++	defer ansi.PutParser(p)
++	var state byte
++	for len(row) > 0 {
++		seq, width, n, next := ansi.DecodeSequence(row, state, p)
++		if n == 1 && row[0] > 0x1f && row[0] < 0x7f && len(row) > 1 && row[1] >= 0xc0 {
++			seq, width = ansi.FirstGraphemeCluster(row, ansi.GraphemeWidth)
++			n = len(seq)
++		}
++		out.WriteString(seq)
++		if width == 2 && narrowVS16(seq) {
++			out.WriteString(vs16Continuation)
++		}
++		row, state = row[n:], next
++	}
++	return out.String()
++}
+--- a/styled.go
++++ b/styled.go
+@@ -42,7 +42,12 @@
+ 
+ // Lines returns the styled string decomposed into a slice of [Line]s.
+ func (s *StyledString) Lines(m ansi.Method) []Line {
+-	return printString(nil, m, 0, 0, Rectangle{}, s.Text, false, "")
++	return printString(nil, m, 0, 0, Rectangle{}, s.Text, false, "", false)
++}
++
++// DisplayLines decodes lines from a host display copy for cell-based overlays.
++func (s *StyledString) DisplayLines() []Line {
++	return printString(nil, ansi.GraphemeWidth, 0, 0, Rectangle{}, s.Text, false, "", true)
+ }
+ 
+ // Draw renders the styled string to the given buffer at the
+@@ -58,7 +63,7 @@
+ 	// We need to normalize newlines "\n" to "\r\n" to emulate a raw terminal
+ 	// output.
+ 	str = strings.ReplaceAll(str, "\r\n", "\n")
+-	printString(buf, buf.WidthMethod(), area.Min.X, area.Min.Y, area, str, !s.Wrap, s.Tail)
++	printString(buf, buf.WidthMethod(), area.Min.X, area.Min.Y, area, str, !s.Wrap, s.Tail, buf.WidthMethod() != ansi.GraphemeWidth)
+ }
+ 
+ // Height returns the number of lines in the styled string. This is the number
+@@ -150,7 +155,7 @@
+ 	m WidthMethod,
+ 	x, y int,
+ 	bounds Rectangle, str T,
+-	truncate bool, tail string,
++	truncate bool, tail string, display bool,
+ ) (lines []Line) {
+ 	p := ansi.GetParser()
+ 	defer ansi.PutParser(p)
+@@ -194,6 +199,12 @@
+ 		// and capping the width here would fall through to the escape sequence
+ 		// branch and drop the cluster from the screen.
+ 		case width > 0:
++			if display && len(str) > n && str[n] == vs16Continuation[0] &&
++				narrowVS16(string(seq)) && ansi.StringWidth(string(seq)) == 2 {
++				cell.preserveVS16Width = true
++				width = 2
++				n++
++			}
+ 			cell.Width = width
+ 			cell.Content = string(seq)
+ 			// Any pass-through sequences seen since the last cell belong in
 --- a/terminal_reader.go
 +++ b/terminal_reader.go
 @@ -286,6 +286,15 @@
@@ -178,18 +341,18 @@
  	"unicode/utf8"
  
  	"github.com/charmbracelet/colorprofile"
-@@ -109,6 +110,11 @@
+@@ -107,6 +108,11 @@
+ // Contains returns whether the terminal flags contains the given flags.
+ func (v tFlag) Contains(c tFlag) bool {
  	return v&c == c
- }
- 
++}
++
 +type widthMarkEntry struct {
 +	scalar    rune
 +	sensitive bool
-+}
-+
+ }
+ 
  // TerminalRenderer is a terminal screen render and lazy writer that buffers
- // the output until it is flushed. It handles rendering a screen from a
- // [Buffer] to the terminal with the minimal necessary escape sequences to
 @@ -146,11 +152,12 @@
  	caps             capabilities // terminal control sequence capabilities
  	atPhantom        bool         // whether the cursor is out of bounds and at a phantom cell
@@ -233,35 +396,41 @@
  		}
 -		if c.Width > 1 {
 -			return true
-+		if !drift {
-+			drift = c.Width > 1 || s.method != ansi.GraphemeWidth && s.method.StringWidth(text) != ansi.StringWidth(text)
- 		}
+-		}
 -		// One printable ASCII byte is one column under every width model, so
 -		// it can never be a cell the models disagree about. Worth saying out
 -		// loud because working the width out means segmenting the content,
 -		// and this runs for every cell of every line the renderer diffs.
 -		if len(c.Content) == 1 && c.Content[0] >= 0x20 && c.Content[0] < 0x7f {
 -			continue
+-		}
+-		if m.StringWidth(c.Content) != ansi.StringWidth(c.Content) {
+-			return true
+-		}
+-	}
+-	return false
+-}
+-
+-// paintLine brings row y of the screen in line with newbuf. A drift-prone row,
+-// or any row when force is set, is repainted; every other row is diffed.
++		if !drift {
++			drift = c.Width > 1 || s.method != ansi.GraphemeWidth && s.method.StringWidth(text) != ansi.StringWidth(text)
++		}
 +		if !uncertain {
 +			r, size := utf8.DecodeRuneInString(text)
 +			uncertain = size < len(text) || s.widthSensitiveMark(r)
- 		}
--		if m.StringWidth(c.Content) != ansi.StringWidth(c.Content) {
--			return true
++		}
 +		if drift && uncertain {
 +			break
- 		}
- 	}
--	return false
++		}
++	}
 +	return
 +}
 +
 +func printableASCIICell(text string) bool {
 +	return len(text) == 1 && text[0] >= 0x20 && text[0] < 0x7f
- }
- 
--// paintLine brings row y of the screen in line with newbuf. A drift-prone row,
--// or any row when force is set, is repainted; every other row is diffed.
++}
++
 +func (s *TerminalRenderer) widthSensitiveMark(r rune) bool {
 +	// The pinned segmenter's answer depends only on the rune. Keep a
 +	// bounded memo across frames because terminal output can stream
@@ -379,10 +548,12 @@
  	}
  
  	// Adopt the new line as the model of what is on screen. The clipped tail
-@@ -933,6 +993,59 @@
+@@ -931,6 +991,85 @@
+ 			oldLine[x] = Cell{}
+ 		}
  	}
- }
- 
++}
++
 +// clearedSpace matches a disposable blank left by the row erase. Pen color
 +// is immaterial on a space without decoration, but the background must match.
 +func clearedSpace(cell, blank *Cell) bool {
@@ -395,6 +566,7 @@
 +// can overwrite ink. Short gaps are scanned and printed once.
 +func (s *TerminalRenderer) repaintUncertainCells(newbuf *RenderBuffer, line Line, last int, blank *Cell) {
 +	excess, known := 0, true
++	accentOnly := true
 +	for x := 0; x <= last; {
 +		cell := line.At(x)
 +		if known && excess > 0 && clearedSpace(cell, blank) {
@@ -406,6 +578,7 @@
 +				s.cur.X = end
 +				s.reanchorWideLine(newbuf)
 +				excess = 0
++				accentOnly = true
 +			} else {
 +				for i := x; i < end; i++ {
 +					s.putCell(newbuf, line.At(i))
@@ -426,6 +599,18 @@
 +		s.putCell(newbuf, cell)
 +		if known {
 +			extra, safe := s.extraCellAdvance(cell)
++			if safe && accentOnly && cell != nil && cell.preserveVS16Width &&
++				s.method == ansi.WcWidth && x+2 <= last {
++				// A widening terminal already advanced two columns. A narrow
++				// one leaves the second column clear after the row erase.
++				s.reanchorWideLine(newbuf)
++				excess = 0
++				x += 2
++				continue
++			}
++			if extra > 0 && accentOnly {
++				accentOnly = s.agreeingLetterWithAccents(cell)
++			}
 +			excess += extra
 +			known = safe
 +		}
@@ -436,6 +621,16 @@
 +	}
 +}
 +
++// agreeingLetterWithAccents identifies harmless excess estimates in a
++// prefix that precedes a marked VS16 cell. Other unresolved advances must
++// keep the guarded repaint because repositioning could overwrite their ink.
++func (s *TerminalRenderer) agreeingLetterWithAccents(cell *Cell) bool {
++	base, n := utf8.DecodeRuneInString(cell.Content)
++	return n < len(cell.Content) && unicode.IsLetter(base) && !s.widthSensitiveMark(base) &&
++		strings.IndexFunc(cell.Content[n:], func(r rune) bool {
++			return !unicode.Is(unicode.Mn, r) || !unicode.Is(unicode.Diacritic, r)
++		}) < 0 &&
++		ansi.WcWidth.StringWidth(cell.Content) == cell.Width && ansi.StringWidth(cell.Content) == cell.Width
+ }
+ 
  // markDrift records whether a row holds a cell the terminal may measure
- // differently than the model, so a later width change knows which rows to
- // repaint. Recorded here rather than rescanned later, because the diff already

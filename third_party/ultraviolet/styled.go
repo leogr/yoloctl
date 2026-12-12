@@ -42,7 +42,12 @@ func (s *StyledString) String() string {
 
 // Lines returns the styled string decomposed into a slice of [Line]s.
 func (s *StyledString) Lines(m ansi.Method) []Line {
-	return printString(nil, m, 0, 0, Rectangle{}, s.Text, false, "")
+	return printString(nil, m, 0, 0, Rectangle{}, s.Text, false, "", false)
+}
+
+// DisplayLines decodes lines from a host display copy for cell-based overlays.
+func (s *StyledString) DisplayLines() []Line {
+	return printString(nil, ansi.GraphemeWidth, 0, 0, Rectangle{}, s.Text, false, "", true)
 }
 
 // Draw renders the styled string to the given buffer at the
@@ -58,7 +63,7 @@ func (s *StyledString) Draw(buf Screen, area Rectangle) {
 	// We need to normalize newlines "\n" to "\r\n" to emulate a raw terminal
 	// output.
 	str = strings.ReplaceAll(str, "\r\n", "\n")
-	printString(buf, buf.WidthMethod(), area.Min.X, area.Min.Y, area, str, !s.Wrap, s.Tail)
+	printString(buf, buf.WidthMethod(), area.Min.X, area.Min.Y, area, str, !s.Wrap, s.Tail, buf.WidthMethod() != ansi.GraphemeWidth)
 }
 
 // Height returns the number of lines in the styled string. This is the number
@@ -150,7 +155,7 @@ func printString[T []byte | string](
 	m WidthMethod,
 	x, y int,
 	bounds Rectangle, str T,
-	truncate bool, tail string,
+	truncate bool, tail string, display bool,
 ) (lines []Line) {
 	p := ansi.GetParser()
 	defer ansi.PutParser(p)
@@ -194,6 +199,12 @@ func printString[T []byte | string](
 		// and capping the width here would fall through to the escape sequence
 		// branch and drop the cluster from the screen.
 		case width > 0:
+			if display && len(str) > n && str[n] == vs16Continuation[0] &&
+				narrowVS16(string(seq)) && ansi.StringWidth(string(seq)) == 2 {
+				cell.preserveVS16Width = true
+				width = 2
+				n++
+			}
 			cell.Width = width
 			cell.Content = string(seq)
 			// Any pass-through sequences seen since the last cell belong in

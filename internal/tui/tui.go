@@ -2069,7 +2069,7 @@ func (m *model) selectedSuggestion() int {
 
 // composePanes composes a tab with pane bars; a seam so tests can prove an
 // undivided tab never takes the per-cell path.
-var composePanes = panes.Compose
+var composePanes = panes.ComposeWithFollowRows
 
 func (m *model) View() tea.View {
 	frames := &displayFrames{console: m.consoleDisplayFrame()}
@@ -2107,7 +2107,11 @@ func (m *model) View() tea.View {
 		if e := cur.Layout.Empty(); e != nil {
 			rows[e] = m.placeholderRows()
 		}
-		base = composePanes(cur.Layout, rows)
+		var follow func(*panes.Pane) bool
+		if !m.hostGraphemes {
+			follow = isFollowPane
+		}
+		base = composePanes(cur.Layout, rows, follow)
 	} else if cur != nil {
 		// An undivided tab keeps the single-frame path unchanged.
 		base = selectionLines(frames.tab)
@@ -2118,8 +2122,13 @@ func (m *model) View() tea.View {
 		base = append(base, "")
 	}
 	base = base[:rows]
+	cur := m.tabs.Current()
+	undividedFollow := !m.hostGraphemes && cur != nil && frames.panes == nil && isFollowPane(cur.Layout.Focus())
 	for i, line := range base {
 		base[i] = ansi.Truncate(line, max(m.width, 1), "")
+		if undividedFollow {
+			base[i] = uv.PreserveVS16DisplayRow(base[i])
+		}
 	}
 	// Ended view buttons sit under the pane menu or inert notice.
 	m.applyEndedButtons(base)

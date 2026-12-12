@@ -533,6 +533,11 @@ reads a verified publication in a channel this connection has joined,
 using exact message lookup if the publication left the display. Follow
 shows the caption. [72](#source-72)
 
+[FACT] Where the host uses fallback width, rows containing Follow content
+keep their composed columns around eligible two-column emoji, including
+the other side of a split. The display adjustment preserves the layout
+used for pane hit testing and applies only to the outer TUI. [12](#source-12)
+
 [DERIVED] Passing these tests cannot establish native terminal equivalence.
 Claims must name the tested terminal versions/configurations and distinguish
 core scenarios from selection, frame rendering, reflow, replay and real agent

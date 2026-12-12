@@ -63,7 +63,7 @@ func TestUndividedTabKeepsTheSingleFramePath(t *testing.T) {
 	m.focusPalette = false
 	old := composePanes
 	t.Cleanup(func() { composePanes = old })
-	composePanes = func(*panes.Layout, map[*panes.Pane][]string) []string {
+	composePanes = func(*panes.Layout, map[*panes.Pane][]string, func(*panes.Pane) bool) []string {
 		t.Fatal("an undivided tab took the per-cell composer")
 		return nil
 	}

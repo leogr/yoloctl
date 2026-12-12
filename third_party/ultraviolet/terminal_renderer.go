@@ -1005,6 +1005,7 @@ func clearedSpace(cell, blank *Cell) bool {
 // can overwrite ink. Short gaps are scanned and printed once.
 func (s *TerminalRenderer) repaintUncertainCells(newbuf *RenderBuffer, line Line, last int, blank *Cell) {
 	excess, known := 0, true
+	accentOnly := true
 	for x := 0; x <= last; {
 		cell := line.At(x)
 		if known && excess > 0 && clearedSpace(cell, blank) {
@@ -1016,6 +1017,7 @@ func (s *TerminalRenderer) repaintUncertainCells(newbuf *RenderBuffer, line Line
 				s.cur.X = end
 				s.reanchorWideLine(newbuf)
 				excess = 0
+				accentOnly = true
 			} else {
 				for i := x; i < end; i++ {
 					s.putCell(newbuf, line.At(i))
@@ -1036,6 +1038,18 @@ func (s *TerminalRenderer) repaintUncertainCells(newbuf *RenderBuffer, line Line
 		s.putCell(newbuf, cell)
 		if known {
 			extra, safe := s.extraCellAdvance(cell)
+			if safe && accentOnly && cell != nil && cell.preserveVS16Width &&
+				s.method == ansi.WcWidth && x+2 <= last {
+				// A widening terminal already advanced two columns. A narrow
+				// one leaves the second column clear after the row erase.
+				s.reanchorWideLine(newbuf)
+				excess = 0
+				x += 2
+				continue
+			}
+			if extra > 0 && accentOnly {
+				accentOnly = s.agreeingLetterWithAccents(cell)
+			}
 			excess += extra
 			known = safe
 		}
@@ -1044,6 +1058,18 @@ func (s *TerminalRenderer) repaintUncertainCells(newbuf *RenderBuffer, line Line
 	if !s.noWrapLine && (excess > 0 || !known) && s.cur.X != 0 {
 		s.reanchorWideLine(newbuf)
 	}
+}
+
+// agreeingLetterWithAccents identifies harmless excess estimates in a
+// prefix that precedes a marked VS16 cell. Other unresolved advances must
+// keep the guarded repaint because repositioning could overwrite their ink.
+func (s *TerminalRenderer) agreeingLetterWithAccents(cell *Cell) bool {
+	base, n := utf8.DecodeRuneInString(cell.Content)
+	return n < len(cell.Content) && unicode.IsLetter(base) && !s.widthSensitiveMark(base) &&
+		strings.IndexFunc(cell.Content[n:], func(r rune) bool {
+			return !unicode.Is(unicode.Mn, r) || !unicode.Is(unicode.Diacritic, r)
+		}) < 0 &&
+		ansi.WcWidth.StringWidth(cell.Content) == cell.Width && ansi.StringWidth(cell.Content) == cell.Width
 }
 
 // markDrift records whether a row holds a cell the terminal may measure

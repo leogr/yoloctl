@@ -50,6 +50,13 @@ extra advance. The existing lower-right grapheme write remains available.
 [styled_grapheme_test.go](../internal/chatui/styled_grapheme_test.go) checks the
 output in the pinned Ghostty grid in both negotiated width modes.
 
+The outer Follow display can mark the continuation of an already composed
+two-column VS16 cluster whose wcwidth is one. The styled decoder reserves the
+column in the fallback buffer. The guarded writer can restore the cursor after
+the glyph, and the marker stays in the display copy.
+[follow_vs16_test.go](../internal/tui/follow_vs16_test.go) checks the real View
+in both modes of the embedded VT.
+
 Reproduce with `python3 scripts/vendor-ultraviolet.py --check`; omit `--check`
 to regenerate. Maintenance regeneration requires Go and `patch`, and may fetch
 the checksum-verified upstream module. Upstream tests are not vendored; yoloctl's
