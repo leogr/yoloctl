@@ -56,7 +56,7 @@ verification remove the temporary file. The Darwin writer sets
 8. <a id="source-8"></a> [Save inbox refusal](../../internal/tui/image_broker.go#L183-L192).
 9. <a id="source-9"></a> [Size check before choosing a destination](../../internal/chatdownload/request.go#L24-L34).
 10. <a id="source-10"></a> [Managed room artifact settings](../../internal/managedchat/render.go#L253-L257).
-11. <a id="source-11"></a> [Pinned AIRC server attachment default](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/src/config.rs#L132-L146).
+11. <a id="source-11"></a> [Pinned AIRC server attachment default](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/src/config.rs#L132-L146).
 12. <a id="source-12"></a> [Save export adapter](../../cmd/yoloctl/chat_artifact_host.go#L65-L89).
 13. <a id="source-13"></a> [Bounded single-file export fetch](../../cmd/yoloctl/chat_export_zip.go#L69-L88).
 14. <a id="source-14"></a> [Controller authorization and guest selection](../../cmd/yoloctl/chat_artifact_read.go#L91-L175).

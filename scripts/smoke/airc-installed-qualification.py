@@ -39,7 +39,12 @@ RELEASED_AIRC = {
         'sha256': '479930c013675092fc9f29d96b1a2ac9f0266b8747355b6165c9347188b494f1',
     }},
 }
-AIRC_SCHEMAS = {'v0.1.3': 4, 'v0.4.0-rc.2': 7, 'v0.4.0-rc.3': 8}
+AIRC_SCHEMAS = {
+    'v0.1.3': 4,
+    'v0.4.0-rc.2': 7,
+    'v0.4.0-rc.3': 8,
+    'v0.4.0-rc.4': 10,
+}
 AIRC_DB = 'airc.sqlite3'
 LEGACY_MEMBER = '/run/yoloctl/chat/member'
 LEGACY_STORE = '/home/sandbox/.local/state/airc'

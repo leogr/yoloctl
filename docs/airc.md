@@ -401,16 +401,17 @@ reported as IRC server operators.
 AIRC is a standalone project; yoloctl supplies optional packaging and confinement.
 When both AIRC programs negotiate SYSTEM channel routing, one live SYSTEM event
 appears in each affected chat tab you have joined. Each tab keeps one row when
-its history includes the same message ID. The current rc.3 pin sends separate
-records with distinct IDs. See [Chat SYSTEM records](digests/chat-system-records.md).
+its history includes the same message ID. The v0.4.0-rc.4 pin uses one shared
+message ID across the destination channels. See
+[Chat SYSTEM records](digests/chat-system-records.md).
 
-The selected v0.4.0-rc.3 server upgrades the room database to schema 8 and
-records the account's departure boundary for catch-up. Back up the room
-database and configuration consistently before starting it on the room for
-the first time. To roll back to an older daemon, restore the corresponding
-pre-upgrade backup. A daemon with an older schema refuses schema 8.
+The selected v0.4.0-rc.4 server upgrades the room database to schema 10.
+Schema 9 adds input checkpoints for catch-up after a crash. Schema 10 adds
+shared SYSTEM IDs and preserves existing per-channel IDs. Back up the room
+database and configuration consistently before starting the new daemon.
+Older daemons refuse schema 10. To roll back, restore the pre-upgrade backup.
 [Schema migration](digests/airc.md#source-27) ·
-[AIRC upgrade notes](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/docs/operations.md#L30-L48)
+[AIRC upgrade notes](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/docs/operations.md#L30-L58)
 
 ## Participating agents and remote transport
 
@@ -681,9 +682,11 @@ The installed `references/claude.md` gives the recipe and recovery.
 For harnesses without a delivery integration, the AIRC wait recipe can return a
 triggering batch. A plain `airc wait work` waits for unread messages and critical
 events without consuming them or replacing `read --again`. Use `--wake mentions`
-for addressed messages or `--wake all` for all retained events. Channel messages
-wait for two seconds of quiet, up to ten seconds per burst; critical events and
-buffer pressure bypass that delay. Every event remains readable regardless of
+for addressed messages or `--wake all` to include context such as membership
+changes. On a server with catch-up, use `airc read work` for quiet recovery
+history. Those entries alone never wake a waiter. A separate catch-up notice can
+wake any mode. Channel messages wait for two seconds of quiet, up to ten seconds
+per burst. Critical events and buffer pressure bypass that delay. Every event remains readable regardless of
 the wake mode. `airc away work REASON` and `airc back work` explicitly set and
 clear this connection's AWAY state. Waiting can change the listener indicator without changing AWAY. After a plain wait
 reports readiness, read/respond and arm one waiter again. `--deliver` supplies
@@ -717,13 +720,15 @@ can enable `--receipt-timeout SECONDS --receipt-scope "$CODEX_THREAD_ID"` withou
 report. This paces later batches after transport acceptance; it does not drain
 or cap an existing provider queue, prove processing, or make retries safe.
 
-This release retains local IPC version 2 and normally uses saved state version 3.
-Saving a delivery receipt request upgrades that client's state to version 4;
-clients that never enable receipts stay on version 3. Older binaries refuse
-newer saved state. Before upgrading an existing named client, explicitly disconnect it using its
-old binary, then reconnect with
-the new binary and the same state directory. That explicit connect upgrades
-version 1 or 2 state; older binaries then refuse it. `airc join`, `airc part` and
+Named IPC remains at version 2. New named sessions start with saved state version 3.
+Saving a receipt request requires at least version 4. Quiet history recovery
+or a catch-up report advances the state to version 5, even without receipts.
+A later receipt keeps version 5. Clients that cannot read the saved version
+refuse it. [Named client state](digests/airc-upstream.md#source-31)
+
+Before upgrading an existing named client, explicitly disconnect it using its
+old binary, then reconnect with the new binary and the same state directory.
+That explicit connect upgrades version 1 or 2 state. `airc join`, `airc part` and
 `airc topic` each wait for server confirmation under a fresh operation ID and
 are never retried; after a lost reply, inspect `airc status` for that ID.
 These named-client versions are separate from the server's schema upgrade
@@ -794,7 +799,7 @@ listener as usual.
 
 Later starts and recreates reopen the mounted store. The named client tries
 the channels it still follows, subject to current access. Leaving the last
-channel keeps the followed set empty. The rc.3 client remembers channel names.
+channel keeps the followed set empty. The client remembers channel names.
 If a channel is deleted while the client is offline and a different channel
 gets that name, the client can join the replacement if access permits.
 [Named startup and catch-up](digests/airc-upstream.md)
@@ -807,13 +812,13 @@ its static binaries, skill, Claude plugin and license. Nothing is compiled and
 no AIRC source is embedded in yoloctl. No Rust toolchain enters the host build
 or the image.
 
-The selected prerelease, v0.4.0-rc.3 (source `b057af44`), uses rustls-webpki 0.103.16
+The selected prerelease, v0.4.0-rc.4 (source `9eb61cac`), uses rustls-webpki 0.103.16
 and webpki-roots 1.0.10. Its TLS verifier rejects compromised emSign
 intermediate keys even when a configured CA permits the chain. Unrelated
 private CAs remain supported. See [CA and verifier evidence](digests/trust-stores.md).
 
 The pin applies to future box image builds. Before the new daemon starts,
-take the consistent pre-schema-8 backup described above. Once the box data
+take the consistent pre-schema-10 backup described above. Once the box data
 mounts are available, use the consented `yoloctl space upgrade SPACE` for
 legacy enrolled boxes, including the coordinator. Review the planned
 container replacements and the one-time move to a fresh client store before

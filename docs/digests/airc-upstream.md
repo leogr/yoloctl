@@ -1,6 +1,6 @@
 # Reviewed AIRC client and server contracts
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream source verified at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa`; Claude plugin launcher and Codex app-server adapter at AIRC `84ea507836e82ea0581180e794d289523788c373`; catch-up contract at AIRC `b057af44ce3083c384c6b51627e29a7da8d63e2e`.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream source verified at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa`; Claude plugin launcher and Codex app-server adapter at AIRC `84ea507836e82ea0581180e794d289523788c373`; catch-up and named startup at AIRC `9eb61cac163c4c2d7825878478b8f9d3b50ea033`.
 
 [FACT] The manifest selects the packaged revision/checksum. Reviewed
 contracts do not establish installed support; probe actual binaries.
@@ -17,13 +17,15 @@ as `FAIL NICK NICK_HELD`. REGAIN closes that holder with ERROR/QUIT
 sends NICK after SASL, `regain` defaults to false, and the JSONL v2 closed
 event names `server_error`. [22](#source-22)
 
-[FACT] Named IPC remains version 2; saved state is normally version 3, becoming
-version 4 once a receipt request is saved. State v1/v2 upgrades only on explicit
-connect; older binaries refuse newer state. Disconnect workers before
-upgrading. Bounds: 512 events/4 MiB rendered, 1 MiB reads, 16 MiB state, 2 MiB
-requests, 32 send/32 control receipts. State defaults to XDG state or
-`~/.local/state/airc`. Waits never change read cursors.
-[1](#source-1) [20](#source-20)
+[FACT] Named IPC remains at version 2. New named sessions start with saved state
+version 3. Saving a receipt request requires at least version 4. Quiet history
+recovery or a catch-up report advances the state to version 5, even without
+receipts. A later receipt keeps version 5. Clients that cannot read the saved
+version refuse it. State v1/v2 upgrades only on explicit connect. Disconnect
+workers before upgrading. Bounds: 512 events/4 MiB rendered, 1 MiB reads, 16 MiB
+state, 2 MiB requests, 32 send/32 control receipts. State defaults to XDG state
+or `~/.local/state/airc`. Waits never change read cursors.
+[1](#source-1) [20](#source-20) [31](#source-31)
 
 [FACT] Named controls use random 32-hex operation IDs; identical retained
 requests return saved outcomes, conflicting reuse refuses. Intent/receipt saves
@@ -34,7 +36,9 @@ Startup 403/474 preserves other channels; KICK quarantines without automatic rej
 
 [FACT] The named client negotiates `airc.dev/catch-up` with `batch`. The
 server's retained counts start after the account's saved departure sequence.
-History tags fetched rows at or before that boundary with
+After a crash, a saved input checkpoint can supply that boundary. A lagging
+checkpoint can include activity already seen. History tags fetched rows at
+or before the boundary with
 `airc.dev/catch-up-before`. The notice excludes DMs and can report incomplete
 retention. Recovered messages remain available through named read and show.
 `airc catch-up SESSION REPORT-ID` selects that notice's saved report across
@@ -129,7 +133,7 @@ confinement, decoded images or native UI.
 [5](#source-5) [6](#source-6) [7](#source-7) [13](#source-13)
 
 
-[FACT] On rc.3, the named worker loads its persisted state and checks the
+[FACT] The named worker loads its persisted state and checks the
 parsed config identity before starting the connection. It joins the saved
 followed names except quarantined targets, then recovers history and catch-up.
 A known empty followed set makes no startup JOINs. A permitted channel deleted
@@ -166,8 +170,9 @@ return. The room still applies its current ACL. [29](#source-29) [30](#source-30
 
 25. <a id="source-25"></a> [AIRC app-server adapter](https://github.com/leogr/airc/blob/84ea507836e82ea0581180e794d289523788c373/src/bin/airc-codex/app_server.rs#L1) — endpoint/peer binding, newest-active-ID pagination (`route`), typed receipts and bounded reclassification.
 26. <a id="source-26"></a> [AIRC submission journal](https://github.com/leogr/airc/blob/8a6cfa5aff1daa7b9d63ce786b32bce8af17db32/src/bin/airc-codex/app_server/journal.rs#L1) — strict version-1 records, stable owner lock, descriptor-relative no-follow I/O and durable acceptance/replay protection.
-27. <a id="source-27"></a> [Pinned catch-up protocol](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/docs/protocol.md#L396-L435) — capabilities, counts, exact boundary and fetched-row tag.
-28. <a id="source-28"></a> [Pinned named-client guide](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/skills/airc/SKILL.md#L273-L281) — quiet fetched history, report lookup and channel-scoped show.
+27. <a id="source-27"></a> [Pinned catch-up protocol](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/docs/protocol.md#L424-L468) — capabilities, counts, exact boundary and fetched-row tag.
+28. <a id="source-28"></a> [Pinned named-client guide](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/skills/airc/SKILL.md#L276-L287) — quiet fetched history, report lookup and channel-scoped show.
 
-29. <a id="source-29"></a> [Pinned named startup](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/src/agent_session/mod.rs#L1237-L1259) — state load, config identity, startup JOINs and history recovery.
-30. <a id="source-30"></a> [Pinned followed-name selection](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/src/agent_session/channels.rs#L381-L389) — skips quarantined names.
+29. <a id="source-29"></a> [Pinned named startup](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/src/agent_session/mod.rs#L1237-L1259) — state load, config identity, startup JOINs and history recovery.
+30. <a id="source-30"></a> [Pinned followed-name selection](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/src/agent_session/channels.rs#L381-L389) — skips quarantined names.
+31. <a id="source-31"></a> [Pinned named client state](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/src/agent_session/state.rs#L38-L44) — saved-state versions, validation at L203–219, and transitions at L433–461, L737–745 and L1139–1144. See `tests/named_sessions.rs` L1818–1866.

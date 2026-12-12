@@ -1,7 +1,7 @@
 # Chat SYSTEM records
 
 Verification: `dd108cb94f3e1b02c179cc1cde1d66cddd6395ab` and accompanying changes. Launcher re-read at `4e694ee3` and accompanying changes. Preserving `system_local` during refresh checked at `d8e881d3ea922bd54b940db5654ea34319823582` and accompanying changes. Updated source anchors checked at `eb2f9469` and accompanying changes.
-Channel routing and the local sender checked at `ed763248` and accompanying changes against AIRC `656bab58`.
+Channel routing and the local sender checked at `ed763248` and accompanying changes against AIRC `656bab58`. The current pin was checked at yoloctl `2134d0a3` and accompanying changes against AIRC `9eb61cac163c4c2d7825878478b8f9d3b50ea033`.
 
 [FACT] The human stream reads AIRC's typed SYSTEM records only when the
 confined client's feature probe lists `system-messages`: then the fixed
@@ -69,18 +69,20 @@ its severity. [7](#source-7)
 records after paging, so a page that holds only records does not end the read
 early. [8](#source-8)
 
-[FACT] The pinned AIRC v0.4.0-rc.3 lists both `system-messages` and
-`system-local` and delivers separate records with distinct IDs. A routed
-server gives a legacy client only the first visible channel live. History
-remains available in each affected channel. Real AIRC fixtures cover granted
+[FACT] AIRC v0.4.0-rc.4 advertises `system-messages`, `system-local` and
+`system-single-delivery`. The server uses one live event per eligible
+connection and one shared ID across destination channels. A legacy client
+gets the first visible channel live and can fetch history in any affected
+channel it can read. Real AIRC fixtures cover granted
 account records, local posts, live routing, and cold pages. [9](#source-9)
 [10](#source-10) [16](#source-16) [18](#source-18)
 
 [FACT] The controller callback sends one version-1 `system_publish` as
 `yoloctl` through the private control socket. AIRC selects all active
 channels or the union of active channels for the configured accounts, including
-offline accounts. A success names committed channel records, whose IDs may be
-shared or distinct. A coded refusal or uncertain acknowledgment ends the
+offline accounts. A success names committed channel records. The pinned
+daemon returns their shared ID and the callback accepts distinct IDs from
+older daemons. A coded refusal or uncertain acknowledgment ends the
 attempt without resend. The callback has no operation-event producers yet.
 [13](#source-13) [14](#source-14) [15](#source-15)
 
@@ -95,13 +97,13 @@ attempt without resend. The callback has no operation-event producers yet.
 7. <a id="source-7"></a> [Trust check](../../cmd/yoloctl/chat_activity.go#L12-L91) — `chatActivity`, `chatActivityMethod`, `chatSystemSeverity`; chat_view.go `chatViewMessage` L1363–L1367; `ActivitySource`/`ActivityKind` in system.go L32–L37; tests in chat_activity_test.go L35 and L76.
 8. <a id="source-8"></a> [Export filter](../../cmd/yoloctl/chat_export.go#L308-L311) — `chatExportMessages`, used by `writeChatExport` and `writeChatExportZIP` in chat_export_zip.go. `TestChatExportLeavesSystemRecordsOut` in chat_activity_test.go L171 and `TestChatExportZIPVerifiesChannelAndFetchesOnlySelectedFiles` in chat_export_zip_test.go.
 9. <a id="source-9"></a> [Real AIRC fixtures](../../internal/chatstream/airc_system_integration_test.go#L82-L354) — `TestRealAIRCSystemRecordsLiveAndOnAColdPage`, `TestRealAIRCLocalSystemRecordsCarryTheirOrigin`, `TestRealAIRCRoutedSystemFollowsConfirmedMembership`.
-10. <a id="source-10"></a> [AIRC features](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/src/lib.rs#L16-L49) — `FEATURES` at the pinned source (internal/aircrelease/manifest.json); v0.3.0 has no `system-local` (`79e72428`), and `TestChatStreamOptsInToSystemRecordsByTheClientProbe` covers each probe.
+10. <a id="source-10"></a> [AIRC features](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/src/lib.rs#L16-L51) — `FEATURES` at the pinned source (internal/aircrelease/manifest.json); v0.3.0 has no `system-local` (`79e72428`), and `TestChatStreamOptsInToSystemRecordsByTheClientProbe` covers each probe.
 11. <a id="source-11"></a> [Capability query](../../internal/vmservice/chat.go#L118-L157) — `ChatClientSystemMessages`; an older init's refusals in service.go `unitRequestError` L227–L247; the init's answer in vmguest/units_linux.go L495–L505; `TestChatClientSystemMessagesAsksOnlyTheImagesInit` in chat_client_capability_test.go; on Lima `RunChatClient` runs vmwire `GuestBinary` (chat.go L177), the file the controller service runs (internal/controller/service.go L12).
 12. <a id="source-12"></a> [Catalog refresh](../../internal/chatstream/channel_catalog.go#L135-L139) — restores live connection capabilities before replacing the catalog and wire header.
 13. <a id="source-13"></a> [SYSTEM wire exchange](../../internal/chatpublish/publish.go#L18-L142) — `SystemPost`, `SystemPublish` and reply classification.
-14. <a id="source-14"></a> [AIRC publish contract](https://github.com/leogr/airc/blob/656bab58ef04f70bc45e66521c7674257b1433d0/docs/operations.md#L151-L179) — audiences, records and acknowledgment.
+14. <a id="source-14"></a> [AIRC publish contract](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/docs/operations.md#L151-L179) — audiences, records and acknowledgment.
 15. <a id="source-15"></a> [Controller callback](../../cmd/yoloctl/controller_internal.go#L439-L449) — `serveController` wires `PostChatSystem` for background producers.
-16. <a id="source-16"></a> [AIRC JSONL routing](https://github.com/leogr/airc/blob/656bab58ef04f70bc45e66521c7674257b1433d0/docs/agent-api.md#L775-L787).
+16. <a id="source-16"></a> [AIRC JSONL routing](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/docs/agent-api.md#L778-L790).
 17. <a id="source-17"></a> [Page cursor and gap](../../internal/chatstream/channels_client.go#L253-L289) — `readOne`.
-18. <a id="source-18"></a> [Legacy live delivery](https://github.com/leogr/airc/blob/656bab58ef04f70bc45e66521c7674257b1433d0/src/server/core/system.rs#L277-L337).
+18. <a id="source-18"></a> [Legacy live delivery](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/src/server/core/system.rs#L277-L337).
 19. <a id="source-19"></a> [Per-tab row deduplication](../../internal/chatui/model.go#L2424-L2454) — `incoming`.

@@ -1,6 +1,6 @@
 # AIRC packaging and agentless sessions
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes; dialog note checked at yoloctl `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream delivery source checked at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa` and `84ea507836e82ea0581180e794d289523788c373`. Prerelease v0.4.0-rc.3 (source `b057af44ce3083c384c6b51627e29a7da8d63e2e`) and both archive hashes verified against the published `SHA256SUMS` and build proofs at yoloctl `8041c3aa` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes; dialog note checked at yoloctl `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream delivery source checked at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa` and `84ea507836e82ea0581180e794d289523788c373`. Prerelease v0.4.0-rc.4 (source `9eb61cac163c4c2d7825878478b8f9d3b50ea033`) and both archive hashes verified against the published `SHA256SUMS` at yoloctl `2134d0a3` and accompanying changes.
 
 Direct-route smoke source verification: yoloctl `ee88de4d528a26a107e3f38384423565b8d773fe`
 and accompanying changes.
@@ -15,11 +15,11 @@ removed. After custom-feature lookup, either feature name fails with managed-roo
 `yolo.chat.skill` guidance, not an alias; custom features may reuse those names.
 [2](#source-2) [13](#source-13)
 
-[FACT] Recipes fetch the published AIRC v0.4.0-rc.3 prerelease
+[FACT] Recipes fetch the published AIRC v0.4.0-rc.4 prerelease
 archive for the build architecture (`uname -m`), verified by its pinned SHA-256
 before extraction, not embedded source. A shebang heredoc bounds installer
 Dockerfile lines and shell arguments.
-[1](#source-1) [13](#source-13) [17](#source-17) [18](#source-18)
+[1](#source-1) [13](#source-13) [17](#source-17) [18](#source-18) [32](#source-32)
 The archive's static binaries, skill, Claude plugin and license are installed;
 nothing is compiled and the temporary release tree is removed. Pin/installer enter the composed-image recipe hash. Selected release
 source includes scoped delivery receipts, the mentions-only/long-task away rule,
@@ -90,8 +90,9 @@ expanded mask. [16](#source-16)
 [FACT] The server upgrades its database in a transaction. Schema 3 marks
 multiline text, schema 4 adds staged attachments, schema 5 adds shared
 pins, schema 6 adds channel lifecycle state, schema 7 adds system messages and
-schema 8 adds account departure boundaries for catch-up.
-Older servers refuse newer schemas. [16](#source-16) [22](#source-22) [27](#source-27)
+schema 8 adds account departure boundaries for catch-up. Schema 9 adds
+provisional input checkpoints and schema 10 adds shared SYSTEM IDs while
+preserving existing per-channel IDs. Older servers refuse newer schemas. [16](#source-16) [22](#source-22) [27](#source-27)
 
 [FACT] Tests cover declarations, pins, recipes and removed names. The in-box
 `aircd` driver uses agent/human clients for steering, readiness/read replay,
@@ -112,7 +113,7 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 
 1. <a id="source-1"></a> [internal/features/airc.go](../../internal/features/airc.go#L74) — `aircInstallDockerfile` and source download.
 2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L97) — feature registry; `Lookup` and `removedFeatures` at L292–L327.
-3. <a id="source-3"></a> [Source pin](../../internal/aircrelease/manifest.json#L1) — public repository, release tag, source commit and per-architecture archive URL/SHA-256.
+3. <a id="source-3"></a> [Source pin](../../internal/aircrelease/manifest.json#L1) — repository, release tag, source commit and archive SHA-256s.
 4. <a id="source-4"></a> [internal/agentboximage/composed.go](../../internal/agentboximage/composed.go#L45) — recipe identity.
 5. <a id="source-5"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L120) — `SessionCommand`; `Config.Validate` at L570.
 6. <a id="source-6"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L369) — `ensureAgentSession`; `resolveSessionArgv` at L872.
@@ -141,9 +142,11 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 
 26. <a id="source-26"></a> [Upstream delivery contracts](airc-upstream.md) — optional app-server start/steer, durable replay protection and approval-routing limit.
 
-27. <a id="source-27"></a> [Pinned AIRC store](https://github.com/leogr/airc/blob/b057af44ce3083c384c6b51627e29a7da8d63e2e/src/store.rs#L93-L136) — transactional schema upgrades through 8 and newer-schema refusal.
+27. <a id="source-27"></a> [Pinned AIRC store](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/src/store.rs#L91-L150) — transactional schema upgrades through 10 and newer-schema refusal.
 28. <a id="source-28"></a> [Managed client store](../../internal/features/airc.go#L12-L54) — `ManagedAIRCStateDir`, `aircLauncherScript`; its installation after the revision guard and the PATH entry at L115–L124.
 29. <a id="source-29"></a> [Store regressions](../../internal/features/airc_test.go#L220-L306) — launcher arguments and environments, installation and PATH order; cmd/yoloctl `chat_participation_airc_test.go` with the pinned client: one worker for the controller and OpenCode, receiver argv and environment, unchanged probe, JSONL and artifact calls.
 30. <a id="source-30"></a> [Fresh-session image guard](../../cmd/yoloctl/session_remedy.go#L292-L315) — `guardFreshSessionImage` refuses a new agent session when the image needs recreation; live-holder attach never calls it.
 
 31. <a id="source-31"></a> [Mounted rc.3 reconnect fixture](../../cmd/yoloctl/chat_participation_airc_test.go#L479) — real AIRC client, server and image wrapper with box paths mapped to temporary directories.
+
+32. <a id="source-32"></a> [Published SHA256SUMS](https://github.com/leogr/airc/releases/download/v0.4.0-rc.4/SHA256SUMS) — archive digests.

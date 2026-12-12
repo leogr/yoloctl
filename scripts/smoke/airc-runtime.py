@@ -165,12 +165,16 @@ async def main():
             # saved reads and confirmed sends remain usable after reconnect.
             # The human stays connected to observe the named sends' wire IDs.
             await named('connect', 'smoke', '--config', str(demo / 'agent-a.toml'))
-            for _ in range(2):
-                ready = await named('wait', 'smoke', '--timeout', '0')
-                assert 'Unread events available' in ready, ready
+            # Recovered history is readable even when it does not wake a waiter.
             history = await named('read', 'smoke')
             assert 'human-steering-marker' in history, history
             assert await named('read', 'smoke', '--again') == history
+            live = 'human-live-readiness-marker'
+            await request(human, {'op': 'send', 'target': '#work', 'text': live})
+            for _ in range(2):
+                ready = await named('wait', 'smoke', '--wake', 'messages')
+                assert 'Unread events available' in ready, ready
+            assert live in await named('read', 'smoke')
             confirmation = await named('send', 'smoke', '#work', 'named-client-confirmed-marker')
             reference, send_id = confirmed(confirmation, '#work')
             event = await until(human, 'named-client-confirmed-marker')
