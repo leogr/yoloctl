@@ -7,9 +7,9 @@ amd64, Lima on other platforms). Linux is the reference host.
 
 ## Working on yoloctl
 
-Use [TEAM.md](TEAM.md) for this project's team workflow. In a yoloctl box,
-follow the installed yolo-team skill. On the host, read the [team skill in
-this checkout](assets/team/yolo-team/SKILL.md) when working with the team.
+In a yoloctl box, follow the installed yolo-team skill. On the host, read the
+[team skill in this checkout](assets/team/yolo-team/SKILL.md) when working with
+the team.
 For UI changes, use the [UI rules](docs/digests/ui-rules.md).
 
 ## Finding the implementation
