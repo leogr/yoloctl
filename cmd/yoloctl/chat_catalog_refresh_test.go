@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,16 +10,28 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/chatstream"
+	"github.com/leogr/yoloctl/internal/chatui"
+	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/hostintegration"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
 // Exercise actual controller/host builders across their JSON boundary, then
 // the real stream loop. This peer is a fixture, not a live AIRC server or VM.
 func TestChatChannelHostCatalogShapesThroughRunChannels(t *testing.T) {
+	smallPNG, _, _ := chatImageFixture(t)
+	pngBytes := padChatTestPNG(smallPNG, vmwire.ChatArtifactLimit)
 	for _, schema2 := range []bool{false, true} {
 		t.Run(fmt.Sprint("schema2=", schema2), func(t *testing.T) {
 			store, inventory := roomRuntimeFixture(t)
-			room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
+			var roomLimit int
+			if schema2 {
+				roomLimit = vmwire.ChatArtifactLimit
+			}
+			room, err := ensureManagedRoom(store, chatRuntimeRequest{
+				DefaultHuman: "person", newRoomArtifactMaxBytes: roomLimit,
+			}, inventory)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -35,6 +48,9 @@ func TestChatChannelHostCatalogShapesThroughRunChannels(t *testing.T) {
 			header, err := chatstream.RoomHeader(room)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if header.ArtifactMaxBytes != roomLimit {
+				t.Fatalf("opening room limit = %d, want %d", header.ArtifactMaxBytes, roomLimit)
 			}
 			// The stream probes the confined client's capabilities after building
 			// RoomHeader. Catalog reads do not carry those connection capabilities.
@@ -67,8 +83,12 @@ func TestChatChannelHostCatalogShapesThroughRunChannels(t *testing.T) {
 				t.Fatal(err)
 			}
 			saved := toCatalog(room)
+			desired, err := readDesiredChatCatalog(t.Context(), store)
+			if err != nil {
+				t.Fatal(err)
+			}
 			catalogs := make(chan chatstream.Catalog, 4)
-			for _, catalog := range []chatstream.Catalog{equal, stale, saved, saved} {
+			for _, catalog := range []chatstream.Catalog{equal, stale, saved, desired.catalog()} {
 				catalogs <- catalog
 			}
 			hostRead, peerWrite := io.Pipe()
@@ -106,6 +126,7 @@ func TestChatChannelHostCatalogShapesThroughRunChannels(t *testing.T) {
 				}
 			}()
 			accepted, refused, savedCount := 0, 0, 0
+			var lastHeader chatstream.Header
 			err = chatstream.RunChannels(ctx, hostRead, hostWrite, make(chan chatstream.Send), nil, nil, catalogs, func(event chatstream.Event) {
 				if event.Kind != "catalog" {
 					return
@@ -113,6 +134,10 @@ func TestChatChannelHostCatalogShapesThroughRunChannels(t *testing.T) {
 				if event.State == "refused" {
 					refused++
 				} else if event.Catalog != nil {
+					lastHeader = event.Catalog.Header
+					if lastHeader.ArtifactMaxBytes != header.ArtifactMaxBytes {
+						t.Errorf("catalog generation %d room limit = %d, want %d", lastHeader.Generation, lastHeader.ArtifactMaxBytes, header.ArtifactMaxBytes)
+					}
 					if !event.Catalog.Header.Attachments || !event.Catalog.Header.SystemLocal {
 						t.Error("catalog refresh dropped the stream's connection capabilities")
 					}
@@ -133,6 +158,35 @@ func TestChatChannelHostCatalogShapesThroughRunChannels(t *testing.T) {
 			}
 			if err := <-peerDone; err != nil {
 				t.Fatal(err)
+			}
+
+			link := &chatLink{}
+			_, members := chatIdentities(header)
+			session := &chatSession{
+				ctx: t.Context(), header: header, link: link, members: members,
+				target: controllerTarget{Space: "work", DiskID: header.DiskID},
+			}
+			session.target.Call = func(context.Context, controller.Request, controller.ClientIO) error {
+				t.Fatal("paste called the controller")
+				return nil
+			}
+			if !session.adoptCatalogFor(link, lastHeader) {
+				t.Fatal("the current link refused the last accepted catalog")
+			}
+			var opts chatui.Options
+			configureChatImages(session, &opts, true, func(context.Context) (hostintegration.ClipboardImage, error) {
+				return hostintegration.ClipboardImage{Data: pngBytes}, nil
+			})
+			prepared := opts.ReadImage(chatui.ImageRequest{ID: "draft", Channel: "#space"})().(chatui.ImagePreparedMsg)
+			if roomLimit == vmwire.ChatArtifactLimit {
+				if prepared.Err != nil || prepared.Token == "" || !bytes.Equal(prepared.Data, pngBytes) {
+					t.Fatalf("8 MiB paste after refresh: bytes=%d token issued=%t err=%v", len(prepared.Data), prepared.Token != "", prepared.Err)
+				}
+			} else {
+				const want = "this room accepts files up to 4 MiB; paste a smaller PNG"
+				if prepared.Err == nil || prepared.Err.Error() != want || prepared.Token != "" || len(prepared.Data) != 0 {
+					t.Fatalf("4 MiB room did not refuse 8 MiB paste: bytes=%d token issued=%t err=%v", len(prepared.Data), prepared.Token != "", prepared.Err)
+				}
 			}
 		})
 	}

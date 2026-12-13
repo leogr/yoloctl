@@ -194,11 +194,12 @@ identity and repeating authority checks; status stays single-attempt. This behav
 requires deploying the controller with `space start --update-controller`. [9](#source-9)
 
 [FACT] Host-only image publication uses a separate typed, effect-gated
-operation with immutable room/channel identity and at most 4 MiB of validated
-PNG bytes on stdin. It invokes the confined artifact CLI without a new IRC
-connection or staging mount. A possible publication with no verified reply
-remains uncertain; no upload is replayed automatically. Transcript attachment
-metadata comes only from validated reserved tags, never message text.
+operation with immutable room/channel identity and validated PNG bytes on stdin
+within the saved room limit, up to 8 MiB. It invokes the confined artifact CLI
+without a new IRC connection or staging mount. A possible publication with no
+verified reply remains uncertain; no upload is replayed automatically.
+Transcript attachment metadata comes only from validated reserved tags, never
+message text.
 [10](#source-10)
 
 [FACT] Audit control/viewing/export are host-only registered operations;

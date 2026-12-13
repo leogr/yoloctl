@@ -136,6 +136,8 @@ func (d *channelDriver) refreshCatalog(c Catalog) error {
 	// Catalog reads cannot change either live capability.
 	next.Attachments = d.wire.header.Attachments
 	next.SystemLocal = d.wire.header.SystemLocal
+	// The room supplies its upload limit when the stream opens.
+	next.ArtifactMaxBytes = d.wire.header.ArtifactMaxBytes
 	if next.RoomID != previous.RoomID || next.DiskID != previous.DiskID || next.SelfAccount != previous.SelfAccount || next.HumanAccount != previous.HumanAccount {
 		return errors.New("catalog identity changed; reconnect explicitly")
 	}

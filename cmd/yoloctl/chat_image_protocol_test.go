@@ -179,18 +179,23 @@ func TestChatImageReplyValidation(t *testing.T) {
 	}
 }
 
+// padChatTestPNG inserts a valid ancillary chunk before IEND without changing decoded pixels.
+func padChatTestPNG(small []byte, size int) []byte {
+	end := len(small) - 12
+	pngBytes := make([]byte, size)
+	copy(pngBytes, small[:end])
+	binary.BigEndian.PutUint32(pngBytes[end:], uint32(size-len(small)-12))
+	copy(pngBytes[end+4:], "paDd")
+	crcAt := size - 16
+	binary.BigEndian.PutUint32(pngBytes[crcAt:], crc32.ChecksumIEEE(pngBytes[end+4:crcAt]))
+	copy(pngBytes[size-12:], small[end:])
+	return pngBytes
+}
+
 func TestChatImageArtifactUploadCap(t *testing.T) {
 	small, input, room := chatImageFixture(t)
 	for _, size := range []int{vmwire.ChatArtifactDefaultLimit + 1, chatImageLimit, chatImageLimit + 1} {
-		// Put a valid ancillary chunk before IEND without changing decoded pixels.
-		end := len(small) - 12
-		pngBytes := make([]byte, size)
-		copy(pngBytes, small[:end])
-		binary.BigEndian.PutUint32(pngBytes[end:], uint32(size-len(small)-12))
-		copy(pngBytes[end+4:], "paDd")
-		crcAt := size - 16
-		binary.BigEndian.PutUint32(pngBytes[crcAt:], crc32.ChecksumIEEE(pngBytes[end+4:crcAt]))
-		copy(pngBytes[size-12:], small[end:])
+		pngBytes := padChatTestPNG(small, size)
 		input.Bytes, input.SHA256 = int64(size), chatImageHash(pngBytes)
 		room.ArtifactMaxBytes = 0
 		if err := input.matchesRoom(room); err == nil {

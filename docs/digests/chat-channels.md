@@ -3,6 +3,7 @@
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Pre-JOIN read lifetime re-verified at `76bcf960c0d8d07faae06258f1fb1088bef24bdd` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. The separate choice operator read was checked at `e1a17226ff4f92ed9f763d15d89321e6ee78cc3d` and accompanying changes.
 Caller and request deadlines re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accompanying changes.
 Same-generation refresh, JOIN fallback and connection capabilities checked at `d8e881d3ea922bd54b940db5654ea34319823582` and accompanying changes.
+Room upload limit preservation checked at `06bf98fe667d7231b83c17952a2d963d184b6fc9` and accompanying changes.
 
 [FACT] `chat channel list/create/add/remove` use finite typed controller requests,
 ordinary admission/receipts and the existing verified host or operator principal.
@@ -106,6 +107,8 @@ connected with until reconnect for echo/TOPIC/numeric correlation;
 the stream's own catalog and generation comparison use the saved preference.
 Attachment support and SYSTEM origin support (`system_local`) come from
 the relay's connection probe. Catalog refresh preserves both live values.
+Refresh also carries forward the opening stream header's room upload limit,
+including an omitted limit. [31](#source-31) [19](#source-19)
 A later image send still passes the shared exchange and relay filter.
 [19](#source-19) [24](#source-24) [25](#source-25) [31](#source-31)
 [12](#source-12) [13](#source-13) [14](#source-14) [16](#source-16)
@@ -163,7 +166,7 @@ operation itself still reads one manifest. [35](#source-35)
 16. <a id="source-16"></a> [History](../../internal/chatstream/channel_history.go#L35) — page and reference lookup queue/correlation.
 17. <a id="source-17"></a> [Open-stream regression](../../internal/chatstream/channels_loop_test.go#L139) — identity refresh.
 18. <a id="source-18"></a> [Native snapshot](../../internal/managedchat/store.go#L72) — `ReadManifestSnapshot`, shared private manifest reader; mutation callers retain locks.
-19. <a id="source-19"></a> [Host shape regression](../../cmd/yoloctl/chat_catalog_refresh_test.go#L18) — actual builders, JSON and `RunChannels` for legacy/schema-2 catalog generations and a nickname preference saved after the stream connected.
+19. <a id="source-19"></a> [Host shape regression](../../cmd/yoloctl/chat_catalog_refresh_test.go#L23) — actual builders, JSON and `RunChannels` for legacy/schema-2 catalog generations, a saved nickname preference and 8 MiB paste after observed and desired refreshes.
 20. <a id="source-20"></a> [Admission regressions](../../internal/chatstream/channel_admission_test.go#L10) — No MOTD, catalog ordering and fallback, create-first and real refusal correlation.
 21. <a id="source-21"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L970-L1007) — `control` reads and queues JOIN on the captured link.
 22. <a id="source-22"></a> [Wire fixture](../../cmd/yoloctl/chat_topic_wire_test.go#L26) — JOIN after opening and confirmed send.
