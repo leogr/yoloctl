@@ -55,6 +55,14 @@ type Receipt struct {
 	Trigger      *TriggerAttempt `json:"trigger,omitempty"`
 }
 
+// ExitStatus prefers the worker's completion checkpoint when present.
+func (r Receipt) ExitStatus() int {
+	if r.Completion != nil {
+		return r.Completion.Status
+	}
+	return r.Status
+}
+
 // Receipts is serialized by Server.mu. Finished receipts, including unknown
 // command results, are bounded; pending receipts are never evicted to admit
 // another mutation.

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -167,6 +168,14 @@ func TestRealAIRCLocalSystemRecordsCarryTheirOrigin(t *testing.T) {
 		waitHistory("#build")
 		return h
 	}
+	raw, err := os.ReadFile("testdata/activity-posts.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var posts map[string]chatpublish.SystemPost
+	if err := json.Unmarshal(raw, &posts); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name     string
 		target   chatpublish.SystemTarget
@@ -177,9 +186,14 @@ func TestRealAIRCLocalSystemRecordsCarryTheirOrigin(t *testing.T) {
 	} {
 		var output bytes.Buffer
 		live := view(&output, nil)
-		post := chatpublish.SystemPost{
-			Kind: ActivityKind, Severity: "error", Text: "Fixture SYSTEM " + tc.name, To: tc.target,
-			Data: map[string]any{"operation": "AAAABBBBCCCCDDDDEEEE", "method": "box.start", "target": "qa-1", "outcome": "failed", "exit": 2},
+		post, ok := posts[tc.name]
+		if !ok {
+			t.Fatalf("no Activity fixture for %s", tc.name)
+		}
+		post.To = tc.target
+		data, err := json.Marshal(post.Data)
+		if err != nil {
+			t.Fatal(err)
 		}
 		receipt, err := chatpublish.SystemPublish(t.Context(), control, post)
 		if err != nil || len(receipt.Records) != len(tc.channels) {
@@ -206,7 +220,7 @@ func TestRealAIRCLocalSystemRecordsCarryTheirOrigin(t *testing.T) {
 			if _, duplicate := messages[e.Channel]; duplicate || m.Channel != e.Channel ||
 				m.ID != ids[e.Channel] || !m.Time.Equal(receipt.Time) ||
 				s.Origin != "local" || s.Publisher != ActivitySource || s.Kind != ActivityKind || s.Severity != "error" ||
-				string(s.Data) != `{"exit":2,"method":"box.start","operation":"AAAABBBBCCCCDDDDEEEE","outcome":"failed","target":"qa-1"}` {
+				string(s.Data) != string(data) {
 				t.Fatalf("unexpected projection %+v, system %+v", m, s)
 			}
 			messages[e.Channel] = m
@@ -292,6 +306,73 @@ func readSystemFixtureOutput(t *testing.T, output *bytes.Buffer, matchText strin
 		}
 	}
 	return ready, events
+}
+
+func TestRealAIRCActivityMentionOnlyInJoinedChannel(t *testing.T) {
+	f := newRealChannelFixture(t)
+	if !pairLists(t, f.bin, SystemLocalFeature) || !pairLists(t, f.bin, systemSingleDeliveryFeature) {
+		t.Skip("requires matched SYSTEM local publishing and routing")
+	}
+	f.serverConfig(2, []string{f.humanAccount}, nil)
+	control := f.control()
+	if _, err := control.Call(t.Context(), "reload"); err != nil {
+		t.Fatal(err)
+	}
+	// The human connection uses the fixture requester's nickname and starts
+	// with only #build joined. The offline peer's account routes to #space.
+	f.write("operator.toml", fmt.Sprintf("unix = \"endpoint/irc.sock\"\naccount = %q\nnick = \"opus\"\ntoken_file = \"token\"\nchannels = [\"#build\"]\n", f.humanAccount))
+	airc := func(args ...string) ([]byte, error) {
+		return exec.CommandContext(t.Context(), filepath.Join(f.bin, "airc"),
+			append([]string{"--state-dir", filepath.Join(f.dir, "named")}, args...)...).CombinedOutput()
+	}
+	must := func(args ...string) []byte {
+		t.Helper()
+		out, err := airc(args...)
+		if err != nil {
+			t.Fatalf("airc %v: %v %s", args, err, out)
+		}
+		return out
+	}
+	must("connect", "worker", "--config", filepath.Join(f.dir, "operator.toml"))
+	defer must("disconnect", "worker")
+	must("read", "worker")
+
+	raw, err := os.ReadFile("testdata/activity-posts.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var posts map[string]chatpublish.SystemPost
+	if err := json.Unmarshal(raw, &posts); err != nil {
+		t.Fatal(err)
+	}
+	activity := posts["offline account"]
+	activity.To = chatpublish.SystemTarget{Accounts: []string{f.peerAccount}}
+	publish := func(post chatpublish.SystemPost) {
+		t.Helper()
+		receipt, err := chatpublish.SystemPublish(t.Context(), control, post)
+		if err != nil || len(receipt.Records) != 1 || receipt.Records[0].Channel != "#space" {
+			t.Fatalf("publish = %+v, %v", receipt, err)
+		}
+	}
+	waitQuiet := func() {
+		t.Helper()
+		out, err := airc("wait", "worker", "--wake", "mentions", "--timeout", "4")
+		if err == nil || !bytes.Contains(out, []byte("wait timed out; no events consumed")) {
+			t.Fatalf("expected quiet mentions wait: %v %s", err, out)
+		}
+	}
+
+	publish(activity)
+	waitQuiet()
+	must("join", "worker", "#space")
+	must("read", "worker") // the earlier failure is history
+	publish(chatpublish.SystemPost{Kind: "yoloctl.quota", Severity: "info", Text: "Quota fixture 42% used", To: activity.To})
+	waitQuiet()
+	publish(activity)
+	must("wait", "worker", "--wake", "mentions", "--timeout", "30")
+	if out := must("read", "worker"); !bytes.Contains(out, []byte(activity.Text)) {
+		t.Fatalf("wake did not have the live failure: %s", out)
+	}
 }
 
 func TestRealAIRCRoutedSystemFollowsConfirmedMembership(t *testing.T) {

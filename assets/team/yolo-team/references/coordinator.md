@@ -198,6 +198,9 @@ and stop thresholds. Coordinate shared run slots and keep each deferred ticket's
 condition in the team tracker. Preserve work and chat evidence before
 retiring or replacing a worker.
 
+A failed Activity line reports an outcome. Do not repeat the operation because
+of the notice.
+
 ## Channels and delegated work
 
 The manager shares the project index in `#space`. Coordinators join `#space`

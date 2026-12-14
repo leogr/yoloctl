@@ -1,7 +1,7 @@
 # Chat SYSTEM records
 
 Verification: `dd108cb94f3e1b02c179cc1cde1d66cddd6395ab` and accompanying changes. Launcher re-read at `4e694ee3` and accompanying changes. Preserving `system_local` during refresh checked at `d8e881d3ea922bd54b940db5654ea34319823582` and accompanying changes. Updated source anchors checked at `eb2f9469` and accompanying changes.
-Channel routing and the local sender checked at `ed763248` and accompanying changes against AIRC `656bab58`. The current pin was checked at yoloctl `2134d0a3` and accompanying changes against AIRC `9eb61cac163c4c2d7825878478b8f9d3b50ea033`.
+Channel routing and the local sender checked at `ed763248` and accompanying changes against AIRC `656bab58`. The Activity callback integration was checked at `06bf98fe` and accompanying changes. The current pin was checked at yoloctl `2134d0a3` and accompanying changes against AIRC `9eb61cac163c4c2d7825878478b8f9d3b50ea033`.
 
 [FACT] The human stream reads AIRC's typed SYSTEM records only when the
 confined client's feature probe lists `system-messages`: then the fixed
@@ -83,7 +83,8 @@ channels or the union of active channels for the configured accounts, including
 offline accounts. A success names committed channel records. The pinned
 daemon returns their shared ID and the callback accepts distinct IDs from
 older daemons. A coded refusal or uncertain acknowledgment ends the
-attempt without resend. The callback has no operation-event producers yet.
+attempt without resend. The [Activity producer](chat-activity-posts.md) uses
+this callback for known live failures.
 [13](#source-13) [14](#source-14) [15](#source-15)
 
 ## Sources

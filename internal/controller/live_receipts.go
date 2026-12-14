@@ -16,6 +16,8 @@ import (
 // its actual publication are serialized by Server.mu, including rename/fsync.
 // A completed dirty receipt stays here until publication or collision logging.
 type liveReceipt struct {
+	activityAdmitted uint64 // number of command finishes at admission
+
 	receipt       *Receipt
 	revision      uint64
 	written       uint64

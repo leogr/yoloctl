@@ -1,14 +1,15 @@
 # Chat Activity lines
 
-Verification: `dd108cb94f3e1b02c179cc1cde1d66cddd6395ab` and accompanying changes.
+Verification: `dd108cb94f3e1b02c179cc1cde1d66cddd6395ab` and accompanying changes. Producer integration checked at `06bf98fe` and accompanying changes.
 
 [FACT] A message whose `Activity` is set is one of yoloctl's activity records:
 an outcome, a one-line sentence and an operation ID. Only the chat view's
 trust check sets it, for a SYSTEM record that the room server took from its
 private socket under yoloctl's source name and kind, with valid data
 ([SYSTEM records](chat-system-records.md)). Any other SYSTEM record sets
-`System` instead, a plain row with its severity. The controller's send-only
-callback has no Activity producer yet. [1](#source-1) [5](#source-5) [6](#source-6)
+`System` instead, a plain row with its severity. The controller publishes known failures from live operation receipts.
+See [Chat posts for failed Activity operations](chat-activity-posts.md) for
+selection and routing. [1](#source-1) [5](#source-5) [6](#source-6)
 
 [FACT] Such a message is drawn as one event row at the message text's column,
 with no header, sender, glyph or "System": the audit view's mark in its

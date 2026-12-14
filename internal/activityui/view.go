@@ -324,13 +324,6 @@ func on(o Operation) string {
 	return strings.Join(names, ", ")
 }
 
-func exitStatus(o Operation) int {
-	if o.Completion != nil {
-		return o.Completion.Status
-	}
-	return o.Status
-}
-
 func abandonedImage(o Operation) bool {
 	return o.Image != nil && o.Image.PrivateVersion == 1 && !o.Image.AbandonedAt.IsZero() && o.Completion == nil
 }
@@ -342,7 +335,7 @@ var spinner = []string{"◐", "◓", "◑", "◒"}
 func (m Model) state(o Operation) (string, spaceview.Color) {
 	t := m.theme
 	now := m.opt.Now()
-	took := " · " + duration(endTime(o).Sub(o.Started))
+	took := " · " + Duration(endTime(o).Sub(o.Started))
 	switch {
 	case o.NotStored:
 		return "? not recorded", t.Warn
@@ -353,11 +346,11 @@ func (m Model) state(o Operation) (string, spaceview.Color) {
 	case "pending":
 		glyph := spinner[m.spin%len(spinner)]
 		if o.EffectPhase == controller.EffectWaiting {
-			return glyph + " preparing · " + duration(now.Sub(o.Started)), t.Label
+			return glyph + " preparing · " + Duration(now.Sub(o.Started)), t.Label
 		}
-		return glyph + " running · " + duration(now.Sub(o.Started)), t.Label
+		return glyph + " running · " + Duration(now.Sub(o.Started)), t.Label
 	case "complete":
-		if status := exitStatus(o); status != 0 {
+		if status := o.ExitStatus(); status != 0 {
 			return fmt.Sprintf("✗ failed (exit %d)", status), t.Bad
 		}
 		return "✓ done" + took, t.OK
@@ -365,7 +358,7 @@ func (m Model) state(o Operation) (string, spaceview.Color) {
 		if o.Recovery != nil {
 			switch o.Recovery.Disposition {
 			case controller.DispositionRecordedCompletion:
-				if status := exitStatus(o); status != 0 {
+				if status := o.ExitStatus(); status != 0 {
 					return fmt.Sprintf("✗ failed (exit %d) · recovered", status), t.Bad
 				}
 				return "✓ done · recovered", t.OK
@@ -465,9 +458,9 @@ func (m Model) stepsAt(o Operation, width int) []string {
 	case o.State == "pending" && failedBeforePermission:
 		add(time.Time{}, 0, "The controller has yet to grant permission for the first change.")
 	case o.State == "pending":
-		add(m.opt.Now(), t.Label, "still running, "+duration(m.opt.Now().Sub(o.Started))+" so far")
+		add(m.opt.Now(), t.Label, "still running, "+Duration(m.opt.Now().Sub(o.Started))+" so far")
 	case o.State == "complete":
-		if status := exitStatus(o); status != 0 {
+		if status := o.ExitStatus(); status != 0 {
 			if failedBeforePermission {
 				add(time.Time{}, 0, "the controller never allowed it to change anything")
 			}
@@ -548,8 +541,8 @@ func (m Model) ink(color spaceview.Color, text string) string {
 	return m.paint(spaceview.Style{FG: color}, text)
 }
 
-// duration is the picture's "4 m 02 s", "11 s", "7 m".
-func duration(d time.Duration) string {
+// Duration formats the picture's "4 m 02 s", "11 s", "7 m".
+func Duration(d time.Duration) string {
 	d = max(0, d).Truncate(time.Second)
 	switch {
 	case d < time.Minute:

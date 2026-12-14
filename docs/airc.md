@@ -405,6 +405,12 @@ its history includes the same message ID. The v0.4.0-rc.4 pin uses one shared
 message ID across the destination channels. See
 [Chat SYSTEM records](digests/chat-system-records.md).
 
+The controller can post a line when a live operation records a failure. For
+example, a failed `box start qa-1` appears in the enrolled box's channels, and
+its **Activity** chip opens the receipt for that operation. Space-wide failures
+reach the room's active channels. Some failures on boxes outside chat are only
+visible to the caller and in Activity. [Routing and failure conditions](digests/chat-activity-posts.md)
+
 The selected v0.4.0-rc.4 server upgrades the room database to schema 10.
 Schema 9 adds input checkpoints for catch-up after a crash. Schema 10 adds
 shared SYSTEM IDs and preserves existing per-channel IDs. Back up the room

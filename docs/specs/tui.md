@@ -346,7 +346,8 @@ For me toggle beside the channel (Alt+M), the Alt+F picker, `/filter` or a card
 shows only the loaded messages any selected account sent or that mention one,
 and loaded replies to such a shown message, without changing messages, drafts
 or paging
-[25](#source-25). Yoloctl's activity records, SYSTEM records that pass the chat
+[25](#source-25). Known failures the controller publishes appear as yoloctl's
+Activity records. SYSTEM records that pass the chat
 view's trust check, draw as one dim line each, a failed one with an `Activity`
 chip whose audit command is one click for the displayed space, and an
 `Activity` chip beside For me shows only them; any other SYSTEM record is a

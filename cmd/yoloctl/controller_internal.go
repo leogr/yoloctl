@@ -25,6 +25,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/catalogsnapshot"
+	"github.com/leogr/yoloctl/internal/chatpublish"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/logging"
@@ -546,6 +547,9 @@ func serveController(ctx context.Context) (result error) {
 		return err
 	}
 
+	server.StartChatActivity(ctx, func(failure controller.ChatActivityFailure) (chatpublish.SystemPost, error) {
+		return resolveChatActivity(c.Space, failure)
+	})
 	stopAuditRetention := startAuditRetention(ctx, server)
 	defer stopAuditRetention()
 	stopStorageGC := startControllerStorageGC(ctx, server)

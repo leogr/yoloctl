@@ -89,6 +89,7 @@ type Server struct {
 	// PostChatSystem is send-only. Controller background producers call it
 	// outside the operation path and its locks.
 	PostChatSystem func(context.Context, chatpublish.SystemPost)
+	chatActivity   *chatActivityQueue
 	// StorageWarning is an optional statfs-only observation for an admin ping.
 	StorageWarning func() string
 	// CheckPrincipal validates the endpoint's runtime grant/incarnation at admission.
@@ -286,6 +287,9 @@ func (s *Server) admitOperation(req Request, principal Principal, operation Oper
 	r, err := s.beginExecution(req, principal, operation.EffectGated)
 	if err != nil {
 		return nil, nil, err
+	}
+	if s.chatActivity != nil {
+		s.executions[r.ID].activityAdmitted = s.chatActivity.finished
 	}
 	if s.backgroundCancel != nil {
 		s.backgroundCancel() // admitted mutations take priority over GC
@@ -1135,10 +1139,12 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 		if workerExited {
 			cancelled = cancelledBeforeExit
 		}
-		if cancelled || errors.As(runErr, &interrupted) || errors.As(runErr, &uncertain) {
+		lostResult := cancelled || errors.As(runErr, &interrupted) || errors.As(runErr, &uncertain)
+		if lostResult {
 			receipt.interrupt()
 		}
 
+		live := s.executions[receipt.ID]
 		saveErr := s.persistExecution(*receipt, true)
 		s.record(*receipt, saveErr, true, false, "")
 		if saveErr == nil && receipt.State != "uncertain" {
@@ -1148,6 +1154,9 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 			s.wakeRecovery()
 		}
 		s.notifyReceipts()
+		if live != nil {
+			s.finishChatActivity(*receipt, live.activityAdmitted, lostResult, saveErr == nil)
+		}
 		// Late publication/checking may update the memory record after its
 		// worker ends. The reply uses this finalization snapshot, never that
 		// concurrently maintained live pointer.

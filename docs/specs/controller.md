@@ -170,7 +170,10 @@ before it opens a human stream. See [VM chat service](../digests/chat-service.md
 
 [FACT] The controller has a send-only callback for SYSTEM posts through the
 running chat daemon's verified private control socket. It follows the room's
-saved backend and issues one request per attempt [7](#source-7).
+saved backend and issues one request per attempt [7](#source-7). At live
+finalization, a known failed command can queue an Activity line. The publisher
+checks the receipt and box identities before sending in finish order. Command
+results, receipt recovery and drain proceed independently of chat [27](#source-27).
 
 [FACT] The finite read-only `chat.channel.catalog` operation returns one verified
 native desired manifest with an explicit runtime-unobserved discriminator.
@@ -246,3 +249,4 @@ origin and child admissions, with no mutation reservation. [26](#source-26)
 24. <a id="source-24"></a> [Activity view](../digests/activity-view.md).
 25. <a id="source-25"></a> [Running exec attachment](../digests/exec-attach.md).
 26. <a id="source-26"></a> [Lifecycle trigger declarations and execution](../digests/lifecycle-triggers.md).
+27. <a id="source-27"></a> [Chat posts for failed Activity operations](../digests/chat-activity-posts.md).

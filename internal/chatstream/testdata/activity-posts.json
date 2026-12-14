@@ -1,0 +1,14 @@
+{
+  "all": {
+    "kind": "yoloctl.activity",
+    "severity": "error",
+    "text": "audit disable failed (exit 2) · by leogr · 3 s",
+    "data": {"exit":2,"method":"audit.disable","operation":"AAAABBBBCCCCDDDDEEEE","outcome":"failed"}
+  },
+  "offline account": {
+    "kind": "yoloctl.activity",
+    "severity": "error",
+    "text": "box start qa-1 failed (exit 2) · by @opus · 3 s",
+    "data": {"exit":2,"method":"box.start","operation":"FFFFGGGGHHHHIIIIJJJJ","outcome":"failed","target":"qa-1"}
+  }
+}
