@@ -1,6 +1,6 @@
 # Markdown pictures of local files
 
-Verification: `6b8c08b1880a536574df7e461e8b64394bce5654`. Updated source anchors checked at `eb2f9469` and accompanying changes.
+Verification: `6b8c08b1880a536574df7e461e8b64394bce5654`. Updated source anchors checked at `eb2f9469` and accompanying changes. Chat picture admission verified at `6c1a31b6c61afad0dcdd10225bacb573e3800cee` and accompanying changes.
 
 See [posted images](markdown-posted-images.md) for `yoloctl://artifact/…`.
 
@@ -59,7 +59,8 @@ can retry. Busy or stale is only said. Show
 first releases the oldest pictures beyond `seams.image_previews`; a refused
 value turns pictures off (no Show), said once. [3](#source-3)
 
-[FACT] In chat an admitted picture's Show is one more preview chip of its
+[FACT] Chat admits local pictures in its pinned default workdir, with their
+own result when the same destination is an ordinary file link. An admitted picture's Show is one more preview chip of its
 message, numbered by its reference after the posted files, so a later
 admission never renumbers a shown one. It is placed under its line, limited,
 refitted when the pane changes size, and released as a posted image is; the

@@ -85,6 +85,7 @@ func cellPictures(images ImagePolicy) ImagePolicy {
 type ParseOptions struct {
 	// Links classifies explicit Markdown destinations from caller admission data.
 	Links      LinkPolicy
+	ShowLinks  LinkPolicy  // optional separate admission for command-card Show
 	Images     ImagePolicy // classifies picture references; nil leaves them links
 	Method     ansi.Method
 	Theme      spaceview.Theme
@@ -299,7 +300,11 @@ func Parse(text string, options ParseOptions) Document {
 		for _, f := range commandFences(source, options.CommandDisplay) {
 			if c, ok := options.Commands(f); ok && c.Line != "" {
 				if c.Chip.Kind == IntentLocalFile {
-					c.Chip = localChip(c.Chip, options.Links)
+					links := options.ShowLinks
+					if links == nil {
+						links = options.Links
+					}
+					c.Chip = localChip(c.Chip, links)
 				}
 				if c.Chip.Kind == IntentNone && c.Chip.Value == "" {
 					c.Label = ""

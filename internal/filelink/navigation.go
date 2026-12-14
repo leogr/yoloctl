@@ -56,21 +56,31 @@ func (c Context) Resolve(destination string) (Target, error) {
 	if err := c.Validate(); err != nil {
 		return Target{}, err
 	}
-	u, err := url.Parse(destination)
-	if err != nil || u.Scheme != "" || u.Host != "" || u.Opaque != "" || u.RawQuery != "" || u.ForceQuery {
+	p, err := destinationPath(destination)
+	if err != nil || strings.HasPrefix(p, "/") || strings.HasPrefix(p, "~") {
 		return Target{}, errors.New("not a relative file destination")
 	}
-	// url.Parse decodes Path exactly once. Apply every check after decoding too.
-	p := u.Path
-	if p == "" || strings.HasPrefix(p, "/") || strings.HasPrefix(p, "~") || strings.ContainsAny(p, "\\:") || strings.ContainsFunc(p, unicode.IsControl) {
-		return Target{}, errors.New("not a relative file destination")
-	}
+	return c.resolveRelativePath(p)
+}
+
+func (c Context) resolveRelativePath(p string) (Target, error) {
 	path := filepath.Clean(filepath.Join(c.Base, p))
 	if !Within(path, c.Root) {
 		return Target{}, errors.New("file link leaves its navigation root")
 	}
 	return Target{Mode: c.Mode, Space: c.Space, Path: path, Root: c.Root}, nil
 }
+
+// url.Parse decodes Path once. Apply the character policy to both forms.
+func destinationPath(destination string) (string, error) {
+	u, err := url.Parse(destination)
+	if err != nil || strings.HasPrefix(destination, "//") || u.Scheme != "" || u.Host != "" || u.Opaque != "" || u.RawQuery != "" || u.ForceQuery ||
+		u.Path == "" || strings.ContainsAny(u.Path, "\\:") || strings.ContainsFunc(destination, unicode.IsControl) || strings.ContainsFunc(u.Path, unicode.IsControl) {
+		return "", errors.New("invalid file destination")
+	}
+	return u.Path, nil
+}
+
 func (c Context) Accept(t Target) bool {
 	return c.Validate() == nil && t.Mode == c.Mode && t.Space == c.Space && t.Root == c.Root && CleanAbsolute(t.Path) && Within(t.Path, c.Root)
 }

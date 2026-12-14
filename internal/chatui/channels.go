@@ -281,6 +281,8 @@ func (m *Model) switchTo(name string) {
 		m.openCatalogChannels()
 	}
 	m.linkEpoch++
+	m.refreshFile = nil
+	m.closeStaleFilePicker()
 	m.drag, m.suggest, m.dismissed = dragState{}, nil, ""
 	m.focus = focusComposer
 	if m.follow {

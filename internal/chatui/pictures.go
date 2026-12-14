@@ -22,10 +22,10 @@ func (m *Model) canShowPictures() bool {
 }
 
 // imagePolicy classifies posted locators by the joined source, and local
-// paths by the same admission as a file link. Web addresses stay links.
+// paths against the default navigation root. Web addresses stay links.
 func (m *Model) imagePolicy(msg *Message, text string, show bool) markdownview.ImagePolicy {
 	key := messageKey(*msg)
-	links := m.linkPolicy(key, text)
+	links := m.defaultLinkPolicy(key, text)
 	if links == nil && m.opts.RoomID == "" && !strings.Contains(text, markdownview.ArtifactPrefix) {
 		return nil
 	}
@@ -53,6 +53,7 @@ func (m *Model) imagePolicy(msg *Message, text string, show bool) markdownview.I
 			}
 			return markdownview.Action{Kind: kind, Value: dest, Extra: strconv.Itoa(p.N)}, true
 		case a.Kind == markdownview.IntentNone && a.Value != "":
+			a.Extra = "picture" // pending default-root admission
 			return a, true
 		}
 		return markdownview.Action{}, true

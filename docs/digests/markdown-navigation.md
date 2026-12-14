@@ -1,31 +1,53 @@
 # Markdown file and browser navigation
 
-Verification: `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes; follow link relayout re-read at `ff82fb098295a0c75de64d0e778ecc6b6b239afa` and accompanying changes; pictures on `9f7b734e0dce17d8902111bed1cb659e47c0305d`. Updated source anchors checked at `eb2f9469` and accompanying changes.
+Verification: `6c1a31b6c61afad0dcdd10225bacb573e3800cee` and accompanying changes.
 
-[FACT] Native chat and follow classify only explicit Markdown file destinations.
-Chat pins the selected space's controller-owned default workdir as base/root.
-Follow resolves from the source file's directory: its root is the pinned workdir
-when that contains the source, otherwise the source directory. Explicit host
-follow uses launch cwd by the same rule. Chained navigation retains that original
-root and mode; it never switches between host and VM. Unavailable chat settings
-disable only local navigation. [1](#source-1) [2](#source-2)
+[FACT] Native Chat resolves an ordinary relative Markdown file link against
+the space’s pinned default workdir while covered by a current grant, then
+against current host mount sources in decreasing length and lexical order
+for ties. Read-only and nested grants participate. Exact repeats are skipped,
+and each absolute file path keeps its first origin. Search uses the displayed
+space and message text, so it also works in history after the sender leaves.
+If the settings lookup fails, Chat shows the local navigation notice.
+[1](#source-1) [2](#source-2) [11](#source-11)
 
-[FACT] Relative paths are URL-decoded once, normalized and confined to that root.
-Schemes (including file:), authorities, absolute/home paths, queries, controls
-and backslashes are refused. Original control-bearing destinations are denied
-before display sanitization can turn them into a different path. [9](#source-9) File-plus-fragment opens the file without heading
-navigation; fragment-only destinations stay inert. Bare prose/code never become
-local file actions. [1](#source-1)
+[FACT] A literal `/workdir/` link in Chat names one path. The resolver strips
+`/workdir` once after decoding and probes the clean absolute path under the
+first covering root. For example, `/workdir/code/yoloctl/README.md` names
+`/code/yoloctl/README.md`. Other absolute paths, home, schemes such as
+`file:`, authority, query, controls, backslashes and escaping traversal are
+ineligible. Raw control-bearing destinations are denied before display
+sanitization. A file-plus-fragment opens the file. A fragment alone stays
+inert. [1](#source-1) [9](#source-9) [11](#source-11)
 
-[FACT] Admission batches at most 64 coalesced destinations from visible rows off
-the input loop; later visible batches continue after refusals. Readability is an observation: each explicit open rechecks it,
-and linked follow reads retain the boundary. VM metadata/read operations recheck
-running-space grants and use descriptor-based no-follow walks; linked host reads
-also refuse symlink components and nonregular leaves (the macOS system /tmp alias
-is normalized). Ordinary manually selected host follow retains its existing
-symlink semantics. No VM boot, grant change, shell/opener command or automatic
-mutation retry is involved. Stale document/channel/closed-view outcomes do not
-activate a target. [2](#source-2) [3](#source-3) [4](#source-4)
+[FACT] Follow resolves relative to the source file’s directory. Its root
+is the pinned workdir if it contains the source, otherwise the source
+directory. Explicit host Follow uses launch cwd by the same rule. Chained
+links keep the original root and mode. Chat pictures and command-card Show
+use the pinned default workdir for admission, including when a message has
+an ordinary link to the same destination. [1](#source-1) [2](#source-2)
+[6](#source-6) [12](#source-12)
+
+[FACT] Admission takes up to 64 visible destinations at a time off the input
+loop. Chat coalesces their paths by root, probes every participating group and
+continues later batches. When the admission cache clears, retained channel
+bodies rebuild so visible links are measured again. The VM reader checks the grants and opens regular
+leaves by a descriptor-based no-follow walk. A missing measurement or
+failed reader call leaves that search incomplete. A measured refusal only
+rules out the named path. Linked host reads also refuse symlink components
+and nonregular leaves and normalize the macOS system `/tmp` alias.
+[1](#source-1) [3](#source-3) [6](#source-6) [11](#source-11)
+
+[FACT] A miss keeps the destination visible and names the searched roots
+on hover. Re-entering a missed or incomplete link schedules a fresh probe.
+Click searches again. One readable match opens directly in the TUI and a
+tie shows the full paths in **Choose a file**. On selection Chat rechecks
+only the chosen file and its current origin. A lost choice closes the
+picker with the remedy to click the link again. A failed measurement instead
+reports the reader’s diagnostic and any remedy it supplies. Standalone Chat
+gives the TUI remedy on hover and on click for readable matches. A stale message,
+channel or view cannot open a file from its old result.
+[2](#source-2) [6](#source-6) [12](#source-12) [13](#source-13)
 
 [FACT] The pure renderer receives admission metadata, never reader authority.
 Clickable explicit links display the label once in prose and tables; action
@@ -35,17 +57,14 @@ text; whole-link Quote retains original Markdown through a replacement source
 map and matching re-render. Drag release copies; a completed unchanged click
 activates. [5](#source-5) [6](#source-6) [8](#source-8)
 
-[FACT] Trusted native panes register one immutable navigation context over their
-private tab channel. The TUI binds it to launch mode/space/explicit source and
-root, rejects changed boundaries and stale source/space generations, and accepts
-only typed follow targets. A local file opens a NEW tab, preserving the source
-and any empty attach placeholder; an identical live mode/space/path/root is
-reused. The absolute source, original navigation root and actual reader mode are pinned
-independently in reopen arguments. Ordinary manual readers are never reused as
-bounded linked readers.
-Standalone local-file opening gives the TUI remedy; it never substitutes an OS
-application. Guarded participant attaches keep their existing route.
-[2](#source-2) [7](#source-7)
+[FACT] Trusted native panes register one immutable navigation context on
+their private tab channel. For a typed request from Chat only, the tab reader
+can derive a context for the same VM space with a root that exactly matches a
+current bootstrap mount source. The registered context still governs
+pictures. The TUI checks launch mode and space, source liveness and generation.
+A local file opens in a new bounded Follow tab or reuses an identical live
+mode, space, path and root. Reopen keeps that boundary. [2](#source-2)
+[7](#source-7)
 
 [FACT] HTTP(S) activation in follow (host/VM/standalone) uses the same host URL
 validation and seams.browser callback as chat. On opens explicitly; ask snapshots
@@ -53,8 +72,7 @@ the URL and requires deliberate Ctrl+O with a visible destination; off never
 calls the opener. Esc or the header ✕ cancels. Paste, committed text and repeat events cannot
 approve, and browser policy does not govern local file opening. Follow lays a
 view out again for links only when the visible-destination probe admits a new
-target; that relayout reuses the current Mermaid drawing outcome. Picture
-references to local files use the same admission ([Markdown pictures](markdown-images.md)).
+target; that relayout reuses the current Mermaid drawing outcome. See [Markdown pictures](markdown-images.md) for admission and Show.
 [Posted-image locators](markdown-posted-images.md) are resolved through chat's
 joined channels.
 Clipboard behavior is unchanged. [2](#source-2) [4](#source-4) [6](#source-6)
@@ -65,16 +83,16 @@ is trimmed from the intent without moving the scan boundary. [10](#source-10)
 
 ## Sources
 
-1. <a id="source-1"></a> [Navigation context](../../internal/filelink/navigation.go#L20) — Context, Resolve, Accept, AdmitDestinations.
-2. <a id="source-2"></a> [CLI binding](../../cmd/yoloctl/file_navigation.go#L22) — fileNavigation; follow.go newFollowCmd and chat_view.go runChatView/configureChatBrowser.
-3. <a id="source-3"></a> [Linked readers](../../internal/followview/navigation.go#L17) — openBounded, HostProbe, VMReader.Probe; source.go HostReader.Read/VMReader.call and guest.go `guestOpen`/`guestProbe`.
-4. <a id="source-4"></a> [Follow actions](../../internal/followview/links.go#L119) — activateLink, browserKey, browserView; model.go work/Update/mouse/View.
-5. <a id="source-5"></a> [Pure link mapping](../../internal/markdownview/inline.go#L36) — `inlineMarkdownMap`; document.go ParseOptions.Links and body.go parseLines/tableLines; the adapter is described in source 8.
-6. <a id="source-6"></a> [Chat admission](../../internal/chatui/file_links.go#L60) — linkPolicy, settleFileLinks, receiveFileLinks, checkedFile; quote.go quoteSource/rendered and mouse.go mouseUp.
-7. <a id="source-7"></a> [Typed parent routing](../../internal/tui/tab_requests.go#L113) — handleFollowRequest, pinFollowSource, navigationForSource; termio/tabrequest.go strict request decoding and follow context/target validation.
-
-8. <a id="source-8"></a> [Admission adapter](../../internal/linkview/policy.go#L10) — Policy adapts already-admitted targets without coupling transport/path types to Markdown or TUI.
-
-9. <a id="source-9"></a> [Raw destination analysis](../../internal/markdownview/unsafe_links.go#L15) — UnsafeDestinations reuses the raw block/inline grammar and retains denial before Plain sanitization; linkview.Policy applies it to original native-view source.
-
-10. <a id="source-10"></a> [Bare URL scan](../../internal/markdownview/document.go#L365) — `URLAt` and `TestBareURLBoundaries`, verified at `4624036` and accompanying changes.
+1. <a id="source-1"></a> [Navigation context](../../internal/filelink/navigation.go#L20) — `Context`, `Resolve`, `Accept`, `AdmitDestinations`.
+2. <a id="source-2"></a> [CLI binding](../../cmd/yoloctl/file_navigation.go#L22) — `fileNavigation`, `registerFileNavigation`, `chatFileSearch`; `chat_view.go:174–205` binds Chat and `follow.go:191–209` selects the bounded reader.
+3. <a id="source-3"></a> [Linked readers](../../internal/followview/navigation.go#L17) — `openBounded`, `HostProbe`, `VMReader.ProbeBatch`; `source.go:341–389` has the grant lookup and call, and `guest.go` has `guestOpen` and `guestProbe`.
+4. <a id="source-4"></a> [Follow actions](../../internal/followview/links.go#L119) — `activateLink`, `browserKey`, `browserView`; model.go `work`, `Update`, `mouse`, `View`.
+5. <a id="source-5"></a> [Pure link mapping](../../internal/markdownview/inline.go#L36) — `inlineMarkdownMap`; document.go `ParseOptions.Links` and body.go `parseLines`, `tableLines`.
+6. <a id="source-6"></a> [Chat admission and click](../../internal/chatui/file_links.go#L74) — `linkPolicy`, `settleFileLinks`, `clearFileAdmissions`, `checkedFile`, `chooseFile`; quote.go `quoteSource`, `rendered` and mouse.go `mouseUp`.
+7. <a id="source-7"></a> [Typed parent routing](../../internal/tui/tab_requests.go#L32) — `tabRequestHandler`, `chatFollowOrigin`, `handleFollowRequest`, `pinFollowSource`, `navigationForSource`; `tui.go:1231–1260` checks generations and `termio/tabrequest.go:338–354` parses the target.
+8. <a id="source-8"></a> [Admission adapter](../../internal/linkview/policy.go#L10) — `Policy`.
+9. <a id="source-9"></a> [Raw destination analysis](../../internal/markdownview/unsafe_links.go#L15) — `UnsafeDestinations` denies raw controls before display sanitization.
+10. <a id="source-10"></a> [Bare URL scan](../../internal/markdownview/document.go#L370) — `URLAt`.
+11. <a id="source-11"></a> [Chat path search](../../internal/filelink/search.go#L28) — `AcceptRoot`, `roots`, `parseSearchPath`, `Find`, `Check`.
+12. <a id="source-12"></a> [Separate Show policy](../../internal/markdownview/document.go#L298) — `Parse`; `chatui/pictures.go:24–60` classifies pictures and `chatui/hover.go:334–354` renders file hints.
+13. <a id="source-13"></a> [Chooser and scrolling rows](../../internal/chatui/overlay.go#L539) — `overlayLines`; `mouse.go:268–281` requests a new observation on pointer re-entry.

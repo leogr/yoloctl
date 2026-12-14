@@ -236,7 +236,7 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 			if m.opts.Mermaid != nil && !sourceMode {
 				return m.parseDiagrams(key, text, width, &next, commandDisplay)
 			}
-			return displayLinesMap(m.widthMethod, text, sourceMode, m.theme, m.self, nil, nil, m.opts.Commands, source, commandDisplay, next.images, next.links)
+			return displayLinesMap(m.widthMethod, text, sourceMode, m.theme, m.self, nil, nil, m.opts.Commands, source, commandDisplay, next.images, next.links, m.defaultLinkPolicy(key, msg.Text))
 		}
 		base := parse(text, commandSource)
 		if len(tokens) > 0 {

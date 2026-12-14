@@ -68,6 +68,10 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 			return nil
 		}
 		if m.overlay != nil {
+			if m.overlay.kind == overlayFile {
+				m.drag = dragState{}
+				m.overlay.fileSelectionDrawn = -1
+			}
 			m.overlay.followSelection = false
 			switch mo.Button {
 			case tea.MouseWheelUp:
@@ -191,7 +195,7 @@ func (m *Model) mouseDown(mo tea.Mouse) tea.Cmd {
 			return m.closeOverlay() // a click outside the panel only closes it
 		}
 		if mo.Button == tea.MouseLeft {
-			m.drag = dragState{active: true, area: h.area, areaItem: h.item, id: h.id}
+			m.drag = dragState{active: true, area: h.area, areaItem: h.item, id: h.id, x: mo.X, y: mo.Y, generation: m.generation}
 		}
 		return nil
 	}
@@ -264,8 +268,18 @@ func (m *Model) details(mo tea.Mouse, h hit, onTarget bool) tea.Cmd {
 func (m *Model) mouseMove(mo tea.Mouse) tea.Cmd {
 	d := &m.drag
 	if !d.active {
-		m.hover, m.hoverY = m.hoverAt(mo.X, mo.Y), mo.Y
+		hover := m.hoverAt(mo.X, mo.Y)
+		if hover != m.hover && hover.area == hitTranscript && hover.act.Kind == actNone && m.fileSearchHint(m.fileHoverResult(hover)) != "" {
+			if key, ok := m.fileMessage(hover.msg); ok {
+				m.refreshFile = &linkRefresh{key: key, destination: hover.act.Value}
+			}
+		}
+		m.hover, m.hoverY = hover, mo.Y
 		m.pointTo(mo.X, mo.Y)
+		return nil
+	}
+	if m.overlay != nil && m.overlay.kind == overlayFile {
+		d.moved = d.moved || mo.X != d.x || mo.Y != d.y
 		return nil
 	}
 	if d.area != hitTranscript || !d.pressOK {
@@ -369,6 +383,9 @@ func (m *Model) mouseUp(mo tea.Mouse) tea.Cmd {
 		if row.key != "" && row.key == d.key && row.kind != rowEvent {
 			m.pick(row.key)
 		}
+		return nil
+	}
+	if m.overlay != nil && m.overlay.kind == overlayFile && (d.moved || mo.X != d.x || mo.Y != d.y || d.generation != m.generation) {
 		return nil
 	}
 	h, ok := m.hitAt(mo.X, mo.Y)
@@ -520,6 +537,9 @@ func (m *Model) clickHit(h hit, mo tea.Mouse) tea.Cmd {
 			}
 		}
 	case hitOverlayRow:
+		if m.overlay != nil && m.overlay.kind == overlayFile {
+			return m.chooseFile(h.item)
+		}
 		if m.overlay != nil && m.overlay.kind == overlayPinned {
 			if h.id != "" && h.id == m.pinRowID(h.item) {
 				return m.activatePinned(h.item)

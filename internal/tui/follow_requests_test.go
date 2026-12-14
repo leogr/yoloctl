@@ -84,3 +84,29 @@ func TestFileRequestsAlwaysOpenNewTabAndReusePinnedIdentity(t *testing.T) {
 		t.Fatal("closed/unknown source opened")
 	}
 }
+
+func TestChatFollowRequestUsesOnlyCurrentExactMount(t *testing.T) {
+	registered := filelink.Context{Mode: "vm", Space: "dev", Base: "/default", Root: "/default"}
+	sibling := filelink.Target{Mode: "vm", Space: "dev", Root: "/parent/shared", Path: "/parent/shared/a.md"}
+	mounted := true
+	lookup := func(space, root string) bool { return mounted && space == "dev" && root == sibling.Root }
+	r := termio.FollowRequest(sibling)
+	origin := chatFollowOrigin(r, &registered, lookup)
+	if origin == nil || !origin.Accept(sibling) || origin == &registered || registered.Root != "/default" || registered.Accept(sibling) {
+		t.Fatalf("request changed the pane's registered root: %v, %v", origin, registered)
+	}
+	for _, bad := range []filelink.Target{
+		{Mode: "vm", Space: "dev", Root: "/parent", Path: sibling.Path},
+		{Mode: "vm", Space: "other", Root: sibling.Root, Path: sibling.Path},
+		{Mode: "host", Root: sibling.Root, Path: sibling.Path},
+		{Mode: "vm", Space: "dev", Root: sibling.Root, Path: "/parent/shared-neighbor/a.md"},
+	} {
+		if got := chatFollowOrigin(termio.FollowRequest(bad), &registered, lookup); got != nil {
+			t.Errorf("accepted %+v with context %+v", bad, got)
+		}
+	}
+	mounted = false
+	if chatFollowOrigin(r, &registered, lookup) != nil {
+		t.Fatal("accepted a removed mount")
+	}
+}

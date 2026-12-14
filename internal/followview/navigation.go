@@ -76,9 +76,21 @@ func HostProbe(ctx context.Context, targets []filelink.Target) map[filelink.Targ
 	return out
 }
 func (r VMReader) Probe(ctx context.Context, targets []filelink.Target) map[filelink.Target]error {
+	out, err := r.ProbeBatch(ctx, targets)
+	for _, target := range targets {
+		if _, ok := out[target]; !ok {
+			out[target] = err
+		}
+	}
+	return out
+}
+
+// ProbeBatch distinguishes a measured refusal from a call failure or a
+// missing reply entry. The returned error explains any unmeasured target.
+func (r VMReader) ProbeBatch(ctx context.Context, targets []filelink.Target) (map[filelink.Target]error, error) {
 	out := map[filelink.Target]error{}
 	if len(targets) == 0 {
-		return out
+		return out, nil
 	}
 	paths := make([]string, 0, len(targets))
 	root := targets[0].Root
@@ -93,33 +105,28 @@ func (r VMReader) Probe(ctx context.Context, targets []filelink.Target) map[file
 		}
 	}
 	if len(paths) == 0 {
-		return out
+		return out, nil
 	}
-	response, access, err := r.call(ctx, guestRequest{Op: "probe", Path: pathsFirst(paths, root), Paths: paths, NavigationRoot: root}, replyLimit)
+	response, access, err := r.call(ctx, guestRequest{Op: "probe", Path: paths[0], Paths: paths, NavigationRoot: root}, replyLimit)
+	if err != nil {
+		return out, err
+	}
 	var missing error
-	for _, t := range targets {
-		if _, done := out[t]; done {
+	for _, target := range targets {
+		if _, done := out[target]; done {
 			continue
 		}
-		e := err
-		if e == nil {
-			v, ok := response.Probes[t.Path]
-			if !ok {
-				if missing == nil {
-					missing = withRemedy(ctx, errors.New("readability was not measured"), access)
-				}
-				e = missing
-			} else if v != "" {
-				e = errors.New(v)
+		value, ok := response.Probes[target.Path]
+		switch {
+		case !ok:
+			if missing == nil {
+				missing = withRemedy(ctx, errors.New("readability was not measured"), access)
 			}
+		case value == "":
+			out[target] = nil
+		default:
+			out[target] = errors.New(value)
 		}
-		out[t] = e
 	}
-	return out
-}
-func pathsFirst(paths []string, fallback string) string {
-	if len(paths) > 0 {
-		return paths[0]
-	}
-	return fallback
+	return out, missing
 }

@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/filelink"
+	"github.com/leogr/yoloctl/internal/followview"
 	"github.com/leogr/yoloctl/internal/termio"
 )
 
@@ -75,5 +77,30 @@ func TestFileNavigationWritesTypedPinnedContextAndTarget(t *testing.T) {
 	}
 	if e := standalone(target); e == nil || !strings.Contains(e.Error(), "TUI") {
 		t.Fatal(e)
+	}
+}
+
+func TestChatFileSearchRechecksSelectedGrantEvenUnderParent(t *testing.T) {
+	followSeams(t)
+	roots := []string{"/default", "/shared", "/shared/nested"}
+	followGrants = func(_ context.Context, space string) (followview.VMAccess, error) {
+		if space != "dev" {
+			t.Fatalf("search used space %q", space)
+		}
+		return followview.VMAccess{Roots: roots}, nil
+	}
+	var calls int
+	followCommand = func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
+		calls++
+		return exec.CommandContext(ctx, "sh", "-c", `printf '%s\n' '{"probes":{"/shared/nested/a.md":""}}'`)
+	}
+	s := chatFileSearch(filelink.Context{Mode: "vm", Space: "dev", Root: "/default", Base: "/default"})
+	result := s.Find(t.Context(), []string{"/workdir/shared/nested/a.md"})["/workdir/shared/nested/a.md"]
+	if result.Err != nil || len(result.Matches) != 1 || result.Matches[0].Root != "/shared/nested" || calls != 1 {
+		t.Fatalf("selected %+v, read %d times", result, calls)
+	}
+	roots = roots[:2]
+	if unavailable, err := s.Check(t.Context(), result.Matches[0]); !unavailable || err != filelink.ErrSearchRootUnavailable || calls != 1 {
+		t.Fatalf("removed selected root: unavailable %t, %v, read %d times", unavailable, err, calls)
 	}
 }

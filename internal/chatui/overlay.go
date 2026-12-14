@@ -23,6 +23,7 @@ const (
 	overlayTakeOver
 	overlayPinned
 	overlayManage
+	overlayFile
 )
 
 // overlayState is the one modal panel drawn over the transcript. While it
@@ -47,7 +48,9 @@ type overlayState struct {
 	staged       []filterPick
 	stagedThread bool
 	// manage: the Manage channels dialog (manage_view.go)
-	manage *manageState
+	manage             *manageState
+	files              *fileOpenedMsg
+	fileSelectionDrawn int // selected file marked in the last frame, or -1
 }
 
 func (m *Model) openOverlay(o overlayState) {
@@ -217,6 +220,9 @@ func (m *Model) settingRows() []settingRow {
 
 func (m *Model) overlayKey(k tea.KeyPressMsg) tea.Cmd {
 	o := m.overlay
+	if o.kind == overlayFile && m.pasting {
+		return nil
+	}
 	key := strings.ToLower(k.Keystroke())
 	if o.kind == overlaySettings && o.nick != nil {
 		return m.nickKey(k, key)
@@ -245,11 +251,19 @@ func (m *Model) overlayKey(k tea.KeyPressMsg) tea.Cmd {
 		m.focusPanel()
 		return nil
 	}
+	if o.kind == overlayFile && (key == "pgup" || key == "pgdown") {
+		o.followSelection = false
+		o.fileSelectionDrawn = -1
+		m.drag = dragState{}
+	}
 	switch key {
 	case "esc", "ctrl+c":
 		return m.closeOverlay()
 	case "up":
 		switch o.kind {
+		case overlayFile:
+			o.followSelection = true
+			o.index = max(o.index-1, 0)
 		case overlaySettings, overlayFilter, overlayPinned:
 			o.index = max(o.index-1, 0)
 		default:
@@ -263,6 +277,9 @@ func (m *Model) overlayKey(k tea.KeyPressMsg) tea.Cmd {
 			o.index = min(o.index+1, max(m.pinRows()-1, 0))
 		case overlayFilter:
 			o.index = min(o.index+1, len(o.choices)-1)
+		case overlayFile:
+			o.followSelection = true
+			o.index = min(o.index+1, len(o.files.search.Matches)-1)
 		default:
 			o.scroll++
 		}
@@ -280,6 +297,13 @@ func (m *Model) overlayKey(k tea.KeyPressMsg) tea.Cmd {
 			o.scroll += max(m.layout.bodyHeight-2, 1)
 		}
 	case "enter", "space":
+		if o.kind == overlayFile {
+			if key == "enter" && !k.IsRepeat && o.fileSelectionDrawn == o.index {
+				m.enterHeld = true
+				return m.chooseFile(o.index)
+			}
+			return nil
+		}
 		if o.kind == overlayPinned {
 			if k.IsRepeat {
 				return nil
@@ -517,6 +541,16 @@ func (m *Model) overlayLines(base []string, width int) []string {
 	if o.kind == overlayPinned {
 		return m.pinnedArea(base, width)
 	}
+	rowTop, frameRows := 2, 4
+	if o.kind == overlayFile {
+		o.fileSelectionDrawn = -1
+		rowTop, frameRows = 1, 2 // leave the body to the paths
+		if l.bodyHeight <= frameRows {
+			out := slicesClone(base)
+			m.paintOverlayRow(out, 0, len(out)-1, fit(m.widthMethod, "Resize to choose", width), width)
+			return out
+		}
+	}
 	// The panel's own hit goes beneath its rows and buttons: hitAt prefers
 	// the latest hit, so appending it last would swallow every click on them.
 	under := len(m.hits)
@@ -585,6 +619,15 @@ func (m *Model) overlayLines(base []string, width int) []string {
 		hint = "Enter takes over"
 	case overlayManage:
 		title, rows, rowItems, buttons, hint = m.manageView(inner)
+	case overlayFile:
+		title, hint = "Choose a file", "↑↓ choose · Enter open"
+		for i, target := range o.files.search.Matches {
+			for _, parts := range flowParts(m.widthMethod, m.markedRuns(deco(target.Path, spaceview.Style{FG: t.Label}), true), max(inner-2, 1), false) {
+				marked[len(rows)] = overlayFormatRow{start: 2, runs: parts}
+				rows = append(rows, paint(m.widthMethod, parts, runsWidth(m.widthMethod, parts), 0, nil, spaceview.Style{}))
+				rowItems = append(rowItems, i)
+			}
+		}
 	case overlayConfirm:
 		title = "Start and attach " + o.target.Box + "?"
 		id := o.target.BoxID
@@ -598,16 +641,16 @@ func (m *Model) overlayLines(base []string, width int) []string {
 	// Manage's buttons wrap onto more rows rather than drop off the end:
 	// every action stays visible and clickable at any width.
 	buttonLines := buttonRows(m.widthMethod, buttons, inner, o.kind == overlayManage)
-	height := min(len(rows)+4, l.bodyHeight)
+	height := min(len(rows)+frameRows, l.bodyHeight)
 	if len(buttons) > 0 {
 		height = min(len(rows)+5+len(buttonLines), l.bodyHeight)
 	}
-	visible := height - 4
+	visible := height - frameRows
 	if len(buttons) > 0 {
 		visible = height - 5 - len(buttonLines)
 	}
 	visible = max(visible, 0)
-	if o.kind == overlayPinned && visible > 0 {
+	if (o.kind == overlayPinned || o.kind == overlayFile && o.followSelection) && visible > 0 {
 		if pos := slices.Index(rowItems, o.index); pos >= 0 {
 			o.scroll = max(min(o.scroll, pos), pos-visible+1)
 		}
@@ -642,11 +685,22 @@ func (m *Model) overlayLines(base []string, width int) []string {
 		m.hits = append(m.hits, hit{x0: x + col, x1: x + col + 1, y: y, area: hitOverlayClose})
 	}
 	line := dialog.Row
-	box = append(box, line(""))
+	if rowTop == 2 {
+		box = append(box, line(""))
+	}
 	for i := range visible {
 		s := ""
 		if n := o.scroll + i; n < len(rows) {
-			s = truncate(m.widthMethod, rows[n], inner, "")
+			s = rows[n]
+			if o.kind == overlayFile {
+				prefix := "  "
+				if rowItems[n] == o.index && (i == 0 || rowItems[n-1] != o.index) {
+					prefix = spaceview.StyleText("▸ ", spaceview.Style{FG: t.Brand, Bold: true})
+					o.fileSelectionDrawn = o.index
+				}
+				s = prefix + s
+			}
+			s = truncate(m.widthMethod, s, inner, "")
 			if n < len(rowItems) && rowItems[n] >= 0 && m.hovered(hitOverlayRow, rowItems[n], "") {
 				s = hoverLine(s)
 			}
@@ -681,7 +735,7 @@ func (m *Model) overlayLines(base []string, width int) []string {
 		}
 	}
 	for n, item := range rowItems {
-		if row := 2 + n - o.scroll; item >= 0 && row >= 2 && row < 2+visible {
+		if row := rowTop + n - o.scroll; item >= 0 && row >= rowTop && row < rowTop+visible {
 			var id string
 			if o.kind == overlayPinned {
 				id = m.pinRowID(item)
@@ -691,7 +745,7 @@ func (m *Model) overlayLines(base []string, width int) []string {
 	}
 	for i := range visible {
 		if r, ok := marked[o.scroll+i]; ok {
-			m.trackFormatMarks(r.runs, x+2+r.start, y+2+i, max(inner-r.start, 0))
+			m.trackFormatMarks(r.runs, x+2+r.start, y+rowTop+i, max(inner-r.start, 0))
 		}
 	}
 	if code := m.hoveredFormat(); code != 0 {

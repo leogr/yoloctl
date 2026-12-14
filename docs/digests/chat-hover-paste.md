@@ -1,6 +1,6 @@
 # Native chat hover and collapsed pastes
 
-Verification: `d9aec4ac854ffd5b4f60a93817b8c5afce10847d` and accompanying changes; the words-only underline at `0e73a0ae293ce2799eda985593beac487357ab4e` and accompanying changes.
+Verification: `d9aec4ac854ffd5b4f60a93817b8c5afce10847d` and accompanying changes; the words-only underline at `0e73a0ae293ce2799eda985593beac487357ab4e` and accompanying changes. File-link hover verified at `6c1a31b6c61afad0dcdd10225bacb573e3800cee` and accompanying changes.
 
 [FACT] The view requests all-motion mouse reporting so a buttonless pointer
 can highlight click targets. Hover is an identity, not a cell: a frame target (area, item, id) or
@@ -25,6 +25,12 @@ or selects. A hovered participant whose detail line is clipped scrolls that
 line on its own tick chain, or with NoMotion the footer names it in full; see
 [participant model and effort](chat-participant-runtime.md). [1](#source-1)
 [3](#source-3) [10](#source-10)
+
+[FACT] An inert ordinary file link can show the searched roots or an
+incomplete-search hint on hover without an underline. Long hints use wrapped
+detail rows above the input. Pointer re-entry schedules another observation.
+A tie offers a chooser. Standalone Chat shows the TUI remedy before
+the destination so long paths leave the action visible. [1](#source-1) [12](#source-12)
 
 [FACT] An overlay's own click target sits beneath its rows and buttons, which
 win because later hits take precedence; Settings rows map to the row that
@@ -63,10 +69,10 @@ standalone views needs a host check. [8](#source-8) [9](#source-9)
 
 ## Sources
 
-1. <a id="source-1"></a> [Hover state and styling](../../internal/chatui/hover.go#L17-L361) — `hoverKey`, `hoverAt`, `activeHover`, `hoverRuns`, `underlineWords`, `wordSpan`, `hoverRow`, `hoverHint`.
-2. <a id="source-2"></a> [Mouse routing](../../internal/chatui/mouse.go#L34-L286) — `mouse`, `mouseDown`, `mouseMove`; `View` sets `MouseModeAllMotion` (view.go).
+1. <a id="source-1"></a> [Hover state and styling](../../internal/chatui/hover.go#L17-L372) — `hoverKey`, `hoverAt`, `activeHover`, `hoverRuns`, `underlineWords`, `wordSpan`, `hoverRow`, `hoverHint`.
+2. <a id="source-2"></a> [Mouse routing](../../internal/chatui/mouse.go#L34-L299) — `mouse`, `mouseDown`, `mouseMove`; `View` sets `MouseModeAllMotion` (view.go).
 3. <a id="source-3"></a> [Painted targets](../../internal/chatui/view.go#L200-L1120) — transcript rows, `topBar`, `composerDivider`, `replyRow`, `inputRow`, `footer`.
-4. <a id="source-4"></a> [Overlay hits](../../internal/chatui/overlay.go#L448-L584) — `overlayLines`, `settingsView`.
+4. <a id="source-4"></a> [Overlay hits](../../internal/chatui/overlay.go#L539) — `overlayLines`, `settingsView`.
 5. <a id="source-5"></a> [Folds in the editor](../../internal/chatui/editor.go#L23-L452) — `fold`, `stops`, `widen`, `shifted`, `replace`, `lineStart`, `word`, `wordStart`, `kill`, `restore`, `expandFold`, `foldPaste`.
 6. <a id="source-6"></a> [Composer layout](../../internal/chatui/render.go#L18) — `draftRow`, `stopAt`, `chipLabel`, `fitLabel`, `draftLayout`.
 7. <a id="source-7"></a> [Paste, keys and commands](../../internal/chatui/model.go#L975) — `tea.PasteMsg`, `alt+p`, `slashCommand`; `hitFold` in mouse.go `clickHit`; padding in view.go `View`.
@@ -74,3 +80,5 @@ standalone views needs a host check. [8](#source-8) [9](#source-9)
 9. <a id="source-9"></a> [Composer regressions](../../internal/chatui/composer_test.go#L139) — `TestComposerHasPaddingAboveThePrompt`; `TestComposerKeepsOneBlankRowBelowTheDraft` in ui_package_test.go.
 10. <a id="source-10"></a> [Participant line scrolling](../../internal/chatui/marquee.go#L183-L239) — `roleText`, `settleMarquee`, `marqueeAdvance`; the NoMotion hint in hover.go `hoverHint` L277-L280.
 11. <a id="source-11"></a> [Words-only underline tests](../../internal/chatui/hover_words_test.go#L1) — `TestHoverUnderlinesOnlyTheTargetsWords` and `TestHoverUnderlinesOnlyTheWordsElsewhereToo` read the underlined cells of the drawn frame at 120 and 80 columns; the sample room is archyFable's restyle harness.
+
+12. <a id="source-12"></a> [File hover result](../../internal/chatui/file_links.go#L240) — `fileHoverResult`, `fileSearchHint`; `mouse.go:268–281` requests a refresh and `view.go:430–468` wraps file details.

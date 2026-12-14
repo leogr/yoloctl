@@ -1,6 +1,6 @@
 # Command cards for ```yoloctl fences
 
-Verification: `6c45cda6cf6e68be9f714daaed9c99b4fedb0453` and accompanying changes; Show with the path before the flags re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes; re-read cited symbols when changing behavior.
+Verification: `6c45cda6cf6e68be9f714daaed9c99b4fedb0453` and accompanying changes; Show with the path before the flags re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes; re-read cited symbols when changing behavior. Chat Show admission verified at `6c1a31b6c61afad0dcdd10225bacb573e3800cee` and accompanying changes.
 
 [FACT] Chat and Markdown Follow read a closed, top-level fence whose info
 string is exactly `yoloctl` and whose body is one nonblank line as one palette
@@ -39,8 +39,9 @@ the view's navigation, and an absolute path, or a relative one with `--space`
 in a VM Follow whose default workdir is known (resolved there, as the CLI
 does; a relative `--host` path, a `~` path or a relative path in chat gives
 no Show). The
-chip is a link destination the view's own navigation resolves to exactly that
-file, so it is admitted, checked and opened like a Markdown link. Outside a
+chip is admitted, checked and opened in the pane’s original navigation
+context. A Chat card uses the absolute VM path under its pinned default
+workdir, even if an ordinary Markdown link searches other roots. Outside a
 TUI the card says "Open in the full yoloctl TUI to show". [3](#source-3)
 [6](#source-6)
 

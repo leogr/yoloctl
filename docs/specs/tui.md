@@ -361,9 +361,10 @@ history without fetching it [29](#source-29). Its transport and
 host effects are injected; queued acceptance never confirms delivery, and an
 uncertain send is not retried. `chat` connects this component to a confined
 structured AIRC client through the controller; finite chat subcommands remain in
-the palette. Native chat/follow relative file links open a new follow tab within their
-pinned original navigation root; identical live targets are reused and standalone
-local opening refuses without a tab channel. Host browser policy also applies
+the palette. Native Chat searches the space’s granted roots for relative file links,
+offers a chooser for ties and accepts literal `/workdir/` mirror paths. Follow
+keeps its source navigation root. A file opens in a bounded Follow tab or
+reuses an identical live target. Standalone views give the TUI remedy. Host browser policy also applies
 to chat and follow HTTP(S) links (including standalone): `ask` presents the
 fixed URL for a second Ctrl+O, Esc cancels, and modal input leaves the draft
 untouched. See [Markdown navigation](../digests/markdown-navigation.md) for the local file

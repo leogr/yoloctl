@@ -53,7 +53,7 @@ func (m *Model) hoverAt(x, y int) hoverKey {
 	}
 	// The pointer over a preview's frame does not highlight it.
 	if row, ok := m.rowAt(y); ok && m.inTranscript(x, y) && !isPreviewRow(row) {
-		if act := m.transcriptAction(row, m.transcriptCol(x)); act.Kind != actNone {
+		if act := m.transcriptAction(row, m.transcriptCol(x)); act.Kind != actNone || act.Value != "" && act.Extra == "" {
 			return hoverKey{area: hitTranscript, msg: row.key, act: act}
 		}
 	}
@@ -168,7 +168,7 @@ func (m *Model) hoverRow(row transcriptRow) []run {
 		row.runs = runs
 	}
 	h := m.activeHover()
-	if h.area != hitTranscript || h.msg != row.key || isPreviewRow(row) {
+	if h.area != hitTranscript || h.act.Kind == actNone || h.msg != row.key || isPreviewRow(row) {
 		return runs
 	}
 	var out []run
@@ -331,12 +331,24 @@ func (m *Model) hoverHint() []run {
 			// The whole command and where it runs are shown above the
 			// footer (chipDetail).
 			name, what = "Run", "click to run"
+		case actNone:
+			what = m.fileSearchHint(m.fileHoverResult(h))
+			if what != "" {
+				name = h.act.Value
+			}
 		case markdownview.IntentLocalFile:
 			name, what = h.act.Value, "click to open a new follow tab"
 			if _, hint := chipHint(h.act); hint != "" {
 				// A command chip: the file it shows and its whole command.
 				// The file and whole command are shown above the footer (chipDetail).
 				name, what = "Show", "click to show"
+			} else if m.opts.StandaloneFiles {
+				name, what = openFilesInTUI, h.act.Value
+				if m.width < m.widthMethod.StringWidth(" ▸ "+name) {
+					name = "Open in the TUI"
+				}
+			} else if len(m.fileHoverResult(h).Matches) > 1 {
+				what = "click to choose a file"
 			}
 		case actLink:
 			name = h.act.Value

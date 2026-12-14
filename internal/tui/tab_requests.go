@@ -8,6 +8,7 @@ import (
 	"github.com/leogr/yoloctl/internal/filelink"
 
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/tui/panes"
 	"github.com/leogr/yoloctl/internal/tui/tabs"
@@ -56,10 +57,44 @@ func (m *model) tabRequestHandler(args []string, self *atomic.Pointer[term.Sessi
 			return // follow cannot attach; space view draws no fences
 		}
 
+		requestNavigation := navigation
+		if chat && navigation != nil && r.Op == "follow" {
+			requestNavigation = chatFollowOrigin(r, navigation, currentChatMount)
+		}
 		if m.program != nil {
-			m.program.Send(tabRequestMsg{req: r, chat: chat, from: self.Load(), generation: generation, navigation: navigation, source: self})
+			m.program.Send(tabRequestMsg{req: r, chat: chat, from: self.Load(), generation: generation, navigation: requestNavigation, source: self})
 		}
 	}
+}
+
+// This runs in the private tab reader, where grant I/O cannot hold the UI.
+// The per-request context never replaces the pane's registered picture root.
+func chatFollowOrigin(r termio.TabRequest, c *filelink.Context, mounted func(space, root string) bool) *filelink.Context {
+	t, err := r.FollowTarget()
+	if err != nil || c.Mode != "vm" || t.Mode != c.Mode || t.Space != c.Space {
+		return nil
+	}
+	if c.Accept(t) {
+		return c
+	}
+	origin := filelink.Context{Mode: c.Mode, Space: c.Space, Base: t.Root, Root: t.Root}
+	if !origin.Accept(t) || !mounted(t.Space, t.Root) {
+		return nil
+	}
+	return &origin
+}
+
+func currentChatMount(space, root string) bool {
+	boot, err := spaceconfig.LoadBootstrap(space)
+	if err != nil {
+		return false
+	}
+	for _, mount := range boot.Mounts {
+		if mount.Source == root {
+			return true
+		}
+	}
+	return false
 }
 
 func isChatView(args []string) bool {

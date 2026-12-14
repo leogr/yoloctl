@@ -257,6 +257,8 @@ type Options struct {
 	// cards' targets are read.
 	CommandsShown         func(lines []string)
 	Navigation            *filelink.Navigator
+	FileSearch            *filelink.Search
+	StandaloneFiles       bool
 	LinkActions           bool
 	NavigationUnavailable string
 	OpenFile              func(filelink.Target) tea.Cmd
@@ -409,6 +411,8 @@ type Model struct {
 	// shownCards is the last set of cards on screen told to CommandsShown.
 	shownCards     *string
 	fileLinks      map[linkCacheKey]filelink.Admissions
+	fileSearches   map[linkCacheKey]map[string]filelink.SearchResult
+	refreshFile    *linkRefresh
 	pictureLinks   map[string]map[int]string // each message's admitted picture destinations by reference
 	postedPictures postedPictureState
 	linkJobs       *linkJobs
@@ -668,7 +672,7 @@ func New(opts Options) *Model {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	v := newChannelView(opts.Channel, opts.MaxMessageBytes)
-	m := &Model{fileLinks: map[linkCacheKey]filelink.Admissions{}, linksObserved: map[linkCacheKey]map[string]bool{}, linkJobs: &linkJobs{ctx: ctx, cancel: cancel}, channelView: v, cur: v, views: map[string]*channelView{v.name: v}, order: []string{v.name},
+	m := &Model{fileLinks: map[linkCacheKey]filelink.Admissions{}, fileSearches: map[linkCacheKey]map[string]filelink.SearchResult{}, linksObserved: map[linkCacheKey]map[string]bool{}, linkJobs: &linkJobs{ctx: ctx, cancel: cancel}, channelView: v, cur: v, views: map[string]*channelView{v.name: v}, order: []string{v.name},
 		opts: opts, rosterOpen: true, copyOnSelect: true, theme: spaceview.NewTheme(true, nil, opts.Icons)}
 	m.seedDrafts(opts.Drafts)
 	return m
@@ -904,6 +908,7 @@ func (m *Model) updateView(msg tea.Msg) tea.Cmd {
 	if next := m.autoPreview(); next != nil {
 		cmd = tea.Batch(cmd, next)
 	}
+	m.closeStaleFilePicker()
 	if next := m.settleFileLinks(); next != nil {
 		cmd = tea.Batch(cmd, next)
 	}
@@ -936,6 +941,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.receiveFileLinks(msg)
 	case fileOpenedMsg:
 		return m, m.checkedFile(msg)
+	case fileOpenFinished:
+		m.linksOpening = false
+		if m.currentFileMessage(msg.origin) && msg.result != nil {
+			return m.update(msg.result)
+		}
 	case diagramResultMsg:
 		m.diagramResult(msg)
 	case diagramSettleMsg:
@@ -957,6 +967,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.captureAnchor()
 		m.width, m.height = width, height
 		m.hover = hoverKey{} // every target may have moved
+		if m.overlay != nil && m.overlay.kind == overlayFile {
+			m.drag = dragState{}
+			m.overlay.fileSelectionDrawn = -1
+		}
 		if m.linkPrompt != nil {
 			m.linkPrompt.closeWidth = 0
 		}

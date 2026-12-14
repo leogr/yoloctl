@@ -2,8 +2,10 @@ package followview
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/filelink"
@@ -87,5 +89,33 @@ func TestVMProbeKeepsOtherGrantedTargetsWhenFirstWasRevoked(t *testing.T) {
 	got := reader.Probe(context.Background(), []filelink.Target{first, second})
 	if got[first] == nil || got[second] != nil {
 		t.Fatalf("mixed current grant results: %v", got)
+	}
+}
+
+func TestVMProbeBatchDistinguishesMissingMeasurementFromRefusal(t *testing.T) {
+	root := fixtureDir(t)
+	paths := []string{filepath.Join(root, "ok.md"), filepath.Join(root, "denied.md"), filepath.Join(root, "unknown.md")}
+	targets := make([]filelink.Target, 0, len(paths))
+	for _, path := range paths {
+		targets = append(targets, filelink.Target{Mode: "vm", Space: "work", Path: path, Root: root})
+	}
+	reader := VMReader{
+		Authority: func(context.Context) (VMAccess, error) {
+			return VMAccess{Roots: []string{root}, Remedy: func() string { return "select the current build" }}, nil
+		},
+		Command: guestCommandWith(guestFixture{Reply: fmt.Sprintf(`{"probes":{%q:"",%q:"file refused"}}`, paths[0], paths[1])}),
+	}
+	results, err := reader.ProbeBatch(t.Context(), targets)
+	if err == nil || !strings.Contains(err.Error(), "select the current build") {
+		t.Fatalf("missing measurement lost remedy: %v", err)
+	}
+	if ok, measured := results[targets[0]]; !measured || ok != nil {
+		t.Errorf("success = %v, measured %t", ok, measured)
+	}
+	if refusal := results[targets[1]]; refusal == nil || refusal.Error() != "file refused" {
+		t.Errorf("refusal = %v", refusal)
+	}
+	if _, measured := results[targets[2]]; measured {
+		t.Error("missing measurement was flattened into a refusal")
 	}
 }

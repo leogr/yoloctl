@@ -1,6 +1,6 @@
 # Native chat input and message actions
 
-Verification: `6eaae0184488765df1d718b4f2381e4dff228e6f` and accompanying changes; re-read affected cited symbols when changing behavior. Navigation symbols re-read at `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes.
+Verification: `6eaae0184488765df1d718b4f2381e4dff228e6f` and accompanying changes; re-read affected cited symbols when changing behavior. Navigation symbols re-read at `6c1a31b6c61afad0dcdd10225bacb573e3800cee` and accompanying changes.
 
 [FACT] Chat uses the [Markdown fallback ladder](markdown-renderer.md): labelled
 records explain narrow tables; notices explain limits. Labels/notices preserve
@@ -10,11 +10,17 @@ mode and resize, dormant while wrapping open; eviction removes it. Budget refusa
 with a notice without forgetting the requested state. Copy includes hidden reached cells; within-cell drags stay partial.
 [17](#source-17) [18](#source-18)
 
-Readable relative Markdown links open a new follow tab under the selected
-space's pinned workdir, independently of browser policy; source, draft and
-scroll remain in chat. Standalone local opening refuses without a TUI tab
-channel. See [Markdown navigation](markdown-navigation.md) for admission,
-original-source Quote, rechecks and typed parent routing.
+[FACT] An ordinary Markdown file link opens its only readable match.
+**Choose a file** lists multiple matches as full paths, with the default
+first when it matches. Up and Down move the selection. Page Up, Page Down
+and the wheel scroll the wrapped paths. Enter opens the visibly marked
+choice. A completed click opens the file on that row, including a wrapped
+continuation. Paste and key repeats cannot choose a file. Esc, ✕ and an
+outside click cancel. Chat keeps the draft and scroll position. A pane
+without room for a choice asks to resize. Standalone Chat offers the TUI
+remedy. See
+[Markdown navigation](markdown-navigation.md) for grant search and rechecks.
+[19](#source-19)
 
 See [reading and selection](chat-reading.md) for drag copy and scrolling (the
 follow view shares its copy-on-release policy and notices), and
@@ -111,3 +117,5 @@ the jump, padding and TUI guards. [5](#source-5) [4](#source-4)
 17. <a id="source-17"></a> [Labelled table actions](../../internal/chatui/table_fallback_test.go#L11) — `TestLabelledTableKeepsChatCopyAndQuote`; shared implementation in markdownview/table_fallback.go `labelledTable`.
 
 18. <a id="source-18"></a> [Compact chat rows](../../internal/chatui/table_compact.go#L1) — `toggleTableRow`; transcript.go `body`; table_compact_test.go.
+
+19. <a id="source-19"></a> [File chooser](../../internal/chatui/overlay.go#L220) — `overlayKey`, `overlayLines`; `file_links.go:323–388` checks and opens the choice and `mouse.go` dispatches the completed click.

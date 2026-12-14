@@ -1,0 +1,370 @@
+package chatui
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/filelink"
+	"github.com/leogr/yoloctl/internal/markdownview"
+)
+
+func chatFileSearchFixture(t *testing.T, text string) (*Model, map[string]bool, *[]filelink.Target) {
+	t.Helper()
+	m, _ := readyModel()
+	t.Cleanup(m.CloseLinks)
+	files := map[string]bool{"/p/a.md": true}
+	probe := func(_ context.Context, targets []filelink.Target) map[filelink.Target]error {
+		out := map[filelink.Target]error{}
+		for _, target := range targets {
+			if files[target.Path] {
+				out[target] = nil
+			} else {
+				out[target] = errors.New("file missing")
+			}
+		}
+		return out
+	}
+	c := filelink.Context{Mode: "vm", Space: "trial", Base: "/p", Root: "/p"}
+	m.opts.Navigation = &filelink.Navigator{Context: c, Probe: probe}
+	m.opts.FileSearch = &filelink.Search{Default: c,
+		Grants: func(context.Context) ([]string, error) { return []string{"/p", "/shared"}, nil },
+		Probe: func(ctx context.Context, targets []filelink.Target) (map[filelink.Target]error, error) {
+			return probe(ctx, targets), nil
+		},
+	}
+	var opened []filelink.Target
+	m.opts.OpenFile = func(target filelink.Target) tea.Cmd {
+		return func() tea.Msg { opened = append(opened, target); return nil }
+	}
+	m.Update(IncomingMsg{Message: Message{ID: "a", Text: text}})
+	m.View()
+	return m, files, &opened
+}
+
+func observeChatFiles(t *testing.T, m *Model) {
+	t.Helper()
+	for cmd := m.settleFileLinks(); cmd != nil; cmd = m.settleFileLinks() {
+		m.receiveFileLinks(cmd().(linkAdmissionMsg))
+	}
+	m.View()
+}
+
+func chatFileAction(m *Model, destination string) action {
+	return action{Kind: markdownview.IntentLocalFile, Value: destination, Extra: messageKey(m.messages[0])}
+}
+
+func TestChatFileSearchChoosesFromFreshResults(t *testing.T) {
+	m, files, opened := chatFileSearchFixture(t, "[file](a.md)")
+	observeChatFiles(t, m)
+	if err := m.SetDraft("preserve this draft"); err != nil {
+		t.Fatal(err)
+	}
+	act := chatFileAction(m, "a.md")
+	files["/shared/a.md"] = true
+	drain(m, m.openFileLink(act))
+	frame := ansi.Strip(m.View().Content)
+	if m.overlay == nil || !strings.Contains(frame, "Choose a file") || !strings.Contains(frame, "▸ /p/a.md") ||
+		strings.Index(frame, "/p/a.md") >= strings.Index(frame, "/shared/a.md") || len(*opened) != 0 {
+		t.Fatalf("new tie did not require a choice: %v\n%s", *opened, frame)
+	}
+	m.overlayKey(tea.KeyPressMsg(tea.Key{Code: tea.KeyDown}))
+	m.View()
+	delete(files, "/shared/a.md")
+	drain(m, m.overlayKey(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter})))
+	if len(*opened) != 0 || m.overlay != nil || m.notice != refreshFileChoices {
+		t.Fatalf("lost choice: opens %v, notice %q", *opened, m.notice)
+	}
+	drain(m, m.openFileLink(act))
+	if len(*opened) != 1 || (*opened)[0].Path != "/p/a.md" || m.Draft() != "preserve this draft" {
+		t.Fatalf("fresh search opened %v, draft %q", *opened, m.Draft())
+	}
+}
+
+func TestChatFileSearchStandaloneAndStalePicker(t *testing.T) {
+	const dest = ".yolo-team/tasks/improve-chat-relative-link-base/PLAN-r2.md"
+	m, files, opened := chatFileSearchFixture(t, "[plan]("+dest+")")
+	act := chatFileAction(m, dest)
+	files["/p/"+dest] = true
+	m.opts.StandaloneFiles = true
+	observeChatFiles(t, m)
+	for _, multiple := range []bool{false, true} {
+		files["/shared/"+dest] = multiple
+		drain(m, m.openFileLink(act))
+		if m.overlay != nil || len(*opened) != 0 || m.notice != openFilesInTUI {
+			t.Fatalf("standalone activation: opens %v, notice %q", *opened, m.notice)
+		}
+		m.hover = hoverKey{area: hitTranscript, msg: messageKey(m.messages[0]), act: act}
+		if !strings.Contains(ansi.Strip(m.View().Content), openFilesInTUI) {
+			t.Fatalf("standalone hover with multiple=%t did not give the full TUI remedy", multiple)
+		}
+	}
+	m.opts.StandaloneFiles = false
+	drain(m, m.openFileLink(act))
+	if m.overlay == nil {
+		t.Fatal("expected a picker")
+	}
+	m.messages[0].Text = "replaced"
+	m.closeStaleFilePicker()
+	if m.overlay != nil || len(*opened) != 0 {
+		t.Fatal("stale picker survived")
+	}
+}
+
+func TestChatFileSearchSeparatesPictureAndShowAdmission(t *testing.T) {
+	text := "[notes](notes.md)\n\n![picture](notes.md)\n\n" + chatSteps
+	m, files, opened := chatFileSearchFixture(t, text)
+	files["/shared/notes.md"] = true
+	m.opts.Commands = func(markdownview.CommandFence) (markdownview.CommandCard, bool) {
+		line := "follow --space trial -- /p/notes.md"
+		return markdownview.CommandCard{Line: line, Label: "▤ Show notes.md", Chip: markdownview.Action{
+			Kind: markdownview.IntentLocalFile, Value: "notes.md", Extra: markdownview.ShowExtra(line, "/p/notes.md"),
+		}}, true
+	}
+	observeChatFiles(t, m)
+	key, _ := m.fileMessage(messageKey(m.messages[0]))
+	if got := m.fileSearches[key]["notes.md"].Matches; len(got) != 1 || got[0].Root != "/shared" {
+		t.Fatalf("ordinary link did not search the sibling: %+v", got)
+	}
+	if len(m.fileLinks[key]) != 0 || !m.linksObserved[key]["notes.md"] {
+		t.Fatal("picture and Show must observe the default without inheriting the match")
+	}
+	for _, row := range m.buildTranscript(m.layout.transcriptWidth) {
+		for _, run := range row.runs {
+			if _, hint := chipHint(run.Act); run.Act.Kind == markdownview.IntentImage || run.Act.Kind == markdownview.IntentLocalFile && hint != "" {
+				t.Fatalf("default-only chip admitted: %+v", run.Act)
+			}
+		}
+	}
+	drain(m, m.openFileLink(chatFileAction(m, "notes.md")))
+	if len(*opened) != 1 || (*opened)[0].Path != "/shared/notes.md" {
+		t.Fatalf("ordinary link opened %v", *opened)
+	}
+}
+
+func TestChatFileSearchMissRefreshesFromHoverAndKeepsTableQuote(t *testing.T) {
+	const text = "| Name | Link |\n| --- | --- |\n| see | [file](later.md) |"
+	m, files, opened := chatFileSearchFixture(t, text)
+	observeChatFiles(t, m)
+	var x, y int
+	found := false
+	for i, row := range m.lastTranscript {
+		if i < m.scroll || i >= m.scroll+m.lastBodyHeight {
+			continue
+		}
+		col := m.layout.transcriptX
+		for _, run := range row.runs {
+			if run.Act.Kind == actNone && run.Act.Value == "later.md" {
+				x, y, found = col, m.layout.bodyTop+i-m.scroll, true
+				break
+			}
+			col += m.widthMethod.StringWidth(run.Text)
+		}
+		if found {
+			break
+		}
+	}
+	if !found {
+		t.Fatal("inert destination missing from table")
+	}
+	m.mouseMove(tea.Mouse{X: x, Y: y})
+	if !strings.Contains(ansi.Strip(m.View().Content), "not found in: /p, /shared") {
+		t.Fatal("miss hover did not name the roots")
+	}
+	drain(m, m.settleFileLinks())
+	m.mouseMove(tea.Mouse{X: 0, Y: 0})
+	files["/shared/later.md"] = true
+	m.mouseMove(tea.Mouse{X: x, Y: y})
+	observeChatFiles(t, m)
+	if len(*opened) != 0 {
+		t.Fatal("hover opened a file")
+	}
+	lines := m.body(&m.messages[0], 60).lines
+	highlight(m, "a", 0, 0, len(lines)-1, len(lines[len(lines)-1].Text))
+	m.quoteSelection()
+	if m.Draft() != "> Name\tLink\n> see\tfile\n\n" {
+		t.Fatalf("quoted table: %q (%s)", m.Draft(), m.notice)
+	}
+	drain(m, m.openFileLink(chatFileAction(m, "later.md")))
+	if len(*opened) != 1 || (*opened)[0].Root != "/shared" {
+		t.Fatalf("refreshed table link opened %v", *opened)
+	}
+}
+
+func TestChatFileSearchPickerWrapsAndRequiresAChoiceGesture(t *testing.T) {
+	m, files, opened := chatFileSearchFixture(t, "[file](a.md)")
+	root := "/shared/" + strings.Repeat("資料/", 24) + "part\u202e"
+	target := root + "/a.md"
+	m.opts.FileSearch.Grants = func(context.Context) ([]string, error) { return []string{"/p", root}, nil }
+	files[target] = true
+	observeChatFiles(t, m)
+	act := chatFileAction(m, "a.md")
+	drain(m, m.openFileLink(act))
+	m.Update(tea.WindowSizeMsg{Width: 42, Height: 20})
+	frame := ansi.Strip(m.View().Content)
+	if !strings.Contains(frame, markdownview.FormatMark) || strings.Contains(frame, "\u202e") {
+		t.Fatalf("unmarked path formatting: %q", frame)
+	}
+	if cmd := m.overlayKey(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter, IsRepeat: true})); cmd != nil {
+		t.Fatal("repeat selected a file")
+	}
+	paste(m, "/p/a.md")
+	if m.Draft() != "" || m.overlay == nil {
+		t.Fatal("paste passed through or selected a file")
+	}
+	var continuations []hit
+	for _, h := range m.hits {
+		if h.area == hitOverlayRow && h.item == 1 {
+			continuations = append(continuations, h)
+		}
+	}
+	if len(continuations) < 2 {
+		t.Fatal("picker did not map the wrapped rows")
+	}
+	h := continuations[1]
+	m.mouseDown(tea.Mouse{X: h.x0, Y: h.y, Button: tea.MouseLeft})
+	m.mouseMove(tea.Mouse{X: h.x0 + 1, Y: h.y})
+	if cmd := m.mouseUp(tea.Mouse{X: h.x0, Y: h.y}); cmd != nil || m.overlay == nil {
+		t.Fatal("drag selected a file")
+	}
+	m.overlayKey(tea.KeyPressMsg(tea.Key{Code: tea.KeyEscape}))
+	if m.overlay != nil {
+		t.Fatal("Esc left the file chooser open")
+	}
+	drain(m, m.openFileLink(act))
+	m.View()
+	m.mouseDown(tea.Mouse{X: h.x0, Y: h.y, Button: tea.MouseLeft})
+	drain(m, m.mouseUp(tea.Mouse{X: h.x0, Y: h.y}))
+	if len(*opened) != 1 || (*opened)[0].Path != target {
+		t.Fatalf("wrapped continuation opened %+v", *opened)
+	}
+}
+
+func TestChatFileSearchPickerIgnoresFragmentedPaste(t *testing.T) {
+	m, files, opened := chatFileSearchFixture(t, "[file](a.md)")
+	files["/shared/a.md"] = true
+	observeChatFiles(t, m)
+	drain(m, m.openFileLink(chatFileAction(m, "a.md")))
+	m.View()
+	m.Update(tea.PasteStartMsg{})
+	drain(m, press(m, tea.KeyEnter, 0))
+	m.Update(tea.PasteEndMsg{})
+	if m.overlay == nil || len(*opened) != 0 {
+		t.Fatalf("fragmented paste selected a file: %v", *opened)
+	}
+	drain(m, press(m, tea.KeyEnter, 0))
+	if len(*opened) != 1 || (*opened)[0].Path != "/p/a.md" {
+		t.Fatalf("deliberate Enter opened %v", *opened)
+	}
+}
+
+func TestChatFileSearchRebuildsCurrentAndRetainedLinksAtRollover(t *testing.T) {
+	m, _, opened := chatFileSearchFixture(t, "[file](a.md)")
+	observeChatFiles(t, m)
+	m.switchTo("#other")
+	_, cmd := m.Update(IncomingMsg{Message: Message{Channel: "#other", ID: "elsewhere", Text: "[file](a.md)"}})
+	drain(m, cmd)
+	observeChatFiles(t, m)
+	m.switchTo("")
+	m.opts.HistoryWindowMessages = 8
+	for i := 1; i <= maxMessages*2; i++ {
+		_, cmd := m.Update(IncomingMsg{Message: Message{ID: strconv.Itoa(i), Text: "[file](a.md)"}})
+		drain(m, cmd)
+		observeChatFiles(t, m)
+	}
+	for _, channel := range []string{"", "#other"} {
+		m.switchTo(channel)
+		m.View()
+		observeChatFiles(t, m)
+		var active int
+		openedBefore := len(*opened)
+		for _, row := range m.lastTranscript[m.scroll:min(m.scroll+m.lastBodyHeight, len(m.lastTranscript))] {
+			for _, run := range row.runs {
+				if run.Act.Kind == markdownview.IntentLocalFile && run.Act.Value == "a.md" {
+					active++
+					drain(m, m.openFileLink(run.Act))
+					break
+				}
+			}
+		}
+		if active == 0 || channel == "" && active < 2 || len(*opened)-openedBefore != active {
+			t.Errorf("channel %q: active=%d opened=%d", m.name, active, len(*opened)-openedBefore)
+		}
+	}
+}
+
+func TestChatFileSearchPickerKeepsReaderDiagnostic(t *testing.T) {
+	for _, tc := range []struct {
+		readerErr error
+		want      string
+	}{
+		{errors.New("VM reader failed. Run yoloctl space start trial --update-controller"), "VM reader failed. Run yoloctl space start trial --update-controller"},
+		{filelink.ErrSearchRootUnavailable, refreshFileChoices},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			m, files, opened := chatFileSearchFixture(t, "[file](a.md)")
+			files["/shared/a.md"] = true
+			observeChatFiles(t, m)
+			drain(m, m.openFileLink(chatFileAction(m, "a.md")))
+			m.View()
+			m.opts.FileSearch.Probe = func(context.Context, []filelink.Target) (map[filelink.Target]error, error) {
+				return nil, tc.readerErr
+			}
+			drain(m, press(m, tea.KeyEnter, 0))
+			if m.overlay != nil || m.notice != tc.want || len(*opened) != 0 {
+				t.Fatalf("selected path: opened %v, notice %q", *opened, m.notice)
+			}
+		})
+	}
+}
+
+func TestChatFileSearchPickerPagesAndMarksVisibleSelection(t *testing.T) {
+	m, files, opened := chatFileSearchFixture(t, "[file](a.md)")
+	root := "/p/" + strings.Repeat("x/", 80) + "path-end"
+	longPath := root + "/a.md"
+	m.opts.FileSearch.Grants = func(context.Context) ([]string, error) { return []string{"/p", root}, nil }
+	files[longPath] = true
+	observeChatFiles(t, m)
+	drain(m, m.openFileLink(chatFileAction(m, "a.md")))
+
+	for _, height := range []int{7, 9, 10} {
+		m.Update(tea.WindowSizeMsg{Width: 80, Height: height})
+		frame := ansi.Strip(m.View().Content)
+		if strings.Contains(frame, "▸ /p/a.md") {
+			continue
+		}
+		if !strings.Contains(frame, "Resize to choose") || strings.Contains(frame, "Enter open") {
+			t.Fatalf("height %d has neither a marked choice nor the resize remedy:\n%s", height, frame)
+		}
+		drain(m, press(m, tea.KeyEnter, 0))
+		if len(*opened) != 0 || m.overlay == nil {
+			t.Fatal("Enter chose a file without room for rows")
+		}
+	}
+
+	m.Update(tea.WindowSizeMsg{Width: 42, Height: 12})
+	m.View()
+	drain(m, press(m, tea.KeyPgDown, 0))
+	m.View()
+	drain(m, press(m, tea.KeyEnter, 0))
+	if m.overlay == nil || len(*opened) != 0 {
+		t.Fatalf("Enter chose an off-screen file: %v", *opened)
+	}
+	drain(m, press(m, tea.KeyDown, 0))
+	frame := ansi.Strip(m.View().Content)
+	for i := 0; i < 4 && !strings.Contains(frame, "path-end"); i++ {
+		drain(m, press(m, tea.KeyPgDown, 0))
+		frame = ansi.Strip(m.View().Content)
+	}
+	if !strings.Contains(frame, "path-end") || !strings.Contains(frame, "▸ ") {
+		t.Fatalf("paging did not reveal the tail with a selection mark:\n%s", frame)
+	}
+	drain(m, press(m, tea.KeyEnter, 0))
+	if len(*opened) != 1 || (*opened)[0].Path != longPath {
+		t.Fatalf("Enter from the marked continuation opened %v", *opened)
+	}
+}

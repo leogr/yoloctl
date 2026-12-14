@@ -427,12 +427,18 @@ func (m *Model) View() tea.View {
 			m.hits = append(m.hits, hit{x0: 0, x1: w, y: composerTop, area: hitDetail})
 		}
 	}
-	if detail, command := m.chipDetail(); detail != "" && m.overlay == nil && !yourCall {
-		// A Show chip's whole command and file, wrapped over the rows just
-		// above the input (the end of the transcript and the divider),
-		// growing up over the top band when it needs them, never over the
-		// input (the command alone when both do not fit). Its rows are their
-		// own click target, which does nothing.
+	detail, command := m.chipDetail()
+	detailStyle := spaceview.Style{FG: t.Bright, BG: t.Raised}
+	if hover := m.activeHover(); hover.area == hitTranscript && hover.act.Kind == actNone {
+		if hint := m.fileSearchHint(m.fileHoverResult(hover)); hint != "" && runsWidth(m.widthMethod, m.hoverHint()) > w && m.sel == nil && m.suggest == nil {
+			detail, command = hint, hint
+			detailStyle.FG = t.Dim
+		}
+	}
+	if detail != "" && m.overlay == nil && !yourCall {
+		// Wrap file details over the rows above the input. A Show chip
+		// can fall back to its command alone when both details do not fit.
+		// These rows do not pass clicks to the transcript underneath.
 		room := min(m.layout.inputTop, len(lines)-1)
 		ranges := wrapRanges(m.widthMethod, detail, w, true)
 		if len(ranges) > room {
@@ -452,7 +458,7 @@ func (m *Model) View() tea.View {
 				text = truncate(m.widthMethod, text+"…", w, "…") // longer than the room: visibly cut
 			}
 			m.coverTranscriptActions(at+i, 0, w)
-			lines[at+i] = paint(m.widthMethod, []run{deco(text, spaceview.Style{FG: t.Bright, BG: t.Raised})}, w, t.Raised, nil, spaceview.Style{})
+			lines[at+i] = paint(m.widthMethod, []run{deco(text, detailStyle)}, w, t.Raised, nil, spaceview.Style{})
 		}
 		m.hits = append(m.hits, hit{x0: 0, x1: w, y: at, y1: at + n, area: hitDetail})
 	}

@@ -100,9 +100,12 @@ The commands (`airc connect`, `read`, `send`, listening) are in the separate `ai
 - **Read a fact that changes at its source before you post it,** when someone will act on it: the time, a quota number, a box's state, a commit, a quote from a file or a message. One command per fact. Explanations, opinions and plans need no second reading.
 - 3 or more items, options or rows of status are a Markdown table, not a
   paragraph.
-- A file or a message is a Markdown link: `[REVIEW](tasks/x/REVIEW.md)`,
-  `[m:REF](m:REF)`. The file's path is taken from the space's default
-  project folder, which may not be your box's; absolute paths, `~` and
+- A file or a message is a Markdown link. Use `[REVIEW](tasks/x/REVIEW.md)`
+  or `[m:REF](m:REF)`. Chat checks a relative file path in the space’s default
+  project folder first, then at the root of each host folder shared with the
+  space. If several files match, the person picks one. To name one file
+  directly, use its full mirrored path, such as
+  `/workdir/home/me/project/docs/plan.md`. Other absolute paths, `~` and
   `file:` links are refused.
 - A command is a fenced code block; several steps go in one script.
 - No secrets, tokens or private data, ever. Never copy, print or share the
@@ -217,7 +220,7 @@ When the person asks to see a file or run a yoloctl command, send a command card
 
 | Action | What it does and when it appears |
 |---|---|
-| **▤ Show** | Opens or focuses a Follow tab for a file the pane can already open as a local link. Use `follow` with a clean absolute path inside the pane’s navigation root and matching space or `--host` mode. In VM Follow, a relative path also works when the space’s default workdir is known. Show accepts only the file and space or host selection, with optional `--`. |
+| **▤ Show** | Opens or focuses a Follow tab. In Chat, use the absolute VM path under the space’s default project folder. Only ordinary Markdown links use the mirror shortcut. Use `follow` with a clean absolute path inside the pane’s navigation root and matching space or `--host` mode. In VM Follow, a relative path also works when the space’s default workdir is known. Show accepts only the file and space or host selection, with optional `--`. |
 | **▶ Run** | Opens one tab on click for eligible `box list`, `box exec BOX -- PROGRAM` on an ordinary running box, and `box start`, `box stop` or `box restart`. The named reads `box logs`, `box show`, `box inspect`, `box session` and `box diff` run by name, including for a stopped box in a running space. |
 | **⚠ Confirm** | Shows the command, target and effects. Cancel is selected first. **Run as me** opens the command in a tab under the person’s host authority. Always used for `box destroy`, `box recreate`, `box cache clear`, `box cp`, `space list`, `space stop` and `box list --all-spaces`. It also covers exec on a running privileged box or the chat server, starting or restarting the chat server, and a privileged launch that requires host authority. |
 | **Copy** | Copies the line shown on the card. Use it when the command or its flags have no Run, Confirm or Show action, or when the target is unavailable. The person can paste the line into their palette. |
@@ -233,17 +236,17 @@ Read the space on the card before suggesting a click. For commands that take `--
 
 Use a closed top-level fence with the info string exactly `yoloctl`. Put exactly one nonblank line inside. Write ordinary space-separated palette words. A leading `yoloctl` is optional. Start the fence outside lists and quotes. Use one fence for each command. Quotes, backslashes, backticks, dollar signs, pipes, semicolons, ampersands, angle brackets, tabs and invisible characters all prevent a command card. Use a regular code block if the person needs shell syntax or arguments containing spaces. Unknown or hidden commands and flags also stay ordinary code.
 
-For example, send this from the `dev` chat when `/workdir/project` is its project root and the file is there.
+For example, send this from the `dev` chat when `/home/me/project` is its project root and the file is there.
 
 ````markdown
 ```yoloctl
-follow --space dev /workdir/project/docs/plan.md
+follow --space dev /home/me/project/docs/plan.md
 ```
 ````
 
 | Command | How it opens in the person’s window |
 |---|---|
-| `follow --space dev /workdir/project/docs/plan.md` | **Show** opens or focuses that file’s Follow tab. |
+| `follow --space dev /home/me/project/docs/plan.md` | **Show** opens or focuses that file’s Follow tab. |
 | `box logs review --follow --space dev` | **Run** opens a tab following the declared `review` box’s logs in the same space. |
 | `box attach review --space dev` | **Run** opens an attach tab for the running `review` box. |
 | `space view dev` | **Run** opens the live space overview in a tab. |
