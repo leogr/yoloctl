@@ -200,7 +200,10 @@ Which build should I test next?
 allowed. It appears as a file chip. Managed rooms set to 8 MiB accept files
 and pasted PNGs up to that size. A supported image up to 8 MiB can be previewed
 in place on a terminal that supports pictures. When you download one, check its
-size and hash against the message before you use it.
+size and hash against the message before you use it. For a saved file, point
+`--stdin` at the file with input redirection. If an upload is interrupted,
+check the channel's authenticated announcement for its artifact ID, byte count
+and SHA-256 before uploading again. The installed AIRC skill explains EOF handling.
 
 The person can run `yoloctl chat export --attachments --space SPACE` on the
 host to save one ZIP per selected channel. Repeat `--channel` to pick

@@ -62,6 +62,6 @@ in their existing views. [2](#source-2) [5](#source-5) [9](#source-9)
 7. <a id="source-7"></a> [Late publication](../../internal/controller/live_receipts.go#L84-L157) — `persistExecution` and `publishExecution`.
 8. <a id="source-8"></a> [Member encoding and nicknames](../../internal/managedchat/render.go#L20-L74).
 9. <a id="source-9"></a> [Controller setup](../../cmd/yoloctl/controller_internal.go#L550-L553) — `StartChatActivity` before listener setup.
-10. <a id="source-10"></a> [AIRC audience and acknowledgment](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/docs/operations.md#L151-L179).
+10. <a id="source-10"></a> [AIRC audience and acknowledgment](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/docs/operations.md#L152-L195).
 11. <a id="source-11"></a> [Producer regressions](../../cmd/yoloctl/chat_activity_post_test.go#L20) — classification, routing and shared fixtures.
 12. <a id="source-12"></a> [Real pair](../../internal/chatstream/airc_system_integration_test.go#L127) — live and cold rows for the shared fixtures, including mentions mode (L311–L373).

@@ -1,6 +1,6 @@
 # Reviewed AIRC client and server contracts
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream source verified at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa`; Claude plugin launcher and Codex app-server adapter at AIRC `84ea507836e82ea0581180e794d289523788c373`; catch-up and named startup at AIRC `9eb61cac163c4c2d7825878478b8f9d3b50ea033`.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream source verified at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa`; Claude plugin launcher and Codex app-server adapter at AIRC `84ea507836e82ea0581180e794d289523788c373`; catch-up and named startup at AIRC `47afbb80c6691a9d2e5e7bdf0f18c84febf907d2`.
 
 [FACT] The manifest selects the packaged revision/checksum. Reviewed
 contracts do not establish installed support; probe actual binaries.
@@ -170,9 +170,9 @@ return. The room still applies its current ACL. [29](#source-29) [30](#source-30
 
 25. <a id="source-25"></a> [AIRC app-server adapter](https://github.com/leogr/airc/blob/84ea507836e82ea0581180e794d289523788c373/src/bin/airc-codex/app_server.rs#L1) — endpoint/peer binding, newest-active-ID pagination (`route`), typed receipts and bounded reclassification.
 26. <a id="source-26"></a> [AIRC submission journal](https://github.com/leogr/airc/blob/8a6cfa5aff1daa7b9d63ce786b32bce8af17db32/src/bin/airc-codex/app_server/journal.rs#L1) — strict version-1 records, stable owner lock, descriptor-relative no-follow I/O and durable acceptance/replay protection.
-27. <a id="source-27"></a> [Pinned catch-up protocol](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/docs/protocol.md#L424-L468) — capabilities, counts, exact boundary and fetched-row tag.
-28. <a id="source-28"></a> [Pinned named-client guide](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/skills/airc/SKILL.md#L276-L287) — quiet fetched history, report lookup and channel-scoped show.
+27. <a id="source-27"></a> [Pinned catch-up protocol](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/docs/protocol.md#L425-L469) — capabilities, counts, exact boundary and fetched-row tag.
+28. <a id="source-28"></a> [Pinned named-client guide](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/skills/airc/SKILL.md#L281-L292) — quiet fetched history, report lookup and channel-scoped show.
 
-29. <a id="source-29"></a> [Pinned named startup](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/src/agent_session/mod.rs#L1237-L1259) — state load, config identity, startup JOINs and history recovery.
-30. <a id="source-30"></a> [Pinned followed-name selection](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/src/agent_session/channels.rs#L381-L389) — skips quarantined names.
-31. <a id="source-31"></a> [Pinned named client state](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/src/agent_session/state.rs#L38-L44) — saved-state versions, validation at L203–219, and transitions at L433–461, L737–745 and L1139–1144. See `tests/named_sessions.rs` L1818–1866.
+29. <a id="source-29"></a> [Pinned named startup](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/src/agent_session/mod.rs#L1237-L1259) — state load, config identity, startup JOINs and history recovery.
+30. <a id="source-30"></a> [Pinned followed-name selection](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/src/agent_session/channels.rs#L381-L389) — skips quarantined names.
+31. <a id="source-31"></a> [Pinned named client state](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/src/agent_session/state.rs#L38-L44) — saved-state versions, validation at L203–219, and transitions at L433–461, L737–745 and L1139–1144. See `tests/named_sessions.rs` L1898–1946.

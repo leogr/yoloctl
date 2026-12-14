@@ -54,7 +54,7 @@ recovery to the named client's pending-batch procedure.
 5. <a id="source-5"></a> [Mounted set check](../../internal/agentbox/browser.go#L154-L164).
 6. <a id="source-6"></a> [Holder listener channel](../../internal/session/codex_listener.go#L22-L76).
 7. <a id="source-7"></a> [Confined supervisor](../../helpers/agent-observe/src/codex_resume_listener.rs#L23-L200) — reads status, supervises the fixed command and sends a pending UUID on skip or failure.
-8. <a id="source-8"></a> [AIRC v0.4.0-rc.4 registration and pending refusal](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/src/agent_session/mod.rs#L1492-L1510).
+8. <a id="source-8"></a> [AIRC v0.4.0-rc.5 registration and pending refusal](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/src/agent_session/mod.rs#L1492-L1510).
 9. <a id="source-9"></a> [Codex 0.177.1 queue backend race](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/tui/src/session_queue_commands.rs#L41-L59).
 10. <a id="source-10"></a> [Exact recipe owner](../../cmd/yoloctl/recipe_new_session_restart.go#L228-L246) — passes the replacement box's owner context.
 11. <a id="source-11"></a> [Running-holder shortcut](../../cmd/yoloctl/session_client.go#L363-L380).
@@ -65,7 +65,7 @@ recovery to the named client's pending-batch procedure.
 16. <a id="source-16"></a> [Holder start](../../internal/session/holder.go#L292-L320).
 17. <a id="source-17"></a> [Connection teardown](../../internal/session/holder.go#L393-L433).
 18. <a id="source-18"></a> [Codex 0.177.1 saved queue test](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/app-server/tests/suite/v2/thread_queue.rs#L554-L641).
-19. <a id="source-19"></a> [Pinned AIRC Codex queue adapter](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/src/bin/airc-codex.rs#L186-L224).
+19. <a id="source-19"></a> [Pinned AIRC Codex queue adapter](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/src/bin/airc-codex.rs#L186-L224).
 20. <a id="source-20"></a> [Built-in adapter selection](../../internal/agentprofile/recipe.go#L17-L33).
-21. <a id="source-21"></a> [AIRC status](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/src/agent_session/mod.rs#L1611) — includes saved delivery state and live consumer.
-22. <a id="source-22"></a> [AIRC pending batch publication](https://github.com/leogr/airc/blob/9eb61cac163c4c2d7825878478b8f9d3b50ea033/src/agent_session/mod.rs#L1808-L1814) — persists the batch before delivering it to the consumer.
+21. <a id="source-21"></a> [AIRC status](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/src/agent_session/mod.rs#L1611) — includes saved delivery state and live consumer.
+22. <a id="source-22"></a> [AIRC pending batch publication](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/src/agent_session/mod.rs#L1808-L1814) — persists the batch before delivering it to the consumer.
