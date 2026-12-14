@@ -31,7 +31,10 @@ func TestChatActivityClassificationMatchesControllerRegistry(t *testing.T) {
 		var want controller.ChatActivityScope
 		if op.Mutates {
 			mutations++
-			want = controller.ChatActivitySpace
+			// Image preparation reports its result through the CLI and Activity.
+			if method != "image.prepare" {
+				want = controller.ChatActivitySpace
+			}
 			if !chatActivityMethod(method) {
 				t.Errorf("registered method would fail the receiver's check: %s", method)
 			}
@@ -43,7 +46,7 @@ func TestChatActivityClassificationMatchesControllerRegistry(t *testing.T) {
 			t.Errorf("%s classification = %v, want %v", method, got, want)
 		}
 	}
-	if mutations != 53 {
+	if mutations != 54 {
 		t.Errorf("registry has %d mutating methods; review Activity publication when adding a command", mutations)
 	}
 	for _, method := range []string{"image.job", "image.cleanup", "trigger.run", "box.future", "account.future"} {

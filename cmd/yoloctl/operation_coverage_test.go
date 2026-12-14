@@ -30,7 +30,7 @@ var mutationGates = map[string]string{
 	"account.create": "wrapper", "account.destroy": "wrapper", "account.secret.set": "wrapper",
 	"account.secret.unset": "wrapper", "account.observe": "wrapper",
 	"port.forward": "wrapper", "port.unforward": "wrapper",
-	"image.build": "wrapper", "image.pull": "wrapper", "image.refresh": "wrapper", "image.prune": "wrapper",
+	"image.build": "wrapper", "image.prepare": "wrapper", "image.pull": "wrapper", "image.refresh": "wrapper", "image.prune": "wrapper",
 	"agent.update": "wrapper",
 	// Special dispatchers gate after their own lock and validation.
 	"box.edit.apply": "document", "account.edit.apply": "document", "account.auth.import": "document",
@@ -65,7 +65,7 @@ func TestEveryMutationIsGatedAndClassified(t *testing.T) {
 			t.Errorf("%s is classified as wrapper-gated but the wrapper does not gate it", method)
 		}
 	}
-	if mutations != 53 || len(mutationGates) != 53 {
+	if mutations != 54 || len(mutationGates) != 54 {
 		t.Fatalf("%d mutations, %d classified", mutations, len(mutationGates))
 	}
 }

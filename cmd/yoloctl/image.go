@@ -25,14 +25,14 @@ func newImageCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "image",
 		Short: "Manage box container images",
-		Long: `Build, list, pull, and refresh container images that boxes run.
+		Long: `Prepare, build, list, pull, and refresh container images that boxes run.
 
 ` + "`yoloctl image build --tag REF --features F1,F2`" + ` generates a
 Dockerfile that extends the yoloctl base image with each feature's
 install steps and builds it inside the space's VM under REF. Point a
 box at it with ` + "`--image REF`" + `.`,
 	}
-	cmd.AddCommand(newImageBuildCmd(), newImageListCmd(), newImagePullCmd(), newImageRefreshCmd(), newImagePruneCmd())
+	cmd.AddCommand(newImagePrepareCmd(), newImageBuildCmd(), newImageListCmd(), newImagePullCmd(), newImageRefreshCmd(), newImagePruneCmd())
 	return cmd
 }
 
@@ -454,4 +454,44 @@ func buildImageInVM(ctx context.Context, env, tag, baseImage, dockerfile string,
 		InputImages: []string{baseImage},
 		ContextTar:  tarBuf,
 	})
+}
+
+func newImagePrepareCmd() *cobra.Command {
+	var spaceName string
+	cmd := &cobra.Command{
+		Use:   "prepare [BOX]",
+		Short: "Prepare the shared base or a declared box's image",
+		Long: `Prepare an image in a running space and wait for the result. With BOX,
+select the image for a new container from its saved declaration. Without BOX,
+prepare only the shared yoloctl base. Reuse an existing image when available.
+A build can download dependencies and run feature installers. Preparing an
+image leaves containers alone. Starting the box still checks its runtime setup.
+
+Run these commands from the host with an existing account named work:
+
+  yoloctl box create writer --space lab --agent claude --account work --workdir-mode ephemeral --manifest-only
+  yoloctl image prepare writer --space lab
+  yoloctl box start writer --space lab --no-attach`,
+		Args: func(cmd *cobra.Command, args []string) error {
+			if err := cobra.MaximumNArgs(1)(cmd, args); err != nil {
+				return err
+			}
+			if len(args) == 1 {
+				return validateAgentboxName(args[0])
+			}
+			return nil
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := resolveSpaceFlag(cmd, &spaceName); err != nil {
+				return err
+			}
+			box := ""
+			if len(args) == 1 {
+				box = args[0]
+			}
+			return runImagePrepare(cmd.Context(), spaceName, box)
+		},
+	}
+	cmd.Flags().StringVar(&spaceName, "space", defaultSpaceName, "Running space whose image cache to prepare")
+	return cmd
 }

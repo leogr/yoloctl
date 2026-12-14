@@ -145,8 +145,11 @@ defaults for a new conversation. See
 model and effort on resume. Do
 not set a Codex effort with `-c model_reasoning_effort=…`: that override runs
 Codex without its daemon, so chat shows no effort
-(Codex reporter). Add explicit capabilities. Check enrollment, then run
-`yoloctl box start worker --no-attach` when the approved setup calls for it.
+(Codex reporter). Add explicit capabilities. Check enrollment. After the
+declaration and any enrollment are final, the host can run
+`yoloctl image prepare BOX --space SPACE` before first start. It prepares the
+image only. An in-box operator cannot run it. Run `yoloctl box start worker
+--no-attach` when the approved setup calls for it.
 If the named client still needs connecting, run
 `yoloctl chat connect worker --client space`. Then run `box use worker screen`;
 at an idle prompt, send **one**

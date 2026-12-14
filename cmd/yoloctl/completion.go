@@ -167,7 +167,8 @@ func registerCompletions(root *cobra.Command) {
 		{[]string{"recipe", "edit"}, firstArgOnly(completeCustomRecipes)},
 		{[]string{"recipe", "destroy"}, firstArgOnly(completeCustomRecipes)},
 
-		// image — PROFILE or catalog REF for refresh; catalog REF for pull.
+		// image — declared BOX for prepare, catalog REF for pull.
+		{[]string{"image", "prepare"}, firstArgOnly(completeAgentboxes)},
 		{[]string{"image", "pull"}, firstArgOnly(completeCatalogRefs)},
 
 		// port — AGENTBOX is the first positional (declared boxes).

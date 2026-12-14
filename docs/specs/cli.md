@@ -338,8 +338,15 @@ depth, writers and completion together. A correct host-only RunE change is
 incomplete if helper dispatch, unknown outcomes or server validation differ.
 [1](#source-1) [2](#source-2)
 
-[FACT] Image preparation reports immediately and shows BuildKit progress as
-steps for original and joined clients: an inline block on a terminal, one line
+[FACT] Host-only `yoloctl image prepare [BOX] [--space S]` waits for image
+preparation in a running space. Without `BOX` it prepares the shared base.
+With `BOX` it uses the saved declaration to select the image for a new
+container. It reuses complete cached images. Missing images can require
+downloads and feature installers. Preparing the image leaves boxes alone and
+leaves runtime setup and agent updates to the ordinary start path. [17](#source-17)
+
+[FACT] Image jobs show BuildKit steps for original and joined clients: an
+inline block on a terminal, one line
 per step change otherwise, tool output with `--log-level debug` and a failed
 step's last lines on failure; quiet work is reported every two seconds at debug.
 Image builds may share unfinished preparation while each command keeps

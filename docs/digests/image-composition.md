@@ -15,6 +15,12 @@ are hash-neutral. Cached images are reused; forced builds refresh feature layers
 only. Custom bases retain normal runtime handling. [1](#source-1) [2](#source-2)
 [3](#source-3) [4](#source-4)
 
+[FACT] `image prepare BOX` uses the runtime feature list and saved OCI lock
+plan to render the same desired reference as creation and drift. Offline
+rendering and build-context assembly share the composition path. The context
+adds verified locked feature files and names the native installer by digest
+when needed. [34](#source-34) [35](#source-35)
+
 [FACT] Install planning loads the private custom Feature catalog at the first
 ordinary lookup and reuses that load for the worker's snapshot. OCI references
 and internal setup features bypass the ordinary catalog. Each custom Feature file
@@ -131,3 +137,5 @@ the updated policy is active. [30](#source-30) [31](#source-31) [32](#source-32)
 31. <a id="source-31"></a> [GitHub feature](../../internal/features/features.go#L215-L223) — required capability. The five profiles in `internal/agentprofile/builtin/` require this feature.
 32. <a id="source-32"></a> [Policy drift](../../internal/agentbox/diff.go#L108-L114) — the byte comparison triggers a restart.
 33. <a id="source-33"></a> [Dockerfile fragment join](../../internal/features/dockerfile.go#L5-L21) — used by `codexInstall`, `opencodeInstall` and `piInstall`.
+34. <a id="source-34"></a> [Desired image preparation](../../cmd/yoloctl/image_prepare.go#L14-L40) — `renderImagePreparation`; compare `ResolvedImage` in `internal/agentbox/resolved_image.go:27–46` and creation in `internal/agentbox/live.go:340–365`. Verified on `06bf98fe667d7231b83c17952a2d963d184b6fc9` and accompanying changes.
+35. <a id="source-35"></a> [Composition context](../../internal/agentboximage/prepare.go#L58-L92) — `RenderComposed`, `BuildContext`. `FeatureBuildFiles` in `internal/agentboximage/feature_context.go:21–30` verifies the packaged installer and calls the locked OCI context loader.

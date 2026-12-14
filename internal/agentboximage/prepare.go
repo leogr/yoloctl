@@ -10,6 +10,7 @@ import (
 	"github.com/leogr/yoloctl/assets"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/imagejob"
+	"github.com/leogr/yoloctl/internal/ocifeature"
 )
 
 // PreparedContext separates the desired recipe name used for drift/provenance
@@ -39,23 +40,56 @@ func (p PreparedContext) BindBase(digest, platform string) (imagejob.Recipe, err
 // BuildFiles. A base-only result has no Dockerfile: its caller may select a
 // cached base, prepare the managed base, or use the named locked cold path.
 func PrepareComposed(ctx context.Context, base string, candidates []string, opts Options) (PreparedContext, error) {
+	rendered, err := RenderComposed(base, candidates, opts)
+	if err != nil {
+		return PreparedContext{}, err
+	}
+	return rendered.BuildContext(ctx)
+}
+
+// ComposedPreparation holds the offline rendering and the lock plan needed
+// to assemble its context after leaving the catalog snapshot.
+type ComposedPreparation struct {
+	Rendered PreparedContext
+	plan     ocifeature.Plan
+}
+
+// RenderComposed resolves the desired recipe without fetching feature files.
+func RenderComposed(base string, candidates []string, opts Options) (ComposedPreparation, error) {
 	ref, dockerfile, install, err := ComposedImageRef(base, candidates, opts.FeaturePlan)
 	if err != nil {
-		return PreparedContext{}, err
+		return ComposedPreparation{}, err
 	}
+	p := ComposedPreparation{Rendered: PreparedContext{DesiredRef: base, BaseRef: base}, plan: opts.FeaturePlan}
 	if !install {
-		return PreparedContext{DesiredRef: base, BaseRef: base}, nil
-	}
-	files, installer, err := FeatureBuildFiles(ctx, dockerfile, opts.FeaturePlan)
-	if err != nil {
-		return PreparedContext{}, err
+		return p, nil
 	}
 	noCache, err := refreshNeedsNoCache(base, candidates, opts.Force)
 	if err != nil {
+		return ComposedPreparation{}, err
+	}
+	p.Rendered.DesiredRef = ref
+	p.Rendered.Recipe = imagejob.Recipe{Builder: "composed/" + builderVersion, Dockerfile: []byte(dockerfile), Force: opts.Force, NoCache: noCache}
+	p.Rendered.Features = slices.Sorted(slices.Values(candidates))
+	return p, nil
+}
+
+// BuildContext fetches locked feature files using only the rendered inputs.
+func (p ComposedPreparation) BuildContext(ctx context.Context) (PreparedContext, error) {
+	ready := p.Rendered
+	if len(ready.Recipe.Dockerfile) == 0 {
+		return ready, nil
+	}
+	dockerfile := string(ready.Recipe.Dockerfile)
+	files, installer, err := FeatureBuildFiles(ctx, dockerfile, p.plan)
+	if err != nil {
 		return PreparedContext{}, err
 	}
-	r := imagejob.Recipe{Builder: "composed/" + builderVersion, Dockerfile: []byte(dockerfile + composedLabels(base)), Files: files, NativeReleaseInstaller: installer, Force: opts.Force, NoCache: noCache}
-	return PreparedContext{DesiredRef: ref, BaseRef: base, Recipe: imagejob.Copy(r), Features: slices.Sorted(slices.Values(candidates))}, nil
+	ready.Recipe.Dockerfile = []byte(dockerfile + composedLabels(ready.BaseRef))
+	ready.Recipe.Files = files
+	ready.Recipe.NativeReleaseInstaller = installer
+	ready.Recipe = imagejob.Copy(ready.Recipe)
+	return ready, nil
 }
 
 func refreshNeedsNoCache(base string, candidates []string, force bool) (bool, error) {

@@ -389,6 +389,15 @@ func spaceOperationIntent(cmd *cobra.Command, path, space string, args []string)
 			return globalIntent
 		}
 		f.write(controller.Resource{Kind: controller.ResourceImages, Name: cmd.Flag("tag").Value.String()})
+	case "image prepare":
+		state, _ := ctx.Value(warmKey{}).(*imageWarmState)
+		if state == nil || state.imagePrepare == nil {
+			return globalIntent
+		}
+		f.write(controller.Resource{Kind: controller.ResourceImages, Name: state.imagePrepare.Rendered.DesiredRef})
+		if len(args) == 1 {
+			f.read(boxResource(arg(0)))
+		}
 	case "image pull", "image refresh", "image prune":
 		f.write(imagesDomain)
 	case "agent update":

@@ -130,6 +130,7 @@ var controllerOperations = map[string]controller.Operation{
 	"port.unforward":        {Mutates: true, EffectGated: true, Footprint: controller.FootprintBox | controller.FootprintPorts | controller.FootprintChat | controller.FootprintImages},
 	"port.list":             {},
 	"image.build":           {Mutates: true, EffectGated: true, Footprint: controller.FootprintImages},
+	"image.prepare":         {Mutates: true, EffectGated: true, Footprint: controller.FootprintImages},
 	"image.pull":            {Mutates: true, EffectGated: true, Footprint: controller.FootprintImages},
 	"image.refresh":         {Mutates: true, EffectGated: true, Footprint: controller.FootprintImages},
 	"image.prune":           {Mutates: true, EffectGated: true, Footprint: controller.FootprintImages},

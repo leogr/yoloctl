@@ -41,6 +41,7 @@ type imageWarmState struct {
 	recreateApproved bool
 	enabled          bool
 	desired          *agentbox.Config
+	imagePrepare     *agentboximage.ComposedPreparation
 }
 type warmImage struct {
 	context agentboximage.PreparedContext
@@ -50,6 +51,7 @@ type warmImage struct {
 type imageWarmNeeded struct {
 	prepared agentboximage.PreparedContext
 	retain   bool
+	composed *agentboximage.ComposedPreparation
 }
 
 func (e *imageWarmNeeded) Error() string { return "image preparation required before apply" }
@@ -61,7 +63,7 @@ func sameContext(a, b agentboximage.PreparedContext) bool {
 func imageWarmPending(err error) bool { var e *imageWarmNeeded; return errors.As(err, &e) }
 func warmingPath(path string) bool {
 	switch path {
-	case "box create", "box copy", "box recreate", "box restart", "box set", "box start", "box reconcile", "box attach", "attach", "port forward", "port unforward", "image build", "image refresh", "image pull":
+	case "box create", "box copy", "box recreate", "box restart", "box set", "box start", "box reconcile", "box attach", "attach", "port forward", "port unforward", "image build", "image prepare", "image refresh", "image pull":
 		return true
 	}
 	return false
@@ -376,8 +378,18 @@ func runPreparedControllerWorker(ctx context.Context, work controller.WorkerInpu
 			if image.retain {
 				prepare = state.prepareNativeCreationImage
 			}
-			if err := prepare(ctx, image.prepared); err != nil {
+			prepared := image.prepared
+			if image.composed != nil {
+				prepared, err = image.composed.BuildContext(ctx)
+				if err != nil {
+					return err
+				}
+			}
+			if err := prepare(ctx, prepared); err != nil {
 				return err
+			}
+			if image.composed != nil {
+				state.imagePrepare = image.composed
 			}
 			continue
 		}

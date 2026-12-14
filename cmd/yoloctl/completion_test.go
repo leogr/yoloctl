@@ -249,6 +249,7 @@ func TestBoxPositionalCompletionWiring(t *testing.T) {
 		{"box", "attach"}, {"box", "logs"}, {"box", "show"}, {"box", "destroy"},
 		{"box", "recreate"}, {"box", "reconcile"}, {"box", "diff"}, {"box", "edit"}, {"box", "set"},
 		{"box", "session"},
+		{"image", "prepare"},
 	} {
 		if got, _ := runCompleter(t, nil, path...); !slices.Equal(got, []string{"coder"}) {
 			t.Errorf("%v completion = %v, want [coder]", path, got)
@@ -269,6 +270,9 @@ func TestBoxPositionalCompletionWiring(t *testing.T) {
 	// `box session BOX` takes one box; nothing follows it.
 	if got, _ := runCompleter(t, []string{"coder"}, "box", "session"); len(got) != 0 {
 		t.Errorf("box session second-arg completion = %v, want nothing", got)
+	}
+	if got, _ := runCompleter(t, []string{"coder"}, "image", "prepare"); len(got) != 0 {
+		t.Errorf("image prepare second-arg completion = %v, want nothing", got)
 	}
 
 	if got, _ := runCompleter(t, nil, "box", "create"); len(got) != 0 {

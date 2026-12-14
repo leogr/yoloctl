@@ -2,6 +2,23 @@
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Missing-container session preparation verified on `e05d46a4` and accompanying changes. Private exporter compression and its space setting verified on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes. Leftover temporary orphan files verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
 
+[FACT] Host `image prepare [BOX]` uses the ordinary running-controller route.
+It renders the shared base or a saved declaration's image with force off.
+The worker fetches any locked feature context outside the native guard. On
+return it re-reads the declaration and drops the previous preparation entries
+if the rendering or lock plan changed. The deferred effect gate records a
+named image write and, for a named box, a declaration read. Complete local
+targets are retained and validated. Newly built outputs expand all writes
+before publishing, with a newly built managed base first. The command leaves
+declarations and containers alone. The CLI and Activity report its result.
+[48](#source-48) [49](#source-49) [3](#source-3) [52](#source-52)
+
+[FACT] Missing-only preparation uses the current cache. Feature context may
+still need registry reads on a hit. For a cold build, publication can replace
+a tag populated concurrently, and a published base can remain if target
+publication fails. Existing declaration and cleanup rules protect referenced
+images. [48](#source-48) [3](#source-3) [50](#source-50) [51](#source-51)
+
 [FACT] The VM controller owns jobs capped at
 `max(runtime.NumCPU()-1, 1)` tracked attempts. Copied Dockerfile/context bytes, modes, image digests, platforms and arguments
 form input identity;
@@ -193,5 +210,10 @@ not retry. Lost application replies retain the normal fence contract.
 44. <a id="source-44"></a> [Controller startup](../../internal/controller/image_backend_linux.go#L13-L27) — `NewNativeImageBackend` restores the selection cache.
 45. <a id="source-45"></a> [Restored selections](../../internal/modelcatalog/selections.go#L26-L87) — verifies saved entries and shared tables once, then serves exact digest/platform selections and completed inspections with no metadata from memory.
 
-46. <a id="source-46"></a> [Prepared worker selection](../../cmd/yoloctl/controller_images.go#L313-L343) — the verified digest and prepared model inputs travel together.
+46. <a id="source-46"></a> [Prepared worker selection](../../cmd/yoloctl/controller_images.go#L315-L345) — the verified digest and prepared model inputs travel together.
 47. <a id="source-47"></a> [Private image reply](../../internal/controller/image_channel.go#L132-L169) — omit optional projection inputs when they overrun the existing frame capacity.
+48. <a id="source-48"></a> [Host image preparation](../../cmd/yoloctl/image_prepare.go#L14-L82) — `renderImagePreparation`, `runImagePrepare`; `newImagePrepareCmd` in `cmd/yoloctl/image.go`, `image.prepare` registry in `cmd/yoloctl/controller_internal.go`, named scope in `spaceOperationIntent`. Verified on `815c0b1174ed5dabe77b2369886ae80b6c351152` and accompanying changes.
+49. <a id="source-49"></a> [Offline rendering and feature fetch](../../internal/agentboximage/prepare.go#L43-L92) — `PrepareComposed`, `RenderComposed`, `ComposedPreparation.BuildContext`.
+50. <a id="source-50"></a> [Public tag publication](../../internal/controller/image_backend.go#L418-L443) — create or update the target.
+51. <a id="source-51"></a> [Image cleanup inventory](../../cmd/yoloctl/storage_gc.go#L32-L93) — protected declarations and runtime images.
+52. <a id="source-52"></a> [Activity publication classification](../../cmd/yoloctl/chat_activity_post_test.go#L20-L54) — `TestChatActivityClassificationMatchesControllerRegistry` expects a silent classification for `image.prepare`.
