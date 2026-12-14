@@ -165,7 +165,8 @@ existing holder.
 
 [FACT] A new OpenShell holder resuming the tracked thread of an enrolled built-in
 Codex box arms the packaged AIRC subscriber for that saved UUID by default.
-The box can opt out. Fresh sessions and the new-session recipe keep their own
+The box can opt out or override the role's default wake mode. Fresh sessions
+and the new-session recipe keep their own
 arming. [34](#source-34)
 
 [FACT] The packaged AIRC Codex adapter delivers batches through one persistent

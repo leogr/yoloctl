@@ -50,7 +50,9 @@ if (fs.existsSync(store + '/disconnected')) {
 if (input[2] === 'status') {
   console.log('delivery consumer: ' + (fs.existsSync(lease) ? 'subscribe pid=' + JSON.parse(fs.readFileSync(lease)).pid + ' since=2026-12-11T00:00:00.001Z' : 'none'));
 } else if (input[2] === 'subscribe') {
-  if (!input.includes('mentions') || input[input.indexOf('--sink-timeout') + 1] !== '0') process.exit(22);
+  if (input.length !== 12 || input[3] !== 'space' || input[4] !== '--wake' ||
+      !['mentions', 'messages'].includes(input[5]) || input[6] !== '--sink-timeout' ||
+      input[7] !== '0' || input[8] !== '--' || input[9] !== 'node') process.exit(22);
   if (fs.existsSync(store + '/exit-while-arming')) process.exit(17);
   fs.writeFileSync(lease, JSON.stringify({pid:process.pid,args:input}), { flag: 'wx' });
   const finish = () => { fs.unlinkSync(lease); process.exit(0); };
@@ -81,6 +83,7 @@ const client = { tui: { async showToast({ body }) { notices.push(body.message); 
   },
 } };
 delete process.env.YOLOCTL_OPENCODE_RESUME_ID;
+delete process.env.AIRC_DELIVERY_WAKE;
 const plugin = await createPlugin({ client, directory: stage });
 const call = (name, target = context) => plugin.tool[name].execute({}, target);
 
@@ -127,6 +130,7 @@ try {
   assert.equal((await stat(choice)).mode & 0o777, 0o600);
   const originalLease = await readFile(join(store, "consumer"), "utf8");
   const live = JSON.parse(originalLease);
+  assert.equal(live.args[5], "mentions");
   const armedReceipt = { root, directory: stage, pid: live.pid, since: "2026-12-11T00:00:00.001Z", state: "armed" };
   assert.deepEqual(JSON.parse(await readFile(receipt, "utf8")), armedReceipt);
   assert.equal((await stat(receipt)).mode & 0o777, 0o600);
@@ -213,6 +217,7 @@ try {
     else process.env.YOLOCTL_OPENCODE_RESUME_ID = resume;
     return createPlugin({ client, directory: dir });
   }
+  process.env.AIRC_DELIVERY_WAKE = "messages";
   for (const [resume, dir] of [[undefined, stage], ["", stage], ["ses_other", stage], [root, join(stage, "elsewhere")]]) {
     const other = await launch(resume, dir);
     await sleep(200);
@@ -225,7 +230,10 @@ try {
   }
   const resumedPlugin = await launch(root);
   const armedPid = await eventually(async () => {
-    try { return JSON.parse(await readFile(join(store, "consumer"), "utf8")).pid; } catch { return undefined; }
+    let lease;
+    try { lease = JSON.parse(await readFile(join(store, "consumer"), "utf8")); } catch { return undefined; }
+    assert.equal(lease.args[5], "messages");
+    return lease.pid;
   }, "the resumed root was not re-armed");
   assert.match(await resumedPlugin.tool.airc_listen_here.execute({}, context), /Listening in ses_working/);
   // Two workers in one box: an unbound worker stopping from root B leaves
@@ -238,6 +246,20 @@ try {
   assert.equal(JSON.parse(await readFile(join(store, "consumer"), "utf8")).pid, armedPid);
   await resumedPlugin.dispose();
   assert.deepEqual(JSON.parse(await readFile(choice, "utf8")), { root, directory: stage });
+
+  const manual = await launch("");
+  assert.match(await manual.tool.airc_listen_here.execute({}, context), /Listening in/);
+  assert.equal(JSON.parse(await readFile(join(store, "consumer"), "utf8")).args[5], "messages");
+  await manual.dispose();
+  process.env.AIRC_DELIVERY_WAKE = "mentions";
+  const workerResume = await launch(root);
+  await eventually(async () => {
+    let lease;
+    try { lease = JSON.parse(await readFile(join(store, "consumer"), "utf8")); } catch { return false; }
+    assert.equal(lease.args[5], "mentions");
+    return true;
+  }, "the resumed worker root was not re-armed");
+  await workerResume.dispose();
 
   // A failed restore runs before the TUI connects: its warning waits for the
   // first idle session or the first prompt, once, with P4's exact text. The

@@ -895,7 +895,7 @@ func resolveSessionArgvWithPiBinding(ctx context.Context, cfg *agentbox.Config, 
 	if piBinding != "" {
 		argv = piRecipeArgv(argv, piBinding, "", "")
 	}
-	return openCodeLaunchArgv(profile, cfg, false, "", argv, unset...), selection, nil
+	return agentLaunchArgv(profile, cfg, false, "", argv, unset...), selection, nil
 }
 
 // sessionHolderTuning reads tui.yaml for a new holder: the replay-ring

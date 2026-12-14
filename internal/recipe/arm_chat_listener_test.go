@@ -168,12 +168,14 @@ func TestArmChatListenerNamesTheClientAndObservedStatus(t *testing.T) {
 }
 
 func TestArmChatListenerPublicRemedyUsesValidatedNames(t *testing.T) {
-	const hint = "yoloctl recipe run new-session writer --space dev --input wake=mentions"
+	const hint = "yoloctl recipe run new-session writer --space dev --input wake="
 	for _, tc := range []struct {
 		name, box, space, client, wake string
 		wantAdvice                     bool
 	}{
 		{"managed client", "writer", "dev", "space", "mentions", true},
+		{"managed client role default", "writer", "dev", "space", "messages", true},
+		{"managed client explicit all", "writer", "dev", "space", "all", true},
 		{"other client", "writer", "dev", "other", "mentions", false},
 		{"invalid box", "writer --force", "dev", "space", "mentions", false},
 		{"invalid space", "writer", "other/dev", "space", "mentions", false},
@@ -187,7 +189,7 @@ func TestArmChatListenerPublicRemedyUsesValidatedNames(t *testing.T) {
 			}
 			run.stopAt(nil, Stop{Outcome: OutcomeNeedsHuman, Reason: "${private}", Remedy: newSessionAgyListenerRemedy})
 			got := run.result.PublicStopReason()
-			if strings.Contains(got, "private screen text") || strings.Contains(got, hint) != tc.wantAdvice {
+			if strings.Contains(got, "private screen text") || strings.Contains(got, hint+tc.wake) != tc.wantAdvice {
 				t.Fatalf("public receipt: %q", got)
 			}
 			if !tc.wantAdvice && got != "" {

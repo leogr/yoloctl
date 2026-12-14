@@ -1,6 +1,7 @@
 # Lifecycle trigger declarations and execution
 
 Verification: `40e501907d6a332187b47a363c207423149f7e81` and the accompanying declaration and catalog changes.
+agy wake selection verified at `6c1a31b6` and accompanying changes.
 
 [FACT] A box manifest or template can carry an ordered `triggers` list.
 Each entry has a unique name, one event and one action. `when` compares
@@ -67,7 +68,11 @@ run yields no replacement event. Enrollment and revocation with
 `--recreate` share the run recorder from the typed chat operation.
 [18](#source-18) [19](#source-19) [21](#source-21)
 
-[FACT] The built-in agy arming recipe reads the live AIRC client
+[FACT] The built-in agy arming recipe defaults to the saved role for
+`space` with omitted wake on both direct and triggered runs. Explicit
+inputs keep their values. Other names keep the recipe default of
+`mentions`. [22](#source-22) [25](#source-25) [26](#source-26) [27](#source-27)
+It reads the live AIRC client
 before and after its prompt wait. It can submit once on a free composer
 when waiter and consumer fields both report absence. An existing
 registration of unknown ownership, a disconnected client and a person
@@ -105,3 +110,6 @@ action for a different box. [22](#source-22) [23](#source-23) [24](#source-24)
 22. <a id="source-22"></a> [agy arming recipe](../../internal/recipe/builtin/arm-chat-listener.yaml#L1) — `TestArmChatListenerRechecksStatusAfterPromptWait` exercises a registration that appears between the two reads.
 23. <a id="source-23"></a> [new-session advice](../../internal/recipe/stop_remedy.go#L11-L24) — enrolled agy client and validated arguments.
 24. <a id="source-24"></a> [Replacement dispatch](../../cmd/yoloctl/trigger_lifecycle_linux.go#L19-L50) — same-box arming omitted from the replacement delivery.
+25. <a id="source-25"></a> [Recipe runtime default](../../cmd/yoloctl/recipe_run.go#L388-L410) — inventory mode and `applyRecipeWakeDefault`.
+26. <a id="source-26"></a> [Saved recipe input binding](../../cmd/yoloctl/trigger_bind.go#L53-L76) — passes the declared inputs to the ordinary command.
+27. <a id="source-27"></a> [Saved recipe snapshot selection](../../cmd/yoloctl/trigger_client.go#L177-L189) — uses the snapshotted recipe and screens.

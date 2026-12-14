@@ -565,6 +565,11 @@ func (run *Run) typeText(ctx context.Context, s *Step) {
 		run.end(s, OutcomeNeedsHuman, "the text would wrap on the prompt; this run cannot check it, so nothing was typed")
 		if run.Source == SourceBuiltin {
 			run.result.Remedy = "Widen the current view until the line fits."
+			if p := ss.newSession; run.builtin("new-session") && p != nil && p.fresh && !p.armSubmitted &&
+				agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"]) == agentprofile.RecipeHolderExtension &&
+				text == "/airc-listen "+p.wake {
+				run.result.Remedy = "The replacement is open. No listener request was typed. Widen the view and confirm you are in that conversation. Check airc status space. If the composer is empty and the client is connected with no waiter, consumer or pending delivery, run " + text + " there once. Do not repeat /new."
+			}
 		}
 		return
 	}

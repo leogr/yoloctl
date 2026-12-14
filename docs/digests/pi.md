@@ -1,6 +1,7 @@
 # Pi CLI adapter
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; install prefix `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; upstream Pi `v1.0.3` (`d78dc83d633229d12f8b79631384c4c2717c399f`). Re-read cited sources when changing behavior. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
+Listener selection verified at `6c1a31b6` and accompanying changes.
 
 [FACT] The embedded `pi` profile uses the Ubuntu base, requires `pi` and
 `github`, and launches the Node CLI `pi`. The existing TUI icon is `π`.
@@ -100,6 +101,12 @@ A fresh launch uses the existing consented recreate remedy. `agent copy pi NAME`
 keeps launch and state settings and omits the stock tracking and holder-failure
 blocks. [24](#source-24) [25](#source-25) [29](#source-29)
 
+[FACT] The `pi` feature includes the AIRC listener extension even without
+the chat feature. With a holder binding and an enrolled client,
+`/airc-listen` reads the launch wake setting. An explicit `mentions` or
+`messages` argument selects that registration's mode.
+[24](#source-24) [36](#source-36)
+
 ## Sources
 
 1. <a id="source-1"></a> [Pi profile](../../internal/agentprofile/builtin/pi.yaml#L1) — adapter declarations.
@@ -137,3 +144,4 @@ blocks. [24](#source-24) [25](#source-25) [29](#source-29)
 33. <a id="source-33"></a> [Holder exit](../../internal/session/holder.go#L423-L469) — display and exit record.
 34. <a id="source-34"></a> [Pi diagnostic](../../internal/session/pi_resume.go#L10-L60) — launch flag, matching and scoped remedy.
 35. <a id="source-35"></a> [Attach handoff](../../cmd/yoloctl/session_client.go#L328-L341) — same-launch refusal after a failed dial.
+36. <a id="source-36"></a> [Pi listener command](../../internal/features/pi-airc-listener.mjs#L151-L186) — uses the launch default or the exact requested mode.

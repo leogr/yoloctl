@@ -3,6 +3,7 @@
 Verification: `9703eb48b0d5cf2d44733d88ee0709fedf169526` and accompanying changes.
 Codex status echo and status-wait recovery verified on `dbe3cb27ecc8ff07220e1380205b743f57061416` and accompanying changes.
 The missing-declaration precheck verified on `129dbf7a0104b60457e517f6a36b4a32376b0ba4` and accompanying changes. Working and interruption behavior verified at `0d06ccf4` and accompanying changes.
+Wake capture and Pi width recovery verified at `6c1a31b6` and accompanying changes.
 
 [FACT] `yoloctl recipe run new-session BOX` starts with an exact attachment to a
 running, enrolled box. When an otherwise eligible running box has no
@@ -51,9 +52,13 @@ and process start. If access to the executable link is denied, it uses the
 remaining evidence. When pidfds are unavailable, it uses a signal-zero probe
 and rereads the start ticks and argv. The subscriber's environment is never
 read. [6](#source-6) [11](#source-11)
-Codex and agy keep the observed listener's mode, falling back to
-`mentions`, and can take a caller-selected `wake` for the one kickoff.
-OpenCode and Pi use `mentions`. Codex reads its native status panel and
+Capture takes the default from the saved role once. Codex and agy accept
+an explicit `wake` for one kickoff. OpenCode and Pi accept the role's
+mode. Claude accepts a different mode as an assertion if it matches the
+verified original monitor. A replacement with the verified binding and a
+different wake leaves the conversation open and reports both modes.
+[2](#source-2) [22](#source-22) [23](#source-23)
+Codex reads its native status panel and
 matches the subscriber's adapter argument. When its bordered composer moves
 during typing, `new-session` recognizes the new row through the same two borders.
 Enter still requires the exact draft on its verified row and unchanged peer
@@ -94,10 +99,13 @@ The run sends no further input on that stop. [20](#source-20)
 [FACT] When the new conversation is known but arming remains unconfirmed,
 the result keeps `cleared=true` and the conversation ID. Follow the reported remedy.
 For an unsettled batch, use `airc status space` and
-the installed AIRC skill's recovery from that session. For Pi, resolve any
-conflicting wait and use `/airc-listen`. The recipe leaves the new holder
-open and sends the switch and kickoff at most once.
-[1](#source-1) [5](#source-5) [8](#source-8)
+the installed AIRC skill's recovery from that session. Pi's second draft
+names the captured mode. If width prevents typing it, the recipe names the
+exact `/airc-listen MODE` recovery after widening and checking the free client
+and composer. Occupied clients, pending batches, queued drafts, uncertain input
+and unconfirmed submissions have their own recovery. The recipe leaves the
+replacement open and sends the switch and kickoff at most once.
+[1](#source-1) [5](#source-5) [8](#source-8) [24](#source-24)
 
 [FACT] The built-in profile table selects each foreground proof and the
 available wake and fresh-home options. Custom profiles do not select
@@ -106,7 +114,7 @@ these native recipe adapters. [15](#source-15)
 ## Sources
 
 1. <a id="source-1"></a> [new-session](../../internal/recipe/builtin/new-session.yaml#L1) — built-in screen, switch and arming sequence.
-2. <a id="source-2"></a> [Admission and evidence](../../cmd/yoloctl/recipe_new_session.go#L37) — `readRecipeNewSession`, `parseNewSessionStatus`.
+2. <a id="source-2"></a> [Admission and evidence](../../cmd/yoloctl/recipe_new_session.go#L38-L54) — `readRecipeNewSession` sets the expected role mode. `parseNewSessionStatus` reads the consumer.
 3. <a id="source-3"></a> [Recipe bounds](../../internal/recipe/validate.go#L844) — `agentStep` includes the explicit restart command.
 4. <a id="source-4"></a> [Exact restart](../../cmd/yoloctl/recipe_new_session_restart.go#L62) — old holder, live account and new run. `restartRecipeBox` names the request lookup.
 5. <a id="source-5"></a> [Runner](../../internal/recipe/new_session.go#L35) — guarded restart and arming, partial results and restart effect reporting.
@@ -116,13 +124,16 @@ these native recipe adapters. [15](#source-15)
 9. <a id="source-9"></a> [Native holder withdrawal](../../cmd/yoloctl/agentbox_destroy_holder.go#L41) — `new-session` rechecks the selected holder between inventory and the stop acknowledgement.
 10. <a id="source-10"></a> [Idle proof](../../cmd/yoloctl/recipe_new_session_restart.go#L158) — `buildNewSessionStopCheck` compares the last input, screen and current native activity where used.
 11. <a id="source-11"></a> [Claude monitor declaration](../../internal/features/airc.go#L74) — passes the session ID into the packaged monitor's argv.
-12. <a id="source-12"></a> [OpenCode launch lookup](../../cmd/yoloctl/recipe_run.go#L408) — verifies the holder independently of the fresh root's first prompt.
+12. <a id="source-12"></a> [OpenCode launch lookup](../../cmd/yoloctl/recipe_run.go#L412-L417) — `verifiedRecipeLaunch` verifies the holder independently of the fresh root's first prompt.
 13. <a id="source-13"></a> [Draft proof](../../internal/recipe/terminal.go#L232) — recognizes the composer by its qualified borders and checks the exact draft and peer input.
 14. <a id="source-14"></a> [Exact recipe attach](../../cmd/yoloctl/chat_attach.go#L185-L193) — applies the fresh OpenCode note rule while matching the running generation and holder.
 15. <a id="source-15"></a> [Built-in recipe adapters](../../internal/agentprofile/recipe.go#L3-L43) — evidence adapter table, `CanArmFromHome`, `CanSelectWake`.
-16. <a id="source-16"></a> [Pre-attach declaration check](../../cmd/yoloctl/recipe_run.go#L240).
+16. <a id="source-16"></a> [Pre-attach declaration check](../../cmd/yoloctl/recipe_run.go#L241).
 17. <a id="source-17"></a> [Status wait recovery](../../internal/recipe/stop_remedy.go#L51) — `setStatusWaitRemedy` and `statusReadPhase` name the applicable recovery.
 18. <a id="source-18"></a> [Read-only session inspection](../../cmd/yoloctl/box_session.go#L48-L118) — `newAgentboxSessionCmd` and `readBoxSession`.
 19. <a id="source-19"></a> [Attachment exit fixture](../../cmd/yoloctl/recipe_new_session_test.go#L235) — `TestNewSessionCodexStatusWaitAfterTerminalExit`. `TestNewSessionKickoffFitsTheDefaultHolder` in `internal/recipe/new_session_test.go` covers queued echoes and interrupted phases.
 20. <a id="source-20"></a> [Busy draft remedy](../../internal/recipe/stop_remedy.go#L96) — `setBusyStatusDraftRemedy` requires the proven unsent draft.
-21. <a id="source-21"></a> [Native foreground](../../cmd/yoloctl/recipe_new_session.go#L162) — `recipeNativeWaitForeground` reads agy's activity on the current launch generation.
+21. <a id="source-21"></a> [Native foreground](../../cmd/yoloctl/recipe_new_session.go#L157-L168) — `recipeNativeWaitForeground` reads agy's activity on the current launch generation.
+22. <a id="source-22"></a> [Wake capture and handoff](../../internal/recipe/new_session.go#L254-L323) — selection, verified replacement and mismatch.
+23. <a id="source-23"></a> [Replacement consumer proof](../../internal/recipe/new_session_proof.go#L84-L93) — same client, foreground, PID, registration time, kind and wake.
+24. <a id="source-24"></a> [Pi width stop](../../internal/recipe/terminal.go#L563-L575) — second draft would wrap or width is unknown.

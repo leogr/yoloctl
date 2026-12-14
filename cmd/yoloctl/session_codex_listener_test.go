@@ -41,13 +41,17 @@ func TestCodexResumeListenerAdmission(t *testing.T) {
 }
 
 func TestCodexResumeListenerWakeFromDeclaration(t *testing.T) {
-	t.Setenv("AIRC_DELIVERY_WAKE", "all")
+	t.Setenv(aircDeliveryWakeEnv, "all")
 	cfg := &agentbox.Config{}
 	if wake, valid := codexResumeWake(cfg); !valid || wake != "mentions" {
 		t.Fatalf("absent setting: %q, valid=%v", wake, valid)
 	}
+	cfg.Role = "coordinator"
+	if wake, valid := codexResumeWake(cfg); !valid || wake != "messages" {
+		t.Fatalf("absent setting for coordinator: %q, valid=%v", wake, valid)
+	}
 	for _, value := range []string{"mentions", "messages", "all", "", "invalid"} {
-		cfg.Env = map[string]agentbox.EnvVar{"AIRC_DELIVERY_WAKE": {Literal: value}}
+		cfg.Env = map[string]agentbox.EnvVar{aircDeliveryWakeEnv: {Literal: value}}
 		wake, valid := codexResumeWake(cfg)
 		want := value == "mentions" || value == "messages" || value == "all"
 		if valid != want || valid && wake != value {

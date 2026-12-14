@@ -391,7 +391,7 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 		}
 		argv = piRecipeArgv(argv, piBinding, resumeID, flag)
 	}
-	argv = openCodeLaunchArgv(profile, cfg, len(env) > 0, resumeID, argv, unset...)
+	argv = agentLaunchArgv(profile, cfg, len(env) > 0, resumeID, argv, unset...)
 	if len(env) > 0 {
 		argv = append(append([]string{"env"}, env...), argv...)
 	}

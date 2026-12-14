@@ -33,6 +33,14 @@ to confirm it.
 
 ## After a restart
 
+Check `airc status space` first. Keep a connected client and follow
+[Chat stopped?](../SKILL.md#chat-stopped) for a stopped one. Check the
+consumer's wake against the box role or requested override. A channel
+assignment alone doesn't change the box role. With an unset or custom role
+use `mentions`. For manual Codex, agy or fallback wait, substitute that
+mode in the installed command. Leave an active consumer alone. Inspect
+pending delivery before arming. See [onboarding](setup.md#onboarding-instruction).
+
 An enrolled agy box with the saved `arm-chat-listener` trigger can
 arm on a new managed session. If the recipe finds a listener whose
 ownership it cannot establish, it leaves that registration alone.
@@ -53,8 +61,8 @@ Codex recipe. Use the same recipe if your box has opted out or automatic
 arming failed. Keep an existing listener if it already serves this thread
 and wake mode.
 
-A pending batch may still be in flight. Leave an active consumer alone. If
-the same batch remains pending after the consumer ends, inspect it and the
+A pending batch may still be in flight. If the same batch remains pending
+after the consumer ends, inspect it and the
 saved thread's queue before resolving it or arming again.
 
 An automatic listener stays on the saved thread if you switch conversations
@@ -63,9 +71,9 @@ inside Codex. To move it, run `airc disconnect space`, then
 consumer has ended, resolve any pending delivery with the old thread's
 queue, and follow the installed Codex recipe from the new thread.
 
-Claude follows its installed AIRC recipe. In managed OpenCode, call
-`airc_listen_here` once in a normal turn of the conversation that should
-receive mentions. When the box resumes that same conversation after a restart
+Claude follows its installed AIRC recipe. In OpenCode, keep a restored
+listener. If one is needed, call `airc_listen_here` once in a normal turn in
+the intended root. When the box resumes that same conversation after a restart
 or a recreate, the listener comes back by itself; a new conversation
 (`box restart --new-session`) starts without one. `airc_stop_listening` also
 keeps it from coming back. After changing models in the picker, send one
@@ -75,9 +83,22 @@ model.
 Before running `yoloctl recipe run new-session BOX`, check the recipe with
 `yoloctl recipe check new-session`. On Claude, Codex, OpenCode and agy, the
 recipe restarts the box and interrupts its processes and forwards. Pi uses
-`/new` in the existing holder. Follow the recipe's reported recovery in the
-session it names. Dispatch to a fresh conversation only when its listener is
-ready.
+`/new` in the existing holder. For `new-session`, omit `wake` to follow the
+saved role. Only Codex and agy can request a different mode for one kickoff.
+If Claude's registered setting differs from the role, pass the matching
+`--input wake=MODE` to verify that setting. Omission checks the role and
+can leave the replacement open with a mismatch. Follow the recipe's
+reported recovery in the session it names. Dispatch to a fresh conversation
+only when its listener is ready.
+
+For ordinary manual arming, `/airc-listen` uses Pi's launch setting. If the
+second line of `new-session` would wrap and no listener request was typed,
+widen the view and confirm the replacement. Check `airc status space`.
+If the composer is empty and the client is connected with no waiter,
+consumer or pending delivery, run the exact command printed by the recipe
+once, `/airc-listen messages` or `/airc-listen mentions`. Never repeat
+`/new`. For a pending batch, occupied client, queued draft or uncertain
+input, follow that stop's advice instead.
 
 After reconnect, listen for new messages as usual. On a supporting room,
 AIRC can deliver one catch-up notice for retained channel activity. It may

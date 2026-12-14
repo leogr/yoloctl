@@ -1,6 +1,7 @@
 # Codex resume listener
 
 Verification: `0d06ccf4238713f077c7d8cf6145d0c0beba45ab` and accompanying changes.
+Wake selection verified at `6c1a31b6` and accompanying changes.
 
 [FACT] A new managed holder receives a listener spec only for an enrolled
 OpenShell box using the built-in Codex profile and resuming its tracked saved
@@ -20,9 +21,10 @@ recreate remedy.
 
 [FACT] The declaration's literal `YOLOCTL_CODEX_AIRC_AUTOSTART: "0"`
 opts out. The saved `AIRC_DELIVERY_WAKE` accepts `mentions`, `messages`
-and `all`. Omission selects `mentions`. An unsupported value produces a
+and `all`. Omission selects `messages` for the built-in manager and
+coordinator roles and `mentions` otherwise. An unsupported value produces a
 warning and leaves the agent usable.
-[2](#source-2)
+[2](#source-2) [23](#source-23)
 
 [FACT] After starting the agent, the holder opens a non-PTY channel on its
 existing confined SSH connection. The packaged helper checks the named
@@ -69,3 +71,4 @@ recovery to the named client's pending-batch procedure.
 20. <a id="source-20"></a> [Built-in adapter selection](../../internal/agentprofile/recipe.go#L17-L33).
 21. <a id="source-21"></a> [AIRC status](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/src/agent_session/mod.rs#L1611) — includes saved delivery state and live consumer.
 22. <a id="source-22"></a> [AIRC pending batch publication](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/src/agent_session/mod.rs#L1808-L1814) — persists the batch before delivering it to the consumer.
+23. <a id="source-23"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L7-L14) — `chatWakeForRole` uses the resolved built-in folder.

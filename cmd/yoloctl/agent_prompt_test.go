@@ -15,13 +15,13 @@ import (
 )
 
 func TestDefaultPromptOnManagedLaunch(t *testing.T) {
-	cfg := &agentbox.Config{Name: "coder", Agent: "claude", NoTeamSkill: true}
+	cfg := &agentbox.Config{Name: "coder", Agent: "claude", Role: "coordinator", NoTeamSkill: true, Features: []string{"yolo.chat.skill"}}
 	track, err := agentprofile.Lookup(cfg.Agent)
 	if err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	program := "#!/bin/sh\nprintf '%s\\n' \"${YOLOCTL_PROMPT_FILE-unset}\" \"$@\"\n"
+	program := "#!/bin/sh\nprintf '%s\\n' \"${YOLOCTL_PROMPT_FILE-unset}\" \"${AIRC_DELIVERY_WAKE-unset}\" \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(dir, cfg.Agent), []byte(program), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -36,6 +36,10 @@ func TestDefaultPromptOnManagedLaunch(t *testing.T) {
 		path, args, _ := strings.Cut(string(out), "\n")
 		if path != want {
 			t.Fatalf("managed child got %q, want %q", path, want)
+		}
+		wake, args, _ := strings.Cut(args, "\n")
+		if wake != "messages" {
+			t.Fatalf("managed child wake = %q", wake)
 		}
 		return strings.Split(strings.TrimSpace(args), "\n")
 	}
@@ -59,7 +63,7 @@ func TestDefaultPromptOnManagedLaunch(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Contains(check(applyRequiredEnv(p, argv, unset...), want), id) {
+			if !slices.Contains(check(agentLaunchArgv(p, cfg, true, id, argv, unset...), want), id) {
 				t.Fatalf("%s opt-out %t: unexpected argv %v", kind, optOut, argv)
 			}
 		}

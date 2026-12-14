@@ -1,6 +1,7 @@
 # OpenCode chat delivery
 
 Verification: `f03e70a9ab28e56bdf5fd43f76c5a4db823c4aac` and accompanying changes.
+Wake selection verified at `6c1a31b6` and accompanying changes.
 Upstream inspected at OpenCode `v1.19.6` and AIRC `v0.4.0-rc.1`.
 
 [FACT] The `yolo.chat.skill` recipe packages a server plugin, sink and
@@ -13,18 +14,21 @@ image for all boxes with the chat feature.
 [1](#source-1) [2](#source-2) [8](#source-8) [9](#source-9)
 
 [FACT] `airc_listen_here` binds the worker-supplied root and directory to
-one `airc subscribe space --wake mentions --sink-timeout 0` consumer. Its
+one `airc subscribe space --wake MODE --sink-timeout 0` consumer. The
+managed launch supplies `messages` for manager and coordinator and
+`mentions` for other roles. Its
 result reports the bound conversation, saved settings and recipe path.
 Picker navigation keeps delivery bound to that root. Stop and worker
 disposal cancel the wait and close the subscriber. The arming result also
 says that a picker change reaches delivery after one normal prompt.
-[3](#source-3) [5](#source-5)
+[2](#source-2) [3](#source-3) [5](#source-5) [20](#source-20)
 
 [FACT] A successful bind atomically writes the root and directory to a
 private file under `/home/sandbox/.cache/yoloctl`, the box's own cache
 mount. The launch names the root it resumes in `YOLOCTL_OPENCODE_RESUME_ID`,
 empty on a fresh launch. At startup the plugin re-arms once only when the
-saved root equals that ID and the saved directory equals its own. A failed
+saved root equals that ID and the saved directory equals its own. Restore
+uses the current launch's wake setting. A failed
 restore runs before the TUI connects, so its toast is shown once both the
 failure and the first `session.idle` event or prompt are known, in either
 order; a later bind or a matching Stop drops it. A stopped client, by AIRC's `! session space is
@@ -67,8 +71,8 @@ foreground conversation. [3](#source-3) [12](#source-12) [13](#source-13)
 ## Sources
 
 1. <a id="source-1"></a> [OpenCode delivery files](../../internal/features/opencode_delivery.go#L13-L52) — plugin path and root-owned image install.
-2. <a id="source-2"></a> [Launch profile and shared config composer](../../cmd/yoloctl/opencode_launch.go#L13-L93).
-3. <a id="source-3"></a> [Server plugin](../../internal/features/opencode-delivery-server.mjs#L145) — `savedSettings`, `dispatch`, `accept`, `start`, `listen` and disposal.
+2. <a id="source-2"></a> [Launch profile and shared config composer](../../cmd/yoloctl/opencode_launch.go#L23-L70) — `agentLaunchArgv` and `agentLaunchProfile`.
+3. <a id="source-3"></a> [Server plugin](../../internal/features/opencode-delivery-server.mjs#L265-L308) — `start` and its consumer arguments. The same file provides `savedSettings`, `dispatch`, `accept`, `listen` and disposal.
 4. <a id="source-4"></a> [Local sink](../../internal/features/opencode-delivery-sink.mjs#L1-L19) — batch transport and exit status.
 5. <a id="source-5"></a> [OpenCode worker plugin initialization](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/plugin/index.ts#L143-L168) — in-process SDK client.
 6. <a id="source-6"></a> [OpenCode prompt settings](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/session/prompt.ts#L614-L688) — user settings.
@@ -85,3 +89,4 @@ foreground conversation. [3](#source-3) [12](#source-12) [13](#source-13)
 17. <a id="source-17"></a> [Restore and tools](../../internal/features/opencode-delivery-server.mjs#L318-L415) — `restore`, `airc_listen_here`, `airc_stop_listening`.
 18. <a id="source-18"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L382-L394) — the resumed root passed to the managed launcher.
 19. <a id="source-19"></a> [Cache folder](../../internal/features/opencode_delivery.go#L15-L44) — `OpenCodeDeliveryChoiceDir` and the packaged placeholder.
+20. <a id="source-20"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L7-L14) — `chatWakeForRole`.

@@ -48,11 +48,11 @@ func readRecipeNewSession(ctx context.Context, target controllerTarget, box stri
 	agent := v.Config.Agent
 	adapter := agentprofile.BuiltinRecipeAdapter(agent)
 	evidence.ReadAt = v.RecipeReadAt
+	evidence.Wake = chatWakeForRole(v.Config.Role)
 	c := v.State.Conversation
 	switch adapter {
 	case agentprofile.RecipeRoutedRoot:
 		evidence.CanRestart = true
-		evidence.Wake = "mentions"
 		evidence.Kind = "subscribe"
 		if c != nil && c.Observed != nil && c.Observed.Live == "current" &&
 			c.Observed.Generation == expected.Launch.Generation && c.Observed.Health == string(observe.HealthOK) {
@@ -71,7 +71,7 @@ func readRecipeNewSession(ctx context.Context, target controllerTarget, box stri
 			PID:        b.PID, Since: b.Since,
 		}
 	case agentprofile.RecipeHolderExtension:
-		evidence.Wake, evidence.Kind = "mentions", "subscribe"
+		evidence.Kind = "subscribe"
 		if v.PiRecipe == nil || !v.PiRecipe.NewSessionReady {
 			return evidence, errors.New("could not verify the Pi holder listener extension; inspect the box from the host")
 		}
@@ -124,10 +124,6 @@ func readRecipeNewSession(ctx context.Context, target controllerTarget, box stri
 	parseNewSessionStatus(&evidence, string(status.Stdout), account)
 	if adapter != agentprofile.RecipeRoutedRoot && adapter != agentprofile.RecipeHolderExtension && evidence.StatusRead && evidence.Connected {
 		consumer := evidence.Consumer
-		evidence.Wake = "mentions"
-		if consumer.Wake != "" {
-			evidence.Wake = consumer.Wake
-		}
 		check, err := recipeExec(ctx, target, box, []string{features.AgentNewSessionListener, "ready", agent})
 		if err != nil || check.Exit != 0 {
 			return evidence, errors.New("could not verify that the box has a listener verifier; inspect the box from the host")

@@ -20,9 +20,9 @@ func codexResumeEligible(ctx context.Context, cfg *agentbox.Config, newSession b
 }
 
 func codexResumeWake(cfg *agentbox.Config) (string, bool) {
-	wake, present := cfg.Env["AIRC_DELIVERY_WAKE"]
+	wake, present := cfg.Env[aircDeliveryWakeEnv]
 	if !present {
-		return "mentions", true
+		return chatWakeForRole(cfg.Role), true
 	}
 	switch wake.Literal {
 	case "mentions", "messages", "all":

@@ -257,18 +257,20 @@ func (run *Run) readNewSession(ctx context.Context, s *Step) {
 				return
 			}
 			wake := evidence.Wake
-			if adapter.CanSelectWake() && run.Inputs["wake"] != "" {
-				wake = run.Inputs["wake"]
-			} else if run.Inputs["wake"] != "" && run.Inputs["wake"] != wake {
+			if requested := run.Inputs["wake"]; requested != "" && requested != wake {
 				switch {
-				case adapter == agentprofile.RecipeObservedHook && evidence.Consumer == (NewSessionConsumer{}):
-					run.end(s, OutcomeNeedsHuman, "No Claude monitor was registered in the original conversation. The recipe defaults to mentions. Check the Claude delivery notice there before replacing this conversation.")
+				case adapter.CanSelectWake():
+					wake = requested
+				case adapter == agentprofile.RecipeObservedHook && evidence.ownsConsumer() &&
+					evidence.Consumer.Kind == evidence.Kind && evidence.Consumer.Wake == requested:
+					wake = requested
 				case adapter == agentprofile.RecipeObservedHook:
-					run.end(s, OutcomeNeedsHuman, "Omit the wake override. Claude keeps its monitor setting.")
+					run.end(s, OutcomeNeedsHuman, fmt.Sprintf("Omit the wake override to verify the role's %s mode. To verify a different Claude setting, check airc status space and supply the original monitor's registered mode.", wake))
+					return
 				default:
-					run.end(s, OutcomeNeedsHuman, "This adapter uses mentions. Omit the wake override.")
+					run.end(s, OutcomeNeedsHuman, fmt.Sprintf("The role selects %s. Omit the wake override before switching conversations.", wake))
+					return
 				}
-				return
 			}
 			if evidence.Pending {
 				run.end(s, OutcomeNeedsHuman, "A delivery is pending on space. Review that batch in the original conversation using the installed AIRC recovery procedure.")
@@ -303,9 +305,17 @@ func (run *Run) readNewSession(ctx context.Context, s *Step) {
 				return
 			}
 		case "armed":
-			if run.vars["conversation"] == evidence.Foreground.ID && p.armed(evidence.Foreground, evidence) {
+			if run.vars["conversation"] != evidence.Foreground.ID {
+				break
+			}
+			if p.armed(evidence.Foreground, evidence) {
 				run.vars["listener"] = "armed"
 				run.result.Remedy = ""
+				return
+			}
+			if p.ownsReplacementConsumer(evidence.Foreground, evidence) {
+				run.end(s, OutcomeUnconfirmed, "the replacement listener registered with a different wake mode")
+				run.reportHandoffStop(mode, evidence)
 				return
 			}
 		}
@@ -436,9 +446,8 @@ func (run *Run) reportHandoffStop(mode string, e NewSessionEvidence) {
 		run.result.Reason += " The listener request was submitted."
 	}
 	switch {
-	case adapter == agentprofile.RecipeObservedHook && e.ownsConsumer() && e.Foreground.ID == id &&
-		e.Consumer.Kind == p.kind && e.Consumer.Wake != p.wake:
-		run.result.Remedy = fmt.Sprintf("The recipe expected %s and saw %s. Leave the monitor in place and report the wake mismatch to the coordinator.", p.wake, e.Consumer.Wake)
+	case e.Foreground.ID == id && p.ownsReplacementConsumer(e.Foreground, e) && e.Consumer.Wake != p.wake:
+		run.result.Remedy = fmt.Sprintf("The recipe expected %s and saw %s. Leave the listener in place and report the wake mismatch to the coordinator. Keep dispatch pending.", p.wake, e.Consumer.Wake)
 	case adapter == agentprofile.RecipeObservedHook && !occupied:
 		run.result.Remedy = "In the replacement conversation, check the Claude delivery notice. A waiting monitor resumes after reconnect. If Claude says AIRC delivery stopped, follow the installed Claude wait procedure there. If the client stays connected without a consumer or stop notice, report that to the coordinator."
 	case adapter == agentprofile.RecipeStatusPanel && (p.armSubmitted || occupied):

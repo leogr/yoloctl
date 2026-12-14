@@ -119,6 +119,7 @@ says so (outcome=unconfirmed) and never runs it again.`,
 			if err != nil {
 				return err
 			}
+			applyRecipeWakeDefault(it, fields["agent"], runtime.ChatWake, given, resolved)
 			switch runtime.State {
 			case boxstate.RuntimeRunning:
 			case boxstate.RuntimeStopped, boxstate.RuntimeMissing:
@@ -320,6 +321,7 @@ type recipeRuntime struct {
 	Detail       string
 	Privileged   bool
 	StartRefusal string
+	ChatWake     string
 	// Session is the session state the inventory read; Launch is the
 	// running launch it proves (zero when it proves none).
 	Session boxstate.SessionState
@@ -385,7 +387,8 @@ func recipeBoxFields(ctx context.Context, target controllerTarget, box string) (
 	}
 	rt := recipeRuntime{State: v.State.Runtime, Detail: strings.Join(details, "; "), Session: v.State.Session.State,
 		Launch: recipeBoxLaunch(v), BoxID: v.Config.ID, RunningPiHolder: runningPiHolder(v.State, v.Config),
-		Privileged: v.Config.Privileged, StartRefusal: boxstate.ProgramSetDamageMessage(v.State.Reasons)}
+		Privileged: v.Config.Privileged, StartRefusal: boxstate.ProgramSetDamageMessage(v.State.Reasons),
+		ChatWake: chatWakeForRole(v.Config.Role)}
 	if rt.StartRefusal == "" {
 		for _, reason := range v.State.Reasons {
 			if reason.Code == boxstate.ReasonLauncherRecreate {
@@ -397,6 +400,13 @@ func recipeBoxFields(ctx context.Context, target controllerTarget, box string) (
 		}
 	}
 	return fields, rt, nil
+}
+
+func applyRecipeWakeDefault(item recipe.Item, agent, wake string, given, resolved map[string]string) {
+	if _, explicit := given["wake"]; !explicit && item.Source == recipe.SourceBuiltin && item.Name == "arm-chat-listener" &&
+		resolved["client"] == defaultChatClient && agentprofile.BuiltinRecipeAdapter(agent) == agentprofile.RecipeNativeWait {
+		resolved["wake"] = wake
+	}
 }
 
 func verifiedRecipeLaunch(v controllerBoxView) chatui.LaunchIdentity {

@@ -1,6 +1,7 @@
 # OpenCode adapter
 
 Verification: `bfa83927136293f6dfdbfe32ddf7eca3b235a2c8` and accompanying changes; resume verified at `a5aee59742bfa7a3c3feb49f18c61194e5f94374` and accompanying changes; AIRC client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
+Managed launch source reference verified at `6c1a31b6` and accompanying changes.
 Upstream inspected at `v1.18.34` (`aec0b9a6d8898f68f923aaf08b7306d931fd9d76`).
 Re-read cited sources when changing behavior.
 
@@ -128,4 +129,4 @@ categories to Chat Participants and Details.
 28. <a id="source-28"></a> [State parent installation](../../internal/features/agent_state_parents.go#L20-L91).
 29. <a id="source-29"></a> [Image home ownership](../../internal/agentboximage/composed.go#L70-L78).
 30. <a id="source-30"></a> [Managed AIRC client store](../../internal/features/airc.go#L12-L54) — `ManagedAIRCStateDir` and the launcher; cmd/yoloctl `chat_participation_airc_test.go` runs it in OpenCode's launch environment.
-31. <a id="source-31"></a> [Managed OpenCode launch](../../cmd/yoloctl/opencode_launch.go#L18-L59) — `openCodeLaunchArgv` and the required OpenCode config.
+31. <a id="source-31"></a> [Managed OpenCode launch](../../cmd/yoloctl/opencode_launch.go#L23-L71) — `agentLaunchArgv` and `agentLaunchProfile` compose the required OpenCode config.

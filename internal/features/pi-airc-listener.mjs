@@ -124,7 +124,7 @@ export function piAIRCListener(pi, report) {
     });
     active.server.listen(socket);
     await once(active.server, "listening", { signal });
-    active.child = spawn("airc", ["subscribe", "space", "--wake", "mentions", "--sink-timeout", "0",
+    active.child = spawn("airc", ["subscribe", "space", "--wake", active.wake, "--sink-timeout", "0",
       "--", "node", sink, socket], { stdio: "ignore" });
     active.child.on("error", () => {});
     active.exited = once(active.child, "close").catch(() => {});
@@ -149,8 +149,8 @@ export function piAIRCListener(pi, report) {
   }
 
   pi.registerCommand("airc-listen", {
-    description: "Listen for AIRC mentions in this Pi conversation",
-    async handler(_args, ctx) {
+    description: "Listen for AIRC in this Pi conversation (optional: mentions or messages)",
+    async handler(args, ctx) {
       if (!ready || !current || current !== sessionId(ctx)) {
         ctx.ui.notify("Connect the enrolled AIRC client and check the installed chat feature before listening.", "error");
         return;
@@ -159,7 +159,13 @@ export function piAIRCListener(pi, report) {
         ctx.ui.notify("This conversation already has an AIRC listener or is still arming it.", "info");
         return;
       }
-      const active = { session: current, stop: new AbortController(), sockets: new Set() };
+      const requested = args.trim();
+      if (requested && requested !== "mentions" && requested !== "messages") {
+        ctx.ui.notify("Use /airc-listen, /airc-listen mentions or /airc-listen messages.", "error");
+        return;
+      }
+      const wake = requested || (process.env.AIRC_DELIVERY_WAKE === "messages" ? "messages" : "mentions");
+      const active = { session: current, wake, stop: new AbortController(), sockets: new Set() };
       job = active;
       const signal = active.stop.signal;
       try {
@@ -167,7 +173,7 @@ export function piAIRCListener(pi, report) {
         await active.starting;
         signal.throwIfAborted();
         report(ctx, observed());
-        ctx.ui.notify("Listening for AIRC mentions in this conversation.", "info");
+        ctx.ui.notify(`Listening for AIRC in this conversation (wake=${wake}).`, "info");
       } catch (error) {
         await close(active);
         if (current === active.session) {

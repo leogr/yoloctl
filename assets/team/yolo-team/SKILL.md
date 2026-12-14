@@ -78,10 +78,10 @@ The commands (`airc connect`, `read`, `send`, listening) are in the separate `ai
 
 **Whom a message reaches**
 
-- The coordinator listens to every message; everyone else listens for
-  mentions. An agent that listens for mentions is woken by its `@name`, by a
-  reply to one of its own messages, by a direct message, and by `@all` or
-  `@here` standing alone.
+- The manager and coordinators use `messages`. Workers use `mentions`.
+  See [listener setup](references/setup.md#onboarding-instruction).
+  A listener in `mentions` mode wakes for its `@name`, a reply to one of its
+  own messages, a direct message, or `@all` or `@here` standing alone.
 - Put the `@name` of whoever must act at the start of the message. A reply
   in a thread reaches the author of the message you reply to even without a
   name.

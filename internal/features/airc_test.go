@@ -107,8 +107,8 @@ func TestAIRCClaudeDeliverySettings(t *testing.T) {
 	if err := decoder.Decode(&settings); err != nil {
 		t.Fatal(err)
 	}
-	// Workers get the default mentions wake; a coordinator sets
-	// AIRC_DELIVERY_WAKE in its own box env.
+	// The managed launch supplies the role default. Claude's own settings
+	// can supply an explicit override.
 	want := map[string]string{"CLAUDE_CODE_PLUGIN_DIRS": aircClaudePlugin, "AIRC_DELIVERY_SESSION": "space"}
 	if !maps.Equal(settings.Env, want) {
 		t.Fatalf("managed env = %v, want %v", settings.Env, want)

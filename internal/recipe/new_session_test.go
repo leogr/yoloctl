@@ -107,17 +107,29 @@ func TestNewSessionTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
 	previous := NewSessionConsumer{Kind: "subscribe", PID: 50, Since: now.Add(-time.Hour), Wake: "mentions"}
 	next := NewSessionConsumer{Kind: "subscribe", PID: 51, Since: now.Add(time.Second), Wake: "mentions"}
 	for _, tt := range []struct {
-		name     string
-		tracked  bool
-		pending  bool
-		fail     bool
-		oldPeer  bool
-		stale    bool
-		want     string
-		restarts int
-		cleared  string
+		name       string
+		roleWake   string
+		input      string
+		oldWake    string
+		newWake    string
+		tracked    bool
+		pending    bool
+		firstBatch bool
+		fail       bool
+		oldPeer    bool
+		stale      bool
+		want       string
+		restarts   int
+		cleared    string
 	}{
 		{name: "armed A to armed B", tracked: true, want: OutcomeOK, restarts: 1, cleared: "true"},
+		{name: "leader without prior registration", roleWake: "messages", newWake: "messages", tracked: true, want: OutcomeOK, restarts: 1, cleared: "true"},
+		{name: "role wins over old mode", roleWake: "messages", oldWake: "mentions", newWake: "messages", tracked: true, firstBatch: true, want: OutcomeOK, restarts: 1, cleared: "true"},
+		{name: "explicit assertion equal to role", roleWake: "messages", input: "messages", newWake: "messages", tracked: true, want: OutcomeOK, restarts: 1, cleared: "true"},
+		{name: "matching Claude override", roleWake: "messages", input: "mentions", oldWake: "mentions", newWake: "mentions", tracked: true, want: OutcomeOK, restarts: 1, cleared: "true"},
+		{name: "assertion lacks an original monitor", roleWake: "messages", input: "mentions", tracked: true, want: OutcomeNeedsHuman, cleared: "unconfirmed"},
+		{name: "assertion disagrees with monitor", roleWake: "messages", input: "all", oldWake: "mentions", tracked: true, want: OutcomeNeedsHuman, cleared: "unconfirmed"},
+		{name: "omission reports monitor override", roleWake: "messages", oldWake: "mentions", newWake: "mentions", tracked: true, want: OutcomeUnconfirmed, restarts: 1, cleared: "true"},
 		{name: "untracked refuses before restart", want: OutcomeNeedsHuman, cleared: "unconfirmed"},
 		{name: "pending refuses before restart", tracked: true, pending: true, want: OutcomeNeedsHuman, cleared: "unconfirmed"},
 		{name: "peer input during preflight", tracked: true, oldPeer: true, want: OutcomeNeedsHuman, cleared: "unconfirmed"},
@@ -130,7 +142,11 @@ func TestNewSessionTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
 			newTerm := newFakeAgent(t, claudeFrame(promptLine))
 			restarts := 0
 			reads := 0
-			run := Run{Recipe: r, Inputs: map[string]string{"wake": ""}, Box: Box{
+			roleWake := tt.roleWake
+			if roleWake == "" {
+				roleWake = "mentions"
+			}
+			run := Run{Recipe: r, Inputs: map[string]string{"wake": tt.input}, Box: Box{
 				Fields: map[string]string{"agent": "claude"}, Terminal: oldTerm,
 				RestartNewSession: func(_ context.Context, proof NewSessionRestartProof) (Terminal, error) {
 					restarts++
@@ -145,16 +161,25 @@ func TestNewSessionTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
 				NewSession: func(context.Context, string) (NewSessionEvidence, error) {
 					reads++
 					e := NewSessionEvidence{StatusRead: true, Connected: true, Enrollment: "enrolled", ReadAt: now,
-						Kind: "subscribe", Wake: "mentions", CanRestart: tt.tracked}
+						Kind: "subscribe", Wake: roleWake, CanRestart: tt.tracked}
 					if restarts == 0 {
 						if tt.oldPeer && reads == 2 {
 							oldTerm.frame.PeerRevision++
 						}
-						e.Foreground, e.Consumer, e.Pending = old, previous, tt.pending
+						e.Foreground, e.Pending = old, tt.pending
+						if tt.oldWake != "" {
+							e.Consumer = previous
+							e.Consumer.Wake = tt.oldWake
+							e.Binding = NewSessionBinding{Foreground: old, PID: previous.PID, Since: previous.Since}
+						}
 						return e, nil
 					}
 					e.Foreground, e.ForegroundAt = fresh, now.Add(time.Second)
 					e.Consumer = next
+					if tt.newWake != "" {
+						e.Consumer.Wake = tt.newWake
+					}
+					e.Pending = tt.firstBatch
 					e.Binding = NewSessionBinding{Foreground: fresh, PID: next.PID, Since: next.Since}
 					if tt.stale {
 						e.Consumer = previous
@@ -172,6 +197,66 @@ func TestNewSessionTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
 			}
 			if tt.cleared == "true" && got.Outputs["conversation"] != fresh.ID {
 				t.Fatalf("partial result lost the new conversation: %+v", got)
+			}
+			if tt.name == "omission reports monitor override" &&
+				(got.Outputs["listener"] != "unconfirmed" || !strings.Contains(got.Remedy, "expected messages and saw mentions") || reads != 3) {
+				t.Fatalf("wake mismatch did not stop on the verified replacement: %+v", got)
+			}
+		})
+	}
+}
+
+func TestNewSessionOpenCodeUsesRoleAndSameRootBinding(t *testing.T) {
+	r := builtinRecipe(t, "new-session")
+	for _, tc := range []struct{ role, input, want string }{
+		{"messages", "", OutcomeOK},
+		{"mentions", "", OutcomeOK},
+		{"messages", "messages", OutcomeOK},
+		{"messages", "mentions", OutcomeNeedsHuman},
+	} {
+		t.Run(tc.role+"/"+tc.input, func(t *testing.T) {
+			old := Frame{Rows: 3, Cols: 80, Lines: []string{"", "  ┃", "ctrl+p commands"}, CursorRow: 1, CursorCol: 5}
+			home := Frame{Rows: 3, Cols: 80, Lines: []string{"", "   ┃", "tab agents    ctrl+p commands"}, CursorRow: 1, CursorCol: 6}
+			a, b := newFakeAgent(t, old), newFakeAgent(t, home)
+			b.onText = func(f *fakeAgent, text string) []Frame { return []Frame{typedOn(f.frame, text)} }
+			newTerm := &scripted{fakeAgent: b, after: map[string]Frame{"enter": old}}
+			now := time.Now()
+			restarts := 0
+			run := Run{Recipe: r, Name: "new-session", Source: SourceBuiltin, Inputs: map[string]string{"wake": tc.input, "interrupt": "no"}, Box: Box{
+				Fields: map[string]string{"agent": "opencode"}, Terminal: a,
+				RestartNewSession: func(context.Context, NewSessionRestartProof) (Terminal, error) {
+					restarts++
+					return newTerm, nil
+				},
+				NewSession: func(context.Context, string) (NewSessionEvidence, error) {
+					e := NewSessionEvidence{Wake: tc.role, Kind: "subscribe", CanRestart: true, StatusRead: true,
+						Connected: true, Enrollment: "enrolled", ReadAt: now, ForegroundAt: now}
+					switch {
+					case restarts == 0:
+						e.Foreground = NewSessionForeground{ID: "original", Directory: "/work"}
+					case len(b.events) < 2:
+						e.Home = true
+					default:
+						e.Foreground = NewSessionForeground{ID: "replacement", Directory: "/work"}
+						e.Consumer = NewSessionConsumer{Kind: e.Kind, PID: 29, Since: now.Add(time.Second), Wake: tc.role}
+						e.Binding = NewSessionBinding{Foreground: e.Foreground, PID: e.Consumer.PID, Since: e.Consumer.Since}
+					}
+					return e, nil
+				},
+			}}
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			got := run.Execute(ctx)
+			if got.Outcome != tc.want {
+				t.Fatalf("result = %+v, events = %q", got, b.events)
+			}
+			if tc.want == OutcomeOK {
+				if restarts != 1 || got.Outputs["listener"] != "armed" ||
+					!slices.Equal(b.events, []string{"text Call airc_listen_here once.", "key enter"}) {
+					t.Fatalf("result = %+v, restarts = %d, events = %q", got, restarts, b.events)
+				}
+			} else if restarts != 0 || !strings.Contains(got.Reason, "selects "+tc.role) {
+				t.Fatalf("refusal = %+v, restarts = %d", got, restarts)
 			}
 		})
 	}
@@ -232,8 +317,15 @@ func TestNewSessionKickoffFitsTheDefaultHolder(t *testing.T) {
 		{name: "codex-question-after-kickoff", agent: "codex", bordered: true, interrupt: "new question"},
 		{name: "agy", agent: "agy"},
 	} {
-		for _, wake := range []string{"mentions", "messages", "all"} {
-			t.Run(tt.name+"/"+wake, func(t *testing.T) {
+		for _, modes := range []struct{ name, role, input, wake string }{
+			{"worker", "mentions", "", "mentions"},
+			{"leader", "messages", "", "messages"},
+			{"explicit mentions", "messages", "mentions", "mentions"},
+			{"explicit messages", "mentions", "messages", "messages"},
+			{"explicit all", "mentions", "all", "all"},
+		} {
+			t.Run(tt.name+"/"+modes.name, func(t *testing.T) {
+				wake := modes.wake
 				agent := tt.agent
 				idle := codexCompactFrame("› Ask Codex to do anything", "")
 				prompt, kind := "› ", "subscribe"
@@ -348,7 +440,7 @@ func TestNewSessionKickoffFitsTheDefaultHolder(t *testing.T) {
 				restarts := 0
 				var foregroundReads []string
 				run := Run{Recipe: builtinRecipe(t, "new-session"), Name: "new-session", Source: SourceBuiltin, ScreenWaitFailSafe: time.Second,
-					Inputs: map[string]string{"wake": wake}, Box: Box{
+					Inputs: map[string]string{"wake": modes.input}, Box: Box{
 						Fields: map[string]string{"agent": agent, "name": "sample", "space": "dev"}, Terminal: a,
 						RestartNewSession: func(context.Context, NewSessionRestartProof) (Terminal, error) {
 							restarts++
@@ -357,7 +449,7 @@ func TestNewSessionKickoffFitsTheDefaultHolder(t *testing.T) {
 						NewSession: func(_ context.Context, id string) (NewSessionEvidence, error) {
 							foregroundReads = append(foregroundReads, id)
 							e := NewSessionEvidence{StatusRead: true, Connected: true, Enrollment: "enrolled", ReadAt: now,
-								Kind: kind, Wake: "mentions", CanRestart: true, Foreground: NewSessionForeground{ID: old}}
+								Kind: kind, Wake: modes.role, CanRestart: true, Foreground: NewSessionForeground{ID: old}}
 							if restarts == 0 {
 								if agent == "codex" && id != old {
 									t.Fatalf("old foreground = %q", id)
@@ -388,7 +480,7 @@ func TestNewSessionKickoffFitsTheDefaultHolder(t *testing.T) {
 						wantSent = []string{"text", "enter not sent"}
 						wantRestarts, wantOld, wantNew, draftTerm = 0, statusKeys[:1], nil, a
 						wantOutcome, wantReason = OutcomeBusy, "Text was queued. Enter was withheld. codex is working in the original conversation. No switch was made. Let the turn finish."
-						wantRemedy += " " + NewSessionInterruptRemedy("sample", "dev", wake)
+						wantRemedy += " " + NewSessionInterruptRemedy("sample", "dev", modes.input)
 					}
 					if got.Outcome != wantOutcome || got.Reason != wantReason || !strings.HasPrefix(got.Step, "new-session.yaml:") ||
 						got.Remedy != wantRemedy || !slices.Equal(got.Sent, wantSent) || restarts != wantRestarts ||

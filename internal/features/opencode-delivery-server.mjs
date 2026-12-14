@@ -275,7 +275,8 @@ export default async function ({ client, directory }) {
     job.server.listen(filename);
     await once(job.server, "listening");
     job.signal.throwIfAborted();
-    job.child = spawn("airc", [...aircArgs, "subscribe", "space", "--wake", "mentions", "--sink-timeout", "0",
+    const wake = process.env.AIRC_DELIVERY_WAKE === "messages" ? "messages" : "mentions";
+    job.child = spawn("airc", [...aircArgs, "subscribe", "space", "--wake", wake, "--sink-timeout", "0",
       "--", "node", sink, filename], { stdio: ["ignore", "pipe", "pipe"] });
     // Keep the subscriber's last diagnostic lines for an arming failure.
     job.output = "";
@@ -383,7 +384,7 @@ export default async function ({ client, directory }) {
     try {
       saved = await withChoiceLock(loadChoice);
     } catch (error) {
-      warnAtStartup(`The saved AIRC listener choice could not be read (${error.message}). Call airc_listen_here in the conversation that should receive mentions.`);
+      warnAtStartup(`The saved AIRC listener choice could not be read (${error.message}). Call airc_listen_here in the conversation that should receive chat deliveries.`);
       return;
     }
     if (restoreStopped || !saved || saved.root !== resumed || saved.directory !== directory || disposed || binding) return;
@@ -398,7 +399,7 @@ export default async function ({ client, directory }) {
   return {
     tool: {
       airc_listen_here: {
-        description: "Listen for AIRC mentions in this OpenCode root conversation.",
+        description: "Listen for AIRC deliveries in this OpenCode root conversation.",
         args: {},
         async execute(_args, context) {
           try {

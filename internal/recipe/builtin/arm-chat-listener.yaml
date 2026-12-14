@@ -1,5 +1,5 @@
 version: 1
-description: Ask an enrolled Antigravity session to arm its named AIRC listener
+description: Ask an enrolled Antigravity session to arm its named AIRC listener. The space client defaults to the box role.
 inputs:
   client: {required: true}
   wake: {default: mentions}

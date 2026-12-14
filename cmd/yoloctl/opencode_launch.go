@@ -20,8 +20,8 @@ func openCodeObserved(p *agentprofile.Profile, observed bool) bool {
 		p.PushFeature() == features.OpenCodeObserveFeature
 }
 
-func openCodeLaunchArgv(p *agentprofile.Profile, cfg *agentbox.Config, observed bool, resumeID string, argv []string, unset ...string) []string {
-	argv = applyRequiredEnv(openCodeLaunchProfile(p, cfg, observed, resumeID), argv, unset...)
+func agentLaunchArgv(p *agentprofile.Profile, cfg *agentbox.Config, observed bool, resumeID string, argv []string, unset ...string) []string {
+	argv = applyRequiredEnv(agentLaunchProfile(p, cfg, observed, resumeID), argv, unset...)
 	if !openCodeObserved(p, observed) {
 		return argv
 	}
@@ -30,19 +30,30 @@ func openCodeLaunchArgv(p *agentprofile.Profile, cfg *agentbox.Config, observed 
 	return append([]string{"/bin/sh", "-c", `export OPENCODE_TUI_CONFIG="${OPENCODE_TUI_CONFIG-$1}"; shift; exec "$@"`, "sh", features.OpenCodeTUIConfig}, argv...)
 }
 
-func openCodeLaunchProfile(p *agentprofile.Profile, cfg *agentbox.Config, observed bool, resumeID string) *agentprofile.Profile {
-	if p.Session.RecordIDFormat() != agentprofile.SessionIDFormatOpenCode {
-		return p
-	}
+func agentLaunchProfile(p *agentprofile.Profile, cfg *agentbox.Config, observed bool, resumeID string) *agentprofile.Profile {
 	resume := openCodeObserved(p, observed)
-	delivery := slices.Contains(cfg.Features, "yolo.chat.skill") || slices.Contains(p.RequiresFeatures, "yolo.chat.skill")
-	if !resume && !delivery {
+	chat := slices.Contains(cfg.Features, "yolo.chat.skill") || slices.Contains(p.RequiresFeatures, "yolo.chat.skill")
+	delivery := chat && p.Session.RecordIDFormat() == agentprofile.SessionIDFormatOpenCode
+	var wake string
+	if chat {
+		switch agentprofile.BuiltinRecipeAdapter(p.Name) {
+		case agentprofile.RecipeObservedHook, agentprofile.RecipeRoutedRoot, agentprofile.RecipeHolderExtension:
+			wake = chatWakeForRole(cfg.Role)
+		}
+	}
+	if !resume && !delivery && wake == "" {
 		return p
 	}
 	out := *p
 	out.RequiredEnv = maps.Clone(p.RequiredEnv)
 	if out.RequiredEnv == nil {
 		out.RequiredEnv = make(map[string]string)
+	}
+	if wake != "" {
+		out.RequiredEnv[aircDeliveryWakeEnv] = wake
+	}
+	if !resume && !delivery {
+		return &out
 	}
 
 	const config = "OPENCODE_CONFIG_CONTENT"

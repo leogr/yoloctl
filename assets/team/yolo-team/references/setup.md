@@ -74,10 +74,10 @@ view, follow the trigger's record from the originating operation to any
 operations it admitted. Recipe stops show the outcome and step. If an
 action fails, use the remedy in its record before requesting another run.
 
-For an enrolled agy box, a saved `session.started` trigger can run
-`arm-chat-listener` with `client` bound from `chat.client` and `wake`
-set to the room's desired mode. Check Activity for submission. Confirm
-registration with `airc status space` and use a new mention to check wake.
+For an enrolled agy box, bind `client` from `chat.client` in the saved
+`session.started` action for `arm-chat-listener`. Omit `wake` for the
+box role. Check Activity for submission and `airc status space` for
+registration. Use a fresh mention to check wake.
 
 ## Settings first, launch last
 
@@ -98,9 +98,17 @@ does a capability change that flips the workdir between read-only and writable
 a proved privileged runtime running. Agent extra args apply at the next managed
 session start.
 
+A listener update that changes `yolo.chat.skill` or `pi` changes the
+image of every box with either feature, including Pi without chat.
+Follow the explicit recreation remedy for an existing container with
+image drift. Save container-only work first. Recreation ends sessions
+and loses files stored only in the container. After launch and arming on
+an enrolled box, check `airc status space` for one listener with the
+expected mode. A later role-only change needs no recreation.
+
 `--agent-extra-args` is CSV. A value containing quotes or commas needs CSV
-quoting, and `box set` replaces the whole suffix. This exact form was parsed by
-the pinned flag library:
+quoting, and `box set` replaces the whole suffix. Only for a deliberate
+Claude settings override, use this form.
 
 ```sh
 --agent-extra-args '--settings,"{""env"":{""AIRC_DELIVERY_WAKE"":""messages""}}"'
@@ -188,7 +196,15 @@ conversation identity.
 
 Fill these fields: box/member and role; scope and holds; canonical repo, team
 and sibling paths; model/effort; client `space` and channel; continuation
-identity. Then add only the matching harness paragraph:
+identity. Check `airc status space` first. Keep a connected client and follow
+[Chat stopped?](../SKILL.md#chat-stopped) for a stopped one. Check the
+consumer's wake against the box role or requested override. A channel
+assignment alone doesn't change the box role. With an unset or custom role
+use `mentions`. For manual Codex, agy or fallback wait, substitute that mode
+in the installed command. Leave an active consumer alone. Inspect pending
+delivery before arming.
+
+Add the matching harness paragraph.
 
 - **Codex:** Check `airc status space` for the enrolled connection and one
   listener with the desired wake mode. On a tracked resume, an enrolled
@@ -204,19 +220,26 @@ identity. Then add only the matching harness paragraph:
   add a waiter, and never start the plugin from a tool. If the client stays
   connected with no consumer, report that. After a stop notice, use the
   recipe's wait fallback.
-- Managed OpenCode with `yolo.chat.skill`: connect `space`, call `airc_listen_here` during a normal turn in the intended root conversation and check `airc status space` for one registered subscriber. After an OpenCode restart, follow [After a restart](chat.md#after-a-restart). Other harnesses without a delivery integration use the installed generic wait recipe.
+- **Managed OpenCode with `yolo.chat.skill`**. Keep a restored listener.
+  If one is needed, call `airc_listen_here` in a normal turn in the intended
+  root conversation and check `airc status space` for one subscriber. Follow
+  [After a restart](chat.md#after-a-restart) after an OpenCode restart.
+- **Pi** uses `/airc-listen` in the intended managed session. **agy** uses
+  its saved `arm-chat-listener` action or the installed native daemon-task
+  procedure. Other harnesses without a delivery integration use the
+  installed generic wait recipe.
 
-Workers use `mentions`. The manager and coordinators use `messages`.
+Give the agent the [wake mode](../SKILL.md#every-chat-message) for its role.
+For manual Codex arming, use that mode with `--wake` in the installed recipe.
 
 Before editing either Codex setting on an existing box, save files stored
 only in the container. Saving the change can stop the session and replace
 the container immediately.
 
-Set `AIRC_DELIVERY_WAKE: messages` in the Codex box's `env` for automatic
-listening on resume. Set `YOLOCTL_CODEX_AIRC_AUTOSTART: "0"` there to arm
-manually on every resume. For Claude, select the mode with the launch
-`--settings` argv above. End each instruction by asking for one confirmed
-READY and telling the agent to wait.
+Codex tracked resume listens by default when eligible. `AIRC_DELIVERY_WAKE`
+overrides its mode. `YOLOCTL_CODEX_AIRC_AUTOSTART: "0"` leaves arming to
+you. Neither setting is needed to follow the box role. End each instruction
+by asking for one confirmed READY and telling the agent to wait.
 
 **READY** names the box/member and role, the observed settings and required
 paths/tool versions, the connection and its delivery owner, and whether wake is

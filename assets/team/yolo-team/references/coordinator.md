@@ -117,8 +117,6 @@ it with the `Team skill:` line of `TEAM.md`.
 
 "Every chat message" in the skill's main page holds for you as for everyone. This section is what only a coordinator does there.
 
-**Listening.** You listen to every message; everyone else listens for mentions ([setup.md](setup.md#onboarding-instruction) says how each agent selects it). A message with no `@name` reaches you and no worker.
-
 **Handing work to an owner.** [Dispatch](#dispatch) is its form. A ticket that moves to another coordinator follows [the transfer in team.md](team.md#channel-teams).
 
 ### Speaking to the person

@@ -41,7 +41,7 @@ type NewSessionEvidence struct {
 	Stopped         bool
 	StatusRead      bool
 	Enrollment      string
-	Wake            string
+	Wake            string // Default from the target's saved role.
 	Kind            string
 	ReadAt          time.Time
 	ForegroundAt    time.Time
@@ -82,8 +82,12 @@ func (p newSessionProof) switched(current NewSessionForeground) bool {
 }
 
 func (p newSessionProof) armed(fresh NewSessionForeground, e NewSessionEvidence) bool {
+	return e.Consumer.Wake == p.wake && p.ownsReplacementConsumer(fresh, e)
+}
+
+func (p newSessionProof) ownsReplacementConsumer(fresh NewSessionForeground, e NewSessionEvidence) bool {
 	return e.Enrollment == p.enrollment && !e.Waiter && p.switched(fresh) && e.Foreground == fresh && e.ownsConsumer() &&
-		e.Consumer.Kind == p.kind && e.Consumer.Wake == p.wake &&
+		e.Consumer.Kind == p.kind &&
 		!e.Consumer.Since.Before(p.checkedAt) && !e.Consumer.Since.Before(p.armAt) &&
 		(e.Consumer.PID != p.consumer.PID || e.Consumer.Since.After(p.consumer.Since))
 }

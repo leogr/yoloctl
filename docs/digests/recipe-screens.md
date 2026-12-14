@@ -8,6 +8,7 @@ and accompanying changes. Compact and Pi attachment verified on `6c8d77b2`
 and accompanying changes.
 Tracked launch and first-prompt attachment verified on `129dbf7a0104b60457e517f6a36b4a32376b0ba4` and accompanying changes.
 Post-submit bordered echoes verified on `dbe3cb27ecc8ff07220e1380205b743f57061416` and accompanying changes.
+Precheck and holder-scoped source references verified at `6c1a31b6` and accompanying changes.
 [new-session](recipe-new-session.md) first attaches through
 this path. Its box restart branch then replaces the runtime before attaching to
 the new exact holder.
@@ -140,8 +141,8 @@ or error replies produce `no_change`, `cancelled` or `command_failed`.
 
 ## Sources
 
-1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L240) — `recipeSessionPrecheck`, `recipeAttachResult`, `recipeBoxLaunch` and `verifiedRecipeLaunch`. The ID remedies are in stop_remedy.go.
-2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L795) — `NeedsScreen`.
+1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L241) — `recipeSessionPrecheck`, `recipeAttachResult`, `recipeBoxLaunch` and `verifiedRecipeLaunch`. The ID remedies are in stop_remedy.go.
+2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L800) — `NeedsScreen`.
 3. <a id="source-3"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L143) — `validateChatAttachCommand`, `existingPiRecipeLaunch`.
 4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L723) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.
 5. <a id="source-5"></a> [Stream client](../../cmd/yoloctl/recipe_terminal.go#L90) — `startBoxUseTerminal`, `boxUseTerminal`, `refusalRecords`; `boxUseLogSink` in box_use.go; `IsSessionChanged` in internal/session/view.go.
@@ -154,7 +155,7 @@ or error replies produce `no_change`, `cancelled` or `command_failed`.
 12. <a id="source-12"></a> [Reply matching](../../internal/recipe/screen.go#L382) — `NewReply`, `standaloneReply`, `clippedReply`.
 13. <a id="source-13"></a> [Compact](../../internal/recipe/builtin/compact.yaml#L41) — per-agent evidence, inputs and outcomes.
 14. <a id="source-14"></a> [Conversation reads](../../internal/recipe/conversation.go#L76) — `readConversation`.
-15. <a id="source-15"></a> [Holder-scoped evidence](../../cmd/yoloctl/recipe_run.go#L424) — `readRecipeConversation`.
+15. <a id="source-15"></a> [Holder-scoped evidence](../../cmd/yoloctl/recipe_run.go#L434-L448) — `readRecipeConversation`.
 16. <a id="source-16"></a> [Status recovery](../../internal/recipe/stop_remedy.go#L51) — `setStatusWaitRemedy`, `setBusyStatusDraftRemedy` and `statusReadPhase`.
 
 17. <a id="source-17"></a> [Built-in inputs and panels](../../internal/recipe/builtin_terminal.go#L56) — `noteUnsent`, `prepareScreen`, `closePanel`, `waitReached`, `awaitInput`.

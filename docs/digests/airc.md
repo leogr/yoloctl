@@ -4,6 +4,7 @@ Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying change
 
 Direct-route smoke source verification: yoloctl `ee88de4d528a26a107e3f38384423565b8d773fe`
 and accompanying changes.
+Managed listener launch selection verified at `6c1a31b6` and accompanying changes.
 
 [FACT] `yolo.chat.skill` installs the named/JSONL client, server, Codex delivery
 adapter, Claude delivery plugin and upstream skill. It requires no capabilities
@@ -48,6 +49,13 @@ The packaged monitor command passes the Claude session ID as its only argument.
 Clear reads that binding from the monitor's argv. The account leaf and base
 `managed-settings.json` stay untouched. The legacy helper
 records waiter handles, launches nothing. Registration does not prove model wake. [1](#source-1) [13](#source-13) [20](#source-20) [21](#source-21) [23](#source-23)
+
+[FACT] For built-in Claude, OpenCode and Pi with `yolo.chat.skill`, the
+tracked or untracked managed launch adds a per-launch `AIRC_DELIVERY_WAKE`
+assignment. It selects `messages` for the two built-in leader folders and
+`mentions` otherwise. The Claude monitor reads this setting from its
+environment. Precedence with an explicit Claude settings override requires
+interactive verification. [34](#source-34) [35](#source-35) [36](#source-36) [37](#source-37) [38](#source-38)
 
 [FACT] AIRC accepts Claude-monitor delivery on write, without a Claude receipt.
 devOpUs’s live check (Claude Code 2.1.312, 2026-10-28) found `/usage` and `/resume`
@@ -154,3 +162,8 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 
 32. <a id="source-32"></a> [Published SHA256SUMS](https://github.com/leogr/airc/releases/download/v0.4.0-rc.5/SHA256SUMS) — archive digests.
 33. <a id="source-33"></a> [Packaged AIRC skill](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/skills/airc/SKILL.md#L270-L279) — stdin EOF and interrupted upload recovery.
+34. <a id="source-34"></a> [Managed launch environment](../../cmd/yoloctl/opencode_launch.go#L23-L55) — `agentLaunchProfile` supplies the per-launch setting.
+35. <a id="source-35"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L7-L14) — exact built-in folder matching in `chatWakeForRole`.
+36. <a id="source-36"></a> [Pinned Claude monitor](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/integrations/claude-plugin/scripts/airc-delivery#L16-L18) — reads session and wake settings.
+37. <a id="source-37"></a> [Tracked launch argv](../../cmd/yoloctl/session_identity.go#L382-L397).
+38. <a id="source-38"></a> [Untracked launch argv](../../cmd/yoloctl/session_client.go#L877-L899).

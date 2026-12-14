@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -23,16 +23,43 @@ fs.appendFileSync(process.env.PI_TEST_EVENTS, fs.readFileSync(0, "utf8") + "\\n"
 `, { mode: 0o700 });
   const observer = join(dir, "pi-recipe-observe.mjs");
   await writeFile(observer, source.replace(guestPath, JSON.stringify(snapshot)).replace(guestWriter, JSON.stringify(writer)));
-  await copyFile(new URL("../pi-airc-listener.mjs", import.meta.url), join(dir, "pi-airc-listener.mjs"));
+  const listener = await readFile(new URL("../pi-airc-listener.mjs", import.meta.url), "utf8");
+  const sink = join(dir, "sink.mjs");
+  const lease = join(dir, "consumer");
+  const pending = join(dir, "pending");
+  await writeFile(sink, "");
+  await writeFile(join(dir, "pi-airc-listener.mjs"), listener.replace(
+    '"/usr/local/share/yoloctl/opencode-chat-delivery/sink.mjs"', JSON.stringify(sink)));
+  await writeFile(join(dir, "airc"), `#!/usr/bin/env node
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+const lease = ${JSON.stringify(lease)};
+const pending = ${JSON.stringify(pending)};
+if (args.length === 2 && args[0] === "status" && args[1] === "space") {
+  const live = fs.existsSync(lease) ? JSON.parse(fs.readFileSync(lease)) : undefined;
+  console.log("connected; pi(test); epoch=fixture; unread=0");
+  console.log("delivery: cursor=1 pending=" + (fs.existsSync(pending) ? "held" : "none"));
+  console.log("waiter: none");
+  console.log("delivery consumer: " + (live ?
+    "subscribe pid=" + live.pid + " since=2026-12-11T00:00:00Z wake=" + live.args[3] : "none"));
+} else {
+  fs.writeFileSync(lease, JSON.stringify({ pid: process.pid, args }), { flag: "wx" });
+  process.on("SIGTERM", () => { fs.unlinkSync(lease); process.exit(0); });
+  setInterval(() => {}, 60000);
+}
+`, { mode: 0o700 });
+  process.env.PATH = dir + ":" + process.env.PATH;
+  process.env.YOLOCTL_CHAT_CONFIG = "/var/lib/yoloctl/box-data/chat-member/client.toml";
   process.env.YOLOCTL_PI_RECIPE_BINDING = "a".repeat(64);
   process.env.YOLOCTL_AGENT_GEN = "7";
   const handlers = new Map();
+  const commands = new Map();
   const pi = {
     on(event, handler) {
       if (!handlers.has(event)) handlers.set(event, []);
       handlers.get(event).push(handler);
     },
-    registerCommand() {},
+    registerCommand(name, command) { commands.set(name, command); },
   };
   (await import(pathToFileURL(observer))).default(pi);
   const context = id => ({ sessionManager: { getSessionId: () => id } });
@@ -172,6 +199,58 @@ fs.appendFileSync(process.env.PI_TEST_EVENTS, fs.readFileSync(0, "utf8") + "\\n"
   assert.deepEqual(await starts(), [savedA, savedB, { ...savedA, source: "resume" }], "saved selections stay ordered");
   assert.ok(!(await readFile(events, "utf8")).includes("private"));
   assert.ok(!JSON.stringify(await report()).includes(idA), "the recipe snapshot keeps the fingerprint");
+
+  const notices = [];
+  const listen = commands.get("airc-listen").handler;
+  const listening = id => ({ ...context(id), ui: { notify: message => notices.push(message) } });
+  const verifyWake = async mode => {
+    const live = JSON.parse(await readFile(lease, "utf8"));
+    assert.deepEqual(live.args.slice(0, -1), ["subscribe", "space", "--wake", mode, "--sink-timeout", "0", "--", "node", sink]);
+    assert.equal((await report()).listener_pid, live.pid);
+    assert.match(notices.at(-1), new RegExp("wake=" + mode));
+    return live.pid;
+  };
+  await emit("session_shutdown");
+  process.env.AIRC_DELIVERY_WAKE = "mentions";
+  const original = listening("original");
+  await emit("session_start", {}, original);
+  try {
+    await writeFile(pending, "");
+    await listen("", original);
+    assert.match(notices.at(-1), /pending delivery/);
+    await assert.rejects(readFile(lease), { code: "ENOENT" });
+    await unlink(pending);
+    await listen("all", original);
+    assert.match(notices.at(-1), /Use \/airc-listen/);
+    await assert.rejects(readFile(lease), { code: "ENOENT" });
+    await listen("", original);
+    const pid = await verifyWake("mentions");
+    await listen("messages", original);
+    assert.match(notices.at(-1), /already has an AIRC listener/);
+    assert.equal(JSON.parse(await readFile(lease, "utf8")).pid, pid);
+  } finally {
+    await emit("session_shutdown");
+  }
+  await assert.rejects(readFile(lease), { code: "ENOENT" });
+  const replacement = listening("replacement");
+  await emit("session_start", { reason: "new" }, replacement);
+  try {
+    // The existing process still has its worker default after /new.
+    await listen("messages", replacement);
+    await verifyWake("messages");
+  } finally {
+    await emit("session_shutdown");
+  }
+  await assert.rejects(readFile(lease), { code: "ENOENT" });
+  process.env.AIRC_DELIVERY_WAKE = "messages";
+  await emit("session_start", { reason: "startup" }, replacement);
+  try {
+    await listen("", replacement);
+    await verifyWake("messages");
+  } finally {
+    await emit("session_shutdown");
+  }
+  await assert.rejects(readFile(lease), { code: "ENOENT" });
 } finally {
   await rm(dir, { recursive: true, force: true });
 }

@@ -193,7 +193,7 @@ func TestOpenCodeLaunchPreservesConfigAndInheritsTUI(t *testing.T) {
 	}
 	cfg := &agentbox.Config{}
 	p.RequiredEnv["OPENCODE_CONFIG_CONTENT"] = `{"share":"disabled","instructions":["file.md"],"plugin":[["file:///one.mjs",{"enabled":true}]]}`
-	got := openCodeLaunchProfile(p, cfg, true, "")
+	got := agentLaunchProfile(p, cfg, true, "")
 	if got.RequiredEnv["OPENCODE_CONFIG_CONTENT"] != `{"instructions":["file.md"],"plugin":[["file:///one.mjs",{"enabled":true}],"file:///usr/local/share/yoloctl/opencode/resume-server.mjs"],"share":"disabled"}` {
 		t.Fatalf("managed profile = %+v", got.RequiredEnv)
 	}
@@ -225,7 +225,7 @@ func TestOpenCodeLaunchPreservesConfigAndInheritsTUI(t *testing.T) {
 				p.RequiredEnv[key] = tc.required
 				t.Cleanup(func() { delete(p.RequiredEnv, key) })
 			}
-			argv := openCodeLaunchArgv(p, cfg, true, "", []string{"sh", "-c", `printf '%s' "$OPENCODE_TUI_CONFIG"`})
+			argv := agentLaunchArgv(p, cfg, true, "", []string{"sh", "-c", `printf '%s' "$OPENCODE_TUI_CONFIG"`})
 			cmd := exec.CommandContext(t.Context(), argv[0], argv[1:]...)
 			cmd.Env = append([]string{"PATH=" + os.Getenv("PATH")}, tc.inherited...)
 			out, err := cmd.CombinedOutput()
@@ -242,14 +242,14 @@ func TestOpenCodeLaunchRequiresObservationAndReporter(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := &agentbox.Config{}
-	if got := openCodeLaunchProfile(profile, cfg, false, ""); got != profile {
+	if got := agentLaunchProfile(profile, cfg, false, ""); got != profile {
 		t.Fatalf("launch without observation changed the profile: %+v", got.RequiredEnv)
 	}
 	custom := *profile
 	session := *profile.Session
 	session.Observe = nil
 	custom.Session = &session
-	if got := openCodeLaunchProfile(&custom, cfg, true, ""); got != &custom {
+	if got := agentLaunchProfile(&custom, cfg, true, ""); got != &custom {
 		t.Fatalf("launch without the declared reporter changed the profile: %+v", got.RequiredEnv)
 	}
 }
@@ -262,7 +262,7 @@ func TestOpenCodeLaunchAddsChatPluginIndependently(t *testing.T) {
 	profile.RequiredEnv["OPENCODE_CONFIG_CONTENT"] = `{"share":"disabled","plugin":[["file:///owner.mjs",{"mode":"keep"}]]}`
 	cfg := &agentbox.Config{Features: []string{"yolo.chat.skill"}}
 	for _, observed := range []bool{false, true} {
-		launch := openCodeLaunchProfile(profile, cfg, observed, "")
+		launch := agentLaunchProfile(profile, cfg, observed, "")
 		content := launch.RequiredEnv["OPENCODE_CONFIG_CONTENT"]
 		if !strings.Contains(content, `[["file:///owner.mjs",{"mode":"keep"}]`) ||
 			!strings.Contains(content, `"share":"disabled"`) || strings.Count(content, features.OpenCodeDeliveryServer) != 1 ||

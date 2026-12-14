@@ -14,6 +14,8 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/recipe"
+	"github.com/leogr/yoloctl/internal/trigger"
 	"github.com/spf13/cobra"
 )
 
@@ -97,6 +99,86 @@ func TestRecipeRunExecOK(t *testing.T) {
 	exec := f.calls[1]
 	if exec.Method != "box.exec" || strings.Join(exec.Args, " ") != "builder git -C /workdir status --porcelain=v2 --branch" || exec.Dash != 1 {
 		t.Errorf("exec request %+v", exec)
+	}
+}
+
+func TestRecipeRunAgyWakeDefault(t *testing.T) {
+	item, err := recipe.Lookup("arm-chat-listener")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := recipe.ParseRecipe(item.Raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, role, agent, client, input, want string
+		explicit, custom                       bool
+	}{
+		{name: "leader", role: "manager", agent: "agy", client: "space", want: "messages"},
+		{name: "worker", role: "dev", agent: "agy", client: "space", want: "mentions"},
+		{name: "explicit all", role: "manager", agent: "agy", client: "space", explicit: true, input: "all", want: "all"},
+		{name: "explicit empty stays invalid", role: "manager", agent: "agy", client: "space", explicit: true},
+		{name: "other client", role: "manager", agent: "agy", client: "review", want: "mentions"},
+		{name: "Codex has a different adapter", role: "manager", agent: "codex", client: "space", want: "mentions"},
+		{name: "same-name user recipe", role: "manager", agent: "agy", client: "space", custom: true, want: "mentions"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			selected := item
+			if tc.custom {
+				selected.Source = recipe.SourceCustom
+			}
+			given := map[string]string{"client": tc.client}
+			if tc.explicit {
+				given["wake"] = tc.input
+			}
+			resolved, err := r.ResolveInputs(given)
+			if err != nil {
+				t.Fatal(err)
+			}
+			applyRecipeWakeDefault(selected, tc.agent, chatWakeForRole(tc.role), given, resolved)
+			if got := resolved["wake"]; got != tc.want {
+				t.Fatalf("wake = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSavedAgyRecipeKeepsWakeOmission(t *testing.T) {
+	saved, err := trigger.Parse("[{name: arm-chat, on: session.started, run: {recipe: arm-chat-listener, inputs: {client: {from: chat.client}}}}]")
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := &triggerValues{seen: map[string]triggerValue{"chat.client": {value: "space", found: true}}}
+	argv, matched, err := bindTriggerAction("writer", saved[0], values)
+	if err != nil || !matched || strings.Join(argv, " ") != "recipe run arm-chat-listener writer --input=client=space" {
+		t.Fatalf("saved trigger = %v, matched = %v, err = %v", argv, matched, err)
+	}
+	snapshot, err := recipe.NamedSnapshot(t.TempDir(), argv[2], controller.MaxDocument)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := &triggerClient{startup: triggerClientInput{Recipe: &snapshot}}
+	ctx := context.WithValue(t.Context(), triggerClientKey{}, client)
+	item, parse, err := namedCommandRecipe(ctx, argv[2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := parse(item.Raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	given, err := parseRecipeInputs(newRecipeRunCmd(), []string{strings.TrimPrefix(argv[4], "--input=")}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := r.ResolveInputs(given)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applyRecipeWakeDefault(item, "agy", chatWakeForRole("coordinator"), given, resolved)
+	if got := resolved["wake"]; got != "messages" {
+		t.Fatalf("built-in snapshot selected wake=%q", got)
 	}
 }
 

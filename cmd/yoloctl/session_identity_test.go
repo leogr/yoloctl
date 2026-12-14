@@ -179,6 +179,7 @@ func (f *identityFixture) noteExit(cfg *agentbox.Config) {
 func TestTrackedLaunchAssignsThenResumes(t *testing.T) {
 	f := newIdentityFixture(t)
 	cfg := claudeBox("--model", "opus")
+	cfg.Features = append(cfg.Features, "yolo.chat.skill")
 	rec, err := f.launchOnce(cfg, sessionStartOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -197,11 +198,15 @@ func TestTrackedLaunchAssignsThenResumes(t *testing.T) {
 	if !slices.Contains(argv, "ANTHROPIC_CONFIG_DIR=/home/sandbox/.claude/anthropic") {
 		t.Fatal("initial launch lost native profile relocation", argv)
 	}
+	if !slices.Contains(argv, aircDeliveryWakeEnv+"=mentions") {
+		t.Fatal("initial launch lost the worker wake default", argv)
+	}
 	if rec.Launch.State != agentsession.StateLaunched || rec.Launch.Holder != "7@1970-01-01T00:01:40Z" {
 		t.Fatalf("launch not bound to its holder: %+v", rec.Launch)
 	}
 	f.exit("coder", 0)
 	f.noteExit(cfg)
+	cfg.Role = "coordinator"
 	rec, err = f.launchOnce(cfg, sessionStartOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -209,6 +214,9 @@ func TestTrackedLaunchAssignsThenResumes(t *testing.T) {
 	argv = f.starts[1]
 	if !slices.Contains(argv, "ANTHROPIC_CONFIG_DIR=/home/sandbox/.claude/anthropic") {
 		t.Fatal("resumed launch lost native profile relocation", argv)
+	}
+	if !slices.Contains(argv, aircDeliveryWakeEnv+"=messages") {
+		t.Fatal("resumed launch lost the new role's wake default", argv)
 	}
 	if i := slices.Index(argv, "--resume"); i < 0 || argv[i+1] != id || slices.Contains(argv, "--session-id") {
 		t.Fatalf("resume argv = %v", argv)

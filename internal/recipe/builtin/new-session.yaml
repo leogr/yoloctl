@@ -68,7 +68,7 @@ steps:
       - submit: {clear: switch}
       - *idle
       - *fresh
-      - type: {text: /airc-listen, on: prompt_empty}
+      - type: {text: '/airc-listen ${clear_wake}', on: prompt_empty}
       - *arm
       - *idle
       - *armed

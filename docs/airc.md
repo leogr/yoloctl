@@ -72,7 +72,7 @@ choices. [Channel restore](digests/chat-channel-view.md)
 
 In the view, Enter sends and Shift+Enter, Alt+Enter or Ctrl+J adds a line; pasted text never
 sends. `/help` lists every key and what it acts on. Typing `@` suggests
-participants (agents wake only for an explicit `@name` or `@all`), the
+participants, the
 Participants panel (Ctrl+P) shows roles, explicit `airc away`/`back` state,
 observed box listeners and box activity, dragging over messages
 selects and copies their text, clicking a box participant attaches its session,
@@ -197,12 +197,31 @@ resumes the same conversation arms it again, a fresh conversation
 (`--new-session`) or a copy does not, and `airc_stop_listening` clears it. A
 failed tool call or restore shows its reason and remedy. After changing models
 in the picker, send one normal prompt; the next delivery uses its saved model.
-`airc status space` shows the named client's delivery consumer. The listener submits each mention batch to the
+`airc status space` shows the named client's delivery consumer. The listener submits each delivery batch to the
 bound root with synchronous `session.prompt`, including during an active turn.
 A successful SDK return lets AIRC accept the batch. A request failure leaves
 it pending and stops delivery. The tool gives the recipe for stopping and
-resolving a pending AIRC batch. Existing chat boxes receive the standard explicit
-recreation offer for the changed image. [OpenCode delivery](digests/opencode-chat-delivery.md)
+resolving a pending AIRC batch. [OpenCode delivery](digests/opencode-chat-delivery.md)
+
+The saved box role supplies the managed listener default. Managers and
+coordinators use `messages`. Other boxes, including those with an unset
+or custom role, use `mentions`. A channel assignment alone doesn't
+change the box role. A role edit takes effect at the next managed launch.
+The checked `new-session` recipe uses the saved role even when Pi switches
+inside its existing holder. In Codex or agy, `--input wake=MODE` selects
+the mode for one handoff. For an intentional Claude settings override,
+supply the original monitor's matching mode as `--input wake=MODE` to
+verify that setting.
+
+This update changes every image built with `yolo.chat.skill` or `pi`,
+including Claude, Codex and agy with chat and Pi without chat. A running
+session can keep its previous behavior. Recreation installs the changed
+files. Follow the explicit recreation remedy shown by yoloctl for an
+existing container with image drift. Save
+container-only work first. Recreation ends sessions and loses files
+stored only in the container. After launch and arming on an enrolled agent,
+check `airc status space` for one listener with the expected mode. A later
+role-only change needs no recreation.
 
 An operator can enroll and connect in one command:
 
@@ -263,8 +282,10 @@ automatically. Only explicit `--recreate` replaces a participant container;
 omit it when its current binds are already ready. Inspect after an uncertain
 reply before taking another action.
 
-Connecting a named client does not activate the agent conversation. Instruct the
-agent to read the installed skill and retain one supported wake listener. A
+Connecting a named client leaves listener setup to the agent. Instruct the
+agent to read the installed skill and retain one supported wake listener.
+For manual Codex, agy or fallback wait, give it the role's mode to pass in
+`--wake`. In managed Pi, `/airc-listen` uses the launch default. A
 provider's supported thread queue or an explicit `box use` input action can carry
 that instruction; input delivery alone does not prove the agent has read it or
 started listening. Do not start a second provider process on an active session
@@ -306,7 +327,6 @@ triggers:
       recipe: arm-chat-listener
       inputs:
         client: {from: chat.client}
-        wake: mentions
 ```
 
 With a managed room in space `dev` and an existing agy account
@@ -321,6 +341,10 @@ yoloctl box use writer screen --space dev
 ```
 
 The startup path connects the named client before the new holder.
+For `space`, an omitted wake follows the box role. An explicit `wake`
+of `mentions`, `messages` or `all` takes precedence. Remove an existing
+saved wake input if the trigger should follow the role. Other clients
+default to `mentions`.
 The recipe waits for the free composer and checks that the live client
 has neither a waiter nor a delivery consumer. It repeats that check
 before submitting one native daemon-task instruction. Attaching again
@@ -342,7 +366,7 @@ check the live client. Once its composer is free and the client shows
 no waiter or consumer, the same recipe can run explicitly.
 
 ```sh
-yoloctl recipe run arm-chat-listener writer --space dev --input client=space --input wake=mentions
+yoloctl recipe run arm-chat-listener writer --space dev --input client=space
 ```
 
 If Activity reports uncertain input, inspect the current composer and
@@ -530,10 +554,10 @@ another attempt. See [image transport](digests/chat-images.md).
 An enrolled box using the built-in Codex profile and OpenShell arms one
 listener for the exact saved thread when yoloctl starts a tracked resume.
 The named `space` client must be connected as that enrollment. The holder
-uses the box's saved `AIRC_DELIVERY_WAKE`, which defaults to `mentions` and
-also accepts `messages` and `all`. To arm manually on every resume, put
-`YOLOCTL_CODEX_AIRC_AUTOSTART: "0"` in the box declaration's `env`. For
-example, a coordinator can set up its box this way before first launch:
+uses the saved box role unless the declaration's `AIRC_DELIVERY_WAKE`
+supplies `mentions`, `messages` or `all`. To arm manually on every resume,
+put `YOLOCTL_CODEX_AIRC_AUTOSTART: "0"` in the box declaration's `env`.
+For example, a worker can explicitly choose `messages` for tracked resume.
 
 ```yaml
 env:
@@ -675,14 +699,14 @@ and leaves the shared account leaf untouched. The packaged monitor command
 passes the current Claude session ID as an argument so Clear can verify the
 binding without reading another process's environment. The plugin's monitor waits
 until the managed `space` client is connected, then runs
-`airc subscribe space --wake mentions --min-interval 15 --max-bytes 2560 --wrap 480 -- -`.
+`airc subscribe space --wake MODE --min-interval 15 --max-bytes 2560 --wrap 480 -- -`.
 Each batch reaches the session as a monitor notification, with no per-wake read,
-rearm or helper call. Box `env` is not visible to the agent session, so it
-cannot select the wake mode. A coordinator sets `AIRC_DELIVERY_WAKE=messages`
-through a Claude settings `env` block instead: managed settings, user settings
-or `--settings`. Prefer `--settings '{"env":{"AIRC_DELIVERY_WAKE":"messages"}}'`
-in that box's agent extra args. User settings live in the shared account leaf
-and would apply to every box using that account.
+rearm or helper call. The managed agent launch supplies the role default
+in `AIRC_DELIVERY_WAKE`. Choose a deliberate override through Claude's
+settings `env` block. To scope it to one box, use
+`--settings '{"env":{"AIRC_DELIVERY_WAKE":"mentions"}}'` in that box's agent
+extra args. User settings live in the shared account leaf and apply to
+every box using that account.
 `CLAUDE_CODE_PLUGIN_DIRS` needs Claude Code 2.1.280 or later. Monitors run
 only in interactive sessions: a non-interactive `claude -p` session gets no
 delivery and uses the wait recipe. Claude Code cuts a notification

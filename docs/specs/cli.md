@@ -247,7 +247,8 @@ box restart or uses native `/new` on Pi. The default `interrupt=no` stops on
 recognized work in the original conversation. Use `--input interrupt=yes`
 only when intending to end that work. The restart ends box processes and
 forwards. Pi sends one Escape when needed and keeps the existing holder.
-Success requires a live AIRC listener bound to the new conversation.
+Success requires a live AIRC listener bound to the new conversation at
+the wake mode captured from the saved role or an accepted explicit input.
 Follow the phase-specific recovery reported by a stopped run in the
 session it names. [54](#source-54)
 
