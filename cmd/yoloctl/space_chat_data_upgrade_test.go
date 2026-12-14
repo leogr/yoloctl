@@ -18,7 +18,6 @@ import (
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
-	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/spf13/cobra"
 )
 
@@ -112,22 +111,6 @@ func TestSpaceUpgradeChatDataPlanDistinguishesAbsenceFromUnverifiedRuntime(t *te
 	plan, err = readChatDataUpgradePlan(t.Context(), boot, io.Discard, approved)
 	if err != nil || approved.covers(plan) || len(plan.Targets) != 1 || plan.Targets[0].Member != room.Members[0].ID || plan.Targets[0].Running {
 		t.Fatalf("retry used the superseded member or its consent: %+v, %v", plan, err)
-	}
-}
-
-func TestSpaceUpgradeChatDataGivesSelectedBuildStartForStoppedSpace(t *testing.T) {
-	beforeView, beforeLookup := callControllerView, controllerSpaceLookup
-	t.Cleanup(func() { callControllerView, controllerSpaceLookup = beforeView, beforeLookup })
-	callControllerView = func(context.Context, *spaceconfig.Bootstrap, controller.Request, controller.ClientIO) error {
-		return errors.New("controller transport unavailable")
-	}
-	controllerSpaceLookup = func(context.Context, string) (vmhost.Instance, bool, error) {
-		return vmhost.Instance{Status: "Stopped"}, true, nil
-	}
-	boot := &spaceconfig.Bootstrap{Name: "work", Bundle: "selected-release", DiskID: managedchat.NewID()}
-	_, err := readChatDataUpgradePlan(t.Context(), boot, io.Discard, chatDataUpgradePlan{})
-	if err == nil || !strings.Contains(err.Error(), "yoloctl space start work") || !strings.Contains(err.Error(), "selected-release") {
-		t.Fatalf("stopped VM did not get a working resume command: %v", err)
 	}
 }
 

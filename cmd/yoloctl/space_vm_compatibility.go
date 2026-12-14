@@ -99,7 +99,7 @@ func offerSpaceVMRecreate(cmd *cobra.Command, boot *spaceconfig.Bootstrap, cause
 	if err := cmd.Context().Err(); err != nil {
 		return err
 	}
-	if !stdinIsTerminalFn(cmd.InOrStdin()) || !writerIsTerminal(cmd.ErrOrStderr()) {
+	if !vmRepairInteractive(cmd) {
 		return cause
 	}
 	prompt := fmt.Sprintf("This space's VM was made by an older yoloctl: its OpenShell setup cannot run this build's boxes. Recreate VM %s now? Accounts, box settings and host workdirs are kept; running boxes and sessions stop, and ephemeral workdirs are lost. The requested operation then continues. [y/N]: ", boot.Name)
@@ -111,10 +111,15 @@ func offerSpaceVMRecreate(cmd *cobra.Command, boot *spaceconfig.Bootstrap, cause
 		return cause
 	}
 	if cmd.Name() == "upgrade" {
-		return recreateWithChatDataUpgrade(cmd, boot)
+		var retained *bootedRetainedVMError
+		return recreateWithChatDataUpgrade(cmd, boot, errors.As(cause, &retained))
 	}
 	return recreateCompatibleSpace(cmd, boot)
 }
+func vmRepairInteractive(cmd *cobra.Command) bool {
+	return stdinIsTerminalFn(cmd.InOrStdin()) && writerIsTerminal(cmd.ErrOrStderr())
+}
+
 func commandNeedsVMCompatibility(cmd *cobra.Command) bool {
 	if flag := cmd.Flag("template"); flag != nil && flag.Value.String() != "" {
 		// A reviewed template belongs to the running controller. Offer no VM

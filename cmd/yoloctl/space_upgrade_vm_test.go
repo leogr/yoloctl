@@ -126,6 +126,11 @@ func TestSpaceUpgradeVMReplacementUsesTheExistingSelections(t *testing.T) {
 // Only an explicit yes runs the ordinary recreate; a no is a decline; no
 // terminal, EOF or another answer leave it outstanding.
 func TestSpaceUpgradeVMRecreateConsent(t *testing.T) {
+	previousLookup := controllerSpaceLookup
+	t.Cleanup(func() { controllerSpaceLookup = previousLookup })
+	controllerSpaceLookup = func(context.Context, string) (vmhost.Instance, bool, error) {
+		return vmhost.Instance{Status: "Running"}, true, nil
+	}
 	previousControllerView := callControllerView
 	callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
 		if req.Method != "chat.status" {
@@ -281,6 +286,11 @@ func TestSpaceUpgradeVMResultExitStatus(t *testing.T) {
 // yes runs the recreate and continues with the repaired-upgrade box review; a
 // no continues with the ordinary controller update.
 func TestSpaceUpgradeAsksAboutTheVMBeforeTheControllerUpdate(t *testing.T) {
+	previousLookup := controllerSpaceLookup
+	t.Cleanup(func() { controllerSpaceLookup = previousLookup })
+	controllerSpaceLookup = func(context.Context, string) (vmhost.Instance, bool, error) {
+		return vmhost.Instance{Status: "Running"}, true, nil
+	}
 	previousControllerView := callControllerView
 	callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
 		if req.Method != "chat.status" {

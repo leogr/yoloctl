@@ -155,6 +155,12 @@ func cliOperation(cmd *cobra.Command, title, success, space string, run func() e
 	cmd.SetContext(lima.WithProgress(context.WithValue(ctx, cliStepContextKey{}, step), step.Detail()))
 	defer cmd.SetContext(ctx)
 	defer func() {
+		if errors.Is(result, errChatDataUpgradeDeclined) && isSpaceUpgrade(ctx) && !nested {
+			step.Skip("")
+			cliNotice(logging.Host, "Upgrade deferred for %[1]s. The upgrade left the old VM running with its selected controller. Run yoloctl space upgrade %[1]s when ready.", space)
+			result = nil
+			return
+		}
 		cliEndStep(step, result)
 		if nested {
 			return

@@ -1,9 +1,11 @@
 package lima
 
 import (
+	"context"
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -30,26 +32,49 @@ func DebugEnabled() bool {
 // on otherwise successful commands; surfacing those in yoloctl's
 // normal output makes healthy commands look broken.
 func FilterStderrText(raw string) string {
-	if raw == "" || DebugEnabled() {
+	if DebugEnabled() {
+		return raw
+	}
+	return filterDiagnosticText(raw, isKnownBenignWarning)
+}
+
+type diagnosticFilterKey struct{}
+
+// WithDiagnosticFilter scopes an optional line filter to limactl subprocesses.
+func WithDiagnosticFilter(ctx context.Context, skip func(string) bool) context.Context {
+	return context.WithValue(ctx, diagnosticFilterKey{}, skip)
+}
+
+func diagnosticFilter(ctx context.Context, cmd *exec.Cmd) func(string) bool {
+	if filepath.Base(cmd.Path) != DefaultBinary {
+		return nil
+	}
+	skip, _ := ctx.Value(diagnosticFilterKey{}).(func(string) bool)
+	return skip
+}
+
+func filterDiagnosticText(raw string, skip func(string) bool) string {
+	if skip == nil {
 		return raw
 	}
 	var b strings.Builder
 	for len(raw) > 0 {
-		line := raw
-		rest := ""
-		if idx := strings.IndexByte(raw, '\n'); idx >= 0 {
-			line = raw[:idx+1]
-			rest = raw[idx+1:]
+		n := len(raw)
+		if i := strings.IndexByte(raw, '\n'); i >= 0 {
+			n = i + 1
 		}
-		if !isKnownBenignWarning(line) {
-			b.WriteString(line)
+		if !skip(raw[:n]) {
+			b.WriteString(raw[:n])
 		}
-		raw = rest
-		if rest == "" {
-			break
-		}
+		raw = raw[n:]
 	}
 	return b.String()
+}
+
+// FilterCommandStderr applies the scoped rule before the existing warning
+// suppression. Use it on captured diagnostics before rendering or truncating.
+func FilterCommandStderr(ctx context.Context, cmd *exec.Cmd, raw string) string {
+	return FilterStderrText(filterDiagnosticText(raw, diagnosticFilter(ctx, cmd)))
 }
 
 // WriteFilteredStderr applies FilterStderrText and writes the result
@@ -99,19 +124,73 @@ func RunWithFilteredStderr(cmd *exec.Cmd, stderr io.Writer) error {
 // reader and force it closed shortly after the child exits, so a lingering
 // grandchild can't wedge us.
 func AttachFilteredStderr(cmd *exec.Cmd, stderr io.Writer) func() {
-	return attachStderr(cmd, stderr, nil)
+	return AttachFilteredStderrContext(context.Background(), cmd, stderr, nil)
 }
 
-// AttachLoggedStderr uses the same process-owned pipe as AttachFilteredStderr.
-// handle returns true for a line it rendered. Other lines pass through.
-// Debug mode keeps the original child stderr.
-func AttachLoggedStderr(cmd *exec.Cmd, stderr io.Writer, handle func(string) bool) func() {
-	return attachStderr(cmd, stderr, handle)
+// AttachFilteredStderrContext keeps the owned pipe and handles Lima records
+// before forwarding stderr. A scoped diagnostic filter also applies in debug.
+func AttachFilteredStderrContext(ctx context.Context, cmd *exec.Cmd, stderr io.Writer, handle func(string) bool) func() {
+	skip := diagnosticFilter(ctx, cmd)
+	if DebugEnabled() {
+		return attachStderr(cmd, stderr, skip, scopedDiagnosticLine)
+	}
+	maxLine := 0
+	if skip != nil && handle == nil {
+		maxLine = scopedDiagnosticLine
+	}
+	return attachStderr(cmd, stderr, func(line string) bool {
+		return skip != nil && skip(line) || isKnownBenignWarning(line) || handle != nil && handle(line)
+	}, maxLine)
 }
 
-func attachStderr(cmd *exec.Cmd, stderr io.Writer, handle func(string) bool) func() {
-	if stderr == nil || DebugEnabled() {
-		// Debug / discard: hand stderr straight to the child. Callers pass an
+// DiagnosticWriter filters a subprocess capture before its destination
+// summarizes or truncates it. The caller flushes after the capture ends.
+func DiagnosticWriter(ctx context.Context, cmd *exec.Cmd, dst io.Writer) (io.Writer, func()) {
+	skip := diagnosticFilter(ctx, cmd)
+	if skip == nil {
+		return dst, func() {}
+	}
+	filter := &stderrLineFilter{dst: dst, skip: skip, maxLine: scopedDiagnosticLine}
+	return filter, filter.Flush
+}
+
+// The scoped rule recognizes a fixed Lima log format. Pass longer lines
+// through without buffering so a diagnostic tail stays bounded.
+const scopedDiagnosticLine = 4096
+
+// AttachDiagnosticStderr preserves a direct stderr destination when no
+// scoped rule applies. A scoped rule uses the same process-owned pipe.
+func AttachDiagnosticStderr(ctx context.Context, cmd *exec.Cmd, stderr io.Writer) func() {
+	return attachStderr(cmd, stderr, diagnosticFilter(ctx, cmd), scopedDiagnosticLine)
+}
+
+// RunWithDiagnosticOutput streams both outputs to one destination, filtering
+// only the subprocess diagnostics. Serialize writes when a filter separates
+// the streams and the destination is not a file.
+func RunWithDiagnosticOutput(ctx context.Context, cmd *exec.Cmd, dst io.Writer) error {
+	if _, isFile := dst.(*os.File); dst != nil && !isFile && diagnosticFilter(ctx, cmd) != nil {
+		dst = &lockedDiagnosticWriter{dst: dst}
+	}
+	cmd.Stdout = dst
+	flush := AttachDiagnosticStderr(ctx, cmd, dst)
+	defer flush()
+	return cmd.Run()
+}
+
+type lockedDiagnosticWriter struct {
+	mu  sync.Mutex
+	dst io.Writer
+}
+
+func (w *lockedDiagnosticWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.dst.Write(p)
+}
+
+func attachStderr(cmd *exec.Cmd, stderr io.Writer, skip func(string) bool, maxLine int) func() {
+	if stderr == nil || skip == nil {
+		// No filtering / discard: hand stderr straight to the child. Callers pass an
 		// *os.File (os.Stderr or similar), so this stays copier-free too; a
 		// nil writer sends the child's stderr to /dev/null.
 		cmd.Stderr = stderr
@@ -126,7 +205,7 @@ func attachStderr(cmd *exec.Cmd, stderr io.Writer, handle func(string) bool) fun
 		return func() {}
 	}
 	cmd.Stderr = pw
-	filter := &stderrLineFilter{dst: stderr, handle: handle}
+	filter := &stderrLineFilter{dst: stderr, skip: skip, maxLine: maxLine}
 	done := make(chan struct{})
 	go func() {
 		buf := make([]byte, 16*1024)
@@ -162,29 +241,39 @@ func attachStderr(cmd *exec.Cmd, stderr io.Writer, handle func(string) bool) fun
 }
 
 type stderrLineFilter struct {
-	mu      sync.Mutex
-	dst     io.Writer
-	handle  func(string) bool
-	partial string
+	mu          sync.Mutex
+	dst         io.Writer
+	skip        func(string) bool
+	partial     string
+	maxLine     int
+	passthrough bool
 }
 
 func (f *stderrLineFilter) Write(p []byte) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	raw := f.partial + string(p)
-	f.partial = ""
-	for len(raw) > 0 {
-		idx := strings.IndexByte(raw, '\n')
-		if idx < 0 {
-			f.partial = raw
-			break
+	for raw := string(p); raw != ""; {
+		n := len(raw)
+		newline := strings.IndexByte(raw, '\n')
+		if newline >= 0 {
+			n = newline + 1
 		}
-		line := raw[:idx+1]
-		if err := f.writeLine(line); err != nil {
-			return 0, err
+		line := f.partial + raw[:n]
+		raw, f.partial = raw[n:], ""
+		switch {
+		case f.passthrough || f.maxLine != 0 && len(line) > f.maxLine:
+			f.passthrough = newline < 0
+			if _, err := io.WriteString(f.dst, line); err != nil {
+				return 0, err
+			}
+		case newline < 0:
+			f.partial = line
+		default:
+			if err := f.writeLine(line); err != nil {
+				return 0, err
+			}
 		}
-		raw = raw[idx+1:]
 	}
 	return len(p), nil
 }
@@ -200,7 +289,7 @@ func (f *stderrLineFilter) Flush() {
 }
 
 func (f *stderrLineFilter) writeLine(line string) error {
-	if isKnownBenignWarning(line) || (f.handle != nil && f.handle(line)) {
+	if f.skip(line) {
 		return nil
 	}
 	_, err := io.WriteString(f.dst, line)

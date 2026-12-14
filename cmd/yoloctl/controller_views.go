@@ -49,7 +49,7 @@ func controllerJSON(ctx context.Context, boot *spaceconfig.Bootstrap, method str
 	raw := boundedBuffer{Limit: 64 << 20}
 	req := controller.Request{ID: rand.Text(), Method: method, Space: boot.Name, Args: args, Flags: flags, Dash: -1}
 	if err := callControllerView(ctx, boot, req, controller.ClientIO{Out: &raw, Err: errw}); err != nil {
-		return err
+		return spaceUpgradeRequestError(ctx, boot, req, err)
 	}
 	return decodeBoundedJSON(&raw.Buffer, dst, raw.Limit)
 }

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/execpipe"
+	"github.com/leogr/yoloctl/internal/lima"
 	"github.com/leogr/yoloctl/internal/operator"
 	"github.com/leogr/yoloctl/internal/resources"
 	"github.com/leogr/yoloctl/internal/spaceenv"
@@ -968,7 +969,9 @@ const SystemExecPath = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:
 func (c *Client) Shell(ctx context.Context, args ...string) error {
 	cmd := c.command(ctx, args...)
 	cmd.Stdout = c.stdout
-	return vmhost.RunWithFilteredStderr(cmd, c.stderr)
+	flush := lima.AttachFilteredStderrContext(ctx, cmd, c.stderr, nil)
+	defer flush()
+	return cmd.Run()
 }
 
 // ShellOutput runs args in the env VM and returns stdout. Stderr is
@@ -981,7 +984,9 @@ func (c *Client) ShellOutput(ctx context.Context, args ...string) (string, error
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
-	vmhost.WriteFilteredStderr(c.stderr, stderr.String())
+	if c.stderr != nil {
+		_, _ = io.WriteString(c.stderr, lima.FilterCommandStderr(ctx, cmd, stderr.String()))
+	}
 	if err != nil {
 		return "", err
 	}

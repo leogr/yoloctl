@@ -69,7 +69,7 @@ func TestFilterStderrTextDebugPreservesKnownWarning(t *testing.T) {
 func TestStderrLineFilterSuppressesStreamingWarning(t *testing.T) {
 	t.Setenv("YOLOCTL_DEBUG", "")
 	var out bytes.Buffer
-	filter := &stderrLineFilter{dst: &out}
+	filter := &stderrLineFilter{dst: &out, skip: isKnownBenignWarning}
 	_, _ = filter.Write([]byte(`time="now" level=warning msg="treating lima version "218b564" as very latest release"` + "\n"))
 	_, _ = filter.Write([]byte("real error"))
 	filter.Flush()
@@ -79,5 +79,24 @@ func TestStderrLineFilterSuppressesStreamingWarning(t *testing.T) {
 	}
 	if got != "real error" {
 		t.Fatalf("streaming non-warning output got %q want %q", got, "real error")
+	}
+}
+
+func TestScopedStderrLineFilterStreamsLargeUnrelatedLines(t *testing.T) {
+	var out bytes.Buffer
+	filter := &stderrLineFilter{dst: &out, maxLine: scopedDiagnosticLine, skip: func(s string) bool {
+		return s == "eligible\n"
+	}}
+	part := strings.Repeat("x", scopedDiagnosticLine/2)
+	for range 3 {
+		_, _ = filter.Write([]byte(part))
+	}
+	if out.String() != strings.Repeat(part, 3) {
+		t.Fatal("unexpected buffering of a long diagnostic")
+	}
+	_, _ = filter.Write([]byte("\neligible\nlast"))
+	filter.Flush()
+	if want := strings.Repeat(part, 3) + "\nlast"; out.String() != want {
+		t.Fatal("unrelated line changed or scope did not reset after newline")
 	}
 }

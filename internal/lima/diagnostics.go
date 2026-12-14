@@ -180,14 +180,12 @@ func progressFrom(ctx context.Context) io.Writer {
 }
 
 // runWithDiagnostics preserves explicit stdout consumers such as JSON readers.
-func runWithDiagnostics(cmd *exec.Cmd) error { return runWithProgress(cmd, nil) }
-
-// Owned OS pipes avoid os/exec copier waits when daemon descendants retain FDs.
-func runWithProgress(cmd *exec.Cmd, progress io.Writer) error {
-	return runWithSpaceProgress(cmd, progress, "")
+func runWithDiagnostics(ctx context.Context, cmd *exec.Cmd) error {
+	return runWithSpaceProgress(ctx, cmd, nil, "")
 }
 
-func runWithSpaceProgress(cmd *exec.Cmd, progress io.Writer, space string) error {
+// Owned OS pipes avoid os/exec copier waits when daemon descendants retain FDs.
+func runWithSpaceProgress(ctx context.Context, cmd *exec.Cmd, progress io.Writer, space string) error {
 	if progress != nil {
 		progress = &progressWriter{writer: progress}
 	}
@@ -204,7 +202,12 @@ func runWithSpaceProgress(cmd *exec.Cmd, progress io.Writer, space string) error
 		}
 		done := make(chan struct{})
 		captures = append(captures, capture{pr, pw, done})
-		go func() { _, _ = io.Copy(dst, pr); close(done) }()
+		go func() {
+			defer close(done)
+			filtered, flush := DiagnosticWriter(ctx, cmd, dst)
+			defer flush()
+			_, _ = io.Copy(filtered, pr)
+		}()
 		return pw, nil
 	}
 	var stderr io.Writer = &tail

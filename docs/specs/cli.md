@@ -121,8 +121,11 @@ home for a new space. Reads and cleanup retain their existing behavior.
 
 [FACT] Host-only `space upgrade [SPACE]` selects this build for a configured
 space, restarts eligible stale sessions and checks every declared box. It first
-offers a VM recreate when this build proves the VM does not match it. Each
-replacement requires terminal consent. For multiple replacements the first
+offers a VM recreate when this build proves the VM does not match it. After
+VM consent, it boots a stopped VM with its selected controller to inspect
+chat before replacement. Chat migration has its own consent. A No or EOF
+there defers VM replacement, leaves the old VM running and exits successfully.
+Each replacement requires terminal consent. For multiple replacements the first
 recreation prompt offers `all` for the displayed list. A yes approves the
 named box. Explicit declines are reported
 with follow-up commands and keep a successful exit when everything else

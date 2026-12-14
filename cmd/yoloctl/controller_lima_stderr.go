@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os/exec"
 	"path/filepath"
@@ -19,10 +20,10 @@ func attachControllerBridgeStderr(ctx context.Context, bridge *exec.Cmd, req con
 	// The terminal frontend provides a log sink for user-facing attach
 	// output. Other bridge destinations include private diagnostic tails.
 	if req.Method != "box.attach" || streams.Log == nil || filepath.Base(bridge.Path) != lima.DefaultBinary {
-		return lima.AttachFilteredStderr(bridge, streams.Err)
+		return lima.AttachFilteredStderrContext(ctx, bridge, streams.Err, nil)
 	}
 	logger := logging.Logger()
-	return lima.AttachLoggedStderr(bridge, streams.Err, func(line string) bool {
+	return lima.AttachFilteredStderrContext(ctx, bridge, streams.Err, func(line string) bool {
 		record, ok := limaControllerLogRecord(line)
 		if ok {
 			_ = logger.Handle(ctx, record)
@@ -35,22 +36,36 @@ func attachControllerBridgeStderr(ctx context.Context, bridge *exec.Cmd, req con
 // Plain SSH diagnostics share the pipe, so require a complete record before
 // consuming a line.
 func limaControllerLogRecord(line string) (slog.Record, bool) {
+	record, _, ok := parseLimaControllerLog(line)
+	return record, ok
+}
+
+func withSpaceUpgradeDiagnostics(ctx context.Context, space string) context.Context {
+	instance := lima.InstanceName(space)
+	stopped := fmt.Sprintf("instance `%[1]s` is stopped, run `limactl start %[1]s` to start the instance", instance)
+	return lima.WithDiagnosticFilter(ctx, func(line string) bool {
+		record, severity, ok := parseLimaControllerLog(line)
+		return ok && severity == "level=fatal" && record.Message == stopped
+	})
+}
+
+func parseLimaControllerLog(line string) (slog.Record, string, bool) {
 	line = strings.TrimRight(line, "\r\n")
 	text, ok := strings.CutPrefix(line, "time=")
 	if !ok {
-		return slog.Record{}, false
+		return slog.Record{}, "", false
 	}
 	stamp, text, ok := limaLogValue(text)
 	if !ok {
-		return slog.Record{}, false
+		return slog.Record{}, "", false
 	}
 	instant, err := time.Parse(time.RFC3339Nano, stamp)
 	if err != nil {
-		return slog.Record{}, false
+		return slog.Record{}, "", false
 	}
 	severity, body, ok := strings.Cut(text, " msg=")
 	if !ok {
-		return slog.Record{}, false
+		return slog.Record{}, "", false
 	}
 	var level slog.Level
 	switch severity {
@@ -63,18 +78,18 @@ func limaControllerLogRecord(line string) (slog.Record, bool) {
 	case "level=error", "level=fatal", "level=panic":
 		level = slog.LevelError
 	default:
-		return slog.Record{}, false
+		return slog.Record{}, "", false
 	}
 	message, details, ok := limaLogValue(body)
 	if !ok || !validLimaLogFields(details) {
-		return slog.Record{}, false
+		return slog.Record{}, "", false
 	}
 	if details != "" {
 		message += " " + details
 	}
 	record := slog.NewRecord(instant, level, message, 0)
 	record.AddAttrs(prettylog.Actor(logging.VM), prettylog.Executor("lima"))
-	return record, true
+	return record, severity, true
 }
 
 func validLimaLogFields(text string) bool {

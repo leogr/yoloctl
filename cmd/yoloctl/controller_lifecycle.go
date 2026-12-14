@@ -88,8 +88,13 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 		}
 		titles := map[string]string{"create": "Creating", "start": "Starting", "upgrade": "Upgrading", "stop": "Stopping", "recreate": "Recreating", "destroy": "Destroying"}
 		results := map[string]string{"create": "Created space " + space, "start": "Space " + space + " ready", "upgrade": "Upgraded space " + space, "stop": "Stopped space " + space, "recreate": "recreated space " + space + ". Start each box by name with yoloctl box start BOX --space " + space, "destroy": "Destroyed space " + space}
+		upgrade := action == "upgrade"
+		if upgrade {
+			ctx := cmd.Context()
+			cmd.SetContext(withSpaceUpgradeDiagnostics(context.WithValue(ctx, spaceUpgradeKey{}, true), space))
+			defer cmd.SetContext(ctx)
+		}
 		return cliOperation(cmd, titles[action]+" space "+space, results[action], space, func() error {
-			upgrade := action == "upgrade"
 			update, restartSessions := upgrade, false
 			var vmResult spaceUpgradeVMResult
 			if action == "start" {
@@ -110,9 +115,6 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					return asUserError(err)
 				}
 				repaired, err := prepareCommandVMCompatibility(cmd, space)
-				if errors.Is(err, errChatDataUpgradeDeclined) {
-					return nil
-				}
 				if err != nil {
 					return err
 				}
@@ -124,9 +126,6 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					// recreation before the controller update; the recreate deploys
 					// this build, so the box review continues on the new VM.
 					recreated, result, err := offerSpaceUpgradeVMRecreate(cmd, space)
-					if errors.Is(err, errChatDataUpgradeDeclined) {
-						return nil
-					}
 					if err != nil {
 						return err
 					}
@@ -173,11 +172,14 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					if !errors.As(err, &mismatch) {
 						return err
 					}
+					var retained *bootedRetainedVMError
+					if upgrade && vmRepairInteractive(cmd) && errors.As(err, &retained) {
+						if deployErr := deployRetainedUpgradeController(cmd.Context(), boot, cmd.ErrOrStderr()); deployErr != nil {
+							return deployErr
+						}
+					}
 					release() // approved recreation owns its own lifecycle lock
 					if err := offerSpaceVMRecreate(cmd, boot, err); err != nil || !upgrade {
-						if errors.Is(err, errChatDataUpgradeDeclined) {
-							return nil
-						}
 						return err
 					}
 					return finishRepairedSpaceUpgrade(cmd, space)
@@ -209,6 +211,11 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 				}
 				return nil
 			case "recreate", "destroy":
+				if offered, ok := cmd.Context().Value(upgradeVMSelectionKey{}).(*spaceconfig.Bootstrap); ok && action == "recreate" {
+					if err := validateUpgradeVMSelection(offered, boot); err != nil {
+						return err
+					}
+				}
 				force, _ := cmd.Flags().GetBool("force")
 				if !force {
 					prompt := fmt.Sprintf("destroy space %s, its persistent disk, accounts and declarations? [y/N]: ", space)
@@ -270,6 +277,10 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					}
 					resume, err := quiesceLimaChatForReplacement(cmd.Context(), boot, cmd.ErrOrStderr())
 					if err != nil {
+						err = spaceUpgradeConnectionError(cmd.Context(), boot, err, false)
+						if haltSpaceUpgrade(err) {
+							return fmt.Errorf("could not retire Lima chat before replacement. Old VM retained: %w", err)
+						}
 						return fmt.Errorf("could not retire Lima chat before replacement. Old VM retained: %w. To replace it, %s", err, limaChatReplacementRemedy(space))
 					}
 					resumeChat = resume

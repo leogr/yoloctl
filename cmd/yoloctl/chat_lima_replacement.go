@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/lima"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/leogr/yoloctl/internal/vmwire"
@@ -24,8 +25,9 @@ func quiesceLimaChatForReplacement(ctx context.Context, boot *spaceconfig.Bootst
 		return nothing, err
 	}
 	check := vmhost.ShellCommand(ctx, boot.Name, "sudo", "sh", "-c", `if [ -e "$1" ] || [ -L "$1" ]; then echo present; else echo absent; fi`, "chat-profile", vmwire.LimaChatProvision)
-	check.Stderr = notice
+	flush := lima.AttachDiagnosticStderr(ctx, check, notice)
 	raw, err := check.Output()
+	flush()
 	if err != nil {
 		return nothing, err
 	}
@@ -50,8 +52,7 @@ func quiesceLimaChatForReplacement(ctx context.Context, boot *spaceconfig.Bootst
 		return nothing, err
 	}
 	cmd := vmhost.ShellCommand(ctx, boot.Name, "sudo", vmwire.GuestBinary, vmwire.LimaChatCommand, "quiesce-room")
-	cmd.Stdout, cmd.Stderr = notice, notice
-	if err := cmd.Run(); err != nil {
+	if err := lima.RunWithDiagnosticOutput(ctx, cmd, notice); err != nil {
 		resume()
 		return nothing, err
 	}

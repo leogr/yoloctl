@@ -48,7 +48,10 @@ Firecracker, whether it uses this build's default VM image; on Lima, whether
 its container stack and chat provisioning use this build's pins. Other Lima template changes are
 not detectable and are reported as such. When the VM does not match, upgrade
 shows why and asks before running space recreate (with --update-vm-image on
-Firecracker); the box review then continues on the new VM.
+Firecracker). After consent, only the retained VM and its selected controller
+start if the VM is stopped. Upgrade inspects chat data before replacement.
+Declining chat migration leaves the old VM running. Box review continues
+after replacement.
 
 An older chat participant's member identity and room history survive the
 one-time data mount upgrade. The command separately asks before retiring the
@@ -158,10 +161,12 @@ func finishSpaceUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap, vm spac
 			signals := make(chan int, 4)
 			stopSignals := forwardCommandSignals(ctx, signals)
 			defer stopSignals()
-			return callHostController(ctx, boot, req, controller.ClientIO{Out: cmd.OutOrStdout(), Err: cmd.ErrOrStderr(), Signals: signals})
+			err = callHostController(ctx, boot, req, controller.ClientIO{Out: cmd.OutOrStdout(), Err: cmd.ErrOrStderr(), Signals: signals})
+			return spaceUpgradeConnectionError(ctx, boot, err, false)
 		},
 		ensure: func(ctx context.Context, room string) error {
-			return ensureControllerChat(ctx, boot, cmd.ErrOrStderr(), room)
+			err := ensureControllerChat(ctx, boot, cmd.ErrOrStderr(), room)
+			return spaceUpgradeConnectionError(ctx, boot, err, false)
 		},
 		vm: vm,
 	}
@@ -187,9 +192,16 @@ func readSpaceUpgradePlan(ctx context.Context, space string, ops spaceUpgradeOps
 		}
 	}
 	room, roomErr := ops.room(ctx)
+	if haltSpaceUpgrade(roomErr) || ctx.Err() != nil {
+		return nil, errors.Join(ctx.Err(), roomErr)
+	}
 	drift := make(map[string]boxDriftView, len(names))
 	for batch := range slices.Chunk(names, maxDriftBoxes) {
-		for _, d := range readUpgradeDrift(ctx, ops.drift, batch) {
+		views, err := readUpgradeDrift(ctx, ops.drift, batch)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range views {
 			drift[d.Name] = d
 		}
 		if err := ctx.Err(); err != nil {
@@ -212,8 +224,11 @@ func readSpaceUpgradePlan(ctx context.Context, space string, ops spaceUpgradeOps
 	return rows, nil
 }
 
-func readUpgradeDrift(ctx context.Context, read func(context.Context, []string) ([]boxDriftView, error), names []string) []boxDriftView {
+func readUpgradeDrift(ctx context.Context, read func(context.Context, []string) ([]boxDriftView, error), names []string) ([]boxDriftView, error) {
 	view, err := read(ctx, names)
+	if haltSpaceUpgrade(err) {
+		return nil, err
+	}
 	if err == nil && len(view) == len(names) {
 		for i, d := range view {
 			if d.Name != names[i] {
@@ -222,7 +237,7 @@ func readUpgradeDrift(ctx context.Context, read func(context.Context, []string) 
 			}
 		}
 		if err == nil {
-			return view
+			return view, nil
 		}
 	}
 	if err == nil {
@@ -232,7 +247,7 @@ func readUpgradeDrift(ctx context.Context, read func(context.Context, []string) 
 	for i, name := range names {
 		result[i] = boxDriftView{Name: name, Error: err.Error()}
 	}
-	return result
+	return result, nil
 }
 
 // classifySpaceUpgradeBox plans one box. On a damaged copy of this VM's box
@@ -467,8 +482,8 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 			err = recheckSpaceUpgradeRow(ctx, space, ops, r)
 		}
 		if err != nil {
-			if ctx.Err() != nil {
-				return spaceUpgradeFailure(approved[i:], ctx.Err(), completed)
+			if haltSpaceUpgrade(err) || ctx.Err() != nil {
+				return spaceUpgradeFailure(approved[i:], err, completed)
 			}
 			r.command = fmt.Sprintf("yoloctl box inspect %s --space %s", r.box.Name, space)
 			outstanding = append(outstanding, r.outstanding(err.Error()))
@@ -486,7 +501,9 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 		if err != nil {
 			var exit *controller.ExitError
 			legacyRefused := action == upgradeRestart && errors.As(err, &exit) && exit.State == "" && exit.Remedy == remedyLegacyRecreate && ctx.Err() == nil
-			reportSpaceUpgradeRecovery(space, r, legacyRefused)
+			if !haltSpaceUpgrade(err) && ctx.Err() == nil {
+				reportSpaceUpgradeRecovery(space, r, legacyRefused)
+			}
 			if legacyRefused {
 				// r.command is the box recreate, or the space recreation on a
 				// damaged copy of the box programs.
@@ -497,6 +514,9 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 		}
 		if r.restore && r.kind == chatServerSession {
 			if err := ops.ensure(ctx, r.room); err != nil {
+				if haltSpaceUpgrade(err) || ctx.Err() != nil {
+					return spaceUpgradeFailure(approved[i:], fmt.Errorf("restore chat server: %w", err), completed)
+				}
 				return spaceUpgradeFailure(approved[i:], fmt.Errorf("restore chat server (recover with yoloctl chat ensure --space %s): %w", space, err), completed)
 			}
 			cliNotice(logging.Host, "Chat server ready. Reconnect chat clients and re-arm their delivery consumers.")
@@ -692,7 +712,14 @@ func recheckSpaceUpgradeRow(ctx context.Context, space string, ops spaceUpgradeO
 			continue
 		}
 		room, roomErr := ops.room(ctx)
-		d := readUpgradeDrift(ctx, ops.drift, []string{b.Name})[0]
+		if haltSpaceUpgrade(roomErr) || ctx.Err() != nil {
+			return errors.Join(ctx.Err(), roomErr)
+		}
+		views, err := readUpgradeDrift(ctx, ops.drift, []string{b.Name})
+		if err != nil {
+			return err
+		}
+		d := views[0]
 		fresh := classifySpaceUpgradeBox(space, b, d, room, roomErr)
 		if fresh.action == planned.action && fresh.reason == planned.reason && fresh.confirm == planned.confirm &&
 			fresh.kind == planned.kind && fresh.restore == planned.restore && fresh.room == planned.room &&

@@ -77,7 +77,9 @@ func checkRunningLimaNFT(ctx context.Context, boot *spaceconfig.Bootstrap) error
 	args := []string{"sudo", "sh", "-c", probe}
 	cmd := spaceOpenShellInitCommand(ctx, boot.Name, args...)
 	var stderr spaceOpenShellInitError
-	err := processio.Capture(ctx, cmd, &stderr, false, 2*time.Minute)
+	diagnostics, flush := lima.DiagnosticWriter(ctx, cmd, &stderr)
+	err := processio.Capture(ctx, cmd, diagnostics, false, 2*time.Minute)
+	flush()
 	if cause := ctx.Err(); cause != nil {
 		return spaceOpenShellCheckContextError("check Lima OpenShell nft support", cause, args, stderr)
 	}

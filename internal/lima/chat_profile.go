@@ -57,8 +57,9 @@ func nativeChatArchitecture(ctx context.Context) (string, error) {
 // never introduces a profile. Pending fresh provisioning can resume.
 func ProvisionChat(ctx context.Context, space string, notice io.Writer) error {
 	cmd := ShellCommand(ctx, space, "sudo", vmwire.GuestBinary, vmwire.LimaChatCommand, "provision-state")
-	cmd.Stderr = notice
+	flush := AttachDiagnosticStderr(ctx, cmd, notice)
 	raw, err := cmd.Output()
+	flush()
 	if err != nil {
 		return fmt.Errorf("read Lima chat provisioning state: %w", err)
 	}
@@ -72,8 +73,8 @@ func ProvisionChat(ctx context.Context, space string, notice io.Writer) error {
 		}
 		defer func() { _ = f.Close() }()
 		cmd := ShellCommand(ctx, space, "sudo", vmwire.GuestBinary, vmwire.LimaChatCommand, "provision")
-		cmd.Stdin, cmd.Stderr, cmd.Stdout = f, notice, notice
-		return cmd.Run()
+		cmd.Stdin = f
+		return RunWithDiagnosticOutput(ctx, cmd, notice)
 	default:
 		return errors.New("unrecognized Lima chat provisioning state")
 	}

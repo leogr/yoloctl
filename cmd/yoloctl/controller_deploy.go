@@ -57,6 +57,9 @@ func controllerMounts(boot *spaceconfig.Bootstrap) ([]vmhost.Mount, error) {
 	return mounts, nil
 }
 
+var deployControllerInfrastructure = nativeInfrastructure
+var pingDeployedController = controllerControl
+
 func nativeInfrastructure(ctx context.Context, space, action string, input any, out, errw io.Writer) error {
 	cmd := vmhost.ShellCommand(ctx, space, "sudo", session.VMBinaryPath, "controller-internal", action)
 	if input != nil {
@@ -68,7 +71,9 @@ func nativeInfrastructure(ctx context.Context, space, action string, input any, 
 	}
 	stderr, flush := infraStderr(errw, action)
 	defer flush()
-	cmd.Stdout, cmd.Stderr = out, stderr
+	cmd.Stdout = out
+	stop := lima.AttachDiagnosticStderr(ctx, cmd, stderr)
+	defer stop()
 	return cmd.Run()
 }
 
@@ -85,7 +90,7 @@ func callHostController(ctx context.Context, boot *spaceconfig.Bootstrap, req co
 	}
 	conn, err := controller.StartTransport(bridge)
 	if err != nil {
-		return err
+		return &controller.BeforeRequestError{Cause: err}
 	}
 	hello := controller.Hello{Protocol: controller.ProtocolVersion, Bundle: boot.Bundle, Space: boot.Name, Generation: boot.Generation}
 	return controller.Call(ctx, conn, hello, req, streams)
@@ -332,23 +337,17 @@ func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, 
 			}); err != nil {
 				return err
 			}
-		} else {
-			if err := vm.SetInstanceMounts(boot.Name, mounts); err != nil {
+			if err := bootConfiguredVM(ctx, boot, vm); err != nil {
 				return err
 			}
-			if err := vm.SetAccountDisk(boot.Name, boot.DiskID, format); err != nil {
-				return err
-			}
-		}
-		if err := applySpaceBootResources(ctx, boot, vm); err != nil {
+		} else if err := bootExistingVM(ctx, boot, vm, mounts, format); err != nil {
 			return err
 		}
-		if err := startSpaceVM(ctx, boot, vm); err != nil {
-			return err
-		}
-	}
-	if !running {
 		if err := checkSpaceOpenShellImage(ctx, boot); err != nil {
+			var mismatch *spaceVMCompatibilityError
+			if found && inst.Status == "Stopped" && errors.As(err, &mismatch) {
+				return &bootedRetainedVMError{err}
+			}
 			return err
 		}
 	}
@@ -363,11 +362,7 @@ func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, 
 	if boot.Bundle != identity {
 		boot.Bundle, boot.Generation = identity, rand.Text()
 	}
-	root, err := layout.ConfigRoot()
-	if err != nil {
-		return err
-	}
-	root, err = filepath.EvalSymlinks(root)
+	root, err := controllerConfigRoot()
 	if err != nil {
 		return err
 	}
@@ -383,15 +378,7 @@ func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, 
 	if err := boot.Save(); err != nil {
 		return err
 	}
-	deployment := controllerDeployment{Context: boot.Context(root), Initialize: initialize}
-	if err := cliRunStep(ctx, "Deploying controller", func(ctx context.Context) error {
-		return nativeInfrastructure(ctx, boot.Name, "deploy", deployment, io.Discard, errw)
-	}); err != nil {
-		return err
-	}
-	if err := waitControllerReady(ctx, func(probe context.Context) error {
-		return controllerControl(probe, boot, "control.ping", io.Discard)
-	}); err != nil {
+	if err := deployInitializedController(ctx, boot, root, initialize, errw); err != nil {
 		return err
 	}
 	if restoredImport {
@@ -400,6 +387,49 @@ func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, 
 		}
 	}
 	return nil
+}
+
+// bootedRetainedVMError records a typed compatibility failure discovered
+// after this invocation booted an existing stopped VM, before deployment.
+type bootedRetainedVMError struct{ error }
+
+func (e *bootedRetainedVMError) Unwrap() error { return e.error }
+
+func bootExistingVM(ctx context.Context, boot *spaceconfig.Bootstrap, vm controllerDeploymentVM, mounts []vmhost.Mount, format bool) error {
+	if err := vm.SetInstanceMounts(boot.Name, mounts); err != nil {
+		return err
+	}
+	if err := vm.SetAccountDisk(boot.Name, boot.DiskID, format); err != nil {
+		return err
+	}
+	return bootConfiguredVM(ctx, boot, vm)
+}
+
+func bootConfiguredVM(ctx context.Context, boot *spaceconfig.Bootstrap, vm controllerDeploymentVM) error {
+	if err := applySpaceBootResources(ctx, boot, vm); err != nil {
+		return err
+	}
+	return startSpaceVM(ctx, boot, vm)
+}
+
+func controllerConfigRoot() (string, error) {
+	root, err := layout.ConfigRoot()
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(root)
+}
+
+func deployInitializedController(ctx context.Context, boot *spaceconfig.Bootstrap, root string, initialize *controller.StoreBundle, errw io.Writer) error {
+	deployment := controllerDeployment{Context: boot.Context(root), Initialize: initialize}
+	if err := cliRunStep(ctx, "Deploying controller", func(ctx context.Context) error {
+		return deployControllerInfrastructure(ctx, boot.Name, "deploy", deployment, io.Discard, errw)
+	}); err != nil {
+		return err
+	}
+	return waitControllerReady(ctx, func(probe context.Context) error {
+		return pingDeployedController(probe, boot, "control.ping", io.Discard)
+	})
 }
 
 // Controller readiness is a silent, total installation budget, not a measure
@@ -420,8 +450,8 @@ func waitControllerReady(ctx context.Context, ping func(context.Context) error) 
 		if cause := readyCtx.Err(); cause != nil {
 			return fmt.Errorf("controller did not become ready: %w", errors.Join(cause, err))
 		}
-		if err == nil {
-			return nil
+		if err == nil || controller.RefusedAsOlder(err) {
+			return err
 		}
 		select {
 		case <-readyCtx.Done():
@@ -478,7 +508,7 @@ func drainBeforeDeployment(ctx context.Context, boot *spaceconfig.Bootstrap, log
 		return err
 	}
 	bridge := vmhost.ShellCommand(ctx, boot.Name, "sudo", session.VMBinaryPath, "controller-internal", "connect")
-	flush := vmhost.AttachFilteredStderr(bridge, log)
+	flush := lima.AttachFilteredStderrContext(ctx, bridge, log, nil)
 	defer flush()
 	conn, err := controller.StartTransport(bridge)
 	if err != nil {

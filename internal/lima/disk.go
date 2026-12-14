@@ -22,7 +22,7 @@ func (c *Client) AccountDisk(ctx context.Context, id string) (*DiskInfo, error) 
 	cmd := c.diskCommand(ctx, id, "disk", "list", "--json", name)
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
-	err := runWithDiagnostics(cmd)
+	err := runWithDiagnostics(ctx, cmd)
 	raw := stdout.Bytes()
 	if err != nil {
 		return nil, fmt.Errorf("inspect account disk: %w", err)

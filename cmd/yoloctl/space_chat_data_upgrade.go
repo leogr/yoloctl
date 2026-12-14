@@ -60,6 +60,10 @@ func (p chatDataUpgradePlan) verifiesRetirement(t chatDataUpgradeTarget, proof *
 var errChatDataUpgradeDeclined = errors.New("chat data migration was declined")
 
 func prepareChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) (*chatDataUpgradePlan, error) {
+	return prepareChatDataUpgradeOnVM(cmd, boot, false)
+}
+
+func prepareChatDataUpgradeOnVM(cmd *cobra.Command, boot *spaceconfig.Bootstrap, retainedRunning bool) (*chatDataUpgradePlan, error) {
 	dir, err := layout.SpaceBundleDir(boot.Name)
 	if err != nil {
 		return nil, err
@@ -76,7 +80,11 @@ func prepareChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) (*c
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	plan, err := readChatDataUpgradePlan(cmd.Context(), boot, cmd.ErrOrStderr(), saved)
+	ctx := cmd.Context()
+	if retainedRunning {
+		ctx = context.WithValue(ctx, retainedInventoryKey{}, true)
+	}
+	plan, err := readChatDataUpgradePlan(ctx, boot, cmd.ErrOrStderr(), saved)
 	if err != nil {
 		return nil, err
 	}
@@ -158,13 +166,18 @@ func recheckChatDataUpgrade(ctx context.Context, boot *spaceconfig.Bootstrap, no
 	return nil
 }
 
-func recreateWithChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) error {
-	approved, err := prepareChatDataUpgrade(cmd, boot)
+func recreateWithChatDataUpgrade(cmd *cobra.Command, offered *spaceconfig.Bootstrap, selectedReady bool) error {
+	boot, retainedRunning, err := prepareRetainedUpgradeVM(cmd, offered)
+	if err != nil {
+		return err
+	}
+	approved, err := prepareChatDataUpgradeOnVM(cmd, boot, retainedRunning && !selectedReady)
 	if err != nil {
 		return err
 	}
 	ctx := cmd.Context()
-	cmd.SetContext(context.WithValue(ctx, chatDataUpgradeApproval{}, *approved))
+	approval := context.WithValue(ctx, chatDataUpgradeApproval{}, *approved)
+	cmd.SetContext(context.WithValue(approval, upgradeVMSelectionKey{}, boot))
 	defer cmd.SetContext(ctx)
 	return recreateCompatibleSpace(cmd, boot)
 }
@@ -184,13 +197,14 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 	plan := chatDataUpgradePlan{Disk: boot.DiskID}
 	var status managedchat.Status
 	if err := controllerJSON(ctx, boot, "chat.status", nil, nil, &status, notice); err != nil {
-		if controller.RefusedAsOlder(err) {
-			return plan, fmt.Errorf("the selected controller cannot verify the chat data plan; upgrade %s with yoloctl v0.5.0 first", boot.Name)
+		if ctx.Err() == nil && controller.RefusedAsOlder(err) {
+			return plan, olderChatUpgradeError(boot.Name, err)
 		}
-		if instance, found, lookupErr := controllerSpaceLookup(ctx, boot.Name); lookupErr == nil && found && instance.Status == "Stopped" {
-			return plan, fmt.Errorf("space %s is stopped; use the yoloctl build for selected controller %s to run yoloctl space start %s, then rerun the upgrade", boot.Name, boot.Bundle, boot.Name)
-		}
-		return plan, err
+		return plan, fmt.Errorf("read chat data before upgrade: %w", err)
+	}
+	// The interrupted-start advice belongs only to the initial connection.
+	if ctx.Value(retainedInventoryKey{}) != nil {
+		ctx = context.WithValue(ctx, retainedInventoryKey{}, false)
 	}
 	room := status.Room
 	if room == nil || !room.Prepared || !room.RuntimeEnabled {
@@ -277,11 +291,15 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 			if exact != 1 {
 				return plan, fmt.Errorf("box %s has unverified legacy chat binds; inspect it before upgrading", m.Name)
 			}
-			view := readUpgradeDrift(ctx, func(ctx context.Context, names []string) ([]boxDriftView, error) {
+			views, err := readUpgradeDrift(ctx, func(ctx context.Context, names []string) ([]boxDriftView, error) {
 				var view []boxDriftView
 				err := controllerJSON(ctx, boot, boxDriftMethod, names, map[string][]string{upgradeDriftFlag: {"true"}}, &view, notice)
 				return view, err
-			}, []string{m.Name})[0]
+			}, []string{m.Name})
+			if err != nil {
+				return plan, err
+			}
+			view := views[0]
 			if view.Error != "" || view.Upgrade == nil || container.ValidateContainerID(view.Upgrade.Run.ID) != nil ||
 				!strings.HasPrefix(view.Upgrade.Run.ID, box.Container.ID) || view.Upgrade.Running != inspect.Runtime.Running {
 				return plan, fmt.Errorf("exact runtime of box %s could not be verified; inspect it and rerun yoloctl space upgrade %s", m.Name, boot.Name)
@@ -306,11 +324,15 @@ func applySpaceChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) 
 	if (boot.VM.Backend == "" || boot.VM.Backend == "lima") &&
 		slices.ContainsFunc(plan.Targets, func(t chatDataUpgradeTarget) bool { return t.Retired && t.Running }) {
 		if err := ensureChatDataUpgradeRoom(cmd.Context(), boot, cmd.ErrOrStderr(), plan.Room); err != nil {
+			err = spaceUpgradeConnectionError(cmd.Context(), boot, err, false)
+			if haltSpaceUpgrade(err) || cmd.Context().Err() != nil {
+				return fmt.Errorf("restore the Lima chat room before restarting participants: %w", err)
+			}
 			return fmt.Errorf("restore the Lima chat room before restarting participants; resolve the error and rerun yoloctl space upgrade %s: %w", boot.Name, err)
 		}
 	}
 	if err := sendChatDataUpgrade(cmd.Context(), boot, chatDataUpgradeRequest{chatDataUpgradePlan: *plan}, cmd.OutOrStdout(), cmd.ErrOrStderr()); err != nil {
-		return err
+		return spaceUpgradeConnectionError(cmd.Context(), boot, err, false)
 	}
 	dir, err := layout.SpaceBundleDir(boot.Name)
 	if err != nil {
@@ -336,6 +358,10 @@ func recordChatDataVMRetirement(ctx context.Context, boot *spaceconfig.Bootstrap
 	}
 	request := chatDataUpgradeRequest{chatDataUpgradePlan: approved, RecordVMRetirement: true}
 	if err := sendChatDataUpgrade(ctx, boot, request, io.Discard, notice); err != nil {
+		err = spaceUpgradeConnectionError(ctx, boot, err, false)
+		if haltSpaceUpgrade(err) || ctx.Err() != nil {
+			return fmt.Errorf("VM replaced, but chat retirement could not be recorded: %w", err)
+		}
 		return fmt.Errorf("VM replaced, but chat retirement could not be recorded; run yoloctl space upgrade %s again: %w", boot.Name, err)
 	}
 	return nil

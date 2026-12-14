@@ -74,7 +74,8 @@ func hostSessionRestartOffer(cmd *cobra.Command, boot *spaceconfig.Bootstrap) se
 		restart: func(ctx context.Context, name, holder string, startWorkload bool) error {
 			streams := controller.ClientIO{Out: cmd.OutOrStdout(), Err: cmd.ErrOrStderr()}
 			return restartSessionOutput(ctx, name, streams, func(streams controller.ClientIO) error {
-				return callHostController(ctx, boot, sessionRestartRequest(boot.Name, name, holder, startWorkload), streams)
+				err := callHostController(ctx, boot, sessionRestartRequest(boot.Name, name, holder, startWorkload), streams)
+				return spaceUpgradeConnectionError(ctx, boot, err, false)
 			})
 		},
 		drift: func(ctx context.Context, names []string) ([]boxDriftView, error) {

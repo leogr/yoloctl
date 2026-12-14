@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"strings"
@@ -300,5 +301,29 @@ func TestCallExitCarriesTheRenderedFailureMessage(t *testing.T) {
 				t.Fatalf("the exit's own text changed: %q / %q", exit.Message, exit.Error())
 			}
 		})
+	}
+}
+
+func TestCallDistinguishesHandshakeLossFromLostRequestOutcome(t *testing.T) {
+	req := Request{ID: "request-boundary-fixture", Method: "box.restart", Space: hello().Space, Dash: -1}
+	early, server := net.Pipe()
+	go func() {
+		defer func() { _ = server.Close() }()
+		_, _ = NewWire(server, server).Read()
+	}()
+	err := Call(t.Context(), early, hello(), req, ClientIO{})
+	var before *BeforeRequestError
+	if !errors.As(err, &before) || !errors.Is(err, io.EOF) {
+		t.Fatalf("handshake failure: %v", err)
+	}
+
+	late, sent := fakeController(t)
+	err = Call(t.Context(), late, hello(), req, ClientIO{})
+	var unknown *OutcomeUnknown
+	if !errors.As(err, &unknown) || unknown.ID != req.ID || errors.As(err, &before) {
+		t.Fatalf("request failure: %v", err)
+	}
+	if got := <-sent; got.ID != req.ID {
+		t.Fatalf("unexpected submitted request: %+v", got)
 	}
 }

@@ -135,6 +135,12 @@ func (e *ExitError) Error() string {
 
 func (e *ExitError) ExitCode() int { return e.Status }
 
+// BeforeRequestError reports a lost connection before writing the request.
+type BeforeRequestError struct{ Cause error }
+
+func (e *BeforeRequestError) Error() string { return e.Cause.Error() }
+func (e *BeforeRequestError) Unwrap() error { return e.Cause }
+
 // OutcomeUnknown means no final receipt was received. Callers may query this
 // ID over a new connection, but must never automatically repeat the operation.
 type OutcomeUnknown struct {
@@ -183,11 +189,11 @@ func Call(parent context.Context, conn io.ReadWriteCloser, hello Hello, req Requ
 	}()
 	wire := NewWire(conn, conn)
 	if err := wire.Write(Frame{Type: "hello", Hello: &hello}); err != nil {
-		return err
+		return &BeforeRequestError{Cause: err}
 	}
 	first, err := wire.Read()
 	if err != nil {
-		return fmt.Errorf("controller handshake: %w", err)
+		return &BeforeRequestError{Cause: fmt.Errorf("controller handshake: %w", err)}
 	}
 	if first.Type == "exit" {
 		return &ExitError{Status: first.Status, Message: first.Error, TriggerRefusal: first.TriggerRefusal}

@@ -56,7 +56,7 @@ func (c *Client) List(ctx context.Context) ([]Instance, error) {
 		var stdout bytes.Buffer
 		cmd := c.commandAtHome(ctx, home, "list", "--format", "json")
 		cmd.Stdout = &stdout
-		err = runWithDiagnostics(cmd)
+		err = runWithDiagnostics(ctx, cmd)
 		if err != nil {
 			return nil, err
 		}

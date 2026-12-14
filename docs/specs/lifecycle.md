@@ -164,8 +164,11 @@ with `box inspect`). [11](#source-11) [13](#source-13)
 
 [FACT] `space upgrade` first asks, default No, before recreating a VM that
 this build proves does not match it: a Firecracker image other than this
-build's default, or Lima container-stack pins other than this build's. It
-reports other Lima template differences as not detectable. It combines the
+build's default, or Lima container-stack pins or chat profile that differ from
+this build's. It reports other Lima template differences as not detectable.
+If the person accepts replacement of a stopped VM, upgrade boots the retained
+VM and its selected controller to inspect chat. Declining the separate chat
+migration leaves that VM running. It combines the
 controller update and holder-bound restarts with a full box drift plan, including
 earlier-build OpenShell helpers and changes to a box’s selected helper family. A verified Go installation with the selector omitted gets the Rust-default replacement offer.
 Before box changes, the first recreation prompt offers `all` when two or more
