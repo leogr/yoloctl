@@ -1104,6 +1104,14 @@ var recordedExitRecheck = 200 * time.Millisecond
 // caller's context. A present socket (another dial failure) or an ended
 // holder gets no further wait.
 func awaitRecordedExitAfterDial(ctx context.Context, c *container.Client, name string) (session.Tombstone, bool) {
+	if ctx.Value(controllerOwnedSetupKey{}) == true {
+		// An owned attach setup can outlive its client while it holds the
+		// operation guard: as for the socket wait and the dial, the
+		// fail-safe ends this one wait.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, attachSetupFailSafe)
+		defer cancel()
+	}
 	for {
 		exit, ok := readVMRecordedExitFn(ctx, c, name)
 		if ok || ctx.Err() != nil || attachSocketPresentFn(ctx, c, name) {

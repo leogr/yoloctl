@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentsession"
@@ -165,4 +166,70 @@ esac
 			}
 		})
 	}
+}
+
+// After a failed dial the recorded exit is read again only while the socket
+// is gone and the holder runs: a present socket gets one read, an ended
+// holder one last read, and an owned attach setup's fail-safe ends a wait
+// nothing else ends.
+func TestAwaitRecordedExitAfterDialEnds(t *testing.T) {
+	oldRead, oldSocket, oldActive := readVMRecordedExitFn, attachSocketPresentFn, holderUnitActiveFn
+	oldRecheck, oldFailSafe := recordedExitRecheck, attachSetupFailSafe
+	t.Cleanup(func() {
+		readVMRecordedExitFn, attachSocketPresentFn, holderUnitActiveFn = oldRead, oldSocket, oldActive
+		recordedExitRecheck, attachSetupFailSafe = oldRecheck, oldFailSafe
+	})
+	recordedExitRecheck = time.Millisecond
+	for _, tc := range []struct {
+		name          string
+		socket        bool
+		active        bool
+		owned         bool
+		recordOnRead  int // the read that finds the record (0: none)
+		reads, probes int // probes: holder unit checks
+	}{
+		{name: "present socket: another dial failure", socket: true, active: true, reads: 1, probes: 0},
+		{name: "ended holder: one last read", active: false, recordOnRead: 2, reads: 2, probes: 1},
+		{name: "ended holder without a record", active: false, reads: 2, probes: 1},
+		{name: "running holder records late", active: true, recordOnRead: 3, reads: 3, probes: 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reads, probes := 0, 0
+			readVMRecordedExitFn = func(context.Context, *container.Client, string) (session.Tombstone, bool) {
+				reads++
+				if tc.recordOnRead != 0 && reads >= tc.recordOnRead {
+					return session.Tombstone{ExitCode: 1, ExitedAt: time.Now()}, true
+				}
+				return session.Tombstone{}, false
+			}
+			attachSocketPresentFn = func(context.Context, *container.Client, string) bool { return tc.socket }
+			holderUnitActiveFn = func(context.Context, *container.Client, string) bool { probes++; return tc.active }
+			_, ok := awaitRecordedExitAfterDial(t.Context(), nil, "coder")
+			if ok != (tc.recordOnRead != 0) || reads != tc.reads || probes != tc.probes {
+				t.Fatalf("ok = %v, reads = %d, probes = %d; want %v, %d, %d", ok, reads, probes, tc.recordOnRead != 0, tc.reads, tc.probes)
+			}
+		})
+	}
+	t.Run("owned setup fail-safe", func(t *testing.T) {
+		attachSetupFailSafe = 30 * time.Millisecond
+		readVMRecordedExitFn = func(context.Context, *container.Client, string) (session.Tombstone, bool) {
+			return session.Tombstone{}, false
+		}
+		attachSocketPresentFn = func(context.Context, *container.Client, string) bool { return false }
+		holderUnitActiveFn = func(context.Context, *container.Client, string) bool { return true }
+		ctx := context.WithValue(t.Context(), controllerOwnedSetupKey{}, true)
+		done := make(chan bool, 1)
+		go func() {
+			_, ok := awaitRecordedExitAfterDial(ctx, nil, "coder")
+			done <- ok
+		}()
+		select {
+		case ok := <-done:
+			if ok || ctx.Err() != nil {
+				t.Fatalf("ok = %v, caller context %v", ok, ctx.Err())
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("the owned setup's wait did not end at its fail-safe")
+		}
+	})
 }
