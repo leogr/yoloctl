@@ -5,13 +5,17 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/operator"
 	"github.com/leogr/yoloctl/internal/sandbox"
 )
 
@@ -196,6 +200,100 @@ func TestTeamTextRetainedVersionAndSelection(t *testing.T) {
 	choice, err = prepareTeamLaunch(root, c, d)
 	if choice.Version != old.version() || choice.File == "" || choice.Selector != "" || err != nil {
 		t.Fatalf("custom manager path received a selector or lost stable text: %+v, %v", choice, err)
+	}
+}
+
+func TestTeamTextOperatorSkills(t *testing.T) {
+	root := t.TempDir()
+	c := teamTextFixtureConfig()
+	c.Capabilities = []string{operator.Capability}
+	d := installTeamTextFixture(t, root, c, false, embeddedTeamText)
+	skillMount := &d.Mounts[0]
+	skillMount.Source = filepath.Join(root, boxskills.Set(true, true))
+	if skillMount.Source != filepath.Join(root, "both") || skillMount.Destination != boxskills.Skills || !skillMount.ReadOnly {
+		t.Fatalf("combined skill mount = %+v", skillMount)
+	}
+	installed, err := loadObservedTeamText(root, c, d)
+	if err != nil || installed == nil || installed.record.Version != TeamTextVersion() {
+		t.Fatalf("observed combined-skill installation loaded = %t, error = %v", installed != nil, err)
+	}
+	choice, err := prepareTeamLaunch(root, c, d)
+	want := TeamLaunch{Version: TeamTextVersion(), File: boxskills.PromptFile(c.Name)}
+	if err != nil || choice != want {
+		t.Fatalf("combined-skill launch = %+v, %v, want %+v", choice, err, want)
+	}
+
+	for _, tc := range []struct {
+		name, set string
+		readOnly  bool
+	}{
+		{name: "operator alone", set: "operator", readOnly: true},
+		{name: "writable combined mount", set: "both", readOnly: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			skillMount.Source = filepath.Join(root, tc.set)
+			skillMount.ReadOnly = tc.readOnly
+			_, err := prepareTeamLaunch(root, c, d)
+			assertTeamTextDamage(t, c, err)
+		})
+	}
+}
+
+func TestTeamTextPromptUmask(t *testing.T) {
+	const child = "YOLOCTL_TEST_TEAM_TEXT_UMASK_CHILD"
+	if os.Getenv(child) != "1" {
+		executable, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.CommandContext(t.Context(), executable, "-test.run=^TestTeamTextPromptUmask$")
+		cmd.Env = append(cmd.Environ(), child+"=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("umask subprocess: %v\n%s", err, out)
+		}
+		return
+	}
+	unix.Umask(0o077)
+
+	root := t.TempDir()
+	c := teamTextFixtureConfig()
+	c.Agent, c.Role = "agy", "manager"
+	d := installTeamTextFixture(t, root, c, false, embeddedTeamText)
+	prompt := boxskills.TeamPromptSource(root, c.Name)
+	boxPrompt := filepath.Join(prompt, c.Name)
+	for _, entry := range []struct {
+		path string
+		mode fs.FileMode
+	}{
+		{prompt, fs.ModeDir | 0o755},
+		{boxPrompt, fs.ModeDir | 0o755},
+		{filepath.Join(boxPrompt, ".agents"), fs.ModeDir | 0o755},
+		{filepath.Dir(prompt), fs.ModeDir | 0o700},
+		{filepath.Join(filepath.Dir(prompt), "installed.json"), 0o600},
+	} {
+		info, err := os.Stat(entry.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := info.Mode().Type() | info.Mode().Perm(); got != entry.mode {
+			t.Errorf("mode of %s = %v, want %v", entry.path, got, entry.mode)
+		}
+	}
+	installed, err := loadObservedTeamText(root, c, d)
+	if err != nil || installed == nil {
+		t.Fatalf("observed umask installation loaded = %t, error = %v", installed != nil, err)
+	}
+	choice, err := prepareTeamLaunch(root, c, d)
+	want := TeamLaunch{
+		Version:  TeamTextVersion(),
+		File:     boxskills.PromptFile(c.Name),
+		Selector: boxskills.PromptDir(c.Name) + "/facts.json",
+	}
+	if err != nil || choice != want {
+		t.Fatalf("umask launch = %+v, %v, want %+v", choice, err, want)
+	}
+	if data := teamTextFixtureRead(t, root, c, filepath.Join(".agents", "hooks.json")); string(data) != "fixture hook\n" {
+		t.Fatalf("published agy hook = %q", data)
 	}
 }
 

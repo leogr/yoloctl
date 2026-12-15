@@ -52,6 +52,64 @@ func TestDamagedProgramSetIsTheOneSentence(t *testing.T) {
 	}
 }
 
+func TestCodexRemediesProgramSetDamage(t *testing.T) {
+	c := &Config{Name: "coder", Space: "default"}
+	for _, remedy := range []struct {
+		name     string
+		run      func(*Config) error
+		wantText string
+		wantErr  error
+	}{
+		{
+			name:     "mounts",
+			run:      (*Config).CodexRequirementsMountsError,
+			wantText: "Save files kept only in the container before running yoloctl box recreate coder --space default to apply the saved mounts.",
+		},
+		{
+			name:     "verification",
+			run:      (*Config).CodexRequirementsVerificationError,
+			wantText: "Could not verify the Codex requirements for coder. Save files kept only in the container before running yoloctl box reconcile coder --space default --rebuild.",
+		},
+		{
+			name:    "occupied",
+			run:     (*Config).CodexRequirementsOccupiedError,
+			wantErr: ErrCodexRequirementsOccupied,
+		},
+	} {
+		t.Run(remedy.name, func(t *testing.T) {
+			t.Run("damaged set", func(t *testing.T) {
+				calls := stubSetDamage(t, testSetDamage)
+				err := remedy.run(c)
+				if err == nil || err.Error() != wantSetDamage || !errors.Is(err, testSetDamage) {
+					t.Fatalf("damage = %v, want %q wrapping the damaged set", err, wantSetDamage)
+				}
+				if *calls != 1 {
+					t.Fatalf("program set checked %d times, want 1", *calls)
+				}
+			})
+			for _, control := range []struct {
+				name string
+				err  error
+			}{
+				{name: "healthy"},
+				{name: "unrelated read error", err: errors.New("read failed")},
+			} {
+				t.Run(control.name, func(t *testing.T) {
+					stubSetDamage(t, control.err)
+					err := remedy.run(c)
+					if remedy.wantErr != nil {
+						if err != remedy.wantErr {
+							t.Errorf("remedy = %v, want %v", err, remedy.wantErr)
+						}
+					} else if err == nil || err.Error() != remedy.wantText {
+						t.Errorf("remedy = %v, want %q", err, remedy.wantText)
+					}
+				})
+			}
+		})
+	}
+}
+
 // A plan that needs a new container asks first, and on a damaged copy refuses
 // with the sentence before any refusal that advises a box recreate, before
 // image preparation and before the applier. A plan that needs no new
