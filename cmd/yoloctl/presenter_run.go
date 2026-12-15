@@ -935,8 +935,16 @@ func presentedAttachRefusal(where string, t runTarget) error {
 	return nil
 }
 
-// checkPresentedSpaceDisk refuses a chip's space-level host command whose
-// space is not on the disk the chip showed; nothing names what was not done.
+// checkPresentedStopDisk compares the target's locked bootstrap with the
+// disk the stop card showed.
+func checkPresentedStopDisk(space, disk string) error {
+	if presented != nil && disk != presented.DiskID {
+		return asUserError(fmt.Errorf("Space %[1]s is now on a different disk. Nothing was stopped. If you want to stop the space now named %[1]s, run yoloctl space stop %[1]s on the host.", space)) //nolint:staticcheck // shown to the person as approved
+	}
+	return nil
+}
+
+// checkPresentedSpaceDisk checks the disk before opening a presented view.
 func checkPresentedSpaceDisk(space, nothing string) error {
 	boot, err := loadSpaceBootstrapFn(space)
 	if err != nil {

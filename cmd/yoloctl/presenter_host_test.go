@@ -1,14 +1,19 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/controller"
-	"github.com/leogr/yoloctl/internal/spaceconfig"
-	"github.com/spf13/cobra"
+	"github.com/leogr/yoloctl/internal/markdownview"
+	"github.com/leogr/yoloctl/internal/spacelock"
 )
 
 // space stop names its space as an argument: a card pins the pane's space
@@ -87,32 +92,127 @@ func TestHostChips(t *testing.T) {
 	}
 }
 
-// space stop binds the space's disk under the host lifecycle lock, before
-// any drain or stop: a space now on another disk stops nothing.
+// The card and window keep their disk identities while the real host
+// handler acquires the lock and reads the current target bootstrap.
 func TestPresentedSpaceStopChecksTheDisk(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	previousClaim, previousLoad := presented, loadSpaceBootstrapFn
-	t.Cleanup(func() { presented, loadSpaceBootstrapFn = previousClaim, previousLoad })
+	const replacementDisk = "11111111111111111111111111111111"
 	for _, tc := range []struct {
-		name, disk string
-		stopped    bool
-	}{{"the shown disk", testDisk, true}, {"another disk", "11111111111111111111111111111111", false}} {
+		name, line, target string
+		replaceDisk        bool
+		refuse             bool
+	}{
+		{"own space replaced", "space stop", "dev", true, true},
+		{"explicit own space", "space stop dev", "dev", true, true},
+		{"other target replaced", "space stop prod", "prod", true, true},
+		{"other target matches", "space stop prod", "prod", false, false},
+		{"same disk new generation", "space stop", "dev", false, false},
+		{"ordinary stop", "", "dev", true, false},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
-			presented = &presentClaim{Class: controller.PresentConfirm, Space: "work", DiskID: testDisk, Warning: []string{warnSpaceStop}}
-			loadSpaceBootstrapFn = func(string) (*spaceconfig.Bootstrap, error) {
-				return &spaceconfig.Bootstrap{Name: "work", DiskID: tc.disk}, nil
+			previous := presented
+			t.Cleanup(func() { presented = previous })
+			presented = nil
+			t.Setenv("YOLOCTL_HOME", t.TempDir())
+			bin := t.TempDir()
+			t.Setenv("PATH", bin)
+			calls := filepath.Join(bin, "calls")
+			t.Setenv("YOLO_TEST_VM_CALLS", calls)
+			t.Setenv("YOLO_TEST_VM_NAME", "yolo-"+tc.target)
+			const script = `#!/bin/sh
+printf '%s\n' "$*" >> "$YOLO_TEST_VM_CALLS"
+[ "$*" = "list --format json" ] || exit 97
+printf '{"name":"%s","status":"Stopped"}\n' "$YOLO_TEST_VM_NAME"
+`
+			if err := os.WriteFile(filepath.Join(bin, "limactl"), []byte(script), 0700); err != nil {
+				t.Fatal(err)
 			}
-			stopped := false
-			root := &cobra.Command{Use: "yoloctl", SilenceUsage: true, SilenceErrors: true}
-			space := &cobra.Command{Use: "space"}
-			stop := &cobra.Command{Use: "stop", Args: cobra.MaximumNArgs(1), RunE: func(*cobra.Command, []string) error { stopped = true; return nil }}
-			space.AddCommand(stop)
-			root.AddCommand(space)
-			registerSpaceOperations(root)
-			root.SetArgs([]string{"space", "stop", "work"})
-			err := root.ExecuteContext(context.Background())
-			if stopped != tc.stopped || !tc.stopped && (err == nil || !strings.Contains(err.Error(), "Nothing was stopped")) {
-				t.Fatalf("stopped %v: %v", stopped, err)
+
+			boot := saveSpaceLookupFixture(t, tc.target)
+			boot.DiskID = testDisk
+			if tc.target != "dev" {
+				source := saveSpaceLookupFixture(t, "dev")
+				source.DiskID = testDisk
+				if err := source.Save(); err != nil {
+					t.Fatal(err)
+				}
+				boot.DiskID = prodDisk
+			}
+			boot.VM.LimaHome = t.TempDir()
+			if err := os.Mkdir(filepath.Join(boot.VM.LimaHome, "yolo-"+tc.target), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := boot.Save(); err != nil {
+				t.Fatal(err)
+			}
+
+			root := newClientRootCmd()
+			args := []string{"space", "stop", tc.target}
+			if tc.line != "" {
+				reply := runTargetReply{DiskID: boot.DiskID, Boxes: []runTarget{}}
+				r := answeredRun(reply, nil)
+				if tc.target != "dev" {
+					r = withOther(t, reply, false, false)
+				}
+				card := runCard(t, r, tc.line, testDisk)
+				target, disk, box := markdownview.RunTarget(card.Chip.Extra)
+				warning, confirm := markdownview.RunConfirm(card.Chip.Extra)
+				if !confirm || target != tc.target || disk != boot.DiskID || card.Chip.Value != strings.Join(args, " ") {
+					t.Fatalf("unexpected stop card: %+v", card)
+				}
+				decision, err := presentRunForTUI(card.Chip.Value, r.windowSpace, disk, box, controller.PresentConfirm, strings.Split(warning, ","))
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Setenv(presentEnv, strings.TrimPrefix(decision.Env, presentEnv+"="))
+				if err := claimPresent(); err != nil {
+					t.Fatal(err)
+				}
+				args = decision.Argv
+				if err := checkPresentedCommand(root, args); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			replacement := *boot
+			replacement.Generation = "replacement-generation"
+			if tc.replaceDisk {
+				replacement.DiskID = replacementDisk
+			}
+			var events []spacelock.Event
+			ctx := spacelock.WithObserver(t.Context(), func(_ context.Context, event spacelock.Event) {
+				events = append(events, event)
+				if len(events) == 1 && event.Space == tc.target && event.Exclusive && event.Held {
+					if err := replacement.Save(); err != nil {
+						t.Error(err)
+					}
+				}
+			})
+			var output bytes.Buffer
+			t.Cleanup(bindCLITestLogger(t, &output))
+			root.SetOut(&output)
+			root.SetErr(&output)
+			root.SetArgs(args)
+			err := root.ExecuteContext(ctx)
+			if len(events) != 2 || !events[0].Held || events[1].Held || !events[0].Exclusive ||
+				events[0].Space != tc.target || events[0].Token != events[1].Token {
+				t.Fatalf("expected one exclusive lifecycle lock and release for %s, got %+v", tc.target, events)
+			}
+			log, logErr := os.ReadFile(calls)
+			if tc.refuse {
+				want := fmt.Sprintf("Space %[1]s is now on a different disk. Nothing was stopped. If you want to stop the space now named %[1]s, run yoloctl space stop %[1]s on the host.", tc.target)
+				if !errors.Is(logErr, os.ErrNotExist) {
+					t.Errorf("expected zero VM calls, got %q (%v)", log, logErr)
+				}
+				if err == nil || err.Error() != want || classifyError(err) != exitUser {
+					t.Errorf("stop error = %v, want user error %q", err, want)
+				}
+				if strings.Contains(output.String(), "Stopped space "+tc.target) {
+					t.Errorf("refused stop reported success: %q", &output)
+				}
+				return
+			}
+			if err != nil || logErr != nil || string(log) != "list --format json\n" {
+				t.Fatalf("expected a successful stop after inventory, got %v, VM calls %q (%v)", err, log, logErr)
 			}
 		})
 	}

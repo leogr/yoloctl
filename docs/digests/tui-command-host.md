@@ -1,6 +1,6 @@
 # Host commands and other spaces in command cards
 
-Verification: `17a14ba9de2690eac2552a35889b6e807133dd9a` and accompanying changes; re-read cited symbols when changing behavior.
+Verification: `1f405f25f7f4748ba0c1d6401a63ab9161cd5b92` and accompanying changes.
 
 [FACT] Four host commands get a **⚠ Confirm** chip, always asked first and
 never one click ([Confirm chips](tui-command-confirm.md)). Each names its effect:
@@ -11,15 +11,17 @@ never one click ([Confirm chips](tui-command-confirm.md)). Each names its effect
 - `space stop` (no flag): `space-stop`, every box and session of the space
   ends. A card writes the pane's space in as its argument, so `space stop` in
   a VM Follow of `trial` shows, copies and runs `space stop trial`. Its
-  check runs under the host lifecycle lock, before any drain or stop: the
-  space's bootstrap disk must be the one the chip showed.
+  host handler checks the target's locked bootstrap against the disk the
+  chip showed before VM lookup, drain, shutdown or disk-grow settlement.
+  When the disk differs, the command refuses and gives the ordinary host
+  command for stopping the space currently using that name. An ordinary
+  host stop carries no card claim. [3](#source-3) [8](#source-8) [9](#source-9)
 - `box cp BOX:PATH DEST` (`--space`, `--overwrite`): `host-file`; with DEST
   `-`, `host-stdout`, a tar stream in the tab.
 
 A line classed by its flags alone (these, and `box list`) must carry exactly
 the class and words they give. A host command's chip attaches no claim to
 controller requests, except `box cp`'s export. [1](#source-1) [2](#source-2)
-[3](#source-3)
 
 [FACT] On a `box cp` click the host TUI resolves DEST with the exporter's own
 read-only steps (`boxexport.Resolve`: it opens the parent as Copy does, so a
@@ -64,10 +66,12 @@ words, without `other-space`. [6](#source-6) [7](#source-7)
 
 ## Sources
 
-1. <a id="source-1"></a> [Host lines](../../cmd/yoloctl/presenter_run.go#L195) — `runLines` (`space.list`, `space.stop`, `box.cp`, `box.list`'s `all-spaces`), `hostWide`, `flagClassed`, `lineWarning`, `lineClassFits`, `presentWarning`; tests in presenter_host_test.go.
+1. <a id="source-1"></a> [Host lines](../../cmd/yoloctl/presenter_run.go#L170-L195) — `runLines` (`space.list`, `space.stop`, `box.cp`, `box.list`'s `all-spaces`), `hostWide`, `flagClassed`, `lineWarning`, `lineClassFits`, `presentWarning` and `presentRequest`; `TestHostLines` and `TestHostChips` in presenter_host_test.go.
 2. <a id="source-2"></a> [space stop pinning](../../cmd/yoloctl/presenter_commands.go#L136) — `pinCommand`, `positionalCount`.
-3. <a id="source-3"></a> [space stop's disk](../../cmd/yoloctl/presenter_run.go#L940) — `checkPresentedSpaceDisk`, the hook in space_operation.go, `presentRequest`.
+3. <a id="source-3"></a> [Host stop](../../cmd/yoloctl/controller_lifecycle.go#L204-L215) — `hostControllerLifecycle` checks the bootstrap it loaded under the lock at lines 138–149.
 4. <a id="source-4"></a> [Destination](../../internal/boxexport/resolve.go#L30) — `Resolve`; `resolveCPDestination`, `cpEffectWords`, `checkPresentedCPDestination` in presenter_run.go; `BeforePublish` in export.go, set in agentbox_cp.go; tests in presenter_cp_test.go and resolve_test.go.
 5. <a id="source-5"></a> [Export binding](../../cmd/yoloctl/agentbox_cp_worker.go#L67) — `exportRetainedBox`; `admitPresentedRequest`'s `box.files.export` branch in presenter_run.go (one copy word, plus other-space for another space).
 6. <a id="source-6"></a> [Other spaces](../../cmd/yoloctl/presenter_observe.go#L386) — `presenterRun.observation`, `otherWatchKey`, `shown`, `card`; `presentArgv`, `withoutOther`, `classFits` in presenter_run.go; tests in presenter_other_test.go.
 7. <a id="source-7"></a> [TUI disk](../../internal/tui/present.go#L51) — `handlePresentRequest`, `PresentDecision.Space`; test in present_test.go.
+8. <a id="source-8"></a> [Disk comparison](../../cmd/yoloctl/presenter_run.go#L938-L945) — `checkPresentedStopDisk`.
+9. <a id="source-9"></a> [Host regression](../../cmd/yoloctl/presenter_host_test.go#L97-L219) — `TestPresentedSpaceStopChecksTheDisk`.

@@ -303,9 +303,13 @@ func registerSpaceOperations(root *cobra.Command) {
 			}
 		}
 		if presented != nil && commandMethod(cmd) == "space.stop" {
-			// Under the host lifecycle lock, before any drain or stop: the
-			// space is on the disk the chip showed.
-			if err := checkPresentedSpaceDisk(space, "Nothing was stopped"); err != nil {
+			// The host root replaces this handler and checks its own locked
+			// bootstrap in hostControllerLifecycle.
+			boot, err := loadSpaceBootstrapFn(space)
+			if err != nil {
+				return err
+			}
+			if err := checkPresentedStopDisk(space, boot.DiskID); err != nil {
 				return err
 			}
 		}

@@ -207,6 +207,9 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 				}
 				return err
 			case "stop":
+				if err := checkPresentedStopDisk(space, boot.DiskID); err != nil {
+					return err
+				}
 				if err := stopControllerSpace(cmd.Context(), boot, cmd.ErrOrStderr(), true); err != nil {
 					return err
 				}

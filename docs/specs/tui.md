@@ -223,10 +223,12 @@ recreate`, `box cache clear`, `box exec` on a privileged box or the chat
 server, a start or restart that launches a stopped privileged box, and the
 chat server's start or restart, the host commands `space list`, `box list
 --all-spaces`, `space stop` and `box cp` (whose popup names the resolved host
-path), and any line naming another space of the window [80](#source-80) offer **⚠ Confirm**: a popup names what will be lost,
-Cancel has focus, and only Run as me runs it once, bound the same way and to
-those losses. Every other command is copied, not run. [66](#source-66)
-[74](#source-74) [75](#source-75)
+path), and any line naming another space of the window offer **⚠ Confirm**.
+The popup names the effects and focuses Cancel. Run as me runs the command
+once with those effects and the target bound by the card. The host checks a
+confirmed `space stop` against the target's locked bootstrap and refuses a
+different disk before any VM call. Other command cards offer Copy. [66](#source-66)
+[74](#source-74) [75](#source-75) [80](#source-80)
 
 [FACT] `follow PATH` titles its pane with the path relative to its main workdir
 (absolute outside), without a `follow` prefix. The path is not repeated as a
