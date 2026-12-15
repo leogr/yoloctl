@@ -70,6 +70,11 @@ func newClientRootCmd() *cobra.Command {
 	return root
 }
 
+// validateInstancePaths is the space backend's read-only boot preflight. A
+// backend this build lacks is refused here, as on darwin for Firecracker.
+// Tests that model a space of such a backend replace it.
+var validateInstancePaths = vmhost.ValidateInstancePaths
+
 func hostControllerLifecycle(action string) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, args []string) error {
 		if operator, err := loadOperatorClient(); err != nil {
@@ -111,7 +116,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 				if err != nil {
 					return err
 				}
-				if err := vmhost.ValidateInstancePaths(boot.VM.Backend, space); err != nil {
+				if err := validateInstancePaths(boot.VM.Backend, space); err != nil {
 					return asUserError(err)
 				}
 				repaired, err := prepareCommandVMCompatibility(cmd, space)
@@ -150,7 +155,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 			// Recheck the locked snapshot before either boot or recreate teardown.
 			// Cleanup remains available.
 			if action == "start" || upgrade || action == "recreate" {
-				if err := vmhost.ValidateInstancePaths(boot.VM.Backend, space); err != nil {
+				if err := validateInstancePaths(boot.VM.Backend, space); err != nil {
 					return asUserError(err)
 				}
 			}

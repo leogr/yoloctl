@@ -237,7 +237,7 @@ func installAndInitializeDisk(ctx context.Context, boot *spaceconfig.Bootstrap, 
 
 // Only the explicit image-update transaction may deploy a selected checkpoint.
 func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, update bool, initialize *controller.StoreBundle, errw io.Writer) error {
-	if err := vmhost.ValidateInstancePaths(boot.VM.Backend, boot.Name); err != nil {
+	if err := validateInstancePaths(boot.VM.Backend, boot.Name); err != nil {
 		return asUserError(err)
 	}
 	if boot.VM.Backend != "firecracker" {

@@ -59,7 +59,7 @@ func prepareRetainedUpgradeVM(cmd *cobra.Command, offered *spaceconfig.Bootstrap
 	if err := validateUpgradeVMSelection(offered, boot); err != nil {
 		return nil, false, err
 	}
-	if err := vmhost.ValidateInstancePaths(boot.VM.Backend, boot.Name); err != nil {
+	if err := validateInstancePaths(boot.VM.Backend, boot.Name); err != nil {
 		return nil, false, asUserError(err)
 	}
 	inst, found, err := controllerSpaceLookup(ctx, boot.Name)

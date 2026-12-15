@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/spaceconfig"
+	vmhost "github.com/leogr/yoloctl/internal/vm"
 )
 
 func imageUpdateFixture(t *testing.T) *spaceconfig.Bootstrap {
@@ -20,7 +21,27 @@ func imageUpdateFixture(t *testing.T) *spaceconfig.Bootstrap {
 	if err := b.Save(); err != nil {
 		t.Fatal(err)
 	}
+	modelUnbuiltFirecracker(t)
 	return b
+}
+
+// modelUnbuiltFirecracker lets a test model a Firecracker space on a build
+// without that backend (darwin, Linux arm64), where the boot preflight
+// refuses one as product behaviour. A build with the backend keeps its real
+// preflight; other backends keep theirs everywhere.
+func modelUnbuiltFirecracker(t *testing.T) {
+	t.Helper()
+	if _, err := vmhost.Driver("firecracker"); err == nil {
+		return
+	}
+	old := validateInstancePaths
+	t.Cleanup(func() { validateInstancePaths = old })
+	validateInstancePaths = func(kind, space string) error {
+		if kind == "firecracker" {
+			return nil
+		}
+		return old(kind, space)
+	}
 }
 
 func TestVMImageUpdateFailureRecovery(t *testing.T) {
