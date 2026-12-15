@@ -312,7 +312,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(disk, codexRequirementsOwnerPath(statePath))); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("explicit read-only mount retained the former file ownership: %v", err)
 		}
-		labels := map[string]string{LabelTeamText: "a38ce884842e"}
+		labels := map[string]string{LabelTeamText: "c2a24db43ec1"}
 		if !codexRequirementsOwnershipChanged(coder, labels, implicit.Env) ||
 			codexRequirementsOwnershipChanged(coder, labels, explicit.Env) ||
 			codexRequirementsOwnershipChanged(coder, nil, implicit.Env) ||
@@ -379,8 +379,8 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		if err := cfg.Save(); err != nil {
 			t.Fatal(err)
 		}
-		const dev = "team-text v1 (a38ce884842e)\n\n## Your role: dev\nRead `team.md`.\n"
-		const manager = "team-text v1 (a38ce884842e)\n\n## Your role: manager\nUse the manager’s role.\n"
+		const dev = "team-text v1 (c2a24db43ec1)\n\n## Your role: dev\nRead `team.md`.\n"
+		const manager = "team-text v1 (c2a24db43ec1)\n\n## Your role: manager\nUse the manager’s role.\n"
 		team := dev
 		read := readInstalledCodexTeamText
 		require := requireCodexTeamInstallation
@@ -418,7 +418,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		details := &container.Details{
 			ID: "team-container", Name: cfg.Name, ImageID: first, Env: slices.Clone(opts.Env), MountsObserved: true,
 			Labels: map[string]string{
-				LabelTeamText: "a38ce884842e", LabelSpace: cfg.Space, LabelAgentbox: cfg.Name, LabelAgent: cfg.Agent,
+				LabelTeamText: "c2a24db43ec1", LabelSpace: cfg.Space, LabelAgentbox: cfg.Name, LabelAgent: cfg.Agent,
 			},
 		}
 		for _, mount := range opts.Mounts {
@@ -679,14 +679,14 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		}
 		read := readInstalledCodexTeamText
 		readInstalledCodexTeamText = func(*Config) (string, error) {
-			return "team-text v1 (a38ce884842e)\n\nRead the team note.\n", nil
+			return "team-text v1 (c2a24db43ec1)\n\nRead the team note.\n", nil
 		}
 		t.Cleanup(func() { readInstalledCodexTeamText = read })
 		opts := allocate(cfg, first)
 		details := &container.Details{
 			ID: "retained-container", Name: cfg.Name, ImageID: first, Env: opts.Env, MountsObserved: true,
 			Labels: map[string]string{
-				LabelTeamText: "a38ce884842e", LabelSpace: cfg.Space, LabelAgentbox: cfg.Name, LabelAgent: cfg.Agent,
+				LabelTeamText: "c2a24db43ec1", LabelSpace: cfg.Space, LabelAgentbox: cfg.Name, LabelAgent: cfg.Agent,
 			},
 		}
 		for _, mount := range opts.Mounts {
@@ -828,7 +828,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 
 func TestComposeCodexRequirementsRoundTrip(t *testing.T) {
 	base := []byte("# image bytes\nadditional_developer_instructions = 'Image instruction'\n[models.new_thread]\nservice_tier = 'fast'\n[network]\nenabled = true\n")
-	team := "team-text v1 (a38ce884842e)\n\n# Working inside yoloctl\nUse `team.md` before saying \"done\".\n"
+	team := "team-text v1 (c2a24db43ec1)\n\n# Working inside yoloctl\nUse `team.md` before saying \"done\".\n"
 	for _, trial := range []struct {
 		model, effort string
 	}{

@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	testTeamCurrent = "a38ce884842e"
+	testTeamCurrent = "c2a24db43ec1"
 	testTeamOld     = "3451531ac8fe"
 )
 
@@ -247,7 +247,7 @@ func TestTeamTextJSONShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := string(data), `{"installed":"3451531ac8fe","current":"a38ce884842e","status":"damaged","reason":"r"}`; got != want {
+	if got, want := string(data), `{"installed":"3451531ac8fe","current":"c2a24db43ec1","status":"damaged","reason":"r"}`; got != want {
 		t.Fatalf("team_text = %s, want %s", got, want)
 	}
 	data, _ = json.Marshal(TeamText{Status: TeamTextInapplicable})

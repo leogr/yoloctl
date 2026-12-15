@@ -20,7 +20,7 @@ import (
 )
 
 func TestTeamTextApprovedInputs(t *testing.T) {
-	if got := TeamTextVersion(); got != "a38ce884842e" {
+	if got := TeamTextVersion(); got != "c2a24db43ec1" {
 		t.Fatalf("approved input version = %q", got)
 	}
 	for _, tc := range []struct {
@@ -45,7 +45,7 @@ func TestTeamTextApprovedInputs(t *testing.T) {
 				}
 				body := string(raw)
 				for _, required := range []string{
-					"team-text v1 (a38ce884842e)\n",
+					"team-text v1 (c2a24db43ec1)\n",
 					"- The team process (roles, stages, tickets, review, merge, board) is described in the pages below. It changes only when the person says so.\n",
 					"`/usr/local/share/yoloctl/skills/yolo-team/references/team.md`",
 				} {

@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	teamTextCurrentTest = "a38ce884842e"
+	teamTextCurrentTest = "c2a24db43ec1"
 	teamTextOldTest     = "3451531ac8fe"
 )
 
@@ -91,10 +91,10 @@ func TestBoxListJSONTeamTextSurvivesAllSpacesAggregation(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{
-		"current":  `{"current":"a38ce884842e","installed":"a38ce884842e","status":"current"}`,
-		"old":      `{"current":"a38ce884842e","installed":"3451531ac8fe","status":"outdated"}`,
-		"retained": `{"current":"a38ce884842e","status":"legacy"}`,
-		"quiet":    `{"current":"a38ce884842e","installed":"a38ce884842e","status":"disabled"}`,
+		"current":  `{"current":"c2a24db43ec1","installed":"c2a24db43ec1","status":"current"}`,
+		"old":      `{"current":"c2a24db43ec1","installed":"3451531ac8fe","status":"outdated"}`,
+		"retained": `{"current":"c2a24db43ec1","status":"legacy"}`,
+		"quiet":    `{"current":"c2a24db43ec1","installed":"c2a24db43ec1","status":"disabled"}`,
 		"shell":    `{"status":"inapplicable"}`,
 	}
 	for _, row := range rows {
@@ -120,7 +120,7 @@ func TestBoxShowTeamTextLineAndExplanation(t *testing.T) {
 	if err := writeAgentboxShow(&buf, d, "dev", landlockState{}, agentStateMount{}, agentboxShowMetadata{}, sessionStatus{State: "running"}, &resolved); err != nil {
 		t.Fatal(err)
 	}
-	want := "Team text: a38ce884842e damaged\n           " + damagedTeamText().Reason + "\n"
+	want := "Team text: c2a24db43ec1 damaged\n           " + damagedTeamText().Reason + "\n"
 	if !strings.Contains(buf.String(), want) {
 		t.Fatalf("full show lacks %q:\n%s", want, buf.String())
 	}
@@ -224,22 +224,22 @@ func TestBoxShowObservesPrivateCopyWithOrWithoutVersion(t *testing.T) {
 	}{
 		{name: "unstamped private bind", listed: legacy, damage: damage, codex: codex,
 			line: "damaged", reason: damage.Error(),
-			json: `{"current":"a38ce884842e","reason":"` + damage.Error() + `","status":"damaged"}`},
+			json: `{"current":"c2a24db43ec1","reason":"` + damage.Error() + `","status":"damaged"}`},
 		{name: "unstamped private bind opted out", listed: optedOut, optOut: true, damage: damage,
 			line: "damaged", reason: damage.Error(),
-			json: `{"current":"a38ce884842e","reason":"` + damage.Error() + `","status":"damaged"}`},
+			json: `{"current":"c2a24db43ec1","reason":"` + damage.Error() + `","status":"damaged"}`},
 		{name: "malformed stamp", listed: malformed, label: "bad-stamp", damage: damage, codex: codex,
 			line: "damaged", reason: damage.Error(),
-			json: `{"current":"a38ce884842e","reason":"` + damage.Error() + `","status":"damaged"}`},
+			json: `{"current":"c2a24db43ec1","reason":"` + damage.Error() + `","status":"damaged"}`},
 		{name: "shared pre-v1 bind", listed: legacy, codex: codex,
 			line: "legacy outdated",
-			json: `{"current":"a38ce884842e","status":"legacy"}`},
+			json: `{"current":"c2a24db43ec1","status":"legacy"}`},
 		{name: "shared pre-v1 bind opted out", listed: optedOut, optOut: true,
 			line: "disabled",
-			json: `{"current":"a38ce884842e","status":"disabled"}`},
+			json: `{"current":"c2a24db43ec1","status":"disabled"}`},
 		{name: "installed version with projection problem", listed: current, label: teamTextCurrentTest, codex: codex, codexCalls: 1,
 			line: teamTextCurrentTest + " unavailable", reason: codex.Error(),
-			json: `{"current":"a38ce884842e","installed":"a38ce884842e","reason":"` + codex.Error() + `","status":"unavailable"}`},
+			json: `{"current":"c2a24db43ec1","installed":"c2a24db43ec1","reason":"` + codex.Error() + `","status":"unavailable"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := stubTeamTextObservers(t, tc.damage, tc.codex)

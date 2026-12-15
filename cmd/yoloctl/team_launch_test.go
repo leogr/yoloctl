@@ -42,7 +42,7 @@ func TestTeamCodexSelectionPrecedesRefresh(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "codex", NoDefaultPrompt: tc.optOut}
 			details := &container.Details{Name: cfg.Name, Running: true, MountsObserved: true}
-			selected := agentbox.TeamLaunch{Version: "a38ce884842e"}
+			selected := agentbox.TeamLaunch{Version: "c2a24db43ec1"}
 			if !tc.optOut {
 				selected.File = boxskills.PromptFile(cfg.Name)
 			}
@@ -101,7 +101,7 @@ func TestTeamLaunchPublicationReachesNewHolder(t *testing.T) {
 				ensureVMBinaryFn, prepareSessionPromptFn, sessionStartModeFn, startHolderUnitFn = oldBinary, oldPrompt, oldMode, oldStart
 			})
 			ensureVMBinaryFn = func(context.Context, *container.Client) error { return nil }
-			selected := agentbox.TeamLaunch{Version: "a38ce884842e", File: boxskills.PromptFile(cfg.Name)}
+			selected := agentbox.TeamLaunch{Version: "c2a24db43ec1", File: boxskills.PromptFile(cfg.Name)}
 			prepared := 0
 			prepareSessionPromptFn = func(context.Context, *container.Client, *agentbox.Config) (agentbox.TeamLaunch, error) {
 				prepared++
@@ -154,7 +154,7 @@ func TestTeamClaudeResumePreservesCarriedModel(t *testing.T) {
 	if err != nil || kind != agentsession.KindResume {
 		t.Fatalf("launch plan = %q, %v", kind, err)
 	}
-	tracked.team = agentbox.TeamLaunch{Version: "a38ce884842e", File: boxskills.PromptFile(cfg.Name)}
+	tracked.team = agentbox.TeamLaunch{Version: "c2a24db43ec1", File: boxskills.PromptFile(cfg.Name)}
 	if err := tracked.launch(t.Context(), container.New(cfg.Space), cfg, kind, f.start(cfg.Name)); err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestTeamLaunchAgentRoutes(t *testing.T) {
 	for _, name := range []string{"codex", "pi", "agy", "opencode"} {
 		t.Run(name, func(t *testing.T) {
 			cfg := &agentbox.Config{Name: "coder", Agent: name, Role: "dev"}
-			team := agentbox.TeamLaunch{Version: "a38ce884842e", File: boxskills.PromptFile(cfg.Name)}
+			team := agentbox.TeamLaunch{Version: "c2a24db43ec1", File: boxskills.PromptFile(cfg.Name)}
 			argv, _, err := resolveSessionArgvWithPiBinding(t.Context(), cfg, "", team)
 			if err != nil {
 				t.Fatal(err)
@@ -224,7 +224,7 @@ func TestTeamOpenCodeMergesReminderWithOtherPlugins(t *testing.T) {
 	const config = "OPENCODE_CONFIG_CONTENT"
 	profile.RequiredEnv[config] = `{"share":"disabled","plugin":[["file:///owner.mjs",{"mode":"keep"}]]}`
 	team := agentbox.TeamLaunch{
-		Version: "a38ce884842e", File: boxskills.PromptFile(cfg.Name),
+		Version: "c2a24db43ec1", File: boxskills.PromptFile(cfg.Name),
 		Selector: boxskills.PromptDir(cfg.Name) + "/facts.json",
 	}
 	teamPlugin := "file://" + boxskills.PromptDir(cfg.Name) + "/opencode.mjs"
@@ -285,9 +285,9 @@ func TestTeamSelectorReplacesOrClearsInheritedValues(t *testing.T) {
 		version                    string
 	}{
 		{name: "legacy", want: stable + "\nunset\n"},
-		{name: "v1 worker", version: "a38ce884842e", file: stable, want: "unset\nunset\n"},
-		{name: "v1 coordinator", version: "a38ce884842e", file: stable, selector: selector, want: "unset\n" + selector + "\n"},
-		{name: "v1 opted out", version: "a38ce884842e", want: "unset\nunset\n"},
+		{name: "v1 worker", version: "c2a24db43ec1", file: stable, want: "unset\nunset\n"},
+		{name: "v1 coordinator", version: "c2a24db43ec1", file: stable, selector: selector, want: "unset\n" + selector + "\n"},
+		{name: "v1 opted out", version: "c2a24db43ec1", want: "unset\nunset\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			team := agentbox.TeamLaunch{Version: tc.version, File: tc.file, Selector: tc.selector}
