@@ -84,6 +84,7 @@ type nativeCreateActions struct {
 	create   func(context.Context) (string, error)
 	inspect  func(context.Context) (string, error)
 	prepare  func(context.Context) error
+	stopped  func(context.Context) error
 	start    func(context.Context) error
 	activate func(context.Context) error
 	ready    func(context.Context) error
@@ -93,7 +94,7 @@ type nativeCreateActions struct {
 
 func (a nativeCreateActions) complete() bool {
 	return a.preflight != nil && a.sweep != nil && a.reserve != nil && a.create != nil && a.inspect != nil && a.prepare != nil &&
-		a.start != nil && a.activate != nil && a.ready != nil && a.forwards != nil && a.cleanup != nil
+		(a.stopped != nil || a.start != nil && a.activate != nil && a.ready != nil && a.forwards != nil) && a.cleanup != nil
 }
 
 // completeNativeContainerCreation is the startup-only transaction boundary.
@@ -140,12 +141,13 @@ func completeNativeContainerCreation(ctx context.Context, actions nativeCreateAc
 		// a claim that the original startup succeeded or was replayed.
 		return cause
 	}
-	stages := []struct {
+	type stage struct {
 		name      string
 		run       func(context.Context) error
 		ack       *bool
 		uncertain bool
-	}{
+	}
+	stages := []stage{
 		{"reserve", actions.reserve, &progress.Reserved, true},
 		{"create", func(ctx context.Context) error {
 			id, err := actions.create(ctx)
@@ -174,10 +176,16 @@ func completeNativeContainerCreation(ctx context.Context, actions nativeCreateAc
 			return nil
 		}, nil, false},
 		{"prepare", actions.prepare, &progress.Prepared, false},
-		{"start", actions.start, &progress.Started, true},
-		{"activate", actions.activate, &progress.Activated, false},
-		{"ready", actions.ready, &progress.Ready, false},
-		{"forwards", actions.forwards, nil, false},
+	}
+	if actions.stopped != nil {
+		stages = append(stages, stage{"finish preparation", actions.stopped, nil, false})
+	} else {
+		stages = append(stages,
+			stage{"start", actions.start, &progress.Started, true},
+			stage{"activate", actions.activate, &progress.Activated, false},
+			stage{"ready", actions.ready, &progress.Ready, false},
+			stage{"forwards", actions.forwards, nil, false},
+		)
 	}
 	for _, stage := range stages {
 		progress.Phase = stage.name

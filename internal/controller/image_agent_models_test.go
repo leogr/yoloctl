@@ -14,6 +14,11 @@ import (
 	"github.com/leogr/yoloctl/internal/safepath"
 )
 
+func registeredImageModels(ctx context.Context, records *modelcatalog.ImageSelections, image, platform string, refresh bool, capture func() (modelcatalog.ImageModels, error)) *modelcatalog.PreparedModels {
+	models, _ := captureRegisteredImageModels(ctx, records, image, platform, refresh, false, capture)
+	return models
+}
+
 func TestPreparedImageModelsKeepExactRegistrationAcrossTagMovement(t *testing.T) {
 	ctx := t.Context()
 	cache := modelcatalog.Registry{Root: t.TempDir()}
@@ -137,6 +142,33 @@ func TestPreparedImageModelsReuseConfirmedAbsence(t *testing.T) {
 				t.Fatalf("explicit rebuild did not refresh the empty selection: %+v, captures=%d", got, captures)
 			}
 		})
+	}
+}
+
+func TestPreparedImageModelsCapturesIncompleteCodexInputsOnThePin(t *testing.T) {
+	ctx := t.Context()
+	registry := modelcatalog.Registry{Root: t.TempDir()}
+	image := "sha256:" + strings.Repeat("a", 64)
+	const platform = "linux/amd64"
+	const version = "1.2.3"
+	if err := registry.Save(image, platform, modelcatalog.ImageModels{CodexVersion: version}); err != nil {
+		t.Fatal(err)
+	}
+	selections := registry.RestoreSelections(ctx)
+	captures := 0
+	capture := func() (modelcatalog.ImageModels, error) {
+		captures++
+		requirements := "# retained base requirements\n"
+		return modelcatalog.ImageModels{CodexVersion: version, CodexSystemRequirements: &requirements}, nil
+	}
+	for range 2 {
+		models, err := captureRegisteredImageModels(ctx, selections, image, platform, false, true, capture)
+		if err != nil || models == nil || !models.CodexRequirements || models.CodexInputs == nil {
+			t.Fatalf("pinned requirements unavailable: %+v, %v", models, err)
+		}
+	}
+	if captures != 1 {
+		t.Fatalf("pinned image inspected %d times", captures)
 	}
 }
 

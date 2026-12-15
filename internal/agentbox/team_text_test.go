@@ -431,8 +431,8 @@ func TestTeamTextMountDriftUsesLayoutAndIgnoresVersionChanges(t *testing.T) {
 	for _, m := range boxSkillMounts(c, false) {
 		a.SkillMounts = append(a.SkillMounts, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
 	}
-	if skillMountsChanged(c, a) {
-		t.Fatal("retained shared mount requires no recreation on upgrade")
+	if !skillMountsChanged(c, a) || !installedTeamPromptChanged(c, a) {
+		t.Fatal("the shared mount did not require a replacement")
 	}
 	a.Labels[LabelTeamText] = "123456789abc"
 	a.SkillMounts[1].Source = boxskills.TeamPromptSource(boxskills.Root, c.Name)

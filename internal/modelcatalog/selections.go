@@ -76,6 +76,12 @@ func (s *ImageSelections) Lookup(image, platform string) (*PreparedModels, bool)
 	return &snapshot, true
 }
 
+// LookupRegistration checks the retained record when its in-memory selection
+// lacks inputs required by the pinned image.
+func (s *ImageSelections) LookupRegistration(image, platform string) (*ImageModels, error) {
+	return s.registry.Lookup(image, platform)
+}
+
 func (s *ImageSelections) Register(image, platform string, models ImageModels) error {
 	if err := s.registry.Save(image, platform, models); err != nil {
 		return err

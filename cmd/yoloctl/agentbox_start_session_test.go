@@ -410,6 +410,11 @@ func TestRecreateOfferLeavesSessionToItsRequest(t *testing.T) {
 	if flagTrue(req.Flags, sessionFollowsFlag) || !flagTrue(req.Flags, reportAgentStartupFlag) {
 		t.Fatalf("space upgrade's recreate lost its startup report: %+v", req.Flags)
 	}
+	box = upgradeTestBox("coder", boxstate.RuntimeStopped, boxstate.SessionBuildOther)
+	req, err = upgradeRecreateRequest("staging", spaceUpgradeRow{box: box, kind: agentSession, drift: upgradeTestDrift(t, box, boxstate.DriftNeedsRecreate)})
+	if err != nil || flagTrue(req.Flags, reportAgentStartupFlag) {
+		t.Fatalf("stopped upgrade recreate requested a startup report: %+v, %v", req.Flags, err)
+	}
 }
 
 func TestDetachedLifecycleStartsAndReusesHolder(t *testing.T) {

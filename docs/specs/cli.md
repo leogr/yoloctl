@@ -133,10 +133,12 @@ chat before replacement. Chat migration has its own consent. A No or EOF
 there defers VM replacement, leaves the old VM running and exits successfully.
 Each replacement requires terminal consent. For multiple replacements the first
 recreation prompt offers `all` for the displayed list. A yes approves the
-named box. Explicit declines are reported
-with follow-up commands and keep a successful exit when everything else
-completes. Stopped boxes stay stopped. Unresolved actions and failures return
-nonzero. Completion accepts running or stopped configured spaces. [36](#source-36)
+named box. A verified build mismatch can offer replacement for a stopped
+box, which stays stopped after replacement. A stopped box with only saved
+edits keeps its follow-up command. Declining a replacement leaves that box
+alone. Explicit declines keep a successful exit when everything else
+completes. Unresolved actions and failures return nonzero. Completion accepts
+running or stopped configured spaces. [36](#source-36)
 
 [FACT] Host-only `space set SPACE --memory auto|SIZE --cpus N` and
 `space edit SPACE` change VM RAM/CPU settings only while the VM is verified

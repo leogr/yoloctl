@@ -1027,7 +1027,7 @@ func settleManagedReconcile(ctx context.Context, lock *agentsession.BoxLock, tra
 		return fmt.Errorf("container of box %s was replaced, but recording that for its conversation failed: %w", cfg.Name, err)
 	}
 	started := result.ContainerCreated || result.ContainerRecreated || result.ContainerRestarted
-	if started && !agentbox.ChatRecreateAllowed(ctx) {
+	if started && !agentbox.StoppedCreation(ctx) && !agentbox.ChatRecreateAllowed(ctx) {
 		connectStartedChatParticipantFn(ctx, cfg, notice)
 	}
 	return nil

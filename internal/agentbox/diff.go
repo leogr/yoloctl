@@ -76,6 +76,7 @@ type ActualState struct {
 	// replaced inside those mounts and has no container identity cost.
 	SkillMountsKnown     bool
 	SkillMounts          []Mount
+	LegacyDirectSkills   bool
 	BrowserMountKnown    bool // the companion has a current set for upgrade advice
 	BrowserMountCurrent  bool
 	BrowserMountVerified bool
@@ -152,6 +153,8 @@ type DiffPlan struct {
 	// SkillMountsChanged requires explicit replacement even when the plan
 	// displays another reason first, such as a change to the image recipe.
 	SkillMountsChanged bool
+	// AllocationRecreateReason records installed layout or recipe drift independently of the primary reason.
+	AllocationRecreateReason string
 
 	NeedsCreate   bool
 	NeedsRecreate bool
@@ -232,8 +235,10 @@ func diff(c *Config, actual ActualState, desiredImage string, desiredPolicy []by
 
 	secretInjectionChanged := !starting && c.secretInjectionChanged(actual.Labels)
 	skillsChanged := skillMountsChanged(c, actual)
+	imageChange := imageRecreateReason(actual, desiredImage)
+	allocationChange := allocationRecreateReason(c, actual, imageChange)
 	reason := recreateReason(c, actual, desiredImage)
-	if reason == "" && skillsChanged {
+	if reason == "" && (skillsChanged || !starting && actual.LegacyDirectSkills) {
 		reason = skillMountRecreateReason
 	}
 	if reason == "" && secretInjectionChanged {
@@ -244,13 +249,14 @@ func diff(c *Config, actual ActualState, desiredImage string, desiredPolicy []by
 	}
 	if reason != "" {
 		return DiffPlan{
-			SecretInjectionChanged: secretInjectionChanged,
-			SkillMountsChanged:     skillsChanged,
-			NeedsRecreate:          true,
-			ImageRecreateReason:    imageRecreateReason(actual, desiredImage),
-			RecreateReason:         reason,
-			PortForwardsToAdd:      append([]Port(nil), c.Ports...),
-			PortForwardsToRemove:   append([]Port(nil), actual.PortForwards...),
+			SecretInjectionChanged:   secretInjectionChanged,
+			SkillMountsChanged:       skillsChanged,
+			NeedsRecreate:            true,
+			ImageRecreateReason:      imageChange,
+			AllocationRecreateReason: allocationChange,
+			RecreateReason:           reason,
+			PortForwardsToAdd:        append([]Port(nil), c.Ports...),
+			PortForwardsToRemove:     append([]Port(nil), actual.PortForwards...),
 		}
 	}
 
@@ -274,6 +280,21 @@ func diff(c *Config, actual ActualState, desiredImage string, desiredPolicy []by
 		PolicyNote:           note,
 		PortForwardsToAdd:    add,
 		PortForwardsToRemove: remove,
+	}
+}
+
+func allocationRecreateReason(c *Config, actual ActualState, imageChange string) string {
+	switch {
+	case actual.BrowserMountKnown && actual.BrowserMountVerified && !actual.BrowserMountCurrent:
+		return browserMountRecreateReason
+	case actual.LegacyDirectSkills || installedTeamPromptChanged(c, actual):
+		return skillMountRecreateReason
+	case codexRequirementsOwnershipChanged(c, actual.Labels, actual.Env):
+		return "Codex requirements ownership changed"
+	case actual.Labels[labelRuntimeImage] != "":
+		return imageChange
+	default:
+		return ""
 	}
 }
 

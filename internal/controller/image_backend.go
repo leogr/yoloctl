@@ -227,7 +227,11 @@ func validatePrivateExport(o bk.SolveOpt, p ImagePhase) error {
 func (b *NativeImageBackend) Build(ctx context.Context, r ImageRecipe, p ImagePhase) (PinnedImage, error) {
 	pin, err := b.build(ctx, r, p)
 	if err == nil && b.modelSelections != nil {
-		pin.Models = b.preparedImageModels(ctx, pin, r.Platform, r.Force)
+		var captureErr error
+		pin.Models, captureErr = b.preparedImageModels(ctx, pin, r.Platform, r.Force)
+		if captureErr != nil {
+			pin.ModelError = captureErr.Error()
+		}
 	}
 	return pin, err
 }

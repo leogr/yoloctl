@@ -111,6 +111,7 @@ const (
 	ReasonSessionLost        ReasonCode = "session_lost"
 	ReasonDriftNeedsCreate   ReasonCode = "drift_needs_create"
 	ReasonDriftNeedsRecreate ReasonCode = "drift_needs_recreate"
+	ReasonAllocationRecreate ReasonCode = "allocation_recreate"
 	ReasonDriftNeedsRestart  ReasonCode = "drift_needs_restart"
 	ReasonDriftLiveOnly      ReasonCode = "drift_live_only"
 	ReasonDriftError         ReasonCode = "drift_error"
@@ -619,6 +620,9 @@ func (r Resolver) resolveDrift(ctx context.Context, b *Box) {
 	}
 	plan := agentbox.Diff(b.Config, actual, desiredImage, policy)
 	b.DiffPlan = &plan
+	if plan.AllocationRecreateReason != "" {
+		b.Reasons = append(b.Reasons, Reason{Code: ReasonAllocationRecreate, Message: plan.AllocationRecreateReason})
+	}
 	switch {
 	case plan.NeedsCreate:
 		b.Drift = DriftNeedsCreate

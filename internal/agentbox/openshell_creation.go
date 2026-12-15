@@ -11,6 +11,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/openshell"
 	"github.com/leogr/yoloctl/internal/openshellrelease"
+	"github.com/leogr/yoloctl/internal/spaceenv"
 )
 
 type nativeCreationRelease struct {
@@ -60,11 +61,22 @@ func (a LiveApplier) PreflightRecreate(ctx context.Context, c *Config, policy []
 	if _, err := prepareBrowserMount(ctx, c); err != nil {
 		return err
 	}
+	ctx = agentboximage.WithImagePreview(ctx)
 	if c.Privileged || a.nativeCreation == nil {
-		return nil
+		if !spaceenv.Native() || !c.RequiresCodexRequirements() {
+			return nil
+		}
+		image, err := preparedImageForAllocation(ctx, c)
+		if err != nil {
+			return err
+		}
+		return PreviewCodexReplacement(c, image)
 	}
-	_, err := a.PreflightNativeCreate(ctx, c, policy)
-	return err
+	image, err := a.preflightNativeCreate(ctx, c, policy)
+	if err != nil {
+		return err
+	}
+	return PreviewCodexReplacement(c, image)
 }
 
 // PreflightNativeCreate is also used before ordinary common preparation
@@ -72,38 +84,51 @@ func (a LiveApplier) PreflightRecreate(ctx context.Context, c *Config, policy []
 // Production callers must bind the compiled release before selecting this
 // route. The returned image is the retained OCI target, never a mutable tag.
 func (a LiveApplier) PreflightNativeCreate(ctx context.Context, c *Config, policy []byte) (string, error) {
+	image, err := a.preflightNativeCreate(ctx, c, policy)
+	return image.Reference, err
+}
+
+func (a LiveApplier) preflightNativeCreate(ctx context.Context, c *Config, policy []byte) (agentboximage.RuntimeImage, error) {
 	if err := ValidateCacheDeclaration(c); err != nil {
-		return "", err
+		return agentboximage.RuntimeImage{}, err
 	}
 	if err := ValidateBrowserDeclaration(c); err != nil {
-		return "", err
+		return agentboximage.RuntimeImage{}, err
 	}
 	if c == nil || c.Privileged || a.nativeCreation == nil || a.Client == nil {
-		return "", errors.New("native creation qualification requires an ordinary box and selected release")
+		return agentboximage.RuntimeImage{}, errors.New("native creation qualification requires an ordinary box and selected release")
 	}
 	if err := ctx.Err(); err != nil {
-		return "", err
+		return agentboximage.RuntimeImage{}, err
 	}
 	if c.Workdir.MountSource() == "" {
-		return "", errors.New("native creation requires its actual workdir")
+		return agentboximage.RuntimeImage{}, errors.New("native creation requires its actual workdir")
 	}
 	if err := a.nativeCreationPrerequisite(ctx); err != nil {
-		return "", err
+		return agentboximage.RuntimeImage{}, err
 	}
+	image, err := preparedImageForAllocation(ctx, c)
+	if err != nil {
+		return agentboximage.RuntimeImage{}, err
+	}
+	if err := a.preflightQualifiedNativeCreation(ctx, c, image.Reference, policy); err != nil {
+		return agentboximage.RuntimeImage{}, err
+	}
+	return image, nil
+}
+
+func preparedImageForAllocation(ctx context.Context, c *Config) (agentboximage.RuntimeImage, error) {
 	candidates, err := RuntimeFeatures(c)
 	if err != nil {
-		return "", err
+		return agentboximage.RuntimeImage{}, err
 	}
 	plan, err := c.FeaturePlan()
 	if err != nil {
-		return "", err
+		return agentboximage.RuntimeImage{}, err
 	}
-	image, err := agentboximage.RequirePreparedImage(ctx, a.Client, c.Image, candidates, agentboximage.Options{FeaturePlan: plan})
+	image, err := agentboximage.RequirePreparedRuntimeImage(ctx, c.Image, candidates, agentboximage.Options{FeaturePlan: plan})
 	if err != nil {
-		return "", fmt.Errorf("ensure native runtime image for %s: %w", c.Name, err)
-	}
-	if err := a.preflightQualifiedNativeCreation(ctx, c, image, policy); err != nil {
-		return "", err
+		return agentboximage.RuntimeImage{}, fmt.Errorf("ensure runtime image for %s: %w", c.Name, err)
 	}
 	return image, nil
 }

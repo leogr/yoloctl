@@ -7,8 +7,9 @@ import (
 )
 
 type RuntimeImage struct {
-	Reference string
-	Models    *modelcatalog.PreparedModels
+	Reference  string
+	Models     *modelcatalog.PreparedModels
+	ModelError string
 }
 
 type preparedImageKey struct{}
@@ -29,4 +30,17 @@ func preparedImage(ctx context.Context, base string, candidates []string, opts O
 		return RuntimeImage{}, true, err
 	}
 	return f(ctx, p)
+}
+
+type imagePreviewKey struct{}
+
+// WithImagePreview permits consumption of the pinned selection without
+// publishing its desired image alias.
+func WithImagePreview(ctx context.Context) context.Context {
+	return context.WithValue(ctx, imagePreviewKey{}, true)
+}
+
+func IsImagePreview(ctx context.Context) bool {
+	preview, _ := ctx.Value(imagePreviewKey{}).(bool)
+	return preview
 }

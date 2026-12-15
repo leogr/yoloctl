@@ -397,12 +397,28 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 			return cleanup.step(reservation.RemoveAfterContainerRemoval)
 		},
 	}
+	keepStopped := StoppedCreation(ctx)
+	if keepStopped {
+		actions.stopped = func(check context.Context) error {
+			d, err := inspect(check)
+			if err != nil {
+				return err
+			}
+			if err := VerifyUnstartedCreation(d, id); err != nil {
+				return err
+			}
+			return openshell.VerifyPreparedNativeRecord(check, prepared)
+		}
+	}
 	if err := completeNativeContainerCreation(ctx, actions); err != nil {
 		var uncertain *NativeEffectsUncertain
 		if teamText && !discardTeamText && ctx.Err() == nil && !errors.As(err, &uncertain) {
 			a.retireFailedTeamTextCreation(ctx, c)
 		}
 		return err
+	}
+	if keepStopped {
+		return nil
 	}
 	if agentprofile.ModelAdapterFor(c.Agent) == agentprofile.ModelAgy {
 		modelcatalog.SeedAgyInstallation(ctx, modelcatalog.AgyInstall{

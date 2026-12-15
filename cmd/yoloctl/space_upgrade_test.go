@@ -35,6 +35,10 @@ func TestSpaceUpgradeCommandScopeAndCompletion(t *testing.T) {
 	if cmd == nil || cmd.ValidArgsFunction == nil {
 		t.Fatal("space upgrade or its positional completion is missing from the host command tree")
 	}
+	const help = "Selects this yoloctl build for the space and restarts eligible sessions from the previous build. Asks before replacing containers. Replacement discards files stored only in the container. Stopped boxes stay stopped. Answer yes for the named box. When several need replacement, the first question offers all for the listed boxes."
+	if opening, _, _ := strings.Cut(cmd.Long, "\n\n"); opening != help {
+		t.Fatalf("space upgrade opening help = %q", opening)
+	}
 	for _, args := range [][]string{nil, {"alpha"}} {
 		if err := cmd.Args(cmd, args); err != nil {
 			t.Fatalf("space upgrade %v: %v", args, err)
@@ -143,13 +147,13 @@ func TestSpaceUpgradeHelperUsesNamedConsent(t *testing.T) {
 	}{
 		{name: "default no", answer: "\n", runtime: boxstate.RuntimeRunning, reason: earlier, wantPrompt: true},
 		{name: "yes", answer: "y\n", runtime: boxstate.RuntimeRunning, reason: earlier, wantPrompt: true, wantRecreate: true},
-		{name: "stopped", answer: "y\n", runtime: boxstate.RuntimeStopped, reason: earlier},
+		{name: "stopped", answer: "y\n", runtime: boxstate.RuntimeStopped, reason: earlier, wantPrompt: true, wantRecreate: true},
 		{name: "omitted running yes", answer: "y\n", runtime: boxstate.RuntimeRunning, reason: agentbox.DefaultHelperChange, wantPrompt: true, wantRecreate: true},
 		{name: "omitted running no", answer: "\n", runtime: boxstate.RuntimeRunning, reason: agentbox.DefaultHelperChange, wantPrompt: true},
-		{name: "omitted stopped", runtime: boxstate.RuntimeStopped, reason: agentbox.DefaultHelperChange},
+		{name: "omitted stopped", answer: "n\n", runtime: boxstate.RuntimeStopped, reason: agentbox.DefaultHelperChange, wantPrompt: true},
 		{name: "choose Rust", answer: "y\n", runtime: boxstate.RuntimeRunning, reason: toRust, wantPrompt: true, wantRecreate: true},
 		{name: "decline Go", answer: "\n", runtime: boxstate.RuntimeRunning, reason: toGo, wantPrompt: true},
-		{name: "stopped Rust to Go", runtime: boxstate.RuntimeStopped, reason: toGo},
+		{name: "stopped Rust to Go", answer: "y\n", runtime: boxstate.RuntimeStopped, reason: toGo, wantPrompt: true, wantRecreate: true},
 		{name: "current helper", answer: "y\n", runtime: boxstate.RuntimeRunning},
 		{name: "unavailable", answer: "y\n", runtime: boxstate.RuntimeRunning, probeErr: errors.New("helper evidence unavailable")},
 	} {
@@ -191,7 +195,7 @@ func TestSpaceUpgradeHelperUsesNamedConsent(t *testing.T) {
 				},
 				room: upgradeNoRoom,
 				recreate: func(_ context.Context, row spaceUpgradeRow) error {
-					if row.box.Name != box.Name || recreated {
+					if row.box.Name != box.Name || recreated || row.drift.Upgrade.Running != (tt.runtime == boxstate.RuntimeRunning) || row.restore {
 						t.Fatalf("unexpected replacement of %q", row.box.Name)
 					}
 					recreated = true
@@ -200,7 +204,7 @@ func TestSpaceUpgradeHelperUsesNamedConsent(t *testing.T) {
 			})
 			reviewed := tt.reason != "" && strings.Contains(prompts.String(), "notice: host>yoloctl: "+tt.reason)
 			if (err != nil) != (tt.probeErr != nil) || recreated != tt.wantRecreate ||
-				strings.Contains(prompts.String(), "recreate box older? [y/N]") != tt.wantPrompt ||
+				strings.Contains(prompts.String(), "Recreate older to migrate it? Otherwise it might not work. [y/N]: ") != tt.wantPrompt ||
 				reviewed != tt.wantPrompt ||
 				tt.reason != "" && !strings.Contains(logs.String(), tt.reason) ||
 				strings.Contains(logs.String(), earlier) != (tt.reason == earlier) {
@@ -230,8 +234,8 @@ func TestSpaceUpgradeBoxActions(t *testing.T) {
 		{"policy", boxstate.RuntimeRunning, boxstate.SessionBuildCurrent, boxstate.DriftNeedsRestart, false, upgradeRestart, true},
 		{"ports", boxstate.RuntimeRunning, boxstate.SessionBuildCurrent, boxstate.DriftLiveOnly, false, upgradeManual, false},
 		{"stale-with-ports", boxstate.RuntimeRunning, boxstate.SessionBuildOther, boxstate.DriftLiveOnly, false, upgradeRestart, false},
-		{"legacy-with-stale-holder", boxstate.RuntimeRunning, boxstate.SessionBuildOther, boxstate.DriftNeedsRecreate, true, upgradeRestart, false},
-		{"stopped-legacy", boxstate.RuntimeStopped, "", boxstate.DriftInSync, true, upgradeKeep, false},
+		{"legacy-with-stale-holder", boxstate.RuntimeRunning, boxstate.SessionBuildOther, boxstate.DriftNeedsRecreate, true, upgradeRecreate, true},
+		{"stopped-legacy", boxstate.RuntimeStopped, "", boxstate.DriftInSync, true, upgradeRecreate, true},
 		{"unknown", boxstate.RuntimeRunning, boxstate.SessionBuildUnknown, boxstate.DriftInSync, false, upgradeManual, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -384,12 +388,12 @@ func TestSpaceUpgradeDecisionsThenEffects(t *testing.T) {
 func TestSpaceUpgradeGroupedRecreationConsent(t *testing.T) {
 	alpha := upgradeTestBox("alpha", boxstate.RuntimeRunning, boxstate.SessionBuildCurrent)
 	beta := upgradeTestBox("beta", boxstate.RuntimeRunning, boxstate.SessionBuildCurrent)
-	charlie := upgradeTestBox("charlie", boxstate.RuntimeRunning, boxstate.SessionBuildCurrent)
+	charlie := upgradeTestBox("charlie", boxstate.RuntimeStopped, "")
 	stopped := upgradeTestBox("stopped", boxstate.RuntimeStopped, "")
 	boxes := []boxstate.Box{alpha, beta, charlie, stopped}
-	const first = "recreate box alpha? [y/N/all]"
+	const first = "Recreate alpha to migrate it? Otherwise it might not work. [y/N/all]: "
 	const restart = "restart box beta? [y/N]"
-	const last = "recreate box charlie? [y/N]"
+	const last = "Recreate charlie to migrate it? Otherwise it might not work. [y/N]"
 	for _, tc := range []struct {
 		name, answers string
 		want          []string
@@ -403,7 +407,8 @@ func TestSpaceUpgradeGroupedRecreationConsent(t *testing.T) {
 		{"all at later recreate is unanswered", "n\nn\nall\n", nil, last, true},
 		{"invalid first answer", "maybe\ny\ny\n", []string{"beta", "charlie"}, last, true},
 		{"partial EOF", "all", nil, last, true},
-		{"changed target after all", "all\nn\n", []string{"alpha"}, restart, true},
+		{"changed declaration after all", "all\nn\n", []string{"alpha"}, restart, true},
+		{"changed run after all", "all\nn\n", []string{"alpha"}, restart, true},
 		{"lost reply after all", "all\nn\n", []string{"alpha"}, restart, true},
 		{"no terminal", "all\nn\n", nil, "", true},
 		{"failed review", "all\nn\n", nil, "", true},
@@ -452,8 +457,19 @@ func TestSpaceUpgradeGroupedRecreationConsent(t *testing.T) {
 							if box.Name == beta.Name {
 								d.Drift = boxstate.DriftNeedsRestart
 							}
-							if box.Name == charlie.Name && tc.name == "changed target after all" && reads > 1 {
-								d.Upgrade.ManifestHash = "changed"
+							if box.Name == alpha.Name || box.Name == charlie.Name {
+								d.Reasons = []boxstate.Reason{
+									{Code: boxstate.ReasonDriftNeedsRecreate, Message: "saved workdir changed"},
+									{Code: boxstate.ReasonAllocationRecreate},
+								}
+							}
+							if box.Name == charlie.Name && reads > 1 {
+								switch tc.name {
+								case "changed declaration after all":
+									d.Upgrade.ManifestHash = "changed"
+								case "changed run after all":
+									d.Upgrade.Run.StartedAt = "2026-12-15T13:00:00Z"
+								}
 							}
 							views = append(views, d)
 						}
@@ -466,6 +482,9 @@ func TestSpaceUpgradeGroupedRecreationConsent(t *testing.T) {
 				},
 				room: upgradeNoRoom,
 				recreate: func(_ context.Context, r spaceUpgradeRow) error {
+					if r.box.Name == charlie.Name && (r.drift.Upgrade.Running || r.restore) {
+						t.Fatalf("stopped replacement passed a running target: %+v", r)
+					}
 					record(r.box.Name)
 					if tc.name == "lost reply after all" {
 						return lost
@@ -506,7 +525,7 @@ func TestSpaceUpgradeGroupedRecreationConsent(t *testing.T) {
 			if !strings.Contains(logs.String(), "yoloctl box recreate stopped --space test --no-attach") {
 				t.Fatalf("missing stopped follow-up: %s", &logs)
 			}
-			if tc.name == "changed target after all" && (!strings.Contains(logs.String(), "charlie (box state or action changed since the plan): yoloctl space upgrade test") ||
+			if (tc.name == "changed declaration after all" || tc.name == "changed run after all") && (!strings.Contains(logs.String(), "charlie (box state or action changed since the plan): yoloctl space upgrade test") ||
 				strings.Contains(logs.String(), "box inspect charlie")) {
 				t.Fatalf("missing changed-target follow-up: %s", &logs)
 			}
@@ -562,6 +581,45 @@ func TestSpaceUpgradeGroupedConsentSkipsDeclarationChangedDuringPlanning(t *test
 	if !strings.Contains(logs.String(), "beta (box declaration changed during upgrade planning): yoloctl space upgrade test") ||
 		strings.Contains(logs.String(), "box inspect beta") {
 		t.Fatalf("missing rerun remedy: %s", &logs)
+	}
+}
+
+func TestSpaceUpgradeSkipsChatHandledBoxes(t *testing.T) {
+	moved := upgradeTestBox("moved", boxstate.RuntimeRunning, boxstate.SessionBuildOther)
+	reused := upgradeTestBox("reused", boxstate.RuntimeStopped, "")
+	other := upgradeTestBox("other", boxstate.RuntimeStopped, "")
+	var screen bytes.Buffer
+	var recreated []string
+	ops := spaceUpgradeOps{
+		chatHandled: map[string]string{moved.Name: moved.Config.ID, reused.Name: "retired-declaration"},
+		sessionRestartOffer: sessionRestartOffer{
+			interactive: true, in: strings.NewReader("y\n"), errw: &screen,
+			inventory: func(context.Context) ([]boxstate.Box, error) { return []boxstate.Box{moved, reused, other}, nil },
+			drift: func(_ context.Context, names []string) ([]boxDriftView, error) {
+				if !slices.Equal(names, []string{other.Name}) {
+					t.Fatalf("ordinary review read %v", names)
+				}
+				d := upgradeTestDrift(t, other, boxstate.DriftInSync)
+				d.LegacyRuntime = true
+				return []boxDriftView{d}, nil
+			},
+			restart: func(context.Context, string, string, bool) error {
+				t.Fatal("ordinary review restarted a box")
+				return nil
+			},
+		},
+		room: upgradeNoRoom,
+		recreate: func(_ context.Context, r spaceUpgradeRow) error {
+			recreated = append(recreated, r.box.Name)
+			return nil
+		},
+	}
+	if err := runSpaceUpgrade(t.Context(), "test", ops); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(recreated, []string{other.Name}) || strings.Contains(screen.String(), "/all]") ||
+		!strings.HasSuffix(screen.String(), "Recreate other to migrate it? Otherwise it might not work. [y/N]: ") {
+		t.Fatalf("recreated %v, review %q", recreated, &screen)
 	}
 }
 
@@ -714,7 +772,7 @@ func TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt(t *testing.T) {
 	d := upgradeTestDrift(t, b, boxstate.DriftNeedsRecreate)
 	const helperReason = "uses the OpenShell helper of an earlier yoloctl build"
 	d.Reasons = []boxstate.Reason{{Code: boxstate.ReasonHelperRecreate, Message: helperReason}}
-	r := spaceUpgradeRow{box: b, drift: d, action: upgradeRecreate, confirm: true}
+	r := spaceUpgradeRow{box: b, drift: d, action: upgradeRecreate, confirm: true, migration: true}
 	var screen bytes.Buffer
 	consent, err := confirmSpaceUpgrade(t.Context(), bufio.NewReader(strings.NewReader("y\n")), &screen, "test", r, nil)
 	if err != nil || consent != upgradeAccepted {
@@ -732,7 +790,7 @@ func TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt(t *testing.T) {
 			t.Errorf("prompt lacks %q: %s", want, out)
 		}
 	}
-	const prompt = "recreate box sandbox? [y/N]: "
+	const prompt = "Recreate sandbox to migrate it? Otherwise it might not work. [y/N]: "
 	if !strings.HasSuffix(out, prompt) {
 		t.Fatalf("wrong prompt: %s", out)
 	}
@@ -760,7 +818,7 @@ func TestSpaceUpgradeGroupedReviewShowsEffectsBeforeConsent(t *testing.T) {
 	leaveDrift := upgradeTestDrift(t, leave, boxstate.DriftNeedsRecreate)
 	leaveDrift.Upgrade.Mode = agentbox.RuntimeModePrivileged
 	rows := []spaceUpgradeRow{
-		{box: enter, drift: upgradeTestDrift(t, enter, boxstate.DriftNeedsRecreate), action: upgradeRecreate, reason: "uses the OpenShell helper of an earlier yoloctl build", restartIfDeclined: true},
+		{box: enter, drift: upgradeTestDrift(t, enter, boxstate.DriftNeedsRecreate), action: upgradeRecreate, reason: "uses the OpenShell helper of an earlier yoloctl build", migration: true},
 		{box: leave, drift: leaveDrift, action: upgradeRecreate, reason: "saved mode changed", kind: chatServerSession},
 	}
 	var screen bytes.Buffer
@@ -769,14 +827,14 @@ func TestSpaceUpgradeGroupedReviewShowsEffectsBeforeConsent(t *testing.T) {
 		t.Fatalf("all answer: %v, %v", consent, err)
 	}
 	out := screen.String()
-	const prompt = "recreate box enter-root? [y/N/all]: "
+	const prompt = "Recreate enter-root to migrate it? Otherwise it might not work. [y/N/all]: "
 	if !strings.HasSuffix(out, prompt) || strings.Count(out, recreationEffects) != 1 || strings.Count(out, "space-VM root") != 2 {
 		t.Fatalf("wrong grouped review: %s", out)
 	}
 	for _, want := range []string{
 		"enter-root — uses the OpenShell helper", "leave-root — saved mode changed",
 		"Current mode confined, saved mode privileged", "Current mode privileged, saved mode confined",
-		"Privileged launches: enter-root", "If you decline replacement", "Connected clients must reconnect and re-arm",
+		"Privileged launches: enter-root", "Connected clients must reconnect and re-arm",
 		"The box will try to start its agent session without attaching.",
 		"Box enter-root: its conversation is not known here",
 		chatServerRecreateNotice,
@@ -785,50 +843,53 @@ func TestSpaceUpgradeGroupedReviewShowsEffectsBeforeConsent(t *testing.T) {
 			t.Errorf("missing %q in grouped review: %s", want, out)
 		}
 	}
-	legacy := rows[0]
-	legacy.action, legacy.legacyStop = upgradeRestart, true
+	stopped := rows[0]
+	stopped.box.Runtime = boxstate.RuntimeStopped
+	stopped.drift = upgradeTestDrift(t, stopped.box, boxstate.DriftNeedsRecreate)
 	shell := rows[0]
 	shellConfig := *shell.box.Config
 	shellConfig.Agent = "none"
 	shell.box.Config = &shellConfig
-	for _, row := range []spaceUpgradeRow{legacy, shell} {
+	for _, row := range []spaceUpgradeRow{stopped, shell} {
 		if strings.Contains(strings.Join(spaceUpgradeSpecificEffects(row), "\n"), "try to start its agent session") {
 			t.Fatalf("unexpected agent launch effect: %+v", row)
 		}
 	}
 }
 
-func TestSpaceUpgradeDeclinedLauncherReplacementRestartsOnlyWhenEligible(t *testing.T) {
+func TestSpaceUpgradeDeclinedOrUnansweredMigrationHasNoEffects(t *testing.T) {
 	box := upgradeTestBox("older", boxstate.RuntimeRunning, boxstate.SessionBuildOther)
 	for _, tc := range []struct {
-		name, answer       string
-		interactive, drift bool
-		want               string
-		wantError          bool
+		name, answer        string
+		interactive, legacy bool
+		want                string
+		wantError           bool
 	}{
-		{"declined", "n\n", true, false, "restart", false},
-		{"nonterminal", "", false, false, "restart", true},
-		{"eof", "", true, false, "restart", true},
+		{"declined", "n\n", true, false, "", false},
+		{"blank", "\n", true, false, "", false},
+		{"nonterminal", "", false, false, "", true},
+		{"eof", "", true, false, "", true},
 		{"accepted", "y\n", true, false, "recreate", false},
-		{"declined-recreate-drift", "n\n", true, true, "", false},
+		{"declined-pre-native", "n\n", true, true, "", false},
+		{"accepted-pre-native", "y\n", true, true, "recreate", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			drift := upgradeTestDrift(t, box, boxstate.DriftInSync)
-			drift.Reasons = []boxstate.Reason{{Code: boxstate.ReasonLauncherRecreate, Message: "created before the session launcher"}}
-			if tc.drift {
-				drift.Drift = boxstate.DriftNeedsRecreate
+			if tc.legacy {
+				drift.LegacyRuntime = true
+			} else {
+				drift.Reasons = []boxstate.Reason{{Code: boxstate.ReasonLauncherRecreate, Message: agentbox.RecreateWarning(box.Name)}}
 			}
 			var calls []string
+			var logs bytes.Buffer
+			t.Cleanup(bindCLITestLogger(t, &logs))
 			ops := spaceUpgradeOps{
 				sessionRestartOffer: sessionRestartOffer{
 					interactive: tc.interactive, in: strings.NewReader(tc.answer), errw: io.Discard,
 					inventory: func(context.Context) ([]boxstate.Box, error) { return []boxstate.Box{box}, nil },
 					drift:     func(context.Context, []string) ([]boxDriftView, error) { return []boxDriftView{drift}, nil },
-					restart: func(_ context.Context, name, holder string, _ bool) error {
-						if name != box.Name || holder != box.Session.Holder {
-							t.Fatalf("fallback restart is not bound: %q, %q", name, holder)
-						}
-						calls = append(calls, "restart")
+					restart: func(context.Context, string, string, bool) error {
+						t.Fatal("migration reached the restart path")
 						return nil
 					},
 				},
@@ -841,6 +902,11 @@ func TestSpaceUpgradeDeclinedLauncherReplacementRestartsOnlyWhenEligible(t *test
 			err := runSpaceUpgrade(t.Context(), "test", ops)
 			if got := strings.Join(calls, ","); got != tc.want || (err != nil) != tc.wantError {
 				t.Fatalf("actions %v, error %v, want %s and error %v", calls, err, tc.want, tc.wantError)
+			}
+			if !tc.wantError && tc.want == "" {
+				if out := logs.String(); strings.Contains(out, "box recreate") || !strings.Contains(out, "1 box left as you chose") {
+					t.Fatalf("declined migration output: %s", out)
+				}
 			}
 		})
 	}
@@ -907,20 +973,17 @@ func TestSpaceUpgradeFailureKeepsOutstandingAndRecoveryHints(t *testing.T) {
 func TestSpaceUpgradeDefersKnownStoppedDrift(t *testing.T) {
 	const space = "test"
 	for _, tc := range []struct {
-		name   string
-		drift  boxstate.DriftState
-		legacy bool
-		verb   string
+		name  string
+		drift boxstate.DriftState
+		verb  string
 	}{
-		{"immutable", boxstate.DriftNeedsRecreate, false, "recreate"},
-		{"pre-native", boxstate.DriftInSync, true, "recreate"},
-		{"policy", boxstate.DriftNeedsRestart, false, "start"},
-		{"ports", boxstate.DriftLiveOnly, false, "start"},
+		{"immutable", boxstate.DriftNeedsRecreate, "recreate"},
+		{"policy", boxstate.DriftNeedsRestart, "start"},
+		{"ports", boxstate.DriftLiveOnly, "start"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			box := upgradeTestBox(tc.name, boxstate.RuntimeStopped, "")
 			drift := upgradeTestDrift(t, box, tc.drift)
-			drift.LegacyRuntime = tc.legacy
 			var prompts, logs bytes.Buffer
 			t.Cleanup(bindCLITestLogger(t, &logs))
 			ops := spaceUpgradeOps{

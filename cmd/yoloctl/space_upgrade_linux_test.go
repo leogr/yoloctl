@@ -18,7 +18,7 @@ import (
 	"github.com/leogr/yoloctl/internal/sandbox"
 )
 
-func TestSpaceUpgradeEnvRequiresRunningConsentAndDefersStopped(t *testing.T) {
+func TestSpaceUpgradeEnvRequiresConsentForRunningAndStopped(t *testing.T) {
 	oldResolver, oldProbe := resolveStaleSessionsFn, agentbox.PrivilegedMainSession
 	t.Cleanup(func() { resolveStaleSessionsFn, agentbox.PrivilegedMainSession = oldResolver, oldProbe })
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -47,7 +47,7 @@ esac
 		b.Config.Agent = "claude"
 		b.Config.Privileged = true
 		b.Drift = boxstate.DriftInSync
-		state := map[string]any{"Status": "exited", "Running": false}
+		state := map[string]any{"Status": "exited", "Running": false, "Pid": 0, "StartedAt": "2026-12-10T00:00:00Z"}
 		if b.Runtime == boxstate.RuntimeRunning {
 			state = map[string]any{"Status": "running", "Running": true, "Pid": 4242, "StartedAt": "2026-12-10T00:00:00Z"}
 		}
@@ -106,24 +106,44 @@ esac
 		},
 		room: upgradeNoRoom,
 		recreate: func(_ context.Context, row spaceUpgradeRow) error {
+			if row.drift.Upgrade.Running != (row.box.Name == running.Name) || row.restore && row.box.Name == stopped.Name {
+				t.Fatalf("wrong replacement intent: %+v", row)
+			}
 			recreated = append(recreated, row.box.Name)
 			return nil
 		},
 	}
-	for _, answer := range []string{"n\n", "y\n"} {
+	const first = "Recreate running to migrate it? Otherwise it might not work. [y/N/all]: "
+	const second = "Recreate stopped to migrate it? Otherwise it might not work. [y/N]: "
+	for _, tc := range []struct {
+		answer string
+		want   []string
+	}{
+		{"n\nn\n", nil},
+		{"y\nn\n", []string{"running"}},
+		{"n\ny\n", []string{"stopped"}},
+		{"all\n", []string{"running", "stopped"}},
+	} {
 		prompts.Reset()
 		logs.Reset()
-		ops.in = strings.NewReader(answer)
+		recreated = nil
+		ops.in = strings.NewReader(tc.answer)
 		if err := runSpaceUpgrade(t.Context(), "test", ops); err != nil {
-			t.Fatal(err)
+			t.Fatalf("upgrade: %v\nPrompts: %s\nLog: %s", err, &prompts, &logs)
 		}
-		if strings.Count(prompts.String(), "recreate box running? [y/N]") != 1 ||
-			strings.Contains(prompts.String(), "recreate box stopped?") ||
-			!strings.Contains(logs.String(), "yoloctl box recreate stopped --space test --no-attach") {
-			t.Fatalf("wrong prompts or stopped remedy: %q, %q", prompts.String(), logs.String())
+		if strings.Count(prompts.String(), first) != 1 ||
+			strings.Contains(prompts.String(), second) != (tc.answer != "all\n") ||
+			!strings.Contains(prompts.String(), "stopped —") {
+			t.Fatalf("wrong prompts: %q, logs %q", prompts.String(), logs.String())
 		}
-		if (answer == "n\n" && len(recreated) != 0) || (answer == "y\n" && !slices.Equal(recreated, []string{"running"})) {
-			t.Fatalf("answer %q recreated %v", answer, recreated)
+		if !slices.Equal(recreated, tc.want) {
+			t.Fatalf("answer %q recreated %v, want %v", tc.answer, recreated, tc.want)
+		}
+		if note := "Box " + stopped.Name + ":"; strings.Contains(logs.String(), note) || strings.Contains(prompts.String(), note) {
+			t.Fatalf("stopped allocation got conversation advice: %s\n%s", &prompts, &logs)
+		}
+		if note := "Box " + running.Name + ":"; strings.Count(logs.String(), note) != 1 || !strings.Contains(prompts.String(), note) {
+			t.Fatalf("running allocation should get conversation advice in its review: %s\n%s", &prompts, &logs)
 		}
 	}
 }

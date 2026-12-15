@@ -230,9 +230,7 @@ func TestFreshSessionOnADamagedCopy(t *testing.T) {
 	}
 }
 
-// A space upgrade row that would show or run a box recreate names the space
-// recreation, asks no consent and recreates nothing; a recreate that restarts
-// its stale session when declined still restarts it.
+// A damaged candidate shows the space remedy without asking for box consent.
 func TestSpaceUpgradeRowOnADamagedCopy(t *testing.T) {
 	sentence := testSetDamage("test").Error()
 	damage := boxstate.Reason{Code: boxstate.ReasonProgramSetDamaged, Message: sentence}
@@ -242,24 +240,29 @@ func TestSpaceUpgradeRowOnADamagedCopy(t *testing.T) {
 		build   boxstate.SessionBuild
 		drift   boxstate.DriftState
 		reason  boxstate.ReasonCode
-		action  spaceUpgradeAction
 	}{
-		{"stale-recreate", boxstate.RuntimeRunning, boxstate.SessionBuildOther, boxstate.DriftNeedsRecreate, boxstate.ReasonDriftNeedsRecreate, upgradeManual},
-		{"stopped-recreate", boxstate.RuntimeStopped, "", boxstate.DriftNeedsRecreate, boxstate.ReasonDriftNeedsRecreate, upgradeKeep},
-		{"stale-launcher", boxstate.RuntimeRunning, boxstate.SessionBuildOther, boxstate.DriftInSync, boxstate.ReasonLauncherRecreate, upgradeRestart},
+		{"running-settings", boxstate.RuntimeRunning, boxstate.SessionBuildOther, boxstate.DriftNeedsRecreate, boxstate.ReasonDriftNeedsRecreate},
+		{"stopped-launcher", boxstate.RuntimeStopped, "", boxstate.DriftInSync, boxstate.ReasonLauncherRecreate},
+		{"running-launcher", boxstate.RuntimeRunning, boxstate.SessionBuildOther, boxstate.DriftInSync, boxstate.ReasonLauncherRecreate},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := upgradeTestBox("box", tc.runtime, tc.build)
 			d := upgradeTestDrift(t, b, tc.drift)
-			d.Reasons = []boxstate.Reason{{Code: tc.reason, Message: "old"}}
+			d.Reasons = []boxstate.Reason{{Code: tc.reason, Message: agentbox.RecreateWarning(b.Name)}}
 			healthy := classifySpaceUpgradeBox("test", b, d, managedchat.Status{}, nil)
 			d.Reasons = append(d.Reasons, damage)
 			r := classifySpaceUpgradeBox("test", b, d, managedchat.Status{}, nil)
-			if r.action != tc.action || r.confirm || r.restartIfDeclined || r.damage != sentence || r.command != "yoloctl space recreate test" {
+			if r.action != upgradeManual || r.confirm || r.damage != sentence || r.command != "yoloctl space recreate test" {
 				t.Fatalf("damaged row = %+v", r)
 			}
 			if healthy.command != upgradeRecreateCommand("test", "box") || healthy.damage != "" {
 				t.Fatalf("healthy row = %+v", healthy)
+			}
+			var logs bytes.Buffer
+			t.Cleanup(bindCLITestLogger(t, &logs))
+			reportSpaceUpgradeRow(r)
+			if !strings.Contains(logs.String(), sentence) || strings.Contains(logs.String(), "box recreate") {
+				t.Fatalf("damaged row advice: %s", &logs)
 			}
 		})
 	}

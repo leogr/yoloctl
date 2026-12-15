@@ -76,7 +76,9 @@ func (a managedApplier) Create(ctx context.Context, c *agentbox.Config, policy [
 	if err := inner.Create(ctx, c, policy); err != nil {
 		return err
 	}
-	reportBoxStarted(ctx, c, a.inspector())
+	if !agentbox.StoppedCreation(ctx) {
+		reportBoxStarted(ctx, c, a.inspector())
+	}
 	return nil
 }
 
@@ -190,7 +192,9 @@ func (a managedApplier) Recreate(ctx context.Context, c *agentbox.Config, policy
 			return err
 		}
 	}
-	reportBoxReplacement(ctx, c, details, inspect)
+	if !agentbox.StoppedCreation(ctx) {
+		reportBoxReplacement(ctx, c, details, inspect)
+	}
 	return nil
 }
 

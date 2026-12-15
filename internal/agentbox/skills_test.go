@@ -24,7 +24,7 @@ func TestSkillMountsAndRecreate(t *testing.T) {
 		{name: "ordinary shell"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := &Config{Agent: tc.agent, NoTeamSkill: tc.optOut}
+			cfg := &Config{Name: "writer", Agent: tc.agent, NoTeamSkill: tc.optOut}
 			if tc.operator {
 				cfg.Capabilities = []string{operator.Capability}
 			}
@@ -59,6 +59,9 @@ func TestSkillMountsAndRecreate(t *testing.T) {
 				t.Fatalf("old box lacks recreate remedy: %+v", got)
 			}
 			for _, m := range opts.Mounts {
+				if m.Destination == boxskills.Prompt && cfg.HasAgent() && !tc.optOut {
+					m.Source = boxskills.TeamPromptSource(boxskills.Root, cfg.Name)
+				}
 				observation.SkillMounts = append(observation.SkillMounts, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
 			}
 			if got := Diff(cfg, observation, "", nil); got.HasChanges() {

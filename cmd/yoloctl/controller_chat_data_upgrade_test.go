@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -17,6 +18,43 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 )
+
+func TestChatDataUpgradeFailsPreviewBeforeMovingAnyProjection(t *testing.T) {
+	cfg := &agentbox.Config{Name: "writer"}
+	conflict := errors.New("retained requirements are occupied")
+	ctx := controller.WithEffectGate(t.Context(), func(context.Context, controller.EffectIntent) error { return nil })
+	err := applyChatDataUpgrade(ctx, nil, []*agentbox.Config{cfg}, controller.EffectIntent{}, func(observed *agentbox.Config) error {
+		if observed != cfg {
+			t.Fatalf("preview received another declaration: %+v", observed)
+		}
+		return conflict
+	}, func() error {
+		t.Fatal("a replacement preflight failure allowed mutation")
+		return nil
+	})
+	if !errors.Is(err, conflict) {
+		t.Fatalf("preview failure was lost: %v", err)
+	}
+}
+
+func TestChatDataUpgradeRefusedAdmissionDoesNotInstallPrograms(t *testing.T) {
+	refused := errors.New("replacement admission refused")
+	admissions := 0
+	ctx := controller.WithEffectGate(t.Context(), func(context.Context, controller.EffectIntent) error {
+		admissions++
+		return refused
+	})
+	err := applyChatDataUpgrade(ctx, nil, []*agentbox.Config{{Name: "writer"}}, controller.EffectIntent{}, func(*agentbox.Config) error {
+		t.Fatal("refused admission reached installer-capable qualification")
+		return nil
+	}, func() error {
+		t.Fatal("refused admission reached retirement or migration")
+		return nil
+	})
+	if !errors.Is(err, refused) || admissions != 1 {
+		t.Fatalf("admission = %d, error = %v", admissions, err)
+	}
+}
 
 func TestChatDataUpgradePreparesAllReplacementImagesBeforeEffects(t *testing.T) {
 	const env = "YOLOCTL_TEST_CHAT_DATA_UPGRADE_IMAGES"
@@ -90,7 +128,7 @@ func TestChatDataUpgradePreparesAllReplacementImagesBeforeEffects(t *testing.T) 
 				scope.write(boxResource(name))
 			}
 			effects := 0
-			var recreated []string
+			var qualified, recreated []string
 			ctx := controller.WithEffectGate(t.Context(), func(context.Context, controller.EffectIntent) error {
 				effects++
 				if f.state.applied || len(f.recipes) != len(replacements) || len(recreated) != 0 {
@@ -104,7 +142,16 @@ func TestChatDataUpgradePreparesAllReplacementImagesBeforeEffects(t *testing.T) 
 			err := runPreparedControllerWorker(ctx, work, f.state, func(ctx context.Context, _ controller.WorkerInput) error {
 				f.executing = true
 				defer func() { f.executing = false }()
-				return applyChatDataUpgrade(ctx, nil, replacements, scope.intent(""), func() error {
+				return applyChatDataUpgrade(ctx, nil, replacements, scope.intent(""), func(cfg *agentbox.Config) error {
+					if !f.state.applied || len(recreated) != 0 {
+						t.Fatalf("qualification escaped the admission and retirement boundary: %s", cfg.Name)
+					}
+					qualified = append(qualified, cfg.Name)
+					return nil
+				}, func() error {
+					if !slices.Equal(qualified, names) {
+						t.Fatalf("migration began before all replacements qualified: %v", qualified)
+					}
 					for _, cfg := range replacements {
 						candidates, err := agentbox.RuntimeFeatures(cfg)
 						if err != nil {

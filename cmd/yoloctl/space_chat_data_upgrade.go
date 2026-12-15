@@ -243,9 +243,9 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 		prior := previous[m.ID]
 		state := observed[m.ID]
 		resume := prior.Box == m.Name && prior.BoxID == m.BoxID && plan.verifiesRetirement(prior, state.UpgradeRetirement)
-		// A moved projection completes a stopped participant. A previously
-		// running participant may still be waiting for its replacement.
-		if state.BoxDataProjection && (!prior.Running || box.State.Runtime == boxstate.RuntimeRunning ||
+		// A moved projection with an exact retirement may still need the
+		// approved replacement, even when it must remain stopped.
+		if state.BoxDataProjection && ((!resume && !prior.Running) || box.State.Runtime == boxstate.RuntimeRunning ||
 			box.State.Runtime == boxstate.RuntimeStopped) {
 			continue
 		}
@@ -313,10 +313,10 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 	return plan, nil
 }
 
-func applySpaceChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) error {
+func applySpaceChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) (map[string]string, error) {
 	plan, err := prepareChatDataUpgrade(cmd, boot)
 	if err != nil || len(plan.Targets) == 0 {
-		return err
+		return nil, err
 	}
 	// Firecracker restores the writer during chat backend migration. Lima
 	// retains its box-backed room and must restore it before replacing any
@@ -326,23 +326,27 @@ func applySpaceChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) 
 		if err := ensureChatDataUpgradeRoom(cmd.Context(), boot, cmd.ErrOrStderr(), plan.Room); err != nil {
 			err = spaceUpgradeConnectionError(cmd.Context(), boot, err, false)
 			if haltSpaceUpgrade(err) || cmd.Context().Err() != nil {
-				return fmt.Errorf("restore the Lima chat room before restarting participants: %w", err)
+				return nil, fmt.Errorf("restore the Lima chat room before restarting participants: %w", err)
 			}
-			return fmt.Errorf("restore the Lima chat room before restarting participants; resolve the error and rerun yoloctl space upgrade %s: %w", boot.Name, err)
+			return nil, fmt.Errorf("restore the Lima chat room before restarting participants; resolve the error and rerun yoloctl space upgrade %s: %w", boot.Name, err)
 		}
 	}
 	if err := sendChatDataUpgrade(cmd.Context(), boot, chatDataUpgradeRequest{chatDataUpgradePlan: *plan}, cmd.OutOrStdout(), cmd.ErrOrStderr()); err != nil {
-		return spaceUpgradeConnectionError(cmd.Context(), boot, err, false)
+		return nil, spaceUpgradeConnectionError(cmd.Context(), boot, err, false)
 	}
 	dir, err := layout.SpaceBundleDir(boot.Name)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := removeChatDataUpgradeCheckpoint(dir); err != nil {
-		return err
+		return nil, err
 	}
 	cliNotice(logging.Host, "Chat data is on the native disk. Active membership and room history were kept.")
-	return nil
+	handled := make(map[string]string, len(plan.Targets))
+	for _, target := range plan.Targets {
+		handled[target.Box] = target.BoxID
+	}
+	return handled, nil
 }
 
 // This continuation runs under the host lifecycle lock, only after the

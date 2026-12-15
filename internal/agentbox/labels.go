@@ -63,6 +63,7 @@ const (
 	// LabelRuntimeRevision records the create-time workload contract, shared
 	// by confined and privileged boxes. Restart does not change it.
 	LabelRuntimeRevision = "yoloctl.runtime_revision"
+	labelRuntimeImage    = "yoloctl.runtime_image"
 	runtimeRevision      = "1"
 	// LabelLauncher records the privileged endpoint's protocol identity
 	// (boxendpoint.Launcher) at creation; a different value is drift.

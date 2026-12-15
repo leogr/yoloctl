@@ -185,16 +185,17 @@ A replacement
 drops container-only state, keeping the workdir, account state and separate
 cache. On a qualified Firecracker VM, an existing box-backed chat moves to the
 VM service before box planning and keeps its room and credentials. A retry of
-chat data migration keeps a participant's running intent only with proof that
+chat data migration keeps a participant's prior state only with proof that
 the upgrade retired the approved runtime. For an approved running agent,
 chat data migration requests its detached session after allocating the
-replacement and attempting the normal chat connection. Other chat
+replacement and attempting the normal chat connection. An accepted stopped
+replacement prepares its new container and leaves its task stopped. Other chat
 server boxes are handled last and the restored room must report ready. See
 [VM chat service](../digests/chat-service.md) for backup and recovery.
-Stopped boxes with known drift stay stopped and get a follow-up
-command. Declined changes are warnings and preserve success when no other work
-is unresolved or fails. Unavailable actions, unanswered prompts and other
-unresolved actions remain outstanding. [29](#source-29)
+Stopped boxes with only saved settings drift get a follow-up command.
+An explicit decline preserves success when all other actions complete. The
+successful completion summary counts declined migrations. Unavailable actions,
+unanswered prompts and other unresolved actions remain outstanding. [29](#source-29)
 
 [FACT] Export captures declarations, native account files and declared managed
 chat data after admission is drained and workloads are stopped. Import restores

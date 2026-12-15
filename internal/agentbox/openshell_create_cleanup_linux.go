@@ -10,26 +10,6 @@ import (
 	"github.com/leogr/yoloctl/internal/openshell"
 )
 
-func nativeInactiveCleanupObservation(d *container.Details) bool {
-	if d == nil || d.Running || d.PID != 0 || d.AmbiguousTaskStateObserved || !d.InactiveTaskFieldsObserved {
-		return false
-	}
-	switch d.Status {
-	case "created", "exited", "stopped":
-		return true
-	case "":
-		return d.EmptyTaskStateObserved
-	default:
-		return false
-	}
-}
-
-// An observation is not proof the task never ran. The fresh creator supplies
-// its separate Create ACK/no-Start-attempt history before using this predicate.
-func nativeUnstartedCleanupObservation(d *container.Details) bool {
-	return nativeInactiveCleanupObservation(d) && (d.Status == "created" || d.Status == "" && d.EmptyTaskStateObserved)
-}
-
 func validateNativeCleanupState(d *container.Details, id string, target openshell.ActivationTarget, started bool) error {
 	if d == nil || d.ID != id || target.ContainerID != "" && target.ContainerID != id {
 		return errors.New("cleanup container differs from create acknowledgement")
@@ -38,16 +18,7 @@ func validateNativeCleanupState(d *container.Details, id string, target openshel
 		return errors.New("cleanup refuses ambiguous inspected task state")
 	}
 	if !started {
-		if !nativeUnstartedCleanupObservation(d) {
-			return errors.New("unstarted creation unexpectedly ran or lacks explicit task observation")
-		}
-		if d.StartedAt != "" {
-			at, err := time.Parse(time.RFC3339Nano, d.StartedAt)
-			if err != nil || !at.IsZero() {
-				return errors.New("unstarted creation has prior launch history")
-			}
-		}
-		return nil
+		return VerifyUnstartedCreation(d, id)
 	}
 	if d.Running {
 		at, err := time.Parse(time.RFC3339Nano, d.StartedAt)

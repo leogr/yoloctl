@@ -41,8 +41,8 @@ documents and chat use this boundary; holder attachment does not build.
 Managed-base preparation precedes composed jobs without waiting for another slot.
 Unmanaged no-install runtime pulls stay locked. [3](#source-3)
 [4](#source-4) [5](#source-5) [14](#source-14) [15](#source-15) [16](#source-16) [17](#source-17)
-Chat data migration prepares all running replacements before admitting its
-first effect. In that batch the two re-preparation loops apply to each
+Chat data migration prepares all approved replacements, including containers
+that must stay stopped, before admitting its first effect. In that batch the two re-preparation loops apply to each
 target. [3](#source-3) [40](#source-40)
 
 [FACT] On a native box, the pre-effect checks of `box edit`, `box set` and
@@ -91,7 +91,12 @@ inspection also records when the image has neither agent label or has no
 usable metadata, so repeated retains reuse that result across restart. Failed or
 canceled reads leave the image eligible for another inspection. Explicit
 rebuild refreshes the selection. A successful recapture atomically replaces
-the shared table bytes. Absent metadata leaves the image usable.
+the shared table bytes. Before ending the original holder, replacement with the Codex default prompt
+previews its team inputs, retained file ownership and requirements composition
+against the pinned image. An incomplete saved selection can be recaptured from
+that same pin. Ownership, read or composition errors stop replacement before
+retirement. Preview does not publish an image alias or write the projection.
+[53](#source-53) [54](#source-54) [55](#source-55)
 [41](#source-41) [42](#source-42) [43](#source-43) [44](#source-44) [45](#source-45) [46](#source-46) [47](#source-47)
 
 [FACT] BuildKit connects after service startup and bounded readiness checks.
@@ -217,3 +222,7 @@ not retry. Lost application replies retain the normal fence contract.
 50. <a id="source-50"></a> [Public tag publication](../../internal/controller/image_backend.go#L418-L443) — create or update the target.
 51. <a id="source-51"></a> [Image cleanup inventory](../../cmd/yoloctl/storage_gc.go#L32-L93) — protected declarations and runtime images.
 52. <a id="source-52"></a> [Activity publication classification](../../cmd/yoloctl/chat_activity_post_test.go#L20-L54) — `TestChatActivityClassificationMatchesControllerRegistry` expects a silent classification for `image.prepare`.
+
+53. <a id="source-53"></a> [Replacement preflight](../../internal/agentbox/openshell_creation.go#L53) — `PreflightRecreate`.
+54. <a id="source-54"></a> [Pinned input capture](../../internal/controller/image_agent_models.go#L22) — `preparedImageModels`, `captureRegisteredImageModels`, and `imageWarmState.consume` in controller_images.go.
+55. <a id="source-55"></a> [Codex replacement preview](../../internal/agentbox/codex_replacement.go#L11) — `PreviewCodexReplacement` uses the selected inputs and the shared projection renderer.

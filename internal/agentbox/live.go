@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -121,7 +122,7 @@ func (i LiveInspector) Inspect(ctx context.Context, c *Config) (ActualState, err
 	// an account RE-POINT. A generic-shell container carries no account
 	// label → Account "", which Diff treats as "no account to compare".
 	ls := DecodeLabels(details.Labels)
-	if desired := details.Labels["yoloctl.runtime_image"]; desired != "" {
+	if desired := details.Labels[labelRuntimeImage]; desired != "" {
 		state.Image = desired
 	}
 	state.Account = ls.Account
@@ -130,7 +131,7 @@ func (i LiveInspector) Inspect(ctx context.Context, c *Config) (ActualState, err
 	state.SkillMountsKnown = true
 	currentBrowserSet := browserbridge.Source()
 	boundBrowserSet := browserMountSource(details)
-	state.BrowserMountKnown = spaceenv.Native() && currentBrowserSet != ""
+	state.BrowserMountKnown = spaceenv.Native() && details.MountsObserved && currentBrowserSet != ""
 	state.BrowserMountVerified = browserbridge.VerifyBound(boundBrowserSet)
 	state.BrowserMountCurrent = state.BrowserMountVerified && boundBrowserSet == currentBrowserSet
 	_, newRuntime := openShellRuntimeEvidence(details)
@@ -165,7 +166,8 @@ func (i LiveInspector) Inspect(ctx context.Context, c *Config) (ActualState, err
 			// without it never gains a recreate reason.
 			state.ObservationEnabled = true
 		case m.Destination == operator.HelperMount:
-		case m.Destination == operator.CodexSkill, m.Destination == operator.ClaudeSkill, m.Destination == operator.GeminiSkill: // Legacy direct skill mounts.
+		case m.Destination == operator.CodexSkill, m.Destination == operator.ClaudeSkill, m.Destination == operator.GeminiSkill:
+			state.LegacyDirectSkills = state.LegacyDirectSkills || details.MountsObserved && m.ReadOnly
 		case isManagedBrowserMount(m):
 			// Controller-owned pair, never a user declaration mount.
 		case isBoxSkillMount(m), m.Destination == boxskills.Prompt && m.Source == boxskills.TeamPromptSource(boxskills.Root, c.Name):
@@ -322,6 +324,10 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 	if err := a.clearCacheBeforeReplacementCreate(ctx, c); err != nil {
 		return err
 	}
+	keepStopped := StoppedCreation(ctx)
+	if keepStopped && !c.Privileged && a.nativeCreation == nil {
+		return errors.New("stopped replacement requires its native creation route")
+	}
 	var endpointBinary *EndpointBinary
 	if c.Privileged {
 		// Verify before building or staging anything for this box.
@@ -424,9 +430,15 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 		return err
 	}
 	err = forgetChatRetirementBeforeCreation(c)
+	var createdID string
 	if err == nil {
 		discardTeamText = false
-		if runErr := a.Client.Run(ctx, runOpts); runErr != nil {
+		if keepStopped {
+			createdID, err = a.Client.Create(ctx, runOpts)
+			if err != nil && ctx.Err() != nil {
+				return &NativeEffectsUncertain{Cause: fmt.Errorf("container creation was not acknowledged: %w", err)}
+			}
+		} else if runErr := a.Client.Run(ctx, runOpts); runErr != nil {
 			err = fmt.Errorf("nerdctl run: %w", runErr)
 		}
 	}
@@ -439,8 +451,31 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 		}
 		return err
 	}
+	if keepStopped {
+		details, err := a.Client.Inspect(ctx, createdID)
+		if err != nil {
+			return err
+		}
+		if err := VerifyUnstartedCreation(details, createdID); err != nil {
+			return err
+		}
+		if !details.MountsObserved || details.Name != c.Name || details.Labels[LabelAgentbox] != c.Name ||
+			details.Labels[LabelSpace] != c.Space || ClassifyRuntime(details).Mode != RuntimeModePrivileged {
+			return errors.New("stopped privileged replacement differs from its admitted container")
+		}
+		for _, mount := range runOpts.Mounts {
+			if !slices.ContainsFunc(details.Mounts, func(actual container.DetailMount) bool {
+				return actual.Source == mount.Source && actual.Destination == mount.Destination && actual.ReadOnly == mount.ReadOnly
+			}) {
+				return fmt.Errorf("stopped privileged replacement lacks its prepared bind at %s", mount.Destination)
+			}
+		}
+	}
 	if err := operator.RemoveBox(c.Name, endpoint.Incarnation); err != nil {
 		return fmt.Errorf("retire old operator endpoints: %w", err)
+	}
+	if keepStopped {
+		return nil
 	}
 	if err := WaitForSandboxSocketFn(ctx, c.Space, c.Name, SandboxReadyFailSafe); err != nil {
 		return err
@@ -583,7 +618,7 @@ func buildRunOptionsWithEnv(c *Config, runtimeImage string, endpoint *EndpointBi
 	if desired, _, err := ResolvedImage(c); err != nil {
 		return container.RunOptions{}, err
 	} else {
-		labels["yoloctl.runtime_image"] = desired
+		labels[labelRuntimeImage] = desired
 	}
 	opts := container.RunOptions{
 		Image:           runtimeImage,

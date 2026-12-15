@@ -112,7 +112,7 @@ func validatedDataMounts(c *Config) ([]DataMount, error) {
 // ValidateCodexRequirementsDeclaration checks the proposed settings. Raw
 // decoding and mount inspection also serve boxes with older declarations.
 func ValidateCodexRequirementsDeclaration(c *Config) error {
-	if !codexTeamReservesRequirements(c) {
+	if !c.RequiresCodexRequirements() {
 		return nil
 	}
 	if _, declared := c.DataMounts[agentnpm.CodexDataFolder]; declared {

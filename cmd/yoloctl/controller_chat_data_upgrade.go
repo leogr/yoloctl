@@ -129,12 +129,28 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 	var replacements []*agentbox.Config
 	if !request.RecordVMRetirement {
 		for _, target := range plan.Targets {
-			if target.Running && (actual[target.Box] != nil || !inventory.Runtime[target.Box]) {
+			if target.Run.ID != "" && (actual[target.Box] != nil || !inventory.Runtime[target.Box]) {
 				replacements = append(replacements, cfgs[target.Box])
 			}
 		}
 	}
-	return applyChatDataUpgrade(ctx, client, replacements, scope.intent(""), func() error {
+	preview := func(cfg *agentbox.Config) error {
+		next, err := agentbox.ChatDataUpgradeConfig(cfg)
+		if err != nil {
+			return err
+		}
+		policy, err := agentbox.ComposeChatDataUpgradePolicy(next)
+		if err != nil {
+			return err
+		}
+		base := agentbox.LiveApplier{Client: client, VerifyStorage: controller.VerifyRuntimeStorage}
+		allocation, err := base.ForNativeCreation(next)
+		if err != nil {
+			return err
+		}
+		return allocation.PreflightRecreate(defaultCreationContext(ctx, next), next, policy)
+	}
+	return applyChatDataUpgrade(ctx, client, replacements, scope.intent(""), preview, func() error {
 		for _, target := range plan.Targets {
 			if request.RecordVMRetirement {
 				if err := retirements.Record(plan.retirement(target)); err != nil {
@@ -154,7 +170,7 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 	})
 }
 
-func applyChatDataUpgrade(ctx context.Context, client *container.Client, replacements []*agentbox.Config, intent controller.EffectIntent, migrate func() error) error {
+func applyChatDataUpgrade(ctx context.Context, client *container.Client, replacements []*agentbox.Config, intent controller.EffectIntent, preview func(*agentbox.Config) error, migrate func() error) error {
 	if state, _ := ctx.Value(warmKey{}).(*imageWarmState); state != nil && state.enabled {
 		for _, cfg := range replacements {
 			if err := state.checkBoxBeforeEffects(defaultCreationContext(ctx, cfg), client, cfg, true); err != nil {
@@ -165,12 +181,19 @@ func applyChatDataUpgrade(ctx context.Context, client *container.Client, replace
 	if err := controller.BeginScopedEffects(ctx, intent); err != nil {
 		return err
 	}
+	if preview != nil {
+		for _, cfg := range replacements {
+			if err := preview(cfg); err != nil {
+				return fmt.Errorf("qualify replacement for %s: %w", cfg.Name, err)
+			}
+		}
+	}
 	return migrate()
 }
 
 func checkChatDataUpgradeRuntime(target chatDataUpgradeTarget, details *container.Details) error {
-	if target.Retired || details.ID != target.Run.ID || details.Running != target.Running ||
-		details.Running && container.RunOf(details) != target.Run {
+	if details == nil || target.Retired || details.Running != target.Running || container.RunOf(details) != target.Run ||
+		!details.Running && !agentbox.NativeTaskInactive(details) {
 		return fmt.Errorf("box %s runtime changed since migration consent", target.Box)
 	}
 	return nil
@@ -200,7 +223,14 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 		}
 	}
 	if old != nil {
-		if err := retireChatDataRuntime(ctx, client, cfg, old, notice); err != nil {
+		current, err := client.Inspect(ctx, cfg.Name)
+		if err != nil {
+			return err
+		}
+		if err := checkChatDataUpgradeRuntime(target, current); err != nil {
+			return err
+		}
+		if err := retireChatDataRuntime(ctx, client, cfg, current, notice); err != nil {
 			return err
 		}
 	}
@@ -223,8 +253,11 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 	if err := store.MoveLegacyProjection(room, member); err != nil {
 		return err
 	}
-	if !target.Running {
+	if target.Run.ID == "" {
 		return retirements.Forget(target.BoxID)
+	}
+	if !target.Running {
+		sessionCtx = agentbox.WithStoppedCreation(sessionCtx)
 	}
 	result, err := reconcileManaged(sessionCtx, lock, client, cfg, notice)
 	if err != nil || !startAgent || (!result.ContainerCreated && !result.ContainerRecreated) {

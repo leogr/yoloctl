@@ -1,6 +1,10 @@
 package agentbox
 
-import "github.com/leogr/yoloctl/internal/container"
+import (
+	"strconv"
+
+	"github.com/leogr/yoloctl/internal/container"
+)
 
 // LauncherSupport is how a box's container takes a managed session (stop-box
 // route M-b, contract sections 2, 7 and 8; directive 56).
@@ -32,7 +36,16 @@ func CreatedBeforeRuntimeRevision(details *container.Details, space, name string
 	}
 	labels := details.Labels
 	return labels[LabelKind] == KindAgentbox && labels[LabelAgentbox] == name &&
-		labels[LabelSpace] == space && labels[LabelRuntimeRevision] == ""
+		labels[LabelSpace] == space && earlierRuntimeRevision(labels[LabelRuntimeRevision])
+}
+
+func earlierRuntimeRevision(revision string) bool {
+	if revision == "" {
+		return true
+	}
+	recorded, err := strconv.ParseUint(revision, 10, 64)
+	current, _ := strconv.ParseUint(runtimeRevision, 10, 64)
+	return err == nil && strconv.FormatUint(recorded, 10) == revision && recorded < current
 }
 
 // RecreateWarning is the directive-56 warning for a box that needs recreate.

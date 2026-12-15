@@ -58,7 +58,8 @@ func codexRequirementsPathOverlap(target string) bool {
 	return target != "" && chatTargetsOverlap(path.Clean(target), agentnpm.CodexRequirementsPath)
 }
 
-func codexTeamReservesRequirements(c *Config) bool {
+// RequiresCodexRequirements reports whether the declaration enables managed team text in Codex.
+func (c *Config) RequiresCodexRequirements() bool {
 	return agentprofile.ModelAdapterFor(c.Agent) == agentprofile.ModelCodex && !c.NoDefaultPrompt && !c.NoTeamSkill
 }
 
@@ -82,7 +83,7 @@ func codexRequirementsOwnershipChanged(c *Config, labels map[string]string, env 
 	if slices.Contains(env, codexProjectionEnabled) {
 		return !selected
 	}
-	return selected && codexTeamReservesRequirements(c)
+	return selected && c.RequiresCodexRequirements()
 }
 
 // CodexProjection records the prep or maintenance selection behind one
@@ -333,7 +334,7 @@ func prepareCodexProjection(c *Config, opts *container.RunOptions, models *model
 	}
 	for _, mount := range opts.Mounts {
 		if codexRequirementsPathOverlap(mount.Destination) {
-			if codexTeamReservesRequirements(c) {
+			if c.RequiresCodexRequirements() {
 				return errCodexRequirementsMasked
 			}
 			return releaseCodexProjection(c)
@@ -357,10 +358,7 @@ func prepareCodexProjection(c *Config, opts *container.RunOptions, models *model
 		return removeCodexProjection(c)
 	}
 	state := CodexProjection{Image: opts.Image, Platform: models.Platform, Declaration: c.ID}
-	inputs := models.CodexInputs
-	var image *modelcatalog.ImageModels
-	var table *modelcatalog.Catalog
-	if inputs == nil {
+	if models.CodexInputs == nil {
 		team, err := readInstalledCodexTeamText(c)
 		if err != nil {
 			return err
@@ -369,16 +367,10 @@ func prepareCodexProjection(c *Config, opts *container.RunOptions, models *model
 			opts.Env[len(opts.Env)-1] = agentnpm.CodexRequirementsTooLarge
 			return removeCodexProjection(c)
 		}
-		_, image, err = codexProjectionImage(c, state)
-		if err != nil {
-			return err
-		}
-		table = image.Codex
-	} else {
-		image = &modelcatalog.ImageModels{
-			CodexVersion: models.CodexVersion, CodexSystemRequirements: &inputs.SystemRequirements,
-		}
-		table = inputs.Catalog
+	}
+	image, table, err := codexPreparedInputs(c, state, models)
+	if err != nil {
+		return err
 	}
 	if err := writeCodexProjection(c, state, image, table, ""); err != nil {
 		if errors.Is(err, ErrCodexRequirementsOccupied) {
@@ -396,6 +388,19 @@ func prepareCodexProjection(c *Config, opts *container.RunOptions, models *model
 	}
 	opts.Env[len(opts.Env)-1] = codexProjectionEnabled
 	return nil
+}
+
+func codexPreparedInputs(c *Config, state CodexProjection, models *modelcatalog.PreparedModels) (*modelcatalog.ImageModels, *modelcatalog.Catalog, error) {
+	if inputs := models.CodexInputs; inputs != nil {
+		return &modelcatalog.ImageModels{
+			CodexVersion: models.CodexVersion, CodexSystemRequirements: &inputs.SystemRequirements,
+		}, inputs.Catalog, nil
+	}
+	_, image, err := codexProjectionImage(c, state)
+	if err != nil {
+		return nil, nil, err
+	}
+	return image, image.Codex, nil
 }
 
 func ReadCodexProjection(c *Config) (*CodexProjection, error) {
@@ -492,7 +497,7 @@ func RefreshCodexTeam(c *Config, details *container.Details) error {
 		return err
 	}
 	if !slices.Contains(details.Env, codexProjectionEnabled) {
-		if codexTeamReservesRequirements(c) {
+		if c.RequiresCodexRequirements() {
 			return c.CodexRequirementsMountsError()
 		}
 		return nil
@@ -702,34 +707,9 @@ func writeCodexProjection(c *Config, state CodexProjection, image *modelcatalog.
 	if err := storage.Verify(c.Name, []string{agentnpm.CodexDataFolder}); err != nil {
 		return dataStorageError(c, err)
 	}
-	base := []byte(*image.CodexSystemRequirements)
-	state.Model, state.Effort, state.Reason = "", "", unavailable
-	state.RequestedModel, state.RequestedEffort = c.Model, c.Effort
-	state.NativeOption = modelcatalog.CodexModelOption(c.AgentExtraArgs)
-	if table != nil {
-		state.Version = table.Version
-	} else if !state.RuntimeUpdate {
-		state.Version = image.CodexVersion
-	}
-	if state.NativeOption != "" && (c.Model != "" || c.Effort != "") {
-		state.Reason = state.NativeOption + " in the native agent arguments overrides the requested model and effort"
-	} else if unavailable == "" && (c.Model != "" || c.Effort != "") {
-		model, err := table.ResolveCodexModel(c.Model, c.Effort)
-		if err == nil {
-			state.Model, state.Effort = model, c.Effort
-		} else {
-			state.Reason = err.Error()
-		}
-	}
-	requirements, err := composeCodexRequirements(base, state.Model, state.Effort, team)
+	state, requirements, err := renderCodexProjection(c, state, image, table, unavailable, team)
 	if err != nil {
-		if team != "" || len(base) > modelcatalog.ImageMetadataLimit {
-			return errCodexRequirementsIncompatible
-		}
-		// A legacy or opted-out launch can still use the image defaults
-		// when its model contribution cannot be applied.
-		state.Model, state.Effort, state.Reason = "", "", err.Error()
-		requirements = base
+		return err
 	}
 	ownerPath := codexRequirementsOwnerPath(statePath)
 	previous, owner, err := verifiedCodexRequirements(c, storage, requirementsPath, ownerPath, state.acceptUnassignedOwner)
@@ -754,6 +734,39 @@ func writeCodexProjection(c *Config, state CodexProjection, image *modelcatalog.
 		return teamTextWriteError(c, filepath.Join(storage.Disk, statePath), err)
 	}
 	return nil
+}
+
+func renderCodexProjection(c *Config, state CodexProjection, image *modelcatalog.ImageModels, table *modelcatalog.Catalog, unavailable, team string) (CodexProjection, []byte, error) {
+	base := []byte(*image.CodexSystemRequirements)
+	state.Model, state.Effort, state.Reason = "", "", unavailable
+	state.RequestedModel, state.RequestedEffort = c.Model, c.Effort
+	state.NativeOption = modelcatalog.CodexModelOption(c.AgentExtraArgs)
+	if table != nil {
+		state.Version = table.Version
+	} else if !state.RuntimeUpdate {
+		state.Version = image.CodexVersion
+	}
+	if state.NativeOption != "" && (c.Model != "" || c.Effort != "") {
+		state.Reason = state.NativeOption + " in the native agent arguments overrides the requested model and effort"
+	} else if unavailable == "" && (c.Model != "" || c.Effort != "") {
+		model, err := table.ResolveCodexModel(c.Model, c.Effort)
+		if err == nil {
+			state.Model, state.Effort = model, c.Effort
+		} else {
+			state.Reason = err.Error()
+		}
+	}
+	requirements, err := composeCodexRequirements(base, state.Model, state.Effort, team)
+	if err != nil {
+		if team != "" || len(base) > modelcatalog.ImageMetadataLimit {
+			return state, nil, errCodexRequirementsIncompatible
+		}
+		// A legacy or opted-out launch can still use the image defaults
+		// when its model contribution cannot be applied.
+		state.Model, state.Effort, state.Reason = "", "", err.Error()
+		requirements = base
+	}
+	return state, requirements, nil
 }
 
 func composeCodexRequirements(base []byte, model, effort, team string) ([]byte, error) {

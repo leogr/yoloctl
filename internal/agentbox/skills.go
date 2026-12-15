@@ -54,7 +54,7 @@ func skillMountsChanged(c *Config, a ActualState) bool {
 	}
 	var want []Mount
 	for _, m := range boxSkillMounts(c, a.OperatorEnabled) {
-		if m.Destination == boxskills.Prompt && a.Labels[LabelTeamText] != "" && teamTextEligible(c) {
+		if m.Destination == boxskills.Prompt && teamTextEligible(c) {
 			m.Source = boxskills.TeamPromptSource(boxskills.Root, c.Name)
 		}
 		want = append(want, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
@@ -65,6 +65,18 @@ func skillMountsChanged(c *Config, a ActualState) bool {
 		return m.Target == boxskills.Role && strings.HasPrefix(m.Source, boxskills.Root+"/roles/")
 	})
 	return extraMountsRecreateReason(want, actual) != ""
+}
+
+// A verified shared prompt mount is an earlier allocation where creation
+// now gives the box its own private team prompt mount.
+func installedTeamPromptChanged(c *Config, actual ActualState) bool {
+	if !teamTextEligible(c) || !actual.SkillMountsKnown {
+		return false
+	}
+	oldSource := filepath.Join(boxskills.Root, boxskills.PromptSet)
+	return slices.ContainsFunc(actual.SkillMounts, func(m Mount) bool {
+		return m.Target == boxskills.Prompt && m.Source == oldSource && m.ReadOnly
+	})
 }
 
 const skillMountRecreateReason = "yoloctl skill mounts changed"

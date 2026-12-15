@@ -303,3 +303,38 @@ func TestNativeCreateCleanupStepCutOffByFailSafeIsUncertain(t *testing.T) {
 		})
 	}
 }
+
+func TestNativeCreateTransactionCompletesStoppedAfterPreparation(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		var events []string
+		actions := nativeTransactionFixture(&events, "", nil)
+		verification := errors.New("prepared generation changed")
+		actions.stopped = func(context.Context) error {
+			events = append(events, "check prepared and inactive")
+			if fail {
+				return verification
+			}
+			return nil
+		}
+		actions.cleanup = func(_ *detachedCleanup, progress nativeCreateProgress) error {
+			if !progress.Created || !progress.Prepared || progress.Started || progress.Activated {
+				t.Fatalf("cleanup history: %+v", progress)
+			}
+			events = append(events, "cleanup")
+			return nil
+		}
+		err := completeNativeContainerCreation(t.Context(), actions)
+		want := []string{"preflight", "sweep", "reserve", "create", "inspect", "prepare", "check prepared and inactive"}
+		if fail {
+			want = append(want, "cleanup")
+			if !errors.Is(err, verification) {
+				t.Fatalf("verification failure = %v", err)
+			}
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(events, want) {
+			t.Fatalf("steps = %v, want %v", events, want)
+		}
+	}
+}

@@ -5,11 +5,14 @@ Consent output verified at `4a7f243c50b789b0b5dc67363c924b07fc097ca0` and accomp
 Helper family and source drift verified at `95999f36` and accompanying changes.
 Grouped recreation consent verified at `f6875dff5535607cef2c90008104a62fed9d493f` and accompanying changes.
 Changed-declaration remedy verified at `63b6cc1b` and accompanying changes.
+Host replacement review verified on `e1b039dc` and accompanying changes.
 Chat retirement proof checked on `ff9a68e0` and accompanying changes.
 Detached startup during chat data replacement checked on `e8d8ec2b74f57cc36d2b076a5fd7f7a36b24e2e7` and accompanying changes.
 Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 
 Stopped-space upgrade verified at `c8c93f5c935f88c305dd02f6f83f8f71aa9870e8` and accompanying changes.
+
+Stopped recreation and detached startup checked on `e8d8ec2b` and accompanying changes, including chat data startup tree `8c4c7a53`.
 
 Older-controller drain verified at `cc47f7f92e43347b68d4856b4315b0ee93ec0bc6` and accompanying changes. A drain without its own bound verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
 
@@ -60,64 +63,55 @@ outstanding with its evidence unavailable; the others keep their rows. The plan 
 missing containers unmaterialized and reports unavailable state and orphans.
 [2](#source-2) [3](#source-3)
 
-[FACT] For a native box, upgrade compares the helper family in the inspected
-qualification with the saved choice. Omission selects Rust. The review explains that default when the recorded helper is Go. A family change names
-the installed and selected helpers. Within a family, an earlier source or
-dependency identity gives the existing earlier-build reason. A compiler-only
-change gives neither reason. Both replacement reasons appear as `needs_recreate`
-in the upgrade plan and at the named consent prompt. A stopped box gets its reason
-and follow-up command. Unavailable helper evidence leaves the action outstanding.
-[2](#source-2) [3](#source-3) [11](#source-11) [12](#source-12) [13](#source-13)
+[FACT] Upgrade treats a verified older runtime, helper or installed allocation
+as a build migration, including on stopped boxes. It reads typed reasons even
+when saved settings account for the leading drift. For native helpers, omission
+selects Rust, a family change shows both helpers, and older source or dependency
+identity within a family explains replacement. Compiler-only changes keep the
+existing allocation. Unavailable evidence leaves the box outstanding. [2](#source-2) [3](#source-3) [11](#source-11) [12](#source-12)
+[13](#source-13) [24](#source-24)
 
 [FACT] Invocation authorizes holder-bound restarts for compatible stale
-sessions. Terminal input and terminal stderr are required for replacement
-and policy restart consent. When two or more replacements are planned, the first
-recreation prompt lists them with their reasons, loss and retention, and any
-privileged launch or chat effects. `all` approves the displayed replacements
-for this run. A yes approves the named box. Other recreation questions use
-the individual default-No prompt. VM replacement, chat data retirement and
-policy restart consent remain separate. The CLI log format keeps the review
-visible with ordinary notices filtered. Replacement review uses the saved
-declaration only when its hash matches the drift target. A mismatch leaves
-the box outstanding and names `yoloctl space upgrade SPACE`, which plans again
-from the changed declaration. Answers precede the first
-planned box action. Each approved row is rechecked before dispatch; one that
-fails stays outstanding and names `yoloctl space upgrade SPACE`. For running
-boxes with only port drift, upgrade prints the named reconcile command. Stopped
-boxes with known drift stay stopped without a prompt. Upgrade prints the start
-command for saved policy or port changes, or the recreate command if replacement is
-required. When the only replacement reason is an old session launcher, upgrade
-still restarts a matching stale session in the existing container after declined
-or unanswered replacement consent. An ordinary restart can create a container
-that vanishes after the last read. The pre-native restart still stops and
-refuses the old run, reporting the separate recreation remedy.
+sessions. Replacement and policy restart consent require terminal input and
+stderr. The first replacement question lists all eligible rows, including
+their loss and privilege effects. The review stays visible when ordinary
+notices are filtered. `all` approves that displayed set and Yes
+approves the named box. A build migration question warns the named box might
+fail to work. A saved edit alone uses the neutral question on a running box.
+For a stopped box with only saved edits, upgrade gives a follow-up command.
+Running boxes with only port drift get the named reconcile command.
 [2](#source-2) [7](#source-7)
 
-[FACT] Boxes whose creation record predates workload environment defaults need
-recreation. A stopped one stays stopped and shows the recreate command. A
-decline leaves the running holder and the existing recreation warning in place.
-Upgrade uses the exact container's inspected revision even if its launcher
-capability probe fails. The eventual replacement applies the new defaults.
-[24](#source-24) [11](#source-11)
+[FACT] A pre-native box goes straight to the replacement decision, even with a
+stale holder. Declining a replacement leaves the box and its holder alone.
+The host matches the declaration shown to the drift target and rechecks every
+approved row before dispatch. A changed declaration or run leaves the action
+outstanding with `yoloctl space upgrade SPACE`. VM replacement, chat data
+retirement and policy restart consent remain separate. A completed chat move
+owns the listed names for that invocation, including a name reused after the
+move. An ordinary restart can create a container that vanishes after the last
+read. [2](#source-2) [7](#source-7) [18](#source-18)
 
-[FACT] On a damaged copy of the VM's box programs (the drift reason
-`program_set_damaged`), a row that would show or run a box recreate shows the
-reason's sentence and `yoloctl space recreate SPACE` instead. It asks no
-consent and recreates nothing. A recreate that would restart its stale session
-when declined still restarts it, as after no, and lists the space recreation
-as outstanding. [17](#source-17)
+[FACT] The inspected creation revision supplies migration evidence even when a
+launcher capability probe fails. Replacement applies the current workload
+environment defaults. [11](#source-11) [24](#source-24)
+
+[FACT] On a damaged copy of the VM's box programs, a row that would show or
+run a box recreate shows the damage sentence and `yoloctl space recreate
+SPACE`. The action remains outstanding. [17](#source-17)
 
 [FACT] Upgrade rechecks each approved target and uses the ordinary explicit
 recreate path with a worker-side declaration, container and mode binding.
 Editing the helper selector after consent changes the declaration hash.
 Replacement loses container-only files and keeps workdir, account state and the
 separate cache. Privileged
-launches retain host-only authority. Review for an agent restart or replacement
-shows that the box will try to start its session unattended and describes
-its conversation policy. A known detached session failure counts that box
+launches retain host-only authority. A stopped replacement completes at
+creation and skips session preflight, startup and reporting. [7](#source-7)
+Review for a running agent box’s restart or replacement describes unattended
+session startup and its conversation policy. A known detached session failure counts that box
 outstanding once, reports its cause and lets approved actions continue.
-Upgrade ends nonzero. Each actual agent action reports startup
-evidence from the worker, including under quiet and after grouped approval.
+Upgrade ends nonzero. Running agent targets report startup evidence from
+the worker, including under quiet and after grouped approval.
 A restart without a prior holder also requests that report. [34](#source-34) [35](#source-35) [36](#source-36)
 A previously active managed workload runs
 again. The selected room's server is handled last and restored with one
@@ -127,8 +121,9 @@ open until then if its program set predates the chat client launcher.
 [2](#source-2) [4](#source-4) [5](#source-5) [7](#source-7) [8](#source-8) [16](#source-16)
 
 [FACT] A submitted No or blank default-No answer leaves the action declined.
-Upgrade warns and lists its follow-up command, and succeeds if there are no
-unresolved actions or execution failures. EOF, unrecognized answers and lack
+A declined build migration appears in the completion count. Other declined box
+actions retain their follow-up commands. The upgrade succeeds when all other
+actions are resolved and successful. EOF, unrecognized answers and lack
 of a terminal leave consent unanswered. Those actions and unresolved running
 box actions are reported separately and give a nonzero result. A lost reply
 or other execution failure stops dispatch without retry and preserves the
@@ -159,40 +154,41 @@ gives conditional stop-and-upgrade advice.
 [25](#source-25) [28](#source-28) [29](#source-29) [30](#source-30) [31](#source-31)
 [32](#source-32) [33](#source-33)
 
-[FACT] A retry keeps running intent only with a
-record of the exact approved run retired by the migration or consumed by its
+[FACT] A retry keeps the approved running or stopped intent only with a
+record of the exact approved container retired by the migration or consumed by its
 verified VM replacement. The record lives in the VM's private run directory.
 An independent VM replacement leaves no such record. The planner reviews a
 missing runtime without proof as already absent, and the worker requires the
-same proof before resuming an approved retirement. A completed stopped
-participant is omitted from a partial retry. When a Lima upgrade will
+same proof before resuming an approved retirement. A participant whose data
+is moved and whose approved replacement is present is omitted from a partial
+retry. When a Lima upgrade will
 resume a retired running participant, it ensures the same room and verifies
 readiness before applying chat data migration. A failure keeps its approval
 for an explicit retry. The legacy Lima room stays box-backed. Both creation
 paths consume the retirement record at dispatch, after preparing the replacement.
 [23](#source-23)
-The worker checks for destination conflicts and prepares every running
-replacement's image before retiring any runtime. It then moves the legacy
-member directory without replacing the destination and
-creates a fresh AIRC store. Replacement runs use the ordinary one-shot chat
-connect. Before retirement the worker prepares the session binary for an
-approved running agent. When reconcile creates or recreates its container,
-the worker releases the box session lock, keeps the space lock, and requests
-one detached session on the run reconcile recorded. If that run stops
-before session startup, the worker leaves it stopped. Stopped or initially
-absent participants keep their state. Membership,
-credentials and server history are kept. [18](#source-18) [19](#source-19)
-[20](#source-20) [21](#source-21) [22](#source-22)
+After effect admission, the worker qualifies every replacement with the
+prepared image and future policy before retiring a runtime. It rechecks the
+approved state under the box guard before moving the legacy member directory
+and preparing the AIRC store. Before retirement the worker prepares the session binary for an
+approved running agent. Reconcile records its replacement run and attempts
+one chat connection. The worker releases the box session lock, keeps the
+space lock and requests a detached session bound to the recorded run. A stop
+before startup leaves it stopped. Stopped replacements finish after verified
+creation and preparation. Already absent boxes stay absent. This invocation excludes the
+handled names from the later box review. Membership, credentials and server
+history are kept. [18](#source-18) [19](#source-19)
+[20](#source-20) [21](#source-21) [22](#source-22) [37](#source-37)
 
 ## Sources
 
 1. <a id="source-1"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L78) — `hostControllerLifecycle`.
-2. <a id="source-2"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L178) — `readSpaceUpgradePlan`, `classifySpaceUpgradeDrift` (declaration match at L343–352), `runSpaceUpgrade`, `recheckSpaceUpgradeRow`, `confirmSpaceUpgrade`. Tests in `space_upgrade_test.go`: `TestSpaceUpgradeGroupedRecreationConsent` and `TestSpaceUpgradeGroupedConsentSkipsDeclarationChangedDuringPlanning`.
+2. <a id="source-2"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L171) — `readSpaceUpgradePlan`, `classifySpaceUpgradeBox` (declaration match at L331–336), `runSpaceUpgrade`, `recheckSpaceUpgradeRow`, `confirmSpaceUpgrade`. Tests in `space_upgrade_test.go` include `TestSpaceUpgradeGroupedRecreationConsent` and `TestSpaceUpgradeSkipsChatHandledBoxes`.
 3. <a id="source-3"></a> [session_remedy.go](../../cmd/yoloctl/session_remedy.go#L167) — `collectBoxDriftView`.
 4. <a id="source-4"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L99) — `ensureControllerChat`, `sessionRestartRequest`, `startRestartedWorkload`.
-5. <a id="source-5"></a> [space_upgrade_target.go](../../cmd/yoloctl/space_upgrade_target.go#L108) — `readUpgradeRecreateBinding`, `checkUpgradeRecreateTarget`.
-6. <a id="source-6"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L115) — `finishRepairedSpaceUpgrade` and `finishSpaceUpgrade` (migration, box review and debug build selection).
-7. <a id="source-7"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L2811) — `newAgentboxRestartCmd` and `recreateAgentbox` (L3118).
+5. <a id="source-5"></a> [space_upgrade_target.go](../../cmd/yoloctl/space_upgrade_target.go#L112) — `readUpgradeRecreateBinding`, `checkUpgradeRecreateTarget`.
+6. <a id="source-6"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L106) — `finishRepairedSpaceUpgrade` and `finishSpaceUpgrade` (migration, box review and debug build selection).
+7. <a id="source-7"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L3072) — the stopped recreate returns before the session tail. `recreateAgentbox` records the create-only intent and skips detached session preparation.
 8. <a id="source-8"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L79) — `Recreate`.
 9. <a id="source-9"></a> [space_upgrade_vm.go](../../cmd/yoloctl/space_upgrade_vm.go#L40) — `readSpaceVMReplacement`, `offerSpaceUpgradeVMRecreate`, `confirmSpaceUpgradeVM`; install_migration.go `firecrackerImageState`, `readLimaStackState`; call site in controller_lifecycle.go `hostControllerLifecycle`; result reporting in space_upgrade.go `runSpaceUpgrade`.
 10. <a id="source-10"></a> [space_upgrade_vm_test.go](../../cmd/yoloctl/space_upgrade_vm_test.go#L1) — Firecracker/Lima selection cases, consent matrix, exit status, and the order before the controller update.
@@ -201,10 +197,10 @@ credentials and server history are kept. [18](#source-18) [19](#source-19)
 13. <a id="source-13"></a> [helper_pins.go](../../internal/openshell/helper_pins.go#L118) — `EarlierHelper` compares source and dependency identity within the installed family.
 14. <a id="source-14"></a> [older_drain.go](../../internal/controller/older_drain.go#L10-L92) — `OlderProtocol`, `RefusedAsOlder`, `DrainOlder`; host use `drainBeforeDeployment` in cmd/yoloctl/controller_deploy.go, called by `startControllerSpaceImpl` through `drainControllerForDeployment`.
 15. <a id="source-15"></a> [older_drain_test.go](../../internal/controller/older_drain_test.go#L17-L241) — v0.3.0 wire fixture (strict frame decoding, its `MatchHello`), `TestUpgradeDrainsAReleasedProtocol2Controller`, `TestOlderDrainKeepsTheExactHandshake`, `TestRefusedAsOlderMatchesOnlyTheReleasedRefusal`.
-16. <a id="source-16"></a> [Chat server recreate notice](../../cmd/yoloctl/space_upgrade.go#L583-L587) — `chatServerRecreateNotice`, added by `spaceUpgradeSpecificEffects` to a chat server row whose action is recreate. Covered by `TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt`.
-17. <a id="source-17"></a> [Damaged copy](../../cmd/yoloctl/space_upgrade.go#L258-L272) — `classifySpaceUpgradeBox`. Covered by `TestSpaceUpgradeRowOnADamagedCopy`.
+16. <a id="source-16"></a> [Chat server recreate notice](../../cmd/yoloctl/space_upgrade.go#L582) — `chatServerRecreateNotice`, added by `spaceUpgradeSpecificEffects` to a chat server row whose action is recreate. Covered by `TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt`.
+17. <a id="source-17"></a> [Damaged copy](../../cmd/yoloctl/space_upgrade.go#L291) — `classifySpaceUpgradeBox`. Covered by `TestSpaceUpgradeRowOnADamagedCopy`.
 18. <a id="source-18"></a> [Host consent and inventory](../../cmd/yoloctl/space_chat_data_upgrade.go#L62-L316).
-19. <a id="source-19"></a> [Controller retirement and replacement](../../cmd/yoloctl/controller_chat_data_upgrade.go#L21) — `runControllerChatDataUpgrade` holds the space lock; `migrateOneChatDataBox` shares the expected run from allocation through detached startup. `TestChatDataUpgradeStartsOnlyTheReplacementAgent` covers startup after connect and a stop before startup.
+19. <a id="source-19"></a> [Controller retirement and replacement](../../cmd/yoloctl/controller_chat_data_upgrade.go#L22) — `runControllerChatDataUpgrade` holds the space lock. `migrateOneChatDataBox` shares the expected run from allocation through detached startup. `TestChatDataUpgradeStartsOnlyTheReplacementAgent` covers running, stopped and absent targets and a stop before startup.
 20. <a id="source-20"></a> [Verified no-replace directory move](../../internal/managedchat/projection_move_linux.go#L18).
 21. <a id="source-21"></a> [VM-local retirement records](../../internal/managedchat/upgrade_retirement.go#L13). `forgetChatRetirementBeforeCreation` clears them at container create dispatch in internal/agentbox/live.go and openshell_create_linux.go.
 22. <a id="source-22"></a> [Replacement completion](../../cmd/yoloctl/space_image_update.go#L106). `hostControllerLifecycle` in cmd/yoloctl/controller_lifecycle.go records retirement after Lima replacement.
@@ -219,6 +215,7 @@ credentials and server history are kept. [18](#source-18) [19](#source-19)
 31. <a id="source-31"></a> [Request boundary](../../internal/controller/client.go#L172-L223) — `Call`.
 32. <a id="source-32"></a> [Same-disk observation](../../cmd/yoloctl/view_space_status.go#L63-L76) — `lookupSpaceStateOnDisk`.
 33. <a id="source-33"></a> [Receipt creation during admission](../../internal/controller/server.go#L271-L287).
-34. <a id="source-34"></a> [Agent review](../../cmd/yoloctl/space_upgrade.go#L599-L628) — `spaceUpgradeSpecificEffects`; `reportSpaceUpgradeRow` and `confirmSpaceUpgrade` show it before approval.
+34. <a id="source-34"></a> [Agent review](../../cmd/yoloctl/space_upgrade.go#L597) — `spaceUpgradeSpecificEffects`; `reportSpaceUpgradeRow` and `confirmSpaceUpgrade` show it before approval.
 35. <a id="source-35"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L340-L420) — a known detached session failure returns its cause and typed result after the box action.
-36. <a id="source-36"></a> [Restart report flag](../../cmd/yoloctl/controller_sessions.go#L134-L150) — also sent without a previous holder. `upgradeRecreateRequest` in space_upgrade_target.go L90 includes the flag for agent replacements.
+36. <a id="source-36"></a> [Restart report flag](../../cmd/yoloctl/controller_sessions.go#L134-L150) — also sent without a previous holder. `upgradeRecreateRequest` in space_upgrade_target.go L91 requests the report for running agent targets.
+37. <a id="source-37"></a> [Create-only finish](../../internal/agentbox/openshell_create_transaction.go#L143) — preparation and inactive verification, with the shared predicate in stopped_creation.go and the privileged creator in live.go.

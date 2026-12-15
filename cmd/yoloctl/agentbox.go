@@ -3069,6 +3069,9 @@ When reconcile creates or replaces an agent container, including with --rebuild,
 			if err := recreateAgentbox(cmd, spaceName, name, force, noAutoupdate, noAttach, &agentUpdated); err != nil {
 				return err
 			}
+			if agentbox.StoppedCreation(cmd.Context()) {
+				return nil
+			}
 			return recreateTail(cmd, spaceName, name, noAttach, noAutoupdate, agentUpdated)
 		},
 	}
@@ -3139,7 +3142,7 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 	}
 	restoreWorkload, _ := cmd.Flags().GetBool(startWorkloadFlag)
 	if restoreWorkload {
-		if !guarded || binding.Room != "" {
+		if !guarded || binding.Room != "" || !binding.Target.Running {
 			return asUserError(errors.New("restoring a recreated workload requires a host upgrade target"))
 		}
 		if err := restartableWorkload(cfg, spaceName); err != nil {
@@ -3151,9 +3154,12 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 		if binding.Target.Running {
 			ctx = container.WithExpectedRuns(ctx)
 			container.ExpectedRunsFrom(ctx).Expect(name, binding.Target.Run)
+		} else {
+			ctx = agentbox.WithStoppedCreation(ctx)
 		}
 		cmd.SetContext(ctx)
 	}
+	keepStopped := agentbox.StoppedCreation(cmd.Context())
 
 	if err := agentbox.ValidateCacheDeclaration(cfg); err != nil {
 		return err
@@ -3192,7 +3198,7 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 		return fmt.Errorf("compose policy: %w", err)
 	}
 	follows, _ := cmd.Flags().GetBool(sessionFollowsFlag)
-	if err := prepareLifecycleSession(cmd, spaceName, name, noAttach, true, !follows && !restoreWorkload && cfg.HasAgent()); err != nil {
+	if err := prepareLifecycleSession(cmd, spaceName, name, noAttach, true, !keepStopped && !follows && !restoreWorkload && cfg.HasAgent()); err != nil {
 		return err
 	}
 	// Same VM-side preflight every create path runs — BEFORE the
@@ -3216,6 +3222,9 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 		if err := applySessionStart(lock, tracking, true, false, errw); err != nil {
 			return err
 		}
+		if keepStopped {
+			return nil
+		}
 		connectStartedChatParticipantFn(ctx, cfg, errw)
 		if !noAutoupdate {
 			if err := autoupdateAgentboxIfNeeded(ctx, c, name, cfg.Agent, updated); err != nil {
@@ -3231,7 +3240,7 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 	// running replacement after a failure: box start's result policy decides
 	// from a read and stops only the exact run this recreate started. Every
 	// other recreate keeps its existing behavior.
-	if remedy, _ := cmd.Flags().GetBool(legacyRemedyFlag); remedy {
+	if remedy, _ := cmd.Flags().GetBool(legacyRemedyFlag); remedy && !keepStopped {
 		ctx := container.WithExpectedRuns(cmd.Context()) // keeps the operation's record
 		return runStartForResult(ctx, name, exactRunStopSteps(liveBoxStopSteps(c, spaceName, name, errw), name), create)
 	}

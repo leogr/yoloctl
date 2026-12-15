@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 
 	digest "github.com/opencontainers/go-digest"
@@ -140,10 +141,23 @@ func (r Registry) SaveCodexTable(table *Catalog) (string, error) {
 }
 
 func (r Registry) Load(image, platform string) (*ImageModels, error) {
+	return r.load(image, platform, false)
+}
+
+// Lookup returns nil without error only when the image record itself is absent.
+// The tables referenced by an existing record must still be readable and valid.
+func (r Registry) Lookup(image, platform string) (*ImageModels, error) {
+	return r.load(image, platform, true)
+}
+
+func (r Registry) load(image, platform string, allowMissing bool) (*ImageModels, error) {
 	if _, err := digest.Parse(image); err != nil || platform == "" {
 		return nil, errors.New("model lookup requires an exact image digest and platform")
 	}
 	entry, err := r.readRecord(imageRegistrationPath(image, platform))
+	if allowMissing && errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}

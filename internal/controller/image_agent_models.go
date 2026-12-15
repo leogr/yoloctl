@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"strings"
 
@@ -19,34 +20,37 @@ import (
 
 // preparedImageModels runs inside the existing private image job. All model
 // data is advisory. An unavailable artifact must not fail the image itself.
-func (b *NativeImageBackend) preparedImageModels(ctx context.Context, pin PinnedImage, platform string, refresh bool) *modelcatalog.PreparedModels {
+func (b *NativeImageBackend) preparedImageModels(ctx context.Context, pin PinnedImage, platform string, refresh bool) (*modelcatalog.PreparedModels, error) {
 	plat, err := platforms.Parse(platform)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	plat = platforms.Normalize(plat)
 	platform = platforms.Format(plat)
+	if cached, ok := b.modelSelections.Lookup(pin.Digest, platform); !refresh && ok && (cached == nil || cached.CodexVersion == "" || cached.CodexRequirements) {
+		return cached, nil
+	}
 	ctx = leases.WithLease(imageContext(ctx), pin.Lease)
-	return registeredImageModels(ctx, b.modelSelections, pin.Digest, platform, refresh, func() (modelcatalog.ImageModels, error) {
+	name, err := canonicalImage(pin.Reference)
+	if err != nil {
+		return nil, err
+	}
+	image, err := b.Containerd.ImageService().Get(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	if image.Target.Digest.String() != pin.Digest {
+		return nil, errors.New("prepared model metadata image moved")
+	}
+	spec, err := cd.NewImageWithPlatform(b.Containerd, image, platforms.OnlyStrict(plat)).Spec(ctx)
+	if err != nil {
+		return nil, err
+	}
+	codex := spec.Config.Labels[agentnpm.CodexCatalogLabel] == "1"
+	agy := spec.Config.Labels[nativerelease.AgyVersionLabel] == "1"
+	requirements := codex && spec.Config.Labels[agentnpm.CodexRequirementsLabel] == "1"
+	return captureRegisteredImageModels(ctx, b.modelSelections, pin.Digest, platform, refresh, requirements, func() (modelcatalog.ImageModels, error) {
 		var models modelcatalog.ImageModels
-		name, err := canonicalImage(pin.Reference)
-		if err != nil {
-			return models, err
-		}
-		image, err := b.Containerd.ImageService().Get(ctx, name)
-		if err != nil {
-			return models, err
-		}
-		if image.Target.Digest.String() != pin.Digest {
-			return models, errors.New("prepared model metadata image moved")
-		}
-		spec, err := cd.NewImageWithPlatform(b.Containerd, image, platforms.OnlyStrict(plat)).Spec(ctx)
-		if err != nil {
-			return models, err
-		}
-		codex := spec.Config.Labels[agentnpm.CodexCatalogLabel] == "1"
-		agy := spec.Config.Labels[nativerelease.AgyVersionLabel] == "1"
-		requirements := codex && spec.Config.Labels[agentnpm.CodexRequirementsLabel] == "1"
 		if !codex && !agy {
 			return models, nil
 		}
@@ -85,20 +89,29 @@ func readCodexSystemRequirements(root string) (*string, error) {
 	return &base, nil
 }
 
-func registeredImageModels(ctx context.Context, records *modelcatalog.ImageSelections, image, platform string, refresh bool, capture func() (modelcatalog.ImageModels, error)) *modelcatalog.PreparedModels {
+func captureRegisteredImageModels(ctx context.Context, records *modelcatalog.ImageSelections, image, platform string, refresh, requireCodex bool, capture func() (modelcatalog.ImageModels, error)) (*modelcatalog.PreparedModels, error) {
 	if !refresh {
-		if cached, ok := records.Lookup(image, platform); ok {
-			return cached
+		if cached, ok := records.Lookup(image, platform); ok && (!requireCodex || cached != nil && cached.CodexRequirements) {
+			return cached, nil
+		}
+		if requireCodex {
+			saved, err := records.LookupRegistration(image, platform)
+			if err != nil {
+				return nil, fmt.Errorf("read registered model inputs: %w", err)
+			}
+			if saved != nil && saved.CodexSystemRequirements != nil {
+				return saved.Prepared(platform), nil
+			}
 		}
 	}
 	models, err := capture()
-	if err != nil || ctx.Err() != nil {
-		return nil
+	if err := errors.Join(err, ctx.Err()); err != nil {
+		return nil, err
 	}
 	if err := records.Register(image, platform, models); err != nil {
-		return nil
+		return nil, fmt.Errorf("register prepared model inputs: %w", err)
 	}
-	return models.Prepared(platform)
+	return models.Prepared(platform), nil
 }
 
 func readImageModels(root, platform string, codex, agy bool) (modelcatalog.ImageModels, error) {

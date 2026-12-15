@@ -49,6 +49,10 @@ func composePolicy(c *Config, browserMount bool) ([]byte, error) {
 	if err := refreshChatProjection(c); err != nil {
 		return nil, err
 	}
+	return composePolicyWithChatProjection(c, browserMount)
+}
+
+func composePolicyWithChatProjection(c *Config, browserMount bool) ([]byte, error) {
 	eff, err := EffectiveCapabilities(c)
 	if err != nil {
 		return nil, err

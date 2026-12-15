@@ -61,9 +61,10 @@ func readUpgradeTarget(ctx context.Context, b boxstate.Box) (*upgradeTarget, str
 	if err != nil {
 		return nil, "", err
 	}
-	if container.ValidateContainerID(details.ID) != nil || b.Container.ID == "" || !strings.HasPrefix(details.ID, b.Container.ID) ||
+	if details == nil || container.ValidateContainerID(details.ID) != nil || b.Container.ID == "" || !strings.HasPrefix(details.ID, b.Container.ID) ||
 		details.Name != b.Name || details.Labels[agentbox.LabelAgentbox] != b.Name || details.Labels[agentbox.LabelSpace] != b.Space ||
-		details.Running != (b.Runtime == boxstate.RuntimeRunning) || details.Running && details.StartedAt == "" {
+		details.Running != (b.Runtime == boxstate.RuntimeRunning) || details.Running && details.StartedAt == "" ||
+		!details.Running && !agentbox.NativeTaskInactive(details) {
 		return nil, "", errors.New("box container identity changed or is unavailable")
 	}
 	mode := agentbox.ClassifyRuntime(details)
@@ -96,7 +97,7 @@ func upgradeRecreateRequest(space string, row spaceUpgradeRow) (controller.Reque
 		return controller.Request{}, err
 	}
 	flags := map[string][]string{"force": {"true"}, "no-attach": {"true"}, upgradeRecreateFlag: {string(binding)}}
-	if row.kind == agentSession {
+	if row.kind == agentSession && row.drift.Upgrade.Running {
 		flags[reportAgentStartupFlag] = []string{"true"}
 	}
 	if row.drift.LegacyRuntime {
@@ -150,7 +151,8 @@ func checkUpgradeRecreateTarget(ctx context.Context, details *container.Details)
 		return nil
 	}
 	if details == nil || container.RunOf(details) != expected.Run ||
-		details.Running != expected.Running || agentbox.ClassifyRuntime(details).Mode != expected.Mode {
+		details.Running != expected.Running || agentbox.ClassifyRuntime(details).Mode != expected.Mode ||
+		!details.Running && !agentbox.NativeTaskInactive(details) {
 		return asUserError(errors.New("box container changed after upgrade consent"))
 	}
 	return nil

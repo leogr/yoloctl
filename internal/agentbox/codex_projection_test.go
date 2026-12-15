@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/agentnpm"
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/container"
@@ -587,6 +588,84 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		if err := prepareCodexProjection(cfg, opts, pinned); !errors.Is(err, ErrCodexRequirementsOccupied) ||
 			slices.Contains(opts.Env, codexProjectionEnabled) || string(readFile()) != occupied {
 			t.Fatalf("create proceeded around an occupied file: %v", err)
+		}
+	})
+
+	t.Run("replacement preview keeps the current projection until one valid publication", func(t *testing.T) {
+		cfg := &Config{
+			Name: "preview", Space: "work", Agent: "codex", Account: "shared", ID: NewIdentity(),
+			Image: "local/codex:fixture", Workdir: NewEphemeralWorkdir("preview"), NoDefaultPrompt: true,
+		}
+		if err := cfg.Save(); err != nil {
+			t.Fatal(err)
+		}
+		oldTeam, oldInstaller := readInstalledCodexTeamText, installBrowserPeersFn
+		t.Cleanup(func() { readInstalledCodexTeamText, installBrowserPeersFn = oldTeam, oldInstaller })
+		team := ""
+		readInstalledCodexTeamText = func(*Config) (string, error) { return team, nil }
+		installBrowserPeersFn = func(context.Context) (string, error) { return "", nil }
+		allocate(cfg, first)
+		_, relative, _, err := codexProjectionPaths(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		file := filepath.Join(disk, relative)
+		stat := func() os.FileInfo {
+			t.Helper()
+			info, err := os.Stat(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return info
+		}
+		read := func() []byte {
+			t.Helper()
+			content, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return content
+		}
+		prior, priorInode := read(), stat()
+		pinned, _ := selections.Lookup(second, "linux/amd64")
+		bad := *pinned
+		bad.CodexInputs = &modelcatalog.CodexProjectionInputs{
+			SystemRequirements: "additional_developer_instructions = 3",
+			Catalog:            pinned.CodexInputs.Catalog,
+		}
+		candidate := &bad
+		ctx := agentboximage.WithPreparedImage(t.Context(), func(ctx context.Context, _ agentboximage.PreparedContext) (agentboximage.RuntimeImage, bool, error) {
+			if !agentboximage.IsImagePreview(ctx) {
+				t.Fatal("replacement qualification selected an image outside preview mode")
+			}
+			return agentboximage.RuntimeImage{Reference: second, Models: candidate}, true, nil
+		})
+		cfg.NoDefaultPrompt = false
+		applier := LiveApplier{}
+		if err := applier.PreflightRecreate(ctx, cfg, nil); !errors.Is(err, errCodexRequirementsIncompatible) {
+			t.Fatalf("conflicting selected requirements passed preflight: %v", err)
+		}
+		candidate = pinned
+		if err := applier.PreflightRecreate(ctx, cfg, nil); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(prior, read()) || !os.SameFile(priorInode, stat()) {
+			t.Fatal("replacement preview changed the verified projection")
+		}
+		rendered, err := renderTeamText(embeddedTeamText, cfg.Role, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		team = string(rendered)
+		allocate(cfg, second)
+		published := stat()
+		var data map[string]any
+		if err := toml.Unmarshal(read(), &data); err != nil || data["additional_developer_instructions"] != team || os.SameFile(priorInode, published) {
+			t.Fatalf("replacement did not publish the selected instructions once: %v", err)
+		}
+		allocate(cfg, second)
+		if !os.SameFile(published, stat()) {
+			t.Fatal("repeating the allocation replaced the already-published file")
 		}
 	})
 

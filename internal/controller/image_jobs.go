@@ -111,6 +111,7 @@ type ImageBackend interface {
 type PinnedImage struct {
 	JobID, Reference, Digest, Lease string
 	Models                          *modelcatalog.PreparedModels `json:"models,omitempty"`
+	ModelError                      string                       `json:"model_error,omitempty"`
 }
 
 type imageJob struct {

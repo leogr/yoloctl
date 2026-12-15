@@ -12,7 +12,7 @@ import (
 // Only an actual new allocation/replacement selects the declared family. Existing
 // containers continue through their inspected recorded-generation start path.
 func defaultCreationContext(ctx context.Context, cfg *agentbox.Config) context.Context {
-	if cfg != nil && !cfg.Privileged && spaceenv.Native() {
+	if cfg != nil && spaceenv.Native() && (!cfg.Privileged || cfg.RequiresCodexRequirements()) {
 		return withNativeCreationImagePreparation(ctx)
 	}
 	return ctx

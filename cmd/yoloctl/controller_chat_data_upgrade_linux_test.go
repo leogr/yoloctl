@@ -25,7 +25,7 @@ func TestChatDataUpgradeStartsOnlyTheReplacementAgent(t *testing.T) {
 	}{
 		{name: "running", running: true, retired: true, want: "prepare allocate connect session holder"},
 		{name: "stopped after replacement", running: true, retired: true, stopAfterConnect: true, want: "prepare allocate connect session"},
-		{name: "previously stopped", retired: true},
+		{name: "previously stopped", retired: true, want: "allocate"},
 		{name: "initially absent"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -101,6 +101,12 @@ exec "$START_TEST_FIXTURE/limactl-fixture" "$@"
 					if err := os.WriteFile(filepath.Join(dir, "allocated"), nil, 0600); err != nil {
 						return err
 					}
+					if agentbox.StoppedCreation(ctx) != !tc.running {
+						t.Fatal("replacement lost approved running or stopped intent")
+					}
+					if agentbox.StoppedCreation(ctx) {
+						return nil
+					}
 					return c.Start(ctx, cfg.Name)
 				}}
 			}
@@ -133,9 +139,9 @@ exec "$START_TEST_FIXTURE/limactl-fixture" "$@"
 			if strings.Join(steps, " ") != tc.want || tc.stopAfterConnect && !errors.As(err, &stopped) || !tc.stopAfterConnect && err != nil {
 				t.Fatalf("migration steps=%v, error=%v, want %q", steps, err, tc.want)
 			}
-			if tc.stopAfterConnect {
+			if !tc.running || tc.stopAfterConnect {
 				if _, err := os.Stat(filepath.Join(dir, "started")); !errors.Is(err, os.ErrNotExist) {
-					t.Fatalf("replacement started again after a stop: %v", err)
+					t.Fatalf("ineligible replacement started: %v", err)
 				}
 			}
 		})

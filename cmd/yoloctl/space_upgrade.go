@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -25,17 +26,7 @@ func newSpaceUpgradeCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "upgrade [SPACE]",
 		Short: "Update a space to this build and review box changes",
-		Long: `Selects this yoloctl build for the space controller and restarts
-eligible sessions from the previous build. Reviews the changes needed by the
-space's running boxes and asks before replacing any container. Replacement
-discards files stored only in that container. When multiple boxes need
-replacement, the first recreation prompt offers "all" for the listed boxes.
-A yes approves just the named box. Other decisions are separate.
-Stopped boxes stay stopped, with
-a follow-up command for known drift. Explicit declines are warnings. Actions
-that could not be decided or completed return a nonzero exit.
-
-An earlier-build OpenShell helper is a reason to offer recreation.
+		Long: `Selects this yoloctl build for the space and restarts eligible sessions from the previous build. Asks before replacing containers. Replacement discards files stored only in the container. Stopped boxes stay stopped. Answer yes for the named box. When several need replacement, the first question offers all for the listed boxes.
 
 On supported Firecracker images, upgrade moves an existing managed chat room
 from its chat box to the VM service before reviewing boxes. The room keeps
@@ -73,17 +64,16 @@ const (
 )
 
 type spaceUpgradeRow struct {
-	box               boxstate.Box
-	drift             boxDriftView
-	action            spaceUpgradeAction
-	reason            string
-	command           string
-	confirm           bool
-	legacyStop        bool
-	restartIfDeclined bool
-	kind              sessionKind
-	restore           bool
-	room              string
+	box       boxstate.Box
+	drift     boxDriftView
+	action    spaceUpgradeAction
+	reason    string
+	command   string
+	confirm   bool
+	migration bool
+	kind      sessionKind
+	restore   bool
+	room      string
 	// damage is the program_set_damaged sentence when the row would show or
 	// run a box recreate: the row names the space recreation instead.
 	damage string
@@ -105,9 +95,10 @@ const (
 
 type spaceUpgradeOps struct {
 	sessionRestartOffer
-	room     func(context.Context) (managedchat.Status, error)
-	recreate func(context.Context, spaceUpgradeRow) error
-	ensure   func(context.Context, string) error
+	chatHandled map[string]string
+	room        func(context.Context) (managedchat.Status, error)
+	recreate    func(context.Context, spaceUpgradeRow) error
+	ensure      func(context.Context, string) error
 	// vm is the space VM recreation decided before the controller update.
 	vm spaceUpgradeVMResult
 }
@@ -131,7 +122,8 @@ func finishSpaceUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap, vm spac
 	if migrated {
 		cliNotice(logging.Host, "Space %s chat now runs as a VM service. The pre-migration room backup was retained.", boot.Name)
 	}
-	if err := applySpaceChatDataUpgrade(cmd, boot); err != nil {
+	chatHandled, err := applySpaceChatDataUpgrade(cmd, boot)
+	if err != nil {
 		if errors.Is(err, errChatDataUpgradeDeclined) {
 			cliNotice(logging.Host, "Chat data migration left as you chose; run space upgrade when ready.")
 			return nil
@@ -148,6 +140,7 @@ func finishSpaceUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap, vm spac
 	}
 	ops := spaceUpgradeOps{
 		sessionRestartOffer: offer,
+		chatHandled:         chatHandled,
 		room: func(ctx context.Context) (managedchat.Status, error) {
 			var status managedchat.Status
 			err := controllerJSON(ctx, boot, "chat.status", nil, nil, &status, cmd.ErrOrStderr())
@@ -170,7 +163,7 @@ func finishSpaceUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap, vm spac
 		},
 		vm: vm,
 	}
-	err := runSpaceUpgrade(cmd.Context(), boot.Name, ops)
+	err = runSpaceUpgrade(cmd.Context(), boot.Name, ops)
 	warnHostDisk(cmd.Context(), boot)
 	return err
 }
@@ -187,6 +180,9 @@ func readSpaceUpgradePlan(ctx context.Context, space string, ops spaceUpgradeOps
 			return nil, errors.New("box inventory contains an invalid or duplicate name")
 		}
 		seen[b.Name] = true
+		if _, handled := ops.chatHandled[b.Name]; handled {
+			continue
+		}
 		if b.Declaration == boxstate.DeclarationDeclared {
 			names = append(names, b.Name)
 		}
@@ -210,6 +206,11 @@ func readSpaceUpgradePlan(ctx context.Context, space string, ops spaceUpgradeOps
 	}
 	rows := make([]spaceUpgradeRow, 0, len(boxes))
 	for _, b := range boxes {
+		// A completed move owns this name for the invocation, even if a
+		// different declaration has since taken the name.
+		if _, handled := ops.chatHandled[b.Name]; handled {
+			continue
+		}
 		rows = append(rows, classifySpaceUpgradeBox(space, b, drift[b.Name], room, roomErr))
 	}
 	slices.SortFunc(rows, func(a, b spaceUpgradeRow) int {
@@ -250,28 +251,8 @@ func readUpgradeDrift(ctx context.Context, read func(context.Context, []string) 
 	return result, nil
 }
 
-// classifySpaceUpgradeBox plans one box. On a damaged copy of this VM's box
-// programs no box recreate works: a row that would show or run one shows the
-// sentence and the space recreation, asks no consent and recreates nothing.
-// A recreate that restarts its stale session when declined still restarts it,
-// as after "no".
+// classifySpaceUpgradeBox uses the verified allocation evidence before considering a session restart.
 func classifySpaceUpgradeBox(space string, b boxstate.Box, d boxDriftView, status managedchat.Status, roomErr error) spaceUpgradeRow {
-	r := classifySpaceUpgradeDrift(space, b, d, status, roomErr)
-	damage := boxstate.ProgramSetDamageMessage(d.Reasons)
-	if damage == "" || r.command != upgradeRecreateCommand(space, b.Name) {
-		return r
-	}
-	r.damage, r.command = damage, "yoloctl space recreate "+space
-	if r.action == upgradeRecreate {
-		r.action, r.confirm = upgradeManual, false
-		if r.restartIfDeclined {
-			r.action, r.restartIfDeclined = upgradeRestart, false
-		}
-	}
-	return r
-}
-
-func classifySpaceUpgradeDrift(space string, b boxstate.Box, d boxDriftView, status managedchat.Status, roomErr error) spaceUpgradeRow {
 	r := spaceUpgradeRow{box: b, drift: d}
 	inspect := "yoloctl box inspect " + b.Name + " --space " + space
 	unavailable := func(reason string) spaceUpgradeRow {
@@ -298,20 +279,26 @@ func classifySpaceUpgradeDrift(space string, b boxstate.Box, d boxDriftView, sta
 		return unavailable("drift evidence unavailable: " + d.DriftError)
 	}
 
-	launcherRecreate := slices.ContainsFunc(d.Reasons, func(reason boxstate.Reason) bool {
-		return reason.Code == boxstate.ReasonLauncherRecreate
+	r.migration = d.LegacyRuntime || slices.ContainsFunc(d.Reasons, func(reason boxstate.Reason) bool {
+		switch reason.Code {
+		case boxstate.ReasonLauncherRecreate, boxstate.ReasonHelperRecreate, boxstate.ReasonAllocationRecreate:
+			return true
+		default:
+			return false
+		}
 	})
-	needsRecreate := d.LegacyRuntime || d.Drift == boxstate.DriftNeedsRecreate || launcherRecreate
-	helperReason := upgradeDriftReason(d, boxstate.ReasonHelperRecreate)
-	if b.Runtime == boxstate.RuntimeStopped {
-		switch {
-		case needsRecreate:
+	needsRecreate := r.migration || d.Drift == boxstate.DriftNeedsRecreate
+	if damage := boxstate.ProgramSetDamageMessage(d.Reasons); needsRecreate && damage != "" {
+		r.action, r.damage, r.command = upgradeManual, damage, "yoloctl space recreate "+space
+		return r
+	}
+	running := b.Runtime == boxstate.RuntimeRunning
+	if !running && !r.migration {
+		switch d.Drift {
+		case boxstate.DriftNeedsRecreate:
 			r.reason = "recreation deferred until you want to use this box again"
-			if helperReason != "" {
-				r.reason = strings.TrimSuffix(helperReason, ".") + ". " + r.reason
-			}
 			r.command = upgradeRecreateCommand(space, b.Name)
-		case d.Drift == boxstate.DriftNeedsRestart || d.Drift == boxstate.DriftLiveOnly:
+		case boxstate.DriftNeedsRestart, boxstate.DriftLiveOnly:
 			r.reason = "saved changes apply on next start"
 			r.command = fmt.Sprintf("yoloctl box start %s --space %s", b.Name, space)
 		default:
@@ -327,19 +314,16 @@ func classifySpaceUpgradeDrift(space string, b boxstate.Box, d boxDriftView, sta
 			return unavailable("managed chat server identity unavailable")
 		}
 		r.kind, r.room = chatServerSession, status.Room.ID
-		r.restore = status.ServerReady || b.Session.State == boxstate.SessionRunning
+		r.restore = running && (status.ServerReady || b.Session.State == boxstate.SessionRunning)
 	case workload:
 		if roomErr != nil || chatCommand {
 			return unavailable("managed workload identity unavailable")
 		}
-		r.kind, r.restore = workloadSession, b.Session.State == boxstate.SessionRunning
+		r.kind, r.restore = workloadSession, running && b.Session.State == boxstate.SessionRunning
 	}
 	stale := b.Session.State == boxstate.SessionRunning && b.Session.Build == boxstate.SessionBuildOther
 	stale = stale && b.Session.Holder != ""
 	switch {
-	case d.LegacyRuntime && stale:
-		r.action, r.reason, r.legacyStop = upgradeRestart, "stop pre-native run; recreation requires separate consent", true
-		r.command = upgradeRecreateCommand(space, b.Name)
 	case needsRecreate:
 		// The review shows the saved mode from inventory. Match that
 		// declaration to the drift target that will bind the replacement.
@@ -351,13 +335,15 @@ func classifySpaceUpgradeDrift(space string, b boxstate.Box, d boxDriftView, sta
 			return r
 		}
 		r.action, r.confirm = upgradeRecreate, true
-		r.restartIfDeclined = stale && launcherRecreate && !d.LegacyRuntime && d.Drift != boxstate.DriftNeedsRecreate
-		r.reason = helperReason
-		if r.reason == "" {
-			r.reason = upgradeDriftReason(d, boxstate.ReasonDriftNeedsRecreate, boxstate.ReasonLauncherRecreate)
-		}
-		if r.reason == "" {
-			r.reason = "existing container requires explicit replacement"
+		const replacementRequired = "existing container requires explicit replacement"
+		driftReason := upgradeDriftReason(d, boxstate.ReasonDriftNeedsRecreate)
+		if r.migration {
+			r.reason = cmp.Or(upgradeDriftReason(d, boxstate.ReasonHelperRecreate), replacementRequired)
+			if driftReason != "" && driftReason != r.reason {
+				r.reason = strings.TrimSuffix(r.reason, ".") + ". " + driftReason
+			}
+		} else {
+			r.reason = cmp.Or(driftReason, replacementRequired)
 		}
 		r.command = upgradeRecreateCommand(space, b.Name)
 	case stale:
@@ -401,6 +387,7 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 	}
 
 	var declined, outstanding []string
+	declinedMigrations := 0
 	outstandingByBox := map[string]int{}
 	addOutstanding := func(name, line string) {
 		if index, exists := outstandingByBox[name]; exists {
@@ -437,9 +424,6 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 	approveAll := false
 	for _, r := range rows {
 		action := r.action
-		if r.damage != "" && action == upgradeRestart && !r.legacyStop {
-			addOutstanding(r.box.Name, r.outstanding(r.reason))
-		}
 		switch {
 		case action == upgradeKeep:
 			continue
@@ -467,21 +451,15 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 				reason = "no yes or no answer received"
 			}
 			if consent != upgradeAccepted {
-				if consent == upgradeDeclined {
-					reason = "declined"
-				}
-				if r.restartIfDeclined {
-					reason += ". The upgrade still restarts its stale session in the existing container if it matches the plan"
-				}
-				if consent == upgradeDeclined {
-					declined = append(declined, r.outstanding(reason))
-				} else {
+				switch {
+				case consent == upgradeDeclined && r.migration:
+					declinedMigrations++
+				case consent == upgradeDeclined:
+					declined = append(declined, r.outstanding("declined"))
+				default:
 					addOutstanding(r.box.Name, r.outstanding(reason))
 				}
-				if !r.restartIfDeclined {
-					continue
-				}
-				action = upgradeRestart
+				continue
 			}
 		}
 		approved = append(approved, spaceUpgradeDecision{r, action})
@@ -524,9 +502,8 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 				reportSpaceUpgradeRecovery(space, r, legacyRefused)
 			}
 			if legacyRefused {
-				// r.command is the box recreate, or the space recreation on a
-				// damaged copy of the box programs.
-				addOutstanding(r.box.Name, fmt.Sprintf("%s (pre-native runtime stopped, separate recreation consent required): %s", r.box.Name, r.command))
+				r.command = upgradeRecreateCommand(space, r.box.Name)
+				addOutstanding(r.box.Name, r.outstanding("pre-native runtime stopped, separate recreation consent required"))
 				continue
 			}
 			return spaceUpgradeFailure(approved[i:], err, completed)
@@ -545,12 +522,13 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 	if len(outstanding) != 0 || len(ops.vm.outstanding) != 0 {
 		return asUserError(fmt.Errorf("controller updated; %d box actions completed, %d outstanding", completed, len(outstanding)+len(ops.vm.outstanding)))
 	}
-	if len(ops.vm.declined) != 0 && len(declined) == 0 {
+	declinedCount := len(declined) + declinedMigrations
+	if len(ops.vm.declined) != 0 && declinedCount == 0 {
 		cliNotice(logging.Host, "Space upgraded. %d box actions completed. The VM recreate was left as you chose.", completed)
 		return nil
 	}
-	if len(declined) != 0 {
-		cliNotice(logging.Host, "Space upgraded. %d box actions completed. %s left as you chose.", completed, boxCount(len(declined)))
+	if declinedCount != 0 {
+		cliNotice(logging.Host, "Space upgraded. %d box actions completed. %s left as you chose.", completed, boxCount(declinedCount))
 	} else {
 		cliNotice(logging.Host, "Controller updated and %d box actions completed.", completed)
 	}
@@ -558,6 +536,9 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 }
 
 func (r spaceUpgradeRow) outstanding(reason string) string {
+	if reason == "" {
+		return fmt.Sprintf("%s: %s", r.box.Name, r.command)
+	}
 	return fmt.Sprintf("%s (%s): %s", r.box.Name, reason, r.command)
 }
 
@@ -589,7 +570,11 @@ func reportSpaceUpgradeRow(r spaceUpgradeRow) {
 	if r.action == upgradeKeep && r.command != "" {
 		details = append(details, r.command)
 	}
-	cliLogLines(prettylog.LevelNotice, logging.Host, fmt.Sprintf("Box %s (%s): %s. %s", r.box.Name, r.box.Runtime, action, r.reason), details)
+	summary := fmt.Sprintf("Box %s (%s): %s.", r.box.Name, r.box.Runtime, action)
+	if r.reason != "" {
+		summary += " " + r.reason
+	}
+	cliLogLines(prettylog.LevelNotice, logging.Host, summary, details)
 }
 
 // chatServerRecreateNotice tells the person that a chat server created before
@@ -611,13 +596,11 @@ func spaceUpgradeEffects(r spaceUpgradeRow) []string {
 
 func spaceUpgradeSpecificEffects(r spaceUpgradeRow) []string {
 	var details []string
-	if r.kind == agentSession && !r.legacyStop && (r.action == upgradeRestart || r.action == upgradeRecreate) {
+	if r.kind == agentSession && r.drift.Upgrade != nil && r.drift.Upgrade.Running &&
+		(r.action == upgradeRestart || r.action == upgradeRecreate) {
 		if note := conversationNote(r.box); note != "" {
 			details = append(details, "The box will try to start its agent session without attaching.", fmt.Sprintf("Box %s: %s", r.box.Name, note))
 		}
-	}
-	if r.restartIfDeclined {
-		details = append(details, "If you decline replacement, the upgrade will still restart the stale session in its existing container if it still matches the plan. The replacement remains deferred.")
 	}
 	if r.drift.Upgrade != nil && (r.action == upgradeRestart || r.action == upgradeRecreate) {
 		desired := agentbox.RuntimeModeConfined
@@ -684,7 +667,11 @@ func confirmSpaceUpgrade(ctx context.Context, input *bufio.Reader, out io.Writer
 	if err := review.Close(); err != nil {
 		return upgradeUnanswered, err
 	}
-	if _, err := fmt.Fprintf(out, "%s box %s? [%s]: ", r.action, r.box.Name, answers); err != nil {
+	question := fmt.Sprintf("%s box %s?", r.action, r.box.Name)
+	if r.action == upgradeRecreate && r.migration {
+		question = fmt.Sprintf("Recreate %s to migrate it? Otherwise it might not work.", r.box.Name)
+	}
+	if _, err := fmt.Fprintf(out, "%s [%s]: ", question, answers); err != nil {
 		return upgradeUnanswered, err
 	}
 	if err := ctx.Err(); err != nil {
@@ -742,7 +729,7 @@ func recheckSpaceUpgradeRow(ctx context.Context, space string, ops spaceUpgradeO
 		fresh := classifySpaceUpgradeBox(space, b, d, room, roomErr)
 		if fresh.action == planned.action && fresh.reason == planned.reason && fresh.confirm == planned.confirm &&
 			fresh.kind == planned.kind && fresh.restore == planned.restore && fresh.room == planned.room &&
-			fresh.legacyStop == planned.legacyStop && fresh.restartIfDeclined == planned.restartIfDeclined && d.LegacyRuntime == planned.drift.LegacyRuntime && d.Drift == planned.drift.Drift &&
+			fresh.migration == planned.migration && d.LegacyRuntime == planned.drift.LegacyRuntime && d.Drift == planned.drift.Drift &&
 			fresh.box.Session.Holder == planned.box.Session.Holder && fresh.box.Session.State == planned.box.Session.State &&
 			fresh.box.Session.Build == planned.box.Session.Build && d.Upgrade != nil && *d.Upgrade == *planned.drift.Upgrade {
 			return nil

@@ -46,11 +46,50 @@ func refreshChatProjection(c *Config) error {
 			return err
 		}
 	}
-	if p != nil && p.MemberMount == managedchat.MemberDataMount && !slices.Contains(effectiveFeatures(c), "yolo.chat.skill") {
-		return fmt.Errorf("enrolled chat member %s requires the yolo.chat.skill feature; restore it in box %s or run yoloctl chat revoke %s --space %s", p.MemberID, c.Name, p.MemberID, c.Space)
+	if err := validateChatMemberFeature(c, p); err != nil {
+		return err
 	}
 	c.chat = p
 	return nil
+}
+
+func validateChatMemberFeature(c *Config, p *managedchat.Projection) error {
+	if p != nil && p.MemberMount == managedchat.MemberDataMount && !slices.Contains(effectiveFeatures(c), "yolo.chat.skill") {
+		return fmt.Errorf("enrolled chat member %s requires the yolo.chat.skill feature; restore it in box %s or run yoloctl chat revoke %s --space %s", p.MemberID, c.Name, p.MemberID, c.Space)
+	}
+	return nil
+}
+
+// ChatDataUpgradeConfig describes the replacement after a verified member
+// projection moves to box data. This copy has no effect on files or bindings.
+func ChatDataUpgradeConfig(c *Config) (*Config, error) {
+	next := *c
+	if err := refreshChatProjection(&next); err != nil {
+		return nil, err
+	}
+	if next.chat == nil || next.chat.Server || next.chat.MemberID == "" {
+		return nil, errors.New("chat upgrade requires its current member projection")
+	}
+	next.chat.MemberMount = managedchat.MemberDataMount
+	next.chat.Binds = slices.DeleteFunc(next.chat.Binds, func(bind managedchat.Bind) bool {
+		return bind.Target == managedchat.IdentityMount
+	})
+	if err := validateChatMemberFeature(&next, next.chat); err != nil {
+		return nil, err
+	}
+	if err := ValidateDataMountDeclaration(&next); err != nil {
+		return nil, err
+	}
+	return &next, nil
+}
+
+// ComposeChatDataUpgradePolicy compiles the replacement returned by
+// ChatDataUpgradeConfig while the current member still uses its legacy bind.
+func ComposeChatDataUpgradePolicy(c *Config) ([]byte, error) {
+	if c.chat == nil || c.chat.Server || c.chat.MemberMount != managedchat.MemberDataMount {
+		return nil, errors.New("chat upgrade policy requires the proposed member data projection")
+	}
+	return composePolicyWithChatProjection(c, true)
 }
 
 // SameDeclaration reports whether two configs declare the same box. The managed

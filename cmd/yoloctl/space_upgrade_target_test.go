@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -9,11 +10,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/account"
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 )
 
@@ -35,10 +38,12 @@ func TestSpaceUpgradeWorkerRecreateConsent(t *testing.T) {
 		t.Fatal(err)
 	}
 	config := filepath.Join(store.Disk, "config")
+	workdir := t.TempDir()
 	if err := spaceenv.Configure(spaceenv.Context{
 		Schema: 1, Space: "work", DiskID: store.DiskID, DiskUUID: "fixture", DiskMount: store.Disk,
 		ConfigDir: config, CatalogDir: spaceenv.CatalogRoot, HostConfigRoot: filepath.Join(store.Disk, "host"),
 		UID: store.UID, GID: store.GID, Bundle: "fixture", Generation: "fixture",
+		Mounts: []spaceenv.Mount{{Source: workdir, Writable: true}},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -167,6 +172,87 @@ func TestSpaceUpgradeWorkerRecreateConsent(t *testing.T) {
 					t.Fatalf("approved %v, saved %v: guarded %v, error %v", approved, saved, guarded, err)
 				}
 			}
+		}
+	})
+	t.Run("stopped recreate skips detached startup", func(t *testing.T) {
+		space := spaceconfig.Config{
+			Name: base.Space, DefaultAccount: "work", AccountDiskID: store.DiskID, AccountDiskUUID: "fixture",
+			DefaultWorkdir: workdir, Mounts: []spaceconfig.Mount{{Source: workdir, Writable: true}},
+		}
+		if err := space.Save(); err != nil {
+			t.Fatal(err)
+		}
+		if err := account.New(base.Space, "work").Save(); err != nil {
+			t.Fatal(err)
+		}
+		fakeNativeAccounts(t)
+		cfg := agentbox.Config{
+			Space: base.Space, Name: "coder", Agent: "codex", Account: "work", Image: defaultAgentboxImage,
+			Privileged: true, Workdir: agentbox.NewEphemeralWorkdir("coder"),
+			AgentSession: &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual},
+		}
+		if err := cfg.Save(); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := agentbox.Load(cfg.Space, cfg.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hash, err := upgradeManifestHash(saved)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := json.Marshal(upgradeRecreateBinding{Target: upgradeTarget{
+			ManifestHash: hash, Run: good.Target.Run, Mode: agentbox.RuntimeModePrivileged,
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		bin := t.TempDir()
+		for _, name := range []string{"mkdir", "chown"} {
+			if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		oldEndpoint, oldApplier, oldStart := agentbox.InspectEndpointBinaryFn, directRecreateApplier, startSessionWithoutAttachFn
+		t.Cleanup(func() {
+			agentbox.InspectEndpointBinaryFn, directRecreateApplier, startSessionWithoutAttachFn = oldEndpoint, oldApplier, oldStart
+		})
+		agentbox.InspectEndpointBinaryFn = func(context.Context, *container.Client) (agentbox.EndpointBinary, error) {
+			return agentbox.EndpointBinary{}, nil
+		}
+		var creates, preparations, starts int
+		directRecreateApplier = func(*container.Client, io.Writer) agentbox.Applier {
+			return &chatMemberEventApplier{start: func(ctx context.Context) error {
+				creates++
+				if !agentbox.StoppedCreation(ctx) {
+					t.Fatal("stopped upgrade target reached the applier without create-only intent")
+				}
+				return nil
+			}}
+		}
+		swapBinarySeams(t, false, false, func(context.Context, *container.Client) error {
+			preparations++
+			return nil
+		})
+		const startupReport = "fixture agent startup report"
+		startSessionWithoutAttachFn = func(ctx context.Context, _ *container.Client, _, _ string, _ io.Writer, _, _ bool) error {
+			starts++
+			if report := reportDetachedStartup(ctx); report != nil {
+				report.message = startupReport
+			}
+			return nil
+		}
+		cmd := newAgentboxRecreateCmd()
+		cmd.SetContext(t.Context())
+		out := runStartCommand(t, cmd, []string{
+			cfg.Name, "--force", "--no-attach", "--no-autoupdate", "--" + upgradeRecreateFlag + "=" + string(raw),
+			"--" + reportAgentStartupFlag,
+		})
+		if out.err != nil || creates != 1 || preparations != 0 || starts != 0 || strings.Contains(out.output, startupReport) {
+			t.Fatalf("creates=%d, session preparations=%d, starts=%d: %v\n%s", creates, preparations, starts, out.err, out.output)
 		}
 	})
 	t.Run("workload-flag-needs-non-room-binding", func(t *testing.T) {

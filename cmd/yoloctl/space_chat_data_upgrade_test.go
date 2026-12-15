@@ -284,6 +284,16 @@ func TestSpaceUpgradeChatDataRetrySkipsCompletedStoppedMember(t *testing.T) {
 		t.Fatalf("completed stopped member forced a new consent batch: %+v, %v", plan, err)
 	}
 
+	retirement := approved.retirement(completedTarget)
+	status.Members[0].UpgradeRetirement = &retirement
+	retiredStopped := completedTarget
+	retiredStopped.Retired = true
+	plan, err = readChatDataUpgradePlan(t.Context(), boot, io.Discard, approved)
+	if err != nil || len(plan.Targets) != 2 || plan.Targets[0] != retiredStopped || !approved.covers(plan) {
+		t.Fatalf("moved projection did not retain the approved stopped replacement: %+v, %v", plan, err)
+	}
+	status.Members[0].UpgradeRetirement = nil
+
 	// A mounted projection cannot prove safe completion for a box that was
 	// approved to be running and then disappeared without retirement proof.
 	approved.Targets[0].Running = true
@@ -372,7 +382,7 @@ func TestSpaceUpgradeRestoresLimaRoomBeforeMigratingRunningParticipant(t *testin
 			}
 			cmd := &cobra.Command{}
 			cmd.SetContext(t.Context())
-			err = applySpaceChatDataUpgrade(cmd, boot)
+			_, err = applySpaceChatDataUpgrade(cmd, boot)
 			if !slices.Equal(calls, tc.want) {
 				t.Fatalf("got %v, want %v (upgrade error: %v)", calls, tc.want, err)
 			}

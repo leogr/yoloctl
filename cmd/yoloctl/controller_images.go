@@ -327,7 +327,7 @@ func (s *imageWarmState) consume(ctx context.Context, p agentboximage.PreparedCo
 		if err := s.validateNativeLocalImage(ctx, entry); err != nil {
 			return agentboximage.RuntimeImage{}, true, err
 		}
-		return agentboximage.RuntimeImage{Reference: entry.pin.Digest, Models: entry.pin.Models}, true, nil
+		return agentboximage.RuntimeImage{Reference: entry.pin.Digest, Models: entry.pin.Models, ModelError: entry.pin.ModelError}, true, nil
 	}
 	// Force is consumed once; Create must never build a second refresh.
 	compare := p
@@ -336,12 +336,14 @@ func (s *imageWarmState) consume(ctx context.Context, p agentboximage.PreparedCo
 	if !sameContext(entry.context, compare) {
 		return agentboximage.RuntimeImage{}, true, errors.New("prepared image recipe changed before consumption")
 	}
-	if err := s.publishPrepared(ctx, p, entry); err != nil {
-		return agentboximage.RuntimeImage{}, true, err
+	if !agentboximage.IsImagePreview(ctx) {
+		if err := s.publishPrepared(ctx, p, entry); err != nil {
+			return agentboximage.RuntimeImage{}, true, err
+		}
 	}
 	// nerdctl v2.4.2 resolves a bare OCI target digest through its image
 	// walker. A name@digest needs a separate alias, deliberately not exported.
-	return agentboximage.RuntimeImage{Reference: entry.pin.Digest, Models: entry.pin.Models}, true, nil
+	return agentboximage.RuntimeImage{Reference: entry.pin.Digest, Models: entry.pin.Models, ModelError: entry.pin.ModelError}, true, nil
 }
 func runPreparedControllerWorker(ctx context.Context, work controller.WorkerInput, state *imageWarmState, execute func(context.Context, controller.WorkerInput) error) error {
 	// The inherited view belongs to the whole request. A preparation miss
