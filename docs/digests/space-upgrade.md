@@ -7,6 +7,7 @@ Grouped recreation consent verified at `f6875dff5535607cef2c90008104a62fed9d493f
 Changed-declaration remedy verified at `63b6cc1b` and accompanying changes.
 Chat retirement proof checked on `ff9a68e0` and accompanying changes.
 Detached startup during chat data replacement checked on `e8d8ec2b74f57cc36d2b076a5fd7f7a36b24e2e7` and accompanying changes.
+Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 
 Stopped-space upgrade verified at `c8c93f5c935f88c305dd02f6f83f8f71aa9870e8` and accompanying changes.
 
@@ -185,7 +186,7 @@ credentials and server history are kept. [18](#source-18) [19](#source-19)
 
 ## Sources
 
-1. <a id="source-1"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L73) — `hostControllerLifecycle`.
+1. <a id="source-1"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L78) — `hostControllerLifecycle`.
 2. <a id="source-2"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L178) — `readSpaceUpgradePlan`, `classifySpaceUpgradeDrift` (declaration match at L343–352), `runSpaceUpgrade`, `recheckSpaceUpgradeRow`, `confirmSpaceUpgrade`. Tests in `space_upgrade_test.go`: `TestSpaceUpgradeGroupedRecreationConsent` and `TestSpaceUpgradeGroupedConsentSkipsDeclarationChangedDuringPlanning`.
 3. <a id="source-3"></a> [session_remedy.go](../../cmd/yoloctl/session_remedy.go#L167) — `collectBoxDriftView`.
 4. <a id="source-4"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L99) — `ensureControllerChat`, `sessionRestartRequest`, `startRestartedWorkload`.
@@ -210,7 +211,7 @@ credentials and server history are kept. [18](#source-18) [19](#source-19)
 23. <a id="source-23"></a> [Lima room readiness](../../cmd/yoloctl/space_chat_data_upgrade.go#L316) — `applySpaceChatDataUpgrade` and `TestSpaceUpgradeRestoresLimaRoomBeforeMigratingRunningParticipant`.
 24. <a id="source-24"></a> [Runtime recreation advice](../../cmd/yoloctl/session_remedy.go#L193-L238) — `collectBoxDriftView` carries a verified older runtime record into the existing recreate action.
 25. <a id="source-25"></a> [Retained boot](../../cmd/yoloctl/space_upgrade_retained.go#L48-L122) — `prepareRetainedUpgradeVM`, `deployRetainedUpgradeController`.
-26. <a id="source-26"></a> [Compatibility repair after boot](../../cmd/yoloctl/controller_lifecycle.go#L163-L186) — `hostControllerLifecycle`.
+26. <a id="source-26"></a> [Compatibility repair after boot](../../cmd/yoloctl/controller_lifecycle.go#L168-L191) — `hostControllerLifecycle`.
 27. <a id="source-27"></a> [Deferred outcome](../../cmd/yoloctl/cli_logging.go#L150-L179) — `cliOperation`.
 28. <a id="source-28"></a> [Diagnostic rule](../../cmd/yoloctl/controller_lima_stderr.go#L43-L50) — `withSpaceUpgradeDiagnostics`.
 29. <a id="source-29"></a> [Lima pipe](../../internal/lima/stderr.go#L130-L164) — `AttachFilteredStderrContext`, `AttachDiagnosticStderr`.

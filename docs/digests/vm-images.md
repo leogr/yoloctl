@@ -1,6 +1,7 @@
 # VM image preparation and replacement
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; OpenShell retirement `1d265df3` and accompanying changes; grow capability `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; audit kernel `580ea0471331b097af890ea5d69502b9d1468f03` and accompanying changes; init build ID `6fa0a8ced0566ecd2f18066a0fe3a442946b632b` and accompanying changes; re-read cited sources when changing behavior. OpenShell probe drainage re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes; downloads following the caller verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes
+Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 
 Guest kernel and container stack verified on `fcd4a112bc26c8316d9ecf9c0e216a5fee9c0f22`
 and accompanying changes. Init dependency boundary verified on `9932541254f4cde3b3e82b0d5537f28cba179ce7`
@@ -178,7 +179,7 @@ earlier. [32](#source-32)
 9. <a id="source-9"></a> [Lifecycle routing](../../cmd/yoloctl/controller_lifecycle.go#L29) — flags, host lock, dispatch.
 10. <a id="source-10"></a> [Checkpoint](../../internal/spaceconfig/bootstrap.go#L49) — `VMImageUpdate`, `Validate`, `Save`.
 11. <a id="source-11"></a> [Installer tests](../../internal/firecracker/images_linux_test.go#L44) — lazy install, failure/retry, cancellation, restored-file verification, identity, archives.
-12. <a id="source-12"></a> [Update tests](../../cmd/yoloctl/space_image_update_test.go#L26) — publication/teardown/boot boundaries, recovery and admission.
+12. <a id="source-12"></a> [Update tests](../../cmd/yoloctl/space_image_update_test.go#L47) — publication/teardown/boot boundaries, recovery and admission.
 13. <a id="source-13"></a> [Lifecycle smoke](../../scripts/smoke/space-lifecycle.sh#L112) — rejected image, replacement and retained native bytes.
 14. <a id="source-14"></a> [Packaging](../../scripts/vm/firecracker/package.py#L1) — `package`.
 15. <a id="source-15"></a> [Coordinated build](../../Makefile#L29-L140) — host, Linux companions, init hash linkage and cgo settings.

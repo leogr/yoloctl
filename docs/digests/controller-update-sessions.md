@@ -1,6 +1,7 @@
 # Sessions after a controller update
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Updated lifecycle behavior verified at `7fc8530fa9815fd7f871dc7ec58d44464543e4af` and accompanying changes.
+Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 
 [FACT] On a running space, `space start --update-controller` redeploys only the
 controller. Running agent sessions keep their holder, which compares a peer's
@@ -93,7 +94,7 @@ fakes; no live VM update was run. [4](#source-4)
 
 1. <a id="source-1"></a> [stats.go](../../internal/session/stats.go#L41-L142) — `serveStats`, `ErrBuildMismatch`, `buildMismatch`, `holderMismatchReason`, `ReadStats`, `readStats`; view refusal in holder_view.go L255-L258.
 2. <a id="source-2"></a> [boxstate.go](../../internal/boxstate/boxstate.go#L62-L698) — `SessionBuild`, `SessionInfo`, `NewResolver`, `ProbeHolder`, `sessionBuild`; marker `Identity` in session/tombstone.go L56 and `ReadVMMarker` in unit.go L220; `box.inventory` in controller_views.go L321.
-3. <a id="source-3"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L31-L486) — `sessionRestartOffer`, `hostSessionRestartOffer`, `sessionRestartRequest`, `chatEnsureRequest`, `chatEnsureOutcome`, `staleSessions`, `offerSessionRestarts`, `checkStaleSession`, `requireStaleSession`, `restartableWorkload`, `startRestartedWorkload`; `defaultChatHuman` in chat.go L109, `ensureManagedServer` in chat_runtime.go; caller `hostControllerLifecycle` in controller_lifecycle.go L73-L131, preconditions and workload start in agentbox.go `newAgentboxRestartCmd` L2809-L2939, `isInteractive` in agent.go L357.
+3. <a id="source-3"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L31-L486) — `sessionRestartOffer`, `hostSessionRestartOffer`, `sessionRestartRequest`, `chatEnsureRequest`, `chatEnsureOutcome`, `staleSessions`, `offerSessionRestarts`, `checkStaleSession`, `requireStaleSession`, `restartableWorkload`, `startRestartedWorkload`; `defaultChatHuman` in chat.go L109, `ensureManagedServer` in chat_runtime.go; caller `hostControllerLifecycle` (its restart offer in controller_lifecycle.go L198-L208), preconditions and workload start in agentbox.go `newAgentboxRestartCmd` L2809-L2939, `isInteractive` in agent.go L357.
 4. <a id="source-4"></a> [Restart offer regressions](../../cmd/yoloctl/controller_sessions_test.go#L1) — with `TestReadStatsClassifiesOnlyExplicitBuildAnswers` and `TestMarkerIdentityNeedsPIDAndStart` in session/stats_test.go L323-L408, and `TestSessionBuildFollowsTheHolderAnswer` in boxstate_test.go L211.
 5. <a id="source-5"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L340-L420) — `maybeAutoAttachOrStartSession`.
 6. <a id="source-6"></a> [Startup sampling](../../cmd/yoloctl/session_observe.go#L241-L288) — launch-scoped observation. `trackedLaunch.launch` uses it before releasing the box lock.

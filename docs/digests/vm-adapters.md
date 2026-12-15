@@ -1,6 +1,7 @@
 # VM adapters
 
 Verification: `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer consent removal); other facts at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; re-read cited sources when changing behavior.
+Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 
 The saved nested virtualization preference is in
 [nested virtualization](nested-virtualization.md); the Firecracker helper,
@@ -64,7 +65,7 @@ observations. [5](#source-5)
 6. <a id="source-6"></a> [Lima preflight](../../internal/lima/socket_paths.go#L21) — `ValidateInstancePaths`, `validateInstanceSocketPath`.
 7. <a id="source-7"></a> [Lima v2.2.1 filenames](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/limatype/filenames/filenames.go#L97-L105) — `LongestSock` includes OpenSSH's temporary suffix.
 8. <a id="source-8"></a> [Lima v2.2.1 creation](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/instance/create.go#L33-L43) — strict `UnixPathMax` bound.
-9. <a id="source-9"></a> [Host lifecycle](../../cmd/yoloctl/controller_lifecycle.go#L73) — `hostControllerLifecycle`, `createControllerSpace`.
+9. <a id="source-9"></a> [Host lifecycle](../../cmd/yoloctl/controller_lifecycle.go#L78) — `hostControllerLifecycle`, `createControllerSpace`.
 10. <a id="source-10"></a> [Import](../../cmd/yoloctl/space_archive.go#L289) — `importSpace` preflight before staging/publication.
 11. <a id="source-11"></a> [Deployment](../../cmd/yoloctl/controller_deploy.go#L234) — `startControllerSpaceImpl` before compatibility/disk work.
 12. <a id="source-12"></a> [Adapter dispatch](../../internal/vm/vm.go#L86) — optional `ValidateInstancePaths`.

@@ -1,6 +1,7 @@
 # Native data disk and integrity
 
 Verification: `702c6ac7087f9c18a86edb0427fd4349cd82e788` and accompanying changes; re-read cited sources when changing behavior. Native bind startup re-read at `2c911fb23783c65f13488438858f36f873aaee09` and accompanying changes. Native route linked at `b467b7db965825f46b0de9b3b48b992269595df8`. The Go account-state action re-read at `6833ceb7d1d75e0cf136d598f0cbbb32eb8e3679` and accompanying changes.
+Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 
 [FACT] Native account state and controller configuration share a dedicated
 space-owned native ext4 data disk. Layout
@@ -84,7 +85,7 @@ through the operator helper mount. [16](#source-16)
 1. <a id="source-1"></a> [internal/layout/layout.go](../../internal/layout/layout.go#L417-L466) — `AccountStateRoot` through `AccountDiskDir`.
 2. <a id="source-2"></a> [Account-state action](../../internal/accountstate/guest_linux.go#L1-L250) — `ServeGuest`, `runGuest`, `openGuestAccountState`, `bindAccountState`, `isMountpoint`, `removeTree`; `openRegular`, `guestWrite` and `storageErr` at L395–L460; `openDirectory`, `openAccountDisk` and `checkLiveBind` in native_linux.go; the action in cmd/yoloctl/controller_internal.go `runControllerInternal`.
 3. <a id="source-3"></a> [internal/accountstate/state.go](../../internal/accountstate/state.go#L122) — `ExecuteForDisk`, `accountStateCommand`, `nativeGuestCommand`; `vmbinary.Path`.
-4. <a id="source-4"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L404-L415) — pending identity publication before allocation.
+4. <a id="source-4"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L416-L430) — pending identity publication before allocation.
 5. <a id="source-5"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L196-L234) — `installAndInitializeDisk` (companion before initialization), `startControllerSpaceImpl`; controller_disk_bootstrap_test.go.
 6. <a id="source-6"></a> [internal/lima/disk_blank.go](../../internal/lima/disk_blank.go#L23-L139) — `AccountDiskBlank` through `openAccountQCOW2`.
 7. <a id="source-7"></a> [internal/lima/disk_yaml.go](../../internal/lima/disk_yaml.go#L16-L86) — `setInstanceAccountDisk`.

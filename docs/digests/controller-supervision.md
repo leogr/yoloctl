@@ -1,6 +1,7 @@
 # Controller process supervision
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Native bind startup re-read at `2c911fb23783c65f13488438858f36f873aaee09` and accompanying changes. The Go account-state action re-read at `6833ceb7d1d75e0cf136d598f0cbbb32eb8e3679` and accompanying changes.
+Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 
 [FACT] Firecracker PID 1 supervises the fixed root controller launcher separately
 from session holders, port units and lazy BuildKit. An unrequested nonzero or
@@ -86,7 +87,7 @@ VM restart, or recovery guarantee for PID 1/VM death or unkillable workers.
 
 10. <a id="source-10"></a> [Restart compatibility regression](../../internal/controller/restart_test.go#L18) — durable receipts/maintenance and explicitly simulated degraded-store admission across server reconstruction.
 11. <a id="source-11"></a> [Orphan reaper](../../internal/vmguest/reap_linux.go#L20) — `startOwned`, `reapOrphans`.
-12. <a id="source-12"></a> [Deployment guard tests](../../cmd/yoloctl/space_image_update_test.go#L175) — activating/deactivating refusal and failed-state deployment.
+12. <a id="source-12"></a> [Deployment guard tests](../../cmd/yoloctl/space_image_update_test.go#L209-L242) — `TestControllerDeploymentRequiresDrainOrProvenInactiveService`: activating/deactivating refusal and failed-state deployment.
 13. <a id="source-13"></a> [Receipt startup](../../internal/controller/receipts.go#L180) — `Recover`.
 14. <a id="source-14"></a> [Lazy BuildKit](../../internal/vmguest/buildkit_linux.go#L79) — independent service ownership.
 15. <a id="source-15"></a> [Image recipe](../../internal/firecracker/recipe_linux.go#L24) — `defaultRecipe` hashes init bytes.

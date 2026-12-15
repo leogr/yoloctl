@@ -1,6 +1,7 @@
 # Declarations, ownership and workdirs
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Per-box secret references verified on `7ebfb55569107f56773798c76f68c515e0cf609d` and accompanying changes. Native settings fields and source symbols re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`.
+Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 
 [FACT] A space owns a selected-adapter VM and an independent ext4 data disk. Host
 `spaces/<space>/space.yaml` is schema-3 bootstrap only: identity, disk ID/UUID,
@@ -118,7 +119,7 @@ Model-request fields verified on `e8308768` and accompanying changes.
 
 1. <a id="source-1"></a> [internal/spaceconfig/bootstrap.go](../../internal/spaceconfig/bootstrap.go#L25) — Bootstrap, Settings, strict schema parsing and `LoadBootstrap`.
 2. <a id="source-2"></a> [internal/layout/layout.go](../../internal/layout/layout.go#L118) — native/host path construction.
-3. <a id="source-3"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L309) — required default workdir, initial account and private initialization seed.
+3. <a id="source-3"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L325) — `createControllerSpace`: required default workdir and initial account (L334-L354), initialization seed (L416-L424); `saveControllerSeed` private write (L445-L455).
 4. <a id="source-4"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L30-L58) — host grants and narrow read-only catalog mounts.
 5. <a id="source-5"></a> [internal/lima/template.go](../../internal/lima/template.go#L32) — template boot settings, Lima-selected backend/architecture.
 6. <a id="source-6"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L59) — box schema and validation.

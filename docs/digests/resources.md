@@ -1,6 +1,7 @@
 # VM resource settings
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; disk field `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Host and VM observation waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Size notices checked at `6bf4c485693b6493d689da3cebc74d52c246be42` and accompanying changes.
+Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 
 [FACT] Host `space create` accepts `--memory auto` (default) or a positive
 integer size in KiB, MiB or GiB. Automatic selection happens before image
@@ -90,7 +91,7 @@ Firecracker/Lima resizing or restart behavior. [16](#source-16) [17](#source-17)
 ## Sources
 
 1. <a id="source-1"></a> [cmd/yoloctl/space_memory.go](../../cmd/yoloctl/space_memory.go#L16-L54) — `selectSpaceMemory`, `resolveSpaceMemory`, caller-owned inventory and explicit override.
-2. <a id="source-2"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L353-L410) — `createControllerSpace` selection and persisted bootstrap.
+2. <a id="source-2"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L358-L426) — `createControllerSpace` selection and persisted bootstrap.
 3. <a id="source-3"></a> [cmd/yoloctl/space_archive.go](../../cmd/yoloctl/space_archive.go#L499) — `prepareImportedSpaceWith` retains VM settings; import `--no-start` stops after restore.
 4. <a id="source-4"></a> [internal/resources/memory.go](../../internal/resources/memory.go#L22-L37) — memory sizing policy.
 5. <a id="source-5"></a> [cmd/yoloctl/space_memory_test.go](../../cmd/yoloctl/space_memory_test.go#L11) — live-state accounting and override tests.

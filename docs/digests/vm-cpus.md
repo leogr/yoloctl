@@ -1,6 +1,7 @@
 # Automatic VM CPUs
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Size notices checked at `6bf4c485693b6493d689da3cebc74d52c246be42` and accompanying changes.
+Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 
 [FACT] Host `space create` accepts `--cpus auto` (default) or a positive
 integer. Automatic selection uses every logical CPU in the process affinity
@@ -42,7 +43,7 @@ count or a host's cgroup layout. [3](#source-3) [5](#source-5) [8](#source-8)
 3. <a id="source-3"></a> [cmd/yoloctl/space_cpu_test.go](../../cmd/yoloctl/space_cpu_test.go#L29) — default, completion, measured/explicit selection and refusal before effects.
 4. <a id="source-4"></a> [internal/resources/cpu_linux.go](../../internal/resources/cpu_linux.go#L20) — `ReadHostCPU`, `walkCgroupBandwidth` and filesystem checks.
 5. <a id="source-5"></a> [CPU regressions](../../internal/resources/cpu_linux_test.go#L28) — ancestor/leaf/unlimited/v1 and subtree-alias fixtures, symlink, oversize and escape refusals.
-6. <a id="source-6"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L357-L373) — `createControllerSpace` selects and validates before image/disk effects.
+6. <a id="source-6"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L369-L393) — `createControllerSpace` selects and validates before image/disk effects.
 7. <a id="source-7"></a> [internal/resources/cpu_darwin.go](../../internal/resources/cpu_darwin.go#L14) — macOS `hw.logicalcpu`.
 8. <a id="source-8"></a> [cmd/yoloctl/space_archive_test.go](../../cmd/yoloctl/space_archive_test.go#L56) — import keeps archived CPUs without measuring.
 9. <a id="source-9"></a> [cmd/yoloctl/space_resources_test.go](../../cmd/yoloctl/space_resources_test.go#L100) — `space set --cpus auto` is refused with other invalid values.

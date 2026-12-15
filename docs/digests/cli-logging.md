@@ -1,6 +1,7 @@
 # CLI log routing and outcomes
 
 Verification: `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes, with interrupted outcomes re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`. Step summaries re-read at `0a1e47d47001eab39274faf83f3af36419b04f2b` and accompanying changes. Updated source anchors checked at `eb2f9469` and accompanying changes.
+Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 
 Lock-wait steps, child stderr and restart diagnostics under the steps block
 are in [CLI output under the steps block](cli-step-output.md).
@@ -93,7 +94,7 @@ notice's existing once-per-attachment rule are unchanged.
 2. <a id="source-2"></a> [Reconcile output](../../cmd/yoloctl/agentbox_reconcile.go#L229) — `printDryRun`, `printReconcileResult`; account.go command results; internal/openshell/helper_pins.go `existingHelperNotice`.
 3. <a id="source-3"></a> [Controller routing](../../cmd/yoloctl/controller_client.go#L134) — `routeControllerCommands`, `reportClientDetached`; internal/controller/client.go `ExitError.State`, `OutcomeRendered`.
 4. <a id="source-4"></a> [CLI regressions](../../cmd/yoloctl/cli_logging_test.go#L47) — finalization, error identity/status, uncertainty, sink rejection, JSON/raw command routing and warning separation.
-5. <a id="source-5"></a> [Host lifecycle](../../cmd/yoloctl/controller_lifecycle.go#L73) — `hostControllerLifecycle`, `createControllerSpace`; controller_deploy.go `startControllerSpaceImpl`, `stopControllerSpace`; space_archive.go export/import wrappers.
+5. <a id="source-5"></a> [Host lifecycle](../../cmd/yoloctl/controller_lifecycle.go#L78) — `hostControllerLifecycle`, `createControllerSpace`; controller_deploy.go `startControllerSpaceImpl`, `stopControllerSpace`; space_archive.go export/import wrappers.
 6. <a id="source-6"></a> [Input boundary](../../cmd/yoloctl/agent.go#L337) — `promptYesNo`; agentbox_reconcile.go `runEditor`, session_client.go `attachToSession`, controller_mounts.go `controllerSpaceShell`, install_migration.go `confirmInstall`.
 7. <a id="source-7"></a> [Installer output](../../cmd/yoloctl/install_output.go#L34) — `paint`, `ok`, `warn`, `bad`; install.go command outcome wrapper.
 8. <a id="source-8"></a> [Authority warnings](../../cmd/yoloctl/privileged_operator.go#L67) — `guardPrivilegedLaunch`, `warnBoxAuthority`; controller_operator.go `warnBoxOperator`; CLI regression `TestCLIPrivilegedAuthoritySurvivesMessageCap`.

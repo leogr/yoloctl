@@ -1,6 +1,7 @@
 # Lima container stack and upgrades
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Native bind startup re-read at `2c911fb23783c65f13488438858f36f873aaee09` and accompanying changes.
+Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 
 Container stack pins and provisioning verified on `fcd4a112bc26c8316d9ecf9c0e216a5fee9c0f22`
 and accompanying changes.
@@ -127,7 +128,7 @@ Disk/owner/target errors fail startup; systemd retries are unchanged. [23](#sour
 6. <a id="source-6"></a> [Reuse](../../internal/lima/lima.go#L69) — `Ensure`, mount updates.
 7. <a id="source-7"></a> [Resources](../../internal/lima/resources.go#L21) — resource-only update.
 8. <a id="source-8"></a> [Disk attachment](../../internal/lima/disk_yaml.go#L16) — `setInstanceAccountDisk`.
-9. <a id="source-9"></a> [Host lifecycle](../../cmd/yoloctl/controller_lifecycle.go#L226-L289) — bundle/disk verification, teardown/recreation.
+9. <a id="source-9"></a> [Host lifecycle](../../cmd/yoloctl/controller_lifecycle.go#L238-L308) — bundle/disk verification, teardown/recreation.
 10. <a id="source-10"></a> [Deployment](../../cmd/yoloctl/controller_deploy.go#L171) — `startControllerSpace`.
 11. <a id="source-11"></a> [Adapter](../../internal/vm/lima.go#L23-L28) — current template.
 12. <a id="source-12"></a> [Preservation regression](../../cmd/yoloctl/space_recreate_test.go#L94) — `TestSpaceRecreatePreservesAccountDiskAndManifests`.
