@@ -515,8 +515,9 @@ func TestSpaceUpgradeGroupedConsentSkipsDeclarationChangedDuringPlanning(t *test
 		strings.Contains(prompt, "beta —") || !strings.Contains(prompt, "recreate box alpha? [y/N/all]") {
 		t.Fatalf("wrong recreation offer: %s", prompt)
 	}
-	if !strings.Contains(logs.String(), "beta (box declaration changed during upgrade planning): yoloctl box inspect beta --space test") {
-		t.Fatalf("missing inspection remedy: %s", &logs)
+	if !strings.Contains(logs.String(), "beta (box declaration changed during upgrade planning): yoloctl space upgrade test") ||
+		strings.Contains(logs.String(), "box inspect beta") {
+		t.Fatalf("missing rerun remedy: %s", &logs)
 	}
 }
 

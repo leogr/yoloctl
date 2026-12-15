@@ -4,6 +4,7 @@ Verification: `b54fc365f39f3319e9fd680789ed8318d84e45bb` and accompanying change
 Consent output verified at `4a7f243c50b789b0b5dc67363c924b07fc097ca0` and accompanying changes.
 Helper family and source drift verified at `95999f36` and accompanying changes.
 Grouped recreation consent verified at `f6875dff5535607cef2c90008104a62fed9d493f` and accompanying changes.
+Changed-declaration remedy verified at `63b6cc1b` and accompanying changes.
 Chat retirement proof checked on `ff9a68e0` and accompanying changes.
 
 Stopped-space upgrade verified at `c8c93f5c935f88c305dd02f6f83f8f71aa9870e8` and accompanying changes.
@@ -76,7 +77,8 @@ the individual default-No prompt. VM replacement, chat data retirement and
 policy restart consent remain separate. The CLI log format keeps the review
 visible with ordinary notices filtered. Replacement review uses the saved
 declaration only when its hash matches the drift target. A mismatch leaves
-the box outstanding with its inspection command. Answers precede the first
+the box outstanding and names `yoloctl space upgrade SPACE`, which plans again
+from the changed declaration. Answers precede the first
 planned box action. Each approved row is rechecked before dispatch. For running
 boxes with only port drift, upgrade prints the named reconcile command. Stopped
 boxes with known drift stay stopped without a prompt. Upgrade prints the start
@@ -170,7 +172,7 @@ credentials and server history are kept. [18](#source-18) [19](#source-19)
 ## Sources
 
 1. <a id="source-1"></a> [controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L73) — `hostControllerLifecycle`.
-2. <a id="source-2"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L178) — `readSpaceUpgradePlan`, `classifySpaceUpgradeDrift` (declaration match at L343–348), `runSpaceUpgrade`, `recheckSpaceUpgradeRow`, `confirmSpaceUpgrade`. Tests in `space_upgrade_test.go`: `TestSpaceUpgradeGroupedRecreationConsent` and `TestSpaceUpgradeGroupedConsentSkipsDeclarationChangedDuringPlanning`.
+2. <a id="source-2"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L178) — `readSpaceUpgradePlan`, `classifySpaceUpgradeDrift` (declaration match at L343–352), `runSpaceUpgrade`, `recheckSpaceUpgradeRow`, `confirmSpaceUpgrade`. Tests in `space_upgrade_test.go`: `TestSpaceUpgradeGroupedRecreationConsent` and `TestSpaceUpgradeGroupedConsentSkipsDeclarationChangedDuringPlanning`.
 3. <a id="source-3"></a> [session_remedy.go](../../cmd/yoloctl/session_remedy.go#L167) — `collectBoxDriftView`.
 4. <a id="source-4"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L99) — `ensureControllerChat`, `sessionRestartRequest`, `startRestartedWorkload`.
 5. <a id="source-5"></a> [space_upgrade_target.go](../../cmd/yoloctl/space_upgrade_target.go#L108) — `readUpgradeRecreateBinding`, `checkUpgradeRecreateTarget`.
@@ -184,7 +186,7 @@ credentials and server history are kept. [18](#source-18) [19](#source-19)
 13. <a id="source-13"></a> [helper_pins.go](../../internal/openshell/helper_pins.go#L118) — `EarlierHelper` compares source and dependency identity within the installed family.
 14. <a id="source-14"></a> [older_drain.go](../../internal/controller/older_drain.go#L10-L92) — `OlderProtocol`, `RefusedAsOlder`, `DrainOlder`; host use `drainBeforeDeployment` in cmd/yoloctl/controller_deploy.go, called by `startControllerSpaceImpl` through `drainControllerForDeployment`.
 15. <a id="source-15"></a> [older_drain_test.go](../../internal/controller/older_drain_test.go#L17-L241) — v0.3.0 wire fixture (strict frame decoding, its `MatchHello`), `TestUpgradeDrainsAReleasedProtocol2Controller`, `TestOlderDrainKeepsTheExactHandshake`, `TestRefusedAsOlderMatchesOnlyTheReleasedRefusal`.
-16. <a id="source-16"></a> [Chat server recreate notice](../../cmd/yoloctl/space_upgrade.go#L581-L583) — `chatServerRecreateNotice`, added by `spaceUpgradeSpecificEffects` to a chat server row whose action is recreate. Covered by `TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt`.
+16. <a id="source-16"></a> [Chat server recreate notice](../../cmd/yoloctl/space_upgrade.go#L585-L587) — `chatServerRecreateNotice`, added by `spaceUpgradeSpecificEffects` to a chat server row whose action is recreate. Covered by `TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt`.
 17. <a id="source-17"></a> [Damaged copy](../../cmd/yoloctl/space_upgrade.go#L258-L272) — `classifySpaceUpgradeBox`. Covered by `TestSpaceUpgradeRowOnADamagedCopy`.
 18. <a id="source-18"></a> [Host consent and inventory](../../cmd/yoloctl/space_chat_data_upgrade.go#L62-L316).
 19. <a id="source-19"></a> [Controller retirement and replacement](../../cmd/yoloctl/controller_chat_data_upgrade.go#L19).

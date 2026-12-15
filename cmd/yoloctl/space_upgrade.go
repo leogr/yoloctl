@@ -344,7 +344,11 @@ func classifySpaceUpgradeDrift(space string, b boxstate.Box, d boxDriftView, sta
 		// The review shows the saved mode from inventory. Match that
 		// declaration to the drift target that will bind the replacement.
 		if hash, err := upgradeManifestHash(b.Config); err != nil || hash != d.Upgrade.ManifestHash {
-			return unavailable("box declaration changed during upgrade planning")
+			// Inspecting changes nothing: a new upgrade plans from the
+			// changed declaration.
+			r = unavailable("box declaration changed during upgrade planning")
+			r.command = "yoloctl space upgrade " + space
+			return r
 		}
 		r.action, r.confirm = upgradeRecreate, true
 		r.restartIfDeclined = stale && launcherRecreate && !d.LegacyRuntime && d.Drift != boxstate.DriftNeedsRecreate
