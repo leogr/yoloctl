@@ -3,7 +3,7 @@
 | Term | Meaning |
 |---|---|
 | Ticket | One piece of work with a stable, short descriptive `<type>-<topic>` ID, outcome and owner. Examples are `feat-agent-metadata` and `fix-participant-panel`, not new assignments. |
-| Stage / state | Stage is Plan → Build → Review → QA → Merge. State is separate: ⚪ unstarted, ▶️ active, ⛔ blocked, ⏸ postponed, ✅ completed. In recaps, put the icon before the stage (`▶️ Build`); a part is a child ticket row, never a stage. Completed means that stage completed. Cancelled outcomes go to BOARD with their reason, not a made-up stage. |
+| Stage / state | Stage is Plan → Build → Review → QA → Merge. State is separate: ⚪ unstarted, ▶️ active, ⛔ blocked, ⏸ postponed, ✅ completed. In recaps, put the icon before the stage (`▶️ Build`); a part is never a stage. Completed means that stage completed. Cancelled outcomes go to BOARD with their reason, not a made-up stage. |
 | Plan | Agreed scope, acceptance criteria, boundaries and QA strategy, owned by the planning architect. |
 | Candidate | Exact proposed source content, identified by commit/tree or complete patch hash, not a moving branch name alone. |
 | QA | Execution of the architect's validation strategy. Source review alone is not executed QA. |
