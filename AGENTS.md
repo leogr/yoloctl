@@ -53,6 +53,8 @@ and [accounts](docs/specs/accounts.md).
   capabilities; explicit box capabilities plus feature requirements form policy,
   plus one agent-origin grant: read access to the managed npm prefix when the
   profile names an npm package.
+  Every agent behaves for the person like Claude and Codex, with no extra
+  steps, complexity or guarantees.
 
 Construct config paths through `internal/layout`. The host retains only the
 schema-3 space bootstrap (disk identity, grants, UID/GID, VM settings, bundle and
@@ -67,7 +69,8 @@ require a running matching controller. They never boot a VM or use host-side
 declaration fallbacks. Explicit space lifecycle owns deployment; use
 `space start --update-controller` to select a new build. Schema-2 migration is
 removed; `space export`/`space import` back up and duplicate current spaces on
-a fresh native disk. Archive recovery files are never declaration fallbacks. Do not add a host daemon or cross-kernel declaration locks.
+a fresh native disk. An export keeps host-side user definitions in a separate
+part, and import asks about each item. Archive recovery files are never declaration fallbacks. Do not add a host daemon or cross-kernel declaration locks.
 Only the narrow read-only catalog directories are shared with the controller;
 workers resolve them through private snapshots.
 
@@ -88,6 +91,8 @@ synchronization. Account contents are not reconcile drift; changed environment
 secrets need explicit `box recreate`. Native import refuses active consumers.
 Forced account deletion stops consumers and removes native state before its
 manifest. Never print secret values or put them in labels or launch argv.
+Never put a credential in any file, including terminal recordings (`.cast`)
+and base64-encoded strings.
 
 ## Confinement and lifecycle rules
 
@@ -134,9 +139,14 @@ The agent daemon reaper is gone; an obsolete `session.daemons` in a custom
 profile is dropped with a warning when the profile loads. A box created before
 a runtime change is recognized from its record. One that needs recreation gets
 a warning on every operation and, for a new interactive agent session, the
-offer to recreate it; it is never recreated automatically, because that loses
-data stored only in the container. One that needs only a restart is restarted
-automatically at its next session start when nothing else runs in it.
+offer to recreate it. Outside `space upgrade` it is never recreated
+automatically, because that loses data stored only in the container. One that
+needs only a restart is restarted automatically at its next session start when nothing else runs in it.
+`space upgrade` asks one consent question for the boxes that need recreation
+and recreates those the person accepts; a declined box stays broken until the
+person recreates it. Upgrades add no per-feature migration and no
+compatibility path for declined boxes. Moving the chat server needs no
+question and must not fail.
 A pre-native (old upstream runtime) box is never started or restarted, not
 even to apply a policy: a restart or policy apply stops its exact run through
 the session-aware stop, a start never stops, and each returns the recreation
@@ -300,6 +310,8 @@ every other command need the person's confirmation first. The
 controller checks the command and the target before the first effect. A box's
 TUI, passthrough and terminal output never send it. Preserve passthrough's terminal-only boundary;
 see [host integrations](docs/digests/host-integrations.md) for exact limits.
+A command card runs exactly what the typed command runs, with no extra identity
+checks.
 
 ## Development and documentation workflow
 
@@ -341,7 +353,13 @@ user-owned local inputs without a concrete reason: plans, reviews and findings
 must not require or invent such bounds, and "unbounded" is a finding only with
 a concrete harm shown.
 
+Give agents rules in conversation or skill text; do not add code that
+enforces them.
+
 A check that refuses must also resolve what it found: recover or update to the correct state when it can, or name the one action that fixes it. A refusal that leaves the person or an agent stuck is a bug. Advice follows the same rule: a view, plan, offer or prompt that suggests an action suggests one that can succeed. When a state needs a heavier remedy than the usual one (a damaged box program set needs `space recreate`, not `box recreate`), every place that would suggest the lighter one names the heavier one instead, with the same sentence as the refusal. Handle rare damage simply: one check and one sentence, with no repair machinery and no new guarantees.
+
+Fix a defect instead of working around it. Never write text that documents a
+defect, such as "check the history, it may have succeeded".
 
 Never let a command fail because a short fixed timeout expired. A wait follows
 its caller's deadline and Ctrl+C. A short limit is allowed only for one try
@@ -383,6 +401,8 @@ Policy golden changes must represent intentional policy changes.
 When a change adds or changes a feature that agents or the person use through yoloctl (chat, TUI, recipes,
 operator commands, Markdown features), the same change reviews `assets/team/yolo-team/` and updates it so
 agents use the feature correctly. Reviewers check that review as part of their verdict.
+Skill text says only what agents need often; rare cases go in command
+messages or docs.
 
 Immediately before a requested commit:
 
