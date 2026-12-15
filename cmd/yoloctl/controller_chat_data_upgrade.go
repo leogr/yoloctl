@@ -17,6 +17,8 @@ import (
 	"github.com/leogr/yoloctl/internal/spacelock"
 )
 
+var verifyChatDataUpgradeStorage = controller.VerifyRuntimeStorage
+
 func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, notice io.Writer) (result error) {
 	if !currentControllerPrincipal(ctx).Admin() || len(req.Args) != 0 || len(req.Flags) != 0 || req.View || req.Terminal || req.Session != nil {
 		return errors.New("chat data migration requires the host space upgrade")
@@ -30,9 +32,14 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 	if err != nil {
 		return err
 	}
-	defer unlock()
+	held := true
+	defer func() {
+		held = false
+		unlock()
+	}()
+	ctx = context.WithValue(ctx, spaceHeldKey{}, func() bool { return held })
 	defer completeBeforeUnlock(ctx, &result, nil)
-	if err := controller.VerifyRuntimeStorage(ctx); err != nil {
+	if err := verifyChatDataUpgradeStorage(ctx); err != nil {
 		return err
 	}
 	store, err := controller.NativeChatStore()
@@ -182,6 +189,16 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 		return err
 	}
 	defer lock.Release()
+	sessionCtx := ctx
+	startAgent := target.Running && cfg.HasAgent()
+	if startAgent {
+		// Reconcile records its new run here. The detached start must use
+		// the same record so it cannot start the replacement again after a stop.
+		sessionCtx, err = prepareSessionLaunch(container.WithExpectedRuns(ctx), cfg.Space, cfg.Name, true)
+		if err != nil {
+			return err
+		}
+	}
 	if old != nil {
 		if err := retireChatDataRuntime(ctx, client, cfg, old, notice); err != nil {
 			return err
@@ -195,7 +212,7 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 		}
 		return errors.New("a container still occupies the migrating box name")
 	}
-	if err := controller.VerifyRuntimeStorage(ctx); err != nil {
+	if err := verifyChatDataUpgradeStorage(ctx); err != nil {
 		return err
 	}
 	if old != nil {
@@ -206,13 +223,15 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 	if err := store.MoveLegacyProjection(room, member); err != nil {
 		return err
 	}
-	if target.Running {
-		// The old runtime is gone. The normal reconcile gives the new run the
-		// shared one-shot chat connect before a later holder launch.
-		_, err := reconcileManaged(ctx, lock, client, cfg, notice)
+	if !target.Running {
+		return retirements.Forget(target.BoxID)
+	}
+	result, err := reconcileManaged(sessionCtx, lock, client, cfg, notice)
+	if err != nil || !startAgent || (!result.ContainerCreated && !result.ContainerRecreated) {
 		return err
 	}
-	return retirements.Forget(target.BoxID)
+	lock.Release()
+	return startDetachedAgent(sessionCtx, cfg, notice, true, false, true)
 }
 
 func retireChatDataRuntime(ctx context.Context, client *container.Client, cfg *agentbox.Config, old *container.Details, notice io.Writer) error {

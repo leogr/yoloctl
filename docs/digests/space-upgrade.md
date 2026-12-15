@@ -6,6 +6,7 @@ Helper family and source drift verified at `95999f36` and accompanying changes.
 Grouped recreation consent verified at `f6875dff5535607cef2c90008104a62fed9d493f` and accompanying changes.
 Changed-declaration remedy verified at `63b6cc1b` and accompanying changes.
 Chat retirement proof checked on `ff9a68e0` and accompanying changes.
+Detached startup during chat data replacement checked on `e8d8ec2b74f57cc36d2b076a5fd7f7a36b24e2e7` and accompanying changes.
 
 Stopped-space upgrade verified at `c8c93f5c935f88c305dd02f6f83f8f71aa9870e8` and accompanying changes.
 
@@ -173,7 +174,12 @@ The worker checks for destination conflicts and prepares every running
 replacement's image before retiring any runtime. It then moves the legacy
 member directory without replacing the destination and
 creates a fresh AIRC store. Replacement runs use the ordinary one-shot chat
-connect. Stopped or already-absent boxes stay stopped. Membership,
+connect. Before retirement the worker prepares the session binary for an
+approved running agent. When reconcile creates or recreates its container,
+the worker releases the box session lock, keeps the space lock, and requests
+one detached session on the run reconcile recorded. If that run stops
+before session startup, the worker leaves it stopped. Stopped or initially
+absent participants keep their state. Membership,
 credentials and server history are kept. [18](#source-18) [19](#source-19)
 [20](#source-20) [21](#source-21) [22](#source-22)
 
@@ -197,7 +203,7 @@ credentials and server history are kept. [18](#source-18) [19](#source-19)
 16. <a id="source-16"></a> [Chat server recreate notice](../../cmd/yoloctl/space_upgrade.go#L583-L587) — `chatServerRecreateNotice`, added by `spaceUpgradeSpecificEffects` to a chat server row whose action is recreate. Covered by `TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt`.
 17. <a id="source-17"></a> [Damaged copy](../../cmd/yoloctl/space_upgrade.go#L258-L272) — `classifySpaceUpgradeBox`. Covered by `TestSpaceUpgradeRowOnADamagedCopy`.
 18. <a id="source-18"></a> [Host consent and inventory](../../cmd/yoloctl/space_chat_data_upgrade.go#L62-L316).
-19. <a id="source-19"></a> [Controller retirement and replacement](../../cmd/yoloctl/controller_chat_data_upgrade.go#L19).
+19. <a id="source-19"></a> [Controller retirement and replacement](../../cmd/yoloctl/controller_chat_data_upgrade.go#L21) — `runControllerChatDataUpgrade` holds the space lock; `migrateOneChatDataBox` shares the expected run from allocation through detached startup. `TestChatDataUpgradeStartsOnlyTheReplacementAgent` covers startup after connect and a stop before startup.
 20. <a id="source-20"></a> [Verified no-replace directory move](../../internal/managedchat/projection_move_linux.go#L18).
 21. <a id="source-21"></a> [VM-local retirement records](../../internal/managedchat/upgrade_retirement.go#L13). `forgetChatRetirementBeforeCreation` clears them at container create dispatch in internal/agentbox/live.go and openshell_create_linux.go.
 22. <a id="source-22"></a> [Replacement completion](../../cmd/yoloctl/space_image_update.go#L106). `hostControllerLifecycle` in cmd/yoloctl/controller_lifecycle.go records retirement after Lima replacement.
