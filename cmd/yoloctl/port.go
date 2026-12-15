@@ -60,7 +60,9 @@ the lifecycle). Use ` + "`yoloctl port list`" + ` to see managed forwards and
 automatically on ` + "`yoloctl box stop`" + ` and ` + "`yoloctl box destroy`" + `.
 A new OpenShell box's server may bind 127.0.0.1 or 0.0.0.0. Legacy and
 privileged boxes require 0.0.0.0 (or the address reached by their bridge
-route); a loopback-only server is unreachable on those routes.`,
+route); a loopback-only server is unreachable on those routes.
+
+When this command creates or replaces an agent container, it also requests the agent session without attaching. The agent can use the account, consume quota and run session triggers.`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
@@ -75,7 +77,7 @@ route); a loopback-only server is unreachable on those routes.`,
 				return err
 			}
 			pf := agentbox.Port{Published: published, Target: target}
-			result, err := mutateAndReconcile(cmd.Context(), spaceName, name, func(cfg *agentbox.Config) error {
+			_, err = mutateAndReconcile(cmd.Context(), cmd.ErrOrStderr(), spaceName, name, func(cfg *agentbox.Config) error {
 				for _, existing := range cfg.Ports {
 					if existing.Published != pf.Published {
 						continue
@@ -89,19 +91,23 @@ route); a loopback-only server is unreachable on those routes.`,
 				}
 				cfg.Ports = append(cfg.Ports, pf)
 				return nil
-			})
-			if err != nil {
-				if errors.Is(err, port.ErrPortInUse) {
-					return asUserError(err)
+			}, func(result agentbox.ReconcileResult) {
+				// An allocation reports the reconcile summary before its
+				// session step, never an "already forwarded" no-op.
+				allocated := allocatedContainer(result)
+				if allocated {
+					_ = printReconcileResult(name, result)
 				}
-				return err
+				if len(result.PortForwardsAdded) > 0 {
+					cliInfo(logging.Box, "forwarded published:%d -> %s:%d", published, name, target)
+				} else if !allocated {
+					cliInfo(logging.Box, "published:%d -> %s:%d already forwarded", published, name, target)
+				}
+			})
+			if errors.Is(err, port.ErrPortInUse) {
+				return asUserError(err)
 			}
-			if len(result.PortForwardsAdded) > 0 {
-				cliInfo(logging.Box, "forwarded published:%d -> %s:%d", published, name, target)
-			} else {
-				cliInfo(logging.Box, "published:%d -> %s:%d already forwarded", published, name, target)
-			}
-			return nil
+			return err
 		},
 	}
 	cmd.Flags().StringVar(&spaceName, "space", defaultSpaceName, "Space hosting the box")
@@ -114,10 +120,11 @@ func newPortUnforwardCmd() *cobra.Command {
 		Use:   "unforward BOX [PUBLISHED:]TARGET",
 		Short: "Stop a single published:target forward",
 		Long: `Stops the guest service for the named forward and drops it from
-the box YAML. Idempotent: unforwarding a port that was not
-declared is a no-op.
+the box YAML. This command applies the box settings even if the forward is already absent.
 
-  yoloctl port unforward coder 3000:3000`,
+  yoloctl port unforward coder 3000:3000
+
+When this command creates or replaces an agent container, it also requests the agent session without attaching. The agent can use the account, consume quota and run session triggers.`,
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
@@ -133,7 +140,7 @@ declared is a no-op.
 			}
 			pf := agentbox.Port{Published: published, Target: target}
 			found := false
-			result, err := mutateAndReconcile(cmd.Context(), spaceName, name, func(cfg *agentbox.Config) error {
+			_, err = mutateAndReconcile(cmd.Context(), cmd.ErrOrStderr(), spaceName, name, func(cfg *agentbox.Config) error {
 				kept := cfg.Ports[:0]
 				for _, existing := range cfg.Ports {
 					if existing == pf {
@@ -144,16 +151,20 @@ declared is a no-op.
 				}
 				cfg.Ports = kept
 				return nil
+			}, func(result agentbox.ReconcileResult) {
+				// An allocation reports the reconcile summary before its
+				// session step, never a "nothing to do" no-op.
+				allocated := allocatedContainer(result)
+				if allocated {
+					_ = printReconcileResult(name, result)
+				}
+				if found || len(result.PortForwardsRemoved) > 0 {
+					cliInfo(logging.Box, "unforwarded published:%d -> %s:%d", published, name, target)
+				} else if !allocated {
+					cliInfo(logging.Box, "no forward %d:%d on %s; nothing to do", published, target, name)
+				}
 			})
-			if err != nil {
-				return err
-			}
-			if !found && len(result.PortForwardsRemoved) == 0 {
-				cliInfo(logging.Box, "no forward %d:%d on %s; nothing to do", published, target, name)
-			} else {
-				cliInfo(logging.Box, "unforwarded published:%d -> %s:%d", published, name, target)
-			}
-			return nil
+			return err
 		},
 	}
 	cmd.Flags().StringVar(&spaceName, "space", defaultSpaceName, "Space hosting the box")

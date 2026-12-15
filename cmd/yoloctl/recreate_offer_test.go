@@ -558,7 +558,7 @@ func TestChatRecreateRetryUsesViewLifetime(t *testing.T) {
 			}}
 			done := make(chan error, 1)
 			go func() {
-				done <- sendRecreateWithContext(view, cmd, target, "chat", false, false)
+				done <- sendRecreateWithContext(view, cmd, target, "chat", false, false, false)
 			}()
 			prompt := make(chan string, 1)
 			go func() {

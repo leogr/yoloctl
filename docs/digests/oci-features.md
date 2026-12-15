@@ -116,7 +116,7 @@ the yoloctl skill paths. [20](#source-20)
 
 ## Sources
 
-1. <a id="source-1"></a> [CLI options](../../cmd/yoloctl/agentbox.go#L1229-L1230) — create/copy flags.
+1. <a id="source-1"></a> [CLI options](../../cmd/yoloctl/agentbox.go#L1347-L1348) — create/copy flags.
 2. <a id="source-2"></a> [Plan](../../internal/ocifeature/plan.go#L75) — `Definition`, `Compatible`, `RuntimeRequests`, `Values`, `ApplyOptions`, `Resolve`, `Dockerfile`.
 3. <a id="source-3"></a> [Persistence](../../internal/agentbox/oci_features.go#L16) — `ResolveFeatures`, `FeaturePlan`.
 4. <a id="source-4"></a> [Registry](../../internal/ocifeature/registry.go#L85) — `Parse`, `get`, `Resolve`, `Files`, `unpack`.

@@ -996,7 +996,7 @@ func startAgentboxCore(cmd *cobra.Command, spaceName, name string, noAutoupdate,
 		return err
 	}
 	if newSession && tracking == nil {
-		return asUserError(fmt.Errorf("box %s does not track its agent conversation (resume policy manual or unsupported); --new-session has nothing to replace", name))
+		return untrackedNewSession(name)
 	}
 	if err := prepareLifecycleSession(cmd, spaceName, name, noAttach, false, resultPolicy && cfg.HasAgent()); err != nil {
 		return err
@@ -1189,7 +1189,9 @@ space VM. Only the host starts it; space operators may declare it with
   yoloctl box create coordinator --agent codex --account personal --operator
   yoloctl box create reviewer --agent claude --workdir ~/src/myrepo --read-only
   yoloctl box create gpu-coder --agent claude --workdir . --cpus 8 --memory 16g
-  yoloctl box create ephemeral-bot --agent codex --workdir-mode ephemeral`,
+  yoloctl box create ephemeral-bot --agent codex --workdir-mode ephemeral
+
+When this command creates an agent container, it tries to start the agent session even without a terminal. The agent can use the account, consume quota and run session triggers.`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if err := cobra.ExactArgs(1)(cmd, args); err != nil {
 				return err
@@ -1280,15 +1282,15 @@ space VM. Only the host starts it; space operators may declare it with
 			// --manifest-only writes the YAML without touching runtime, so it
 			// does not require (or start) the space VM.
 			if !opts.ManifestOnly {
-				if err := ensureSpaceRunning(cmd.Context(), opts.Space); err != nil {
+				if err := createSpaceRunningFn(cmd.Context(), opts.Space); err != nil {
 					return err
 				}
-				if err := prepareAutoAttach(cmd, opts.Space, opts.Name, opts.NoAttach, true); err != nil {
+				if err := prepareLifecycleSession(cmd, opts.Space, opts.Name, opts.NoAttach, true, hasRealAgent(opts.Agent)); err != nil {
 					return err
 				}
 			}
 			var agentUpdated bool
-			if err := createAgentbox(cmd.Context(), opts, cmd.ErrOrStderr(), &agentUpdated); err != nil {
+			if err := createAgentboxFn(cmd.Context(), opts, cmd.ErrOrStderr(), &agentUpdated); err != nil {
 				var stale *staleTemplatePreview
 				if errors.As(err, &stale) {
 					return errors.Join(err, printTemplatePreview(cmd.OutOrStdout(), stale.current, true))
@@ -1298,7 +1300,7 @@ space VM. Only the host starts it; space operators may declare it with
 			if opts.ManifestOnly {
 				return nil
 			}
-			return maybeAutoAttach(cmd, opts.Space, opts.Name, opts.NoAttach, opts.NoAutoupdate, agentUpdated)
+			return maybeAutoAttachOrStartSession(cmd, opts.Space, opts.Name, opts.NoAttach, opts.NoAutoupdate, agentUpdated)
 		},
 	}
 	registerAgentboxCreateFlags(cmd, &opts, &specs)
@@ -1355,7 +1357,7 @@ func registerAgentboxCreateFlags(cmd *cobra.Command, opts *agentboxCreateOptions
 	cmd.Flags().BoolVar(&opts.ManifestOnly, "manifest-only", false, "Write the box manifest on the running space controller without creating a container. Materialize later with: yoloctl box reconcile NAME.")
 	cmd.Flags().BoolVar(&opts.NoAutoupdate, "no-autoupdate", false, "Skip the agent CLI update after create")
 	addPassthroughFlag(cmd)
-	cmd.Flags().BoolVar(&opts.NoAttach, "no-attach", false, "Skip the automatic attach to the box's session when the command finishes")
+	cmd.Flags().BoolVar(&opts.NoAttach, "no-attach", false, "Skip attaching to the box. Still try to start its agent session if needed.")
 }
 
 // agentboxCreateOptions is the input to the shared createAgentbox core.
@@ -2136,6 +2138,16 @@ func noticeEphemeralWorkdir(cfg *agentbox.Config) {
 		cliNotice(logging.Box, "box %s is --workdir-mode ephemeral; /workdir is VM-local at %s and `box destroy` will wipe it. Use --workdir PATH if the work isn't throwaway.", cfg.Name, cfg.Workdir.Source)
 	}
 }
+
+// createSpaceRunningFn and createAgentboxFn are the create and copy
+// commands' space check and creation; tests substitute the VM.
+var (
+	createSpaceRunningFn = ensureSpaceRunning
+	createAgentboxFn     func(context.Context, agentboxCreateOptions, io.Writer, *bool) error
+)
+
+// The command tree reaches createAgentbox, so its seam is set at init.
+func init() { createAgentboxFn = createAgentbox }
 
 // createAgentbox launches an agentbox container per the supplied
 // options by building an agentbox.Config from the flags, saving it
@@ -3085,8 +3097,9 @@ When reconcile creates or replaces an agent container, including with --rebuild,
 	// replacement started stops that exact run. It grants nothing.
 	cmd.Flags().Bool(legacyRemedyFlag, false, "Stop the exact replacement this recreate started if a later step fails (pre-native remedy)")
 	_ = cmd.Flags().MarkHidden(legacyRemedyFlag)
-	// Recreation offers defer session startup to the original request or,
-	// after pre-native recovery, the next request the person sends.
+	cmd.Flags().Bool(legacyNewSessionFlag, false, "Start a new conversation after the pre-native remedy's replacement")
+	_ = cmd.Flags().MarkHidden(legacyNewSessionFlag)
+	// Ordinary recreation offers defer session startup to the original request.
 	cmd.Flags().Bool(sessionFollowsFlag, false, "Leave the agent session to the next request")
 	_ = cmd.Flags().MarkHidden(sessionFollowsFlag)
 	cmd.Flags().String(upgradeRecreateFlag, "", "Replace only the exact host-approved upgrade target")
@@ -3097,9 +3110,9 @@ When reconcile creates or replaces an agent container, including with --rebuild,
 	return cmd
 }
 
-// recreateTail leaves session startup to a later request after an offer.
-// An ordinary offer proceeds with the original request. Pre-native recovery
-// reports the next action after replacement. Direct recreate ensures its session.
+// recreateTail leaves session startup to the original request after an
+// ordinary offer, which sends that request next. Direct recreate and the
+// pre-native remedy, which no request follows, ensure the session here.
 func recreateTail(cmd *cobra.Command, space, name string, noAttach, noAutoupdate, updated bool) error {
 	if follows, _ := cmd.Flags().GetBool(sessionFollowsFlag); follows {
 		return maybeAutoAttach(cmd, space, name, noAttach, noAutoupdate, updated)
@@ -3118,6 +3131,12 @@ var directRecreateApplier = newManagedLiveApplier
 // no answer) changes nothing and is a user error, like the other confirmed
 // commands; updated (optional) reports whether the post-create autoupdate
 // actually refreshed the agent CLI.
+// untrackedNewSession refuses --new-session for a box whose resume policy
+// tracks no conversation.
+func untrackedNewSession(name string) error {
+	return asUserError(fmt.Errorf("box %s does not track its agent conversation (resume policy manual or unsupported); --new-session has nothing to replace", name))
+}
+
 func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutoupdate, noAttach bool, updated *bool) error {
 	lock, err := lockSessionBoxFn(spaceName, name)
 	if err != nil {
@@ -3131,6 +3150,18 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 			return missingBox(spaceName, name)
 		}
 		return fmt.Errorf("load box manifest: %w", err)
+	}
+	// The pre-native remedy carries a refused request's new conversation. The
+	// locked declaration must still track one before anything is prepared.
+	remedy, _ := cmd.Flags().GetBool(legacyRemedyFlag)
+	newSession, _ := cmd.Flags().GetBool(legacyNewSessionFlag)
+	newSession = remedy && newSession
+	if newSession {
+		if tracking, _, err := sessionTrackingFor(cfg); err != nil {
+			return err
+		} else if tracking == nil {
+			return untrackedNewSession(name)
+		}
 	}
 
 	binding, guarded, err := readUpgradeRecreateBinding(cmd, cfg, force, noAttach)
@@ -3218,8 +3249,9 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 			return fmt.Errorf("recreate %s: %w", name, err)
 		}
 		// The old container, its holder and its agent are gone: a launched or
-		// interrupted resume closes; the conversation stays current.
-		if err := applySessionStart(lock, tracking, true, false, errw); err != nil {
+		// interrupted resume closes; the conversation stays current unless the
+		// pre-native remedy carries a refused request's new conversation.
+		if err := applySessionStart(lock, tracking, true, newSession, errw); err != nil {
 			return err
 		}
 		if keepStopped {
@@ -3240,7 +3272,7 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 	// running replacement after a failure: box start's result policy decides
 	// from a read and stops only the exact run this recreate started. Every
 	// other recreate keeps its existing behavior.
-	if remedy, _ := cmd.Flags().GetBool(legacyRemedyFlag); remedy && !keepStopped {
+	if remedy && !keepStopped {
 		ctx := container.WithExpectedRuns(cmd.Context()) // keeps the operation's record
 		return runStartForResult(ctx, name, exactRunStopSteps(liveBoxStopSteps(c, spaceName, name, errw), name), create)
 	}

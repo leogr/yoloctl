@@ -49,7 +49,7 @@ func ensureSessionBinary(ctx context.Context, c *container.Client) error {
 	return ensureVMBinaryFn(ctx, c)
 }
 
-// prepareAutoAttach keeps the viewer-only preflight for create and copy.
+// prepareAutoAttach keeps the viewer-only preflight.
 func prepareAutoAttach(cmd *cobra.Command, space, name string, noAttach, replacing bool) error {
 	return prepareLifecycleSession(cmd, space, name, noAttach, replacing, false)
 }

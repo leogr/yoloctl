@@ -204,8 +204,11 @@ classification. [1](#source-1)
 [FACT] For `box start`, `box restart` and direct `box recreate`,
 `--no-attach` skips the viewer and the command still tries to start an agent
 session. Nonterminal input has the same behavior. A known detached startup
-failure exits 2 after the box action and reports the cause. Public reconcile, `box set`, `box edit` and chat enrollment
-also request a detached agent session after an actual agent container allocation.
+failure exits 2 after the box action and reports the cause. Public reconcile, `box set`, `box edit`, both port commands, `chat revoke
+--recreate` and chat enrollment also request a detached agent session after an
+actual agent container allocation. `box create` and `box copy` try to start the
+new agent box's session even with `--no-attach` or without a terminal;
+`--manifest-only` saves only the declaration.
 Combined enrollment keeps confirmed connection output if session startup fails. [55](#source-55) [56](#source-56)
 
 [FACT] `box session BOX` lists authorized running exec IDs. Use `box attach BOX

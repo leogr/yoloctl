@@ -205,6 +205,11 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 	var allocatedAgent *agentbox.Config
 	var allocation *chatEnrollmentSessionTarget
 	var allocationErr error
+	// revokedAgent is a revoked member's agent box that --recreate created or
+	// replaced: it gets the ordinary detached session after publication, with
+	// no enrollment target or connection.
+	var revokedAgent *agentbox.Config
+	var revokedMember string
 	if req.Method == "chat.ensure" {
 		if input.Box != "" || input.MemberID != "" || input.Recreate || input.Generation != 0 {
 			return true, errors.New("invalid chat ensure fields")
@@ -378,7 +383,7 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 			}
 			return true, err
 		}
-		if err := applyManagedMembership(ctx, store, r, proof, boxes); err != nil {
+		if err := applyManagedMembershipFn(ctx, store, r, proof, boxes); err != nil {
 			publicationFailed = true
 			return true, fmt.Errorf("desired membership saved; runtime application pending: %w", err)
 		}
@@ -387,17 +392,34 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 			return true, fmt.Errorf("chat applied; revoked projection cleanup pending: %w", err)
 		}
 		if input.Recreate {
-			var prepareAllocation func() error
-			if allocatedAgent != nil {
-				prepareAllocation = func() error {
+			var prepareAllocation func(*agentbox.Config) error
+			var revoking *agentbox.Config
+			switch {
+			case allocatedAgent != nil:
+				prepareAllocation = func(*agentbox.Config) error {
 					var err error
 					ctx, err = prepareSessionLaunch(ctx, req.Space, allocatedAgent.Name, true)
+					return err
+				}
+			case req.Method == "chat.revoke":
+				// The locked, ID-checked declaration decides; the operation's
+				// run record stays in ctx for the later session start.
+				prepareAllocation = func(cfg *agentbox.Config) error {
+					if !cfg.HasAgent() {
+						return nil
+					}
+					var err error
+					ctx, err = prepareSessionLaunch(ctx, req.Space, cfg.Name, true)
+					revoking = cfg
 					return err
 				}
 			}
 			recreated, err := recreateChatMember(ctx, req.Space, changed, notice, prepareAllocation)
 			if err != nil {
 				return true, err
+			}
+			if revoking != nil && (recreated.ContainerCreated || recreated.ContainerRecreated) {
+				revokedAgent, revokedMember = revoking, changed.ID
 			}
 			if allocatedAgent != nil && (recreated.ContainerCreated || recreated.ContainerRecreated) {
 				if run, ok := container.ExpectedRunsFrom(ctx).Started(changed.Name); ok && validEnrollmentRun(run) {
@@ -418,7 +440,7 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 	if err := publishRoles(boxes, notice); err != nil {
 		return true, err
 	}
-	status, err := observeManagedChat(ctx, store, boxes)
+	status, err := observeManagedChatFn(ctx, store, boxes)
 	if err != nil {
 		return true, err
 	}
@@ -443,8 +465,32 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 			return true, fmt.Errorf("box %s is enrolled. %w", allocatedAgent.Name, err)
 		}
 	}
+	if revokedAgent != nil {
+		return true, startRevokedAgentSession(ctx, revokedAgent, revokedMember, notice)
+	}
 	return true, nil
 }
+
+// startRevokedAgentSession gives a revoked member's created or replaced agent
+// box its ordinary detached session: no enrollment target or chat connection.
+// A failure keeps the confirmed revocation in front of its cause.
+func startRevokedAgentSession(ctx context.Context, cfg *agentbox.Config, memberID string, notice io.Writer) error {
+	if err := startDetachedAgent(ctx, cfg, notice, true, false, false); err != nil {
+		return &revokedSessionError{memberID: memberID, box: cfg.Name, cause: err}
+	}
+	return nil
+}
+
+type revokedSessionError struct {
+	memberID, box string
+	cause         error
+}
+
+func (e *revokedSessionError) Error() string {
+	return "Chat membership " + e.memberID + " for box " + e.box + " is revoked. " + e.cause.Error()
+}
+
+func (e *revokedSessionError) Unwrap() error { return e.cause }
 
 // Resolve the same server/member names that the mutation will use while the
 // native lock is held. Payload omissions and immutable IDs are not scopes.
@@ -809,7 +855,10 @@ func stopChatEnrollmentRun(ctx context.Context, space string, cfg *agentbox.Conf
 
 // recreateChatMember runs under the caller's native space lock and takes the
 // member's box lock, so a replacement settles its conversation record.
-func recreateChatMember(ctx context.Context, space string, m managedchat.Member, notice io.Writer, prepareAllocation func() error) (agentbox.ReconcileResult, error) {
+//
+// prepareAllocation, when set, runs before teardown with the locked
+// declaration whose ID matched the member.
+func recreateChatMember(ctx context.Context, space string, m managedchat.Member, notice io.Writer, prepareAllocation func(*agentbox.Config) error) (agentbox.ReconcileResult, error) {
 	if m.ID == "" {
 		return agentbox.ReconcileResult{}, errors.New("missing immutable member for recreation")
 	}
@@ -829,7 +878,11 @@ func recreateChatMember(ctx context.Context, space string, m managedchat.Member,
 		return agentbox.ReconcileResult{}, errors.New("member box name was reused; refusing to recreate its replacement")
 	}
 	ctx = container.WithExpectedRuns(ctx)
-	return reconcileManagedWithAllocation(agentbox.WithChatRecreate(ctx), lock, newChatRuntimeClient(space, notice), cfg, notice, prepareAllocation)
+	var prepare func() error
+	if prepareAllocation != nil {
+		prepare = func() error { return prepareAllocation(cfg) }
+	}
+	return reconcileManagedWithAllocation(agentbox.WithChatRecreate(ctx), lock, newChatRuntimeClient(space, notice), cfg, notice, prepare)
 }
 
 // managedServerPlanFn is managedServerPlan, a seam for the pre-warm check.
@@ -896,6 +949,14 @@ func managedServerControl(ctx context.Context, r *managedchat.Room, cfg *agentbo
 	control = managedchat.Control{Socket: dir + "/control.sock", VerifyPeer: func(conn *net.UnixConn) error { return verifyChatControlPeer(conn, details.ID, native.UID, native.GID) }}
 	return control, details, nil
 }
+
+// applyManagedMembershipFn and observeManagedChatFn are the managed server's
+// membership application and the status read after a chat mutation; tests
+// substitute the server.
+var (
+	applyManagedMembershipFn = applyManagedMembership
+	observeManagedChatFn     = observeManagedChat
+)
 
 func applyManagedMembership(ctx context.Context, store managedchat.Store, r *managedchat.Room, want managedchat.Rendered, boxes []boxstate.Box) error {
 	if r.Backend.IsService() {

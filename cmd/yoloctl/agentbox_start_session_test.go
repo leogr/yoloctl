@@ -575,13 +575,17 @@ func TestDetachedStartBindsAlreadyRunningContainer(t *testing.T) {
 
 func TestDirectRecreateStartsAgentOnlyOutsideTheOffer(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		noAttach  bool
-		fromOffer bool
+		name                     string
+		noAttach                 bool
+		fromOffer                bool
+		legacyRemedy, newSession bool
 	}{
 		{name: "nonterminal"},
 		{name: "no-attach", noAttach: true},
 		{name: "inner offer", noAttach: true, fromOffer: true},
+		{name: "pre-native remedy", noAttach: true, legacyRemedy: true},
+		// The fixture box resumes manually and tracks no conversation.
+		{name: "pre-native remedy, untracked new session", noAttach: true, legacyRemedy: true, newSession: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := setupAgentStartFixture(t)
@@ -615,7 +619,27 @@ func TestDirectRecreateStartsAgentOnlyOutsideTheOffer(t *testing.T) {
 			if tc.fromOffer {
 				args = append(args, "--"+sessionFollowsFlag)
 			}
+			if tc.legacyRemedy {
+				args = append(args, "--"+legacyRemedyFlag)
+			}
+			if tc.newSession {
+				args = append(args, "--"+legacyNewSessionFlag)
+			}
+			manifest, err := os.ReadFile(cfgPathForTest(t, "default", "coder"))
+			if err != nil {
+				t.Fatal(err)
+			}
 			out := runStartCommand(t, newAgentboxRecreateCmd(), args)
+			if tc.newSession {
+				after, readErr := os.ReadFile(cfgPathForTest(t, "default", "coder"))
+				if !IsUserError(out.err) || out.err.Error() != untrackedNewSession("coder").Error() || holders != 0 || preparations != 0 || replacements != 0 || readErr != nil || !bytes.Equal(after, manifest) {
+					t.Fatalf("untracked new session: holders=%d preparations=%d replacements=%d: %v\n%s", holders, preparations, replacements, out.err, out.output)
+				}
+				if _, err := os.Stat(started); !os.IsNotExist(err) {
+					t.Fatalf("the refused remedy replaced the box: %v", err)
+				}
+				return
+			}
 			want := 1
 			if tc.fromOffer {
 				want = 0
@@ -911,4 +935,13 @@ func TestDetachedStartReturnsImplicitEndpointRestartFailure(t *testing.T) {
 	if !errors.Is(out.err, stopErr) || len(holders) != 0 || strings.Contains(out.output, "Could not start the agent session") {
 		t.Fatalf("endpoint restart failure became a session-step failure: holders=%d, error=%v\n%s", len(holders), out.err, out.output)
 	}
+}
+
+func cfgPathForTest(t *testing.T, space, name string) string {
+	t.Helper()
+	cfg, err := agentbox.Load(space, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg.Path()
 }

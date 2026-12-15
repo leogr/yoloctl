@@ -102,7 +102,7 @@ confinement or AIRC connection proof.
 12. <a id="source-12"></a> [Exec](../../cmd/yoloctl/run.go#L111) — `execInAgentboxInteractive`.
 13. <a id="source-13"></a> [Finite tail](../../cmd/yoloctl/agentbox.go#L315) — `maybeAutoAttach`.
 14. <a id="source-14"></a> [Server declaration](../../internal/agentbox/chat.go#L78) — `ValidateChatServer`.
-15. <a id="source-15"></a> [Copy](../../cmd/yoloctl/agentbox_copy.go#L206) — `copyOptionsFromSource`.
+15. <a id="source-15"></a> [Copy](../../cmd/yoloctl/agentbox_copy.go#L218) — `copyOptionsFromSource`.
 16. <a id="source-16"></a> [Participation tests](../../cmd/yoloctl/chat_participation_test.go#L28) — identity, fixed argv, bounded output and no replay; `chat_participation_airc_test.go` runs that argv with the pinned client beside OpenCode's environment.
 17. <a id="source-17"></a> [Server guard tests](../../cmd/yoloctl/chat_operator_server_test.go#L19) — protected targets, attachment intent and selection ordering.
 18. <a id="source-18"></a> [Combined identity and target selection](../../cmd/yoloctl/chat_attach_test.go#L88) — `TestChatAttachGuardedSelectionPinsValidatedIdentity`.

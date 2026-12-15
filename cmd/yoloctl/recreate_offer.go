@@ -89,7 +89,7 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 		return nil
 	}
 	recreate := func() error {
-		return sendRecreateWithContext(ctx, cmd, target, box, flagTrue(flags, "no-autoupdate"), false)
+		return sendRecreateWithContext(ctx, cmd, target, box, flagTrue(flags, "no-autoupdate"), false, false)
 	}
 	// No box recreate works on a damaged copy of this VM's box programs: in
 	// place of a prompt, one warning names the space recreation, and the
@@ -237,10 +237,12 @@ func legacyRuntimeRunning(cmd *cobra.Command, target controllerTarget, box strin
 // no uncertain state), and only when a fresh read still shows the box
 // pre-native and stopped. A lost reply, an unknown result, an unrelated error
 // or an unconfirmed stop asks nothing and is returned unchanged, whatever a
-// later read shows. A yes sends one ordinary `box recreate NAME --force
-// --no-attach --legacy-remedy --session-follows`. A successful replacement
-// can name the next command. A
-// no, EOF or any other case keeps the refusal.
+// later read shows. A requested fresh conversation keeps the refusal, asking
+// nothing, unless the read shows an agent box that tracks its conversation.
+// A yes sends one ordinary `box recreate NAME --force --no-attach
+// --legacy-remedy`, with --legacy-new-session for that fresh request: no
+// request follows, so the recreate starts the agent session itself. A no,
+// EOF or any other case keeps the refusal.
 func offerLegacyRecreate(cmd *cobra.Command, target controllerTarget, box string, flags map[string][]string, refusal error) error {
 	var exit *controller.ExitError
 	if refusal == nil || !errors.As(refusal, &exit) || exit.State != "" || exit.Remedy != remedyLegacyRecreate {
@@ -253,6 +255,13 @@ func offerLegacyRecreate(cmd *cobra.Command, target controllerTarget, box string
 	if !ok || !report.Identity.LegacyRuntime || report.Identity.RuntimeState != string(boxstate.RuntimeStopped) {
 		return refusal
 	}
+	agent := report.Identity.Agent != "" && report.Identity.Agent != "none"
+	// The recreation starts the agent itself; a requested fresh conversation
+	// is honored only for an agent box the read shows tracking one.
+	newSession := flagTrue(flags, newSessionFlag)
+	if newSession && (!agent || report.Manifest == nil || !report.Manifest.TracksConversation) {
+		return refusal
+	}
 	yes, err := promptYesNo(legacyRecreatePrompt(box), cmd.InOrStdin(), cmd.ErrOrStderr())
 	if err != nil {
 		return errors.Join(refusal, err)
@@ -260,30 +269,7 @@ func offerLegacyRecreate(cmd *cobra.Command, target controllerTarget, box string
 	if !yes {
 		return refusal
 	}
-	noAutoupdate := flagTrue(flags, "no-autoupdate")
-	if err := sendRecreate(cmd, target, box, noAutoupdate, true); err != nil {
-		return err
-	}
-	if report.Identity.Agent == "" || report.Identity.Agent == "none" {
-		return nil
-	}
-	command := fmt.Sprintf("yoloctl box attach %s --space %s", box, target.Space)
-	if flagTrue(flags, "no-attach") {
-		command = fmt.Sprintf("yoloctl box start %s --space %s --no-attach", box, target.Space)
-	}
-	action := "To start the session"
-	if flagTrue(flags, newSessionFlag) {
-		if report.Manifest != nil && report.Manifest.TracksConversation {
-			command += " --new-session"
-		} else {
-			action = "To start it without requesting a new conversation"
-		}
-	}
-	if noAutoupdate {
-		command += " --no-autoupdate"
-	}
-	cliNotice(logging.Box, "Recreated box %s without starting its agent session. %s, run %s", box, action, command)
-	return nil
+	return sendRecreate(cmd, target, box, flagTrue(flags, "no-autoupdate"), true, newSession)
 }
 
 // legacyRecreatePrompt is the one confirmation for a pre-native box.
@@ -326,23 +312,33 @@ func launcherRecreateOffered(id inspectIdentity, manifest *inspectManifest, drif
 	return needs && managed && newSession
 }
 
-// sessionFollowsFlag marks every recreate an offer sends: it keeps the
-// container-only result. The recreation offer then sends the person's own
+// sessionFollowsFlag marks every recreate an ordinary offer sends: it keeps
+// the container-only result. The recreation offer then sends the person's own
 // request, which may ask for a new conversation that a resumed session would
-// refuse; after the pre-native remedy the person's next request chooses.
+// refuse.
 const sessionFollowsFlag = "session-follows"
+
+// legacyNewSessionFlag carries a refused request's --new-session into the
+// pre-native remedy's recreate, which starts the session itself.
+const legacyNewSessionFlag = "legacy-new-session"
 
 // sendRecreate sends that recreate; legacyRemedy marks one accepted from the
 // pre-native remedy, whose failure after its replacement started stops that
-// exact run.
-func sendRecreate(cmd *cobra.Command, target controllerTarget, box string, noAutoupdate, legacyRemedy bool) error {
-	return sendRecreateWithContext(cmd.Context(), cmd, target, box, noAutoupdate, legacyRemedy)
+// exact run. No request follows that remedy, so its recreate starts the agent
+// session detached, with a new conversation when newSession is set.
+func sendRecreate(cmd *cobra.Command, target controllerTarget, box string, noAutoupdate, legacyRemedy, newSession bool) error {
+	return sendRecreateWithContext(cmd.Context(), cmd, target, box, noAutoupdate, legacyRemedy, newSession)
 }
 
-func sendRecreateWithContext(ctx context.Context, cmd *cobra.Command, target controllerTarget, box string, noAutoupdate, legacyRemedy bool) error {
-	flags := map[string][]string{"force": {"true"}, "no-attach": {"true"}, sessionFollowsFlag: {"true"}}
+func sendRecreateWithContext(ctx context.Context, cmd *cobra.Command, target controllerTarget, box string, noAutoupdate, legacyRemedy, newSession bool) error {
+	flags := map[string][]string{"force": {"true"}, "no-attach": {"true"}}
 	if legacyRemedy {
 		flags[legacyRemedyFlag] = []string{"true"}
+		if newSession {
+			flags[legacyNewSessionFlag] = []string{"true"}
+		}
+	} else {
+		flags[sessionFollowsFlag] = []string{"true"}
 	}
 	if noAutoupdate {
 		flags["no-autoupdate"] = []string{"true"}

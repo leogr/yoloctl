@@ -65,10 +65,11 @@ They use supervisor environment delivery, never launch argv. Changed secrets
 need box recreation. ChatGPT offers a headless device method through
 `opencode auth login --provider openai --method 'ChatGPT Pro/Plus (headless)'`;
 `yoloctl box create opencode-login --agent opencode --account NAME --no-attach`
-prepares a named box; `box exec opencode-login -- opencode auth login ...` runs
+prepares a named box and also tries to start its agent session before any
+login; `box exec opencode-login -- opencode auth login ...` runs
 that explicit login and writes native state. Exec forwards the supplied argv;
 managed-session profile environment is not implicitly added.
-[1](#source-1) [9](#source-9) [15](#source-15) [16](#source-16)
+[1](#source-1) [9](#source-9) [15](#source-15) [16](#source-16) [35](#source-35)
 
 [FACT] Managed launch disables self-updates, model-catalog fetching and automatic
 LSP downloads, configures sharing disabled, and exempts loopback from proxies.
@@ -146,3 +147,4 @@ categories to Chat Participants and Details.
 32. <a id="source-32"></a> [Stable launch route](../../cmd/yoloctl/agent_prompt.go#L37-L61) — the native instructions list.
 33. <a id="source-33"></a> [OpenCode reminder plugin](../../assets/team/instructions-v1/hooks/opencode.mjs#L1-L43) — session baseline and output assignment.
 34. <a id="source-34"></a> [OpenCode prompt storage](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/session/prompt.ts#L949-L997) — the plugin receives the message before storage.
+35. <a id="source-35"></a> [Box create](../../cmd/yoloctl/agentbox.go#L1288-L1303) — prepares the session binary for a real agent and ends with `maybeAutoAttachOrStartSession`, which starts a detached agent session with `--no-attach` or without a terminal.

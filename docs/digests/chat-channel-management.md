@@ -85,5 +85,5 @@ channel operators are derived from that capability. [6](#source-6)
 5. <a id="source-5"></a> [Host side](../../cmd/yoloctl/chat_manage.go#L27) — `manageStepArgv`, `manageDestroyClaim`, `manageOutcome`, `templatePreviewLines`; tests in chat_manage_test.go.
 6. <a id="source-6"></a> [Facts](../../cmd/yoloctl/chat_manage_read.go#L43) — `readManageSnapshot`, `manageSnapshotOf`; the hooks in chat_view.go; `TestManageSnapshotRead`.
 7. <a id="source-7"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L341-L415) — `maybeAutoAttachOrStartSession`.
-8. <a id="source-8"></a> [Enrollment recreation](../../cmd/yoloctl/chat_runtime.go#L311-L447) — preparation, managed reconcile and guarded session tail in `runControllerChatRuntime`.
+8. <a id="source-8"></a> [Enrollment recreation](../../cmd/yoloctl/chat_runtime.go#L316-L472) — preparation, managed reconcile and guarded session tail in `runControllerChatRuntime`.
 9. <a id="source-9"></a> [Connect eligibility](../../cmd/yoloctl/chat_enroll_connect.go#L161-L232) — the explicit connection path. `manageRun` and `manageResult` carry the final stderr diagnostic for a failed step.

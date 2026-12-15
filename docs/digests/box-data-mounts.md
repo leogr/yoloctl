@@ -88,7 +88,7 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 6. <a id="source-6"></a> [Ordinary creation](../../internal/agentbox/openshell_create_linux.go#L59-L89).
 7. <a id="source-7"></a> [Read and write policy](../../internal/agentbox/compose.go#L45-L80).
 8. <a id="source-8"></a> [Observed mounts and drift](../../internal/agentbox/diff.go#L369-L391).
-9. <a id="source-9"></a> [Copy carries declarations](../../cmd/yoloctl/agentbox_copy.go#L310-L338).
+9. <a id="source-9"></a> [Copy carries declarations](../../cmd/yoloctl/agentbox_copy.go#L312-L340).
 10. <a id="source-10"></a> [Destroy ordering](../../cmd/yoloctl/agentbox_destroy.go#L134-L183).
 11. <a id="source-11"></a> [Data-disk remainder calculation](../../cmd/yoloctl/space_storage_data_linux.go#L538-L552).
 12. <a id="source-12"></a> [Template settings](../../internal/boxtemplate/settings.go#L33-L48).
@@ -97,7 +97,7 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 15. <a id="source-15"></a> [Show JSON](../../cmd/yoloctl/agentbox.go#L669-L720).
 16. <a id="source-16"></a> [Owned storage](../../internal/boxdata/storage.go#L21-L215).
 17. <a id="source-17"></a> [Generic creation](../../internal/agentbox/live.go#L384-L434).
-18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2469-L2473).
+18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2598-L2600) — `VerifyDataMountRuntime`.
 19. <a id="source-19"></a> [Native box data in space archives](../../internal/spacearchive/box_data.go#L24-L71).
 20. <a id="source-20"></a> [Codex mount selection](../../internal/agentbox/codex_projection.go#L41-L67).
 21. <a id="source-21"></a> [Activation of the Codex requirements leaf](../../internal/agentbox/codex_projection.go#L323-L399).

@@ -59,10 +59,13 @@ never rolls back the box change. Cancellation, uncertain effects and
 run-identity errors keep their own results. Prompt and launcher
 preparation compare their container reads with the operation's expected run.
 An automatic privileged endpoint restart uses the same run check and returns
-a failed box restart as a lifecycle error. Reconcile, `box set`, `box edit`
-and enrollment request a detached session after actual successful agent
-allocation. Set and edit prepare it before teardown and request it after
-releasing the box lock, inside their space guard. [28](#source-28) The two
+a failed box restart as a lifecycle error. Reconcile, `box set`, `box edit`,
+the port commands, revoke with `--recreate` and enrollment request a detached
+session after actual successful agent allocation. Set, edit and the port
+commands prepare it before teardown and request it after releasing the box
+lock, inside their space guard. Create and copy prepare a real agent's session
+before creation and start it detached when no attach owns it; the accepted
+pre-native remedy's recreate starts it as direct recreate does. [29](#source-29) [30](#source-30) [28](#source-28) The two
 upgrade restart loops report reuse or the new launch’s startup evidence. The
 first deciding resume report retains its source and ID even if the agent later
 switches, and a matching status line alone leaves resume unverified. [23](#source-23) [24](#source-24)
@@ -120,3 +123,5 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 26. <a id="source-26"></a> [Prompt inspection](../../cmd/yoloctl/box_prompt.go#L37-L55) — `prepareTeamSessionPrompt`; `retireSessionRolePrompt` at L111 also checks an expected run. `sessionStartModeOf` and `mainRecordFn` use the same check in session_client.go via `inspectSessionRun`. `restartForMainSession` checks the bound run before its stop in `restartForMainSession`.
 27. <a id="source-27"></a> [Detached startup sampling](../../internal/agentsession/apply.go#L167-L260) — `StartupObservation` folds a private record and retains the deciding report. Public allocation tails are `runReconcile`, `reconcileAndPrint` (set and edit, through `agentAllocation`) and `runControllerChatRuntime`.
 28. <a id="source-28"></a> [Set and edit session tests](../../cmd/yoloctl/set_edit_session_test.go#L87-L333) — set on missing, confined, drifted, in-sync, restarted, failed and agentless OpenCode and Pi boxes; local and controller edit as host and operator; the allocated run bound through the real ensure, with a stop or a new start in the gap.
+29. <a id="source-29"></a> [Create, copy and help tests](../../cmd/yoloctl/create_session_test.go#L18) — detached, nonterminal, terminal attach, manifest-only and agentless forms; the proposed help words.
+30. <a id="source-30"></a> [Port session tests](../../cmd/yoloctl/port_session_test.go#L15) — an absent mapping on a missing container creates it and starts the session without a no-op claim; in-sync port changes start nothing.

@@ -250,7 +250,7 @@ func TestLegacyRecreateOfferAsksOnlyAfterAVerifiedStop(t *testing.T) {
 			}
 			switch {
 			case tc.recreate:
-				if err != nil || strings.Join(methods, ",") != "box.inspect,box.recreate" || !flagTrue(calls[1].flags, "force") || !flagTrue(calls[1].flags, "no-attach") || !flagTrue(calls[1].flags, "no-autoupdate") || !flagTrue(calls[1].flags, legacyRemedyFlag) || !flagTrue(calls[1].flags, sessionFollowsFlag) {
+				if err != nil || strings.Join(methods, ",") != "box.inspect,box.recreate" || !flagTrue(calls[1].flags, "force") || !flagTrue(calls[1].flags, "no-attach") || !flagTrue(calls[1].flags, "no-autoupdate") || !flagTrue(calls[1].flags, legacyRemedyFlag) || flagTrue(calls[1].flags, sessionFollowsFlag) {
 					t.Fatalf("err %v calls %+v", err, calls)
 				}
 			case tc.refusal == nil:
@@ -704,21 +704,26 @@ func TestOutcomeRemedyOnlyForAConfirmedStoppedRefusal(t *testing.T) {
 	}
 }
 
-func TestLegacyRecreateOffersOneAgentStartAfterReplacement(t *testing.T) {
+// No request follows the pre-native remedy, so its recreate starts the agent
+// session itself: no deferral flag and no manual-start notice. A refused
+// request's --new-session travels with it only for a box that tracks its
+// conversation; otherwise the refusal stands and nothing is asked.
+func TestLegacyRecreateStartsTheAgentWithTheReplacement(t *testing.T) {
 	previous := recreateOfferInteractive
 	t.Cleanup(func() { recreateOfferInteractive = previous })
 	recreateOfferInteractive = func(*cobra.Command) bool { return true }
 	refusal := &controller.ExitError{Status: 1, Message: legacyRemedy, Remedy: remedyLegacyRecreate}
 	for _, tc := range []struct {
-		name, agent, answer, want string
-		tracked, noAttach, fresh  bool
-		recreateErr               error
+		name, agent, answer      string
+		tracked, noAttach, fresh bool
+		recreateErr              error
+		kept, newSession         bool
 	}{
-		{name: "attach", agent: "codex", answer: "y\n", tracked: true, want: "To start the session, run yoloctl box attach api --space work --no-autoupdate"},
-		{name: "tracked fresh", agent: "codex", answer: "y\n", tracked: true, noAttach: true, fresh: true,
-			want: "To start the session, run yoloctl box start api --space work --no-attach --new-session --no-autoupdate"},
-		{name: "manual fresh request", agent: "codex", answer: "y\n", noAttach: true, fresh: true,
-			want: "To start it without requesting a new conversation, run yoloctl box start api --space work --no-attach --no-autoupdate"},
+		{name: "attach", agent: "codex", answer: "y\n", tracked: true},
+		{name: "detached", agent: "codex", answer: "y\n", tracked: true, noAttach: true},
+		{name: "tracked fresh", agent: "codex", answer: "y\n", tracked: true, noAttach: true, fresh: true, newSession: true},
+		{name: "untracked fresh request", agent: "codex", answer: "y\n", noAttach: true, fresh: true, kept: true},
+		{name: "agentless fresh request", agent: "none", answer: "y\n", fresh: true, kept: true},
 		{name: "agentless", agent: "none", answer: "y\n"},
 		{name: "declined", agent: "codex", answer: "n\n"},
 		{name: "EOF", agent: "codex"},
@@ -727,7 +732,7 @@ func TestLegacyRecreateOffersOneAgentStartAfterReplacement(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls []offerCall
-			cmd, _ := offerCmd(tc.answer)
+			cmd, errw := offerCmd(tc.answer)
 			var logs bytes.Buffer
 			t.Cleanup(bindCLITestLogger(t, &logs))
 			report := fmt.Sprintf(`{"identity":{"agent":%q,"runtime":"stopped","legacy_runtime":true},"manifest":{"tracks_conversation":%v}}`, tc.agent, tc.tracked)
@@ -750,22 +755,26 @@ func TestLegacyRecreateOffersOneAgentStartAfterReplacement(t *testing.T) {
 				flags[newSessionFlag] = []string{"true"}
 			}
 			err := offerLegacyRecreate(cmd, target, "api", flags, refusal)
-			if tc.answer != "y\n" {
+			switch {
+			case tc.kept:
+				if !errors.Is(err, refusal) || len(calls) != 1 || strings.Contains(errw.String(), "[y/N]") {
+					t.Fatalf("an untrackable fresh request was offered recreation: %v, %v", err, calls)
+				}
+			case tc.answer != "y\n":
 				if !errors.Is(err, refusal) || len(calls) != 1 {
 					t.Fatalf("recreate after declined prompt: %v, %v", err, calls)
 				}
-			} else if !errors.Is(err, tc.recreateErr) || len(calls) != 2 || calls[1].method != "box.recreate" {
-				t.Fatalf("wanted one recreation after inspection: %v, %v", err, calls)
-			}
-			if tc.want == "" {
-				if strings.Contains(logs.String(), "Recreated box api without starting its agent session.") {
-					t.Fatalf("unexpected next action: %s", &logs)
+			default:
+				if !errors.Is(err, tc.recreateErr) || len(calls) != 2 || calls[1].method != "box.recreate" {
+					t.Fatalf("wanted one recreation after inspection: %v, %v", err, calls)
 				}
-				return
+				f := calls[1].flags
+				if flagTrue(f, sessionFollowsFlag) || !flagTrue(f, "no-attach") || !flagTrue(f, "no-autoupdate") || !flagTrue(f, legacyRemedyFlag) || flagTrue(f, legacyNewSessionFlag) != tc.newSession {
+					t.Fatalf("recreate flags %v", f)
+				}
 			}
-			if !strings.Contains(logs.String(), "Recreated box api without starting its agent session. "+tc.want) ||
-				strings.Count(logs.String(), "yoloctl box ") != 1 {
-				t.Fatalf("next action %q missing or repeated: %s", tc.want, &logs)
+			if strings.Contains(logs.String(), "without starting its agent session") {
+				t.Fatalf("manual-start notice after the remedy: %s", &logs)
 			}
 		})
 	}

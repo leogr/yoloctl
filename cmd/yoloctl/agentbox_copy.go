@@ -70,7 +70,9 @@ destination controller. Cross-space copying requires both spaces running.
   yoloctl box copy coder coder-2
   yoloctl box copy coder reviewer --read-only
   yoloctl box copy coder codex-coder --agent codex
-  yoloctl box copy coder staged --from-space default --space staging --manifest-only`,
+  yoloctl box copy coder staged --from-space default --space staging --manifest-only
+
+When this command creates an agent container, it tries to start the agent session even without a terminal. The agent can use the account, consume quota and run session triggers.`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if err := cobra.ExactArgs(2)(cmd, args); err != nil {
 				return err
@@ -166,15 +168,15 @@ destination controller. Cross-space copying requires both spaces running.
 				if err := requireAccountForCreate(opts.Space, opts.Account); err != nil {
 					return err
 				}
-				if err := ensureSpaceRunning(cmd.Context(), opts.Space); err != nil {
+				if err := createSpaceRunningFn(cmd.Context(), opts.Space); err != nil {
 					return err
 				}
-				if err := prepareAutoAttach(cmd, opts.Space, newName, opts.NoAttach, true); err != nil {
+				if err := prepareLifecycleSession(cmd, opts.Space, newName, opts.NoAttach, true, hasRealAgent(opts.Agent)); err != nil {
 					return err
 				}
 			}
 			var agentUpdated bool
-			if err := createAgentbox(cmd.Context(), opts, cmd.ErrOrStderr(), &agentUpdated); err != nil {
+			if err := createAgentboxFn(cmd.Context(), opts, cmd.ErrOrStderr(), &agentUpdated); err != nil {
 				return err
 			}
 			cliInfo(logging.Box, "copied box %q (space %s) to %q (space %s)", source, srcSpace, newName, opts.Space)
@@ -184,7 +186,7 @@ destination controller. Cross-space copying requires both spaces running.
 			if opts.ManifestOnly {
 				return nil
 			}
-			return maybeAutoAttach(cmd, opts.Space, newName, opts.NoAttach, opts.NoAutoupdate, agentUpdated)
+			return maybeAutoAttachOrStartSession(cmd, opts.Space, newName, opts.NoAttach, opts.NoAutoupdate, agentUpdated)
 		},
 	}
 	registerAgentboxCreateFlags(cmd, &opts, &specs)

@@ -96,8 +96,9 @@ account, resource, network and operator changes recreate the container, and so
 does a capability change that flips the workdir between read-only and writable
 (`fs.workdir.write`). Other policy-only changes restart a confined box and leave
 a proved privileged runtime running. Agent extra args apply at the next managed
-session start. When `box set` or `box edit` creates or replaces an agent
-container, it also tries to start the agent session.
+session start. When a command creates or replaces an agent container and
+starts it, it also tries to start the agent session. Use `--manifest-only` to
+save a new declaration without starting the box.
 
 A listener update that changes `yolo.chat.skill` or `pi` changes the
 image of every box with either feature, including Pi without chat.

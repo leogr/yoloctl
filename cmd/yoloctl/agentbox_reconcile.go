@@ -1078,16 +1078,20 @@ func settleManagedReconcile(ctx context.Context, lock *agentsession.BoxLock, tra
 //
 // Sequence: box lock → loadManagedAgentbox → caller's mutate
 // callback → requireResolvableManifest → Save (which Validates) →
-// preflight → Reconcile. Returns the ReconcileResult so callers can
-// render strategy-specific output. A port change cannot introduce a
+// preflight → Reconcile → report → the agent session after a created or
+// replaced agent container (startup diagnostics go to errw). report renders
+// the caller's result before that session step; the ReconcileResult is
+// also returned. A port change cannot introduce a
 // capability or feature name, but the manifest it edits may already
 // fail to resolve; the guard keeps every manifest write under one rule.
 // Caller is responsible for translating known agentbox errors (e.g.
 // port.ErrPortInUse propagated from LiveApplier) into user errors.
 func mutateAndReconcile(
 	ctx context.Context,
+	errw io.Writer,
 	spaceName, name string,
 	mutate func(*agentbox.Config) error,
+	report func(agentbox.ReconcileResult),
 ) (agentbox.ReconcileResult, error) {
 	lock, err := lockSessionBoxFn(spaceName, name)
 	if err != nil {
@@ -1119,8 +1123,21 @@ func mutateAndReconcile(
 	if err := cfg.Save(); err != nil {
 		return agentbox.ReconcileResult{}, fmt.Errorf("save config: %w", err)
 	}
-	result, err := reconcileManaged(ctx, lock, client, cfg, io.Discard)
-	return result, savedDeclarationError(ctx, cfg, err)
+	agentSession := newAgentAllocation(ctx, cfg)
+	result, err := reconcileManagedWithAllocation(ctx, lock, client, cfg, io.Discard, agentSession.prepare)
+	if err != nil {
+		return result, savedDeclarationError(ctx, cfg, err)
+	}
+	if report != nil {
+		report(result)
+	}
+	return result, agentSession.finish(lock, result, errw)
+}
+
+// allocatedContainer reports a reconcile that created or replaced the
+// container, which also requests an agent box's session.
+func allocatedContainer(r agentbox.ReconcileResult) bool {
+	return r.ContainerCreated || r.ContainerRecreated
 }
 
 // printReconcileResult writes the apply summary in the same shape
