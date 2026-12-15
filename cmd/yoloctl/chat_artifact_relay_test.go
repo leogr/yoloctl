@@ -176,7 +176,6 @@ func TestRelayRefusesAndNeverWritesAFrame(t *testing.T) {
 		"output flood":      {"yes x | head -c 20000\nsleep 30\n", relayArgs([]byte(data)), -1},
 		"canceled by input": {"sleep 30\n", relayArgs([]byte(data)), 200 * time.Millisecond},
 		"bad artifact id":   {fakeDownload(data, ""), []string{"/c", "https://x", "4", strings.Repeat("a", 64)}, -1},
-		"oversize request":  {fakeDownload(data, ""), []string{"/c", relayArtifact, intString(4<<20 + 1), strings.Repeat("a", 64)}, -1},
 		"unicode digit":     {fakeDownload(data, ""), []string{"/c", relayArtifact, "²", strings.Repeat("a", 64)}, -1},
 	} {
 		script := relayUnderTest(t, c.airc, "5.0")
@@ -187,6 +186,15 @@ func TestRelayRefusesAndNeverWritesAFrame(t *testing.T) {
 		if run.took > 4*time.Second {
 			t.Errorf("%s: took %s", name, run.took)
 		}
+	}
+}
+
+func TestRelayRefusesRequestAboveEightMiB(t *testing.T) {
+	fixture := relayUnderTest(t, fakeDownload("good", ""), "5.0")
+	args := []string{"/c", relayArtifact, intString((8 << 20) + 1), strings.Repeat("a", 64)}
+	run := runRelay(t, fixture, args, -1)
+	if run.code != 2 || len(run.stdout) != 0 || string(run.stderr) != "artifact relay: invalid size\n" {
+		t.Fatalf("exit %d, received %d bytes: %s", run.code, len(run.stdout), run.stderr)
 	}
 }
 
@@ -271,7 +279,9 @@ func TestRelayEightMiBReadInBothModes(t *testing.T) {
 	}
 	t.Setenv("YOLOCTL_TEST_RELAY_LARGE_INPUT", input)
 	sum := sha256.Sum256(data)
-	script := fmt.Sprintf(`umask 077; cat "$YOLOCTL_TEST_RELAY_LARGE_INPUT" > "$6" || exit 9
+	// Use buffered reads and writes to avoid copy_file_range hitting the
+	// relay's file-size limit while checking for EOF on older kernels.
+	script := fmt.Sprintf(`umask 077; dd bs=65536 < "$YOLOCTL_TEST_RELAY_LARGE_INPUT" > "$6" || exit 9
 printf '{"bytes":%d,"sha256":"%x"}\n'`, size, sum)
 	fixture := relayUnderTest(t, script, "30.0")
 	for _, mode := range []string{"preview", "export"} {
