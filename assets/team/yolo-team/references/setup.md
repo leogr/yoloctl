@@ -158,6 +158,7 @@ declaration and any enrollment are final, the host can run
 `yoloctl image prepare BOX --space SPACE` before first start. It prepares the
 image only. An in-box operator cannot run it. Run `yoloctl box start worker
 --no-attach` when the approved setup calls for it.
+This starts the agent session if needed, without attaching.
 If the named client still needs connecting, run
 `yoloctl chat connect worker --client space`. Then run `box use worker screen`;
 at an idle prompt, send **one**
@@ -179,9 +180,9 @@ Self `chat enroll --recreate` is refused before any write. Sequence:
 4. Confirm an authorized peer is onboarded and listening in its **independent
    persistent managed session**. A synchronous `box exec peer` chain still
    depends on your box.
-5. The peer runs `box recreate SELF --force --no-attach` and
-   `chat connect SELF --client space`, then waits for the resumed prompt in
-   `box use SELF screen`.
+5. The peer runs `box recreate SELF --force --no-attach`. After it succeeds,
+   run `chat connect SELF --client space` if needed and confirm the intended
+   conversation is idle in `box use SELF screen`.
 6. The peer clears the temporary args only after verifying the intended
    session. Then it submits the saved continuation once.
 7. The restored agent checks its connection, listener and wake mode. If it

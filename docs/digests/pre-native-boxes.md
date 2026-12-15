@@ -1,6 +1,6 @@
 # Pre-native boxes
 
-Verification: `d7637173ad541fc85a6a225a59a5dc4e71f42644` and accompanying changes; re-read cited sources when changing behavior.
+Verification: `d7637173ad541fc85a6a225a59a5dc4e71f42644` and accompanying changes; re-read cited sources when changing behavior. Updated lifecycle behavior verified at `1f405f25f7f4748ba0c1d6401a63ab9161cd5b92` and accompanying changes.
 
 [FACT] A pre-native box is an existing container whose inspected evidence has
 no native OpenShell runtime signal and is not a privileged launch. Mixed or
@@ -47,11 +47,13 @@ are preserved. Recreate NAME now? [y/N]". A lost reply, an uncertain result,
 an unrelated error or an unconfirmed stop asks nothing and keeps its result,
 whatever a later read shows. Default No, EOF and non-interactive use keep the
 refusal. A yes sends one ordinary `box recreate NAME --force --no-attach
---legacy-remedy`; neither it nor the original request is retried or sent
-again. [5](#source-5) [6](#source-6)
+--legacy-remedy --session-follows`. The replacement leaves the session to
+a later request. After a successful replacement of an agent box it names
+one command, retaining a skipped viewer, supported fresh conversation and
+skipped autoupdate from the original flags. Neither request is replayed. [5](#source-5) [6](#source-6)
 
 [FACT] The hidden `--legacy-remedy` marker only adds cleanup: a failure after
-that recreate's replacement started (session start or autoupdate) is settled
+that recreate's replacement started is settled
 by box start's result policy, bound to the run the operation started
 (`ExpectedRuns.Started`, kept across its own stops, which clear the
 expectation). A running read must be that run (`SameRun`: ID, start time and
@@ -75,8 +77,8 @@ validation on a retained pre-native VM. [6](#source-6)
 2. <a id="source-2"></a> [internal/agentbox/openshell_legacy_test.go](../../internal/agentbox/openshell_legacy_test.go#L14) — classification cases; `openshell_start_test.go` refusal without retired-binary read.
 3. <a id="source-3"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L469) — `LiveApplier.Restart`; `cmd/yoloctl/agentbox.go` `startExistingAgentboxContainerPrepared`, `qualifyNativeRuntimePreparation`.
 4. <a id="source-4"></a> [cmd/yoloctl/legacy_runtime.go](../../cmd/yoloctl/legacy_runtime.go#L46) — `refuseLegacyRun`, `legacyRuntimeFirst`; callers in `agentbox.go` (start, `preflightAgentboxRestart`), `session_client.go`, `chat_runtime.go`, `managed_applier.go` `Restart`.
-5. <a id="source-5"></a> [cmd/yoloctl/recreate_offer.go](../../cmd/yoloctl/recreate_offer.go#L187) — `boxLegacyRecreateOffer`, `offerLegacyRecreate`; wiring in `controller_client.go` `callControllerTerminal`; `inspectIdentity.LegacyRuntime`; `boxstate.Box.LegacyRuntime`; `launcher_linux.go` `BoxLauncher`.
+5. <a id="source-5"></a> [cmd/yoloctl/recreate_offer.go](../../cmd/yoloctl/recreate_offer.go#L244-L283) — `boxLegacyRecreateOffer`, `offerLegacyRecreate`; wiring in `controller_client.go` `callControllerTerminal`; `inspectIdentity.LegacyRuntime`; `boxstate.Box.LegacyRuntime`; `launcher_linux.go` `BoxLauncher`.
 6. <a id="source-6"></a> [cmd/yoloctl/legacy_runtime_test.go](../../cmd/yoloctl/legacy_runtime_test.go#L97) — stop/refusal, unconfirmed stop, policy apply, offer, terminal path, restart-sessions and revival; `chat_runtime_output_test.go` chat server refusal.
 7. <a id="source-7"></a> [cmd/yoloctl/controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L356) — refused legacy restart leg; `setAsideRecreations`; `session_remedy.go` `boxDriftView.LegacyRuntime`.
 8. <a id="source-8"></a> [internal/controller/client.go](../../internal/controller/client.go#L38-L54) — `ExitError.Remedy` set in `Call` from the last outcome; `pkg/prettylog` `KeyRemedy`, `Structure.Remedy`; `cmd/yoloctl/legacy_runtime.go` `outcomeRemedy` used by `cli_logging.go` outcomes; `client_log_test.go` `TestCallExitCarriesOnlyTheLastOutcomeRemedyOfAKnownFailure`.
-9. <a id="source-9"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2955) — `recreateAgentbox` remedy path through `runStartForResult`; `legacy_runtime.go` `exactRunStopSteps`, `legacyRemedyFlag`, `legacyRuntimeFirst`; `internal/container/expected_runs.go` `ExpectedRuns.Started`, `SameRun`, `recordStarted`; `box_stop_result.go` `boxTarget.Run`.
+9. <a id="source-9"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L3155-L3187) — `recreateAgentbox` remedy path through `runStartForResult`; `legacy_runtime.go` `exactRunStopSteps`, `legacyRemedyFlag`, `legacyRuntimeFirst`; `internal/container/expected_runs.go` `ExpectedRuns.Started`, `SameRun`, `recordStarted`; `box_stop_result.go` `boxTarget.Run`.

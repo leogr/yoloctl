@@ -13,10 +13,13 @@ apply at the next session. Account contents do not trigger reconcile. CPU/memory
 limits are compared in normalized units, including removal of an explicit cap.
 Primary workdir detection uses recorded runtime arguments, keeping additional
 project mounts distinct; uncertain workdir metadata refuses reconciliation.
-Start/restart preserves existing containers; starting an already-running box is
-a no-op. Starting a stopped box or restarting refuses changes requiring
+Start/restart preserves existing containers. Starting an already-running agent
+box can start a missing session while preserving the container. Starting a
+stopped box or restarting refuses changes requiring
 replacement, before teardown where detected. Post-start failures are returned
 without replacement; explicit reconcile/recreate applies replacement changes.
+
+[FACT] When reconcile creates or replaces an agent container, including with --rebuild, it also requests the agent session without attaching. The agent can use the account, consume quota and run session triggers. [44](#source-44)
 Missing containers can still materialize on start/restart. A restart whose
 native stop completed lets its own start skip retiring that exact run again,
 and refuses before any effect a box that no longer holds that run; any other
@@ -154,8 +157,11 @@ bound to the listed holder and refused if that session changed. A restarted
 managed workload runs again on return: the chat server through one `chat ensure`
 that must report the server ready, another `session_command` through the shared
 session start; a failure exits nonzero with the recovery command. Scripts only
-get the commands, with those recovery steps. A restart ends the agent process;
-conversations are resumed explicitly. A listed box that also requires
+get the commands, with those recovery steps. A restart ends the agent process
+and tries to launch its next session without attaching. A known startup failure
+counts the box restart, reports the cause and lets approved restarts continue.
+The controller update command then exits nonzero. The restart report describes startup
+evidence as of return, including when output is quiet. A listed box that also requires
 recreation, which a restart refuses, is left running with its explicit
 recreation commands; a pre-native box is not set aside, but stopped and refused
 by its restart, and the run fails naming its recreate command [27](#source-27); and an attach refused by an older holder names the remedy
@@ -375,3 +381,4 @@ entry such as `restore` requests `[box, start, writer, --no-attach]` on
 41. <a id="source-41"></a> [Managed chat human stream: the launch choice](../digests/chat-stream.md).
 42. <a id="source-42"></a> [Native per-box data folders](../digests/box-data-mounts.md).
 43. <a id="source-43"></a> [Lifecycle trigger declarations and execution](../digests/lifecycle-triggers.md).
+44. <a id="source-44"></a> [Public reconcile](../../cmd/yoloctl/agentbox_reconcile.go#L124-L184) — detached startup after an actual agent container allocation.

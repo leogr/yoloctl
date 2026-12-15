@@ -53,7 +53,8 @@ type ExitError struct {
 	// "legacy-recreate"; empty otherwise. It is never parsed from text.
 	Remedy string
 	// Outcome is the message of that rendered failed outcome record, for a
-	// known failure (State empty) with Rendered set; empty otherwise. A
+	// known failure (State empty) with Rendered set; empty otherwise. An
+	// agent session result carries its detailed diagnostic here. A
 	// caller that shows the result somewhere other than the host log, such
 	// as the chat's live view, says why with it. Error is unchanged.
 	Outcome string
@@ -63,6 +64,9 @@ type ExitError struct {
 
 // MissingBoxRemedy identifies the worker’s scoped missing-box diagnostic.
 const MissingBoxRemedy = "missing-box"
+
+// AgentSessionRemedy identifies a failed session step after a known box action.
+const AgentSessionRemedy = "agent-session"
 
 // clientLogStreams picks where relayed records go when the caller chose no
 // sink: the same place the command's stderr frames go. Process stderr gets
@@ -460,6 +464,9 @@ func Call(parent context.Context, conn io.ReadWriteCloser, hello Hello, req Requ
 				remedy, missingBoxMessage, failedMessage = "", "", ""
 				if outcome == string(prettylog.OutcomeFailed) {
 					remedy, failedMessage = structure.Remedy, record.Message
+					if remedy == AgentSessionRemedy && structure.Err != "" {
+						failedMessage = structure.Err
+					}
 					if remedy == MissingBoxRemedy {
 						missingBoxMessage = record.Message
 					}

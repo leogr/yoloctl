@@ -234,7 +234,10 @@ before enrollment; connection runs only after enrollment is acknowledged.
 If connection fails, enrollment remains saved and the command reports partial
 success without retrying either operation. With `--json`, the shortcut emits
 one result containing `enrollment` and either `connection` or `connection_error`.
-Omitting `--connect` preserves the existing enrollment output and behavior.
+Omitting `--connect` keeps the plain enrollment output. After a successful
+named connection on a newly allocated agent container, enrollment requests
+startup for that same run. The connection result remains in JSON if session
+startup fails.
 A standalone connect leaves wake delivery to the agent's installed AIRC skill.
 A new eligible Codex holder can arm after a tracked resume as described under
 [Codex delivery on resume](#codex-delivery-on-resume).
@@ -248,14 +251,16 @@ for the participant's current state:
 | State | Next action |
 |---|---|
 | No declaration | Create the full declaration first, for example `box create ... --manifest-only --no-attach`; no account or box is created implicitly. |
-| Declared, no container | `chat enroll BOX --connect --client space --recreate` materializes it through the shared create path (source-derived; live acceptance pending). |
-| Running, new enrollment or bind drift | The same combined command, with explicit replacement intent and a saved continuity handoff. |
+| Declared, no container | `chat enroll BOX --connect --client space --recreate` materializes it through the shared create path (source-derived; live acceptance pending). When enrollment creates or replaces an agent container, it also requests the agent session without attaching. With --connect, the requested client connects first. Otherwise the new agent box uses its ordinary space client. |
+| Running, new enrollment or bind drift | The same combined command, with explicit replacement intent and a saved continuity handoff. When enrollment creates or replaces an agent container, it also requests the agent session without attaching. With --connect, the requested client connects first. Otherwise the new agent box uses its ordinary space client. |
 | Running, enrolled and bound; client stopped | `chat connect BOX --client space`; no replacement. |
 | Matching client connected | Keep it. Inspect `airc status` in the box; repeating `connect` is refused, not an ensure. |
-| Stopped, enrolled, in sync | `box start BOX --no-attach`; the start connects `space`. `--recreate` leaves an in-sync stopped container stopped. |
+| Stopped, enrolled, in sync | `box start BOX --no-attach` connects `space` and tries to start the agent session. A known startup failure exits nonzero with its cause. `--recreate` leaves an in-sync stopped container stopped. |
 | Operator enrolling itself | Settings first, self-enroll without `--recreate` last, then peer replacement below. |
 | Missing or stopped privileged box | Host launch; an operator may only continue a verified running privileged launch. |
 | Unknown runtime, identity or binds, or an uncertain reply | Stop the sequence and inspect; never infer absence or retry from an error. |
+
+Recreate to apply credentials also requests the agent session on a new agent container, without attaching.
 
 Pass `--mount` an absolute host source. An operator's `/workdir` alias works
 only under its own granted binds; an unmapped alias is refused, which does not
@@ -266,8 +271,9 @@ A box start, restart, recreate, rebuild or reconcile that starts or replaces
 an active enrolled participant connects its `space` client once, before its
 agent starts, with the same checks as `chat connect`. This includes
 `box attach` or `box use` starting a missing or stopped container. Attaching
-again to a running container keeps that run's client. A recreation requested by
-`chat enroll --recreate` leaves connecting to its `--connect`. A failure leaves the box running and shows
+again to a running container keeps that run's client. Enrollment connects the
+ordinary `space` client when it allocates an agent container without
+`--connect`. A start-time connection failure shows
 the reason and remedy once; only a room that did not answer adds `chat connect
 BOX`. An explicit disconnect lasts until the box's next start. `box copy` of an
 enrolled box copies no enrollment or channel access; it says so and shows the
@@ -349,8 +355,11 @@ The recipe waits for the free composer and checks that the live client
 has neither a waiter nor a delivery consumer. It repeats that check
 before submitting one native daemon-task instruction. Attaching again
 to the same holder produces no new session event. The `new-session` recipe arms its
-own replacement, and other saved session-start actions still run. A container-only
-`box start --no-attach` needs a separate action to start a holder.
+own replacement, and other saved session-start actions still run. On an
+agent box, `box start`, `box restart` and `box recreate` try to start the
+agent session even with `--no-attach` or without a terminal. A known startup
+failure exits nonzero with its cause. Successful startup and wake delivery
+have separate results.
 
 Check `airc status space` in the box for registration and use a new
 mention to verify wake. The recipe's submitted outcome records that

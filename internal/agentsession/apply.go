@@ -3,6 +3,7 @@ package agentsession
 import (
 	"context"
 	"fmt"
+	"maps"
 
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
@@ -160,6 +161,55 @@ func (r *Record) Observable(gen uint64) bool {
 //   - Health keeps the worst read of the generation and never changes the
 //     outcome.
 func (r *Record) Apply(res observe.Result, rule Fold) bool {
+	return r.apply(res, rule, nil)
+}
+
+// StartupObservation folds the launch's sampled reports on a private record.
+// The report that decides a resume can differ from the final Current.
+type StartupObservation struct {
+	Resume   *Resume
+	Deciding Current
+	Current  *Current
+}
+
+func (r *Record) StartupObservation(res observe.Result, rule Fold) StartupObservation {
+	var result StartupObservation
+	if r.Launch == nil || res.Cursor.Generation != r.Launch.Generation {
+		return result
+	}
+	view := *r
+	launch := *r.Launch
+	view.Launch = &launch
+	if r.Current != nil {
+		current := *r.Current
+		view.Current = &current
+	}
+	if r.Resume != nil && r.Resume.Generation == launch.Generation {
+		resume := *r.Resume
+		view.Resume = &resume
+	} else {
+		view.Resume = nil
+	}
+	if r.Observed != nil {
+		observed := *r.Observed
+		observed.OpenCodePrompts = maps.Clone(observed.OpenCodePrompts)
+		observed.DeferredPrompts = maps.Clone(observed.DeferredPrompts)
+		if observed.State != nil {
+			state := *observed.State
+			observed.State = &state
+		}
+		view.Observed = &observed
+	}
+	view.apply(res, rule, &result.Deciding)
+	view.SettleResume()
+	result.Resume = view.Resume
+	if view.Current != nil && view.Current.Generation == launch.Generation {
+		result.Current = view.Current
+	}
+	return result
+}
+
+func (r *Record) apply(res observe.Result, rule Fold, deciding *Current) bool {
 	if r.Launch == nil || res.Cursor.Generation != r.Launch.Generation {
 		return false
 	}
@@ -188,6 +238,7 @@ func (r *Record) Apply(res observe.Result, rule Fold) bool {
 		if ob.Subagent {
 			continue
 		}
+		pending := deciding != nil && r.Resume != nil && r.Resume.Outcome == OutcomeUnverified
 		if ob.Event == observe.OpenCodeCompacted || ob.Event == "SessionStart" && ob.Source == "compact" {
 			changed = r.applyCompaction(o, ob) || changed
 		}
@@ -198,6 +249,9 @@ func (r *Record) Apply(res observe.Result, rule Fold) bool {
 			changed = r.foldOpenCodePrompt(o, ob, rule) || changed
 		case ob.Event != observe.OpenCodeRuntime && !observe.IsOpenCodePromptEvent(ob.Event):
 			changed = r.applyLine(o, ob, rule) || changed
+		}
+		if pending && r.Resume.Outcome != OutcomeUnverified {
+			*deciding = Current{ID: o.ID, Source: o.Source, At: o.At, ReadAt: o.ReadAt, Generation: gen}
 		}
 	}
 	if high != applied {

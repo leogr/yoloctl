@@ -59,9 +59,9 @@ func TestAgyHolderUsesCatalogForItsPreparedRun(t *testing.T) {
 	}
 	var inspections, lookups, launches int
 	const cid = "prepared-v1"
-	sessionStartModeFn = func(context.Context, *container.Client, string) (sessionStartMode, session.RunIdentity, agentbox.HostPrograms, error) {
+	sessionStartModeFn = func(context.Context, *container.Client, string) (sessionLaunchRun, error) {
 		inspections++
-		return startExec, session.RunIdentity{ContainerID: cid}, agentbox.HostPrograms{}, nil
+		return sessionLaunchRun{mode: startExec, run: session.RunIdentity{ContainerID: cid}}, nil
 	}
 	target := modelcatalog.AgyInstall{Box: cfg.Name, Declaration: cfg.ID, Container: cid, Account: cfg.Account}
 	ctx := context.WithValue(held(t.Context()), warmKey{}, &imageWarmState{call: func(_ context.Context, req controller.ImageRequest) (controller.ImageReply, error) {

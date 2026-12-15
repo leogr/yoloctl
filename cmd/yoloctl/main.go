@@ -188,6 +188,10 @@ func classifyError(err error) int {
 	if err == nil {
 		return exitOK
 	}
+	var startup *agentSessionStartError
+	if errors.As(err, &startup) {
+		return exitRuntime
+	}
 	// An attached agent's own exit status propagates as yoloctl's exit
 	// code (kubectl-style), so `yoloctl box create` / `box attach` behave
 	// like running the agent directly.

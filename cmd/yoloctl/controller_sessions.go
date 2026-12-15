@@ -132,7 +132,7 @@ func isTerminalWriter(w io.Writer) bool {
 // under its own receipt, refused before teardown if that holder changed. A
 // managed workload also gets its session started again.
 func sessionRestartRequest(space, name, holder string, startWorkload bool) controller.Request {
-	flags := map[string][]string{"no-attach": {"true"}}
+	flags := map[string][]string{"no-attach": {"true"}, reportAgentStartupFlag: {"true"}}
 	if holder != "" {
 		flags[staleSessionFlag] = []string{holder}
 	}
@@ -140,6 +140,27 @@ func sessionRestartRequest(space, name, holder string, startWorkload bool) contr
 		flags[startWorkloadFlag] = []string{"true"}
 	}
 	return controller.Request{ID: rand.Text(), Method: "box.restart", Space: space, Args: []string{name}, Dash: -1, Flags: flags}
+}
+
+const reportAgentStartupFlag = "report-agent-startup"
+
+func addReportAgentStartupFlag(cmd *cobra.Command) {
+	cmd.Flags().Bool(reportAgentStartupFlag, false, "Report the agent session's startup outcome")
+	_ = cmd.Flags().MarkHidden(reportAgentStartupFlag)
+}
+
+// A worker can report a completed box action with a failed session step.
+// Neither a failure with uncertain state nor a lost reply permits continuation.
+func agentSessionFailureReason(ctx context.Context, err error) string {
+	exit, ok := err.(*controller.ExitError)
+	if ctx.Err() != nil || !ok ||
+		exit.State != "" || exit.Status != exitRuntime || exit.Remedy != controller.AgentSessionRemedy {
+		return ""
+	}
+	if exit.Outcome != "" {
+		return exit.Outcome
+	}
+	return exit.Error()
 }
 
 func sessionRestartCommand(space, name string) string {
@@ -323,6 +344,12 @@ func offerSessionRestarts(ctx context.Context, space string, o sessionRestartOff
 	}
 	restarted := 0
 	var refused []string
+	var startupFailures []string
+	defer func() {
+		if len(startupFailures) > 0 {
+			cliLogLines(slog.LevelError, logging.Host, "Agent session startup failed after box restart", startupFailures)
+		}
+	}()
 	for i, s := range stale {
 		notAttempted := func(err error) error {
 			if rest := names[i+1:]; len(rest) > 0 {
@@ -354,7 +381,12 @@ func offerSessionRestarts(ctx context.Context, space string, o sessionRestartOff
 			}
 		}
 		if err := o.restart(ctx, s.name, s.holder, s.kind == workloadSession); err != nil {
-			if legacy[s.name] && ctx.Err() == nil {
+			if reason := agentSessionFailureReason(ctx, err); s.kind == agentSession && reason != "" {
+				restarted++
+				startupFailures = append(startupFailures, fmt.Sprintf("Box %s: %s", s.name, reason))
+				continue
+			}
+			if legacy[s.name] && ctx.Err() == nil && !cliUncertain(err) {
 				// A pre-native box: its restart stopped it (or said why not)
 				// and refused with the recreation remedy it printed. Consent to
 				// restart is not consent to recreate: the others still run.
@@ -377,16 +409,21 @@ func offerSessionRestarts(ctx context.Context, space string, o sessionRestartOff
 		}
 	}
 	if restarted > 0 {
-		cliNotice(logging.Host, "Restarted %s on this build. A tracked conversation is requested on the box's next attach and stays unverified until its agent reports it; resume an untracked one yourself.", boxCount(restarted))
+		cliNotice(logging.Host, "Restarted %s on this build.", boxCount(restarted))
+	}
+	var result error
+	if len(startupFailures) > 0 {
+		result = errors.New("agent session startup failed after box restart")
 	}
 	if len(refused) > 0 {
 		commands := make([]string, len(refused))
 		for i, name := range refused {
 			commands[i] = fmt.Sprintf("yoloctl box recreate %s --space %s", name, space)
 		}
-		return fmt.Errorf("%s predate the native runtime and cannot be restarted; nothing was recreated. Recreate to continue: %s", strings.Join(refused, ", "), strings.Join(commands, "; "))
+		refusal := fmt.Errorf("%s predate the native runtime and cannot be restarted; nothing was recreated. Recreate to continue: %s", strings.Join(refused, ", "), strings.Join(commands, "; "))
+		return errors.Join(result, refusal)
 	}
-	return nil
+	return result
 }
 
 // setAsideRecreations leaves running, with their explicit remedy, the stale
@@ -460,16 +497,21 @@ func restartConversationNote(c *agentsession.Status) string {
 	switch {
 	case c == nil:
 		return "its conversation is not known here; resume it yourself after the restart"
+	case c.Tracked && c.Note == "" && c.Launch != nil && c.Launch.State == agentsession.StateAllocated && c.Launch.Kind != agentsession.KindResume:
+		return "the session starts a new tracked conversation"
+	case c.Tracked && c.Note == "" && (c.Policy == "never" || c.Policy == "never (default)") &&
+		(c.Launch == nil || c.Launch.State != agentsession.StateAllocated):
+		return fmt.Sprintf("the box chooses a fresh conversation for each new launch (resume policy: %s)", policyPhrase(c.Policy))
 	case c.Tracked && c.Switched() && c.Note == "":
-		return fmt.Sprintf("the next attach requests conversation %s, the one the agent last reported (resume policy: %s)", c.Current.ID, policyPhrase(c.Policy))
+		return fmt.Sprintf("the session requests conversation %s, the one the agent last reported (resume policy: %s)", c.Current.ID, policyPhrase(c.Policy))
 	case c.Tracked && c.ID != "" && c.Note == "":
-		return fmt.Sprintf("the next attach requests conversation %s again (resume policy: %s)", c.ID, policyPhrase(c.Policy))
+		return fmt.Sprintf("the session requests conversation %s again (resume policy: %s)", c.ID, policyPhrase(c.Policy))
 	case c.Note == agentsession.Untracked:
-		return "its conversation started before tracking, so the next attach starts a new tracked one; resume the old one yourself if needed"
+		return "its conversation started before tracking, so the session starts a new tracked one"
 	case c.Note != "":
 		return "its conversation is not resumed automatically (" + c.Note + ")"
 	}
-	return "its next attach starts a new tracked conversation"
+	return "the session starts a new tracked conversation"
 }
 
 // policyPhrase names a resume policy inside parentheses without nesting

@@ -78,6 +78,47 @@ esac
 	}
 }
 
+func TestEnrollmentFollowupBindsExactRunningContainer(t *testing.T) {
+	saveSpaceForTest(t, "work", t.TempDir())
+	bin := t.TempDir()
+	t.Setenv("LIMA_HOME", t.TempDir())
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if err := os.WriteFile(filepath.Join(bin, "limactl"), []byte(`#!/bin/sh
+case "$*" in
+  *'nerdctl inspect'*) printf '%s\n' "$ENROLLMENT_FIXTURE_INSPECT" ;;
+  *) exit 91 ;;
+esac
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	target := chatEnrollmentSessionTarget{Box: "writer", Run: container.Run{ID: strings.Repeat("a", 64), StartedAt: "run-one", PID: 42}}
+	for _, tt := range []struct {
+		name, box, started string
+		pid                int
+		running            bool
+		allowed            bool
+	}{
+		{"original", "writer", "run-one", 42, true, true},
+		{"same ID started again", "writer", "run-two", 42, true, false},
+		{"different PID", "writer", "run-one", 43, true, false},
+		{"renamed container", "another", "run-one", 42, true, false},
+		{"stopped", "writer", "run-one", 42, false, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("ENROLLMENT_FIXTURE_INSPECT", fmt.Sprintf(`[{"Id":"%s","Name":"%s","State":{"Running":%t,"Pid":%d,"StartedAt":"%s"}}]`, target.Run.ID, tt.box, tt.running, tt.pid, tt.started))
+			ctx := withEnrollmentRun(t.Context(), target)
+			_, err := inspectSessionRun(ctx, container.New("work"), target.Box, "the enrollment session start")
+			var stopped *container.StoppedDuringOperation
+			if (err == nil) != tt.allowed || err != nil && !errors.As(err, &stopped) {
+				t.Fatalf("bound follow-up = %v, allowed %t", err, tt.allowed)
+			}
+			if err := container.ExpectedRunsFrom(ctx).StartAllowed(target.Box, "the enrollment session"); err == nil {
+				t.Fatal("the bound follow-up could restart the container")
+			}
+		})
+	}
+}
+
 func TestChatEnrollmentMatchesListedContainerBeforeStopThroughLifecycle(t *testing.T) {
 	cfg := &agentbox.Config{Space: "work", Name: "writer"}
 	saveSpaceForTest(t, cfg.Space, t.TempDir())

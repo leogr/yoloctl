@@ -36,7 +36,7 @@ func operatorManagedServerTarget(ctx context.Context, space, name string) (bool,
 	if p.Admin() {
 		return false, nil
 	}
-	if !spaceenv.Native() || ctx.Value(spaceReleaseKey{}) == nil {
+	if !spaceenv.Native() || (!spaceOperationHeld(ctx) && ctx.Value(spaceReleaseKey{}) == nil) {
 		return false, errors.New("operator target selection requires the native space setup lock")
 	}
 	if err := spaceenv.RequireSpace(space); err != nil {

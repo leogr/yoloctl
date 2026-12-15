@@ -132,13 +132,16 @@ yoloctl box create worker --agent codex --account EXISTING_ACCOUNT \
 yoloctl chat enroll worker --connect --client space --recreate --json
 ```
 
+When enrollment creates or replaces an agent container, it also requests
+the agent session without attaching.
+
 | Participant state | Next action |
 |---|---|
 | Declared, no container | The combined command materializes it (source-derived; live acceptance pending). |
 | Running, new enrollment or bind drift | The combined command, with explicit replacement intent and a saved continuity handoff. |
 | Running, enrolled and bound; client stopped | `chat connect BOX --client space`; no replacement. |
 | Matching client connected | Keep it; repeating `connect` is refused, not an ensure. |
-| Stopped, enrolled, in sync | `box start BOX --no-attach`, then connect. |
+| Stopped, enrolled, in sync | `box start BOX --no-attach` starts the agent session if needed. On success, connect only if needed and check the listener. |
 | Missing or stopped privileged box | Host launch only. |
 | Unknown state or uncertain reply | Stop and inspect; never retry from an error alone. |
 

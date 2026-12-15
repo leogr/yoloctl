@@ -1,6 +1,6 @@
 # Upgrading a space
 
-Verification: `b54fc365f39f3319e9fd680789ed8318d84e45bb` and accompanying changes; VM replacement check `e3b21585fc6a31b400f01455a70838d8ebdbabb7` and accompanying changes. Box review and selected-build messages re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
+Verification: `b54fc365f39f3319e9fd680789ed8318d84e45bb` and accompanying changes; VM replacement check `e3b21585fc6a31b400f01455a70838d8ebdbabb7` and accompanying changes. Box review and selected-build messages re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes. Updated lifecycle behavior verified at `7fc8530fa9815fd7f871dc7ec58d44464543e4af` and accompanying changes.
 Consent output verified at `4a7f243c50b789b0b5dc67363c924b07fc097ca0` and accompanying changes.
 Helper family and source drift verified at `95999f36` and accompanying changes.
 Grouped recreation consent verified at `f6875dff5535607cef2c90008104a62fed9d493f` and accompanying changes.
@@ -110,7 +110,14 @@ recreate path with a worker-side declaration, container and mode binding.
 Editing the helper selector after consent changes the declaration hash.
 Replacement loses container-only files and keeps workdir, account state and the
 separate cache. Privileged
-launches retain host-only authority. A previously active managed workload runs
+launches retain host-only authority. Review for an agent restart or replacement
+shows that the box will try to start its session unattended and describes
+its conversation policy. A known detached session failure counts that box
+outstanding once, reports its cause and lets approved actions continue.
+Upgrade ends nonzero. Each actual agent action reports startup
+evidence from the worker, including under quiet and after grouped approval.
+A restart without a prior holder also requests that report. [34](#source-34) [35](#source-35) [36](#source-36)
+A previously active managed workload runs
 again. The selected room's server is handled last and restored with one
 room-bound ensure that must report ready. Connected clients must reconnect and
 re-arm delivery. The chat server's recreate row also says that chat does not
@@ -178,7 +185,7 @@ credentials and server history are kept. [18](#source-18) [19](#source-19)
 4. <a id="source-4"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L99) — `ensureControllerChat`, `sessionRestartRequest`, `startRestartedWorkload`.
 5. <a id="source-5"></a> [space_upgrade_target.go](../../cmd/yoloctl/space_upgrade_target.go#L108) — `readUpgradeRecreateBinding`, `checkUpgradeRecreateTarget`.
 6. <a id="source-6"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L115) — `finishRepairedSpaceUpgrade` and `finishSpaceUpgrade` (migration, box review and debug build selection).
-7. <a id="source-7"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L2681) — `newAgentboxRestartCmd` and `recreateAgentbox` (L2955).
+7. <a id="source-7"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L2751) — `newAgentboxRestartCmd` and `recreateAgentbox` (L3057).
 8. <a id="source-8"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L79) — `Recreate`.
 9. <a id="source-9"></a> [space_upgrade_vm.go](../../cmd/yoloctl/space_upgrade_vm.go#L40) — `readSpaceVMReplacement`, `offerSpaceUpgradeVMRecreate`, `confirmSpaceUpgradeVM`; install_migration.go `firecrackerImageState`, `readLimaStackState`; call site in controller_lifecycle.go `hostControllerLifecycle`; result reporting in space_upgrade.go `runSpaceUpgrade`.
 10. <a id="source-10"></a> [space_upgrade_vm_test.go](../../cmd/yoloctl/space_upgrade_vm_test.go#L1) — Firecracker/Lima selection cases, consent matrix, exit status, and the order before the controller update.
@@ -187,7 +194,7 @@ credentials and server history are kept. [18](#source-18) [19](#source-19)
 13. <a id="source-13"></a> [helper_pins.go](../../internal/openshell/helper_pins.go#L118) — `EarlierHelper` compares source and dependency identity within the installed family.
 14. <a id="source-14"></a> [older_drain.go](../../internal/controller/older_drain.go#L10-L92) — `OlderProtocol`, `RefusedAsOlder`, `DrainOlder`; host use `drainBeforeDeployment` in cmd/yoloctl/controller_deploy.go, called by `startControllerSpaceImpl` through `drainControllerForDeployment`.
 15. <a id="source-15"></a> [older_drain_test.go](../../internal/controller/older_drain_test.go#L17-L241) — v0.3.0 wire fixture (strict frame decoding, its `MatchHello`), `TestUpgradeDrainsAReleasedProtocol2Controller`, `TestOlderDrainKeepsTheExactHandshake`, `TestRefusedAsOlderMatchesOnlyTheReleasedRefusal`.
-16. <a id="source-16"></a> [Chat server recreate notice](../../cmd/yoloctl/space_upgrade.go#L587-L589) — `chatServerRecreateNotice`, added by `spaceUpgradeSpecificEffects` to a chat server row whose action is recreate. Covered by `TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt`.
+16. <a id="source-16"></a> [Chat server recreate notice](../../cmd/yoloctl/space_upgrade.go#L583-L587) — `chatServerRecreateNotice`, added by `spaceUpgradeSpecificEffects` to a chat server row whose action is recreate. Covered by `TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt`.
 17. <a id="source-17"></a> [Damaged copy](../../cmd/yoloctl/space_upgrade.go#L258-L272) — `classifySpaceUpgradeBox`. Covered by `TestSpaceUpgradeRowOnADamagedCopy`.
 18. <a id="source-18"></a> [Host consent and inventory](../../cmd/yoloctl/space_chat_data_upgrade.go#L62-L316).
 19. <a id="source-19"></a> [Controller retirement and replacement](../../cmd/yoloctl/controller_chat_data_upgrade.go#L19).
@@ -205,3 +212,6 @@ credentials and server history are kept. [18](#source-18) [19](#source-19)
 31. <a id="source-31"></a> [Request boundary](../../internal/controller/client.go#L172-L223) — `Call`.
 32. <a id="source-32"></a> [Same-disk observation](../../cmd/yoloctl/view_space_status.go#L63-L76) — `lookupSpaceStateOnDisk`.
 33. <a id="source-33"></a> [Receipt creation during admission](../../internal/controller/server.go#L271-L287).
+34. <a id="source-34"></a> [Agent review](../../cmd/yoloctl/space_upgrade.go#L599-L628) — `spaceUpgradeSpecificEffects`; `reportSpaceUpgradeRow` and `confirmSpaceUpgrade` show it before approval.
+35. <a id="source-35"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L340-L420) — a known detached session failure returns its cause and typed result after the box action.
+36. <a id="source-36"></a> [Restart report flag](../../cmd/yoloctl/controller_sessions.go#L134-L150) — also sent without a previous holder. `upgradeRecreateRequest` in space_upgrade_target.go L90 includes the flag for agent replacements.

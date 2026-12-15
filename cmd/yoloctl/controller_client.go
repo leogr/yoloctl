@@ -461,7 +461,7 @@ func callControllerTerminal(cmd *cobra.Command, target controllerTarget, req con
 			// Registered before raw mode and the reader: it runs after both
 			// are released, once the refusal has been printed.
 			defer func() {
-				result = offerLegacyRecreate(cmd, target, box, flagTrue(req.Flags, "no-autoupdate"), result)
+				result = offerLegacyRecreate(cmd, target, box, req.Flags, result)
 			}()
 		}
 	}

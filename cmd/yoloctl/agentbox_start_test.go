@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/container"
@@ -98,12 +99,19 @@ func TestBoxStartAndRestartPreserveExistingContainer(t *testing.T) {
 
 func setupExistingStartFixture(t *testing.T, drift string) string {
 	t.Helper()
+	return setupExistingStartFixtureFor(t, drift, "none", "none")
+}
+
+// setupExistingStartFixtureFor is setupExistingStartFixture for a box of the
+// given agent and account.
+func setupExistingStartFixtureFor(t *testing.T, drift, agent, accountName string) string {
+	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("LIMA_HOME", t.TempDir())
 	workdir := t.TempDir()
 	saveSpaceForTest(t, "default", workdir)
 	cfg := &agentbox.Config{
-		Name: "coder", Space: "default", Agent: "none", Account: "none", Image: "img:desired",
+		Name: "coder", Space: "default", Agent: agent, Account: accountName, Image: "img:desired",
 		Workdir:      agentbox.Workdir{Mode: agentbox.WorkdirModeHost, Source: workdir, Canonical: workdir},
 		Capabilities: []string{capabilities.WorkdirWriteCapability},
 	}
@@ -118,17 +126,43 @@ func setupExistingStartFixture(t *testing.T, drift string) string {
 	command := sandbox.EntrypointArgs(cfg.Workdir.ContainerPath(), false, "sleep", "infinity")
 	// Each container reads as stopped before the fixture's start and as
 	// running after it (box start decides from that final read).
-	for name, image := range map[string]string{"same": cfg.Image, "drift": "img:old"} {
+	// The container runs the image the declaration resolves to: the base
+	// image, or the feature-composed one of an agent box.
+	desired, _, err := agentbox.ResolvedImage(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An agent box's container also binds its account's native agent leaf.
+	mounts := []any{map[string]any{"Source": workdir, "Destination": cfg.Workdir.ContainerPath(), "RW": true}}
+	probe := *cfg
+	state, _, err := applyAgentStateMount(&probe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Enabled {
+		mounts = append(mounts, map[string]any{"Source": state.Source, "Destination": state.Destination, "RW": true})
+	}
+	if cfg.HasAgent() {
+		// and the controller-owned team skills and prompt, read-only.
+		mounts = append(mounts,
+			map[string]any{"Source": filepath.Join(boxskills.Root, boxskills.Set(true, false)), "Destination": boxskills.Skills, "RW": false},
+			map[string]any{"Source": filepath.Join(boxskills.Root, boxskills.PromptSet), "Destination": boxskills.Prompt, "RW": false})
+	}
+	for name, image := range map[string]string{"same": desired, "drift": "img:old"} {
 		for suffix, running := range map[string]bool{".json": false, "-running.json": true} {
 			state := map[string]any{"Status": "exited", "Running": false}
 			if running {
 				state = map[string]any{"Status": "running", "Running": true, "Pid": 4242, "StartedAt": "2026-12-10T00:00:00Z"}
 			}
-			raw, err := json.Marshal([]any{map[string]any{
+			inspect := map[string]any{
 				"Id": strings.Repeat("f", 64), "Name": cfg.Name, "Path": command[0], "Args": command[1:], "State": state,
-				"Config": map[string]any{"Image": image, "Labels": map[string]string{agentbox.LabelAgent: "none", agentbox.LabelAgentbox: cfg.Name, agentbox.LabelSpace: "default", resources.WorkloadLabel: resources.WorkloadVersion}},
-				"Mounts": []any{map[string]any{"Source": workdir, "Destination": cfg.Workdir.ContainerPath(), "RW": true}},
-			}})
+				"Config": map[string]any{"Image": image, "Labels": map[string]string{agentbox.LabelAgent: agent, agentbox.LabelAgentbox: cfg.Name, agentbox.LabelSpace: "default", resources.WorkloadLabel: resources.WorkloadVersion}},
+				"Mounts": mounts,
+			}
+			if cfg.HasAgent() {
+				inspect["HostConfig"] = map[string]any{"Privileged": false}
+			}
+			raw, err := json.Marshal([]any{inspect})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -155,6 +189,9 @@ case "$*" in
       cat "$START_TEST_FIXTURE/same$state.json"
     fi ;;
   *'sudo test -S '*) test -f "$START_TEST_FIXTURE/holder" ;;
+  *'sudo cat '*/active) cat "$START_TEST_FIXTURE/active" ;;
+  *'sudo cat '*/last-exit) cat "$START_TEST_FIXTURE/last-exit" ;;
+  *'sudo cat '*/refused) cat "$START_TEST_FIXTURE/refused" ;;
   *'sudo cat'*) cat "$START_TEST_FIXTURE/policy.yaml" ;;
   *'binary=/opt/openshell/bin/openshell-sandbox'*'sha256sum --check --status'*) exit 0 ;;
   *'nerdctl start ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'*) touch "$START_TEST_FIXTURE/started" ;;

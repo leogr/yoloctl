@@ -136,8 +136,8 @@ func TestManagedSessionCommandPublishesItsFreshHolderOnly(t *testing.T) {
 	readVMMarkerFn = func(context.Context, *container.Client, string) (session.Marker, bool) {
 		return marker, marker.LaunchToken != ""
 	}
-	sessionStartModeFn = func(context.Context, *container.Client, string) (sessionStartMode, session.RunIdentity, agentbox.HostPrograms, error) {
-		return startExec, session.RunIdentity{}, agentbox.HostPrograms{}, nil
+	sessionStartModeFn = func(context.Context, *container.Client, string) (sessionLaunchRun, error) {
+		return sessionLaunchRun{mode: startExec}, nil
 	}
 	startHolderUnitFn = func(_ context.Context, _ *container.Client, spec session.UnitSpec) error {
 		if !slices.Contains(spec.Argv, cfg.SessionCommand[0]) || !session.ValidLaunchToken(spec.LaunchToken) {

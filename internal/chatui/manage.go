@@ -129,7 +129,7 @@ type TemplatesMsg struct {
 const (
 	ManageDone      = "done"
 	ManageRefused   = "refused"
-	ManageUncertain = "uncertain" // the reply was lost: read before anything else
+	ManageUncertain = "uncertain" // the next action requires a fresh read
 )
 
 // ManageResultMsg answers a Manage step.

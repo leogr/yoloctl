@@ -9,6 +9,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
@@ -79,12 +80,20 @@ func refuseLegacyRun(ctx context.Context, c *container.Client, space, name strin
 // for a known pre-native refusal whose box a read showed stopped.
 const remedyLegacyRecreate = "legacy-recreate"
 
-// outcomeRemedy returns the typed remedy attribute for an outcome record of
-// err: only a known pre-native refusal with a confirmed stopped box, never an
-// uncertain result; otherwise none.
+// outcomeRemedy returns the typed remedy on a known worker failure.
 func outcomeRemedy(err error) []slog.Attr {
+	if err == nil || cliUncertain(err) || workerEffectsUncertain(err) {
+		return nil
+	}
+	// A joined lifecycle or publication failure cannot certify that only
+	// session startup failed. Ordinary single-cause wrappers preserve it.
+	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
+		if _, ok := cause.(*agentSessionStartError); ok {
+			return []slog.Attr{slog.String(prettylog.KeyRemedy, controller.AgentSessionRemedy)}
+		}
+	}
 	var refusal *legacyRuntimeRefusal
-	if err == nil || cliUncertain(err) || !errors.As(err, &refusal) || !refusal.stopped {
+	if !errors.As(err, &refusal) || !refusal.stopped {
 		return nil
 	}
 	return []slog.Attr{slog.String(prettylog.KeyRemedy, remedyLegacyRecreate)}

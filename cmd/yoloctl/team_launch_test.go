@@ -107,8 +107,8 @@ func TestTeamLaunchPublicationReachesNewHolder(t *testing.T) {
 				prepared++
 				return selected, nil
 			}
-			sessionStartModeFn = func(context.Context, *container.Client, string) (sessionStartMode, session.RunIdentity, agentbox.HostPrograms, error) {
-				return startExec, session.RunIdentity{}, agentbox.HostPrograms{}, nil
+			sessionStartModeFn = func(context.Context, *container.Client, string) (sessionLaunchRun, error) {
+				return sessionLaunchRun{mode: startExec}, nil
 			}
 			atHolder := errors.New("reached the holder")
 			startHolderUnitFn = func(_ context.Context, _ *container.Client, spec session.UnitSpec) error {

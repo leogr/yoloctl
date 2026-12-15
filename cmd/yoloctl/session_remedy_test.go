@@ -116,11 +116,11 @@ func TestStaleSessionGuidanceStatesOnlyWhatDriftProves(t *testing.T) {
 			"cannot attach to, and box \"astra\" also requires recreation (" + imageDrift + "), which a restart refuses",
 			"inspect with yoloctl box inspect astra --space default-fc, then explicitly use yoloctl box recreate astra --space default-fc --no-attach and attach again",
 			"the workdir and the account's native state are kept, other files in the container are lost",
-			"the next attach requests conversation 019a again",
+			"the session requests conversation 019a again",
 		}, []string{"box restart"}},
 		{"restart only", agentBox(boxstate.Box{Drift: boxstate.DriftNeedsRestart}), nil, []string{
 			"restart its box on this build with yoloctl box restart astra --space default-fc --no-attach, then attach again",
-			"ends the agent's current process; the next attach requests conversation 019a again",
+			"ends the agent's current process; the session requests conversation 019a again",
 		}, []string{"recreat"}},
 		{"in sync agentless", boxstate.Box{Drift: boxstate.DriftInSync, Config: &agentbox.Config{Name: "astra", Agent: "none", Account: "none"}}, nil, []string{
 			"yoloctl box restart astra --space default-fc --no-attach",

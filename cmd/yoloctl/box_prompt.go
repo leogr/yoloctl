@@ -41,15 +41,13 @@ func prepareSessionPrompt(ctx context.Context, client *container.Client, cfg *ag
 		return agentbox.TeamLaunch{}, prepareAgentPrompt(ctx, client, boxskills.Root, cfg)
 	}
 
-	details, err := client.CheckExpectedRun(ctx, cfg.Name, "the session start")
+	return prepareTeamSessionPrompt(ctx, client, cfg)
+}
+
+func prepareTeamSessionPrompt(ctx context.Context, client *container.Client, cfg *agentbox.Config) (agentbox.TeamLaunch, error) {
+	details, err := inspectSessionRun(ctx, client, cfg.Name, "the session start")
 	if err != nil {
-		return agentbox.TeamLaunch{}, err
-	}
-	if details == nil {
-		details, err = client.Inspect(ctx, cfg.Name)
-		if err != nil {
-			return agentbox.TeamLaunch{}, fmt.Errorf("read box %s before its session: %w", cfg.Name, err)
-		}
+		return agentbox.TeamLaunch{}, fmt.Errorf("read box %s before its session: %w", cfg.Name, err)
 	}
 	return prepareInspectedTeamLaunch(ctx, client, cfg, details)
 }
@@ -121,15 +119,9 @@ func retireSessionRolePrompt(ctx context.Context, client *container.Client, root
 			return err
 		}
 	}
-	details, err := client.CheckExpectedRun(ctx, cfg.Name, "retiring the old role prompt")
+	details, err := inspectSessionRun(ctx, client, cfg.Name, "retiring the old role prompt")
 	if err != nil {
-		return err
-	}
-	if details == nil {
-		details, err = client.Inspect(ctx, cfg.Name)
-		if err != nil {
-			return fmt.Errorf("inspect the mounted role: %w", err)
-		}
+		return fmt.Errorf("inspect the mounted role: %w", err)
 	}
 	return agentbox.RetireLegacyRolePrompt(root, cfg, details)
 }

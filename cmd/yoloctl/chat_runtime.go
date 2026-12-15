@@ -69,9 +69,14 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 	}
 	var input chatRuntimeRequest
 	var launch, explicitOpen bool
+	var explicitConnect bool
 	if len(req.Payload) > 0 {
 		var err error
 		switch req.Method {
+		case "chat.enroll":
+			var enrollment chatEnrollmentRequest
+			err = decodeBoundedJSON(bytes.NewReader(req.Payload), &enrollment, 4096)
+			input, explicitConnect = enrollment.chatRuntimeRequest, enrollment.ExplicitConnect
 		case "chat.ensure":
 			var ensure chatEnsurePayload
 			err = decodeBoundedJSON(bytes.NewReader(req.Payload), &ensure, 4096)
@@ -139,7 +144,13 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 	if err != nil {
 		return true, err
 	}
-	defer release()
+	// Session preflight and ensure use the same operator guard as box start.
+	held := true
+	defer func() {
+		held = false
+		release()
+	}()
+	ctx = context.WithValue(ctx, spaceHeldKey{}, func() bool { return held })
 	if room, err := store.Load(); err == nil {
 		if err := agentbox.CheckChatMigration(store, room); err != nil {
 			return true, err
@@ -178,6 +189,9 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 	if err != nil {
 		return true, err
 	}
+	var allocatedAgent *agentbox.Config
+	var allocation *chatEnrollmentSessionTarget
+	var allocationErr error
 	if req.Method == "chat.ensure" {
 		if input.Box != "" || input.MemberID != "" || input.Recreate || input.Generation != 0 {
 			return true, errors.New("invalid chat ensure fields")
@@ -290,7 +304,14 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 			if input.Box == "" || input.MemberID != "" {
 				return true, errors.New("chat enroll needs one box")
 			}
-			cfg, err := prepareChatEnrollment(req.Space, input.Box, r, generation, inventory)
+			cfg, err := prepareChatEnrollmentWith(req.Space, input.Box, r, generation, inventory, func(cfg *agentbox.Config) error {
+				if !input.Recreate || !cfg.HasAgent() || hasActiveEnrollment(r, cfg) {
+					return nil
+				}
+				var err error
+				ctx, err = prepareSessionLaunch(ctx, req.Space, cfg.Name, true)
+				return err
+			})
 			if err != nil {
 				return true, err
 			}
@@ -311,6 +332,9 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 				if !m.Revoked && m.BoxID == cfg.ID && m.Name == cfg.Name {
 					changed = m
 				}
+			}
+			if input.Recreate && cfg.HasAgent() {
+				allocatedAgent = cfg
 			}
 		default:
 			if input.MemberID == "" || input.Box != "" {
@@ -350,8 +374,27 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 			return true, fmt.Errorf("chat applied; revoked projection cleanup pending: %w", err)
 		}
 		if input.Recreate {
-			if err := recreateChatMember(ctx, req.Space, changed, notice); err != nil {
+			var prepareAllocation func() error
+			if allocatedAgent != nil {
+				prepareAllocation = func() error {
+					var err error
+					ctx, err = prepareSessionLaunch(ctx, req.Space, allocatedAgent.Name, true)
+					return err
+				}
+			}
+			recreated, err := recreateChatMember(ctx, req.Space, changed, notice, prepareAllocation)
+			if err != nil {
 				return true, err
+			}
+			if allocatedAgent != nil && (recreated.ContainerCreated || recreated.ContainerRecreated) {
+				if run, ok := container.ExpectedRunsFrom(ctx).Started(changed.Name); ok && validEnrollmentRun(run) {
+					allocation = &chatEnrollmentSessionTarget{
+						Space: req.Space, DiskID: r.DiskID, RoomID: r.ID, MemberID: changed.ID, BoxID: changed.BoxID, Box: changed.Name, Run: run,
+					}
+				}
+				if allocation == nil {
+					allocationErr = fmt.Errorf("box %s is enrolled. %w", changed.Name, &container.RunUnknown{Box: changed.Name, Next: "the enrollment session start"})
+				}
 			}
 		}
 	}
@@ -371,7 +414,23 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 			cliWarn(logging.Chat, "could not remove older role instructions: %v", err)
 		}
 	}
-	return true, json.NewEncoder(out).Encode(status)
+	if allocation != nil && explicitConnect {
+		return true, json.NewEncoder(out).Encode(chatEnrollmentResponse{Status: status, SessionTarget: allocation})
+	}
+	if err := json.NewEncoder(out).Encode(status); err != nil {
+		return true, err
+	}
+	if allocationErr != nil {
+		return true, allocationErr
+	}
+	if allocation != nil {
+		ctx = withEnrollmentRun(ctx, *allocation)
+		connectStartedChatParticipantFn(ctx, allocatedAgent, notice)
+		if err := startDetachedAgent(ctx, allocatedAgent, notice, true, false, false); err != nil {
+			return true, fmt.Errorf("box %s is enrolled. %w", allocatedAgent.Name, err)
+		}
+	}
+	return true, nil
 }
 
 // Resolve the same server/member names that the mutation will use while the
@@ -631,6 +690,10 @@ func ensureBoxChatApplication(ctx context.Context, store managedchat.Store, r *m
 }
 
 func prepareChatEnrollment(space, name string, r *managedchat.Room, generation uint64, inventory managedchat.Inventory) (*agentbox.Config, error) {
+	return prepareChatEnrollmentWith(space, name, r, generation, inventory, nil)
+}
+
+func prepareChatEnrollmentWith(space, name string, r *managedchat.Room, generation uint64, inventory managedchat.Inventory, prepare func(*agentbox.Config) error) (*agentbox.Config, error) {
 	unlock, err := agentbox.LockConfig(space, name)
 	if err != nil {
 		return nil, err
@@ -639,6 +702,11 @@ func prepareChatEnrollment(space, name string, r *managedchat.Room, generation u
 	cfg, err := resolveChatEnrollment(space, name, r, generation, inventory)
 	if err != nil {
 		return nil, err
+	}
+	if prepare != nil {
+		if err := prepare(cfg); err != nil {
+			return nil, err
+		}
 	}
 	if err := cfg.Save(); err != nil {
 		return nil, err
@@ -715,28 +783,27 @@ func stopChatEnrollmentRun(ctx context.Context, space string, cfg *agentbox.Conf
 
 // recreateChatMember runs under the caller's native space lock and takes the
 // member's box lock, so a replacement settles its conversation record.
-func recreateChatMember(ctx context.Context, space string, m managedchat.Member, notice io.Writer) error {
+func recreateChatMember(ctx context.Context, space string, m managedchat.Member, notice io.Writer, prepareAllocation func() error) (agentbox.ReconcileResult, error) {
 	if m.ID == "" {
-		return errors.New("missing immutable member for recreation")
+		return agentbox.ReconcileResult{}, errors.New("missing immutable member for recreation")
 	}
 	lock, err := lockSessionBoxFn(space, m.Name)
 	if err != nil {
-		return err
+		return agentbox.ReconcileResult{}, err
 	}
 	defer lock.Release()
 	cfg, err := agentbox.Load(space, m.Name)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		return agentbox.ReconcileResult{}, nil
 	}
 	if err != nil {
-		return err
+		return agentbox.ReconcileResult{}, err
 	}
 	if cfg.ID != m.BoxID {
-		return errors.New("member box name was reused; refusing to recreate its replacement")
+		return agentbox.ReconcileResult{}, errors.New("member box name was reused; refusing to recreate its replacement")
 	}
 	ctx = container.WithExpectedRuns(ctx)
-	_, err = reconcileManaged(agentbox.WithChatRecreate(ctx), lock, newChatRuntimeClient(space, notice), cfg, notice)
-	return err
+	return reconcileManagedWithAllocation(agentbox.WithChatRecreate(ctx), lock, newChatRuntimeClient(space, notice), cfg, notice, prepareAllocation)
 }
 
 // managedServerPlanFn is managedServerPlan, a seam for the pre-warm check.
@@ -888,7 +955,18 @@ func (w *boundedChatWriter) Write(p []byte) (int, error) {
 func runManagedChatExec(ctx context.Context, cfg *agentbox.Config, argv []string, in *os.File, out, notice io.Writer) error {
 	// The socket path is the box's name: a replacement would answer. Compare
 	// with the run the operation started or read right before dialing.
-	if _, err := container.New(cfg.Space).CheckExpectedRun(ctx, cfg.Name, "the chat command "+argv[0]); err != nil {
+	c := container.New(cfg.Space)
+	next := "the chat command " + argv[0]
+	if target, ok := ctx.Value(enrollmentSessionKey{}).(chatEnrollmentSessionTarget); ok && target.Box == cfg.Name {
+		_, err := inspectSessionRun(ctx, c, cfg.Name, next)
+		var stopped *container.StoppedDuringOperation
+		if errors.As(err, &stopped) {
+			return enrollmentTargetChanged(cfg.Name)
+		}
+		if err != nil {
+			return err
+		}
+	} else if _, err := c.CheckExpectedRun(ctx, cfg.Name, next); err != nil {
 		return err
 	}
 	if !spaceenv.Native() {

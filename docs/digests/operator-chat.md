@@ -1,6 +1,6 @@
 # Operator managed-chat administration
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes; the enroll-connect output re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; re-read cited symbols when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes; the enroll-connect output re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; the guarded enrollment allocation was verified at `7fc8530fa9815fd7f871dc7ec58d44464543e4af` and accompanying changes.
 
 [FACT] The server explicitly allows verified same-space operators to use
 `chat.ensure`, `.status`, `.enroll`, `.revoke`, `.connect` and `.disconnect`.
@@ -31,7 +31,13 @@ connection failure retains membership and reports partial success without
 retry. `--client` requires `--connect`; omitted `--connect` preserves enrollment
 output. With `--json` the shortcut emits one JSON result with enrollment plus
 connection or connection error; otherwise it prints the plain room status and,
-after a successful connect, one "Connect acknowledged" info line. Agent wake listening remains separate. [19](#source-19)
+after a successful connect, one "Connect acknowledged" info line. If enrollment
+allocated an agent container, the requested connection and one restricted
+`box.start --no-attach --no-autoupdate` check the same disk, room, immutable
+member, declaration and running container incarnation. A failed or unanswered
+connect cannot request a session. The connection result remains in JSON if the
+session step fails. Running this path requires ordinary box-start authority.
+Agent wake listening remains separate. [19](#source-19) [20](#source-20) [21](#source-21)
 
 [FACT] Connect/disconnect is distinct from durable membership. It selects one
 active immutable member and matching running declaration/container, verifies
@@ -99,5 +105,6 @@ confinement or AIRC connection proof.
 16. <a id="source-16"></a> [Participation tests](../../cmd/yoloctl/chat_participation_test.go#L28) — identity, fixed argv, bounded output and no replay; `chat_participation_airc_test.go` runs that argv with the pinned client beside OpenCode's environment.
 17. <a id="source-17"></a> [Server guard tests](../../cmd/yoloctl/chat_operator_server_test.go#L19) — protected targets, attachment intent and selection ordering.
 18. <a id="source-18"></a> [Combined identity and target selection](../../cmd/yoloctl/chat_attach_test.go#L88) — `TestChatAttachGuardedSelectionPinsValidatedIdentity`.
-19. <a id="source-19"></a> [Enrollment shortcut](../../cmd/yoloctl/chat_enroll_connect.go#L24) — `runChatEnrollCommand`, active acknowledgment, separate receipts and partial JSON.
+19. <a id="source-19"></a> [Enrollment shortcut](../../cmd/yoloctl/chat_enroll_connect.go#L161) — `runChatEnrollCommand`, active acknowledgment, separate receipts and partial JSON.
 20. <a id="source-20"></a> [Shortcut CLI regressions](../../cmd/yoloctl/chat_enroll_connect_test.go#L49) — validation before mutation, sequencing, uncertain outcomes, partial success, operator routing and plain output.
+21. <a id="source-21"></a> [Bound enrollment start](../../cmd/yoloctl/chat_enroll_connect.go#L59-L150) — run and membership checks. `applyChatParticipation` in chat_participation.go L143 revalidates the target for connect.

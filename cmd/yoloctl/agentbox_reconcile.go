@@ -67,7 +67,9 @@ Idempotent: re-reconciling against already-reconciled state is a no-op.
 (cache-busted, so ` + "`latest`" + `-pinned features like go/agy/claude/codex/opencode/pi refetch) and
 then recreates the container — even though the content-addressed image ref is
 unchanged. Use it to pull a newer ` + "`latest`" + ` into an existing box; an ordinary
-reconcile reuses the cached image.`,
+reconcile reuses the cached image.
+
+When reconcile creates or replaces an agent container, including with --rebuild, it also requests the agent session without attaching. The agent can use the account, consume quota and run session triggers.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := resolveSpaceFlag(cmd, &spaceName); err != nil {
@@ -147,19 +149,37 @@ func runReconcile(ctx context.Context, out, errw io.Writer, spaceName, name stri
 	// same VM-side preflight as every other create/recreate path (strict
 	// account existence included). The dry-run branch above returns before
 	// here — diff is read-only.
-	if !rebuild {
-		result, err := reconcileManaged(ctx, lock, client, cfg, errw)
-		if err != nil {
-			return err
+	sessionCtx := ctx
+	prepareAllocation := func() error {
+		if !cfg.HasAgent() {
+			return nil
 		}
-		return printReconcileResult(name, result)
-	}
-	if err := preflightAgentboxRuntime(ctx, client, cfg, true); err != nil {
+		var err error
+		sessionCtx, err = prepareSessionLaunch(ctx, spaceName, name, true)
 		return err
 	}
-	inspector := agentbox.LiveInspector{Client: client}
-	applier := newManagedLiveApplier(client, errw)
-	return runRebuild(ctx, lock, errw, client, cfg, name, inspector, applier)
+	var result agentbox.ReconcileResult
+	if rebuild {
+		if err := preflightAgentboxRuntime(ctx, client, cfg, true); err != nil {
+			return err
+		}
+		inspector := agentbox.LiveInspector{Client: client}
+		applier := newManagedLiveApplier(client, errw)
+		result, err = runRebuild(ctx, lock, errw, client, cfg, inspector, applier, prepareAllocation)
+	} else {
+		result, err = reconcileManagedWithAllocation(ctx, lock, client, cfg, errw, prepareAllocation)
+		if err == nil {
+			err = printReconcileResult(name, result)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if !cfg.HasAgent() || (!result.ContainerCreated && !result.ContainerRecreated) {
+		return nil
+	}
+	lock.Release()
+	return startDetachedAgent(sessionCtx, cfg, errw, true, false, false)
 }
 
 // runRebuild forces a fresh build of the box's feature-composed runtime image
@@ -170,57 +190,61 @@ func runReconcile(ctx context.Context, out, errw io.Writer, spaceName, name stri
 // (cache-busted), then we drive a recreate directly rather than reading a Diff
 // verdict. The subsequent Create's image-ensure finds the freshly-built tag
 // present and reuses it.
-func runRebuild(ctx context.Context, lock *agentsession.BoxLock, errw io.Writer, client *container.Client, cfg *agentbox.Config, name string, inspector agentbox.LiveInspector, applier agentbox.Applier) error {
+func runRebuild(ctx context.Context, lock *agentsession.BoxLock, errw io.Writer, client *container.Client, cfg *agentbox.Config, inspector agentbox.LiveInspector, applier agentbox.Applier, prepareAllocation func() error) (agentbox.ReconcileResult, error) {
+	var result agentbox.ReconcileResult
 	if err := cfg.Validate(); err != nil {
-		return fmt.Errorf("validate config: %w", err)
+		return result, fmt.Errorf("validate config: %w", err)
 	}
 	tracking, _, err := sessionTrackingFor(cfg)
 	if err != nil {
-		return err
+		return result, err
 	}
 	if err := agentbox.ValidateChatDeclaration(cfg); err != nil {
-		return err
+		return result, err
 	}
 	policy, err := agentbox.ComposePolicy(cfg)
 	if err != nil {
-		return err
+		return result, err
 	}
 	candidates, err := agentbox.RuntimeFeatures(cfg)
 	if err != nil {
-		return err
+		return result, err
 	}
 	plan, err := cfg.FeaturePlan()
 	if err != nil {
-		return err
+		return result, err
+	}
+	if prepareAllocation != nil {
+		if err := prepareAllocation(); err != nil {
+			return result, err
+		}
 	}
 	if _, err := agentboximage.EnsureComposedImage(ctx, client, cfg.Image, candidates,
 		agentboximage.Options{Force: true, Notice: cliNoticeSink(errw), FeaturePlan: plan}); err != nil {
-		return fmt.Errorf("rebuild composed image: %w", err)
+		return result, fmt.Errorf("rebuild composed image: %w", err)
 	}
 	actual, err := inspector.Inspect(ctx, cfg)
 	if err != nil {
-		return fmt.Errorf("inspect actual state: %w", err)
+		return result, fmt.Errorf("inspect actual state: %w", err)
 	}
 	if actual.Exists {
 		if err := applier.Recreate(ctx, cfg, policy); err != nil {
-			return fmt.Errorf("recreate container: %w", err)
+			return result, fmt.Errorf("recreate container: %w", err)
 		}
-		cliInfo(logging.Box, "Box %q: rebuilt composed image and recreated.", name)
-		if err := applySessionStart(lock, tracking, true, false, errw); err != nil {
-			return err
+		result.ContainerRecreated = true
+		cliInfo(logging.Box, "Box %q: rebuilt composed image and recreated.", cfg.Name)
+	} else {
+		if err := applier.Create(ctx, cfg, policy); err != nil {
+			return result, fmt.Errorf("create container: %w", err)
 		}
-		connectStartedChatParticipantFn(ctx, cfg, errw)
-		return nil
+		result.ContainerCreated = true
+		cliInfo(logging.Box, "Box %q: built composed image and created.", cfg.Name)
 	}
-	if err := applier.Create(ctx, cfg, policy); err != nil {
-		return fmt.Errorf("create container: %w", err)
-	}
-	cliInfo(logging.Box, "Box %q: built composed image and created.", name)
 	if err := applySessionStart(lock, tracking, true, false, errw); err != nil {
-		return err
+		return result, err
 	}
 	connectStartedChatParticipantFn(ctx, cfg, errw)
-	return nil
+	return result, nil
 }
 
 // printDryRun assembles the diff plan and writes a human-readable
@@ -956,6 +980,10 @@ func reconcileAndPrint(ctx context.Context, lock *agentsession.BoxLock, out io.W
 // known launched conversation closes and the next start resumes it. A failed
 // or absent replacement proves nothing; the next start judges the record.
 func reconcileManaged(ctx context.Context, lock *agentsession.BoxLock, client *container.Client, cfg *agentbox.Config, notice io.Writer) (agentbox.ReconcileResult, error) {
+	return reconcileManagedWithAllocation(ctx, lock, client, cfg, notice, nil)
+}
+
+func reconcileManagedWithAllocation(ctx context.Context, lock *agentsession.BoxLock, client *container.Client, cfg *agentbox.Config, notice io.Writer, prepareAllocation func() error) (agentbox.ReconcileResult, error) {
 	prepare, err := preflightManagedReconcile(ctx, client, cfg)
 	if err != nil {
 		return agentbox.ReconcileResult{}, err
@@ -973,7 +1001,17 @@ func reconcileManaged(ctx context.Context, lock *agentsession.BoxLock, client *c
 		m.onSessionEnded = func(detail string) error { return recordSessionEnded(lock, tracking, detail) }
 		applier = m
 	}
-	result, err := agentbox.ReconcileWithPreflight(ctx, cfg, inspector, applier, prepare)
+	result, err := agentbox.ReconcileWithPreflight(ctx, cfg, inspector, applier, func(allocating bool) error {
+		if prepare != nil {
+			if err := prepare(allocating); err != nil {
+				return err
+			}
+		}
+		if allocating && prepareAllocation != nil {
+			return prepareAllocation()
+		}
+		return nil
+	})
 	if err != nil {
 		return result, err
 	}
@@ -982,9 +1020,8 @@ func reconcileManaged(ctx context.Context, lock *agentsession.BoxLock, client *c
 
 // settleManagedReconcile records a created container for the box's
 // conversation, then gives any new run (created, recreated or restarted) the
-// start's one chat connect. A recreation that a chat command asked for is
-// left to that command, which connects explicitly when asked; a no-op or a
-// forwards-only change connects nothing.
+// start's one chat connect. A chat command owns the connection after its
+// membership publication. A no-op or a forwards-only change connects nothing.
 func settleManagedReconcile(ctx context.Context, lock *agentsession.BoxLock, tracking *conversationTracking, cfg *agentbox.Config, result agentbox.ReconcileResult, notice io.Writer) error {
 	if err := applySessionStart(lock, tracking, result.ContainerCreated, false, notice); err != nil {
 		return fmt.Errorf("container of box %s was replaced, but recording that for its conversation failed: %w", cfg.Name, err)

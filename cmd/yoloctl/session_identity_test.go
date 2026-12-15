@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -293,6 +294,70 @@ func TestDispatchedLaunchWithoutEvidenceIsUncertain(t *testing.T) {
 	}
 }
 
+func TestTrackedDetachedStartupSettlesWithOrWithoutReporting(t *testing.T) {
+	cause := errors.New("holder start reply unavailable")
+	for _, report := range []bool{false, true} {
+		for _, tc := range []struct {
+			name, record string
+			dispatched   bool
+			startErr     error
+			wantState    string
+			wantExit     bool
+		}{
+			{name: "recorded exit", record: "exit_code: 7\nexited_at: 2026-12-01T12:04:31Z\n", dispatched: true, wantState: agentsession.StateClosed, wantExit: true},
+			{name: "incomplete record", record: "exit_code: 7\n", dispatched: true, wantState: agentsession.StateUncertain},
+			{name: "socket ready without matching evidence", dispatched: true, wantState: agentsession.StateUncertain},
+			{name: "lost reply", dispatched: true, startErr: cause, wantState: agentsession.StateUncertain},
+			{name: "pre-dispatch failure", startErr: cause, wantState: agentsession.StateClosed},
+			{name: "explicit refusal", dispatched: true, startErr: &holderRefusalError{cause}, wantState: agentsession.StateClosed},
+		} {
+			t.Run(fmt.Sprintf("%s/report=%t", tc.name, report), func(t *testing.T) {
+				c := startupExitEngine(t, "", "")
+				f := newIdentityFixture(t)
+				readVMTombstoneFn = session.ReadVMTombstone
+				cfg := claudeBox()
+				old := startSessionWithoutAttachFn
+				t.Cleanup(func() { startSessionWithoutAttachFn = old })
+				startSessionWithoutAttachFn = func(ctx context.Context, _ *container.Client, _, _ string, _ io.Writer, _, _ bool) error {
+					l := f.begin(cfg)
+					defer l.Release()
+					kind, err := l.plan(sessionStartOptions{}, io.Discard)
+					if err != nil {
+						return err
+					}
+					return l.launch(ctx, c, cfg, kind, func(_ []string, token string, _ *session.ModelSelection, _ string) error {
+						detachedStartupFrom(ctx).dispatched = tc.dispatched
+						if tc.record != "" {
+							record := tc.record + "launch_token: " + token + "\n"
+							if err := os.WriteFile(os.Getenv("TOMBSTONE_FIXTURE"), []byte(record), 0o600); err != nil {
+								t.Fatal(err)
+							}
+						}
+						return tc.startErr
+					})
+				}
+				err := startDetachedAgent(held(t.Context()), cfg, io.Discard, true, false, report)
+				rec, _, loadErr := agentsession.Load(cfg.Space, cfg.Name)
+				if loadErr != nil || rec == nil || rec.Launch == nil || rec.Launch.State != tc.wantState {
+					t.Fatalf("launch %v, load error %v, startup error %v", rec, loadErr, err)
+				}
+				var known *agentSessionStartError
+				wantUncertain := tc.wantState == agentsession.StateUncertain
+				if workerEffectsUncertain(err) != wantUncertain || errors.As(err, &known) == wantUncertain ||
+					tc.startErr != nil && !errors.Is(err, cause) || strings.Contains(err.Error(), "--new-session") {
+					t.Fatalf("wrong detached startup outcome: %v", err)
+				}
+				var exit *startupExitError
+				if errors.As(err, &exit) != tc.wantExit ||
+					tc.wantExit && (exit.Status != 7 || rec.Launch.ExitCode == nil || *rec.Launch.ExitCode != 7) ||
+					!tc.wantExit && rec.Launch.ExitCode != nil {
+					t.Fatalf("wrong exit evidence: %v, launch %+v", err, rec.Launch)
+				}
+			})
+		}
+	}
+}
+
 func TestNewSessionRetiresAnUncertainLaunch(t *testing.T) {
 	f := newIdentityFixture(t)
 	cfg := claudeBox()
@@ -422,7 +487,8 @@ func TestResumeRefusesAConversationOwnedElsewhere(t *testing.T) {
 			}
 			continue
 		}
-		if err == nil || !strings.Contains(err.Error(), tc.want) {
+		const freshStart = "To replace this box’s saved conversation with a new one, run yoloctl box start coder --space work --new-session --no-attach"
+		if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.HasSuffix(err.Error(), freshStart) {
 			t.Errorf("%s live=%v: err = %v, want %q", tc.state, tc.live, err, tc.want)
 		}
 	}

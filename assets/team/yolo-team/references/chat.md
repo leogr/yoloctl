@@ -53,6 +53,10 @@ yoloctl connects `space` when an enrolled box starts, recreates or is
 rebuilt, including when attach or use starts a missing or stopped container.
 If the connect fails, the start says why and what to run.
 
+On an agent box, `box start`, `box restart` and `box recreate` also try
+to start the agent session, even with `--no-attach` or no terminal.
+Check the listener separately before dispatch.
+
 When an enrolled Codex box using the built-in profile resumes its tracked
 conversation through OpenShell with current box programs, the new holder arms
 one AIRC listener for the saved thread. Check `airc status space` for the consumer and its wake

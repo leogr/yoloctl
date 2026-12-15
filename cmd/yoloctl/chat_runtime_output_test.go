@@ -52,7 +52,7 @@ func TestChatRuntimeLifecycleKeepsStructuredOutput(t *testing.T) {
 				prepareNativeExistingStart = actualPrepareNativeExistingStart
 				err = startExistingAgentboxContainer(t.Context(), c, cfg)
 			case "recreate-member":
-				err = recreateChatMember(t.Context(), cfg.Space, managedchat.Member{ID: managedchat.NewID(), Name: cfg.Name, BoxID: cfg.ID}, notice)
+				_, err = recreateChatMember(t.Context(), cfg.Space, managedchat.Member{ID: managedchat.NewID(), Name: cfg.Name, BoxID: cfg.ID}, notice, nil)
 			case "storage-cleanup":
 				var removed int
 				removed, err = nativeStorageCollector(cfg.Space, notice).images(t.Context(), nil)

@@ -1,6 +1,6 @@
 # Sessions after a controller update
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Updated lifecycle behavior verified at `7fc8530fa9815fd7f871dc7ec58d44464543e4af` and accompanying changes.
 
 [FACT] On a running space, `space start --update-controller` redeploys only the
 controller. Running agent sessions keep their holder, which compares a peer's
@@ -32,8 +32,7 @@ that inventory and `chat.status`. Sessions it could not check or identify
 room cannot be read) are named as left running. Boxes that also require
 recreation are set aside next with their explicit commands, also left running
 ([remedies](session-remedies.md)); a [pre-native box](pre-native-boxes.md) is
-never set aside: its restart stops and refuses it. It lists the remaining `other` boxes, warning that a restart ends the agent's current process and that its
-conversation must be resumed explicitly. The room's server box is named as
+never set aside: its restart stops and refuses it. It lists the remaining `other` boxes, warning that a restart ends the agent's current process and showing its conversation policy. The room's server box is named as
 restarting the room for every connected chat client, and another
 `session_command` box as a managed workload started again. Only when stdin and
 stderr are real terminals (isatty; `/dev/null` is not) does it ask once
@@ -56,8 +55,15 @@ its own ID and the hidden `--if-stale-session HOLDER`. Under the space operation
 lock that excludes other managed mutations, box restart checks that precondition
 before any other step and refuses a stopped, replaced, current or unknown
 session without stopping it. Otherwise it runs the shared session-aware stop and
-start; it is not a recreate. An agent box then has no session until someone
-attaches or resumes it. For another `session_command` box the request adds the
+start. On an agent box it then tries to start the session without attaching.
+A known detached session failure carries the `agent-session` result. The host
+counts the box as restarted, reports its cause, continues with other approved
+boxes and finishes nonzero. For each agent
+action the worker emits one startup result, including under quiet. A reused
+holder reports reuse. A newly settled tracked launch samples its own generation
+once and reports the observed conversation or resume outcome as of return.
+Manual and unsupported profiles report their effective policy. The summary
+counts box restarts. [5](#source-5) [6](#source-6) [7](#source-7) [8](#source-8) For another `session_command` box the request adds the
 hidden `--start-workload`, which box restart checks before teardown (the box
 must declare a workload other than the chat server's `ChatServerCommand`) and
 honours afterwards through `ensureAgentSession`, the session start attach uses.
@@ -66,11 +72,10 @@ request once, never repeated. A successful exit is not enough: the host decodes
 the bounded, typed status of its final observation and accepts only a room whose
 server reports ready. An absent room or an unready server (with its pending
 reasons) is a failure; participant changes still pending behind a ready server
-are shown. Only then does it say every connected chat client must reconnect. The
-first failure, including a chat ensure that fails or reports the server not
-ready, or a failed workload start, stops the sequence with an error (a nonzero
-exit), prints the workload's recovery command, names the boxes not attempted and
-keeps an unknown outcome for receipt review; nothing is retried. A failed
+are shown. Only then does it say every connected chat client must reconnect. Other failed or uncertain actions halt the sequence, including a failed
+workload start and a chat ensure that reports an unavailable server. The host
+reports the recovery command when it applies and names the boxes left to run.
+An unknown result retains its operation receipt. A failed
 listing restarts nothing: it is a warning, or an error when `--restart-sessions`
 was given. [3](#source-3) [4](#source-4)
 
@@ -88,5 +93,9 @@ fakes; no live VM update was run. [4](#source-4)
 
 1. <a id="source-1"></a> [stats.go](../../internal/session/stats.go#L41-L142) — `serveStats`, `ErrBuildMismatch`, `buildMismatch`, `holderMismatchReason`, `ReadStats`, `readStats`; view refusal in holder_view.go L255-L258.
 2. <a id="source-2"></a> [boxstate.go](../../internal/boxstate/boxstate.go#L62-L683) — `SessionBuild`, `SessionInfo`, `NewResolver`, `ProbeHolder`, `sessionBuild`; marker `Identity` in session/tombstone.go L56 and `ReadVMMarker` in unit.go L220; `box.inventory` in controller_views.go L321.
-3. <a id="source-3"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L31-L486) — `sessionRestartOffer`, `hostSessionRestartOffer`, `sessionRestartRequest`, `chatEnsureRequest`, `chatEnsureOutcome`, `staleSessions`, `offerSessionRestarts`, `checkStaleSession`, `requireStaleSession`, `restartableWorkload`, `startRestartedWorkload`; `defaultChatHuman` in chat.go L109, `ensureManagedServer` in chat_runtime.go; caller `hostControllerLifecycle` in controller_lifecycle.go L73-L131, preconditions and workload start in agentbox.go `newAgentboxRestartCmd` L2679-L2798, `isInteractive` in agent.go L357.
+3. <a id="source-3"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L31-L486) — `sessionRestartOffer`, `hostSessionRestartOffer`, `sessionRestartRequest`, `chatEnsureRequest`, `chatEnsureOutcome`, `staleSessions`, `offerSessionRestarts`, `checkStaleSession`, `requireStaleSession`, `restartableWorkload`, `startRestartedWorkload`; `defaultChatHuman` in chat.go L109, `ensureManagedServer` in chat_runtime.go; caller `hostControllerLifecycle` in controller_lifecycle.go L73-L131, preconditions and workload start in agentbox.go `newAgentboxRestartCmd` L2751-L2898, `isInteractive` in agent.go L357.
 4. <a id="source-4"></a> [Restart offer regressions](../../cmd/yoloctl/controller_sessions_test.go#L1) — with `TestReadStatsClassifiesOnlyExplicitBuildAnswers` and `TestMarkerIdentityNeedsPIDAndStart` in session/stats_test.go L323-L408, and `TestSessionBuildFollowsTheHolderAnswer` in boxstate_test.go L211.
+5. <a id="source-5"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L340-L420) — `maybeAutoAttachOrStartSession`.
+6. <a id="source-6"></a> [Startup sampling](../../cmd/yoloctl/session_observe.go#L241-L288) — launch-scoped observation. `trackedLaunch.launch` uses it before releasing the box lock.
+7. <a id="source-7"></a> [Typed worker failure](../../cmd/yoloctl/controller_internal.go#L726-L755) — publishes the startup cause and remedy. `agentSessionFailureReason` in controller_sessions.go recognizes the result.
+8. <a id="source-8"></a> [Relayed startup diagnostic](../../internal/controller/client.go#L461-L495) — retains the worker's diagnostic on the known failure.

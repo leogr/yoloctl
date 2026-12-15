@@ -84,6 +84,52 @@ func TestApplyMismatchKeepsBothIDs(t *testing.T) {
 	}
 }
 
+func TestStartupObservationKeepsDecidingReportOnPrivateCopy(t *testing.T) {
+	for _, tt := range []struct {
+		name, event, source, firstID, outcome string
+	}{
+		{"resume then switch", "SessionStart", "resume", convA, OutcomeResumed},
+		{"different conversation", "SessionStart", "startup", convB, OutcomeMismatch},
+		{"same ID different source", "SessionStart", "startup", convA, OutcomeMismatch},
+		{"status line alone", observe.StatusLine, "", convA, OutcomeUnverified},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := resuming()
+			r.Current = &Current{ID: convA, Generation: 2}
+			r.BeginObservation(3, observe.HealthNoReport, "")
+			lines := []observe.Observation{
+				line(2, 1, "SessionStart", start(convA, "resume")),
+				line(3, 10, tt.event, start(tt.firstID, tt.source)),
+			}
+			if tt.event == "SessionStart" {
+				lines = append(lines, line(3, 20, "SessionStart", start(convB, "clear")))
+			}
+			report := r.StartupObservation(result(3, observe.HealthOK, lines...), Fold{StatusLineIdentity: true})
+			if report.Resume == nil || report.Resume.Outcome != tt.outcome {
+				t.Fatalf("resume: %+v", report.Resume)
+			}
+			if tt.outcome == OutcomeUnverified {
+				if report.Deciding.ID != "" {
+					t.Fatalf("status line proved a resume: %+v", report.Deciding)
+				}
+			} else if report.Deciding.ID != tt.firstID || report.Deciding.Source != tt.source || report.Current == nil || report.Current.ID != convB {
+				t.Fatalf("deciding report or final switch was lost: %+v, %+v", report.Deciding, report.Current)
+			}
+			if r.Resume.Outcome != OutcomeUnverified || r.Current.Generation != 2 || r.Observed.ID != "" {
+				t.Fatalf("startup report changed the persisted record: %+v", r)
+			}
+		})
+	}
+
+	r := resuming()
+	r.Current = &Current{ID: convA, Generation: 2}
+	r.Launch.State, r.Launch.ExitCode, r.Launch.Detail = StateClosed, new(7), "agent exited"
+	report := r.StartupObservation(result(3, observe.HealthNoReport), Fold{})
+	if report.Current != nil || report.Resume == nil || report.Resume.Outcome != OutcomeFailed || r.Resume.Outcome != OutcomeUnverified {
+		t.Fatalf("exit or earlier current counted as a startup report: %+v", report)
+	}
+}
+
 func TestPiResumeUsesTheInitialSavedSession(t *testing.T) {
 	profile, err := agentprofile.Lookup("pi")
 	if err != nil {

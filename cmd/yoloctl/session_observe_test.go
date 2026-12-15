@@ -21,7 +21,9 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/session"
+	"github.com/leogr/yoloctl/pkg/prettylog"
 	"github.com/spf13/cobra"
 )
 
@@ -75,6 +77,53 @@ func boolText(b bool) string {
 		return "gone"
 	}
 	return "unproven"
+}
+
+func TestDetachedRestartReportsOnlyItsSettledGenerationUnderQuiet(t *testing.T) {
+	f := newObserveFixture(t)
+	cfg := claudeBox()
+	prior, err := f.launchOnce(cfg, sessionStartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exit(cfg.Name, 0)
+	f.noteExit(cfg)
+	generation := prior.Launch.Generation + 1
+	f.reports[generation] = []observe.Observation{
+		{Offset: 10, Event: "SessionStart", Source: "startup", SessionID: prior.Assigned.ID, AgentTS: sessionNow()},
+		{Offset: 20, Event: "SessionStart", Source: "clear", SessionID: "7c9e6679-7425-40de-944b-e07fc1f90ae7", AgentTS: sessionNow()},
+	}
+	reader := readObservationFn
+	reads := 0
+	readObservationFn = func(ctx context.Context, dir string, gen uint64, cur observe.Cursor, uid int, at time.Time) (observe.Result, error) {
+		reads++
+		if gen != generation {
+			t.Errorf("startup sampled generation %d, want %d", gen, generation)
+		}
+		return reader(ctx, dir, gen, cur, uid, at)
+	}
+	oldStart := startSessionWithoutAttachFn
+	t.Cleanup(func() { startSessionWithoutAttachFn = oldStart })
+	startSessionWithoutAttachFn = func(ctx context.Context, c *container.Client, _, name string, _ io.Writer, _, _ bool) error {
+		l := f.begin(cfg)
+		defer l.Release()
+		return l.launch(ctx, c, cfg, agentsession.KindResume, f.start(name))
+	}
+	var shown strings.Builder
+	logger := prettylog.New(&shown, prettylog.Options{Format: prettylog.FormatPlain, Verbosity: prettylog.Quiet})
+	restore := logging.SetLogger(logger)
+	t.Cleanup(func() { _ = logger.Close(); restore() })
+	if err := startDetachedAgent(held(t.Context()), cfg, io.Discard, true, false, true); err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("Box coder: the agent reported starting conversation %s without confirming a resume.", prior.Assigned.ID)
+	if reads != 1 || strings.Count(shown.String(), want) != 1 || strings.Contains(shown.String(), f.reports[generation][1].SessionID) {
+		t.Fatalf("reads=%d report=%q, want %s", reads, shown.String(), want)
+	}
+	rec, _, err := agentsession.Load(cfg.Space, cfg.Name)
+	if err != nil || rec.Resume == nil || rec.Resume.Outcome != agentsession.OutcomeUnverified || rec.Current != nil {
+		t.Fatalf("report changed the persisted conversation: %+v %v", rec, err)
+	}
 }
 
 // planObserved runs ensureAgentSession's tracked tail: fold, plan, launch.

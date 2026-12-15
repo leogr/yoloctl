@@ -147,7 +147,7 @@ func TestManageUncertainAndRefused(t *testing.T) {
 	h.row(t, "pip")
 	h.button(t, "Add pip")
 	h.m.Update(ManageResultMsg{Step: h.steps[0], State: ManageUncertain})
-	if len(h.steps) != 1 || h.reads != 2 || !h.m.overlay.manage.uncertain || !strings.Contains(h.screen(), "outcome unknown") {
+	if len(h.steps) != 1 || h.reads != 2 || h.m.overlay.manage.readPending == "" || !strings.Contains(h.screen(), "outcome unknown") {
 		t.Fatalf("uncertain: steps %d reads %d\n%s", len(h.steps), h.reads, h.screen())
 	}
 	h.button(t, "Close")
@@ -508,5 +508,58 @@ func TestManageTemplateNamesInFull(t *testing.T) {
 				t.Fatalf("field drawn wrongly\n%s", frame)
 			}
 		})
+	}
+}
+
+func TestManageStartNamesUnattendedAgentAndPrivilege(t *testing.T) {
+	h := newManageHarness(t, 100)
+	s := manageFixture()
+	s.Boxes[1].Running = false
+	s.Boxes[1].Privileged = true
+	h.open(t, s)
+	h.row(t, "#research")
+	h.row(t, "ivy")
+	h.button(t, "Start ivy…")
+	text := strings.Join(strings.Fields(strings.ReplaceAll(h.screen(), "│", " ")), " ")
+	for _, want := range []string{
+		"A first start builds its image if needed and creates its container.",
+		"On an agent box, this also tries to start the agent unattended. It can use the account, consume quota and run session triggers.",
+		"Starts a privileged box: it runs with access to root in the space VM, which only you can launch.",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("confirmation missing %q in %s", want, text)
+		}
+	}
+	if len(h.steps) != 0 {
+		t.Fatalf("confirmation started the box: %+v", h.steps)
+	}
+}
+
+func TestManageCredentialReplacementDisclosesTheAgentAndReadsAfterFailure(t *testing.T) {
+	h := newManageHarness(t, 100)
+	s := manageFixture()
+	s.Boxes[1].RecreatePending = true
+	s.Boxes[1].Privileged = true
+	h.open(t, s)
+	h.row(t, "#research")
+	h.row(t, "ivy")
+	h.button(t, "Recreate to apply credentials…")
+	words := strings.Join(strings.Fields(strings.ReplaceAll(h.screen(), "│", " ")), " ")
+	for _, want := range []string{"consume quota and run session triggers.", "it runs with access to root in the space VM"} {
+		if !strings.Contains(words, want) {
+			t.Fatalf("credential replacement consent missing %q in %s", want, words)
+		}
+	}
+	h.button(t, "Recreate ivy")
+	const detail = "The agent session for box ivy was not launched. No agent credentials."
+	h.m.Update(ManageResultMsg{Step: h.steps[0], State: ManageUncertain, Err: errors.New(detail)})
+	if out := h.screen(); !strings.Contains(out, "Recreate ivy: "+detail) ||
+		!strings.Contains(out, "Waiting for the latest box state before another action can run.") ||
+		strings.Contains(out, "reply was lost") || h.reads != 2 {
+		t.Fatalf("credential replacement failure missed its diagnostic or fresh read:\n%s", out)
+	}
+	h.m.Update(ManageSnapshotMsg{Snapshot: s})
+	if h.m.overlay.manage.readPending != "" || len(h.steps) != 1 {
+		t.Fatal("fresh state did not clear the read guard or repeated recreation")
 	}
 }

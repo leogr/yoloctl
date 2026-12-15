@@ -86,9 +86,8 @@ func manageDestroyClaim(space, disk string, s chatui.ManageStep) (string, error)
 }
 
 // manageOutcome classifies a finished child: a clean refusal (the user
-// exit status) ran nothing; any other failure may have had an effect, so
-// its outcome is unknown and the dialog reads the facts before anything
-// else.
+// exit status) ran nothing; after any other failure the dialog reads the
+// current state before allowing another action.
 func manageOutcome(err error) string {
 	var exit *exec.ExitError
 	switch {

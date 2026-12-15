@@ -401,6 +401,15 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 	}
 
 	var declined, outstanding []string
+	outstandingByBox := map[string]int{}
+	addOutstanding := func(name, line string) {
+		if index, exists := outstandingByBox[name]; exists {
+			outstanding[index] += "\n" + line
+			return
+		}
+		outstandingByBox[name] = len(outstanding)
+		outstanding = append(outstanding, line)
+	}
 	defer func() {
 		if len(ops.vm.declined) != 0 {
 			cliLogLines(prettylog.LevelWarn, logging.Host, "Space VM left as you chose", ops.vm.declined)
@@ -429,13 +438,13 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 	for _, r := range rows {
 		action := r.action
 		if r.damage != "" && action == upgradeRestart && !r.legacyStop {
-			outstanding = append(outstanding, r.outstanding(r.reason))
+			addOutstanding(r.box.Name, r.outstanding(r.reason))
 		}
 		switch {
 		case action == upgradeKeep:
 			continue
 		case action == upgradeManual:
-			outstanding = append(outstanding, r.outstanding(r.reason))
+			addOutstanding(r.box.Name, r.outstanding(r.reason))
 			continue
 		case r.confirm:
 			consent, reason := upgradeUnanswered, "needs terminal consent"
@@ -467,7 +476,7 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 				if consent == upgradeDeclined {
 					declined = append(declined, r.outstanding(reason))
 				} else {
-					outstanding = append(outstanding, r.outstanding(reason))
+					addOutstanding(r.box.Name, r.outstanding(reason))
 				}
 				if !r.restartIfDeclined {
 					continue
@@ -492,7 +501,7 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 			// The box changed, left or could not be read after the plan was
 			// shown: a new upgrade plans from what is there now.
 			r.command = "yoloctl space upgrade " + space
-			outstanding = append(outstanding, r.outstanding(err.Error()))
+			addOutstanding(r.box.Name, r.outstanding(err.Error()))
 			continue
 		}
 		if action == upgradeRestart {
@@ -505,6 +514,10 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 			err = ops.recreate(ctx, r)
 		}
 		if err != nil {
+			if reason := agentSessionFailureReason(ctx, err); r.kind == agentSession && reason != "" {
+				addOutstanding(r.box.Name, fmt.Sprintf("%s (agent session startup failed): %s", r.box.Name, reason))
+				continue
+			}
 			var exit *controller.ExitError
 			legacyRefused := action == upgradeRestart && errors.As(err, &exit) && exit.State == "" && exit.Remedy == remedyLegacyRecreate && ctx.Err() == nil
 			if !haltSpaceUpgrade(err) && ctx.Err() == nil {
@@ -513,7 +526,7 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 			if legacyRefused {
 				// r.command is the box recreate, or the space recreation on a
 				// damaged copy of the box programs.
-				outstanding = append(outstanding, fmt.Sprintf("%s (pre-native runtime stopped, separate recreation consent required): %s", r.box.Name, r.command))
+				addOutstanding(r.box.Name, fmt.Sprintf("%s (pre-native runtime stopped, separate recreation consent required): %s", r.box.Name, r.command))
 				continue
 			}
 			return spaceUpgradeFailure(approved[i:], err, completed)
@@ -528,11 +541,6 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 			cliNotice(logging.Host, "Chat server ready. Reconnect chat clients and re-arm their delivery consumers.")
 		}
 		completed++
-		if r.kind == agentSession {
-			if note := conversationNote(r.box); note != "" {
-				cliNotice(logging.Host, "Box %s: %s", r.box.Name, note)
-			}
-		}
 	}
 	if len(outstanding) != 0 || len(ops.vm.outstanding) != 0 {
 		return asUserError(fmt.Errorf("controller updated; %d box actions completed, %d outstanding", completed, len(outstanding)+len(ops.vm.outstanding)))
@@ -603,6 +611,11 @@ func spaceUpgradeEffects(r spaceUpgradeRow) []string {
 
 func spaceUpgradeSpecificEffects(r spaceUpgradeRow) []string {
 	var details []string
+	if r.kind == agentSession && !r.legacyStop && (r.action == upgradeRestart || r.action == upgradeRecreate) {
+		if note := conversationNote(r.box); note != "" {
+			details = append(details, "The box will try to start its agent session without attaching.", fmt.Sprintf("Box %s: %s", r.box.Name, note))
+		}
+	}
 	if r.restartIfDeclined {
 		details = append(details, "If you decline replacement, the upgrade will still restart the stale session in its existing container if it still matches the plan. The replacement remains deferred.")
 	}

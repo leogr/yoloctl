@@ -240,7 +240,7 @@ func TestLegacyRecreateOfferAsksOnlyAfterAVerifiedStop(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls []offerCall
 			cmd, errw := offerCmd(tc.answer)
-			err := offerLegacyRecreate(cmd, offerTarget(tc.report, &calls), "api", true, tc.refusal)
+			err := offerLegacyRecreate(cmd, offerTarget(tc.report, &calls), "api", map[string][]string{"no-autoupdate": {"true"}}, tc.refusal)
 			if asked := strings.Contains(errw.String(), "[y/N]"); asked != tc.asked || asked && errw.String() != prompt {
 				t.Fatalf("prompt %q", errw.String())
 			}
@@ -250,7 +250,7 @@ func TestLegacyRecreateOfferAsksOnlyAfterAVerifiedStop(t *testing.T) {
 			}
 			switch {
 			case tc.recreate:
-				if err != nil || strings.Join(methods, ",") != "box.inspect,box.recreate" || !flagTrue(calls[1].flags, "force") || !flagTrue(calls[1].flags, "no-attach") || !flagTrue(calls[1].flags, "no-autoupdate") || !flagTrue(calls[1].flags, legacyRemedyFlag) {
+				if err != nil || strings.Join(methods, ",") != "box.inspect,box.recreate" || !flagTrue(calls[1].flags, "force") || !flagTrue(calls[1].flags, "no-attach") || !flagTrue(calls[1].flags, "no-autoupdate") || !flagTrue(calls[1].flags, legacyRemedyFlag) || !flagTrue(calls[1].flags, sessionFollowsFlag) {
 					t.Fatalf("err %v calls %+v", err, calls)
 				}
 			case tc.refusal == nil:
@@ -268,7 +268,7 @@ func TestLegacyRecreateOfferAsksOnlyAfterAVerifiedStop(t *testing.T) {
 	recreateOfferInteractive = func(*cobra.Command) bool { return false }
 	var calls []offerCall
 	cmd, errw := offerCmd("y\n")
-	if err := offerLegacyRecreate(cmd, offerTarget(stopped, &calls), "api", false, refusal); err != refusal || len(calls) != 0 || errw.Len() != 0 {
+	if err := offerLegacyRecreate(cmd, offerTarget(stopped, &calls), "api", nil, refusal); err != refusal || len(calls) != 0 || errw.Len() != 0 {
 		t.Fatal("non-interactive caller inspected, prompted or recreated", calls, errw.String(), err)
 	}
 }
@@ -701,5 +701,72 @@ func TestOutcomeRemedyOnlyForAConfirmedStoppedRefusal(t *testing.T) {
 		if got := len(attrs) == 1 && attrs[0].Key == prettylog.KeyRemedy && attrs[0].Value.String() == remedyLegacyRecreate; got != tc.want || !tc.want && len(attrs) != 0 {
 			t.Fatalf("%s: %v", tc.name, attrs)
 		}
+	}
+}
+
+func TestLegacyRecreateOffersOneAgentStartAfterReplacement(t *testing.T) {
+	previous := recreateOfferInteractive
+	t.Cleanup(func() { recreateOfferInteractive = previous })
+	recreateOfferInteractive = func(*cobra.Command) bool { return true }
+	refusal := &controller.ExitError{Status: 1, Message: legacyRemedy, Remedy: remedyLegacyRecreate}
+	for _, tc := range []struct {
+		name, agent, answer, want string
+		tracked, noAttach, fresh  bool
+		recreateErr               error
+	}{
+		{name: "attach", agent: "codex", answer: "y\n", tracked: true, want: "To start the session, run yoloctl box attach api --space work --no-autoupdate"},
+		{name: "tracked fresh", agent: "codex", answer: "y\n", tracked: true, noAttach: true, fresh: true,
+			want: "To start the session, run yoloctl box start api --space work --no-attach --new-session --no-autoupdate"},
+		{name: "manual fresh request", agent: "codex", answer: "y\n", noAttach: true, fresh: true,
+			want: "To start it without requesting a new conversation, run yoloctl box start api --space work --no-attach --no-autoupdate"},
+		{name: "agentless", agent: "none", answer: "y\n"},
+		{name: "declined", agent: "codex", answer: "n\n"},
+		{name: "EOF", agent: "codex"},
+		{name: "failed create", agent: "codex", answer: "y\n", recreateErr: errors.New("replacement refused")},
+		{name: "uncertain create", agent: "codex", answer: "y\n", recreateErr: &controller.OutcomeUnknown{ID: "r", Cause: errors.New("reply lost")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls []offerCall
+			cmd, _ := offerCmd(tc.answer)
+			var logs bytes.Buffer
+			t.Cleanup(bindCLITestLogger(t, &logs))
+			report := fmt.Sprintf(`{"identity":{"agent":%q,"runtime":"stopped","legacy_runtime":true},"manifest":{"tracks_conversation":%v}}`, tc.agent, tc.tracked)
+			target := offerTarget(report, &calls)
+			next := target.Call
+			target.Call = func(ctx context.Context, req controller.Request, streams controller.ClientIO) error {
+				if err := next(ctx, req, streams); err != nil {
+					return err
+				}
+				if req.Method == "box.recreate" {
+					return tc.recreateErr
+				}
+				return nil
+			}
+			flags := map[string][]string{"no-autoupdate": {"true"}}
+			if tc.noAttach {
+				flags["no-attach"] = []string{"true"}
+			}
+			if tc.fresh {
+				flags[newSessionFlag] = []string{"true"}
+			}
+			err := offerLegacyRecreate(cmd, target, "api", flags, refusal)
+			if tc.answer != "y\n" {
+				if !errors.Is(err, refusal) || len(calls) != 1 {
+					t.Fatalf("recreate after declined prompt: %v, %v", err, calls)
+				}
+			} else if !errors.Is(err, tc.recreateErr) || len(calls) != 2 || calls[1].method != "box.recreate" {
+				t.Fatalf("wanted one recreation after inspection: %v, %v", err, calls)
+			}
+			if tc.want == "" {
+				if strings.Contains(logs.String(), "Recreated box api without starting its agent session.") {
+					t.Fatalf("unexpected next action: %s", &logs)
+				}
+				return
+			}
+			if !strings.Contains(logs.String(), "Recreated box api without starting its agent session. "+tc.want) ||
+				strings.Count(logs.String(), "yoloctl box ") != 1 {
+				t.Fatalf("next action %q missing or repeated: %s", tc.want, &logs)
+			}
+		})
 	}
 }

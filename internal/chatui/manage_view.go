@@ -50,8 +50,8 @@ type manageState struct {
 	// its selection again after the wheel scrolled the previous one.
 	drawn      managePage
 	drawnDepth int
-	// uncertain: a reply was lost; nothing runs until a fresh read.
-	uncertain bool
+	// readPending is the notice shown while a fresh read blocks another action.
+	readPending string
 }
 
 // manageRuns numbers the dialog's actions across close and reopen.
@@ -347,7 +347,7 @@ func (m *Model) manageToggle(i int) {
 func (m *Model) manageActivate(button int) tea.Cmd {
 	o := m.overlay
 	ms := o.manage
-	if ms.uncertain || ms.snap == nil {
+	if ms.readPending != "" || ms.snap == nil {
 		if button == 0 || button < 0 && ms.focus <= 0 {
 			if !ms.pop() {
 				m.overlay = nil
@@ -475,13 +475,22 @@ func (m *Model) manageButton(label string) tea.Cmd {
 			ManageStep{Kind: ManageRemove, Box: b.Name, BoxID: b.ID, Channel: c.Name, ChannelID: c.ID, Room: s.Room, Generation: s.Generation})
 	case label == "Recreate to apply credentials…":
 		b := s.box(ms.box)
-		m.confirmFixed("Recreate "+b.Name+"?", "Recreate "+b.Name, []string{
+		lines := []string{
 			b.Name + "'s room membership is saved, but its container still has the old chat credentials.",
 			"Recreating replaces the container: files outside its binds and its running sessions are lost. Native account data and host workdirs survive.",
-		}, ManageStep{Kind: ManageRecreate, Box: b.Name, BoxID: b.ID, Room: s.Room, Generation: s.Generation})
+			"On an agent box, this also tries to start the agent unattended. It can use the account, consume quota and run session triggers.",
+		}
+		if b.Privileged {
+			lines = append(lines, "Starts a privileged box: it runs with access to root in the space VM, which only you can launch.")
+		}
+		m.confirmFixed("Recreate "+b.Name+"?", "Recreate "+b.Name, lines,
+			ManageStep{Kind: ManageRecreate, Box: b.Name, BoxID: b.ID, Room: s.Room, Generation: s.Generation})
 	case strings.HasPrefix(label, "Start "):
 		b := s.box(ms.box)
-		lines := []string{"Starts " + b.Name + " without attaching. A first start builds its image if needed and creates its container."}
+		lines := []string{
+			"Starts " + b.Name + " without attaching. A first start builds its image if needed and creates its container.",
+			"On an agent box, this also tries to start the agent unattended. It can use the account, consume quota and run session triggers.",
+		}
 		if b.Privileged {
 			lines = append(lines, "Starts a privileged box: it runs with access to root in the space VM, which only you can launch.")
 		}
@@ -705,14 +714,30 @@ func (m *Model) manageResult(msg ManageResultMsg) tea.Cmd {
 		r.results = append(r.results, stepWords(msg.Step)+": done")
 		if msg.Snapshot == nil {
 			r.busy = false
-			ms.uncertain = true
+			ms.readPending = "An outcome is unknown; reading the facts again before anything else runs."
 			r.results = append(r.results, "The facts could not be read again; nothing more runs until they are.")
 			return m.opts.Manage.Read()
 		}
 		return m.manageStep()
 	case ManageUncertain:
-		r.busy, ms.uncertain = false, true
-		r.results = append(r.results, stepWords(msg.Step)+": outcome unknown (the reply was lost). Reading what happened; nothing is run again.")
+		r.busy = false
+		switch msg.Step.Kind {
+		case ManageStart, ManageRecreate:
+			diagnostic := "failed"
+			if msg.Err != nil {
+				diagnostic = msg.Err.Error()
+			}
+			action := "Start"
+			if msg.Step.Kind == ManageRecreate {
+				action = "Recreate"
+			}
+			r.results = append(r.results, stepWords(msg.Step)+": "+diagnostic,
+				"Reading the current box state. "+action+" will not run again automatically.")
+			ms.readPending = "Waiting for the latest box state before another action can run."
+		default:
+			r.results = append(r.results, stepWords(msg.Step)+": outcome unknown (the reply was lost). Reading what happened; nothing is run again.")
+			ms.readPending = "An outcome is unknown; reading the facts again before anything else runs."
+		}
 		return m.opts.Manage.Read()
 	default:
 		r.busy = false
@@ -739,7 +764,7 @@ func (m *Model) manageSnapshot(msg ManageSnapshotMsg) {
 		}
 		return
 	}
-	ms.snap, ms.problem, ms.uncertain = msg.Snapshot, "", false
+	ms.snap, ms.problem, ms.readPending = msg.Snapshot, "", ""
 	ms.settle()
 }
 
@@ -807,8 +832,8 @@ func (m *Model) manageView(inner int) (title string, rows []string, items []int,
 		}
 		return title, rows, items, []string{"Close"}, "Esc closes"
 	}
-	if ms.uncertain {
-		note("An outcome is unknown; reading the facts again before anything else runs.")
+	if ms.readPending != "" {
+		note(ms.readPending)
 	}
 	if p := s.Pending; p != nil {
 		say("The "+p.Action+" of "+p.Name+" ("+p.ChannelID+") is unfinished. Run chat ensure to finish it; channels cannot be added, archived, restored or purged until then.", spaceview.Style{FG: t.Capability})

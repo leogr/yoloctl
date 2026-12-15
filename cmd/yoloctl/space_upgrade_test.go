@@ -84,6 +84,49 @@ func upgradeTestDrift(t *testing.T, b boxstate.Box, drift boxstate.DriftState) b
 	return d
 }
 
+func TestSpaceUpgradeCountsKnownSessionFailureOnceAndContinues(t *testing.T) {
+	boxes := []boxstate.Box{
+		upgradeTestBox("alpha", boxstate.RuntimeRunning, boxstate.SessionBuildOther),
+		upgradeTestBox("beta", boxstate.RuntimeRunning, boxstate.SessionBuildOther),
+		upgradeTestBox("gamma", boxstate.RuntimeRunning, boxstate.SessionBuildOther),
+	}
+	drift := map[string]boxDriftView{}
+	for _, b := range boxes {
+		b.Config.Agent = "codex"
+		drift[b.Name] = upgradeTestDrift(t, b, boxstate.DriftInSync)
+	}
+	var logs bytes.Buffer
+	t.Cleanup(bindCLITestLogger(t, &logs))
+	var calls []string
+	ops := spaceUpgradeOps{
+		sessionRestartOffer: sessionRestartOffer{
+			inventory: func(context.Context) ([]boxstate.Box, error) { return boxes, nil },
+			drift: func(_ context.Context, names []string) ([]boxDriftView, error) {
+				var views []boxDriftView
+				for _, name := range names {
+					views = append(views, drift[name])
+				}
+				return views, nil
+			},
+			errw: io.Discard,
+			restart: func(_ context.Context, name, _ string, _ bool) error {
+				calls = append(calls, name)
+				if name == "beta" {
+					return &controller.ExitError{Status: exitRuntime, Remedy: controller.AgentSessionRemedy, Outcome: "provider credentials expired"}
+				}
+				return nil
+			},
+		},
+		room: upgradeNoRoom,
+	}
+	err := runSpaceUpgrade(t.Context(), "test", ops)
+	if !slices.Equal(calls, []string{"alpha", "beta", "gamma"}) || err == nil ||
+		!strings.Contains(err.Error(), "2 box actions completed, 1 outstanding") ||
+		!strings.Contains(logs.String(), "beta (agent session startup failed): provider credentials expired") {
+		t.Fatalf("startup outcome or continuation lost: %v, %v\n%s", calls, err, &logs)
+	}
+}
+
 func TestSpaceUpgradeHelperUsesNamedConsent(t *testing.T) {
 	oldResolver, oldTarget := resolveStaleSessionsFn, readUpgradeTargetFn
 	t.Cleanup(func() { resolveStaleSessionsFn, readUpgradeTargetFn = oldResolver, oldTarget })
@@ -711,6 +754,7 @@ func TestSpaceUpgradeGroupedReviewShowsEffectsBeforeConsent(t *testing.T) {
 	t.Cleanup(func() { _ = quiet.Close() })
 	t.Cleanup(logging.SetLogger(quiet))
 	enter := upgradeTestBox("enter-root", boxstate.RuntimeRunning, boxstate.SessionBuildCurrent)
+	enter.Config.Agent = "codex"
 	enter.Config.Privileged = true
 	leave := upgradeTestBox("leave-root", boxstate.RuntimeRunning, boxstate.SessionBuildCurrent)
 	leaveDrift := upgradeTestDrift(t, leave, boxstate.DriftNeedsRecreate)
@@ -733,10 +777,23 @@ func TestSpaceUpgradeGroupedReviewShowsEffectsBeforeConsent(t *testing.T) {
 		"enter-root — uses the OpenShell helper", "leave-root — saved mode changed",
 		"Current mode confined, saved mode privileged", "Current mode privileged, saved mode confined",
 		"Privileged launches: enter-root", "If you decline replacement", "Connected clients must reconnect and re-arm",
+		"The box will try to start its agent session without attaching.",
+		"Box enter-root: its conversation is not known here",
 		chatServerRecreateNotice,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in grouped review: %s", want, out)
+		}
+	}
+	legacy := rows[0]
+	legacy.action, legacy.legacyStop = upgradeRestart, true
+	shell := rows[0]
+	shellConfig := *shell.box.Config
+	shellConfig.Agent = "none"
+	shell.box.Config = &shellConfig
+	for _, row := range []spaceUpgradeRow{legacy, shell} {
+		if strings.Contains(strings.Join(spaceUpgradeSpecificEffects(row), "\n"), "try to start its agent session") {
+			t.Fatalf("unexpected agent launch effect: %+v", row)
 		}
 	}
 }

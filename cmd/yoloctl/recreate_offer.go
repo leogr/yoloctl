@@ -207,26 +207,27 @@ func boxLegacyRecreateOffer(req controller.Request) (box string, apply, ok bool)
 	return req.Args[0], apply, true
 }
 
-// readLegacyIdentity reads the box's identity through the read-only
-// box.inspect; ok is false when it cannot be read.
-func readLegacyIdentity(cmd *cobra.Command, target controllerTarget, box string) (inspectIdentity, bool) {
-	var report struct {
-		Identity inspectIdentity `json:"identity"`
-	}
+type legacyBoxInspection struct {
+	Identity inspectIdentity  `json:"identity"`
+	Manifest *inspectManifest `json:"manifest"`
+}
+
+func inspectLegacyBox(cmd *cobra.Command, target controllerTarget, box string) (legacyBoxInspection, bool) {
+	var report legacyBoxInspection
 	raw := boundedBuffer{Limit: 4 << 20}
 	ctx, cancel := context.WithTimeout(cmd.Context(), recreateOfferInspectTimeout)
 	defer cancel()
 	inspect := controller.Request{ID: rand.Text(), Method: "box.inspect", Space: target.Space, Args: []string{box}, Dash: -1, Flags: map[string][]string{"json": {"true"}}}
 	if err := target.Call(ctx, inspect, controller.ClientIO{Out: &raw, Err: &boundedBuffer{Limit: 64 << 10}}); err != nil || json.Unmarshal(raw.Bytes(), &report) != nil {
-		return inspectIdentity{}, false
+		return legacyBoxInspection{}, false
 	}
-	return report.Identity, true
+	return report, true
 }
 
 // legacyRuntimeRunning reports a read showing a running pre-native box.
 func legacyRuntimeRunning(cmd *cobra.Command, target controllerTarget, box string) bool {
-	id, ok := readLegacyIdentity(cmd, target, box)
-	return ok && id.LegacyRuntime && id.RuntimeState == string(boxstate.RuntimeRunning)
+	report, ok := inspectLegacyBox(cmd, target, box)
+	return ok && report.Identity.LegacyRuntime && report.Identity.RuntimeState == string(boxstate.RuntimeRunning)
 }
 
 // offerLegacyRecreate runs after a selected request for a pre-native box
@@ -237,9 +238,10 @@ func legacyRuntimeRunning(cmd *cobra.Command, target controllerTarget, box strin
 // pre-native and stopped. A lost reply, an unknown result, an unrelated error
 // or an unconfirmed stop asks nothing and is returned unchanged, whatever a
 // later read shows. A yes sends one ordinary `box recreate NAME --force
-// --no-attach --legacy-remedy`; the original request is never sent again. A
+// --no-attach --legacy-remedy --session-follows`. A successful replacement
+// can name the next command. A
 // no, EOF or any other case keeps the refusal.
-func offerLegacyRecreate(cmd *cobra.Command, target controllerTarget, box string, noAutoupdate bool, refusal error) error {
+func offerLegacyRecreate(cmd *cobra.Command, target controllerTarget, box string, flags map[string][]string, refusal error) error {
 	var exit *controller.ExitError
 	if refusal == nil || !errors.As(refusal, &exit) || exit.State != "" || exit.Remedy != remedyLegacyRecreate {
 		return refusal
@@ -247,8 +249,8 @@ func offerLegacyRecreate(cmd *cobra.Command, target controllerTarget, box string
 	if !recreateOfferInteractive(cmd) || cmd.Context().Err() != nil {
 		return refusal
 	}
-	id, ok := readLegacyIdentity(cmd, target, box)
-	if !ok || !id.LegacyRuntime || id.RuntimeState != string(boxstate.RuntimeStopped) {
+	report, ok := inspectLegacyBox(cmd, target, box)
+	if !ok || !report.Identity.LegacyRuntime || report.Identity.RuntimeState != string(boxstate.RuntimeStopped) {
 		return refusal
 	}
 	yes, err := promptYesNo(legacyRecreatePrompt(box), cmd.InOrStdin(), cmd.ErrOrStderr())
@@ -258,7 +260,30 @@ func offerLegacyRecreate(cmd *cobra.Command, target controllerTarget, box string
 	if !yes {
 		return refusal
 	}
-	return sendRecreate(cmd, target, box, noAutoupdate, true)
+	noAutoupdate := flagTrue(flags, "no-autoupdate")
+	if err := sendRecreate(cmd, target, box, noAutoupdate, true); err != nil {
+		return err
+	}
+	if report.Identity.Agent == "" || report.Identity.Agent == "none" {
+		return nil
+	}
+	command := fmt.Sprintf("yoloctl box attach %s --space %s", box, target.Space)
+	if flagTrue(flags, "no-attach") {
+		command = fmt.Sprintf("yoloctl box start %s --space %s --no-attach", box, target.Space)
+	}
+	action := "To start the session"
+	if flagTrue(flags, newSessionFlag) {
+		if report.Manifest != nil && report.Manifest.TracksConversation {
+			command += " --new-session"
+		} else {
+			action = "To start it without requesting a new conversation"
+		}
+	}
+	if noAutoupdate {
+		command += " --no-autoupdate"
+	}
+	cliNotice(logging.Box, "Recreated box %s without starting its agent session. %s, run %s", box, action, command)
+	return nil
 }
 
 // legacyRecreatePrompt is the one confirmation for a pre-native box.
@@ -301,6 +326,12 @@ func launcherRecreateOffered(id inspectIdentity, manifest *inspectManifest, drif
 	return needs && managed && newSession
 }
 
+// sessionFollowsFlag marks every recreate an offer sends: it keeps the
+// container-only result. The recreation offer then sends the person's own
+// request, which may ask for a new conversation that a resumed session would
+// refuse; after the pre-native remedy the person's next request chooses.
+const sessionFollowsFlag = "session-follows"
+
 // sendRecreate sends that recreate; legacyRemedy marks one accepted from the
 // pre-native remedy, whose failure after its replacement started stops that
 // exact run.
@@ -309,7 +340,7 @@ func sendRecreate(cmd *cobra.Command, target controllerTarget, box string, noAut
 }
 
 func sendRecreateWithContext(ctx context.Context, cmd *cobra.Command, target controllerTarget, box string, noAutoupdate, legacyRemedy bool) error {
-	flags := map[string][]string{"force": {"true"}, "no-attach": {"true"}}
+	flags := map[string][]string{"force": {"true"}, "no-attach": {"true"}, sessionFollowsFlag: {"true"}}
 	if legacyRemedy {
 		flags[legacyRemedyFlag] = []string{"true"}
 	}

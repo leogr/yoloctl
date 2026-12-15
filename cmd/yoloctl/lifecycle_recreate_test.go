@@ -188,7 +188,7 @@ func TestChatMemberRecreatePublishesReplacementOrInitialStart(t *testing.T) {
 			var events []controller.LifecycleFact
 			ctx := captureLifecycleForTest(t, &events)
 			member := managedchat.Member{ID: managedchat.NewID(), Name: cfg.Name, BoxID: cfg.ID}
-			if err := recreateChatMember(ctx, cfg.Space, member, io.Discard); err != nil {
+			if _, err := recreateChatMember(ctx, cfg.Space, member, io.Discard, nil); err != nil {
 				t.Fatal(err)
 			}
 			var got []trigger.Event

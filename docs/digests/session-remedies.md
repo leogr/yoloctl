@@ -1,6 +1,6 @@
 # Remedies for sessions of another build
 
-Verification: `3736b1cf9ac349827782dcbe01070d3e5d922a15` and accompanying changes; re-read cited sources when changing behavior. Updated source anchors checked at `eb2f9469` and accompanying changes.
+Verification: `3736b1cf9ac349827782dcbe01070d3e5d922a15` and accompanying changes; re-read cited sources when changing behavior. Updated source anchors checked at `eb2f9469` and accompanying changes. Updated lifecycle behavior verified at `7fc8530fa9815fd7f871dc7ec58d44464543e4af` and accompanying changes.
 
 [FACT] A view's admission is classified like the stats handshake. The holder's
 exact `session build/core mismatch` refusal, alone or followed by `; ` and the
@@ -72,9 +72,21 @@ the chat server's own restart/recreate rule runs in `warmChatServer` before its
 warm. The later checks stay. Interactive `box start`/`restart`/`attach` and
 `chat`/`chat ensure` first read `box inspect --json`; only a `recreate` strategy
 (or `restart` for the room's server) prompts once, and a yes sends
-`box recreate --force --no-attach` and then the original request unchanged. A
+`box recreate --force --no-attach --session-follows` and then the original
+request unchanged. The inner recreate leaves session startup to that request. A
 running box's start or attach, `--no-attach`, structured use and chat-guarded
 attaches are never offered. [11](#source-11)
+
+[FACT] Detached session startup exits 2 for a known session failure after the
+box action. A startup exit requires a matching launch token, recorded status
+and recorded time, including after the attach socket was ready. A recorded Pi
+resume refusal supplies its specific remedy. A dispatch with no matching
+marker or complete exit remains uncertain and keeps the launch error, if any.
+An explicit holder refusal gives its own cause. Identified failures before
+holder dispatch say that the session was not launched. Causes and their
+corrective actions share a diagnostic line. Run identification errors and failed
+endpoint restarts keep their original causes. [15](#source-15)
+[16](#source-16) [17](#source-17) [18](#source-18)
 
 [FACT] On a damaged copy of the VM's box programs (the resolver's reason
 `program_set_damaged`), these places give its sentence, which names
@@ -123,3 +135,7 @@ over after a two-minute fail-safe. [12](#source-12) [13](#source-13)
 12. <a id="source-12"></a> [Managed frontend](../../internal/tui/term/managed.go#L110) — `startView` (base `d8e881d3` and accompanying changes).
 13. <a id="source-13"></a> [Private-socket regressions](../../internal/tui/term/managed_process_test.go#L273) — `TestManagedMismatchPreservesAttachRemedy` and `TestPrivateHandshakeFailureDoesNotLeaveCLIHanging` (base `d8e881d3` and accompanying changes).
 14. <a id="source-14"></a> [Damaged copy](../../cmd/yoloctl/session_remedy.go#L115-L134) — `staleSessionMessage`; the guards at L308-L310 and L336-L344, the early guard's callers (agentbox.go `startAgentboxCore` L908–L921 for a stopped box, `preflightAgentboxRestart` L2651–L2671, session_client.go `ensureAgentSession` L451), the update offer (controller_sessions.go L433-L436) and the offer (recreate_offer.go L94-L103); `TestProgramSetDamageReplacesTheBoxRecreateAdvice`, `TestRecreateOfferWarnsInsteadOfPromptingOnDamage`, `TestFreshSessionOnADamagedCopy` and `TestEarlyRefusalOnADamagedCopy` in program_set_damage_test.go; verified at `5f61fa11` and accompanying changes.
+15. <a id="source-15"></a> [Detached startup](../../cmd/yoloctl/agentbox.go#L388) — `startDetachedAgent` reports known session failures and preserves uncertainty.
+16. <a id="source-16"></a> [Launch evidence](../../cmd/yoloctl/session_client.go#L1095) — `detachedLaunchResult`, `waitForAttachSocket`, `startSessionHolder`.
+17. <a id="source-17"></a> [Tracked settlement](../../cmd/yoloctl/session_identity.go#L405-L461) — `launch` and `settle` record the outcome and carry the Pi remedy.
+18. <a id="source-18"></a> [Complete exit reader](../../internal/session/unit.go#L269) — `ReadVMRecordedExit` requires the recorded status and time.

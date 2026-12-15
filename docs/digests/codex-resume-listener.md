@@ -2,7 +2,7 @@
 
 Verification: `0d06ccf4238713f077c7d8cf6145d0c0beba45ab` and accompanying changes.
 Wake selection verified at `6c1a31b6` and accompanying changes.
-Adapter path verified at `63b6cc1b` and accompanying changes.
+Adapter path verified at `63b6cc1b` and accompanying changes. Managed run selection verified at `7fc8530fa9815fd7f871dc7ec58d44464543e4af` and accompanying changes.
 
 [FACT] A new managed holder receives a listener spec only for an enrolled
 OpenShell box using the built-in Codex profile and resuming its tracked saved
@@ -13,8 +13,9 @@ only the container opens no listener channel.
 [1](#source-1) [2](#source-2) [3](#source-3) [10](#source-10) [11](#source-11) [20](#source-20)
 
 [FACT] The controller uses the native room projection of the exact box
-declaration and verifies the selected running container, its chat binds and its
-read-only program set. The set's own receipt marks support for the listener
+declaration and uses the managed launcher’s inspected run to verify chat binds
+and its read-only program set. Failed run identification stops the launch. A
+listener-only verification failure reports the concrete cause and skips setup. The set's own receipt marks support for the listener
 mode. An older set produces an explicit box recreate remedy and names the loss
 of files stored only in the container. A damaged current set uses the space
 recreate remedy.
@@ -53,7 +54,7 @@ recovery to the named client's pending-batch procedure.
 
 1. <a id="source-1"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L289-L411) — checks the target owner before allocating and supplies the UUID only on a resume.
 2. <a id="source-2"></a> [Listener admission](../../cmd/yoloctl/session_codex_listener.go#L16-L89) — declaration settings, run and bind verification, and old or damaged set remedies.
-3. <a id="source-3"></a> [Session start and holder spec](../../cmd/yoloctl/session_client.go#L654-L766).
+3. <a id="source-3"></a> [Session start and holder spec](../../cmd/yoloctl/session_client.go#L749-L811).
 4. <a id="source-4"></a> [Chat runtime proof and client paths](../../internal/agentbox/chat.go#L326-L363) — refreshes the projection and verifies the live binds.
 5. <a id="source-5"></a> [Mounted set check](../../internal/agentbox/browser.go#L154-L164).
 6. <a id="source-6"></a> [Holder listener channel](../../internal/session/codex_listener.go#L22-L76).
@@ -61,7 +62,7 @@ recovery to the named client's pending-batch procedure.
 8. <a id="source-8"></a> [AIRC v0.4.0-rc.5 registration and pending refusal](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/src/agent_session/mod.rs#L1492-L1510).
 9. <a id="source-9"></a> [Codex 0.177.1 queue backend race](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/tui/src/session_queue_commands.rs#L41-L59).
 10. <a id="source-10"></a> [Exact recipe owner](../../cmd/yoloctl/recipe_new_session_restart.go#L228-L246) — passes the replacement box's owner context.
-11. <a id="source-11"></a> [Running-holder shortcut](../../cmd/yoloctl/session_client.go#L364-L381).
+11. <a id="source-11"></a> [Running-holder shortcut](../../cmd/yoloctl/session_client.go#L449-L468).
 12. <a id="source-12"></a> [Native projection](../../internal/managedchat/projection.go#L45-L91) — excludes revoked, reused and unrelated identities.
 13. <a id="source-13"></a> [Receipt capability](../../internal/browserbridge/install_linux.go#L117-L122).
 14. <a id="source-14"></a> [Packaged receipt producer](../../helpers/browser-bridge/build.py#L117-L133).

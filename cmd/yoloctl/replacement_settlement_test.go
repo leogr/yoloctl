@@ -107,7 +107,8 @@ func (f *replacementFixture) editWithAppendedComment() error {
 }
 
 func (f *replacementFixture) recreateMember() error {
-	return recreateChatMember(f.t.Context(), "work", managedchat.Member{ID: managedchat.NewID(), Name: "coder", BoxID: f.cfg.ID}, io.Discard)
+	_, err := recreateChatMember(f.t.Context(), "work", managedchat.Member{ID: managedchat.NewID(), Name: "coder", BoxID: f.cfg.ID}, io.Discard, nil)
+	return err
 }
 
 func (f *replacementFixture) record() *agentsession.Record {

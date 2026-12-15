@@ -270,6 +270,9 @@ func TestCallExitCarriesTheRenderedFailureMessage(t *testing.T) {
 		return logFrame(t, slog.LevelError, msg, prettylog.Outcome(prettylog.OutcomeFailed), prettylog.Actor("box"))
 	}
 	refusal := "This session changed. Select its current wait."
+	startupReason := strings.Repeat("provider diagnostic ", 80) + "Renew this agent's credentials."
+	startup := logFrame(t, slog.LevelError, "Agent session startup failed", prettylog.Outcome(prettylog.OutcomeFailed),
+		slog.String(prettylog.KeyRemedy, AgentSessionRemedy), prettylog.Err(errors.New(startupReason)))
 	for _, tc := range []struct {
 		name   string
 		frames []Frame
@@ -278,6 +281,7 @@ func TestCallExitCarriesTheRenderedFailureMessage(t *testing.T) {
 		want   string
 	}{
 		{"a rendered failure", []Frame{failed(refusal)}, nil, "", refusal},
+		{"agent startup diagnostic", []Frame{startup}, nil, "", startupReason},
 		{"the last outcome only", []Frame{failed("earlier"), failed(refusal)}, nil, "", refusal},
 		{"a later ok outcome", []Frame{failed(refusal), logFrame(t, slog.LevelInfo, "ready", prettylog.Outcome(prettylog.OutcomeOK))}, nil, "", ""},
 		{"an unknown outcome", []Frame{logFrame(t, slog.LevelWarn, "may be uncertain", prettylog.Outcome(prettylog.OutcomeUnknown))}, nil, "", ""},

@@ -24,12 +24,15 @@ func TestPiResumeRefusalAfterAttachSocketWasReady(t *testing.T) {
 		name, command string
 		refusal       session.PiResumeRefusal
 		otherToken    bool
+		detached      bool
 		// late records the exit only after the dial failed: the holder
 		// closed its socket and is still recording its exit.
 		late bool
 	}{
 		{name: "recorded validator refusal", refusal: session.PiResumeValidator, command: "yoloctl box recreate coder --space work"},
 		{name: "recorded unverified session", refusal: session.PiResumeUnverified, command: "yoloctl box restart coder --space work --new-session"},
+		{name: "detached validator refusal", refusal: session.PiResumeValidator, command: "yoloctl box recreate coder --space work", detached: true},
+		{name: "detached unverified session", refusal: session.PiResumeUnverified, command: "yoloctl box restart coder --space work --new-session", detached: true},
 		{name: "validator refusal recorded after the dial", refusal: session.PiResumeValidator, command: "yoloctl box recreate coder --space work", late: true},
 		{name: "unverified session recorded after the dial", refusal: session.PiResumeUnverified, command: "yoloctl box restart coder --space work --new-session", late: true},
 		{name: "same status without a refusal"},
@@ -66,8 +69,8 @@ func TestPiResumeRefusalAfterAttachSocketWasReady(t *testing.T) {
 			prepareSessionPromptFn = func(context.Context, *container.Client, *agentbox.Config) (agentbox.TeamLaunch, error) {
 				return agentbox.TeamLaunch{}, nil
 			}
-			sessionStartModeFn = func(context.Context, *container.Client, string) (sessionStartMode, session.RunIdentity, agentbox.HostPrograms, error) {
-				return startExec, session.RunIdentity{}, agentbox.HostPrograms{}, nil
+			sessionStartModeFn = func(context.Context, *container.Client, string) (sessionLaunchRun, error) {
+				return sessionLaunchRun{mode: startExec}, nil
 			}
 			if _, err := f.planObserved(cfg, sessionStartOptions{}); err != nil {
 				t.Fatal(err)
@@ -148,6 +151,16 @@ esac
 					t.Fatalf("launch at dial = %s, want %s", record.Launch.State, wantState)
 				}
 				return nil, dialErr
+			}
+			if tc.detached {
+				err := startDetachedAgent(held(t.Context()), cfg, io.Discard, true, false, false)
+				var known *agentSessionStartError
+				var exit *startupExitError
+				if starts != 1 || dials != 0 || !errors.As(err, &known) || classifyError(err) != exitRuntime ||
+					!errors.As(err, &exit) || exit.Status != 1 || strings.Count(err.Error(), tc.command) != 1 {
+					t.Fatalf("detached Pi refusal lost its cause or repair: starts=%d dials=%d err=%v", starts, dials, err)
+				}
+				return
 			}
 			err := ensureAndAttachSession(held(t.Context()), c, cfg.Space, cfg.Name, io.Discard, true, false, sessionStartOptions{})
 			if starts != 1 || dials != 1 {

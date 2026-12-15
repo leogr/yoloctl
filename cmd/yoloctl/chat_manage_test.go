@@ -126,6 +126,25 @@ func TestManageRunDestroyAndRead(t *testing.T) {
 	}
 }
 
+func TestManageFailedLifecycleKeepsTheChildDiagnostic(t *testing.T) {
+	old := runManageStepFn
+	t.Cleanup(func() { runManageStepFn = old })
+	const diagnostic = "The agent session for box pip was not launched. No agent credentials."
+	childErr := exec.Command("sh", "-c", "exit 2").Run()
+	runManageStepFn = func(context.Context, []string, []string) (string, error) {
+		return diagnostic, childErr
+	}
+	read := func(context.Context) (*chatui.ManageSnapshot, error) {
+		return &chatui.ManageSnapshot{Room: "room-1"}, nil
+	}
+	for _, kind := range []string{chatui.ManageStart, chatui.ManageRecreate} {
+		got := manageRun(t.Context(), "work", testDisk, read)(chatui.ManageStep{Kind: kind, Box: "pip"})().(chatui.ManageResultMsg)
+		if got.State != chatui.ManageUncertain || got.Err == nil || got.Err.Error() != diagnostic || got.Snapshot == nil {
+			t.Fatalf("%s: %+v", kind, got)
+		}
+	}
+}
+
 // A template box is declared only, with the preview's digest; the preview
 // maps every setting with its origin, and refuses one that would create a
 // container.

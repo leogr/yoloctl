@@ -1,6 +1,6 @@
 # Agent conversation identity
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Saved-file preflight and agy were verified at `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and `37fa8447df51ccbea03fea6ce802418e42e3f30e` with accompanying changes; the Codex profile field at `c6e67053e4fd40a8987dc6be1c3f34bb4d6b1380` and accompanying changes.
+Verification: `7fc8530fa9815fd7f871dc7ec58d44464543e4af` and accompanying changes. Saved-file preflight and agy were verified at `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and `37fa8447df51ccbea03fea6ce802418e42e3f30e` with accompanying changes; the Codex profile field at `c6e67053e4fd40a8987dc6be1c3f34bb4d6b1380` and accompanying changes.
 
 Launch locking, tokens and settlement are detailed in
 [tracked agent launches](agent-launches.md). Model and effort on a
@@ -36,7 +36,7 @@ another scope's record is retired (`account-changed`). `last_generation`
 survives retirement, so generations are never reused. Destroy removes the
 record first, and a failed removal keeps the declaration and fails, so a
 same-name box never inherits it. Export omits records: an import starts fresh
-tracking and assigns on first attach, while same-disk space recreate keeps
+tracking and assigns on the first managed agent launch, while same-disk space recreate keeps
 them. [5](#source-5) [6](#source-6) [7](#source-7) [17](#source-17)
 
 [FACT] Under `last` the next launch resumes the last conversation the agent
@@ -46,9 +46,25 @@ uncertain it under either ID; an unreadable record or probe refuses. A
 reported `mismatch` or divergence refuses nothing. `never` and `--new-session`
 move both IDs to `previous` (at most 8) and start a fresh conversation.
 `--new-session` on start or attach refuses a live holder first; restart
-retires after its teardown, and `--no-attach` launches nothing. Exit status
+retires after its teardown. Exit status
 alone is never a resume verdict; a nonzero resume exit with no reported start
 is `failed`. Failure itself never selects a fresh conversation. [8](#source-8) [9](#source-9) [10](#source-10)
+
+[FACT] Public start, restart and direct recreate try to start an agent
+session with the ordinary attach launch path even when `--no-attach` or
+nonterminal input skips the viewer. Start can fill in a missing holder on
+an already-running box and reuses a live holder. A known detached startup
+failure exits 2 with its cause after a successful box action. This step
+never rolls back the box change. Cancellation, uncertain effects and
+run-identity errors keep their own results. Prompt and launcher
+preparation compare their container reads with the operation's expected run.
+An automatic privileged endpoint restart uses the same run check and returns
+a failed box restart as a lifecycle error. Reconcile and enrollment request
+a detached session after actual successful public agent allocation. The two
+upgrade restart loops report reuse or the new launch’s startup evidence. The
+first deciding resume report retains its source and ID even if the agent later
+switches, and a matching status line alone leaves resume unverified. [23](#source-23) [24](#source-24)
+[25](#source-25) [26](#source-26) [27](#source-27)
 
 [FACT] Before allocating a new resume, Claude checks the Target's saved file
 in its native leaf. Confirmed absence retires both IDs as
@@ -86,7 +102,7 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 10. <a id="source-10"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L131-L170) — `noteExit`, `exitHint`, `noteHolderLost`.
 11. <a id="source-11"></a> [status.go](../../internal/agentsession/status.go#L22) — `Status` and its view types, `Describe`, `Line`.
 12. <a id="source-12"></a> [boxstate.go](../../internal/boxstate/boxstate.go#L153-L225) — `Box.Conversation`, resolver hook; projected at L471–L473 after inventory.
-13. <a id="source-13"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L458) — `restartConversationNote`, which names the last reported conversation after a switch.
+13. <a id="source-13"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L459) — `restartConversationNote`, which names the last reported conversation after a switch.
 14. <a id="source-14"></a> [agentsession_test.go](../../internal/agentsession/agentsession_test.go#L1) — record, transitions, policy, status.
 15. <a id="source-15"></a> [session_identity_test.go](../../cmd/yoloctl/session_identity_test.go#L1) — tracked lifecycle with fakes.
 16. <a id="source-16"></a> [launch_token_test.go](../../internal/session/launch_token_test.go#L1) — legacy decoding, token format; holder round trip in `TestHolderLifecycle`.
@@ -96,3 +112,8 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 20. <a id="source-20"></a> [session_resume_file.go](../../cmd/yoloctl/session_resume_file.go#L17) — bounded native presence request and explicit outcomes.
 21. <a id="source-21"></a> [session_resume_file_test.go](../../cmd/yoloctl/session_resume_file_test.go#L22) — absent/saved/unknown, Target, replay and persistent status regressions.
 22. <a id="source-22"></a> [Pi session profile](../../internal/agentprofile/builtin/pi.yaml#L28-L34) — UUID resume, native selectors and reporter. Verified on `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.
+23. <a id="source-23"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L340-L420) — `maybeAutoAttachOrStartSession`; public entry points in `newAgentboxStartCmd`, `newAgentboxRestartCmd` and `recreateTail`.
+24. <a id="source-24"></a> [Shared ensure](../../cmd/yoloctl/session_client.go#L383-L514) — `bindExpectedSessionRun`, `ensureAgentSession`; the public running start calls the same run check at agentbox.go L995.
+25. <a id="source-25"></a> [Lifecycle session tests](../../cmd/yoloctl/agentbox_start_session_test.go#L314) — detached starts, preflight, holder reuse, changed runs, malformed prompt and endpoint-restart inspections, recreate and offer boundaries.
+26. <a id="source-26"></a> [Prompt inspection](../../cmd/yoloctl/box_prompt.go#L37-L55) — `prepareTeamSessionPrompt`; `retireSessionRolePrompt` at L111 also checks an expected run. `sessionStartModeOf` and `mainRecordFn` use the same check in session_client.go via `inspectSessionRun`. `restartForMainSession` checks the bound run before its stop in `restartForMainSession`.
+27. <a id="source-27"></a> [Detached startup sampling](../../internal/agentsession/apply.go#L167-L260) — `StartupObservation` folds a private record and retains the deciding report. Public allocation tails are `runReconcile` and `runControllerChatRuntime`.

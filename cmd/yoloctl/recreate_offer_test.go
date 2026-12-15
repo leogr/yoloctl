@@ -202,7 +202,7 @@ func TestRecreateOfferAsksOnceAndRecreatesOnlyOnYes(t *testing.T) {
 			if recreated != tc.recreate || len(calls) > 2 {
 				t.Fatalf("calls %+v", calls)
 			}
-			if recreated && (!flagTrue(calls[1].flags, "force") || !flagTrue(calls[1].flags, "no-attach") || flagTrue(calls[1].flags, "no-autoupdate") != tc.noAutoupdate) {
+			if recreated && (!flagTrue(calls[1].flags, "force") || !flagTrue(calls[1].flags, "no-attach") || !flagTrue(calls[1].flags, sessionFollowsFlag) || flagTrue(calls[1].flags, "no-autoupdate") != tc.noAutoupdate) {
 				t.Fatalf("recreate flags %+v", calls[1].flags)
 			}
 		})
@@ -438,7 +438,7 @@ func TestRestartPreflightRefusesRecreateDriftBeforeImageWork(t *testing.T) {
 		return controller.ImageReply{}, errors.New("image work must not start")
 	}}
 	ctx := context.WithValue(t.Context(), warmKey{}, state)
-	err := preflightAgentboxRestart(ctx, container.New(cfg.Space), cfg.Space, cfg.Name)
+	err := preflightAgentboxRestart(ctx, container.New(cfg.Space), cfg.Space, cfg.Name, nil)
 	want := agentbox.StartRecreateError(cfg, "image: yoloctl/agentbox-composed:old -> yoloctl/agentbox-composed:new").Error()
 	if err == nil || err.Error() != want || len(imageCalls) != 0 {
 		t.Fatalf("got %v (image calls %v), want %q", err, imageCalls, want)
@@ -651,7 +651,7 @@ func TestDefaultHelperMigrationReview(t *testing.T) {
 				t.Fatalf("unexpected review %q", text)
 			}
 			if tc.replace {
-				if len(calls) != 2 || calls[1].method != "box.recreate" || !reflect.DeepEqual(calls[1].flags, map[string][]string{"force": {"true"}, "no-attach": {"true"}}) {
+				if len(calls) != 2 || calls[1].method != "box.recreate" || !reflect.DeepEqual(calls[1].flags, map[string][]string{"force": {"true"}, "no-attach": {"true"}, sessionFollowsFlag: {"true"}}) {
 					t.Fatalf("replacement must use the declaration saved at execution: %+v", calls)
 				}
 			} else if len(calls) != 1 {

@@ -1,6 +1,6 @@
 # Channel management in Chat
 
-Verification: `d483bbbde3441d5414b7229aa994f94891cb60cb` and accompanying changes; re-read cited symbols when changing behavior.
+Verification: `d483bbbde3441d5414b7229aa994f94891cb60cb` and accompanying changes; re-read cited symbols when changing behavior. Updated lifecycle behavior verified at `7fc8530fa9815fd7f871dc7ec58d44464543e4af` and accompanying changes.
 
 [FACT] In a host TUI's chat view the side panel has a **Manage…** row under Your call and Pinned; a
 box's TUI offers none, since one of its reads, `box.run-target`, is host-only. It opens one dialog that lists the active channels, then
@@ -53,8 +53,13 @@ create … --manifest-only --preview --json` and lists every resolved setting
 with its origin, including each egress grant with its hosts, ports, programs
 and whether encoded slashes are allowed. It then declares the box with
 `--expect-preview` (no container), enrolls it and adds it. Starting it is its
-own step, `box start BOX --no-attach`, in Box details. [4](#source-4)
-[5](#source-5)
+own step, `box start BOX --no-attach`, in Box details. Start’s confirmation
+describes unattended agent startup, account and quota use, session triggers
+and the privilege warning when it applies. A detached agent startup failure
+exits nonzero after the box action and reaches Chat as the child diagnostic. [2](#source-2)
+[4](#source-4) [5](#source-5) [7](#source-7)
+
+[FACT] Recreate to apply credentials also requests the agent session on a new agent container, without attaching. For a failed Start or credential replacement other than a clean refusal, Manage shows the child diagnostic and waits for a new read of current box state before allowing another action. No step is replayed. [2](#source-2) [5](#source-5) [8](#source-8) [9](#source-9)
 
 [FACT] Each step runs as the CLI command a person could type, as a child of
 the view's binary with the view's own authority, carrying the snapshot's
@@ -79,3 +84,6 @@ channel operators are derived from that capability. [6](#source-6)
 4. <a id="source-4"></a> [Template page](../../internal/chatui/manage_template.go#L114) — `confirmCreateBox`, `templatePreviewAsk`; `TestManageCreateFromTemplate`.
 5. <a id="source-5"></a> [Host side](../../cmd/yoloctl/chat_manage.go#L27) — `manageStepArgv`, `manageDestroyClaim`, `manageOutcome`, `templatePreviewLines`; tests in chat_manage_test.go.
 6. <a id="source-6"></a> [Facts](../../cmd/yoloctl/chat_manage_read.go#L43) — `readManageSnapshot`, `manageSnapshotOf`; the hooks in chat_view.go; `TestManageSnapshotRead`.
+7. <a id="source-7"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L341-L415) — `maybeAutoAttachOrStartSession`.
+8. <a id="source-8"></a> [Enrollment recreation](../../cmd/yoloctl/chat_runtime.go#L298-L434) — preparation, managed reconcile and guarded session tail in `runControllerChatRuntime`.
+9. <a id="source-9"></a> [Connect eligibility](../../cmd/yoloctl/chat_enroll_connect.go#L161-L232) — the explicit connection path. `manageRun` and `manageResult` carry the final stderr diagnostic for a failed step.

@@ -96,6 +96,9 @@ func upgradeRecreateRequest(space string, row spaceUpgradeRow) (controller.Reque
 		return controller.Request{}, err
 	}
 	flags := map[string][]string{"force": {"true"}, "no-attach": {"true"}, upgradeRecreateFlag: {string(binding)}}
+	if row.kind == agentSession {
+		flags[reportAgentStartupFlag] = []string{"true"}
+	}
 	if row.drift.LegacyRuntime {
 		flags[legacyRemedyFlag] = []string{"true"}
 	}

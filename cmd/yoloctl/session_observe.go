@@ -235,3 +235,54 @@ func (l *trackedLaunch) observeCurrentLaunch(ctx context.Context, cfg *agentbox.
 	}
 	return l.save()
 }
+
+// startupObservation samples only the newly settled launch's existing reports.
+// The record stays unchanged for the regular observation paths.
+func (l *trackedLaunch) startupObservation(ctx context.Context, cfg *agentbox.Config, generation uint64, token string) (agentsession.StartupObservation, error) {
+	var empty agentsession.StartupObservation
+	rec := l.rec
+	if rec.Launch.Generation != generation || rec.Launch.Token != token {
+		return empty, errors.New("the conversation record changed during startup")
+	}
+	if !rec.Observable(generation) {
+		return empty, fmt.Errorf("%s: %s", rec.Observed.Health, rec.Observed.Detail)
+	}
+	dir, err := layout.AgentObserveDir(cfg.Name)
+	if err != nil {
+		return empty, err
+	}
+	uid, _, ok := observationOwnerFn()
+	if !ok {
+		return empty, errors.New("the observation directory owner could not be established")
+	}
+	reports, err := readObservationFn(ctx, dir, generation, rec.ObservationCursor(generation), uid, sessionNow())
+	if err != nil {
+		return empty, err
+	}
+	return rec.StartupObservation(reports, agentsession.FoldFor(l.profile)), nil
+}
+
+func startupConversationMessage(folded agentsession.StartupObservation, requested string) string {
+	if requested != "" {
+		if resume := folded.Resume; resume != nil && resume.Requested == requested {
+			switch resume.Outcome {
+			case agentsession.OutcomeResumed:
+				return fmt.Sprintf("the agent resumed conversation %s.", requested)
+			case agentsession.OutcomeMismatch:
+				if folded.Deciding.ID == requested {
+					return fmt.Sprintf("the agent reported starting conversation %s without confirming a resume.", requested)
+				}
+				if folded.Deciding.ID != "" {
+					return fmt.Sprintf("requested conversation %s. The agent reported %s.", requested, folded.Deciding.ID)
+				}
+			case agentsession.OutcomeFailed:
+				return fmt.Sprintf("the agent did not resume conversation %s. %s", requested, resume.Detail)
+			}
+		}
+		return fmt.Sprintf("requested conversation %s. No confirmation at startup.", requested)
+	}
+	if folded.Current != nil {
+		return fmt.Sprintf("the agent reported conversation %s.", folded.Current.ID)
+	}
+	return "started a new session. No conversation reported at startup."
+}

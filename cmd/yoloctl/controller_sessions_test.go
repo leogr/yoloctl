@@ -121,7 +121,7 @@ func TestSessionRestartPromptDefaultsToNo(t *testing.T) {
 	if err := offerSessionRestarts(context.Background(), "work", *o, false); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(*restarted, []string{"alpha 11@a", "gamma 13@g"}) || !strings.Contains(errw.String(), "Restarted 2 boxes on this build. A tracked conversation is requested on the box's next attach and stays unverified until its agent reports it") {
+	if !slices.Equal(*restarted, []string{"alpha 11@a", "gamma 13@g"}) || !strings.Contains(errw.String(), "Restarted 2 boxes on this build.") {
 		t.Fatalf("yes restarted %v:\n%s", *restarted, errw)
 	}
 }
@@ -150,6 +150,42 @@ func TestSessionRestartStopsAtTheFirstFailure(t *testing.T) {
 	var unknown *controller.OutcomeUnknown
 	if !errors.As(err, &unknown) || !strings.Contains(err.Error(), "restart box alpha (not attempted: gamma)") || !slices.Equal(calls, []string{"alpha"}) {
 		t.Fatalf("calls %v, error %v", calls, err)
+	}
+}
+
+func TestSessionRestartCountsKnownSessionFailureAndContinues(t *testing.T) {
+	for _, state := range []string{"", "uncertain"} {
+		t.Run("state="+state, func(t *testing.T) {
+			o, _, logs := sessionOfferFixture(t, false, "")
+			o.inventory = func(context.Context) ([]boxstate.Box, error) {
+				return []boxstate.Box{
+					runningSession("alpha", boxstate.SessionBuildOther, "11@a"),
+					runningSession("beta", boxstate.SessionBuildOther, "12@b"),
+					runningSession("gamma", boxstate.SessionBuildOther, "13@g"),
+				}, nil
+			}
+			var calls []string
+			o.restart = func(_ context.Context, name, _ string, _ bool) error {
+				calls = append(calls, name)
+				if name == "beta" {
+					return &controller.ExitError{Status: exitRuntime, State: state, Remedy: controller.AgentSessionRemedy, Outcome: "provider credentials expired"}
+				}
+				return nil
+			}
+			err := offerSessionRestarts(t.Context(), "work", *o, true)
+			if err == nil {
+				t.Fatal("the failed session returned success")
+			}
+			if state != "" {
+				if !slices.Equal(calls, []string{"alpha", "beta"}) || !strings.Contains(err.Error(), "not attempted: gamma") {
+					t.Fatalf("continued after uncertain state: %v, %v", calls, err)
+				}
+			} else if !slices.Equal(calls, []string{"alpha", "beta", "gamma"}) ||
+				!strings.Contains(logs.String(), "Restarted 3 boxes on this build.") ||
+				!strings.Contains(logs.String(), "Box beta: provider credentials expired") {
+				t.Fatalf("session failure stopped or lost in restart: %v, %v\n%s", calls, err, logs)
+			}
+		})
 	}
 }
 
@@ -186,21 +222,25 @@ func TestSessionRestartUsesTheSharedBoxRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(argv, []string{"box", "restart", "--if-stale-session=11@a", "--no-attach=true", "alpha"}) {
+	if !slices.Equal(argv, []string{"box", "restart", "--if-stale-session=11@a", "--no-attach=true", "--report-agent-startup=true", "alpha"}) {
 		t.Fatalf("argv %q", argv)
 	}
 	argv, err = controllerCommandArgs(newRootCmd(), sessionRestartRequest("work", "svc", "15@s", true))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(argv, []string{"box", "restart", "--if-stale-session=15@s", "--no-attach=true", "--start-workload=true", "svc"}) {
+	if !slices.Equal(argv, []string{"box", "restart", "--if-stale-session=15@s", "--no-attach=true", "--report-agent-startup=true", "--start-workload=true", "svc"}) {
 		t.Fatalf("workload argv %q", argv)
 	}
 	restart, _, _ := newRootCmd().Find([]string{"box", "restart"})
-	for _, name := range []string{staleSessionFlag, startWorkloadFlag} {
+	for _, name := range []string{staleSessionFlag, startWorkloadFlag, reportAgentStartupFlag} {
 		if f := restart.Flags().Lookup(name); f == nil || !f.Hidden {
 			t.Fatalf("the %s flag is missing or visible", name)
 		}
+	}
+	upgrade := sessionRestartRequest("work", "no-holder", "", false)
+	if len(upgrade.Flags[staleSessionFlag]) != 0 || !slices.Equal(upgrade.Flags[reportAgentStartupFlag], []string{"true"}) {
+		t.Fatalf("upgrade restart without a holder lost the startup report: %+v", upgrade)
 	}
 	ensure, err := chatEnsureRequest("work")
 	if err != nil || ensure.Method != "chat.ensure" || ensure.Space != "work" || ensure.ID == "" || len(ensure.Flags) != 0 || len(ensure.Args) != 0 ||
@@ -730,7 +770,7 @@ func TestSessionRestartNotesAreLogRecords(t *testing.T) {
 				t.Fatalf("written raw to the terminal:\n%s", raw.String())
 			}
 			out := logs.String()
-			note := "the next attach requests conversation 019a again (resume policy: last, the default)"
+			note := "the session requests conversation 019a again (resume policy: last, the default)"
 			want := "notice: host: Box alpha: " + note
 			if explicit {
 				want = "notice: host: Restarting box alpha: " + note
@@ -742,5 +782,32 @@ func TestSessionRestartNotesAreLogRecords(t *testing.T) {
 				t.Fatalf("note repeated before the restart:\n%s", out)
 			}
 		})
+	}
+}
+
+func TestRestartConversationNoteKeepsAllocatedLaunchUnderNever(t *testing.T) {
+	for _, policy := range []string{"last", "never", "never (default)"} {
+		for _, switched := range []bool{false, true} {
+			for _, allocated := range []bool{false, true} {
+				c := &agentsession.Status{Tracked: true, ID: "assigned", Policy: policy}
+				if switched {
+					c.Current = &agentsession.CurrentView{ID: "switched"}
+				}
+				if allocated {
+					c.Launch = &agentsession.LaunchView{State: agentsession.StateAllocated, Kind: agentsession.KindResume}
+				}
+				note := restartConversationNote(c)
+				want := "the session requests conversation assigned again"
+				switch {
+				case policy != "last" && !allocated:
+					want = "the box chooses a fresh conversation for each new launch"
+				case switched:
+					want = "the session requests conversation switched, the one the agent last reported"
+				}
+				if !strings.Contains(note, want+" (resume policy: "+policyPhrase(policy)+")") {
+					t.Errorf("policy %q, switched=%v, allocated=%v: %q, want %q", policy, switched, allocated, note, want)
+				}
+			}
+		}
 	}
 }

@@ -9,7 +9,13 @@ keep their own executable inode and independent lifetime.
 [1](#source-1)
 
 [FACT] A VM-side holder owns the managed agent SSH child and PTY independently
-of attach clients. Detaching a client preserves a living holder/session; later
+of attach clients. On an agent box, start, restart and direct recreate try
+to start the session even with `--no-attach` or without a terminal. Detached
+launch failure exits nonzero with its cause when the box action succeeded. Public reconcile and enrollment
+request a detached session after successful agent container allocation. The
+restart and upgrade loops report the worker’s startup evidence per agent.
+Holder state and wake listening are separate observations. [35](#source-35)
+Detaching a client preserves a living holder/session; later
 attachment restores native terminal state and joins ordered live events. Holder loss cannot
 adopt the existing child. Markers/tombstones distinguish known completion from
 uncertain loss. [1](#source-1) Once an attach's setup is authorized, a client
@@ -277,3 +283,4 @@ a read showing it stopped (never after a lost or uncertain result).
 33. <a id="source-33"></a> [Pi managed resume](../digests/pi.md) — saved UUID, startup evidence and image rollout.
 
 34. <a id="source-34"></a> [Codex resume listener](../digests/codex-resume-listener.md).
+35. <a id="source-35"></a> [Agent conversations and detached startup](../digests/agent-conversations.md).

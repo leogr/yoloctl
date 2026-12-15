@@ -724,17 +724,20 @@ func runControllerWorker(ctx context.Context) error {
 }
 
 // Direct worker returns bypass the ordinary Cobra outcome renderer. Publish
-// a typed refusal (a missing box, or an exact attachment whose session
-// changed) while the worker's structured log pipe is still open, so the
+// a typed failure while the worker's structured log pipe is still open, so the
 // client shows it once as the outcome.
 func finishMissingBoxWorker(log *prettylog.Logger, err error) error {
 	var missing *missingBoxError
 	var relay missingChatRelay
 	var changed sessionChangedError
 	var exact exactSessionChangedError
+	var startup *agentSessionStartError
 	switch {
 	case log == nil:
 		return err
+	case errors.As(err, &startup):
+		log.Outcome(prettylog.OutcomeFailed, "Agent session startup failed",
+			append([]slog.Attr{prettylog.Actor(logging.Session), prettylog.Err(err)}, outcomeRemedy(err)...)...)
 	case errors.As(err, &relay):
 		log.Outcome(prettylog.OutcomeFailed, relay.Error(), prettylog.Actor(logging.Box), slog.String(prettylog.KeyRemedy, recreateChatRelayRemedy))
 	case errors.As(err, &missing):
@@ -768,7 +771,8 @@ func controllerInternalStatus(stderr io.Writer, err error) int {
 	var exact exactSessionChangedError
 	var rendered *cliRenderedError
 	var early *startupExitStatus
-	typed := errors.As(err, &missing) || errors.As(err, &changed) || errors.As(err, &exact) || errors.As(err, &early)
+	var startup *agentSessionStartError
+	typed := errors.As(err, &missing) || errors.As(err, &changed) || errors.As(err, &exact) || errors.As(err, &early) || errors.As(err, &startup)
 	if err != nil && (!typed || !errors.As(err, &rendered)) {
 		_, _ = fmt.Fprintln(stderr, "Error:", err)
 	}

@@ -261,6 +261,7 @@ func (l *trackedLaunch) checkOwner(ctx context.Context, c *container.Client, id 
 		if !ok || rec.Account != l.scope.Account || rec.Provider != l.scope.Provider || rec.IDFormat != l.scope.IDFormat || rec.Launch == nil || !namesConversation(rec, id) {
 			continue
 		}
+		var cause string
 		switch rec.Launch.State {
 		case agentsession.StateClosed:
 			continue
@@ -272,10 +273,11 @@ func (l *trackedLaunch) checkOwner(ctx context.Context, c *container.Client, id 
 			if !running {
 				continue
 			}
-			return asUserError(fmt.Errorf("conversation %s is running in box %s", id, other))
+			cause = fmt.Sprintf("conversation %s is running in box %s", id, other)
 		default:
-			return asUserError(fmt.Errorf("conversation %s is %s in box %s; inspect it before resuming it here", id, rec.Launch.State, other))
+			cause = fmt.Sprintf("conversation %s is %s in box %s", id, rec.Launch.State, other)
 		}
+		return asUserError(fmt.Errorf("%s. To replace this box’s saved conversation with a new one, run yoloctl box start %s --space %s --new-session --no-attach", cause, l.name, l.space))
 	}
 	return nil
 }
@@ -400,14 +402,30 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 		cliInfo(logging.Session, "no saved conversation found for %s; starting a new conversation %s", missing, rec.Assigned.ID)
 	}
 	startErr := start(argv, token, selection, resumeID)
+	err = l.settle(ctx, c, generation, token, startErr)
 	var early *startupExitError
-	if piResume && errors.As(startErr, &early) {
+	if piResume && errors.As(err, &early) {
 		// The holder recorded this launch's exit but its PTY may already be gone.
 		if remedy := early.piResumeRefusal.Remedy(l.name, l.space); remedy != "" {
-			startErr = errors.Join(startErr, errors.New(remedy))
+			err = errors.Join(err, errors.New(remedy))
 		}
 	}
-	err = errors.Join(startErr, l.settle(ctx, c, generation, token, startErr))
+	if report := reportDetachedStartup(ctx); report != nil {
+		switch {
+		case rec.Launch.State == agentsession.StateLaunched && err == nil:
+			observed, reportErr := l.startupObservation(ctx, cfg, generation, token)
+			message := startupConversationMessage(observed, resumeID)
+			if reportErr != nil {
+				message = fmt.Sprintf("conversation reporting was unavailable at startup. %v", reportErr)
+			}
+			report.message = fmt.Sprintf("Box %s: %s", l.name, message)
+		case rec.Launch.State == agentsession.StateClosed && resumeID != "" && errors.As(err, &early):
+			observed, reportErr := l.startupObservation(ctx, cfg, generation, token)
+			if reportErr == nil && observed.Resume != nil && observed.Resume.Outcome == agentsession.OutcomeFailed {
+				report.failure = fmt.Sprintf("Box %s: %s.", l.name, startupConversationMessage(observed, resumeID))
+			}
+		}
+	}
 	if err == nil && rec.Launch.State == agentsession.StateLaunched && controller.LifecycleCaptureFrom(ctx).Record != nil {
 		mode := kind
 		if kind == agentsession.KindAssign {
@@ -422,6 +440,28 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 // otherwise leaves it uncertain.
 func (l *trackedLaunch) settle(ctx context.Context, c *container.Client, generation uint64, token string, startErr error) error {
 	now := sessionNow()
+	if startup := detachedStartupFrom(ctx); startup != nil {
+		marker, exit, outcome := detachedLaunchResult(ctx, c, l.name, token, startup, startErr)
+		var err error
+		switch {
+		case exit != nil:
+			err = l.rec.CloseExit(token, exit.Status, exit.At, now)
+		case marker.LaunchToken == token:
+			err = l.rec.Bind(token, marker.Identity(), now)
+		case (startup.dispatched || startErr == nil) && workerEffectsUncertain(outcome):
+			err = l.rec.Uncertain(generation, token, outcome.Error(), now)
+		default:
+			err = l.rec.Close(token, outcome.Error(), now)
+		}
+		if err != nil {
+			return errors.Join(outcome, err)
+		}
+		return errors.Join(outcome, l.save())
+	}
+	return errors.Join(startErr, l.settleAttached(ctx, c, generation, token, startErr, now))
+}
+
+func (l *trackedLaunch) settleAttached(ctx context.Context, c *container.Client, generation uint64, token string, startErr error, now time.Time) error {
 	if m, ok := readVMMarkerFn(ctx, c, l.name); ok && m.LaunchToken == token {
 		if err := l.rec.Bind(token, m.Identity(), now); err != nil {
 			return err

@@ -197,6 +197,13 @@ inventories must instead fail on uncertainty. JSON contracts are command-specifi
 exit codes preserve remote child status and otherwise use tagged-user/generic
 classification. [1](#source-1)
 
+[FACT] For `box start`, `box restart` and direct `box recreate`,
+`--no-attach` skips the viewer and the command still tries to start an agent
+session. Nonterminal input has the same behavior. A known detached startup
+failure exits 2 after the box action and reports the cause. Public reconcile and chat enrollment also
+request a detached agent session after an actual agent container allocation.
+Combined enrollment keeps confirmed connection output if session startup fails. [55](#source-55) [56](#source-56)
+
 [FACT] `box session BOX` lists authorized running exec IDs. Use `box attach BOX
 --exec ID` to watch one. `--interactive` sends input only to an exec that already
 has a PTY. Use `box exec --share BOX -- COMMAND …` to offer replay from the
@@ -525,3 +532,5 @@ the displayed timezone. [49](#source-49)
 52. <a id="source-52"></a> [Native per-box data folders](../digests/box-data-mounts.md).
 53. <a id="source-53"></a> [Lifecycle trigger declarations](../digests/lifecycle-triggers.md).
 54. <a id="source-54"></a> [Start a new conversation and restore chat delivery](../digests/recipe-new-session.md).
+55. <a id="source-55"></a> [Agent conversations and detached startup](../digests/agent-conversations.md).
+56. <a id="source-56"></a> [Managed enrollment and connect](../digests/operator-chat.md).

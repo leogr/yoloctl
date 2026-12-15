@@ -86,7 +86,7 @@ func requireNewSessionRestart(ctx context.Context, c *container.Client, space, n
 	if err != nil {
 		return ctx, newSessionRestartAdmission{}, err
 	}
-	cfg, member, err := resolveChatParticipant(r, []boxstate.Box{b}, name)
+	cfg, member, err := resolveChatParticipant(r, []boxstate.Box{b}, name, nil)
 	if err != nil {
 		return ctx, newSessionRestartAdmission{}, err
 	}

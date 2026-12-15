@@ -27,7 +27,7 @@ func participationFixture() (*managedchat.Room, []boxstate.Box) {
 
 func TestChatParticipationRequiresCurrentEnrolledRuntime(t *testing.T) {
 	r, boxes := participationFixture()
-	if cfg, member, err := resolveChatParticipant(r, boxes, "peer"); err != nil || cfg.ID != member.BoxID || member.ID != r.Members[0].ID {
+	if cfg, member, err := resolveChatParticipant(r, boxes, "peer", nil); err != nil || cfg.ID != member.BoxID || member.ID != r.Members[0].ID {
 		t.Fatal(cfg, member, err)
 	}
 	for name, change := range map[string]func(*managedchat.Room, []boxstate.Box){
@@ -47,13 +47,13 @@ func TestChatParticipationRequiresCurrentEnrolledRuntime(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r, boxes := participationFixture()
 			change(r, boxes)
-			if _, _, err := resolveChatParticipant(r, boxes, "peer"); err == nil {
+			if _, _, err := resolveChatParticipant(r, boxes, "peer", nil); err == nil {
 				t.Fatal("unsafe participant accepted")
 			}
 		})
 	}
 	for _, name := range []string{"chat", "absent"} {
-		if _, _, err := resolveChatParticipant(r, boxes, name); err == nil {
+		if _, _, err := resolveChatParticipant(r, boxes, name, nil); err == nil {
 			t.Fatal("server or absent participant accepted", name)
 		}
 	}
