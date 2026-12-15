@@ -454,6 +454,10 @@ func TestRuntimeFolderRefusalRendersAHostileNameSafely(t *testing.T) {
 func TestRuntimeFolderRefusalAfterAnUnlink(t *testing.T) {
 	root, plan, scope := runtimeCleanupFixture(t)
 	first := filepath.Join(root, plan.steps[0].key)
+	// The entry goes beside the first unlink, whose directory size the
+	// cleanup already expects to change. Added to the root, it changes the
+	// root's size on tmpfs (not on ext4) and fails the root check first.
+	unlisted := plan.steps[0].parentKey + "/unlisted\x1b"
 	added := false
 	actions, removes := runtimeCleanupActions(t, plan, scope, func(context.Context) error {
 		if added {
@@ -463,13 +467,13 @@ func TestRuntimeFolderRefusalAfterAnUnlink(t *testing.T) {
 			return err
 		}
 		added = true
-		return os.WriteFile(filepath.Join(root, "unlisted\x1b"), []byte("fixture"), 0o600)
+		return os.WriteFile(filepath.Join(root, unlisted), []byte("fixture"), 0o600)
 	})
 	err := completeNativeContainerRemoval(t.Context(), scope, actions)
 	if !added || *removes != 1 {
 		t.Fatalf("cleanup did not reach its first unlink after rm: added %v, rm %d, %v", added, *removes, err)
 	}
-	if _, e := os.Lstat(filepath.Join(root, "unlisted\x1b")); e != nil {
+	if _, e := os.Lstat(filepath.Join(root, unlisted)); e != nil {
 		t.Fatal("the unlisted entry was not left in place", e)
 	}
 	var uncertain *NativeEffectsUncertain
@@ -478,7 +482,7 @@ func TestRuntimeFolderRefusalAfterAnUnlink(t *testing.T) {
 		t.Fatalf("cleanup outcome lost its type or its refusal: %v", plan.failure)
 	}
 	text := refusal.Error()
-	if !strings.Contains(text, "box "+scope.records[0].Launch.Binding.Box+": ") || !strings.Contains(text, strconv.Quote("unlisted\x1b")) ||
+	if !strings.Contains(text, "box "+scope.records[0].Launch.Binding.Box+": ") || !strings.Contains(text, strconv.Quote(unlisted)) ||
 		strings.Contains(text, "\x1b") || strings.Contains(text, "nothing was deleted") || strings.Contains(text, "not removed") {
 		t.Fatalf("late refusal: %q", text)
 	}
