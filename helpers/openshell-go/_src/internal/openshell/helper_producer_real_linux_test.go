@@ -65,7 +65,9 @@ func TestHelperProducerRealTrimpathBinaries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	selected := HelperPins{GoVersion: runtime.Version()}
+	// Production callers record the normalized toolchain version: a toolchain
+	// that bakes in a debug-only GOEXPERIMENT reports "goX.Y.Z X:nodwarf5".
+	selected := HelperPins{GoVersion: HelperGoVersion(runtime.Version())}
 	for _, path := range paths {
 		found := false
 		for _, module := range info.Deps {
