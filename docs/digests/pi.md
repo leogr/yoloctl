@@ -112,7 +112,8 @@ the chat feature. With a holder binding and an enrolled client,
 [24](#source-24) [36](#source-36)
 
 [FACT] An enabled v1 launch loads the private Pi extension alongside any
-resume validator. Each run appends the stable file to Pi's resolved
+resume validator. It reads the stable file once, when Pi loads the
+extension, and each run appends that captured text to Pi's resolved
 `appendSystemPrompt`, after any existing text. For an eligible user prompt
 the extension can also return a separate `team-facts` message; start and
 compaction clear that session's reminder memory. The fixture checks the

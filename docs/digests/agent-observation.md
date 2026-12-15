@@ -49,11 +49,20 @@ the Codex, agy and OpenCode features install their own entry points
 called by selects the mode. A feature links only its own names; the build runs
 nothing and the image needs no interpreter. [8](#source-8) [9](#source-9)
 
-[FACT] The Claude and Codex features also install `agent-prompt`, a
-synchronous `SessionStart` hook in the same static program. It reads the
-per-box startup file selected by `YOLOCTL_PROMPT_FILE` and returns
-`hookSpecificOutput.additionalContext`. An absent key or unreadable file
-yields no context. It writes no observation. [18](#source-18) [19](#source-19)
+[FACT] Beside the async reporters, the Claude and Codex features register two
+synchronous commands that write no observation. `agent-prompt`, a
+`SessionStart` hook in the same static program, is the legacy startup route:
+it reads the per-box file named by `YOLOCTL_PROMPT_FILE` and returns
+`hookSpecificOutput.additionalContext`; an absent key or unreadable file yields
+no context. `yolo-team facts --hook` runs on `SessionStart` and
+`UserPromptSubmit` and is the [team file reminder](team-board.md).
+[18](#source-18) [19](#source-19) [24](#source-24)
+
+[FACT] A team instructions v1 launch clears `YOLOCTL_PROMPT_FILE`, so
+`agent-prompt` adds nothing there. Claude receives the team file through
+`--append-system-prompt-file` with `--system-prompt-snapshot off`. Codex reads
+the text as `additional_developer_instructions` in its composed requirements
+file, after any text the image already set. [25](#source-25) [26](#source-26)
 
 [FACT] The observe features run without Python. Image paste uses the static
 `image-paste` helper from the same program set and works on a custom base
@@ -158,9 +167,12 @@ when the ordered reports are unreadable, with current-holder proof. Verified on
 15. <a id="source-15"></a> [session_summary.go](../../internal/boxstate/session_summary.go#L97) — optional enrichment after required box inventory.
 16. <a id="source-16"></a> [Image paste in the box](../../internal/session/host_bridge.go#L206-L249) — `sandboxImages.upload` and `reuse` run the mounted `ImageCommand`.
 17. <a id="source-17"></a> [Default base](../../assets/containers/agentbox/Dockerfile#L60-L67) — installs Python and links `/usr/local/bin/python3`.
-18. <a id="source-18"></a> [Managed hook configuration](../../internal/features/agent_observe.go#L76-L144).
+18. <a id="source-18"></a> [Managed hook configuration](../../internal/features/agent_observe.go#L76-L151) — Codex `agentObserveCodexTOML` and Claude `agentObserveSettingsJSON`.
 19. <a id="source-19"></a> [Prompt reader](../../helpers/agent-observe/src/prompt.rs#L10-L52).
 20. <a id="source-20"></a> [Pi observation extension](../../internal/features/pi-recipe-observe.mjs#L33-L170) — saved IDs, session lifecycle, compaction and settlement.
 21. <a id="source-21"></a> [Pi evidence](../../internal/agentsession/observe/pi.go#L49-L112) — `PreparePiRecipe`, `ReadPiRecipe`.
 22. <a id="source-22"></a> [Pi launch binding](../../cmd/yoloctl/session_pi_observe.go#L22) — `preparePiRecipeBinding`.
 23. <a id="source-23"></a> [Pi state projection](../../cmd/yoloctl/session_pi_observe.go#L71-L126) — `piRecipeView`, `piFailureView`.
+24. <a id="source-24"></a> [Team file reminder](../../internal/features/agent_observe.go#L20-L30) — `teamFactsHook` and `teamFactsEvents`; verified at `1f405f25`.
+25. <a id="source-25"></a> [Launch prompt selection](../../cmd/yoloctl/agent_prompt.go#L35-L61) — `sessionPromptProfile`; verified at `1f405f25`.
+26. <a id="source-26"></a> [Codex composition](../../internal/agentbox/codex_projection.go#L759-L793) — `composeCodexRequirements`; verified at `1f405f25`.

@@ -65,14 +65,17 @@ agent's container without the label), disabled, not installed, unknown when the
 runtime cannot be listed or the label is not a version (12 lowercase hex
 characters, the installer's syntax), and `—` outside v1 (agentless, custom
 profile or no team skill). An opted-out box keeps a known hash and appends
-` disabled`; a retained pre-v1 container that opted out shows bare `disabled`.
+` disabled`, after ` outdated` when that hash is not the current one
+(`HASH outdated disabled`); a retained pre-v1 container that opted out shows
+bare `disabled`.
 `box list` adds `TEAM TEXT` before `REASON` in both layouts and `team_text` to
 its JSON rows; `--all-spaces` keeps each controller's value, and a row from a
 controller without team text decodes as unknown. Only full `box show` checks
 the private copy on its inspected container, with or without a usable label;
 confirmed damage shows `damaged` (bare without a version) before the opt-out,
 while another error changes nothing. It checks the Codex projection only for
-an installed version, adding `unavailable` after the opt-out. Each puts its
+an installed version; `unavailable` replaces the status unless the box opted
+out, since disabled wins over unavailable. Each puts its
 sentence on the next line and in JSON `reason`; a damaged program set's space
 remedy replaces the box remedy. The missing-prompt warning at create is
 omitted where team text applies (Pi). Drift and display state do not change.

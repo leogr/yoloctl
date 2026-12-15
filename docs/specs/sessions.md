@@ -103,6 +103,26 @@ instructions, including when resuming the saved conversation.
 `--no-default-prompt` suppresses them at the next launch. Attaching to an
 existing holder uses the same process. [32](#source-32)
 
+[FACT] A container created with team instructions (a built-in Claude, Codex,
+OpenCode, Pi or agy box with the team skill) is launched on the v1 route; any
+other box keeps the legacy startup prompt. On v1, `--no-default-prompt`
+retires the published text and selector but keeps the installation. The text
+renders the built-in manager, coordinator or dev body only when the role names
+that built-in folder. An enabled manager or coordinator launch also publishes
+a selector with the box, launch root, role and adapter. Its reminder hook
+compares `.yolo-team/TEAM.md`, `DIRECTIVES.md` and `STANDING.md` with what the
+current conversation last saw and names a changed file once. Any
+`SessionStart`, and for agy a changed process or checkpoint, resets that
+conversation's memory. [32](#source-32) [36](#source-36) [37](#source-37)
+
+[DERIVED] The reminder reads a file again only when its device, inode, size,
+modification time or change time differs from the stored status. An in-place
+edit that keeps the size and every timestamp leaves the change unseen by
+later prompts until another observed change or a reset. A Firecracker host
+share reports whole-second modification times, so a same-size edit within the
+second of the last read can match; the change time each mount reports is
+unverified. [37](#source-37) [38](#source-38)
+
 [FACT] Default interactive attachment uses the shared renderer, including a
 standalone view without tabs/palette. Full native snapshots preserve screen,
 history and input state; only the holder answers terminal queries. Effects
@@ -286,3 +306,6 @@ a read showing it stopped (never after a lost or uncertain result).
 
 34. <a id="source-34"></a> [Codex resume listener](../digests/codex-resume-listener.md).
 35. <a id="source-35"></a> [Agent conversations and detached startup](../digests/agent-conversations.md).
+36. <a id="source-36"></a> [Team roles](../digests/box-templates-roles.md) — built-in role bodies and the facts selector.
+37. <a id="source-37"></a> [Team file reminder](../digests/team-board.md) — selector checks, status comparison, events and resets.
+38. <a id="source-38"></a> [Share attributes](../../internal/vmshare/share.go#L74-L83) — `attributes` sends the modification time in whole seconds; verified at `1f405f25`.

@@ -199,7 +199,11 @@ does not establish delivery of final SSH output. [16](#source-16)
 Operator guidance is included only for boxes with the operator grant.
 The team skill and startup prompt have independent opt-outs. The team skill
 includes the board format and archive rule, plus coordinator and chat guidance.
-[20](#source-20)
+A built-in Claude, Codex, OpenCode, Pi or agy box with the team skill also gets
+a private, read-only team instructions installation at creation; the prompt
+opt-out retires what a launch publishes from it, not the installation. Codex
+reserves `/etc/codex/requirements.toml` only when both the team skill and the
+default prompt are on. [20](#source-20) [22](#source-22) [23](#source-23)
 
 ## Sources
 
@@ -231,3 +235,5 @@ includes the board format and archive rule, plus coordinator and chat guidance.
 19. <a id="source-19"></a> [Policy DNS](../digests/policy-dns.md) — synthetic mappings, expiry and DNS refresh on connect.
 20. <a id="source-20"></a> [Box skills and startup prompt](../digests/box-skills.md).
 21. <a id="source-21"></a> [Native per-box data folders](../digests/box-data-mounts.md).
+22. <a id="source-22"></a> [Team text eligibility](../../internal/agentbox/team_text.go#L87-L89) — `teamTextEligible`; opt-out in `publish` (L292-L359); verified at `1f405f25`.
+23. <a id="source-23"></a> [Codex reservation](../../internal/agentbox/codex_projection.go#L61-L63) — `codexTeamReservesRequirements`; verified at `1f405f25`.

@@ -88,9 +88,15 @@ relative links. Restore stages complete roots, gives leaves and their files
 the destination UID/GID, and keeps controller parents private. For
 Codex, only a `requirements.toml` verified as a source-generated projection
 is omitted. Explicitly mounted and unverified files retain their bytes.
-The imported declaration still supplies the requested model and effort for
-the destination's first compatible allocation.
-[22](#source-22) [5](#source-5)
+[22](#source-22) [24](#source-24) [5](#source-5)
+
+[FACT] A compatible managed creation on the destination composes a new
+`requirements.toml` from the destination image's requirements, the imported
+declaration's model and effort, and the team text that box installs. A
+retained file that cannot be verified as controller-generated blocks that
+creation when the box has team text, and the refusal names the existing
+move-aside steps; without team text the box is created without the
+projection. [25](#source-25) [26](#source-26)
 
 [FACT] Chat retains desired membership and private server data. The separate
 server-data archive contains private directories and regular files. An
@@ -153,3 +159,6 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 21. <a id="source-21"></a> [Payload passes](../../internal/spacearchive/archive.go#L99-L160) — `WriteWithProgress`, `writePart`.
 22. <a id="source-22"></a> [Native box-data state](../../internal/spacearchive/box_data.go#L24-L71) — writer, link validation and restore.
 23. <a id="source-23"></a> [Imported chat projections](../../internal/managedchat/archive_member.go#L17) — generated credential files and ownership.
+24. <a id="source-24"></a> [Verified projection](../../internal/agentbox/codex_projection.go#L138-L152) — `GeneratedCodexRequirements`, the export skip's test; verified at `1f405f25`.
+25. <a id="source-25"></a> [Creation projection](../../internal/agentbox/codex_projection.go#L323-L399) — `prepareCodexProjection`; `writeCodexProjection` (L687) reads the installed team text and `composeCodexRequirements` (L759) composes the file; verified at `1f405f25`.
+26. <a id="source-26"></a> [Move-aside refusal](../../internal/agentbox/codex_projection.go#L38) — `ErrCodexRequirementsOccupied`; verified at `1f405f25`.

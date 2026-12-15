@@ -91,8 +91,10 @@ record** once it holds them: `box session` still prints its view (JSON too),
 says "record unavailable" and exits nonzero; starting a tracked session can
 fail before launch; the record stays on disk, also across a recreate. The
 way out is the newer build again. On an upgrade it cannot happen: the writer is
-embedded in the controller build, and a box gets it with its next recreate,
-from an image the new controller composed. Codex's `reset_credits` and
+part of the box program set embedded in the controller build, which the
+controller verifies, installs and mounts read-only into each box it creates;
+the image only links to that program, so a box gets the new writer with its
+next recreate. [13](#source-13) Codex's `reset_credits` and
 `usage_allowed` are saved in the plan only when they say something (above
 zero; false). While one Codex box's record holds one, an older controller
 also refuses a **managed resume** in every other box of the space, whatever
@@ -149,5 +151,6 @@ with the box's next `yoloctl box recreate NAME`. [1](#source-1) [6](#source-6) [
 8. <a id="source-8"></a> [Public view](../../internal/agentsession/status.go#L92-L334) — `ObservedView`, `DivergenceView`, `ObservedValueView`, `ContextView`, `StateView`, `observedView`; the view fold in `Describe`, `notes`/`Lines` (box session text), `ContextView.text` and `Line`; key set in cmd/yoloctl/box_session_test.go `checkConversationShape`.
 9. <a id="source-9"></a> [Claude state reporter](claude-reporter.md) — hook state mapping, Notification allowlist and subagent exclusion.
 10. <a id="source-10"></a> [Plan and session groups](../../internal/agentsession/observe/plan.go#L1-L179) — `Plan`, `Session`, `wireEvent.plan`/`session`, `planEvents`, `epoch`, `StorableTime`; `ObservedPlan`, `ObservedSession` and their checks in internal/agentsession/record.go L252-L351, the group fold in apply.go `applyLine`; `TestApplyKeepsEachGroupUntilAReportCarriesIt`, `TestApplyAPlanLineChangesOnlyThePlan`, `TestApplyCarriesResetCreditsAndUsageBlockedOnlyWhenPresent`, `TestReadKeepsPlanReadingsAndPartialGroups`, `TestReadChecksTheResetCreditsAndUsageAllowed`; the writer `write` in helpers/agent-observe/src/writer.rs L72–L96.
-11. <a id="source-11"></a> [Strict decoding](../../internal/agentsession/observe/read.go#L512-L513) — `parseLine` with `DisallowUnknownFields`; record `strictyaml.Decode` in internal/agentsession/record.go; the Rust writer in helpers/agent-observe/src/writer.rs and the recreate rule in docs/digests/claude-reporter.md.
+11. <a id="source-11"></a> [Strict decoding](../../internal/agentsession/observe/read.go#L514-L526) — `parseLine` with `DisallowUnknownFields`; record `strictyaml.Decode` in internal/agentsession/record.go; the Rust writer in helpers/agent-observe/src/writer.rs and the recreate rule in docs/digests/claude-reporter.md.
 12. <a id="source-12"></a> [Ownership scan](../../cmd/yoloctl/session_identity.go#L248-L281) — `checkOwner` loads every other box's record with `agentsession.Load` before comparing account, agent and format.
+13. <a id="source-13"></a> [Program set delivery](../../internal/browserbridge/pair.go#L94-L101) — the reporter checked against its build receipt; the set embedded per architecture in embed_linux_amd64.go and embed_linux_arm64.go (L5-L10), installed by `Install` in install_linux.go (L19-L35) and mounted read-only by `addBrowserMount` in internal/agentbox/browser.go (L87-L93); the links in `agentObserveLinks` (internal/features/agent_observe.go L153-L166) to `AgentObserveProgram` (L12-L16); verified at `1f405f25`.
