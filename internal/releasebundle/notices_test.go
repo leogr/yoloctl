@@ -15,11 +15,24 @@ import (
 
 func TestBuildNoticesUsesPreservedTexts(t *testing.T) {
 	project := os.DirFS("../..")
-	root, err := goToolchainRoot()
-	if err != nil {
-		t.Fatal(err)
+	// A fixture toolchain keeps this test independent of the host's Go
+	// install: distribution packages may omit LICENSE, which only a release
+	// build must refuse (TestBuildNoticesReportsMissingGoToolchainNotice).
+	root := t.TempDir()
+	for name, text := range map[string]string{
+		"LICENSE":                          "fixture Go license\n",
+		"PATENTS":                          "fixture Go patents\n",
+		"src/vendor/example.com/x/LICENSE": "fixture vendored license\n",
+	} {
+		file := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	notices, err := BuildNotices(project)
+	notices, err := buildNotices(project, root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +62,9 @@ func TestBuildNoticesUsesPreservedTexts(t *testing.T) {
 	} {
 		checkSection(project, name, name)
 	}
-	checkSection(os.DirFS(root), "LICENSE", "Go toolchain/LICENSE")
+	for _, name := range []string{"LICENSE", "PATENTS", "src/vendor/example.com/x/LICENSE"} {
+		checkSection(os.DirFS(root), name, "Go toolchain/"+name)
+	}
 
 	const indexName = "LICENSES/INVENTORY.json"
 	const bundleName = "LICENSES/THIRD_PARTY_LICENSES.txt"
