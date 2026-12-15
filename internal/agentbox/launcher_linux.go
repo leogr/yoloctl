@@ -11,8 +11,7 @@ import (
 
 // PrivilegedMainSession asks a running privileged box's endpoint whether it
 // takes the main-session request (contract M-b section 7): one request, no
-// session runs. The current endpoint serves it; use the read-only probe by
-// default. A nil hook keeps the transitional exec-only path.
+// session runs. Tests can replace the read-only probe.
 var PrivilegedMainSession func(ctx context.Context, name string) (bool, error) = ProbeMainSession
 
 // BoxLauncher reads how the inspected container of box name takes a managed
@@ -35,9 +34,6 @@ func launcherSupport(ctx context.Context, client *container.Client, name string,
 	case ev.Mode == RuntimeModePrivileged:
 		if !details.Running {
 			return LauncherSupport{}, nil // its next start runs the current endpoint
-		}
-		if PrivilegedMainSession == nil {
-			return LauncherSupport{Exec: true}, nil
 		}
 		ok, err := PrivilegedMainSession(ctx, name)
 		if err != nil {

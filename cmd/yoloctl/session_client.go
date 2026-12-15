@@ -1385,8 +1385,6 @@ func sessionStartModeOf(ctx context.Context, c *container.Client, name string) (
 	case support.NeedsRestart:
 		warnStartModeOnce(ctx, agentbox.RestartWarning(name))
 		run.mode = startExec
-	case support.Exec:
-		run.mode = startExec
 	case support.Privileged:
 		run.mode = startMarked
 	}

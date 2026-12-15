@@ -19,9 +19,6 @@ type LauncherSupport struct {
 	// NeedsRestart: a running privileged box whose endpoint refuses the
 	// main-session request (started before it).
 	NeedsRestart bool
-	// Exec: the session starts with today's exec and no warning (a privileged
-	// box while its main-session request is not available in this build).
-	Exec bool
 	// Privileged: the box's own endpoint takes the session; a main session
 	// starts with exec after the endpoint's main-session request.
 	Privileged bool

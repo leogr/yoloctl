@@ -117,16 +117,19 @@ func TestTemplateRoleRetirementOnRetainedStart(t *testing.T) {
 				t.Fatalf("role-only set called the runtime: %s", calls)
 			}
 			oldPrompt, oldGuard, oldBinary, oldHolder := prepareSessionPromptFn, guardFreshSessionImageFn, ensureVMBinaryFn, startHolderUnitFn
-			oldLauncher := boxLauncherFn
+			oldLauncher, oldDamage := boxLauncherFn, damagedProgramSetFn
 			t.Cleanup(func() {
 				prepareSessionPromptFn, guardFreshSessionImageFn, ensureVMBinaryFn, startHolderUnitFn = oldPrompt, oldGuard, oldBinary, oldHolder
-				boxLauncherFn = oldLauncher
+				boxLauncherFn, damagedProgramSetFn = oldLauncher, oldDamage
 			})
 			guardFreshSessionImageFn = func(context.Context, string, string) error { return nil }
 			ensureVMBinaryFn = func(context.Context, *container.Client) error { return nil }
 			boxLauncherFn = func(context.Context, *container.Client, string, *container.Details) (agentbox.LauncherSupport, error) {
-				return agentbox.LauncherSupport{Exec: true}, nil
+				return agentbox.LauncherSupport{NeedsRecreate: true}, nil
 			}
+			damagedProgramSetFn = func(string) error { return nil }
+			var output strings.Builder
+			t.Cleanup(bindCLITestLogger(t, &output))
 			prepareSessionPromptFn = func(ctx context.Context, client *container.Client, saved *agentbox.Config) (agentbox.TeamLaunch, error) {
 				if saved.DefaultRole != nil || saved.Role != tc.role {
 					t.Fatalf("start did not load role-only save: %+v", saved)
@@ -137,6 +140,9 @@ func TestTemplateRoleRetirementOnRetainedStart(t *testing.T) {
 			startHolderUnitFn = func(context.Context, *container.Client, session.UnitSpec) error { return atHolder }
 			if _, err := ensureAgentSession(held(ctx), client, cfg.Space, cfg.Name, io.Discard, true, nil, sessionStartOptions{}); !errors.Is(err, atHolder) {
 				t.Fatalf("retained session did not reach holder start: %v", err)
+			}
+			if !strings.Contains(output.String(), agentbox.RecreateWarning(cfg.Name)) {
+				t.Fatalf("retained session omitted the pre-launcher warning: %s", output.String())
 			}
 			if _, err := os.Lstat(filepath.Join(dir, boxskills.PromptLeaf)); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("legacy AGENTS.md survived startup: %v", err)

@@ -16,11 +16,11 @@ box's start mode before the holder starts; a plain shell reads nothing.
 Confined box with the record: **main** (the holder's `--start-main`). Without
 it, or on the old upstream runtime: needs recreate, warned, **exec** (a
 [pre-native box](pre-native-boxes.md) is never started again, so this applies
-only to its current run). A
-privileged box: **marked** (`--mark-main`) when `agentbox.ProbeMainSession`
-(`yoloctl-main-session`, empty, reply required, on a fresh channel then
-closed) is accepted; an explicit refusal needs a restart; unavailable
-transport is an error. [3](#source-3) [4](#source-4)
+only to its current run). For a running privileged box, `agentbox.ProbeMainSession`
+sends `yoloctl-main-session` on a fresh channel and closes it after the reply.
+Acceptance selects **marked** (`--mark-main`). An explicit refusal needs a
+restart. A probe error fails the launch. A stopped privileged box is probed
+after it starts with the current endpoint. [3](#source-3) [4](#source-4)
 
 [FACT] A box whose launch config says `main_launcher` (set at preparation from
 its record) runs the supervisor with `-i --main-exit-marker
@@ -114,7 +114,7 @@ nothing here was run on a VM. [7](#source-7) [9](#source-9) [14](#source-14) [15
 1. <a id="source-1"></a> [internal/openshell/launcher_capability_linux.go](../../internal/openshell/launcher_capability_linux.go#L1) — `LauncherCapabilityName`, `ContainerLauncherCapable`.
 2. <a id="source-2"></a> [internal/openshell/reserve_linux.go](../../internal/openshell/reserve_linux.go#L73) — `reserveOwnedContainerAt` writes the record after `origin.json`; `reservation_cleanup_linux.go` `reservationMember` admits it; tests in `reserve_linux_test.go` and `reservation_cleanup_linux_test.go`.
 3. <a id="source-3"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L1) — `ensureAgentSession`, `sessionStartModeOf`, `restartPrivilegedForMainSession`, stopped-box marker handling.
-4. <a id="source-4"></a> [internal/agentbox/launcher_linux.go](../../internal/agentbox/launcher_linux.go#L1) — `BoxLauncher`, `PrivilegedMainSession`; `launcher.go` `LauncherSupport`; `main_session_probe_linux.go` `ProbeMainSession` and its tests.
+4. <a id="source-4"></a> [internal/agentbox/launcher_linux.go](../../internal/agentbox/launcher_linux.go#L31) — `launcherSupport`; `main_session_probe_linux.go` defines `ProbeMainSession`; verified at `ae8cc5a2` and accompanying changes.
 5. <a id="source-5"></a> [internal/agentbox/launcher_idle_linux.go](../../internal/agentbox/launcher_idle_linux.go#L1) — `OtherContainerProcesses`.
 6. <a id="source-6"></a> [internal/boxstate/boxstate.go](../../internal/boxstate/boxstate.go#L1) — reasons, `ProbeSession`, `deriveDisplay`.
 7. <a id="source-7"></a> [cmd/yoloctl/launcher_warning.go](../../cmd/yoloctl/launcher_warning.go#L1) — `registerStartModeWarnings`; tests in `launcher_warning_test.go`, `expected_run_test.go`; on a damaged copy `agentbox.RecreateWarningFor` (internal/agentbox/launcher.go) and the offer's warning (`TestRecreateOfferWarnsInsteadOfPromptingOnDamage` in program_set_damage_test.go), verified at `5f61fa11` and accompanying changes.
