@@ -118,3 +118,20 @@ func TestHostActionResultsDoNotChangeDelivery(t *testing.T) {
 		t.Fatal("copy callback result was confused with a send receipt")
 	}
 }
+
+func TestFirstLinkDropsUnbalancedTail(t *testing.T) {
+	for _, tc := range []struct{ text, want string }{
+		{"**[Team notes](https://example.org/a_(b))**", "https://example.org/a_(b)"},
+		{"see https://en.wikipedia.org/wiki/Foo_(bar).", "https://en.wikipedia.org/wiki/Foo_(bar)"},
+		{"**PR: https://example.org/pull/12**", "https://example.org/pull/12"},
+		{"line one _\n_https://x/a_", "https://x/a"},
+		{"_opened\nhttps://x/a_ next", "https://x/a_"},
+		{"see https://docs.python.org/3/reference/datamodel.html#object.__init__", "https://docs.python.org/3/reference/datamodel.html#object.__init__"},
+		{"\t ~~https://example.org/a~~", "https://example.org/a"},
+		{"no link here", ""},
+	} {
+		if got := firstLink(tc.text); got != tc.want {
+			t.Errorf("firstLink(%q) = %q, want %q", tc.text, got, tc.want)
+		}
+	}
+}

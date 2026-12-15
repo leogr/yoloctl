@@ -78,8 +78,10 @@ joined channels.
 Clipboard behavior is unchanged. [2](#source-2) [4](#source-4) [6](#source-6)
 
 [FACT] The bare URL scanner searches for the first ASCII space or TAB in
-the original line suffix and uses the line end on a miss. Trailing punctuation
-is trimmed from the intent without moving the scan boundary. [10](#source-10)
+the original line suffix and uses the line end on a miss. The intent drops a
+trailing `.,;:?!]>"'*~`, an unmatched `)`, and a `_` run closing one that
+opens right before the URL or its `[label](`; the scan boundary stays.
+Chat's first link trims alike. [10](#source-10)
 
 ## Sources
 
@@ -92,7 +94,7 @@ is trimmed from the intent without moving the scan boundary. [10](#source-10)
 7. <a id="source-7"></a> [Typed parent routing](../../internal/tui/tab_requests.go#L32) — `tabRequestHandler`, `chatFollowOrigin`, `handleFollowRequest`, `pinFollowSource`, `navigationForSource`; `tui.go:1231–1260` checks generations and `termio/tabrequest.go:338–354` parses the target.
 8. <a id="source-8"></a> [Admission adapter](../../internal/linkview/policy.go#L10) — `Policy`.
 9. <a id="source-9"></a> [Raw destination analysis](../../internal/markdownview/unsafe_links.go#L15) — `UnsafeDestinations` denies raw controls before display sanitization.
-10. <a id="source-10"></a> [Bare URL scan](../../internal/markdownview/document.go#L370) — `URLAt`.
+10. <a id="source-10"></a> [Bare URL scan](../../internal/markdownview/document.go#L372) — `URLAt`, `TrimURL`, `underscoreOpeners`; `chatui/render.go` `firstLink`.
 11. <a id="source-11"></a> [Chat path search](../../internal/filelink/search.go#L28) — `AcceptRoot`, `roots`, `parseSearchPath`, `Find`, `Check`.
 12. <a id="source-12"></a> [Separate Show policy](../../internal/markdownview/document.go#L298) — `Parse`; `chatui/pictures.go:24–60` classifies pictures and `chatui/hover.go:334–354` renders file hints.
 13. <a id="source-13"></a> [Chooser and scrolling rows](../../internal/chatui/overlay.go#L539) — `overlayLines`; `mouse.go:268–281` requests a new observation on pointer re-entry.

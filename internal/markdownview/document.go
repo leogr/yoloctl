@@ -366,7 +366,9 @@ func RenderText(doc Document) string {
 	return strings.Join(lines, "\n")
 }
 
-// URLAt recognizes exactly the existing bare http(s) token at byte i.
+// URLAt recognizes exactly the existing bare http(s) token at byte i. The
+// token ends at the first space or TAB; the link is that token without what
+// TrimURL drops, given the text before it.
 func URLAt(text string, i int) (end int, link string, ok bool) {
 	if !strings.HasPrefix(text[i:], "https://") && !strings.HasPrefix(text[i:], "http://") {
 		return 0, "", false
@@ -377,8 +379,63 @@ func URLAt(text string, i int) (end int, link string, ok bool) {
 	} else {
 		end += i
 	}
-	link = strings.TrimRight(text[i:end], ").,;:]>\"'")
-	return end, link, true
+	return end, TrimURL(text[:i], text[i:end]), true
+}
+
+// TrimURL drops what follows a bare URL in prose; before is the text in front
+// of the URL on its line. It drops trailing punctuation, quotes, closing
+// brackets and the * and ~ emphasis markers; a trailing ) only while the URL
+// has more ) than (; and a run of _ only when it closes the same run opened
+// right before the URL, or right before the [label]( whose destination the
+// URL is. So **https://x/a** and **[t](https://x/a_(b))** link https://x/a
+// and https://x/a_(b), while a bare https://x/#object.__init__ keeps its
+// underscores.
+func TrimURL(before, link string) string {
+	runs := underscoreOpeners(before)
+	// The loop never drops a (, so each dropped ) removes one unmatched ).
+	unmatched := strings.Count(link, ")") - strings.Count(link, "(")
+	for link != "" {
+		n := 1
+		switch last := link[len(link)-1]; {
+		case strings.IndexByte(".,;:?!]>\"'*~", last) >= 0:
+		case last == ')' && unmatched > 0:
+			unmatched--
+		case len(runs) > 0 && strings.HasSuffix(link, runs[len(runs)-1]):
+			// The end of the URL meets the outermost opener first.
+			n = len(runs[len(runs)-1])
+			runs = runs[:len(runs)-1]
+		default:
+			return link
+		}
+		link = link[:len(link)-n]
+	}
+	return link
+}
+
+// underscoreOpeners lists the runs of _ among the emphasis markers (*, _ and
+// ~) that end before, innermost first. When before ends with a link's
+// [label](, the markers are those in front of its [.
+func underscoreOpeners(before string) []string {
+	if label, ok := strings.CutSuffix(before, "]("); ok {
+		i := strings.LastIndexByte(label, '[')
+		if i < 0 {
+			return nil
+		}
+		before = label[:i]
+	}
+	var runs []string
+	for before != "" {
+		c := before[len(before)-1]
+		if c != '*' && c != '_' && c != '~' {
+			break
+		}
+		start := len(strings.TrimRight(before, string(c)))
+		if c == '_' {
+			runs = append(runs, before[start:])
+		}
+		before = before[:start]
+	}
+	return runs
 }
 
 func decorateTokens(text string, pieces []Piece, theme spaceview.Theme, decorate Decorator, prose bool) []Piece {

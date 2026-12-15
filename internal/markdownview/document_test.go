@@ -131,10 +131,60 @@ func TestBareURLBoundaries(t *testing.T) {
 		{"see https://a)\tnext url", 4, len("see https://a)"), "https://a", true},
 		{"https://a\u00a0b", 0, len("https://a\u00a0b"), "https://a\u00a0b", true},
 		{"https://a\xff>", 0, len("https://a\xff>"), "https://a\xff", true},
+		{"~~https://example.org/a~~", 2, len("~~https://example.org/a~~"), "https://example.org/a", true},
+		// Source mode of **[Team notes](https://example.org/a_(b))**.
+		{"**[Team notes](https://example.org/a_(b))**", 15, len("**[Team notes](https://example.org/a_(b))**"), "https://example.org/a_(b)", true},
+		{"(see https://x/Foo_(bar)).", 5, len("(see https://x/Foo_(bar))."), "https://x/Foo_(bar)", true},
 	} {
 		end, link, ok := URLAt(tc.text, tc.i)
 		if end != tc.end || link != tc.link || ok != tc.ok {
 			t.Errorf("URLAt(%q, %d) = (%d, %q, %t), want (%d, %q, %t)", tc.text, tc.i, end, link, ok, tc.end, tc.link, tc.ok)
 		}
+	}
+}
+
+func TestTrimURLTail(t *testing.T) {
+	for _, tc := range []struct{ before, in, want string }{
+		// The cases dev-co asked for: * and ~ always go, _ only when it
+		// closes an opener before the URL or its [label](.
+		{"**PR: ", "https://example.org/pull/12**", "https://example.org/pull/12"},
+		{"see ", "https://docs.python.org/3/reference/datamodel.html#object.__init__", "https://docs.python.org/3/reference/datamodel.html#object.__init__"},
+		{"", "https://x/a~", "https://x/a"},
+		{"Read **[Team notes](", "https://example.org/a_(b))**", "https://example.org/a_(b)"},
+		{"**", "https://x/a**", "https://x/a"},
+		{"", "https://x/a*", "https://x/a"},
+		{"~~", "https://example.org/a~~", "https://example.org/a"},
+		{"_", "https://x/a_", "https://x/a"},
+		{"__", "https://x/a__.", "https://x/a"},
+		{"_**", "https://x/a**_", "https://x/a"},
+		{"**_", "https://x/a_**.", "https://x/a"},
+		{"Read _[notes](", "https://x/a_b)_", "https://x/a_b"},
+		{"_", "https://x/a__", "https://x/a_"},
+		{"", "https://x/a_", "https://x/a_"},
+		{"_x_ ", "https://x/a_", "https://x/a_"},
+		{"](", "https://x/a_", "https://x/a_"},
+		{"", "https://x/a*b", "https://x/a*b"},
+		{"", "https://en.wikipedia.org/wiki/Foo_(bar)", "https://en.wikipedia.org/wiki/Foo_(bar)"},
+		{"", "https://x/a((b))", "https://x/a((b))"},
+		{"", "https://x/a((b)))", "https://x/a((b))"},
+		{"", "https://x/(a)(b))", "https://x/(a)(b)"},
+		{"", "https://x/a)", "https://x/a"},
+		{"", "https://x/a(b).", "https://x/a(b)"},
+		{"", "https://x/a).,;:]>\"'", "https://x/a"},
+		{"", "https://example.org/a?", "https://example.org/a"},
+		{"", "https://example.org/a!", "https://example.org/a"},
+		{"", "https://example.org/a?b=1", "https://example.org/a?b=1"},
+		{"", "))", ""},
+	} {
+		if got := TrimURL(tc.before, tc.in); got != tc.want {
+			t.Errorf("TrimURL(%q, %q) = %q, want %q", tc.before, tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestTrimURLIsLinearInUnmatchedParentheses(t *testing.T) {
+	// A recount per dropped ) would read about 10^12 bytes here.
+	if got := TrimURL("", "https://x/"+strings.Repeat(")", 1<<20)); got != "https://x/" {
+		t.Fatalf("TrimURL kept %d bytes", len(got))
 	}
 }

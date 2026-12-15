@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
@@ -281,18 +282,35 @@ func (m *Model) messageCode(msg *Message) (string, bool) {
 	return first.Block, true
 }
 
+// firstLink is the first valid http(s) URL in a whitespace-separated word of
+// text, trimmed as the views trim it, given the text before it on its line.
 func firstLink(text string) string {
-	for _, word := range strings.Fields(text) {
+	notSpace := func(r rune) bool { return !unicode.IsSpace(r) }
+	for start := 0; ; {
+		skip := strings.IndexFunc(text[start:], notSpace)
+		if skip < 0 {
+			return ""
+		}
+		start += skip
+		end := strings.IndexFunc(text[start:], unicode.IsSpace)
+		if end < 0 {
+			end = len(text)
+		} else {
+			end += start
+		}
+		word := text[start:end]
 		for _, scheme := range []string{"https://", "http://"} {
 			if i := strings.Index(word, scheme); i >= 0 {
-				link := strings.TrimRight(word[i:], ").,;:]>\"'")
+				at := start + i
+				line := strings.LastIndexByte(text[:at], '\n') + 1
+				link := markdownview.TrimURL(text[line:at], word[i:])
 				if hostintegration.ValidateURL(link) == nil {
 					return link
 				}
 			}
 		}
+		start = end
 	}
-	return ""
 }
 
 func (m *Model) moveScroll(delta int) {
