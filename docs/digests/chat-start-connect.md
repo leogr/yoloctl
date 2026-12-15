@@ -66,7 +66,7 @@ holder launch that can arm delivery after a tracked resume.
 ## Sources
 
 1. <a id="source-1"></a> [Start connect](../../cmd/yoloctl/chat_participation.go#L226-L304) — `connectStartedChatParticipant`, `startChatConnectWarning`, `chatStartParticipant`, `connectChatParticipantOnStart`.
-2. <a id="source-2"></a> [Start and recreate calls](../../cmd/yoloctl/agentbox.go#L1097-L1140) — connect after create at L1097 and retained start at L1140. Recreate connects at L3217.
+2. <a id="source-2"></a> [Start and recreate calls](../../cmd/yoloctl/agentbox.go#L1097-L1140) — connect after create at L1097 and retained start at L1140. Recreate connects at L3219.
 3. <a id="source-3"></a> [Rebuild calls](../../cmd/yoloctl/agentbox_reconcile.go#L193-L246).
 4. <a id="source-4"></a> [Shared participation path](../../cmd/yoloctl/chat_participation.go#L144-L205) — `applyChatParticipation`.
 5. <a id="source-5"></a> [Connected-client check](../../cmd/yoloctl/chat_participation.go#L448-L477) — `chatClientUnacknowledged`, `chatClientStatus`.

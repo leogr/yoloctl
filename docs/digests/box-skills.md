@@ -109,7 +109,7 @@ Reattaching to a live holder skips publication. Opt-out retires that file
 and clears the launch environment key for the old hook. [3](#source-3)
 [8](#source-8) [9](#source-9) [10](#source-10) [19](#source-19)
 [20](#source-20) [22](#source-22) [23](#source-23) [24](#source-24)
-[25](#source-25) [26](#source-26) [27](#source-27) [28](#source-28) [29](#source-29)
+[25](#source-25) [26](#source-26) [27](#source-27) [28](#source-28) [29](#source-29) [37](#source-37)
 
 [FACT] The existing read grant on `/usr` covers both prompt paths. The
 inspector distinguishes declared mounts from the reserved skill sources.
@@ -156,3 +156,4 @@ recreation. [11](#source-11) [12](#source-12) [16](#source-16) [17](#source-17)
 34. <a id="source-34"></a> [Version and stable template rendering](../../internal/agentbox/team_text_render.go#L41-L93).
 35. <a id="source-35"></a> [Launch selection](../../internal/agentbox/team_text.go#L149-L212) — load the observed bind and original workdir.
 36. <a id="source-36"></a> [Launch publication](../../internal/agentbox/team_text.go#L292-L359) — stable text, selector and hook selection.
+37. <a id="source-37"></a> [V1 launch selection](../../cmd/yoloctl/agent_prompt.go#L37-L61) — `sessionPromptProfile`.
