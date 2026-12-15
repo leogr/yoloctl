@@ -2,6 +2,7 @@
 
 Verification: `0d06ccf4238713f077c7d8cf6145d0c0beba45ab` and accompanying changes.
 Wake selection verified at `6c1a31b6` and accompanying changes.
+Adapter path verified at `63b6cc1b` and accompanying changes.
 
 [FACT] A new managed holder receives a listener spec only for an enrolled
 OpenShell box using the built-in Codex profile and resuming its tracked saved
@@ -30,7 +31,8 @@ warning and leaves the agent usable.
 existing confined SSH connection. The packaged helper checks the named
 `space` client's status for the expected enrolled account, existing waiter or
 delivery consumer, and pending batch. When ready it starts one stock
-`airc subscribe` with `airc-codex --thread UUID` and the selected mode. The
+`airc subscribe` with `/usr/local/bin/airc-codex --thread UUID` and the selected
+mode. The new-session proof also accepts the bare `airc-codex` form. The
 AIRC worker owns consumer registration and refusal of pending batches.
 The helper uses the verified store path and stops and reaps its child on
 holder stdin closure. Diagnostics go to the holder log. A validated pending
@@ -55,7 +57,7 @@ recovery to the named client's pending-batch procedure.
 4. <a id="source-4"></a> [Chat runtime proof and client paths](../../internal/agentbox/chat.go#L326-L363) — refreshes the projection and verifies the live binds.
 5. <a id="source-5"></a> [Mounted set check](../../internal/agentbox/browser.go#L154-L164).
 6. <a id="source-6"></a> [Holder listener channel](../../internal/session/codex_listener.go#L22-L76).
-7. <a id="source-7"></a> [Confined supervisor](../../helpers/agent-observe/src/codex_resume_listener.rs#L23-L200) — reads status, supervises the fixed command and sends a pending UUID on skip or failure.
+7. <a id="source-7"></a> [Confined supervisor](../../helpers/agent-observe/src/codex_resume_listener.rs#L23-L200) — reads status, supervises the fixed command and sends a pending UUID on skip or failure. `subscriber` (L137-L153) runs `/usr/local/bin/airc-codex`; `new_session.rs` `CODEX` (L7) and its matcher (L55) accept both forms.
 8. <a id="source-8"></a> [AIRC v0.4.0-rc.5 registration and pending refusal](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/src/agent_session/mod.rs#L1492-L1510).
 9. <a id="source-9"></a> [Codex 0.177.1 queue backend race](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/tui/src/session_queue_commands.rs#L41-L59).
 10. <a id="source-10"></a> [Exact recipe owner](../../cmd/yoloctl/recipe_new_session_restart.go#L228-L246) — passes the replacement box's owner context.
