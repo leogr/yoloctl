@@ -12,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/vmwire"
@@ -353,6 +355,14 @@ func TestChatRestartSaysWhenTheServiceStoppedButDidNotStart(t *testing.T) {
 		t.Fatalf("interrupted: %v, calls %v", err, f.calls)
 	}
 
+	// A unit still running after its retirement is reported as observed,
+	// and nothing is started.
+	f = newRestartFixture(t, managedchat.ServerBackendVM)
+	f.observed = []vmwire.UnitProcess{active(oldLaunch), active(oldLaunch), active(oldLaunch)}
+	if _, err := f.run(t.Context()); err == nil || err.Error() != "managed chat service is active after its retirement" || slices.Contains(f.calls, "start") {
+		t.Fatalf("still running: %v, calls %v", err, f.calls)
+	}
+
 	// A requested start that failed keeps its own cause: it may have run.
 	f = newRestartFixture(t, managedchat.ServerBackendVM)
 	f.observed = []vmwire.UnitProcess{active(oldLaunch), active(oldLaunch), {Name: "chat", State: "inactive"}}
@@ -369,8 +379,8 @@ func TestChatRestartFinishesOnlyOnANewReadyLaunch(t *testing.T) {
 		setup func(*restartFixture)
 		want  string
 	}{
-		{name: "same launch", after: []vmwire.UnitProcess{active(oldLaunch)}, want: "did not report a new launch"},
-		{name: "replaced after verification", after: []vmwire.UnitProcess{active(newLaunch), active("00000000000000000000000000000001")}, want: "changed during verification"},
+		{name: "same launch", after: []vmwire.UnitProcess{active(oldLaunch)}, want: `the restarted chat service did not report a new launch (state active, launch "` + oldLaunch + `")`},
+		{name: "replaced after verification", after: []vmwire.UnitProcess{active(newLaunch), active("00000000000000000000000000000001")}, want: `managed chat service changed during verification: launch "` + newLaunch + `" became active "00000000000000000000000000000001"`},
 		{name: "human not ready", after: []vmwire.UnitProcess{active(newLaunch)}, setup: func(f *restartFixture) { f.verifyErr = errors.New("no ready event") }, want: "verify authenticated chat readiness: no ready event"},
 		{name: "server not ready", after: []vmwire.UnitProcess{active(newLaunch)}, setup: func(f *restartFixture) { f.ready = false }, want: "not ready"},
 	} {
@@ -381,7 +391,7 @@ func TestChatRestartFinishesOnlyOnANewReadyLaunch(t *testing.T) {
 				tc.setup(f)
 			}
 			out, err := f.run(t.Context())
-			if err == nil || !strings.Contains(err.Error(), tc.want) || out != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "inspect chat status") || out != "" {
 				t.Fatalf("error %v, output %q", err, out)
 			}
 		})
@@ -395,12 +405,45 @@ func TestChatRestartNeedsAPreparedServiceRoom(t *testing.T) {
 	if _, err := f.run(t.Context()); err == nil || err.Error() != "Run yoloctl chat ensure --space work to set up chat first." {
 		t.Fatalf("absent room: %v", err)
 	}
-	f = newRestartFixture(t, "")
-	if _, err := f.run(t.Context()); err == nil || err.Error() != "This room uses a server box. Run yoloctl box stop chat --space work and then yoloctl chat ensure --space work." {
-		t.Fatalf("box room: %v", err)
+}
+
+// The stop advice names only a server box that ensure's own checks verify
+// and that runs; plain ensure creates or starts a missing or stopped one,
+// and a box that is not the room's keeps its specific refusal.
+func TestChatRestartAdvisesStoppingOnlyAVerifiedRunningServerBox(t *testing.T) {
+	stopAdvice := "This room uses a server box. Run yoloctl box stop chat --space work and then yoloctl chat ensure --space work."
+	setup := "Run yoloctl chat ensure --space work to set up chat first."
+	mismatch := errors.New("managed chat server declaration no longer matches its confined reserved workload; inspect it before recovery")
+	owned := func(runtime boxstate.RuntimeState) *boxstate.Box {
+		return &boxstate.Box{Name: "chat", Container: &container.Container{Name: "chat"}, Runtime: runtime}
 	}
-	if len(f.calls) != 0 {
-		t.Fatalf("box room reached the guest: %v", f.calls)
+	for _, tc := range []struct {
+		name string
+		box  *boxstate.Box
+		cfg  *agentbox.Config
+		err  error
+		want string
+	}{
+		{name: "missing", want: setup},
+		{name: "declared without a container", box: &boxstate.Box{Name: "chat"}, cfg: &agentbox.Config{Name: "chat"}, want: setup},
+		{name: "stopped", box: owned(boxstate.RuntimeStopped), cfg: &agentbox.Config{Name: "chat"}, want: setup},
+		{name: "mismatched", err: mismatch, want: mismatch.Error()},
+		{name: "owned and running", box: owned(boxstate.RuntimeRunning), cfg: &agentbox.Config{Name: "chat"}, want: stopAdvice},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newRestartFixture(t, "")
+			checked := 0
+			chatRestartFn.serverBox = func(context.Context, string, *managedchat.Room, []boxstate.Box) (*boxstate.Box, *agentbox.Config, error) {
+				checked++
+				return tc.box, tc.cfg, tc.err
+			}
+			if _, err := f.run(t.Context()); err == nil || err.Error() != tc.want || checked != 1 {
+				t.Fatalf("error %v (checked %d), want %q", err, checked, tc.want)
+			}
+			if len(f.calls) != 0 {
+				t.Fatalf("box room reached the guest: %v", f.calls)
+			}
+		})
 	}
 }
 

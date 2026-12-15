@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -53,16 +54,17 @@ func chatRestartHostError(space string) error {
 
 // chatRestartService is the guest side of a restart, replaced in tests.
 type chatRestartService struct {
-	observe  func(context.Context, string, *managedchat.Room) (vmwire.UnitProcess, error)
-	support  func(context.Context, string, managedchat.Store, *managedchat.Room) (managedchat.ServerBackend, error)
-	reader8  func(context.Context, string) error
-	retire   func(context.Context, string, *managedchat.Room, bool) error
-	start    func(context.Context, string, managedchat.Store, *managedchat.Room) (bool, error)
-	verify   func(context.Context, string, managedchat.Store, *managedchat.Room, io.Writer) error
-	resolve  func(context.Context, string) ([]boxstate.Box, error)
-	roles    func(context.Context, string, *managedchat.Room, []boxstate.Box) (map[string]bool, error)
-	status   func(context.Context, managedchat.Store, []boxstate.Box) (managedchat.Status, error)
-	settleIn time.Duration
+	observe   func(context.Context, string, *managedchat.Room) (vmwire.UnitProcess, error)
+	support   func(context.Context, string, managedchat.Store, *managedchat.Room) (managedchat.ServerBackend, error)
+	reader8   func(context.Context, string) error
+	retire    func(context.Context, string, *managedchat.Room, bool) error
+	start     func(context.Context, string, managedchat.Store, *managedchat.Room) (bool, error)
+	verify    func(context.Context, string, managedchat.Store, *managedchat.Room, io.Writer) error
+	resolve   func(context.Context, string) ([]boxstate.Box, error)
+	serverBox func(context.Context, string, *managedchat.Room, []boxstate.Box) (*boxstate.Box, *agentbox.Config, error)
+	roles     func(context.Context, string, *managedchat.Room, []boxstate.Box) (map[string]bool, error)
+	status    func(context.Context, managedchat.Store, []boxstate.Box) (managedchat.Status, error)
+	settleIn  time.Duration
 }
 
 var chatRestartFn = chatRestartService{
@@ -88,6 +90,7 @@ var chatRestartFn = chatRestartService{
 	resolve: func(ctx context.Context, space string) ([]boxstate.Box, error) {
 		return newBoxStateResolver().ResolveSpace(ctx, space, boxstate.RuntimeInventory)
 	},
+	serverBox: verifyChatServerBox,
 	roles: func(ctx context.Context, space string, r *managedchat.Room, boxes []boxstate.Box) (map[string]bool, error) {
 		client := container.New(space)
 		return desiredChatOperators(ctx, r, boxes, func(ctx context.Context, box string) (*container.Details, error) {
@@ -123,12 +126,21 @@ func restartManagedChatService(ctx context.Context, space string, store managedc
 	if err := store.Verify(r); err != nil {
 		return err
 	}
-	if !r.Backend.IsService() {
-		return chatRestartf(chatRestartServerBox, r.Server.Name, space, space)
-	}
 	boxes, err := ops.resolve(ctx, space)
 	if err != nil {
 		return err
+	}
+	if !r.Backend.IsService() {
+		// The stop advice names only a verified, running server box; plain
+		// ensure creates or starts a missing or stopped one.
+		current, cfg, err := ops.serverBox(ctx, space, r, boxes)
+		if err != nil {
+			return err
+		}
+		if cfg == nil || current.Container == nil || current.Runtime != boxstate.RuntimeRunning {
+			return chatRestartf(chatRestartSetupFirst, space)
+		}
+		return chatRestartf(chatRestartServerBox, r.Server.Name, space, space)
 	}
 	inventory, err := chatInventory(boxes)
 	if err != nil {
@@ -218,7 +230,7 @@ func restartManagedChatService(ctx context.Context, space string, store managedc
 		return stopped(err)
 	}
 	if retired.State != "inactive" && retired.State != "failed" {
-		return fmt.Errorf("managed chat service is %s after its retirement; inspect chat status", retired.State)
+		return fmt.Errorf("managed chat service is %s after its retirement", retired.State)
 	}
 	if latest, err = store.Load(); err != nil {
 		return stopped(err)
@@ -269,7 +281,7 @@ func restartManagedChatService(ctx context.Context, space string, store managedc
 	}
 	if launch.State != "active" || layout.ValidateIdentity(launch.LaunchID) != nil ||
 		(observed.State == "active" && launch.LaunchID == observed.LaunchID) {
-		return errors.New("the restarted chat service did not report a new launch; inspect chat status")
+		return fmt.Errorf("the restarted chat service did not report a new launch (state %s, launch %q)", launch.State, launch.LaunchID)
 	}
 	if err := ops.verify(ctx, space, store, settled, notice); err != nil {
 		return fmt.Errorf("verify authenticated chat readiness: %w", err)
@@ -286,7 +298,7 @@ func restartManagedChatService(ctx context.Context, space string, store managedc
 		return err
 	}
 	if final != launch {
-		return errors.New("managed chat service changed during verification; inspect chat status")
+		return fmt.Errorf("managed chat service changed during verification: launch %q became %s %q", launch.LaunchID, final.State, final.LaunchID)
 	}
 	return json.NewEncoder(out).Encode(status)
 }

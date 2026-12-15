@@ -549,14 +549,10 @@ func validateManagedServer(cfg *agentbox.Config, r *managedchat.Room) error {
 	return agentbox.ValidateChatServer(cfg, r.Server)
 }
 
-func ensureManagedServer(ctx context.Context, space string, store managedchat.Store, r *managedchat.Room, boxes []boxstate.Box, notice io.Writer) error {
-	if r.Backend.IsService() {
-		return ensureManagedChatService(ctx, space, store, r, boxes)
-	}
-	// The server run this operation creates, starts or reads is the one its
-	// execs, session start and reload assume (container.ExpectedRuns): the
-	// record exists before any creation, so a created run is its own start.
-	ctx = container.WithExpectedRuns(ctx)
+// verifyChatServerBox finds the room's reserved server box and checks its
+// declaration and, when a container exists, its inspected runtime. A missing
+// box gives no box and no error; an unrelated or changed one is refused.
+func verifyChatServerBox(ctx context.Context, space string, r *managedchat.Room, boxes []boxstate.Box) (*boxstate.Box, *agentbox.Config, error) {
 	var current *boxstate.Box
 	for i := range boxes {
 		if boxes[i].Name == r.Server.Name {
@@ -569,21 +565,36 @@ func ensureManagedServer(ctx context.Context, space string, store managedchat.St
 		cfg = current.Config
 	}
 	if cfg == nil && current != nil && current.Container != nil {
-		return errors.New("managed chat cannot adopt an undeclared server container")
+		return nil, nil, errors.New("managed chat cannot adopt an undeclared server container")
 	}
 	if cfg != nil {
 		if err := validateManagedServer(cfg, r); err != nil {
-			return err
+			return nil, nil, err
 		}
 	}
 	if cfg != nil && current.Container != nil {
 		details, err := container.New(space).Inspect(ctx, cfg.Name)
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		if err := agentbox.VerifyChatRuntime(cfg, details); err != nil {
-			return err
+			return nil, nil, err
 		}
+	}
+	return current, cfg, nil
+}
+
+func ensureManagedServer(ctx context.Context, space string, store managedchat.Store, r *managedchat.Room, boxes []boxstate.Box, notice io.Writer) error {
+	if r.Backend.IsService() {
+		return ensureManagedChatService(ctx, space, store, r, boxes)
+	}
+	// The server run this operation creates, starts or reads is the one its
+	// execs, session start and reload assume (container.ExpectedRuns): the
+	// record exists before any creation, so a created run is its own start.
+	ctx = container.WithExpectedRuns(ctx)
+	_, cfg, err := verifyChatServerBox(ctx, space, r, boxes)
+	if err != nil {
+		return err
 	}
 	proof, err := store.Render(r)
 	if err != nil {
