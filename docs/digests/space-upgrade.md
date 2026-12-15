@@ -191,7 +191,7 @@ credentials and server history are kept. [18](#source-18) [19](#source-19)
 4. <a id="source-4"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L99) — `ensureControllerChat`, `sessionRestartRequest`, `startRestartedWorkload`.
 5. <a id="source-5"></a> [space_upgrade_target.go](../../cmd/yoloctl/space_upgrade_target.go#L108) — `readUpgradeRecreateBinding`, `checkUpgradeRecreateTarget`.
 6. <a id="source-6"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L115) — `finishRepairedSpaceUpgrade` and `finishSpaceUpgrade` (migration, box review and debug build selection).
-7. <a id="source-7"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L2751) — `newAgentboxRestartCmd` and `recreateAgentbox` (L3057).
+7. <a id="source-7"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L2811) — `newAgentboxRestartCmd` and `recreateAgentbox` (L3118).
 8. <a id="source-8"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L79) — `Recreate`.
 9. <a id="source-9"></a> [space_upgrade_vm.go](../../cmd/yoloctl/space_upgrade_vm.go#L40) — `readSpaceVMReplacement`, `offerSpaceUpgradeVMRecreate`, `confirmSpaceUpgradeVM`; install_migration.go `firecrackerImageState`, `readLimaStackState`; call site in controller_lifecycle.go `hostControllerLifecycle`; result reporting in space_upgrade.go `runSpaceUpgrade`.
 10. <a id="source-10"></a> [space_upgrade_vm_test.go](../../cmd/yoloctl/space_upgrade_vm_test.go#L1) — Firecracker/Lima selection cases, consent matrix, exit status, and the order before the controller update.

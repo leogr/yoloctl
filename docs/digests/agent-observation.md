@@ -145,10 +145,10 @@ when the ordered reports are unreadable, with current-holder proof. Verified on
 2. <a id="source-2"></a> [Contract constants](../../internal/agentsession/observe/observe.go#L1-L59) — `ContainerDir`, `EnvGeneration`, byte/inode caps, `ErrUnavailable`.
 3. <a id="source-3"></a> [Root mount](../../internal/agentsession/observe/root.go#L19-L137) — `rootOptions`, `EnsureRoot`, `RemoveRoot`, `openRoot`, `mounted`; the Linux mount and filesystem check in root_linux.go, host stubs in root_other.go.
 4. <a id="source-4"></a> [Box binding](../../internal/agentbox/observe.go#L1-L90) — `addObservationRunOptions`, `ObservationBound`, `PrepareObservationRuntime`, `RemoveObservationRuntime`.
-5. <a id="source-5"></a> [Create and inspect](../../internal/agentbox/live.go#L136-L139) — `ObservationEnabled` classification; `Create` calls `addObservationRunOptions` after chat options; `ActualState.ObservationEnabled` in diff.go.
-6. <a id="source-6"></a> [Start and destroy](../../cmd/yoloctl/agentbox.go#L2457-L2459) — `startExistingAgentboxContainer` remounts; `agentbox_destroy.go` calls `RemoveObservationRuntime` after the container's VM state.
+5. <a id="source-5"></a> [Create and inspect](../../internal/agentbox/live.go#L137-L140) — `ObservationEnabled` classification; `Create` calls `addObservationRunOptions` after chat options; `ActualState.ObservationEnabled` in diff.go.
+6. <a id="source-6"></a> [Start and destroy](../../cmd/yoloctl/agentbox.go#L2467-L2469) — `startExistingAgentboxContainer` remounts; `agentbox_destroy.go` calls `RemoveObservationRuntime` after the container's VM state.
 7. <a id="source-7"></a> [Generations](../../internal/agentsession/observe/generation.go#L1-L108) — `Prepare` (discardable evidence, proof-gated retry), `parseGenName`, `createGeneration`; `removeAt` in root.go.
-8. <a id="source-8"></a> [Feature](../../internal/features/agent_observe.go#L1-L151) — `AgentObserveProgram`, status line, async hooks, `agentObserveLinks` and drop-in.
+8. <a id="source-8"></a> [Feature](../../internal/features/agent_observe.go#L1-L171) — `AgentObserveProgram`, status line, async hooks, `agentObserveLinks` and drop-in.
 9. <a id="source-9"></a> [Writer](../../helpers/agent-observe/src/lib.rs#L1-L90) — mode by name in `run`, the C `main` in src/main.rs; `record`, `statusline_record` in src/claude.rs, `record` in src/codex.rs, `locked`, `take`, `append` in src/writer.rs; only used values decoded in src/payload.rs; set member `ObserveName` in internal/browserbridge/pair.go.
 10. <a id="source-10"></a> [Catalog entry](../../internal/features/features.go#L114-L118) — `yolo.agent.observe`.
 11. <a id="source-11"></a> [Reader](../../internal/agentsession/observe/read.go#L1-L594) — `Health`, `Context`, `StatusLine`, `Query`, the states, `Cursor`, `Observation`, `Read`, `listEvents`, `wireEvent`, `parseLine`.
@@ -158,7 +158,7 @@ when the ordered reports are unreadable, with current-holder proof. Verified on
 15. <a id="source-15"></a> [session_summary.go](../../internal/boxstate/session_summary.go#L97) — optional enrichment after required box inventory.
 16. <a id="source-16"></a> [Image paste in the box](../../internal/session/host_bridge.go#L206-L249) — `sandboxImages.upload` and `reuse` run the mounted `ImageCommand`.
 17. <a id="source-17"></a> [Default base](../../assets/containers/agentbox/Dockerfile#L60-L67) — installs Python and links `/usr/local/bin/python3`.
-18. <a id="source-18"></a> [Managed hook configuration](../../internal/features/agent_observe.go#L61-L124).
+18. <a id="source-18"></a> [Managed hook configuration](../../internal/features/agent_observe.go#L76-L144).
 19. <a id="source-19"></a> [Prompt reader](../../helpers/agent-observe/src/prompt.rs#L10-L52).
 20. <a id="source-20"></a> [Pi observation extension](../../internal/features/pi-recipe-observe.mjs#L33-L170) — saved IDs, session lifecycle, compaction and settlement.
 21. <a id="source-21"></a> [Pi evidence](../../internal/agentsession/observe/pi.go#L49-L112) — `PreparePiRecipe`, `ReadPiRecipe`.

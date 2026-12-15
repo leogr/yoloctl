@@ -123,4 +123,4 @@ recipe run. [15](#source-15) [16](#source-16) [17](#source-17)
 19. <a id="source-19"></a> [Wake selection from inventory](../../cmd/yoloctl/recipe_run.go#L388-L410) — `recipeBoxFields` and `applyRecipeWakeDefault`.
 20. <a id="source-20"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L7-L14) — `chatWakeForRole`.
 21. <a id="source-21"></a> [Built-in agy inputs](../../internal/recipe/builtin/arm-chat-listener.yaml#L1-L5) — `wake` falls back to `mentions`.
-22. <a id="source-22"></a> [Built-in recipe adapter data](../../internal/agentprofile/recipe.go#L16-L28) — agy selects `RecipeNativeWait`.
+22. <a id="source-22"></a> [Built-in recipe adapter data](../../internal/agentprofile/recipe.go#L16-L29) — agy selects `RecipeNativeWait`.

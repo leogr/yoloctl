@@ -132,7 +132,7 @@ these native recipe adapters. [15](#source-15)
 12. <a id="source-12"></a> [OpenCode launch lookup](../../cmd/yoloctl/recipe_run.go#L412-L417) — `verifiedRecipeLaunch` verifies the holder independently of the fresh root's first prompt.
 13. <a id="source-13"></a> [Draft proof](../../internal/recipe/terminal.go#L232) — recognizes the composer by its qualified borders and checks the exact draft and peer input.
 14. <a id="source-14"></a> [Exact recipe attach](../../cmd/yoloctl/chat_attach.go#L185-L193) — applies the fresh OpenCode note rule while matching the running generation and holder.
-15. <a id="source-15"></a> [Built-in recipe adapters](../../internal/agentprofile/recipe.go#L3-L43) — evidence adapter table, `CanArmFromHome`, `CanSelectWake`.
+15. <a id="source-15"></a> [Built-in recipe adapters](../../internal/agentprofile/recipe.go#L3-L44) — evidence adapter table, `CanArmFromHome`, `CanSelectWake`.
 16. <a id="source-16"></a> [Pre-attach declaration check](../../cmd/yoloctl/recipe_run.go#L241).
 17. <a id="source-17"></a> [Status wait recovery](../../internal/recipe/stop_remedy.go#L51) — `setStatusWaitRemedy` and `statusReadPhase` name the applicable recovery.
 18. <a id="source-18"></a> [Read-only session inspection](../../cmd/yoloctl/box_session.go#L48-L118) — `newAgentboxSessionCmd` and `readBoxSession`.

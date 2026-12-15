@@ -42,7 +42,7 @@ stopped container must start before that update. [9](#source-9) [10](#source-10)
 ## Sources
 
 1. <a id="source-1"></a> [Image capture](../../internal/controller/image_agent_models.go#L116-L130) — native release version from the selected image.
-2. <a id="source-2"></a> [Allocation](../../internal/agentbox/openshell_create_linux.go#L388-L398) — seed the exact new container.
+2. <a id="source-2"></a> [Allocation](../../internal/agentbox/openshell_create_linux.go#L399-L413) — seed the exact new container.
 3. <a id="source-3"></a> [Maintenance](../../cmd/yoloctl/agent_distribution.go#L161-L182) — invalidate, install, record and enqueue.
 4. <a id="source-4"></a> [No-op version check](../../cmd/yoloctl/autoupdate.go#L82-L93) — reuse observed installed metadata.
 5. <a id="source-5"></a> [Native selection state](../../internal/modelcatalog/agy_state.go#L41-L168) — restore, select, publish and retire a space account.
@@ -50,8 +50,8 @@ stopped container must start before that update. [9](#source-9) [10](#source-10)
 7. <a id="source-7"></a> [Checkpoint dispatch](../../internal/controller/server.go#L895-L931).
 8. <a id="source-8"></a> [Catalog and seed](../../internal/modelcatalog/agy.go#L23-L110) — model listing normalization, family selection and literal effort.
 9. <a id="source-9"></a> [Launch selection](../../cmd/yoloctl/session_model.go#L19-L70).
-10. <a id="source-10"></a> [Inspect selection](../../cmd/yoloctl/agentbox_inspect.go#L145-L172) — source, version and refresh remedy.
-11. <a id="source-11"></a> [Ordinary applier](../../internal/agentbox/live.go#L430-L436) — seed after an exact allocation.
+10. <a id="source-10"></a> [Inspect selection](../../cmd/yoloctl/agentbox_inspect.go#L146-L173) — source, version and refresh remedy.
+11. <a id="source-11"></a> [Ordinary applier](../../internal/agentbox/live.go#L448-L454) — seed after an exact allocation.
 12. <a id="source-12"></a> [Release fixture](../../internal/controller/agy_capture_test.go#L13-L52) — version available before work is queued.
 13. <a id="source-13"></a> [Pinned holder start](../../cmd/yoloctl/session_client.go#L658-L691).
 14. <a id="source-14"></a> [Holder fixture](../../cmd/yoloctl/agy_models_test.go#L20-L96) — one selection on fresh start and no new selection on reattach.

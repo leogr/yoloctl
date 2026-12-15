@@ -65,11 +65,11 @@ holder launch that can arm delivery after a tracked resume.
 
 ## Sources
 
-1. <a id="source-1"></a> [Start connect](../../cmd/yoloctl/chat_participation.go#L226-L307) — `connectStartedChatParticipant`, `startChatConnectWarning`, `chatStartParticipant`, `connectChatParticipantOnStart`.
-2. <a id="source-2"></a> [Start and recreate calls](../../cmd/yoloctl/agentbox.go#L974-L1017) — connect after create at L974 and retained start at L1017. Recreate connects at L3050.
-3. <a id="source-3"></a> [Rebuild calls](../../cmd/yoloctl/agentbox_reconcile.go#L193-L243).
-4. <a id="source-4"></a> [Shared participation path](../../cmd/yoloctl/chat_participation.go#L143-L212) — `applyChatParticipation`.
-5. <a id="source-5"></a> [Connected-client check](../../cmd/yoloctl/chat_participation.go#L452-L477) — `chatClientUnacknowledged`, `chatClientStatus`.
+1. <a id="source-1"></a> [Start connect](../../cmd/yoloctl/chat_participation.go#L226-L304) — `connectStartedChatParticipant`, `startChatConnectWarning`, `chatStartParticipant`, `connectChatParticipantOnStart`.
+2. <a id="source-2"></a> [Start and recreate calls](../../cmd/yoloctl/agentbox.go#L1097-L1140) — connect after create at L1097 and retained start at L1140. Recreate connects at L3217.
+3. <a id="source-3"></a> [Rebuild calls](../../cmd/yoloctl/agentbox_reconcile.go#L193-L246).
+4. <a id="source-4"></a> [Shared participation path](../../cmd/yoloctl/chat_participation.go#L144-L205) — `applyChatParticipation`.
+5. <a id="source-5"></a> [Connected-client check](../../cmd/yoloctl/chat_participation.go#L448-L477) — `chatClientUnacknowledged`, `chatClientStatus`.
 6. <a id="source-6"></a> [Copy notice](../../cmd/yoloctl/agentbox_copy_chat.go#L18-L112) — `copySourceDocument`, `decodeCopySource`, `sourceChatEnrollment`, `chatEnrollmentOf`, `copySourceChatFor`, `copyChatNotice`.
 7. <a id="source-7"></a> [Copy command](../../cmd/yoloctl/agentbox_copy.go#L181) — the notice after success, before attach.
 8. <a id="source-8"></a> [Cross-space source](../../cmd/yoloctl/controller_documents.go#L129) — sent by the source controller.
@@ -77,10 +77,10 @@ holder launch that can arm delivery after a tracked resume.
 10. <a id="source-10"></a> [Server status marking](../../cmd/yoloctl/chat_participation.go#L359-L405) — `requireChatParticipationServer` marks a failed status request; `serverControlRemedy` adds `chat ensure`.
 11. <a id="source-11"></a> [Start regressions](../../cmd/yoloctl/chat_participation_test.go#L167-L290).
 12. <a id="source-12"></a> [Copy regression](../../cmd/yoloctl/agentbox_copy_chat_test.go#L14).
-13. <a id="source-13"></a> [Managed reconcile tail](../../cmd/yoloctl/agentbox_reconcile.go#L1026-L1036) — `settleManagedReconcile`.
+13. <a id="source-13"></a> [Managed reconcile tail](../../cmd/yoloctl/agentbox_reconcile.go#L1025-L1034) — `settleManagedReconcile`.
 14. <a id="source-14"></a> [Verified client paths](../../internal/agentbox/chat.go#L349) — `ChatClientPaths`.
 15. <a id="source-15"></a> [Attach and use startup](../../cmd/yoloctl/session_client.go#L661-L726) — fresh container branches call connect before holder launch; the living holder returns before the container start.
 16. <a id="source-16"></a> [Attach order fixture](../../cmd/yoloctl/agentbox_start_test.go#L199) — `TestAttachConnectsChatBeforeFreshHolder` checks stopped, holder-only and repeated-attach paths.
-17. <a id="source-17"></a> [Recreate connect](../../cmd/yoloctl/agentbox.go#L3043-L3062) — connect after replacement while still inside the managed operation.
+17. <a id="source-17"></a> [Recreate connect](../../cmd/yoloctl/agentbox.go#L3210-L3229) — connect after replacement while still inside the managed operation.
 18. <a id="source-18"></a> [Enrollment allocation](../../cmd/yoloctl/chat_runtime.go#L378-L434) — ordinary start connect and session or the bound explicit connect flow in `runChatEnrollCommand`.
 19. <a id="source-19"></a> [Exact allocation inspection](../../cmd/yoloctl/session_client.go#L388-L419) — `inspectSessionRun`. `startBoundEnrollmentSession` installs that expectation before the detached startup. `TestChatEnrollConnectRecreateStartsTheReplacement` exercises the combined CLI sequence with a stale list row and verifies the holder starts on the allocation.

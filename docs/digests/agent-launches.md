@@ -1,7 +1,7 @@
 # Tracked agent launches and settlement
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; resume-file preflight on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes; re-read cited sources when changing behavior. Sources 10 and 13 verified on `ea2f6d0b`.
-Team instructions launch wiring verified at `63b6cc1b77b96939169c7c0fd0bdf39006ebf723` and accompanying changes.
+Team instructions launch wiring verified at `d4bbc4db10e7fbaf3a8ab3edeaa9e321d360fe9d`.
 
 [FACT] A tracked start requires the command wrapper's native space-operation
 lock to be still held (a context witness) and takes only the box lock, kept
@@ -56,7 +56,7 @@ afterwards. An unproved cleanup or in-sync reconcile records nothing.
 the inspected run. It passes the same selection to tracked and untracked
 launches so native model and conversation args compose with the selected
 route. Reattaching to a live holder skips selection. A v1 Claude launch
-uses the append file with its prompt snapshot disabled. A v1 Codex launch
+with the prompt enabled uses the append file with its prompt snapshot disabled. A v1 Codex launch
 refreshes its private requirements after selection, even on opt-out, and
 clears the legacy prompt variable. Only a selected reminder supplies
 `YOLOCTL_TEAM_SELECTOR`. Other managed agent launches clear it. [14](#source-14)
@@ -68,12 +68,12 @@ clears the legacy prompt variable. Only a selected reminder supplies
 2. <a id="source-2"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L63) — `sessionTrackingFor`, `beginTrackedSession`.
 3. <a id="source-3"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L370-L563) — `ensureAgentSession`.
 4. <a id="source-4"></a> [launch.go](../../internal/agentsession/launch.go#L107) — `Allocate`, `Dispatch`, `Bind`, `CloseExit`, `SettleResume`, `Close`, `SandboxReplaced`, `Uncertain`.
-5. <a id="source-5"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L292) — `launch`, `settle`.
+5. <a id="source-5"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L293) — `launch`, `settle`.
 6. <a id="source-6"></a> [tombstone.go](../../internal/session/tombstone.go#L13-L76) — `LaunchToken`, `ValidLaunchToken`; holder writes at holder.go L283, L460.
 7. <a id="source-7"></a> [unit.go](../../internal/session/unit.go#L36-L196) — `UnitSpec.LaunchToken`, `--launch-token`, `HolderUnitState`, `ProbeVMMarker`; parsed in session_hold.go L59-L61.
-8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L470) — `applySessionStart`, `recordSessionEnded`.
-9. <a id="source-9"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L832) — `startAgentbox`; `recreateAgentbox` at L2953 and `removeAgentboxConfig` at L2836.
-10. <a id="source-10"></a> [Managed reconcile](../../cmd/yoloctl/agentbox_reconcile.go#L955-L994) — `reconcileManaged` wires `onSessionEnded` before reconcile and passes the creation result to `applySessionStart`.
+8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L476) — `applySessionStart`, `recordSessionEnded`.
+9. <a id="source-9"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L841) — `startAgentbox`; `recreateAgentbox` at L2965 and `removeAgentboxConfig` at L2848.
+10. <a id="source-10"></a> [Managed reconcile](../../cmd/yoloctl/agentbox_reconcile.go#L958-L997) — `reconcileManaged` wires `onSessionEnded` before reconcile and passes the creation result to `applySessionStart`.
 11. <a id="source-11"></a> [replacement_settlement_test.go](../../cmd/yoloctl/replacement_settlement_test.go#L124-L331) — seam regressions, the policy restart, failures after a proved cleanup, an unproved cleanup, missing-member creation and negatives; `recreateChatMember` in chat_runtime.go L694-L716.
 12. <a id="source-12"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L269-L307) — `endSession`, `cleanupManagedSession`, the restart and recreate close details.
 13. <a id="source-13"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L272-L275) — `runControllerDocument` saves the box manifest and calls `reconcileAndPrint`.

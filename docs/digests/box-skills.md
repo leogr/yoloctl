@@ -7,7 +7,7 @@ Operator skill rename verified on `4a7f243c` and accompanying changes.
 Per-box startup instructions verified on `8041c3aa` and accompanying changes.
 Shared chat rules verified on `e1a17226` and accompanying changes.
 Team board delivery verified on `53018e06` and accompanying changes.
-Frozen team text verified on `63b6cc1b` and accompanying changes.
+Frozen team text verified on `d4bbc4db`.
 
 [FACT] On controller startup, including a controller upgrade, yoloctl writes
 its embedded skill pages under `/opt/yoloctl/box-skills`. Four
@@ -128,31 +128,31 @@ recreation. [11](#source-11) [12](#source-12) [16](#source-16) [17](#source-17)
 6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L72) — upstream client, server and skill.
 7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — under `assets/team/yolo-team/`, see rule 8 and **Every chat message** in `SKILL.md` and the manager and coordinator duties in `roles/manager/ROLE.md` and `roles/coordinator/ROLE.md`. Under `references/`, see the board, standing tasks, fingerprint and channel notes in `team.md`, **In the chat** and **When the skill changes** in `coordinator.md`, **Quick start in #space** in `setup.md`, retention, reconnect, catch-up and Mermaid in `chat.md`, and stage setup and reset in `stage.md`.
 8. <a id="source-8"></a> [Prompt specification](../../internal/agentprofile/default_prompt.go#L16) — one environment, argv or JSON route.
-9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L865) — wake, fallback and prompt composition.
-10. <a id="source-10"></a> [Tracked prompt launch](../../cmd/yoloctl/session_identity.go#L362-L394) — managed starts and resumes.
+9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L868) — wake, fallback and prompt composition.
+10. <a id="source-10"></a> [Tracked prompt launch](../../cmd/yoloctl/session_identity.go#L363-L395) — managed starts and resumes.
 11. <a id="source-11"></a> [Baseline policy](../../internal/agentbox/compose.go#L474) — read-only `/usr`.
-12. <a id="source-12"></a> [Runtime comparison](../../internal/agentbox/skills.go#L36-L65) — classifies and compares inspected skill mounts.
+12. <a id="source-12"></a> [Runtime comparison](../../internal/agentbox/skills.go#L36-L68) — classifies and compares inspected skill mounts.
 13. <a id="source-13"></a> [Native creation](../../internal/agentbox/openshell_create_linux.go#L53-L88) — mounts and private publication before Codex requirements.
 14. <a id="source-14"></a> [Privileged creation](../../internal/agentbox/live.go#L383-L427) — same publisher and mount selection.
 15. <a id="source-15"></a> [Runtime features](../../internal/agentbox/privileged.go#L35-L47) — includes operator image setup from an effective capability.
 16. <a id="source-16"></a> [Replacement consent](../../internal/agentbox/reconcile.go#L184-L186) — protects the existing container before applying effects.
 17. <a id="source-17"></a> [Diff plan](../../internal/agentbox/diff.go#L233-L251) — records the mount difference independently of the displayed reason.
 18. <a id="source-18"></a> [Composed image](../../internal/agentboximage/composed.go#L39-L47) — the rendered recipe determines the image reference.
-19. <a id="source-19"></a> [Prompt publication](../../cmd/yoloctl/box_prompt.go#L30) — render, replace and retire the per-box file.
-20. <a id="source-20"></a> [Managed launch](../../cmd/yoloctl/session_client.go#L644-L681).
+19. <a id="source-19"></a> [Prompt publication](../../cmd/yoloctl/box_prompt.go#L137) — render, replace and retire the per-box file.
+20. <a id="source-20"></a> [Managed launch](../../cmd/yoloctl/session_client.go#L644-L682).
 21. <a id="source-21"></a> [Runtime destruction](../../cmd/yoloctl/agentbox_destroy.go#L151-L164) — retires both publication forms.
-22. <a id="source-22"></a> [Hook settings](../../internal/features/agent_observe.go#L61-L124).
+22. <a id="source-22"></a> [Hook settings](../../internal/features/agent_observe.go#L76-L151).
 23. <a id="source-23"></a> [Hook reader](../../helpers/agent-observe/src/prompt.rs#L10-L52).
 24. <a id="source-24"></a> [Claude profile](../../internal/agentprofile/builtin/claude.yaml#L7-L9).
 25. <a id="source-25"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L7-L9).
 26. <a id="source-26"></a> [OpenCode profile](../../internal/agentprofile/builtin/opencode.yaml#L1-L5).
 27. <a id="source-27"></a> [agy profile](../../internal/agentprofile/builtin/agy.yaml#L1-L4).
 28. <a id="source-28"></a> [Pi profile](../../internal/agentprofile/builtin/pi.yaml#L1-L27).
-29. <a id="source-29"></a> [Profile selection and opt-out](../../cmd/yoloctl/agent_prompt.go#L10-L28).
+29. <a id="source-29"></a> [Profile selection and opt-out](../../cmd/yoloctl/agent_prompt.go#L13-L31).
 30. <a id="source-30"></a> [Embedded template reader](../../internal/boxtemplate/catalog.go#L80-L115) — one team asset for catalog lookup and publication.
 31. <a id="source-31"></a> [Board tool link](../../internal/features/team_skill.go#L26-L28) — the team skill feature links `yolo-team` from the mounted program set.
 32. <a id="source-32"></a> [Private installation](../../internal/agentbox/team_text_create.go#L23-L132) — eligibility, sources, mount and label.
 33. <a id="source-33"></a> [Chat member replacement](../../cmd/yoloctl/chat_runtime.go#L718-L739) — shared lifecycle.
-34. <a id="source-34"></a> [Version and stable template rendering](../../internal/agentbox/team_text_render.go#L24-L90).
+34. <a id="source-34"></a> [Version and stable template rendering](../../internal/agentbox/team_text_render.go#L41-L93).
 35. <a id="source-35"></a> [Launch selection](../../internal/agentbox/team_text.go#L149-L212) — load the observed bind and original workdir.
-36. <a id="source-36"></a> [Launch publication](../../internal/agentbox/team_text.go#L291) — stable text, selector and hook selection.
+36. <a id="source-36"></a> [Launch publication](../../internal/agentbox/team_text.go#L292-L359) — stable text, selector and hook selection.

@@ -52,9 +52,9 @@ recovery to the named client's pending-batch procedure.
 
 ## Sources
 
-1. <a id="source-1"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L289-L411) — checks the target owner before allocating and supplies the UUID only on a resume.
+1. <a id="source-1"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L290-L412) — checks the target owner before allocating and supplies the UUID only on a resume.
 2. <a id="source-2"></a> [Listener admission](../../cmd/yoloctl/session_codex_listener.go#L16-L89) — declaration settings, run and bind verification, and old or damaged set remedies.
-3. <a id="source-3"></a> [Session start and holder spec](../../cmd/yoloctl/session_client.go#L749-L811).
+3. <a id="source-3"></a> [Session start and holder spec](../../cmd/yoloctl/session_client.go#L746-L868).
 4. <a id="source-4"></a> [Chat runtime proof and client paths](../../internal/agentbox/chat.go#L326-L363) — refreshes the projection and verifies the live binds.
 5. <a id="source-5"></a> [Mounted set check](../../internal/agentbox/browser.go#L154-L164).
 6. <a id="source-6"></a> [Holder listener channel](../../internal/session/codex_listener.go#L22-L76).
@@ -71,7 +71,7 @@ recovery to the named client's pending-batch procedure.
 17. <a id="source-17"></a> [Connection teardown](../../internal/session/holder.go#L393-L433).
 18. <a id="source-18"></a> [Codex 0.177.1 saved queue test](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/app-server/tests/suite/v2/thread_queue.rs#L554-L641).
 19. <a id="source-19"></a> [Pinned AIRC Codex queue adapter](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/src/bin/airc-codex.rs#L186-L224).
-20. <a id="source-20"></a> [Built-in adapter selection](../../internal/agentprofile/recipe.go#L17-L33).
+20. <a id="source-20"></a> [Built-in adapter selection](../../internal/agentprofile/recipe.go#L17-L34).
 21. <a id="source-21"></a> [AIRC status](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/src/agent_session/mod.rs#L1611) — includes saved delivery state and live consumer.
 22. <a id="source-22"></a> [AIRC pending batch publication](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/src/agent_session/mod.rs#L1808-L1814) — persists the batch before delivering it to the consumer.
 23. <a id="source-23"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L7-L14) — `chatWakeForRole` uses the resolved built-in folder.

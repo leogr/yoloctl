@@ -3,7 +3,7 @@
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; reporter `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes;
 official Linux amd64 release `1.2.17`, inspected 2026-10-05. Re-read cited
 sources when changing behavior. PTY policy verified at `34c0176b` and accompanying changes.
-Team instructions launch wiring verified at `63b6cc1b77b96939169c7c0fd0bdf39006ebf723` and accompanying changes.
+Team instructions launch wiring verified at `d4bbc4db10e7fbaf3a8ab3edeaa9e321d360fe9d`.
 
 [FACT] The `agy` profile requires `agy`, `github` and its status line
 reporter `yolo.agent.observe-agy` ([agy reporter](agy-observation.md)) plus

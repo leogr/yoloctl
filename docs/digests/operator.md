@@ -139,7 +139,7 @@ the receipts of its child admissions in that controller generation. [33](#source
 3. <a id="source-3"></a> [cmd/yoloctl/controller_test.go](../../cmd/yoloctl/controller_test.go#L191) — CLI fidelity, authority and path tests.
 4. <a id="source-4"></a> [cmd/yoloctl/controller_operator.go](../../cmd/yoloctl/controller_operator.go#L31) — authorization, provisioning support, warnings and path translation.
 5. <a id="source-5"></a> [internal/controller/server.go](../../internal/controller/server.go#L330) — `ServeConn`: trusted principal, request admission and execution cancellation.
-6. <a id="source-6"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L378-L395) — operator mounts and incarnation labels.
+6. <a id="source-6"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L379-L396) — operator mounts and incarnation labels.
 7. <a id="source-7"></a> [internal/operator/endpoint.go](../../internal/operator/endpoint.go#L58) — registration lifecycle and endpoint provisioning.
 8. <a id="source-8"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L111) — shared frontend routing and cross-space copy.
 9. <a id="source-9"></a> [assets/embed.go](../../assets/embed.go#L19) — embedded BoxOperatorSkill.
@@ -155,7 +155,7 @@ the receipts of its child admissions in that controller generation. [33](#source
 16. <a id="source-16"></a> [OpenCode adapter](opencode.md) — native runtime, account and validation contracts.
 17. <a id="source-17"></a> [Box-use](box-use.md) — shared-agent interaction contract.
 18. <a id="source-18"></a> [Creation preset](../../cmd/yoloctl/agentbox_operator.go#L5-L37) — maintained list and `applyOperatorCreatePreset`.
-19. <a id="source-19"></a> [Create command](../../cmd/yoloctl/agentbox.go#L1027-L1187) — shared handler, validation, workdir and flag registration.
+19. <a id="source-19"></a> [Create command](../../cmd/yoloctl/agentbox.go#L1035-L1195) — shared handler, validation, workdir and flag registration.
 20. <a id="source-20"></a> [Preset regressions](../../cmd/yoloctl/agentbox_operator_test.go#L17) — decoded controller requests, saved settings, validation and real Cobra completion.
 21. <a id="source-21"></a> [Operator chat boundary](operator-chat.md) — allowed administration, participation and protected human server.
 22. <a id="source-22"></a> [Privileged development boxes](privileged-boxes.md) — host-started launch boundary.

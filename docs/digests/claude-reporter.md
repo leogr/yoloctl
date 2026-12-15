@@ -1,6 +1,6 @@
 # Claude status line and hook reporter
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; test citations re-anchored on `9e0761f5f103449b59a79176c30bc3bcfbab12b0` and accompanying changes; plan and session groups on `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes; Claude question correlation and recipe placement on `9932541254f4cde3b3e82b0d5537f28cba179ce7` and accompanying changes; the Rust reporter in the box program set on `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes; the team file reminder hooks on `63b6cc1b77b96939169c7c0fd0bdf39006ebf723` and accompanying changes; re-read cited symbols when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; test citations re-anchored on `9e0761f5f103449b59a79176c30bc3bcfbab12b0` and accompanying changes; plan and session groups on `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes; Claude question correlation and recipe placement on `9932541254f4cde3b3e82b0d5537f28cba179ce7` and accompanying changes; the Rust reporter in the box program set on `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes; the team file reminder hooks on `d4bbc4db10e7fbaf3a8ab3edeaa9e321d360fe9d`; re-read cited symbols when changing behavior.
 
 [FACT] The Claude profile requires `yolo.agent.observe` and names it as
 `session.observe.push`. A push feature must also appear in `requires_features`.

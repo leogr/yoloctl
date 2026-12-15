@@ -97,12 +97,12 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 5. <a id="source-5"></a> [layout.go](../../internal/layout/layout.go#L359) — `BoxSessionPath`.
 6. <a id="source-6"></a> [record.go](../../internal/agentsession/record.go#L90) — `Record`, `Validate`, `Load`, `Remove`, `save`, `retire`, `Target`.
 7. <a id="source-7"></a> [launch.go](../../internal/agentsession/launch.go#L15-L96) — `BoxLock`, `LoadLocked`, `Save`; destroy in cmd/yoloctl agentbox.go `removeAgentboxConfig`.
-8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L179) — `plan`, `launch`, `uncertainError`, `checkOwner`, `namesConversation`.
-9. <a id="source-9"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L449-L554) — `retireForNewSession`, `bindLiveLaunch`, `liveHolderError`.
-10. <a id="source-10"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L131-L170) — `noteExit`, `exitHint`, `noteHolderLost`.
+8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L180) — `plan`, `launch`, `uncertainError`, `checkOwner`, `namesConversation`.
+9. <a id="source-9"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L450-L555) — `retireForNewSession`, `bindLiveLaunch`, `liveHolderError`.
+10. <a id="source-10"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L132-L171) — `noteExit`, `exitHint`, `noteHolderLost`.
 11. <a id="source-11"></a> [status.go](../../internal/agentsession/status.go#L22) — `Status` and its view types, `Describe`, `Line`.
-12. <a id="source-12"></a> [boxstate.go](../../internal/boxstate/boxstate.go#L153-L225) — `Box.Conversation`, resolver hook; projected at L471–L473 after inventory.
-13. <a id="source-13"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L459) — `restartConversationNote`, which names the last reported conversation after a switch.
+12. <a id="source-12"></a> [boxstate.go](../../internal/boxstate/boxstate.go#L153-L230) — `Box.Conversation`, resolver hook; projected at L485–L487 after inventory.
+13. <a id="source-13"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L495) — `restartConversationNote`, which names the last reported conversation after a switch.
 14. <a id="source-14"></a> [agentsession_test.go](../../internal/agentsession/agentsession_test.go#L1) — record, transitions, policy, status.
 15. <a id="source-15"></a> [session_identity_test.go](../../cmd/yoloctl/session_identity_test.go#L1) — tracked lifecycle with fakes.
 16. <a id="source-16"></a> [launch_token_test.go](../../internal/session/launch_token_test.go#L1) — legacy decoding, token format; holder round trip in `TestHolderLifecycle`.

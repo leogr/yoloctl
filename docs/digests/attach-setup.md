@@ -124,8 +124,8 @@ original view stays open. [25](#source-25)
 16. <a id="source-16"></a> [Initial and repeated qualification](../../internal/agentbox/openshell_policy_restart_linux.go#L79-L120) — saved-policy qualification reused by `NativePreparedStart`.
 17. <a id="source-17"></a> [Generation start preflight](../../internal/agentbox/openshell_generation_start_linux.go#L160-L187) — independent read; `readServiceInventory` in vmservice inventory_bounded.go owns the two-minute capture.
 18. <a id="source-18"></a> [Missing container attach](../../cmd/yoloctl/session_client.go#L593-L603) — reconcile before session launch.
-19. <a id="source-19"></a> [Native create transaction wiring](../../internal/agentbox/openshell_create_linux.go#L145-L166) — checks before reservation.
-20. <a id="source-20"></a> [Native create forward qualification](../../internal/agentbox/openshell_create_linux.go#L539-L558) — owned inventory, retained and conflicting services.
+19. <a id="source-19"></a> [Native create transaction wiring](../../internal/agentbox/openshell_create_linux.go#L155-L176) — checks before reservation.
+20. <a id="source-20"></a> [Native create forward qualification](../../internal/agentbox/openshell_create_linux.go#L554-L573) — owned inventory, retained and conflicting services.
 
 21. <a id="source-21"></a> [Lifecycle fact publication](../../cmd/yoloctl/space_operation.go#L218-L239) — worker role synchronization and release.
 22. <a id="source-22"></a> [Acknowledged handoff](../../internal/controller/server.go#L748-L788) — release of the originating admission before dispatch.

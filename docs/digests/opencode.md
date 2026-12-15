@@ -4,7 +4,7 @@ Verification: `bfa83927136293f6dfdbfe32ddf7eca3b235a2c8` and accompanying change
 Managed launch source reference verified at `6c1a31b6` and accompanying changes.
 Upstream inspected at `v1.18.34` (`aec0b9a6d8898f68f923aaf08b7306d931fd9d76`).
 Re-read cited sources when changing behavior.
-Team instructions launch wiring verified at `63b6cc1b77b96939169c7c0fd0bdf39006ebf723` and accompanying changes.
+Team instructions launch wiring verified at `d4bbc4db10e7fbaf3a8ab3edeaa9e321d360fe9d`.
 
 [FACT] The embedded `opencode` profile requires `opencode`, `github` and `yolo.agent.observe-opencode`, launches
 `opencode --auto`, and uses `opencode-ai` for npm versions/update commands.

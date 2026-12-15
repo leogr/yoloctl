@@ -2,7 +2,7 @@
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; install prefix `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; upstream Pi `v1.0.3` (`d78dc83d633229d12f8b79631384c4c2717c399f`). Re-read cited sources when changing behavior. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
 Listener selection verified at `6c1a31b6` and accompanying changes.
-Team instructions launch wiring verified at `63b6cc1b77b96939169c7c0fd0bdf39006ebf723` and accompanying changes.
+Team instructions launch wiring verified at `d4bbc4db10e7fbaf3a8ab3edeaa9e321d360fe9d`.
 Attach recovery after a failed dial verified at `63b6cc1b` and accompanying changes.
 
 [FACT] The embedded `pi` profile uses the Ubuntu base, requires `pi` and
@@ -153,7 +153,7 @@ discovery of personal and project prompt sources. [37](#source-37)
 29. <a id="source-29"></a> [Image-drift check](../../cmd/yoloctl/session_client.go#L470-L506) — live holder before the fresh-launch guard.
 30. <a id="source-30"></a> [Pi startup verification](../../internal/features/pi-recipe-observe.mjs#L14-L51) — exact UUID or fork from the requested transcript.
 31. <a id="source-31"></a> [Pi launch wrapper](../../cmd/yoloctl/session_pi_observe.go#L46-L69) — required validator for managed resume.
-32. <a id="source-32"></a> [Tracked startup result](../../cmd/yoloctl/session_identity.go#L382-L409) — launch scope and host-visible Pi recovery.
+32. <a id="source-32"></a> [Tracked startup result](../../cmd/yoloctl/session_identity.go#L383-L410) — launch scope and host-visible Pi recovery.
 33. <a id="source-33"></a> [Holder exit](../../internal/session/holder.go#L423-L469) — display and exit record.
 34. <a id="source-34"></a> [Pi diagnostic](../../internal/session/pi_resume.go#L10-L60) — launch flag, matching and scoped remedy.
 35. <a id="source-35"></a> [Attach handoff](../../cmd/yoloctl/session_client.go#L328-L342) — same-launch refusal after a failed dial; `awaitRecordedExitAfterDial` (L1100-L1131) rereads while the socket is gone and the holder runs, with the owned attach setup's two-minute fail-safe; `TestAwaitRecordedExitAfterDialEnds`; `TestPiResumeRefusalAfterAttachSocketWasReady`.

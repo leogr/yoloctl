@@ -1,6 +1,6 @@
 # Team board and ticket tool
 
-Verification: `63b6cc1b77b96939169c7c0fd0bdf39006ebf723` and accompanying changes.
+Verification: `d4bbc4db10e7fbaf3a8ab3edeaa9e321d360fe9d`.
 
 [FACT] `yolo-team` is a standalone Rust program linked into the box PATH by
 `yolo.team.skill`. The box-program build produces static musl executables for
@@ -46,7 +46,7 @@ Notes. Existing full dates carry through. Retries reuse the snapshots.
 [8](#source-8) [9](#source-9) [11](#source-11)
 
 [FACT] `yolo-team facts --hook AGENT` is the internal team file reminder for
-agent prompt hooks; it is not in the tool's help. It never looks up, locks or
+agent prompt hooks; help omits it. It never looks up, locks or
 changes a project. Without `YOLOCTL_TEAM_SELECTOR`, with its file absent, for a
 role other than exactly `manager` or `coordinator`, or for another adapter, it
 ends before reading anything else. Otherwise it stats
@@ -58,18 +58,18 @@ bytes name the file in one fixed reminder. A missing, unreadable, linked or
 special entry is skipped and keeps its record. [13](#source-13) [14](#source-14)
 [15](#source-15) [18](#source-18)
 
-[FACT] Claude and Codex pass their hook event: any `SessionStart` removes that
-conversation's memory, and `UserPromptSubmit` prints `hookSpecificOutput`
-additional context. agy acts only on `PreInvocation` with an explicit
-`invocationNum` of 0 and injects a system message step. A changed agy process
-or newest transcript `CHECKPOINT` line also resets, removing the record before
-output; a missing transcript keeps the observed checkpoint; other unavailable
-signals reset nothing. Native
+[FACT] Claude, Codex and agy pass the hook event; any `SessionStart` removes
+that conversation's memory. Claude and Codex `UserPromptSubmit` prints
+`hookSpecificOutput` additional context; agy reminds only on `PreInvocation`
+with explicit `invocationNum` 0, injecting a system message step.
+[19](#source-19) A changed agy process or newest transcript `CHECKPOINT` line
+also resets, removing the record before output; a missing transcript keeps
+the observed checkpoint; other unavailable signals reset nothing. Native
 memory is one `0600` file per box, root, adapter and conversation under
-`$HOME/.yoloctl-team-facts`, written after the output was flushed. A missing
+`$HOME/.yoloctl-team-facts`, written after output is flushed. A missing
 ID, or one not in its profile's format, neither uses, advances nor clears
 memory. The OpenCode and Pi shims send `{"session","memory"}` and receive
-`{"memory","text"}`. A reset only removes the record; if that fails, one fixed
+`{"memory","text"}`. A reset only removes the record; on failure, one fixed
 line names the folder, the error and the remedies (Claude and Codex:
 `systemMessage`, exit 0; agy: stderr, exit 1). Other failures exit 1 silently. [13](#source-13) [16](#source-16)
 [17](#source-17) [18](#source-18)
@@ -81,7 +81,7 @@ line names the folder, the error and the remedies (Claude and Codex:
 3. <a id="source-3"></a> [Companion selection](../../internal/browserbridge/pair.go#L129-L136) — the current companion requires the member.
 4. <a id="source-4"></a> [Project and safe reads](../../helpers/yolo-team/src/storage.rs#L38-L168) — `project`, `open`, `stat`, `folder`, `ticket_ids`, `read_file`.
 5. <a id="source-5"></a> [Atomic publication and lock](../../helpers/yolo-team/src/storage.rs#L209-L264) — `publish`, `lock`, `Lock::drop`.
-6. <a id="source-6"></a> [Command lifecycle](../../helpers/yolo-team/src/main.rs#L141-L300) — `update`, `complete` and `execute`.
+6. <a id="source-6"></a> [Command lifecycle](../../helpers/yolo-team/src/main.rs#L133-L292) — `update`, `complete` and `execute`.
 7. <a id="source-7"></a> [Ticket record](../../helpers/yolo-team/src/ticket.rs#L154-L248) — `freeze_completion`, `encode`, `split` and `validate`.
 8. <a id="source-8"></a> [View rendering](../../helpers/yolo-team/src/board.rs#L334-L415) — ordered board sections, frozen completions and historical archive rows.
 9. <a id="source-9"></a> [Adoption](../../helpers/yolo-team/src/board.rs#L233-L310) — source snapshots and resumable ticket writes.
@@ -94,3 +94,4 @@ line names the folder, the error and the remedies (Claude and Codex:
 16. <a id="source-16"></a> [Memory record](../../helpers/yolo-team/src/facts.rs#L285-L329) — `Memory`, `Memory::accept`, `memory_key`.
 17. <a id="source-17"></a> [agy signals](../../helpers/yolo-team/src/facts.rs#L451-L529) — `Transcript`, `transcript`, `agy_signals`: only an observed change resets.
 18. <a id="source-18"></a> [Facts tests](../../helpers/yolo-team/tests/facts.rs#L180-L718) — real-binary coverage of adapters, resets and failures.
+19. <a id="source-19"></a> [agy hook file](../../assets/team/instructions-v1/hooks/agy-hooks.json#L3-L14) — registers `SessionStart` and `PreInvocation`.
