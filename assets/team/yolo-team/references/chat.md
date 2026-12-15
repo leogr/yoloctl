@@ -1,6 +1,6 @@
 # The space's chat: reference
 
-The rules for every message are in the skill's main page, under "Every chat message". Your role's page adds what only your role does in the chat. This page is reference: read a section when one of those two tells you to, each time, before you act. The commands (`airc connect`, `read`, `send`, listening) are in the separate `airc` skill.
+Before you send or read a chat message, hand work over or share a file, read [Every chat message](../SKILL.md#every-chat-message) in the skill's main page: it holds the rules for every message, the done receipt, questions and how to close them, sharing a file and command cards. Your role's page adds what only your role does in the chat. The sections below are reference: read one when the main page, your role's page or your startup text tells you to, each time, before you act. The commands (`airc connect`, `read`, `send`, listening) are in the separate `airc` skill.
 
 ## Connection and retained channels
 

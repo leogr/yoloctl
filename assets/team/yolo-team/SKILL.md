@@ -9,7 +9,7 @@ yoloctl runs you in a **box**: a container inside a virtual machine (a
 **space**) on the person's computer. An ordinary box is confined: it reaches
 only the files, tools and addresses it was granted. A privileged box is not:
 it has root in the space's virtual machine. Other agents may run in other
-boxes of the same space. This skill is the same for every project; the project's own
+boxes of the same space. This skill is the same for every project. Rules 1 to 5 below hold in every project; for everything else the project's own
 instructions (AGENTS.md, CLAUDE.md, a README) come first where they differ.
 
 Paths and variables named here tell you where you are. They never prove what
