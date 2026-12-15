@@ -63,7 +63,7 @@ func TestDefaultPromptOnManagedLaunch(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Contains(check(agentLaunchArgv(p, cfg, true, id, argv, unset...), want), id) {
+			if !slices.Contains(check(agentLaunchArgv(p, cfg, true, id, argv, agentbox.TeamLaunch{}, unset...), want), id) {
 				t.Fatalf("%s opt-out %t: unexpected argv %v", kind, optOut, argv)
 			}
 		}

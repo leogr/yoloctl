@@ -71,6 +71,16 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 	if err := a.addDataMountRunOptions(ctx, c, &options); err != nil {
 		return err
 	}
+	teamText, err := a.prepareTeamTextCreation(ctx, c, &options)
+	if err != nil {
+		return err
+	}
+	discardTeamText := teamText
+	defer func() {
+		if discardTeamText {
+			discardUnsubmittedTeamText(c)
+		}
+	}()
 	if err := prepareCodexProjection(c, &options, image.Models); err != nil {
 		return err
 	}
@@ -215,6 +225,7 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 				return "", err
 			}
 			var err error
+			discardTeamText = false
 			id, err = a.Client.Create(create, options)
 			return id, err
 		},
@@ -370,7 +381,7 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 				); err != nil {
 					return err
 				}
-
+				discardTeamText = teamText
 			}
 			// No name-based operator removal and no deletion before CID removal ACK.
 			if endpoint.Incarnation != "" {
@@ -387,6 +398,10 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 		},
 	}
 	if err := completeNativeContainerCreation(ctx, actions); err != nil {
+		var uncertain *NativeEffectsUncertain
+		if teamText && !discardTeamText && ctx.Err() == nil && !errors.As(err, &uncertain) {
+			a.retireFailedTeamTextCreation(ctx, c)
+		}
 		return err
 	}
 	if agentprofile.ModelAdapterFor(c.Agent) == agentprofile.ModelAgy {

@@ -3,7 +3,10 @@ package features
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
+
+	"github.com/leogr/yoloctl/internal/browserbridge"
 )
 
 // AgentObserveProgram is the reporter: one static program in the box's
@@ -13,6 +16,18 @@ import (
 const AgentObserveProgram = "/opt/yoloctl/box-programs/agent-observe"
 
 const agentPromptHook = "/usr/local/libexec/yoloctl/agent-prompt"
+
+// teamFactsHook is the team file reminder: the yolo-team program in the box's
+// program set, run synchronously on SessionStart (any source resets the
+// conversation's memory) and UserPromptSubmit (its JSON output adds the
+// reminder). It is inert unless the launch selected a manager or coordinator
+// through YOLOCTL_TEAM_SELECTOR, so retained boxes and other roles see nothing.
+func teamFactsHook(agent string) string {
+	return browserbridge.Mount + "/" + browserbridge.TeamToolName + " facts --hook " + agent
+}
+
+// teamFactsEvents are the events the reminder registers for Claude and Codex.
+var teamFactsEvents = []string{"SessionStart", "UserPromptSubmit"}
 
 // Claude Code runs the reporter from an image-level managed-settings
 // drop-in, never through the shared account leaf: as its status line (model,
@@ -71,6 +86,9 @@ func agentObserveCodexTOML() string {
 		if event == "SessionStart" {
 			fmt.Fprintf(&b, "[[hooks.SessionStart.hooks]]\ntype = \"command\"\ncommand = %q\n", agentPromptHook)
 		}
+		if slices.Contains(teamFactsEvents, event) {
+			fmt.Fprintf(&b, "[[hooks.%s.hooks]]\ntype = \"command\"\ncommand = %q\n", event, teamFactsHook("codex"))
+		}
 	}
 	return b.String()
 }
@@ -113,9 +131,11 @@ func agentObserveSettingsJSON() string {
 	for _, event := range agentObserveEvents {
 		hooks[event] = []matcher{{Hooks: hook}}
 	}
+	facts := command{Type: "command", Command: teamFactsHook("claude")}
 	hooks["SessionStart"] = []matcher{{Hooks: []command{
-		hook[0], {Type: "command", Command: agentPromptHook},
+		hook[0], {Type: "command", Command: agentPromptHook}, facts,
 	}}}
+	hooks["UserPromptSubmit"] = []matcher{{Hooks: []command{hook[0], facts}}}
 	hooks[agentObservePermissionEvent] = []matcher{{Hooks: hook}}
 	for _, event := range agentObserveQuestionEnd {
 		hooks[event] = []matcher{{Hooks: hook, Matcher: agentObserveQuestionMatcher}}

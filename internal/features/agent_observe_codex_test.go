@@ -24,7 +24,8 @@ func TestAgentObserveClaudeRecipeMatchesContract(t *testing.T) {
 }
 
 // The System-layer config holds only the hooks table, in Codex's schema
-// (config/src/hook_config.rs): the reporter and the SessionStart prompt.
+// (config/src/hook_config.rs): the reporter, the SessionStart prompt and the
+// synchronous team file reminder on SessionStart and UserPromptSubmit.
 func TestAgentObserveCodexHooksTOML(t *testing.T) {
 	type handler struct {
 		Type    string `toml:"type"`
@@ -48,7 +49,10 @@ func TestAgentObserveCodexHooksTOML(t *testing.T) {
 	for event, groups := range cfg.Hooks {
 		events = append(events, event)
 		want := 1
-		if event == "SessionStart" {
+		switch event {
+		case "SessionStart":
+			want = 3
+		case "UserPromptSubmit":
 			want = 2
 		}
 		if len(groups) != 1 || groups[0].Matcher != nil || len(groups[0].Hooks) != want {
@@ -57,6 +61,12 @@ func TestAgentObserveCodexHooksTOML(t *testing.T) {
 		if event == "SessionStart" {
 			if prompt := groups[0].Hooks[1]; prompt != (handler{Type: "command", Command: agentPromptHook}) {
 				t.Fatalf("SessionStart prompt must be synchronous: %+v", prompt)
+			}
+		}
+		if event == "SessionStart" || event == "UserPromptSubmit" {
+			facts := handler{Type: "command", Command: "/opt/yoloctl/box-programs/yolo-team facts --hook codex"}
+			if got := groups[0].Hooks[want-1]; got != facts {
+				t.Fatalf("%s: the team file reminder must be synchronous and last: %+v", event, got)
 			}
 		}
 		h := groups[0].Hooks[0]

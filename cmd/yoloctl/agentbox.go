@@ -381,6 +381,7 @@ declared box.
 			if err != nil {
 				return err
 			}
+			observeShowTeamText(&resolved, d)
 			// Best-effort Landlock probe: failures are surfaced as
 			// "unknown" rather than blocking show. The probe asks the
 			// VM kernel for its ABI and scans the retained box log.
@@ -461,6 +462,9 @@ func writeAgentboxShow(w io.Writer, d *container.Details, querySpace string, ll 
 	if resolved != nil && resolved.Conversation != nil {
 		_, _ = fmt.Fprintf(w, "Conversation: %s\n", resolved.Conversation.Line())
 	}
+	if resolved != nil {
+		writeTeamTextLine(w, resolved.TeamText, len("Team text: "))
+	}
 	writeAgentStateBlock(w, state)
 	writeDataMountView(w, meta.DataMounts)
 	if d.Created != "" {
@@ -515,6 +519,7 @@ func writeBoxStateSummary(w io.Writer, b boxstate.Box) error {
 		_, _ = fmt.Fprintf(w, "Conversation: %s\n", b.Conversation.Line())
 	}
 	_, _ = fmt.Fprintf(w, "Drift:       %s\n", b.Drift)
+	writeTeamTextLine(w, b.TeamText, len("Declaration: "))
 	if b.Config != nil {
 		_, _ = fmt.Fprintf(w, "Agent:       %s\n", b.Config.Agent)
 		_, _ = fmt.Fprintf(w, "Image:       %s\n", b.Config.Image)
@@ -677,6 +682,8 @@ func writeAgentboxShowJSON(w io.Writer, d *container.Details, querySpace string,
 		// Conversation is the agent's conversation identity; absent for
 		// agentless boxes.
 		Conversation *agentsession.Status `json:"conversation,omitempty"`
+		// TeamText is the box's team instructions version and state.
+		TeamText *boxstate.TeamText `json:"team_text,omitempty"`
 	}
 	mounts := make([]mountJSON, 0, len(d.Mounts))
 	for _, m := range d.Mounts {
@@ -743,6 +750,7 @@ func writeAgentboxShowJSON(w io.Writer, d *container.Details, querySpace string,
 	if resolved != nil {
 		out.Conversation = resolved.Conversation
 	}
+	out.TeamText = teamTextJSON(resolved)
 	if sess.State == "exited" {
 		code := sess.ExitCode
 		out.Session.ExitCode = &code
@@ -1663,7 +1671,9 @@ func persistBoxManifestWithAccount(cfg *agentbox.Config) (result error) {
 	defer func() {
 		if result == nil {
 			warnBoxAuthority(cfg)
-			if cfg.HasAgent() && !cfg.NoDefaultPrompt {
+			// Team text v1 gives a built-in agent without a profile prompt
+			// route (Pi) its startup instructions.
+			if cfg.HasAgent() && !cfg.NoDefaultPrompt && !boxstate.TeamTextApplies(cfg) {
 				if p, err := lookupAgentProfile(cfg.Agent); err == nil && p.DefaultPrompt == nil {
 					warnMissingAgentPrompt(p)
 				}
@@ -3291,18 +3301,18 @@ func filterBoxStatesByState(boxes []boxstate.Box, state string) []boxstate.Box {
 func printBoxStates(w io.Writer, boxes []boxstate.Box, includeSpace bool) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	if includeSpace {
-		_, _ = fmt.Fprintln(tw, "SPACE\tNAME\tSTATE\tAGENT\tWORKDIR\tSESSION\tIMAGE\tREASON")
+		_, _ = fmt.Fprintln(tw, "SPACE\tNAME\tSTATE\tAGENT\tWORKDIR\tSESSION\tIMAGE\tTEAM TEXT\tREASON")
 		for _, b := range boxes {
-			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 				b.Space, b.Name, b.State, boxStateAgentField(b), boxStateWorkdirField(b),
-				boxStateSessionField(b), boxStateImageField(b), boxStateReasonField(b))
+				boxStateSessionField(b), boxStateImageField(b), boxStateTeamTextField(b), boxStateReasonField(b))
 		}
 	} else {
-		_, _ = fmt.Fprintln(tw, "NAME\tSTATE\tAGENT\tWORKDIR\tSESSION\tIMAGE\tREASON")
+		_, _ = fmt.Fprintln(tw, "NAME\tSTATE\tAGENT\tWORKDIR\tSESSION\tIMAGE\tTEAM TEXT\tREASON")
 		for _, b := range boxes {
-			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 				b.Name, b.State, boxStateAgentField(b), boxStateWorkdirField(b),
-				boxStateSessionField(b), boxStateImageField(b), boxStateReasonField(b))
+				boxStateSessionField(b), boxStateImageField(b), boxStateTeamTextField(b), boxStateReasonField(b))
 		}
 	}
 	return tw.Flush()
@@ -3332,6 +3342,7 @@ type boxStateRowJSON struct {
 	RuntimeStatus string                 `json:"runtime_status,omitempty"`
 	Reasons       []boxStateReasonJSON   `json:"reasons,omitempty"`
 	Conversation  *agentsession.Status   `json:"conversation,omitempty"`
+	TeamText      boxstate.TeamText      `json:"team_text"`
 }
 
 func boxStateJSONRow(b boxstate.Box) boxStateRowJSON {
@@ -3350,6 +3361,7 @@ func boxStateJSONRow(b boxstate.Box) boxStateRowJSON {
 		Image:         emptyDash(boxStateImageField(b)),
 		RuntimeStatus: b.RuntimeText,
 		Conversation:  b.Conversation,
+		TeamText:      b.TeamText,
 	}
 	if b.Config != nil {
 		row.WorkdirMode = string(b.Config.Workdir.Mode)

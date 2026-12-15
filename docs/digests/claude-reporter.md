@@ -1,6 +1,6 @@
 # Claude status line and hook reporter
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; test citations re-anchored on `9e0761f5f103449b59a79176c30bc3bcfbab12b0` and accompanying changes; plan and session groups on `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes; Claude question correlation and recipe placement on `9932541254f4cde3b3e82b0d5537f28cba179ce7` and accompanying changes; the Rust reporter in the box program set on `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes; re-read cited symbols when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; test citations re-anchored on `9e0761f5f103449b59a79176c30bc3bcfbab12b0` and accompanying changes; plan and session groups on `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes; Claude question correlation and recipe placement on `9932541254f4cde3b3e82b0d5537f28cba179ce7` and accompanying changes; the Rust reporter in the box program set on `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes; the team file reminder hooks on `63b6cc1b77b96939169c7c0fd0bdf39006ebf723` and accompanying changes; re-read cited symbols when changing behavior.
 
 [FACT] The Claude profile requires `yolo.agent.observe` and names it as
 `session.observe.push`. A push feature must also appear in `requires_features`.
@@ -18,8 +18,11 @@ changes. No create-time prefill or opt-in remains. [1](#source-1) [2](#source-2)
   `agent-observe`, plus PermissionDenied, PostToolUse and PostToolUseFailure
   for AskUserQuestion only. The observation hooks are `async`. The same
   `SessionStart` group includes the synchronous `agent-prompt` hook for
-  the box's startup instructions. The feature writes this file during
-  image composition.
+  the box's startup instructions. The `SessionStart` and
+  `UserPromptSubmit` groups end with the synchronous team file reminder,
+  `/opt/yoloctl/box-programs/yolo-team facts --hook claude`, inert without
+  a manager or coordinator selector (see [team board](team-board.md)). The
+  feature writes this file during image composition.
 
 All three paths link to the reporter, `/opt/yoloctl/box-programs/agent-observe`,
 a static program in the box's read-only program set. The name a link is called
@@ -130,7 +133,7 @@ facts of that version, not a contract. [6](#source-6) [7](#source-7) [8](#source
 
 1. <a id="source-1"></a> [Profile](../../internal/agentprofile/profile.go#L194-L301) — `ObserveSpec`, `PushFeature`, `LegacyObserveFeature`; validation at L721-L734; `requires_features` and `session.observe` in builtin/claude.yaml L53–L79.
 2. <a id="source-2"></a> [Requirement regressions](../../cmd/yoloctl/session_observe_test.go#L426-L455) — `TestEveryClaudeBoxRequiresItsReporter`; profile cases in internal/agentprofile/profile_test.go (`session-observe-*`); the older container's recreate note in `TestLaunchCarriesTheGenerationOnlyWhenObservable`.
-3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L85-L151) — `agentObserveEvents`, `agentObserveQuestionEnd`, `agentObserveSettingsJSON`, `agentObserveLinks`, `agentObserveInstallDockerfile`; the finished file in agent_observe_test.go `TestAgentObserveSettingsAreTheFinishedFile`, links in `TestAgentObserveInstall`.
+3. <a id="source-3"></a> [Feature](../../internal/features/agent_observe.go#L18-L171) — `teamFactsHook`, `agentObserveEvents`, `agentObserveQuestionEnd`, `agentObserveSettingsJSON`, `agentObserveLinks`, `agentObserveInstallDockerfile`; the finished file in agent_observe_test.go `TestAgentObserveSettingsAreTheFinishedFile`, links in `TestAgentObserveInstall`.
 4. <a id="source-4"></a> [Reporter fields](../../helpers/agent-observe/src/claude.rs#L19-L134) — `EVENTS`, `EFFORTS`, `notification_state`, `record`; `statusline_record` L254, `used_tokens` L293; `write` and `locked` in src/writer.rs L73-L96, `user_command` in src/statusline.rs L68, `stage` L119, `pipe` L140, `run` L33, `hand_over` L165; the C `main` in src/main.rs.
 5. <a id="source-5"></a> [Field regressions](../../helpers/agent-observe/reporter_linux_test.go#L230-L304) — `TestAgentObserveFixtures`: the reporter's lines for the fixture payloads, read by the reader's own line check, give the observations of their expected lines; unit tests in src/claude.rs.
 6. <a id="source-6"></a> [Hand-over regressions](../../helpers/agent-observe/reporter_linux_test.go#L332-L448) — `TestAgentObserveStatusLine`: record then exec, same bytes, environment and directory, the command's output and status, the marker, input over 1 MiB, no generation, a line that cannot be written, input that is not JSON, pipe staging and refused staging; settings lookup in `TestAgentObserveSettingsLookup`; the short pipe in src/statusline.rs `a_short_pipe_is_unavailable_without_waiting`.

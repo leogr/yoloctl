@@ -728,6 +728,9 @@ func runSet(ctx context.Context, out io.Writer, spaceName, name string, opts set
 	if err != nil {
 		return err
 	}
+	if err := agentbox.ValidateCodexRequirementsDeclaration(cfg); err != nil {
+		return asUserError(err)
+	}
 
 	if opts.Role != nil {
 		if warning := agentbox.RoleReadWarning(cfg); warning != "" {

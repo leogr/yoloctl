@@ -19,6 +19,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/port"
 	"github.com/leogr/yoloctl/internal/session"
@@ -221,6 +222,17 @@ func inspectCodexProjection(cfg *agentbox.Config, rt *inspectRuntime) *inspectCo
 	if rt == nil {
 		return nil
 	}
+	if rt.codexTeam != nil && !cfg.NoDefaultPrompt && agentprofile.ModelAdapterFor(cfg.Agent) == agentprofile.ModelCodex {
+		projection, err := agentbox.ReadCodexTeamProjection(cfg, rt.codexTeam)
+		if err != nil {
+			return &inspectCodexDefaults{Reason: err.Error()}
+		}
+		if projection != nil {
+			return &inspectCodexDefaults{
+				Model: projection.Model, Effort: projection.Effort, Version: projection.Version, Reason: projection.Reason,
+			}
+		}
+	}
 	if rt.codexProjection {
 		projection, err := verifiedCodexProjection(cfg, rt.imageDigest, rt.containerID)
 		if err != nil {
@@ -231,7 +243,7 @@ func inspectCodexProjection(cfg *agentbox.Config, rt *inspectRuntime) *inspectCo
 		}
 	}
 	if rt.codexProjectionOccupied {
-		return &inspectCodexDefaults{Reason: fmt.Sprintf("%s. %s", agentbox.ErrCodexRequirementsOccupied, cfg.CodexRequirementsOccupiedRemedy())}
+		return &inspectCodexDefaults{Reason: cfg.CodexRequirementsOccupiedError().Error()}
 	}
 	if rt.codexProjectionTooLarge {
 		return &inspectCodexDefaults{Reason: "the prepared Codex requirements exceed the controller's image reply capacity; use native model arguments"}
@@ -392,6 +404,7 @@ type inspectRuntime struct {
 	codexProjection         bool
 	codexProjectionTooLarge bool
 	codexProjectionOccupied bool
+	codexTeam               *container.Details
 	Labels                  map[string]string `json:"labels,omitempty"`
 	Mounts                  []inspectMount    `json:"mounts,omitempty"`
 	EnvKeys                 []string          `json:"env_keys,omitempty"`
@@ -700,6 +713,26 @@ func buildInspectRuntime(ctx context.Context, space, name string, computed *insp
 		RuntimeModeReason:       evidence.Reason,
 		Launcher:                evidence.Launcher,
 		LauncherSHA256:          d.Labels[agentbox.LabelLauncherSHA256],
+	}
+	if d.Env != nil && d.Labels[agentbox.LabelTeamText] != "" {
+		// Keep only the projection's switch and relevant identity labels.
+		team := &container.Details{
+			ID: d.ID, Name: d.Name, ImageID: d.ImageID, Mounts: d.Mounts, MountsObserved: d.MountsObserved, Env: []string{},
+			Labels: map[string]string{
+				agentbox.LabelTeamText: d.Labels[agentbox.LabelTeamText],
+				agentbox.LabelSpace:    d.Labels[agentbox.LabelSpace],
+				agentbox.LabelAgentbox: d.Labels[agentbox.LabelAgentbox],
+				agentbox.LabelAgent:    d.Labels[agentbox.LabelAgent],
+				managedchat.RoleLabel:  d.Labels[managedchat.RoleLabel],
+			}}
+		for _, entry := range d.Env {
+			switch entry {
+			case agentnpm.CodexRequirementsEnv + "=0", agentnpm.CodexRequirementsEnv + "=1",
+				agentnpm.CodexRequirementsTooLarge, agentnpm.CodexRequirementsOccupied:
+				team.Env = append(team.Env, entry)
+			}
+		}
+		rt.codexTeam = team
 	}
 	if memory, err := client.WorkloadMemory(ctx); err == nil {
 		rt.WorkloadMemory = memory

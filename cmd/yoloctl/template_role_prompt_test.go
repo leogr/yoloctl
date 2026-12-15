@@ -49,6 +49,28 @@ func TestTemplateRolePromptPublication(t *testing.T) {
 	}
 }
 
+func TestLegacyPromptWithoutTeamOmitsBuiltinRolePointer(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, boxskills.PromptSet), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &agentbox.Config{Name: "coder", Agent: "claude", NoTeamSkill: true}
+	for _, role := range []string{"dev", boxrole.BuiltinRoot + "/manager", "/workdir/custom/manager"} {
+		cfg.Role = role
+		if err := publishBoxPrompt(root, cfg); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(filepath.Join(root, boxskills.PromptSet, cfg.Name, boxskills.PromptLeaf))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := strings.HasPrefix(role, "/workdir/")
+		if strings.Contains(string(raw), "Your role: read") != want || !strings.Contains(string(raw), "# yoloctl") {
+			t.Fatalf("unexpected legacy prompt with role %q: %s", role, raw)
+		}
+	}
+}
+
 func TestTemplateRoleRetirementOnRetainedStart(t *testing.T) {
 	for _, tc := range []struct {
 		name, role string
@@ -105,11 +127,11 @@ func TestTemplateRoleRetirementOnRetainedStart(t *testing.T) {
 			boxLauncherFn = func(context.Context, *container.Client, string, *container.Details) (agentbox.LauncherSupport, error) {
 				return agentbox.LauncherSupport{Exec: true}, nil
 			}
-			prepareSessionPromptFn = func(ctx context.Context, client *container.Client, saved *agentbox.Config) error {
+			prepareSessionPromptFn = func(ctx context.Context, client *container.Client, saved *agentbox.Config) (agentbox.TeamLaunch, error) {
 				if saved.DefaultRole != nil || saved.Role != tc.role {
 					t.Fatalf("start did not load role-only save: %+v", saved)
 				}
-				return prepareAgentPrompt(ctx, client, root, saved)
+				return agentbox.TeamLaunch{}, prepareAgentPrompt(ctx, client, root, saved)
 			}
 			atHolder := errors.New("reached holder start on the retained run")
 			startHolderUnitFn = func(context.Context, *container.Client, session.UnitSpec) error { return atHolder }

@@ -114,9 +114,9 @@ func TestLiveHolderSkipsFreshSessionImageGuard(t *testing.T) {
 	f.unit["coder"] = true
 	old := prepareSessionPromptFn
 	t.Cleanup(func() { prepareSessionPromptFn = old })
-	prepareSessionPromptFn = func(context.Context, *container.Client, *agentbox.Config) error {
+	prepareSessionPromptFn = func(context.Context, *container.Client, *agentbox.Config) (agentbox.TeamLaunch, error) {
 		t.Fatal("reattachment attempted to republish the prompt")
-		return nil
+		return agentbox.TeamLaunch{}, nil
 	}
 	if _, err := ensureAgentSession(held(t.Context()), container.New("work"), "work", "coder", io.Discard, true, nil, sessionStartOptions{}); err != nil {
 		t.Fatal(err)
@@ -129,8 +129,8 @@ func TestFreshSessionPromptFailureDoesNotAllocate(t *testing.T) {
 	t.Cleanup(func() { ensureVMBinaryFn, prepareSessionPromptFn = oldBinary, oldPrompt })
 	ensureVMBinaryFn = func(context.Context, *container.Client) error { return nil }
 	refused := errors.New("could not publish coder's prompt")
-	prepareSessionPromptFn = func(context.Context, *container.Client, *agentbox.Config) error {
-		return refused
+	prepareSessionPromptFn = func(context.Context, *container.Client, *agentbox.Config) (agentbox.TeamLaunch, error) {
+		return agentbox.TeamLaunch{}, refused
 	}
 	_, err := ensureAgentSession(held(t.Context()), container.New("work"), "work", "coder", io.Discard, true, nil, sessionStartOptions{})
 	if !errors.Is(err, refused) {

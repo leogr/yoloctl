@@ -7,6 +7,7 @@ Operator skill rename verified on `4a7f243c` and accompanying changes.
 Per-box startup instructions verified on `8041c3aa` and accompanying changes.
 Shared chat rules verified on `e1a17226` and accompanying changes.
 Team board delivery verified on `53018e06` and accompanying changes.
+Frozen team text verified on `63b6cc1b` and accompanying changes.
 
 [FACT] On controller startup, including a controller upgrade, yoloctl writes
 its embedded skill pages under `/opt/yoloctl/box-skills`. Four
@@ -83,34 +84,39 @@ root, and who owns it. The stage reference covers template preview, host
 confirmation for a privileged start, a private SSH alias and a throwaway
 space for VM-wide tests. [7](#source-7)
 
-[FACT] An agent box mounts the controller prompt directory read-only at
-`/usr/local/share/yoloctl/prompt`. Before starting a new managed process,
-including conversation resume, the controller writes `BOX/AGENTS.md`
-with mode 0644. The text points to the installed skills and, when selected,
-to the box's role file. Reattaching to a live holder skips publication.
-`--no-default-prompt` retires the box's file at its next managed launch
-and clears the launch environment key for the hook. Opt-out and runtime
-destruction also remove temporary files from interrupted prompt writes.
-Skill links have their own opt-out.
-[3](#source-3) [19](#source-19) [20](#source-20) [21](#source-21) [29](#source-29)
+[FACT] Actual creation of a built-in agent container with the team skill
+installs the current three stable sources and the selected adapter file under
+`/opt/yoloctl/box-skills/team-text/BOX`. The two create routes publish before
+the Codex projection, including when a chat member is replaced. Only that box's
+`prompt/` is bound read-only at `/usr/local/share/yoloctl/prompt`. The
+`yoloctl.team_text` label records the first 12 hex digits of SHA-256 over the
+three sources, with a NUL between files and final newlines retained.
+[13](#source-13) [14](#source-14) [32](#source-32) [33](#source-33) [34](#source-34)
 
-[FACT] A profile's `default_prompt` supplies the file as an environment
-value, passes the file or directory in argv, or appends the file to one
-list in a JSON launch setting. Claude and Codex use the environment route
-with a synchronous `SessionStart` hook. OpenCode uses its instruction list
-and agy uses `--add-dir`. A profile with no route warns on creation and
-managed start. The built-in Pi profile has no route.
-[3](#source-3) [8](#source-8) [9](#source-9) [10](#source-10)
-[22](#source-22) [23](#source-23) [24](#source-24) [25](#source-25)
-[26](#source-26) [27](#source-27) [28](#source-28)
+[FACT] The launch publisher verifies the observed private bind, version and
+declaration. It renders `BOX/AGENTS.md` from the frozen sources. An enabled
+manager or coordinator gets a read-only `facts.json` with the original live
+workdir, role and adapter. The prompt's chat references follow the applied chat
+installation and membership. Opt-out removes the rendered file and hook
+selection while keeping the installed sources and version. Box destruction
+retires the publication with either manifest option. [21](#source-21)
+[32](#source-32) [35](#source-35) [36](#source-36)
 
-[FACT] Both paths are already readable under the confinement policy’s
-`/usr` grant. Inspection identifies controller mounts by their reserved
-source and destination. Declared mounts at the same targets keep their own
-identity. Reconcile requires explicit recreation to update skill mounts,
-including when image drift is also present. A text-only update keeps the
-same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
-[17](#source-17)
+[FACT] Retained legacy binds, custom profiles and independent prompts without
+the team skill use the legacy publication. The per-box startup file is mode
+0644 and can be passed by environment, file or directory argv, or a JSON list.
+Reattaching to a live holder skips publication. Opt-out retires that file
+and clears the launch environment key for the old hook. [3](#source-3)
+[8](#source-8) [9](#source-9) [10](#source-10) [19](#source-19)
+[20](#source-20) [22](#source-22) [23](#source-23) [24](#source-24)
+[25](#source-25) [26](#source-26) [27](#source-27) [28](#source-28) [29](#source-29)
+
+[FACT] The existing read grant on `/usr` covers both prompt paths. The
+inspector distinguishes declared mounts from the reserved skill sources.
+The reconciler accepts the retained shared source and the expected private
+read-only source for a v1 installation. A version difference alone causes no
+reconciliation. A genuine skill-mount change still requires explicit
+recreation. [11](#source-11) [12](#source-12) [16](#source-16) [17](#source-17)
 
 ## Sources
 
@@ -126,15 +132,15 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 10. <a id="source-10"></a> [Tracked prompt launch](../../cmd/yoloctl/session_identity.go#L362-L394) — managed starts and resumes.
 11. <a id="source-11"></a> [Baseline policy](../../internal/agentbox/compose.go#L474) — read-only `/usr`.
 12. <a id="source-12"></a> [Runtime comparison](../../internal/agentbox/skills.go#L36-L65) — classifies and compares inspected skill mounts.
-13. <a id="source-13"></a> [Native creation](../../internal/agentbox/openshell_create_linux.go#L53-L58) — resolved mounts on the confined container.
-14. <a id="source-14"></a> [Privileged creation](../../internal/agentbox/live.go#L382-L384) — the same resolved mounts.
+13. <a id="source-13"></a> [Native creation](../../internal/agentbox/openshell_create_linux.go#L53-L88) — mounts and private publication before Codex requirements.
+14. <a id="source-14"></a> [Privileged creation](../../internal/agentbox/live.go#L383-L427) — same publisher and mount selection.
 15. <a id="source-15"></a> [Runtime features](../../internal/agentbox/privileged.go#L35-L47) — includes operator image setup from an effective capability.
 16. <a id="source-16"></a> [Replacement consent](../../internal/agentbox/reconcile.go#L184-L186) — protects the existing container before applying effects.
 17. <a id="source-17"></a> [Diff plan](../../internal/agentbox/diff.go#L233-L251) — records the mount difference independently of the displayed reason.
 18. <a id="source-18"></a> [Composed image](../../internal/agentboximage/composed.go#L39-L47) — the rendered recipe determines the image reference.
 19. <a id="source-19"></a> [Prompt publication](../../cmd/yoloctl/box_prompt.go#L30) — render, replace and retire the per-box file.
 20. <a id="source-20"></a> [Managed launch](../../cmd/yoloctl/session_client.go#L643-L680).
-21. <a id="source-21"></a> [Runtime destruction](../../cmd/yoloctl/agentbox_destroy.go#L151-L162) — calls `removeBoxPrompt`.
+21. <a id="source-21"></a> [Runtime destruction](../../cmd/yoloctl/agentbox_destroy.go#L151-L164) — retires both publication forms.
 22. <a id="source-22"></a> [Hook settings](../../internal/features/agent_observe.go#L61-L124).
 23. <a id="source-23"></a> [Hook reader](../../helpers/agent-observe/src/prompt.rs#L10-L52).
 24. <a id="source-24"></a> [Claude profile](../../internal/agentprofile/builtin/claude.yaml#L7-L9).
@@ -145,3 +151,8 @@ same mount sources. [11](#source-11) [12](#source-12) [16](#source-16)
 29. <a id="source-29"></a> [Profile selection and opt-out](../../cmd/yoloctl/agent_prompt.go#L10-L28).
 30. <a id="source-30"></a> [Embedded template reader](../../internal/boxtemplate/catalog.go#L80-L115) — one team asset for catalog lookup and publication.
 31. <a id="source-31"></a> [Board tool link](../../internal/features/team_skill.go#L26-L28) — the team skill feature links `yolo-team` from the mounted program set.
+32. <a id="source-32"></a> [Private installation](../../internal/agentbox/team_text_create.go#L23-L132) — eligibility, sources, mount and label.
+33. <a id="source-33"></a> [Chat member replacement](../../cmd/yoloctl/chat_runtime.go#L718-L739) — shared lifecycle.
+34. <a id="source-34"></a> [Version and stable template rendering](../../internal/agentbox/team_text_render.go#L24-L90).
+35. <a id="source-35"></a> [Launch selection](../../internal/agentbox/team_text.go#L149-L212) — load the observed bind and original workdir.
+36. <a id="source-36"></a> [Launch publication](../../internal/agentbox/team_text.go#L291) — stable text, selector and hook selection.

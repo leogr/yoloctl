@@ -19,9 +19,12 @@ func TestAgentObserveSettingsAreTheFinishedFile(t *testing.T) {
 	for _, event := range []string{"SessionStart", "SessionEnd", "PostModelSwitch", "Stop", "UserPromptSubmit", "Notification", "StopFailure", "PermissionRequest"} {
 		hooks[event] = []any{map[string]any{"hooks": hook}}
 	}
+	// The team file reminder runs synchronously so its output reaches the prompt.
+	facts := map[string]any{"type": "command", "command": "/opt/yoloctl/box-programs/yolo-team facts --hook claude"}
 	hooks["SessionStart"] = []any{map[string]any{"hooks": []any{
-		hook[0], map[string]any{"type": "command", "command": agentPromptHook},
+		hook[0], map[string]any{"type": "command", "command": agentPromptHook}, facts,
 	}}}
+	hooks["UserPromptSubmit"] = []any{map[string]any{"hooks": []any{hook[0], facts}}}
 	for _, event := range []string{"PermissionDenied", "PostToolUse", "PostToolUseFailure"} {
 		hooks[event] = []any{map[string]any{"hooks": hook, "matcher": "^AskUserQuestion$"}}
 	}

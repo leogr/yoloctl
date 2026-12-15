@@ -765,6 +765,9 @@ func (c *Config) Save() error {
 	if _, err := c.ResolveFeatures(context.Background()); err != nil {
 		return err
 	}
+	if err := ValidateCodexRequirementsDeclaration(c); err != nil {
+		return err
+	}
 	path := c.path
 	if path == "" {
 		resolved, err := layout.BoxPath(c.Space, c.Name)
@@ -787,6 +790,9 @@ func (c *Config) Save() error {
 	}
 	raw, err := strictyaml.Marshal(c)
 	if err != nil {
+		return err
+	}
+	if err := c.recordCodexIdentityAssignment(path, previousAgent); err != nil {
 		return err
 	}
 	if err := manifestio.Write(path, raw, fileMode); err != nil {

@@ -117,7 +117,7 @@ func TestResolveSessionArgv_AppendsAgentExtraArgs(t *testing.T) {
 		t.Fatalf("resolveSessionArgv: %v", err)
 	}
 	want := []string{
-		"env",
+		"env", "-u", teamSelectorEnv,
 		"ANTHROPIC_CONFIG_DIR=/home/sandbox/.claude/anthropic",
 		"CLAUDE_CONFIG_DIR=/home/sandbox/.claude",
 		"DISABLE_AUTOUPDATER=1",

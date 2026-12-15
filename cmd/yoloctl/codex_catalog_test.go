@@ -217,6 +217,7 @@ func TestCodexUpdateAfterApplyingSavedReadOnlyMount(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.DataMounts = boxdata.Declarations{agentnpm.CodexDataFolder: boxdata.ReadOnly}
+	cfg.NoDefaultPrompt = true
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +254,7 @@ esac
 			t.Fatal(err)
 		}
 		err := installCodexWithCatalog(t.Context(), client, old, cfg.Name)
-		if !errors.Is(err, errCodexProjectionUnavailable) || !strings.Contains(err.Error(), "yoloctl box recreate coder --space work") {
+		if !errors.Is(err, errCodexProjectionUnavailable) || err.Error() != cfg.CodexRequirementsMountsError().Error() {
 			t.Errorf("same-mode mount change did not name the recreation remedy: %v", err)
 		}
 	}
@@ -279,8 +280,7 @@ esac
 		t.Fatal(err)
 	}
 	for _, output := range []string{human.String(), string(encoded)} {
-		if !strings.Contains(output, "yoloctl box recreate coder --space work") ||
-			!strings.Contains(output, "Recreation removes files stored only in the container") {
+		if !strings.Contains(output, cfg.CodexRequirementsMountsError().Error()) {
 			t.Errorf("inspect without a model request hid the recreate warning: %q", output)
 		}
 	}

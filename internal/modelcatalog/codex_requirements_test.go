@@ -1,7 +1,6 @@
 package modelcatalog
 
 import (
-	"bytes"
 	"reflect"
 	"strings"
 	"testing"
@@ -50,12 +49,11 @@ service_tier = "fast"
 [network]
 enabled = true
 `)
-	projected, err := CodexRequirements(original, "gpt-6.2-sol", "ultra")
-	if err != nil {
+	var data map[string]any
+	if err := toml.Unmarshal(original, &data); err != nil {
 		t.Fatal(err)
 	}
-	var data map[string]any
-	if err := toml.Unmarshal(projected, &data); err != nil {
+	if err := ApplyCodexNewThread(data, "gpt-6.2-sol", "ultra"); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]any{
@@ -68,30 +66,25 @@ enabled = true
 	if !reflect.DeepEqual(data, want) {
 		t.Fatalf("requirements = %#v", data)
 	}
-	if native, err := CodexRequirements(original, "", ""); err != nil || !bytes.Equal(native, original) {
-		t.Fatalf("native requirements were changed: %q, %v", native, err)
+	if err := ApplyCodexNewThread(data, "", ""); err != nil || !reflect.DeepEqual(data, want) {
+		t.Fatalf("empty request changed the requirements: %#v, %v", data, err)
 	}
 }
 
 func TestCodexRequirementsHandlesEmptyAndIncompatibleSystemFiles(t *testing.T) {
-	var data struct {
-		Models struct {
-			NewThread struct {
-				Model  string `toml:"model"`
-				Effort string `toml:"model_reasoning_effort"`
-			} `toml:"new_thread"`
-		} `toml:"models"`
+	doc := make(map[string]any)
+	want := map[string]any{
+		"models": map[string]any{"new_thread": map[string]any{"model_reasoning_effort": "xhigh"}},
 	}
-	out, err := CodexRequirements(nil, "", "xhigh")
-	if err != nil {
-		t.Fatal(err)
+	if err := ApplyCodexNewThread(doc, "", "xhigh"); err != nil || !reflect.DeepEqual(doc, want) {
+		t.Fatalf("effort-only projection: %#v, %v", doc, err)
 	}
-	if err := toml.Unmarshal(out, &data); err != nil || data.Models.NewThread.Model != "" || data.Models.NewThread.Effort != "xhigh" {
-		t.Fatalf("effort-only projection: %q, %v", out, err)
-	}
-	for _, invalid := range []string{"models = true", "[models]\nnew_thread = 1", "invalid TOML"} {
-		if output, err := CodexRequirements([]byte(invalid), "gpt-6.2-sol", ""); err == nil || output != nil {
-			t.Fatalf("incompatible requirements %q replaced: %q, %v", invalid, output, err)
+	for _, invalid := range []map[string]any{
+		{"models": true},
+		{"models": map[string]any{"new_thread": 1}},
+	} {
+		if err := ApplyCodexNewThread(invalid, "gpt-6.2-sol", ""); err == nil {
+			t.Fatalf("incompatible requirements accepted: %#v", invalid)
 		}
 	}
 }

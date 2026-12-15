@@ -1,4 +1,5 @@
 mod board;
+mod facts;
 mod storage;
 mod ticket;
 
@@ -311,6 +312,12 @@ fn run() -> Result<()> {
 }
 
 fn main() -> std::process::ExitCode {
+    // The internal prompt hook never looks up, locks or changes a project and
+    // never writes a diagnostic: its launch selector names the project.
+    let mut args = std::env::args_os().skip(1);
+    if args.next().is_some_and(|arg| arg == "facts") {
+        return facts::main(&args.collect::<Vec<_>>());
+    }
     match run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(err) => {

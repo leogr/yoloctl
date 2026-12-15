@@ -1,6 +1,7 @@
 # Tracked agent launches and settlement
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; resume-file preflight on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes; re-read cited sources when changing behavior. Sources 10 and 13 verified on `ea2f6d0b`.
+Team instructions launch wiring verified at `63b6cc1b77b96939169c7c0fd0bdf39006ebf723` and accompanying changes.
 
 [FACT] A tracked start requires the command wrapper's native space-operation
 lock to be still held (a context witness) and takes only the box lock, kept
@@ -51,6 +52,16 @@ still leaves a closed, resumable launch; a created container records it
 afterwards. An unproved cleanup or in-sync reconcile records nothing.
 [10](#source-10) [11](#source-11) [12](#source-12) [13](#source-13)
 
+[FACT] Before a new holder starts, the controller selects instructions from
+the inspected run. It passes the same selection to tracked and untracked
+launches so native model and conversation args compose with the selected
+route. Reattaching to a live holder skips selection. A v1 Claude launch
+uses the append file with its prompt snapshot disabled. A v1 Codex launch
+refreshes its private requirements after selection, even on opt-out, and
+clears the legacy prompt variable. Only a selected reminder supplies
+`YOLOCTL_TEAM_SELECTOR`. Other managed agent launches clear it. [14](#source-14)
+[15](#source-15) [16](#source-16)
+
 ## Sources
 
 1. <a id="source-1"></a> [space_operation.go](../../cmd/yoloctl/space_operation.go#L47) — `spaceOperationHeld`, `attachFastPathEligible`; witness at L285-L288.
@@ -66,3 +77,6 @@ afterwards. An unproved cleanup or in-sync reconcile records nothing.
 11. <a id="source-11"></a> [replacement_settlement_test.go](../../cmd/yoloctl/replacement_settlement_test.go#L124-L331) — seam regressions, the policy restart, failures after a proved cleanup, an unproved cleanup, missing-member creation and negatives; `recreateChatMember` in chat_runtime.go L694-L716.
 12. <a id="source-12"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L269-L307) — `endSession`, `cleanupManagedSession`, the restart and recreate close details.
 13. <a id="source-13"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L272-L275) — `runControllerDocument` saves the box manifest and calls `reconcileAndPrint`.
+14. <a id="source-14"></a> [Selected launch paths](../../cmd/yoloctl/session_client.go#L641-L754) — preparation before tracked and untracked launch.
+15. <a id="source-15"></a> [Observed prompt preparation](../../cmd/yoloctl/box_prompt.go#L36-L83) — expected run and Codex refresh.
+16. <a id="source-16"></a> [Routes and environment](../../cmd/yoloctl/agent_prompt.go#L33-L62) — `sessionPromptProfile`; `agentLaunchArgv` in opencode_launch.go L25-L50.

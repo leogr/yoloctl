@@ -6,8 +6,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-
-	"github.com/pelletier/go-toml/v2"
 )
 
 var codexFamilyRequest = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
@@ -37,23 +35,19 @@ func (c *Catalog) ResolveCodexModel(model, effort string) (string, error) {
 	return model, nil
 }
 
-// CodexRequirements merges the requested defaults into the image's system
-// requirements. An empty request returns the original system requirements.
-func CodexRequirements(original []byte, model, effort string) ([]byte, error) {
+// ApplyCodexNewThread adds the requested defaults to an already decoded
+// requirements document. Leave the image's defaults alone for an empty request.
+func ApplyCodexNewThread(requirements map[string]any, model, effort string) error {
 	if model == "" && effort == "" {
-		return original, nil
-	}
-	requirements := map[string]any{}
-	if err := toml.Unmarshal(original, &requirements); err != nil {
-		return nil, fmt.Errorf("read Codex system requirements: %w", err)
+		return nil
 	}
 	models, err := requirementTable(requirements, "models")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	thread, err := requirementTable(models, "new_thread")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if model != "" {
 		thread["model"] = model
@@ -61,7 +55,7 @@ func CodexRequirements(original []byte, model, effort string) ([]byte, error) {
 	if effort != "" {
 		thread["model_reasoning_effort"] = effort
 	}
-	return toml.Marshal(requirements)
+	return nil
 }
 
 func requirementTable(parent map[string]any, name string) (map[string]any, error) {

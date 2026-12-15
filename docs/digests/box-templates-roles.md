@@ -1,6 +1,6 @@
 # Box templates and roles
 
-Verification: `53018e0698203de9fb5e4bb099bf75be1d2acc01` and accompanying built-in templates. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
+Verification: `53018e0698203de9fb5e4bb099bf75be1d2acc01` and accompanying built-in templates. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes. Frozen team role rendering verified on `63b6cc1b` and accompanying changes.
 
 [FACT] The executable reads the six built-ins from the embedded team skill.
 `box template list` and `box template ls` show their bare names. The host library
@@ -60,12 +60,17 @@ selects instructions.
 [FACT] `role:` uses the same value in a box, template and variant. A built-in
 name refers to a folder in the mounted team skill. A clean absolute path names
 a folder in the box. Custom instructions live in that folder's `ROLE.md`.
-The per-box startup instructions link to the selected role for each new
-managed process. Existing containers can retain their old frozen role bind.
+The private startup renderer selects the saved role on each managed
+launch. It inserts the manager, coordinator or dev body from the container's
+frozen sources, including when the role uses the equivalent absolute built-in
+folder. Other roles use the box-visible `ROLE.md` pointer. Clearing the role
+removes its section. An enabled manager or coordinator also gets the facts
+selector. Custom folders with the same basename do not qualify. Legacy boxes
+can retain their old frozen role bind.
 At a new managed start, the controller retires the obsolete `AGENTS.md`
 in the verified legacy bind, including after role reassignment or clearing
 and when the default prompt is disabled. The original `role.md` stays in the
-bound directory. [15](#source-15) [16](#source-16)
+bound directory. [15](#source-15) [16](#source-16) [23](#source-23) [24](#source-24)
 Preview, `box set --role` and managed session start warn when the path is outside
 the declared read grants. The check compares paths. The old frozen role stays
 viewable with `box role show` until `box set --role VALUE` or `--role=` clears
@@ -107,3 +112,5 @@ Preview shows the requested values and their origins. An empty `--model=` or
 20. <a id="source-20"></a> [Embedded skill assets](../../assets/embed.go#L21-L24) — one source for the shipped catalog and skill publication.
 21. <a id="source-21"></a> [Manager template](../../assets/team/yolo-team/templates/manager/manifest.yaml#L1-L12) — the common settings, explicit operator feature and ordered model choices.
 22. <a id="source-22"></a> [Architect template](../../assets/team/yolo-team/templates/architect/manifest.yaml#L1-L22) — PTY allocation and named variants.
+23. <a id="source-23"></a> [Stable role rendering](../../internal/agentbox/team_text_render.go#L60-L115) — canonical built-in folder matching and literal fallback.
+24. <a id="source-24"></a> [Selector publication](../../internal/agentbox/team_text.go#L291) — enabled manager and coordinator only.

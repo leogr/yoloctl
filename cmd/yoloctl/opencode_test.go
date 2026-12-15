@@ -34,7 +34,7 @@ func TestOpenCodeManagedLaunchAndState(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		"env", "-u", "YOLOCTL_PROMPT_FILE", "NO_PROXY=localhost,127.0.0.1,::1", "NPM_CONFIG_CACHE=/home/sandbox/.local/share/opencode/cache/npm",
+		"env", "-u", "YOLOCTL_PROMPT_FILE", "-u", teamSelectorEnv, "NO_PROXY=localhost,127.0.0.1,::1", "NPM_CONFIG_CACHE=/home/sandbox/.local/share/opencode/cache/npm",
 		`OPENCODE_CONFIG_CONTENT={"instructions":["/usr/local/share/yoloctl/prompt/reviewer/AGENTS.md"],"share":"disabled"}`,
 		"OPENCODE_DISABLE_AUTOUPDATE=true",
 		"XDG_CACHE_HOME=/home/sandbox/.local/share/opencode/cache", "XDG_CONFIG_HOME=/home/sandbox/.local/share/opencode/config",
@@ -225,7 +225,7 @@ func TestOpenCodeLaunchPreservesConfigAndInheritsTUI(t *testing.T) {
 				p.RequiredEnv[key] = tc.required
 				t.Cleanup(func() { delete(p.RequiredEnv, key) })
 			}
-			argv := agentLaunchArgv(p, cfg, true, "", []string{"sh", "-c", `printf '%s' "$OPENCODE_TUI_CONFIG"`})
+			argv := agentLaunchArgv(p, cfg, true, "", []string{"sh", "-c", `printf '%s' "$OPENCODE_TUI_CONFIG"`}, agentbox.TeamLaunch{})
 			cmd := exec.CommandContext(t.Context(), argv[0], argv[1:]...)
 			cmd.Env = append([]string{"PATH=" + os.Getenv("PATH")}, tc.inherited...)
 			out, err := cmd.CombinedOutput()

@@ -381,6 +381,9 @@ func recreateReason(c *Config, a ActualState, desiredImage string) string {
 	if reason := dataMountRecreateReason(c, a.DataMounts); reason != "" {
 		return reason
 	}
+	if codexRequirementsOwnershipChanged(c, a.Labels, a.Env) {
+		return "Codex requirements ownership changed"
+	}
 	if reason := extraMountsRecreateReason(c.Mounts, a.Mounts); reason != "" {
 		return reason
 	}

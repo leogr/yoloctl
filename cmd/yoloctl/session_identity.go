@@ -94,6 +94,7 @@ type trackedLaunch struct {
 	lock        *agentsession.BoxLock
 	rec         *agentsession.Record
 	notice      io.Writer
+	team        agentbox.TeamLaunch
 }
 
 // beginTrackedSession takes the box lock inside the command's space lock and
@@ -359,7 +360,7 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 	if err := l.save(); err != nil {
 		return err
 	}
-	profile, unset, err := agentPromptProfile(cfg, l.profile)
+	profile, unset, err := sessionPromptProfile(cfg, l.profile, l.team)
 	if err != nil {
 		return err
 	}
@@ -391,7 +392,7 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 		}
 		argv = piRecipeArgv(argv, piBinding, resumeID, flag)
 	}
-	argv = agentLaunchArgv(profile, cfg, len(env) > 0, resumeID, argv, unset...)
+	argv = agentLaunchArgv(profile, cfg, len(env) > 0, resumeID, argv, l.team, unset...)
 	if len(env) > 0 {
 		argv = append(append([]string{"env"}, env...), argv...)
 	}

@@ -2,6 +2,7 @@
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; install prefix `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; upstream Pi `v1.0.3` (`d78dc83d633229d12f8b79631384c4c2717c399f`). Re-read cited sources when changing behavior. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
 Listener selection verified at `6c1a31b6` and accompanying changes.
+Team instructions launch wiring verified at `63b6cc1b77b96939169c7c0fd0bdf39006ebf723` and accompanying changes.
 
 [FACT] The embedded `pi` profile uses the Ubuntu base, requires `pi` and
 `github`, and launches the Node CLI `pi`. The existing TUI icon is `π`.
@@ -107,6 +108,15 @@ the chat feature. With a holder binding and an enrolled client,
 `messages` argument selects that registration's mode.
 [24](#source-24) [36](#source-36)
 
+[FACT] An enabled v1 launch loads the private Pi extension alongside any
+resume validator. Each run appends the stable file to Pi's resolved
+`appendSystemPrompt`, after any existing text. For an eligible user prompt
+the extension can also return a separate `team-facts` message; start and
+compaction clear that session's reminder memory. The fixture checks the
+append and returned message. The installed-agent trial checks continued
+discovery of personal and project prompt sources. [37](#source-37)
+[38](#source-38) [39](#source-39)
+
 ## Sources
 
 1. <a id="source-1"></a> [Pi profile](../../internal/agentprofile/builtin/pi.yaml#L1) — adapter declarations.
@@ -145,3 +155,6 @@ the chat feature. With a holder binding and an enrolled client,
 34. <a id="source-34"></a> [Pi diagnostic](../../internal/session/pi_resume.go#L10-L60) — launch flag, matching and scoped remedy.
 35. <a id="source-35"></a> [Attach handoff](../../cmd/yoloctl/session_client.go#L328-L341) — same-launch refusal after a failed dial.
 36. <a id="source-36"></a> [Pi listener command](../../internal/features/pi-airc-listener.mjs#L151-L186) — uses the launch default or the exact requested mode.
+37. <a id="source-37"></a> [Pi extension flag](../../cmd/yoloctl/agent_prompt.go#L52-L55) — `sessionPromptProfile`; validation wrapper in session_pi_observe.go L49-L69.
+38. <a id="source-38"></a> [Pi instruction extension](../../assets/team/instructions-v1/hooks/pi.mjs#L21-L42) — stable append and prompt reminder.
+39. <a id="source-39"></a> [Pi v1.10.0 extension runner](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/core/extensions/runner.ts#L1357-L1403) — per-run append options.

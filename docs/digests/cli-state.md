@@ -1,6 +1,6 @@
 # CLI selection, runtime views, and output
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; completion registration re-read at `63b8a5be7896a88f5ecddf6159e2911fbc512fa1` and accompanying changes; space help initialization verified at `64117765f5206b36cab025c10250229f3eb59b78` and accompanying changes; re-read cited sources when changing behavior. nerdctl identifier rules re-read at `fcd4a112` and accompanying changes. Space aggregation waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; completion registration re-read at `63b8a5be7896a88f5ecddf6159e2911fbc512fa1` and accompanying changes; space help initialization verified at `64117765f5206b36cab025c10250229f3eb59b78` and accompanying changes; re-read cited sources when changing behavior. nerdctl identifier rules re-read at `fcd4a112` and accompanying changes. Space aggregation waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Team text views verified at `63b6cc1b77b96939169c7c0fd0bdf39006ebf723` and accompanying changes.
 
 [FACT] Flag/context space selection is centralized: explicit flag, nonempty
 `YOLOCTL_SPACE`, global context pin, then `default`; explicit positional targets
@@ -57,6 +57,26 @@ container reports a drift error, so a deadline yields a partial result, never a
 wrong one. A resolver's optional `Each` receives every box of the per-box pass as
 soon as its own resolution ends, in order and on the read's context.
 [3](#source-3) [24](#source-24)
+
+[FACT] Every resolution classifies a box's team text from its declaration,
+runtime state and the listed container's `yoloctl.team_text` label, against the
+version the serving controller embeds: current, outdated, legacy (a built-in
+agent's container without the label), disabled, not installed, unknown when the
+runtime cannot be listed or the label is not a version (12 lowercase hex
+characters, the installer's syntax), and `—` outside v1 (agentless, custom
+profile or no team skill). An opted-out box keeps a known hash and appends
+` disabled`; a retained pre-v1 container that opted out shows bare `disabled`.
+`box list` adds `TEAM TEXT` before `REASON` in both layouts and `team_text` to
+its JSON rows; `--all-spaces` keeps each controller's value, and a row from a
+controller without team text decodes as unknown. Only full `box show` checks
+the private copy on its inspected container, with or without a usable label;
+confirmed damage shows `damaged` (bare without a version) before the opt-out,
+while another error changes nothing. It checks the Codex projection only for
+an installed version, adding `unavailable` after the opt-out. Each puts its
+sentence on the next line and in JSON `reason`; a damaged program set's space
+remedy replaces the box remedy. The missing-prompt warning at create is
+omitted where team text applies (Pi). Drift and display state do not change.
+[35](#source-35) [36](#source-36)
 
 [FACT] `space show --json` reports disk/VM metadata and, when reachable, native
 declarations. The top-level `declarations_available` boolean is always present.
@@ -163,3 +183,5 @@ adding a new command. [3](#source-3) [11](#source-11)
 32. <a id="source-32"></a> [Named-space lookup](../../cmd/yoloctl/space_lookup.go#L13-L98) — user error, retained bundle recovery and VM metadata checks.
 33. <a id="source-33"></a> [Host log selection](../../cmd/yoloctl/space.go#L57-L132) — historical filter and VM target selection.
 34. <a id="source-34"></a> [Missing-space CLI regressions](../../cmd/yoloctl/space_lookup_test.go#L66) — destroy, stale pin and environment selection.
+35. <a id="source-35"></a> [Team text classification](../../internal/boxstate/team_text.go#L42-L184) — `Value`, `TeamTextApplies`, `classifyTeamText`, `validTeamTextVersion`, `Box.ObserveTeamText`, `teamTextObservable`, `Box.UnmarshalJSON`; resolver wiring in `resolveSpace`; `TestClassifyTeamTextValues`, `TestObserveTeamTextPriorityAndReasons`, `TestBoxDecodeWithoutTeamTextIsUnknown` and `TestResolveSpaceTeamTextFromListedLabelsOnly` in team_text_test.go.
+36. <a id="source-36"></a> [Team text views](../../cmd/yoloctl/team_text_view.go#L13-L69) — `writeTeamTextLine`, `observeShowTeamText`, `observeTeamTextFn`, `observeCodexTeamFn`; list columns in `printBoxStates` and the create warning in `persistBoxManifestWithAccount` (agentbox.go); `TestBoxShowObservesPrivateCopyWithOrWithoutVersion`, `TestBoxListAllSpacesRowWithoutTeamTextIsUnknown` and other regressions in team_text_view_test.go.

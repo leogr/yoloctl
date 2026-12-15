@@ -18,6 +18,8 @@ const DIRECTORY: OFlags = OFlags::RDONLY
 pub struct Document {
     bytes: Vec<u8>,
     pub mode: Mode,
+    /// The opened file's own status, taken before its bytes were read.
+    pub stat: fs::Stat,
 }
 
 impl Deref for Document {
@@ -56,6 +58,42 @@ impl Folder {
             "no .yolo-team directory found from {}. Run in the shared project or pass --project DIR",
             start.display()
         )
+    }
+
+    /// Opens exactly this directory, refusing a link in its last component.
+    pub fn open(path: &Path) -> Result<Self> {
+        let file = fs::open(path, DIRECTORY, Mode::empty())
+            .with_context(|| format!("open directory {}", path.display()))?;
+        Ok(Self {
+            file: file.into(),
+            path: path.to_owned(),
+        })
+    }
+
+    /// The entry's own status, without following a link; `None` when absent.
+    pub fn stat(&self, name: &str) -> Result<Option<fs::Stat>> {
+        match fs::statat(&self.file, name, AtFlags::SYMLINK_NOFOLLOW) {
+            Ok(stat) => Ok(Some(stat)),
+            Err(Errno::NOENT) => Ok(None),
+            Err(err) => {
+                Err(err).with_context(|| format!("inspect {}", self.path.join(name).display()))
+            }
+        }
+    }
+
+    /// Removes a file if present. Syncing the folder afterwards is best
+    /// effort: the entry is already gone for every later reader.
+    pub fn remove(&self, name: &str) -> Result<()> {
+        match fs::unlinkat(&self.file, name, AtFlags::empty()) {
+            Ok(()) => (),
+            Err(Errno::NOENT) => return Ok(()),
+            Err(err) => {
+                return Err(err)
+                    .with_context(|| format!("remove {}", self.path.join(name).display()));
+            }
+        }
+        let _ = self.file.sync_all();
+        Ok(())
     }
 
     pub fn folder(&self, name: &str) -> Result<Option<Self>> {
@@ -127,7 +165,7 @@ impl Folder {
         let mode = Mode::from_bits_truncate(stat.st_mode & 0o777);
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)?;
-        Ok(Some(Document { bytes, mode }))
+        Ok(Some(Document { bytes, mode, stat }))
     }
 
     fn write_new(&self, name: &str, content: &[u8], mode: Option<Mode>) -> Result<()> {

@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"maps"
+	"net/url"
+	"path"
 	"slices"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
@@ -20,8 +22,25 @@ func openCodeObserved(p *agentprofile.Profile, observed bool) bool {
 		p.PushFeature() == features.OpenCodeObserveFeature
 }
 
-func agentLaunchArgv(p *agentprofile.Profile, cfg *agentbox.Config, observed bool, resumeID string, argv []string, unset ...string) []string {
-	argv = applyRequiredEnv(agentLaunchProfile(p, cfg, observed, resumeID), argv, unset...)
+func agentLaunchArgv(p *agentprofile.Profile, cfg *agentbox.Config, observed bool, resumeID string, argv []string, team agentbox.TeamLaunch, unset ...string) []string {
+	var plugins []string
+	if team.Selector != "" && agentprofile.BuiltinTeamAdapter(p.Name) == agentprofile.TeamOpenCode {
+		plugin := url.URL{Scheme: "file", Path: path.Join(path.Dir(team.File), "opencode.mjs")}
+		plugins = append(plugins, plugin.String())
+	}
+	launch := agentLaunchProfile(p, cfg, observed, resumeID, plugins...)
+	if team.Selector == "" {
+		unset = append(unset, teamSelectorEnv)
+	} else {
+		withSelector := *launch
+		withSelector.RequiredEnv = maps.Clone(launch.RequiredEnv)
+		if withSelector.RequiredEnv == nil {
+			withSelector.RequiredEnv = make(map[string]string)
+		}
+		withSelector.RequiredEnv[teamSelectorEnv] = team.Selector
+		launch = &withSelector
+	}
+	argv = applyRequiredEnv(launch, argv, unset...)
 	if !openCodeObserved(p, observed) {
 		return argv
 	}
@@ -30,7 +49,7 @@ func agentLaunchArgv(p *agentprofile.Profile, cfg *agentbox.Config, observed boo
 	return append([]string{"/bin/sh", "-c", `export OPENCODE_TUI_CONFIG="${OPENCODE_TUI_CONFIG-$1}"; shift; exec "$@"`, "sh", features.OpenCodeTUIConfig}, argv...)
 }
 
-func agentLaunchProfile(p *agentprofile.Profile, cfg *agentbox.Config, observed bool, resumeID string) *agentprofile.Profile {
+func agentLaunchProfile(p *agentprofile.Profile, cfg *agentbox.Config, observed bool, resumeID string, plugins ...string) *agentprofile.Profile {
 	resume := openCodeObserved(p, observed)
 	chat := slices.Contains(cfg.Features, "yolo.chat.skill") || slices.Contains(p.RequiresFeatures, "yolo.chat.skill")
 	delivery := chat && p.Session.RecordIDFormat() == agentprofile.SessionIDFormatOpenCode
@@ -41,7 +60,7 @@ func agentLaunchProfile(p *agentprofile.Profile, cfg *agentbox.Config, observed 
 			wake = chatWakeForRole(cfg.Role)
 		}
 	}
-	if !resume && !delivery && wake == "" {
+	if !resume && !delivery && wake == "" && len(plugins) == 0 {
 		return p
 	}
 	out := *p
@@ -52,12 +71,11 @@ func agentLaunchProfile(p *agentprofile.Profile, cfg *agentbox.Config, observed 
 	if wake != "" {
 		out.RequiredEnv[aircDeliveryWakeEnv] = wake
 	}
-	if !resume && !delivery {
+	if !resume && !delivery && len(plugins) == 0 {
 		return &out
 	}
 
 	const config = "OPENCODE_CONFIG_CONTENT"
-	var plugins []string
 	if resume {
 		plugins = append(plugins, features.OpenCodeResumeServer)
 	}

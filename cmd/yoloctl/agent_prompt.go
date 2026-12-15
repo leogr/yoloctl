@@ -1,6 +1,9 @@
 package main
 
 import (
+	"path"
+	"slices"
+
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/boxskills"
@@ -25,6 +28,36 @@ func agentPromptProfile(c *agentbox.Config, p *agentprofile.Profile) (*agentprof
 	}
 	profile, err := p.WithDefaultPrompt(c.Name)
 	return profile, unset, err
+}
+
+const teamSelectorEnv = "YOLOCTL_TEAM_SELECTOR"
+
+// sessionPromptProfile composes the stable route before conversation and model
+// arguments are assembled. Both launch paths consume the same publication.
+func sessionPromptProfile(c *agentbox.Config, p *agentprofile.Profile, team agentbox.TeamLaunch) (*agentprofile.Profile, []string, error) {
+	if team.Version == "" {
+		return agentPromptProfile(c, p)
+	}
+	unset := []string{boxskills.PromptEnv}
+	if team.File == "" {
+		return p, unset, nil
+	}
+	switch agentprofile.BuiltinTeamAdapter(p.Name) {
+	case agentprofile.TeamOpenCode, agentprofile.TeamAgy:
+		profile, err := p.WithDefaultPrompt(c.Name)
+		return profile, unset, err
+	case agentprofile.TeamClaude:
+		out := *p
+		out.DefaultArgs = slices.Concat(p.DefaultArgs, []string{"--append-system-prompt-file", team.File, "--system-prompt-snapshot", "off"})
+		return &out, unset, nil
+	case agentprofile.TeamPi:
+		out := *p
+		out.DefaultArgs = slices.Concat(p.DefaultArgs, []string{"-e", path.Join(path.Dir(team.File), "pi.mjs")})
+		return &out, unset, nil
+	default:
+		// Codex reads its stable text from the verified requirements file.
+		return p, unset, nil
+	}
 }
 
 func warnMissingAgentPrompt(p *agentprofile.Profile) {

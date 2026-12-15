@@ -15,13 +15,14 @@ const (
 
 var builtinAdapters = map[string]struct {
 	recipe     RecipeAdapter
+	team       TeamAdapter
 	aircResume bool
 }{
-	"claude":   {recipe: RecipeObservedHook},
-	"codex":    {recipe: RecipeStatusPanel, aircResume: true},
-	"opencode": {recipe: RecipeRoutedRoot},
-	"pi":       {recipe: RecipeHolderExtension},
-	"agy":      {recipe: RecipeNativeWait},
+	"claude":   {recipe: RecipeObservedHook, team: TeamClaude},
+	"codex":    {recipe: RecipeStatusPanel, team: TeamCodex, aircResume: true},
+	"opencode": {recipe: RecipeRoutedRoot, team: TeamOpenCode},
+	"pi":       {recipe: RecipeHolderExtension, team: TeamPi},
+	"agy":      {recipe: RecipeNativeWait, team: TeamAgy},
 }
 
 // BuiltinRecipeAdapter returns the evidence adapter for a built-in profile.

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentnpm"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/features"
@@ -90,6 +91,9 @@ func ValidateDataMountDeclaration(c *Config) error {
 }
 
 func validatedDataMounts(c *Config) ([]DataMount, error) {
+	if err := ValidateCodexRequirementsDeclaration(c); err != nil {
+		return nil, err
+	}
 	resolved, err := ResolveDataMounts(c)
 	if err != nil || len(resolved) == 0 {
 		return resolved, err
@@ -103,6 +107,36 @@ func validatedDataMounts(c *Config) ([]DataMount, error) {
 		}
 	}
 	return resolved, nil
+}
+
+// ValidateCodexRequirementsDeclaration checks the proposed settings. Raw
+// decoding and mount inspection also serve boxes with older declarations.
+func ValidateCodexRequirementsDeclaration(c *Config) error {
+	if !codexTeamReservesRequirements(c) {
+		return nil
+	}
+	if _, declared := c.DataMounts[agentnpm.CodexDataFolder]; declared {
+		return errCodexRequirementsExplicitMount
+	}
+	for _, name := range effectiveFeatures(c) {
+		feature, err := features.LookupForBox(name)
+		if err != nil {
+			// Feature resolution has its own existing validation path.
+			continue
+		}
+		if _, declared := feature.DataMounts[agentnpm.CodexDataFolder]; declared {
+			return errCodexRequirementsExplicitMount
+		}
+	}
+	if codexRequirementsPathOverlap(c.Workdir.ContainerPath()) {
+		return errCodexRequirementsMasked
+	}
+	for _, mount := range c.Mounts {
+		if codexRequirementsPathOverlap(mount.Target) {
+			return errCodexRequirementsMasked
+		}
+	}
+	return nil
 }
 
 func isBoxDataBind(m container.DetailMount) bool {
@@ -250,8 +284,16 @@ func VerifyDataMountRuntime(c *Config, details *container.Details) error {
 			actual = append(actual, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
 		}
 	}
+	codexOwnershipChanged := codexRequirementsOwnershipChanged(c, details.Labels, details.Env)
 	if reason := dataMountRecreateReason(c, actual); reason != "" {
+		if agentprofile.ModelAdapterFor(c.Agent) == agentprofile.ModelCodex &&
+			(slices.Contains(details.Env, codexProjectionEnabled) || codexOwnershipChanged) {
+			return c.CodexRequirementsMountsError()
+		}
 		return fmt.Errorf("%s; run yoloctl box recreate %s --space %s", reason, c.Name, c.Space)
+	}
+	if codexOwnershipChanged {
+		return c.CodexRequirementsMountsError()
 	}
 	if len(actual) == 0 {
 		return nil

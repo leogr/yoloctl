@@ -1,6 +1,7 @@
 # Per-box data mounts
 
 Verification: `8041c3aaccfb5b4fe3d36eab77b16f410effbfe1` and accompanying changes.
+Codex requirements projection verified on `63b6cc1b` and accompanying changes.
 
 [FACT] Box manifests, templates and feature manifests accept
 `data_mounts: {folder: ro|rw}`. Folder names are single safe path
@@ -48,22 +49,34 @@ destination UID/GID. An independent import generates the destination chat
 projection and empties the mounted AIRC store when the archived projection
 proves its source ownership. [19](#source-19) [21](#source-21) [24](#source-24)
 
-[FACT] Managed Codex selects the ordinary read-only `model-resolution`
-leaf when its mount targets leave that path available. Existing mount
-declarations take precedence over the implicit Codex leaf. A supported
-image and a completed projection link the leaf's requirements file into
-Codex's system configuration. The projection record lives in controller
-state outside the bind and the native box-data archive. Giving the folder
-to an explicit mount retires both the receipt and the file ownership record.
-Removing that mount later preserves any retained `requirements.toml` whose
-controller ownership cannot be verified. Codex uses the image requirements
-until the person moves the retained file aside and recreates the box.
-The separate ownership record lets recreation recover an unchanged generated
-file when only the active projection receipt is missing.
-Host-only legacy drift resolution omits the generated leaf. Archive checks
-use the verified native source even when the examining process is outside
-the controller. [26](#source-26)
-[20](#source-20) [21](#source-21) [22](#source-22) [23](#source-23)
+[FACT] Built-in Codex with the default prompt enabled reserves
+`data_mounts.model-resolution` and rejects ordinary mounts covering
+`/etc/codex/requirements.toml`. This includes explicit read-only or
+writable entries from the box or a feature. The declaration check
+runs during policy planning, save and set. Raw decoding and mount
+resolution continue to read older declarations. Disabling the default prompt or the team skill allows user ownership.
+Both leave the implicit read-only model bind available when no mount
+conflicts. [20](#source-20) [25](#source-25) [27](#source-27) [28](#source-28)
+
+[FACT] A supported image links the managed leaf only after publication.
+The controller keeps separate receipt and file ownership records.
+Giving the folder to an explicit mount retires both records. Removing
+the mount preserves a retained file whose controller ownership is
+unverified. Enabled v1 creation refuses that file and gives the
+opt-out, writable mount and recreation sequence needed to move it
+aside. A verified generated file can be reused after a lost receipt.
+Retained v1 ownership changes require recreation even when the observed
+bind is unchanged. Prompt opt-out with continued managed model
+projection needs no ownership change. If a first trigger assigns the
+declaration's identity while a box is retained, Save verifies the old
+declaration, native leaf, pinned image registration and publication digest
+before recording the new ID and that digest in the owner record. The
+next launch, model save, maintenance or recreation finalizes ownership.
+Full inspection reads the retained projection without changing ownership.
+[30](#source-30) [31](#source-31) [32](#source-32)
+
+Host-only legacy drift omits the generated leaf. Archive checks use
+the verified native source even outside the controller. [21](#source-21) [22](#source-22) [23](#source-23) [24](#source-24) [26](#source-26) [29](#source-29)
 
 ## Sources
 
@@ -86,10 +99,16 @@ the controller. [26](#source-26)
 17. <a id="source-17"></a> [Generic creation](../../internal/agentbox/live.go#L383-L419).
 18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2454-L2468).
 19. <a id="source-19"></a> [Native box data in space archives](../../internal/spacearchive/box_data.go#L24-L71).
-20. <a id="source-20"></a> [Codex mount compatibility and paths](../../internal/agentbox/codex_projection.go#L28-L50).
-21. <a id="source-21"></a> [Activation of the Codex requirements leaf](../../internal/agentbox/codex_projection.go#L187-L231).
-22. <a id="source-22"></a> [Settings save and stale projection retirement](../../internal/agentbox/codex_projection.go#L282-L302).
-23. <a id="source-23"></a> [Native projection file ownership](../../internal/agentbox/codex_projection.go#L125-L178) — declaration identity and digests for complete generated files.
-24. <a id="source-24"></a> [Source ownership for archive](../../internal/agentbox/codex_projection.go#L98-L111) — checks the source declaration and the retained file before omission.
-25. <a id="source-25"></a> [Inspect manifest JSON](../../cmd/yoloctl/agentbox_inspect.go#L605-L611).
-26. <a id="source-26"></a> [Native projection regression](../../internal/agentbox/data_mounts_test.go#L96-L111) — legacy resolution keeps only explicit leaves.
+20. <a id="source-20"></a> [Codex mount selection](../../internal/agentbox/codex_projection.go#L41-L67).
+21. <a id="source-21"></a> [Activation of the Codex requirements leaf](../../internal/agentbox/codex_projection.go#L323-L399).
+22. <a id="source-22"></a> [Settings save and projection retirement](../../internal/agentbox/codex_projection.go#L580-L615).
+23. <a id="source-23"></a> [Native projection file ownership](../../internal/agentbox/codex_projection.go#L157-L254) — declaration identity and digests for complete generated files.
+24. <a id="source-24"></a> [Source ownership for archive](../../internal/agentbox/codex_projection.go#L134-L148) — checks the source declaration and the retained file before omission.
+25. <a id="source-25"></a> [Policy and declaration validation](../../internal/agentbox/data_mounts.go#L87-L138).
+26. <a id="source-26"></a> [Native projection regression](../../internal/agentbox/data_mounts_test.go#L98-L113) — legacy resolution keeps only explicit leaves.
+27. <a id="source-27"></a> [Save before identity publication](../../internal/agentbox/agentbox.go#L755-L780).
+28. <a id="source-28"></a> [Prospective set validation](../../cmd/yoloctl/agentbox_reconcile.go#L727-L746).
+29. <a id="source-29"></a> [Retained ownership recreate decision](../../internal/agentbox/diff.go#L381-L386).
+30. <a id="source-30"></a> [First assignment proof for the retained projection](../../internal/agentbox/codex_projection.go#L256-L300).
+31. <a id="source-31"></a> [First identity assignment](../../internal/agentbox/identity.go#L26-L49).
+32. <a id="source-32"></a> [Receipt verification on the retained run](../../internal/agentbox/codex_projection.go#L433-L479).

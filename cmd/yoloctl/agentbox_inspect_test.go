@@ -535,15 +535,15 @@ func TestInspectCodexShowsTheRepairForMissingCatalogOrDefaults(t *testing.T) {
 		},
 		{
 			name: "active projection without a receipt", defaults: inspectCodexProjection(cfg, rt),
-			image: &modelcatalog.ImageSelection{CodexCatalog: true}, want: "Defaults: could not verify Codex defaults for this container; run " + command,
+			image: &modelcatalog.ImageSelection{CodexCatalog: true}, want: cfg.CodexRequirementsVerificationError().Error(),
 		},
 		{
 			name: "same-mode owner change with the old projection running", defaults: inspectCodexProjection(&explicit, rt),
-			want: "Run yoloctl box recreate coder --space work to apply the saved mounts.",
+			want: cfg.CodexRequirementsMountsError().Error(),
 		},
 		{
 			name: "retained file blocks a new projection", defaults: inspectCodexProjection(cfg, &inspectRuntime{codexProjectionOccupied: true}),
-			want: "Recreate with data_mounts.model-resolution set to rw so you can move /var/lib/yoloctl/box-data/model-resolution/requirements.toml aside",
+			want: "In one box edit, set no_default_prompt to true and data_mounts.model-resolution to rw.",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -557,7 +557,7 @@ func TestInspectCodexShowsTheRepairForMissingCatalogOrDefaults(t *testing.T) {
 		})
 	}
 	_, err := verifiedCodexProjection(cfg, rt.imageDigest, rt.containerID)
-	if !errors.Is(err, errCodexProjectionUnavailable) || !strings.Contains(err.Error(), command) {
+	if !errors.Is(err, errCodexProjectionUnavailable) || err.Error() != cfg.CodexRequirementsVerificationError().Error() {
 		t.Fatalf("update did not refuse missing projection with the same remedy: %v", err)
 	}
 }

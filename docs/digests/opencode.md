@@ -4,6 +4,7 @@ Verification: `bfa83927136293f6dfdbfe32ddf7eca3b235a2c8` and accompanying change
 Managed launch source reference verified at `6c1a31b6` and accompanying changes.
 Upstream inspected at `v1.18.34` (`aec0b9a6d8898f68f923aaf08b7306d931fd9d76`).
 Re-read cited sources when changing behavior.
+Team instructions launch wiring verified at `63b6cc1b77b96939169c7c0fd0bdf39006ebf723` and accompanying changes.
 
 [FACT] The embedded `opencode` profile requires `opencode`, `github` and `yolo.agent.observe-opencode`, launches
 `opencode --auto`, and uses `opencode-ai` for npm versions/update commands.
@@ -92,6 +93,18 @@ provider request. These definitions do not establish live image/VM or OAuth
 validation; first login, token refresh and interactive terminal behavior require
 separate checks. [8](#source-8) [20](#source-20)
 
+[FACT] An enabled v1 prompt remains in OpenCode's native
+`instructions` list. Selecting a reminder adds the private plugin to the
+same configuration as the observer and chat delivery. Its `chat.message`
+callback appends due text to the user's message `system` field, including
+for AIRC prompts, while leaving message IDs and parts intact. The first
+prompt in each session starts with empty memory. A compaction or explicit
+`tui.session.select` event resets only the affected session. Fixtures cover
+interleaved prompts, both reset events and failed helper output. Event
+emission on real resume, saved messages and model uptake require the
+installed-agent trial. [31](#source-31)
+[32](#source-32) [33](#source-33) [34](#source-34)
+
 For the conversation saved per box, the bundled reporters, and compatibility
 when switching controller builds, see [OpenCode resume](opencode-resume.md).
 The [foreground observation](opencode-observation.md) supplies known failure
@@ -129,4 +142,7 @@ categories to Chat Participants and Details.
 28. <a id="source-28"></a> [State parent installation](../../internal/features/agent_state_parents.go#L20-L91).
 29. <a id="source-29"></a> [Image home ownership](../../internal/agentboximage/composed.go#L70-L78).
 30. <a id="source-30"></a> [Managed AIRC client store](../../internal/features/airc.go#L12-L54) — `ManagedAIRCStateDir` and the launcher; cmd/yoloctl `chat_participation_airc_test.go` runs it in OpenCode's launch environment.
-31. <a id="source-31"></a> [Managed OpenCode launch](../../cmd/yoloctl/opencode_launch.go#L23-L71) — `agentLaunchArgv` and `agentLaunchProfile` compose the required OpenCode config.
+31. <a id="source-31"></a> [Managed OpenCode launch](../../cmd/yoloctl/opencode_launch.go#L25-L87) — `agentLaunchArgv` and `agentLaunchProfile` compose the required OpenCode config.
+32. <a id="source-32"></a> [Stable launch route](../../cmd/yoloctl/agent_prompt.go#L37-L61) — the native instructions list.
+33. <a id="source-33"></a> [OpenCode reminder plugin](../../assets/team/instructions-v1/hooks/opencode.mjs#L1-L43) — session baseline and output assignment.
+34. <a id="source-34"></a> [OpenCode prompt storage](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/session/prompt.ts#L949-L997) — the plugin receives the message before storage.

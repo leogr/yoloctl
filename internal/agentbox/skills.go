@@ -54,6 +54,9 @@ func skillMountsChanged(c *Config, a ActualState) bool {
 	}
 	var want []Mount
 	for _, m := range boxSkillMounts(c, a.OperatorEnabled) {
+		if m.Destination == boxskills.Prompt && a.Labels[LabelTeamText] != "" && teamTextEligible(c) {
+			m.Source = boxskills.TeamPromptSource(boxskills.Root, c.Name)
+		}
 		want = append(want, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
 	}
 	// Retained containers can still carry their old frozen role bind. The

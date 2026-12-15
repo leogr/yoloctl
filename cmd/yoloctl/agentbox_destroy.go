@@ -159,6 +159,9 @@ are preserved.`,
 				if err := removeBoxPrompt(boxskills.Root, name); err != nil {
 					return fmt.Errorf("remove startup instructions for box %s: %w", name, err)
 				}
+				if err := agentbox.RemoveBoxTeamText(name); err != nil {
+					return fmt.Errorf("remove startup instructions for box %s: %w", name, err)
+				}
 			}
 			// Membership verification still has the declaration and old data
 			// after runtime retirement. Revocation can warn and leave a repair

@@ -1,0 +1,16 @@
+{
+  "yoloctl-team-facts": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "exec /opt/yoloctl/box-programs/yolo-team facts --hook agy"
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "exec /opt/yoloctl/box-programs/yolo-team facts --hook agy"
+      }
+    ]
+  }
+}

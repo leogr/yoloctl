@@ -27,7 +27,7 @@ func TestAgyManagedLaunchAndState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"env", "-u", "YOLOCTL_PROMPT_FILE", "AGY_CLI_DISABLE_AUTO_UPDATE=true",
+	want := []string{"env", "-u", "YOLOCTL_PROMPT_FILE", "-u", teamSelectorEnv, "AGY_CLI_DISABLE_AUTO_UPDATE=true",
 		"agy", "--dangerously-skip-permissions", "--sandbox=false", "--add-dir", "/usr/local/share/yoloctl/prompt/reviewer", "--model", "test-model"}
 	if !slices.Equal(argv, want) {
 		t.Fatalf("managed launch = %v, want %v", argv, want)

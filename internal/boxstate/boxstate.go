@@ -163,6 +163,8 @@ type Box struct {
 	Conversation *agentsession.Status `json:"conversation,omitempty"`
 	Drift        DriftState           `json:"drift"`
 	Reasons      []Reason             `json:"reasons,omitempty"`
+	// TeamText is the box's team instructions version and state.
+	TeamText TeamText `json:"team_text"`
 
 	Config      *agentbox.Config     `json:"-"`
 	ConfigError string               `json:"config_error,omitempty"`
@@ -205,6 +207,9 @@ type Resolver struct {
 	// a caller can add a per-box read before a later slow box uses that
 	// context up. It is not called for boxes the pass never reached.
 	Each func(ctx context.Context, b Box)
+	// TeamTextVersion is the team text version this controller embeds. Nil
+	// leaves the current version unknown.
+	TeamTextVersion func() string
 }
 
 func NewResolver() Resolver {
@@ -254,6 +259,7 @@ func NewResolver() Resolver {
 		},
 		ResolvedImage:    agentbox.ResolvedImage,
 		ProgramSetDamage: agentbox.DamagedProgramSet,
+		TeamTextVersion:  agentbox.TeamTextVersion,
 	}
 }
 
@@ -320,6 +326,7 @@ func (r Resolver) ResolveNamed(ctx context.Context, space string, names []string
 				Runtime:     RuntimeMissing,
 				Session:     SessionInfo{State: SessionUnknown},
 				Drift:       DriftUnknown,
+				TeamText:    TeamText{Status: TeamTextInapplicable},
 			}
 		}
 		out = append(out, b)
@@ -355,6 +362,10 @@ func (r Resolver) resolveSpace(ctx context.Context, space string, depth Depth, s
 	if err != nil {
 		return nil, err
 	}
+	currentTeamText := ""
+	if r.TeamTextVersion != nil {
+		currentTeamText = r.TeamTextVersion()
+	}
 	// Unselected boxes are dropped before any per-box work.
 	var boxes []Box
 	for _, b := range all {
@@ -379,6 +390,7 @@ func (r Resolver) resolveSpace(ctx context.Context, space string, depth Depth, s
 		}
 		for i := range boxes {
 			if boxes[i].Declaration == DeclarationInvalid {
+				boxes[i].TeamText = classifyTeamText(boxes[i], currentTeamText)
 				boxes[i].State = deriveDisplay(boxes[i])
 				continue
 			}
@@ -386,6 +398,7 @@ func (r Resolver) resolveSpace(ctx context.Context, space string, depth Depth, s
 			boxes[i].Session.State = SessionUnknown
 			boxes[i].Drift = DriftUnknown
 			boxes[i].Reasons = append(boxes[i].Reasons, Reason{Code: ReasonRuntimeUnavailable, Message: msg})
+			boxes[i].TeamText = classifyTeamText(boxes[i], currentTeamText)
 			boxes[i].State = deriveDisplay(boxes[i])
 		}
 		sortBoxes(boxes)
@@ -402,6 +415,7 @@ func (r Resolver) resolveSpace(ctx context.Context, space string, depth Depth, s
 				boxes[i].Runtime = RuntimeUnavailable
 				boxes[i].Reasons = append(boxes[i].Reasons, Reason{Code: ReasonRuntimeProbeFailed, Message: err.Error()})
 			}
+			boxes[i].TeamText = classifyTeamText(boxes[i], currentTeamText)
 			boxes[i].State = deriveDisplay(boxes[i])
 		}
 		sortBoxes(boxes)
@@ -483,6 +497,7 @@ func (r Resolver) resolveSpace(ctx context.Context, space string, depth Depth, s
 			}
 		}
 		b.addProgramSetDamage()
+		b.TeamText = classifyTeamText(*b, currentTeamText)
 		if depth == FullDiff {
 			incompleteAtDeadline(ctx, b)
 		}

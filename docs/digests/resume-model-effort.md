@@ -69,20 +69,26 @@ advertised efforts. This table is captured with the image.
 [13](#source-13) [14](#source-14) [15](#source-15)
 
 Image registration paths verified on `e8308768` and accompanying changes.
+Team instructions composition verified on `63b6cc1b` and accompanying changes.
 
 [FACT] A compatible Codex image links `/etc/codex/requirements.toml` to the
-box's read-only `model-resolution` leaf when the controller has published
-the file. The projection preserves other system requirements and changes
-only `models.new_thread` defaults. Initial allocation uses the replacement
-image even with `--no-autoupdate`. The worker uses the pinned catalog and
-requirements without reopening them. Declaration edits refresh the projected
-pair while the folder still belongs to the managed projection. Native model, effort or profile arguments take precedence, and
-resuming keeps the native thread settings. Inspect gives the projected
+box's read-only `model-resolution` leaf after publication. The writer
+combines the pinned image's original requirements, the selected
+`models.new_thread` defaults and the private team publication in one TOML
+document. It keeps existing image instructions before adding the enabled
+team text once. With neither contribution it uses the original bytes.
+Initial allocation uses the replacement image even with `--no-autoupdate`.
+When the prepared reply omits image inputs for enabled team text, the worker loads the
+same image and platform registration. Native arguments, unavailable
+families and unsupported effort choices affect the model contribution.
+Resuming keeps the native thread settings. Inspect reports the projected
 pair and installed version separately from the holder's launch receipt
-and later agent reports. A literal ID stays literal. If a family is absent
-or the catalog advertises different effort levels, inspect reports the
-reason and the original system requirements remain in effect.
-[16](#source-16) [17](#source-17) [18](#source-18) [19](#source-19) [20](#source-20)
+and later agent reports. Saving model settings uses the team selection
+already published for the box. If the private installation was lost
+after publishing team text, a model save reports damage and preserves
+the last requirements file. A managed launch refreshes the projection
+after rendering or disabling the private text.
+[16](#source-16) [17](#source-17) [18](#source-18) [19](#source-19) [20](#source-20) [22](#source-22) [23](#source-23)
 
 ## Sources
 
@@ -102,8 +108,10 @@ reason and the original system requirements remain in effect.
 14. <a id="source-14"></a> [Codex table normalization](../../internal/modelcatalog/catalog.go#L44-L92) — `NormalizeCodex`.
 15. <a id="source-15"></a> [Installed catalog registration](../../internal/modelcatalog/registry.go#L104-L198) — `Registry.Save` and `Registry.Load`.
 16. <a id="source-16"></a> [Codex image requirements path](../../internal/features/codex.go#L19-L44) — `codexRequirementsDockerfile`.
-17. <a id="source-17"></a> [Per-box projection](../../internal/agentbox/codex_projection.go#L188-L302) — prepare, verify and refresh.
-18. <a id="source-18"></a> [Family resolution and TOML merge](../../internal/modelcatalog/codex_requirements.go#L17-L75) — `ResolveCodexModel` and `CodexRequirements`.
+17. <a id="source-17"></a> [Initial projection](../../internal/agentbox/codex_projection.go#L323-L399) — prepared selection and registry fallback.
+18. <a id="source-18"></a> [Family resolution and model updater](../../internal/modelcatalog/codex_requirements.go#L15-L60) — ResolveCodexModel and ApplyCodexNewThread.
 19. <a id="source-19"></a> [Codex managed new-thread defaults](https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/tui/src/managed_new_thread_defaults.rs#L6-L33) — native CLI overrides take precedence over the managed pair.
 20. <a id="source-20"></a> [Prepared model inputs](../../internal/modelcatalog/registry.go#L45-L68) — restored and passed to the image worker by digest and platform.
 21. <a id="source-21"></a> [agy.yaml](../../internal/agentprofile/builtin/agy.yaml#L53-L61) — model label and conditional `omit_value_args`; `TestAgyLearnsFromItsStatusLineAndResumesWithItsModel` and `TestAgyFailedResumeRetriesWithTheBoxArguments` in cmd/yoloctl/agy_session_test.go. The native flag result is from the team's 2026-12-10 headless `-p "/effort"` probe on agy 1.5.25.
+22. <a id="source-22"></a> [Managed launch and saved-model refresh](../../internal/agentbox/codex_projection.go#L479-L639).
+23. <a id="source-23"></a> [Single writer and composition](../../internal/agentbox/codex_projection.go#L687-L793).

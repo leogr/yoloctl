@@ -17,6 +17,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxcache"
 	"github.com/leogr/yoloctl/internal/boxendpoint"
+	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/managedchat"
@@ -167,7 +168,7 @@ func (i LiveInspector) Inspect(ctx context.Context, c *Config) (ActualState, err
 		case m.Destination == operator.CodexSkill, m.Destination == operator.ClaudeSkill, m.Destination == operator.GeminiSkill: // Legacy direct skill mounts.
 		case isManagedBrowserMount(m):
 			// Controller-owned pair, never a user declaration mount.
-		case isBoxSkillMount(m):
+		case isBoxSkillMount(m), m.Destination == boxskills.Prompt && m.Source == boxskills.TeamPromptSource(boxskills.Root, c.Name):
 			state.SkillMounts = append(state.SkillMounts, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
 		case !c.Privileged && m.Destination == boxcache.Target:
 			state.CacheMounts = append(state.CacheMounts, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
@@ -403,6 +404,19 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 		}
 		return err
 	}
+	teamText, err := a.prepareTeamTextCreation(ctx, c, &runOpts)
+	if err != nil {
+		if enabled {
+			_ = os.RemoveAll(endpoint.Directory())
+		}
+		return err
+	}
+	discardTeamText := teamText
+	defer func() {
+		if discardTeamText {
+			discardUnsubmittedTeamText(c)
+		}
+	}()
 	if err := prepareCodexProjection(c, &runOpts, runtimeImage.Models); err != nil {
 		if enabled {
 			_ = os.RemoveAll(endpoint.Directory())
@@ -411,6 +425,7 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 	}
 	err = forgetChatRetirementBeforeCreation(c)
 	if err == nil {
+		discardTeamText = false
 		if runErr := a.Client.Run(ctx, runOpts); runErr != nil {
 			err = fmt.Errorf("nerdctl run: %w", runErr)
 		}
@@ -418,6 +433,9 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 	if err != nil {
 		if enabled {
 			_ = os.RemoveAll(endpoint.Directory())
+		}
+		if teamText && !discardTeamText && ctx.Err() == nil {
+			a.retireFailedTeamTextCreation(ctx, c)
 		}
 		return err
 	}

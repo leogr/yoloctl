@@ -58,7 +58,7 @@ func installCodexWithCatalog(ctx context.Context, c *container.Client, target, n
 	if !slices.Contains(details.Env, agentnpm.CodexRequirementsEnv+"=1") {
 		return npmInstallGlobalAtLatest(ctx, c, target, name, agentnpm.CodexPackage)
 	}
-	state, err := verifiedCodexProjection(cfg, details.ImageID, details.ID)
+	state, err := codexProjectionForUpdate(cfg, details)
 	if err != nil {
 		return err
 	}
@@ -83,27 +83,50 @@ func installCodexWithCatalog(ctx context.Context, c *container.Client, target, n
 
 var errCodexProjectionUnavailable = errors.New("could not verify Codex defaults for this container")
 
+// Keep autoupdate's refusal classification while reporting the specific
+// remedy unchanged in an explicit update or inspect.
+type codexProjectionUnavailableError struct{ error }
+
+func (e codexProjectionUnavailableError) Is(target error) bool {
+	return target == errCodexProjectionUnavailable
+}
+
+func (e codexProjectionUnavailableError) Unwrap() error { return e.error }
+
 const codexProjectionMountRemedy = "the box's mount settings prevent a Codex requirements projection; change the overlapping mount or use native model arguments"
 
 func codexProjectionRebuild(name, space string) string {
 	return fmt.Sprintf("run yoloctl box reconcile %s --space %s --rebuild to rebuild the composed image and recreate the box", name, space)
 }
 
+func codexProjectionForUpdate(cfg *agentbox.Config, details *container.Details) (*agentbox.CodexProjection, error) {
+	if details.Labels[agentbox.LabelTeamText] == "" {
+		return verifiedCodexProjection(cfg, details.ImageID, details.ID)
+	}
+	state, err := agentbox.ReadCodexTeamProjection(cfg, details)
+	if err != nil {
+		return nil, codexProjectionUnavailableError{err}
+	}
+	if state == nil {
+		return nil, codexProjectionUnavailableError{cfg.CodexRequirementsVerificationError()}
+	}
+	return state, nil
+}
+
 func verifiedCodexProjection(cfg *agentbox.Config, image, id string) (*agentbox.CodexProjection, error) {
 	selected, err := agentbox.CodexProjectionMountSelected(cfg)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errCodexProjectionUnavailable, err)
+		return nil, codexProjectionUnavailableError{cfg.CodexRequirementsVerificationError()}
 	}
 	if !selected {
-		return nil, fmt.Errorf("%w. Run yoloctl box recreate %s --space %s to apply the saved mounts. Recreation removes files stored only in the container",
-			errCodexProjectionUnavailable, cfg.Name, cfg.Space)
+		return nil, codexProjectionUnavailableError{cfg.CodexRequirementsMountsError()}
 	}
 	state, err := agentbox.ReadMatchingCodexProjection(cfg, image, id)
 	if errors.Is(err, agentbox.ErrCodexRequirementsOccupied) {
-		return nil, fmt.Errorf("%w: %w. %s", errCodexProjectionUnavailable, err, cfg.CodexRequirementsOccupiedRemedy())
+		return nil, codexProjectionUnavailableError{cfg.CodexRequirementsOccupiedError()}
 	}
 	if err != nil || state == nil {
-		return nil, fmt.Errorf("%w; %s", errCodexProjectionUnavailable, codexProjectionRebuild(cfg.Name, cfg.Space))
+		return nil, codexProjectionUnavailableError{cfg.CodexRequirementsVerificationError()}
 	}
 	return state, nil
 }

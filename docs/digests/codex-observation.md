@@ -1,6 +1,6 @@
 # Codex hook reporter
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; query version from initialize `f28bf6f93e5c002fd127e67c6c671c7aadc5bad2` and accompanying changes; states, tokens used and the refresh read `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; completed-request recovery `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Plan read `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes. The Rust reporter, with reset credits and usage allowed, `f8465fa051bbebe154f5fa9d3ee4cee44a29be3e` and accompanying changes. The plan read without the thread's values on `f03e70a9ab28e56bdf5fd43f76c5a4db823c4aac` and accompanying changes. Shared-daemon recovery and upgrade priorities verified at `9703eb48`.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; query version from initialize `f28bf6f93e5c002fd127e67c6c671c7aadc5bad2` and accompanying changes; states, tokens used and the refresh read `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; completed-request recovery `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Plan read `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes. The Rust reporter, with reset credits and usage allowed, `f8465fa051bbebe154f5fa9d3ee4cee44a29be3e` and accompanying changes. The plan read without the thread's values on `f03e70a9ab28e56bdf5fd43f76c5a4db823c4aac` and accompanying changes. Shared-daemon recovery and upgrade priorities verified at `9703eb48`. The team file reminder hooks on `63b6cc1b77b96939169c7c0fd0bdf39006ebf723` and accompanying changes.
 
 [FACT] The `yolo.agent.observe-codex` feature installs three links to the
 box's reporter, `/opt/yoloctl/box-programs/agent-observe`:
@@ -14,7 +14,11 @@ interpreter. [1](#source-1) [2](#source-2)
 with only a hooks table: one reporter hook per kept event, `SessionStart`,
 `Stop`, `SessionEnd`, `SubagentStart`, `UserPromptSubmit`, `PostModelRequest`
 and `PermissionRequest`. The unfiltered `SessionStart` group also runs
-`agent-prompt` synchronously. Codex runs System hooks as managed hooks
+`agent-prompt` synchronously. The `SessionStart` and `UserPromptSubmit`
+groups end with the synchronous team file reminder,
+`/opt/yoloctl/box-programs/yolo-team facts --hook codex`, which is inert
+without a manager or coordinator selector (see
+[team board](team-board.md)). Codex runs System hooks as managed hooks
 without a per-hook trust prompt. Reporter hooks are async except
 `SessionEnd`, which Codex always runs synchronously; it carries
 `timeout = 2`, and the writer bounds itself to a 0.5 s lock wait. The file
@@ -132,7 +136,7 @@ evidence is missing. Keep the original time on any earlier reading.
 
 ## Sources
 
-1. <a id="source-1"></a> [Codex observe feature](../../internal/features/agent_observe.go#L61-L83) — `agentObserveCodexTOML`, `agentObserveCodexInstallDockerfile`; `agentObserveLinks` at L135.
+1. <a id="source-1"></a> [Codex observe feature](../../internal/features/agent_observe.go#L18-L99) — `teamFactsHook`, `agentObserveCodexTOML`, `agentObserveCodexInstallDockerfile`; `agentObserveLinks` at L155; agent_observe_codex_test.go `TestAgentObserveCodexHooksTOML`.
 2. <a id="source-2"></a> [Feature tests](../../internal/features/agent_observe_codex_test.go#L1) — Claude recipe golden, TOML schema and links.
 3. <a id="source-3"></a> [Feature registry](../../internal/features/features.go#L119) — `yolo.agent.observe-codex`.
 4. <a id="source-4"></a> [Writer](../../helpers/agent-observe/src/codex.rs#L42-L339) — `record`, `hook`, `query_daemon`, `daemon_sockets`, `identity`, `connect` (non-blocking); the WebSocket client `Client` at L342, its peer check `peer` at L499 and `run` at L531.

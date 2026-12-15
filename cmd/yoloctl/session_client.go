@@ -646,7 +646,8 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 	}); err != nil {
 		return "", err
 	}
-	if err := prepareSessionPromptFn(ctx, c, cfg); err != nil {
+	team, err := prepareSessionPromptFn(ctx, c, cfg)
+	if err != nil {
 		return "", err
 	}
 	termName, cols, rows := sessionTermGeometry()
@@ -735,6 +736,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			if kind == agentsession.KindResume && agentprofile.BuiltinRecipeAdapter(cfg.Agent) == agentprofile.RecipeHolderExtension {
 				piResumeSpace = space
 			}
+			tracked.team = team
 			return cfg.Agent, tracked.launch(ctx, c, cfg, kind, start)
 		}
 	}
@@ -747,7 +749,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 				return err
 			}
 		}
-		argv, selection, err := resolveSessionArgvWithPiBinding(ctx, cfg, binding)
+		argv, selection, err := resolveSessionArgvWithPiBinding(ctx, cfg, binding, team)
 		if err != nil {
 			return err
 		}
@@ -871,10 +873,10 @@ func sessionHostWorkdir(w agentbox.Workdir) string {
 // run with a custom positional `-- COMMAND` revives with these defaults —
 // argv is not persisted (documented in `box attach --help`).
 func resolveSessionArgv(ctx context.Context, cfg *agentbox.Config) ([]string, *session.ModelSelection, error) {
-	return resolveSessionArgvWithPiBinding(ctx, cfg, "")
+	return resolveSessionArgvWithPiBinding(ctx, cfg, "", agentbox.TeamLaunch{})
 }
 
-func resolveSessionArgvWithPiBinding(ctx context.Context, cfg *agentbox.Config, piBinding string) ([]string, *session.ModelSelection, error) {
+func resolveSessionArgvWithPiBinding(ctx context.Context, cfg *agentbox.Config, piBinding string, team agentbox.TeamLaunch) ([]string, *session.ModelSelection, error) {
 	if !cfg.HasAgent() {
 		if len(cfg.SessionCommand) > 0 {
 			return applyRequiredEnv(nil, append([]string(nil), cfg.SessionCommand...)), nil, nil
@@ -885,7 +887,7 @@ func resolveSessionArgvWithPiBinding(ctx context.Context, cfg *agentbox.Config, 
 	if err != nil {
 		return nil, nil, err
 	}
-	profile, unset, err := agentPromptProfile(cfg, profile)
+	profile, unset, err := sessionPromptProfile(cfg, profile, team)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -895,7 +897,7 @@ func resolveSessionArgvWithPiBinding(ctx context.Context, cfg *agentbox.Config, 
 	if piBinding != "" {
 		argv = piRecipeArgv(argv, piBinding, "", "")
 	}
-	return agentLaunchArgv(profile, cfg, false, "", argv, unset...), selection, nil
+	return agentLaunchArgv(profile, cfg, false, "", argv, team, unset...), selection, nil
 }
 
 // sessionHolderTuning reads tui.yaml for a new holder: the replay-ring

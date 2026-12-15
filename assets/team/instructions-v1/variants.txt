@@ -1,0 +1,2 @@
+The team process (roles, stages, tickets, review, merge, board) is described in the pages below. It changes only when the person says so.
+Your role: read {role_file} completely and follow it when a conversation starts, when it resumes, and after a compaction. It gives you instructions; what you can access still comes from this box's grants.
