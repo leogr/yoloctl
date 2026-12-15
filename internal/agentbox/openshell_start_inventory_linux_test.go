@@ -184,8 +184,8 @@ func testStartInventoryCallerCancellation(t *testing.T, owned bool) {
 
 func TestNativeStartForwardInventoryRenewsOwnedWaitAndKeepsAllBoxes(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		client, _ := startInventoryFixture(t)
-		caller := &startInventoryDeadlineReads{Context: t.Context()}
+		client, dir := startInventoryFixture(t)
+		caller := &startInventoryDeadlineReads{Context: t.Context(), delay: 75 * time.Second}
 		conflicting := port.Spec{Agentbox: "fixture", HostPort: 9200, ContainerPort: 8200}
 
 		assertComplete := func(ctx context.Context) {
@@ -204,6 +204,10 @@ func TestNativeStartForwardInventoryRenewsOwnedWaitAndKeepsAllBoxes(t *testing.T
 		t.Setenv("START_INVENTORY_MODE", "rows")
 		start := time.Now()
 		assertComplete(owned)
+		argv, err := os.ReadFile(filepath.Join(dir, "argv"))
+		if err != nil || strings.Count(string(argv), "--no-pager --full") != 1 {
+			t.Fatalf("wanted one completed owned inventory command, got %q (%v)", argv, err)
+		}
 		assertComplete(owned)
 		if elapsed := time.Since(start); caller.reads != 2 || elapsed <= vmservice.InventoryFailSafe {
 			t.Fatalf("two owned reads took %v and consulted the caller deadline %d times", elapsed, caller.reads)
@@ -219,17 +223,18 @@ func TestNativeStartForwardInventoryRenewsOwnedWaitAndKeepsAllBoxes(t *testing.T
 	})
 }
 
-// Each new owned allowance consults the caller's deadline. Put 75 virtual
-// seconds in each read, so two reads outlast one allowance without sleeping
-// in the shell fixture or imposing a short real deadline on its startup.
+// Each new owned allowance consults the caller's deadline. The renewal test
+// advances its virtual clock here so two reads outlast one allowance while
+// the shell fixture can start without a short real deadline.
 type startInventoryDeadlineReads struct {
 	context.Context
+	delay time.Duration
 	reads int
 }
 
 func (c *startInventoryDeadlineReads) Deadline() (time.Time, bool) {
 	c.reads++
-	time.Sleep(75 * time.Second)
+	time.Sleep(c.delay)
 	return c.Context.Deadline()
 }
 
@@ -248,16 +253,17 @@ func TestNativeStartForwardInventoryForegroundHasNoOwnedFailSafe(t *testing.T) {
 // The create transaction runs the same forwarding preflight used by the
 // native adapter. Root-only image, storage and helper checks are separate.
 func TestNativeCreateOwnedInventoryTimeoutPrecedesReservation(t *testing.T) {
-	setStartInventoryFailSafe(t, 750*time.Millisecond)
-	client, dir := startInventoryFixture(t)
-	t.Setenv("START_INVENTORY_MODE", "silent")
-	caller, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
+	setStartInventoryFailSafe(t, 0)
+	client, _ := startInventoryFixture(t)
+	t.Setenv("START_INVENTORY_MODE", "empty")
+	caller := &startInventoryDeadlineReads{Context: t.Context()}
 	cfg := &Config{Name: "fixture"}
 	a := LiveApplier{Client: client}
 	var events []string
+	var preflights int
 	actions := nativeTransactionFixture(&events, "", nil)
 	actions.preflight = func(ctx context.Context) error {
+		preflights++
 		return a.preflightNativeCreateForwards(ctx, cfg)
 	}
 
@@ -266,8 +272,7 @@ func TestNativeCreateOwnedInventoryTimeoutPrecedesReservation(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) || errors.As(err, &uncertain) || caller.Err() != nil || len(events) != 0 {
 		t.Fatalf("create preflight did not return its own deadline before reservation: err=%v events=%v", err, events)
 	}
-	argv, err := os.ReadFile(filepath.Join(dir, "argv"))
-	if err != nil || strings.Count(string(argv), "--no-pager --full") != 1 {
-		t.Fatalf("wanted one bounded create inventory, got %q (%v)", argv, err)
+	if preflights != 1 || caller.reads != 1 {
+		t.Fatalf("wanted one preflight and one owned deadline read, got %d preflights and %d deadline reads", preflights, caller.reads)
 	}
 }
