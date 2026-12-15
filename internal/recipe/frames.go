@@ -23,8 +23,8 @@ func (r screenReply) frame() (Frame, bool) {
 // ObservationFrame uses the same visible rows and input in live and saved views.
 func ObservationFrame(s boxuse.Observation) Frame {
 	return Frame{Revision: s.Revision, Lines: s.Lines, Rows: s.Rows, Cols: s.Cols, StartRow: s.StartRow, Truncated: s.Truncated,
-		CursorRow: s.Cursor.Row, CursorCol: s.Cursor.Col, PeerRevision: s.Input.PeerRevision, Holding: s.Holding,
-		LastNonFocus: s.Input.LastNonFocus}
+		CursorRow: s.Cursor.Row, CursorCol: s.Cursor.Col, CursorVisible: s.Cursor.Visible, PeerRevision: s.Input.PeerRevision, Holding: s.Holding,
+		LastNonFocus: s.Input.LastNonFocus, Full: s.Full, CursorSuffixStyle: s.CursorSuffixStyle}
 }
 
 // ScreenFrame decodes one box use reply carrying a full screen; ok is false

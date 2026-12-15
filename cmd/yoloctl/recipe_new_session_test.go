@@ -15,6 +15,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/boxuse"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/recipe"
@@ -421,5 +422,28 @@ func TestNewSessionWorkerChecksNativeActivityOnEditableComposer(t *testing.T) {
 				t.Fatalf("check = %v, want refusal %q", err, tt.refusal)
 			}
 		})
+	}
+}
+
+func TestNewSessionStopCheckRechecksCursorRendition(t *testing.T) {
+	seq := uint64(33)
+	for _, interrupt := range []bool{false, true} {
+		frame := recipe.Frame{Full: true, Rows: 3, Cols: 80, CursorRow: 1, CursorCol: 2, CursorVisible: true, LastNonFocus: seq,
+			Lines:             []string{"────────", "❯\u00a0Try something", "────────"},
+			CursorSuffixStyle: boxuse.CursorSuffixStyle{Row: 1, Start: 2, End: 15, Style: boxuse.CellStyle{Faint: true}}}
+		target := newSessionRestartTarget{LastNonFocus: &seq, Interrupt: interrupt}
+		check, err := buildNewSessionStopCheck("claude", "dev", "box", target, func(context.Context) (recipe.Frame, error) {
+			return frame, nil
+		}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := check(t.Context()); err != nil {
+			t.Fatalf("the startup composer was refused: %v", err)
+		}
+		frame.CursorSuffixStyle.Style = boxuse.CellStyle{}
+		if err := check(t.Context()); err == nil || !strings.Contains(err.Error(), "prompt_draft") {
+			t.Fatalf("interrupt = %t: the same-row draft was not protected: %v", interrupt, err)
+		}
 	}
 }

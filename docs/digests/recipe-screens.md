@@ -15,6 +15,7 @@ the new exact holder.
 Commands and box metadata are in the recipe runs digest; the format and
 check in [recipes](recipes.md).
 Updated worker and controller anchors checked at `eb2f9469`. Built-in panel closes and working prompts verified at `0d06ccf4` and accompanying changes.
+Cursor hints verified on `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
 
 [FACT] A run whose path for the box's agent can reach a screen step (`wait`,
 `key`, `type`, `submit`, a screen `read` or a screen test; an `if` on
@@ -62,6 +63,13 @@ get a two-minute fail-safe per wait. An unmet look ends the run `unconfirmed`
 unless an `if` or `until` follows; an unmet `gone` always does. Late replies to
 an expired step are skipped by request ID. A partly written request ends the
 attachment. [5](#source-5) [6](#source-6) [10](#source-10)
+
+[FACT] A screen set's `cursor_hint` applies to live frames and saved full frames
+from `box use`. A held or truncated view, a hidden cursor, absent or mixed style,
+and a suffix that fills the row or wraps keep the original `cursor_row` match.
+For a qualified hint, the predicate sees the text strictly before the cursor,
+including any editable text. The visible row remains available to other
+predicates and to exact echo and Enter checks. [18](#source-18) [19](#source-19) [20](#source-20) [21](#source-21)
 
 [FACT] `key` and `type` need their `on` screen (else `unexpected_screen`);
 Enter on a prompt or free screen is only `submit`. `type` needs a `free`
@@ -159,3 +167,7 @@ or error replies produce `no_change`, `cancelled` or `command_failed`.
 16. <a id="source-16"></a> [Status recovery](../../internal/recipe/stop_remedy.go#L51) — `setStatusWaitRemedy`, `setBusyStatusDraftRemedy` and `statusReadPhase`.
 
 17. <a id="source-17"></a> [Built-in inputs and panels](../../internal/recipe/builtin_terminal.go#L56) — `noteUnsent`, `prepareScreen`, `closePanel`, `waitReached`, `awaitInput`.
+18. <a id="source-18"></a> [Cursor hint](../../internal/recipe/cursor_hint.go#L41-L81) — live qualification and fallback.
+19. <a id="source-19"></a> [Screen matching](../../internal/recipe/screen.go#L143-L211) — raw lines and `cursor_row` predicate.
+20. <a id="source-20"></a> [Observation frames](../../internal/recipe/frames.go#L15-L55) — live and saved full frames.
+21. <a id="source-21"></a> [Startup replay and prompt tests](../../internal/recipe/cursor_hint_test.go#L14) — raw reads, qualified suggestions and echo proof.

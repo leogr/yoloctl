@@ -3,6 +3,8 @@
 Verification: `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes.
 Focus-only input verified on `aeea636b71a6d8b46a832f401110621367f5b523` and accompanying changes.
 
+Cursor suffix rendition verified on `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
+
 [FACT] `box attach --box-use` (also root `attach --box-use`) selects a frontend
 mutually exclusive with `--passthrough`. It reuses controller-authorized attach,
 ensure semantics and private managed views; command stdout/stderr stay
@@ -58,10 +60,20 @@ history at 10000 lines without changing canonical retention.
 Coordinates are zero-based; `start_row` is the first included row.
 A matching `since` and last observation baseline return changed rows; stale
 baselines, screen switches, resizes or truncation return a full bounded window.
-Unchanged text/cursor/metadata does not advance the revision; intermediate
-redraws remain local. Synchronized output preserves the previous screen until
-release. A timeout or quiet screen is not semantic completion.
+Unchanged text, cursor and metadata keep the revision. Synchronized output
+preserves the previous text until release and clears cursor suffix evidence.
+A timeout or quiet screen does not establish semantic completion.
 [3](#source-3) [4](#source-4)
+
+[FACT] A screen may include `cursor_suffix_style` for uniform, unlinked cells
+from the visible cursor through the last glyph on its row. The field includes
+absolute row, start and exclusive end columns, pending wrap and exact style.
+For example, `{"row":20,"start":2,"end":28,"pending_wrap":false,"style":{"faint":true}}`.
+Styles omit default attributes and use `index:245` or `#808182` for explicit
+colors. A style-only change advances the revision and wakes a wait. Each delta
+replaces this field, and absence clears it. Final screens can carry it as well.
+Transformation uses the same replica and visible grid as the plain screen.
+[4](#source-4) [21](#source-21) [27](#source-27)
 
 [FACT] Text rejects control characters except line breaks and tabs, which require
 bracketed paste mode. Keys encode press/release using restored native modes.
@@ -142,3 +154,4 @@ success nor graphical parity. [2](#source-2) [7](#source-7)
 24. <a id="source-24"></a> [Failed dial regression](../../cmd/yoloctl/box_use_cli_test.go#L474) — both public routes preserve the dial error and exit class.
 25. <a id="source-25"></a> [Activity projection](../../internal/boxuse/state.go#L138-L161) — the latest input sequence and the source and revision of the latest non-focus input.
 26. <a id="source-26"></a> [Snapshot activity](../../internal/session/holder_view.go#L288-L297) — the initial metadata includes the last non-focus packet when a focus packet followed it.
+27. <a id="source-27"></a> [Cursor suffix rendition](../../internal/boxuse/cursor_suffix.go#L14) — metadata, exact style and formatter controls.

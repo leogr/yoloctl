@@ -232,6 +232,7 @@ func (r *Recipe) ScreensFor(agent string) (*Screens, bool, error) {
 		if err != nil {
 			return nil, true, err
 		}
+		out.cursorHint = set.CursorHint
 		for _, name := range set.order {
 			out.add(name, set.Screens[name])
 		}

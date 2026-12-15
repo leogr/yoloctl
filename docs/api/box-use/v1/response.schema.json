@@ -122,6 +122,33 @@
         "text": { "type": "string" }
       }
     },
+    "cellColor": {
+      "type": "string",
+      "pattern": "^(#[0-9a-f]{6}|index:(0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5]))$"
+    },
+    "cellStyle": {
+      "type": "object",
+      "properties": {
+        "foreground": { "$ref": "#/$defs/cellColor" },
+        "background": { "$ref": "#/$defs/cellColor" },
+        "bold": { "type": "boolean" },
+        "faint": { "type": "boolean" },
+        "inverse": { "type": "boolean" },
+        "italic": { "type": "boolean" },
+        "strike": { "type": "boolean" }
+      }
+    },
+    "cursorSuffixStyle": {
+      "type": "object",
+      "required": ["row", "start", "end", "pending_wrap", "style"],
+      "properties": {
+        "row": { "$ref": "#/$defs/index" },
+        "start": { "$ref": "#/$defs/index" },
+        "end": { "$ref": "#/$defs/index" },
+        "pending_wrap": { "type": "boolean" },
+        "style": { "$ref": "#/$defs/cellStyle" }
+      }
+    },
     "screen": {
       "type": "object",
       "required": [
@@ -134,6 +161,7 @@
         "cols": { "type": "integer", "minimum": 1 },
         "start_row": { "$ref": "#/$defs/index" },
         "cursor": { "$ref": "#/$defs/cursor" },
+        "cursor_suffix_style": { "$ref": "#/$defs/cursorSuffixStyle" },
         "alternate": { "type": "boolean" },
         "holding": { "type": "boolean" },
         "title": { "type": "string", "minLength": 1, "maxLength": 256 },

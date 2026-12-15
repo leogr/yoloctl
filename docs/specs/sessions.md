@@ -127,6 +127,8 @@ view follows canonical geometry and exposes no desktop integrations.
 batches, preserving session/client identity and peer observations before
 detaching. Observation revisions belong to an attachment; finite waits obtain
 a local baseline instead of borrowing a revision from an earlier invocation.
+The replica can report the rendition of the text suffix at a visible cursor,
+and a change in that evidence advances the attachment's revision.
 `sent` means the holder queued all of that attachment's input bytes, not that
 the application read or executed them. [8](#source-8)
 

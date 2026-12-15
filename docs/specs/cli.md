@@ -223,6 +223,8 @@ by default. If the controller cannot connect, the command reports the
 connection failure. [3](#source-3)
 
 [FACT] The v1 request and response schemas validate individual JSON objects.
+Screen replies can report the uniform rendition of cells starting at a
+visible cursor. A style-only change advances the observation revision.
 The process exit status is separate from the frontend's `detached` record.
 A receipt failure can leave valid action results on stdout and still return
 a nonzero exit status. [3](#source-3)
@@ -233,7 +235,8 @@ files, a built-in name never reused. `recipe check NAME|--file PATH [--frames
 FILE]` validates a recipe and prints each agent's programmed input bound,
 commands, guards and whether the recipe answers questions. The preview
 shows incidental panel closes and Pi's conditional interruption separately.
-Checking runs no recipe. Operators can run `recipe ls`, `show` and `check` against their local
+Saved full frames can carry the same cursor suffix evidence as live recipe
+checks. Checking runs no recipe. Operators can run `recipe ls`, `show` and `check` against their local
 catalog and files. Catalog editing requires the host CLI. [44](#source-44)
 
 [FACT] `recipe run NAME|--file PATH BOX` runs a recipe against a running box

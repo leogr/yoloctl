@@ -4,6 +4,7 @@ Verification: `9703eb48b0d5cf2d44733d88ee0709fedf169526` and accompanying change
 Codex status echo and status-wait recovery verified on `dbe3cb27ecc8ff07220e1380205b743f57061416` and accompanying changes.
 The missing-declaration precheck verified on `129dbf7a0104b60457e517f6a36b4a32376b0ba4` and accompanying changes. Working and interruption behavior verified at `0d06ccf4` and accompanying changes.
 Wake capture and Pi width recovery verified at `6c1a31b6` and accompanying changes.
+Claude startup hint verified on `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
 
 [FACT] `yoloctl recipe run new-session BOX` starts with an exact attachment to a
 running, enrolled box. When an otherwise eligible running box has no
@@ -20,7 +21,11 @@ tracking, the exact old holder and enrollment, and the AIRC status before
 stopping the selected run. Immediately before stopping the holder, the worker
 reads a fresh screen from that same holder and compares its last non-focus
 input sequence with the recipe's observation. New input, a decision,
-held output or a missing holder prevents the stop. [9](#source-9) By default, the runner
+held output or a missing holder prevents the stop. Both checks use the same
+screen rules. A Claude startup placeholder with uniform faint suffix cells in
+the bordered composer can qualify as empty. The identical draft in default
+rendition still prevents the stop, even if the input sequence stays the same.
+[9](#source-9) [25](#source-25) [26](#source-26) By default, the runner
 and worker both refuse recognized work, including a Codex compaction that
 overlaps the empty composer. Explicit `--input interrupt=yes` permits the
 same scoped restart while the original conversation works. The choice
@@ -137,3 +142,5 @@ these native recipe adapters. [15](#source-15)
 22. <a id="source-22"></a> [Wake capture and handoff](../../internal/recipe/new_session.go#L254-L323) — selection, verified replacement and mismatch.
 23. <a id="source-23"></a> [Replacement consumer proof](../../internal/recipe/new_session_proof.go#L84-L93) — same client, foreground, PID, registration time, kind and wake.
 24. <a id="source-24"></a> [Pi width stop](../../internal/recipe/terminal.go#L563-L575) — second draft would wrap or width is unknown.
+25. <a id="source-25"></a> [Claude declaration](../../internal/recipe/builtin/screens/claude.yaml#L1-L13) — composer hint and draft patterns.
+26. <a id="source-26"></a> [Restart check](../../cmd/yoloctl/recipe_new_session_test.go#L428-L449) — `TestNewSessionStopCheckRechecksCursorRendition`.

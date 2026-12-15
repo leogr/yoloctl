@@ -72,6 +72,14 @@ The first screen retains the revision and source of the last real input. A packe
 with other bytes, or an incomplete focus sequence, still counts as peer input
 when it comes from another attachment.
 
+A screen can include `cursor_suffix_style` with a uniform rendition from the
+visible cursor through the last retained glyph on its row. Its `row`, `start`
+and exclusive `end` are zero-based screen coordinates. `pending_wrap` reports
+the cursor's wrap state. `style: {}` is the default rendition. An explicit color
+is an `index:0` through `index:255` string or a lowercase `#rrggbb` string.
+Replace this metadata with each screen, including a delta or final screen.
+An absent field clears it. A rendition change alone can advance the revision.
+
 A full observation keeps at most the last 200 screen rows and may also trim
 text to 32 KiB. The text budget counts decoded UTF-8 bytes after trimming
 trailing ASCII spaces, plus one byte per row. The producer can omit trailing

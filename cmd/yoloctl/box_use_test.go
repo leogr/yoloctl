@@ -328,7 +328,7 @@ func TestBoxUseSessionExitAndUncertainSetup(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = vt.Close() }()
-	_, _ = vt.Write([]byte("FINAL_SCREEN"))
+	_, _ = vt.Write([]byte("\x1b[2mFINAL_SCREEN\x1b[0m\x1b[H"))
 	snapshot, err := vt.Snapshot()
 	if err != nil {
 		t.Fatal(err)
@@ -382,6 +382,11 @@ func TestBoxUseSessionExitAndUncertainSetup(t *testing.T) {
 					t.Fatalf("wrong final screen: %v, stdout=%q", err, output.String())
 				}
 				final := records[1]
+				screen := final["screen"].(map[string]any)
+				suffix, ok := screen["cursor_suffix_style"].(map[string]any)
+				if !ok || suffix["end"] != json.Number("12") || suffix["style"].(map[string]any)["faint"] != true {
+					t.Fatalf("lost rendition in the final screen: %v", screen)
+				}
 				if tc == "disconnect" {
 					if final["type"] != "disconnected" || classifyError(err) == 0 {
 						t.Fatalf("disconnect = %v, stdout=%q", err, output.String())
@@ -506,7 +511,7 @@ func TestBoxUseReceiptDrainUsesOneFailSafe(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = vt.Close() }()
-	_, _ = vt.Write([]byte("FINAL_SCREEN"))
+	_, _ = vt.Write([]byte("\x1b[2mFINAL_SCREEN\x1b[0m\x1b[H"))
 	snapshot, err := vt.Snapshot()
 	if err != nil {
 		t.Fatal(err)

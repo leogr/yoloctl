@@ -13,14 +13,17 @@ import (
 // tall, and Truncated says rows above StartRow, or text at the end, were left
 // out.
 type Frame struct {
-	Revision  uint64
-	Lines     []string
-	Rows      int
-	StartRow  int
-	Truncated bool
-	CursorRow int
-	CursorCol int
-	Cols      int
+	Revision          uint64
+	Lines             []string
+	Rows              int
+	StartRow          int
+	Truncated         bool
+	CursorRow         int
+	CursorCol         int
+	CursorVisible     bool
+	CursorSuffixStyle boxuse.CursorSuffixStyle
+	Full              bool
+	Cols              int
 	// PeerRevision is the input sequence of the last input someone else
 	// sent to the session (box use's input.peer_revision); Holding says the
 	// session holds its output, so the lines may be stale.
@@ -65,10 +68,11 @@ func (f Frame) CertainLines() []string { return f.Lines[:f.certain()] }
 // Screens is the resolved set for one agent: this recipe's extra screens
 // first, then the set's, each in file order.
 type Screens struct {
-	Agent  string
-	Set    string
-	names  []string
-	byName map[string]Screen
+	Agent      string
+	Set        string
+	names      []string
+	byName     map[string]Screen
+	cursorHint *CursorHint
 	// shadowed are set screens a recipe's own screen of the same name hid.
 	shadowed []string
 }
@@ -137,6 +141,10 @@ func Pattern(p string, inputs map[string]string) (*regexp.Regexp, error) {
 
 // Match reports whether all of a screen's conditions hold on f.
 func (sc Screen) Match(f Frame, inputs map[string]string) (bool, error) {
+	return sc.match(f, cursorLine(f), inputs)
+}
+
+func (sc Screen) match(f Frame, cursorRow string, inputs map[string]string) (bool, error) {
 	lines, err := sc.readLines(f, inputs)
 	if err != nil || sc.Scope != nil && len(lines) == 0 {
 		return false, err
@@ -168,7 +176,7 @@ func (sc Screen) Match(f Frame, inputs map[string]string) (bool, error) {
 			return false, err
 		}
 		row := f.CursorRow - f.StartRow
-		if row < 0 || row >= f.certain() || !re.MatchString(f.Lines[row]) {
+		if row < 0 || row >= f.certain() || !re.MatchString(cursorRow) {
 			return false, nil
 		}
 	}
@@ -262,9 +270,15 @@ func afterBlock(lines []string, label *regexp.Regexp) ([]string, bool) {
 // Showing is the screen f shows (the first match in order) and every screen
 // that matches, in order.
 func (s *Screens) Showing(f Frame, inputs map[string]string) (string, []string, error) {
+	row := cursorLine(f)
+	if head, ok, err := s.cursorHint.match(f, row, inputs); err != nil {
+		return "", nil, err
+	} else if ok {
+		row = head
+	}
 	var all []string
 	for _, name := range s.names {
-		ok, err := s.byName[name].Match(f, inputs)
+		ok, err := s.byName[name].match(f, row, inputs)
 		if err != nil {
 			return "", nil, fmt.Errorf("screen %s: %w", name, err)
 		}

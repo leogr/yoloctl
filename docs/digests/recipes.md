@@ -5,6 +5,7 @@ repeat's earlier round verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` an
 and checks files; it runs nothing. Operators can list, show and check the
 same local catalog. Explicit file paths are resolved by the caller.
 Compact additions verified on `6c8d77b2` and accompanying changes.
+Cursor hints verified on `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
 
 [FACT] A recipe is one strict YAML file (`version: 1`): declared `inputs`,
 `outputs`, per-agent `screens` (a screen-set name per agent) and
@@ -37,6 +38,17 @@ one group `(?:…)`, and each input must be a pattern by itself, so it cannot
 close that group. [4](#source-4)
 An optional `scope` restricts the line matches and reads to the complete
 panel containing the cursor, between and including `start` and `end` rows.
+
+[FACT] A screen set can declare `cursor_hint` once for all its `cursor_row`
+predicates, including a recipe's extra screens. Supply the literal `prefix`
+(or a list of alternatives) with padding, exact `style`, and `cursor_border`
+for the two rows bordering a composer. A borderless declaration requires an
+empty row immediately below the composer. The shipped Claude set declares
+`prefix: "❯\u00a0"`, `cursor_border: '^─+$'` and `style: {faint: true}`.
+On a complete qualifying frame, `cursor_row` sees the text before the cursor.
+Line predicates, scoped reads and typing proofs keep the visible text. Existing
+sets with no declaration use the visible cursor row. Older strict readers reject
+screen sets using the new field. [14](#source-14) [15](#source-15) [16](#source-16) [17](#source-17)
 
 [FACT] Frames keep `box use`'s row offset and truncation: the cursor row is
 absolute (lines start at `start_row`); the last line counts as possibly cut
@@ -123,3 +135,7 @@ exec and view attachment. [10](#source-10) [11](#source-11)
 12. <a id="source-12"></a> [Conversation reads](../../internal/recipe/conversation.go#L43) — `readConversation`.
 
 13. <a id="source-13"></a> [Built-in screen behavior](../../internal/recipe/builtin_terminal.go#L59) — `prepareScreen` and `awaitInput`. The shared Codex patterns are in `builtin/screens/codex-recipe.yaml`.
+14. <a id="source-14"></a> [Cursor hint](../../internal/recipe/cursor_hint.go#L12) — declaration validation and qualification.
+15. <a id="source-15"></a> [Claude screen set](../../internal/recipe/builtin/screens/claude.yaml#L1-L13) — measured startup declaration.
+16. <a id="source-16"></a> [Set resolution](../../internal/recipe/catalog.go#L213-L241) — `Recipe.ScreensFor`.
+17. <a id="source-17"></a> [Screen matching](../../internal/recipe/screen.go#L269-L292) — `Screens.Showing`.

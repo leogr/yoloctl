@@ -54,6 +54,8 @@ type Observation struct {
 	Full      bool        `json:"full"`
 	Lines     []string    `json:"lines,omitempty"`
 	Changed   []rowChange `json:"changed,omitempty"`
+
+	CursorSuffixStyle CursorSuffixStyle `json:"cursor_suffix_style,omitzero"`
 }
 
 type rowChange struct {
@@ -133,7 +135,7 @@ func (s *state) apply(ctx context.Context, e session.ViewEvent) error {
 		}
 	}
 	// Clipboard, bells and browser integration have no effects in this frontend.
-	// Color metadata is irrelevant to plain text; application modes stay native.
+	// Application modes and palette overrides stay native.
 	next := s.screen
 	if e.Input != nil {
 		// Own acceptance always advances the sequence, so the revision below
@@ -160,6 +162,7 @@ func (s *state) apply(ctx context.Context, e session.ViewEvent) error {
 		}
 	}
 	next.Holding = s.vt.Holding()
+	next.CursorSuffixStyle = CursorSuffixStyle{}
 	if !next.Holding || s.screen.Revision == 0 {
 		next.Rows, next.Cols = s.vt.Get(2), s.vt.Get(1)
 		next.StartRow = max(0, next.Rows-maxRows)
@@ -172,9 +175,16 @@ func (s *state) apply(ctx context.Context, e session.ViewEvent) error {
 		next.Cursor = cursor{Row: s.vt.Get(4), Col: s.vt.Get(3), Visible: s.vt.Get(7) != 0}
 		next.Alternate = s.vt.Get(6) != 0
 		next.Title = boundedUTF8(s.vt.Title(), 256)
+		row := next.Cursor.Row - next.StartRow
+		if !next.Holding && next.Cursor.Visible && !next.Truncated && row >= 0 && row < len(next.Lines) && next.Lines[row] != "" {
+			styled, err := s.vt.Lines(false, false, next.Cursor.Row, 1)
+			if err == nil {
+				next.CursorSuffixStyle = readCursorSuffix(styled[0], next.Lines[row], next.Cursor, next.Cols, s.vt.Get(5) != 0)
+			}
+		}
 	}
 	old := s.screen
-	if old.Revision == 0 || !slices.Equal(old.Lines, next.Lines) || old.Cursor != next.Cursor ||
+	if old.Revision == 0 || !slices.Equal(old.Lines, next.Lines) || old.Cursor != next.Cursor || old.CursorSuffixStyle != next.CursorSuffixStyle ||
 		old.Rows != next.Rows || old.Cols != next.Cols || old.StartRow != next.StartRow || old.Truncated != next.Truncated ||
 		old.Alternate != next.Alternate || old.Holding != next.Holding || old.Title != next.Title || old.Input != next.Input {
 		next.Revision++

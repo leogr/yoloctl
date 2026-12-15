@@ -173,6 +173,7 @@ type ScreenSet struct {
 	Version     int               `yaml:"version"`
 	Description string            `yaml:"description,omitempty"`
 	Screens     map[string]Screen `yaml:"screens"`
+	CursorHint  *CursorHint       `yaml:"cursor_hint,omitempty"`
 
 	order []string
 }

@@ -128,6 +128,9 @@ func (s *ScreenSet) Validate() error {
 	if len(s.Screens) == 0 {
 		return fmt.Errorf("screens is empty")
 	}
+	if err := s.CursorHint.validate(); err != nil {
+		return err
+	}
 	for _, name := range s.order {
 		if err := checkScreen(name, s.Screens[name]); err != nil {
 			return err
