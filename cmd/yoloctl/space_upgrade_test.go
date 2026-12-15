@@ -463,7 +463,8 @@ func TestSpaceUpgradeGroupedRecreationConsent(t *testing.T) {
 			if !strings.Contains(logs.String(), "yoloctl box recreate stopped --space test --no-attach") {
 				t.Fatalf("missing stopped follow-up: %s", &logs)
 			}
-			if tc.name == "changed target after all" && !strings.Contains(logs.String(), "yoloctl box inspect charlie --space test") {
+			if tc.name == "changed target after all" && (!strings.Contains(logs.String(), "charlie (box state or action changed since the plan): yoloctl space upgrade test") ||
+				strings.Contains(logs.String(), "box inspect charlie")) {
 				t.Fatalf("missing changed-target follow-up: %s", &logs)
 			}
 		})

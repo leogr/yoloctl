@@ -79,7 +79,8 @@ visible with ordinary notices filtered. Replacement review uses the saved
 declaration only when its hash matches the drift target. A mismatch leaves
 the box outstanding and names `yoloctl space upgrade SPACE`, which plans again
 from the changed declaration. Answers precede the first
-planned box action. Each approved row is rechecked before dispatch. For running
+planned box action. Each approved row is rechecked before dispatch; one that
+fails stays outstanding and names `yoloctl space upgrade SPACE`. For running
 boxes with only port drift, upgrade prints the named reconcile command. Stopped
 boxes with known drift stay stopped without a prompt. Upgrade prints the start
 command for saved policy or port changes, or the recreate command if replacement is
@@ -186,7 +187,7 @@ credentials and server history are kept. [18](#source-18) [19](#source-19)
 13. <a id="source-13"></a> [helper_pins.go](../../internal/openshell/helper_pins.go#L118) — `EarlierHelper` compares source and dependency identity within the installed family.
 14. <a id="source-14"></a> [older_drain.go](../../internal/controller/older_drain.go#L10-L92) — `OlderProtocol`, `RefusedAsOlder`, `DrainOlder`; host use `drainBeforeDeployment` in cmd/yoloctl/controller_deploy.go, called by `startControllerSpaceImpl` through `drainControllerForDeployment`.
 15. <a id="source-15"></a> [older_drain_test.go](../../internal/controller/older_drain_test.go#L17-L241) — v0.3.0 wire fixture (strict frame decoding, its `MatchHello`), `TestUpgradeDrainsAReleasedProtocol2Controller`, `TestOlderDrainKeepsTheExactHandshake`, `TestRefusedAsOlderMatchesOnlyTheReleasedRefusal`.
-16. <a id="source-16"></a> [Chat server recreate notice](../../cmd/yoloctl/space_upgrade.go#L585-L587) — `chatServerRecreateNotice`, added by `spaceUpgradeSpecificEffects` to a chat server row whose action is recreate. Covered by `TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt`.
+16. <a id="source-16"></a> [Chat server recreate notice](../../cmd/yoloctl/space_upgrade.go#L587-L589) — `chatServerRecreateNotice`, added by `spaceUpgradeSpecificEffects` to a chat server row whose action is recreate. Covered by `TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt`.
 17. <a id="source-17"></a> [Damaged copy](../../cmd/yoloctl/space_upgrade.go#L258-L272) — `classifySpaceUpgradeBox`. Covered by `TestSpaceUpgradeRowOnADamagedCopy`.
 18. <a id="source-18"></a> [Host consent and inventory](../../cmd/yoloctl/space_chat_data_upgrade.go#L62-L316).
 19. <a id="source-19"></a> [Controller retirement and replacement](../../cmd/yoloctl/controller_chat_data_upgrade.go#L19).

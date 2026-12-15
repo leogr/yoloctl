@@ -489,7 +489,9 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 			if haltSpaceUpgrade(err) || ctx.Err() != nil {
 				return spaceUpgradeFailure(approved[i:], err, completed)
 			}
-			r.command = fmt.Sprintf("yoloctl box inspect %s --space %s", r.box.Name, space)
+			// The box changed, left or could not be read after the plan was
+			// shown: a new upgrade plans from what is there now.
+			r.command = "yoloctl space upgrade " + space
 			outstanding = append(outstanding, r.outstanding(err.Error()))
 			continue
 		}
