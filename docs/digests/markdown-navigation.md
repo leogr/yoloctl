@@ -43,7 +43,7 @@ click searches again. One readable match opens in the TUI; a
 tie shows the full paths in **Choose a file**. On selection Chat rechecks
 only the chosen file and its current origin. A lost choice closes the
 picker with the remedy to click the link again. A failed measurement
-reports the reader’s diagnostic and remedy. Standalone Chat
+reports the reader’s diagnostic and any remedy it supplies. Standalone Chat
 gives the TUI remedy on hover and on click for readable matches. A stale message,
 channel or view cannot open a file from its old result.
 [2](#source-2) [6](#source-6) [12](#source-12) [13](#source-13)
@@ -69,8 +69,8 @@ mode, space, path and root. Reopen keeps that boundary. [2](#source-2)
 validation and seams.browser callback. On opens explicitly; ask snapshots
 the URL and requires deliberate Ctrl+O with a visible destination; off never
 calls the opener. Esc or the header ✕ cancels. Paste, committed text and repeat events cannot
-approve, and browser policy does not govern local file opening. Follow relays
-out a view for links only when the visible-destination probe admits a new
+approve, and browser policy does not govern local file opening. Follow lays a
+view out again for links only when the visible-destination probe admits a new
 target, reusing the current Mermaid drawing outcome. Pictures and Show:
 [Markdown pictures](markdown-images.md); chat resolves
 [posted-image locators](markdown-posted-images.md) through its joined channels. [2](#source-2) [4](#source-4) [6](#source-6)
