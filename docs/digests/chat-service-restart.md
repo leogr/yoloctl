@@ -45,9 +45,9 @@ file limit are kept; live connections break. [4](#source-4) [6](#source-6)
 ## Sources
 
 1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat.go#L126) — `runChatRestart`, `chatRestartInBox`; the `restart` branch of `ensure.RunE` (L40).
-2. <a id="source-2"></a> [Admission](../../cmd/yoloctl/chat_runtime.go#L92) — the `restart` checks of `runControllerChatRuntime` and its branch after `checkOperatorChatRuntime` (L174); `chatEnsurePayload.Restart`.
+2. <a id="source-2"></a> [Admission](../../cmd/yoloctl/chat_runtime.go#L97-L104) — the `restart` checks of `runControllerChatRuntime` and its branch after `checkOperatorChatRuntime` (L182-L187); `chatEnsurePayload.Restart`.
 3. <a id="source-3"></a> [Approved words](../../cmd/yoloctl/chat_restart.go#L28) — the `chatRestart*` constants, `chatRestartMessage` and `chatRestartHostError` (L48); presenter_run.go `runLines` has no `chat.ensure`.
-4. <a id="source-4"></a> [Restart](../../cmd/yoloctl/chat_restart.go#L109) — `restartManagedChatService` with its retire (L197), start (L220) and finish (L272) steps; `settledChatService` (L309), `withoutExportAdvice` (L327); chat_runtime.go `verifyChatServerBox` (L497), shared with `ensureManagedServer`.
+4. <a id="source-4"></a> [Restart](../../cmd/yoloctl/chat_restart.go#L109) — `restartManagedChatService` with its retire (L197), start (L220) and finish (L272) steps; `settledChatService` (L309), `withoutExportAdvice` (L327); chat_runtime.go `verifyChatServerBox` (L556), shared with `ensureManagedServer`.
 5. <a id="source-5"></a> [Stop check](../../internal/vmservice/chat.go#L82) — `QuiesceChatForArchive`; vmguest chat_archive_linux.go `quiesceChatForArchive`, chat_lima_linux.go `quiesceLimaChat`.
 6. <a id="source-6"></a> [Cold start](../../cmd/yoloctl/chat_service.go#L156) — `startManagedChatService`, shared with `ensureManagedChatService`.
 7. <a id="source-7"></a> [Tests](../../cmd/yoloctl/chat_restart_test.go#L25) — `TestChatRestartWordsAreTheApprovedOnes` through `TestChatRestartLineIsNeverOneClick` (L450); chat_restart_box_test.go `TestChatRestartTrustsTheInspectedServerBoxState`, through the real checks.

@@ -75,7 +75,7 @@ clears the legacy prompt variable. Only a selected reminder supplies
 8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L476) — `applySessionStart`, `recordSessionEnded`.
 9. <a id="source-9"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L841) — `startAgentbox`; `recreateAgentbox` at L2965 and `removeAgentboxConfig` at L2848.
 10. <a id="source-10"></a> [Managed reconcile](../../cmd/yoloctl/agentbox_reconcile.go#L958-L997) — `reconcileManaged` wires `onSessionEnded` before reconcile and passes the creation result to `applySessionStart`.
-11. <a id="source-11"></a> [replacement_settlement_test.go](../../cmd/yoloctl/replacement_settlement_test.go#L124-L331) — seam regressions, the policy restart, failures after a proved cleanup, an unproved cleanup, missing-member creation and negatives; `recreateChatMember` in chat_runtime.go L694-L716.
+11. <a id="source-11"></a> [replacement_settlement_test.go](../../cmd/yoloctl/replacement_settlement_test.go#L124-L331) — seam regressions, the policy restart, failures after a proved cleanup, an unproved cleanup, missing-member creation and negatives; `recreateChatMember` in chat_runtime.go L812-L833.
 12. <a id="source-12"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L269-L307) — `endSession`, `cleanupManagedSession`, the restart and recreate close details.
 13. <a id="source-13"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L272-L275) — `runControllerDocument` saves the box manifest and calls `reconcileAndPrint`.
 14. <a id="source-14"></a> [Selected launch paths](../../cmd/yoloctl/session_client.go#L642-L755) — preparation before tracked and untracked launch.
