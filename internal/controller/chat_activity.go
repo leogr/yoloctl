@@ -19,6 +19,8 @@ const (
 
 // ChatActivityMethod explicitly selects the controller commands whose recorded
 // failures can appear in chat. Internal receipts and new methods are silent.
+// chat.stream is the person's own chat view (and chat export): its nick-held
+// refusal and failures are shown there, so no channel gets a line for them.
 func ChatActivityMethod(method string) ChatActivityScope {
 	switch method {
 	case "box.create", "box.copy", "box.start", "box.stop", "box.restart", "box.cache.clear",
@@ -31,7 +33,7 @@ func ChatActivityMethod(method string) ChatActivityScope {
 		"chat.channel.create", "chat.channel.add", "chat.channel.remove", "chat.channel.delete", "chat.channel.archive",
 		"chat.channel.restore", "chat.channel.purge", "chat.migrate.upgrade", "chat.data-mount.upgrade", "chat.ensure",
 		"chat.enroll", "chat.revoke", "chat.nickname", "chat.state.ensure", "chat.state.enroll", "chat.state.revoke",
-		"chat.stream", "chat.artifact.upload", "account.observe":
+		"chat.artifact.upload", "account.observe":
 		return ChatActivitySpace
 	default:
 		return 0

@@ -32,7 +32,8 @@ func TestChatActivityClassificationMatchesControllerRegistry(t *testing.T) {
 		if op.Mutates {
 			mutations++
 			// Image preparation reports its result through the CLI and Activity.
-			if method != "image.prepare" {
+			// The chat stream is the person's own view, which shows its outcome.
+			if method != "image.prepare" && method != "chat.stream" {
 				want = controller.ChatActivitySpace
 			}
 			if !chatActivityMethod(method) {
