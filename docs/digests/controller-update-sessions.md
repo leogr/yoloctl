@@ -2,6 +2,7 @@
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Updated lifecycle behavior verified at `7fc8530fa9815fd7f871dc7ec58d44464543e4af` and accompanying changes.
 Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
+Chat CLI, runtime and service anchors re-checked at `7fc8530f` and accompanying changes.
 
 [FACT] On a running space, `space start --update-controller` redeploys only the
 controller. Running agent sessions keep their holder, which compares a peer's

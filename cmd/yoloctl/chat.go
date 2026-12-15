@@ -8,12 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/user"
 
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/vmwire"
 	"github.com/spf13/cobra"
@@ -33,7 +35,11 @@ func newChatCmd() *cobra.Command {
 	chatIdentityFlags(ensure)
 	ensure.Flags().Bool("json", false, "Print observed desired and applied state as JSON")
 	ensure.Flags().String("file-limit", "", "Set a stopped room's upload limit to 8MiB or 4MiB and start its server (host only)")
+	ensure.Flags().Bool("restart", false, chatRestartFlagHelp)
 	ensure.RunE = func(cmd *cobra.Command, _ []string) error {
+		if restart, _ := cmd.Flags().GetBool("restart"); restart {
+			return runChatRestart(cmd)
+		}
 		if cmd.Flags().Changed("file-limit") {
 			return runChatFileLimit(cmd)
 		}
@@ -114,6 +120,38 @@ func runChatFileLimit(cmd *cobra.Command) error {
 		return errors.New("omit --box and --human when changing an existing room's upload limit")
 	}
 	return runChatCommand(cmd, "chat.ensure", chatRuntimeRequest{ArtifactMaxBytes: maxBytes})
+}
+
+// runChatRestart sends the person's explicit restart alone, from the host.
+func runChatRestart(cmd *cobra.Command) error {
+	if cmd.Flags().Changed("box") || cmd.Flags().Changed("human") || cmd.Flags().Changed("file-limit") {
+		return chatRestartMessage(chatRestartOptions)
+	}
+	space, _ := cmd.Flags().GetString("space")
+	if chatRestartInBox() {
+		if !cmd.Flags().Changed("space") {
+			space = ""
+		}
+		return chatRestartHostError(space)
+	}
+	target, err := controllerTargetForCommand(cmd.Context(), cmd)
+	if err != nil {
+		return err
+	}
+	if target.Operator {
+		return chatRestartHostError(target.Space)
+	}
+	var status managedchat.Status
+	if err := callChatTargetInto(cmd.Context(), target, "chat.ensure", chatEnsurePayload{Restart: true}, &status, cmd.ErrOrStderr()); err != nil {
+		return err
+	}
+	return writeChatStatus(cmd, status)
+}
+
+// chatRestartInBox reports a CLI running inside a box or the space VM.
+var chatRestartInBox = func() bool {
+	_, sandbox := os.LookupEnv("OPENSHELL_SANDBOX")
+	return sandbox || spaceenv.Native() || os.Getenv(spaceenv.ContextEnv) != ""
 }
 
 func chatIdentityFlags(cmd *cobra.Command) {

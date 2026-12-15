@@ -167,6 +167,8 @@ identity and private control files. Finite server lifecycle commands work and
 skip incidental attachment with a diagnostic. Use `chat ensure` to start and
 apply the managed service, and ordinary participant clients for conversation.
 
+Only the host can restart a managed chat service with yoloctl chat ensure --restart --space SPACE. This disconnects everyone and keeps the room’s history, memberships and credentials.
+
 ## Read plan usage
 
 Read an agent's plan usage (quota) from `yoloctl box show BOX --json`, or

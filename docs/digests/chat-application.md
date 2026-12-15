@@ -1,6 +1,7 @@
 # Managed chat membership application
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Import recovery checked on `f7b5ccec` and accompanying changes.
+Chat CLI, runtime and service anchors re-checked at `7fc8530f` and accompanying changes.
 
 [FACT] Server mounts are config RO, data RW, human leaf RO, endpoint RW and
 control RW. Participants receive their own credential leaf and endpoint RO.
@@ -57,8 +58,8 @@ SQLite quiescence or graphical fidelity; isolated host validation remains requir
 1. <a id="source-1"></a> [Box projection](../../internal/agentbox/chat.go#L15) — creation, discovery, drift and live verification.
 2. <a id="source-2"></a> [Native binds](../../internal/managedchat/projection.go#L36) — `Projection`, `EnableRuntime`, `PrepareEndpoints`.
 3. <a id="source-3"></a> [Renderer](../../internal/managedchat/render.go#L22) — accounts, nicknames, identity map, snapshot publication.
-4. <a id="source-4"></a> [Settings and roles dispatcher](../../cmd/yoloctl/chat_runtime.go#L63) — admitted settings/role mutations and observational attachment lookup.
-5. <a id="source-5"></a> [Runtime service](../../cmd/yoloctl/chat_runtime.go#L63) — dispatcher, `ensureManagedRoom`, `ensureManagedServer`, membership apply/recreate.
+4. <a id="source-4"></a> [Settings and roles dispatcher](../../cmd/yoloctl/chat_runtime.go#L65) — admitted settings/role mutations and observational attachment lookup.
+5. <a id="source-5"></a> [Runtime service](../../cmd/yoloctl/chat_runtime.go#L65) — dispatcher, `ensureManagedRoom`, `ensureManagedServer`, membership apply/recreate.
 6. <a id="source-6"></a> [Control proof](../../internal/managedchat/control.go#L40) — `Applied`, `Control.Call`.
 7. <a id="source-7"></a> [Observation](../../cmd/yoloctl/chat_status.go#L22) — `observeManagedChat`.
 8. <a id="source-8"></a> [Linux peer](../../cmd/yoloctl/chat_peer_linux.go#L17) — `verifyChatControlPeer`, `chatPeerCollector`; `workloadPoolRel` in workload_pool.go.
@@ -72,5 +73,5 @@ SQLite quiescence or graphical fidelity; isolated host validation remains requir
 16. <a id="source-16"></a> [Request bounds](../../internal/chatstream/protocol_test.go#L10) — foreign authority and partial frame rejection.
 17. <a id="source-17"></a> [Archive independence](../../internal/spacearchive/chat_test.go#L82) — fresh identities/credentials and retained synthetic data.
 18. <a id="source-18"></a> [Real control interoperability](../../internal/managedchat/airc_integration_test.go#L22) — `TestRealAIRCControlContract`; opt-in published server, stubbed local peer verification.
-19. <a id="source-19"></a> [Imported room ensure](../../cmd/yoloctl/chat_runtime.go#L924) — `warmChatServer` validates the reservation and restored storage before warming.
+19. <a id="source-19"></a> [Imported room ensure](../../cmd/yoloctl/chat_runtime.go#L937) — `warmChatServer` validates the reservation and restored storage before warming.
 20. <a id="source-20"></a> [Imported room regression](../../cmd/yoloctl/chat_import_ensure_test.go#L24) — image retention, effect admission and preservation of imported state.

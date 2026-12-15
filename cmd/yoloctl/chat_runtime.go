@@ -46,9 +46,11 @@ type chatRuntimeRequest struct {
 }
 
 // chatEnsurePayload alone carries authority for an explicit human open.
+// Restart, the person's chat ensure --restart, travels alone.
 type chatEnsurePayload struct {
 	chatRuntimeRequest
 	ExplicitOpen bool `json:"explicit_open,omitempty"`
+	Restart      bool `json:"restart,omitempty"`
 }
 
 // chatAttachTargetRequest is chat.attach-target's own payload: the shared
@@ -68,7 +70,7 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		return true, errors.New("managed chat runtime accepts only a typed payload")
 	}
 	var input chatRuntimeRequest
-	var launch, explicitOpen bool
+	var launch, explicitOpen, restart bool
 	var explicitConnect bool
 	if len(req.Payload) > 0 {
 		var err error
@@ -80,7 +82,7 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		case "chat.ensure":
 			var ensure chatEnsurePayload
 			err = decodeBoundedJSON(bytes.NewReader(req.Payload), &ensure, 4096)
-			input, explicitOpen = ensure.chatRuntimeRequest, ensure.ExplicitOpen
+			input, explicitOpen, restart = ensure.chatRuntimeRequest, ensure.ExplicitOpen, ensure.Restart
 		case "chat.attach-target":
 			var target chatAttachTargetRequest
 			err = decodeBoundedJSON(bytes.NewReader(req.Payload), &target, 4096)
@@ -90,6 +92,14 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		}
 		if err != nil {
 			return true, errors.New("invalid managed chat request")
+		}
+	}
+	if restart {
+		if !currentControllerPrincipal(ctx).Admin() {
+			return true, chatRestartHostError(req.Space)
+		}
+		if explicitOpen || input != (chatRuntimeRequest{}) {
+			return true, chatRestartMessage(chatRestartOptions)
 		}
 	}
 	if input.ArtifactMaxBytes != 0 {
@@ -171,6 +181,9 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 	}
 	if err := checkOperatorChatRuntime(ctx, req.Method, input, store); err != nil {
 		return true, err
+	}
+	if restart {
+		return true, restartManagedChatService(ctx, req.Space, store, out, notice, publishRoles)
 	}
 	if input.ExpectedRoom != "" {
 		room, err := store.Load()

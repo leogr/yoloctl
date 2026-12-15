@@ -323,6 +323,11 @@ changes as pending when the managed chat holder is stopped and control is
 absent/refused; `chat ensure` explicitly starts it. Verified live orphan servers
 still receive role updates. [6](#source-6) [7](#source-7) [8](#source-8) [38](#source-38)
 
+[FACT] Host-only `chat ensure --restart` retires the VM chat service unit it
+observed twice and starts it once, even if it still answers. It keeps the
+room's data and credentials and disconnects every client; any doubt before the
+stop refuses with no stop requested. [57](#source-57)
+
 [FACT] `chat enroll BOX --connect [--client space] [--recreate]` sequences
 enrollment and named-client connection without retry. Flags are validated
 first; connection failure retains membership and reports partial success.
@@ -539,3 +544,4 @@ the displayed timezone. [49](#source-49)
 54. <a id="source-54"></a> [Start a new conversation and restore chat delivery](../digests/recipe-new-session.md).
 55. <a id="source-55"></a> [Agent conversations and detached startup](../digests/agent-conversations.md).
 56. <a id="source-56"></a> [Managed enrollment and connect](../digests/operator-chat.md).
+57. <a id="source-57"></a> [Chat service restart](../digests/chat-service-restart.md).

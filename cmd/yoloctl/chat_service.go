@@ -133,46 +133,61 @@ func ensureManagedChatService(ctx context.Context, space string, store managedch
 	default:
 		return fmt.Errorf("managed chat service state is %s; inspect it before retrying", observed.State)
 	}
-	if observed.State != "active" && r.ArtifactMaxBytes != 0 {
-		if err := requireChatServiceArtifact8(ctx, c); err != nil {
-			return err
-		}
+	if observed.State != "active" {
+		_, err := startManagedChatService(ctx, c, space, store, r)
+		return err
 	}
 	proof, err := store.Render(r)
 	if err != nil {
 		return err
 	}
-	if observed.State == "active" {
-		if r.ChannelLifecyclePending {
-			return reconcileChatChannelLifecycle(ctx, store, r, control, before, proof, true)
+	if r.ChannelLifecyclePending {
+		return reconcileChatChannelLifecycle(ctx, store, r, control, before, proof, true)
+	}
+	if before.Matches(proof) == nil {
+		return recordAppliedChoiceOperators(store, r, proof, nil)
+	}
+	return recordAppliedChoiceOperators(store, r, proof, applyChatChannelProof(ctx, control, before, proof))
+}
+
+// startManagedChatService is the cold start of a stopped unit: render, start
+// the fixed unit once, wait for its control and settle the room on it.
+// requested reports whether the start reached the guest supervisor.
+func startManagedChatService(ctx context.Context, c *container.Client, space string, store managedchat.Store, r *managedchat.Room) (requested bool, _ error) {
+	if r.ArtifactMaxBytes != 0 {
+		if err := requireChatServiceArtifact8(ctx, c); err != nil {
+			return false, err
 		}
-		if before.Matches(proof) == nil {
-			return recordAppliedChoiceOperators(store, r, proof, nil)
-		}
-		return recordAppliedChoiceOperators(store, r, proof, applyChatChannelProof(ctx, control, before, proof))
+	}
+	proof, err := store.Render(r)
+	if err != nil {
+		return false, err
 	}
 	if err := managedchat.PrepareEndpoints(spaceenv.RunRoot, &managedchat.Projection{RoomID: r.ID}, store.UID, store.GID); err != nil {
-		return err
+		return false, err
 	}
 	unit, err := vmwire.ChatServiceUnit(r.DiskID, r.ID)
 	if err != nil {
-		return err
+		return false, err
+	}
+	if err := ctx.Err(); err != nil {
+		return false, err
 	}
 	if err := vmservice.Start(ctx, c, unit); err != nil {
-		return err
+		return true, err
 	}
-	control, err = chatServiceControl(ctx, space, r)
+	control, err := chatServiceControl(ctx, space, r)
 	if err != nil {
-		return err
+		return true, err
 	}
 	applied, err := waitManagedServer(ctx, control)
 	if err != nil {
-		return err
+		return true, err
 	}
 	if r.ChannelLifecyclePending {
-		return reconcileChatChannelLifecycle(ctx, store, r, control, applied, proof, true)
+		return true, reconcileChatChannelLifecycle(ctx, store, r, control, applied, proof, true)
 	}
-	return recordAppliedChoiceOperators(store, r, proof, applied.Matches(proof))
+	return true, recordAppliedChoiceOperators(store, r, proof, applied.Matches(proof))
 }
 
 func reloadChatService(ctx context.Context, space string, store managedchat.Store, r *managedchat.Room, want managedchat.Rendered) error {

@@ -270,6 +270,8 @@ connection across channels and keep exactly one listener, the one the `airc`
 skill names for your agent. Check the connection and the channel before you
 say you are listening.
 
+Only the host can restart a managed chat service with yoloctl chat ensure --restart --space SPACE. This disconnects everyone and keeps the room’s history, memberships and credentials.
+
 ## Read the page for what you are about to do
 
 | You are about to | Read |

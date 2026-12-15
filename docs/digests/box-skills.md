@@ -8,6 +8,7 @@ Per-box startup instructions verified on `8041c3aa` and accompanying changes.
 Shared chat rules verified on `e1a17226` and accompanying changes.
 Team board delivery verified on `53018e06` and accompanying changes.
 Frozen team text verified on `d4bbc4db`.
+Chat CLI, runtime and service anchors re-checked at `7fc8530f` and accompanying changes.
 
 [FACT] On controller startup, including a controller upgrade, yoloctl writes
 its embedded skill pages under `/opt/yoloctl/box-skills`. Four

@@ -1,6 +1,7 @@
 # Explicit host image paste and browser requests
 
 For the host's download prompt and file writer, see [Saving a file from chat](chat-downloads.md).
+Chat CLI, runtime and service anchors re-checked at `7fc8530f` and accompanying changes.
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; open-view fail-safes on `910bb54b2de768615ffda1dff1d11a236b77a04a` and accompanying changes; browser reply pointer on `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; mounted peers verified on `b467b7db` and accompanying changes; re-read cited sources when changing behavior.
 The agent reporter in the set and mounted image paste verified at `353c7c89`

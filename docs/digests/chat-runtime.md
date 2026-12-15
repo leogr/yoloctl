@@ -1,6 +1,7 @@
 # Managed chat runtime
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; output and recreate-offer claims re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; re-read cited symbols when changing behavior. Shared-source anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes.
+Chat CLI, runtime and service anchors re-checked at `7fc8530f` and accompanying changes.
 
 Mounts, rendering, roles and the applied-status proof are in
 [membership application](chat-application.md); the confined human stream, its
@@ -111,8 +112,8 @@ returns the refusal before saving membership. [17](#source-17)
 
 ## Sources
 
-1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat.go#L24) — `newChatCmd`, `callChatController`, `writeChatStatus`; chat_open.go `offerChatServerRecreate`, `openChatHeader`.
-2. <a id="source-2"></a> [Runtime service](../../cmd/yoloctl/chat_runtime.go#L63) — dispatcher, `ensureManagedRoom`, `ensureManagedServer`, membership apply/recreate.
+1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat.go#L26) — `newChatCmd`, `callChatController`, `writeChatStatus`; chat_open.go `offerChatServerRecreate`, `openChatHeader`.
+2. <a id="source-2"></a> [Runtime service](../../cmd/yoloctl/chat_runtime.go#L65) — dispatcher, `ensureManagedRoom`, `ensureManagedServer`, membership apply/recreate.
 3. <a id="source-3"></a> [Box projection](../../internal/agentbox/chat.go#L15) — creation, discovery, drift and live verification.
 
 4. <a id="source-4"></a> [Observation](../../cmd/yoloctl/chat_status.go#L22) — `observeManagedChat`.
@@ -124,22 +125,22 @@ returns the refusal before saving membership. [17](#source-17)
 8. <a id="source-8"></a> [Observation](../../cmd/yoloctl/chat_observation.go#L30-L165) — bounded snapshot reads.
 9. <a id="source-9"></a> [Open](../../cmd/yoloctl/chat_open.go#L17) — inspect-first decision.
 
-10. <a id="source-10"></a> [Server temporary directory](../../internal/agentbox/chat.go#L176-L326) — `chatServerEnvironment`, `addChatEnvironment`, `chatServerRuntimeReason`, `ChatServerDeploymentDrift`, `chatServerEnvironmentReason`; `recreateReason` in diff.go L326; ensure's refusal `managedServerPlanError` in chat_runtime.go L743; `ServerStatus` in managedchat/status.go L19-L30, set in chat_status.go L103-L115 and printed by `writeChatStatus` in `cmd/yoloctl/chat.go` L179.
+10. <a id="source-10"></a> [Server temporary directory](../../internal/agentbox/chat.go#L176-L326) — `chatServerEnvironment`, `addChatEnvironment`, `chatServerRuntimeReason`, `ChatServerDeploymentDrift`, `chatServerEnvironmentReason`; `recreateReason` in diff.go L326; ensure's refusal `managedServerPlanError` in chat_runtime.go L780; `ServerStatus` in managedchat/status.go L19-L30, set in chat_status.go L103-L115 and printed by `writeChatStatus` in `cmd/yoloctl/chat.go` L239.
 11. <a id="source-11"></a> [Temporary directory regressions](../../internal/agentbox/chat_env_test.go#L90-L213) — generated maps, conflicts, envelope cases, Diff and the start preflight, the unchanged literal; native `TestChatServerTemporaryDirectoryIsDeploymentDrift` in cmd/yoloctl/chat_server_tmpdir_test.go: an older server verifies, connects and shows status drift, ensure's decision refuses it, and explicit recreation replaces it.
 
 12. <a id="source-12"></a> [Native chat environment](../../internal/agentbox/openshell_chat_environment_linux.go#L10-L45) — `retainChatEnvironment`; called after chat option assembly in `openshell_create_linux.go`. `openshell_chat_environment_linux_test.go` covers actual plan/bootstrap, account secrecy, reserved collisions and unchanged no-injection/server selection.
-13. <a id="source-13"></a> [Native chat warming](../../cmd/yoloctl/chat_runtime.go#L924) — `runControllerChatRuntime` and `warmChatServer` call `warmBoxBeforeEffects` with `defaultCreationContext`; `TestNativeChatPrewarmRetainsCachedImageBeforeApply` in cmd/yoloctl/chat_native_warm_test.go at L20, re-read at `eb2f9469`.
-14. <a id="source-14"></a> [Server socket readiness](../../cmd/yoloctl/chat_runtime.go#L837-L862) — `waitManagedServer`.
+13. <a id="source-13"></a> [Native chat warming](../../cmd/yoloctl/chat_runtime.go#L937) — `runControllerChatRuntime` and `warmChatServer` call `warmBoxBeforeEffects` with `defaultCreationContext`; `TestNativeChatPrewarmRetainsCachedImageBeforeApply` in cmd/yoloctl/chat_native_warm_test.go at L20, re-read at `eb2f9469`.
+14. <a id="source-14"></a> [Server socket readiness](../../cmd/yoloctl/chat_runtime.go#L850-L875) — `waitManagedServer`.
 15. <a id="source-15"></a> [Backend selection](../../cmd/yoloctl/chat_service.go#L29) — selection, status, launch and reload. The host opener's upgrade remedy is in chat_open.go.
 16. <a id="source-16"></a> [Control peer](../../cmd/yoloctl/chat_service_peer_linux.go#L16) — PID, executable and credentials. Guest projection is in vmguest/chat_service_linux.go.
-17. <a id="source-17"></a> [Running enrollment check](../../cmd/yoloctl/chat_runtime.go#L686-L714).
+17. <a id="source-17"></a> [Running enrollment check](../../cmd/yoloctl/chat_runtime.go#L699-L727).
 18. <a id="source-18"></a> [Run-bound stop](../../internal/container/stop_run.go#L13-L75) — `WithRequiredStopRun`, `InspectStopTarget`, `resolveStopContainerID`; pre-effect readers in openshell_stop_native.go and openshell_stop.go, dispatch in `container.Client.Stop`.
 19. <a id="source-19"></a> [Enrollment apply](../../cmd/yoloctl/chat_runtime.go#L293-L309) — checks stop success before publishing membership. `TestChatEnrollmentMatchesListedContainerBeforeStopThroughLifecycle` exercises the stop through a fake engine.
 20. <a id="source-20"></a> [Non-native enrollment stop order](../../cmd/yoloctl/agentbox.go#L2622-L2630) — checked engine stop before holder cleanup.
 21. <a id="source-21"></a> [File limit selection](../../cmd/yoloctl/chat_artifact_limit.go#L17-L102) — first reservation, stopped writer and actual readers. Re-read at `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.
 22. <a id="source-22"></a> [Native room store](../../internal/managedchat/store.go#L335-L353) — `SelectArtifactLimit` saves under the generation check. First reservation sets the cap in `EnsureBackendWithArtifactLimit`.
 23. <a id="source-23"></a> [Native room projection](../../internal/managedchat/render.go#L253-L257) — the saved cap becomes the optional AIRC setting in `serverArtifacts`.
-24. <a id="source-24"></a> [Room existence check](../../cmd/yoloctl/chat_runtime.go#L139-L153) — the host command requires an existing room before image preparation.
+24. <a id="source-24"></a> [Room existence check](../../cmd/yoloctl/chat_runtime.go#L149-L163) — the host command requires an existing room before image preparation.
 25. <a id="source-25"></a> [Controller SYSTEM callback](../../cmd/yoloctl/chat_system_post.go#L21-L79) — `post` and `chatSystemControl`.
 26. <a id="source-26"></a> [Verified publish exchange](../../internal/chatpublish/publish.go#L105-L142) — `exchange` uses the selected control's peer verifier.
 27. <a id="source-27"></a> [Verified status exchange](../../internal/managedchat/control.go#L155-L209) — the control client checks the selected peer before writing.

@@ -1,6 +1,7 @@
 # Operator managed-chat administration
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes; the enroll-connect output re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; the guarded enrollment allocation was verified at `7fc8530fa9815fd7f871dc7ec58d44464543e4af` and accompanying changes.
+Chat CLI, runtime and service anchors re-checked at `7fc8530f` and accompanying changes.
 
 [FACT] The server explicitly allows verified same-space operators to use
 `chat.ensure`, `.status`, `.enroll`, `.revoke`, `.connect` and `.disconnect`.
@@ -89,7 +90,7 @@ confinement or AIRC connection proof.
 
 1. <a id="source-1"></a> [Registry and worker](../../cmd/yoloctl/controller_internal.go#L46) — `controllerOperations`, `runControllerWorker`.
 2. <a id="source-2"></a> [Operator preflight](../../cmd/yoloctl/chat_operator.go#L43) — `checkOperatorChatRuntime`, `validateOperatorChatRuntime`.
-3. <a id="source-3"></a> [Runtime membership](../../cmd/yoloctl/chat_runtime.go#L63) — `runControllerChatRuntime`, enrollment/apply/recreate.
+3. <a id="source-3"></a> [Runtime membership](../../cmd/yoloctl/chat_runtime.go#L65) — `runControllerChatRuntime`, enrollment/apply/recreate.
 4. <a id="source-4"></a> [Participation](../../cmd/yoloctl/chat_participation.go#L93) — dispatcher, `resolveChatParticipant`, server proof and `executeChatParticipation`.
 5. <a id="source-5"></a> [Protected target](../../cmd/yoloctl/chat_operator_server.go#L33) — `operatorManagedServerTarget`, `protectedManagedServerTarget`.
 6. <a id="source-6"></a> [Native admission](../../cmd/yoloctl/space_operation.go#L78) — `registerSpaceOperations`.
@@ -97,7 +98,7 @@ confinement or AIRC connection proof.
 8. <a id="source-8"></a> [Rebuild](../../cmd/yoloctl/agentbox_reconcile.go#L173) — `runRebuild`.
 9. <a id="source-9"></a> [Installed guidance](../../assets/embed.go#L19) — `BoxOperatorSkill` embeds the managed chat workflow and independent peer-session rule.
 10. <a id="source-10"></a> [Authority tests](../../cmd/yoloctl/chat_operator_test.go#L18) — allowlist, scope, first human identity and self-recreation preflight.
-11. <a id="source-11"></a> [Typed frontend](../../cmd/yoloctl/chat.go#L144) — `callChatControllerInto`.
+11. <a id="source-11"></a> [Typed frontend](../../cmd/yoloctl/chat.go#L182) — `callChatControllerInto`.
 12. <a id="source-12"></a> [Exec](../../cmd/yoloctl/run.go#L111) — `execInAgentboxInteractive`.
 13. <a id="source-13"></a> [Finite tail](../../cmd/yoloctl/agentbox.go#L315) — `maybeAutoAttach`.
 14. <a id="source-14"></a> [Server declaration](../../internal/agentbox/chat.go#L78) — `ValidateChatServer`.

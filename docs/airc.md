@@ -16,6 +16,11 @@ human view. A healthy room opens without repeating setup; first use or a
 confirmed missing runtime performs setup, including recreating a deliberately
 deleted reserved chat box. An ambiguous runtime observation
 requires inspection before an explicit `chat ensure`.
+Only the host can restart a managed chat service with yoloctl chat ensure --restart --space SPACE. This disconnects everyone and keeps the room’s history, memberships and credentials.
+Plain `chat ensure` never stops a running service. The restart retires only
+the service unit it observed twice and starts it once. It reuses the same
+database, history and credentials. Any doubt before the stop refuses with no
+stop requested; after an uncertain stop nothing is started.
 It needs a running matching controller and an AIRC image with Unix listeners,
 ACL reload/revocation, JSONL v2 receipts and presence support. The bundled source
 pin provides these interfaces; existing boxes need an explicit image rebuild

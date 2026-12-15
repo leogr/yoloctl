@@ -1,6 +1,7 @@
 # Managed chat roles, nicknames and attachment
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; native nickname entry points verified at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Choice operator history was checked at `e1a17226ff4f92ed9f763d15d89321e6ee78cc3d` and accompanying changes.
+Chat CLI, runtime and service anchors re-checked at `7fc8530f` and accompanying changes.
 
 [FACT] An enrolled box receives configured IRC channel `+o` only when its
 current declaration ID matches membership, its effective capabilities include
@@ -120,7 +121,7 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 2. <a id="source-2"></a> [Native settings](../../internal/managedchat/settings.go#L26) — `SetHumanNickname`, `SetOperators`.
 3. <a id="source-3"></a> [Mutation guard](../../cmd/yoloctl/space_operation.go#L57) — `releaseSpaceOperation`, `registerSpaceOperations`.
 4. <a id="source-4"></a> [Observation](../../cmd/yoloctl/chat_status.go#L22) — `observeManagedChat`.
-5. <a id="source-5"></a> [CLI](../../cmd/yoloctl/chat.go#L24) — `newChatCmd`.
+5. <a id="source-5"></a> [CLI](../../cmd/yoloctl/chat.go#L26) — `newChatCmd`.
 6. <a id="source-6"></a> [Trusted header](../../internal/chatstream/protocol.go#L41) — `RoomHeader`.
 7. <a id="source-7"></a> [Attachment boundary](../../cmd/yoloctl/chat_attach.go#L20) — lookup, complete guard validation and action-time checks.
 8. <a id="source-8"></a> [Settings regressions](../../internal/managedchat/settings_test.go#L17).
@@ -129,7 +130,7 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 11. <a id="source-11"></a> [Renderer](../../internal/managedchat/render.go#L193) — private nick/role metadata and `VerifyPublished`.
 12. <a id="source-12"></a> [Import](../../internal/managedchat/model.go#L208) — `Reidentify`.
 13. <a id="source-13"></a> [Editor](../../cmd/yoloctl/controller_documents.go#L149) — deferred synchronization.
-14. <a id="source-14"></a> [Dispatcher](../../cmd/yoloctl/chat_runtime.go#L63) — `runControllerChatRuntime`.
+14. <a id="source-14"></a> [Dispatcher](../../cmd/yoloctl/chat_runtime.go#L65) — `runControllerChatRuntime`.
 15. <a id="source-15"></a> [Header regression](../../internal/chatstream/settings_test.go#L9).
 16. <a id="source-16"></a> [Attachment regressions](../../cmd/yoloctl/chat_attach_test.go#L26).
 17. <a id="source-17"></a> [Server preparation](../../internal/agentbox/chat.go#L104-L130) — shared `VerifyChatServerStart` publication and reader checks.
@@ -147,5 +148,5 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 
 29. <a id="source-29"></a> [Verified channel history](../../cmd/yoloctl/chat_choice_operator_store.go#L65-L154) — derived from the exact rendered operators, scoped ledger and atomic private union.
 30. <a id="source-30"></a> [Recording after application](../../cmd/yoloctl/chat_choice_operators.go#L24-L80) — ordinary startup checks the applied digest; history failure is reported separately.
-31. <a id="source-31"></a> [Service ensure](../../cmd/yoloctl/chat_service.go#L145-L177) — matching status and successful application paths record evidence.
-32. <a id="source-32"></a> [Box-backed ensure](../../cmd/yoloctl/chat_runtime.go#L606-L630) — matching status without a reload; `TestChoiceOperatorsFirstSeedViaMatchingEnsure` covers both schemas.
+31. <a id="source-31"></a> [Service ensure](../../cmd/yoloctl/chat_service.go#L140-L190) — matching status and successful application paths record evidence.
+32. <a id="source-32"></a> [Box-backed ensure](../../cmd/yoloctl/chat_runtime.go#L619-L643) — matching status without a reload; `TestChoiceOperatorsFirstSeedViaMatchingEnsure` covers both schemas.
