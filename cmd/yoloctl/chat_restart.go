@@ -61,7 +61,7 @@ type chatRestartService struct {
 	start     func(context.Context, string, managedchat.Store, *managedchat.Room) (bool, error)
 	verify    func(context.Context, string, managedchat.Store, *managedchat.Room, io.Writer) error
 	resolve   func(context.Context, string) ([]boxstate.Box, error)
-	serverBox func(context.Context, string, *managedchat.Room, []boxstate.Box) (*boxstate.Box, *agentbox.Config, error)
+	serverBox func(context.Context, string, *managedchat.Room, []boxstate.Box) (*boxstate.Box, *agentbox.Config, bool, error)
 	roles     func(context.Context, string, *managedchat.Room, []boxstate.Box) (map[string]bool, error)
 	status    func(context.Context, managedchat.Store, []boxstate.Box) (managedchat.Status, error)
 	settleIn  time.Duration
@@ -133,11 +133,11 @@ func restartManagedChatService(ctx context.Context, space string, store managedc
 	if !r.Backend.IsService() {
 		// The stop advice names only a verified, running server box; plain
 		// ensure creates or starts a missing or stopped one.
-		current, cfg, err := ops.serverBox(ctx, space, r, boxes)
+		current, cfg, running, err := ops.serverBox(ctx, space, r, boxes)
 		if err != nil {
 			return err
 		}
-		if cfg == nil || current.Container == nil || current.Runtime != boxstate.RuntimeRunning {
+		if cfg == nil || current.Container == nil || current.Runtime != boxstate.RuntimeRunning || !running {
 			return chatRestartf(chatRestartSetupFirst, space)
 		}
 		return chatRestartf(chatRestartServerBox, r.Server.Name, space, space)

@@ -552,7 +552,8 @@ func validateManagedServer(cfg *agentbox.Config, r *managedchat.Room) error {
 // verifyChatServerBox finds the room's reserved server box and checks its
 // declaration and, when a container exists, its inspected runtime. A missing
 // box gives no box and no error; an unrelated or changed one is refused.
-func verifyChatServerBox(ctx context.Context, space string, r *managedchat.Room, boxes []boxstate.Box) (*boxstate.Box, *agentbox.Config, error) {
+// running is the inspection's own answer, false when nothing was inspected.
+func verifyChatServerBox(ctx context.Context, space string, r *managedchat.Room, boxes []boxstate.Box) (_ *boxstate.Box, _ *agentbox.Config, running bool, _ error) {
 	var current *boxstate.Box
 	for i := range boxes {
 		if boxes[i].Name == r.Server.Name {
@@ -565,23 +566,24 @@ func verifyChatServerBox(ctx context.Context, space string, r *managedchat.Room,
 		cfg = current.Config
 	}
 	if cfg == nil && current != nil && current.Container != nil {
-		return nil, nil, errors.New("managed chat cannot adopt an undeclared server container")
+		return nil, nil, false, errors.New("managed chat cannot adopt an undeclared server container")
 	}
 	if cfg != nil {
 		if err := validateManagedServer(cfg, r); err != nil {
-			return nil, nil, err
+			return nil, nil, false, err
 		}
 	}
 	if cfg != nil && current.Container != nil {
 		details, err := container.New(space).Inspect(ctx, cfg.Name)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, false, err
 		}
 		if err := agentbox.VerifyChatRuntime(cfg, details); err != nil {
-			return nil, nil, err
+			return nil, nil, false, err
 		}
+		running = details.Running
 	}
-	return current, cfg, nil
+	return current, cfg, running, nil
 }
 
 func ensureManagedServer(ctx context.Context, space string, store managedchat.Store, r *managedchat.Room, boxes []boxstate.Box, notice io.Writer) error {
@@ -592,7 +594,7 @@ func ensureManagedServer(ctx context.Context, space string, store managedchat.St
 	// execs, session start and reload assume (container.ExpectedRuns): the
 	// record exists before any creation, so a created run is its own start.
 	ctx = container.WithExpectedRuns(ctx)
-	_, cfg, err := verifyChatServerBox(ctx, space, r, boxes)
+	_, cfg, _, err := verifyChatServerBox(ctx, space, r, boxes)
 	if err != nil {
 		return err
 	}

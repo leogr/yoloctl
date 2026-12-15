@@ -433,9 +433,9 @@ func TestChatRestartAdvisesStoppingOnlyAVerifiedRunningServerBox(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newRestartFixture(t, "")
 			checked := 0
-			chatRestartFn.serverBox = func(context.Context, string, *managedchat.Room, []boxstate.Box) (*boxstate.Box, *agentbox.Config, error) {
+			chatRestartFn.serverBox = func(context.Context, string, *managedchat.Room, []boxstate.Box) (*boxstate.Box, *agentbox.Config, bool, error) {
 				checked++
-				return tc.box, tc.cfg, tc.err
+				return tc.box, tc.cfg, tc.box != nil && tc.box.Runtime == boxstate.RuntimeRunning, tc.err
 			}
 			if _, err := f.run(t.Context()); err == nil || err.Error() != tc.want || checked != 1 {
 				t.Fatalf("error %v (checked %d), want %q", err, checked, tc.want)
