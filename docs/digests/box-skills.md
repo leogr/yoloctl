@@ -128,7 +128,7 @@ recreation. [11](#source-11) [12](#source-12) [16](#source-16) [17](#source-17)
 6. <a id="source-6"></a> [AIRC install](../../internal/features/airc.go#L72) — upstream client, server and skill.
 7. <a id="source-7"></a> [Embedded skill](../../assets/embed.go#L24) — under `assets/team/yolo-team/`, see rule 8 and **Every chat message** in `SKILL.md` and the manager and coordinator duties in `roles/manager/ROLE.md` and `roles/coordinator/ROLE.md`. Under `references/`, see the board, standing tasks, fingerprint and channel notes in `team.md`, **In the chat** and **When the skill changes** in `coordinator.md`, **Quick start in #space** in `setup.md`, retention, reconnect, catch-up and Mermaid in `chat.md`, and stage setup and reset in `stage.md`.
 8. <a id="source-8"></a> [Prompt specification](../../internal/agentprofile/default_prompt.go#L16) — one environment, argv or JSON route.
-9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L864) — wake, fallback and prompt composition.
+9. <a id="source-9"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L865) — wake, fallback and prompt composition.
 10. <a id="source-10"></a> [Tracked prompt launch](../../cmd/yoloctl/session_identity.go#L362-L394) — managed starts and resumes.
 11. <a id="source-11"></a> [Baseline policy](../../internal/agentbox/compose.go#L474) — read-only `/usr`.
 12. <a id="source-12"></a> [Runtime comparison](../../internal/agentbox/skills.go#L36-L65) — classifies and compares inspected skill mounts.
@@ -139,7 +139,7 @@ recreation. [11](#source-11) [12](#source-12) [16](#source-16) [17](#source-17)
 17. <a id="source-17"></a> [Diff plan](../../internal/agentbox/diff.go#L233-L251) — records the mount difference independently of the displayed reason.
 18. <a id="source-18"></a> [Composed image](../../internal/agentboximage/composed.go#L39-L47) — the rendered recipe determines the image reference.
 19. <a id="source-19"></a> [Prompt publication](../../cmd/yoloctl/box_prompt.go#L30) — render, replace and retire the per-box file.
-20. <a id="source-20"></a> [Managed launch](../../cmd/yoloctl/session_client.go#L643-L680).
+20. <a id="source-20"></a> [Managed launch](../../cmd/yoloctl/session_client.go#L644-L681).
 21. <a id="source-21"></a> [Runtime destruction](../../cmd/yoloctl/agentbox_destroy.go#L151-L164) — retires both publication forms.
 22. <a id="source-22"></a> [Hook settings](../../internal/features/agent_observe.go#L61-L124).
 23. <a id="source-23"></a> [Hook reader](../../helpers/agent-observe/src/prompt.rs#L10-L52).

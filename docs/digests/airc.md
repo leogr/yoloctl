@@ -127,8 +127,8 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 3. <a id="source-3"></a> [Source pin](../../internal/aircrelease/manifest.json#L1) — repository, release tag, source commit and archive SHA-256s.
 4. <a id="source-4"></a> [internal/agentboximage/composed.go](../../internal/agentboximage/composed.go#L45) — recipe identity.
 5. <a id="source-5"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L120) — `SessionCommand`; `Config.Validate` at L570.
-6. <a id="source-6"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L369) — `ensureAgentSession`; `resolveSessionArgv` at L872.
-7. <a id="source-7"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L876-L882) — `resolveSessionArgvWithPiBinding` for agentless commands and login-shell fallback.
+6. <a id="source-6"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L370) — `ensureAgentSession`; `resolveSessionArgv` at L873.
+7. <a id="source-7"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L877-L883) — `resolveSessionArgvWithPiBinding` for agentless commands and login-shell fallback.
 8. <a id="source-8"></a> [cmd/yoloctl/agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L708) — `runSet` command replacement.
 9. <a id="source-9"></a> [cmd/yoloctl/airc_test.go](../../cmd/yoloctl/airc_test.go#L13) — persistence, copy, set/clear and inspect regressions.
 10. <a id="source-10"></a> [scripts/smoke/airc-runtime.py](../../scripts/smoke/airc-runtime.py#L74) — direct `aircd` and real-client driver; `shared_msgid`/`confirmed` at L51–L65 check named-client references.
@@ -166,4 +166,4 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 35. <a id="source-35"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L7-L14) — exact built-in folder matching in `chatWakeForRole`.
 36. <a id="source-36"></a> [Pinned Claude monitor](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/integrations/claude-plugin/scripts/airc-delivery#L16-L18) — reads session and wake settings.
 37. <a id="source-37"></a> [Tracked launch argv](../../cmd/yoloctl/session_identity.go#L382-L397).
-38. <a id="source-38"></a> [Untracked launch argv](../../cmd/yoloctl/session_client.go#L877-L899).
+38. <a id="source-38"></a> [Untracked launch argv](../../cmd/yoloctl/session_client.go#L878-L900).

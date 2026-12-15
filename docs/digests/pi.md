@@ -3,6 +3,7 @@
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; install prefix `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; upstream Pi `v1.0.3` (`d78dc83d633229d12f8b79631384c4c2717c399f`). Re-read cited sources when changing behavior. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
 Listener selection verified at `6c1a31b6` and accompanying changes.
 Team instructions launch wiring verified at `63b6cc1b77b96939169c7c0fd0bdf39006ebf723` and accompanying changes.
+Attach recovery after a failed dial verified at `63b6cc1b` and accompanying changes.
 
 [FACT] The embedded `pi` profile uses the Ubuntu base, requires `pi` and
 `github`, and launches the Node CLI `pi`. The existing TUI icon is `π`.
@@ -87,7 +88,9 @@ records a matching validator-load diagnostic or Pi's rejection of the saved
 conversation. Validator failure names `box recreate BOX --space SPACE`.
 An unverified conversation names `box restart BOX --space SPACE --new-session`.
 Attach uses the matching launch's exit record before readiness or after a
-failed dial. The holder writes the saved-conversation refusal and its remedy
+failed dial. The holder closes its socket before it records the exit, so after
+a failed dial attach reads again while the socket is gone and the holder still
+runs. The holder writes the saved-conversation refusal and its remedy
 to the managed view after Pi's final output and before delivering exit 1.
 Passthrough shows Pi's own message.
 The only Pi invocation uses the actual launch arguments, including any native
@@ -147,13 +150,13 @@ discovery of personal and project prompt sources. [37](#source-37)
 26. <a id="source-26"></a> [Pi v1.9.1 selector](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/src/main.ts#L433-L461) — local ID, cross-project fork and absent session.
 27. <a id="source-27"></a> [Pi v1.9.1 storage](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/src/core/session-manager.ts#L549-L564) — default path and header.
 28. <a id="source-28"></a> [Saved ID report](../../internal/features/pi-recipe-observe.mjs#L63-L79) — `reportSaved`. Verified on `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.
-29. <a id="source-29"></a> [Image-drift check](../../cmd/yoloctl/session_client.go#L469-L505) — live holder before the fresh-launch guard.
+29. <a id="source-29"></a> [Image-drift check](../../cmd/yoloctl/session_client.go#L470-L506) — live holder before the fresh-launch guard.
 30. <a id="source-30"></a> [Pi startup verification](../../internal/features/pi-recipe-observe.mjs#L14-L51) — exact UUID or fork from the requested transcript.
 31. <a id="source-31"></a> [Pi launch wrapper](../../cmd/yoloctl/session_pi_observe.go#L46-L69) — required validator for managed resume.
 32. <a id="source-32"></a> [Tracked startup result](../../cmd/yoloctl/session_identity.go#L382-L409) — launch scope and host-visible Pi recovery.
 33. <a id="source-33"></a> [Holder exit](../../internal/session/holder.go#L423-L469) — display and exit record.
 34. <a id="source-34"></a> [Pi diagnostic](../../internal/session/pi_resume.go#L10-L60) — launch flag, matching and scoped remedy.
-35. <a id="source-35"></a> [Attach handoff](../../cmd/yoloctl/session_client.go#L328-L341) — same-launch refusal after a failed dial.
+35. <a id="source-35"></a> [Attach handoff](../../cmd/yoloctl/session_client.go#L328-L342) — same-launch refusal after a failed dial; `awaitRecordedExitAfterDial` (L1100-L1123) rereads while the socket is gone and the holder runs; `TestPiResumeRefusalAfterAttachSocketWasReady`.
 36. <a id="source-36"></a> [Pi listener command](../../internal/features/pi-airc-listener.mjs#L151-L186) — uses the launch default or the exact requested mode.
 37. <a id="source-37"></a> [Pi extension flag](../../cmd/yoloctl/agent_prompt.go#L52-L55) — `sessionPromptProfile`; validation wrapper in session_pi_observe.go L49-L69.
 38. <a id="source-38"></a> [Pi instruction extension](../../assets/team/instructions-v1/hooks/pi.mjs#L21-L42) — stable append and prompt reminder.

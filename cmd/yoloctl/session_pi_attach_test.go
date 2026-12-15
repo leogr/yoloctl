@@ -23,9 +23,14 @@ func TestPiResumeRefusalAfterAttachSocketWasReady(t *testing.T) {
 		name, command string
 		refusal       session.PiResumeRefusal
 		otherToken    bool
+		// late records the exit only after the dial failed: the holder
+		// closed its socket and is still recording its exit.
+		late bool
 	}{
 		{name: "recorded validator refusal", refusal: session.PiResumeValidator, command: "yoloctl box recreate coder --space work"},
 		{name: "recorded unverified session", refusal: session.PiResumeUnverified, command: "yoloctl box restart coder --space work --new-session"},
+		{name: "validator refusal recorded after the dial", refusal: session.PiResumeValidator, command: "yoloctl box recreate coder --space work", late: true},
+		{name: "unverified session recorded after the dial", refusal: session.PiResumeUnverified, command: "yoloctl box restart coder --space work --new-session", late: true},
 		{name: "same status without a refusal"},
 		{name: "validator refusal from a different launch", refusal: session.PiResumeValidator, otherToken: true},
 		{name: "unverified session from a different launch", refusal: session.PiResumeUnverified, otherToken: true},
@@ -49,10 +54,13 @@ func TestPiResumeRefusalAfterAttachSocketWasReady(t *testing.T) {
 			swapBinarySeams(t, true, false, func(context.Context, *container.Client) error { return nil })
 			oldPrepare, oldPrompt, oldMode := preparePiRecipeFn, prepareSessionPromptFn, sessionStartModeFn
 			oldStart, oldDial := startHolderUnitFn, dialSessionVMFn
+			oldActive, oldRecheck := holderUnitActiveFn, recordedExitRecheck
 			t.Cleanup(func() {
 				preparePiRecipeFn, prepareSessionPromptFn, sessionStartModeFn = oldPrepare, oldPrompt, oldMode
 				startHolderUnitFn, dialSessionVMFn = oldStart, oldDial
+				holderUnitActiveFn, recordedExitRecheck = oldActive, oldRecheck
 			})
+			recordedExitRecheck = 0
 			preparePiRecipeFn = func(string, int, int) error { return nil }
 			prepareSessionPromptFn = func(context.Context, *container.Client, *agentbox.Config) (agentbox.TeamLaunch, error) {
 				return agentbox.TeamLaunch{}, nil
@@ -85,7 +93,7 @@ esac
 			if err := os.WriteFile(filepath.Join(filepath.Dir(log), "limactl"), []byte(script), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			var launchToken string
+			var launchToken, lateRecord string
 			starts, dials := 0, 0
 			startHolderUnitFn = func(_ context.Context, _ *container.Client, spec session.UnitSpec) error {
 				starts++
@@ -101,17 +109,38 @@ esac
 				if tc.refusal != "" {
 					record += "pi_resume_refusal: " + string(tc.refusal) + "\n"
 				}
+				if tc.late {
+					lateRecord = record
+					record = "" // the socket opens; no exit is recorded yet
+				}
 				return os.WriteFile(pending, []byte(record), 0o600)
+			}
+			dialed, probes := false, 0
+			holderUnitActiveFn = func(context.Context, *container.Client, string) bool {
+				if !dialed {
+					return false
+				}
+				// After the failed dial: the holder still runs and now
+				// records its exit.
+				probes++
+				if lateRecord != "" {
+					if err := os.WriteFile(os.Getenv("RECORDED_EXIT"), []byte(lateRecord), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					lateRecord = ""
+				}
+				return true
 			}
 			dialErr := errors.New("holder socket disappeared")
 			dialSessionVMFn = func(_ context.Context, space, name string) (io.ReadWriteCloser, error) {
 				dials++
+				dialed = true
 				record, _, err := agentsession.Load(space, name)
 				if err != nil || record == nil || record.Launch == nil || record.Launch.Token != launchToken {
 					t.Fatalf("dial did not follow this launch: %+v, %v", record, err)
 				}
 				wantState := agentsession.StateClosed
-				if tc.otherToken {
+				if tc.otherToken || tc.late {
 					wantState = agentsession.StateUncertain
 				}
 				if record.Launch.State != wantState {
@@ -130,6 +159,9 @@ esac
 				}
 			} else if !errors.Is(err, dialErr) || strings.Contains(err.Error(), "yoloctl box ") {
 				t.Fatalf("expected the original dial error, got %v", err)
+			}
+			if tc.late != (probes == 1) {
+				t.Fatalf("holder probes after the dial = %d, late = %v", probes, tc.late)
 			}
 		})
 	}

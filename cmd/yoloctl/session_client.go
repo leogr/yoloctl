@@ -328,9 +328,10 @@ func ensureAndAttachSession(ctx context.Context, c *container.Client, space, nam
 	attachErr := attachToSession(ctx, space, name)
 	var dial sessionDialError
 	if piResumeToken != "" && ctx.Err() == nil && errors.As(attachErr, &dial) {
-		// The holder can publish its exit and remove the socket after the
-		// readiness check. Use only a recorded refusal for this launch.
-		exit, ok := readVMRecordedExitFn(ctx, c, name)
+		// The holder can close its socket after the readiness check, and it
+		// records its exit only after that. Use only a recorded refusal for
+		// this launch.
+		exit, ok := awaitRecordedExitAfterDial(ctx, c, name)
 		if ctx.Err() == nil && ok && exit.LaunchToken == piResumeToken && exit.ExitCode == 1 {
 			if remedy := exit.PiResumeRefusal.Remedy(name, space); remedy != "" {
 				early := &startupExitError{Box: name, Status: exit.ExitCode, At: exit.ExitedAt, failed: attachErr}
@@ -1085,6 +1086,41 @@ func startSessionHolder(ctx context.Context, c *container.Client, name string, s
 
 // readVMRecordedExitFn reads a complete tombstone; tests replace it.
 var readVMRecordedExitFn = session.ReadVMRecordedExit
+
+// attachSocketPresentFn reports whether the holder's attach socket exists;
+// tests replace it.
+var attachSocketPresentFn = func(ctx context.Context, c *container.Client, name string) bool {
+	return c.Shell(ctx, "sudo", "test", "-S", session.SocketPath(name)) == nil
+}
+
+// recordedExitRecheck is the pause between reads while a holder that closed
+// its socket has not yet recorded its exit.
+var recordedExitRecheck = 200 * time.Millisecond
+
+// awaitRecordedExitAfterDial reads the recorded exit after a failed dial.
+// A holder closes its attach socket when the agent's output ends, then
+// waits for the exit status and records it. While the socket is gone and
+// the holder still runs, the exit is on its way: read again, under the
+// caller's context. A present socket (another dial failure) or an ended
+// holder gets no further wait.
+func awaitRecordedExitAfterDial(ctx context.Context, c *container.Client, name string) (session.Tombstone, bool) {
+	for {
+		exit, ok := readVMRecordedExitFn(ctx, c, name)
+		if ok || ctx.Err() != nil || attachSocketPresentFn(ctx, c, name) {
+			return exit, ok
+		}
+		if !holderUnitActiveFn(ctx, c, name) {
+			// The holder may have ended after the read: its record, if
+			// any, is complete now.
+			return readVMRecordedExitFn(ctx, c, name)
+		}
+		select {
+		case <-ctx.Done():
+			return session.Tombstone{}, false
+		case <-time.After(recordedExitRecheck):
+		}
+	}
+}
 
 // startHolderUnitFn starts the holder unit; tests replace it.
 var startHolderUnitFn = session.StartHolderUnit
