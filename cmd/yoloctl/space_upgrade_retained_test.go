@@ -416,8 +416,23 @@ func TestSpaceUpgradeDefersRetirementOnChatNoOrEOF(t *testing.T) {
 				}
 				defer func() { _ = master.Close() }()
 				defer func() { _ = terminal.Close() }()
+				// The screen is read up to a marker written after the run:
+				// darwin discards output the master has not read when the
+				// terminal closes, which would lose the last prompt.
+				const drained = "<terminal drained>"
 				read := make(chan string, 1)
-				go func() { b, _ := io.ReadAll(master); read <- string(b) }()
+				go func() {
+					var screen []byte
+					chunk := make([]byte, 4096)
+					for !bytes.Contains(screen, []byte(drained)) {
+						n, err := master.Read(chunk)
+						screen = append(screen, chunk[:n]...)
+						if err != nil {
+							break
+						}
+					}
+					read <- string(screen)
+				}()
 				if _, err := io.WriteString(master, "y\n"+answer); err != nil {
 					t.Fatal(err)
 				}
@@ -427,8 +442,11 @@ func TestSpaceUpgradeDefersRetirementOnChatNoOrEOF(t *testing.T) {
 				if err := runRetainedUpgrade(t.Context(), boot.Name, terminal, terminal); err != nil {
 					t.Fatal(err)
 				}
-				_ = terminal.Close()
+				if _, err := io.WriteString(terminal, drained); err != nil {
+					t.Fatal(err)
+				}
 				screen := <-read
+				_ = terminal.Close()
 				if !strings.Contains(screen, "Move the chat data") || strings.Contains(logs.String()+screen, "Upgraded space") ||
 					strings.Count(logs.String()+screen, "Upgrade deferred for fixture.") != 1 {
 					t.Fatalf("wrong deferral\nterminal %s\nlogs %s", screen, logs)
