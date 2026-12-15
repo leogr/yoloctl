@@ -135,7 +135,7 @@ returns the refusal before saving membership. [17](#source-17)
 16. <a id="source-16"></a> [Control peer](../../cmd/yoloctl/chat_service_peer_linux.go#L16) — PID, executable and credentials. Guest projection is in vmguest/chat_service_linux.go.
 17. <a id="source-17"></a> [Running enrollment check](../../cmd/yoloctl/chat_runtime.go#L712-L740).
 18. <a id="source-18"></a> [Run-bound stop](../../internal/container/stop_run.go#L13-L75) — `WithRequiredStopRun`, `InspectStopTarget`, `resolveStopContainerID`; pre-effect readers in openshell_stop_native.go and openshell_stop.go, dispatch in `container.Client.Stop`.
-19. <a id="source-19"></a> [Enrollment apply](../../cmd/yoloctl/chat_runtime.go#L293-L309) — checks stop success before publishing membership. `TestChatEnrollmentMatchesListedContainerBeforeStopThroughLifecycle` exercises the stop through a fake engine.
+19. <a id="source-19"></a> [Enrollment apply](../../cmd/yoloctl/chat_runtime.go#L306-L322) — checks stop success before publishing membership. `TestChatEnrollmentMatchesListedContainerBeforeStopThroughLifecycle` exercises the stop through a fake engine.
 20. <a id="source-20"></a> [Non-native enrollment stop order](../../cmd/yoloctl/agentbox.go#L2622-L2630) — checked engine stop before holder cleanup.
 21. <a id="source-21"></a> [File limit selection](../../cmd/yoloctl/chat_artifact_limit.go#L17-L102) — first reservation, stopped writer and actual readers. Re-read at `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.
 22. <a id="source-22"></a> [Native room store](../../internal/managedchat/store.go#L335-L353) — `SelectArtifactLimit` saves under the generation check. First reservation sets the cap in `EnsureBackendWithArtifactLimit`.
