@@ -162,8 +162,8 @@ physical power loss.
 32. <a id="source-32"></a> [Legacy forwarding](../../internal/port/port.go#L94-L172) — inspected bridge/CID and `dnatExecArgs`; `legacyDNATTarget` verifies cleanup routing, and `TestLegacyDNATUsesSystemPathAndExactSelectedID` checks argv, mode and refusals.
 
 33. <a id="source-33"></a> [Saved apply errors](../../cmd/yoloctl/privileged_operator.go#L212) — `savedDeclarationError`.
-34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L944) — `reconcileAndPrint`.
-35. <a id="source-35"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L272-L275) — saved declaration enters the shared reconcile tail.
+34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L1002) — `reconcileAndPrint`.
+35. <a id="source-35"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L282-L285) — saved declaration enters the shared reconcile tail.
 
 36. <a id="source-36"></a> [Declaration permission comparison](../../cmd/yoloctl/saved_permissions.go#L16) — immutable prior snapshot and removal warning, not runtime proof.
 

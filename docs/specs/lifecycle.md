@@ -19,7 +19,7 @@ stopped box or restarting refuses changes requiring
 replacement, before teardown where detected. Post-start failures are returned
 without replacement; explicit reconcile/recreate applies replacement changes.
 
-[FACT] When reconcile creates or replaces an agent container, including with --rebuild, it also requests the agent session without attaching. The agent can use the account, consume quota and run session triggers. [44](#source-44)
+[FACT] When reconcile creates or replaces an agent container, including with --rebuild, it also requests the agent session without attaching. `box set` and `box edit` do the same when their reconcile creates or replaces one. The agent can use the account, consume quota and run session triggers. A session failure after that leaves the applied container and the saved declaration. [44](#source-44) [45](#source-45)
 Missing containers can still materialize on start/restart. A restart whose
 native stop completed lets its own start skip retiring that exact run again,
 and refuses before any effect a box that no longer holds that run; any other
@@ -386,4 +386,5 @@ entry such as `restore` requests `[box, start, writer, --no-attach]` on
 41. <a id="source-41"></a> [Managed chat human stream: the launch choice](../digests/chat-stream.md).
 42. <a id="source-42"></a> [Native per-box data folders](../digests/box-data-mounts.md).
 43. <a id="source-43"></a> [Lifecycle trigger declarations and execution](../digests/lifecycle-triggers.md).
-44. <a id="source-44"></a> [Public reconcile](../../cmd/yoloctl/agentbox_reconcile.go#L124-L184) — detached startup after an actual agent container allocation.
+44. <a id="source-44"></a> [Public reconcile and `agentAllocation`](../../cmd/yoloctl/agentbox_reconcile.go#L124-L205) — detached startup after an actual agent container allocation.
+45. <a id="source-45"></a> [Set and edit through `reconcileAndPrint`](../../cmd/yoloctl/agentbox_reconcile.go#L1002-L1013) — the same session step after their saved declaration applies.

@@ -76,7 +76,7 @@ surviving recreation. [4](#source-4) [8](#source-8) [9](#source-9)
 6. <a id="source-6"></a> [Account-state action](../../internal/accountstate/guest_linux.go#L802-L984) — `authSpec`, `authRead`, `authObject`, `authStatus`; account ownership and atomic no-follow writes in `accountOperation` and `guestWrite`.
 7. <a id="source-7"></a> [Action regressions](../../internal/accountstate/guest_linux_test.go#L1) — `TestGuestAuthMaterialIsClassifiedWithoutValues`, `TestGuestAnthropicActiveProfileAndConfigAreRequired`, `TestGuestAuthReadsFailOnLinksAndAccessErrors`, `TestGuestImportOwnership`: formats, bounds, links, private classifications and imported-directory ownership.
 8. <a id="source-8"></a> [Import shape](../../cmd/yoloctl/account_auth_anthropic.go#L1-L207) — bounded source reads, selection and destination validation.
-9. <a id="source-9"></a> [Controller import](../../cmd/yoloctl/controller_documents.go#L303) — applyControllerAuthImport, digest, scope and consumers; CLI help in `account_auth.go` states preservation order.
+9. <a id="source-9"></a> [Controller import](../../cmd/yoloctl/controller_documents.go#L317) — applyControllerAuthImport, digest, scope and consumers (the consumer check at L377-L384); CLI help in `account_auth.go` states preservation order.
 10. <a id="source-10"></a> [Claude environment variables](https://code.claude.com/docs/en/env-vars) — Auto Memory disable control and its per-session effect.
 11. <a id="source-11"></a> [Claude settings precedence](https://code.claude.com/docs/en/settings-reference#automemoryenabled) — the variable overrides the saved toggle.
 12. <a id="source-12"></a> [Workload defaults](../../internal/agentbox/feature_runtime.go#L177-L207) — profile defaults and box literal overrides.

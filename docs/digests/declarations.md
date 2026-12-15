@@ -148,7 +148,7 @@ Model-request fields verified on `e8308768` and accompanying changes.
 29. <a id="source-29"></a> [Box declaration](../../internal/agentbox/agentbox.go#L152) — `Config.SecretInjection` and `Save`.
 30. <a id="source-30"></a> [Box create/show](../../cmd/yoloctl/agentbox.go#L1039) — create flags, Config construction and requested-name views.
 31. <a id="source-31"></a> [Copy declarations](../../cmd/yoloctl/agentbox_copy.go#L261) — inherit or replace reference pairs.
-32. <a id="source-32"></a> [Set declarations](../../cmd/yoloctl/agentbox_reconcile.go#L799) — append pairs with `applySetOptions`.
+32. <a id="source-32"></a> [Set declarations](../../cmd/yoloctl/agentbox_reconcile.go#L873) — append pairs with `applySetOptions`.
 33. <a id="source-33"></a> [Model request validation](../../internal/agentbox/model_request.go#L10-L23).
 34. <a id="source-34"></a> [Copy](../../cmd/yoloctl/agentbox_copy.go#L260-L272).
-35. <a id="source-35"></a> [Set](../../cmd/yoloctl/agentbox_reconcile.go#L799-L832).
+35. <a id="source-35"></a> [Set](../../cmd/yoloctl/agentbox_reconcile.go#L855-L881).

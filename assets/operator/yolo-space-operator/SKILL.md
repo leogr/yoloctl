@@ -47,7 +47,9 @@ the user's task. It does not grant space, account, catalog, or host management.
   other policy-only changes restart a confined box, not a proved privileged
   one; agent extra args apply at the next managed session start, and the
   model and effort among them are only the defaults of a new conversation
-  (see Model and effort below). Declare everything before the first launch. `--agent-extra-args` is CSV: quote a value containing quotes
+  (see Model and effort below). When `box set` or `box edit` creates or
+  replaces an agent container, it also tries to start the agent session. Declare
+  everything before the first launch. `--agent-extra-args` is CSV: quote a value containing quotes
   or commas, for example `'--settings,"{""env"":{""K"":""v""}}"'`.
 - A lost connection may leave an operation applied. Keep its reported request
   ID, inspect the target before retrying, and ask a host operator to query

@@ -30,6 +30,11 @@ type replacementFixture struct {
 	// cleanupFails makes the session cleanup fail to prove the launch ended:
 	// the holder unit and marker stay.
 	cleanupFails bool
+	// sessions counts the detached session requests after a replacement;
+	// onSession, when set, performs one.
+	sessions     int
+	preparations int
+	onSession    func(ctx context.Context, space, name string) error
 }
 
 type fixedInspector struct{ state *agentbox.ActualState }
@@ -90,7 +95,19 @@ func newReplacementFixture(t *testing.T) *replacementFixture {
 		}}
 	}
 	preflightManagedReconcile = func(context.Context, *container.Client, *agentbox.Config) (func(bool) error, error) { return nil, nil }
-	t.Cleanup(func() { managedReconcileRuntime, preflightManagedReconcile = oldRuntime, oldPreflight })
+	oldBinary, oldSession := ensureVMBinaryFn, startSessionWithoutAttachFn
+	ensureVMBinaryFn = func(context.Context, *container.Client) error { return nil }
+	startSessionWithoutAttachFn = func(ctx context.Context, _ *container.Client, space, name string, _ io.Writer, _, _ bool) error {
+		f.sessions++
+		if f.onSession != nil {
+			return f.onSession(ctx, space, name)
+		}
+		return nil
+	}
+	t.Cleanup(func() {
+		managedReconcileRuntime, preflightManagedReconcile = oldRuntime, oldPreflight
+		ensureVMBinaryFn, startSessionWithoutAttachFn = oldBinary, oldSession
+	})
 	return f
 }
 
@@ -121,7 +138,8 @@ func (f *replacementFixture) record() *agentsession.Record {
 }
 
 // A known launched conversation survives a verified replacement through
-// either seam: the next managed launch resumes the same ID.
+// either seam. Box edit resumes the same ID itself once the box lock is
+// released; the raw chat recreation leaves the launch to its caller.
 func TestReplacementSeamsResumeKnownConversation(t *testing.T) {
 	for _, seam := range []string{"box edit", "chat enroll --recreate"} {
 		t.Run(seam, func(t *testing.T) {
@@ -134,18 +152,32 @@ func TestReplacementSeamsResumeKnownConversation(t *testing.T) {
 			if seam == "chat enroll --recreate" {
 				replace = f.recreateMember
 			}
+			var next *agentsession.Record
+			f.onSession = func(ctx context.Context, space, _ string) error {
+				if !spaceOperationHeld(ctx) || ctx.Value(preparedSessionBinaryKey{}) != space || container.ExpectedRunsFrom(ctx) == nil {
+					t.Fatal("the session request lost its space guard, preparation or expected runs")
+				}
+				next, err = f.launchOnce(f.cfg, sessionStartOptions{})
+				return err
+			}
 			if err := replace(); err != nil {
 				t.Fatalf("replacement: %v", err)
 			}
 			if f.cleanups != 1 || !slices.Equal(f.inner.calls, []string{"recreate"}) {
 				t.Fatalf("replacement did not run once: cleanups=%d calls=%v", f.cleanups, f.inner.calls)
 			}
-			if len(f.starts) != 1 {
-				t.Fatal("the replacement launched a session")
-			}
-			next, err := f.launchOnce(f.cfg, sessionStartOptions{})
-			if err != nil {
-				t.Fatalf("next launch after replacement: %v", err)
+			if seam == "box edit" {
+				if f.sessions != 1 || len(f.starts) != 2 || next == nil {
+					t.Fatalf("box edit did not request its session once: requests=%d starts=%d", f.sessions, len(f.starts))
+				}
+			} else {
+				if f.sessions != 0 || len(f.starts) != 1 {
+					t.Fatal("the raw chat recreation launched a session")
+				}
+				next, err = f.launchOnce(f.cfg, sessionStartOptions{})
+				if err != nil {
+					t.Fatalf("next launch after replacement: %v", err)
+				}
 			}
 			if next.Assigned.ID != first.Assigned.ID || !slices.Contains(f.starts[1], "--resume") || !slices.Contains(f.starts[1], first.Assigned.ID) {
 				t.Fatalf("next launch did not resume %s: %v", first.Assigned.ID, f.starts[1])

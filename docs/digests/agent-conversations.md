@@ -1,6 +1,6 @@
 # Agent conversation identity
 
-Verification: `7fc8530fa9815fd7f871dc7ec58d44464543e4af` and accompanying changes. Saved-file preflight and agy were verified at `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and `37fa8447df51ccbea03fea6ce802418e42e3f30e` with accompanying changes; the Codex profile field at `c6e67053e4fd40a8987dc6be1c3f34bb4d6b1380` and accompanying changes.
+Verification: `7fc8530fa9815fd7f871dc7ec58d44464543e4af` and accompanying changes. Saved-file preflight and agy were verified at `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and `37fa8447df51ccbea03fea6ce802418e42e3f30e` with accompanying changes; the Codex profile field at `c6e67053e4fd40a8987dc6be1c3f34bb4d6b1380` and accompanying changes; set and edit allocation at `821761474ff95a82204d8b18228a241663788f0d` and accompanying changes.
 
 Launch locking, tokens and settlement are detailed in
 [tracked agent launches](agent-launches.md). Model and effort on a
@@ -59,8 +59,10 @@ never rolls back the box change. Cancellation, uncertain effects and
 run-identity errors keep their own results. Prompt and launcher
 preparation compare their container reads with the operation's expected run.
 An automatic privileged endpoint restart uses the same run check and returns
-a failed box restart as a lifecycle error. Reconcile and enrollment request
-a detached session after actual successful public agent allocation. The two
+a failed box restart as a lifecycle error. Reconcile, `box set`, `box edit`
+and enrollment request a detached session after actual successful agent
+allocation. Set and edit prepare it before teardown and request it after
+releasing the box lock, inside their space guard. [28](#source-28) The two
 upgrade restart loops report reuse or the new launch’s startup evidence. The
 first deciding resume report retains its source and ID even if the agent later
 switches, and a matching status line alone leaves resume unverified. [23](#source-23) [24](#source-24)
@@ -116,4 +118,5 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 24. <a id="source-24"></a> [Shared ensure](../../cmd/yoloctl/session_client.go#L383-L514) — `bindExpectedSessionRun`, `ensureAgentSession`; the public running start calls the same run check at agentbox.go L995.
 25. <a id="source-25"></a> [Lifecycle session tests](../../cmd/yoloctl/agentbox_start_session_test.go#L326) — detached starts, preflight, holder reuse, changed runs, malformed prompt and endpoint-restart inspections, recreate and offer boundaries.
 26. <a id="source-26"></a> [Prompt inspection](../../cmd/yoloctl/box_prompt.go#L37-L55) — `prepareTeamSessionPrompt`; `retireSessionRolePrompt` at L111 also checks an expected run. `sessionStartModeOf` and `mainRecordFn` use the same check in session_client.go via `inspectSessionRun`. `restartForMainSession` checks the bound run before its stop in `restartForMainSession`.
-27. <a id="source-27"></a> [Detached startup sampling](../../internal/agentsession/apply.go#L167-L260) — `StartupObservation` folds a private record and retains the deciding report. Public allocation tails are `runReconcile` and `runControllerChatRuntime`.
+27. <a id="source-27"></a> [Detached startup sampling](../../internal/agentsession/apply.go#L167-L260) — `StartupObservation` folds a private record and retains the deciding report. Public allocation tails are `runReconcile`, `reconcileAndPrint` (set and edit, through `agentAllocation`) and `runControllerChatRuntime`.
+28. <a id="source-28"></a> [Set and edit session tests](../../cmd/yoloctl/set_edit_session_test.go#L87-L333) — set on missing, confined, drifted, in-sync, restarted, failed and agentless OpenCode and Pi boxes; local and controller edit as host and operator; the allocated run bound through the real ensure, with a stop or a new start in the gap.

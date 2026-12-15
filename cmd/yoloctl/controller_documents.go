@@ -162,7 +162,16 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 	if err != nil {
 		return true, err
 	}
-	defer release()
+	held := true
+	defer func() {
+		held = false
+		release()
+	}()
+	if kind == "box" && phase == "apply" {
+		// The agent session after a replacement uses the same operator guard
+		// and tracking witness as box start; it ends with this space guard.
+		ctx = context.WithValue(ctx, spaceHeldKey{}, func() bool { return held })
+	}
 	roleSyncFailed := false
 	if phase == "apply" {
 		defer completeBeforeUnlock(ctx, &result, &roleSyncFailed)
@@ -258,9 +267,10 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 		return true, err
 	}
 	capture, publishLifecycleFacts := bufferLifecycle(container.WithExpectedRuns(ctx))
-	// Entity/space locks remain held through role publication, including
-	// failures after a declaration save or partial lifecycle change. A failed
-	// publication withholds the completion checkpoint.
+	// The space lock remains held through role publication, including
+	// failures after a declaration save or partial lifecycle change; the box
+	// lock is already released when an agent allocation started its session.
+	// A failed publication withholds the completion checkpoint.
 	defer func() {
 		syncErr := syncNativeChatRolesFn(ctx, req.Space)
 		roleSyncFailed = syncErr != nil

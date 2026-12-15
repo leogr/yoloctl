@@ -149,15 +149,7 @@ func runReconcile(ctx context.Context, out, errw io.Writer, spaceName, name stri
 	// same VM-side preflight as every other create/recreate path (strict
 	// account existence included). The dry-run branch above returns before
 	// here — diff is read-only.
-	sessionCtx := ctx
-	prepareAllocation := func() error {
-		if !cfg.HasAgent() {
-			return nil
-		}
-		var err error
-		sessionCtx, err = prepareSessionLaunch(ctx, spaceName, name, true)
-		return err
-	}
+	agentSession := newAgentAllocation(ctx, cfg)
 	var result agentbox.ReconcileResult
 	if rebuild {
 		if err := preflightAgentboxRuntime(ctx, client, cfg, true); err != nil {
@@ -165,9 +157,9 @@ func runReconcile(ctx context.Context, out, errw io.Writer, spaceName, name stri
 		}
 		inspector := agentbox.LiveInspector{Client: client}
 		applier := newManagedLiveApplier(client, errw)
-		result, err = runRebuild(ctx, lock, errw, client, cfg, inspector, applier, prepareAllocation)
+		result, err = runRebuild(ctx, lock, errw, client, cfg, inspector, applier, agentSession.prepare)
 	} else {
-		result, err = reconcileManagedWithAllocation(ctx, lock, client, cfg, errw, prepareAllocation)
+		result, err = reconcileManagedWithAllocation(ctx, lock, client, cfg, errw, agentSession.prepare)
 		if err == nil {
 			err = printReconcileResult(name, result)
 		}
@@ -175,11 +167,41 @@ func runReconcile(ctx context.Context, out, errw io.Writer, spaceName, name stri
 	if err != nil {
 		return err
 	}
-	if !cfg.HasAgent() || (!result.ContainerCreated && !result.ContainerRecreated) {
+	return agentSession.finish(lock, result, errw)
+}
+
+// agentAllocation is the session step of a reconcile that creates or
+// replaces an agent container: prepare runs as the allocation callback,
+// after the plan's refusals and before teardown, and finish requests the
+// detached agent session once after a successful apply. A deliberately
+// stopped creation, an agentless box and an apply without allocation start
+// nothing.
+type agentAllocation struct {
+	ctx context.Context
+	cfg *agentbox.Config
+}
+
+func newAgentAllocation(ctx context.Context, cfg *agentbox.Config) *agentAllocation {
+	return &agentAllocation{ctx: ctx, cfg: cfg}
+}
+
+func (a *agentAllocation) prepare() error {
+	if !a.cfg.HasAgent() || agentbox.StoppedCreation(a.ctx) {
+		return nil
+	}
+	var err error
+	a.ctx, err = prepareSessionLaunch(a.ctx, a.cfg.Space, a.cfg.Name, true)
+	return err
+}
+
+// finish releases the caller's box lock so session tracking can take it,
+// then starts the agent without attaching. The caller keeps its space guard.
+func (a *agentAllocation) finish(lock *agentsession.BoxLock, result agentbox.ReconcileResult, errw io.Writer) error {
+	if !a.cfg.HasAgent() || agentbox.StoppedCreation(a.ctx) || (!result.ContainerCreated && !result.ContainerRecreated) {
 		return nil
 	}
 	lock.Release()
-	return startDetachedAgent(sessionCtx, cfg, errw, true, false, false)
+	return startDetachedAgent(a.ctx, a.cfg, errw, true, false, false)
 }
 
 // runRebuild forces a fresh build of the box's feature-composed runtime image
@@ -346,7 +368,9 @@ atomically, then reconciles against the actual VM state — the same flow as
   yoloctl box edit reviewer --space prod-untrusted
 
 The box must already have a declaration; ` + "`box edit`" + ` never
-creates one (a missing YAML is a clear error).`,
+creates one (a missing YAML is a clear error).
+
+When this command creates or replaces an agent container, it also requests the agent session without attaching. The agent can use the account, consume quota and run session triggers.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := resolveSpaceFlag(cmd, &spaceName); err != nil {
@@ -447,6 +471,12 @@ func runEdit(ctx context.Context, out io.Writer, spaceName, name string) error {
 		removeTemp = false
 		return fmt.Errorf("reacquire edit lock (edits kept at %s): %w", tmpPath, err)
 	}
+	// The reacquired space guard is the witness the session step after a
+	// replacement needs, as the command wrapper's is for box set; it ends
+	// with the guard.
+	held, unlock := true, release
+	release = func() { held = false; unlock() }
+	ctx = container.WithExpectedRuns(context.WithValue(ctx, spaceHeldKey{}, func() bool { return held }))
 	spaceUnchanged := spaceSnapshot.unchanged()
 	if !spaceUnchanged || !manifestSnapshot.unchanged() {
 		removeTemp = false
@@ -594,6 +624,8 @@ is saved. Values the manifest already holds are not rewritten, but the box is
 still reconciled. If applying saved settings fails, inspect the current box
 state and fix the reported cause before running
 yoloctl box reconcile BOX --space SPACE to retry those settings.
+
+When this command creates or replaces an agent container, it also requests the agent session without attaching. The agent can use the account, consume quota and run session triggers.
 
 ` + "`--agent-extra-args`" + ` replaces the persisted argv suffix used when
 yoloctl next starts the managed agent session; restart the box/session to affect
@@ -964,13 +996,20 @@ var (
 // reconcileAndPrint runs Reconcile against the live VM via
 // LiveInspector + LiveApplier and prints the result. Pulled out so
 // edit / set / future set-shape commands share the same finalize
-// step. The caller holds the box lock.
+// step, including the agent session after a created or replaced
+// container. The caller holds the space guard and the box lock; the
+// session step releases the box lock.
 func reconcileAndPrint(ctx context.Context, lock *agentsession.BoxLock, out io.Writer, client *container.Client, cfg *agentbox.Config, name string) error {
-	result, err := reconcileManaged(ctx, lock, client, cfg, out)
+	agentSession := newAgentAllocation(ctx, cfg)
+	result, err := reconcileManagedWithAllocation(ctx, lock, client, cfg, out, agentSession.prepare)
 	if err != nil {
 		return savedDeclarationError(ctx, cfg, err)
 	}
-	return printReconcileResult(name, result)
+	if err := printReconcileResult(name, result); err != nil {
+		return err
+	}
+	// A session failure leaves the applied container and saved declaration.
+	return agentSession.finish(lock, result, out)
 }
 
 // reconcileManaged preflights and reconciles a managed box whose box lock

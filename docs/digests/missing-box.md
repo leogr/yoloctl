@@ -38,7 +38,7 @@ visible. An edit whose target disappeared keeps the edited file.
 ## Sources
 
 1. <a id="source-1"></a> [Missing target classification](../../cmd/yoloctl/box_missing.go#L20-L149) — leaf evidence, inventory, log selectors and stream exit.
-2. <a id="source-2"></a> [Document routing](../../cmd/yoloctl/controller_documents.go#L113-L189) — cross-space source and edit's locked read.
+2. <a id="source-2"></a> [Document routing](../../cmd/yoloctl/controller_documents.go#L113-L198) — cross-space source and edit's locked read.
 3. <a id="source-3"></a> [Named command fixtures](../../cmd/yoloctl/box_missing_test.go#L71-L162).
 4. <a id="source-4"></a> [Locked stop and result](../../cmd/yoloctl/box_stop_result.go#L91-L174).
 5. <a id="source-5"></a> [Stop beside another operation](../../cmd/yoloctl/box_stop_beside.go#L93-L152).

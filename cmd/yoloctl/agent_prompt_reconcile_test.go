@@ -172,10 +172,19 @@ func TestSetDefaultPromptQualifiesReplacementBeforeTeardown(t *testing.T) {
 		Reference: "sha256:" + strings.Repeat("a", 64), Models: table,
 	}}
 	holder := true
-	cleanups := 0
+	cleanups, sessions := 0, 0
 	actual := agentbox.ActualState{Exists: true, Image: "local/codex:previous"}
 	restoreRuntime, restorePreflight := managedReconcileRuntime, preflightManagedReconcile
-	t.Cleanup(func() { managedReconcileRuntime, preflightManagedReconcile = restoreRuntime, restorePreflight })
+	restoreBinary, restoreSession := ensureVMBinaryFn, startSessionWithoutAttachFn
+	t.Cleanup(func() {
+		managedReconcileRuntime, preflightManagedReconcile = restoreRuntime, restorePreflight
+		ensureVMBinaryFn, startSessionWithoutAttachFn = restoreBinary, restoreSession
+	})
+	ensureVMBinaryFn = func(context.Context, *container.Client) error { return nil }
+	startSessionWithoutAttachFn = func(context.Context, *container.Client, string, string, io.Writer, bool, bool) error {
+		sessions++
+		return nil
+	}
 	preflightManagedReconcile = func(context.Context, *container.Client, *agentbox.Config) (func(bool) error, error) {
 		return nil, nil
 	}
@@ -199,14 +208,14 @@ func TestSetDefaultPromptQualifiesReplacementBeforeTeardown(t *testing.T) {
 	if err := set(); err == nil || !strings.Contains(err.Error(), "image requirements cannot be combined with the Codex default prompt") {
 		t.Fatalf("set did not report the renderer conflict: %v", err)
 	}
-	if got, err := os.ReadFile(file); err != nil || string(got) != string(prior) || !holder || cleanups != 0 || len(inner.calls) != 0 {
-		t.Fatalf("conflicting inputs changed the current allocation: file=%q err=%v holder=%t cleanups=%d calls=%v", got, err, holder, cleanups, inner.calls)
+	if got, err := os.ReadFile(file); err != nil || string(got) != string(prior) || !holder || cleanups != 0 || len(inner.calls) != 0 || sessions != 0 {
+		t.Fatalf("conflicting inputs changed the current allocation: file=%q err=%v holder=%t cleanups=%d calls=%v sessions=%d", got, err, holder, cleanups, inner.calls, sessions)
 	}
 	table.CodexInputs.SystemRequirements = string(prior)
 	if err := set(); err != nil {
 		t.Fatal(err)
 	}
-	if holder || cleanups != 1 || !slices.Equal(inner.calls, []string{"recreate"}) {
-		t.Fatalf("valid inputs did not replace exactly once: holder=%t cleanups=%d calls=%v", holder, cleanups, inner.calls)
+	if holder || cleanups != 1 || !slices.Equal(inner.calls, []string{"recreate"}) || sessions != 1 {
+		t.Fatalf("valid inputs did not replace and request the session exactly once: holder=%t cleanups=%d calls=%v sessions=%d", holder, cleanups, inner.calls, sessions)
 	}
 }
