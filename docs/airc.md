@@ -415,15 +415,16 @@ the failure stays out of chat. The **Activity** chip opens the operation's
 receipt. Space-wide failures can still reach every active channel.
 [Routing and failure conditions](digests/chat-activity-posts.md)
 
-The selected v0.4.0-rc.6 server upgrades the room database to schema 11 in
-one transaction. It adds upload IDs and receipts while preserving stored files,
-member history and existing SYSTEM IDs. The server requires clients that use
-upload IDs for new uploads. Before upgrading a managed room, take a consistent
-backup of its database and configuration with `yoloctl space export SPACE FILE --stop`.
-Earlier daemons refuse schema 11. Returning to one requires restoring the
+The selected v0.4.0-rc.9 server uses room database schema 12, which stores
+managed channel access in the room database. Schema 11 added upload IDs and
+receipts while preserving stored files, member history and existing SYSTEM IDs.
+New uploads require clients that use upload IDs. Before upgrading a managed
+room, take a consistent backup of its database and configuration with
+`yoloctl space export SPACE FILE --stop`.
+Earlier daemons refuse schema 12. Returning to one requires restoring the
 pre-upgrade backup, which discards changes made since the backup.
-[Schema migration](digests/airc.md#source-27) ·
-[AIRC upgrade notes](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/operations.md#L30-L65)
+[Schema migration](digests/airc.md#source-44) ·
+[AIRC schema 11 and upload notes](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/operations.md#L30-L65)
 
 ## Participating agents and remote transport
 
@@ -838,13 +839,12 @@ its static binaries, skill, Claude plugin and license. Nothing is compiled and
 no AIRC source is embedded in yoloctl. No Rust toolchain enters the host build
 or the image.
 
-The selected prerelease, v0.4.0-rc.6 (source `6382886d`), uses rustls-webpki 0.103.16
-and webpki-roots 1.0.10. Its TLS verifier rejects compromised emSign
-intermediate keys even when a configured CA permits the chain. Unrelated
-private CAs remain supported. See [CA and verifier evidence](digests/trust-stores.md).
+The [release manifest](../internal/aircrelease/manifest.json) selects
+v0.4.0-rc.9 and records its source revision and archive digests.
+See [CA and verifier evidence](digests/trust-stores.md) for the trust-store checks.
 
 The pin applies to future box image builds. For a room on an earlier schema,
-take the consistent pre-schema-11 backup described above before the daemon
+take the consistent pre-schema-12 backup described above before the daemon
 starts. Once the box data mounts are available, use the consented
 `yoloctl space upgrade SPACE` for legacy enrolled boxes, including the coordinator. Review the planned
 container replacements and the one-time move to a fresh client store before

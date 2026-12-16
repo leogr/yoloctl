@@ -46,6 +46,7 @@ AIRC_SCHEMAS = {
     'v0.4.0-rc.4': 10,
     'v0.4.0-rc.5': 10,
     'v0.4.0-rc.6': 11,
+    'v0.4.0-rc.9': 12,
 }
 AIRC_DB = 'airc.sqlite3'
 LEGACY_MEMBER = '/run/yoloctl/chat/member'

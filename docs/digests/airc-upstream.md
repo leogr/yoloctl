@@ -176,12 +176,12 @@ return. The room still applies its current ACL. [29](#source-29) [30](#source-30
 
 25. <a id="source-25"></a> [AIRC app-server adapter](https://github.com/leogr/airc/blob/84ea507836e82ea0581180e794d289523788c373/src/bin/airc-codex/app_server.rs#L1) — endpoint/peer binding, newest-active-ID pagination (`route`), typed receipts and bounded reclassification.
 26. <a id="source-26"></a> [AIRC submission journal](https://github.com/leogr/airc/blob/8a6cfa5aff1daa7b9d63ce786b32bce8af17db32/src/bin/airc-codex/app_server/journal.rs#L1) — strict version-1 records, stable owner lock, descriptor-relative no-follow I/O and durable acceptance/replay protection.
-27. <a id="source-27"></a> [Pinned catch-up protocol](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/protocol.md#L477-L521) — capabilities, counts, exact boundary and fetched-row tag.
-28. <a id="source-28"></a> [Pinned named-client guide](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/skills/airc/SKILL.md#L271-L282) — quiet fetched history, report lookup and channel-scoped show.
+27. <a id="source-27"></a> [AIRC rc.6 catch-up protocol](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/protocol.md#L477-L521) — capabilities, counts, exact boundary and fetched-row tag.
+28. <a id="source-28"></a> [AIRC rc.6 named-client guide](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/skills/airc/SKILL.md#L271-L282) — quiet fetched history, report lookup and channel-scoped show.
 
-29. <a id="source-29"></a> [Pinned named startup](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/agent_session/mod.rs#L1306-L1342) — state load, config identity, startup JOINs and history recovery.
-30. <a id="source-30"></a> [Pinned followed-name selection](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/agent_session/channels.rs#L430-L438) — skips quarantined names.
-31. <a id="source-31"></a> [Pinned named client state](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/agent_session/state.rs#L38-L44) — saved-state versions.
+29. <a id="source-29"></a> [AIRC rc.6 named startup](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/agent_session/mod.rs#L1306-L1342) — state load, config identity, startup JOINs and history recovery.
+30. <a id="source-30"></a> [AIRC rc.6 followed-name selection](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/agent_session/channels.rs#L430-L438) — skips quarantined names.
+31. <a id="source-31"></a> [AIRC rc.6 named client state](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/agent_session/state.rs#L38-L44) — saved-state versions.
 32. <a id="source-32"></a> [AIRC wait results](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/CHANGELOG.md#L64-L66).
 33. <a id="source-33"></a> [AIRC upload IDs](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/digests/artifact-uploads.md#L5-L40) — upload admission, legacy refusal, and resolve.
 34. <a id="source-34"></a> [AIRC read correlation and recovery](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/CHANGELOG.md#L60-L63) — replacement and gap reporting within the recovery deadline.

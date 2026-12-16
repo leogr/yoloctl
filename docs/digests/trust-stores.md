@@ -57,7 +57,7 @@ refreshed base. CLI guidance names that sequence.
 processes, including Cargo installed by a dev container Feature.
 [30](#source-30) [31](#source-31) [32](#source-32)
 
-[FACT] The AIRC source pin selects rustls-webpki 0.103.16 and webpki-roots
+[FACT] AIRC v0.4.0-rc.6 selects rustls-webpki 0.103.16 and webpki-roots
 1.0.10. Its verifier rejects compromised emSign intermediate keys even under
 supplied G3/AAA anchors; unrelated custom trust remains supported. Upstream
 regressions use a fixed verification time and require `CertDistrusted`, not
@@ -92,10 +92,10 @@ boxes change only through an explicit rebuild/recreate.
 22. <a id="source-22"></a> [Refresh notice](../../cmd/yoloctl/image.go#L126).
 23. <a id="source-23"></a> [Recreate help](../../cmd/yoloctl/agentbox.go#L3040-L3070).
 24. <a id="source-24"></a> [Ubuntu source package](https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/ca-certificates/20260816ubuntu0.24.04.1/ca-certificates_20260816ubuntu0.24.04.1.tar.xz) — `update-ca-certificates` and maintainer scripts (sha256 f592cceb…).
-25. <a id="source-25"></a> [Pinned AIRC verifier](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/Cargo.lock#L1407-L1410) — rustls-webpki version/checksum.
-26. <a id="source-26"></a> [Pinned AIRC roots](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/Cargo.lock#L2077-L2080) — webpki-roots version/checksum.
-27. <a id="source-27"></a> [Pinned distrust controls](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/tests/tls_verifier.rs#L11-L135) — fixed time, supplied anchors, unrelated trust and root removal.
-28. <a id="source-28"></a> [AIRC installer](../../internal/features/airc.go#L72-L119) — selected manifest and verified archive.
+25. <a id="source-25"></a> [AIRC rc.6 verifier](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/Cargo.lock#L1407-L1410) — rustls-webpki version/checksum.
+26. <a id="source-26"></a> [AIRC rc.6 roots](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/Cargo.lock#L2077-L2080) — webpki-roots version/checksum.
+27. <a id="source-27"></a> [AIRC rc.6 distrust controls](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/tests/tls_verifier.rs#L11-L135) — fixed time, supplied anchors, unrelated trust and root removal.
+28. <a id="source-28"></a> [AIRC installer](../../internal/features/airc.go#L138-L188) — selected manifest and verified archive.
 29. <a id="source-29"></a> [Composed identity](../../internal/agentboximage/composed.go#L48-L86) — feature Dockerfile hashing and create/recreate selection.
 30. <a id="source-30"></a> [OpenShell CA environment patch](../../third_party/openshell/patches/0008-cargo-ca-bundle.patch#L5-L50) — `CARGO_HTTP_CAINFO` in `TLS_ENVIRONMENT_VARIABLES` and `tls_env_vars`, and the child environment regression.
 31. <a id="source-31"></a> [OpenShell process environment](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-sandbox/src/process.rs#L289-L334) — `compose_canonical_process_environment`: `tls_env_vars_for_mode` at L320 (override or fill-missing).

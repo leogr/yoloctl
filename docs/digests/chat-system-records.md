@@ -1,7 +1,7 @@
 # Chat SYSTEM records
 
 Verification: `dd108cb94f3e1b02c179cc1cde1d66cddd6395ab` and accompanying changes. Launcher re-read at `4e694ee3` and accompanying changes. Preserving `system_local` during refresh checked at `d8e881d3ea922bd54b940db5654ea34319823582` and accompanying changes. Updated source anchors checked at `eb2f9469` and accompanying changes.
-Channel routing and the local sender checked at `ed763248` and accompanying changes against AIRC `656bab58`. The Activity callback integration was checked at `06bf98fe` and accompanying changes. The current pin was checked at yoloctl `821761474` and accompanying changes against AIRC `6382886d29d110fcdb96e27811d96ce5a5854c2c`.
+Channel routing and the local sender checked at `ed763248` and accompanying changes against AIRC `656bab58`. The Activity callback integration was checked at `06bf98fe` and accompanying changes. AIRC rc.6 was checked at yoloctl `821761474` and accompanying changes against AIRC `6382886d29d110fcdb96e27811d96ce5a5854c2c`.
 Activity selector and feature warnings checked on rc.6 stack tree `fe7f05e7ab32294b66d073f86b2c4d99146f34a4` and accompanying changes against AIRC `6382886d29d110fcdb96e27811d96ce5a5854c2c`.
 
 [FACT] The human stream reads AIRC's typed SYSTEM records only when the
@@ -82,8 +82,8 @@ account records, local posts, live routing, and cold pages. [9](#source-9)
 `yoloctl` through the private control socket and accepts exactly one selector.
 `to.all` selects all active channels. The rc.5 and rc.6 daemons resolve the
 general `to.accounts` selector from configured membership, including offline
-accounts. A success names committed channel records. The pinned daemon returns
-their shared ID and the callback accepts distinct IDs from older daemons. A
+accounts. A success names committed channel records. AIRC rc.6 returns their
+shared ID and the callback accepts distinct IDs from older daemons. A
 coded refusal or uncertain acknowledgment ends the attempt without resend.
 [13](#source-13) [14](#source-14) [15](#source-15) [20](#source-20)
 
@@ -113,7 +113,7 @@ publication. A confirmed `NO_JOINED_CHANNELS` for that selector is a quiet skip.
 7. <a id="source-7"></a> [Trust check](../../cmd/yoloctl/chat_activity.go#L12-L91) — `chatActivity`, `chatActivityMethod`, `chatSystemSeverity`; chat_view.go `chatViewMessage` L1363–L1367; `ActivitySource`/`ActivityKind` in system.go L32–L37; tests in chat_activity_test.go L35 and L76.
 8. <a id="source-8"></a> [Export filter](../../cmd/yoloctl/chat_export.go#L308-L311) — `chatExportMessages`, used by `writeChatExport` and `writeChatExportZIP` in chat_export_zip.go. `TestChatExportLeavesSystemRecordsOut` in chat_activity_test.go L171 and `TestChatExportZIPVerifiesChannelAndFetchesOnlySelectedFiles` in chat_export_zip_test.go.
 9. <a id="source-9"></a> [Real AIRC fixtures](../../internal/chatstream/airc_system_integration_test.go#L82-L530) — `TestRealAIRCSystemRecordsLiveAndOnAColdPage`, `TestRealAIRCLocalSystemRecordsCarryTheirOrigin`, `TestRealAIRCRoutedSystemFollowsConfirmedMembership`.
-10. <a id="source-10"></a> [AIRC features](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/lib.rs#L17-L56) — `FEATURES` at the pinned source (internal/aircrelease/manifest.json); v0.3.0 has no `system-local` (`79e72428`), and `TestChatStreamOptsInToSystemRecordsByTheClientProbe` covers each probe.
+10. <a id="source-10"></a> [AIRC rc.6 features](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/lib.rs#L17-L56) — `FEATURES`; v0.3.0 has no `system-local` (`79e72428`), and `TestChatStreamOptsInToSystemRecordsByTheClientProbe` covers each probe.
 11. <a id="source-11"></a> [Capability query](../../internal/vmservice/chat.go#L118-L157) — `ChatClientSystemMessages`; an older init's refusals in service.go `unitRequestError` L227–L247; the init's answer in vmguest/units_linux.go L495–L505; `TestChatClientSystemMessagesAsksOnlyTheImagesInit` in chat_client_capability_test.go; on Lima `RunChatClient` runs vmwire `GuestBinary` (chat.go L177), the file the controller service runs (internal/controller/service.go L12).
 12. <a id="source-12"></a> [Catalog refresh](../../internal/chatstream/channel_catalog.go#L135-L139) — restores live connection capabilities before replacing the catalog and wire header.
 13. <a id="source-13"></a> [SYSTEM wire exchange](../../internal/chatpublish/publish.go#L21-L167) — `SystemPost`, `SystemPublish` and reply classification.
