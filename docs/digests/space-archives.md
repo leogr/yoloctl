@@ -99,8 +99,10 @@ move-aside steps; without team text the box is created without the
 projection. [25](#source-25) [26](#source-26)
 
 [FACT] Chat retains desired membership and private server data. The separate
-server-data archive contains private directories and regular files. An
-independent import gives the room and members fresh identities and credentials.
+server-data archive contains private directories and regular files. A moved
+room exports its active server data. The retired box's recovery files stay
+on the source disk. An independent import gives the room and members fresh
+identities and credentials.
 It clears the `airc` store when the archived room ledger and private mounted
 member projection prove that the source used it for managed chat. It replaces
 the generated `chat-member` files and preserves other files under the box

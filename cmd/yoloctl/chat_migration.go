@@ -65,8 +65,13 @@ func migrateChatRoom(ctx context.Context, space string, store managedchat.Store,
 	if err != nil {
 		return false, err
 	}
-	if record == nil && (room.Backend.IsService() || !room.Prepared || !room.RuntimeEnabled) {
-		return false, nil
+	if record == nil {
+		if !room.Prepared || !room.RuntimeEnabled {
+			return false, nil
+		}
+		if room.Backend.IsService() {
+			return false, retireCompletedChatBoxData(ctx, space, store, room)
+		}
 	}
 	client := container.New(space)
 	// Stage 1 supplies the Lima runtime without activating legacy migration there.
@@ -209,14 +214,17 @@ func migrateChatRoom(ctx context.Context, space string, store managedchat.Store,
 	}
 	// The exact stopped container, if present, was verified above and has no
 	// active declaration. Ordinary service start still rejects any box row.
-	if err := ensureManagedChatService(withBackedUpChatAccess(ctx, room), space, store, room, nil); err != nil {
+	if err := ensureMigratedChatService(withBackedUpChatAccess(ctx, room), space, store, room, nil); err != nil {
 		return false, fmt.Errorf("verify the new chat service; %w: %w", agentbox.ErrMigrationPending, err)
 	}
-	if err := verifyMigratedChat(ctx, space, store, room, notice); err != nil {
+	if err := verifyMigratedChatFn(ctx, space, store, room, notice); err != nil {
 		return false, fmt.Errorf("verify authenticated chat readiness; %w: %w", agentbox.ErrMigrationPending, err)
 	}
 	if err := removeMigratedChatBox(ctx, client, room, record); err != nil {
 		return false, describeChatBoxRemovalFailure(room.Server.Name, err)
+	}
+	if err := retireMigratedChatBoxData(store, room); err != nil {
+		return false, fmt.Errorf("retire the old server's box data; %w: %w", agentbox.ErrMigrationPending, err)
 	}
 	if err := finishChatMigration(store, room); err != nil {
 		return false, err
@@ -224,12 +232,13 @@ func migrateChatRoom(ctx context.Context, space string, store managedchat.Store,
 	return true, nil
 }
 
-// observeMigrationBox, admitChatBoxRemoval and prepareChatBoxRemoval are
-// replaced in tests.
+// The VM service and container operations are replaceable in migration tests.
 var (
-	observeMigrationBox   = migrationBox
-	admitChatBoxRemoval   = admitMigratedChatBoxRemoval
-	prepareChatBoxRemoval = prepareLiveChatBoxRemoval
+	observeMigrationBox       = migrationBox
+	admitChatBoxRemoval       = admitMigratedChatBoxRemoval
+	prepareChatBoxRemoval     = prepareLiveChatBoxRemoval
+	ensureMigratedChatService = ensureManagedChatService
+	verifyMigratedChatFn      = verifyMigratedChat
 )
 
 // chatBoxRemovalCheck is the part of a prepared removal the admission uses.

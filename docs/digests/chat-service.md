@@ -54,7 +54,11 @@ its declaration, database and artifacts on the native disk. The old box
 declaration is withdrawn before staging the service backend. The controller
 checks the service's launch, applied generation and authenticated IRC readiness
 before retiring the old container. The original room, channels, credentials
-and data remain in place. A later upgrade uses the durable migration record
+and server data remain in place. The retired box's native folders move next
+to its withdrawn declaration in the room's private recovery directory.
+Upgrade also retires folders left by a completed move when the saved
+declaration proves ownership and the old container is absent. A later
+upgrade uses the durable migration record
 before interpreting a provisional backend and reuses a byte-matching cold
 backup. A definite pre-launch failure can restore the old route. Recovery keeps
 its record until that route and the prior writer state are verified. After
@@ -85,5 +89,5 @@ box. [Lima service provisioning and runtime](lima-chat-service.md)
 
 9. <a id="source-9"></a> [Import backend](../../internal/controller/chat.go#L61) — `ImportedChatRoom` is shared by the host seed and native restorer.
 10. <a id="source-10"></a> [Upgrade cutover](../../cmd/yoloctl/chat_migration.go#L53) — `migrateChatRoom`, `verifyMigratedChat`.
-11. <a id="source-11"></a> [Migration record and backup](../../cmd/yoloctl/chat_migration_state.go#L40) — `readChatMigration`, `backupMigrationChat`.
+11. <a id="source-11"></a> [Migration record and backup](../../cmd/yoloctl/chat_migration_state.go#L43) — `readChatMigration`, `backupMigrationChat`, `retireMigratedChatBoxData` and `retireCompletedChatBoxData`.
 12. <a id="source-12"></a> [Export capability](../../internal/vmservice/chat.go#L122-L157) — `RequireChatExportDownload` and `chatClientSupports`.

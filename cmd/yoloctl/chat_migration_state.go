@@ -7,12 +7,15 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/atomicfile"
+	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/safepath"
@@ -23,6 +26,7 @@ import (
 const (
 	chatMigrationBackupFile = "pre-service-backup.tar"
 	chatMigrationBoxFile    = "pre-service-box.yaml"
+	chatMigrationBoxData    = "pre-service-box-data"
 )
 
 type chatMigrationRecord struct {
@@ -99,6 +103,99 @@ func finishChatMigration(store managedchat.Store, room *managedchat.Room) error 
 		return err
 	}
 	return atomicfile.SyncDir(filepath.Dir(path))
+}
+
+// retireMigratedChatBoxData runs after the exact old container is gone.
+// Keep its data beside the withdrawn declaration on the verified disk. A
+// completed rename is safe to retry before clearing the migration record.
+func retireMigratedChatBoxData(store managedchat.Store, room *managedchat.Room) error {
+	source, err := layout.BoxDataRelative(room.Server.Name)
+	if err != nil {
+		return err
+	}
+	base, err := layout.ChatRoomRelative(room.ID)
+	if err != nil {
+		return err
+	}
+	saved := filepath.Join(base, chatMigrationBoxData)
+	disk, err := os.OpenRoot(store.Disk)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = disk.Close() }()
+	owner, group := os.Geteuid(), os.Getegid()
+	err = safepath.VerifyPrivateDirectory(store.Disk, source, owner, group)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		err := safepath.VerifyPrivateDirectory(store.Disk, saved, owner, group)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	case err != nil:
+		return err
+	default:
+		if err := safepath.VerifyPrivateDirectory(store.Disk, layout.BoxDataRoot, owner, group); err != nil {
+			return err
+		}
+		if _, err := disk.Lstat(saved); err == nil {
+			return fmt.Errorf("both %s and %s exist; preserve the contents of both directories and clear the recovery destination before retrying", source, saved)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if err := disk.Rename(source, saved); err != nil {
+			return err
+		}
+	}
+	return errors.Join(atomicfile.SyncDir(filepath.Join(store.Disk, layout.BoxDataRoot)),
+		atomicfile.SyncDir(filepath.Join(store.Disk, base)))
+}
+
+// An earlier build may have finished the room move and left the old box root.
+// A fresh service room has no withdrawn declaration to establish ownership.
+func retireCompletedChatBoxData(ctx context.Context, space string, store managedchat.Store, room *managedchat.Room) error {
+	source, err := layout.BoxDataRelative(room.Server.Name)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Lstat(filepath.Join(store.Disk, source)); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	base, err := layout.ChatRoomRelative(room.ID)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Lstat(filepath.Join(store.Disk, base, chatMigrationBoxFile)); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if err := store.Verify(room); err != nil {
+		return err
+	}
+	unlock, err := agentbox.LockConfig(space, room.Server.Name)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := checkMigrationDeclaration(space, store, room, base, true); err != nil {
+		return err
+	}
+	old, err := observeMigrationBox(ctx, container.New(space), room)
+	if err != nil {
+		return err
+	}
+	if old != nil {
+		return fmt.Errorf("retired chat server box %s still exists; remove it from space %s before running space upgrade again", room.Server.Name, space)
+	}
+	if err := controller.BeginScopedEffects(ctx, chatIntent("", room.Server.Name)); err != nil {
+		return err
+	}
+	return retireMigratedChatBoxData(store, room)
 }
 
 func backupMigrationChat(ctx context.Context, store managedchat.Store, room *managedchat.Room) error {
