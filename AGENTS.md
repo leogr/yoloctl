@@ -383,6 +383,8 @@ maintained packages:
 The root package binds the separate OpenShell helper's production source inputs;
 include it when scoping checks so its source/dependency regressions still run.
 
+Before a candidate build is handed over, check its identity links (the OpenShell helper and the VM start program); change VM init only when the guest needs it.
+
 Linux-only syscalls, constants and paths live in files with a `_linux.go`
 suffix or a `//go:build linux` constraint; the darwin cross-vet in
 `make check` enforces it. Test fixtures stay portable: Unix socket paths short
