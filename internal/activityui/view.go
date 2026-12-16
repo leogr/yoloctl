@@ -403,7 +403,11 @@ func (m Model) stepsAt(o Operation, width int) []string {
 		by = "asked by box " + o.Principal.Box + " (operator)"
 	}
 	if trigger := o.Trigger; trigger != nil {
-		add(o.Started, 0, fmt.Sprintf("saved action %s matched %s on box %s", trigger.Entry, trigger.Event, o.Target))
+		label := "saved action"
+		if trigger.Automatic {
+			label = "action"
+		}
+		add(o.Started, 0, fmt.Sprintf("%s %s matched %s on box %s", label, trigger.Entry, trigger.Event, o.Target))
 		if trigger.Origin != "" {
 			add(time.Time{}, 0, "originating operation "+trigger.Origin)
 		}
@@ -411,21 +415,23 @@ func (m Model) stepsAt(o Operation, width int) []string {
 			add(time.Time{}, 0, "child operation "+id)
 		}
 		outcome := trigger.Outcome
-		switch {
-		case outcome.Refusal == controller.TriggerRecreateConfirmation:
-			add(time.Time{}, t.Warn, "Recreate requires confirmation. Run it interactively or add --force to the saved command if it should run unattended.")
-		case outcome.Refusal.Known():
-			add(time.Time{}, t.Warn, outcome.Refusal.Error()+". Inspect the source box and its saved entry.")
-		case outcome.Failure == "bind":
-			add(time.Time{}, t.Warn, "Could not read the fields needed by this action. Check the saved entry in the source box declaration.")
-		case outcome.Failure == "invoke":
-			add(time.Time{}, t.Warn, "Could not invoke the saved action. Inspect its source box and entry.")
-		case outcome.Recipe == "" && o.State == "complete" && o.Status != 0:
-			inspection := "Inspect the source box’s saved entry."
-			if len(trigger.ChildIDs) > 0 {
-				inspection = "Inspect the child operations above and the source box’s saved entry."
+		if !trigger.Automatic {
+			switch {
+			case outcome.Refusal == controller.TriggerRecreateConfirmation:
+				add(time.Time{}, t.Warn, "Recreate requires confirmation. Run it interactively or add --force to the saved command if it should run unattended.")
+			case outcome.Refusal.Known():
+				add(time.Time{}, t.Warn, outcome.Refusal.Error()+". Inspect the source box and its saved entry.")
+			case outcome.Failure == "bind":
+				add(time.Time{}, t.Warn, "Could not read the fields needed by this action. Check the saved entry in the source box declaration.")
+			case outcome.Failure == "invoke":
+				add(time.Time{}, t.Warn, "Could not invoke the saved action. Inspect its source box and entry.")
+			case outcome.Recipe == "" && o.State == "complete" && o.Status != 0:
+				inspection := "Inspect the source box’s saved entry."
+				if len(trigger.ChildIDs) > 0 {
+					inspection = "Inspect the child operations above and the source box’s saved entry."
+				}
+				add(time.Time{}, t.Warn, inspection)
 			}
-			add(time.Time{}, t.Warn, inspection)
 		}
 		if outcome.Recipe != "" {
 			text := "recipe outcome " + outcome.Recipe

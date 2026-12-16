@@ -119,6 +119,21 @@ says so (outcome=unconfirmed) and never runs it again.`,
 			if err != nil {
 				return err
 			}
+			armListener := it.Source == recipe.SourceBuiltin && it.Name == armListenerRecipe
+			if trigger := currentTriggerClient(ctx); trigger != nil && trigger.startup.Listener != nil {
+				runtime.Listener = trigger.startup.Listener
+				if !armListener || resolved["client"] != defaultChatClient {
+					return printRecipeResult(cmd, it, recipe.ChangedArmListener(), r.Outputs, asJSON)
+				}
+				if err := runtime.Listener.check(runtime.BoxID, runtime.State, runtime.Holder, runtime.Launch); err != nil {
+					result := recipe.UnconfirmedArmListener()
+					if errors.Is(err, recipe.ErrListenerTargetChanged) {
+						result = recipe.ChangedArmListener()
+					}
+					return printRecipeResult(cmd, it, result, r.Outputs, asJSON)
+				}
+				runtime.ChatWake = runtime.Listener.Enrollment.Wake
+			}
 			applyRecipeWakeDefault(it, fields["agent"], runtime.ChatWake, given, resolved)
 			switch runtime.State {
 			case boxstate.RuntimeRunning:
@@ -158,7 +173,8 @@ says so (outcome=unconfirmed) and never runs it again.`,
 				}
 			}()
 			newSession := it.Source == recipe.SourceBuiltin && it.Name == "new-session"
-			if recipe.NeedsScreen(r, fields["agent"]) {
+			needsScreen := recipe.NeedsScreen(r, fields["agent"])
+			if needsScreen || armListener {
 				builtin := ""
 				if it.Source == recipe.SourceBuiltin {
 					builtin = it.Name
@@ -168,6 +184,8 @@ says so (outcome=unconfirmed) and never runs it again.`,
 				if res, ok := recipeSessionPrecheck(target, box, fields["agent"], runtime, builtin); !ok {
 					return printRecipeResult(cmd, it, res, r.Outputs, asJSON)
 				}
+			}
+			if needsScreen {
 				t, err := startBoxUseTerminal(ctx, target, box, runtime.Launch, failSafe)
 				if err != nil {
 					res := recipeAttachResult(ctx, err)
@@ -189,10 +207,18 @@ says so (outcome=unconfirmed) and never runs it again.`,
 			}, Conversation: func(ctx context.Context) (recipe.ConversationEvidence, error) {
 				return readRecipeConversation(ctx, target, box, runtime)
 			}, NewSession: func(ctx context.Context, foreground string) (recipe.NewSessionEvidence, error) {
+				if armListener {
+					return readRecipeListener(ctx, target, box, runtime, foreground, resolved["client"])
+				}
 				return readRecipeNewSession(ctx, target, box, runtime, foreground)
 			}}
 			if term != nil {
 				boxContext.Terminal = term
+			}
+			if runtime.Listener != nil {
+				boxContext.CheckListenerTarget = func(ctx context.Context) error {
+					return recheckRecipeListenerHolder(ctx, target, box, runtime, true)
+				}
 			}
 			if newSession {
 				boxContext.RestartNewSession = func(ctx context.Context, proof recipe.NewSessionRestartProof) (recipe.Terminal, error) {
@@ -239,6 +265,14 @@ says so (outcome=unconfirmed) and never runs it again.`,
 // declaration identity before any terminal input, including a status-panel
 // read. A confirmed stopped session gets ordinary attach as its remedy.
 func recipeSessionPrecheck(target controllerTarget, box, agent string, rt recipeRuntime, builtin string) (recipe.Result, bool) {
+	if builtin == "arm-chat-listener" && rt.StartRefusal == "" {
+		switch {
+		case agentprofile.BuiltinRecipeAdapter(agent) == agentprofile.RecipeUnsupported,
+			(rt.Launch.Holder != "" || rt.Session == boxstate.SessionRunning || rt.RunningPiHolder) &&
+				(rt.BoxID == "" || rt.Launch.Holder == ""):
+			return recipe.UnsupportedArmListener(), false
+		}
+	}
 	if rt.BoxID == "" {
 		switch {
 		case builtin == "new-session" && (rt.Launch.Holder != "" || rt.RunningPiHolder):
@@ -324,9 +358,11 @@ type recipeRuntime struct {
 	ChatWake     string
 	// Session is the session state the inventory read; Launch is the
 	// running launch it proves (zero when it proves none).
-	Session boxstate.SessionState
-	Launch  recipeLaunch
-	BoxID   string
+	Session  boxstate.SessionState
+	Holder   string // observed marker, including when its launch record cannot be verified
+	Launch   recipeLaunch
+	BoxID    string
+	Listener *triggerListenerTarget
 	// RunningPiHolder records the running holder independently of the declaration ID.
 	RunningPiHolder bool
 }
@@ -386,7 +422,7 @@ func recipeBoxFields(ctx context.Context, target controllerTarget, box string) (
 		}
 	}
 	rt := recipeRuntime{State: v.State.Runtime, Detail: strings.Join(details, "; "), Session: v.State.Session.State,
-		Launch: recipeBoxLaunch(v), BoxID: v.Config.ID, RunningPiHolder: runningPiHolder(v.State, v.Config),
+		Holder: v.State.Session.Holder, Launch: recipeBoxLaunch(v), BoxID: v.Config.ID, RunningPiHolder: runningPiHolder(v.State, v.Config),
 		Privileged: v.Config.Privileged, StartRefusal: boxstate.ProgramSetDamageMessage(v.State.Reasons),
 		ChatWake: chatWakeForRole(v.Config.Role)}
 	if rt.StartRefusal == "" {
@@ -404,7 +440,7 @@ func recipeBoxFields(ctx context.Context, target controllerTarget, box string) (
 
 func applyRecipeWakeDefault(item recipe.Item, agent, wake string, given, resolved map[string]string) {
 	if _, explicit := given["wake"]; !explicit && item.Source == recipe.SourceBuiltin && item.Name == "arm-chat-listener" &&
-		resolved["client"] == defaultChatClient && agentprofile.BuiltinRecipeAdapter(agent) == agentprofile.RecipeNativeWait {
+		resolved["client"] == defaultChatClient && agentprofile.BuiltinRecipeAdapter(agent) != agentprofile.RecipeUnsupported {
 		resolved["wake"] = wake
 	}
 }

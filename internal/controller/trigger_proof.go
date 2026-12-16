@@ -27,6 +27,15 @@ type TriggerProof struct {
 	Holder      string
 	LaunchToken string
 	State       string
+	Listener    *TriggerListenerProof
+}
+
+// TriggerListenerProof qualifies the saved action or controller-created default
+// with the enrollment and generation of this holder.
+type TriggerListenerProof struct {
+	ListenerEnrollment
+	Generation uint64
+	Default    bool
 }
 
 type triggerProofKey struct{}

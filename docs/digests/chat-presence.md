@@ -121,4 +121,4 @@ when it invokes an entry that uses them. [25](#source-25)
 22. <a id="source-22"></a> [Channel events](../../internal/chatstream/channel_events.go#L163-L279) — connection-wide routing to joined rosters. `membershipEvent` resets the applicable roster, and `gap` in channels_client.go clears the view.
 23. <a id="source-23"></a> [Participant card](../../internal/chatui/overlay.go#L911-L983) — `cardRows` uses current roster evidence for the box listener field.
 24. <a id="source-24"></a> [Listener loopback](../../internal/chatstream/airc_channels_integration_test.go#L305) — `TestRealAIRCListenerSnapshotAndWaiterExpiry`, with synthetic roster and UI controls in listener_test.go and presence_panel_test.go. Verified at `8041c3aa` and accompanying changes against AIRC `0363687`.
-25. <a id="source-25"></a> [Trigger observation and enrollment](../../cmd/yoloctl/trigger_dispatch_linux.go#L126-L155).
+25. <a id="source-25"></a> [Trigger observation and enrollment](../../cmd/yoloctl/trigger_dispatch_linux.go#L175-L200).

@@ -114,6 +114,14 @@ or resume report from a reporter that emits this hook and can bind the hook sour
 matching recreated entries run before matching started entries.
 [53](#source-53)
 
+[FACT] Starting a supported managed agent session in an enrolled box
+tries to arm its `space` listener. The controller selects one starter
+for matching events in the operation and run. The built-in
+`arm-chat-listener` can also run directly. It keeps the current
+conversation and reports success after verifying live registration.
+`new-session` owns arming for its replacement holder.
+[53](#source-53)
+
 [FACT] VM backend completion lists adapters linked into the host build without
 probing a VM. Prepared-image arguments complete host directories. These
 callbacks cover both space creation and import. [1](#source-1)

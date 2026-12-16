@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"sync"
 
+	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/recipe"
 	"github.com/spf13/cobra"
@@ -24,12 +25,39 @@ type triggerClient struct {
 }
 
 type triggerClientInput struct {
-	Hello  controller.Hello
-	DiskID string
-	Source string
-	Entry  string
-	Argv   []string
-	Recipe *recipe.Snapshot
+	Hello    controller.Hello
+	DiskID   string
+	Source   string
+	Entry    string
+	Argv     []string
+	Recipe   *recipe.Snapshot
+	Listener *triggerListenerTarget `json:",omitempty"`
+}
+
+// triggerListenerTarget is supplied only by the controller's private trigger
+// startup document. It binds the recipe before its first terminal observation.
+type triggerListenerTarget struct {
+	Enrollment controller.ListenerEnrollment
+	BoxID      string
+	Holder     string
+	Generation uint64
+}
+
+// A marker can prove a different holder even when the launch record no
+// longer agrees with it. An empty marker or launch alone proves no change.
+func (t triggerListenerTarget) check(boxID string, state boxstate.RuntimeState, holder string, launch recipeLaunch) error {
+	switch {
+	case boxID != "" && t.BoxID != boxID,
+		state == boxstate.RuntimeStopped || state == boxstate.RuntimeMissing,
+		holder != "" && t.Holder != "" && t.Holder != holder:
+		return recipe.ErrListenerTargetChanged
+	case boxID == "" || state != boxstate.RuntimeRunning || t.Holder == "" || launch.Holder == "":
+		return controller.TriggerSessionUnverified
+	case t.Holder != launch.Holder || t.Generation != launch.Generation:
+		return recipe.ErrListenerTargetChanged
+	default:
+		return nil
+	}
 }
 
 // triggerClientResult is a private completion; command streams never supply

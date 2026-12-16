@@ -396,10 +396,20 @@ func VerifyChatRuntime(c *Config, details *container.Details) error {
 // ChatParticipantAccount describes the current native projection. Callers must
 // still verify it against the exact running container before using the client.
 func ChatParticipantAccount(c *Config) (string, error) {
-	if c.chat == nil || c.chat.Server {
+	_, member := ChatParticipantIdentity(c)
+	if member == "" {
 		return "", nil
 	}
-	return managedchat.AuthAccount(c.chat.MemberID)
+	return managedchat.AuthAccount(member)
+}
+
+// ChatParticipantIdentity reads the participant selected by this launch's
+// native projection. Server or absent projections have no participant.
+func ChatParticipantIdentity(c *Config) (roomID, memberID string) {
+	if c.chat == nil || c.chat.Server {
+		return "", ""
+	}
+	return c.chat.RoomID, c.chat.MemberID
 }
 
 // ChatClientPaths uses the projection already proved against the retained

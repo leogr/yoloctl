@@ -293,7 +293,7 @@ var listBoxNamesFn = agentbox.ListNames
 // launch allocates, dispatches and starts the holder for kind, then binds the
 // launch to the holder whose marker carries its token. The dispatching write
 // precedes StartHolderUnit.
-func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *agentbox.Config, kind string, start func(argv []string, token string, selection *session.ModelSelection, resumeID string) error) error {
+func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *agentbox.Config, kind string, start func(argv []string, token string, selection *session.ModelSelection, resumeID string) (*controller.ListenerStart, error)) error {
 	now := sessionNow()
 	rec := l.rec
 	// Only a closed previous launch proves its holder gone. Retiring an absent
@@ -401,7 +401,7 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 	if missing != "" && l.notice != nil {
 		cliInfo(logging.Session, "no saved conversation found for %s; starting a new conversation %s", missing, rec.Assigned.ID)
 	}
-	startErr := start(argv, token, selection, resumeID)
+	listenerStart, startErr := start(argv, token, selection, resumeID)
 	err = l.settle(ctx, c, generation, token, startErr)
 	var early *startupExitError
 	if piResume && errors.As(err, &early) {
@@ -431,7 +431,7 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 		if kind == agentsession.KindAssign {
 			mode = "new"
 		}
-		reportSessionStarted(ctx, c, cfg, token, rec.Launch.Holder, generation, mode, l.profile.PushFeature())
+		reportSessionStarted(ctx, c, cfg, token, rec.Launch.Holder, generation, mode, l.profile.PushFeature(), listenerStart)
 	}
 	return err
 }

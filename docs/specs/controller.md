@@ -213,9 +213,11 @@ read-only support query before toggles; unsupported media needs explicit host
 image recreation. [18](#source-18)
 
 [FACT] Saved lifecycle actions use the space controller's private client
-route and ordinary same-space operator operations. Each action depends on
-its saved entry and source declaration. Its own Activity record links the
-origin and child admissions, with no mutation reservation. [26](#source-26)
+route and ordinary same-space operator operations. Each saved action depends on
+its saved entry and source declaration. Automatic listener arming uses the same
+route with proof of the launch and enrollment and a fixed recipe. Each action's
+Activity record links the origin and child admissions, with no mutation
+reservation. [26](#source-26)
 
 ## Sources
 

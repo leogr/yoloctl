@@ -15,8 +15,12 @@ import (
 
 func codexResumeEligible(ctx context.Context, cfg *agentbox.Config, newSession bool, thread string) bool {
 	owner, _ := ctx.Value(newSessionListenerOwnerKey{}).(string)
-	return agentprofile.BuiltinAIRCResume(cfg.Agent) && !cfg.Privileged && !newSession && owner != cfg.Name &&
-		agentsession.ValidID(thread) && cfg.Env["YOLOCTL_CODEX_AIRC_AUTOSTART"].Literal != "0"
+	return codexTrackedResume(cfg, newSession, thread) && owner != cfg.Name &&
+		cfg.Env["YOLOCTL_CODEX_AIRC_AUTOSTART"].Literal != "0"
+}
+
+func codexTrackedResume(cfg *agentbox.Config, newSession bool, thread string) bool {
+	return agentprofile.BuiltinAIRCResume(cfg.Agent) && !cfg.Privileged && !newSession && agentsession.ValidID(thread)
 }
 
 func codexResumeWake(cfg *agentbox.Config) (string, bool) {

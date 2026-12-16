@@ -763,28 +763,28 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 		return models, installed.Version
 	}))
 	var piResumeSpace string
-	start := func(argv []string, token string, selection *session.ModelSelection, resumeID string) error {
+	start := func(argv []string, token string, selection *session.ModelSelection, resumeID string) (*controller.ListenerStart, error) {
 		if !managed {
 			cliInfo(logging.Session, "%s", plainShellInfo(name))
 		}
 		prepared, err := prepareRun()
 		if err != nil {
-			return err
+			return nil, err
 		}
 		mode, run, programs := prepared.mode, prepared.run, prepared.programs
 		listener, err := planCodexResumeListener(ctx, cfg, prepared.details, opts.NewSession, resumeID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		var mainRecord, mainRecordSHA string
 		if mode == startMain {
 			// The holder's exit-status fallback reads PID 1's record for
 			// exactly this run's generation, selected and verified here.
 			if mainRecord, mainRecordSHA, err = mainRecordFn(ctx, c, name); err != nil {
-				return fmt.Errorf("read the runtime generation of box %s: %w", name, err)
+				return nil, fmt.Errorf("read the runtime generation of box %s: %w", name, err)
 			}
 		}
-		if err := startSessionHolder(ctx, c, name, session.UnitSpec{
+		err = startSessionHolder(ctx, c, name, session.UnitSpec{
 			Agentbox:         name,
 			Argv:             sessionTerminalIdentity(ctx).Command(argv),
 			Term:             termName,
@@ -806,13 +806,13 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			MarkMain:         mode == startMarked,
 			MainRecord:       mainRecord,
 			MainRecordSHA256: mainRecordSHA,
-		}); err != nil {
-			return err
-		}
-		if piResumeSpace != "" && opts.piResumeAttachToken != nil {
+		})
+		if err == nil && piResumeSpace != "" && opts.piResumeAttachToken != nil {
 			*opts.piResumeAttachToken = token
 		}
-		return nil
+		// If setup's reply is lost, settlement can still prove this launch
+		// using its exact marker and report the same starter decision.
+		return sessionListenerStart(ctx, cfg, prepared.details, opts.NewSession, resumeID), err
 	}
 	if tracked != nil {
 		if err := tracked.observeCurrentLaunch(ctx, cfg); err != nil {
@@ -843,7 +843,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 		if err != nil {
 			return err
 		}
-		startErr := start(argv, token, selection, "")
+		listenerStart, startErr := start(argv, token, selection, "")
 		capture := controller.LifecycleCaptureFrom(ctx).Record != nil
 		var marker session.Marker
 		if startup := detachedStartupFrom(ctx); managed && startup != nil {
@@ -860,7 +860,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 				if cfg.HasAgent() {
 					mode = "manual"
 				}
-				reportSessionStarted(ctx, c, cfg, token, marker.Identity(), 0, mode, "")
+				reportSessionStarted(ctx, c, cfg, token, marker.Identity(), 0, mode, "", listenerStart)
 			}
 			if report := reportDetachedStartup(ctx); report != nil {
 				report.message = fmt.Sprintf("Box %s: conversation tracking is off (%s).", name, policyPhrase(policy.Describe()))

@@ -130,15 +130,20 @@ func (run *Run) look(ctx context.Context, s *Step, phase string) bool {
 	if !ok {
 		return false
 	}
-	f, err := ss.t.Look(ctx)
-	for err == nil && f.Holding {
-		f, err = ss.t.Wait(ctx, f.Revision, waitSlice)
-	}
+	f, err := ss.unheldFrame(ctx)
 	if err != nil {
 		run.sessionError(ctx, s, err)
 		return false
 	}
 	return run.observe(ctx, s, f, phase)
+}
+
+func (ss *session) unheldFrame(ctx context.Context) (Frame, error) {
+	f, err := ss.t.Look(ctx)
+	for err == nil && f.Holding {
+		f, err = ss.t.Wait(ctx, f.Revision, waitSlice)
+	}
+	return f, err
 }
 
 // lookWithin is a wait's first look: under wctx, the wait's budget, so a
@@ -149,10 +154,7 @@ func (run *Run) lookWithin(ctx, wctx context.Context, s *Step) (ok, observed boo
 	if !ok {
 		return false, false
 	}
-	f, err := ss.t.Look(wctx)
-	for err == nil && f.Holding {
-		f, err = ss.t.Wait(wctx, f.Revision, waitSlice)
-	}
+	f, err := ss.unheldFrame(wctx)
 	if err != nil {
 		if ctx.Err() == nil && wctx.Err() != nil {
 			return true, false // the budget ended first: unmet
@@ -211,8 +213,8 @@ func (run *Run) classify(s *Step, f Frame, phase string) bool {
 				return false
 			}
 			run.stopAt(s, g.Stop)
-			if run.builtin("arm-chat-listener") && g.If.PeerInput == "yes" {
-				run.result.Remedy = run.armClientInspection()
+			if run.armListener != nil && g.If.PeerInput == "yes" && (ss.draft != nil || ss.typing != nil) {
+				run.noteUnsent()
 			}
 			if phase == "wait" {
 				run.setStatusWaitRemedy(s, false)
@@ -460,6 +462,9 @@ func (run *Run) key(ctx context.Context, s *Step) {
 	if run.Source == SourceBuiltin && s.Key.Name == "escape" && run.term.panel() == "" {
 		sc, _ := run.term.screens.Get(s.Key.On[0])
 		if sc.CloseKey == "escape" {
+			if p := run.armListener; p != nil {
+				p.statusOpen = false
+			}
 			return // the panel disappeared before this close
 		}
 	}
@@ -471,6 +476,9 @@ func (run *Run) key(ctx context.Context, s *Step) {
 		ctx, cancel := ScreenWaitContext(ctx, run.ScreenWaitFailSafe)
 		defer cancel()
 		run.closePanel(ctx, s, "key", run.term.showing)
+		return
+	}
+	if run.Box.CheckListenerTarget != nil && (!run.refreshArmPanel(ctx, s, "key") || !run.expectOn(s, s.Key.On)) {
 		return
 	}
 	if s.Key.Name == "enter" {
@@ -495,9 +503,6 @@ func (run *Run) inputError(ctx context.Context, s *Step, what string, err error)
 		run.end(s, OutcomeDeliveryUnknown, what+" may have reached the box; nothing is sent again")
 		if run.Source == SourceBuiltin {
 			run.result.Remedy = "Inspect its effect in the current session before sending anything else."
-			if run.builtin("arm-chat-listener") {
-				run.result.Remedy = run.armClientInspection()
-			}
 		}
 	case what == "enter":
 		// The text stays queued when Enter was not sent.
@@ -661,6 +666,9 @@ func (run *Run) submit(ctx context.Context, s *Step) {
 	}
 	before := ss.frame
 	if err := ss.t.Key(ctx, "enter"); err != nil {
+		if run.armListener != nil && command != "/status" && errors.Is(err, ErrInputUnknown) {
+			delete(run.vars, "observed")
+		}
 		run.inputError(ctx, s, "enter", err)
 		return
 	}
@@ -672,6 +680,14 @@ func (run *Run) submit(ctx context.Context, s *Step) {
 		ss.newSession.switchSubmit = ss.lastSubmit
 	case "arm":
 		ss.newSession.armSubmitted = true
+	}
+	if p := run.armListener; p != nil {
+		if command == "/status" {
+			p.statusOpen = true
+		} else {
+			p.submitted = true
+			run.vars["observed"] = "submitted"
+		}
 	}
 	ss.draft, ss.submitted = nil, ss.draft
 	ss.sent = append(ss.sent, "enter")

@@ -195,11 +195,10 @@ anything it was still sending becomes uncertain, and it does not reconnect.
 **Cancel** closes the new view. A different account holding the nickname is an
 ordinary registration failure (433).
 
-Managed OpenCode installs its delivery plugin with `yolo.chat.skill`. After
-connecting `space`, call `airc_listen_here` in a normal turn in the intended
-conversation. The box's cache keeps that choice: a restart or recreate that
-resumes the same conversation arms it again, a fresh conversation
-(`--new-session`) or a copy does not, and `airc_stop_listening` clears it. A
+Managed OpenCode installs its delivery plugin with `yolo.chat.skill`.
+OpenCode restores a listener for the same conversation. On a fresh start
+yoloctl can ask OpenCode to call `airc_listen_here` in the new conversation.
+`airc_stop_listening` clears the saved choice for restore. A
 failed tool call or restore shows its reason and remedy. After changing models
 in the picker, send one normal prompt; the next delivery uses its saved model.
 `airc status space` shows the named client's delivery consumer. The listener submits each delivery batch to the
@@ -293,8 +292,8 @@ automatically. Only explicit `--recreate` replaces a participant container;
 omit it when its current binds are already ready. Inspect after an uncertain
 reply before taking another action.
 
-Connecting a named client leaves listener setup to the agent. Instruct the
-agent to read the installed skill and retain one supported wake listener.
+Connecting alone does not arm a listener. Starting a managed agent session in
+an enrolled box does that automatically when the client and conversation are ready.
 For manual Codex, agy or fallback wait, give it the role's mode to pass in
 `--wake`. In managed Pi, `/airc-listen` uses the launch default. A
 provider's supported thread queue or an explicit `box use` input action can carry
@@ -315,76 +314,49 @@ Operators cannot exec/attach/use the managed server's human terminal. Finite
 server lifecycle remains available and skips incidental attachment. See the
 [operator chat boundary](digests/operator-chat.md).
 
-## Arm agy from a saved session trigger
+## Automatic listening at session start
 
-Use this template when an enrolled agy box should arm its listener at
-managed session start. Save it as
-`CONFIG_ROOT/box-templates/agy-chat/manifest.yaml`, where
-`yoloctl version` shows `CONFIG_ROOT`.
+When an enrolled box starts Claude, Codex, OpenCode, agy or Pi in a managed
+session, yoloctl tries to arm `space`. The built-in `arm-chat-listener` recipe
+works in the current conversation. No saved trigger is needed. For example,
+an enrolled agy box named `writer` can start listening on its first turn.
+Arming can use a model turn.
 
-```yaml
-agent: agy
-workdir:
-  mode: ephemeral
-features:
-  - yolo.chat.skill
-triggers:
-  - name: arm-chat
-    on: session.started
-    when:
-      box.agent: agy
-      chat.enrolled: "true"
-    run:
-      recipe: arm-chat-listener
-      inputs:
-        client: {from: chat.client}
-```
+A matching saved `session.started` action can supply the inputs for
+`arm-chat-listener`. Only one startup action arms this box’s `space` client,
+even if a later `agent.session_started` action asks again. On an eligible
+Codex resume the holder handles automatic listening.
 
-With a managed room in space `dev` and an existing agy account
-`agy-test`, declare and enroll the box before starting its session.
+The startup path connects the named client before the new holder. Omit
+`wake` for the box role. Codex and agy can select `mentions`, `messages`
+or `all` for one kickoff. Claude checks its live monitor against the selected
+mode. OpenCode and Pi use the saved role. Only agy supports other named
+clients, which default to `mentions`.
 
-```sh
-yoloctl box template show user/agy-chat --space dev
-yoloctl box create writer --space dev --template user/agy-chat --account agy-test --manifest-only
-yoloctl chat enroll writer --space dev
-yoloctl chat status --space dev --json
-yoloctl box use writer screen --space dev
-```
+The recipe verifies a matching live registration or submits one listener
+request on an idle composer with a free client. Claude uses its automatic
+monitor. Codex uses the Session status panel to verify the current thread.
+Attaching again to the same holder produces no new session event. The
+`new-session` recipe owns listener arming on its replacement holder. Other
+saved session-start actions still run.
 
-The startup path connects the named client before the new holder.
-For `space`, an omitted wake follows the box role. An explicit `wake`
-of `mentions`, `messages` or `all` takes precedence. Remove an existing
-saved wake input if the trigger should follow the role. Other clients
-default to `mentions`.
-The recipe waits for the free composer and checks that the live client
-has neither a waiter nor a delivery consumer. It repeats that check
-before submitting one native daemon-task instruction. Attaching again
-to the same holder produces no new session event. The `new-session` recipe arms its
-own replacement, and other saved session-start actions still run. On an
-agent box, `box start`, `box restart` and `box recreate` try to start the
-agent session even with `--no-attach` or without a terminal. A known startup
-failure exits nonzero with its cause. Successful startup and wake delivery
-have separate results.
+On agent boxes, `box start`, `box restart` and `box recreate` try to start
+the agent session even with `--no-attach` or without a terminal. The
+listener recipe reports its own result in Activity. An `ok` result confirms
+registration. Send one fresh mention to check wake delivery separately.
 
-Check `airc status space` in the box for registration and use a new
-mention to verify wake. The recipe's submitted outcome records that
-Enter reached the composer. If a listener is already registered and
-its ownership is unknown, the recipe leaves it alone. For a registered
-managed `space` listener, Activity gives the exact `new-session` command.
-Run it once agy is idle and pending delivery is settled when you want to
-start a fresh conversation and re-arm chat. For an unreadable status
-or another client, inspect the named client in the current box.
-
-If the recipe ends before input, inspect Activity for the step and
-check the live client. Once its composer is free and the client shows
-no waiter or consumer, the same recipe can run explicitly.
+If a dialog blocked arming before the request was sent, finish the dialog and
+run the recipe in the current session.
 
 ```sh
 yoloctl recipe run arm-chat-listener writer --space dev --input client=space
 ```
 
-If Activity reports uncertain input, inspect the current composer and
-listener before starting another run.
+If a registration's owner cannot be verified, leave it in place. For
+agy's managed client, the recipe gives the fresh-conversation command
+when applicable. If a request was submitted and registration remains
+unconfirmed, follow the agent's installed AIRC recovery procedure in
+that conversation. A saved action does not replay the request.
 
 ## A manual AIRC server box
 
@@ -595,8 +567,8 @@ recreate to enable automatic listening.
 The holder checks for an existing waiter, delivery consumer or pending
 batch. It starts the subscriber once after launching Codex and ends it when
 the holder goes away. Attaching again and starting only the container add
-no subscriber. Fresh conversations, `--new-session`, and the `new-session`
-recipe keep their existing arming procedures.
+no subscriber. Fresh conversations, including `--new-session`, use
+`arm-chat-listener`. The `new-session` recipe handles its own replacement.
 
 `airc status space` shows listener registration. A successful queue receipt
 can arrive before Codex opens the saved thread. During a cold start an early

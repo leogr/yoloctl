@@ -48,7 +48,13 @@ type NewSessionEvidence struct {
 	Home            bool
 	Pending         bool
 	Waiter          bool
-	CanRestart      bool
+	WaiterUnknown   bool
+	// ListenerSeen records a live registration from before an internal
+	// status recheck, whose current state may have changed.
+	ListenerSeen bool
+	// AwaitingForeground means the same holder has yet to report startup.
+	AwaitingForeground bool
+	CanRestart         bool
 }
 
 func (e NewSessionEvidence) ownsConsumer() bool {

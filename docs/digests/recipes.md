@@ -130,7 +130,7 @@ exec and view attachment. [10](#source-10) [11](#source-11)
 7. <a id="source-7"></a> [Catalog](../../internal/recipe/catalog.go#L51) — `Lookup`, `CustomNames`, `ScreensFor`; `Dir` (recipes/ under `layout.ConfigRoot`).
 8. <a id="source-8"></a> [Built-ins](../../internal/recipe/builtin/quota.yaml#L1) — `quota.yaml`, `prompt.yaml`, `workdir-changes.yaml`, `screens/claude.yaml`, `screens/codex.yaml`.
 9. <a id="source-9"></a> [Read and verify a recipe snapshot](../../internal/recipe/snapshot.go#L29).
-10. <a id="source-10"></a> [Invocation snapshot](../../cmd/yoloctl/trigger_dispatch_linux.go#L76).
+10. <a id="source-10"></a> [Invocation snapshot](../../cmd/yoloctl/trigger_dispatch_linux.go#L119).
 11. <a id="source-11"></a> [Snapshot paths](../../internal/recipe/snapshot.go#L29).
 12. <a id="source-12"></a> [Conversation reads](../../internal/recipe/conversation.go#L43) — `readConversation`.
 

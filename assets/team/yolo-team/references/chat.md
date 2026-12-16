@@ -41,13 +41,7 @@ use `mentions`. For manual Codex, agy or fallback wait, substitute that
 mode in the installed command. Leave an active consumer alone. Inspect
 pending delivery before arming. See [onboarding](setup.md#onboarding-instruction).
 
-An enrolled agy box with the saved `arm-chat-listener` trigger can
-arm on a new managed session. If the recipe finds a listener whose
-ownership it cannot establish, it leaves that registration alone.
-For the enrolled `space` client, follow the `new-session` command in Activity
-when a fresh conversation is wanted and pending delivery is settled.
-If the recipe could not read the status, inspect the named AIRC client
-in the current box first.
+An enrolled box tries to arm `space` whenever a managed agent session starts. The `arm-chat-listener` recipe keeps the current conversation and leaves existing listeners in place.
 
 yoloctl connects `space` when an enrolled box starts, recreates or is
 rebuilt, including when attach or use starts a missing or stopped container.
@@ -60,9 +54,8 @@ Check the listener separately before dispatch.
 When an enrolled Codex box using the built-in profile resumes its tracked
 conversation through OpenShell with current box programs, the new holder arms
 one AIRC listener for the saved thread. Check `airc status space` for the consumer and its wake
-mode. Fresh Codex conversations, including `new-session`, use the installed
-Codex recipe. Use the same recipe if your box has opted out or automatic
-arming failed. Keep an existing listener if it already serves this thread
+mode. For manual arming, use the installed Codex recipe.
+Keep an existing listener if it already serves this thread
 and wake mode.
 
 A pending batch may still be in flight. If the same batch remains pending
@@ -77,10 +70,9 @@ queue, and follow the installed Codex recipe from the new thread.
 
 Claude follows its installed AIRC recipe. In OpenCode, keep a restored
 listener. If one is needed, call `airc_listen_here` once in a normal turn in
-the intended root. When the box resumes that same conversation after a restart
-or a recreate, the listener comes back by itself; a new conversation
-(`box restart --new-session`) starts without one. `airc_stop_listening` also
-keeps it from coming back. After changing models in the picker, send one
+the intended root. `airc_stop_listening` clears the saved choice. The next
+managed session starts with automatic arming again. After changing models
+in the picker, send one
 normal prompt in this conversation. The next chat delivery uses its saved
 model.
 

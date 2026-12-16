@@ -48,15 +48,16 @@ func TriggerRefusalFrom(err error) TriggerRefusal {
 	return ""
 }
 
-// TriggerAttempt contains the public evidence for one saved action. ChildIDs
+// TriggerAttempt contains the public evidence for one lifecycle action. ChildIDs
 // name controller admissions, and Origin names the operation that observed
 // the event when one exists.
 type TriggerAttempt struct {
-	Entry    string         `json:"entry"`
-	Event    trigger.Event  `json:"event"`
-	Origin   string         `json:"origin,omitempty"`
-	ChildIDs []string       `json:"child_ids,omitempty"`
-	Outcome  TriggerOutcome `json:"outcome"`
+	Entry     string         `json:"entry"`
+	Event     trigger.Event  `json:"event"`
+	Origin    string         `json:"origin,omitempty"`
+	Automatic bool           `json:"automatic,omitempty"`
+	ChildIDs  []string       `json:"child_ids,omitempty"`
+	Outcome   TriggerOutcome `json:"outcome"`
 }
 
 // TriggerOutcome comes from the binding stage and the private client result.
@@ -73,7 +74,7 @@ func (s *Server) BeginTriggerAttempt(proof TriggerProof, origin string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_, _ = s.beginRecordedExecution(Request{ID: proof.AttemptID, Method: triggerAttemptMethod, Dash: -1}, proof.Principal(), false,
-		&TriggerAttempt{Entry: proof.Entry, Event: proof.Event, Origin: origin})
+		&TriggerAttempt{Entry: proof.Entry, Event: proof.Event, Origin: origin, Automatic: proof.Listener != nil && proof.Listener.Default})
 }
 
 func (s *Server) FinishTriggerAttempt(proof TriggerProof, status int, outcome TriggerOutcome) {

@@ -102,7 +102,7 @@ func TestRecipeRunExecOK(t *testing.T) {
 	}
 }
 
-func TestRecipeRunAgyWakeDefault(t *testing.T) {
+func TestRecipeRunArmListenerWakeDefault(t *testing.T) {
 	item, err := recipe.Lookup("arm-chat-listener")
 	if err != nil {
 		t.Fatal(err)
@@ -120,7 +120,11 @@ func TestRecipeRunAgyWakeDefault(t *testing.T) {
 		{name: "explicit all", role: "manager", agent: "agy", client: "space", explicit: true, input: "all", want: "all"},
 		{name: "explicit empty stays invalid", role: "manager", agent: "agy", client: "space", explicit: true},
 		{name: "other client", role: "manager", agent: "agy", client: "review", want: "mentions"},
-		{name: "Codex has a different adapter", role: "manager", agent: "codex", client: "space", want: "mentions"},
+		{name: "Codex manager", role: "manager", agent: "codex", client: "space", want: "messages"},
+		{name: "Claude coordinator", role: "coordinator", agent: "claude", client: "space", want: "messages"},
+		{name: "OpenCode coordinator", role: "coordinator", agent: "opencode", client: "space", want: "messages"},
+		{name: "Pi coordinator", role: "coordinator", agent: "pi", client: "space", want: "messages"},
+		{name: "unsupported profile", role: "manager", agent: "custom", client: "space", want: "mentions"},
 		{name: "same-name user recipe", role: "manager", agent: "agy", client: "space", custom: true, want: "mentions"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

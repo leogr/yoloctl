@@ -3,14 +3,13 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"errors"
 	"net"
-	"os"
 	"strconv"
 	"sync"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/recipe"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/trigger"
@@ -30,33 +29,67 @@ type triggerObservation struct {
 	sessionMode       string
 	hookSource        string
 	hookSession       string
+	arming            *controller.ListenerOpportunity
 }
 
 func dispatchTriggerObservation(ctx context.Context, server *controller.Server, fact triggerObservation) {
-	chatEnrollment := sync.OnceValues(fact.enrolled)
+	dispatchTriggerActions(ctx, server, fact, invokeTriggerObservation)
+}
+
+func dispatchTriggerActions(ctx context.Context, server *controller.Server, fact triggerObservation,
+	invoke func(context.Context, *controller.Server, controller.TriggerProof, trigger.Entry, []string) (triggerClientResult, error)) {
+	readRoom := sync.OnceValues(triggerChatRoom)
+	chatEnrollment := func() (bool, error) {
+		room, err := readRoom()
+		return fact.enrolled(room), err
+	}
 	observed := &triggerValues{seen: map[string]triggerValue{}, observe: func(field string) triggerValue {
 		return fact.value(field, chatEnrollment)
 	}}
-	for _, entry := range fact.entries {
-		if ctx.Err() != nil {
-			return
-		}
+	dispatch := func(entry trigger.Entry, automatic bool) {
 		proof := fact.proof
 		proof.Entry, proof.Invocation = entry.Name, rand.Text()
 		argv, matched, err := bindTriggerAction(proof.Source, entry, observed)
 		if !matched {
-			continue
+			return
+		}
+		if arming := fact.arming; arming != nil && (automatic || sourceListenerAction(proof.Source, entry.Run, observed, false)) {
+			if arming.Starter != controller.ListenerRecipe || arming.Claimed {
+				return
+			}
+			arming.Claimed = true
+			proof.Holder, proof.LaunchToken = arming.Holder, arming.LaunchToken
+			proof.Listener = &controller.TriggerListenerProof{
+				ListenerEnrollment: arming.Enrollment, Generation: arming.Generation, Default: automatic,
+			}
 		}
 		proof.AttemptID = rand.Text()
 		server.BeginTriggerAttempt(proof, fact.origin)
+		finish := func(status int, outcome controller.TriggerOutcome) {
+			if automatic {
+				outcome = defaultListenerOutcome(outcome)
+			}
+			server.FinishTriggerAttempt(proof, status, outcome)
+		}
 		if err == nil {
 			proof.Digest, err = triggerDigest(entry)
 		}
 		if err != nil {
-			server.FinishTriggerAttempt(proof, exitRuntime, controller.TriggerOutcome{Failure: "bind"})
-			continue
+			finish(exitRuntime, controller.TriggerOutcome{Failure: "bind"})
+			return
 		}
-		result, err := invokeTriggerObservation(ctx, server, proof, entry, argv)
+		if proof.Listener != nil {
+			room, err := readRoom()
+			if err != nil || !listenerEnrollmentCurrent(room, proof.Source, proof.Declaration, proof.Listener.ListenerEnrollment) {
+				refusal := controller.TriggerSessionChanged
+				if automatic && err != nil {
+					refusal = controller.TriggerSessionUnverified
+				}
+				finish(exitRuntime, controller.TriggerOutcome{Refusal: refusal})
+				return
+			}
+		}
+		result, err := invoke(ctx, server, proof, entry, argv)
 		if err != nil {
 			if ctx.Err() != nil {
 				server.InterruptTriggerAttempt(proof)
@@ -66,10 +99,20 @@ func dispatchTriggerObservation(ctx context.Context, server *controller.Server, 
 			if outcome.Refusal == "" {
 				outcome.Failure = "invoke"
 			}
-			server.FinishTriggerAttempt(proof, exitRuntime, outcome)
-			continue
+			finish(exitRuntime, outcome)
+			return
 		}
-		server.FinishTriggerAttempt(proof, result.Exit, result.publicOutcome())
+		finish(result.Exit, result.publicOutcome())
+	}
+	for _, entry := range fact.entries {
+		if ctx.Err() != nil {
+			return
+		}
+		dispatch(entry, false)
+	}
+	if arming := fact.arming; ctx.Err() == nil && fact.proof.Event == controller.SessionStarted &&
+		arming != nil && arming.Starter == controller.ListenerRecipe && !arming.Claimed {
+		dispatch(defaultListenerEntry(arming.Enrollment.Wake), true)
 	}
 }
 
@@ -91,6 +134,12 @@ func invokeTriggerObservation(ctx context.Context, server *controller.Server, pr
 		snapshot = &plan.recipe
 	}
 	input := triggerClientInput{Hello: server.Hello, DiskID: proof.DiskID, Source: proof.Source, Entry: proof.Entry, Argv: argv, Recipe: snapshot}
+	if binding := proof.Listener; binding != nil {
+		input.Listener = &triggerListenerTarget{
+			Enrollment: binding.ListenerEnrollment, BoxID: proof.Declaration,
+			Holder: proof.Holder, Generation: binding.Generation,
+		}
+	}
 	return launchTriggerClient(ctx, spaceenv.Current(), input, func(ctx context.Context, conn net.Conn) {
 		server.ServeTriggerConn(ctx, conn, proof)
 	})
@@ -138,22 +187,14 @@ func (f triggerObservation) value(field string, chatEnrollment func() (bool, err
 	return triggerValue{value: value, found: found}
 }
 
-func (f triggerObservation) enrolled() (bool, error) {
-	store, err := nativeChatStoreFn()
-	if err != nil {
-		return false, err
-	}
-	room, err := store.Load()
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
+func (f triggerObservation) enrolled(room *managedchat.Room) bool {
+	if room == nil {
+		return false
 	}
 	for _, m := range room.Members {
 		if !m.Revoked && m.Name == f.proof.Source && m.BoxID == f.proof.Declaration {
-			return true, nil
+			return true
 		}
 	}
-	return false, nil
+	return false
 }

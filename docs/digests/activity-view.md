@@ -105,6 +105,14 @@ recipe outcome, Activity shows both. A generic failed attempt points to
 child operations only when it has a child admission.
 [12](#source-12) [15](#source-15) [16](#source-16)
 
+[FACT] The controller marks the automatic listener attempt separately in
+its receipt. Activity shows that attempt’s recipe outcome and operation
+links. A proven target change takes precedence over a generic unconfirmed
+result. Missing evidence retains the generic result. Results describing
+submitted text, partial input or unknown delivery retain their recipe
+outcomes. Saved-entry advice applies to saved actions.
+[11](#source-11) [12](#source-12) [19](#source-19)
+
 ## Sources
 
 1. <a id="source-1"></a> [Command and stream loop](../../cmd/yoloctl/activity.go#L28-L179) — `selectActivityTarget`, `newActivityCmd`, `streamActivity`, `activityLines`; `operatorTarget` (L74), `hostTarget` (L93) in cmd/yoloctl/controller_client.go; `guardOperatorCommands` in cmd/yoloctl/controller_mounts.go. Tests in cmd/yoloctl/activity_test.go.
@@ -115,13 +123,14 @@ child operations only when it has a child admission.
 6. <a id="source-6"></a> [Handshake check](../../internal/controller/server.go#L310) — `Server.check` and the request space check in `ServeConn` (L396–L399).
 7. <a id="source-7"></a> [Recorded target](../../internal/controller/receipt_target.go#L7-L27) — `boxTargetMethods`, `RequestTarget`; `beginExecution` in internal/controller/live_receipts.go (L42).
 8. <a id="source-8"></a> [Strict receipt decoding](../../internal/controller/receipts.go#L22) — `Receipt`, `Receipts.Read` (L63), `Receipts.List` (L311).
-9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L342) — `state`, `stepsAt` (L399), `clock`, `wrapped`, `on` (L286), `visible` (L127), `selectedIndex`, `record`, `layout` (L594), `View` (L716), `noteRows`. Rendered regressions in internal/activityui/layout_theme_test.go.
+9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L335) — `state`, `stepsAt` (L392), `clock`, `wrapped`, `on` (L286), `visible` (L127), `selectedIndex`, `record`, `layout` (L593), `View` (L715), `noteRows`. Rendered regressions in internal/activityui/layout_theme_test.go.
 10. <a id="source-10"></a> [TUI routing](../../internal/tui/tui.go#L546) — `opensLiveSurface`; `parseReopenView` in internal/tui/reopen_args.go; `reusableView` in internal/tui/palette_reuse.go; the completion table in cmd/yoloctl/completion.go.
 11. <a id="source-11"></a> [Trigger Activity fields and recording](../../internal/controller/trigger_activity.go#L54).
-12. <a id="source-12"></a> [Activity details](../../internal/activityui/view.go#L412).
+12. <a id="source-12"></a> [Activity details](../../internal/activityui/view.go#L405-L450).
 13. <a id="source-13"></a> [Non-reserving attempt](../../internal/controller/holds.go#L29).
-14. <a id="source-14"></a> [Literal stop projection](../../internal/recipe/run.go#L75-L81).
+14. <a id="source-14"></a> [Literal stop projection](../../internal/recipe/run.go#L78-L84).
 15. <a id="source-15"></a> [Known private admission refusals](../../internal/controller/server.go#L357-L409).
 16. <a id="source-16"></a> [Worker refusal on effect recheck](../../cmd/yoloctl/controller_internal.go#L673-L697).
 17. <a id="source-17"></a> [Section order and end time](../../internal/activityui/view.go#L85-L125) — `running`, `recordedEndTime`, `sortOps`.
-18. <a id="source-18"></a> [Section rendering](../../internal/activityui/view.go#L579-L675) — `tableStamp`, `table`; ordering and selection regressions in internal/activityui/view_test.go.
+18. <a id="source-18"></a> [Section rendering](../../internal/activityui/view.go#L578-L676) — `tableStamp`, `table`; ordering and selection regressions in internal/activityui/view_test.go.
+19. <a id="source-19"></a> [Automatic listener outcome](../../cmd/yoloctl/trigger_listener.go#L64-L79) — fixed recipe outcomes for admission and invocation failures.

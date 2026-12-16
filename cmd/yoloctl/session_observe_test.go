@@ -19,6 +19,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
@@ -291,7 +292,7 @@ func TestPiResumeStartupExitKeepsScopedRepair(t *testing.T) {
 			if err != nil || kind != agentsession.KindResume {
 				t.Fatalf("planned %q, %v", kind, err)
 			}
-			err = l.launch(t.Context(), c, cfg, kind, func(argv []string, token string, _ *session.ModelSelection, _ string) error {
+			err = l.launch(t.Context(), c, cfg, kind, func(argv []string, token string, _ *session.ModelSelection, _ string) (*controller.ListenerStart, error) {
 				record := tombstoneRecord(strconv.Itoa(tc.code), token)
 				if tc.refusal != "" {
 					record += "pi_resume_refusal: " + string(tc.refusal) + "\n"
@@ -300,7 +301,7 @@ func TestPiResumeStartupExitKeepsScopedRepair(t *testing.T) {
 					t.Fatal(err)
 				}
 				f.tombstone[cfg.Name] = session.Tombstone{LaunchToken: token, ExitCode: tc.code, ExitedAt: sessionNow()}
-				return waitForAttachSocket(t.Context(), c, cfg.Name, token)
+				return nil, waitForAttachSocket(t.Context(), c, cfg.Name, token)
 			})
 			var out strings.Builder
 			t.Cleanup(bindCLITestLogger(t, &out))

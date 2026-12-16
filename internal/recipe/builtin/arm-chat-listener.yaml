@@ -1,11 +1,24 @@
 version: 1
-description: Ask an enrolled Antigravity session to arm its named AIRC listener. The space client defaults to the box role.
+description: Arm the current agent’s AIRC listener and wait for its registration.
 inputs:
   client: {required: true}
   wake: {default: mentions}
-outputs: [observed]
-screens: {agy: agy-1.5.28}
+outputs: [observed, listener]
+screens: {codex: codex-recipe, opencode: opencode-1.19.6, agy: agy-1.5.28, pi: pi-1.9}
 extra_screens:
+  opencode:
+    home_empty:
+      line: 'tab agents\s+ctrl\+p commands'
+      cursor_row: '^   ┃(?:  Ask anything… "[^"]+")?$'
+      cursor_col: 6
+      kind: free
+      prompt: true
+    home_draft:
+      line: 'tab agents\s+ctrl\+p commands'
+      cursor_row: '^   ┃  \S'
+      cursor_col: {min: 7}
+      kind: person
+      prompt: true
   agy:
     busy_progress:
       line: '^\s*(?:[⠀-⣿]\s+)?(?:Generating\.\.\.|Compacting conversation…)(\s|$)'
@@ -15,75 +28,68 @@ extra_screens:
       kind: busy
 guards:
   - if: {any_kind: person}
-    stop: {outcome: needs_human, reason: "Inspect airc status ${input.client} in ${box.name} before arming here."}
+    stop: {outcome: needs_human, reason: "The agent is showing ${screen}. Have its owner resolve that screen."}
   - if: {peer_input: "yes"}
     stop: {outcome: needs_human, reason: "Another viewer sent input to this session. Hand control back to that viewer."}
-  - if: {any_kind: busy}
-    stop: {outcome: busy, reason: "agy is working. Wait for its idle prompt, then inspect airc status ${input.client} in ${box.name}."}
 steps:
-  - set: {observed: not_submitted}
-  - if: {box: {agent: agy}}
-    else: [{stop: {outcome: unsupported, reason: "arm-chat-listener is for agy. Use ${box.agent}'s installed AIRC listener procedure in the intended conversation."}}]
+  - set: {observed: not_submitted, listener: unconfirmed}
   - if: {match: {var: input.client, pattern: '^[A-Za-z0-9_][A-Za-z0-9_-]{0,31}$'}}
     else: [{stop: {outcome: needs_human, reason: "Use a client name of 1–32 ASCII letters, digits, underscores or hyphens, starting with a letter, digit or underscore."}}]
   - if: {match: {var: input.wake, pattern: '^(mentions|messages|all)$'}}
     else: [{stop: {outcome: needs_human, reason: "Use wake=mentions, messages or all."}}]
-  - &status
-    exec: {run: [airc, status, --, "${input.client}"]}
-  - &check_exit
-    if: {var: {exec.exit: "0"}}
-    else:
-      - read:
-          from: exec_stderr
-          fields:
-            missing: {pattern: '^!?\s*(session [A-Za-z0-9_-]+ is stopped);'}
-      - if: {match: {var: missing, pattern: '^session '}}
-        then:
-          - stop: {outcome: needs_human, reason: "${input.client} is stopped. Run yoloctl chat connect ${box.name} --client ${input.client} --space ${box.space}."}
-      - &inspect_status
-        stop: {outcome: needs_human, reason: "Could not read ${input.client}'s connection or listener registration. Inspect airc status ${input.client} in ${box.name}."}
-  - &read_status
-    read:
-      from: exec
-      fields:
-        connection: {pattern: '^(connected|stopped); '}
-        waiter: {pattern: '^waiter: (.+)$'}
-        consumer: {pattern: '^delivery consumer: (.+)$'}
-  - &check_stopped
-    if: {var: {connection: stopped}}
+  - if: {box: {agent: claude}}
     then:
-      - stop: {outcome: needs_human, reason: "${input.client} is stopped. Run yoloctl chat connect ${box.name} --client ${input.client} --space ${box.space}."}
-  - &check_connected
-    if: {var: {connection: connected}}
-    else: [*inspect_status]
-  - &check_waiter_field
-    if: {match: {var: waiter, pattern: '^(none|armed wake=(mentions|messages|all) since=\S+ deadline=\S+)$'}}
-    else: [*inspect_status]
-  - &check_consumer_field
-    if: {match: {var: consumer, pattern: '^(none|(wait|subscribe) pid=[1-9][0-9]* since=\S+ last_request=\S+ wake=(mentions|messages|all)(\s+.*)?)$'}}
-    else: [*inspect_status]
-  - &check_registration
-    if: {var: {waiter: none, consumer: none}}
-    else:
-      - if: {input: {client: space}}
-        then:
-          - stop:
-              outcome: needs_human
-              reason: "The space client already has a listener. Its conversation is unverified. Inspect airc status space in the selected box."
-              remedy: new-session-agy-listener
-        else:
-          - stop: {outcome: needs_human, reason: "${input.client} already has a listener. Its conversation is unverified. Inspect airc status ${input.client} in ${box.name}."}
-  - wait: {for: prompt_empty}
-  # A registration may have appeared while the recipe waited for the prompt.
-  - *status
-  - *check_exit
-  - *read_status
-  - *check_stopped
-  - *check_connected
-  - *check_waiter_field
-  - *check_consumer_field
-  - *check_registration
-  - type: {text: "Daemon task: airc wait ${input.client} --deliver --wake ${input.wake}", on: prompt_empty}
-  - submit: {}
-  - set: {observed: submitted}
-  - stop: {outcome: ok}
+      - &done {stop: {outcome: ok}}
+  - if: {box: {agent: agy}}
+    then:
+      - &capture {read: {clear: capture}}
+      - &idle {wait: {for: prompt_empty}}
+      - type: {text: 'Daemon task: airc wait ${input.client} --deliver --wake ${input.wake}', on: prompt_empty}
+      - &submit {submit: {}}
+      - &armed {read: {clear: armed}}
+      - *done
+  - if: {box: {agent: opencode}}
+    then:
+      - *capture
+      - wait: {for: [prompt_empty, home_empty]}
+      - type: {text: Call airc_listen_here once., on: [prompt_empty, home_empty]}
+      - *submit
+      - *armed
+      - *done
+  - if: {box: {agent: pi}}
+    then:
+      - *capture
+      - *idle
+      - type: {text: '/airc-listen ${input.wake}', on: prompt_empty}
+      - *submit
+      - *armed
+      - *done
+  - if: {box: {agent: codex}}
+    then:
+      - *capture
+      - &codex_idle {wait: {for: [prompt_empty_bordered, prompt_empty]}}
+      - &status {type: {text: /status, on: [prompt_empty_bordered, prompt_empty]}}
+      - *submit
+      - &status_panel {wait: {for: status_panel}}
+      - &status_tab {key: {name: arrow_left, on: status_panel}}
+      - &status_session {wait: {for: status_session}}
+      - read:
+          on: status_session
+          fields:
+            thread_before: &status_id {pattern: '^\s+Session:\s+([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s*$'}
+      - &close_status {key: {name: escape, on: status_session}}
+      - *codex_idle
+      - read: {clear: capture, clear_id: thread_before}
+      - type: {text: 'Arm AIRC space once with the Codex skill recipe, wake=${input.wake}.', on: [prompt_empty_bordered, prompt_empty]}
+      - *submit
+      - *codex_idle
+      - *status
+      - *submit
+      - *status_panel
+      - *status_tab
+      - *status_session
+      - read: {on: status_session, fields: {thread_after: *status_id}}
+      - *close_status
+      - read: {clear: armed, clear_id: thread_after}
+      - *done
+  - stop: {outcome: unsupported, reason: "This recipe needs a supported managed session. Use the installed AIRC procedure in the intended conversation."}

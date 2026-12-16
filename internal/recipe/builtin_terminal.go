@@ -48,9 +48,6 @@ func (run *Run) stopForPerson(s *Step) {
 	if ss.draft != nil || ss.typing != nil {
 		run.noteUnsent()
 	}
-	if run.builtin("arm-chat-listener") {
-		run.result.Remedy = run.armClientInspection()
-	}
 }
 
 func (run *Run) noteUnsent() {
@@ -65,6 +62,10 @@ func (run *Run) noteUnsent() {
 func (run *Run) prepareScreen(ctx context.Context, s *Step, phase string) bool {
 	ss := run.term
 	if panel := ss.panel(); panel != "" {
+		if p := run.armListener; p != nil && !p.statusOpen {
+			run.armStop(s, OutcomeNeedsHuman, "Have the owner close the open panel before arming.")
+			return false
+		}
 		statusWait := isStatusWait(s.Wait)
 		switch {
 		case s.Wait != nil && (s.Wait.Gone != "" || slices.Contains(s.Wait.For, panel)),
@@ -78,12 +79,20 @@ func (run *Run) prepareScreen(ctx context.Context, s *Step, phase string) bool {
 			return false
 		}
 		if panel == "status_layout" && statusWait {
-			run.end(s, OutcomeUnconfirmed, "Closed Session status. "+run.statusReadPhase()+" The controls were clipped. Widen this terminal to see the Session tab.")
+			reason := "Closed Session status. "
+			if run.armListener == nil {
+				reason += run.statusReadPhase() + " "
+			}
+			run.end(s, OutcomeUnconfirmed, reason+"The controls were clipped. Widen this terminal to see the Session tab.")
 			return false
 		}
 	}
 	if ss.matchKind("busy") == "" {
 		return true
+	}
+	if p := run.armListener; p != nil && !p.submitted && (phase == "key" || s.Wait != nil) {
+		run.armStop(s, OutcomeBusy, "The agent is working. Wait for its empty idle prompt.")
+		return false
 	}
 	if run.originalNewSession() && run.Inputs["interrupt"] != "yes" {
 		run.stopNewSessionWorking(s)
@@ -110,12 +119,29 @@ func (run *Run) closePanel(ctx context.Context, s *Step, phase, panel string) bo
 		run.sessionError(ctx, s, ctx.Err())
 		return false
 	}
+	if run.Box.CheckListenerTarget != nil {
+		if !run.refreshArmPanel(ctx, s, phase) {
+			return false
+		}
+		current := ss.panel()
+		if current == "" {
+			run.armListener.statusOpen = false
+			return true
+		}
+		if current != panel {
+			run.armListenerUnconfirmed(s)
+			return false
+		}
+	}
 	if err := ss.t.Key(ctx, sc.CloseKey); err != nil {
 		run.inputError(ctx, s, "key "+sc.CloseKey, err)
 		return false
 	}
 	ss.sent = append(ss.sent, "key "+sc.CloseKey)
 	if run.waitForFrame(ctx, s, phase, func() bool { return ss.panel() == "" }) {
+		if p := run.armListener; p != nil {
+			p.statusOpen = false
+		}
 		return true
 	}
 	if ctx.Err() != nil && ss.panel() != "" {
@@ -198,6 +224,12 @@ func (run *Run) awaitInput(ctx context.Context, s *Step, command string, on Name
 		return false
 	}
 	ss := run.term
+	if run.armListener != nil {
+		if s.Submit != nil && !ss.freshDraft() {
+			return true
+		}
+		return run.checkArmInput(ctx, s, command)
+	}
 	agent := run.Box.Fields["agent"]
 	adapter := agentprofile.BuiltinRecipeAdapter(agent)
 	pausable := run.builtin("compact") || run.builtin("quota") || run.builtin("new-session")
@@ -313,6 +345,10 @@ func (run *Run) reportStoppedWait(s *Step) {
 	}
 	if run.builtin("prompt") && run.vars["observed"] == "submitted" {
 		run.result.Reason += ". Your prompt was submitted. The recipe did not observe " + w.For[0] + ". Check for its reply in that conversation."
+		return
+	}
+	if p := run.armListener; p != nil && (p.submitted || isStatusWait(w)) {
+		run.armListenerUnconfirmed(s)
 		return
 	}
 	if isStatusWait(w) && ss.lastSubmit != nil && ss.lastSubmit.command == "/status" {

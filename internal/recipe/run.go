@@ -50,9 +50,12 @@ type Box struct {
 	// a screen step then ends the run as unsupported.
 	Terminal Terminal
 	// Conversation reads the foreground evidence scoped to Terminal's holder.
-	Conversation      func(context.Context) (ConversationEvidence, error)
-	NewSession        func(context.Context, string) (NewSessionEvidence, error)
-	RestartNewSession func(context.Context, NewSessionRestartProof) (Terminal, error)
+	Conversation func(context.Context) (ConversationEvidence, error)
+	NewSession   func(context.Context, string) (NewSessionEvidence, error)
+	// CheckListenerTarget runs before the final screen read for a launch-bound
+	// listener's panel keys. NewSession already checks the target for text and Enter.
+	CheckListenerTarget func(context.Context) error
+	RestartNewSession   func(context.Context, NewSessionRestartProof) (Terminal, error)
 }
 
 // Result is what a run reports.
@@ -111,8 +114,9 @@ type Run struct {
 	failedExec *Step
 	// unmetWait is a wait whose screen did not show; the next step must be
 	// an if (or a repeat's until), or the run ends there.
-	unmetWait *Step
-	term      *session
+	unmetWait   *Step
+	term        *session
+	armListener *armListenerProof
 }
 
 // ResolveInputs applies defaults and checks that every required input is
@@ -264,7 +268,11 @@ func (run *Run) steps(ctx context.Context, steps []Step) {
 		case s.Read != nil && s.Read.From != "":
 			run.read(s)
 		case s.Read != nil && s.Read.NewSession != "":
-			run.readNewSession(ctx, s)
+			if run.builtin("arm-chat-listener") {
+				run.readArmListener(ctx, s, s.Read.NewSession == "armed")
+			} else {
+				run.readNewSession(ctx, s)
+			}
 		case s.Read != nil && s.Read.Conversation != "":
 			run.readConversation(ctx, s)
 		case s.Read != nil:
@@ -281,6 +289,9 @@ func (run *Run) steps(ctx context.Context, steps []Step) {
 			run.restartNewSession(ctx, s)
 		case s.Set != nil:
 			run.set(s)
+		case s.Stop != nil && s.Stop.Outcome == OutcomeOK && run.builtin("arm-chat-listener"):
+			run.stopArmSuccess(ctx, s)
+			return
 		case s.Stop != nil:
 			run.stopAt(s, *s.Stop)
 			return

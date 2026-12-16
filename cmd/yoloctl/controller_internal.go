@@ -617,7 +617,7 @@ func runControllerWorker(ctx context.Context) error {
 	}
 	ctx = controller.WithTriggerProof(ctx, work.Trigger)
 	if work.Principal.Trigger() {
-		if _, err := checkTriggerGrant(ctx, work.Principal); err != nil {
+		if err := checkTriggerWorkerAdmission(ctx, work.Principal, work.Request); err != nil {
 			reportTriggerRefusal(err)
 			return err
 		}

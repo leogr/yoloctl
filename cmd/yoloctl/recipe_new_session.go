@@ -36,19 +36,36 @@ func openCodeAIRCView(box boxstate.Box, view controllerBoxView) *observe.OpenCod
 }
 
 func readRecipeNewSession(ctx context.Context, target controllerTarget, box string, expected recipeRuntime, foreground string) (recipe.NewSessionEvidence, error) {
+	return readRecipeListener(ctx, target, box, expected, foreground, "")
+}
+
+// A named client opts into standalone arming. New-session keeps its stricter
+// foreground startup checks and reads the enrolled space client.
+func readRecipeListener(ctx context.Context, target controllerTarget, box string, expected recipeRuntime, foreground, client string) (recipe.NewSessionEvidence, error) {
+	arming := client != ""
+	if !arming {
+		client = defaultChatClient
+	}
 	var evidence recipe.NewSessionEvidence
 	v, err := readRecipeBox(ctx, target, box, true)
 	if err != nil {
 		return evidence, err
 	}
-	if v.Config.ID == "" || v.Config.ID != expected.BoxID || expected.Launch.Holder == "" || recipeBoxLaunch(v) != expected.Launch ||
-		v.State.Runtime != boxstate.RuntimeRunning {
+	if arming {
+		if err := checkRecipeListenerObservation(v, expected); err != nil {
+			return evidence, err
+		}
+	} else if v.Config.ID == "" || v.Config.ID != expected.BoxID || expected.Launch.Holder == "" ||
+		recipeBoxLaunch(v) != expected.Launch || v.State.Runtime != boxstate.RuntimeRunning {
 		return evidence, errors.New("the box or holder changed during the new-session recipe")
 	}
 	agent := v.Config.Agent
 	adapter := agentprofile.BuiltinRecipeAdapter(agent)
 	evidence.ReadAt = v.RecipeReadAt
 	evidence.Wake = chatWakeForRole(v.Config.Role)
+	if arming {
+		evidence.Wake = expected.ChatWake
+	}
 	c := v.State.Conversation
 	switch adapter {
 	case agentprofile.RecipeRoutedRoot:
@@ -58,26 +75,31 @@ func readRecipeNewSession(ctx context.Context, target controllerTarget, box stri
 			c.Observed.Generation == expected.Launch.Generation && c.Observed.Health == string(observe.HealthOK) {
 			sl := c.Observed
 			evidence.Home, evidence.ForegroundAt = sl.OpenCodeHome, sl.OpenCodeRouteAt
-			if sl.OpenCodeDirectory != "" {
+			if sl.OpenCodeDirectory != "" && (!arming || sl.OpenCodeRoot != "") {
 				evidence.Foreground = recipe.NewSessionForeground{ID: sl.OpenCodeRoot, Directory: sl.OpenCodeDirectory}
 			}
 		}
-		if v.OpenCodeAIRC == nil {
+		if b := v.OpenCodeAIRC; b != nil {
+			evidence.Binding = recipe.NewSessionBinding{
+				Foreground: recipe.NewSessionForeground{ID: b.Root, Directory: b.Directory},
+				PID:        b.PID, Since: b.Since,
+			}
+		} else if !arming {
 			return evidence, errors.New("the installed OpenCode plugin did not report its listener support; inspect the chat feature")
 		}
-		b := v.OpenCodeAIRC
-		evidence.Binding = recipe.NewSessionBinding{
-			Foreground: recipe.NewSessionForeground{ID: b.Root, Directory: b.Directory},
-			PID:        b.PID, Since: b.Since,
-		}
+		evidence.AwaitingForeground = arming && (v.OpenCodeAIRC == nil || evidence.Foreground.ID == "" && !evidence.Home)
 	case agentprofile.RecipeHolderExtension:
 		evidence.Kind = "subscribe"
-		if v.PiRecipe == nil || !v.PiRecipe.NewSessionReady {
+		switch {
+		case v.PiRecipe == nil && arming:
+			evidence.AwaitingForeground = true
+		case v.PiRecipe == nil || !v.PiRecipe.NewSessionReady:
 			return evidence, errors.New("could not verify the Pi holder listener extension; inspect the box from the host")
+		default:
+			evidence.Foreground = recipe.NewSessionForeground{ID: v.PiRecipe.Session}
+			evidence.ForegroundAt = v.PiRecipe.StartedAt
+			evidence.Binding = recipe.NewSessionBinding{Foreground: evidence.Foreground, PID: v.PiRecipe.ListenerPID, Since: v.PiRecipe.ListenerSince}
 		}
-		evidence.Foreground = recipe.NewSessionForeground{ID: v.PiRecipe.Session}
-		evidence.ForegroundAt = v.PiRecipe.StartedAt
-		evidence.Binding = recipe.NewSessionBinding{Foreground: evidence.Foreground, PID: v.PiRecipe.ListenerPID, Since: v.PiRecipe.ListenerSince}
 	case agentprofile.RecipeStatusPanel, agentprofile.RecipeObservedHook, agentprofile.RecipeNativeWait:
 		evidence.CanRestart = true
 		evidence.Kind = "subscribe"
@@ -100,6 +122,12 @@ func readRecipeNewSession(ctx context.Context, target controllerTarget, box stri
 	default:
 		return evidence, errors.New("this agent does not have a managed new-session listener handoff")
 	}
+	if arming && client != defaultChatClient {
+		evidence.Kind = "wait"
+		evidence.Enrollment = expected.BoxID
+		readNamedRecipeStatus(ctx, target, box, client, "", &evidence)
+		return evidence, recheckRecipeListenerHolder(ctx, target, box, expected, arming)
+	}
 	var room managedchat.Status
 	if err := callChatTargetInto(ctx, target, "chat.status", chatRuntimeRequest{}, &room, io.Discard); err != nil {
 		return evidence, err
@@ -110,18 +138,21 @@ func readRecipeNewSession(ctx context.Context, target controllerTarget, box stri
 			break
 		}
 	}
-	if evidence.Enrollment == "" {
-		return evidence, nil
+	if bound := expected.Listener; bound != nil &&
+		(room.Room == nil || room.Room.ID != bound.Enrollment.RoomID || evidence.Enrollment != bound.Enrollment.MemberID) {
+		return evidence, recipe.ErrListenerTargetChanged
 	}
-	status, err := recipeExec(ctx, target, box, []string{"airc", "status", defaultChatClient})
-	if err != nil || status.Exit != 0 {
+	if evidence.Enrollment == "" {
 		return evidence, nil
 	}
 	account, err := managedchat.AuthAccount(evidence.Enrollment)
 	if err != nil {
 		return evidence, err
 	}
-	parseNewSessionStatus(&evidence, string(status.Stdout), account)
+	if !readNamedRecipeStatus(ctx, target, box, client, account, &evidence) && !arming {
+		evidence.Stopped = false
+		return evidence, nil
+	}
 	if adapter != agentprofile.RecipeRoutedRoot && adapter != agentprofile.RecipeHolderExtension && evidence.StatusRead && evidence.Connected {
 		consumer := evidence.Consumer
 		check, err := recipeExec(ctx, target, box, []string{features.AgentNewSessionListener, "ready", agent})
@@ -137,6 +168,7 @@ func readRecipeNewSession(ctx context.Context, target controllerTarget, box stri
 				if err != nil || again.Exit != 0 {
 					evidence.StatusRead = false
 				} else {
+					evidence.ListenerSeen = arming
 					parseNewSessionStatus(&evidence, string(again.Stdout), account)
 					if evidence.StatusRead && evidence.Connected && evidence.Consumer == consumer {
 						evidence.Binding = recipe.NewSessionBinding{Foreground: evidence.Foreground, PID: consumer.PID, Since: consumer.Since}
@@ -145,12 +177,40 @@ func readRecipeNewSession(ctx context.Context, target controllerTarget, box stri
 			}
 		}
 	}
-	// The status command is read-only. Confirm that it still refers to the same holder.
-	latest, err := readRecipeBox(ctx, target, box, false)
-	if err != nil || latest.Config.ID != expected.BoxID || recipeBoxLaunch(latest) != expected.Launch {
-		return recipe.NewSessionEvidence{}, errors.New("the box or holder changed while reading the AIRC listener")
+	return evidence, recheckRecipeListenerHolder(ctx, target, box, expected, arming)
+}
+
+func readNamedRecipeStatus(ctx context.Context, target controllerTarget, box, client, account string, evidence *recipe.NewSessionEvidence) bool {
+	status, err := recipeExec(ctx, target, box, []string{"airc", "status", client})
+	if err != nil {
+		return false
 	}
-	return evidence, nil
+	if status.Exit != 0 {
+		evidence.Stopped = strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(status.Stderr)), "!")), "session "+client+" is stopped;")
+		return false
+	}
+	parseNewSessionStatus(evidence, string(status.Stdout), account)
+	return true
+}
+
+// The status command is read-only. Confirm that it still refers to the same holder.
+func recheckRecipeListenerHolder(ctx context.Context, target controllerTarget, box string, expected recipeRuntime, arming bool) error {
+	latest, err := readRecipeBox(ctx, target, box, false)
+	if arming {
+		if err != nil {
+			return err
+		}
+		return checkRecipeListenerObservation(latest, expected)
+	}
+	if err != nil || latest.Config.ID != expected.BoxID || recipeBoxLaunch(latest) != expected.Launch || latest.State.Runtime != boxstate.RuntimeRunning {
+		return errors.New("the box or holder changed while reading the AIRC listener")
+	}
+	return nil
+}
+
+func checkRecipeListenerObservation(view controllerBoxView, expected recipeRuntime) error {
+	target := triggerListenerTarget{BoxID: expected.BoxID, Holder: expected.Launch.Holder, Generation: expected.Launch.Generation}
+	return target.check(view.Config.ID, view.State.Runtime, view.State.Session.Holder, recipeBoxLaunch(view))
 }
 
 // recipeNativeWaitForeground accepts native activity only from the current
@@ -169,12 +229,13 @@ func recipeNativeWaitForeground(c *agentsession.Status, generation uint64) (id, 
 func parseNewSessionStatus(e *recipe.NewSessionEvidence, out, account string) {
 	e.StatusRead = false
 	e.Consumer = recipe.NewSessionConsumer{}
-	e.Pending, e.Waiter = false, false
+	e.Pending, e.Waiter, e.WaiterUnknown = false, false, false
 	header, _, _ := strings.Cut(out, "\n")
 	prefix, _, _ := strings.Cut(header, "); epoch=")
 	_, actual, _ := strings.Cut(prefix, "(")
-	e.Connected = strings.HasPrefix(header, "connected; ") && account != "" && actual == account
-	e.Stopped = strings.HasPrefix(header, "stopped; ") && account != "" && actual == account
+	matching := account == "" || actual == account
+	e.Connected = strings.HasPrefix(header, "connected; ") && matching
+	e.Stopped = strings.HasPrefix(header, "stopped; ") && matching
 	var seenDelivery, seenWaiter, seenConsumer bool
 	for line := range strings.SplitSeq(out, "\n") {
 		switch {
@@ -199,6 +260,7 @@ func parseNewSessionStatus(e *recipe.NewSessionEvidence, out, account string) {
 			}
 			seenWaiter = true
 			e.Waiter = line != "waiter: none"
+			e.WaiterUnknown = e.Waiter && !strings.HasPrefix(line, "waiter: armed wake=")
 		case strings.HasPrefix(line, "delivery consumer: "):
 			if seenConsumer {
 				return

@@ -5,7 +5,8 @@ exit verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying cha
 Waits verified on `467dcc9ed312e890e479753feb6a4430952f3105` and accompanying changes.
 Compact evidence refreshed on `6c8d77b2` and accompanying changes.
 Pre-attach remedies and public outcomes verified on `129dbf7a0104b60457e517f6a36b4a32376b0ba4` and accompanying changes.
-Wake input selection and CLI source references verified at `e5dfe061` and accompanying changes.
+Listener arm inputs, admission and outcome verified at `821761474` and accompanying changes.
+Startup arming identity verified at `2b9b74d694ff1a2829caf312cad4f1f2aa26c771` and accompanying changes.
 The explicit runtime restart belongs to [new-session](recipe-new-session.md).
 Format, catalog and check are in [recipes](recipes.md); screen steps in
 [recipe screen steps](recipe-screens.md).
@@ -19,14 +20,31 @@ or explicit file. Operators use their current-space endpoint and normal
 request and pre-effect checks for inventory, exec and exact-session attach
 through box use. [1](#source-1) [2](#source-2) [10](#source-10) [11](#source-11)
 
-[FACT] For built-in `arm-chat-listener` on the native-wait recipe adapter
-(agy), the CLI reads the box and uses its saved role when `wake` is omitted
-for client `space`. Managers and coordinators get `messages`. Other roles
-get `mentions`. The built-in
-recipe keeps its YAML fallback of `mentions` for other named clients. An
-explicit `wake` goes to recipe validation as supplied. Custom recipes
-use their declared defaults. [18](#source-18) [19](#source-19)
-[20](#source-20) [21](#source-21) [22](#source-22)
+[FACT] For built-in `arm-chat-listener` and client `space`, an omitted
+`wake` follows the box's saved role. A startup attempt uses the role at
+launch. Managers and coordinators get
+`messages`. Other roles get `mentions`. Only agy supports other named
+clients, which default to `mentions`. Explicit input goes to validation
+as supplied. Codex and agy can select the kickoff mode, Claude asserts a
+monitor mode, and OpenCode and Pi follow the role. Custom recipes use their
+own defaults. [18](#source-18) [19](#source-19) [20](#source-20)
+[21](#source-21) [22](#source-22) [23](#source-23)
+
+[FACT] The CLI requires a managed identity even for Claude's observation-only
+route. The listener recipe's `ok` result has `listener=armed` after a
+matching live registration. `observed=submitted` records acknowledged Enter
+for the listener request. A Codex status query does not count as a
+listener request. [23](#source-23) [24](#source-24) [25](#source-25)
+
+[FACT] Automatic arming and its matching saved action start with the
+launch's holder and enrollment. The recipe compares its initial
+inventory with the captured holder and checks the bound chat member
+before the first client status read. The identity reads finish before
+the final screen and peer check for typing, the draft check for Enter,
+and the panel check for keys. Unavailable runtime or an unreadable holder
+leaves the lookup unconfirmed. A different observed holder proves a change
+even when the launch record fails verification.
+[18](#source-18) [26](#source-26) [27](#source-27) [28](#source-28) [29](#source-29)
 
 [FACT] The box's metadata comes from the read-only `box.inventory` reply:
 `${box.name}`, `space`, `agent` (`none` for an agentless box), `account`,
@@ -103,9 +121,9 @@ recipe run. [15](#source-15) [16](#source-16) [17](#source-17)
 ## Sources
 
 1. <a id="source-1"></a> [Command](../../cmd/yoloctl/recipe_run.go#L33) — `newRecipeRunCmd`, `parseRecipeInputs`, `printRecipeResult`.
-2. <a id="source-2"></a> [Runner](../../internal/recipe/run.go#L148) — `Execute`, `steps`, `cond`, `repeat`, `read`, `set`, `arithmetic`.
-3. <a id="source-3"></a> [Box metadata](../../cmd/yoloctl/recipe_run.go#L359-L402) — `recipeBoxFields`.
-4. <a id="source-4"></a> [Exec proof](../../cmd/yoloctl/recipe_run.go#L504-L589) — `recipeExec`, `recipeExecReceipt`, `execExitRecords`.
+2. <a id="source-2"></a> [Runner](../../internal/recipe/run.go#L159) — `Execute`, `steps`, `cond`, `repeat`, `read`, `set`, `arithmetic`.
+3. <a id="source-3"></a> [Box metadata](../../cmd/yoloctl/recipe_run.go#L395-L439) — `recipeBoxFields`.
+4. <a id="source-4"></a> [Exec proof](../../cmd/yoloctl/recipe_run.go#L540-L635) — `recipeExec`, `recipeExecReceipt`, `execExitRecords`.
 5. <a id="source-5"></a> [Effect phase](../../internal/controller/receipts.go#L36) — `waiting` proves no permission; `started` permits effects.
 6. <a id="source-6"></a> [Receipt visibility](../../internal/controller/operation_views.go#L17-L43) — `visibleReceipt` and `operationView`.
 7. <a id="source-7"></a> [Runner tests](../../internal/recipe/run_test.go#L60) — `TestWorkdirChangesRun` and the exec, exit, input, repeat and deadline cases.
@@ -113,14 +131,21 @@ recipe run. [15](#source-15) [16](#source-16) [17](#source-17)
 9. <a id="source-9"></a> [Exit record](../../cmd/yoloctl/run.go#L215) — `ExecExitStatusKey`, `recordExecExit`.
 10. <a id="source-10"></a> [Operator route and space selection](../../cmd/yoloctl/controller_client.go#L49-L97) — `selectControllerTarget`, `operatorTarget`.
 11. <a id="source-11"></a> [Exact-session box use attachment](../../cmd/yoloctl/recipe_terminal.go#L90-L159) — `startBoxUseTerminal`.
-12. <a id="source-12"></a> [Conversation refresh](../../cmd/yoloctl/recipe_run.go#L434-L465) — `readRecipeConversation`.
+12. <a id="source-12"></a> [Conversation refresh](../../cmd/yoloctl/recipe_run.go#L470-L501) — `readRecipeConversation`.
 13. <a id="source-13"></a> [Named inventory](../../cmd/yoloctl/controller_views.go#L321-L357) — recipe `box.inventory` fields.
 14. <a id="source-14"></a> [Compact](../../internal/recipe/builtin/compact.yaml#L62) — the Codex status path.
-15. <a id="source-15"></a> [Typed recipe completion](../../cmd/yoloctl/recipe_run.go#L601-L604) — `printRecipeResult` reports the trigger result.
-16. <a id="source-16"></a> [Literal stop projection](../../internal/recipe/run.go#L203-L212).
+15. <a id="source-15"></a> [Typed recipe completion](../../cmd/yoloctl/recipe_run.go#L637-L640) — `printRecipeResult` reports the trigger result.
+16. <a id="source-16"></a> [Literal stop projection](../../internal/recipe/run.go#L217-L226).
 17. <a id="source-17"></a> [Manual pre-attach remedy](../../internal/recipe/stop_remedy.go#L28-L40) — generated from validated box and space names.
-18. <a id="source-18"></a> [Resolve inputs, then read the box](../../cmd/yoloctl/recipe_run.go#L96-L122) — applies the selected wake after inventory.
-19. <a id="source-19"></a> [Wake selection from inventory](../../cmd/yoloctl/recipe_run.go#L388-L410) — `recipeBoxFields` and `applyRecipeWakeDefault`.
+18. <a id="source-18"></a> [Resolve inputs and check the captured holder](../../cmd/yoloctl/recipe_run.go#L96-L140) — applies the selected wake after inventory.
+19. <a id="source-19"></a> [Wake selection from inventory](../../cmd/yoloctl/recipe_run.go#L424-L446) — `recipeBoxFields` and `applyRecipeWakeDefault`.
 20. <a id="source-20"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L7-L14) — `chatWakeForRole`.
-21. <a id="source-21"></a> [Built-in agy inputs](../../internal/recipe/builtin/arm-chat-listener.yaml#L1-L5) — `wake` falls back to `mentions`.
-22. <a id="source-22"></a> [Built-in recipe adapter data](../../internal/agentprofile/recipe.go#L16-L29) — agy selects `RecipeNativeWait`.
+21. <a id="source-21"></a> [Built-in arming inputs](../../internal/recipe/builtin/arm-chat-listener.yaml#L1-L5) — `wake` falls back to `mentions`.
+22. <a id="source-22"></a> [Built-in recipe adapter data](../../internal/agentprofile/recipe.go#L16-L29).
+23. <a id="source-23"></a> [Listener selection and verification](../../internal/recipe/arm_chat_listener.go#L55-L210).
+24. <a id="source-24"></a> [Managed identity precheck](../../cmd/yoloctl/recipe_run.go#L267-L313) — also called for the observation-only arming branch.
+25. <a id="source-25"></a> [Acknowledged submit](../../internal/recipe/terminal.go#L669-L691) — listener requests and status queries use separate state.
+26. <a id="source-26"></a> [Captured room and member check](../../cmd/yoloctl/recipe_new_session.go#L131-L152) — checks the bound member before calling `airc status`.
+27. <a id="source-27"></a> [Holder recheck](../../cmd/yoloctl/recipe_new_session.go#L179-L214) — ends the listener evidence read before text or Enter.
+28. <a id="source-28"></a> [Final screen checks](../../internal/recipe/arm_chat_listener.go#L212-L300) — `checkArmInput` and `refreshArmPanel`.
+29. <a id="source-29"></a> [Listener launch evidence](../../cmd/yoloctl/trigger_client.go#L46-L61) — compares the observed holder and verified launch to the original target.

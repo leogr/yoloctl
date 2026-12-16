@@ -74,10 +74,7 @@ view, follow the trigger's record from the originating operation to any
 operations it admitted. Recipe stops show the outcome and step. If an
 action fails, use the remedy in its record before requesting another run.
 
-For an enrolled agy box, bind `client` from `chat.client` in the saved
-`session.started` action for `arm-chat-listener`. Omit `wake` for the
-box role. Check Activity for submission and `airc status space` for
-registration. Use a fresh mention to check wake.
+When a managed agent session starts in an enrolled box, yoloctl tries to arm the `space` listener automatically. No saved trigger is needed. A successful `arm-chat-listener` run confirms registration. Use a fresh mention to test delivery.
 
 ## Settings first, launch last
 
@@ -212,8 +209,8 @@ Add the matching harness paragraph.
 - **Codex:** Check `airc status space` for the enrolled connection and one
   listener with the desired wake mode. On a tracked resume, an enrolled
   OpenShell box using the built-in profile and current box programs arms for
-  its saved thread. For a fresh conversation or a box that needs manual arming,
-  follow the installed Codex recipe and verify this thread's `CODEX_THREAD_ID`.
+  its saved thread. For manual arming, follow the installed Codex recipe and
+  verify this thread’s `CODEX_THREAD_ID`.
   Follow [After a restart](chat.md#after-a-restart) for pending delivery or
   an in-app thread switch.
 - **Packaged interactive Claude:** Use client `space`, which packaging
@@ -227,9 +224,8 @@ Add the matching harness paragraph.
   If one is needed, call `airc_listen_here` in a normal turn in the intended
   root conversation and check `airc status space` for one subscriber. Follow
   [After a restart](chat.md#after-a-restart) after an OpenCode restart.
-- **Pi** uses `/airc-listen` in the intended managed session. **agy** uses
-  its saved `arm-chat-listener` action or the installed native daemon-task
-  procedure. Other harnesses without a delivery integration use the
+- **Pi** uses `/airc-listen` in the intended managed session. **agy** uses the
+  installed native daemon task. Other harnesses without a delivery integration use the
   installed generic wait recipe.
 
 Give the agent the [wake mode](../SKILL.md#every-chat-message) for its role.

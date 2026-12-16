@@ -18,6 +18,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/session"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
@@ -116,8 +117,8 @@ func (f *identityFixture) begin(cfg *agentbox.Config) *trackedLaunch {
 
 // start is the fake holder launch: it records argv, captures the record as
 // StartHolderUnit would find it, and writes this launch's marker.
-func (f *identityFixture) start(name string) func([]string, string, *session.ModelSelection, string) error {
-	return func(argv []string, token string, selection *session.ModelSelection, resumeID string) error {
+func (f *identityFixture) start(name string) func([]string, string, *session.ModelSelection, string) (*controller.ListenerStart, error) {
+	return func(argv []string, token string, selection *session.ModelSelection, resumeID string) (*controller.ListenerStart, error) {
 		f.starts = append(f.starts, argv)
 		f.resumeIDs = append(f.resumeIDs, resumeID)
 		rec, _, err := agentsession.Load("work", name)
@@ -126,11 +127,11 @@ func (f *identityFixture) start(name string) func([]string, string, *session.Mod
 		}
 		f.recordAtStart = rec
 		if f.startErr != nil {
-			return f.startErr
+			return nil, f.startErr
 		}
 		f.unit[name] = true
 		f.marker[name] = session.Marker{StartedAt: time.Unix(100, 0), HolderPID: 7, LaunchToken: token, ModelSelection: selection}
-		return nil
+		return nil, nil
 	}
 }
 
@@ -147,7 +148,12 @@ func (f *identityFixture) launchOnce(cfg *agentbox.Config, opts sessionStartOpti
 	if kind == "" {
 		f.t.Fatal("a tracked claude box planned an untracked launch")
 	}
-	if err := l.launch(f.launchCtx, container.New("work"), cfg, kind, f.start(cfg.Name)); err != nil {
+	start := f.start(cfg.Name)
+	if err := l.launch(f.launchCtx, container.New("work"), cfg, kind,
+		func(argv []string, token string, selection *session.ModelSelection, resumeID string) (*controller.ListenerStart, error) {
+			_, err := start(argv, token, selection, resumeID)
+			return sessionListenerStart(f.launchCtx, cfg, nil, opts.NewSession, resumeID), err
+		}); err != nil {
 		return nil, err
 	}
 	rec, _, err := agentsession.Load("work", cfg.Name)
@@ -325,7 +331,7 @@ func TestTrackedDetachedStartupSettlesWithOrWithoutReporting(t *testing.T) {
 					if err != nil {
 						return err
 					}
-					return l.launch(ctx, c, cfg, kind, func(_ []string, token string, _ *session.ModelSelection, _ string) error {
+					return l.launch(ctx, c, cfg, kind, func(_ []string, token string, _ *session.ModelSelection, _ string) (*controller.ListenerStart, error) {
 						detachedStartupFrom(ctx).dispatched = tc.dispatched
 						if tc.record != "" {
 							record := tc.record + "launch_token: " + token + "\n"
@@ -333,7 +339,7 @@ func TestTrackedDetachedStartupSettlesWithOrWithoutReporting(t *testing.T) {
 								t.Fatal(err)
 							}
 						}
-						return tc.startErr
+						return nil, tc.startErr
 					})
 				}
 				err := startDetachedAgent(held(t.Context()), cfg, io.Discard, true, false, report)

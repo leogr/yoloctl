@@ -1,7 +1,8 @@
 # Lifecycle trigger declarations and execution
 
 Verification: `40e501907d6a332187b47a363c207423149f7e81` and the accompanying declaration and catalog changes.
-agy wake selection verified at `6c1a31b6` and accompanying changes.
+Managed listener arming verified at `821761474` and accompanying changes.
+Automatic startup arming verified at `2b9b74d694ff1a2829caf312cad4f1f2aa26c771` and accompanying changes.
 Chat CLI, runtime and service anchors re-checked at `7fc8530f` and accompanying changes.
 
 [FACT] A box manifest or template can carry an ordered `triggers` list.
@@ -57,7 +58,8 @@ generation's report directory with its own cursor, including early
 reports. The first current, foreground `SessionStart` with source
 `startup` or `resume` supplies `hook.source` and `hook.session_id`.
 The observer checks the exact launch, holder and run again before
-dispatch. An ordinary `session.started` entry fires independently.
+dispatch. An ordinary `session.started` entry fires without waiting for
+the hook.
 [15](#source-15) [16](#source-16) [17](#source-17) [20](#source-20)
 
 [FACT] A managed recreate qualifies the old container and the exact run
@@ -69,21 +71,26 @@ run yields no replacement event. Enrollment and revocation with
 `--recreate` share the run recorder from the typed chat operation.
 [18](#source-18) [19](#source-19) [21](#source-21)
 
-[FACT] The built-in agy arming recipe defaults to the saved role for
-`space` with omitted wake on both direct and triggered runs. Explicit
-inputs keep their values. Other names keep the recipe default of
-`mentions`. [22](#source-22) [25](#source-25) [26](#source-26) [27](#source-27)
-It reads the live AIRC client
-before and after its prompt wait. It can submit once on a free composer
-when waiter and consumer fields both report absence. An existing
-registration of unknown ownership, a disconnected client and a person
-screen cause no input. A confirmed registration on `space` gives a
-`new-session` remedy with validated box, space and wake arguments. An unreadable
-status gives the client inspection remedy. The output records
-submission. Registration and wake require separate observations. The
-`new-session` recipe keeps its own arming attempt on the replacement holder. The controller
-retains the session event and its other actions, including an arming
-action for a different box. [22](#source-22) [23](#source-23) [24](#source-24)
+[FACT] A supported enrolled agent start can publish `session.started`
+with no saved entries. The launch captures its projected room and member
+and its role's wake mode. A `new-session` replacement and an eligible
+Codex resume own their listener action. An ordinary start tries the
+built-in `arm-chat-listener` after the saved actions. Clearing the
+trigger list leaves the default in effect.
+[15](#source-15) [22](#source-22) [23](#source-23) [24](#source-24)
+[25](#source-25) [26](#source-26) [27](#source-27) [28](#source-28)
+
+[FACT] Release shares one starter with matching box and session events
+in the operation and exact run. The first matching saved action to
+arm this box's `space` client claims the ordinary attempt. A failed
+binding or an uncertain result does not trigger a retry. The later
+foreground event retains its own predicates and skips duplicate arming.
+A `new-session` replacement excludes same-box arming for all client names
+on both session events. Peer and unrelated actions retain their order.
+On box events and ordinary starts, other clients retain their actions.
+The default uses a private fixed-action proof. It and matching saved
+attempts check the original member and holder before input.
+[8](#source-8) [9](#source-9) [29](#source-29) [30](#source-30) [31](#source-31)
 
 ## Sources
 
@@ -94,23 +101,27 @@ action for a different box. [22](#source-22) [23](#source-23) [24](#source-24)
 5. <a id="source-5"></a> [Box inspect manifest](../../cmd/yoloctl/agentbox_inspect.go#L618-L624).
 6. <a id="source-6"></a> [Declaration identity](../../internal/agentbox/identity.go#L26-L45).
 7. <a id="source-7"></a> [Recipe and screen snapshots](../../internal/recipe/snapshot.go#L29).
-8. <a id="source-8"></a> [Private invocation and snapshot](../../cmd/yoloctl/trigger_dispatch_linux.go#L76).
+8. <a id="source-8"></a> [Private invocation and snapshot](../../cmd/yoloctl/trigger_dispatch_linux.go#L119-L146) — `invokeTriggerObservation`.
 9. <a id="source-9"></a> [Grant and exact source checks](../../cmd/yoloctl/trigger_grant.go#L25).
 10. <a id="source-10"></a> [Restricted client startup](../../cmd/yoloctl/trigger_client_linux.go#L22).
 11. <a id="source-11"></a> [Busy stop target check](../../cmd/yoloctl/box_stop_beside.go#L102).
-12. <a id="source-12"></a> [Dispatch and recording](../../cmd/yoloctl/trigger_dispatch_linux.go#L35-L73).
-13. <a id="source-13"></a> [Attempt settlement and links](../../internal/controller/trigger_activity.go#L72-L133).
+12. <a id="source-12"></a> [Dispatch and recording](../../cmd/yoloctl/trigger_dispatch_linux.go#L35-L117).
+13. <a id="source-13"></a> [Attempt settlement and links](../../internal/controller/trigger_activity.go#L73-L134).
 14. <a id="source-14"></a> [Receipt reservations](../../internal/controller/holds.go#L29).
-15. <a id="source-15"></a> [Tracked holder and separate trigger lists](../../cmd/yoloctl/lifecycle_events.go#L133-L161).
+15. <a id="source-15"></a> [Holder, enrollment and starter capture](../../cmd/yoloctl/lifecycle_events.go#L137-L191) — `reportSessionStarted` and `sessionListenerStart`.
 16. <a id="source-16"></a> [Observer at release](../../internal/controller/lifecycle_events.go#L108-L149).
 17. <a id="source-17"></a> [Scoped report reader and current launch checks](../../cmd/yoloctl/lifecycle_foreground.go#L16-L109).
 18. <a id="source-18"></a> [Managed recreate completion](../../cmd/yoloctl/managed_applier.go#L134-L195).
 19. <a id="source-19"></a> [Replacement observation and event order](../../cmd/yoloctl/lifecycle_recreate.go#L11-L60).
 20. <a id="source-20"></a> [Foreground-capable reporter features](../../cmd/yoloctl/lifecycle_foreground.go#L111-L114).
 21. <a id="source-21"></a> [Membership recreation run recorder](../../cmd/yoloctl/chat_runtime.go#L132-L136).
-22. <a id="source-22"></a> [agy arming recipe](../../internal/recipe/builtin/arm-chat-listener.yaml#L1) — `TestArmChatListenerRechecksStatusAfterPromptWait` exercises a registration that appears between the two reads.
+22. <a id="source-22"></a> [Built-in listener branches](../../internal/recipe/builtin/arm-chat-listener.yaml#L1-L94) — the `capture` and `armed` reads call `readArmListener`.
 23. <a id="source-23"></a> [new-session advice](../../internal/recipe/stop_remedy.go#L11-L24) — enrolled agy client and validated arguments.
-24. <a id="source-24"></a> [Replacement dispatch](../../cmd/yoloctl/trigger_lifecycle_linux.go#L19-L50) — same-box arming omitted from the replacement delivery.
-25. <a id="source-25"></a> [Recipe runtime default](../../cmd/yoloctl/recipe_run.go#L388-L410) — inventory mode and `applyRecipeWakeDefault`.
+24. <a id="source-24"></a> [Choosing the matching saved or default action](../../cmd/yoloctl/trigger_dispatch_linux.go#L39-L117) — `dispatchTriggerActions`.
+25. <a id="source-25"></a> [Recipe runtime default](../../cmd/yoloctl/recipe_run.go#L118-L140) — launch mode or live role for a direct run.
 26. <a id="source-26"></a> [Saved recipe input binding](../../cmd/yoloctl/trigger_bind.go#L53-L76) — passes the declared inputs to the ordinary command.
-27. <a id="source-27"></a> [Saved recipe snapshot selection](../../cmd/yoloctl/trigger_client.go#L177-L189) — uses the snapshotted recipe and screens.
+27. <a id="source-27"></a> [Triggered recipe snapshot selection](../../cmd/yoloctl/trigger_client.go#L207-L217) — uses the snapshotted recipe and screens.
+28. <a id="source-28"></a> [Built-in evidence step routing](../../internal/recipe/run.go#L270-L275) — `readArmListener`.
+29. <a id="source-29"></a> [Run-scoped release ownership](../../internal/controller/lifecycle_listener.go#L59-L95) — `bindListenerOpportunities`.
+30. <a id="source-30"></a> [Action and membership matching](../../cmd/yoloctl/trigger_listener.go#L19-L98) — default entry, resolved source/client and original membership.
+31. <a id="source-31"></a> [Replacement session filter](../../cmd/yoloctl/trigger_lifecycle_linux.go#L19-L27).

@@ -29,8 +29,29 @@ func checkTriggerGrant(ctx context.Context, principal controller.Principal) (*co
 		return nil, controller.TriggerContextChanged
 	}
 	cfg, err := agentbox.Load(proof.Space, proof.Source)
+	if err != nil && proof.Listener != nil && proof.Listener.Default && !missingBoxLeaf(proof.Space, proof.Source, err) {
+		return nil, controller.TriggerSessionUnverified
+	}
 	if err != nil || cfg.ID != proof.Declaration {
 		return nil, controller.TriggerDeclarationChanged
+	}
+	if binding := proof.Listener; binding != nil {
+		room, err := triggerChatRoom()
+		if err != nil && binding.Default {
+			return nil, controller.TriggerSessionUnverified
+		}
+		if err != nil || proof.Holder == "" || proof.LaunchToken == "" ||
+			!listenerEnrollmentCurrent(room, proof.Source, proof.Declaration, binding.ListenerEnrollment) {
+			return nil, controller.TriggerSessionChanged
+		}
+		if binding.Default {
+			entry := defaultListenerEntry(binding.Wake)
+			digest, err := triggerDigest(entry)
+			if err != nil || proof.Entry != entry.Name || proof.Event != entry.On || proof.Digest != digest {
+				return nil, controller.TriggerContextChanged
+			}
+			return proof, nil
+		}
 	}
 	for _, entry := range cfg.Triggers {
 		if entry.Name == proof.Entry && entry.On == proof.Event {
@@ -42,6 +63,17 @@ func checkTriggerGrant(ctx context.Context, principal controller.Principal) (*co
 		}
 	}
 	return nil, controller.TriggerEntryChanged
+}
+
+func checkTriggerWorkerAdmission(ctx context.Context, principal controller.Principal, req controller.Request) error {
+	proof, err := checkTriggerGrant(ctx, principal)
+	if err != nil {
+		return err
+	}
+	if proof.Listener != nil && proof.Listener.Default && !defaultListenerRequestAllowed(proof, req) {
+		return controller.TriggerContextChanged
+	}
+	return nil
 }
 
 func checkTriggerEffect(ctx context.Context, principal controller.Principal, req controller.Request) error {

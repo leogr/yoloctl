@@ -39,10 +39,10 @@ type LifecycleFact struct {
 	Mode          string
 	HookSource    string
 	HookSessionID string
-	// The new-session recipe owns arming the listener on this replacement holder.
-	NewSessionOwnsListener bool `json:",omitempty"`
-	Entries                trigger.List
-	Origin                 string `json:"-"`
+	Listener      *ListenerStart `json:",omitempty"`
+	Entries       trigger.List
+	Origin        string               `json:"-"`
+	Arming        *ListenerOpportunity `json:"-"`
 }
 
 type lifecycleRecorderKey struct{}
@@ -186,7 +186,10 @@ func (o *operationLifecycle) record(_ context.Context, fact LifecycleFact) error
 		fact.Box == "" || fact.DeclarationID == "" || container.ValidateContainerID(fact.Run.ID) != nil || fact.Run.StartedAt == "" {
 		return errors.New("invalid lifecycle observation")
 	}
-	if len(fact.Entries) == 0 {
+	if fact.Listener != nil && (fact.Event != SessionStarted || !fact.Listener.valid()) {
+		return errors.New("invalid lifecycle observation")
+	}
+	if len(fact.Entries) == 0 && fact.Listener == nil {
 		return errors.New("lifecycle observation has no matching trigger entries")
 	}
 	for _, entry := range fact.Entries {
@@ -231,6 +234,7 @@ func (o *operationLifecycle) release() {
 	}
 	o.released = true
 	if o.scheduler != nil {
+		bindListenerOpportunities(o.facts)
 		o.scheduler.enqueue(o.facts)
 	}
 	o.facts = nil

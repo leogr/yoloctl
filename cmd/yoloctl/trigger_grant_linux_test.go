@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +16,9 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/recipe"
+	"github.com/leogr/yoloctl/internal/sandbox"
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/trigger"
@@ -33,9 +38,16 @@ func TestTriggerGrantRechecksDeclarationEntryRunAndHolder(t *testing.T) {
 	}
 
 	dir := t.TempDir()
+	uid, gid := os.Geteuid(), os.Getegid()
+	if uid == 0 {
+		uid = 1000
+	}
+	if gid == 0 {
+		gid = 1000
+	}
 	native := spaceenv.Context{Schema: 1, Space: "work", DiskID: agentbox.NewIdentity(), DiskUUID: "fixture",
 		DiskMount: dir, ConfigDir: filepath.Join(dir, "config"), CatalogDir: spaceenv.CatalogRoot,
-		HostConfigRoot: filepath.Join(dir, "host"), UID: 1000, GID: 1000, Bundle: "fixture", Generation: "fixture"}
+		HostConfigRoot: filepath.Join(dir, "host"), UID: uid, GID: gid, Bundle: "fixture", Generation: "fixture"}
 	if err := spaceenv.Configure(native); err != nil {
 		t.Fatal(err)
 	}
@@ -99,6 +111,9 @@ func TestTriggerGrantRechecksDeclarationEntryRunAndHolder(t *testing.T) {
 	if err := checkOperatorPrincipal(t.Context(), principal); err == nil {
 		t.Fatal("principal without the private proof was accepted")
 	}
+	t.Run("default listener binds the launch and enrollment", func(t *testing.T) {
+		fixtureDefaultListenerGrant(t, native, cfg, proof, write)
+	})
 
 	active = false
 	if err := checkTriggerEffect(ctx, principal, source); err == nil {
@@ -230,4 +245,247 @@ func TestTriggerGrantRechecksDeclarationEntryRunAndHolder(t *testing.T) {
 	if err := checkOperatorPrincipal(ctx, principal); err == nil || !strings.Contains(err.Error(), "source declaration has changed") {
 		t.Fatalf("replacement declaration result: %v", err)
 	}
+}
+
+func fixtureDefaultListenerGrant(t *testing.T, native spaceenv.Context, cfg *agentbox.Config, recorded controller.TriggerProof, write func()) {
+	t.Helper()
+	for _, rel := range []string{"config/accounts", ".controller"} {
+		if err := os.Mkdir(filepath.Join(native.DiskMount, rel), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := managedchat.Store{Space: native.Space, Disk: native.DiskMount, DiskID: native.DiskID, UID: native.UID, GID: native.GID}
+	box := managedchat.Box{Name: cfg.Name, ID: cfg.ID}
+	inventory := managedchat.Inventory{Complete: true, Declarations: map[string]string{box.Name: box.ID}, Runtime: map[string]bool{}}
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	room, err = store.Enroll(box, room.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrollment := controller.ListenerEnrollment{RoomID: room.ID, MemberID: room.Members[0].ID, Wake: "messages"}
+	saved := cfg.Triggers
+	t.Cleanup(func() { cfg.Triggers = saved; write() })
+	manifestPath, err := layout.BoxPath(cfg.Space, cfg.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, spec := range []struct {
+		agent, triggerYAML, mode string
+		generation               uint64
+	}{
+		{agent: "agy", mode: "new", generation: 9},
+		{agent: "claude", triggerYAML: "triggers: null\n", mode: "resume", generation: 9},
+		{agent: "codex", triggerYAML: "triggers: []\n", mode: "new", generation: 9},
+		{agent: "opencode", mode: "resume", generation: 9},
+		{agent: "pi", triggerYAML: "triggers: []\n", mode: "manual"},
+		{agent: "none", mode: "shell"},
+	} {
+		t.Run(spec.agent, func(t *testing.T) {
+			base := *cfg
+			base.Agent, base.Account, base.Role = spec.agent, "test-account", "coordinator"
+			base.Features, base.Triggers = []string{"yolo.chat.skill"}, nil
+			raw, err := yaml.Marshal(&base)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(manifestPath, append(raw, spec.triggerYAML...), 0600); err != nil {
+				t.Fatal(err)
+			}
+			bound, err := agentbox.Load(base.Space, base.Name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := agentbox.ValidateChatDeclaration(bound); err != nil {
+				t.Fatal(err)
+			}
+			launch := sessionListenerStart(t.Context(), bound, nil, spec.mode == "new", "")
+			if spec.agent == "none" {
+				if launch != nil {
+					t.Fatalf("agentless launch armed chat: %+v", launch)
+				}
+				return
+			}
+			if launch == nil || launch.Starter != controller.ListenerRecipe || launch.Enrollment != enrollment {
+				t.Fatalf("listener launch = %+v", launch)
+			}
+			var facts []controller.LifecycleFact
+			ctx := container.WithExpectedRuns(captureLifecycleForTest(t, &facts))
+			container.ExpectedRunsFrom(ctx).Expect(bound.Name, recorded.Run)
+			reportSessionStarted(ctx, container.New(bound.Space), bound, recorded.LaunchToken, recorded.Holder, spec.generation, spec.mode, "", launch)
+			if len(facts) != 1 || facts[0].Listener != launch || len(facts[0].Entries) != 0 || facts[0].Run != recorded.Run {
+				t.Fatalf("session fact = %+v", facts)
+			}
+			fixtureReleaseDefaultListener(t, native, facts[0], enrollment)
+		})
+	}
+	bound := *cfg
+	bound.Role, bound.Features = "coordinator", []string{"yolo.chat.skill"}
+	bound.Account = "test-account"
+	bound.Agent = "codex"
+	if err := agentbox.ValidateChatDeclaration(&bound); err != nil {
+		t.Fatal(err)
+	}
+	confined := &container.Details{Privileged: new(bool), Command: []string{sandbox.BinaryDirContainerPath + "/openshell-sandbox"}}
+	const thread = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+	if got := sessionListenerStart(t.Context(), &bound, confined, false, thread); got == nil || got.Starter != controller.ListenerCodex {
+		t.Fatalf("native resume needs an exclusive starter before subscription: %+v", got)
+	}
+	if got := sessionListenerStart(t.Context(), &bound, nil, false, thread); got == nil || got.Starter != controller.ListenerRecipe {
+		t.Fatalf("resume outside the native route: %+v", got)
+	}
+	bound.Env = map[string]agentbox.EnvVar{"YOLOCTL_CODEX_AIRC_AUTOSTART": {Literal: "0"}}
+	if got := sessionListenerStart(t.Context(), &bound, confined, false, thread); got != nil {
+		t.Fatalf("manual opt-out scheduled listener arming: %+v", got)
+	}
+	bound.Name, bound.ID = "unenrolled", managedchat.NewID()
+	if err := agentbox.ValidateChatDeclaration(&bound); err != nil {
+		t.Fatal(err)
+	}
+	if got := sessionListenerStart(t.Context(), &bound, confined, true, ""); got != nil {
+		t.Fatalf("unenrolled box scheduled listener arming: %+v", got)
+	}
+
+	collision := saved[0]
+	collision.Name = armListenerRecipe
+	cfg.Triggers = trigger.List{collision}
+	write()
+	defaultProof := recorded
+	defaultProof.Entry = armListenerRecipe
+	defaultProof.Listener = &controller.TriggerListenerProof{ListenerEnrollment: enrollment, Generation: 9, Default: true}
+	defaultProof.Digest, err = triggerDigest(defaultListenerEntry(enrollment.Wake))
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant := func(p *controller.TriggerProof) error {
+		_, err := checkTriggerGrant(controller.WithTriggerProof(t.Context(), p), p.Principal())
+		return err
+	}
+	if err := grant(&defaultProof); err != nil {
+		t.Fatalf("colliding saved name disabled the fixed action: %v", err)
+	}
+	savedProof := defaultProof
+	savedProof.Listener = &controller.TriggerListenerProof{ListenerEnrollment: enrollment, Generation: 9}
+	savedProof.Digest, err = triggerDigest(collision)
+	if err != nil || grant(&savedProof) != nil {
+		t.Fatalf("saved grant: %v", err)
+	}
+	forged := defaultProof
+	forged.Digest = savedProof.Digest
+	if err := grant(&forged); !errors.Is(err, controller.TriggerContextChanged) {
+		t.Fatalf("altered default received authority: %v", err)
+	}
+	cfg.Triggers = nil
+	write()
+	if err := grant(&savedProof); !errors.Is(err, controller.TriggerEntryChanged) {
+		t.Fatalf("withdrawn saved grant: %v", err)
+	}
+	if err := grant(&defaultProof); err != nil {
+		t.Fatalf("clearing saved triggers removed the default: %v", err)
+	}
+	t.Run("unreadable listener evidence", func(t *testing.T) {
+		previous := nativeChatStoreFn
+		t.Cleanup(func() { nativeChatStoreFn = previous })
+		nativeChatStoreFn = func() (managedchat.Store, error) {
+			return managedchat.Store{}, errors.New("room read failure")
+		}
+		if err := grant(&defaultProof); !errors.Is(err, controller.TriggerSessionUnverified) {
+			t.Fatalf("unreadable room reported as a changed target: %v", err)
+		}
+	})
+	source := controller.Request{Method: "box.exec", Args: []string{cfg.Name, "airc", "status", "space"}, Dash: 1}
+	peer := source
+	peer.Args = []string{"peer", "airc", "status", "space"}
+	otherClient := source
+	otherClient.Args = []string{cfg.Name, "airc", "status", "review"}
+	destructive := controller.Request{Method: "box.destroy", Args: []string{cfg.Name}}
+	if !defaultListenerRequestAllowed(&defaultProof, source) || defaultListenerRequestAllowed(&defaultProof, peer) ||
+		defaultListenerRequestAllowed(&defaultProof, otherClient) || defaultListenerRequestAllowed(&defaultProof, destructive) {
+		t.Fatal("the default client exceeded its source listener authority")
+	}
+	room, err = store.Revoke(enrollment.MemberID, room.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Enroll(box, room.Generation, inventory); err != nil {
+		t.Fatal(err)
+	}
+	if err := grant(&defaultProof); !errors.Is(err, controller.TriggerSessionChanged) {
+		t.Fatalf("old launch adopted the replacement member: %v", err)
+	}
+}
+
+func fixtureReleaseDefaultListener(t *testing.T, native spaceenv.Context, fact controller.LifecycleFact, enrollment controller.ListenerEnrollment) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	fact.DiskID = native.DiskID
+	seen := make(chan controller.TriggerProof, 1)
+	fixtureErrors := make(chan error, 1)
+	server := &controller.Server{
+		Hello:  controller.Hello{Protocol: controller.ProtocolVersion, Bundle: native.Bundle, Space: native.Space, Generation: native.Generation},
+		DiskID: native.DiskID, Receipts: controller.Receipts{Dir: t.TempDir()},
+		Operations: map[string]controller.Operation{"box.start": {Mutates: true}},
+		Execute: func(ctx context.Context, _ controller.Principal, _ controller.Request, streams controller.Streams) (int, error) {
+			return 0, streams.RecordLifecycle(ctx, fact)
+		},
+	}
+	scheduler := controller.NewLifecycleScheduler(ctx, func(ctx context.Context, fact controller.LifecycleFact) {
+		dispatchTriggerActions(ctx, server, triggerObservationForLifecycle(native.Generation, fact),
+			func(ctx context.Context, _ *controller.Server, proof controller.TriggerProof, entry trigger.Entry, argv []string) (triggerClientResult, error) {
+				admission := controller.WithTriggerProof(ctx, &proof)
+				req := controller.Request{Method: "box.exec", Args: []string{proof.Source, "airc", "status", "space"}, Dash: 1}
+				if err := checkTriggerWorkerAdmission(admission, proof.Principal(), req); err != nil {
+					fixtureErrors <- err
+					return triggerClientResult{}, err
+				}
+				if err := checkTriggerEffect(admission, proof.Principal(), req); err != nil {
+					fixtureErrors <- err
+					return triggerClientResult{}, err
+				}
+				snapshot, err := planTriggerAction(&agentbox.Config{Name: proof.Source, Space: native.Space}, entry,
+					func(_, name string) (recipe.Snapshot, error) {
+						return recipe.NamedSnapshot(native.DiskMount, name, controller.MaxDocument)
+					}, nil)
+				if err != nil || snapshot.recipe.Recipe.Source != recipe.SourceBuiltin || !strings.Contains(strings.Join(argv, " "), "--input=client=space") {
+					err := fmt.Errorf("default dispatch did not select the built-in: %v, %v", argv, err)
+					fixtureErrors <- err
+					return triggerClientResult{}, err
+				}
+				seen <- proof
+				return triggerClientResult{Outcome: recipe.OutcomeOK}, nil
+			})
+	}, nil)
+	defer scheduler.Close()
+	server.Lifecycle = scheduler
+	peer, client := net.Pipe()
+	go server.ServeConn(ctx, peer, controller.Principal{})
+	req := controller.Request{ID: "arm-after-launch", Method: "box.start", Args: []string{fact.Box}, Dash: -1, Space: native.Space}
+	if err := controller.Call(ctx, client, server.Hello, req, controller.ClientIO{}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-fixtureErrors:
+		t.Fatal(err)
+	case proof := <-seen:
+		if proof.Listener == nil || !proof.Listener.Default || proof.Listener.ListenerEnrollment != enrollment ||
+			proof.Run != fact.Run || proof.Holder != fact.Holder || proof.LaunchToken != fact.LaunchToken {
+			t.Fatalf("release passed wrong proof: %+v", proof)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	scheduler.Close()
+	receipts, err := server.Receipts.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, receipt := range receipts {
+		if receipt.Trigger != nil && receipt.Trigger.Origin == req.ID && receipt.Trigger.Outcome.Recipe == recipe.OutcomeOK {
+			return
+		}
+	}
+	t.Fatalf("default arming receipt is missing: %+v", receipts)
 }

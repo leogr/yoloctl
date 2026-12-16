@@ -8,7 +8,7 @@ and accompanying changes. Compact and Pi attachment verified on `6c8d77b2`
 and accompanying changes.
 Tracked launch and first-prompt attachment verified on `129dbf7a0104b60457e517f6a36b4a32376b0ba4` and accompanying changes.
 Post-submit bordered echoes verified on `dbe3cb27ecc8ff07220e1380205b743f57061416` and accompanying changes.
-Precheck and holder-scoped source references verified at `6c1a31b6` and accompanying changes.
+Standalone arming and holder-scoped source references verified at `821761474` and accompanying changes.
 [new-session](recipe-new-session.md) first attaches through
 this path. Its box restart branch then replaces the runtime before attaching to
 the new exact holder.
@@ -147,15 +147,25 @@ An ambiguous result is `unconfirmed`. Qualified native no-op, cancellation
 or error replies produce `no_change`, `cancelled` or `command_failed`.
 [13](#source-13) [14](#source-14) [15](#source-15)
 
+[FACT] Built-in `arm-chat-listener` keeps an existing holder. Before
+typing and at Enter it checks the named client, unchanged foreground and
+owned composer. A registration that disappears before verification leaves
+the listener unconfirmed and blocks another kickoff in the same run. agy's
+established foreground must also report idle.
+Codex opens and closes its own status panel to confirm the thread, and
+leaves a panel that was already open with its owner. After one listener
+submission the evidence wait rechecks the registration even without a
+redraw. [22](#source-22) [23](#source-23) [24](#source-24)
+
 ## Sources
 
-1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L241) — `recipeSessionPrecheck`, `recipeAttachResult`, `recipeBoxLaunch` and `verifiedRecipeLaunch`. The ID remedies are in stop_remedy.go.
-2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L800) — `NeedsScreen`.
+1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L267) — `recipeSessionPrecheck`, `recipeAttachResult`, `recipeBoxLaunch` and `verifiedRecipeLaunch`. The ID remedies are in stop_remedy.go.
+2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L816-L819) — `NeedsScreen`.
 3. <a id="source-3"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L143) — `validateChatAttachCommand`, `existingPiRecipeLaunch`.
 4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L723) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.
 5. <a id="source-5"></a> [Stream client](../../cmd/yoloctl/recipe_terminal.go#L90) — `startBoxUseTerminal`, `boxUseTerminal`, `refusalRecords`; `boxUseLogSink` in box_use.go; `IsSessionChanged` in internal/session/view.go.
 6. <a id="source-6"></a> [Screen steps](../../internal/recipe/terminal.go#L126) — `look`, `observe`, `screenCond`, `wait`, `checkUnmetWait`, `key`, `readScreen`.
-7. <a id="source-7"></a> [Draft and echo classification](../../internal/recipe/terminal.go#L232) — `ownDraft`, `shownOn`, `echoOn`, `freshDraft`, `typeText`, `submit` and `cellPrefix`.
+7. <a id="source-7"></a> [Draft and echo classification](../../internal/recipe/terminal.go#L237-L293) — `ownDraft`, `shownOn`, `echoOn`, `freshDraft`, `typeText`, `submit` and `cellPrefix`.
 8. <a id="source-8"></a> [Engine tests](../../internal/recipe/terminal_test.go#L150) — the scripted prompt cases.
 9. <a id="source-9"></a> [Command tests](../../cmd/yoloctl/recipe_attach_test.go#L103) — guard table, refusal, precheck; recipe_terminal_test.go.
 10. <a id="source-10"></a> [Quota focus regression](../../internal/session/holder_quota_test.go#L19) — the holder, structured stream and recipe process saved Codex frames with focus and peer input.
@@ -163,11 +173,14 @@ or error replies produce `no_change`, `cancelled` or `command_failed`.
 12. <a id="source-12"></a> [Reply matching](../../internal/recipe/screen.go#L382) — `NewReply`, `standaloneReply`, `clippedReply`.
 13. <a id="source-13"></a> [Compact](../../internal/recipe/builtin/compact.yaml#L41) — per-agent evidence, inputs and outcomes.
 14. <a id="source-14"></a> [Conversation reads](../../internal/recipe/conversation.go#L76) — `readConversation`.
-15. <a id="source-15"></a> [Holder-scoped evidence](../../cmd/yoloctl/recipe_run.go#L434-L448) — `readRecipeConversation`.
+15. <a id="source-15"></a> [Holder-scoped evidence](../../cmd/yoloctl/recipe_run.go#L470-L480) — `readRecipeConversation`.
 16. <a id="source-16"></a> [Status recovery](../../internal/recipe/stop_remedy.go#L51) — `setStatusWaitRemedy`, `setBusyStatusDraftRemedy` and `statusReadPhase`.
 
-17. <a id="source-17"></a> [Built-in inputs and panels](../../internal/recipe/builtin_terminal.go#L56) — `noteUnsent`, `prepareScreen`, `closePanel`, `waitReached`, `awaitInput`.
+17. <a id="source-17"></a> [Built-in inputs and panels](../../internal/recipe/builtin_terminal.go#L53) — `noteUnsent`, `prepareScreen`, `closePanel`, `waitReached`, `awaitInput`.
 18. <a id="source-18"></a> [Cursor hint](../../internal/recipe/cursor_hint.go#L41-L81) — live qualification and fallback.
 19. <a id="source-19"></a> [Screen matching](../../internal/recipe/screen.go#L143-L211) — raw lines and `cursor_row` predicate.
 20. <a id="source-20"></a> [Observation frames](../../internal/recipe/frames.go#L15-L55) — live and saved full frames.
 21. <a id="source-21"></a> [Startup replay and prompt tests](../../internal/recipe/cursor_hint_test.go#L14) — raw reads, qualified suggestions and echo proof.
+22. <a id="source-22"></a> [Listener guards](../../internal/recipe/arm_chat_listener.go#L212-L279) — status and native activity at both input boundaries.
+23. <a id="source-23"></a> [Panels](../../internal/recipe/builtin_terminal.go#L62-L85) — an existing panel stays with its owner.
+24. <a id="source-24"></a> [Listener evidence rechecks](../../internal/recipe/new_session.go#L340-L359) — `waitListenerEvidence`.

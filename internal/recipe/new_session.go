@@ -320,11 +320,7 @@ func (run *Run) readNewSession(ctx context.Context, s *Step) {
 			}
 		}
 
-		frame, err := ss.t.Wait(ctx, ss.frame.Revision, time.Second)
-		for err == nil && frame.Holding {
-			frame, err = ss.t.Wait(ctx, frame.Revision, time.Second)
-		}
-		if err != nil {
+		if err := run.waitListenerEvidence(ctx, s); err != nil {
 			if ctx.Err() != nil {
 				run.end(s, OutcomeUnconfirmed, "the listener handoff did not reach "+mode)
 				run.reportHandoffStop(mode, evidence)
@@ -333,9 +329,32 @@ func (run *Run) readNewSession(ctx context.Context, s *Step) {
 			run.sessionError(ctx, s, err)
 			return
 		}
-		if !run.observe(ctx, s, frame, "wait") {
+		if run.stopped {
 			return
 		}
+	}
+}
+
+// A registration can change without screen bytes changing. Recheck on each
+// bounded terminal wait, or on the same interval for observation-only runs.
+func (run *Run) waitListenerEvidence(ctx context.Context, s *Step) error {
+	if ss := run.term; ss != nil {
+		frame, err := ss.t.Wait(ctx, ss.frame.Revision, time.Second)
+		for err == nil && frame.Holding {
+			frame, err = ss.t.Wait(ctx, frame.Revision, time.Second)
+		}
+		if err == nil {
+			run.observe(ctx, s, frame, "wait")
+		}
+		return err
+	}
+	timer := time.NewTimer(time.Second)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
 	}
 }
 

@@ -2,6 +2,7 @@
 
 Verification: `f03e70a9ab28e56bdf5fd43f76c5a4db823c4aac` and accompanying changes.
 Wake selection verified at `6c1a31b6` and accompanying changes.
+Startup arming verified at `2b9b74d694ff1a2829caf312cad4f1f2aa26c771` and accompanying changes.
 Upstream inspected at OpenCode `v1.19.6` and AIRC `v0.4.0-rc.1`.
 
 [FACT] The `yolo.chat.skill` recipe packages a server plugin, sink and
@@ -41,6 +42,12 @@ nothing bound; another conversation's choice stays. A malformed choice is
 removed; a read error is shown with the file to remove. A Stop in the resumed root also
 cancels a restore that has not bound yet. Disposal keeps it. [14](#source-14) [15](#source-15)
 [16](#source-16) [17](#source-17) [18](#source-18) [19](#source-19)
+
+[FACT] An enrolled managed OpenCode start also gets the default arming
+recipe. A matching restored registration can satisfy the recipe. A free
+fresh root can receive one request to call `airc_listen_here`. Plugin
+restore and a same-root request use the same binding.
+[17](#source-17) [21](#source-21) [22](#source-22) [23](#source-23)
 
 [FACT] Both tools return their failure as text rather than throwing. AIRC's
 last `! …` diagnostic is shown when present; a stopped `space` client gives
@@ -90,3 +97,6 @@ foreground conversation. [3](#source-3) [12](#source-12) [13](#source-13)
 18. <a id="source-18"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L383-L395) — the resumed root passed to the managed launcher.
 19. <a id="source-19"></a> [Cache folder](../../internal/features/opencode_delivery.go#L15-L44) — `OpenCodeDeliveryChoiceDir` and the packaged placeholder.
 20. <a id="source-20"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L7-L14) — `chatWakeForRole`.
+21. <a id="source-21"></a> [Launch-time starter selection](../../cmd/yoloctl/lifecycle_events.go#L164-L191) — `sessionListenerStart`.
+22. <a id="source-22"></a> [OpenCode listener recipe](../../internal/recipe/builtin/arm-chat-listener.yaml#L48-L55) — free foreground, then one native request.
+23. <a id="source-23"></a> [Matching registration](../../internal/recipe/arm_chat_listener.go#L80-L114) — `readArmListener`.

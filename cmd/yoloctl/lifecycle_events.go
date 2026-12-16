@@ -14,16 +14,20 @@ import (
 )
 
 func lifecycleFact(ctx context.Context, cfg *agentbox.Config, event controller.LifecycleEvent) (controller.LifecycleFact, bool) {
+	return lifecycleFactForListener(ctx, cfg, event, nil)
+}
+
+func lifecycleFactForListener(ctx context.Context, cfg *agentbox.Config, event controller.LifecycleEvent, listener *controller.ListenerStart) (controller.LifecycleFact, bool) {
 	capture := controller.LifecycleCaptureFrom(ctx)
 	if cfg.ID == "" || capture.DiskID == "" || capture.Record == nil {
 		return controller.LifecycleFact{}, false
 	}
 	entries := lifecycleEntriesFor(cfg.Triggers, event)
-	if len(entries) == 0 {
+	if len(entries) == 0 && listener == nil {
 		return controller.LifecycleFact{}, false
 	}
 	return controller.LifecycleFact{
-		Event: event, DiskID: capture.DiskID, Space: cfg.Space, DeclarationID: cfg.ID, Entries: entries,
+		Event: event, DiskID: capture.DiskID, Space: cfg.Space, DeclarationID: cfg.ID, Entries: entries, Listener: listener,
 		Box: cfg.Name, Agent: cfg.Agent, Account: cfg.Account, Workdir: cfg.Workdir.ContainerPath(),
 	}, true
 }
@@ -130,32 +134,58 @@ func explicitStopLifecycle(ctx context.Context, space, name string) (controller.
 	return lifecycleFact(ctx, cfg, controller.BoxStopped)
 }
 
-func reportSessionStarted(ctx context.Context, c *container.Client, cfg *agentbox.Config, token, holder string, generation uint64, mode, reporter string) {
+func reportSessionStarted(ctx context.Context, c *container.Client, cfg *agentbox.Config, token, holder string, generation uint64, mode, reporter string, listener *controller.ListenerStart) {
 	if holder == "" {
 		return
 	}
-	owner, _ := ctx.Value(newSessionListenerOwnerKey{}).(string)
-	var facts []controller.LifecycleFact
-	for _, event := range []trigger.Event{trigger.SessionStarted, trigger.AgentSessionStarted} {
-		if event == trigger.AgentSessionStarted && !reportsForegroundStart(reporter) {
-			continue
-		}
-		if fact, ok := lifecycleFact(ctx, cfg, event); ok {
-			fact.NewSessionOwnsListener = event == trigger.SessionStarted && owner == cfg.Name &&
-				agentprofile.BuiltinRecipeAdapter(cfg.Agent) == agentprofile.RecipeNativeWait
-			facts = append(facts, fact)
-		}
-	}
-	if len(facts) == 0 {
+	started, start := lifecycleFactForListener(ctx, cfg, controller.SessionStarted, listener)
+	foreground, report := lifecycleFact(ctx, cfg, controller.AgentSessionStarted)
+	report = report && reportsForegroundStart(reporter)
+	if !start && !report {
 		return
 	}
 	details, err := c.CheckExpectedRun(ctx, cfg.Name, "reporting the new session")
 	if err != nil || details == nil || details.AmbiguousTaskStateObserved {
 		return
 	}
-	for _, fact := range facts {
+	publish := func(fact controller.LifecycleFact) {
 		fact.Run = container.RunOf(details)
 		fact.Holder, fact.LaunchToken, fact.Generation, fact.Mode = holder, token, generation, mode
 		publishLifecycle(ctx, fact)
 	}
+	if start {
+		publish(started)
+	}
+	if report {
+		publish(foreground)
+	}
+}
+
+func sessionListenerStart(ctx context.Context, cfg *agentbox.Config, details *container.Details, newSession bool, resumeID string) *controller.ListenerStart {
+	adapter := agentprofile.BuiltinRecipeAdapter(cfg.Agent)
+	if adapter == agentprofile.RecipeUnsupported {
+		return nil
+	}
+	room, member := agentbox.ChatParticipantIdentity(cfg)
+	enrollment := controller.ListenerEnrollment{RoomID: room, MemberID: member, Wake: chatWakeForRole(cfg.Role)}
+	owner, _ := ctx.Value(newSessionListenerOwnerKey{}).(string)
+	if owner == cfg.Name && adapter != agentprofile.RecipeHolderExtension {
+		if !enrollment.Valid() {
+			enrollment = controller.ListenerEnrollment{}
+		}
+		return &controller.ListenerStart{Starter: controller.ListenerNewSession, Enrollment: enrollment}
+	}
+	if !enrollment.Valid() {
+		return nil
+	}
+	starter := controller.ListenerRecipe
+	if codexTrackedResume(cfg, newSession, resumeID) && agentbox.ClassifyRuntime(details).Mode == agentbox.RuntimeModeConfined {
+		if cfg.Env["YOLOCTL_CODEX_AIRC_AUTOSTART"].Literal == "0" {
+			return nil
+		}
+		// The native path owns this start even when listener setup reported
+		// a specific failure or the holder has yet to register its subscriber.
+		starter = controller.ListenerCodex
+	}
+	return &controller.ListenerStart{Starter: starter, Enrollment: enrollment}
 }

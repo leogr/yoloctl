@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"slices"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentsession"
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/trigger"
 )
@@ -59,11 +61,7 @@ func TestNewSessionReplacementOwnsListenerArming(t *testing.T) {
 				!slices.EqualFunc(events[0].Entries, cfg.Triggers, func(a, b trigger.Entry) bool { return a.Name == b.Name }) {
 				t.Fatalf("session start event or its saved entries changed: %+v", events)
 			}
-			observed := triggerObservationForLifecycle("fixture", events[0])
-			var names []string
-			for _, entry := range observed.entries {
-				names = append(names, entry.Name)
-			}
+			names := fixtureListenerDispatchNames(t, events[0], events[0].Listener)
 			if !slices.Equal(names, tc.want) {
 				t.Fatalf("dispatch entries = %v, want %v", names, tc.want)
 			}
@@ -83,4 +81,77 @@ func TestNewSessionReplacementOwnsListenerArming(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestNewSessionReplacementKeepsUnrelatedActionsOnBothStartEvents(t *testing.T) {
+	for _, agent := range []string{"claude", "codex", "opencode", "agy"} {
+		t.Run(agent, func(t *testing.T) {
+			f := newIdentityFixture(t)
+			cfg := claudeBox()
+			cfg.Agent, cfg.ID = agent, agentbox.NewIdentity()
+			namedClient := "review"
+			for _, event := range []trigger.Event{trigger.SessionStarted, trigger.AgentSessionStarted} {
+				cfg.Triggers = append(cfg.Triggers,
+					trigger.Entry{Name: "recipe", On: event, Run: trigger.Action{Recipe: "arm-chat-listener"}},
+					trigger.Entry{Name: "source", On: event, Run: trigger.Action{Command: []string{"recipe", "run", "arm-chat-listener", cfg.Name, "--input=client=space"}}},
+					trigger.Entry{Name: "named-recipe", On: event, Run: trigger.Action{Recipe: "arm-chat-listener", Inputs: map[string]trigger.Input{"client": {Literal: &namedClient}}}},
+					trigger.Entry{Name: "named-command", On: event, Run: trigger.Action{Command: []string{"recipe", "run", "--input", "client=review", "arm-chat-listener", cfg.Name}}},
+					trigger.Entry{Name: "peer", On: event, Run: trigger.Action{Command: []string{"recipe", "run", "arm-chat-listener", "peer", "--input=client=space"}}},
+					trigger.Entry{Name: "show", On: event, Run: trigger.Action{Command: []string{"box", "show", cfg.Name}}})
+			}
+			var events []controller.LifecycleFact
+			captureTrackedLaunchLifecycle(t, f, cfg, &events)
+			reporter := "yolo.agent.observe"
+			if agent == "agy" || agent == "opencode" {
+				reporter = ""
+			}
+			entries := cfg.Triggers
+			cfg.Triggers = nil
+			reportSessionStarted(f.launchCtx, container.New(cfg.Space), cfg, "token", "holder", 1, agentsession.KindLearn, reporter, nil)
+			if len(events) != 0 {
+				t.Fatalf("holder with no saved entries published %+v", events)
+			}
+			cfg.Triggers = entries
+			for _, replacement := range []bool{false, true} {
+				want := []string{"recipe", "source", "named-recipe", "named-command", "peer", "show"}
+				ctx := f.launchCtx
+				if replacement {
+					ctx = withNewSessionListenerOwner(ctx, cfg.Name)
+					want = want[4:]
+				}
+				events = nil
+				listener := sessionListenerStart(ctx, cfg, nil, false, "")
+				reportSessionStarted(ctx, container.New(cfg.Space), cfg, "token", "holder", 1, agentsession.KindLearn, reporter, listener)
+				wantEvents := 1
+				if reporter != "" {
+					wantEvents++
+				}
+				if len(events) != wantEvents {
+					t.Fatalf("published %+v, want %d start events", events, wantEvents)
+				}
+				for _, fact := range events {
+					names := fixtureListenerDispatchNames(t, fact, listener)
+					if (fact.Listener != nil) != (replacement && fact.Event == controller.SessionStarted) || !slices.Equal(names, want) {
+						t.Fatalf("%s replacement=%t listener=%+v selected=%v, want %v", fact.Event, replacement, fact.Listener, names, want)
+					}
+				}
+			}
+		})
+	}
+}
+
+func fixtureListenerDispatchNames(t *testing.T, fact controller.LifecycleFact, listener *controller.ListenerStart) []string {
+	t.Helper()
+	if listener != nil {
+		fact.Arming = &controller.ListenerOpportunity{ListenerStart: *listener}
+	}
+	server := &controller.Server{DiskID: fact.DiskID, Hello: controller.Hello{Space: fact.Space, Generation: "fixture"},
+		Receipts: controller.Receipts{Dir: t.TempDir()}}
+	var names []string
+	dispatchTriggerActions(t.Context(), server, triggerObservationForLifecycle("fixture", fact),
+		func(_ context.Context, _ *controller.Server, _ controller.TriggerProof, entry trigger.Entry, _ []string) (triggerClientResult, error) {
+			names = append(names, entry.Name)
+			return triggerClientResult{}, nil
+		})
+	return names
 }

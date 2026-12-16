@@ -3,6 +3,7 @@
 Verification: `0d06ccf4238713f077c7d8cf6145d0c0beba45ab` and accompanying changes.
 Wake selection verified at `6c1a31b6` and accompanying changes.
 Adapter path verified at `63b6cc1b` and accompanying changes. Managed run selection verified at `7fc8530fa9815fd7f871dc7ec58d44464543e4af` and accompanying changes.
+Startup ownership verified at `2b9b74d694ff1a2829caf312cad4f1f2aa26c771` and accompanying changes.
 
 [FACT] A new managed holder receives a listener spec only for an enrolled
 OpenShell box using the built-in Codex profile and resuming its tracked saved
@@ -11,6 +12,12 @@ A fresh, manual or privileged launch receives no spec. The `new-session`
 recipe keeps its own listener handoff. Reattaching to a live holder or starting
 only the container opens no listener channel.
 [1](#source-1) [2](#source-2) [3](#source-3) [10](#source-10) [11](#source-11) [20](#source-20)
+
+[FACT] The native tracked-resume route chooses the holder as its sole
+starter before registration. A reported setup failure does not fall
+back to the startup recipe. The opt-out leaves explicit saved actions
+available. Other eligible starts use the ordinary startup recipe.
+[24](#source-24)
 
 [FACT] The controller uses the native room projection of the exact box
 declaration and uses the managed launcher’s inspected run to verify chat binds
@@ -53,9 +60,9 @@ recovery to the named client's pending-batch procedure.
 ## Sources
 
 1. <a id="source-1"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L290-L412) — checks the target owner before allocating and supplies the UUID only on a resume.
-2. <a id="source-2"></a> [Listener admission](../../cmd/yoloctl/session_codex_listener.go#L16-L89) — declaration settings, run and bind verification, and old or damaged set remedies.
+2. <a id="source-2"></a> [Listener admission](../../cmd/yoloctl/session_codex_listener.go#L16-L95) — declaration settings, run and bind verification, and old or damaged set remedies.
 3. <a id="source-3"></a> [Session start and holder spec](../../cmd/yoloctl/session_client.go#L746-L868).
-4. <a id="source-4"></a> [Chat runtime proof and client paths](../../internal/agentbox/chat.go#L326-L363) — refreshes the projection and verifies the live binds.
+4. <a id="source-4"></a> [Chat runtime proof and client paths](../../internal/agentbox/chat.go#L380-L423) — refreshes the projection and verifies the live binds.
 5. <a id="source-5"></a> [Mounted set check](../../internal/agentbox/browser.go#L154-L164).
 6. <a id="source-6"></a> [Holder listener channel](../../internal/session/codex_listener.go#L22-L76).
 7. <a id="source-7"></a> [Confined supervisor](../../helpers/agent-observe/src/codex_resume_listener.rs#L23-L200) — reads status, supervises the fixed command and sends a pending UUID on skip or failure. `subscriber` (L137-L153) runs `/usr/local/bin/airc-codex`; `new_session.rs` `CODEX` (L7) and its matcher (L55) accept both forms.
@@ -75,3 +82,4 @@ recovery to the named client's pending-batch procedure.
 21. <a id="source-21"></a> [AIRC status](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/agent_session/mod.rs#L1724) — includes saved delivery state and live consumer.
 22. <a id="source-22"></a> [AIRC pending batch publication](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/agent_session/mod.rs#L1924-L1932) — persists the batch before delivering it to the consumer.
 23. <a id="source-23"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L7-L14) — `chatWakeForRole` uses the resolved built-in folder.
+24. <a id="source-24"></a> [Launch-time starter selection](../../cmd/yoloctl/lifecycle_events.go#L164-L191) — `sessionListenerStart`.

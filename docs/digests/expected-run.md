@@ -55,5 +55,5 @@ deduplicates ordinary and busy stops by declaration and ending run.
 
 7. <a id="source-7"></a> [Ordinary stop](../../cmd/yoloctl/box_stop_result.go#L112-L182) — `stopAgentboxForResult`, `runBoxStop`.
 8. <a id="source-8"></a> [Busy stop](../../cmd/yoloctl/box_stop_beside.go#L94-L161) — `stopTargetBeside` selects once and reports a separately observed terminal state.
-9. <a id="source-9"></a> [Exact stop evidence](../../cmd/yoloctl/lifecycle_events.go#L101-L117) — `stoppedRunEvidence` checks the selected run and terminal read.
+9. <a id="source-9"></a> [Exact stop evidence](../../cmd/yoloctl/lifecycle_events.go#L105-L121) — `stoppedRunEvidence` checks the selected run and terminal read.
 10. <a id="source-10"></a> [Controller deduplication](../../internal/controller/lifecycle_events.go#L108-L144) — `LifecycleScheduler.enqueue` keys stops by declaration and run.

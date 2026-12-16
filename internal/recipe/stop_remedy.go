@@ -49,6 +49,14 @@ func isStatusWait(w *Wait) bool {
 // setStatusWaitRemedy uses the wait that stopped and the last accepted
 // submission. It can advise on the current terminal only while it is readable.
 func (run *Run) setStatusWaitRemedy(s *Step, terminalLost bool) {
+	const panelAdvice = "In the same terminal, close the visible Session status panel once with Esc when it appears."
+	if run.armListener != nil && s != nil && isStatusWait(s.Wait) &&
+		run.term != nil && run.term.lastSubmit != nil && run.term.lastSubmit.command == "/status" {
+		if !terminalLost && run.term.panel() != "" {
+			run.result.Remedy = panelAdvice
+		}
+		return
+	}
 	compact := run.isBuiltinCompact()
 	if (run.Box.RestartNewSession == nil && !compact) || agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"]) != agentprofile.RecipeStatusPanel ||
 		s == nil || !isStatusWait(s.Wait) ||
@@ -80,7 +88,7 @@ func (run *Run) setStatusWaitRemedy(s *Step, terminalLost bool) {
 	p := run.term.newSession
 	switch {
 	case compact:
-		advice = "In the same terminal, close the visible Session status panel once with Esc when it appears." + run.compactResultAdvice()
+		advice = panelAdvice + run.compactResultAdvice()
 	case p == nil || !p.restarted:
 		advice = "Finish the pending status read in the observed terminal. Close a visible Session status panel once with Esc before any new run at an empty idle prompt."
 	case !p.armSubmitted:
@@ -136,8 +144,4 @@ func (run *Run) sessionInspection() string {
 		return "Inspect the current session from the host."
 	}
 	return fmt.Sprintf("Inspect the current session with yoloctl box session %s --space %s.", box, space)
-}
-
-func (run *Run) armClientInspection() string {
-	return fmt.Sprintf("Inspect airc status %s in %s before arming here.", run.Inputs["client"], run.Box.Fields["name"])
 }
