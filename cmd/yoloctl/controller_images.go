@@ -41,6 +41,7 @@ type imageWarmState struct {
 	recreateApproved bool
 	enabled          bool
 	desired          *agentbox.Config
+	desiredRef       string
 	imagePrepare     *agentboximage.ComposedPreparation
 }
 type warmImage struct {
@@ -73,11 +74,15 @@ func warmingPath(path string) bool {
 // before any declaration or runtime effect. A miss unwinds every guard; the
 // worker driver prepares outside the locks, then re-enters current validation.
 func warmBoxBeforeEffects(ctx context.Context, c *container.Client, cfg *agentbox.Config, persisted bool) error {
+	return warmBoxBeforeEffectsWithFeatures(ctx, c, cfg, persisted, agentbox.RuntimeFeatures)
+}
+
+func warmBoxBeforeEffectsWithFeatures(ctx context.Context, c *container.Client, cfg *agentbox.Config, persisted bool, features func(*agentbox.Config) ([]string, error)) error {
 	state, _ := ctx.Value(warmKey{}).(*imageWarmState)
 	if state == nil || !state.enabled {
 		return nil
 	}
-	if err := state.checkBoxBeforeEffects(ctx, c, cfg, persisted); err != nil {
+	if err := state.checkBoxBeforeEffects(ctx, c, cfg, persisted, features); err != nil {
 		return err
 	}
 	return state.beginBoxApply(ctx, cfg)
@@ -85,7 +90,7 @@ func warmBoxBeforeEffects(ctx context.Context, c *container.Client, cfg *agentbo
 
 // A batch can prepare each box without marking the worker applied before
 // the batch's own effect gate has admitted all of its replacements.
-func (state *imageWarmState) checkBoxBeforeEffects(ctx context.Context, c *container.Client, cfg *agentbox.Config, persisted bool) error {
+func (state *imageWarmState) checkBoxBeforeEffects(ctx context.Context, c *container.Client, cfg *agentbox.Config, persisted bool, features func(*agentbox.Config) ([]string, error)) error {
 	state.box = cfg.Name
 	if err := cfg.Validate(); err != nil {
 		return err
@@ -96,20 +101,20 @@ func (state *imageWarmState) checkBoxBeforeEffects(ctx context.Context, c *conta
 	if err := agentbox.ValidateChatDeclaration(cfg); err != nil {
 		return err
 	}
-	return state.checkBoxImageBeforeEffects(ctx, c, cfg, persisted)
+	return state.checkBoxImageBeforeEffects(ctx, c, cfg, persisted, features)
 }
 
 // warmBoxImageBeforeEffects prepares the image independently of the chat
 // projection. The caller validates the declaration and either verifies its
 // projection or defers it to locked apply.
 func (state *imageWarmState) warmBoxImageBeforeEffects(ctx context.Context, c *container.Client, cfg *agentbox.Config, persisted bool) error {
-	if err := state.checkBoxImageBeforeEffects(ctx, c, cfg, persisted); err != nil {
+	if err := state.checkBoxImageBeforeEffects(ctx, c, cfg, persisted, agentbox.RuntimeFeatures); err != nil {
 		return err
 	}
 	return state.beginBoxApply(ctx, cfg)
 }
 
-func (state *imageWarmState) checkBoxImageBeforeEffects(ctx context.Context, c *container.Client, cfg *agentbox.Config, persisted bool) error {
+func (state *imageWarmState) checkBoxImageBeforeEffects(ctx context.Context, c *container.Client, cfg *agentbox.Config, persisted bool, features func(*agentbox.Config) ([]string, error)) error {
 	if _, _, err := sessionTrackingFor(cfg); err != nil {
 		return err
 	}
@@ -130,7 +135,7 @@ func (state *imageWarmState) checkBoxImageBeforeEffects(ctx context.Context, c *
 	if _, err := validateAgentboxRuntime(ctx, c, &validation, persisted); err != nil {
 		return err
 	}
-	candidates, err := agentbox.RuntimeFeatures(cfg)
+	candidates, err := features(cfg)
 	if err != nil {
 		return err
 	}
@@ -142,6 +147,7 @@ func (state *imageWarmState) checkBoxImageBeforeEffects(ctx context.Context, c *
 	if err != nil {
 		return err
 	}
+	state.desiredRef = prep.DesiredRef
 	if !state.applied {
 		if _, err := state.call(ctx, controller.ImageRequest{Action: "check-desired", Reference: prep.DesiredRef}); err != nil {
 			return err

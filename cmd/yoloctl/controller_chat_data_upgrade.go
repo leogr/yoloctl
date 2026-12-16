@@ -175,7 +175,7 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 func applyChatDataUpgrade(ctx context.Context, client *container.Client, replacements []*agentbox.Config, intent controller.EffectIntent, preview func(*agentbox.Config) error, migrate func() error) error {
 	if state, _ := ctx.Value(warmKey{}).(*imageWarmState); state != nil && state.enabled {
 		for _, cfg := range replacements {
-			if err := state.checkBoxBeforeEffects(defaultCreationContext(ctx, cfg), client, cfg, true); err != nil {
+			if err := state.checkBoxBeforeEffects(defaultCreationContext(ctx, cfg), client, cfg, true, agentbox.RuntimeFeatures); err != nil {
 				return fmt.Errorf("prepare replacement for %s: %w", cfg.Name, err)
 			}
 		}

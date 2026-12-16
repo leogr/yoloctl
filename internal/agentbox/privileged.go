@@ -15,6 +15,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/guestbinary"
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/operator"
 	"github.com/leogr/yoloctl/internal/sandbox"
 	"github.com/leogr/yoloctl/internal/spaceenv"
@@ -33,11 +34,25 @@ const PrivilegedOperatorAccess = "While the box runs, every " + operator.Capabil
 // internal setup adds no capabilities. Image identity, builds and drift all
 // use the same recipe.
 func RuntimeFeatures(c *Config) ([]string, error) {
+	return runtimeFeatures(c, false)
+}
+
+// PlannedChatServerFeatures selects the recipe for the first box-backed room
+// before its controller has saved the server reservation. Only image preparation
+// uses this preview. Runtime creation checks the saved reservation.
+func PlannedChatServerFeatures(c *Config, server managedchat.Box) ([]string, error) {
+	if err := ValidateChatServer(c, server); err != nil {
+		return nil, err
+	}
+	return runtimeFeatures(c, true)
+}
+
+func runtimeFeatures(c *Config, plannedChatServer bool) ([]string, error) {
 	names, profile, err := effectiveFeaturesWithProfile(c)
 	if err != nil {
 		return names, err
 	}
-	if spaceenv.Native() && slices.Contains(names, features.ChatFeature) {
+	if spaceenv.Native() && !plannedChatServer && slices.Contains(names, features.ChatFeature) {
 		server, err := usesChatServerImage(c)
 		if err != nil {
 			return nil, err

@@ -428,10 +428,7 @@ func spaceOperationIntent(cmd *cobra.Command, path, space string, args []string)
 	default:
 		return globalIntent
 	}
-	if state, ok := ctx.Value(warmKey{}).(*imageWarmState); ok && state.desired != nil {
-		f.readDesiredImage(state.desired)
-	}
-	return f.intent(verifier)
+	return addDesiredImageIntent(ctx, f.intent(verifier))
 }
 
 // beginOperationEffects is the effect gate of a wrapped controller mutation.
@@ -532,6 +529,11 @@ func addDesiredImageIntent(ctx context.Context, intent controller.EffectIntent) 
 		return intent
 	}
 	f := footprint{writes: intent.Scope.Writes, reads: intent.Scope.Reads}
-	f.readDesiredImage(state.desired)
+	if state.desiredRef != "" {
+		f.read(controller.Resource{Kind: controller.ResourceImages, Name: state.desiredRef})
+		f.readAccount(state.desired.Account)
+	} else {
+		f.readDesiredImage(state.desired)
+	}
 	return f.intent(intent.Verifier)
 }

@@ -84,11 +84,12 @@ arbitrary image/literal envelopes; reserved chat-key collisions refuse before
 container creation. Without private injection, the existing inspected-envelope
 selection and server temporary-directory checks remain unchanged. [12](#source-12)
 
-[FACT] On the upgrade integration tree, chat server/member warming before
-effects runs under the same native creation context that ordinary creation
-uses (`defaultCreationContext`), so a cached server/member image is retained
-through the native image lease before any effect; the original post-apply
-refusal and no-replay rules are unchanged. [13](#source-13)
+[FACT] Before first box-backed room creation, ensure selects the server
+image from the proposed reservation under the space lock. It uses the same
+declaration shape as allocation, which checks the saved reservation. The
+prepared reference also scopes effect admission. Native preparation retains a
+cached image or builds a missing one outside the lock before apply.
+[13](#source-13)
 
 [FACT] An explicit human open on a qualified Firecracker image selects the
 service for a new room. Existing rooms retain their saved backend. Status
@@ -125,7 +126,7 @@ through the second RPC. [17](#source-17) [18](#source-18) [19](#source-19)
 11. <a id="source-11"></a> [Temporary directory regressions](../../internal/agentbox/chat_env_test.go#L90-L213) — generated maps, conflicts, envelope cases, Diff and the start preflight, the unchanged literal; native `TestChatServerTemporaryDirectoryIsDeploymentDrift` in cmd/yoloctl/chat_server_tmpdir_test.go: an older server verifies, connects and shows status drift, ensure's decision refuses it, and explicit recreation replaces it.
 
 12. <a id="source-12"></a> [Native chat environment](../../internal/agentbox/openshell_chat_environment_linux.go#L10-L45) — `retainChatEnvironment`; called after chat option assembly in `openshell_create_linux.go`. `openshell_chat_environment_linux_test.go` covers actual plan/bootstrap, account secrecy, reserved collisions and unchanged no-injection/server selection.
-13. <a id="source-13"></a> [Native chat warming](../../cmd/yoloctl/chat_runtime.go#L793) — `runControllerChatRuntime` and `warmChatServer` call `warmBoxBeforeEffects` with `defaultCreationContext`; `TestNativeChatPrewarmRetainsCachedImageBeforeApply` in cmd/yoloctl/chat_native_warm_test.go at L20, re-read at `eb2f9469`.
+13. <a id="source-13"></a> [Native chat warming](../../cmd/yoloctl/chat_runtime.go#L903-L978) — `warmChatServer` previews the first reservation, and `ensureManagedServer` validates the saved box; `PlannedChatServerFeatures` uses the ordinary recipe. `TestChatEnsureColdBoxBackedRoom` in cmd/yoloctl/chat_fresh_server_image_test.go checks cold preparation, effect scope and image consumption in the same worker request. Re-read at `2937d2cdb` and accompanying changes.
 14. <a id="source-14"></a> [Server socket readiness](../../cmd/yoloctl/chat_runtime.go#L702) — `waitManagedServer`.
 15. <a id="source-15"></a> [Backend selection](../../cmd/yoloctl/chat_service.go#L29) — selection, status, launch and reload. The host opener's upgrade remedy is in chat_open.go.
 16. <a id="source-16"></a> [Control peer](../../cmd/yoloctl/chat_service_peer_linux.go#L16) — PID, executable and credentials. Guest projection is in vmguest/chat_service_linux.go.

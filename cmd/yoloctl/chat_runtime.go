@@ -62,6 +62,8 @@ type chatAttachTargetRequest struct {
 	Launch bool `json:"launch,omitempty"`
 }
 
+var acquireChatRuntimeLock = spacelock.Acquire
+
 func runControllerChatRuntime(ctx context.Context, req controller.Request, out, notice io.Writer) (_ bool, result error) {
 	if req.Method != "chat.ensure" && req.Method != "chat.status" && req.Method != "chat.enroll" && req.Method != "chat.revoke" && req.Method != "chat.nickname" && req.Method != "chat.attach-target" {
 		return false, nil
@@ -149,7 +151,7 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		}
 		return true, json.NewEncoder(out).Encode(target)
 	}
-	release, err := spacelock.Acquire(ctx, req.Space, true)
+	release, err := acquireChatRuntimeLock(ctx, req.Space, true)
 	if err != nil {
 		return true, err
 	}
@@ -237,7 +239,7 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 				return true, err
 			}
 		} else {
-			input.newRoomArtifactMaxBytes, err = newChatArtifactLimit(ctx, req.Space, store, input.backend)
+			input.newRoomArtifactMaxBytes, err = newChatArtifactLimitFn(ctx, req.Space, store, input.backend)
 			if err != nil {
 				return true, err
 			}
@@ -490,6 +492,12 @@ func managedServerArgv() []string {
 	return agentbox.ChatServerCommand()
 }
 
+func managedServerConfig(space string, server managedchat.Box) *agentbox.Config {
+	return &agentbox.Config{Name: server.Name, ID: server.ID, Space: space,
+		Agent: "none", Account: "none", Image: defaultAgentboxImage,
+		Workdir: agentbox.NewEphemeralWorkdir(server.Name), Features: []string{"yolo.chat.skill"}, SessionCommand: managedServerArgv()}
+}
+
 func validateManagedServer(cfg *agentbox.Config, r *managedchat.Room) error {
 	return agentbox.ValidateChatServer(cfg, r.Server)
 }
@@ -553,15 +561,26 @@ func ensureManagedServer(ctx context.Context, space string, store managedchat.St
 			return err
 		}
 		defer unlock()
-		cfg = &agentbox.Config{Name: r.Server.Name, ID: r.Server.ID, Space: space, Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(r.Server.Name), Features: []string{"yolo.chat.skill"}, SessionCommand: managedServerArgv()}
+		cfg = managedServerConfig(space, r.Server)
 		if err := cfg.Save(); err != nil {
 			return err
 		}
 	}
 	c := newChatRuntimeClient(space, notice)
+	prep, err := checkAgentboxRuntimePreparation(ctx, c, cfg, true)
+	if err != nil {
+		return refuseLegacyRun(ctx, c, space, cfg.Name, notice, err, legacyStart)
+	}
+	return applyManagedServerBoxFn(ctx, c, store, r, cfg, proof, prep, notice)
+}
+
+var applyManagedServerBoxFn = applyManagedServerBox
+
+func applyManagedServerBox(ctx context.Context, c *container.Client, store managedchat.Store, r *managedchat.Room, cfg *agentbox.Config, proof managedchat.Rendered, prep runtimePreparation, notice io.Writer) error {
+	space := cfg.Space
 	var prepared nativePreparedStart
 	defer func() { closeNativeStart(prepared) }()
-	if err := preflightAgentboxRuntimeQualified(ctx, c, cfg, true, func(check context.Context, declared *agentbox.Config) (bool, error) {
+	if err := finishAgentboxRuntimePreparation(ctx, c, cfg, prep, func(check context.Context, declared *agentbox.Config) (bool, error) {
 		return qualifyNativeRuntimePreparation(check, c, declared, &prepared)
 	}); err != nil {
 		return refuseLegacyRun(ctx, c, space, cfg.Name, notice, err, legacyStart)
@@ -946,9 +965,14 @@ func warmChatServer(ctx context.Context, space string, store managedchat.Store, 
 			return warmBoxBeforeEffects(defaultCreationContext(ctx, box.Config), c, box.Config, true)
 		}
 	}
-	cfg := &agentbox.Config{Name: server, Space: space, Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(server), Features: []string{"yolo.chat.skill"}, SessionCommand: managedServerArgv()}
 	if room != nil {
-		cfg.ID = room.Server.ID
+		cfg := managedServerConfig(space, room.Server)
+		return warmBoxBeforeEffects(defaultCreationContext(ctx, cfg), container.New(space), cfg, false)
 	}
-	return warmBoxBeforeEffects(defaultCreationContext(ctx, cfg), container.New(space), cfg, false)
+	// The native lock and inventory check above qualify the proposed server.
+	// Its ID is issued at apply and does not participate in image identity.
+	reservation := managedchat.Box{Name: server}
+	cfg := managedServerConfig(space, reservation)
+	return warmBoxBeforeEffectsWithFeatures(defaultCreationContext(ctx, cfg), container.New(space), cfg, false,
+		func(c *agentbox.Config) ([]string, error) { return agentbox.PlannedChatServerFeatures(c, reservation) })
 }

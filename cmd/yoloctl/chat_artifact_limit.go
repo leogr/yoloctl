@@ -13,6 +13,8 @@ import (
 	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
+var newChatArtifactLimitFn = newChatArtifactLimit
+
 // Default only a new reservation. The persisted cap, including an omitted
 // legacy or rolled-back value, always wins on a later ensure.
 func newChatArtifactLimit(ctx context.Context, space string, store managedchat.Store, backend managedchat.ServerBackend) (int, error) {
