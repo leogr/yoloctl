@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -18,9 +21,19 @@ import (
 	"github.com/leogr/yoloctl/internal/safepath"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
+	"github.com/leogr/yoloctl/internal/vmwire"
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 )
+
+func roundTripRetainedChatInventory(t *testing.T, snapshot chatUpgradeInventory, disk string) (chatUpgradeInventory, error) {
+	t.Helper()
+	var wire bytes.Buffer
+	if err := json.NewEncoder(&wire).Encode(snapshot); err != nil {
+		t.Fatal(err)
+	}
+	return decodeRetainedChatInventory(&wire, disk)
+}
 
 func TestRetainedChatInspectorBindsBothBuildsAndNativeDisk(t *testing.T) {
 	disk := strings.Repeat("d", 32)
@@ -92,13 +105,18 @@ func TestRetainedChatUpgradeReviewsOrdinaryFoldersBeforeRemoval(t *testing.T) {
 	cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "worker", ID: managedchat.NewID(), Space: store.Space,
 		Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("worker"), Features: []string{"yolo.chat.skill"}}
 	inventory.Declarations[cfg.Name] = cfg.ID
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person", newRoomArtifactMaxBytes: vmwire.ChatArtifactLimit}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}
 	room, err = store.Enroll(managedchat.Box{Name: cfg.Name, ID: cfg.ID}, room.Generation, inventory)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Match the rc.5 pair receipt: an enabled schema-1 room with the
+	// original box-backed backend and one participant.
+	if room.Schema != 1 || room.Backend != "" || !room.Prepared || !room.RuntimeEnabled {
+		t.Fatal("fixture did not create an enabled legacy box-backed room")
 	}
 	member := room.Members[0]
 	legacy, err := layout.ChatMemberRelative(room.ID, member.ID)
@@ -111,6 +129,13 @@ func TestRetainedChatUpgradeReviewsOrdinaryFoldersBeforeRemoval(t *testing.T) {
 	}
 	if err := os.Rename(filepath.Join(store.Disk, memberLeaf), filepath.Join(store.Disk, legacy)); err != nil {
 		t.Fatal(err)
+	}
+	// Remove the fixed layout files created by the current Enroll helper.
+	// The older room-scoped credential directory needs only its legacy files.
+	for _, name := range []string{"owner.json", managedchat.ClientStoreFile, managedchat.ClientUploadRoute} {
+		if err := os.Remove(filepath.Join(store.Disk, legacy, name)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := store.RemoveParticipantFoldersClaim(cfg.Name); err != nil {
 		t.Fatal(err)
@@ -158,12 +183,19 @@ func TestRetainedChatUpgradeReviewsOrdinaryFoldersBeforeRemoval(t *testing.T) {
 		fact.Distribution = "invites"
 		return nil
 	}
-	roomOnly, err := collectRetainedChatInventory(t.Context(), store, chatUpgradeInventoryRequest{})
-	if err != nil || roomOnly.Room == nil || roomOnly.Room.ID != room.ID || len(roomOnly.Plan.Targets) != 0 {
+	read := func(ctx context.Context, req chatUpgradeInventoryRequest) (chatUpgradeInventory, error) {
+		snapshot, err := collectRetainedChatInventory(ctx, store, req)
+		if err != nil {
+			return snapshot, err
+		}
+		return roundTripRetainedChatInventory(t, snapshot, store.DiskID)
+	}
+	roomOnly, err := read(t.Context(), chatUpgradeInventoryRequest{})
+	if err != nil || roomOnly.Room == nil || roomOnly.Room.ID != room.ID || roomOnly.Room.Backend != "" || len(roomOnly.Plan.Targets) != 0 {
 		t.Fatalf("read-only room preview: %+v, %v", roomOnly, err)
 	}
 	request := chatUpgradeInventoryRequest{Participants: true}
-	preview, err := collectRetainedChatInventory(t.Context(), store, request)
+	preview, err := read(t.Context(), request)
 	if err != nil || len(preview.Plan.Targets) != 1 {
 		t.Fatalf("retained participant preview: %+v, %v", preview, err)
 	}
@@ -174,7 +206,7 @@ func TestRetainedChatUpgradeReviewsOrdinaryFoldersBeforeRemoval(t *testing.T) {
 	bound := readRetainedChatInventory
 	t.Cleanup(func() { readRetainedChatInventory = bound })
 	readRetainedChatInventory = func(ctx context.Context, _ *retainedChatReader, _ *spaceconfig.Bootstrap, participants bool, approved chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {
-		return collectRetainedChatInventory(ctx, store, chatUpgradeInventoryRequest{Participants: participants, Approved: approved})
+		return read(ctx, chatUpgradeInventoryRequest{Participants: participants, Approved: approved})
 	}
 	ctx := context.WithValue(t.Context(), retainedChatInventoryKey{}, &retainedChatReader{})
 	boot := &spaceconfig.Bootstrap{Name: store.Space, DiskID: store.DiskID}
@@ -261,7 +293,7 @@ func TestRetainedChatUpgradeReviewsOrdinaryFoldersBeforeRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	request.Approved = preview.Plan
-	interrupted, err := collectRetainedChatInventory(t.Context(), store, request)
+	interrupted, err := read(t.Context(), request)
 	if err != nil || !preview.Plan.covers(interrupted.Plan) || len(interrupted.Plan.Targets) != 1 || interrupted.Plan.Targets[0] != target {
 		t.Fatalf("interrupted absent move lost original consent: %+v, %v", interrupted, err)
 	}
@@ -341,6 +373,28 @@ func TestRetainedChatUpgradeReviewsOrdinaryFoldersBeforeRemoval(t *testing.T) {
 	}
 	if native, err := store.VerifyRetainedParticipant(room, member); err != nil || native {
 		t.Fatalf("preview changed the member projection: %t, %v", native, err)
+	}
+	if runtime.GOOS != "linux" {
+		return // Native projection moves run on Linux.
+	}
+	approvedMove := interrupted.Plan.Targets[0]
+	legacyMember, err := room.RevokeTarget(approvedMove.Member)
+	if err != nil || legacyMember.BoxID != approvedMove.BoxID {
+		t.Fatalf("decoded plan lost the approved member: %v", err)
+	}
+	beforeMove, err := os.Stat(filepath.Join(store.Disk, legacy))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.MoveLegacyProjection(room, legacyMember); err != nil {
+		t.Fatal(err)
+	}
+	afterMove, err := os.Stat(filepath.Join(store.Disk, memberLeaf))
+	if err != nil || !os.SameFile(beforeMove, afterMove) {
+		t.Fatalf("approved move did not retain the legacy credential directory: %v", err)
+	}
+	if native, err := store.VerifyRetainedParticipant(room, legacyMember); err != nil || !native {
+		t.Fatalf("legacy projection was not moved: %t, %v", native, err)
 	}
 }
 

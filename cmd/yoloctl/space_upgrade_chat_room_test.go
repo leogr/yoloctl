@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 
@@ -218,6 +219,39 @@ func TestSpaceUpgradeRoomQuestionYesRecreates(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), roomReason) || !strings.Contains(logs.String(), "yoloctl space recreate fixture --update-vm-image") {
 		t.Fatalf("question:\n%s", logs.String())
+	}
+}
+
+func TestSpaceUpgradeRetainedRC5BoxReachesVMReplacement(t *testing.T) {
+	boot := retainedUpgradeFixture(t, "firecracker", false)
+	controllerSpaceLookup = func(context.Context, string) (vmhost.Instance, bool, error) {
+		return vmhost.Instance{Name: boot.Name, Status: "Running"}, true, nil
+	}
+	room := &retainedChatRoom{
+		ID: managedchat.NewID(), Disk: boot.DiskID, Generation: 3, Prepared: true, Enabled: true,
+		Schema: 1, Distribution: "predecessor", ServiceTarget: true, Writer: managedchat.NewID(),
+	}
+	plan := chatDataUpgradePlan{Disk: boot.DiskID, Room: room.ID, RoomGeneration: room.Generation}
+	var reads []bool
+	readRetainedChatInventory = func(_ context.Context, _ *retainedChatReader, selected *spaceconfig.Bootstrap, participants bool, _ chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {
+		if !sameUpgradeVMSelection(selected, boot) {
+			t.Fatalf("wrong retained selection: %+v", selected)
+		}
+		reads = append(reads, participants)
+		return roundTripRetainedChatInventory(t, chatUpgradeInventory{Room: room, Plan: plan}, boot.DiskID)
+	}
+	replacement := errors.New("fixture reached VM replacement")
+	recreateCompatibleSpace = func(cmd *cobra.Command, selected *spaceconfig.Bootstrap) error {
+		if err := verifyChatDataBeforeVMRemoval(cmd.Context(), selected, io.Discard); err != nil {
+			return err
+		}
+		return replacement
+	}
+	if err := runRetainedUpgrade(t.Context(), boot.Name, strings.NewReader("y\n"), io.Discard); !errors.Is(err, replacement) {
+		t.Fatalf("legacy box-backed inventory stopped before VM replacement: %v", err)
+	}
+	if !slices.Equal(reads, []bool{false, true, false, true}) {
+		t.Fatalf("expected room and participant previews before review and removal: %v", reads)
 	}
 }
 

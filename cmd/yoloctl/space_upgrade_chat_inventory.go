@@ -41,9 +41,10 @@ type chatUpgradeInventoryRequest struct {
 }
 
 type retainedChatRoom struct {
-	ID, Disk          string
-	Generation        uint64
-	Backend           managedchat.ServerBackend
+	ID, Disk   string
+	Generation uint64
+	// Box-backed rooms omit the backend just as the native room manifest does.
+	Backend           managedchat.ServerBackend `json:",omitempty"`
 	Enabled, Prepared bool
 	LifecyclePending  bool
 	Schema            int
@@ -139,10 +140,15 @@ var readRetainedChatInventory = func(ctx context.Context, reader *retainedChatRe
 	if err := cmd.Run(); err != nil {
 		return snapshot, fmt.Errorf("inspect retained chat room: %w", err)
 	}
-	if err := decodeBoundedJSON(&raw, &snapshot, managedchat.MaxDocument); err != nil {
+	return decodeRetainedChatInventory(&raw, boot.DiskID)
+}
+
+func decodeRetainedChatInventory(in io.Reader, disk string) (chatUpgradeInventory, error) {
+	var snapshot chatUpgradeInventory
+	if err := decodeBoundedJSON(in, &snapshot, managedchat.MaxDocument); err != nil {
 		return snapshot, fmt.Errorf("decode retained chat inventory: %w", err)
 	}
-	if snapshot.Plan.Disk != boot.DiskID || snapshot.Room != nil && snapshot.Room.Disk != boot.DiskID ||
+	if snapshot.Plan.Disk != disk || snapshot.Room != nil && snapshot.Room.Disk != disk ||
 		snapshot.Plan.Room != "" && (snapshot.Room == nil || snapshot.Plan.Room != snapshot.Room.ID || snapshot.Plan.RoomGeneration != snapshot.Room.Generation) {
 		return chatUpgradeInventory{}, errors.New("retained chat inventory reported a different disk or room")
 	}
