@@ -31,9 +31,45 @@ func TestChatDiscoveryReachesConfinedChildAndPreservesAccountInjection(t *testin
 		t.Fatal("declaration overrode chat discovery")
 	}
 	c.Env = nil
-	bad := container.RunOptions{Env: []string{openshellUserEnvironment + `={"YOLOCTL_CHAT_ROOM":"private-fixture"}`}}
-	if err := addChatEnvironment(c, &bad, p); err == nil || strings.Contains(err.Error(), "private-fixture") {
-		t.Fatal("injection override accepted or disclosed")
+	for _, key := range []string{"YOLOCTL_CHAT_ROOM", "AIRC_UPLOAD_BACKEND"} {
+		bad := container.RunOptions{Env: []string{openshellUserEnvironment + `={"` + key + `":"private-fixture"}`}}
+		if err := addChatEnvironment(c, &bad, p); err == nil || strings.Contains(err.Error(), "private-fixture") {
+			t.Fatalf("injection for %s accepted or disclosed", key)
+		}
+	}
+}
+
+func TestChatUploadEnvironmentUsesProjectedBackend(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		serverBox string
+		server    bool
+		backend   string
+	}{
+		{name: "box participant", serverBox: "room-box", backend: "box"},
+		{name: "box human client", serverBox: "room-box", server: true, backend: "box"},
+		{name: "VM service participant", backend: "vm-service"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &Config{Space: "work"}
+			projection := &managedchat.Projection{
+				RoomID: NewIdentity(), MemberID: NewIdentity(), Server: tc.server, ServerBox: tc.serverBox,
+			}
+			var opts container.RunOptions
+			if err := addChatEnvironment(cfg, &opts, projection); err != nil {
+				t.Fatal(err)
+			}
+			env := childEnvironment(t, opts)
+			if env["AIRC_UPLOAD_BACKEND"] != tc.backend || env["AIRC_UPLOAD_SPACE"] != cfg.Space {
+				t.Fatal("backend or space is missing from the child environment")
+			}
+			if box, exists := env["AIRC_UPLOAD_SERVER_BOX"]; exists != (tc.serverBox != "") || box != tc.serverBox {
+				t.Fatal("unexpected server box in the child environment")
+			}
+			if _, exists := env["AIRC_UPLOAD_SERVER_STATE"]; exists {
+				t.Fatal("creation projected server health")
+			}
+		})
 	}
 }
 

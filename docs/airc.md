@@ -470,6 +470,13 @@ and grants for those paths. The skill is installed at:
 - `/etc/claude-code/.claude/skills/airc` for Claude;
 - `/home/sandbox/.agents/skills/airc` for shared discovery.
 
+When a direct upload using `--config "$YOLOCTL_CHAT_CONFIG"` cannot reach the
+server, AIRC uses the box's managed chat settings to name a recovery command.
+For a VM chat service it asks the person on the host to run
+`yoloctl chat ensure --restart --space SPACE`. For a box-hosted room, the
+client also receives the server box name. The settings take effect when the
+client box is created or recreated. [AIRC packaging](digests/airc.md#source-41)
+
 The `yolo-team` skill's chat reference documents quick replies.
 To ask a person a question with quick replies, end a message to them with one
 `choices` block:

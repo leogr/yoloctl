@@ -86,6 +86,13 @@ image launcher reached one rc.3 worker after a reconnect with a new home and
 restarted server. Its saved PARTs, known empty set, catch-up report and live
 mention used the mounted store. [28](#source-28) [29](#source-29) [30](#source-30) [31](#source-31)
 
+[FACT] At box creation, the verified room projection supplies
+`AIRC_UPLOAD_BACKEND` (`vm-service` or `box`) and `AIRC_UPLOAD_SPACE` beside
+`YOLOCTL_CHAT_CONFIG` in the confined child environment. Only a box-hosted
+room supplies `AIRC_UPLOAD_SERVER_BOX`. AIRC uses these settings to choose its
+recovery command for the enrolled config on a transport failure. The
+projection carries no server health snapshot. [41](#source-41) [42](#source-42)
+
 [FACT] Agentless `session_command` keeps ordered argv, no shell expansion;
 real agents, empty executables and NUL bytes are refused. Inspect/copy/set/reuse
 preserve/validate it. Set affects future launches; default is a login shell,
@@ -172,3 +179,5 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 38. <a id="source-38"></a> [Untracked launch argv](../../cmd/yoloctl/session_client.go#L880-L902).
 39. <a id="source-39"></a> [AIRC upload CLI](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/bin/airc.rs#L200-L224) — input checks and resolve dispatch (L252–297); `src/client/uploads.rs` validates expectations (L296–320) and loads the saved upload for resolve (L687–722).
 40. <a id="source-40"></a> [AIRC schema and upload upgrade](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/operations.md#L43-L60) — schema 11, legacy files, and upload compatibility.
+41. <a id="source-41"></a> [Box upload environment](../../internal/agentbox/chat.go#L228-L274) — `addChatEnvironment`; the legacy server name comes from the verified projection (`internal/managedchat/projection.go:82–90`). The native `retainChatEnvironment` path uses the same keys with account injection.
+42. <a id="source-42"></a> [AIRC upload recovery selection](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/client/uploads.rs#L747-L802) — `no_answer`, `operator_action` and `command_name`.

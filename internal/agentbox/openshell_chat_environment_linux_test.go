@@ -30,7 +30,7 @@ func TestNativeChatAccountInjectionRetainsDiscoveryPrivately(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.chat = &managedchat.Projection{RoomID: NewIdentity(), MemberID: NewIdentity()}
+	c.chat = &managedchat.Projection{RoomID: NewIdentity(), MemberID: NewIdentity(), ServerBox: "room-box"}
 	if err := addChatEnvironment(c, &options, c.chat); err != nil {
 		t.Fatal(err)
 	}
@@ -48,6 +48,12 @@ func TestNativeChatAccountInjectionRetainsDiscoveryPrivately(t *testing.T) {
 	want["FORCE_AUTOUPDATE_PLUGINS"] = "1"
 	if !maps.Equal(input.Environment, want) {
 		t.Fatal("private bootstrap did not preserve the chat keys, account injection and workload defaults")
+	}
+	if input.Environment["AIRC_UPLOAD_BACKEND"] != "box" || input.Environment["AIRC_UPLOAD_SPACE"] != c.Space || input.Environment["AIRC_UPLOAD_SERVER_BOX"] != "room-box" {
+		t.Fatal("private bootstrap did not deliver the upload discovery keys")
+	}
+	if _, exists := input.Environment["AIRC_UPLOAD_SERVER_STATE"]; exists {
+		t.Fatal("private bootstrap projected server health")
 	}
 	for _, exposed := range []string{strings.Join(options.Env, "\n"), strings.Join(options.Command, "\n"), fmt.Sprint(options.Labels), fmt.Sprintf("%v %#v", plan, plan)} {
 		if strings.Contains(exposed, "private-account-fixture") {
@@ -79,12 +85,12 @@ func TestNativeChatEnvironmentKeepsNonInjectedAndDormantSelection(t *testing.T) 
 }
 
 func TestNativeChatEnvironmentRefusesReservedAccountCollisionWithoutDisclosure(t *testing.T) {
-	for _, key := range []string{"YOLOCTL_CHAT_CONFIG", "YOLOCTL_CHAT_ROOM", "YOLOCTL_CHAT_ACCOUNT", "TMPDIR", "SQLITE_TMPDIR"} {
+	for _, key := range []string{"YOLOCTL_CHAT_CONFIG", "YOLOCTL_CHAT_ROOM", "YOLOCTL_CHAT_ACCOUNT", "AIRC_UPLOAD_BACKEND", "AIRC_UPLOAD_SPACE", "AIRC_UPLOAD_SERVER_BOX", "TMPDIR", "SQLITE_TMPDIR"} {
 		t.Run(key, func(t *testing.T) {
 			raw, _ := json.Marshal(map[string]string{key: "private-collision-fixture"})
 			plan := nativeContainerPlan{privateEnv: string(raw)}
 			before := plan.privateEnv
-			c := &Config{chat: &managedchat.Projection{Server: true, RoomID: NewIdentity(), MemberID: NewIdentity()}}
+			c := &Config{chat: &managedchat.Projection{Server: true, RoomID: NewIdentity(), MemberID: NewIdentity(), ServerBox: "room-box"}}
 			err := plan.retainChatEnvironment(c)
 			if err == nil || strings.Contains(err.Error(), "private-collision-fixture") || plan.privateEnv != before {
 				t.Fatal("collision accepted/disclosed or partial bootstrap retained", err)
@@ -100,7 +106,7 @@ func TestNativeChatEnvironmentRefusesReservedAccountCollisionWithoutDisclosure(t
 
 func TestNativeChatEnvironmentRetainsOnlyProjectedPublicKeys(t *testing.T) {
 	plan := nativeContainerPlan{privateEnv: `{"KEY":"private"}`}
-	c := &Config{chat: &managedchat.Projection{Server: true, RoomID: NewIdentity(), MemberID: NewIdentity()}}
+	c := &Config{Space: "work", chat: &managedchat.Projection{Server: true, RoomID: NewIdentity(), MemberID: NewIdentity(), ServerBox: "room-box"}}
 	if err := plan.retainChatEnvironment(c); err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +114,16 @@ func TestNativeChatEnvironmentRetainsOnlyProjectedPublicKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"KEY": "private", "YOLOCTL_CHAT_CONFIG": managedchat.HumanMount + "/client.toml", "YOLOCTL_CHAT_ROOM": c.chat.RoomID, "TMPDIR": "/tmp", "SQLITE_TMPDIR": "/tmp"}
+	want := map[string]string{
+		"KEY":                    "private",
+		"YOLOCTL_CHAT_CONFIG":    managedchat.HumanMount + "/client.toml",
+		"YOLOCTL_CHAT_ROOM":      c.chat.RoomID,
+		"AIRC_UPLOAD_BACKEND":    "box",
+		"AIRC_UPLOAD_SPACE":      "work",
+		"AIRC_UPLOAD_SERVER_BOX": "room-box",
+		"TMPDIR":                 "/tmp",
+		"SQLITE_TMPDIR":          "/tmp",
+	}
 	want["YOLOCTL_CHAT_ACCOUNT"], _ = managedchat.AuthAccount(c.chat.MemberID)
 	if !maps.Equal(got, want) {
 		t.Fatal("private/public projection differs")

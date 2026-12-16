@@ -250,7 +250,18 @@ func addChatEnvironment(c *Config, opts *container.RunOptions, p *managedchat.Pr
 			index = i
 		}
 	}
-	for key, value := range map[string]string{"YOLOCTL_CHAT_CONFIG": identityPath + "/client.toml", "YOLOCTL_CHAT_ROOM": p.RoomID, "YOLOCTL_CHAT_ACCOUNT": account} {
+	discovery := map[string]string{
+		"YOLOCTL_CHAT_CONFIG":  identityPath + "/client.toml",
+		"YOLOCTL_CHAT_ROOM":    p.RoomID,
+		"YOLOCTL_CHAT_ACCOUNT": account,
+		"AIRC_UPLOAD_BACKEND":  string(managedchat.ServerBackendVM),
+		"AIRC_UPLOAD_SPACE":    c.Space,
+	}
+	if p.ServerBox != "" {
+		discovery["AIRC_UPLOAD_BACKEND"] = "box"
+		discovery["AIRC_UPLOAD_SERVER_BOX"] = p.ServerBox
+	}
+	for key, value := range discovery {
 		if _, exists := c.Env[key]; exists {
 			return fmt.Errorf("%s is reserved for managed chat enrollment", key)
 		}
