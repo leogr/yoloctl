@@ -8,9 +8,12 @@ import (
 	"path/filepath"
 
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/safepath"
+	"github.com/leogr/yoloctl/internal/spacearchive"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
+	"github.com/leogr/yoloctl/internal/spacelock"
 )
 
 // A fixed, root-only lifecycle transaction, never an operator RPC. Grouping
@@ -72,7 +75,7 @@ if [ "$state" != "not-found" ]; then systemctl stop yoloctl-controller.service; 
 	if _, err := spaceconfig.Load(c.Space); err != nil {
 		return err
 	}
-	if err := controller.ActivateStore(c.DiskMount); err != nil {
+	if err := activateNativeStore(ctx, &c); err != nil {
 		return err
 	}
 	if err := safepath.RemoveFile(filepath.Join(c.DiskMount, ".controller"), "maintenance"); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -89,4 +92,25 @@ if [ "$state" != "not-found" ]; then systemctl stop yoloctl-controller.service; 
 	}
 	start.Stderr = os.Stderr
 	return start.Run()
+}
+
+// activateNativeStore shares import completion between both lifecycle paths.
+// A pending import must finish with this native selection before the store
+// can admit a controller or a chat writer.
+func activateNativeStore(ctx context.Context, native *spaceenv.Context) error {
+	release, err := spacelock.Acquire(ctx, native.Space, true)
+	if err != nil {
+		return err
+	}
+	defer release()
+	store, err := controller.NativeChatStore()
+	if err != nil {
+		return err
+	}
+	if err := spacearchive.FinishChatImport(ctx, store, func(ctx context.Context, room *managedchat.Room, mapping []byte) ([]byte, error) {
+		return runOfflineChatImport(ctx, store, room, native.ServiceManager != "microvm", mapping)
+	}); err != nil {
+		return err
+	}
+	return controller.ActivateStore(native.DiskMount)
 }

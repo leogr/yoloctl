@@ -120,8 +120,9 @@ pin keep `@N` until rebuilt ([references](digests/chat-references.md)).
 
 The room defaults to `#space`. Server history/artifacts and per-member credentials
 live on the native space disk; server recreation preserves them. Import creates
-independent room/member identities and fresh credentials. An unrelated existing
-server box is never adopted. Enrollment never silently restarts an agent.
+independent room/member identities and fresh credentials. Before activating the
+imported space, yoloctl maps retained schema-12 channel grants to the new room
+accounts. An unrelated existing server box is never adopted. Enrollment never silently restarts an agent.
 Live revocation requires a successful server reload and observation; retained
 private token files are recovery state, not evidence of loaded ACL enforcement.
 

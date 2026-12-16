@@ -31,6 +31,8 @@ func LimaChatChild(args []string) error {
 	switch args[0] {
 	case chatServiceChild:
 		return runChatServiceChild(args[1:])
+	case chatImportChild:
+		return runChatImportChild(args[1:])
 	case limaChatGatedChild:
 		gate := os.NewFile(uintptr(3+len(chatClientProjection)), "chat client admission")
 		var ready [1]byte

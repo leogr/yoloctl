@@ -109,6 +109,10 @@ destination profile changes. An older
 archive with no box-data section still restores. A service room restores as a
 service on Firecracker or on freshly provisioned Lima.
 [15](#source-15) [16](#source-16) [19](#source-19) [22](#source-22) [23](#source-23)
+Before activating the imported space, yoloctl resolves a stopped schema-12
+chat database's account map against aircd's committed room marker. It derives each pair from the saved source IDs and verifies the destination ledger. A second
+export can include the restored database before chat starts. The private
+import metadata stays on the destination disk. [27](#source-27) [28](#source-28)
 
 [FACT] A private host initialization seed and checked `import-state.tar` remain
 until native restore and controller activation complete. Import publishes the
@@ -149,7 +153,7 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 12. <a id="source-12"></a> [Native export regressions](../../internal/spacearchive/native_export_test.go#L63) — Codex and custom-profile round trips, original bytes/links retained and unsafe targets rejected by name.
 13. <a id="source-13"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L49-L60) — `state_archive_excludes` identifies disposable process state.
 14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L548-L555) — `Profile.Validate` rejects unsafe exclusion paths.
-15. <a id="source-15"></a> [Managed chat archive implementation](../../internal/spacearchive/chat.go#L22) — `writeChatState`, `validateChatEntry`, `restoreChatState`.
+15. <a id="source-15"></a> [Managed chat archive implementation](../../internal/spacearchive/chat.go#L25) — `writeChatState`, `validateChatEntry`, `restoreChatState`.
 16. <a id="source-16"></a> [Managed chat archive regressions](../../internal/spacearchive/chat_test.go#L1) — independent identities, interrupted restore and unsafe inventories.
 17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L130-L132) — the `DataDiskGrow` refusal in `exportSpace`.
 18. <a id="source-18"></a> [Audit rules archive](../../internal/spacearchive/audit.go#L18) — `writeAuditRuleState`, `auditArchiveReader`; state.go reads `audit-rules/` beside `accounts` and `chat`.
@@ -162,3 +166,5 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 24. <a id="source-24"></a> [Verified projection](../../internal/agentbox/codex_projection.go#L138-L152) — `GeneratedCodexRequirements`, the export skip's test; verified at `1f405f25`.
 25. <a id="source-25"></a> [Creation projection](../../internal/agentbox/codex_projection.go#L323-L399) — `prepareCodexProjection`; `writeCodexProjection` (L687) reads the installed team text and `composeCodexRequirements` (L759) composes the file; verified at `1f405f25`.
 26. <a id="source-26"></a> [Move-aside refusal](../../internal/agentbox/codex_projection.go#L38) — `ErrCodexRequirementsOccupied`; verified at `1f405f25`.
+27. <a id="source-27"></a> [Restore completion and recovery](../../internal/spacearchive/chat_import.go#L172-L257) — `FinishChatImport` and its database proof, verified on `2b9b74d69` and accompanying changes.
+28. <a id="source-28"></a> [Second export regression](../../internal/spacearchive/chat_import_test.go#L71-L175) — completed import exports before chat starts.

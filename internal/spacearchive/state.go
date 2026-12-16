@@ -554,7 +554,7 @@ func RestoreState(ctx context.Context, r io.Reader, disk string, boot *spaceconf
 	if err != nil {
 		return err
 	}
-	if err := restoreChatState(ctx, stage, disk, boot, bundle.Chat, members); err != nil {
+	if err := restoreChatState(ctx, stage, disk, meta, sum, boot, bundle.Chat, members); err != nil {
 		return err
 	}
 	src := filepath.Join(stage, "accounts")

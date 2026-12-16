@@ -304,7 +304,7 @@ func runControllerInternal(ctx context.Context, args []string) error {
 		if _, err := spaceconfig.Load(c.Space); err != nil {
 			return err
 		}
-		if err := controller.ActivateStore(c.DiskMount); err != nil {
+		if err := activateNativeStore(ctx, c); err != nil {
 			return err
 		}
 		err := safepath.RemoveFile(filepath.Join(c.DiskMount, ".controller"), "maintenance")

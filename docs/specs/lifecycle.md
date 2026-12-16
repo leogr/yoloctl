@@ -210,7 +210,8 @@ saved history/settings, and makes internal absolute links portable without
 following them. Clean outside absolute symlinks are retained verbatim; their
 target contents are not archived. The old schema-2 migration
 command is removed. Managed room imports use fresh identities and credentials;
-desired enrollment survives, while runtime application remains pending.
+desired enrollment survives and schema-12 grants are mapped to the new accounts
+before activation. The room starts on its normal lifecycle. [10](#source-10)
 Agent conversation records are not archived: an imported space starts fresh
 conversation tracking, so the first managed attach assigns a new conversation
 and nothing is reported as resumed; imported transcripts stay available for

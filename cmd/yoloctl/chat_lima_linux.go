@@ -10,6 +10,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/vmguest"
 	"github.com/leogr/yoloctl/internal/vmservice"
@@ -86,4 +87,8 @@ func runLimaChatInfrastructure(ctx context.Context, args []string) error {
 	default:
 		return errors.New("unknown Lima chat infrastructure request")
 	}
+}
+
+func runOfflineChatImport(ctx context.Context, store managedchat.Store, room *managedchat.Room, systemd bool, mapping []byte) ([]byte, error) {
+	return vmguest.RunOfflineChatImport(ctx, store, room, systemd, mapping)
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
@@ -44,3 +45,7 @@ func LimaChatServer(context.Context, vmwire.Boot, string, string) error {
 	return chatServiceAvailable()
 }
 func LimaChatClient(context.Context, vmwire.Boot, string) error { return chatServiceAvailable() }
+
+func RunOfflineChatImport(context.Context, managedchat.Store, *managedchat.Room, bool, []byte) ([]byte, error) {
+	return nil, chatServiceAvailable()
+}

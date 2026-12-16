@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path"
@@ -22,6 +23,14 @@ import (
 // configuration are projections of the declaration and are rebuilt privately
 // in the destination, so a restored space never accepts the old room's tokens.
 func writeChatState(ctx context.Context, tw *tar.Writer, disk string, boot *spaceconfig.Bootstrap, raw []byte) error {
+	meta := filepath.Join(disk, ".controller")
+	imported, err := loadChatImport(meta)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err == nil && !imported.Finished {
+		return fmt.Errorf("finish chat import with yoloctl space start %s before exporting", boot.Name)
+	}
 	if len(raw) == 0 {
 		if _, err := os.Lstat(filepath.Join(disk, layout.ChatState)); !errors.Is(err, os.ErrNotExist) {
 			return errors.New("native chat state exists without its ownership declaration")
@@ -34,7 +43,16 @@ func writeChatState(ctx context.Context, tw *tar.Writer, disk string, boot *spac
 		return err
 	}
 	if !room.Prepared {
-		return errors.New("managed chat storage preparation is incomplete; inspect before exporting")
+		if !imported.Finished || imported.DestinationRoom != room.ID {
+			return errors.New("managed chat storage preparation is incomplete; inspect before exporting")
+		}
+		sum, err := safepath.ReadFile(meta, "imported", 128)
+		if err != nil {
+			return err
+		}
+		if err := imported.validate(string(sum), room); err != nil {
+			return err
+		}
 	}
 	if room.ChannelLifecyclePending {
 		return errors.New("channel lifecycle is pending; inspect it and reconcile with explicit chat ensure before exporting")
@@ -93,7 +111,7 @@ func validateChatEntry(h *tar.Header, room *managedchat.Room) error {
 	return nil
 }
 
-func restoreChatState(ctx context.Context, stage, disk string, boot *spaceconfig.Bootstrap, raw []byte, members []managedchat.Member) error {
+func restoreChatState(ctx context.Context, stage, disk, meta, sum string, boot *spaceconfig.Bootstrap, raw []byte, members []managedchat.Member) error {
 	if len(raw) == 0 {
 		if _, err := os.Lstat(filepath.Join(disk, layout.ChatState)); !errors.Is(err, os.ErrNotExist) {
 			return errors.New("destination contains unrelated native chat state")
@@ -156,7 +174,29 @@ func restoreChatState(ctx context.Context, stage, disk string, boot *spaceconfig
 			return err
 		}
 	}
-	return store.Prepare(room)
+	if err := store.Prepare(room); err != nil {
+		return err
+	}
+	database := filepath.Join(base, "server/data", managedchat.ServerDatabaseFile)
+	present, err := safepath.RegularFileExists(disk, database)
+	if err != nil {
+		return err
+	}
+	if present {
+		return saveChatImport(meta, sum, original, room, true)
+	}
+	// An archive can contain artifacts without an initialized database.
+	// SQLite sidecars without their database are an incomplete store.
+	for _, suffix := range []string{"-wal", "-shm"} {
+		present, err := safepath.RegularFileExists(disk, database+suffix)
+		if err != nil {
+			return err
+		}
+		if present {
+			return errors.New("managed chat archive contains a SQLite sidecar without its database")
+		}
+	}
+	return saveChatImport(meta, sum, original, room, false)
 }
 
 // WriteChatBackup writes the prepared room declaration and server data after

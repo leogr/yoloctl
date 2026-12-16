@@ -27,8 +27,8 @@ marker fails closed instead of minting a replacement identity.
 [FACT] An omitted backend denotes a legacy server box. The schema-2
 `firecracker-service` backend is persisted with the initial reservation
 when the controller selects it. The room's disk, identity and reserved
-server name stay bound across retries. Independent import refuses that
-backend. [22](#source-22)
+server name stay bound across retries. Independent import keeps service hosting
+on either supported VM backend. [22](#source-22) [31](#source-31)
 
 [FACT] Native paths are `chat-state/<room-id>/owner.json`,
 `server/config` and `server/data`. Human and legacy participant credentials
@@ -101,6 +101,16 @@ no remap because their identity scope includes the new disk ID. Identical partia
 data can resume; differing data is retained with an error. [7](#source-7)
 [8](#source-8) [14](#source-14) [15](#source-15)
 
+[FACT] The destination saves the original member IDs before marking the
+archive copy complete. Before activation, import derives each destination
+account again and verifies the human against the destination human. The
+offline daemon reads the stopped database's schema and recorded room. Its
+SQLite connection is read-only and can create WAL sidecars in the private
+data directory. Schema 12 remaps verified accounts, and the destination
+marker settles an interrupted reply. A completed import retires the source
+IDs and can be exported before the room first starts. [28](#source-28)
+[29](#source-29) [30](#source-30)
+
 [FACT] Focused tests cover ownership, partial inventories, strict/no-follow I/O,
 interrupted and uncertain writes, name reuse, copy, on-demand IDs and independent
 archive restoration. These use private temporary files and synthetic data;
@@ -115,7 +125,7 @@ they establish no live VM, SQLite, Unix-socket or AIRC revocation behavior.
 4. <a id="source-4"></a> [Ownership verification](../../internal/managedchat/verify.go#L14) — `Verify`.
 5. <a id="source-5"></a> [Chat paths](../../internal/layout/chat.go#L24) — path helpers.
 6. <a id="source-6"></a> [Declaration identity](../../internal/agentbox/identity.go#L14) — `NewIdentity`, `preserveIdentity`.
-7. <a id="source-7"></a> [Chat archive](../../internal/spacearchive/chat.go#L22) — `writeChatState`, `validateChatEntry`, `restoreChatState`.
+7. <a id="source-7"></a> [Chat archive](../../internal/spacearchive/chat.go#L25) — `writeChatState`, `validateChatEntry`, `restoreChatState`.
 8. <a id="source-8"></a> [Controller integration](../../internal/controller/chat.go#L12) — `NativeChatStore`, `ReidentifyImportedChat`.
 9. <a id="source-9"></a> [Store regressions](../../internal/managedchat/store_test.go#L1) — ownership, interrupted writes, name reuse, revoke by name or ID, paths.
 10. <a id="source-10"></a> [Model](../../internal/managedchat/model.go#L61) — `Room`, `Validate`, `Reidentify`.
@@ -137,3 +147,7 @@ they establish no live VM, SQLite, Unix-socket or AIRC revocation behavior.
 25. <a id="source-25"></a> [Native endpoint reservation](../../internal/managedchat/endpoint_reservation.go#L14) — `EndpointRoom` and `PreparePublicEndpoint`.
 26. <a id="source-26"></a> [Member store verification](../../internal/managedchat/client_store.go#L49) — `participantClientStore`.
 27. <a id="source-27"></a> [Native participant allocation](../../internal/managedchat/participant_layout.go#L152-L177) — `ReadParticipantFolders`, `CheckParticipantAllocation` (L225–236) and `PrepareParticipantAllocation` (L302–319).
+28. <a id="source-28"></a> [Native remap state](../../internal/spacearchive/chat_import.go#L120-L257) — `accountMap`, `FinishChatImport`, and the committed database proof. Verified on `2b9b74d69` and accompanying changes.
+29. <a id="source-29"></a> [Activation](../../cmd/yoloctl/controller_deployment.go#L100-L116) — `activateNativeStore` completes the import under the native lock.
+30. <a id="source-30"></a> [Offline AIRC projection](../../internal/vmguest/chat_import_linux.go#L24-L33) — `chatImportProjections` keeps the executable and configs read-only and permits SQLite sidecars in the stopped destination.
+31. <a id="source-31"></a> [Independent room identity and backend](../../internal/controller/chat.go#L61-L76) — `ImportedChatRoom`.

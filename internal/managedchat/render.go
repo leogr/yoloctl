@@ -13,9 +13,12 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
-const ServerConfigFile = "server.toml"
-const ClientConfigFile = "client.toml"
-const ClientUploadRoute = "upload-route"
+const (
+	ServerConfigFile   = "server.toml"
+	ServerDatabaseFile = "airc.sqlite3"
+	ClientConfigFile   = "client.toml"
+	ClientUploadRoute  = "upload-route"
+)
 
 // AuthAccount fits AIRC's 24-byte, case-folded nick/account namespace. The
 // retained ledger is checked for encoding collisions before any publication.
@@ -90,6 +93,15 @@ type serverDocument struct {
 	Channels              []serverChannel         `toml:"channels"`
 	Artifacts             serverArtifacts         `toml:"artifacts"`
 }
+
+func chatServerDocument(room *Room) serverDocument {
+	return serverDocument{
+		ServerName: "yoloctl-" + room.ID[:12], ListenUnix: EndpointMount + "/irc.sock", ControlUnix: ControlMount + "/control.sock",
+		Generation: room.Generation, Database: ServerDataMount + "/" + ServerDatabaseFile,
+		Artifacts: serverArtifacts{ListenUnix: EndpointMount + "/artifacts.sock", PublicURL: "http://airc.local", MaxBytes: room.ArtifactMaxBytes},
+	}
+}
+
 type serverAccount struct {
 	Name        string `toml:"name"`
 	TokenSHA256 string `toml:"token_sha256"`
@@ -237,6 +249,47 @@ func (s Store) HumanStartsEmpty(r *Room) (bool, error) {
 	return len(client.Channels) == 0, nil
 }
 
+func (s Store) renderAccount(room *Room, member Member) (serverAccount, string, error) {
+	account, err := AuthAccount(member.ID)
+	if err != nil {
+		return serverAccount{}, "", err
+	}
+	leaf, err := s.memberRelative(room, member)
+	if err != nil {
+		return serverAccount{}, "", err
+	}
+	token, err := privateFile(s.Disk, filepath.Join(leaf, "token"), 128, s.UID, s.GID)
+	if err != nil {
+		return serverAccount{}, "", err
+	}
+	hash := sha256.Sum256(token)
+	return serverAccount{Name: account, TokenSHA256: hex.EncodeToString(hash[:])}, leaf, nil
+}
+
+// OfflineImportConfig describes the selected destination inside the fixed
+// chat filesystem projection. It is staged privately for aircd's offline
+// commands before the imported room is prepared for live publication.
+func (s Store) OfflineImportConfig(room *Room) ([]byte, error) {
+	if err := s.Verify(room); err != nil {
+		return nil, err
+	}
+	doc := chatServerDocument(room)
+	var accounts []string
+	for _, member := range append([]Member{room.Human}, room.Members...) {
+		if member.Revoked {
+			continue
+		}
+		entry, _, err := s.renderAccount(room, member)
+		if err != nil {
+			return nil, err
+		}
+		doc.Accounts = append(doc.Accounts, entry)
+		accounts = append(accounts, entry.Name)
+	}
+	doc.Channels = renderChannels(room, accounts, []string{doc.Accounts[0].Name})
+	return toml.Marshal(doc)
+}
+
 func (s Store) buildRender(r *Room) (renderPlan, error) {
 	var plan renderPlan
 	var result Rendered
@@ -262,11 +315,7 @@ func (s Store) buildRender(r *Room) (renderPlan, error) {
 	if err := s.Verify(r); err != nil {
 		return plan, err
 	}
-	doc := serverDocument{
-		ServerName: "yoloctl-" + r.ID[:12], ListenUnix: EndpointMount + "/irc.sock", ControlUnix: ControlMount + "/control.sock",
-		Generation: r.Generation, Database: ServerDataMount + "/airc.sqlite3",
-		Artifacts: serverArtifacts{ListenUnix: EndpointMount + "/artifacts.sock", PublicURL: "http://airc.local", MaxBytes: r.ArtifactMaxBytes},
-	}
+	doc := chatServerDocument(r)
 	all := append([]Member{r.Human}, r.Members...)
 	human, _ := AuthAccount(r.Human.ID)
 	bootstrap := Bootstrap{Schema: 1, RoomID: r.ID, DiskID: r.DiskID, Generation: r.Generation, HumanAccount: human}
@@ -294,17 +343,12 @@ func (s Store) buildRender(r *Room) (renderPlan, error) {
 		if m.Revoked {
 			continue
 		}
-		account, _ := AuthAccount(m.ID)
-		leaf, err := s.memberRelative(r, m)
+		entry, leaf, err := s.renderAccount(r, m)
 		if err != nil {
 			return plan, err
 		}
-		token, err := privateFile(s.Disk, filepath.Join(leaf, "token"), 128, s.UID, s.GID)
-		if err != nil {
-			return plan, err
-		}
-		hash := sha256.Sum256(token)
-		doc.Accounts = append(doc.Accounts, serverAccount{Name: account, TokenSHA256: hex.EncodeToString(hash[:])})
+		account := entry.Name
+		doc.Accounts = append(doc.Accounts, entry)
 		result.Accounts = append(result.Accounts, account)
 		client := clientDocument{Unix: doc.ListenUnix, ArtifactUnix: doc.Artifacts.ListenUnix, Account: account, Nick: nicks[m.ID], TokenFile: "token", Channels: []string{r.Channel}}
 		if m.ID == r.Human.ID {
