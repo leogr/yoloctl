@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"testing"
@@ -305,6 +306,9 @@ func TestOnlyDeclaredChatClaimsNativeParticipantFolders(t *testing.T) {
 	moves, err = PreviewChatFolderPreservation(cfg)
 	if err != nil || moves[0].Inode == 0 || moves[1].Inode == 0 {
 		t.Fatalf("saved feature hid unowned folders: %+v, %v", moves, err)
+	}
+	if runtime.GOOS != "linux" {
+		return // Folder preservation runs on the Linux controller.
 	}
 	s := nativeChatProjectionStore(cfg)
 	if err := s.PreserveParticipantFolders(cfg.Name, moves); err != nil {

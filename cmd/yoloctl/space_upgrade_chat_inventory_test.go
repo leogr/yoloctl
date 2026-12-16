@@ -315,6 +315,9 @@ func TestRetainedChatUpgradeReviewsOrdinaryFoldersBeforeRemoval(t *testing.T) {
 	if err := os.Rename(saved+"-fixture-previous", saved); err != nil {
 		t.Fatal(err)
 	}
+	if runtime.GOOS != "linux" {
+		return // Folder preservation and native projection moves run on the Linux controller.
+	}
 	if err := store.PreserveParticipantFolders(cfg.Name, interrupted.Plan.Targets[0].ChatFolders); err != nil {
 		t.Fatal(err)
 	}
@@ -373,9 +376,6 @@ func TestRetainedChatUpgradeReviewsOrdinaryFoldersBeforeRemoval(t *testing.T) {
 	}
 	if native, err := store.VerifyRetainedParticipant(room, member); err != nil || native {
 		t.Fatalf("preview changed the member projection: %t, %v", native, err)
-	}
-	if runtime.GOOS != "linux" {
-		return // Native projection moves run on Linux.
 	}
 	approvedMove := interrupted.Plan.Targets[0]
 	legacyMember, err := room.RevokeTarget(approvedMove.Member)
