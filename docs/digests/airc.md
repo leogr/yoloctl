@@ -1,6 +1,6 @@
 # AIRC packaging and agentless sessions
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes; dialog note checked at yoloctl `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream delivery source checked at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa` and `84ea507836e82ea0581180e794d289523788c373`. Prerelease v0.4.0-rc.5 (source `47afbb80c6691a9d2e5e7bdf0f18c84febf907d2`) and both archive hashes verified against the published `SHA256SUMS` at yoloctl `9f974bea` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes; dialog note checked at yoloctl `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream delivery source checked at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa` and `84ea507836e82ea0581180e794d289523788c373`. Prerelease v0.4.0-rc.6 (source `6382886d29d110fcdb96e27811d96ce5a5854c2c`) and both archive hashes verified against the published `SHA256SUMS` and build proofs at yoloctl `821761474` and accompanying changes.
 
 Direct-route smoke source verification: yoloctl `ee88de4d528a26a107e3f38384423565b8d773fe`
 and accompanying changes.
@@ -16,7 +16,7 @@ removed. After custom-feature lookup, either feature name fails with managed-roo
 `yolo.chat.skill` guidance, not an alias; custom features may reuse those names.
 [2](#source-2) [13](#source-13)
 
-[FACT] Recipes fetch the published AIRC v0.4.0-rc.5 prerelease
+[FACT] Recipes fetch the published AIRC v0.4.0-rc.6 prerelease
 archive for the build architecture (`uname -m`), verified by its pinned SHA-256
 before extraction, not embedded source. A shebang heredoc bounds installer
 Dockerfile lines and shell arguments.
@@ -66,12 +66,13 @@ These two single-batch checks held dialogs ~10 s; they establish no longer-hold
 or queue guarantee. The checked hooks reference exposes no local-dialog
 open/close event. [24](#source-24) [25](#source-25)
 
-[FACT] Finite artifact upload/download uses configured HTTP credentials/origin,
-without an IRC registration or worker. EOF ends a `--stdin` upload, so a pipe
-that closes early can publish a partial or empty file. After interruption, the
-packaged skill directs the reader to check the authenticated announcement’s
-artifact ID, byte count and SHA-256 against the intended upload. That metadata
-survives history and named reads. [19](#source-19) [33](#source-33)
+[FACT] Finite artifact commands use the configured HTTP endpoint without
+opening another IRC connection. Upload requires the account's existing joined
+speaking session. EOF completes `--stdin`; a short pipe can publish a partial
+or empty file. `--expect-bytes` and `--expect-sha256` check the input before
+sending it. When an upload result remains uncertain and the client prints a
+resolve command, `airc artifact resolve ID` queries that saved upload.
+[19](#source-19) [33](#source-33) [39](#source-39)
 
 [FACT] The chat feature declares a writable `/var/lib/yoloctl/box-data/airc`
 store and a read-only member bind. The AIRC launcher chooses the same store as
@@ -102,8 +103,10 @@ multiline text, schema 4 adds staged attachments, schema 5 adds shared
 pins, schema 6 adds channel lifecycle state, schema 7 adds system messages and
 schema 8 adds account departure boundaries for catch-up. Schema 9 adds
 provisional input checkpoints and schema 10 adds shared SYSTEM IDs while
-preserving existing per-channel IDs. rc.5 retains schema 10. Older servers
-refuse newer schemas. [16](#source-16) [22](#source-22) [27](#source-27)
+preserving existing per-channel IDs. rc.6 upgrades to schema 11, which adds
+an upload store identity, intents and receipts while retaining existing files.
+Older servers refuse newer schemas. [16](#source-16) [22](#source-22)
+[27](#source-27) [40](#source-40)
 
 [FACT] Tests cover declarations, pins, recipes and removed names. The in-box
 `aircd` driver uses agent/human clients for steering, readiness/read replay,
@@ -153,17 +156,19 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 
 26. <a id="source-26"></a> [Upstream delivery contracts](airc-upstream.md) — optional app-server start/steer, durable replay protection and approval-routing limit.
 
-27. <a id="source-27"></a> [Pinned AIRC store](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/src/store.rs#L91-L150) — transactional schema upgrades through 10 and newer-schema refusal.
+27. <a id="source-27"></a> [Pinned AIRC store](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/store.rs#L125-L187) — transactional schema upgrades through 11 and newer-schema refusal.
 28. <a id="source-28"></a> [Managed client store](../../internal/features/airc.go#L12-L54) — `ManagedAIRCStateDir`, `aircLauncherScript`; its installation after the revision guard and the PATH entry at L115–L124.
 29. <a id="source-29"></a> [Store regressions](../../internal/features/airc_test.go#L220-L306) — launcher arguments and environments, installation and PATH order; cmd/yoloctl `chat_participation_airc_test.go` with the pinned client: one worker for the controller and OpenCode, receiver argv and environment, unchanged probe, JSONL and artifact calls.
 30. <a id="source-30"></a> [Fresh-session image guard](../../cmd/yoloctl/session_remedy.go#L292-L315) — `guardFreshSessionImage` refuses a new agent session when the image needs recreation; live-holder attach never calls it.
 
 31. <a id="source-31"></a> [Mounted rc.3 reconnect fixture](../../cmd/yoloctl/chat_participation_airc_test.go#L479) — real AIRC client, server and image wrapper with box paths mapped to temporary directories.
 
-32. <a id="source-32"></a> [Published SHA256SUMS](https://github.com/leogr/airc/releases/download/v0.4.0-rc.5/SHA256SUMS) — archive digests.
-33. <a id="source-33"></a> [Packaged AIRC skill](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/skills/airc/SKILL.md#L270-L279) — stdin EOF and interrupted upload recovery.
+32. <a id="source-32"></a> [Published SHA256SUMS](https://github.com/leogr/airc/releases/download/v0.4.0-rc.6/SHA256SUMS) — archive digests.
+33. <a id="source-33"></a> [Packaged AIRC skill](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/skills/airc/SKILL.md#L263-L269) — existing joined session and stdin EOF.
 34. <a id="source-34"></a> [Managed launch environment](../../cmd/yoloctl/opencode_launch.go#L52-L90) — `agentLaunchProfile` supplies the per-launch setting.
 35. <a id="source-35"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L7-L14) — exact built-in folder matching in `chatWakeForRole`.
-36. <a id="source-36"></a> [Pinned Claude monitor](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/integrations/claude-plugin/scripts/airc-delivery#L16-L18) — reads session and wake settings.
+36. <a id="source-36"></a> [Pinned Claude monitor](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/integrations/claude-plugin/scripts/airc-delivery#L16-L18) — reads session and wake settings.
 37. <a id="source-37"></a> [Tracked launch argv](../../cmd/yoloctl/session_identity.go#L383-L398).
 38. <a id="source-38"></a> [Untracked launch argv](../../cmd/yoloctl/session_client.go#L880-L902).
+39. <a id="source-39"></a> [AIRC upload CLI](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/bin/airc.rs#L200-L224) — input checks and resolve dispatch (L252–297); `src/client/uploads.rs` validates expectations (L296–320) and loads the saved upload for resolve (L687–722).
+40. <a id="source-40"></a> [AIRC schema and upload upgrade](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/operations.md#L43-L60) — schema 11, legacy files, and upload compatibility.

@@ -439,7 +439,7 @@ reported as IRC server operators.
 AIRC is a standalone project; yoloctl supplies optional packaging and confinement.
 When both AIRC programs negotiate SYSTEM channel routing, one live SYSTEM event
 appears in each affected chat tab you have joined. Each tab keeps one row when
-its history includes the same message ID. The v0.4.0-rc.5 pin uses one shared
+its history includes the same message ID. The pinned server uses one shared
 message ID across the destination channels. The AIRC daemon also supports
 explicit channel targets on its local control socket.
 [Chat SYSTEM records](digests/chat-system-records.md)
@@ -450,16 +450,15 @@ its **Activity** chip opens the receipt for that operation. Space-wide failures
 reach the room's active channels. Some failures on boxes outside chat are only
 visible to the caller and in Activity. [Routing and failure conditions](digests/chat-activity-posts.md)
 
-The selected v0.4.0-rc.5 server uses schema 10, the same room database schema
-as rc.4. Schema 9 adds input checkpoints for catch-up after a crash. Schema 10
-adds shared SYSTEM IDs and preserves existing per-channel IDs. Before upgrading
-from an earlier schema, take a consistent backup of the room database and
-configuration.
-Both rc.4 and rc.5 can open schema 10. To return to a daemon that cannot read
-schema 10, restore the consistent pre-migration backup. Restoring it discards
-changes made since the backup.
+The selected v0.4.0-rc.6 server upgrades the room database to schema 11 in
+one transaction. It adds upload IDs and receipts while preserving stored files,
+member history and existing SYSTEM IDs. The server requires clients that use
+upload IDs for new uploads. Before upgrading a managed room, take a consistent
+backup of its database and configuration with `yoloctl space export SPACE FILE --stop`.
+Earlier daemons refuse schema 11. Returning to one requires restoring the
+pre-upgrade backup, which discards changes made since the backup.
 [Schema migration](digests/airc.md#source-27) ·
-[AIRC upgrade notes](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/docs/operations.md#L30-L58)
+[AIRC upgrade notes](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/operations.md#L30-L65)
 
 ## Participating agents and remote transport
 
@@ -866,13 +865,13 @@ its static binaries, skill, Claude plugin and license. Nothing is compiled and
 no AIRC source is embedded in yoloctl. No Rust toolchain enters the host build
 or the image.
 
-The selected prerelease, v0.4.0-rc.5 (source `47afbb80`), uses rustls-webpki 0.103.16
+The selected prerelease, v0.4.0-rc.6 (source `6382886d`), uses rustls-webpki 0.103.16
 and webpki-roots 1.0.10. Its TLS verifier rejects compromised emSign
 intermediate keys even when a configured CA permits the chain. Unrelated
 private CAs remain supported. See [CA and verifier evidence](digests/trust-stores.md).
 
 The pin applies to future box image builds. For a room on an earlier schema,
-take the consistent pre-schema-10 backup described above before the daemon
+take the consistent pre-schema-11 backup described above before the daemon
 starts. Once the box data mounts are available, use the consented
 `yoloctl space upgrade SPACE` for legacy enrolled boxes, including the coordinator. Review the planned
 container replacements and the one-time move to a fresh client store before

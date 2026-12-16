@@ -1,10 +1,11 @@
 # Reviewed AIRC client and server contracts
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream source verified at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa`; Claude plugin launcher and Codex app-server adapter at AIRC `84ea507836e82ea0581180e794d289523788c373`; catch-up and named startup at AIRC `47afbb80c6691a9d2e5e7bdf0f18c84febf907d2`.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream source verified at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa`; Claude plugin launcher and Codex app-server adapter at AIRC `84ea507836e82ea0581180e794d289523788c373`; catch-up, named startup, wait results and upload IDs at AIRC `6382886d29d110fcdb96e27811d96ce5a5854c2c`.
 
 [FACT] The manifest selects the packaged revision/checksum. Reviewed
 contracts do not establish installed support; probe actual binaries.
-Features include `artifact-cli`, `artifact-metadata`, `named-waiter-status`,
+Features include `artifact-cli`, `upload-id`, `artifact-metadata`,
+`named-waiter-status`, `named-wait-result`,
 `named-delivery`, `named-delivery-receipts`, `named-show`,
 `channel-delete-reload`, `message-attachments` (see
 [staged attachments](airc-attachments.md)) and `nick-regain`.
@@ -48,9 +49,12 @@ another reconnect. [27](#source-27) [28](#source-28)
 v2 exposes pending/later receipts and topic controls. v1 retains queued
 sends/fallback lines. Explicit recovery never resends: joined channels get
 at most six pages of twenty within twenty seconds overall; fresh JOIN queues
-LATEST 20 (128 queued, twenty seconds each). Away/back requires 306/305, resets on disconnect and grants no authority. USERHOST returns up to five
+LATEST 20 (128 queued, twenty seconds each). With `airc.dev/read-id`, recovery
+correlates replies and can replace a stalled fetch once per channel within the
+same deadline. Incomplete recovery reports a gap. Away/back requires 306/305,
+resets on disconnect and grants no authority. USERHOST returns up to five
 registered nicks; it and WHOIS retain server-wide discovery.
-[2](#source-2) [3](#source-3) [4](#source-4)
+[2](#source-2) [3](#source-3) [4](#source-4) [34](#source-34)
 
 [FACT] Status/reload prove generation, exact configuration SHA-256 and process
 incarnation. Explicit `removed_channels` purges messages, published/staged
@@ -62,10 +66,11 @@ channels remain live. ACL KICK does not revoke accounts. Lost replies require
 inspection. [4](#source-4) [18](#source-18)
 
 [FACT] Finite authenticated HTTP uploads require a joined speaking session and
-matching size/hash receipts. Post-send errors never authorize retry. Downloads
-reject redirects, enforce origin/size and exclusively create private destinations;
-header filenames never select paths. Defaults remain 4 MiB/32 artifacts per channel.
-[9](#source-9) [10](#source-10)
+matching size/hash receipts. rc.6 uses upload IDs and refuses legacy POSTs.
+If a direct upload result is uncertain, resolve the saved ID before any new
+submission. Downloads reject redirects, enforce origin and size, and
+exclusively create private destinations. The default room limit is 4 MiB and
+32 artifacts per channel. [9](#source-9) [10](#source-10) [33](#source-33)
 
 [FACT] Server-owned artifact UUID/name/size/hash metadata persists atomically
 with messages/history. Named records validate it; inbound lookalikes cannot
@@ -74,10 +79,11 @@ establish trusted metadata, image type or URL-fetch authority.
 
 [FACT] Plain `wait` defaults to messages; mentions/all are explicit. It consumes
 nothing and debounces two seconds quiet/ten seconds per burst; critical/gap/
-pressure bypass delay. Unlimited callers renew bounded requests; errors end
-them. `status` reports the current worker registration, not future model wake.
-Legacy bookkeeping uses private no-follow, locked/synced files and launches nothing.
-[1](#source-1) [12](#source-12)
+pressure bypass delay. Unlimited callers renew bounded requests. In rc.6,
+`wait` exits 0 on readiness, `wait --deliver` exits 0 after acceptance, and
+both exit 5 for idle timeout or 1 for runtime failure. `status` reports the
+current worker registration. The legacy bookkeeping helper launches nothing.
+[1](#source-1) [12](#source-12) [32](#source-32)
 
 [FACT] `subscribe` and `wait --deliver` use a separate durable cursor and one
 connection-bound consumer. UUID batches persist before handoff; restart requires
@@ -146,7 +152,7 @@ return. The room still applies its current ACL. [29](#source-29) [30](#source-30
 2. <a id="source-2"></a> [AIRC controls](https://github.com/leogr/airc/blob/a9d1d9bbf24858c64e1ce2c398ee7a2ec1e0c5a9/src/agent_session/channels.rs#L19-L1033) — receipts/quarantine and history recovery.
 3. <a id="source-3"></a> [AIRC client](https://github.com/leogr/airc/blob/a9d1d9bbf24858c64e1ce2c398ee7a2ec1e0c5a9/src/client.rs#L181-L494) — `connect_named`; JSONL/topic L599–1155.
 4. <a id="source-4"></a> [AIRC server](https://github.com/leogr/airc/blob/a9d1d9bbf24858c64e1ce2c398ee7a2ec1e0c5a9/src/server/core.rs#L130-L422) — reload/status; presence L1820–1946; `store.rs:37–98` schema/addition.
-5. <a id="source-5"></a> [AIRC features](https://github.com/leogr/airc/blob/8a03beadfa18dfcc958711652547e1acdc3569c8/src/lib.rs#L14-L41) — `FEATURES`.
+5. <a id="source-5"></a> [AIRC features](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/lib.rs#L17-L56) — `FEATURES`.
 6. <a id="source-6"></a> [Real server fixture](../../internal/managedchat/airc_channel_integration_test.go#L109) — `TestRealAIRCChannelAdditionAndACLRemovalWithoutRevocation`.
 7. <a id="source-7"></a> [Real client fixture](../../internal/chatstream/airc_channels_integration_test.go#L477) — `TestRealAIRCRunChannelsTopicHistoryAndACLRemoval`.
 8. <a id="source-8"></a> [Source pin](../../internal/aircrelease/manifest.json#L1) — release source commit and per-architecture archive checksums.
@@ -170,9 +176,12 @@ return. The room still applies its current ACL. [29](#source-29) [30](#source-30
 
 25. <a id="source-25"></a> [AIRC app-server adapter](https://github.com/leogr/airc/blob/84ea507836e82ea0581180e794d289523788c373/src/bin/airc-codex/app_server.rs#L1) — endpoint/peer binding, newest-active-ID pagination (`route`), typed receipts and bounded reclassification.
 26. <a id="source-26"></a> [AIRC submission journal](https://github.com/leogr/airc/blob/8a6cfa5aff1daa7b9d63ce786b32bce8af17db32/src/bin/airc-codex/app_server/journal.rs#L1) — strict version-1 records, stable owner lock, descriptor-relative no-follow I/O and durable acceptance/replay protection.
-27. <a id="source-27"></a> [Pinned catch-up protocol](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/docs/protocol.md#L425-L469) — capabilities, counts, exact boundary and fetched-row tag.
-28. <a id="source-28"></a> [Pinned named-client guide](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/skills/airc/SKILL.md#L281-L292) — quiet fetched history, report lookup and channel-scoped show.
+27. <a id="source-27"></a> [Pinned catch-up protocol](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/protocol.md#L477-L521) — capabilities, counts, exact boundary and fetched-row tag.
+28. <a id="source-28"></a> [Pinned named-client guide](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/skills/airc/SKILL.md#L271-L282) — quiet fetched history, report lookup and channel-scoped show.
 
-29. <a id="source-29"></a> [Pinned named startup](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/src/agent_session/mod.rs#L1237-L1259) — state load, config identity, startup JOINs and history recovery.
-30. <a id="source-30"></a> [Pinned followed-name selection](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/src/agent_session/channels.rs#L381-L389) — skips quarantined names.
-31. <a id="source-31"></a> [Pinned named client state](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/src/agent_session/state.rs#L38-L44) — saved-state versions, validation at L203–219, and transitions at L433–461, L737–745 and L1139–1144. See `tests/named_sessions.rs` L1898–1946.
+29. <a id="source-29"></a> [Pinned named startup](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/agent_session/mod.rs#L1306-L1342) — state load, config identity, startup JOINs and history recovery.
+30. <a id="source-30"></a> [Pinned followed-name selection](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/agent_session/channels.rs#L430-L438) — skips quarantined names.
+31. <a id="source-31"></a> [Pinned named client state](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/agent_session/state.rs#L38-L44) — saved-state versions.
+32. <a id="source-32"></a> [AIRC wait results](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/CHANGELOG.md#L64-L66).
+33. <a id="source-33"></a> [AIRC upload IDs](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/digests/artifact-uploads.md#L5-L40) — upload admission, legacy refusal, and resolve.
+34. <a id="source-34"></a> [AIRC read correlation and recovery](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/CHANGELOG.md#L60-L63) — replacement and gap reporting within the recovery deadline.
