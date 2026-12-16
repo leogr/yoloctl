@@ -179,7 +179,7 @@ The manager links channel notes from the project `TEAM.md` and
 shares that index in `#space`. Give each entry the space, room and channel
 IDs and a note path in the authorized project folder. Coordinators join
 `#space` and keep their delegated channels and boxes in the team notes.
-Use the native room snapshot for current access, operators and lifecycle. The channel's
+Use current channel status for access. The channel's
 coordinator records each active assignment in the channel's team notes with
 the ticket link, coordinator's name, the person's delegation message
 reference, receipts and outstanding steps. The manager handles
@@ -209,11 +209,12 @@ record.
 
 A box in two channels can have a different role in each.
 
-Removing a member from a channel removes that channel's access. Destroying a
+Removing a box from a restricted channel ends its access there. Every room
+account can read open channels. Destroying a
 box affects its other teams too. Archive keeps the channel's retained
 conversation. Review the exact intended readers before restore. Purge is a
 separate permanent action. After independent import, open the destination
-room, verify its applied roster and operators, relink the notes to the new
+room, verify its current access and eligible operators, relink the notes to the new
 identities and confirm any continuation of delegated work in conversation.
 
 ## With no team

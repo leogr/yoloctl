@@ -107,6 +107,11 @@ func (m *Model) managePreview(msg TemplatePreviewMsg) {
 		}
 		return
 	}
+	if m.overlay.manage.snap.LiveAccess && !msg.Preview.ChatEligible {
+		f.problem = "Choose a template that declares yolo.chat.skill."
+		f.preview = nil
+		return
+	}
 	f.preview, f.problem = msg.Preview, ""
 	m.confirmCreateBox(msg.Request, msg.Preview)
 }
@@ -126,11 +131,16 @@ func (m *Model) confirmCreateBox(req TemplateRequest, p *TemplatePreview) {
 		}
 		lines = append(lines, line)
 	}
-	lines = append(lines,
-		"Channel access: "+req.Box+" is enrolled in the room, which gives it #space, then added to "+c.Name+".",
-		"Only its declaration is created; it gets a container when you start it from its Box details.")
+	if s.LiveAccess {
+		lines = append(lines, "Enroll "+req.Box+", then invite it to "+c.Name+". This grants access to retained history. All room accounts can read open channels.")
+	} else {
+		lines = append(lines, "Channel access: "+req.Box+" is enrolled in the room, which gives it #space, then added to "+c.Name+".")
+	}
+	lines = append(lines, "Only its declaration is created; it gets a container when you start it from its Box details.")
 	created, name, channel := false, req.Box, c.Name
-	bound := manageBinding{room: s.Room, channel: c.ID} // box: the one the create made
+	bound := manageBinding{room: s.Room, channel: c.ID}
+	serverChannel := c.AIRCID
+	live := s.LiveAccess
 	ms.run = &manageRun{title: "Create " + name + " from " + req.Template + "?", action: "Create " + name, lines: lines,
 		next: func(s *ManageSnapshot) (ManageStep, bool) {
 			b := s.box(name)
@@ -139,12 +149,25 @@ func (m *Model) confirmCreateBox(req TemplateRequest, p *TemplatePreview) {
 				return ManageStep{}, false
 			case !created:
 				created = true
-				return ManageStep{Kind: ManageCreateBox, Box: name, Template: req.Template, Account: req.Account, Preview: p.Digest, Room: s.Room, Generation: s.Generation}, true
+				return s.bindAccess(ManageStep{Kind: ManageCreateBox, Box: name, Template: req.Template, Account: req.Account, Preview: p.Digest, Room: s.Room, Generation: s.Generation}), true
 			case bound.box == "":
-				bound.box = b.ID
+				if live {
+					bound.box = ms.run.createdBoxID
+					if bound.box == "" || bound.box != b.ID {
+						return ManageStep{}, false
+					}
+				} else {
+					bound.box = b.ID
+				}
 			}
 			if bound.moved(s, name, channel) != "" {
 				return ManageStep{}, false
+			}
+			if live {
+				current := s.channel(channel)
+				if b.Member != "" || current == nil || current.AIRCID != serverChannel {
+					return ManageStep{}, false
+				}
 			}
 			return s.nextAddStep(name, channel)
 		},
@@ -157,6 +180,9 @@ func (m *Model) confirmCreateBox(req TemplateRequest, p *TemplatePreview) {
 			}
 			if why := bound.moved(s, name, channel); why != "" {
 				return why + " Nothing more was run."
+			}
+			if live {
+				return "Start it from its Box details when you want it running."
 			}
 			return addWords(s, name, channel) + " Start it from its Box details when you want it running."
 		}}

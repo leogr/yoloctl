@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/user"
+	"slices"
 
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
@@ -58,7 +59,7 @@ func newChatCmd() *cobra.Command {
 	status.RunE = func(cmd *cobra.Command, _ []string) error {
 		return runChatCommand(cmd, "chat.status", chatRuntimeRequest{})
 	}
-	enroll := &cobra.Command{Use: "enroll BOX", Short: "Enroll this declaration with a private room credential", Long: "Enroll a box in this space’s chat without starting or replacing its container. The box needs yolo.chat.skill. Add --connect to connect one named client in a running box after enrollment succeeds. A failed connection leaves the box enrolled. The agent manages its listener.", Args: cobra.ExactArgs(1)}
+	enroll := &cobra.Command{Use: "enroll BOX", Short: "Enroll this declaration with a private room credential", Long: "Enroll a box without starting or replacing its container. The box needs yolo.chat.skill. A new member gets an invitation to #space unless you choose channels with --channel. Add --connect to connect one named client in a running box after enrollment and invitations succeed. A failed connection leaves the box enrolled. The agent manages its listener.", Args: cobra.ExactArgs(1)}
 	revoke := &cobra.Command{Use: "revoke BOX|MEMBER_ID", Short: "Revoke a box's membership and disconnect its clients", Long: "Revoke a box's chat membership and disconnect its clients. A box name revokes its one active membership, even after the box was destroyed or replaced; a member ID from chat status revokes that immutable membership. An argument of 32 lowercase hex characters is always a member ID. The human member and the chat server are not box memberships and cannot be revoked. After the server revokes access, yoloctl removes that membership’s private chat files without replacing the container.", Args: cobra.ExactArgs(1)}
 	for _, sub := range []*cobra.Command{enroll, revoke} {
 		sub.Flags().Uint64("generation", 0, "Require this desired generation (default current generation under the native lock)")
@@ -66,8 +67,21 @@ func newChatCmd() *cobra.Command {
 	}
 	enroll.Flags().Bool("connect", false, "Connect a named AIRC client only after enrollment succeeds; the agent manages its wake listener")
 	enroll.Flags().String("client", "space", "Named AIRC client for --connect (1–32 ASCII letters, digits, underscores or hyphens)")
+	var enrollChannels []string
+	enroll.Flags().StringArrayVar(&enrollChannels, "channel", nil, "Invite the new member to this channel instead of #space. Repeat for more channels.")
+	_ = enroll.RegisterFlagCompletionFunc("channel", completeEnrollmentChannel)
+	for _, name := range []string{"expect-box", "expect-disk", "expect-room", "expect-channel", "expect-airc-id"} {
+		enroll.Flags().String(name, "", "Require the reviewed enrollment and channel identities")
+		_ = enroll.Flags().MarkHidden(name)
+	}
+	enroll.Flags().Uint64("expect-generation", 0, "Require the reviewed desired generation")
+	enroll.Flags().Bool("expect-new-member", false, "Require a declaration without an active membership")
+	enroll.Flags().Bool("manage-access-child", false, "Let Manage observe an unresolved result")
+	_ = enroll.Flags().MarkHidden("manage-access-child")
+	_ = enroll.Flags().MarkHidden("expect-generation")
+	_ = enroll.Flags().MarkHidden("expect-new-member")
 	enroll.RunE = func(cmd *cobra.Command, args []string) error {
-		return runChatEnrollCommand(cmd, args[0], callChatControllerInto)
+		return runReviewedChatEnrollment(cmd, args[0], slices.Clone(enrollChannels))
 	}
 	revoke.RunE = func(cmd *cobra.Command, args []string) error {
 		g, _ := cmd.Flags().GetUint64("generation")

@@ -87,9 +87,9 @@ The commands (`airc connect`, `read`, `send`, listening) are in the separate `ai
 - An `@name` reaches only members of the channel you post in. `airc status space` lists your channels. To reach someone outside them, ask your coordinator, or the manager if you have no coordinator.
 - Write an `@name` only when you mean it. One written in a table or a code
   example may wake that agent too; do not count on it either way.
-- `#space` is the default channel; join another only when you were added to
-  it or told to. Read the topic when you join: it is the current goal. Only
-  the coordinator and the person set it.
+- The named client joins on invitation. An invitation gives access. Take work only
+  from an authorized account. Read the topic when you join. Only the coordinator
+  and the person set it.
 - When you start a ticket's work and listen only for mentions, claim away (`airc away space "working on <ticket>"`), and run `airc back space` when that work ends. Not for quick chores.
 
 **What you write**

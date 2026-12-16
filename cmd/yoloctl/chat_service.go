@@ -106,6 +106,30 @@ func chatServiceControlForProcess(native *spaceenv.Context, r *managedchat.Room,
 	}, nil
 }
 
+var observeEnsureChatService = observeChatServiceUnit
+
+// A continuing room can settle work with its existing writer. A cold room
+// needs upgrade admission before ensure can publish roles or change its limit.
+func guardContinuingChatEnsure(ctx context.Context, space string, room *managedchat.Room, changesLimit bool) error {
+	if room == nil || !room.RuntimeEnabled || !room.Backend.IsService() {
+		return nil
+	}
+	upgradeErr := requireChatBackupBeforeStart(ctx, space, room)
+	// Changing the limit itself requires a stopped writer. That path
+	// cannot preserve the legacy publication unless upgrade runs first.
+	if upgradeErr == nil || changesLimit {
+		return upgradeErr
+	}
+	observed, err := observeEnsureChatService(ctx, container.New(space), room)
+	if err != nil {
+		return err
+	}
+	if observed.State != "active" {
+		return upgradeErr
+	}
+	return nil
+}
+
 func ensureManagedChatService(ctx context.Context, space string, store managedchat.Store, r *managedchat.Room, boxes []boxstate.Box) error {
 	for _, box := range boxes {
 		if box.Name == r.Server.Name {
@@ -113,7 +137,7 @@ func ensureManagedChatService(ctx context.Context, space string, store managedch
 		}
 	}
 	c := container.New(space)
-	observed, err := observeChatServiceUnit(ctx, c, r)
+	observed, err := observeEnsureChatService(ctx, c, r)
 	if err != nil {
 		return err
 	}
@@ -154,6 +178,9 @@ func ensureManagedChatService(ctx context.Context, space string, store managedch
 // the fixed unit once, wait for its control and settle the room on it.
 // requested reports whether the start reached the guest supervisor.
 func startManagedChatService(ctx context.Context, c *container.Client, space string, store managedchat.Store, r *managedchat.Room) (requested bool, _ error) {
+	if err := requireChatBackupBeforeStart(ctx, space, r); err != nil {
+		return false, err
+	}
 	if r.ArtifactMaxBytes != 0 {
 		if err := requireChatServiceArtifact8(ctx, c); err != nil {
 			return false, err

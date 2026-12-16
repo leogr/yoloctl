@@ -42,6 +42,7 @@ type chatRuntimeRequest struct {
 
 	backend                 managedchat.ServerBackend // selected by the worker under its native space lock
 	newRoomArtifactMaxBytes int
+	pairedRoomAccess        bool
 }
 
 // chatEnsurePayload alone carries authority for an explicit human open.
@@ -69,6 +70,7 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		return true, errors.New("managed chat runtime accepts only a typed payload")
 	}
 	var input chatRuntimeRequest
+	var enrollRequest chatEnrollmentRequest
 	var launch, explicitOpen, restart bool
 	if len(req.Payload) > 0 {
 		var err error
@@ -77,6 +79,9 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 			var ensure chatEnsurePayload
 			err = decodeBoundedJSON(bytes.NewReader(req.Payload), &ensure, 4096)
 			input, explicitOpen, restart = ensure.chatRuntimeRequest, ensure.ExplicitOpen, ensure.Restart
+		case "chat.enroll":
+			enrollRequest, err = decodeChatEnrollment(req.Payload)
+			input = enrollRequest.chatRuntimeRequest
 		case "chat.attach-target":
 			var target chatAttachTargetRequest
 			err = decodeBoundedJSON(bytes.NewReader(req.Payload), &target, 4096)
@@ -149,12 +154,13 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		return true, err
 	}
 	defer release()
-	if room, err := store.Load(); err == nil {
-		if err := agentbox.CheckChatMigration(store, room); err != nil {
+	previousRoom, roomErr := store.Load()
+	if roomErr == nil {
+		if err := agentbox.CheckChatMigration(store, previousRoom); err != nil {
 			return true, err
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return true, err
+	} else if !errors.Is(roomErr, os.ErrNotExist) {
+		return true, roomErr
 	} else if input.ArtifactMaxBytes != 0 {
 		return true, fmt.Errorf("create the room first with yoloctl chat ensure --space %s", req.Space)
 	}
@@ -194,6 +200,9 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		if input.Box != "" || input.MemberID != "" || input.Generation != 0 {
 			return true, errors.New("invalid chat ensure fields")
 		}
+		if err := guardContinuingChatEnsure(ctx, req.Space, previousRoom, input.ArtifactMaxBytes != 0); err != nil {
+			return true, err
+		}
 		input.backend, err = selectChatRoomBackend(ctx, req.Space, store, explicitOpen)
 		if err != nil {
 			return true, err
@@ -212,6 +221,16 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		return true, err
 	}
 	var enrollment chatConnectTarget
+	var invitationWork preparedEnrollmentInvites
+	var invitations *chatEnrollmentInvitations
+	var enrolledRoom *managedchat.Room
+	enrollmentFailure := func(cause error) error {
+		if enrollRequest.Review == nil || enrolledRoom == nil {
+			return cause
+		}
+		saved := chatEnrollmentReply{Status: managedchat.Status{Room: enrolledRoom}, Target: enrollment, Invitations: invitations}
+		return errors.Join(cause, json.NewEncoder(out).Encode(saved))
+	}
 	if req.Method == "chat.ensure" {
 		if input.ArtifactMaxBytes != 0 {
 			if err := selectExistingChatArtifactLimit(ctx, req.Space, store, input.ArtifactMaxBytes, inventory); err != nil {
@@ -223,11 +242,21 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 				return true, err
 			}
 		}
+		input.pairedRoomAccess = previousRoom == nil || !previousRoom.RuntimeEnabled && previousRoom.Generation == 1
+		importingPreviousRoom := previousRoom != nil && previousRoom.RuntimeEnabled && previousRoom.Generation == 1 &&
+			previousRoom.Schema != managedchat.LiveAccessRoomSchema
+		if input.backend.IsService() {
+			if err := requireInstalledChatPair(ctx); err != nil {
+				return true, err
+			}
+		}
 		if _, err := ensureManagedRoom(store, input, inventory); err != nil {
 			return true, err
 		}
-		if err := publishRoles(boxes, io.Discard); err != nil {
-			return true, err
+		if !importingPreviousRoom {
+			if err := publishRoles(boxes, io.Discard); err != nil {
+				return true, err
+			}
 		}
 		r, err := store.Load()
 		if err != nil {
@@ -235,6 +264,18 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		}
 		if err := ensureManagedServer(ctx, req.Space, store, r, boxes, notice); err != nil {
 			return true, err
+		}
+		if importingPreviousRoom {
+			if _, err := publishChatAccessUpgrade(ctx, store, r, boxes, notice, false, false); err != nil {
+				return true, err
+			}
+			r, err = store.Load()
+			if err != nil {
+				return true, err
+			}
+			if err := publishRoles(boxes, io.Discard); err != nil {
+				return true, err
+			}
 		}
 		if err := store.ClearRevokedProjections(r); err != nil {
 			return true, chatPublicationPending(req.Space, err)
@@ -269,6 +310,11 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 				return true, err
 			}
 			defer unlock()
+			invitationWork, err = preflightEnrollmentInvites(ctx, store, r, enrollRequest, inventory, boxes)
+			if err != nil {
+				return true, err
+			}
+			invitations = invitationWork.result()
 			enrollment, err = admitChatEnrollment(ctx, store, r, generation, input.Box, boxes, inventory, notice)
 			if err != nil {
 				return true, err
@@ -278,7 +324,7 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 				return true, err
 			}
 			changed, _ := activeChatMember(r, enrollment.Box)
-			enrollment.MemberID = changed.ID
+			enrollment.MemberID, enrolledRoom = changed.ID, r
 		default:
 			if input.MemberID == "" || input.Box != "" {
 				return true, errors.New("chat revoke requires one box name or member ID")
@@ -299,37 +345,47 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		proof, err := store.Render(r)
 		if err != nil {
 			publicationFailed = true
-			return true, chatPublicationPending(req.Space, err)
+			return true, enrollmentFailure(chatPublicationPending(req.Space, err))
 		}
 		if err := applyManagedMembershipFn(ctx, store, r, proof, boxes); err != nil {
 			publicationFailed = true
-			return true, chatPublicationPending(req.Space, err)
+			return true, enrollmentFailure(chatPublicationPending(req.Space, err))
 		}
 		if err := store.ClearRevokedProjections(r); err != nil {
 			publicationFailed = true
-			return true, chatPublicationPending(req.Space, err)
+			return true, enrollmentFailure(chatPublicationPending(req.Space, err))
 		}
 
 	}
 	boxes, err = newBoxStateResolver().ResolveSpace(ctx, req.Space, boxstate.RuntimeInventory)
 	if err != nil {
-		return true, err
+		return true, enrollmentFailure(err)
 	}
 	if err := publishRoles(boxes, notice); err != nil {
-		return true, err
+		return true, enrollmentFailure(err)
+	}
+	if invitations != nil {
+		current, err := store.Load()
+		if err != nil {
+			return true, enrollmentFailure(err)
+		}
+		enrolledRoom = current
+		if err := invitationWork.apply(ctx, store, current, enrollment, invitations); err != nil {
+			return true, enrollmentFailure(err)
+		}
 	}
 	status, err := observeManagedChatFn(ctx, store, boxes)
 	if err != nil {
-		return true, err
+		return true, enrollmentFailure(err)
 	}
 	if req.Method == "chat.ensure" {
 		if err := store.RemoveLegacyRoleProjections(status.Room); err != nil {
 			cliWarn(logging.Chat, "could not remove older role instructions: %v", err)
 		}
 	}
-	if input.Connect {
+	if input.Connect || enrollRequest.Review != nil {
 		return true, json.NewEncoder(out).Encode(chatEnrollmentReply{
-			Status: status, Target: enrollment, StateChanged: !chatEnrollmentStateMatches(enrollment, boxes),
+			Status: status, Target: enrollment, StateChanged: !chatEnrollmentStateMatches(enrollment, boxes), Invitations: invitations,
 		})
 	}
 	return true, json.NewEncoder(out).Encode(status)
@@ -414,6 +470,12 @@ func ensureManagedRoom(store managedchat.Store, input chatRuntimeRequest, invent
 		return nil, err
 	}
 	if !r.RuntimeEnabled {
+		if input.pairedRoomAccess && r.Generation == 1 && len(r.Members) == 0 {
+			r, err = store.StartRoomWithInvites(r)
+			if err != nil {
+				return nil, err
+			}
+		}
 		if inventory.Runtime[r.Server.Name] {
 			return nil, errors.New("cannot adopt a pre-existing server container")
 		}
@@ -546,9 +608,21 @@ func ensureManagedServer(ctx context.Context, space string, store managedchat.St
 	if err := features.Require("unix-listeners", "unix-artifacts", "control-reload", "multiline", "server-presence"); err != nil {
 		return err
 	}
-	if r.Schema == managedchat.LiveAccessRoomSchema {
-		if err := features.Require("invite-access", "control-invite-access"); err != nil {
+	if r.Schema == managedchat.LiveAccessRoomSchema || features.Has("invite-access") {
+		if err := features.Require("invite-access", "control-invite-access", managedchat.UploadIDFeature); err != nil {
 			return err
+		}
+		var clientFeatures bytes.Buffer
+		if err := runManagedChatExec(ctx, cfg, []string{"/usr/local/bin/airc", "features"}, nil,
+			&boundedChatWriter{Out: &clientFeatures, Remaining: managedchat.ControlLimit}, notice); err != nil {
+			return err
+		}
+		var client managedchat.Features
+		if err := json.Unmarshal(clientFeatures.Bytes(), &client); err != nil {
+			return errors.New("invalid AIRC managed client feature probe")
+		}
+		if err := client.Require("client-invites", managedchat.UploadIDFeature); err != nil {
+			return agentbox.StartRecreateError(cfg, err.Error())
 		}
 	} else if err := features.Require("acl-revoke"); err != nil {
 		return err

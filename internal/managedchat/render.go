@@ -123,12 +123,13 @@ type serverArtifacts struct {
 	MaxBytes   int    `toml:"max_bytes,omitempty"`
 }
 type clientDocument struct {
-	Unix         string   `toml:"unix"`
-	ArtifactUnix string   `toml:"artifact_unix"`
-	Account      string   `toml:"account"`
-	Nick         string   `toml:"nick"`
-	TokenFile    string   `toml:"token_file"`
-	Channels     []string `toml:"channels"`
+	Unix              string   `toml:"unix"`
+	ArtifactUnix      string   `toml:"artifact_unix"`
+	Account           string   `toml:"account"`
+	Nick              string   `toml:"nick"`
+	TokenFile         string   `toml:"token_file"`
+	Channels          []string `toml:"channels"`
+	PreviousSpaceSeed bool     `toml:"previous_space_seed,omitempty"`
 }
 
 // Rendered contains only non-secret proof metadata. Generated server hashes are
@@ -353,8 +354,9 @@ func (s Store) buildRender(r *Room) (renderPlan, error) {
 		doc.Accounts = append(doc.Accounts, entry)
 		result.Accounts = append(result.Accounts, account)
 		client := clientDocument{Unix: doc.ListenUnix, ArtifactUnix: doc.Artifacts.ListenUnix, Account: account, Nick: nicks[m.ID], TokenFile: "token", Channels: []string{r.Channel}}
-		if m.ID == r.Human.ID {
+		if m.ID == r.Human.ID || r.Schema == LiveAccessRoomSchema {
 			client.Channels = []string{}
+			client.PreviousSpaceSeed = m.PreviousSpaceSeed
 		}
 		raw, err := toml.Marshal(client)
 		if err != nil {

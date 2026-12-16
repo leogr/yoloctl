@@ -34,15 +34,13 @@ its identity, credentials and data. A room backup is saved on the native disk
 before the backend changes. Keep a portable space export before upgrading if
 you may need to restore the box-backed room into a separate space.
 
-First, upgrade checks whether the space's VM matches this build: on
-Firecracker, whether it uses this build's default VM image; on Lima, whether
-its container stack and chat provisioning use this build's pins. Other Lima template changes are
-not detectable and are reported as such. When the VM does not match, upgrade
-shows why and asks before running space recreate (with --update-vm-image on
-Firecracker). After consent, only the retained VM and its selected controller
-start if the VM is stopped. Upgrade inspects chat data before replacement.
-Declining chat migration leaves the old VM running. Box review continues
-after replacement.
+Upgrade checks the retained space with its selected controller and can start
+it for the check. If chat needs the new VM and you decline, the space keeps its
+current build. Upgrade checks whether Firecracker uses this build's default VM
+image or Lima uses this build's container stack and chat provisioning pins.
+When a new VM is needed, it shows why and asks before running space recreate
+(with --update-vm-image on Firecracker). It inspects chat data before
+replacement. Box review continues after replacement.
 
 An older chat participant's member identity and room history survive the
 one-time data mount upgrade. The command separately asks before retiring the
@@ -115,12 +113,21 @@ func finishRepairedSpaceUpgrade(cmd *cobra.Command, space string) error {
 }
 
 func finishSpaceUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap, vm spaceUpgradeVMResult) error {
-	var migrated bool
+	var migrated chatUpgradeResult
 	if err := controllerJSON(cmd.Context(), boot, chatMigrateMethod, nil, nil, &migrated, cmd.ErrOrStderr()); err != nil {
 		return fmt.Errorf("controller selected, but managed chat migration failed: %w", err)
 	}
-	if migrated {
+	if migrated.ServiceMoved {
 		cliNotice(logging.Host, "Space %s chat now runs as a VM service. The pre-migration room backup was retained.", boot.Name)
+	}
+	if migrated.Access != nil {
+		if !migrated.Access.validFor(boot.DiskID) {
+			return errors.New("chat upgrade reported an invalid room generation transition")
+		}
+		cliNotice(logging.Host, "Chat access upgraded. Existing channel grants were kept. Use Invite to bring an absent box into a channel.")
+		ctx := cmd.Context()
+		cmd.SetContext(context.WithValue(ctx, chatAccessUpgradeKey{}, *migrated.Access))
+		defer cmd.SetContext(ctx)
 	}
 	chatHandled, err := applySpaceChatDataUpgrade(cmd, boot)
 	if err != nil {

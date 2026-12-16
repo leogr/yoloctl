@@ -323,7 +323,10 @@ view. `chat ensure/status/enroll/revoke` are finite typed controller operations
 available to same-space operators as well;
 `status --json` distinguishes desired generation, server readiness and pending
 participant binds. Boxes with `yolo.chat.skill` get private chat folders at creation.
-Enrollment writes membership into those folders. Revocation takes a box name
+Enrollment writes membership into those folders. A new member receives an
+invitation to #space by default. Each `--channel` selects a destination
+instead. An existing member uses `chat channel add` to request an invitation.
+Revocation takes a box name
 (its one active membership) or an immutable member ID and removes the private
 files after the server applies the withdrawal. None of these commands boots
 a VM or adopts an unrelated server box. Required AIRC interfaces are probed;

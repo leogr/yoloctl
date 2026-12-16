@@ -15,9 +15,10 @@ import (
 type chatControllerCaller func(context.Context, *cobra.Command, string, any, any) error
 
 type chatEnrollConnectResult struct {
-	Enrollment      managedchat.Status       `json:"enrollment"`
-	Connection      *chatParticipationResult `json:"connection,omitempty"`
-	ConnectionError string                   `json:"connection_error,omitempty"`
+	Enrollment      managedchat.Status         `json:"enrollment"`
+	Connection      *chatParticipationResult   `json:"connection,omitempty"`
+	ConnectionError string                     `json:"connection_error,omitempty"`
+	Invitations     *chatEnrollmentInvitations `json:"invitations,omitempty"`
 }
 
 // This is an ordered convenience workflow over existing typed operations.
@@ -53,6 +54,12 @@ func runChatEnrollCommand(cmd *cobra.Command, box string, call chatControllerCal
 	if err := call(cmd.Context(), cmd, "chat.enroll", input, &reply); err != nil {
 		return err
 	}
+	return finishChatEnrollmentConnect(cmd, box, client, space, reply, call)
+}
+
+//nolint:staticcheck // ST1005: the approved enrollment notices are complete sentences.
+func finishChatEnrollmentConnect(cmd *cobra.Command, box, client, space string, reply chatEnrollmentReply, call chatControllerCaller) error {
+	participation := chatParticipationRequest{Box: box, Client: client}
 	target := reply.Target
 	if target.Space != space || !target.matchesMembership(reply.Status.Room, box) {
 		return fmt.Errorf("The enrollment reply did not identify the member and target for box %s. No connection was requested.", box)
@@ -81,7 +88,7 @@ func runChatEnrollCommand(cmd *cobra.Command, box string, call chatControllerCal
 			connectErr = fmt.Errorf("Box %s is enrolled. No connection reply arrived for client %s. The reply did not identify the requested client and membership.", box, client)
 		}
 	}
-	result := chatEnrollConnectResult{Enrollment: reply.Status}
+	result := chatEnrollConnectResult{Enrollment: reply.Status, Invitations: reply.Invitations}
 	if connectErr != nil {
 		result.ConnectionError = connectErr.Error()
 	} else {
@@ -92,7 +99,7 @@ func runChatEnrollCommand(cmd *cobra.Command, box string, call chatControllerCal
 	if jsonOutput {
 		outputErr = json.NewEncoder(cmd.OutOrStdout()).Encode(result)
 	} else {
-		outputErr = writeChatStatus(cmd, reply.Status)
+		outputErr = errors.Join(writeChatStatus(cmd, reply.Status), printEnrollmentInvitations(cmd.OutOrStdout(), box, reply.Target.MemberID, reply.Invitations, false))
 		if outputErr == nil && connectErr == nil {
 			cliInfo(logging.Chat, "Connect acknowledged for client %q in box %q; wake listening remains the agent's responsibility.", connection.Client, connection.Box)
 		}

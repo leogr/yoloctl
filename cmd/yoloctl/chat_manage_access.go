@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/chatui"
+	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 )
 
@@ -100,6 +101,77 @@ func runManageAccessStep(ctx context.Context, step chatui.ManageStep, argv, env 
 	return words, strings.Split(strings.TrimSpace(printable.String()), "\n"), state, err
 }
 
+type manageManifestReceipt struct {
+	Space string `json:"space"`
+	Box   string `json:"box"`
+	BoxID string `json:"box_id"`
+}
+
+func runManageCreateStep(ctx context.Context, step chatui.ManageStep, space string, argv []string) (string, string, string, error) {
+	out, words, err := runManageJSONStep(ctx, argv)
+	if err != nil {
+		return words, "", manageOutcome(err), err
+	}
+	var reply manageManifestReceipt
+	if decodeBoundedJSON(bytes.NewReader(out), &reply, 2<<20) != nil || reply.Space != space || reply.Box != step.Box ||
+		layout.ValidateIdentity(reply.BoxID) != nil {
+		return "", "", chatui.ManageUncertain, fmt.Errorf("box create reply did not identify the saved declaration")
+	}
+	return "", reply.BoxID, chatui.ManageDone, nil
+}
+
+func runManageEnrollmentStep(ctx context.Context, step chatui.ManageStep, argv []string) (string, []string, string, error) {
+	out, words, err := runManageJSONStep(ctx, append(argv, "--json", "--manage-access-child"))
+	var unresolved enrollmentUnresolved
+	if decodeBoundedJSON(bytes.NewReader(out), &unresolved, 2<<20) == nil &&
+		unresolved.OperationID != "" && unresolved.Cause != "" {
+		return unresolved.Cause, nil, chatui.ManageUncertain, errors.New(unresolved.Cause)
+	}
+	var response struct {
+		managedchat.Status
+		Invitations *chatEnrollmentInvitations `json:"invitations"`
+	}
+	if decodeBoundedJSON(bytes.NewReader(out), &response, 2<<20) != nil || response.Room == nil ||
+		response.Room.ID != step.Room || response.Room.DiskID != step.Disk || response.Invitations == nil {
+		if err != nil {
+			return words, nil, manageOutcome(err), err
+		}
+		return "", nil, chatui.ManageUncertain, fmt.Errorf("enrollment reply did not identify the reviewed member and channel")
+	}
+	member, active := activeChatMember(response.Room, step.Box)
+	want := enrollmentInvitationTarget{step.ChannelID, step.AccessChannelID, step.Channel}
+	if !active || member.BoxID != step.BoxID {
+		return "", nil, chatui.ManageUncertain, fmt.Errorf("enrollment reply named a different box declaration")
+	}
+	group := response.Invitations
+	if !group.matches(member.ID, member.BoxID, step.Box, response.Room.Generation, []enrollmentInvitationTarget{want}, err == nil) {
+		return words, nil, chatui.ManageUncertain, errors.New("enrollment reply did not confirm the reviewed invitation")
+	}
+	var text bytes.Buffer
+	state := chatui.ManageDone
+	if err != nil {
+		state = chatui.ManagePartial
+	}
+	if printErr := printEnrollmentInvitations(&text, step.Box, member.ID, group, state == chatui.ManagePartial); printErr != nil {
+		return "", nil, chatui.ManageUncertain, printErr
+	}
+	return words, strings.Split(strings.TrimSpace(text.String()), "\n"), state, err
+}
+
+func runManageJSONStep(ctx context.Context, argv []string) ([]byte, string, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return nil, "", err
+	}
+	cmd := exec.CommandContext(ctx, self, argv...)
+	cmd.Env = viewChildEnv()
+	stdout := boundedBuffer{Limit: 2 << 20}
+	stderr := &tailBuffer{limit: 4096}
+	cmd.Stdout, cmd.Stderr = &stdout, stderr
+	err = cmd.Run()
+	return stdout.Bytes(), lastLine(strings.TrimSpace(stderr.String())), err
+}
+
 func observeManageAccessResult(step chatui.ManageStep, snapshot *chatui.ManageSnapshot) ([]string, error) {
 	if snapshot == nil || !snapshot.LiveAccess || snapshot.Disk != step.Disk || snapshot.Room != step.Room {
 		return nil, fmt.Errorf("channel room identity changed; review the catalog again")
@@ -128,6 +200,15 @@ func observeManageAccessResult(step chatui.ManageStep, snapshot *chatui.ManageSn
 		return nil, errors.New("the reviewed channel access was not observed")
 	}
 	lines := []string{"Current access · " + accessModeTitle(mode)}
+	if step.Kind == chatui.ManageEnroll {
+		index := slices.IndexFunc(snapshot.Boxes, func(box chatui.ManagedBox) bool {
+			return box.Name == step.Box && box.ID == step.BoxID && box.MemberBox == step.BoxID && box.Member != ""
+		})
+		if index < 0 {
+			return nil, errors.New("current membership does not identify the reviewed declaration")
+		}
+		step.MemberID = snapshot.Boxes[index].Member
+	}
 	if step.MemberID == "" {
 		return lines, nil
 	}

@@ -39,6 +39,7 @@ type chatParticipationResult struct {
 	Client   string `json:"client"`
 	Action   string `json:"action"`
 	stateDir string
+	invites  bool
 }
 
 func addChatParticipationCommands(parent *cobra.Command) {
@@ -201,6 +202,7 @@ func applyChatParticipation(ctx context.Context, space string, store managedchat
 	}
 	configPath, stateDir := agentbox.ChatClientPaths(cfg)
 	result.stateDir = stateDir
+	result.invites = r.Schema == managedchat.LiveAccessRoomSchema
 	err = executeChatParticipation(ctx, cfg, result, configPath, stateDir, runManagedChatExec, notice)
 	var changed chatEnrollmentTargetChanged
 	if errors.As(err, &changed) {
@@ -420,6 +422,11 @@ func executeChatParticipation(ctx context.Context, cfg *agentbox.Config, result 
 	}
 	if err := probed.Require("client-unix", "named-multiline", "client-presence"); err != nil {
 		return err
+	}
+	if result.Action == "connect" && result.invites {
+		if err := probed.Require("client-invites"); err != nil {
+			return agentbox.StartRecreateError(cfg, err.Error())
+		}
 	}
 	// The box-local store the image launcher also names, so the box's own
 	// airc commands reach this worker under any agent environment.

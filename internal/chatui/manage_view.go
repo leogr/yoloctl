@@ -68,6 +68,7 @@ type manageRun struct {
 	started       bool
 	busy          bool
 	done          map[string]bool // step kinds that succeeded: each runs once
+	createdBoxID  string
 	results       []string
 	finish        func(*ManageSnapshot) string // the closing line once nothing is left
 }
@@ -534,9 +535,23 @@ func (m *Model) confirmAddBox(box, channel string) {
 	if b == nil || c == nil {
 		return
 	}
-	if s.LiveAccess && b.Member != "" {
+	if s.LiveAccess {
+		if b.Member == "" && !b.ChatEnrollReady {
+			if b.ChatEnrollRemedy != "" {
+				ms.problem = b.ChatEnrollRemedy
+			} else {
+				ms.problem = "Current access unavailable. The reviewed box declaration could not be verified."
+			}
+			return
+		}
 		step, ok := s.nextAddStep(box, channel)
-		if ok {
+		if !ok {
+			return
+		}
+		if b.Member == "" {
+			lines := []string{"Enroll " + b.Name + ", then invite it to " + c.Name + ". This grants access to retained history. All room accounts can read open channels."}
+			m.confirmFixed("Enroll "+b.Name+" and invite it to "+c.Name+"?", "Enroll and invite", lines, step)
+		} else {
 			m.confirmFixed("Invite "+b.Name+" to "+c.Name+"?", "Invite", []string{"Grant access to retained history and invite the box. An invitation applied after removal restores access."}, step)
 		}
 		return
@@ -728,6 +743,9 @@ func (m *Model) manageResult(msg ManageResultMsg) tea.Cmd {
 		}
 		return nil
 	case ManageDone:
+		if msg.Step.Kind == ManageCreateBox {
+			r.createdBoxID = msg.CreatedBoxID
+		}
 		if r.done == nil {
 			r.done = map[string]bool{}
 		}

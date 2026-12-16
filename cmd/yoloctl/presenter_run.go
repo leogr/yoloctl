@@ -751,7 +751,10 @@ type runTarget struct {
 	Ephemeral  bool `json:"ephemeral,omitempty"`
 	// Continuable: a running privileged launch on the current endpoint
 	// protocol, which an operator may restart (currentPrivilegedLaunch).
-	Continuable bool `json:"continuable,omitempty"`
+	Continuable     bool   `json:"continuable,omitempty"`
+	ChatDeclared    *bool  `json:"chat_declared,omitempty"`
+	ChatEnrollReady bool   `json:"chat_enroll_ready,omitempty"`
+	ChatEnrollCause string `json:"chat_enroll_cause,omitempty"`
 	// container is the inspected container's ID ("" when there is none),
 	// for the worker's own checks; never sent to a view.
 	container string
@@ -841,7 +844,34 @@ func observeRunTargets(ctx context.Context, space string, names []string) ([]run
 				return nil, err
 			}
 		}
-		out = append(out, verdictRunTarget(box, room, details))
+		target := verdictRunTarget(box, room, details)
+		if room != nil && room.Schema == managedchat.LiveAccessRoomSchema && box.Config != nil && !target.Server {
+			if declared, err := agentbox.DeclaresChat(box.Config); err == nil {
+				target.ChatDeclared = &declared
+				if declared {
+					if details != nil && box.Container != nil && details.ID != box.Container.ID && shortID(details.ID) != box.Container.ID {
+						target.ChatEnrollCause = enrollReviewChanged().Error()
+					} else if details != nil && box.Container != nil {
+						copy := *box.Config
+						if err := agentbox.VerifyChatRuntime(&copy, details); err != nil {
+							target.ChatEnrollCause = err.Error()
+						} else if !copy.FixedChatInstalled() {
+							target.ChatEnrollCause = agentbox.StartRecreateError(&copy, "the box lacks the current chat allocation").Error()
+						} else {
+							target.ChatEnrollReady = true
+						}
+					} else {
+						target.ChatEnrollReady = box.Runtime == boxstate.RuntimeMissing && box.Container == nil
+						if !target.ChatEnrollReady {
+							target.ChatEnrollCause = fmt.Sprintf("box %s runtime could not be verified; run yoloctl box inspect %s --space %s", box.Name, box.Name, box.Space)
+						}
+					}
+				}
+			} else {
+				target.ChatEnrollCause = err.Error()
+			}
+		}
+		out = append(out, target)
 	}
 	return out, nil
 }

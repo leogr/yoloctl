@@ -470,6 +470,7 @@ func (s Store) revoke(r *Room, target string) (*Room, error) {
 			return r, nil
 		}
 		r.Members[i].Revoked = true
+		r.Members[i].PreviousSpaceSeed = false
 		r.Members[i].ChannelOperator = false
 		r.revokeChannels(memberID)
 		r.Generation++

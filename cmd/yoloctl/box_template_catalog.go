@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxtemplate"
 	"github.com/leogr/yoloctl/internal/hostcatalog"
 	"github.com/leogr/yoloctl/internal/layout"
@@ -21,7 +22,7 @@ func newBoxTemplateCmd() *cobra.Command {
 
 func newBoxTemplateListCmd() *cobra.Command {
 	var space string
-	var asJSON bool
+	var asJSON, chatEligible bool
 	cmd := &cobra.Command{
 		Use: "list", Aliases: []string{"ls"}, Short: "List built-in and user template references",
 		Args: cobra.NoArgs,
@@ -33,6 +34,19 @@ func newBoxTemplateListCmd() *cobra.Command {
 			refs, err := boxtemplate.TemplateReferences(root)
 			if err != nil {
 				return err
+			}
+			if chatEligible {
+				eligible := make([]string, 0, len(refs))
+				for _, ref := range refs {
+					template, err := boxtemplate.Load(root, ref)
+					if err != nil {
+						return err
+					}
+					if templateIncludesChat(template) {
+						eligible = append(eligible, ref)
+					}
+				}
+				refs = eligible
 			}
 			if asJSON {
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(refs)
@@ -47,7 +61,29 @@ func newBoxTemplateListCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&space, "space", defaultSpaceName, "Current space for an in-box operator")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Print the references as JSON")
+	cmd.Flags().BoolVar(&chatEligible, "chat-enrollment", false, "List templates with a chat-capable choice")
+	_ = cmd.Flags().MarkHidden("chat-enrollment")
 	return cmd
+}
+
+// A variant can become the default when the selected account makes the
+// preceding variant unavailable. The final preview still binds the exact choice.
+func templateIncludesChat(template boxtemplate.Template) bool {
+	choices := []boxtemplate.Settings{template.Settings}
+	for _, variant := range template.Variants {
+		choices = append(choices, variant.Settings)
+	}
+	for _, settings := range choices {
+		agent := settings.Agent
+		if agent == "" {
+			agent = "none"
+		}
+		declared, err := agentbox.DeclaresChat(&agentbox.Config{Agent: agent, Features: settings.Features})
+		if err == nil && declared {
+			return true
+		}
+	}
+	return false
 }
 
 func newBoxTemplateShowCmd() *cobra.Command {

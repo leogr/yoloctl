@@ -151,17 +151,21 @@ func manageSnapshotOf(list manageChannelList, status managedchat.Status, boxes [
 		recreate[m.ID] = m.RecreatePending
 		reasons[m.ID] = m.Reason
 	}
-	ids, privileged := map[string]string{}, map[string]bool{}
+	byName := map[string]runTarget{}
 	for _, t := range targets {
-		ids[t.Name], privileged[t.Name] = t.ID, t.Privileged
+		byName[t.Name] = t
 	}
 	for _, b := range boxes {
 		if b.Dimensions.Declaration != string(boxstate.DeclarationDeclared) {
 			continue
 		}
-		mb := chatui.ManagedBox{Name: b.Name, ID: ids[b.Name], Privileged: privileged[b.Name],
+		target := byName[b.Name]
+		mb := chatui.ManagedBox{Name: b.Name, ID: target.ID, Privileged: target.Privileged, ChatEnrollReady: target.ChatEnrollReady, ChatEnrollRemedy: target.ChatEnrollCause,
 			Container: b.Dimensions.Runtime != string(boxstate.RuntimeMissing),
 			Running:   b.Dimensions.Runtime == string(boxstate.RuntimeRunning)}
+		if target.ChatDeclared != nil && !*target.ChatDeclared {
+			mb.ChatEnrollRemedy = missingChatFeature(b.Space, b.Name).Error()
+		}
 		for _, id := range list.Identities {
 			if id.Role != "human" && !id.Revoked && id.Name == b.Name {
 				mb.Member, mb.MemberBox, mb.Account = id.ID, id.BoxID, id.Account

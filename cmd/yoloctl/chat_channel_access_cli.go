@@ -67,7 +67,7 @@ func runChannelAccessMutation(cmd *cobra.Command, input chatChannelRequest) erro
 		}
 		current, err := observeAccessAfterReply(ctx, target, input, cmd.ErrOrStderr())
 		if err != nil {
-			return errors.Join(cause, fmt.Errorf("Current access unavailable. %w", err))
+			return errors.Join(cause, currentAccessUnavailable(err))
 		}
 		if jsonOutput, _ := cmd.Flags().GetBool("json"); jsonOutput {
 			return errors.Join(cause, json.NewEncoder(cmd.OutOrStdout()).Encode(struct {
@@ -78,6 +78,11 @@ func runChannelAccessMutation(cmd *cobra.Command, input chatChannelRequest) erro
 		return errors.Join(cause, printAccessObservation(cmd.OutOrStdout(), current, input.MemberID))
 	}
 	return errors.Join(callErr, printChatChannelSnapshot(cmd, reply))
+}
+
+//nolint:staticcheck // ST1005: the approved access message is a complete sentence.
+func currentAccessUnavailable(cause error) error {
+	return fmt.Errorf("Current access unavailable. %w", cause)
 }
 
 func observeAccessAfterReply(ctx context.Context, target controllerTarget, input chatChannelRequest, notice io.Writer) (expandedChatChannelAccess, error) {

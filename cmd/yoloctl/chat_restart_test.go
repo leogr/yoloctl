@@ -171,7 +171,7 @@ const (
 func newRestartFixture(t *testing.T, backend managedchat.ServerBackend) *restartFixture {
 	t.Helper()
 	store, inventory := roomRuntimeFixture(t)
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person", backend: backend}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person", backend: backend, pairedRoomAccess: backend.IsService()}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}

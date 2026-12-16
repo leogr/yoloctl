@@ -758,20 +758,19 @@ func TestSpaceUpgradeSelectsThisBuildWithoutStartFlags(t *testing.T) {
 		}}
 	}
 	// The running space has no chat room, so the update goes on.
-	oldLookup, oldView := controllerSpaceLookup, callControllerView
-	t.Cleanup(func() { controllerSpaceLookup, callControllerView = oldLookup, oldView })
+	oldLookup, oldInventory := controllerSpaceLookup, readRetainedChatInventory
+	t.Cleanup(func() { controllerSpaceLookup, readRetainedChatInventory = oldLookup, oldInventory })
 	controllerSpaceLookup = func(_ context.Context, got string) (vmhost.Instance, bool, error) {
 		if got != boot.Name {
 			t.Fatalf("looked up space %s, want %s", got, boot.Name)
 		}
 		return vmhost.Instance{Status: "Running"}, true, nil
 	}
-	callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
-		if req.Method != "chat.status" {
-			t.Fatalf("unexpected request %s", req.Method)
+	readRetainedChatInventory = func(_ context.Context, _ *retainedChatReader, selected *spaceconfig.Bootstrap, participants bool, _ chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {
+		if participants || selected.Name != boot.Name {
+			t.Fatalf("wrong retained room request: %+v", selected)
 		}
-		_, err := io.WriteString(streams.Out, "{}")
-		return err
+		return chatUpgradeInventory{Plan: chatDataUpgradePlan{Disk: selected.DiskID}}, nil
 	}
 	t.Setenv("YOLOCTL_SPACE", boot.Name)
 	root := newClientRootCmd()

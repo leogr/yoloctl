@@ -149,6 +149,11 @@ func runControllerChatState(ctx context.Context, req controller.Request, out io.
 			if !current.Prepared {
 				return true, errors.New("managed chat enrollment precondition changed; inspect current desired state")
 			}
+			if current.Schema == managedchat.LiveAccessRoomSchema {
+				if _, active := activeChatMember(current, input.Box); !active {
+					return true, chatEnrollmentNeedsOperator(input.Box)
+				}
+			}
 			unlock, err := agentbox.LockConfig(req.Space, input.Box)
 			if err != nil {
 				return true, err

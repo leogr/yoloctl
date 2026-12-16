@@ -116,6 +116,9 @@ func retainedUpgradeFixture(t *testing.T, backend string, missingChatPin bool) *
 		spaceUpgradeVMInteractive, nestedHostFacts = oldInteractive, oldHost
 		readRetainedChatInventory = oldChatInventory
 	})
+	readRetainedChatInventory = func(_ context.Context, _ *retainedChatReader, selected *spaceconfig.Bootstrap, _ bool, _ chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {
+		return chatUpgradeInventory{Plan: chatDataUpgradePlan{Disk: selected.DiskID}}, nil
+	}
 	spaceUpgradeVMInteractive = func(*cobra.Command) bool { return true }
 	nestedHostFacts = func() vmapi.NestedHostFacts { return vmapi.NestedHostFacts{OS: "linux"} }
 	checkCommandVMCompatibility = func(context.Context, *spaceconfig.Bootstrap) error { return nil }
@@ -215,7 +218,7 @@ func TestSpaceUpgradeBootsRetainedVMAndSelectedControllerBeforeReadingChat(t *te
 				return nil
 			}
 			readRetainedChatInventory = func(ctx context.Context, _ *retainedChatReader, b *spaceconfig.Bootstrap, participants bool, _ chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {
-				if status != "Running" || !ready || !participants {
+				if status != "Running" || !ready {
 					t.Fatalf("read inventory before the selected controller was ready: %+v", b)
 				}
 				verifyUpgradeHostUnlocked(t, ctx, boot.Name)
@@ -228,7 +231,11 @@ func TestSpaceUpgradeBootsRetainedVMAndSelectedControllerBeforeReadingChat(t *te
 					if b.Bundle != boot.Bundle || b.Generation != boot.Generation {
 						t.Fatalf("wrong retained controller: %+v", b)
 					}
-					record("retained chat inventory")
+					if participants {
+						record("retained chat inventory")
+					} else {
+						record("retained room")
+					}
 				}
 				return chatUpgradeInventory{Plan: chatDataUpgradePlan{Disk: b.DiskID}}, nil
 			}
@@ -267,7 +274,7 @@ func TestSpaceUpgradeBootsRetainedVMAndSelectedControllerBeforeReadingChat(t *te
 			if err := runRetainedUpgrade(t.Context(), boot.Name, strings.NewReader("y\n"), &screen); err != nil {
 				t.Fatal(err)
 			}
-			want := []string{"require disk", "set mounts", "bind disk", "set resources", "boot", "deploy", "ping", "retained chat inventory", "replace", chatMigrateMethod, "replacement chat inventory", "box.inventory", "chat.status"}
+			want := []string{"require disk", "set mounts", "bind disk", "set resources", "boot", "deploy", "ping", "retained room", "retained chat inventory", "replace", chatMigrateMethod, "replacement chat inventory", "box.inventory", "chat.status"}
 			if !slices.Equal(events, want) ||
 				!strings.Contains(logs.String(), "Starting space fixture to check chat data before VM replacement.") ||
 				!strings.Contains(logs.String(), "Upgraded space fixture") ||
@@ -317,7 +324,7 @@ func TestSpaceUpgradeChecksRetainedInventoryFailureBeforeRecoveryAdvice(t *testi
 				return vmhost.Instance{Status: tc.status}, true, nil
 			}
 			readRetainedChatInventory = func(ctx context.Context, _ *retainedChatReader, b *spaceconfig.Bootstrap, participants bool, _ chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {
-				if !participants || b.Bundle != boot.Bundle || b.Generation != boot.Generation {
+				if participants || b.Bundle != boot.Bundle || b.Generation != boot.Generation {
 					t.Fatalf("wrong retained request: %+v", b)
 				}
 				reads++
@@ -388,10 +395,13 @@ func TestSpaceUpgradeDefersRetirementOnChatNoOrEOF(t *testing.T) {
 				id := strings.Repeat("a", 64)
 				run := container.Run{ID: id, StartedAt: "fixture"}
 				readRetainedChatInventory = func(ctx context.Context, _ *retainedChatReader, b *spaceconfig.Bootstrap, participants bool, approved chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {
-					if !ready || status != "Running" || !participants || b.DiskID != boot.DiskID {
+					if !ready || status != "Running" || b.DiskID != boot.DiskID {
 						t.Fatalf("read inventory without the selected controller: %+v", b)
 					}
 					verifyUpgradeHostUnlocked(t, ctx, boot.Name)
+					if !participants {
+						return chatUpgradeInventory{Plan: chatDataUpgradePlan{Disk: b.DiskID}}, nil
+					}
 					snapshot := chatUpgradeInventory{Plan: chatDataUpgradePlan{Disk: b.DiskID, Room: room.ID, RoomGeneration: room.Generation}}
 					if projected {
 						return snapshot, nil
@@ -636,12 +646,24 @@ func TestSpaceUpgradeDeploysSelectedControllerAfterCompatibilityBoot(t *testing.
 		record(req.Method)
 		return json.NewEncoder(streams.Out).Encode(managedchat.Status{})
 	}
-	readRetainedChatInventory = func(ctx context.Context, _ *retainedChatReader, b *spaceconfig.Bootstrap, participants bool, _ chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {
-		if !participants || b.Bundle != boot.Bundle || b.Generation != boot.Generation {
+	readRetainedChatInventory = func(ctx context.Context, reader *retainedChatReader, b *spaceconfig.Bootstrap, participants bool, _ chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {
+		if b.Bundle != boot.Bundle || b.Generation != boot.Generation {
 			t.Fatalf("read outside the retained deployment: %+v", b)
 		}
-		verifyUpgradeHostUnlocked(t, ctx, b.Name)
-		record("retained chat inventory")
+		if !participants && reader.reviewed != nil {
+			if release, err := spacelock.TryAcquire(ctx, b.Name, true); err == nil {
+				release()
+				t.Fatal("the retained room recheck lacked the host lifecycle lock")
+			}
+			record("retained room recheck")
+		} else {
+			verifyUpgradeHostUnlocked(t, ctx, b.Name)
+			if participants {
+				record("retained chat inventory")
+			} else {
+				record("retained room")
+			}
+		}
 		return chatUpgradeInventory{Plan: chatDataUpgradePlan{Disk: b.DiskID}}, nil
 	}
 
@@ -669,7 +691,7 @@ func TestSpaceUpgradeDeploysSelectedControllerAfterCompatibilityBoot(t *testing.
 	}
 	// Lima proves nothing here, so the space's own controller reads the room
 	// first (Decision A); the compatibility probe follows in the start.
-	want := []string{"require disk", "set mounts", "bind disk", "set resources", "boot", "deploy", "ping", "chat.status", "probe", "retained chat inventory", "replace"}
+	want := []string{"require disk", "set mounts", "bind disk", "set resources", "boot", "deploy", "ping", "retained room", "retained room recheck", "probe", "retained chat inventory", "replace"}
 	if !slices.Equal(events, want) {
 		t.Fatalf("startup and repair events: %v", events)
 	}

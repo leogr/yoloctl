@@ -48,6 +48,8 @@ type chatDataUpgradeRequest struct {
 
 type chatDataUpgradeApproval struct{}
 
+type chatAccessUpgradeKey struct{}
+
 func (p chatDataUpgradePlan) retirement(t chatDataUpgradeTarget) managedchat.UpgradeRetirement {
 	return managedchat.UpgradeRetirement{
 		DiskID: p.Disk, RoomID: p.Room, MemberID: t.Member, BoxID: t.BoxID,
@@ -83,6 +85,9 @@ func prepareChatDataUpgradeOnVM(cmd *cobra.Command, boot *spaceconfig.Bootstrap,
 		return nil, err
 	}
 	ctx := cmd.Context()
+	if proof, ok := ctx.Value(chatAccessUpgradeKey{}).(chatAccessUpgradeProof); ok {
+		saved = proof.advanceApproval(saved)
+	}
 	if retainedRunning {
 		ctx = context.WithValue(ctx, retainedInventoryKey{}, true)
 	}
@@ -184,6 +189,20 @@ func recreateWithChatDataUpgrade(cmd *cobra.Command, offered *spaceconfig.Bootst
 	if err != nil {
 		return err
 	}
+	if reader, ok := cmd.Context().Value(retainedChatInventoryKey{}).(*retainedChatReader); ok && reader.reviewed == nil {
+		ctx := cmd.Context()
+		if retainedRunning && !selectedReady {
+			ctx = context.WithValue(ctx, retainedInventoryKey{}, true)
+		}
+		snapshot, err := readRetainedChatInventory(ctx, reader, boot, false, chatDataUpgradePlan{}, cmd.ErrOrStderr())
+		if err != nil {
+			return err
+		}
+		if err := requireSettledRetainedChat(boot.Name, snapshot.Room); err != nil {
+			return err
+		}
+		reader.reviewed, reader.room = boot, snapshot.Room
+	}
 	approved, err := prepareChatDataUpgradeOnVM(cmd, boot, retainedRunning && !selectedReady)
 	if err != nil {
 		return err
@@ -200,10 +219,16 @@ func verifyChatDataBeforeVMRemoval(ctx context.Context, boot *spaceconfig.Bootst
 	if !ok {
 		return nil
 	}
+	reader, _ := ctx.Value(retainedChatInventoryKey{}).(*retainedChatReader)
+	if reader != nil {
+		if err := reader.recheckRoom(ctx, boot, notice); err != nil {
+			return err
+		}
+	}
 	if err := recheckChatDataUpgrade(ctx, boot, notice, approved, approved); err != nil {
 		return err
 	}
-	if reader, ok := ctx.Value(retainedChatInventoryKey{}).(*retainedChatReader); ok {
+	if reader != nil {
 		reader.closeOn(boot)
 	}
 	return nil
@@ -214,7 +239,10 @@ func verifyChatDataBeforeVMRemoval(ctx context.Context, boot *spaceconfig.Bootst
 func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, notice io.Writer, approved chatDataUpgradePlan) (chatDataUpgradePlan, error) {
 	if reader, ok := ctx.Value(retainedChatInventoryKey{}).(*retainedChatReader); ok {
 		snapshot, err := readRetainedChatInventory(ctx, reader, boot, true, approved, notice)
-		return snapshot.Plan, err
+		if err != nil {
+			return snapshot.Plan, err
+		}
+		return snapshot.Plan, requireSettledRetainedChat(boot.Name, snapshot.Room)
 	}
 	plan := chatDataUpgradePlan{Disk: boot.DiskID}
 	var status managedchat.Status

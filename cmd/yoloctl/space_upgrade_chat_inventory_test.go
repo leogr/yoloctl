@@ -56,7 +56,9 @@ func TestRetainedChatInspectorBindsBothBuildsAndNativeDisk(t *testing.T) {
 }
 
 func TestRetainedChatInspectorRequiresSelectedHandshakeBeforeStaging(t *testing.T) {
+	realRead := readRetainedChatInventory
 	boot := retainedUpgradeFixture(t, "firecracker", false)
+	readRetainedChatInventory = realRead
 	refused := errors.New("selected controller refused this handshake")
 	pings := 0
 	pingDeployedController = func(_ context.Context, selected *spaceconfig.Bootstrap, method string, _ io.Writer) error {
@@ -146,6 +148,15 @@ func TestRetainedChatUpgradeReviewsOrdinaryFoldersBeforeRemoval(t *testing.T) {
 	t.Cleanup(func() { newBoxStateResolver = previous })
 	newBoxStateResolver = func() boxstate.Resolver {
 		return boxstate.Resolver{ListContainers: func(context.Context, string) ([]container.Container, error) { return nil, nil }}
+	}
+	originalProbe := probeRetainedChatWriter
+	t.Cleanup(func() { probeRetainedChatWriter = originalProbe })
+	probeRetainedChatWriter = func(_ context.Context, retained *managedchat.Room, fact *retainedChatRoom) error {
+		if retained.ID != room.ID || retained.DiskID != store.DiskID {
+			t.Fatalf("wrong retained room: %v", retained)
+		}
+		fact.Distribution = "invites"
+		return nil
 	}
 	roomOnly, err := collectRetainedChatInventory(t.Context(), store, chatUpgradeInventoryRequest{})
 	if err != nil || roomOnly.Room == nil || roomOnly.Room.ID != room.ID || len(roomOnly.Plan.Targets) != 0 {

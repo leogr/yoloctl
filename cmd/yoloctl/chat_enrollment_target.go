@@ -17,9 +17,10 @@ import (
 )
 
 type chatEnrollmentReply struct {
-	Status       managedchat.Status `json:"status"`
-	Target       chatConnectTarget  `json:"target"`
-	StateChanged bool               `json:"state_changed,omitempty"`
+	Status       managedchat.Status         `json:"status"`
+	Target       chatConnectTarget          `json:"target"`
+	StateChanged bool                       `json:"state_changed,omitempty"`
+	Invitations  *chatEnrollmentInvitations `json:"invitations,omitempty"`
 }
 
 // chatConnectTarget only restricts an otherwise authorized named-client
@@ -117,7 +118,7 @@ func admitChatEnrollment(ctx context.Context, store managedchat.Store, room *man
 	}
 	active, enrolled := activeChatMember(room, name)
 	if enrolled && active.BoxID != id {
-		return target, fmt.Errorf("box %s's previous membership (member %s) is still active; if it is stale, run yoloctl chat revoke %s --space %s, then enroll again", name, active.ID, active.ID, store.Space)
+		return target, previousEnrollmentRemedy(store.Space, name, active.ID)
 	}
 	cfg, err := agentbox.Load(store.Space, name)
 	if err != nil {
@@ -222,4 +223,8 @@ func chatEnrolledStartAdvice(space, box string) string {
 //nolint:staticcheck // ST1005: the approved remedy is a complete sentence.
 func chatPublicationPending(space string, cause error) error {
 	return fmt.Errorf("Chat changes are saved but still need to be applied (%w). Run yoloctl chat ensure --space %s.", cause, space)
+}
+
+func previousEnrollmentRemedy(space, box, member string) error {
+	return fmt.Errorf("box %s's previous membership (member %s) is still active; if it is stale, run yoloctl chat revoke %s --space %s, then enroll again", box, member, member, space)
 }

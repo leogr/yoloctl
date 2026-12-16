@@ -104,7 +104,7 @@ the helper build. Start with `yoloctl chat status --json`.
 
 ```sh
 yoloctl chat ensure --human person
-yoloctl chat enroll worker --connect --client space
+yoloctl chat enroll worker --channel '#trial' --connect --client space
 yoloctl chat disconnect worker --client space
 yoloctl chat revoke worker
 ```
@@ -112,14 +112,18 @@ yoloctl chat revoke worker
 The first setup needs the human's name explicitly. Subsequent ensure calls
 retain that identity without `--human`.
 
-The box you enroll needs `yolo.chat.skill`, even when it’s your own. It leaves the container and session as they are. Add --connect for a running box. For a new or stopped box, enroll first and start it when needed.
+The box you enroll needs `yolo.chat.skill`, even when it’s your own. It leaves
+the container and session as they are. Add --connect for a running box. For a
+new or stopped box, enroll first and start it when needed. Use --channel to
+choose invitations or omit it for #space. Revoking membership disconnects
+the box’s chat clients.
 
 Revoke
 takes a box name, which names its one active membership even after the box was
 destroyed, or an immutable member ID from status (a 32-hex argument is always
 an ID). It applies ACL removal, disconnects that member's clients and removes its private chat files.
 
-`enroll --connect` connects the named client only after enrollment succeeds;
+`enroll --connect` connects the named client only after enrollment and invitations succeed;
 the default client is `space`. Client options are checked before enrollment.
 If connection fails, enrollment remains saved. `--client` requires
 `--connect`. The agent establishes its delivery consumer or waiter using its
@@ -131,7 +135,7 @@ For a new participant, declare every setting first, then enroll once:
 yoloctl box create worker --agent codex --account EXISTING_ACCOUNT \
   --workdir /absolute/host/project --features go,yolo.chat.skill \
   --manifest-only --no-attach
-yoloctl chat enroll worker --json
+yoloctl chat enroll worker --channel '#trial' --json
 yoloctl box start worker --no-attach
 ```
 

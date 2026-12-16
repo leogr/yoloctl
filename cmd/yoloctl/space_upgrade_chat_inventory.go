@@ -25,6 +25,9 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/spacelock"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmguest"
+	"github.com/leogr/yoloctl/internal/vmservice"
+	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
 const retainedChatInventoryAction = "chat-upgrade-inventory"
@@ -42,6 +45,12 @@ type retainedChatRoom struct {
 	Generation        uint64
 	Backend           managedchat.ServerBackend
 	Enabled, Prepared bool
+	LifecyclePending  bool
+	Schema            int
+	Distribution      string
+	UploadIDs         bool
+	ServiceTarget     bool
+	Writer            string
 }
 
 type chatUpgradeInventory struct {
@@ -55,6 +64,8 @@ type retainedChatReader struct {
 	selected *spaceconfig.Bootstrap
 	binary   string
 	cleanup  func()
+	reviewed *spaceconfig.Bootstrap
+	room     *retainedChatRoom
 }
 
 // closeOn is called under the host lifecycle lock, while the verified
@@ -288,7 +299,7 @@ func collectRetainedChatInventory(ctx context.Context, store managedchat.Store, 
 	if err != nil {
 		return snapshot, err
 	}
-	snapshot.Room = &retainedChatRoom{ID: room.ID, Disk: room.DiskID, Generation: room.Generation, Backend: room.Backend, Enabled: room.RuntimeEnabled, Prepared: room.Prepared}
+	snapshot.Room = &retainedChatRoom{ID: room.ID, Disk: room.DiskID, Generation: room.Generation, Backend: room.Backend, Enabled: room.RuntimeEnabled, Prepared: room.Prepared, Schema: room.Schema, LifecyclePending: room.ChannelLifecyclePending}
 	if !room.Prepared || !room.RuntimeEnabled {
 		return snapshot, nil
 	}
@@ -296,7 +307,16 @@ func collectRetainedChatInventory(ctx context.Context, store managedchat.Store, 
 		return snapshot, err
 	}
 	snapshot.Plan.Room, snapshot.Plan.RoomGeneration = room.ID, room.Generation
-	if !req.Participants || len(room.Members) == 0 {
+	if snapshot.Room.LifecyclePending {
+		return snapshot, nil
+	}
+	if !req.Participants {
+		if err := probeRetainedChatWriter(ctx, room, snapshot.Room); err != nil {
+			return snapshot, err
+		}
+		return snapshot, nil
+	}
+	if len(room.Members) == 0 {
 		return snapshot, nil
 	}
 	boxes, err := newBoxStateResolver().ResolveSpace(ctx, store.Space, boxstate.RuntimeInventory)
@@ -394,6 +414,121 @@ func retainedChatRunMatches(space string, box boxstate.Box, details *container.D
 		details.Running != (box.Runtime == boxstate.RuntimeRunning) || details.Running && (details.PID <= 0 || details.StartedAt == "") ||
 		!details.Running && !agentbox.NativeTaskInactive(details) {
 		return fmt.Errorf("box %s runtime changed or cannot be verified; run yoloctl space upgrade %s again when its container can be inspected", box.Name, space)
+	}
+	return nil
+}
+
+var probeRetainedChatWriter = inspectRetainedChatWriter
+
+func inspectRetainedChatWriter(ctx context.Context, room *managedchat.Room, fact *retainedChatRoom) error {
+	native := spaceenv.Current()
+	if native == nil {
+		return errors.New("retained chat inspection needs the verified native selection")
+	}
+	c := container.New(native.Space)
+	fact.ServiceTarget = room.Backend.IsService() || native.ServiceManager == "microvm"
+	if fact.ServiceTarget {
+		distribution, err := vmguest.InstalledChatFeatures(ctx, native.ServiceManager != "microvm")
+		if err != nil {
+			return err
+		}
+		fact.UploadIDs = distribution.UploadIDs
+		fact.Distribution = "predecessor"
+		if distribution.Invites {
+			fact.Distribution = "invites"
+		}
+		unit, err := vmwire.ChatServiceUnit(room.DiskID, room.ID)
+		if err != nil {
+			return err
+		}
+		observed, err := vmservice.Process(ctx, c, unit.Name)
+		if err != nil {
+			return err
+		}
+		if observed.State != "inactive" && observed.State != "failed" {
+			if !room.Backend.IsService() {
+				return errors.New("a VM chat writer conflicts with the declared chat server box")
+			}
+			control, err := chatServiceControlForProcess(native, room, observed)
+			if err != nil {
+				return err
+			}
+			status, err := control.Call(ctx, "status")
+			if err != nil {
+				return err
+			}
+			if distribution.Invites {
+				if err := status.RequireInviteAccess(); err != nil {
+					return fmt.Errorf("the running chat writer differs from the installed pair: %w", err)
+				}
+			}
+			fact.Writer = status.Incarnation
+		} else {
+			fact.Writer = observed.State
+		}
+		if room.Backend.IsService() {
+			return nil
+		}
+	}
+
+	details, err := observeMigrationBox(ctx, c, room)
+	if err != nil {
+		return err
+	}
+	if details == nil || !details.Running {
+		if fact.ServiceTarget {
+			return nil
+		}
+		return fmt.Errorf("the retained chat server could not be checked. Run yoloctl chat ensure --space %s, then run yoloctl space upgrade %s again", native.Space, native.Space)
+	}
+	cfg, err := agentbox.Load(native.Space, room.Server.Name)
+	if err != nil {
+		return err
+	}
+	control, current, err := managedServerControl(ctx, room, cfg)
+	if err != nil {
+		return err
+	}
+	if container.RunOf(current) != container.RunOf(details) {
+		return errors.New("the retained chat writer changed during inspection")
+	}
+	status, err := control.Call(ctx, "status")
+	if err != nil {
+		return err
+	}
+	fact.Writer = status.Incarnation
+	if !fact.ServiceTarget {
+		if err := status.RequireInviteAccess(); err != nil {
+			return fmt.Errorf("the retained chat server box needs the matching image. Run yoloctl box recreate %s --space %s, then run yoloctl space upgrade %s again: %w", room.Server.Name, native.Space, native.Space, err)
+		}
+		fact.Distribution, fact.UploadIDs = "invites", status.Has(managedchat.UploadIDFeature)
+	}
+	return nil
+}
+
+func requireSettledRetainedChat(space string, room *retainedChatRoom) error {
+	if room != nil && room.LifecyclePending {
+		return fmt.Errorf("channel lifecycle application is pending; use yoloctl chat ensure --space %s with this space's selected yoloctl build", space)
+	}
+	return nil
+}
+
+func (r *retainedChatReader) recheckRoom(ctx context.Context, boot *spaceconfig.Bootstrap, notice io.Writer) error {
+	if r.reviewed == nil {
+		return nil
+	}
+	if !sameUpgradeVMSelection(r.reviewed, boot) {
+		return fmt.Errorf("the retained VM selection changed. Run yoloctl space upgrade %s again", boot.Name)
+	}
+	current, err := readRetainedChatInventory(ctx, r, boot, false, chatDataUpgradePlan{}, notice)
+	if err != nil {
+		return err
+	}
+	if err := requireSettledRetainedChat(boot.Name, current.Room); err != nil {
+		return err
+	}
+	if (r.room == nil) != (current.Room == nil) || r.room != nil && *r.room != *current.Room {
+		return fmt.Errorf("the retained chat room or writer changed. Run yoloctl space upgrade %s again", boot.Name)
 	}
 	return nil
 }

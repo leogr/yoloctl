@@ -264,7 +264,7 @@ func TestManageTemplateHooks(t *testing.T) {
 	if got.Err != nil || got.Request != req || got.Preview.Digest != "dg-1" {
 		t.Fatalf("%+v", got)
 	}
-	want := []string{"box template list --json --space dev", "box create quinn --template user/parser-dev --account mop --manifest-only --preview --json --space dev"}
+	want := []string{"box template list --json --chat-enrollment --space dev", "box create quinn --template user/parser-dev --account mop --manifest-only --preview --json --space dev"}
 	if !slices.Equal(ran, want) {
 		t.Fatalf("ran %q", ran)
 	}

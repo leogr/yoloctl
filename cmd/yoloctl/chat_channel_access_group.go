@@ -63,21 +63,33 @@ type channelInvitationOutcome struct {
 	Cause            string                     `json:"cause,omitempty"`
 }
 
+func (proof *channelGroupProof) matches(generation uint64) bool {
+	return proof != nil && generation != 0 && proof.Generation == generation &&
+		chatstream.ValidArtifactHash(proof.Digest) && len(proof.Incarnation) >= 16 && len(proof.Incarnation) <= 80 &&
+		strings.IndexFunc(proof.Incarnation, func(ch rune) bool {
+			return ch != '-' && (ch < 'a' || ch > 'z') && (ch < 'A' || ch > 'Z') && (ch < '0' || ch > '9')
+		}) == -1
+}
+
+func (row channelInvitationOutcome) confirmedInvite() bool {
+	account, _ := managedchat.AuthAccount(row.MemberID)
+	d := row.Decision
+	return account != "" && row.Account == account && row.State == "applied" && d != nil &&
+		d.Granted != nil && *d.Granted && d.Readable != nil && *d.Readable &&
+		d.Pending != nil && d.Joined != nil && d.Kicked != nil && *d.Kicked == 0 &&
+		(d.Mode == managedchat.ChannelOpen || d.Mode == managedchat.ChannelClosed)
+}
+
 func (group chatChannelGroupOutcome) valid(generation uint64, success bool) bool {
-	if (success || len(group.Completed) > 0) && (group.Proof == nil || group.Proof.Generation != generation || generation == 0 || !chatstream.ValidArtifactHash(group.Proof.Digest) ||
-		len(group.Proof.Incarnation) < 16 || len(group.Proof.Incarnation) > 80 || layout.ValidateIdentity(group.ChannelID) != nil ||
-		managedchat.ValidateAIRCChannelID(group.AIRCID) != nil) {
+	if (success || len(group.Completed) > 0) && (!group.Proof.matches(generation) ||
+		layout.ValidateIdentity(group.ChannelID) != nil || managedchat.ValidateAIRCChannelID(group.AIRCID) != nil) {
 		return false
 	}
 	if success && (group.Failed != nil || len(group.Unattempted) != 0) {
 		return false
 	}
 	for _, row := range group.Completed {
-		account, _ := managedchat.AuthAccount(row.MemberID)
-		if account == "" || row.Account != account || row.State != "applied" || row.Decision == nil ||
-			row.Decision.Granted == nil || !*row.Decision.Granted || row.Decision.Readable == nil || !*row.Decision.Readable ||
-			row.Decision.Pending == nil || row.Decision.Joined == nil || row.Decision.Kicked == nil || *row.Decision.Kicked != 0 ||
-			(row.Decision.Mode != managedchat.ChannelOpen && row.Decision.Mode != managedchat.ChannelClosed) {
+		if !row.confirmedInvite() {
 			return false
 		}
 	}

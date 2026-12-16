@@ -126,22 +126,29 @@ accounts. An unrelated existing server box is never adopted. Enrollment never si
 Live revocation requires a successful server reload and observation; retained
 private token files are recovery state, not evidence of loaded ACL enforcement.
 
-Use `yoloctl chat channel list --space dev --json` to inspect the channel catalog,
-immutable ACL identities and applied status. `chat channel create build --member coder`
-admits the human and the selected coder enrollment. Repeat `--member` for more
-enrolled boxes. With no boxes selected, a new channel is human-only. The
-default `#space` refuses member selection at create and keeps its existing roster.
-Later enrollments
-receive only `#space` until an explicit `chat channel add coder build`. `chat channel remove coder build`
-removes channel access without deleting room enrollment, history or credentials.
-All commands accept `--space`; mutation replies report desired versus applied
-state. Clients join separately, and no agent is restarted. After a failure,
-inspect pending state before explicit recovery; never blindly repeat an uncertain
-mutation. See the [channel contract](digests/chat-channels.md).
+Use `yoloctl chat channel list --space dev --json` to see the catalog and
+current access. Enrollment gives a box a room account. Open channels admit all
+room accounts. Restricted channels require a grant. A named client joins on
+invitation and follows the channel on reconnect. Leaving a channel or being kicked
+ends that session’s participation. An operator can invite the box again. Removing
+access to a restricted channel removes the account’s grant and all its joined
+sessions there.
 
-`chat channel archive build` closes the conversation and keeps its history.
-`chat channel restore build --member coder` reopens the same conversation for
-the human and the selected roster. Each client joins again on purpose.
+```sh
+yoloctl chat enroll worker --channel '#build' --space dev
+yoloctl chat channel add coder '#build' --space dev
+```
+
+Omit `--channel` to invite a new member to #space. Repeat it for more
+channels. An enrolled box uses `chat channel add` for another invitation.
+If the box should stay out of all channels, let its client join #space, then
+run `airc part space '#space'` in the box. Leaving does not revoke read access.
+
+`chat channel create build --member coder` creates a restricted channel with
+the human founder, then invites coder. Repeat `--member` for more enrolled
+boxes. `chat channel archive build` closes the conversation and keeps its
+history. `chat channel restore build --member coder` restores the same
+conversation and invites the selected enrolled box.
 `chat channel purge build --yes` permanently removes an archived conversation
 and releases its name after the server outcome is verified. If verification is
 pending, the full JSON list identifies the action and channel under
@@ -242,11 +249,8 @@ enrolled and receives the ordinary start command.
 If connection fails, enrollment remains saved and the command reports partial
 success without retrying either operation. With `--json`, the shortcut emits
 one result containing `enrollment` and either `connection` or `connection_error`.
-Omitting `--connect` keeps the plain enrollment output. After a successful
-named connection on a newly allocated agent container, enrollment requests
-startup for that same run. The connection result remains in JSON if session
-startup fails.
-A standalone connect leaves wake delivery to the agent's installed AIRC skill.
+Without `--connect`, the result reports enrollment and invitation outcomes.
+The agent manages its listener using its installed AIRC skill.
 A new eligible Codex holder can arm after a tracked resume as described under
 [Codex delivery on resume](#codex-delivery-on-resume).
 

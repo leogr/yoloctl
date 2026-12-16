@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,11 +16,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func upgradeRoomStatus(backend managedchat.ServerBackend, uploadIDs string, pending ...string) *managedchat.Status {
-	return &managedchat.Status{
-		Room:      &managedchat.Room{Prepared: true, RuntimeEnabled: true, Backend: backend},
-		UploadIDs: uploadIDs,
-		Pending:   pending,
+func upgradeRoomSnapshot(boot *spaceconfig.Bootstrap, backend managedchat.ServerBackend, uploads bool, distribution string) chatUpgradeInventory {
+	return chatUpgradeInventory{
+		Room: &retainedChatRoom{ID: managedchat.NewID(), Disk: boot.DiskID, Generation: 7, Backend: backend,
+			Prepared: true, Enabled: true, Schema: managedchat.LiveAccessRoomSchema, Distribution: distribution,
+			ServiceTarget: backend.IsService(), UploadIDs: uploads},
+		Plan: chatDataUpgradePlan{Disk: boot.DiskID},
 	}
 }
 
@@ -32,39 +32,30 @@ const (
 	roomReason     = "Space fixture needs a VM recreate to match this build: this space's chat room has no upload IDs, which this build's chat needs."
 )
 
-// Decision A on a running space: the controller update runs only with no
-// room, a room whose verified server has upload IDs, or an unobserved VM
-// service whose VM the comparison found to be this build's. Every other end
-// leaves the space's bundle and generation as they were and deploys nothing.
-func TestSpaceUpgradeKeepsTheBuildOfARoomWithoutUploadIDs(t *testing.T) {
+// A retained room reaches controller selection only after the actual pair
+// and its VM selection were verified. A predecessor gets the existing question.
+func TestSpaceUpgradeKeepsTheBuildOfARoomWithoutInviteSupport(t *testing.T) {
 	const update = "controller update"
-	readErr := errors.New("controller unreachable")
+	readErr := errors.New("retained inventory unavailable")
 	for _, tc := range []struct {
-		name        string
-		image       string // "changed", "current" or "unreadable"
-		noTerminal  bool
-		answer      string
-		status      *managedchat.Status
-		statusErr   error
-		want        string // update, a kept sentence, or an error substring
-		wantErr     bool
-		askedOnRoom bool
+		name, image, answer string
+		noTerminal          bool
+		distribution        string
+		uploads             bool
+		statusErr           error
+		want                string
+		wantErr, asked      bool
 	}{
-		{name: "declined with a room without upload IDs", image: "changed", answer: "n\n", status: upgradeRoomStatus(managedchat.ServerBackendVM, managedchat.UploadIDsNo), want: keptDeclined},
-		{name: "older controller sends no field", image: "changed", answer: "n\n", status: upgradeRoomStatus(managedchat.ServerBackendVM, ""), want: keptDeclined},
-		{name: "no answer", image: "changed", answer: "", status: upgradeRoomStatus(managedchat.ServerBackendVM, managedchat.UploadIDsNo), want: keptDeclined, wantErr: true},
-		{name: "no terminal", image: "changed", noTerminal: true, status: upgradeRoomStatus(managedchat.ServerBackendVM, managedchat.UploadIDsNo), want: keptNoTerminal, wantErr: true},
-		{name: "declined without a room", image: "changed", answer: "n\n", status: &managedchat.Status{}, want: update},
-		{name: "declined with upload IDs", image: "changed", answer: "n\n", status: upgradeRoomStatus(managedchat.ServerBackendVM, managedchat.UploadIDsYes), want: update},
-		{name: "unreadable status", image: "changed", answer: "n\n", statusErr: readErr, want: "read chat data before upgrade: controller unreachable", wantErr: true},
-		{name: "failed comparison asks for the room", image: "unreadable", answer: "n\n", status: upgradeRoomStatus(managedchat.ServerBackendVM, managedchat.UploadIDsNo), want: keptDeclined, askedOnRoom: true},
-		{name: "matching VM asks for the room", image: "current", answer: "n\n", status: upgradeRoomStatus(managedchat.ServerBackendVM, managedchat.UploadIDsNo), want: keptDeclined, askedOnRoom: true},
-		{name: "matching VM with a stopped service", image: "current", status: upgradeRoomStatus(managedchat.ServerBackendVM, managedchat.UploadIDsUnknown, "managed chat service is stopped"), want: update},
-		{name: "matching VM with unavailable inventory", image: "current", status: upgradeRoomStatus(managedchat.ServerBackendFirecracker, managedchat.UploadIDsUnknown, "runtime inventory unavailable: busy"), want: update},
-		{name: "failed comparison with unavailable inventory", image: "unreadable", status: upgradeRoomStatus(managedchat.ServerBackendVM, managedchat.UploadIDsUnknown, "runtime inventory unavailable: busy"),
-			want: "Space fixture stays on its current build: its chat server could not be checked (runtime inventory unavailable: busy). Run yoloctl chat ensure --space fixture, then yoloctl space upgrade fixture again.", wantErr: true},
-		{name: "legacy box server not observed", image: "current", status: upgradeRoomStatus("", managedchat.UploadIDsUnknown),
-			want: "Space fixture stays on its current build: its chat server could not be checked (the controller reported no cause). Run yoloctl chat ensure --space fixture, then yoloctl space upgrade fixture again.", wantErr: true},
+		{name: "declined old room with upload IDs", image: "changed", answer: "n\n", distribution: "predecessor", uploads: true, want: keptDeclined},
+		{name: "declined without upload IDs", image: "changed", answer: "n\n", distribution: "predecessor", want: keptDeclined},
+		{name: "no answer", image: "changed", distribution: "predecessor", want: keptDeclined, wantErr: true},
+		{name: "no terminal", image: "changed", noTerminal: true, distribution: "predecessor", want: keptNoTerminal, wantErr: true},
+		{name: "declined without a room", image: "changed", answer: "n\n", want: update},
+		{name: "unreadable inventory", image: "changed", answer: "n\n", statusErr: readErr, want: "retained inventory unavailable", wantErr: true},
+		{name: "comparison unknown and known predecessor", image: "unreadable", answer: "n\n", distribution: "predecessor", want: keptDeclined, asked: true},
+		{name: "matching VM metadata cannot substitute for pair", image: "current", answer: "n\n", distribution: "predecessor", want: keptDeclined, asked: true},
+		{name: "matching VM with a stopped verified pair", image: "current", distribution: "invites", uploads: true, want: update},
+		{name: "unverified media and pair", image: "unreadable", distribution: "invites", uploads: true, want: "could not verify the selected VM chat distribution", wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			boot := retainedUpgradeFixture(t, "firecracker", false)
@@ -79,15 +70,16 @@ func TestSpaceUpgradeKeepsTheBuildOfARoomWithoutUploadIDs(t *testing.T) {
 				return vmhost.Instance{Status: "Running"}, true, nil
 			}
 			reads := 0
-			callControllerView = func(_ context.Context, b *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
-				if req.Method != "chat.status" || b.Bundle != boot.Bundle || b.Generation != boot.Generation {
-					t.Fatalf("unexpected request %s through %s/%s", req.Method, b.Bundle, b.Generation)
+			snapshot := chatUpgradeInventory{Plan: chatDataUpgradePlan{Disk: boot.DiskID}}
+			if tc.distribution != "" {
+				snapshot = upgradeRoomSnapshot(boot, managedchat.ServerBackendVM, tc.uploads, tc.distribution)
+			}
+			readRetainedChatInventory = func(_ context.Context, _ *retainedChatReader, b *spaceconfig.Bootstrap, participants bool, _ chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {
+				if participants || b.Bundle != boot.Bundle || b.Generation != boot.Generation {
+					t.Fatalf("unexpected retained request through %s/%s", b.Bundle, b.Generation)
 				}
 				reads++
-				if tc.statusErr != nil {
-					return tc.statusErr
-				}
-				return json.NewEncoder(streams.Out).Encode(tc.status)
+				return snapshot, tc.statusErr
 			}
 			probe := errors.New(update)
 			newDeploymentVM = func() controllerDeploymentVM {
@@ -96,8 +88,12 @@ func TestSpaceUpgradeKeepsTheBuildOfARoomWithoutUploadIDs(t *testing.T) {
 			var screen, logs bytes.Buffer
 			t.Cleanup(bindCLITestLogger(t, &logs))
 			err := runRetainedUpgrade(t.Context(), boot.Name, strings.NewReader(tc.answer), &screen)
-			if reads != 1 {
-				t.Fatalf("chat status read %d times", reads)
+			wantReads := 1
+			if tc.want == update {
+				wantReads++
+			}
+			if reads != wantReads {
+				t.Fatalf("retained room read %d times, want %d", reads, wantReads)
 			}
 			out := screen.String() + logs.String()
 			if tc.want == update {
@@ -115,10 +111,10 @@ func TestSpaceUpgradeKeepsTheBuildOfARoomWithoutUploadIDs(t *testing.T) {
 			if got := out + errorText(err); !strings.Contains(got, tc.want) || strings.Contains(got, keptStarted) {
 				t.Fatalf("missing %q:\n%s", tc.want, got)
 			}
-			if asked := strings.Contains(logs.String(), roomReason); asked != tc.askedOnRoom {
+			if asked := strings.Contains(logs.String(), roomReason); asked != tc.asked {
 				t.Fatalf("question for the room asked=%v:\n%s", asked, logs.String())
 			}
-			if tc.askedOnRoom && !strings.Contains(logs.String(), chatUploadsVMSentence(boot.Name)) {
+			if tc.asked && !strings.Contains(logs.String(), chatUploadsVMSentence(boot.Name)) {
 				t.Fatalf("VM question lacks the chat sentence:\n%s", logs.String())
 			}
 			after, loadErr := loadRequiredSpaceBootstrap(boot.Name)
@@ -165,16 +161,19 @@ func TestSpaceUpgradeDeclinedStoppedSpaceDeploysOnlyItsOwnController(t *testing.
 		record("ping")
 		return nil
 	}
-	callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
-		record(req.Method)
-		return json.NewEncoder(streams.Out).Encode(upgradeRoomStatus(managedchat.ServerBackendFirecracker, managedchat.UploadIDsNo))
+	readRetainedChatInventory = func(_ context.Context, _ *retainedChatReader, selected *spaceconfig.Bootstrap, participants bool, _ chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {
+		if participants || selected.Bundle != boot.Bundle || selected.Generation != boot.Generation {
+			t.Fatalf("wrong retained room request: %+v", selected)
+		}
+		record("retained room")
+		return upgradeRoomSnapshot(boot, managedchat.ServerBackendFirecracker, false, "predecessor"), nil
 	}
 	var screen, logs bytes.Buffer
 	t.Cleanup(bindCLITestLogger(t, &logs))
 	if err := runRetainedUpgrade(t.Context(), boot.Name, strings.NewReader("n\n"), &screen); err != nil {
 		t.Fatal(err)
 	}
-	want := "require disk,set mounts,bind disk,set resources,boot,deploy,ping,chat.status"
+	want := "require disk,set mounts,bind disk,set resources,boot,deploy,ping,retained room"
 	if strings.Join(events, ",") != want || !strings.Contains(logs.String(), keptDeclined+" "+keptStarted) ||
 		!strings.Contains(logs.String(), "Starting space fixture to check its chat room.") || strings.Contains(logs.String(), "before VM replacement") {
 		t.Fatalf("events %v\n%s", events, logs.String())
@@ -193,21 +192,18 @@ func TestSpaceUpgradeRoomQuestionYesRecreates(t *testing.T) {
 	controllerSpaceLookup = func(context.Context, string) (vmhost.Instance, bool, error) {
 		return vmhost.Instance{Status: "Running"}, true, nil
 	}
-	callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
-		if req.Method != "chat.status" {
-			t.Fatalf("unexpected request %s", req.Method)
-		}
-		status := upgradeRoomStatus(managedchat.ServerBackendVM, managedchat.UploadIDsNo)
-		status.Room.DiskID = boot.DiskID
-		return json.NewEncoder(streams.Out).Encode(status)
-	}
+	room := upgradeRoomSnapshot(boot, managedchat.ServerBackendVM, false, "predecessor")
 	readRetainedChatInventory = func(ctx context.Context, _ *retainedChatReader, got *spaceconfig.Bootstrap, participants bool, _ chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {
 		verifyUpgradeHostUnlocked(t, ctx, boot.Name)
-		if !participants || got.DiskID != boot.DiskID || got.Bundle != boot.Bundle || got.Generation != boot.Generation {
-			t.Fatalf("wrong retained participant request: %+v", got)
+		if got.DiskID != boot.DiskID || got.Bundle != boot.Bundle || got.Generation != boot.Generation {
+			t.Fatalf("wrong retained request: %+v", got)
 		}
-		return chatUpgradeInventory{Plan: chatDataUpgradePlan{Disk: got.DiskID}}, nil
+		if participants {
+			return chatUpgradeInventory{Plan: chatDataUpgradePlan{Disk: got.DiskID}}, nil
+		}
+		return room, nil
 	}
+
 	replaced := errors.New("replaced")
 	recreateCompatibleSpace = func(_ *cobra.Command, got *spaceconfig.Bootstrap) error {
 		if got.Name != boot.Name {
@@ -253,11 +249,11 @@ func TestSpaceUpgradeRoomCheckKeepsTheInterruptedStartAdvice(t *testing.T) {
 		return vmhost.Instance{Status: "Running"}, true, nil
 	}
 	lost := &controller.BeforeRequestError{Cause: fmt.Errorf("controller handshake: %w", io.EOF)}
-	callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, req controller.Request, _ controller.ClientIO) error {
-		if req.Method != "chat.status" {
-			t.Fatal(req.Method)
+	readRetainedChatInventory = func(ctx context.Context, _ *retainedChatReader, selected *spaceconfig.Bootstrap, participants bool, _ chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {
+		if participants {
+			t.Fatal("wanted the initial room read")
 		}
-		return lost
+		return chatUpgradeInventory{}, retainedChatReadError(ctx, selected, lost)
 	}
 	err := runRetainedUpgrade(t.Context(), boot.Name, strings.NewReader("n\n"), io.Discard)
 	if !errors.Is(err, lost) || !strings.Contains(err.Error(), "yoloctl space stop fixture && yoloctl space upgrade fixture") {

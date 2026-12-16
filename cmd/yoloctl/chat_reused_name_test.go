@@ -21,7 +21,7 @@ func TestStaleMemberMessagesNameTheExactRevokeCommand(t *testing.T) {
 
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("YOLOCTL_HOME", "")
-	cfg := &agentbox.Config{Name: "sol2", ID: agentbox.NewIdentity(), Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("sol2")}
+	cfg := &agentbox.Config{Name: "sol2", ID: agentbox.NewIdentity(), Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("sol2"), Features: []string{"yolo.chat.skill"}}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}

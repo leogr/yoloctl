@@ -409,6 +409,9 @@ func fixtureDefaultListenerGrant(t *testing.T, native spaceenv.Context, cfg *age
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := store.ClearRevokedProjections(room); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := store.Enroll(box, room.Generation, inventory); err != nil {
 		t.Fatal(err)
 	}

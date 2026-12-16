@@ -64,6 +64,10 @@ func manageStepArgv(space string, s chatui.ManageStep) ([]string, error) {
 		argv = append([]string{"chat", "channel", "purge", s.Channel, "--yes"}, expect(true)...)
 	case chatui.ManageEnroll:
 		argv = []string{"chat", "enroll", s.Box}
+		if s.LiveAccess {
+			argv = append(argv, "--channel", s.Channel, "--expect-box", s.BoxID, "--expect-new-member")
+			argv = append(argv, expect(true)...)
+		}
 	case chatui.ManageAdd:
 		argv = append([]string{"chat", "channel", "add", s.Box, s.Channel}, expect(true)...)
 	case chatui.ManageRemove:
@@ -78,6 +82,9 @@ func manageStepArgv(space string, s chatui.ManageStep) ([]string, error) {
 		argv = []string{"box", "destroy", s.Box}
 	case chatui.ManageCreateBox:
 		argv = append(templateArgv(chatui.TemplateRequest{Box: s.Box, Template: s.Template, Account: s.Account}), "--expect-preview", s.Preview)
+		if s.LiveAccess {
+			argv = append(argv, "--manifest-receipt")
+		}
 	default:
 		return nil, fmt.Errorf("unknown management step %q", s.Kind)
 	}
@@ -147,13 +154,18 @@ func manageRun(ctx context.Context, space, disk string, read func(context.Contex
 			var words string
 			var outcome []string
 			var state string
-			if hasManageAccessReceipt(step) {
+			var created string
+			if step.LiveAccess && step.Kind == chatui.ManageCreateBox {
+				words, created, state, err = runManageCreateStep(ctx, step, space, argv)
+			} else if step.LiveAccess && step.Kind == chatui.ManageEnroll {
+				words, outcome, state, err = runManageEnrollmentStep(ctx, step, argv)
+			} else if hasManageAccessReceipt(step) {
 				words, outcome, state, err = runManageAccessStep(ctx, step, argv, env)
 			} else {
 				words, err = runManageStepFn(ctx, argv, env)
 				state = manageOutcome(err)
 			}
-			msg := chatui.ManageResultMsg{Step: step, State: state, Outcome: outcome}
+			msg := chatui.ManageResultMsg{Step: step, State: state, Outcome: outcome, CreatedBoxID: created}
 			if err != nil {
 				if words == "" {
 					words = err.Error()
@@ -203,7 +215,7 @@ var runManageOutputFn = func(ctx context.Context, argv []string) ([]byte, error)
 func manageTemplates(ctx context.Context, space string) func() tea.Cmd {
 	return func() tea.Cmd {
 		return func() tea.Msg {
-			out, err := runManageOutputFn(ctx, []string{"box", "template", "list", "--json", "--space", space})
+			out, err := runManageOutputFn(ctx, []string{"box", "template", "list", "--json", "--chat-enrollment", "--space", space})
 			if err != nil {
 				return chatui.TemplatesMsg{Err: err}
 			}
@@ -369,7 +381,9 @@ func templatePreviewLines(raw []byte) (*chatui.TemplatePreview, error) {
 	for _, warning := range p.Warnings {
 		add("Warning", warning)
 	}
-	return &chatui.TemplatePreview{Digest: p.Digest, Lines: lines}, nil
+	return &chatui.TemplatePreview{Digest: p.Digest, Lines: lines, ChatEligible: slices.ContainsFunc(p.Features, func(feature templatePreviewFeature) bool {
+		return feature.Name == "yolo.chat.skill"
+	})}, nil
 }
 
 // manageRoles reads each declared box role for the Team view.

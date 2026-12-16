@@ -43,11 +43,14 @@ func runControllerChatMigration(ctx context.Context, req controller.Request, out
 	if err != nil {
 		return err
 	}
-	changed, err := migrateChatRoom(ctx, req.Space, store, notice)
+	if err := controller.VerifyRuntimeStorage(ctx); err != nil {
+		return err
+	}
+	upgrade, err := upgradeManagedChat(ctx, store, notice)
 	if err != nil {
 		return err
 	}
-	return json.NewEncoder(out).Encode(changed)
+	return json.NewEncoder(out).Encode(upgrade)
 }
 
 func migrateChatRoom(ctx context.Context, space string, store managedchat.Store, notice io.Writer) (bool, error) {
@@ -206,7 +209,7 @@ func migrateChatRoom(ctx context.Context, space string, store managedchat.Store,
 	}
 	// The exact stopped container, if present, was verified above and has no
 	// active declaration. Ordinary service start still rejects any box row.
-	if err := ensureManagedChatService(ctx, space, store, room, nil); err != nil {
+	if err := ensureManagedChatService(withBackedUpChatAccess(ctx, room), space, store, room, nil); err != nil {
 		return false, fmt.Errorf("verify the new chat service; %w: %w", agentbox.ErrMigrationPending, err)
 	}
 	if err := verifyMigratedChat(ctx, space, store, room, notice); err != nil {
@@ -422,6 +425,10 @@ func verifyMigratedChat(ctx context.Context, space string, store managedchat.Sto
 	if err != nil {
 		return err
 	}
+	return verifyChatAuthenticated(ctx, space, room, connection, notice)
+}
+
+func verifyChatAuthenticated(ctx context.Context, space string, room *managedchat.Room, connection *managedChatConnection, notice io.Writer) error {
 	defer func() { _ = connection.Close() }()
 	header, err := chatstream.RoomHeader(room)
 	if err != nil {

@@ -102,20 +102,17 @@ func finishChatMigration(store managedchat.Store, room *managedchat.Room) error 
 }
 
 func backupMigrationChat(ctx context.Context, store managedchat.Store, room *managedchat.Room) error {
+	return backupStoppedChat(ctx, store, room, chatMigrationBackupFile, false)
+}
+
+func backupStoppedChat(ctx context.Context, store managedchat.Store, room *managedchat.Room, name string, keep bool) error {
 	base, err := layout.ChatRoomRelative(room.ID)
 	if err != nil {
 		return err
 	}
 	dir := filepath.Join(store.Disk, base)
-	database, err := os.Lstat(filepath.Join(dir, "server", "data", "airc.sqlite3"))
-	if err != nil {
-		return err
-	}
-	if !database.Mode().IsRegular() {
-		return errors.New("managed chat database is not a regular file")
-	}
 	boot := &spaceconfig.Bootstrap{DiskID: store.DiskID, UID: store.UID, GID: store.GID}
-	path := filepath.Join(dir, chatMigrationBackupFile)
+	path := filepath.Join(dir, name)
 	if info, err := os.Lstat(path); err == nil {
 		if !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || info.Size() == 0 {
 			return errors.New("managed chat migration backup is unavailable")
@@ -128,6 +125,9 @@ func backupMigrationChat(ctx context.Context, store managedchat.Store, room *man
 		if err := errors.Join(err, cached.Close()); err != nil {
 			return err
 		}
+		if keep {
+			return atomicfile.SyncDir(dir)
+		}
 		prospective := sha256.New()
 		if err := spacearchive.WriteChatBackup(ctx, prospective, store.Disk, boot); err != nil {
 			return err
@@ -137,6 +137,13 @@ func backupMigrationChat(ctx context.Context, store managedchat.Store, room *man
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
+	}
+	database, err := os.Lstat(filepath.Join(dir, "server", "data", "airc.sqlite3"))
+	if err != nil {
+		return err
+	}
+	if !database.Mode().IsRegular() {
+		return errors.New("managed chat database is not a regular file")
 	}
 	file, err := os.CreateTemp(dir, ".pre-service-backup-*")
 	if err != nil {

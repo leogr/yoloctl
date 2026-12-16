@@ -142,6 +142,9 @@ func restartManagedChatService(ctx context.Context, space string, store managedc
 		}
 		return chatRestartf(chatRestartServerBox, r.Server.Name, space, space)
 	}
+	if err := requireChatBackupBeforeStart(ctx, space, r); err != nil {
+		return err
+	}
 	inventory, err := chatInventory(boxes)
 	if err != nil {
 		return err

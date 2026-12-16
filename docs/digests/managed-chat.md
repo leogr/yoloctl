@@ -117,6 +117,12 @@ archive restoration. These use private temporary files and synthetic data;
 they establish no live VM, SQLite, Unix-socket or AIRC revocation behavior.
 [9](#source-9) [16](#source-16) [17](#source-17) [18](#source-18)
 
+[FACT] Fresh managed rooms write a roster-free configuration before the
+first writer opens the database. A retained room publishes its roster-free
+ledger after verified AIRC migration. A pre-schema-12 independent import
+opens its saved roster with the matching writer on first use and then
+publishes the new ledger with no previous-seed hint. [32](#source-32) [33](#source-33)
+
 ## Sources
 
 1. <a id="source-1"></a> [Controller state dispatcher](../../cmd/yoloctl/controller_chat.go#L20) — `chatStateRequest`, `chatInventory`, `runControllerChatState`.
@@ -151,3 +157,5 @@ they establish no live VM, SQLite, Unix-socket or AIRC revocation behavior.
 29. <a id="source-29"></a> [Activation](../../cmd/yoloctl/controller_deployment.go#L100-L116) — `activateNativeStore` completes the import under the native lock.
 30. <a id="source-30"></a> [Offline AIRC projection](../../internal/vmguest/chat_import_linux.go#L24-L33) — `chatImportProjections` keeps the executable and configs read-only and permits SQLite sidecars in the stopped destination.
 31. <a id="source-31"></a> [Independent room identity and backend](../../internal/controller/chat.go#L61-L76) — `ImportedChatRoom`.
+32. <a id="source-32"></a> [Room setup and first use](../../cmd/yoloctl/chat_runtime.go#L230) — the ensure path. Verified against `3394ea212` and accompanying changes.
+33. <a id="source-33"></a> [Access ledger](../../internal/managedchat/access_upgrade.go#L8) — `UpgradeInviteAccess`, `StartRoomWithInvites`. Verified against `3394ea212` and accompanying changes.

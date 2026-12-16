@@ -64,6 +64,8 @@ type ManagedBox struct {
 	// Container: it has a container. RecreatePending: its enrollment is
 	// saved but its container's mounted credentials need a recreate.
 	Container, Running, RecreatePending bool
+	ChatEnrollReady                     bool
+	ChatEnrollRemedy                    string
 	ChatReason                          string
 	// Privileged: starting it launches a privileged box (root in the VM).
 	Privileged bool
@@ -123,8 +125,9 @@ type TemplateRequest struct {
 
 // TemplatePreview is the resolved box as the host previewed it.
 type TemplatePreview struct {
-	Digest string
-	Lines  []PreviewLine // in display order
+	Digest       string
+	ChatEligible bool
+	Lines        []PreviewLine // in display order
 }
 
 // PreviewLine is one resolved setting and where it comes from (template,
@@ -158,6 +161,7 @@ type ManageResultMsg struct {
 	Step             ManageStep
 	State            string
 	Err              error
+	CreatedBoxID     string
 	Outcome          []string
 	RefreshAttempted bool
 	RefreshError     error
@@ -270,6 +274,8 @@ func (s *ManageSnapshot) addProgress(box, channel string) addState {
 		return addMissing
 	case c == nil || c.Archived:
 		return addNoChannel
+	case b.Member == "" && s.LiveAccess && !b.ChatEnrollReady:
+		return addMismatch
 	case b.Member == "":
 		return addEnroll
 	case b.MemberBox != b.ID:
@@ -293,7 +299,12 @@ func (s *ManageSnapshot) nextAddStep(box, channel string) (ManageStep, bool) {
 	b, c := s.box(box), s.channel(channel)
 	switch s.addProgress(box, channel) {
 	case addEnroll:
-		return ManageStep{Kind: ManageEnroll, Box: b.Name, BoxID: b.ID, Room: s.Room, Generation: s.Generation}, true
+		step := ManageStep{Kind: ManageEnroll, Box: b.Name, BoxID: b.ID, Room: s.Room, Generation: s.Generation}
+		if s.LiveAccess {
+			step.Channel, step.ChannelID = c.Name, c.ID
+			step = s.bindAccess(step)
+		}
+		return step, true
 	case addAdd:
 		return s.bindAccess(ManageStep{Kind: ManageAdd, Box: b.Name, BoxID: b.ID, Channel: c.Name, ChannelID: c.ID, Room: s.Room, Generation: s.Generation}), true
 	}
@@ -319,7 +330,7 @@ func (s *ManageSnapshot) bindAccess(step ManageStep) ManageStep {
 		return step
 	}
 	switch step.Kind {
-	case ManageCreateChannel, ManageArchive, ManageRestore, ManagePurge, ManageAdd, ManageRemove, ManageOpen, ManageClose:
+	case ManageCreateChannel, ManageArchive, ManageRestore, ManagePurge, ManageAdd, ManageRemove, ManageOpen, ManageClose, ManageEnroll, ManageCreateBox:
 	default:
 		return step
 	}

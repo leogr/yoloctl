@@ -6,8 +6,8 @@ running build’s help before issuing a command that changes a box.
 ## Quick start in #space
 
 As the [manager](../roles/manager/ROLE.md), turn the person's request into one setup proposal
-in `#space`. Show the channel and who could read it, including `#space` access
-from new room enrollment. Show the coordinating operator, each box to reuse
+in `#space`. Show who can read the channel, which invitations each new box will get
+and which channels are open to every room account. Show the coordinating operator, each box to reuse
 or create, its box role, and its effective account, checkout, tools,
 network and grants. A parser developer may need a writable checkout. A brief
 reviewer may need only an ephemeral workdir. Share a grant summary in chat and
@@ -29,7 +29,7 @@ On **Edit**, revise and repost. On **Skip**, close the proposal.
 | Step | What to verify |
 |---|---|
 | Declare a new box | For a template, use `--manifest-only` in the preview and in the apply bound by `--expect-preview`. Keep the reviewed inputs. Check the declaration and absent runtime. |
-| Enroll and grant access | Declare `yolo.chat.skill` when creating the box. Enroll a new member with `chat enroll BOX`. Confirm the declaration and exact member ID with `#space` access. For another channel, add the current member using the reviewed channel ID and fresh generation. A box with an active enrollment goes straight to the missing channel grant. Confirm the exact ACL and that `applied_generation` matches `generation`. |
+| Enroll and grant access | Declare `yolo.chat.skill` when creating the box. Use `chat enroll BOX --channel '#trial'` for a new member. Repeat `--channel` for more channels. Omit it for #space. For an enrolled box, use `chat channel add BOX '#trial'`. Confirm the exact member and grant. |
 | Set its role | Review the template’s selected variant and role before applying. For an existing box, use `box set BOX --role NAME-OR-PATH`. A custom path is the box-side folder containing `ROLE.md`. The next managed session reads it through the startup instructions. |
 | Start and hand off | If the plan calls for a running box, start it after access and the role are set. Confirm JOIN and READY before dispatch. |
 
@@ -142,7 +142,7 @@ yoloctl box create worker --agent codex --account EXISTING_ACCOUNT \
   --workdir /absolute/host/project --features go,yolo.chat.skill \
   --mount /absolute/host/sibling:/workdir/absolute/host/sibling \
   --manifest-only
-yoloctl chat enroll worker --json
+yoloctl chat enroll worker --channel '#trial' --json
 ```
 
 Add the mount only when the task needs it and its grant exists. Choose any

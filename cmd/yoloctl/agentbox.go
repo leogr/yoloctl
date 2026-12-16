@@ -1272,6 +1272,12 @@ When this command creates an agent container, it tries to start the agent sessio
 				return err
 			}
 			opts.workdir = wd
+			if receipt, _ := cmd.Flags().GetBool("manifest-receipt"); receipt {
+				if !opts.ManifestOnly || template.Preview {
+					return asUserError(errors.New("--manifest-receipt requires a declaration-only create"))
+				}
+				opts.manifestReceipt = cmd.OutOrStdout()
+			}
 			if template.Preview {
 				return showTemplatePreview(cmd, opts, template.JSON)
 			}
@@ -1301,6 +1307,8 @@ When this command creates an agent container, it tries to start the agent sessio
 	}
 	registerAgentboxCreateFlags(cmd, &opts, &specs)
 	registerTemplateCreateFlags(cmd, &template)
+	cmd.Flags().Bool("manifest-receipt", false, "Report the exact declaration identity saved by manifest-only create")
+	_ = cmd.Flags().MarkHidden("manifest-receipt")
 	cmd.Flags().BoolVar(&operator, "operator", false, "Apply the space operator preset: yolo.space.operator + yolo.chat.skill, open networking unless explicitly disabled, and the usual space-default workdir. Grants full box authority, including other accounts/credentials, stronger grants, delegation and destruction.")
 	return cmd
 }
@@ -1358,14 +1366,15 @@ func registerAgentboxCreateFlags(cmd *cobra.Command, opts *agentboxCreateOptions
 
 // agentboxCreateOptions is the input to the shared createAgentbox core.
 type agentboxCreateOptions struct {
-	DataMounts boxdata.Declarations
-	Triggers   trigger.List
-	template   *resolvedCreateTemplate
-	Role       string
-	provenance *agentbox.TemplateProvenance
-	Space      string
-	Name       string
-	Image      string
+	manifestReceipt io.Writer
+	DataMounts      boxdata.Declarations
+	Triggers        trigger.List
+	template        *resolvedCreateTemplate
+	Role            string
+	provenance      *agentbox.TemplateProvenance
+	Space           string
+	Name            string
+	Image           string
 	// Workdir is the raw --workdir flag value (host path, may be ".").
 	// WorkdirMode selects host (default) or ephemeral (VM-local) storage;
 	// the resolved block lands in workdir.
@@ -2228,6 +2237,11 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 		}
 		if err := persistBoxManifestWithAccount(cfg); err != nil {
 			return err
+		}
+		if opts.manifestReceipt != nil {
+			if err := json.NewEncoder(opts.manifestReceipt).Encode(manageManifestReceipt{Space: cfg.Space, Box: cfg.Name, BoxID: cfg.ID}); err != nil {
+				return err
+			}
 		}
 		cliNotice(logging.Box, "wrote manifest for %s (not applied). Materialize it with: yoloctl box reconcile %s --space %s", opts.Name, opts.Name, opts.Space)
 		if cfg.Privileged {

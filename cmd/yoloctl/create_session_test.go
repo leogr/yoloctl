@@ -117,7 +117,8 @@ func TestAllocationSessionHelp(t *testing.T) {
 			revoke = c
 		}
 	}
-	if revoke == nil || !strings.Contains(revoke.Long, "When --recreate creates or replaces an agent container, it also requests the agent session without reconnecting the box to chat.") {
-		t.Error("chat revoke help does not describe the session request")
+	if revoke == nil || revoke.Flags().Lookup("recreate") != nil ||
+		!strings.Contains(revoke.Long, "After the server revokes access, yoloctl removes that membership’s private chat files without replacing the container.") {
+		t.Error("chat revoke help does not describe in-place withdrawal")
 	}
 }

@@ -4,17 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
-	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/spf13/cobra"
 )
 
-// chatUploadsVMSentence goes with every VM question of an upgrade: a VM
-// replacement is what switches a chat room to upload IDs.
 func chatUploadsVMSentence(space string) string {
-	return fmt.Sprintf("If this space has a chat room, its uploads change with this VM replacement: the chat server and every box's chat client switch together, and earlier builds cannot open the room database afterwards. To keep a copy first, run yoloctl space export %s FILE --stop.", space)
+	return fmt.Sprintf("If this space has a chat room, the upgrade can change how it stores uploads and channel access. Servers without invitation support cannot open the upgraded database. To keep a copy first, use the yoloctl build selected for this space and run yoloctl space export %s FILE --stop.", space)
 }
 
 // spaceUpgradeKept ends an upgrade before the controller update: the space
@@ -38,14 +35,6 @@ func keptSpaceUpgrade(message string, declined, started bool) error {
 	return asUserError(kept)
 }
 
-// checkSpaceUpgradeChatRoom runs when the upgrade did not replace the VM. A
-// new controller would give every box it creates the new chat client while
-// the old VM keeps the old server, so the update goes on only when the room's
-// running server has upload IDs, or when there is no room. It reads the room
-// through the controller the space is on; a stopped space is started with
-// that controller first. A room without upload IDs gets the VM question here
-// when none was asked; anything but yes ends the upgrade. It returns true
-// when the VM was recreated with this build.
 func checkSpaceUpgradeChatRoom(cmd *cobra.Command, space string, vm spaceUpgradeVMResult) (bool, error) {
 	offered, err := loadRequiredSpaceBootstrap(space)
 	if err != nil {
@@ -69,32 +58,51 @@ func checkSpaceUpgradeChatRoom(cmd *cobra.Command, space string, vm spaceUpgrade
 		// start advice, as on the accepted path.
 		ctx = context.WithValue(ctx, retainedInventoryKey{}, true)
 	}
-	var status managedchat.Status
-	if err := controllerJSON(ctx, boot, "chat.status", nil, nil, &status, cmd.ErrOrStderr()); err != nil {
-		if ctx.Err() == nil && controller.RefusedAsOlder(err) {
-			return false, olderChatUpgradeError(space, err)
-		}
-		return false, fmt.Errorf("read chat data before upgrade: %w", err)
+	reader, ok := ctx.Value(retainedChatInventoryKey{}).(*retainedChatReader)
+	if !ok {
+		return false, errors.New("space upgrade requires a retained chat reader")
 	}
-	room := status.Room
-	if room == nil || !room.Prepared || !room.RuntimeEnabled {
+	snapshot, err := readRetainedChatInventory(ctx, reader, boot, false, chatDataUpgradePlan{}, cmd.ErrOrStderr())
+	if err != nil {
+		if haltSpaceUpgrade(err) || errors.Is(err, ctx.Err()) {
+			return false, err
+		}
+		return false, keptSpaceUpgrade(fmt.Sprintf("Space %[1]s stays on its current build: its chat server could not be checked (%[2]s). Run yoloctl chat ensure --space %[1]s, then yoloctl space upgrade %[1]s again.", space, err), false, started)
+	}
+	if err := requireSettledRetainedChat(space, snapshot.Room); err != nil {
+		return false, err
+	}
+	reader.reviewed, reader.room = boot, snapshot.Room
+	room := snapshot.Room
+	if room == nil || !room.Prepared || !room.Enabled {
 		return false, nil
 	}
-	switch status.UploadIDs {
-	case managedchat.UploadIDsYes:
-		return false, nil
-	case "", managedchat.UploadIDsNo:
-		// A controller that predates upload IDs omits the field.
-	case managedchat.UploadIDsUnknown:
-		if room.Backend.IsService() && vm.chatServerCurrent {
-			return false, nil
+	if room.Distribution == "invites" && room.UploadIDs {
+		if room.ServiceTarget && !vm.chatServerCurrent {
+			return false, keptSpaceUpgrade(fmt.Sprintf("Space %[1]s stays on its current build: could not verify the selected VM chat distribution. Run yoloctl space upgrade %[1]s with this build's VM image available.", space), false, started)
 		}
-		return false, keptSpaceUpgrade(fmt.Sprintf("Space %[1]s stays on its current build: its chat server could not be checked (%[2]s). Run yoloctl chat ensure --space %[1]s, then yoloctl space upgrade %[1]s again.", space, chatServerUnobserved(status)), false, started)
-	default:
-		return false, keptSpaceUpgrade(fmt.Sprintf("Space %[1]s stays on its current build: its chat server could not be checked (unrecognized upload ID state %[2]q). Run yoloctl chat ensure --space %[1]s, then yoloctl space upgrade %[1]s again.", space, status.UploadIDs), false, started)
+		if room.Schema < managedchat.LiveAccessRoomSchema {
+			if !vm.asked {
+				cliNotice(logging.Host, "%s", chatUploadsVMSentence(space))
+			}
+			if _, err := prepareChatDataUpgradeOnVM(cmd, boot, wasRunning); err != nil {
+				if errors.Is(err, errChatDataUpgradeDeclined) {
+					return false, keptSpaceUpgrade(fmt.Sprintf("Space %s stays on its current build. Run yoloctl space upgrade %s when you want to move its chat data.", space, space), true, started)
+				}
+				return false, err
+			}
+		}
+		return false, nil
+	}
+	if room.Distribution != "predecessor" || !room.ServiceTarget {
+		return false, keptSpaceUpgrade(fmt.Sprintf("Space %[1]s stays on its current build: its chat server could not be checked. Run yoloctl chat ensure --space %[1]s, then yoloctl space upgrade %[1]s again.", space), false, started)
 	}
 	if !vm.asked {
-		need := spaceVMReplacementFor(boot, "this space's chat room has no upload IDs, which this build's chat needs")
+		reason := "this space needs a chat server that supports channel invitations"
+		if !room.UploadIDs {
+			reason = "this space's chat room has no upload IDs, which this build's chat needs"
+		}
+		need := spaceVMReplacementFor(boot, reason)
 		recreated, result, err := askSpaceUpgradeVM(cmd, boot, need, spaceUpgradeVMResult{})
 		if err != nil || recreated {
 			return recreated, err
@@ -107,17 +115,6 @@ func checkSpaceUpgradeChatRoom(cmd *cobra.Command, space string, vm spaceUpgrade
 	return false, keptSpaceUpgrade(fmt.Sprintf("Space %[1]s stays on its current build: its chat room switches only together with the VM. Run yoloctl space upgrade %[1]s when you want to switch.", space), len(vm.outstanding) == 0, started)
 }
 
-// chatServerUnobserved is the cause the controller reported for a room
-// whose server it could not observe.
-func chatServerUnobserved(status managedchat.Status) string {
-	if len(status.Pending) == 0 {
-		return "the controller reported no cause"
-	}
-	return strings.Join(status.Pending, "; ")
-}
-
-// keptSpaceUpgradeDeclined reports a declined upgrade that ended before the
-// controller update, which cliOperation shows as a notice.
 func keptSpaceUpgradeDeclined(err error) (string, bool) {
 	var kept *spaceUpgradeKept
 	if errors.As(err, &kept) && kept.declined && !IsUserError(err) {

@@ -21,14 +21,15 @@ import (
 // fakeChatControl answers status and reload like the managed AIRC control
 // socket: a reload applies whatever desired state the store now renders.
 type fakeChatControl struct {
-	mu             sync.Mutex
-	features       []string
-	loseReload     bool
-	channelID      string
-	channelState   string
-	loseAppliedAck bool
-	applied        managedchat.Rendered
-	calls          []string
+	mu                sync.Mutex
+	features          []string
+	loseReload        bool
+	channelID         string
+	channelState      string
+	loseAppliedAck    bool
+	loseArchiveStatus bool
+	applied           managedchat.Rendered
+	calls             []string
 }
 
 func (f *fakeChatControl) callLog() []string {
@@ -87,6 +88,8 @@ func (f *fakeChatControl) serve(t *testing.T, store managedchat.Store) managedch
 				if err == nil && !f.loseAppliedAck {
 					reply = map[string]any{"ok": true, "result": map[string]any{"incarnation": incarnation, "applied_generation": f.applied.Generation, "config_sha256": f.applied.ConfigSHA256}}
 				}
+			case request.Op == "status" && f.channelState == "archived" && f.loseArchiveStatus:
+				f.loseArchiveStatus = false
 			case request.Op == "channel_status":
 				reply = map[string]any{"ok": true, "result": managedchat.ChannelStatus{
 					Channel: request.Channel, ID: f.channelID, State: f.channelState,

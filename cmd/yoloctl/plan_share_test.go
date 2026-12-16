@@ -285,12 +285,14 @@ func TestBoxInventoryCarriesTheSharedPlan(t *testing.T) {
 				} `json:"observed"`
 			} `json:"conversation"`
 		} `json:"state"`
-		Plan map[string]json.RawMessage `json:"plan"`
+		Plan         map[string]json.RawMessage `json:"plan"`
+		ChatDeclared *bool                      `json:"chat_declared"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(keys(t, raw), []string{"config", "container", "plan", "state"}) ||
+	if doc.ChatDeclared == nil || *doc.ChatDeclared ||
+		!slices.Equal(keys(t, raw), []string{"chat_declared", "config", "container", "plan", "state"}) ||
 		!slices.Equal(sortedKeys(doc.Plan), []string{"account", "agent", "at", "observed_by", "read_at", "source", "windows"}) {
 		t.Fatalf("box view keys: %s", raw)
 	}

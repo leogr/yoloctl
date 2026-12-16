@@ -184,6 +184,9 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					return err
 				}
 				if reader, ok := cmd.Context().Value(retainedChatInventoryKey{}).(*retainedChatReader); ok && update {
+					if err := reader.recheckRoom(cmd.Context(), boot, cmd.ErrOrStderr()); err != nil {
+						return err
+					}
 					reader.closeOn(boot)
 				}
 				if err := startControllerSpace(cmd.Context(), boot, update, seed, cmd.ErrOrStderr()); err != nil {

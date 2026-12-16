@@ -140,7 +140,11 @@ func (s Store) prepareNewMember(r *Room, m Member) error {
 	if err != nil {
 		return err
 	}
-	raw, err := toml.Marshal(clientDocument{Unix: EndpointMount + "/irc.sock", ArtifactUnix: EndpointMount + "/artifacts.sock", Account: account, Nick: nicks[m.ID], TokenFile: "token", Channels: []string{r.Channel}})
+	channels := []string{r.Channel}
+	if r.Schema == LiveAccessRoomSchema {
+		channels = []string{}
+	}
+	raw, err := toml.Marshal(clientDocument{Unix: EndpointMount + "/irc.sock", ArtifactUnix: EndpointMount + "/artifacts.sock", Account: account, Nick: nicks[m.ID], TokenFile: "token", Channels: channels})
 	if err != nil {
 		return err
 	}

@@ -204,8 +204,10 @@ of the notice.
 The manager shares the project index in `#space`. Coordinators join `#space`
 and keep their delegated channels and boxes in the project team note or its
 linked [channel notes](team.md#channel-teams). Check that list before
-dispatching or operating a box. Read the channel's effective operator IDs
-from the snapshot when verifying access.
+dispatching or operating a box. Use live channel status for grants and joined
+sessions. A joined channel operator can invite by nick. For an offline account
+use the space operator’s channel add command. If you lack authority, ask a space
+operator.
 Use [quick start](setup.md#quick-start-in-space) for the person's first setup.
 
 For ongoing work, record the person's message and its agreed scope in the
@@ -222,7 +224,6 @@ status of any create already under way. Handle box removal and membership
 changes as separate requests.
 
 After the role is set, address the member where they already receive wakes.
-Ask them to join the target channel if needed and read the `ROLE.md` in the
-folder shown by `box role show BOX`. Record their acknowledgment and READY
-separately from the applied ACL and JOIN. Use the same named chat connection
+Ask them to read the `ROLE.md` in the folder shown by `box role show BOX`.
+Record its JOIN, role acknowledgment and READY separately. Use the same named chat connection
 and listener across channels.
