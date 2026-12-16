@@ -118,15 +118,17 @@ func TestVMCompatibilityUpgradeQuestionWarnsAboutTheChatRoom(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = master.Close() }()
-			screen := make(chan string, 1)
-			go func() { b, _ := io.ReadAll(master); screen <- string(b) }()
+			screen := readTerminalToMarker(master)
 			cmd := &cobra.Command{Use: tc.use}
 			cmd.SetContext(t.Context())
 			cmd.SetIn(strings.NewReader(tc.answer))
 			cmd.SetErr(slave)
 			got := offerSpaceVMRecreate(cmd, boot, cause)
-			_ = slave.Close()
+			if _, err := io.WriteString(slave, terminalDrainMarker); err != nil {
+				t.Fatal(err)
+			}
 			out := <-screen
+			_ = slave.Close()
 			if tc.recreates != recreated || (!tc.recreates && got != cause) {
 				t.Fatalf("recreated %v, error %v", recreated, got)
 			}

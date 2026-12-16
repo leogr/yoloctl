@@ -416,23 +416,7 @@ func TestSpaceUpgradeDefersRetirementOnChatNoOrEOF(t *testing.T) {
 				}
 				defer func() { _ = master.Close() }()
 				defer func() { _ = terminal.Close() }()
-				// The screen is read up to a marker written after the run:
-				// darwin discards output the master has not read when the
-				// terminal closes, which would lose the last prompt.
-				const drained = "<terminal drained>"
-				read := make(chan string, 1)
-				go func() {
-					var screen []byte
-					chunk := make([]byte, 4096)
-					for !bytes.Contains(screen, []byte(drained)) {
-						n, err := master.Read(chunk)
-						screen = append(screen, chunk[:n]...)
-						if err != nil {
-							break
-						}
-					}
-					read <- string(screen)
-				}()
+				read := readTerminalToMarker(master)
 				if _, err := io.WriteString(master, "y\n"+answer); err != nil {
 					t.Fatal(err)
 				}
@@ -442,7 +426,7 @@ func TestSpaceUpgradeDefersRetirementOnChatNoOrEOF(t *testing.T) {
 				if err := runRetainedUpgrade(t.Context(), boot.Name, terminal, terminal); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := io.WriteString(terminal, drained); err != nil {
+				if _, err := io.WriteString(terminal, terminalDrainMarker); err != nil {
 					t.Fatal(err)
 				}
 				screen := <-read
@@ -615,14 +599,18 @@ func TestSpaceUpgradeDeploysSelectedControllerAfterCompatibilityBoot(t *testing.
 	}
 	defer func() { _ = master.Close() }()
 	defer func() { _ = terminal.Close() }()
+	read := readTerminalToMarker(master)
 	if _, err := io.WriteString(master, "y\n"); err != nil {
 		t.Fatal(err)
 	}
 	if err := runRetainedUpgrade(t.Context(), boot.Name, terminal, terminal); !errors.Is(err, afterInspection) {
 		t.Fatal(err)
 	}
+	if _, err := io.WriteString(terminal, terminalDrainMarker); err != nil {
+		t.Fatal(err)
+	}
+	screen := <-read
 	_ = terminal.Close()
-	screen, _ := io.ReadAll(master)
 	// The compatibility repair switches the room on yes: the warning comes first.
 	if at, question := strings.Index(string(screen), chatUploadsVMSentence(boot.Name)), strings.Index(string(screen), "Recreate VM "+boot.Name+" now?"); at < 0 || question < at {
 		t.Fatalf("no upload warning before the compatibility question: %q", screen)
@@ -962,4 +950,27 @@ esac
 			}
 		})
 	}
+}
+
+// terminalDrainMarker is written to a test terminal after the run: darwin
+// discards output the master has not read when the terminal closes, which
+// would lose the last prompt, so the screen is read up to it first.
+const terminalDrainMarker = "<terminal drained>"
+
+// readTerminalToMarker reads master until terminalDrainMarker or an error.
+func readTerminalToMarker(master io.Reader) <-chan string {
+	read := make(chan string, 1)
+	go func() {
+		var screen []byte
+		chunk := make([]byte, 4096)
+		for !bytes.Contains(screen, []byte(terminalDrainMarker)) {
+			n, err := master.Read(chunk)
+			screen = append(screen, chunk[:n]...)
+			if err != nil {
+				break
+			}
+		}
+		read <- string(screen)
+	}()
+	return read
 }
