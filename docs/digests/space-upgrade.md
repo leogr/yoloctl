@@ -6,11 +6,13 @@ Helper family and source drift verified at `95999f36` and accompanying changes.
 Grouped recreation consent verified at `f6875dff5535607cef2c90008104a62fed9d493f` and accompanying changes.
 Changed-declaration remedy verified at `63b6cc1b` and accompanying changes.
 Host replacement review verified on `e1b039dc` and accompanying changes.
+Compatibility-repair upload sentence verified on `821761474` and accompanying changes.
 Chat retirement proof checked on `ff9a68e0` and accompanying changes.
 Detached startup during chat data replacement checked on `e8d8ec2b74f57cc36d2b076a5fd7f7a36b24e2e7` and accompanying changes.
 Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 
 Stopped-space upgrade verified at `c8c93f5c935f88c305dd02f6f83f8f71aa9870e8` and accompanying changes.
+Chat room check before the controller update verified at `e1b039dc9` and accompanying changes.
 
 Stopped recreation and detached startup checked on `e8d8ec2b` and accompanying changes, including chat data startup tree `8c4c7a53`.
 
@@ -33,8 +35,28 @@ terminal input and stderr. After consent and chat review, it runs the ordinary
 VM replacement (with `--update-vm-image` on Firecracker) and continues with box
 review. A no warns with the command and keeps success. No
 terminal, EOF or another answer leaves it outstanding with a nonzero result.
-The answer is read byte by byte, so later box answers stay unread.
-[9](#source-9) [10](#source-10)
+The answer is read byte by byte, so later box answers stay unread. This
+question, the one asked for a chat room below and the VM compatibility repair's
+question, which upgrade asks first and which switches the room on yes, add one
+sentence before the answer: a chat room's uploads change with the VM
+replacement, with the `space export --stop` command for a copy.
+[9](#source-9) [10](#source-10) [38](#source-38)
+
+[FACT] When the VM was not replaced, upgrade reads `chat.status` through the
+controller the space is on before the controller update, starting a stopped
+space with that controller first. Its `upload_ids` is `yes` or `no` only from a
+verified live server and `unknown` for a room whose server was not observed;
+an older controller omits it, which counts as `no`. No room or `yes` continues
+as before, and so does `unknown` on a VM service whose VM the comparison found
+to be this build's. A space without a VM instance skips the read, because the
+upgrade creates its VM. `no` asks the VM question when none was asked, with the
+room as its reason. Anything but yes then ends the upgrade with the space's
+bundle and generation unchanged: a decline is a notice with a zero exit
+status; no answer, no terminal, another `unknown` (with the controller's cause
+and `chat ensure`) and an unreadable status are failures. An upgrade that
+started a stopped space announces that start and says the space is left
+running; the first read of a space found running carries the interrupted-start
+advice of the accepted path. [38](#source-38) [39](#source-39)
 
 [FACT] After chat migration succeeds, upgrade announces the box review for
 the space. The full selected controller build appears at debug level.
@@ -219,3 +241,5 @@ history are kept. [18](#source-18) [19](#source-19)
 35. <a id="source-35"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L340-L420) — a known detached session failure returns its cause and typed result after the box action.
 36. <a id="source-36"></a> [Restart report flag](../../cmd/yoloctl/controller_sessions.go#L134-L150) — also sent without a previous holder. `upgradeRecreateRequest` in space_upgrade_target.go L91 requests the report for running agent targets.
 37. <a id="source-37"></a> [Create-only finish](../../internal/agentbox/openshell_create_transaction.go#L143) — preparation and inactive verification, with the shared predicate in stopped_creation.go and the privileged creator in live.go.
+38. <a id="source-38"></a> [Chat room check](../../cmd/yoloctl/space_upgrade_chat_room.go#L1) — `checkSpaceUpgradeChatRoom`, `keptSpaceUpgrade`, `chatUploadsVMSentence`; `compareSpaceVM` and `askSpaceUpgradeVM` in space_upgrade_vm.go; `withUploadIDs` in chat_observation.go and `UploadIDsOf` in internal/managedchat/status.go; the notice in `cliOperation`; the compatibility repair's sentence in `offerSpaceVMRecreate` (space_vm_compatibility.go).
+39. <a id="source-39"></a> [Chat room check tests](../../cmd/yoloctl/space_upgrade_chat_room_test.go#L1) — running and stopped declines, no answer, no terminal, an older controller, `unknown` cases and the yes path; `TestChatStatusReportsUploadIDsOnlyFromAVerifiedServer` in chat_status_upload_ids_test.go.

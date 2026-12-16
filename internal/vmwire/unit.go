@@ -41,6 +41,9 @@ type ControlRequest struct {
 type ControlReply struct {
 	State string `json:"state,omitempty"`
 	Error string `json:"error,omitempty"`
+	// ExitStatus is a confined chat client's own nonzero exit status. The
+	// relay and the supervisor are the same guest binary.
+	ExitStatus int `json:"exit_status,omitempty"`
 }
 
 // AuditUnit is a fixed root-infrastructure launcher, never a general exec seam.

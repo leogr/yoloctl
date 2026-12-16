@@ -534,10 +534,8 @@ harness's actual image-reading tool to inspect a supported image; downloading a
 file alone does not prove visual inspection.
 
 `airc artifact upload --stdin` treats EOF as the end of the file. A pipe that
-closes early can publish an empty or partial file. After an interrupted upload,
-inspect authenticated channel history before retrying. Match the artifact ID
-when available and compare the reported byte count and SHA-256 with the
-intended file. [AIRC upload behavior](digests/airc.md#source-33)
+closes early can publish an empty or partial file.
+[AIRC upload behavior](digests/airc.md#source-33)
 
 A new managed room starts at 8 MiB when its installed reader supports that
 size. Existing rooms keep their saved cap through `space upgrade`. Upgrade
@@ -565,9 +563,12 @@ In the native human view, explicit Ctrl+V can prepare a PNG for intentional
 publication. `seams.clipboard: false` disables the host clipboard read.
 Pasted PNGs follow the room's upload cap and share the 32-per-channel artifact
 retention. Preview, Save and ZIP read posted files up to 8 MiB on the upgraded
-reader. Upload requires a currently joined speaking session. If the reply is
-lost, inspect the request receipt and authenticated channel history before
-another attempt. See [image transport](digests/chat-images.md).
+reader. Upload requires a currently joined speaking session. A pasted image is
+staged for the message and published only with it. The view says what happened
+to each image and the one action that follows; nothing is retried. The room's
+server and the host's chat client must both support upload IDs. Otherwise the
+view refuses the image and names `yoloctl space upgrade SPACE`. See
+[image transport](digests/chat-images.md).
 
 ### Codex delivery on resume
 

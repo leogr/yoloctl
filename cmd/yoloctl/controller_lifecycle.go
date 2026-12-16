@@ -134,6 +134,14 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					if err != nil {
 						return err
 					}
+					if !recreated {
+						// Decision A: without this build's chat server the
+						// controller update does not run.
+						recreated, err = checkSpaceUpgradeChatRoom(cmd, space, result)
+						if err != nil {
+							return err
+						}
+					}
 					if recreated {
 						return finishRepairedSpaceUpgrade(cmd, space)
 					}

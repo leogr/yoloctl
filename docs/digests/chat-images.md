@@ -1,6 +1,6 @@
 # Managed chat image publication
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Shared-source anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Artifact read boundary on `4c2527aa7013f10159edf27819bb572d1ce11be9` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Paste snapshots checked at `f9691f73a453136416b4f99968d5e430feb96fab` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Shared-source anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Artifact read boundary on `4c2527aa7013f10159edf27819bb572d1ce11be9` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Paste snapshots checked at `f9691f73a453136416b4f99968d5e430feb96fab` and accompanying changes. Stage-only uploads with typed results verified at `e1b039dc9` and accompanying changes.
 
 [FACT] Host clipboard preparation and publication are separate callbacks.
 Clipboard-off, unavailable readers and operator endpoints install neither
@@ -15,8 +15,8 @@ invalidates them, and an upload attempt consumes its record before dispatch. [1]
 
 [FACT] `chat.artifact.upload` is a host-only, effect-gated controller mutation.
 Its metadata contains immutable room, disk, human and channel IDs, canonical
-channel name, random publication token, byte length and SHA256, plus an optional
-stage flag for [staged images](chat-staged-images.md). It accepts no
+channel name, random publication token, byte length and SHA256. Every upload is a stage for
+one later message ([staged images](chat-staged-images.md)). It accepts no
 file path, URL, caller argv or terminal/session options. Stdin carries one
 four-byte big-endian length followed by exactly that many bytes and EOF.
 Both host and controller require a nonempty PNG within the room's saved
@@ -27,28 +27,35 @@ before the confined upload, and verifies the frame's length and hash.
 [2](#source-2) [3](#source-3) [4](#source-4) [9](#source-9)
 
 [FACT] Publication uses the shared verified, pinned managed-chat connection,
-probes `artifact-cli` and `artifact-metadata`, rechecks the connection and
-current native room/channel identity, then obtains the durable effect permit.
-It runs fixed confined argv:
+probes `artifact-cli` and `artifact-metadata`, and rechecks the connection.
+A client without `upload-id` or `message-attachments`, or a running server
+whose verified applied state lacks `upload-id`, gets the typed result
+`needs_upgrade` before any effect. Otherwise it checks the current native
+room/channel identity, obtains the durable effect permit and runs fixed
+confined argv:
 `airc artifact upload --config /run/yoloctl/chat-server/human/client.toml --channel
-<canonical-channel> --name <generated-name> --stdin`.
+<canonical-channel> --name <generated-name> --stdin --stage --expect-bytes N
+--expect-sha256 HEX --report-failure`. The VM service accepts only that shape.
 Bytes flow through a private pipe; there are no staging mounts or extra IRC
 client commands. No native space mutation lock is acquired by this path.
-The view gives one upload request two minutes. The controller uses the
-request context, and cancellation closes its owned input. Current
-identity/access is required, while a
+The host sets no timer: the call uses the chat session's context, AIRC
+bounds its own waits, and cancellation closes the controller's owned input.
+Current identity/access is required, while a
 newer desired generation alone does not invalidate the prepared image.
 [2](#source-2) [3](#source-3) [1](#source-1)
 
-[FACT] The confined reply is limited to 8 KiB. Artifact and message IDs must be
-canonical UUIDs, the URL must match the fixed artifact origin and ID, and
-SHA256/size must match the input. The host receives only IDs, size, hash,
-request ID and publication token, and validates that correlation again.
-Results are live stdout; durable receipts exclude payloads and stdout.
-After a possibly launched upload, errors, timeouts and invalid replies produce
-`EffectsUncertain`; HTTP status alone never proves rejection. Host transport
-errors likewise remain uncertain. There is no automatic replay; inspection uses
-the operation ID and the generated token in authenticated channel history.
+[FACT] The confined reply is limited to 8 KiB. A stage reply must carry a
+canonical artifact UUID, no URL or message ID, and the input's size and SHA256.
+When the client exits with its own status 1 (exit 101 from the VM guest), the
+controller decodes AIRC's failure report from stdout: six keys (`kind`,
+`phase`, `upload_id`, `status`, `code`, `msgid`) within 1,024 bytes, each kind
+only in its phases, and `channel-replaced` only for a refused lookup with 404.
+A `no_answer` result adds the room's backend and, for a box server, its name.
+The host receives only these fields, request ID and publication token, and
+validates that correlation again. Results are live stdout; durable receipts
+exclude payloads and stdout. Any other failure after launch is
+`EffectsUncertain`, and the host shows only that staging returned no verified
+reply. There is no automatic replay.
 [2](#source-2) [3](#source-3) [5](#source-5)
 
 [FACT] Stream messages expose generic attachment metadata only from a complete,

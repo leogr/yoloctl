@@ -173,6 +173,12 @@ func (c *managedChatConnection) Verify(ctx context.Context) error {
 	return nil
 }
 
+// ServerFeatures is the running server's feature list from the applied
+// state the last Verify checked, on either backend.
+func (c *managedChatConnection) ServerFeatures() managedchat.Features {
+	return c.applied.Features
+}
+
 // Connected reports whether the last verified server status counted a live
 // connection of account. It is an observation, not a reservation.
 func (c *managedChatConnection) Connected(account string) bool {

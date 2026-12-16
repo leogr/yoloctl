@@ -127,7 +127,7 @@ func configureChatImages(s *chatSession, opts *chatui.Options, enabled bool, rea
 			delete(drafts, want.Token)
 			mu.Unlock()
 			if !ok || draft.request.Channel != want.Channel || !s.imageLinkLive(draft.link) {
-				result.Err = errors.New("image draft is no longer available, was already attempted, or belongs to an earlier connection; inspect any earlier request and channel history before preparing a new image")
+				result.Err = errors.New("image draft is no longer available, was already attempted, or belongs to an earlier connection")
 				return result
 			}
 			if err := validateChatImage(want.Data); err != nil {
@@ -151,12 +151,11 @@ func configureChatImages(s *chatSession, opts *chatui.Options, enabled bool, rea
 				return result
 			}
 			result.RequestID = rand.Text()
-			ctx, cancel := context.WithTimeout(s.ctx, chatViewRequestTimeout)
-			defer cancel()
+			// No host timer: AIRC bounds each of its own waits, and closing
+			// the view cancels the session context and with it this call.
 			var raw bytes.Buffer
 			request := draft.request
-			request.Stage = want.Stage
-			err = s.target.Call(ctx, controller.Request{ID: result.RequestID, Method: "chat.artifact.upload", Space: s.target.Space, Dash: -1, Payload: chatImagePayload(request)}, controller.ClientIO{
+			err = s.target.Call(s.ctx, controller.Request{ID: result.RequestID, Method: "chat.artifact.upload", Space: s.target.Space, Dash: -1, Payload: chatImagePayload(request)}, controller.ClientIO{
 				In: chatImageFrame(want.Data), Out: &boundedChatWriter{Out: &raw, Remaining: chatImageReplyLimit},
 				Err: &boundedChatWriter{Out: io.Discard, Remaining: chatImageReplyLimit},
 			})
@@ -165,17 +164,19 @@ func configureChatImages(s *chatSession, opts *chatui.Options, enabled bool, rea
 				confirmed, err = decodeChatImageResult(raw.Bytes(), request, result.RequestID)
 			}
 			if err != nil {
-				// A final process error alone does not prove that HTTP did
-				// not commit. Never reuse this token or replay this request.
+				// A final process error alone does not prove that nothing was
+				// staged. Never reuse this token or replay this request.
 				result.State = chatui.Uncertain
-				result.Err = errors.New("image publication interrupted; inspect request " + result.RequestID + " and channel history for " + draft.request.filename() + " before any new attempt")
-				if request.Stage {
-					result.Err = errors.New("image staging interrupted; inspect request " + result.RequestID + " before any new attempt (a staged copy is never announced and expires)")
-				}
+				result.Err = errors.New("image staging did not return a verified reply")
+				return result
+			}
+			if confirmed.Kind != "" {
+				result.Failure = &chatui.ImageFailure{Kind: confirmed.Kind, Phase: confirmed.Phase, UploadID: confirmed.UploadID, Status: confirmed.Status,
+					Code: confirmed.Code, MsgID: confirmed.MsgID, Backend: confirmed.Backend, Server: confirmed.Server}
 				return result
 			}
 			result.State = chatui.Confirmed
-			result.ArtifactID, result.MsgID, result.Staged = confirmed.ID, confirmed.MsgID, confirmed.Staged
+			result.ArtifactID, result.Staged = confirmed.ID, confirmed.Staged
 			result.SHA256, result.Bytes = confirmed.SHA256, confirmed.Bytes
 			return result
 		}

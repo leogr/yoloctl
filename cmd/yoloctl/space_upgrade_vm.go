@@ -27,6 +27,10 @@ func (r spaceVMReplacement) command() string { return "yoloctl " + strings.Join(
 // answer.
 type spaceUpgradeVMResult struct {
 	declined, outstanding []string
+	// asked is a VM question shown or due; noTerminal is one that could not
+	// be shown. chatServerCurrent is a comparison that found this build's
+	// VM chat server (fact 3 of the cutover: the VM carries it).
+	asked, noTerminal, chatServerCurrent bool
 }
 
 // readSpaceVMReplacement compares the space's VM with this build using only the
@@ -38,36 +42,54 @@ type spaceUpgradeVMResult struct {
 // OpenShell provisioning (checked separately as VM compatibility) and the
 // container-stack pins are not detectable.
 func readSpaceVMReplacement(boot *spaceconfig.Bootstrap) (*spaceVMReplacement, string) {
+	need, note, _ := compareSpaceVM(boot)
+	return need, note
+}
+
+// compareSpaceVM is readSpaceVMReplacement that also reports whether the
+// comparison found this build's VM chat server: a current Firecracker image,
+// or a Lima VM whose stack and chat profile match this build.
+func compareSpaceVM(boot *spaceconfig.Bootstrap) (*spaceVMReplacement, string, bool) {
 	if boot.VM.Backend == "firecracker" {
 		state, err := firecrackerImageState(boot)
 		switch {
 		case err != nil:
-			return nil, "could not compare this space's VM image with this build's: " + err.Error()
+			return nil, "could not compare this space's VM image with this build's: " + err.Error(), false
 		case state == vmImageCurrent:
-			return nil, ""
+			return nil, "", true
 		}
 		reason := "this space's VM image is not this build's default VM image"
 		if state == vmImageNotPrepared {
 			reason = "this build's default VM image has not been prepared on this host, so this space does not use it"
 		}
-		return &spaceVMReplacement{reason: reason, args: []string{"space", "recreate", boot.Name, "--update-vm-image"}}, ""
+		return spaceVMReplacementFor(boot, reason), "", false
 	}
 	const undetectable = "Lima VM template changes other than its OpenShell provisioning, container-stack pins and chat profile are not detectable"
 	state, problem := readLimaStackState(boot.Name)
 	switch {
 	case problem != "":
-		return nil, problem + "; " + strings.ToLower(undetectable[:1]) + undetectable[1:]
+		return nil, problem + "; " + strings.ToLower(undetectable[:1]) + undetectable[1:], false
 	case state == limaStackDiffers:
-		return &spaceVMReplacement{reason: "this space's Lima container stack is pinned to other versions than this build's", args: []string{"space", "recreate", boot.Name}}, ""
+		return spaceVMReplacementFor(boot, "this space's Lima container stack is pinned to other versions than this build's"), "", false
 	case state == limaStackUnpinnedSpace:
-		return &spaceVMReplacement{reason: "this space's Lima container stack is unpinned and follows the host's Lima default, while this build pins it", args: []string{"space", "recreate", boot.Name}}, ""
+		return spaceVMReplacementFor(boot, "this space's Lima container stack is unpinned and follows the host's Lima default, while this build pins it"), "", false
 	}
 	if err := lima.CheckChatVMProfile(boot.Name); errors.Is(err, lima.ErrChatVMProfileDiffers) {
-		return &spaceVMReplacement{reason: err.Error(), args: []string{"space", "recreate", boot.Name}}, ""
+		return spaceVMReplacementFor(boot, err.Error()), "", false
 	} else if err != nil {
-		return nil, "could not compare Lima chat provisioning: " + err.Error() + "; " + undetectable
+		return nil, "could not compare Lima chat provisioning: " + err.Error() + "; " + undetectable, false
 	}
-	return nil, undetectable
+	return nil, undetectable, true
+}
+
+// spaceVMReplacementFor is the VM recreation that gives the space this
+// build's VM: a Firecracker space also selects this build's image.
+func spaceVMReplacementFor(boot *spaceconfig.Bootstrap, reason string) *spaceVMReplacement {
+	args := []string{"space", "recreate", boot.Name}
+	if boot.VM.Backend == "firecracker" {
+		args = append(args, "--update-vm-image")
+	}
+	return &spaceVMReplacement{reason: reason, args: args}
 }
 
 // spaceUpgradeVMInteractive reports whether a person can answer at the
@@ -92,20 +114,30 @@ func offerSpaceUpgradeVMRecreate(cmd *cobra.Command, space string) (bool, spaceU
 	if boot.ImageUpdate != nil {
 		return false, result, pendingImageUpdate(boot)
 	}
-	need, note := readSpaceVMReplacement(boot)
+	need, note, current := compareSpaceVM(boot)
+	result.chatServerCurrent = current
 	if note != "" {
 		cliNotice(logging.Host, "Space %s: %s.", space, note)
 	}
 	if need == nil {
 		return false, result, nil
 	}
+	return askSpaceUpgradeVM(cmd, boot, need, result)
+}
+
+// askSpaceUpgradeVM shows why the VM needs a recreate and asks once,
+// default No; a yes recreates it with the chat data consent.
+func askSpaceUpgradeVM(cmd *cobra.Command, boot *spaceconfig.Bootstrap, need *spaceVMReplacement, result spaceUpgradeVMResult) (bool, spaceUpgradeVMResult, error) {
+	space := boot.Name
 	if err := cmd.Context().Err(); err != nil {
 		return false, result, err
 	}
+	result.asked = true
 	cliLogLines(prettylog.LevelNotice, logging.Host, fmt.Sprintf("Space %s needs a VM recreate to match this build: %s.", space, need.reason),
-		[]string{need.command(), "Recreation gives the space a fresh VM: " + recreateEffects + "."})
+		[]string{need.command(), "Recreation gives the space a fresh VM: " + recreateEffects + ".", chatUploadsVMSentence(space)})
 	line := fmt.Sprintf("space %s VM (%%s): %s", space, need.command())
 	if !spaceUpgradeVMInteractive(cmd) {
+		result.noTerminal = true
 		result.outstanding = append(result.outstanding, fmt.Sprintf(line, "needs terminal consent"))
 		return false, result, nil
 	}

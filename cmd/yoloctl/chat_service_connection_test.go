@@ -18,7 +18,8 @@ func TestChatServiceTranslatesOnlyFixedClientOperations(t *testing.T) {
 	const artifact = "11111111-1111-1111-1111-111111111111"
 	sha := strings.Repeat("a", 64)
 	stream := chatstream.ClientArgv(browserbridge.ChatClientLaunchCommand, client, config, "person", true, false)
-	upload := []string{client, "artifact", "upload", "--config", config, "--channel", "#space", "--name", "paste-1.png", "--stdin", "--stage"}
+	upload := []string{client, "artifact", "upload", "--config", config, "--channel", "#space", "--name", "paste-1.png", "--stdin", "--stage",
+		"--expect-bytes", "6", "--expect-sha256", sha, "--report-failure"}
 	download := []string{browserbridge.RelayCommand, config, artifact, "6", sha}
 	for _, tc := range []struct {
 		argv []string
@@ -26,7 +27,7 @@ func TestChatServiceTranslatesOnlyFixedClientOperations(t *testing.T) {
 	}{
 		{[]string{client, "features"}, vmwire.ChatClientRequest{Operation: vmwire.ChatClientFeatures}},
 		{stream, vmwire.ChatClientRequest{Operation: vmwire.ChatClientStream, Nick: "person", TakeOver: true}},
-		{upload, vmwire.ChatClientRequest{Operation: vmwire.ChatClientUpload, Channel: "#space", Name: "paste-1.png", Stage: true}},
+		{upload, vmwire.ChatClientRequest{Operation: vmwire.ChatClientUpload, Channel: "#space", Name: "paste-1.png", Stage: true, Bytes: new(int64(6)), SHA256: sha}},
 		{[]string{browserbridge.RelayCommand, config, artifact, "0", sha, "--report-unavailable"}, vmwire.ChatClientRequest{Operation: vmwire.ChatClientExportDownload, Artifact: artifact, Bytes: new(int64(0)), SHA256: sha}},
 		{download, vmwire.ChatClientRequest{Operation: vmwire.ChatClientDownload, Artifact: artifact, Bytes: new(int64(6)), SHA256: sha}},
 	} {
@@ -41,6 +42,16 @@ func TestChatServiceTranslatesOnlyFixedClientOperations(t *testing.T) {
 	}
 	other := slices.Clone(stream)
 	other[0] = "/tmp/launcher"
+	for _, count := range []string{"0", "+1", "01"} {
+		bad := slices.Clone(upload)
+		bad[12] = count
+		if _, err := chatServiceClientOperation(bad); err == nil {
+			t.Fatalf("accepted upload size %q", count)
+		}
+	}
+	if _, err := chatServiceClientOperation(upload[:15]); err == nil {
+		t.Fatal("accepted an upload without its failure report")
+	}
 	upload[10] = "--other"
 	for _, count := range []string{"0", "+1", "01"} {
 		bad := slices.Clone(download)

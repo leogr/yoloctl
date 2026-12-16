@@ -404,7 +404,13 @@ func LimaChatClient(ctx context.Context, boot vmwire.Boot, raw string) error {
 		return err
 	}
 	_ = allow.Close()
-	return cmd.Wait()
+	if err := cmd.Wait(); err != nil {
+		if status := chatClientExitStatus(err); status != 0 {
+			return vmwire.ChatClientExit{Status: status}
+		}
+		return err
+	}
+	return nil
 }
 
 func limaChatKernel() error {

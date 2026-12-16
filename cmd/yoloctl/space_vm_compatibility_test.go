@@ -89,3 +89,51 @@ func TestVMCompatibilityTargetsOnlyRuntimeMutationCommands(t *testing.T) {
 		t.Fatal("manifest-only requested a VM recreation")
 	}
 }
+
+// The compatibility repair of an upgrade switches the chat room on yes, before
+// the ordinary VM offer, so its question carries the same one-way warning.
+func TestVMCompatibilityUpgradeQuestionWarnsAboutTheChatRoom(t *testing.T) {
+	oldRecreate, oldUpgrade, oldTTY := recreateCompatibleSpace, recreateSpaceForUpgrade, stdinIsTerminalFn
+	t.Cleanup(func() {
+		recreateCompatibleSpace, recreateSpaceForUpgrade, stdinIsTerminalFn = oldRecreate, oldUpgrade, oldTTY
+	})
+	stdinIsTerminalFn = func(io.Reader) bool { return true }
+	boot := &spaceconfig.Bootstrap{Name: "fixture", VM: spaceconfig.VMSettings{Backend: "lima"}}
+	cause := asUserError(&spaceVMCompatibilityError{Space: boot.Name, Backend: "lima"})
+	warning := chatUploadsVMSentence(boot.Name)
+	for _, tc := range []struct {
+		name, use, answer string
+		warns, recreates  bool
+	}{
+		{name: "upgrade yes", use: "upgrade", answer: "y\n", warns: true, recreates: true},
+		{name: "upgrade no", use: "upgrade", answer: "n\n", warns: true},
+		{name: "start", use: "start", answer: "n\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			recreated := false
+			recreateSpaceForUpgrade = func(*cobra.Command, *spaceconfig.Bootstrap, bool) error { recreated = true; return nil }
+			recreateCompatibleSpace = func(*cobra.Command, *spaceconfig.Bootstrap) error { t.Fatal("ordinary repair on upgrade"); return nil }
+			master, slave, err := pty.Open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = master.Close() }()
+			screen := make(chan string, 1)
+			go func() { b, _ := io.ReadAll(master); screen <- string(b) }()
+			cmd := &cobra.Command{Use: tc.use}
+			cmd.SetContext(t.Context())
+			cmd.SetIn(strings.NewReader(tc.answer))
+			cmd.SetErr(slave)
+			got := offerSpaceVMRecreate(cmd, boot, cause)
+			_ = slave.Close()
+			out := <-screen
+			if tc.recreates != recreated || (!tc.recreates && got != cause) {
+				t.Fatalf("recreated %v, error %v", recreated, got)
+			}
+			at, question := strings.Index(out, warning), strings.Index(out, "Recreate VM fixture now?")
+			if question < 0 || (at >= 0) != tc.warns || (tc.warns && at > question) {
+				t.Fatalf("warning before the answer = %v, want %v: %q", at >= 0 && at < question, tc.warns, out)
+			}
+		})
+	}
+}

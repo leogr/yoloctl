@@ -131,6 +131,8 @@ offers a VM recreate when this build proves the VM does not match it. After
 VM consent, it boots a stopped VM with its selected controller to inspect
 chat before replacement. Chat migration has its own consent. A No or EOF
 there defers VM replacement, leaves the old VM running and exits successfully.
+Without a VM replacement, a chat room whose server lacks upload IDs ends the
+upgrade before the controller update. [36](#source-36)
 Each replacement requires terminal consent. For multiple replacements the first
 recreation prompt offers `all` for the displayed list. A yes approves the
 named box. A verified build mismatch can offer replacement for a stopped

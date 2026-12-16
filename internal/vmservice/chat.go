@@ -185,6 +185,10 @@ func RunChatClient(ctx context.Context, c *container.Client, req vmwire.ChatClie
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.Exited() && exit.ExitCode() == vmwire.ChatClientFailureExit {
+			return vmwire.ChatClientExit{Status: 1}
+		}
 		return fmt.Errorf("confined chat client: %w", err)
 	}
 	return nil

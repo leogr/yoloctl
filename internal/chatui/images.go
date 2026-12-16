@@ -25,19 +25,33 @@ type ImagePreparedMsg struct {
 type ImageUpload struct {
 	Channel, Token string
 	Data           []byte
-	Stage          bool
 }
 
-// ImageUploadedMsg answers Options.UploadImage: Confirmed with the server's
-// artifact and announcement identities, Rejected, or Uncertain when the
-// outcome is unknown (look for the announcement before trying again).
+// ImageUploadedMsg answers Options.UploadImage, which only stages: Confirmed
+// with the staged artifact, Rejected with Failure (a typed result) or Err,
+// or Uncertain when no verified reply arrived. A stage is never announced.
 type ImageUploadedMsg struct {
-	Channel, Token, RequestID, ArtifactID, SHA256, MsgID string
-	Bytes                                                int64
-	State                                                Delivery
-	Err                                                  error
+	Channel, Token, RequestID, ArtifactID, SHA256 string
+	Bytes                                         int64
+	State                                         Delivery
+	Err                                           error
 	// Staged: a confirmed stage, with no announcement message.
 	Staged bool
+	// Failure is the typed result of a staging that did not confirm.
+	Failure *ImageFailure
+}
+
+// ImageFailure is a typed staging result, from AIRC's report or yoloctl's
+// refusal before any effect. It carries no client text: the view words it.
+type ImageFailure struct {
+	// Kind is AIRC's (not_sent, refused, not_stored, consumed,
+	// resolve_refused, no_answer, invalid_receipt, unconfirmed) or
+	// "needs_upgrade": the running client and server lack upload IDs.
+	Kind, Phase, UploadID, Code, MsgID string
+	Status                             int
+	// Backend ("service" or "box") and Server pick the action after
+	// no_answer.
+	Backend, Server string
 }
 
 // ArtifactRef is a message's artifact, taken only from validated

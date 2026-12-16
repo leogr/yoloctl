@@ -567,16 +567,11 @@ type Model struct {
 	sentImages  []*draftImage
 	// carry is a notice said with sayEverywhere inside within.
 	carry *carried
-	// sentDraft and sentEnd are the draft when the inflight text left and
-	// the length of its prefix that text covers; a draft holding images
-	// sends its parts in order (see sendDraft).
+	// sentDraft is the draft when the inflight text left; a draft is always
+	// sent whole, its images staged first (see sendDraft).
 	sentDraft string
-	sentEnd   int
 	// A receipt can establish an answer only for the account and room that sent it.
 	sentAccount, sentRoom string
-	// resume names the channel whose confirmed part leaves more of an
-	// unchanged draft to send.
-	resume string
 	// attaching is the one participant lookup in flight (see requestAttach);
 	// attachSeq numbers lookups so a superseded answer is ignored.
 	attaching *attachLookup
@@ -918,14 +913,6 @@ func (m *Model) updateView(msg tea.Msg) tea.Cmd {
 	if next := m.settleMarquee(); next != nil {
 		cmd = tea.Batch(cmd, next)
 	}
-	if channel := m.resume; channel != "" {
-		m.resume = ""
-		var next tea.Cmd
-		m.within(channel, func() { next = m.sendDraft() })
-		if next != nil {
-			cmd = tea.Batch(cmd, next)
-		}
-	}
 	return cmd
 }
 
@@ -1090,7 +1077,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.onLive(func() {
 				m.captureAnchor()
 				m.incoming(msg.Message)
-				m.published(msg.Message)
 				m.pinHistory(msg.Message)
 			})
 			if m.win != nil && !msg.Message.Replay {
@@ -2206,28 +2192,23 @@ func (m *Model) submit() tea.Cmd {
 	return m.sendDraft()
 }
 
-// sendDraft sends the part that leads the draft. A draft without images is
-// one message. Otherwise its text and images go in draft order, one part at
-// a time: each confirmed part leaves the draft, and the next follows only if
-// the draft and reply did not change meanwhile. A refused or uncertain part
-// stops there, keeping the rest as the draft.
+// sendDraft sends the draft as one message. A draft with images stages
+// them first (staging.go); without message-attachments it is refused as a
+// whole, so no part of it is sent.
 func (m *Model) sendDraft() tea.Cmd {
 	e := &m.editor
 	if why := m.draftSendBlock(); why != "" {
 		m.say(levelWarn, why)
 		return nil
 	}
-	if m.attachments && m.hasImages() {
+	if m.hasImages() {
+		if !m.attachments {
+			m.say(levelError, m.uploadIDsRefusal())
+			return nil
+		}
 		return m.sendStaged()
 	}
-	text, end := e.text, len(e.text)
-	if i := slices.IndexFunc(e.folds, func(f fold) bool { return f.img != nil }); i >= 0 {
-		end = e.folds[i].start
-		text = strings.TrimRight(e.text[:end], " \t\n")
-		if strings.TrimSpace(text) == "" {
-			return m.uploadImage(e.folds[i].img)
-		}
-	}
+	text := e.text
 	if strings.TrimSpace(text) == "" {
 		return nil
 	}
@@ -2235,7 +2216,7 @@ func (m *Model) sendDraft() tea.Cmd {
 		return nil
 	}
 	m.sentRevision = e.revision
-	m.sentDraft, m.sentEnd, m.sentReplyRevision = e.text, end, m.replyRevision
+	m.sentDraft, m.sentReplyRevision = e.text, m.replyRevision
 	m.clearReference() // nor may a jump still being fetched take it away again
 	return m.sendText(text, m.replyTo, true)
 }
@@ -2307,10 +2288,10 @@ func (m *Model) draftSendBlock() string {
 // other text, including paths such as /workdir/x, is an ordinary message.
 func (m *Model) slashCommand(text string) (tea.Cmd, bool) {
 	fields := strings.Fields(text)
-	// A collapsed paste is content the user did not see typed out: a draft
-	// holding one is always a message, never a command.
-	// So is what remains of a draft whose other parts were sent or dropped.
-	if strings.Contains(strings.TrimSpace(text), "\n") || len(fields) == 0 || len(m.editor.folds) > 0 || m.editor.remainder || m.literalDraft() {
+	// A collapsed paste or an image is content the user did not see typed
+	// out: a draft holding one is always a message, never a command. So is
+	// a reply started from a choice.
+	if strings.Contains(strings.TrimSpace(text), "\n") || len(fields) == 0 || len(m.editor.folds) > 0 || m.literalDraft() {
 		return nil, false
 	}
 	clear := func() { m.edit(m.editor.replace(0, len(m.editor.text), "")) }
@@ -2404,19 +2385,7 @@ func (m *Model) delivery(d DeliveryMsg) {
 				m.recordAnswer(*msg, m.sentAccount, m.sentRoom)
 			}
 			if m.inflight == d.ID && m.sentFromDraft && m.editor.revision == m.sentRevision && m.replyRevision == m.sentReplyRevision && m.editor.text == m.sentDraft {
-				mixed := m.editor.remainder
-				if m.sentEnd < len(m.editor.text) {
-					m.edit(m.editor.remove(0, m.sentEnd))
-					m.editor.remainder = true
-					m.resume = m.name // the rest of the unchanged draft follows
-				} else {
-					m.edit(m.editor.replace(0, len(m.editor.text), ""))
-				}
-				if mixed || m.editor.remainder {
-					// A part of a draft with images was published: no undo
-					// brings it back to be sent again.
-					m.editor.commit()
-				}
+				m.edit(m.editor.replace(0, len(m.editor.text), ""))
 				m.replyTo, m.literalFor = "", ""
 				m.suggest = nil
 			}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"hash/crc32"
 	"image"
 	"image/color"
@@ -33,10 +34,9 @@ func chatImageFixture(t *testing.T) ([]byte, chatImageRequest, *managedchat.Room
 	return b.Bytes(), input, room
 }
 
+// chatUploadReply is AIRC's verified stage reply for input.
 func chatUploadReply(input chatImageRequest) []byte {
-	raw, _ := json.Marshal(map[string]any{"id": "616fd98a-70e3-470a-b182-bd6e44f99e83",
-		"url":   "http://airc.local/v1/artifacts/616fd98a-70e3-470a-b182-bd6e44f99e83",
-		"bytes": input.Bytes, "sha256": input.SHA256, "msgid": "66eb4b77-cfbd-4b90-aec6-538014c4108d"})
+	raw, _ := json.Marshal(map[string]any{"id": "616fd98a-70e3-470a-b182-bd6e44f99e83", "bytes": input.Bytes, "sha256": input.SHA256, "staged": true})
 	return raw
 }
 
@@ -146,23 +146,22 @@ func TestChatImageImmutableIdentityAndNewerGeneration(t *testing.T) {
 func TestChatImageReplyValidation(t *testing.T) {
 	_, input, _ := chatImageFixture(t)
 	reply := chatUploadReply(input)
-	good, err := decodeChatImageUploadReply(reply, input, "request1")
-	if err != nil || good.PublicationToken != input.PublicationToken || good.Bytes != input.Bytes {
+	good, err := decodeChatImageStageReply(reply, input, "request1")
+	if err != nil || good.PublicationToken != input.PublicationToken || good.Bytes != input.Bytes || !good.Staged {
 		t.Fatal(good, err)
 	}
 	for _, replacement := range []struct{ from, to string }{
-		{"http://airc.local", "https://evil.example"},
 		{input.SHA256, strings.Repeat("0", 64)},
 		{"616fd98a-70e3-470a-b182-bd6e44f99e83", "../../secret"},
-		{"66eb4b77-cfbd-4b90-aec6-538014c4108d", "missing"},
+		{`"staged":true`, `"staged":false`},
 	} {
 		bad := bytes.ReplaceAll(reply, []byte(replacement.from), []byte(replacement.to))
-		if _, err := decodeChatImageUploadReply(bad, input, "request1"); err == nil {
+		if _, err := decodeChatImageStageReply(bad, input, "request1"); err == nil {
 			t.Fatal("forged reply accepted")
 		}
 	}
 	for _, bad := range [][]byte{append(bytes.Clone(reply), []byte("{}")...), append(reply, bytes.Repeat([]byte(" "), chatImageReplyLimit)...), []byte(`{"id":"fake"}`)} {
-		if _, err := decodeChatImageUploadReply(bad, input, "request1"); err == nil {
+		if _, err := decodeChatImageStageReply(bad, input, "request1"); err == nil {
 			t.Fatal("invalid/oversized reply accepted")
 		}
 	}
@@ -176,6 +175,127 @@ func TestChatImageReplyValidation(t *testing.T) {
 	input.PublicationToken = managedchat.NewID()
 	if _, err := decodeChatImageResult(raw, input, "request1"); err == nil {
 		t.Fatal("reply from another publication accepted")
+	}
+}
+
+const testUploadID = "6ba7b810-9dad-11d1-80b4-00c04fd430c8.616fd98a-70e3-470a-b182-bd6e44f99e83"
+
+// failureReport is one report line as AIRC writes it, with the given
+// fields replacing the defaults.
+func failureReport(fields map[string]any) []byte {
+	report := map[string]any{"kind": "resolve_refused", "phase": "resolve", "upload_id": testUploadID, "status": 403, "code": "forbidden", "msgid": nil}
+	for k, v := range fields {
+		report[k] = v
+	}
+	raw, _ := json.Marshal(report)
+	return append(raw, '\n')
+}
+
+// AIRC's report is accepted only whole, within its bound, with exactly its
+// six keys and fields that agree with each other.
+func TestChatImageFailureReportValidation(t *testing.T) {
+	for name, fields := range map[string]map[string]any{
+		"refused lookup":      nil,
+		"channel replaced":    {"status": 404, "code": "channel-replaced"},
+		"access lost":         {"status": 404, "code": "not-found"},
+		"not sent at input":   {"kind": "not_sent", "phase": "input", "upload_id": nil, "status": nil, "code": nil},
+		"invalid reservation": {"kind": "not_sent", "phase": "begin", "upload_id": nil, "status": 500, "code": nil},
+		"begin without reply": {"kind": "not_sent", "phase": "begin", "upload_id": nil, "status": nil, "code": nil},
+		"refused at begin":    {"kind": "refused", "phase": "begin", "upload_id": nil, "status": 409, "code": "upgrade-required"},
+		"refused at put":      {"kind": "refused", "phase": "put", "status": 413, "code": "too-large"},
+		"not stored":          {"kind": "not_stored", "status": 200, "code": "not-stored"},
+		"consumed":            {"kind": "consumed", "status": 200, "code": nil, "msgid": "66eb4b77-cfbd-4b90-aec6-538014c4108d"},
+		"no answer at begin":  {"kind": "no_answer", "phase": "begin", "upload_id": nil, "status": nil, "code": nil},
+		"no answer resolve":   {"kind": "no_answer", "status": nil, "code": nil},
+		"invalid receipt":     {"kind": "invalid_receipt", "phase": "put", "status": 200, "code": nil},
+		"unconfirmed":         {"kind": "unconfirmed", "status": nil, "code": nil},
+	} {
+		if _, err := decodeChatImageFailure(failureReport(fields)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	good := failureReport(nil)
+	bad := map[string][]byte{
+		"no LF":            bytes.TrimSuffix(good, []byte("\n")),
+		"two lines":        append(bytes.Clone(good), good...),
+		"incomplete":       good[:len(good)/2],
+		"over the bound":   append(bytes.TrimSuffix(good, []byte("}\n")), []byte(`,"pad":"`+strings.Repeat("x", 1024)+`"}`+"\n")...),
+		"extra key":        append(bytes.TrimSuffix(good, []byte("}\n")), []byte(`,"cause":"x"}`+"\n")...),
+		"missing key":      []byte(`{"kind":"resolve_refused","phase":"resolve","upload_id":"` + testUploadID + `","status":403,"code":"forbidden"}` + "\n"),
+		"forged upload ID": failureReport(map[string]any{"upload_id": "request1"}),
+		"uppercase ID":     failureReport(map[string]any{"upload_id": strings.ToUpper(testUploadID)}),
+		"one UUID":         failureReport(map[string]any{"upload_id": "616fd98a-70e3-470a-b182-bd6e44f99e83"}),
+		"ID before PUT":    failureReport(map[string]any{"kind": "no_answer", "phase": "begin", "status": nil, "code": nil}),
+		"no ID after PUT":  failureReport(map[string]any{"upload_id": nil}),
+		"unknown kind":     failureReport(map[string]any{"kind": "maybe"}),
+		"kind and phase":   failureReport(map[string]any{"kind": "not_stored", "phase": "begin", "upload_id": nil, "status": 200, "code": "not-stored"}),
+		"refused at input": failureReport(map[string]any{"kind": "refused", "phase": "input", "upload_id": nil}),
+		"status range":     failureReport(map[string]any{"status": 99}),
+		"refusal text":     failureReport(map[string]any{"code": "No such channel"}),
+		"refused no code":  failureReport(map[string]any{"code": nil}),
+		"msgid elsewhere":  failureReport(map[string]any{"msgid": "66eb4b77-cfbd-4b90-aec6-538014c4108d"}),
+		"consumed no msg":  failureReport(map[string]any{"kind": "consumed", "status": 200, "code": nil}),
+		"no answer status": failureReport(map[string]any{"kind": "no_answer", "status": 504, "code": nil}),
+		"not stored 404":   failureReport(map[string]any{"kind": "not_stored", "status": 404, "code": "not-stored"}),
+		"coded not sent":   failureReport(map[string]any{"kind": "not_sent", "phase": "begin", "upload_id": nil, "status": 409, "code": "upgrade-required"}),
+		"not sent status":  failureReport(map[string]any{"kind": "not_sent", "phase": "input", "upload_id": nil, "status": 500, "code": nil}),
+	}
+	for _, other := range []map[string]any{
+		{"kind": "refused", "phase": "put", "status": 404},
+		{"status": 403},
+		{"kind": "unconfirmed", "status": 404},
+		{"kind": "invalid_receipt", "phase": "resolve", "status": 404},
+		{"kind": "refused", "phase": "begin", "upload_id": nil, "status": 404},
+	} {
+		other["code"] = "channel-replaced"
+		bad[fmt.Sprint("channel-replaced with ", other)] = failureReport(other)
+	}
+	for name, raw := range bad {
+		if _, err := decodeChatImageFailure(raw); err == nil {
+			t.Errorf("%s: accepted %s", name, raw)
+		}
+	}
+}
+
+// The host accepts a typed failure only for its own request, without stage
+// fields, and the backend only with no_answer.
+func TestChatImageHostDecodesTypedFailures(t *testing.T) {
+	_, input, _ := chatImageFixture(t)
+	result := func(change func(*chatImageResult)) []byte {
+		r := chatImageResult{RequestID: "request1", PublicationToken: input.PublicationToken,
+			chatImageFailure: chatImageFailure{Kind: "no_answer", Phase: "resolve", UploadID: testUploadID}, Backend: chatImageBackendBox, Server: "chat-server"}
+		change(&r)
+		raw, _ := json.Marshal(r)
+		return raw
+	}
+	for name, raw := range map[string][]byte{
+		"no answer on the box backend": result(func(*chatImageResult) {}),
+		"no answer on the VM service":  result(func(r *chatImageResult) { r.Backend, r.Server = chatImageBackendService, "" }),
+		"needs upgrade": result(func(r *chatImageResult) {
+			r.chatImageFailure, r.Backend, r.Server = chatImageFailure{Kind: chatImageNeedsUpgrade}, "", ""
+		}),
+	} {
+		if _, err := decodeChatImageResult(raw, input, "request1"); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, raw := range map[string][]byte{
+		"other request": result(func(r *chatImageResult) { r.RequestID = "request2" }),
+		"with a stage":  result(func(r *chatImageResult) { r.ID, r.Staged = "616fd98a-70e3-470a-b182-bd6e44f99e83", true }),
+		"backend elsewhere": result(func(r *chatImageResult) {
+			r.Kind, r.Phase, r.Status, r.Code = "resolve_refused", "resolve", 403, "forbidden"
+		}),
+		"unknown backend":     result(func(r *chatImageResult) { r.Backend = "lima" }),
+		"service with server": result(func(r *chatImageResult) { r.Backend = chatImageBackendService }),
+		"invalid server name": result(func(r *chatImageResult) { r.Server = "../x" }),
+		"upgrade with fields": result(func(r *chatImageResult) {
+			r.chatImageFailure, r.Backend, r.Server = chatImageFailure{Kind: chatImageNeedsUpgrade, Code: "x"}, "", ""
+		}),
+		"inconsistent failure": result(func(r *chatImageResult) { r.Phase = "begin" }),
+	} {
+		if _, err := decodeChatImageResult(raw, input, "request1"); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"slices"
 	"syscall"
 	"time"
@@ -54,10 +55,23 @@ func relayChatClient(args []string) error {
 	if err := json.NewDecoder(io.LimitReader(conn, chatClientPacket)).Decode(&reply); err != nil {
 		return errors.New("chat client supervisor disconnected")
 	}
+	if reply.ExitStatus != 0 {
+		return vmwire.ChatClientExit{Status: reply.ExitStatus}
+	}
 	if reply.Error != "" {
 		return errors.New(reply.Error)
 	}
 	return nil
+}
+
+// chatClientExitStatus is the client's own exit status after it ran and
+// exited, or 0 for any other outcome.
+func chatClientExitStatus(err error) int {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.Exited() {
+		return exit.ExitCode()
+	}
+	return 0
 }
 
 func listenChatClients() error {
@@ -183,6 +197,7 @@ func (m *unitRegistry) serveChatClient(conn *net.UnixConn) {
 	}
 	if err != nil {
 		reply.Error = err.Error()
+		reply.ExitStatus = chatClientExitStatus(err)
 	}
 	_ = conn.SetWriteDeadline(time.Now().Add(guestWaitTimeout))
 	_ = json.NewEncoder(conn).Encode(reply)

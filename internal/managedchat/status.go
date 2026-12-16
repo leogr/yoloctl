@@ -15,6 +15,28 @@ type Status struct {
 	Server          *ServerStatus  `json:"server,omitempty"`
 	Members         []MemberStatus `json:"members,omitempty"`
 	Pending         []string       `json:"pending,omitempty"`
+	// UploadIDs says whether the running server supports upload IDs: yes or
+	// no only from a verified live server, unknown when it was not observed.
+	// A controller that predates upload IDs omits it.
+	UploadIDs string `json:"upload_ids,omitempty"`
+}
+
+const (
+	UploadIDsYes     = "yes"
+	UploadIDsNo      = "no"
+	UploadIDsUnknown = "unknown"
+)
+
+// UploadIDFeature is the server and client feature of staged uploads with
+// upload IDs.
+const UploadIDFeature = "upload-id"
+
+// UploadIDsOf reports a verified server's upload ID support.
+func UploadIDsOf(f Features) string {
+	if f.Has(UploadIDFeature) {
+		return UploadIDsYes
+	}
+	return UploadIDsNo
 }
 
 type ServerStatus struct {

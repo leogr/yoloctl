@@ -64,8 +64,12 @@ func TestInlinePlaceholdersKeepInsertionOrder(t *testing.T) {
 	m.editor.cursor = len(m.editor.text)
 	pasteImg(t, m, h, "three")
 	press(m, tea.KeyEnter, 0)
-	if m.overlay != nil || len(*sends) != 1 || (*sends)[0].Text != "/help" {
-		t.Fatalf("the draft is sent as text then image: %+v", *sends)
+	if m.overlay != nil || len(*sends) != 0 || len(h.uploads) != 1 {
+		t.Fatalf("Enter stages the image of a message: %+v", *sends)
+	}
+	stagedOK(m, h, stagedA)
+	if m.overlay != nil || len(*sends) != 1 || (*sends)[0].Text != "/help[Image #1]" {
+		t.Fatalf("the draft is sent as one message with its image: %+v", *sends)
 	}
 }
 
@@ -105,8 +109,8 @@ func TestImageUndoRedoAndCut(t *testing.T) {
 	}
 }
 
-// Each channel keeps its own images; a part confirmed in a hidden channel
-// continues that channel's draft without touching the visible one.
+// Each channel keeps its own images; a stage confirmed in a hidden channel
+// sends that channel's draft without touching the visible one.
 func TestImagesStayWithTheirChannelDraft(t *testing.T) {
 	m, sends, h := imageModel(t)
 	paste(m, "space ")
@@ -122,15 +126,18 @@ func TestImagesStayWithTheirChannelDraft(t *testing.T) {
 	alt(m, '1')
 	press(m, tea.KeyEnter, 0)
 	alt(m, '2')
-	m.Update(DeliveryMsg{ID: (*sends)[0].ID, Channel: "#space", MessageID: "s", State: Confirmed})
-	if len(h.uploads) != 1 || h.uploads[0].Channel != "#space" || string(h.uploads[0].Data) != "s1" {
-		t.Fatalf("the hidden channel's next part follows: %+v", h.uploads)
+	if len(h.uploads) != 1 || h.uploads[0].Channel != "#space" || string(h.uploads[0].Data) != "s1" || len(*sends) != 0 {
+		t.Fatalf("the hidden channel's image is staged first: %+v", h.uploads)
 	}
+	stagedOK(m, h, stagedA)
 	if m.name != "#build" || m.Draft() != "[Image #1]" || img0(m).state != "" {
 		t.Fatal("the visible draft is untouched")
 	}
-	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, State: Confirmed})
-	if m.views["#space"].editor.text != "" || len(*sends) != 1 {
+	if len(*sends) != 1 || (*sends)[0].Channel != "#space" || (*sends)[0].Text != "space [Image #1]" {
+		t.Fatalf("the hidden draft is sent as one message: %+v", *sends)
+	}
+	m.Update(DeliveryMsg{ID: (*sends)[0].ID, Channel: "#space", MessageID: "s", State: Confirmed})
+	if m.views["#space"].editor.text != "" {
 		t.Fatalf("the hidden draft was sent in full: %q", m.views["#space"].editor.text)
 	}
 }
@@ -154,92 +161,5 @@ func TestComposerHasPaddingAboveThePrompt(t *testing.T) {
 	y, _ = lineWith(t, m, "❯ ")
 	if !strings.Contains(strings.Split(view(m), "\n")[y-1], "#space") {
 		t.Fatal("short windows keep every row for the transcript")
-	}
-}
-
-// A remainder keeps its protection through clear, undo and redo: the text a
-// send left behind never comes back as a command.
-func TestRemainderStaysAMessageAcrossUndo(t *testing.T) {
-	m, sends, h := imageModel(t)
-	pasteImg(t, m, h, "png")
-	paste(m, " /source")
-	press(m, tea.KeyEnter, 0)
-	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, State: Rejected})
-	if m.Draft() != " /source" || !m.editor.remainder {
-		t.Fatalf("the refused image leaves a protected remainder: %q", m.Draft())
-	}
-	press(m, 'u', tea.ModCtrl) // clear the draft
-	press(m, 'z', tea.ModCtrl)
-	press(m, 'z', tea.ModCtrl|tea.ModShift)
-	press(m, 'z', tea.ModCtrl)
-	if m.Draft() != " /source" {
-		t.Fatalf("undo restores the remainder: %q", m.Draft())
-	}
-	press(m, tea.KeyEnter, 0)
-	if m.source || len(*sends) != 1 || (*sends)[0].Text != " /source" {
-		t.Fatalf("the restored remainder is sent as a message: source=%v %+v", m.source, *sends)
-	}
-	m.Update(DeliveryMsg{ID: (*sends)[0].ID, Channel: "#space", MessageID: "r", State: Confirmed})
-
-	// History from before a partial send never returns: the spent image
-	// takes it along, so a typed command cannot be undone back into place.
-	paste(m, "/source")
-	pasteImg(t, m, h, "png2")
-	press(m, tea.KeyEnter, 0)
-	m.Update(DeliveryMsg{ID: (*sends)[1].ID, Channel: "#space", MessageID: "s", State: Confirmed})
-	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[1].Token, State: Rejected})
-	for range 4 {
-		press(m, 'z', tea.ModCtrl)
-	}
-	press(m, tea.KeyEnter, 0)
-	if m.Draft() != "" || m.source || len(*sends) != 2 || (*sends)[1].Text != "/source" {
-		t.Fatalf("nothing earlier returns as a command: %q source=%v %+v", m.Draft(), m.source, *sends)
-	}
-
-	// A draft the user empties and retypes is theirs again.
-	paste(m, "/source")
-	press(m, tea.KeyEnter, 0)
-	if !m.source || len(*sends) != 2 {
-		t.Fatal("a freshly typed command still runs")
-	}
-}
-
-// A confirmed part ends the undo history, whatever happens to the image
-// after it: published text never returns to run or be sent again (Fable's
-// composer review reproductions).
-func TestConfirmedPartEndsTheUndoHistory(t *testing.T) {
-	m, sends, h := imageModel(t)
-	paste(m, "/source ")
-	pasteImg(t, m, h, "png")
-	press(m, tea.KeyEnter, 0)
-	m.Update(DeliveryMsg{ID: (*sends)[0].ID, Channel: "#space", MessageID: "s", State: Confirmed})
-	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, State: Uncertain})
-	press(m, 'z', tea.ModCtrl)
-	if m.Draft() != "[Image #1]" {
-		t.Fatalf("undo cannot reach the sent text: %q", m.Draft())
-	}
-	deleteImg(t, m, img0(m))
-	press(m, tea.KeyEnter, 0)
-	if m.source || len(*sends) != 1 || m.Draft() != "" {
-		t.Fatalf("sent text neither runs nor is sent again: source=%v %+v %q", m.source, *sends, m.Draft())
-	}
-
-	m, sends, h = imageModel(t)
-	paste(m, "hello ")
-	pasteImg(t, m, h, "png")
-	paste(m, " tail")
-	press(m, tea.KeyEnter, 0)
-	m.Update(DeliveryMsg{ID: (*sends)[0].ID, Channel: "#space", MessageID: "h", State: Confirmed})
-	press(m, 'z', tea.ModCtrl) // during the upload
-	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, State: Confirmed})
-	m.Update(DeliveryMsg{ID: (*sends)[1].ID, Channel: "#space", MessageID: "t", State: Confirmed})
-	press(m, 'z', tea.ModCtrl)
-	press(m, tea.KeyEnter, 0)
-	var texts []string
-	for _, s := range *sends {
-		texts = append(texts, s.Text)
-	}
-	if strings.Join(texts, "|") != "hello|tail" || m.Draft() != "" {
-		t.Fatalf("each part is published once: %q %q", texts, m.Draft())
 	}
 }

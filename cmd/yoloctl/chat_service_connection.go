@@ -112,9 +112,13 @@ func chatServiceClientOperation(argv []string) (vmwire.ChatClientRequest, error)
 		}
 		return vmwire.ChatClientRequest{Operation: operation, Artifact: argv[2], Bytes: &size, SHA256: argv[4]}, nil
 	}
-	if (len(argv) == 10 || len(argv) == 11 && argv[10] == "--stage") &&
-		slices.Equal(argv[:6], []string{client, "artifact", "upload", "--config", config, "--channel"}) && argv[7] == "--name" && argv[9] == "--stdin" {
-		return vmwire.ChatClientRequest{Operation: vmwire.ChatClientUpload, Channel: argv[6], Name: argv[8], Stage: len(argv) == 11}, nil
+	if len(argv) == 16 && slices.Equal(argv[:6], []string{client, "artifact", "upload", "--config", config, "--channel"}) && argv[7] == "--name" &&
+		slices.Equal(argv[9:12], []string{"--stdin", "--stage", "--expect-bytes"}) && argv[13] == "--expect-sha256" && argv[15] == "--report-failure" {
+		size, err := strconv.ParseInt(argv[12], 10, 64)
+		if err != nil || size < 1 || strconv.FormatInt(size, 10) != argv[12] {
+			return vmwire.ChatClientRequest{}, errors.New("invalid chat artifact size")
+		}
+		return vmwire.ChatClientRequest{Operation: vmwire.ChatClientUpload, Channel: argv[6], Name: argv[8], Stage: true, Bytes: &size, SHA256: argv[14]}, nil
 	}
 	return vmwire.ChatClientRequest{}, errors.New("unsupported managed chat client operation")
 }

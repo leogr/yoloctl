@@ -24,6 +24,7 @@ func imageModel(t *testing.T) (*Model, *[]Outgoing, *imageHost) {
 	t.Helper()
 	m, sends, _ := channelModel(t)
 	m.opts.Account = "mhuman"
+	m.attachments = true // every image is staged with its message
 	h := &imageHost{}
 	m.opts.ReadImage = func(r ImageRequest) tea.Cmd { h.reads = append(h.reads, r); return nil }
 	m.opts.UploadImage = func(u ImageUpload) tea.Cmd { h.uploads = append(h.uploads, u); return nil }
@@ -170,68 +171,26 @@ func TestImageReadFailuresAreBoundedAndExplained(t *testing.T) {
 	}
 }
 
-// One draft sends its text and images in draft order, each part after the
-// previous one is confirmed; the sent parts leave the draft.
-func TestDraftPartsSendInDraftOrder(t *testing.T) {
+// Without message-attachments the pair predates upload IDs: a draft with an
+// image is refused whole, so not even its leading text is sent.
+func TestImageDraftWithoutAttachmentsSendsNothing(t *testing.T) {
 	m, sends, h := imageModel(t)
-	var log []string
-	send := m.opts.Send
-	m.opts.Send = func(out Outgoing) tea.Cmd { log = append(log, "text:"+out.Text); return send(out) }
-	upload := m.opts.UploadImage
-	m.opts.UploadImage = func(u ImageUpload) tea.Cmd { log = append(log, "image:"+string(u.Data)); return upload(u) }
+	m.attachments = false
 	paste(m, "look ")
 	pasteImg(t, m, h, "png1")
-	paste(m, " and\n")
-	pasteImg(t, m, h, "png2")
-	paste(m, "\n\n  done")
-	if m.Draft() != "look [Image #1] and\n[Image #2]\n\n  done" {
-		t.Fatalf("draft: %q", m.Draft())
-	}
-	confirm := func() {
-		t.Helper()
-		if len(h.uploads) > 0 && m.imageUpload != nil {
-			m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[len(h.uploads)-1].Token, State: Confirmed})
-			return
-		}
-		m.Update(DeliveryMsg{ID: (*sends)[len(*sends)-1].ID, Channel: "#space", MessageID: fmt.Sprint("m", len(*sends)), State: Confirmed})
-	}
+	paste(m, " and")
 	press(m, tea.KeyEnter, 0)
-	if strings.Join(log, "|") != "text:look" {
-		t.Fatalf("the leading text goes first: %v", log)
+	if len(*sends) != 0 || len(h.uploads) != 0 || m.Draft() != "look [Image #1] and" || img0(m).state != "" {
+		t.Fatalf("nothing is sent or staged and the draft stays: %v %+v %q", *sends, h.uploads, m.Draft())
 	}
-	confirm()
-	if m.Draft() != "[Image #1] and\n[Image #2]\n\n  done" || strings.Join(log, "|") != "text:look|image:png1" {
-		t.Fatalf("the confirmed text leaves the draft and the image follows: %q %v", m.Draft(), log)
-	}
-	img := img0(m)
-	press(m, tea.KeyEnter, 0)
-	deleteImg(t, m, img)
-	if len(h.uploads) != 1 || img0(m) != img || !strings.Contains(m.notice, "being sent") {
-		t.Fatalf("an image in flight is neither resent nor removable: %q", m.notice)
-	}
-	confirm()
-	if m.Draft() != "and\n[Image #2]\n\n  done" || strings.Join(log, "|") != "text:look|image:png1|text:and" {
-		t.Fatalf("the sent image leaves with the space after it: %q %v", m.Draft(), log)
-	}
-	confirm()
-	confirm()
-	if m.Draft() != "  done" || strings.Join(log, "|") != "text:look|image:png1|text:and|image:png2|text:  done" {
-		t.Fatalf("blank lines after an image go, indentation stays: %q %v", m.Draft(), log)
-	}
-	confirm()
-	if m.Draft() != "" || m.inflight != "" || len(m.editor.held()) != 0 {
-		t.Fatalf("the whole draft was sent: %q", m.Draft())
-	}
-	press(m, 'z', tea.ModCtrl)
-	press(m, 'z', tea.ModCtrl)
-	if len(m.editor.images()) != 0 {
-		t.Fatal("undo never brings back a sent image")
+	if m.notice != "Upload IDs require matching airc and aircd versions. Upgrade the space to enable them. Run yoloctl space upgrade trial on the host." {
+		t.Fatalf("the refusal names the one command: %q", m.notice)
 	}
 }
 
-// No edit, cut or undo takes an image out of the draft while it is sent.
+// No edit, cut or undo takes an image out of the draft while it is staged.
 func TestUndoNeverRemovesAnImageInFlight(t *testing.T) {
-	m, sends, h := imageModel(t)
+	m, sends, h := stagedModel(t)
 	img := pasteImg(t, m, h, "png")
 	press(m, tea.KeyEnter, 0)
 	for _, key := range []rune{'z', 'u', 'w'} {
@@ -240,128 +199,28 @@ func TestUndoNeverRemovesAnImageInFlight(t *testing.T) {
 			t.Fatalf("Ctrl+%c removed the image in flight: %q", key, m.notice)
 		}
 	}
-	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, State: Confirmed})
-	if m.Draft() != "" || len(*sends) != 0 || len(h.uploads) != 1 {
-		t.Fatalf("the image was sent once and nothing else: %q", m.Draft())
+	stagedOK(m, h, stagedA)
+	if len(*sends) != 1 || len(h.uploads) != 1 || (*sends)[0].Attach[0].ID != stagedA {
+		t.Fatalf("the image was staged once and sent with its message: %v", *sends)
 	}
 }
 
-// An edit while a part is in flight stops the sequence: the confirmed part
-// leaves, the rest waits for Enter, and nothing is sent twice.
-func TestEditedDraftStopsAfterTheConfirmedPart(t *testing.T) {
-	m, sends, h := imageModel(t)
-	pasteImg(t, m, h, "png")
-	paste(m, "caption @sol")
-	press(m, tea.KeyEnter, 0)
-	if len(h.uploads) != 1 || len(*sends) != 0 {
-		t.Fatalf("Enter uploads the leading image: %+v / %+v", h.uploads, *sends)
-	}
-	tok := h.uploads[0].Token
-	press(m, tea.KeyEnter, 0)
-	press(m, tea.KeyBackspace, 0)
-	paste(m, "l") // the user briefly edits the caption back
-	m.Update(ImageUploadedMsg{Channel: "#space", Token: tok, MsgID: "a1", State: Confirmed})
-	if len(m.editor.images()) != 0 || len(*sends) != 0 || m.Draft() != "caption @sol" || !strings.Contains(m.notice, "Enter sends the rest") {
-		t.Fatalf("edited text is kept, not sent: %+v %q %q", *sends, m.Draft(), m.notice)
-	}
-	m.Update(ImageUploadedMsg{Channel: "#space", Token: tok, State: Confirmed})
-	if len(*sends) != 0 || m.Draft() != "caption @sol" {
-		t.Fatal("a duplicate outcome changes nothing")
-	}
-
-	// A text part that is refused keeps the whole draft and stops.
-	if err := m.SetDraft(""); err != nil {
-		t.Fatal(err)
-	}
-	paste(m, "first ")
-	img := pasteImg(t, m, h, "png2")
-	press(m, tea.KeyEnter, 0)
-	m.Update(DeliveryMsg{ID: (*sends)[0].ID, Channel: "#space", State: Rejected, Err: errors.New("refused")})
-	if m.Draft() != "first [Image #1]" || len(h.uploads) != 1 || img.state != "" {
-		t.Fatalf("a refused part keeps the draft and sends nothing more: %q", m.Draft())
-	}
-}
-
-func TestImageRejectionAndUncertainty(t *testing.T) {
-	m, sends, h := imageModel(t)
-	pasteImg(t, m, h, "png")
-	paste(m, " /help")
-	press(m, tea.KeyEnter, 0)
-	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, State: Rejected, Err: errors.New("413 too large")})
-	if len(m.editor.images()) != 0 || m.Draft() != " /help" || len(*sends) != 0 ||
-		!strings.Contains(m.notice, "413 too large") || !strings.Contains(m.notice, "Paste it again") {
-		t.Fatalf("a rejected image's token is spent: it leaves the draft with the reason, the rest stays: %q %q", m.Draft(), m.notice)
-	}
-	press(m, 'z', tea.ModCtrl)
-	if len(m.editor.images()) != 0 {
-		t.Fatal("undo cannot bring back a spent image")
-	}
-	press(m, tea.KeyEnter, 0)
-	if m.overlay != nil || len(*sends) != 1 || (*sends)[0].Text != " /help" {
-		t.Fatalf("what remains of a mixed draft is a message, never a command: %+v", *sends)
-	}
-	m.Update(DeliveryMsg{ID: (*sends)[0].ID, Channel: "#space", MessageID: "h", State: Confirmed})
-	*sends = (*sends)[:0]
-
-	// A lost result is uncertain: nothing retries, sending waits.
-	if err := m.SetDraft(""); err != nil {
-		t.Fatal(err)
-	}
-	pasteImg(t, m, h, "png")
-	press(m, tea.KeyEnter, 0)
-	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[1].Token, State: Uncertain})
-	paste(m, "text")
-	press(m, tea.KeyEnter, 0)
-	if len(h.uploads) != 2 || len(*sends) != 0 || !strings.Contains(m.notice, "uncertain") || !strings.Contains(m.notice, "delete [Image #1]") {
-		t.Fatalf("an uncertain image blocks its channel: %q", m.notice)
-	}
-	alt(m, '2')
-	paste(m, "elsewhere")
-	press(m, tea.KeyEnter, 0)
-	if len(*sends) != 1 {
-		t.Fatal("other channels can still send")
-	}
-	m.Update(DeliveryMsg{ID: (*sends)[0].ID, Channel: "#build", MessageID: "b", State: Confirmed})
-	alt(m, '1')
-
-	// Only matching reserved metadata from this account resolves it.
-	img := img0(m)
-	for _, msg := range []Message{
-		announcement("mother", "#space", img.name, "png"),
-		announcement("mhuman", "#space", img.name, "PNG"),
-		{ID: "text", Account: "mhuman", Channel: "#space", Text: "Artifact " + img.name + " (3 bytes): http://airc.local/v1/artifacts/x"},
-	} {
-		m.Update(IncomingMsg{Message: msg})
-		if img0(m) == nil {
-			t.Fatalf("%s must not resolve the uncertain image", msg.ID)
-		}
-	}
-	m.Update(IncomingMsg{Message: announcement("mhuman", "#space", img.name, "png")})
-	if img0(m) != nil || m.Draft() != "text" || !strings.Contains(m.notice, "published") {
-		t.Fatal("the matching announcement resolves the image and keeps the rest")
-	}
-	if len(*sends) != 1 {
-		t.Fatal("nothing continues automatically after uncertainty")
-	}
-	press(m, tea.KeyEnter, 0)
-	if len(*sends) != 2 || (*sends)[1].Text != "text" {
-		t.Fatal("sending resumes once the image is resolved")
-	}
-}
-
-func TestDisconnectedImageUploadBecomesUncertain(t *testing.T) {
-	m, _, h := imageModel(t)
-	pasteImg(t, m, h, "png")
+// A disconnect leaves the staging uncertain and detaches it: a late result,
+// even a confirmation, attaches nothing and sends nothing.
+func TestDisconnectedStagingIsDetached(t *testing.T) {
+	m, sends, h := stagedModel(t)
+	img := pasteImg(t, m, h, "png")
 	press(m, tea.KeyEnter, 0)
 	m.Update(ConnectionMsg{})
-	if img0(m).state != "uncertain" || m.imageUpload != nil {
-		t.Fatal("a disconnect leaves the upload uncertain")
+	if img.state != "uncertain" || m.imageUpload != nil {
+		t.Fatal("a disconnect leaves the staging uncertain")
 	}
-	m.Update(ConnectionMsg{Connected: true})
-	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, State: Confirmed})
-	if img0(m) != nil {
-		t.Fatal("a late result for the token still resolves it")
+	m.Update(ConnectionMsg{Connected: true, Attachments: true})
+	stagedOK(m, h, stagedA)
+	if img0(m) != img || img.state != "uncertain" || img.staged != "" || len(*sends) != 0 {
+		t.Fatalf("a late confirmation attaches nothing and sends nothing: %+v %v", img, *sends)
 	}
+	deleteImg(t, m, img)
 	pasteImg(t, m, h, "png")
 	paste(m, " after")
 	m.View()
@@ -405,40 +264,10 @@ func TestArtifactMessagesShowAsInertFiles(t *testing.T) {
 	}
 }
 
-// An announcement that arrives while the upload is pending is evidence the
-// later Uncertain outcome must not ignore (root phase-2 review 1).
-func TestEarlyAnnouncementResolvesALaterUncertainOutcome(t *testing.T) {
-	for _, lose := range []string{"uncertain", "disconnect"} {
-		t.Run(lose, func(t *testing.T) {
-			m, sends, h := imageModel(t)
-			img := pasteImg(t, m, h, "png")
-			paste(m, "caption")
-			press(m, tea.KeyEnter, 0)
-			m.Update(IncomingMsg{Message: announcement("mhuman", "#space", img.name, "png")})
-			if img0(m) != img || img.state != "uploading" {
-				t.Fatal("the result is still awaited")
-			}
-			if lose == "uncertain" {
-				m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, State: Uncertain})
-			} else {
-				m.Update(ConnectionMsg{})
-				m.Update(ConnectionMsg{Connected: true})
-			}
-			// A disconnect then reports itself; the outcome notice is for Uncertain.
-			if img0(m) != nil || m.imageUnresolved() != "" || lose == "uncertain" && !strings.Contains(m.notice, "published") {
-				t.Fatalf("the seen announcement resolves the image: %q", m.notice)
-			}
-			if len(*sends) != 0 || m.Draft() != "caption" || len(h.uploads) != 1 {
-				t.Fatal("the caption stays an unsent draft and nothing is retried")
-			}
-		})
-	}
-}
-
-// The caption follows its image only with the reply intent it was sent with
-// (root phase-2 review 2).
+// The caption follows its image only with the reply intent it was staged
+// with (root phase-2 review 2).
 func TestChangedReplyKeepsTheCaptionUnsent(t *testing.T) {
-	m, sends, h := imageModel(t)
+	m, sends, h := stagedModel(t)
 	m.Update(IncomingMsg{Message: Message{ID: "r1", Account: "mother", Nick: "other", Text: "first"}})
 	m.Update(IncomingMsg{Message: Message{ID: "r2", Account: "mother", Nick: "other", Text: "second"}})
 	pasteImg(t, m, h, "png")
@@ -446,33 +275,25 @@ func TestChangedReplyKeepsTheCaptionUnsent(t *testing.T) {
 	m.replyTo, m.replyRevision = "r1", m.replyRevision+1
 	press(m, tea.KeyEnter, 0)
 	m.replyTo, m.replyRevision = "r2", m.replyRevision+1
-	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, State: Confirmed})
-	if len(*sends) != 0 || m.Draft() != "caption" || m.replyTo != "r2" {
-		t.Fatalf("a changed reply target keeps the caption unsent: %+v", *sends)
+	stagedOK(m, h, stagedA)
+	if len(*sends) != 0 || m.Draft() != "[Image #1]caption" || m.replyTo != "r2" {
+		t.Fatalf("a changed reply target keeps the draft unsent: %+v %q", *sends, m.Draft())
 	}
 }
 
-// An uncertain outcome keeps the host's operation ID so its recorded outcome
-// can be inspected; publication evidence settles nothing about it (QA phase-2).
+// An uncertain staging keeps the host's operation ID so its recorded outcome
+// can be inspected (QA phase-2).
 func TestUncertainImageNamesItsOperation(t *testing.T) {
-	m, _, h := imageModel(t)
+	m, _, h := stagedModel(t)
 	pasteImg(t, m, h, "png")
 	press(m, tea.KeyEnter, 0)
-	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, RequestID: "REQ7", State: Uncertain, Err: errors.New("image publication is uncertain; inspect request REQ7")})
-	if !strings.HasPrefix(m.notice, "Inspect yoloctl space operation trial REQ7: ") {
+	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, RequestID: "REQ7", State: Uncertain, Err: errors.New("image staging did not return a verified reply")})
+	if m.notice != "Inspect yoloctl space operation trial REQ7: the image staging was interrupted; staging itself makes no announcement; delete [Image #1] and paste it again" {
 		t.Fatalf("the operation to inspect leads the notice: %q", m.notice)
 	}
 	press(m, tea.KeyEnter, 0)
 	if !strings.Contains(m.notice, "REQ7") {
 		t.Fatal("a refused send repeats the operation to inspect")
-	}
-	m.Update(IncomingMsg{Message: announcement("mhuman", "#space", img0(m).name, "png")})
-	if img0(m) != nil || !strings.HasPrefix(m.notice, "Inspect yoloctl space operation trial REQ7: the image's announcement was observed") ||
-		strings.Contains(m.notice, "acknowledge") || strings.Contains(m.notice, "stays uncertain") {
-		t.Fatalf("publication resolves the draft but leaves the review to the user: %q", m.notice)
-	}
-	if len(m.late) != 0 {
-		t.Fatal("an outcome that already arrived is not awaited again")
 	}
 }
 
@@ -496,40 +317,40 @@ func TestArtifactSourceURLIsNotClickable(t *testing.T) {
 	}
 }
 
-// A host outcome that arrives after an announcement already resolved the
-// draft still names its operation (root follow-up review).
-func TestLateOutcomeAfterPublicationStillNamesItsOperation(t *testing.T) {
-	m, sends, h := imageModel(t)
-	pasteImg(t, m, h, "png")
+// Removing an image whose host outcome is still due clears the draft but
+// keeps the attempt correlated, so its operation is still named (QA).
+func TestRemovedImageStillReportsItsLateOutcome(t *testing.T) {
+	m, sends, h := stagedModel(t)
+	img := pasteImg(t, m, h, "png")
 	press(m, tea.KeyEnter, 0)
-	m.Update(IncomingMsg{Message: announcement("mhuman", "#space", img0(m).name, "png")})
 	m.Update(ConnectionMsg{})
-	m.Update(ConnectionMsg{Connected: true})
+	m.Update(ConnectionMsg{Connected: true, Attachments: true})
+	deleteImg(t, m, img)
 	if img0(m) != nil || len(m.late) != 1 {
-		t.Fatal("the announcement resolved the draft; the outcome is still due")
+		t.Fatal("removal clears the draft and keeps the attempt")
 	}
-	alt(m, '2') // the outcome arrives while another channel is shown
-	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, RequestID: "REQ9", State: Uncertain})
-	if !strings.Contains(m.notice, "#space: Inspect yoloctl space operation trial REQ9: the published image's upload did not finish") ||
-		len(m.late) != 0 || len(m.views["#space"].editor.images()) != 0 || len(*sends) != 0 || m.name != "#build" {
-		t.Fatalf("the late outcome names its operation and changes nothing else: %q", m.notice)
+	press(m, 'z', tea.ModCtrl)
+	if img0(m) != nil {
+		t.Fatal("undo cannot bring back a removed uncertain staging")
 	}
-	if !presenceSays(m.views["#space"], "REQ9") {
-		t.Fatal("the guidance is kept in the image's channel")
+	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, RequestID: "REQ5", State: Uncertain})
+	if !strings.Contains(m.notice, "Inspect yoloctl space operation trial REQ5: the removed image's staging did not finish") ||
+		img0(m) != nil || len(m.late) != 0 || len(*sends) != 0 || !presenceSays(m.views["#space"], "REQ5") {
+		t.Fatalf("the removed image's outcome is reported without recreating it: %q", m.notice)
 	}
-	alt(m, '1')
-	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, RequestID: "REQ9", State: Uncertain})
-	if len(m.late) != 0 {
-		t.Fatal("a duplicate late outcome is ignored")
+
+	// An image removed after its Uncertain outcome named an operation keeps
+	// that operation in the channel's transcript.
+	img = pasteImg(t, m, h, "png")
+	press(m, tea.KeyEnter, 0)
+	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[1].Token, RequestID: "REQ6", State: Uncertain})
+	deleteImg(t, m, img)
+	if img0(m) != nil || len(m.late) != 0 || !presenceSays(m.views["#space"], "REQ6") {
+		t.Fatal("removing an uncertain image records the operation to inspect")
 	}
 	for i := range maxLateImages + 3 {
-		sum := sha256.Sum256([]byte("png"))
-		name := fmt.Sprintf("paste-%d.png", i)
-		img := &draftImage{token: fmt.Sprint(i), name: name, data: []byte("png"), sha256: hex.EncodeToString(sum[:]), state: "uncertain", awaiting: true}
-		if err := m.editor.insertImage(img); err != nil {
-			t.Fatal(err)
-		}
-		m.published(announcement("mhuman", "#space", name, "png"))
+		img := &draftImage{token: fmt.Sprint(i), awaiting: true}
+		m.rememberLate(img)
 	}
 	if len(m.late) != maxLateImages || m.late[0].token != "3" {
 		t.Fatalf("late outcomes are bounded, oldest dropped: %+v", m.late)
@@ -545,56 +366,19 @@ func presenceSays(v *channelView, text string) bool {
 	return false
 }
 
-// Removing an image whose host outcome is still due clears the draft but
-// keeps the attempt correlated, so its operation is still named (QA).
-func TestRemovedImageStillReportsItsLateOutcome(t *testing.T) {
-	m, sends, h := imageModel(t)
-	img := pasteImg(t, m, h, "png")
-	press(m, tea.KeyEnter, 0)
-	m.Update(ConnectionMsg{})
-	m.Update(ConnectionMsg{Connected: true})
-	deleteImg(t, m, img)
-	if img0(m) != nil || len(m.late) != 1 {
-		t.Fatal("removal clears the draft and keeps the attempt")
-	}
-	press(m, 'z', tea.ModCtrl)
-	if img0(m) != nil {
-		t.Fatal("undo cannot bring back a removed uncertain upload")
-	}
-	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, RequestID: "REQ5", State: Uncertain})
-	if !strings.Contains(m.notice, "Inspect yoloctl space operation trial REQ5: the removed image's upload did not finish") ||
-		img0(m) != nil || len(m.late) != 0 || len(*sends) != 0 || !presenceSays(m.views["#space"], "REQ5") {
-		t.Fatalf("the removed image's outcome is reported without recreating it: %q", m.notice)
-	}
-
-	// An image removed after its Uncertain outcome named an operation keeps
-	// that operation in the channel's transcript.
-	img = pasteImg(t, m, h, "png")
-	press(m, tea.KeyEnter, 0)
-	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[1].Token, RequestID: "REQ6", State: Uncertain})
-	deleteImg(t, m, img)
-	if img0(m) != nil || len(m.late) != 0 || !presenceSays(m.views["#space"], "REQ6") {
-		t.Fatal("removing an uncertain image records the operation to inspect")
-	}
-}
-
-// Guidance about an uncertain upload reaches the user from a hidden channel,
-// whichever of the outcome and the announcement comes first (QA).
+// Guidance about an uncertain staging reaches the user from a hidden
+// channel (QA).
 func TestHiddenChannelImageGuidanceIsNotDropped(t *testing.T) {
-	m, sends, h := imageModel(t)
-	name := pasteImg(t, m, h, "png").name
+	m, sends, h := stagedModel(t)
+	pasteImg(t, m, h, "png")
 	press(m, tea.KeyEnter, 0)
 	alt(m, '2')
 	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, RequestID: "REQ3", State: Uncertain})
-	if !strings.Contains(m.notice, "#space: Inspect yoloctl space operation trial REQ3: the image upload was interrupted") || m.name != "#build" {
-		t.Fatalf("a hidden channel's uncertain upload is shown, naming it: %q", m.notice)
+	if !strings.Contains(m.notice, "#space: Inspect yoloctl space operation trial REQ3: the image staging was interrupted") || m.name != "#build" {
+		t.Fatalf("a hidden channel's uncertain staging is shown, naming it: %q", m.notice)
 	}
-	m.Update(IncomingMsg{Message: announcement("mhuman", "#space", name, "png")})
-	if len(m.views["#space"].editor.images()) != 0 || !strings.Contains(m.notice, "#space: Inspect yoloctl space operation trial REQ3: the image's announcement was observed") {
-		t.Fatalf("publication in a hidden channel keeps the operation to inspect: %q", m.notice)
-	}
-	if !presenceSays(m.views["#space"], "REQ3") || len(*sends) != 0 || m.name != "#build" {
-		t.Fatal("the operation stays on record in its channel; nothing is sent or switched")
+	if len(*sends) != 0 || m.name != "#build" {
+		t.Fatal("nothing is sent or switched")
 	}
 	m.say(levelInfo, "")
 	m.Update(MembersMsg{Channel: "#space", Members: []Member{{Nick: "x"}}})
@@ -607,14 +391,14 @@ func TestHiddenChannelImageGuidanceIsNotDropped(t *testing.T) {
 // 80 columns with the participants panel: the guidance note wraps in the
 // transcript and the command leads the one-row footer (QA).
 func TestOperationGuidanceIsReadableAtNarrowWidth(t *testing.T) {
-	m, _, h := imageModel(t)
+	m, _, h := stagedModel(t)
 	m.Update(MembersMsg{Channel: "#space", Members: []Member{{Nick: "human", Account: "mhuman"}}})
 	id := "A7QK3ZP2M5XWJ4R6TB8NC9DHFE" // rand.Text length, as the host's request IDs
-	pasteImg(t, m, h, "png")
+	img := pasteImg(t, m, h, "png")
 	press(m, tea.KeyEnter, 0)
-	m.Update(IncomingMsg{Message: announcement("mhuman", "#space", img0(m).name, "png")})
 	m.Update(ConnectionMsg{})
-	m.Update(ConnectionMsg{Connected: true})
+	m.Update(ConnectionMsg{Connected: true, Attachments: true})
+	deleteImg(t, m, img)
 	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, RequestID: id, State: Uncertain})
 	if m.width != 80 || panelWidth(m.width) == 0 || !m.rosterOpen {
 		t.Fatal("the check runs at 80 columns with the side panel")
@@ -634,14 +418,14 @@ func TestOperationGuidanceIsReadableAtNarrowWidth(t *testing.T) {
 		}
 	}
 	joined := strings.Join(note, " ")
-	if !strings.Contains(joined, command) || !strings.Contains(joined, "the published image's upload did not finish") {
+	if !strings.Contains(joined, command) || !strings.Contains(joined, "the removed image's staging did not finish") {
 		t.Fatalf("the transcript note wraps to show the whole command and guidance:\n%s", view(m))
 	}
 	found := false
 	for _, line := range strings.Split(view(m), "\n") {
 		_, text, _ := strings.Cut(line, "│")
 		found = found || strings.Contains(line, id)
-		if strings.Contains(text, "upload") && !strings.HasSuffix(text, " ") {
+		if strings.Contains(text, "staging") && !strings.HasSuffix(text, " ") {
 			t.Fatalf("a wrapped note keeps a column at the transcript's right edge: %q", line)
 		}
 	}

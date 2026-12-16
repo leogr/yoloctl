@@ -67,7 +67,7 @@ func (m *Model) sendStaged() tea.Cmd {
 	e := &m.editor
 	out := Outgoing{ID: rand.Text(), Channel: m.name, Text: d.text, ReplyTo: m.replyTo, Attach: d.attach}
 	m.inflight, m.inflightChannel, m.sentText, m.sentRevision = out.ID, m.name, out.Text, e.revision
-	m.sentDraft, m.sentEnd, m.sentReplyRevision = e.text, len(e.text), m.replyRevision
+	m.sentDraft, m.sentReplyRevision = e.text, m.replyRevision
 	m.sentAccount, m.sentRoom, m.sentFromDraft = m.opts.Account, m.opts.RoomID, true
 	m.sentImages = d.images
 	m.clearReference() // a jump still being fetched must not take it away again
@@ -91,22 +91,22 @@ func (m *Model) stageImage(img *draftImage) tea.Cmd {
 		m.say(levelWarn, "Sending images is unavailable here; the image stays in the draft")
 		return nil
 	}
-	img.state, img.awaiting, img.staging = "uploading", true, true
+	img.state, img.awaiting = "uploading", true
 	m.imageUpload = &imageUpload{channel: m.name, img: img, revision: m.editor.revision, replyTo: m.replyTo, replyRevision: m.replyRevision}
 	m.say(levelWait, "Preparing "+m.imageName(img)+"…")
-	return m.opts.UploadImage(ImageUpload{Channel: m.name, Token: img.token, Data: img.data, Stage: true})
+	return m.opts.UploadImage(ImageUpload{Channel: m.name, Token: img.token, Data: img.data})
 }
 
 // imageStaged applies a staging outcome. A confirmed stage binds its ID to
 // the image only when it is a stage of exactly these bytes, then continues
-// if the draft and reply did not change. The host spent the token, so a
-// refused or mismatched image must be pasted again; an uncertain one blocks
-// the channel like an uncertain upload. Nothing is retried.
+// if the draft and reply did not change. The host spent the token, so any
+// other outcome leaves the image to be deleted and pasted again; a typed
+// result says why. Nothing is retried.
 func (m *Model) imageStaged(msg ImageUploadedMsg, img *draftImage, unchanged bool) tea.Cmd {
 	label := m.imageName(img)
-	switch msg.State {
-	case Confirmed:
-		if !msg.Staged || msg.MsgID != "" || len(msg.ArtifactID) != 36 || msg.Bytes != int64(len(img.data)) || !strings.EqualFold(msg.SHA256, img.sha256) {
+	switch {
+	case msg.State == Confirmed:
+		if !msg.Staged || len(msg.ArtifactID) != 36 || msg.Bytes != int64(len(img.data)) || !strings.EqualFold(msg.SHA256, img.sha256) {
 			m.expire(img, "The host's answer for "+label+" did not match the image; nothing was sent")
 			return nil
 		}
@@ -115,7 +115,9 @@ func (m *Model) imageStaged(msg ImageUploadedMsg, img *draftImage, unchanged boo
 			return m.sendDraft()
 		}
 		m.say(levelOK, label+" is ready; Enter sends the draft")
-	case Rejected:
+	case msg.Failure != nil:
+		m.stagingFailed(img, *msg.Failure, requestRef(msg.RequestID))
+	case msg.State == Rejected:
 		reason := "refused"
 		if msg.Err != nil {
 			reason = oneLine(msg.Err.Error())
@@ -127,10 +129,92 @@ func (m *Model) imageStaged(msg ImageUploadedMsg, img *draftImage, unchanged boo
 			// Bound retained error metadata independently of display geometry.
 			img.problem = ansi.TruncateWc(oneLine(msg.Err.Error()), 240, "…")
 		}
-		img.state = "uncertain"
-		m.sayEverywhere(levelWarn, m.imageUncertainText(img))
+		m.uncertainImage(img)
 	}
 	return nil
+}
+
+// stagingFailed words a typed staging result. The view writes every line
+// itself; no client text reaches it. After a refused lookup, no answer or an
+// unconfirmed stage the old stage is detached from the draft.
+func (m *Model) stagingFailed(img *draftImage, f ImageFailure, requestID string) {
+	label := m.imageName(img)
+	refusal := fmt.Sprintf("HTTP %d, %s", f.Status, oneLine(f.Code))
+	switch f.Kind {
+	case "needs_upgrade", "resolve_refused", "no_answer":
+		// Detached: a late reply for this token attaches nothing.
+		img.state, img.staged = "expired", ""
+		if keepsRemedy(f) {
+			img.cause = &f
+		}
+		m.say(levelError, m.failureRemedy(img, f))
+	case "not_sent":
+		cause := "not sent"
+		if f.Status != 0 {
+			cause = fmt.Sprintf("HTTP %d", f.Status)
+		}
+		m.expire(img, label+" was not prepared ("+cause+"); nothing was sent")
+	case "refused":
+		m.expire(img, label+" was not prepared ("+refusal+"); nothing was sent")
+	case "not_stored":
+		m.expire(img, label+" was not prepared (not stored); nothing was sent")
+	case "consumed":
+		text := label + " is already published in message " + oneLine(f.MsgID) + "."
+		img.state = "sent"
+		m.dropImage(img)
+		m.editor.commit()
+		m.say(levelWarn, text)
+	default: // invalid_receipt, unconfirmed
+		img.requestID = requestID
+		m.uncertainImage(img)
+	}
+}
+
+// keepsRemedy reports a failure whose remedy is not a fresh paste: an
+// upgrade, regained access or a restarted server. The detached image keeps
+// it, so Enter repeats it rather than the ordinary paste-again advice.
+func keepsRemedy(f ImageFailure) bool {
+	switch f.Kind {
+	case "needs_upgrade", "no_answer":
+		return true
+	case "resolve_refused":
+		return f.Status == 404 && f.Code == "not-found"
+	}
+	return false
+}
+
+// failureRemedy is the notice for a detached image, with its current label.
+func (m *Model) failureRemedy(img *draftImage, f ImageFailure) string {
+	label := m.imageName(img)
+	switch f.Kind {
+	case "needs_upgrade":
+		return m.uploadIDsRefusal()
+	case "resolve_refused":
+		if f.Status == 404 && f.Code == "not-found" {
+			return label + " could not be confirmed: the lookup was refused (HTTP 404, not-found). Delete " + label + " from the draft. Paste it again only if you regain access to the original channel."
+		}
+		return label + " could not be confirmed: the lookup was refused (" + fmt.Sprintf("HTTP %d, %s", f.Status, oneLine(f.Code)) + "). Delete " + label + " and paste it again."
+	}
+	text := "The chat server isn't responding. No file was sent."
+	if f.Phase == "resolve" {
+		text = "The chat server isn't responding. Upload ID " + oneLine(f.UploadID) + " was not confirmed."
+	}
+	return text + " " + m.serverAction(f) + " Then delete " + label + " and paste it again."
+}
+
+// uploadIDsRefusal is the refusal of a running client and server pair
+// without upload IDs, shown alone: AIRC's sentence and the one command.
+func (m *Model) uploadIDsRefusal() string {
+	return "Upload IDs require matching airc and aircd versions. Upgrade the space to enable them. Run yoloctl space upgrade " + m.opts.Space + " on the host."
+}
+
+// serverAction is the one command for a chat server that did not answer,
+// picked from the room's backend.
+func (m *Model) serverAction(f ImageFailure) string {
+	if f.Backend == "box" && f.Server != "" {
+		return "Run yoloctl box restart " + f.Server + " --space " + m.opts.Space + " --no-attach, then yoloctl chat ensure --space " + m.opts.Space + "."
+	}
+	return "Run yoloctl chat ensure --restart --space " + m.opts.Space + " on the host."
 }
 
 // expire marks an image that has to be pasted again: its host token is spent

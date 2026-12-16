@@ -19,6 +19,7 @@ import (
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/sandbox"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
+	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 	"github.com/spf13/cobra"
 )
@@ -755,6 +756,22 @@ func TestSpaceUpgradeSelectsThisBuildWithoutStartFlags(t *testing.T) {
 			}
 			return probe
 		}}
+	}
+	// The running space has no chat room, so the update goes on.
+	oldLookup, oldView := controllerSpaceLookup, callControllerView
+	t.Cleanup(func() { controllerSpaceLookup, callControllerView = oldLookup, oldView })
+	controllerSpaceLookup = func(_ context.Context, got string) (vmhost.Instance, bool, error) {
+		if got != boot.Name {
+			t.Fatalf("looked up space %s, want %s", got, boot.Name)
+		}
+		return vmhost.Instance{Status: "Running"}, true, nil
+	}
+	callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
+		if req.Method != "chat.status" {
+			t.Fatalf("unexpected request %s", req.Method)
+		}
+		_, err := io.WriteString(streams.Out, "{}")
+		return err
 	}
 	t.Setenv("YOLOCTL_SPACE", boot.Name)
 	root := newClientRootCmd()

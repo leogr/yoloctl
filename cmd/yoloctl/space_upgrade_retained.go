@@ -46,6 +46,12 @@ func sameUpgradeVMSelection(a, b *spaceconfig.Bootstrap) bool {
 // Start only the retained stopped VM. The controller used for inspection
 // belongs to that VM, and even a matching invoking build leaves it selected.
 func prepareRetainedUpgradeVM(cmd *cobra.Command, offered *spaceconfig.Bootstrap) (*spaceconfig.Bootstrap, bool, error) {
+	return prepareRetainedUpgradeVMFor(cmd, offered, "Starting space %s to check chat data before VM replacement.")
+}
+
+// prepareRetainedUpgradeVMFor is prepareRetainedUpgradeVM with the notice
+// shown when it starts a stopped space (one %s for the space).
+func prepareRetainedUpgradeVMFor(cmd *cobra.Command, offered *spaceconfig.Bootstrap, starting string) (*spaceconfig.Bootstrap, bool, error) {
 	release, err := lockHostLifecycle(cmd, offered.Name)
 	if err != nil {
 		return nil, false, err
@@ -80,7 +86,7 @@ func prepareRetainedUpgradeVM(cmd *cobra.Command, offered *spaceconfig.Bootstrap
 			return nil, false, asUserError(errors.New(inst.StatusDetail))
 		}
 	case "Stopped":
-		cliNotice(logging.Host, "Starting space %s to check chat data before VM replacement.", boot.Name)
+		cliNotice(logging.Host, starting, boot.Name)
 		vm := newDeploymentVM()
 		if err := vm.RequireAccountDisk(ctx, boot.Name, boot.DiskID); err != nil {
 			return nil, false, err

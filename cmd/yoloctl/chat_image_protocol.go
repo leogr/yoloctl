@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -33,21 +34,189 @@ type chatImageRequest struct {
 	PublicationToken string `json:"publication_token"`
 	Bytes            int64  `json:"bytes"`
 	SHA256           string `json:"sha256"`
-	// Stage stores the image unannounced for one later message to publish
-	// (AIRC message-attachments); nothing appears in the channel yet.
-	Stage bool `json:"stage,omitempty"`
 }
 
 // chatImageResult is live-only. Controller receipts retain status, never this
-// stdout payload. A lost reply must be recovered from authenticated history.
+// stdout payload. A confirmed stage has ID, digest, size and Staged. A typed
+// failure has Kind instead: AIRC's own report of this upload, or
+// chatImageNeedsUpgrade, yoloctl's refusal before any effect. Neither
+// carries client text; the view words each one itself.
 type chatImageResult struct {
 	RequestID        string `json:"request_id"`
 	PublicationToken string `json:"publication_token"`
-	ID               string `json:"id"`
-	SHA256           string `json:"sha256"`
-	Bytes            int64  `json:"bytes"`
-	MsgID            string `json:"msgid,omitempty"`
+	ID               string `json:"id,omitempty"`
+	SHA256           string `json:"sha256,omitempty"`
+	Bytes            int64  `json:"bytes,omitempty"`
 	Staged           bool   `json:"staged,omitempty"`
+	chatImageFailure
+	// Backend and Server pick the action after no_answer: the room's
+	// backend, and the server box on the legacy box backend.
+	Backend string `json:"backend,omitempty"`
+	Server  string `json:"server,omitempty"`
+}
+
+// chatImageFailure is AIRC's typed upload failure (`--report-failure`).
+// UploadID is never the controller request ID or the publication token.
+type chatImageFailure struct {
+	Kind     string `json:"kind,omitempty"`
+	Phase    string `json:"phase,omitempty"`
+	UploadID string `json:"upload_id,omitempty"`
+	Status   int    `json:"status,omitempty"`
+	Code     string `json:"code,omitempty"`
+	MsgID    string `json:"msgid,omitempty"`
+}
+
+// chatImageNeedsUpgrade is yoloctl's refusal at upload admission: the
+// running client and server pair lacks upload IDs. Nothing was sent.
+const chatImageNeedsUpgrade = "needs_upgrade"
+
+const (
+	chatImageBackendService = "service"
+	chatImageBackendBox     = "box"
+)
+
+// chatImageReportLimit bounds AIRC's failure report, LF included.
+const chatImageReportLimit = 1024
+
+// chatImageFailurePhases lists the phases AIRC reports for each kind.
+var chatImageFailurePhases = map[string][]string{
+	"not_sent":        {"input", "begin"},
+	"refused":         {"begin", "put"},
+	"not_stored":      {"resolve"},
+	"consumed":        {"resolve"},
+	"resolve_refused": {"resolve"},
+	"no_answer":       {"begin", "resolve"},
+	"invalid_receipt": {"put", "resolve"},
+	"unconfirmed":     {"put", "resolve"},
+}
+
+// decodeChatImageFailure accepts AIRC's report only as one complete JSON
+// object and LF of at most 1,024 bytes with exactly its six keys, whose kind,
+// phase, upload ID, status and code agree. Anything else is unverified.
+func decodeChatImageFailure(raw []byte) (chatImageFailure, error) {
+	var f chatImageFailure
+	invalid := errors.New("unverified upload failure report")
+	if len(raw) == 0 || len(raw) > chatImageReportLimit || raw[len(raw)-1] != '\n' || bytes.Count(raw, []byte("\n")) != 1 {
+		return f, invalid
+	}
+	var wire struct {
+		Kind     *string `json:"kind"`
+		Phase    *string `json:"phase"`
+		UploadID *string `json:"upload_id"`
+		Status   *int    `json:"status"`
+		Code     *string `json:"code"`
+		MsgID    *string `json:"msgid"`
+	}
+	var keys map[string]json.RawMessage
+	if json.Unmarshal(raw, &keys) != nil || len(keys) != 6 || decodeBoundedJSON(bytes.NewReader(raw), &wire, chatImageReportLimit) != nil {
+		return f, invalid
+	}
+	for _, key := range []string{"kind", "phase", "upload_id", "status", "code", "msgid"} {
+		if _, ok := keys[key]; !ok {
+			return f, invalid
+		}
+	}
+	if wire.Kind == nil || wire.Phase == nil || !slices.Contains(chatImageFailurePhases[*wire.Kind], *wire.Phase) {
+		return f, invalid
+	}
+	f.Kind, f.Phase = *wire.Kind, *wire.Phase
+	if wire.UploadID != nil {
+		f.UploadID = *wire.UploadID
+	}
+	if wire.Status != nil {
+		if *wire.Status < 100 || *wire.Status > 599 {
+			return f, invalid
+		}
+		f.Status = *wire.Status
+	}
+	if wire.Code != nil {
+		f.Code = *wire.Code
+	}
+	if wire.MsgID != nil {
+		f.MsgID = *wire.MsgID
+	}
+	if err := f.validate(); err != nil {
+		return chatImageFailure{}, invalid
+	}
+	return f, nil
+}
+
+// validate checks the fields together, as both the controller and the host
+// read them. The upload ID exists once the server reserved the upload, so
+// from PUT on; before it nothing names one.
+func (f chatImageFailure) validate() error {
+	invalid := errors.New("inconsistent upload failure")
+	if !slices.Contains(chatImageFailurePhases[f.Kind], f.Phase) {
+		return invalid
+	}
+	switch f.Phase {
+	case "input", "begin":
+		if f.UploadID != "" {
+			return invalid
+		}
+	default:
+		if !validUploadID(f.UploadID) {
+			return invalid
+		}
+	}
+	if f.Code != "" && !validRefusalCode(f.Code) {
+		return invalid
+	}
+	if f.Code == "channel-replaced" && (f.Kind != "resolve_refused" || f.Status != 404) {
+		return invalid
+	}
+	if (f.MsgID != "") != (f.Kind == "consumed") || f.MsgID != "" && !chatstream.ValidArtifactID(f.MsgID) {
+		return invalid
+	}
+	switch f.Kind {
+	case "refused", "resolve_refused":
+		if f.Status < 400 || f.Code == "" {
+			return invalid
+		}
+	case "not_stored":
+		if f.Status != 200 || f.Code != "not-stored" {
+			return invalid
+		}
+	case "consumed":
+		if f.Status != 200 || f.Code != "" {
+			return invalid
+		}
+	case "no_answer":
+		if f.Status != 0 || f.Code != "" {
+			return invalid
+		}
+	case "not_sent":
+		// AIRC never codes it: a coded refusal is kind refused. Only an
+		// invalid reservation reply at begin carries its HTTP status.
+		if f.Code != "" || f.Phase != "begin" && f.Status != 0 {
+			return invalid
+		}
+	}
+	return nil
+}
+
+// validUploadID is AIRC's printable upload ID: two canonical lowercase UUIDs
+// joined by one dot.
+func validUploadID(id string) bool {
+	client, server, ok := strings.Cut(id, ".")
+	return ok && canonicalUUID(client) && canonicalUUID(server)
+}
+
+func canonicalUUID(s string) bool {
+	return chatstream.ValidArtifactID(s) && s == strings.ToLower(s)
+}
+
+// validRefusalCode is a fixed AIRC refusal code, never response text.
+func validRefusalCode(code string) bool {
+	if code == "" || len(code) > 64 {
+		return false
+	}
+	for _, c := range code {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 func (r chatImageRequest) validate() error {
@@ -144,25 +313,6 @@ func chatImageFrame(p []byte) io.Reader {
 	return io.MultiReader(bytes.NewReader(prefix[:]), bytes.NewReader(p))
 }
 
-// decodeChatImageUploadReply deliberately discards the fixed-origin URL after
-// checking it. Nothing returned to the view can select an arbitrary fetch URL.
-func decodeChatImageUploadReply(raw []byte, req chatImageRequest, requestID string) (chatImageResult, error) {
-	var wire struct {
-		ID     string `json:"id"`
-		URL    string `json:"url"`
-		SHA256 string `json:"sha256"`
-		Bytes  int64  `json:"bytes"`
-		MsgID  string `json:"msgid"`
-	}
-	if err := decodeBoundedJSON(bytes.NewReader(raw), &wire, chatImageReplyLimit); err != nil {
-		return chatImageResult{}, errors.New("invalid artifact upload reply")
-	}
-	if !chatstream.ValidArtifactID(wire.ID) || !chatstream.ValidArtifactID(wire.MsgID) || wire.URL != "http://airc.local/v1/artifacts/"+wire.ID || wire.SHA256 != req.SHA256 || wire.Bytes != req.Bytes {
-		return chatImageResult{}, errors.New("artifact upload reply does not match this publication")
-	}
-	return chatImageResult{RequestID: requestID, PublicationToken: req.PublicationToken, ID: wire.ID, SHA256: wire.SHA256, Bytes: wire.Bytes, MsgID: wire.MsgID}, nil
-}
-
 // decodeChatImageStageReply accepts only a staged reply: no announcement
 // message and no URL, with the requested size and digest.
 func decodeChatImageStageReply(raw []byte, req chatImageRequest, requestID string) (chatImageResult, error) {
@@ -181,17 +331,51 @@ func decodeChatImageStageReply(raw []byte, req chatImageRequest, requestID strin
 	return chatImageResult{RequestID: requestID, PublicationToken: req.PublicationToken, ID: wire.ID, SHA256: wire.SHA256, Bytes: wire.Bytes, Staged: true}, nil
 }
 
+// decodeChatImageResult checks the controller's reply on the host: a
+// confirmed stage of exactly these bytes, or one typed failure.
 func decodeChatImageResult(raw []byte, req chatImageRequest, requestID string) (chatImageResult, error) {
 	var result chatImageResult
 	if err := decodeBoundedJSON(bytes.NewReader(raw), &result, chatImageReplyLimit); err != nil {
-		return result, errors.New("invalid image publication result")
+		return result, errors.New("invalid image staging result")
 	}
-	announced := chatstream.ValidArtifactID(result.MsgID) && !result.Staged
-	staged := result.MsgID == "" && result.Staged
-	if result.RequestID != requestID || result.PublicationToken != req.PublicationToken || result.SHA256 != req.SHA256 || result.Bytes != req.Bytes || !chatstream.ValidArtifactID(result.ID) || (req.Stage && !staged) || (!req.Stage && !announced) {
-		return chatImageResult{}, fmt.Errorf("image publication result does not match request %s", requestID)
+	mismatch := fmt.Errorf("image staging result does not match request %s", requestID)
+	if result.RequestID != requestID || result.PublicationToken != req.PublicationToken {
+		return chatImageResult{}, mismatch
+	}
+	if result.Kind == "" {
+		if result.SHA256 != req.SHA256 || result.Bytes != req.Bytes || !chatstream.ValidArtifactID(result.ID) || !result.Staged || result.chatImageFailure != (chatImageFailure{}) || result.Backend != "" || result.Server != "" {
+			return chatImageResult{}, mismatch
+		}
+		return result, nil
+	}
+	if result.ID != "" || result.SHA256 != "" || result.Bytes != 0 || result.Staged {
+		return chatImageResult{}, mismatch
+	}
+	if result.Kind == chatImageNeedsUpgrade {
+		if result.chatImageFailure != (chatImageFailure{Kind: chatImageNeedsUpgrade}) || result.Backend != "" || result.Server != "" {
+			return chatImageResult{}, mismatch
+		}
+		return result, nil
+	}
+	if result.validate() != nil || !validChatImageAction(result) {
+		return chatImageResult{}, mismatch
 	}
 	return result, nil
+}
+
+// validChatImageAction: only no_answer names the backend, and the box
+// backend its server box.
+func validChatImageAction(r chatImageResult) bool {
+	if r.Kind != "no_answer" {
+		return r.Backend == "" && r.Server == ""
+	}
+	switch r.Backend {
+	case chatImageBackendService:
+		return r.Server == ""
+	case chatImageBackendBox:
+		return layout.ValidateName("agentbox", r.Server) == nil
+	}
+	return false
 }
 
 func chatImagePayload(req chatImageRequest) []byte {

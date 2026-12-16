@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"path"
+	"strconv"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/layout"
@@ -29,7 +30,24 @@ const (
 	ChatExportCapability          = "yoloctl-chat-client/export-download"
 	ChatArtifact8CapabilityAction = "chat-artifact-8mib-capability"
 	ChatArtifact8Capability       = "yoloctl-chat-client/artifact-8mib"
+
+	// ChatClientFailureExit is the guest's exit status when the confined
+	// AIRC client itself exited with status 1, its handled upload failure.
+	// Every other outcome keeps the guest's own statuses, so a failure
+	// report on stdout is read only when the client wrote it.
+	ChatClientFailureExit = 101
 )
+
+// ChatClientExit is a confined client's own nonzero exit status, carried
+// through the guest. The controller reads a failure report only with it.
+type ChatClientExit struct{ Status int }
+
+// ExitStatus is the status, as an SSH exit error reports it.
+func (e ChatClientExit) ExitStatus() int { return e.Status }
+
+func (e ChatClientExit) Error() string {
+	return "confined chat client exited with status " + strconv.Itoa(e.Status)
+}
 
 // ChatUploadLimit interprets an omitted upload limit from a saved room or an
 // older chat header. The reader ceiling is independent of the selected cap.
@@ -87,11 +105,14 @@ func (r ChatClientRequest) Validate() error {
 		}
 		want.Nick, want.TakeOver, want.SystemMessages = r.Nick, r.TakeOver, r.SystemMessages
 	case ChatClientUpload:
+		// An upload is a stage with the input's expected size and digest,
+		// which the client checks before it sends the file.
 		if len(r.Channel) < 2 || len(r.Channel) > 64 || r.Channel[0] != '#' || !safeChatArgument(r.Channel) ||
-			r.Name == "" || len(r.Name) > 128 || path.Base(r.Name) != r.Name || r.Name == "." || r.Name == ".." || !safeChatArgument(r.Name) {
+			r.Name == "" || len(r.Name) > 128 || path.Base(r.Name) != r.Name || r.Name == "." || r.Name == ".." || !safeChatArgument(r.Name) ||
+			!r.Stage || r.Bytes == nil || *r.Bytes < 1 || *r.Bytes > ChatArtifactLimit || !lowerHex(r.SHA256, 64) {
 			return errors.New("invalid chat artifact upload")
 		}
-		want.Channel, want.Name, want.Stage = r.Channel, r.Name, r.Stage
+		want.Channel, want.Name, want.Stage, want.Bytes, want.SHA256 = r.Channel, r.Name, r.Stage, r.Bytes, r.SHA256
 	case ChatClientDownload, ChatClientExportDownload:
 		if len(r.Artifact) != 36 || r.Artifact[8] != '-' || r.Artifact[13] != '-' || r.Artifact[18] != '-' || r.Artifact[23] != '-' ||
 			!lowerHex(strings.ReplaceAll(r.Artifact, "-", ""), 32) || r.Bytes == nil || *r.Bytes < 0 || *r.Bytes > ChatArtifactLimit || (*r.Bytes == 0 && r.Operation != ChatClientExportDownload) || !lowerHex(r.SHA256, 64) {

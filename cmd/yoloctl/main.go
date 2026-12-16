@@ -78,6 +78,10 @@ func main() {
 		ctx, cancel := commandSignalContext()
 		err := runLimaChatInfrastructure(ctx, os.Args[2:])
 		cancel()
+		// The client already wrote its own diagnostic and report.
+		if exit := (vmwire.ChatClientExit{}); errors.As(err, &exit) && exit.Status == 1 {
+			os.Exit(vmwire.ChatClientFailureExit)
+		}
 		os.Exit(controllerInternalStatus(os.Stderr, err))
 	}
 	terminal.UseCompilationCache(hostTerminalCacheDir)

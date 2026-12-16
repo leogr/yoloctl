@@ -103,7 +103,7 @@ func observeManagedChatAttempt(ctx, runtime context.Context, space string, store
 			return managedchat.Status{}, err
 		}
 		result.Pending = []string{err.Error()}
-		return result, nil
+		return withUploadIDs(result), nil
 	}
 	if room.Prepared && room.RuntimeEnabled {
 		// Missing/substituted private state is an error, not a runtime absence
@@ -161,5 +161,15 @@ func observeManagedChatAttempt(ctx, runtime context.Context, space string, store
 			}
 		}
 	}
-	return finishChatRuntimeObservation(runtime, result), nil
+	return withUploadIDs(finishChatRuntimeObservation(runtime, result)), nil
+}
+
+// withUploadIDs marks a room whose server was not observed. This build always
+// sends the field with a room, so an absent field identifies an older
+// controller, whose build predates upload IDs.
+func withUploadIDs(status managedchat.Status) managedchat.Status {
+	if status.Room != nil && status.UploadIDs == "" {
+		status.UploadIDs = managedchat.UploadIDsUnknown
+	}
+	return status
 }

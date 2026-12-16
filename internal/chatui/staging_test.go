@@ -11,9 +11,10 @@ import (
 )
 
 const (
-	stagedA = "0f8fad5b-d9cb-469f-a165-70867728950e"
-	stagedB = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
-	stagedC = "16fd2706-8baf-433b-82eb-8c7fada847da"
+	uploadID = "6ba7b810-9dad-11d1-80b4-00c04fd430c8.7c9e6679-7425-40de-944b-e07fc1f90ae7"
+	stagedA  = "0f8fad5b-d9cb-469f-a165-70867728950e"
+	stagedB  = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+	stagedC  = "16fd2706-8baf-433b-82eb-8c7fada847da"
 )
 
 // stagedModel is an image model whose connection sends text and images as
@@ -40,11 +41,11 @@ func TestStagedDraftSendsTextAndImagesAsOneMessage(t *testing.T) {
 	pasteImg(t, m, h, "png2")
 	paste(m, "\n  done  ")
 	press(m, tea.KeyEnter, 0)
-	if len(h.uploads) != 1 || !h.uploads[0].Stage || string(h.uploads[0].Data) != "png1" || len(*sends) != 0 {
+	if len(h.uploads) != 1 || string(h.uploads[0].Data) != "png1" || len(*sends) != 0 {
 		t.Fatalf("Enter stages the first image and sends nothing yet: %+v %v", h.uploads, *sends)
 	}
 	stagedOK(m, h, stagedA)
-	if len(h.uploads) != 2 || !h.uploads[1].Stage || string(h.uploads[1].Data) != "png2" || len(*sends) != 0 {
+	if len(h.uploads) != 2 || string(h.uploads[1].Data) != "png2" || len(*sends) != 0 {
 		t.Fatalf("the next image is staged in draft order: %+v", h.uploads)
 	}
 	stagedOK(m, h, stagedB)
@@ -118,9 +119,18 @@ func TestRefusedOrMismatchedStagingAsksForAFreshPaste(t *testing.T) {
 		{"mismatched", func(m *Model, h *imageHost) {
 			m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, State: Confirmed, Staged: true, ArtifactID: stagedA, SHA256: strings.Repeat("a", 64), Bytes: 3})
 		}},
-		{"announced", func(m *Model, h *imageHost) {
+		{"not staged", func(m *Model, h *imageHost) {
 			sum := sha256.Sum256([]byte("png"))
-			m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, State: Confirmed, ArtifactID: stagedA, MsgID: stagedB, SHA256: hex.EncodeToString(sum[:]), Bytes: 3})
+			m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, State: Confirmed, ArtifactID: stagedA, SHA256: hex.EncodeToString(sum[:]), Bytes: 3})
+		}},
+		{"not sent", func(m *Model, h *imageHost) {
+			m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, State: Rejected, Failure: &ImageFailure{Kind: "not_sent", Phase: "input"}})
+		}},
+		{"refused", func(m *Model, h *imageHost) {
+			m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, State: Rejected, Failure: &ImageFailure{Kind: "refused", Phase: "begin", Status: 413, Code: "too-large"}})
+		}},
+		{"not stored", func(m *Model, h *imageHost) {
+			m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, State: Rejected, Failure: &ImageFailure{Kind: "not_stored", Phase: "resolve", UploadID: uploadID, Status: 200, Code: "not-stored"}})
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -142,7 +152,7 @@ func TestRefusedOrMismatchedStagingAsksForAFreshPaste(t *testing.T) {
 			deleteImg(t, m, img)
 			pasteImg(t, m, h, "png")
 			press(m, tea.KeyEnter, 0)
-			if len(h.uploads) != 2 || !h.uploads[1].Stage {
+			if len(h.uploads) != 2 {
 				t.Fatal("a fresh paste is staged with its own token")
 			}
 		})
@@ -154,7 +164,7 @@ func TestUncertainStagingBlocksWithStagingGuidance(t *testing.T) {
 	pasteImg(t, m, h, "png")
 	press(m, tea.KeyEnter, 0)
 	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, RequestID: "REQ1", State: Uncertain})
-	if !strings.Contains(m.notice, "REQ1") || !strings.Contains(m.notice, "staging was interrupted") || !strings.Contains(m.notice, "never announces") {
+	if !strings.Contains(m.notice, "REQ1") || !strings.Contains(m.notice, "staging was interrupted") || !strings.Contains(m.notice, "staging itself makes no announcement; delete [Image #1] and paste it again") {
 		t.Fatalf("staging uncertainty names its operation, not an announcement: %q", m.notice)
 	}
 	press(m, tea.KeyEnter, 0)
@@ -373,13 +383,92 @@ func TestPublishedAttachmentsRenderInlineAndOnlyAtTheirSpans(t *testing.T) {
 	}
 }
 
-func TestWithoutTheFeatureImagesStillSendAsParts(t *testing.T) {
-	m, sends, h := imageModel(t)
-	paste(m, "caption ")
+// Each typed staging result gets the view's own words. None sends anything;
+// each leaves the image to be deleted and pasted again, except an image
+// already published, which leaves the draft.
+func TestTypedStagingResultsAreWorded(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		failure ImageFailure
+		want    string
+		state   string
+	}{
+		{"needs upgrade", ImageFailure{Kind: "needs_upgrade"},
+			"Upload IDs require matching airc and aircd versions. Upgrade the space to enable them. Run yoloctl space upgrade trial on the host.", "expired"},
+		{"not sent", ImageFailure{Kind: "not_sent", Phase: "begin", Status: 500},
+			"[Image #1] was not prepared (HTTP 500); nothing was sent. Paste the image again with Ctrl+V and delete [Image #1]; the rest of the draft is kept", "expired"},
+		{"refused", ImageFailure{Kind: "refused", Phase: "put", UploadID: uploadID, Status: 403, Code: "forbidden"},
+			"[Image #1] was not prepared (HTTP 403, forbidden); nothing was sent. Paste the image again with Ctrl+V and delete [Image #1]; the rest of the draft is kept", "expired"},
+		{"not stored", ImageFailure{Kind: "not_stored", Phase: "resolve", UploadID: uploadID, Status: 200, Code: "not-stored"},
+			"[Image #1] was not prepared (not stored); nothing was sent. Paste the image again with Ctrl+V and delete [Image #1]; the rest of the draft is kept", "expired"},
+		{"consumed", ImageFailure{Kind: "consumed", Phase: "resolve", UploadID: uploadID, Status: 200, MsgID: stagedC},
+			"[Image #1] is already published in message " + stagedC + ".", "sent"},
+		{"lookup refused", ImageFailure{Kind: "resolve_refused", Phase: "resolve", UploadID: uploadID, Status: 403, Code: "forbidden"},
+			"[Image #1] could not be confirmed: the lookup was refused (HTTP 403, forbidden). Delete [Image #1] and paste it again.", "expired"},
+		{"channel replaced", ImageFailure{Kind: "resolve_refused", Phase: "resolve", UploadID: uploadID, Status: 404, Code: "channel-replaced"},
+			"[Image #1] could not be confirmed: the lookup was refused (HTTP 404, channel-replaced). Delete [Image #1] and paste it again.", "expired"},
+		{"access lost", ImageFailure{Kind: "resolve_refused", Phase: "resolve", UploadID: uploadID, Status: 404, Code: "not-found"},
+			"[Image #1] could not be confirmed: the lookup was refused (HTTP 404, not-found). Delete [Image #1] from the draft. Paste it again only if you regain access to the original channel.", "expired"},
+		{"no answer at begin", ImageFailure{Kind: "no_answer", Phase: "begin", Backend: "service"},
+			"The chat server isn't responding. No file was sent. Run yoloctl chat ensure --restart --space trial on the host. Then delete [Image #1] and paste it again.", "expired"},
+		{"no answer at resolve", ImageFailure{Kind: "no_answer", Phase: "resolve", UploadID: uploadID, Backend: "box", Server: "chat-server"},
+			"The chat server isn't responding. Upload ID " + uploadID + " was not confirmed. Run yoloctl box restart chat-server --space trial --no-attach, then yoloctl chat ensure --space trial. Then delete [Image #1] and paste it again.", "expired"},
+		{"unconfirmed", ImageFailure{Kind: "unconfirmed", Phase: "put", UploadID: uploadID},
+			"Inspect yoloctl space operation trial REQ2: the image staging was interrupted; staging itself makes no announcement; delete [Image #1] and paste it again", "uncertain"},
+		{"invalid receipt", ImageFailure{Kind: "invalid_receipt", Phase: "resolve", UploadID: uploadID, Status: 200},
+			"Inspect yoloctl space operation trial REQ2: the image staging was interrupted; staging itself makes no announcement; delete [Image #1] and paste it again", "uncertain"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, sends, h := stagedModel(t)
+			paste(m, "keep ")
+			img := pasteImg(t, m, h, "png")
+			press(m, tea.KeyEnter, 0)
+			failure := tc.failure
+			m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, RequestID: "REQ2", State: Rejected, Failure: &failure})
+			if m.notice != tc.want || img.state != tc.state || img.staged != "" || len(*sends) != 0 {
+				t.Fatalf("got %q (state %q, %v)", m.notice, img.state, *sends)
+			}
+			if tc.state == "sent" {
+				if img0(m) != nil || m.Draft() != "keep " {
+					t.Fatalf("a published image leaves the draft: %q", m.Draft())
+				}
+				return
+			}
+			if img0(m) != img || m.Draft() != "keep [Image #1]" {
+				t.Fatalf("the image and the draft stay: %q", m.Draft())
+			}
+			// A later reply for the same token, even a confirmation, attaches
+			// nothing and sends nothing.
+			stagedOK(m, h, stagedA)
+			press(m, tea.KeyEnter, 0)
+			if img.staged != "" || len(*sends) != 0 || len(h.uploads) != 1 || m.Draft() != "keep [Image #1]" {
+				t.Fatalf("a detached stage stays detached: %+v %v", img, *sends)
+			}
+			// The second Enter and the hover keep the first notice's remedy:
+			// a fresh paste cannot upgrade, regain access or restart a server.
+			again, hint := tc.want, true
+			keeps := tc.failure.Kind == "needs_upgrade" || tc.failure.Kind == "no_answer" || tc.failure.Code == "not-found"
+			if tc.state == "expired" && !keeps {
+				again = "[Image #1] has to be pasted again: press Ctrl+V for a fresh copy and delete the old placeholder"
+			} else if tc.state == "expired" {
+				hint = false
+			}
+			if tc.state == "expired" && (m.notice != again || strings.Contains(imageDetails(img), "paste it again") != hint) {
+				t.Fatalf("second Enter %q, hover %q", m.notice, imageDetails(img))
+			}
+		})
+	}
+}
+
+// The needs_upgrade notice shows the refusal alone, even with a request ID:
+// no inspect line and no paste advice.
+func TestNeedsUpgradeNoticeIsAlone(t *testing.T) {
+	m, _, h := stagedModel(t)
 	pasteImg(t, m, h, "png")
 	press(m, tea.KeyEnter, 0)
-	if len(*sends) != 1 || (*sends)[0].Text != "caption" || (*sends)[0].Attach != nil || len(h.uploads) != 0 {
-		t.Fatalf("legacy servers keep ordered parts: %v %+v", *sends, h.uploads)
+	m.Update(ImageUploadedMsg{Channel: "#space", Token: h.uploads[0].Token, RequestID: "REQ8", State: Rejected, Failure: &ImageFailure{Kind: "needs_upgrade"}})
+	if strings.Contains(m.notice, "REQ8") || strings.Contains(m.notice, "Inspect") || strings.Contains(m.notice, "Ctrl+V") || strings.Count(m.notice, ". ") != 2 {
+		t.Fatalf("the refusal stands alone: %q", m.notice)
 	}
 }
 

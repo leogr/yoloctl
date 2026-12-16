@@ -163,16 +163,19 @@ func chatClientArgv(req vmwire.ChatClientRequest, account string) ([]string, err
 		}
 		return chatStreamArgv(privateConfig, req.SystemMessages), nil
 	case vmwire.ChatClientUpload:
-		argv := []string{"artifact", "upload", "--config", chatPublishedConfig, "--channel", req.Channel, "--name", req.Name, "--stdin"}
-		if req.Stage {
-			argv = append(argv, "--stage")
-		}
-		return argv, nil
+		return chatUploadArgv(chatPublishedConfig, req.Channel, req.Name, *req.Bytes, req.SHA256), nil
 	case vmwire.ChatClientDownload, vmwire.ChatClientExportDownload:
 		return nil, nil // the fixed reader stages and verifies its own file
 	default:
 		return nil, errors.New("unknown chat client operation")
 	}
+}
+
+// chatUploadArgv stages one image, checked against its expected size and
+// digest before AIRC sends it, and asks for a typed failure report.
+func chatUploadArgv(config, channel, name string, size int64, sha256 string) []string {
+	return []string{"artifact", "upload", "--config", config, "--channel", channel, "--name", name, "--stdin", "--stage",
+		"--expect-bytes", strconv.FormatInt(size, 10), "--expect-sha256", sha256, "--report-failure"}
 }
 
 // chatStreamArgv is the stream's fixed AIRC arguments. The client opts in to

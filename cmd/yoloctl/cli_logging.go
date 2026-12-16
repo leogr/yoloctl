@@ -161,6 +161,12 @@ func cliOperation(cmd *cobra.Command, title, success, space string, run func() e
 			result = nil
 			return
 		}
+		if message, ok := keptSpaceUpgradeDeclined(result); ok && isSpaceUpgrade(ctx) && !nested {
+			step.Skip("")
+			cliNotice(logging.Host, "%s", message)
+			result = nil
+			return
+		}
 		cliEndStep(step, result)
 		if nested {
 			return

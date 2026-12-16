@@ -621,7 +621,15 @@ func TestSpaceUpgradeDeploysSelectedControllerAfterCompatibilityBoot(t *testing.
 	if err := runRetainedUpgrade(t.Context(), boot.Name, terminal, terminal); !errors.Is(err, afterInspection) {
 		t.Fatal(err)
 	}
-	want := []string{"require disk", "set mounts", "bind disk", "set resources", "boot", "probe", "deploy", "ping", "chat.status", "replace"}
+	_ = terminal.Close()
+	screen, _ := io.ReadAll(master)
+	// The compatibility repair switches the room on yes: the warning comes first.
+	if at, question := strings.Index(string(screen), chatUploadsVMSentence(boot.Name)), strings.Index(string(screen), "Recreate VM "+boot.Name+" now?"); at < 0 || question < at {
+		t.Fatalf("no upload warning before the compatibility question: %q", screen)
+	}
+	// Lima proves nothing here, so the space's own controller reads the room
+	// first (Decision A); the compatibility probe follows in the start.
+	want := []string{"require disk", "set mounts", "bind disk", "set resources", "boot", "deploy", "ping", "chat.status", "probe", "chat.status", "replace"}
 	if !slices.Equal(events, want) {
 		t.Fatalf("startup and repair events: %v", events)
 	}

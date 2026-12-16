@@ -119,7 +119,6 @@ func (m *Model) applyLatestHistory(batch LatestHistoryMsg) {
 	m.release(old)
 	for _, row := range replay {
 		m.observeAnswer(row)
-		m.published(row)
 		m.pinHistory(row)
 	}
 	m.boundLive()

@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/hostintegration"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 	"github.com/leogr/yoloctl/internal/vmwire"
@@ -45,19 +44,21 @@ type draftImage struct {
 	// awaiting is set while the host's outcome for the attempt is unknown,
 	// including after a disconnect left it uncertain.
 	awaiting bool
-	// staging marks an attempt to stage the image unannounced for one
-	// message (see staging.go); staged is the server's ID once confirmed.
-	// State "expired" means it must be pasted again. frozen marks an image
-	// of a send whose outcome was uncertain: its ID is never cleared.
-	staging, frozen bool
-	staged          string
+	// staged is the server's ID once its stage is confirmed (see
+	// staging.go). State "expired" means it must be pasted again: its token
+	// is spent and its stage, if any, detached. frozen marks an image of a
+	// send whose outcome was uncertain: its ID is never cleared.
+	frozen bool
+	staged string
+	// cause is the failure of an expired image whose remedy is not a fresh
+	// paste (keepsRemedy); Enter repeats that remedy.
+	cause *ImageFailure
 }
 
-// lateImage remembers an image that left its draft, published or removed,
-// while its host outcome was still due.
+// lateImage remembers an image that left its draft while its host outcome
+// was still due.
 type lateImage struct {
-	token, channel    string
-	published, staged bool
+	token, channel string
 }
 
 // imageRead is the one outstanding clipboard read. Its placeholder already
@@ -112,9 +113,11 @@ func imageDetails(img *draftImage) string {
 	case "uploading":
 		what += " · sending…"
 	case "uncertain":
-		what += " · upload uncertain"
+		what += " · staging uncertain"
 	case "expired":
-		what += " · paste it again"
+		if img.cause == nil {
+			what += " · paste it again"
+		}
 	}
 	return what
 }
@@ -241,7 +244,7 @@ func (m *Model) dropImage(img *draftImage) {
 }
 
 // settleImages handles images that an edit or undo took out of the visible
-// draft: a ready one stays restorable by undo, an uncertain upload's
+// draft: a ready one stays restorable by undo, an uncertain staging's
 // attempt stays on record, and anything else is forgotten.
 func (m *Model) settleImages() {
 	e := &m.editor
@@ -256,67 +259,43 @@ func (m *Model) settleImages() {
 		}
 		img.state = "removed"
 		// Removing clears the draft, not the host's record of an attempt.
-		m.rememberLate(img, false)
-		what := "upload"
-		if img.staging {
-			what = "staging"
-		}
+		m.rememberLate(img)
 		if img.requestID != "" {
-			note := m.inspect(img.requestID, "an image whose "+what+" is uncertain was removed")
+			note := m.inspect(img.requestID, "an image whose staging is uncertain was removed")
 			m.addPresence(presenceGuide, note)
 			m.touch()
 			m.say(levelWarn, note)
 			continue
 		}
-		if img.staging {
-			m.say(levelInfo, "Removed the image whose staging was uncertain; staging never announces it")
-			continue
-		}
-		m.say(levelInfo, "Removed the image whose upload was uncertain; look for its announcement before pasting it again")
+		m.say(levelInfo, "Removed the image whose staging was uncertain; staging itself makes no announcement")
 	}
 }
 
 // rememberLate keeps a bounded record of an image whose host outcome is
 // still due when it leaves the draft, so that outcome can still be reported.
-func (m *Model) rememberLate(img *draftImage, published bool) {
+func (m *Model) rememberLate(img *draftImage) {
 	if !img.awaiting {
 		return
 	}
-	m.late = append(m.late, lateImage{token: img.token, channel: m.name, published: published, staged: img.staging})
+	m.late = append(m.late, lateImage{token: img.token, channel: m.name})
 	m.late = m.late[max(len(m.late)-maxLateImages, 0):]
 }
 
-// uploadImage publishes the image that leads the draft. The caller has
-// checked that the view is connected, joined and has nothing unresolved.
-func (m *Model) uploadImage(img *draftImage) tea.Cmd {
-	if m.opts.UploadImage == nil {
-		m.say(levelWarn, "Sending images is unavailable here; the image stays in the draft")
-		return nil
-	}
-	img.state, img.awaiting = "uploading", true
-	m.imageUpload = &imageUpload{channel: m.name, img: img, revision: m.editor.revision, replyTo: m.replyTo, replyRevision: m.replyRevision}
-	m.say(levelWait, "Sending "+m.imageName(img)+"…")
-	return m.opts.UploadImage(ImageUpload{Channel: m.name, Token: img.token, Data: img.data})
-}
-
-// imageUploaded applies an upload outcome to the draft image whose token it
-// names. Confirmed removes the placeholder and, if the draft and reply are
-// unchanged, sends the rest of the draft in order. The host consumes a token
-// on its attempt, so a Rejected image leaves the draft (paste it again to
-// retry); Uncertain keeps it as a marker that blocks the channel until its
-// announcement arrives or it is removed. Nothing is retried, and nothing
-// continues after a refusal or uncertainty.
+// imageUploaded applies a staging outcome to the draft image whose token it
+// names and that still waits for it. An image whose staging was already left
+// uncertain or refused is detached: a later outcome, even a confirmation,
+// attaches nothing and sends nothing. Nothing is retried.
 func (m *Model) imageUploaded(msg ImageUploadedMsg) tea.Cmd {
 	var img *draftImage
 	if v := m.views[strings.ToLower(msg.Channel)]; v != nil {
 		for _, i := range v.editor.images() {
-			if i.token == msg.Token && (i.state == "uploading" || i.state == "uncertain") {
+			if i.token == msg.Token && i.state == "uploading" {
 				img = i
 			}
 		}
 	}
 	if img == nil {
-		m.lateOutcome(msg) // perhaps for an image already shown published
+		m.lateOutcome(msg) // perhaps for an image already removed
 		return nil
 	}
 	img.awaiting = false
@@ -327,109 +306,38 @@ func (m *Model) imageUploaded(msg ImageUploadedMsg) tea.Cmd {
 	}
 	var cmd tea.Cmd
 	m.within(msg.Channel, func() {
-		e, label := &m.editor, m.imageName(img)
-		if img.staging {
-			unchanged := ours && e.revision == u.revision && m.replyTo == u.replyTo && m.replyRevision == u.replyRevision
-			cmd = m.imageStaged(msg, img, unchanged)
-			return
-		}
-		// What is left of the draft is never run as a command.
-		defer func() { e.remainder = e.text != "" }()
-		switch msg.State {
-		case Confirmed:
-			img.state = "sent"
-			unchanged := ours && e.revision == u.revision && m.replyTo == u.replyTo && m.replyRevision == u.replyRevision
-			if f, ok := e.imageFold(img); ok && unchanged {
-				// It led the draft: the blank space before the rest goes too.
-				m.edit(e.remove(0, f.end+leadingBlank(e.text[f.end:])))
-			} else {
-				m.dropImage(img)
-			}
-			e.commit() // what was published never returns through undo
-			m.say(levelOK, label+" sent")
-			switch {
-			case strings.TrimSpace(e.text) == "":
-			case unchanged:
-				cmd = m.sendDraft()
-			default:
-				m.say(levelOK, label+" sent; Enter sends the rest of the draft")
-			}
-		case Rejected:
-			img.state = "refused"
-			m.dropImage(img)
-			reason := "refused"
-			if msg.Err != nil {
-				reason = oneLine(msg.Err.Error())
-			}
-			m.say(levelError, label+" was not sent ("+reason+"); nothing was published. Paste it again with Ctrl+V to retry")
-		default:
-			img.requestID = requestRef(msg.RequestID)
-			if msg.Err != nil {
-				// Bound retained error metadata independently of display geometry.
-				img.problem = ansi.TruncateWc(oneLine(msg.Err.Error()), 240, "…")
-			}
-			m.uncertainImage(img)
-		}
+		e := &m.editor
+		unchanged := ours && e.revision == u.revision && m.replyTo == u.replyTo && m.replyRevision == u.replyRevision
+		cmd = m.imageStaged(msg, img, unchanged)
 	})
 	return cmd
 }
 
-// leadingBlank is the blank space that separated a sent placeholder from the
-// rest of the draft: spaces on its row and whole blank lines, keeping the
-// indentation of the next line of text.
-func leadingBlank(s string) int {
-	line := 0
-	for i := 0; i < len(s); i++ {
-		switch s[i] {
-		case '\n':
-			line = i + 1
-		case ' ', '\t':
-		default:
-			if line == 0 {
-				return i
-			}
-			return line
-		}
-	}
-	return len(s)
-}
-
-// uncertainImage marks a draft image uncertain, unless its announcement
-// already arrived while the upload was pending: that evidence stays in the
-// transcript, so it is checked now instead of being missed. The rest of the
-// draft stays unsent either way.
+// uncertainImage marks a draft image whose staging has no verified result.
+// Staging never announces it, so nothing in the history resolves it: it is
+// deleted and pasted again. The rest of the draft stays unsent.
 func (m *Model) uncertainImage(img *draftImage) {
 	img.state = "uncertain"
-	for i := len(m.messages) - 1; i >= 0; i-- {
-		if m.published(m.messages[i]); img.state != "uncertain" {
-			return
-		}
-	}
 	m.sayEverywhere(levelWarn, m.imageUncertainText(img))
 }
 
-// imageUncertainText explains an uncertain upload: the host operation to
-// inspect, when known, and the announcement to look for. Nothing is retried.
+// imageUncertainText explains an uncertain staging: the host operation to
+// inspect, when known, and the action. Nothing is retried.
 func (m *Model) imageUncertainText(img *draftImage) string {
-	what := "upload"
-	advice := "look for its announcement in the history before sending it again, or delete " + m.imageName(img) + " from the draft"
-	if img.staging {
-		what = "staging"
-		advice = "staging never announces it; delete " + m.imageName(img) + " and paste it again"
-	}
+	advice := "staging itself makes no announcement; delete " + m.imageName(img) + " and paste it again"
 	switch {
 	case img.requestID != "":
-		return "Inspect yoloctl space operation " + m.opts.Space + " " + img.requestID + ": the image " + what + " was interrupted; " + advice
+		return "Inspect yoloctl space operation " + m.opts.Space + " " + img.requestID + ": the image staging was interrupted; " + advice
 	case img.problem != "":
-		return "The image " + what + " is uncertain (" + img.problem + "); " + advice
+		return "The image staging is uncertain (" + img.problem + "); " + advice
 	}
-	return "The image " + what + " is uncertain; " + advice
+	return "The image staging is uncertain; " + advice
 }
 
 // imageUnresolved reports why sending must wait for an image outcome.
 func (m *Model) imageUnresolved() string {
 	if m.imageUpload != nil {
-		return "An image is still being sent; wait for its result"
+		return "An image is still being prepared; wait for its result"
 	}
 	for _, img := range m.editor.images() {
 		switch img.state {
@@ -438,14 +346,17 @@ func (m *Model) imageUnresolved() string {
 		case "uncertain":
 			return m.imageUncertainText(img)
 		case "expired":
+			if img.cause != nil {
+				return m.failureRemedy(img, *img.cause)
+			}
 			return m.imageName(img) + " has to be pasted again: press Ctrl+V for a fresh copy and delete the old placeholder"
 		}
 	}
 	return ""
 }
 
-// lostImage marks an upload interrupted by a disconnect as uncertain. A late
-// outcome for its token can still resolve it.
+// lostImage marks a staging interrupted by a disconnect as uncertain. Its
+// stage is detached: a late outcome for its token changes nothing.
 func (m *Model) lostImage() {
 	u := m.imageUpload
 	if u == nil {
@@ -454,46 +365,14 @@ func (m *Model) lostImage() {
 	m.imageUpload = nil
 	m.within(u.channel, func() {
 		if u.img.state == "uploading" {
-			m.uncertainImage(u.img) // a late result may still name its operation
+			m.uncertainImage(u.img)
 		}
 	})
 }
 
-// published resolves an uncertain draft image from its announcement: the
-// reserved artifact metadata of a message from this account in the image's
-// channel must match its generated name, size and digest. Text alone never
-// does. The rest of the draft stays for an explicit Enter.
-func (m *Model) published(msg Message) {
-	a := msg.Artifact
-	if a == nil || msg.Account == "" || msg.Account != m.opts.Account {
-		return
-	}
-	for _, img := range m.editor.images() {
-		if img.state != "uncertain" || img.staging || a.Name != img.name || a.Bytes != int64(len(img.data)) || !strings.EqualFold(a.SHA256, img.sha256) {
-			continue
-		}
-		img.state = "sent"
-		m.dropImage(img)
-		m.editor.commit()
-		m.editor.remainder = m.editor.text != ""
-		m.rememberLate(img, true)
-		if img.requestID == "" {
-			m.say(levelOK, "The image's announcement was observed: it was published")
-			return
-		}
-		// The draft that showed the operation is gone: keep it on record.
-		text := m.inspect(img.requestID, "the image's announcement was observed, so it was published")
-		m.addPresence(presenceGuide, text)
-		m.touch()
-		m.sayEverywhere(levelOK, text)
-		return
-	}
-}
-
 // inspect leads guidance about a host operation with the command that
-// inspects it, so the ID stays visible where a row is cut short. Publication
-// is evidence for the user; the view never claims what its receipt says.
-// Without an ID it is just the sentence.
+// inspects it, so the ID stays visible where a row is cut short. Without an
+// ID it is just the sentence.
 func (m *Model) inspect(requestID, sentence string) string {
 	if requestID == "" {
 		return strings.ToUpper(sentence[:1]) + sentence[1:]
@@ -502,36 +381,22 @@ func (m *Model) inspect(requestID, sentence string) string {
 }
 
 // lateOutcome reports the host's outcome for an image that already left its
-// draft, published or removed. It changes no draft, sends nothing and claims
-// no publication beyond what was observed; the operation to inspect is
-// recorded in that channel's transcript and shown wherever the user is.
+// draft. It changes no draft and sends nothing: a stage is never announced.
 func (m *Model) lateOutcome(msg ImageUploadedMsg) {
 	i := slices.IndexFunc(m.late, func(l lateImage) bool {
 		return l.token == msg.Token && strings.EqualFold(l.channel, msg.Channel)
 	})
 	if i < 0 {
-		return // unknown, duplicate or evicted: nothing to correlate
+		return // unknown, duplicate, detached or evicted: nothing to correlate
 	}
 	l := m.late[i]
 	m.late = slices.Delete(m.late, i, i+1)
 	if u := m.imageUpload; u != nil && u.img.token == msg.Token {
 		m.imageUpload = nil
 	}
-	what := "published"
-	if !l.published {
-		what = "removed"
-	}
-	id := requestRef(msg.RequestID)
-	level, text := levelWarn, m.inspect(id, "the "+what+" image's upload did not finish")
-	switch {
-	case l.staged && msg.State == Confirmed:
-		level, text = levelOK, "The host confirmed the "+what+" image's staging; it is never announced and expires"
-	case l.staged:
-		text = m.inspect(id, "the "+what+" image's staging did not finish; staging never announces it")
-	case msg.State == Confirmed:
-		level, text = levelOK, "The host confirmed the "+what+" image's upload: it was published"
-	case msg.State == Rejected:
-		text = m.inspect(id, "the host reported the "+what+" image's upload as refused")
+	level, text := levelWarn, m.inspect(requestRef(msg.RequestID), "the removed image's staging did not finish; staging itself makes no announcement")
+	if msg.State == Confirmed {
+		level, text = levelOK, "The host confirmed the removed image's staging; it is never announced and expires"
 	}
 	m.imageNote(l.channel, level, text)
 }

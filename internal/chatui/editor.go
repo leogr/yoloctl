@@ -26,10 +26,6 @@ type editState struct {
 	// folds are collapsed pastes, sorted and disjoint. A new slice replaces
 	// them on every change, so undo snapshots can share them.
 	folds []fold
-	// remainder marks a draft that is what a send left of it: it is always a
-	// message, never a slash command. Snapshots keep it, so undo and redo
-	// restore the protection with the text.
-	remainder bool
 }
 
 // fold collapses one long paste: bytes [start, end) of the draft show as a
@@ -213,9 +209,6 @@ func (e *editor) replace(start, end int, text string) error {
 	e.undo = boundHistory(append(e.undo, e.editState))
 	e.redo = nil
 	e.text, e.cursor, e.folds = next, start+len(text), shifted(e.folds, start, end, len(text))
-	if next == "" {
-		e.remainder = false
-	}
 	// Inserting a combining mark or joiner can merge neighboring clusters.
 	for _, p := range e.stops() {
 		if p >= e.cursor {

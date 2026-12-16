@@ -95,16 +95,24 @@ func TestChatImagePreparationPreservesNoImageAndRejectsInvalidOrLarge(t *testing
 	}
 }
 
+// The host never times a staging: the call has no deadline of its own and
+// ends with the session. A typed failure reaches the view as data; nothing
+// is attempted twice.
 func TestChatImageHostConfirmedAndUncertainAttemptsCannotReplay(t *testing.T) {
-	for _, outcome := range []string{"confirmed", "lost reply", "forged reply"} {
+	for _, outcome := range []string{"confirmed", "lost reply", "forged reply", "typed failure"} {
 		t.Run(outcome, func(t *testing.T) {
 			s, p := chatImageHostFixture(t)
+			session, end := context.WithCancel(t.Context())
+			s.ctx = session
 			calls := 0
 			s.target.Call = func(ctx context.Context, req controller.Request, streams controller.ClientIO) error {
 				calls++
-				deadline, ok := ctx.Deadline()
-				if left := time.Until(deadline); !ok || left <= 50*time.Second || left > chatViewRequestTimeout {
-					t.Fatalf("stage request did not receive the view allowance: %s, %v", left, ok)
+				if _, ok := ctx.Deadline(); ok {
+					t.Fatal("the host times the staging")
+				}
+				end()
+				if ctx.Err() == nil {
+					t.Fatal("closing the view does not cancel the staging")
 				}
 				input, err := decodeChatImageRequest(req)
 				if err != nil {
@@ -114,10 +122,14 @@ func TestChatImageHostConfirmedAndUncertainAttemptsCannotReplay(t *testing.T) {
 				if err != nil || !bytes.Equal(data, p) {
 					t.Fatal(err)
 				}
-				if outcome == "lost reply" {
+				switch outcome {
+				case "lost reply":
 					return &controller.OutcomeUnknown{ID: req.ID, Cause: io.ErrUnexpectedEOF}
+				case "typed failure":
+					return json.NewEncoder(streams.Out).Encode(chatImageResult{RequestID: req.ID, PublicationToken: input.PublicationToken,
+						chatImageFailure: chatImageFailure{Kind: "resolve_refused", Phase: "resolve", UploadID: testUploadID, Status: 404, Code: "not-found"}})
 				}
-				result, err := decodeChatImageUploadReply(chatUploadReply(input), input, req.ID)
+				result, err := decodeChatImageStageReply(chatUploadReply(input), input, req.ID)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -133,15 +145,21 @@ func TestChatImageHostConfirmedAndUncertainAttemptsCannotReplay(t *testing.T) {
 			prepared := opts.ReadImage(chatui.ImageRequest{ID: "draft1", Channel: "#space"})().(chatui.ImagePreparedMsg)
 			upload := chatui.ImageUpload{Channel: prepared.Channel, Token: prepared.Token, Data: prepared.Data}
 			got := opts.UploadImage(upload)().(chatui.ImageUploadedMsg)
-			want := chatui.Uncertain
-			if outcome == "confirmed" {
-				want = chatui.Confirmed
+			want := map[string]chatui.Delivery{"confirmed": chatui.Confirmed, "typed failure": chatui.Rejected}[outcome]
+			if want == "" {
+				want = chatui.Uncertain
 			}
 			if got.State != want || got.RequestID == "" || got.Token != prepared.Token || calls != 1 {
 				t.Fatal(got, calls)
 			}
+			if outcome == "typed failure" && (got.Failure == nil || *got.Failure != (chatui.ImageFailure{Kind: "resolve_refused", Phase: "resolve", UploadID: testUploadID, Status: 404, Code: "not-found"}) || got.Err != nil) {
+				t.Fatalf("the typed result reaches the view as data: %+v", got)
+			}
+			if outcome == "lost reply" && (got.Failure != nil || got.Err == nil || strings.Contains(got.Err.Error(), "history")) {
+				t.Fatalf("a lost reply is unverified, with no history advice: %+v", got)
+			}
 			again := opts.UploadImage(upload)().(chatui.ImageUploadedMsg)
-			if again.State != chatui.Rejected || calls != 1 {
+			if again.State != chatui.Rejected || calls != 1 || strings.Contains(again.Err.Error(), "history") {
 				t.Fatal("attempt replayed", again, calls)
 			}
 		})
@@ -280,7 +298,7 @@ func checkChatPasteSnapshots(t *testing.T, count int, pause time.Duration) {
 			t.Fatal(err)
 		}
 		data, err := readChatImage(streams.In, input)
-		if !input.Stage || err != nil || len(stageIDs) >= count || !bytes.Equal(data, pastes[len(stageIDs)]) {
+		if err != nil || len(stageIDs) >= count || !bytes.Equal(data, pastes[len(stageIDs)]) {
 			t.Fatalf("stage %d did not contain its own clipboard capture: %v", len(stageIDs)+1, err)
 		}
 		id := fmt.Sprintf("616fd98a-70e3-470a-b182-bd6e44f99e%02x", len(stageIDs))

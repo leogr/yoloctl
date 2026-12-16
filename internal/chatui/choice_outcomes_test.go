@@ -211,12 +211,12 @@ func TestChoiceOutcomeWaitsForUncertainImageInTargetChannel(t *testing.T) {
 			h := &imageHost{}
 			m.opts.ReadImage = func(r ImageRequest) tea.Cmd { h.reads = append(h.reads, r); return nil }
 			m.opts.UploadImage = func(u ImageUpload) tea.Cmd { h.uploads = append(h.uploads, u); return nil }
-			m.attachments = tc.staging
+			m.attachments = true // every image is staged
 
 			m.switchTo(tc.uploadChannel)
 			image := pasteImg(t, m, h, "png")
 			press(m, tea.KeyEnter, 0)
-			if len(h.uploads) != 1 || h.uploads[0].Stage != tc.staging {
+			if len(h.uploads) != 1 {
 				t.Fatalf("image operation: %+v", h.uploads)
 			}
 			m.Update(ImageUploadedMsg{Channel: tc.uploadChannel, Token: image.token, RequestID: "REQ5", State: Uncertain})

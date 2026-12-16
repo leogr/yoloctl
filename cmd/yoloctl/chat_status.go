@@ -82,6 +82,7 @@ func observeManagedChatRoom(ctx context.Context, space string, store managedchat
 			if err == nil {
 				result.Server = &managedchat.ServerStatus{ProcessIncarnation: applied.Incarnation, AppliedGeneration: applied.Generation, ConfigSHA256: applied.ConfigSHA256}
 				result.ServerReady = true
+				result.UploadIDs = managedchat.UploadIDsOf(applied.Features)
 			}
 		}
 		if err != nil {
@@ -116,6 +117,9 @@ func observeManagedChatRoom(ctx context.Context, space string, store managedchat
 				result.Server.AppliedGeneration = applied.Generation
 				result.Server.ConfigSHA256 = applied.ConfigSHA256
 				err = applied.Matches(proof)
+				if err == nil {
+					result.UploadIDs = managedchat.UploadIDsOf(applied.Features)
+				}
 			}
 			if err != nil {
 				result.Pending = append(result.Pending, err.Error())

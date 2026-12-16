@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"reflect"
+	"strconv"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/chatstream"
@@ -24,52 +25,45 @@ func chatStageReply(input chatImageRequest, extra map[string]any) []byte {
 	return raw
 }
 
-func TestChatImageStagingNeedsTheFeatureAndTheStagingFlag(t *testing.T) {
+// Every image is staged, checked against its size and digest, with AIRC's
+// typed report on failure.
+func TestChatImageStagesEveryImage(t *testing.T) {
 	p, input, room := chatImageFixture(t)
-	input.Stage = true
 	gates := 0
 	ctx := controller.WithEffectGate(t.Context(), func(context.Context, controller.EffectIntent) error { gates++; return nil })
-	old := &imageTestConnection{run: func([]string, *os.File, io.Writer, io.Writer) error {
-		t.Fatal("a client without message-attachments must not run")
-		return nil
+	conn := &imageTestConnection{run: func(argv []string, in *os.File, out, _ io.Writer) error {
+		want := []string{"/usr/local/bin/airc", "artifact", "upload", "--config", managedchat.HumanMount + "/client.toml", "--channel", "#space", "--name", input.filename(), "--stdin", "--stage",
+			"--expect-bytes", strconv.FormatInt(input.Bytes, 10), "--expect-sha256", input.SHA256, "--report-failure"}
+		if !reflect.DeepEqual(argv, want) {
+			t.Fatal(argv)
+		}
+		if _, err := chatServiceClientOperation(argv); err != nil {
+			t.Fatal("the VM service accepts the same argv", err)
+		}
+		_, _ = io.ReadAll(in)
+		_, err := out.Write(chatStageReply(input, nil))
+		return err
 	}}
-	if _, err := executeChatImageUpload(ctx, "request1", input, p, room, old, func() error { return nil }); err == nil || old.uploads != 0 || gates != 0 {
-		t.Fatal("staging needs the feature before any effect", err, old.uploads, gates)
-	}
-	conn := &imageTestConnection{features: `"artifact-cli","artifact-metadata","` + chatstream.AttachmentsFeature + `"`,
-		run: func(argv []string, in *os.File, out, _ io.Writer) error {
-			want := []string{"/usr/local/bin/airc", "artifact", "upload", "--config", managedchat.HumanMount + "/client.toml", "--channel", "#space", "--name", input.filename(), "--stdin", "--stage"}
-			if !reflect.DeepEqual(argv, want) {
-				t.Fatal(argv)
-			}
-			_, _ = io.ReadAll(in)
-			_, err := out.Write(chatStageReply(input, nil))
-			return err
-		}}
 	result, err := executeChatImageUpload(ctx, "request1", input, p, room, conn, func() error { return nil })
-	if err != nil || !result.Staged || result.MsgID != "" || result.ID == "" || gates != 1 {
+	if err != nil || !result.Staged || result.ID == "" || result.Kind != "" || gates != 1 {
 		t.Fatal(result, err, gates)
 	}
 	if _, err := decodeChatImageResult(mustJSON(t, result), input, "request1"); err != nil {
-		t.Fatal("the host accepts a staged result for a staging request", err)
-	}
-	announced := input
-	announced.Stage = false
-	if _, err := decodeChatImageResult(mustJSON(t, result), announced, "request1"); err == nil {
-		t.Fatal("a staged result never answers an ordinary upload")
+		t.Fatal("the host accepts a staged result", err)
 	}
 }
 
 func TestChatImageStagingRepliesThatAreNotStagesAreUncertain(t *testing.T) {
 	p, input, room := chatImageFixture(t)
-	input.Stage = true
+	announced, _ := json.Marshal(map[string]any{"id": "616fd98a-70e3-470a-b182-bd6e44f99e83", "url": "http://airc.local/v1/artifacts/616fd98a-70e3-470a-b182-bd6e44f99e83",
+		"bytes": input.Bytes, "sha256": input.SHA256, "msgid": "66eb4b77-cfbd-4b90-aec6-538014c4108d"})
 	for name, reply := range map[string][]byte{
-		"announced":   chatUploadReply(input),
+		"announced":   announced,
 		"not staged":  chatStageReply(input, map[string]any{"staged": false}),
 		"with msgid":  chatStageReply(input, map[string]any{"msgid": "66eb4b77-cfbd-4b90-aec6-538014c4108d"}),
 		"other bytes": chatStageReply(input, map[string]any{"bytes": input.Bytes + 1}),
 	} {
-		conn := &imageTestConnection{features: `"artifact-cli","artifact-metadata","` + chatstream.AttachmentsFeature + `"`,
+		conn := &imageTestConnection{
 			run: func(_ []string, in *os.File, out, _ io.Writer) error {
 				_, _ = io.ReadAll(in)
 				_, err := out.Write(reply)

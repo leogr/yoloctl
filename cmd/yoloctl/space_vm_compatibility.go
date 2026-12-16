@@ -91,6 +91,10 @@ func prepareCommandVMCompatibility(cmd *cobra.Command, space string) (bool, erro
 	return true, checkCommandVMCompatibility(cmd.Context(), current) // one attempt, never a prompt loop
 }
 
+// recreateSpaceForUpgrade is the upgrade's approved VM replacement, which
+// also switches the chat room.
+var recreateSpaceForUpgrade = recreateWithChatDataUpgrade
+
 func offerSpaceVMRecreate(cmd *cobra.Command, boot *spaceconfig.Bootstrap, cause error) error {
 	var mismatch *spaceVMCompatibilityError
 	if !errors.As(cause, &mismatch) {
@@ -102,6 +106,11 @@ func offerSpaceVMRecreate(cmd *cobra.Command, boot *spaceconfig.Bootstrap, cause
 	if !vmRepairInteractive(cmd) {
 		return cause
 	}
+	if cmd.Name() == "upgrade" {
+		// A yes switches the chat room here, before the ordinary VM offer:
+		// the person reads the one-way database warning before answering.
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), chatUploadsVMSentence(boot.Name))
+	}
 	prompt := fmt.Sprintf("This space's VM was made by an older yoloctl: its OpenShell setup cannot run this build's boxes. Recreate VM %s now? Accounts, box settings and host workdirs are kept; running boxes and sessions stop, and ephemeral workdirs are lost. The requested operation then continues. [y/N]: ", boot.Name)
 	consent, err := readSpaceUpgradeConsent(cmd.InOrStdin(), cmd.ErrOrStderr(), prompt)
 	if err != nil {
@@ -112,7 +121,7 @@ func offerSpaceVMRecreate(cmd *cobra.Command, boot *spaceconfig.Bootstrap, cause
 	}
 	if cmd.Name() == "upgrade" {
 		var retained *bootedRetainedVMError
-		return recreateWithChatDataUpgrade(cmd, boot, errors.As(cause, &retained))
+		return recreateSpaceForUpgrade(cmd, boot, errors.As(cause, &retained))
 	}
 	return recreateCompatibleSpace(cmd, boot)
 }
