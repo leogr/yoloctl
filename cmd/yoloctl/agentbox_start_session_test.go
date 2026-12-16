@@ -121,8 +121,20 @@ func setupAgentStartFixture(t *testing.T) string {
 		t.Fatal("a start without attach must not attach")
 		return nil
 	})
+	// The launcher probe runs only in the Linux VM controller; the fixture
+	// answers with what it reads for this container on every host.
+	oldLauncher := boxLauncherFn
+	boxLauncherFn = func(context.Context, *container.Client, string, *container.Details) (agentbox.LauncherSupport, error) {
+		return startFixtureLauncher, nil
+	}
+	t.Cleanup(func() { boxLauncherFn = oldLauncher })
 	return filepath.Dir(calls)
 }
+
+// startFixtureLauncher is how the Linux launcher reads the start fixture's
+// container: an openshell-sandbox command without the native runtime's
+// labels or binds is the old upstream runtime.
+var startFixtureLauncher = agentbox.LauncherSupport{NeedsRecreate: true, LegacyRuntime: true}
 
 // swapHolderStart records every holder start and fails it with the returned
 // cause of a definitive holder refusal.
