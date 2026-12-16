@@ -60,7 +60,7 @@ func buildChatActivity(room *managedchat.Room, failure controller.ChatActivityFa
 		return chatpublish.SystemPost{}, err
 	}
 	asker := failure.Asker
-	var actor, requesterAccount string
+	var actor string
 	var requester managedchat.Member
 	switch {
 	case asker == "":
@@ -76,7 +76,7 @@ func buildChatActivity(room *managedchat.Room, failure controller.ChatActivityFa
 		}
 		actor = asker
 		if requester.ID != "" {
-			requesterAccount, err = managedchat.AuthAccount(requester.ID)
+			requesterAccount, err := managedchat.AuthAccount(requester.ID)
 			if err != nil {
 				return chatpublish.SystemPost{}, err
 			}
@@ -99,17 +99,13 @@ func buildChatActivity(room *managedchat.Room, failure controller.ChatActivityFa
 				return chatpublish.SystemPost{}, err
 			}
 		}
-		recipient := requesterAccount
-		if member.ID != "" {
-			recipient, err = managedchat.AuthAccount(member.ID)
-			if err != nil {
-				return chatpublish.SystemPost{}, err
-			}
-		}
-		if recipient == "" {
+		if member.ID == "" {
 			return chatpublish.SystemPost{}, nil
 		}
-		to.Accounts = []string{recipient}
+		to.JoinedAccount, err = managedchat.AuthAccount(member.ID)
+		if err != nil {
+			return chatpublish.SystemPost{}, err
+		}
 		method += " " + failure.Target
 		data["target"] = failure.Target
 	}

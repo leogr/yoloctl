@@ -220,7 +220,7 @@ func (s *Server) publishChatActivity(ctx context.Context, resolve func(ChatActiv
 			logging.L().Warn("Chat Activity could not resolve the room or declarations", "actor", logging.Controller, "request", failure.ID)
 			continue
 		}
-		if !post.To.All && len(post.To.Accounts) == 0 {
+		if post.To.Empty() {
 			continue
 		}
 		if !s.chatActivityStillBound(sequence, candidate) {

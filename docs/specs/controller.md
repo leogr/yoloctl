@@ -172,8 +172,11 @@ before it opens a human stream. See [VM chat service](../digests/chat-service.md
 running chat daemon's verified private control socket. It follows the room's
 saved backend and issues one request per attempt [7](#source-7). At live
 finalization, a known failed command can queue an Activity line. The publisher
-checks the receipt and box identities before sending in finish order. Command
-results, receipt recovery and drain proceed independently of chat [27](#source-27).
+checks the receipt and box identities before sending in finish order. Space
+failures use the room's active channels. Box failures require a verified target
+account and daemon support for routing to its live joins at publication.
+Command results, receipt recovery and drain proceed independently of chat
+[27](#source-27).
 
 [FACT] The finite read-only `chat.channel.catalog` operation returns one verified
 native desired manifest with an explicit runtime-unobserved discriminator.

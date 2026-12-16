@@ -1,14 +1,20 @@
 package controller
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/chatpublish"
+	"github.com/leogr/yoloctl/internal/managedchat"
 )
 
 func TestChatActivityKnownFailureAndScope(t *testing.T) {
@@ -154,20 +160,48 @@ func TestChatActivityLiveFinalizationDoesNotWaitForPost(t *testing.T) {
 			return 0, nil
 		}
 	}
-	posted := make(chan chatpublish.SystemPost, 3)
+	dir, err := os.MkdirTemp("", "yc-activity-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	socket := filepath.Join(dir, "control.sock")
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	control := managedchat.Control{Socket: socket, VerifyPeer: func(*net.UnixConn) error { return nil }}
+	posted := make(chan string, 2)
 	ack := make(chan struct{})
-	s.PostChatSystem = func(ctx context.Context, post chatpublish.SystemPost) {
-		posted <- post
-		select {
-		case <-ctx.Done():
-		case <-ack:
+	go func() {
+		for range 2 {
+			peer, err := listener.AcceptUnix()
+			if err != nil {
+				return
+			}
+			line, err := bufio.NewReader(peer).ReadString('\n')
+			if err == nil {
+				posted <- line
+				select {
+				case <-t.Context().Done():
+				case <-ack:
+					_, _ = io.WriteString(peer, `{"ok":true,"result":{"time":"2026-12-11T15:00:00Z","records":[{"channel":"#dev","msgid":"example-id"}]}}`+"\n")
+				}
+			}
+			_ = peer.Close()
 		}
+	}()
+	results := make(chan error, 2)
+	s.PostChatSystem = func(ctx context.Context, post chatpublish.SystemPost) {
+		_, err := chatpublish.SystemPublish(ctx, control, post)
+		results <- err
 	}
 	s.StartChatActivity(t.Context(), func(f ChatActivityFailure) (chatpublish.SystemPost, error) {
 		if f.Target != "web" || f.Duration < 0 {
 			t.Errorf("unsafe failure projected: %+v", f)
 		}
-		return chatpublish.SystemPost{To: chatpublish.SystemTarget{All: true}, Text: f.ID, Data: map[string]any{"exit": f.Exit}}, nil
+		return chatpublish.SystemPost{To: chatpublish.SystemTarget{JoinedAccount: "web-account"}, Text: f.ID, Data: map[string]any{"exit": f.Exit}}, nil
 	})
 	run := func(caseName, method string, want int) string {
 		t.Helper()
@@ -188,9 +222,19 @@ func TestChatActivityLiveFinalizationDoesNotWaitForPost(t *testing.T) {
 	expect := func(id string, status int) {
 		t.Helper()
 		select {
-		case post := <-posted:
-			if post.Text != id || post.Data["exit"] != status {
-				t.Fatalf("post = %+v, want %s exit %d", post, id, status)
+		case line := <-posted:
+			var request struct {
+				Op   string
+				Text string
+				To   map[string]any
+				Data struct{ Exit int }
+			}
+			if err := json.Unmarshal([]byte(line), &request); err != nil {
+				t.Fatal(err)
+			}
+			if request.Op != "system_publish" || request.Text != id || request.Data.Exit != status ||
+				len(request.To) != 1 || request.To["joined_account"] != "web-account" {
+				t.Fatalf("publish = %s, want %s exit %d with one joined account", line, id, status)
 			}
 		case <-time.After(5 * time.Second):
 			t.Fatal("no post for", id)
@@ -206,6 +250,16 @@ func TestChatActivityLiveFinalizationDoesNotWaitForPost(t *testing.T) {
 	}
 	close(ack)
 	expect(second, 3)
+	for range 2 {
+		select {
+		case err := <-results:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("no publish receipt")
+		}
+	}
 }
 
 func TestChatActivityFailureRecordedLatePostsOnce(t *testing.T) {

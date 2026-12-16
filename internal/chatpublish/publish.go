@@ -13,7 +13,10 @@ import (
 	"github.com/leogr/yoloctl/internal/managedchat"
 )
 
-const SystemLocalFeature = "system-local"
+const (
+	SystemLocalFeature              = "system-local"
+	SystemLocalJoinedAccountFeature = "system-local-joined-account"
+)
 
 // SystemPost is the envelope for a controller-authored AIRC SYSTEM record.
 type SystemPost struct {
@@ -24,11 +27,26 @@ type SystemPost struct {
 	To       SystemTarget   `json:"to"`
 }
 
-// SystemTarget selects all active channels or those with any addressed
-// configured account. AIRC resolves the destinations and handles fan-out.
+// SystemTarget selects all active channels, configured account membership,
+// or one account's live joins. AIRC resolves the destinations and handles fan-out.
 type SystemTarget struct {
-	All      bool     `json:"all,omitempty"`
-	Accounts []string `json:"accounts,omitempty"`
+	All           bool     `json:"all,omitempty"`
+	Accounts      []string `json:"accounts,omitempty"`
+	JoinedAccount string   `json:"joined_account,omitempty"`
+}
+
+func (t SystemTarget) Empty() bool {
+	return t.selectorCount() == 0
+}
+
+func (t SystemTarget) selectorCount() int {
+	count := 0
+	for _, present := range []bool{t.All, len(t.Accounts) != 0, t.JoinedAccount != ""} {
+		if present {
+			count++
+		}
+	}
+	return count
 }
 
 type SystemReceipt struct {
@@ -48,10 +66,13 @@ func (r *SystemPublishRefusal) Error() string { return "AIRC refused SYSTEM publ
 
 var ErrSystemPublishUncertain = errors.New("AIRC SYSTEM publish outcome is uncertain")
 
+// ErrNoJoinedChannels confirms that the selected account had no destinations.
+var ErrNoJoinedChannels = errors.New("AIRC SYSTEM publish found no joined channels")
+
 // SystemPublish makes one verified exchange. An uncertain reply may follow a
 // committed post and must never be resent.
 func SystemPublish(ctx context.Context, c managedchat.Control, post SystemPost) (SystemReceipt, error) {
-	if post.To.All == (len(post.To.Accounts) != 0) {
+	if post.To.selectorCount() != 1 {
 		return SystemReceipt{}, errors.New("SYSTEM publish requires exactly one target form")
 	}
 	request := struct {
@@ -85,6 +106,10 @@ func SystemPublish(ctx context.Context, c managedchat.Control, post SystemPost) 
 			switch reply.Code {
 			case "INVALID_REQUEST", "INVALID_TARGET", "RATE_LIMITED", "STORE_FAILED":
 				return SystemReceipt{}, &SystemPublishRefusal{Code: reply.Code}
+			case "NO_JOINED_CHANNELS":
+				if post.To.JoinedAccount != "" {
+					return SystemReceipt{}, ErrNoJoinedChannels
+				}
 			}
 		}
 		return SystemReceipt{}, ErrSystemPublishUncertain

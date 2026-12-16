@@ -416,11 +416,11 @@ message ID across the destination channels. The AIRC daemon also supports
 explicit channel targets on its local control socket.
 [Chat SYSTEM records](digests/chat-system-records.md)
 
-The controller can post a line when a live operation records a failure. For
-example, a failed `box start qa-1` appears in the enrolled box's channels, and
-its **Activity** chip opens the receipt for that operation. Space-wide failures
-reach the room's active channels. Some failures on boxes outside chat are only
-visible to the caller and in Activity. [Routing and failure conditions](digests/chat-activity-posts.md)
+The chat server posts a failed box operation only to channels the target box's
+account is in when the server handles the post. If the account is in no channels,
+the failure stays out of chat. The **Activity** chip opens the operation's
+receipt. Space-wide failures can still reach every active channel.
+[Routing and failure conditions](digests/chat-activity-posts.md)
 
 The selected v0.4.0-rc.6 server upgrades the room database to schema 11 in
 one transaction. It adds upload IDs and receipts while preserving stored files,

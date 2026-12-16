@@ -37,13 +37,20 @@ func (p *chatSystemPoster) post(ctx context.Context, event chatpublish.SystemPos
 		p.log.WarnContext(ctx, "Chat SYSTEM post dropped", "error", err)
 		return
 	}
-	if !applied.Has(chatpublish.SystemLocalFeature) {
+	requiredFeature := chatpublish.SystemLocalFeature
+	if event.To.JoinedAccount != "" && applied.Has(chatpublish.SystemLocalFeature) {
+		requiredFeature = chatpublish.SystemLocalJoinedAccountFeature
+	}
+	if !applied.Has(requiredFeature) {
 		if _, seen := p.missingFeature.LoadOrStore(applied.Incarnation, struct{}{}); !seen {
-			p.log.WarnContext(ctx, "Chat SYSTEM post dropped: AIRC lacks system-local", "incarnation", applied.Incarnation)
+			p.log.WarnContext(ctx, "Chat SYSTEM post dropped: AIRC lacks "+requiredFeature, "incarnation", applied.Incarnation)
 		}
 		return
 	}
 	if _, err := chatpublish.SystemPublish(ctx, control, event); err != nil {
+		if errors.Is(err, chatpublish.ErrNoJoinedChannels) {
+			return
+		}
 		if errors.Is(err, chatpublish.ErrSystemPublishUncertain) {
 			p.log.WarnContext(ctx, "Chat SYSTEM publish outcome is uncertain", "error", err)
 		} else {

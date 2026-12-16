@@ -58,6 +58,8 @@ func TestChatActivityClassificationMatchesControllerRegistry(t *testing.T) {
 }
 
 func TestChatActivityProducerMatchesRealPairFixtures(t *testing.T) {
+	// The pinned daemon's offline account fixture checks historical payload
+	// compatibility. Its configured membership selector predates live joins.
 	raw, err := os.ReadFile("../../internal/chatstream/testdata/activity-posts.json")
 	if err != nil {
 		t.Fatal(err)
@@ -119,6 +121,9 @@ func activityPostRoom() (*managedchat.Room, func(string) (*agentbox.Config, erro
 	}
 	room.Members[2].Revoked = true
 	load := func(name string) (*agentbox.Config, error) {
+		if name == "unenrolled" {
+			return &agentbox.Config{Name: name, ID: managedchat.NewID()}, nil
+		}
 		for _, member := range room.Members {
 			if member.Name == name {
 				id := member.BoxID
@@ -144,17 +149,19 @@ func TestChatActivityUsesOnlyVerifiedRoomAccounts(t *testing.T) {
 		trigger             bool
 		to                  chatpublish.SystemTarget
 	}{
-		{name: "target alone even with separate asker", target: "qa-1", actor: "@opus", asker: operator, to: chatpublish.SystemTarget{Accounts: []string{qa}}},
-		{name: "human displayed", target: "qa-1", actor: "leogr", to: chatpublish.SystemTarget{Accounts: []string{qa}}},
-		{name: "outside box", target: "missing", actor: "@opus", asker: operator, to: chatpublish.SystemTarget{Accounts: []string{opus}}},
-		{name: "chat server has no box account", target: "chat-server", actor: "@opus", asker: operator, to: chatpublish.SystemTarget{Accounts: []string{opus}}},
-		{name: "missing without a fallback", target: "missing"},
-		{name: "revoked outside chat", target: "revoked", actor: "@opus", asker: operator, to: chatpublish.SystemTarget{Accounts: []string{opus}}},
-		{name: "mismatched declaration", target: "replacement", actor: "@opus", asker: operator, to: chatpublish.SystemTarget{Accounts: []string{opus}}},
-		{name: "outside operator display", target: "qa-1", actor: "outside", asker: "outside", to: chatpublish.SystemTarget{Accounts: []string{qa}}},
-		{name: "outside operator cannot receive fallback", target: "missing", asker: "outside"},
-		{name: "trigger label", target: "qa-1", actor: "trigger on opus", asker: operator, trigger: true, to: chatpublish.SystemTarget{Accounts: []string{qa}}},
-		{name: "trigger cannot receive fallback", target: "missing", asker: operator, trigger: true},
+		{name: "target alone even with separate asker", target: "qa-1", actor: "@opus", asker: operator, to: chatpublish.SystemTarget{JoinedAccount: qa}},
+		{name: "operator targets self", target: operator, actor: "@opus", asker: operator, to: chatpublish.SystemTarget{JoinedAccount: opus}},
+		{name: "human displayed", target: "qa-1", actor: "leogr", to: chatpublish.SystemTarget{JoinedAccount: qa}},
+		{name: "unenrolled box", target: "unenrolled", asker: operator},
+		{name: "chat server", target: "chat-server", asker: operator},
+		{name: "missing box targeted by operator", target: "missing", asker: operator},
+		{name: "missing box targeted by human", target: "missing"},
+		{name: "revoked outside chat", target: "revoked", asker: operator},
+		{name: "mismatched declaration", target: "replacement", asker: operator},
+		{name: "outside operator display", target: "qa-1", actor: "outside", asker: "outside", to: chatpublish.SystemTarget{JoinedAccount: qa}},
+		{name: "trigger label", target: "qa-1", actor: "trigger on opus", asker: operator, trigger: true, to: chatpublish.SystemTarget{JoinedAccount: qa}},
+		{name: "self trigger label", target: operator, actor: "trigger on opus", asker: operator, trigger: true, to: chatpublish.SystemTarget{JoinedAccount: opus}},
+		{name: "trigger targets missing box", target: "missing", asker: operator, trigger: true},
 		{name: "space method", actor: "@opus", asker: operator, to: chatpublish.SystemTarget{All: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

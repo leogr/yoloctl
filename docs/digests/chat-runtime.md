@@ -7,7 +7,7 @@ Mounts, rendering, roles and the applied-status proof are in
 [membership application](chat-application.md); the confined human stream, its
 failures and away/back are in [human stream](chat-stream.md).
 
-SYSTEM posting checked at `ed763248` and accompanying changes.
+SYSTEM posting checked at `ed763248` and accompanying changes. Feature warnings and source anchors checked on rc.6 stack tree `fe7f05e7ab32294b66d073f86b2c4d99146f34a4` and accompanying changes.
 
 [FACT] Host-only `chat` inspects before opening; it ensures only absent,
 unprepared or provably stopped servers, including recreation of a deleted
@@ -34,7 +34,8 @@ plain text (`writeChatStatus`). Failures produce no success or replay.
 mutation locks. It checks migration, preparedness and runtime enablement, then
 selects the VM service or named chat box using the saved backend. Both status
 and publish verify the private-socket peer before writing. Live status must
-advertise `system-local`. The callback logs an absent capability once per
+advertise `system-local` for every post and `system-local-joined-account` for
+posts addressed to live joins. The callback logs the missing feature once per
 daemon incarnation and drops posts for stopped rooms. It honors the caller's
 context, with a two-minute fail-safe when the context has no deadline.
 [25](#source-25) [26](#source-26) [27](#source-27)
@@ -141,6 +142,6 @@ returns the refusal before saving membership. [17](#source-17)
 22. <a id="source-22"></a> [Native room store](../../internal/managedchat/store.go#L335-L353) — `SelectArtifactLimit` saves under the generation check. First reservation sets the cap in `EnsureBackendWithArtifactLimit`.
 23. <a id="source-23"></a> [Native room projection](../../internal/managedchat/render.go#L253-L257) — the saved cap becomes the optional AIRC setting in `serverArtifacts`.
 24. <a id="source-24"></a> [Room existence check](../../cmd/yoloctl/chat_runtime.go#L154-L174) — the host command requires an existing room before image preparation.
-25. <a id="source-25"></a> [Controller SYSTEM callback](../../cmd/yoloctl/chat_system_post.go#L21-L79) — `post` and `chatSystemControl`.
-26. <a id="source-26"></a> [Verified publish exchange](../../internal/chatpublish/publish.go#L105-L142) — `exchange` uses the selected control's peer verifier.
+25. <a id="source-25"></a> [Controller SYSTEM callback](../../cmd/yoloctl/chat_system_post.go#L21-L86) — `post` and `chatSystemControl`.
+26. <a id="source-26"></a> [Verified publish exchange](../../internal/chatpublish/publish.go#L130-L167) — `exchange` uses the selected control's peer verifier.
 27. <a id="source-27"></a> [Verified status exchange](../../internal/managedchat/control.go#L155-L209) — the control client checks the selected peer before writing.

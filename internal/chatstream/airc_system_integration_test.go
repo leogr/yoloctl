@@ -308,6 +308,101 @@ func readSystemFixtureOutput(t *testing.T, output *bytes.Buffer, matchText strin
 	return ready, events
 }
 
+func TestRealAIRCActivityTargetsLiveJoinedAccount(t *testing.T) {
+	f := newRealChannelFixture(t)
+	if !pairLists(t, f.bin, SystemLocalFeature) ||
+		!aircLists(t, filepath.Join(f.bin, "aircd"), chatpublish.SystemLocalJoinedAccountFeature) {
+		t.Skip("requires AIRC local SYSTEM publishing with joined-account targeting")
+	}
+	header := f.header
+	header.SystemLocal = true
+	openView := func(output io.Writer, collect func(Event)) *channelStream {
+		t.Helper()
+		cmd := exec.Command(filepath.Join(f.bin, "airc"), "--config", filepath.Join(f.dir, "human.toml"), "--jsonl", "2", "--system-messages")
+		view := f.streamWithOutput(header, cmd, nil, output)
+		waitHistory := func(channel string) {
+			t.Helper()
+			view.next(t, "initial history in "+channel, func(e Event) bool {
+				collect(e)
+				return e.Channel == channel && e.Kind == "history-latest" && e.Err == nil
+			})
+		}
+		waitHistory("#space")
+		if e := view.act(t, "join", "#build", nil); e.State != "confirmed" {
+			t.Fatalf("join #build: %+v", e)
+		}
+		waitHistory("#build")
+		return view
+	}
+
+	var output bytes.Buffer
+	live := openView(&output, func(Event) {})
+	// Both channels are readable by the target, but it joins only #space.
+	target := f.peer("#space")
+	post := chatpublish.SystemPost{
+		Kind: ActivityKind, Severity: "error", Text: "box exec opus failed (exit 2)",
+		Data: map[string]any{"exit": 2, "method": "box.exec", "operation": "AAAAJJJJBBBBIIIIEEEE", "outcome": "failed", "target": "opus"},
+		To:   chatpublish.SystemTarget{JoinedAccount: f.peerAccount},
+	}
+	control := f.control()
+	receipt, err := chatpublish.SystemPublish(t.Context(), control, post)
+	if err != nil || len(receipt.Records) != 1 || receipt.Records[0].Channel != "#space" {
+		t.Fatalf("joined-account receipt = %+v, %v", receipt, err)
+	}
+	wantData, err := json.Marshal(post.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkMessage := func(e Event, replay bool) {
+		t.Helper()
+		m := e.Message
+		if e.Channel != "#space" || m.Channel != e.Channel || m.ID != receipt.Records[0].MsgID ||
+			m.Replay != replay || !m.Time.Equal(receipt.Time) || m.System == nil ||
+			m.System.Origin != "local" || m.System.Publisher != ActivitySource || m.System.Kind != post.Kind ||
+			m.System.Severity != post.Severity || !bytes.Equal(m.System.Data, wantData) {
+			t.Fatalf("unexpected Activity event: %+v system=%+v", e, m.System)
+		}
+	}
+	match := func(e Event) bool { return e.Kind == "message" && e.Message.Text == post.Text }
+	checkMessage(live.next(t, "live Activity projection", match), false)
+
+	target.send("PART #space")
+	target.until(t, " PART #space")
+	emptyPost := post
+	emptyPost.Text = "box exec opus failed (exit 3)"
+	emptyPost.Data = map[string]any{"exit": 3, "method": "box.exec", "operation": "BBBBIIIIEEEEAAAAJJJJ", "outcome": "failed", "target": "opus"}
+	if receipt, err := chatpublish.SystemPublish(t.Context(), control, emptyPost); !errors.Is(err, chatpublish.ErrNoJoinedChannels) || len(receipt.Records) != 0 {
+		t.Fatalf("receipt after final PART = %+v, %v", receipt, err)
+	}
+	if e := live.deliver(t, "#space", "check live frames"); e.State != "confirmed" {
+		t.Fatalf("barrier: %+v", e)
+	}
+	live.close()
+	_, records := readSystemFixtureOutput(t, bytes.NewBuffer(output.Bytes()), post.Text)
+	if len(records) != 1 || string(records[0].Channels) != `["#space"]` {
+		t.Fatalf("live wire frames: %+v", records)
+	}
+	_, records = readSystemFixtureOutput(t, &output, emptyPost.Text)
+	if len(records) != 0 {
+		t.Fatalf("live frames after final PART: %+v", records)
+	}
+
+	historyCount := 0
+	cold := openView(nil, func(e Event) {
+		if e.Kind == "message" && e.Message.Text == emptyPost.Text {
+			t.Fatalf("stored Activity row after final PART: %+v", e)
+		}
+		if match(e) {
+			checkMessage(e, true)
+			historyCount++
+		}
+	})
+	cold.close()
+	if historyCount != 1 {
+		t.Fatalf("cold history: got %d Activity rows, want 1", historyCount)
+	}
+}
+
 func TestRealAIRCActivityMentionOnlyInJoinedChannel(t *testing.T) {
 	f := newRealChannelFixture(t)
 	if !pairLists(t, f.bin, SystemLocalFeature) || !pairLists(t, f.bin, systemSingleDeliveryFeature) {

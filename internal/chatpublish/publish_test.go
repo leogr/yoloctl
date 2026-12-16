@@ -49,6 +49,7 @@ func TestSystemPublishWire(t *testing.T) {
 	}{
 		{"all", SystemTarget{All: true}, `{"all":true}`},
 		{"accounts", SystemTarget{Accounts: []string{"alice", "bob"}}, `{"accounts":["alice","bob"]}`},
+		{"joined account", SystemTarget{JoinedAccount: "alice"}, `{"joined_account":"alice"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			requests := make(chan string, 1)
@@ -68,7 +69,13 @@ func TestSystemPublishWire(t *testing.T) {
 			}
 		})
 	}
-	for _, target := range []SystemTarget{{}, {All: true, Accounts: []string{"alice"}}} {
+	for _, target := range []SystemTarget{
+		{},
+		{All: true, Accounts: []string{"alice"}},
+		{All: true, JoinedAccount: "alice"},
+		{Accounts: []string{"alice"}, JoinedAccount: "bob"},
+		{All: true, Accounts: []string{"alice"}, JoinedAccount: "bob"},
+	} {
 		if _, err := SystemPublish(t.Context(), managedchat.Control{}, SystemPost{To: target}); err == nil || !strings.Contains(err.Error(), "exactly one target form") {
 			t.Fatalf("invalid target: %v", err)
 		}
@@ -90,6 +97,7 @@ func TestSystemPublishOutcomes(t *testing.T) {
 		{"missing ok", `{"code":"RATE_LIMITED","error":"private diagnostic"}` + "\n", ""},
 		{"invalid refusal", `{"ok":false,"code":"RATE_LIMITED","error":true}` + "\n", ""},
 		{"unknown refusal", `{"ok":false,"code":"UNEXPECTED","error":"private diagnostic"}` + "\n", ""},
+		{"empty code for all channels", `{"ok":false,"code":"NO_JOINED_CHANNELS","error":"private diagnostic"}` + "\n", ""},
 		{"missing receipt", `{"ok":true}` + "\n", ""},
 		{"missing record id", `{"ok":true,"result":{"time":"2026-12-11T15:00:00Z","records":[{"channel":"#space"}]}}` + "\n", ""},
 	} {
@@ -106,6 +114,28 @@ func TestSystemPublishOutcomes(t *testing.T) {
 				}
 			} else if !errors.As(err, &refusal) || refusal.Code != tc.refusal || strings.Contains(err.Error(), "private diagnostic") {
 				t.Fatalf("wanted refusal %s, got %v", tc.refusal, err)
+			}
+		})
+	}
+}
+
+func TestSystemPublishJoinedAccountEmptyResult(t *testing.T) {
+	for _, tc := range []struct {
+		name, reply string
+		want        error
+	}{
+		{"confirmed empty", `{"ok":false,"code":"NO_JOINED_CHANNELS","error":"no joins"}`, ErrNoJoinedChannels},
+		{"malformed refusal", `{"ok":false,"code":"NO_JOINED_CHANNELS"}`, ErrSystemPublishUncertain},
+		{"empty success", `{"ok":true,"result":{"time":"2026-12-11T15:00:00Z","records":[]}}`, ErrSystemPublishUncertain},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := testControlSocket(t, func(conn *net.UnixConn) {
+				_, _ = bufio.NewReader(conn).ReadString('\n')
+				_, _ = conn.Write([]byte(tc.reply + "\n"))
+			})
+			receipt, err := SystemPublish(t.Context(), c, SystemPost{To: SystemTarget{JoinedAccount: "alice"}})
+			if !errors.Is(err, tc.want) || !receipt.Time.IsZero() || len(receipt.Records) != 0 {
+				t.Fatalf("publish: %+v, %v", receipt, err)
 			}
 		})
 	}
