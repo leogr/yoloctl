@@ -50,7 +50,7 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 	if err != nil {
 		return err
 	}
-	if plan.Disk != store.DiskID || room.ID != plan.Room || !room.Prepared || !room.RuntimeEnabled {
+	if !plan.matchesRoom(store.DiskID, room.ID, room.Generation) || !room.Prepared || !room.RuntimeEnabled {
 		return errors.New("chat room or disk changed since migration consent")
 	}
 	if err := store.Verify(room); err != nil {
@@ -84,15 +84,18 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 		if err != nil || member.Revoked || member.Name != target.Box || member.BoxID != target.BoxID {
 			return fmt.Errorf("chat membership changed since migration consent; run yoloctl space upgrade %s again to review the current targets", req.Space)
 		}
-		if err := store.VerifyLegacyFolderMoves(room, member, target.ChatFolders); err != nil {
-			return err
-		}
 		cfg, err := agentbox.Load(req.Space, target.Box)
 		if err != nil {
 			return err
 		}
 		if cfg.ID != target.BoxID {
 			return errors.New("chat data upgrade found a replaced box declaration")
+		}
+		if err := agentbox.RequireChatMemberFeature(cfg, member.ID); err != nil {
+			return err
+		}
+		if err := store.VerifyLegacyFolderMoves(room, member, target.ChatFolders); err != nil {
+			return err
 		}
 		cfgs[target.Box], members[target.Box] = cfg, member
 		present := inventory.Runtime[target.Box]

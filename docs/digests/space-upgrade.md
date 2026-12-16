@@ -160,15 +160,20 @@ without a retry prompt. A later explicit invocation reads state again.
 [FACT] After consent to replace a VM, upgrade checks the retained VM under
 the host lifecycle lock. It starts a confirmed stopped VM with its saved
 settings, initialized disk and selected controller before checking chat.
-This adds one boot of the VM and its selected controller. The selected bundle
-and generation serve inspection through replacement. A running VM keeps its controller. If the
-ordinary upgrade boot discovers an OpenShell mismatch, the interactive
-repair route brings the selected controller online before offering
-replacement. The chat review runs outside the host lock. It uses exact
-declarations and runtime binds, distinguishes absent participants and
-rechecks the run and state before teardown. Chat No or EOF defers replacement
-with exit zero and leaves the old VM running. [18](#source-18) [25](#source-25)
-[26](#source-26) [27](#source-27)
+A running VM keeps its controller. If the ordinary upgrade boot discovers an
+OpenShell mismatch, the interactive repair route brings the selected
+controller online before offering replacement. [25](#source-25) [26](#source-26)
+
+[FACT] The retained chat inventory pings the selected controller before
+reading the native disk. With a different selected bundle, upgrade runs the
+invoking build's verified Linux companion from a private temporary directory.
+The read checks both build identities, the selected generation and native
+disk under the native space lock. It reads the room source before reviewing
+participant runtime, declaration and folder identities. Questions run
+outside the locks. The approved room generation, runs and folder identities
+are rechecked before teardown. Chat No or EOF defers replacement
+with exit zero and leaves the old VM running. [18](#source-18) [27](#source-27)
+[41](#source-41)
 
 [FACT] Upgrade filters the matching Lima stopped-instance fatal from its
 subprocess diagnostics through box review. An eligible connection failure
@@ -249,3 +254,4 @@ history are kept. [18](#source-18) [19](#source-19)
 38. <a id="source-38"></a> [Chat room check](../../cmd/yoloctl/space_upgrade_chat_room.go#L1) — `checkSpaceUpgradeChatRoom`, `keptSpaceUpgrade`, `chatUploadsVMSentence`; `compareSpaceVM` and `askSpaceUpgradeVM` in space_upgrade_vm.go; `withUploadIDs` in chat_observation.go and `UploadIDsOf` in internal/managedchat/status.go; the notice in `cliOperation`; the compatibility repair's sentence in `offerSpaceVMRecreate` (space_vm_compatibility.go).
 39. <a id="source-39"></a> [Chat room check tests](../../cmd/yoloctl/space_upgrade_chat_room_test.go#L1) — running and stopped declines, no answer, no terminal, an older controller, `unknown` cases and the yes path; `TestChatStatusReportsUploadIDsOnlyFromAVerifiedServer` in chat_status_upload_ids_test.go.
 40. <a id="source-40"></a> [Folder preservation](../../internal/managedchat/participant_folders_move.go#L19) — `PreviewParticipantFolderMoves`, `CheckParticipantFolderMoves`, `PreserveParticipantFolders` and `VerifyLegacyFolderMoves`. `internal/boxdata/preserve_linux.go` moves to the approved sibling without replacing it. Verified against `e1b039dc` and accompanying changes.
+41. <a id="source-41"></a> [Retained chat reader](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L53) — selected handshake, private inspector and native inventory. Verified against `2b9b74d69` and accompanying changes.

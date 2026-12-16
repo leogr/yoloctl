@@ -83,11 +83,14 @@ func (s Store) memberRelative(r *Room, m Member) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	raw, err := s.memberOwnerFile(m.Name, native)
+	raw, err := privateFile(s.Disk, filepath.Join(native, memberOwnerFile), 4096, os.Geteuid(), os.Getegid())
 	if errors.Is(err, os.ErrNotExist) {
 		return legacy, nil
 	}
 	if err != nil {
+		return "", err
+	}
+	if err := s.boxData().Verify(m.Name, []string{MemberDataFolder}); err != nil {
 		return "", err
 	}
 	legacyErr := safepath.VerifyPrivateDirectory(s.Disk, legacy, s.UID, s.GID)

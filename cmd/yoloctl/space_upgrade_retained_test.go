@@ -108,11 +108,13 @@ func retainedUpgradeFixture(t *testing.T, backend string, missingChatPin bool) *
 	oldCompat, oldRecreate := checkCommandVMCompatibility, recreateCompatibleSpace
 	oldDeploy, oldPing, oldInstall := deployControllerInfrastructure, pingDeployedController, installControllerBinary
 	oldInteractive, oldHost := spaceUpgradeVMInteractive, nestedHostFacts
+	oldChatInventory := readRetainedChatInventory
 	t.Cleanup(func() {
 		callControllerView, newDeploymentVM, controllerSpaceLookup, lookupDeploymentVM = oldView, oldFactory, oldLookup, oldDeployLookup
 		checkCommandVMCompatibility, recreateCompatibleSpace = oldCompat, oldRecreate
 		deployControllerInfrastructure, pingDeployedController, installControllerBinary = oldDeploy, oldPing, oldInstall
 		spaceUpgradeVMInteractive, nestedHostFacts = oldInteractive, oldHost
+		readRetainedChatInventory = oldChatInventory
 	})
 	spaceUpgradeVMInteractive = func(*cobra.Command) bool { return true }
 	nestedHostFacts = func() vmapi.NestedHostFacts { return vmapi.NestedHostFacts{OS: "linux"} }
@@ -212,6 +214,24 @@ func TestSpaceUpgradeBootsRetainedVMAndSelectedControllerBeforeReadingChat(t *te
 				record("ping")
 				return nil
 			}
+			readRetainedChatInventory = func(ctx context.Context, _ *retainedChatReader, b *spaceconfig.Bootstrap, participants bool, _ chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {
+				if status != "Running" || !ready || !participants {
+					t.Fatalf("read inventory before the selected controller was ready: %+v", b)
+				}
+				verifyUpgradeHostUnlocked(t, ctx, boot.Name)
+				if replaced {
+					if b.Bundle != current || b.Generation != "replacement" {
+						t.Fatalf("did not use replacement controller: %+v", b)
+					}
+					record("replacement chat inventory")
+				} else {
+					if b.Bundle != boot.Bundle || b.Generation != boot.Generation {
+						t.Fatalf("wrong retained controller: %+v", b)
+					}
+					record("retained chat inventory")
+				}
+				return chatUpgradeInventory{Plan: chatDataUpgradePlan{Disk: b.DiskID}}, nil
+			}
 			callControllerView = func(ctx context.Context, b *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
 				if status != "Running" || !ready {
 					t.Fatalf("shell request before the old controller was ready: %s", req.Method)
@@ -247,7 +267,7 @@ func TestSpaceUpgradeBootsRetainedVMAndSelectedControllerBeforeReadingChat(t *te
 			if err := runRetainedUpgrade(t.Context(), boot.Name, strings.NewReader("y\n"), &screen); err != nil {
 				t.Fatal(err)
 			}
-			want := []string{"require disk", "set mounts", "bind disk", "set resources", "boot", "deploy", "ping", "chat.status", "replace", chatMigrateMethod, "chat.status", "box.inventory", "chat.status"}
+			want := []string{"require disk", "set mounts", "bind disk", "set resources", "boot", "deploy", "ping", "retained chat inventory", "replace", chatMigrateMethod, "replacement chat inventory", "box.inventory", "chat.status"}
 			if !slices.Equal(events, want) ||
 				!strings.Contains(logs.String(), "Starting space fixture to check chat data before VM replacement.") ||
 				!strings.Contains(logs.String(), "Upgraded space fixture") ||
@@ -296,13 +316,14 @@ func TestSpaceUpgradeChecksRetainedInventoryFailureBeforeRecoveryAdvice(t *testi
 				}
 				return vmhost.Instance{Status: tc.status}, true, nil
 			}
-			callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, req controller.Request, _ controller.ClientIO) error {
-				if req.Method != "chat.status" {
-					t.Fatal(req.Method)
+			readRetainedChatInventory = func(ctx context.Context, _ *retainedChatReader, b *spaceconfig.Bootstrap, participants bool, _ chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {
+				if !participants || b.Bundle != boot.Bundle || b.Generation != boot.Generation {
+					t.Fatalf("wrong retained request: %+v", b)
 				}
 				reads++
-				return tc.err
+				return chatUpgradeInventory{}, retainedChatReadError(ctx, b, tc.err)
 			}
+
 			err := runRetainedUpgrade(t.Context(), boot.Name, strings.NewReader("y\n"), io.Discard)
 			if !errors.Is(err, tc.err) || reads != 1 || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("reads=%d err=%v", reads, err)
@@ -359,13 +380,32 @@ func TestSpaceUpgradeDefersRetirementOnChatNoOrEOF(t *testing.T) {
 				}
 
 				member := managedchat.Member{ID: managedchat.NewID(), Name: "worker", BoxID: managedchat.NewID()}
-				room := &managedchat.Room{ID: managedchat.NewID(), DiskID: boot.DiskID, Prepared: true, RuntimeEnabled: true, Members: []managedchat.Member{member}}
+				room := &managedchat.Room{ID: managedchat.NewID(), DiskID: boot.DiskID, Generation: 7, Prepared: true, RuntimeEnabled: true, Members: []managedchat.Member{member}}
 				legacy, err := layout.ChatMemberRelative(room.ID, member.ID)
 				if err != nil {
 					t.Fatal(err)
 				}
 				id := strings.Repeat("a", 64)
 				run := container.Run{ID: id, StartedAt: "fixture"}
+				readRetainedChatInventory = func(ctx context.Context, _ *retainedChatReader, b *spaceconfig.Bootstrap, participants bool, approved chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {
+					if !ready || status != "Running" || !participants || b.DiskID != boot.DiskID {
+						t.Fatalf("read inventory without the selected controller: %+v", b)
+					}
+					verifyUpgradeHostUnlocked(t, ctx, boot.Name)
+					snapshot := chatUpgradeInventory{Plan: chatDataUpgradePlan{Disk: b.DiskID, Room: room.ID, RoomGeneration: room.Generation}}
+					if projected {
+						return snapshot, nil
+					}
+					target := chatDataUpgradeTarget{Box: member.Name, BoxID: member.BoxID, Member: member.ID, Run: run}
+					if replaced {
+						if len(approved.Targets) != 1 || approved.Targets[0] != target {
+							t.Fatalf("replacement lost the approved retired target: %+v", approved)
+						}
+						target.Retired = true
+					}
+					snapshot.Plan.Targets = []chatDataUpgradeTarget{target}
+					return snapshot, nil
+				}
 				callControllerView = func(ctx context.Context, _ *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
 					if !ready || status != "Running" {
 						t.Fatal("read inventory without the selected controller")
@@ -589,10 +629,22 @@ func TestSpaceUpgradeDeploysSelectedControllerAfterCompatibilityBoot(t *testing.
 		return afterInspection
 	}
 	callControllerView = func(ctx context.Context, b *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
-		verifyUpgradeHostUnlocked(t, ctx, b.Name)
+		verifyUpgradeHostUnlocked(t, ctx, boot.Name)
+		if b.Bundle != boot.Bundle || b.Generation != boot.Generation || req.Method != "chat.status" {
+			t.Fatalf("checked wrong retained controller: %+v, %s", b, req.Method)
+		}
 		record(req.Method)
 		return json.NewEncoder(streams.Out).Encode(managedchat.Status{})
 	}
+	readRetainedChatInventory = func(ctx context.Context, _ *retainedChatReader, b *spaceconfig.Bootstrap, participants bool, _ chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {
+		if !participants || b.Bundle != boot.Bundle || b.Generation != boot.Generation {
+			t.Fatalf("read outside the retained deployment: %+v", b)
+		}
+		verifyUpgradeHostUnlocked(t, ctx, b.Name)
+		record("retained chat inventory")
+		return chatUpgradeInventory{Plan: chatDataUpgradePlan{Disk: b.DiskID}}, nil
+	}
+
 	master, terminal, err := pty.Open()
 	if err != nil {
 		t.Fatal(err)
@@ -617,7 +669,7 @@ func TestSpaceUpgradeDeploysSelectedControllerAfterCompatibilityBoot(t *testing.
 	}
 	// Lima proves nothing here, so the space's own controller reads the room
 	// first (Decision A); the compatibility probe follows in the start.
-	want := []string{"require disk", "set mounts", "bind disk", "set resources", "boot", "deploy", "ping", "chat.status", "probe", "chat.status", "replace"}
+	want := []string{"require disk", "set mounts", "bind disk", "set resources", "boot", "deploy", "ping", "chat.status", "probe", "retained chat inventory", "replace"}
 	if !slices.Equal(events, want) {
 		t.Fatalf("startup and repair events: %v", events)
 	}
@@ -843,6 +895,9 @@ func TestSpaceUpgradeLostReadReplyUsesObservedStateWithoutReceipt(t *testing.T) 
 						cancel()
 					}
 				})
+			}
+			readRetainedChatInventory = func(ctx context.Context, _ *retainedChatReader, selected *spaceconfig.Bootstrap, _ bool, _ chatDataUpgradePlan, notice io.Writer) (chatUpgradeInventory, error) {
+				return chatUpgradeInventory{}, controllerJSON(ctx, selected, "chat.status", nil, nil, new(managedchat.Status), notice)
 			}
 			var err error
 			if tc.method == "chat.status" {

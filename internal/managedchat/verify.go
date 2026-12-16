@@ -32,6 +32,29 @@ func (s Store) Verify(r *Room) error {
 	return nil
 }
 
+// VerifyRetainedRoom establishes the room source before reviewing participant
+// destinations on the VM being retained.
+func (s Store) VerifyRetainedRoom(r *Room) error {
+	if err := s.verifyRoom(r); err != nil {
+		return err
+	}
+	return s.verifyMember(r, r.Human)
+}
+
+// VerifyRetainedParticipant establishes the exact participant source. The
+// native destination is owned only when it has a valid member marker.
+func (s Store) VerifyRetainedParticipant(r *Room, m Member) (bool, error) {
+	relative, err := s.memberRelative(r, m)
+	if err == nil {
+		err = s.verifyMemberAt(relative)
+	}
+	if err != nil {
+		return false, &MemberStorageError{Member: m, Space: s.Space, Err: err}
+	}
+	native, err := layout.BoxDataLeafRelative(m.Name, MemberDataFolder)
+	return relative == native, err
+}
+
 // verifyRoom is the immutable storage proof. Exact-ID repair uses it before
 // saving a revoke and verifies the remaining credentials before publication.
 func (s Store) verifyRoom(r *Room) error {
@@ -71,6 +94,10 @@ func (s Store) verifyMember(r *Room, m Member) error {
 	if err != nil {
 		return err
 	}
+	return s.verifyMemberAt(rel)
+}
+
+func (s Store) verifyMemberAt(rel string) error {
 	if err := safepath.VerifyPrivateDirectory(s.Disk, rel, s.UID, s.GID); err != nil {
 		return err
 	}

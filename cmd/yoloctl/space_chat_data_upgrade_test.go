@@ -24,7 +24,7 @@ import (
 func TestSpaceUpgradeChatDataPlanDistinguishesAbsenceFromUnverifiedRuntime(t *testing.T) {
 	boot := &spaceconfig.Bootstrap{Name: "work", DiskID: managedchat.NewID()}
 	member := managedchat.Member{ID: managedchat.NewID(), Name: "worker", BoxID: managedchat.NewID()}
-	room := &managedchat.Room{ID: managedchat.NewID(), DiskID: boot.DiskID, Prepared: true, RuntimeEnabled: true, Members: []managedchat.Member{member}}
+	room := &managedchat.Room{ID: managedchat.NewID(), DiskID: boot.DiskID, Generation: 7, Prepared: true, RuntimeEnabled: true, Members: []managedchat.Member{member}}
 	containerID := strings.Repeat("a", 64)
 	legacy, err := layout.ChatMemberRelative(room.ID, member.ID)
 	if err != nil {
@@ -125,7 +125,7 @@ func TestSpaceUpgradeChatDataRejectsAStopDuringConsent(t *testing.T) {
 		t.Fatal(err)
 	}
 	member := managedchat.Member{ID: managedchat.NewID(), Name: "worker", BoxID: managedchat.NewID()}
-	room := &managedchat.Room{ID: managedchat.NewID(), DiskID: boot.DiskID, Prepared: true, RuntimeEnabled: true, Members: []managedchat.Member{member}}
+	room := &managedchat.Room{ID: managedchat.NewID(), DiskID: boot.DiskID, Generation: 7, Prepared: true, RuntimeEnabled: true, Members: []managedchat.Member{member}}
 	legacy, err := layout.ChatMemberRelative(room.ID, member.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -243,7 +243,7 @@ func TestSpaceUpgradeChatDataRetrySkipsCompletedStoppedMember(t *testing.T) {
 	completed := managedchat.Member{ID: managedchat.NewID(), Name: "completed", BoxID: managedchat.NewID()}
 	pending := managedchat.Member{ID: managedchat.NewID(), Name: "pending", BoxID: managedchat.NewID()}
 	room := &managedchat.Room{
-		ID: managedchat.NewID(), DiskID: boot.DiskID, Prepared: true, RuntimeEnabled: true,
+		ID: managedchat.NewID(), DiskID: boot.DiskID, Generation: 7, Prepared: true, RuntimeEnabled: true,
 		Members: []managedchat.Member{completed, pending},
 	}
 	completedTarget := chatDataUpgradeTarget{
@@ -252,7 +252,7 @@ func TestSpaceUpgradeChatDataRetrySkipsCompletedStoppedMember(t *testing.T) {
 	}
 	pendingTarget := chatDataUpgradeTarget{Box: pending.Name, BoxID: pending.BoxID, Member: pending.ID}
 	approved := chatDataUpgradePlan{
-		Room: room.ID, Disk: room.DiskID, Targets: []chatDataUpgradeTarget{completedTarget, pendingTarget},
+		Room: room.ID, Disk: room.DiskID, RoomGeneration: room.Generation, Targets: []chatDataUpgradeTarget{completedTarget, pendingTarget},
 	}
 	status := managedchat.Status{
 		Room: room, Members: []managedchat.MemberStatus{{ID: completed.ID, BoxDataProjection: true}},
@@ -322,8 +322,8 @@ func TestSpaceUpgradeRestoresLimaRoomBeforeMigratingRunningParticipant(t *testin
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			boot := &spaceconfig.Bootstrap{Name: "work", DiskID: managedchat.NewID(), VM: spaceconfig.VMSettings{Backend: tc.backend}}
 			member := managedchat.Member{ID: managedchat.NewID(), Name: "worker", BoxID: managedchat.NewID()}
-			room := &managedchat.Room{ID: managedchat.NewID(), DiskID: boot.DiskID, Prepared: true, RuntimeEnabled: true, Members: []managedchat.Member{member}}
-			approved := chatDataUpgradePlan{Room: room.ID, Disk: room.DiskID, Targets: []chatDataUpgradeTarget{{
+			room := &managedchat.Room{ID: managedchat.NewID(), DiskID: boot.DiskID, Generation: 7, Prepared: true, RuntimeEnabled: true, Members: []managedchat.Member{member}}
+			approved := chatDataUpgradePlan{Room: room.ID, Disk: room.DiskID, RoomGeneration: room.Generation, Targets: []chatDataUpgradeTarget{{
 				Box: member.Name, BoxID: member.BoxID, Member: member.ID, Running: tc.running,
 				Run: container.Run{ID: strings.Repeat("a", 64)},
 			}}}
@@ -397,5 +397,51 @@ func TestSpaceUpgradeRestoresLimaRoomBeforeMigratingRunningParticipant(t *testin
 				t.Fatalf("successful upgrade did not consume the checkpoint: %v, checkpoint %v", err, checkpointErr)
 			}
 		})
+	}
+}
+
+func TestChatDataUpgradeCheckpointRequiresCurrentRoomGeneration(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	boot := &spaceconfig.Bootstrap{Name: "work", DiskID: managedchat.NewID()}
+	current := chatDataUpgradePlan{
+		Disk: boot.DiskID, Room: managedchat.NewID(), RoomGeneration: 7,
+		Targets: []chatDataUpgradeTarget{{Box: "worker", BoxID: managedchat.NewID(), Member: managedchat.NewID()}},
+	}
+	dir, err := layout.SpaceBundleDir(boot.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	previousRead, previousInteractive := readRetainedChatInventory, spaceUpgradeVMInteractive
+	t.Cleanup(func() { readRetainedChatInventory, spaceUpgradeVMInteractive = previousRead, previousInteractive })
+	readRetainedChatInventory = func(context.Context, *retainedChatReader, *spaceconfig.Bootstrap, bool, chatDataUpgradePlan, io.Writer) (chatUpgradeInventory, error) {
+		return chatUpgradeInventory{Plan: current}, nil
+	}
+	spaceUpgradeVMInteractive = func(*cobra.Command) bool { return true }
+	for _, approvedGeneration := range []uint64{0, 6, 7} {
+		saved := current
+		saved.RoomGeneration = approvedGeneration
+		raw, err := json.Marshal(saved)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, chatDataUpgradeCheckpoint), raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		var prompt strings.Builder
+		cmd := &cobra.Command{}
+		cmd.SetContext(context.WithValue(t.Context(), retainedChatInventoryKey{}, &retainedChatReader{}))
+		cmd.SetIn(strings.NewReader("n\n"))
+		cmd.SetErr(&prompt)
+		plan, err := prepareChatDataUpgrade(cmd, boot)
+		if approvedGeneration == current.RoomGeneration {
+			if err != nil || plan == nil || prompt.Len() != 0 {
+				t.Fatalf("same-generation approval was lost: %+v, %v, %q", plan, err, &prompt)
+			}
+		} else if plan != nil || !errors.Is(err, errChatDataUpgradeDeclined) || !strings.Contains(prompt.String(), "once?") {
+			t.Fatalf("generation %d reused consent: %+v, %v, %q", approvedGeneration, plan, err, &prompt)
+		}
 	}
 }

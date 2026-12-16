@@ -96,8 +96,11 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 		upgrade := action == "upgrade"
 		if upgrade {
 			ctx := cmd.Context()
-			cmd.SetContext(withSpaceUpgradeDiagnostics(context.WithValue(ctx, spaceUpgradeKey{}, true), space))
+			reader := &retainedChatReader{}
+			upgradeCtx := withSpaceUpgradeDiagnostics(context.WithValue(ctx, spaceUpgradeKey{}, true), space)
+			cmd.SetContext(context.WithValue(upgradeCtx, retainedChatInventoryKey{}, reader))
 			defer cmd.SetContext(ctx)
+			defer reader.closeRetained(ctx)
 		}
 		return cliOperation(cmd, titles[action]+" space "+space, results[action], space, func() error {
 			update, restartSessions := upgrade, false
@@ -179,6 +182,9 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 				seed, err := loadControllerSeed(space)
 				if err != nil {
 					return err
+				}
+				if reader, ok := cmd.Context().Value(retainedChatInventoryKey{}).(*retainedChatReader); ok && update {
+					reader.closeOn(boot)
 				}
 				if err := startControllerSpace(cmd.Context(), boot, update, seed, cmd.ErrOrStderr()); err != nil {
 					var mismatch *spaceVMCompatibilityError

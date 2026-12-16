@@ -28,8 +28,9 @@ const chatDataUpgradeMethod = "chat.data-mount.upgrade"
 const chatDataUpgradeCheckpoint = "chat-data-mount-upgrade.json"
 
 type chatDataUpgradePlan struct {
-	Room, Disk string
-	Targets    []chatDataUpgradeTarget
+	Room, Disk     string
+	RoomGeneration uint64 `json:",omitempty"`
+	Targets        []chatDataUpgradeTarget
 }
 
 type chatDataUpgradeTarget struct {
@@ -148,8 +149,12 @@ func prepareChatDataUpgradeOnVM(cmd *cobra.Command, boot *spaceconfig.Bootstrap,
 	return &plan, nil
 }
 
+func (p chatDataUpgradePlan) matchesRoom(disk, room string, generation uint64) bool {
+	return p.Disk == disk && p.Room == room && p.RoomGeneration != 0 && p.RoomGeneration == generation
+}
+
 func (saved chatDataUpgradePlan) covers(current chatDataUpgradePlan) bool {
-	if saved.Disk != current.Disk || saved.Room != current.Room {
+	if !saved.matchesRoom(current.Disk, current.Room, current.RoomGeneration) {
 		return false
 	}
 	for _, t := range current.Targets {
@@ -168,7 +173,7 @@ func recheckChatDataUpgrade(ctx context.Context, boot *spaceconfig.Bootstrap, no
 	if err != nil {
 		return err
 	}
-	if approved.Disk != current.Disk || approved.Room != current.Room || !slices.Equal(approved.Targets, current.Targets) {
+	if approved.Disk != current.Disk || approved.Room != current.Room || approved.RoomGeneration != current.RoomGeneration || !slices.Equal(approved.Targets, current.Targets) {
 		return fmt.Errorf("chat participant state changed during upgrade review; run yoloctl space upgrade %s again to review the current targets", boot.Name)
 	}
 	return nil
@@ -195,13 +200,22 @@ func verifyChatDataBeforeVMRemoval(ctx context.Context, boot *spaceconfig.Bootst
 	if !ok {
 		return nil
 	}
-	return recheckChatDataUpgrade(ctx, boot, notice, approved, approved)
+	if err := recheckChatDataUpgrade(ctx, boot, notice, approved, approved); err != nil {
+		return err
+	}
+	if reader, ok := ctx.Value(retainedChatInventoryKey{}).(*retainedChatReader); ok {
+		reader.closeOn(boot)
+	}
+	return nil
 }
 
-// These reads use the selected old controller. The last released bundle
-// already exposes chat.status, box.inventory, box inspect and the exact
-// container target in its upgrade drift view.
+// An upgrade passes one inspector through the pre-update checks and VM
+// rechecks. Other lifecycle callers use the selected controller's views.
 func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, notice io.Writer, approved chatDataUpgradePlan) (chatDataUpgradePlan, error) {
+	if reader, ok := ctx.Value(retainedChatInventoryKey{}).(*retainedChatReader); ok {
+		snapshot, err := readRetainedChatInventory(ctx, reader, boot, true, approved, notice)
+		return snapshot.Plan, err
+	}
 	plan := chatDataUpgradePlan{Disk: boot.DiskID}
 	var status managedchat.Status
 	if err := controllerJSON(ctx, boot, "chat.status", nil, nil, &status, notice); err != nil {
@@ -221,7 +235,7 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 	if room.DiskID != boot.DiskID {
 		return plan, errors.New("chat status belongs to a different data disk")
 	}
-	plan.Room, plan.Disk = room.ID, room.DiskID
+	plan.Room, plan.Disk, plan.RoomGeneration = room.ID, room.DiskID, room.Generation
 	if len(room.Members) == 0 {
 		return plan, nil
 	}
@@ -238,7 +252,7 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 		boxes[entry.State.Name] = entry
 	}
 	previous := map[string]chatDataUpgradeTarget{}
-	if approved.Disk == plan.Disk && approved.Room == plan.Room {
+	if approved.matchesRoom(plan.Disk, plan.Room, plan.RoomGeneration) {
 		for _, target := range approved.Targets {
 			previous[target.Member] = target
 		}

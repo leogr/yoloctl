@@ -173,10 +173,11 @@ this build proves does not match it: a Firecracker image other than this
 build's default, or Lima container-stack pins or chat profile that differ from
 this build's. It reports other Lima template differences as not detectable.
 If the person accepts replacement of a stopped VM, upgrade boots the retained
-VM and its selected controller to inspect chat. Declining the separate chat
-migration leaves that VM running. Without a VM replacement, a chat room whose
-server lacks upload IDs keeps the space on its current build: the controller
-update runs only with that replacement. [29](#source-29) It combines the
+VM and its selected controller to inspect chat. When the selected bundle
+differs, a verified temporary companion reads the retained native chat
+inventory. Declining the separate chat migration leaves that VM running.
+Without a VM replacement, a chat room whose server lacks upload IDs keeps
+the space on its current build. [29](#source-29) It combines the
 controller update and holder-bound restarts with a full box drift plan, including
 earlier-build OpenShell helpers and changes to a box’s selected helper family. A verified Go installation with the selector omitted gets the Rust-default replacement offer.
 Before box changes, the first recreation prompt offers `all` when two or more

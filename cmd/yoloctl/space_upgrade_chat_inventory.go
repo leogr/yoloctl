@@ -1,0 +1,399 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/guestbinary"
+	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/lima"
+	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/session"
+	"github.com/leogr/yoloctl/internal/spaceconfig"
+	"github.com/leogr/yoloctl/internal/spaceenv"
+	"github.com/leogr/yoloctl/internal/spacelock"
+	vmhost "github.com/leogr/yoloctl/internal/vm"
+)
+
+const retainedChatInventoryAction = "chat-upgrade-inventory"
+
+type retainedChatInventoryKey struct{}
+
+type chatUpgradeInventoryRequest struct {
+	Space, Disk, DiskUUID, Bundle, Generation, Inspector string
+	Participants                                         bool
+	Approved                                             chatDataUpgradePlan
+}
+
+type retainedChatRoom struct {
+	ID, Disk          string
+	Generation        uint64
+	Backend           managedchat.ServerBackend
+	Enabled, Prepared bool
+}
+
+type chatUpgradeInventory struct {
+	Room *retainedChatRoom
+	Plan chatDataUpgradePlan
+}
+
+// One host upgrade keeps an inspector for its original selection. Reads of a
+// replacement VM use that VM's selected companion and skip the old copy.
+type retainedChatReader struct {
+	selected *spaceconfig.Bootstrap
+	binary   string
+	cleanup  func()
+}
+
+// closeOn is called under the host lifecycle lock, while the verified
+// selection still names the VM that owns the temporary files.
+func (r *retainedChatReader) closeOn(boot *spaceconfig.Bootstrap) {
+	cleanup, selected := r.cleanup, r.selected
+	r.selected, r.binary, r.cleanup = nil, "", nil
+	if cleanup != nil && selected != nil && sameUpgradeVMSelection(selected, boot) {
+		cleanup()
+	}
+}
+
+func (r *retainedChatReader) closeRetained(ctx context.Context) {
+	if r.selected == nil || r.cleanup == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+	defer cancel()
+	unlock, err := spacelock.Acquire(ctx, r.selected.Name, true)
+	if err != nil {
+		return
+	}
+	defer unlock()
+	boot, err := spaceconfig.LoadBootstrap(r.selected.Name)
+	if err == nil {
+		r.closeOn(boot)
+	}
+}
+
+var readRetainedChatInventory = func(ctx context.Context, reader *retainedChatReader, boot *spaceconfig.Bootstrap, participants bool, approved chatDataUpgradePlan, notice io.Writer) (chatUpgradeInventory, error) {
+	var snapshot chatUpgradeInventory
+	if err := validateUpgradeVMSelection(boot, boot); err != nil {
+		return snapshot, err
+	}
+	if err := pingDeployedController(ctx, boot, "control.ping", notice); err != nil {
+		return snapshot, retainedChatReadError(ctx, boot, err)
+	}
+	identity, err := controller.ExecutableIdentity()
+	if err != nil {
+		return snapshot, err
+	}
+	binary := session.VMBinaryPath
+	if boot.Bundle != identity {
+		if reader.selected == nil {
+			path, cleanup, err := stageRetainedChatInspector(ctx, boot.Name, notice)
+			if err != nil {
+				return snapshot, err
+			}
+			selected := *boot
+			reader.selected, reader.binary, reader.cleanup = &selected, path, cleanup
+		} else if !sameUpgradeVMSelection(reader.selected, boot) {
+			return snapshot, fmt.Errorf("the retained space changed before chat inspection; run yoloctl space upgrade %s again", boot.Name)
+		}
+		binary = reader.binary
+	}
+	input, err := json.Marshal(chatUpgradeInventoryRequest{
+		Space: boot.Name, Disk: boot.DiskID, DiskUUID: boot.DiskUUID, Bundle: boot.Bundle,
+		Generation: boot.Generation, Inspector: identity, Participants: participants, Approved: approved,
+	})
+	if err != nil {
+		return snapshot, err
+	}
+	cmd := vmhost.ShellCommand(ctx, boot.Name, "sudo", binary, "controller-internal", retainedChatInventoryAction)
+	cmd.Stdin = bytes.NewReader(input)
+	var raw bytes.Buffer
+	cmd.Stdout = &boundedChatWriter{Out: &raw, Remaining: managedchat.MaxDocument}
+	stderr, flush := infraStderr(notice, retainedChatInventoryAction)
+	defer flush()
+	stop := lima.AttachDiagnosticStderr(ctx, cmd, stderr)
+	defer stop()
+	if err := cmd.Run(); err != nil {
+		return snapshot, fmt.Errorf("inspect retained chat room: %w", err)
+	}
+	if err := decodeBoundedJSON(&raw, &snapshot, managedchat.MaxDocument); err != nil {
+		return snapshot, fmt.Errorf("decode retained chat inventory: %w", err)
+	}
+	if snapshot.Plan.Disk != boot.DiskID || snapshot.Room != nil && snapshot.Room.Disk != boot.DiskID ||
+		snapshot.Plan.Room != "" && (snapshot.Room == nil || snapshot.Plan.Room != snapshot.Room.ID || snapshot.Plan.RoomGeneration != snapshot.Room.Generation) {
+		return chatUpgradeInventory{}, errors.New("retained chat inventory reported a different disk or room")
+	}
+	return snapshot, nil
+}
+
+func retainedChatReadError(ctx context.Context, boot *spaceconfig.Bootstrap, err error) error {
+	if ctx.Err() == nil && controller.RefusedAsOlder(err) {
+		return olderChatUpgradeError(boot.Name, err)
+	}
+	return spaceUpgradeConnectionError(ctx, boot, err, true)
+}
+
+// The upload and root-owned executable have different directories. Only the
+// verified root copy is ever run and nothing replaces the selected companion.
+func stageRetainedChatInspector(ctx context.Context, space string, notice io.Writer) (_ string, cleanup func(), result error) {
+	arch, err := vmhost.ShellCommand(ctx, space, "uname", "-m").Output()
+	if err != nil {
+		return "", nil, fmt.Errorf("inspect the retained VM architecture: %w", err)
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return "", nil, err
+	}
+	artifact, err := guestbinary.Resolve(self, strings.TrimSpace(string(arch)))
+	if err != nil {
+		return "", nil, err
+	}
+	name := "/tmp/yoloctl-chat-upgrade." + rand.Text()
+	upload, installed := name+".upload", name+".root"
+	run := func(argv ...string) error {
+		cmd := vmhost.ShellCommand(ctx, space, argv...)
+		cmd.Stderr = notice
+		return cmd.Run()
+	}
+	remove := func(root bool, dir string) {
+		cleanCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+		defer cancel()
+		args := []string{"sh", "-c", `rm -f -- "$1/inspector" && rmdir -- "$1"`, "cleanup-chat-inspector", dir}
+		if root {
+			args = append([]string{"sudo"}, args...)
+		}
+		cmd := vmhost.ShellCommand(cleanCtx, space, args...)
+		cmd.Stderr = notice
+		if err := cmd.Run(); err != nil {
+			_, _ = fmt.Fprintf(notice, "clean up retained chat inspector %s: %v\n", dir, err)
+		}
+	}
+	if err := run("mkdir", "-m", "0700", "--", upload); err != nil {
+		return "", nil, fmt.Errorf("stage the retained chat inspector: %w", err)
+	}
+	defer remove(false, upload)
+	if err := vmhost.New().CopyTo(ctx, space, artifact.Path, upload+"/inspector"); err != nil {
+		return "", nil, fmt.Errorf("copy the retained chat inspector: %w", err)
+	}
+	if err := run("sudo", "mkdir", "-m", "0700", "--", installed); err != nil {
+		return "", nil, fmt.Errorf("prepare the protected retained chat inspector: %w", err)
+	}
+	defer func() {
+		if result != nil {
+			remove(true, installed)
+		}
+	}()
+	binary := installed + "/inspector"
+	if err := run("sudo", "sh", "-eu", "-c", `
+install -m 0700 -- "$1" "$2"
+printf '%s  %s\n' "$3" "$2" | sha256sum -c - >/dev/null
+`, "verify-chat-inspector", upload+"/inspector", binary, artifact.Sum); err != nil {
+		return "", nil, fmt.Errorf("verify the protected retained chat inspector: %w", err)
+	}
+	if artifact.Dynamic {
+		check, err := vmhost.ShellCommand(ctx, space, "sudo", binary, session.BinaryCheckArgument).Output()
+		if err != nil || strings.TrimSpace(string(check)) != session.BinaryCheckResponse {
+			return "", nil, fmt.Errorf("the retained VM cannot run its inspection companion; rebuild with CGO_ENABLED=0 or use a complete bundle: %v", err)
+		}
+	}
+	return binary, func() { remove(true, installed) }, nil
+}
+
+func (req chatUpgradeInventoryRequest) matches(native spaceenv.Context, inspector string) bool {
+	return req.Space == native.Space && req.Disk == native.DiskID && req.DiskUUID == native.DiskUUID &&
+		req.Bundle == native.Bundle && req.Generation == native.Generation && req.Inspector == inspector &&
+		native.DiskMount == layout.AccountDiskMount(req.Disk) && layout.ValidateIdentity(req.Disk) == nil
+}
+
+// This action does not use LoadRuntime: the selected controller and this
+// already verified inspector can have different executable identities.
+func runRetainedChatInventory(ctx context.Context, in io.Reader, out io.Writer) error {
+	var req chatUpgradeInventoryRequest
+	if err := decodeBoundedJSON(in, &req, managedchat.MaxDocument); err != nil {
+		return err
+	}
+	native, err := spaceenv.LoadTrusted()
+	if err != nil {
+		return err
+	}
+	inspector, err := controller.ExecutableIdentity()
+	if err != nil {
+		return err
+	}
+	if !req.matches(native, inspector) {
+		return errors.New("selected space, controller, disk or retained chat inspector changed")
+	}
+	if err := spaceenv.Configure(native); err != nil {
+		return err
+	}
+	if err := controller.VerifyRuntimeStorage(ctx); err != nil {
+		return err
+	}
+	release, err := spacelock.Acquire(ctx, native.Space, true)
+	if err != nil {
+		return err
+	}
+	defer release()
+	current, err := spaceenv.LoadTrusted()
+	if err != nil {
+		return err
+	}
+	if !req.matches(current, inspector) {
+		return errors.New("retained chat inventory selection changed before the native read")
+	}
+	if err := controller.VerifyRuntimeStorage(ctx); err != nil {
+		return err
+	}
+	store, err := controller.NativeChatStore()
+	if err != nil {
+		return err
+	}
+	snapshot, err := readRetainedChatSnapshot(ctx, store, req, native.CatalogDir, spaceenv.RunRoot)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(out).Encode(snapshot)
+}
+
+func readRetainedChatSnapshot(ctx context.Context, store managedchat.Store, req chatUpgradeInventoryRequest, source, root string) (chatUpgradeInventory, error) {
+	if req.Participants {
+		catalogs, _, cleanup, err := controller.CatalogSnapshot(source, root)
+		if err != nil {
+			return chatUpgradeInventory{}, fmt.Errorf("snapshot catalogs for retained chat inspection: %w", err)
+		}
+		defer cleanup()
+		spaceenv.UseCatalogSnapshot(catalogs)
+	}
+	return collectRetainedChatInventory(ctx, store, req)
+}
+
+func collectRetainedChatInventory(ctx context.Context, store managedchat.Store, req chatUpgradeInventoryRequest) (chatUpgradeInventory, error) {
+	snapshot := chatUpgradeInventory{Plan: chatDataUpgradePlan{Disk: store.DiskID}}
+	room, err := store.ReadManifestSnapshot()
+	if errors.Is(err, os.ErrNotExist) {
+		return snapshot, nil
+	}
+	if err != nil {
+		return snapshot, err
+	}
+	snapshot.Room = &retainedChatRoom{ID: room.ID, Disk: room.DiskID, Generation: room.Generation, Backend: room.Backend, Enabled: room.RuntimeEnabled, Prepared: room.Prepared}
+	if !room.Prepared || !room.RuntimeEnabled {
+		return snapshot, nil
+	}
+	if err := store.VerifyRetainedRoom(room); err != nil {
+		return snapshot, err
+	}
+	snapshot.Plan.Room, snapshot.Plan.RoomGeneration = room.ID, room.Generation
+	if !req.Participants || len(room.Members) == 0 {
+		return snapshot, nil
+	}
+	boxes, err := newBoxStateResolver().ResolveSpace(ctx, store.Space, boxstate.RuntimeInventory)
+	if err != nil {
+		return snapshot, err
+	}
+	if _, err := chatInventory(boxes); err != nil {
+		return snapshot, err
+	}
+	byName := make(map[string]boxstate.Box, len(boxes))
+	for _, box := range boxes {
+		byName[box.Name] = box
+	}
+	retirements := managedchat.UpgradeRetirements{Dir: spaceenv.RunRoot}
+	previous := make(map[string]chatDataUpgradeTarget)
+	if req.Approved.matchesRoom(room.DiskID, room.ID, room.Generation) {
+		for _, target := range req.Approved.Targets {
+			previous[target.Member] = target
+		}
+	}
+	client := container.New(store.Space)
+	for _, member := range room.Members {
+		if member.Revoked {
+			continue
+		}
+		box := byName[member.Name]
+		if box.Config == nil || box.Config.ID != member.BoxID {
+			return snapshot, fmt.Errorf("chat member %s has no matching box declaration; run yoloctl chat revoke %s --space %s before upgrading", member.Name, member.ID, store.Space)
+		}
+		if err := agentbox.RequireChatMemberFeature(box.Config, member.ID); err != nil {
+			return snapshot, err
+		}
+		prior := previous[member.ID]
+		resuming := prior.Box == member.Name && prior.BoxID == member.BoxID && snapshot.Plan.verifiesRetirement(prior, retirements.Read(member.BoxID))
+		wasAbsent := prior.Box == member.Name && prior.BoxID == member.BoxID && prior.Run.ID == "" && box.Runtime == boxstate.RuntimeMissing
+		native, err := store.VerifyRetainedParticipant(room, member)
+		if err != nil {
+			return snapshot, err
+		}
+		if native && ((!resuming && !prior.Running && !wasAbsent) || box.Runtime == boxstate.RuntimeRunning || box.Runtime == boxstate.RuntimeStopped) {
+			continue
+		}
+		reuseAbsent := false
+		if wasAbsent {
+			started, err := store.LegacyFolderMovesStarted(member.Name, prior.ChatFolders)
+			if err != nil {
+				return snapshot, err
+			}
+			reuseAbsent = native || started
+		}
+		target := chatDataUpgradeTarget{Box: member.Name, BoxID: member.BoxID, Member: member.ID}
+		switch box.Runtime {
+		case boxstate.RuntimeMissing:
+			if box.Container != nil {
+				return snapshot, fmt.Errorf("box %s has contradictory runtime inventory", member.Name)
+			}
+			if resuming || reuseAbsent {
+				if err := store.VerifyLegacyFolderMoves(room, member, prior.ChatFolders); err != nil {
+					return snapshot, err
+				}
+				target = prior
+				target.Retired = resuming
+			}
+		case boxstate.RuntimeRunning, boxstate.RuntimeStopped:
+			details, err := client.Inspect(ctx, member.Name)
+			if err != nil {
+				return snapshot, err
+			}
+			if err := retainedChatRunMatches(store.Space, box, details); err != nil {
+				return snapshot, err
+			}
+			if err := agentbox.VerifyChatDataUpgradeRuntime(box.Config, details); err != nil {
+				return snapshot, err
+			}
+			target.Run, target.Running = container.RunOf(details), details.Running
+		default:
+			return snapshot, fmt.Errorf("box %s runtime inventory is unavailable; rerun space upgrade after it can be inspected", member.Name)
+		}
+		if !target.Retired && !reuseAbsent {
+			moves, err := agentbox.PreviewChatFolderPreservation(box.Config)
+			if err != nil {
+				return snapshot, err
+			}
+			target.ChatFolders = moves
+		}
+		snapshot.Plan.Targets = append(snapshot.Plan.Targets, target)
+	}
+	return snapshot, nil
+}
+
+func retainedChatRunMatches(space string, box boxstate.Box, details *container.Details) error {
+	if details == nil || container.ValidateContainerID(details.ID) != nil || box.Container == nil || box.Container.ID == "" ||
+		!strings.HasPrefix(details.ID, box.Container.ID) || details.Name != box.Name ||
+		details.Labels[agentbox.LabelAgentbox] != box.Name || details.Labels[agentbox.LabelSpace] != space ||
+		details.Running != (box.Runtime == boxstate.RuntimeRunning) || details.Running && (details.PID <= 0 || details.StartedAt == "") ||
+		!details.Running && !agentbox.NativeTaskInactive(details) {
+		return fmt.Errorf("box %s runtime changed or cannot be verified; run yoloctl space upgrade %s again when its container can be inspected", box.Name, space)
+	}
+	return nil
+}

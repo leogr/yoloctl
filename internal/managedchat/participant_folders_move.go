@@ -87,6 +87,23 @@ func (s Store) PreserveParticipantFolders(box string, moves ParticipantFolderMov
 	return nil
 }
 
+// LegacyFolderMovesStarted reports whether an approved sibling already
+// exists. Its presence does not prove ownership; the exact resume check
+// still verifies both identities before accepting it.
+func (s Store) LegacyFolderMovesStarted(box string, moves ParticipantFolderMoves) (bool, error) {
+	for _, move := range moves {
+		if move.Inode == 0 {
+			continue
+		}
+		if _, err := s.boxData().LeafIdentity(box, move.Saved); err == nil {
+			return true, nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return false, err
+		}
+	}
+	return false, nil
+}
+
 // VerifyLegacyFolderMoves checks the two approved destinations before retirement.
 // The credential move can have completed already with the same member's inode.
 func (s Store) VerifyLegacyFolderMoves(room *Room, member Member, moves ParticipantFolderMoves) error {

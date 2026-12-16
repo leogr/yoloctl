@@ -201,6 +201,13 @@ func TestSpaceUpgradeRoomQuestionYesRecreates(t *testing.T) {
 		status.Room.DiskID = boot.DiskID
 		return json.NewEncoder(streams.Out).Encode(status)
 	}
+	readRetainedChatInventory = func(ctx context.Context, _ *retainedChatReader, got *spaceconfig.Bootstrap, participants bool, _ chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {
+		verifyUpgradeHostUnlocked(t, ctx, boot.Name)
+		if !participants || got.DiskID != boot.DiskID || got.Bundle != boot.Bundle || got.Generation != boot.Generation {
+			t.Fatalf("wrong retained participant request: %+v", got)
+		}
+		return chatUpgradeInventory{Plan: chatDataUpgradePlan{Disk: got.DiskID}}, nil
+	}
 	replaced := errors.New("replaced")
 	recreateCompatibleSpace = func(_ *cobra.Command, got *spaceconfig.Bootstrap) error {
 		if got.Name != boot.Name {

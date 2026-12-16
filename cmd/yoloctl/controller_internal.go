@@ -226,6 +226,8 @@ func runControllerInternal(ctx context.Context, args []string) error {
 		return safepath.WriteFile("/etc", "yoloctl/controller.json", raw, 0o600)
 	case "connect":
 		return connectController(ctx)
+	case retainedChatInventoryAction:
+		return runRetainedChatInventory(ctx, os.Stdin, os.Stdout)
 	}
 	// Exact worker intake claims infrastructure before runtime child execution.
 	if args[0] == "worker" {

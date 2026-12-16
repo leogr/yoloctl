@@ -301,6 +301,15 @@ func TestSpaceUpgradeAsksAboutTheVMBeforeTheControllerUpdate(t *testing.T) {
 	}
 	t.Cleanup(func() { callControllerView = previousControllerView })
 
+	previousInventory := readRetainedChatInventory
+	t.Cleanup(func() { readRetainedChatInventory = previousInventory })
+	readRetainedChatInventory = func(_ context.Context, _ *retainedChatReader, selected *spaceconfig.Bootstrap, participants bool, _ chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {
+		if !participants {
+			t.Fatal("the approved VM replacement needs the participant preview")
+		}
+		return chatUpgradeInventory{Plan: chatDataUpgradePlan{Disk: selected.DiskID}}, nil
+	}
+
 	for _, answer := range []string{"y\n", "n\n"} {
 		t.Run(strings.TrimSpace(answer), func(t *testing.T) {
 			shortYoloctlHome(t)
