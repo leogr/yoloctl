@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -70,7 +71,10 @@ func recordChoiceOperators(s managedchat.Store, roomID string, want managedchat.
 	if r.ID != roomID || r.Generation != want.Generation || !r.Prepared || !r.RuntimeEnabled || r.ChannelLifecyclePending {
 		return errors.New("managed chat scope changed before recording choice operators")
 	}
-	if !slices.ContainsFunc(r.Members, func(m managedchat.Member) bool { return !m.Revoked && m.ChannelOperator }) {
+	if r.Schema == managedchat.LiveAccessRoomSchema {
+		return errors.New("live choice operator history requires verified channel access")
+	}
+	if !hasChoiceOperators(r) {
 		return nil
 	}
 	// The privately published configuration is the same one the control
@@ -248,4 +252,86 @@ func privateChoiceOperatorFile(root, rel string, limit int64, uid, gid int) ([]b
 		return nil, errors.New("managed chat file is not private to its expected owner")
 	}
 	return raw, nil
+}
+
+func hasChoiceOperators(room *managedchat.Room) bool {
+	return slices.ContainsFunc(room.Members, func(member managedchat.Member) bool {
+		return member.ChannelOperator && !member.Revoked
+	})
+}
+
+func readableChoiceOperators(room *managedchat.Room, access managedchat.ChannelStatus) map[string]int {
+	readable := make(map[string]int)
+	if access.Mode == nil || access.State != "active" {
+		return readable
+	}
+	for i, member := range room.Members {
+		if member.Revoked || !member.ChannelOperator {
+			continue
+		}
+		account, _ := managedchat.AuthAccount(member.ID)
+		if *access.Mode == managedchat.ChannelOpen || slices.ContainsFunc(access.Grants, func(grant managedchat.ChannelGrant) bool {
+			return grant.Account == account
+		}) {
+			readable[account] = i
+		}
+	}
+	return readable
+}
+
+func recordObservedChoiceOperators(store managedchat.Store, room *managedchat.Room, channelID string, access managedchat.ChannelStatus) error {
+	readable := readableChoiceOperators(room, access)
+	accounts := make([]string, 0, len(readable))
+	for account := range readable {
+		accounts = append(accounts, account)
+	}
+	set := choiceOperatorSlots(accounts, readable, len(room.Members))
+	if len(set) == 0 {
+		return nil
+	}
+	return unionChoiceOperators(store, room, channelID, set)
+}
+
+// The live room must prove its applied distribution and first channel UUIDs
+// even when the optional history has no accounts to record.
+func proveLiveChannelPublication(ctx context.Context, store managedchat.Store, room *managedchat.Room, control managedchat.Control) (*managedchat.Room, managedchat.Applied, error) {
+	applied, err := verifiedChannelAccess(ctx, store, room, control)
+	if err != nil {
+		return nil, applied, err
+	}
+	var observed []managedchat.ChannelStatus
+	for _, channel := range room.ChannelCatalog() {
+		if channel.AIRCID != "" {
+			continue
+		}
+		access, err := control.ChannelStatus(ctx, channel.Name, applied)
+		if err != nil {
+			return nil, applied, err
+		}
+		if access.State != "active" {
+			return nil, applied, fmt.Errorf("%s is not active in the applied catalog", channel.Name)
+		}
+		observed = append(observed, access)
+	}
+	if len(observed) != 0 {
+		room, err = store.RecordChannelLifecycleIDs(room, observed)
+	}
+	return room, applied, err
+}
+
+func recordLiveChoiceOperators(ctx context.Context, store managedchat.Store, room *managedchat.Room, control managedchat.Control, applied managedchat.Applied) error {
+	if !hasChoiceOperators(room) {
+		return nil
+	}
+	var failures []error
+	for _, channel := range room.ChannelCatalog() {
+		access, err := observeChannelAccess(ctx, control, applied, channel)
+		if err == nil {
+			err = recordObservedChoiceOperators(store, room, channel.ID, access)
+		}
+		if err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", channel.Name, err))
+		}
+	}
+	return errors.Join(failures...)
 }

@@ -18,7 +18,9 @@ import (
 // ManageSnapshot is what the dialogs show: the room's channels (active and
 // archived) and the space's boxes as the controller reports them now.
 type ManageSnapshot struct {
-	Room string
+	Room, Disk string
+	LiveAccess bool
+	Readers    map[string]string // active identity ID to display name
 	// Generation is the desired catalog generation; Applied is the one the
 	// verified server holds (0: no proof, or a lifecycle change pending).
 	Generation, Applied int
@@ -36,11 +38,18 @@ type ManagedPending struct {
 
 // ManagedChannel is one channel of the room.
 type ManagedChannel struct {
-	ID, Name  string
-	Archived  bool
-	Protected bool     // #space: never archived or purged
-	Members   []string // member IDs with access
-	Operators []string // member IDs that are channel operators
+	ID, Name, AIRCID string
+	Access           *ManagedAccess
+	Archived         bool
+	Protected        bool     // #space: never archived or purged
+	Members          []string // member IDs with access
+	Operators        []string // member IDs that are channel operators
+}
+
+type ManagedAccess struct {
+	Mode, Unavailable string
+	Grants, Pending   map[string]bool
+	Joined            map[string]uint64
 }
 
 // ManagedBox is one declared box of the space and its room enrollment.
@@ -69,8 +78,10 @@ const (
 	ManageEnroll        = "enroll"         // chat enroll BOX
 	ManageAdd           = "add"            // chat channel add BOX CHANNEL
 	ManageRemove        = "remove"         // chat channel remove BOX CHANNEL
-	ManageStart         = "start"          // box start BOX --no-attach
-	ManageDestroy       = "destroy"        // box destroy BOX
+	ManageOpen          = "open"
+	ManageClose         = "close"
+	ManageStart         = "start"   // box start BOX --no-attach
+	ManageDestroy       = "destroy" // box destroy BOX
 	// ManageCreateBox declares a box from a template, no container:
 	// box create BOX --template T --account A --manifest-only --expect-preview D
 	ManageCreateBox = "create-box"
@@ -81,7 +92,11 @@ const (
 type ManageStep struct {
 	Kind               string
 	Channel, ChannelID string
+	AccessChannelID    string
 	Box, BoxID         string
+	MemberID, Disk     string
+	LiveAccess         bool
+	MemberIdentities   []ManageMemberIdentity
 	Members            []string // box names: create and restore
 	Coordinator        string   // box name, create and restore; "" for none
 	Room               string
@@ -92,6 +107,10 @@ type ManageStep struct {
 	// the host returns the step unchanged, so a late reply is matched to
 	// its action and never to a later one.
 	Run int
+}
+
+type ManageMemberIdentity struct {
+	MemberID, BoxID string
 }
 
 // TemplateRequest asks the host to resolve a new box from a template. Form
@@ -127,16 +146,21 @@ type TemplatesMsg struct {
 
 // Manage step outcomes.
 const (
-	ManageDone      = "done"
-	ManageRefused   = "refused"
-	ManageUncertain = "uncertain" // the next action requires a fresh read
+	ManageDone          = "done"
+	ManageServerRefused = "server-refused"
+	ManageRefused       = "refused"
+	ManagePartial       = "partial"
+	ManageUncertain     = "uncertain" // the next action requires a fresh read
 )
 
 // ManageResultMsg answers a Manage step.
 type ManageResultMsg struct {
-	Step  ManageStep
-	State string
-	Err   error
+	Step             ManageStep
+	State            string
+	Err              error
+	Outcome          []string
+	RefreshAttempted bool
+	RefreshError     error
 	// Snapshot is the facts read again after the step (nil: unreadable).
 	Snapshot *ManageSnapshot
 }
@@ -250,7 +274,11 @@ func (s *ManageSnapshot) addProgress(box, channel string) addState {
 		return addEnroll
 	case b.MemberBox != b.ID:
 		return addMismatch
-	case !slices.Contains(c.Members, b.Member):
+	case c.Access != nil && c.Access.Unavailable != "":
+		return addUnapplied
+	case s.LiveAccess && c.Access != nil && c.Access.Joined[b.Member] == 0:
+		return addAdd
+	case !s.LiveAccess && !slices.Contains(c.Members, b.Member):
 		return addAdd
 	case s.Applied == 0 || s.Applied != s.Generation:
 		return addUnapplied
@@ -267,7 +295,7 @@ func (s *ManageSnapshot) nextAddStep(box, channel string) (ManageStep, bool) {
 	case addEnroll:
 		return ManageStep{Kind: ManageEnroll, Box: b.Name, BoxID: b.ID, Room: s.Room, Generation: s.Generation}, true
 	case addAdd:
-		return ManageStep{Kind: ManageAdd, Box: b.Name, BoxID: b.ID, Channel: c.Name, ChannelID: c.ID, Room: s.Room, Generation: s.Generation}, true
+		return s.bindAccess(ManageStep{Kind: ManageAdd, Box: b.Name, BoxID: b.ID, Channel: c.Name, ChannelID: c.ID, Room: s.Room, Generation: s.Generation}), true
 	}
 	return ManageStep{}, false
 }
@@ -282,4 +310,30 @@ func (s *ManageSnapshot) otherCoordinator(c *ManagedChannel, member string) bool
 		}
 	}
 	return false
+}
+
+// bindAccess captures the reviewed lifecycle and the exact enrolled identities
+// alongside the labels used to display the command in Manage.
+func (s *ManageSnapshot) bindAccess(step ManageStep) ManageStep {
+	if !s.LiveAccess {
+		return step
+	}
+	switch step.Kind {
+	case ManageCreateChannel, ManageArchive, ManageRestore, ManagePurge, ManageAdd, ManageRemove, ManageOpen, ManageClose:
+	default:
+		return step
+	}
+	step.Disk, step.LiveAccess = s.Disk, true
+	if c := s.channel(step.Channel); c != nil {
+		step.AccessChannelID = c.AIRCID
+	}
+	if b := s.box(step.Box); b != nil {
+		step.MemberID = b.Member
+	}
+	for _, name := range step.Members {
+		if b := s.box(name); b != nil {
+			step.MemberIdentities = append(step.MemberIdentities, ManageMemberIdentity{b.Member, b.MemberBox})
+		}
+	}
+	return step
 }

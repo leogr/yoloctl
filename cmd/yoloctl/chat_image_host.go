@@ -204,7 +204,14 @@ func chatImageIdentity(header chatstream.Header, channelName string) (chatImageR
 		channels = []managedchat.Channel{{ID: managedchat.LegacyChannelID(header.RoomID), Name: header.Channel, Members: []string{input.HumanID}}}
 	}
 	for _, channel := range channels {
-		if channel.Name == channelName && slices.Contains(channel.Members, input.HumanID) {
+		if channel.Name != channelName {
+			continue
+		}
+		if header.Schema == managedchat.LiveAccessRoomSchema {
+			if managedchat.ValidateAIRCChannelID(channel.AIRCID) == nil {
+				input.ChannelID, input.AIRCID = channel.ID, channel.AIRCID
+			}
+		} else if slices.Contains(channel.Members, input.HumanID) {
 			input.ChannelID = channel.ID
 		}
 	}

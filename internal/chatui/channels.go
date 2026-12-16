@@ -432,9 +432,8 @@ func (m *Model) refreshForUnknown(accounts ...string) tea.Cmd {
 
 // ChannelInfo describes one catalog channel.
 type ChannelInfo struct {
-	Name    string
-	ID      string // immutable identity; empty when the host has none
-	Members int    // members with access, as the controller declares
+	Name string
+	ID   string // immutable identity; empty when the host has none
 }
 
 // MembershipMsg reports this connection's membership in a channel:

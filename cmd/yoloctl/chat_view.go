@@ -1341,10 +1341,10 @@ func chatCatalog(c chatstream.Catalog) chatui.CatalogMsg {
 		out.Default = h.Channel
 	}
 	for _, ch := range h.Channels {
-		out.Channels = append(out.Channels, chatui.ChannelInfo{Name: ch.Name, ID: ch.ID, Members: len(ch.Members)})
+		out.Channels = append(out.Channels, chatui.ChannelInfo{Name: ch.Name, ID: ch.ID})
 	}
 	for _, ch := range h.ArchivedChannels {
-		out.Archived = append(out.Archived, chatui.ChannelInfo{Name: ch.Name, ID: ch.ID, Members: len(ch.Members)})
+		out.Archived = append(out.Archived, chatui.ChannelInfo{Name: ch.Name, ID: ch.ID})
 	}
 	for _, deleted := range h.DeletedChannels {
 		out.Deleted = append(out.Deleted, deleted.ID)

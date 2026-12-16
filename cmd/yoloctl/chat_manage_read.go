@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/boxstate"
@@ -19,14 +20,18 @@ import (
 // manageChannelList is the part of `chat channel list --json` the dialog
 // reads (S2's chatChannelSnapshot).
 type manageChannelList struct {
-	RoomID            string                          `json:"room_id"`
-	Generation        uint64                          `json:"generation"`
-	Channels          []managedchat.Channel           `json:"channels"`
-	ArchivedChannels  []managedchat.Channel           `json:"archived_channels"`
-	Operators         map[string][]string             `json:"operators"`
-	Identities        []managedchat.BootstrapIdentity `json:"identities"`
-	AppliedGeneration uint64                          `json:"applied_generation"`
-	DefaultChannel    string                          `json:"default_channel"`
+	LiveAccess        bool                                 `json:"live_access"`
+	DiskID            string                               `json:"disk_id"`
+	Access            map[string]expandedChatChannelAccess `json:"channel_access"`
+	RoomID            string                               `json:"room_id"`
+	Generation        uint64                               `json:"generation"`
+	Channels          []managedchat.Channel                `json:"channels"`
+	ArchivedChannels  []managedchat.Channel                `json:"archived_channels"`
+	EligibleOperators []string                             `json:"eligible_operators"`
+	Operators         map[string][]string                  `json:"operators"`
+	Identities        []managedchat.BootstrapIdentity      `json:"identities"`
+	AppliedGeneration uint64                               `json:"applied_generation"`
+	DefaultChannel    string                               `json:"default_channel"`
 	PendingLifecycle  *struct {
 		Action    string `json:"action"`
 		ChannelID string `json:"channel_id"`
@@ -87,22 +92,58 @@ func readManageSnapshot(ctx context.Context, space string) (*chatui.ManageSnapsh
 // when it is a channel operator anywhere, as S2 derives channel operators
 // from that capability.
 func manageSnapshotOf(list manageChannelList, status managedchat.Status, boxes []boxStateRowJSON, targets []runTarget) *chatui.ManageSnapshot {
-	s := &chatui.ManageSnapshot{Room: list.RoomID, Generation: int(list.Generation), Applied: int(list.AppliedGeneration)}
+	s := &chatui.ManageSnapshot{Room: list.RoomID, Disk: list.DiskID, LiveAccess: list.LiveAccess, Readers: map[string]string{}, Generation: int(list.Generation), Applied: int(list.AppliedGeneration)}
 	if p := list.PendingLifecycle; p != nil {
 		s.Pending = &chatui.ManagedPending{Action: p.Action, ChannelID: p.ChannelID, Name: p.Name}
 	}
 	operator := map[string]bool{}
+	for _, id := range list.EligibleOperators {
+		operator[id] = true
+	}
 	for _, ids := range list.Operators {
 		for _, id := range ids {
 			operator[id] = true
 		}
 	}
+	for _, identity := range list.Identities {
+		if !identity.Revoked {
+			s.Readers[identity.ID] = identity.Name
+		}
+	}
 	for _, c := range list.Channels {
-		s.Channels = append(s.Channels, chatui.ManagedChannel{ID: c.ID, Name: c.Name, Protected: c.Name == list.DefaultChannel || c.Name == "#space",
-			Members: slices.Clone(c.Members), Operators: slices.Clone(list.Operators[c.ID])})
+		ch := chatui.ManagedChannel{ID: c.ID, Name: c.Name, AIRCID: c.AIRCID, Protected: c.Name == list.DefaultChannel || c.Name == "#space",
+			Members: slices.Clone(c.Members), Operators: slices.Clone(list.Operators[c.ID])}
+		if list.LiveAccess {
+			ch.Operators = slices.Clone(list.EligibleOperators)
+			raw, ok := list.Access[c.ID]
+			access := &chatui.ManagedAccess{Mode: string(raw.Mode), Unavailable: raw.Unavailable,
+				Grants: map[string]bool{}, Pending: map[string]bool{}, Joined: map[string]uint64{}}
+			if !ok {
+				access.Unavailable = "The channel observation was absent."
+			}
+			for _, row := range raw.Grants {
+				access.Grants[row.MemberID] = true
+			}
+			for _, row := range raw.Pending {
+				access.Pending[row.MemberID] = true
+			}
+			for _, row := range raw.Joined {
+				access.Joined[row.MemberID] = row.Sessions
+			}
+			if access.Unavailable == "" {
+				for id := range s.Readers {
+					if raw.Mode == managedchat.ChannelOpen || access.Grants[id] || access.Joined[id] > 0 {
+						ch.Members = append(ch.Members, id)
+					}
+				}
+				slices.SortFunc(ch.Members, func(a, b string) int { return strings.Compare(s.Readers[a], s.Readers[b]) })
+			}
+			ch.Access = access
+		}
+		s.Channels = append(s.Channels, ch)
 	}
 	for _, c := range list.ArchivedChannels {
-		s.Channels = append(s.Channels, chatui.ManagedChannel{ID: c.ID, Name: c.Name, Archived: true, Members: slices.Clone(c.Members)})
+		s.Channels = append(s.Channels, chatui.ManagedChannel{ID: c.ID, Name: c.Name, AIRCID: c.AIRCID, Archived: true, Members: slices.Clone(c.Members)})
 	}
 	recreate := map[string]bool{}
 	reasons := map[string]string{}

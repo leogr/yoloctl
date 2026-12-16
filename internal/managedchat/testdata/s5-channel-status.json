@@ -1,0 +1,97 @@
+{
+  "absent": {
+    "ok": true,
+    "result": {
+      "applied_generation": 2,
+      "channel": "#space",
+      "config_sha256": "abababababababababababababababababababababababababababababababab",
+      "grants": [],
+      "id": null,
+      "incarnation": "22222222-2222-4222-8222-222222222222",
+      "joined": [],
+      "mode": null,
+      "state": "absent"
+    }
+  },
+  "closed": {
+    "ok": true,
+    "result": {
+      "applied_generation": 1,
+      "channel": "#space",
+      "config_sha256": "abababababababababababababababababababababababababababababababab",
+      "grants": [
+        {
+          "account": "alice",
+          "pending": false
+        },
+        {
+          "account": "bob",
+          "pending": false
+        },
+        {
+          "account": "carol",
+          "pending": false
+        },
+        {
+          "account": "eve",
+          "pending": true
+        }
+      ],
+      "id": "11111111-1111-4111-8111-111111111111",
+      "incarnation": "22222222-2222-4222-8222-222222222222",
+      "joined": [
+        {
+          "account": "alice",
+          "joined_sessions": 1
+        },
+        {
+          "account": "bob",
+          "joined_sessions": 2
+        },
+        {
+          "account": "carol",
+          "joined_sessions": 1
+        }
+      ],
+      "mode": "closed",
+      "state": "active"
+    }
+  },
+  "open": {
+    "ok": true,
+    "result": {
+      "applied_generation": 1,
+      "channel": "#space",
+      "config_sha256": "abababababababababababababababababababababababababababababababab",
+      "grants": [
+        {
+          "account": "alice",
+          "pending": false
+        }
+      ],
+      "id": "11111111-1111-4111-8111-111111111111",
+      "incarnation": "22222222-2222-4222-8222-222222222222",
+      "joined": [
+        {
+          "account": "alice",
+          "joined_sessions": 1
+        },
+        {
+          "account": "bob",
+          "joined_sessions": 2
+        },
+        {
+          "account": "dave",
+          "joined_sessions": 1
+        }
+      ],
+      "mode": "open",
+      "state": "active"
+    }
+  },
+  "too_large": {
+    "code": "REPLY_TOO_LARGE",
+    "error": "Channel status exceeds the control reply limit. Ask a joined operator to list grants with MODE #space +I.",
+    "ok": false
+  }
+}

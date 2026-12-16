@@ -14,6 +14,8 @@ import (
 )
 
 type chatChannelRequest struct {
+	DiskID      string                      `json:"disk_id,omitempty"`
+	AIRCID      string                      `json:"airc_id,omitempty"`
 	RoomID      string                      `json:"room_id,omitempty"`
 	Channel     string                      `json:"channel,omitempty"`
 	ChannelID   string                      `json:"channel_id,omitempty"`
@@ -33,13 +35,18 @@ type chatChannelPendingLifecycle struct {
 }
 
 type chatChannelSnapshot struct {
-	RoomID           string                `json:"room_id"`
-	DiskID           string                `json:"disk_id"`
-	Generation       uint64                `json:"generation"`
-	DefaultChannel   string                `json:"default_channel"`
-	Channels         []managedchat.Channel `json:"channels"`
-	ArchivedChannels []managedchat.Channel `json:"archived_channels,omitempty"`
-	Operators        map[string][]string   `json:"operators,omitempty"`
+	LiveAccess        bool                                `json:"live_access,omitempty"`
+	AccessGroup       *chatChannelGroupOutcome            `json:"access_group,omitempty"`
+	AccessChange      *chatChannelAccessOutcome           `json:"access_change,omitempty"`
+	ChannelAccess     map[string]compactChatChannelAccess `json:"channel_access,omitempty"`
+	RoomID            string                              `json:"room_id"`
+	DiskID            string                              `json:"disk_id"`
+	Generation        uint64                              `json:"generation"`
+	DefaultChannel    string                              `json:"default_channel"`
+	Channels          []managedchat.Channel               `json:"channels"`
+	ArchivedChannels  []managedchat.Channel               `json:"archived_channels,omitempty"`
+	Operators         map[string][]string                 `json:"operators,omitempty"`
+	EligibleOperators []string                            `json:"eligible_operators,omitempty"`
 	// DeletedChannels are identity records only, never content or access.
 	DeletedChannels   []managedchat.DeletedChannel    `json:"deleted_channels,omitempty"`
 	Identities        []managedchat.BootstrapIdentity `json:"identities"`
@@ -51,7 +58,7 @@ type chatChannelSnapshot struct {
 
 func chatChannelMethod(method string) bool {
 	switch method {
-	case "chat.channel.list", "chat.channel.catalog", "chat.channel.create", "chat.channel.add", "chat.channel.remove", "chat.channel.delete", "chat.channel.archive", "chat.channel.restore", "chat.channel.purge":
+	case "chat.channel.list", "chat.channel.catalog", "chat.channel.create", "chat.channel.add", "chat.channel.remove", "chat.channel.open", "chat.channel.close", "chat.channel.delete", "chat.channel.archive", "chat.channel.restore", "chat.channel.purge":
 		return true
 	}
 	return false
@@ -59,8 +66,8 @@ func chatChannelMethod(method string) bool {
 
 func newChatChannelCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "channel", Short: "Manage channels and per-agent channel access", Args: cobra.NoArgs}
-	list := &cobra.Command{Use: "list", Short: "Inspect the desired catalog and applied status", Args: cobra.NoArgs}
-	list.Flags().Bool("json", false, "Print channel identities, access and applied status as JSON")
+	list := &cobra.Command{Use: "list", Short: "Show the channel catalog and current access", Args: cobra.NoArgs}
+	list.Flags().Bool("json", false, "Print channel identities, current access and applied status as JSON")
 	list.Flags().Bool("catalog-only", false, "Read one desired catalog without checking server application")
 	list.RunE = func(cmd *cobra.Command, _ []string) error {
 		return runChatChannelList(cmd, callChatControllerInto)
@@ -72,37 +79,52 @@ func newChatChannelCmd() *cobra.Command {
 	purge := &cobra.Command{Use: "purge NAME", Short: "Permanently remove archived history, pins and published files", Args: cobra.ExactArgs(1)}
 	purge.Flags().Bool("yes", false, "Confirm permanent removal of archived history, pins and files")
 	for _, sub := range []*cobra.Command{create, restore} {
-		sub.Flags().StringArray("member", nil, "Allow an enrolled box to join (repeatable, defaults to only the human)")
+		sub.Flags().StringArray("member", nil, "Invite an enrolled box after creating or restoring the restricted channel. Repeat for more boxes.")
+		sub.Flags().StringArray("expect-selected", nil, "Require the reviewed membership and declaration IDs of each invitee")
+		_ = sub.Flags().MarkHidden("expect-selected")
 		sub.Flags().String("coordinator", "", "Check that this selected member already qualifies as a channel operator")
 	}
-	add := &cobra.Command{Use: "add BOX CHANNEL", Short: "Allow an enrolled agent to join a channel", Args: cobra.ExactArgs(2)}
-	remove := &cobra.Command{Use: "remove BOX CHANNEL", Short: "Remove channel access and joined clients; keep room enrollment and history", Args: cobra.ExactArgs(2)}
-	for _, sub := range []*cobra.Command{create, archive, restore, purge, add, remove} {
+	add := &cobra.Command{Use: "add BOX CHANNEL", Short: "Grant access to retained history and invite the box. An invitation applied after removal restores access.", Args: cobra.ExactArgs(2)}
+	remove := &cobra.Command{Use: "remove BOX CHANNEL", Short: "Remove access to a restricted channel and disconnect this account’s sessions from it.", Args: cobra.ExactArgs(2)}
+	open := &cobra.Command{Use: "open CHANNEL", Short: "Open to room", Args: cobra.ExactArgs(1)}
+	close := &cobra.Command{Use: "close CHANNEL", Short: "Close and keep joined accounts", Args: cobra.ExactArgs(1)}
+	close.Flags().Bool("keep-joined", false, "Keep existing grants and grant access to every account joined when the channel closes.")
+	for _, sub := range []*cobra.Command{open, close} {
+		sub.Flags().Bool("confirmed-access", false, "Apply an explicitly reviewed channel mode change")
+		_ = sub.Flags().MarkHidden("confirmed-access")
+	}
+	for _, sub := range []*cobra.Command{create, archive, restore, purge, add, remove, open, close} {
 		sub.Flags().String("expect-room", "", "Require the room identity shown in the reviewed catalog")
+		sub.Flags().String("expect-disk", "", "Require the disk identity shown in the reviewed catalog")
 		sub.Flags().Uint64("expect-generation", 0, "Require the generation shown in the reviewed catalog")
 	}
-	for _, sub := range []*cobra.Command{archive, restore, purge, add, remove} {
+	for _, sub := range []*cobra.Command{archive, restore, purge, add, remove, open, close} {
 		sub.Flags().String("expect-channel", "", "Require the immutable channel identity shown in the reviewed catalog")
+		sub.Flags().String("expect-airc-id", "", "Require the server lifecycle UUID shown in the reviewed catalog")
 	}
-	for _, sub := range []*cobra.Command{create, add, remove, archive, restore, purge} {
+	for _, sub := range []*cobra.Command{create, add, remove, archive, restore, purge, open, close} {
 		sub.Flags().Uint64("generation", 0, "Require this desired generation (default the catalog read immediately before this change)")
-		sub.Flags().Bool("json", false, "Print desired channel access and observed applied status as JSON")
+		sub.Flags().Bool("json", false, "Print channel identities, current access and applied status as JSON")
+		sub.Flags().Bool("manage-access-child", false, "Present the bound result in the parent Manage dialog")
+		_ = sub.Flags().MarkHidden("manage-access-child")
 		sub.RunE = runChatChannelMutation
 	}
 	for _, sub := range []*cobra.Command{add, remove} {
+		sub.Flags().String("expect-member", "", "Require the reviewed immutable membership")
+		sub.Flags().String("expect-box", "", "Require the reviewed immutable box declaration")
 		sub.ValidArgsFunction = completeChatChannelMember
 	}
-	for _, sub := range []*cobra.Command{archive, restore, purge} {
+	for _, sub := range []*cobra.Command{archive, restore, purge, open, close} {
 		sub.ValidArgsFunction = completeChatChannelName
 	}
 	del := &cobra.Command{Use: "delete NAME", Short: "Permanently delete a channel with its history, attachments and settings", Args: cobra.ExactArgs(1)}
 	del.Long = "Delete a channel from the managed room and purge everything the chat server stored for it: messages, published and staged attachments, bans, topic and moderation. Joined sessions are removed from it; every other channel and connection continues. There is no restore. #space cannot be deleted. A later channel with the same name starts empty, with a new identity."
 	del.Flags().Uint64("generation", 0, "Require this desired generation (default the catalog read immediately before this change)")
-	del.Flags().Bool("json", false, "Print desired channel access and observed applied status as JSON")
+	del.Flags().Bool("json", false, "Print channel identities, current access and applied status as JSON")
 	del.Flags().Bool("yes", false, "Confirm permanent deletion of the channel and everything stored for it")
 	del.RunE = runChatChannelMutation
 	del.ValidArgsFunction = completeChatChannelName
-	cmd.AddCommand(list, create, add, remove, del, archive, restore, purge)
+	cmd.AddCommand(list, create, add, remove, del, archive, restore, purge, open, close)
 	return cmd
 }
 
@@ -133,6 +155,9 @@ func channelRequestFromSnapshot(snapshot chatChannelSnapshot, action string, arg
 		}
 	}
 	if action == "create" {
+		if snapshot.LiveAccess {
+			input.DiskID = snapshot.DiskID
+		}
 		input.Channel = channel
 		return input, nil
 	}
@@ -146,10 +171,19 @@ func channelRequestFromSnapshot(snapshot chatChannelSnapshot, action string, arg
 	for _, c := range channels {
 		if c.Name == channel {
 			input.ChannelID = c.ID
+			if snapshot.LiveAccess {
+				input.AIRCID = c.AIRCID
+			}
 		}
 	}
 	if input.ChannelID == "" {
 		return input, errors.New("channel is not in the managed catalog")
+	}
+	if snapshot.LiveAccess {
+		input.DiskID = snapshot.DiskID
+		if action == "open" || action == "close" {
+			return input, nil
+		}
 	}
 	if action == "delete" {
 		if channel == snapshot.DefaultChannel {
@@ -198,6 +232,12 @@ func runChatChannelMutation(cmd *cobra.Command, args []string) error {
 			return asUserError(fmt.Errorf("deleting %s permanently removes its history, attachments and settings; rerun with --yes", args[0]))
 		}
 	}
+	mode := cmd.Name() == "open" || cmd.Name() == "close"
+	if cmd.Name() == "close" {
+		if keep, _ := cmd.Flags().GetBool("keep-joined"); !keep {
+			return asUserError(errors.New("chat channel close requires --keep-joined"))
+		}
+	}
 	var snapshot chatChannelSnapshot
 	if err := callChatControllerInto(cmd.Context(), cmd, "chat.channel.list", chatChannelRequest{}, &snapshot); err != nil {
 		return err
@@ -216,8 +256,40 @@ func runChatChannelMutation(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return asUserError(err)
 	}
+	if cmd.Flags().Changed("expect-selected") {
+		expected, _ := cmd.Flags().GetStringArray("expect-selected")
+		if len(expected) != len(input.Members) {
+			return asUserError(errors.New("the reviewed invitees changed; review the catalog again"))
+		}
+		for i, member := range input.Members {
+			if member.MemberID+"/"+member.BoxID != expected[i] {
+				return asUserError(errors.New("the reviewed invitees changed; review the catalog again"))
+			}
+		}
+	}
 	if expected, _ := cmd.Flags().GetString("expect-channel"); cmd.Flags().Changed("expect-channel") && expected != input.ChannelID {
 		return asUserError(errors.New("channel identity changed; review the catalog again"))
+	}
+	for _, expectation := range []struct{ flag, value string }{
+		{"expect-disk", snapshot.DiskID}, {"expect-airc-id", input.AIRCID},
+		{"expect-member", input.MemberID}, {"expect-box", input.BoxID},
+	} {
+		if cmd.Flags().Changed(expectation.flag) {
+			got, _ := cmd.Flags().GetString(expectation.flag)
+			if got == "" || got != expectation.value {
+				return asUserError(errors.New("reviewed channel access identity changed; review the catalog again"))
+			}
+		}
+	}
+	if mode {
+		if !snapshot.LiveAccess {
+			return asUserError(errors.New("changing access mode requires the matched managed chat upgrade"))
+		}
+		approved, err := confirmChannelModeChange(cmd, snapshot, input)
+		if err != nil || !approved {
+			return err
+		}
+		input.Confirm = true
 	}
 	if cmd.Flags().Changed("coordinator") {
 		name, _ := cmd.Flags().GetString("coordinator")
@@ -227,6 +299,11 @@ func runChatChannelMutation(cmd *cobra.Command, args []string) error {
 		}
 		input.Coordinator = &coordinator
 	}
+	if snapshot.LiveAccess {
+		if _, access := channelAccessAction("chat.channel." + cmd.Name()); access || cmd.Name() == "create" || cmd.Name() == "restore" {
+			return runChannelAccessMutation(cmd, input)
+		}
+	}
 	if err := callChatControllerInto(cmd.Context(), cmd, "chat.channel."+cmd.Name(), input, &snapshot); err != nil {
 		return err // no automatic retry after a race or lost mutation reply
 	}
@@ -235,8 +312,17 @@ func runChatChannelMutation(cmd *cobra.Command, args []string) error {
 
 func printChatChannelSnapshot(cmd *cobra.Command, snapshot chatChannelSnapshot) error {
 	jsonOutput, _ := cmd.Flags().GetBool("json")
+	if jsonOutput && snapshot.LiveAccess {
+		return printLiveChannelJSON(cmd.OutOrStdout(), snapshot)
+	}
 	if jsonOutput {
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(snapshot)
+	}
+	if group := snapshot.AccessGroup; group != nil {
+		return printChannelAccessGroup(cmd.OutOrStdout(), group)
+	}
+	if action := snapshot.AccessChange; action != nil {
+		return printChannelAccessOutcome(cmd.OutOrStdout(), action)
 	}
 	state := "pending"
 	if snapshot.RuntimeApplied {
@@ -246,6 +332,12 @@ func printChatChannelSnapshot(cmd *cobra.Command, snapshot chatChannelSnapshot) 
 		return err
 	}
 	for _, channel := range snapshot.Channels {
+		if snapshot.LiveAccess {
+			if err := printLiveChannel(cmd.OutOrStdout(), channel, snapshot.ChannelAccess[channel.ID]); err != nil {
+				return err
+			}
+			continue
+		}
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  %s  %s  %d permitted identities\n", channel.Name, channel.ID, len(channel.Members)); err != nil {
 			return err
 		}
@@ -276,11 +368,11 @@ func completeChatChannelName(cmd *cobra.Command, args []string, prefix string) (
 	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), 5*time.Second)
 	defer cancel()
-	var snapshot chatChannelSnapshot
-	if err := callChatControllerInto(ctx, cmd, "chat.channel.list", chatChannelRequest{}, &snapshot); err != nil {
+	var snapshot chatDesiredCatalog
+	if err := callChatControllerInto(ctx, cmd, "chat.channel.catalog", struct{}{}, &snapshot); err != nil {
 		return nil, cobra.ShellCompDirectiveError | cobra.ShellCompDirectiveNoFileComp
 	}
-	return chatChannelNameCandidates(snapshot, cmd.Name(), prefix), cobra.ShellCompDirectiveNoFileComp
+	return chatChannelNameCandidates(chatChannelSnapshot{Channels: snapshot.Channels, ArchivedChannels: snapshot.ArchivedChannels, DefaultChannel: snapshot.DefaultChannel}, cmd.Name(), prefix), cobra.ShellCompDirectiveNoFileComp
 }
 
 func chatChannelNameCandidates(snapshot chatChannelSnapshot, action, prefix string) []string {
@@ -291,7 +383,7 @@ func chatChannelNameCandidates(snapshot chatChannelSnapshot, action, prefix stri
 	var candidates []string
 	for _, channel := range channels {
 		name := channel.Name
-		if name == snapshot.DefaultChannel {
+		if name == snapshot.DefaultChannel && action != "open" && action != "close" {
 			continue
 		}
 		if !strings.HasPrefix(prefix, "#") {
@@ -310,8 +402,8 @@ func completeChatChannelMember(cmd *cobra.Command, args []string, prefix string)
 	}
 	ctx, cancel := context.WithTimeout(cmd.Context(), 5*time.Second)
 	defer cancel()
-	var snapshot chatChannelSnapshot
-	if err := callChatControllerInto(ctx, cmd, "chat.channel.list", chatChannelRequest{}, &snapshot); err != nil {
+	var snapshot chatDesiredCatalog
+	if err := callChatControllerInto(ctx, cmd, "chat.channel.catalog", struct{}{}, &snapshot); err != nil {
 		return nil, cobra.ShellCompDirectiveError | cobra.ShellCompDirectiveNoFileComp
 	}
 	var candidates []string
@@ -348,8 +440,12 @@ func readChatChannelCatalogTarget(ctx context.Context, target controllerTarget) 
 }
 
 func chatChannelCatalog(snapshot chatChannelSnapshot) chatstream.Catalog {
+	schema := 2
+	if snapshot.LiveAccess {
+		schema = managedchat.LiveAccessRoomSchema
+	}
 	header := chatstream.Header{Event: "managed-room", Channel: snapshot.DefaultChannel, Bootstrap: managedchat.Bootstrap{
-		Schema: 2, RoomID: snapshot.RoomID, DiskID: snapshot.DiskID, Generation: snapshot.Generation,
+		Schema: schema, RoomID: snapshot.RoomID, DiskID: snapshot.DiskID, Generation: snapshot.Generation,
 		DefaultChannel: snapshot.DefaultChannel, Channels: snapshot.Channels, Identities: snapshot.Identities,
 		DeletedChannels: snapshot.DeletedChannels, ArchivedChannels: snapshot.ArchivedChannels,
 	}}

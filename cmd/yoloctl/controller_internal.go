@@ -63,6 +63,8 @@ var controllerOperations = map[string]controller.Operation{
 	"chat.channel.create":   {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintChat},
 	"chat.channel.add":      {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintChat},
 	"chat.channel.remove":   {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintChat},
+	"chat.channel.open":     {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintChat},
+	"chat.channel.close":    {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintChat},
 	"chat.channel.delete":   {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintChat},
 	"chat.channel.archive":  {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintChat},
 	"chat.channel.restore":  {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintChat},

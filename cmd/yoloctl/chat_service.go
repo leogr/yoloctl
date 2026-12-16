@@ -145,9 +145,9 @@ func ensureManagedChatService(ctx context.Context, space string, store managedch
 		return reconcileChatChannelLifecycle(ctx, store, r, control, before, proof, true)
 	}
 	if before.Matches(proof) == nil {
-		return recordAppliedChoiceOperators(store, r, proof, nil)
+		return recordAppliedChoiceOperators(ctx, control, store, r, proof, nil)
 	}
-	return recordAppliedChoiceOperators(store, r, proof, applyChatChannelProof(ctx, control, before, proof))
+	return recordAppliedChoiceOperators(ctx, control, store, r, proof, applyChatChannelProof(ctx, control, before, proof))
 }
 
 // startManagedChatService is the cold start of a stopped unit: render, start
@@ -187,7 +187,7 @@ func startManagedChatService(ctx context.Context, c *container.Client, space str
 	if r.ChannelLifecyclePending {
 		return true, reconcileChatChannelLifecycle(ctx, store, r, control, applied, proof, true)
 	}
-	return true, recordAppliedChoiceOperators(store, r, proof, applied.Matches(proof))
+	return true, recordAppliedChoiceOperators(ctx, control, store, r, proof, applied.Matches(proof))
 }
 
 func reloadChatService(ctx context.Context, space string, store managedchat.Store, r *managedchat.Room, want managedchat.Rendered) error {
@@ -202,5 +202,5 @@ func reloadChatService(ctx context.Context, space string, store managedchat.Stor
 	if r.ChannelLifecyclePending {
 		return reconcileChatChannelLifecycle(ctx, store, r, control, before, want, false)
 	}
-	return recordAppliedChoiceOperators(store, r, want, applyChatChannelProof(ctx, control, before, want))
+	return recordAppliedChoiceOperators(ctx, control, store, r, want, applyChatChannelProof(ctx, control, before, want))
 }

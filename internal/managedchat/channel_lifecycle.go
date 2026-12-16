@@ -19,7 +19,11 @@ type ArchivedChannel struct {
 func (r *Room) ArchivedChannelCatalog() []Channel {
 	var channels []Channel
 	for _, entry := range r.ArchivedChannels {
-		channels = append(channels, entry.Channel)
+		channel := entry.Channel
+		if r.Schema == LiveAccessRoomSchema {
+			channel.AIRCID = entry.AIRCID
+		}
+		channels = append(channels, channel)
 	}
 	return cloneChannels(channels)
 }
@@ -42,7 +46,8 @@ type ChannelLifecycle struct {
 	AIRCID    string                 `json:"airc_id"`
 }
 
-func validateAIRCChannelID(id string) error {
+// ValidateAIRCChannelID checks the daemon lifecycle UUID vocabulary.
+func ValidateAIRCChannelID(id string) error {
 	if len(id) != 36 || id[8] != '-' || id[13] != '-' || id[18] != '-' || id[23] != '-' ||
 		layout.ValidateIdentity(strings.ReplaceAll(id, "-", "")) != nil {
 		return errors.New("invalid AIRC channel incarnation")
@@ -58,7 +63,7 @@ func (r *Room) validateChannelLifecycle() error {
 	if change == nil {
 		return nil
 	}
-	if err := validateAIRCChannelID(change.AIRCID); err != nil {
+	if err := ValidateAIRCChannelID(change.AIRCID); err != nil {
 		return err
 	}
 	if change.Name == DefaultChannel {
@@ -104,7 +109,7 @@ func (r *Room) clearChannelLifecycle(name string) {
 // ArchiveChannel records the exact active channel and the incarnation observed
 // through the private server control path. The caller owns proof and locking.
 func (s Store) ArchiveChannel(roomID, channelID, aircID string, generation uint64, inventory Inventory) (*Room, error) {
-	if err := validateAIRCChannelID(aircID); err != nil {
+	if err := ValidateAIRCChannelID(aircID); err != nil {
 		return nil, err
 	}
 	r, err := s.channelMutation(roomID, generation, inventory)
@@ -117,6 +122,10 @@ func (s Store) ArchiveChannel(roomID, channelID, aircID string, generation uint6
 		return nil, errors.New("archiving requires an active non-default channel identity")
 	}
 	channel := catalog[index]
+	if r.Schema == LiveAccessRoomSchema && channel.AIRCID != aircID {
+		return nil, errors.New("server channel lifecycle changed; inspect it again")
+	}
+	channel.AIRCID = ""
 	r.ChannelLifecycle = &ChannelLifecycle{Action: ChannelArchive, ChannelID: channel.ID, Name: channel.Name, AIRCID: aircID}
 	r.ArchivedChannels = append(r.ArchivedChannels, ArchivedChannel{Channel: channel, AIRCID: aircID})
 	slices.SortFunc(r.ArchivedChannels, func(a, b ArchivedChannel) int { return strings.Compare(a.Name, b.Name) })
@@ -136,7 +145,11 @@ func (s Store) RestoreChannel(roomID, channelID, aircID string, generation uint6
 	if err != nil {
 		return nil, err
 	}
-	channel.Members = members
+	if r.Schema == LiveAccessRoomSchema {
+		channel.Channel.AIRCID = channel.AIRCID
+	} else {
+		channel.Members = members
+	}
 	r.Channels = append(r.Channels, channel.Channel)
 	slices.SortFunc(r.Channels[1:], func(a, b Channel) int { return strings.Compare(a.Name, b.Name) })
 	r.ArchivedChannels = slices.Delete(r.ArchivedChannels, index, index+1)
@@ -207,12 +220,14 @@ func (r *Room) reidentifyArchivedChannels(disk string) {
 	r.ArchivedChannels = slices.Clone(r.ArchivedChannels)
 	for i, channel := range r.ArchivedChannels {
 		r.ArchivedChannels[i].ID = ImportedID(disk, channel.ID)
-		ids := make([]string, len(channel.Members))
-		for j, id := range channel.Members {
-			ids[j] = ImportedID(disk, id)
+		if channel.Members != nil {
+			ids := make([]string, len(channel.Members))
+			for j, id := range channel.Members {
+				ids[j] = ImportedID(disk, id)
+			}
+			slices.Sort(ids)
+			r.ArchivedChannels[i].Members = ids
 		}
-		slices.Sort(ids)
-		r.ArchivedChannels[i].Members = ids
 	}
 	if r.ChannelLifecycle != nil {
 		change := *r.ChannelLifecycle

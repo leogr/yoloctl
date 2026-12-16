@@ -1,0 +1,142 @@
+{
+  "close": {
+    "ok": true,
+    "result": {
+      "action": "close_keep_joined",
+      "applied_generation": 1,
+      "channel": "#space",
+      "config_sha256": "abababababababababababababababababababababababababababababababab",
+      "id": "11111111-1111-4111-8111-111111111111",
+      "incarnation": "22222222-2222-4222-8222-222222222222",
+      "mode": "closed",
+      "newly_retained": [
+        "bob",
+        "carol"
+      ]
+    }
+  },
+  "invalid_account": {
+    "code": "INVALID_ACCOUNT",
+    "error": "The account is no longer configured in this room.",
+    "ok": false
+  },
+  "invalid_request": {
+    "code": "INVALID_REQUEST",
+    "error": "Invite and remove require a canonical account. Mode actions omit account.",
+    "ok": false
+  },
+  "invite_joined": {
+    "ok": true,
+    "result": {
+      "account": "bob",
+      "action": "invite",
+      "applied_generation": 1,
+      "channel": "#space",
+      "config_sha256": "abababababababababababababababababababababababababababababababab",
+      "granted": true,
+      "id": "11111111-1111-4111-8111-111111111111",
+      "incarnation": "22222222-2222-4222-8222-222222222222",
+      "joined_sessions": 2,
+      "kicked_sessions": 0,
+      "mode": "closed",
+      "pending": false,
+      "readable": true
+    }
+  },
+  "invite_joined_pending": {
+    "ok": true,
+    "result": {
+      "account": "bob",
+      "action": "invite",
+      "applied_generation": 1,
+      "channel": "#space",
+      "config_sha256": "abababababababababababababababababababababababababababababababab",
+      "granted": true,
+      "id": "11111111-1111-4111-8111-111111111111",
+      "incarnation": "22222222-2222-4222-8222-222222222222",
+      "joined_sessions": 1,
+      "kicked_sessions": 0,
+      "mode": "open",
+      "pending": true,
+      "readable": true
+    }
+  },
+  "invite_offline": {
+    "ok": true,
+    "result": {
+      "account": "eve",
+      "action": "invite",
+      "applied_generation": 1,
+      "channel": "#space",
+      "config_sha256": "abababababababababababababababababababababababababababababababab",
+      "granted": true,
+      "id": "11111111-1111-4111-8111-111111111111",
+      "incarnation": "22222222-2222-4222-8222-222222222222",
+      "joined_sessions": 0,
+      "kicked_sessions": 0,
+      "mode": "closed",
+      "pending": true,
+      "readable": true
+    }
+  },
+  "no_eligible_operator": {
+    "code": "NO_ELIGIBLE_OPERATOR",
+    "error": "Designate a granted account as an eligible operator for restricted channel #space.",
+    "ok": false
+  },
+  "open": {
+    "ok": true,
+    "result": {
+      "action": "open",
+      "applied_generation": 1,
+      "channel": "#space",
+      "config_sha256": "abababababababababababababababababababababababababababababababab",
+      "id": "11111111-1111-4111-8111-111111111111",
+      "incarnation": "22222222-2222-4222-8222-222222222222",
+      "mode": "open"
+    }
+  },
+  "open_remove": {
+    "code": "CHANNEL_OPEN",
+    "error": "This channel is open to the room. Review Close and keep joined accounts in Manage before removing access.",
+    "ok": false
+  },
+  "protected_founder": {
+    "code": "PROTECTED_FOUNDER",
+    "error": "Grant an eligible successor and designate them as founder before removing this grant.",
+    "ok": false
+  },
+  "remove": {
+    "ok": true,
+    "result": {
+      "account": "bob",
+      "action": "remove",
+      "applied_generation": 1,
+      "channel": "#space",
+      "config_sha256": "abababababababababababababababababababababababababababababababab",
+      "granted": false,
+      "id": "11111111-1111-4111-8111-111111111111",
+      "incarnation": "22222222-2222-4222-8222-222222222222",
+      "joined_sessions": 0,
+      "kicked_sessions": 2,
+      "mode": "closed",
+      "pending": false,
+      "readable": false
+    }
+  },
+  "replaced": {
+    "code": "CHANNEL_REPLACED",
+    "error": "The channel identity changed. Refresh channel status.",
+    "ok": false
+  },
+  "storage_error": {
+    "code": "STORAGE_ERROR",
+    "error": "Could not save channel access.",
+    "ok": false
+  },
+  "unavailable": {
+    "code": "CHANNEL_UNAVAILABLE",
+    "error": "The channel is not active.",
+    "ok": false
+  }
+}

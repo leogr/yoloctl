@@ -557,3 +557,30 @@ func TestManageStartReadsCurrentBoxAfterKnownAgentFailure(t *testing.T) {
 		t.Fatal("fresh state did not clear the read guard or repeated Start")
 	}
 }
+
+func TestManageLiveAccessShowsGrantAndPendingIndependentlyOfJoinedSessions(t *testing.T) {
+	h := newManageHarness(t, 125)
+	s := manageFixture()
+	s.LiveAccess = true
+	channel := s.channel("#research")
+	channel.Access = &ManagedAccess{Mode: "open", Grants: map[string]bool{}, Pending: map[string]bool{}, Joined: map[string]uint64{}}
+	var members []string
+	for _, b := range s.Boxes {
+		if b.Member != "" {
+			members = append(members, b.Member)
+		}
+	}
+	if len(members) < 2 {
+		t.Fatal("fixture needs a listed and an unlisted reader")
+	}
+	channel.Members = members[:2]
+	channel.Access.Grants[members[0]], channel.Access.Pending[members[0]] = true, true
+	channel.Access.Joined[members[0]], channel.Access.Joined[members[1]] = 2, 1
+	h.open(t, s)
+	h.row(t, "#research")
+	view := h.screen()
+	if !strings.Contains(view, "Joined · 2 sessions · Granted · true · Invitation pending") ||
+		!strings.Contains(view, "Joined · 1 sessions · Granted · false") {
+		t.Fatalf("view conflated the committed grant, pending offer and JOIN:\n%s", view)
+	}
+}

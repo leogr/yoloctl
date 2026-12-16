@@ -884,6 +884,9 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 	}()
 	defer s.clearAdvisory(req.ID)
 	advisoryCall := func(ctx context.Context, n AdvisoryNotice) (AdvisoryReply, error) {
+		if n.Action == "chat-access-progress" {
+			return AdvisoryReply{}, s.recordChatAccessProgress(receipt, n.ChatAccess)
+		}
 		if n.Action == "exec-list" && req.Method == "box.session" && len(req.Args) == 1 {
 			return AdvisoryReply{Execs: s.execs.list(req.Args[0], n.ExecTarget)}, nil
 		}

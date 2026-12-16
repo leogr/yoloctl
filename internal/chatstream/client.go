@@ -310,7 +310,7 @@ func Run(ctx context.Context, in io.ReadCloser, out io.WriteCloser, outgoing <-c
 }
 
 func validateHeader(h Header) error {
-	if h.Event != "managed-room" || (h.Schema != 1 && h.Schema != 2) || h.Channel != managedchat.DefaultChannel || h.Generation == 0 || layout.ValidateIdentity(h.RoomID) != nil || layout.ValidateIdentity(h.DiskID) != nil || h.SelfAccount != h.HumanAccount || len(h.Identities) == 0 || len(h.Identities) > managedchat.MaxMembers+1 {
+	if h.Event != "managed-room" || (h.Schema != 1 && h.Schema != 2 && h.Schema != managedchat.LiveAccessRoomSchema) || h.Channel != managedchat.DefaultChannel || h.Generation == 0 || layout.ValidateIdentity(h.RoomID) != nil || layout.ValidateIdentity(h.DiskID) != nil || h.SelfAccount != h.HumanAccount || len(h.Identities) == 0 || len(h.Identities) > managedchat.MaxMembers+1 {
 		return errors.New("invalid trusted managed room header")
 	}
 	human := false

@@ -52,8 +52,8 @@ func RoomHeader(r *managedchat.Room) (Header, error) {
 	h := Header{Event: "managed-room", Channel: r.Channel, Nick: nicks[r.Human.ID], ArtifactMaxBytes: r.ArtifactMaxBytes, Bootstrap: managedchat.Bootstrap{
 		Schema: 1, RoomID: r.ID, DiskID: r.DiskID, Generation: r.Generation, HumanAccount: account, SelfAccount: account,
 	}}
-	if r.Schema == 2 {
-		h.Schema, h.DefaultChannel, h.Channels = 2, r.Channel, r.ChannelCatalog()
+	if r.Schema >= 2 {
+		h.Schema, h.DefaultChannel, h.Channels = r.Schema, r.Channel, r.ChannelCatalog()
 		h.DeletedChannels = slices.Clone(r.DeletedChannels)
 		h.ArchivedChannels = r.ArchivedChannelCatalog()
 	}

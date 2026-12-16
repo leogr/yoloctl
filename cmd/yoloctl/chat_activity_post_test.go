@@ -47,7 +47,7 @@ func TestChatActivityClassificationMatchesControllerRegistry(t *testing.T) {
 			t.Errorf("%s classification = %v, want %v", method, got, want)
 		}
 	}
-	if mutations != 54 {
+	if mutations != 56 {
 		t.Errorf("registry has %d mutating methods; review Activity publication when adding a command", mutations)
 	}
 	for _, method := range []string{"image.job", "image.cleanup", "trigger.run", "box.future", "account.future"} {

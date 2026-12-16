@@ -136,7 +136,7 @@ func TestCatalogReplacesTrustedIdentitiesAndMembers(t *testing.T) {
 	header.Channels = []managedchat.Channel{{ID: "c1", Name: "#space", Members: []string{viewMemberID}}, {ID: "c2", Name: "#build"}}
 	header.Identities = append(header.Identities, managedchat.BootstrapIdentity{ID: "new", Account: "mnew", Name: "opus2", BoxID: "b2", Role: "member"})
 	msg := chatCatalog(chatstream.Catalog{Header: header, RuntimeApplied: true})
-	if msg.Generation != 7 || msg.Default != "#space" || len(msg.Channels) != 2 || msg.Channels[0].Members != 1 || !msg.Applied {
+	if msg.Generation != 7 || msg.Default != "#space" || len(msg.Channels) != 2 || msg.Channels[0].ID != "c1" || msg.Channels[0].Name != "#space" || !msg.Applied {
 		t.Fatalf("catalog: %+v", msg)
 	}
 	if !msg.Identities["mnew"].Box || msg.Identities["mnew"].Name != "opus2" {

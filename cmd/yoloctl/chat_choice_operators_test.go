@@ -45,13 +45,13 @@ func TestChoiceOperatorsInHostChat(t *testing.T) {
 		t.Fatal("operator principal reached the host-only read")
 	}
 	refused := errors.New("reload acknowledgment lost")
-	if err := recordAppliedChoiceOperators(store, room, proof, refused); !errors.Is(err, refused) {
+	if err := recordAppliedChoiceOperators(t.Context(), managedchat.Control{}, store, room, proof, refused); !errors.Is(err, refused) {
 		t.Fatal("lost acknowledgment was masked", err)
 	}
 	if frame := frame(0); strings.Contains(frame, "closed · ✓ Recorded") {
 		t.Fatal("desired role was treated as applied")
 	}
-	if err := recordAppliedChoiceOperators(store, room, proof, nil); err != nil {
+	if err := recordAppliedChoiceOperators(t.Context(), managedchat.Control{}, store, room, proof, nil); err != nil {
 		t.Fatal(err)
 	}
 	if frame := frame(1); strings.Count(frame, "closed · ✓ Recorded · coder") != 1 || strings.Count(frame, "closed · ✓ Recorded") != 1 {

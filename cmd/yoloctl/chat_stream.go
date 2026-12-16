@@ -333,12 +333,16 @@ type chatStreamOrigin struct {
 	RoomID, DiskID, HumanID string
 	Generation              uint64
 	Channels                map[string]string
+	LifecycleIDs            map[string]string
 }
 
 func newChatStreamOrigin(r *managedchat.Room) chatStreamOrigin {
-	origin := chatStreamOrigin{RoomID: r.ID, DiskID: r.DiskID, HumanID: r.Human.ID, Generation: r.Generation, Channels: map[string]string{}}
+	origin := chatStreamOrigin{RoomID: r.ID, DiskID: r.DiskID, HumanID: r.Human.ID, Generation: r.Generation, Channels: map[string]string{}, LifecycleIDs: map[string]string{}}
 	for _, channel := range r.ChannelCatalog() {
 		origin.Channels[channel.Name] = channel.ID
+		if channel.AIRCID != "" {
+			origin.LifecycleIDs[channel.Name] = channel.AIRCID
+		}
 	}
 	return origin
 }
@@ -372,6 +376,15 @@ func authorizeChatStreamChannel(ctx context.Context, store managedchat.Store, or
 		}
 		if id, known := origin.Channels[channel]; known && id != entry.ID {
 			return deleted
+		}
+		if r.Schema == managedchat.LiveAccessRoomSchema {
+			if before := origin.LifecycleIDs[channel]; before != "" && before != entry.AIRCID {
+				return deleted
+			}
+			if managedchat.ValidateAIRCChannelID(entry.AIRCID) == nil {
+				return nil
+			}
+			break
 		}
 		for _, memberID := range entry.Members {
 			if memberID == origin.HumanID {

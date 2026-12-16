@@ -50,11 +50,19 @@ func validateHeaderChannels(h Header) error {
 		active[identity.ID] = !identity.Revoked
 	}
 	seenIDs, seenNames := map[string]bool{}, map[string]bool{}
+	lifecycleIDs := make(map[string]bool)
 	validate := func(channel managedchat.Channel) error {
 		if layout.ValidateIdentity(channel.ID) != nil || managedchat.ValidateChannelName(channel.Name) != nil || seenIDs[channel.ID] || seenNames[channel.Name] {
 			return errors.New("invalid managed channel identity or order")
 		}
 		seenIDs[channel.ID], seenNames[channel.Name] = true, true
+		if h.Schema == managedchat.LiveAccessRoomSchema {
+			if channel.Members != nil || managedchat.ValidateAIRCChannelID(channel.AIRCID) != nil || lifecycleIDs[channel.AIRCID] {
+				return errors.New("invalid live managed channel catalog identity")
+			}
+			lifecycleIDs[channel.AIRCID] = true
+			return nil
+		}
 		if len(channel.Members) == 0 || len(channel.Members) > managedchat.MaxMembers+1 || !slices.Contains(channel.Members, human.ID) {
 			return errors.New("managed channel lacks bounded human access")
 		}
@@ -147,7 +155,9 @@ func (d *channelDriver) refreshCatalog(c Catalog) error {
 	// Active and archived entries can exchange state under the same identity.
 	// An identity may disappear only with its own deletion record.
 	for _, old := range slices.Concat(previous.Channels, previous.ArchivedChannels) {
-		same := func(channel managedchat.Channel) bool { return channel.ID == old.ID && channel.Name == old.Name }
+		same := func(channel managedchat.Channel) bool {
+			return channel.ID == old.ID && channel.Name == old.Name && (old.AIRCID == "" || channel.AIRCID == old.AIRCID)
+		}
 		if !slices.ContainsFunc(next.Channels, same) && !slices.ContainsFunc(next.ArchivedChannels, same) &&
 			!slices.ContainsFunc(next.DeletedChannels, func(deleted managedchat.DeletedChannel) bool { return deleted.ID == old.ID && deleted.Name == old.Name }) {
 			return errors.New("catalog replaced or removed an existing channel identity")

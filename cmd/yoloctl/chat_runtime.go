@@ -543,10 +543,17 @@ func ensureManagedServer(ctx context.Context, space string, store managedchat.St
 	if err := json.Unmarshal(capabilities.Bytes(), &features); err != nil {
 		return errors.New("invalid AIRC managed feature probe")
 	}
-	if err := features.Require("unix-listeners", "unix-artifacts", "control-reload", "acl-revoke", "multiline", "server-presence"); err != nil {
+	if err := features.Require("unix-listeners", "unix-artifacts", "control-reload", "multiline", "server-presence"); err != nil {
 		return err
 	}
-	if r.Schema == 2 {
+	if r.Schema == managedchat.LiveAccessRoomSchema {
+		if err := features.Require("invite-access", "control-invite-access"); err != nil {
+			return err
+		}
+	} else if err := features.Require("acl-revoke"); err != nil {
+		return err
+	}
+	if r.Schema >= 2 {
 		if err := features.Require("channel-add-reload"); err != nil {
 			return err
 		}
@@ -583,7 +590,7 @@ func ensureBoxChatApplication(ctx context.Context, store managedchat.Store, r *m
 		return reconcileChatChannelLifecycle(ctx, store, r, control, status, proof, true)
 	}
 	if err := status.Matches(proof); err == nil {
-		return recordAppliedChoiceOperators(store, r, proof, nil)
+		return recordAppliedChoiceOperators(ctx, control, store, r, proof, nil)
 	}
 	if err := checkRun("the chat server reload"); err != nil {
 		return err
@@ -595,7 +602,7 @@ func ensureBoxChatApplication(ctx context.Context, store managedchat.Store, r *m
 	if err != nil {
 		return err
 	}
-	return recordAppliedChoiceOperators(store, r, proof, status.Matches(proof))
+	return recordAppliedChoiceOperators(ctx, control, store, r, proof, status.Matches(proof))
 }
 
 // managedServerPlanFn is managedServerPlan, a seam for the pre-warm check.
@@ -695,7 +702,7 @@ func applyManagedMembership(ctx context.Context, store managedchat.Store, r *man
 			if err != nil {
 				return err
 			}
-			return recordAppliedChoiceOperators(store, r, want, status.Matches(want))
+			return recordAppliedChoiceOperators(ctx, control, store, r, want, status.Matches(want))
 		}
 	}
 	return errors.New("managed server is absent; run chat ensure to apply the pending generation")

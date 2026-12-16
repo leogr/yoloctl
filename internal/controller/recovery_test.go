@@ -2,10 +2,13 @@ package controller
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -261,5 +264,66 @@ func TestRecoveryKeyCustody(t *testing.T) {
 	}
 	if raw, _ := os.ReadFile(path); !bytes.Equal(raw, []byte{9, 1, 2}) {
 		t.Fatal("malformed key was regenerated")
+	}
+}
+
+func TestChannelAccessOperationRetainsSavedChannelAndUnsentInvitations(t *testing.T) {
+	s := evidenceServer(t, "chat.channel.create", true)
+	req := request("chat.channel.create")
+	progress := ChatAccessProgress{DiskID: testDisk, RoomID: "1234567890abcdef1234567890abcdef",
+		ChannelID: "abcdef1234567890abcdef1234567890", Channel: "#trial",
+		Invitees: []ChatInvitationRecord{
+			{Box: "first", BoxID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", MemberID: "11111111111111111111111111111111", State: "unattempted"},
+			{Box: "second", BoxID: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", MemberID: "22222222222222222222222222222222", State: "unattempted"},
+		}}
+	s.Execute = func(ctx context.Context, _ Principal, _ Request, streams Streams) (int, error) {
+		if err := streams.BeginEffects(ctx, EffectIntent{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := streams.Advisory(ctx, AdvisoryNotice{Action: "chat-access-progress", ChatAccess: &progress}); err != nil {
+			t.Fatal(err)
+		}
+		return 1, errors.New("fixture room became unreadable")
+	}
+	_ = invoke(t, s, req, nil, io.Discard, io.Discard)
+	s.mu.Lock()
+	view, err := s.operationView(req.ID, Principal{})
+	s.mu.Unlock()
+	record := view.ChatAccess
+	if err != nil || record == nil || record.ChannelID != progress.ChannelID || record.AIRCID != "" ||
+		!slices.Equal(record.Invitees, progress.Invitees) {
+		t.Fatalf("operation read lost saved identity or unsent invitations: %+v, %v", record, err)
+	}
+}
+
+func TestChannelAccessOperationRetainsPartialInvitationWithoutStdout(t *testing.T) {
+	s := evidenceServer(t, "chat.channel.restore", true)
+	req := request("chat.channel.restore")
+	pending, joined := false, uint64(0)
+	progress := ChatAccessProgress{DiskID: testDisk, RoomID: "1234567890abcdef1234567890abcdef",
+		ChannelID: "abcdef1234567890abcdef1234567890", Channel: "#trial", AIRCID: "9a96836b-d47f-41b6-9d35-384be18ba450",
+		Invitees: []ChatInvitationRecord{
+			{Box: "first", BoxID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", MemberID: "11111111111111111111111111111111", State: "confirmed", Pending: &pending, Joined: &joined},
+			{Box: "second", BoxID: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", MemberID: "22222222222222222222222222222222", State: "unresolved"},
+			{Box: "third", BoxID: "cccccccccccccccccccccccccccccccc", MemberID: "33333333333333333333333333333333", State: "unattempted"},
+		}}
+	s.Execute = func(ctx context.Context, _ Principal, _ Request, streams Streams) (int, error) {
+		if err := streams.BeginEffects(ctx, EffectIntent{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := streams.Advisory(ctx, AdvisoryNotice{Action: "chat-access-progress", ChatAccess: &progress}); err != nil {
+			t.Fatal(err)
+		}
+		return 1, errors.New("fixture write reply was lost")
+	}
+	_ = invoke(t, s, req, nil, io.Discard, io.Discard)
+	s.mu.Lock()
+	view, err := s.operationView(req.ID, Principal{})
+	s.mu.Unlock()
+	record := view.ChatAccess
+	if err != nil || record == nil || record.ChannelID != progress.ChannelID || record.AIRCID != progress.AIRCID ||
+		len(record.Invitees) != 3 || record.Invitees[0].State != "confirmed" || record.Invitees[0].Pending == nil ||
+		record.Invitees[1].State != "unresolved" || record.Invitees[1].Pending != nil || record.Invitees[2].State != "unattempted" {
+		t.Fatalf("operation read lost exact partial evidence: %+v, %v", record, err)
 	}
 }

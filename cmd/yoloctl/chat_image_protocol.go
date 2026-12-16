@@ -30,6 +30,7 @@ type chatImageRequest struct {
 	DiskID           string `json:"disk_id"`
 	HumanID          string `json:"human_id"`
 	ChannelID        string `json:"channel_id"`
+	AIRCID           string `json:"airc_id,omitempty"`
 	Channel          string `json:"channel"`
 	PublicationToken string `json:"publication_token"`
 	Bytes            int64  `json:"bytes"`
@@ -225,6 +226,9 @@ func (r chatImageRequest) validate() error {
 			return errors.New("invalid image publication identity")
 		}
 	}
+	if r.AIRCID != "" && managedchat.ValidateAIRCChannelID(r.AIRCID) != nil {
+		return errors.New("invalid image publication channel lifecycle")
+	}
 	if err := managedchat.ValidateChannelName(r.Channel); err != nil {
 		return err
 	}
@@ -252,7 +256,11 @@ func (r chatImageRequest) matchesRoom(room *managedchat.Room) error {
 		return errors.New("image draft room, disk or human identity changed; paste again after reconnecting")
 	}
 	for _, channel := range room.ChannelCatalog() {
-		if channel.ID == r.ChannelID && channel.Name == r.Channel && slices.Contains(channel.Members, r.HumanID) {
+		if channel.ID != r.ChannelID || channel.Name != r.Channel {
+			continue
+		}
+		if room.Schema == managedchat.LiveAccessRoomSchema && r.AIRCID != "" && channel.AIRCID == r.AIRCID ||
+			room.Schema != managedchat.LiveAccessRoomSchema && r.AIRCID == "" && slices.Contains(channel.Members, r.HumanID) {
 			return checkChatImageUploadLimit(r.Bytes, room.ArtifactMaxBytes)
 		}
 	}

@@ -26,13 +26,13 @@ type DeletedChannel struct {
 	PurgedArchive bool   `json:"purged_archive,omitempty"`
 }
 
-// Channel is a durable permission set, independent of connection JOIN state or
-// a client's follow preference. Member IDs refer to this room's active ledger;
-// display names, shared account names and nicknames never grant channel access.
+// Channel names the native catalog identity. AIRCID is the selected daemon's
+// lifecycle identity. Members belongs to the legacy archive and upgrade input.
 type Channel struct {
 	ID      string   `json:"id"`
 	Name    string   `json:"name"`
-	Members []string `json:"members"`
+	AIRCID  string   `json:"airc_id,omitempty"`
+	Members []string `json:"members,omitempty"`
 }
 
 // ChannelMember binds one selection to the current enrollment and box.
@@ -127,7 +127,7 @@ func cloneChannels(channels []Channel) []Channel {
 // ChannelCatalog returns an independent desired snapshot of a validated room.
 // It never writes or changes schema, and says nothing about applied server ACLs.
 func (r *Room) ChannelCatalog() []Channel {
-	if r.Schema == 2 {
+	if r.Schema >= 2 {
 		return cloneChannels(r.Channels)
 	}
 	members := []string{r.Human.ID}
@@ -157,6 +157,7 @@ func (r *Room) validateChannels() error {
 		}
 	}
 	ids, names := map[string]bool{}, map[string]bool{}
+	aircIDs := make(map[string]bool, len(r.Channels)+len(r.ArchivedChannels))
 	validate := func(channel Channel) error {
 		if err := layout.ValidateIdentity(channel.ID); err != nil {
 			return err
@@ -168,6 +169,21 @@ func (r *Room) validateChannels() error {
 			return errors.New("managed channel IDs and names must be unique")
 		}
 		ids[channel.ID], names[channel.Name] = true, true
+		if r.Schema == LiveAccessRoomSchema {
+			if channel.Members != nil {
+				return errors.New("live managed channels cannot contain a membership roster")
+			}
+			if channel.AIRCID != "" {
+				if ValidateAIRCChannelID(channel.AIRCID) != nil || aircIDs[channel.AIRCID] {
+					return errors.New("live managed channel lifecycle IDs must be valid and unique")
+				}
+				aircIDs[channel.AIRCID] = true
+			}
+			return nil
+		}
+		if channel.AIRCID != "" {
+			return errors.New("legacy managed channels cannot bind a live lifecycle ID")
+		}
 		if len(channel.Members) == 0 || len(channel.Members) > MaxMembers+1 || !slices.Contains(channel.Members, r.Human.ID) {
 			return errors.New("managed channel must contain the human and a bounded active-member ACL")
 		}
@@ -186,12 +202,11 @@ func (r *Room) validateChannels() error {
 			return err
 		}
 	}
-	aircIDs := make(map[string]bool, len(r.ArchivedChannels))
 	for i, channel := range r.ArchivedChannels {
 		if channel.Name == DefaultChannel || aircIDs[channel.AIRCID] || i > 0 && r.ArchivedChannels[i-1].Name >= channel.Name {
 			return errors.New("archived channels must be distinct, non-default and in catalog order")
 		}
-		if err := validateAIRCChannelID(channel.AIRCID); err != nil {
+		if err := ValidateAIRCChannelID(channel.AIRCID); err != nil {
 			return err
 		}
 		aircIDs[channel.AIRCID] = true
@@ -342,7 +357,7 @@ func (s Store) CreateChannel(roomID, name string, generation uint64, inventory I
 	catalog := r.ChannelCatalog()
 	for _, channel := range catalog {
 		if channel.Name == name {
-			if name != DefaultChannel && !slices.Equal(channel.Members, members) {
+			if r.Schema != LiveAccessRoomSchema && name != DefaultChannel && !slices.Equal(channel.Members, members) {
 				return nil, errors.New("channel already exists with a different roster; inspect it before changing access")
 			}
 			return r, nil
@@ -357,9 +372,12 @@ func (s Store) CreateChannel(roomID, name string, generation uint64, inventory I
 		return nil, errors.New("managed channel catalog is full")
 	}
 	r.clearChannelLifecycle(name)
+	if r.Schema == LiveAccessRoomSchema {
+		members = nil
+	}
 	catalog = append(catalog, Channel{ID: NewID(), Name: name, Members: members})
 	slices.SortFunc(catalog[1:], func(a, b Channel) int { return strings.Compare(a.Name, b.Name) })
-	r.Schema, r.Channels = 2, catalog
+	r.Schema, r.Channels = max(r.Schema, 2), catalog
 	r.Generation++
 	if err := s.save(r); err != nil {
 		return nil, err
@@ -392,7 +410,7 @@ func (s Store) DeleteChannel(roomID, channelID string, generation uint64, invent
 	r.clearChannelLifecycle(catalog[index].Name)
 	r.Generation++
 	r.DeletedChannels = append(slices.Clone(r.DeletedChannels), DeletedChannel{ID: channelID, Name: catalog[index].Name, Generation: r.Generation})
-	r.Schema, r.Channels = 2, slices.Delete(catalog, index, index+1)
+	r.Schema, r.Channels = max(r.Schema, 2), slices.Delete(catalog, index, index+1)
 	if err := s.save(r); err != nil {
 		return nil, err
 	}
@@ -412,6 +430,9 @@ func (s Store) SetChannelMember(roomID, channelID, memberID, boxID string, allow
 	r, err := s.channelMutation(roomID, generation, inventory)
 	if err != nil {
 		return nil, err
+	}
+	if r.Schema == LiveAccessRoomSchema {
+		return nil, errors.New("live channel access changes require the verified private AIRC controller")
 	}
 	current := false
 	for _, member := range r.Members {

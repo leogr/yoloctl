@@ -1,6 +1,7 @@
 # Channel management in Chat
 
 Verification: `d483bbbde3441d5414b7229aa994f94891cb60cb` and accompanying changes; re-read cited symbols when changing behavior.
+Live access re-read at `2b9b74d69` and accompanying changes.
 Chat allocation and membership paths re-read at `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
 
 [FACT] In a host TUI's chat view the side panel has a **Manage…** row under Your call and Pinned; a
@@ -16,6 +17,15 @@ An archived channel opens with its last readers picked, for **Restore** or
 **Purge history**. #space offers no Archive, and an unfinished archive,
 restore or purge is named with `chat ensure` as its remedy while no lifecycle
 action is offered. [1](#source-1) [2](#source-2)
+
+[FACT] In rooms using live access, Team shows joined session counts, grant
+and pending invitation state separately. Invite is available for absent
+grantees. Manage and CLI show the same grants, unlisted joined accounts and
+other readers when opening or closing a channel. Confirmation binds the
+disk, room, native channel ID and server lifecycle UUID. Add and Remove
+also carry the member and declaration IDs. Create and Restore pass all
+reviewed member/declaration pairs to the child. Manage reads the child’s
+confirmed or partial result before refreshing current facts. [10](#source-10)
 
 [FACT] Every effect first shows a confirmation that names it, with Cancel
 focused; Esc, Cancel and a held Enter run nothing. Add box names the #space
@@ -78,11 +88,12 @@ channel operators are derived from that capability. [6](#source-6)
 ## Sources
 
 1. <a id="source-1"></a> [Snapshot and coordinator](../../internal/chatui/manage.go#L209) — `ManageSnapshot`, `Coordinator`; the panel row in `viewRows` (roster.go), opened by `openPanelItem` (panel_focus.go); tests in manage_test.go.
-2. <a id="source-2"></a> [Dialog](../../internal/chatui/manage_view.go#L776) — `manageView`, `manageButtons`, `confirmDestroy` and the other confirmations, `manageResult`; tests in manage_view_test.go.
-3. <a id="source-3"></a> [Next step](../../internal/chatui/manage.go#L241) — `addProgress`, `nextAddStep`; tests in manage_test.go.
+2. <a id="source-2"></a> [Dialog](../../internal/chatui/manage_view.go#L827) — `manageView`, `manageButtons`, `confirmDestroy` and the other confirmations, `manageResult`; tests in manage_view_test.go.
+3. <a id="source-3"></a> [Next step](../../internal/chatui/manage.go#L262) — `addProgress`, `nextAddStep`; tests in manage_test.go.
 4. <a id="source-4"></a> [Template page](../../internal/chatui/manage_template.go#L114) — `confirmCreateBox`, `templatePreviewAsk`; `TestManageCreateFromTemplate`.
 5. <a id="source-5"></a> [Host side](../../cmd/yoloctl/chat_manage.go#L27) — `manageStepArgv`, `manageDestroyClaim`, `manageOutcome`, `templatePreviewLines`; tests in chat_manage_test.go.
-6. <a id="source-6"></a> [Facts](../../cmd/yoloctl/chat_manage_read.go#L43) — `readManageSnapshot`, `manageSnapshotOf`; the hooks in chat_view.go; `TestManageSnapshotRead`.
+6. <a id="source-6"></a> [Facts](../../cmd/yoloctl/chat_manage_read.go#L48) — `readManageSnapshot`, `manageSnapshotOf`; the hooks in chat_view.go; `TestManageSnapshotRead`.
 7. <a id="source-7"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L341-L415) — `maybeAutoAttachOrStartSession`.
 8. <a id="source-8"></a> [Enrollment](../../cmd/yoloctl/chat_runtime.go#L263-L312) — membership admission, publication and application.
 9. <a id="source-9"></a> [Connect eligibility](../../cmd/yoloctl/chat_enroll_connect.go#L27-L101) — the explicit connection path. `manageRun` and `manageResult` carry the final stderr diagnostic for a failed step.
+10. <a id="source-10"></a> [Manage child access results](../../cmd/yoloctl/chat_manage_access.go#L26) — `runManageAccessStep`; `cmd/yoloctl/chat_manage_read.go` (`manageSnapshotOf`) and `internal/chatui/manage_access.go` (`ChannelModePreview`, `confirmChannelAccessMode`).

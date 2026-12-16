@@ -111,9 +111,11 @@ type serverChannelIdentity struct {
 	ID   string `toml:"id"`
 }
 type serverChannel struct {
-	Name      string   `toml:"name"`
-	Members   []string `toml:"members"`
-	Operators []string `toml:"operators"`
+	Name        string      `toml:"name"`
+	Members     []string    `toml:"members,omitempty"`
+	Operators   []string    `toml:"operators"`
+	InitialMode ChannelMode `toml:"initial_mode,omitempty"`
+	Founder     string      `toml:"founder,omitempty"`
 }
 type serverArtifacts struct {
 	ListenUnix string `toml:"listen_unix"`
@@ -319,8 +321,8 @@ func (s Store) buildRender(r *Room) (renderPlan, error) {
 	all := append([]Member{r.Human}, r.Members...)
 	human, _ := AuthAccount(r.Human.ID)
 	bootstrap := Bootstrap{Schema: 1, RoomID: r.ID, DiskID: r.DiskID, Generation: r.Generation, HumanAccount: human}
-	if r.Schema == 2 {
-		bootstrap.Schema, bootstrap.DefaultChannel, bootstrap.Channels = 2, r.Channel, r.ChannelCatalog()
+	if r.Schema >= 2 {
+		bootstrap.Schema, bootstrap.DefaultChannel, bootstrap.Channels = r.Schema, r.Channel, r.ChannelCatalog()
 	}
 	nicks, err := RoomNicknames(r)
 	if err != nil {
@@ -410,6 +412,15 @@ func renderChannels(r *Room, accounts, operators []string) []serverChannel {
 	channels := make([]serverChannel, 0, len(r.Channels))
 	for _, channel := range r.Channels {
 		next := serverChannel{Name: channel.Name}
+		if r.Schema == LiveAccessRoomSchema {
+			next.Founder, _ = AuthAccount(r.Human.ID)
+			next.Operators = operators
+			if channel.Name == DefaultChannel {
+				next.InitialMode = ChannelOpen
+			}
+			channels = append(channels, next)
+			continue
+		}
 		allowed := make(map[string]bool, len(channel.Members))
 		for _, id := range channel.Members {
 			account, _ := AuthAccount(id) // the entire room has already validated

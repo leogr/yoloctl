@@ -30,7 +30,7 @@ func ChatActivityMethod(method string) ChatActivityScope {
 	case "audit.rules.import", "audit.rules.remove", "audit.rules.edit", "audit.enable", "audit.disable",
 		"account.create", "account.edit.apply", "account.destroy", "account.secret.set", "account.secret.unset", "account.auth.import",
 		"port.forward", "port.unforward", "image.build", "image.pull", "image.refresh", "image.prune", "agent.update", "space.storage.set",
-		"chat.channel.create", "chat.channel.add", "chat.channel.remove", "chat.channel.delete", "chat.channel.archive",
+		"chat.channel.open", "chat.channel.close", "chat.channel.create", "chat.channel.add", "chat.channel.remove", "chat.channel.delete", "chat.channel.archive",
 		"chat.channel.restore", "chat.channel.purge", "chat.migrate.upgrade", "chat.data-mount.upgrade", "chat.ensure",
 		"chat.enroll", "chat.revoke", "chat.nickname", "chat.state.ensure", "chat.state.enroll", "chat.state.revoke",
 		"chat.artifact.upload", "account.observe":

@@ -22,6 +22,9 @@ const MaxMembers = 1024
 const DefaultBox = "chat"
 const DefaultChannel = "#space"
 
+// LiveAccessRoomSchema stores channel identities without a desired access roster.
+const LiveAccessRoomSchema = 3
+
 type ServerBackend string
 
 const (
@@ -100,7 +103,7 @@ func (r *Room) Validate() error {
 	if r.ArtifactMaxBytes != 0 && r.ArtifactMaxBytes != vmwire.ChatArtifactLimit {
 		return errors.New("invalid managed chat artifact upload limit")
 	}
-	if (r.Schema != 1 && r.Schema != 2) || r.Channel != DefaultChannel || r.Generation == 0 || r.Generation == ^uint64(0) || len(r.Members) > MaxMembers {
+	if (r.Schema != 1 && r.Schema != 2 && r.Schema != LiveAccessRoomSchema) || r.Channel != DefaultChannel || r.Generation == 0 || r.Generation == ^uint64(0) || len(r.Members) > MaxMembers {
 		return errors.New("invalid managed chat schema, channel, generation or member count")
 	}
 	for _, id := range []string{r.ID, r.DiskID, r.Human.ID} {
@@ -108,7 +111,7 @@ func (r *Room) Validate() error {
 			return err
 		}
 	}
-	if r.Backend != "" && (r.Schema != 2 || !r.Backend.IsService()) {
+	if r.Backend != "" && (r.Schema < 2 || !r.Backend.IsService()) {
 		return errors.New("unknown managed chat server backend")
 	}
 	if err := r.Server.Validate(); err != nil {
@@ -180,6 +183,20 @@ func Parse(raw []byte) (*Room, error) {
 		for _, field := range []string{"channels", "deleted_channels", "archived_channels", "channel_lifecycle", "channel_lifecycle_pending", "channel_roles"} {
 			if _, present := fields[field]; present {
 				return nil, errors.New("managed chat schema 1 cannot contain a channel catalog")
+			}
+		}
+	}
+	if r.Schema == LiveAccessRoomSchema {
+		var catalog struct {
+			Channels         []map[string]json.RawMessage `json:"channels"`
+			ArchivedChannels []map[string]json.RawMessage `json:"archived_channels"`
+		}
+		if err := json.Unmarshal(raw, &catalog); err != nil {
+			return nil, errors.New("invalid live managed channel catalog")
+		}
+		for _, channel := range append(catalog.Channels, catalog.ArchivedChannels...) {
+			if _, present := channel["members"]; present {
+				return nil, errors.New("live managed channel declarations omit membership rosters")
 			}
 		}
 	}

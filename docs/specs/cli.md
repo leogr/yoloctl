@@ -355,16 +355,17 @@ completion worker. Host and operator clients retain the same explicit authority
 and fixed-space rules; unavailable controllers produce no fallback suggestions.
 Shell and palette use the same Cobra endpoint. [1](#source-1)
 
-[FACT] `chat channel list/create/add/remove/archive/restore/purge` inspect or change the bounded native
-catalog and per-agent channel permissions. Add/remove select an enrolled box's
-immutable identity; desired changes and verified runtime application are distinct.
-Ordinary list observes runtime application; `list --catalog-only` instead reads
-one desired manifest and labels server application unobserved. Plain `chat`
-uses that single-read catalog for refresh and pre-JOIN; `--catalog-read=observed`
-selects the existing observed route, with no fallback. Invalid values refuse
-before RPC. [9](#source-9)
-The server must support channel-addition reload; these commands never restart
-agents or auto-join clients. An interrupted result needs inspection. [9](#source-9)
+[FACT] `chat channel list` shows the channel catalog and current access.
+`list --catalog-only` reads one native manifest and labels server application
+unobserved. Completion and ordinary Chat refresh use that catalog. In a room
+using live access, Add invites an enrolled box by immutable membership and
+channel identity. Remove withdraws restricted-channel access and disconnects
+that account's sessions there. `chat channel open CHANNEL` opens access to the
+room. `chat channel close CHANNEL --keep-joined` keeps existing grants and
+grants access to accounts joined when the channel closes. Both ask for
+confirmation. Create and restore first apply the restricted channel with
+the human founder, then invite the selected enrolled boxes. A partial result
+names invitations confirmed, refused or left unsent. [9](#source-9)
 
 [FACT] Host-only `chat export` writes the history the chat server still keeps,
 one file per channel (`--format text|jsonl`, `--channel`, `--since`/`--until`,

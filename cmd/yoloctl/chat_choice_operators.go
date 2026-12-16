@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/chatui"
 
 	"github.com/leogr/yoloctl/internal/controller"
@@ -21,11 +22,22 @@ import (
 
 // recordAppliedChoiceOperators runs after the exact applied-proof check and
 // any lifecycle settlement, inside the existing native mutation lock.
-func recordAppliedChoiceOperators(store managedchat.Store, r *managedchat.Room, proof managedchat.Rendered, applyErr error) error {
+func recordAppliedChoiceOperators(ctx context.Context, control managedchat.Control, store managedchat.Store, r *managedchat.Room, proof managedchat.Rendered, applyErr error) error {
 	if applyErr != nil {
 		return applyErr
 	}
-	if err := recordChoiceOperators(store, r.ID, proof); err != nil {
+	var err error
+	if r.Schema == managedchat.LiveAccessRoomSchema {
+		var applied managedchat.Applied
+		r, applied, err = proveLiveChannelPublication(ctx, store, r, control)
+		if err != nil {
+			return err
+		}
+		err = recordLiveChoiceOperators(ctx, store, r, control, applied)
+	} else {
+		err = recordChoiceOperators(store, r.ID, proof)
+	}
+	if err != nil {
 		cliInfo(logging.Chat, "Managed chat applied; choice operator history could not be saved: %v. Run chat ensure to retry recording it.", err)
 	}
 	return nil
@@ -76,7 +88,7 @@ func proveStartedChatChoiceOperators(ctx context.Context, cfg *agentbox.Config) 
 	if err != nil {
 		return err
 	}
-	return recordAppliedChoiceOperators(store, r, proof, status.Matches(proof))
+	return recordAppliedChoiceOperators(ctx, control, store, r, proof, status.Matches(proof))
 }
 
 func runControllerChoiceOperators(ctx context.Context, req controller.Request, out io.Writer) error {
@@ -98,6 +110,43 @@ func runControllerChoiceOperators(ctx context.Context, req controller.Request, o
 	snapshot, err := readChoiceOperators(store, scope)
 	if err != nil {
 		return err
+	}
+	room, err := store.ReadManifestSnapshot()
+	if err != nil {
+		return err
+	}
+	if room.ID != snapshot.RoomID || room.DiskID != snapshot.DiskID {
+		return errors.New("managed chat scope changed before observing live choice operators")
+	}
+	if room.Schema == managedchat.LiveAccessRoomSchema && hasChoiceOperators(room) {
+		boxes, err := newBoxStateResolver().ResolveSpace(ctx, req.Space, boxstate.RuntimeInventory)
+		if err != nil {
+			return err
+		}
+		control, err := openChannelAccessControl(ctx, req.Space, room, boxes)
+		if err != nil {
+			return err
+		}
+		applied, err := verifiedChannelAccess(ctx, store, room, control)
+		if err != nil {
+			return err
+		}
+		for _, id := range scope.ChannelIDs {
+			channel, err := room.ActiveChannel(id)
+			if err != nil {
+				return err
+			}
+			access, err := observeChannelAccess(ctx, control, applied, channel)
+			if err != nil {
+				return err
+			}
+			for account := range readableChoiceOperators(room, access) {
+				if !slices.Contains(snapshot.Accounts[id], account) {
+					snapshot.Accounts[id] = append(snapshot.Accounts[id], account)
+				}
+			}
+			slices.Sort(snapshot.Accounts[id])
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return err

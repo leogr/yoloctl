@@ -31,12 +31,21 @@ func manageStepArgv(space string, s chatui.ManageStep) ([]string, error) {
 		if channel {
 			out = append(out, "--expect-channel", s.ChannelID)
 		}
+		if s.LiveAccess {
+			out = append(out, "--expect-disk", s.Disk)
+			if channel {
+				out = append(out, "--expect-airc-id", s.AccessChannelID)
+			}
+		}
 		return out
 	}
 	members := func() []string {
 		var out []string
 		for _, b := range s.Members {
 			out = append(out, "--member", b)
+		}
+		for _, identity := range s.MemberIdentities {
+			out = append(out, "--expect-selected", identity.MemberID+"/"+identity.BoxID)
 		}
 		if s.Coordinator != "" {
 			out = append(out, "--coordinator", s.Coordinator)
@@ -59,6 +68,10 @@ func manageStepArgv(space string, s chatui.ManageStep) ([]string, error) {
 		argv = append([]string{"chat", "channel", "add", s.Box, s.Channel}, expect(true)...)
 	case chatui.ManageRemove:
 		argv = append([]string{"chat", "channel", "remove", s.Box, s.Channel}, expect(true)...)
+	case chatui.ManageOpen:
+		argv = append([]string{"chat", "channel", "open", s.Channel, "--confirmed-access"}, expect(true)...)
+	case chatui.ManageClose:
+		argv = append([]string{"chat", "channel", "close", s.Channel, "--keep-joined", "--confirmed-access"}, expect(true)...)
 	case chatui.ManageStart:
 		argv = []string{"box", "start", s.Box, "--no-attach"}
 	case chatui.ManageDestroy:
@@ -67,6 +80,9 @@ func manageStepArgv(space string, s chatui.ManageStep) ([]string, error) {
 		argv = append(templateArgv(chatui.TemplateRequest{Box: s.Box, Template: s.Template, Account: s.Account}), "--expect-preview", s.Preview)
 	default:
 		return nil, fmt.Errorf("unknown management step %q", s.Kind)
+	}
+	if s.LiveAccess && (s.Kind == chatui.ManageAdd || s.Kind == chatui.ManageRemove) {
+		argv = append(argv, "--expect-member", s.MemberID, "--expect-box", s.BoxID)
 	}
 	return append(argv, "--space", space), nil
 }
@@ -128,16 +144,28 @@ func manageRun(ctx context.Context, space, disk string, read func(context.Contex
 				}
 				env = []string{claim, termio.WindowDiskEnv + "=" + disk}
 			}
-			words, err := runManageStepFn(ctx, argv, env)
-			msg := chatui.ManageResultMsg{Step: step, State: manageOutcome(err)}
+			var words string
+			var outcome []string
+			var state string
+			if hasManageAccessReceipt(step) {
+				words, outcome, state, err = runManageAccessStep(ctx, step, argv, env)
+			} else {
+				words, err = runManageStepFn(ctx, argv, env)
+				state = manageOutcome(err)
+			}
+			msg := chatui.ManageResultMsg{Step: step, State: state, Outcome: outcome}
 			if err != nil {
 				if words == "" {
 					words = err.Error()
 				}
 				msg.Err = errors.New(words)
 			}
-			if snap, rerr := read(ctx); rerr == nil {
-				msg.Snapshot = snap
+			if state != chatui.ManageRefused {
+				msg.RefreshAttempted = true
+				msg.Snapshot, msg.RefreshError = read(ctx)
+				if step.LiveAccess && state == chatui.ManageUncertain && msg.RefreshError == nil {
+					msg.Outcome, msg.RefreshError = observeManageAccessResult(step, msg.Snapshot)
+				}
 			}
 			return msg
 		}

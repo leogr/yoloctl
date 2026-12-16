@@ -39,6 +39,7 @@ func (f Features) Require(names ...string) error {
 
 type Applied struct {
 	Features
+	Schema             int                    `json:"schema,omitempty"`
 	Incarnation        string                 `json:"incarnation"`
 	Generation         uint64                 `json:"applied_generation"`
 	ConfigSHA256       string                 `json:"config_sha256"`
@@ -55,7 +56,14 @@ type Connections struct {
 }
 
 func (a Applied) Validate() error {
-	if err := a.Require("unix-listeners", "control-reload", "acl-revoke", "server-presence"); err != nil {
+	if err := a.Require("unix-listeners", "control-reload", "server-presence"); err != nil {
+		return err
+	}
+	if a.Schema >= InviteAccessSchema || a.Has("invite-access") || a.Has("control-invite-access") {
+		if err := a.RequireInviteAccess(); err != nil {
+			return err
+		}
+	} else if err := a.Require("acl-revoke"); err != nil {
 		return err
 	}
 	if len(a.Incarnation) < 16 || len(a.Incarnation) > 80 {
@@ -102,8 +110,11 @@ type Control struct {
 }
 
 type controlRequest struct {
-	Op      string `json:"op"`
-	Channel string `json:"channel,omitempty"`
+	Op      string              `json:"op"`
+	Channel string              `json:"channel,omitempty"`
+	ID      string              `json:"id,omitempty"`
+	Action  ChannelAccessAction `json:"action,omitempty"`
+	Account string              `json:"account,omitempty"`
 }
 
 // Call performs exactly one verified exchange under the caller context. A failed/lost reload is uncertain.
@@ -120,12 +131,15 @@ func (c Control) Call(ctx context.Context, op string) (Applied, error) {
 // ChannelStatus is the server's committed lifecycle observation. ID identifies
 // an AIRC channel incarnation. Incarnation identifies the serving process.
 type ChannelStatus struct {
-	Channel     string `json:"channel"`
-	ID          string `json:"id"`
-	State       string `json:"state"`
-	Generation  uint64 `json:"applied_generation"`
-	Digest      string `json:"config_sha256"`
-	Incarnation string `json:"incarnation"`
+	Channel     string          `json:"channel"`
+	ID          string          `json:"id"`
+	State       string          `json:"state"`
+	Generation  uint64          `json:"applied_generation"`
+	Digest      string          `json:"config_sha256"`
+	Incarnation string          `json:"incarnation"`
+	Mode        *ChannelMode    `json:"mode"`
+	Grants      []ChannelGrant  `json:"grants"`
+	Joined      []ChannelJoined `json:"joined"`
 }
 
 func (c Control) ChannelStatus(ctx context.Context, channel string, applied Applied) (ChannelStatus, error) {
@@ -133,17 +147,33 @@ func (c Control) ChannelStatus(ctx context.Context, channel string, applied Appl
 	if err := ValidateChannelName(channel); err != nil {
 		return status, err
 	}
-	err := c.exchange(ctx, controlRequest{Op: "channel_status", Channel: channel}, &status)
-	if err != nil {
+	request := controlRequest{Op: "channel_status", Channel: channel}
+	if applied.Schema == InviteAccessSchema {
+		var wire struct {
+			ChannelStatus
+			ID   json.RawMessage `json:"id"`
+			Mode json.RawMessage `json:"mode"`
+		}
+		if err := c.exchange(ctx, request, &wire); err != nil {
+			return status, err
+		}
+		status = wire.ChannelStatus
+		if len(wire.ID) == 0 || len(wire.Mode) == 0 ||
+			json.Unmarshal(wire.ID, &status.ID) != nil || json.Unmarshal(wire.Mode, &status.Mode) != nil {
+			return status, errors.New("invalid AIRC channel access observation")
+		}
+		if err := status.validateAccess(); err != nil {
+			return status, err
+		}
+	} else if err := c.exchange(ctx, request, &status); err != nil {
 		return status, err
 	}
-	if status.Channel != channel || status.Generation != applied.Generation ||
-		status.Digest != applied.ConfigSHA256 || status.Incarnation != applied.Incarnation {
+	if status.Channel != channel || !applied.matchesChannelProof(status.Generation, status.Digest, status.Incarnation) {
 		return status, errors.New("AIRC channel observation does not match the verified applied configuration")
 	}
 	switch status.State {
 	case "active", "archived", "purged":
-		return status, validateAIRCChannelID(status.ID)
+		return status, ValidateAIRCChannelID(status.ID)
 	case "absent":
 		if status.ID == "" {
 			return status, nil
@@ -199,6 +229,15 @@ func (c Control) exchange(ctx context.Context, request controlRequest, result an
 		for _, code := range []string{"GENERATION_STALE", "GENERATION_CONFLICT", "RESTART_REQUIRED"} {
 			if reply.Code == code {
 				return fmt.Errorf("AIRC control rejected %s; inspect status before retrying", code)
+			}
+		}
+		if request.Op == "channel_access" || request.Op == "channel_status" {
+			var message string
+			if json.Unmarshal(reply.Error, &message) == nil && message != "" && reply.Code != "" && len(reply.Result) == 0 {
+				if request.Op == "channel_status" || definiteChannelRefusal(reply.Code) {
+					return &ControlRefusal{Code: reply.Code, Message: message}
+				}
+				return fmt.Errorf("AIRC channel access %s: %s", reply.Code, message)
 			}
 		}
 		return errors.New("AIRC control rejected the request; inspect status and server configuration")

@@ -178,7 +178,7 @@ func callChatController(ctx context.Context, cmd *cobra.Command, method string, 
 }
 
 func callChatControllerInto(ctx context.Context, cmd *cobra.Command, method string, input any, result any) error {
-	target, err := selectControllerTarget(ctx, cmd)
+	target, err := controllerTargetForCommand(ctx, cmd)
 	if err != nil {
 		return err
 	}
@@ -187,26 +187,35 @@ func callChatControllerInto(ctx context.Context, cmd *cobra.Command, method stri
 
 // callChatTargetInto keeps finite CLI diagnostics and interactive captures separate.
 func callChatTargetInto(ctx context.Context, target controllerTarget, method string, input any, result any, errw io.Writer) error {
-	if target.Operator && !operatorChatMethod(method) {
-		return errors.New("this managed chat operation requires the human host endpoint")
-	}
-	payload, err := json.Marshal(input)
+	raw, err := chatTargetReply(ctx, target, method, input, errw)
 	if err != nil {
 		return err
 	}
-	req := controller.Request{ID: rand.Text(), Method: method, Space: target.Space, Dash: -1, Payload: payload}
-	var raw bytes.Buffer
-	err = target.Call(ctx, req, controller.ClientIO{Out: &boundedChatWriter{Out: &raw, Remaining: 2 << 20}, Err: errw})
-	if err != nil {
-		if !controllerOperations[method].Mutates && ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return err
-	}
-	if err := json.Unmarshal(raw.Bytes(), result); err != nil {
+	if err := json.Unmarshal(raw, result); err != nil {
 		return errors.New("invalid managed chat controller response")
 	}
 	return nil
+}
+
+func chatTargetReply(ctx context.Context, target controllerTarget, method string, input any, errw io.Writer) ([]byte, error) {
+	return chatTargetReplyForID(ctx, target, rand.Text(), method, input, errw)
+}
+
+func chatTargetReplyForID(ctx context.Context, target controllerTarget, id, method string, input any, errw io.Writer) ([]byte, error) {
+	if target.Operator && !operatorChatMethod(method) {
+		return nil, errors.New("this managed chat operation requires the human host endpoint")
+	}
+	payload, err := json.Marshal(input)
+	if err != nil {
+		return nil, err
+	}
+	req := controller.Request{ID: id, Method: method, Space: target.Space, Dash: -1, Payload: payload}
+	var raw bytes.Buffer
+	err = target.Call(ctx, req, controller.ClientIO{Out: &boundedChatWriter{Out: &raw, Remaining: 2 << 20}, Err: errw})
+	if err != nil && !controllerOperations[method].Mutates && ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	return raw.Bytes(), err
 }
 
 func runChatCommand(cmd *cobra.Command, method string, input chatRuntimeRequest) error {

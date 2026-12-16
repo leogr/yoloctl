@@ -14,6 +14,7 @@ import (
 
 // This DTO describes one desired manifest. It carries no runtime proof.
 type chatDesiredCatalog struct {
+	LiveAccess        bool                            `json:"live_access,omitempty"`
 	RoomID            string                          `json:"room_id"`
 	DiskID            string                          `json:"disk_id"`
 	Generation        uint64                          `json:"generation"`
@@ -54,7 +55,7 @@ func readDesiredChatCatalog(ctx context.Context, store managedchat.Store) (chatD
 	if err != nil {
 		return chatDesiredCatalog{}, err
 	}
-	snapshot := chatDesiredCatalog{RoomID: h.RoomID, DiskID: h.DiskID, Generation: h.Generation,
+	snapshot := chatDesiredCatalog{LiveAccess: h.Schema == managedchat.LiveAccessRoomSchema, RoomID: h.RoomID, DiskID: h.DiskID, Generation: h.Generation,
 		DefaultChannel: r.Channel, Channels: r.ChannelCatalog(), ArchivedChannels: h.ArchivedChannels, DeletedChannels: h.DeletedChannels,
 		Identities: h.Identities, RuntimeUnobserved: true}
 	if err := ctx.Err(); err != nil {
@@ -99,7 +100,7 @@ func readDesiredChatCatalogTarget(ctx context.Context, target controllerTarget) 
 }
 
 func (s chatDesiredCatalog) catalog() chatstream.Catalog {
-	c := chatChannelCatalog(chatChannelSnapshot{RoomID: s.RoomID, DiskID: s.DiskID, Generation: s.Generation,
+	c := chatChannelCatalog(chatChannelSnapshot{LiveAccess: s.LiveAccess, RoomID: s.RoomID, DiskID: s.DiskID, Generation: s.Generation,
 		DefaultChannel: s.DefaultChannel, Channels: s.Channels, ArchivedChannels: s.ArchivedChannels, DeletedChannels: s.DeletedChannels, Identities: s.Identities})
 	c.RuntimeUnobserved = true
 	return c
@@ -115,7 +116,7 @@ func printDesiredChatCatalog(cmd *cobra.Command, s chatDesiredCatalog) error {
 		return err
 	}
 	for _, channel := range s.Channels {
-		if _, err := fmt.Fprintf(w, "%s\t%s\t%d members\n", channel.Name, channel.ID, len(channel.Members)); err != nil {
+		if _, err := fmt.Fprintf(w, "%s\t%s\n", channel.Name, channel.ID); err != nil {
 			return err
 		}
 	}

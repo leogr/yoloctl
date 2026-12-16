@@ -169,7 +169,14 @@ func (m *Model) manageRows() []string {
 	case manageAddBox:
 		c := s.channel(ms.channel)
 		for _, b := range s.Boxes {
-			if c != nil && (b.Member == "" || !slices.Contains(c.Members, b.Member)) {
+			if c == nil {
+				continue
+			}
+			if s.LiveAccess && c.Access != nil {
+				if c.Access.Unavailable == "" && c.Access.Joined[b.Member] == 0 {
+					out = append(out, b.Name)
+				}
+			} else if b.Member == "" || !slices.Contains(c.Members, b.Member) {
 				out = append(out, b.Name)
 			}
 		}
@@ -204,6 +211,13 @@ func (m *Model) manageButtons() []string {
 		if c := ms.snap.channel(ms.channel); c != nil && !c.Protected && ms.snap.Pending == nil {
 			b = append(b, "Archive "+c.Name+"…")
 		}
+		if c := ms.snap.channel(ms.channel); c != nil && c.Access != nil && c.Access.Unavailable == "" {
+			if c.Access.Mode == "open" {
+				b = append(b, "Close and keep joined accounts…")
+			} else {
+				b = append(b, "Open to room…")
+			}
+		}
 		return b
 	case manageArchived:
 		if ms.snap.Pending != nil {
@@ -211,7 +225,11 @@ func (m *Model) manageButtons() []string {
 		}
 		return []string{"Back", "Restore…", "Purge history…"}
 	case manageMember:
-		b := []string{"Back", "Remove from " + ms.channel + "…"}
+		b := []string{"Back"}
+		c := ms.snap.channel(ms.channel)
+		if c != nil && (c.Access == nil || c.Access.Mode == "closed" && c.Access.Unavailable == "") {
+			b = append(b, "Remove from "+ms.channel+"…")
+		}
 		if x := ms.snap.box(ms.box); x != nil {
 			if !x.Running {
 				b = append(b, "Start "+x.Name+"…")
@@ -447,6 +465,8 @@ func (m *Model) manageButton(label string) tea.Cmd {
 		m.confirmAddBox(ms.box, ms.channel)
 	case label == "Review…" && ms.page == manageAddChannel:
 		m.confirmCreateChannel()
+	case label == "Open to room…" || label == "Close and keep joined accounts…":
+		m.confirmChannelAccessMode(label == "Close and keep joined accounts…")
 	case strings.HasPrefix(label, "Archive "):
 		c := s.channel(ms.channel)
 		m.confirmFixed("Archive "+c.Name+"?", "Archive "+c.Name, []string{
@@ -501,6 +521,7 @@ func (m *Model) otherChannels(b *ManagedBox, c *ManagedChannel) []string {
 
 func (m *Model) confirmFixed(title, action string, lines []string, step ManageStep) {
 	ms := m.overlay.manage
+	step = ms.snap.bindAccess(step)
 	ms.run = &manageRun{title: title, action: action, lines: lines, fixed: &step}
 	ms.push(manageConfirm)
 	ms.focus = 0 // Cancel
@@ -511,6 +532,13 @@ func (m *Model) confirmAddBox(box, channel string) {
 	s := ms.snap
 	b, c := s.box(box), s.channel(channel)
 	if b == nil || c == nil {
+		return
+	}
+	if s.LiveAccess && b.Member != "" {
+		step, ok := s.nextAddStep(box, channel)
+		if ok {
+			m.confirmFixed("Invite "+b.Name+" to "+c.Name+"?", "Invite", []string{"Grant access to retained history and invite the box. An invitation applied after removal restores access."}, step)
+		}
 		return
 	}
 	var lines []string
@@ -579,10 +607,12 @@ func (m *Model) confirmCreateChannel() {
 		who = "you and " + strings.Join(members, ", ")
 	}
 	ms.run = &manageRun{title: "Create " + name + "?", action: "Create " + name, lines: []string{"Creates " + name + ". Who can read it: " + who + "."},
-		fixed: &ManageStep{Kind: ManageCreateChannel, Channel: name, Members: members, Room: s.Room, Generation: s.Generation}}
+		fixed: manageStepPointer(s.bindAccess(ManageStep{Kind: ManageCreateChannel, Channel: name, Members: members, Room: s.Room, Generation: s.Generation}))}
 	ms.push(manageConfirm)
 	ms.focus = 0
 }
+
+func manageStepPointer(step ManageStep) *ManageStep { return &step }
 
 func (m *Model) confirmRestore() {
 	ms := m.overlay.manage
@@ -596,7 +626,7 @@ func (m *Model) confirmRestore() {
 	ms.run = &manageRun{title: "Restore " + c.Name + "?", action: "Restore " + c.Name, lines: []string{
 		"Restores " + c.Name + " with its whole history, pins and files.",
 		"Who will read all of it: " + who + ".",
-	}, fixed: &ManageStep{Kind: ManageRestore, Channel: c.Name, ChannelID: c.ID, Members: members, Room: s.Room, Generation: s.Generation}}
+	}, fixed: manageStepPointer(s.bindAccess(ManageStep{Kind: ManageRestore, Channel: c.Name, ChannelID: c.ID, Members: members, Room: s.Room, Generation: s.Generation}))}
 	ms.push(manageConfirm)
 	ms.focus = 0
 }
@@ -686,15 +716,30 @@ func (m *Model) manageResult(msg ManageResultMsg) tea.Cmd {
 	if msg.Snapshot != nil {
 		ms.snap = msg.Snapshot
 	}
+	r.results = append(r.results, msg.Outcome...)
+	if msg.RefreshError != nil {
+		r.results = append(r.results, "Current access unavailable. "+msg.RefreshError.Error())
+	}
 	switch msg.State {
+	case ManagePartial:
+		r.busy = false
+		if msg.Err != nil {
+			r.results = append(r.results, msg.Err.Error())
+		}
+		return nil
 	case ManageDone:
 		if r.done == nil {
 			r.done = map[string]bool{}
 		}
 		r.done[msg.Step.Kind] = true
-		r.results = append(r.results, stepWords(msg.Step)+": done")
+		if len(msg.Outcome) == 0 {
+			r.results = append(r.results, stepWords(msg.Step)+": done")
+		}
 		if msg.Snapshot == nil {
 			r.busy = false
+			if msg.RefreshAttempted && msg.Step.LiveAccess {
+				return nil
+			}
 			ms.readPending = "An outcome is unknown; reading the facts again before anything else runs."
 			r.results = append(r.results, "The facts could not be read again; nothing more runs until they are.")
 			return m.opts.Manage.Read()
@@ -702,6 +747,12 @@ func (m *Model) manageResult(msg ManageResultMsg) tea.Cmd {
 		return m.manageStep()
 	case ManageUncertain:
 		r.busy = false
+		if msg.Step.LiveAccess && msg.RefreshAttempted {
+			if msg.Err != nil {
+				r.results = append(r.results, msg.Err.Error())
+			}
+			return nil
+		}
 		switch msg.Step.Kind {
 		case ManageStart:
 			diagnostic := "failed"
@@ -861,7 +912,15 @@ func (m *Model) manageView(inner int) (title string, rows []string, items []int,
 		archived := false
 		for _, c := range s.Channels {
 			if !c.Archived {
-				row(c.Name, fmt.Sprintf("%d members", len(c.Members)))
+				if c.Access == nil {
+					row(c.Name, fmt.Sprintf("%d members", len(c.Members)))
+				} else if c.Access.Unavailable != "" {
+					row(c.Name, "Current access unavailable")
+				} else if c.Access.Mode == "open" {
+					row(c.Name, "Open")
+				} else {
+					row(c.Name, "Restricted")
+				}
 			}
 		}
 		for _, c := range s.Channels {
@@ -870,7 +929,11 @@ func (m *Model) manageView(inner int) (title string, rows []string, items []int,
 					say("Archived", spaceview.Style{FG: t.Dim, Bold: true})
 					archived = true
 				}
-				row(c.Name, "archived · "+fmt.Sprintf("%d readers", len(c.Members)))
+				if s.LiveAccess {
+					row(c.Name, "archived")
+				} else {
+					row(c.Name, "archived · "+fmt.Sprintf("%d readers", len(c.Members)))
+				}
 			}
 		}
 	case manageChannel:
@@ -880,18 +943,53 @@ func (m *Model) manageView(inner int) (title string, rows []string, items []int,
 			say(ms.channel+" is no longer active.", text)
 			break
 		}
+		if c.Access != nil {
+			switch {
+			case c.Access.Unavailable != "":
+				note("Current access unavailable. " + c.Access.Unavailable)
+			case c.Access.Mode == "open":
+				note("Open")
+			default:
+				note("Restricted")
+			}
+			var operators []string
+			for _, id := range c.Operators {
+				if name := s.Readers[id]; name != "" {
+					operators = append(operators, name)
+				}
+			}
+			slices.Sort(operators)
+			if len(operators) != 0 {
+				note("Eligible operators · " + strings.Join(operators, ", "))
+			}
+		}
 		for _, id := range c.Members {
 			b := s.memberOf(id)
 			if b == nil {
 				continue
 			}
 			var d []string
-			if ok, half := s.Coordinator(c, id); ok {
-				d = append(d, "coordinator")
-			} else if half != "" {
-				d = append(d, half)
+			if c.Access == nil {
+				if ok, half := s.Coordinator(c, id); ok {
+					d = append(d, "coordinator")
+				} else if half != "" {
+					d = append(d, half)
+				}
 			}
-			d = append(d, m.joinedWord(c.Name, b))
+			if c.Access != nil {
+				if sessions := c.Access.Joined[id]; sessions > 0 {
+					d = append(d, fmt.Sprintf("Joined · %d sessions", sessions))
+				}
+				d = append(d, fmt.Sprintf("Granted · %t", c.Access.Grants[id]))
+				if c.Access.Pending[id] {
+					d = append(d, "Invitation pending")
+				}
+				if c.Access.Grants[id] && c.Access.Joined[id] == 0 {
+					d = append(d, "Granted, not joined · Invite")
+				}
+			} else {
+				d = append(d, m.joinedWord(c.Name, b))
+			}
 			if r, ok := ms.roles[b.Name]; ok && r != "" {
 				d = append(d, r)
 			}

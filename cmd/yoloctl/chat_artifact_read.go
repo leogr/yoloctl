@@ -88,7 +88,11 @@ func (r chatArtifactReadRequest) matchesRoom(room *managedchat.Room) error {
 		return errors.New("chat room, disk or human identity changed; reopen the chat")
 	}
 	for _, channel := range room.ChannelCatalog() {
-		if channel.ID == r.ChannelID && channel.Name == r.Channel && slices.Contains(channel.Members, r.HumanID) {
+		if channel.ID != r.ChannelID || channel.Name != r.Channel {
+			continue
+		}
+		if room.Schema == managedchat.LiveAccessRoomSchema && channel.AIRCID != "" ||
+			slices.Contains(channel.Members, r.HumanID) {
 			return nil
 		}
 	}
