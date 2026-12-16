@@ -205,6 +205,10 @@ opt-out retires what a launch publishes from it, not the installation. Codex
 reserves `/etc/codex/requirements.toml` only when both the team skill and the
 default prompt are on. [20](#source-20) [22](#source-22) [23](#source-23)
 
+[FACT] Personal allocations bind only the public chat endpoint and their own two
+private chat folders. The human and server control leaves stay private.
+[21](#source-21)
+
 ## Sources
 
 1. <a id="source-1"></a> [Policy boundaries](../digests/policy-images.md).

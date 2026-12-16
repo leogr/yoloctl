@@ -164,20 +164,21 @@ is there but damaged, a box recreate would refuse too, so the refusal names
 in the space's containers, its images, ephemeral workdirs and sessions, and
 every box then needs a start.
 
-Enrolled agents discover their private config in `YOLOCTL_CHAT_CONFIG`, at
-`/var/lib/yoloctl/box-data/chat-member/client.toml` in a newly enrolled and
-recreated box. The AIRC launcher, controller connect/disconnect and OpenCode
-delivery use the writable `/var/lib/yoloctl/box-data/airc` store. Explicit
-`--state-dir` still selects a separate store. Existing legacy participant
-containers use their verified `/run/yoloctl/chat/member` bind and their
-original `/home/sandbox/.local/state/airc` store until migration.
+Boxes with `yolo.chat.skill` include the AIRC tools, a read-only public endpoint bind
+and two private native data folders. They get the stable `YOLOCTL_CHAT_CONFIG`
+path, `/var/lib/yoloctl/box-data/chat-member/client.toml`, at creation.
+Enrollment writes credentials there. The adjacent `store` file selects this
+membership's client state under the writable `/var/lib/yoloctl/box-data/airc`.
+Explicit `--state-dir` selects a separate store. For an older box,
+`space upgrade` reviews replacement with the other box changes. If you accept,
+the upgrade preserves ordinary folders that occupy either chat location under
+the sibling names shown in the review. A stopped box stays stopped.
 
-Both folders are declared by `yolo.chat.skill`. An unenrolled box starts with
-empty folders. A fresh enrollment starts with clean folders and new credentials.
-Repeating an active enrollment preserves its credentials and local client state.
-A successful revoke empties the read-only member folder in place. Both
-`box destroy` forms revoke membership and delete all of the box's data folders.
-After `--keep-manifest`, start the box and enroll it again.
+Repeating an active enrollment preserves its credentials, channel grants and
+local state. A successful revoke removes the membership's credentials in
+place after the server withdraws access. A later enrollment receives a fresh
+identity and its own client store. Both `box destroy` forms revoke membership
+and delete all of the box's data folders.
 
 The adjacent private `identity.json`
 maps authenticated accounts to the human/member identities; nicknames are display
@@ -230,11 +231,13 @@ role-only change needs no recreation.
 An operator can enroll and connect in one command:
 
 ```sh
-yoloctl chat enroll worker --connect --client space --recreate
+yoloctl chat enroll worker --connect --client space
 ```
 
 `--client` defaults to `space` and requires `--connect`. Options are validated
-before enrollment; connection runs only after enrollment is acknowledged.
+before enrollment. A connection follows an acknowledged enrollment only for
+the same running container and membership. A stopped or absent target remains
+enrolled and receives the ordinary start command.
 If connection fails, enrollment remains saved and the command reports partial
 success without retrying either operation. With `--json`, the shortcut emits
 one result containing `enrollment` and either `connection` or `connection_error`.
@@ -248,23 +251,16 @@ A new eligible Codex holder can arm after a tracked resume as described under
 
 ### Enrollment by participant state
 
-Declare every setting before the first launch: mounts, features (including
-`yolo.chat.skill`), capabilities and agent args. Then use the shortest action
-for the participant's current state:
+Declare the box and select its workdir, mounts and grants before launch.
 
 | State | Next action |
 |---|---|
-| No declaration | Create the full declaration first, for example `box create ... --manifest-only --no-attach`; no account or box is created implicitly. |
-| Declared, no container | `chat enroll BOX --connect --client space --recreate` materializes it through the shared create path (source-derived; live acceptance pending). When enrollment creates or replaces an agent container, it also requests the agent session without attaching. With --connect, the requested client connects first. Otherwise the new agent box uses its ordinary space client. |
-| Running, new enrollment or bind drift | The same combined command, with explicit replacement intent and a saved continuity handoff. When enrollment creates or replaces an agent container, it also requests the agent session without attaching. With --connect, the requested client connects first. Otherwise the new agent box uses its ordinary space client. |
-| Running, enrolled and bound; client stopped | `chat connect BOX --client space`; no replacement. |
-| Matching client connected | Keep it. Inspect `airc status` in the box; repeating `connect` is refused, not an ensure. |
-| Stopped, enrolled, in sync | `box start BOX --no-attach` connects `space` and tries to start the agent session. A known startup failure exits nonzero with its cause. `--recreate` leaves an in-sync stopped container stopped. |
-| Operator enrolling itself | Settings first, self-enroll without `--recreate` last, then peer replacement below. |
-| Missing or stopped privileged box | Host launch; an operator may only continue a verified running privileged launch. |
-| Unknown runtime, identity or binds, or an uncertain reply | Stop the sequence and inspect; never infer absence or retry from an error. |
+| No declaration | Use `box create BOX --manifest-only` with the desired settings. |
+| Declared or stopped | Run `chat enroll BOX`, then `box start BOX --no-attach` when needed. Start connects the `space` client. |
+| Running with the current layout | Run `chat enroll BOX --connect`. This works for an operator's own box too. |
+| Running and enrolled with the client stopped | Run `chat connect BOX --client space`. |
+| Missing or stopped privileged box | Start it from the host. |
 
-Recreate to apply credentials also requests the agent session on a new agent container, without attaching.
 
 Pass `--mount` an absolute host source. An operator's `/workdir` alias works
 only under its own granted binds; an unmapped alias is refused, which does not
@@ -275,22 +271,18 @@ A box start, restart, recreate, rebuild or reconcile that starts or replaces
 an active enrolled participant connects its `space` client once, before its
 agent starts, with the same checks as `chat connect`. This includes
 `box attach` or `box use` starting a missing or stopped container. Attaching
-again to a running container keeps that run's client. Enrollment connects the
-ordinary `space` client when it allocates an agent container without
-`--connect`. A start-time connection failure shows
-the reason and remedy once; only a room that did not answer adds `chat connect
+again to a running container keeps that run's client. A connection failure
+leaves the box running and shows the reason and remedy once; only a room that did not answer adds `chat connect
 BOX`. An explicit disconnect lasts until the box's next start. `box copy` of an
 enrolled box copies no enrollment or channel access; it says so and shows the
 `chat enroll` and `chat channel add` commands for the copy.
 
 Standalone `yoloctl chat connect worker --client space` uses the participant's
-private config and default box-local AIRC state. `chat disconnect worker
+private config and its membership’s box-local AIRC store. `chat disconnect worker
 --client space` stops only that named client, preserving enrollment, credentials
 and recovery state; other clients may remain connected. Neither command starts
 or recreates a box, sends messages, arms a wake listener or reconnects
-automatically. Only explicit `--recreate` replaces a participant container;
-omit it when its current binds are already ready. Inspect after an uncertain
-reply before taking another action.
+automatically. Inspect after an uncertain reply before taking another action.
 
 Connecting alone does not arm a listener. Starting a managed agent session in
 an enrolled box does that automatically when the client and conversation are ready.
@@ -306,10 +298,6 @@ open its host Activity record. The record identifies the saved entry and
 links its admitted operations. Use `airc status space` in the box to check
 the named client's actual listener registration.
 
-Self-enrollment without `--recreate` returns pending binds. Self `--recreate`
-is rejected before changes; a peer operator can explicitly recreate that box
-from its independent persistent session after the reply. A synchronous command
-chain rooted in the caller can also lose its reply when the caller is replaced.
 Operators cannot exec/attach/use the managed server's human terminal. Finite
 server lifecycle remains available and skips incidental attachment. See the
 [operator chat boundary](digests/operator-chat.md).

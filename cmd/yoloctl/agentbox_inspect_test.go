@@ -16,6 +16,7 @@ import (
 	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/modelcatalog"
 )
 
@@ -52,6 +53,31 @@ func TestInspectCodexCatalogUsesTheContainerImage(t *testing.T) {
 	models, reason = inspectCodexImageModels(nil, boxstate.RuntimeMissing, registry, platform, "coder", "work")
 	if models != nil || !strings.Contains(reason, "build a composed image") {
 		t.Fatalf("missing container: %+v, %q", models, reason)
+	}
+}
+
+func TestInspectCodexTeamRetainsInstalledChatLayout(t *testing.T) {
+	projection := agentnpm.CodexRequirementsEnv + "=1"
+	details := &container.Details{
+		Name: "coder", MountsObserved: true,
+		Env: []string{projection, "UNRELATED=" + inspectSecretLiteral},
+		Labels: map[string]string{
+			agentbox.LabelTeamText:  agentbox.TeamTextVersion(),
+			managedchat.LayoutLabel: managedchat.FixedLayout,
+			"unrelated":             inspectSecretLiteral,
+		},
+	}
+	team := inspectCodexTeamDetails(details)
+	if team == nil || !team.MountsObserved || team.Labels[managedchat.RoleLabel] != "" {
+		t.Fatalf("expected the pre-enrollment inspection, got %+v", team)
+	}
+	cfg := &agentbox.Config{}
+	cfg.ObserveChatLayout(team)
+	if !cfg.FixedChatInstalled() {
+		t.Fatal("reduced Codex inspection dropped the fixed chat layout")
+	}
+	if len(team.Env) != 1 || team.Env[0] != projection || team.Labels["unrelated"] != "" {
+		t.Fatal("reduced Codex inspection retained unrelated environment or labels")
 	}
 }
 

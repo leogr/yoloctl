@@ -101,10 +101,18 @@ func TestCodexGeneratedDataMountRequiresNativeAllocation(t *testing.T) {
 	if err != nil || len(legacy) != 0 {
 		t.Fatalf("legacy mount resolution: %+v, %v", legacy, err)
 	}
+	plain, err := resolveDataMounts(cfg, true)
+	if err != nil || len(plain) != 1 || plain[0].Folder != "model-resolution" || plain[0].Mode != boxdata.ReadOnly {
+		t.Fatalf("plain native Codex mount resolution: %+v, %v", plain, err)
+	}
+	cfg.Features = []string{participantChatFeature}
 	native, err := resolveDataMounts(cfg, true)
-	if err != nil || len(native) != 1 || native[0].Folder != "model-resolution" || native[0].Mode != boxdata.ReadOnly {
+	if err != nil || len(native) != 3 || native[0].Folder != "airc" || native[0].Mode != boxdata.ReadWrite ||
+		native[1].Folder != "chat-member" || native[1].Mode != boxdata.ReadOnly ||
+		native[2].Folder != "model-resolution" || native[2].Mode != boxdata.ReadOnly {
 		t.Fatalf("native mount resolution: %+v, %v", native, err)
 	}
+	cfg.Features = nil
 	cfg.DataMounts = boxdata.Declarations{"retained": boxdata.ReadOnly}
 	legacy, err = resolveDataMounts(cfg, false)
 	if err != nil || len(legacy) != 1 || legacy[0].Folder != "retained" {

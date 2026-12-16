@@ -1,6 +1,7 @@
 # Managed chat native desired state
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; destroy revocation `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior.
+Chat allocation and membership paths re-read at `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
 
 [FACT] This foundation exposes host-admin-only `chat.state.get`, `.ensure`,
 `.enroll` and `.revoke` controller recovery operations. These remain desired-only;
@@ -8,8 +9,9 @@ the separate [runtime service](chat-runtime.md) implements public chat behavior.
 State API responses always include
 `runtime_applied: false` and the missing runtime dependencies. Mutations use
 ordinary controller admission/receipts and the native space lock; they require
-the authoritative runtime inventory. These operations do not restart a box. A fresh enrollment
-initializes clean chat folders before saving the member. An interrupted RPC must be inspected, never automatically replayed.
+the authoritative runtime inventory and the same storage and identity check as
+public enrollment. A fresh enrollment writes into the verified credential leaf
+before saving the member. An interrupted RPC must be inspected, never automatically replayed.
 [1](#source-1) [2](#source-2)
 
 [FACT] `config/chat.json` on the verified native disk reserves one room, default
@@ -38,21 +40,29 @@ are private to root; projected leaves are private to the space UID/GID, with
 Writes set ownership before publication, fsync the file and parent, and walk
 parents without following links. The helper for future volatile endpoints is
 `/run/yoloctl/controller/chat/<room-id>`; the reserved controller namespace avoids
-the default server box's teardown directory. The runtime service creates and
-projects narrow endpoint leaves. [3](#source-3) [4](#source-4)
-[5](#source-5) [11](#source-11) [12](#source-12) [23](#source-23)
+the default server box's teardown directory. The first allocation can reserve a future room ID in `config/chat-endpoint`
+before a room exists. The first room reuses that ID. A saved room supplies its
+own endpoint ID. [3](#source-3) [4](#source-4)
+[5](#source-5) [11](#source-11) [12](#source-12) [23](#source-23) [25](#source-25)
 
-[FACT] Enrollment mints an optional box declaration `id` on demand. Ordinary
-legacy saves omit it; existing IDs cannot be replaced or removed by editing.
-`box copy` builds new create options without the ID. Identity means the pair
+[FACT] New declarations get an immutable ID when saved after preview checking.
+An ID-less legacy declaration receives one at its first authorized allocation
+or enrollment with no container. Ordinary edits preserve the old ID state.
+`box copy` gets its own ID. Identity means the pair
 of native disk ID and declaration ID, never the ID alone across spaces.
 Membership uses separate random member IDs/tokens, independent of shared
 account names. Desired mutations compare the current generation. Name reuse
 requires explicit revocation of the old membership before enrollment; a fresh
-member gets a fresh token. If enrollment returns a preparation or save error,
+member gets a fresh token and its own client store. If enrollment returns a preparation or save error,
 the controller reads the ledger before clearing the attempted projection. An
 exact member already saved to the ledger retains its files.
 [1](#source-1) [3](#source-3) [6](#source-6) [13](#source-13) [23](#source-23)
+
+[FACT] A verified pre-layout member selects its existing client store before
+allocation finishes the folder claim. A settled allocation requires its saved
+selector. Recreation can restore the private mode on the exact claimed
+client directory while retaining its contents. Live use and enrollment still
+require private mode. [26](#source-26) [27](#source-27)
 
 [FACT] Revocation resolves its argument inside the mutation. A 32-lowercase-hex
 argument is always a member ID, revoked or not. Anything else names the one
@@ -121,5 +131,9 @@ they establish no live VM, SQLite, Unix-socket or AIRC revocation behavior.
 20. <a id="source-20"></a> [Destroy revocation regressions](../../cmd/yoloctl/agentbox_destroy_chat_test.go#L1) — reuse after destroy, other or unknown identities, warn-only cleanup, footprint, wrapped release (unapplied revocation succeeds without replay; unreadable store keeps the release failure).
 21. <a id="source-21"></a> [Stale member messages](../../cmd/yoloctl/chat_status.go#L1) — `staleMemberReason`; `resolveChatEnrollment` in chat_runtime.go; `TestStaleMemberMessagesNameTheExactRevokeCommand` in cmd/yoloctl/chat_reused_name_test.go (main `a27b598` and accompanying changes).
 22. <a id="source-22"></a> [Backend reservation](../../internal/managedchat/store.go#L175) — `EnsureBackend`. The backend decoder and import check are in model.go.
-23. <a id="source-23"></a> [Member directory selection and cleanup](../../internal/managedchat/member_storage.go#L18-L204).
+23. <a id="source-23"></a> [Member directory selection and cleanup](../../internal/managedchat/member_storage.go#L18-L265).
 24. <a id="source-24"></a> [Desired-only exact-ID repair](../../internal/managedchat/store.go#L439-L472).
+
+25. <a id="source-25"></a> [Native endpoint reservation](../../internal/managedchat/endpoint_reservation.go#L14) — `EndpointRoom` and `PreparePublicEndpoint`.
+26. <a id="source-26"></a> [Member store verification](../../internal/managedchat/client_store.go#L49) — `participantClientStore`.
+27. <a id="source-27"></a> [Native participant allocation](../../internal/managedchat/participant_layout.go#L152-L177) — `ReadParticipantFolders`, `CheckParticipantAllocation` (L225–236) and `PrepareParticipantAllocation` (L302–319).

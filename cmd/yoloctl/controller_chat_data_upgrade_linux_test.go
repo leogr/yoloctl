@@ -34,10 +34,6 @@ func TestChatDataUpgradeStartsOnlyTheReplacementAgent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			cfg.ID = agentbox.NewIdentity()
-			if err := cfg.Save(); err != nil {
-				t.Fatal(err)
-			}
 			store, inventory := roomRuntimeFixture(t)
 			room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
 			if err != nil {

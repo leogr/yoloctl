@@ -158,28 +158,13 @@ func observeManagedChatRoom(ctx context.Context, space string, store managedchat
 	for i, m := range r.Members {
 		observed := &result.Members[i]
 		box, found := byName[m.Name]
-		if m.Revoked && found && box.Container != nil {
-			// A declaration may have been deleted/reused while the old container
-			// still holds its private leaf. Report that retained binding even
-			// though it must never authorize recreation of the replacement ID.
-			details, err := inspect(ctx, m.Name)
-			if err != nil {
-				observed.Reason = "revoked participant runtime could not be inspected"
-			} else {
-				observed.Bound = details.Labels[managedchat.MemberLabel] == m.ID
-				observed.RecreatePending = observed.Bound
-				if observed.Bound {
-					observed.Reason = "revoked credentials remain privately bound; explicit box recreate removes the old binds"
-				}
-			}
-		} else if !found || box.Config == nil || box.Config.ID != m.BoxID {
-			if !m.Revoked {
-				observed.Reason = staleMemberReason(m.ID, space)
-			}
+		if m.Revoked {
+			continue
+		}
+		if !found || box.Config == nil || box.Config.ID != m.BoxID {
+			observed.Reason = staleMemberReason(m.ID, space)
 		} else if box.Container == nil {
-			if !m.Revoked {
-				observed.Reason = "participant runtime is absent; start the box to install its private binds"
-			}
+			observed.Reason = "Participant runtime is absent. " + chatEnrolledStartAdvice(space, m.Name)
 		} else {
 			details, err := inspect(ctx, m.Name)
 			if err != nil {
@@ -188,10 +173,15 @@ func observeManagedChatRoom(ctx context.Context, space string, store managedchat
 				observed.RecreatePending = true
 				observed.Reason = err.Error()
 			} else {
-				observed.Bound = true
+				account, err := agentbox.ChatParticipantAccount(box.Config)
+				expected, _ := managedchat.AuthAccount(m.ID)
+				observed.Bound = err == nil && account == expected
+				if !details.Running && observed.Bound {
+					observed.Reason = chatEnrolledStartAdvice(space, m.Name)
+				}
 			}
 		}
-		if observed.Reason != "" {
+		if observed.Reason != "" && !observed.Bound {
 			result.Pending = append(result.Pending, m.Name+": "+observed.Reason)
 		}
 	}

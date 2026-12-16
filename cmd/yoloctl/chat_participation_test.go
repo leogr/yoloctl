@@ -27,7 +27,7 @@ func participationFixture() (*managedchat.Room, []boxstate.Box) {
 
 func TestChatParticipationRequiresCurrentEnrolledRuntime(t *testing.T) {
 	r, boxes := participationFixture()
-	if cfg, member, err := resolveChatParticipant(r, boxes, "peer", nil); err != nil || cfg.ID != member.BoxID || member.ID != r.Members[0].ID {
+	if cfg, member, err := resolveChatParticipant(r, boxes, "peer"); err != nil || cfg.ID != member.BoxID || member.ID != r.Members[0].ID {
 		t.Fatal(cfg, member, err)
 	}
 	for name, change := range map[string]func(*managedchat.Room, []boxstate.Box){
@@ -47,13 +47,13 @@ func TestChatParticipationRequiresCurrentEnrolledRuntime(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r, boxes := participationFixture()
 			change(r, boxes)
-			if _, _, err := resolveChatParticipant(r, boxes, "peer", nil); err == nil {
+			if _, _, err := resolveChatParticipant(r, boxes, "peer"); err == nil {
 				t.Fatal("unsafe participant accepted")
 			}
 		})
 	}
 	for _, name := range []string{"chat", "absent"} {
-		if _, _, err := resolveChatParticipant(r, boxes, name, nil); err == nil {
+		if _, _, err := resolveChatParticipant(r, boxes, name); err == nil {
 			t.Fatal("server or absent participant accepted", name)
 		}
 	}
@@ -81,13 +81,15 @@ func TestChatParticipationConfinedArgumentsAndSeparateDiagnostics(t *testing.T) 
 				_, err := io.WriteString(notice, "AIRC diagnostic\n")
 				return err
 			}
-			if err := executeChatParticipation(t.Context(), cfg, result, exec, &diagnostics); err != nil {
+			configPath := managedchat.MemberDataMount + "/" + managedchat.ClientConfigFile
+			stateDir := managedchat.ClientDataMount + "/member-store"
+			if err := executeChatParticipation(t.Context(), cfg, result, configPath, stateDir, exec, &diagnostics); err != nil {
 				t.Fatal(err)
 			}
 			// Both actions name the box-local store the image launcher uses.
-			want := []string{"/usr/local/bin/airc", action, "--state-dir", "/home/sandbox/.local/state/airc"}
+			want := []string{"/usr/local/bin/airc", action, "--state-dir", stateDir}
 			if action == "connect" {
-				want = append(want, "--config", managedchat.IdentityMount+"/client.toml")
+				want = append(want, "--config", configPath)
 			}
 			want = append(want, "--", result.Client)
 			if len(calls) != 2 || !reflect.DeepEqual(calls[1], want) || !strings.Contains(diagnostics.String(), "acknowledgment") || !strings.Contains(diagnostics.String(), "diagnostic") {
@@ -129,7 +131,8 @@ func TestChatParticipationFailuresDoNotReplay(t *testing.T) {
 				return errors.New("reply lost")
 			}
 			result := chatParticipationResult{Box: "peer", Client: "space", Action: "connect"}
-			if err := executeChatParticipation(t.Context(), &agentbox.Config{Name: "peer"}, result, exec, io.Discard); err == nil {
+			if err := executeChatParticipation(t.Context(), &agentbox.Config{Name: "peer"}, result,
+				managedchat.MemberDataMount+"/"+managedchat.ClientConfigFile, managedchat.ClientDataMount+"/member-store", exec, io.Discard); err == nil {
 				t.Fatal("failure claimed success")
 			}
 			want := 2
@@ -229,10 +232,11 @@ func TestChatStartReadsTheClientStatusOnce(t *testing.T) {
 			_, _ = io.WriteString(out, c.status)
 			return c.err
 		}
-		if got := chatClientStatus(t.Context(), cfg, "space", exec); got != c.want || calls != 1 {
+		stateDir := managedchat.ClientDataMount + "/member-store"
+		if got := chatClientStatus(t.Context(), cfg, "space", stateDir, exec); got != c.want || calls != 1 {
 			t.Fatalf("status %q, %v: state = %v after %d reads", c.status, c.err, got, calls)
 		}
-		if !reflect.DeepEqual(argv, []string{"/usr/local/bin/airc", "status", "--state-dir", "/home/sandbox/.local/state/airc", "--", "space"}) {
+		if !reflect.DeepEqual(argv, []string{"/usr/local/bin/airc", "status", "--state-dir", stateDir, "--", "space"}) {
 			t.Fatalf("status argv = %q", argv)
 		}
 	}

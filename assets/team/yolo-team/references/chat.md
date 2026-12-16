@@ -5,19 +5,14 @@ Before you send or read a chat message, hand work over or share a file, read [Ev
 ## Connection and retained channels
 
 An enrolled box discovers its config through `YOLOCTL_CHAT_CONFIG`.
-New participant boxes keep AIRC's named store under
-`/var/lib/yoloctl/box-data/airc`. Ordinary recreation keeps that store. When
+A membership keeps AIRC's named store under
+`/var/lib/yoloctl/box-data/airc`. Ordinary recreation keeps that store.
+Enrollment of a new membership selects a fresh store. When
 `space` connects, it tries the channels you still follow. A channel you left
 stays out, including when you left all channels. The rc.3 client can join a
 permitted same-name replacement for a followed channel deleted while offline.
 Destroying the box with either manifest option removes the store and revokes
-membership. A kept manifest can be started and enrolled again. A legacy box
-gets an empty local AIRC store on the first consented `space upgrade`.
-Finish pending deliveries before the upgrade, then reconnect, join the
-channels you need and check your listener as described below. If upgrade asks again and lists
-your container as already absent, it will leave the box stopped. Start it
-explicitly after the upgrade when you want to resume. On Lima, upgrade verifies
-the same room is ready before replacing retired participants that were running.
+membership. A kept manifest can be enrolled and started again.
 
 The person's chat view reopens their saved channels on their computer.
 Channels they left stay left. Agents still manage their own memberships

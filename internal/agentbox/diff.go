@@ -69,6 +69,8 @@ type ActualState struct {
 	// ChatMounts are controller-derived leaves, kept separate from manifest
 	// mounts so drift cannot silently turn into a host mount declaration.
 	ChatMounts []Mount
+	// OlderChatAllocation records an inspected personal allocation without the fixed layout.
+	OlderChatAllocation bool
 	// CacheMounts are controller-derived leaves; their absence in an older
 	// container never creates declaration drift.
 	CacheMounts []Mount
@@ -238,6 +240,9 @@ func diff(c *Config, actual ActualState, desiredImage string, desiredPolicy []by
 	imageChange := imageRecreateReason(actual, desiredImage)
 	allocationChange := allocationRecreateReason(c, actual, imageChange)
 	reason := recreateReason(c, actual, desiredImage)
+	if reason == "" && actual.OlderChatAllocation {
+		reason = oldAllocationReason
+	}
 	if reason == "" && (skillsChanged || !starting && actual.LegacyDirectSkills) {
 		reason = skillMountRecreateReason
 	}
@@ -285,6 +290,8 @@ func diff(c *Config, actual ActualState, desiredImage string, desiredPolicy []by
 
 func allocationRecreateReason(c *Config, actual ActualState, imageChange string) string {
 	switch {
+	case actual.OlderChatAllocation:
+		return oldAllocationReason
 	case actual.BrowserMountKnown && actual.BrowserMountVerified && !actual.BrowserMountCurrent:
 		return browserMountRecreateReason
 	case actual.LegacyDirectSkills || installedTeamPromptChanged(c, actual):
@@ -297,6 +304,8 @@ func allocationRecreateReason(c *Config, actual ActualState, imageChange string)
 		return ""
 	}
 }
+
+const oldAllocationReason = "existing container requires explicit replacement"
 
 // provedPrivilegedRuntime reports whether both the declaration and the
 // inspected runtime are the current privileged launch. Unknown evidence never

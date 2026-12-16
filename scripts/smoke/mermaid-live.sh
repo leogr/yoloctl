@@ -141,8 +141,8 @@ SPACE_ATTEMPTED=1
 smoke_create_space "$SMOKE_SPACE" --workdir "$SMOKE_WORKDIR" --account default
 "$YOLOCTL" chat ensure --space "$SMOKE_SPACE" --box chat --human qa
 "$YOLOCTL" box create "$POSTER" --space "$SMOKE_SPACE" --agent none --account none \
-    --workdir-mode ephemeral --features yolo.chat.skill --no-attach --no-autoupdate
-"$YOLOCTL" chat enroll "$POSTER" --space "$SMOKE_SPACE" --connect --client space --recreate
+    --workdir-mode ephemeral --no-attach --no-autoupdate
+"$YOLOCTL" chat enroll "$POSTER" --space "$SMOKE_SPACE" --connect --client space
 in_poster() { "$YOLOCTL" box exec "$POSTER" --space "$SMOKE_SPACE" -- "$@"; }
 for message in "$FIXTURES"/[1-7]-*.txt; do
     in_poster sh -c 'airc send space "#space" --stdin' <"$message"

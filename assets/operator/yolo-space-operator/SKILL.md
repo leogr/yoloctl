@@ -104,27 +104,26 @@ the helper build. Start with `yoloctl chat status --json`.
 
 ```sh
 yoloctl chat ensure --human person
-yoloctl chat enroll worker --connect --client space --recreate
+yoloctl chat enroll worker --connect --client space
 yoloctl chat disconnect worker --client space
 yoloctl chat revoke worker
 ```
 
 The first setup needs the human's name explicitly. Subsequent ensure calls
-retain that identity without `--human`. Enrollment creates durable membership
-and adds the client feature. `--recreate` explicitly replaces the participant
-container to install its private binds; private container-home data is lost.
-Omit it to save membership and inspect pending binds before replacement. Revoke
+retain that identity without `--human`.
+
+The box you enroll needs `yolo.chat.skill`, even when it’s your own. It leaves the container and session as they are. Add --connect for a running box. For a new or stopped box, enroll first and start it when needed.
+
+Revoke
 takes a box name, which names its one active membership even after the box was
 destroyed, or an immutable member ID from status (a 32-hex argument is always
-an ID). It applies ACL removal and disconnects that member's clients; optional
-`--recreate` removes retained binds.
+an ID). It applies ACL removal, disconnects that member's clients and removes its private chat files.
 
 `enroll --connect` connects the named client only after enrollment succeeds;
 the default client is `space`. Client options are checked before enrollment.
-If connection fails, enrollment remains saved: inspect the reported state
-before another action. Neither step is retried. Without `--connect`, enrollment
-has its existing behavior; `--client` requires `--connect`. The agent must still
-establish its own delivery consumer or waiter using its installed AIRC skill.
+If connection fails, enrollment remains saved. `--client` requires
+`--connect`. The agent establishes its delivery consumer or waiter using its
+installed AIRC skill.
 
 For a new participant, declare every setting first, then enroll once:
 
@@ -132,16 +131,12 @@ For a new participant, declare every setting first, then enroll once:
 yoloctl box create worker --agent codex --account EXISTING_ACCOUNT \
   --workdir /absolute/host/project --features go,yolo.chat.skill \
   --manifest-only --no-attach
-yoloctl chat enroll worker --connect --client space --recreate --json
+yoloctl chat enroll worker --json
+yoloctl box start worker --no-attach
 ```
-
-When enrollment creates or replaces an agent container, it also requests
-the agent session without attaching.
 
 | Participant state | Next action |
 |---|---|
-| Declared, no container | The combined command materializes it (source-derived; live acceptance pending). |
-| Running, new enrollment or bind drift | The combined command, with explicit replacement intent and a saved continuity handoff. |
 | Running, enrolled and bound; client stopped | `chat connect BOX --client space`; no replacement. |
 | Matching client connected | Keep it; repeating `connect` is refused, not an ensure. |
 | Stopped, enrolled, in sync | `box start BOX --no-attach` starts the agent session if needed. On success, connect only if needed and check the listener. |
@@ -149,20 +144,12 @@ the agent session without attaching.
 | Unknown state or uncertain reply | Stop and inspect; never retry from an error alone. |
 
 Connect/disconnect acts on one named AIRC client in a running enrolled box,
-using the client's default box-local state directory. It never changes
+using the writable AIRC store selected for that membership. It never changes
 membership, starts/recreates the box, sends messages or arms an agent wake
 listener. Disconnect affects only the chosen client; another named client may
 remain connected. Use the existing AIRC skill for reads, sends and one supported
 delivery consumer or waiter. There is no automatic reconnect or retry after an uncertain reply.
 Never copy tokens/configs between boxes or ask for the human credential.
-
-Self-enrollment without `--recreate` returns safely with pending binds. Do it
-**last**: while binds are pending, a `box set` with valid changed settings can
-save them and then fail until an explicit recreate; inspect the declaration. Self `--recreate` is rejected before
-changes. If this operator needs new binds,
-another operator must recreate it after the enrollment reply. Use that peer's
-independent persistent managed session; a synchronous `box exec peer` chain
-still depends on the calling box and can lose its reply during recreation.
 
 Human chat view/nickname and low-level recovery remain host-only. Operators
 cannot exec, attach or use the managed server's terminal, which holds the human

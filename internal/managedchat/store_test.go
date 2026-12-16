@@ -155,7 +155,8 @@ func TestRevokeByBoxNameOrMemberID(t *testing.T) {
 	if _, err := s.Revoke("coder", r.Generation, i); err == nil || !strings.Contains(err.Error(), "revoked or never enrolled") {
 		t.Fatalf("revoked name resolved again: %v", err)
 	}
-	// After explicit revocation the name is reusable; it then names the new membership.
+	// A new declaration has its own data after the exact previous storage is retired.
+	retireMemberData(t, s, r, "coder")
 	if r, err = s.Enroll(Box{"coder", i.Declarations["coder"]}, r.Generation, i); err != nil {
 		t.Fatal(err)
 	}
@@ -203,6 +204,7 @@ func TestDesiredEnrollmentRevocationAndNameReuse(t *testing.T) {
 	if !r.Members[0].Revoked {
 		t.Fatal("revocation not retained")
 	}
+	retireMemberData(t, s, r, "coder")
 	r, err = s.Enroll(Box{"coder", i.Declarations["coder"]}, r.Generation, i)
 	if err != nil {
 		t.Fatal(err)
@@ -317,5 +319,18 @@ func TestStrictDeclarationAndPaths(t *testing.T) {
 		if _, err := layout.ChatEndpointDir(id); err == nil {
 			t.Fatal("unsafe endpoint accepted")
 		}
+	}
+}
+
+func retireMemberData(t *testing.T, s Store, room *Room, name string) {
+	t.Helper()
+	if err := s.ClearRevokedProjections(room); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RemoveParticipantFoldersClaim(name); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.boxData().Remove(name); err != nil {
+		t.Fatal(err)
 	}
 }

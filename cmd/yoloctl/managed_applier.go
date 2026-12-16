@@ -95,6 +95,13 @@ func (a managedApplier) Recreate(ctx context.Context, c *agentbox.Config, policy
 	if err := agentbox.ValidateChatDeclaration(c); err != nil {
 		return err
 	}
+	ctx, err := agentbox.PlanChatFolderPreservation(ctx, c)
+	if err != nil {
+		return err
+	}
+	if err := agentbox.ValidateChatAllocation(ctx, c); err != nil {
+		return err
+	}
 	inspect := a.inspector()
 	var details *container.Details
 	missing := false
@@ -148,7 +155,8 @@ func (a managedApplier) Recreate(ctx context.Context, c *agentbox.Config, policy
 	}
 	if inspect != nil {
 		if !agentbox.ChatRecreateAllowed(ctx) {
-			if err := agentbox.VerifyChatRuntime(c, details); err != nil {
+			retained := *c
+			if err := agentbox.VerifyChatDataUpgradeRuntime(&retained, details); err != nil {
 				return err
 			}
 		}

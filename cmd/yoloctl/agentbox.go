@@ -913,10 +913,6 @@ keep the installed version.
 			if err := validateAgentboxName(name); err != nil {
 				return err
 			}
-			if cmd.Flags().Changed(enrollmentSessionFlag) {
-				raw, _ := cmd.Flags().GetString(enrollmentSessionFlag)
-				return startBoundEnrollmentSession(cmd, spaceName, name, raw, noAttach, noAutoupdate, newSession)
-			}
 			var agentUpdated bool
 			if err := startAgentbox(cmd, spaceName, name, noAutoupdate, noAttach, newSession, &agentUpdated); err != nil {
 				return err
@@ -929,8 +925,6 @@ keep the installed version.
 	addPassthroughFlag(cmd)
 	cmd.Flags().BoolVar(&noAttach, "no-attach", false, "Skip attaching to the box. Still try to start its agent session if needed.")
 	cmd.Flags().BoolVar(&newSession, newSessionFlag, false, "Start a new agent conversation on the next session instead of resuming the box's own (refused while a session runs)")
-	cmd.Flags().String(enrollmentSessionFlag, "", "Bind the session to a chat enrollment's allocation")
-	_ = cmd.Flags().MarkHidden(enrollmentSessionFlag)
 	return cmd
 }
 
@@ -1162,6 +1156,8 @@ func newAgentboxCreateCmd() *cobra.Command {
 as PID 1 (Landlock + seccomp + netns + L7 proxy enforced). The
 container UID is remapped to the host UID at start so /workdir
 writes stay readable by the user's IDE.
+
+New boxes include the chat tools and private folders. Enrollment gives a box its room membership.
 
 The workdir defaults to the space's configured default workdir. Pass
 --workdir PATH to share a different host directory at /workdir (use
@@ -2195,8 +2191,21 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 		if err := requireTemplatePreview(opts.template.expect, preview); err != nil {
 			return err
 		}
+		if preview.ChatFolders != nil {
+			ctx = agentbox.WithChatFolderPreservation(ctx, preview.Target.Disk, cfg.Name, *preview.ChatFolders)
+		}
 	}
 
+	if opts.template == nil {
+		ctx, err = agentbox.PlanChatFolderPreservation(ctx, cfg)
+		if err != nil {
+			return asUserError(err)
+		}
+	}
+
+	if err := agentbox.ValidateChatAllocation(ctx, cfg); err != nil {
+		return asUserError(err)
+	}
 	// Manifest-only creation validates the scoped account without VM work.
 	if opts.ManifestOnly {
 		if gate, ok := ctx.Value(warmGateKey{}).(func() error); ok {
@@ -2206,6 +2215,17 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 		}
 		noticeEphemeralWorkdir(cfg)
 		warnTemplatePreview(preview)
+		if preview.ChatFolders != nil {
+			applier := agentbox.LiveApplier{Client: c, VerifyStorage: controller.VerifyRuntimeStorage}
+			if err := applier.PreserveApprovedChatFolders(ctx, cfg); err != nil {
+				return err
+			}
+			for _, move := range *preview.ChatFolders {
+				if move.Inode != 0 {
+					cliNotice(logging.Box, "Kept the existing contents of %s in %s.", move.Folder, move.Saved)
+				}
+			}
+		}
 		if err := persistBoxManifestWithAccount(cfg); err != nil {
 			return err
 		}
@@ -3182,6 +3202,7 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 	}
 	if guarded {
 		ctx := context.WithValue(cmd.Context(), upgradeRecreateKey{}, binding.Target)
+		ctx = agentbox.WithChatFolderPreservation(ctx, spaceenv.Current().DiskID, cfg.Name, binding.Target.ChatFolders)
 		if binding.Target.Running {
 			ctx = container.WithExpectedRuns(ctx)
 			container.ExpectedRunsFrom(ctx).Expect(name, binding.Target.Run)

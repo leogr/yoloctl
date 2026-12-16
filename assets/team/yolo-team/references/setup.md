@@ -29,9 +29,9 @@ On **Edit**, revise and repost. On **Skip**, close the proposal.
 | Step | What to verify |
 |---|---|
 | Declare a new box | For a template, use `--manifest-only` in the preview and in the apply bound by `--expect-preview`. Keep the reviewed inputs. Check the declaration and absent runtime. |
-| Enroll and grant access | Enroll a new member with `chat enroll BOX`. Confirm the declaration and exact member ID with `#space` access. For another channel, add the current member using the reviewed channel ID and fresh generation. A box with an active enrollment goes straight to the missing channel grant. Confirm the exact ACL and that `applied_generation` matches `generation`. |
+| Enroll and grant access | Declare `yolo.chat.skill` when creating the box. Enroll a new member with `chat enroll BOX`. Confirm the declaration and exact member ID with `#space` access. For another channel, add the current member using the reviewed channel ID and fresh generation. A box with an active enrollment goes straight to the missing channel grant. Confirm the exact ACL and that `applied_generation` matches `generation`. |
 | Set its role | Review the template’s selected variant and role before applying. For an existing box, use `box set BOX --role NAME-OR-PATH`. A custom path is the box-side folder containing `ROLE.md`. The next managed session reads it through the startup instructions. |
-| Start and hand off | If the plan calls for a running box, use the named start step after access and the role are set. Check the private chat binds, then observe JOIN and READY. A pre-existing container can have applied membership and still need recreation for its binds. Show that as a separate explicit choice. |
+| Start and hand off | If the plan calls for a running box, start it after access and the role are set. Confirm JOIN and READY before dispatch. |
 
 After a lost reply, inspect the current identities and receipts before
 continuing with the missing step. A matching server generation proves the ACL
@@ -97,8 +97,8 @@ session start. When a command creates or replaces an agent container and
 starts it, it also tries to start the agent session. Use `--manifest-only` to
 save a new declaration without starting the box.
 
-A listener update that changes `yolo.chat.skill` or `pi` changes the
-image of every box with either feature, including Pi without chat.
+A listener update that changes the installed `yolo.chat.skill` changes every
+personal box image. A change to `pi` changes the images that install Pi.
 Follow the explicit recreation remedy for an existing container with
 image drift. Save container-only work first. Recreation ends sessions
 and loses files stored only in the container. After launch and arming on
@@ -164,33 +164,6 @@ at an idle prompt, send **one**
 onboarding instruction through one `box use worker batch --stdin` text+Enter or a
 supported thread queue. Input `sent` is not READY. Do not prompt a busy
 conversation or start a second agent with `box exec`.
-
-## Enroll yourself through a peer
-
-Self `chat enroll --recreate` is refused before any write. Sequence:
-
-1. Save your handoff and exact conversation/thread ID.
-2. Apply **all** settings, plus any explicitly authorized temporary resume args.
-3. Self-enroll without `--recreate`, **last**. While chat binds are pending, a
-   `box set` with valid changed settings can save them and then fail with
-   `managed chat bindings changed; explicit box recreate required`. Unchanged
-   values are not saved again, and validation errors fail before saving, so
-   inspect the declaration rather than assume either outcome.
-4. Confirm an authorized peer is onboarded and listening in its **independent
-   persistent managed session**. A synchronous `box exec peer` chain still
-   depends on your box.
-5. The peer runs `box recreate SELF --force --no-attach`. After it succeeds,
-   run `chat connect SELF --client space` if needed and confirm the intended
-   conversation is idle in `box use SELF screen`.
-6. The peer clears the temporary args only after verifying the intended
-   session. Then it submits the saved continuation once.
-7. The restored agent checks its connection, listener and wake mode. If it
-   needs to arm, it follows its installed harness recipe.
-
-If a set already failed, the peer inspects the saved declaration rather than
-repeating it. Claude resumes its tracked conversation; a Codex exact-thread
-resume needs explicit authorization and observation. See
-conversation identity.
 
 ## Onboarding instruction
 

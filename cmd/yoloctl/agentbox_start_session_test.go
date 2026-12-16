@@ -19,7 +19,6 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
-	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 	"github.com/spf13/cobra"
@@ -666,7 +665,7 @@ func TestAgentDetachedLifecycleHelp(t *testing.T) {
 }
 
 func TestReplacementWithoutSessionCanBeFollowedByExplicitStart(t *testing.T) {
-	for _, route := range []string{"enrollment", "reconcile", "rebuild"} {
+	for _, route := range []string{"reconcile", "rebuild"} {
 		t.Run(route, func(t *testing.T) {
 			dir := setupAgentStartFixture(t)
 			cfg, err := agentbox.Load("default", "coder")
@@ -698,33 +697,24 @@ func TestReplacementWithoutSessionCanBeFollowedByExplicitStart(t *testing.T) {
 			}
 			ctx := held(t.Context())
 			client := container.New(cfg.Space)
-			if route == "enrollment" {
-				member := managedchat.Member{ID: managedchat.NewID(), Name: cfg.Name, BoxID: cfg.ID}
-				_, err = recreateChatMember(ctx, cfg.Space, member, io.Discard, nil)
+			lock, lockErr := agentsession.LockBox(cfg.Space, cfg.Name)
+			if lockErr != nil {
+				t.Fatal(lockErr)
+			}
+			if route == "rebuild" {
+				ctx = agentboximage.WithPreparedImage(ctx, func(context.Context, agentboximage.PreparedContext) (agentboximage.RuntimeImage, bool, error) {
+					return agentboximage.RuntimeImage{Reference: cfg.Image}, true, nil
+				})
+				_, err = runRebuild(ctx, lock, io.Discard, client, cfg, agentbox.LiveInspector{Client: client}, replacement, nil)
 			} else {
-				lock, lockErr := agentsession.LockBox(cfg.Space, cfg.Name)
-				if lockErr != nil {
-					t.Fatal(lockErr)
-				}
-				if route == "rebuild" {
-					ctx = agentboximage.WithPreparedImage(ctx, func(context.Context, agentboximage.PreparedContext) (agentboximage.RuntimeImage, bool, error) {
-						return agentboximage.RuntimeImage{Reference: cfg.Image}, true, nil
-					})
-					_, err = runRebuild(ctx, lock, io.Discard, client, cfg, agentbox.LiveInspector{Client: client}, replacement, nil)
-				} else {
-					_, err = reconcileManaged(ctx, lock, client, cfg, io.Discard)
-				}
-				lock.Release()
+				_, err = reconcileManaged(ctx, lock, client, cfg, io.Discard)
 			}
-			wantConnect := 1
-			if route == "enrollment" {
-				wantConnect = 0 // Enrollment's explicit connection is separate.
-			}
-			if err != nil || replacements != 1 || connections != wantConnect || holders != 0 {
+			lock.Release()
+			if err != nil || replacements != 1 || connections != 1 || holders != 0 {
 				t.Fatalf("replacement=%d connect=%d holders=%d: %v", replacements, connections, holders, err)
 			}
 			out := runStartCommand(t, newAgentboxStartCmd(), []string{cfg.Name, "--space", cfg.Space, "--no-attach", "--no-autoupdate"})
-			if out.err != nil || replacements != 1 || connections != wantConnect || holders != 1 {
+			if out.err != nil || replacements != 1 || connections != 1 || holders != 1 {
 				t.Fatalf("explicit start: replacement=%d connect=%d holders=%d: %v\n%s", replacements, connections, holders, out.err, out.output)
 			}
 		})

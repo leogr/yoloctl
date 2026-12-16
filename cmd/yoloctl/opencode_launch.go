@@ -51,7 +51,7 @@ func agentLaunchArgv(p *agentprofile.Profile, cfg *agentbox.Config, observed boo
 
 func agentLaunchProfile(p *agentprofile.Profile, cfg *agentbox.Config, observed bool, resumeID string, plugins ...string) *agentprofile.Profile {
 	resume := openCodeObserved(p, observed)
-	chat := slices.Contains(cfg.Features, "yolo.chat.skill") || slices.Contains(p.RequiresFeatures, "yolo.chat.skill")
+	chat := cfg.FixedChatInstalled() || slices.Contains(cfg.Features, features.ChatFeature) || slices.Contains(p.RequiresFeatures, features.ChatFeature)
 	delivery := chat && p.Session.RecordIDFormat() == agentprofile.SessionIDFormatOpenCode
 	var wake string
 	if chat {

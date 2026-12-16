@@ -31,13 +31,9 @@ func (a LiveApplier) prepareTeamTextCreation(ctx context.Context, c *Config, opt
 	if !teamTextEligible(c) {
 		return false, nil
 	}
-	chat := teamTextForChat(c, opts.Labels[managedchat.RoleLabel] == "member")
+	chat := opts.Labels[managedchat.LayoutLabel] == managedchat.FixedLayout ||
+		opts.Labels[managedchat.RoleLabel] == "member"
 	return installTeamText(root, c, opts, chat, embeddedTeamText, embeddedTeamTextErr, readEmbeddedTeamText)
-}
-
-// teamTextForChat is shared by allocation and replacement preview.
-func teamTextForChat(c *Config, enrolled bool) bool {
-	return enrolled && slices.Contains(effectiveFeatures(c), "yolo.chat.skill")
 }
 
 // installTeamText expects the old container and publication to have been

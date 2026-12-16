@@ -22,9 +22,22 @@ const (
 	memberOwnerFile  = "owner.json"
 )
 
+type memberOwnerRecord struct {
+	Room, Disk, Member, Box string
+	ChildStore              bool `json:",omitempty"`
+}
+
 func memberOwner(r *Room, m Member) []byte {
-	raw, _ := json.Marshal(struct{ Room, Disk, Member, Box string }{r.ID, r.DiskID, m.ID, m.BoxID})
+	return encodeMemberOwner(r, m, false)
+}
+
+func encodeMemberOwner(r *Room, m Member, childStore bool) []byte {
+	raw, _ := json.Marshal(memberOwnerRecord{r.ID, r.DiskID, m.ID, m.BoxID, childStore})
 	return raw
+}
+
+func memberOwnerMatches(raw []byte, r *Room, m Member) bool {
+	return bytes.Equal(raw, memberOwner(r, m)) || bytes.Equal(raw, encodeMemberOwner(r, m, true))
 }
 
 func (s Store) boxData() boxdata.Storage {
@@ -33,16 +46,12 @@ func (s Store) boxData() boxdata.Storage {
 
 // UsesBoxData reports the active membership's verified storage selection.
 func (s Store) UsesBoxData(r *Room, m Member) (bool, error) {
-	source, dest, err := s.legacyProjectionMovePaths(r, m)
+	source, err := s.memberRelative(r, m)
+	if err != nil {
+		return false, &MemberStorageError{Member: m, Space: s.Space, Err: err}
+	}
+	dest, err := layout.BoxDataLeafRelative(m.Name, MemberDataFolder)
 	return source == dest && err == nil, err
-}
-
-// VerifyLegacyProjectionMove is the read-only destination check used before
-// retiring the old runtime. The move itself also checks and cannot replace a
-// destination.
-func (s Store) VerifyLegacyProjectionMove(r *Room, m Member) error {
-	_, _, err := s.legacyProjectionMovePaths(r, m)
-	return err
 }
 
 func (s Store) legacyProjectionMovePaths(r *Room, m Member) (string, string, error) {
@@ -82,7 +91,7 @@ func (s Store) memberRelative(r *Room, m Member) (string, error) {
 		return "", err
 	}
 	legacyErr := safepath.VerifyPrivateDirectory(s.Disk, legacy, s.UID, s.GID)
-	if !errors.Is(legacyErr, os.ErrNotExist) || !bytes.Equal(raw, memberOwner(r, m)) {
+	if !errors.Is(legacyErr, os.ErrNotExist) || !memberOwnerMatches(raw, r, m) {
 		return "", fmt.Errorf("chat projection ownership differs between %s and %s", filepath.Join(s.Disk, legacy), filepath.Join(s.Disk, native))
 	}
 	return native, nil
@@ -100,13 +109,24 @@ func (s Store) prepareNewMember(r *Room, m Member) error {
 	if err != nil {
 		return err
 	}
-	if err := s.boxData().Reset(m.Name, []string{MemberDataFolder, ClientDataFolder}); err != nil {
+	box := Box{Name: m.Name, ID: m.BoxID}
+	if err := s.recoverUnpublishedMember(r, box, rel); err != nil {
 		return err
 	}
-	if err := s.put(filepath.Join(rel, memberOwnerFile), memberOwner(r, m), os.Geteuid(), os.Getegid()); err != nil {
+	if _, err := s.PrepareParticipantFolders(box, false, false); err != nil {
+		return err
+	}
+	if err := s.put(filepath.Join(rel, memberOwnerFile), encodeMemberOwner(r, m, true), os.Geteuid(), os.Getegid()); err != nil {
 		return err
 	}
 	if err := s.prepareMemberToken(rel); err != nil {
+		return err
+	}
+	component, err := MemberClientStore(m.ID)
+	if err != nil {
+		return err
+	}
+	if err := s.writeClientStore(rel, component); err != nil {
 		return err
 	}
 	account, err := AuthAccount(m.ID)
@@ -121,7 +141,46 @@ func (s Store) prepareNewMember(r *Room, m Member) error {
 	if err != nil {
 		return err
 	}
+	if err := s.put(filepath.Join(rel, ClientUploadRoute), s.clientUploadRoute(r), s.UID, s.GID); err != nil {
+		return err
+	}
 	return s.put(filepath.Join(rel, ClientConfigFile), raw, s.UID, s.GID)
+}
+
+// recoverUnpublishedMember removes an interrupted writer's private files only
+// when the immutable owner is absent from the current room ledger.
+func (s Store) recoverUnpublishedMember(r *Room, box Box, rel string) error {
+	raw, err := privateFile(s.Disk, filepath.Join(rel, memberOwnerFile), 4096, os.Geteuid(), os.Getegid())
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := s.ReadParticipantFolders(box); err != nil {
+		return err
+	}
+	var owner memberOwnerRecord
+	if err := json.Unmarshal(raw, &owner); err != nil {
+		return err
+	}
+	m := Member{ID: owner.Member, Name: box.Name, BoxID: box.ID}
+	if layout.ValidateIdentity(owner.Member) != nil || !memberOwnerMatches(raw, r, m) {
+		return errors.New("unpublished chat credential folder has an unknown owner")
+	}
+	current, err := s.Load()
+	if err != nil {
+		return err
+	}
+	if current.ID != r.ID || current.Generation != r.Generation-1 {
+		return errors.New("managed chat room changed before unpublished projection cleanup")
+	}
+	for _, row := range current.Members {
+		if row.ID == m.ID {
+			return fmt.Errorf("chat cleanup is pending; run yoloctl chat ensure --space %s before enrolling again", s.Space)
+		}
+	}
+	return s.boxData().Clear(box.Name, MemberDataFolder, memberOwnerFile)
 }
 
 // Clear only this attempt's unpublished projection. Save can fail after
@@ -186,8 +245,19 @@ func (s Store) clearOwnedBoxProjection(r *Room, m Member) error {
 	// An ordinary folder may now occupy this path. Establish exact ownership
 	// through the no-follow marker read before requiring the chat leaf's mode.
 	raw, err := privateFile(s.Disk, filepath.Join(native, memberOwnerFile), 4096, os.Geteuid(), os.Getegid())
-	if err != nil || !bytes.Equal(raw, memberOwner(r, m)) {
+	if errors.Is(err, os.ErrNotExist) {
 		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !memberOwnerMatches(raw, r, m) {
+		for _, other := range r.Members {
+			if other.Name == m.Name && other.ID != m.ID && memberOwnerMatches(raw, r, other) {
+				return nil
+			}
+		}
+		return errors.New("managed chat credential folder has an unknown owner")
 	}
 	return s.boxData().Clear(m.Name, MemberDataFolder, memberOwnerFile)
 }

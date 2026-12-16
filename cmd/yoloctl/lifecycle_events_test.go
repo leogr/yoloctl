@@ -65,7 +65,6 @@ func TestBoxStartPublishesOnlyANewRunThatSurvivedTheResultPolicy(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			cfg.ID = agentbox.NewIdentity()
 			cfg.Triggers = trigger.List{{Name: "fixture", On: trigger.BoxStarted,
 				Run: trigger.Action{Command: []string{"box", "show", cfg.Name}}}}
 			if err := cfg.Save(); err != nil {
@@ -112,7 +111,6 @@ func TestManagedSessionCommandPublishesItsFreshHolderOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.ID = agentbox.NewIdentity()
 	cfg.Triggers = trigger.List{{Name: "fixture", On: trigger.SessionStarted,
 		Run: trigger.Action{Command: []string{"box", "show", cfg.Name}}}}
 	cfg.SessionCommand = []string{"fixture-workload"}
@@ -255,7 +253,6 @@ func TestStopPublishesWhenTheSelectedRunExitsBeforeTheEngineActs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.ID = agentbox.NewIdentity()
 	cfg.Triggers = trigger.List{{Name: "fixture", On: trigger.BoxStopped,
 		Run: trigger.Action{Command: []string{"box", "show", cfg.Name}}}}
 	if err := cfg.Save(); err != nil {

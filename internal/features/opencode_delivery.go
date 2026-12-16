@@ -29,6 +29,10 @@ var openCodeDeliverySink []byte
 var openCodeDeliveryRecipe []byte
 
 func openCodeDeliveryInstallDockerfile() string {
+	return openCodeDeliveryRecipeFor(openCodeDeliveryServer)
+}
+
+func openCodeDeliveryRecipeFor(server []byte) string {
 	var recipe strings.Builder
 	fmt.Fprintf(&recipe, "RUN <<'OPENCODE_DELIVERY'\n#!/bin/sh\nset -eu\ninstall -d -m 0755 %s\n", openCodeDeliveryDir)
 	for _, file := range []struct {
@@ -40,7 +44,7 @@ func openCodeDeliveryInstallDockerfile() string {
 			`"@legacy-airc-state-dir@"`, `"`+managedchat.LegacyClientState+`"`,
 			`"@legacy-airc-member-config@"`, `"`+managedchat.IdentityMount+"/"+managedchat.ClientConfigFile+`"`,
 			`"@box-cache-dir@"`, `"`+OpenCodeDeliveryChoiceDir+`"`,
-		).Replace(string(openCodeDeliveryServer)))},
+		).Replace(string(server)))},
 		{"sink.mjs", openCodeDeliverySink},
 		{"README.md", openCodeDeliveryRecipe},
 	} {

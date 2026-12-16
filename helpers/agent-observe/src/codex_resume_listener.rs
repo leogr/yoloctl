@@ -1,4 +1,4 @@
-use crate::new_session::{AIRC, CODEX, LEGACY_STORE, STORE};
+use crate::new_session::{selected_airc_store, AIRC, CODEX};
 use std::ffi::OsStr;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
@@ -153,7 +153,7 @@ fn subscriber(state: &OsStr, wake: &[u8], thread: &[u8]) -> Command {
 }
 
 pub(crate) fn run(state: &[u8], account: &[u8], wake: &[u8], thread: &[u8]) -> i32 {
-    if !matches!(state, STORE | LEGACY_STORE)
+    if !selected_airc_store(state)
         || !matches!(wake, b"mentions" | b"messages" | b"all")
         || !std::str::from_utf8(thread).is_ok_and(crate::is_uuid)
         || account.len() != 24

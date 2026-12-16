@@ -1,6 +1,7 @@
 # AIRC packaging and agentless sessions
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes; dialog note checked at yoloctl `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream delivery source checked at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa` and `84ea507836e82ea0581180e794d289523788c373`. Prerelease v0.4.0-rc.6 (source `6382886d29d110fcdb96e27811d96ce5a5854c2c`) and both archive hashes verified against the published `SHA256SUMS` and build proofs at yoloctl `821761474` and accompanying changes.
+Chat allocation and membership paths re-read at `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
 
 Direct-route smoke source verification: yoloctl `ee88de4d528a26a107e3f38384423565b8d773fe`
 and accompanying changes.
@@ -53,9 +54,8 @@ records waiter handles, launches nothing. Registration does not prove model wake
 [FACT] For built-in Claude, OpenCode and Pi with `yolo.chat.skill`, the
 tracked or untracked managed launch adds a per-launch `AIRC_DELIVERY_WAKE`
 assignment. It selects `messages` for the two built-in leader folders and
-`mentions` otherwise. The Claude monitor reads this setting from its
-environment. Precedence with an explicit Claude settings override requires
-interactive verification. [34](#source-34) [35](#source-35) [36](#source-36) [37](#source-37) [38](#source-38)
+`mentions` otherwise. The launch resolves the selected membership store before wiring the listener. The Claude monitor reads the wake setting from its environment. Precedence with an explicit Claude settings override requires
+interactive verification. [34](#source-34) [35](#source-35) [36](#source-36) [37](#source-37) [38](#source-38) [39](#source-39)
 
 [FACT] AIRC accepts Claude-monitor delivery on write, without a Claude receipt.
 devOpUs’s live check (Claude Code 2.1.312, 2026-10-28) found `/usage` and `/resume`
@@ -74,24 +74,21 @@ sending it. When an upload result remains uncertain and the client prints a
 resolve command, `airc artifact resolve ID` queries that saved upload.
 [19](#source-19) [33](#source-33) [39](#source-39)
 
-[FACT] The chat feature declares a writable `/var/lib/yoloctl/box-data/airc`
-store and a read-only member bind. The AIRC launcher chooses the same store as
-the controller and OpenCode delivery from the projected `YOLOCTL_CHAT_CONFIG`.
-A legacy runtime still uses its original `/home/sandbox/.local/state/airc`
-directory. The launcher passes other arguments and the environment through,
-including an explicit `--state-dir` before the first `--` and the receiver's
-arguments after it. The selected store is independent of OpenCode's shared
-`XDG_STATE_HOME`. Under the mounted projection, the same controller exec and
-image launcher reached one rc.3 worker after a reconnect with a new home and
-restarted server. Its saved PARTs, known empty set, catch-up report and live
-mention used the mounted store. [28](#source-28) [29](#source-29) [30](#source-30) [31](#source-31)
+[FACT] The built-in chat recipe provides the writable
+`/var/lib/yoloctl/box-data/airc` mount and a separate read-only credential
+leaf. A read-only selector chooses one store for the current membership.
+The launcher, controller, Pi and OpenCode use that selection. A delivery
+keeps it for the subscriber's lifetime. Explicit `--state-dir` before the first `--` selects
+independent CLI state. [28](#source-28) [29](#source-29) [30](#source-30)
+[31](#source-31) [43](#source-43)
 
-[FACT] At box creation, the verified room projection supplies
-`AIRC_UPLOAD_BACKEND` (`vm-service` or `box`) and `AIRC_UPLOAD_SPACE` beside
-`YOLOCTL_CHAT_CONFIG` in the confined child environment. Only a box-hosted
-room supplies `AIRC_UPLOAD_SERVER_BOX`. AIRC uses these settings to choose its
-recovery command for the enrolled config on a transport failure. The
-projection carries no server health snapshot. [41](#source-41) [42](#source-42)
+[FACT] A fixed participant receives the stable `YOLOCTL_CHAT_CONFIG` path at
+creation. Enrollment and room publication write the current upload route
+beside that config on its read-only mount. The launcher supplies
+`AIRC_UPLOAD_BACKEND` and `AIRC_UPLOAD_SPACE` at each invocation. A box-hosted
+room also supplies `AIRC_UPLOAD_SERVER_BOX`. Earlier projections get this
+route at creation. AIRC uses it for recovery advice only for the matching
+managed config. [41](#source-41) [42](#source-42)
 
 [FACT] Agentless `session_command` keeps ordered argv, no shell expansion;
 real agents, empty executables and NUL bytes are refused. Inspect/copy/set/reuse
@@ -179,5 +176,6 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 38. <a id="source-38"></a> [Untracked launch argv](../../cmd/yoloctl/session_client.go#L880-L902).
 39. <a id="source-39"></a> [AIRC upload CLI](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/bin/airc.rs#L200-L224) — input checks and resolve dispatch (L252–297); `src/client/uploads.rs` validates expectations (L296–320) and loads the saved upload for resolve (L687–722).
 40. <a id="source-40"></a> [AIRC schema and upload upgrade](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/operations.md#L43-L60) — schema 11, legacy files, and upload compatibility.
-41. <a id="source-41"></a> [Box upload environment](../../internal/agentbox/chat.go#L228-L274) — `addChatEnvironment`; the legacy server name comes from the verified projection (`internal/managedchat/projection.go:82–90`). The native `retainChatEnvironment` path uses the same keys with account injection.
+41. <a id="source-41"></a> [Box upload environment](../../internal/agentbox/chat.go#L370-L414). Current route comes from `internal/managedchat/render.go` (`clientUploadRoute`) and `member_storage.go` (`prepareNewMember`), read by `internal/features/airc.go:59–116`.
 42. <a id="source-42"></a> [AIRC upload recovery selection](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/client/uploads.rs#L747-L802) — `no_answer`, `operator_action` and `command_name`.
+43. <a id="source-43"></a> [Membership store](../../internal/managedchat/client_store.go#L16) — selector encoding and exact readback.

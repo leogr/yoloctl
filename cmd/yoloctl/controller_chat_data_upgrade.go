@@ -84,7 +84,7 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 		if err != nil || member.Revoked || member.Name != target.Box || member.BoxID != target.BoxID {
 			return fmt.Errorf("chat membership changed since migration consent; run yoloctl space upgrade %s again to review the current targets", req.Space)
 		}
-		if err := store.VerifyLegacyProjectionMove(room, member); err != nil {
+		if err := store.VerifyLegacyFolderMoves(room, member, target.ChatFolders); err != nil {
 			return err
 		}
 		cfg, err := agentbox.Load(req.Space, target.Box)
@@ -113,11 +113,10 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 			if details == nil {
 				return fmt.Errorf("box %s runtime inspection returned no evidence before migration", target.Box)
 			}
-			if err := agentbox.VerifyChatRuntime(cfg, details); err != nil {
+			if err := agentbox.VerifyChatDataUpgradeRuntime(cfg, details); err != nil {
 				return err
 			}
-			_, state := agentbox.ChatClientPaths(cfg)
-			if state != managedchat.ClientDataMount {
+			if !cfg.FixedChatInstalled() {
 				if err := checkChatDataUpgradeRuntime(target, details); err != nil {
 					return fmt.Errorf("%w; run yoloctl space upgrade %s again to review the current targets", err, req.Space)
 				}
@@ -249,6 +248,14 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 		if err := retirements.Record(plan.retirement(target)); err != nil {
 			return err
 		}
+	}
+	if err := store.VerifyLegacyFolderMoves(room, member, target.ChatFolders); err != nil {
+		return err
+	}
+	ctx = agentbox.WithChatFolderPreservation(ctx, plan.Disk, cfg.Name, target.ChatFolders)
+	applier := agentbox.LiveApplier{Client: client, VerifyStorage: controller.VerifyRuntimeStorage}
+	if err := applier.PreserveApprovedChatFolders(ctx, cfg); err != nil {
+		return err
 	}
 	if err := store.MoveLegacyProjection(room, member); err != nil {
 		return err

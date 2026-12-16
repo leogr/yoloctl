@@ -1,10 +1,12 @@
 package main
 
 import (
+	"io"
 	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/managedchat"
 )
 
@@ -23,18 +25,21 @@ func TestStaleMemberMessagesNameTheExactRevokeCommand(t *testing.T) {
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}
-	r := &managedchat.Room{Generation: 7, Server: managedchat.Box{Name: "chat"}, Human: managedchat.Member{Name: "leogr"},
+	r := &managedchat.Room{Generation: 7, Prepared: true, Server: managedchat.Box{Name: "chat"}, Human: managedchat.Member{Name: "leogr"},
 		Members: []managedchat.Member{{ID: member, Name: "sol2", BoxID: agentbox.NewIdentity()}}}
-	inventory := managedchat.Inventory{Declarations: map[string]string{"sol2": cfg.ID}}
-	_, err := resolveChatEnrollment("work", "sol2", r, 7, inventory)
+	store, inventory := roomRuntimeFixture(t)
+	store.Space = cfg.Space
+	inventory.Declarations[cfg.Name] = cfg.ID
+	boxes := []boxstate.Box{{Name: cfg.Name, Config: cfg, Runtime: boxstate.RuntimeMissing}}
+	_, err := admitChatEnrollment(t.Context(), store, r, 7, cfg.Name, boxes, inventory, io.Discard)
 	refusal := "box sol2's previous membership (member " + member + ") is still active; if it is stale, run yoloctl chat revoke " + member + " --space work, then enroll again"
 	if err == nil || err.Error() != refusal {
 		t.Fatalf("enroll refusal\n got %v\nwant %s", err, refusal)
 	}
 	// After the explicit revoke, the same enrollment resolves the new box.
 	r.Members[0].Revoked = true
-	got, err := resolveChatEnrollment("work", "sol2", r, 7, inventory)
-	if err != nil || got == nil || got.ID != cfg.ID {
+	got, err := admitChatEnrollment(t.Context(), store, r, 7, cfg.Name, boxes, inventory, io.Discard)
+	if err != nil || got.BoxID != cfg.ID {
 		t.Fatalf("enroll after revoke: %+v %v", got, err)
 	}
 	if strings.Contains(staleMemberReason(member, "work"), "revoke this immutable member explicitly") {

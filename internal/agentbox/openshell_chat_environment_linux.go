@@ -20,6 +20,13 @@ func (p *nativeContainerPlan) retainChatEnvironment(c *Config) error {
 	if err != nil {
 		return err
 	}
+	if c.chat.Fixed {
+		for _, key := range []string{"YOLOCTL_CHAT_ROOM", "YOLOCTL_CHAT_ACCOUNT"} {
+			if _, exists := private[key]; exists {
+				return errors.New("account injection overlaps managed chat discovery")
+			}
+		}
+	}
 	// Use the same projection and collision rules as addChatRunOptions, without
 	// native directory preparation, image ENV or another account lookup.
 	var public container.RunOptions

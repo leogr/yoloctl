@@ -831,11 +831,14 @@ func TestSpaceUpgradeGroupedReviewShowsEffectsBeforeConsent(t *testing.T) {
 	enter := upgradeTestBox("enter-root", boxstate.RuntimeRunning, boxstate.SessionBuildCurrent)
 	enter.Config.Agent = "codex"
 	enter.Config.Privileged = true
+	enterDrift := upgradeTestDrift(t, enter, boxstate.DriftNeedsRecreate)
+	move := &enterDrift.Upgrade.ChatFolders[1]
+	move.Folder, move.Saved, move.Inode = "airc", "airc-before-chat-2", 7
 	leave := upgradeTestBox("leave-root", boxstate.RuntimeRunning, boxstate.SessionBuildCurrent)
 	leaveDrift := upgradeTestDrift(t, leave, boxstate.DriftNeedsRecreate)
 	leaveDrift.Upgrade.Mode = agentbox.RuntimeModePrivileged
 	rows := []spaceUpgradeRow{
-		{box: enter, drift: upgradeTestDrift(t, enter, boxstate.DriftNeedsRecreate), action: upgradeRecreate, reason: "uses the OpenShell helper of an earlier yoloctl build", migration: true},
+		{box: enter, drift: enterDrift, action: upgradeRecreate, reason: "uses the OpenShell helper of an earlier yoloctl build", migration: true},
 		{box: leave, drift: leaveDrift, action: upgradeRecreate, reason: "saved mode changed", kind: chatServerSession},
 	}
 	var screen bytes.Buffer
@@ -852,6 +855,7 @@ func TestSpaceUpgradeGroupedReviewShowsEffectsBeforeConsent(t *testing.T) {
 		"enter-root — uses the OpenShell helper", "leave-root — saved mode changed",
 		"Current mode confined, saved mode privileged", "Current mode privileged, saved mode confined",
 		"Privileged launches: enter-root", "Connected clients must reconnect and re-arm",
+		"Keep the existing contents of airc in airc-before-chat-2.",
 		"The box will try to start its agent session without attaching.",
 		"Box enter-root: its conversation is not known here",
 		chatServerRecreateNotice,

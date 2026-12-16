@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
@@ -19,7 +20,21 @@ import (
 
 func enrollConnectFixture() managedchat.Status {
 	member := managedchat.Member{Name: "peer", ID: managedchat.NewID(), BoxID: agentbox.NewIdentity()}
-	return managedchat.Status{Room: &managedchat.Room{ID: managedchat.NewID(), Channel: "#space", Server: managedchat.Box{Name: "chat"}, Generation: 7, Members: []managedchat.Member{member}}}
+	return managedchat.Status{Room: &managedchat.Room{ID: managedchat.NewID(), DiskID: managedchat.NewID(), RuntimeEnabled: true, Prepared: true, Channel: "#space", Server: managedchat.Box{Name: "chat"}, Generation: 7, Members: []managedchat.Member{member}}}
+}
+
+func enrollConnectReply(space string) chatEnrollmentReply {
+	status := enrollConnectFixture()
+	member := status.Room.Members[0]
+	return chatEnrollmentReply{Status: status, Target: chatConnectTarget{
+		Space: space, DiskID: status.Room.DiskID, RoomID: status.Room.ID, MemberID: member.ID,
+		BoxID: member.BoxID, Box: member.Name, State: boxstate.RuntimeRunning,
+		Run: container.Run{ID: strings.Repeat("a", 64), StartedAt: "2026-12-15T12:00:00Z", PID: 120},
+	}}
+}
+
+func acknowledgeConnect(tgt chatConnectTarget, client string) chatParticipationResult {
+	return chatParticipationResult{Box: tgt.Box, BoxID: tgt.BoxID, MemberID: tgt.MemberID, RoomID: tgt.RoomID, Client: client, Action: "connect"}
 }
 
 // Keep actual public Cobra parsing, guards and command definitions; substitute
@@ -75,19 +90,21 @@ func TestChatEnrollConnectSequencesExistingTypedOperations(t *testing.T) {
 	for _, client := range []string{"space", "-review"} {
 		t.Run(client, func(t *testing.T) {
 			var methods []string
-			out, err := enrollConnectCLI(t, []string{"peer", "--connect", "--client=" + client, "--generation=7", "--recreate", "--json"}, func(_ context.Context, _ *cobra.Command, method string, input any, result any) error {
+			reply := enrollConnectReply("work")
+			out, err := enrollConnectCLI(t, []string{"peer", "--connect", "--client=" + client, "--generation=7", "--space=work", "--json"}, func(_ context.Context, _ *cobra.Command, method string, input any, result any) error {
 				methods = append(methods, method)
 				switch method {
 				case "chat.enroll":
-					if input != (chatEnrollmentRequest{chatRuntimeRequest: chatRuntimeRequest{Box: "peer", Generation: 7, Recreate: true}, ExplicitConnect: true}) {
+					if input != (chatRuntimeRequest{Box: "peer", Generation: 7, Connect: true}) {
 						t.Fatal("enrollment payload changed", input)
 					}
-					result.(*chatEnrollmentResponse).Status = enrollConnectFixture()
+					*result.(*chatEnrollmentReply) = reply
 				case "chat.connect":
-					if input != (chatParticipationRequest{Box: "peer", Client: client}) {
+					request := input.(chatParticipationRequest)
+					if request.Box != "peer" || request.Client != client || request.Expected == nil || *request.Expected != reply.Target {
 						t.Fatal("connect payload widened", input)
 					}
-					*result.(*chatParticipationResult) = chatParticipationResult{Box: "peer", Client: client, Action: "connect"}
+					*result.(*chatParticipationResult) = acknowledgeConnect(reply.Target, client)
 				default:
 					t.Fatal("unexpected controller method", method)
 				}
@@ -135,7 +152,7 @@ func TestChatEnrollConnectReportsPartialSuccessWithoutUndoOrRetry(t *testing.T) 
 		for _, jsonOutput := range []bool{false, true} {
 			var methods []string
 			enrolled := false
-			args := []string{"peer", "--connect"}
+			args := []string{"peer", "--connect", "--space=work"}
 			if jsonOutput {
 				args = append(args, "--json")
 			}
@@ -143,7 +160,7 @@ func TestChatEnrollConnectReportsPartialSuccessWithoutUndoOrRetry(t *testing.T) 
 				methods = append(methods, method)
 				if method == "chat.enroll" {
 					enrolled = true
-					result.(*chatEnrollmentResponse).Status = enrollConnectFixture()
+					*result.(*chatEnrollmentReply) = enrollConnectReply("work")
 					return nil
 				}
 				return failure
@@ -163,33 +180,26 @@ func TestChatEnrollConnectReportsPartialSuccessWithoutUndoOrRetry(t *testing.T) 
 	}
 }
 
-func TestChatEnrollConnectUsesOperatorRoutingAndSelfRecreateGuard(t *testing.T) {
+func TestChatEnrollConnectUsesOperatorRouting(t *testing.T) {
 	stubOperatorClient(t, &controller.OperatorClient{Space: "work", Generation: "current"})
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	reply := enrollConnectReply("work")
 	var methods []string
 	_, err := enrollConnectCLI(t, []string{"peer", "--connect"}, func(ctx context.Context, cmd *cobra.Command, method string, _ any, result any) error {
 		target, err := selectControllerTarget(ctx, cmd)
 		if err != nil || !target.Operator || target.Space != "work" || !operatorChatMethod(method) {
-			t.Fatal("shortcut bypassed same-space operator route", target, method, err)
+			t.Fatal("combined enrollment left its operator route", target, method, err)
 		}
 		methods = append(methods, method)
 		if method == "chat.enroll" {
-			result.(*chatEnrollmentResponse).Status = enrollConnectFixture()
+			*result.(*chatEnrollmentReply) = reply
 		} else {
-			*result.(*chatParticipationResult) = chatParticipationResult{Box: "peer", Client: "space", Action: "connect"}
+			*result.(*chatParticipationResult) = acknowledgeConnect(reply.Target, "space")
 		}
 		return nil
 	})
 	if err != nil || !reflect.DeepEqual(methods, []string{"chat.enroll", "chat.connect"}) {
 		t.Fatal(methods, err)
-	}
-	calls := 0
-	_, err = enrollConnectCLI(t, []string{"caller", "--connect", "--recreate"}, func(_ context.Context, _ *cobra.Command, method string, input any, _ any) error {
-		calls++
-		return validateOperatorChatRuntime(controller.Principal{Box: "caller", Incarnation: "live"}, method, input.(chatEnrollmentRequest).chatRuntimeRequest, nil)
-	})
-	if err == nil || !strings.Contains(err.Error(), "cannot recreate the calling operator") || calls != 1 {
-		t.Fatal("self-recreate guard changed or reached connect", calls, err)
 	}
 }
 
@@ -203,11 +213,11 @@ func TestChatEnrollConnectRequiresActiveEnrollmentAcknowledgment(t *testing.T) {
 		func(s *managedchat.Status) { s.Room.Members[0].BoxID = "" },
 	} {
 		calls := 0
-		_, err := enrollConnectCLI(t, []string{"peer", "--connect"}, func(_ context.Context, _ *cobra.Command, _ string, _ any, result any) error {
+		_, err := enrollConnectCLI(t, []string{"peer", "--connect", "--space=work"}, func(_ context.Context, _ *cobra.Command, _ string, _ any, result any) error {
 			calls++
-			s := enrollConnectFixture()
-			change(&s)
-			result.(*chatEnrollmentResponse).Status = s
+			reply := enrollConnectReply("work")
+			change(&reply.Status)
+			*result.(*chatEnrollmentReply) = reply
 			return nil
 		})
 		if err == nil || calls != 1 {
@@ -225,7 +235,7 @@ func TestChatEnrollConnectLeavesPlainEnrollmentOutputCompatible(t *testing.T) {
 		if method != "chat.enroll" {
 			t.Fatal(method)
 		}
-		result.(*chatEnrollmentResponse).Status = enrollConnectFixture()
+		*result.(*managedchat.Status) = enrollConnectFixture()
 		return nil
 	})
 	var status managedchat.Status
@@ -234,83 +244,33 @@ func TestChatEnrollConnectLeavesPlainEnrollmentOutputCompatible(t *testing.T) {
 	}
 }
 
-func TestChatEnrollConnectStartsOnlyTheAcknowledgedAllocation(t *testing.T) {
+func TestChatEnrollConnectRetainsStoppedOrAbsentEnrollment(t *testing.T) {
 	stubOperatorClient(t, nil)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, mode := range []string{"space", "custom", "unanswered", "changed membership", "wrong connection", "session failed"} {
-		t.Run(mode, func(t *testing.T) {
-			status := enrollConnectFixture()
-			status.Room.DiskID = managedchat.NewID()
-			member := status.Room.Members[0]
-			target := chatEnrollmentSessionTarget{Space: "work", DiskID: status.Room.DiskID, RoomID: status.Room.ID, MemberID: member.ID, BoxID: member.BoxID, Box: member.Name,
-				Run: container.Run{ID: strings.Repeat("a", 64), StartedAt: "first-run", PID: 42}}
-			client := "space"
-			if mode == "custom" {
-				client = "-review"
+	for _, state := range []boxstate.RuntimeState{boxstate.RuntimeStopped, boxstate.RuntimeMissing} {
+		t.Run(string(state), func(t *testing.T) {
+			reply := enrollConnectReply("work")
+			reply.Target.State = state
+			reply.Target.Run = container.Run{}
+			if state == boxstate.RuntimeStopped {
+				reply.Target.Run.ID = strings.Repeat("b", 64)
 			}
-			var methods []string
-			refusal := errors.New("session step failed")
-			old := startEnrolledAgentFn
-			t.Cleanup(func() { startEnrolledAgentFn = old })
-			startEnrolledAgentFn = func(_ context.Context, _ *cobra.Command, got chatEnrollmentSessionTarget) error {
-				methods = append(methods, "box.start")
-				if got != target {
-					t.Fatalf("session used a different target: %+v", got)
-				}
-				if mode == "session failed" {
-					return refusal
-				}
-				return nil
+			out, err := enrollConnectCLI(t, []string{"peer", "--space=work", "--connect", "--client=review", "--json"},
+				func(_ context.Context, _ *cobra.Command, method string, _, result any) error {
+					if method != "chat.enroll" {
+						t.Fatalf("client action requested for %s target: %s", state, method)
+					}
+					*result.(*chatEnrollmentReply) = reply
+					return nil
+				})
+			if err == nil || !strings.Contains(err.Error(), "box start peer --space work --no-attach") ||
+				!strings.Contains(err.Error(), "chat connect peer --client review --space work") {
+				t.Fatal(err)
 			}
-			out, err := enrollConnectCLI(t, []string{"peer", "--connect", "--client=" + client, "--recreate", "--json"}, func(_ context.Context, _ *cobra.Command, method string, input any, reply any) error {
-				methods = append(methods, method)
-				switch method {
-				case "chat.enroll":
-					if !input.(chatEnrollmentRequest).ExplicitConnect {
-						t.Fatal("explicit connect intent was lost")
-					}
-					if mode == "changed membership" {
-						status.Room.Members[0].ID = managedchat.NewID()
-					}
-					*reply.(*chatEnrollmentResponse) = chatEnrollmentResponse{Status: status, SessionTarget: &target}
-				case "chat.connect":
-					got := input.(chatParticipationRequest)
-					if got.Client != client || got.SessionTarget == nil || *got.SessionTarget != target {
-						t.Fatalf("connect lost its named client or target: %+v", got)
-					}
-					if mode == "unanswered" {
-						return &controller.OutcomeUnknown{ID: "connect-receipt", Cause: errors.New("lost reply")}
-					}
-					response := chatParticipationResult{Box: target.Box, BoxID: target.BoxID, MemberID: target.MemberID, RoomID: target.RoomID, Client: client, Action: "connect"}
-					if mode == "wrong connection" {
-						response.MemberID = managedchat.NewID()
-					}
-					*reply.(*chatParticipationResult) = response
-				default:
-					t.Fatal(method)
-				}
-				return nil
-			})
-			want := []string{"chat.enroll", "chat.connect", "box.start"}
-			switch mode {
-			case "changed membership":
-				want = want[:1]
-			case "unanswered", "wrong connection":
-				want = want[:2]
-			}
-			if !reflect.DeepEqual(methods, want) || (err == nil) != (mode == "space" || mode == "custom") {
-				t.Fatalf("methods=%v error=%v", methods, err)
-			}
-			if mode == "session failed" {
-				var acknowledged chatEnrollConnectResult
-				if !errors.Is(err, refusal) || json.Unmarshal(out.Bytes(), &acknowledged) != nil ||
-					acknowledged.Connection == nil || acknowledged.Connection.MemberID != member.ID ||
-					strings.Contains(out.String(), "session_target") {
-					t.Fatalf("acknowledged connection was lost: %v %s", err, out)
-				}
-			}
-			if mode == "unanswered" && (!strings.Contains(err.Error(), "No session was requested.") || !strings.Contains(err.Error(), "connect-receipt")) {
-				t.Fatalf("missing connection uncertainty: %v", err)
+			var combined chatEnrollConnectResult
+			if err := json.Unmarshal(out.Bytes(), &combined); err != nil || combined.Enrollment.Room == nil ||
+				combined.Connection != nil || combined.ConnectionError == "" || strings.Contains(out.String(), "started") {
+				t.Fatal(out.String(), err)
 			}
 		})
 	}

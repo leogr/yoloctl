@@ -56,11 +56,6 @@ func resolveDataMounts(c *Config, native bool) ([]DataMount, error) {
 		if err != nil {
 			return nil, err
 		}
-		if name == "yolo.chat.skill" && c.chat != nil && c.chat.MemberMount == managedchat.IdentityMount {
-			// A verified legacy projection keeps the old binds until upgrade
-			// moves it. The same declarations resolve normally after the move.
-			continue
-		}
 		if err := add(f.DataMounts, fmt.Sprintf("feature %q", name)); err != nil {
 			return nil, err
 		}
@@ -260,6 +255,9 @@ func verifyChatDataMountRuntime(c *Config, details *container.Details) error {
 		}
 	}
 	if reason := extraMountsRecreateReason(want, actual); reason != "" {
+		if c.FixedChatInstalled() {
+			return errors.New(chatMountChange(c))
+		}
 		return errors.New("managed chat data bindings changed; explicit box recreate required")
 	}
 	if err := storage.Verify(c.Name, dataMountFolders(selected)); err != nil {
@@ -274,6 +272,7 @@ func VerifyDataMountRuntime(c *Config, details *container.Details) error {
 	if details == nil {
 		return errors.New("box data mounts require a verified container inspection")
 	}
+	c.ObserveChatLayout(details)
 	selected, err := ResolveDataMounts(c)
 	if err != nil {
 		return err
@@ -330,6 +329,9 @@ func (a LiveApplier) RemoveBoxData(ctx context.Context, space, name string) erro
 		return dataStorageError(c, err)
 	}
 	if err := storage.Remove(name); err != nil {
+		return dataStorageError(c, err)
+	}
+	if err := nativeChatProjectionStore(c).RemoveParticipantFoldersClaim(name); err != nil {
 		return dataStorageError(c, err)
 	}
 	return releaseCodexProjection(c)

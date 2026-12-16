@@ -386,27 +386,13 @@ func checkSessionRunRead(ctx context.Context, name, next string, d *container.De
 // inspectSessionRun checks an existing expectation using the same read as
 // the prompt or launcher. An unbound caller keeps its ordinary inspection.
 func inspectSessionRun(ctx context.Context, c *container.Client, name, next string) (*container.Details, error) {
-	target, bound := ctx.Value(enrollmentSessionKey{}).(chatEnrollmentSessionTarget)
-	bound = bound && target.Box == name
-	selector := name
-	if bound {
-		selector = target.Run.ID
-	}
-	d, err := c.Inspect(ctx, selector)
+	d, err := c.Inspect(ctx, name)
 	runs := container.ExpectedRunsFrom(ctx)
-	if !bound && !runs.Has(name) {
+	if !runs.Has(name) {
 		return d, err
 	}
 	if err := checkSessionRunRead(ctx, name, next, d, err); err != nil {
 		return nil, err
-	}
-	if bound {
-		if !validEnrollmentRun(container.RunOf(d)) {
-			return nil, &container.RunUnknown{Box: name, Next: next}
-		}
-		if d.Name != name || container.RunOf(d) != target.Run {
-			return nil, &container.StoppedDuringOperation{Box: name, Next: next}
-		}
 	}
 	return d, runs.Check(name, d, next)
 }
@@ -508,7 +494,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 	// Directive 56: a running privileged box whose endpoint predates the
 	// main-session request is restarted by its next managed session start
 	// when nothing else runs in it, before this session takes the box's lock.
-	if running && ctx.Value(enrollmentSessionKey{}) == nil && !opts.NewSession && (cfg.HasAgent() || len(cfg.SessionCommand) > 0) {
+	if running && !opts.NewSession && (cfg.HasAgent() || len(cfg.SessionCommand) > 0) {
 		restarted, err := restartPrivilegedForMainSessionFn(ctx, c, space, name, errw)
 		if err != nil {
 			return "", sessionEndpointRestartError{err}
@@ -733,6 +719,13 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 	// A server child can exit normally while its container keeps running.
 	// Such holder-only revival bypasses container preparation, so verify the
 	// same current publication here before launching a new server process.
+	if spaceenv.Native() && cfg.HasAgent() {
+		if details, err := c.Inspect(ctx, name); err == nil && details != nil &&
+			details.Name == name && details.Labels[agentbox.LabelSpace] == space &&
+			details.Labels[agentbox.LabelAgentbox] == name {
+			cfg.ObserveChatLayout(details)
+		}
+	}
 	if err := agentbox.VerifyChatServerStart(cfg, func() (*container.Details, error) {
 		return c.Inspect(ctx, name)
 	}); err != nil {

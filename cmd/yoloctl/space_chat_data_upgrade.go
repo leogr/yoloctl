@@ -37,6 +37,7 @@ type chatDataUpgradeTarget struct {
 	Run                container.Run
 	Running            bool
 	Retired            bool
+	ChatFolders        managedchat.ParticipantFolderMoves
 }
 
 type chatDataUpgradeRequest struct {
@@ -49,7 +50,7 @@ type chatDataUpgradeApproval struct{}
 func (p chatDataUpgradePlan) retirement(t chatDataUpgradeTarget) managedchat.UpgradeRetirement {
 	return managedchat.UpgradeRetirement{
 		DiskID: p.Disk, RoomID: p.Room, MemberID: t.Member, BoxID: t.BoxID,
-		Run: t.Run, Running: t.Running,
+		Run: t.Run, Running: t.Running, ChatFolders: t.ChatFolders,
 	}
 }
 
@@ -105,6 +106,13 @@ func prepareChatDataUpgradeOnVM(cmd *cobra.Command, boot *spaceconfig.Bootstrap,
 			absent = append(absent, target.Box)
 		} else {
 			replace = append(replace, target.Box)
+		}
+		for _, move := range target.ChatFolders {
+			if move.Inode != 0 {
+				if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "%s: Keep the existing contents of %s in %s.\n", target.Box, move.Folder, move.Saved); err != nil {
+					return nil, err
+				}
+			}
 		}
 	}
 	if len(replace) != 0 {
@@ -242,10 +250,12 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 		box := boxes[m.Name]
 		prior := previous[m.ID]
 		state := observed[m.ID]
-		resume := prior.Box == m.Name && prior.BoxID == m.BoxID && plan.verifiesRetirement(prior, state.UpgradeRetirement)
+		sameDeclaration := prior.Box == m.Name && prior.BoxID == m.BoxID
+		resume := sameDeclaration && plan.verifiesRetirement(prior, state.UpgradeRetirement)
+		approvedAbsent := sameDeclaration && prior.Run.ID == "" && box.State.Runtime == boxstate.RuntimeMissing
 		// A moved projection with an exact retirement may still need the
 		// approved replacement, even when it must remain stopped.
-		if state.BoxDataProjection && ((!resume && !prior.Running) || box.State.Runtime == boxstate.RuntimeRunning ||
+		if state.BoxDataProjection && ((!resume && !prior.Running && !approvedAbsent) || box.State.Runtime == boxstate.RuntimeRunning ||
 			box.State.Runtime == boxstate.RuntimeStopped) {
 			continue
 		}
@@ -253,6 +263,24 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 			return plan, fmt.Errorf("chat member %s has no matching box declaration; run yoloctl chat revoke %s --space %s before upgrading", m.Name, m.ID, boot.Name)
 		}
 		target := chatDataUpgradeTarget{Box: m.Name, BoxID: m.BoxID, Member: m.ID}
+		readTarget := func() (*upgradeTarget, error) {
+			views, err := readUpgradeDrift(ctx, func(ctx context.Context, names []string) ([]boxDriftView, error) {
+				var view []boxDriftView
+				err := controllerJSON(ctx, boot, boxDriftMethod, names, map[string][]string{upgradeDriftFlag: {"true"}}, &view, notice)
+				return view, err
+			}, []string{m.Name})
+			if err != nil {
+				return nil, err
+			}
+			view := views[0]
+			if view.Error != "" {
+				return nil, fmt.Errorf("box %s upgrade evidence unavailable: %s", m.Name, view.Error)
+			}
+			if view.Upgrade == nil {
+				return nil, fmt.Errorf("box %s upgrade evidence unavailable", m.Name)
+			}
+			return view.Upgrade, nil
+		}
 		switch box.State.Runtime {
 		case boxstate.RuntimeMissing:
 			if box.Container != nil {
@@ -261,6 +289,14 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 			if resume {
 				target = prior
 				target.Retired = true
+			} else if approvedAbsent {
+				target = prior
+			} else {
+				current, err := readTarget()
+				if err != nil {
+					return plan, err
+				}
+				target.ChatFolders = current.ChatFolders
 			}
 		case boxstate.RuntimeStopped, boxstate.RuntimeRunning:
 			var inspect inspectReport
@@ -291,20 +327,15 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 			if exact != 1 {
 				return plan, fmt.Errorf("box %s has unverified legacy chat binds; inspect it before upgrading", m.Name)
 			}
-			views, err := readUpgradeDrift(ctx, func(ctx context.Context, names []string) ([]boxDriftView, error) {
-				var view []boxDriftView
-				err := controllerJSON(ctx, boot, boxDriftMethod, names, map[string][]string{upgradeDriftFlag: {"true"}}, &view, notice)
-				return view, err
-			}, []string{m.Name})
+			current, err := readTarget()
 			if err != nil {
 				return plan, err
 			}
-			view := views[0]
-			if view.Error != "" || view.Upgrade == nil || container.ValidateContainerID(view.Upgrade.Run.ID) != nil ||
-				!strings.HasPrefix(view.Upgrade.Run.ID, box.Container.ID) || view.Upgrade.Running != inspect.Runtime.Running {
+			if container.ValidateContainerID(current.Run.ID) != nil ||
+				!strings.HasPrefix(current.Run.ID, box.Container.ID) || current.Running != inspect.Runtime.Running {
 				return plan, fmt.Errorf("exact runtime of box %s could not be verified; inspect it and rerun yoloctl space upgrade %s", m.Name, boot.Name)
 			}
-			target.Run, target.Running = view.Upgrade.Run, view.Upgrade.Running
+			target.Run, target.Running, target.ChatFolders = current.Run, current.Running, current.ChatFolders
 		default:
 			return plan, fmt.Errorf("box %s runtime inventory is unavailable; rerun space upgrade after it can be inspected", m.Name)
 		}

@@ -529,6 +529,7 @@ func ReadCodexTeamProjection(c *Config, details *container.Details) (*CodexProje
 		agentprofile.ModelAdapterFor(c.Agent) != agentprofile.ModelCodex {
 		return nil, nil
 	}
+	c.ObserveChatLayout(details)
 	if err := observeCodexTeamText(c, details); err != nil {
 		return nil, err
 	}

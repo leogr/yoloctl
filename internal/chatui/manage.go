@@ -55,6 +55,7 @@ type ManagedBox struct {
 	// Container: it has a container. RecreatePending: its enrollment is
 	// saved but its container's mounted credentials need a recreate.
 	Container, Running, RecreatePending bool
+	ChatReason                          string
 	// Privileged: starting it launches a privileged box (root in the VM).
 	Privileged bool
 }
@@ -66,7 +67,6 @@ const (
 	ManageRestore       = "restore"        // chat channel restore
 	ManagePurge         = "purge"          // chat channel purge --yes
 	ManageEnroll        = "enroll"         // chat enroll BOX
-	ManageRecreate      = "recreate"       // chat enroll BOX --recreate
 	ManageAdd           = "add"            // chat channel add BOX CHANNEL
 	ManageRemove        = "remove"         // chat channel remove BOX CHANNEL
 	ManageStart         = "start"          // box start BOX --no-attach

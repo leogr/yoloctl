@@ -2,6 +2,7 @@
 
 Verification: `8041c3aaccfb5b4fe3d36eab77b16f410effbfe1` and accompanying changes.
 Codex requirements projection verified on `d4bbc4db`.
+Chat allocation and membership paths re-read at `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
 
 [FACT] Box manifests, templates and feature manifests accept
 `data_mounts: {folder: ro|rw}`. Folder names are single safe path
@@ -24,8 +25,10 @@ binds, and infrastructure mounts cannot overlap the data root.
 
 [FACT] Diff reports a change to an observed source, target or mode as
 recreation drift. Retained starts check the binds and the selected leaves.
-The chat preflight checks its own mounted member and client paths, so an
-ordinary edit can reconcile unrelated data binds on an enrolled box.
+A box with the resolved `yolo.chat.skill` feature selects both chat leaves at allocation. Chat publication checks just those bind modes, sources and disk-scoped
+inode identities. Ordinary edits can reconcile other data binds.
+Codex inspection retains the fixed layout marker when checking its installed
+instructions and data binds, including before enrollment. [34](#source-34)
 File contents are outside that comparison. Disabling a mount leaves its
 folder on disk. A copy uses the destination box's own leaves. Storage
 damage reports restoration of verified backing storage before reuse. Recreate
@@ -113,3 +116,4 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 31. <a id="source-31"></a> [First identity assignment](../../internal/agentbox/identity.go#L26-L49).
 32. <a id="source-32"></a> [Receipt verification on the retained run](../../internal/agentbox/codex_projection.go#L433-L479).
 33. <a id="source-33"></a> [Inspect](../../cmd/yoloctl/agentbox_inspect.go#L618-L624).
+34. <a id="source-34"></a> [Reduced Codex inspection](../../cmd/yoloctl/agentbox_inspect.go#L792-L815) — `inspectCodexTeamDetails`, verified by `TestInspectCodexTeamRetainsInstalledChatLayout` on `821761474` and accompanying changes.

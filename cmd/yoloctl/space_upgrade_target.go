@@ -14,6 +14,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/spf13/cobra"
 )
@@ -30,6 +31,7 @@ type upgradeTarget struct {
 	Run          container.Run
 	Running      bool
 	Mode         agentbox.RuntimeMode
+	ChatFolders  managedchat.ParticipantFolderMoves
 
 	// Planning evidence only. The consent binding already names this exact container.
 	runtimeNeedsRecreate bool
@@ -53,7 +55,14 @@ func upgradeManifestHash(cfg *agentbox.Config) (string, error) {
 var readUpgradeTargetFn = readUpgradeTarget
 
 func readUpgradeTarget(ctx context.Context, b boxstate.Box) (*upgradeTarget, string, error) {
-	if b.Config == nil || b.Container == nil {
+	if b.Config == nil {
+		return nil, "", errors.New("box declaration unavailable")
+	}
+	if b.Runtime == boxstate.RuntimeMissing && b.Container == nil {
+		folders, err := agentbox.PreviewChatFolderPreservation(b.Config)
+		return &upgradeTarget{ChatFolders: folders}, "", err
+	}
+	if b.Container == nil {
 		return nil, "", errors.New("box declaration or container unavailable")
 	}
 	client := container.New(b.Space)
@@ -82,8 +91,13 @@ func readUpgradeTarget(ctx context.Context, b boxstate.Box) (*upgradeTarget, str
 	if err != nil {
 		return nil, "", err
 	}
+	folders, err := agentbox.PreviewChatFolderPreservation(b.Config)
+	if err != nil {
+		return nil, "", err
+	}
 	return &upgradeTarget{
 		ManifestHash: hash, Run: container.RunOf(details), Running: details.Running, Mode: mode.Mode,
+		ChatFolders:          folders,
 		runtimeNeedsRecreate: !b.LegacyRuntime && agentbox.CreatedBeforeRuntimeRevision(details, b.Space, b.Name),
 	}, helperReason, nil
 }
@@ -126,6 +140,13 @@ func readUpgradeRecreateBinding(cmd *cobra.Command, cfg *agentbox.Config, force,
 	}
 	if hash != binding.Target.ManifestHash {
 		return upgradeRecreateBinding{}, false, asUserError(errors.New("box declaration changed after upgrade consent"))
+	}
+	folders, err := agentbox.PreviewChatFolderPreservation(cfg)
+	if err != nil {
+		return upgradeRecreateBinding{}, false, err
+	}
+	if folders != binding.Target.ChatFolders {
+		return upgradeRecreateBinding{}, false, asUserError(errors.New("box data folders changed after upgrade consent"))
 	}
 	if binding.Room != "" || len(cfg.SessionCommand) != 0 {
 		store, err := nativeChatStoreFn()

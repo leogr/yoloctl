@@ -192,7 +192,9 @@ func loadObservedTeamText(root string, c *Config, d *container.Details) (*teamTe
 		return nil, teamTextDamaged(c)
 	}
 	p, err := loadTeamText(root, c)
-	if err != nil || p == nil || p.record.Version != ver || p.record.Chat && d.Labels[managedchat.RoleLabel] != "member" {
+	chatInstalled := d.Labels[managedchat.LayoutLabel] == managedchat.FixedLayout || d.Labels[managedchat.RoleLabel] == "member"
+	if err != nil || p == nil || p.record.Version != ver || p.record.Chat && !chatInstalled ||
+		d.Labels[managedchat.LayoutLabel] == managedchat.FixedLayout && !p.record.Chat {
 		return nil, teamTextDamaged(c)
 	}
 	if _, err := verifyEnabledTeamText(c, p); err != nil {

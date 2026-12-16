@@ -6,7 +6,6 @@ import (
 	"os"
 
 	"github.com/leogr/yoloctl/internal/controller"
-	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 )
 
@@ -66,24 +65,6 @@ func validateOperatorChatRuntime(p controller.Principal, method string, input ch
 	}
 	if method == "chat.ensure" && r == nil && input.Human == "" {
 		return errors.New("first room creation from an operator needs --human NAME; the box username is not the human identity")
-	}
-	if !input.Recreate {
-		return nil
-	}
-	self := method == "chat.enroll" && input.Box == p.Box
-	if method == "chat.revoke" {
-		// The argument is a box name or a member ID; either may be our own.
-		// A member-ID-shaped argument is always an ID (RevokeTarget), so
-		// only another argument can be our name, even with no room yet.
-		self = layout.ValidateIdentity(input.MemberID) != nil && input.MemberID == p.Box
-		if r != nil {
-			if member, err := r.RevokeTarget(input.MemberID); err == nil && member.Name == p.Box {
-				self = true
-			}
-		}
-	}
-	if self {
-		return errors.New("cannot recreate the calling operator during chat administration; omit --recreate to save membership and have another operator explicitly recreate this box after the reply")
 	}
 	return nil
 }

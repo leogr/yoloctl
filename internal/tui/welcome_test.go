@@ -34,13 +34,16 @@ func TestWelcomeTipCommands(t *testing.T) {
 		{WelcomeUpgrade, "space upgrade work", "  (it restarts sessions and asks before recreating any box)"},
 		{WelcomeNoOperator, "box create space-commander --agent claude --operator --agent-extra-args --model,claude-opus-5-5,--effort,medium", "with full authority over this space. To create one, type:"},
 		{WelcomeNoChat, "chat ensure", "Tip: your space has no chat room yet. To create it, type:"},
-		{WelcomeEnroll, "chat enroll lead --connect --recreate", "\"Join the space chat and keep listening for messages\""},
+		{WelcomeEnroll, "chat enroll lead", "\"Join the space chat and keep listening for messages\""},
 		{WelcomeOnlyOperator, "chat", "\"@lead create a box for /project with Claude and the go feature\""},
 	} {
 		got := makeWelcomeTip(WelcomeStatus{Step: tc.step, Operator: "lead"}, "work", "/project", "my.user", "^Q")
 		if got.command != tc.command || !strings.Contains(got.text, "\n  "+tc.command+"\n") || !strings.Contains(got.text, tc.line) || !strings.HasSuffix(got.text, hint) {
 			t.Errorf("step %d tip = %+v, want command %q and line %q", tc.step, got, tc.command, tc.line)
 		}
+	}
+	if got := makeWelcomeTip(WelcomeStatus{Step: WelcomeEnroll, Operator: "lead", EnrollRunning: true}, "work", "", "", "^Q"); got.command != "chat enroll lead --connect" || got.start != "" {
+		t.Fatalf("running enrollment tip = %+v", got)
 	}
 	if got := makeWelcomeTip(WelcomeStatus{Step: WelcomeNoSpace}, "", "/my project", "invalid name", "^Q"); got.command != "space create work --workdir . --account personal" ||
 		!strings.Contains(got.text, "space create work --workdir /my project --account personal") {
@@ -137,7 +140,8 @@ func TestWelcomeClickAndDrag(t *testing.T) {
 	}{
 		{"command click", false, "space start work", false, "space start work"},
 		{"command click with notice", true, "space start work", false, "space start work"},
-		{"enroll click with notice", true, "chat enroll space-commander --connect --recreate", false, "chat enroll space-commander --connect --recreate"},
+		{"enroll click with notice", true, "chat enroll space-commander", false, "chat enroll space-commander"},
+		{"start click with notice", true, "box start space-commander --no-attach", false, "box start space-commander --no-attach"},
 		{"attach click with notice", true, "attach space-commander", false, "attach space-commander"},
 		{"command drag", false, "space start work", true, "space"},
 		{"tip text drag with notice", true, "Tip: ", true, "Tip: "},

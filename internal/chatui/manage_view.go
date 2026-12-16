@@ -213,9 +213,6 @@ func (m *Model) manageButtons() []string {
 	case manageMember:
 		b := []string{"Back", "Remove from " + ms.channel + "…"}
 		if x := ms.snap.box(ms.box); x != nil {
-			if x.RecreatePending {
-				b = append(b, "Recreate to apply credentials…")
-			}
 			if !x.Running {
 				b = append(b, "Start "+x.Name+"…")
 			}
@@ -473,18 +470,6 @@ func (m *Model) manageButton(label string) tea.Cmd {
 		}
 		m.confirmFixed("Remove "+b.Name+" from "+c.Name+"?", "Remove", lines,
 			ManageStep{Kind: ManageRemove, Box: b.Name, BoxID: b.ID, Channel: c.Name, ChannelID: c.ID, Room: s.Room, Generation: s.Generation})
-	case label == "Recreate to apply credentials…":
-		b := s.box(ms.box)
-		lines := []string{
-			b.Name + "'s room membership is saved, but its container still has the old chat credentials.",
-			"Recreating replaces the container: files outside its binds and its running sessions are lost. Native account data and host workdirs survive.",
-			"On an agent box, this also tries to start the agent unattended. It can use the account, consume quota and run session triggers.",
-		}
-		if b.Privileged {
-			lines = append(lines, "Starts a privileged box: it runs with access to root in the space VM, which only you can launch.")
-		}
-		m.confirmFixed("Recreate "+b.Name+"?", "Recreate "+b.Name, lines,
-			ManageStep{Kind: ManageRecreate, Box: b.Name, BoxID: b.ID, Room: s.Room, Generation: s.Generation})
 	case strings.HasPrefix(label, "Start "):
 		b := s.box(ms.box)
 		lines := []string{
@@ -563,11 +548,7 @@ func (m *Model) confirmAddBox(box, channel string) {
 func addWords(s *ManageSnapshot, box, channel string) string {
 	switch s.addProgress(box, channel) {
 	case addDone:
-		w := box + " is in " + channel + "."
-		if b := s.box(box); b != nil && b.RecreatePending {
-			w += " Its container still needs a recreate for the new credentials (Box details)."
-		}
-		return w
+		return box + " is in " + channel + "."
 	case addUnapplied:
 		return box + " is added to " + channel + "; the server has not applied it yet."
 	case addAdd:
@@ -722,17 +703,13 @@ func (m *Model) manageResult(msg ManageResultMsg) tea.Cmd {
 	case ManageUncertain:
 		r.busy = false
 		switch msg.Step.Kind {
-		case ManageStart, ManageRecreate:
+		case ManageStart:
 			diagnostic := "failed"
 			if msg.Err != nil {
 				diagnostic = msg.Err.Error()
 			}
-			action := "Start"
-			if msg.Step.Kind == ManageRecreate {
-				action = "Recreate"
-			}
 			r.results = append(r.results, stepWords(msg.Step)+": "+diagnostic,
-				"Reading the current box state. "+action+" will not run again automatically.")
+				"Reading the current box state. Start will not run again automatically.")
 			ms.readPending = "Waiting for the latest box state before another action can run."
 		default:
 			r.results = append(r.results, stepWords(msg.Step)+": outcome unknown (the reply was lost). Reading what happened; nothing is run again.")
@@ -780,8 +757,6 @@ func stepWords(s ManageStep) string {
 		return "Purge " + s.Channel
 	case ManageEnroll:
 		return "Enroll " + s.Box
-	case ManageRecreate:
-		return "Recreate " + s.Box
 	case ManageAdd:
 		return "Add " + s.Box + " to " + s.Channel
 	case ManageRemove:
@@ -951,8 +926,8 @@ func (m *Model) manageView(inner int) (title string, rows []string, items []int,
 		if r := ms.roles[b.Name]; r != "" {
 			say("In "+ms.channel+": "+r, text)
 		}
-		if b.RecreatePending {
-			say("Membership saved · credentials need a recreate", spaceview.Style{FG: t.Capability})
+		if b.ChatReason != "" {
+			say(b.ChatReason, spaceview.Style{FG: t.Capability})
 		}
 		if c := s.channel(ms.channel); c != nil {
 			if others := m.otherChannels(b, c); len(others) > 0 {

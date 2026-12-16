@@ -183,6 +183,7 @@ func TestChannelAccessIsIndependentOfEnrollmentAndNameReuse(t *testing.T) {
 			t.Fatal("revoked ID retained channel access")
 		}
 	}
+	retireMemberData(t, s, r, m.Name)
 	r, err = s.Enroll(Box{m.Name, inventory.Declarations[m.Name]}, r.Generation, inventory)
 	if err != nil {
 		t.Fatal(err)

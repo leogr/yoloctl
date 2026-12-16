@@ -13,7 +13,6 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
-	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/trigger"
 )
 
@@ -139,7 +138,7 @@ func (a *chatMemberEventApplier) Recreate(ctx context.Context, _ *agentbox.Confi
 	return a.start(ctx)
 }
 
-func TestChatMemberRecreatePublishesReplacementOrInitialStart(t *testing.T) {
+func TestReconcilePublishesReplacementOrInitialStart(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		exists bool
@@ -187,8 +186,13 @@ func TestChatMemberRecreatePublishesReplacementOrInitialStart(t *testing.T) {
 			}
 			var events []controller.LifecycleFact
 			ctx := captureLifecycleForTest(t, &events)
-			member := managedchat.Member{ID: managedchat.NewID(), Name: cfg.Name, BoxID: cfg.ID}
-			if _, err := recreateChatMember(ctx, cfg.Space, member, io.Discard, nil); err != nil {
+			lock, err := lockSessionBoxFn(cfg.Space, cfg.Name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer lock.Release()
+			if _, err := reconcileManaged(agentbox.WithChatRecreate(container.WithExpectedRuns(ctx)),
+				lock, container.New(cfg.Space), cfg, io.Discard); err != nil {
 				t.Fatal(err)
 			}
 			var got []trigger.Event

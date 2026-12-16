@@ -28,9 +28,10 @@ import (
 // The internal view retains the resolver's richer state so aggregation uses
 // the same formatters as a single-space command.
 type controllerBoxView struct {
-	State     boxstate.Box         `json:"state"`
-	Config    *agentbox.Config     `json:"config,omitempty"`
-	Container *container.Container `json:"container,omitempty"`
+	State        boxstate.Box         `json:"state"`
+	Config       *agentbox.Config     `json:"config,omitempty"`
+	Container    *container.Container `json:"container,omitempty"`
+	ChatDeclared *bool                `json:"chat_declared,omitempty"`
 	// Plan is the plan reading shared by the boxes of this space, creating
 	// account and agent (sharedPlans); the box's own reading and session
 	// values stay in State.Conversation.Observed.

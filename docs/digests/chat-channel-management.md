@@ -1,6 +1,7 @@
 # Channel management in Chat
 
-Verification: `d483bbbde3441d5414b7229aa994f94891cb60cb` and accompanying changes; re-read cited symbols when changing behavior. Updated lifecycle behavior verified at `7fc8530fa9815fd7f871dc7ec58d44464543e4af` and accompanying changes.
+Verification: `d483bbbde3441d5414b7229aa994f94891cb60cb` and accompanying changes; re-read cited symbols when changing behavior.
+Chat allocation and membership paths re-read at `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
 
 [FACT] In a host TUI's chat view the side panel has a **Manage…** row under Your call and Pinned; a
 box's TUI offers none, since one of its reads, `box.run-target`, is host-only. It opens one dialog that lists the active channels, then
@@ -25,14 +26,12 @@ a privileged box adds the host Start card's warning about root in the space
 VM. A long confirmation scrolls with the keys while Cancel keeps focus, and
 both Restore routes start from the archived channel's last readers. Readers
 of a new or restored channel are boxes already in the room; the others are
-named, to be added with Add box, which enrolls them. Recreate to
-apply credentials is offered apart, only for a box whose saved enrollment
-still needs a recreate, and is never chosen for the person. [2](#source-2)
+named, to be added with Add box, which enrolls them. The affected box shows its chat layout remedy when needed. [2](#source-2) [9](#source-9)
 
 [FACT] A confirmed action runs one step at a time and works out the next one
 from facts read again after each, so a stopped setup resumes by the same
 action: a declared box is enrolled first, then added at the fresh generation,
-and an enrolled box is only added. The member must carry the box's
+and an enrolled box is only added. [8](#source-8) The member must carry the box's
 declaration ID. Added means the server's applied generation equals the
 desired one with the member in the channel. A run is bound to the room,
 channel ID and declaration the person confirmed (for a template box, the one
@@ -59,7 +58,7 @@ and the privilege warning when it applies. A detached agent startup failure
 exits nonzero after the box action and reaches Chat as the child diagnostic. [2](#source-2)
 [4](#source-4) [5](#source-5) [7](#source-7)
 
-[FACT] Recreate to apply credentials also requests the agent session on a new agent container, without attaching. For a failed Start or credential replacement other than a clean refusal, Manage shows the child diagnostic and waits for a new read of current box state before allowing another action. No step is replayed. [2](#source-2) [5](#source-5) [8](#source-8) [9](#source-9)
+[FACT] For a failed Start other than a clean refusal, Manage shows the child diagnostic and waits for a new read of current box state before allowing another action. No step is replayed. [2](#source-2) [5](#source-5) [7](#source-7)
 
 [FACT] Each step runs as the CLI command a person could type, as a child of
 the view's binary with the view's own authority, carrying the snapshot's
@@ -85,5 +84,5 @@ channel operators are derived from that capability. [6](#source-6)
 5. <a id="source-5"></a> [Host side](../../cmd/yoloctl/chat_manage.go#L27) — `manageStepArgv`, `manageDestroyClaim`, `manageOutcome`, `templatePreviewLines`; tests in chat_manage_test.go.
 6. <a id="source-6"></a> [Facts](../../cmd/yoloctl/chat_manage_read.go#L43) — `readManageSnapshot`, `manageSnapshotOf`; the hooks in chat_view.go; `TestManageSnapshotRead`.
 7. <a id="source-7"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L341-L415) — `maybeAutoAttachOrStartSession`.
-8. <a id="source-8"></a> [Enrollment recreation](../../cmd/yoloctl/chat_runtime.go#L316-L472) — preparation, managed reconcile and guarded session tail in `runControllerChatRuntime`.
-9. <a id="source-9"></a> [Connect eligibility](../../cmd/yoloctl/chat_enroll_connect.go#L161-L232) — the explicit connection path. `manageRun` and `manageResult` carry the final stderr diagnostic for a failed step.
+8. <a id="source-8"></a> [Enrollment](../../cmd/yoloctl/chat_runtime.go#L263-L312) — membership admission, publication and application.
+9. <a id="source-9"></a> [Connect eligibility](../../cmd/yoloctl/chat_enroll_connect.go#L27-L101) — the explicit connection path. `manageRun` and `manageResult` carry the final stderr diagnostic for a failed step.

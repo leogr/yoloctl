@@ -61,8 +61,14 @@ func boxInventoryView(ctx context.Context, boxes []boxstate.Box) []controllerBox
 	plans := sharedPlans(ctx, boxes)
 	for _, box := range boxes {
 		failure, piRead := piFailureView(box)
+		var chatDeclared *bool
+		if box.Config != nil {
+			if declared, err := agentbox.DeclaresChat(box.Config); err == nil {
+				chatDeclared = &declared
+			}
+		}
 		view = append(view, controllerBoxView{
-			State: box, Config: box.Config, Container: box.Container,
+			State: box, Config: box.Config, Container: box.Container, ChatDeclared: chatDeclared,
 			Plan: boxSharedPlan(plans, box), PiFailure: failure, PiSnapshotRead: piRead,
 		})
 	}

@@ -55,8 +55,6 @@ func manageStepArgv(space string, s chatui.ManageStep) ([]string, error) {
 		argv = append([]string{"chat", "channel", "purge", s.Channel, "--yes"}, expect(true)...)
 	case chatui.ManageEnroll:
 		argv = []string{"chat", "enroll", s.Box}
-	case chatui.ManageRecreate:
-		argv = []string{"chat", "enroll", s.Box, "--recreate"}
 	case chatui.ManageAdd:
 		argv = append([]string{"chat", "channel", "add", s.Box, s.Channel}, expect(true)...)
 	case chatui.ManageRemove:
@@ -279,6 +277,13 @@ func templatePreviewLines(raw []byte) (*chatui.TemplatePreview, error) {
 			mode = "read-only"
 		}
 		add("Mount", mt.Source+" → "+mt.Target+" ("+mode+")", "mount")
+	}
+	if p.ChatFolders != nil {
+		for _, move := range *p.ChatFolders {
+			if move.Inode != 0 {
+				add("Chat data", fmt.Sprintf("Keep the existing contents of %s in %s.", move.Folder, move.Saved), "")
+			}
+		}
 	}
 	add("Network", p.Network.Mode, "unconfined-network")
 	for _, e := range p.Network.Egress {

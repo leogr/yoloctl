@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 )
@@ -82,6 +83,13 @@ func TestChoiceOperatorHistoryPreservesDesiredBytes(t *testing.T) {
 			s.Record = nil
 			r, err = s.Revoke(member.ID, r.Generation, inventory)
 			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.RemoveParticipantFoldersClaim(member.Name); err != nil {
+				t.Fatal(err)
+			}
+			storage := boxdata.Storage{Disk: s.Disk, UID: s.UID, GID: s.GID}
+			if err := storage.Remove(member.Name); err != nil {
 				t.Fatal(err)
 			}
 			inventory.Declarations[member.Name] = managedchat.NewID()

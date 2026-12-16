@@ -196,7 +196,14 @@ func (s Store) EnsureBackendWithArtifactLimit(server, human string, inventory In
 		if _, exists := inventory.Declarations[server]; exists || inventory.Runtime[server] {
 			return nil, errors.New("managed chat server name conflicts with an existing box")
 		}
-		r = &Room{Schema: 1, ID: NewID(), DiskID: s.DiskID, Server: Box{server, NewID()}, Channel: DefaultChannel,
+		id, err := s.readEndpointReservation()
+		if err != nil {
+			return nil, err
+		}
+		if id == "" {
+			id = NewID()
+		}
+		r = &Room{Schema: 1, ID: id, DiskID: s.DiskID, Server: Box{server, NewID()}, Channel: DefaultChannel,
 			Generation: 1, Human: Member{ID: NewID(), Name: human}, Backend: backend, ArtifactMaxBytes: newRoomMaxBytes}
 		if backend.IsService() {
 			r.Channels = r.ChannelCatalog()

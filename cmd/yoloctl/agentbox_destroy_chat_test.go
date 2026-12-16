@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -79,6 +80,13 @@ func TestDestroyRevokesOwnChatMembershipSoTheNameCanBeReused(t *testing.T) {
 	}
 	if want := "notice: chat: revoked box worker's chat membership (member " + member.ID + "); the name can be enrolled again\n"; notice.String() != want {
 		t.Fatalf("notice %q", notice.String())
+	}
+	storage := boxdata.Storage{Disk: store.Disk, UID: store.UID, GID: store.GID}
+	if err := storage.Remove("worker"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RemoveParticipantFoldersClaim("worker"); err != nil {
+		t.Fatal(err)
 	}
 	// The reused name now enrolls: the refusal that motivated this is gone.
 	reused := agentbox.NewIdentity()

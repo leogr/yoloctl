@@ -1,7 +1,6 @@
 package managedchat
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -17,7 +16,7 @@ const legacyRoleProjectionFile = "channel-roles.json"
 // import replaces. Additional files and directories remain box data.
 func GeneratedMemberFile(name string) bool {
 	switch name {
-	case memberOwnerFile, "token", ClientConfigFile, "identity.json", legacyRoleProjectionFile:
+	case memberOwnerFile, "token", ClientConfigFile, ClientStoreFile, ClientUploadRoute, "identity.json", legacyRoleProjectionFile:
 		return true
 	}
 	return false
@@ -33,7 +32,7 @@ func StripImportedProjection(dir string, room *Room, member Member) (bool, error
 	if err != nil {
 		return false, err
 	}
-	if !bytes.Equal(raw, memberOwner(room, member)) {
+	if !memberOwnerMatches(raw, room, member) {
 		return false, errors.New("archived chat projection does not match the box membership")
 	}
 	root, err := os.OpenRoot(dir)
@@ -41,7 +40,7 @@ func StripImportedProjection(dir string, room *Room, member Member) (bool, error
 		return false, err
 	}
 	defer func() { _ = root.Close() }()
-	for _, name := range []string{memberOwnerFile, "token", ClientConfigFile, "identity.json", legacyRoleProjectionFile} {
+	for _, name := range []string{memberOwnerFile, "token", ClientConfigFile, ClientStoreFile, ClientUploadRoute, "identity.json", legacyRoleProjectionFile} {
 		if err := root.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return false, fmt.Errorf("remove archived generated chat file %s: %w", name, err)
 		}
@@ -66,17 +65,35 @@ func (s Store) PrepareImportedProjection(room *Room, source Member) error {
 	}
 	marker := filepath.Join(rel, memberOwnerFile)
 	raw, err := privateFile(s.Disk, marker, 4096, os.Geteuid(), os.Getegid())
-	want := memberOwner(room, member)
+	want := encodeMemberOwner(room, member, true)
 	if errors.Is(err, os.ErrNotExist) {
 		if err := s.put(marker, want, os.Geteuid(), os.Getegid()); err != nil {
 			return err
 		}
 	} else if err != nil {
 		return err
-	} else if !bytes.Equal(raw, want) {
+	} else if !memberOwnerMatches(raw, room, member) {
 		return errors.New("restore destination has another chat member owner")
 	}
-	return s.prepareMemberToken(rel)
+	if err := s.prepareMemberToken(rel); err != nil {
+		return err
+	}
+	selection, err := MemberClientStore(member.ID)
+	if err != nil {
+		return err
+	}
+	if err := s.writeClientStore(rel, selection); err != nil {
+		return err
+	}
+	if err := s.boxData().Ensure(member.Name, []string{ClientDataFolder}); err != nil {
+		return err
+	}
+	box := Box{Name: member.Name, ID: member.BoxID}
+	if _, err := s.ReadParticipantFolders(box); err == nil || !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	_, err = s.recordParticipantFolders(box)
+	return err
 }
 
 // RemoveLegacyRoleProjections cleans up authoring data from older controllers.

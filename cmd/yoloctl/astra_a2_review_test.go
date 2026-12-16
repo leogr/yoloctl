@@ -89,7 +89,7 @@ func TestAstraA2ChatResolvedTargets(t *testing.T) {
 					t.Fatal(err)
 				}
 				method = "chat.revoke"
-				input = chatRuntimeRequest{MemberID: member.ID, Recreate: true}
+				input = chatRuntimeRequest{MemberID: member.ID}
 				want = "victim"
 			}
 			oldStore, oldResolver := nativeChatStoreFn, newBoxStateResolver

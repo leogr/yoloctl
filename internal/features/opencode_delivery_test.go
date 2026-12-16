@@ -1,7 +1,9 @@
 package features
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"testing"
 )
@@ -20,7 +22,11 @@ func TestOpenCodeDeliveryAdapter(t *testing.T) {
 		}
 		t.Skip("the OpenCode delivery adapter fixture requires util-linux's flock command, which this host lacks")
 	}
-	cmd := exec.CommandContext(t.Context(), node, "testdata/opencode-delivery.mjs")
+	server := filepath.Join(t.TempDir(), "server.mjs")
+	if err := os.WriteFile(server, selectedOpenCodeDelivery(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), node, "testdata/opencode-delivery.mjs", server)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("OpenCode delivery adapter: %v\n%s", err, output)
 	} else {

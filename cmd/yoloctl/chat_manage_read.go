@@ -105,8 +105,10 @@ func manageSnapshotOf(list manageChannelList, status managedchat.Status, boxes [
 		s.Channels = append(s.Channels, chatui.ManagedChannel{ID: c.ID, Name: c.Name, Archived: true, Members: slices.Clone(c.Members)})
 	}
 	recreate := map[string]bool{}
+	reasons := map[string]string{}
 	for _, m := range status.Members {
 		recreate[m.ID] = m.RecreatePending
+		reasons[m.ID] = m.Reason
 	}
 	ids, privileged := map[string]string{}, map[string]bool{}
 	for _, t := range targets {
@@ -123,6 +125,7 @@ func manageSnapshotOf(list manageChannelList, status managedchat.Status, boxes [
 			if id.Role != "human" && !id.Revoked && id.Name == b.Name {
 				mb.Member, mb.MemberBox, mb.Account = id.ID, id.BoxID, id.Account
 				mb.SpaceOperator, mb.RecreatePending = operator[id.ID], recreate[id.ID]
+				mb.ChatReason = reasons[id.ID]
 			}
 		}
 		s.Boxes = append(s.Boxes, mb)

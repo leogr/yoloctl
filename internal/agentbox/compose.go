@@ -12,6 +12,7 @@ import (
 	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/features"
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/strictyaml"
 )
 
@@ -42,6 +43,7 @@ const workdirPath = "/workdir"
 // Exported so inspect, diff, reconciliation, and tests all use the exact policy
 // bytes covered by the policy-golden contract.
 func ComposePolicy(c *Config) ([]byte, error) {
+	c.chatLayout = ""
 	return composePolicy(c, true)
 }
 
@@ -572,5 +574,6 @@ type binarySpec struct {
 // ComposePolicyForContainer uses the verified program mount for a retained
 // container. A missing container will be created with the current set.
 func ComposePolicyForContainer(c *Config, actual ActualState) ([]byte, error) {
+	c.chatLayout = actual.Labels[managedchat.LayoutLabel]
 	return composePolicy(c, !actual.Exists || actual.BrowserMountVerified)
 }

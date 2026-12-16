@@ -19,7 +19,7 @@ import (
 	"github.com/leogr/yoloctl/internal/sandbox"
 )
 
-// Exercise the lifecycle paths used by chat.ensure and membership --recreate.
+// Exercise the lifecycle paths used by chat.ensure and ordinary replacement.
 // Only the VM subprocess is substituted. Like a controller worker, stdout is
 // the structured response, while nerdctl emits IDs/names and build progress.
 func TestChatRuntimeLifecycleKeepsStructuredOutput(t *testing.T) {
@@ -52,7 +52,11 @@ func TestChatRuntimeLifecycleKeepsStructuredOutput(t *testing.T) {
 				prepareNativeExistingStart = actualPrepareNativeExistingStart
 				err = startExistingAgentboxContainer(t.Context(), c, cfg)
 			case "recreate-member":
-				_, err = recreateChatMember(t.Context(), cfg.Space, managedchat.Member{ID: managedchat.NewID(), Name: cfg.Name, BoxID: cfg.ID}, notice, nil)
+				var policy []byte
+				policy, err = agentbox.ComposePolicy(cfg)
+				if err == nil {
+					err = newManagedLiveApplier(c, notice).Recreate(t.Context(), cfg, policy)
+				}
 			case "storage-cleanup":
 				var removed int
 				removed, err = nativeStorageCollector(cfg.Space, notice).images(t.Context(), nil)
@@ -278,10 +282,6 @@ func chatOutputFixture(t *testing.T, action string) (*agentbox.Config, string) {
 	calls := setupExistingStartFixture(t, "before start")
 	cfg, err := agentbox.Load("default", "coder")
 	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.ID = agentbox.NewIdentity()
-	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}
 	budget, _ := resources.Workloads(4 * resources.GiB)

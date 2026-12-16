@@ -64,11 +64,20 @@ func TestInstalledProgramAndSkillEvidenceSurvivesSettingsDrift(t *testing.T) {
 	}{
 		{ActualState{Exists: true, CPUs: "1", BrowserMountKnown: true, BrowserMountVerified: true}, browserMountRecreateReason},
 		{ActualState{Exists: true, CPUs: "1", LegacyDirectSkills: true}, skillMountRecreateReason},
+		{ActualState{Exists: true, CPUs: "1", OlderChatAllocation: true}, oldAllocationReason},
 	} {
 		plan := Diff(cfg, test.actual, "", nil)
 		if !strings.HasPrefix(plan.RecreateReason, "cpus:") || plan.AllocationRecreateReason != test.reason {
 			t.Fatalf("installed layout evidence disappeared behind settings drift: %+v", plan)
 		}
+	}
+}
+
+func TestOldChatAllocationIsDriftWithoutAnyOtherChange(t *testing.T) {
+	cfg := &Config{Name: "test", Space: "work"}
+	plan := Diff(cfg, ActualState{Exists: true, ReadOnlyWD: true, OlderChatAllocation: true}, "", nil)
+	if !plan.NeedsRecreate || plan.RecreateReason != oldAllocationReason || plan.AllocationRecreateReason != oldAllocationReason {
+		t.Fatalf("older chat allocation did not require replacement: %+v", plan)
 	}
 }
 

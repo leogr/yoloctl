@@ -21,7 +21,10 @@ func PreviewCodexReplacement(c *Config, image agentboximage.RuntimeImage) error 
 	if embeddedTeamTextErr != nil {
 		return embeddedTeamTextErr
 	}
-	chat := teamTextForChat(c, c.chat != nil && !c.chat.Server && c.chat.MemberID != "")
+	chat, err := DeclaresChat(c)
+	if err != nil {
+		return err
+	}
 	team, err := renderTeamText(embeddedTeamText, c.Role, chat)
 	if err != nil {
 		return err

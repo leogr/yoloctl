@@ -83,7 +83,7 @@ in-app switch (`/clear`, `/resume`, fork), the next start resumes the last
 observed conversation, never a guessed current selection; a resume that exits
 nonzero without a report does not itself select a fresh conversation. There
 is no fallback after dispatch, and a present file is not proof of resumability.
-A verified container replacement by recreate, edit, set, reconcile or chat `--recreate` keeps a
+A verified container replacement by recreate, edit, set or reconcile keeps a
 launched conversation resumable; a policy-only restart does not. Resume is reported
 unverified until the agent says otherwise. Claude uses the last model and effort
 reported by that conversation when available, and fills missing values from the

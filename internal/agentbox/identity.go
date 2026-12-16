@@ -25,6 +25,7 @@ func NewIdentity() string {
 // Save release old controller state when ownership changes.
 func (c *Config) preserveIdentity(path string) (previousAgent string, err error) {
 	raw, err := manifestio.Read(path)
+	creating := errors.Is(err, os.ErrNotExist)
 	if err == nil {
 		old, err := ParseManifest(raw)
 		if err != nil {
@@ -37,10 +38,10 @@ func (c *Config) preserveIdentity(path string) (previousAgent string, err error)
 			}
 			c.ID = old.ID
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
+	} else if !creating {
 		return "", err
 	}
-	if c.ID == "" && len(c.Triggers) > 0 {
+	if c.ID == "" && (creating || len(c.Triggers) > 0) {
 		c.ID = NewIdentity()
 	}
 	if c.ID == "" {

@@ -142,7 +142,7 @@ func TestChatChannelsWithholdCompletionAfterUnconfirmedPublication(t *testing.T)
 	}
 }
 
-func TestChatMemberRecreateStartsRunRecordingBeforeEffects(t *testing.T) {
+func TestChatMembershipRejectsObsoleteRecreatePayload(t *testing.T) {
 	f := newReplacementFixture(t)
 	store, inventory := roomRuntimeFixture(t)
 	inventory.Declarations[f.cfg.Name] = f.cfg.ID
@@ -167,10 +167,10 @@ func TestChatMemberRecreateStartsRunRecordingBeforeEffects(t *testing.T) {
 	stop := errors.New("stop before effects")
 	for _, tc := range []struct {
 		method string
-		input  chatRuntimeRequest
+		input  map[string]any
 	}{
-		{"chat.enroll", chatRuntimeRequest{Box: f.cfg.Name, Recreate: true}},
-		{"chat.revoke", chatRuntimeRequest{MemberID: f.cfg.Name, Recreate: true}},
+		{"chat.enroll", map[string]any{"box": f.cfg.Name, "recreate": true}},
+		{"chat.revoke", map[string]any{"member_id": f.cfg.Name, "recreate": false}},
 	} {
 		t.Run(tc.method, func(t *testing.T) {
 			payload, err := json.Marshal(tc.input)
@@ -178,13 +178,11 @@ func TestChatMemberRecreateStartsRunRecordingBeforeEffects(t *testing.T) {
 				t.Fatal(err)
 			}
 			ctx := controller.WithEffectGate(t.Context(), func(ctx context.Context, _ controller.EffectIntent) error {
-				if container.ExpectedRunsFrom(ctx) == nil {
-					t.Error("chat member recreation entered effects without a run record")
-				}
+				t.Error("obsolete payload entered effects")
 				return stop
 			})
-			if handled, err := runControllerChatRuntime(ctx, controller.Request{Space: f.cfg.Space, Method: tc.method, Payload: payload}, io.Discard, io.Discard); !handled || !errors.Is(err, stop) {
-				t.Fatalf("got handled=%v error=%v, want the effect checkpoint", handled, err)
+			if handled, err := runControllerChatRuntime(ctx, controller.Request{Space: f.cfg.Space, Method: tc.method, Payload: payload}, io.Discard, io.Discard); !handled || err == nil || errors.Is(err, stop) {
+				t.Fatalf("got handled=%v error=%v, want typed payload refusal", handled, err)
 			}
 		})
 	}

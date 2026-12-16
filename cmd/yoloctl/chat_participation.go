@@ -24,9 +24,9 @@ import (
 )
 
 type chatParticipationRequest struct {
-	Box           string                       `json:"box"`
-	Client        string                       `json:"client"`
-	SessionTarget *chatEnrollmentSessionTarget `json:"session_target,omitempty"`
+	Box      string             `json:"box"`
+	Client   string             `json:"client"`
+	Expected *chatConnectTarget `json:"expected,omitempty"`
 }
 
 // This acknowledges one named client action, not the box's entire presence or
@@ -38,6 +38,7 @@ type chatParticipationResult struct {
 	Box      string `json:"box"`
 	Client   string `json:"client"`
 	Action   string `json:"action"`
+	stateDir string
 }
 
 func addChatParticipationCommands(parent *cobra.Command) {
@@ -104,8 +105,9 @@ func runControllerChatParticipation(ctx context.Context, req controller.Request,
 	if err := validateChatParticipationRequest(input); err != nil {
 		return true, err
 	}
-	if input.SessionTarget != nil && req.Method != "chat.connect" {
-		return true, errors.New("an enrollment binding requires chat connect")
+	if input.Expected != nil && (req.Method != "chat.connect" || input.Expected.Box != input.Box ||
+		input.Expected.Space != req.Space || input.Expected.State != boxstate.RuntimeRunning || !validChatConnectRun(input.Expected.Run)) {
+		return true, errors.New("invalid enrolled connection target")
 	}
 	store, err := controller.NativeChatStore()
 	if err != nil {
@@ -117,8 +119,6 @@ func runControllerChatParticipation(ctx context.Context, req controller.Request,
 	}
 	defer release()
 	defer completeBeforeUnlock(ctx, &outcome, nil)
-	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
-	defer cancel()
 	if err := checkOperatorChatRuntime(ctx, req.Method, chatRuntimeRequest{}, store); err != nil {
 		return true, err
 	}
@@ -136,21 +136,20 @@ func runControllerChatParticipation(ctx context.Context, req controller.Request,
 	return true, json.NewEncoder(out).Encode(result)
 }
 
+var requireChatParticipationServerFn = requireChatParticipationServer
+
 // applyChatParticipation runs one named-client action under the caller's
 // native space lock: the explicit chat connect/disconnect RPC, or the one
 // connect a box start gives an enrolled participant. begin runs before the
 // first effect.
 func applyChatParticipation(ctx context.Context, space string, store managedchat.Store, r *managedchat.Room, input chatParticipationRequest, action string, notice io.Writer, begin func(managedchat.Member) error) (chatParticipationResult, error) {
 	var result chatParticipationResult
-	if input.SessionTarget != nil {
-		lock, err := lockSessionBoxFn(space, input.Box)
-		if err != nil {
-			return result, err
-		}
-		defer lock.Release()
-		if !input.SessionTarget.matchesMembership(r, input.Box) {
+	ctx = container.WithExpectedRuns(ctx)
+	if target := input.Expected; target != nil {
+		if target.Space != space || target.DiskID != store.DiskID || !target.matchesMembership(r, input.Box) {
 			return result, enrollmentTargetChanged(input.Box)
 		}
+		container.ExpectedRunsFrom(ctx).Expect(input.Box, target.Run)
 	}
 	if err := agentbox.CheckChatMigration(store, r); err != nil {
 		return result, err
@@ -159,25 +158,22 @@ func applyChatParticipation(ctx context.Context, space string, store managedchat
 	if err != nil {
 		return result, err
 	}
-	cfg, member, err := resolveChatParticipant(r, boxes, input.Box, input.SessionTarget)
+	cfg, member, err := resolveChatParticipant(r, boxes, input.Box)
 	if err != nil {
+		if input.Expected != nil && !chatEnrollmentStateMatches(*input.Expected, boxes) {
+			return result, enrollmentTargetChanged(input.Box)
+		}
 		return result, err
 	}
-	ctx = container.WithExpectedRuns(ctx)
-	client := container.New(space)
-	var details *container.Details
-	if target := input.SessionTarget; target != nil {
-		if !target.matchesWorker(space, r, cfg) {
-			return result, enrollmentTargetChanged(input.Box)
+	if target := input.Expected; target != nil && cfg.ID != target.BoxID {
+		return result, enrollmentTargetChanged(input.Box)
+	}
+	details, err := container.New(space).Inspect(ctx, cfg.Name)
+	if target := input.Expected; target != nil {
+		if err := checkEnrolledConnectRun(*target, details, err); err != nil {
+			return result, err
 		}
-		ctx = withEnrollmentRun(ctx, *target)
-		details, err = inspectSessionRun(ctx, client, cfg.Name, "connecting the enrolled client")
-		var stopped *container.StoppedDuringOperation
-		if errors.As(err, &stopped) {
-			return result, enrollmentTargetChanged(input.Box)
-		}
-	} else {
-		details, err = client.Inspect(ctx, cfg.Name)
+		ctx = context.WithValue(ctx, enrolledConnectRunKey{}, *target)
 	}
 	if err != nil {
 		return result, err
@@ -189,10 +185,13 @@ func applyChatParticipation(ctx context.Context, space string, store managedchat
 	// run the operation started itself stays the expected one.
 	container.ExpectedRunsFrom(ctx).ExpectIfUnset(cfg.Name, container.RunOf(details))
 	if err := agentbox.VerifyChatRuntime(cfg, details); err != nil {
+		if input.Expected != nil {
+			return result, err
+		}
 		return result, fmt.Errorf("participant binds are not ready; inspect chat status and explicitly recreate the box if needed: %w", err)
 	}
 	if action == "connect" {
-		if err := chatParticipationServerReady(ctx, store, r, boxes); err != nil {
+		if err := requireChatParticipationServerFn(ctx, store, r, boxes); err != nil {
 			return result, err
 		}
 	}
@@ -200,8 +199,17 @@ func applyChatParticipation(ctx context.Context, space string, store managedchat
 	if err := begin(member); err != nil {
 		return result, err
 	}
-	return result, executeChatParticipation(ctx, cfg, result, chatParticipationExec, notice)
+	configPath, stateDir := agentbox.ChatClientPaths(cfg)
+	result.stateDir = stateDir
+	err = executeChatParticipation(ctx, cfg, result, configPath, stateDir, runManagedChatExec, notice)
+	var changed chatEnrollmentTargetChanged
+	if errors.As(err, &changed) {
+		return result, enrollmentTargetChanged(changed.box)
+	}
+	return result, err
 }
+
+type enrolledConnectRunKey struct{}
 
 // errNotChatParticipant marks a started box that is not an active enrolled
 // participant of the space's room: it has nothing to connect.
@@ -280,13 +288,13 @@ func connectChatParticipantOnStart(ctx context.Context, cfg *agentbox.Config, no
 	// The start's own effect checkpoint already covers this box. Its
 	// diagnostics stay with the uncertain outcome below, shown once.
 	var diagnostics bytes.Buffer
-	_, err = applyChatParticipation(ctx, cfg.Space, store, r, input, "connect", &diagnostics, func(managedchat.Member) error { return nil })
+	result, err := applyChatParticipation(ctx, cfg.Space, store, r, input, "connect", &diagnostics, func(managedchat.Member) error { return nil })
 	var unacknowledged chatClientUnacknowledged
 	if errors.As(err, &unacknowledged) {
 		if projectionErr := agentbox.ValidateChatDeclaration(cfg); projectionErr != nil {
 			return chatConnectUncertain{errors.Join(err, projectionErr)}
 		}
-		state := chatClientStatus(ctx, cfg, defaultChatClient, runManagedChatExec)
+		state := chatClientStatus(ctx, cfg, defaultChatClient, result.stateDir, runManagedChatExec)
 		if state == chatClientIsConnected {
 			return nil
 		}
@@ -306,7 +314,7 @@ type chatConnectUncertain struct{ error }
 
 func (e chatConnectUncertain) Unwrap() error { return e.error }
 
-func resolveChatParticipant(r *managedchat.Room, boxes []boxstate.Box, name string, target *chatEnrollmentSessionTarget) (*agentbox.Config, managedchat.Member, error) {
+func resolveChatParticipant(r *managedchat.Room, boxes []boxstate.Box, name string) (*agentbox.Config, managedchat.Member, error) {
 	var member managedchat.Member
 	if r == nil || !r.Prepared || !r.RuntimeEnabled {
 		return nil, member, errors.New("run chat ensure before changing participant connections")
@@ -330,15 +338,6 @@ func resolveChatParticipant(r *managedchat.Room, boxes []boxstate.Box, name stri
 		if box.Name != name {
 			continue
 		}
-		if target != nil {
-			if box.Declaration != boxstate.DeclarationDeclared || box.Config == nil || box.Config.ID != target.BoxID ||
-				member.ID != target.MemberID || member.BoxID != target.BoxID {
-				return nil, member, enrollmentTargetChanged(name)
-			}
-			// The allocation supplies the container for this connect. The list
-			// supplies the declaration and can still describe the retiring run.
-			return box.Config, member, nil
-		}
 		if box.Config == nil || box.Config.ID != member.BoxID {
 			return nil, member, errors.New("participant declaration identity changed; revoke the old member before enrolling a reused name")
 		}
@@ -347,14 +346,8 @@ func resolveChatParticipant(r *managedchat.Room, boxes []boxstate.Box, name stri
 		}
 		return box.Config, member, nil
 	}
-	if target != nil {
-		return nil, member, enrollmentTargetChanged(name)
-	}
 	return nil, member, errors.New("participant declaration is missing")
 }
-
-var chatParticipationServerReady = requireChatParticipationServer
-var chatParticipationExec chatParticipantExec = runManagedChatExec
 
 func requireChatParticipationServer(ctx context.Context, store managedchat.Store, r *managedchat.Room, boxes []boxstate.Box) error {
 	proof, err := store.Expected(r)
@@ -406,12 +399,15 @@ func serverControlRemedy(space string, details *container.Details, err error) er
 
 type chatParticipantExec func(context.Context, *agentbox.Config, []string, *os.File, io.Writer, io.Writer) error
 
-func executeChatParticipation(ctx context.Context, cfg *agentbox.Config, result chatParticipationResult, exec chatParticipantExec, notice io.Writer) error {
+func executeChatParticipation(ctx context.Context, cfg *agentbox.Config, result chatParticipationResult, configPath, stateDir string, exec chatParticipantExec, notice io.Writer) error {
 	if err := validateChatParticipationRequest(chatParticipationRequest{Box: result.Box, Client: result.Client}); err != nil {
 		return err
 	}
 	if result.Action != "connect" && result.Action != "disconnect" {
 		return errors.New("unsupported chat participant action")
+	}
+	if configPath == "" || stateDir == "" {
+		return errors.New("managed chat client paths are unavailable")
 	}
 	var probe bytes.Buffer
 	probeNotice := &boundedChatWriter{Out: notice, Remaining: managedchat.ControlLimit}
@@ -427,10 +423,9 @@ func executeChatParticipation(ctx context.Context, cfg *agentbox.Config, result 
 	}
 	// The box-local store the image launcher also names, so the box's own
 	// airc commands reach this worker under any agent environment.
-	config, state := agentbox.ChatClientPaths(cfg)
-	argv := []string{"/usr/local/bin/airc", result.Action, "--state-dir", state}
+	argv := []string{"/usr/local/bin/airc", result.Action, "--state-dir", stateDir}
 	if result.Action == "connect" {
-		argv = append(argv, "--config", config)
+		argv = append(argv, "--config", configPath)
 	}
 	// AIRC accepts leading hyphens in client names. The terminator makes the
 	// name data, never a flag or a path selected by the caller.
@@ -460,10 +455,12 @@ const (
 // chatClientStatus reads the box's named client once. AIRC refuses connect
 // on a connected client; at a start that refusal is the wanted state. Only
 // AIRC's own answer counts: no answer leaves the state unknown.
-func chatClientStatus(ctx context.Context, cfg *agentbox.Config, client string, exec chatParticipantExec) chatClientState {
+func chatClientStatus(ctx context.Context, cfg *agentbox.Config, client, stateDir string, exec chatParticipantExec) chatClientState {
 	var out bytes.Buffer
-	_, state := agentbox.ChatClientPaths(cfg)
-	argv := []string{"/usr/local/bin/airc", "status", "--state-dir", state, "--", client}
+	if stateDir == "" {
+		return chatClientUnknown
+	}
+	argv := []string{"/usr/local/bin/airc", "status", "--state-dir", stateDir, "--", client}
 	err := exec(ctx, cfg, argv, nil, &boundedChatWriter{Out: &out, Remaining: managedchat.ControlLimit}, io.Discard)
 	switch {
 	case err == nil && strings.HasPrefix(out.String(), "connected;"):

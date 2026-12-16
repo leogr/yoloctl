@@ -17,6 +17,7 @@ type UpgradeRetirement struct {
 	DiskID, RoomID, MemberID, BoxID string
 	Run                             container.Run
 	Running                         bool
+	ChatFolders                     ParticipantFolderMoves
 }
 
 type UpgradeRetirements struct {

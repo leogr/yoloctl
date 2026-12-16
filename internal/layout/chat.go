@@ -19,7 +19,17 @@ func ValidateIdentity(id string) error {
 
 // Chat paths are relative to a verified native disk, never a host config root.
 const ChatManifest = "config/chat.json"
+const ChatEndpointReservation = "config/chat-endpoint"
 const ChatState = "chat-state"
+
+// ChatBoxLayoutRelative is controller-owned metadata. It describes the local
+// disk's inodes and must stay outside the independently imported room and data.
+func ChatBoxLayoutRelative(name string) (string, error) {
+	if err := ValidateName("agentbox", name); err != nil {
+		return "", err
+	}
+	return filepath.Join("chat-box-layout", name), nil
+}
 
 func ChatRoomRelative(id string) (string, error) {
 	if err := ValidateIdentity(id); err != nil {

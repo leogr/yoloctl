@@ -9,7 +9,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"slices"
 	"syscall"
 	"time"
 
@@ -37,7 +36,7 @@ type chatRuntimeRequest struct {
 	Box              string `json:"box,omitempty"`
 	MemberID         string `json:"member_id,omitempty"`
 	Generation       uint64 `json:"generation,omitempty"`
-	Recreate         bool   `json:"recreate,omitempty"`
+	Connect          bool   `json:"connect,omitempty"`
 	Nickname         string `json:"nickname,omitempty"`
 	ArtifactMaxBytes int    `json:"artifact_max_bytes,omitempty"`
 
@@ -71,14 +70,9 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 	}
 	var input chatRuntimeRequest
 	var launch, explicitOpen, restart bool
-	var explicitConnect bool
 	if len(req.Payload) > 0 {
 		var err error
 		switch req.Method {
-		case "chat.enroll":
-			var enrollment chatEnrollmentRequest
-			err = decodeBoundedJSON(bytes.NewReader(req.Payload), &enrollment, 4096)
-			input, explicitConnect = enrollment.chatRuntimeRequest, enrollment.ExplicitConnect
 		case "chat.ensure":
 			var ensure chatEnsurePayload
 			err = decodeBoundedJSON(bytes.NewReader(req.Payload), &ensure, 4096)
@@ -126,11 +120,11 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 	if req.Method != "chat.nickname" && input.Nickname != "" {
 		return true, errors.New("nickname changes require chat nickname")
 	}
-	if req.Method == "chat.nickname" && (input.ServerBox != "" || input.Human != "" || input.DefaultHuman != "" || input.Box != "" || input.MemberID != "" || input.Recreate || input.Nickname == "") {
+	if req.Method == "chat.nickname" && (input.ServerBox != "" || input.Human != "" || input.DefaultHuman != "" || input.Box != "" || input.MemberID != "" || input.Connect || input.Nickname == "") {
 		return true, errors.New("chat nickname accepts only nickname and desired generation")
 	}
-	if input.Recreate && (req.Method == "chat.enroll" || req.Method == "chat.revoke") {
-		ctx = container.WithExpectedRuns(ctx)
+	if input.Connect && req.Method != "chat.enroll" {
+		return true, errors.New("connection expectation requires chat enroll")
 	}
 	store, err := nativeChatStoreFn()
 	if err != nil {
@@ -154,13 +148,7 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 	if err != nil {
 		return true, err
 	}
-	// Session preflight and ensure use the same operator guard as box start.
-	held := true
-	defer func() {
-		held = false
-		release()
-	}()
-	ctx = context.WithValue(ctx, spaceHeldKey{}, func() bool { return held })
+	defer release()
 	if room, err := store.Load(); err == nil {
 		if err := agentbox.CheckChatMigration(store, room); err != nil {
 			return true, err
@@ -202,16 +190,8 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 	if err != nil {
 		return true, err
 	}
-	var allocatedAgent *agentbox.Config
-	var allocation *chatEnrollmentSessionTarget
-	var allocationErr error
-	// revokedAgent is a revoked member's agent box that --recreate created or
-	// replaced: it gets the ordinary detached session after publication, with
-	// no enrollment target or connection.
-	var revokedAgent *agentbox.Config
-	var revokedMember string
 	if req.Method == "chat.ensure" {
-		if input.Box != "" || input.MemberID != "" || input.Recreate || input.Generation != 0 {
+		if input.Box != "" || input.MemberID != "" || input.Generation != 0 {
 			return true, errors.New("invalid chat ensure fields")
 		}
 		input.backend, err = selectChatRoomBackend(ctx, req.Space, store, explicitOpen)
@@ -228,47 +208,10 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 			return true, err
 		}
 	}
-	if input.Recreate && (req.Method == "chat.enroll" || req.Method == "chat.revoke") && ctx.Value(warmKey{}) != nil {
-		r, err := store.Load()
-		if err != nil {
-			return true, err
-		}
-		if !r.RuntimeEnabled || !r.Prepared {
-			return true, errors.New("run chat ensure before changing applied membership")
-		}
-		generation := input.Generation
-		if generation == 0 {
-			generation = r.Generation
-		}
-		if input.ServerBox != "" || input.Human != "" || input.DefaultHuman != "" {
-			return true, errors.New("membership operation cannot replace room ownership")
-		}
-		var cfg *agentbox.Config
-		if req.Method == "chat.enroll" {
-			if input.Box == "" || input.MemberID != "" {
-				return true, errors.New("chat enroll needs one box")
-			}
-			cfg, err = resolveChatEnrollment(req.Space, input.Box, r, generation, inventory)
-		} else {
-			if input.MemberID == "" || input.Box != "" {
-				return true, errors.New("chat revoke requires one box name or member ID")
-			}
-			var member managedchat.Member
-			member, err = r.RevokeTarget(input.MemberID)
-			if err == nil {
-				cfg, err = agentbox.Load(req.Space, member.Name)
-			}
-		}
-		if err != nil {
-			return true, err
-		}
-		if err := warmBoxBeforeEffects(defaultCreationContext(ctx, cfg), container.New(req.Space), cfg, true); err != nil {
-			return true, err
-		}
-	}
 	if err := controller.BeginScopedEffects(ctx, addDesiredImageIntent(ctx, intent)); err != nil {
 		return true, err
 	}
+	var enrollment chatConnectTarget
 	if req.Method == "chat.ensure" {
 		if input.ArtifactMaxBytes != 0 {
 			if err := selectExistingChatArtifactLimit(ctx, req.Space, store, input.ArtifactMaxBytes, inventory); err != nil {
@@ -294,7 +237,7 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 			return true, err
 		}
 		if err := store.ClearRevokedProjections(r); err != nil {
-			return true, fmt.Errorf("chat applied; revoked projection cleanup pending: %w", err)
+			return true, chatPublicationPending(req.Space, err)
 		}
 	} else {
 		if input.ServerBox != "" || input.Human != "" || input.DefaultHuman != "" {
@@ -311,7 +254,6 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		if generation == 0 {
 			generation = r.Generation
 		}
-		var changed managedchat.Member
 		switch req.Method {
 		case "chat.nickname":
 			r, err = store.SetHumanNickname(input.Nickname, generation, inventory)
@@ -322,48 +264,27 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 			if input.Box == "" || input.MemberID != "" {
 				return true, errors.New("chat enroll needs one box")
 			}
-			cfg, err := prepareChatEnrollmentWith(req.Space, input.Box, r, generation, inventory, func(cfg *agentbox.Config) error {
-				if !input.Recreate || !cfg.HasAgent() || hasActiveEnrollment(r, cfg) {
-					return nil
-				}
-				var err error
-				ctx, err = prepareSessionLaunch(ctx, req.Space, cfg.Name, true)
-				return err
-			})
+			unlock, err := agentbox.LockConfig(req.Space, input.Box)
 			if err != nil {
 				return true, err
 			}
-			inventory.Declarations[cfg.Name] = cfg.ID
-			if input.Recreate && !hasActiveEnrollment(r, cfg) {
-				if err := store.Verify(r); err != nil {
-					return true, err
-				}
-				if err := stopChatEnrollmentRun(ctx, req.Space, cfg, boxes, notice); err != nil {
-					return true, err
-				}
-			}
-			r, err = store.Enroll(managedchat.Box{Name: cfg.Name, ID: cfg.ID}, generation, inventory)
+			defer unlock()
+			enrollment, err = admitChatEnrollment(ctx, store, r, generation, input.Box, boxes, inventory, notice)
 			if err != nil {
 				return true, err
 			}
-			for _, m := range r.Members {
-				if !m.Revoked && m.BoxID == cfg.ID && m.Name == cfg.Name {
-					changed = m
-				}
+			r, err = store.Enroll(managedchat.Box{Name: enrollment.Box, ID: enrollment.BoxID}, generation, inventory)
+			if err != nil {
+				return true, err
 			}
-			if input.Recreate && cfg.HasAgent() {
-				allocatedAgent = cfg
-			}
+			changed, _ := activeChatMember(r, enrollment.Box)
+			enrollment.MemberID = changed.ID
 		default:
 			if input.MemberID == "" || input.Box != "" {
 				return true, errors.New("chat revoke requires one box name or member ID")
 			}
 			// The native space lock is held, so this names the member Revoke
 			// resolves again inside its mutation.
-			changed, err = r.RevokeTarget(input.MemberID)
-			if err != nil {
-				return true, err
-			}
 			if layout.ValidateIdentity(input.MemberID) == nil {
 				r, err = store.RevokeByID(input.MemberID, generation, inventory)
 			} else {
@@ -378,60 +299,17 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		proof, err := store.Render(r)
 		if err != nil {
 			publicationFailed = true
-			if req.Method == "chat.revoke" {
-				return true, fmt.Errorf("desired revoke for member %s saved; runtime application pending: %w", changed.ID, err)
-			}
-			return true, err
+			return true, chatPublicationPending(req.Space, err)
 		}
 		if err := applyManagedMembershipFn(ctx, store, r, proof, boxes); err != nil {
 			publicationFailed = true
-			return true, fmt.Errorf("desired membership saved; runtime application pending: %w", err)
+			return true, chatPublicationPending(req.Space, err)
 		}
 		if err := store.ClearRevokedProjections(r); err != nil {
 			publicationFailed = true
-			return true, fmt.Errorf("chat applied; revoked projection cleanup pending: %w", err)
+			return true, chatPublicationPending(req.Space, err)
 		}
-		if input.Recreate {
-			var prepareAllocation func(*agentbox.Config) error
-			var revoking *agentbox.Config
-			switch {
-			case allocatedAgent != nil:
-				prepareAllocation = func(*agentbox.Config) error {
-					var err error
-					ctx, err = prepareSessionLaunch(ctx, req.Space, allocatedAgent.Name, true)
-					return err
-				}
-			case req.Method == "chat.revoke":
-				// The locked, ID-checked declaration decides; the operation's
-				// run record stays in ctx for the later session start.
-				prepareAllocation = func(cfg *agentbox.Config) error {
-					if !cfg.HasAgent() {
-						return nil
-					}
-					var err error
-					ctx, err = prepareSessionLaunch(ctx, req.Space, cfg.Name, true)
-					revoking = cfg
-					return err
-				}
-			}
-			recreated, err := recreateChatMember(ctx, req.Space, changed, notice, prepareAllocation)
-			if err != nil {
-				return true, err
-			}
-			if revoking != nil && (recreated.ContainerCreated || recreated.ContainerRecreated) {
-				revokedAgent, revokedMember = revoking, changed.ID
-			}
-			if allocatedAgent != nil && (recreated.ContainerCreated || recreated.ContainerRecreated) {
-				if run, ok := container.ExpectedRunsFrom(ctx).Started(changed.Name); ok && validEnrollmentRun(run) {
-					allocation = &chatEnrollmentSessionTarget{
-						Space: req.Space, DiskID: r.DiskID, RoomID: r.ID, MemberID: changed.ID, BoxID: changed.BoxID, Box: changed.Name, Run: run,
-					}
-				}
-				if allocation == nil {
-					allocationErr = fmt.Errorf("box %s is enrolled. %w", changed.Name, &container.RunUnknown{Box: changed.Name, Next: "the enrollment session start"})
-				}
-			}
-		}
+
 	}
 	boxes, err = newBoxStateResolver().ResolveSpace(ctx, req.Space, boxstate.RuntimeInventory)
 	if err != nil {
@@ -449,48 +327,13 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 			cliWarn(logging.Chat, "could not remove older role instructions: %v", err)
 		}
 	}
-	if allocation != nil && explicitConnect {
-		return true, json.NewEncoder(out).Encode(chatEnrollmentResponse{Status: status, SessionTarget: allocation})
+	if input.Connect {
+		return true, json.NewEncoder(out).Encode(chatEnrollmentReply{
+			Status: status, Target: enrollment, StateChanged: !chatEnrollmentStateMatches(enrollment, boxes),
+		})
 	}
-	if err := json.NewEncoder(out).Encode(status); err != nil {
-		return true, err
-	}
-	if allocationErr != nil {
-		return true, allocationErr
-	}
-	if allocation != nil {
-		ctx = withEnrollmentRun(ctx, *allocation)
-		connectStartedChatParticipantFn(ctx, allocatedAgent, notice)
-		if err := startDetachedAgent(ctx, allocatedAgent, notice, true, false, false); err != nil {
-			return true, fmt.Errorf("box %s is enrolled. %w", allocatedAgent.Name, err)
-		}
-	}
-	if revokedAgent != nil {
-		return true, startRevokedAgentSession(ctx, revokedAgent, revokedMember, notice)
-	}
-	return true, nil
+	return true, json.NewEncoder(out).Encode(status)
 }
-
-// startRevokedAgentSession gives a revoked member's created or replaced agent
-// box its ordinary detached session: no enrollment target or chat connection.
-// A failure keeps the confirmed revocation in front of its cause.
-func startRevokedAgentSession(ctx context.Context, cfg *agentbox.Config, memberID string, notice io.Writer) error {
-	if err := startDetachedAgent(ctx, cfg, notice, true, false, false); err != nil {
-		return &revokedSessionError{memberID: memberID, box: cfg.Name, cause: err}
-	}
-	return nil
-}
-
-type revokedSessionError struct {
-	memberID, box string
-	cause         error
-}
-
-func (e *revokedSessionError) Error() string {
-	return "Chat membership " + e.memberID + " for box " + e.box + " is revoked. " + e.cause.Error()
-}
-
-func (e *revokedSessionError) Unwrap() error { return e.cause }
 
 // Resolve the same server/member names that the mutation will use while the
 // native lock is held. Payload omissions and immutable IDs are not scopes.
@@ -520,9 +363,6 @@ func chatRuntimeIntent(ctx context.Context, space, method string, input chatRunt
 			return globalIntent, nil
 		}
 		f.write(boxResource(input.Box)) // enrollment persists the box identity
-		if input.Recreate {
-			boxLifecycleFootprint(ctx, space, input.Box, boxRequest{}, &f)
-		}
 	case "chat.revoke":
 		if current == nil {
 			return globalIntent, nil
@@ -532,9 +372,6 @@ func chatRuntimeIntent(ctx context.Context, space, method string, input chatRunt
 			return controller.EffectIntent{}, err
 		}
 		f.write(boxResource(member.Name))
-		if input.Recreate {
-			boxLifecycleFootprint(ctx, space, member.Name, boxRequest{}, &f)
-		}
 	}
 	return f.intent(""), nil
 }
@@ -761,130 +598,6 @@ func ensureBoxChatApplication(ctx context.Context, store managedchat.Store, r *m
 	return recordAppliedChoiceOperators(store, r, proof, status.Matches(proof))
 }
 
-func prepareChatEnrollment(space, name string, r *managedchat.Room, generation uint64, inventory managedchat.Inventory) (*agentbox.Config, error) {
-	return prepareChatEnrollmentWith(space, name, r, generation, inventory, nil)
-}
-
-func prepareChatEnrollmentWith(space, name string, r *managedchat.Room, generation uint64, inventory managedchat.Inventory, prepare func(*agentbox.Config) error) (*agentbox.Config, error) {
-	unlock, err := agentbox.LockConfig(space, name)
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
-	cfg, err := resolveChatEnrollment(space, name, r, generation, inventory)
-	if err != nil {
-		return nil, err
-	}
-	if prepare != nil {
-		if err := prepare(cfg); err != nil {
-			return nil, err
-		}
-	}
-	if err := cfg.Save(); err != nil {
-		return nil, err
-	}
-	return cfg, nil
-}
-
-func resolveChatEnrollment(space, name string, r *managedchat.Room, generation uint64, inventory managedchat.Inventory) (*agentbox.Config, error) {
-	if generation != r.Generation || name == r.Server.Name || name == r.Human.Name {
-		return nil, errors.New("chat enrollment generation or identity precondition changed")
-	}
-	id, ok := inventory.Declarations[name]
-	if !ok {
-		return nil, errors.New("chat enrollment needs an existing declaration")
-	}
-	for _, m := range r.Members {
-		if !m.Revoked && m.Name == name && m.BoxID != id {
-			return nil, fmt.Errorf("box %s's previous membership (member %s) is still active; if it is stale, run yoloctl chat revoke %s --space %s, then enroll again", name, m.ID, m.ID, space)
-		}
-	}
-	cfg, err := agentbox.Load(space, name)
-	if err != nil {
-		return nil, err
-	}
-	if cfg.ID != id {
-		return nil, errors.New("enrollment declaration changed after inventory")
-	}
-	if cfg.ID == "" {
-		cfg.ID = agentbox.NewIdentity()
-	}
-	if !slices.Contains(cfg.Features, "yolo.chat.skill") {
-		cfg.Features = append(cfg.Features, "yolo.chat.skill")
-	}
-	if err := agentbox.ValidateDataMountDeclaration(cfg); err != nil {
-		return nil, err
-	}
-	return cfg, nil
-}
-
-func hasActiveEnrollment(r *managedchat.Room, cfg *agentbox.Config) bool {
-	member, ok := activeChatMember(r, cfg.Name)
-	return ok && member.BoxID == cfg.ID
-}
-
-func stopChatEnrollmentRun(ctx context.Context, space string, cfg *agentbox.Config, boxes []boxstate.Box, notice io.Writer) error {
-	for _, box := range boxes {
-		if box.Name != cfg.Name || box.Runtime != boxstate.RuntimeRunning {
-			continue
-		}
-		client := newChatRuntimeClient(space, notice)
-		details, err := client.Inspect(ctx, cfg.Name)
-		if err != nil {
-			return err
-		}
-		// Inventory may carry nerdctl's display ID. Keep the inspected full
-		// identity for the stop and its expected run.
-		if details == nil || !details.Running || box.Container == nil || container.ValidateContainerID(details.ID) != nil ||
-			(box.Container.ID != details.ID && box.Container.ID != shortID(details.ID)) {
-			return errors.New("box runtime changed before chat enrollment; check box status before retrying")
-		}
-		if err := guardPrivilegedLaunch(ctx, cfg, launchRecreate, details, nil); err != nil {
-			return err
-		}
-		stop := container.WithRequiredStopRun(ctx, cfg.Name, container.RunOf(details), "enrollment teardown. Check box status before retrying")
-		lock, err := lockSessionBoxFn(space, cfg.Name)
-		if err != nil {
-			return err
-		}
-		defer lock.Release()
-		return stopAgentboxRuntime(stop, client, space, cfg.Name, notice)
-	}
-	return nil
-}
-
-// recreateChatMember runs under the caller's native space lock and takes the
-// member's box lock, so a replacement settles its conversation record.
-//
-// prepareAllocation, when set, runs before teardown with the locked
-// declaration whose ID matched the member.
-func recreateChatMember(ctx context.Context, space string, m managedchat.Member, notice io.Writer, prepareAllocation func(*agentbox.Config) error) (agentbox.ReconcileResult, error) {
-	if m.ID == "" {
-		return agentbox.ReconcileResult{}, errors.New("missing immutable member for recreation")
-	}
-	lock, err := lockSessionBoxFn(space, m.Name)
-	if err != nil {
-		return agentbox.ReconcileResult{}, err
-	}
-	defer lock.Release()
-	cfg, err := agentbox.Load(space, m.Name)
-	if errors.Is(err, os.ErrNotExist) {
-		return agentbox.ReconcileResult{}, nil
-	}
-	if err != nil {
-		return agentbox.ReconcileResult{}, err
-	}
-	if cfg.ID != m.BoxID {
-		return agentbox.ReconcileResult{}, errors.New("member box name was reused; refusing to recreate its replacement")
-	}
-	ctx = container.WithExpectedRuns(ctx)
-	var prepare func() error
-	if prepareAllocation != nil {
-		prepare = func() error { return prepareAllocation(cfg) }
-	}
-	return reconcileManagedWithAllocation(agentbox.WithChatRecreate(ctx), lock, newChatRuntimeClient(space, notice), cfg, notice, prepare)
-}
-
 // managedServerPlanFn is managedServerPlan, a seam for the pre-warm check.
 var managedServerPlanFn = managedServerPlan
 
@@ -1039,27 +752,28 @@ func (w *boundedChatWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
+var managedChatNativeExec = runNativeBoxExec
+
 func runManagedChatExec(ctx context.Context, cfg *agentbox.Config, argv []string, in *os.File, out, notice io.Writer) error {
 	// The socket path is the box's name: a replacement would answer. Compare
 	// with the run the operation started or read right before dialing.
-	c := container.New(cfg.Space)
-	next := "the chat command " + argv[0]
-	if target, ok := ctx.Value(enrollmentSessionKey{}).(chatEnrollmentSessionTarget); ok && target.Box == cfg.Name {
-		_, err := inspectSessionRun(ctx, c, cfg.Name, next)
+	details, err := container.New(cfg.Space).CheckExpectedRun(ctx, cfg.Name, "the chat command "+argv[0])
+	if expected, ok := ctx.Value(enrolledConnectRunKey{}).(chatConnectTarget); ok && expected.Box == cfg.Name {
 		var stopped *container.StoppedDuringOperation
 		if errors.As(err, &stopped) {
-			return enrollmentTargetChanged(cfg.Name)
+			return enrollmentTargetChanged(expected.Box)
 		}
-		if err != nil {
+		if err := checkEnrolledConnectRun(expected, details, err); err != nil {
 			return err
 		}
-	} else if _, err := c.CheckExpectedRun(ctx, cfg.Name, next); err != nil {
+	}
+	if err != nil {
 		return err
 	}
 	if !spaceenv.Native() {
 		return errors.New("managed chat requires the native controller")
 	}
-	return runNativeBoxExec(ctx, cfg.Name, argv, in, out, notice)
+	return managedChatNativeExec(ctx, cfg.Name, argv, in, out, notice)
 }
 
 func runNativeBoxExec(ctx context.Context, box string, argv []string, in *os.File, out, notice io.Writer) error {

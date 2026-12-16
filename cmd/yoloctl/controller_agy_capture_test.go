@@ -20,6 +20,7 @@ import (
 	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/nativerelease"
 	"github.com/leogr/yoloctl/internal/trigger"
+	"gopkg.in/yaml.v3"
 )
 
 func TestAgyUpdateCapturesOnlyItsInstalledRun(t *testing.T) {
@@ -29,8 +30,14 @@ func TestAgyUpdateCapturesOnlyItsInstalledRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.Agent, cfg.Account, cfg.Model, cfg.Effort = "agy", "operator", "neon", "high"
-	if cfg.ID != "" {
-		t.Fatalf("ordinary fixture has a declaration ID: %q", cfg.ID)
+	// This case exercises a declaration saved before first allocations received IDs.
+	cfg.ID = ""
+	legacy, err := yaml.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg.Path(), legacy, 0600); err != nil {
+		t.Fatal(err)
 	}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)

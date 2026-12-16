@@ -13,7 +13,6 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/container"
-	"github.com/leogr/yoloctl/internal/managedchat"
 )
 
 // replacementFixture drives the real edit and chat reconcile seams of a
@@ -123,8 +122,14 @@ func (f *replacementFixture) editWithAppendedComment() error {
 	return runEdit(f.t.Context(), io.Discard, "work", "coder")
 }
 
-func (f *replacementFixture) recreateMember() error {
-	_, err := recreateChatMember(f.t.Context(), "work", managedchat.Member{ID: managedchat.NewID(), Name: "coder", BoxID: f.cfg.ID}, io.Discard, nil)
+func (f *replacementFixture) reconcileReplacement() error {
+	lock, err := lockSessionBoxFn(f.cfg.Space, f.cfg.Name)
+	if err != nil {
+		return err
+	}
+	defer lock.Release()
+	ctx := agentbox.WithChatRecreate(container.WithExpectedRuns(f.t.Context()))
+	_, err = reconcileManaged(ctx, lock, container.New(f.cfg.Space), f.cfg, io.Discard)
 	return err
 }
 
@@ -141,7 +146,7 @@ func (f *replacementFixture) record() *agentsession.Record {
 // either seam. Box edit resumes the same ID itself once the box lock is
 // released; the raw chat recreation leaves the launch to its caller.
 func TestReplacementSeamsResumeKnownConversation(t *testing.T) {
-	for _, seam := range []string{"box edit", "chat enroll --recreate"} {
+	for _, seam := range []string{"box edit", "box reconcile"} {
 		t.Run(seam, func(t *testing.T) {
 			f := newReplacementFixture(t)
 			first, err := f.launchOnce(f.cfg, sessionStartOptions{})
@@ -149,8 +154,8 @@ func TestReplacementSeamsResumeKnownConversation(t *testing.T) {
 				t.Fatal(err)
 			}
 			replace := f.editWithAppendedComment
-			if seam == "chat enroll --recreate" {
-				replace = f.recreateMember
+			if seam == "box reconcile" {
+				replace = f.reconcileReplacement
 			}
 			var next *agentsession.Record
 			f.onSession = func(ctx context.Context, space, _ string) error {
@@ -266,7 +271,7 @@ func TestReplacementFailingAfterCleanupClosesTheLaunch(t *testing.T) {
 // nothing: the launch stays for the next start to settle by its unit,
 // marker or tombstone, through either seam.
 func TestUnprovedCleanupLeavesLaunchUnsettled(t *testing.T) {
-	for _, seam := range []string{"box edit", "chat enroll --recreate"} {
+	for _, seam := range []string{"box edit", "box reconcile"} {
 		t.Run(seam, func(t *testing.T) {
 			f := newReplacementFixture(t)
 			if _, err := f.launchOnce(f.cfg, sessionStartOptions{}); err != nil {
@@ -274,8 +279,8 @@ func TestUnprovedCleanupLeavesLaunchUnsettled(t *testing.T) {
 			}
 			f.cleanupFails = true
 			replace := f.editWithAppendedComment
-			if seam == "chat enroll --recreate" {
-				replace = f.recreateMember
+			if seam == "box reconcile" {
+				replace = f.reconcileReplacement
 			}
 			if err := replace(); err != nil {
 				t.Fatalf("replacement: %v", err)
@@ -294,7 +299,7 @@ func TestReplacementKeepsInterruptedFirstAssignmentUncertain(t *testing.T) {
 	f.startErr = errors.New("lost reply")
 	_, _ = f.launchOnce(f.cfg, sessionStartOptions{})
 	f.startErr = nil
-	if err := f.recreateMember(); err != nil {
+	if err := f.reconcileReplacement(); err != nil {
 		t.Fatal(err)
 	}
 	if rec := f.record(); rec.Launch.State != agentsession.StateUncertain {
@@ -321,7 +326,7 @@ func TestInSyncReconcileDoesNotSettle(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.actual = agentbox.ActualState{Exists: true, Image: image, PolicyContent: policy, ReadOnlyWD: true, BrowserMountVerified: true}
-	if err := f.recreateMember(); err != nil {
+	if err := f.reconcileReplacement(); err != nil {
 		t.Fatal(err)
 	}
 	if f.cleanups != 0 || len(f.inner.calls) != 0 {
@@ -345,7 +350,7 @@ func TestChatRecreateMaterializesMissingMemberAndResumes(t *testing.T) {
 	f.actual = agentbox.ActualState{}
 	f.unit["coder"] = false
 	delete(f.marker, "coder")
-	if err := f.recreateMember(); err != nil {
+	if err := f.reconcileReplacement(); err != nil {
 		t.Fatalf("materialization: %v", err)
 	}
 	if f.cleanups != 0 || !slices.Equal(f.inner.calls, []string{"create"}) {

@@ -67,13 +67,17 @@ type Config struct {
 	// chat is a native-controller projection refreshed during policy/runtime
 	// preparation, never decoded from or written to the declaration.
 	chat *managedchat.Projection
+	// chatLayout records the layout stamped on the container being inspected
+	// or allocated. It is never read from a declaration.
+	chatLayout string
 
 	SchemaVersion int    `yaml:"schema_version"`
 	Name          string `yaml:"name"`
 	Space         string `yaml:"space"`
 	// ID is a controller-preserved declaration identity scoped by the native disk
 	// ID, independent of names, accounts and replaceable container incarnations.
-	// Chat enrollment mints it on demand; ordinary saves and box copy do not.
+	// New declarations and copies get a fresh ID. Legacy declarations receive
+	// one at their first authorized allocation or manifest-only enrollment.
 	ID string `yaml:"id,omitempty"`
 	// Agent records which agent profile this agentbox hosts (e.g.
 	// "claude", "codex"). Pinned at create time from the CLI's

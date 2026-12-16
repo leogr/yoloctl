@@ -37,6 +37,23 @@ func RuntimeFeatures(c *Config) ([]string, error) {
 	if err != nil {
 		return names, err
 	}
+	if spaceenv.Native() && slices.Contains(names, features.ChatFeature) {
+		server, err := usesChatServerImage(c)
+		if err != nil {
+			return nil, err
+		}
+		if !server {
+			names = slices.Clone(names)
+			for i, name := range names {
+				switch name {
+				case features.ChatFeature:
+					names[i] = features.ChatRuntime
+				case "pi":
+					names[i] = features.PiChatRuntime
+				}
+			}
+		}
+	}
 	// A capability may grant operator authority without the named feature.
 	// Select the same image setup for those boxes. The actual capability is
 	// still derived entirely from the declaration and its effective features.

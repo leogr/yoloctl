@@ -21,12 +21,15 @@ func TestWelcomeBoxStatus(t *testing.T) {
 		if isOperator {
 			cfg.Capabilities = []string{operator.Capability}
 		}
-		return controllerBoxView{State: boxstate.Box{Declaration: boxstate.DeclarationDeclared}, Config: cfg}
+		return controllerBoxView{ChatDeclared: &isOperator, State: boxstate.Box{Declaration: boxstate.DeclarationDeclared, Runtime: boxstate.RuntimeMissing}, Config: cfg}
 	}
 	server := box("chat", "server", false)
 	lead := box("lead", "lead-id", true)
 	worker := box("worker", "", false)
 	hasOperator := []controllerBoxView{lead, server}
+	withoutChat := lead
+	missing := false
+	withoutChat.ChatDeclared = &missing
 	ready := func(member managedchat.Member) managedchat.Status {
 		return managedchat.Status{ServerReady: true, Room: &managedchat.Room{
 			Server:  managedchat.Box{Name: "chat", ID: "server"},
@@ -52,6 +55,8 @@ func TestWelcomeBoxStatus(t *testing.T) {
 		{"same name different box", hasOperator, ready(managedchat.Member{Name: "lead", BoxID: "old-lead"}), nil, true, tui.WelcomeStatus{Step: tui.WelcomeEnroll, Operator: "lead"}},
 		{"revoked", hasOperator, ready(managedchat.Member{Name: "lead", BoxID: "lead-id", Revoked: true}), nil, true, tui.WelcomeStatus{Step: tui.WelcomeEnroll, Operator: "lead"}},
 		{"exclude chat server", hasOperator, ready(enrolled), nil, true, tui.WelcomeStatus{Step: tui.WelcomeOnlyOperator, Operator: "lead"}},
+		{"operator with no chat feature", []controllerBoxView{withoutChat, server}, ready(managedchat.Member{}), nil, true,
+			tui.WelcomeStatus{Step: tui.WelcomeEnroll, Operator: "lead", ChatFeatureRemedy: missingChatFeature("", "lead").Error()}},
 		{"all ready", []controllerBoxView{lead, server, worker}, ready(enrolled), nil, true, tui.WelcomeStatus{Step: tui.WelcomeReady}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

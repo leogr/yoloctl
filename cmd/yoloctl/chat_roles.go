@@ -52,6 +52,11 @@ func desiredChatOperators(ctx context.Context, r *managedchat.Room, boxes []boxs
 		if !verifiedChatOperator(box.Config, details) {
 			continue
 		}
+		account, err := agentbox.ChatParticipantAccount(box.Config)
+		expected, _ := managedchat.AuthAccount(m.ID)
+		if err != nil || account != expected {
+			continue
+		}
 		want[m.ID] = true
 	}
 	return want, nil

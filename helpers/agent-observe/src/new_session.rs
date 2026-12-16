@@ -7,6 +7,25 @@ pub(crate) const AIRC: &str = "/usr/local/bin/airc";
 pub(crate) const CODEX: &[u8] = b"/usr/local/bin/airc-codex";
 pub(crate) const STORE: &[u8] = b"/var/lib/yoloctl/box-data/airc";
 pub(crate) const LEGACY_STORE: &[u8] = b"/home/sandbox/.local/state/airc";
+const STORE_SELECTION: &str = "/var/lib/yoloctl/box-data/chat-member/store";
+
+pub(crate) fn selected_airc_store(state: &[u8]) -> bool {
+    if matches!(state, STORE | LEGACY_STORE) {
+        return true;
+    }
+    let Some(component) = state.strip_prefix(STORE).and_then(|path| path.strip_prefix(b"/")) else {
+        return false;
+    };
+    if component.len() != 23
+        || component[0] != b'.'
+        || !component[1..]
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(*b, b'-' | b'_'))
+    {
+        return false;
+    }
+    read(STORE_SELECTION).is_some_and(|raw| raw.strip_suffix(b"\n") == Some(component))
+}
 
 fn read(path: impl AsRef<Path>) -> Option<Vec<u8>> {
     let mut bytes = Vec::new();
@@ -36,7 +55,7 @@ fn managed_client_args(raw: &[u8]) -> Option<impl Iterator<Item = &[u8]>> {
     let mut args = raw.strip_suffix(b"\0")?.split(|b| *b == 0);
     if !matches!(args.next(), Some(prog) if prog == AIRC.as_bytes() || prog == b"airc")
         || args.next() != Some(b"--state-dir")
-        || !matches!(args.next(), Some(STORE | LEGACY_STORE))
+        || !args.next().is_some_and(selected_airc_store)
     {
         return None;
     }

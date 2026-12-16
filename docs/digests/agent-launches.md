@@ -47,7 +47,7 @@ under its locks; no proof is stored. [8](#source-8) [9](#source-9)
 
 [FACT] Every managed reconcile records the end of a launch, under the caller's
 space and box locks: `box edit`/operator apply, `set`, `reconcile`/`--rebuild`,
-port changes and chat `--recreate`. A restart or recreate records it at its
+port changes and membership operations. A restart or recreate records it at its
 proved session cleanup, before the container operation, so a later failure
 still leaves a closed, resumable launch; a created container records it
 afterwards. An unproved cleanup or in-sync reconcile records nothing.

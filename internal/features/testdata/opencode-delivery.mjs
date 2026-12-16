@@ -11,6 +11,9 @@ const store = join(stage, "store");
 const state = join(store, "space");
 const source = fileURLToPath(new URL("../", import.meta.url));
 const rawAPI = JSON.stringify(store);
+const server = process.argv[2] ?? join(source, "opencode-delivery-server.mjs");
+const fake = join(stage, "airc");
+const selector = join(stage, "selected-store");
 const choiceDir = join(stage, "cache", "yoloctl");
 const choice = join(choiceDir, "opencode-airc-listener.json");
 const observations = join(stage, "agent");
@@ -19,18 +22,24 @@ const receipt = join(observations, "gen-" + generation, "opencode-airc.json");
 await mkdir(dirname(receipt), { recursive: true });
 process.env.YOLOCTL_AGENT_GEN = generation;
 for (const name of ["server", "sink"]) {
-  const text = await readFile(join(source, `opencode-delivery-${name}.mjs`), "utf8");
+  const text = await readFile(name === "server" ? server : join(source, "opencode-delivery-sink.mjs"), "utf8");
   await writeFile(join(stage, `${name}.mjs`), text.replace('"@managed-airc-state-dir@"', rawAPI)
+    .replace('"/usr/local/lib/airc/bin/airc"', JSON.stringify(fake))
     .replace('"@box-cache-dir@"', JSON.stringify(choiceDir)).replace('"/run/yoloctl/agent"', JSON.stringify(observations)));
 }
 await mkdir(state, { recursive: true });
 const env = { ...process.env, PATH: stage + ":" + process.env.PATH };
 process.env.PATH = env.PATH;
-const fake = join(stage, "airc");
 await writeFile(fake, `#!/usr/bin/env node
 const fs = require('node:fs');
 const input = process.argv.slice(2);
 const store = ${rawAPI};
+if (input[0] === '--managed-state-dir') {
+  const selector = ${JSON.stringify(selector)};
+  if (!fs.existsSync(selector)) process.exit(24);
+  console.log(fs.readFileSync(selector, 'utf8'));
+  process.exit(0);
+}
 if (input[0] !== '--state-dir' || input[1] !== store) process.exit(21);
 const lease = store + '/consumer';
 if (fs.existsSync(store + '/stopped')) {
@@ -117,6 +126,11 @@ async function eventually(observe, description) {
 try {
   const unsupported = await createPlugin({ client: {} });
   assert.match(await unsupported.tool.airc_listen_here.execute({}, context), /^AIRC listening is not active\. .*lacks the chat delivery API/);
+  if (process.argv[2]) {
+    assert.match(await call("airc_listen_here"), /^AIRC listening is not active\./);
+    await assert.rejects(readFile(join(store, "consumer")), { code: "ENOENT" });
+    await writeFile(selector, store);
+  }
   await writeFile(join(store, "stopped"), "");
   assert.equal(await call("airc_listen_here"),
     'AIRC listening is not active. The AIRC client space is stopped. Run airc connect space --config "$YOLOCTL_CHAT_CONFIG", then call airc_listen_here again.');
@@ -145,7 +159,9 @@ try {
 
   variant = "high";
   const text = "[airc batch]\nFirst message\nSecond message\n";
+  if (process.argv[2]) await writeFile(selector, join(stage, "later-member"));
   const delivered = await send(text);
+  if (process.argv[2]) await writeFile(selector, store);
   assert.equal(delivered.code, 0, delivered.stderr);
   assert.deepEqual(calls, [{ agent: "build", model: { providerID: "fixture", modelID: "m1" },
     variant: "high", parts: [{ type: "text", text }] }]);

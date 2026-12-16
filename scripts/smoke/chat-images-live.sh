@@ -160,8 +160,8 @@ SPACE_ATTEMPTED=1
 smoke_create_space "$SMOKE_SPACE" --workdir "$SMOKE_WORKDIR" --account default
 "$YOLOCTL" chat ensure --space "$SMOKE_SPACE" --box chat --human qa
 "$YOLOCTL" box create "$POSTER" --space "$SMOKE_SPACE" --agent none --account none \
-    --workdir-mode ephemeral --features yolo.chat.skill --no-attach --no-autoupdate
-"$YOLOCTL" chat enroll "$POSTER" --space "$SMOKE_SPACE" --connect --client space --recreate
+    --workdir-mode ephemeral --no-attach --no-autoupdate
+"$YOLOCTL" chat enroll "$POSTER" --space "$SMOKE_SPACE" --connect --client space
 in_poster() { "$YOLOCTL" box exec "$POSTER" --space "$SMOKE_SPACE" -- "$@"; }
 for name in gradient.png wide.png not-an-image.png too-many-pixels.png photo.jpg loop.gif; do
     in_poster sh -c 'airc artifact upload --config "$YOLOCTL_CHAT_CONFIG" --channel "#space" --name "$1" --stdin' \

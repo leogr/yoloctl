@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/layout"
-	"github.com/leogr/yoloctl/internal/safepath"
 )
 
 const (
@@ -39,7 +38,9 @@ type Projection struct {
 	BoxID       string
 	MemberID    string
 	MemberMount string
+	ClientStore string
 	Server      bool
+	Fixed       bool
 	ServerBox   string // Empty when a VM service hosts the room.
 	Binds       []Bind
 }
@@ -149,18 +150,10 @@ func PrepareEndpoints(root string, p *Projection, uid, gid int) error {
 	if p == nil {
 		return nil
 	}
-	if err := layout.ValidateIdentity(p.RoomID); err != nil {
+	if err := PreparePublicEndpoint(root, p.RoomID, uid, gid); err != nil {
 		return err
 	}
-	for _, parent := range []string{"chat", "chat-control"} {
-		if err := safepath.PrivateDirectory(root, parent, os.Geteuid(), os.Getegid()); err != nil {
-			return err
-		}
-		if err := safepath.PrivateDirectory(root, filepath.Join(parent, p.RoomID), uid, gid); err != nil {
-			return err
-		}
-	}
-	return nil
+	return prepareEndpoint(root, "chat-control", p.RoomID, uid, gid)
 }
 
 func IsProjectionTarget(target string) bool {

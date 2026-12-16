@@ -262,12 +262,12 @@ func classifySpaceUpgradeBox(space string, b boxstate.Box, d boxDriftView, statu
 	if b.Declaration != boxstate.DeclarationDeclared || b.Config == nil {
 		return unavailable(boxStateReasonField(b))
 	}
-	if d.Error != "" {
-		return unavailable("drift evidence unavailable: " + d.Error)
-	}
 	if b.Runtime == boxstate.RuntimeMissing && d.Drift == boxstate.DriftNeedsCreate {
 		r.reason = fmt.Sprintf("no existing container; start explicitly with yoloctl box start %s --space %s if wanted", b.Name, space)
 		return r
+	}
+	if d.Error != "" {
+		return unavailable("drift evidence unavailable: " + d.Error)
 	}
 	if b.Runtime != boxstate.RuntimeRunning && b.Runtime != boxstate.RuntimeStopped || d.Upgrade == nil ||
 		d.Upgrade.Running != (b.Runtime == boxstate.RuntimeRunning) || b.Container == nil ||
@@ -616,6 +616,13 @@ func spaceUpgradeSpecificEffects(r spaceUpgradeRow) []string {
 	}
 	if r.action == upgradeRecreate && r.kind == chatServerSession {
 		details = append(details, chatServerRecreateNotice)
+	}
+	if r.action == upgradeRecreate && r.drift.Upgrade != nil {
+		for _, move := range r.drift.Upgrade.ChatFolders {
+			if move.Inode != 0 {
+				details = append(details, fmt.Sprintf("Keep the existing contents of %s in %s.", move.Folder, move.Saved))
+			}
+		}
 	}
 	return details
 }

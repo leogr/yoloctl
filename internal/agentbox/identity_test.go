@@ -4,11 +4,14 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/manifestio"
 )
 
 func TestDeclarationIdentitySurvivesEditsButNotNameReuse(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	c := &Config{Name: "coder", Space: "work", Image: "img:1", ID: NewIdentity()}
+	c := &Config{Name: "coder", Space: "work", Image: "img:1"}
 	if err := c.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +30,7 @@ func TestDeclarationIdentitySurvivesEditsButNotNameReuse(t *testing.T) {
 	if err := c.Delete(); err != nil {
 		t.Fatal(err)
 	}
-	replacement := &Config{Name: "coder", Space: "work", Image: "img:1", ID: NewIdentity()}
+	replacement := &Config{Name: "coder", Space: "work", Image: "img:1"}
 	if err := replacement.Save(); err != nil || replacement.ID == id {
 		t.Fatal("name reuse inherited identity", err)
 	}
@@ -36,6 +39,13 @@ func TestDeclarationIdentitySurvivesEditsButNotNameReuse(t *testing.T) {
 func TestOrdinaryLegacySavesDoNotMintDeclarationIdentity(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	c := &Config{Name: "legacy", Space: "work", Image: "img:1"}
+	path, err := layout.BoxPath(c.Space, c.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manifestio.Write(path, []byte("schema_version: 1\nname: legacy\nspace: work\nimage: img:1\n"), fileMode); err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
 		if err := c.Save(); err != nil {
 			t.Fatal(err)

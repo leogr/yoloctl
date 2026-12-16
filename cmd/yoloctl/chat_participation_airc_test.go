@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentboximage"
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spaceenv"
@@ -99,6 +101,7 @@ members = ["box", "peer"]
 		t.Fatal(err)
 	}
 	f.write("n/client.toml", string(clientConfig))
+	f.write("n/store", "root\n")
 	f.write("peer/client.toml", fmt.Sprintf("unix = %q\naccount = \"peer\"\nnick = \"peer\"\ntoken_file = %q\nchannels = [\"#space\"]\n", socket, token))
 
 	t.Cleanup(f.stopServer)
@@ -106,11 +109,11 @@ members = ["box", "peer"]
 
 	// The launcher is taken from the shipped recipe, byte for byte, with only
 	// the box paths mapped.
-	recipe, err := features.GenerateDockerfile("base", []string{"yolo.chat.skill"})
+	rendered, err := agentboximage.RenderComposed("base", []string{features.ChatRuntime}, agentboximage.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, rest, ok := strings.Cut(recipe, "<<'AIRC_LAUNCHER'\n")
+	_, rest, ok := strings.Cut(string(rendered.Rendered.Recipe.Dockerfile), "<<'AIRC_LAUNCHER'\n")
 	encoded, _, ok2 := strings.Cut(rest, "AIRC_LAUNCHER\n")
 	if !ok || !ok2 {
 		t.Fatal("recipe has no launcher")
@@ -191,7 +194,7 @@ func (f *aircBoxFixture) stockEnv() []string {
 	return []string{
 		"HOME=" + filepath.Join(f.root, "h"),
 		"PATH=" + filepath.Join(f.root, "l") + ":/usr/bin:/bin",
-		"YOLOCTL_CHAT_CONFIG=" + filepath.Join(f.root, "m/client.toml"),
+		"YOLOCTL_CHAT_CONFIG=" + filepath.Join(f.root, "n/client.toml"),
 	}
 }
 
@@ -302,11 +305,12 @@ func TestChatParticipationAndOpenCodeShareOneAIRCStore(t *testing.T) {
 	before := f.tree(shared)
 
 	cfg := &agentbox.Config{Name: "oc"}
+	configPath, stateDir := managedchat.MemberDataMount+"/"+managedchat.ClientConfigFile, managedchat.ClientDataMount
 	connect := chatParticipationResult{Box: cfg.Name, Client: "space", Action: "connect"}
-	if err := executeChatParticipation(t.Context(), cfg, connect, f.exec, io.Discard); err != nil {
+	if err := executeChatParticipation(t.Context(), cfg, connect, configPath, stateDir, f.exec, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	managed := f.paths.Replace(managedchat.LegacyClientState)
+	managed := f.paths.Replace(stateDir)
 	direct, err := f.run(f.stockEnv(), pinned, "--state-dir", managed, "status", "space")
 	if err != nil {
 		t.Fatalf("managed status: %v\n%s", err, direct)
@@ -400,14 +404,14 @@ func TestChatParticipationAndOpenCodeShareOneAIRCStore(t *testing.T) {
 	// same root again.
 	disconnect := connect
 	disconnect.Action = "disconnect"
-	if err := executeChatParticipation(t.Context(), cfg, disconnect, f.exec, io.Discard); err != nil {
+	if err := executeChatParticipation(t.Context(), cfg, disconnect, configPath, stateDir, f.exec, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	// The stopped session OpenCode sees is the one the controller ran.
 	if out, err := f.run(f.openCodeEnv(), "airc", "status", "space"); err != nil || !strings.HasPrefix(out, "stopped;") || !strings.Contains(out, "explicitly disconnected") || !strings.Contains(out, "epoch="+epoch) {
 		t.Fatalf("the controller's disconnect did not stop that worker: %v\n%s", err, out)
 	}
-	if err := executeChatParticipation(t.Context(), cfg, connect, f.exec, io.Discard); err != nil {
+	if err := executeChatParticipation(t.Context(), cfg, connect, configPath, stateDir, f.exec, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	again, err := f.run(f.openCodeEnv(), "airc", "status", "space")
@@ -518,17 +522,22 @@ func TestChatParticipantReopensMountedAIRCFollowedChannels(t *testing.T) {
 	project := func() *agentbox.Config {
 		t.Helper()
 		cfg := &agentbox.Config{Name: "box", ID: boxID, Space: "work", Features: []string{"yolo.chat.skill"}}
+		cfg.ObserveChatLayout(&container.Details{Labels: map[string]string{managedchat.LayoutLabel: managedchat.FixedLayout}})
 		if err := agentbox.ValidateChatDeclaration(cfg); err != nil {
 			t.Fatal(err)
 		}
 		config, state := agentbox.ChatClientPaths(cfg)
-		if config != managedchat.MemberDataMount+"/"+managedchat.ClientConfigFile || state != managedchat.ClientDataMount {
+		if config != managedchat.MemberDataMount+"/"+managedchat.ClientConfigFile || !strings.HasPrefix(state, managedchat.ClientDataMount+"/") {
 			t.Fatalf("controller selected %q and %q for the mounted member", config, state)
 		}
 		return cfg
 	}
 	current := project()
-	config, _ := agentbox.ChatClientPaths(current)
+	config, state := agentbox.ChatClientPaths(current)
+	f.write("n/store", filepath.Base(state)+"\n")
+	t.Cleanup(func() {
+		_, _ = f.run(f.stockEnv(), "airc", "disconnect", "space")
+	})
 	env := append(f.openCodeEnv(), "YOLOCTL_CHAT_CONFIG="+f.paths.Replace(config))
 	command := func(args ...string) string {
 		t.Helper()
@@ -542,13 +551,13 @@ func TestChatParticipantReopensMountedAIRCFollowedChannels(t *testing.T) {
 		t.Helper()
 		result := chatParticipationResult{Box: current.Name, MemberID: room.Members[0].ID, Client: "space", Action: action}
 		var diagnostics strings.Builder
-		if err := executeChatParticipation(t.Context(), current, result, f.exec, &diagnostics); err != nil {
+		if err := executeChatParticipation(t.Context(), current, result, config, state, f.exec, &diagnostics); err != nil {
 			t.Fatalf("%s named participant: %v\n%s", action, err, diagnostics.String())
 		}
 	}
 	verify := func(want ...string) string {
 		t.Helper()
-		if chatClientStatus(t.Context(), current, "space", f.exec) != chatClientIsConnected {
+		if chatClientStatus(t.Context(), current, "space", state, f.exec) != chatClientIsConnected {
 			t.Fatal("controller cannot see the worker the wrapper uses")
 		}
 		status := command("status", "space")

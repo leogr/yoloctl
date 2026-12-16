@@ -55,15 +55,11 @@ func TestChatOperatorRequiresCurrentNativeAndLiveAuthority(t *testing.T) {
 		t.Fatal(err)
 	}
 	spaceenv.UseCatalogSnapshot(filepath.Join(s.Disk, "catalogs"))
-	p, err := s.Projection(managedchat.Box{Name: cfg.Name, ID: cfg.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
+	p, labels := fixedChatTestParticipant(t, s, managedchat.Box{Name: cfg.Name, ID: cfg.ID})
 	e := operator.Endpoint{Box: cfg.Name, Incarnation: agentbox.NewIdentity()}
-	d := &container.Details{ID: "actual-runtime", Name: cfg.Name, Running: true, Labels: map[string]string{
-		agentbox.LabelSpace: cfg.Space, agentbox.LabelAgentbox: cfg.Name, managedchat.RoomLabel: r.ID, managedchat.BoxLabel: cfg.ID,
-		managedchat.MemberLabel: r.Members[0].ID, managedchat.RoleLabel: "member", managedchat.IncarnationLabel: agentbox.NewIdentity(), operator.IncarnationLabel: e.Incarnation,
-	}}
+	labels[agentbox.LabelSpace], labels[agentbox.LabelAgentbox] = cfg.Space, cfg.Name
+	labels[operator.IncarnationLabel] = e.Incarnation
+	d := &container.Details{ID: "actual-runtime", Name: cfg.Name, Running: true, Labels: labels}
 	for _, bind := range p.Binds {
 		d.Mounts = append(d.Mounts, container.DetailMount{Source: bind.Source, Destination: bind.Target, ReadOnly: bind.ReadOnly})
 	}
@@ -215,7 +211,7 @@ func TestChatOperatorExecSetupDoesNotSynchronizeRoles(t *testing.T) {
 }
 
 func TestChatNicknameRejectsForeignMutationFieldsBeforeNativeAccess(t *testing.T) {
-	for _, input := range []chatRuntimeRequest{{}, {Nickname: "valid", Box: "coder"}, {Nickname: "valid", MemberID: managedchat.NewID()}, {Nickname: "valid", ServerBox: "chat"}, {Nickname: "valid", Human: "replacement"}, {Nickname: "valid", Recreate: true}} {
+	for _, input := range []chatRuntimeRequest{{}, {Nickname: "valid", Box: "coder"}, {Nickname: "valid", MemberID: managedchat.NewID()}, {Nickname: "valid", ServerBox: "chat"}, {Nickname: "valid", Human: "replacement"}, {Nickname: "valid", Connect: true}} {
 		payload, _ := json.Marshal(input)
 		handled, err := runControllerChatRuntime(t.Context(), controller.Request{Method: "chat.nickname", Payload: payload}, io.Discard, io.Discard)
 		if !handled || err == nil || err.Error() != "chat nickname accepts only nickname and desired generation" {

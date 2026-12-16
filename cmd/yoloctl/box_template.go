@@ -22,6 +22,7 @@ import (
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/operator"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/trigger"
@@ -372,31 +373,32 @@ type templatePreviewSkill struct {
 
 type templatePreview struct {
 	variantChoices  bool
-	Target          templatePreviewTarget    `json:"target"`
-	Template        templatePreviewSource    `json:"template"`
-	Digest          string                   `json:"preview_digest"`
-	ManifestOnly    bool                     `json:"manifest_only"`
-	Agent           string                   `json:"agent"`
-	Account         string                   `json:"account"`
-	Image           string                   `json:"image"`
-	Workdir         templatePreviewWorkdir   `json:"workdir"`
-	Resources       templatePreviewResources `json:"resources"`
-	Features        []templatePreviewFeature `json:"features"`
-	Capabilities    []inspectEffectiveCap    `json:"capabilities"`
-	Mounts          []templatePreviewMount   `json:"mounts"`
-	DataMounts      []agentbox.DataMount     `json:"data_mounts,omitempty"`
-	Triggers        trigger.List             `json:"triggers,omitempty"`
-	Network         templatePreviewNetwork   `json:"network"`
-	Operator        bool                     `json:"operator"`
-	OpenShellHelper *agentbox.HelperFamily   `json:"openshell_helper,omitempty"`
-	Privileged      bool                     `json:"privileged"`
-	Skill           templatePreviewSkill     `json:"skill"`
-	Model           string                   `json:"model,omitempty"`
-	Effort          string                   `json:"effort,omitempty"`
-	Role            string                   `json:"role,omitempty"`
-	AgentExtraArgs  []string                 `json:"agent_extra_args,omitempty"`
-	Warnings        []string                 `json:"warnings,omitempty"`
-	Origins         map[string]string        `json:"origins"`
+	Target          templatePreviewTarget               `json:"target"`
+	Template        templatePreviewSource               `json:"template"`
+	Digest          string                              `json:"preview_digest"`
+	ManifestOnly    bool                                `json:"manifest_only"`
+	Agent           string                              `json:"agent"`
+	Account         string                              `json:"account"`
+	Image           string                              `json:"image"`
+	Workdir         templatePreviewWorkdir              `json:"workdir"`
+	Resources       templatePreviewResources            `json:"resources"`
+	Features        []templatePreviewFeature            `json:"features"`
+	Capabilities    []inspectEffectiveCap               `json:"capabilities"`
+	Mounts          []templatePreviewMount              `json:"mounts"`
+	DataMounts      []agentbox.DataMount                `json:"data_mounts,omitempty"`
+	ChatFolders     *managedchat.ParticipantFolderMoves `json:"chat_folders,omitempty"`
+	Triggers        trigger.List                        `json:"triggers,omitempty"`
+	Network         templatePreviewNetwork              `json:"network"`
+	Operator        bool                                `json:"operator"`
+	OpenShellHelper *agentbox.HelperFamily              `json:"openshell_helper,omitempty"`
+	Privileged      bool                                `json:"privileged"`
+	Skill           templatePreviewSkill                `json:"skill"`
+	Model           string                              `json:"model,omitempty"`
+	Effort          string                              `json:"effort,omitempty"`
+	Role            string                              `json:"role,omitempty"`
+	AgentExtraArgs  []string                            `json:"agent_extra_args,omitempty"`
+	Warnings        []string                            `json:"warnings,omitempty"`
+	Origins         map[string]string                   `json:"origins"`
 }
 
 func showTemplatePreview(cmd *cobra.Command, opts agentboxCreateOptions, asJSON bool) error {
@@ -447,6 +449,13 @@ func printTemplatePreview(out io.Writer, p templatePreview, asJSON bool) error {
 		label, p.Target.Box, p.Target.Space, p.Agent, p.Account, p.Image, p.Workdir.Source, p.Workdir.Mode,
 		p.Workdir.Writable, p.Network.Mode, p.Operator, p.Privileged, request.String(), helper, p.Digest)
 	writeDataMountView(out, p.DataMounts)
+	if p.ChatFolders != nil {
+		for _, move := range *p.ChatFolders {
+			if move.Inode != 0 {
+				_, _ = fmt.Fprintf(out, "Keep the existing contents of %s in %s.\n", move.Folder, move.Saved)
+			}
+		}
+	}
 	writeTriggerView(out, p.Triggers)
 	for _, choice := range p.Template.Skipped {
 		_, _ = fmt.Fprintf(out, "Skipped %s: %s\n", choice.label(), choice.Reason)
@@ -533,6 +542,13 @@ func buildTemplatePreview(ctx context.Context, opts agentboxCreateOptions, cfg *
 	}
 	if current := spaceenv.Current(); current != nil {
 		p.Target.Disk = current.DiskID
+		moves, err := agentbox.PreviewChatFolderPreservation(cfg)
+		if err != nil {
+			return templatePreview{}, err
+		}
+		if moves != (managedchat.ParticipantFolderMoves{}) {
+			p.ChatFolders = &moves
+		}
 	}
 	if cfg.Privileged || cfg.UnconfinedNetwork {
 		p.Network.Mode = "open"

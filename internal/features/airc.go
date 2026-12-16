@@ -53,6 +53,64 @@ exec '%[2]s' --state-dir "$state" "$@"
 `, managedchat.MemberDataMount+"/client.toml", binary, ManagedAIRCStateDir, managedchat.IdentityMount+"/client.toml", managedchat.LegacyClientState)
 }
 
+// selectedAIRCLauncherScript keeps a managed client on the store selected by
+// the read-only credential mount. One invocation resolves it once. Adapters
+// can query the selection and then hold it for a subscriber's lifetime.
+func selectedAIRCLauncherScript(binary string) string {
+	return fmt.Sprintf(`#!/bin/sh
+explicit_state=
+for arg do
+    case $arg in
+        --) break ;;
+        --state-dir|--state-dir=*) explicit_state=yes; break ;;
+    esac
+done
+
+config=${YOLOCTL_CHAT_CONFIG-}
+state=
+case "$config" in
+    '%[1]s')
+        route='%[5]s'
+        if [ -r "$config" ] && [ -r "$route" ]; then
+            {
+                IFS= read -r space && IFS= read -r server
+            } < "$route" && case "$space" in
+                ''|*[!A-Za-z0-9_.-]*) ;;
+                *) case "$server" in
+                    '') export AIRC_UPLOAD_BACKEND=vm-service AIRC_UPLOAD_SPACE="$space"
+                        unset AIRC_UPLOAD_SERVER_BOX ;;
+                    *[!A-Za-z0-9_.-]*) ;;
+                    *) export AIRC_UPLOAD_BACKEND=box AIRC_UPLOAD_SPACE="$space" AIRC_UPLOAD_SERVER_BOX="$server" ;;
+                esac ;;
+            esac
+        fi
+        if [ -n "$explicit_state" ]; then exec '%[2]s' "$@"; fi
+        if [ -r "$config" ] && IFS= read -r selection < '%[3]s'; then
+            case "$selection" in
+                root) state='%[4]s' ;;
+                .*) case "$selection" in
+                    *[!A-Za-z0-9._-]*|.*.*) ;;
+                    *) if [ "${#selection}" -eq 23 ]; then state='%[4]s'/"$selection"; fi ;;
+                esac ;;
+            esac
+        fi
+        ;;
+    *) if [ "${1-}" != --managed-state-dir ]; then exec '%[2]s' "$@"; fi ;;
+esac
+
+if [ -z "${state-}" ]; then
+    printf '%%s\n' '! This box has no current managed chat configuration. Enroll the box before connecting its space client.' >&2
+    exit 1
+fi
+if [ "$#" -eq 1 ] && [ "$1" = --managed-state-dir ]; then
+    printf '%%s\n' "$state"
+    exit 0
+fi
+exec '%[2]s' --state-dir "$state" "$@"
+`, managedchat.MemberDataMount+"/client.toml", binary, managedchat.MemberDataMount+"/"+managedchat.ClientStoreFile,
+		ManagedAIRCStateDir, managedchat.MemberDataMount+"/"+managedchat.ClientUploadRoute)
+}
+
 // Claude Code loads the upstream delivery plugin through an image-level
 // managed-settings drop-in, never through the shared account leaf. Its monitor
 // stays idle until the managed `space` client is connected.
@@ -78,6 +136,10 @@ func aircClaudeSettingsJSON() string {
 const aircClaudeMonitorsJSON = `[{"name":"airc-delivery","command":"\"${CLAUDE_PLUGIN_ROOT}\"/scripts/airc-delivery \"$CLAUDE_CODE_SESSION_ID\"","description":"AIRC chat delivery"}]`
 
 func aircInstallDockerfile() string {
+	return aircInstallRecipe(aircLauncherScript(aircBinary), openCodeDeliveryInstallDockerfile())
+}
+
+func aircInstallRecipe(launcher, openCode string) string {
 	manifest := aircrelease.Pinned()
 	amd64, arm64 := manifest.Assets["amd64"], manifest.Assets["arm64"]
 	// The archive holds static bin/{airc,aircd,airc-codex}, LICENSE,
@@ -122,9 +184,9 @@ printf '%%s\n' '%s' > %s/monitors/monitors.json
 AIRC_INSTALL
 ENV PATH=%s:$PATH`, manifest.Revision, amd64.URL, amd64.SHA256, arm64.URL, arm64.SHA256,
 		aircClaudePlugin, aircClaudePlugin, aircClaudePlugin, aircClaudeSettingsJSON(), aircClaudeSettings,
-		manifest.Revision, aircLauncherDir, aircLauncherDir, aircBase64Lines([]byte(aircLauncherScript(aircBinary))), aircLauncherDir,
+		manifest.Revision, aircLauncherDir, aircLauncherDir, aircBase64Lines([]byte(launcher)), aircLauncherDir,
 		aircClaudeMonitorsJSON, aircClaudePlugin, aircLauncherDir)
-	return install + "\n" + openCodeDeliveryInstallDockerfile() + "\n" + agentObserveLinks(nil, []string{AgentNewSessionListener}, "")
+	return install + "\n" + openCode + "\n" + agentObserveLinks(nil, []string{AgentNewSessionListener}, "")
 }
 
 // aircBase64Lines wraps embedded file bytes for a Dockerfile heredoc.

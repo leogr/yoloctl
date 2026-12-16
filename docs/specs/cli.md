@@ -212,12 +212,12 @@ classification. [1](#source-1)
 [FACT] For `box start`, `box restart` and direct `box recreate`,
 `--no-attach` skips the viewer and the command still tries to start an agent
 session. Nonterminal input has the same behavior. A known detached startup
-failure exits 2 after the box action and reports the cause. Public reconcile, `box set`, `box edit`, both port commands, `chat revoke
---recreate` and chat enrollment also request a detached agent session after an
-actual agent container allocation. `box create` and `box copy` try to start the
-new agent box's session even with `--no-attach` or without a terminal;
-`--manifest-only` saves only the declaration.
-Combined enrollment keeps confirmed connection output if session startup fails. [55](#source-55) [56](#source-56)
+failure exits 2 after the box action and reports the cause. Public reconcile,
+`box set`, `box edit` and both port commands request a detached agent session
+after an actual agent container allocation. `box create` and `box copy` try to
+start the new agent box's session even with `--no-attach` or without a terminal.
+`--manifest-only` saves only the declaration. Enrollment changes membership in
+place. [55](#source-55) [56](#source-56)
 
 [FACT] `box session BOX` lists authorized running exec IDs. Use `box attach BOX
 --exec ID` to watch one. `--interactive` sends input only to an exec that already
@@ -322,14 +322,14 @@ interactive terminal. The JSON `space operation SPACE` stays host-only.
 view. `chat ensure/status/enroll/revoke` are finite typed controller operations
 available to same-space operators as well;
 `status --json` distinguishes desired generation, server readiness and pending
-participant binds. Enrollment requires explicit recreation to change existing
-binds, and revocation takes a box name (its one active membership) or an
-immutable member ID. None of these commands boots
+participant binds. Boxes with `yolo.chat.skill` get private chat folders at creation.
+Enrollment writes membership into those folders. Revocation takes a box name
+(its one active membership) or an immutable member ID and removes the private
+files after the server applies the withdrawal. None of these commands boots
 a VM or adopts an unrelated server box. Required AIRC interfaces are probed;
 an unsupported image fails without a TCP fallback. `chat connect/disconnect BOX`
 acts on one named participant client, independently of enrollment or an agent
-wake listener. Self-enrollment returns pending binds; self `--recreate` is
-rejected before changes. Host-only `chat nickname NICK` preserves
+wake listener. Host-only `chat nickname NICK` preserves
 authentication and saves the next connection's display nickname; reconnect the
 human view explicitly. Box lifecycle role synchronization preserves published
 changes as pending when the managed chat holder is stopped and control is
@@ -341,9 +341,10 @@ observed twice and starts it once, even if it still answers. It keeps the
 room's data and credentials and disconnects every client; any doubt before the
 stop refuses with no stop requested. [57](#source-57)
 
-[FACT] `chat enroll BOX --connect [--client space] [--recreate]` sequences
-enrollment and named-client connection without retry. Flags are validated
-first; connection failure retains membership and reports partial success.
+[FACT] `chat enroll BOX --connect [--client space]` connects one named
+client after enrollment acknowledges the exact member and running target.
+A stopped or absent box only enrolls. Connection failure retains membership
+and reports partial success.
 `--client` requires `--connect`; JSON is one combined result. Omitting
 `--connect` preserves enrollment behavior. Agents still arm their own wake
 listeners. [8](#source-8)

@@ -11,6 +11,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/session"
+	"github.com/leogr/yoloctl/internal/spaceenv"
 )
 
 // A session started by another yoloctl build keeps running after an update,
@@ -264,9 +265,10 @@ type upgradeTargetRead struct {
 	err          error
 }
 
-// upgradeTargetWanted: only a declared box with a container has a target.
+// An absent native declaration has only folder evidence for a legacy chat data move.
 func upgradeTargetWanted(b boxstate.Box) bool {
-	return b.Declaration == boxstate.DeclarationDeclared && (b.Runtime == boxstate.RuntimeRunning || b.Runtime == boxstate.RuntimeStopped)
+	return b.Declaration == boxstate.DeclarationDeclared && (b.Runtime == boxstate.RuntimeRunning ||
+		b.Runtime == boxstate.RuntimeStopped || spaceenv.Native() && b.Runtime == boxstate.RuntimeMissing)
 }
 
 // driftDetermined reports a drift that a completed resolution established.

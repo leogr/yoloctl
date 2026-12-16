@@ -153,7 +153,7 @@ recreation. [11](#source-11) [12](#source-12) [16](#source-16) [17](#source-17)
 30. <a id="source-30"></a> [Embedded template reader](../../internal/boxtemplate/catalog.go#L80-L115) — one team asset for catalog lookup and publication.
 31. <a id="source-31"></a> [Board tool link](../../internal/features/team_skill.go#L26-L28) — the team skill feature links `yolo-team` from the mounted program set.
 32. <a id="source-32"></a> [Private installation](../../internal/agentbox/team_text_create.go#L23-L132) — eligibility, sources, mount and label.
-33. <a id="source-33"></a> [Chat member replacement](../../cmd/yoloctl/chat_runtime.go#L856-L886) — shared lifecycle.
+33. <a id="source-33"></a> [Legacy chat layout replacement](../../cmd/yoloctl/controller_chat_data_upgrade.go#L208-L274) — `migrateOneChatDataBox` uses shared managed allocation.
 34. <a id="source-34"></a> [Version and stable template rendering](../../internal/agentbox/team_text_render.go#L41-L93).
 35. <a id="source-35"></a> [Launch selection](../../internal/agentbox/team_text.go#L149-L212) — load the observed bind and original workdir.
 36. <a id="source-36"></a> [Launch publication](../../internal/agentbox/team_text.go#L292-L359) — stable text, selector and hook selection.

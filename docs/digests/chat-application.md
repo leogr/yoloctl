@@ -2,9 +2,11 @@
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Import recovery checked on `f7b5ccec` and accompanying changes.
 Chat CLI, runtime and service anchors re-checked at `7fc8530f` and accompanying changes.
+Chat allocation and membership paths re-read at `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
 
 [FACT] Server mounts are config RO, data RW, human leaf RO, endpoint RW and
-control RW. Participants receive their own credential leaf and endpoint RO.
+control RW. Personal boxes receive their own credential and public endpoint
+leaves read-only and a separate writable client leaf.
 Control stays server-only under `/run/yoloctl/chat-control`; VM endpoint parents
 use `/run/yoloctl/controller/{chat,chat-control}/<room-id>`. Directory binds
 preserve atomic replacement. Verification rejects foreign, duplicate, writable
@@ -16,8 +18,8 @@ credentials remain 0600 files. [1](#source-1)
 account encodings. Nicknames use enrollment order, human first, with immutable
 collision fallbacks. Private `identity.json` maps authenticated identities;
 nicknames confer no authority. Client files publish before server TOML. Revoked
-recovery leaves remain; server ACL denial and client disconnection enforce
-revocation. [3](#source-3)
+recovery files remain until server ACL denial and client disconnection are
+confirmed. The controller then clears the exact credential leaf in place. [3](#source-3)
 
 [FACT] Controller-derived operator roles, persistent human nicknames and
 identity-guarded participant attachment use the existing native lifecycle;
@@ -73,5 +75,5 @@ SQLite quiescence or graphical fidelity; isolated host validation remains requir
 16. <a id="source-16"></a> [Request bounds](../../internal/chatstream/protocol_test.go#L10) — foreign authority and partial frame rejection.
 17. <a id="source-17"></a> [Archive independence](../../internal/spacearchive/chat_test.go#L82) — fresh identities/credentials and retained synthetic data.
 18. <a id="source-18"></a> [Real control interoperability](../../internal/managedchat/airc_integration_test.go#L22) — `TestRealAIRCControlContract`; opt-in published server, stubbed local peer verification.
-19. <a id="source-19"></a> [Imported room ensure](../../cmd/yoloctl/chat_runtime.go#L1089) — `warmChatServer` validates the reservation and restored storage before warming.
+19. <a id="source-19"></a> [Imported room ensure](../../cmd/yoloctl/chat_runtime.go#L793) — `warmChatServer` validates the reservation and restored storage before warming.
 20. <a id="source-20"></a> [Imported room regression](../../cmd/yoloctl/chat_import_ensure_test.go#L24) — image retention, effect admission and preservation of imported state.

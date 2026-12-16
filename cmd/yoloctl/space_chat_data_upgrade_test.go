@@ -273,6 +273,8 @@ func TestSpaceUpgradeChatDataRetrySkipsCompletedStoppedMember(t *testing.T) {
 			return out.Encode(status)
 		case "box.inventory":
 			return out.Encode(inventory)
+		case boxDriftMethod:
+			return out.Encode([]boxDriftView{{Name: req.Args[0], Upgrade: &upgradeTarget{}}})
 		default:
 			t.Fatalf("unexpected migration planning request %s", req.Method)
 			return nil

@@ -15,6 +15,7 @@ import (
 
 const ServerConfigFile = "server.toml"
 const ClientConfigFile = "client.toml"
+const ClientUploadRoute = "upload-route"
 
 // AuthAccount fits AIRC's 24-byte, case-folded nick/account namespace. The
 // retained ledger is checked for encoding collisions before any publication.
@@ -163,6 +164,17 @@ type Bootstrap struct {
 	ArchivedChannels []Channel        `json:"archived_channels,omitempty"`
 }
 
+// clientUploadRoute carries the space and optional server box on the
+// membership mount. The client reads it at invocation, after enrollment or
+// a writer change, without changing the container's inherited environment.
+func (s Store) clientUploadRoute(r *Room) []byte {
+	server := ""
+	if !r.Backend.IsService() {
+		server = r.Server.Name
+	}
+	return []byte(s.Space + "\n" + server + "\n")
+}
+
 func (s Store) Render(r *Room) (Rendered, error) {
 	plan, err := s.buildRender(r)
 	if err != nil {
@@ -301,6 +313,9 @@ func (s Store) buildRender(r *Room) (renderPlan, error) {
 		raw, err := toml.Marshal(client)
 		if err != nil {
 			return plan, err
+		}
+		if strings.HasPrefix(leaf, layout.BoxDataRoot+"/") {
+			plan.Clients = append(plan.Clients, renderFile{Path: filepath.Join(leaf, ClientUploadRoute), Data: s.clientUploadRoute(r)})
 		}
 		plan.Clients = append(plan.Clients, renderFile{Path: filepath.Join(leaf, ClientConfigFile), Data: raw})
 		bootstrap.SelfAccount = account

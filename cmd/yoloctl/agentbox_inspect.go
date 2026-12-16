@@ -714,26 +714,7 @@ func buildInspectRuntime(ctx context.Context, space, name string, computed *insp
 		Launcher:                evidence.Launcher,
 		LauncherSHA256:          d.Labels[agentbox.LabelLauncherSHA256],
 	}
-	if d.Env != nil && d.Labels[agentbox.LabelTeamText] != "" {
-		// Keep only the projection's switch and relevant identity labels.
-		team := &container.Details{
-			ID: d.ID, Name: d.Name, ImageID: d.ImageID, Mounts: d.Mounts, MountsObserved: d.MountsObserved, Env: []string{},
-			Labels: map[string]string{
-				agentbox.LabelTeamText: d.Labels[agentbox.LabelTeamText],
-				agentbox.LabelSpace:    d.Labels[agentbox.LabelSpace],
-				agentbox.LabelAgentbox: d.Labels[agentbox.LabelAgentbox],
-				agentbox.LabelAgent:    d.Labels[agentbox.LabelAgent],
-				managedchat.RoleLabel:  d.Labels[managedchat.RoleLabel],
-			}}
-		for _, entry := range d.Env {
-			switch entry {
-			case agentnpm.CodexRequirementsEnv + "=0", agentnpm.CodexRequirementsEnv + "=1",
-				agentnpm.CodexRequirementsTooLarge, agentnpm.CodexRequirementsOccupied:
-				team.Env = append(team.Env, entry)
-			}
-		}
-		rt.codexTeam = team
-	}
+	rt.codexTeam = inspectCodexTeamDetails(d)
 	if memory, err := client.WorkloadMemory(ctx); err == nil {
 		rt.WorkloadMemory = memory
 	} else {
@@ -804,6 +785,32 @@ func envKeysOnly(env []string) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// inspectCodexTeamDetails retains the evidence needed to verify the installed
+// team text and data binds without carrying unrelated runtime environment values.
+func inspectCodexTeamDetails(d *container.Details) *container.Details {
+	if d.Env == nil || d.Labels[agentbox.LabelTeamText] == "" {
+		return nil
+	}
+	team := &container.Details{
+		ID: d.ID, Name: d.Name, ImageID: d.ImageID, Mounts: d.Mounts, MountsObserved: d.MountsObserved, Env: []string{},
+		Labels: map[string]string{
+			agentbox.LabelTeamText:  d.Labels[agentbox.LabelTeamText],
+			agentbox.LabelSpace:     d.Labels[agentbox.LabelSpace],
+			agentbox.LabelAgentbox:  d.Labels[agentbox.LabelAgentbox],
+			agentbox.LabelAgent:     d.Labels[agentbox.LabelAgent],
+			managedchat.RoleLabel:   d.Labels[managedchat.RoleLabel],
+			managedchat.LayoutLabel: d.Labels[managedchat.LayoutLabel],
+		}}
+	for _, entry := range d.Env {
+		switch entry {
+		case agentnpm.CodexRequirementsEnv + "=0", agentnpm.CodexRequirementsEnv + "=1",
+			agentnpm.CodexRequirementsTooLarge, agentnpm.CodexRequirementsOccupied:
+			team.Env = append(team.Env, entry)
+		}
+	}
+	return team
 }
 
 func filterUserLabels(labels map[string]string) map[string]string {

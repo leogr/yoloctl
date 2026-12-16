@@ -149,12 +149,19 @@ func runControllerChatState(ctx context.Context, req controller.Request, out io.
 			if !current.Prepared {
 				return true, errors.New("managed chat enrollment precondition changed; inspect current desired state")
 			}
-			cfg, prepareErr := prepareChatEnrollment(req.Space, input.Box, current, input.Generation, inventory)
-			if prepareErr != nil {
-				return true, prepareErr
+			unlock, err := agentbox.LockConfig(req.Space, input.Box)
+			if err != nil {
+				return true, err
 			}
-			inventory.Declarations[input.Box] = cfg.ID
-			room, err = store.Enroll(managedchat.Box{Name: cfg.Name, ID: cfg.ID}, input.Generation, inventory)
+			defer unlock()
+			target, err := admitChatEnrollment(ctx, store, current, input.Generation, input.Box, boxes, inventory, io.Discard)
+			if err != nil {
+				return true, err
+			}
+			room, err = store.Enroll(managedchat.Box{Name: target.Box, ID: target.BoxID}, input.Generation, inventory)
+			if err != nil {
+				return true, err
+			}
 		case "chat.state.revoke":
 			if input.ServerBox != "" || input.Human != "" || input.Box != "" || input.Generation == 0 {
 				return true, errors.New("invalid managed chat revoke fields")

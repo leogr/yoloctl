@@ -39,7 +39,6 @@ func TestManageStepArgv(t *testing.T) {
 		{with(chatui.ManageStep{Kind: chatui.ManagePurge, Channel: "#parser", ChannelID: "c-2"}),
 			"chat channel purge #parser --yes --expect-room room-1 --expect-generation 7 --expect-channel c-2 --space dev"},
 		{with(chatui.ManageStep{Kind: chatui.ManageEnroll, Box: "pip"}), "chat enroll pip --space dev"},
-		{with(chatui.ManageStep{Kind: chatui.ManageRecreate, Box: "pip"}), "chat enroll pip --recreate --space dev"},
 		{with(chatui.ManageStep{Kind: chatui.ManageAdd, Box: "pip", Channel: "#research", ChannelID: "c-1"}),
 			"chat channel add pip #research --expect-room room-1 --expect-generation 7 --expect-channel c-1 --space dev"},
 		{with(chatui.ManageStep{Kind: chatui.ManageRemove, Box: "ivy", Channel: "#research", ChannelID: "c-1"}),
@@ -137,11 +136,9 @@ func TestManageFailedLifecycleKeepsTheChildDiagnostic(t *testing.T) {
 	read := func(context.Context) (*chatui.ManageSnapshot, error) {
 		return &chatui.ManageSnapshot{Room: "room-1"}, nil
 	}
-	for _, kind := range []string{chatui.ManageStart, chatui.ManageRecreate} {
-		got := manageRun(t.Context(), "work", testDisk, read)(chatui.ManageStep{Kind: kind, Box: "pip"})().(chatui.ManageResultMsg)
-		if got.State != chatui.ManageUncertain || got.Err == nil || got.Err.Error() != diagnostic || got.Snapshot == nil {
-			t.Fatalf("%s: %+v", kind, got)
-		}
+	got := manageRun(t.Context(), "work", testDisk, read)(chatui.ManageStep{Kind: chatui.ManageStart, Box: "pip"})().(chatui.ManageResultMsg)
+	if got.State != chatui.ManageUncertain || got.Err == nil || got.Err.Error() != diagnostic || got.Snapshot == nil {
+		t.Fatalf("%+v", got)
 	}
 }
 

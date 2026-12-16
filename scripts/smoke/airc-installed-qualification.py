@@ -484,7 +484,10 @@ exec tar -cf - "$@"
                 f'{box} did not install the candidate checkout AIRC pin')
         # Probe before sending or connecting any named client on the candidate.
         status = self.guest(self.candidate, box, 'airc', 'status', 'space')
-        mounted_status = self.guest(self.candidate, box, 'airc', '--state-dir', STORE, 'status', 'space')
+        selected_store = self.guest(self.candidate, box, 'airc', '--managed-state-dir')
+        require(re.fullmatch(re.escape(STORE) + r'(?:/\.[A-Za-z0-9_-]{22})?', selected_store),
+                f'{box} did not select a fresh membership store')
+        mounted_status = self.guest(self.candidate, box, 'airc', '--state-dir', selected_store, 'status', 'space')
         require(status.startswith('connected;') and mounted_status.startswith('connected;') and
                 status.split('; unread=', 1)[0] == mounted_status.split('; unread=', 1)[0] and
                 f'send={send_token} ' not in status,

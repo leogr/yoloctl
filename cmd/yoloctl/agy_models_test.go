@@ -23,8 +23,8 @@ func TestAgyHolderUsesCatalogForItsPreparedRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.ID != "" {
-		t.Fatalf("ordinary fixture has declaration ID %q", cfg.ID)
+	if cfg.ID == "" {
+		t.Fatal("ordinary declaration has no identity")
 	}
 	cfg.Agent, cfg.Account = "agy", "main"
 	cfg.Model, cfg.Effort = "neon", "xhigh"

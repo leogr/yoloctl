@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
@@ -117,7 +118,7 @@ func olderWelcomeRelease(ctx context.Context, boot *spaceconfig.Bootstrap) bool 
 }
 
 func welcomeBoxStatus(boxes []controllerBoxView, readChat func() (managedchat.Status, error)) tui.WelcomeStatus {
-	var operators []*agentbox.Config
+	var operators []controllerBoxView
 	var declarations int
 	for _, box := range boxes {
 		if box.State.Declaration == boxstate.DeclarationMissing {
@@ -132,7 +133,7 @@ func welcomeBoxStatus(boxes []controllerBoxView, readChat func() (managedchat.St
 			return tui.WelcomeStatus{}
 		}
 		if enabled {
-			operators = append(operators, box.Config)
+			operators = append(operators, box)
 		}
 	}
 	if len(operators) == 0 {
@@ -149,14 +150,17 @@ func welcomeBoxStatus(boxes []controllerBoxView, readChat func() (managedchat.St
 	if !chat.ServerReady {
 		return tui.WelcomeStatus{}
 	}
-	if !slices.ContainsFunc(boxes, func(box controllerBoxView) bool {
+	if !chat.Room.Backend.IsService() && !slices.ContainsFunc(boxes, func(box controllerBoxView) bool {
 		return box.State.Declaration == boxstate.DeclarationDeclared && box.Config != nil &&
 			box.Config.Name == chat.Room.Server.Name && box.Config.ID == chat.Room.Server.ID
 	}) {
 		return tui.WelcomeStatus{} // The two reads disagree about the server.
 	}
-	declarations--
-	for _, op := range operators {
+	if !chat.Room.Backend.IsService() {
+		declarations--
+	}
+	for _, entry := range operators {
+		op := entry.Config
 		for _, member := range chat.Room.Members {
 			if op.ID != "" && !member.Revoked && member.Name == op.Name && member.BoxID == op.ID {
 				if declarations == 1 {
@@ -166,5 +170,29 @@ func welcomeBoxStatus(boxes []controllerBoxView, readChat func() (managedchat.St
 			}
 		}
 	}
-	return tui.WelcomeStatus{Step: tui.WelcomeEnroll, Operator: operators[0].Name}
+	index := slices.IndexFunc(operators, func(view controllerBoxView) bool {
+		return view.ChatDeclared != nil && *view.ChatDeclared
+	})
+	if index < 0 {
+		target := operators[0]
+		if target.ChatDeclared == nil {
+			return tui.WelcomeStatus{}
+		}
+		return tui.WelcomeStatus{Step: tui.WelcomeEnroll, Operator: target.Config.Name,
+			ChatFeatureRemedy: missingChatFeature(target.Config.Space, target.Config.Name).Error()}
+	}
+	target := operators[index]
+	step := tui.WelcomeStatus{Step: tui.WelcomeEnroll, Operator: target.Config.Name}
+	switch target.State.Runtime {
+	case boxstate.RuntimeMissing:
+	case boxstate.RuntimeRunning, boxstate.RuntimeStopped:
+		if target.Container == nil {
+			return tui.WelcomeStatus{}
+		}
+		step.EnrollUpgrade = !slices.Contains(strings.Split(target.Container.Labels, ","), managedchat.LayoutLabel+"="+managedchat.FixedLayout)
+		step.EnrollRunning = target.State.Runtime == boxstate.RuntimeRunning && !step.EnrollUpgrade
+	default:
+		return tui.WelcomeStatus{}
+	}
+	return step
 }

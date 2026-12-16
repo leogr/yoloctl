@@ -90,7 +90,9 @@ as a build migration, including on stopped boxes. It reads typed reasons even
 when saved settings account for the leading drift. For native helpers, omission
 selects Rust, a family change shows both helpers, and older source or dependency
 identity within a family explains replacement. Compiler-only changes keep the
-existing allocation. Unavailable evidence leaves the box outstanding. [2](#source-2) [3](#source-3) [11](#source-11) [12](#source-12)
+existing allocation. Boxes declaring `yolo.chat.skill` and created before the fixed chat layout
+are reviewed even without a membership or a room. Unavailable evidence leaves
+the box outstanding. [2](#source-2) [3](#source-3) [11](#source-11) [12](#source-12)
 [13](#source-13) [24](#source-24)
 
 [FACT] Invocation authorizes holder-bound restarts for compatible stale
@@ -107,7 +109,9 @@ Running boxes with only port drift get the named reconcile command.
 [FACT] A pre-native box goes straight to the replacement decision, even with a
 stale holder. Declining a replacement leaves the box and its holder alone.
 The host matches the declaration shown to the drift target and rechecks every
-approved row before dispatch. A changed declaration or run leaves the action
+approved row before dispatch. It binds the shown sibling names and native
+directory identities for any ordinary chat folders that need to move.
+A changed declaration or run leaves the action
 outstanding with `yoloctl space upgrade SPACE`. VM replacement, chat data
 retirement and policy restart consent remain separate. A completed chat move
 owns the listed names for that invocation, including a name reused after the
@@ -191,8 +195,9 @@ paths consume the retirement record at dispatch, after preparing the replacement
 [23](#source-23)
 After effect admission, the worker qualifies every replacement with the
 prepared image and future policy before retiring a runtime. It rechecks the
-approved state under the box guard before moving the legacy member directory
-and preparing the AIRC store. Before retirement the worker prepares the session binary for an
+approved state under the box guard before preserving ordinary folders at the
+approved sibling names, moving the legacy member directory and preparing the
+AIRC store. Before retirement the worker prepares the session binary for an
 approved running agent. Reconcile records its replacement run and attempts
 one chat connection. The worker releases the box session lock, keeps the
 space lock and requests a detached session bound to the recorded run. A stop
@@ -200,7 +205,7 @@ before startup leaves it stopped. Stopped replacements finish after verified
 creation and preparation. Already absent boxes stay absent. This invocation excludes the
 handled names from the later box review. Membership, credentials and server
 history are kept. [18](#source-18) [19](#source-19)
-[20](#source-20) [21](#source-21) [22](#source-22) [37](#source-37)
+[20](#source-20) [21](#source-21) [22](#source-22) [37](#source-37) [40](#source-40)
 
 ## Sources
 
@@ -243,3 +248,4 @@ history are kept. [18](#source-18) [19](#source-19)
 37. <a id="source-37"></a> [Create-only finish](../../internal/agentbox/openshell_create_transaction.go#L143) — preparation and inactive verification, with the shared predicate in stopped_creation.go and the privileged creator in live.go.
 38. <a id="source-38"></a> [Chat room check](../../cmd/yoloctl/space_upgrade_chat_room.go#L1) — `checkSpaceUpgradeChatRoom`, `keptSpaceUpgrade`, `chatUploadsVMSentence`; `compareSpaceVM` and `askSpaceUpgradeVM` in space_upgrade_vm.go; `withUploadIDs` in chat_observation.go and `UploadIDsOf` in internal/managedchat/status.go; the notice in `cliOperation`; the compatibility repair's sentence in `offerSpaceVMRecreate` (space_vm_compatibility.go).
 39. <a id="source-39"></a> [Chat room check tests](../../cmd/yoloctl/space_upgrade_chat_room_test.go#L1) — running and stopped declines, no answer, no terminal, an older controller, `unknown` cases and the yes path; `TestChatStatusReportsUploadIDsOnlyFromAVerifiedServer` in chat_status_upload_ids_test.go.
+40. <a id="source-40"></a> [Folder preservation](../../internal/managedchat/participant_folders_move.go#L19) — `PreviewParticipantFolderMoves`, `CheckParticipantFolderMoves`, `PreserveParticipantFolders` and `VerifyLegacyFolderMoves`. `internal/boxdata/preserve_linux.go` moves to the approved sibling without replacing it. Verified against `e1b039dc` and accompanying changes.

@@ -23,16 +23,26 @@ fs.appendFileSync(process.env.PI_TEST_EVENTS, fs.readFileSync(0, "utf8") + "\\n"
 `, { mode: 0o700 });
   const observer = join(dir, "pi-recipe-observe.mjs");
   await writeFile(observer, source.replace(guestPath, JSON.stringify(snapshot)).replace(guestWriter, JSON.stringify(writer)));
-  const listener = await readFile(new URL("../pi-airc-listener.mjs", import.meta.url), "utf8");
+  const listener = await readFile(process.argv[2] ?? new URL("../pi-airc-listener.mjs", import.meta.url), "utf8");
   const sink = join(dir, "sink.mjs");
   const lease = join(dir, "consumer");
   const pending = join(dir, "pending");
+  const selector = join(dir, "selected-store");
+  const airc = join(dir, "airc");
   await writeFile(sink, "");
   await writeFile(join(dir, "pi-airc-listener.mjs"), listener.replace(
-    '"/usr/local/share/yoloctl/opencode-chat-delivery/sink.mjs"', JSON.stringify(sink)));
-  await writeFile(join(dir, "airc"), `#!/usr/bin/env node
+    '"/usr/local/share/yoloctl/opencode-chat-delivery/sink.mjs"', JSON.stringify(sink)).replace(
+    '"/usr/local/lib/airc/bin/airc"', JSON.stringify(airc)));
+  await writeFile(airc, `#!/usr/bin/env node
 const fs = require("node:fs");
 const args = process.argv.slice(2);
+const selector = ${JSON.stringify(selector)};
+if (args[0] === "--managed-state-dir") {
+  if (!fs.existsSync(selector)) process.exit(24);
+  console.log(fs.readFileSync(selector, "utf8"));
+  process.exit(0);
+}
+const store = args[0] === "--state-dir" ? args.splice(0, 2)[1] : undefined;
 const lease = ${JSON.stringify(lease)};
 const pending = ${JSON.stringify(pending)};
 if (args.length === 2 && args[0] === "status" && args[1] === "space") {
@@ -43,7 +53,7 @@ if (args.length === 2 && args[0] === "status" && args[1] === "space") {
   console.log("delivery consumer: " + (live ?
     "subscribe pid=" + live.pid + " since=2026-12-11T00:00:00Z wake=" + live.args[3] : "none"));
 } else {
-  fs.writeFileSync(lease, JSON.stringify({ pid: process.pid, args }), { flag: "wx" });
+  fs.writeFileSync(lease, JSON.stringify({ pid: process.pid, args, store }), { flag: "wx" });
   process.on("SIGTERM", () => { fs.unlinkSync(lease); process.exit(0); });
   setInterval(() => {}, 60000);
 }
@@ -206,6 +216,7 @@ if (args.length === 2 && args[0] === "status" && args[1] === "space") {
   const verifyWake = async mode => {
     const live = JSON.parse(await readFile(lease, "utf8"));
     assert.deepEqual(live.args.slice(0, -1), ["subscribe", "space", "--wake", mode, "--sink-timeout", "0", "--", "node", sink]);
+    if (process.argv[2]) assert.equal(live.store, await readFile(selector, "utf8"));
     assert.equal((await report()).listener_pid, live.pid);
     assert.match(notices.at(-1), new RegExp("wake=" + mode));
     return live.pid;
@@ -215,6 +226,12 @@ if (args.length === 2 && args[0] === "status" && args[1] === "space") {
   const original = listening("original");
   await emit("session_start", {}, original);
   try {
+    if (process.argv[2]) {
+      await listen("", original);
+      assert.match(notices.at(-1), /AIRC listener could not start/);
+      await assert.rejects(readFile(lease), { code: "ENOENT" });
+      await writeFile(selector, join(dir, "first-member"));
+    }
     await writeFile(pending, "");
     await listen("", original);
     assert.match(notices.at(-1), /pending delivery/);
@@ -235,6 +252,7 @@ if (args.length === 2 && args[0] === "status" && args[1] === "space") {
   const replacement = listening("replacement");
   await emit("session_start", { reason: "new" }, replacement);
   try {
+    if (process.argv[2]) await writeFile(selector, join(dir, "second-member"));
     // The existing process still has its worker default after /new.
     await listen("messages", replacement);
     await verifyWake("messages");

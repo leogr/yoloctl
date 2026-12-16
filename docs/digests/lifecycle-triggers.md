@@ -4,6 +4,7 @@ Verification: `40e501907d6a332187b47a363c207423149f7e81` and the accompanying de
 Managed listener arming verified at `821761474` and accompanying changes.
 Automatic startup arming verified at `2b9b74d694ff1a2829caf312cad4f1f2aa26c771` and accompanying changes.
 Chat CLI, runtime and service anchors re-checked at `7fc8530f` and accompanying changes.
+Chat allocation and membership paths re-read at `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
 
 [FACT] A box manifest or template can carry an ordered `triggers` list.
 Each entry has a unique name, one event and one action. `when` compares
@@ -67,8 +68,8 @@ this operation started. A verified replacement still running orders
 `box.recreated` before `box.started`. A verified replacement already
 stopped yields its recreated event only. A successful initial
 materialization can produce a start. Failure, rollback or a different
-run yields no replacement event. Enrollment and revocation with
-`--recreate` share the run recorder from the typed chat operation.
+run yields no replacement event. A stopped chat layout allocation launches no
+new run and produces no start event.
 [18](#source-18) [19](#source-19) [21](#source-21)
 
 [FACT] A supported enrolled agent start can publish `session.started`

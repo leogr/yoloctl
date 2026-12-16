@@ -58,11 +58,10 @@ func newChatCmd() *cobra.Command {
 	status.RunE = func(cmd *cobra.Command, _ []string) error {
 		return runChatCommand(cmd, "chat.status", chatRuntimeRequest{})
 	}
-	enroll := &cobra.Command{Use: "enroll BOX", Short: "Enroll this declaration with a private room credential", Long: "Enroll a box with its private managed room credential. Existing boxes need current private binds; only explicit --recreate replaces their container. When enrollment creates or replaces an agent container, it also requests the agent session without attaching. With --connect, the requested client connects first. Otherwise the new agent box uses its ordinary space client. A connection failure retains enrollment. The agent remains responsible for its wake listener.", Args: cobra.ExactArgs(1)}
-	revoke := &cobra.Command{Use: "revoke BOX|MEMBER_ID", Short: "Revoke a box's membership and disconnect its clients", Long: "Revoke a box's chat membership and disconnect its clients. A box name revokes its one active membership, even after the box was destroyed or replaced; a member ID from chat status revokes that immutable membership. An argument of 32 lowercase hex characters is always a member ID. The human member and the chat server are not box memberships and cannot be revoked. When --recreate creates or replaces an agent container, it also requests the agent session without reconnecting the box to chat.", Args: cobra.ExactArgs(1)}
+	enroll := &cobra.Command{Use: "enroll BOX", Short: "Enroll this declaration with a private room credential", Long: "Enroll a box in this space’s chat without starting or replacing its container. The box needs yolo.chat.skill. Add --connect to connect one named client in a running box after enrollment succeeds. A failed connection leaves the box enrolled. The agent manages its listener.", Args: cobra.ExactArgs(1)}
+	revoke := &cobra.Command{Use: "revoke BOX|MEMBER_ID", Short: "Revoke a box's membership and disconnect its clients", Long: "Revoke a box's chat membership and disconnect its clients. A box name revokes its one active membership, even after the box was destroyed or replaced; a member ID from chat status revokes that immutable membership. An argument of 32 lowercase hex characters is always a member ID. The human member and the chat server are not box memberships and cannot be revoked. After the server revokes access, yoloctl removes that membership’s private chat files without replacing the container.", Args: cobra.ExactArgs(1)}
 	for _, sub := range []*cobra.Command{enroll, revoke} {
 		sub.Flags().Uint64("generation", 0, "Require this desired generation (default current generation under the native lock)")
-		sub.Flags().Bool("recreate", false, "Explicitly recreate the matching participant box to install/remove binds; private container-home data is lost, native account data and host workdirs survive")
 		sub.Flags().Bool("json", false, "Print observed desired and applied state as JSON")
 	}
 	enroll.Flags().Bool("connect", false, "Connect a named AIRC client only after enrollment succeeds; the agent manages its wake listener")
@@ -72,8 +71,7 @@ func newChatCmd() *cobra.Command {
 	}
 	revoke.RunE = func(cmd *cobra.Command, args []string) error {
 		g, _ := cmd.Flags().GetUint64("generation")
-		recreate, _ := cmd.Flags().GetBool("recreate")
-		status, err := callChatController(cmd.Context(), cmd, "chat.revoke", chatRuntimeRequest{MemberID: args[0], Generation: g, Recreate: recreate})
+		status, err := callChatController(cmd.Context(), cmd, "chat.revoke", chatRuntimeRequest{MemberID: args[0], Generation: g})
 		if err != nil {
 			return err
 		}

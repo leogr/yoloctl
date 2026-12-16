@@ -1,15 +1,10 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"io"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/spf13/cobra"
@@ -83,76 +78,14 @@ func TestChatOperatorFrontendUsesExplicitMethodsAndCurrentSpace(t *testing.T) {
 	}
 }
 
-func TestChatOperatorEnrollmentPreflightPreservesSelfAndHumanIdentity(t *testing.T) {
-	p := controller.Principal{Box: "caller", Incarnation: "live"}
-	store, inventory := roomRuntimeFixture(t)
-	defaultInput := chatRuntimeRequest{DefaultHuman: "sandbox"}
-	if err := validateOperatorChatRuntime(p, "chat.ensure", defaultInput, nil); err == nil {
-		t.Fatal("operator guest username became the human identity")
-	}
-	if _, err := os.Stat(filepath.Join(store.Disk, "config", "chat.json")); !os.IsNotExist(err) {
-		t.Fatal("preflight rejection created a room", err)
-	}
-	r, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "person"}, inventory)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := validateOperatorChatRuntime(p, "chat.ensure", defaultInput, r); err != nil {
-		t.Fatal("existing human identity needs no replacement flag", err)
-	}
-	self := managedchat.Member{ID: managedchat.NewID(), BoxID: agentbox.NewIdentity(), Name: p.Box}
-	r.Members = append(r.Members, self)
-	before, err := json.Marshal(r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, tc := range []struct {
-		method string
-		input  chatRuntimeRequest
-	}{
-		{"chat.enroll", chatRuntimeRequest{Box: p.Box, Recreate: true}},
-		{"chat.revoke", chatRuntimeRequest{MemberID: self.ID, Recreate: true}},
-		{"chat.revoke", chatRuntimeRequest{MemberID: p.Box, Recreate: true}},
+func TestOperatorCanChangeOwnChatMembershipInPlace(t *testing.T) {
+	principal := controller.Principal{Box: "self", Incarnation: "live"}
+	for method, request := range map[string]chatRuntimeRequest{
+		"chat.enroll": {Box: "self", Connect: true},
+		"chat.revoke": {MemberID: "self"},
 	} {
-		if err := validateOperatorChatRuntime(p, tc.method, tc.input, r); err == nil {
-			t.Fatal("calling operator recreation accepted", tc.method)
+		if err := validateOperatorChatRuntime(principal, method, request, nil); err != nil {
+			t.Fatal(method, err)
 		}
-		tc.input.Recreate = false
-		if err := validateOperatorChatRuntime(p, tc.method, tc.input, r); err != nil {
-			t.Fatal("safe desired self membership rejected", err)
-		}
-	}
-	if err := validateOperatorChatRuntime(p, "chat.enroll", chatRuntimeRequest{Box: "peer", Recreate: true}, r); err != nil {
-		t.Fatal("peer recreation denied", err)
-	}
-	// Self is recognised by name even without a room or an active membership.
-	if err := validateOperatorChatRuntime(p, "chat.revoke", chatRuntimeRequest{MemberID: p.Box, Recreate: true}, nil); err == nil {
-		t.Fatal("calling operator recreation by name accepted without a room")
-	}
-	if err := validateOperatorChatRuntime(p, "chat.revoke", chatRuntimeRequest{MemberID: "peer", Recreate: true}, r); err != nil {
-		t.Fatal("peer revocation recreation denied", err)
-	}
-	// A caller named like a member ID: that argument names the member with
-	// that ID, here a peer, never the caller; the caller's own ID stays self.
-	hex := controller.Principal{Box: strings.Repeat("a", 32), Incarnation: "live"}
-	mine := managedchat.Member{ID: strings.Repeat("b", 32), BoxID: agentbox.NewIdentity(), Name: hex.Box}
-	peer := managedchat.Member{ID: hex.Box, BoxID: agentbox.NewIdentity(), Name: "peer"}
-	collide := &managedchat.Room{Members: []managedchat.Member{mine, peer}}
-	if err := validateOperatorChatRuntime(hex, "chat.revoke", chatRuntimeRequest{MemberID: hex.Box, Recreate: true}, collide); err != nil {
-		t.Fatal("peer recreation by a member ID equal to the caller's name denied", err)
-	}
-	if err := validateOperatorChatRuntime(hex, "chat.revoke", chatRuntimeRequest{MemberID: mine.ID, Recreate: true}, collide); err == nil {
-		t.Fatal("calling operator recreation by its own member ID accepted")
-	}
-	if err := validateOperatorChatRuntime(controller.Principal{}, "chat.enroll", chatRuntimeRequest{Box: p.Box, Recreate: true}, r); err != nil {
-		t.Fatal("host recreation denied", err)
-	}
-	after, _ := json.Marshal(r)
-	if !bytes.Equal(before, after) {
-		t.Fatal("operator preflight changed membership")
-	}
-	ctx := withControllerPrincipal(t.Context(), p)
-	if currentControllerPrincipal(ctx) != p || !currentControllerPrincipal(t.Context()).Admin() {
-		t.Fatal("trusted principal context changed")
 	}
 }

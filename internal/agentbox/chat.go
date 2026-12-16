@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentboximage"
@@ -16,6 +18,26 @@ import (
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 )
+
+const participantChatFeature = "yolo.chat.skill"
+
+// ObserveChatLayout records the layout to verify against native storage.
+func (c *Config) ObserveChatLayout(details *container.Details) {
+	c.chatLayout = details.Labels[managedchat.LayoutLabel]
+}
+
+func (c *Config) FixedChatInstalled() bool { return c.chatLayout == managedchat.FixedLayout }
+
+// DeclaresChat resolves the declaration before adding runtime-only features.
+func DeclaresChat(c *Config) (bool, error) {
+	names, err := EffectiveFeaturesStrict(c)
+	return slices.Contains(names, participantChatFeature), err
+}
+
+func nativeChatProjectionStore(c *Config) managedchat.Store {
+	native := spaceenv.Current()
+	return managedchat.Store{Space: c.Space, Disk: native.DiskMount, DiskID: native.DiskID, UID: native.UID, GID: native.GID}
+}
 
 func refreshChatProjection(c *Config) error {
 	c.chat = nil
@@ -26,8 +48,17 @@ func refreshChatProjection(c *Config) error {
 	if err := spaceenv.RequireSpace(c.Space); err != nil {
 		return err
 	}
-	s := managedchat.Store{Space: c.Space, Disk: native.DiskMount, DiskID: native.DiskID, UID: native.UID, GID: native.GID}
-	p, err := s.Projection(managedchat.Box{Name: c.Name, ID: c.ID})
+	s := nativeChatProjectionStore(c)
+	box := managedchat.Box{Name: c.Name, ID: c.ID}
+	if c.chatLayout == managedchat.FixedLayout {
+		p, err := s.ParticipantProjection(box, false)
+		c.chat = p
+		return err
+	}
+	if c.chatLayout != "" {
+		return fmt.Errorf("box %s has an unsupported chat layout; run yoloctl space upgrade %s on the host", c.Name, c.Space)
+	}
+	p, err := s.Projection(box)
 	if err != nil {
 		return fmt.Errorf("managed chat projection: %w", err)
 	}
@@ -46,17 +77,7 @@ func refreshChatProjection(c *Config) error {
 			return err
 		}
 	}
-	if err := validateChatMemberFeature(c, p); err != nil {
-		return err
-	}
 	c.chat = p
-	return nil
-}
-
-func validateChatMemberFeature(c *Config, p *managedchat.Projection) error {
-	if p != nil && p.MemberMount == managedchat.MemberDataMount && !slices.Contains(effectiveFeatures(c), "yolo.chat.skill") {
-		return fmt.Errorf("enrolled chat member %s requires the yolo.chat.skill feature; restore it in box %s or run yoloctl chat revoke %s --space %s", p.MemberID, c.Name, p.MemberID, c.Space)
-	}
 	return nil
 }
 
@@ -71,12 +92,12 @@ func ChatDataUpgradeConfig(c *Config) (*Config, error) {
 		return nil, errors.New("chat upgrade requires its current member projection")
 	}
 	next.chat.MemberMount = managedchat.MemberDataMount
+	next.chat.Fixed = true
+	next.chat.DiskID = spaceenv.Current().DiskID
+	next.chatLayout = managedchat.FixedLayout
 	next.chat.Binds = slices.DeleteFunc(next.chat.Binds, func(bind managedchat.Bind) bool {
 		return bind.Target == managedchat.IdentityMount
 	})
-	if err := validateChatMemberFeature(&next, next.chat); err != nil {
-		return nil, err
-	}
 	if err := ValidateDataMountDeclaration(&next); err != nil {
 		return nil, err
 	}
@@ -102,16 +123,98 @@ func SameDeclaration(a, b *Config) bool {
 	}
 	x, y := *a, *b
 	x.chat, y.chat = nil, nil
+	x.chatLayout, y.chatLayout = "", ""
 	return reflect.DeepEqual(x, y)
 }
 
 // ValidateChatDeclaration runs before a native declaration save or lifecycle
 // teardown, even when explicit recreation is authorized. It does no I/O on a
 // host-only ordinary Save and never mints IDs or enables a dormant room.
-func ValidateChatDeclaration(c *Config) error { return refreshChatProjection(c) }
+func ValidateChatDeclaration(c *Config) error {
+	if err := refreshChatProjection(c); err != nil {
+		return err
+	}
+	if c.chat == nil || c.chat.Server || c.chat.MemberID == "" {
+		return nil
+	}
+	return RequireChatMemberFeature(c, c.chat.MemberID)
+}
+
+// RequireChatMemberFeature validates the declaration for an already verified
+// membership without selecting or checking the current projection.
+func RequireChatMemberFeature(c *Config, member string) error {
+	enabled, err := DeclaresChat(c)
+	if err != nil {
+		return err
+	}
+	if !enabled {
+		return fmt.Errorf("box %s still uses its managed chat membership; run yoloctl chat revoke %s --space %s before removing yolo.chat.skill", c.Name, member, c.Space)
+	}
+	return nil
+}
+
+// ValidateChatAllocation is read-only and runs before saving a new
+// declaration or retiring a container. A future endpoint is reserved only
+// during actual creation under the native space guard.
+func ValidateChatAllocation(ctx context.Context, c *Config) error {
+	if !spaceenv.Native() {
+		return nil
+	}
+	if err := spaceenv.RequireSpace(c.Space); err != nil {
+		return err
+	}
+	enabled, err := DeclaresChat(c)
+	if err != nil || !enabled {
+		return err
+	}
+	store := nativeChatProjectionStore(c)
+	owner, err := store.AllocationMember(managedchat.Box{Name: c.Name, ID: c.ID})
+	if err != nil || owner.Server {
+		return err
+	}
+	if owner.Legacy {
+		return fmt.Errorf("box %s has a legacy chat projection; run yoloctl space upgrade %s on the host", c.Name, c.Space)
+	}
+	for _, mount := range c.Mounts {
+		if chatTargetsOverlap(mount.Target, managedchat.EndpointMount) {
+			return errors.New("ordinary mounts cannot overlap the managed chat endpoint")
+		}
+	}
+	if approved, ok := ctx.Value(chatFolderPreservationKey{}).(chatFolderPreservation); ok && approved.moves != (managedchat.ParticipantFolderMoves{}) {
+		if approved.disk != store.DiskID || approved.box != c.Name {
+			return errors.New("chat folder preservation refers to a different box or disk")
+		}
+		return store.CheckParticipantFolderMoves(c.Name, approved.moves)
+	}
+	return store.CheckParticipantAllocation(managedchat.Box{Name: c.Name, ID: c.ID},
+		owner.Member, owner.Member)
+}
 
 func ChatServerCommand() []string {
 	return []string{"/bin/sh", "-c", "umask 077; exec /usr/local/bin/aircd serve --config " + managedchat.ServerConfigMount + "/server.toml"}
+}
+
+func usesChatServerImage(c *Config) (bool, error) {
+	if !slices.Equal(c.SessionCommand, ChatServerCommand()) {
+		return false, nil
+	}
+	if err := spaceenv.RequireSpace(c.Space); err != nil {
+		return false, err
+	}
+	room, err := nativeChatProjectionStore(c).ReadManifestSnapshot()
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if room.Server.Name != c.Name || room.Backend.IsService() {
+		return false, nil
+	}
+	if err := ValidateChatServer(c, room.Server); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // ValidateChatServer also guards ordinary box create/recreate paths. The
@@ -134,6 +237,9 @@ func PrepareChatRuntime(c *Config, inspect func() (*container.Details, error)) e
 		return nil
 	}
 	native := spaceenv.Current()
+	if !c.chat.Server {
+		return managedchat.PreparePublicEndpoint(spaceenv.RunRoot, c.chat.RoomID, native.UID, native.GID)
+	}
 	return managedchat.PrepareEndpoints(spaceenv.RunRoot, c.chat, native.UID, native.GID)
 }
 
@@ -188,11 +294,32 @@ func chatRole(p *managedchat.Projection) string {
 }
 
 func addChatRunOptions(c *Config, opts *container.RunOptions) error {
-	if err := PrepareChatRuntime(c, nil); err != nil {
+	c.chatLayout = ""
+	if err := VerifyChatServerStart(c, nil); err != nil {
 		return err
 	}
 	p := c.chat
-	if p == nil {
+	var folders managedchat.ParticipantFolders
+	enabled, err := DeclaresChat(c)
+	if err != nil {
+		return err
+	}
+	if spaceenv.Native() && enabled && (p == nil || !p.Server) {
+		store := nativeChatProjectionStore(c)
+		box := managedchat.Box{Name: c.Name, ID: c.ID}
+		var err error
+		p, err = store.ParticipantProjection(box, true)
+		if err != nil {
+			return err
+		}
+		folders, err = store.PrepareParticipantAllocation(box, p.MemberID != "", p.MemberID != "")
+		if err != nil {
+			return err
+		}
+		c.chat = p
+		c.chatLayout = managedchat.FixedLayout
+	}
+	if p == nil || !p.Server && !enabled {
 		return nil
 	}
 	for _, m := range opts.Mounts {
@@ -202,13 +329,28 @@ func addChatRunOptions(c *Config, opts *container.RunOptions) error {
 			}
 		}
 	}
+	native := spaceenv.Current()
+	if p.Server {
+		if err := managedchat.PrepareEndpoints(spaceenv.RunRoot, p, native.UID, native.GID); err != nil {
+			return err
+		}
+	} else if err := managedchat.PreparePublicEndpoint(spaceenv.RunRoot, p.RoomID, native.UID, native.GID); err != nil {
+		return err
+	}
 	for _, b := range p.Binds {
-		opts.Mounts = append(opts.Mounts, container.Mount{Source: b.Source, Destination: b.Target, ReadOnly: b.ReadOnly})
+		opts.Mounts = append(opts.Mounts, container.Mount{Source: b.Source, Destination: b.Target, ReadOnly: b.ReadOnly, NonRecursive: p.Fixed})
 	}
 	opts.Labels[managedchat.RoomLabel] = p.RoomID
 	opts.Labels[managedchat.BoxLabel] = p.BoxID
-	opts.Labels[managedchat.MemberLabel] = p.MemberID
-	opts.Labels[managedchat.RoleLabel] = chatRole(p)
+	if p.Fixed {
+		opts.Labels[managedchat.LayoutLabel] = managedchat.FixedLayout
+		opts.Labels[managedchat.DiskLabel] = p.DiskID
+		opts.Labels[managedchat.MemberInodeLabel] = strconv.FormatUint(folders.Member, 10)
+		opts.Labels[managedchat.ClientInodeLabel] = strconv.FormatUint(folders.Client, 10)
+	} else {
+		opts.Labels[managedchat.MemberLabel] = p.MemberID
+		opts.Labels[managedchat.RoleLabel] = chatRole(p)
+	}
 	opts.Labels[managedchat.IncarnationLabel] = NewIdentity()
 	return addChatEnvironment(c, opts, p)
 }
@@ -268,7 +410,9 @@ func addChatEnvironment(c *Config, opts *container.RunOptions, p *managedchat.Pr
 		if _, exists := env[key]; exists {
 			return errors.New("account injection overlaps managed chat discovery")
 		}
-		env[key] = value
+		if !p.Fixed || key == "YOLOCTL_CHAT_CONFIG" {
+			env[key] = value
+		}
 	}
 	if p.Server {
 		for key, value := range chatServerEnvironment {
@@ -299,9 +443,16 @@ func addChatEnvironment(c *Config, opts *container.RunOptions, p *managedchat.Pr
 func chatBindingReason(c *Config, actual ActualState) string {
 	want := chatMounts(c.chat)
 	if reason := extraMountsRecreateReason(want, actual.ChatMounts); reason != "" {
+		if c.FixedChatInstalled() {
+			return chatMountChange(c)
+		}
 		return "managed chat bindings changed; explicit box recreate required"
 	}
 	p := c.chat
+	if !c.FixedChatInstalled() && (actual.Labels[managedchat.DiskLabel] != "" ||
+		actual.Labels[managedchat.MemberInodeLabel] != "" || actual.Labels[managedchat.ClientInodeLabel] != "") {
+		return "managed chat layout evidence disagrees; inspect the box before starting it"
+	}
 	if p == nil {
 		for _, label := range []string{managedchat.RoomLabel, managedchat.BoxLabel, managedchat.MemberLabel, managedchat.RoleLabel, managedchat.IncarnationLabel} {
 			if actual.Labels[label] != "" {
@@ -310,10 +461,23 @@ func chatBindingReason(c *Config, actual ActualState) string {
 		}
 		return ""
 	}
+	if p.Fixed {
+		if actual.Labels[managedchat.LayoutLabel] != managedchat.FixedLayout ||
+			actual.Labels[managedchat.RoomLabel] != p.RoomID || actual.Labels[managedchat.DiskLabel] != p.DiskID ||
+			actual.Labels[managedchat.BoxLabel] != p.BoxID || actual.Labels[managedchat.MemberLabel] != "" ||
+			actual.Labels[managedchat.RoleLabel] != "" || layout.ValidateIdentity(actual.Labels[managedchat.IncarnationLabel]) != nil {
+			return "managed chat runtime identity differs; explicit box recreate required"
+		}
+		return ""
+	}
 	if actual.Labels[managedchat.RoomLabel] != p.RoomID || actual.Labels[managedchat.BoxLabel] != p.BoxID || actual.Labels[managedchat.MemberLabel] != p.MemberID || actual.Labels[managedchat.RoleLabel] != chatRole(p) || layout.ValidateIdentity(actual.Labels[managedchat.IncarnationLabel]) != nil {
 		return "managed chat runtime identity differs; explicit box recreate required"
 	}
 	return ""
+}
+
+func chatMountChange(c *Config) string {
+	return fmt.Sprintf("Box %s has different chat mounts. Run yoloctl box recreate %s --space %s. Recreation removes files stored only in the container.", c.Name, c.Name, c.Space)
 }
 
 // chatServerRuntimeReason is the managed server's create-time deployment
@@ -378,11 +542,47 @@ func chatServerEnvironmentReason(env []string) string {
 // VerifyChatRuntime rejects name reuse, copied/stale labels and any missing,
 // duplicate, writable or foreign bind. It does not prove server application.
 func VerifyChatRuntime(c *Config, details *container.Details) error {
+	return verifyObservedChatRuntime(c, details, false)
+}
+
+// VerifyChatDataUpgradeRuntime verifies legacy binds for the data move.
+func VerifyChatDataUpgradeRuntime(c *Config, details *container.Details) error {
+	return verifyObservedChatRuntime(c, details, true)
+}
+
+func verifyObservedChatRuntime(c *Config, details *container.Details, dataMove bool) error {
 	if details == nil {
 		return errors.New("managed chat requires authoritative container inspection")
 	}
+	c.ObserveChatLayout(details)
 	if err := refreshChatProjection(c); err != nil {
 		return err
+	}
+	if spaceenv.Native() && c.chatLayout == "" && (c.chat == nil || !c.chat.Server) &&
+		(details.Labels[managedchat.DiskLabel] != "" || details.Labels[managedchat.MemberInodeLabel] != "" ||
+			details.Labels[managedchat.ClientInodeLabel] != "") {
+		return dataStorageError(c, errors.New("managed chat layout evidence disagrees"))
+	}
+	enabled, err := DeclaresChat(c)
+	if err != nil {
+		return err
+	}
+	if spaceenv.Native() && enabled && !dataMove && c.chatLayout == "" && (c.chat == nil || !c.chat.Server) {
+		if c.chat != nil && c.chat.MemberMount == managedchat.IdentityMount {
+			return fmt.Errorf("box %s has a legacy chat projection; run yoloctl space upgrade %s on the host", c.Name, c.Space)
+		}
+		return StartRecreateError(c, oldAllocationReason)
+	}
+	if c.chat != nil && c.chat.Fixed {
+		store := nativeChatProjectionStore(c)
+		folders, err := store.ReadParticipantFolders(managedchat.Box{Name: c.Name, ID: c.ID})
+		if err != nil {
+			return dataStorageError(c, err)
+		}
+		if details.Labels[managedchat.MemberInodeLabel] != strconv.FormatUint(folders.Member, 10) ||
+			details.Labels[managedchat.ClientInodeLabel] != strconv.FormatUint(folders.Client, 10) {
+			return dataStorageError(c, errors.New("container and native chat folder identities differ"))
+		}
 	}
 	if err := verifyChatRuntimeProjection(c, details); err != nil {
 		return err
@@ -412,14 +612,13 @@ func ChatParticipantIdentity(c *Config) (roomID, memberID string) {
 	return c.chat.RoomID, c.chat.MemberID
 }
 
-// ChatClientPaths uses the projection already proved against the retained
-// runtime by VerifyChatRuntime. New member mounts use the same path as the
-// image's airc launcher. The legacy box continues using its original store.
+// ChatClientPaths uses the projection already proved by VerifyChatRuntime.
+// The command and the image's airc launcher use the same membership store.
 func ChatClientPaths(c *Config) (config, state string) {
-	if c.chat != nil && c.chat.MemberMount == managedchat.MemberDataMount {
-		return managedchat.MemberDataMount + "/" + managedchat.ClientConfigFile, managedchat.ClientDataMount
+	if c.chat == nil || !c.chat.Fixed || c.chat.MemberID == "" || c.chat.ClientStore == "" {
+		return "", ""
 	}
-	return managedchat.IdentityMount + "/" + managedchat.ClientConfigFile, managedchat.LegacyClientState
+	return managedchat.MemberDataMount + "/" + managedchat.ClientConfigFile, c.chat.ClientStore
 }
 
 func verifyChatRuntimeProjection(c *Config, details *container.Details) error {

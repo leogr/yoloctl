@@ -170,11 +170,12 @@ func TestManageUncertainAndRefused(t *testing.T) {
 }
 
 // #space offers no Archive; Destroy names every channel and a coordinator
-// vacancy; a member page names a pending recreate and offers it apart.
+// vacancy; a member page shows the layout remedy with the affected box.
 func TestManageWords(t *testing.T) {
 	h := newManageHarness(t, 100)
 	s := manageFixture()
 	s.Boxes[1].RecreatePending = true
+	s.Boxes[1].ChatReason = "Box ivy is enrolled but its container lacks the chat folders."
 	h.open(t, s)
 	h.row(t, "#space")
 	for _, b := range h.m.manageButtons() {
@@ -185,14 +186,14 @@ func TestManageWords(t *testing.T) {
 	h.key(tea.KeyEscape, 0)
 	h.row(t, "#research")
 	h.row(t, "ivy")
-	if !strings.Contains(h.screen(), "Membership saved · credentials need a recreate") {
-		t.Fatalf("pending recreate not shown:\n%s", h.screen())
+	if !strings.Contains(h.screen(), s.Boxes[1].ChatReason) {
+		t.Fatalf("chat layout remedy missing:\n%s", h.screen())
 	}
-	h.button(t, "Recreate to apply credentials…")
-	if !strings.Contains(h.screen(), "Recreating replaces the container: files outside its binds and its running sessions") {
-		t.Fatalf("recreate words:\n%s", h.screen())
+	for _, button := range h.m.manageButtons() {
+		if strings.Contains(button, "Recreate") {
+			t.Fatalf("Manage offered a credential replacement: %s", button)
+		}
 	}
-	h.key(tea.KeyEscape, 0)
 	h.key(tea.KeyEscape, 0)
 	h.row(t, "lead")
 	h.button(t, "Destroy box…")
@@ -535,31 +536,24 @@ func TestManageStartNamesUnattendedAgentAndPrivilege(t *testing.T) {
 	}
 }
 
-func TestManageCredentialReplacementDisclosesTheAgentAndReadsAfterFailure(t *testing.T) {
+func TestManageStartReadsCurrentBoxAfterKnownAgentFailure(t *testing.T) {
 	h := newManageHarness(t, 100)
 	s := manageFixture()
-	s.Boxes[1].RecreatePending = true
-	s.Boxes[1].Privileged = true
+	s.Boxes[1].Running = false
 	h.open(t, s)
 	h.row(t, "#research")
 	h.row(t, "ivy")
-	h.button(t, "Recreate to apply credentials…")
-	words := strings.Join(strings.Fields(strings.ReplaceAll(h.screen(), "│", " ")), " ")
-	for _, want := range []string{"consume quota and run session triggers.", "it runs with access to root in the space VM"} {
-		if !strings.Contains(words, want) {
-			t.Fatalf("credential replacement consent missing %q in %s", want, words)
-		}
-	}
-	h.button(t, "Recreate ivy")
+	h.button(t, "Start ivy…")
+	h.button(t, "Start ivy")
 	const detail = "The agent session for box ivy was not launched. No agent credentials."
 	h.m.Update(ManageResultMsg{Step: h.steps[0], State: ManageUncertain, Err: errors.New(detail)})
-	if out := h.screen(); !strings.Contains(out, "Recreate ivy: "+detail) ||
+	if out := h.screen(); !strings.Contains(out, "Start ivy: "+detail) ||
 		!strings.Contains(out, "Waiting for the latest box state before another action can run.") ||
 		strings.Contains(out, "reply was lost") || h.reads != 2 {
-		t.Fatalf("credential replacement failure missed its diagnostic or fresh read:\n%s", out)
+		t.Fatalf("startup failure missed its diagnostic or fresh read:\n%s", out)
 	}
 	h.m.Update(ManageSnapshotMsg{Snapshot: s})
 	if h.m.overlay.manage.readPending != "" || len(h.steps) != 1 {
-		t.Fatal("fresh state did not clear the read guard or repeated recreation")
+		t.Fatal("fresh state did not clear the read guard or repeated Start")
 	}
 }

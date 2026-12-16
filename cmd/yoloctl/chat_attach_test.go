@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -119,10 +120,7 @@ func TestChatAttachGuardedSelectionPinsValidatedIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := r.Members[0]
-	projection, err := s.Projection(managedchat.Box{Name: m.Name, ID: m.BoxID})
-	if err != nil || projection == nil {
-		t.Fatal("member fixture has no private projection", err)
-	}
+	projection, labels := fixedChatTestParticipant(t, s, managedchat.Box{Name: m.Name, ID: m.BoxID})
 	if err := spaceenv.Configure(spaceenv.Context{Schema: 1, Space: "work", DiskID: s.DiskID, DiskUUID: "fixture", DiskMount: s.Disk, ConfigDir: filepath.Join(s.Disk, "config"), CatalogDir: spaceenv.CatalogRoot, HostConfigRoot: filepath.Join(s.Disk, "host"), UID: s.UID, GID: s.GID, Bundle: "fixture", Generation: "fixture"}); err != nil {
 		t.Fatal(err)
 	}
@@ -168,9 +166,7 @@ func TestChatAttachGuardedSelectionPinsValidatedIdentity(t *testing.T) {
 		}
 		mounts = append(mounts, map[string]any{"Source": filepath.Join(s.Disk, source), "Destination": folder.target, "RW": folder.writable})
 	}
-	labels := map[string]string{agentbox.LabelAgentbox: m.Name, agentbox.LabelSpace: cfg.Space,
-		managedchat.RoomLabel: r.ID, managedchat.BoxLabel: m.BoxID, managedchat.MemberLabel: m.ID,
-		managedchat.RoleLabel: "member", managedchat.IncarnationLabel: managedchat.NewID()}
+	labels[agentbox.LabelAgentbox], labels[agentbox.LabelSpace] = m.Name, cfg.Space
 	inspection, err := json.Marshal([]any{map[string]any{"Id": "fixture-container", "Name": m.Name,
 		"State":  map[string]any{"Status": "running", "Running": true},
 		"Config": map[string]any{"Labels": labels}, "Mounts": mounts}})
@@ -232,6 +228,25 @@ func TestChatAttachGuardedSelectionPinsValidatedIdentity(t *testing.T) {
 	_ = transport.Close()
 }
 
+func fixedChatTestParticipant(t *testing.T, store managedchat.Store, box managedchat.Box) (*managedchat.Projection, map[string]string) {
+	t.Helper()
+	projection, err := store.ParticipantProjection(box, false)
+	if err != nil || projection.MemberID == "" {
+		t.Fatal("member fixture has no fixed projection", err)
+	}
+	folders, err := store.ReadParticipantFolders(box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return projection, map[string]string{
+		managedchat.RoomLabel: projection.RoomID, managedchat.BoxLabel: box.ID,
+		managedchat.LayoutLabel: managedchat.FixedLayout, managedchat.DiskLabel: store.DiskID,
+		managedchat.MemberInodeLabel: strconv.FormatUint(folders.Member, 10),
+		managedchat.ClientInodeLabel: strconv.FormatUint(folders.Client, 10),
+		managedchat.IncarnationLabel: managedchat.NewID(),
+	}
+}
+
 func TestChatAttachGuardsAreCompleteHiddenAndReadOnlyLookupIsStrict(t *testing.T) {
 	cmd := newAgentboxAttachCmd()
 	if chatAttachGuardPresent(cmd) {
@@ -248,7 +263,7 @@ func TestChatAttachGuardsAreCompleteHiddenAndReadOnlyLookupIsStrict(t *testing.T
 	if !chatAttachGuardPresent(cmd) || validateChatAttachCommand(cmd, "work", []string{"coder"}) == nil {
 		t.Fatal("partial identity guard bypassed validation")
 	}
-	for _, input := range []chatRuntimeRequest{{}, {MemberID: "coder"}, {MemberID: managedchat.NewID(), Recreate: true}, {MemberID: managedchat.NewID(), Box: "coder"}, {MemberID: managedchat.NewID(), Nickname: "new"}} {
+	for _, input := range []chatRuntimeRequest{{}, {MemberID: "coder"}, {MemberID: managedchat.NewID(), Connect: true}, {MemberID: managedchat.NewID(), Box: "coder"}, {MemberID: managedchat.NewID(), Nickname: "new"}} {
 		payload, _ := json.Marshal(input)
 		handled, err := runControllerChatRuntime(t.Context(), controller.Request{Method: "chat.attach-target", Payload: payload}, io.Discard, io.Discard)
 		if !handled || err == nil || err.Error() != "chat attach target requires only an immutable member ID" {

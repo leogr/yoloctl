@@ -128,6 +128,21 @@ func (i LiveInspector) Inspect(ctx context.Context, c *Config) (ActualState, err
 	state.Account = ls.Account
 	state.UnconfinedNetwork = ls.UnconfinedNetwork
 	state.Runtime = ClassifyRuntime(details)
+	if spaceenv.Native() && details.MountsObserved && details.Labels[LabelAgentbox] == c.Name && details.Labels[LabelSpace] == c.Space {
+		if details.Labels[managedchat.LayoutLabel] != "" || details.Labels[managedchat.DiskLabel] != "" ||
+			details.Labels[managedchat.MemberInodeLabel] != "" || details.Labels[managedchat.ClientInodeLabel] != "" {
+			observed := *c
+			if err := VerifyChatRuntime(&observed, details); err != nil {
+				return ActualState{}, err
+			}
+		} else if c.chat == nil || !c.chat.Server {
+			enabled, err := DeclaresChat(c)
+			if err != nil {
+				return ActualState{}, err
+			}
+			state.OlderChatAllocation = enabled
+		}
+	}
 	state.SkillMountsKnown = true
 	currentBrowserSet := browserbridge.Source()
 	boundBrowserSet := browserMountSource(details)
@@ -312,6 +327,14 @@ type LiveApplier struct {
 
 // Create brings up a new agentbox container with the supplied policy.
 func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error {
+	c.chatLayout = ""
+	ctx, err := PlanChatFolderPreservation(ctx, c)
+	if err != nil {
+		return err
+	}
+	if err := ValidateChatAllocation(ctx, c); err != nil {
+		return err
+	}
 	if err := ValidateCacheDeclaration(c); err != nil {
 		return err
 	}
@@ -320,6 +343,21 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 	}
 	if c.Workdir.MountSource() == "" {
 		return errors.New("workdir is required to create an agentbox; the CLI fills this in at create time")
+	}
+	if err := a.PreserveApprovedChatFolders(ctx, c); err != nil {
+		return err
+	}
+	if spaceenv.Native() && c.ID == "" {
+		eligible, err := DeclaresChat(c)
+		if err != nil {
+			return err
+		}
+		if eligible {
+			c.ID = NewIdentity()
+			if err := c.Save(); err != nil {
+				return err
+			}
+		}
 	}
 	if err := a.clearCacheBeforeReplacementCreate(ctx, c); err != nil {
 		return err

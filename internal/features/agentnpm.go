@@ -30,6 +30,9 @@ func LookupRuntime(name string) (Feature, error) {
 }
 
 func lookupRuntime(name string, load func() (map[string]Feature, error)) (Feature, error) {
+	if f, ok := participantChatRuntimeFeature(name); ok {
+		return f, nil
+	}
 	if f, ok, err := agentNpmRuntimeFeature(name); ok {
 		return f, err
 	}

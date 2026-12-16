@@ -7,23 +7,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/leogr/yoloctl/internal/layout"
 )
 
-func TestFreshEnrollmentReplacesBothLeavesAndConfirmedRevokeClearsInPlace(t *testing.T) {
+func TestEnrollmentPreservesFoldersAndIsolatesSuccessiveClientStores(t *testing.T) {
 	s, inventory := fixture(t)
 	room := ensure(t, s, inventory)
 	box := Box{Name: "coder", ID: inventory.Declarations["coder"]}
-	disk := s.boxData()
-	if err := disk.Ensure(box.Name, []string{MemberDataFolder, ClientDataFolder}); err != nil {
-		t.Fatal(err)
-	}
-	for folder, file := range map[string]string{MemberDataFolder: "token", ClientDataFolder: "store"} {
-		if err := os.WriteFile(filepath.Join(s.Disk, "box-data", box.Name, folder, file), bytes.Repeat([]byte{'a'}, 64), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	store := filepath.Join(s.Disk, "box-data", box.Name, ClientDataFolder)
-	before, err := os.Stat(store)
+	initial, err := s.PrepareParticipantFolders(box, false, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,60 +23,88 @@ func TestFreshEnrollmentReplacesBothLeavesAndConfirmedRevokeClearsInPlace(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, secret := credential(t, s, room, room.Members[0].ID)
-	if bytes.Equal(secret, bytes.Repeat([]byte{'a'}, 64)) {
-		t.Fatal("fresh enrollment reused a pre-existing token")
+	first := room.Members[0]
+	token, secret := credential(t, s, room, first.ID)
+	leaf, _ := layout.BoxDataLeafRelative(box.Name, MemberDataFolder)
+	state, err := s.readClientStore(leaf, first.ID)
+	if err != nil || len(state)+1+32+len("/client.sock") != 99 {
+		t.Fatal("selected client store exceeds the socket path budget", state, err)
 	}
-	clean, err := os.Stat(store)
-	if err != nil || os.SameFile(before, clean) {
-		t.Fatal("fresh enrollment reused the old client-store directory", err)
+	store := filepath.Join(s.Disk, "box-data", box.Name, ClientDataFolder, filepath.Base(state))
+	if err := os.Mkdir(store, 0700); err != nil {
+		t.Fatal(err)
 	}
-	if files, err := os.ReadDir(store); err != nil || len(files) != 0 {
-		t.Fatal("fresh enrollment did not clear the client store", files, err)
-	}
-	if err := os.WriteFile(filepath.Join(store, "store"), []byte("retained"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(store, "client-history"), []byte("first"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	room, err = s.Enroll(box, room.Generation, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}
-	member := room.Members[0]
-	token, repeated := credential(t, s, room, member.ID)
-	if data, err := os.ReadFile(filepath.Join(store, "store")); err != nil || string(data) != "retained" || !bytes.Equal(secret, repeated) {
-		t.Fatal("repeated enrollment replaced active client state", err)
+	_, repeated := credential(t, s, room, first.ID)
+	if !bytes.Equal(secret, repeated) {
+		t.Fatal("repeated enrollment replaced active credentials")
 	}
-	leaf := filepath.Dir(token)
-	if err := os.Mkdir(filepath.Join(leaf, "extra"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	memberBefore, err := os.Stat(leaf)
-	if err != nil {
-		t.Fatal(err)
-	}
-	room, err = s.Revoke(member.ID, room.Generation, inventory)
+	room, err = s.Revoke(first.ID, room.Generation, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := s.ClearRevokedProjections(room); err != nil {
 		t.Fatal(err)
 	}
-	memberAfter, err := os.Stat(leaf)
-	if err != nil || !os.SameFile(memberBefore, memberAfter) {
-		t.Fatal("cleanup replaced the retained member bind", err)
-	}
-	if files, err := os.ReadDir(leaf); err != nil || len(files) != 0 {
-		t.Fatal("confirmed revoke left files visible", files, err)
+	if entries, err := os.ReadDir(filepath.Dir(token)); err != nil || len(entries) != 0 {
+		t.Fatal("confirmed revoke left credentials visible", entries, err)
 	}
 	room, err = s.Enroll(box, room.Generation, inventory)
 	if err != nil {
 		t.Fatal(err)
+	}
+	next := room.Members[1]
+	nextState, err := s.readClientStore(leaf, next.ID)
+	if err != nil || state == nextState {
+		t.Fatal("new membership reused the old client store", state, nextState, err)
+	}
+	if err := os.WriteFile(filepath.Join(store, "late"), []byte("old client"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(store), filepath.Base(nextState))); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("late old write reached the new store", err)
 	}
 	if err := s.ClearRevokedProjections(room); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Verify(room); err != nil {
-		t.Fatal("retry cleared a later enrollment", err)
+		t.Fatal("stale revoke cleared a later enrollment", err)
+	}
+	if now, err := s.ReadParticipantFolders(box); err != nil || now != initial {
+		t.Fatal("membership changed the bound folder identities", initial, now, err)
+	}
+}
+
+func TestEnrollmentRejectsSubstitutedChatFolder(t *testing.T) {
+	s, inventory := fixture(t)
+	room := ensure(t, s, inventory)
+	box := Box{Name: "coder", ID: inventory.Declarations["coder"]}
+	if _, err := s.PrepareParticipantFolders(box, false, false); err != nil {
+		t.Fatal(err)
+	}
+	relative, err := layout.BoxDataLeafRelative(box.Name, ClientDataFolder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(s.Disk, relative)
+	if err := os.Rename(path, path+"-original"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.boxData().Ensure(box.Name, []string{ClientDataFolder}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Enroll(box, room.Generation, inventory); err == nil || !strings.Contains(err.Error(), "folder identity changed") {
+		t.Fatalf("enrollment accepted a substituted folder: %v", err)
+	}
+	current, err := s.Load()
+	if err != nil || current.Generation != room.Generation || len(current.Members) != 0 {
+		t.Fatalf("refused enrollment changed the ledger: %v", err)
 	}
 }
 

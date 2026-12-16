@@ -33,12 +33,15 @@ const (
 )
 
 type WelcomeStatus struct {
-	Step     WelcomeStep
-	Operator string
+	Step              WelcomeStep
+	Operator          string
+	EnrollRunning     bool
+	EnrollUpgrade     bool
+	ChatFeatureRemedy string
 }
 
 type welcomeTip struct {
-	text, command, attach string
+	text, command, start, attach string
 }
 
 type welcomeView struct {
@@ -154,15 +157,28 @@ func makeWelcomeTip(status WelcomeStatus, space, cwd, login, prefix string) welc
 	case WelcomeNoChat:
 		return welcomeCommandTip("Tip: your space has no chat room yet. To create it, type:", "chat ensure", "")
 	case WelcomeEnroll:
-		command := "chat enroll " + operator + " --connect --recreate"
+		if status.ChatFeatureRemedy != "" {
+			return welcomeTip{text: status.ChatFeatureRemedy + "\n" + welcomeFillHint, command: "box edit " + operator + " --space " + space}
+		}
+		if status.EnrollUpgrade {
+			return welcomeCommandTip("This box needs to be recreated before enrollment.", "space upgrade "+space, "")
+		}
+		command := "chat enroll " + operator
+		start := ""
+		intro := fmt.Sprintf("Tip: To enroll %s, type:\n  %s\nTo start it and connect to chat, type:\n", operator, command)
+		if status.EnrollRunning {
+			command += " --connect"
+			intro = fmt.Sprintf("Tip: %s is not in the chat yet. To add it, type:\n  %s\n", operator, command)
+		} else {
+			start = "box start " + operator + " --no-attach"
+			intro += "  " + start + "\n"
+		}
 		attach := "attach " + operator
-		text := fmt.Sprintf(`Tip: %[1]s is not in the chat yet. To add it, type:
-  %[2]s
-Then attach to it and ask it to listen to the chat. Type:
-  %[3]s
+		text := fmt.Sprintf(`Then attach to it and ask it to listen to the chat. Type:
+  %s
 and say: "Join the space chat and keep listening for messages"
-`+welcomeFillHint, operator, command, attach)
-		return welcomeTip{text: text, command: command, attach: attach}
+`+welcomeFillHint, attach)
+		return welcomeTip{text: intro + text, command: command, start: start, attach: attach}
 	case WelcomeOnlyOperator:
 		return welcomeCommandTip(fmt.Sprintf("Tip: ask %s for what you need in the chat. To open it, type:", operator), "chat",
 			fmt.Sprintf("\nand say, for example: \"@%s create a box for %s with Claude and the go feature\"", operator, path))
@@ -228,6 +244,8 @@ func (m *model) welcomeLayout() ([]string, map[int]string) {
 				command = tip.command
 			case tip.attach != "" && logical == "  "+tip.attach:
 				command = tip.attach
+			case tip.start != "" && logical == "  "+tip.start:
+				command = tip.start
 			}
 		}
 		for _, line := range strings.Split(ansi.Wordwrap(logical, max(m.width-2, 1), ""), "\n") {

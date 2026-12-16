@@ -17,8 +17,10 @@ import (
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/manifestio"
 	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/spaceenv"
+	"github.com/leogr/yoloctl/internal/strictyaml"
 	"github.com/leogr/yoloctl/internal/trigger"
 	"github.com/pelletier/go-toml/v2"
 )
@@ -674,8 +676,24 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 			Name: "unassigned", Space: "work", Agent: "codex", Account: "shared",
 			Image: "local/codex:fixture", Workdir: NewEphemeralWorkdir("unassigned"),
 		}
-		if err := cfg.Save(); err != nil || cfg.ID != "" {
-			t.Fatalf("ordinary save assigned an identity: %q, %v", cfg.ID, err)
+		path, err := layout.BoxPath(cfg.Space, cfg.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.SchemaVersion = SchemaVersion
+		raw, err := strictyaml.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := manifestio.Write(path, raw, fileMode); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err = Load(cfg.Space, cfg.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.ID != "" {
+			t.Fatalf("legacy declaration identity: %q", cfg.ID)
 		}
 		read := readInstalledCodexTeamText
 		readInstalledCodexTeamText = func(*Config) (string, error) {
