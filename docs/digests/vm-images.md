@@ -174,7 +174,7 @@ earlier. [32](#source-32)
 4. <a id="source-4"></a> [Preparation](../../internal/firecracker/prepare_linux.go#L23) — `imageLock`, `prepareLocalImage`.
 5. <a id="source-5"></a> [Native assembly](../../internal/firecracker/assemble_linux.go#L655) — `assembleLocalImage`: virtual tree, ELF checks and ext4.
 6. <a id="source-6"></a> [Media verification](../../internal/firecracker/config.go#L139) — `VerifyImage`, `unchangedImage`.
-7. <a id="source-7"></a> [Grant checks](../../cmd/yoloctl/space_lifecycle.go#L31) — `rejectManagedHostPath`, `rejectSpaceHostPath`.
+7. <a id="source-7"></a> [Grant checks](../../cmd/yoloctl/space_lifecycle.go#L32) — `rejectManagedHostPath`, `rejectSpaceHostPath`.
 8. <a id="source-8"></a> [Image transaction](../../cmd/yoloctl/space_image_update.go#L20) — `recreateSpaceImage`, `replaceSpaceImage`.
 9. <a id="source-9"></a> [Lifecycle routing](../../cmd/yoloctl/controller_lifecycle.go#L29) — flags, host lock, dispatch.
 10. <a id="source-10"></a> [Checkpoint](../../internal/spaceconfig/bootstrap.go#L49) — `VMImageUpdate`, `Validate`, `Save`.

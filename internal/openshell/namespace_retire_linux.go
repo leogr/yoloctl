@@ -418,6 +418,15 @@ func presentPinPhase(state namespacePinRecord) bool {
 	return state.DirectoryMountID != 0 && state.PinMountID != 0 && state.DirectoryMountID != state.PinMountID && (state.Phase == pinPresent || state.Phase == pinPolicyApplyAttempt || state.Phase == pinPolicyReadback)
 }
 
+// markStoppedRunMountBusy marks only the unmount syscall's own bare EBUSY.
+// Every other error, including a wrapped one, keeps its ordinary failure.
+func markStoppedRunMountBusy(err error) error {
+	if err == unix.EBUSY {
+		return &StoppedRunMountBusy{Cause: err}
+	}
+	return err
+}
+
 // preparePinRetirementWith composes the same-boot hooks over the given kernel
 // side. A record without a marker outside the present-pin phases is settled
 // only through a verified start from the current observation; a pair outside
@@ -531,7 +540,7 @@ func preparePinRetirementWith(ctx context.Context, files *namespacePinFiles, own
 			if err != nil {
 				return err
 			}
-			return k.unmountPin(files.directory)
+			return markStoppedRunMountBusy(k.unmountPin(files.directory))
 		},
 		verifyPinGone: func(c context.Context) error {
 			if err := owner.inactive(c); err != nil {
@@ -551,7 +560,7 @@ func preparePinRetirementWith(ctx context.Context, files *namespacePinFiles, own
 			if err != nil {
 				return err
 			}
-			return k.unmountDirectory(files.lock.directories[4].file, files.record.Generation)
+			return markStoppedRunMountBusy(k.unmountDirectory(files.lock.directories[4].file, files.record.Generation))
 		},
 		verifyDirectoryGone: func(c context.Context) error {
 			// Reopen through the protected parent after the positive unmount.

@@ -127,7 +127,7 @@ Model-request fields verified on `e8308768` and accompanying changes.
 8. <a id="source-8"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L49-L110) — host/operator target and path selection, copy snapshots.
 9. <a id="source-9"></a> [internal/agentbox/workdir.go](../../internal/agentbox/workdir.go#L26) — workdir identity and canonicalization.
 10. <a id="source-10"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L835-L905) — grant classification and live bind checks.
-11. <a id="source-11"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L31-L68) — protected root rejection.
+11. <a id="source-11"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L32-L69) — protected root rejection.
 12. <a id="source-12"></a> [cmd/yoloctl/agentbox_copy.go](../../cmd/yoloctl/agentbox_copy.go#L26) — copy merge and destination validation.
 13. <a id="source-13"></a> [internal/agentprofile/profile.go](../../internal/agentprofile/profile.go#L54) — adapter schema and lookup.
 14. <a id="source-14"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L275) — `expandControllerPaths` validates and canonicalizes host path flags.

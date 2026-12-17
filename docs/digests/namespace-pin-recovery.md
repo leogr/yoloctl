@@ -1,6 +1,6 @@
 # Namespace pin recovery
 
-Verification: `db7ddbed92a2a365c1dff7837c4f9db47fda4a7b` and accompanying changes; re-read cited sources when changing behavior.
+Verification: `db7ddbed92a2a365c1dff7837c4f9db47fda4a7b` and accompanying changes; busy unmount mark at `ce84dbee72fc9441110b929d9a986eb0799dfb05` and accompanying changes; re-read cited sources when changing behavior.
 
 [FACT] An `unconfined_network` generation whose same-boot pin has no
 completion marker and is not a present pin (`pin-present`,
@@ -42,6 +42,11 @@ the existing sequences, split at the Stop acknowledgement. Only the marker
 writer differs. The observation is repeated before the Stop and after the
 inactive check, and must equal the verified start changed only by this call's
 acknowledged private change and unmounts. [6](#source-6) [7](#source-7)
+
+[FACT] A bare `EBUSY` from the pin or directory unmount syscall is wrapped as
+`StoppedRunMountBusy` inside the uncertainty, with its text and errno. The
+attempt phase stays recorded with no marker, and the next call's own Stop
+resumes it from the table above. [17](#source-17)
 
 [FACT] The verified start never enters `pinRetirementProgress`. A third
 writer, `publishRecoveredRetired`, writes the existing marker format. It
@@ -93,7 +98,7 @@ the file fixtures cannot show a bind mount ID. This is not live VM validation.
 
 ## Sources
 
-1. <a id="source-1"></a> [Same-boot routing](../../internal/openshell/namespace_retire_linux.go#L417-L443) — `presentPinPhase`, `preparePinRetirementWith`; adapter `prepareNativePinRetirement` at L339.
+1. <a id="source-1"></a> [Same-boot routing](../../internal/openshell/namespace_retire_linux.go#L417-L452) — `presentPinPhase`, `preparePinRetirementWith`; adapter `prepareNativePinRetirement` at L339.
 2. <a id="source-2"></a> [Entries](../../internal/openshell/namespace_retire_prepared_linux.go#L52-L86) — `afterContainerStop` (recreate, destroy), `stopAndRetire` (start, stop).
 3. <a id="source-3"></a> [Stop lock](../../internal/openshell/namespace_client_linux.go#L48) — `lockExistingNamespacePinsAt`; the removal scope takes the same lock in container_removal_scope_linux.go L138; flock wait in namespace_files_linux.go L180–L193.
 4. <a id="source-4"></a> [Observer](../../internal/openshell/namespace_mount_view_linux.go#L152-L206) — `validateNativePinMountView`; `observeNativePinMounts` L275–L343.
@@ -109,3 +114,4 @@ the file fixtures cannot show a bind mount ID. This is not live VM validation.
 14. <a id="source-14"></a> [Removal](../../internal/openshell/namespace_inventory_linux.go#L323-L386) — `addTemporary`, `addAbandoned`, `sameAbandonedAndTemporaries`; retirement kind container_retirement_linux.go L92–L115; mount move container_retirement_stage_linux.go L83–L90; steps namespace_cleanup_linux.go L228–L289.
 15. <a id="source-15"></a> [Sweep](../../internal/openshell/container_removal_scope_linux.go#L289-L343) — `SweepUnreferencedIncarnations`, run by create and destroy (docs/digests/generation-retirement.md); recreate creates in cmd/yoloctl/managed_applier.go L130–L138.
 16. <a id="source-16"></a> [Tests](../../internal/openshell/namespace_abandoned_linux_test.go#L1) — shapes, refusals, stop changes, convergence, removal, stage move, missing-container reads; recovery tests in namespace_recovery_linux_test.go.
+17. <a id="source-17"></a> [Busy unmount mark](../../internal/openshell/namespace_retire_linux.go#L421-L428) — `markStoppedRunMountBusy`, used at L543 and L563; namespace_recovery_linux_test.go `TestNamespaceRetirementMarksOnlyABusyUnmountAfterTheStop`.

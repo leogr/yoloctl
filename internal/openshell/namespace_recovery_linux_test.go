@@ -1103,3 +1103,106 @@ func TestNamespaceRecoveryNextCallSettlesAFailedOrLostStep(t *testing.T) {
 		})
 	}
 }
+
+// A busy unmount follows this call's Stop ACK and inactivity check. Only the
+// unmount syscall's own bare EBUSY is marked; it keeps its uncertainty, text
+// and errno, makes no later effect and leaves the recorded attempt, which the
+// next call settles with its own Stop once the mount is no longer busy.
+func TestNamespaceRetirementMarksOnlyABusyUnmountAfterTheStop(t *testing.T) {
+	pinned := func(k *recoveryKernel) { k.bound, k.pinned = true, true }
+	private := func(k *recoveryKernel) { k.bound = true }
+	effects := []string{"retire", "make-private", "unmount-pin", "unmount-directory"}
+	for _, test := range []struct {
+		name      string
+		phase     namespacePinPhase
+		configure func(*recoveryKernel)
+		busy      string // the kernel unmount that returns EBUSY
+		after     namespacePinPhase
+		final     namespacePinPhase
+		schema    int
+	}{
+		{"present-pin", pinPresent, pinned, "unmount-pin", pinUnmountAttempt, pinDirectoryUnmounted, 1},
+		{"present-directory", pinPresent, pinned, "unmount-directory", pinDirectoryUnmountAttempt, pinDirectoryUnmounted, 1},
+		{"recovered-pin", pinTableAbsent, pinned, "unmount-pin", pinUnmountAttempt, pinDirectoryUnmounted, 1},
+		{"recovered-directory", pinUnmounted, private, "unmount-directory", pinDirectoryUnmountAttempt, pinDirectoryUnmounted, 1},
+		{"recovered-partial", pinDirectoryPrivate, private, "unmount-directory", pinPartialUnmountAttempt, pinPartialUnmounted, 2},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			lock, files, k, record, cid := recoveryFilesAt(t, test.phase, test.configure)
+			k.fail[test.busy] = unix.EBUSY
+			prepared, err := preparePinRetirementWith(t.Context(), files, k.owner(), k.kernel())
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, err := prepared.stopAndRetire(t.Context())
+			_ = prepared.Close()
+			var uncertain *NativeEffectsUncertain
+			var busy *StoppedRunMountBusy
+			if !errors.As(err, &uncertain) || !errors.As(uncertain.Cause, &busy) || busy.Cause != unix.EBUSY || p.completed {
+				t.Fatal("busy unmount was not marked inside its uncertainty", p, err)
+			}
+			if err.Error() != "native runtime operation interrupted: device or resource busy" || !errors.Is(err, unix.EBUSY) {
+				t.Fatal("marked busy unmount changed its text or errno", err)
+			}
+			if k.count("stop") != 1 || k.events[len(k.events)-1] != test.busy {
+				t.Fatal("busy unmount was not this call's last step after one Stop", k.events)
+			}
+			again, err := lock.read(record, cid)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = again.Close() }()
+			if ok, err := again.readRetired(); ok || err != nil || recoveryPhase(t, again) != test.after {
+				t.Fatal("busy unmount left another phase or a marker", recoveryPhase(t, again), ok, err)
+			}
+			// The mount is no longer busy; the next stop or start settles it.
+			k.fail = map[string]error{}
+			next, err := preparePinRetirementWith(t.Context(), again, k.owner(), k.kernel())
+			if err != nil {
+				t.Fatal("next call refused the busy unmount's record", err)
+			}
+			defer func() { _ = next.Close() }()
+			if p, err := next.stopAndRetire(t.Context()); err != nil || !p.completed || k.count("stop") != 2 {
+				t.Fatal("next call did not settle the busy unmount with its own Stop", p, err, k.events)
+			}
+			if recoveryPhase(t, again) != test.final || recoveryMarkerSchema(t, again) != test.schema || k.bound || k.pinned {
+				t.Fatal("next call's phase, marker or mapping differ", recoveryPhase(t, again), k)
+			}
+		})
+	}
+	// The same errno anywhere else, or wrapped at an unmount, is not marked.
+	for _, phase := range []namespacePinPhase{pinPresent, pinTableAbsent} {
+		for name, control := range map[string]struct {
+			step string
+			err  error
+		}{
+			"stop":            {"stop", unix.EBUSY},
+			"inactive":        {"inactive", unix.EBUSY},
+			"wrapped-unmount": {"unmount-pin", fmt.Errorf("scripted: %w", unix.EBUSY)},
+		} {
+			_, files, k, _, _ := recoveryFilesAt(t, phase, pinned)
+			k.fail[control.step] = control.err
+			prepared, err := preparePinRetirementWith(t.Context(), files, k.owner(), k.kernel())
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, err := prepared.stopAndRetire(t.Context())
+			_ = prepared.Close()
+			var uncertain *NativeEffectsUncertain
+			var busy *StoppedRunMountBusy
+			if !errors.As(err, &uncertain) || !errors.Is(err, unix.EBUSY) || errors.As(err, &busy) || p.completed {
+				t.Fatal("busy errno outside the unmount syscall was marked", phase, name, p, err)
+			}
+			if k.count("stop") != 1 {
+				t.Fatal("control repeated or skipped the Stop", phase, name, k.events)
+			}
+			if control.step != "unmount-pin" {
+				for _, effect := range effects {
+					if k.count(effect) != 0 {
+						t.Fatal("failed Stop or inactivity check was followed by an effect", phase, name, k.events)
+					}
+				}
+			}
+		}
+	}
+}

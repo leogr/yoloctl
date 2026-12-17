@@ -47,6 +47,9 @@ one attempt: stop runs each cleanup step once and reports leftovers without
 failing; a start that submitted an engine start rolls a failure back with stop's
 steps. When another operation holds the space lock, `box stop` stops the exact
 container beside it without waiting and leaves cleanup to the next stop or start.
+Space stop, recreate, destroy and `export --stop` count a box as stopped when
+its only failure is a busy namespace unmount after its verified stop. The
+unmount attempt stays recorded for recovery. [1](#source-1)
 An operation that finds its box's expected run gone (absent, stopped, replaced
 or restarted) performs no further effect on it and never starts again a run it
 had started; a new native run (start or policy restart) launches only the saved

@@ -1,6 +1,6 @@
 # Box stop and start results
 
-Verification: `54e0df18de728fadc88d0fae984ece2cee237083` and accompanying changes; result-policy users, storage failure and source symbols re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; re-read cited sources when changing behavior.
+Verification: `54e0df18de728fadc88d0fae984ece2cee237083` and accompanying changes; result-policy users, storage failure and source symbols re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; space teardown's busy unmount at `ce84dbee72fc9441110b929d9a986eb0799dfb05` and accompanying changes; re-read cited sources when changing behavior.
 Detached cleanup waits verified at `c33648af` and accompanying changes.
 Namespace pin recovery and the retirement worker source verified at `856a69a53ffc78fd88d89e7b3573ea4dd018b66d` and accompanying changes.
 Restart's stop and `Stop` re-read at `bcb511e3` and accompanying changes.
@@ -71,6 +71,8 @@ wait under the same removal acknowledgement. [19](#source-19) [20](#source-20)
 
 [FACT] Restart, recreate, destroy, account and space teardown keep today's
 native stop with its forward precondition, endpoint removal and early returns.
+Space teardown alone counts a box as stopped when that stop's only failure is
+a busy namespace unmount after its verified stop. [22](#source-22)
 Restart's completed native stop spares its own start a second one, and that
 start acts only on the stopped run ([restart retirement](restart-retirement.md)).
 The `box start` command passes the result policy; the one other user is a
@@ -126,3 +128,4 @@ refuses the stop (`persistExecution`, `deferExecution` in live_receipts.go). [14
 19. <a id="source-19"></a> [Removal ownership checks](../../internal/agentbox/openshell_remove_linux.go#L341-L359) — each detached read owns its wait.
 20. <a id="source-20"></a> [Removal acknowledgements](../../internal/openshell/container_remove_protocol_linux.go#L171-L218) — original Stop, CID removal and metadata stages.
 21. <a id="source-21"></a> [Namespace pin recovery](namespace-pin-recovery.md) — the stage table, proofs and verified start.
+22. <a id="source-22"></a> [Teardown stop result](../../cmd/yoloctl/space_lifecycle.go#L128-L194) — `stopSpaceBoxes`, `onlyStoppedRunMountBusy`; strict native stop unchanged in openshell_stop_native.go `completeNativeCallerStop`.

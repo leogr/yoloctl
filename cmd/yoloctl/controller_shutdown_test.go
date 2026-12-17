@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/openshell"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
@@ -128,6 +130,118 @@ func TestSpaceShutdownOverlapsContainerGraceAndReapsOnce(t *testing.T) {
 		}
 		if !slices.Equal(calls[box.Name], want) {
 			t.Errorf("%s: %v, want %v", box.Name, calls[box.Name], want)
+		}
+	}
+}
+
+// A run whose only failure is a busy namespace unmount after its verified
+// stop counts as stopped. The unmount attempt stays recorded for recovery.
+// Every other failure, including one joined to it, still fails the helper.
+func TestSpaceShutdownCountsOnlyABusyNamespaceUnmountAsStopped(t *testing.T) {
+	busy := func() error {
+		return &openshell.NativeEffectsUncertain{Cause: &openshell.StoppedRunMountBusy{Cause: syscall.EBUSY}}
+	}
+	// Namespace Stop joins kernel cleanup's close result, also when it is nil.
+	kernel := func(err, closeErr error) error { return errors.Join(err, closeErr) }
+	other := errors.New("scripted stop failure")
+	for _, test := range []struct {
+		name   string
+		stop   map[string]error
+		failed []string
+		steps  map[string]string
+	}{
+		{"busy-unmount", map[string]error{"live-a": kernel(busy(), nil)}, nil,
+			map[string]string{"live-a": "ok", "live-b": "ok"}},
+		{"lost-stop-reply", map[string]error{"live-a": kernel(&openshell.NativeEffectsUncertain{Cause: errors.New("scripted lost Stop reply")}, nil)}, []string{"live-a"},
+			map[string]string{"live-a": "unknown", "live-b": "ok"}},
+		{"unmarked-busy", map[string]error{"live-a": kernel(&openshell.NativeEffectsUncertain{Cause: syscall.EBUSY}, nil)}, []string{"live-a"},
+			map[string]string{"live-a": "unknown", "live-b": "ok"}},
+		{"joined-close-error", map[string]error{"live-a": kernel(busy(), errors.New("scripted close failure"))}, []string{"live-a"},
+			map[string]string{"live-a": "unknown", "live-b": "ok"}},
+		{"other-box-fails", map[string]error{"live-a": kernel(busy(), nil), "live-b": other}, []string{"live-b"},
+			map[string]string{"live-a": "ok", "live-b": "failed"}},
+	} {
+		for _, progress := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/progress=%t", test.name, progress), func(t *testing.T) {
+				installStopAgentboxRuntimeHooks(t, nil)
+				old := lifecycleTryNativeStop
+				t.Cleanup(func() { lifecycleTryNativeStop = old })
+				var mu sync.Mutex
+				calls := map[string][]string{}
+				record := func(box, step string) {
+					mu.Lock()
+					defer mu.Unlock()
+					calls[box] = append(calls[box], step)
+				}
+				noop := func(context.Context) error { return nil }
+				lifecycleTryNativeStop = func(ctx context.Context, _ *container.Client, name string, stopContainer bool) (bool, *agentbox.NativeRetirement, error) {
+					retired, err := completeNativeCallerStopRetiring(ctx, stopContainer, noop, noop,
+						func(context.Context) (*agentbox.NativeRetirement, error) {
+							record(name, "stop")
+							return nil, test.stop[name]
+						},
+						func(context.Context) error {
+							record(name, "state")
+							return nil
+						})
+					return true, retired, err
+				}
+				reaps := 0
+				lifecycleReapOrphanedNetns = func(context.Context, string, io.Writer) error {
+					reaps++
+					return nil
+				}
+				boxes := []boxstate.Box{
+					{Name: "live-a", Container: &container.Container{Status: "Up 1 minute"}},
+					{Name: "live-b", Container: &container.Container{Status: "Up 1 minute"}},
+				}
+				var wire bytes.Buffer
+				var steps *prettylog.Logger
+				if progress {
+					steps = prettylog.New(&wire, prettylog.Options{Format: prettylog.FormatWire, Verbosity: prettylog.Normal})
+				}
+				err := stopSpaceBoxes(t.Context(), "work", boxes, io.Discard, steps)
+				if len(test.failed) == 0 && err != nil {
+					t.Fatalf("busy unmount after a verified stop failed the helper: %v", err)
+				}
+				for _, name := range []string{"live-a", "live-b"} {
+					failed := slices.Contains(test.failed, name)
+					if mentioned := err != nil && strings.Contains(err.Error(), "stop box "+name+":"); mentioned != failed {
+						t.Errorf("%s: failure reported %t, want %t: %v", name, mentioned, failed, err)
+					}
+					// The sequence ends at the failed native stop, as before.
+					want := []string{"stop", "state"}
+					if test.stop[name] != nil {
+						want = want[:1]
+					}
+					if !slices.Equal(calls[name], want) {
+						t.Errorf("%s: %v, want %v", name, calls[name], want)
+					}
+				}
+				if reaps != 1 {
+					t.Fatalf("reaps = %d", reaps)
+				}
+				if !progress {
+					return
+				}
+				ends := map[string][]string{}
+				reader := prettylog.NewWireReader(&wire)
+				for {
+					r, err := reader.Next()
+					if errors.Is(err, io.EOF) {
+						break
+					}
+					if err != nil {
+						t.Fatalf("record stream: %v", err)
+					}
+					ends[r.Message] = append(ends[r.Message], prettylog.StructureOf(r).State)
+				}
+				for name, state := range test.steps {
+					if got, want := ends["Stopping box "+name], []string{"running", state}; !slices.Equal(got, want) {
+						t.Errorf("%s step: %v, want %v", name, got, want)
+					}
+				}
+			})
 		}
 	}
 }

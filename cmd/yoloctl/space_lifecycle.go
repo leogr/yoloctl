@@ -14,6 +14,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
+	"github.com/leogr/yoloctl/internal/openshell"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
@@ -143,7 +144,9 @@ func stopSpaceBoxes(ctx context.Context, space string, boxes []boxstate.Box, not
 				default:
 					cliNotice(logging.Host, "stopping box %s", box.Name)
 				}
-				if err := stopAgentboxRuntimePartsObserved(ctx, c, space, box.Name, w, running, false, box.Container == nil); err != nil && !isContainerGone(err) {
+				// A busy namespace unmount after a verified stop counts as
+				// stopped. The unmount attempt stays recorded for recovery.
+				if err := stopAgentboxRuntimePartsObserved(ctx, c, space, box.Name, w, running, false, box.Container == nil); err != nil && !isContainerGone(err) && !onlyStoppedRunMountBusy(err) {
 					errs[i] = fmt.Errorf("stop box %s: %w", box.Name, err)
 				}
 				endStopStep(step, errs[i])
@@ -165,6 +168,28 @@ enqueue:
 	}
 	errs = append(errs, lifecycleReapOrphanedNetns(ctx, space, w))
 	return errors.Join(errs...)
+}
+
+// onlyStoppedRunMountBusy reports whether err is a stopped run's busy
+// namespace unmount and nothing else. It follows ordinary wrappers and joins of
+// one error (kernel cleanup joins its close result even when that is nil); a
+// join of two or more errors is a mixed failure and stays one.
+func onlyStoppedRunMountBusy(err error) bool {
+	for err != nil {
+		switch e := err.(type) {
+		case *openshell.StoppedRunMountBusy:
+			return true
+		case interface{ Unwrap() []error }:
+			errs := e.Unwrap()
+			if len(errs) != 1 {
+				return false
+			}
+			err = errs[0]
+		default:
+			err = errors.Unwrap(err)
+		}
+	}
+	return false
 }
 
 type lifecycleWriter struct {
