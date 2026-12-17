@@ -328,6 +328,30 @@ var registry = map[string]Capability{
 			Binaries: []string{"/usr/bin/cargo", "/usr/local/rustup/toolchains/*/bin/cargo"},
 		}},
 	},
+	// The rust feature's programs, which resolve into the box cache: rustup
+	// (each cold proxy resolves to it too) and one toolchain level of the
+	// real cargo and rustc. The box user can write these paths; the grant
+	// follows the path and its recorded ancestors, not who wrote the bytes.
+	"network.rust": {
+		Name:        "network.rust",
+		Description: "Allow rustup to download toolchains from static.rust-lang.org and allow rustup-managed cargo and rustc to reach crates.io.",
+		Network: []NetworkGrant{{
+			PolicyName: "rustup",
+			Endpoints:  []Endpoint{{Host: "static.rust-lang.org", Ports: []int{443}}},
+			Binaries:   []string{"/home/sandbox/.cache/cargo/bin/rustup"},
+		}, {
+			PolicyName: "rust-crates",
+			Endpoints: []Endpoint{
+				{Host: "crates.io", Ports: []int{443}},
+				{Host: "static.crates.io", Ports: []int{443}},
+				{Host: "index.crates.io", Ports: []int{443}},
+			},
+			Binaries: []string{
+				"/home/sandbox/.cache/rustup/toolchains/*/bin/cargo",
+				"/home/sandbox/.cache/rustup/toolchains/*/bin/rustc",
+			},
+		}},
+	},
 	WorkdirWriteCapability: {
 		Name:        WorkdirWriteCapability,
 		Description: "Read-write access to the agentbox workdir (/workdir)",

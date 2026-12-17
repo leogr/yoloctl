@@ -104,6 +104,13 @@ grants the module proxy and checksum database to the resolved
 [13](#source-13) [DERIVED] Existing boxes get the grant through reconcile;
 `GOTOOLCHAIN=local` is in the composed image and needs a recreate.
 
+[FACT] The optional `rust` feature runs rustup from the per-box cache, so the
+project's `rust-toolchain.toml` selects the toolchain, downloaded at first use
+and kept across an ordinary recreate. Its `network.rust` grant names those
+box-writable cache programs, by path and ancestry; `cargo` keeps its distro
+install and grant. [24](#source-24) [DERIVED] Adding `rust` to a box changes
+its image and needs a recreate.
+
 [FACT] The Firecracker builder uses the runtime's containerd namespace so
 composed builds can resolve locally built and imported base images. [8](#source-8)
 
@@ -241,3 +248,4 @@ private chat folders. The human and server control leaves stay private.
 21. <a id="source-21"></a> [Native per-box data folders](../digests/box-data-mounts.md).
 22. <a id="source-22"></a> [Team text eligibility](../../internal/agentbox/team_text.go#L87-L89) — `teamTextEligible`; opt-out in `publish` (L292-L359); verified at `1f405f25`.
 23. <a id="source-23"></a> [Codex reservation](../../internal/agentbox/codex_projection.go#L61-L63) — `codexTeamReservesRequirements`; verified at `1f405f25`.
+24. <a id="source-24"></a> [Rust environment](../digests/rust.md) — rustup layout, retained caches and the `network.rust` grant.

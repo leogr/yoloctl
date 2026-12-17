@@ -135,7 +135,7 @@ See [Antigravity model resolution](agy-model-resolution.md) for managed model an
 19. <a id="source-19"></a> [Native maintenance admission](../../cmd/yoloctl/agent_distribution.go#L116-L195) — verifies the bound set and gives the recreate remedy. Installer evidence verified at e206607e and accompanying changes.
 20. <a id="source-20"></a> [Installer context](../../internal/agentboximage/feature_context.go#L13-L48) — `FeatureBuildFiles`, `WithNativeReleaseInstaller`; `writeBuildContext` in internal/controller/image_backend.go and the digest line in `renderDockerfile`, internal/features/features.go. Verified at 77b9f2cd and accompanying changes.
 
-21. <a id="source-21"></a> [PTY feature](../../internal/features/features.go#L134-L138) — policy-only capability requirement.
+21. <a id="source-21"></a> [PTY feature](../../internal/features/features.go#L138-L142) — policy-only capability requirement.
 22. <a id="source-22"></a> [PTY paths](../../internal/capabilities/capabilities.go#L121-L124) — writable terminal devices.
 23. <a id="source-23"></a> [Managed box regression](../../cmd/yoloctl/agy_test.go#L46-L64) — effective feature and image identity.
 24. <a id="source-24"></a> [Profile policy golden](../../internal/agentbox/testdata/policy_golden/agy_github.yaml#L20-L28) — compiled device grants.

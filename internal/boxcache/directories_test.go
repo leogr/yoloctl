@@ -92,3 +92,64 @@ func TestClearEmptyCacheRestoresNewFeatureDirectories(t *testing.T) {
 		}
 	}
 }
+
+// The rust feature's directories keep a published manager, its proxy links
+// and a toolchain across a retained start, and an explicit clear restores
+// them empty, private to the space user.
+func TestRustCacheDirectoriesRetainToolchainsUntilClear(t *testing.T) {
+	root, uid, gid := cacheFixture(t)
+	if err := ensure(root, "rust", uid, gid); err != nil {
+		t.Fatal(err)
+	}
+	dirs := []string{"cargo/bin", "cargo/git", "cargo/registry", "rustup"}
+	if err := prepareDirectories(t.Context(), root, "rust", uid, gid, dirs); err != nil {
+		t.Fatal(err)
+	}
+	leaf := filepath.Join(root, "rust")
+	files := map[string]string{
+		"cargo/bin/rustup": "manager",
+		"rustup/toolchains/1.99.0-x86_64-unknown-linux-gnu/bin/cargo": "cargo",
+		"cargo/registry/index/entry":                                  "index",
+	}
+	for name, content := range files {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(leaf, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(leaf, name), []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("rustup", filepath.Join(leaf, "cargo/bin/cargo")); err != nil {
+		t.Fatal(err)
+	}
+	if err := prepareDirectories(t.Context(), root, "rust", uid, gid, dirs); err != nil {
+		t.Fatal("retained start", err)
+	}
+	for name, content := range files {
+		if got, err := os.ReadFile(filepath.Join(leaf, name)); err != nil || string(got) != content {
+			t.Fatal("retained start lost", name, err)
+		}
+	}
+	if target, err := os.Readlink(filepath.Join(leaf, "cargo/bin/cargo")); err != nil || target != "rustup" {
+		t.Fatal("retained start lost the proxy link", target, err)
+	}
+	if _, err := clear(t.Context(), root, "rust", uid, gid, dirs...); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range append([]string{"cargo"}, dirs...) {
+		info, err := os.Lstat(filepath.Join(leaf, dir))
+		if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
+			t.Fatal(dir, info, err)
+		}
+		st := info.Sys().(*syscall.Stat_t)
+		if st.Uid != uint32(uid) || st.Gid != uint32(gid) {
+			t.Fatal(dir, "owner", st.Uid, st.Gid)
+		}
+		if dir == "cargo" {
+			continue
+		}
+		if entries, err := os.ReadDir(filepath.Join(leaf, dir)); err != nil || len(entries) != 0 {
+			t.Fatal(dir, "not empty after clear", entries, err)
+		}
+	}
+}

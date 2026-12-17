@@ -77,6 +77,10 @@ type Install struct {
 	// render, set by built-in recipes through recipe(), renders Dockerfile
 	// with the image's agent npm package known.
 	render func(*npmInstaller) string
+	// withFeatures, set by a built-in recipe whose fragment depends on the
+	// image's other features, renders Dockerfile knowing which it composes.
+	// Dockerfile keeps the rendering on its own, which catalog views show.
+	withFeatures func(has func(string) bool) string
 }
 
 // NPMGlobalPrefix is the box user's npm global prefix: every npm install except
@@ -259,14 +263,25 @@ var registry = map[string]Feature{
 		Name:        "cargo",
 		Description: "Rust toolchain (cargo + rustc) + crates.io egress, restricted to /usr/bin/cargo",
 		Install: &Install{
-			Kind: InstallDockerfile,
-			Dockerfile: aptInstallDockerfile("cargo rustc") + `RUN install -d -m 0700 -o sandbox -g sandbox /home/sandbox/.cargo /home/sandbox/.cache/cargo/git /home/sandbox/.cache/cargo/registry \
-    && ln -sT /home/sandbox/.cache/cargo/git /home/sandbox/.cargo/git \
-    && ln -sT /home/sandbox/.cache/cargo/registry /home/sandbox/.cargo/registry \
-    && chown -h sandbox:sandbox /home/sandbox/.cargo/git /home/sandbox/.cargo/registry`,
+			Kind:       InstallDockerfile,
+			Dockerfile: aptInstallDockerfile("cargo rustc") + cargoCacheLinksDockerfile,
 		},
 		RequiresCapabilities: []string{"network.cargo"},
 		CacheDirectories:     []string{"cargo/git", "cargo/registry"},
+	},
+	// rustup in the image, run from the box cache so toolchains survive an
+	// ordinary recreate (rust.go). Selected with cargo, cargo emits the
+	// shared Cargo cache links and keeps its distro install.
+	"rust": {
+		Name:        "rust",
+		Description: "Rust through rustup. Cargo and rustc use the project’s toolchain and download it on first use.",
+		Install: &Install{
+			Kind:         InstallDockerfile,
+			Dockerfile:   rustInstallDockerfile(func(string) bool { return false }),
+			withFeatures: rustInstallDockerfile,
+		},
+		RequiresCapabilities: []string{"network.rust"},
+		CacheDirectories:     []string{"cargo/bin", "cargo/git", "cargo/registry", "rustup"},
 	},
 }
 
@@ -431,9 +446,14 @@ func renderDockerfile(base string, resolved []Feature, plans []ocifeature.Plan) 
 		return b.String(), nil, nil
 	}
 	b.WriteByte('\n')
+	selected := make(map[string]bool, len(resolved))
+	for _, f := range resolved {
+		selected[f.Name] = true
+	}
+	has := func(name string) bool { return selected[name] }
 	var installing []string
 	for _, f := range resolved {
-		frag, err := renderInstall(f, npm)
+		frag, err := renderInstall(f, npm, has)
 		if err != nil {
 			return "", nil, err
 		}
@@ -525,8 +545,9 @@ func InstallPlan(base string, featureNames []string, plans ...ocifeature.Plan) (
 
 // renderInstall renders one feature's install step into a Dockerfile fragment,
 // or "" when the feature installs nothing (policy-only, or the agent's npm
-// package already installed earlier in the image).
-func renderInstall(f Feature, npm *npmInstaller) (string, error) {
+// package already installed earlier in the image). has reports whether the
+// image composes another named feature.
+func renderInstall(f Feature, npm *npmInstaller, has func(string) bool) (string, error) {
 	if f.Install == nil {
 		return "", nil
 	}
@@ -534,6 +555,9 @@ func renderInstall(f Feature, npm *npmInstaller) (string, error) {
 	case InstallDockerfile:
 		if f.Install.render != nil {
 			return f.Install.render(npm), nil
+		}
+		if f.Install.withFeatures != nil {
+			return f.Install.withFeatures(has), nil
 		}
 		return f.Install.Dockerfile, nil
 	case InstallNpm:

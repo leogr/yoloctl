@@ -79,6 +79,7 @@ var policyGoldenCases = []struct {
 	{"pypi", &Config{Name: "coder", Space: "default", Features: []string{"pypi"}, Capabilities: rw}},
 	{"pip", &Config{Name: "coder", Space: "default", Features: []string{"pip"}, Capabilities: rw}},
 	{"cargo", &Config{Name: "coder", Space: "default", Features: []string{"cargo"}, Capabilities: rw}},
+	{"rust", &Config{Name: "coder", Space: "default", Features: []string{"rust"}, Capabilities: rw}},
 	// Dev container go:1 + rust:1 shapes with their network grants: /go and
 	// /usr/local/cargo writable; the Go toolchain stays read-only because it
 	// holds the go-modules binary (and /usr already covers it).
@@ -235,6 +236,21 @@ func TestPolicyBinaryAttribution(t *testing.T) {
 			policyName:   "cargo",
 			wantBinaries: []string{"/usr/bin/cargo", "/usr/local/rustup/toolchains/*/bin/cargo"},
 			wantHosts:    []string{"crates.io", "static.crates.io", "index.crates.io"},
+		},
+		{
+			feature:      "rust",
+			policyName:   "rustup",
+			wantBinaries: []string{"/home/sandbox/.cache/cargo/bin/rustup"},
+			wantHosts:    []string{"static.rust-lang.org"},
+		},
+		{
+			feature:    "rust",
+			policyName: "rust-crates",
+			wantBinaries: []string{
+				"/home/sandbox/.cache/rustup/toolchains/*/bin/cargo",
+				"/home/sandbox/.cache/rustup/toolchains/*/bin/rustc",
+			},
+			wantHosts: []string{"crates.io", "static.crates.io", "index.crates.io"},
 		},
 	}
 	for _, tc := range cases {

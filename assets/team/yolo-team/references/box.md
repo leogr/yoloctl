@@ -9,7 +9,7 @@
 | other mounted folders | extra project folders the person declared, each read-only or writable as declared | kept |
 | `/var/lib/yoloctl/box-data/<folder>` | private data for this box, read-only or writable as declared | kept, including when the space keeps its data disk and replaces the VM; **lost** on either form of box destroy |
 | your agent's own folder (`~/.claude`, `~/.codex`, `~/.gemini`, `~/.pi`, …) | your sign-in, settings and conversations. Shared by every box that uses the same account **with the same agent** in this space; another agent on that account has its own | kept |
-| `~/.cache` | download and build caches (npm, pip, Go, Cargo) | kept in an ordinary box; **lost** in a privileged box or one created before caches were kept apart, and when the space's machine is replaced |
+| `~/.cache` | download and build caches (npm, pip, Go, Cargo) and Rust toolchains | kept in an ordinary box; **lost** in a privileged box or one created before caches were kept apart, and when the space's machine is replaced |
 | the rest of `/home/sandbox`, `/tmp`, `/var/tmp`, `/run` | scratch space | **lost** |
 | `/usr`, `/bin`, `/lib`, `/etc`, … | the system, read-only | rebuilt from the image |
 
@@ -49,6 +49,8 @@ error unless the box was given `fs.pty.allocate`.
 
 - Tools come with the box's image: an agent, and whatever features the person
   chose (for example `github` for `gh`, `npm`, `pip`, `go`, `cargo`, `aws`).
+- With the `rust` feature, run `cargo build` in the project. Rustup reads
+  `rust-toolchain.toml` and installs the requested tools automatically.
 - You run as an ordinary user and cannot install system packages.
 - With the `npm` or `pip` feature you may install for yourself
   (`npm install -g`, `pip install --user`, a virtual environment). Those

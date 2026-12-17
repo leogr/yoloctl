@@ -1,6 +1,7 @@
 # Per-box cache directories
 
 Verification: `94ddab7293b86cb7740751dc588bed751c7e92f2` and accompanying changes.
+Rust directories checked at `c5d2a96b433a6ee233a9647f625ae3239781038b` and accompanying changes.
 
 [FACT] New confined containers created by the native controller bind one
 VM-local directory, `/var/lib/yoloctl/box-cache/BOX`, read-write at
@@ -63,16 +64,20 @@ absolute/dot/parent paths are refused. Generic cache setup creates the selected
 features' directories at create and retained-bound start, and restores them
 after either explicit clear before measuring final freed bytes. Each component
 is opened no-follow, owned by the space UID/GID, mode0700; a missing cache on
-clear remains a no-op. Cargo declares `cargo/git` and `cargo/registry`.
-[18](#source-18) [19](#source-19) [20](#source-20)
+clear remains a no-op. Cargo declares `cargo/git` and `cargo/registry`; Rust
+also declares `cargo/bin` and `rustup`.
+[18](#source-18) [19](#source-19) [20](#source-20) [24](#source-24)
 
 [FACT] The Go feature sets `GOCACHE=/home/sandbox/.cache/go/build` and
 `GOMODCACHE=/home/sandbox/.cache/go/mod` in its installation's `go.env`, retaining
 `GOTOOLCHAIN=local`. Cargo's image creates the two cache targets and symlinks
 only `.cargo/git` and `.cargo/registry` to them; `.cargo/bin`, configuration and
-credentials remain in the layer. npm and pip retain their existing `.cache`
+credentials remain in the layer. Rust's image also links `.cargo/bin` and
+`.rustup` to the cache and sets `RUSTUP_HOME` there, so its manager and
+toolchains survive an ordinary recreate; Cargo configuration and credentials
+stay in the layer. npm and pip retain their existing `.cache`
 locations. Explicit tool/environment overrides can still write elsewhere.
-[21](#source-21)
+[21](#source-21) [24](#source-24)
 
 [FACT] Tests cover retained contents, exact-leaf deletion, foreign root/leaf
 rejection, symlink targets surviving removal, declared target overlap,
@@ -115,3 +120,4 @@ the system-disk cache. [23](#source-23)
 21. <a id="source-21"></a> [features.go](../../internal/features/features.go#L1) — Go installation defaults and Cargo image targets/symlinks/catalog paths.
 22. <a id="source-22"></a> [Cache walk](../../cmd/yoloctl/storage_usage_linux.go#L23-L89) — mount identity for traversal and device plus inode for deduplication.
 23. <a id="source-23"></a> [Native box data lifetime](box-data-mounts.md).
+24. <a id="source-24"></a> [Rust environment](rust.md) — `rust` cache directories, links and launcher.

@@ -30,6 +30,25 @@ func TestCacheCreationPreparesOnlyFeatureDeclaredDirectories(t *testing.T) {
 	if strings.Join(order, ",") != "leaf,dirs" || len(opts.Mounts) != 1 {
 		t.Fatal(order, opts.Mounts)
 	}
+	// rust adds its manager and toolchain directories to the same single bind.
+	for _, features := range [][]string{{"rust"}, {"cargo", "rust"}} {
+		c.Features = features
+		order = nil
+		opts = container.RunOptions{}
+		prepareFeatureCacheDirectories = func(_ context.Context, _ string, _, _ int, dirs []string) error {
+			if strings.Join(dirs, ",") != "cargo/bin,cargo/git,cargo/registry,rustup" {
+				t.Fatal(features, dirs)
+			}
+			order = append(order, "dirs")
+			return nil
+		}
+		if err := addCacheOptions(c, &opts, 1000, 1001); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Join(order, ",") != "leaf,dirs" || len(opts.Mounts) != 1 || opts.Mounts[0].Destination != "/home/sandbox/.cache" {
+			t.Fatal(features, order, opts.Mounts)
+		}
+	}
 	c.Features = []string{"go"}
 	order = nil
 	opts = container.RunOptions{}

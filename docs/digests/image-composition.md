@@ -1,6 +1,6 @@
 # Image composition and build caches
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; agent npm installer `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; apt metadata caching/repository consolidation verified on `9101409dbbb5f2febbe3bdf2f581dff7775ff43b` and accompanying changes; APT-compatible smoke probe correction on `a3827ba3b050fc0e7641586704954c4fc76f0241` and accompanying changes. GitHub CLI install on `804b5adcd478a04b234daa3d344587fd58525df1` and accompanying changes. State bind parents on `bfa83927136293f6dfdbfe32ddf7eca3b235a2c8` and accompanying changes. GitHub Actions download storage verified at `76e717e28b4ab8df460dfd648de4b96bbc09b23d` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; agent npm installer `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; apt metadata caching/repository consolidation verified on `9101409dbbb5f2febbe3bdf2f581dff7775ff43b` and accompanying changes; APT-compatible smoke probe correction on `a3827ba3b050fc0e7641586704954c4fc76f0241` and accompanying changes. GitHub CLI install on `804b5adcd478a04b234daa3d344587fd58525df1` and accompanying changes. State bind parents on `bfa83927136293f6dfdbfe32ddf7eca3b235a2c8` and accompanying changes. GitHub Actions download storage verified at `76e717e28b4ab8df460dfd648de4b96bbc09b23d` and accompanying changes. Rust recipe verified at `c5d2a96b433a6ee233a9647f625ae3239781038b` and accompanying changes.
 
 Install-plan catalog reuse verified on `5a4b9acf13bce7f18501300ad49117613ee08a91` and accompanying changes.
 
@@ -89,6 +89,12 @@ smoke checks `bwrap` on the confined PATH, not nested sandbox operation.
 required capabilities. It uses the ordinary recipe hash and refresh/cache rules;
 AWS credential and custom-egress setup remain explicit. [22](#source-22)
 
+[FACT] The optional `rust` feature installs `rustup-init` after checking its
+published SHA-256, with no toolchain, and a launcher for each rustup name.
+With `cargo` in the same image, `cargo` emits the shared Cargo cache links
+once, in either order; the standalone `cargo` recipe is unchanged
+([Rust environment](rust.md)). [36](#source-36)
+
 [FACT] The `github` feature installs the latest `gh`, pinned to GitHub's apt
 repository, at `/usr/bin/gh`, the path `network.github` names. The embedded
 keyring must hold exactly the two published primary keys; apt receives only
@@ -109,7 +115,7 @@ the updated policy is active. [30](#source-30) [31](#source-31) [32](#source-32)
 3. <a id="source-3"></a> [assets/entrypoint_test.go](../../assets/entrypoint_test.go#L11) — prepared-identity no-op, group collisions and rejection before mutation.
 4. <a id="source-4"></a> [Image identity regressions](../../internal/agentboximage/composed_test.go#L50-L78) — identity cache separation. `TestComposedImageRef_UsesSpaceOwner` on line 127 checks native worker build and plan agreement.
 5. <a id="source-5"></a> [BuildKit v0.31.2 bridge](https://github.com/moby/buildkit/blob/v0.31.2/solver/llbsolver/bridge.go#L137-L150) — cache mount reset before an uncached solve.
-6. <a id="source-6"></a> [npm installation](../../internal/features/features.go#L568) — shared `npmPackageInstallDockerfile`.
+6. <a id="source-6"></a> [npm installation](../../internal/features/features.go#L592) — shared `npmPackageInstallDockerfile`.
 7. <a id="source-7"></a> [Dockerfile reference](https://docs.docker.com/reference/dockerfile/#arg) — cache mounts/GC, inherited ARGs and cache invalidation.
 8. <a id="source-8"></a> [Base Dockerfile](../../assets/containers/agentbox/Dockerfile#L28) — apt cache, retries and strict index refresh.
 9. <a id="source-9"></a> [Base recipe regression](../../assets/base_image_test.go#L11) — repository/index/install failure propagation.
@@ -130,12 +136,13 @@ the updated policy is active. [30](#source-30) [31](#source-31) [32](#source-32)
 24. <a id="source-24"></a> [GitHub CLI Linux install](https://github.com/cli/cli/blob/trunk/docs/install_linux.md) — published fingerprints and keyring checksums, checked 2026-11-20.
 25. <a id="source-25"></a> [Runtime recipe](../../internal/agentbox/privileged.go#L31-L74) — selects setup for managed state.
 26. <a id="source-26"></a> [State parents installer](../../internal/features/agent_state_parents.go#L20-L91) — directory selection and creation.
-27. <a id="source-27"></a> [Install planning](../../internal/features/features.go#L489-L524) — `InstallPlan`; `lookup` at line 290 resolves OCI and privileged setup before custom Features.
+27. <a id="source-27"></a> [Install planning](../../internal/features/features.go#L509-L544) — `InstallPlan`; `lookup` at L317–L327 resolves OCI and privileged setup before custom Features.
 28. <a id="source-28"></a> [Runtime lookup](../../internal/features/agentnpm.go#L32-L40) — `lookupRuntime` handles agent npm and state-parent setup before `lookup`.
 29. <a id="source-29"></a> [Custom Feature loader](../../internal/features/user.go#L35) — `loadUserFeatures` requires strict YAML before publishing an entry.
 30. <a id="source-30"></a> [GitHub capability](../../internal/capabilities/capabilities.go#L257-L273) — `github` and `github-actions-storage` grants.
-31. <a id="source-31"></a> [GitHub feature](../../internal/features/features.go#L215-L223) — required capability. The five profiles in `internal/agentprofile/builtin/` require this feature.
+31. <a id="source-31"></a> [GitHub feature](../../internal/features/features.go#L219-L227) — required capability. The five profiles in `internal/agentprofile/builtin/` require this feature.
 32. <a id="source-32"></a> [Policy drift](../../internal/agentbox/diff.go#L108-L114) — the byte comparison triggers a restart.
 33. <a id="source-33"></a> [Dockerfile fragment join](../../internal/features/dockerfile.go#L5-L21) — used by `codexInstall`, `opencodeInstall` and `piInstall`.
 34. <a id="source-34"></a> [Desired image preparation](../../cmd/yoloctl/image_prepare.go#L14-L40) — `renderImagePreparation`; compare `ResolvedImage` in `internal/agentbox/resolved_image.go:27–46` and creation in `internal/agentbox/live.go:340–365`. Verified on `06bf98fe667d7231b83c17952a2d963d184b6fc9` and accompanying changes.
 35. <a id="source-35"></a> [Composition context](../../internal/agentboximage/prepare.go#L58-L92) — `RenderComposed`, `BuildContext`. `FeatureBuildFiles` in `internal/agentboximage/feature_context.go:21–30` verifies the packaged installer and calls the locked OCI context loader.
+36. <a id="source-36"></a> [Rust recipe](../../internal/features/rust.go#L25-L70) — `cargoCacheLinksDockerfile`, `rustInstallDockerfile`; `withFeatures` in `internal/features/features.go`.

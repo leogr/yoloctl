@@ -15,7 +15,7 @@ func TestLookupAndNames(t *testing.T) {
 	isolate(t)
 	for _, n := range []string{
 		"network.anthropic", "network.openai", "network.github", "network.go-modules",
-		"network.npm", "network.pypi", "network.cargo",
+		"network.npm", "network.pypi", "network.cargo", "network.rust",
 		WorkdirWriteCapability, PTYAllocateCapability,
 	} {
 		if _, err := Lookup(n); err != nil {
@@ -25,8 +25,8 @@ func TestLookupAndNames(t *testing.T) {
 	if _, err := Lookup("does-not-exist"); err == nil {
 		t.Error("expected error for unknown capability")
 	}
-	if got := len(Names()); got < 9 {
-		t.Errorf("expected >=9 built-in capabilities, got %d", got)
+	if got := len(Names()); got < 10 {
+		t.Errorf("expected >=10 built-in capabilities, got %d", got)
 	}
 }
 

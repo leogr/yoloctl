@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentnpm"
+	"github.com/leogr/yoloctl/internal/boxcache"
 	"github.com/leogr/yoloctl/internal/capabilities"
 )
 
@@ -326,6 +327,11 @@ func networkToolPrefixes() []string {
 		// Leaving it out keeps the image identity of every box with a
 		// writable Feature folder unchanged.
 		if under(b, agentnpm.Prefix) {
+			continue
+		}
+		// Likewise the rust feature's programs in the box cache: linkGuard
+		// already refuses /home and every alias into it.
+		if under(b, boxcache.Target) {
 			continue
 		}
 		if i := strings.IndexAny(b, "*?["); i >= 0 {

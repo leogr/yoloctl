@@ -1,6 +1,6 @@
 # Policy boundaries
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; baseline writable paths at `e3b21585fc6a31b400f01455a70838d8ebdbabb7` and accompanying changes; agent npm grant `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; re-read cited sources when changing behavior. First-label host wildcard rules verified at `76e717e28b4ab8df460dfd648de4b96bbc09b23d` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; baseline writable paths at `e3b21585fc6a31b400f01455a70838d8ebdbabb7` and accompanying changes; agent npm grant `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; re-read cited sources when changing behavior. First-label host wildcard rules verified at `76e717e28b4ab8df460dfd648de4b96bbc09b23d` and accompanying changes. Rust grant verified at `c5d2a96b433a6ee233a9647f625ae3239781038b` and accompanying changes.
 
 Image composition, build caches and built-in installers are in
 [image composition](image-composition.md); agent updates in a running box are
@@ -74,10 +74,16 @@ under `app-server-daemon/releases`, ending in `bin/codex`; updates need no
 version pin. OpenAI/ChatGPT hosts remain scoped to port 443. Unrelated binaries with no allowed ancestor, spoofed argv and unrelated
 hosts gain no grant. Existing ancestor matching remains unchanged. [18](#source-18) [19](#source-19)
 
+[FACT] `network.rust`, required by the `rust` feature, names box-writable
+programs in the box cache: rustup for `static.rust-lang.org`, and one
+toolchain level of cargo and rustc for the crates.io hosts. It grants by path
+and ancestry, not by who supplied the bytes; `network.cargo` is unchanged.
+[25](#source-25)
+
 ## Sources
 
 1. <a id="source-1"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L44-L320) — `ComposePolicy` through `compilePolicy`, including `AgentNpmPackage`.
-2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L1-L163) — `Feature`, builtin install and capability declarations.
+2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L1-L167) — `Feature`, builtin install and capability declarations.
 3. <a id="source-3"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L344-L425) — `lintReadWriteDevSymlink` through `lintHostPattern`.
 4. <a id="source-4"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L346) — runtime options, bind mounts and environment.
 5. <a id="source-5"></a> [assets/containers/agentbox/yoloctl-entrypoint.sh](../../assets/containers/agentbox/yoloctl-entrypoint.sh#L26) — GID-zero guard and identity alignment.
@@ -86,7 +92,7 @@ hosts gain no grant. Existing ancestor matching remains unchanged. [18](#source-
 7. <a id="source-7"></a> [internal/features/features_test.go](../../internal/features/features_test.go#L187) — `TestGenerateDockerfile_AgentNpmFeaturesUseLatest`.
 8. <a id="source-8"></a> [internal/capabilities/capabilities.go](../../internal/capabilities/capabilities.go#L88-L130) — `PTYAllocateCapability`, `ptyGrants`, `PTYGrants`.
 9. <a id="source-9"></a> [internal/sandbox/sandbox.go](../../internal/sandbox/sandbox.go#L113-L139) — `EntrypointArgs` and process-mode selection.
-10. <a id="source-10"></a> [internal/agentbox/policy_golden_test.go](../../internal/agentbox/policy_golden_test.go#L51-L140) — `policyGoldenCases`, `TestPolicyGolden`.
+10. <a id="source-10"></a> [internal/agentbox/policy_golden_test.go](../../internal/agentbox/policy_golden_test.go#L51-L141) — `policyGoldenCases`, `TestPolicyGolden`.
 11. <a id="source-11"></a> [assets/entrypoint_test.go](../../assets/entrypoint_test.go#L11) — prepared-identity no-op, group collisions and rejection before mutation.
 12. <a id="source-12"></a> [Operator implementation](operator.md).
 
@@ -98,8 +104,9 @@ hosts gain no grant. Existing ancestor matching remains unchanged. [18](#source-
 
 18. <a id="source-18"></a> [OpenAI capability](../../internal/capabilities/capabilities.go#L173) — `network.openai` executable paths and endpoints.
 19. <a id="source-19"></a> [Codex egress regressions](../../internal/agentbox/codex_egress_test.go#L19) — `TestCodexEgressGlobScope` checks composed binary paths with OPA glob.match; skips without the optional OPA tool.
-20. <a id="source-20"></a> [Extra mount regressions](../../internal/agentbox/policy_golden_test.go#L404) — `TestPolicyGrantsDeclaredExtraMounts`; golden `extra_mounts`.
+20. <a id="source-20"></a> [Extra mount regressions](../../internal/agentbox/policy_golden_test.go#L420) — `TestPolicyGrantsDeclaredExtraMounts`; golden `extra_mounts`.
 21. <a id="source-21"></a> [Static composition regressions](../../internal/agentbox/compose_surface_test.go#L1) — `TestComposeExplicitNetworkCapabilitiesMatchGoldens`, `TestComposeUnconfinedNetworkKeepsFilesystemPolicy`, `TestComposeExtraReadOnlyMountDesiredPolicy`; `ComposePolicy` and `compilePolicy` in compose.go L42-L300.
 22. <a id="source-22"></a> [Baseline filesystem](../../internal/agentbox/compose.go#L474) — `baselineFilesystem`; `TestCompose_VarTmpReadWrite` in compose_var_tmp_test.go; the goldens in testdata/policy_golden.
 23. <a id="source-23"></a> [Pinned OpenShell validator](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-policy-runtime-interface/src/l7/mod.rs#L380-L421) — `validate_host_wildcard`.
 24. <a id="source-24"></a> [Pinned OpenShell policy](../../third_party/openshell/sandbox-policy-0.1.10.rego#L107-L125) — `endpoint_allowed` uses dot-delimited matching.
+25. <a id="source-25"></a> [Rust environment](rust.md) — `network.rust` grants and their limits.

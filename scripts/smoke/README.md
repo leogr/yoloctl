@@ -63,6 +63,34 @@ packaging is covered by `smoke-image-ensure`, not this quick check. Initial VM i
 preparation can take longer on a cold cache. Failed fixtures stay at their
 original paths with an explicit cleanup command; do not move them.
 
+## Rust feature acceptance
+
+A manual Linux amd64 recipe for the `rust` feature, run by DevOps in a
+disposable nested space that uses the candidate. Use the private smoke home
+from `common.sh` and the confined exec pattern of `go-modules.sh`; no login,
+host Cargo home, preinstalled toolchain or manual rustup command.
+
+1. Create `--agent none --account none --features rust --workdir-mode
+   ephemeral --no-attach` with normal network policy. Stream a tracked archive
+   of an AIRC checkout that pins its toolchain in `rust-toolchain.toml` into the
+   empty `/workdir` through `box exec` stdin. Record the candidate, backend,
+   architecture, space, box and container IDs.
+2. Cold: `box recreate BOX --force --no-attach`, then check the new container,
+   the retained source and an empty toolchain and registry. From the project
+   root, run `cargo build --locked -j 2` as the first Rust command. Require the
+   AIRC executable, the pinned `rustc --version`, matching Cargo, and clippy and
+   rustfmt. Record the resolved manager and tool paths, installed components,
+   registry files and executable identities (inode, size, mtime, digest). Check
+   the downloads against the `rustup` and `rust-crates` grants in the box logs.
+3. Warm: recreate the same way. Before any Rust command, compare the retained
+   identities and registry files. With a new empty target directory, run
+   `cargo build --locked -j 2`, then `RUSTUP_AUTO_INSTALL=0 cargo build --frozen
+   -j 2`. Require success, the same toolchain and no new toolchain transfer;
+   report transfer visibility you cannot see as unverified.
+4. Require an attributed denial for a standalone curl to each destination
+   class, confirm `box diff` is in sync, save sanitized receipts, destroy only
+   the fixture and verify cleanup.
+
 ## Mermaid drawings (human-guided)
 
 From a candidate checkout on the host, after `make build`, run in the terminal
