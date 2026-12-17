@@ -261,9 +261,10 @@ outputs and uses a command's exit only when
 its receipt proves the command started. [45](#source-45) A run that reaches a
 screen step attaches first, through box use, to exactly the running launch
 the inventory proves, never starting one, and types only on an empty prompt
-what it then sees whole; Enter goes once, on that text. Operators run recipes
-in their current space through the same controller checks as box use.
-[45](#source-45) [46](#source-46)
+what it then sees whole; Enter goes once, on that text. The one exception is
+the built-in `quota` on Codex: it sends `/status` and Enter together, as one
+holder input, on an empty prompt. Operators run recipes in their current space
+through the same controller checks as box use. [45](#source-45) [46](#source-46)
 
 [FACT] `recipe run compact BOX` and supported `quota` runs can start while
 the agent works. They wait for commands that need an idle composer. Codex

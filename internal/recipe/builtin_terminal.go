@@ -14,6 +14,34 @@ func (run *Run) builtin(name string) bool {
 	return run.Source == SourceBuiltin && run.Name == name
 }
 
+// OneInputStatus reports a run that sends /status and Enter together: the
+// built-in quota on Codex. Its terminal is opened in the matching private
+// mode (StatusSubmitter); a copy keeps the ordinary typed-echo checks.
+func OneInputStatus(name string, source Source, agent string) bool {
+	return source == SourceBuiltin && name == "quota" && agentprofile.BuiltinRecipeAdapter(agent) == agentprofile.RecipeStatusPanel
+}
+
+// StatusSubmitter is a terminal that sends the fixed /status text and
+// native Enter as one input: the holder queues both or neither.
+type StatusSubmitter interface {
+	SubmitStatus(ctx context.Context) error
+}
+
+const statusCommand = "/status"
+
+// statusSubmitLabel names the combined input in results and failures.
+const statusSubmitLabel = "/status and Enter"
+
+// oneInputStatusPair reports a literal /status type followed by a plain
+// submit in a run that sends them together.
+func (run *Run) oneInputStatusPair(steps []Step, i int) bool {
+	if !OneInputStatus(run.Name, run.Source, run.Box.Fields["agent"]) || i+1 >= len(steps) {
+		return false
+	}
+	t, next := steps[i].Type, steps[i+1]
+	return t != nil && t.Input == "" && t.Text == statusCommand && next.Submit != nil && *next.Submit == (Submit{})
+}
+
 func (ss *session) matchKind(kind string) string {
 	for _, name := range ss.matches {
 		if ss.kind(name) == kind {

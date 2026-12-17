@@ -46,3 +46,6 @@ func (c quotaHolderInput) Write(p []byte) (int, error) {
 }
 
 func (quotaHolderInput) Close() error { return nil }
+
+// QuotaFrameData is the frame type that carries terminal input.
+const QuotaFrameData = frameData

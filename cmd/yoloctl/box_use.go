@@ -93,6 +93,15 @@ type regularInput struct{ io.Reader }
 func (regularInput) Cancel() bool { return false }
 func (regularInput) Close() error { return nil }
 
+// boxUseRecipeInputKey selects boxuse.RunRecipe for a private recipe
+// attachment; a person's box use never sets it.
+type boxUseRecipeInputKey struct{}
+
+func boxUseRecipeInput(ctx context.Context) bool {
+	private, _ := ctx.Value(boxUseRecipeInputKey{}).(bool)
+	return private
+}
+
 func callControllerBoxUse(cmd *cobra.Command, target controllerTarget, req controller.Request) error {
 	if req.Method != "box.attach" {
 		return asUserError(errors.New("--box-use requires box attach"))
@@ -109,8 +118,15 @@ func callControllerBoxUse(cmd *cobra.Command, target controllerTarget, req contr
 		return err
 	}
 	defer func() { _ = local.Close(); _ = remote.Close() }()
+	// A private recipe attachment writes its input on the view itself and
+	// leaves command stdin empty (boxuse.RunRecipe).
+	private := boxUseRecipeInput(cmd.Context())
 	input, send := io.Pipe()
 	defer func() { _ = input.Close(); _ = send.Close() }()
+	var commandInput io.Reader = input
+	if private {
+		commandInput = nil
+	}
 	signals := make(chan int, 1)
 	var detaching atomic.Bool
 	view := &closingView{ReadWriteCloser: local, detaching: &detaching, signals: signals}
@@ -133,7 +149,7 @@ func callControllerBoxUse(cmd *cobra.Command, target controllerTarget, req contr
 	req.View, req.Terminal, req.Term = true, false, "xterm-256color"
 	var early startupExitRecords
 	go func() {
-		err := target.Call(ctx, req, controller.ClientIO{In: input, Out: cmd.ErrOrStderr(), Err: cmd.ErrOrStderr(),
+		err := target.Call(ctx, req, controller.ClientIO{In: commandInput, Out: cmd.ErrOrStderr(), Err: cmd.ErrOrStderr(),
 			View: &drainingView{ReadWriteCloser: remote, detaching: &detaching}, Signals: signals, Log: boxUseLogSink(cmd.Context()), Observe: early.observe})
 		_ = input.Close()
 		_ = remote.Close()
@@ -142,7 +158,12 @@ func callControllerBoxUse(cmd *cobra.Command, target controllerTarget, req contr
 	// Unblock an input write under PTY/controller backpressure on cancellation.
 	stop := context.AfterFunc(cmd.Context(), func() { _ = send.Close(); _ = view.Close() })
 	defer stop()
-	frontErr := boxuse.Run(cmd.Context(), view, frontendInput, cmd.OutOrStdout(), send)
+	var frontErr error
+	if private {
+		frontErr = boxuse.RunRecipe(cmd.Context(), view, frontendInput, cmd.OutOrStdout())
+	} else {
+		frontErr = boxuse.Run(cmd.Context(), view, frontendInput, cmd.OutOrStdout(), send)
+	}
 	_ = view.Close()
 	_ = send.Close()
 	var remoteErr error

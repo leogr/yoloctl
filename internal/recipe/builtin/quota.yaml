@@ -36,6 +36,7 @@ steps:
       - if: {screen_in: [prompt_empty_bordered, prompt_empty, prompt_while_working]}   # /status also works while Codex works
         else:
           - stop: {outcome: needs_human, reason: "the prompt is not free: ${screen}"}
+      # Built-in Codex quota sends /status and Enter together on an empty prompt.
       - type: {text: /status, on: [prompt_empty_bordered, prompt_empty, prompt_while_working]}
       - submit: {}
       - read:

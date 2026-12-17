@@ -4,6 +4,7 @@ Verification: `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying change
 Focus-only input verified on `aeea636b71a6d8b46a832f401110621367f5b523` and accompanying changes.
 
 Cursor suffix rendition verified on `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
+Private recipe input verified on `ce84dbee72fc9441110b929d9a986eb0799dfb05` and accompanying changes.
 
 [FACT] `box attach --box-use` (also root `attach --box-use`) selects a frontend
 mutually exclusive with `--passthrough`. It reuses controller-authorized attach,
@@ -85,6 +86,14 @@ death. If delivery fails after submission begins, the frontend attempts to
 report `input_uncertain` and exits without replay. Reads and later input are
 not atomic against other participants. [3](#source-3) [4](#source-4) [7](#source-7)
 
+[FACT] One exception: a recipe run's private attachment (`RunRecipe`) leaves
+command stdin empty and writes every request on the managed view's own input,
+one synchronous pipe write that the view frames whole. The relay and holder
+read whole frames, so each request is one queued input. Only this attachment
+accepts `submit_status`, which encodes the fixed `/status` text and then
+native Enter press/release, after any paste terminator, from the same state;
+public box use refuses it. [2](#source-2) [3](#source-3) [4](#source-4) [28](#source-28)
+
 [FACT] Private session protocol 6 carries ephemeral attachment IDs and ordered
 accepted-input activity: a packet sequence plus the source's cumulative queued
 bytes, without key contents. Every attachment remains
@@ -150,8 +159,9 @@ success nor graphical parity. [2](#source-2) [7](#source-7)
 20. <a id="source-20"></a> [request.schema.json](../api/box-use/v1/request.schema.json#L1-L12) — request shape.
 21. <a id="source-21"></a> [response.schema.json](../api/box-use/v1/response.schema.json#L1-L20) — response shape and additive fields.
 22. <a id="source-22"></a> [box-use-schema](../../scripts/box-use-schema/main.go#L28-L81) — local schema loading and strict checks in the test tool.
-23. <a id="source-23"></a> [Result handling](../../cmd/yoloctl/box_use.go#L159-L195) — controller receipt and empty-handshake error precedence; a recorded startup exit (`StartupExitKey`).
+23. <a id="source-23"></a> [Result handling](../../cmd/yoloctl/box_use.go#L180-L216) — controller receipt and empty-handshake error precedence; a recorded startup exit (`StartupExitKey`).
 24. <a id="source-24"></a> [Failed dial regression](../../cmd/yoloctl/box_use_cli_test.go#L474) — both public routes preserve the dial error and exit class.
 25. <a id="source-25"></a> [Activity projection](../../internal/boxuse/state.go#L138-L161) — the latest input sequence and the source and revision of the latest non-focus input.
 26. <a id="source-26"></a> [Snapshot activity](../../internal/session/holder_view.go#L288-L297) — the initial metadata includes the last non-focus packet when a focus packet followed it.
 27. <a id="source-27"></a> [Cursor suffix rendition](../../internal/boxuse/cursor_suffix.go#L14) — metadata, exact style and formatter controls.
+28. <a id="source-28"></a> [Private recipe input](../../internal/boxuse/frontend.go#L220-L262) — `RunRecipe`, `parseRequestFor`, `encodeStatusSubmit` in state.go#L316; tests `TestStatusSubmitIsTextThenEnterInOnePacket` and the holder regression in internal/session/holder_quota_test.go.

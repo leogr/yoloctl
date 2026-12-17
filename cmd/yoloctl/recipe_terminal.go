@@ -87,7 +87,9 @@ func boxUseLogSink(ctx context.Context) controller.LogSink {
 
 // startBoxUseTerminal attaches and waits for the ready reply. Every refusal
 // keeps its own reason; only a changed session is errRecipeSessionChanged.
-func startBoxUseTerminal(ctx context.Context, target controllerTarget, box string, launch recipeLaunch, failSafe time.Duration) (*boxUseTerminal, error) {
+// oneInput selects the private attachment whose every input is one holder
+// packet and which can submit /status with Enter (recipe.OneInputStatus).
+func startBoxUseTerminal(ctx context.Context, target controllerTarget, box string, launch recipeLaunch, failSafe time.Duration, oneInput bool) (*boxUseTerminal, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
 		cwd = "/"
@@ -99,7 +101,11 @@ func startBoxUseTerminal(ctx context.Context, target controllerTarget, box strin
 		refused: &refusalRecords{}, cancel: cancel, failSafe: failSafe}
 	stop := context.AfterFunc(attachCtx, func() { _ = in.Close(); _ = out.Close() })
 	cmd := &cobra.Command{}
-	cmd.SetContext(context.WithValue(attachCtx, boxUseLogKey{}, controller.LogSink(t.refused)))
+	attachValues := context.WithValue(attachCtx, boxUseLogKey{}, controller.LogSink(t.refused))
+	if oneInput {
+		attachValues = context.WithValue(attachValues, boxUseRecipeInputKey{}, true)
+	}
+	cmd.SetContext(attachValues)
 	cmd.SetIn(in)
 	cmd.SetOut(write)
 	var diag bytes.Buffer
@@ -324,6 +330,12 @@ func (t *boxUseTerminal) Key(ctx context.Context, name string) error {
 
 func (t *boxUseTerminal) Text(ctx context.Context, text string) error {
 	return t.input(ctx, map[string]any{"op": "text", "text": text})
+}
+
+// SubmitStatus sends /status and Enter in one request on the private
+// attachment: one write the holder queues whole, or nothing.
+func (t *boxUseTerminal) SubmitStatus(ctx context.Context) error {
+	return t.input(ctx, map[string]any{"op": "submit_status"})
 }
 
 // close detaches (the end of its requests detaches box use after them) and

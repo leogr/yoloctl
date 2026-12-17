@@ -75,7 +75,21 @@ type history struct {
 	Truncated bool     `json:"truncated"`
 }
 
-func parseRequest(p []byte) (request, error) {
+// opSubmitStatus is the private recipe attachment's one fixed status
+// submission: /status and native Enter encoded together and written once.
+// The public parser refuses it.
+const opSubmitStatus = "submit_status"
+
+// statusCommand is the only text the private submission sends.
+const statusCommand = "/status"
+
+var errUnknownOp = errors.New("unknown op; use screen, wait, text, key, history or detach")
+
+func parseRequest(p []byte) (request, error) { return parseRequestFor(p, false) }
+
+// parseRequestFor parses one request. Only the private recipe attachment
+// accepts opSubmitStatus.
+func parseRequestFor(p []byte, private bool) (request, error) {
 	var r request
 	// Reject duplicate keys before decoding into the typed request. In
 	// particular, two op/text fields must never silently change the action.
@@ -130,8 +144,12 @@ func parseRequest(p []byte) (request, error) {
 	case "history":
 		allowed += "offset limit "
 	case "detach":
+	case opSubmitStatus:
+		if !private {
+			return r, errUnknownOp
+		}
 	default:
-		return r, errors.New("unknown op; use screen, wait, text, key, history or detach")
+		return r, errUnknownOp
 	}
 	for name := range fields {
 		if !strings.Contains(allowed, " "+name+" ") {
@@ -197,6 +215,22 @@ func responseEncoder(ctx context.Context, output io.Writer) func(response) error
 // sent means the holder queued every byte written through send by this
 // attachment; it does not mean the application read or executed it.
 func Run(parent context.Context, transport io.ReadWriteCloser, input io.Reader, output io.Writer, send io.Writer) error {
+	return run(parent, transport, input, output, send, nil, false)
+}
+
+// RunRecipe is Run for a private recipe attachment. Every key and text goes
+// on the managed view's own input instead of command stdin: one request is
+// one synchronous pipe write, which the view frames whole, so the holder
+// queues it as one input. It also accepts the fixed status submission that
+// the public parser refuses. The pipe closes when the attachment ends or
+// the caller cancels.
+func RunRecipe(parent context.Context, transport io.ReadWriteCloser, input io.Reader, output io.Writer) error {
+	viewInput, send := io.Pipe()
+	defer func() { _ = send.Close() }()
+	return run(parent, transport, input, output, send, viewInput, true)
+}
+
+func run(parent context.Context, transport io.ReadWriteCloser, input io.Reader, output io.Writer, send io.Writer, viewInput *io.PipeReader, private bool) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	s := newState()
@@ -204,15 +238,25 @@ func Run(parent context.Context, transport io.ReadWriteCloser, input io.Reader, 
 	ready, done := make(chan struct{}), make(chan struct{})
 	var once sync.Once
 	var attachErr error
+	aio := session.AttachIO{OnEvent: func(e session.ViewEvent) error {
+		if err := s.apply(ctx, e); err != nil {
+			return err
+		}
+		once.Do(func() { close(ready) })
+		return nil
+	}}
+	if viewInput != nil {
+		aio.Stdin = viewInput
+		// Unblock a pending write on cancellation or the attachment's end.
+		stop := context.AfterFunc(ctx, func() { _ = viewInput.CloseWithError(context.Canceled) })
+		defer stop()
+	}
 	go func() {
 		defer close(done)
-		attachErr = session.Attach(ctx, transport, session.AttachIO{OnEvent: func(e session.ViewEvent) error {
-			if err := s.apply(ctx, e); err != nil {
-				return err
-			}
-			once.Do(func() { close(ready) })
-			return nil
-		}})
+		attachErr = session.Attach(ctx, transport, aio)
+		if viewInput != nil {
+			_ = viewInput.CloseWithError(errors.New("the session view ended"))
+		}
 		s.end()
 	}()
 	defer func() { cancel(); _ = transport.Close(); <-done }()
@@ -240,7 +284,7 @@ func Run(parent context.Context, transport io.ReadWriteCloser, input io.Reader, 
 		scanner := bufio.NewScanner(input)
 		scanner.Buffer(make([]byte, 4096), 64<<10)
 		for scanner.Scan() {
-			r, err := parseRequest(scanner.Bytes())
+			r, err := parseRequestFor(scanner.Bytes(), private)
 			select {
 			case requests <- incoming{r, err}:
 			case <-ctx.Done():
@@ -319,9 +363,13 @@ func Run(parent context.Context, transport io.ReadWriteCloser, input io.Reader, 
 					}
 				case "history":
 					result.History, err = s.history(r)
-				case "text", "key":
+				case "text", "key", opSubmitStatus:
 					var p []byte
-					p, err = s.encode(r)
+					if r.Op == opSubmitStatus {
+						p, err = s.encodeStatusSubmit()
+					} else {
+						p, err = s.encode(r)
+					}
 					if err == nil {
 						n, writeErr := send.Write(p)
 						submitted += uint64(n)

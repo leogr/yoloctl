@@ -186,7 +186,8 @@ says so (outcome=unconfirmed) and never runs it again.`,
 				}
 			}
 			if needsScreen {
-				t, err := startBoxUseTerminal(ctx, target, box, runtime.Launch, failSafe)
+				oneInput := recipe.OneInputStatus(it.Name, it.Source, fields["agent"])
+				t, err := startBoxUseTerminal(ctx, target, box, runtime.Launch, failSafe, oneInput)
 				if err != nil {
 					res := recipeAttachResult(ctx, err)
 					var refusal *controller.ExitError
@@ -234,7 +235,7 @@ says so (outcome=unconfirmed) and never runs it again.`,
 					if err != nil {
 						return nil, &recipe.NewSessionRestartError{Err: err}
 					}
-					term, err = startBoxUseTerminal(runCtx, target, box, next.Launch, failSafe)
+					term, err = startBoxUseTerminal(runCtx, target, box, next.Launch, failSafe, false)
 					if err != nil {
 						return nil, &recipe.NewSessionRestartError{
 							Err:       fmt.Errorf("the restart completed but the replacement attachment failed: %w. Inspect the new holder with yoloctl box session %s --space %s", err, box, target.Space),

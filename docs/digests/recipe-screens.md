@@ -8,6 +8,7 @@ and accompanying changes. Compact and Pi attachment verified on `6c8d77b2`
 and accompanying changes.
 Tracked launch and first-prompt attachment verified on `129dbf7a0104b60457e517f6a36b4a32376b0ba4` and accompanying changes.
 Post-submit bordered echoes verified on `dbe3cb27ecc8ff07220e1380205b743f57061416` and accompanying changes.
+One-input Codex quota verified on `ce84dbee72fc9441110b929d9a986eb0799dfb05` and accompanying changes.
 Standalone arming and holder-scoped source references verified at `821761474` and accompanying changes.
 [new-session](recipe-new-session.md) first attaches through
 this path. Its box restart branch then replaces the runtime before attaching to
@@ -107,6 +108,19 @@ resent. A zero-byte request or explicit refusal means no input was sent
 with a control character is refused before typing. `sent` lists what went
 and marks uncertain entries. [6](#source-6) [7](#source-7)
 
+[FACT] The built-in `quota` on Codex sends its literal `/status` `type` and
+the plain `submit` after it as one input, after the same look, guards,
+empty-prompt and fit checks as `type`; a draft on entry, even `/status`, gets
+none. Its attachment uses box use's private recipe input, where each request
+is one holder packet. A refusal sends neither part; a lost reply is
+`delivery_unknown` for `/status and Enter` and is never resent. `sent` lists
+`text` and `enter` together. The reply wait needs no echo. Until the first
+whole echo, the unchanged free prompt or a beginning of the echo with the
+same peer revision is the run's own. That first whole echo joins the frames
+whose reply text is old. A free prompt after a partial echo, or any other
+screen, ends it, and a clipped reply never counts beside a partial echo. A
+copy of the recipe keeps the separate typed-echo checks. [25](#source-25) [26](#source-26)
+
 [FACT] Tests cover the guard rule table, the marked refusal through a real
 controller server and client, the session precheck, the stream client's
 replies, and each rule above on a scripted Claude and Codex prompt, also
@@ -159,28 +173,30 @@ redraw. [22](#source-22) [23](#source-23) [24](#source-24)
 
 ## Sources
 
-1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L267) — `recipeSessionPrecheck`, `recipeAttachResult`, `recipeBoxLaunch` and `verifiedRecipeLaunch`. The ID remedies are in stop_remedy.go.
-2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L816-L819) — `NeedsScreen`.
+1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L268) — `recipeSessionPrecheck`, `recipeAttachResult`, `recipeBoxLaunch` and `verifiedRecipeLaunch`. The ID remedies are in stop_remedy.go.
+2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L917-L920) — `NeedsScreen`.
 3. <a id="source-3"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L143) — `validateChatAttachCommand`, `existingPiRecipeLaunch`.
 4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L723) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.
-5. <a id="source-5"></a> [Stream client](../../cmd/yoloctl/recipe_terminal.go#L90) — `startBoxUseTerminal`, `boxUseTerminal`, `refusalRecords`; `boxUseLogSink` in box_use.go; `IsSessionChanged` in internal/session/view.go.
-6. <a id="source-6"></a> [Screen steps](../../internal/recipe/terminal.go#L126) — `look`, `observe`, `screenCond`, `wait`, `checkUnmetWait`, `key`, `readScreen`.
-7. <a id="source-7"></a> [Draft and echo classification](../../internal/recipe/terminal.go#L237-L293) — `ownDraft`, `shownOn`, `echoOn`, `freshDraft`, `typeText`, `submit` and `cellPrefix`.
+5. <a id="source-5"></a> [Stream client](../../cmd/yoloctl/recipe_terminal.go#L90) — `startBoxUseTerminal`, `boxUseTerminal` (`SubmitStatus`), `refusalRecords`; `boxUseLogSink` and `boxUseRecipeInputKey` in box_use.go; `IsSessionChanged` in internal/session/view.go.
+6. <a id="source-6"></a> [Screen steps](../../internal/recipe/terminal.go#L133) — `look`, `observe`, `screenCond`, `wait`, `checkUnmetWait`, `key`, `readScreen`.
+7. <a id="source-7"></a> [Draft and echo classification](../../internal/recipe/terminal.go#L245-L346) — `ownDraft`, `shownOn`, `echoOn`, `freshDraft`, `typeText`, `submit` and `cellPrefix`.
 8. <a id="source-8"></a> [Engine tests](../../internal/recipe/terminal_test.go#L150) — the scripted prompt cases.
 9. <a id="source-9"></a> [Command tests](../../cmd/yoloctl/recipe_attach_test.go#L103) — guard table, refusal, precheck; recipe_terminal_test.go.
-10. <a id="source-10"></a> [Quota focus regression](../../internal/session/holder_quota_test.go#L19) — the holder, structured stream and recipe process saved Codex frames with focus and peer input.
+10. <a id="source-10"></a> [Quota focus regression](../../internal/session/holder_quota_test.go#L110) — the holder, private recipe view and relay, with the view stream split into bytes, process saved Codex frames with focus and peer input; `TestQuotaCutFrameQueuesNothing`.
 11. <a id="source-11"></a> [Claude screen definitions](../../internal/recipe/builtin/screens/claude.yaml#L3-L9) — read and close steps in `internal/recipe/builtin/quota.yaml`; recorded panel test `TestQuotaOnClaudeWeeklyOnlyPanel`.
 12. <a id="source-12"></a> [Reply matching](../../internal/recipe/screen.go#L382) — `NewReply`, `standaloneReply`, `clippedReply`.
 13. <a id="source-13"></a> [Compact](../../internal/recipe/builtin/compact.yaml#L41) — per-agent evidence, inputs and outcomes.
 14. <a id="source-14"></a> [Conversation reads](../../internal/recipe/conversation.go#L76) — `readConversation`.
-15. <a id="source-15"></a> [Holder-scoped evidence](../../cmd/yoloctl/recipe_run.go#L470-L480) — `readRecipeConversation`.
+15. <a id="source-15"></a> [Holder-scoped evidence](../../cmd/yoloctl/recipe_run.go#L471-L481) — `readRecipeConversation`.
 16. <a id="source-16"></a> [Status recovery](../../internal/recipe/stop_remedy.go#L51) — `setStatusWaitRemedy`, `setBusyStatusDraftRemedy` and `statusReadPhase`.
 
-17. <a id="source-17"></a> [Built-in inputs and panels](../../internal/recipe/builtin_terminal.go#L53) — `noteUnsent`, `prepareScreen`, `closePanel`, `waitReached`, `awaitInput`.
+17. <a id="source-17"></a> [Built-in inputs and panels](../../internal/recipe/builtin_terminal.go#L81) — `noteUnsent`, `prepareScreen`, `closePanel`, `waitReached`, `awaitInput`.
 18. <a id="source-18"></a> [Cursor hint](../../internal/recipe/cursor_hint.go#L41-L81) — live qualification and fallback.
 19. <a id="source-19"></a> [Screen matching](../../internal/recipe/screen.go#L143-L211) — raw lines and `cursor_row` predicate.
 20. <a id="source-20"></a> [Observation frames](../../internal/recipe/frames.go#L15-L55) — live and saved full frames.
 21. <a id="source-21"></a> [Startup replay and prompt tests](../../internal/recipe/cursor_hint_test.go#L14) — raw reads, qualified suggestions and echo proof.
 22. <a id="source-22"></a> [Listener guards](../../internal/recipe/arm_chat_listener.go#L212-L279) — status and native activity at both input boundaries.
-23. <a id="source-23"></a> [Panels](../../internal/recipe/builtin_terminal.go#L62-L85) — an existing panel stays with its owner.
+23. <a id="source-23"></a> [Panels](../../internal/recipe/builtin_terminal.go#L90-L113) — an existing panel stays with its owner.
 24. <a id="source-24"></a> [Listener evidence rechecks](../../internal/recipe/new_session.go#L340-L359) — `waitListenerEvidence`.
+25. <a id="source-25"></a> [One-input status](../../internal/recipe/terminal.go#L647-L730) — `submitStatus`, `prepareTyping`; `partialOn` and `followPending` at L279-L319; `OneInputStatus`, `StatusSubmitter` and `oneInputStatusPair` in builtin_terminal.go#L17-L42; dispatch in run.go#L284.
+26. <a id="source-26"></a> [One-input tests](../../internal/recipe/quota_one_input_test.go#L47) — redraw orders, clipped reply, stops, cancellation, a panel alone and a copy; `TestRecipeAttachmentSubmitsStatusOnItsView` in cmd/yoloctl/recipe_terminal_test.go.

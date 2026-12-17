@@ -357,3 +357,55 @@ func TestCanceledSnapshotKeepsBoxUseUnready(t *testing.T) {
 		t.Fatal("box-use still waited for snapshot readiness after cancellation")
 	}
 }
+
+// The private status submission is the two ordinary encodings, text then
+// Enter, from the same state in one packet: native Enter after any paste
+// terminator, with no CR inside the paste.
+func TestStatusSubmitIsTextThenEnterInOnePacket(t *testing.T) {
+	s := testState(t, "")
+	for _, tc := range []struct{ name, modes string }{
+		{"plain", ""},
+		{"bracketed paste", "\x1b[?2004h"},
+		{"bracketed paste and negotiated keys", "\x1b[>31u"},
+	} {
+		applyText(t, s, tc.modes)
+		text, err := s.encode(request{Op: "text", Text: "/status"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		enter, err := s.encode(request{Op: "key", Key: "enter"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := s.encodeStatusSubmit()
+		if err != nil || string(got) != string(text)+string(enter) {
+			t.Fatalf("%s: %q, want %q%q: %v", tc.name, got, text, enter, err)
+		}
+		if paste := strings.Index(string(got), "\x1b[201~"); paste >= 0 && strings.ContainsAny(string(got[:paste]), "\r\n") {
+			t.Fatalf("%s: Enter inside the paste: %q", tc.name, got)
+		}
+	}
+	s.end()
+	if _, err := s.encodeStatusSubmit(); err == nil {
+		t.Fatal("encoded after the session ended")
+	}
+}
+
+// Only the private recipe attachment parses the status submission; it
+// takes no payload there either.
+func TestStatusSubmitIsPrivate(t *testing.T) {
+	if _, err := parseRequest([]byte(`{"id":"1","op":"submit_status"}`)); err == nil {
+		t.Fatal("public box use accepted the private status submission")
+	}
+	if r, err := parseRequestFor([]byte(`{"id":"1","op":"submit_status"}`), true); err != nil || r.Op != opSubmitStatus {
+		t.Fatalf("private parser: %+v %v", r, err)
+	}
+	for _, p := range []string{
+		`{"id":"1","op":"submit_status","text":"/other"}`,
+		`{"id":"1","op":"submit_status","key":"enter"}`,
+	} {
+		if _, err := parseRequestFor([]byte(p), true); err == nil {
+			t.Fatalf("accepted a payload: %s", p)
+		}
+	}
+}

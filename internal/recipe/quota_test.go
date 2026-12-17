@@ -2,6 +2,7 @@ package recipe
 
 import (
 	"context"
+	"errors"
 	"os"
 	"slices"
 	"strings"
@@ -28,7 +29,40 @@ func runQuota(t *testing.T, agent string, term Terminal) Result {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
+	if _, ok := term.(StatusSubmitter); !ok && OneInputStatus("quota", SourceBuiltin, agent) {
+		term = &oneInput{Terminal: term, t: t}
+	}
 	return newQuotaRun(t, agent, term).Execute(ctx)
+}
+
+// oneInput sends /status and Enter together, as the private recipe
+// attachment does: the fake shows the typed text's frames, then Enter's.
+// The run never types /status or presses Enter on its own.
+type oneInput struct {
+	Terminal
+	t       *testing.T
+	submits int
+}
+
+func (o *oneInput) SubmitStatus(ctx context.Context) error {
+	o.submits++
+	if err := o.Terminal.Text(ctx, "/status"); err != nil {
+		return err
+	}
+	return o.Terminal.Key(ctx, "enter")
+}
+
+func (o *oneInput) Text(_ context.Context, text string) error {
+	o.t.Errorf("text %q was typed alone", text)
+	return errors.New("typed alone")
+}
+
+func (o *oneInput) Key(ctx context.Context, name string) error {
+	if name == "enter" {
+		o.t.Error("Enter was sent alone")
+		return errors.New("Enter alone")
+	}
+	return o.Terminal.Key(ctx, name)
 }
 
 func newQuotaRun(t *testing.T, agent string, term Terminal) *Run {

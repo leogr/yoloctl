@@ -134,7 +134,7 @@ exec and view attachment. [10](#source-10) [11](#source-11)
 11. <a id="source-11"></a> [Snapshot paths](../../internal/recipe/snapshot.go#L29).
 12. <a id="source-12"></a> [Conversation reads](../../internal/recipe/conversation.go#L43) — `readConversation`.
 
-13. <a id="source-13"></a> [Built-in screen behavior](../../internal/recipe/builtin_terminal.go#L59) — `prepareScreen` and `awaitInput`. The shared Codex patterns are in `builtin/screens/codex-recipe.yaml`.
+13. <a id="source-13"></a> [Built-in screen behavior](../../internal/recipe/builtin_terminal.go#L90) — `prepareScreen` and `awaitInput`. The shared Codex patterns are in `builtin/screens/codex-recipe.yaml`.
 14. <a id="source-14"></a> [Cursor hint](../../internal/recipe/cursor_hint.go#L12) — declaration validation and qualification.
 15. <a id="source-15"></a> [Claude screen set](../../internal/recipe/builtin/screens/claude.yaml#L1-L13) — measured startup declaration.
 16. <a id="source-16"></a> [Set resolution](../../internal/recipe/catalog.go#L213-L241) — `Recipe.ScreensFor`.

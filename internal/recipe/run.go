@@ -226,7 +226,7 @@ func (run *Run) stopAt(s *Step, stop Stop) {
 }
 
 func (run *Run) steps(ctx context.Context, steps []Step) {
-	for i := range steps {
+	for i := 0; i < len(steps); i++ {
 		if run.stopped {
 			return
 		}
@@ -281,6 +281,9 @@ func (run *Run) steps(ctx context.Context, steps []Step) {
 			run.wait(ctx, s)
 		case s.Key != nil:
 			run.key(ctx, s)
+		case s.Type != nil && run.oneInputStatusPair(steps, i):
+			run.submitStatus(ctx, s)
+			i++ // the submit went with the text
 		case s.Type != nil:
 			run.typeText(ctx, s)
 		case s.Submit != nil:

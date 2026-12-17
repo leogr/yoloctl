@@ -237,7 +237,7 @@ func TestQuotaAcceptsBareCodexComposerWhileWorking(t *testing.T) {
 			term := newFakeAgent(t, frame)
 			term.textErr = ErrInputUnknown // stop at the first attempted text
 			run := Run{Recipe: builtinRecipe(t, "quota"), Name: "quota", Source: SourceBuiltin,
-				Box: Box{Fields: map[string]string{"agent": "codex"}, Terminal: term}}
+				Box: Box{Fields: map[string]string{"agent": "codex"}, Terminal: &oneInput{Terminal: term, t: t}}}
 			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 			defer cancel()
 			res := run.Execute(ctx)

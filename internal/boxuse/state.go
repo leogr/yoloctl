@@ -307,6 +307,30 @@ func (s *state) encode(r request) ([]byte, error) {
 	if s.ended {
 		return nil, errors.New("session ended")
 	}
+	return s.encodeLocked(r)
+}
+
+// encodeStatusSubmit encodes the fixed /status text, then native Enter press
+// and release after any paste terminator, from the same terminal state: the
+// caller writes both in one input.
+func (s *state) encodeStatusSubmit() ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ended {
+		return nil, errors.New("session ended")
+	}
+	text, err := s.encodeLocked(request{Op: "text", Text: statusCommand})
+	if err != nil {
+		return nil, err
+	}
+	enter, err := s.encodeLocked(request{Op: "key", Key: "enter"})
+	if err != nil {
+		return nil, err
+	}
+	return append(text, enter...), nil
+}
+
+func (s *state) encodeLocked(r request) ([]byte, error) {
 	if err := validateInput(r); err != nil {
 		return nil, err
 	}

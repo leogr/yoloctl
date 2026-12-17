@@ -3,16 +3,21 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/recipe"
+	"github.com/leogr/yoloctl/internal/terminal"
 )
 
 // fakeBoxUse answers the requests a boxUseTerminal writes, as box use
@@ -217,4 +222,149 @@ func TestBoxUseTerminalDetachFollowsDeadline(t *testing.T) {
 			t.Fatalf("close: %v, attachment context: %v", err, attachment.Err())
 		}
 	})
+}
+
+// The one status submission is one request with no payload. Acceptance,
+// a refusal before sending, a lost reply and a blocked write keep the same
+// meanings as any input: only a refusal or an unwritten request is definite.
+func TestBoxUseTerminalSubmitStatus(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		reply   map[string]any
+		unknown bool
+		ok      bool
+	}{
+		{"accepted", map[string]any{"type": "sent"}, false, true},
+		{"refused before sending", map[string]any{"type": "error", "error": "unknown op"}, false, false},
+		{"uncertain", map[string]any{"type": "input_uncertain", "error": "input may be partially delivered"}, true, false},
+		{"lost reply", nil, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			term, seen := fakeBoxUse(t, func(map[string]any) map[string]any { return tc.reply })
+			err := term.SubmitStatus(t.Context())
+			if (err == nil) != tc.ok || errors.Is(err, recipe.ErrInputUnknown) != tc.unknown {
+				t.Fatalf("submit: %v", err)
+			}
+			if len(*seen) != 1 || len((*seen)[0]) != 2 || (*seen)[0]["op"] != "submit_status" {
+				t.Fatalf("requests %v", *seen)
+			}
+		})
+	}
+	t.Run("blocked write", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			in, send := net.Pipe()
+			defer func() { _ = in.Close(); _ = send.Close() }()
+			term := &boxUseTerminal{send: send, replies: make(chan json.RawMessage, 1)}
+			step, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			if err := term.SubmitStatus(step); !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, recipe.ErrInputUnknown) {
+				t.Fatalf("submit during backpressure: %v", err)
+			}
+		})
+	})
+	t.Run("late reply after a step deadline", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			// The deadline expires only once the request was read and its
+			// reply is held: every goroutine is blocked then.
+			release := make(chan struct{})
+			term, _ := fakeBoxUse(t, func(req map[string]any) map[string]any {
+				if req["op"] == "submit_status" {
+					<-release
+					return map[string]any{"type": "sent"}
+				}
+				return screenReply(6, "", "› ")
+			})
+			step, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			if err := term.SubmitStatus(step); !errors.Is(err, recipe.ErrInputUnknown) {
+				t.Fatalf("unanswered submit: %v", err)
+			}
+			close(release)
+			if f, err := term.Look(t.Context()); err != nil || f.Revision != 6 {
+				t.Fatalf("look after the late reply: %+v %v", f, err)
+			}
+		})
+	})
+}
+
+// A one-input recipe attachment leaves command stdin empty and writes the
+// whole /status and Enter as one DATA frame on the managed view, sent once
+// the holder accepted every byte. An ordinary attachment has command stdin
+// and refuses the private request before anything is written.
+func TestRecipeAttachmentSubmitsStatusOnItsView(t *testing.T) {
+	vt, err := terminal.New(3, 40, 10, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = vt.Close() }()
+	_, _ = vt.Write([]byte("› "))
+	snapshot, err := vt.Snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, oneInput := range []bool{true, false} {
+		t.Run(fmt.Sprint("one input ", oneInput), func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			frames := make(chan string, 4)
+			call := func(ctx context.Context, _ controller.Request, streams controller.ClientIO) error {
+				if (streams.In == nil) != oneInput {
+					return fmt.Errorf("command stdin set: %v", streams.In != nil)
+				}
+				if err := boxUseBootstrap(streams.View, snapshot); err != nil {
+					return err
+				}
+				go func() {
+					e := &boxUseEmitter{view: streams.View}
+					var accepted uint64
+					for {
+						var header [3]byte
+						if _, err := io.ReadFull(streams.View, header[:]); err != nil {
+							return
+						}
+						p := make([]byte, binary.BigEndian.Uint16(header[1:]))
+						if _, err := io.ReadFull(streams.View, p); err != nil {
+							return
+						}
+						frames <- string(header[0]) + string(p)
+						if header[0] == 'd' {
+							accepted += uint64(len(p))
+							if e.accept("self", accepted) != nil {
+								return
+							}
+						}
+					}
+				}()
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-streams.Signals:
+					return nil
+				}
+			}
+			target := controllerTarget{Operator: true, Space: "dev", Call: call}
+			term, err := startBoxUseTerminal(ctx, target, "qa", recipeLaunch{Generation: 3, Holder: "h"}, 0, oneInput)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = term.SubmitStatus(ctx)
+			if oneInput && err != nil || !oneInput && (err == nil || errors.Is(err, recipe.ErrInputUnknown)) {
+				t.Fatalf("submit: %v", err)
+			}
+			if err := term.close(ctx); err != nil {
+				t.Fatalf("close: %v", err)
+			}
+			var got []string
+			for len(frames) > 0 {
+				got = append(got, <-frames)
+			}
+			want := []string(nil)
+			if oneInput {
+				want = []string{"d/status\r"}
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("view frames %q, want %q", got, want)
+			}
+		})
+	}
 }

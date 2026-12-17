@@ -2,9 +2,11 @@ package session_test
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"slices"
 	"strings"
@@ -16,7 +18,11 @@ import (
 	"github.com/leogr/yoloctl/internal/session"
 )
 
-func TestQuotaAfterTerminalFocus(t *testing.T) {
+// codexQuotaFrames are the recorded Codex /status screens, idle, in a
+// bordered composer: the free prompt, the echo moved up one row inside
+// intact borders, and the reply with the composer back in place.
+func codexQuotaFrames(t *testing.T) (start, echo, reply recipe.Frame) {
+	t.Helper()
 	file, err := os.Open("../recipe/testdata/codex-status.jsonl")
 	if err != nil {
 		t.Fatal(err)
@@ -36,11 +42,73 @@ func TestQuotaAfterTerminalFocus(t *testing.T) {
 			}
 		}
 	}
-	start := typed
+	border := strings.Repeat("─", 40)
+	bordered := func(f recipe.Frame, row int, line string, col int) recipe.Frame {
+		f.Lines = slices.Clone(f.Lines)
+		f.Lines[row-1], f.Lines[row], f.Lines[row+1] = border, line, border
+		f.CursorRow, f.CursorCol = row, col
+		return f
+	}
+	row := typed.CursorRow
+	start = typed
 	start.Lines = slices.Clone(typed.Lines)
 	start.Lines[36], start.Lines[37] = "", ""
-	start.Lines[start.CursorRow], start.CursorCol = "› Ask Codex to do anything", 2
+	start = bordered(start, row, "› Ask Codex to do anything", 2)
+	echo = start
+	echo.Lines = slices.Clone(start.Lines)
+	echo.Lines[row+1] = ""
+	echo = bordered(echo, row-1, "› /status", 9)
+	return start, echo, bordered(reply, row, "› Ask Codex to do anything", 2)
+}
 
+// privateQuotaView connects a private recipe attachment (boxuse.RunRecipe)
+// to the holder through the worker's relay, as recipe runs do: its command
+// stdin is empty, and the controller's byte stream between the view and the
+// relay is split into single bytes. cut, when set, ends that stream halfway
+// through the first input frame.
+func privateQuotaView(t *testing.T, ctx context.Context, holder io.ReadWriteCloser, marker string, cut bool) *quotaStream {
+	t.Helper()
+	front, frontWire := net.Pipe()
+	relayLocal, relayWire := net.Pipe()
+	t.Cleanup(func() { _ = front.Close(); _ = frontWire.Close(); _ = relayLocal.Close(); _ = relayWire.Close() })
+	go func() { _ = session.RelayExpect(ctx, holder, relayLocal, nil, marker) }()
+	go func() { _, _ = io.Copy(frontWire, relayWire) }()
+	go func() {
+		defer func() { _ = relayWire.Close(); _ = frontWire.Close() }()
+		for {
+			var header [3]byte
+			if _, err := io.ReadFull(frontWire, header[:]); err != nil {
+				return
+			}
+			payload := make([]byte, binary.BigEndian.Uint16(header[1:]))
+			if _, err := io.ReadFull(frontWire, payload); err != nil {
+				return
+			}
+			frame := append(header[:], payload...)
+			if cut && header[0] == session.QuotaFrameData {
+				frame = frame[:len(header)+len(payload)/2]
+			}
+			for _, b := range frame {
+				if _, err := relayWire.Write([]byte{b}); err != nil {
+					return
+				}
+			}
+			if cut && header[0] == session.QuotaFrameData {
+				return
+			}
+		}
+	}()
+	return startQuotaStreamWith(t, ctx, func(ctx context.Context, requests io.Reader, replies io.Writer) error {
+		return boxuse.RunRecipe(ctx, front, requests, replies)
+	})
+}
+
+// The built-in quota on Codex reaches the holder as one queued input: the
+// whole /status and Enter, before any output, through the private view and
+// the relay with the stream split into bytes. A focus report from another
+// attachment is not a peer; typing or Escape is (holder packet counts).
+func TestQuotaAfterTerminalFocus(t *testing.T) {
+	start, echo, reply := codexQuotaFrames(t)
 	item, err := recipe.Lookup("quota")
 	if err != nil {
 		t.Fatal(err)
@@ -49,86 +117,164 @@ func TestQuotaAfterTerminalFocus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct {
-		name, peer, outcome string
-	}{
-		{"output only", "", recipe.OutcomeOK},
-		{"automatic focus", "\x1b[I", recipe.OutcomeOK},
-		{"coalesced focus", "\x1b[O\x1b[I", recipe.OutcomeOK},
-		{"peer typing", "x", recipe.OutcomeNeedsHuman},
-		{"focus with peer typing", "\x1b[Ox", recipe.OutcomeNeedsHuman},
-		{"peer Escape", "\x1b", recipe.OutcomeNeedsHuman},
+	freeComposer, err := recipe.ParseRecipe([]byte(`version: 1
+screens: {codex: codex-recipe}
+steps:
+  - wait: {for: [prompt_empty_bordered, prompt_empty, prompt_while_working], within: 1s}
+  - stop: {outcome: ok}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, paste := range []struct{ name, mode, packet string }{
+		{"plain", "", "/status\r"},
+		{"bracketed paste", "\x1b[?2004h", "\x1b[200~/status\x1b[201~\r"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-			defer cancel()
-			attach, attachPeer, output, input, _ := session.QuotaHolderFixture(t, start.Rows, start.Cols)
-			view, own := attach()
-			peer := attachPeer()
-			output(quotaTestScreen(start))
-			var delivered []string
-			accept := func(send func([]byte) error, p []byte) error {
-				if err := send(p); err != nil {
-					return err
+		for _, tc := range []struct {
+			name, peer, outcome string
+		}{
+			{"output only", "", recipe.OutcomeOK},
+			{"automatic focus", "\x1b[I", recipe.OutcomeOK},
+			{"coalesced focus", "\x1b[O\x1b[I", recipe.OutcomeOK},
+			{"peer typing", "x", recipe.OutcomeNeedsHuman},
+			{"focus with peer typing", "\x1b[Ox", recipe.OutcomeNeedsHuman},
+			{"peer Escape", "\x1b", recipe.OutcomeNeedsHuman},
+		} {
+			t.Run(paste.name+"/"+tc.name, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+				defer cancel()
+				attach, attachPeer, output, input, marker := session.QuotaHolderFixture(t, start.Rows, start.Cols)
+				holder, _ := attach()
+				peer := attachPeer()
+				output([]byte(paste.mode))
+				output(quotaTestScreen(start))
+				terminal := privateQuotaView(t, ctx, holder, marker, false)
+				before := observeQuotaInput(t, terminal, 0).Input.Sequence
+				// The agent: no output until the holder queued the whole
+				// command; then the moved echo and the reply.
+				var delivered []string
+				agent := make(chan error, 1)
+				go func() {
+					agent <- func() error {
+						select {
+						case got := <-input:
+							delivered = append(delivered, got)
+							if got != paste.packet {
+								return fmt.Errorf("holder queued %q first, want %q in one input", got, paste.packet)
+							}
+						case <-ctx.Done():
+							return ctx.Err()
+						}
+						if tc.outcome == recipe.OutcomeOK {
+							output(quotaTestScreen(echo))
+						} // a peer's input first: no echo it could edit
+						if tc.peer != "" {
+							// The focus report a second attachment may send on a
+							// redraw that enables focus reporting, queued ahead of
+							// the reply in the holder's sequenced event stream.
+							if err := peer([]byte(tc.peer)); err != nil {
+								return err
+							}
+							select {
+							case got := <-input:
+								delivered = append(delivered, got)
+							case <-ctx.Done():
+								return ctx.Err()
+							}
+						}
+						output(quotaTestScreen(reply))
+						return nil
+					}()
+				}()
+				run := &recipe.Run{Recipe: spec, Name: "quota", Source: item.Source, Box: recipe.Box{
+					Fields: map[string]string{"agent": "codex"}, Terminal: terminal,
+				}}
+				got := run.Execute(ctx)
+				if err := <-agent; err != nil {
+					t.Fatalf("%v; recipe result %+v", err, got)
+				}
+				if got.Outcome != tc.outcome || !slices.Equal(got.Sent, []string{"text", "enter"}) || terminal.submits != 1 {
+					t.Fatalf("recipe result %+v", got)
+				}
+				want := []string{paste.packet}
+				if tc.peer != "" {
+					want = append(want, tc.peer)
+				}
+				if !slices.Equal(delivered, want) {
+					t.Fatalf("agent input %q, want %q", delivered, want)
 				}
 				select {
-				case got := <-input:
-					if got != string(p) {
-						return fmt.Errorf("holder queued %q, want %q", got, p)
-					}
-					delivered = append(delivered, got)
-					return nil
-				case <-ctx.Done():
-					return ctx.Err()
-				}
-			}
-			send := quotaInputWriter(func(p []byte) (int, error) {
-				if err := accept(own, p); err != nil {
-					return 0, err
-				}
-				switch string(p) {
-				case "/status":
-					output(quotaTestScreen(typed))
-				case "\r":
-					// Model the focus report a second attachment may send on a
-					// redraw that enables focus reporting. Queue it ahead of the
-					// reply in the holder's sequenced event stream.
-					if tc.peer != "" {
-						if err := accept(peer, []byte(tc.peer)); err != nil {
-							return 0, err
-						}
-					}
-					output(quotaTestScreen(reply))
+				case extra := <-input:
+					t.Fatalf("holder queued more input: %q", extra)
 				default:
-					return 0, fmt.Errorf("unexpected recipe input %q", p)
 				}
-				return len(p), nil
+				in := observeQuotaInput(t, terminal, before+uint64(len(want))).Input
+				if in.Sequence != before+uint64(len(want)) {
+					t.Fatalf("input sequence %d, want %d", in.Sequence, before+uint64(len(want)))
+				}
+				if got.Outcome == recipe.OutcomeOK {
+					if got.Outputs["week_used"] != "81" || got.Outputs["week_resets"] != "7:07 AM on 2 Nov" || got.Outputs["read_from"] != "new_reply" {
+						t.Fatalf("quota outputs %+v", got.Outputs)
+					}
+					// The next run, on the same holder and last screen, finds
+					// the composer free and sends nothing.
+					next := &recipe.Run{Recipe: freeComposer, Name: "free", Source: recipe.SourceCustom, Box: recipe.Box{
+						Fields: map[string]string{"agent": "codex"}, Terminal: terminal,
+					}}
+					if res := next.Execute(ctx); res.Outcome != recipe.OutcomeOK || len(res.Sent) != 0 || terminal.submits != 1 {
+						t.Fatalf("next run %+v", res)
+					}
+					if after := observeQuotaInput(t, terminal, 0).Input; after.Sequence != in.Sequence {
+						t.Fatalf("input sequence %d after the next run, want %d", after.Sequence, in.Sequence)
+					}
+					select {
+					case extra := <-input:
+						t.Fatalf("the next run queued input: %q", extra)
+					default:
+					}
+				} else if got.Reason != "Another viewer sent input to this session. Hand control back to that viewer." || got.Step != "quota.yaml:42" || got.Outputs["week_used"] != recipe.Unavailable {
+					t.Fatalf("peer guard outcome %+v", got)
+				} else if in.PeerRevision != in.Sequence || in.LastPeer == "" {
+					t.Fatalf("last real input did not belong to the external peer: %+v", in)
+				}
 			})
-			terminal := startQuotaStream(t, ctx, view, send)
-			run := &recipe.Run{Recipe: spec, Name: "quota", Source: item.Source, Box: recipe.Box{
-				Fields: map[string]string{"agent": "codex"}, Terminal: terminal,
-			}}
-			got := run.Execute(ctx)
-			if got.Outcome != tc.outcome || !slices.Equal(got.Sent, []string{"text", "enter"}) {
-				t.Fatalf("recipe result %+v", got)
-			}
-			want := []string{"/status", "\r"}
-			if tc.peer != "" {
-				want = append(want, tc.peer)
-			}
-			if !slices.Equal(delivered, want) {
-				t.Fatalf("agent input %q, want %q", delivered, want)
-			}
-			if got.Outcome == recipe.OutcomeOK {
-				if got.Outputs["week_used"] != "81" || got.Outputs["week_resets"] != "7:07 AM on 2 Nov" || got.Outputs["read_from"] != "new_reply" {
-					t.Fatalf("quota outputs %+v", got.Outputs)
-				}
-			} else if got.Reason != "Another viewer sent input to this session. Hand control back to that viewer." || got.Step != "quota.yaml:41" || got.Outputs["week_used"] != recipe.Unavailable {
-				t.Fatalf("peer guard outcome %+v", got)
-			} else if in := observeQuotaInput(t, terminal, 3).Input; in.PeerRevision != 3 || in.LastPeer == "" {
-				t.Fatalf("last real input did not belong to the external peer: %+v", in)
-			}
-		})
+		}
+	}
+}
+
+// A frame cut in transport queues nothing: the holder never sees part of
+// the command, and the run reports unknown delivery without resending.
+func TestQuotaCutFrameQueuesNothing(t *testing.T) {
+	start, _, _ := codexQuotaFrames(t)
+	item, err := recipe.Lookup("quota")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := recipe.ParseRecipe(item.Raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	attach, _, output, input, marker := session.QuotaHolderFixture(t, start.Rows, start.Cols)
+	holder, _ := attach()
+	output(quotaTestScreen(start))
+	terminal := privateQuotaView(t, ctx, holder, marker, true)
+	run := &recipe.Run{Recipe: spec, Name: "quota", Source: item.Source, Box: recipe.Box{
+		Fields: map[string]string{"agent": "codex"}, Terminal: terminal,
+	}}
+	got := run.Execute(ctx)
+	if got.Outcome != recipe.OutcomeDeliveryUnknown || !slices.Equal(got.Sent, []string{"/status and Enter (unknown)"}) || terminal.submits != 1 {
+		t.Fatalf("recipe result %+v", got)
+	}
+	view, _ := attach()
+	if in := observeQuotaInput(t, startQuotaStream(t, ctx, view, io.Discard), 0).Input; in.Sequence != 0 {
+		t.Fatalf("holder counted input %+v", in)
+	}
+	select {
+	case got := <-input:
+		t.Fatalf("holder queued %q from a cut frame", got)
+	default:
 	}
 }
 
@@ -230,6 +376,13 @@ func observeQuotaInput(t *testing.T, stream *quotaStream, sequence uint64) quota
 
 func startQuotaStream(t *testing.T, ctx context.Context, view io.ReadWriteCloser, send io.Writer) *quotaStream {
 	t.Helper()
+	return startQuotaStreamWith(t, ctx, func(ctx context.Context, requests io.Reader, replies io.Writer) error {
+		return boxuse.Run(ctx, view, requests, replies, send)
+	})
+}
+
+func startQuotaStreamWith(t *testing.T, ctx context.Context, run func(context.Context, io.Reader, io.Writer) error) *quotaStream {
+	t.Helper()
 	ctx, cancel := context.WithCancel(ctx)
 	requests, write := io.Pipe()
 	read, replies := io.Pipe()
@@ -237,7 +390,7 @@ func startQuotaStream(t *testing.T, ctx context.Context, view io.ReadWriteCloser
 	go func() {
 		defer close(done)
 		defer func() { _ = replies.Close() }()
-		_ = boxuse.Run(ctx, view, requests, replies, send)
+		_ = run(ctx, requests, replies)
 	}()
 	t.Cleanup(func() {
 		cancel()
@@ -265,14 +418,11 @@ func quotaTestScreen(frame recipe.Frame) []byte {
 	return []byte(output.String())
 }
 
-type quotaInputWriter func([]byte) (int, error)
-
-func (f quotaInputWriter) Write(p []byte) (int, error) { return f(p) }
-
 type quotaStream struct {
-	write *json.Encoder
-	read  *json.Decoder
-	next  int
+	write   *json.Encoder
+	read    *json.Decoder
+	next    int
+	submits int
 }
 
 func (s *quotaStream) call(op string, fields map[string]any, want string) (json.RawMessage, error) {
@@ -323,4 +473,15 @@ func (s *quotaStream) Key(_ context.Context, key string) error {
 func (s *quotaStream) Text(_ context.Context, text string) error {
 	_, err := s.call("text", map[string]any{"text": text}, "sent")
 	return err
+}
+
+// SubmitStatus is the private attachment's one input. A reply other than
+// sent is uncertain delivery, as the recipe terminal maps it.
+func (s *quotaStream) SubmitStatus(context.Context) error {
+	s.submits++
+	_, err := s.call("submit_status", map[string]any{}, "sent")
+	if err != nil {
+		return fmt.Errorf("%w: %v", recipe.ErrInputUnknown, err)
+	}
+	return nil
 }

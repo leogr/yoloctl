@@ -91,7 +91,14 @@ type session struct {
 	submitted *draft
 	// typing is the text being typed until the prompt shows it whole: its
 	// echo, whole or in part, is this run's own text too.
-	typing       *draft
+	typing *draft
+	// pending is the text a one-input submission sent until the prompt
+	// first shows its whole echo. Until then a frame can still show the
+	// unchanged prompt or a beginning of the echo; neither is a draft.
+	pending *draft
+	// pendingShown is set once a beginning of that echo was shown: a free
+	// prompt after it ends pending, so the echo is never reclaimed.
+	pendingShown bool
 	start        string // the cursor row before typing (trailing spaces trimmed)
 	lastSubmit   *submission
 	sent         []string
@@ -195,6 +202,7 @@ func (run *Run) classify(s *Step, f Frame, phase string) bool {
 		return false
 	}
 	ss.showing, ss.matches = showing, all
+	ss.followPending(f)
 	run.vars["screen"] = showing
 	if showing == "" {
 		run.vars["screen"] = "none"
@@ -244,6 +252,9 @@ func (ss *session) ownDraft() bool {
 		// shows exactly this run's text, which is no one else's draft.
 		return true
 	}
+	if d := ss.pending; d != nil && !f.Holding && d.partialOn(f, ss.start) {
+		return true // a one-input submission's echo, drawn so far
+	}
 	if d := ss.typing; d != nil {
 		// Its echo so far: the row as it was, then a beginning of the text,
 		// up to the cursor.
@@ -263,6 +274,48 @@ func (ss *session) ownDraft() bool {
 func showsExactly(f Frame, want string, col int) bool {
 	line := cursorLine(f)
 	return line != "" && f.CursorCol == col && strings.TrimRight(line, " ") == strings.TrimRight(want, " ")
+}
+
+// partialOn reports a beginning of this text, at least one cell of it,
+// drawn after start where it was typed, with no one else's input since.
+func (d *draft) partialOn(f Frame, start string) bool {
+	line, start := strings.TrimRight(cursorLine(f), " "), strings.TrimRight(start, " ")
+	return f.PeerRevision == d.peer && d.typingOn(f) && len(line) > len(start) &&
+		strings.HasPrefix(line, start) && strings.HasPrefix(d.line, line)
+}
+
+// followPending follows a one-input submission's echo on a fresh frame.
+// Its first whole echo makes it the submitted text and joins the reply's
+// earlier frames. A beginning of it stays this run's own. An empty free
+// prompt before any of it is the prompt not yet redrawn, or a reply that
+// came with no echo. Anything else ends it: the echo is never reclaimed.
+func (ss *session) followPending(f Frame) {
+	d := ss.pending
+	if d == nil || f.Holding {
+		return
+	}
+	switch {
+	case d.echoOn(f):
+		ss.pending, ss.submitted = nil, d
+		if ss.lastSubmit != nil {
+			ss.lastSubmit.beforeEnter = f
+		}
+	case d.partialOn(f, ss.start):
+		ss.pendingShown = true
+	case !ss.pendingShown && f.PeerRevision == d.peer && ss.matchFreePrompt():
+	default:
+		ss.pending = nil
+	}
+}
+
+// matchFreePrompt reports an empty free prompt among the frame's matches.
+func (ss *session) matchFreePrompt() bool {
+	for _, name := range ss.matches {
+		if sc, _ := ss.screens.Get(name); sc.Prompt && sc.Kind == "free" {
+			return true
+		}
+	}
+	return false
 }
 
 // shownOn reports whether f shows exactly this text where it was typed, with
@@ -529,59 +582,13 @@ func (run *Run) typeText(ctx context.Context, s *Step) {
 	} else {
 		text = run.expand(text)
 	}
-	if !run.awaitInput(ctx, s, text, t.On) || !run.expectOn(s, t.On) {
+	d, ok := run.prepareTyping(ctx, s, text)
+	if !ok {
 		return
 	}
 	ss := run.term
-	if k := ss.kind(ss.showing); k != "free" {
-		run.end(s, OutcomeNeedsHuman, fmt.Sprintf("text is typed only on an empty prompt; %s is %s", ss.showing, k))
-		return
-	}
-	composer, _ := ss.screens.Get(ss.showing)
-	if run.Source == SourceBuiltin && agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"]) == agentprofile.RecipeHolderExtension {
-		// Pi replaces a composer border while working. Draft proof still
-		// checks both borders, exact text, cursor and peer input.
-		composer, _ = ss.screens.Get("prompt_draft")
-	}
-	var border *regexp.Regexp
-	if composer.CursorBorder != "" {
-		var err error
-		border, err = Pattern(composer.CursorBorder, run.Inputs)
-		if err != nil {
-			run.end(s, OutcomeInvalid, err.Error())
-			return
-		}
-	}
-	f := ss.frame
-	// Text goes in at the cursor: what the row shows from there on (an
-	// empty prompt's placeholder, say) is not part of it.
-	start := cellPrefix(cursorLine(f), f.CursorCol)
-	want := start + text
-	col := f.CursorCol + ansi.StringWidth(text)
-	if text == "" || strings.ContainsFunc(text, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
-		run.end(s, OutcomeInvalid, "the text to type is empty or holds control characters (line breaks, tabs)")
-		if run.Source == SourceBuiltin {
-			run.result.Reason = "No text was typed. Supply a nonempty single-line prompt without control characters."
-		}
-		return
-	}
-	if f.Cols == 0 || col >= f.Cols {
-		// It would wrap: the run could not see it whole on its row.
-		run.end(s, OutcomeNeedsHuman, "the text would wrap on the prompt; this run cannot check it, so nothing was typed")
-		if run.Source == SourceBuiltin {
-			run.result.Remedy = "Widen the current view until the line fits."
-			if p := ss.newSession; run.builtin("new-session") && p != nil && p.fresh && !p.armSubmitted &&
-				agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"]) == agentprofile.RecipeHolderExtension &&
-				text == "/airc-listen "+p.wake {
-				run.result.Remedy = "The replacement is open. No listener request was typed. Widen the view and confirm you are in that conversation. Check airc status space. If the composer is empty and the client is connected with no waiter, consumer or pending delivery, run " + text + " there once. Do not repeat /new."
-			}
-		}
-		return
-	}
-	ss.typing, ss.start = &draft{
-		row: f.CursorRow, line: want, col: col, peer: f.PeerRevision,
-		text: text, beforeTyping: f, border: border,
-	}, start
+	f, want, col := d.beforeTyping, d.line, d.col
+	ss.typing = d
 	defer func() { ss.typing = nil }()
 	if err := ss.t.Text(ctx, text); err != nil {
 		run.inputError(ctx, s, "text", err)
@@ -632,6 +639,93 @@ func (run *Run) typeText(ctx context.Context, s *Step) {
 			return
 		}
 	}
+}
+
+// submitStatus sends /status and Enter as one input on the free prompt
+// that typing would use, after the same checks. The holder queues both
+// parts together. The read that follows needs no echo.
+func (run *Run) submitStatus(ctx context.Context, s *Step) {
+	d, ok := run.prepareTyping(ctx, s, statusCommand)
+	if !ok {
+		return
+	}
+	ss := run.term
+	submitter, ok := ss.t.(StatusSubmitter)
+	if !ok {
+		run.result.Sent = ss.sent
+		run.end(s, OutcomeUnsupported, statusSubmitLabel+" was not sent: this terminal cannot send them together")
+		return
+	}
+	if err := submitter.SubmitStatus(ctx); err != nil {
+		run.inputError(ctx, s, statusSubmitLabel, err)
+		return
+	}
+	// The final free frame is the reply's baseline until a whole echo is
+	// seen; the receipt alone can move the revision before any redraw.
+	ss.lastSubmit = &submission{command: statusCommand, beforeTyping: d.beforeTyping, beforeEnter: d.beforeTyping}
+	ss.pending, ss.pendingShown = d, false
+	ss.sent = append(ss.sent, "text", "enter")
+}
+
+// prepareTyping waits for and checks the free prompt text goes on: the
+// guards, an empty prompt of the step's screens and a line that fits. It
+// returns the text as it will show, typed on the run's current frame.
+func (run *Run) prepareTyping(ctx context.Context, s *Step, text string) (*draft, bool) {
+	t := s.Type
+	if !run.awaitInput(ctx, s, text, t.On) || !run.expectOn(s, t.On) {
+		return nil, false
+	}
+	ss := run.term
+	if k := ss.kind(ss.showing); k != "free" {
+		run.end(s, OutcomeNeedsHuman, fmt.Sprintf("text is typed only on an empty prompt; %s is %s", ss.showing, k))
+		return nil, false
+	}
+	composer, _ := ss.screens.Get(ss.showing)
+	if run.Source == SourceBuiltin && agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"]) == agentprofile.RecipeHolderExtension {
+		// Pi replaces a composer border while working. Draft proof still
+		// checks both borders, exact text, cursor and peer input.
+		composer, _ = ss.screens.Get("prompt_draft")
+	}
+	var border *regexp.Regexp
+	if composer.CursorBorder != "" {
+		var err error
+		border, err = Pattern(composer.CursorBorder, run.Inputs)
+		if err != nil {
+			run.end(s, OutcomeInvalid, err.Error())
+			return nil, false
+		}
+	}
+	f := ss.frame
+	// Text goes in at the cursor: what the row shows from there on (an
+	// empty prompt's placeholder, say) is not part of it.
+	start := cellPrefix(cursorLine(f), f.CursorCol)
+	want := start + text
+	col := f.CursorCol + ansi.StringWidth(text)
+	if text == "" || strings.ContainsFunc(text, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		run.end(s, OutcomeInvalid, "the text to type is empty or holds control characters (line breaks, tabs)")
+		if run.Source == SourceBuiltin {
+			run.result.Reason = "No text was typed. Supply a nonempty single-line prompt without control characters."
+		}
+		return nil, false
+	}
+	if f.Cols == 0 || col >= f.Cols {
+		// It would wrap: the run could not see it whole on its row.
+		run.end(s, OutcomeNeedsHuman, "the text would wrap on the prompt; this run cannot check it, so nothing was typed")
+		if run.Source == SourceBuiltin {
+			run.result.Remedy = "Widen the current view until the line fits."
+			if p := ss.newSession; run.builtin("new-session") && p != nil && p.fresh && !p.armSubmitted &&
+				agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"]) == agentprofile.RecipeHolderExtension &&
+				text == "/airc-listen "+p.wake {
+				run.result.Remedy = "The replacement is open. No listener request was typed. Widen the view and confirm you are in that conversation. Check airc status space. If the composer is empty and the client is connected with no waiter, consumer or pending delivery, run " + text + " there once. Do not repeat /new."
+			}
+		}
+		return nil, false
+	}
+	ss.start = start
+	return &draft{
+		row: f.CursorRow, line: want, col: col, peer: f.PeerRevision,
+		text: text, beforeTyping: f, border: border,
+	}, true
 }
 
 func (run *Run) submit(ctx context.Context, s *Step) {
@@ -693,6 +787,13 @@ func (run *Run) submit(ctx context.Context, s *Step) {
 	ss.sent = append(ss.sent, "enter")
 }
 
+// pendingEchoShown reports a beginning of a one-input submission's echo on
+// the current frame.
+func (ss *session) pendingEchoShown() bool {
+	d := ss.pending
+	return d != nil && !ss.frame.Holding && d.partialOn(ss.frame, ss.start)
+}
+
 func (ss *session) submittedReply(match NewBlock) ([]string, bool, error) {
 	submitted := ss.lastSubmit
 	if submitted == nil {
@@ -700,7 +801,7 @@ func (ss *session) submittedReply(match NewBlock) ([]string, bool, error) {
 	}
 	// A reply without its command echo can only belong to the exact
 	// command this run submitted, once the draft has cleared.
-	if ss.submitted != nil || submitted.command != match.AfterCommand {
+	if ss.submitted != nil || ss.pendingEchoShown() || submitted.command != match.AfterCommand {
 		match.ClippedPrefix = nil
 		if match.Standalone {
 			return nil, false, nil
