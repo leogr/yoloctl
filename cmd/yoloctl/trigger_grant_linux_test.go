@@ -257,7 +257,7 @@ func fixtureDefaultListenerGrant(t *testing.T, native spaceenv.Context, cfg *age
 	store := managedchat.Store{Space: native.Space, Disk: native.DiskMount, DiskID: native.DiskID, UID: native.UID, GID: native.GID}
 	box := managedchat.Box{Name: cfg.Name, ID: cfg.ID}
 	inventory := managedchat.Inventory{Complete: true, Declarations: map[string]string{box.Name: box.ID}, Runtime: map[string]bool{}}
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, DefaultHuman: "person"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}

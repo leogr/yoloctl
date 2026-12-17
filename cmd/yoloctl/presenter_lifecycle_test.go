@@ -10,6 +10,8 @@ import (
 	"github.com/leogr/yoloctl/internal/boxendpoint"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/legacychat"
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spacelock"
 	"github.com/spf13/cobra"
 )
@@ -371,5 +373,51 @@ func TestPresentedBusyStopRefusesAMixedPair(t *testing.T) {
 	err := root.ExecuteContext(withPresentedRequest(t.Context(), &controller.Present{Class: controller.PresentRun, DiskID: testDisk, BoxID: testBoxID}))
 	if stopped || err == nil || !strings.Contains(err.Error(), "changed while it was checked") {
 		t.Fatalf("stopped %v: %v", stopped, err)
+	}
+}
+
+// The old server box of a room that still has to move: every card but its
+// stop and named reads names the one remedy and offers nothing.
+func TestOldChatServerCardsNameTheRemedy(t *testing.T) {
+	remedy := legacychat.Remedy("dev")
+	old := runTarget{Name: "chat", ID: testBoxID, Running: true, Server: true, Reason: runServer, ChatMove: remedy}
+	reply := runTargetReply{DiskID: testDisk, Boxes: []runTarget{old}}
+	for _, line := range []string{"box start chat", "box restart chat", "box recreate chat", "box exec chat -- ls", "box attach chat", "box destroy chat"} {
+		card := runCard(t, answeredRun(reply, nil), line, testDisk)
+		if card.Label != "" || card.Note != remedy {
+			t.Errorf("%s: label %q note %q", line, card.Label, card.Note)
+		}
+	}
+	for _, line := range []string{"box stop chat", "box logs chat", "box inspect chat"} {
+		if card := runCard(t, answeredRun(reply, nil), line, testDisk); card.Label == "" || card.Note == remedy {
+			t.Errorf("%s: label %q note %q", line, card.Label, card.Note)
+		}
+	}
+}
+
+// The remedy follows the reservation identity, never the name or argv
+// alone: another ID, a moved room or no room leave the box ordinary.
+func TestOldChatServerRemedyFollowsTheReservation(t *testing.T) {
+	store, inventory := roomRuntimeFixture(t)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, Human: "person"}, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &agentbox.Config{Name: room.Server.Name, ID: room.Server.ID, SessionCommand: agentbox.ChatServerCommand()}
+	other := &agentbox.Config{Name: room.Server.Name, ID: agentbox.NewIdentity(), SessionCommand: agentbox.ChatServerCommand()}
+	if got := oldChatServerRemedy("dev", store, room, server); got != "" {
+		t.Fatalf("a moved room's reservation: %q", got)
+	}
+	legacy := rewriteLegacyRoom(t, store, room)
+	if got := oldChatServerRemedy("dev", store, legacy, server); got != legacychat.Remedy("dev") {
+		t.Fatalf("the old server: %q", got)
+	}
+	for name, cfg := range map[string]*agentbox.Config{"another identity": other, "no declaration": nil} {
+		if got := oldChatServerRemedy("dev", store, legacy, cfg); got != "" {
+			t.Fatalf("%s: %q", name, got)
+		}
+	}
+	if got := oldChatServerRemedy("dev", store, nil, server); got != "" {
+		t.Fatalf("no room: %q", got)
 	}
 }

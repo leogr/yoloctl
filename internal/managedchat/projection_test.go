@@ -30,14 +30,14 @@ func TestProjectionIsExplicitAndIdentityBound(t *testing.T) {
 	if err != nil || p == nil || p.Server || p.BoxID != box.ID || p.MemberID != r.Members[0].ID {
 		t.Fatal(p, err)
 	}
-	if len(p.Binds) != 1 || p.Binds[0].Target != EndpointMount || !p.Binds[0].ReadOnly || p.MemberMount != MemberDataMount || p.ServerBox != r.Server.Name {
+	if len(p.Binds) != 1 || p.Binds[0].Target != EndpointMount || !p.Binds[0].ReadOnly || p.MemberMount != MemberDataMount {
 		t.Fatal("participant got unexpected chat projection", p)
 	}
 	if wrong, err := s.Projection(Box{Name: box.Name, ID: NewID()}); err != nil || wrong != nil {
 		t.Fatal("name reuse inherited membership", wrong, err)
 	}
 	server, err := s.Projection(r.Server)
-	if err != nil || server == nil || !server.Server || len(server.Binds) != 5 || server.ServerBox != r.Server.Name {
+	if err != nil || server == nil || !server.Server || len(server.Binds) != 5 {
 		t.Fatal(server, err)
 	}
 	if _, err := s.Projection(Box{Name: r.Server.Name, ID: NewID()}); err == nil {
@@ -54,7 +54,7 @@ func TestProjectionIsExplicitAndIdentityBound(t *testing.T) {
 	}
 }
 
-func TestServiceProjectionOmitsReservedServerBox(t *testing.T) {
+func TestServiceProjectionBindsOnlyTheParticipant(t *testing.T) {
 	for _, backend := range []ServerBackend{ServerBackendVM, ServerBackendFirecracker} {
 		t.Run(string(backend), func(t *testing.T) {
 			s, inventory := fixture(t)
@@ -71,8 +71,8 @@ func TestServiceProjectionOmitsReservedServerBox(t *testing.T) {
 				t.Fatal(err)
 			}
 			projection, err := s.Projection(box)
-			if err != nil || projection == nil || projection.ServerBox != "" {
-				t.Fatalf("service room %q projected a server box: %+v, %v", room.Server.Name, projection, err)
+			if err != nil || projection == nil || projection.Server || len(projection.Binds) != 1 {
+				t.Fatalf("service room %q projected more than the participant: %+v, %v", room.Server.Name, projection, err)
 			}
 		})
 	}

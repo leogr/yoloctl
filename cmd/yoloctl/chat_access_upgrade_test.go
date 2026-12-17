@@ -56,7 +56,7 @@ func TestChatAccessUpgradeBlocksVMOffersWhileArchiveStatusIsLost(t *testing.T) {
 		backend       managedchat.ServerBackend
 	}{
 		{name: "VM comparison", backend: managedchat.ServerBackendVM},
-		{name: "compatibility repair", compatibility: true},
+		{name: "compatibility repair", compatibility: true, backend: managedchat.ServerBackendVM},
 	} {
 		for _, atRecheck := range []bool{false, true} {
 			phase := "initial preview"

@@ -35,7 +35,7 @@ func TestChatDataUpgradeStartsOnlyTheReplacementAgent(t *testing.T) {
 				t.Fatal(err)
 			}
 			store, inventory := roomRuntimeFixture(t)
-			room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
+			room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person", backend: managedchat.ServerBackendVM}, inventory)
 			if err != nil {
 				t.Fatal(err)
 			}

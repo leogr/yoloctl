@@ -27,10 +27,11 @@ automatically and prints a recovery command if cleanup fails.
 
 On a Linux amd64 Lima/QEMU host, add `--backend lima`. After the same
 released baseline and decline checks, the fixture stops one participant and
-accepts VM replacement. It verifies the original box-backed room and the
-running participant's automatic connection before explicitly starting the
-stopped participant and checking its automatic connection. It logs the
-running daemon pin and room schema before and after the upgrade.
+accepts VM replacement. It verifies that the room moved from its server box
+to the VM service with its identities and backup, and the running
+participant's automatic connection, before explicitly starting the stopped
+participant and checking its automatic connection. It logs the running daemon
+pin and room schema before and after the upgrade.
 
 ## macOS vmshare unit verification
 

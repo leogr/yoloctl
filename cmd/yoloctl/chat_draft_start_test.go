@@ -3,10 +3,8 @@ package main
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,7 +12,6 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/controller"
-	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/tui/panes"
 	"github.com/leogr/yoloctl/internal/tui/tabs"
 	"github.com/leogr/yoloctl/internal/tui/term"
@@ -44,31 +41,6 @@ func TestClosingChatPaneCancelsInitialRead(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "canceled")); err != nil {
 		t.Fatalf("initial read did not receive cancellation: %v", err)
 	}
-}
-
-func TestClosingChatPaneCancelsRepairPrompt(t *testing.T) {
-	const childEnv = "YOLO_TEST_CHAT_PANE_REPAIR_PROMPT"
-	if os.Getenv(childEnv) == "1" {
-		t.Setenv("YOLOCTL_HOME", t.TempDir())
-		target := controllerTarget{Space: "work", Call: func(_ context.Context, req controller.Request, streams controller.ClientIO) error {
-			switch req.Method {
-			case "chat.status":
-				room := &managedchat.Room{Server: managedchat.Box{Name: "chat-server"}, Human: managedchat.Member{Name: "alice"}}
-				return json.NewEncoder(streams.Out).Encode(managedchat.Status{Room: room})
-			case "box.inspect":
-				_, err := io.WriteString(streams.Out, `{"identity":{"runtime":"running"},"drift":{"strategy":"recreate","reason":"image changed"}}`)
-				return err
-			default:
-				t.Errorf("unexpected request %s", req.Method)
-				return errors.New("startup fixture permits only status and inspect")
-			}
-		}}
-		controllerTargetForCommand = func(context.Context, *cobra.Command) (controllerTarget, error) { return target, nil }
-		chatOfferTargetFn = controllerTargetForCommand
-		runCanceledStartupChat(t)
-		return
-	}
-	closeChatPaneDuringStartup(t, childEnv+"=1", "[y/N]", false)
 }
 
 func TestClosingChatPaneBeforeEntryCancelsStartup(t *testing.T) {

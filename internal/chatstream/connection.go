@@ -27,21 +27,3 @@ const TakeOverFlag = "take-over"
 
 // RegainFeature is the AIRC client feature the stream requires.
 const RegainFeature = "nick-regain"
-
-// ClientArgv is the fixed confined launch of one human stream's AIRC JSONL v2
-// client: launcher is the box program chat-client-launch, which execs airc on
-// a private copy of config with the nickname replaced and, only for takeOver,
-// the same-account regain enabled. system adds the client's typed SYSTEM
-// opt-in (`--system-messages`); pass it only when the client's feature probe
-// lists SystemFeature, since an older client refuses the flag.
-func ClientArgv(launcher, airc, config, nick string, takeOver, system bool) []string {
-	mode := "join"
-	if takeOver {
-		mode = "take-over"
-	}
-	argv := []string{launcher, airc, config, nick, mode}
-	if system {
-		argv = append(argv, SystemFeature)
-	}
-	return argv
-}

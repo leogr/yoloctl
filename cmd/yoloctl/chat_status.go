@@ -15,7 +15,6 @@ import (
 )
 
 // Read-only control lookups use the same verified constructors as mutations.
-var statusServerControlFn = managedServerControl
 var statusServiceControlFn = chatServiceControl
 var statusInspectFn = (*container.Client).Inspect
 
@@ -50,6 +49,9 @@ func chatStatusFromRoom(room *managedchat.Room) managedchat.Status {
 }
 
 func observeManagedChatRoom(ctx context.Context, space string, store managedchat.Store, r *managedchat.Room, boxes []boxstate.Box) (managedchat.Status, error) {
+	if status, legacy, err := legacyChatStatus(space, store, r); legacy || err != nil {
+		return status, err
+	}
 	result := chatStatusFromRoom(r)
 	if !r.RuntimeEnabled || !r.Prepared {
 		result.SetupRequired = true
@@ -67,74 +69,29 @@ func observeManagedChatRoom(ctx context.Context, space string, store managedchat
 	for _, box := range boxes {
 		byName[box.Name] = box
 	}
-	server, exists := byName[r.Server.Name]
 	if ctx.Err() != nil {
 		return result, nil
 	}
-	if r.Backend.IsService() {
-		control, err := statusServiceControlFn(ctx, space, r)
+	control, err := statusServiceControlFn(ctx, space, r)
+	if err == nil {
+		var applied managedchat.Applied
+		applied, err = control.Call(ctx, "status")
 		if err == nil {
-			var applied managedchat.Applied
-			applied, err = control.Call(ctx, "status")
-			if err == nil {
-				err = applied.Matches(proof)
-			}
-			if err == nil {
-				result.Server = &managedchat.ServerStatus{ProcessIncarnation: applied.Incarnation, AppliedGeneration: applied.Generation, ConfigSHA256: applied.ConfigSHA256}
-				result.ServerReady = true
-				result.UploadIDs = managedchat.UploadIDsOf(applied.Features)
-			}
+			err = applied.Matches(proof)
 		}
-		if err != nil {
-			result.SetupRequired = errors.Is(err, errChatServiceStopped)
-			result.VMImageRequired = errors.Is(err, vmservice.ErrChatServiceUnsupported)
-			if result.VMImageRequired {
-				result.VMImageRemedy = err.Error()
-			}
-			result.Pending = append(result.Pending, err.Error())
+		if err == nil {
+			result.Server = &managedchat.ServerStatus{ProcessIncarnation: applied.Incarnation, AppliedGeneration: applied.Generation, ConfigSHA256: applied.ConfigSHA256}
+			result.ServerReady = true
+			result.UploadIDs = managedchat.UploadIDsOf(applied.Features)
 		}
-	} else if !exists || server.Config == nil || server.Container == nil {
-		result.SetupRequired = server.ConfigError == ""
-		result.Pending = append(result.Pending, "managed server runtime is absent")
-	} else {
-		control, details, err := statusServerControlFn(ctx, r, server.Config)
-		if err != nil {
-			if ctx.Err() == nil && details != nil && !details.Running {
-				result.SetupRequired = true
-			}
-			result.Pending = append(result.Pending, err.Error())
-		} else {
-			result.Server = &managedchat.ServerStatus{ContainerID: details.ID, ContainerIncarnation: details.Labels[managedchat.IncarnationLabel]}
-			if reason := agentbox.ChatServerDeploymentDrift(details); reason != "" {
-				result.Server.RecreatePending, result.Server.Reason = true, reason
-			}
-			applied, err := control.Call(ctx, "status")
-			if err == nil {
-				err = applied.Validate()
-			}
-			if err == nil {
-				result.Server.ProcessIncarnation = applied.Incarnation
-				result.Server.AppliedGeneration = applied.Generation
-				result.Server.ConfigSHA256 = applied.ConfigSHA256
-				err = applied.Matches(proof)
-				if err == nil {
-					result.UploadIDs = managedchat.UploadIDsOf(applied.Features)
-				}
-			}
-			if err != nil {
-				result.Pending = append(result.Pending, err.Error())
-			} else {
-				active := holderUnitActiveFn(ctx, container.New(server.Config.Space), server.Name)
-				switch {
-				case ctx.Err() != nil:
-					result.Pending = append(result.Pending, "managed server holder state unavailable")
-				case !active:
-					result.Pending = append(result.Pending, "managed server holder is not active")
-				default:
-					result.ServerReady = true
-				}
-			}
+	}
+	if err != nil {
+		result.SetupRequired = errors.Is(err, errChatServiceStopped)
+		result.VMImageRequired = errors.Is(err, vmservice.ErrChatServiceUnsupported)
+		if result.VMImageRequired {
+			result.VMImageRemedy = err.Error()
 		}
+		result.Pending = append(result.Pending, err.Error())
 	}
 	client := container.New(space)
 	inspect := func(ctx context.Context, box string) (*container.Details, error) {

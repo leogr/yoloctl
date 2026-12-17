@@ -22,6 +22,7 @@ import (
 // socket: a reload applies whatever desired state the store now renders.
 type fakeChatControl struct {
 	mu                sync.Mutex
+	schema            int // managedchat.InviteAccessSchema answers like the invitation AIRC
 	features          []string
 	loseReload        bool
 	channelID         string
@@ -91,12 +92,21 @@ func (f *fakeChatControl) serve(t *testing.T, store managedchat.Store) managedch
 			case request.Op == "status" && f.channelState == "archived" && f.loseArchiveStatus:
 				f.loseArchiveStatus = false
 			case request.Op == "channel_status":
-				reply = map[string]any{"ok": true, "result": managedchat.ChannelStatus{
+				status := managedchat.ChannelStatus{
 					Channel: request.Channel, ID: f.channelID, State: f.channelState,
 					Generation: f.applied.Generation, Digest: f.applied.ConfigSHA256, Incarnation: incarnation,
-				}}
+				}
+				if f.schema == managedchat.InviteAccessSchema {
+					status.Grants, status.Joined = []managedchat.ChannelGrant{}, []managedchat.ChannelJoined{}
+					if f.channelState == "active" {
+						mode := managedchat.ChannelOpen
+						status.Mode = &mode
+					}
+				}
+				reply = map[string]any{"ok": true, "result": status}
 			default:
 				reply = map[string]any{"ok": true, "result": managedchat.Applied{
+					Schema:   f.schema,
 					Features: managedchat.Features{Protocol: 1, Features: f.features}, Incarnation: incarnation,
 					Generation: f.applied.Generation, ConfigSHA256: f.applied.ConfigSHA256,
 					Listeners:          managedchat.Listeners{IRC: "unix", Artifacts: "unix"},
@@ -119,7 +129,7 @@ func deletableRoom(t *testing.T, f *fakeChatControl) (managedchat.Store, managed
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	store, inventory := roomRuntimeFixture(t)
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, DefaultHuman: "person"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}

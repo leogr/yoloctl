@@ -9,7 +9,6 @@ import (
 	"io"
 	"slices"
 
-	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/container"
@@ -305,11 +304,11 @@ func applyChatChannelChange(ctx context.Context, space, method string, input cha
 	if err != nil {
 		return err
 	}
-	if err := agentbox.CheckChatMigration(store, r); err != nil {
-		return err
-	}
 	if r.ID != input.RoomID || r.Generation != input.Generation || !r.RuntimeEnabled || !r.Prepared {
 		return errors.New("channel room/generation changed or runtime is not prepared; inspect before retrying")
+	}
+	if err := requireServiceChatRoom(space, store, r); err != nil {
+		return err
 	}
 	if r.Schema == managedchat.LiveAccessRoomSchema {
 		if input.DiskID != r.DiskID {
@@ -328,35 +327,12 @@ func applyChatChannelChange(ctx context.Context, space, method string, input cha
 	if err := checkChatChannelRoles(ctx, space, input, r, boxes); err != nil {
 		return err
 	}
-	if r.Backend.IsService() {
-		control, err := chatServiceControl(ctx, space, r)
-		if err != nil {
-			return err
-		}
-		_, err = mutateChatChannels(ctx, method, input, store, inventory, r, control)
-		return err
-	}
-	var cfg *agentbox.Config
-	for _, box := range boxes {
-		if box.Name == r.Server.Name {
-			cfg = box.Config
-		}
-	}
-	if cfg == nil || !holderUnitActiveFn(ctx, container.New(space), r.Server.Name) {
-		return errors.New("managed server is not running; explicitly chat ensure before changing channels")
-	}
-	control, _, err := managedServerControl(ctx, r, cfg)
+	control, err := chatServiceControl(ctx, space, r)
 	if err != nil {
 		return err
 	}
-	changed, err := mutateChatChannels(ctx, method, input, store, inventory, r, control)
-	if err != nil || !changed {
-		return err
-	}
-	if !holderUnitActiveFn(ctx, container.New(space), r.Server.Name) {
-		return errors.New("channel reload was confirmed but server holder is no longer active")
-	}
-	return nil
+	_, err = mutateChatChannels(ctx, method, input, store, inventory, r, control)
+	return err
 }
 
 func checkChatChannelRoles(ctx context.Context, space string, input chatChannelRequest, r *managedchat.Room, boxes []boxstate.Box) error {

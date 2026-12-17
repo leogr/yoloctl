@@ -214,7 +214,7 @@ func (src telemetrySource) inventory(ctx context.Context, accounts []spaceteleme
 		inv.Boxes = append(inv.Boxes, tb)
 	}
 	if src.presence != nil {
-		if room := src.presence.room(boxes, states); room != nil {
+		if room := src.presence.room(boxes); room != nil {
 			inv.Rooms = append(inv.Rooms, *room)
 		}
 	}

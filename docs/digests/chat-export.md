@@ -1,11 +1,12 @@
 # Chat export
 
 Verification: `fc48bca38d7777c07e13bb1610611f9a15c8c17d` and accompanying changes. SYSTEM record filter re-read at `dd108cb94f3e1b02c179cc1cde1d66cddd6395ab` and accompanying changes.
-Caller and request deadlines re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accompanying changes. ZIP behavior verified on `982646ba0416196f9de2dce6667e2ae5709a4664` and accompanying changes.
+Caller and request deadlines re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accompanying changes. ZIP behavior verified on `982646ba0416196f9de2dce6667e2ae5709a4664` and accompanying changes. Service-only download path and the old room's remedy re-read at `017926b0a` and accompanying changes.
 
 [FACT] `yoloctl chat export` is host only: an operator endpoint is refused.
 It reads `chat.status` and refuses unless the room exists and its server is
-ready; it never runs `chat.ensure`. It then opens one human stream through the
+ready; it never runs `chat.ensure`. A room still on its old server box gets
+only the `space upgrade` remedy, before the generic offline refusal. It then opens one human stream through the
 existing `chat.stream` operation, as the chat view does, so the server's
 access rules apply unchanged. A chat view of the same human holds the
 nickname: the command then stops and names closing the view or `--take-over`,
@@ -80,9 +81,8 @@ and hashes fail the channel. [6](#source-6) [7](#source-7)
 identities against the export plan. If it temporarily joined the channel,
 it requires confirmation of the PART before downloading any file. The host-only artifact operation checks the saved
 membership and the confined AIRC client checks the HTTP ACL. An installed
-client without the required download feature reports the backend's upgrade
-path when a selected file needs a download. A server box uses `yoloctl box
-reconcile --rebuild`. For a VM chat service, use a compatible build and run
+client without the required download feature reports its upgrade path when a
+selected file needs a download: use a compatible build and run
 `yoloctl space upgrade` to check what the space needs. The host includes the
 worker's bounded printable diagnostic on a failed read.
 If closing the transport accompanies cancellation, the host retains the
@@ -95,11 +95,11 @@ succeed, using the same hard-link or rename choices as plain exports.
 
 ## Sources
 
-1. <a id="source-1"></a> [chat_export.go](../../cmd/yoloctl/chat_export.go#L1) — `newChatExportCmd`, `planChatExport`, `runChatExport`, `exportChat`, `writeChatExport`; chat.go registration; chat_export_test.go; atomicfile.go `Create`, `Write`, atomicfile_test.go.
+1. <a id="source-1"></a> [chat_export.go](../../cmd/yoloctl/chat_export.go#L1) — `newChatExportCmd`, `planChatExport`, `runChatExport` (with `legacychat.FromStatus`), `exportChat`, `writeChatExport`; chat.go registration; chat_export_test.go; atomicfile.go `Create`, `Write`, atomicfile_test.go.
 2. <a id="source-2"></a> [export.go](../../internal/chatstream/export.go#L1) — `Export`, `ExportWithSave`, `SetupPendingCode`, `exporter.connect`, `control`, `channel`, `read`; export_test.go (fake stream); export_airc_integration_test.go (real aircd, `YOLOCTL_TEST_AIRC_BIN_DIR`).
 3. <a id="source-3"></a> [channel_history.go](../../internal/chatstream/channel_history.go#L1) — `emitLatest` from `requestHistory`, `finishHistory`, `historyGap`, `cancelChannelHistory`; channels_client.go `endPending`; channel_events.go setup-pending refusal code.
 4. <a id="source-4"></a> [chatexport.go](../../internal/chatexport/chatexport.go#L1) — `Select`, `Span`, `WriteText`, `writeJSONL`, `Retention`; chatexport_test.go.
 5. <a id="source-5"></a> [Legacy channel catalog](../../internal/managedchat/channels.go#L127-L141) and export planner regression in chat_export_test.go.
 6. <a id="source-6"></a> [ZIP command](../../cmd/yoloctl/chat_export_zip.go#L20-L88) — stream identity, typed download and per-channel report.
 7. <a id="source-7"></a> [ZIP writer](../../internal/chatexport/zip.go#L33-L149) — staged publication, transcript and verified attachment members.
-8. <a id="source-8"></a> [Artifact read](../../cmd/yoloctl/chat_artifact_read.go#L83-L287) — saved membership, host-only authorization, client feature probe and typed download frame.
+8. <a id="source-8"></a> [Artifact read](../../cmd/yoloctl/chat_artifact_read.go#L83-L261) — saved membership, host-only authorization, client feature probe and typed download frame.

@@ -49,9 +49,8 @@ type ImageFailure struct {
 	// "needs_upgrade": the running client and server lack upload IDs.
 	Kind, Phase, UploadID, Code, MsgID string
 	Status                             int
-	// Backend ("service" or "box") and Server pick the action after
-	// no_answer.
-	Backend, Server string
+	// Backend ("service") picks the action after no_answer.
+	Backend string
 }
 
 // ArtifactRef is a message's artifact, taken only from validated

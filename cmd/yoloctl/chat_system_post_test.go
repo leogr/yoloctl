@@ -14,9 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/chatpublish"
-	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spacelock"
 )
@@ -73,7 +71,7 @@ func postFixtureStatus(t *testing.T, incarnation string, features ...string) str
 }
 
 func TestChatSystemPosterUsesSelectedBackendWithoutSpaceLock(t *testing.T) {
-	for _, backend := range []managedchat.ServerBackend{"", managedchat.ServerBackendFirecracker, managedchat.ServerBackendVM} {
+	for _, backend := range []managedchat.ServerBackend{managedchat.ServerBackendFirecracker, managedchat.ServerBackendVM} {
 		t.Run("backend="+string(backend), func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			store, inventory := roomRuntimeFixture(t)
@@ -81,35 +79,20 @@ func TestChatSystemPosterUsesSelectedBackendWithoutSpaceLock(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !backend.IsService() {
-				cfg := agentbox.Config{Name: room.Server.Name, ID: room.Server.ID, Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage,
-					Workdir: agentbox.NewEphemeralWorkdir(room.Server.Name), Features: []string{"yolo.chat.skill"}, SessionCommand: managedServerArgv()}
-				if err := cfg.Save(); err != nil {
-					t.Fatal(err)
-				}
-			}
 			oldIncarnation, restartedIncarnation := managedchat.NewID(), managedchat.NewID()
 			oldStatus := postFixtureStatus(t, oldIncarnation, chatpublish.SystemLocalFeature)
 			restartedStatus := postFixtureStatus(t, restartedIncarnation, chatpublish.SystemLocalFeature)
 			newStatus := postFixtureStatus(t, managedchat.NewID(), chatpublish.SystemLocalFeature, chatpublish.SystemLocalJoinedAccountFeature)
 			ok := `{"ok":true,"result":{"time":"2026-12-11T15:00:00.123Z","records":[{"channel":"#dev","msgid":"example-id"}]}}` + "\n"
 			control, requests, verified := posterControlFixture(t, oldStatus, ok, oldStatus, oldStatus, restartedStatus, newStatus, ok)
-			oldStore, oldService, oldServer := nativeChatStoreFn, statusServiceControlFn, statusServerControlFn
-			t.Cleanup(func() {
-				nativeChatStoreFn, statusServiceControlFn, statusServerControlFn = oldStore, oldService, oldServer
-			})
+			oldStore, oldService := nativeChatStoreFn, statusServiceControlFn
+			t.Cleanup(func() { nativeChatStoreFn, statusServiceControlFn = oldStore, oldService })
 			nativeChatStoreFn = func() (managedchat.Store, error) { return store, nil }
 			statusServiceControlFn = func(_ context.Context, space string, r *managedchat.Room) (managedchat.Control, error) {
-				if !backend.IsService() || space != "work" || r.Backend != backend || r.ID != room.ID {
+				if space != "work" || r.Backend != backend || r.ID != room.ID {
 					t.Fatalf("wrong service route: %s %+v", space, r)
 				}
 				return control, nil
-			}
-			statusServerControlFn = func(_ context.Context, r *managedchat.Room, cfg *agentbox.Config) (managedchat.Control, *container.Details, error) {
-				if backend.IsService() || r.ID != room.ID || cfg.Name != room.Server.Name || cfg.ID != room.Server.ID || cfg.Space != "work" {
-					t.Fatalf("wrong box route: %+v %+v", r, cfg)
-				}
-				return control, nil, nil
 			}
 			unlock, err := spacelock.Acquire(t.Context(), "work", true)
 			if err != nil {

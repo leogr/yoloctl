@@ -445,16 +445,6 @@ func (m *model) finishImageJob(live map[*term.Session]bool) tea.Cmd {
 		reply("too_large")
 		return nil
 	case job.err != nil:
-		var advice chatimage.RecreateNotice
-		if !f.Auto && errors.As(job.err, &advice) {
-			source := s
-			for _, follower := range job.followers {
-				if !follower.frame.Auto && live[follower.session] {
-					source = follower.session
-				}
-			}
-			m.postSurfaceNotice(source, prettylog.KindWarn, string(advice))
-		}
 		reply("failed")
 		return nil
 	}

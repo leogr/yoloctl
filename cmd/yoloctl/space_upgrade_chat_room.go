@@ -67,7 +67,7 @@ func checkSpaceUpgradeChatRoom(cmd *cobra.Command, space string, vm spaceUpgrade
 		if haltSpaceUpgrade(err) || errors.Is(err, ctx.Err()) {
 			return false, err
 		}
-		return false, keptSpaceUpgrade(fmt.Sprintf("Space %[1]s stays on its current build: its chat server could not be checked (%[2]s). Run yoloctl chat ensure --space %[1]s, then yoloctl space upgrade %[1]s again.", space, err), false, started)
+		return false, keptSpaceUpgrade(fmt.Sprintf("Space %[1]s stays on its current build: its chat room could not be checked (%[2]s). Resolve that, then run yoloctl space upgrade %[1]s again.", space, err), false, started)
 	}
 	if err := requireSettledRetainedChat(space, snapshot.Room); err != nil {
 		return false, err
@@ -78,7 +78,7 @@ func checkSpaceUpgradeChatRoom(cmd *cobra.Command, space string, vm spaceUpgrade
 		return false, nil
 	}
 	if room.Distribution == "invites" && room.UploadIDs {
-		if room.ServiceTarget && !vm.chatServerCurrent {
+		if !vm.chatServerCurrent {
 			return false, keptSpaceUpgrade(fmt.Sprintf("Space %[1]s stays on its current build: could not verify the selected VM chat distribution. Run yoloctl space upgrade %[1]s with this build's VM image available.", space), false, started)
 		}
 		if room.Schema < managedchat.LiveAccessRoomSchema {
@@ -94,12 +94,14 @@ func checkSpaceUpgradeChatRoom(cmd *cobra.Command, space string, vm spaceUpgrade
 		}
 		return false, nil
 	}
-	if room.Distribution != "predecessor" || !room.ServiceTarget {
-		return false, keptSpaceUpgrade(fmt.Sprintf("Space %[1]s stays on its current build: its chat server could not be checked. Run yoloctl chat ensure --space %[1]s, then yoloctl space upgrade %[1]s again.", space), false, started)
+	if room.Distribution != "predecessor" {
+		return false, keptSpaceUpgrade(fmt.Sprintf("Space %[1]s stays on its current build: its chat programs reported an unknown distribution. Run yoloctl space upgrade %[1]s again.", space), false, started)
 	}
 	if !vm.asked {
 		reason := "this space needs a chat server that supports channel invitations"
-		if !room.UploadIDs {
+		if room.Move {
+			reason = "this space's chat room moves to the VM service, which needs this build's VM"
+		} else if !room.UploadIDs {
 			reason = "this space's chat room has no upload IDs, which this build's chat needs"
 		}
 		need := spaceVMReplacementFor(boot, reason)

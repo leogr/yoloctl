@@ -21,7 +21,7 @@ func upgradeRoomSnapshot(boot *spaceconfig.Bootstrap, backend managedchat.Server
 	return chatUpgradeInventory{
 		Room: &retainedChatRoom{ID: managedchat.NewID(), Disk: boot.DiskID, Generation: 7, Backend: backend,
 			Prepared: true, Enabled: true, Schema: managedchat.LiveAccessRoomSchema, Distribution: distribution,
-			ServiceTarget: backend.IsService(), UploadIDs: uploads},
+			Move: backend == "", UploadIDs: uploads},
 		Plan: chatDataUpgradePlan{Disk: boot.DiskID},
 	}
 }
@@ -229,7 +229,7 @@ func TestSpaceUpgradeRetainedRC5BoxReachesVMReplacement(t *testing.T) {
 	}
 	room := &retainedChatRoom{
 		ID: managedchat.NewID(), Disk: boot.DiskID, Generation: 3, Prepared: true, Enabled: true,
-		Schema: 1, Distribution: "predecessor", ServiceTarget: true, Writer: managedchat.NewID(),
+		Schema: 1, Distribution: "predecessor", Move: true, Writer: "absent",
 	}
 	plan := chatDataUpgradePlan{Disk: boot.DiskID, Room: room.ID, RoomGeneration: room.Generation}
 	var reads []bool

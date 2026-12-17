@@ -258,7 +258,7 @@ func TestChoiceOperatorHistoryFollowsChannelIncarnation(t *testing.T) {
 func choiceOperatorFixture(t *testing.T) (managedchat.Store, managedchat.Inventory, *managedchat.Room) {
 	t.Helper()
 	s, inventory := roomRuntimeFixture(t)
-	r, err := ensureManagedRoom(s, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
+	r, err := ensureManagedRoom(s, chatRuntimeRequest{backend: managedchat.ServerBackendVM, DefaultHuman: "person"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}

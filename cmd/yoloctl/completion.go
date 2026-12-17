@@ -256,8 +256,8 @@ func registerFlagCompleters(root *cobra.Command) {
 		{[]string{"account", "auth", "import"}, "file", completeHostFiles},
 		{[]string{"audit", "logs"}, "box", completeKnownBoxes},
 		{[]string{"audit", "export"}, "box", completeKnownBoxes},
-		// Chat's --box names the server box a first ensure creates (never an
-		// existing unrelated box); --human and --client are free-form names.
+		// Chat's --box is the reserved server name on first creation (never an
+		// existing box); --human and --client are free-form names.
 		{[]string{"chat"}, "box", completeNoArgs},
 		{[]string{"chat", "ensure"}, "box", completeNoArgs},
 		{[]string{"chat"}, "human", completeNoArgs},

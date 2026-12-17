@@ -74,7 +74,7 @@ func TestAstraA2ChatResolvedTargets(t *testing.T) {
 			input := chatRuntimeRequest{DefaultHuman: "human"}
 			want := "chat"
 			if which == "revoke-member" {
-				room, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "human"}, inventory)
+				room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, Human: "human"}, inventory)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -92,9 +92,12 @@ func TestAstraA2ChatResolvedTargets(t *testing.T) {
 				input = chatRuntimeRequest{MemberID: member.ID}
 				want = "victim"
 			}
-			oldStore, oldResolver := nativeChatStoreFn, newBoxStateResolver
-			t.Cleanup(func() { nativeChatStoreFn, newBoxStateResolver = oldStore, oldResolver })
+			oldStore, oldResolver, oldPortable := nativeChatStoreFn, newBoxStateResolver, portableChatSupported
+			t.Cleanup(func() {
+				nativeChatStoreFn, newBoxStateResolver, portableChatSupported = oldStore, oldResolver, oldPortable
+			})
 			nativeChatStoreFn = func() (managedchat.Store, error) { return store, nil }
+			portableChatSupported = func(context.Context, *container.Client) (bool, error) { return true, nil }
 			newBoxStateResolver = func() boxstate.Resolver {
 				return boxstate.Resolver{
 					ListSpaces: func(context.Context) ([]vmhost.Instance, error) {

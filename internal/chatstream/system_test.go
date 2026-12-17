@@ -2,9 +2,6 @@ package chatstream
 
 import (
 	"encoding/json"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -306,46 +303,5 @@ func TestSystemRouteSurvivesEventBufferGap(t *testing.T) {
 	if !slices.Equal(got, []string{"#build", "#space"}) || d.wire.cursor != 12 || d.latest != 14 ||
 		d.channels["#build"].membership != "unknown" || d.channels["#space"].membership != "unknown" {
 		t.Fatalf("projections %q, cursor %d, latest %d, channels %+v", got, d.wire.cursor, d.latest, d.channels)
-	}
-}
-
-// The launcher adds the client's opt-in only when asked, and refuses any
-// other opt-in argument.
-func TestClientLauncherAddsTheSystemOptInOnlyWhenAsked(t *testing.T) {
-	program := clientLauncher(t)
-	dir := t.TempDir()
-	published := filepath.Join(dir, "client.toml")
-	if err := os.WriteFile(published, []byte("account = \"mhuman\"\nnick = \"leogr\"\ntoken_file = \"token\"\n"), 0o400); err != nil {
-		t.Fatal(err)
-	}
-	fake := filepath.Join(dir, "airc")
-	if err := os.WriteFile(fake, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	launch := func(argv []string) ([]string, error) {
-		out, err := exec.Command(argv[0], argv[1:]...).Output()
-		return strings.Fields(string(out)), err
-	}
-	for _, takeOver := range []bool{false, true} {
-		plain := ClientArgv(program, fake, published, "leogr", takeOver, false)
-		system := ClientArgv(program, fake, published, "leogr", takeOver, true)
-		if !slices.Equal(system, append(slices.Clone(plain), SystemFeature)) {
-			t.Fatalf("%q %q", plain, system)
-		}
-		got, err := launch(plain)
-		if err != nil || slices.Contains(got, "--system-messages") || got[len(got)-1] != "2" {
-			t.Fatalf("%q %v", got, err)
-		}
-		want := append(got[2:], "--system-messages")
-		got, err = launch(system)
-		if err != nil || len(got) < 2 || got[0] != "--config" ||
-			!strings.HasPrefix(got[1], "/proc/self/fd/") || !slices.Equal(got[2:], want) {
-			t.Fatalf("%q, want %q: %v", got, want, err)
-		}
-		other := slices.Clone(system)
-		other[len(plain)] = "system-channels"
-		if got, err := launch(other); err == nil {
-			t.Fatalf("another opt-in started the client: %q", got)
-		}
 	}
 }

@@ -861,9 +861,6 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 		}
 		return nil
 	})
-	if err == nil && !opts.chatEnsureOwnsApply {
-		recordStartedChatChoiceOperators(ctx, cfg)
-	}
 	return cfg.Agent, err
 }
 

@@ -10,6 +10,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/operator"
 	"github.com/leogr/yoloctl/internal/tui"
@@ -33,9 +34,12 @@ func TestWelcomeBoxStatus(t *testing.T) {
 	ready := func(member managedchat.Member) managedchat.Status {
 		return managedchat.Status{ServerReady: true, Room: &managedchat.Room{
 			Server:  managedchat.Box{Name: "chat", ID: "server"},
-			Members: []managedchat.Member{member},
+			Members: []managedchat.Member{member}, Backend: managedchat.ServerBackendVM,
 		}}
 	}
+	legacyRoom := &managedchat.Room{Server: managedchat.Box{Name: "chat", ID: "server"}, Members: []managedchat.Member{{Name: "lead", BoxID: "lead-id"}}}
+	legacy := managedchat.Status{Room: legacyRoom, Pending: []string{legacychat.Remedy("work")}}
+	olderReady := managedchat.Status{Room: legacyRoom, ServerReady: true}
 	enrolled := managedchat.Member{Name: "lead", BoxID: "lead-id"}
 	for _, tc := range []struct {
 		name     string
@@ -51,10 +55,11 @@ func TestWelcomeBoxStatus(t *testing.T) {
 		{"no room", hasOperator, managedchat.Status{}, nil, true, tui.WelcomeStatus{Step: tui.WelcomeNoChat}},
 		{"setup required", hasOperator, managedchat.Status{Room: &managedchat.Room{}, SetupRequired: true}, nil, true, tui.WelcomeStatus{Step: tui.WelcomeNoChat}},
 		{"server uncertain", hasOperator, managedchat.Status{Room: &managedchat.Room{}}, nil, true, tui.WelcomeStatus{}},
-		{"server changed between reads", []controllerBoxView{lead}, ready(enrolled), nil, true, tui.WelcomeStatus{}},
+		{"room that has to move", hasOperator, legacy, nil, true, tui.WelcomeStatus{Step: tui.WelcomeChatMove, ChatMoveRemedy: legacychat.Remedy("work")}},
+		{"old room reported ready", hasOperator, olderReady, nil, true, tui.WelcomeStatus{}},
 		{"same name different box", hasOperator, ready(managedchat.Member{Name: "lead", BoxID: "old-lead"}), nil, true, tui.WelcomeStatus{Step: tui.WelcomeEnroll, Operator: "lead"}},
 		{"revoked", hasOperator, ready(managedchat.Member{Name: "lead", BoxID: "lead-id", Revoked: true}), nil, true, tui.WelcomeStatus{Step: tui.WelcomeEnroll, Operator: "lead"}},
-		{"exclude chat server", hasOperator, ready(enrolled), nil, true, tui.WelcomeStatus{Step: tui.WelcomeOnlyOperator, Operator: "lead"}},
+		{"only operator", []controllerBoxView{lead}, ready(enrolled), nil, true, tui.WelcomeStatus{Step: tui.WelcomeOnlyOperator, Operator: "lead"}},
 		{"operator with no chat feature", []controllerBoxView{withoutChat, server}, ready(managedchat.Member{}), nil, true,
 			tui.WelcomeStatus{Step: tui.WelcomeEnroll, Operator: "lead", ChatFeatureRemedy: missingChatFeature("", "lead").Error()}},
 		{"all ready", []controllerBoxView{lead, server, worker}, ready(enrolled), nil, true, tui.WelcomeStatus{Step: tui.WelcomeReady}},

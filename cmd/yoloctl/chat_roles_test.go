@@ -41,7 +41,7 @@ func TestChatOperatorRequiresCurrentNativeAndLiveAuthority(t *testing.T) {
 	if s.GID == 0 {
 		s.GID = 1000
 	}
-	r, err := ensureManagedRoom(s, chatRuntimeRequest{Human: "person"}, inv)
+	r, err := ensureManagedRoom(s, chatRuntimeRequest{backend: managedchat.ServerBackendVM, Human: "person"}, inv)
 	if err != nil {
 		t.Fatal(err)
 	}

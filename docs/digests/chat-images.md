@@ -1,6 +1,6 @@
 # Managed chat image publication
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Shared-source anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Artifact read boundary on `4c2527aa7013f10159edf27819bb572d1ce11be9` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Paste snapshots checked at `f9691f73a453136416b4f99968d5e430feb96fab` and accompanying changes. Stage-only uploads with typed results verified at `e1b039dc9` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Shared-source anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Artifact read boundary on `4c2527aa7013f10159edf27819bb572d1ce11be9` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Paste snapshots checked at `f9691f73a453136416b4f99968d5e430feb96fab` and accompanying changes. Stage-only uploads with typed results verified at `e1b039dc9` and accompanying changes. Typed guest upload request re-read at `017926b0a` and accompanying changes.
 
 [FACT] Host clipboard preparation and publication are separate callbacks.
 Clipboard-off, unavailable readers and operator endpoints install neither
@@ -31,11 +31,12 @@ probes `artifact-cli` and `artifact-metadata`, and rechecks the connection.
 A client without `upload-id` or `message-attachments`, or a running server
 whose verified applied state lacks `upload-id`, gets the typed result
 `needs_upgrade` before any effect. Otherwise it checks the current native
-room/channel identity, obtains the durable effect permit and runs fixed
-confined argv:
+room/channel identity, obtains the durable effect permit and sends one typed
+upload request (channel, generated name, stage, byte count and hash). The
+guest runs fixed confined argv:
 `airc artifact upload --config /run/yoloctl/chat-server/human/client.toml --channel
 <canonical-channel> --name <generated-name> --stdin --stage --expect-bytes N
---expect-sha256 HEX --report-failure`. The VM service accepts only that shape.
+--expect-sha256 HEX --report-failure`.
 Bytes flow through a private pipe; there are no staging mounts or extra IRC
 client commands. No native space mutation lock is acquired by this path.
 The host sets no timer: the call uses the chat session's context, AIRC
@@ -50,7 +51,7 @@ When the client exits with its own status 1 (exit 101 from the VM guest), the
 controller decodes AIRC's failure report from stdout: six keys (`kind`,
 `phase`, `upload_id`, `status`, `code`, `msgid`) within 1,024 bytes, each kind
 only in its phases, and `channel-replaced` only for a refused lookup with 404.
-A `no_answer` result adds the room's backend and, for a box server, its name.
+A `no_answer` result adds the backend `service`.
 The host receives only these fields, request ID and publication token, and
 validates that correlation again. Results are live stdout; durable receipts
 exclude payloads and stdout. Any other failure after launch is
@@ -81,16 +82,16 @@ authority, AIRC HTTP interoperability or provider image consumption.
 ## Sources
 
 1. <a id="source-1"></a> [Host callbacks](../../cmd/yoloctl/chat_image_host.go#L33-L215) — `configureChatImages`, `imageLinkLive`, `chatImageIdentity`, lines 33–207.
-2. <a id="source-2"></a> [Typed protocol](../../cmd/yoloctl/chat_image_protocol.go#L22-L200) — request validation, framing, identity and reply checks, lines 21–191.
-3. <a id="source-3"></a> [Controller publisher](../../cmd/yoloctl/chat_image_runtime.go#L24-L157) — `runControllerChatImage`, `executeChatImageUpload`, `runChatImageCommand`, lines 24–147.
+2. <a id="source-2"></a> [Typed protocol](../../cmd/yoloctl/chat_image_protocol.go#L22-L381) — request validation, framing, identity and reply checks, `validChatImageAction`.
+3. <a id="source-3"></a> [Controller publisher](../../cmd/yoloctl/chat_image_runtime.go#L24-L189) — `runControllerChatImage`, `executeChatImageUpload`, `runChatImageCommand`, `chatImageUploadRequest`; the guest argv in `chatUploadArgv` (internal/vmguest/chat_client_linux.go).
 4. <a id="source-4"></a> [PNG bounds](../../internal/hostintegration/host.go#L57) — `ValidateImage`.
 5. <a id="source-5"></a> [Receipt contents](../../internal/controller/receipts.go#L22) — `Receipt`.
 6. <a id="source-6"></a> [Reserved metadata](../../internal/chatstream/artifact.go#L8) — `Artifact`, `artifactFromTags`.
 7. <a id="source-7"></a> [Protocol regressions](../../cmd/yoloctl/chat_image_protocol_test.go#L47) — metadata, framing, identity and reply validation.
-8. <a id="source-8"></a> [Receipt boundary fixture](../../cmd/yoloctl/chat_image_receipt_test.go#L21) — `TestChatImageReceiptSeparatesPreEffectCancellationFromPossiblePOST`.
+8. <a id="source-8"></a> [Receipt boundary fixture](../../cmd/yoloctl/chat_image_receipt_test.go#L22) — `TestChatImageReceiptSeparatesPreEffectCancellationFromPossiblePOST`.
 9. <a id="source-9"></a> [Operation registration](../../cmd/yoloctl/controller_internal.go#L46) — `controllerOperations`.
 10. <a id="source-10"></a> [Stream mapping](../../internal/chatstream/client.go#L849-L856) — authenticated message adaptation.
 11. <a id="source-11"></a> [Host regressions](../../cmd/yoloctl/chat_image_host_test.go#L40) — clipboard authority, stale drafts, bounds, outcome correlation and no replay.
-12. <a id="source-12"></a> [Upload regressions](../../cmd/yoloctl/chat_image_runtime_test.go#L36) — fixed argv, preflight rejection, bounded outcomes and effect gate.
+12. <a id="source-12"></a> [Upload regressions](../../cmd/yoloctl/chat_image_runtime_test.go#L34) — fixed argv, preflight rejection, bounded outcomes and effect gate.
 13. <a id="source-13"></a> [Metadata regressions](../../internal/chatstream/artifact_test.go#L18) — reserved tags and replay.
 14. <a id="source-14"></a> [Host composer regression](../../cmd/yoloctl/chat_image_host_test.go#L240) — `TestChatPasteStagesEachClipboardSnapshot`.

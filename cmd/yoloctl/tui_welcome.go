@@ -12,6 +12,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/buildinfo"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
@@ -147,17 +148,12 @@ func welcomeBoxStatus(boxes []controllerBoxView, readChat func() (managedchat.St
 	if chat.Room == nil || chat.SetupRequired {
 		return tui.WelcomeStatus{Step: tui.WelcomeNoChat}
 	}
-	if !chat.ServerReady {
+	// A room that still has to move shows only its one remedy.
+	if err := legacychat.FromStatus(chat); err != nil {
+		return tui.WelcomeStatus{Step: tui.WelcomeChatMove, ChatMoveRemedy: err.Error()}
+	}
+	if !chat.ServerReady || !chat.Room.Backend.IsService() {
 		return tui.WelcomeStatus{}
-	}
-	if !chat.Room.Backend.IsService() && !slices.ContainsFunc(boxes, func(box controllerBoxView) bool {
-		return box.State.Declaration == boxstate.DeclarationDeclared && box.Config != nil &&
-			box.Config.Name == chat.Room.Server.Name && box.Config.ID == chat.Room.Server.ID
-	}) {
-		return tui.WelcomeStatus{} // The two reads disagree about the server.
-	}
-	if !chat.Room.Backend.IsService() {
-		declarations--
 	}
 	for _, entry := range operators {
 		op := entry.Config

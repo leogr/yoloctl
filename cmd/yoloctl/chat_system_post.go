@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/chatpublish"
 	"github.com/leogr/yoloctl/internal/managedchat"
 )
@@ -68,19 +67,12 @@ func chatSystemControl(ctx context.Context, space string) (managedchat.Control, 
 	if err != nil {
 		return managedchat.Control{}, err
 	}
-	if err := agentbox.CheckChatMigration(store, room); err != nil {
+	// Activity is not delivered to a room that still has to move.
+	if err := requireServiceChatRoom(space, store, room); err != nil {
 		return managedchat.Control{}, err
 	}
 	if !room.Prepared || !room.RuntimeEnabled {
 		return managedchat.Control{}, errors.New("managed chat runtime is not prepared and enabled")
 	}
-	if room.Backend.IsService() {
-		return statusServiceControlFn(ctx, space, room)
-	}
-	cfg, err := agentbox.Load(space, room.Server.Name)
-	if err != nil {
-		return managedchat.Control{}, err
-	}
-	control, _, err := statusServerControlFn(ctx, room, cfg)
-	return control, err
+	return statusServiceControlFn(ctx, space, room)
 }

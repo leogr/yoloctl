@@ -16,6 +16,7 @@ import (
 	"github.com/leogr/yoloctl/internal/atomicfile"
 	"github.com/leogr/yoloctl/internal/chatexport"
 	"github.com/leogr/yoloctl/internal/chatstream"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/spf13/cobra"
@@ -167,6 +168,9 @@ func runChatExport(cmd *cobra.Command, _ []string) error {
 	}
 	var status managedchat.Status
 	if err := callChatViewControllerInto(ctx, cmd, "chat.status", chatRuntimeRequest{}, &status); err != nil {
+		return err
+	}
+	if err := legacychat.FromStatus(status); err != nil {
 		return err
 	}
 	if status.Room == nil || !status.ServerReady {

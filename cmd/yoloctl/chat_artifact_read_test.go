@@ -11,35 +11,46 @@ import (
 	"testing"
 	"time"
 
-	"github.com/leogr/yoloctl/internal/browserbridge"
-	"github.com/leogr/yoloctl/internal/chatimage"
-	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/vmwire"
-	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
 func readFixture(t *testing.T) ([]byte, chatArtifactReadRequest, *managedchat.Room) {
 	t.Helper()
 	p, img, room := chatImageFixture(t)
 	return p, chatArtifactReadRequest{RoomID: img.RoomID, DiskID: img.DiskID, HumanID: img.HumanID, ChannelID: img.ChannelID,
-		Channel: img.Channel, MessageID: "66eb4b77-cfbd-4b90-aec6-538014c4108d", Artifact: relayArtifact,
+		Channel: img.Channel, MessageID: "66eb4b77-cfbd-4b90-aec6-538014c4108d", Artifact: fixtureArtifact,
 		Bytes: img.Bytes, SHA256: img.SHA256}, room
 }
 
-// localRelay runs what the controller would run in the chat runtime, here
-// with a fake AIRC client: argv must be the fixed relay invocation.
-func localRelay(t *testing.T, fakeAirc string, runs *int) func([]string, *os.File, io.Writer, io.Writer) error {
-	return func(argv []string, in *os.File, out, notice io.Writer) error {
+const fixtureArtifact = "01234567-89ab-cdef-0123-456789abcdef"
+
+// guestDownload is the VM guest's fixed reader on a fixture: it checks the
+// typed request and answers with one frame of data, or with no frame and
+// the error when err is set.
+func guestDownload(t *testing.T, input chatArtifactReadRequest, data []byte, err error, runs *int) func(vmwire.ChatClientRequest, *os.File, io.Writer, io.Writer) error {
+	return func(req vmwire.ChatClientRequest, _ *os.File, out, notice io.Writer) error {
 		*runs++
-		if (len(argv) != 5 && (len(argv) != 6 || argv[5] != "--report-unavailable")) || argv[0] != browserbridge.RelayCommand ||
-			argv[1] != managedchat.HumanMount+"/client.toml" || argv[2] != relayArtifact {
-			t.Fatalf("unexpected relay argv %q", argv)
+		want := vmwire.ChatClientDownload
+		if input.Export {
+			want = vmwire.ChatClientExportDownload
 		}
-		cmd := relayUnderTest(t, fakeAirc, "5.0").command(t.Context(), argv[1:])
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, notice
-		return cmd.Run()
+		if req.Operation != want || req.Artifact != fixtureArtifact || req.Bytes == nil || *req.Bytes != input.Bytes || req.SHA256 != input.SHA256 {
+			t.Fatalf("unexpected download request %+v", req)
+		}
+		if err != nil {
+			_, _ = io.WriteString(notice, err.Error()+"\n")
+			return err
+		}
+		if data == nil {
+			return nil
+		}
+		if _, err := out.Write(binary.BigEndian.AppendUint32(nil, uint32(len(data)))); err != nil {
+			return err
+		}
+		_, err := out.Write(data)
+		return err
 	}
 }
 
@@ -67,26 +78,33 @@ func TestChatArtifactReadIsATypedHostOnlyReadOnlyRequest(t *testing.T) {
 	}
 }
 
-func TestChatArtifactReadRunsTheRelayOnceAndVerifiesItsFrame(t *testing.T) {
+func TestChatArtifactReadRunsTheGuestReadOnceAndVerifiesItsBytes(t *testing.T) {
 	data, input, room := readFixture(t)
 	runs := 0
-	conn := &imageTestConnection{features: `"artifact-cli"`, run: localRelay(t, fakeDownload(string(data), ""), &runs)}
+	conn := &imageTestConnection{features: `"artifact-cli"`, run: guestDownload(t, input, data, nil, &runs)}
 	got, err := executeChatArtifactRead(t.Context(), "work", input, room, conn, func() error { return nil })
 	if err != nil || string(got) != string(data) || runs != 1 {
 		t.Fatalf("read %d bytes, runs %d, err %v", len(got), runs, err)
 	}
-	// The relay's own failure reason reaches the caller.
+	// The guest reader's own failure reason reaches the caller.
 	runs = 0
-	conn.run = localRelay(t, fakeDownload("other", ""), &runs)
+	conn.run = guestDownload(t, input, nil, errors.New("artifact does not match its expected digest"), &runs)
 	if _, err := executeChatArtifactRead(t.Context(), "work", input, room, conn, func() error { return nil }); err == nil || !strings.Contains(err.Error(), "does not match") {
 		t.Fatalf("err %v", err)
+	}
+	// Bytes of the right size but another digest are refused here too.
+	other := append([]byte(nil), data...)
+	other[0] ^= 1
+	conn.run = guestDownload(t, input, other, nil, &runs)
+	if _, err := executeChatArtifactRead(t.Context(), "work", input, room, conn, func() error { return nil }); err == nil {
+		t.Fatal("bytes with another digest were accepted")
 	}
 }
 
 func TestChatArtifactReadRefusesBeforeRunningAnything(t *testing.T) {
 	_, input, room := readFixture(t)
 	runs := 0
-	conn := &imageTestConnection{features: `"artifact-cli"`, run: func([]string, *os.File, io.Writer, io.Writer) error { runs++; return nil }}
+	conn := &imageTestConnection{features: `"artifact-cli"`, run: func(vmwire.ChatClientRequest, *os.File, io.Writer, io.Writer) error { runs++; return nil }}
 	changed := *room
 	changed.Human.ID = managedchat.NewID()
 	if _, err := executeChatArtifactRead(t.Context(), "work", input, &changed, conn, func() error { return nil }); err == nil {
@@ -100,7 +118,7 @@ func TestChatArtifactReadRefusesBeforeRunningAnything(t *testing.T) {
 		t.Fatal("client without artifact-cli accepted")
 	}
 	if runs != 0 {
-		t.Fatalf("relay ran %d times", runs)
+		t.Fatalf("the guest read ran %d times", runs)
 	}
 }
 
@@ -119,7 +137,7 @@ func TestChatArtifactReadRejectsMalformedFrames(t *testing.T) {
 		"trailing":    append(frame(uint32(len(data)), data), 'x'),
 		"wrong bytes": frame(uint32(len(data)), evil),
 	} {
-		conn := &imageTestConnection{features: `"artifact-cli"`, run: func(_ []string, _ *os.File, out, _ io.Writer) error {
+		conn := &imageTestConnection{features: `"artifact-cli"`, run: func(_ vmwire.ChatClientRequest, _ *os.File, out, _ io.Writer) error {
 			_, err := out.Write(raw)
 			if name == "trailing" && err != nil {
 				return err // the bounded writer refuses the extra byte
@@ -132,10 +150,15 @@ func TestChatArtifactReadRejectsMalformedFrames(t *testing.T) {
 	}
 }
 
-func TestChatArtifactReadCancellationStopsTheRelay(t *testing.T) {
+func TestChatArtifactReadCancellationStopsTheGuestRead(t *testing.T) {
 	_, input, room := readFixture(t)
 	runs := 0
-	conn := &imageTestConnection{features: `"artifact-cli"`, run: localRelay(t, "sleep 30\n", &runs)}
+	conn := &imageTestConnection{features: `"artifact-cli"`, run: func(_ vmwire.ChatClientRequest, in *os.File, _, _ io.Writer) error {
+		runs++
+		// Cancellation closes the reader's input: it is the reader's cancel.
+		_, _ = io.Copy(io.Discard, in)
+		return context.Canceled
+	}}
 	ctx, cancel := context.WithCancel(t.Context())
 	time.AfterFunc(300*time.Millisecond, cancel)
 	start := time.Now()
@@ -147,52 +170,6 @@ func TestChatArtifactReadCancellationStopsTheRelay(t *testing.T) {
 	}
 }
 
-func TestChatArtifactReadOldServerAndExistingGuest(t *testing.T) {
-	_, _, room := readFixture(t)
-	room.Server.Name = "pictures"
-	conn := managedChatConnection{Room: room, details: &container.Details{}}
-	err := conn.checkArtifactRelay(t.Context(), "work", false, 1)
-	var missing missingChatRelay
-	if !errors.As(err, &missing) || missing.box != "pictures" || missing.space != "work" {
-		t.Fatal(err)
-	}
-	const advice = "To read this image, run yoloctl box recreate pictures --space work. Recreation removes files stored only in that container."
-	if missing.Error() != advice {
-		t.Fatal(missing)
-	}
-	var wire bytes.Buffer
-	log := prettylog.New(&wire, prettylog.Options{Format: prettylog.FormatWire, Verbosity: prettylog.Normal})
-	_ = finishMissingBoxWorker(log, err)
-	if err := log.Close(); err != nil {
-		t.Fatal(err)
-	}
-	records := readCLIRecords(t, &wire)
-	if len(records) != 1 || records[0].Message != advice || prettylog.StructureOf(records[0]).Remedy != recreateChatRelayRemedy {
-		t.Fatalf("worker outcome %v", records)
-	}
-	for _, tc := range []struct {
-		exit *controller.ExitError
-		want bool
-	}{
-		{&controller.ExitError{Status: 1, Outcome: advice, Remedy: recreateChatRelayRemedy}, true},
-		{&controller.ExitError{Status: 1, Message: advice}, false},
-		{&controller.ExitError{Status: 1, Outcome: advice, Remedy: recreateChatRelayRemedy, State: "interrupted"}, false},
-	} {
-		var notice chatimage.RecreateNotice
-		if got := errors.As(chatArtifactPreviewError(tc.exit), &notice); got != tc.want || got && string(notice) != advice {
-			t.Fatal(tc)
-		}
-	}
-	conn.details = nil // A failed inspection is a different result.
-	if err := conn.checkArtifactRelay(t.Context(), "work", false, 1); err == nil || errors.As(err, &missing) {
-		t.Fatal(err)
-	}
-	conn.service = &vmwire.UnitProcess{}
-	if err := conn.checkArtifactRelay(t.Context(), "work", false, 1); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestChatArtifactExportFramesAndFinalStatus(t *testing.T) {
 	_, req, room := readFixture(t)
 	req.Export = true
@@ -200,21 +177,18 @@ func TestChatArtifactExportFramesAndFinalStatus(t *testing.T) {
 	req.SHA256 = chatImageHash(nil)
 	const features = `"artifact-cli","artifact-download-unavailable"`
 	for _, tc := range []struct {
-		name, child     string
+		name            string
+		data            []byte
+		err             error
 		missing, failed bool
 	}{
-		{"empty", fakeDownload("", `[ "$7" = "--report-unavailable" ] || exit 3`), false, false},
-		{"expired", `[ "$7" = "--report-unavailable" ] && echo '{"unavailable":true}'`, true, false},
-		{"failed completion", `echo '{"unavailable":true}'; exit 3`, false, true},
-		{"empty failed completion", `exit 1`, false, true},
-		{"dangling destination", `ln -s missing "$6"; echo '{"unavailable":true}'`, false, true},
-		{"additional metadata", `echo '{"unavailable":true,"bytes":0}'`, false, true},
-		{"missing count", strings.Replace(fakeDownload("", ""), `"bytes":0,`, "", 1), false, true},
-		{"null count", strings.Replace(fakeDownload("", ""), `"bytes":0`, `"bytes":null`, 1), false, true},
+		{"empty", []byte{}, nil, false, false},
+		{"expired", nil, nil, true, false},
+		{"failed completion", nil, errors.New("artifact download failed"), false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			runs := 0
-			conn := &imageTestConnection{features: features, run: localRelay(t, tc.child, &runs)}
+			conn := &imageTestConnection{features: features, run: guestDownload(t, req, tc.data, tc.err, &runs)}
 			data, err := executeChatArtifactRead(t.Context(), "work", req, room, conn, func() error { return nil })
 			if runs != 1 || (err != nil) != tc.failed {
 				t.Fatalf("runs=%d data=%x err=%v", runs, data, err)
@@ -260,7 +234,7 @@ func TestChatArtifactExportRejectsFailedWorkerAfterOutput(t *testing.T) {
 	req.Export = true
 	frame := append(binary.BigEndian.AppendUint32(nil, uint32(len(data))), data...)
 	for _, raw := range [][]byte{nil, frame} {
-		conn := &imageTestConnection{features: `"artifact-cli","artifact-download-unavailable"`, run: func(_ []string, _ *os.File, out, _ io.Writer) error {
+		conn := &imageTestConnection{features: `"artifact-cli","artifact-download-unavailable"`, run: func(_ vmwire.ChatClientRequest, _ *os.File, out, _ io.Writer) error {
 			if _, err := out.Write(raw); err != nil {
 				t.Fatal(err)
 			}

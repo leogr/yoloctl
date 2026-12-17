@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"reflect"
-	"strconv"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/controller"
@@ -28,7 +26,7 @@ var _ interface{ ExitStatus() int } = (*ssh.ExitError)(nil)
 
 type imageTestConnection struct {
 	verifyErr error
-	run       func([]string, *os.File, io.Writer, io.Writer) error
+	run       func(vmwire.ChatClientRequest, *os.File, io.Writer, io.Writer) error
 	uploads   int
 	probes    int
 	// features overrides the client probe's default feature list, server
@@ -47,8 +45,8 @@ func (c *imageTestConnection) ServerFeatures() managedchat.Features {
 	}
 	return managedchat.Features{Protocol: 1, Features: c.server}
 }
-func (c *imageTestConnection) Run(_ context.Context, argv []string, in *os.File, out, notice io.Writer) error {
-	if len(argv) == 2 && argv[1] == "features" {
+func (c *imageTestConnection) Client(_ context.Context, req vmwire.ChatClientRequest, in *os.File, out, notice io.Writer) error {
+	if req.Operation == vmwire.ChatClientFeatures {
 		c.probes++
 		features := c.features
 		if features == "" {
@@ -58,16 +56,15 @@ func (c *imageTestConnection) Run(_ context.Context, argv []string, in *os.File,
 		return err
 	}
 	c.uploads++
-	return c.run(argv, in, out, notice)
+	return c.run(req, in, out, notice)
 }
 
 func TestChatImageUploadUsesFixedConfinedStdin(t *testing.T) {
 	p, input, room := chatImageFixture(t)
-	conn := &imageTestConnection{run: func(argv []string, in *os.File, out, _ io.Writer) error {
-		want := []string{"/usr/local/bin/airc", "artifact", "upload", "--config", managedchat.HumanMount + "/client.toml", "--channel", "#space", "--name", input.filename(), "--stdin", "--stage",
-			"--expect-bytes", strconv.FormatInt(input.Bytes, 10), "--expect-sha256", input.SHA256, "--report-failure"}
-		if !reflect.DeepEqual(argv, want) {
-			t.Fatal(argv)
+	conn := &imageTestConnection{run: func(req vmwire.ChatClientRequest, in *os.File, out, _ io.Writer) error {
+		if req.Operation != vmwire.ChatClientUpload || req.Channel != "#space" || req.Name != input.filename() || !req.Stage ||
+			req.Bytes == nil || *req.Bytes != input.Bytes || req.SHA256 != input.SHA256 {
+			t.Fatalf("%+v", req)
 		}
 		got, err := io.ReadAll(in)
 		if err != nil || !bytes.Equal(got, p) {
@@ -106,7 +103,7 @@ func TestChatImageFailsBeforeLaunchForInvalidOrStaleAuthority(t *testing.T) {
 			if test.change != nil {
 				test.change(&next, &r, &data)
 			}
-			conn := &imageTestConnection{verifyErr: test.verifyErr, run: func([]string, *os.File, io.Writer, io.Writer) error {
+			conn := &imageTestConnection{verifyErr: test.verifyErr, run: func(vmwire.ChatClientRequest, *os.File, io.Writer, io.Writer) error {
 				t.Fatal("invalid publication launched")
 				return nil
 			}}
@@ -158,7 +155,7 @@ func TestChatImagePostLaunchFailureAlwaysUncertainWithoutReplay(t *testing.T) {
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			conn := &imageTestConnection{run: func(_ []string, in *os.File, out, notice io.Writer) error {
+			conn := &imageTestConnection{run: func(_ vmwire.ChatClientRequest, in *os.File, out, notice io.Writer) error {
 				if _, err := io.Copy(io.Discard, in); err != nil {
 					t.Fatal(err)
 				}
@@ -178,7 +175,7 @@ func TestChatImageCancelledPipeReleasesWriter(t *testing.T) {
 	p, input, _ := chatImageFixture(t)
 	p = append(p, make([]byte, chatImageLimit-len(p))...)
 	ctx, cancel := context.WithCancel(t.Context())
-	conn := &imageTestConnection{run: func(_ []string, _ *os.File, _, _ io.Writer) error {
+	conn := &imageTestConnection{run: func(_ vmwire.ChatClientRequest, _ *os.File, _, _ io.Writer) error {
 		cancel() // before reading the full pipe; writer must be joined
 		return ctx.Err()
 	}}
@@ -208,7 +205,7 @@ func TestChatImageEffectGateDenialAndPreGateCancellationNeverPublish(t *testing.
 	p, input, room := chatImageFixture(t)
 	for _, mode := range []string{"missing", "denied", "cancelled before gate"} {
 		t.Run(mode, func(t *testing.T) {
-			conn := &imageTestConnection{run: func([]string, *os.File, io.Writer, io.Writer) error {
+			conn := &imageTestConnection{run: func(vmwire.ChatClientRequest, *os.File, io.Writer, io.Writer) error {
 				t.Fatal("publication bypassed the effect gate")
 				return nil
 			}}
@@ -245,11 +242,10 @@ func TestChatImageFailureReportAfterExitOne(t *testing.T) {
 		name string
 		exit error
 	}{
-		{"box", sshExit(1)},
 		{"VM service", vmwire.ChatClientExit{Status: 1}},
 	} {
 		for _, report := range []map[string]any{nil, {"kind": "no_answer", "status": nil, "code": nil}} {
-			conn := &imageTestConnection{run: func(_ []string, in *os.File, out, _ io.Writer) error {
+			conn := &imageTestConnection{run: func(_ vmwire.ChatClientRequest, in *os.File, out, _ io.Writer) error {
 				_, _ = io.ReadAll(in)
 				_, _ = out.Write(failureReport(report))
 				return transport.exit
@@ -262,17 +258,13 @@ func TestChatImageFailureReportAfterExitOne(t *testing.T) {
 			if report == nil && (result.Kind != "resolve_refused" || result.Status != 403 || result.Code != "forbidden" || result.Backend != "") {
 				t.Fatalf("%s: %+v", transport.name, result)
 			}
-			if report != nil && (result.Kind != "no_answer" || result.Backend != chatImageBackendBox || result.Server != "chat") {
-				t.Fatalf("%s: no_answer names the box backend and its server: %+v", transport.name, result)
+			if report != nil && (result.Kind != "no_answer" || result.Backend != chatImageBackendService) {
+				t.Fatalf("%s: no_answer names the VM service: %+v", transport.name, result)
 			}
 			if _, err := decodeChatImageResult(mustJSON(t, result), input, "request1"); err != nil {
 				t.Fatalf("%s: the host accepts the typed result: %v", transport.name, err)
 			}
 		}
-	}
-	room.Backend = managedchat.ServerBackendVM
-	if backend, server := chatImageBackend(room); backend != chatImageBackendService || server != "" {
-		t.Fatal("the VM service names no server box", backend, server)
 	}
 }
 
@@ -309,7 +301,7 @@ func TestChatImageAdmissionRefusesAPairWithoutUploadIDs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			gates := 0
 			ctx := controller.WithEffectGate(t.Context(), func(context.Context, controller.EffectIntent) error { gates++; return nil })
-			conn := &imageTestConnection{features: tc.features, server: tc.server, run: func([]string, *os.File, io.Writer, io.Writer) error {
+			conn := &imageTestConnection{features: tc.features, server: tc.server, run: func(vmwire.ChatClientRequest, *os.File, io.Writer, io.Writer) error {
 				t.Fatal("a pair without upload IDs must not run")
 				return nil
 			}}

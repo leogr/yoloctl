@@ -22,7 +22,9 @@ import (
 // Only server-owned durable data is copied. Credentials and generated server
 // configuration are projections of the declaration and are rebuilt privately
 // in the destination, so a restored space never accepts the old room's tokens.
-func writeChatState(ctx context.Context, tw *tar.Writer, disk string, boot *spaceconfig.Bootstrap, raw []byte) error {
+// A pending channel lifecycle is allowed only in the private backup of a
+// room that moves to the VM service, which settles it. Public export refuses it.
+func writeChatState(ctx context.Context, tw *tar.Writer, disk string, boot *spaceconfig.Bootstrap, raw []byte, backup bool) error {
 	meta := filepath.Join(disk, ".controller")
 	imported, err := loadChatImport(meta)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -54,7 +56,7 @@ func writeChatState(ctx context.Context, tw *tar.Writer, disk string, boot *spac
 			return err
 		}
 	}
-	if room.ChannelLifecyclePending {
+	if room.ChannelLifecyclePending && !backup {
 		return errors.New("channel lifecycle is pending; inspect it and reconcile with explicit chat ensure before exporting")
 	}
 	if err := store.Verify(room); err != nil {
@@ -216,5 +218,5 @@ func WriteChatBackup(ctx context.Context, out io.Writer, disk string, boot *spac
 	if _, err := tw.Write(raw); err != nil {
 		return err
 	}
-	return writeChatState(ctx, tw, disk, boot, raw)
+	return writeChatState(ctx, tw, disk, boot, raw, true)
 }

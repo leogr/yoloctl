@@ -50,7 +50,7 @@ func TestChatLifecycleGateChecksResolvedTargetsAndDependencies(t *testing.T) {
 			store, inventory := roomRuntimeFixture(t)
 			input := chatRuntimeRequest{DefaultHuman: "human"}
 			if tc.method != "chat.ensure" {
-				room, err := ensureManagedRoom(store, input, inventory)
+				room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "human", backend: managedchat.ServerBackendVM}, inventory)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -71,9 +71,10 @@ func TestChatLifecycleGateChecksResolvedTargetsAndDependencies(t *testing.T) {
 					input = chatRuntimeRequest{Box: cfg.Name}
 				}
 			}
-			oldStore := nativeChatStoreFn
-			t.Cleanup(func() { nativeChatStoreFn = oldStore })
+			oldStore, oldPortable := nativeChatStoreFn, portableChatSupported
+			t.Cleanup(func() { nativeChatStoreFn, portableChatSupported = oldStore, oldPortable })
 			nativeChatStoreFn = func() (managedchat.Store, error) { return store, nil }
+			portableChatSupported = func(context.Context, *container.Client) (bool, error) { return true, nil }
 			newBoxStateResolver = func() boxstate.Resolver {
 				return boxstate.Resolver{
 					ListSpaces: func(context.Context) ([]vmhost.Instance, error) {
@@ -110,8 +111,9 @@ func TestChatLifecycleGateChecksResolvedTargetsAndDependencies(t *testing.T) {
 				t.Fatalf("scope=%+v permitted=%v, want %v", got, permitted, wantPermit)
 			}
 			if tc.method == "chat.ensure" {
-				if !slices.Contains(got.Reads, imagesDomain) {
-					t.Fatal("server allocation omitted its image dependency", got)
+				// The VM service has no image; the reserved name stays written.
+				if slices.Contains(got.Reads, imagesDomain) || !slices.Contains(got.Writes, boxResource("chat")) {
+					t.Fatal("service allocation scope", got)
 				}
 			} else if slices.Contains(got.Reads, accountResource("actual")) ||
 				slices.Contains(got.Reads, accountResource("desired")) || slices.Contains(got.Reads, imagesDomain) {

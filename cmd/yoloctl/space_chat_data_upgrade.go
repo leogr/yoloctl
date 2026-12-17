@@ -391,17 +391,15 @@ func applySpaceChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) 
 	if err != nil || len(plan.Targets) == 0 {
 		return nil, err
 	}
-	// Firecracker restores the writer during chat backend migration. Lima
-	// retains its box-backed room and must restore it before replacing any
-	// retired participant that was approved to run.
-	if (boot.VM.Backend == "" || boot.VM.Backend == "lima") &&
-		slices.ContainsFunc(plan.Targets, func(t chatDataUpgradeTarget) bool { return t.Retired && t.Running }) {
+	// The chat service must be ready before replacing any retired
+	// participant that was approved to run. Stopped participants stay stopped.
+	if slices.ContainsFunc(plan.Targets, func(t chatDataUpgradeTarget) bool { return t.Retired && t.Running }) {
 		if err := ensureChatDataUpgradeRoom(cmd.Context(), boot, cmd.ErrOrStderr(), plan.Room); err != nil {
 			err = spaceUpgradeConnectionError(cmd.Context(), boot, err, false)
 			if haltSpaceUpgrade(err) || cmd.Context().Err() != nil {
-				return nil, fmt.Errorf("restore the Lima chat room before restarting participants: %w", err)
+				return nil, fmt.Errorf("start the chat service before restarting participants: %w", err)
 			}
-			return nil, fmt.Errorf("restore the Lima chat room before restarting participants; resolve the error and rerun yoloctl space upgrade %s: %w", boot.Name, err)
+			return nil, fmt.Errorf("start the chat service before restarting participants; resolve the error and rerun yoloctl space upgrade %s: %w", boot.Name, err)
 		}
 	}
 	if err := sendChatDataUpgrade(cmd.Context(), boot, chatDataUpgradeRequest{chatDataUpgradePlan: *plan}, cmd.OutOrStdout(), cmd.ErrOrStderr()); err != nil {

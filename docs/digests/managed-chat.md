@@ -1,7 +1,7 @@
 # Managed chat native desired state
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; destroy revocation `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior.
-Chat allocation and membership paths re-read at `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
+Chat allocation and membership paths re-read at `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes. Service-only reservation and the old room's remedy verified at `017926b0a` and accompanying changes.
 
 [FACT] This foundation exposes host-admin-only `chat.state.get`, `.ensure`,
 `.enroll` and `.revoke` controller recovery operations. These remain desired-only;
@@ -24,11 +24,28 @@ failure. Prepared storage with missing credentials or an inconsistent owner
 marker fails closed instead of minting a replacement identity.
 [3](#source-3) [4](#source-4) [10](#source-10)
 
-[FACT] An omitted backend denotes a legacy server box. The schema-2
-`firecracker-service` backend is persisted with the initial reservation
-when the controller selects it. The room's disk, identity and reserved
-server name stay bound across retries. Independent import keeps service hosting
-on either supported VM backend. [22](#source-22) [31](#source-31)
+[FACT] A new room persists its selected service, `vm-service` or the older
+`firecracker-service` spelling, with schema 2 in the initial reservation; the
+store refuses a first write without one. The decoder rejects an explicit
+empty, null or unknown backend. An omitted backend denotes a room still on its
+old server box. The room's disk, identity and reserved server name stay bound
+across retries, also without a server box. Independent import restores a
+`vm-service` room on either supported VM backend. [22](#source-22) [31](#source-31)
+
+[FACT] For a room still on its old server box, or one whose move is in
+progress, ordinary use returns one sentence after authorization and identity
+checks, with no write, prompt or launch: "Run yoloctl space upgrade SPACE on
+the host to move this chat room to the VM service." `legacychat.FromStatus`
+recovers that error from a status whose only pending entry is the sentence;
+such a status carries the room, no ready or setup claim and unknown upload
+support. Upgrade, stop and archive keep their raw reads. The old server box is
+matched by its reservation (name and declaration ID), never by its argv: its
+save, start, restart, recreate, reconcile, attach, exec and workload restart
+get the same sentence before any prompt or effect, its inspection carries it
+for the host's recreate offer, which then asks nothing, and its Run cards show
+it, except stop and the named reads. Destroying an active participant of such
+a room is refused with it. Another agentless box with the same argv stays
+ordinary. [34](#source-34) [35](#source-35)
 
 [FACT] Native paths are `chat-state/<room-id>/owner.json`,
 `server/config` and `server/data`. Human and legacy participant credentials
@@ -39,8 +56,7 @@ are private to root; projected leaves are private to the space UID/GID, with
 0600 credential files. Tokens never appear in declarations or state API replies.
 Writes set ownership before publication, fsync the file and parent, and walk
 parents without following links. The helper for future volatile endpoints is
-`/run/yoloctl/controller/chat/<room-id>`; the reserved controller namespace avoids
-the default server box's teardown directory. The first allocation can reserve a future room ID in `config/chat-endpoint`
+`/run/yoloctl/controller/chat/<room-id>`, in the reserved controller namespace. The first allocation can reserve a future room ID in `config/chat-endpoint`
 before a room exists. The first room reuses that ID. A saved room supplies its
 own endpoint ID. [3](#source-3) [4](#source-4)
 [5](#source-5) [11](#source-11) [12](#source-12) [23](#source-23) [25](#source-25)
@@ -127,12 +143,12 @@ publishes the new ledger with no previous-seed hint. [32](#source-32) [33](#sour
 
 1. <a id="source-1"></a> [Controller state dispatcher](../../cmd/yoloctl/controller_chat.go#L20) — `chatStateRequest`, `chatInventory`, `runControllerChatState`.
 2. <a id="source-2"></a> [Registry and worker](../../cmd/yoloctl/controller_internal.go#L46) — `controllerOperations`, `runControllerWorker`.
-3. <a id="source-3"></a> [Native state store](../../internal/managedchat/store.go#L23) — `Store`, `Ensure`, `Prepare`, `Enroll`, `RevokeTarget`, `Revoke`.
+3. <a id="source-3"></a> [Native state store](../../internal/managedchat/store.go#L23) — `Store`, `EnsureBackend`, `Prepare`, `Enroll`, `RevokeTarget`, `Revoke`.
 4. <a id="source-4"></a> [Ownership verification](../../internal/managedchat/verify.go#L14) — `Verify`.
 5. <a id="source-5"></a> [Chat paths](../../internal/layout/chat.go#L24) — path helpers.
 6. <a id="source-6"></a> [Declaration identity](../../internal/agentbox/identity.go#L14) — `NewIdentity`, `preserveIdentity`.
 7. <a id="source-7"></a> [Chat archive](../../internal/spacearchive/chat.go#L25) — `writeChatState`, `validateChatEntry`, `restoreChatState`.
-8. <a id="source-8"></a> [Controller integration](../../internal/controller/chat.go#L12) — `NativeChatStore`, `ReidentifyImportedChat`.
+8. <a id="source-8"></a> [Controller integration](../../internal/controller/chat.go#L14) — `NativeChatStore`, `ReidentifyImportedChat`.
 9. <a id="source-9"></a> [Store regressions](../../internal/managedchat/store_test.go#L1) — ownership, interrupted writes, name reuse, revoke by name or ID, paths.
 10. <a id="source-10"></a> [Model](../../internal/managedchat/model.go#L61) — `Room`, `Validate`, `Reidentify`.
 11. <a id="source-11"></a> [No-follow directories](../../internal/safepath/directory.go#L14) — `VerifyPrivateDirectory`, `PrivateDirectory`.
@@ -146,7 +162,7 @@ publishes the new ledger with no previous-seed hint. [32](#source-32) [33](#sour
 19. <a id="source-19"></a> [Destroy revocation](../../cmd/yoloctl/agentbox_destroy_chat.go#L1) — `revokeDestroyedChatMember`, `activeChatMember`; caller in agentbox_destroy.go; `chatMemberServer` and the `box destroy` case of `spaceOperationIntent` in operation_scope.go.
 20. <a id="source-20"></a> [Destroy revocation regressions](../../cmd/yoloctl/agentbox_destroy_chat_test.go#L1) — reuse after destroy, other or unknown identities, warn-only cleanup, footprint, wrapped release (unapplied revocation succeeds without replay; unreadable store keeps the release failure).
 21. <a id="source-21"></a> [Stale member messages](../../cmd/yoloctl/chat_status.go#L1) — `staleMemberReason`; `resolveChatEnrollment` in chat_runtime.go; `TestStaleMemberMessagesNameTheExactRevokeCommand` in cmd/yoloctl/chat_reused_name_test.go (main `a27b598` and accompanying changes).
-22. <a id="source-22"></a> [Backend reservation](../../internal/managedchat/store.go#L175) — `EnsureBackend`. The backend decoder and import check are in model.go.
+22. <a id="source-22"></a> [Backend reservation](../../internal/managedchat/store.go#L167-L215) — `EnsureBackend` and `EnsureBackendWithArtifactLimit`; `ServerBackend.UnmarshalJSON` in model.go L35–L46.
 23. <a id="source-23"></a> [Member directory selection and cleanup](../../internal/managedchat/member_storage.go#L18-L265).
 24. <a id="source-24"></a> [Desired-only exact-ID repair](../../internal/managedchat/store.go#L439-L472).
 
@@ -156,6 +172,8 @@ publishes the new ledger with no previous-seed hint. [32](#source-32) [33](#sour
 28. <a id="source-28"></a> [Native remap state](../../internal/spacearchive/chat_import.go#L120-L257) — `accountMap`, `FinishChatImport`, and the committed database proof. Verified on `2b9b74d69` and accompanying changes.
 29. <a id="source-29"></a> [Activation](../../cmd/yoloctl/controller_deployment.go#L100-L116) — `activateNativeStore` completes the import under the native lock.
 30. <a id="source-30"></a> [Offline AIRC projection](../../internal/vmguest/chat_import_linux.go#L24-L33) — `chatImportProjections` keeps the executable and configs read-only and permits SQLite sidecars in the stopped destination.
-31. <a id="source-31"></a> [Independent room identity and backend](../../internal/controller/chat.go#L61-L76) — `ImportedChatRoom`.
-32. <a id="source-32"></a> [Room setup and first use](../../cmd/yoloctl/chat_runtime.go#L230) — the ensure path. Verified against `3394ea212` and accompanying changes.
+31. <a id="source-31"></a> [Independent room identity and backend](../../internal/controller/chat.go#L88-L111) — `ImportedChatRoom`.
+32. <a id="source-32"></a> [Room setup and first use](../../cmd/yoloctl/chat_runtime.go#L225) — the ensure path. Verified against `3394ea212` and accompanying changes.
 33. <a id="source-33"></a> [Access ledger](../../internal/managedchat/access_upgrade.go#L8) — `UpgradeInviteAccess`, `StartRoomWithInvites`. Verified against `3394ea212` and accompanying changes.
+34. <a id="source-34"></a> [One remedy](../../internal/legacychat/legacychat.go#L16-L61) — `Remedy`, `Error`, `Is`, `FromStatus`, `ErrRoom`; `requireServiceChatRoom` in cmd/yoloctl/chat_service.go; the status in `legacyChatStatus` (cmd/yoloctl/chat_observation.go); `checkChatDestroyMigration` in cmd/yoloctl/agentbox_destroy_chat.go; `TestRemedyRoundTrip` in legacychat_test.go, `TestLegacyRoomGetsTheOneRemedyAtEveryBoundary` in cmd/yoloctl/chat_legacy_boundary_test.go and `TestDestroyKeepsAMemberOfARoomThatHasToMove` in cmd/yoloctl/chat_destroy_fence_test.go.
+35. <a id="source-35"></a> [Old server box](../../internal/agentbox/chat.go#L41-L205) — `RequireNotOldChatServer` (reservation name and declaration ID), the server branch of `refreshChatProjection`, `ValidateChatDeclaration` (saves, recreation and reconcile) and `RequireNotRetiredChatServer`; `VerifyChatServerStart` (L287–L302) for launches; the start, restart and recreate preflights in cmd/yoloctl/agentbox.go, `restartableWorkload` in controller_sessions.go, `inspectIdentity.ChatMove` with the recreate offer and `oldChatServerRemedy` for Run cards; `guardRetiredChatServer` and `guardOperatorChatExecution` in cmd/yoloctl/chat_operator_server.go for attach, exec and run. `TestOldChatServerGetsTheOneRemedyAtTheBoxBoundary` in chat_old_server_boundary_test.go.

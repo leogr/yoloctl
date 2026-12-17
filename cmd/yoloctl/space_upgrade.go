@@ -28,11 +28,10 @@ func newSpaceUpgradeCmd() *cobra.Command {
 		Short: "Update a space to this build and review box changes",
 		Long: `Selects this yoloctl build for the space and restarts eligible sessions from the previous build. Asks before replacing containers. Replacement discards files stored only in the container. Stopped boxes stay stopped. Answer yes for the named box. When several need replacement, the first question offers all for the listed boxes.
 
-On supported Firecracker images, upgrade moves an existing managed chat room
-from its chat box to the VM service before reviewing boxes. The room keeps
-its identity, credentials and data. A room backup is saved on the native disk
-before the backend changes. Keep a portable space export before upgrading if
-you may need to restore the box-backed room into a separate space.
+On Firecracker and Lima, upgrade moves an existing managed chat box to the VM
+service before reviewing boxes. It keeps the room's identity, credentials and
+data. A room backup is saved on the native disk before the backend changes.
+A portable export restores the room as a service in a new space.
 
 Upgrade checks the retained space with its selected controller and can start
 it for the check. If chat needs the new VM and you decline, the space keeps its
@@ -71,7 +70,6 @@ type spaceUpgradeRow struct {
 	migration bool
 	kind      sessionKind
 	restore   bool
-	room      string
 	// damage is the program_set_damaged sentence when the row would show or
 	// run a box recreate: the row names the space recreation instead.
 	damage string
@@ -96,7 +94,6 @@ type spaceUpgradeOps struct {
 	chatHandled map[string]string
 	room        func(context.Context) (managedchat.Status, error)
 	recreate    func(context.Context, spaceUpgradeRow) error
-	ensure      func(context.Context, string) error
 	// vm is the space VM recreation decided before the controller update.
 	vm spaceUpgradeVMResult
 }
@@ -119,6 +116,8 @@ func finishSpaceUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap, vm spac
 	}
 	if migrated.ServiceMoved {
 		cliNotice(logging.Host, "Space %s chat now runs as a VM service. The pre-migration room backup was retained.", boot.Name)
+	} else if migrated.Reservation {
+		cliNotice(logging.Host, "Space %s chat room now uses the VM service.", boot.Name)
 	}
 	if migrated.Access != nil {
 		if !migrated.Access.validFor(boot.DiskID) {
@@ -162,10 +161,6 @@ func finishSpaceUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap, vm spac
 			stopSignals := forwardCommandSignals(ctx, signals)
 			defer stopSignals()
 			err = callHostController(ctx, boot, req, controller.ClientIO{Out: cmd.OutOrStdout(), Err: cmd.ErrOrStderr(), Signals: signals})
-			return spaceUpgradeConnectionError(ctx, boot, err, false)
-		},
-		ensure: func(ctx context.Context, room string) error {
-			err := ensureControllerChat(ctx, boot, cmd.ErrOrStderr(), room)
 			return spaceUpgradeConnectionError(ctx, boot, err, false)
 		},
 		vm: vm,
@@ -221,12 +216,6 @@ func readSpaceUpgradePlan(ctx context.Context, space string, ops spaceUpgradeOps
 		rows = append(rows, classifySpaceUpgradeBox(space, b, drift[b.Name], room, roomErr))
 	}
 	slices.SortFunc(rows, func(a, b spaceUpgradeRow) int {
-		if (a.kind == chatServerSession) != (b.kind == chatServerSession) {
-			if a.kind == chatServerSession {
-				return 1
-			}
-			return -1
-		}
 		return strings.Compare(a.box.Name, b.box.Name)
 	})
 	return rows, nil
@@ -268,6 +257,17 @@ func classifySpaceUpgradeBox(space string, b boxstate.Box, d boxDriftView, statu
 	}
 	if b.Declaration != boxstate.DeclarationDeclared || b.Config == nil {
 		return unavailable(boxStateReasonField(b))
+	}
+	if status.Room != nil && status.Room.Server.Name == b.Name {
+		// The room's reserved server name is never reviewed as an ordinary
+		// box: the chat move retires its old server box.
+		r.action = upgradeManual
+		if status.Room.Backend.IsService() {
+			r.reason, r.command = "the chat service reserves this name", fmt.Sprintf("yoloctl box destroy %s --space %s", b.Name, space)
+		} else {
+			r.reason, r.command = "the chat room's old server box", "yoloctl space upgrade "+space
+		}
+		return r
 	}
 	if b.Runtime == boxstate.RuntimeMissing && d.Drift == boxstate.DriftNeedsCreate {
 		r.reason = fmt.Sprintf("no existing container; start explicitly with yoloctl box start %s --space %s if wanted", b.Name, space)
@@ -314,16 +314,10 @@ func classifySpaceUpgradeBox(space string, b boxstate.Box, d boxDriftView, statu
 		return r
 	}
 	workload := len(b.Config.SessionCommand) > 0
-	chatCommand := slices.Equal(b.Config.SessionCommand, agentbox.ChatServerCommand())
-	switch {
-	case status.Room != nil && status.Room.Server.Name == b.Name:
-		if status.Room.ID == "" || status.Room.Server.ID == "" || status.Room.Server.ID != b.Config.ID {
-			return unavailable("managed chat server identity unavailable")
-		}
-		r.kind, r.room = chatServerSession, status.Room.ID
-		r.restore = running && (status.ServerReady || b.Session.State == boxstate.SessionRunning)
-	case workload:
-		if roomErr != nil || chatCommand {
+	if workload {
+		// The reserved server name was set aside above. With the room
+		// known, an agentless workload is ordinary, whatever its argv.
+		if roomErr != nil {
 			return unavailable("managed workload identity unavailable")
 		}
 		r.kind, r.restore = workloadSession, running && b.Session.State == boxstate.SessionRunning
@@ -515,15 +509,6 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 			}
 			return spaceUpgradeFailure(approved[i:], err, completed)
 		}
-		if r.restore && r.kind == chatServerSession {
-			if err := ops.ensure(ctx, r.room); err != nil {
-				if haltSpaceUpgrade(err) || ctx.Err() != nil {
-					return spaceUpgradeFailure(approved[i:], fmt.Errorf("restore chat server: %w", err), completed)
-				}
-				return spaceUpgradeFailure(approved[i:], fmt.Errorf("restore chat server (recover with yoloctl chat ensure --space %s): %w", space, err), completed)
-			}
-			cliNotice(logging.Host, "Chat server ready. Reconnect chat clients and re-arm their delivery consumers.")
-		}
 		completed++
 	}
 	if len(outstanding) != 0 || len(ops.vm.outstanding) != 0 {
@@ -558,11 +543,7 @@ func reportSpaceUpgradeRecovery(space string, row spaceUpgradeRow, recreateFirst
 	if recreateFirst {
 		recovery = append([]string{upgradeRecreateCommand(space, row.box.Name)}, recovery...)
 	}
-	affected := "The managed workload of box " + row.box.Name
-	if row.kind == chatServerSession {
-		affected = "The chat room served by box " + row.box.Name
-	}
-	cliLogLines(prettylog.LevelWarn, logging.Host, affected+" may be down. Recover it with the following commands.", recovery)
+	cliLogLines(prettylog.LevelWarn, logging.Host, "The managed workload of box "+row.box.Name+" may be down. Recover it with the following commands.", recovery)
 }
 
 func reportSpaceUpgradeRow(r spaceUpgradeRow) {
@@ -583,10 +564,6 @@ func reportSpaceUpgradeRow(r spaceUpgradeRow) {
 	}
 	cliLogLines(prettylog.LevelNotice, logging.Host, summary, details)
 }
-
-// chatServerRecreateNotice tells the person that a chat server created before
-// chat-client-launch refuses every chat view until it is recreated.
-const chatServerRecreateNotice = "Until it is recreated, chat does not open if its program set predates the chat client launcher."
 
 const recreationEffects = "Recreation ends any current session and replaces the container. Container-only files are lost. Workdir, account state and separate cache are kept."
 
@@ -617,12 +594,6 @@ func spaceUpgradeSpecificEffects(r spaceUpgradeRow) []string {
 		if desired == agentbox.RuntimeModePrivileged || r.drift.Upgrade.Mode == agentbox.RuntimeModePrivileged {
 			details = append(details, fmt.Sprintf("Current mode %s, saved mode %s. A privileged launch runs as space-VM root.", r.drift.Upgrade.Mode, desired))
 		}
-	}
-	if (r.action == upgradeRestart || r.action == upgradeRecreate) && r.kind == chatServerSession {
-		details = append(details, "This is the managed chat server. Connected clients must reconnect and re-arm their delivery consumers.")
-	}
-	if r.action == upgradeRecreate && r.kind == chatServerSession {
-		details = append(details, chatServerRecreateNotice)
 	}
 	if r.action == upgradeRecreate && r.drift.Upgrade != nil {
 		for _, move := range r.drift.Upgrade.ChatFolders {
@@ -742,7 +713,7 @@ func recheckSpaceUpgradeRow(ctx context.Context, space string, ops spaceUpgradeO
 		d := views[0]
 		fresh := classifySpaceUpgradeBox(space, b, d, room, roomErr)
 		if fresh.action == planned.action && fresh.reason == planned.reason && fresh.confirm == planned.confirm &&
-			fresh.kind == planned.kind && fresh.restore == planned.restore && fresh.room == planned.room &&
+			fresh.kind == planned.kind && fresh.restore == planned.restore &&
 			fresh.migration == planned.migration && d.LegacyRuntime == planned.drift.LegacyRuntime && d.Drift == planned.drift.Drift &&
 			fresh.box.Session.Holder == planned.box.Session.Holder && fresh.box.Session.State == planned.box.Session.State &&
 			fresh.box.Session.Build == planned.box.Session.Build && d.Upgrade != nil && *d.Upgrade == *planned.drift.Upgrade {

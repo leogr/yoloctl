@@ -1,6 +1,6 @@
 # Saving a file from chat
 
-Verification: `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
+Verification: `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes. Service-only reader re-read at `017926b0a` and accompanying changes.
 
 [FACT] The file chip and its message actions offer Save for a confirmed
 publication in a joined channel. The native chat pane sends the room, disk,
@@ -29,9 +29,8 @@ and membership and runs the confined artifact reader with the bound human
 client. The host buffers the bounded, length-prefixed reply and verifies
 the advertised size and SHA-256. A verified empty file has a zero-length
 frame. When the client reports an unavailable artifact, the missing frame
-becomes a Save error. Firecracker service rooms use the existing export
-capability of the guest image. Legacy chat boxes use the existing export
-relay. [12](#source-12) [13](#source-13) [14](#source-14) [15](#source-15)
+becomes a Save error. On Firecracker the guest image must advertise the
+export capability; Lima runs the controller's companion. [12](#source-12) [13](#source-13) [14](#source-14) [15](#source-15)
 
 [FACT] The destination is `yoloctl/` under the host's Linux XDG Downloads
 directory or `~/Downloads`. The host decodes escapes in quoted
@@ -57,9 +56,9 @@ verification remove the temporary file. The Darwin writer sets
 9. <a id="source-9"></a> [Size check before choosing a destination](../../internal/chatdownload/request.go#L24-L34).
 10. <a id="source-10"></a> [Managed room artifact settings](../../internal/managedchat/render.go#L253-L257).
 11. <a id="source-11"></a> [AIRC rc.6 server attachment default](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/config.rs#L132-L149).
-12. <a id="source-12"></a> [Save export adapter](../../cmd/yoloctl/chat_artifact_host.go#L65-L89).
+12. <a id="source-12"></a> [Save export adapter](../../cmd/yoloctl/chat_artifact_host.go#L55-L79).
 13. <a id="source-13"></a> [Bounded single-file export fetch](../../cmd/yoloctl/chat_export_zip.go#L69-L88).
-14. <a id="source-14"></a> [Controller authorization and guest selection](../../cmd/yoloctl/chat_artifact_read.go#L91-L175).
+14. <a id="source-14"></a> [Controller authorization and guest reader](../../cmd/yoloctl/chat_artifact_read.go#L83-L230) — `matchesRoom`, `checkArtifactReader`, `executeChatArtifactRead`, `runChatArtifactDownload`.
 15. <a id="source-15"></a> [Existing service export capability](../../internal/vmservice/chat.go#L122-L130).
 16. <a id="source-16"></a> [Destination selection](../../internal/chatdownload/save.go#L21-L81).
 17. <a id="source-17"></a> [Temporary file and verification](../../internal/chatdownload/save.go#L85-L129).

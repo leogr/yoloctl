@@ -8,16 +8,16 @@ import (
 	"io"
 	"os"
 	"slices"
-	"strconv"
 
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
 type chatImageConnection interface {
 	Verify(context.Context) error
-	Run(context.Context, []string, *os.File, io.Writer, io.Writer) error
+	Client(context.Context, vmwire.ChatClientRequest, *os.File, io.Writer, io.Writer) error
 	// ServerFeatures is the running server's feature list from the applied
 	// state the last Verify checked.
 	ServerFeatures() managedchat.Features
@@ -93,7 +93,7 @@ func executeChatImageUpload(ctx context.Context, requestID string, input chatIma
 		return result, err
 	}
 	var probe bytes.Buffer
-	if err := conn.Run(ctx, []string{"/usr/local/bin/airc", "features"}, nil, &boundedChatWriter{Out: &probe, Remaining: managedchat.ControlLimit}, &boundedChatWriter{Out: io.Discard, Remaining: chatImageReplyLimit}); err != nil {
+	if err := conn.Client(ctx, vmwire.ChatClientRequest{Operation: vmwire.ChatClientFeatures}, nil, &boundedChatWriter{Out: &probe, Remaining: managedchat.ControlLimit}, &boundedChatWriter{Out: io.Discard, Remaining: chatImageReplyLimit}); err != nil {
 		return result, errors.New("could not inspect the confined artifact client")
 	}
 	var features managedchat.Features
@@ -130,7 +130,7 @@ func executeChatImageUpload(ctx context.Context, requestID string, input chatIma
 		if failure, err = decodeChatImageFailure(raw); err == nil {
 			result = chatImageResult{RequestID: requestID, PublicationToken: input.PublicationToken, chatImageFailure: failure}
 			if failure.Kind == "no_answer" {
-				result.Backend, result.Server = chatImageBackend(room)
+				result.Backend = chatImageBackendService
 			}
 		}
 	}
@@ -143,20 +143,10 @@ func executeChatImageUpload(ctx context.Context, requestID string, input chatIma
 // chatImageUploadIDFeature is AIRC's upload-ID route with its typed report.
 const chatImageUploadIDFeature = managedchat.UploadIDFeature
 
-// chatImageBackend names the room's backend for the action after no_answer.
-func chatImageBackend(room *managedchat.Room) (string, string) {
-	if room.Backend.IsService() {
-		return chatImageBackendService, ""
-	}
-	return chatImageBackendBox, room.Server.Name
-}
-
 // chatClientExitStatus is the confined client's own exit status, or -1 when
-// the error is anything else. The box transport runs the client itself; the
-// VM service carries only its handled-failure status.
+// the error is anything else. The VM service carries only its
+// handled-failure status.
 func chatClientExitStatus(err error) int {
-	// *ssh.ExitError on the box transport, vmwire.ChatClientExit on the VM
-	// service.
 	var exit interface{ ExitStatus() int }
 	if errors.As(err, &exit) {
 		return exit.ExitStatus()
@@ -181,7 +171,7 @@ func runChatImageCommand(ctx context.Context, conn chatImageConnection, input ch
 		written <- err
 	}()
 	var raw bytes.Buffer
-	err = conn.Run(ctx, chatImageUploadArgv(input), reader, &boundedChatWriter{Out: &raw, Remaining: chatImageReplyLimit}, &boundedChatWriter{Out: io.Discard, Remaining: chatImageReplyLimit})
+	err = conn.Client(ctx, chatImageUploadRequest(input), reader, &boundedChatWriter{Out: &raw, Remaining: chatImageReplyLimit}, &boundedChatWriter{Out: io.Discard, Remaining: chatImageReplyLimit})
 	_ = reader.Close() // unblock a writer if the confined process refused early
 	writeErr := <-written
 	if err != nil {
@@ -190,11 +180,10 @@ func runChatImageCommand(ctx context.Context, conn chatImageConnection, input ch
 	return raw.Bytes(), writeErr
 }
 
-// chatImageUploadArgv stages the image, checked against its size and digest
-// before AIRC sends it, with a typed report on failure. The VM service
-// accepts only this shape (chatServiceClientOperation).
-func chatImageUploadArgv(input chatImageRequest) []string {
-	return []string{"/usr/local/bin/airc", "artifact", "upload", "--config", managedchat.HumanMount + "/client.toml",
-		"--channel", input.Channel, "--name", input.filename(), "--stdin", "--stage",
-		"--expect-bytes", strconv.FormatInt(input.Bytes, 10), "--expect-sha256", input.SHA256, "--report-failure"}
+// chatImageUploadRequest stages the image, checked against its size and
+// digest before AIRC sends it, with a typed report on failure.
+func chatImageUploadRequest(input chatImageRequest) vmwire.ChatClientRequest {
+	size := input.Bytes
+	return vmwire.ChatClientRequest{Operation: vmwire.ChatClientUpload, Channel: input.Channel, Name: input.filename(),
+		Stage: true, Bytes: &size, SHA256: input.SHA256}
 }

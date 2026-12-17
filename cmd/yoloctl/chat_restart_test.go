@@ -12,9 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
-	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/vmwire"
@@ -28,7 +26,6 @@ func TestChatRestartWordsAreTheApprovedOnes(t *testing.T) {
 		chatRestartHostRemedy:   "Ask the person on the host to run yoloctl chat ensure --restart --space SPACE for the affected space.",
 		chatRestartOptions:      "Use --restart without --box, --human or --file-limit.",
 		chatRestartSetupFirst:   "Run yoloctl chat ensure --space %s to set up chat first.",
-		chatRestartServerBox:    "This room uses a server box. Run yoloctl box stop %s --space %s and then yoloctl chat ensure --space %s.",
 		chatRestartUnverified:   "Could not verify %s for chat in %s. No stop was requested. Run yoloctl chat ensure --restart --space %s again to target the current service.",
 		chatRestartStoppedOnly:  "The chat service stopped but did not start. Run yoloctl chat ensure --space %s to start it.",
 		chatRestartSkillSummary: "Only the host can restart a managed chat service with yoloctl chat ensure --restart --space SPACE. This disconnects everyone and keeps the room’s history, memberships and credentials.",
@@ -404,46 +401,6 @@ func TestChatRestartNeedsAPreparedServiceRoom(t *testing.T) {
 	f.store = empty
 	if _, err := f.run(t.Context()); err == nil || err.Error() != "Run yoloctl chat ensure --space work to set up chat first." {
 		t.Fatalf("absent room: %v", err)
-	}
-}
-
-// The stop advice names only a server box that ensure's own checks verify
-// and that runs; plain ensure creates or starts a missing or stopped one,
-// and a box that is not the room's keeps its specific refusal.
-func TestChatRestartAdvisesStoppingOnlyAVerifiedRunningServerBox(t *testing.T) {
-	stopAdvice := "This room uses a server box. Run yoloctl box stop chat --space work and then yoloctl chat ensure --space work."
-	setup := "Run yoloctl chat ensure --space work to set up chat first."
-	mismatch := errors.New("managed chat server declaration no longer matches its confined reserved workload; inspect it before recovery")
-	owned := func(runtime boxstate.RuntimeState) *boxstate.Box {
-		return &boxstate.Box{Name: "chat", Container: &container.Container{Name: "chat"}, Runtime: runtime}
-	}
-	for _, tc := range []struct {
-		name string
-		box  *boxstate.Box
-		cfg  *agentbox.Config
-		err  error
-		want string
-	}{
-		{name: "missing", want: setup},
-		{name: "declared without a container", box: &boxstate.Box{Name: "chat"}, cfg: &agentbox.Config{Name: "chat"}, want: setup},
-		{name: "stopped", box: owned(boxstate.RuntimeStopped), cfg: &agentbox.Config{Name: "chat"}, want: setup},
-		{name: "mismatched", err: mismatch, want: mismatch.Error()},
-		{name: "owned and running", box: owned(boxstate.RuntimeRunning), cfg: &agentbox.Config{Name: "chat"}, want: stopAdvice},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newRestartFixture(t, "")
-			checked := 0
-			chatRestartFn.serverBox = func(context.Context, string, *managedchat.Room, []boxstate.Box) (*boxstate.Box, *agentbox.Config, bool, error) {
-				checked++
-				return tc.box, tc.cfg, tc.box != nil && tc.box.Runtime == boxstate.RuntimeRunning, tc.err
-			}
-			if _, err := f.run(t.Context()); err == nil || err.Error() != tc.want || checked != 1 {
-				t.Fatalf("error %v (checked %d), want %q", err, checked, tc.want)
-			}
-			if len(f.calls) != 0 {
-				t.Fatalf("box room reached the guest: %v", f.calls)
-			}
-		})
 	}
 }
 

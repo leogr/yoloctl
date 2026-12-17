@@ -3,12 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -19,8 +17,6 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
-	"github.com/leogr/yoloctl/internal/spaceconfig"
-	"github.com/spf13/cobra"
 )
 
 func runningSession(name string, build boxstate.SessionBuild, holder string) boxstate.Box {
@@ -65,7 +61,6 @@ func sessionOfferFixture(t *testing.T, interactive bool, answer string) (*sessio
 			restarted = append(restarted, name+" "+holder)
 			return nil
 		},
-		ensureChat:  func(context.Context) error { return errors.New("no room to ensure") },
 		interactive: interactive,
 		in:          strings.NewReader(answer),
 		errw:        &errw,
@@ -409,7 +404,7 @@ func TestRestartSessionsRequiresUpdateController(t *testing.T) {
 
 // workloadOfferFixture lists the managed chat server, a box running another
 // session_command workload and an agent box, all on the previous build. Its
-// log records each restart and chat ensure in order.
+// log records each restart in order.
 func workloadOfferFixture(t *testing.T, interactive bool) (*sessionRestartOffer, *[]string, *bytes.Buffer) {
 	var log []string
 	var errw bytes.Buffer
@@ -433,7 +428,6 @@ func workloadOfferFixture(t *testing.T, interactive bool) (*sessionRestartOffer,
 			log = append(log, fmt.Sprintf("restart %s workload=%v", name, startWorkload))
 			return nil
 		},
-		ensureChat:  func(context.Context) error { log = append(log, "chat ensure"); return nil },
 		interactive: interactive,
 		in:          strings.NewReader(""),
 		errw:        &errw,
@@ -442,27 +436,28 @@ func workloadOfferFixture(t *testing.T, interactive bool) (*sessionRestartOffer,
 }
 
 // r4: a restarted managed workload is running again when the offer returns.
-// The chat server goes through chat ensure right after its restart, which
-// confirms readiness and membership; another session_command workload is
-// started again by its own restart; an agent box keeps no session.
+// A session_command workload is started again by its own restart; an agent
+// box keeps no session. The old server box at the room's reserved name is
+// never restarted: space upgrade retires it.
 func TestSessionRestartBringsManagedWorkloadsBack(t *testing.T) {
 	o, log, errw := workloadOfferFixture(t, false)
 	if err := offerSessionRestarts(context.Background(), "work", *o, true); err != nil {
 		t.Fatalf("%v\n%s", err, errw)
 	}
-	want := []string{"restart alpha workload=false", "restart chat workload=false", "chat ensure", "restart svc workload=true"}
+	want := []string{"restart alpha workload=false", "restart svc workload=true"}
 	if !slices.Equal(*log, want) {
 		t.Fatalf("log %v, want %v", *log, want)
 	}
 	for _, line := range []string{
-		"chat is the managed chat server: restarting it restarts the room on this build, and every connected chat client must reconnect.",
 		"svc runs a managed workload, which is started again after its restart.",
-		"The chat room was restarted on this build; every connected chat client must reconnect.",
-		"Restarted 3 boxes on this build.",
+		"Restarted 2 boxes on this build.",
 	} {
 		if !strings.Contains(errw.String(), line) {
 			t.Errorf("missing %q in:\n%s", line, errw)
 		}
+	}
+	if strings.Contains(errw.String(), "chat ensure") || strings.Contains(errw.String(), "box restart chat") {
+		t.Fatalf("the old server box was offered a restart:\n%s", errw)
 	}
 }
 
@@ -481,36 +476,12 @@ func TestSessionRestartListingsNameWorkloadRecovery(t *testing.T) {
 		}
 		want := c.lead + `
   yoloctl box restart alpha --space work --no-attach
-  yoloctl box restart chat --space work --no-attach
-  yoloctl chat ensure --space work   # then start the chat room again on this build
   yoloctl box restart svc --space work --no-attach
   yoloctl box attach svc --space work   # then start its managed workload again, and detach
 `
 		if !strings.Contains(errw.String(), want) {
 			t.Fatalf("listing:\n%s\nwant:\n%s", errw, want)
 		}
-	}
-}
-
-// A chat ensure that fails after the server restarted is reported with the
-// exact recovery command and an error (a nonzero exit); the boxes after it
-// are not attempted.
-func TestSessionRestartReportsAFailedChatEnsure(t *testing.T) {
-	o, log, errw := workloadOfferFixture(t, false)
-	o.ensureChat = func(context.Context) error {
-		*log = append(*log, "chat ensure")
-		return errors.New("readiness unconfirmed")
-	}
-	err := offerSessionRestarts(context.Background(), "work", *o, true)
-	if err == nil || !strings.Contains(err.Error(), "restart box chat (not attempted: svc): start the chat room again: readiness unconfirmed") {
-		t.Fatalf("error %v", err)
-	}
-	if !strings.Contains(errw.String(), "The chat room may be down. Recover it with:\n  yoloctl chat ensure --space work\n") ||
-		strings.Contains(errw.String(), "The chat room was restarted") {
-		t.Fatalf("report:\n%s", errw)
-	}
-	if want := []string{"restart alpha workload=false", "restart chat workload=false", "chat ensure"}; !slices.Equal(*log, want) {
-		t.Fatalf("log %v", *log)
 	}
 }
 
@@ -546,7 +517,7 @@ func TestSessionRestartLeavesWorkloadsRunningWithoutTheRoom(t *testing.T) {
 
 // --start-workload is refused before any teardown unless the box declares a
 // session_command other than the managed chat server's.
-func TestStartWorkloadNeedsANonChatSessionCommand(t *testing.T) {
+func TestStartWorkloadNeedsASessionCommand(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	save := func(name string, command []string) {
 		t.Helper()
@@ -567,9 +538,11 @@ func TestStartWorkloadNeedsANonChatSessionCommand(t *testing.T) {
 	if err := requireRestartableWorkload("default", "missing"); err == nil {
 		t.Fatal("an undeclared box was accepted")
 	}
+	// The server argv alone is an ordinary workload; only the reservation
+	// identity names the remedy (TestOldChatServerGetsTheOneRemedyAtTheBoxBoundary).
 	chat := &agentbox.Config{Name: "chat", SessionCommand: agentbox.ChatServerCommand()}
-	if err := restartableWorkload(chat, "default"); err == nil || !strings.Contains(err.Error(), "start it again with yoloctl chat ensure --space default") {
-		t.Fatalf("chat server: %v", err)
+	if err := restartableWorkload(chat, "default"); err != nil {
+		t.Fatalf("an agentless workload with the server argv: %v", err)
 	}
 	calls := installStopAgentboxRuntimeHooks(t, nil)
 	cmd := newAgentboxRestartCmd()
@@ -628,118 +601,6 @@ func TestChatEnsureOutcomeRequiresAReadyServer(t *testing.T) {
 		if (err == nil) != (c.err == "") || err != nil && err.Error() != c.err || !strings.Contains(errw.String(), c.shown) || c.shown == "" && errw.Len() != 0 {
 			t.Errorf("%+v: error %v, shown %q", c.status, err, errw.String())
 		}
-	}
-}
-
-// qa R4-B1, through the production ensure closure and real controller
-// framing: a fake limactl replays a hello, the typed ensure status and a
-// successful exit. A ready status is success; a pending one stops the
-// sequence with the recovery command, before svc, and is never announced.
-func TestSessionRestartTreatsAPendingChatEnsureAsFailure(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("XDG_CACHE_HOME", t.TempDir())
-	dir := t.TempDir()
-	frames := filepath.Join(dir, "frames")
-	script := "#!/bin/sh\ncat \"$YOLOCTL_TEST_FRAMES\"\nexec cat >/dev/null\n"
-	if err := os.WriteFile(filepath.Join(dir, "limactl"), []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+":/usr/bin:/bin")
-	t.Setenv("YOLOCTL_TEST_FRAMES", frames)
-	boot := &spaceconfig.Bootstrap{Name: "work", Bundle: "fixture", Generation: "fixture"}
-	room := &managedchat.Room{Server: managedchat.Box{Name: "chat"}}
-	for _, ready := range []bool{true, false} {
-		t.Run(fmt.Sprint("ready=", ready), func(t *testing.T) {
-			status := managedchat.Status{Room: room, ServerReady: ready, RuntimeApplied: ready}
-			if !ready {
-				status.Pending = []string{"managed server holder is not active"}
-			}
-			raw, _ := json.Marshal(status)
-			var buf bytes.Buffer
-			wire := controller.NewWire(nil, &buf)
-			for _, f := range []controller.Frame{
-				{Type: "hello", Hello: &controller.Hello{Protocol: controller.ProtocolVersion, Bundle: boot.Bundle, Space: boot.Name, Generation: boot.Generation}},
-				{Type: "stdout", Data: raw},
-				{Type: "exit"},
-			} {
-				if err := wire.Write(f); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := os.WriteFile(frames, buf.Bytes(), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			cmd := &cobra.Command{}
-			cmd.SetOut(io.Discard)
-			cmd.SetErr(io.Discard)
-			o, log, out := workloadOfferFixture(t, false)
-			o.ensureChat = hostSessionRestartOffer(cmd, boot).ensureChat
-			err := offerSessionRestarts(context.Background(), "work", *o, true)
-			if ready {
-				if err != nil || !slices.Contains(*log, "restart svc workload=true") || !strings.Contains(out.String(), "The chat room was restarted") {
-					t.Fatalf("ready ensure: %v %v\n%s", err, *log, out)
-				}
-				return
-			}
-			if err == nil || !strings.Contains(err.Error(), "managed server holder is not active") ||
-				strings.Contains(out.String(), "The chat room was restarted") ||
-				!strings.Contains(out.String(), "The chat room may be down. Recover it with:\n  yoloctl chat ensure --space work\n") ||
-				slices.Contains(*log, "restart svc workload=true") {
-				t.Fatalf("pending ensure: err=%v log=%v\n%s", err, *log, out)
-			}
-		})
-	}
-}
-
-// qa: a lost reply to the chat server's restart or to its ensure keeps the
-// unknown outcome, repeats nothing, attempts no later box and still names
-// the recovery command; after an uncertain restart no ensure is sent.
-func TestSessionRestartNeverReplaysALostChatOutcome(t *testing.T) {
-	for _, phase := range []string{"restart", "ensure"} {
-		t.Run(phase, func(t *testing.T) {
-			o, log, out := workloadOfferFixture(t, false)
-			lost := &controller.OutcomeUnknown{ID: "lost-chat-" + phase, Cause: errors.New("reply lost")}
-			orig := o.restart
-			o.restart = func(ctx context.Context, name, holder string, workload bool) error {
-				err := orig(ctx, name, holder, workload)
-				if name == "chat" && phase == "restart" {
-					return lost
-				}
-				return err
-			}
-			ensured := 0
-			o.ensureChat = func(context.Context) error { ensured++; return lost }
-			err := offerSessionRestarts(context.Background(), "work", *o, true)
-			var unknown *controller.OutcomeUnknown
-			want := 0
-			if phase == "ensure" {
-				want = 1
-			}
-			if !errors.As(err, &unknown) || unknown != lost || ensured != want ||
-				!slices.Equal(*log, []string{"restart alpha workload=false", "restart chat workload=false"}) ||
-				!strings.Contains(out.String(), "yoloctl chat ensure --space work") {
-				t.Fatalf("lost %s: err=%v ensured=%d log=%v\n%s", phase, err, ensured, *log, out)
-			}
-		})
-	}
-}
-
-// qa: the real restart command refuses --start-workload for the chat
-// server's own command before any teardown, naming chat ensure.
-func TestStartWorkloadRefusesTheChatServerBeforeTeardown(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	cfg := &agentbox.Config{Image: "img:1", SchemaVersion: agentbox.SchemaVersion, Name: "chat", Space: "default", Agent: "none", Account: "none",
-		Workdir: agentbox.NewEphemeralWorkdir("chat"), SessionCommand: agentbox.ChatServerCommand()}
-	if err := cfg.Save(); err != nil {
-		t.Fatal(err)
-	}
-	calls := installStopAgentboxRuntimeHooks(t, nil)
-	cmd := newAgentboxRestartCmd()
-	cmd.SetArgs([]string{"chat", "--no-attach", "--" + startWorkloadFlag})
-	cmd.SetOut(io.Discard)
-	cmd.SetErr(io.Discard)
-	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "yoloctl chat ensure --space default") || len(*calls) != 0 {
-		t.Fatalf("err=%v teardown=%v", err, *calls)
 	}
 }
 

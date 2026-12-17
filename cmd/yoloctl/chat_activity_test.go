@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/chatui"
 	"github.com/leogr/yoloctl/internal/container"
@@ -99,8 +98,6 @@ func TestChatViewMapsSystemRecordsToEventRows(t *testing.T) {
 func TestChatServiceStreamOptInFollowsTheGuest(t *testing.T) {
 	prevAsk, prevRun := chatClientSystemMessagesFn, runChatClientFn
 	t.Cleanup(func() { chatClientSystemMessagesFn, runChatClientFn = prevAsk, prevRun })
-	const client = "/usr/local/bin/airc"
-	const config = managedchat.HumanMount + "/client.toml"
 	c := &managedChatConnection{Room: &managedchat.Room{DiskID: strings.Repeat("1", 32), ID: strings.Repeat("2", 32)},
 		service: &vmwire.UnitProcess{Name: "yoloctl-chat-x.service", LaunchID: strings.Repeat("3", 32)}, space: "dev"}
 	for _, test := range []struct {
@@ -134,7 +131,7 @@ func TestChatServiceStreamOptInFollowsTheGuest(t *testing.T) {
 				}
 				return nil
 			}
-			err := c.runChatServiceClient(t.Context(), chatstream.ClientArgv(browserbridge.ChatClientLaunchCommand, client, config, "person", test.takeOver, test.system), nil, io.Discard, io.Discard)
+			err := c.Client(t.Context(), vmwire.ChatClientRequest{Operation: vmwire.ChatClientStream, Nick: "person", TakeOver: test.takeOver, SystemMessages: test.system}, nil, io.Discard, io.Discard)
 			if asked != test.asked || ran != test.ran || (err != nil) != (test.queryErr != nil) {
 				t.Fatalf("asked %v ran %v err %v", asked, ran, err)
 			}
@@ -142,29 +139,18 @@ func TestChatServiceStreamOptInFollowsTheGuest(t *testing.T) {
 	}
 }
 
-// The stream's argv with the opt-in asks the VM guest for SYSTEM records;
+// A stream request with the opt-in asks the VM guest for SYSTEM records;
 // without it the request carries no field, so an older guest's strict
-// decoder accepts it. runChatServiceClient keeps the field only for a guest
-// that answers the capability query. Nothing else is accepted.
-func TestChatServiceTranslatesBothStreamForms(t *testing.T) {
-	const client = "/usr/local/bin/airc"
-	const config = managedchat.HumanMount + "/client.toml"
+// decoder accepts it. Client keeps the field only for a guest that answers
+// the capability query.
+func TestChatClientStreamRequestOmitsAnUnaskedOptIn(t *testing.T) {
 	for _, system := range []bool{false, true} {
-		want := vmwire.ChatClientRequest{Operation: vmwire.ChatClientStream, Nick: "person", SystemMessages: system}
-		got, err := chatServiceClientOperation(chatstream.ClientArgv(browserbridge.ChatClientLaunchCommand, client, config, "person", false, system))
-		if err != nil || got != want {
-			t.Fatalf("system=%v: %+v %v", system, got, err)
-		}
-		got.DiskID, got.RoomID, got.LaunchID = strings.Repeat("1", 32), strings.Repeat("2", 32), strings.Repeat("3", 32)
-		raw, err := json.Marshal(got)
+		req := vmwire.ChatClientRequest{Operation: vmwire.ChatClientStream, Nick: "person", SystemMessages: system,
+			DiskID: strings.Repeat("1", 32), RoomID: strings.Repeat("2", 32), LaunchID: strings.Repeat("3", 32)}
+		raw, err := json.Marshal(req)
 		if err != nil || strings.Contains(string(raw), "system_messages") != system {
 			t.Fatalf("system=%v: %s %v", system, raw, err)
 		}
-	}
-	other := chatstream.ClientArgv(browserbridge.ChatClientLaunchCommand, client, config, "person", false, true)
-	other[5] = "--unconfined"
-	if _, err := chatServiceClientOperation(other); err == nil {
-		t.Fatal("another sixth argument was translated")
 	}
 }
 

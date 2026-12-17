@@ -21,7 +21,7 @@ import (
 func TestAttachTargetRequestProvesTheLaunchOnlyWhenAsked(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	store, inventory := roomRuntimeFixture(t)
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "person"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, Human: "person"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}

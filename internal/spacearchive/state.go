@@ -101,7 +101,7 @@ func WriteState(ctx context.Context, w io.Writer, disk string, boot *spaceconfig
 	if err := writeBoxData(ctx, tw, disk, boot, b.Boxes); err != nil {
 		return err
 	}
-	if err := writeChatState(ctx, tw, disk, boot, b.Chat); err != nil {
+	if err := writeChatState(ctx, tw, disk, boot, b.Chat, false); err != nil {
 		return err
 	}
 	if err := writeAuditRuleState(ctx, tw, disk, b.Settings.Audit); err != nil {
@@ -550,7 +550,7 @@ func RestoreState(ctx context.Context, r io.Reader, disk string, boot *spaceconf
 	if err := restoreAuditRuleState(ctx, stage, disk, bundle.Settings.Audit); err != nil {
 		return err
 	}
-	members, err := restoreBoxData(ctx, stage, disk, bundle)
+	members, err := restoreBoxData(ctx, stage, disk, boot.DiskID, bundle)
 	if err != nil {
 		return err
 	}

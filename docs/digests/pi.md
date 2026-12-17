@@ -154,10 +154,10 @@ discovery of personal and project prompt sources. [37](#source-37)
 29. <a id="source-29"></a> [Image-drift check](../../cmd/yoloctl/session_client.go#L470-L506) — live holder before the fresh-launch guard.
 30. <a id="source-30"></a> [Pi startup verification](../../internal/features/pi-recipe-observe.mjs#L14-L51) — exact UUID or fork from the requested transcript.
 31. <a id="source-31"></a> [Pi launch wrapper](../../cmd/yoloctl/session_pi_observe.go#L46-L69) — required validator for managed resume.
-32. <a id="source-32"></a> [Tracked startup result](../../cmd/yoloctl/session_identity.go#L383-L410) — launch scope and host-visible Pi recovery.
+32. <a id="source-32"></a> [Tracked startup result](../../cmd/yoloctl/session_identity.go#L379-L406) — launch scope and host-visible Pi recovery.
 33. <a id="source-33"></a> [Holder exit](../../internal/session/holder.go#L423-L469) — display and exit record.
 34. <a id="source-34"></a> [Pi diagnostic](../../internal/session/pi_resume.go#L10-L60) — launch flag, matching and scoped remedy.
-35. <a id="source-35"></a> [Attach handoff](../../cmd/yoloctl/session_client.go#L328-L342) — same-launch refusal after a failed dial; `awaitRecordedExitAfterDial` (L1100-L1131) rereads while the socket is gone and the holder runs, with the owned attach setup's two-minute fail-safe; `TestAwaitRecordedExitAfterDialEnds`; `TestPiResumeRefusalAfterAttachSocketWasReady`.
+35. <a id="source-35"></a> [Attach handoff](../../cmd/yoloctl/session_client.go#L328-L342) — same-launch refusal after a failed dial; `awaitRecordedExitAfterDial` (L1097-L1128) rereads while the socket is gone and the holder runs, with the owned attach setup's two-minute fail-safe; `TestAwaitRecordedExitAfterDialEnds`; `TestPiResumeRefusalAfterAttachSocketWasReady`.
 36. <a id="source-36"></a> [Pi listener command](../../internal/features/pi-airc-listener.mjs#L151-L186) — uses the launch default or the exact requested mode.
 37. <a id="source-37"></a> [Pi extension flag](../../cmd/yoloctl/agent_prompt.go#L52-L55) — `sessionPromptProfile`; validation wrapper in session_pi_observe.go L49-L69.
 38. <a id="source-38"></a> [Pi instruction extension](../../assets/team/instructions-v1/hooks/pi.mjs#L21-L42) — stable append and prompt reminder.

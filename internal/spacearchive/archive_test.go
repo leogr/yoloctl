@@ -96,6 +96,7 @@ func TestRoundTripPrivateNativeStateAndIndependentIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	newBoot := *boot
+	newBoot.VM.Backend = "firecracker"
 	newBoot.Name = "copy"
 	newBoot.DiskID = "11111111111111111111111111111111"
 	newBoot.DiskUUID = "new-uuid"

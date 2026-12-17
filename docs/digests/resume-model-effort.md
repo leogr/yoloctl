@@ -98,13 +98,13 @@ after rendering or disabling the private text.
 4. <a id="source-4"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L87-L109) — the Codex block, `resume_omit_value_args`.
 5. <a id="source-5"></a> [Codex 0.170 resume configuration](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/tui/src/app/config_persistence.rs#L31-L55) — native restore and explicit overrides.
 6. <a id="source-6"></a> [Native selection](../../cmd/yoloctl/session_model.go#L16-L81) — `selectManagedModel` uses the built-in selection contract.
-7. <a id="source-7"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L876-L902) — `resolveSessionArgv`.
+7. <a id="source-7"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L873-L899) — `resolveSessionArgv`.
 8. <a id="source-8"></a> [Holder check](../../internal/boxstate/boxstate.go#L667-L685) — `probeHolderMarker` and `acceptHolderStats`.
-9. <a id="source-9"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L128-L203) — `buildInspectModelResolution`.
-10. <a id="source-10"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L295-L420) — selection after the saved target check and before environment wrapping.
+9. <a id="source-9"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L130-L205) — `buildInspectModelResolution`.
+10. <a id="source-10"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L291-L416) — selection after the saved target check and before environment wrapping.
 11. <a id="source-11"></a> [Marker publication](../../internal/session/holder.go#L283-L290) — the holder stores the same stats-session digest that it reports through its socket.
 12. <a id="source-12"></a> [Real holder test](../../internal/session/stats_test.go#L410) — `TestModelSelectionMatchesRealHolderStats` compares the published marker and socket response.
-13. <a id="source-13"></a> [Image lookup for inspect](../../cmd/yoloctl/agentbox_inspect.go#L207-L260) — `inspectCodexImageModels`.
+13. <a id="source-13"></a> [Image lookup for inspect](../../cmd/yoloctl/agentbox_inspect.go#L209-L262) — `inspectCodexImageModels`.
 14. <a id="source-14"></a> [Codex table normalization](../../internal/modelcatalog/catalog.go#L44-L92) — `NormalizeCodex`.
 15. <a id="source-15"></a> [Installed catalog registration](../../internal/modelcatalog/registry.go#L104-L198) — `Registry.Save` and `Registry.Load`.
 16. <a id="source-16"></a> [Codex image requirements path](../../internal/features/codex.go#L19-L44) — `codexRequirementsDockerfile`.

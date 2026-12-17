@@ -22,6 +22,8 @@ import (
 	"github.com/leogr/yoloctl/internal/spacearchive"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
+	"github.com/leogr/yoloctl/internal/strictyaml"
+	"github.com/leogr/yoloctl/internal/vmwire"
 	"gopkg.in/yaml.v3"
 )
 
@@ -74,14 +76,8 @@ func TestChatUpgradeMovesServerBoxDataBeforeExport(t *testing.T) {
 	}
 	store := managedchat.Store{Space: space, Disk: disk, DiskID: boot.DiskID, UID: uid, GID: gid}
 	inventory := managedchat.Inventory{Complete: true, Declarations: map[string]string{}, Runtime: map[string]bool{}}
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := managedServerConfig(space, room.Server)
-	if err := server.Save(); err != nil {
-		t.Fatal(err)
-	}
+	room := legacyManagedRoom(t, store, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
+	writeLegacyServerDeclaration(t, space, room)
 	base, err := layout.ChatRoomRelative(room.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +104,10 @@ func TestChatUpgradeMovesServerBoxDataBeforeExport(t *testing.T) {
 	t.Setenv("PATH", bin)
 
 	ctx := controller.WithEffectGate(t.Context(), func(context.Context, controller.EffectIntent) error { return nil })
-	chatServiceSupported = func(context.Context, *container.Client) error { return nil }
+	portableChatSupported = func(context.Context, *container.Client) (bool, error) { return true, nil }
+	observeEnsureChatService = func(context.Context, *container.Client, *managedchat.Room) (vmwire.UnitProcess, error) {
+		return vmwire.UnitProcess{State: "inactive"}, nil
+	}
 	ensureMigratedChatService = func(context.Context, string, managedchat.Store, *managedchat.Room, []boxstate.Box) error {
 		return nil
 	}
@@ -163,8 +162,8 @@ func TestChatUpgradeMovesServerBoxDataBeforeExport(t *testing.T) {
 		}
 	}
 
-	if moved, err := migrateChatRoom(ctx, space, store, io.Discard); err != nil || !moved || verified != 1 {
-		t.Fatalf("room move failed: %t, %v", moved, err)
+	if moved, err := migrateChatRoom(ctx, space, store, io.Discard); err != nil || moved != chatMovedRoom || verified != 1 {
+		t.Fatalf("room move failed: %v, %v", moved, err)
 	}
 	movedRoom, err := store.Load()
 	if err != nil || movedRoom.Server != room.Server || movedRoom.ID != room.ID || !movedRoom.Backend.IsService() {
@@ -181,9 +180,32 @@ func TestChatUpgradeMovesServerBoxDataBeforeExport(t *testing.T) {
 	if err := os.Rename(filepath.Join(disk, base, chatMigrationBoxData), filepath.Join(disk, serverData)); err != nil {
 		t.Fatal(err)
 	}
-	if moved, err := migrateChatRoom(ctx, space, store, io.Discard); err != nil || moved || verified != 1 {
-		t.Fatalf("could not retire data from an already moved room: %t, %v", moved, err)
+	if moved, err := migrateChatRoom(ctx, space, store, io.Discard); err != nil || moved != chatNotMoved || verified != 1 {
+		t.Fatalf("could not retire data from an already moved room: %v, %v", moved, err)
 	}
 	assertExport()
 	assertRetired()
+}
+
+// writeLegacyServerDeclaration writes the old server box's declaration as an
+// earlier release saved it. This release never saves it again.
+func writeLegacyServerDeclaration(t *testing.T, space string, room *managedchat.Room) string {
+	t.Helper()
+	cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: room.Server.Name, ID: room.Server.ID, Space: space, Agent: "none", Account: "none",
+		Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(room.Server.Name), Features: []string{"yolo.chat.skill"}, SessionCommand: agentbox.ChatServerCommand()}
+	raw, err := strictyaml.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := layout.BoxPath(space, room.Server.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }

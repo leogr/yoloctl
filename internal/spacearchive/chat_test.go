@@ -35,10 +35,7 @@ func chatFixture(t *testing.T) (string, *spaceconfig.Bootstrap, *managedchat.Roo
 	}
 	s := managedchat.Store{Disk: disk, DiskID: boot.DiskID, UID: boot.UID, GID: boot.GID}
 	i := managedchat.Inventory{Complete: true, Declarations: map[string]string{"coder": box.ID}, Runtime: map[string]bool{}}
-	r, err := s.Ensure("", "person", i)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := legacyChatRoom(t, s, i)
 	r, err = s.Enroll(managedchat.Box{Name: "coder", ID: box.ID}, r.Generation, i)
 	if err != nil {
 		t.Fatal(err)
@@ -51,6 +48,25 @@ func chatFixture(t *testing.T) (string, *spaceconfig.Bootstrap, *managedchat.Roo
 		t.Fatal(err)
 	}
 	return disk, boot, r
+}
+
+// legacyChatRoom reserves a room as an earlier release stored it: schema 1
+// with no backend. This release imports it only as a VM service room.
+func legacyChatRoom(t *testing.T, s managedchat.Store, i managedchat.Inventory) *managedchat.Room {
+	t.Helper()
+	r, err := s.EnsureBackend("", "person", i, managedchat.ServerBackendVM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Schema, r.Backend, r.Channels = 1, "", nil
+	raw, err := r.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := safepath.WriteFile(s.Disk, layout.ChatManifest, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return r
 }
 
 func token(t *testing.T, disk string, r *managedchat.Room, member string) []byte {
@@ -104,6 +120,7 @@ func TestChatArchiveIndependentIdentityAndInterruptedRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	newBoot := *boot
+	newBoot.VM.Backend = "firecracker"
 	newBoot.DiskID = managedchat.NewID()
 	newBoot.DiskUUID = "independent-uuid"
 	dest := t.TempDir()
@@ -117,7 +134,7 @@ func TestChatArchiveIndependentIdentityAndInterruptedRestore(t *testing.T) {
 	if err := restore(); err != nil {
 		t.Fatal(err)
 	}
-	next, err := room.Reidentify(newBoot.DiskID)
+	next, err := controller.ImportedChatRoom(room, newBoot.DiskID, newBoot.VM.Backend)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,6 +219,7 @@ func TestChatArchiveRejectsUnsafeOrIncompleteDataBeforePublication(t *testing.T)
 		dest := t.TempDir()
 		_ = os.Mkdir(filepath.Join(dest, "account-state"), 0700)
 		newBoot := *boot
+		newBoot.VM.Backend = "firecracker"
 		newBoot.DiskID = managedchat.NewID()
 		sum := fmt.Sprintf("%x", sha256.Sum256(buf.Bytes()))
 		if err := RestoreState(t.Context(), bytes.NewReader(buf.Bytes()), dest, &newBoot, sum, int64(buf.Len())); err == nil {

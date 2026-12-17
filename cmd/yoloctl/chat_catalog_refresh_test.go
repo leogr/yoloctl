@@ -29,7 +29,7 @@ func TestChatChannelHostCatalogShapesThroughRunChannels(t *testing.T) {
 			if schema2 {
 				roomLimit = vmwire.ChatArtifactLimit
 			}
-			room, err := ensureManagedRoom(store, chatRuntimeRequest{
+			room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM,
 				DefaultHuman: "person", newRoomArtifactMaxBytes: roomLimit,
 			}, inventory)
 			if err != nil {

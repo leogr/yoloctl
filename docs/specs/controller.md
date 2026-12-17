@@ -152,7 +152,7 @@ would not protect a privileged executor. [1](#source-1) [4](#source-4)
 
 [FACT] Managed chat separates durable native ownership/membership from observed
 application. Host and explicitly authorized operator runtime operations ensure
-the reserved server, render
+the VM chat service under the reserved server name, render
 private Unix configuration, reload membership and verify exact generation,
 digest and live incarnation. Participant binds need explicit recreation.
 The confined human JSONL stream has no host credentials or arbitrary command/file
@@ -165,8 +165,10 @@ execution/attachment remain host-only. [6](#source-6) [7](#source-7) [8](#source
 [22](#source-22) [23](#source-23)
 
 [FACT] The fixed VM chat service uses the verified guest profile on Lima and
-the selected guest image on Firecracker. The controller checks daemon identity
-before it opens a human stream. See [VM chat service](../digests/chat-service.md).
+the selected guest image on Firecracker; no box serves a room. The controller
+checks daemon identity before it opens a human stream. A room still on its old
+server box gets only the `space upgrade` remedy until the host upgrade moves
+it. See [VM chat service](../digests/chat-service.md).
 
 [FACT] The controller has a send-only callback for SYSTEM posts through the
 running chat daemon's verified private control socket. It follows the room's

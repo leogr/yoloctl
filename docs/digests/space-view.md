@@ -1,7 +1,7 @@
 # Live space view
 
 Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; scrollbar layout re-read at `85f67be08d8bceefb03db745cad123ea5bbade49` and accompanying changes; canvas.go anchors re-read at `3c7c5f354342cbee98ca04e980dc7d17a05cac06` and accompanying changes; re-read affected cited symbols when changing behavior. Attach-request feedback re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
-Managed room detail re-read at `04094255ebefbfa3afebfb256521c6e89337e6ff` and accompanying changes.
+Managed room detail re-read at `04094255ebefbfa3afebfb256521c6e89337e6ff` and accompanying changes; the old room's error at `017926b0a` and accompanying changes.
 Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
 
 [FACT] `space view [SPACE]` is a host-only command added beside export and
@@ -45,13 +45,14 @@ the container ID; an unrelated cgroup becomes a per-box error.
 are in [space view memory](space-view-memory.md). [32](#source-32)
 
 [FACT] The CHAT row comes from the managed room's verified per-account
-connection counts on its box-backed or VM-service backend.
+connection counts on its VM service. A room still on its old server box shows
+the `space upgrade` remedy as its error instead.
 Box features and network listeners never create a room.
 See [chat presence](chat-presence.md).
 [10](#source-10)
-Clicking the managed room shows the VM service label or server box, Unix
-sockets, connected enrolled boxes, and human and other connection counts.
-[36](#source-36)
+Clicking the managed room shows the VM service label (the old server box for
+a room that still has to move), Unix sockets, connected enrolled boxes, and
+human and other connection counts, or the room's error. [36](#source-36)
 
 [FACT] The layout is a pure function from data and UI state to a cell canvas
 with click targets. It uses four to one card columns from 160/120/80 columns,
@@ -158,9 +159,9 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 30. <a id="source-30"></a> [Layout regressions](../../internal/tui/spaceview/view_test.go#L599) — `TestVMFrameNamesTheSpaceRightAligned`, `TestLegendPrecedesTheCPUGraph`.
 31. <a id="source-31"></a> [First row](../../internal/tui/spaceview/theme.go#L79-L93) — `FirstRowBG`, `FirstRow`; `putFirstRow` in canvas.go L228; first_row_test.go `TestFirstRowIsBlackInEveryState`, `TestFirstRowOperatorWarningStaysDistinct`.
 32. <a id="source-32"></a> [Space view memory readings](space-view-memory.md) — VM, pool and box memory presentation.
-33. <a id="source-33"></a> [privileged.go](../../internal/agentbox/privileged.go#L96-L131) — `ClassifyRuntime`; `TestParseRuntimeStatesCarriesLaunchEvidence` in `runtime_state_test.go` at L62, `TestTelemetryInventoryCarriesPrivilege` in `space_telemetry_test.go` at L319.
+33. <a id="source-33"></a> [privileged.go](../../internal/agentbox/privileged.go#L76-L143) — `ClassifyRuntime`; `TestParseRuntimeStatesCarriesLaunchEvidence` in `runtime_state_test.go` at L62, `TestTelemetryInventoryCarriesPrivilege` in `space_telemetry_test.go` at L319.
 34. <a id="source-34"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1409-L1434) — `privilegeMark`, `privilegedPill`; hover in `hint`, compact chip in `compactBody`, click in `popup.go` at L187; `privileged_test.go` and its `privilegedFixtureModel` in `fixture_test.go`.
 
 35. <a id="source-35"></a> [Scrollbar layout](../../internal/tui/spaceview/layout.go#L123) — `Model.render`, `builder.scrollbar`; `TestScrollbarHasOwnColumnBesideVMFrame` in view_test.go.
-36. <a id="source-36"></a> [Managed room detail](../../internal/tui/spaceview/popup.go#L942-L972) — `roomLines`; `TestManagedChatRoomPopupShowsBackendAndConnections` in chat_room_test.go.
+36. <a id="source-36"></a> [Managed room detail](../../internal/tui/spaceview/popup.go#L942-L966) — `roomLines`; `TestManagedChatRoomPopupShowsBackendAndConnections` in chat_room_test.go.
 37. <a id="source-37"></a> [Agent popup](../../internal/tui/spaceview/popup.go#L243-L291) — `openAgent`, `agentLines` and the rendered rows, exercised by `TestClickAgentNameShowsAgent`.

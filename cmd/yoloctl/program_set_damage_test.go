@@ -43,27 +43,7 @@ func stubProgramSetDamage(t *testing.T, damaged bool) *int {
 // recreation on a damaged copy; its healthy control keeps today's text.
 func TestProgramSetDamageReplacesTheBoxRecreateAdvice(t *testing.T) {
 	sentence := testSetDamage("work").Error()
-	recreate := agentbox.DiffPlan{NeedsRecreate: true, RecreateReason: "image: a -> b"}
-	restart := agentbox.DiffPlan{NeedsRestart: true, RestartReason: "lacks its temporary directory"}
-	healthyRecreate := managedServerPlanError(recreate, "chat", "work").Error()
-	healthyRestart := managedServerPlanError(restart, "chat", "work").Error()
 	stubProgramSetDamage(t, true)
-	if err := managedServerPlanError(recreate, "chat", "work"); err == nil || err.Error() != sentence {
-		t.Fatalf("chat server recreate = %v", err)
-	}
-	if err := managedServerPlanError(restart, "chat", "work"); err == nil || err.Error() != healthyRestart || !strings.Contains(healthyRecreate, "box recreate chat") {
-		t.Fatalf("chat server restart = %v", err)
-	}
-
-	for export, action := range map[bool]string{false: "read this image", true: "export this attachment"} {
-		damaged := missingChatRelay{box: "chat", space: "work", export: export, damage: testDamageCause}.Error()
-		if want := "This VM's copy of the box programs is damaged. To " + action + ", run yoloctl space recreate work. It removes"; !strings.HasPrefix(damaged, want) || !strings.HasSuffix(damaged, "Cause: "+testDamageCause.Error()) {
-			t.Fatalf("relay line = %s", damaged)
-		}
-		if healthy := (missingChatRelay{box: "chat", space: "work", export: export}).Error(); healthy != "To "+action+", run yoloctl box recreate chat --space work. Recreation removes files stored only in that container." {
-			t.Fatalf("healthy relay line = %s", healthy)
-		}
-	}
 
 	// Case 6: the restart remedy is unchanged; the recreate remedy names the
 	// space recreation in place of the box recreate.
@@ -86,49 +66,6 @@ func TestProgramSetDamageReplacesTheBoxRecreateAdvice(t *testing.T) {
 	}
 	if d := buildInspectDrift(boxstate.Box{Name: "coder", Space: "work", Reasons: []boxstate.Reason{helper}}); d.ProgramSetDamage != "" || !strings.Contains(strings.Join(d.Reasons, "\n"), "Apply with yoloctl box recreate coder --space work.") {
 		t.Fatalf("healthy inspect drift = %+v", d)
-	}
-}
-
-// Case 2: a chat server on an older set, or with no program mount, whose
-// replacement would bind a damaged current set gets the space line; with a
-// healthy replacement it keeps the box line.
-func TestChatLaunchOnAnOlderSetNamesADamagedReplacement(t *testing.T) {
-	room := &managedchat.Room{Server: managedchat.Box{Name: "chat"}}
-	restore := chatClientLaunchAvailableFn
-	t.Cleanup(func() { chatClientLaunchAvailableFn = restore })
-	const boxLine = "To open chat, run yoloctl box recreate chat --space work. Recreation removes files stored only in that container."
-	spaceLine := agentbox.ProgramSetDamage{Space: "work", Action: "open chat", Cause: testDamageCause}.Error()
-	for name, tc := range map[string]struct {
-		conn      managedChatConnection
-		available func(*container.Details) (bool, error)
-	}{
-		"older set":         {available: func(*container.Details) (bool, error) { return false, nil }},
-		"no program mount":  {conn: managedChatConnection{details: &container.Details{}}, available: restore},
-		"unreadable set":    {available: func(*container.Details) (bool, error) { return false, errors.New("receipt unavailable") }},
-		"server's own copy": {available: func(*container.Details) (bool, error) { return false, testDamageCause }},
-	} {
-		t.Run(name, func(t *testing.T) {
-			chatClientLaunchAvailableFn = tc.available
-			tc.conn.Room = room
-			stubProgramSetDamage(t, true)
-			if _, err := tc.conn.clientArgv("work", "person", true, true); err == nil || err.Error() != spaceLine {
-				t.Fatalf("damaged replacement = %v\nwant %s", err, spaceLine)
-			}
-			if name == "server's own copy" {
-				return
-			}
-			stubProgramSetDamage(t, false)
-			if _, err := tc.conn.clientArgv("work", "person", true, true); err == nil || !strings.HasPrefix(err.Error(), boxLine) {
-				t.Fatalf("healthy replacement = %v", err)
-			}
-		})
-	}
-	// A server whose launcher works is not asked.
-	calls := stubProgramSetDamage(t, true)
-	chatClientLaunchAvailableFn = func(*container.Details) (bool, error) { return true, nil }
-	conn := managedChatConnection{Room: room}
-	if _, err := conn.clientArgv("work", "person", true, true); err != nil || *calls != 0 {
-		t.Fatalf("working launcher: %v, asked %d times", err, *calls)
 	}
 }
 

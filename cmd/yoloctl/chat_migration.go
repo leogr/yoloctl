@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
@@ -20,9 +21,8 @@ import (
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/openshell"
 	"github.com/leogr/yoloctl/internal/safepath"
-	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/spacelock"
-	"github.com/leogr/yoloctl/internal/vmservice"
+	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
 const chatMigrateMethod = "chat.migrate.upgrade"
@@ -53,183 +53,339 @@ func runControllerChatMigration(ctx context.Context, req controller.Request, out
 	return json.NewEncoder(out).Encode(upgrade)
 }
 
-func migrateChatRoom(ctx context.Context, space string, store managedchat.Store, notice io.Writer) (bool, error) {
+// chatMove reports what the upgrade did to a room's backend.
+type chatMove int
+
+const (
+	chatNotMoved chatMove = iota
+	// chatMovedRoom moved a room that ran; its cold backup was kept.
+	chatMovedRoom
+	// chatMovedReservation converted a room that never ran: no backup.
+	chatMovedReservation
+)
+
+func migrateChatRoom(ctx context.Context, space string, store managedchat.Store, notice io.Writer) (chatMove, error) {
 	room, err := store.ReadManifestSnapshot()
 	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
+		return chatNotMoved, nil
 	}
 	if err != nil {
-		return false, err
+		return chatNotMoved, err
 	}
+	// Read the record before branching on the service marker.
 	record, err := readChatMigration(store, room)
 	if err != nil {
-		return false, err
+		return chatNotMoved, err
+	}
+	if record != nil && record.Restoring {
+		// An earlier build began to put the old server back. Finish only
+		// that file restoration, then move again from the observed source.
+		if err := finishInheritedChatRestore(ctx, space, store, room); err != nil {
+			return chatNotMoved, err
+		}
+		record = nil
 	}
 	if record == nil {
-		if !room.Prepared || !room.RuntimeEnabled {
-			return false, nil
-		}
 		if room.Backend.IsService() {
-			return false, retireCompletedChatBoxData(ctx, space, store, room)
+			return chatNotMoved, retireCompletedChatBoxData(ctx, space, store, room)
+		}
+		if !room.Prepared || !room.RuntimeEnabled {
+			return moveChatReservation(ctx, space, store, room)
 		}
 	}
 	client := container.New(space)
-	// Stage 1 supplies the Lima runtime without activating legacy migration there.
-	if native := spaceenv.Current(); native != nil && native.ServiceManager != "microvm" {
-		if record == nil {
-			return false, nil
-		}
-		return false, vmservice.ErrChatServiceUnsupported
+	portable, err := portableChatSupported(ctx, client)
+	if err != nil {
+		return chatNotMoved, err
 	}
-	if err := chatServiceSupported(ctx, client); err != nil {
-		if record == nil && errors.Is(err, vmservice.ErrChatServiceUnsupported) {
-			return false, nil
+	backend := room.Backend
+	if backend == "" {
+		backend = managedchat.ServerBackendFirecracker
+		if portable {
+			backend = managedchat.ServerBackendVM
 		}
-		return false, err
 	}
 	if !room.Prepared || !room.RuntimeEnabled {
-		return false, errors.New("managed chat is not prepared; inspect chat status before upgrading the room")
+		return chatNotMoved, errors.New("managed chat is not prepared; inspect chat status before upgrading the room")
 	}
 	if err := store.Verify(room); err != nil {
-		return false, err
+		return chatNotMoved, err
 	}
 	unlock, err := agentbox.LockConfig(space, room.Server.Name)
 	if err != nil {
-		return false, err
+		return chatNotMoved, err
 	}
 	defer unlock()
 
+	// Check the selected VM before the first record or stop. A provisional
+	// service the move already published is its own and resumes.
+	if record == nil || !record.ServiceMayRun {
+		if err := checkSelectedChatService(ctx, client, room, backend); err != nil {
+			return chatNotMoved, err
+		}
+	}
 	path, err := layout.BoxPath(space, room.Server.Name)
 	if err != nil {
-		return false, err
+		return chatNotMoved, err
 	}
 	base, _ := layout.ChatRoomRelative(room.ID)
 	withdrawn := filepath.Join(store.Disk, base, chatMigrationBoxFile)
 	old, err := observeMigrationBox(ctx, client, room)
 	if err != nil {
-		return false, err
+		return chatNotMoved, err
 	}
 	if record == nil && old != nil {
 		// Before the pending record, the writer stop and the declaration
 		// withdrawal: a stable refusal to remove the old box leaves the room
-		// and ordinary chat as they are.
+		// as it is.
 		if err := admitChatBoxRemoval(ctx, client, room, old.ID); err != nil {
-			return false, fmt.Errorf("the chat migration was not started: the old chat box %s could not be removed afterwards: %w. Chat is unchanged", room.Server.Name, err)
+			return chatNotMoved, fmt.Errorf("the chat migration was not started: the old chat box %s could not be removed afterwards: %w. Chat is unchanged", room.Server.Name, err)
 		}
 	}
 	if record == nil {
 		if room.Backend != "" {
-			return false, errors.New("managed chat has an unexpected migration backend")
+			return chatNotMoved, errors.New("managed chat has an unexpected migration backend")
 		}
 		original, err := store.VerifiedManifest()
 		if err != nil {
-			return false, err
+			return chatNotMoved, err
 		}
 		record = &chatMigrationRecord{DiskID: room.DiskID, RoomID: room.ID, ServerID: room.Server.ID, Generation: room.Generation, OriginalManifest: original}
 		if old != nil {
 			cfg, err := agentbox.Load(space, room.Server.Name)
 			if err != nil {
-				return false, err
+				return chatNotMoved, err
 			}
-			if err := agentbox.VerifyChatRuntime(cfg, old); err != nil {
-				return false, err
+			if err := verifyRetiringChatServer(cfg, old, room); err != nil {
+				return chatNotMoved, err
 			}
 			record.ContainerID, record.WasRunning = old.ID, old.Running
 		}
 	}
 	if old != nil && (old.ID != record.ContainerID || old.Running && record.ServiceMayRun) {
-		return false, errors.New("managed chat box changed during migration")
+		return chatNotMoved, errors.New("managed chat box changed during migration")
 	}
 	if err := checkMigrationDeclaration(space, store, room, base, record.ServiceMayRun); err != nil {
-		return false, err
+		return chatNotMoved, err
 	}
 	var scope footprint
 	scope.write(chatDomain, boxResource(room.Server.Name))
 	if err := controller.BeginScopedEffects(ctx, scope.intent("")); err != nil {
-		return false, err
+		return chatNotMoved, err
 	}
 	if record.ServiceMayRun {
 		info, err := os.Lstat(filepath.Join(store.Disk, base, chatMigrationBackupFile))
 		if err != nil {
-			return false, err
+			return chatNotMoved, err
 		}
 		if !info.Mode().IsRegular() || info.Mode().Perm() != 0600 || info.Size() == 0 {
-			return false, errors.New("managed chat migration backup is unavailable")
+			return chatNotMoved, errors.New("managed chat migration backup is unavailable")
 		}
 	} else if err := writeChatMigration(store, room, record); err != nil {
-		return false, err
+		return chatNotMoved, err
 	}
-	if record.Restoring {
-		if err := rollbackChatBackupFailure(ctx, client, store, room, record, path, withdrawn); err != nil {
-			return false, err
-		}
-		return false, errors.New("the original chat box was restored; run space upgrade again to migrate the room")
+	pending := func(step string, err error) error {
+		return fmt.Errorf("%s; %w: %w", step, agentbox.ErrMigrationPending, err)
 	}
 	if old != nil && old.Running {
-		if err := stopAgentboxRuntimePartsObserved(ctx, client, space, room.Server.Name, notice, true, false, false); err != nil {
-			return false, err
+		// Stop only the admitted run, through the session-aware teardown.
+		stop := container.WithRequiredStopRun(ctx, room.Server.Name, container.RunOf(old), "the chat move")
+		if err := stopMigratedChatBox(stop, client, space, room.Server.Name, notice, true, false, false); err != nil {
+			return chatNotMoved, pending("stop the old chat server", err)
 		}
-		old, err = migrationBox(ctx, client, room)
-		if err != nil || old != nil && (old.ID != record.ContainerID || old.Running) {
-			return false, errors.Join(err, errors.New("cannot prove the old chat writer stopped"))
+		old, err = observeMigrationBox(ctx, client, room)
+		if err != nil {
+			return chatNotMoved, err
 		}
 	}
+	// The cold backup needs proven absence or native inactivity of that run.
+	if old != nil && (old.ID != record.ContainerID || old.Running || !agentbox.NativeTaskInactive(old)) {
+		return chatNotMoved, errors.New("cannot prove the old chat writer stopped")
+	}
 	if room.Backend == "" {
-		recoverBeforeLaunch := func(cause error) error {
-			current, err := store.ReadManifestSnapshot()
-			if err != nil {
-				return errors.Join(cause, err)
-			}
-			if current.Backend != "" {
-				return errors.Join(cause, agentbox.ErrMigrationPending)
-			}
-			if _, err := readChatMigration(store, current); err != nil {
-				return errors.Join(cause, err)
-			}
-			return errors.Join(cause, rollbackChatBackupFailure(ctx, client, store, current, record, path, withdrawn))
-		}
 		if !record.ServiceMayRun {
 			if err := backupMigrationChat(ctx, store, room); err != nil {
-				return false, recoverBeforeLaunch(fmt.Errorf("back up managed chat: %w", err))
+				return chatNotMoved, pending("back up managed chat", err)
 			}
 			if err := withdrawChatDeclaration(path, withdrawn); err != nil {
-				return false, recoverBeforeLaunch(err)
+				return chatNotMoved, pending("withdraw the old chat server declaration", err)
 			}
 			record.ServiceMayRun = true
 			if err := writeChatMigration(store, room, record); err != nil {
-				return false, recoverBeforeLaunch(err)
+				return chatNotMoved, pending("record the chat move", err)
 			}
 		}
-		promoteMigratedRoom(room)
+		promoteMigratedRoom(room, backend)
 		raw, err := room.Marshal()
 		if err != nil {
-			return false, recoverBeforeLaunch(err)
+			return chatNotMoved, err
 		}
 		// The provisional marker admits the fixed guest unit. It is not a
 		// postimage of a completed controller operation. Recovery follows
 		// the durable migration record and verifies the current writer.
 		if err := writeMigratingChatManifest(store.Disk, layout.ChatManifest, raw, 0600); err != nil {
-			return false, recoverBeforeLaunch(err)
+			return chatNotMoved, pending("publish the chat service marker", err)
 		}
 	}
 	// The exact stopped container, if present, was verified above and has no
 	// active declaration. Ordinary service start still rejects any box row.
 	if err := ensureMigratedChatService(withBackedUpChatAccess(ctx, room), space, store, room, nil); err != nil {
-		return false, fmt.Errorf("verify the new chat service; %w: %w", agentbox.ErrMigrationPending, err)
+		return chatNotMoved, pending("verify the new chat service", err)
+	}
+	// The service may have settled a channel lifecycle carried by the move.
+	room, err = store.Load()
+	if err != nil {
+		return chatNotMoved, err
+	}
+	if _, err := readChatMigration(store, room); err != nil {
+		return chatNotMoved, err
 	}
 	if err := verifyMigratedChatFn(ctx, space, store, room, notice); err != nil {
-		return false, fmt.Errorf("verify authenticated chat readiness; %w: %w", agentbox.ErrMigrationPending, err)
+		return chatNotMoved, pending("verify authenticated chat readiness", err)
 	}
-	if err := removeMigratedChatBox(ctx, client, room, record); err != nil {
-		return false, describeChatBoxRemovalFailure(room.Server.Name, err)
+	if err := removeMigratedChatBoxFn(ctx, client, room, record); err != nil {
+		return chatNotMoved, describeChatBoxRemovalFailure(room.Server.Name, err)
 	}
 	if err := retireMigratedChatBoxData(store, room); err != nil {
-		return false, fmt.Errorf("retire the old server's box data; %w: %w", agentbox.ErrMigrationPending, err)
+		return chatNotMoved, pending("retire the old server's box data", err)
 	}
 	if err := finishChatMigration(store, room); err != nil {
-		return false, err
+		return chatNotMoved, err
 	}
-	return true, nil
+	return chatMovedRoom, nil
+}
+
+// checkSelectedChatService runs the service start's own checks on the
+// selected VM before the old writer is touched: no competing service unit
+// and, for a saved 8 MiB cap, the guest's reader.
+func checkSelectedChatService(ctx context.Context, c *container.Client, room *managedchat.Room, backend managedchat.ServerBackend) error {
+	target := *room
+	target.Backend = backend
+	observed, err := observeEnsureChatService(ctx, c, &target)
+	if err != nil {
+		return err
+	}
+	if observed.State != "inactive" && observed.State != "failed" {
+		return fmt.Errorf("the chat service unit is %s before the room moved; inspect it before running yoloctl space upgrade %s again", observed.State, c.Env())
+	}
+	if room.ArtifactMaxBytes != 0 {
+		return requireMigratedChatReader(ctx, c)
+	}
+	return nil
+}
+
+// moveChatReservation sheds the old backend of a room that never ran: it
+// keeps the room's flags, starts nothing and creates no missing data. An
+// imported room's restored history stays where the import put it.
+func moveChatReservation(ctx context.Context, space string, store managedchat.Store, room *managedchat.Room) (chatMove, error) {
+	unlock, err := agentbox.LockConfig(space, room.Server.Name)
+	if err != nil {
+		return chatNotMoved, err
+	}
+	defer unlock()
+	current, err := store.Load()
+	if err != nil {
+		return chatNotMoved, err
+	}
+	if !reflect.DeepEqual(current, room) {
+		return chatNotMoved, fmt.Errorf("the chat room changed during the upgrade; run yoloctl space upgrade %s again", space)
+	}
+	client := container.New(space)
+	old, err := observeMigrationBox(ctx, client, room)
+	if err != nil {
+		return chatNotMoved, err
+	}
+	if old != nil {
+		return chatNotMoved, fmt.Errorf("chat room %s has a server container although it never started; inspect box %s in space %s before running space upgrade again", room.ID, room.Server.Name, space)
+	}
+	// Select the service before any change: a failed selection, like a
+	// refused admission below, leaves the disk as it was.
+	backend, err := chatServiceSpelling(ctx, client)
+	if err != nil {
+		return chatNotMoved, err
+	}
+	path, err := layout.BoxPath(space, room.Server.Name)
+	if err != nil {
+		return chatNotMoved, err
+	}
+	base, _ := layout.ChatRoomRelative(room.ID)
+	withdrawn := filepath.Join(store.Disk, base, chatMigrationBoxFile)
+	declared := true
+	if cfg, err := agentbox.Load(space, room.Server.Name); err == nil {
+		if err := validateManagedServer(cfg, room); err != nil {
+			return chatNotMoved, err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return chatNotMoved, err
+	} else if _, err := os.Lstat(withdrawn); errors.Is(err, os.ErrNotExist) {
+		declared = false
+	} else if err != nil {
+		return chatNotMoved, err
+	} else if err := checkMigrationDeclaration(space, store, room, base, true); err != nil {
+		return chatNotMoved, err
+	}
+	if err := controller.BeginScopedEffects(ctx, chatIntent("", room.Server.Name)); err != nil {
+		return chatNotMoved, err
+	}
+	if declared {
+		// The room directory holds the withdrawn declaration; a reservation
+		// without one needs no directory.
+		if err := safepath.PrivateDirectory(store.Disk, base, os.Geteuid(), os.Getegid()); err != nil {
+			return chatNotMoved, err
+		}
+		if err := withdrawChatDeclaration(path, withdrawn); err != nil {
+			return chatNotMoved, err
+		}
+		if err := retireMigratedChatBoxData(store, room); err != nil {
+			return chatNotMoved, err
+		}
+	}
+	promoteMigratedRoom(room, backend)
+	raw, err := room.Marshal()
+	if err != nil {
+		return chatNotMoved, err
+	}
+	if err := writeMigratingChatManifest(store.Disk, layout.ChatManifest, raw, 0600); err != nil {
+		return chatNotMoved, err
+	}
+	return chatMovedReservation, nil
+}
+
+// finishInheritedChatRestore completes an earlier build's restoration of the
+// old server declaration, and only that. It starts nothing.
+func finishInheritedChatRestore(ctx context.Context, space string, store managedchat.Store, room *managedchat.Room) error {
+	unlock, err := agentbox.LockConfig(space, room.Server.Name)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	active, err := layout.BoxPath(space, room.Server.Name)
+	if err != nil {
+		return err
+	}
+	base, _ := layout.ChatRoomRelative(room.ID)
+	withdrawn := filepath.Join(store.Disk, base, chatMigrationBoxFile)
+	if err := controller.BeginScopedEffects(ctx, chatIntent("", room.Server.Name)); err != nil {
+		return err
+	}
+	if _, err := os.Lstat(active); errors.Is(err, os.ErrNotExist) {
+		if err := os.Rename(withdrawn, active); err != nil {
+			return err
+		}
+		if err := errors.Join(atomicfile.SyncDir(filepath.Dir(active)), atomicfile.SyncDir(filepath.Dir(withdrawn))); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	cfg, err := agentbox.Load(space, room.Server.Name)
+	if err != nil {
+		return err
+	}
+	if err := validateManagedServer(cfg, room); err != nil {
+		return err
+	}
+	return finishChatMigration(store, room)
 }
 
 // The VM service and container operations are replaceable in migration tests.
@@ -239,6 +395,10 @@ var (
 	prepareChatBoxRemoval     = prepareLiveChatBoxRemoval
 	ensureMigratedChatService = ensureManagedChatService
 	verifyMigratedChatFn      = verifyMigratedChat
+	stopMigratedChatBox       = stopAgentboxRuntimePartsObserved
+	requireMigratedChatReader = requireChatServiceArtifact8
+	verifyRetiringChatServer  = agentbox.VerifyRetiringChatServer
+	removeMigratedChatBoxFn   = removeMigratedChatBox
 )
 
 // chatBoxRemovalCheck is the part of a prepared removal the admission uses.
@@ -357,78 +517,6 @@ func removeMigratedChatBox(ctx context.Context, client *container.Client, room *
 	return remove.Close()
 }
 
-func rollbackChatBackupFailure(ctx context.Context, client *container.Client, store managedchat.Store, room *managedchat.Room, record *chatMigrationRecord, active, withdrawn string) error {
-	if room.Backend != "" {
-		return agentbox.ErrMigrationPending
-	}
-	old, err := migrationBox(ctx, client, room)
-	if err != nil {
-		return err
-	}
-	if old != nil && old.ID != record.ContainerID {
-		return errors.New("old chat writer changed during backup")
-	}
-	if record.WasRunning && old == nil {
-		return errors.New("old chat writer disappeared during backup; inspect it before recovery")
-	}
-	record.ServiceMayRun, record.Restoring = false, true
-	if err := writeChatMigration(store, room, record); err != nil {
-		return err
-	}
-	if _, err := os.Lstat(active); errors.Is(err, os.ErrNotExist) {
-		if err := os.Rename(withdrawn, active); err != nil {
-			return err
-		}
-		if err := errors.Join(atomicfile.SyncDir(filepath.Dir(active)), atomicfile.SyncDir(filepath.Dir(withdrawn))); err != nil {
-			return err
-		}
-	} else if err != nil {
-		return err
-	}
-	cfg, err := agentbox.Load(client.Env(), room.Server.Name)
-	if err != nil {
-		return err
-	}
-	if err := validateManagedServer(cfg, room); err != nil {
-		return err
-	}
-	if record.WasRunning {
-		if err := agentbox.WithChatMigrationRestore(room, func() error {
-			if !old.Running {
-				if err := startExistingAgentboxContainer(ctx, client, cfg); err != nil {
-					return fmt.Errorf("restart the old chat box: %w", err)
-				}
-			}
-			updated := false
-			if _, err := ensureAgentSession(ctx, client, client.Env(), room.Server.Name, io.Discard, true, &updated, sessionStartOptions{}); err != nil {
-				return fmt.Errorf("restore the old chat writer: %w", err)
-			}
-			control, observed, err := managedServerControl(ctx, room, cfg)
-			if err != nil {
-				return err
-			}
-			if observed.ID != record.ContainerID {
-				return errors.New("old chat writer was replaced during recovery")
-			}
-			applied, err := waitManagedServer(ctx, control)
-			if err != nil {
-				return err
-			}
-			expected, err := store.Expected(room)
-			if err != nil {
-				return err
-			}
-			if err := applied.Matches(expected); err != nil {
-				return err
-			}
-			return nil
-		}); err != nil {
-			return err
-		}
-	}
-	return finishChatMigration(store, room)
-}
-
 func verifyMigratedChat(ctx context.Context, space string, store managedchat.Store, room *managedchat.Room, notice io.Writer) error {
 	connection, err := openChatServiceConnection(ctx, space, store, room)
 	if err != nil {
@@ -455,13 +543,10 @@ func verifyChatAuthenticated(ctx context.Context, space string, room *managedcha
 	defer func() { _ = input.Close(); _ = keepInputOpen.Close() }()
 	read, write := io.Pipe()
 	defer func() { _ = read.Close() }()
-	argv, err := connection.clientArgv(space, header.Nick, false, false)
-	if err != nil {
-		return err
-	}
+	stream := vmwire.ChatClientRequest{Operation: vmwire.ChatClientStream, Nick: header.Nick}
 	done := make(chan error, 1)
 	go func() {
-		err := connection.Run(probe, argv, input, write, notice)
+		err := connection.Client(probe, stream, input, write, notice)
 		_ = write.CloseWithError(err)
 		done <- err
 	}()

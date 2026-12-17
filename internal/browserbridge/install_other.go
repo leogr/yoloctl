@@ -17,18 +17,6 @@ func CurrentSetDamage() error { return nil }
 
 func VerifyBound(string) bool { return false }
 
-func HasRelay8(string) (bool, error) {
-	return false, nil
-}
-
-func HasRelay(string) (bool, error) {
-	return false, errors.New("chat relay inspection requires a Linux guest")
-}
-
-func HasChatClientLaunch(string) (bool, error) {
-	return false, errors.New("chat client launcher inspection requires a Linux guest")
-}
-
 func HasCodexResumeListener(string) (bool, error) {
 	return false, errors.New("Codex resume listener inspection requires a Linux guest")
 }

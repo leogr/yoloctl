@@ -174,7 +174,7 @@ reads, retry and both catalog modes for a Firecracker-service declaration.
 5. <a id="source-5"></a> [Panel navigation](../../internal/chatui/panel_focus.go#L1) — `panelItems`, `keepPanelCursor`, `focusPanel`, `panelKey`, `panelFollow`, `openPanelItem`; `channelRail` in roster.go; `TestRestyleCtrlGMovesToThePanel`.
 6. <a id="source-6"></a> [Host channel view](../../cmd/yoloctl/chat_view.go#L348-L1003) — link lifetime, `adoptCatalogFor`, `refreshCatalogRead`, `refreshLoop` and `control`.
 7. <a id="source-7"></a> [Host regressions](../../cmd/yoloctl/chat_view_test.go#L133-L196) — catalog identities/members and channel events.
-8. <a id="source-8"></a> [Topic wire regression](../../cmd/yoloctl/chat_topic_wire_test.go#L26) — `TestChatTopicCommandsReachWireThroughHostAndRelay`.
+8. <a id="source-8"></a> [Topic wire regression](../../cmd/yoloctl/chat_topic_wire_test.go#L27) — `TestChatTopicCommandsReachWireThroughHostAndRelay`.
 9. <a id="source-9"></a> [Driver actions](../../internal/chatstream/channel_events.go#L40) — `action` refuses a topic field outside `topic-set` and encodes `topic-clear` as empty text.
 10. <a id="source-10"></a> [Join regressions](../../internal/chatui/checkpoint_ui_test.go#L330) — `TestJoinWaitsForTheServerAndRecoversFromRefusal`.
 
@@ -195,16 +195,16 @@ reads, retry and both catalog modes for a Firecracker-service declaration.
 
 23. <a id="source-23"></a> [Human selection regressions](../../internal/chatui/channel_select_test.go#L1) — picker keyboard/mouse, rail, Alt navigation, propagated commands, current unjoined view, drafts, duplicate activation, refusal/uncertainty, explicit part and background exclusion. Agent AIRC paths are unchanged; these are fake-callback UI checks, not live server qualification.
 
-24. <a id="source-24"></a> [Inventory production](../../cmd/yoloctl/space_telemetry_chat.go#L229) — `chatPresence.room`.
+24. <a id="source-24"></a> [Inventory production](../../cmd/yoloctl/space_telemetry_chat.go#L208) — `chatPresence.room`.
 25. <a id="source-25"></a> [Model hint](../../internal/chatui/telemetry.go#L74) — `catalogHint`.
 26. <a id="source-26"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L839) — `refreshCatalogRead`.
-27. <a id="source-27"></a> [Missing presence regression](../../cmd/yoloctl/space_telemetry_chat_test.go#L512) — desired generation even when presence is unavailable.
+27. <a id="source-27"></a> [Missing presence regression](../../cmd/yoloctl/space_telemetry_chat_test.go#L442) — `TestInventoryAdvertisesDesiredRoomEvenWhenPresenceIsUnavailable`: desired generation even when presence is unavailable.
 28. <a id="source-28"></a> [Model hint regression](../../internal/chatui/catalog_hint_test.go#L10) — matching room, newer generation and live link.
 29. <a id="source-29"></a> [Admission regression](../../cmd/yoloctl/chat_refresh_order_test.go#L203) — busy read, failure, ordinary recovery and link replacement.
 30. <a id="source-30"></a> [Catalog modes regression](../../cmd/yoloctl/chat_catalog_test.go#L501) — desired and observed refresh for a Firecracker-service room.
 31. <a id="source-31"></a> [Published human config](../../internal/managedchat/render.go#L212-L305) — `HumanStartsEmpty` checks the leaf and `buildRender` writes an empty list for the human. The box launcher `derive` (main.rs L124–L158) and service launcher `privateChatStreamConfig` (chat_client_linux.go L134–L164) preserve the array.
 32. <a id="source-32"></a> [Restore scheduler](../../internal/chatstream/channel_restore.go#L10-L48) — reads one preference, selects the default for first use and launches typed joins. `membershipEvent` (channel_events.go L318–L342) and `finishControlCode` (L22–L38) report outcomes.
-33. <a id="source-33"></a> [Restore fixtures](../../internal/chatstream/airc_views_integration_test.go#L15) — private-channel link, known empty, first use and server refusal with the real launcher; `TestChatRelayRefusesOnlyRevokedJoin` (cmd/yoloctl/chat_stream_test.go L160) covers the controller denial.
+33. <a id="source-33"></a> [Restore fixtures](../../internal/chatstream/airc_views_integration_test.go#L14) — private-channel link, known empty, first use and server refusal with the real launcher; `TestChatRelayRefusesOnlyRevokedJoin` (cmd/yoloctl/chat_stream_test.go L156) covers the controller denial.
 34. <a id="source-34"></a> [Host preference queue](../../cmd/yoloctl/chat_joined.go#L37-L107) — queues confirmed changes, retains failed writes and overlays the remaining edits on reconnect.
 
 35. <a id="source-35"></a> [Restore completion](../../internal/chatstream/channels_client.go#L157-L172) — the channel driver reports completion after the restore queue and pending setup settle. Real AIRC restart in airc_views_integration_test.go.

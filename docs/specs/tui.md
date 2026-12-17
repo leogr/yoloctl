@@ -44,8 +44,9 @@ or be interrupted before switching. [44](#source-44)
 [FACT] The host TUI's idle no-tabs screen shows the first confirmed setup
 step for its selected space or one random tip when setup is complete. A missing
 selected space beside other spaces names the space menu; after following a
-created space, the next visit offers `space use SPACE` once. It
-keeps its generic hint during an outstanding or inconclusive read. Checks run
+created space, the next visit offers `space use SPACE` once. A chat room
+still on its old server box shows the `space upgrade` remedy with
+`space upgrade SPACE` to fill. It keeps its generic hint during an outstanding or inconclusive read. Checks run
 at startup and on returning to the screen without polling or starting VMs.
 On the no-tabs screen, clicking a tip's command fills an empty palette input.
 Dragging over the tip selects text and copies it subject to the host clipboard setting.

@@ -6,14 +6,12 @@ import (
 	"fmt"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
 
 func TestRealAIRCHumanViewRestoresOnlyChosenChannels(t *testing.T) {
-	launcher := clientLauncher(t)
 	for _, selection := range []string{"private-only", "known-empty", "first-use", "server-refusal"} {
 		t.Run(selection, func(t *testing.T) {
 			f := newRealChannelFixture(t)
@@ -35,7 +33,7 @@ func TestRealAIRCHumanViewRestoresOnlyChosenChannels(t *testing.T) {
 				p.send("MODE #build +b *!" + f.humanAccount + "@airc")
 				p.until(t, " MODE #build +b ")
 			}
-			argv := ClientArgv(launcher, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), f.header.Nick, false, false)
+			argv := serviceStream(t, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), f.header.Nick, false, false)
 			var selected bool
 			h := f.streamWithPreference(f.header, exec.Command(argv[0], argv[1:]...), func(verified Header) ([]string, error) {
 				if selected || !verified.NoInitialJoin || verified.SelfAccount != f.humanAccount {
@@ -98,15 +96,11 @@ func TestRealAIRCHumanViewRestoresOnlyChosenChannels(t *testing.T) {
 }
 
 // One human session per saved nickname on the pinned AIRC, through the
-// production launcher. A second view is refused distinctly (NICK_HELD)
+// VM service's launch. A second view is refused distinctly (NICK_HELD)
 // without disturbing the first. An explicit take-over closes the first view
 // loudly and for good, and the new view holds the saved nickname. A different
 // account holding it stays an ordinary 433, even for a take-over.
 func TestRealAIRCHumanViewTakeOver(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("the client launcher's inherited /proc/self/fd descriptor is Linux-only")
-	}
-	launcher := clientLauncher(t)
 	f := newRealChannelFixture(t)
 	p := f.peer("#space")
 	human, err := headerHuman(f.header)
@@ -115,7 +109,7 @@ func TestRealAIRCHumanViewTakeOver(t *testing.T) {
 	}
 	view := func(takeOver bool, stderr *bytes.Buffer) *channelStream {
 		t.Helper()
-		argv := ClientArgv(launcher, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, takeOver, false)
+		argv := serviceStream(t, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, takeOver, false)
 		client := exec.Command(argv[0], argv[1:]...)
 		client.Stderr = stderr
 		return f.stream(f.header, client)

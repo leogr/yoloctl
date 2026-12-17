@@ -136,7 +136,7 @@ governs registry dial, TLS and response reads. [21](#source-21)
 1. <a id="source-1"></a> [internal/agentnpm/agentnpm.go](../../internal/agentnpm/agentnpm.go#L1-L48) — `Prefix`, `User`, `Home`, `Cache`, `PackageJSON`.
 2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L82-L86) — `NPMGlobalPrefix`, the box user's prefix.
 3. <a id="source-3"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L128-L147) — `AgentNpmPackage`.
-4. <a id="source-4"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L31-L62) — `RuntimeFeatures`.
+4. <a id="source-4"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L31-L74) — `RuntimeFeatures`.
 5. <a id="source-5"></a> [internal/features/agentnpm.go](../../internal/features/agentnpm.go#L1-L138) — runtime feature name, `LookupRuntime`, `npmInstaller`, `recipe`, `agentNpmInstallDockerfile`, `agentNpmFinalPath`.
 6. <a id="source-6"></a> [internal/features/features.go](../../internal/features/features.go#L409-L477) — `renderDockerfile`.
 7. <a id="source-7"></a> [Rendering regressions](../../internal/features/agentnpm_test.go#L1-L152) — tool vs agent, first supplier, appended/pinned/duplicate, OpenCode check, names.
@@ -168,4 +168,4 @@ governs registry dial, TLS and response reads. [21](#source-21)
 32. <a id="source-32"></a> [Runtime Codex update](../../cmd/yoloctl/codex_catalog.go#L36-L172) — shared install sequence, invalidation, old-installation comparison and restore.
 33. <a id="source-33"></a> [Confined Codex capture](../../cmd/yoloctl/codex_catalog.go#L205-L269) — run gate, managed executable and catalog decoding.
 34. <a id="source-34"></a> [Installed catalog publication and requirements writer](../../internal/agentbox/codex_projection.go#L617-L757).
-35. <a id="source-35"></a> [Inspect Codex runtime diagnostics](../../cmd/yoloctl/agentbox_inspect.go#L221-L259) — publication verification; `buildInspectReport` (L498–L502) reports it without a declared model request.
+35. <a id="source-35"></a> [Inspect Codex runtime diagnostics](../../cmd/yoloctl/agentbox_inspect.go#L223-L261) — publication verification; `buildInspectReport` (L507–L511) reports it without a declared model request.

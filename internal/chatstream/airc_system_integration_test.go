@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -77,14 +76,10 @@ func systemPublisher(t *testing.T, f *realChannelFixture) *peer {
 }
 
 // With a pair that lists system-messages, a SYSTEM record of a granted
-// account reaches a view that the production launcher opted in, live and on
+// account reaches a view that the VM service's launch opted in, live and on
 // a fresh connection's first history page: a typed record with no sender.
 // This header claims no system_local, so no origin is read and none is local.
 func TestRealAIRCSystemRecordsLiveAndOnAColdPage(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("the client launcher's inherited /proc/self/fd descriptor is Linux-only")
-	}
-	launcher := clientLauncher(t)
 	f := newRealChannelFixture(t)
 	if !pairLists(t, f.bin, SystemFeature) {
 		t.Skip("this AIRC client or server has no " + SystemFeature)
@@ -95,7 +90,7 @@ func TestRealAIRCSystemRecordsLiveAndOnAColdPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := func() *channelStream {
-		argv := ClientArgv(launcher, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, false, true)
+		argv := serviceStream(t, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, false, true)
 		return f.stream(f.header, exec.Command(argv[0], argv[1:]...))
 	}
 	system := func(e Event) bool {
@@ -126,10 +121,6 @@ func TestRealAIRCSystemRecordsLiveAndOnAColdPage(t *testing.T) {
 // of an offline account. The same records reach the live view and cold history.
 // Skipped on a pair without the feature (v0.3.0 and older).
 func TestRealAIRCLocalSystemRecordsCarryTheirOrigin(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("the client launcher's inherited /proc/self/fd descriptor is Linux-only")
-	}
-	launcher := clientLauncher(t)
 	f := newRealChannelFixture(t)
 	if !pairLists(t, f.bin, SystemLocalFeature) {
 		t.Skip("this AIRC client or server has no " + SystemLocalFeature)
@@ -147,7 +138,7 @@ func TestRealAIRCLocalSystemRecordsCarryTheirOrigin(t *testing.T) {
 	}
 	header := f.header
 	header.SystemLocal = true
-	argv := ClientArgv(launcher, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, false, true)
+	argv := serviceStream(t, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, false, true)
 	clientRouted := aircLists(t, filepath.Join(f.bin, "airc"), systemSingleDeliveryFeature)
 	serverRouted := aircLists(t, filepath.Join(f.bin, "aircd"), systemSingleDeliveryFeature)
 	routed := clientRouted && serverRouted
@@ -471,14 +462,13 @@ func TestRealAIRCActivityMentionOnlyInJoinedChannel(t *testing.T) {
 }
 
 func TestRealAIRCRoutedSystemFollowsConfirmedMembership(t *testing.T) {
-	launcher := clientLauncher(t)
 	f := newRealChannelFixture(t)
 	if !pairLists(t, f.bin, systemSingleDeliveryFeature) {
 		t.Skip("this AIRC client or server has no " + systemSingleDeliveryFeature)
 	}
 	header := f.header
 	header.SystemLocal = true
-	argv := ClientArgv(launcher, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), header.Nick, false, true)
+	argv := serviceStream(t, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), header.Nick, false, true)
 	var output bytes.Buffer
 	h := f.streamWithOutput(header, exec.Command(argv[0], argv[1:]...), nil, &output)
 	waitHistory := func(channel string) {
@@ -533,10 +523,6 @@ func TestRealAIRCRoutedSystemFollowsConfirmedMembership(t *testing.T) {
 // server that has none (run with an older aircd beside the client): its
 // ready frame reports system_messages false and nothing else changes.
 func TestRealAIRCOptedInClientKeepsOrdinaryChat(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("the client launcher's inherited /proc/self/fd descriptor is Linux-only")
-	}
-	launcher := clientLauncher(t)
 	f := newRealChannelFixture(t)
 	if probe, err := exec.Command(filepath.Join(f.bin, "airc"), "features").Output(); err != nil || !strings.Contains(string(probe), `"`+SystemFeature+`"`) {
 		t.Skip("this AIRC client has no " + SystemFeature)
@@ -545,7 +531,7 @@ func TestRealAIRCOptedInClientKeepsOrdinaryChat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	argv := ClientArgv(launcher, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, false, true)
+	argv := serviceStream(t, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, false, true)
 	h := f.stream(f.header, exec.Command(argv[0], argv[1:]...))
 	h.next(t, "connection", func(e Event) bool { return e.Kind == "connection" && e.Connected })
 	p := f.peer("#space")
@@ -565,10 +551,6 @@ func TestRealAIRCOptedInClientKeepsOrdinaryChat(t *testing.T) {
 // them reaches the reader, which ends on any SYSTEM frame before an opted-in
 // ready, as an older controller's reader does.
 func TestRealAIRCUnoptedStreamNeverReceivesSystemRecords(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("the client launcher's inherited /proc/self/fd descriptor is Linux-only")
-	}
-	launcher := clientLauncher(t)
 	f := newRealChannelFixture(t)
 	if !pairLists(t, f.bin, SystemFeature) {
 		t.Skip("this AIRC client or server has no " + SystemFeature)
@@ -581,7 +563,7 @@ func TestRealAIRCUnoptedStreamNeverReceivesSystemRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	argv := ClientArgv(launcher, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, false, false)
+	argv := serviceStream(t, filepath.Join(f.bin, "airc"), filepath.Join(f.dir, "human.toml"), human.Nick, false, false)
 	h := f.stream(f.header, exec.Command(argv[0], argv[1:]...))
 	until := func(what string, match func(Event) bool) Event {
 		return h.next(t, what, func(e Event) bool {

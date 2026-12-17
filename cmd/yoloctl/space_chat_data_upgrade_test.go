@@ -306,7 +306,9 @@ func TestSpaceUpgradeChatDataRetrySkipsCompletedStoppedMember(t *testing.T) {
 	}
 }
 
-func TestSpaceUpgradeRestoresLimaRoomBeforeMigratingRunningParticipant(t *testing.T) {
+// Both adapters start the chat service before a participant approved to
+// run is replaced; a stopped participant stays stopped.
+func TestSpaceUpgradeStartsTheChatServiceBeforeMigratingRunningParticipant(t *testing.T) {
 	for _, tc := range []struct {
 		name, backend string
 		running       bool
@@ -316,13 +318,14 @@ func TestSpaceUpgradeRestoresLimaRoomBeforeMigratingRunningParticipant(t *testin
 		{name: "Lima resumes running participant", backend: "lima", running: true, want: []string{"ensure", "migrate"}},
 		{name: "unready Lima room preserves approval", backend: "lima", running: true, ensureError: true, want: []string{"ensure"}},
 		{name: "Lima leaves stopped participant stopped", backend: "lima", want: []string{"migrate"}},
-		{name: "Firecracker room handled by service migration", backend: "firecracker", running: true, want: []string{"migrate"}},
+		{name: "Firecracker resumes running participant", backend: "firecracker", running: true, want: []string{"ensure", "migrate"}},
+		{name: "Firecracker leaves stopped participant stopped", backend: "firecracker", want: []string{"migrate"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			boot := &spaceconfig.Bootstrap{Name: "work", DiskID: managedchat.NewID(), VM: spaceconfig.VMSettings{Backend: tc.backend}}
 			member := managedchat.Member{ID: managedchat.NewID(), Name: "worker", BoxID: managedchat.NewID()}
-			room := &managedchat.Room{ID: managedchat.NewID(), DiskID: boot.DiskID, Generation: 7, Prepared: true, RuntimeEnabled: true, Members: []managedchat.Member{member}}
+			room := &managedchat.Room{ID: managedchat.NewID(), DiskID: boot.DiskID, Generation: 7, Prepared: true, RuntimeEnabled: true, Members: []managedchat.Member{member}, Backend: managedchat.ServerBackendVM}
 			approved := chatDataUpgradePlan{Room: room.ID, Disk: room.DiskID, RoomGeneration: room.Generation, Targets: []chatDataUpgradeTarget{{
 				Box: member.Name, BoxID: member.BoxID, Member: member.ID, Running: tc.running,
 				Run: container.Run{ID: strings.Repeat("a", 64)},

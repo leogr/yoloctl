@@ -11,11 +11,10 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/leogr/yoloctl/internal/agentbox"
-	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/vmwire"
 	"golang.org/x/sys/unix"
 )
 
@@ -38,7 +37,7 @@ func runControllerChatStream(ctx context.Context, req controller.Request, in *os
 	defer func() { _ = connection.Close() }()
 	r := connection.Room
 	var probe bytes.Buffer
-	if err := connection.Run(ctx, []string{"/usr/local/bin/airc", "features"}, nil, &boundedChatWriter{Out: &probe, Remaining: managedchat.ControlLimit}, notice); err != nil {
+	if err := connection.Client(ctx, vmwire.ChatClientRequest{Operation: vmwire.ChatClientFeatures}, nil, &boundedChatWriter{Out: &probe, Remaining: managedchat.ControlLimit}, notice); err != nil {
 		return err
 	}
 	if err := validateManagedChatClientFeatures(probe.Bytes()); err != nil {
@@ -57,13 +56,9 @@ func runControllerChatStream(ctx context.Context, req controller.Request, in *os
 	}
 	header.NoInitialJoin = true
 	// system opts the client in to typed SYSTEM records, only when its probe
-	// lists the feature: an older client refuses the flag. A chat server that
-	// cannot run the launcher is refused here, before any effect.
+	// lists the feature: an older client refuses the flag.
 	system := managedChatFeature(probe.Bytes(), chatstream.SystemFeature)
-	argv, err := connection.clientArgv(req.Space, header.Nick, takeOver, system)
-	if err != nil {
-		return err
-	}
+	stream := vmwire.ChatClientRequest{Operation: vmwire.ChatClientStream, Nick: header.Nick, TakeOver: takeOver, SystemMessages: system}
 	// One human session holds the saved nickname. While another session of
 	// this account is connected, refuse before any effect: replacing it is the
 	// user's explicit choice, never this stream's. A different account holding
@@ -89,9 +84,9 @@ func runControllerChatStream(ctx context.Context, req controller.Request, in *os
 	if err := releaseSpaceOperation(ctx); err != nil {
 		return err
 	}
-	return relayManagedChatWithExec(ctx, connection.Config, in, out, notice, store, r, argv, header.Attachments,
-		func(ctx context.Context, _ *agentbox.Config, argv []string, input *os.File, output, errors io.Writer) error {
-			return connection.Run(ctx, argv, input, output, errors)
+	return relayManagedChat(ctx, in, out, notice, store, r, header.Attachments,
+		func(ctx context.Context, input *os.File, output, errors io.Writer) error {
+			return connection.Client(ctx, stream, input, output, errors)
 		})
 }
 
@@ -126,58 +121,10 @@ func managedChatFeature(probe []byte, name string) bool {
 	return json.Unmarshal(probe, &features) == nil && features.Has(name)
 }
 
-const managedChatClient = "/usr/local/bin/airc"
-const managedChatClientConfig = managedchat.HumanMount + "/client.toml"
+// chatStreamClient runs the human stream's client with the filtered input.
+type chatStreamClient func(ctx context.Context, input *os.File, output, errors io.Writer) error
 
-// chatClientLaunchAvailableFn verifies the inspected chat server's bound set,
-// which only the native root controller can read. Tests replace it.
-var chatClientLaunchAvailableFn = agentbox.ChatClientLaunchAvailable
-
-// clientArgv is the one launch of a human stream's AIRC client, for the stream
-// and the migration probe alike. A service room's arguments are only
-// translated (chatServiceClientOperation). A box room runs chat-client-launch
-// only when its checked bound set lists it; every other chat server is
-// refused with the recreation that binds the current set, or, when the current
-// set itself fails its check, with the space recreation that installs it anew.
-func (c *managedChatConnection) clientArgv(space, nick string, takeOver, system bool) ([]string, error) {
-	if c.service == nil {
-		if available, err := chatClientLaunchAvailableFn(c.details); err != nil || !available {
-			if !errors.As(err, new(browserbridge.DamagedCurrentSet)) {
-				// The recreate that binds the current set cannot work on a
-				// damaged copy: name the space recreation.
-				if damage := programSetDamageCause(space); damage != nil {
-					err = damage
-				}
-			}
-			return nil, missingChatClientLaunch{box: c.Room.Server.Name, space: space, cause: err}
-		}
-	}
-	return chatstream.ClientArgv(browserbridge.ChatClientLaunchCommand, managedChatClient, managedChatClientConfig, nick, takeOver, system), nil
-}
-
-// missingChatClientLaunch refuses a chat server box created before
-// chat-client-launch: its program set predates the program, it has none, or
-// its set cannot be used (cause). A box recreate binds the current set again,
-// so a damaged current set names the space recreation instead.
-type missingChatClientLaunch struct {
-	box, space string
-	cause      error
-}
-
-func (e missingChatClientLaunch) Error() string {
-	if errors.As(e.cause, new(browserbridge.DamagedCurrentSet)) {
-		return agentbox.ProgramSetDamage{Space: e.space, Action: "open chat", Cause: e.cause}.Error()
-	}
-	text := fmt.Sprintf("To open chat, run yoloctl box recreate %s --space %s. Recreation removes files stored only in that container.", e.box, e.space)
-	if e.cause != nil {
-		text += " Cause: " + e.cause.Error()
-	}
-	return text
-}
-
-func (e missingChatClientLaunch) Unwrap() error { return e.cause }
-
-func relayManagedChatWithExec(ctx context.Context, cfg *agentbox.Config, in *os.File, out, notice io.Writer, store managedchat.Store, room *managedchat.Room, argv []string, attachments bool, exec chatParticipantExec) error {
+func relayManagedChat(ctx context.Context, in *os.File, out, notice io.Writer, store managedchat.Store, room *managedchat.Room, attachments bool, client chatStreamClient) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	input, err := chatFilterInput(in)
@@ -205,12 +152,11 @@ func relayManagedChatWithExec(ctx context.Context, cfg *agentbox.Config, in *os.
 			cancel()
 		}
 	}()
-	// Fixed argv (clientArgv) and private config only: no host tokens, process
-	// argv secrets, outer-container exec, shell-side file operations or TCP
-	// fallback. The launcher reads the published config in the confined box
-	// and passes AIRC an anonymous copy that differs only in this connection's
-	// nickname.
-	err = exec(ctx, cfg, argv, filtered, output, notice)
+	// A typed request and the guest's private config only: no host tokens,
+	// argv secrets, shell-side file operations or TCP fallback. The guest
+	// passes AIRC a copy of the config that differs only in this
+	// connection's nickname.
+	err = client(ctx, filtered, output, notice)
 	// Preserve a filter failure that already ended the client. Once the client
 	// has exited, closing its still-open input is cleanup; the resulting read
 	// error must not turn a successful client exit into a protocol failure.

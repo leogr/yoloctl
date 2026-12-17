@@ -503,7 +503,7 @@ func TestChatParticipantReopensMountedAIRCFollowedChannels(t *testing.T) {
 	if store.GID == 0 {
 		store.GID = 1000
 	}
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "person"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, Human: "person"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}

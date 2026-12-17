@@ -57,7 +57,7 @@ func TestChatChannelTypedRequestsAreStrict(t *testing.T) {
 func TestChatChannelRelayReloadsNativeCatalogWithoutLockWait(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	store, inventory := roomRuntimeFixture(t)
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, DefaultHuman: "person"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestChatChannelRelayReloadsNativeCatalogWithoutLockWait(t *testing.T) {
 func TestChatChannelRelaySendSurvivesExclusiveSpaceLock(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	store, inventory := roomRuntimeFixture(t)
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, DefaultHuman: "person"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}

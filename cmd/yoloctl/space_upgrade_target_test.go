@@ -32,11 +32,7 @@ func TestSpaceUpgradeWorkerRecreateConsent(t *testing.T) {
 		}
 		return
 	}
-	store, inventory := roomRuntimeFixture(t)
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "person"}, inventory)
-	if err != nil {
-		t.Fatal(err)
-	}
+	store, _ := roomRuntimeFixture(t)
 	config := filepath.Join(store.Disk, "config")
 	workdir := t.TempDir()
 	if err := spaceenv.Configure(spaceenv.Context{
@@ -50,10 +46,9 @@ func TestSpaceUpgradeWorkerRecreateConsent(t *testing.T) {
 	nativeChatStoreFn = func() (managedchat.Store, error) { return store, nil }
 
 	base := agentbox.Config{
-		SchemaVersion: agentbox.SchemaVersion, Space: "work", Name: room.Server.Name, ID: room.Server.ID,
+		SchemaVersion: agentbox.SchemaVersion, Space: "work", Name: "worker", ID: agentbox.NewIdentity(),
 		Agent: "none", Account: "none", Image: defaultAgentboxImage,
-		Workdir: agentbox.NewEphemeralWorkdir(room.Server.Name), Features: []string{"yolo.chat.skill"},
-		SessionCommand: agentbox.ChatServerCommand(),
+		Workdir: agentbox.NewEphemeralWorkdir("worker"), SessionCommand: []string{"true"},
 	}
 	if err := base.Save(); err != nil {
 		t.Fatal(err)
@@ -69,13 +64,11 @@ func TestSpaceUpgradeWorkerRecreateConsent(t *testing.T) {
 	}
 	good := upgradeRecreateBinding{
 		Target: upgradeTarget{ManifestHash: hash, Run: container.Run{ID: strings.Repeat("a", 64)}},
-		Room:   room.ID,
 	}
 	for _, tc := range []struct {
-		name, want                  string
-		operator, noForce, attach   bool
-		malformed, changed, nonRoom bool
-		roomID                      *string
+		name, want                string
+		operator, noForce, attach bool
+		malformed, changed        bool
 	}{
 		{name: "approved"},
 		{name: "operator", want: "invalid host upgrade replacement binding", operator: true},
@@ -83,25 +76,11 @@ func TestSpaceUpgradeWorkerRecreateConsent(t *testing.T) {
 		{name: "missing-no-attach", want: "invalid host upgrade replacement binding", attach: true},
 		{name: "malformed", want: "invalid host upgrade replacement binding", malformed: true},
 		{name: "edited", want: "box declaration changed", changed: true},
-		{name: "room-changed", want: "managed chat server changed", roomID: new(managedchat.NewID())},
-		{name: "server-no-longer-selected", want: "managed chat server changed", nonRoom: true},
-		{name: "became-server", want: "managed chat server changed", roomID: new("")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			binding, cfg := good, base
 			if tc.changed {
 				cfg.Image = "other:1"
-			}
-			if tc.nonRoom {
-				cfg.Name = "workload"
-				cfg.SessionCommand = []string{"true"}
-				binding.Target.ManifestHash, err = upgradeManifestHash(&cfg)
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
-			if tc.roomID != nil {
-				binding.Room = *tc.roomID
 			}
 			raw, err := json.Marshal(binding)
 			if err != nil {
@@ -280,7 +259,7 @@ func TestSpaceUpgradeWorkerRecreateConsent(t *testing.T) {
 func TestSpaceUpgradeChatEnsureRoomBinding(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	store, inventory := roomRuntimeFixture(t)
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "person"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, Human: "person"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}

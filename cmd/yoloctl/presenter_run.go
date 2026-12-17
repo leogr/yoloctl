@@ -20,6 +20,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
@@ -272,8 +273,8 @@ const (
 	// start, restart: a stopped privileged box is launched, which only the
 	// host does (AGENTS.md); a running one is restarted as an operator may.
 	warnPrivilegedStart = "privileged-start"
-	// start, restart: the space's chat server box, which the tab may then
-	// attach to.
+	// start, restart: the box at the chat room's reserved server name, which
+	// the tab may then attach to.
 	warnServerLifecycle = "chat-server-lifecycle"
 	// space list, box list --all-spaces: every space on the host.
 	warnHostWideRead = "host-wide-read"
@@ -755,6 +756,9 @@ type runTarget struct {
 	ChatDeclared    *bool  `json:"chat_declared,omitempty"`
 	ChatEnrollReady bool   `json:"chat_enroll_ready,omitempty"`
 	ChatEnrollCause string `json:"chat_enroll_cause,omitempty"`
+	// ChatMove is the one remedy when this declaration is the old server box
+	// of a room that still has to move: only its stop and named reads stay.
+	ChatMove string `json:"chat_move,omitempty"`
 	// container is the inspected container's ID ("" when there is none),
 	// for the worker's own checks; never sent to a view.
 	container string
@@ -816,6 +820,19 @@ func verdictRunTarget(box boxstate.Box, room *managedchat.Room, details *contain
 // classifyRuntimeFn is agentbox.ClassifyRuntime; tests replace it.
 var classifyRuntimeFn = agentbox.ClassifyRuntime
 
+// oldChatServerRemedy is the one remedy for the exact declaration a room
+// reserves as its server while that room still has to move, or "" for any
+// other box, including one with the same argv.
+func oldChatServerRemedy(space string, store managedchat.Store, room *managedchat.Room, cfg *agentbox.Config) string {
+	if room == nil || cfg == nil || cfg.Name != room.Server.Name || cfg.ID != room.Server.ID {
+		return ""
+	}
+	if err := requireServiceChatRoom(space, store, room); errors.Is(err, legacychat.ErrRoom) {
+		return err.Error()
+	}
+	return ""
+}
+
 // observeRunTargetsFn reads the verdicts of names in space, in order; tests
 // replace it.
 var observeRunTargetsFn = observeRunTargets
@@ -845,6 +862,7 @@ func observeRunTargets(ctx context.Context, space string, names []string) ([]run
 			}
 		}
 		target := verdictRunTarget(box, room, details)
+		target.ChatMove = oldChatServerRemedy(space, store, room, box.Config)
 		if room != nil && room.Schema == managedchat.LiveAccessRoomSchema && box.Config != nil && !target.Server {
 			if declared, err := agentbox.DeclaresChat(box.Config); err == nil {
 				target.ChatDeclared = &declared

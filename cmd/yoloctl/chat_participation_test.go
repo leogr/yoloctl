@@ -277,18 +277,3 @@ func TestManagedReconcileConnectsOnlyAnActualCreation(t *testing.T) {
 		}
 	}
 }
-
-// P1: a stopped box-backed server's own reason reaches the start warning
-// with chat ensure; other server errors keep their text.
-func TestChatStartStoppedServerGetsChatEnsure(t *testing.T) {
-	cfg := &agentbox.Config{Name: "peer", Space: "work"}
-	stopped := serverControlRemedy("work", &container.Details{Running: false}, errors.New("managed server container is stopped"))
-	warning := startChatConnectWarning(cfg, stopped)
-	if !strings.HasSuffix(warning, "is not connected: managed server container is stopped; run yoloctl chat ensure --space work") {
-		t.Fatalf("stopped server warning = %q", warning)
-	}
-	other := errors.New("participant binds differ")
-	if got := serverControlRemedy("work", &container.Details{Running: true}, other); got != other {
-		t.Fatalf("a running server's error changed: %v", got)
-	}
-}

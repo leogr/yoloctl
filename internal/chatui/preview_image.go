@@ -49,10 +49,9 @@ type PreviewReadyMsg struct {
 
 // PreviewErrorMsg says the host could not show the requested image.
 type PreviewErrorMsg struct {
-	Request  uint64
-	Code     string
-	Recreate chatimage.RecreateNotice // standalone host result only
-	Token    string                   // an evicted placement's token
+	Request uint64
+	Code    string
+	Token   string // an evicted placement's token
 }
 
 // PreviewShownMsg is the host telling a pane it answered hidden that it is
@@ -705,12 +704,6 @@ func (m *Model) previewUpdate(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if p.token != "" {
-			return nil, true
-		}
-		if msg.Recreate != "" && !p.auto {
-			m.forgetPreview(p)
-			delete(m.autoFailed, p.file)
-			m.say(levelWarn, string(msg.Recreate))
 			return nil, true
 		}
 		if p.posted != nil {

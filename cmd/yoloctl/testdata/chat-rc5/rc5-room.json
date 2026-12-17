@@ -1,0 +1,24 @@
+{
+  "Room": {
+    "schema": 1,
+    "id": "ca32eee0392e3840744e2384035da2c5",
+    "disk_id": "591f4df071e4acad1624aba83c3214f4",
+    "server": {
+      "name": "chat",
+      "id": "da5afd3310ae071b2965ada563321697"
+    },
+    "channel": "#space",
+    "generation": 2,
+    "prepared": true,
+    "runtime_enabled": true,
+    "human": {
+      "id": "4135103911a68ce34ca7c8d0a96cc541",
+      "name": "fixture-person"
+    }
+  },
+  "ServerManifest": "schema_version: 1\nname: chat\nspace: legacy-fixture\nid: da5afd3310ae071b2965ada563321697\nagent: none\naccount: none\nimage: yoloctl/agentbox:ubuntu-24.04\nsession_command:\n    - /bin/sh\n    - -c\n    - umask 077; exec /usr/local/bin/aircd serve --config /run/yoloctl/chat-server/config/server.toml\nworkdir:\n    mode: ephemeral\n    source: /var/lib/yoloctl/agentboxes/chat\nfeatures:\n    - yolo.chat.skill\n",
+  "ServerFolders": [
+    "airc",
+    "chat-member"
+  ]
+}

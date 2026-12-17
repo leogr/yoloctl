@@ -159,7 +159,7 @@ func TestAstra2ManageStoreAndReread(t *testing.T) {
 		}
 		return room
 	}
-	room := must(store.Ensure("", "person", inventory))
+	room := must(store.EnsureBackend("", "person", inventory, managedchat.ServerBackendVM))
 	room = must(store.CreateChannel(room.ID, "#research", room.Generation, inventory))
 	room = must(store.Enroll(managedchat.Box{Name: "pip", ID: bid}, room.Generation, inventory))
 	member := room.Members[0]

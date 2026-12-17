@@ -1,6 +1,6 @@
 # Welcome tips
 
-Verification: `dfd9bbff5905889ba48bdfbe17b78ee31a844b15` and the accompanying welcome interaction change; the missing-space and save-default tips on `b44aebcad9b93b2efaee1db48e34cb2f5982d4df` and their accompanying change.
+Verification: `dfd9bbff5905889ba48bdfbe17b78ee31a844b15` and the accompanying welcome interaction change; the chat move step on `017926b0a` and accompanying changes; the missing-space and save-default tips on `b44aebcad9b93b2efaee1db48e34cb2f5982d4df` and their accompanying change.
 
 [FACT] The bare host TUI runs a background observation for its pinned space
 when it first shows the idle no-tabs screen, returns to it after tabs or a
@@ -12,8 +12,11 @@ Bound native/operator clients keep that hint. [1](#source-1) [2](#source-2) [3](
 
 [FACT] The first confirmed missing step wins in this order. No spaces in
 the host inventory, selected space stopped, older running release, no
-operator declaration, managed chat setup required, operator unenrolled,
-operator the only box besides the chat server. A selected space missing from
+operator declaration, managed chat setup required, a chat room that still
+has to move to the VM service, operator unenrolled, operator the only
+declared box. The move step shows "Run yoloctl space upgrade SPACE on the
+host to move this chat room to the VM service." with `space upgrade SPACE`
+to fill. A selected space missing from
 a nonempty inventory gets a tip that names the space chip and the pane prefix
 then `s`; the selection stays pinned until the user switches. An error
 checking a candidate bundle leaves the inventory unknown and keeps the generic
@@ -30,9 +33,8 @@ type:" with `space use SPACE` to fill. The following visit reads again.
 [2](#source-2) [11](#source-11)
 
 [FACT] Operator eligibility uses the effective policy grant. Active enrollment
-matches the operator's declaration identity. The chat server is counted
-separately using its name and declaration identity. An incomplete observation
-or a change in that identity between reads keeps the generic hint. When all
+matches the operator's declaration identity. A room that is not a ready VM
+service, or an incomplete observation, keeps the generic hint. When all
 steps are complete the view picks one random tip for the visit.
 [2](#source-2) [6](#source-6)
 
@@ -51,11 +53,11 @@ token, the filled command uses `.` in the same directory. [2](#source-2)
 ## Sources
 
 1. <a id="source-1"></a> [TUI lifecycle](../../internal/tui/tui.go#L256-L309) — `Run`.
-2. <a id="source-2"></a> [Welcome model](../../internal/tui/welcome.go#L63) — `syncWelcome`, `makeWelcomeTip`, `welcomeRows`.
+2. <a id="source-2"></a> [Welcome model](../../internal/tui/welcome.go#L66) — `syncWelcome`, `makeWelcomeTip`, `welcomeRows`.
 3. <a id="source-3"></a> [TUI update](../../internal/tui/tui.go#L1037-L1114) — scheduling and reply handling.
-4. <a id="source-4"></a> [Welcome observation](../../cmd/yoloctl/tui_welcome.go#L24-L66) — host bootstrap and read paths.
-5. <a id="source-5"></a> [Version ordering](../../cmd/yoloctl/tui_welcome.go#L102-L117) — `olderWelcomeRelease`.
-6. <a id="source-6"></a> [Box and chat observation](../../cmd/yoloctl/tui_welcome.go#L119) — `welcomeBoxStatus`.
+4. <a id="source-4"></a> [Welcome observation](../../cmd/yoloctl/tui_welcome.go#L25-L67) — host bootstrap and read paths.
+5. <a id="source-5"></a> [Version ordering](../../cmd/yoloctl/tui_welcome.go#L103-L118) — `olderWelcomeRelease`.
+6. <a id="source-6"></a> [Box and chat observation](../../cmd/yoloctl/tui_welcome.go#L120) — `welcomeBoxStatus`; the `WelcomeChatMove` tip in `makeWelcomeTip` (internal/tui/welcome.go L162-L163).
 7. <a id="source-7"></a> [Welcome mouse interaction](../../internal/tui/welcome_mouse.go#L24-L116) — hit testing, click to fill and drag to copy.
 8. <a id="source-8"></a> [Palette editor](../../internal/tui/palette/palette.go#L122-L135) — `Submit` and whitespace tokenization.
 9. <a id="source-9"></a> [Complete space listing](../../internal/spaceconfig/spaceconfig.go#L181) — `ListStrict`.

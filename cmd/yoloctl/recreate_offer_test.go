@@ -169,6 +169,8 @@ func TestRecreateOfferAsksOnceAndRecreatesOnlyOnYes(t *testing.T) {
 	stopped := `{"identity":{"runtime":"stopped"},"drift":{"strategy":"recreate","reason":"image: a -> b"}}`
 	running := `{"identity":{"runtime":"running"},"drift":{"strategy":"recreate","reason":"image: a -> b"}}`
 	restart := `{"identity":{"runtime":"running"},"drift":{"strategy":"restart","reason":"tmpdir"}}`
+	// The old server box of a room that still has to move: never offered.
+	oldServer := `{"identity":{"runtime":"stopped","chat_move":"Run yoloctl space upgrade work on the host to move this chat room to the VM service."},"drift":{"strategy":"recreate","reason":"image: a -> b"}}`
 	for _, tc := range []struct {
 		name, report, answer string
 		kind                 recreateOfferKind
@@ -181,9 +183,10 @@ func TestRecreateOfferAsksOnceAndRecreatesOnlyOnYes(t *testing.T) {
 		{"running restart yes", running, "y\n", offerRestart, false, "its running session ends", true},
 		{"running start", running, "y\n", offerStart, false, "", false},
 		{"running attach", running, "y\n", offerAttach, false, "", false},
-		{"chat server restart drift", restart, "y\n", offerChatServer, false, "restarts the room for every connected chat client", true},
 		{"restart drift on a box", restart, "y\n", offerRestart, false, "", false},
 		{"unreadable inspect", "not json", "y\n", offerAttach, false, "", false},
+		{"old chat server attach", oldServer, "y\n", offerAttach, false, "", false},
+		{"old chat server restart", oldServer, "y\n", offerRestart, false, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls []offerCall
@@ -246,67 +249,6 @@ func TestRunningWithoutHolderRefusesImageDriftBeforeEffects(t *testing.T) {
 	_, err := ensureAgentSession(ctx, container.New(cfg.Space), cfg.Space, cfg.Name, io.Discard, true, nil, sessionStartOptions{})
 	if err == nil || !strings.Contains(err.Error(), "needs recreation before a new agent session") || gates != 0 {
 		t.Fatalf("err %v, effect gate opened %d times", err, gates)
-	}
-}
-
-// The chat server's own rule (restart or recreate drift) refuses before its
-// image warm, with the existing server text.
-func TestChatServerDriftRefusedBeforeWarm(t *testing.T) {
-	s, i := roomRuntimeFixture(t)
-	r, err := s.Ensure("", "person", i)
-	if err != nil {
-		t.Fatal(err)
-	}
-	i.Declarations[r.Server.Name] = r.Server.ID
-	cfg := &agentbox.Config{Name: r.Server.Name, ID: r.Server.ID, Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage,
-		Workdir: agentbox.NewEphemeralWorkdir(r.Server.Name), Features: []string{"yolo.chat.skill"}, SessionCommand: managedServerArgv()}
-	previous := managedServerPlanFn
-	t.Cleanup(func() { managedServerPlanFn = previous })
-	managedServerPlanFn = func(context.Context, *container.Client, *agentbox.Config) (agentbox.DiffPlan, []byte, error) {
-		return agentbox.DiffPlan{NeedsRestart: true, RestartReason: "lacks its temporary directory"}, nil, nil
-	}
-	var imageCalls []string
-	state := &imageWarmState{enabled: true, entries: map[string]warmImage{}, call: func(_ context.Context, req controller.ImageRequest) (controller.ImageReply, error) {
-		imageCalls = append(imageCalls, req.Action)
-		return controller.ImageReply{}, errors.New("image work must not start")
-	}}
-	ctx := context.WithValue(t.Context(), warmKey{}, state)
-	err = warmChatServer(ctx, "work", s, chatRuntimeRequest{}, []boxstate.Box{{Name: cfg.Name, Config: cfg}}, i)
-	want := managedServerPlanError(agentbox.DiffPlan{NeedsRestart: true, RestartReason: "lacks its temporary directory"}, cfg.Name, "work").Error()
-	if err == nil || err.Error() != want || len(imageCalls) != 0 {
-		t.Fatalf("got %v (image calls %v), want %q", err, imageCalls, want)
-	}
-}
-
-// A chat ensure naming another server or human never offers (ensure refuses
-// that owner conflict before any effect); the room's own owner does.
-func TestChatServerOfferRespectsTheRequestedOwner(t *testing.T) {
-	previousInteractive, previousTarget := recreateOfferInteractive, chatOfferTargetFn
-	t.Cleanup(func() { recreateOfferInteractive, chatOfferTargetFn = previousInteractive, previousTarget })
-	recreateOfferInteractive = func(*cobra.Command) bool { return true }
-	report := `{"identity":{"runtime":"running"},"drift":{"strategy":"recreate","reason":"image: a -> b"}}`
-	status := managedchat.Status{Room: &managedchat.Room{Server: managedchat.Box{Name: "chat-server"}, Human: managedchat.Member{Name: "alice"}}}
-	for _, tc := range []struct {
-		input    chatRuntimeRequest
-		recreate bool
-	}{
-		{chatRuntimeRequest{Human: "bob"}, false},
-		{chatRuntimeRequest{ServerBox: "other"}, false},
-		{chatRuntimeRequest{ServerBox: "chat-server", Human: "alice", DefaultHuman: "someone"}, true},
-		{chatRuntimeRequest{DefaultHuman: "someone"}, true},
-	} {
-		var calls []offerCall
-		chatOfferTargetFn = func(context.Context, *cobra.Command) (controllerTarget, error) {
-			return offerTarget(report, &calls), nil
-		}
-		cmd, _ := offerCmd("y\n")
-		if err := offerChatServerRecreate(cmd, status, tc.input); err != nil {
-			t.Fatal(err)
-		}
-		recreated := len(calls) == 2 && calls[1].method == "box.recreate"
-		if recreated != tc.recreate || (!tc.recreate && len(calls) != 0) {
-			t.Errorf("%+v: calls %+v", tc.input, calls)
-		}
 	}
 }
 
@@ -495,7 +437,6 @@ func TestLauncherRecreateOfferForANewManagedSession(t *testing.T) {
 		{"joining a running session", report("running", "running", "claude", ""), "y\n", offerAttach, false, false},
 		{"restart ends the session", report("running", "running", "claude", ""), "y\n", offerRestart, true, true},
 		{"plain shell", report("stopped", "none", "none", ""), "y\n", offerAttach, false, false},
-		{"chat server", report("stopped", "none", "none", "aircd"), "y\n", offerChatServer, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls []offerCall
@@ -627,13 +568,12 @@ func TestDefaultHelperMigrationReview(t *testing.T) {
 		{"lost holder on stopped box", "stopped", "lost", "codex", nil, offerAttach, "n\n", true, false},
 		{"unknown session", "running", "unknown", "codex", nil, offerAttach, "y\n", false, false},
 		{"plain shell", "stopped", "none", "none", nil, offerAttach, "y\n", false, false},
-		{"room ensure", "running", "running", "none", agentbox.ChatServerCommand(), offerChatServer, "n\n", true, false},
 		{"room lifecycle", "stopped", "none", "none", agentbox.ChatServerCommand(), offerStart, "y\n", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			report := inspectReport{Identity: inspectIdentity{RuntimeState: tc.runtime, SessionState: tc.session, Agent: tc.agent},
 				Manifest: &inspectManifest{SessionCommand: tc.workload}, Drift: inspectDrift{DefaultHelperChange: true, Strategy: "explicit recreate for helper"}}
-			if tc.name == "room lifecycle" || tc.kind == offerChatServer {
+			if tc.name == "room lifecycle" {
 				report.Runtime = &inspectRuntime{Labels: map[string]string{managedchat.RoleLabel: "server"}}
 			}
 			raw, err := json.Marshal(report)
@@ -647,7 +587,7 @@ func TestDefaultHelperMigrationReview(t *testing.T) {
 			}
 			text := out.String()
 			if (text != "") != tc.ask || tc.ask && (!strings.Contains(text, prompt) || !strings.HasSuffix(text, "Recreate box coder now using its saved declaration? [y/N]: ")) ||
-				strings.Contains(text, "reconnect and re-arm") != (tc.kind == offerChatServer) {
+				strings.Contains(text, "reconnect and re-arm") {
 				t.Fatalf("unexpected review %q", text)
 			}
 			if tc.replace {

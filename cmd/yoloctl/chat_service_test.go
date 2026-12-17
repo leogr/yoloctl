@@ -12,20 +12,22 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/leogr/yoloctl/internal/vmservice"
 	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
-func TestChatServiceBackendRequiresAnExplicitQualifiedOpen(t *testing.T) {
-	enabled, supported := newChatServiceRoomsEnabled, portableChatSupported
-	newChatServiceRoomsEnabled = true
-	t.Cleanup(func() { newChatServiceRoomsEnabled, portableChatSupported = enabled, supported })
+// A new room always selects the VM service the media answer for; an
+// existing service room keeps its spelling; a room an earlier release
+// stored names space upgrade and asks the VM nothing.
+func TestChatServiceBackendSelection(t *testing.T) {
+	supported := portableChatSupported
+	t.Cleanup(func() { portableChatSupported = supported })
 	uncertain := errors.New("capability reply lost")
 	for _, tc := range []struct {
 		name          string
-		explicit      bool
 		room          string
 		legacyMedia   bool
 		capabilityErr error
@@ -33,13 +35,12 @@ func TestChatServiceBackendRequiresAnExplicitQualifiedOpen(t *testing.T) {
 		want          managedchat.ServerBackend
 		wantErr       error
 	}{
-		{name: "passive read"},
-		{name: "legacy room", explicit: true, room: "legacy"},
-		{name: "explicit open", explicit: true, calls: 1, want: managedchat.ServerBackendVM},
-		{name: "legacy Firecracker image", explicit: true, legacyMedia: true, calls: 1, want: managedchat.ServerBackendFirecracker},
-		{name: "portable room on legacy image", room: "portable", legacyMedia: true, calls: 1, wantErr: vmservice.ErrChatServiceUnsupported},
-		{name: "unqualified new room", explicit: true, capabilityErr: vmservice.ErrChatServiceUnsupported, calls: 1},
-		{name: "ambiguous new room", explicit: true, capabilityErr: uncertain, calls: 1, wantErr: uncertain},
+		{name: "legacy room", room: "legacy", wantErr: legacychat.ErrRoom},
+		{name: "new room", calls: 1, want: managedchat.ServerBackendVM},
+		{name: "new room on older Firecracker media", legacyMedia: true, calls: 1, want: managedchat.ServerBackendFirecracker},
+		{name: "portable room on older media", room: "portable", legacyMedia: true, calls: 1, wantErr: vmservice.ErrChatServiceUnsupported},
+		{name: "new room without the service", capabilityErr: vmservice.ErrChatServiceUnsupported, calls: 1, wantErr: vmservice.ErrChatServiceUnsupported},
+		{name: "ambiguous new room", capabilityErr: uncertain, calls: 1, wantErr: uncertain},
 		{name: "unqualified persisted service", room: "service", capabilityErr: vmservice.ErrChatServiceUnsupported, calls: 1, wantErr: vmservice.ErrChatServiceUnsupported},
 		{name: "qualified persisted service", room: "service", calls: 1, want: managedchat.ServerBackendFirecracker},
 	} {
@@ -50,21 +51,24 @@ func TestChatServiceBackendRequiresAnExplicitQualifiedOpen(t *testing.T) {
 				probes++
 				return !tc.legacyMedia, tc.capabilityErr
 			}
-			if tc.room != "" {
-				var backend managedchat.ServerBackend
-				switch tc.room {
-				case "service":
-					backend = managedchat.ServerBackendFirecracker
-				case "portable":
+			switch tc.room {
+			case "legacy":
+				legacyManagedRoom(t, store, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
+			case "service", "portable":
+				backend := managedchat.ServerBackendFirecracker
+				if tc.room == "portable" {
 					backend = managedchat.ServerBackendVM
 				}
 				if _, err := store.EnsureBackend("", "person", inventory, backend); err != nil {
 					t.Fatal(err)
 				}
 			}
-			backend, err := selectChatRoomBackend(t.Context(), "work", store, tc.explicit)
-			if backend != tc.want || probes != tc.calls || !errors.Is(err, tc.wantErr) {
+			backend, err := selectChatRoomBackend(t.Context(), "work", store)
+			if backend != tc.want || probes != tc.calls || !errors.Is(err, tc.wantErr) || (tc.wantErr == nil && err != nil) {
 				t.Fatalf("backend %q, %d probes, error %v", backend, probes, err)
+			}
+			if tc.room == "legacy" && err.Error() != legacychat.Remedy("work") {
+				t.Fatalf("legacy remedy: %v", err)
 			}
 			if tc.room == "" {
 				if _, err := store.Load(); !errors.Is(err, os.ErrNotExist) {
@@ -88,8 +92,8 @@ func TestChatServiceReservationAndUnsupportedOpener(t *testing.T) {
 	if err != nil || again.ID != room.ID || again.Server != room.Server {
 		t.Fatalf("service reservation changed: %+v, %v", again, err)
 	}
-	if _, err := store.Ensure("", "person", inventory); err == nil {
-		t.Fatal("replaced a service reservation with a box-backed room")
+	if _, err := store.EnsureBackend("", "person", inventory, managedchat.ServerBackendVM); err == nil {
+		t.Fatal("replaced a service reservation with another spelling")
 	}
 	_, err = inspectOrEnsureChat(t.Context(), chatRuntimeRequest{}, false, func(_ context.Context, method string, _ chatRuntimeRequest) (managedchat.Status, error) {
 		if method != "chat.status" {
@@ -106,10 +110,10 @@ func TestChatServiceExplicitOpenReachesEffectGateWithoutAnImageRequest(t *testin
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	store, _ := roomRuntimeFixture(t)
 	oldStore, oldResolver := nativeChatStoreFn, newBoxStateResolver
-	enabled, supported := newChatServiceRoomsEnabled, portableChatSupported
+	supported := portableChatSupported
 	t.Cleanup(func() {
 		nativeChatStoreFn, newBoxStateResolver = oldStore, oldResolver
-		newChatServiceRoomsEnabled, portableChatSupported = enabled, supported
+		portableChatSupported = supported
 	})
 	nativeChatStoreFn = func() (managedchat.Store, error) { return store, nil }
 	newBoxStateResolver = func() boxstate.Resolver {
@@ -120,7 +124,6 @@ func TestChatServiceExplicitOpenReachesEffectGateWithoutAnImageRequest(t *testin
 			ListContainers: func(context.Context, string) ([]container.Container, error) { return nil, nil },
 		}
 	}
-	newChatServiceRoomsEnabled = true
 	portableChatSupported = func(context.Context, *container.Client) (bool, error) { return true, nil }
 	state := &imageWarmState{enabled: true}
 	ctx := context.WithValue(t.Context(), warmKey{}, state)
@@ -271,5 +274,21 @@ func TestChatFileLimitWithoutRoomRefusesBeforeImageWarmup(t *testing.T) {
 	}
 	if _, err := store.Load(); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("changing the limit wrote room state: %v", err)
+	}
+}
+
+// The controller creates a room only on a selected service: without one
+// nothing is written, and a service room is created with its catalog.
+func TestNewRoomRequiresASelectedService(t *testing.T) {
+	store, inventory := roomRuntimeFixture(t)
+	if _, err := ensureServiceRoom(store, "", "person", inventory, "", 0); err == nil {
+		t.Fatal("a first write without a selected service was accepted")
+	}
+	if _, err := store.Load(); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a refused first write left a manifest: %v", err)
+	}
+	room, err := ensureServiceRoom(store, "", "person", inventory, managedchat.ServerBackendVM, 0)
+	if err != nil || room.Schema != 2 || room.Backend != managedchat.ServerBackendVM || len(room.Channels) == 0 {
+		t.Fatalf("new service room: %+v, %v", room, err)
 	}
 }

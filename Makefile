@@ -123,7 +123,7 @@ test-browser-bridge:
 		python3 helpers/browser-bridge/build.py --fixture-out "$$out" && \
 		"$$out/native-release-install-tests" && \
 		python3 helpers/native-release-install/test-install.py "$$out/native-release-install" && \
-		YOLOCTL_BROWSER_FIXTURE_PAIR="$$out" go test $(GOFLAGS) ./internal/session ./internal/browserbridge ./cmd/yoloctl -run 'TestRelay|TestChatArtifactRead|TestBrowser(Bridge|Helper|BoundSet)|TestBridgeDelivers|TestImage(Upload|Reuse)Helper'; \
+		YOLOCTL_BROWSER_FIXTURE_PAIR="$$out" go test $(GOFLAGS) ./internal/session ./internal/browserbridge ./cmd/yoloctl -run 'TestChatArtifactRead|TestBrowser(Bridge|Helper|BoundSet)|TestBridgeDelivers|TestImage(Upload|Reuse)Helper'; \
 	else echo "browser peer process tests require Linux"; fi
 
 # Two builds of every embedded helper architecture, the second with a fresh
@@ -238,7 +238,7 @@ docs-check:
 	python3 -B -m unittest discover -s scripts -p test_check_docs.py
 
 # check is the pre-commit/pre-push gate, matching the checks run in CI.
-check: docs-check test-scripts vet vet-darwin vet-linux-arm64 test lint check-native-reproducible test-browser-bridge test-agent-observe test-agy-launch test-chat-client-launch test-team-board
+check: docs-check test-scripts vet vet-darwin vet-linux-arm64 test lint check-native-reproducible test-browser-bridge test-agent-observe test-agy-launch test-team-board
 
 # test-rego runs OPA's test suite against the sandbox policy. Requires
 # `opa` on PATH (https://www.openpolicyagent.org/docs/latest/#running-
@@ -517,20 +517,6 @@ test-agy-launch:
 		cd helpers/agy-launch && \
 		RUSTUP_TOOLCHAIN=$(BOX_PROGRAM_RUST) CARGO_TARGET_DIR="$(CURDIR)/bin/agy-launch-target" cargo test $(BOX_PROGRAM_TEST_BUILD); \
 	else echo "agy launcher tests require Linux"; fi
-
-# The chat client launcher starts a human stream's AIRC client in the chat
-# server box. Its Go tests run this release build.
-CHAT_CLIENT_LAUNCH_TARGET = $(CURDIR)/bin/chat-client-launch-target
-CHAT_CLIENT_LAUNCH_CARGO = RUSTUP_TOOLCHAIN=$(BOX_PROGRAM_RUST) CARGO_TARGET_DIR="$(CHAT_CLIENT_LAUNCH_TARGET)" cargo
-.PHONY: test-chat-client-launch
-test-chat-client-launch:
-	@if [ "$(BUILD_HOST_OS)" = linux ]; then \
-		cd helpers/chat-client-launch && \
-		$(CHAT_CLIENT_LAUNCH_CARGO) test $(BOX_PROGRAM_TEST_BUILD) && \
-		$(CHAT_CLIENT_LAUNCH_CARGO) build $(BOX_PROGRAM_TEST_BUILD) --release && \
-		cd ../.. && \
-		YOLOCTL_TEST_CHAT_CLIENT_LAUNCH="$(CHAT_CLIENT_LAUNCH_TARGET)/$(BOX_PROGRAM_MUSL)/release/chat-client-launch" go test $(GOFLAGS) -count=1 -run 'TestClientLauncher|TestRealAIRC' ./internal/chatstream; \
-	else echo "chat client launcher tests require Linux"; fi
 
 .PHONY: test-team-board
 test-team-board:

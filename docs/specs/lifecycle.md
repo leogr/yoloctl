@@ -37,9 +37,7 @@ the current read-only program set. Space upgrade names the browser peers,
 agent reporter and image-paste helper in its advice. Explicit box recreation
 installs the current set. A conflicting
 declaration mount must be moved or removed. Saving a mount correction through
-`box edit` uses the ordinary reconcile and replacement path. A chat server box
-whose set predates the chat client launcher is the exception: chat does not
-open until that box is recreated, and the refusal names the command.
+`box edit` uses the ordinary reconcile and replacement path.
 [35](#source-35) [41](#source-41)
 
 [FACT] `box stop` and `box start` decide only from a read of the container after
@@ -189,15 +187,18 @@ privileged launch. `all` approves that list for this run. A yes approves the
 named box. VM, chat data and policy restart decisions have their own prompts.
 A replacement
 drops container-only state, keeping the workdir, account state and separate
-cache. On a qualified Firecracker VM, an existing box-backed chat moves to the
-VM service before box planning and keeps its room and credentials. A retry of
+cache. On Firecracker and Lima, a chat room still on its old server box moves
+to the VM service before box planning and keeps its room and credentials; a
+move needs this build's VM, so upgrade offers the VM replacement first. Until
+then every chat command gives only the `space upgrade` remedy. A retry of
 chat data migration keeps a participant's prior state only with proof that
 the upgrade retired the approved runtime. For an approved running agent,
 chat data migration requests its detached session after allocating the
 replacement and attempting the normal chat connection. An accepted stopped
-replacement prepares its new container and leaves its task stopped. Other chat
-server boxes are handled last and the restored room must report ready. See
-[VM chat service](../digests/chat-service.md) for backup and recovery.
+replacement prepares its new container and leaves its task stopped. A
+declared box at the room's reserved server name is never reviewed as an
+ordinary box. See [VM chat service](../digests/chat-service.md) for backup and
+recovery.
 Stopped boxes with only saved settings drift get a follow-up command.
 An explicit decline preserves success when all other actions complete. The
 successful completion summary counts declined migrations. Unavailable actions,

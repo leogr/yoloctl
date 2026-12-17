@@ -1,13 +1,13 @@
 # Expected run per box
 
-Verification: `32f245c3415ce3a1caf7bd1eec2d4b086cf50188` and accompanying changes; the restart checks verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes; lifecycle capture checked at `40e50190` and accompanying changes.
+Verification: `32f245c3415ce3a1caf7bd1eec2d4b086cf50188` and accompanying changes; the restart checks verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes; lifecycle capture checked at `40e50190` and accompanying changes. Chat records without a server box re-read at `017926b0a` and accompanying changes.
 
 [FACT] A run is the full container ID with the run's own start time and PID
 from inspect: a stopped container started again keeps its ID but not its start
 time. Inspect decodes both from `State` for every runtime.
 [1](#source-1) [5](#source-5)
 
-[FACT] Each wrapped operation, chat ensure and chat connect/disconnect keep a
+[FACT] Each wrapped operation and chat connect/disconnect keep a
 per-box record of the run they expect. The container client records the run it
 started (read back by ID) and "none" on its own stop; reads record a running
 box's run only when nothing is recorded yet: `LiveInspector`'s reads and the
@@ -18,7 +18,7 @@ recreate's cleanup; `SameRun` applies `Check`'s identity rule to a read.
 [1](#source-1) [2](#source-2)
 
 [FACT] Before a port forward, the agent version read and install, the session
-holder start, each managed chat exec, the chat server reload, a restart's own
+holder start, each managed chat exec, a restart's own
 stop (`box restart` and the restart before a new main session) and a policy
 restart's session cleanup, the box's container is read and compared: absent, not running, another ID or a new run
 ends the operation with `box NAME stopped during the operation, after its last
@@ -47,11 +47,11 @@ deduplicates ordinary and busy stops by declaration and ending run.
 ## Sources
 
 1. <a id="source-1"></a> [internal/container/expected_runs.go](../../internal/container/expected_runs.go#L1) — `Run`, `ExpectedRuns`, `StoppedDuringOperation`, `CheckExpectedRun`; recording in `Client.Start`, `createOrRun`, `Stop`, `StopContainerID`.
-2. <a id="source-2"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L78) — record per wrapped operation; chat records in `chat_runtime.go` `ensureManagedServer`, `chat_participation.go`.
+2. <a id="source-2"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L78) — record per wrapped operation; chat records in chat_participation.go `applyChatParticipation`.
 3. <a id="source-3"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L1) — `AddPortForward` check, `LiveInspector.Inspect` read, native-only `Restart`; `openshell_policy_restart_transaction_linux.go` `completeNativePolicyRestart`; `openshell_start.go` `retainNativePreparedStart`.
 4. <a id="source-4"></a> [cmd/yoloctl/expected_run_test.go](../../cmd/yoloctl/expected_run_test.go#L1) — agent update, holder start, chat exec; `restart_expected_run_test.go` restarts beside a stop; `internal/container/expected_runs_test.go`, agentbox `expected_run_port_test.go`, `openshell_policy_restart_transaction_linux_test.go`, `openshell_prepared_start_test.go`.
 5. <a id="source-5"></a> [Run-marker evidence](../../internal/container/container.go#L699) — `Details.PID`, `Details.StartedAt` decoded from `State`.
-6. <a id="source-6"></a> [Restart checks](../../cmd/yoloctl/agentbox.go#L2921-L2932) — `box restart` before `stopAgentboxRuntimeRetiring`; `restartForMainSession` in session_client.go; `managedApplier.Restart` before the session cleanup.
+6. <a id="source-6"></a> [Restart checks](../../cmd/yoloctl/agentbox.go#L2931-L2942) — `box restart` before `stopAgentboxRuntimeRetiring`; `restartForMainSession` in session_client.go; `managedApplier.Restart` before the session cleanup.
 
 7. <a id="source-7"></a> [Ordinary stop](../../cmd/yoloctl/box_stop_result.go#L112-L182) — `stopAgentboxForResult`, `runBoxStop`.
 8. <a id="source-8"></a> [Busy stop](../../cmd/yoloctl/box_stop_beside.go#L94-L161) — `stopTargetBeside` selects once and reports a separately observed terminal state.

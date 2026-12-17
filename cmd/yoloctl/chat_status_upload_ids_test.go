@@ -4,8 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/leogr/yoloctl/internal/agentbox"
-	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/managedchat"
 )
@@ -19,14 +17,12 @@ func TestChatStatusReportsUploadIDsOnlyFromAVerifiedServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := []string{"unix-listeners", "control-reload", "acl-revoke", "server-presence"}
-	oldServer, oldActive, oldInspect := statusServerControlFn, holderUnitActiveFn, statusInspectFn
-	t.Cleanup(func() { statusServerControlFn, holderUnitActiveFn, statusInspectFn = oldServer, oldActive, oldInspect })
+	oldServer, oldActive, oldInspect := statusServiceControlFn, holderUnitActiveFn, statusInspectFn
+	t.Cleanup(func() { statusServiceControlFn, holderUnitActiveFn, statusInspectFn = oldServer, oldActive, oldInspect })
 	holderUnitActiveFn = func(context.Context, *container.Client, string) bool { return true }
 	statusInspectFn = func(_ *container.Client, ctx context.Context, _ string) (*container.Details, error) {
 		return nil, context.Canceled
 	}
-	server := &agentbox.Config{Name: room.Server.Name, ID: room.Server.ID, Space: "work"}
-	boxes := []boxstate.Box{{Name: server.Name, Config: server, Declaration: boxstate.DeclarationDeclared, Runtime: boxstate.RuntimeRunning, Container: &container.Container{Name: server.Name}}}
 	for _, tc := range []struct {
 		name     string
 		features []string
@@ -43,10 +39,10 @@ func TestChatStatusReportsUploadIDsOnlyFromAVerifiedServer(t *testing.T) {
 				applied.Generation++
 			}
 			control := (&fakeChatControl{applied: applied, features: tc.features}).serve(t, store)
-			statusServerControlFn = func(context.Context, *managedchat.Room, *agentbox.Config) (managedchat.Control, *container.Details, error) {
-				return control, &container.Details{Running: true}, nil
+			statusServiceControlFn = func(context.Context, string, *managedchat.Room) (managedchat.Control, error) {
+				return control, nil
 			}
-			got, err := observeManagedChatRoom(t.Context(), "work", store, room, boxes)
+			got, err := observeManagedChatRoom(t.Context(), "work", store, room, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

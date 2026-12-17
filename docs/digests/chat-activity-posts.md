@@ -67,14 +67,14 @@ views. [2](#source-2) [5](#source-5) [9](#source-9) [10](#source-10)
 2. <a id="source-2"></a> [Failure selection and queue](../../internal/controller/chat_activity.go#L24-L273) — `ChatActivityMethod`, `activityTarget`, `activityFailure`, `activityIdentityChange`, `finishChatActivity`, `publishChatActivity` and `chatActivityStillBound`.
 3. <a id="source-3"></a> [Receipt status](../../internal/controller/receipts.go#L17-L65) — `receiptLimit` and `Receipt.ExitStatus`; `interrupt` (L115–L142).
 4. <a id="source-4"></a> [Audience and envelope](../../cmd/yoloctl/chat_activity_post.go#L18-L118) — `resolveChatActivity`, `chatActivityMember`, `buildChatActivity`.
-5. <a id="source-5"></a> [Sender](../../cmd/yoloctl/chat_system_post.go#L21-L86) — `chatSystemPoster.post`, `chatSystemControl`.
+5. <a id="source-5"></a> [Sender](../../cmd/yoloctl/chat_system_post.go#L20-L78) — `chatSystemPoster.post`, `chatSystemControl` (a room still on its old server box gets no post).
 6. <a id="source-6"></a> [Controller regressions](../../internal/controller/chat_activity_test.go#L20-L303) — known outcomes and targets, name reuse, receipt loss, finish order and exact wire selector during a blocked post, and late storage.
 7. <a id="source-7"></a> [Late publication](../../internal/controller/live_receipts.go#L84-L157) — `persistExecution` and `publishExecution`.
 8. <a id="source-8"></a> [Member encoding and nicknames](../../internal/managedchat/render.go#L20-L74).
 9. <a id="source-9"></a> [Controller setup](../../cmd/yoloctl/controller_internal.go#L551-L553) — `StartChatActivity` before listener setup.
 10. <a id="source-10"></a> [AIRC rc.6 audience selection](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/server/core/system.rs#L215-L276) — `LocalTarget::All` and `LocalTarget::JoinedAccount`.
 11. <a id="source-11"></a> [Producer regressions](../../cmd/yoloctl/chat_activity_post_test.go#L20) — classification, routing and shared fixtures.
-12. <a id="source-12"></a> [Real pair](../../internal/chatstream/airc_system_integration_test.go#L311-L404) — `TestRealAIRCActivityTargetsLiveJoinedAccount` checks live and cold rows and the empty audience after the final PART. In the same file, `TestRealAIRCLocalSystemRecordsCarryTheirOrigin` (L128) covers general selectors and `TestRealAIRCActivityMentionOnlyInJoinedChannel` (L406) covers mentions mode.
+12. <a id="source-12"></a> [Real pair](../../internal/chatstream/airc_system_integration_test.go#L302-L395) — `TestRealAIRCActivityTargetsLiveJoinedAccount` checks live and cold rows and the empty audience after the final PART. In the same file, `TestRealAIRCLocalSystemRecordsCarryTheirOrigin` (L123) covers general selectors and `TestRealAIRCActivityMentionOnlyInJoinedChannel` (L397) covers mentions mode.
 13. <a id="source-13"></a> [Nick-held stream refusal](../../internal/controller/chat_activity_stream_refusal_test.go#L17) — `TestChatActivityNickHeldStreamRefusalIsNotPosted`.
 14. <a id="source-14"></a> [rc.5 features](https://github.com/leogr/airc/blob/47afbb80c6691a9d2e5e7bdf0f18c84febf907d2/src/lib.rs#L16-L51) — `FEATURES` at the rc.5 release revision.
 15. <a id="source-15"></a> [rc.6 publish contract](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/operations.md#L171-L230) — audience selection, acknowledgments and feature checks.

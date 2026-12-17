@@ -79,8 +79,6 @@ case "$config" in
                 *) case "$server" in
                     '') export AIRC_UPLOAD_BACKEND=vm-service AIRC_UPLOAD_SPACE="$space"
                         unset AIRC_UPLOAD_SERVER_BOX ;;
-                    *[!A-Za-z0-9_.-]*) ;;
-                    *) export AIRC_UPLOAD_BACKEND=box AIRC_UPLOAD_SPACE="$space" AIRC_UPLOAD_SERVER_BOX="$server" ;;
                 esac ;;
             esac
         fi

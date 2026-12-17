@@ -16,6 +16,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
@@ -154,7 +155,7 @@ func validateBoxDataEntry(h *tar.Header, boxes map[string][]byte) error {
 	}
 }
 
-func restoreBoxData(ctx context.Context, stage, disk string, b *controller.StoreBundle) ([]managedchat.Member, error) {
+func restoreBoxData(ctx context.Context, stage, disk, diskID string, b *controller.StoreBundle) ([]managedchat.Member, error) {
 	src, dst := filepath.Join(stage, layout.BoxDataRoot), filepath.Join(disk, layout.BoxDataRoot)
 	entries, err := os.ReadDir(src)
 	if err != nil {
@@ -164,10 +165,23 @@ func restoreBoxData(ctx context.Context, stage, disk string, b *controller.Store
 	if err != nil {
 		return nil, err
 	}
+	// The archive's own declarations prove which folder was the old server
+	// box's. It goes to the restored room's private state, not box data.
+	server := false
+	if original != nil {
+		if server, err = controller.ArchivedChatServer(original, b.Boxes); err != nil {
+			return nil, err
+		}
+	}
 	var migrated []managedchat.Member
 	selected := map[string]bool{}
+	retired := false
 	for _, entry := range entries {
 		box := entry.Name()
+		if server && box == original.Server.Name {
+			retired = true
+			continue
+		}
 		selected[box] = true
 		if original == nil {
 			continue
@@ -196,7 +210,12 @@ func restoreBoxData(ctx context.Context, stage, disk string, b *controller.Store
 			}
 		}
 	}
-	if len(entries) == 0 {
+	if retired {
+		if err := restoreRetiredChatServerData(ctx, filepath.Join(src, original.Server.Name), disk, managedchat.ImportedID(diskID, original.ID)); err != nil {
+			return nil, err
+		}
+	}
+	if len(selected) == 0 {
 		if _, err := os.Lstat(dst); errors.Is(err, os.ErrNotExist) {
 			return migrated, nil
 		} else if err != nil {
@@ -217,6 +236,9 @@ func restoreBoxData(ctx context.Context, stage, disk string, b *controller.Store
 	}
 	for _, entry := range entries {
 		name := entry.Name()
+		if !selected[name] {
+			continue
+		}
 		from, to := filepath.Join(src, name), filepath.Join(dst, name)
 		if _, err := os.Lstat(to); errors.Is(err, os.ErrNotExist) {
 			if err := os.Rename(from, to); err != nil {
@@ -243,6 +265,42 @@ func restoreBoxData(ctx context.Context, stage, disk string, b *controller.Store
 		return nil, err
 	}
 	return migrated, nil
+}
+
+// restoreRetiredChatServerData keeps an archived old server box's folders
+// where a completed move keeps them: in the restored room's private state,
+// outside live box data. A retry accepts only the same content.
+func restoreRetiredChatServerData(ctx context.Context, from, disk, roomID string) error {
+	base, err := layout.ChatRoomRelative(roomID)
+	if err != nil {
+		return err
+	}
+	for _, rel := range []string{layout.ChatState, base} {
+		if err := safepath.PrivateDirectory(disk, rel, os.Geteuid(), os.Getegid()); err != nil {
+			return err
+		}
+	}
+	to := filepath.Join(disk, base, legacychat.RetiredServerData)
+	if _, err := os.Lstat(to); errors.Is(err, os.ErrNotExist) {
+		if err := os.Rename(from, to); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	} else {
+		a, err := treeDigest(ctx, from)
+		if err != nil {
+			return err
+		}
+		b, err := treeDigest(ctx, to)
+		if err != nil {
+			return err
+		}
+		if a != b {
+			return errors.New("partial import of the old chat server's data differs; destination retained for inspection")
+		}
+	}
+	return atomicfile.SyncDir(filepath.Join(disk, base))
 }
 
 func archiveChatRoom(raw []byte) (*managedchat.Room, error) {

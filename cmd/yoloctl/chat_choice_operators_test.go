@@ -19,9 +19,11 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/chatui"
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
 func TestChoiceOperatorsInHostChat(t *testing.T) {
@@ -162,11 +164,13 @@ func TestChoiceOperatorsFirstSeedViaMatchingEnsure(t *testing.T) {
 				t.Fatal("desired data seeded history", history, err)
 			}
 			control, reads := choiceOperatorStatusControl(t, proof)
-			ctx := held(t.Context())
-			err = ensureBoxChatApplication(ctx, store, room, control, proof, func(operation string) error {
-				t.Fatalf("matching ensure reached %s", operation)
-				return nil
-			})
+			previousObserve, previousControl := observeEnsureChatService, ensureChatServiceControl
+			t.Cleanup(func() { observeEnsureChatService, ensureChatServiceControl = previousObserve, previousControl })
+			observeEnsureChatService = func(context.Context, *container.Client, *managedchat.Room) (vmwire.UnitProcess, error) {
+				return vmwire.UnitProcess{State: "active"}, nil
+			}
+			ensureChatServiceControl = func(context.Context, string, *managedchat.Room) (managedchat.Control, error) { return control, nil }
+			err = ensureManagedChatService(held(t.Context()), "work", store, room, nil)
 			if err != nil || reads.Load() != 1 {
 				t.Fatal("matching ensure did not use one verified status", reads.Load(), err)
 			}

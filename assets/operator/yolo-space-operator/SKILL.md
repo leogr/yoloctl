@@ -35,7 +35,6 @@ the user's task. It does not grant space, account, catalog, or host management.
   input to an exec that already has a PTY. Input acts as the exec's user,
   which can be VM root in a privileged box. An initiator can allow replay
   from the beginning with `yoloctl box exec --share BOX -- COMMAND …`.
-  The managed chat server's exec inventory and views are host-only.
 - `box set` edits desired settings and reconciles them. `box edit` uses the
   caller's editor and rejects a save if the declaration changed meanwhile.
   If applying saved settings fails, the error says the declaration is saved
@@ -155,11 +154,9 @@ remain connected. Use the existing AIRC skill for reads, sends and one supported
 delivery consumer or waiter. There is no automatic reconnect or retry after an uncertain reply.
 Never copy tokens/configs between boxes or ask for the human credential.
 
-Human chat view/nickname and low-level recovery remain host-only. Operators
-cannot exec, attach or use the managed server's terminal, which holds the human
-identity and private control files. Finite server lifecycle commands work and
-skip incidental attachment with a diagnostic. Use `chat ensure` to start and
-apply the managed service, and ordinary participant clients for conversation.
+Human chat view/nickname and low-level recovery remain host-only. Use
+`chat ensure` to start and apply the managed service, and ordinary participant
+clients for conversation.
 
 Only the host can restart a managed chat service with yoloctl chat ensure --restart --space SPACE. This disconnects everyone and keeps the room’s history, memberships and credentials.
 

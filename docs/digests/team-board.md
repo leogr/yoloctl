@@ -77,15 +77,15 @@ line names the folder, the error and the remedies (Claude and Codex:
 ## Sources
 
 1. <a id="source-1"></a> [Team-feature link](../../internal/features/team_skill.go#L26-L28) — `teamSkillInstallDockerfile` installs the box PATH link.
-2. <a id="source-2"></a> [Box-program build](../../helpers/browser-bridge/build.py#L104-L136) — packages `yolo-team` and its hash for both targets.
-3. <a id="source-3"></a> [Companion selection](../../internal/browserbridge/pair.go#L129-L136) — the current companion requires the member.
+2. <a id="source-2"></a> [Box-program build](../../helpers/browser-bridge/build.py#L103-L123) — packages `yolo-team` and its hash for both targets.
+3. <a id="source-3"></a> [Companion selection](../../internal/browserbridge/pair.go#L116-L123) — the current companion requires the member.
 4. <a id="source-4"></a> [Project and safe reads](../../helpers/yolo-team/src/storage.rs#L38-L168) — `project`, `open`, `stat`, `folder`, `ticket_ids`, `read_file`.
 5. <a id="source-5"></a> [Atomic publication and lock](../../helpers/yolo-team/src/storage.rs#L209-L264) — `publish`, `lock`, `Lock::drop`.
 6. <a id="source-6"></a> [Command lifecycle](../../helpers/yolo-team/src/main.rs#L133-L292) — `update`, `complete` and `execute`.
 7. <a id="source-7"></a> [Ticket record](../../helpers/yolo-team/src/ticket.rs#L154-L248) — `freeze_completion`, `encode`, `split` and `validate`.
 8. <a id="source-8"></a> [View rendering](../../helpers/yolo-team/src/board.rs#L334-L415) — ordered board sections, frozen completions and historical archive rows.
 9. <a id="source-9"></a> [Adoption](../../helpers/yolo-team/src/board.rs#L233-L310) — source snapshots and resumable ticket writes.
-10. <a id="source-10"></a> [Bound verification](../../internal/browserbridge/install_linux.go#L206-L216) — older receipts can omit the member.
+10. <a id="source-10"></a> [Bound verification](../../internal/browserbridge/install_linux.go#L184-L194) — older receipts can omit the member.
 11. <a id="source-11"></a> [Legacy dates](../../helpers/yolo-team/src/board.rs#L541) — month-day values survive in Notes.
 12. <a id="source-12"></a> [Stage permissions](../../helpers/yolo-team/src/storage.rs#L170-L187) — source access bits set before the first write.
 13. <a id="source-13"></a> [Facts hook](../../helpers/yolo-team/src/facts.rs#L125-L193) — `parse`, `ResetFailed`, `main`; `run` (L619–L749): gate, IDs (`Agent::conversation`, L81–L117), events, output before memory; `Cursor::clear` (L575–L596).

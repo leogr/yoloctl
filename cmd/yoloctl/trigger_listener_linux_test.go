@@ -18,7 +18,7 @@ import (
 
 func TestListenerDefaultDispatchRespectsSavedActions(t *testing.T) {
 	store, inventory := roomRuntimeFixture(t)
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, DefaultHuman: "person"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestListenerDefaultDispatchRespectsSavedActions(t *testing.T) {
 
 func TestListenerAttemptFollowsEarlierBoxActionsWithoutRetry(t *testing.T) {
 	store, inventory := roomRuntimeFixture(t)
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, DefaultHuman: "person"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestListenerAttemptFollowsEarlierBoxActionsWithoutRetry(t *testing.T) {
 
 func TestListenerDefaultActivityUsesRecipeOutcomes(t *testing.T) {
 	store, inventory := roomRuntimeFixture(t)
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, DefaultHuman: "person"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}

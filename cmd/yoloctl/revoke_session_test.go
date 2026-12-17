@@ -37,7 +37,7 @@ func TestChatRevokeWorkerLeavesTheParticipantRunInPlace(t *testing.T) {
 			}
 			store, inventory := roomRuntimeFixture(t)
 			inventory.Declarations[cfg.Name] = cfg.ID
-			room, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "human"}, inventory)
+			room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, Human: "human"}, inventory)
 			if err != nil {
 				t.Fatal(err)
 			}

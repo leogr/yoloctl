@@ -28,7 +28,7 @@ import (
 func TestChatFiniteReadsBypassHeldSpaceLock(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	store, inventory := roomRuntimeFixture(t)
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "human"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, Human: "human"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestChatFiniteReadsBypassHeldSpaceLock(t *testing.T) {
 
 func TestChatOpenOnlyEnsuresProvenSetupNeed(t *testing.T) {
 	store, inventory := roomRuntimeFixture(t)
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "human"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, Human: "human"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestChatOpenOnlyEnsuresProvenSetupNeed(t *testing.T) {
 func TestChatMutationCancellationBeforeHeldLockKeepsNoEffectReceipt(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	store, inventory := roomRuntimeFixture(t)
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "human"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, Human: "human"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +227,7 @@ func TestChatMutationCancellationBeforeHeldLockKeepsNoEffectReceipt(t *testing.T
 
 func TestChatReconnectCancelsHeldStatusWhenViewCloses(t *testing.T) {
 	store, inventory := roomRuntimeFixture(t)
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "human"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, Human: "human"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestChatReconnectCancelsHeldStatusWhenViewCloses(t *testing.T) {
 
 func TestChatReconnectEnsureUsesViewLifetime(t *testing.T) {
 	store, inventory := roomRuntimeFixture(t)
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "human"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, Human: "human"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}

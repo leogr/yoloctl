@@ -39,7 +39,7 @@ func (p *nativeContainerPlan) retainChatEnvironment(c *Config) error {
 	}
 	for key, value := range projected {
 		if _, exists := private[key]; exists {
-			return errors.New("account injection overlaps managed chat discovery or temporary directory")
+			return errors.New("account injection overlaps managed chat discovery")
 		}
 		private[key] = value
 	}

@@ -15,22 +15,19 @@ import (
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
-	"github.com/muesli/cancelreader"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
 
 // recreateOfferKind says which command asks, because each skips a different
-// case: a running box's start returns as already running, an attach to a
-// running box joins or decides in the worker, and the chat server also
-// refuses restart drift.
+// case: a running box's start returns as already running and an attach to a
+// running box joins or decides in the worker.
 type recreateOfferKind int
 
 const (
 	offerStart recreateOfferKind = iota
 	offerRestart
 	offerAttach
-	offerChatServer
 )
 
 // recreateOfferInteractive is true only when a person can answer at the
@@ -45,8 +42,7 @@ const recreateOfferInspectTimeout = 30 * time.Second
 // offerRecreate runs before the original request is sent, while the host
 // still owns the terminal (no request, reader or view started yet). It reads
 // the box through the read-only box.inspect (the same Diff as box diff) and,
-// only for an affirmative recreate (or, for the chat server, restart)
-// strategy, asks once. A yes sends `box recreate NAME --force --no-attach`
+// only for an affirmative recreate strategy, asks once. A yes sends `box recreate NAME --force --no-attach`
 // through normal routing; the caller then sends its original request
 // unchanged. A no, an unreadable inspect or any other strategy changes
 // nothing: the original request is sent and the worker refuses drift before
@@ -79,6 +75,11 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 	if err != nil || json.Unmarshal(raw.Bytes(), &report) != nil {
 		return nil // not evidence: the worker's early refusal still applies
 	}
+	if report.Identity.ChatMove != "" {
+		// The old server box of a room that still has to move: no prompt.
+		// The worker refuses the request with the one remedy.
+		return nil
+	}
 	if report.Identity.LegacyRuntime {
 		// A pre-native box is never started or restarted: the worker refuses
 		// (stopping a running one first), and offerLegacyRecreate asks then.
@@ -99,16 +100,13 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 			cliWarn(logging.Box, "%s", report.Drift.ProgramSetDamage)
 			return false, nil
 		}
-		return promptRecreate(ctx, cmd, kind, prompt)
+		return promptYesNo(prompt, cmd.InOrStdin(), cmd.ErrOrStderr())
 	}
 	running := report.Identity.RuntimeState == string(boxstate.RuntimeRunning)
 	strategy := report.Drift.Strategy
 	roomServer := report.Runtime != nil && report.Runtime.Labels[managedchat.RoleLabel] == "server"
-	if report.Drift.DefaultHelperChange && (kind == offerChatServer || !roomServer && startsManagedSession(report.Identity, report.Manifest, kind)) {
+	if report.Drift.DefaultHelperChange && !roomServer && startsManagedSession(report.Identity, report.Manifest, kind) {
 		review := agentbox.DefaultHelperChange + "\n" + recreationEffects
-		if kind == offerChatServer {
-			review += "\nRecreating the chat server interrupts the room. Connected clients must reconnect and re-arm their delivery consumers."
-		}
 		if report.Drift.Reason != "" {
 			review += "\n" + report.Drift.Reason
 		}
@@ -118,7 +116,7 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 		}
 		return recreate()
 	}
-	affirmative := strategy == "recreate" || (kind == offerChatServer && strategy == "restart")
+	affirmative := strategy == "recreate"
 	if !affirmative || running && (kind == offerStart || kind == offerAttach) {
 		// Directive 56: a box created before the session launcher is offered its
 		// recreate when this request starts a new managed session. Its own
@@ -136,48 +134,12 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 	if running {
 		extra += "; its running session ends"
 	}
-	if kind == offerChatServer {
-		extra += "; recreating the chat server restarts the room for every connected chat client"
-	}
 	ok, err := offer(fmt.Sprintf("box %s requires recreation (%s).\nRecreate it now? Its container is replaced: the workdir and the account's native data are kept, other files in the container are lost%s. [y/N]: ",
 		box, report.Drift.Reason, extra))
 	if err != nil || !ok {
 		return err
 	}
 	return recreate()
-}
-
-func promptRecreate(ctx context.Context, cmd *cobra.Command, kind recreateOfferKind, prompt string) (bool, error) {
-	in := cmd.InOrStdin()
-	file, isFile := in.(*os.File)
-	if kind != offerChatServer || !isFile {
-		return promptYesNo(prompt, in, cmd.ErrOrStderr())
-	}
-	if err := ctx.Err(); err != nil {
-		return false, err
-	}
-	reader, err := cancelreader.NewReader(file)
-	if err != nil {
-		return false, err
-	}
-	// Chat may close while the terminal is waiting for an answer. Join any
-	// cancellation before releasing the reader's private descriptors.
-	canceled := make(chan struct{})
-	stop := context.AfterFunc(ctx, func() {
-		reader.Cancel()
-		close(canceled)
-	})
-	defer func() {
-		if !stop() {
-			<-canceled
-		}
-		_ = reader.Close()
-	}()
-	yes, err := promptYesNo(prompt, reader, cmd.ErrOrStderr())
-	if canceled := ctx.Err(); canceled != nil {
-		return false, canceled
-	}
-	return yes, err
 }
 
 // boxLegacyRecreateOffer selects a request whose refusal for a pre-native box
@@ -298,11 +260,8 @@ func startsManagedSession(id inspectIdentity, manifest *inspectManifest, kind re
 // (created before the session launcher, or the old upstream runtime), its session is
 // managed (an agent or a declared session command) and this request starts a
 // new one: a restart always does; a start or an attach does unless a session
-// already runs (joining asks nothing). The chat server is not asked here.
+// already runs (joining asks nothing).
 func launcherRecreateOffered(id inspectIdentity, manifest *inspectManifest, drift inspectDrift, kind recreateOfferKind) bool {
-	if kind == offerChatServer {
-		return false
-	}
 	needs := false
 	for _, reason := range drift.Reasons {
 		needs = needs || strings.HasPrefix(reason, string(boxstate.ReasonLauncherRecreate)+":")

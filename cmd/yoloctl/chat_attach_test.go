@@ -107,7 +107,7 @@ func TestChatAttachGuardedSelectionPinsValidatedIdentity(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	r, err := ensureManagedRoom(s, chatRuntimeRequest{Human: "person"}, inventory)
+	r, err := ensureManagedRoom(s, chatRuntimeRequest{backend: managedchat.ServerBackendVM, Human: "person"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,15 +9,14 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"github.com/leogr/yoloctl/internal/spaceenv"
-	"github.com/leogr/yoloctl/internal/vmguest"
 	"github.com/leogr/yoloctl/internal/vmservice"
 	"github.com/leogr/yoloctl/internal/vmwire"
 )
@@ -25,8 +24,10 @@ import (
 const chatAccessUpgradeBackup = "pre-invite-access-state.tar"
 
 type chatUpgradeResult struct {
-	ServiceMoved bool                    `json:"service_moved"`
-	Access       *chatAccessUpgradeProof `json:"access,omitempty"`
+	ServiceMoved bool `json:"service_moved"`
+	// Reservation reports a room that never ran: it moved without a backup.
+	Reservation bool                    `json:"reservation,omitempty"`
+	Access      *chatAccessUpgradeProof `json:"access,omitempty"`
 }
 
 func (r *chatUpgradeResult) UnmarshalJSON(raw []byte) error {
@@ -78,12 +79,15 @@ func requireChatBackupBeforeStart(ctx context.Context, space string, room *manag
 	return fmt.Errorf("run yoloctl space upgrade %s to back up and upgrade chat access before starting its server", space)
 }
 
+// requireInstalledChatPairFn is the guest pair check chat ensure runs.
+var requireInstalledChatPairFn = requireInstalledChatPair
+
 func requireInstalledChatPair(ctx context.Context) error {
 	native := spaceenv.Current()
 	if native == nil {
 		return errors.New("checking the paired chat distribution requires the native controller")
 	}
-	pair, err := vmguest.InstalledChatFeatures(ctx, native.ServiceManager != "microvm")
+	pair, err := installedChatFeatures(ctx, native.ServiceManager != "microvm")
 	if err != nil {
 		return err
 	}
@@ -99,15 +103,26 @@ func upgradeManagedChat(ctx context.Context, store managedchat.Store, notice io.
 	if errors.Is(err, os.ErrNotExist) {
 		return result, nil
 	}
-	if err != nil || !room.Prepared || !room.RuntimeEnabled {
+	if err != nil {
 		return result, err
 	}
-	native := spaceenv.Current()
-	moveToService := !room.Backend.IsService() && native.ServiceManager == "microvm"
-	if room.Backend.IsService() || moveToService {
-		if err := requireInstalledChatPair(ctx); err != nil {
-			return result, err
+	record, err := readChatMigration(store, room)
+	if err != nil {
+		return result, err
+	}
+	// A room still on its old server box, or one whose move is recorded,
+	// carries pending work to the service instead of settling it first.
+	moving := room.Backend == "" || record != nil
+	if !room.Prepared || !room.RuntimeEnabled {
+		if !moving {
+			return result, nil
 		}
+		move, err := migrateChatRoom(ctx, store.Space, store, notice)
+		result.Reservation = move == chatMovedReservation
+		return result, err
+	}
+	if err := requireInstalledChatPairFn(ctx); err != nil {
+		return result, err
 	}
 	boxes, err := newBoxStateResolver().ResolveSpace(ctx, store.Space, boxstate.RuntimeInventory)
 	if err != nil {
@@ -117,28 +132,29 @@ func upgradeManagedChat(ctx context.Context, store managedchat.Store, notice io.
 		if err := store.Verify(room); err != nil {
 			return result, err
 		}
-		if err := settleChatBeforeAccessUpgrade(ctx, store, room, boxes); err != nil {
-			return result, err
-		}
-		room, err = store.Load()
-		if err != nil {
-			return result, err
-		}
-	}
-	if moveToService || room.Backend.IsService() {
-		result.ServiceMoved, err = migrateChatRoom(ctx, store.Space, store, notice)
-		if err != nil {
-			return result, err
-		}
-		if result.ServiceMoved {
+		if !moving {
+			if err := settleChatBeforeAccessUpgrade(ctx, store, room, boxes); err != nil {
+				return result, err
+			}
 			room, err = store.Load()
 			if err != nil {
 				return result, err
 			}
-			boxes, err = newBoxStateResolver().ResolveSpace(ctx, store.Space, boxstate.RuntimeInventory)
-			if err != nil {
-				return result, err
-			}
+		}
+	}
+	move, err := migrateChatRoom(ctx, store.Space, store, notice)
+	if err != nil {
+		return result, err
+	}
+	result.ServiceMoved = move == chatMovedRoom
+	if result.ServiceMoved {
+		room, err = store.Load()
+		if err != nil {
+			return result, err
+		}
+		boxes, err = newBoxStateResolver().ResolveSpace(ctx, store.Space, boxstate.RuntimeInventory)
+		if err != nil {
+			return result, err
 		}
 	}
 	if room.Schema == managedchat.LiveAccessRoomSchema {
@@ -193,56 +209,22 @@ func backupBeforeChatAccessUpgrade(ctx context.Context, store managedchat.Store,
 	if present {
 		return backupStoppedChat(ctx, store, room, chatAccessUpgradeBackup, true)
 	}
+	if !room.Backend.IsService() {
+		return legacychat.Error(store.Space)
+	}
 	c := container.New(store.Space)
-	if room.Backend.IsService() {
-		unit, err := vmwire.ChatServiceUnit(room.DiskID, room.ID)
+	unit, err := vmwire.ChatServiceUnit(room.DiskID, room.ID)
+	if err != nil {
+		return err
+	}
+	observed, err := vmservice.Process(ctx, c, unit.Name)
+	if err != nil {
+		return err
+	}
+	if observed.State == "active" {
+		control, err := chatServiceControlForProcess(spaceenv.Current(), room, observed)
 		if err != nil {
 			return err
-		}
-		observed, err := vmservice.Process(ctx, c, unit.Name)
-		if err != nil {
-			return err
-		}
-		if observed.State == "active" {
-			control, err := chatServiceControlForProcess(spaceenv.Current(), room, observed)
-			if err != nil {
-				return err
-			}
-			if err := verifyUpgradeSource(ctx, store, room, control); err != nil {
-				return err
-			}
-			if err := beginChatAccessUpgrade(ctx, room); err != nil {
-				return err
-			}
-			if err := vmservice.Stop(ctx, c, unit.Name); err != nil {
-				return err
-			}
-			observed, err = vmservice.Process(ctx, c, unit.Name)
-			if err != nil {
-				return err
-			}
-		}
-		if observed.PID != 0 || observed.State != "inactive" && observed.State != "failed" {
-			return errors.New("could not prove the retained chat service stopped; run space upgrade after the writer settles")
-		}
-	} else {
-		_, cfg, running, err := verifyChatServerBox(ctx, store.Space, room, boxes)
-		if err != nil {
-			return err
-		}
-		if !running {
-			return fmt.Errorf("run yoloctl chat ensure --space %s with the matched chat server image, then run space upgrade again", store.Space)
-		}
-		control, current, err := managedServerControl(ctx, room, cfg)
-		if err != nil {
-			return err
-		}
-		details, err := observeMigrationBox(ctx, c, room)
-		if err != nil {
-			return err
-		}
-		if details == nil || container.RunOf(current) != container.RunOf(details) {
-			return errors.New("retained chat server box changed before backup")
 		}
 		if err := verifyUpgradeSource(ctx, store, room, control); err != nil {
 			return err
@@ -250,16 +232,16 @@ func backupBeforeChatAccessUpgrade(ctx context.Context, store managedchat.Store,
 		if err := beginChatAccessUpgrade(ctx, room); err != nil {
 			return err
 		}
-		if err := stopAgentboxRuntimePartsObserved(ctx, c, store.Space, room.Server.Name, notice, true, false, false); err != nil {
+		if err := vmservice.Stop(ctx, c, unit.Name); err != nil {
 			return err
 		}
-		stopped, err := observeMigrationBox(ctx, c, room)
+		observed, err = vmservice.Process(ctx, c, unit.Name)
 		if err != nil {
 			return err
 		}
-		if stopped == nil || stopped.ID != details.ID || stopped.Running || !agentbox.NativeTaskInactive(stopped) {
-			return errors.New("could not prove the same retained chat server box stopped")
-		}
+	}
+	if observed.PID != 0 || observed.State != "inactive" && observed.State != "failed" {
+		return errors.New("could not prove the retained chat service stopped; run space upgrade after the writer settles")
 	}
 	if err := beginChatAccessUpgrade(ctx, room); err != nil {
 		return err
@@ -286,12 +268,12 @@ func publishChatAccessUpgrade(ctx context.Context, store managedchat.Store, room
 	if err := beginChatAccessUpgrade(ctx, room); err != nil {
 		return nil, err
 	}
-	control, err := openChannelAccessControl(ctx, store.Space, room, boxes)
+	control, err := openChannelAccessControlFn(ctx, store.Space, room, boxes)
 	if err != nil && mayStart {
-		if err := ensureManagedServer(ctx, store.Space, store, room, boxes, notice); err != nil {
+		if err := ensureManagedChatService(ctx, store.Space, store, room, boxes); err != nil {
 			return nil, err
 		}
-		control, err = openChannelAccessControl(ctx, store.Space, room, boxes)
+		control, err = openChannelAccessControlFn(ctx, store.Space, room, boxes)
 	}
 	if err != nil {
 		return nil, err
@@ -375,7 +357,7 @@ func publishChatAccessUpgrade(ctx context.Context, store managedchat.Store, room
 
 func proveChatAccessUpgrade(ctx context.Context, store managedchat.Store, room *managedchat.Room, control managedchat.Control, notice io.Writer) (managedchat.Applied, error) {
 	var status managedchat.Applied
-	connection, err := openManagedChatConnection(ctx, store.Space, store)
+	connection, err := openManagedChatConnectionFn(ctx, store.Space, store)
 	if err != nil {
 		return status, err
 	}

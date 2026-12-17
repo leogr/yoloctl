@@ -38,7 +38,7 @@ the exact channel, message and artifact on this connection. A definite history
 miss or a file absent from the message's validated metadata shows the unavailable
 caption. A refused lookup reports its error and leaves Show available for a
 fresh click. The read uses the publication's verified identity,
-size and digest through the existing private artifact relay. Fresh linked
+size and digest through the existing private artifact read. Fresh linked
 reads do not use the ordinary chip's prepared-image cache or join an in-progress
 read. Each occurrence has its own placement, which the reader can hide
 independently subject to the configured preview limit. Show keeps the
@@ -62,4 +62,4 @@ a late placement is released on arrival. [3](#source-3) [5](#source-5)
 6. <a id="source-6"></a> [Fresh artifact reads](../../internal/tui/image_broker.go#L323) — `answerPreview`, `finishImageJob`; standalone equivalents in cmd/yoloctl/chat_image_standalone.go; `readChatArtifactForPreview` in chat_artifact_host.go.
 7. <a id="source-7"></a> [Publication merge](../../internal/chatui/model.go#L2410) — `incoming` retains the matching echo's scope and attachments after delivery has settled.
 8. <a id="source-8"></a> [Body layout](../../internal/chatui/transcript.go#L136) — `body` maps picture actions after chip placement or the fallback parse.
-9. <a id="source-9"></a> [Preview refit](../../internal/chatui/preview_image.go#L504) — `resizePreview`, `previewUpdate`; regressions cover two open occurrences and a hidden refit with a late ready or error.
+9. <a id="source-9"></a> [Preview refit](../../internal/chatui/preview_image.go#L503) — `resizePreview`, `previewUpdate`; regressions cover two open occurrences and a hidden refit with a late ready or error.

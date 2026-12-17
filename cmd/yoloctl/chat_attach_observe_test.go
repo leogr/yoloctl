@@ -30,7 +30,7 @@ func attachObserveFixture(t *testing.T) (managedchat.Store, managedchat.Inventor
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	saveSpaceForTest(t, "work", "/tmp/def")
 	store, inventory := roomRuntimeFixture(t)
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "human"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, Human: "human"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}

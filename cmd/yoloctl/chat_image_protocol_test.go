@@ -263,16 +263,15 @@ func TestChatImageHostDecodesTypedFailures(t *testing.T) {
 	_, input, _ := chatImageFixture(t)
 	result := func(change func(*chatImageResult)) []byte {
 		r := chatImageResult{RequestID: "request1", PublicationToken: input.PublicationToken,
-			chatImageFailure: chatImageFailure{Kind: "no_answer", Phase: "resolve", UploadID: testUploadID}, Backend: chatImageBackendBox, Server: "chat-server"}
+			chatImageFailure: chatImageFailure{Kind: "no_answer", Phase: "resolve", UploadID: testUploadID}, Backend: chatImageBackendService}
 		change(&r)
 		raw, _ := json.Marshal(r)
 		return raw
 	}
 	for name, raw := range map[string][]byte{
-		"no answer on the box backend": result(func(*chatImageResult) {}),
-		"no answer on the VM service":  result(func(r *chatImageResult) { r.Backend, r.Server = chatImageBackendService, "" }),
+		"no answer on the VM service": result(func(*chatImageResult) {}),
 		"needs upgrade": result(func(r *chatImageResult) {
-			r.chatImageFailure, r.Backend, r.Server = chatImageFailure{Kind: chatImageNeedsUpgrade}, "", ""
+			r.chatImageFailure, r.Backend = chatImageFailure{Kind: chatImageNeedsUpgrade}, ""
 		}),
 	} {
 		if _, err := decodeChatImageResult(raw, input, "request1"); err != nil {
@@ -285,11 +284,11 @@ func TestChatImageHostDecodesTypedFailures(t *testing.T) {
 		"backend elsewhere": result(func(r *chatImageResult) {
 			r.Kind, r.Phase, r.Status, r.Code = "resolve_refused", "resolve", 403, "forbidden"
 		}),
-		"unknown backend":     result(func(r *chatImageResult) { r.Backend = "lima" }),
-		"service with server": result(func(r *chatImageResult) { r.Backend = chatImageBackendService }),
-		"invalid server name": result(func(r *chatImageResult) { r.Server = "../x" }),
+		"unknown backend": result(func(r *chatImageResult) { r.Backend = "lima" }),
+		"old box backend": result(func(r *chatImageResult) { r.Backend = "box" }),
+		"no backend":      result(func(r *chatImageResult) { r.Backend = "" }),
 		"upgrade with fields": result(func(r *chatImageResult) {
-			r.chatImageFailure, r.Backend, r.Server = chatImageFailure{Kind: chatImageNeedsUpgrade, Code: "x"}, "", ""
+			r.chatImageFailure, r.Backend = chatImageFailure{Kind: chatImageNeedsUpgrade, Code: "x"}, ""
 		}),
 		"inconsistent failure": result(func(r *chatImageResult) { r.Phase = "begin" }),
 	} {

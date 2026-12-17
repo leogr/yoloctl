@@ -30,10 +30,6 @@ type sessionStartOptions struct {
 	// refused while a holder is live or its liveness is uncertain.
 	NewSession bool
 
-	// chatEnsureOwnsApply leaves exact server readiness and recording to
-	// the explicit chat ensure path that reconciles the desired ACL.
-	chatEnsureOwnsApply bool
-
 	// piResumeAttachToken receives the token of a Pi resume that reached
 	// socket readiness for this attach.
 	piResumeAttachToken *string

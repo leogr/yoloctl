@@ -61,6 +61,7 @@ func TestChannelArchivePreservesAccessRelationshipsWithFreshAuthority(t *testing
 		t.Fatal(err)
 	}
 	newBoot := *boot
+	newBoot.VM.Backend = "firecracker"
 	newBoot.DiskID, newBoot.DiskUUID = managedchat.NewID(), "independent-channel-disk"
 	dest := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dest, "account-state"), 0700); err != nil {
@@ -75,7 +76,7 @@ func TestChannelArchivePreservesAccessRelationshipsWithFreshAuthority(t *testing
 	if err := restore(); err != nil {
 		t.Fatal(err)
 	}
-	next, err := room.Reidentify(newBoot.DiskID)
+	next, err := controller.ImportedChatRoom(room, newBoot.DiskID, newBoot.VM.Backend)
 	if err != nil {
 		t.Fatal(err)
 	}

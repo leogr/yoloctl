@@ -73,7 +73,7 @@ func runControllerChatState(ctx context.Context, req controller.Request, out io.
 	if len(req.Args) != 0 || len(req.Flags) != 0 {
 		return true, errors.New("managed chat state API takes only a typed payload")
 	}
-	store, err := controller.NativeChatStore()
+	store, err := nativeChatStoreFn()
 	if err != nil {
 		return true, err
 	}
@@ -100,7 +100,7 @@ func runControllerChatState(ctx context.Context, req controller.Request, out io.
 		defer release()
 		defer completeBeforeUnlock(ctx, &result, nil)
 		if current, err := store.Load(); err == nil {
-			if err := agentbox.CheckChatMigration(store, current); err != nil {
+			if err := requireServiceChatRoom(req.Space, store, current); err != nil {
 				return true, err
 			}
 		} else if !errors.Is(err, os.ErrNotExist) {
@@ -137,7 +137,20 @@ func runControllerChatState(ctx context.Context, req controller.Request, out io.
 			if input.Box != "" || input.MemberID != "" || input.Generation != 0 {
 				return true, errors.New("invalid managed chat ensure fields")
 			}
-			room, err = store.Ensure(input.ServerBox, input.Human, inventory)
+			// A first write selects the service, its artifact limit and the
+			// installed pair, as plain ensure does before saving.
+			var backend managedchat.ServerBackend
+			var limit int
+			backend, err = selectChatRoomBackend(ctx, req.Space, store)
+			if err == nil {
+				limit, err = newChatArtifactLimitFn(ctx, req.Space, store, backend)
+			}
+			if err == nil {
+				err = requireInstalledChatPairFn(ctx)
+			}
+			if err == nil {
+				room, err = ensureServiceRoom(store, input.ServerBox, input.Human, inventory, backend, limit)
+			}
 		case "chat.state.enroll":
 			if input.ServerBox != "" || input.Human != "" || input.MemberID != "" || input.Generation == 0 {
 				return true, errors.New("invalid managed chat enroll fields")

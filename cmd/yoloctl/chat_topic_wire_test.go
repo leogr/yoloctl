@@ -16,6 +16,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/chatui"
+	"github.com/leogr/yoloctl/internal/managedchat"
 )
 
 // The human's topic commands cross every translation layer here: the native
@@ -27,7 +28,7 @@ func TestChatTopicCommandsReachWireThroughHostAndRelay(t *testing.T) {
 	for _, schema2 := range []bool{false, true} {
 		t.Run(fmt.Sprint("schema2=", schema2), func(t *testing.T) {
 			store, inventory := roomRuntimeFixture(t)
-			room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
+			room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, DefaultHuman: "person"}, inventory)
 			if err != nil {
 				t.Fatal(err)
 			}

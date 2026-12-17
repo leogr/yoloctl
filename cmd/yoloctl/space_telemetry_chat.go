@@ -12,11 +12,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
-	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"github.com/leogr/yoloctl/internal/spaceenv"
@@ -38,12 +37,11 @@ const (
 // presenceSnapshot is the one shared observation of the managed room. It is
 // display evidence only: no mutation reads it or gains authority from it.
 type presenceSnapshot struct {
-	RoomID          string                    `json:"room_id"`
-	Generation      uint64                    `json:"generation"`
-	Backend         managedchat.ServerBackend `json:"backend,omitempty"`
-	ServerContainer string                    `json:"server_container"`
-	ObservedNS      int64                     `json:"observed_ns"`
-	Room            spacetelemetry.Room       `json:"room"`
+	RoomID     string                    `json:"room_id"`
+	Generation uint64                    `json:"generation"`
+	Backend    managedchat.ServerBackend `json:"backend,omitempty"`
+	ObservedNS int64                     `json:"observed_ns"`
+	Room       spacetelemetry.Room       `json:"room"`
 }
 
 // vmMonotonic is CLOCK_MONOTONIC: one clock for every worker in the VM,
@@ -60,28 +58,17 @@ func vmMonotonic() int64 {
 // boxes. A connection counts for a box only while its declaration still has
 // the enrolled identity; other connected accounts are external. Presence
 // is the participants' own IRC state: no box is probed for its listener.
-func managedRoomTelemetry(r *managedchat.Room, boxes []boxstate.Box, status func(*agentbox.Config) (managedchat.Applied, error)) *spacetelemetry.Room {
+func managedRoomTelemetry(r *managedchat.Room, boxes []boxstate.Box, status func() (managedchat.Applied, error)) *spacetelemetry.Room {
 	room := &spacetelemetry.Room{Server: r.Server.Name, Managed: true, Ports: []int{}, Members: []string{}, Participants: []spacetelemetry.Participant{}}
 	byName := map[string]boxstate.Box{}
 	for _, b := range boxes {
 		byName[b.Name] = b
 	}
-	var serverConfig *agentbox.Config
-	if !r.Backend.IsService() {
-		server, ok := byName[r.Server.Name]
-		switch {
-		case !ok || server.Config == nil:
-			room.Error = "managed server declaration is unavailable"
-		case server.Runtime != boxstate.RuntimeRunning:
-			room.Error = "managed server is not running"
-		}
-		if room.Error != "" {
-			room.Participants = nil
-			return room
-		}
-		serverConfig = server.Config
+	applied, err := status()
+	if errors.Is(err, legacychat.ErrRoom) {
+		room.Error, room.Participants = err.Error(), nil
+		return room
 	}
-	applied, err := status(serverConfig)
 	if err != nil {
 		room.Error, room.Participants = "managed server status unavailable: "+err.Error(), nil
 		return room
@@ -120,32 +107,25 @@ func managedRoomTelemetry(r *managedchat.Room, boxes []boxstate.Box, status func
 	return room
 }
 
-// managedPresenceStatus reads applied status from the verified backend for
-// the room. Box-backed status also returns the peer-verified container ID.
-func managedPresenceStatus(ctx context.Context, space string, store managedchat.Store, r *managedchat.Room, server *agentbox.Config) (managedchat.Applied, string, error) {
+// managedPresenceStatus reads applied status from the verified service of
+// the room. A room on its old server box returns the one remedy.
+func managedPresenceStatus(ctx context.Context, space string, store managedchat.Store, r *managedchat.Room) (managedchat.Applied, error) {
+	if err := requireServiceChatRoom(space, store, r); err != nil {
+		return managedchat.Applied{}, err
+	}
 	proof, err := store.Expected(r)
 	if err != nil {
-		return managedchat.Applied{}, "", err
+		return managedchat.Applied{}, err
 	}
-	var control managedchat.Control
-	var serverContainer string
-	if r.Backend.IsService() {
-		control, err = statusServiceControlFn(ctx, space, r)
-	} else {
-		var details *container.Details
-		control, details, err = statusServerControlFn(ctx, r, server)
-		if err == nil {
-			serverContainer = details.ID
-		}
-	}
+	control, err := statusServiceControlFn(ctx, space, r)
 	if err != nil {
-		return managedchat.Applied{}, "", err
+		return managedchat.Applied{}, err
 	}
 	applied, err := control.Call(ctx, "status")
 	if err == nil {
 		err = applied.Matches(proof)
 	}
-	return applied, serverContainer, err
+	return applied, err
 }
 
 // chatPresence is one telemetry stream's handle on the shared snapshot.
@@ -157,11 +137,10 @@ type chatPresence struct {
 	uid, gid  int
 	clock     func() int64
 	manifest  func() (*managedchat.Room, error)
-	status    func(context.Context, *managedchat.Room, *agentbox.Config) (managedchat.Applied, string, error)
+	status    func(context.Context, *managedchat.Room) (managedchat.Applied, error)
 
 	mu        sync.Mutex
 	boxes     []boxstate.Box
-	states    map[string]container.RuntimeState
 	seen      bool  // an inventory has arrived
 	invAt     int64 // when, on clock
 	lease     int   // -1 unless this stream holds the lease
@@ -185,12 +164,12 @@ func nativeChatPresence() *chatPresence {
 		}
 		return store.ReadManifestSnapshot()
 	}
-	p.status = func(ctx context.Context, r *managedchat.Room, server *agentbox.Config) (managedchat.Applied, string, error) {
+	p.status = func(ctx context.Context, r *managedchat.Room) (managedchat.Applied, error) {
 		store, err := controller.NativeChatStore()
 		if err != nil {
-			return managedchat.Applied{}, "", err
+			return managedchat.Applied{}, err
 		}
-		return managedPresenceStatus(ctx, native.Space, store, r, server)
+		return managedPresenceStatus(ctx, native.Space, store, r)
 	}
 	return p
 }
@@ -226,10 +205,10 @@ func (p *chatPresence) managed() (*managedchat.Room, error) {
 // managed room from the shared snapshot, or nil without a managed room. A
 // missing, stale, future-stamped or mismatched snapshot is an explicit
 // error, never an empty room.
-func (p *chatPresence) room(boxes []boxstate.Box, states map[string]container.RuntimeState) *spacetelemetry.Room {
+func (p *chatPresence) room(boxes []boxstate.Box) *spacetelemetry.Room {
 	p.mu.Lock()
 	first := !p.seen
-	p.boxes, p.states, p.seen, p.invAt = boxes, states, true, p.clock()
+	p.boxes, p.seen, p.invAt = boxes, true, p.clock()
 	p.mu.Unlock()
 	if first {
 		p.poke()
@@ -259,11 +238,6 @@ func (p *chatPresence) room(boxes []boxstate.Box, states map[string]container.Ru
 		return unavailable("managed presence is refreshing")
 	case age < 0 || age > int64(presenceStaleAfter):
 		return unavailable("managed server status is stale")
-	}
-	if !service && snap.Room.Error == "" {
-		if id := states[r.Server.Name].ID; id == "" || id != snap.ServerContainer {
-			return unavailable("managed server changed; presence is refreshing")
-		}
 	}
 	room := snap.Room
 	room.Server, room.Managed, room.VMService = r.Server.Name, true, service
@@ -377,7 +351,7 @@ func (p *chatPresence) acquire(rel string) bool {
 // holder gets here.
 func (p *chatPresence) refresh(ctx context.Context) {
 	p.mu.Lock()
-	boxes, states, seen, invAt := p.boxes, p.states, p.seen, p.invAt
+	boxes, seen, invAt := p.boxes, p.seen, p.invAt
 	p.mu.Unlock()
 	if !seen {
 		return
@@ -397,19 +371,11 @@ func (p *chatPresence) refresh(ctx context.Context) {
 		return
 	}
 	statusCtx, cancel := context.WithTimeout(ctx, presenceStatusBound)
-	verified := ""
-	room := managedRoomTelemetry(r, boxes, func(server *agentbox.Config) (managedchat.Applied, error) {
-		applied, id, err := p.status(statusCtx, r, server)
-		verified = id
-		return applied, err
+	room := managedRoomTelemetry(r, boxes, func() (managedchat.Applied, error) {
+		return p.status(statusCtx, r)
 	})
 	cancel()
-	if !r.Backend.IsService() && room.Error == "" && verified != states[r.Server.Name].ID {
-		// The inventory saw another container than the one the control peer
-		// proved: publish nothing rather than mix identities.
-		return
-	}
-	p.publish(rel, &presenceSnapshot{RoomID: r.ID, Generation: r.Generation, Backend: r.Backend, ServerContainer: verified, ObservedNS: p.clock(), Room: *room})
+	p.publish(rel, &presenceSnapshot{RoomID: r.ID, Generation: r.Generation, Backend: r.Backend, ObservedNS: p.clock(), Room: *room})
 }
 
 func (p *chatPresence) publish(rel string, snap *presenceSnapshot) {

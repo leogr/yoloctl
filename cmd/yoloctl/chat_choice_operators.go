@@ -6,12 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"os"
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/chatui"
 
@@ -41,54 +39,6 @@ func recordAppliedChoiceOperators(ctx context.Context, control managedchat.Contr
 		cliInfo(logging.Chat, "Managed chat applied; choice operator history could not be saved: %v. Run chat ensure to retry recording it.", err)
 	}
 	return nil
-}
-
-// A fresh ordinary start can apply an operator's first grant before any
-// explicit ensure. Keep the proof inside the setup guard and leave startup's
-// result intact if evidence cannot be read.
-func recordStartedChatChoiceOperators(ctx context.Context, cfg *agentbox.Config) {
-	if !spaceOperationHeld(ctx) || !slices.Equal(cfg.SessionCommand, managedServerArgv()) {
-		return
-	}
-	if err := proveStartedChatChoiceOperators(ctx, cfg); err != nil {
-		cliInfo(logging.Chat, "Managed chat started; choice operator history is unverified: %v. Run chat ensure to check the applied roles.", err)
-	}
-}
-
-func proveStartedChatChoiceOperators(ctx context.Context, cfg *agentbox.Config) error {
-	store, err := nativeChatStoreFn()
-	if err != nil {
-		return err
-	}
-	r, err := store.Load()
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if !r.RuntimeEnabled || !r.Prepared || r.Backend.IsService() || r.Server.ID != cfg.ID ||
-		r.Server.Name != cfg.Name || !slices.ContainsFunc(r.Members, func(m managedchat.Member) bool { return !m.Revoked && m.ChannelOperator }) {
-		return nil
-	}
-	if r.ChannelLifecyclePending {
-		return errors.New("channel lifecycle settlement is pending")
-	}
-	proof, err := store.Expected(r)
-	if err != nil {
-		return err
-	}
-	wait, stop := chatRoleWaitContext(ctx)
-	control, _, err := chatRoleServerControl(wait, r, cfg)
-	stop()
-	if err != nil {
-		return err
-	}
-	status, err := waitManagedServer(ctx, control)
-	if err != nil {
-		return err
-	}
-	return recordAppliedChoiceOperators(ctx, control, store, r, proof, status.Matches(proof))
 }
 
 func runControllerChoiceOperators(ctx context.Context, req controller.Request, out io.Writer) error {

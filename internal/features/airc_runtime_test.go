@@ -73,10 +73,12 @@ func TestManagedAIRCLauncherSelectsOnlyTheCurrentMembershipStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("AGENT_KEY", "fixture")
+	// Only the VM service route selects a writer. A route that names a
+	// server box, as an earlier room published it, selects none.
 	for _, tc := range []struct{ file, env string }{
-		{"work\nchat\n", "box\nwork\nchat\nfixture\n"},
 		{"dev.one\n\n", "vm-service\ndev.one\n\nfixture\n"},
-		{"work\nchat.one\n", "box\nwork\nchat.one\nfixture\n"},
+		{"work\nchat\n", "\n\n\nfixture\n"},
+		{"work\nchat.one\n", "\n\n\nfixture\n"},
 	} {
 		if err := os.WriteFile(route, []byte(tc.file), 0o600); err != nil {
 			t.Fatal(err)

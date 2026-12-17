@@ -105,7 +105,7 @@ func TestRetainedChatUpgradeReviewsOrdinaryFoldersBeforeRemoval(t *testing.T) {
 	cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "worker", ID: managedchat.NewID(), Space: store.Space,
 		Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("worker"), Features: []string{"yolo.chat.skill"}}
 	inventory.Declarations[cfg.Name] = cfg.ID
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person", newRoomArtifactMaxBytes: vmwire.ChatArtifactLimit}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person", newRoomArtifactMaxBytes: vmwire.ChatArtifactLimit, backend: managedchat.ServerBackendVM}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,9 @@ func TestRetainedChatUpgradeReviewsOrdinaryFoldersBeforeRemoval(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Match the rc.5 pair receipt: an enabled schema-1 room with the
-	// original box-backed backend and one participant.
+	// original box-backed backend and one participant. This build creates
+	// only service rooms, so the earlier release's form is written here.
+	room = rewriteLegacyRoom(t, store, room)
 	if room.Schema != 1 || room.Backend != "" || !room.Prepared || !room.RuntimeEnabled {
 		t.Fatal("fixture did not create an enabled legacy box-backed room")
 	}

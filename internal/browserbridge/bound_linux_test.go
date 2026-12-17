@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
 func TestBrowserBoundSetAllowsCompatibleOldSelection(t *testing.T) {
@@ -22,12 +24,6 @@ func TestBrowserBoundSetAllowsCompatibleOldSelection(t *testing.T) {
 		peers, err := verifyBoundPeers(root, set.identity, runtime.GOARCH, uid, gid)
 		if err != nil || !peers.matches(second) {
 			t.Fatalf("same peers in set %s: %v", set.identity, err)
-		}
-		if (peers.Relay != "") != (set.identity == second.identity) {
-			t.Fatal("wrong bound relay availability")
-		}
-		if (peers.ChatClientLaunch != "") != (set.identity == second.identity) {
-			t.Fatal("wrong bound chat client launcher availability")
 		}
 		if got, want := peers.matchesImage(second), set.identity == second.identity; got != want {
 			t.Fatalf("image compatibility for set %s = %t, want %t", set.identity, got, want)
@@ -203,9 +199,8 @@ func TestBrowserBoundSetChecksTheReporter(t *testing.T) {
 
 // A set that fails its check is a damaged current set only when it is the set
 // this build binds now and its folder is there: a box recreate would bind that
-// one again. A damaged older set or an absent one keeps its error, so its chat
-// server is told to recreate the box.
-func TestChatClientLaunchReportsADamagedCurrentSet(t *testing.T) {
+// one again. A damaged older set or an absent one keeps its error.
+func TestBoundSetReportsADamagedCurrentSet(t *testing.T) {
 	root, older, next := additiveBrowserSets(t, []byte("bridge"), []byte("shim"))
 	current := next()
 	uid, gid := uint32(os.Geteuid()), uint32(os.Getegid())
@@ -307,12 +302,8 @@ func browserPairFixture(t *testing.T, bridge, shim, image []byte) pair {
 	}
 	observe := []byte("reporter")
 	info := artifact{Target: target, Bridge: digest(bridge), Shim: digest(shim), Observe: digest(observe)}
-	var relay, chatLaunch, teamTool []byte
+	var teamTool []byte
 	if len(image) > 0 {
-		relay = []byte("chat relay")
-		info.Relay = digest(relay)
-		chatLaunch = []byte("chat client launcher")
-		info.ChatClientLaunch = digest(chatLaunch)
 		teamTool = []byte("board tool")
 		info.TeamTool = digest(teamTool)
 		info.ImagePaste = digest(image)
@@ -329,7 +320,69 @@ func browserPairFixture(t *testing.T, bridge, shim, image []byte) pair {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return pair{teamTool: teamTool, relay: relay, chatLaunch: chatLaunch, identity: identity, bridge: bridge, shim: shim, image: image, observe: observe, record: record}
+	return pair{teamTool: teamTool, identity: identity, bridge: bridge, shim: shim, image: image, observe: observe, record: record}
+}
+
+// A set an earlier build installed still carries the old chat server's relay
+// and client launcher. Its receipt lists them, and a bound set is verified
+// against every program its receipt lists.
+func TestBoundOlderSetStillVerifiesItsRetiredChatPrograms(t *testing.T) {
+	target := map[string]string{"amd64": "x86_64-unknown-linux-musl", "arm64": "aarch64-unknown-linux-musl"}[runtime.GOARCH]
+	if target == "" {
+		t.Skip("browser peers are packaged for Linux amd64 and arm64")
+	}
+	root, err := os.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	retired := map[string][]byte{relayName: []byte("chat relay"), chatLaunchName: []byte("chat client launcher")}
+	bridge, shim, observe := []byte("bridge"), []byte("shim"), []byte("reporter")
+	info := artifact{Target: target, Bridge: digest(bridge), Shim: digest(shim), Observe: digest(observe),
+		Relay: digest(retired[relayName]), RelayMaxBytes: vmwire.ChatArtifactLimit, ChatClientLaunch: digest(retired[chatLaunchName])}
+	record, err := json.Marshal(map[string]any{"compiler": "rust fixture", "artifacts": map[string]artifact{runtime.GOARCH: info}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, identity, err := readReceipt(record, runtime.GOARCH)
+	if err != nil {
+		t.Fatal(err)
+	}
+	uid, gid := uint32(os.Geteuid()), uint32(os.Getegid())
+	older := pair{identity: identity, bridge: bridge, shim: shim, observe: observe, record: record}
+	if err := installPair(t.Context(), root, older, uid, gid); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root.Name(), identity)
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	write := func(name string, data []byte) {
+		t.Helper()
+		member := filepath.Join(dir, name)
+		for _, step := range []func() error{
+			func() error { return os.Chmod(dir, 0o700) },
+			func() error { _ = os.Chmod(member, 0o755); return nil },
+			func() error { return os.WriteFile(member, data, 0o555) },
+			func() error { return os.Chmod(member, 0o555) },
+			func() error { return os.Chmod(dir, 0o555) },
+		} {
+			if err := step(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for name, data := range retired {
+		write(name, data)
+	}
+	if _, err := verifyBoundPeers(root, identity, runtime.GOARCH, uid, gid); err != nil {
+		t.Fatalf("an intact older set failed its check: %v", err)
+	}
+	for name := range retired {
+		write(name, []byte("damaged!"))
+		if _, err := verifyBoundPeers(root, identity, runtime.GOARCH, uid, gid); err == nil {
+			t.Fatalf("an older set whose %s differs from its receipt was accepted", name)
+		}
+		write(name, retired[name])
+	}
 }
 
 func exerciseBoundBridge(t *testing.T, source, endpoint string) {

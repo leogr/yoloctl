@@ -172,7 +172,7 @@ func configureChatImages(s *chatSession, opts *chatui.Options, enabled bool, rea
 			}
 			if confirmed.Kind != "" {
 				result.Failure = &chatui.ImageFailure{Kind: confirmed.Kind, Phase: confirmed.Phase, UploadID: confirmed.UploadID, Status: confirmed.Status,
-					Code: confirmed.Code, MsgID: confirmed.MsgID, Backend: confirmed.Backend, Server: confirmed.Server}
+					Code: confirmed.Code, MsgID: confirmed.MsgID, Backend: confirmed.Backend}
 				return result
 			}
 			result.State = chatui.Confirmed

@@ -152,7 +152,7 @@ func applyChatParticipation(ctx context.Context, space string, store managedchat
 		}
 		container.ExpectedRunsFrom(ctx).Expect(input.Box, target.Run)
 	}
-	if err := agentbox.CheckChatMigration(store, r); err != nil {
+	if err := requireServiceChatRoom(space, store, r); err != nil {
 		return result, err
 	}
 	boxes, err := newBoxStateResolver().ResolveSpace(ctx, space, boxstate.RuntimeInventory)
@@ -351,52 +351,24 @@ func resolveChatParticipant(r *managedchat.Room, boxes []boxstate.Box, name stri
 	return nil, member, errors.New("participant declaration is missing")
 }
 
-func requireChatParticipationServer(ctx context.Context, store managedchat.Store, r *managedchat.Room, boxes []boxstate.Box) error {
+func requireChatParticipationServer(ctx context.Context, store managedchat.Store, r *managedchat.Room, _ []boxstate.Box) error {
+	space := spaceenv.Current().Space
+	if err := requireServiceChatRoom(space, store, r); err != nil {
+		return err
+	}
 	proof, err := store.Expected(r)
 	if err != nil {
 		return err
 	}
-	if r.Backend.IsService() {
-		control, err := chatServiceControl(ctx, spaceenv.Current().Space, r)
-		if err != nil {
-			return err
-		}
-		applied, err := control.Call(ctx, "status")
-		if err != nil {
-			return chatRoomUnanswered{err}
-		}
-		return applied.Matches(proof)
+	control, err := chatServiceControl(ctx, space, r)
+	if err != nil {
+		return err
 	}
-	for _, box := range boxes {
-		if box.Name != r.Server.Name {
-			continue
-		}
-		control, details, err := managedServerControl(ctx, r, box.Config)
-		if err != nil {
-			return serverControlRemedy(box.Config.Space, details, err)
-		}
-		applied, err := control.Call(ctx, "status")
-		if err != nil {
-			return chatRoomUnanswered{err}
-		}
-		if err := applied.Matches(proof); err != nil {
-			return err
-		}
-		if !holderUnitActiveFn(ctx, container.New(box.Config.Space), box.Name) {
-			return errors.New("managed server holder is not active; run chat ensure explicitly")
-		}
-		return nil
+	applied, err := control.Call(ctx, "status")
+	if err != nil {
+		return chatRoomUnanswered{err}
 	}
-	return errors.New("managed server is absent; run chat ensure explicitly")
-}
-
-// serverControlRemedy adds chat ensure to a box-backed server that is
-// stopped or gone: starting it again is that command's job.
-func serverControlRemedy(space string, details *container.Details, err error) error {
-	if (details != nil && !details.Running) || isContainerGone(err) {
-		return fmt.Errorf("%w; run yoloctl chat ensure --space %s", err, space)
-	}
-	return err
+	return applied.Matches(proof)
 }
 
 type chatParticipantExec func(context.Context, *agentbox.Config, []string, *os.File, io.Writer, io.Writer) error

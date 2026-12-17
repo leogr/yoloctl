@@ -15,6 +15,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"github.com/leogr/yoloctl/internal/spacearchive"
@@ -113,11 +114,18 @@ func exportNativeSpace(ctx context.Context, output io.Writer, stopChat bool) err
 		return err
 	}
 	if room != nil {
-		if room.ChannelLifecyclePending {
-			return errors.New("channel lifecycle is pending; inspect it and reconcile with explicit chat ensure before exporting")
-		}
-		if err := agentbox.CheckChatMigration(store, room); err != nil {
+		// Pending work of a room that still has to move is finished by the
+		// upgrade, not by ensure. The migration fence stays.
+		if err := agentbox.CheckChatMigration(store, room); errors.Is(err, agentbox.ErrMigrationPending) {
+			return legacychat.Error(c.Space)
+		} else if err != nil {
 			return err
+		}
+		if room.ChannelLifecyclePending {
+			if legacychat.Is(room) {
+				return legacychat.Error(c.Space)
+			}
+			return errors.New("channel lifecycle is pending; inspect it and reconcile with explicit chat ensure before exporting")
 		}
 	}
 	if room != nil && room.Backend.IsService() {

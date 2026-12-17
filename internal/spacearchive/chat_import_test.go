@@ -40,6 +40,7 @@ func pendingChatImportFixture(t *testing.T, withDatabase bool) (managedchat.Stor
 		t.Fatal(err)
 	}
 	boot := *originalBoot
+	boot.VM.Backend = "firecracker"
 	boot.DiskID = managedchat.NewID()
 	boot.DiskUUID = "destination-fixture"
 	disk := t.TempDir()

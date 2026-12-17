@@ -10,11 +10,8 @@ import (
 	"io"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 
-	"github.com/leogr/yoloctl/internal/agentbox"
-	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/container"
@@ -101,7 +98,7 @@ func (r chatArtifactReadRequest) matchesRoom(room *managedchat.Room) error {
 
 // runControllerChatArtifactRead is the host-only read-only operation: it
 // verifies the managed chat peer and the request's identities, runs the
-// fixed relay once, verifies its frame against the request and writes the
+// confined guest reader once, verifies its frame against the request and writes the
 // bytes to out. It never stages, uploads, joins or retries.
 func runControllerChatArtifactRead(ctx context.Context, req controller.Request, out io.Writer) error {
 	if !currentControllerPrincipal(ctx).Admin() {
@@ -128,7 +125,7 @@ func runControllerChatArtifactRead(ctx context.Context, req controller.Request, 
 		if err := input.matchesRoom(current); err != nil {
 			return err
 		}
-		return conn.checkArtifactRelay(ctx, req.Space, input.Export, input.Bytes)
+		return conn.checkArtifactReader(ctx, req.Space, input.Export, input.Bytes)
 	})
 	if err != nil {
 		return err
@@ -149,60 +146,20 @@ func writeChatArtifactResult(out io.Writer, input chatArtifactReadRequest, data 
 	return err
 }
 
-// A verified service uses its typed guest reader. Only legacy box reads need
-// the executable in the inspected server container's immutable mount.
-func (c *managedChatConnection) checkArtifactRelay(ctx context.Context, space string, export bool, size int64) error {
-	if c.service != nil {
-		if size > vmwire.ChatArtifactDefaultLimit {
-			return requireChatServiceArtifact8(ctx, container.New(space))
-		}
-		if export {
-			return vmservice.RequireChatExportDownload(ctx, container.New(space), c.service.Name)
-		}
-		return nil
-	}
-	check := agentbox.ChatRelayAvailable
+// checkArtifactReader checks the guest reader of the verified service before
+// a read: the 8 MiB reader for a large file, export support for an export.
+func (c *managedChatConnection) checkArtifactReader(ctx context.Context, space string, export bool, size int64) error {
 	if size > vmwire.ChatArtifactDefaultLimit {
-		check = agentbox.ChatRelay8Available
+		return requireChatServiceArtifact8(ctx, container.New(space))
 	}
-	available, err := check(c.details)
-	var damage browserbridge.DamagedCurrentSet
-	if errors.As(err, &damage) {
-		return missingChatRelay{box: c.Room.Server.Name, space: space, export: export, damage: err}
-	}
-	if err != nil {
-		return err
-	}
-	if !available {
-		return missingChatRelay{box: c.Room.Server.Name, space: space, export: export, damage: programSetDamageCause(space)}
+	if export {
+		return vmservice.RequireChatExportDownload(ctx, container.New(space), c.service.Name)
 	}
 	return nil
 }
 
-// missingChatRelay refuses a legacy chat server whose program set has no
-// relay: a box recreate binds the current set, or, when this VM's copy of the
-// box programs is damaged (damage), the space recreation installs it anew.
-type missingChatRelay struct {
-	box, space string
-	export     bool
-	damage     error
-}
-
-func (e missingChatRelay) Error() string {
-	action := "read this image"
-	if e.export {
-		action = "export this attachment"
-	}
-	if e.damage != nil {
-		return agentbox.ProgramSetDamage{Space: e.space, Action: action, Cause: e.damage}.Error()
-	}
-	return fmt.Sprintf("To %s, run yoloctl box recreate %s --space %s. Recreation removes files stored only in that container.", action, e.box, e.space)
-}
-
-const recreateChatRelayRemedy = "recreate-chat-relay"
-
 // executeChatArtifactRead is everything after the connection: identity and
-// feature checks, one relay run with a cancel-only input pipe, and strict
+// feature checks, one guest read with a cancel-only input pipe, and strict
 // verification of its single frame.
 func executeChatArtifactRead(ctx context.Context, space string, input chatArtifactReadRequest, room *managedchat.Room, conn chatImageConnection, authorize func() error) ([]byte, error) {
 	if err := input.validate(); err != nil {
@@ -212,7 +169,7 @@ func executeChatArtifactRead(ctx context.Context, space string, input chatArtifa
 		return nil, err
 	}
 	var probe bytes.Buffer
-	if err := conn.Run(ctx, []string{"/usr/local/bin/airc", "features"}, nil, &boundedChatWriter{Out: &probe, Remaining: managedchat.ControlLimit}, &boundedChatWriter{Out: io.Discard, Remaining: chatImageReplyLimit}); err != nil {
+	if err := conn.Client(ctx, vmwire.ChatClientRequest{Operation: vmwire.ChatClientFeatures}, nil, &boundedChatWriter{Out: &probe, Remaining: managedchat.ControlLimit}, &boundedChatWriter{Out: io.Discard, Remaining: chatImageReplyLimit}); err != nil {
 		return nil, errors.New("could not inspect the confined artifact client")
 	}
 	var features managedchat.Features
@@ -223,10 +180,7 @@ func executeChatArtifactRead(ctx context.Context, space string, input chatArtifa
 		return nil, err
 	}
 	if input.Export && features.Require("artifact-download-unavailable") != nil {
-		if room.Backend.IsService() {
-			return nil, fmt.Errorf("artifact export needs a newer AIRC client in the VM chat service; use a compatible yoloctl build and run yoloctl space upgrade %s", shellQuote(space))
-		}
-		return nil, fmt.Errorf("the chat server's AIRC client lacks attachment export support; run yoloctl box reconcile %s --space %s --rebuild. Recreation removes files stored only in that container", shellQuote(room.Server.Name), shellQuote(space))
+		return nil, fmt.Errorf("artifact export needs a newer AIRC client in the VM chat service; use a compatible yoloctl build and run yoloctl space upgrade %s", shellQuote(space))
 	}
 	if err := conn.Verify(ctx); err != nil {
 		return nil, err
@@ -237,12 +191,12 @@ func executeChatArtifactRead(ctx context.Context, space string, input chatArtifa
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	raw, notice, err := runChatArtifactRelay(ctx, conn, input)
+	raw, notice, err := runChatArtifactDownload(ctx, conn, input)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	if err != nil {
-		if line := relayFailure(notice); line != "" {
+		if line := artifactReadFailure(notice); line != "" {
 			return nil, errors.New("artifact read failed: " + line)
 		}
 		return nil, errors.New("artifact read failed")
@@ -250,10 +204,10 @@ func executeChatArtifactRead(ctx context.Context, space string, input chatArtifa
 	return verifyChatArtifactFrame(raw, input)
 }
 
-// runChatArtifactRelay runs the relay with a dedicated pipe as its input: the
-// write end stays open until the run returns, and cancellation closes it,
-// which the relay treats as cancel. Its output and notices are bounded.
-func runChatArtifactRelay(ctx context.Context, conn chatImageConnection, input chatArtifactReadRequest) ([]byte, []byte, error) {
+// runChatArtifactDownload runs the guest reader with a dedicated pipe as its
+// input: the write end stays open until the run returns, and cancellation
+// closes it, which the reader treats as cancel. Its output and notices are bounded.
+func runChatArtifactDownload(ctx context.Context, conn chatImageConnection, input chatArtifactReadRequest) ([]byte, []byte, error) {
 	reader, writer, err := os.Pipe()
 	if err != nil {
 		return nil, nil, err
@@ -261,13 +215,13 @@ func runChatArtifactRelay(ctx context.Context, conn chatImageConnection, input c
 	defer func() { _ = reader.Close(); _ = writer.Close() }()
 	stop := context.AfterFunc(ctx, func() { _ = writer.Close() })
 	defer stop()
-	argv := []string{browserbridge.RelayCommand, managedchat.HumanMount + "/client.toml",
-		input.Artifact, strconv.FormatInt(input.Bytes, 10), input.SHA256}
+	size := input.Bytes
+	req := vmwire.ChatClientRequest{Operation: vmwire.ChatClientDownload, Artifact: input.Artifact, Bytes: &size, SHA256: input.SHA256}
 	if input.Export {
-		argv = append(argv, "--report-unavailable")
+		req.Operation = vmwire.ChatClientExportDownload
 	}
 	var out, notice bytes.Buffer
-	err = conn.Run(ctx, argv, reader,
+	err = conn.Client(ctx, req, reader,
 		&boundedChatWriter{Out: &out, Remaining: 4 + int(input.Bytes)},
 		&boundedChatWriter{Out: &notice, Remaining: chatImageReplyLimit})
 	return out.Bytes(), notice.Bytes(), err
@@ -290,10 +244,9 @@ func verifyChatArtifactFrame(raw []byte, input chatArtifactReadRequest) ([]byte,
 	return data, nil
 }
 
-// relayFailure is the relay's one-line reason, printable and bounded.
-func relayFailure(notice []byte) string {
+// artifactReadFailure is the guest reader's one-line reason, printable and bounded.
+func artifactReadFailure(notice []byte) string {
 	line, _, _ := strings.Cut(string(notice), "\n")
-	line = strings.TrimPrefix(line, "artifact relay: ")
 	var b strings.Builder
 	for _, r := range line {
 		if b.Len() >= 200 {

@@ -59,20 +59,20 @@ recovery to the named client's pending-batch procedure.
 
 ## Sources
 
-1. <a id="source-1"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L290-L412) — checks the target owner before allocating and supplies the UUID only on a resume.
+1. <a id="source-1"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L286-L408) — checks the target owner before allocating and supplies the UUID only on a resume.
 2. <a id="source-2"></a> [Listener admission](../../cmd/yoloctl/session_codex_listener.go#L16-L95) — declaration settings, run and bind verification, and old or damaged set remedies.
-3. <a id="source-3"></a> [Session start and holder spec](../../cmd/yoloctl/session_client.go#L746-L868).
-4. <a id="source-4"></a> [Chat runtime proof and client paths](../../internal/agentbox/chat.go#L380-L423) — refreshes the projection and verifies the live binds.
-5. <a id="source-5"></a> [Mounted set check](../../internal/agentbox/browser.go#L154-L164).
+3. <a id="source-3"></a> [Session start and holder spec](../../cmd/yoloctl/session_client.go#L746-L865).
+4. <a id="source-4"></a> [Chat runtime proof and client paths](../../internal/agentbox/chat.go#L480-L585) — refreshes the projection and verifies the live binds.
+5. <a id="source-5"></a> [Mounted set check](../../internal/agentbox/browser.go#L109-L119).
 6. <a id="source-6"></a> [Holder listener channel](../../internal/session/codex_listener.go#L22-L76).
 7. <a id="source-7"></a> [Confined supervisor](../../helpers/agent-observe/src/codex_resume_listener.rs#L23-L200) — reads status, supervises the fixed command and sends a pending UUID on skip or failure. `subscriber` (L137-L153) runs `/usr/local/bin/airc-codex`; `new_session.rs` `CODEX` (L7) and its matcher (L55) accept both forms.
 8. <a id="source-8"></a> [AIRC v0.4.0-rc.6 registration and pending refusal](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/agent_session/mod.rs#L1604-L1623).
 9. <a id="source-9"></a> [Codex 0.177.1 queue backend race](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/tui/src/session_queue_commands.rs#L41-L59).
 10. <a id="source-10"></a> [Exact recipe owner](../../cmd/yoloctl/recipe_new_session_restart.go#L228-L246) — passes the replacement box's owner context.
 11. <a id="source-11"></a> [Running-holder shortcut](../../cmd/yoloctl/session_client.go#L449-L468).
-12. <a id="source-12"></a> [Native projection](../../internal/managedchat/projection.go#L45-L91) — excludes revoked, reused and unrelated identities.
-13. <a id="source-13"></a> [Receipt capability](../../internal/browserbridge/install_linux.go#L117-L122).
-14. <a id="source-14"></a> [Packaged receipt producer](../../helpers/browser-bridge/build.py#L117-L133).
+12. <a id="source-12"></a> [Native projection](../../internal/managedchat/projection.go#L44-L87) — excludes revoked, reused and unrelated identities.
+13. <a id="source-13"></a> [Receipt capability](../../internal/browserbridge/install_linux.go#L95-L100).
+14. <a id="source-14"></a> [Packaged receipt producer](../../helpers/browser-bridge/build.py#L110-L125).
 15. <a id="source-15"></a> [Unit argument](../../internal/session/unit.go#L107-L121).
 16. <a id="source-16"></a> [Holder start](../../internal/session/holder.go#L292-L320).
 17. <a id="source-17"></a> [Connection teardown](../../internal/session/holder.go#L393-L433).

@@ -92,28 +92,6 @@ func BoundNativeReleaseInstaller(source string) (bool, error) {
 	return info.NativeReleaseInstall != "", err
 }
 
-// HasRelay distinguishes a verified older set from an unreadable or damaged set.
-func HasRelay(source string) (bool, error) {
-	info, err := readBoundPeers(source)
-	return info.Relay != "", err
-}
-
-// HasRelay8 verifies the mounted set and reads the limit in its own receipt.
-func HasRelay8(source string) (bool, error) {
-	info, err := readBoundPeers(source)
-	return info.RelayMaxBytes != 0, currentSetError(source, Source(), err)
-}
-
-// HasChatClientLaunch distinguishes a verified older set, whose chat server
-// must be recreated before chat opens, from an unreadable or damaged set. What
-// the check of the set this build binds now observed wrong is a
-// DamagedCurrentSet (damage); an absent set, which a box recreate installs, and
-// a read that failed keep their error.
-func HasChatClientLaunch(source string) (bool, error) {
-	info, err := readBoundPeers(source)
-	return info.ChatClientLaunch != "", currentSetError(source, Source(), err)
-}
-
 // HasCodexResumeListener distinguishes a verified older reporter from the
 // reporter with the holder-owned subscription mode.
 func HasCodexResumeListener(source string) (bool, error) {
@@ -308,12 +286,6 @@ func (p pair) members() []member {
 	}
 	if len(p.teamTool) != 0 {
 		members = append(members, member{TeamToolName, 0o555, p.teamTool})
-	}
-	if len(p.chatLaunch) != 0 {
-		members = append(members, member{chatLaunchName, 0o555, p.chatLaunch})
-	}
-	if len(p.relay) != 0 {
-		members = append(members, member{relayName, 0o555, p.relay})
 	}
 	if len(p.image) != 0 {
 		members = append(members, member{imageName, 0o555, p.image})

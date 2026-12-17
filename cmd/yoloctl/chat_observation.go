@@ -7,9 +7,9 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 )
@@ -97,14 +97,10 @@ func observeManagedChatAttempt(ctx, runtime context.Context, space string, store
 			return managedchat.Status{}, err
 		}
 	}
-	result := managedchat.Status{Room: room}
-	if err := agentbox.CheckChatMigration(store, room); err != nil {
-		if !errors.Is(err, agentbox.ErrMigrationPending) {
-			return managedchat.Status{}, err
-		}
-		result.Pending = []string{err.Error()}
-		return withUploadIDs(result), nil
+	if status, legacy, err := legacyChatStatus(space, store, room); legacy || err != nil {
+		return status, err
 	}
+	result := managedchat.Status{Room: room}
 	if room.Prepared && room.RuntimeEnabled {
 		// Missing/substituted private state is an error, not a runtime absence
 		// that could authorize automatic recovery while opening a view.
@@ -167,6 +163,20 @@ func observeManagedChatAttempt(ctx, runtime context.Context, space string, store
 // withUploadIDs marks a room whose server was not observed. This build always
 // sends the field with a room, so an absent field identifies an older
 // controller, whose build predates upload IDs.
+// legacyChatStatus keeps the status of a room on its old server box readable:
+// the room, one Pending entry with the remedy, no ready or setup claim and
+// unknown upload support.
+func legacyChatStatus(space string, store managedchat.Store, room *managedchat.Room) (managedchat.Status, bool, error) {
+	err := requireServiceChatRoom(space, store, room)
+	if err == nil {
+		return managedchat.Status{}, false, nil
+	}
+	if !errors.Is(err, legacychat.ErrRoom) {
+		return managedchat.Status{}, false, err
+	}
+	return withUploadIDs(managedchat.Status{Room: room, Pending: []string{err.Error()}}), true, nil
+}
+
 func withUploadIDs(status managedchat.Status) managedchat.Status {
 	if status.Room != nil && status.UploadIDs == "" {
 		status.UploadIDs = managedchat.UploadIDsUnknown

@@ -429,38 +429,36 @@ exec tar -cf - "$@"
         require(self.selected_binary() == self.candidate, 'upgrade did not select the candidate controller')
         require('vm' in prompts and self.vm(self.candidate, 'cat', '/proc/sys/kernel/random/boot_id') != old_boot,
                 f'{self.backend} qualification did not replace the VM')
+        # Both adapters move the room from its server box to the VM service.
+        new_room = self.room(self.candidate)
+        self.verify_room_identity(old_room, new_room)
+        spellings = ('vm-service',) if self.backend == 'lima' else ('firecracker-service', 'vm-service')
+        require(new_room.get('backend') in spellings and new_room['server'] == old_room['server'],
+                f'upgraded {self.backend} room did not switch to the VM chat service')
+        names = set(self.vm(self.candidate, 'nerdctl', 'ps', '-a', '--format', '{{.Names}}').splitlines())
+        require(old_room['server']['name'] not in names, 'upgrade kept the old chat server container')
+        self.check_daemon(self.candidate, pin, after_daemon, data, 'after')
+        backup = self.root / 'pre-service-backup.tar'
+        self.vm_capture(self.candidate, backup, 'cat', str(room_dir / backup.name))
+        backup_schema = room_schema(backup, PurePosixPath('chat', old_room['id'], 'data'), self.root)
+        require(backup_schema == old_schema, f'native backup schema {backup_schema} differs from released schema {old_schema}')
+        note(f'PASS backup: native pre-service backup retains schema {backup_schema}')
         if self.backend == 'lima':
-            self.check_lima_replacement(old_room, data, pin, after_daemon, prior, receipts)
+            self.check_lima_replacement(prior, pin, receipts, names)
         else:
-            new_room = self.room(self.candidate)
-            self.verify_room_identity(old_room, new_room)
-            require(new_room.get('backend') in ('firecracker-service', 'vm-service'),
-                    'upgraded Firecracker room did not switch to the VM chat service')
-            self.check_daemon(self.candidate, pin, after_daemon, data, 'after')
-            backup = self.root / 'pre-service-backup.tar'
-            self.vm_capture(self.candidate, backup, 'cat', str(room_dir / backup.name))
-            backup_schema = room_schema(backup, PurePosixPath('chat', old_room['id'], 'data'), self.root)
-            require(backup_schema == old_schema, f'native backup schema {backup_schema} differs from released schema {old_schema}')
-            note(f'PASS backup: native pre-service backup retains schema {backup_schema}')
             for box, agent in BOXES.items():
                 self.check_replacement(box, agent, prior[box], pin['revision'], receipts[box])
         require(self.history(self.candidate, markers) == before_history, 'chat history changed across migration')
         note('PASS upgrade: both boxes were recreated, member IDs and message references survived')
         note('PASS stores: fresh client state, exact RO/RW binds and automatic named connections')
 
-    def check_lima_replacement(self, old_room, data, pin, daemon, prior, receipts):
+    def check_lima_replacement(self, prior, pin, receipts, names):
         status = self.chat_status(self.candidate)
         require(status['server_ready'], 'Lima upgrade left the managed room unready')
-        restored = status['room']
-        self.verify_room_identity(old_room, restored)
-        require(not restored.get('backend') and restored['server'] == old_room['server'],
-                'Lima upgrade changed the legacy room server')
         mounted = {member['id'] for member in status['members'] if member.get('box_data_projection')}
-        require({member['id'] for member in old_room['members']} <= mounted,
+        require({member['id'] for member in status['room']['members']} <= mounted,
                 'one or more Lima participant projections did not migrate')
-        names = set(self.vm(self.candidate, 'nerdctl', 'ps', '-a', '--format', '{{.Names}}').splitlines())
         require(LIMA_STOPPED_BOX not in names, f'upgrade created stopped participant {LIMA_STOPPED_BOX}')
-        self.check_daemon(self.candidate, pin, daemon, data, 'after')
 
         # Observe the upgrade's automatic connect before starting the stopped
         # participant. No explicit server recovery or client connect runs here.
@@ -535,7 +533,7 @@ test "$(cat "$2/qualification-write")" = probe
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--backend', choices=('firecracker', 'lima'), default='firecracker',
-                        help='Lima exercises automatic room restoration with a running and a stopped participant')
+                        help='Lima exercises the move to the VM service with a running and a stopped participant')
     parser.add_argument('--scratch-parent', type=Path, default=Path(tempfile.gettempdir()),
                         help='Existing directory for the disposable fixture (use a short path for VM sockets)')
     args = parser.parse_args()

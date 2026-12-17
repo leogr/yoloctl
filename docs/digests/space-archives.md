@@ -1,7 +1,7 @@
 # Space archives and restore
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying fixes; audit rules payload `eddfb42a14f31c9f8d85069f2a861931367da86d`; archive-path expansion `1d265df3` and accompanying changes; grow guard `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; native links `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior.
-Export progress verified at `f03e70a9` and accompanying changes.
+Export progress verified at `f03e70a9` and accompanying changes. Chat archive conversion to the VM service verified at `017926b0a` and accompanying changes.
 
 [FACT] Host-only `space export SPACE ARCHIVE.tar.gz` stores a version-3
 manifest, `state.tar` and a separate [host-definition part](space-host-definitions.md)
@@ -99,18 +99,28 @@ move-aside steps; without team text the box is created without the
 projection. [25](#source-25) [26](#source-26)
 
 [FACT] Chat retains desired membership and private server data. The separate
-server-data archive contains private directories and regular files. A moved
-room exports its active server data. The retired box's recovery files stay
-on the source disk. An independent import gives the room and members fresh
-identities and credentials.
+server-data archive contains private directories and regular files. Export
+keeps the room's original declaration and the presence or absence of its
+backend, converting nothing. A pending channel lifecycle blocks a public
+export (a room still on its old server box gets the `space upgrade` remedy);
+only the move's private backup carries it. A moved room exports its active
+server data. The retired box's recovery files stay on the source disk. An
+independent import gives the room and members fresh identities and
+credentials. One transform, shared by the host seed and the native restore,
+validates the source, materializes a schema-1 room's default channel and
+restores every room as `vm-service` on Firecracker or freshly provisioned Lima.
+It drops only the verified old server declaration before box IDs are remapped;
+any other box at the reserved name is refused before import. The old server's
+archived box-data folders go to the new room's private
+`pre-service-box-data`, outside live box data, and a retry accepts only the
+same content. Import creates no box and asks nothing.
 It clears the `airc` store when the archived room ledger and private mounted
 member projection prove that the source used it for managed chat. It replaces
 the generated `chat-member` files and preserves other files under the box
 root. Unclassified and ordinary `airc` folders retain their contents across
 destination profile changes. An older
-archive with no box-data section still restores. A service room restores as a
-service on Firecracker or on freshly provisioned Lima.
-[15](#source-15) [16](#source-16) [19](#source-19) [22](#source-22) [23](#source-23)
+archive with no box-data section still restores.
+[15](#source-15) [16](#source-16) [19](#source-19) [22](#source-22) [23](#source-23) [29](#source-29)
 Before activating the imported space, yoloctl resolves a stopped schema-12
 chat database's account map against aircd's committed room marker. It derives each pair from the saved source IDs and verifies the destination ledger. A second
 export can include the restored database before chat starts. The private
@@ -155,18 +165,19 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 12. <a id="source-12"></a> [Native export regressions](../../internal/spacearchive/native_export_test.go#L63) — Codex and custom-profile round trips, original bytes/links retained and unsafe targets rejected by name.
 13. <a id="source-13"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L49-L60) — `state_archive_excludes` identifies disposable process state.
 14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L548-L555) — `Profile.Validate` rejects unsafe exclusion paths.
-15. <a id="source-15"></a> [Managed chat archive implementation](../../internal/spacearchive/chat.go#L25) — `writeChatState`, `validateChatEntry`, `restoreChatState`.
-16. <a id="source-16"></a> [Managed chat archive regressions](../../internal/spacearchive/chat_test.go#L1) — independent identities, interrupted restore and unsafe inventories.
+15. <a id="source-15"></a> [Managed chat archive implementation](../../internal/spacearchive/chat.go#L21-L114) — `writeChatState` (the pending-lifecycle refusal outside the backup), `validateChatEntry`, `restoreChatState`, `WriteChatBackup`; the old room's refusal in `exportNativeSpace` (cmd/yoloctl/space_archive_internal.go).
+16. <a id="source-16"></a> [Managed chat archive regressions](../../internal/spacearchive/chat_test.go#L1) — independent identities, interrupted restore and unsafe inventories; `TestPendingLifecycleIsExportedOnlyInThePrivateBackup` in chat_fence_test.go.
 17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L130-L132) — the `DataDiskGrow` refusal in `exportSpace`.
 18. <a id="source-18"></a> [Audit rules archive](../../internal/spacearchive/audit.go#L18) — `writeAuditRuleState`, `auditArchiveReader`; state.go reads `audit-rules/` beside `accounts` and `chat`.
 
-19. <a id="source-19"></a> [Service room import backend](../../internal/controller/chat.go#L61) — `ImportedChatRoom`.
+19. <a id="source-19"></a> [Import transform](../../internal/controller/chat.go#L27-L110) — `ReidentifyImportedChat`, `ArchivedChatServer` and `ImportedChatRoom`; tests in chat_import_room_test.go.
 20. <a id="source-20"></a> [Export progress](../../cmd/yoloctl/space_archive.go#L194-L283) — `exportSpace`, `spaceExportProgress`, `writeExclusiveArchive`.
 21. <a id="source-21"></a> [Payload passes](../../internal/spacearchive/archive.go#L99-L160) — `WriteWithProgress`, `writePart`.
-22. <a id="source-22"></a> [Native box-data state](../../internal/spacearchive/box_data.go#L24-L71) — writer, link validation and restore.
+22. <a id="source-22"></a> [Native box-data state](../../internal/spacearchive/box_data.go#L25-L72) — writer, link validation and restore.
 23. <a id="source-23"></a> [Imported chat projections](../../internal/managedchat/archive_member.go#L17) — generated credential files and ownership.
 24. <a id="source-24"></a> [Verified projection](../../internal/agentbox/codex_projection.go#L138-L152) — `GeneratedCodexRequirements`, the export skip's test; verified at `1f405f25`.
 25. <a id="source-25"></a> [Creation projection](../../internal/agentbox/codex_projection.go#L323-L399) — `prepareCodexProjection`; `writeCodexProjection` (L687) reads the installed team text and `composeCodexRequirements` (L759) composes the file; verified at `1f405f25`.
 26. <a id="source-26"></a> [Move-aside refusal](../../internal/agentbox/codex_projection.go#L38) — `ErrCodexRequirementsOccupied`; verified at `1f405f25`.
 27. <a id="source-27"></a> [Restore completion and recovery](../../internal/spacearchive/chat_import.go#L172-L257) — `FinishChatImport` and its database proof, verified on `2b9b74d69` and accompanying changes.
-28. <a id="source-28"></a> [Second export regression](../../internal/spacearchive/chat_import_test.go#L71-L175) — completed import exports before chat starts.
+28. <a id="source-28"></a> [Second export regression](../../internal/spacearchive/chat_import_test.go#L72-L176) — completed import exports before chat starts.
+29. <a id="source-29"></a> [Old server folders](../../internal/spacearchive/box_data.go#L157-L303) — `restoreBoxData` classifies the archived server folder with `ArchivedChatServer`; `restoreRetiredChatServerData`; `TestRC5LegacyRoomJourney` in cmd/yoloctl/chat_rc5_journey_test.go runs an AIRC rc.5 room through export, both restore paths and repeat exports.

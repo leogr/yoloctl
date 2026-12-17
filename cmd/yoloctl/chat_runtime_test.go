@@ -27,15 +27,15 @@ func roomRuntimeFixture(t *testing.T) (managedchat.Store, managedchat.Inventory)
 
 func TestChatEnsureOwnsReservedServerAndNeverAdoptsNames(t *testing.T) {
 	s, i := roomRuntimeFixture(t)
-	if _, err := ensureManagedRoom(s, chatRuntimeRequest{DefaultHuman: "person"}, managedchat.Inventory{}); err == nil {
+	if _, err := ensureManagedRoom(s, chatRuntimeRequest{backend: managedchat.ServerBackendVM, DefaultHuman: "person"}, managedchat.Inventory{}); err == nil {
 		t.Fatal("partial inventory accepted")
 	}
 	i.Declarations["chat"] = ""
-	if _, err := ensureManagedRoom(s, chatRuntimeRequest{DefaultHuman: "person"}, i); err == nil {
+	if _, err := ensureManagedRoom(s, chatRuntimeRequest{backend: managedchat.ServerBackendVM, DefaultHuman: "person"}, i); err == nil {
 		t.Fatal("unrelated default server adopted")
 	}
 	delete(i.Declarations, "chat")
-	r, err := ensureManagedRoom(s, chatRuntimeRequest{ServerBox: "room", DefaultHuman: "person"}, i)
+	r, err := ensureManagedRoom(s, chatRuntimeRequest{backend: managedchat.ServerBackendVM, ServerBox: "room", DefaultHuman: "person"}, i)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,25 +44,25 @@ func TestChatEnsureOwnsReservedServerAndNeverAdoptsNames(t *testing.T) {
 	}
 	// A later caller's OS username is only a new-room default, never an
 	// implicit human identity replacement on a previously owned room.
-	again, err := ensureManagedRoom(s, chatRuntimeRequest{DefaultHuman: "different"}, i)
+	again, err := ensureManagedRoom(s, chatRuntimeRequest{backend: managedchat.ServerBackendVM, DefaultHuman: "different"}, i)
 	if err != nil || again.ID != r.ID || again.Generation != r.Generation || again.Human.ID != r.Human.ID {
 		t.Fatal(again, err)
 	}
 	i.Declarations["room"] = agentbox.NewIdentity()
-	if _, err := ensureManagedRoom(s, chatRuntimeRequest{}, i); err == nil {
+	if _, err := ensureManagedRoom(s, chatRuntimeRequest{backend: managedchat.ServerBackendVM}, i); err == nil {
 		t.Fatal("reused server declaration adopted")
 	}
 }
 
 func TestChatEnableRefusesExistingRuntimeEvenReservedDeclaration(t *testing.T) {
 	s, i := roomRuntimeFixture(t)
-	r, err := s.Ensure("", "person", i)
+	r, err := s.EnsureBackend("", "person", i, managedchat.ServerBackendVM)
 	if err != nil {
 		t.Fatal(err)
 	}
 	i.Declarations[r.Server.Name] = r.Server.ID
 	i.Runtime[r.Server.Name] = true
-	if _, err := ensureManagedRoom(s, chatRuntimeRequest{}, i); err == nil {
+	if _, err := ensureManagedRoom(s, chatRuntimeRequest{backend: managedchat.ServerBackendVM}, i); err == nil {
 		t.Fatal("preexisting container adopted")
 	}
 	got, err := s.Load()
@@ -89,7 +89,7 @@ func TestChatEnrollmentRequiresDeclaredFeatureWithoutChangingDeclaration(t *test
 			s, inventory := roomRuntimeFixture(t)
 			s.Space = cfg.Space
 			inventory.Declarations[cfg.Name] = cfg.ID
-			room, err := ensureManagedRoom(s, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
+			room, err := ensureManagedRoom(s, chatRuntimeRequest{backend: managedchat.ServerBackendVM, DefaultHuman: "person"}, inventory)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -143,7 +143,7 @@ func TestChatRuntimeRegistrySeparatesOperatorsFromHumanIdentity(t *testing.T) {
 
 func TestManagedServerDeclarationRequiresExactConfinedWorkload(t *testing.T) {
 	r := &managedchat.Room{Server: managedchat.Box{Name: "chat", ID: agentbox.NewIdentity()}}
-	cfg := agentbox.Config{Name: "chat", ID: r.Server.ID, Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("chat"), Features: []string{"yolo.chat.skill"}, SessionCommand: managedServerArgv()}
+	cfg := agentbox.Config{Name: "chat", ID: r.Server.ID, Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("chat"), Features: []string{"yolo.chat.skill"}, SessionCommand: agentbox.ChatServerCommand()}
 	if err := validateManagedServer(&cfg, r); err != nil {
 		t.Fatal(err)
 	}

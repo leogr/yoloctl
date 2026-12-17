@@ -19,6 +19,9 @@ import (
 
 const bridgeName = "browser-bridge"
 const shimName = "open-url"
+
+// relayName and chatLaunchName are programs of older sets, whose hashes a
+// bound set's verification still checks.
 const relayName = "chat-artifact-relay"
 const imageName = "image-paste"
 const agyName = "agy-launch"
@@ -55,10 +58,8 @@ type pair struct {
 	bridge               []byte
 	shim                 []byte
 	image                []byte
-	relay                []byte
 	observe              []byte
 	agy                  []byte
-	chatLaunch           []byte
 	teamTool             []byte
 	nativeReleaseInstall []byte
 	record               []byte
@@ -106,26 +107,12 @@ func readPair(files fs.FS, arch string) (pair, error) {
 	if len(agy) == 0 || info.AgyLaunch != digest(agy) {
 		return pair{}, errors.New("agy launcher differs from its build receipt")
 	}
-	chatLaunch, err := fs.ReadFile(files, "embedded/"+arch+"/"+chatLaunchName)
-	if err != nil {
-		return pair{}, err
-	}
-	if len(chatLaunch) == 0 || info.ChatClientLaunch != digest(chatLaunch) {
-		return pair{}, errors.New("chat client launcher differs from its build receipt")
-	}
 	installer, err := fs.ReadFile(files, "embedded/"+arch+"/"+NativeReleaseInstallName)
 	if err != nil {
 		return pair{}, err
 	}
 	if len(installer) == 0 || info.NativeReleaseInstall != digest(installer) {
 		return pair{}, errors.New("native release installer differs from its build receipt")
-	}
-	relay, err := fs.ReadFile(files, "embedded/"+arch+"/"+relayName)
-	if err != nil {
-		return pair{}, err
-	}
-	if len(relay) == 0 || info.Relay != digest(relay) {
-		return pair{}, errors.New("chat artifact relay differs from its build receipt")
 	}
 	teamTool, err := fs.ReadFile(files, "embedded/"+arch+"/"+TeamToolName)
 	if err != nil {
@@ -134,7 +121,7 @@ func readPair(files fs.FS, arch string) (pair, error) {
 	if len(teamTool) == 0 || info.TeamTool != digest(teamTool) {
 		return pair{}, errors.New("yolo-team differs from its build receipt")
 	}
-	result := pair{teamTool: teamTool, identity: identity, bridge: bridge, shim: shim, observe: observe, agy: agy, chatLaunch: chatLaunch, relay: relay, nativeReleaseInstall: installer, record: record}
+	result := pair{teamTool: teamTool, identity: identity, bridge: bridge, shim: shim, observe: observe, agy: agy, nativeReleaseInstall: installer, record: record}
 	if info.ImagePaste != "" {
 		result.image, err = fs.ReadFile(files, "embedded/"+arch+"/"+imageName)
 		if err != nil {

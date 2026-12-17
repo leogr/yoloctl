@@ -102,7 +102,7 @@ The root README.md describes the latest tagged release; change it only when prep
 | How does `chat export` read a room's retained history and write it as text, JSON lines or a ZIP with attachments? | [CLI](specs/cli.md) | [Chat export](digests/chat-export.md) |
 | How are host clipboard PNGs published with bounded input and uncertain-result recovery? | [Controller](specs/controller.md) | [Chat image publication](digests/chat-images.md) |
 | Which panes may display chat image preview cells, and what happens to other image placeholders in the TUI? | [TUI](specs/tui.md) | [Chat image previews](digests/chat-image-previews.md) |
-| How does the host read a chat image artifact for a preview, and how is the confined relay bounded? | [TUI](specs/tui.md) | [Chat image fetch](digests/chat-image-fetch.md) |
+| How does the host read a chat image artifact for a preview, and how is the guest reader bounded? | [TUI](specs/tui.md) | [Chat image fetch](digests/chat-image-fetch.md) |
 | How does a chat pane ask for, draw and release an image preview? | [TUI](specs/tui.md) | [Chat image panes](digests/chat-image-panes.md) |
 | How do Markdown pictures of local files and posted images show in Follow and chat? | [TUI](specs/tui.md) | [Local pictures](digests/markdown-images.md), [posted images](digests/markdown-posted-images.md) |
 | How does a posted file show in chat, and which chips offer Show? | [TUI](specs/tui.md) | [Chat file chips](digests/chat-file-chips.md) |

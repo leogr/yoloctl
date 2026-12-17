@@ -44,14 +44,6 @@ func newChatCmd() *cobra.Command {
 		if cmd.Flags().Changed("file-limit") {
 			return runChatFileLimit(cmd)
 		}
-		if jsonOutput, _ := cmd.Flags().GetBool("json"); !jsonOutput && recreateOfferInteractive(cmd) {
-			// Interactive only: read the room's server, then offer before ensure.
-			if status, err := callChatController(cmd.Context(), cmd, "chat.status", chatRuntimeRequest{}); err == nil {
-				if err := offerChatServerRecreate(cmd, status, chatEnsureInput(cmd)); err != nil {
-					return err
-				}
-			}
-		}
 		return runChatCommand(cmd, "chat.ensure", chatEnsureInput(cmd))
 	}
 	status := &cobra.Command{Use: "status", Short: "Inspect the room, server and pending member binds", Args: cobra.NoArgs}
@@ -167,7 +159,7 @@ var chatRestartInBox = func() bool {
 }
 
 func chatIdentityFlags(cmd *cobra.Command) {
-	cmd.Flags().String("box", "", "Server box name on first creation (default chat); an unrelated box is never adopted")
+	cmd.Flags().String("box", "", "Reserved server name on first creation (default chat)")
 	cmd.Flags().String("human", "", "Human display identity on first creation (default local user)")
 }
 
@@ -274,11 +266,6 @@ func writeChatStatus(cmd *cobra.Command, status managedchat.Status) error {
 	}
 	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s on %s: %s (desired generation %d)\n", status.Room.Channel, status.Room.Server.Name, state, status.Room.Generation); err != nil {
 		return err
-	}
-	if s := status.Server; s != nil && s.RecreatePending {
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  server %s: %s\n", status.Room.Server.Name, s.Reason); err != nil {
-			return err
-		}
 	}
 	for _, member := range status.Members {
 		kind := "enrolled"

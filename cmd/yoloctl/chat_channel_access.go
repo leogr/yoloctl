@@ -5,28 +5,21 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
-	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
 )
 
-func openChannelAccessControl(ctx context.Context, space string, room *managedchat.Room, boxes []boxstate.Box) (managedchat.Control, error) {
-	if room.Backend.IsService() {
-		return chatServiceControl(ctx, space, room)
+// openChannelAccessControlFn is the access upgrade's control of the room's
+// verified service.
+var openChannelAccessControlFn = openChannelAccessControl
+
+func openChannelAccessControl(ctx context.Context, space string, room *managedchat.Room, _ []boxstate.Box) (managedchat.Control, error) {
+	if legacychat.Is(room) {
+		return managedchat.Control{}, legacychat.Error(space)
 	}
-	for _, box := range boxes {
-		if box.Name != room.Server.Name || box.Config == nil {
-			continue
-		}
-		if !holderUnitActiveFn(ctx, container.New(space), room.Server.Name) {
-			break
-		}
-		control, _, err := managedServerControl(ctx, room, box.Config)
-		return control, err
-	}
-	return managedchat.Control{}, errors.New("managed server is not running; explicitly chat ensure before changing channels")
+	return chatServiceControl(ctx, space, room)
 }
 
 func verifiedChannelAccess(ctx context.Context, store managedchat.Store, room *managedchat.Room, control managedchat.Control) (managedchat.Applied, error) {
@@ -115,7 +108,7 @@ func channelAccessAction(method string) (managedchat.ChannelAccessAction, bool) 
 // applyLiveChannelAccess runs under the room's write admission. The current
 // catalog and server must still prove the identities selected by the caller.
 func applyLiveChannelAccess(ctx context.Context, store managedchat.Store, room *managedchat.Room, method string, input chatChannelRequest, inventory managedchat.Inventory, boxes []boxstate.Box) (*chatChannelAccessOutcome, error) {
-	if err := agentbox.CheckChatMigration(store, room); err != nil {
+	if err := requireServiceChatRoom(store.Space, store, room); err != nil {
 		return nil, err
 	}
 	if room.DiskID != input.DiskID || room.ID != input.RoomID || room.Generation != input.Generation ||

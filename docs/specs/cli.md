@@ -330,15 +330,16 @@ instead. An existing member uses `chat channel add` to request an invitation.
 Revocation takes a box name
 (its one active membership) or an immutable member ID and removes the private
 files after the server applies the withdrawal. None of these commands boots
-a VM or adopts an unrelated server box. Required AIRC interfaces are probed;
-an unsupported image fails without a TCP fallback. `chat connect/disconnect BOX`
+a VM or adopts a box as the server: the room runs as a VM chat service, and a
+room still on its old server box gets only the `space upgrade` remedy.
+Required AIRC interfaces are probed; an unsupported image fails without a TCP
+fallback. `chat connect/disconnect BOX`
 acts on one named participant client, independently of enrollment or an agent
 wake listener. Host-only `chat nickname NICK` preserves
 authentication and saves the next connection's display nickname; reconnect the
 human view explicitly. Box lifecycle role synchronization preserves published
-changes as pending when the managed chat holder is stopped and control is
-absent/refused; `chat ensure` explicitly starts it. Verified live orphan servers
-still receive role updates. [6](#source-6) [7](#source-7) [8](#source-8) [38](#source-38)
+changes as pending when the VM chat service is stopped; `chat ensure`
+explicitly starts it. [6](#source-6) [7](#source-7) [8](#source-8) [38](#source-38)
 
 [FACT] Host-only `chat ensure --restart` retires the VM chat service unit it
 observed twice and starts it once, even if it still answers. It keeps the

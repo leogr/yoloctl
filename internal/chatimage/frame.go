@@ -102,8 +102,3 @@ func PlaceholderRow(r, cols int) string {
 	}
 	return b.String()
 }
-
-// RecreateNotice is the host controller's verified remedy for a legacy chat server.
-type RecreateNotice string
-
-func (n RecreateNotice) Error() string { return string(n) }

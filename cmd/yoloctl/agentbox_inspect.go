@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/port"
@@ -282,6 +284,10 @@ type inspectIdentity struct {
 	// LegacyRuntime: the box runs the pre-native runtime; it is never started
 	// or restarted again, only recreated.
 	LegacyRuntime bool `json:"legacy_runtime,omitempty"`
+	// ChatMove is the one remedy when this declaration is the old server box
+	// of a room that still has to move: it is never started, restarted or
+	// recreated again, and no prompt offers that.
+	ChatMove string `json:"chat_move,omitempty"`
 }
 
 type inspectWorkdir struct {
@@ -451,6 +457,9 @@ func buildInspectReport(ctx context.Context, space, name string, b boxstate.Box)
 	}
 
 	if cfg := b.Config; cfg != nil {
+		if err := agentbox.RequireNotOldChatServer(cfg); errors.Is(err, legacychat.ErrRoom) {
+			r.Identity.ChatMove = err.Error()
+		}
 		r.Identity.Agent = cfg.Agent
 		r.Identity.SchemaVersion = cfg.SchemaVersion
 		r.Identity.ConfigPath = cfg.Path()

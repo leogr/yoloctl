@@ -104,5 +104,5 @@ proof.
 15. <a id="source-15"></a> [Startup isolation](../../internal/tui/tui_test.go#L947) — `TestTUIPinsStartupSpace`.
 16. <a id="source-16"></a> [Resolver regressions](../../internal/config/context_test.go#L142) — `TestResolveSpaceEnvironment`.
 17. <a id="source-17"></a> [Created-space follow](../../internal/tui/space_follow.go#L1) — `recordConsoleRun`, `syncCreated`, `followCreated`.
-18. <a id="source-18"></a> [Palette create argv](../../cmd/yoloctl/tui_welcome.go#L76) — `tuiCreatedSpace`.
+18. <a id="source-18"></a> [Palette create argv](../../cmd/yoloctl/tui_welcome.go#L77) — `tuiCreatedSpace`.
 19. <a id="source-19"></a> [Console exit code](../../internal/tui/term/console.go#L210) — `Console.LastExit`.

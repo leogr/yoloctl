@@ -9,7 +9,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
@@ -17,6 +16,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/session"
@@ -29,18 +29,18 @@ import (
 
 // sessionRestartOffer is what offerSessionRestarts needs from the host: the
 // updated controller's box inventory and managed room, its conditional box
-// restart and chat ensure, and whether a person can answer a prompt.
+// restart, and whether a person can answer a prompt.
 type sessionRestartOffer struct {
 	inventory func(context.Context) ([]boxstate.Box, error)
-	// chatServer names the managed room's server box ("" without a room).
+	// chatServer names the managed room's reserved server name ("" without
+	// a room). An old server box there is retired by space upgrade, never
+	// restarted.
 	chatServer func(context.Context) (string, error)
 	// restart restarts name only while it still runs the listed holder;
 	// startWorkload also starts its declared session_command again.
 	restart func(ctx context.Context, name, holder string, startWorkload bool) error
 	// drift resolves the full drift of only the named boxes (box.drift).
-	drift func(ctx context.Context, names []string) ([]boxDriftView, error)
-	// ensureChat is the ordinary `chat ensure`.
-	ensureChat  func(context.Context) error
+	drift       func(ctx context.Context, names []string) ([]boxDriftView, error)
 	interactive bool
 	in          io.Reader
 	errw        io.Writer
@@ -84,9 +84,6 @@ func hostSessionRestartOffer(cmd *cobra.Command, boot *spaceconfig.Bootstrap) se
 				return nil, err
 			}
 			return view, nil
-		},
-		ensureChat: func(ctx context.Context) error {
-			return ensureControllerChat(ctx, boot, cmd.ErrOrStderr(), "")
 		},
 		// The prompt needs a person on both ends: a terminal to read the
 		// answer from and one showing the question.
@@ -208,9 +205,6 @@ const (
 	// workloadSession is a declared session_command, started again by the
 	// restart itself.
 	workloadSession
-	// chatServerSession is the managed room's server, started again through
-	// chat ensure, which also confirms readiness and membership.
-	chatServerSession
 )
 
 // staleSession is a running session whose holder answered as another build,
@@ -223,10 +217,7 @@ type staleSession struct {
 // recovery is the manual step that brings a restarted session's workload
 // back, "" for an agent box.
 func (s staleSession) recovery(space string) string {
-	switch s.kind {
-	case chatServerSession:
-		return fmt.Sprintf("yoloctl chat ensure --space %s", space)
-	case workloadSession:
+	if s.kind == workloadSession {
 		return fmt.Sprintf("yoloctl box attach %s --space %s", s.name, space)
 	}
 	return ""
@@ -235,7 +226,8 @@ func (s staleSession) recovery(space string) string {
 // staleSessions splits running sessions into those of another build that
 // can be bound to a holder incarnation, and those that are left running
 // because they could not be asked or identified. chatServer is the room's
-// server box; when the room could not be read (!chatKnown), a declared
+// reserved server name: an old server box there is left for space upgrade to
+// retire. When the room could not be read (!chatKnown), a declared
 // session_command cannot be classified, so that box is left running too.
 func staleSessions(boxes []boxstate.Box, chatServer string, chatKnown bool) (stale []staleSession, unknown []string) {
 	for _, b := range boxes {
@@ -248,7 +240,6 @@ func staleSessions(boxes []boxstate.Box, chatServer string, chatKnown bool) (sta
 		case b.Session.Build != boxstate.SessionBuildOther || b.Session.Holder == "" || workload && !chatKnown:
 			unknown = append(unknown, b.Name)
 		case chatServer != "" && b.Name == chatServer:
-			stale = append(stale, staleSession{b.Name, b.Session.Holder, chatServerSession})
 		case workload:
 			stale = append(stale, staleSession{b.Name, b.Session.Holder, workloadSession})
 		default:
@@ -308,10 +299,7 @@ func offerSessionRestarts(ctx context.Context, space string, o sessionRestartOff
 		if s.kind == agentSession && !explicit {
 			cliNotice(logging.Host, "Box %s: %s", s.name, restartConversationNote(conversations[s.name]))
 		}
-		switch s.kind {
-		case chatServerSession:
-			cliNotice(logging.Host, "%s is the managed chat server: restarting it restarts the room on this build, and every connected chat client must reconnect.", s.name)
-		case workloadSession:
+		if s.kind == workloadSession {
 			cliNotice(logging.Host, "%s runs a managed workload, which is started again after its restart.", s.name)
 		}
 	}
@@ -319,10 +307,7 @@ func offerSessionRestarts(ctx context.Context, space string, o sessionRestartOff
 		lines := []string{lead}
 		for _, s := range stale {
 			lines = append(lines, sessionRestartCommand(space, s.name))
-			switch s.kind {
-			case chatServerSession:
-				lines = append(lines, s.recovery(space)+"   # then start the chat room again on this build")
-			case workloadSession:
+			if s.kind == workloadSession {
 				lines = append(lines, s.recovery(space)+"   # then start its managed workload again, and detach")
 			}
 		}
@@ -391,22 +376,17 @@ func offerSessionRestarts(ctx context.Context, space string, o sessionRestartOff
 				// and refused with the recreation remedy it printed. Consent to
 				// restart is not consent to recreate: the others still run.
 				refused = append(refused, s.name)
-				if what := map[sessionKind]string{chatServerSession: "The chat room", workloadSession: "The managed workload of " + s.name}[s.kind]; what != "" {
-					cliWarn(logging.Host, "%s may be down. Recover it after recreating the box:\nyoloctl box recreate %s --space %s\n%s", what, s.name, space, s.recovery(space))
+				if s.kind == workloadSession {
+					cliWarn(logging.Host, "The managed workload of %s may be down. Recover it after recreating the box:\nyoloctl box recreate %s --space %s\n%s", s.name, s.name, space, s.recovery(space))
 				}
 				continue
 			}
-			down(map[sessionKind]string{chatServerSession: "The chat room", workloadSession: "The managed workload of " + s.name}[s.kind])
+			if s.kind == workloadSession {
+				down("The managed workload of " + s.name)
+			}
 			return notAttempted(err)
 		}
 		restarted++
-		if s.kind == chatServerSession {
-			if err := o.ensureChat(ctx); err != nil {
-				down("The chat room")
-				return notAttempted(fmt.Errorf("start the chat room again: %w", err))
-			}
-			cliNotice(logging.Host, "The chat room was restarted on this build; every connected chat client must reconnect.")
-		}
 	}
 	if restarted > 0 {
 		cliNotice(logging.Host, "Restarted %s on this build.", boxCount(restarted))
@@ -476,10 +456,7 @@ func setAsideRecreations(ctx context.Context, space string, o sessionRestartOffe
 				fmt.Sprintf("yoloctl box inspect %s --space %s", s.name, space),
 				fmt.Sprintf("yoloctl box recreate %s --space %s --no-attach", s.name, space),
 			}
-			switch s.kind {
-			case chatServerSession:
-				steps = append(steps, s.recovery(space)+"   # then start the chat room again on this build")
-			case workloadSession:
+			if s.kind == workloadSession {
 				steps = append(steps, s.recovery(space)+"   # then start its managed workload again, and detach")
 			}
 			cliLogLines(slog.LevelWarn, logging.Host, fmt.Sprintf("Box %s runs an agent session of the previous build and also requires recreation (%s), which a restart refuses, so it is left running. Recreation ends its agent's current process and replaces its container: the workdir and the account's native state are kept, other files in the container are lost. Inspect it, then recreate it explicitly if replacement is intended:", s.name, reason), steps)
@@ -582,9 +559,9 @@ func requireStaleSession(ctx context.Context, c *container.Client, name, listed 
 }
 
 // requireRestartableWorkload refuses --start-workload before any teardown
-// unless the box declares a session_command workload other than the managed
-// chat server, which only chat ensure may start: it also confirms readiness
-// and membership.
+// unless the box declares a session_command workload and is not the old
+// server box of a room that still has to move. The reservation identity
+// decides that, never the argv alone.
 func requireRestartableWorkload(space, name string) error {
 	cfg, err := loadManagedAgentbox(space, name)
 	if err != nil {
@@ -594,11 +571,14 @@ func requireRestartableWorkload(space, name string) error {
 }
 
 func restartableWorkload(cfg *agentbox.Config, space string) error {
-	switch {
-	case len(cfg.SessionCommand) == 0:
+	if len(cfg.SessionCommand) == 0 {
 		return asUserError(fmt.Errorf("box %s declares no session_command workload to start again", cfg.Name))
-	case slices.Equal(cfg.SessionCommand, agentbox.ChatServerCommand()):
-		return asUserError(fmt.Errorf("box %s is the managed chat server; start it again with yoloctl chat ensure --space %s", cfg.Name, space))
+	}
+	if err := agentbox.RequireNotOldChatServer(cfg); err != nil {
+		if errors.Is(err, legacychat.ErrRoom) {
+			return asUserError(err)
+		}
+		return err
 	}
 	return nil
 }

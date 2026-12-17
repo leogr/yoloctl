@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"reflect"
 	"slices"
@@ -15,6 +14,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 )
@@ -37,6 +37,40 @@ func DeclaresChat(c *Config) (bool, error) {
 func nativeChatProjectionStore(c *Config) managedchat.Store {
 	native := spaceenv.Current()
 	return managedchat.Store{Space: c.Space, Disk: native.DiskMount, DiskID: native.DiskID, UID: native.UID, GID: native.GID}
+}
+
+// RequireNotOldChatServer refuses the exact declaration that a room reserves
+// as its server while that room still has to move, or its move is pending,
+// whether or not the room ever ran. Only the host's space upgrade moves it.
+// Another identity under the name, or the same argv, is an ordinary box.
+func RequireNotOldChatServer(c *Config) error {
+	if spaceenv.Current() == nil || c == nil || c.ID == "" {
+		return nil
+	}
+	if err := spaceenv.RequireSpace(c.Space); err != nil {
+		return err
+	}
+	s := nativeChatProjectionStore(c)
+	room, err := s.ReadManifestSnapshot()
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if c.Name != room.Server.Name || c.ID != room.Server.ID {
+		return nil
+	}
+	if legacychat.Is(room) {
+		return legacychat.Error(c.Space)
+	}
+	if err := CheckChatMigration(s, room); err != nil {
+		if errors.Is(err, ErrMigrationPending) {
+			return legacychat.Error(c.Space)
+		}
+		return err
+	}
+	return nil
 }
 
 func refreshChatProjection(c *Config) error {
@@ -63,15 +97,23 @@ func refreshChatProjection(c *Config) error {
 		return fmt.Errorf("managed chat projection: %w", err)
 	}
 	if p != nil && p.Server {
+		// The old server box of a room that still has to move is read and
+		// retired only. Its launches and saves are refused by their guards.
 		room, err := s.ReadManifestSnapshot()
 		if err != nil {
 			return err
 		}
-		if err := checkChatMigration(s, room, true); err != nil {
-			return err
+		if room.ID != p.RoomID {
+			return errors.New("managed chat projection changed while it was read")
 		}
-		if room.ID != p.RoomID || room.Backend.IsService() {
-			return errors.New("the chat service reserves this server box name")
+		if room.Backend.IsService() {
+			if err := CheckChatMigration(s, room); err != nil {
+				if errors.Is(err, ErrMigrationPending) {
+					return legacychat.Error(c.Space)
+				}
+				return err
+			}
+			return fmt.Errorf("the chat service reserves the box name %s. Run yoloctl box destroy %s --space %s", c.Name, c.Name, c.Space)
 		}
 		if err := ValidateChatServer(c, managedchat.Box{Name: c.Name, ID: p.BoxID}); err != nil {
 			return err
@@ -131,13 +173,35 @@ func SameDeclaration(a, b *Config) bool {
 // teardown, even when explicit recreation is authorized. It does no I/O on a
 // host-only ordinary Save and never mints IDs or enables a dormant room.
 func ValidateChatDeclaration(c *Config) error {
+	if err := RequireNotOldChatServer(c); err != nil {
+		return err
+	}
 	if err := refreshChatProjection(c); err != nil {
 		return err
 	}
-	if c.chat == nil || c.chat.Server || c.chat.MemberID == "" {
+	if c.chat != nil && c.chat.Server {
+		return legacychat.Error(c.Space)
+	}
+	if c.chat == nil || c.chat.MemberID == "" {
 		return nil
 	}
 	return RequireChatMemberFeature(c, c.chat.MemberID)
+}
+
+// RequireNotRetiredChatServer refuses interactive access to the old server
+// box of a room that still has to move, with the one remedy. Ordinary boxes
+// read only their own projection.
+func RequireNotRetiredChatServer(c *Config) error {
+	if err := RequireNotOldChatServer(c); err != nil {
+		return err
+	}
+	if err := refreshChatProjection(c); err != nil {
+		return err
+	}
+	if c.chat != nil && c.chat.Server {
+		return legacychat.Error(c.Space)
+	}
+	return nil
 }
 
 // RequireChatMemberFeature validates the declaration for an already verified
@@ -194,29 +258,6 @@ func ChatServerCommand() []string {
 	return []string{"/bin/sh", "-c", "umask 077; exec /usr/local/bin/aircd serve --config " + managedchat.ServerConfigMount + "/server.toml"}
 }
 
-func usesChatServerImage(c *Config) (bool, error) {
-	if !slices.Equal(c.SessionCommand, ChatServerCommand()) {
-		return false, nil
-	}
-	if err := spaceenv.RequireSpace(c.Space); err != nil {
-		return false, err
-	}
-	room, err := nativeChatProjectionStore(c).ReadManifestSnapshot()
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	if room.Server.Name != c.Name || room.Backend.IsService() {
-		return false, nil
-	}
-	if err := ValidateChatServer(c, room.Server); err != nil {
-		return false, err
-	}
-	return true, nil
-}
-
 // ValidateChatServer also guards ordinary box create/recreate paths. The
 // reserved declaration ID alone must never project human credentials/control
 // into a declaration edited into an agent, operator or different workload.
@@ -243,36 +284,21 @@ func PrepareChatRuntime(c *Config, inspect func() (*container.Details, error)) e
 	return managedchat.PrepareEndpoints(spaceenv.RunRoot, c.chat, native.UID, native.GID)
 }
 
-// VerifyChatServerStart checks the published reservation before a fresh server
-// process can start, even when the holder alone is being replaced. An existing
-// container also supplies its inspected reader for saved 8 MiB rooms.
-func VerifyChatServerStart(c *Config, inspect func() (*container.Details, error)) error {
+// VerifyChatServerStart refuses a launch of the old server box of a room that
+// still has to move, even when the holder alone is being replaced.
+func VerifyChatServerStart(c *Config, _ func() (*container.Details, error)) error {
+	if err := RequireNotOldChatServer(c); err != nil {
+		return err
+	}
 	if err := refreshChatProjection(c); err != nil {
 		return err
 	}
-	if c.chat == nil || !c.chat.Server {
-		return nil
+	if c.chat != nil && c.chat.Server {
+		// The old server box never starts again: its room moves to the
+		// VM service with the host's space upgrade.
+		return legacychat.Error(c.Space)
 	}
-	native := spaceenv.Current()
-	store := managedchat.Store{Space: c.Space, Disk: native.DiskMount, DiskID: native.DiskID, UID: native.UID, GID: native.GID}
-	r, err := store.Load()
-	if err != nil {
-		return err
-	}
-	if err := store.VerifyPublished(r); err != nil {
-		return err
-	}
-	if r.ArtifactMaxBytes == 0 || inspect == nil {
-		return nil
-	}
-	details, err := inspect()
-	if err != nil {
-		return fmt.Errorf("cannot verify the chat server's mounted reader; inspect the box and retry: %w", err)
-	}
-	if err := verifyChatRuntimeProjection(c, details); err != nil {
-		return err
-	}
-	return RequireChatRelay8(c.Space, c.Name, details)
+	return nil
 }
 
 func chatMounts(p *managedchat.Projection) []Mount {
@@ -304,7 +330,7 @@ func addChatRunOptions(c *Config, opts *container.RunOptions) error {
 	if err != nil {
 		return err
 	}
-	if spaceenv.Native() && enabled && (p == nil || !p.Server) {
+	if spaceenv.Native() && enabled {
 		store := nativeChatProjectionStore(c)
 		box := managedchat.Box{Name: c.Name, ID: c.ID}
 		var err error
@@ -319,7 +345,7 @@ func addChatRunOptions(c *Config, opts *container.RunOptions) error {
 		c.chat = p
 		c.chatLayout = managedchat.FixedLayout
 	}
-	if p == nil || !p.Server && !enabled {
+	if p == nil || !enabled {
 		return nil
 	}
 	for _, m := range opts.Mounts {
@@ -330,11 +356,7 @@ func addChatRunOptions(c *Config, opts *container.RunOptions) error {
 		}
 	}
 	native := spaceenv.Current()
-	if p.Server {
-		if err := managedchat.PrepareEndpoints(spaceenv.RunRoot, p, native.UID, native.GID); err != nil {
-			return err
-		}
-	} else if err := managedchat.PreparePublicEndpoint(spaceenv.RunRoot, p.RoomID, native.UID, native.GID); err != nil {
+	if err := managedchat.PreparePublicEndpoint(spaceenv.RunRoot, p.RoomID, native.UID, native.GID); err != nil {
 		return err
 	}
 	for _, b := range p.Binds {
@@ -355,25 +377,15 @@ func addChatRunOptions(c *Config, opts *container.RunOptions) error {
 	return addChatEnvironment(c, opts, p)
 }
 
-// chatServerEnvironment points the managed server's temporary files at /tmp,
-// which every box policy lets it write. Unset, SQLite falls back to
-// /var/tmp, which older box policies do not grant, so a publication that
-// needs a temporary file failed to store there.
-// SQLITE_TMPDIR is set too because SQLite prefers it to TMPDIR.
-var chatServerEnvironment = map[string]string{"TMPDIR": "/tmp", "SQLITE_TMPDIR": "/tmp"}
-
-// Confined SSH children use env_clear. Supply non-secret discovery values,
-// and the server's temporary directory, through the supervisor's existing
-// child-environment channel, preserving the account injection map without
-// exposing any value in diagnostics. The channel is read when the container
-// is created, so only a recreation applies a change.
+// Confined SSH children use env_clear. Supply non-secret discovery values
+// through the supervisor's existing child-environment channel, preserving the
+// account injection map without exposing any value in diagnostics. The
+// channel is read when the container is created, so only a recreation
+// applies a change.
 func addChatEnvironment(c *Config, opts *container.RunOptions, p *managedchat.Projection) error {
 	identityPath := p.MemberMount
 	if identityPath == "" {
 		identityPath = managedchat.IdentityMount
-	}
-	if p.Server {
-		identityPath = managedchat.HumanMount
 	}
 	account, _ := managedchat.AuthAccount(p.MemberID)
 	env := map[string]string{}
@@ -399,10 +411,6 @@ func addChatEnvironment(c *Config, opts *container.RunOptions, p *managedchat.Pr
 		"AIRC_UPLOAD_BACKEND":  string(managedchat.ServerBackendVM),
 		"AIRC_UPLOAD_SPACE":    c.Space,
 	}
-	if p.ServerBox != "" {
-		discovery["AIRC_UPLOAD_BACKEND"] = "box"
-		discovery["AIRC_UPLOAD_SERVER_BOX"] = p.ServerBox
-	}
 	for key, value := range discovery {
 		if _, exists := c.Env[key]; exists {
 			return fmt.Errorf("%s is reserved for managed chat enrollment", key)
@@ -411,17 +419,6 @@ func addChatEnvironment(c *Config, opts *container.RunOptions, p *managedchat.Pr
 			return errors.New("account injection overlaps managed chat discovery")
 		}
 		if !p.Fixed || key == "YOLOCTL_CHAT_CONFIG" {
-			env[key] = value
-		}
-	}
-	if p.Server {
-		for key, value := range chatServerEnvironment {
-			if _, exists := c.Env[key]; exists {
-				return fmt.Errorf("%s is reserved for the managed chat server", key)
-			}
-			if _, exists := env[key]; exists {
-				return errors.New("sandbox child environment overlaps the managed chat server's temporary directory")
-			}
 			env[key] = value
 		}
 	}
@@ -480,65 +477,6 @@ func chatMountChange(c *Config) string {
 	return fmt.Sprintf("Box %s has different chat mounts. Run yoloctl box recreate %s --space %s. Recreation removes files stored only in the container.", c.Name, c.Name, c.Space)
 }
 
-// chatServerRuntimeReason is the managed server's create-time deployment
-// drift that Diff reports: its children's temporary directory, read from the
-// inspected environment. It is no authority check, so runtime verification
-// (and the connections it gates) keeps serving an older server until an
-// explicit recreation. An uninspected environment is unverified, not healthy.
-func chatServerRuntimeReason(c *Config, actual ActualState) string {
-	if c.chat == nil || !c.chat.Server {
-		return ""
-	}
-	return chatServerDeploymentReason(actual.Env)
-}
-
-// ChatServerDeploymentDrift is the same drift read from one inspection of
-// the room's server container, for status: a reason to show, never an
-// authority check. The caller has verified that details are the server's.
-func ChatServerDeploymentDrift(details *container.Details) string {
-	if details == nil {
-		return chatServerDeploymentReason(nil)
-	}
-	return chatServerDeploymentReason(details.Env)
-}
-
-func chatServerDeploymentReason(env []string) string {
-	if env == nil {
-		return "managed chat server runtime environment was not inspected, so its temporary directory is unverified; inspect the server box again"
-	}
-	return chatServerEnvironmentReason(env)
-}
-
-// chatServerEnvironmentReason checks the server container's actual child
-// environment: exactly one envelope, a JSON object of strings, with each
-// chatServerEnvironment value. No value is ever part of the reason.
-func chatServerEnvironmentReason(env []string) string {
-	const recreate = "; explicit box recreate required"
-	var raw []string
-	for _, kv := range env {
-		if value, ok := strings.CutPrefix(kv, openshellUserEnvironment+"="); ok {
-			raw = append(raw, value)
-		}
-	}
-	switch len(raw) {
-	case 0:
-		return "managed chat server runtime lacks its sandbox child environment" + recreate
-	case 1:
-	default:
-		return "managed chat server runtime has more than one sandbox child environment" + recreate
-	}
-	var values map[string]*string
-	if json.Unmarshal([]byte(raw[0]), &values) != nil || values == nil || slices.Contains(slices.Collect(maps.Values(values)), nil) {
-		return "managed chat server runtime has an invalid sandbox child environment" + recreate
-	}
-	for _, key := range slices.Sorted(maps.Keys(chatServerEnvironment)) {
-		if v := values[key]; v == nil || *v != chatServerEnvironment[key] {
-			return "managed chat server runtime lacks its temporary directory (" + key + ")" + recreate
-		}
-	}
-	return ""
-}
-
 // VerifyChatRuntime rejects name reuse, copied/stale labels and any missing,
 // duplicate, writable or foreign bind. It does not prove server application.
 func VerifyChatRuntime(c *Config, details *container.Details) error {
@@ -591,6 +529,31 @@ func verifyObservedChatRuntime(c *Config, details *container.Details, dataMove b
 		return verifyChatDataMountRuntime(c, details)
 	}
 	return nil
+}
+
+// VerifyRetiringChatServer is the chat move's read-only match of the old
+// server box: its reserved declaration, scope, labels and binds. It reads the
+// room directly, so the ordinary fence on the old server does not apply.
+func VerifyRetiringChatServer(c *Config, details *container.Details, room *managedchat.Room) error {
+	if details == nil {
+		return errors.New("managed chat requires authoritative container inspection")
+	}
+	if spaceenv.Current() == nil {
+		return errors.New("the chat move needs the selected native controller")
+	}
+	if err := ValidateChatServer(c, room.Server); err != nil {
+		return err
+	}
+	p, err := nativeChatProjectionStore(c).Projection(room.Server)
+	if err != nil {
+		return err
+	}
+	if p == nil || !p.Server || p.RoomID != room.ID {
+		return errors.New("managed chat migration cannot prove the old server projection")
+	}
+	next := *c
+	next.chat, next.chatLayout = p, ""
+	return verifyChatRuntimeProjection(&next, details)
 }
 
 // ChatParticipantAccount describes the current native projection. Callers must

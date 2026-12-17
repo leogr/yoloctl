@@ -104,16 +104,6 @@ func (state *imageWarmState) checkBoxBeforeEffects(ctx context.Context, c *conta
 	return state.checkBoxImageBeforeEffects(ctx, c, cfg, persisted, features)
 }
 
-// warmBoxImageBeforeEffects prepares the image independently of the chat
-// projection. The caller validates the declaration and either verifies its
-// projection or defers it to locked apply.
-func (state *imageWarmState) warmBoxImageBeforeEffects(ctx context.Context, c *container.Client, cfg *agentbox.Config, persisted bool) error {
-	if err := state.checkBoxImageBeforeEffects(ctx, c, cfg, persisted, agentbox.RuntimeFeatures); err != nil {
-		return err
-	}
-	return state.beginBoxApply(ctx, cfg)
-}
-
 func (state *imageWarmState) checkBoxImageBeforeEffects(ctx context.Context, c *container.Client, cfg *agentbox.Config, persisted bool, features func(*agentbox.Config) ([]string, error)) error {
 	if _, _, err := sessionTrackingFor(cfg); err != nil {
 		return err

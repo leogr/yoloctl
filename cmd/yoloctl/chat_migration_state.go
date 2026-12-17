@@ -17,6 +17,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"github.com/leogr/yoloctl/internal/spacearchive"
@@ -26,7 +27,7 @@ import (
 const (
 	chatMigrationBackupFile = "pre-service-backup.tar"
 	chatMigrationBoxFile    = "pre-service-box.yaml"
-	chatMigrationBoxData    = "pre-service-box-data"
+	chatMigrationBoxData    = legacychat.RetiredServerData
 )
 
 type chatMigrationRecord struct {
@@ -73,12 +74,27 @@ func readChatMigration(store managedchat.Store, room *managedchat.Room) (*chatMi
 		if !record.ServiceMayRun {
 			return nil, errors.New("managed chat service marker precedes its migration record")
 		}
-		promoteMigratedRoom(original)
+		// Compare with the spelling this move actually published.
+		promoteMigratedRoom(original, room.Backend)
 	}
-	if !reflect.DeepEqual(room, original) {
+	if !reflect.DeepEqual(room, original) && !settledMigratedRoom(room, original) {
 		return nil, errors.New("managed chat declaration changed during migration")
 	}
 	return &record, nil
+}
+
+// settledMigratedRoom accepts the one change the new service makes to a
+// published move: settlement of the channel lifecycle carried across it.
+func settledMigratedRoom(room, original *managedchat.Room) bool {
+	if !room.Backend.IsService() || !original.ChannelLifecyclePending || room.ChannelLifecyclePending {
+		return false
+	}
+	settled := *original
+	settled.ChannelLifecyclePending = false
+	if settled.ChannelLifecycle != nil && settled.ChannelLifecycle.Action == managedchat.ChannelArchive {
+		settled.ChannelLifecycle = nil
+	}
+	return reflect.DeepEqual(room, &settled)
 }
 
 func writeChatMigration(store managedchat.Store, room *managedchat.Room, record *chatMigrationRecord) error {
@@ -267,10 +283,10 @@ func backupStoppedChat(ctx context.Context, store managedchat.Store, room *manag
 
 // Schema 1 derives the default channel. Materialize that identity before the
 // schema change so the service sees the same channel and membership.
-func promoteMigratedRoom(room *managedchat.Room) {
+func promoteMigratedRoom(room *managedchat.Room, backend managedchat.ServerBackend) {
 	if room.Schema == 1 {
 		room.Channels = room.ChannelCatalog()
 		room.Schema = 2
 	}
-	room.Backend = managedchat.ServerBackendFirecracker
+	room.Backend = backend
 }

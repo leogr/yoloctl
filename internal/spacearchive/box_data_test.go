@@ -78,6 +78,7 @@ func TestBoxDataArchiveRetainsInactiveFoldersAndResetsOnlyManagedAIRC(t *testing
 		t.Fatal(err)
 	}
 	next := *boot
+	next.VM.Backend = "firecracker"
 	next.DiskID, next.DiskUUID = managedchat.NewID(), "independent-box-data"
 	if os.Geteuid() == 0 {
 		next.UID, next.GID = 1001, 1001
@@ -232,6 +233,7 @@ func restoreBoxDataFixture(t *testing.T, disk string, boot *spaceconfig.Bootstra
 		t.Fatal(err)
 	}
 	next := *boot
+	next.VM.Backend = "firecracker"
 	next.DiskID, next.DiskUUID = managedchat.NewID(), "new-box-data-disk"
 	dst := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dst, "account-state"), 0700); err != nil {
@@ -317,6 +319,7 @@ func TestCodexArchiveLeavesRoomForRegenerationAndRetainsOwnerFiles(t *testing.T)
 		t.Fatal(err)
 	}
 	next := *boot
+	next.VM.Backend = "firecracker"
 	next.DiskID, next.DiskUUID = agentbox.NewIdentity(), "copied-codex-boxes"
 	if _, err := restored.Seek(0, io.SeekStart); err != nil {
 		t.Fatal(err)

@@ -6,14 +6,12 @@ import (
 	"errors"
 	"io"
 	"os"
-	"reflect"
-	"strconv"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/chatui"
 	"github.com/leogr/yoloctl/internal/controller"
-	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
 func chatStageReply(input chatImageRequest, extra map[string]any) []byte {
@@ -31,14 +29,9 @@ func TestChatImageStagesEveryImage(t *testing.T) {
 	p, input, room := chatImageFixture(t)
 	gates := 0
 	ctx := controller.WithEffectGate(t.Context(), func(context.Context, controller.EffectIntent) error { gates++; return nil })
-	conn := &imageTestConnection{run: func(argv []string, in *os.File, out, _ io.Writer) error {
-		want := []string{"/usr/local/bin/airc", "artifact", "upload", "--config", managedchat.HumanMount + "/client.toml", "--channel", "#space", "--name", input.filename(), "--stdin", "--stage",
-			"--expect-bytes", strconv.FormatInt(input.Bytes, 10), "--expect-sha256", input.SHA256, "--report-failure"}
-		if !reflect.DeepEqual(argv, want) {
-			t.Fatal(argv)
-		}
-		if _, err := chatServiceClientOperation(argv); err != nil {
-			t.Fatal("the VM service accepts the same argv", err)
+	conn := &imageTestConnection{run: func(req vmwire.ChatClientRequest, in *os.File, out, _ io.Writer) error {
+		if req != chatImageUploadRequest(input) && (req.Operation != vmwire.ChatClientUpload || !req.Stage || req.Bytes == nil || *req.Bytes != input.Bytes || req.SHA256 != input.SHA256) {
+			t.Fatalf("%+v", req)
 		}
 		_, _ = io.ReadAll(in)
 		_, err := out.Write(chatStageReply(input, nil))
@@ -64,7 +57,7 @@ func TestChatImageStagingRepliesThatAreNotStagesAreUncertain(t *testing.T) {
 		"other bytes": chatStageReply(input, map[string]any{"bytes": input.Bytes + 1}),
 	} {
 		conn := &imageTestConnection{
-			run: func(_ []string, in *os.File, out, _ io.Writer) error {
+			run: func(_ vmwire.ChatClientRequest, in *os.File, out, _ io.Writer) error {
 				_, _ = io.ReadAll(in)
 				_, err := out.Write(reply)
 				return err

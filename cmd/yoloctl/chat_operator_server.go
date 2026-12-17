@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
@@ -121,12 +122,29 @@ func chatOperatorPathsOverlap(a, b string) bool {
 }
 
 func guardOperatorChatExecution(ctx context.Context, space, name string) error {
+	if err := guardRetiredChatServer(space, name); err != nil {
+		return err
+	}
 	protected, err := operatorManagedServerTargetFn(ctx, space, name)
 	if err != nil {
 		return err
 	}
 	if protected {
-		return errors.New("operators cannot execute commands or attach to the managed chat server's human identity; use finite chat administration or server lifecycle operations")
+		return errors.New("operators cannot execute commands or attach to the managed chat server's human identity; use finite chat administration")
 	}
 	return nil
+}
+
+// guardRetiredChatServer refuses interactive access to the old server box of
+// a room that still has to move, for the host as for an operator. A box
+// without a declaration is left to the caller.
+func guardRetiredChatServer(space, name string) error {
+	if !spaceenv.Native() {
+		return nil
+	}
+	cfg, err := agentbox.Load(space, name)
+	if err != nil {
+		return nil
+	}
+	return agentbox.RequireNotRetiredChatServer(cfg)
 }

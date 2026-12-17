@@ -94,6 +94,6 @@ channel operators are derived from that capability. [6](#source-6)
 5. <a id="source-5"></a> [Host side](../../cmd/yoloctl/chat_manage.go#L27) — `manageStepArgv`, `manageDestroyClaim`, `manageOutcome`, `templatePreviewLines`; tests in chat_manage_test.go.
 6. <a id="source-6"></a> [Facts](../../cmd/yoloctl/chat_manage_read.go#L48) — `readManageSnapshot`, `manageSnapshotOf`; the hooks in chat_view.go; `TestManageSnapshotRead`.
 7. <a id="source-7"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L341-L415) — `maybeAutoAttachOrStartSession`.
-8. <a id="source-8"></a> [Enrollment](../../cmd/yoloctl/chat_runtime.go#L263-L312) — membership admission, publication and application.
+8. <a id="source-8"></a> [Enrollment](../../cmd/yoloctl/chat_runtime.go#L256-L305) — membership admission, publication and application.
 9. <a id="source-9"></a> [Connect eligibility](../../cmd/yoloctl/chat_enroll_connect.go#L27-L101) — the explicit connection path. `manageRun` and `manageResult` carry the final stderr diagnostic for a failed step.
 10. <a id="source-10"></a> [Manage child access results](../../cmd/yoloctl/chat_manage_access.go#L26) — `runManageAccessStep`; `cmd/yoloctl/chat_manage_read.go` (`manageSnapshotOf`) and `internal/chatui/manage_access.go` (`ChannelModePreview`, `confirmChannelAccessMode`).

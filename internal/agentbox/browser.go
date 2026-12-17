@@ -106,51 +106,6 @@ func HostProgramsReady(details *container.Details) HostPrograms {
 	return HostPrograms{Browser: browser, ImagePaste: imagePaste}
 }
 
-// ChatRelayAvailable checks only the inspected chat server's mount. A box
-// from before program sets has no mount; a conflicting mount is an error.
-func ChatRelayAvailable(details *container.Details) (bool, error) {
-	return chatServerProgram(details, browserbridge.HasRelay)
-}
-
-// PrepareChatRelay8 verifies the immutable set that native creation mounts.
-// Installation uses the same content-addressed selection as addBrowserMount.
-func PrepareChatRelay8(ctx context.Context, space string) (bool, error) {
-	source, err := prepareBrowserMount(ctx, &Config{Space: space})
-	if err != nil || source == "" {
-		return false, err
-	}
-	return browserbridge.HasRelay8(source)
-}
-
-// ChatRelay8Available requires an observed mount list and the verified set
-// bound by the exact container. A verified older set reports false.
-func ChatRelay8Available(details *container.Details) (bool, error) {
-	if details == nil || !details.MountsObserved {
-		return false, errors.New("chat server mounts are unavailable; inspect the box and retry")
-	}
-	return chatServerProgram(details, browserbridge.HasRelay8)
-}
-
-// RequireChatRelay8 keeps a saved 8 MiB room from starting with a reader
-// that cannot fetch all of its files.
-func RequireChatRelay8(space, name string, details *container.Details) error {
-	ok, err := ChatRelay8Available(details)
-	var damage browserbridge.DamagedCurrentSet
-	if errors.As(err, &damage) {
-		return ProgramSetDamage{Space: space, Cause: damage}
-	}
-	if err != nil {
-		return fmt.Errorf("cannot verify the chat artifact relay: %w; inspect the box and retry", err)
-	}
-	if !ok {
-		if err := DamagedProgramSet(space); err != nil {
-			return err
-		}
-		return fmt.Errorf("the chat server's bound relay lacks 8 MiB reads; run yoloctl box recreate %s --space %s --no-attach", name, space)
-	}
-	return nil
-}
-
 // CodexResumeListenerAvailable checks the exact container's read-only program set.
 func CodexResumeListenerAvailable(details *container.Details) (bool, error) {
 	if details == nil || !details.MountsObserved {
@@ -161,28 +116,6 @@ func CodexResumeListenerAvailable(details *container.Details) (bool, error) {
 		return false, err
 	}
 	return browserbridge.HasCodexResumeListener(source)
-}
-
-// ChatClientLaunchAvailable is read like ChatRelayAvailable: a chat server
-// whose bound set predates the launcher must be recreated before chat opens.
-func ChatClientLaunchAvailable(details *container.Details) (bool, error) {
-	return chatServerProgram(details, browserbridge.HasChatClientLaunch)
-}
-
-func chatServerProgram(details *container.Details, has func(string) (bool, error)) (bool, error) {
-	if details == nil {
-		return false, fmt.Errorf("chat server inspection unavailable")
-	}
-	source := browserMountSource(details)
-	if source != "" {
-		return has(source)
-	}
-	for _, mount := range details.Mounts {
-		if chatTargetsOverlap(path.Clean(mount.Destination), browserbridge.Mount) {
-			return false, fmt.Errorf("invalid chat server program mount")
-		}
-	}
-	return false, nil
 }
 
 func browserMountSource(details *container.Details) string {

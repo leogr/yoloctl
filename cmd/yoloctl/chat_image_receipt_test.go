@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
 // This uses the real controller wire, admission and durable receipt store with
@@ -25,7 +26,7 @@ func TestChatImageReceiptSeparatesPreEffectCancellationFromPossiblePOST(t *testi
 			defer cancel()
 			p, input, room := chatImageFixture(t)
 			beforeGate := make(chan struct{})
-			conn := &imageTestConnection{run: func(_ []string, in *os.File, out, _ io.Writer) error {
+			conn := &imageTestConnection{run: func(_ vmwire.ChatClientRequest, in *os.File, out, _ io.Writer) error {
 				if _, err := io.Copy(io.Discard, in); err != nil {
 					return err
 				}

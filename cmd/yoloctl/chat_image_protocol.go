@@ -50,10 +50,8 @@ type chatImageResult struct {
 	Bytes            int64  `json:"bytes,omitempty"`
 	Staged           bool   `json:"staged,omitempty"`
 	chatImageFailure
-	// Backend and Server pick the action after no_answer: the room's
-	// backend, and the server box on the legacy box backend.
+	// Backend picks the action after no_answer: the VM service.
 	Backend string `json:"backend,omitempty"`
-	Server  string `json:"server,omitempty"`
 }
 
 // chatImageFailure is AIRC's typed upload failure (`--report-failure`).
@@ -71,10 +69,8 @@ type chatImageFailure struct {
 // running client and server pair lacks upload IDs. Nothing was sent.
 const chatImageNeedsUpgrade = "needs_upgrade"
 
-const (
-	chatImageBackendService = "service"
-	chatImageBackendBox     = "box"
-)
+// chatImageBackendService names the VM chat service after no_answer.
+const chatImageBackendService = "service"
 
 // chatImageReportLimit bounds AIRC's failure report, LF included.
 const chatImageReportLimit = 1024
@@ -351,7 +347,7 @@ func decodeChatImageResult(raw []byte, req chatImageRequest, requestID string) (
 		return chatImageResult{}, mismatch
 	}
 	if result.Kind == "" {
-		if result.SHA256 != req.SHA256 || result.Bytes != req.Bytes || !chatstream.ValidArtifactID(result.ID) || !result.Staged || result.chatImageFailure != (chatImageFailure{}) || result.Backend != "" || result.Server != "" {
+		if result.SHA256 != req.SHA256 || result.Bytes != req.Bytes || !chatstream.ValidArtifactID(result.ID) || !result.Staged || result.chatImageFailure != (chatImageFailure{}) || result.Backend != "" {
 			return chatImageResult{}, mismatch
 		}
 		return result, nil
@@ -360,7 +356,7 @@ func decodeChatImageResult(raw []byte, req chatImageRequest, requestID string) (
 		return chatImageResult{}, mismatch
 	}
 	if result.Kind == chatImageNeedsUpgrade {
-		if result.chatImageFailure != (chatImageFailure{Kind: chatImageNeedsUpgrade}) || result.Backend != "" || result.Server != "" {
+		if result.chatImageFailure != (chatImageFailure{Kind: chatImageNeedsUpgrade}) || result.Backend != "" {
 			return chatImageResult{}, mismatch
 		}
 		return result, nil
@@ -371,19 +367,12 @@ func decodeChatImageResult(raw []byte, req chatImageRequest, requestID string) (
 	return result, nil
 }
 
-// validChatImageAction: only no_answer names the backend, and the box
-// backend its server box.
+// validChatImageAction: only no_answer names the backend, the VM service.
 func validChatImageAction(r chatImageResult) bool {
 	if r.Kind != "no_answer" {
-		return r.Backend == "" && r.Server == ""
+		return r.Backend == ""
 	}
-	switch r.Backend {
-	case chatImageBackendService:
-		return r.Server == ""
-	case chatImageBackendBox:
-		return layout.ValidateName("agentbox", r.Server) == nil
-	}
-	return false
+	return r.Backend == chatImageBackendService
 }
 
 func chatImagePayload(req chatImageRequest) []byte {

@@ -101,7 +101,7 @@ notice's existing once-per-attachment rule are unchanged.
 
 9. <a id="source-9"></a> [Launcher capture](../../internal/lima/diagnostics.go#L173-L190) — `WithProgress`, `runWithProgress`; lima.go lifecycle callers; diagnostics_test.go progress and daemon-FD fixtures.
 
-10. <a id="source-10"></a> [Ephemeral notice](../../cmd/yoloctl/agentbox.go#L2136-L2140) — `noticeEphemeralWorkdir`, called by `createAgentbox` at L2207 and L2229; ephemeral_notice_test.go two-pass warm/admission regression.
+10. <a id="source-10"></a> [Ephemeral notice](../../cmd/yoloctl/agentbox.go#L2141-L2145) — `noticeEphemeralWorkdir`, called by `createAgentbox` at L2212 and L2234; ephemeral_notice_test.go two-pass warm/admission regression.
 
 11. <a id="source-11"></a> [Remaining CLI notices](../../cmd/yoloctl/image.go#L116) — `newImageRefreshCmd`; space_lifecycle.go `deleteSpaceRuntime`, session_client.go `attachToSession`, controller_client.go `callControllerTerminal`.
 12. <a id="source-12"></a> [Terminal diagnostic boundary](../../cmd/yoloctl/controller_stderr.go#L16) — `attachLogWriter`, `rawTerminalStderr`; owned_notice_test.go raw PTY, wire and caller-writer/stream controls.

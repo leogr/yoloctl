@@ -66,12 +66,12 @@ words, without `other-space`. [6](#source-6) [7](#source-7)
 
 ## Sources
 
-1. <a id="source-1"></a> [Host lines](../../cmd/yoloctl/presenter_run.go#L170-L195) — `runLines` (`space.list`, `space.stop`, `box.cp`, `box.list`'s `all-spaces`), `hostWide`, `flagClassed`, `lineWarning`, `lineClassFits`, `presentWarning` and `presentRequest`; `TestHostLines` and `TestHostChips` in presenter_host_test.go.
+1. <a id="source-1"></a> [Host lines](../../cmd/yoloctl/presenter_run.go#L171-L196) — `runLines` (`space.list`, `space.stop`, `box.cp`, `box.list`'s `all-spaces`), `hostWide`, `flagClassed`, `lineWarning`, `lineClassFits`, `presentWarning` and `presentRequest`; `TestHostLines` and `TestHostChips` in presenter_host_test.go.
 2. <a id="source-2"></a> [space stop pinning](../../cmd/yoloctl/presenter_commands.go#L136) — `pinCommand`, `positionalCount`.
 3. <a id="source-3"></a> [Host stop](../../cmd/yoloctl/controller_lifecycle.go#L204-L215) — `hostControllerLifecycle` checks the bootstrap it loaded under the lock at lines 138–149.
 4. <a id="source-4"></a> [Destination](../../internal/boxexport/resolve.go#L30) — `Resolve`; `resolveCPDestination`, `cpEffectWords`, `checkPresentedCPDestination` in presenter_run.go; `BeforePublish` in export.go, set in agentbox_cp.go; tests in presenter_cp_test.go and resolve_test.go.
 5. <a id="source-5"></a> [Export binding](../../cmd/yoloctl/agentbox_cp_worker.go#L67) — `exportRetainedBox`; `admitPresentedRequest`'s `box.files.export` branch in presenter_run.go (one copy word, plus other-space for another space).
-6. <a id="source-6"></a> [Other spaces](../../cmd/yoloctl/presenter_observe.go#L386) — `presenterRun.observation`, `otherWatchKey`, `shown`, `card`; `presentArgv`, `withoutOther`, `classFits` in presenter_run.go; tests in presenter_other_test.go.
+6. <a id="source-6"></a> [Other spaces](../../cmd/yoloctl/presenter_observe.go#L391) — `presenterRun.observation`, `otherWatchKey`, `shown`, `card`; `presentArgv`, `withoutOther`, `classFits` in presenter_run.go; tests in presenter_other_test.go.
 7. <a id="source-7"></a> [TUI disk](../../internal/tui/present.go#L51) — `handlePresentRequest`, `PresentDecision.Space`; test in present_test.go.
-8. <a id="source-8"></a> [Disk comparison](../../cmd/yoloctl/presenter_run.go#L938-L945) — `checkPresentedStopDisk`.
+8. <a id="source-8"></a> [Disk comparison](../../cmd/yoloctl/presenter_run.go#L956-L963) — `checkPresentedStopDisk`.
 9. <a id="source-9"></a> [Host regression](../../cmd/yoloctl/presenter_host_test.go#L97-L219) — `TestPresentedSpaceStopChecksTheDisk`.

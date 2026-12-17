@@ -15,6 +15,7 @@ import (
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spacelock"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
 // The chat runtime dispatcher owns completion: a failed role publication at
@@ -33,13 +34,20 @@ func TestChatRuntimeWithholdsCompletionAfterFailedRolePublication(t *testing.T) 
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			store, inventory := roomRuntimeFixture(t)
-			if _, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "human"}, inventory); err != nil {
+			if _, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, Human: "human"}, inventory); err != nil {
 				t.Fatal(err)
 			}
-			oldStore, oldResolver, oldSync := nativeChatStoreFn, newBoxStateResolver, synchronizeChatRolesFn
+			oldStore, oldResolver, oldSync, oldPortable := nativeChatStoreFn, newBoxStateResolver, synchronizeChatRolesFn, portableChatSupported
 			t.Cleanup(func() {
-				nativeChatStoreFn, newBoxStateResolver, synchronizeChatRolesFn = oldStore, oldResolver, oldSync
+				nativeChatStoreFn, newBoxStateResolver, synchronizeChatRolesFn, portableChatSupported = oldStore, oldResolver, oldSync, oldPortable
 			})
+			portableChatSupported = func(context.Context, *container.Client) (bool, error) { return true, nil }
+			oldObserve, oldPair := observeEnsureChatService, requireInstalledChatPairFn
+			t.Cleanup(func() { observeEnsureChatService, requireInstalledChatPairFn = oldObserve, oldPair })
+			requireInstalledChatPairFn = func(context.Context) error { return nil }
+			observeEnsureChatService = func(context.Context, *container.Client, *managedchat.Room) (vmwire.UnitProcess, error) {
+				return vmwire.UnitProcess{State: "active"}, nil
+			}
 			nativeChatStoreFn = func() (managedchat.Store, error) { return store, nil }
 			newBoxStateResolver = func() boxstate.Resolver {
 				return boxstate.Resolver{
@@ -95,7 +103,7 @@ func TestChatChannelsWithholdCompletionAfterUnconfirmedPublication(t *testing.T)
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			store, inventory := roomRuntimeFixture(t)
-			room, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "human"}, inventory)
+			room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, Human: "human"}, inventory)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -146,7 +154,7 @@ func TestChatMembershipRejectsObsoleteRecreatePayload(t *testing.T) {
 	f := newReplacementFixture(t)
 	store, inventory := roomRuntimeFixture(t)
 	inventory.Declarations[f.cfg.Name] = f.cfg.ID
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "human"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, Human: "human"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}

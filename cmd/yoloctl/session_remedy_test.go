@@ -337,13 +337,9 @@ func TestSessionRestartOfferLeavesRecreationsRunning(t *testing.T) {
 			t.Fatal(err)
 		}
 		out := errw.String()
-		for _, want := range []string{
-			"  yoloctl box recreate chat --space work --no-attach\n  yoloctl chat ensure --space work   # then start the chat room again on this build\n",
-			"  yoloctl box recreate svc --space work --no-attach\n  yoloctl box attach svc --space work   # then start its managed workload again, and detach\n",
-		} {
-			if !strings.Contains(out, want) {
-				t.Errorf("missing %q in:\n%s", want, out)
-			}
+		want := "  yoloctl box recreate svc --space work --no-attach\n  yoloctl box attach svc --space work   # then start its managed workload again, and detach\n"
+		if !strings.Contains(out, want) || strings.Contains(out, "recreate chat") || strings.Contains(out, "chat ensure") {
+			t.Errorf("want only the workload remedy %q in:\n%s", want, out)
 		}
 		if len(*log) != 0 {
 			t.Fatalf("nothing is restarted or ensured: %v", *log)

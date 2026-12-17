@@ -175,6 +175,21 @@ func TestInstallerRefusesObservedDamageAsDamagedCurrentSet(t *testing.T) {
 	}
 }
 
+// A new set installs neither retired chat helper.
+func TestNewSetInstallsNoRetiredChatHelper(t *testing.T) {
+	_, p, dir := publishedSet(t)
+	for _, m := range p.members() {
+		if m.name == relayName || m.name == chatLaunchName {
+			t.Fatalf("a new set packages the retired %s", m.name)
+		}
+	}
+	for _, name := range []string{relayName, chatLaunchName} {
+		if _, err := os.Lstat(filepath.Join(dir, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("a new set installed %s: %v", name, err)
+		}
+	}
+}
+
 // A set published under the same name while this installer staged its own is
 // checked like the first check: damage there is a DamagedCurrentSet, and an
 // intact one is kept, leaving the stage unpublished.

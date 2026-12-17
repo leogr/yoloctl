@@ -244,6 +244,8 @@ func TestChatObservationExpiresOptionalInventoryWithoutInventingAbsence(t *testi
 	}
 }
 
+// An optional participant read that expires keeps the verified service
+// proof and invents no participant state.
 func TestChatOptionalRuntimeExpiryKeepsServerProof(t *testing.T) {
 	store, _, room, member := attachObserveFixture(t)
 	proof, err := store.Render(room)
@@ -254,47 +256,29 @@ func TestChatOptionalRuntimeExpiryKeepsServerProof(t *testing.T) {
 		applied:  proof,
 		features: []string{"unix-listeners", "control-reload", "acl-revoke", "server-presence"},
 	}).serve(t, store)
-	oldServer, oldActive, oldInspect := statusServerControlFn, holderUnitActiveFn, statusInspectFn
-	t.Cleanup(func() {
-		statusServerControlFn, holderUnitActiveFn, statusInspectFn = oldServer, oldActive, oldInspect
-	})
-	statusServerControlFn = func(context.Context, *managedchat.Room, *agentbox.Config) (managedchat.Control, *container.Details, error) {
-		return control, &container.Details{Running: true}, nil
+	oldServer, oldInspect := statusServiceControlFn, statusInspectFn
+	t.Cleanup(func() { statusServiceControlFn, statusInspectFn = oldServer, oldInspect })
+	statusServiceControlFn = func(context.Context, string, *managedchat.Room) (managedchat.Control, error) {
+		return control, nil
 	}
-	server := &agentbox.Config{Name: room.Server.Name, ID: room.Server.ID, Space: "work"}
 	boxes := []boxstate.Box{
-		{Name: server.Name, Config: server, Declaration: boxstate.DeclarationDeclared, Runtime: boxstate.RuntimeRunning, Container: &container.Container{Name: server.Name}},
 		{Name: member.Name, Config: member, Declaration: boxstate.DeclarationDeclared, Runtime: boxstate.RuntimeRunning, Container: &container.Container{Name: member.Name}},
 	}
-	for _, source := range []string{"holder", "participant"} {
-		t.Run(source, func(t *testing.T) {
-			optional, expire := context.WithCancel(t.Context())
-			defer expire()
-			holderUnitActiveFn = func(context.Context, *container.Client, string) bool {
-				if source == "holder" {
-					expire()
-				}
-				return true
-			}
-			statusInspectFn = func(_ *container.Client, ctx context.Context, name string) (*container.Details, error) {
-				if name != member.Name || source == "holder" {
-					t.Fatalf("unexpected optional participant %s", name)
-				}
-				expire()
-				return nil, ctx.Err()
-			}
-			got, err := observeManagedChatRoom(optional, "work", store, room, boxes)
-			got = finishChatRuntimeObservation(optional, got)
-			if err != nil || got.ServerReady != (source == "participant") || got.Server == nil || got.Server.AppliedGeneration != proof.Generation ||
-				got.RuntimeApplied || got.SetupRequired || len(got.Members) != 1 || got.Members[0].Bound ||
-				!strings.Contains(got.Members[0].Reason, "could not be inspected") {
-				t.Fatalf("optional expiry erased proof or invented participant state: %+v %v", got, err)
-			}
-			pending := strings.Join(got.Pending, "\n")
-			if source == "holder" && (!strings.Contains(pending, "holder state unavailable") || strings.Contains(pending, "holder is not active")) {
-				t.Fatalf("missing holder proof became an inactive holder: %s", pending)
-			}
-		})
+	optional, expire := context.WithCancel(t.Context())
+	defer expire()
+	statusInspectFn = func(_ *container.Client, ctx context.Context, name string) (*container.Details, error) {
+		if name != member.Name {
+			t.Fatalf("unexpected optional participant %s", name)
+		}
+		expire()
+		return nil, ctx.Err()
+	}
+	got, err := observeManagedChatRoom(optional, "work", store, room, boxes)
+	got = finishChatRuntimeObservation(optional, got)
+	if err != nil || !got.ServerReady || got.Server == nil || got.Server.AppliedGeneration != proof.Generation ||
+		got.RuntimeApplied || got.SetupRequired || len(got.Members) != 1 || got.Members[0].Bound ||
+		!strings.Contains(got.Members[0].Reason, "could not be inspected") {
+		t.Fatalf("optional expiry erased proof or invented participant state: %+v %v", got, err)
 	}
 }
 

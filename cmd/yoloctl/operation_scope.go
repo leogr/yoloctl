@@ -106,7 +106,7 @@ var chatRoleBoxes = func() (map[string]bool, error) {
 }
 
 // chatMemberServer reports whether a box name holds an active membership in
-// the managed room, and that room's server box. A missing room has none.
+// the managed room, and its reserved server name. A missing room has none.
 var chatMemberServer = func(name string) (string, bool, error) {
 	store, err := controller.NativeChatStore()
 	if err != nil {

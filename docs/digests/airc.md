@@ -1,7 +1,7 @@
 # AIRC packaging and agentless sessions
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes; dialog note checked at yoloctl `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream delivery source checked at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa` and `84ea507836e82ea0581180e794d289523788c373`. Release selection and the managed channel access schema checked at yoloctl `df13be007c760446b7cc75ef979cb83cb04fd0ea` and accompanying changes.
-Chat allocation and membership paths re-read at `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
+Chat allocation and membership paths re-read at `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes. Service-only upload route re-read at `017926b0a` and accompanying changes.
 
 Direct-route smoke source verification: yoloctl `ee88de4d528a26a107e3f38384423565b8d773fe`
 and accompanying changes.
@@ -85,9 +85,9 @@ independent CLI state. [28](#source-28) [29](#source-29) [30](#source-30)
 [FACT] A fixed participant receives the stable `YOLOCTL_CHAT_CONFIG` path at
 creation. Enrollment and room publication write the current upload route
 beside that config on its read-only mount. The launcher supplies
-`AIRC_UPLOAD_BACKEND` and `AIRC_UPLOAD_SPACE` at each invocation. A box-hosted
-room also supplies `AIRC_UPLOAD_SERVER_BOX`. Earlier projections get this
-route at creation. AIRC uses it for recovery advice only for the matching
+`AIRC_UPLOAD_BACKEND=vm-service` and `AIRC_UPLOAD_SPACE` at each invocation;
+the route's second line stays blank for installed clients, and no server box
+is named. Earlier projections get this route at creation. AIRC uses it for recovery advice only for the matching
 managed config. [41](#source-41) [42](#source-42)
 
 [FACT] Agentless `session_command` keeps ordered argv, no shell expansion;
@@ -130,13 +130,13 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 
 ## Sources
 
-1. <a id="source-1"></a> [AIRC installer](../../internal/features/airc.go#L138-L188) — `aircInstallDockerfile` and archive selection, verification and extraction.
+1. <a id="source-1"></a> [AIRC installer](../../internal/features/airc.go#L136-L186) — `aircInstallDockerfile` and archive selection, verification and extraction.
 2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L97) — feature registry; `Lookup` and `removedFeatures` at L292–L327.
 3. <a id="source-3"></a> [Source pin](../../internal/aircrelease/manifest.json#L1) — repository, release tag, source commit and archive SHA-256s.
 4. <a id="source-4"></a> [internal/agentboximage/composed.go](../../internal/agentboximage/composed.go#L45) — recipe identity.
 5. <a id="source-5"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L120) — `SessionCommand`; `Config.Validate` at L570.
-6. <a id="source-6"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L370) — `ensureAgentSession`; `resolveSessionArgv` at L876.
-7. <a id="source-7"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L880-L886) — `resolveSessionArgvWithPiBinding` for agentless commands and login-shell fallback.
+6. <a id="source-6"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L370) — `ensureAgentSession`; `resolveSessionArgv` at L873.
+7. <a id="source-7"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L877-L883) — `resolveSessionArgvWithPiBinding` for agentless commands and login-shell fallback.
 8. <a id="source-8"></a> [cmd/yoloctl/agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L943-L952) — `runSet` command replacement.
 9. <a id="source-9"></a> [cmd/yoloctl/airc_test.go](../../cmd/yoloctl/airc_test.go#L13) — persistence, copy, set/clear and inspect regressions.
 10. <a id="source-10"></a> [scripts/smoke/airc-runtime.py](../../scripts/smoke/airc-runtime.py#L74) — direct `aircd` and real-client driver; `shared_msgid`/`confirmed` at L51–L65 check named-client references.
@@ -162,7 +162,7 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 26. <a id="source-26"></a> [Upstream delivery contracts](airc-upstream.md) — optional app-server start/steer, durable replay protection and approval-routing limit.
 
 27. <a id="source-27"></a> [AIRC schema 11 store](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/store.rs#L125-L187) — transactional schema upgrades through 11 and newer-schema refusal.
-28. <a id="source-28"></a> [Managed client launcher installation](../../internal/features/airc.go#L138-L188) — installer L138–174, unconditional launcher and PATH setup L177–188.
+28. <a id="source-28"></a> [Managed client launcher installation](../../internal/features/airc.go#L136-L186) — installer L136–172, unconditional launcher and PATH setup L175–186.
 29. <a id="source-29"></a> [Store regressions](../../internal/features/airc_test.go#L220-L306) — launcher arguments and environments, installation and PATH order; cmd/yoloctl `chat_participation_airc_test.go` with the pinned client: one worker for the controller and OpenCode, receiver argv and environment, unchanged probe, JSONL and artifact calls.
 30. <a id="source-30"></a> [Fresh-session image guard](../../cmd/yoloctl/session_remedy.go#L292-L315) — `guardFreshSessionImage` refuses a new agent session when the image needs recreation; live-holder attach never calls it.
 
@@ -173,11 +173,11 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 34. <a id="source-34"></a> [Managed launch environment](../../cmd/yoloctl/opencode_launch.go#L52-L90) — `agentLaunchProfile` supplies the per-launch setting.
 35. <a id="source-35"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L7-L14) — exact built-in folder matching in `chatWakeForRole`.
 36. <a id="source-36"></a> [AIRC rc.6 Claude monitor](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/integrations/claude-plugin/scripts/airc-delivery#L16-L18) — reads session and wake settings.
-37. <a id="source-37"></a> [Tracked launch argv](../../cmd/yoloctl/session_identity.go#L383-L398).
-38. <a id="source-38"></a> [Untracked launch argv](../../cmd/yoloctl/session_client.go#L880-L902).
+37. <a id="source-37"></a> [Tracked launch argv](../../cmd/yoloctl/session_identity.go#L379-L394).
+38. <a id="source-38"></a> [Untracked launch argv](../../cmd/yoloctl/session_client.go#L877-L899).
 39. <a id="source-39"></a> [AIRC upload CLI](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/bin/airc.rs#L200-L224) — input checks and resolve dispatch (L252–297); `src/client/uploads.rs` validates expectations (L296–320) and loads the saved upload for resolve (L687–722).
 40. <a id="source-40"></a> [AIRC schema and upload upgrade](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/operations.md#L43-L60) — schema 11, legacy files, and upload compatibility.
-41. <a id="source-41"></a> [Box upload environment](../../internal/agentbox/chat.go#L370-L414). Current route comes from `internal/managedchat/render.go` (`clientUploadRoute`) and `member_storage.go` (`prepareNewMember`), read by `internal/features/airc.go:59–116`.
+41. <a id="source-41"></a> [Box upload environment](../../internal/agentbox/chat.go#L340-L390) — `addChatEnvironment`. Current route comes from `internal/managedchat/render.go` (`clientUploadRoute`) and `member_storage.go` (`prepareNewMember`), read by `internal/features/airc.go:59–116`.
 42. <a id="source-42"></a> [AIRC upload recovery selection](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/client/uploads.rs#L747-L802) — `no_answer`, `operator_action` and `command_name`.
 43. <a id="source-43"></a> [Membership store](../../internal/managedchat/client_store.go#L16) — selector encoding and exact readback.
 44. <a id="source-44"></a> [Channel access schema](../../internal/managedchat/control_access.go#L11-L19) — schema 12 and invitation feature admission.

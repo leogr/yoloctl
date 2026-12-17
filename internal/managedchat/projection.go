@@ -41,7 +41,6 @@ type Projection struct {
 	ClientStore string
 	Server      bool
 	Fixed       bool
-	ServerBox   string // Empty when a VM service hosts the room.
 	Binds       []Bind
 }
 
@@ -85,9 +84,6 @@ func (s Store) Projection(box Box) (*Projection, error) {
 	}
 	if err := s.Verify(r); err != nil {
 		return nil, err
-	}
-	if !r.Backend.IsService() {
-		p.ServerBox = r.Server.Name
 	}
 	base, _ := layout.ChatRoomRelative(r.ID)
 	member, err := s.memberRelative(r, selected)

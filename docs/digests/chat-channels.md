@@ -149,7 +149,7 @@ operation itself still reads one manifest. [35](#source-35)
 ## Sources
 
 1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat_channels.go#L60) — command construction, immutable resolution, catalog refresh.
-2. <a id="source-2"></a> [Controller](../../cmd/yoloctl/chat_channels_runtime.go#L22) — strict requests, authority, apply transaction.
+2. <a id="source-2"></a> [Controller](../../cmd/yoloctl/chat_channels_runtime.go#L21) — strict requests, authority, apply transaction.
 3. <a id="source-3"></a> [Registry](../../cmd/yoloctl/controller_internal.go#L46) — `controllerOperations`, channel dispatcher.
 4. <a id="source-4"></a> [Catalog](../../internal/managedchat/channels.go#L85-L143) — validation, mutation (L300), enrollment (L283) and remapping (L265).
 5. <a id="source-5"></a> [Native regressions](../../internal/managedchat/channels_test.go#L21) — legacy, ACL, interruption and publication.
@@ -157,7 +157,7 @@ operation itself still reads one manifest. [35](#source-35)
 7. <a id="source-7"></a> [Archive regression](../../internal/spacearchive/chat_channels_test.go#L16) — independent credentials/ACLs and recovery.
 8. <a id="source-8"></a> [Reload proof](../../internal/managedchat/channel_control.go#L9) — partial acknowledgment and incarnation checks.
 9. <a id="source-9"></a> [Controller regressions](../../cmd/yoloctl/chat_channels_test.go#L22-L56) — requests, selectors (L145) and one-reload proof (L175).
-10. <a id="source-10"></a> [Relay](../../cmd/yoloctl/chat_stream.go#L98) — feature probe and per-operation authorization.
+10. <a id="source-10"></a> [Relay](../../cmd/yoloctl/chat_stream.go#L93) — feature probe and per-operation authorization.
 11. <a id="source-11"></a> [Protocol](../../internal/chatstream/protocol.go#L113) — request decoding, `FilterChannels`.
 12. <a id="source-12"></a> [Driver](../../internal/chatstream/channels_client.go#L70) — `RunChannels`, `RunViewChannels`, pending requests, deadlines and gaps. `run` keeps the saved nickname in its catalog.
 13. <a id="source-13"></a> [Controls](../../internal/chatstream/channel_events.go#L40) — actions, membership and topic evidence.
@@ -169,12 +169,12 @@ operation itself still reads one manifest. [35](#source-35)
 19. <a id="source-19"></a> [Host shape regression](../../cmd/yoloctl/chat_catalog_refresh_test.go#L23) — actual builders, JSON and `RunChannels` for legacy/schema-2 catalog generations, a saved nickname preference and 8 MiB paste after observed and desired refreshes.
 20. <a id="source-20"></a> [Admission regressions](../../internal/chatstream/channel_admission_test.go#L10) — No MOTD, catalog ordering and fallback, create-first and real refusal correlation.
 21. <a id="source-21"></a> [Host admission](../../cmd/yoloctl/chat_view.go#L970-L1007) — `control` reads and queues JOIN on the captured link.
-22. <a id="source-22"></a> [Wire fixture](../../cmd/yoloctl/chat_topic_wire_test.go#L26) — JOIN after opening and confirmed send.
-23. <a id="source-23"></a> [Admission tests](../../cmd/yoloctl/chat_join_admission_test.go#L13) — refresh, link deadline and codes.
-24. <a id="source-24"></a> [Connection capability](../../cmd/yoloctl/chat_stream.go#L79-L80) — the confined-client feature probe sets attachment support independently of room metadata.
+22. <a id="source-22"></a> [Wire fixture](../../cmd/yoloctl/chat_topic_wire_test.go#L27) — JOIN after opening and confirmed send.
+23. <a id="source-23"></a> [Admission tests](../../cmd/yoloctl/chat_join_admission_test.go#L14) — refresh, link deadline and codes.
+24. <a id="source-24"></a> [Connection capability](../../cmd/yoloctl/chat_stream.go#L74-L75) — the confined-client feature probe sets attachment support independently of room metadata.
 25. <a id="source-25"></a> [Refresh send regression](../../internal/chatstream/catalog_attachment_send_test.go#L15) — image send, filter and echo through the real exchange after a newer catalog.
 
-26. <a id="source-26"></a> [Read attempts](../../cmd/yoloctl/chat_observation.go#L30-L165) — `observeManagedChatRead`, `observeManagedChatCatalog`, binding and strict attempt.
+26. <a id="source-26"></a> [Read attempts](../../cmd/yoloctl/chat_observation.go#L30-L161) — `observeManagedChatRead`, `observeManagedChatCatalog`, binding and strict attempt.
 27. <a id="source-27"></a> [Retry tests](../../cmd/yoloctl/chat_catalog_retry_test.go#L24) — churn, revocation, runtime-only change, budgets, identity and authority.
 
 28. <a id="source-28"></a> [Desired catalog](../../cmd/yoloctl/chat_catalog.go#L30) — `readDesiredChatCatalog`, pure DTO projection, mode validation and captured diagnostics.
@@ -188,6 +188,6 @@ operation itself still reads one manifest. [35](#source-35)
 
 34. <a id="source-34"></a> [Channel navigation](../../internal/chatui/channel_strip.go#L123) — `channelNameStyle` and `channelNameColor` also serve the rail, compact list and header. Verified at `8041c3aa` and accompanying changes.
 
-35. <a id="source-35"></a> [Private host read](../../cmd/yoloctl/chat_choice_operators.go#L83-L130) — registry dispatch and link-bound optional read.
+35. <a id="source-35"></a> [Private host read](../../cmd/yoloctl/chat_choice_operators.go#L44-L130) — registry dispatch and link-bound optional read.
 36. <a id="source-36"></a> [Native projection](../../cmd/yoloctl/chat_choice_operator_store.go#L181-L228) — verified manifest scope and authenticated accounts from the ledger.
 37. <a id="source-37"></a> [Catalog adoption](../../internal/chatui/choice_operators.go#L36-L117) — coalescing, latest scope, and retention.

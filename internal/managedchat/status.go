@@ -40,16 +40,9 @@ func UploadIDsOf(f Features) string {
 }
 
 type ServerStatus struct {
-	ContainerID          string `json:"container_id"`
-	ContainerIncarnation string `json:"container_incarnation"`
-	ProcessIncarnation   string `json:"process_incarnation,omitempty"`
-	AppliedGeneration    uint64 `json:"applied_generation"`
-	ConfigSHA256         string `json:"config_sha256,omitempty"`
-	// RecreatePending names deployment drift of the running server, which an
-	// explicit recreation applies. The room keeps serving meanwhile, so it
-	// is neither pending runtime nor a readiness failure.
-	RecreatePending bool   `json:"recreate_pending,omitempty"`
-	Reason          string `json:"reason,omitempty"`
+	ProcessIncarnation string `json:"process_incarnation,omitempty"`
+	AppliedGeneration  uint64 `json:"applied_generation"`
+	ConfigSHA256       string `json:"config_sha256,omitempty"`
 }
 
 type MemberStatus struct {

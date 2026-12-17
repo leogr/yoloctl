@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/chatstream"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -104,7 +103,7 @@ var openGroupChannelAccessControl = openChannelAccessControl
 
 func applyLiveChannelGroup(ctx context.Context, store managedchat.Store, room *managedchat.Room, method string, input chatChannelRequest, inventory managedchat.Inventory, boxes []boxstate.Box) (chatChannelSnapshot, error) {
 	var snapshot chatChannelSnapshot
-	if err := agentbox.CheckChatMigration(store, room); err != nil {
+	if err := requireServiceChatRoom(store.Space, store, room); err != nil {
 		return snapshot, err
 	}
 	if room.DiskID != input.DiskID || room.ID != input.RoomID || room.Generation != input.Generation || !room.Prepared || !room.RuntimeEnabled {

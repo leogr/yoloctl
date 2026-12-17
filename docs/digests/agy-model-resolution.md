@@ -50,7 +50,7 @@ stopped container must start before that update. [9](#source-9) [10](#source-10)
 7. <a id="source-7"></a> [Checkpoint dispatch](../../internal/controller/server.go#L895-L931).
 8. <a id="source-8"></a> [Catalog and seed](../../internal/modelcatalog/agy.go#L23-L110) — model listing normalization, family selection and literal effort.
 9. <a id="source-9"></a> [Launch selection](../../cmd/yoloctl/session_model.go#L19-L70).
-10. <a id="source-10"></a> [Inspect selection](../../cmd/yoloctl/agentbox_inspect.go#L146-L173) — source, version and refresh remedy.
+10. <a id="source-10"></a> [Inspect selection](../../cmd/yoloctl/agentbox_inspect.go#L148-L175) — source, version and refresh remedy.
 11. <a id="source-11"></a> [Ordinary applier](../../internal/agentbox/live.go#L448-L454) — seed after an exact allocation.
 12. <a id="source-12"></a> [Release fixture](../../internal/controller/agy_capture_test.go#L13-L52) — version available before work is queued.
 13. <a id="source-13"></a> [Pinned holder start](../../cmd/yoloctl/session_client.go#L658-L691).

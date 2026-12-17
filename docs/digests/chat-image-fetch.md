@@ -1,21 +1,16 @@
 # Chat image fetch
 
-Verification: `982646ba0416196f9de2dce6667e2ae5709a4664` and accompanying changes for the preview and export relay. Save reuse verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes. Earlier verification on `fc48bca38d7777c07e13bb1610611f9a15c8c17d` and accompanying changes; preview area on `e05d46a47654617a90ab791905dafbf7f8a9b000` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes; linked pictures on `9f7b734e0dce17d8902111bed1cb659e47c0305d`.
+Verification: `982646ba0416196f9de2dce6667e2ae5709a4664` and accompanying changes for the preview and export reads; guest-only reader re-read at `017926b0a` and accompanying changes. Save reuse verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes. Earlier verification on `fc48bca38d7777c07e13bb1610611f9a15c8c17d` and accompanying changes; preview area on `e05d46a47654617a90ab791905dafbf7f8a9b000` and accompanying changes. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes; linked pictures on `9f7b734e0dce17d8902111bed1cb659e47c0305d`.
 
-[FACT] The confined chat server box runs the static Rust relay from its read-only
-program set. The relay runs `airc artifact download --config CONFIG UUID PATH`
-into a new private `/tmp` directory, as its one child in a new process group
-under an 8 MiB file-size limit. Standard input is cancel-only (end of input
-means cancel). The download and reply each have a two-minute fail-safe.
-The relay sends TERM then KILL to a stuck download group and reaps its child.
-It collects up to 8 KiB each from stdout and stderr. It replies with a 4-byte length and the bytes only after exit 0, a JSON reply naming the
-expected size and hash, an owned no-follow regular 0600 file of exactly those
-bytes, and removal of its exact file and directory. A failure before the
-reply writes no frame. A reply cut off in transit is rejected by the reader.
-The relay names failures and any residue it kept. VM service rooms translate the
-fixed relay argv into typed guest downloads. When the verified server box lacks the relay, a click in standalone Chat or
-a TUI pane shows its recreate command and warns that recreation removes files
-stored only in the container.
+[FACT] The guest reader runs in the admitted client sandbox of the verified VM
+chat service on Firecracker and Lima. It sets an 8 MiB file-size limit and
+runs `airc artifact download --config CONFIG UUID PATH` into the launch's own
+private tmpfs. Standard input is cancel-only (end of input means cancel). The
+download and the reply each have a two-minute fail-safe. It replies with a
+4-byte length and the bytes only after exit 0, a JSON reply naming the
+requested size and hash, and a no-follow regular file of exactly those bytes,
+which it removes first. A failure before the reply writes no frame. A reply
+cut off in transit is rejected by the reader.
 [1](#source-1) [7](#source-7) [8](#source-8)
 
 [FACT] `chat.artifact.read` is a host-only, read-only controller operation (no
@@ -25,12 +20,12 @@ ID and the artifact UUID, explicit numeric byte count and SHA-256 (preview
 accepts 1 B–8 MiB). Under the request context
 it opens the verified managed chat connection, requires the room, disk and human
 to match and the human to be a current member of that channel, requires the
-client's `artifact-cli` feature, re-verifies the peer and the room, then runs
-the relay once with a dedicated pipe as its input: the write end stays open
+client's `artifact-cli` feature, re-verifies the service and the room, then runs
+one typed guest download with a dedicated pipe as its input: the write end stays open
 until the run returns and cancellation closes it. Output is bounded to the
 frame, notices to 8 KiB. For a preview, only exactly one frame of the requested size and hash,
 with nothing after it, is accepted; its bytes are the operation's output. A
-relay failure is reported with its one printable line. It never stages,
+reader failure is reported with its one printable line. It never stages,
 uploads, joins or retries. [2](#source-2)
 
 [FACT] An export read adds `--report-unavailable` to the authorized AIRC
@@ -93,13 +88,13 @@ reported yet can re-show an image this human already opened in this TUI.
 
 ## Sources
 
-1. <a id="source-1"></a> [main.rs](../../helpers/chat-artifact-relay/src/main.rs#L17-L357) — request, subprocess, verification, cleanup and reply. The relay tests run the compiled fixture against fake clients (success, mismatches, symlink, mode, failure, output flood, cancel, deadline with a TERM-ignoring child, invalid arguments).
-2. <a id="source-2"></a> [chat_artifact_read.go](../../cmd/yoloctl/chat_artifact_read.go#L1) — `chatArtifactReadRequest`, `decodeChatArtifactReadRequest`, `matchesRoom`, `runControllerChatArtifactRead`, `executeChatArtifactRead`, `runChatArtifactRelay`, `verifyChatArtifactFrame`; registry and dispatch in controller_internal.go; chat_artifact_read_test.go.
+1. <a id="source-1"></a> [Guest reader](../../internal/vmguest/chat_client_linux.go#L226-L302) — `downloadChatArtifact` (file-size limit and cancel-only input), `runChatDownload` and `finishChatDownload`; `guestWaitTimeout` in init_linux.go.
+2. <a id="source-2"></a> [chat_artifact_read.go](../../cmd/yoloctl/chat_artifact_read.go#L1) — `chatArtifactReadRequest`, `decodeChatArtifactReadRequest`, `matchesRoom`, `runControllerChatArtifactRead`, `checkArtifactReader`, `executeChatArtifactRead`, `runChatArtifactDownload`, `verifyChatArtifactFrame`, `artifactReadFailure`; registry and dispatch in controller_internal.go; chat_artifact_read_test.go.
 3. <a id="source-3"></a> [prepare.go](../../internal/chatimage/prepare.go#L1) — `Prepare`, `fit`, `downscale`, `TransmitSequence`, `DeleteSequence`; prepare_test.go.
 4. <a id="source-4"></a> [image_broker.go](../../internal/tui/image_broker.go#L1) — `ReadChatArtifact`, `answerPreview`, `finishImageJob`, `showPrepared`, `endImagePane`, `flushImageDeletes`, `chatPaneSpace`; chat_artifact_host.go `readChatArtifactForPreview`; image_broker_test.go.
 5. <a id="source-5"></a> [preview_image.go](../../internal/chatui/preview_image.go#L1) — `canPreview` (truecolor, `connected`, `canSend`), `previewUpdate` collapse on disconnect or membership loss; preview_image_test.go.
 6. <a id="source-6"></a> [cache.go](../../internal/chatimage/cache.go#L1) — `Cache`, `CacheKey`, `CacheEntries`, `CacheBytes`; cache_test.go.
-7. <a id="source-7"></a> [chat_service_connection.go](../../cmd/yoloctl/chat_service_connection.go#L103-L114) — fixed argv to typed guest download.
-8. <a id="source-8"></a> [chat_artifact_host.go](../../cmd/yoloctl/chat_artifact_host.go#L23-L63) — only the controller's known recreation remedy becomes a host notice.
+7. <a id="source-7"></a> [Typed request](../../cmd/yoloctl/chat_artifact_read.go#L207-L230) — `runChatArtifactDownload` sends `ChatClientDownload` or `ChatClientExportDownload` with the byte count and hash through `managedChatConnection.Client`.
+8. <a id="source-8"></a> [Guest reply](../../internal/vmguest/chat_client_linux.go#L304-L329) — `writeChatArtifact` writes the frame before the reply deadline.
 9. <a id="source-9"></a> [Guest download](../../internal/vmguest/chat_client_linux.go#L236-L297) — `runChatDownload` and `finishChatDownload`.
-10. <a id="source-10"></a> [Save export fetch](../../cmd/yoloctl/chat_artifact_host.go#L65-L89).
+10. <a id="source-10"></a> [Save export fetch](../../cmd/yoloctl/chat_artifact_host.go#L55-L79).

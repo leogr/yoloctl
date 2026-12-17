@@ -394,13 +394,14 @@ func TestRestartSessionsNeverSetsAPreNativeBoxAside(t *testing.T) {
 		return nil
 	}
 	err := offerSessionRestarts(context.Background(), "work", *o, true)
-	if !slices.Equal(*log, []string{"restart alpha", "restart chat", "restart svc"}) {
+	// The old chat server box at the room's reserved name is never
+	// restarted: space upgrade retires it.
+	if !slices.Equal(*log, []string{"restart alpha", "restart svc"}) {
 		t.Fatalf("restarts %v", *log)
 	}
 	out := errw.String()
-	if err == nil || !strings.Contains(err.Error(), "chat, svc predate the native runtime and cannot be restarted; nothing was recreated. Recreate to continue: yoloctl box recreate chat --space work; yoloctl box recreate svc --space work") ||
-		strings.Contains(out, "left running") || slices.Contains(*log, "chat ensure") ||
-		!strings.Contains(out, "The chat room may be down. Recover it after recreating the box:\n  yoloctl box recreate chat --space work\n  yoloctl chat ensure --space work") ||
+	if err == nil || !strings.Contains(err.Error(), "svc predate the native runtime and cannot be restarted; nothing was recreated. Recreate to continue: yoloctl box recreate svc --space work") ||
+		strings.Contains(out, "left running") || strings.Contains(out, "chat ensure") || strings.Contains(err.Error(), "recreate chat") ||
 		!strings.Contains(out, "The managed workload of svc may be down. Recover it after recreating the box:\n  yoloctl box recreate svc --space work\n  yoloctl box attach svc --space work") {
 		t.Fatalf("err %v\n%s", err, out)
 	}

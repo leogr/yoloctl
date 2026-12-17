@@ -48,7 +48,7 @@ func TestChatCompletionThroughClientAndNativeWorker(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{Human: "person"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, Human: "person"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,15 +83,11 @@ func TestChatCompletionThroughClientAndNativeWorker(t *testing.T) {
 		UID: store.UID, GID: store.GID, Bundle: "fixture", Generation: "fixture"}); err != nil {
 		t.Fatal(err)
 	}
-	inventory.Declarations[room.Server.Name] = room.Server.ID
 	inventory.Declarations["removed"] = agentbox.NewIdentity() // replacement cannot inherit participation
 	for name, id := range inventory.Declarations {
 		cfg := &agentbox.Config{Name: name, ID: id, Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(name)}
 		if name != "newbox" {
 			cfg.Features = []string{"yolo.chat.skill"}
-		}
-		if name == room.Server.Name {
-			cfg.SessionCommand = managedServerArgv()
 		}
 		if err := cfg.Save(); err != nil {
 			t.Fatal(err)

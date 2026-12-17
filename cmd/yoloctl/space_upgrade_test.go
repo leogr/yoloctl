@@ -251,6 +251,24 @@ func TestSpaceUpgradeBoxActions(t *testing.T) {
 	}
 }
 
+// An agentless workload with the old server's argv is ordinary once the room
+// is known, empty or reserving another name; only an unreadable room keeps
+// its identity unavailable.
+func TestSpaceUpgradeReviewsAWorkloadWithTheServerArgvByReservation(t *testing.T) {
+	b := upgradeTestBox("relay", boxstate.RuntimeRunning, boxstate.SessionBuildOther)
+	b.Config.Agent, b.Config.SessionCommand = "none", agentbox.ChatServerCommand()
+	d := upgradeTestDrift(t, b, boxstate.DriftInSync)
+	other := managedchat.Status{Room: &managedchat.Room{Server: managedchat.Box{Name: "chat", ID: agentbox.NewIdentity()}}}
+	for name, status := range map[string]managedchat.Status{"no room": {}, "another reserved server": other} {
+		if r := classifySpaceUpgradeBox("test", b, d, status, nil); r.action == upgradeManual {
+			t.Fatalf("%s: %s (%s)", name, r.action, r.reason)
+		}
+	}
+	if r := classifySpaceUpgradeBox("test", b, d, managedchat.Status{}, errors.New("room unreadable")); r.action != upgradeManual || r.reason != "managed workload identity unavailable" {
+		t.Fatalf("unreadable room: %s (%s)", r.action, r.reason)
+	}
+}
+
 func TestSpaceUpgradeUnavailableBatch(t *testing.T) {
 	boxes := make([]boxstate.Box, maxDriftBoxes+2)
 	for i := range boxes {
@@ -644,7 +662,10 @@ func TestSpaceUpgradeRecreateTargetRejectsReplacement(t *testing.T) {
 	}
 }
 
-func TestSpaceUpgradeRestoresSelectedChatLastAndRestartsWorkload(t *testing.T) {
+// A box at the room's server name is never recreated by the upgrade: the
+// old server box only goes through the room's move, and a service room
+// reserves the name. Other rows go on as usual.
+func TestSpaceUpgradeLeavesTheChatServerNameAndRestartsWorkload(t *testing.T) {
 	roomID, serverID := strings.Repeat("a", 32), strings.Repeat("b", 32)
 	server := upgradeTestBox("actual-server", boxstate.RuntimeRunning, boxstate.SessionBuildCurrent)
 	server.Config.ID = serverID
@@ -661,10 +682,10 @@ func TestSpaceUpgradeRestoresSelectedChatLastAndRestartsWorkload(t *testing.T) {
 		plain.Name:    upgradeTestDrift(t, plain, boxstate.DriftInSync),
 	}
 	var calls []string
-	room := &managedchat.Room{ID: roomID, Server: managedchat.Box{Name: server.Name, ID: serverID}}
+	room := &managedchat.Room{ID: roomID, Server: managedchat.Box{Name: server.Name, ID: serverID}, Backend: managedchat.ServerBackendVM}
 	ops := spaceUpgradeOps{
 		sessionRestartOffer: sessionRestartOffer{
-			interactive: true, in: strings.NewReader("all\n"), errw: io.Discard,
+			interactive: true, in: strings.NewReader("y\n"), errw: io.Discard,
 			inventory: func(context.Context) ([]boxstate.Box, error) { return boxes, nil },
 			drift: func(_ context.Context, names []string) ([]boxDriftView, error) {
 				var view []boxDriftView
@@ -685,26 +706,21 @@ func TestSpaceUpgradeRestoresSelectedChatLastAndRestartsWorkload(t *testing.T) {
 			return managedchat.Status{Room: room, ServerReady: true}, nil
 		},
 		recreate: func(_ context.Context, row spaceUpgradeRow) error {
-			if row.box.Name == server.Name && (row.kind != chatServerSession || row.room != roomID) {
-				t.Fatal("wrong room binding")
-			}
 			calls = append(calls, "recreate "+row.box.Name)
 			return nil
 		},
-		ensure: func(_ context.Context, got string) error {
-			if got != roomID {
-				t.Fatalf("restore bound to %s", got)
-			}
-			calls = append(calls, "ensure")
-			return nil
-		},
 	}
-	if err := runSpaceUpgrade(t.Context(), "test", ops); err != nil {
-		t.Fatal(err)
+	var logs bytes.Buffer
+	t.Cleanup(bindCLITestLogger(t, &logs))
+	if err := runSpaceUpgrade(t.Context(), "test", ops); err == nil || err.Error() != "controller updated; 3 box actions completed, 1 outstanding" {
+		t.Fatalf("%v\n%s", err, logs.String())
 	}
-	want := []string{"restart chat", "restart workload", "recreate zulu", "recreate actual-server", "ensure"}
+	want := []string{"restart chat", "restart workload", "recreate zulu"}
 	if !slices.Equal(calls, want) {
 		t.Fatalf("calls = %v, want %v", calls, want)
+	}
+	if !strings.Contains(logs.String(), "the chat service reserves this name") || !strings.Contains(logs.String(), "yoloctl box destroy actual-server --space test") {
+		t.Fatalf("the reserved name has no action:\n%s", logs.String())
 	}
 }
 
@@ -811,15 +827,13 @@ func TestSpaceUpgradeRepeatsLoggedEffectsAtNamedPrompt(t *testing.T) {
 		t.Fatalf("wrong prompt: %s", out)
 	}
 	b.Config.Privileged = false
-	r.kind = chatServerSession
 	screen.Reset()
 	consent, err = confirmSpaceUpgrade(t.Context(), bufio.NewReader(strings.NewReader("n\n")), &screen, "test", r, nil)
 	if err != nil || consent != upgradeDeclined {
 		t.Fatalf("negative answer: %v, %v", consent, err)
 	}
-	out = screen.String()
-	if !strings.Contains(out, "Connected clients must reconnect and re-arm") || !strings.Contains(out, chatServerRecreateNotice) || strings.Contains(out, "space-VM root") {
-		t.Fatalf("room prompt has the wrong warnings: %s", out)
+	if out = screen.String(); strings.Contains(out, "reconnect and re-arm") || strings.Contains(out, "space-VM root") {
+		t.Fatalf("ordinary prompt has the wrong warnings: %s", out)
 	}
 }
 
@@ -838,7 +852,7 @@ func TestSpaceUpgradeGroupedReviewShowsEffectsBeforeConsent(t *testing.T) {
 	leaveDrift.Upgrade.Mode = agentbox.RuntimeModePrivileged
 	rows := []spaceUpgradeRow{
 		{box: enter, drift: enterDrift, action: upgradeRecreate, reason: "uses the OpenShell helper of an earlier yoloctl build", migration: true},
-		{box: leave, drift: leaveDrift, action: upgradeRecreate, reason: "saved mode changed", kind: chatServerSession},
+		{box: leave, drift: leaveDrift, action: upgradeRecreate, reason: "saved mode changed"},
 	}
 	var screen bytes.Buffer
 	consent, err := confirmSpaceUpgrade(t.Context(), bufio.NewReader(strings.NewReader("all\n")), &screen, "test", rows[0], rows)
@@ -853,11 +867,10 @@ func TestSpaceUpgradeGroupedReviewShowsEffectsBeforeConsent(t *testing.T) {
 	for _, want := range []string{
 		"enter-root — uses the OpenShell helper", "leave-root — saved mode changed",
 		"Current mode confined, saved mode privileged", "Current mode privileged, saved mode confined",
-		"Privileged launches: enter-root", "Connected clients must reconnect and re-arm",
+		"Privileged launches: enter-root",
 		"Keep the existing contents of airc in airc-before-chat-2.",
 		"The box will try to start its agent session without attaching.",
 		"Box enter-root: its conversation is not known here",
-		chatServerRecreateNotice,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in grouped review: %s", want, out)
@@ -981,12 +994,6 @@ func TestSpaceUpgradeFailureKeepsOutstandingAndRecoveryHints(t *testing.T) {
 		if !strings.Contains(logs.String(), want) {
 			t.Errorf("missing %q in output:\n%s", want, logs.String())
 		}
-	}
-	logs.Reset()
-	reportSpaceUpgradeRecovery("test", spaceUpgradeRow{box: failing, kind: chatServerSession, restore: true}, true)
-	if got := logs.String(); !strings.Contains(got, "yoloctl box recreate worker --space test") ||
-		!strings.Contains(got, "yoloctl chat ensure --space test") {
-		t.Fatalf("missing pre-native server recovery:\n%s", got)
 	}
 }
 

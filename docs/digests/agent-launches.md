@@ -66,16 +66,16 @@ clears the legacy prompt variable. Only a selected reminder supplies
 ## Sources
 
 1. <a id="source-1"></a> [space_operation.go](../../cmd/yoloctl/space_operation.go#L47) — `spaceOperationHeld`, `attachFastPathEligible`; witness at L285-L288.
-2. <a id="source-2"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L63) — `sessionTrackingFor`, `beginTrackedSession`.
+2. <a id="source-2"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L59) — `sessionTrackingFor`, `beginTrackedSession`.
 3. <a id="source-3"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L370-L563) — `ensureAgentSession`.
 4. <a id="source-4"></a> [launch.go](../../internal/agentsession/launch.go#L107) — `Allocate`, `Dispatch`, `Bind`, `CloseExit`, `SettleResume`, `Close`, `SandboxReplaced`, `Uncertain`.
-5. <a id="source-5"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L293) — `launch`, `settle`.
+5. <a id="source-5"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L289) — `launch`, `settle`.
 6. <a id="source-6"></a> [tombstone.go](../../internal/session/tombstone.go#L13-L76) — `LaunchToken`, `ValidLaunchToken`; holder writes at holder.go L283, L460.
 7. <a id="source-7"></a> [unit.go](../../internal/session/unit.go#L36-L196) — `UnitSpec.LaunchToken`, `--launch-token`, `HolderUnitState`, `ProbeVMMarker`; parsed in session_hold.go L59-L61.
-8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L476) — `applySessionStart`, `recordSessionEnded`.
-9. <a id="source-9"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L841) — `startAgentbox`; `recreateAgentbox` at L2965 and `removeAgentboxConfig` at L2848.
+8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L472) — `applySessionStart`, `recordSessionEnded`.
+9. <a id="source-9"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L841) — `startAgentbox`; `recreateAgentbox` at L2975 and `removeAgentboxConfig` at L2858.
 10. <a id="source-10"></a> [Managed reconcile](../../cmd/yoloctl/agentbox_reconcile.go#L1021-L1058) — `reconcileManaged` wires `onSessionEnded` before reconcile and passes the creation result to `applySessionStart`.
-11. <a id="source-11"></a> [replacement_settlement_test.go](../../cmd/yoloctl/replacement_settlement_test.go#L126-L364) — seam regressions, the policy restart, failures after a proved cleanup, an unproved cleanup, missing-member creation and negatives; `recreateChatMember` in chat_runtime.go L856-L886.
+11. <a id="source-11"></a> [replacement_settlement_test.go](../../cmd/yoloctl/replacement_settlement_test.go#L126-L364) — seam regressions, the policy restart, failures after a proved cleanup, an unproved cleanup, missing-member creation and negatives; `recreateChatMember` in chat_runtime.go L547-L577.
 12. <a id="source-12"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L269-L307) — `endSession`, `cleanupManagedSession`, the restart and recreate close details.
 13. <a id="source-13"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L282-L285) — `runControllerDocument` saves the box manifest and calls `reconcileAndPrint`.
 14. <a id="source-14"></a> [Selected launch paths](../../cmd/yoloctl/session_client.go#L642-L755) — preparation before tracked and untracked launch.

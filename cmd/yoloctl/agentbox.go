@@ -966,6 +966,11 @@ func startAgentboxCore(cmd *cobra.Command, spaceName, name string, noAutoupdate,
 	if err != nil {
 		return err
 	}
+	// The old server box of a room that still has to move gets the one
+	// remedy before any prompt or effect.
+	if err := agentbox.RequireNotRetiredChatServer(cfg); err != nil {
+		return err
+	}
 
 	resolved, err := newBoxStateResolver().ResolveOne(cmd.Context(), spaceName, name, boxstate.RuntimeSummary)
 	if err != nil {
@@ -2829,6 +2834,11 @@ func preflightAgentboxRestart(ctx context.Context, c *container.Client, space, n
 	if err != nil {
 		return err
 	}
+	// The old server box of a room that still has to move gets the one
+	// remedy before any prompt or effect.
+	if err := agentbox.RequireNotRetiredChatServer(cfg); err != nil {
+		return err
+	}
 	// A pre-native box is classified first: its restart stops it and takes
 	// its own remedy, whatever its drift. Then refuse recreate-only drift
 	// before preflight's image work; the check after preflight stays as the
@@ -3185,6 +3195,11 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 		}
 		return fmt.Errorf("load box manifest: %w", err)
 	}
+	// The old server box of a room that still has to move gets the one
+	// remedy before any prompt or effect.
+	if err := agentbox.RequireNotRetiredChatServer(cfg); err != nil {
+		return err
+	}
 	// The pre-native remedy carries a refused request's new conversation. The
 	// locked declaration must still track one before anything is prepared.
 	remedy, _ := cmd.Flags().GetBool(legacyRemedyFlag)
@@ -3207,7 +3222,7 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 	}
 	restoreWorkload, _ := cmd.Flags().GetBool(startWorkloadFlag)
 	if restoreWorkload {
-		if !guarded || binding.Room != "" || !binding.Target.Running {
+		if !guarded || !binding.Target.Running {
 			return asUserError(errors.New("restoring a recreated workload requires a host upgrade target"))
 		}
 		if err := restartableWorkload(cfg, spaceName); err != nil {
@@ -3676,51 +3691,4 @@ func qualifyNativeExistingStart(ctx context.Context, c *container.Client, cfg *a
 	prepared, native, err := prepareNativeExistingStart(ctx, c, cfg, true)
 	defer func() { closeNativeStart(prepared) }()
 	return native, err
-}
-
-// Existing running native services remain observable after controller/helper
-// updates without demanding a new launch artifact. Qualify only a stopped
-// launch; both native cases skip unsafe legacy socket-directory preparation.
-func qualifyNativeRuntimePreparation(ctx context.Context, c *container.Client, cfg *agentbox.Config, prepared *nativePreparedStart) (bool, error) {
-	known, err := c.List(ctx, agentbox.LabelAgentbox+"="+cfg.Name)
-	if err != nil {
-		return false, err
-	}
-	if len(known) == 0 {
-		return false, nil
-	}
-	details, err := c.Inspect(ctx, cfg.Name)
-	if err != nil {
-		return false, err
-	}
-	native, err := agentbox.NativeRuntimeRoute(details)
-	if err != nil {
-		return native, err
-	}
-	if !native {
-		// A stopped pre-native confined box is never started again; a running
-		// one keeps running (this prepares no new run of it).
-		if !details.Running {
-			legacy, err := agentbox.LegacyRuntime(details)
-			if err != nil {
-				return false, err
-			}
-			if legacy {
-				return false, &agentbox.LegacyRuntimeError{Space: cfg.Space, Box: cfg.Name}
-			}
-		}
-		return false, nil
-	}
-	if !details.Running {
-		var err error
-		*prepared, native, err = prepareNativeExistingStart(ctx, c, cfg, true)
-		if err == nil && native {
-			err = withdrawNativeStartForwards(ctx, c, cfg.Name)
-		}
-		return native, err
-	}
-	if err := agentbox.CheckStart(ctx, cfg, agentbox.LiveInspector{Client: c}); err != nil {
-		return true, err
-	}
-	return true, nil
 }

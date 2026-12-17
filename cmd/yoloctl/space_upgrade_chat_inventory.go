@@ -18,6 +18,7 @@ import (
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/guestbinary"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/lima"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/session"
@@ -47,11 +48,13 @@ type retainedChatRoom struct {
 	Backend           managedchat.ServerBackend `json:",omitempty"`
 	Enabled, Prepared bool
 	LifecyclePending  bool
-	Schema            int
-	Distribution      string
-	UploadIDs         bool
-	ServiceTarget     bool
-	Writer            string
+	// Move reports a room on its old server box or with its move recorded.
+	// Its pending work goes to the service instead of being settled first.
+	Move         bool
+	Schema       int
+	Distribution string
+	UploadIDs    bool
+	Writer       string
 }
 
 type chatUpgradeInventory struct {
@@ -313,7 +316,12 @@ func collectRetainedChatInventory(ctx context.Context, store managedchat.Store, 
 		return snapshot, err
 	}
 	snapshot.Plan.Room, snapshot.Plan.RoomGeneration = room.ID, room.Generation
-	if snapshot.Room.LifecyclePending {
+	record, err := readChatMigration(store, room)
+	if err != nil {
+		return snapshot, err
+	}
+	snapshot.Room.Move = legacychat.Is(room) || record != nil
+	if snapshot.Room.LifecyclePending && !snapshot.Room.Move {
 		return snapshot, nil
 	}
 	if !req.Participants {
@@ -426,20 +434,41 @@ func retainedChatRunMatches(space string, box boxstate.Box, details *container.D
 
 var probeRetainedChatWriter = inspectRetainedChatWriter
 
+// The retained inspection's VM observations: the guest's record of its Lima
+// chat profile, the installed chat pair and the service unit's process.
+var (
+	limaChatProvisionState  = vmguest.LimaChatProvisionState
+	installedChatFeatures   = vmguest.InstalledChatFeatures
+	retainedChatUnitProcess = vmservice.Process
+)
+
+// inspectRetainedChatWriter targets the VM service on either adapter. The old
+// server box of a room that moves is read only for ownership and retirement:
+// it may be stopped or proven absent, and its socket is never used.
 func inspectRetainedChatWriter(ctx context.Context, room *managedchat.Room, fact *retainedChatRoom) error {
 	native := spaceenv.Current()
 	if native == nil {
 		return errors.New("retained chat inspection needs the verified native selection")
 	}
 	c := container.New(native.Space)
-	fact.ServiceTarget = room.Backend.IsService() || native.ServiceManager == "microvm"
-	if fact.ServiceTarget {
-		distribution, err := vmguest.InstalledChatFeatures(ctx, native.ServiceManager != "microvm")
+	lima := native.ServiceManager != "microvm"
+	media := true
+	if lima {
+		// A Lima VM provisioned before the chat profile has no service
+		// programs; only the VM replacement installs them.
+		state, err := limaChatProvisionState()
+		if err != nil {
+			return err
+		}
+		media = state != "absent"
+	}
+	fact.Distribution = "predecessor"
+	if media {
+		distribution, err := installedChatFeatures(ctx, lima)
 		if err != nil {
 			return err
 		}
 		fact.UploadIDs = distribution.UploadIDs
-		fact.Distribution = "predecessor"
 		if distribution.Invites {
 			fact.Distribution = "invites"
 		}
@@ -447,12 +476,12 @@ func inspectRetainedChatWriter(ctx context.Context, room *managedchat.Room, fact
 		if err != nil {
 			return err
 		}
-		observed, err := vmservice.Process(ctx, c, unit.Name)
+		observed, err := retainedChatUnitProcess(ctx, c, unit.Name)
 		if err != nil {
 			return err
 		}
 		if observed.State != "inactive" && observed.State != "failed" {
-			if !room.Backend.IsService() {
+			if legacychat.Is(room) {
 				return errors.New("a VM chat writer conflicts with the declared chat server box")
 			}
 			control, err := chatServiceControlForProcess(native, room, observed)
@@ -472,48 +501,23 @@ func inspectRetainedChatWriter(ctx context.Context, room *managedchat.Room, fact
 		} else {
 			fact.Writer = observed.State
 		}
-		if room.Backend.IsService() {
-			return nil
-		}
 	}
-
+	if !legacychat.Is(room) {
+		return nil
+	}
 	details, err := observeMigrationBox(ctx, c, room)
 	if err != nil {
 		return err
 	}
-	if details == nil || !details.Running {
-		if fact.ServiceTarget {
-			return nil
-		}
-		return fmt.Errorf("the retained chat server could not be checked. Run yoloctl chat ensure --space %s, then run yoloctl space upgrade %s again", native.Space, native.Space)
-	}
-	cfg, err := agentbox.Load(native.Space, room.Server.Name)
-	if err != nil {
-		return err
-	}
-	control, current, err := managedServerControl(ctx, room, cfg)
-	if err != nil {
-		return err
-	}
-	if container.RunOf(current) != container.RunOf(details) {
-		return errors.New("the retained chat writer changed during inspection")
-	}
-	status, err := control.Call(ctx, "status")
-	if err != nil {
-		return err
-	}
-	fact.Writer = status.Incarnation
-	if !fact.ServiceTarget {
-		if err := status.RequireInviteAccess(); err != nil {
-			return fmt.Errorf("the retained chat server box needs the matching image. Run yoloctl box recreate %s --space %s, then run yoloctl space upgrade %s again: %w", room.Server.Name, native.Space, native.Space, err)
-		}
-		fact.Distribution, fact.UploadIDs = "invites", status.Has(managedchat.UploadIDFeature)
+	fact.Writer = "absent"
+	if details != nil {
+		fact.Writer = fmt.Sprintf("box %s started %s running %t", details.ID, details.StartedAt, details.Running)
 	}
 	return nil
 }
 
 func requireSettledRetainedChat(space string, room *retainedChatRoom) error {
-	if room != nil && room.LifecyclePending {
+	if room != nil && room.LifecyclePending && !room.Move {
 		return fmt.Errorf("channel lifecycle application is pending; use yoloctl chat ensure --space %s with this space's selected yoloctl build", space)
 	}
 	return nil

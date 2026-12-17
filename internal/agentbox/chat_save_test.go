@@ -16,6 +16,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/openshell"
 	"github.com/leogr/yoloctl/internal/safepath"
@@ -23,11 +24,34 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestChatServerSaveRejectsForeignImageWithoutPublishing(t *testing.T) {
+// legacyChatRoom reserves a room as an earlier release stored it: schema 1
+// with no backend. This release reads, moves and imports such a room but
+// never creates one.
+func legacyChatRoom(t *testing.T, s managedchat.Store, i managedchat.Inventory) *managedchat.Room {
+	t.Helper()
+	r, err := s.EnsureBackend("", "person", i, managedchat.ServerBackendVM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Schema, r.Backend, r.Channels = 1, "", nil
+	raw, err := r.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := safepath.WriteFile(s.Disk, layout.ChatManifest, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// The old server box of a room that still has to move is never saved again:
+// the save names the one remedy and leaves the declaration as it was. A
+// service room's reserved name stays unavailable to any box.
+func TestChatServerSaveNamesTheMoveWithoutPublishing(t *testing.T) {
 	// Native context is intentionally installed once per process. Keep this
 	// private-filesystem fixture out of the rest of the package's host tests.
 	if os.Getenv("YOLOCTL_TEST_CHAT_NATIVE_SAVE") != "1" {
-		cmd := exec.Command(os.Args[0], "-test.run=^TestChatServerSaveRejectsForeignImageWithoutPublishing$")
+		cmd := exec.Command(os.Args[0], "-test.run=^TestChatServerSaveNamesTheMoveWithoutPublishing$")
 		cmd.Env = append(os.Environ(), "YOLOCTL_TEST_CHAT_NATIVE_SAVE=1")
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("native save fixture: %v\n%s", err, out)
@@ -47,11 +71,8 @@ func TestChatServerSaveRejectsForeignImageWithoutPublishing(t *testing.T) {
 	}
 	s := managedchat.Store{Disk: disk, DiskID: NewIdentity(), UID: uid, GID: gid}
 	i := managedchat.Inventory{Complete: true, Declarations: map[string]string{}, Runtime: map[string]bool{}}
-	r, err := s.Ensure("", "person", i)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r, err = s.EnableRuntime(r.Generation, i)
+	r := legacyChatRoom(t, s, i)
+	r, err := s.EnableRuntime(r.Generation, i)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,37 +81,34 @@ func TestChatServerSaveRejectsForeignImageWithoutPublishing(t *testing.T) {
 	}
 	spaceenv.UseCatalogSnapshot(filepath.Join(disk, "catalogs"))
 	c := &Config{Name: r.Server.Name, ID: r.Server.ID, Space: "work", Agent: "none", Account: "none", Image: agentboximage.RefAgentbox, Workdir: NewEphemeralWorkdir(r.Server.Name), Features: []string{"yolo.chat.skill"}, SessionCommand: ChatServerCommand()}
-	if names, err := RuntimeFeatures(c); err != nil || !slices.Contains(names, features.ChatFeature) || slices.Contains(names, features.ChatRuntime) {
-		t.Fatalf("reserved server selected participant image: %v, %v", names, err)
+	if err := ValidateChatServer(c, r.Server); err != nil {
+		t.Fatalf("the retiring server no longer matches its reservation: %v", err)
 	}
-	personal := *c
-	personal.Name, personal.ID = "personal", NewIdentity()
-	personal.Workdir = NewEphemeralWorkdir(personal.Name)
-	if names, err := RuntimeFeatures(&personal); err != nil || !slices.Contains(names, features.ChatRuntime) || slices.Contains(names, features.ChatFeature) {
-		t.Fatalf("personal use of identical argv selected server image: %v, %v", names, err)
+	if err := c.Save(); !errors.Is(err, legacychat.ErrRoom) || err.Error() != legacychat.Remedy("work") {
+		t.Fatalf("old server save: %v", err)
 	}
-	if err := c.Save(); err != nil {
-		t.Fatal(err)
+	if _, err := os.Stat(c.Path()); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("refused save published a declaration: %v", err)
 	}
-	before, err := os.ReadFile(c.Path())
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.ID = "" // editor omission cannot evade the reserved identity check
-	c.Image = "unrelated/server:1"
-	if err := c.Save(); err == nil {
-		t.Fatal("foreign server image was saved")
-	}
-	after, err := os.ReadFile(c.Path())
-	if err != nil || !bytes.Equal(before, after) {
-		t.Fatal("rejected save changed native declaration", err)
-	}
-	if c.ID != r.Server.ID {
-		t.Fatal("identity removal escaped immutability")
+	if err := VerifyChatServerStart(c, nil); !errors.Is(err, legacychat.ErrRoom) {
+		t.Fatalf("old server start: %v", err)
 	}
 	ordinary := &Config{Name: "ordinary", Space: "work", Agent: "none", Account: "none", Image: agentboximage.RefAgentbox, Workdir: NewEphemeralWorkdir("ordinary")}
 	if err := ordinary.Save(); err != nil || ordinary.ID == "" {
 		t.Fatal("new native declaration did not get an identity", err)
+	}
+
+	moved := *r
+	moved.Channels, moved.Schema, moved.Backend = moved.ChannelCatalog(), 2, managedchat.ServerBackendVM
+	raw, err := moved.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := safepath.WriteFile(disk, layout.ChatManifest, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Save(); err == nil || errors.Is(err, legacychat.ErrRoom) {
+		t.Fatalf("a box took the service room's reserved name: %v", err)
 	}
 }
 
@@ -118,7 +136,7 @@ func TestMountedChatVerificationAllowsUnrelatedDataMountEdits(t *testing.T) {
 	cfg.Features = []string{"yolo.chat.skill"}
 	s := managedchat.Store{Disk: disk, DiskID: NewIdentity(), UID: uid, GID: gid}
 	inventory := managedchat.Inventory{Complete: true, Declarations: map[string]string{cfg.Name: cfg.ID}, Runtime: map[string]bool{}}
-	room, err := s.Ensure("", "person", inventory)
+	room, err := s.EnsureBackend("", "person", inventory, managedchat.ServerBackendVM)
 	if err != nil {
 		t.Fatal(err)
 	}

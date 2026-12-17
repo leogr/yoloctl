@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/leogr/yoloctl/internal/chatstream"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/vmservice"
 	"github.com/spf13/cobra"
@@ -23,6 +24,11 @@ func inspectOrEnsureChat(ctx context.Context, input chatRuntimeRequest, passive 
 		return chatstream.Header{}, err
 	}
 	if err := ctx.Err(); err != nil {
+		return chatstream.Header{}, err
+	}
+	// A room on its old server box: before passive restore, bootstrap,
+	// ensure or reconnect, only the one remedy.
+	if err := legacychat.FromStatus(status); err != nil {
 		return chatstream.Header{}, err
 	}
 	if status.Room != nil {
@@ -67,27 +73,15 @@ func inspectOrEnsureChat(ctx context.Context, input chatRuntimeRequest, passive 
 }
 
 func openChatHeader(ctx context.Context, cmd *cobra.Command, viewTarget *controllerTarget, passive bool) (chatstream.Header, error) {
-	var last managedchat.Status
 	input := chatEnsureInput(cmd)
 	return inspectOrEnsureChat(ctx, input, passive, func(ctx context.Context, method string, input chatRuntimeRequest) (managedchat.Status, error) {
 		if err := ctx.Err(); err != nil {
 			return managedchat.Status{}, err
 		}
-		if method == "chat.ensure" {
-			var err error
-			if viewTarget == nil {
-				err = offerChatServerRecreate(cmd, last, input)
-			} else if chatServerRecreateOffered(cmd, last, input) {
-				err = offerRecreateWithin(ctx, cmd, *viewTarget, last.Room.Server.Name, offerChatServer, nil, chatViewRequestTimeout)
-			}
-			if err != nil {
-				return managedchat.Status{}, err
-			}
-		}
 		var status managedchat.Status
 		var err error
 		var payload any = input
-		if method == "chat.ensure" && newChatServiceRoomsEnabled {
+		if method == "chat.ensure" {
 			payload = chatEnsurePayload{chatRuntimeRequest: input, ExplicitOpen: true}
 		}
 		if viewTarget == nil {
@@ -105,38 +99,8 @@ func openChatHeader(ctx context.Context, cmd *cobra.Command, viewTarget *control
 		} else if err = ctx.Err(); err == nil {
 			err = callChatViewTargetInto(ctx, *viewTarget, method, payload, &status)
 		}
-		if method == "chat.status" {
-			last = status
-		}
 		return status, err
 	})
-}
-
-// offerChatServerRecreate offers to recreate the room's selected server box
-// (never an assumed name) before an interactive chat ensure. A request naming
-// another server or human gets no offer: ensure refuses that owner conflict
-// before any effect, and an accepted recreation must not precede it.
-func offerChatServerRecreate(cmd *cobra.Command, status managedchat.Status, input chatRuntimeRequest) error {
-	if !chatServerRecreateOffered(cmd, status, input) {
-		return nil
-	}
-	target, err := chatOfferTargetFn(cmd.Context(), cmd)
-	if err != nil {
-		return err
-	}
-	return offerRecreate(cmd, target, status.Room.Server.Name, offerChatServer, nil)
-}
-
-func chatServerRecreateOffered(cmd *cobra.Command, status managedchat.Status, input chatRuntimeRequest) bool {
-	r := status.Room
-	return r != nil && r.Backend == "" && r.Server.Name != "" && recreateOfferInteractive(cmd) &&
-		(input.ServerBox == "" || input.ServerBox == r.Server.Name) &&
-		(input.Human == "" || input.Human == r.Human.Name)
-}
-
-// chatOfferTargetFn is selectControllerTarget, a seam for the chat offer tests.
-var chatOfferTargetFn = func(ctx context.Context, cmd *cobra.Command) (controllerTarget, error) {
-	return selectControllerTarget(ctx, cmd)
 }
 
 // Carry the guest's backend-specific remedy across the status response.

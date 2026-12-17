@@ -47,7 +47,7 @@ func TestChatEnrollmentConnectWorkerRetainsTheOriginalTarget(t *testing.T) {
 	if err := safepath.WriteFile(store.Disk, "config/boxes/worker.yaml", manifest, 0600); err != nil {
 		t.Fatal(err)
 	}
-	room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
+	room, err := ensureManagedRoom(store, chatRuntimeRequest{backend: managedchat.ServerBackendVM, DefaultHuman: "person"}, inventory)
 	if err != nil {
 		t.Fatal(err)
 	}

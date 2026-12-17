@@ -1,7 +1,7 @@
 # Remembered unsent chat drafts
 
 Verification: `973e24563088a3636d1ea51df8af5f0ce8702e0c` and accompanying changes.
-Joined-channel storage checked with the P2 change based on `8041c3aa`.
+Joined-channel storage checked with the P2 change based on `8041c3aa`. Startup without the chat server prompt re-read at `017926b0a` and accompanying changes.
 
 [FACT] Native chat stores unsent drafts privately on this computer, one
 `0600` file per room in the `0700` directory at
@@ -28,11 +28,10 @@ before chat exits and drains; it sends nothing. An unsubmitted `/quit` stays
 a draft. Removing the last draft removes the file when it holds no joined
 channel preference.
 The writer syncs the parent directory after removal.
-[1](#source-1) [2](#source-2) [3](#source-3) [4](#source-4) [16](#source-16)
+[1](#source-1) [2](#source-2) [3](#source-3) [4](#source-4) [15](#source-15)
 
 [FACT] The host removes a native chat pane at once and asks the child to exit
-with `SIGUSR1`. The child cancels startup reads, including an unanswered
-chat-server recreation prompt, or quits its open view and
+with `SIGUSR1`. The child cancels startup reads or quits its open view and
 drains accepted draft writes under the caller's context. The host retains
 the PTY during the drain and can terminate an unresponsive child after two
 minutes. The host closes the private startup socket on pane close, so the
@@ -44,7 +43,7 @@ route and its effective space, including when flags are repeated. Writes take
 an exclusive sibling lock, refuse symlinks and decode a single strict JSON
 document for the expected room before atomic replacement. Draft text stays
 out of logs.
-[1](#source-1) [3](#source-3) [6](#source-6) [7](#source-7) [10](#source-10) [11](#source-11) [12](#source-12) [13](#source-13) [14](#source-14) [15](#source-15)
+[1](#source-1) [3](#source-3) [6](#source-6) [7](#source-7) [10](#source-10) [11](#source-11) [12](#source-12) [13](#source-13) [14](#source-14)
 
 [FACT] The same file holds joined IDs scoped to the disk and account.
 Missing uses the room default. Known empty stays empty. The host writer queues
@@ -53,7 +52,7 @@ stream shutdown. Reconnect applies pending and failed edits without waiting
 for the lock. A save failure appears in the open view. A later confirmed
 change for the same channel supersedes it. First-use seeding preserves a
 choice another view saved.
-[1](#source-1) [7](#source-7) [17](#source-17) [18](#source-18)
+[1](#source-1) [7](#source-7) [16](#source-16) [17](#source-17)
 
 ## Sources
 
@@ -70,8 +69,7 @@ choice another view saved.
 11. <a id="source-11"></a> [Normal tab close and open regression](../../internal/tui/chat_panes_test.go#L19-L123) — the replacement uses the effective space; a different space and a still-open pane proceed independently; restored catalog chat starts.
 12. <a id="source-12"></a> [Child startup](../../internal/tui/term/chat_start.go#L19-L43) — a new pane waits for closing children before receiving permission to start and keeps the socket until close or exit.
 13. <a id="source-13"></a> [Host pane launch](../../internal/tui/tui.go#L950-L1024) — `startPaneWith` uses the parsed route and effective target for the draft drain.
-14. <a id="source-14"></a> [Close during startup](../../cmd/yoloctl/chat_draft_start_test.go#L25-L169) — PTY regressions cover close before command entry, during the status read and at an unanswered recreation prompt.
-15. <a id="source-15"></a> [Chat repair prompt](../../cmd/yoloctl/recreate_offer.go#L150-L180) — `promptRecreate` cancels a chat-server prompt's terminal read, and joins cancellation before releasing the reader.
-16. <a id="source-16"></a> [Submitted quit](../../internal/chatui/model.go#L2316-L2320) — `slashCommand` clears the composer before `tea.Quit`; `syncDrafts` runs later in the same `Update`. Verified on `591ea6089` and accompanying changes.
-17. <a id="source-17"></a> [Joined preferences](../../cmd/yoloctl/chat_joined.go#L12-L132) — scoped queue, pending and failed edits, and per-channel merge.
-18. <a id="source-18"></a> [Joined preferences tests](../../cmd/yoloctl/chat_joined_test.go#L25) — scope, drafts, concurrent writes, held-lock and failed-write reconnects, and a later explicit JOIN.
+14. <a id="source-14"></a> [Close during startup](../../cmd/yoloctl/chat_draft_start_test.go#L22-L141) — PTY regressions cover close before command entry and during the status read.
+15. <a id="source-15"></a> [Submitted quit](../../internal/chatui/model.go#L2316-L2320) — `slashCommand` clears the composer before `tea.Quit`; `syncDrafts` runs later in the same `Update`. Verified on `591ea6089` and accompanying changes.
+16. <a id="source-16"></a> [Joined preferences](../../cmd/yoloctl/chat_joined.go#L12-L132) — scoped queue, pending and failed edits, and per-channel merge.
+17. <a id="source-17"></a> [Joined preferences tests](../../cmd/yoloctl/chat_joined_test.go#L25) — scope, drafts, concurrent writes, held-lock and failed-write reconnects, and a later explicit JOIN.

@@ -356,7 +356,7 @@ func TestDesiredCatalogListIsExplicitAndLegacyOutputUnchanged(t *testing.T) {
 
 func TestDesiredCatalogProjectsLegacyWithoutWriting(t *testing.T) {
 	store, _, room, _ := attachObserveFixture(t)
-	room.Schema, room.Channels, room.DeletedChannels = 1, nil, nil
+	room.Schema, room.Channels, room.DeletedChannels, room.Backend = 1, nil, nil, ""
 	raw, err := room.Marshal()
 	if err != nil {
 		t.Fatal(err)

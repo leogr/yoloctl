@@ -12,12 +12,11 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/operator"
-	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/spaceenv"
-	"github.com/leogr/yoloctl/internal/vmservice"
 )
 
 // desiredChatOperators derives IRC channel roles from current native and live
@@ -73,9 +72,6 @@ func verifiedChatOperator(cfg *agentbox.Config, details *container.Details) bool
 	return agentbox.VerifyChatRuntime(cfg, details) == nil
 }
 
-var chatRoleServerControl = managedServerControl
-var chatRoleHolderState = vmservice.State
-
 const ownedChatRoleWaitTimeout = 2 * time.Minute
 
 func chatRoleWaitContext(ctx context.Context) (context.Context, context.CancelFunc) {
@@ -108,7 +104,8 @@ func synchronizeChatRoles(ctx context.Context, space string, store managedchat.S
 	if err != nil {
 		return err
 	}
-	if !r.RuntimeEnabled || !r.Prepared {
+	// An old room is left alone: only its move to the service applies roles.
+	if !r.RuntimeEnabled || !r.Prepared || legacychat.Is(r) {
 		return nil
 	}
 	i, err := chatInventory(boxes)
@@ -137,71 +134,15 @@ func synchronizeChatRoles(ctx context.Context, space string, store managedchat.S
 	if err != nil {
 		return fmt.Errorf("channel roles saved; publication pending: %w", err)
 	}
-	if next.Backend.IsService() {
-		err := reloadChatService(ctx, space, store, next, proof)
-		if errors.Is(err, errChatServiceStopped) {
-			cliInfo(logging.Chat, "Channel roles saved and published; managed chat service is stopped. Run chat ensure to apply the pending generation.")
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("channel roles saved; runtime application pending (inspect chat status, then explicitly chat ensure): %w", err)
-		}
+	err = reloadChatService(ctx, space, store, next, proof)
+	if errors.Is(err, errChatServiceStopped) {
+		cliInfo(logging.Chat, "Channel roles saved and published; managed chat service is stopped. Run chat ensure to apply the pending generation.")
 		return nil
 	}
-	for _, box := range boxes {
-		if box.Name == next.Server.Name && box.Runtime == boxstate.RuntimeRunning {
-			if err := applyChangedChatRoles(ctx, store, next, proof, box.Config); err != nil {
-				return fmt.Errorf("channel roles saved; runtime application pending (inspect chat status, then explicitly chat ensure): %w", err)
-			}
-			return nil
-		}
+	if err != nil {
+		return fmt.Errorf("channel roles saved; runtime application pending (inspect chat status, then explicitly chat ensure): %w", err)
 	}
-	cliInfo(logging.Chat, "Channel roles saved and published; managed chat server is absent or stopped. Run chat ensure to apply the pending generation.")
 	return nil
-}
-
-func applyChangedChatRoles(ctx context.Context, store managedchat.Store, r *managedchat.Room, proof managedchat.Rendered, cfg *agentbox.Config) error {
-	// Validate the reserved declaration, current container identity and binds
-	// before treating a missing holder as a legitimate stopped workload.
-	wait, stop := chatRoleWaitContext(ctx)
-	control, _, err := chatRoleServerControl(wait, r, cfg)
-	stop()
-	if err != nil {
-		return err
-	}
-	wait, stop = chatRoleWaitContext(ctx)
-	state, err := chatRoleHolderState(wait, container.New(cfg.Space), session.UnitName(cfg.Name))
-	stop()
-	if err != nil {
-		return fmt.Errorf("inspect managed chat holder: %w", err)
-	}
-	var status managedchat.Applied
-	switch state {
-	case "inactive", "failed", "unknown":
-		// Holder loss can leave its confined child alive. Probe once before
-		// deferring a role downgrade; never leave a verified live orphan stale.
-		status, err = callChatRoleControl(ctx, control, "status")
-		if chatControlNotListening(err) {
-			cliInfo(logging.Chat, "Channel roles saved and published; managed chat holder is stopped and control is unavailable. Run chat ensure to apply the pending generation.")
-			return nil
-		}
-	case "active", "activating":
-		// Container liveness does not imply control readiness. Only read-only
-		// startup probes may repeat; a reload is always issued at most once.
-		status, err = waitManagedServer(ctx, control)
-	default:
-		return fmt.Errorf("managed chat holder state %q is not ready", state)
-	}
-	if err != nil {
-		return err
-	}
-	if err := status.Validate(); err != nil {
-		return err
-	}
-	if r.ChannelLifecyclePending {
-		return reconcileChatChannelLifecycle(ctx, store, r, control, status, proof, false)
-	}
-	return recordAppliedChoiceOperators(ctx, control, store, r, proof, applyChatChannelProof(ctx, control, status, proof))
 }
 
 // syncNativeChatRoles runs inside the existing mutation guard, after entity
@@ -223,7 +164,10 @@ func syncNativeChatRoles(ctx context.Context, space string) error {
 	if err != nil || !r.RuntimeEnabled || !r.Prepared {
 		return err
 	}
-	if err := agentbox.CheckChatMigration(store, r); err != nil {
+	// Incidental synchronization skips a room that still has to move.
+	if err := requireServiceChatRoom(space, store, r); errors.Is(err, legacychat.ErrRoom) {
+		return nil
+	} else if err != nil {
 		return err
 	}
 	wait, stop := chatRoleWaitContext(ctx)

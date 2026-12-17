@@ -42,6 +42,10 @@ func TestWelcomeTipCommands(t *testing.T) {
 			t.Errorf("step %d tip = %+v, want command %q and line %q", tc.step, got, tc.command, tc.line)
 		}
 	}
+	const move = "Run yoloctl space upgrade work on the host to move this chat room to the VM service."
+	if got := makeWelcomeTip(WelcomeStatus{Step: WelcomeChatMove, ChatMoveRemedy: move}, "work", "", "", "^Q"); got.command != "space upgrade work" || got.text != move+hint {
+		t.Fatalf("chat move tip = %+v", got)
+	}
 	if got := makeWelcomeTip(WelcomeStatus{Step: WelcomeEnroll, Operator: "lead", EnrollRunning: true}, "work", "", "", "^Q"); got.command != "chat enroll lead --connect" || got.start != "" {
 		t.Fatalf("running enrollment tip = %+v", got)
 	}

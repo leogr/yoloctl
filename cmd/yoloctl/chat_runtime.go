@@ -12,7 +12,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/leogr/yoloctl/internal/account"
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
@@ -157,13 +156,9 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 	}
 	defer release()
 	previousRoom, roomErr := store.Load()
-	if roomErr == nil {
-		if err := agentbox.CheckChatMigration(store, previousRoom); err != nil {
-			return true, err
-		}
-	} else if !errors.Is(roomErr, os.ErrNotExist) {
+	if roomErr != nil && !errors.Is(roomErr, os.ErrNotExist) {
 		return true, roomErr
-	} else if input.ArtifactMaxBytes != 0 {
+	} else if roomErr != nil && input.ArtifactMaxBytes != 0 {
 		return true, fmt.Errorf("create the room first with yoloctl chat ensure --space %s", req.Space)
 	}
 	// A failed role or membership publication after a save withholds the
@@ -176,6 +171,11 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		return err
 	}
 	if err := checkOperatorChatRuntime(ctx, req.Method, input, store); err != nil {
+		return true, err
+	}
+	// A room on its old server box gets the one remedy, before any role
+	// publication, artifact selection, invitation work, restart or start.
+	if err := requireServiceChatRoom(req.Space, store, previousRoom); err != nil {
 		return true, err
 	}
 	if restart {
@@ -205,19 +205,14 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		if err := guardContinuingChatEnsure(ctx, req.Space, previousRoom, input.ArtifactMaxBytes != 0); err != nil {
 			return true, err
 		}
-		input.backend, err = selectChatRoomBackend(ctx, req.Space, store, explicitOpen)
+		input.backend, err = selectChatRoomBackend(ctx, req.Space, store)
 		if err != nil {
 			return true, err
 		}
 	}
-	intent, err := chatRuntimeIntent(ctx, req.Space, req.Method, input, store)
+	intent, err := chatRuntimeIntent(req.Method, input, store)
 	if err != nil {
 		return true, err
-	}
-	if req.Method == "chat.ensure" && input.backend == "" && ctx.Value(warmKey{}) != nil {
-		if err := warmChatServer(ctx, req.Space, store, input, boxes, inventory); err != nil {
-			return true, err
-		}
 	}
 	if err := controller.BeginScopedEffects(ctx, addDesiredImageIntent(ctx, intent)); err != nil {
 		return true, err
@@ -247,10 +242,8 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		input.pairedRoomAccess = previousRoom == nil || !previousRoom.RuntimeEnabled && previousRoom.Generation == 1
 		importingPreviousRoom := previousRoom != nil && previousRoom.RuntimeEnabled && previousRoom.Generation == 1 &&
 			previousRoom.Schema != managedchat.LiveAccessRoomSchema
-		if input.backend.IsService() {
-			if err := requireInstalledChatPair(ctx); err != nil {
-				return true, err
-			}
+		if err := requireInstalledChatPairFn(ctx); err != nil {
+			return true, err
 		}
 		if _, err := ensureManagedRoom(store, input, inventory); err != nil {
 			return true, err
@@ -264,7 +257,7 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		if err != nil {
 			return true, err
 		}
-		if err := ensureManagedServer(ctx, req.Space, store, r, boxes, notice); err != nil {
+		if err := ensureManagedChatService(ctx, req.Space, store, r, boxes); err != nil {
 			return true, err
 		}
 		if importingPreviousRoom {
@@ -395,7 +388,7 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 
 // Resolve the same server/member names that the mutation will use while the
 // native lock is held. Payload omissions and immutable IDs are not scopes.
-func chatRuntimeIntent(ctx context.Context, space, method string, input chatRuntimeRequest, store managedchat.Store) (controller.EffectIntent, error) {
+func chatRuntimeIntent(method string, input chatRuntimeRequest, store managedchat.Store) (controller.EffectIntent, error) {
 	current, err := store.Load()
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return globalIntent, nil
@@ -410,12 +403,6 @@ func chatRuntimeIntent(ctx context.Context, space, method string, input chatRunt
 	var f footprint
 	f.write(chatDomain, boxResource(server))
 	switch method {
-	case "chat.ensure":
-		// A newly declared managed server is explicitly agentless; it never
-		// selects the space's default account.
-		if input.backend == "" {
-			boxLifecycleFootprint(ctx, space, server, boxRequest{account: account.None}, &f)
-		}
 	case "chat.enroll":
 		if validateAgentboxName(input.Box) != nil {
 			return globalIntent, nil
@@ -463,7 +450,7 @@ func ensureManagedRoom(store managedchat.Store, input chatRuntimeRequest, invent
 		return nil, errors.New("first room creation needs --human NAME")
 	}
 	if r == nil || !r.Prepared {
-		r, err = store.EnsureBackendWithArtifactLimit(server, human, inventory, input.backend, input.newRoomArtifactMaxBytes)
+		r, err = ensureServiceRoom(store, server, human, inventory, input.backend, input.newRoomArtifactMaxBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -486,281 +473,8 @@ func ensureManagedRoom(store managedchat.Store, input chatRuntimeRequest, invent
 	return r, err
 }
 
-func managedServerArgv() []string {
-	// SQLite/WAL/artifact files must also be private for native backup. This
-	// fixed, non-secret wrapper runs inside the ordinary confined session.
-	return agentbox.ChatServerCommand()
-}
-
-func managedServerConfig(space string, server managedchat.Box) *agentbox.Config {
-	return &agentbox.Config{Name: server.Name, ID: server.ID, Space: space,
-		Agent: "none", Account: "none", Image: defaultAgentboxImage,
-		Workdir: agentbox.NewEphemeralWorkdir(server.Name), Features: []string{"yolo.chat.skill"}, SessionCommand: managedServerArgv()}
-}
-
 func validateManagedServer(cfg *agentbox.Config, r *managedchat.Room) error {
 	return agentbox.ValidateChatServer(cfg, r.Server)
-}
-
-// verifyChatServerBox finds the room's reserved server box and checks its
-// declaration and, when a container exists, its inspected runtime. A missing
-// box gives no box and no error; an unrelated or changed one is refused.
-// running is the inspection's own answer, false when nothing was inspected.
-func verifyChatServerBox(ctx context.Context, space string, r *managedchat.Room, boxes []boxstate.Box) (_ *boxstate.Box, _ *agentbox.Config, running bool, _ error) {
-	var current *boxstate.Box
-	for i := range boxes {
-		if boxes[i].Name == r.Server.Name {
-			current = &boxes[i]
-			break
-		}
-	}
-	var cfg *agentbox.Config
-	if current != nil && current.Declaration == boxstate.DeclarationDeclared {
-		cfg = current.Config
-	}
-	if cfg == nil && current != nil && current.Container != nil {
-		return nil, nil, false, errors.New("managed chat cannot adopt an undeclared server container")
-	}
-	if cfg != nil {
-		if err := validateManagedServer(cfg, r); err != nil {
-			return nil, nil, false, err
-		}
-	}
-	if cfg != nil && current.Container != nil {
-		details, err := container.New(space).Inspect(ctx, cfg.Name)
-		if err != nil {
-			return nil, nil, false, err
-		}
-		if err := agentbox.VerifyChatRuntime(cfg, details); err != nil {
-			return nil, nil, false, err
-		}
-		running = details.Running
-	}
-	return current, cfg, running, nil
-}
-
-func ensureManagedServer(ctx context.Context, space string, store managedchat.Store, r *managedchat.Room, boxes []boxstate.Box, notice io.Writer) error {
-	if r.Backend.IsService() {
-		return ensureManagedChatService(ctx, space, store, r, boxes)
-	}
-	// The server run this operation creates, starts or reads is the one its
-	// execs, session start and reload assume (container.ExpectedRuns): the
-	// record exists before any creation, so a created run is its own start.
-	ctx = container.WithExpectedRuns(ctx)
-	_, cfg, _, err := verifyChatServerBox(ctx, space, r, boxes)
-	if err != nil {
-		return err
-	}
-	proof, err := store.Render(r)
-	if err != nil {
-		return err
-	}
-	if cfg == nil {
-		unlock, err := agentbox.LockConfig(space, r.Server.Name)
-		if err != nil {
-			return err
-		}
-		defer unlock()
-		cfg = managedServerConfig(space, r.Server)
-		if err := cfg.Save(); err != nil {
-			return err
-		}
-	}
-	c := newChatRuntimeClient(space, notice)
-	prep, err := checkAgentboxRuntimePreparation(ctx, c, cfg, true)
-	if err != nil {
-		return refuseLegacyRun(ctx, c, space, cfg.Name, notice, err, legacyStart)
-	}
-	return applyManagedServerBoxFn(ctx, c, store, r, cfg, proof, prep, notice)
-}
-
-var applyManagedServerBoxFn = applyManagedServerBox
-
-func applyManagedServerBox(ctx context.Context, c *container.Client, store managedchat.Store, r *managedchat.Room, cfg *agentbox.Config, proof managedchat.Rendered, prep runtimePreparation, notice io.Writer) error {
-	space := cfg.Space
-	var prepared nativePreparedStart
-	defer func() { closeNativeStart(prepared) }()
-	if err := finishAgentboxRuntimePreparation(ctx, c, cfg, prep, func(check context.Context, declared *agentbox.Config) (bool, error) {
-		return qualifyNativeRuntimePreparation(check, c, declared, &prepared)
-	}); err != nil {
-		return refuseLegacyRun(ctx, c, space, cfg.Name, notice, err, legacyStart)
-	}
-	plan, policy, err := managedServerPlanFn(ctx, c, cfg)
-	if err != nil {
-		return err
-	}
-	if err := managedServerPlanError(plan, cfg.Name, space); err != nil {
-		return err
-	}
-	if plan.NeedsCreate {
-		if err := container.ExpectedRunsFrom(ctx).StartAllowed(cfg.Name, "creating it again"); err != nil {
-			return err
-		}
-		if err := newManagedLiveApplier(c, notice).Create(ctx, cfg, policy); err != nil {
-			return err
-		}
-	}
-	details, err := c.Inspect(ctx, cfg.Name)
-	if err != nil {
-		return err
-	}
-	// A run this operation created or already expects is never started
-	// again; a server box found stopped at its first read is started once.
-	if details.Running {
-		container.ExpectedRunsFrom(ctx).ExpectIfUnset(cfg.Name, container.RunOf(details))
-	} else {
-		if err := container.ExpectedRunsFrom(ctx).StartAllowed(cfg.Name, "starting it again"); err != nil {
-			return err
-		}
-		if err := startExistingAgentboxContainerPrepared(ctx, c, cfg, prepared); err != nil {
-			return err
-		}
-	}
-	var capabilities bytes.Buffer
-	if err := runManagedChatExec(ctx, cfg, []string{"/usr/local/bin/aircd", "features"}, nil, &boundedChatWriter{Out: &capabilities, Remaining: managedchat.ControlLimit}, notice); err != nil {
-		return fmt.Errorf("managed server image lacks required AIRC interfaces: %w", err)
-	}
-	var features managedchat.Features
-	if err := json.Unmarshal(capabilities.Bytes(), &features); err != nil {
-		return errors.New("invalid AIRC managed feature probe")
-	}
-	if err := features.Require("unix-listeners", "unix-artifacts", "control-reload", "multiline", "server-presence"); err != nil {
-		return err
-	}
-	if r.Schema == managedchat.LiveAccessRoomSchema || features.Has("invite-access") {
-		if err := features.Require("invite-access", "control-invite-access", managedchat.UploadIDFeature); err != nil {
-			return err
-		}
-		var clientFeatures bytes.Buffer
-		if err := runManagedChatExec(ctx, cfg, []string{"/usr/local/bin/airc", "features"}, nil,
-			&boundedChatWriter{Out: &clientFeatures, Remaining: managedchat.ControlLimit}, notice); err != nil {
-			return err
-		}
-		var client managedchat.Features
-		if err := json.Unmarshal(clientFeatures.Bytes(), &client); err != nil {
-			return errors.New("invalid AIRC managed client feature probe")
-		}
-		if err := client.Require("client-invites", managedchat.UploadIDFeature); err != nil {
-			return agentbox.StartRecreateError(cfg, err.Error())
-		}
-	} else if err := features.Require("acl-revoke"); err != nil {
-		return err
-	}
-	if r.Schema >= 2 {
-		if err := features.Require("channel-add-reload"); err != nil {
-			return err
-		}
-	}
-	if err := runManagedChatExec(ctx, cfg, []string{"/usr/local/bin/aircd", "check", "--config", managedchat.ServerConfigMount + "/server.toml"}, nil, io.Discard, notice); err != nil {
-		return err
-	}
-	updated := false
-	if _, err := ensureAgentSession(ctx, c, space, cfg.Name, notice, true, &updated, sessionStartOptions{chatEnsureOwnsApply: true}); err != nil {
-		return err
-	}
-	control, _, err := managedServerControl(ctx, r, cfg)
-	if err != nil {
-		return err
-	}
-	return ensureBoxChatApplication(ctx, store, r, control, proof, func(operation string) error {
-		_, err := c.CheckExpectedRun(ctx, cfg.Name, operation)
-		return err
-	})
-}
-
-// ensureBoxChatApplication is the application tail of explicit ensure after
-// the workload starts or its holder is reused. Matching status seeds history
-// without asking for another reload.
-func ensureBoxChatApplication(ctx context.Context, store managedchat.Store, r *managedchat.Room, control managedchat.Control, proof managedchat.Rendered, checkRun func(string) error) error {
-	status, err := waitManagedServer(ctx, control)
-	if err != nil {
-		return err
-	}
-	if r.ChannelLifecyclePending {
-		if err := checkRun("the chat lifecycle reconciliation"); err != nil {
-			return err
-		}
-		return reconcileChatChannelLifecycle(ctx, store, r, control, status, proof, true)
-	}
-	if err := status.Matches(proof); err == nil {
-		return recordAppliedChoiceOperators(ctx, control, store, r, proof, nil)
-	}
-	if err := checkRun("the chat server reload"); err != nil {
-		return err
-	}
-	if _, err := control.Call(ctx, "reload"); err != nil {
-		return err
-	}
-	status, err = control.Call(ctx, "status")
-	if err != nil {
-		return err
-	}
-	return recordAppliedChoiceOperators(ctx, control, store, r, proof, status.Matches(proof))
-}
-
-// managedServerPlanFn is managedServerPlan, a seam for the pre-warm check.
-var managedServerPlanFn = managedServerPlan
-
-// managedServerPlan is the server box's reconcile plan: inspect plus Diff
-// against its declaration, with the image name resolved without building.
-func managedServerPlan(ctx context.Context, c *container.Client, cfg *agentbox.Config) (agentbox.DiffPlan, []byte, error) {
-	actual, err := (agentbox.LiveInspector{Client: c}).Inspect(ctx, cfg)
-	if err != nil {
-		return agentbox.DiffPlan{}, nil, err
-	}
-	policy, err := agentbox.ComposePolicyForContainer(cfg, actual)
-	if err != nil {
-		return agentbox.DiffPlan{}, nil, err
-	}
-	image, _, err := agentbox.ResolvedImage(cfg)
-	if err != nil {
-		return agentbox.DiffPlan{}, nil, err
-	}
-	return agentbox.Diff(cfg, actual, image, policy), policy, nil
-}
-
-// managedServerPlanError refuses drift of an existing server, including its
-// temporary-directory deployment drift: ensure never restarts or recreates it
-// and never reports it repaired. The refusal names the exact commands for
-// the server box, as the stale-image refusal does for other boxes.
-func managedServerPlanError(plan agentbox.DiffPlan, name, space string) error {
-	if !plan.NeedsRecreate && !plan.NeedsRestart {
-		return nil
-	}
-	if plan.NeedsRecreate {
-		if err := damagedProgramSetFn(space); err != nil {
-			return err
-		}
-	}
-	reason := plan.RecreateReason
-	if reason == "" {
-		reason = plan.RestartReason
-	}
-	return fmt.Errorf("the managed chat server box %q runtime changed (%s); the server was not recreated. Inspect with yoloctl box diff %s --space %s, then explicitly use yoloctl box recreate %s --space %s", name, reason, name, space, name, space)
-}
-
-func managedServerControl(ctx context.Context, r *managedchat.Room, cfg *agentbox.Config) (managedchat.Control, *container.Details, error) {
-	if r.Backend.IsService() {
-		return managedchat.Control{}, nil, errors.New("this chat operation requires a box-backed server")
-	}
-	var control managedchat.Control
-	if err := validateManagedServer(cfg, r); err != nil {
-		return control, nil, err
-	}
-	details, err := container.New(cfg.Space).Inspect(ctx, cfg.Name)
-	if err != nil {
-		return control, nil, err
-	}
-	if !details.Running {
-		return control, details, errors.New("managed server container is stopped")
-	}
-	if err := agentbox.VerifyChatRuntime(cfg, details); err != nil {
-		return control, details, err
-	}
-	dir, _ := layout.ChatControlDir(r.ID)
-	native := spaceenv.Current()
-	control = managedchat.Control{Socket: dir + "/control.sock", VerifyPeer: func(conn *net.UnixConn) error { return verifyChatControlPeer(conn, details.ID, native.UID, native.GID) }}
-	return control, details, nil
 }
 
 // applyManagedMembershipFn and observeManagedChatFn are the managed server's
@@ -771,34 +485,11 @@ var (
 	observeManagedChatFn     = observeManagedChat
 )
 
-func applyManagedMembership(ctx context.Context, store managedchat.Store, r *managedchat.Room, want managedchat.Rendered, boxes []boxstate.Box) error {
-	if r.Backend.IsService() {
-		return reloadChatService(ctx, spaceenv.Current().Space, store, r, want)
+func applyManagedMembership(ctx context.Context, store managedchat.Store, r *managedchat.Room, want managedchat.Rendered, _ []boxstate.Box) error {
+	if err := requireServiceChatRoom(store.Space, store, r); err != nil {
+		return err
 	}
-	for _, box := range boxes {
-		if box.Name == r.Server.Name {
-			control, _, err := managedServerControl(ctx, r, box.Config)
-			if err != nil {
-				return err
-			}
-			if r.ChannelLifecyclePending {
-				before, err := control.Call(ctx, "status")
-				if err != nil {
-					return err
-				}
-				return reconcileChatChannelLifecycle(ctx, store, r, control, before, want, false)
-			}
-			if _, err := control.Call(ctx, "reload"); err != nil {
-				return err
-			}
-			status, err := control.Call(ctx, "status")
-			if err != nil {
-				return err
-			}
-			return recordAppliedChoiceOperators(ctx, control, store, r, want, status.Matches(want))
-		}
-	}
-	return errors.New("managed server is absent; run chat ensure to apply the pending generation")
+	return reloadChatService(ctx, spaceenv.Current().Space, store, r, want)
 }
 
 // A dead server may never open the control socket. One readiness wait
@@ -896,83 +587,4 @@ func runNativeBoxExec(ctx context.Context, box string, argv []string, in *os.Fil
 // controller response. The worker's stdout is reserved for one Status value.
 func newChatRuntimeClient(space string, notice io.Writer) *container.Client {
 	return container.NewWithOutput(space, notice, notice)
-}
-
-// Resolve the server's image before the room/publication gate. This does not
-// reserve a room identity, write a token, save a box or adopt a container.
-func warmChatServer(ctx context.Context, space string, store managedchat.Store, input chatRuntimeRequest, boxes []boxstate.Box, inventory managedchat.Inventory) error {
-	if err := inventory.Validate(); err != nil {
-		return err
-	}
-	room, err := store.Load()
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	server, human := input.ServerBox, input.Human
-	if room != nil {
-		if server == "" {
-			server = room.Server.Name
-		}
-		if human == "" {
-			human = room.Human.Name
-		}
-		if server != room.Server.Name || human != room.Human.Name {
-			return errors.New("managed chat already has a different room owner configuration")
-		}
-	} else {
-		if server == "" {
-			server = managedchat.DefaultBox
-		}
-		if human == "" {
-			human = input.DefaultHuman
-		}
-		if human == "" {
-			return errors.New("first room creation needs --human NAME")
-		}
-		if _, exists := inventory.Declarations[server]; exists || inventory.Runtime[server] {
-			return errors.New("managed chat server name conflicts with an existing box")
-		}
-	}
-	for _, box := range boxes {
-		if box.Name == server && box.Config != nil {
-			if room != nil {
-				if err := validateManagedServer(box.Config, room); err != nil {
-					return err
-				}
-			}
-			c := container.New(space)
-			if room != nil && room.RuntimeEnabled && !room.Prepared && !inventory.Runtime[server] {
-				// Import restores the private leaves before ensure publishes
-				// Prepared. With no server container, defer projection and
-				// drift checks until ensureManagedServer runs after that save.
-				if err := store.Verify(room); err != nil {
-					return err
-				}
-				state, _ := ctx.Value(warmKey{}).(*imageWarmState)
-				if state == nil || !state.enabled {
-					return nil
-				}
-				state.box = box.Config.Name
-				return state.warmBoxImageBeforeEffects(defaultCreationContext(ctx, box.Config), c, box.Config, true)
-			}
-			// The server's own refusal (recreate or restart drift), before
-			// any image work: ensure never repairs an existing server.
-			if plan, _, err := managedServerPlanFn(ctx, c, box.Config); err != nil {
-				return err
-			} else if err := managedServerPlanError(plan, box.Config.Name, space); err != nil {
-				return err
-			}
-			return warmBoxBeforeEffects(defaultCreationContext(ctx, box.Config), c, box.Config, true)
-		}
-	}
-	if room != nil {
-		cfg := managedServerConfig(space, room.Server)
-		return warmBoxBeforeEffects(defaultCreationContext(ctx, cfg), container.New(space), cfg, false)
-	}
-	// The native lock and inventory check above qualify the proposed server.
-	// Its ID is issued at apply and does not participate in image identity.
-	reservation := managedchat.Box{Name: server}
-	cfg := managedServerConfig(space, reservation)
-	return warmBoxBeforeEffectsWithFeatures(defaultCreationContext(ctx, cfg), container.New(space), cfg, false,
-		func(c *agentbox.Config) ([]string, error) { return agentbox.PlannedChatServerFeatures(c, reservation) })
 }

@@ -8,9 +8,11 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/vmservice"
@@ -19,42 +21,79 @@ import (
 
 var errChatServiceStopped = errors.New("managed chat service is stopped; run chat ensure explicitly")
 
-// The controller selects this backend only on an explicit human open and
-// only when the running Firecracker image supports the complete service.
-var newChatServiceRoomsEnabled = true
-
-var chatServiceSupported = vmservice.ChatSupported
 var portableChatSupported = vmservice.ChatPortable
 
-func selectChatRoomBackend(ctx context.Context, space string, store managedchat.Store, explicitOpen bool) (managedchat.ServerBackend, error) {
+// requireServiceChatRoom refuses ordinary use of a room still on its old
+// server box, or one whose move is in progress, with the one remedy. It runs
+// after authorization and identity checks and writes nothing.
+func requireServiceChatRoom(space string, store managedchat.Store, room *managedchat.Room) error {
+	if room == nil {
+		return nil
+	}
+	if legacychat.Is(room) {
+		return legacychat.Error(space)
+	}
+	err := agentbox.CheckChatMigration(store, room)
+	if errors.Is(err, agentbox.ErrMigrationPending) {
+		return legacychat.Error(space)
+	}
+	return err
+}
+
+// ensureServiceRoom reserves or prepares the room on its selected service.
+// The controller never creates or publishes a room without one; the shared
+// store keeps reading the rooms earlier releases wrote.
+func ensureServiceRoom(store managedchat.Store, server, human string, inventory managedchat.Inventory, backend managedchat.ServerBackend, newRoomMaxBytes int) (*managedchat.Room, error) {
+	if !backend.IsService() {
+		return nil, errors.New("a managed chat room needs a selected VM service")
+	}
+	return store.EnsureBackendWithArtifactLimit(server, human, inventory, backend, newRoomMaxBytes)
+}
+
+// selectChatRoomBackend returns the room's recorded service spelling, or
+// selects one for a new room on either adapter: vm-service for portable
+// media, the older Firecracker spelling for its launcher. Media without the
+// service get the existing VM replacement diagnosis.
+func selectChatRoomBackend(ctx context.Context, space string, store managedchat.Store) (managedchat.ServerBackend, error) {
 	room, err := store.Load()
-	persisted := err == nil
-	if persisted {
-		if room.Backend == "" {
-			return "", nil
+	if err == nil {
+		if err := requireServiceChatRoom(space, store, room); err != nil {
+			return "", err
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return "", err
-	} else if !newChatServiceRoomsEnabled || !explicitOpen {
-		return "", nil
-	}
-	// A Lima profile is usable for restored service rooms. First-room routing
-	// on Lima is unchanged until the service-only creation stage activates.
-	if native := spaceenv.Current(); !persisted && native != nil && native.ServiceManager != "microvm" {
-		return "", nil
-	}
-	portable, err := portableChatSupported(ctx, container.New(space))
-	if errors.Is(err, vmservice.ErrChatServiceUnsupported) && !persisted {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	if persisted {
+		portable, err := portableChatSupported(ctx, container.New(space))
+		if err != nil {
+			return "", err
+		}
 		if room.Backend == managedchat.ServerBackendVM && !portable {
+			// Only the older Firecracker launcher answers nonportable.
 			return "", fmt.Errorf("%w. Recreate the Firecracker space with --update-vm-image", vmservice.ErrChatServiceUnsupported)
 		}
 		return room.Backend, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	portable, err := portableChatSupported(ctx, container.New(space))
+	if err != nil {
+		return "", err
+	}
+	if portable {
+		return managedchat.ServerBackendVM, nil
+	}
+	return managedchat.ServerBackendFirecracker, nil
+}
+
+// chatServiceSpelling is the service marker a room selects on this VM:
+// vm-service for portable media, the older Firecracker spelling for its
+// launcher. Media without the service still get vm-service; their first
+// start names the VM replacement.
+func chatServiceSpelling(ctx context.Context, c *container.Client) (managedchat.ServerBackend, error) {
+	portable, err := portableChatSupported(ctx, c)
+	if errors.Is(err, vmservice.ErrChatServiceUnsupported) {
+		return managedchat.ServerBackendVM, nil
+	}
+	if err != nil {
+		return "", err
 	}
 	if portable {
 		return managedchat.ServerBackendVM, nil
@@ -106,7 +145,10 @@ func chatServiceControlForProcess(native *spaceenv.Context, r *managedchat.Room,
 	}, nil
 }
 
-var observeEnsureChatService = observeChatServiceUnit
+var (
+	observeEnsureChatService = observeChatServiceUnit
+	ensureChatServiceControl = chatServiceControl
+)
 
 // A continuing room can settle work with its existing writer. A cold room
 // needs upgrade admission before ensure can publish roles or change its limit.
@@ -146,7 +188,7 @@ func ensureManagedChatService(ctx context.Context, space string, store managedch
 	switch observed.State {
 	case "inactive", "failed":
 	case "active":
-		control, err = chatServiceControl(ctx, space, r)
+		control, err = ensureChatServiceControl(ctx, space, r)
 		if err != nil {
 			return err
 		}

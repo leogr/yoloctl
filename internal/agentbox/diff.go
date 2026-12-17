@@ -358,9 +358,6 @@ func recreateReason(c *Config, a ActualState, desiredImage string) string {
 	if reason := chatBindingReason(c, a); reason != "" {
 		return reason
 	}
-	if reason := chatServerRuntimeReason(c, a); reason != "" {
-		return reason
-	}
 	// Launch mode first: it explains the image change that comes with it.
 	if reason := runtimeModeReason(c, a); reason != "" {
 		return reason

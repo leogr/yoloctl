@@ -13,8 +13,8 @@ and the pinned [upstream contracts](digests/airc-upstream.md).
 
 On the host, `yoloctl chat` inspects the space's durable room and opens its native
 human view. A healthy room opens without repeating setup; first use or a
-confirmed missing runtime performs setup, including recreating a deliberately
-deleted reserved chat box. An ambiguous runtime observation
+confirmed stopped service performs setup. The room runs as a VM chat service
+on Firecracker and Lima; no box serves it. An ambiguous runtime observation
 requires inspection before an explicit `chat ensure`.
 Only the host can restart a managed chat service with yoloctl chat ensure --restart --space SPACE. This disconnects everyone and keeps the room’s history, memberships and credentials.
 Plain `chat ensure` never stops a running service. The restart retires only
@@ -23,8 +23,8 @@ database, history and credentials. Any doubt before the stop refuses with no
 stop requested; after an uncertain stop nothing is started.
 It needs a running matching controller and an AIRC image with Unix listeners,
 ACL reload/revocation, JSONL v2 receipts and presence support. The bundled source
-pin provides these interfaces; existing boxes need an explicit image rebuild
-and recreation to install them. Unsupported feature probes stop with an error,
+pin provides these interfaces; an older VM gets them through the VM
+replacement that `space upgrade` offers. Unsupported feature probes stop with an error,
 without falling back to TCP. See the [application contract](digests/chat-application.md)
 and the [pinned source evidence](digests/airc-upstream.md).
 
@@ -34,8 +34,8 @@ The managed human stream additionally requires the `client-topic` and
 Archive, restore and purge also require `channel-archive-reload`.
 Use an archive-capable AIRC build for lifecycle commands. The controller
 refuses a running server that lacks the required feature. Text and images sent as one message need
-`message-attachments` in both the chat server image and each participant's
-image; rebuild them together, and until then images keep going as separate
+`message-attachments` in both the VM chat service and each participant's
+image; update them together, and until then images keep going as separate
 messages ([staged attachments](digests/airc-attachments.md)).
 Source-level feature checks are not proof that an existing box has them.
 Image publication also requires `artifact-cli` and `artifact-metadata` in the
@@ -119,10 +119,10 @@ saved by an older client keeps its saved bytes. Boxes whose images predate this
 pin keep `@N` until rebuilt ([references](digests/chat-references.md)).
 
 The room defaults to `#space`. Server history/artifacts and per-member credentials
-live on the native space disk; server recreation preserves them. Import creates
+live on the native space disk; a service restart preserves them. Import creates
 independent room/member identities and fresh credentials. Before activating the
 imported space, yoloctl maps retained schema-12 channel grants to the new room
-accounts. An unrelated existing server box is never adopted. Enrollment never silently restarts an agent.
+accounts. An existing box with the reserved server name is never adopted. Enrollment never silently restarts an agent.
 Live revocation requires a successful server reload and observation; retained
 private token files are recovery state, not evidence of loaded ACL enforcement.
 
@@ -161,16 +161,14 @@ Create an unknown channel with `yoloctl chat channel create NAME` first.
 Authenticated humans and currently authorized space operators receive real
 channel operator mode when joining; `@` reflects server role evidence.
 
-A chat server box created by a build before the chat client launcher needs one
-`box recreate` before chat opens. Until then the chat view and `chat export`
-refuse with "To open chat, run yoloctl box recreate BOX --space SPACE.
-Recreation removes files stored only in that container." `space upgrade`
-offers that recreation, with confirmation. A chat room already moved to the
-VM's chat service does not need it. When the VM's own copy of the box programs
-is there but damaged, a box recreate would refuse too, so the refusal names
-`yoloctl space recreate SPACE` instead. That removes the files stored only
-in the space's containers, its images, ephemeral workdirs and sessions, and
-every box then needs a start.
+A room that an older build ran on its own server box opens only after the
+host runs `yoloctl space upgrade SPACE`, on Firecracker or Lima. Until then
+chat, `chat ensure`, `chat status` and `chat export` show "Run yoloctl space
+upgrade SPACE on the host to move this chat room to the VM service." The
+upgrade keeps the room's identity, credentials, channels and history, saves a
+backup on the native disk first and retires the old box. A portable export of
+such a room restores as a VM chat service in a new space.
+[VM chat service](digests/chat-service.md)
 
 Boxes with `yolo.chat.skill` include the AIRC tools, a read-only public endpoint bind
 and two private native data folders. They get the stable `YOLOCTL_CHAT_CONFIG`
@@ -439,9 +437,8 @@ and grants for those paths. The skill is installed at:
 When a direct upload using `--config "$YOLOCTL_CHAT_CONFIG"` cannot reach the
 server, AIRC uses the box's managed chat settings to name a recovery command.
 For a VM chat service it asks the person on the host to run
-`yoloctl chat ensure --restart --space SPACE`. For a box-hosted room, the
-client also receives the server box name. The settings take effect when the
-client box is created or recreated. [AIRC packaging](digests/airc.md#source-41)
+`yoloctl chat ensure --restart --space SPACE`. The settings take effect when
+the client box is created or recreated. [AIRC packaging](digests/airc.md#source-41)
 
 The `yolo-team` skill's chat reference documents quick replies.
 To ask a person a question with quick replies, end a message to them with one
@@ -507,13 +504,11 @@ A new managed room starts at 8 MiB when its installed reader supports that
 size. Existing rooms keep their saved cap through `space upgrade`. Upgrade
 the host CLI, controller and chat reader before switching an existing room.
 On Firecracker, use `space recreate SPACE --update-vm-image` if the guest
-reader is old. On the legacy box backend, use the offered explicit box
-recreation if the bound relay is old.
+reader is old.
 
 Stop the chat server before changing its cap. The managed service can be
 stopped with `yoloctl space export SPACE ARCHIVE.tar.gz --stop`, which also
-leaves the boxes stopped. For the legacy box, use
-`yoloctl box stop CHAT --space SPACE`. Then run on the host:
+leaves the boxes stopped. Then run on the host:
 
 ```sh
 yoloctl chat ensure --space SPACE --file-limit 8MiB

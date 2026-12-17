@@ -147,7 +147,7 @@ echo-independent readiness and preserved shell state.
 
 28. <a id="source-28"></a> [Guest artifact selection](../../internal/guestbinary/binary.go#L1) — linked hashes, `Resolve`, `LinuxExecutable`, shared by boot-image preparation and session deployment.
 
-29. <a id="source-29"></a> [Holder socket wait](../../cmd/yoloctl/session_client.go#L996-L1072) — `waitForAttachSocket`. `startSessionHolder` begins at L1073.
+29. <a id="source-29"></a> [Holder socket wait](../../cmd/yoloctl/session_client.go#L993-L1069) — `waitForAttachSocket`. `startSessionHolder` begins at L1070.
 30. <a id="source-30"></a> [session_startup_exit_test.go](../../cmd/yoloctl/session_startup_exit_test.go#L1) — the token proof, exit 0, the mkfifo order, the untracked token and tracked settlement.
 31. <a id="source-31"></a> [session_startup_exit_review_test.go](../../cmd/yoloctl/session_startup_exit_review_test.go#L1) — the worker reports a nonzero exit once; the no-attach restart keeps its failure; incomplete records.
 32. <a id="source-32"></a> [session_startup_exit_review2_test.go](../../cmd/yoloctl/session_startup_exit_review2_test.go#L1) — plain and `--box-use` attach through the controller, 0 and 23; absent or null status; the detached workload restart.

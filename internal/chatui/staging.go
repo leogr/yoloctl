@@ -208,12 +208,8 @@ func (m *Model) uploadIDsRefusal() string {
 	return "Upload IDs require matching airc and aircd versions. Upgrade the space to enable them. Run yoloctl space upgrade " + m.opts.Space + " on the host."
 }
 
-// serverAction is the one command for a chat server that did not answer,
-// picked from the room's backend.
-func (m *Model) serverAction(f ImageFailure) string {
-	if f.Backend == "box" && f.Server != "" {
-		return "Run yoloctl box restart " + f.Server + " --space " + m.opts.Space + " --no-attach, then yoloctl chat ensure --space " + m.opts.Space + "."
-	}
+// serverAction is the one command for a chat service that did not answer.
+func (m *Model) serverAction(ImageFailure) string {
 	return "Run yoloctl chat ensure --restart --space " + m.opts.Space + " on the host."
 }
 

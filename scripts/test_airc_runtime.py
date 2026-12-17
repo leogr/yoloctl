@@ -173,19 +173,16 @@ class LimaQualificationTests(unittest.TestCase):
         self.calls = []
         self.ready = True
         self.fixture.chat_status = self.chat_status
-        self.fixture.vm = lambda *_: "chat-server"
-        self.fixture.check_daemon = self.check_daemon
         self.fixture.check_replacement = self.check_replacement
         self.fixture.box = self.box
         self.stopped = self.driver.LIMA_STOPPED_BOX
         self.running = next(box for box in self.driver.BOXES if box != self.stopped)
+        # Containers listed after the upgrade: only the running participant.
+        self.names = {self.running}
 
     def chat_status(self, binary):
         self.calls.append("room-observed")
         return {"room": self.old_room, "members": self.mapped, "server_ready": self.ready}
-
-    def check_daemon(self, *args):
-        self.calls.append("verified-pin")
 
     def check_replacement(self, box, *_):
         self.calls.append(f"connected {box}")
@@ -197,13 +194,12 @@ class LimaQualificationTests(unittest.TestCase):
 
     def check_upgrade(self):
         captured = {box: object() for box in self.driver.BOXES}
-        self.fixture.check_lima_replacement(self.old_room, Path("/vm/room/data"), {"revision": "rc.3"},
-                                            "sha", captured, captured)
+        self.fixture.check_lima_replacement(captured, {"revision": "rc.3"}, captured, self.names)
 
     def test_running_participant_is_checked_before_explicit_stopped_start(self):
         self.check_upgrade()
         self.assertEqual(self.calls, [
-            "room-observed", "verified-pin", f"connected {self.running}",
+            "room-observed", f"connected {self.running}",
             f"start {self.stopped}", f"connected {self.stopped}",
         ])
 
@@ -214,7 +210,7 @@ class LimaQualificationTests(unittest.TestCase):
         self.assertEqual(self.calls, ["room-observed"])
 
     def test_upgrade_must_leave_stopped_participant_absent(self):
-        self.fixture.vm = lambda *_: self.stopped
+        self.names = {self.running, self.stopped}
         with self.assertRaisesRegex(RuntimeError, "upgrade created stopped participant"):
             self.check_upgrade()
         self.assertEqual(self.calls, ["room-observed"])

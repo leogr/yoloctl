@@ -374,7 +374,6 @@ func TestFetchChatExportArtifactReportsOldClientRemedy(t *testing.T) {
 		backend managedchat.ServerBackend
 		remedy  string
 	}{
-		{"legacy box", "", "yoloctl box reconcile 'chat' --space 'work' --rebuild"},
 		{"VM service", managedchat.ServerBackendVM, "yoloctl space upgrade 'work'"},
 		{"Firecracker service", managedchat.ServerBackendFirecracker, "yoloctl space upgrade 'work'"},
 	} {

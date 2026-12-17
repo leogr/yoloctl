@@ -304,6 +304,11 @@ func (r *presenterRun) card(card *markdownview.CommandCard, space string, line p
 		case t.Reason == runNoID && !canPresentBoxByName(line.method):
 			card.Note = where + " has no ID; a box gets one when it first joins the space's chat"
 			return
+		case t.ChatMove != "" && line.method != "box.stop" && !readLines[line.method]:
+			// The old server box of a room that still has to move: only
+			// its stop and named reads stay; the rest names the remedy.
+			card.Note = t.ChatMove
+			return
 		case line.line.confirm:
 			// destroy, recreate, cache clear, box cp: always asked, stopped
 			// or not (each command keeps its own refusals).

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
@@ -39,7 +38,6 @@ type upgradeTarget struct {
 
 type upgradeRecreateBinding struct {
 	Target upgradeTarget
-	Room   string
 }
 
 type upgradeRecreateKey struct{}
@@ -106,7 +104,7 @@ func upgradeRecreateRequest(space string, row spaceUpgradeRow) (controller.Reque
 	if row.drift.Upgrade == nil {
 		return controller.Request{}, errors.New("box replacement is missing its approved target")
 	}
-	binding, err := json.Marshal(upgradeRecreateBinding{Target: *row.drift.Upgrade, Room: row.room})
+	binding, err := json.Marshal(upgradeRecreateBinding{Target: *row.drift.Upgrade})
 	if err != nil {
 		return controller.Request{}, err
 	}
@@ -147,21 +145,6 @@ func readUpgradeRecreateBinding(cmd *cobra.Command, cfg *agentbox.Config, force,
 	}
 	if folders != binding.Target.ChatFolders {
 		return upgradeRecreateBinding{}, false, asUserError(errors.New("box data folders changed after upgrade consent"))
-	}
-	if binding.Room != "" || len(cfg.SessionCommand) != 0 {
-		store, err := nativeChatStoreFn()
-		if err != nil {
-			return upgradeRecreateBinding{}, false, err
-		}
-		room, err := store.Load()
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return upgradeRecreateBinding{}, false, err
-		}
-		isServer := room != nil && room.Server.Name == cfg.Name
-		if binding.Room != "" && (!isServer || room.ID != binding.Room || room.Server.ID != cfg.ID) ||
-			binding.Room == "" && isServer {
-			return upgradeRecreateBinding{}, false, asUserError(errors.New("managed chat server changed after upgrade consent"))
-		}
 	}
 	return binding, true, nil
 }

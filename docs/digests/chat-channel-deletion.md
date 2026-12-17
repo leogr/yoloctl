@@ -70,20 +70,20 @@ refusal on older servers. None of these proves a VM or live room.
 ## Sources
 
 1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat_channels.go#L100-L203) — `delete` command, `channelRequestFromSnapshot`, `runChatChannelMutation`.
-2. <a id="source-2"></a> [Typed request](../../cmd/yoloctl/chat_channels_runtime.go#L22-L101) — `decodeChatChannelRequest`.
+2. <a id="source-2"></a> [Typed request](../../cmd/yoloctl/chat_channels_runtime.go#L21-L100) — `decodeChatChannelRequest`.
 3. <a id="source-3"></a> [Registry](../../cmd/yoloctl/controller_internal.go#L65) — `chat.channel.delete`; `operatorChatMethod` in chat_operator.go.
 4. <a id="source-4"></a> [Ledger](../../internal/managedchat/channels.go#L14-L281) — `DeletedChannel`, `ValidateDeletedChannels`, `RemovedChannelNames`, `reidentifyChannels`.
 5. <a id="source-5"></a> [Mutation](../../internal/managedchat/channels.go#L370-L400) — `DeleteChannel`.
-6. <a id="source-6"></a> [Apply](../../cmd/yoloctl/chat_channels_runtime.go#L289-L399) — `mutateChatChannels`, `applyChatChannelProof`.
+6. <a id="source-6"></a> [Apply](../../cmd/yoloctl/chat_channels_runtime.go#L288-L375) — `mutateChatChannels`, `applyChatChannelProof`.
 7. <a id="source-7"></a> [Rendering](../../internal/managedchat/render.go#L76-L165) — `removed_channels`, `Bootstrap.DeletedChannels`; filled at L296.
 8. <a id="source-8"></a> [Stream header](../../internal/chatstream/protocol.go#L41-L70) — `RoomHeader`; catalog reads in `chatChannelCatalog` (chat_channels.go L350).
-9. <a id="source-9"></a> [Relay](../../cmd/yoloctl/chat_stream.go#L323-L374) — `chatStreamOrigin`, `authorizeChatStreamChannel`.
+9. <a id="source-9"></a> [Relay](../../cmd/yoloctl/chat_stream.go#L278-L342) — `chatStreamOrigin`, `authorizeChatStreamChannel`.
 10. <a id="source-10"></a> [Catalog](../../internal/chatstream/channel_catalog.go#L29-L221) — header ledger validation, `refreshCatalog`, `markDeleted`.
 11. <a id="source-11"></a> [Driver](../../internal/chatstream/channels_client.go#L19-L267) — `deleted`, `origin`, `send`; history refusal in channel_history.go.
 12. <a id="source-12"></a> [Controls](../../internal/chatstream/channel_events.go#L31-L359) — deleted refusals; `membershipEvent` finishes a pending action uncertain on a self-KICK.
 13. <a id="source-13"></a> [View](../../internal/chatui/channels.go#L71-L724) — `offeredChannels`, `deleted`, `canSend`, `membershipChanged`, `control`.
 14. <a id="source-14"></a> [Composer](../../internal/chatui/model.go#L2186-L2274) — Read-only send; the window pager also checks channel membership in window.go.
-15. <a id="source-15"></a> [Controller regressions](../../cmd/yoloctl/chat_channel_delete_test.go#L1-L305) — request/CLI, feature gate, one reload, lost acknowledgment, create gate, relay, view catalog identity.
+15. <a id="source-15"></a> [Controller regressions](../../cmd/yoloctl/chat_channel_delete_test.go#L1-L315) — request/CLI, feature gate, one reload, lost acknowledgment, create gate, relay, view catalog identity.
 16. <a id="source-16"></a> [Native regressions](../../internal/managedchat/channel_delete_test.go#L1-L197) — mutation, ledger bounds, rendering and import.
 17. <a id="source-17"></a> [Driver regressions](../../internal/chatstream/channel_delete_test.go#L1-L281) — explicit removal, refusals before Write, pending outcomes, header records, KICK before/after the catalog.
 18. <a id="source-18"></a> [View regressions](../../internal/chatui/channel_deleted_test.go#L14) — read-only retention, reconnect, offered channel limit, focus, shortcuts and strip overflow.

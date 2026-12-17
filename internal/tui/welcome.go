@@ -27,6 +27,7 @@ const (
 	WelcomeUpgrade
 	WelcomeNoOperator
 	WelcomeNoChat
+	WelcomeChatMove // the chat room still has to move to the VM service
 	WelcomeEnroll
 	WelcomeOnlyOperator
 	WelcomeReady
@@ -38,6 +39,8 @@ type WelcomeStatus struct {
 	EnrollRunning     bool
 	EnrollUpgrade     bool
 	ChatFeatureRemedy string
+	// ChatMoveRemedy is the one sentence for a room that still has to move.
+	ChatMoveRemedy string
 }
 
 type welcomeTip struct {
@@ -156,6 +159,8 @@ func makeWelcomeTip(status WelcomeStatus, space, cwd, login, prefix string) welc
 			"box create space-commander --agent claude --operator --agent-extra-args --model,claude-opus-5-5,--effort,medium", "")
 	case WelcomeNoChat:
 		return welcomeCommandTip("Tip: your space has no chat room yet. To create it, type:", "chat ensure", "")
+	case WelcomeChatMove:
+		return welcomeTip{text: status.ChatMoveRemedy + "\n" + welcomeFillHint, command: "space upgrade " + space}
 	case WelcomeEnroll:
 		if status.ChatFeatureRemedy != "" {
 			return welcomeTip{text: status.ChatFeatureRemedy + "\n" + welcomeFillHint, command: "box edit " + operator + " --space " + space}

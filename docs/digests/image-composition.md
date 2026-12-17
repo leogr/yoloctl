@@ -128,7 +128,7 @@ the updated policy is active. [30](#source-30) [31](#source-31) [32](#source-32)
 22. <a id="source-22"></a> [AWS feature](../../internal/features/aws.go#L9-L26) — embedded installer/key recipe; configuration is described in `bedrock.md`.
 23. <a id="source-23"></a> [GitHub CLI feature](../../internal/features/github-install.sh#L1-L36) — key check, keyring, origin pin, install; recipe `github.go`.
 24. <a id="source-24"></a> [GitHub CLI Linux install](https://github.com/cli/cli/blob/trunk/docs/install_linux.md) — published fingerprints and keyring checksums, checked 2026-11-20.
-25. <a id="source-25"></a> [Runtime recipe](../../internal/agentbox/privileged.go#L31-L64) — selects setup for managed state.
+25. <a id="source-25"></a> [Runtime recipe](../../internal/agentbox/privileged.go#L31-L74) — selects setup for managed state.
 26. <a id="source-26"></a> [State parents installer](../../internal/features/agent_state_parents.go#L20-L91) — directory selection and creation.
 27. <a id="source-27"></a> [Install planning](../../internal/features/features.go#L489-L524) — `InstallPlan`; `lookup` at line 290 resolves OCI and privileged setup before custom Features.
 28. <a id="source-28"></a> [Runtime lookup](../../internal/features/agentnpm.go#L32-L40) — `lookupRuntime` handles agent npm and state-parent setup before `lookup`.

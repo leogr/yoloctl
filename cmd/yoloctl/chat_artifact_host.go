@@ -44,22 +44,12 @@ func readChatArtifactForPreview(ctx context.Context, space string, f chatimage.F
 		Err: &boundedChatWriter{Out: io.Discard, Remaining: chatImageReplyLimit},
 	})
 	if err != nil {
-		return nil, chatArtifactPreviewError(err)
+		return nil, err
 	}
 	if int64(out.Len()) != req.Bytes || chatImageHash(out.Bytes()) != req.SHA256 {
 		return nil, errors.New("artifact read returned other bytes than the message names")
 	}
 	return out.Bytes(), nil
-}
-
-// Only the verified worker outcome carries the recreation remedy. Child stderr
-// and generic controller errors cannot supply a host notice.
-func chatArtifactPreviewError(err error) error {
-	var exit *controller.ExitError
-	if errors.As(err, &exit) && exit.State == "" && exit.Remedy == recreateChatRelayRemedy && exit.Outcome != "" {
-		return chatimage.RecreateNotice(exit.Outcome)
-	}
-	return err
 }
 
 func writeChatArtifactForSave(ctx context.Context, space string, f chatimage.Frame, out io.Writer) error {
@@ -79,7 +69,7 @@ func writeChatArtifactFromExport(ctx context.Context, target controllerTarget, f
 		Channel: f.Channel, MessageID: f.MessageID, Artifact: f.Artifact, Bytes: f.Bytes, SHA256: f.SHA256, Export: true}
 	data, err := fetchChatExportArtifact(ctx, target, req)
 	if err != nil {
-		return chatArtifactPreviewError(err)
+		return err
 	}
 	if data == nil {
 		return errors.New("this attachment is no longer available. Ask the sender to post it again.") //nolint:staticcheck // shown to the person as written

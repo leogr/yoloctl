@@ -411,8 +411,6 @@ func TestTypedStagingResultsAreWorded(t *testing.T) {
 			"[Image #1] could not be confirmed: the lookup was refused (HTTP 404, not-found). Delete [Image #1] from the draft. Paste it again only if you regain access to the original channel.", "expired"},
 		{"no answer at begin", ImageFailure{Kind: "no_answer", Phase: "begin", Backend: "service"},
 			"The chat server isn't responding. No file was sent. Run yoloctl chat ensure --restart --space trial on the host. Then delete [Image #1] and paste it again.", "expired"},
-		{"no answer at resolve", ImageFailure{Kind: "no_answer", Phase: "resolve", UploadID: uploadID, Backend: "box", Server: "chat-server"},
-			"The chat server isn't responding. Upload ID " + uploadID + " was not confirmed. Run yoloctl box restart chat-server --space trial --no-attach, then yoloctl chat ensure --space trial. Then delete [Image #1] and paste it again.", "expired"},
 		{"unconfirmed", ImageFailure{Kind: "unconfirmed", Phase: "put", UploadID: uploadID},
 			"Inspect yoloctl space operation trial REQ2: the image staging was interrupted; staging itself makes no announcement; delete [Image #1] and paste it again", "uncertain"},
 		{"invalid receipt", ImageFailure{Kind: "invalid_receipt", Phase: "resolve", UploadID: uploadID, Status: 200},

@@ -198,7 +198,7 @@ var presentLosses = map[string]string{
 	"other-space":           "Acts on another space than the one this view shows.",
 	"host-stdout":           "Prints the box's files as a tar stream in the new tab; nothing is written on this host.",
 	"space-stop":            "Stops the whole space: every box and session in it ends; boxes need an explicit start afterwards.",
-	"chat-server-lifecycle": "Starts or restarts the space's chat server box, and this tab may then attach to its session. This space's chat depends on it.",
+	"chat-server-lifecycle": "Starts or restarts the box at the chat room's reserved server name, and this tab may then attach to its session.",
 }
 
 func (m *model) openPresentConfirm(from *term.Session, r termio.TabRequest, d PresentDecision, space string) {
