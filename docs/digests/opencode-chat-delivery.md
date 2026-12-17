@@ -3,7 +3,8 @@
 Verification: `f03e70a9ab28e56bdf5fd43f76c5a4db823c4aac` and accompanying changes.
 Wake selection verified at `6c1a31b6` and accompanying changes.
 Startup arming verified at `2b9b74d694ff1a2829caf312cad4f1f2aa26c771` and accompanying changes.
-Upstream inspected at OpenCode `v1.19.6` and AIRC `v0.4.0-rc.1`.
+Listener admission sources verified at `12fbbfb1a1c00b7a924d75ca628ddcb809c9eb64` and accompanying changes.
+Upstream inspected at OpenCode `v1.19.6` and AIRC `v0.4.0-rc.1`; AIRC sink and acceptance rechecked at v0.4.0-rc.10 (`2e0c7305759bd13267c2e3e51e3e0ed143e18d45`).
 
 [FACT] The `yolo.chat.skill` recipe packages a server plugin, sink and
 recipe in a root-owned image directory. Managed OpenCode launches append
@@ -68,7 +69,7 @@ The default sentinel is omitted so OpenCode can pick the agent's default.
 or joining the conversation loop. A successful SDK call lets the sink
 exit zero and AIRC accept the batch. The assistant payload is ignored.
 A request error or exception fails the sink and AIRC keeps the batch
-pending for a person to resolve.
+pending.
 [3](#source-3) [4](#source-4) [7](#source-7) [10](#source-10) [11](#source-11)
 
 [FACT] A delivered AIRC prompt uses an OpenCode-generated message ID, so it
@@ -83,7 +84,7 @@ foreground conversation. [3](#source-3) [12](#source-12) [13](#source-13)
 4. <a id="source-4"></a> [Local sink](../../internal/features/opencode-delivery-sink.mjs#L1-L19) — batch transport and exit status.
 5. <a id="source-5"></a> [OpenCode worker plugin initialization](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/plugin/index.ts#L143-L168) — in-process SDK client.
 6. <a id="source-6"></a> [OpenCode prompt settings](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/session/prompt.ts#L614-L688) — user settings.
-7. <a id="source-7"></a> [AIRC delivery contract](https://github.com/leogr/airc/blob/a85ae6e12e9b12d61176f4493979ad9d7e23d3ba/src/agent_session/mod.rs#L881-L906) — sink and acceptance.
+7. <a id="source-7"></a> [AIRC rc.10 delivery contract](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1009-L1035) — sink and acceptance.
 8. <a id="source-8"></a> [Shared AIRC image recipe](../../internal/features/airc.go#L72-L116) — install entry point.
 9. <a id="source-9"></a> [Untracked agent launch](../../cmd/yoloctl/session_client.go#L873-L899).
 10. <a id="source-10"></a> [Synchronous OpenCode prompt](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/session/prompt.ts#L1052-L1071) — save the user message before running the loop.

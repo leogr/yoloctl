@@ -249,8 +249,13 @@ func TestArmChatListenerNamedClientChecksNativeForeground(t *testing.T) {
 func TestArmChatListenerWaitsForStartupBeforeSendingInput(t *testing.T) {
 	now := time.Now()
 	for _, agent := range []string{"opencode", "pi"} {
-		for _, scenario := range []string{"fresh", "restored", "restored before typing", "vanished at capture", "vanished before typing", "root changed while binding pending", "holder changed", "wrong binding", "role override", "cancelled after submission"} {
-			t.Run(agent+"/"+scenario, func(t *testing.T) {
+		for _, test := range []string{"fresh", "restored", "restored before typing", "vanished at capture", "vanished before typing", "root changed while binding pending", "holder changed", "wrong binding", "role override", "cancelled after submission",
+			"fresh with pending batch", "restored with pending batch", "restored before typing with pending batch", "vanished at capture with pending batch", "vanished before typing with pending batch",
+			"root changed while binding pending with pending batch", "holder changed with pending batch", "wrong binding with pending batch", "role override with pending batch", "cancelled after submission with pending batch"} {
+			// A valid pending ID at capture, before typing, before Enter and
+			// during verification changes no outcome for a subscriber.
+			scenario, pendingBatch := strings.CutSuffix(test, " with pending batch")
+			t.Run(agent+"/"+test, func(t *testing.T) {
 				frame := Frame{Rows: 3, Cols: 80, Lines: []string{"", "   ┃", "tab agents    ctrl+p commands"}, CursorRow: 1, CursorCol: 6}
 				kickoff := "Call airc_listen_here once."
 				if agent == "pi" {
@@ -266,6 +271,7 @@ func TestArmChatListenerWaitsForStartupBeforeSendingInput(t *testing.T) {
 				got := listenerTestRun(t, agent, "space", wake, term, func(ctx context.Context, _ string) (NewSessionEvidence, error) {
 					reads++
 					e := listenerTestEvidence("subscribe", now)
+					e.Pending = pendingBatch
 					if term.ticks == 0 {
 						if len(term.events) > 0 {
 							t.Fatalf("typed before the first adapter report: %v", term.events)
@@ -339,12 +345,17 @@ func TestArmChatListenerClaudeObservesWithoutAttaching(t *testing.T) {
 		t.Fatal("observation-only adapter needs a screen")
 	}
 	now := time.Now()
-	for _, tc := range []struct{ client, wake, outcome string }{
-		{"space", "mentions", OutcomeOK}, {"space", "messages", OutcomeNeedsHuman}, {"review", "mentions", OutcomeNeedsHuman},
+	for _, tc := range []struct {
+		client, wake, outcome string
+		pending               bool
+	}{
+		{"space", "mentions", OutcomeOK, false}, {"space", "mentions", OutcomeOK, true},
+		{"space", "messages", OutcomeNeedsHuman, false}, {"review", "mentions", OutcomeNeedsHuman, false},
 	} {
 		got := listenerTestRun(t, agent, tc.client, tc.wake, nil, func(_ context.Context, _ string) (NewSessionEvidence, error) {
 			e := listenerTestEvidence("subscribe", now)
 			bindTestConsumer(&e, "mentions", now.Add(-time.Hour))
+			e.Pending = tc.pending
 			return e, nil
 		})
 		if got.Outcome != tc.outcome || got.Outputs["observed"] != "not_submitted" || len(got.Sent) != 0 {
@@ -357,7 +368,7 @@ func TestArmChatListenerCodexUsesTheCurrentThread(t *testing.T) {
 	const original = "01a26284-af51-72f3-9f53-1b01fcf299f7"
 	const switched = "01a2628b-d0ec-7ab4-b4b2-0e305274b0ee"
 	now := time.Now()
-	for _, scenario := range []string{"existing", "fresh", "switched", "busy", "clipped", "open panel", "stale PID", "vanished after capture", "vanished after panel Enter check"} {
+	for _, scenario := range []string{"existing", "fresh", "fresh with pending batch", "switched", "busy", "clipped", "open panel", "stale PID", "vanished after capture", "vanished after panel Enter check"} {
 		t.Run(scenario, func(t *testing.T) {
 			frame := codexCompactFrame("› Ask Codex to do anything", "")
 			if scenario == "busy" {
@@ -391,6 +402,7 @@ func TestArmChatListenerCodexUsesTheCurrentThread(t *testing.T) {
 				reads++
 				e := listenerTestEvidence("subscribe", now)
 				e.Foreground.ID = id
+				e.Pending = scenario == "fresh with pending batch"
 				if scenario == "existing" || scenario == "stale PID" || term.armed ||
 					scenario == "vanished after capture" && id == "" ||
 					scenario == "vanished after panel Enter check" && reads == 3 {
@@ -403,7 +415,7 @@ func TestArmChatListenerCodexUsesTheCurrentThread(t *testing.T) {
 				return e, nil
 			})
 			outcome := OutcomeOK
-			wantKickoff := scenario == "fresh" || scenario == "switched"
+			wantKickoff := scenario == "fresh" || scenario == "fresh with pending batch" || scenario == "switched"
 			switch scenario {
 			case "switched", "clipped", "vanished after capture", "vanished after panel Enter check":
 				outcome = OutcomeUnconfirmed

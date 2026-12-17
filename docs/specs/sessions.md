@@ -196,7 +196,8 @@ existing holder.
 
 [FACT] A new OpenShell holder resuming the tracked thread of an enrolled built-in
 Codex box arms the packaged AIRC subscriber for that saved UUID by default.
-The box can opt out or override the role's default wake mode. Fresh sessions
+The box can opt out or override the role's default wake mode. A valid
+pending batch alone does not prevent it. Fresh sessions
 and the new-session recipe keep their own
 arming. [34](#source-34)
 

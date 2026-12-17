@@ -7,6 +7,7 @@ Compact evidence refreshed on `6c8d77b2` and accompanying changes.
 Pre-attach remedies and public outcomes verified on `129dbf7a0104b60457e517f6a36b4a32376b0ba4` and accompanying changes.
 Listener arm inputs, admission and outcome verified at `821761474` and accompanying changes.
 Startup arming identity verified at `2b9b74d694ff1a2829caf312cad4f1f2aa26c771` and accompanying changes.
+Listener admission sources verified at `12fbbfb1a1c00b7a924d75ca628ddcb809c9eb64` and accompanying changes.
 The explicit runtime restart belongs to [new-session](recipe-new-session.md).
 Format, catalog and check are in [recipes](recipes.md); screen steps in
 [recipe screen steps](recipe-screens.md).
@@ -142,10 +143,10 @@ recipe run. [15](#source-15) [16](#source-16) [17](#source-17)
 20. <a id="source-20"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L7-L14) — `chatWakeForRole`.
 21. <a id="source-21"></a> [Built-in arming inputs](../../internal/recipe/builtin/arm-chat-listener.yaml#L1-L5) — `wake` falls back to `mentions`.
 22. <a id="source-22"></a> [Built-in recipe adapter data](../../internal/agentprofile/recipe.go#L16-L29).
-23. <a id="source-23"></a> [Listener selection and verification](../../internal/recipe/arm_chat_listener.go#L55-L210).
+23. <a id="source-23"></a> [Listener selection and verification](../../internal/recipe/arm_chat_listener.go#L55-L213).
 24. <a id="source-24"></a> [Managed identity precheck](../../cmd/yoloctl/recipe_run.go#L268-L314) — also called for the observation-only arming branch.
 25. <a id="source-25"></a> [Acknowledged submit](../../internal/recipe/terminal.go#L763-L785) — listener requests and status queries use separate state.
 26. <a id="source-26"></a> [Captured room and member check](../../cmd/yoloctl/recipe_new_session.go#L131-L152) — checks the bound member before calling `airc status`.
-27. <a id="source-27"></a> [Holder recheck](../../cmd/yoloctl/recipe_new_session.go#L179-L214) — ends the listener evidence read before text or Enter.
-28. <a id="source-28"></a> [Final screen checks](../../internal/recipe/arm_chat_listener.go#L212-L300) — `checkArmInput` and `refreshArmPanel`.
+27. <a id="source-27"></a> [Holder recheck](../../cmd/yoloctl/recipe_new_session.go#L179-L215) — ends the listener evidence read before text or Enter.
+28. <a id="source-28"></a> [Final screen checks](../../internal/recipe/arm_chat_listener.go#L215-L303) — `checkArmInput` and `refreshArmPanel`, including the final classification.
 29. <a id="source-29"></a> [Listener launch evidence](../../cmd/yoloctl/trigger_client.go#L46-L61) — compares the observed holder and verified launch to the original target.

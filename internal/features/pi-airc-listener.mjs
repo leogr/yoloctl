@@ -12,6 +12,95 @@ const stores = new Map([
   ["/var/lib/yoloctl/box-data/chat-member/client.toml", "/var/lib/yoloctl/box-data/airc"],
   ["/run/yoloctl/chat/member/client.toml", "/home/sandbox/.local/state/airc"],
 ]);
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const wakes = new Set(["mentions", "messages", "all"]);
+const occupiedClient = "another listener owns this client. Leave it running.";
+const stoppedClient = 'the client is stopped. Run airc connect space --config "$YOLOCTL_CHAT_CONFIG" in this box.';
+const invalidStatus = "the client returned invalid listener status. Ask the space operator to restore the enrolled client.";
+
+// The same cases as the Codex resume helper and the recipe: an identity
+// header, then exactly one delivery, waiter and consumer row. A second
+// identity or a malformed listener row is ambiguous. A pending batch does not
+// block a new subscriber; AIRC skips it and delivers a notice.
+export function parseAIRCStatus(text) {
+  const invalid = { state: "invalid" };
+  const [header, ...lines] = text.split("\n");
+  const at = header.indexOf("; ");
+  const state = header.slice(0, at);
+  const identity = header.slice(at + 2).split("); epoch=");
+  const account = identity.length > 1 && identity[0].includes("(") ?
+    identity[0].slice(identity[0].indexOf("(") + 1) : "";
+  if (at < 0 || state !== "connected" && state !== "stopped" || !account) return invalid;
+  // A stopped client's saved state has an unknown waiter and no consumer row.
+  if (state === "stopped") return { state, account };
+  const rows = new Map();
+  for (const line of lines) {
+    const row = ["delivery", "waiter", "delivery consumer"].find(name => line.startsWith(name + ": "));
+    if (!row) {
+      // Not the informational `connected; no automatic reconnect or resend`.
+      const identity = /^(?:connected|stopped|unavailable); /.test(line) && line.includes("); epoch=");
+      if (identity || ["delivery:", "waiter:", "delivery consumer:"].some(label => line.startsWith(label))) return invalid;
+      continue;
+    }
+    if (rows.has(row)) return invalid;
+    rows.set(row, line.slice(row.length + 2));
+  }
+  if (rows.size !== 3) return invalid;
+  const pending = deliveryPending(rows.get("delivery"));
+  const waiter = rows.get("waiter");
+  const consumer = consumerRow(rows.get("delivery consumer"));
+  if (pending === undefined || waiter !== "none" && !waiter.startsWith("armed wake=") || consumer === undefined) return invalid;
+  return { state, account, pending, waiter: waiter !== "none", consumer };
+}
+
+// `unused`, or a cursor row with exactly one `pending=none` or `pending=UUID`.
+function deliveryPending(value) {
+  if (value === "unused") return false;
+  const seen = new Set();
+  let pending;
+  for (const [at, field] of value.split(" ").entries()) {
+    const eq = field.indexOf("=");
+    const key = field.slice(0, eq);
+    const found = field.slice(eq + 1);
+    if (eq <= 0 || seen.has(key) || (at === 0) !== (key === "cursor")) return undefined;
+    seen.add(key);
+    if (key === "cursor" && !/^[0-9]+$/.test(found)) return undefined;
+    if (key === "pending") {
+      if (found !== "none" && !uuid.test(found)) return undefined;
+      pending = found !== "none";
+    }
+  }
+  return pending;
+}
+
+function consumerRow(value) {
+  if (value === "none") return null;
+  const [kind, ...fields] = value.split(" ");
+  if (kind !== "subscribe" && kind !== "wait") return undefined;
+  const seen = new Map();
+  for (const field of fields) {
+    const eq = field.indexOf("=");
+    const key = eq < 0 ? field : field.slice(0, eq);
+    if (seen.has(key)) return undefined;
+    seen.set(key, field.slice(eq + 1));
+  }
+  const pid = seen.get("pid") ?? "";
+  const since = seen.get("since");
+  const wake = seen.get("wake");
+  if (!/^[1-9][0-9]*$/.test(pid) || !registrationTime(since) || !wakes.has(wake)) return undefined;
+  return { kind, pid: Number(pid), since, wake };
+}
+
+// An RFC 3339 time, as AIRC prints a registration (2026-12-17T21:43:45.923Z).
+// The listener reports it unchanged, so it must be a real time.
+function registrationTime(value) {
+  const time = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-](\d{2}):(\d{2}))$/.exec(value ?? "");
+  if (!time) return false;
+  const [year, month, day, hour, minute, second, offsetHour, offsetMinute] = time.slice(1).map(part => Number(part ?? 0));
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day &&
+    hour < 24 && minute < 60 && second < 60 && offsetHour < 24 && offsetMinute < 60;
+}
 
 export function piAIRCListener(pi, report) {
   const store = stores.get(process.env.YOLOCTL_CHAT_CONFIG);
@@ -108,11 +197,21 @@ export function piAIRCListener(pi, report) {
 
   async function start(active, ctx) {
     const signal = active.stop.signal;
-    const { stdout } = await exec("airc", ["status", "space"], { signal });
-    if (!stdout.startsWith("connected; ") || !/^delivery consumer: none$/m.test(stdout) ||
-        !/^waiter: none$/m.test(stdout) || !/^delivery: (?:unused$|.*\bpending=none(?: |$))/m.test(stdout)) {
-      throw new Error("inspect airc status space and resolve any old listener or pending delivery");
-    }
+    // One local reader before spawn and in the registration poll. Its output
+    // never reaches a message.
+    const status = async () => {
+      try {
+        return parseAIRCStatus((await exec("airc", ["status", "space"], { signal })).stdout);
+      } catch (error) {
+        signal.throwIfAborted();
+        // A client with no saved state prints this reply on stdout and exits 1.
+        const stopped = String(error.stdout ?? "").startsWith("! session space is stopped;");
+        return { state: stopped ? "stopped" : "invalid" };
+      }
+    };
+    const before = await status();
+    if (before.state !== "connected") throw new Error(before.state === "stopped" ? stoppedClient : invalidStatus);
+    if (before.waiter || before.consumer) throw new Error(occupiedClient);
     active.dir = await mkdtemp("/tmp/airc-pi-");
     signal.throwIfAborted();
     const socket = join(active.dir, "sink.sock");
@@ -136,14 +235,17 @@ export function piAIRCListener(pi, report) {
     }).catch(() => {});
     for (;;) {
       signal.throwIfAborted();
-      const { stdout } = await exec("airc", ["status", "space"], { signal });
-      const line = /^delivery consumer: (.+)$/m.exec(stdout)?.[1];
-      const since = line?.startsWith(`subscribe pid=${active.child.pid} `) && / since=(\S+)/.exec(line)?.[1];
-      if (since && Number.isFinite(Date.parse(since))) {
-        active.since = since;
+      // The subscriber's first batch can already be in flight here.
+      const now = await status();
+      const consumer = now.consumer;
+      if (now.state !== "connected" || now.account !== before.account || now.waiter ||
+          consumer && (consumer.kind !== "subscribe" || consumer.pid !== active.child.pid || consumer.wake !== active.wake)) {
+        throw new Error("the named AIRC client changed while arming");
+      }
+      if (consumer) {
+        active.since = consumer.since;
         break;
       }
-      if (!stdout.startsWith("connected; ") || line !== "none") throw new Error("the named AIRC client changed while arming");
       await sleep(100, undefined, { signal });
     }
   }

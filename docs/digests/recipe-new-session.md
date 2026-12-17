@@ -5,6 +5,7 @@ Codex status echo and status-wait recovery verified on `dbe3cb27ecc8ff07220e1380
 The missing-declaration precheck verified on `129dbf7a0104b60457e517f6a36b4a32376b0ba4` and accompanying changes. Working and interruption behavior verified at `0d06ccf4` and accompanying changes.
 Wake capture and Pi width recovery verified at `6c1a31b6` and accompanying changes.
 Claude startup hint verified on `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
+Listener admission sources verified at `12fbbfb1a1c00b7a924d75ca628ddcb809c9eb64` and accompanying changes.
 
 [FACT] `yoloctl recipe run new-session BOX` starts with an exact attachment to a
 running, enrolled box. When an otherwise eligible running box has no
@@ -125,7 +126,7 @@ these native recipe adapters. [15](#source-15)
 5. <a id="source-5"></a> [Runner](../../internal/recipe/new_session.go#L35) — guarded restart and arming, partial results and restart effect reporting.
 6. <a id="source-6"></a> [Confined process proof](../../helpers/agent-observe/src/new_session.rs#L102-L168) — managed Claude, Codex and agy AIRC process checks.
 7. <a id="source-7"></a> [OpenCode subscriber](../../internal/features/opencode-delivery-server.mjs#L265) — registration evidence after Listen.
-8. <a id="source-8"></a> [Pi listener](../../internal/features/pi-airc-listener.mjs#L18) — explicit native command, delivery and session shutdown.
+8. <a id="source-8"></a> [Pi listener](../../internal/features/pi-airc-listener.mjs#L105-L288) — `piAIRCListener`: delivery (`accept`, `message_start`), session shutdown and the explicit native command.
 9. <a id="source-9"></a> [Native holder withdrawal](../../cmd/yoloctl/agentbox_destroy_holder.go#L41) — `new-session` rechecks the selected holder between inventory and the stop acknowledgement.
 10. <a id="source-10"></a> [Idle proof](../../cmd/yoloctl/recipe_new_session_restart.go#L158) — `buildNewSessionStopCheck` compares the last input, screen and current native activity where used.
 11. <a id="source-11"></a> [Claude monitor declaration](../../internal/features/airc.go#L74) — passes the session ID into the packaged monitor's argv.
@@ -136,12 +137,12 @@ these native recipe adapters. [15](#source-15)
 16. <a id="source-16"></a> [Pre-attach declaration check](../../cmd/yoloctl/recipe_run.go#L268).
 17. <a id="source-17"></a> [Status wait recovery](../../internal/recipe/stop_remedy.go#L51) — `setStatusWaitRemedy` and `statusReadPhase` name the applicable recovery.
 18. <a id="source-18"></a> [Read-only session inspection](../../cmd/yoloctl/box_session.go#L48-L118) — `newAgentboxSessionCmd` and `readBoxSession`.
-19. <a id="source-19"></a> [Attachment exit fixture](../../cmd/yoloctl/recipe_new_session_test.go#L235) — `TestNewSessionCodexStatusWaitAfterTerminalExit`. `TestNewSessionKickoffFitsTheDefaultHolder` in `internal/recipe/new_session_test.go` covers queued echoes and interrupted phases.
+19. <a id="source-19"></a> [Attachment exit fixture](../../cmd/yoloctl/recipe_new_session_test.go#L321) — `TestNewSessionCodexStatusWaitAfterTerminalExit`. `TestNewSessionKickoffFitsTheDefaultHolder` in `internal/recipe/new_session_test.go` covers queued echoes and interrupted phases.
 20. <a id="source-20"></a> [Busy draft remedy](../../internal/recipe/stop_remedy.go#L96) — `setBusyStatusDraftRemedy` requires the proven unsent draft.
-21. <a id="source-21"></a> [Native foreground](../../cmd/yoloctl/recipe_new_session.go#L218-L228) — `recipeNativeWaitForeground` reads agy's activity on the current launch generation.
+21. <a id="source-21"></a> [Native foreground](../../cmd/yoloctl/recipe_new_session.go#L219-L228) — `recipeNativeWaitForeground` reads agy's activity on the current launch generation.
 22. <a id="source-22"></a> [Wake capture and handoff](../../internal/recipe/new_session.go#L254-L323) — selection, verified replacement and mismatch.
 23. <a id="source-23"></a> [Replacement consumer proof](../../internal/recipe/new_session_proof.go#L90-L99) — same client, foreground, PID, registration time, kind and wake.
 24. <a id="source-24"></a> [Pi width stop](../../internal/recipe/terminal.go#L711-L723) — second draft would wrap or width is unknown.
 25. <a id="source-25"></a> [Claude declaration](../../internal/recipe/builtin/screens/claude.yaml#L1-L13) — composer hint and draft patterns.
-26. <a id="source-26"></a> [Restart check](../../cmd/yoloctl/recipe_new_session_test.go#L428-L449) — `TestNewSessionStopCheckRechecksCursorRendition`.
-27. <a id="source-27"></a> [Named client status](../../cmd/yoloctl/recipe_new_session.go#L229-L276) — `parseNewSessionStatus` checks the authenticated account and reads the consumer.
+26. <a id="source-26"></a> [Restart check](../../cmd/yoloctl/recipe_new_session_test.go#L513-L534) — `TestNewSessionStopCheckRechecksCursorRendition`.
+27. <a id="source-27"></a> [Named client status](../../cmd/yoloctl/recipe_new_session.go#L235-L283) — `parseNewSessionStatus` checks the authenticated account and reads the consumer.

@@ -186,7 +186,8 @@ func readNamedRecipeStatus(ctx context.Context, target controllerTarget, box, cl
 		return false
 	}
 	if status.Exit != 0 {
-		evidence.Stopped = strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(string(status.Stderr)), "!")), "session "+client+" is stopped;")
+		// A client with no saved state prints this reply on stdout and exits 1.
+		evidence.Stopped = strings.HasPrefix(string(status.Stdout), "! session "+client+" is stopped;")
 		return false
 	}
 	parseNewSessionStatus(evidence, string(status.Stdout), account)
@@ -226,34 +227,36 @@ func recipeNativeWaitForeground(c *agentsession.Status, generation uint64) (id, 
 	return c.Current.ID, c.Observed.State.Kind
 }
 
+// parseNewSessionStatus reads one complete airc status report. StatusRead
+// means one identity header and exactly one well-formed delivery, waiter and
+// consumer row; a second identity or a malformed listener row is ambiguous. A
+// stopped client is recognized from its header alone: its saved state has an
+// unknown waiter and no consumer row.
 func parseNewSessionStatus(e *recipe.NewSessionEvidence, out, account string) {
 	e.StatusRead = false
 	e.Consumer = recipe.NewSessionConsumer{}
 	e.Pending, e.Waiter, e.WaiterUnknown = false, false, false
-	header, _, _ := strings.Cut(out, "\n")
-	prefix, _, _ := strings.Cut(header, "); epoch=")
-	_, actual, _ := strings.Cut(prefix, "(")
-	matching := account == "" || actual == account
-	e.Connected = strings.HasPrefix(header, "connected; ") && matching
-	e.Stopped = strings.HasPrefix(header, "stopped; ") && matching
+	header, rest, _ := strings.Cut(out, "\n")
+	state, actual, ok := parseAIRCStatusHeader(header)
+	matching := ok && (account == "" || actual == account)
+	e.Connected = matching && state == "connected"
+	e.Stopped = matching && state == "stopped"
+	if !e.Connected {
+		return
+	}
 	var seenDelivery, seenWaiter, seenConsumer bool
-	for line := range strings.SplitSeq(out, "\n") {
+	for line := range strings.SplitSeq(rest, "\n") {
 		switch {
 		case strings.HasPrefix(line, "delivery: "):
 			if seenDelivery {
 				return
 			}
-			if line == "delivery: unused" {
-				seenDelivery = true
-				continue
+			seenDelivery = true
+			pending, ok := parseAIRCDelivery(strings.TrimPrefix(line, "delivery: "))
+			if !ok {
+				return
 			}
-			for _, f := range strings.Fields(line) {
-				if pending, ok := strings.CutPrefix(f, "pending="); ok {
-					seenDelivery = pending != ""
-					e.Pending = pending != "none"
-					break
-				}
-			}
+			e.Pending = pending
 		case strings.HasPrefix(line, "waiter: "):
 			if seenWaiter {
 				return
@@ -271,11 +274,67 @@ func parseNewSessionStatus(e *recipe.NewSessionEvidence, out, account string) {
 			if !ok {
 				return
 			}
+		case aircIdentityHeader(line), strings.HasPrefix(line, "delivery:"), strings.HasPrefix(line, "waiter:"),
+			strings.HasPrefix(line, "delivery consumer:"):
+			return
 		}
 	}
 	e.StatusRead = seenDelivery && seenWaiter && seenConsumer
 }
 
+// parseAIRCStatusHeader reads `STATE; NICK(ACCOUNT); epoch=...`, never the
+// informational `connected; no automatic reconnect or resend` line.
+func parseAIRCStatusHeader(header string) (state, account string, ok bool) {
+	state, identity, ok := strings.Cut(header, "; ")
+	if !ok || state != "connected" && state != "stopped" {
+		return "", "", false
+	}
+	identity, _, ok = strings.Cut(identity, "); epoch=")
+	if !ok {
+		return "", "", false
+	}
+	_, account, ok = strings.Cut(identity, "(")
+	return state, account, ok && account != ""
+}
+
+// aircIdentityHeader matches `STATE; NICK(ACCOUNT); epoch=...`, never the
+// informational `connected; no automatic reconnect or resend` line.
+func aircIdentityHeader(line string) bool {
+	return (strings.HasPrefix(line, "connected; ") || strings.HasPrefix(line, "stopped; ") ||
+		strings.HasPrefix(line, "unavailable; ")) && strings.Contains(line, "); epoch=")
+}
+
+// parseAIRCDelivery accepts `unused` or a cursor row with exactly one
+// `pending=none` or `pending=UUID`. Every field is checked: a repeated,
+// malformed or missing field fails.
+func parseAIRCDelivery(value string) (pending, ok bool) {
+	if value == "unused" {
+		return false, true
+	}
+	seen := map[string]bool{}
+	for at, field := range strings.Split(value, " ") {
+		key, v, ok := strings.Cut(field, "=")
+		if !ok || key == "" || seen[key] || (at == 0) != (key == "cursor") {
+			return false, false
+		}
+		seen[key] = true
+		switch key {
+		case "cursor":
+			if v == "" || strings.Trim(v, "0123456789") != "" {
+				return false, false
+			}
+		case "pending":
+			if v != "none" && !agentprofile.ValidSessionID(agentprofile.SessionIDFormatUUID, v) {
+				return false, false
+			}
+			pending = v != "none"
+		}
+	}
+	return pending, seen["pending"]
+}
+
+// parseNewSessionConsumer keeps the kind, positive PID, registration time and
+// wake of a registration. A repeated field makes it unusable.
 func parseNewSessionConsumer(line string) (recipe.NewSessionConsumer, bool) {
 	var c recipe.NewSessionConsumer
 	if line == "none" {
@@ -286,8 +345,13 @@ func parseNewSessionConsumer(line string) (recipe.NewSessionConsumer, bool) {
 		return c, false
 	}
 	c.Kind = kind
-	for _, f := range strings.Fields(fields) {
+	seen := map[string]bool{}
+	for f := range strings.SplitSeq(fields, " ") {
 		key, value, _ := strings.Cut(f, "=")
+		if seen[key] {
+			return recipe.NewSessionConsumer{}, false
+		}
+		seen[key] = true
 		switch key {
 		case "pid":
 			c.PID, _ = strconv.Atoi(value)
@@ -297,5 +361,8 @@ func parseNewSessionConsumer(line string) (recipe.NewSessionConsumer, bool) {
 			c.Wake = value
 		}
 	}
-	return c, c.PID > 0 && !c.Since.IsZero() && (c.Wake == "mentions" || c.Wake == "messages" || c.Wake == "all")
+	if c.PID <= 0 || c.Since.IsZero() || c.Wake != "mentions" && c.Wake != "messages" && c.Wake != "all" {
+		return recipe.NewSessionConsumer{}, false
+	}
+	return c, true
 }

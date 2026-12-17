@@ -32,8 +32,7 @@ Check `airc status space` first. Keep a connected client and follow
 consumer's wake against the box role or requested override. A channel
 assignment alone doesn't change the box role. With an unset or custom role
 use `mentions`. For manual Codex, agy or fallback wait, substitute that
-mode in the installed command. Leave an active consumer alone. Inspect
-pending delivery before arming. See [onboarding](setup.md#onboarding-instruction).
+mode in the installed command. Leave an active consumer alone. See [onboarding](setup.md#onboarding-instruction).
 
 An enrolled box tries to arm `space` whenever a managed agent session starts. The `arm-chat-listener` recipe keeps the current conversation and leaves existing listeners in place.
 
@@ -51,10 +50,6 @@ one AIRC listener for the saved thread. Check `airc status space` for the consum
 mode. For manual arming, use the installed Codex recipe.
 Keep an existing listener if it already serves this thread
 and wake mode.
-
-A pending batch may still be in flight. If the same batch remains pending
-after the consumer ends, inspect it and the
-saved thread's queue before resolving it or arming again.
 
 An automatic listener stays on the saved thread if you switch conversations
 inside Codex. To move it, run `airc disconnect space`, then

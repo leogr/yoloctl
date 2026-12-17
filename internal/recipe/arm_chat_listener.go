@@ -185,7 +185,10 @@ func (run *Run) armListenerEvidence(ctx context.Context, s *Step, foreground str
 		run.end(s, OutcomeNeedsHuman, fmt.Sprintf("%s is stopped. Run yoloctl chat connect %s --client %s --space %s.", client, run.Box.Fields["name"], client, run.Box.Fields["space"]))
 	case !e.StatusRead || !e.Connected || e.WaiterUnknown || e.ReadAt.IsZero():
 		run.end(s, OutcomeNeedsHuman, fmt.Sprintf("Could not read %s's connection or listener registration. Inspect airc status %s in %s.", client, client, run.Box.Fields["name"]))
-	case e.Pending:
+	// A new subscriber on the enrolled client skips the pending batch and
+	// delivers a notice, so a pending ID alone never blocks it. The adapter
+	// selects the expected kind; a one-shot wait still requires recovery.
+	case e.Pending && (client != "space" || e.Kind != "subscribe"):
 		if client == "space" {
 			run.armStop(s, OutcomeNeedsHuman, "Delivery is pending. Review it in the original conversation using the installed AIRC recovery procedure.")
 		} else {

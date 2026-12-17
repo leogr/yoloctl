@@ -2,6 +2,7 @@
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; install prefix `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; upstream Pi `v1.0.3` (`d78dc83d633229d12f8b79631384c4c2717c399f`). Re-read cited sources when changing behavior. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
 Listener selection verified at `6c1a31b6` and accompanying changes.
+Listener admission verified at `12fbbfb1a1c00b7a924d75ca628ddcb809c9eb64` and accompanying changes. AIRC subscriber skip checked against v0.4.0-rc.10 (`2e0c7305759bd13267c2e3e51e3e0ed143e18d45`).
 Team instructions launch wiring verified at `d4bbc4db10e7fbaf3a8ab3edeaa9e321d360fe9d`.
 Attach recovery after a failed dial verified at `63b6cc1b` and accompanying changes.
 
@@ -111,6 +112,19 @@ the chat feature. With a holder binding and an enrolled client,
 `messages` argument selects that registration's mode.
 [24](#source-24) [36](#source-36)
 
+[FACT] Before spawning, the listener reads `airc status space` once. It
+starts only for one connected identity header and exactly one well-formed
+delivery, waiter and consumer row with no waiter or consumer. A valid pending
+ID does not block it: the pinned AIRC subscriber skips that batch and first
+delivers a notice under a new ID. A stopped client, including AIRC's failed reply for one
+with no saved state, an occupied or an unreadable client gets a fixed reason
+without status or child output. While the subscriber starts, the same reader
+accepts only the same account and a subscriber with its PID, requested wake
+and an RFC 3339 registration time. A batch can reach Pi before that
+registration is seen. The installed variant resolves the selected store once
+and passes it to both verbs; a failed selection gets the unreadable-client
+reason. [40](#source-40) [41](#source-41) [42](#source-42)
+
 [FACT] An enabled v1 launch loads the private Pi extension alongside any
 resume validator. It reads the stable file once, when Pi loads the
 extension, and each run appends that captured text to Pi's resolved
@@ -158,7 +172,10 @@ discovery of personal and project prompt sources. [37](#source-37)
 33. <a id="source-33"></a> [Holder exit](../../internal/session/holder.go#L423-L469) — display and exit record.
 34. <a id="source-34"></a> [Pi diagnostic](../../internal/session/pi_resume.go#L10-L60) — launch flag, matching and scoped remedy.
 35. <a id="source-35"></a> [Attach handoff](../../cmd/yoloctl/session_client.go#L328-L342) — same-launch refusal after a failed dial; `awaitRecordedExitAfterDial` (L1097-L1128) rereads while the socket is gone and the holder runs, with the owned attach setup's two-minute fail-safe; `TestAwaitRecordedExitAfterDialEnds`; `TestPiResumeRefusalAfterAttachSocketWasReady`.
-36. <a id="source-36"></a> [Pi listener command](../../internal/features/pi-airc-listener.mjs#L151-L186) — uses the launch default or the exact requested mode.
+36. <a id="source-36"></a> [Pi listener command](../../internal/features/pi-airc-listener.mjs#L253-L287) — `registerCommand` uses the launch default or the exact requested mode.
 37. <a id="source-37"></a> [Pi extension flag](../../cmd/yoloctl/agent_prompt.go#L52-L55) — `sessionPromptProfile`; validation wrapper in session_pi_observe.go L49-L69.
 38. <a id="source-38"></a> [Pi instruction extension](../../assets/team/instructions-v1/hooks/pi.mjs#L21-L42) — stable append and prompt reminder.
 39. <a id="source-39"></a> [Pi v1.10.0 extension runner](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/core/extensions/runner.ts#L1357-L1403) — per-run append options.
+40. <a id="source-40"></a> [Pi listener admission](../../internal/features/pi-airc-listener.mjs#L15-L103) — `parseAIRCStatus`, `deliveryPending`, `consumerRow`, `registrationTime`; `start` (L198-L251) checks before spawn and polls for the registration.
+41. <a id="source-41"></a> [Installed listener](../../internal/features/airc_runtime.go#L47-L74) — `selectedPiListener` literal substitutions.
+42. <a id="source-42"></a> [AIRC rc.10 subscriber skip](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1706-L1755) — a plain subscriber registers with a pending batch and first delivers its skip notice.

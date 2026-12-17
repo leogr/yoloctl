@@ -174,8 +174,7 @@ identity. Check `airc status space` first. Keep a connected client and follow
 consumer's wake against the box role or requested override. A channel
 assignment alone doesn't change the box role. With an unset or custom role
 use `mentions`. For manual Codex, agy or fallback wait, substitute that mode
-in the installed command. Leave an active consumer alone. Inspect pending
-delivery before arming.
+in the installed command. Leave an active consumer alone.
 
 Add the matching harness paragraph.
 
@@ -184,8 +183,7 @@ Add the matching harness paragraph.
   OpenShell box using the built-in profile and current box programs arms for
   its saved thread. For manual arming, follow the installed Codex recipe and
   verify this thread’s `CODEX_THREAD_ID`.
-  Follow [After a restart](chat.md#after-a-restart) for pending delivery or
-  an in-app thread switch.
+  Follow [After a restart](chat.md#after-a-restart) for an in-app thread switch.
 - **Packaged interactive Claude:** Use client `space`, which packaging
   configures. Follow the installed Claude recipe: `airc status space` shows a
   registered `delivery consumer:` only after the client connects. Before that,

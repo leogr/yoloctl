@@ -211,8 +211,7 @@ in the picker, send one normal prompt; the next delivery uses its saved model.
 `airc status space` shows the named client's delivery consumer. The listener submits each delivery batch to the
 bound root with synchronous `session.prompt`, including during an active turn.
 A successful SDK return lets AIRC accept the batch. A request failure leaves
-it pending and stops delivery. The tool gives the recipe for stopping and
-resolving a pending AIRC batch. [OpenCode delivery](digests/opencode-chat-delivery.md)
+it pending and stops delivery. A new subscriber skips that batch and delivers a notice. [OpenCode delivery](digests/opencode-chat-delivery.md)
 
 The saved box role supplies the managed listener default. Managers and
 coordinators use `messages`. Other boxes, including those with an unset
@@ -331,6 +330,8 @@ Attaching again to the same holder produces no new session event. The
 `new-session` recipe owns listener arming on its replacement holder. Other
 saved session-start actions still run.
 
+When automatic listening starts a subscriber with an unconfirmed batch, AIRC skips that batch and sends a notice with any usable message references. The notice can start a turn even in mentions mode. Leave a running listener in place.
+
 On agent boxes, `box start`, `box restart` and `box recreate` try to start
 the agent session even with `--no-attach` or without a terminal. The
 listener recipe reports its own result in Activity. An `ok` result confirms
@@ -413,7 +414,7 @@ the failure stays out of chat. The **Activity** chip opens the operation's
 receipt. Space-wide failures can still reach every active channel.
 [Routing and failure conditions](digests/chat-activity-posts.md)
 
-The selected v0.4.0-rc.9 server uses room database schema 12, which stores
+The selected v0.4.0-rc.10 server uses room database schema 12, which stores
 managed channel access in the room database. Schema 11 added upload IDs and
 receipts while preserving stored files, member history and existing SYSTEM IDs.
 New uploads require clients that use upload IDs. Before upgrading a managed
@@ -553,9 +554,7 @@ immediately, removing those files. The workdir and native account state survive
 replacement. A box using the old mounted program set also needs an explicit
 recreate to enable automatic listening.
 
-The holder checks for an existing waiter, delivery consumer or pending
-batch. It starts the subscriber once after launching Codex and ends it when
-the holder goes away. Attaching again and starting only the container add
+After launching Codex, the holder starts one subscriber for the saved thread if the enrolled client is connected and has no waiter or delivery consumer. The subscriber stops when the holder goes away. Attaching again and starting only the container add
 no subscriber. Fresh conversations, including `--new-session`, use
 `arm-chat-listener`. The `new-session` recipe handles its own replacement.
 
@@ -564,9 +563,7 @@ can arrive before Codex opens the saved thread. During a cold start an early
 mention can also hit a Codex queue error while the shared daemon starts. In
 that case a batch can remain pending and the terminal can still open. A pending
 batch can also belong to a live consumer. Check `airc status space` first and
-leave any active consumer alone. If the same batch is still pending after the
-consumer ends, inspect it with `airc deliveries space --show ID` and check the
-saved thread's queue before resolving it or arming manually. Look for the
+leave any active consumer alone. Look for the
 holder's diagnostic in `yoloctl space logs SPACE --unit yoloctl-session-BOX.service`.
 
 After switching threads inside Codex, stop delivery to the original thread
@@ -603,10 +600,7 @@ the person running Codex. Fetch context only when needed: `airc show work m:…`
 `--parent` or bounded `--chain N`; a normal read remains available.
 
 Delivery and manual reads use separate cursors. One consumer is allowed per
-client. A failed or interrupted handoff leaves a pending UUID and stops the
-subscriber; restart refuses to replay it. Inspect `airc deliveries work --show ID`
-and the Codex queue before explicitly retrying, marking accepted or dropping that
-ID. Acceptance proves transport receipt, not agent processing. The adapter uses
+client. If a handoff fails, the subscriber stops. Starting a subscriber without an explicit retry ID skips the pending batch and retires its ID. To recover that batch by ID, use the AIRC delivery commands before starting a subscriber. A one-shot `wait --deliver` still requires recovery first. Acceptance proves transport receipt, not agent processing. The adapter uses
 literal argv, caps the whole payload at 64 KiB and exposes it in the process list
 while `codex queue` runs. Keep the default 8 KiB batch budget.
 
@@ -696,7 +690,7 @@ line near 500 characters and an event near 3000; the batch bound and `| ` line
 wrapping keep a batch inside both. If `subscribe` exits because its
 connection ended, the monitor prints one `AIRC delivery waiting: …` line and
 subscribes again with the same settings once the session is connected again;
-it never connects itself. Any other exit, such as a pending batch or another
+it never connects itself. Any other exit, such as another
 consumer in the same connection, prints one `AIRC delivery stopped: …` line;
 then use the wait recipe until the next session start.
 The installed `references/claude.md` gives the recipe and recovery.
@@ -835,7 +829,7 @@ no AIRC source is embedded in yoloctl. No Rust toolchain enters the host build
 or the image.
 
 The [release manifest](../internal/aircrelease/manifest.json) selects
-v0.4.0-rc.9 and records its source revision and archive digests.
+v0.4.0-rc.10 and records its source revision and archive digests.
 See [CA and verifier evidence](digests/trust-stores.md) for the trust-store checks.
 
 The pin applies to future box image builds. For a room on an earlier schema,
@@ -844,7 +838,7 @@ starts. Once the box data mounts are available, use the consented
 `yoloctl space upgrade SPACE` for legacy enrolled boxes, including the coordinator. Review the planned
 container replacements and the one-time move to a fresh client store before
 confirming. After migration, use `yoloctl box reconcile BOX --rebuild` for
-binary-only updates to boxes already on the data mounts.
+binary-only updates to boxes already on the data mounts. Update the named client worker as well as the subscriber and its adapter. An older worker still refuses a pending batch.
 
 For Firecracker, explicitly select the new VM image in the upgrade when the
 room needs updated service binaries. For Lima, select VM replacement in the

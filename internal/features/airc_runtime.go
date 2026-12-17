@@ -55,11 +55,19 @@ func selectedPiListener() []byte {
 		"  const store = stores.get(process.env.YOLOCTL_CHAT_CONFIG);\n", "",
 		"if (store) {", "if (process.env.YOLOCTL_CHAT_CONFIG) {",
 		`join(store, "space")`, `join(active.store, "space")`,
-		"    const signal = active.stop.signal;\n    const { stdout }", `    const signal = active.stop.signal;
-    const selected = await exec("/usr/local/lib/airc/bin/airc", ["--managed-state-dir"], { signal });
+		"  async function start(active, ctx) {\n    const signal = active.stop.signal;\n", `  async function start(active, ctx) {
+    const signal = active.stop.signal;
+    let selected;
+    try {
+      selected = await exec("/usr/local/lib/airc/bin/airc", ["--managed-state-dir"], { signal });
+    } catch {
+      // Its diagnostic stays out of the notice, like status output.
+      signal.throwIfAborted();
+      throw new Error(invalidStatus);
+    }
     active.store = selected.stdout.trimEnd();
     const args = ["--state-dir", active.store];
-    const { stdout }`,
+`,
 		`exec("airc", ["status", "space"]`, `exec("airc", [...args, "status", "space"]`,
 		`spawn("airc", ["subscribe", "space",`, `spawn("airc", [...args, "subscribe", "space",`,
 	).Replace(string(piAIRCListener)))

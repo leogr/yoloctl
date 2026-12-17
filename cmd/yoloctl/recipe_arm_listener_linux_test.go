@@ -36,7 +36,8 @@ func TestRecipeArmListenerDirectAndSavedUseExactHolder(t *testing.T) {
 	previous := controllerTargetForCommand
 	t.Cleanup(func() { controllerTargetForCommand = previous })
 	for _, agent := range []string{"agy", "claude", "codex", "opencode", "pi"} {
-		for _, scenario := range []string{"direct", "saved", "automatic"} {
+		for _, scenario := range []string{"direct", "saved", "automatic", "pending batch", "automatic pending batch",
+			"stopped reply", "failed status"} {
 			t.Run(agent+"/"+scenario, func(t *testing.T) {
 				checkRecipeArmListenerFixture(t, agent, scenario, false)
 			})
@@ -47,6 +48,13 @@ func TestRecipeArmListenerDirectAndSavedUseExactHolder(t *testing.T) {
 		"automatic edit before Text", "automatic edit before Enter"} {
 		t.Run("agy/"+scenario, func(t *testing.T) {
 			checkRecipeArmListenerFixture(t, "agy", scenario, false)
+		})
+	}
+	// With a pending batch a native wait stops first; a subscriber still
+	// stops on a changed enrollment, an existing draft or a peer edit.
+	for _, scenario := range []string{"automatic re-enrolled", "automatic edit before Text", "automatic edit before Enter"} {
+		t.Run("pi/"+scenario+" with pending batch", func(t *testing.T) {
+			checkRecipeArmListenerFixture(t, "pi", scenario+" pending batch", false)
 		})
 	}
 	for _, phase := range []string{"initial inventory", "capture inventory", "capture recheck"} {
@@ -80,6 +88,11 @@ func TestRecipeArmListenerDirectAndSavedUseExactHolder(t *testing.T) {
 
 func checkRecipeArmListenerFixture(t *testing.T, agent, scenario string, occupied bool) {
 	t.Helper()
+	// "pending batch" adds a real pending UUID to the named scenario.
+	scenario, pendingBatch := strings.CutSuffix(scenario, "pending batch")
+	if scenario = strings.TrimSpace(scenario); scenario == "" {
+		scenario = "direct"
+	}
 	gen := uint64(3)
 	at := time.Now().UTC()
 	fixture := newArmRecipeFixture(t, agent)
@@ -253,6 +266,20 @@ func checkRecipeArmListenerFixture(t *testing.T, agent, scenario string, occupie
 						return fmt.Errorf("wrong client %+v", req)
 					}
 					statusReads++
+					// No saved state: AIRC's reply on stdout and exit 1.
+					if failed := map[string]string{
+						"stopped reply": "! session space is stopped; run airc connect space --config FILE. No request was sent.\n",
+						"failed status": "! private diagnostic\n",
+					}[scenario]; failed != "" {
+						_, _ = io.WriteString(streams.Out, failed)
+						_, _ = io.WriteString(streams.Err, "! private stderr\n")
+						record := slog.NewRecord(at, slog.LevelDebug, "Remote command exited", 0)
+						record.AddAttrs(slog.Int(ExecExitStatusKey, 1))
+						if err := streams.Log.Handle(ctx, record); err != nil {
+							return err
+						}
+						return &controller.ExitError{Status: 1}
+					}
 					consumer := "none"
 					if registration() {
 						kind := "subscribe"
@@ -262,7 +289,14 @@ func checkRecipeArmListenerFixture(t *testing.T, agent, scenario string, occupie
 						since := at.Add(time.Second).Format(time.RFC3339Nano)
 						consumer = kind + " pid=29 since=" + since + " last_request=" + since + " wake=" + armFixtureWake
 					}
-					body = fmt.Sprintf("connected; writer(%s); epoch=fixture; unread=0\ndelivery: unused\nwaiter: none\ndelivery consumer: %s\n", account, consumer)
+					delivery := "delivery: unused"
+					if pendingBatch {
+						// A real pending UUID through capture, both input checks
+						// and verification; AIRC skips it for a new subscriber.
+						delivery = "delivery: cursor=7 pending=7e9f4b0d-505d-497b-8547-86c2f887dca6 since=" +
+							at.Format(time.RFC3339Nano) + " events=8..10 last=none"
+					}
+					body = fmt.Sprintf("connected; writer(%s); epoch=fixture; unread=0\n%s\nwaiter: none\ndelivery consumer: %s\n", account, delivery, consumer)
 				case features.AgentNewSessionListener:
 					if req.Args[2] == "inspect" {
 						if !slices.Equal(req.Args[3:], []string{agent, "29", armFixtureWake, armFixtureID}) {
@@ -318,7 +352,8 @@ func checkRecipeArmListenerFixture(t *testing.T, agent, scenario string, occupie
 	out, _, err := execCmd(t, cmd, "", append(argv[1:], "--json")...)
 	want := recipe.OutcomeOK
 	switch {
-	case occupied || scenario == "false enrollment" || scenario == "automatic edit before Text" || scenario == "automatic edit before Enter":
+	case occupied || scenario == "false enrollment" || scenario == "automatic edit before Text" || scenario == "automatic edit before Enter",
+		agent == "agy" && pendingBatch, scenario == "stopped reply" || scenario == "failed status":
 		want = recipe.OutcomeNeedsHuman
 	case scenario == "automatic panel closes during inventory":
 		want = recipe.OutcomeUnexpectedScreen
@@ -377,6 +412,19 @@ func checkRecipeArmListenerFixture(t *testing.T, agent, scenario string, occupie
 			(result.Outputs["observed"] != "not_submitted" || result.Outputs["listener"] != "unconfirmed" || verifierReads == 0) {
 			t.Fatalf("lost observation result = %+v, verifier reads = %d", result, verifierReads)
 		}
+	}
+	if agent == "agy" && pendingBatch && !strings.HasPrefix(result.Reason, "Delivery is pending.") {
+		t.Fatalf("a native wait must keep its pending refusal: %+v", result)
+	}
+	if agent != "agy" && pendingBatch && strings.Contains(result.Reason, "pending") {
+		t.Fatalf("a pending batch alone stopped a subscriber: %+v", result)
+	}
+	wantReason := map[string]string{
+		"stopped reply": "space is stopped. Run yoloctl chat connect " + box.Name + " --client space --space dev.",
+		"failed status": "Could not read space's connection or listener registration. Inspect airc status space in " + box.Name + ".",
+	}[scenario]
+	if wantReason != "" && (result.Reason != wantReason || statusReads != 1 || strings.Contains(out, "private")) {
+		t.Fatalf("result = %+v after %d status reads, want %q without client output", result, statusReads, wantReason)
 	}
 	if (strings.HasPrefix(scenario, "automatic edit") || scenario == "automatic panel closes during inventory") &&
 		(!edited || fixture.entered.Load() != 0) {
@@ -441,6 +489,8 @@ type armRecipeFixture struct {
 	statusPanel atomic.Bool
 	viewMu      sync.Mutex
 	emitter     *boxUseEmitter
+	// onEnter, when set, receives the submitted text as the agent would.
+	onEnter func(text string)
 }
 
 func newArmRecipeFixture(t *testing.T, agent string) *armRecipeFixture {
@@ -514,6 +564,9 @@ func (f *armRecipeFixture) serve(streams controller.ClientIO) error {
 				} else {
 					f.entered.Add(1)
 					update = "\x1b[2J\x1b[H" + f.idle
+					if f.onEnter != nil {
+						f.onEnter(lastText)
+					}
 				}
 			case "\x1b[D":
 				update = armRecipeStatusPanel(true)

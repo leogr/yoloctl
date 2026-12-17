@@ -1,6 +1,6 @@
 # Reviewed AIRC client and server contracts
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream source verified at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa`; Claude plugin launcher and Codex app-server adapter at AIRC `84ea507836e82ea0581180e794d289523788c373`; catch-up, named startup, wait results and upload IDs at AIRC `6382886d29d110fcdb96e27811d96ce5a5854c2c`.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; upstream source verified at AIRC `b76ba355863cc3eb51900a313d7647d9190eedfa`; Claude plugin launcher and Codex app-server adapter at AIRC `84ea507836e82ea0581180e794d289523788c373`; catch-up, named startup, wait results and upload IDs at AIRC `6382886d29d110fcdb96e27811d96ce5a5854c2c`; subscriber restart at AIRC v0.4.0-rc.10 `2e0c7305759bd13267c2e3e51e3e0ed143e18d45`.
 
 [FACT] The manifest selects the packaged revision/checksum. Reviewed
 contracts do not establish installed support; probe actual binaries.
@@ -86,12 +86,14 @@ current worker registration. The legacy bookkeeping helper launches nothing.
 [1](#source-1) [12](#source-12) [32](#source-32)
 
 [FACT] `subscribe` and `wait --deliver` use a separate durable cursor and one
-connection-bound consumer. UUID batches persist before handoff; restart requires
-explicit ID-bound recovery. Defaults are 8 KiB with truncation/lookup hints.
+connection-bound consumer. UUID batches persist before handoff. A plain
+`subscribe` restart skips an unconfirmed batch and first delivers a notice
+under a new ID; `--retry-pending ID` redelivers that batch once, and
+`wait --deliver` still refuses it until it is recovered. Defaults are 8 KiB with truncation/lookup hints.
 `show`/`--parent`/`--chain` fetch bounded context without moving cursors.
 `airc-codex` uses literal `codex queue` argv, capped at 64 KiB/thirty seconds.
 A clean exit and matching thread receipt prove queue acceptance, not model
-processing; uncertainty stops delivery without retry. [14](#source-14) [15](#source-15)
+processing; uncertainty stops delivery without retry. [14](#source-14) [15](#source-15) [35](#source-35)
 
 [FACT] Opt-in `airc-codex --wait-for-idle` queues once after a fresh read-only
 `idle` status from `$CODEX_HOME/app-server-control`; `--idle-timeout` (0 = none)
@@ -185,3 +187,4 @@ return. The room still applies its current ACL. [29](#source-29) [30](#source-30
 32. <a id="source-32"></a> [AIRC wait results](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/CHANGELOG.md#L64-L66).
 33. <a id="source-33"></a> [AIRC upload IDs](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/digests/artifact-uploads.md#L5-L40) — upload admission, legacy refusal, and resolve.
 34. <a id="source-34"></a> [AIRC read correlation and recovery](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/CHANGELOG.md#L60-L63) — replacement and gap reporting within the recovery deadline.
+35. <a id="source-35"></a> [AIRC rc.10 subscriber restart](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1706-L1755) — subscriber-only pending admission, saved skip and first-delivery notice; explicit retry by ID.

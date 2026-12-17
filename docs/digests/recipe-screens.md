@@ -7,6 +7,7 @@ and accompanying changes. Clipped Codex status replies verified on `db7ddbed`
 and accompanying changes. Compact and Pi attachment verified on `6c8d77b2`
 and accompanying changes.
 Tracked launch and first-prompt attachment verified on `129dbf7a0104b60457e517f6a36b4a32376b0ba4` and accompanying changes.
+Listener status admission verified on `12fbbfb1a1c00b7a924d75ca628ddcb809c9eb64` and accompanying changes.
 Post-submit bordered echoes verified on `dbe3cb27ecc8ff07220e1380205b743f57061416` and accompanying changes.
 One-input Codex quota verified on `ce84dbee72fc9441110b929d9a986eb0799dfb05` and accompanying changes.
 Standalone arming and holder-scoped source references verified at `821761474` and accompanying changes.
@@ -165,11 +166,15 @@ or error replies produce `no_change`, `cancelled` or `command_failed`.
 typing and at Enter it checks the named client, unchanged foreground and
 owned composer. A registration that disappears before verification leaves
 the listener unconfirmed and blocks another kickoff in the same run. agy's
-established foreground must also report idle.
+established foreground must also report idle. A status read counts only with
+one identity header and exactly one well-formed delivery, waiter and consumer
+row. AIRC's failed reply for a client with no saved state counts as stopped.
+A valid pending ID does not stop a `space` subscriber. A native wait or
+named client still stops on it.
 Codex opens and closes its own status panel to confirm the thread, and
 leaves a panel that was already open with its owner. After one listener
 submission the evidence wait rechecks the registration even without a
-redraw. [22](#source-22) [23](#source-23) [24](#source-24)
+redraw. [22](#source-22) [23](#source-23) [24](#source-24) [27](#source-27)
 
 ## Sources
 
@@ -195,8 +200,9 @@ redraw. [22](#source-22) [23](#source-23) [24](#source-24)
 19. <a id="source-19"></a> [Screen matching](../../internal/recipe/screen.go#L143-L211) — raw lines and `cursor_row` predicate.
 20. <a id="source-20"></a> [Observation frames](../../internal/recipe/frames.go#L15-L55) — live and saved full frames.
 21. <a id="source-21"></a> [Startup replay and prompt tests](../../internal/recipe/cursor_hint_test.go#L14) — raw reads, qualified suggestions and echo proof.
-22. <a id="source-22"></a> [Listener guards](../../internal/recipe/arm_chat_listener.go#L212-L279) — status and native activity at both input boundaries.
+22. <a id="source-22"></a> [Listener guards](../../internal/recipe/arm_chat_listener.go#L162-L282) — `armListenerEvidence` and `checkArmInput`: status and native activity at capture and both input boundaries.
 23. <a id="source-23"></a> [Panels](../../internal/recipe/builtin_terminal.go#L90-L113) — an existing panel stays with its owner.
 24. <a id="source-24"></a> [Listener evidence rechecks](../../internal/recipe/new_session.go#L340-L359) — `waitListenerEvidence`.
 25. <a id="source-25"></a> [One-input status](../../internal/recipe/terminal.go#L647-L730) — `submitStatus`, `prepareTyping`; `partialOn` and `followPending` at L279-L319; `OneInputStatus`, `StatusSubmitter` and `oneInputStatusPair` in builtin_terminal.go#L17-L42; dispatch in run.go#L284.
 26. <a id="source-26"></a> [One-input tests](../../internal/recipe/quota_one_input_test.go#L47) — redraw orders, clipped reply, stops, cancellation, a panel alone and a copy; `TestRecipeAttachmentSubmitsStatusOnItsView` in cmd/yoloctl/recipe_terminal_test.go.
+27. <a id="source-27"></a> [Status parser](../../cmd/yoloctl/recipe_new_session.go#L230-L368) — `parseNewSessionStatus`, `parseAIRCStatusHeader`, `aircIdentityHeader`, `parseAIRCDelivery` and `parseNewSessionConsumer`; `readNamedRecipeStatus` (L183-L195) reads the failed reply.

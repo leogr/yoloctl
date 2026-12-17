@@ -114,29 +114,114 @@ func TestScopedNewSessionRestartRejectsReplacedHolderAndUntracked(t *testing.T) 
 }
 
 func TestNewSessionStatusComparesTheEnrolledAccountAndLiveConsumer(t *testing.T) {
-	const fresh = "connected; sample(enrolled); epoch=fixture; unread=0\ndelivery: unused\nwaiter: none\ndelivery consumer: none\n"
-	const armed = "connected; sample(enrolled); epoch=fixture; unread=0\ndelivery: cursor=1 pending=none\nwaiter: none\ndelivery consumer: subscribe pid=51 since=2026-12-11T00:00:00.001Z last_request=2026-12-11T00:00:00.001Z wake=mentions max-bytes=8192 wrap=off min-interval=0\n"
-	for _, tt := range []struct {
-		name      string
-		status    string
-		read      bool
-		connected bool
-		pid       int
-		pending   bool
+	const (
+		header  = "connected; sample(enrolled); epoch=fixture; unread=0\nconnected; no automatic reconnect or resend\n"
+		p       = "7e9f4b0d-505d-497b-8547-86c2f887dca6"
+		n       = "22222222-2222-4222-8222-222222222222"
+		live    = "subscribe pid=51 since=2026-12-11T00:00:00.001Z last_request=2026-12-11T00:00:00.001Z wake=mentions max-bytes=8192 wrap=off min-interval=0"
+		pendP   = "delivery: cursor=7 pending=" + p + " since=2026-12-11T00:00:00.000Z events=8..10 last=none"
+		goodRow = "delivery: cursor=1 pending=none last=none"
+	)
+	report := func(delivery, waiter, consumer string) string {
+		return header + delivery + "\nwaiter: " + waiter + "\ndelivery consumer: " + consumer + "\n"
+	}
+	fresh := report("delivery: unused", "none", "none")
+	armed := report("delivery: cursor=1 pending=none", "none", live)
+	// The real stopped report keeps saved rows with an unknown waiter and no
+	// consumer row.
+	stopped := "stopped; sample(enrolled); epoch=fixture; unread=0\nPrevious connection ended without a recorded shutdown; inspect pending send receipts before retrying.\n" +
+		pendP + "\nReconnect explicitly: airc connect SESSION --config FILE. Nothing will be resent.\nwaiter: unknown (worker not running)\n"
+	type want struct {
+		read, connected, stopped, pending, waiterUnknown bool
+		pid                                              int
+	}
+	cases := []struct {
+		name   string
+		status string
+		want   want
 	}{
-		{name: "never delivered", status: fresh, read: true, connected: true},
-		{name: "registered", status: armed, read: true, connected: true, pid: 51},
-		{name: "other account", status: strings.Replace(armed, "(enrolled)", "(other)", 1), read: true, pid: 51},
-		{name: "pending batch", status: strings.Replace(armed, "pending=none", "pending=batch", 1), read: true, connected: true, pid: 51, pending: true},
-		{name: "no consumer row", status: strings.Split(fresh, "delivery consumer:")[0], connected: true},
-		{name: "duplicate consumer row", status: armed + "delivery consumer: none\n", connected: true, pid: 51},
-		{name: "missing subscriber PID", status: strings.Replace(armed, "pid=51", "pid=unknown", 1), connected: true, pid: 0},
+		{"never delivered", fresh, want{read: true, connected: true}},
+		{"registered", armed, want{read: true, connected: true, pid: 51}},
+		{"no pending", report(goodRow, "none", "none"), want{read: true, connected: true}},
+		{"pending batch", report(pendP, "none", "none"), want{read: true, connected: true, pending: true}},
+		{"skip notice", report("delivery: cursor=7 pending="+n+" since=2026-12-11T00:00:01.000Z events=8..10 last="+p+" skipped=2026-12-11T00:00:01.000Z", "none", "none"),
+			want{read: true, connected: true, pending: true}},
+		{"fast acceptance", report("delivery: cursor=10 pending=none last="+n+" accepted=2026-12-11T00:00:02.000Z", "none", "none"), want{read: true, connected: true}},
+		{"receipt fields", report("delivery: cursor=7 pending="+p+" since=2026-12-11T00:00:00.000Z events=8..10 receipt-scope="+n+" received=none last=none\ndelivery receipt: hold=none last="+n+" released=accepted at=2026-12-11T00:00:00.000Z received=none", "none", "none"),
+			want{read: true, connected: true, pending: true}},
+		{"occupied client with pending batch", report(pendP, "none", live), want{read: true, connected: true, pending: true, pid: 51}},
+		{"armed waiter", report(pendP, "armed wake=mentions since=2026-12-11T00:00:00.000Z deadline=2026-12-11T00:01:00.000Z", "none"),
+			want{read: true, connected: true, pending: true}},
+		{"unknown waiter", report(goodRow, "unknown (worker unavailable)", "none"), want{read: true, connected: true, waiterUnknown: true}},
+		{"other account", strings.Replace(armed, "(enrolled)", "(other)", 1), want{}},
+		{"stopped", stopped, want{stopped: true}},
+		{"stopped other account", strings.Replace(stopped, "(enrolled)", "(other)", 1), want{}},
+		{"informational line only", strings.TrimPrefix(fresh, "connected; sample(enrolled); epoch=fixture; unread=0\n"), want{}},
+		{"unavailable worker", "! Session is starting/stopping or unavailable; saved state follows.\nunavailable; sample(enrolled); epoch=fixture; unread=0\nwaiter: unknown (worker unavailable)\n", want{}},
+		{"no consumer row", strings.Split(fresh, "delivery consumer:")[0], want{connected: true}},
+		{"no waiter row", strings.Replace(fresh, "waiter: none\n", "", 1), want{connected: true}},
+		{"no delivery row", strings.Replace(fresh, "delivery: unused\n", "", 1), want{connected: true}},
+		{"duplicate consumer row", armed + "delivery consumer: none\n", want{connected: true, pid: 51}},
+		{"duplicate waiter row", strings.Replace(fresh, "waiter: none\n", "waiter: none\nwaiter: none\n", 1), want{connected: true}},
+		{"duplicate delivery row", strings.Replace(fresh, "delivery: unused\n", "delivery: unused\ndelivery: unused\n", 1), want{connected: true}},
+		{"malformed first delivery row", strings.Replace(fresh, "delivery: unused\n", "delivery: cursor=1 pending=batch\n"+goodRow+"\n", 1), want{connected: true}},
+		{"missing subscriber PID", strings.Replace(armed, "pid=51", "pid=unknown", 1), want{connected: true}},
+		{"repeated PID", strings.Replace(armed, "pid=51", "pid=51 pid=52", 1), want{connected: true}},
+		{"repeated since", strings.Replace(armed, " last_request=", " since=2026-12-11T00:00:00.002Z last_request=", 1), want{connected: true}},
+		{"repeated wake", strings.Replace(armed, "wake=mentions", "wake=mentions wake=messages", 1), want{connected: true}},
+	}
+	// A second identity or a malformed listener row before the good rows.
+	for _, line := range []string{
+		"stopped; other(foreign); epoch=b; unread=0",
+		"connected; other(foreign); epoch=b; unread=0",
+		"connected; sample(enrolled); epoch=again; unread=0",
+		"unavailable; sample(enrolled); epoch=b; unread=0",
+		"delivery:",
+		"delivery:pending=broken",
+		"waiter:none",
+		"delivery consumer:none",
 	} {
+		cases = append(cases, struct {
+			name   string
+			status string
+			want   want
+		}{"ambiguous " + line, strings.Replace(fresh, "delivery: unused\n", line+"\ndelivery: unused\n", 1), want{connected: true}})
+	}
+	for _, delivery := range []string{
+		"cursor=1 pending=batch",
+		"cursor=1 pending=held last=none",
+		"cursor=1 pending= last=none",
+		"cursor=1 pending=" + strings.ToUpper(p),
+		"cursor=1 pending=none pending=" + p,
+		"cursor=1 pending=" + p + " pending=none",
+		"cursor=1 pending=" + p + " pending=" + p,
+		"cursor=1 pending=none pending=none",
+		"cursor=1 xpending=none last=none",
+		"cursor=1 pending_id=" + p + " last=none",
+		"cursor=1 last=pending=none",
+		"cursor=1 last=none",
+		"unused cursor=1 pending=none",
+		"cursor=1 pending=none unused",
+		"pending=none cursor=1",
+		"cursor=x pending=none",
+		"cursor=1 cursor=1 pending=none",
+		"cursor=1  pending=none",
+		"",
+	} {
+		cases = append(cases, struct {
+			name   string
+			status string
+			want   want
+		}{"malformed delivery " + delivery, report("delivery: "+delivery, "none", "none"), want{connected: true}})
+	}
+	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			var e recipe.NewSessionEvidence
 			parseNewSessionStatus(&e, tt.status, "enrolled")
-			if e.StatusRead != tt.read || e.Connected != tt.connected || e.Consumer.PID != tt.pid || e.Pending != tt.pending {
-				t.Fatalf("status = %+v", e)
+			got := want{read: e.StatusRead, connected: e.Connected, stopped: e.Stopped, pending: e.Pending,
+				waiterUnknown: e.WaiterUnknown, pid: e.Consumer.PID}
+			if got != tt.want {
+				t.Fatalf("status = %+v, want %+v", got, tt.want)
 			}
 		})
 	}

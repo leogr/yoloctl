@@ -69,37 +69,43 @@ func TestHolderStartsOneCodexListenerAndKeepsAttachUsable(t *testing.T) {
 	}
 }
 
-func TestCodexListenerPendingDiagnosticChecksConsumerFirst(t *testing.T) {
+func TestCodexListenerFailureLogsOnceWithoutChildOutput(t *testing.T) {
 	const pending = "7e9f4b0d-505d-497b-8547-86c2f887dca6"
-	opts, _ := testPaths(t)
-	startFakeSandbox(t, opts.SSHSocket, func(channel ssh.NewChannel) {
-		ch, requests, err := channel.Accept()
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		defer func() { _ = ch.Close() }()
-		req, ok := <-requests
-		if !ok || req.Type != "exec" {
-			t.Error("expected a listener exec request")
-			return
-		}
-		_ = req.Reply(true, nil)
-		_, _ = io.WriteString(ch, pending+"\n")
-		_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{14}))
-	})
-	client, err := connectHolderSandbox(t.Context(), opts.SSHSocket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = client.Close() }()
-	var got string
-	h := &holder{hostCtx: t.Context(), logf: func(format string, args ...any) {
-		got = fmt.Sprintf(format, args...)
-	}}
-	h.runCodexResumeListener(client, CodexResumeListener{})
-	want := "Codex chat listener found a pending batch. Run airc status space first. Leave any active consumer alone. If the batch is still pending after the consumer ends, run airc deliveries space --show " + pending + " and inspect the saved thread's queue before resolving it or arming again"
-	if got != want {
-		t.Fatalf("diagnostic = %q, want %q", got, want)
+	for _, code := range []uint32{13, 14} {
+		t.Run(fmt.Sprint(code), func(t *testing.T) {
+			opts, _ := testPaths(t)
+			startFakeSandbox(t, opts.SSHSocket, func(channel ssh.NewChannel) {
+				ch, requests, err := channel.Accept()
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				defer func() { _ = ch.Close() }()
+				req, ok := <-requests
+				if !ok || req.Type != "exec" {
+					t.Error("expected a listener exec request")
+					return
+				}
+				_ = req.Reply(true, nil)
+				// An older helper printed the pending ID; child text is private.
+				_, _ = io.WriteString(ch, pending+"\nchat text from the box\n")
+				_, _ = io.WriteString(ch.Stderr(), "! private AIRC diagnostic "+pending+"\n")
+				_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{code}))
+			})
+			client, err := connectHolderSandbox(t.Context(), opts.SSHSocket)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = client.Close() }()
+			var logs []string
+			h := &holder{hostCtx: t.Context(), logf: func(format string, args ...any) {
+				logs = append(logs, fmt.Sprintf(format, args...))
+			}}
+			h.runCodexResumeListener(client, CodexResumeListener{})
+			want := fmt.Sprintf("Codex chat listener unavailable (status %d); check airc status space and follow the installed Codex listener recipe", code)
+			if !slices.Equal(logs, []string{want}) {
+				t.Fatalf("logs = %q, want %q", logs, want)
+			}
+		})
 	}
 }

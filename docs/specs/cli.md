@@ -119,8 +119,10 @@ tries to arm its `space` listener. The controller selects one starter
 for matching events in the operation and run. The built-in
 `arm-chat-listener` can also run directly. It keeps the current
 conversation and reports success after verifying live registration.
+A valid pending batch does not stop a `space` subscriber's arming; a native
+wait or named client still stops on it.
 `new-session` owns arming for its replacement holder.
-[53](#source-53)
+[53](#source-53) [46](#source-46)
 
 [FACT] VM backend completion lists adapters linked into the host build without
 probing a VM. Prepared-image arguments complete host directories. These
