@@ -61,7 +61,10 @@ nothing more until a fresh read. [3](#source-3) [2](#source-2)
 create … --manifest-only --preview --json` and lists every resolved setting
 with its origin, including each egress grant with its hosts, ports, programs
 and whether encoded slashes are allowed. It then declares the box with
-`--expect-preview` (no container), enrolls it and adds it. Starting it is its
+`--expect-preview` (no container). Team templates include enrollment and the
+default invitation in the create receipt. An extra selected channel receives a
+separate grant only when the reviewed membership is still current and access
+is missing. Starting it is its
 own step, `box start BOX --no-attach`, in Box details. Start’s confirmation
 describes unattended agent startup, account and quota use, session triggers
 and the privilege warning when it applies. A detached agent startup failure
@@ -87,13 +90,13 @@ channel operators are derived from that capability. [6](#source-6)
 
 ## Sources
 
-1. <a id="source-1"></a> [Snapshot and coordinator](../../internal/chatui/manage.go#L209) — `ManageSnapshot`, `Coordinator`; the panel row in `viewRows` (roster.go), opened by `openPanelItem` (panel_focus.go); tests in manage_test.go.
-2. <a id="source-2"></a> [Dialog](../../internal/chatui/manage_view.go#L827) — `manageView`, `manageButtons`, `confirmDestroy` and the other confirmations, `manageResult`; tests in manage_view_test.go.
-3. <a id="source-3"></a> [Next step](../../internal/chatui/manage.go#L262) — `addProgress`, `nextAddStep`; tests in manage_test.go.
+1. <a id="source-1"></a> [Snapshot and coordinator](../../internal/chatui/manage.go#L212) — `ManageSnapshot`, `Coordinator`; the panel row in `viewRows` (roster.go), opened by `openPanelItem` (panel_focus.go); tests in manage_test.go.
+2. <a id="source-2"></a> [Dialog](../../internal/chatui/manage_view.go#L829) — `manageView`, `manageButtons`, `confirmDestroy` and the other confirmations, `manageResult`; tests in manage_view_test.go.
+3. <a id="source-3"></a> [Next step](../../internal/chatui/manage.go#L265) — `addProgress`, `nextAddStep`; tests in manage_test.go.
 4. <a id="source-4"></a> [Template page](../../internal/chatui/manage_template.go#L114) — `confirmCreateBox`, `templatePreviewAsk`; `TestManageCreateFromTemplate`.
 5. <a id="source-5"></a> [Host side](../../cmd/yoloctl/chat_manage.go#L28) — `manageStepArgv`, `manageDestroyClaim`, `manageOutcome`, `templatePreviewLines`; tests in chat_manage_test.go.
 6. <a id="source-6"></a> [Facts](../../cmd/yoloctl/chat_manage_read.go#L48) — `readManageSnapshot`, `manageSnapshotOf`; the hooks in chat_view.go; `TestManageSnapshotRead`.
-7. <a id="source-7"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L341-L415) — `maybeAutoAttachOrStartSession`.
-8. <a id="source-8"></a> [Enrollment](../../cmd/yoloctl/chat_runtime.go#L359-L408) — `enrollBox` membership admission, publication, application and invitations.
+7. <a id="source-7"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L341-L416) — `maybeAutoAttachOrStartSession`.
+8. <a id="source-8"></a> [Enrollment](../../cmd/yoloctl/chat_runtime.go#L367-L417) — `enrollBox` membership admission, publication, application and invitations.
 9. <a id="source-9"></a> [Connect eligibility](../../cmd/yoloctl/chat_enroll_connect.go#L27-L101) — the explicit connection path. `manageRun` and `manageResult` carry the final stderr diagnostic for a failed step.
 10. <a id="source-10"></a> [Manage child access results](../../cmd/yoloctl/chat_manage_access.go#L26) — `runManageAccessStep`; `cmd/yoloctl/chat_manage_read.go` (`manageSnapshotOf`) and `internal/chatui/manage_access.go` (`ChannelModePreview`, `confirmChannelAccessMode`).

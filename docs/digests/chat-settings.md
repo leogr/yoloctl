@@ -118,9 +118,9 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 9. <a id="source-9"></a> [Role regressions](../../cmd/yoloctl/chat_roles_test.go#L27).
 10. <a id="source-10"></a> [Real AIRC fixture](../../internal/managedchat/airc_integration_test.go#L22) — `TestRealAIRCControlContract`.
 11. <a id="source-11"></a> [Renderer](../../internal/managedchat/render.go#L193) — private nick/role metadata and `VerifyPublished`.
-12. <a id="source-12"></a> [Import](../../internal/managedchat/model.go#L208) — `Reidentify`.
+12. <a id="source-12"></a> [Import](../../internal/managedchat/model.go#L227) — `Reidentify`.
 13. <a id="source-13"></a> [Editor](../../cmd/yoloctl/controller_documents.go#L149) — deferred synchronization.
-14. <a id="source-14"></a> [Dispatcher](../../cmd/yoloctl/chat_runtime.go#L64) — `runControllerChatRuntime`.
+14. <a id="source-14"></a> [Dispatcher](../../cmd/yoloctl/chat_runtime.go#L65) — `runControllerChatRuntime`.
 15. <a id="source-15"></a> [Header regression](../../internal/chatstream/settings_test.go#L9).
 16. <a id="source-16"></a> [Attachment regressions](../../cmd/yoloctl/chat_attach_test.go#L26).
 17. <a id="source-17"></a> [Locked transport selection](../../cmd/yoloctl/session_client.go#L82) — `selectSessionTransport`.

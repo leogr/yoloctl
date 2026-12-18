@@ -109,9 +109,10 @@ collaboration skill without granting endpoint access. [5](#source-5)
 
 [FACT] Managed chat desired state is native controller data. It uses a separate
 room identity and per-member authentication, independent of shared accounts.
-Box declaration IDs are minted only on chat enrollment and are meaningful
-together with the native disk ID. Ordinary legacy saves do not introduce identity
-fields. Explicit runtime opt-in projects only the server's private leaves and
+Box declaration IDs are meaningful together with the native disk ID. A new
+declaration receives its own ID; ordinary saves of a legacy declaration do not
+introduce an ID. Enrollment may assign the missing legacy identity. Revocation
+is tied to this identity rather than a reusable box name. [23](#source-23) Explicit runtime opt-in projects only the server's private leaves and
 each participant's own credential plus narrow Unix endpoint directory.
 [10](#source-10) [11](#source-11) [21](#source-21)
 
@@ -151,3 +152,5 @@ folders. [22](#source-22)
 20. <a id="source-20"></a> [Agent maintenance](../digests/agent-maintenance.md).
 21. <a id="source-21"></a> [Managed chat membership application](../digests/chat-application.md).
 22. <a id="source-22"></a> [Native per-box data folders](../digests/box-data-mounts.md).
+
+23. <a id="source-23"></a> [Team-mode chat membership](../digests/team-chat-membership.md).

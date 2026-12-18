@@ -102,22 +102,54 @@ func runManageAccessStep(ctx context.Context, step chatui.ManageStep, argv, env 
 }
 
 type manageManifestReceipt struct {
-	Space string `json:"space"`
-	Box   string `json:"box"`
-	BoxID string `json:"box_id"`
+	Space          string                     `json:"space"`
+	Box            string                     `json:"box"`
+	BoxID          string                     `json:"box_id"`
+	MemberID       string                     `json:"member_id,omitempty"`
+	RoomID         string                     `json:"room_id,omitempty"`
+	DiskID         string                     `json:"disk_id,omitempty"`
+	Generation     uint64                     `json:"generation,omitempty"`
+	DefaultChannel enrollmentInvitationTarget `json:"default_channel,omitzero"`
+	Invitations    *chatEnrollmentInvitations `json:"invitations,omitempty"`
+	Effects        *teamBoxOutcome            `json:"effects,omitempty"`
 }
 
-func runManageCreateStep(ctx context.Context, step chatui.ManageStep, space string, argv []string) (string, string, string, error) {
+func runManageCreateStep(ctx context.Context, step chatui.ManageStep, space string, argv []string) (string, manageManifestReceipt, []string, string, error) {
 	out, words, err := runManageJSONStep(ctx, argv)
+	var receipt manageManifestReceipt
+	if decodeBoundedJSON(bytes.NewReader(out), &receipt, 2<<20) != nil || receipt.Space != space || receipt.Box != step.Box || layout.ValidateIdentity(receipt.BoxID) != nil {
+		if err != nil {
+			return words, receipt, nil, manageOutcome(err), err
+		}
+		return "", receipt, nil, chatui.ManageUncertain, errors.New("box create reply did not identify the saved declaration")
+	}
+	if receipt.MemberID == "" {
+		if err != nil {
+			return words, receipt, nil, chatui.ManagePartial, err
+		}
+		if step.AutomaticEnrollment {
+			return words, receipt, nil, chatui.ManageUncertain, errors.New("team box creation did not identify the new member")
+		}
+		return words, receipt, nil, chatui.ManageDone, nil
+	}
+	state := chatui.ManageDone
 	if err != nil {
-		return words, "", manageOutcome(err), err
+		state = chatui.ManagePartial
 	}
-	var reply manageManifestReceipt
-	if decodeBoundedJSON(bytes.NewReader(out), &reply, 2<<20) != nil || reply.Space != space || reply.Box != step.Box ||
-		layout.ValidateIdentity(reply.BoxID) != nil {
-		return "", "", chatui.ManageUncertain, fmt.Errorf("box create reply did not identify the saved declaration")
+	if layout.ValidateIdentity(receipt.MemberID) != nil || receipt.RoomID != step.Room || receipt.DiskID != step.Disk || receipt.Generation <= uint64(step.Generation) || receipt.DefaultChannel.Name != managedchat.DefaultChannel {
+		return words, receipt, nil, chatui.ManageUncertain, errors.New("team box receipt named an unexpected room or member")
 	}
-	return "", reply.BoxID, chatui.ManageDone, nil
+	if receipt.Invitations == nil || !receipt.Invitations.matches(receipt.MemberID, receipt.BoxID, receipt.Box, receipt.Generation, []enrollmentInvitationTarget{receipt.DefaultChannel}, err == nil) {
+		if err != nil {
+			return words, receipt, nil, chatui.ManagePartial, err
+		}
+		return words, receipt, nil, chatui.ManageUncertain, errors.New("team box receipt did not confirm the default invitation")
+	}
+	var printable bytes.Buffer
+	if printErr := printEnrollmentInvitations(&printable, receipt.Box, receipt.MemberID, receipt.Invitations, state == chatui.ManagePartial); printErr != nil {
+		return words, receipt, nil, chatui.ManageUncertain, printErr
+	}
+	return words, receipt, strings.Split(strings.TrimSpace(printable.String()), "\n"), state, err
 }
 
 func runManageEnrollmentStep(ctx context.Context, step chatui.ManageStep, argv []string) (string, []string, string, error) {

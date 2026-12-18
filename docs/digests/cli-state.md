@@ -156,7 +156,7 @@ adding a new command. [3](#source-3) [11](#source-11)
 3. <a id="source-3"></a> [internal/boxstate/boxstate.go](../../internal/boxstate/boxstate.go#L23-L339) — `Depth` through `ResolveSpace`.
 4. <a id="source-4"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1464) — space JSON and unavailable declarations.
 5. <a id="source-5"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1671) — runtime list JSON and saved data disk bytes.
-6. <a id="source-6"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L3671-L3735) — box state JSON.
+6. <a id="source-6"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L3748-L3812) — box state JSON.
 7. <a id="source-7"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L187) — remote/user/runtime exit classification.
 8. <a id="source-8"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L216) — shared root definitions and TUI.
 9. <a id="source-9"></a> [internal/tui/yoloctlcli/complete.go](../../internal/tui/yoloctlcli/complete.go#L1-L103) — `Complete` and completion result parsing.
@@ -176,7 +176,7 @@ adding a new command. [3](#source-3) [11](#source-11)
 23. <a id="source-23"></a> [Chat completion regression](../../cmd/yoloctl/chat_completion_test.go#L28) — host/operator routing, identities, prefix, cancellation and offline refusal.
 24. <a id="source-24"></a> [Named resolution](../../internal/boxstate/boxstate.go#L279-L530) — `ResolveOne`, `ResolveNamed`, `resolveSpace`, `incompleteAtDeadline`; `TestResolveNamedIsPartialWhenItsContextEnds` in partial_test.go; `TestResolveNamedLimitsPerBoxWorkToTheNamedBoxes` in boxstate_test.go L245.
 25. <a id="source-25"></a> [Name validator](../../internal/layout/layout.go#L55-L115) — `ValidateName`, patterns and reserved names.
-26. <a id="source-26"></a> [Copy validation](../../cmd/yoloctl/agentbox_copy.go#L72-L93) — shared Args and native RunE validate destination/source.
+26. <a id="source-26"></a> [Copy validation](../../cmd/yoloctl/agentbox_copy.go#L73-L94) — shared Args and native RunE validate destination/source.
 27. <a id="source-27"></a> [Manifest validation](../../internal/agentbox/agentbox.go#L630-L631) — `Config.Validate` uses the shared box rule.
 28. <a id="source-28"></a> [nerdctl v2.4.2 validator](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/identifiers/validate.go#L25-L45) — `AllowedIdentifierPattern`, `ValidateDockerCompat`.
 29. <a id="source-29"></a> [Completion audit regressions](../../cmd/yoloctl/completion_audit_test.go#L37) — host `__complete` for persistent `--space` and backup/observe positionals; tree-wide entity flag and positional wiring.
@@ -188,5 +188,5 @@ adding a new command. [3](#source-3) [11](#source-11)
 34. <a id="source-34"></a> [Missing-space CLI regressions](../../cmd/yoloctl/space_lookup_test.go#L66) — destroy, stale pin and environment selection.
 35. <a id="source-35"></a> [Prompt classification](../../internal/boxstate/prompt_text.go#L14-L148) — `classifyPromptText` and `ObservePromptText`, verified at `df91933d7` and accompanying changes.
 36. <a id="source-36"></a> [Prompt views](../../cmd/yoloctl/prompt_text_view.go#L14-L69) — `writePromptTextLine` and `observeShowPromptText`.
-37. <a id="source-37"></a> [Show views](../../cmd/yoloctl/agentbox.go#L575-L605) — tmpfs lines after the bind table; JSON `mountJSON` at L716-L815; `tmpfsMountLine` in mount_view.go.
+37. <a id="source-37"></a> [Show views](../../cmd/yoloctl/agentbox.go#L576-L606) — tmpfs lines after the bind table; JSON `mountJSON` at L716-L815; `tmpfsMountLine` in mount_view.go.
 38. <a id="source-38"></a> [Inspect views](../../cmd/yoloctl/agentbox_inspect.go#L308-L318) — `inspectMount`; declaration and runtime rendering at L1048 and L1153; tests in tmpfs_mount_test.go.

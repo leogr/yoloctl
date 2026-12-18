@@ -49,7 +49,9 @@ origins, and digest. The feature-option origin shows a merge or replacement.
 The confirmation shows the selected variant and its warnings. Apply with the
 same inputs and `--expect-preview DIGEST`. A changed resolution
 refuses the write and returns a fresh preview. Pass `--manifest-only` to both
-commands to create just the declaration. Creation still checks authority and
+commands to save the declaration without a container. A team agent preview
+binds the room and default invitation or the room prerequisite, and the create
+includes membership and the default invitation. Creation still checks authority and
 mount grants. The box records its template reference and selected variant for
 `box show`, `box inspect` and `box copy`. Changes to the template take effect on
 future creates.
@@ -106,27 +108,27 @@ Preview shows the requested values and their origins. An empty `--model=` or
 2. <a id="source-2"></a> [Catalog publication](../../internal/boxtemplate/publish.go#L19).
 3. <a id="source-3"></a> [Dependencies](../../internal/boxtemplate/catalog.go#L225).
 4. <a id="source-4"></a> [Manifest and merge](../../internal/boxtemplate/variants.go#L24).
-5. <a id="source-5"></a> [Selection, flags, preview and digest](../../cmd/yoloctl/box_template.go#L123).
+5. <a id="source-5"></a> [Selection, flags, preview and digest](../../cmd/yoloctl/box_template.go#L124).
 6. <a id="source-6"></a> [Variant completion](../../cmd/yoloctl/box_template_catalog.go#L128).
-7. <a id="source-7"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L2212-L2245).
+7. <a id="source-7"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L2223-L2285).
 8. <a id="source-8"></a> [Confirmation and Team role view](../../cmd/yoloctl/chat_manage.go#L212).
 9. <a id="source-9"></a> [Template provenance](../../internal/agentbox/agentbox.go#L189-L192).
 10. <a id="source-10"></a> [Role value](../../internal/boxrole/role.go#L22-L39) — `Validate` and `RetiredName`.
 11. <a id="source-11"></a> [Role selection](../../internal/agentbox/role.go#L15-L161) — `SelectEditedRole`, `SelectRole` and `EnsureRoleSelected`.
-12. <a id="source-12"></a> [Box set](../../cmd/yoloctl/agentbox_reconcile.go#L760-L815) — role selection before saving.
-13. <a id="source-13"></a> [Compatibility reader](../../internal/managedchat/model.go#L154).
+12. <a id="source-12"></a> [Box set](../../cmd/yoloctl/agentbox_reconcile.go#L762-L829) — role selection before saving.
+13. <a id="source-13"></a> [Compatibility reader](../../internal/managedchat/model.go#L173).
 14. <a id="source-14"></a> [Old projection cleanup](../../internal/managedchat/archive_member.go#L85) — `RemoveLegacyRoleProjections`.
-15. <a id="source-15"></a> [Template preview](../../cmd/yoloctl/box_template.go#L371-L550) — `templatePreview` and role selection.
+15. <a id="source-15"></a> [Template preview](../../cmd/yoloctl/box_template.go#L379-L582) — `templatePreview` and role selection.
 16. <a id="source-16"></a> [Installed role](../../internal/agentbox/prompt_text.go#L331-L365) — `prepareLaunch`.
-17. <a id="source-17"></a> [Effective trigger settings](../../cmd/yoloctl/box_template.go#L269) — template selection and CLI override.
-18. <a id="source-18"></a> [Template model and effort requests](../../cmd/yoloctl/box_template.go#L215-L228).
-19. <a id="source-19"></a> [Requested values and origins in preview](../../cmd/yoloctl/box_template.go#L424-L447).
+17. <a id="source-17"></a> [Effective trigger settings](../../cmd/yoloctl/box_template.go#L270) — template selection and CLI override.
+18. <a id="source-18"></a> [Template model and effort requests](../../cmd/yoloctl/box_template.go#L216-L229).
+19. <a id="source-19"></a> [Requested values and origins in preview](../../cmd/yoloctl/box_template.go#L434-L457).
 20. <a id="source-20"></a> [Embedded skill assets](../../assets/embed.go#L21-L24) — one source for the shipped catalog and skill publication.
 21. <a id="source-21"></a> [Manager template](../../assets/team/yolo-team/templates/team-manager/manifest.yaml#L1-L12) — the common settings, explicit operator feature and ordered model choices.
 22. <a id="source-22"></a> [Architect template](../../assets/team/yolo-team/templates/team-architect/manifest.yaml#L1-L22) — PTY allocation and named variants.
 23. <a id="source-23"></a> [Stable rendering](../../internal/agentbox/prompt_text_render.go#L68-L108) — `renderPrompt`.
 24. <a id="source-24"></a> [Reminder selector](../../internal/agentbox/prompt_text.go#L365-L377) — `wantsSelector`.
 25. <a id="source-25"></a> [Template settings](../../internal/boxtemplate/settings.go#L78-L120) — presence and value checks; `normalizeVariantMount` and `formatVariantMount` in variants.go compare and name mounts.
-26. <a id="source-26"></a> [Template preview](../../cmd/yoloctl/box_template.go#L325-L331) — `templatePreviewMount`; tmpfs entries at L610; tests in box_template_tmpfs_test.go.
+26. <a id="source-26"></a> [Template preview](../../cmd/yoloctl/box_template.go#L326-L332) — `templatePreviewMount`; tmpfs entries at L610; tests in box_template_tmpfs_test.go.
 
-27. <a id="source-27"></a> [Role apply](../../cmd/yoloctl/agentbox_reconcile.go#L990-L1133) — `applyBoxChange`, `installChangedRole`; `StagePromptRole` in internal/agentbox/prompt_text_role.go and `restartManaged` in cmd/yoloctl/agentbox.go.
+27. <a id="source-27"></a> [Role apply](../../cmd/yoloctl/agentbox_reconcile.go#L1014-L1217) — `applyBoxChange`, `installChangedRole`; `StagePromptRole` in internal/agentbox/prompt_text_role.go and `restartManaged` in cmd/yoloctl/agentbox.go.

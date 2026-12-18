@@ -126,7 +126,7 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 		if err != nil {
 			return true, err
 		}
-		return true, json.NewEncoder(os.Stdout).Encode(copySourceDocument{Manifest: raw, Chat: sourceChatEnrollment(req.Space, cfg)})
+		return true, json.NewEncoder(os.Stdout).Encode(copySourceDocument{Manifest: raw})
 	}
 	if req.Method == "account.auth.import" {
 		return true, applyControllerAuthImport(ctx, req)
@@ -244,9 +244,12 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 		return true, asUserError(err)
 	}
 	ctx = container.WithExpectedRuns(ctx)
-	plan, err := prepareBoxChange(ctx, previous, cfg, previous.Role != cfg.Role)
+	plan, err := prepareTeamBoxChange(ctx, previous, cfg, previous.Role != cfg.Role)
 	if err != nil {
 		return true, err
+	}
+	if teamBoxPreview(ctx) {
+		return true, writeTeamChangePreview(ctx, previous, cfg, plan)
 	}
 	before, err := strictyaml.Marshal(previous)
 	if err != nil {

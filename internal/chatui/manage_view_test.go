@@ -584,3 +584,56 @@ func TestManageLiveAccessShowsGrantAndPendingIndependentlyOfJoinedSessions(t *te
 		t.Fatalf("view conflated the committed grant, pending offer and JOIN:\n%s", view)
 	}
 }
+
+func TestManageTeamTemplateUsesCreatedMemberReceipt(t *testing.T) {
+	for _, tc := range []struct {
+		name, channel    string
+		pending, changed bool
+		wantAdd          bool
+	}{
+		{name: "default invitation", channel: "#space", pending: true},
+		{name: "extra invitation", channel: "#research", wantAdd: true},
+		{name: "existing pending invitation", channel: "#research", pending: true},
+		{name: "changed member", channel: "#research", changed: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newManageHarness(t, 110)
+			setup := func() *ManageSnapshot {
+				s := manageFixture()
+				s.LiveAccess = true
+				s.Disk = "disk"
+				for i := range s.Channels {
+					s.Channels[i].AIRCID = "airc-" + s.Channels[i].ID
+					s.Channels[i].Access = &ManagedAccess{Grants: map[string]bool{}, Pending: map[string]bool{}, Joined: map[string]uint64{}}
+				}
+				return s
+			}
+			h.open(t, setup())
+			h.m.overlay.manage.channel = tc.channel
+			h.m.confirmCreateBox(TemplateRequest{Box: "quinn", Template: "team-dev", Account: "main"}, &TemplatePreview{Digest: "preview", AutomaticEnrollment: true, ChatEligible: true})
+			h.button(t, "Create quinn")
+			if len(h.steps) != 1 || h.steps[0].Kind != ManageCreateBox || !h.steps[0].AutomaticEnrollment {
+				t.Fatalf("create step %+v", h.steps)
+			}
+			s := setup()
+			s.Generation++
+			s.Applied++
+			member := "m-quinn"
+			if tc.changed {
+				member = "m-other"
+			}
+			s.Boxes = append(s.Boxes, ManagedBox{Name: "quinn", ID: "d-quinn", Member: member, MemberBox: "d-quinn"})
+			if tc.pending {
+				s.channel(tc.channel).Access.Pending[member] = true
+			}
+			h.m.Update(ManageResultMsg{Step: h.steps[0], State: ManageDone, CreatedBoxID: "d-quinn", CreatedMemberID: "m-quinn", Snapshot: s})
+			if tc.wantAdd {
+				if len(h.steps) != 2 || h.steps[1].Kind != ManageAdd || h.steps[1].MemberID != "m-quinn" || h.steps[1].BoxID != "d-quinn" || h.steps[1].Channel != tc.channel {
+					t.Fatalf("expected only the reviewed extra invitation: %+v", h.steps)
+				}
+			} else if len(h.steps) != 1 {
+				t.Fatalf("unexpected follow-up: %+v", h.steps)
+			}
+		})
+	}
+}

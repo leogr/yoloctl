@@ -60,17 +60,18 @@ var manageRuns int
 // manageRun is one confirmed action: its words, and its steps worked out
 // from the facts after each one (next), or one fixed step.
 type manageRun struct {
-	id            int
-	title, action string
-	lines         []string
-	next          func(*ManageSnapshot) (ManageStep, bool)
-	fixed         *ManageStep
-	started       bool
-	busy          bool
-	done          map[string]bool // step kinds that succeeded: each runs once
-	createdBoxID  string
-	results       []string
-	finish        func(*ManageSnapshot) string // the closing line once nothing is left
+	id              int
+	title, action   string
+	lines           []string
+	next            func(*ManageSnapshot) (ManageStep, bool)
+	fixed           *ManageStep
+	started         bool
+	busy            bool
+	done            map[string]bool // step kinds that succeeded: each runs once
+	createdBoxID    string
+	createdMemberID string
+	results         []string
+	finish          func(*ManageSnapshot) string // the closing line once nothing is left
 }
 
 func (m *Model) manageAvailable() bool { return m.opts.Manage.Read != nil && m.opts.Manage.Run != nil }
@@ -745,6 +746,7 @@ func (m *Model) manageResult(msg ManageResultMsg) tea.Cmd {
 	case ManageDone:
 		if msg.Step.Kind == ManageCreateBox {
 			r.createdBoxID = msg.CreatedBoxID
+			r.createdMemberID = msg.CreatedMemberID
 		}
 		if r.done == nil {
 			r.done = map[string]bool{}

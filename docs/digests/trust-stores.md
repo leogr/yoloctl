@@ -88,9 +88,9 @@ boxes change only through an explicit rebuild/recreate.
 18. <a id="source-18"></a> [Historical OpenShell hashes](../../internal/container/container.go#L1) — the two retained v0.0.72 binary hashes in `legacy_openshell.go` L20–L21 (retirement delta); `assets/vm/firecracker/pins.json` no longer lists `openshell.tgz` (retirement tree `3cc5e841`).
 19. <a id="source-19"></a> [Base Dockerfile](../../assets/containers/agentbox/Dockerfile#L28-L33) — index refresh and `ca-certificates`.
 20. <a id="source-20"></a> [Composed identity](../../internal/agentboximage/composed.go#L79) — hash inputs; an existing tag is reused at L128-L133.
-21. <a id="source-21"></a> [Forced rebuild](../../cmd/yoloctl/agentbox_reconcile.go#L215) — `runRebuild`.
+21. <a id="source-21"></a> [Forced rebuild](../../cmd/yoloctl/agentbox_reconcile.go#L217) — `runRebuild`.
 22. <a id="source-22"></a> [Refresh notice](../../cmd/yoloctl/image.go#L126).
-23. <a id="source-23"></a> [Recreate help](../../cmd/yoloctl/agentbox.go#L3176-L3205).
+23. <a id="source-23"></a> [Recreate help](../../cmd/yoloctl/agentbox.go#L3253-L3282).
 24. <a id="source-24"></a> [Ubuntu source package](https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/ca-certificates/20260816ubuntu0.24.04.1/ca-certificates_20260816ubuntu0.24.04.1.tar.xz) — `update-ca-certificates` and maintainer scripts (sha256 f592cceb…).
 25. <a id="source-25"></a> [AIRC rc.6 verifier](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/Cargo.lock#L1407-L1410) — rustls-webpki version/checksum.
 26. <a id="source-26"></a> [AIRC rc.6 roots](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/Cargo.lock#L2077-L2080) — webpki-roots version/checksum.

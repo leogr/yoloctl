@@ -137,7 +137,7 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 5. <a id="source-5"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L120) — `SessionCommand`; `Config.Validate` at L564.
 6. <a id="source-6"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L370) — `ensureAgentSession`; `resolveSessionArgv` at L873.
 7. <a id="source-7"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L877-L883) — `resolveSessionArgvWithPiBinding` for agentless commands and login-shell fallback.
-8. <a id="source-8"></a> [cmd/yoloctl/agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L1223-L1229) — `applySetOptions` command replacement for the next session.
+8. <a id="source-8"></a> [cmd/yoloctl/agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L1307-L1313) — `applySetOptions` command replacement for the next session.
 9. <a id="source-9"></a> [cmd/yoloctl/airc_test.go](../../cmd/yoloctl/airc_test.go#L13) — persistence, copy, set/clear and inspect regressions.
 10. <a id="source-10"></a> [scripts/smoke/airc-runtime.py](../../scripts/smoke/airc-runtime.py#L74) — direct `aircd` and real-client driver; `shared_msgid`/`confirmed` at L51–L65 check named-client references.
 11. <a id="source-11"></a> [scripts/smoke/airc.sh](../../scripts/smoke/airc.sh#L1) — isolated deployment.
@@ -177,7 +177,7 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 38. <a id="source-38"></a> [Untracked launch argv](../../cmd/yoloctl/session_client.go#L877-L899).
 39. <a id="source-39"></a> [AIRC upload CLI](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/bin/airc.rs#L200-L224) — input checks and resolve dispatch (L252–297); `src/client/uploads.rs` validates expectations (L296–320) and loads the saved upload for resolve (L687–722).
 40. <a id="source-40"></a> [AIRC schema and upload upgrade](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/operations.md#L43-L60) — schema 11, legacy files, and upload compatibility.
-41. <a id="source-41"></a> [Box upload environment](../../internal/agentbox/chat.go#L340-L390) — `addChatEnvironment`. Current route comes from `internal/managedchat/render.go` (`clientUploadRoute`) and `member_storage.go` (`prepareNewMember`), read by `internal/features/airc.go:59–116`.
+41. <a id="source-41"></a> [Box upload environment](../../internal/agentbox/chat.go#L356-L406) — `addChatEnvironment`. Current route comes from `internal/managedchat/render.go` (`clientUploadRoute`) and `member_storage.go` (`prepareNewMember`), read by `internal/features/airc.go:59–116`.
 42. <a id="source-42"></a> [AIRC upload recovery selection](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/client/uploads.rs#L747-L802) — `no_answer`, `operator_action` and `command_name`.
 43. <a id="source-43"></a> [Membership store](../../internal/managedchat/client_store.go#L16) — selector encoding and exact readback.
 44. <a id="source-44"></a> [Channel access schema](../../internal/managedchat/control_access.go#L11-L19) — schema 12 and invitation feature admission.

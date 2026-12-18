@@ -49,39 +49,35 @@ the state as unknown with the status-inspection remedy. The start's cancellation
 the waits; two minutes is the fail-safe for the whole step. [1](#source-1)
 [5](#source-5) [11](#source-11)
 
-[FACT] `box copy` copies no chat enrollment or channel access. When the source
-declaration ID is an active member of its own space's room, a successful copy,
-including `--manifest-only`, prints a notice before any attach. It names the
-source's channels beyond the room default and gives `chat enroll` and a
-conditional `chat channel add` for the copy. For a cross-space copy the source
-controller sends that enrollment beside the manifest; the request frame, not
-the document limit, bounds that envelope, so the accepted declaration size is
-unchanged. A failed lookup prints
-nothing. [6](#source-6) [7](#source-7) [8](#source-8) [9](#source-9)
-[12](#source-12)
+[FACT] `box copy` resolves the destination and uses the ordinary creation path.
+A team agent destination gets a new member and default invitation; a solo
+destination has no membership. Source membership and channel access remain with
+the source. The notice follows successful creation before any attach. The
+cross-space envelope is still bounded by the request frame. [6](#source-6)
+[7](#source-7) [8](#source-8) [9](#source-9) [12](#source-12)
 
 The [Codex resume listener](codex-resume-listener.md) describes the separate
 holder launch that can arm delivery after a tracked resume.
 
 ## Sources
 
-1. <a id="source-1"></a> [Start connect](../../cmd/yoloctl/chat_participation.go#L226-L311) — `connectStartedChatParticipant`, `startChatConnectWarning`, `chatStartParticipant`, `connectChatParticipantOnStart`.
-2. <a id="source-2"></a> [Start and recreate calls](../../cmd/yoloctl/agentbox.go#L1114-L1157) — connect after create at L1114 and retained start at L1157. Recreate connects at L3400.
-3. <a id="source-3"></a> [Rebuild calls](../../cmd/yoloctl/agentbox_reconcile.go#L193-L246).
+1. <a id="source-1"></a> [Start connect](../../cmd/yoloctl/chat_participation.go#L226-L313) — `connectStartedChatParticipant`, `startChatConnectWarning`, `chatStartParticipant`, `connectChatParticipantOnStart`.
+2. <a id="source-2"></a> [Start and recreate calls](../../cmd/yoloctl/agentbox.go#L1118-L1161) — connect after create at L1114 and retained start at L1157. Recreate connects at L3400.
+3. <a id="source-3"></a> [Rebuild calls](../../cmd/yoloctl/agentbox_reconcile.go#L195-L248).
 4. <a id="source-4"></a> [Shared participation path](../../cmd/yoloctl/chat_participation.go#L143-L212) — `applyChatParticipation`.
-5. <a id="source-5"></a> [Connected-client check](../../cmd/yoloctl/chat_participation.go#L420-L453) — `chatClientUnacknowledged`, `chatClientStatus`.
-6. <a id="source-6"></a> [Copy notice](../../cmd/yoloctl/agentbox_copy_chat.go#L18-L112) — `copySourceDocument`, `decodeCopySource`, `sourceChatEnrollment`, `chatEnrollmentOf`, `copySourceChatFor`, `copyChatNotice`.
-7. <a id="source-7"></a> [Copy command](../../cmd/yoloctl/agentbox_copy.go#L183) — the notice after success, before attach.
+5. <a id="source-5"></a> [Connected-client check](../../cmd/yoloctl/chat_participation.go#L422-L455) — `chatClientUnacknowledged`, `chatClientStatus`.
+6. <a id="source-6"></a> [Copy notice](../../cmd/yoloctl/agentbox_copy_chat.go#L11-L33) — `copySourceDocument`, `decodeCopySource`, `copyChatNotice`.
+7. <a id="source-7"></a> [Copy command](../../cmd/yoloctl/agentbox_copy.go#L189) — the notice after success, before attach.
 8. <a id="source-8"></a> [Cross-space source](../../cmd/yoloctl/controller_documents.go#L129) — sent by the source controller.
-9. <a id="source-9"></a> [Cross-space receipt](../../cmd/yoloctl/controller_internal.go#L931-L944) — the destination decodes the document with `decodeCopySource`.
-10. <a id="source-10"></a> [Server status marking](../../cmd/yoloctl/chat_participation.go#L354-L374) — `requireChatParticipationServer` refuses an old room, marks a failed status request and keeps the stopped service's `errChatServiceStopped` (chat_service.go).
+9. <a id="source-9"></a> [Cross-space receipt](../../cmd/yoloctl/controller_internal.go#L955-L968) — the destination decodes the document with `decodeCopySource`.
+10. <a id="source-10"></a> [Server status marking](../../cmd/yoloctl/chat_participation.go#L356-L376) — `requireChatParticipationServer` refuses an old room, marks a failed status request and keeps the stopped service's `errChatServiceStopped` (chat_service.go).
 11. <a id="source-11"></a> [Start regressions](../../cmd/yoloctl/chat_participation_test.go#L170-L279).
-12. <a id="source-12"></a> [Copy regression](../../cmd/yoloctl/agentbox_copy_chat_test.go#L14).
-13. <a id="source-13"></a> [Managed reconcile tail](../../cmd/yoloctl/agentbox_reconcile.go#L1383-L1392) — `settleManagedReconcile`.
-14. <a id="source-14"></a> [Verified client paths](../../internal/agentbox/chat.go#L371) — `ChatClientPaths`.
+12. <a id="source-12"></a> [Copy regression](../../cmd/yoloctl/agentbox_copy_chat_test.go#L13).
+13. <a id="source-13"></a> [Managed reconcile tail](../../cmd/yoloctl/agentbox_reconcile.go#L1470-L1483) — `settleManagedReconcile`.
+14. <a id="source-14"></a> [Verified client paths](../../internal/agentbox/chat.go#L596) — `ChatClientPaths`.
 15. <a id="source-15"></a> [Attach and use startup](../../cmd/yoloctl/session_client.go#L661-L726) — fresh container branches call connect before holder launch; the living holder returns before the container start.
 16. <a id="source-16"></a> [Attach order fixture](../../cmd/yoloctl/agentbox_start_test.go#L199) — `TestAttachConnectsChatBeforeFreshHolder` checks stopped, holder-only and repeated-attach paths.
-17. <a id="source-17"></a> [Recreate connect](../../cmd/yoloctl/agentbox.go#L3386-L3409) — connect after replacement while still inside the managed operation.
+17. <a id="source-17"></a> [Recreate connect](../../cmd/yoloctl/agentbox.go#L3463-L3486) — connect after replacement while still inside the managed operation.
 18. <a id="source-18"></a> [Chat migration startup](../../cmd/yoloctl/controller_chat_data_upgrade.go#L220-L286) — `migrateOneChatDataBox` shares the recorded replacement run with `startDetachedAgent`.
 19. <a id="source-19"></a> [Exact allocation inspection](../../cmd/yoloctl/session_client.go#L388) — `inspectSessionRun` compares the current run with the recorded expectation before session startup.
 20. <a id="source-20"></a> [In-place revocation regression](../../cmd/yoloctl/revoke_session_test.go#L20) — `TestChatRevokeWorkerLeavesTheParticipantRunInPlace`.

@@ -148,6 +148,7 @@ func reportSessionStarted(ctx context.Context, c *container.Client, cfg *agentbo
 	if err != nil || details == nil || details.AmbiguousTaskStateObserved {
 		return
 	}
+	teamOutcome(ctx).session(nil)
 	publish := func(fact controller.LifecycleFact) {
 		fact.Run = container.RunOf(details)
 		fact.Holder, fact.LaunchToken, fact.Generation, fact.Mode = holder, token, generation, mode

@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -368,34 +369,43 @@ type templatePreviewResources struct {
 	Memory string `json:"memory"`
 }
 
+type templatePreviewChat struct {
+	Room       string `json:"room,omitempty"`
+	Generation uint64 `json:"generation,omitempty"`
+	NeedsRoom  bool   `json:"needs_room,omitempty"`
+	Invitation string `json:"invitation,omitempty"`
+}
+
 type templatePreview struct {
-	variantChoices  bool
-	Target          templatePreviewTarget               `json:"target"`
-	Template        templatePreviewSource               `json:"template"`
-	Digest          string                              `json:"preview_digest"`
-	ManifestOnly    bool                                `json:"manifest_only"`
-	Agent           string                              `json:"agent"`
-	Account         string                              `json:"account"`
-	Image           string                              `json:"image"`
-	Workdir         templatePreviewWorkdir              `json:"workdir"`
-	Resources       templatePreviewResources            `json:"resources"`
-	Features        []templatePreviewFeature            `json:"features"`
-	Capabilities    []inspectEffectiveCap               `json:"capabilities"`
-	Mounts          []templatePreviewMount              `json:"mounts"`
-	DataMounts      []agentbox.DataMount                `json:"data_mounts,omitempty"`
-	ChatFolders     *managedchat.ParticipantFolderMoves `json:"chat_folders,omitempty"`
-	Triggers        trigger.List                        `json:"triggers,omitempty"`
-	Network         templatePreviewNetwork              `json:"network"`
-	Operator        bool                                `json:"operator"`
-	OpenShellHelper *agentbox.HelperFamily              `json:"openshell_helper,omitempty"`
-	Privileged      bool                                `json:"privileged"`
-	Model           string                              `json:"model,omitempty"`
-	Effort          string                              `json:"effort,omitempty"`
-	Role            string                              `json:"role,omitempty"`
-	RoleText        *string                             `json:"role_text,omitempty"`
-	AgentExtraArgs  []string                            `json:"agent_extra_args,omitempty"`
-	Warnings        []string                            `json:"warnings,omitempty"`
-	Origins         map[string]string                   `json:"origins"`
+	variantChoices   bool
+	beforeRoomDigest string
+	Chat             *templatePreviewChat                `json:"chat,omitempty"`
+	Target           templatePreviewTarget               `json:"target"`
+	Template         templatePreviewSource               `json:"template"`
+	Digest           string                              `json:"preview_digest"`
+	ManifestOnly     bool                                `json:"manifest_only"`
+	Agent            string                              `json:"agent"`
+	Account          string                              `json:"account"`
+	Image            string                              `json:"image"`
+	Workdir          templatePreviewWorkdir              `json:"workdir"`
+	Resources        templatePreviewResources            `json:"resources"`
+	Features         []templatePreviewFeature            `json:"features"`
+	Capabilities     []inspectEffectiveCap               `json:"capabilities"`
+	Mounts           []templatePreviewMount              `json:"mounts"`
+	DataMounts       []agentbox.DataMount                `json:"data_mounts,omitempty"`
+	ChatFolders      *managedchat.ParticipantFolderMoves `json:"chat_folders,omitempty"`
+	Triggers         trigger.List                        `json:"triggers,omitempty"`
+	Network          templatePreviewNetwork              `json:"network"`
+	Operator         bool                                `json:"operator"`
+	OpenShellHelper  *agentbox.HelperFamily              `json:"openshell_helper,omitempty"`
+	Privileged       bool                                `json:"privileged"`
+	Model            string                              `json:"model,omitempty"`
+	Effort           string                              `json:"effort,omitempty"`
+	Role             string                              `json:"role,omitempty"`
+	RoleText         *string                             `json:"role_text,omitempty"`
+	AgentExtraArgs   []string                            `json:"agent_extra_args,omitempty"`
+	Warnings         []string                            `json:"warnings,omitempty"`
+	Origins          map[string]string                   `json:"origins"`
 }
 
 func showTemplatePreview(cmd *cobra.Command, opts agentboxCreateOptions, asJSON bool) error {
@@ -445,6 +455,13 @@ func printTemplatePreview(out io.Writer, p templatePreview, asJSON bool) error {
 	_, err := fmt.Fprintf(out, "%s → %s in %s\nAgent %s, account %s, image %s\nWorkdir %s (%s, writable=%t)\nNetwork %s, operator=%t, privileged=%t\n%s%sPreview digest %s\nUse --preview --json for grants, origins and role instructions.\n",
 		label, p.Target.Box, p.Target.Space, p.Agent, p.Account, p.Image, p.Workdir.Source, p.Workdir.Mode,
 		p.Workdir.Writable, p.Network.Mode, p.Operator, p.Privileged, request.String(), helper, p.Digest)
+	if p.Chat != nil {
+		if p.Chat.NeedsRoom {
+			_, _ = fmt.Fprintln(out, "Chat: start managed chat before enrollment and invitation to #space")
+		} else {
+			_, _ = fmt.Fprintf(out, "Chat: enroll in room %s, invite to %s\n", p.Chat.Room, p.Chat.Invitation)
+		}
+	}
 	writeDataMountView(out, p.DataMounts)
 	if p.ChatFolders != nil {
 		for _, move := range *p.ChatFolders {
@@ -526,6 +543,21 @@ func buildTemplatePreview(ctx context.Context, opts agentboxCreateOptions, cfg *
 		AgentExtraArgs:  cfg.AgentExtraArgs,
 		Warnings:        slices.Clone(opts.template.variant.Warnings),
 		Origins:         opts.template.origins,
+	}
+	if spaceenv.Native() && agentbox.Mode(cfg) == agentbox.ModeTeam {
+		store, err := nativeChatStoreFn()
+		if err != nil {
+			return templatePreview{}, err
+		}
+		room, err := store.Load()
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return templatePreview{}, err
+		}
+		p.Chat = &templatePreviewChat{NeedsRoom: room == nil, Invitation: managedchat.DefaultChannel}
+		if room != nil {
+			p.Chat.Room = room.ID
+			p.Chat.Generation = room.Generation
+		}
 	}
 	p.Triggers = cfg.Triggers
 	p.DataMounts, err = agentbox.ResolveDataMounts(cfg)
@@ -611,23 +643,38 @@ func buildTemplatePreview(ctx context.Context, opts agentboxCreateOptions, cfg *
 	}
 	// Include resolved inputs that are omitted from the visible summary,
 	// such as literal environment values and account secret references.
-	binding, err := json.Marshal(struct {
-		Preview      templatePreview
-		Config       *agentbox.Config
-		Policy       []byte
-		NoAutoupdate bool
-		NoAttach     bool
-	}{p, cfg, policy, opts.NoAutoupdate, opts.NoAttach})
+	digest := func(p templatePreview) (string, error) {
+		binding, err := json.Marshal(struct {
+			Preview      templatePreview
+			Config       *agentbox.Config
+			Policy       []byte
+			NoAutoupdate bool
+			NoAttach     bool
+		}{p, cfg, policy, opts.NoAutoupdate, opts.NoAttach})
+		if err != nil {
+			return "", err
+		}
+		sum := sha256.Sum256(binding)
+		return hex.EncodeToString(sum[:]), nil
+	}
+	p.Digest, err = digest(p)
 	if err != nil {
 		return templatePreview{}, err
 	}
-	sum := sha256.Sum256(binding)
-	p.Digest = hex.EncodeToString(sum[:])
+	if binding := teamBinding(ctx); binding != nil && p.Chat != nil && p.Chat.Room == binding.Room && p.Chat.Generation == binding.Generation {
+		prior := p
+		prior.Digest = ""
+		prior.Chat = &templatePreviewChat{NeedsRoom: true, Invitation: managedchat.DefaultChannel}
+		p.beforeRoomDigest, err = digest(prior)
+		if err != nil {
+			return templatePreview{}, err
+		}
+	}
 	return p, nil
 }
 
 func requireTemplatePreview(expected string, current templatePreview) error {
-	if current.Digest != expected {
+	if current.Digest != expected && (current.beforeRoomDigest == "" || current.beforeRoomDigest != expected) {
 		return asUserError(&staleTemplatePreview{current: current})
 	}
 	return nil

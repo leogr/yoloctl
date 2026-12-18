@@ -239,7 +239,9 @@ func connectStartedChatParticipant(ctx context.Context, cfg *agentbox.Config, no
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	if warning := startChatConnectWarning(cfg, connectChatParticipantOnStart(ctx, cfg, notice)); warning != "" {
+	err := connectChatParticipantOnStart(ctx, cfg, notice)
+	teamOutcome(ctx).client(err)
+	if warning := startChatConnectWarning(cfg, err); warning != "" {
 		cliWarn(logging.Chat, "%s", warning)
 	}
 }

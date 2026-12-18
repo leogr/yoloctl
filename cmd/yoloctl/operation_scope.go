@@ -320,6 +320,9 @@ func spaceOperationIntent(cmd *cobra.Command, path, space string, args []string)
 				f.write(chatDomain, boxResource(server))
 			}
 		}
+		if path == "box create" || path == "box set" {
+			addTeamMembershipFootprint(ctx, space, arg(0), &f)
+		}
 		if path == "box set" {
 			if cfg, err := agentbox.Load(space, arg(0)); err == nil {
 				if v, err := cmd.Flags().GetString("image"); err == nil && v != "" {
@@ -341,6 +344,7 @@ func spaceOperationIntent(cmd *cobra.Command, path, space string, args []string)
 			return globalIntent
 		}
 		boxLifecycleFootprint(ctx, space, arg(1), boxRequestFlags(cmd), &f)
+		addTeamMembershipFootprint(ctx, space, arg(1), &f)
 		if snapshot, crossSpace := ctx.Value(copySourceKey{}).(*agentbox.Config); crossSpace {
 			if snapshot != nil && len(snapshot.Ports) != 0 {
 				f.write(portsDomain)
@@ -459,6 +463,9 @@ func boxEditIntent(ctx context.Context, space string, edited *agentbox.Config) c
 	var f footprint
 	boxLifecycleFootprint(ctx, space, edited.Name, boxRequest{account: edited.Account, ports: len(edited.Ports) > 0}, &f)
 	f.readDesiredImage(edited)
+	if previous, err := agentbox.Load(space, edited.Name); err == nil && agentbox.TeamModeChange(previous, edited) != agentbox.ModeUnchanged {
+		f.write(chatDomain)
+	}
 	return f.intent("")
 }
 

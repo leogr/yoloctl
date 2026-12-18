@@ -43,7 +43,7 @@ file limit are kept; live connections break. [4](#source-4) [6](#source-6)
 ## Sources
 
 1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat.go#L129) — `runChatRestart`, `chatRestartInBox`; the `restart` branch of `ensure.RunE` (L40).
-2. <a id="source-2"></a> [Admission](../../cmd/yoloctl/chat_runtime.go#L97-L104) — the `restart` checks of `runControllerChatRuntime` and its branch after `requireServiceChatRoom` (L177-L183); `chatEnsurePayload.Restart`.
+2. <a id="source-2"></a> [Admission](../../cmd/yoloctl/chat_runtime.go#L101-L108) — the `restart` checks of `runControllerChatRuntime` and its branch after `requireServiceChatRoom` (L177-L183); `chatEnsurePayload.Restart`.
 3. <a id="source-3"></a> [Approved words](../../cmd/yoloctl/chat_restart.go#L27) — the `chatRestart*` constants, `chatRestartMessage` and `chatRestartHostError` (L46); presenter_run.go `runLines` has no `chat.ensure`.
 4. <a id="source-4"></a> [Restart](../../cmd/yoloctl/chat_restart.go#L105) — `restartManagedChatService` with the old-room refusal through `requireServiceChatRoom` (L129), its retire (L203), start (L245) and finish (L276) steps; `settledChatService` (L299), `withoutExportAdvice` (L317).
 5. <a id="source-5"></a> [Stop check](../../internal/vmservice/chat.go#L82) — `QuiesceChatForArchive`; vmguest chat_archive_linux.go `quiesceChatForArchive`, chat_lima_linux.go `quiesceLimaChat`.

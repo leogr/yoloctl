@@ -245,6 +245,9 @@ func routeControllerCommands(root *cobra.Command) {
 				req.Payload = raw.Bytes()
 			}
 		}
+		if err := reviewTeamBoxSetup(cmd, target, &req); err != nil {
+			return err
+		}
 		err = callControllerTerminal(cmd, target, req)
 		if method == "box.logs" && controllerReadLost(err) {
 			err = withStoppedSpaceHint(err, observeStoppedSpace(cmd.Context(), target))
@@ -359,6 +362,10 @@ func editThroughController(cmd *cobra.Command, target controllerTarget, method s
 		return err
 	}
 	req.ID, req.Method, req.Payload = rand.Text(), method+".apply", payload
+	if err := reviewTeamBoxSetup(cmd, target, &req); err != nil {
+		retain = true
+		return fmt.Errorf("edits kept at %s: %w", path, err)
+	}
 	if err := target.Call(cmd.Context(), req, controller.ClientIO{Out: cmd.OutOrStdout(), Err: cmd.ErrOrStderr()}); err != nil {
 		retain = true
 		if exit := knownMissingBoxExit(err); exit != nil && otherBoxStreamErrors(err, exit, nil) == nil {

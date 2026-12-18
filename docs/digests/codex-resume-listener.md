@@ -68,7 +68,7 @@ ends and the helper reports a failure.
 1. <a id="source-1"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L286-L408) — checks the target owner before allocating and supplies the UUID only on a resume.
 2. <a id="source-2"></a> [Listener admission](../../cmd/yoloctl/session_codex_listener.go#L16-L95) — declaration settings, run and bind verification, and old or damaged set remedies.
 3. <a id="source-3"></a> [Session start and holder spec](../../cmd/yoloctl/session_client.go#L746-L865).
-4. <a id="source-4"></a> [Chat runtime proof and client paths](../../internal/agentbox/chat.go#L480-L585) — refreshes the projection and verifies the live binds.
+4. <a id="source-4"></a> [Chat runtime proof and client paths](../../internal/agentbox/chat.go#L496-L601) — refreshes the projection and verifies the live binds.
 5. <a id="source-5"></a> [Mounted set check](../../internal/agentbox/browser.go#L109-L119).
 6. <a id="source-6"></a> [Holder listener channel](../../internal/session/codex_listener.go#L20-L56) — `runCodexResumeListener` discards both output streams and logs by exit status.
 7. <a id="source-7"></a> [Confined supervisor](../../helpers/agent-observe/src/codex_resume_listener.rs#L21-L251) — `parse_status`, `identity_header`, `delivery_row` and `read_status` (L21-L136) read one status; `start` (L227-L251) supervises the fixed command and reads nothing after it ends. `subscriber` (L190-L206) runs `/usr/local/bin/airc-codex`; `new_session.rs` `codex_subscriber` (L65-L78) accepts both forms on L74 (`CODEX` is L7).
@@ -88,5 +88,5 @@ ends and the helper reports a failure.
 21. <a id="source-21"></a> [AIRC rc.10 status](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1849) — includes saved delivery state and live consumer.
 22. <a id="source-22"></a> [AIRC rc.10 pending batch publication](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L2055-L2061) — persists the batch before delivering it to the consumer.
 23. <a id="source-23"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L5-L12) — `chatWakeForRole` uses the resolved built-in folder.
-24. <a id="source-24"></a> [Launch-time starter selection](../../cmd/yoloctl/lifecycle_events.go#L164-L191) — `sessionListenerStart`.
+24. <a id="source-24"></a> [Launch-time starter selection](../../cmd/yoloctl/lifecycle_events.go#L165-L192) — `sessionListenerStart`.
 25. <a id="source-25"></a> [AIRC rc.10 skip notice](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1734-L1755) — the subscriber's first delivery is the notice for the skipped batch.

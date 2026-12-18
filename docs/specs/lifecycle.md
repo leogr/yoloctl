@@ -64,9 +64,9 @@ An operation that finds its box's expected run gone (absent, stopped, replaced
 or restarted) performs no further effect on it and never starts again a run it
 had started; a new native run (start or policy restart) launches only the saved
 policy and never restores the previous one. [23](#source-23)
-A start, restart, recreate or rebuild that starts an enrolled chat participant
+A create, start, restart, recreate or rebuild that starts an enrolled chat participant
 connects its `space` client once before the agent starts; a failure warns and
-leaves the box running. [40](#source-40)
+leaves the box running. Team entry and exit use the membership operation within the one requested replacement. [47](#source-47) [40](#source-40)
 A pre-native box is never started or restarted: a restart or policy apply first
 stops its exact run through the session-aware stop (a start never stops), then
 returns the recreation remedy; only an explicit, separately confirmed recreate
@@ -409,6 +409,8 @@ entry such as `restore` requests `[box, start, writer, --no-attach]` on
 41. <a id="source-41"></a> [Managed chat human stream: the launch choice](../digests/chat-stream.md).
 42. <a id="source-42"></a> [Native per-box data folders](../digests/box-data-mounts.md).
 43. <a id="source-43"></a> [Lifecycle trigger declarations and execution](../digests/lifecycle-triggers.md).
-44. <a id="source-44"></a> [Public reconcile and `agentAllocation`](../../cmd/yoloctl/agentbox_reconcile.go#L124-L205) — detached startup after an actual agent container allocation.
-45. <a id="source-45"></a> [Set and edit through `reconcileAndPrint`](../../cmd/yoloctl/agentbox_reconcile.go#L888-L1133) — shared change plan and apply, including role restarts; allocations use `reconcileAndPrint` at L1316.
+44. <a id="source-44"></a> [Public reconcile and `agentAllocation`](../../cmd/yoloctl/agentbox_reconcile.go#L126-L207) — detached startup after an actual agent container allocation.
+45. <a id="source-45"></a> [Set and edit through `reconcileAndPrint`](../../cmd/yoloctl/agentbox_reconcile.go#L906-L1217) — shared change plan and apply, including role restarts; allocations use `reconcileAndPrint` at L1316.
 46. <a id="source-46"></a> [Agent conversations and detached startup](../digests/agent-conversations.md) — ports, create, copy, revoke and the pre-native remedy.
+
+47. <a id="source-47"></a> [Team-mode chat membership](../digests/team-chat-membership.md).

@@ -50,6 +50,7 @@ type chatEnsurePayload struct {
 	chatRuntimeRequest
 	ExplicitOpen bool `json:"explicit_open,omitempty"`
 	Restart      bool `json:"restart,omitempty"`
+	ExpectAbsent bool `json:"expect_absent,omitempty"`
 }
 
 // chatAttachTargetRequest is chat.attach-target's own payload: the shared
@@ -72,14 +73,14 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 	}
 	var input chatRuntimeRequest
 	var enrollRequest chatEnrollmentRequest
-	var launch, explicitOpen, restart bool
+	var launch, explicitOpen, restart, expectAbsent bool
 	if len(req.Payload) > 0 {
 		var err error
 		switch req.Method {
 		case "chat.ensure":
 			var ensure chatEnsurePayload
 			err = decodeBoundedJSON(bytes.NewReader(req.Payload), &ensure, 4096)
-			input, explicitOpen, restart = ensure.chatRuntimeRequest, ensure.ExplicitOpen, ensure.Restart
+			input, explicitOpen, restart, expectAbsent = ensure.chatRuntimeRequest, ensure.ExplicitOpen, ensure.Restart, ensure.ExpectAbsent
 		case "chat.enroll":
 			enrollRequest, err = decodeChatEnrollment(req.Payload)
 			input = enrollRequest.chatRuntimeRequest
@@ -93,6 +94,9 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		if err != nil {
 			return true, errors.New("invalid managed chat request")
 		}
+	}
+	if expectAbsent && (!currentControllerPrincipal(ctx).Admin() || explicitOpen || restart || input != (chatRuntimeRequest{DefaultHuman: input.DefaultHuman})) {
+		return true, errors.New("invalid host chat setup binding")
 	}
 	if restart {
 		if !currentControllerPrincipal(ctx).Admin() {
@@ -160,6 +164,9 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 		return true, roomErr
 	} else if roomErr != nil && input.ArtifactMaxBytes != 0 {
 		return true, fmt.Errorf("create the room first with yoloctl chat ensure --space %s", req.Space)
+	}
+	if expectAbsent && previousRoom != nil {
+		return true, fmt.Errorf("a chat room for this space appeared while you were asked; check it with yoloctl chat status --space %s, then repeat the command", req.Space)
 	}
 	// A failed role or membership publication after a save withholds the
 	// completion checkpoint, at every site below.
@@ -354,6 +361,7 @@ type enrollOutcome struct {
 	chatEnrollmentReply
 	Room              *managedchat.Room
 	PublicationFailed bool
+	MembershipApplied bool
 }
 
 // enrollBox applies a reviewed enrollment under the caller's space and box
@@ -381,6 +389,7 @@ func enrollBox(ctx context.Context, store managedchat.Store, room *managedchat.R
 		outcome.PublicationFailed = true
 		return outcome, err
 	}
+	outcome.MembershipApplied = true
 	boxes, err = newBoxStateResolver().ResolveSpace(ctx, store.Space, boxstate.RuntimeInventory)
 	if err != nil {
 		return outcome, err

@@ -131,12 +131,21 @@ func (m *Model) confirmCreateBox(req TemplateRequest, p *TemplatePreview) {
 		}
 		lines = append(lines, line)
 	}
-	if s.LiveAccess {
+	if s.LiveAccess && p.AutomaticEnrollment {
+		lines = append(lines, "Enroll "+req.Box+" and invite it to #space when the declaration is saved.")
+		if c.Name != "#space" {
+			lines = append(lines, "Then add its access to "+c.Name+". This grants access to retained history. All room accounts can read open channels.")
+		}
+	} else if s.LiveAccess {
 		lines = append(lines, "Enroll "+req.Box+", then invite it to "+c.Name+". This grants access to retained history. All room accounts can read open channels.")
 	} else {
 		lines = append(lines, "Channel access: "+req.Box+" is enrolled in the room, which gives it #space, then added to "+c.Name+".")
 	}
-	lines = append(lines, "Only its declaration is created; it gets a container when you start it from its Box details.")
+	if p.AutomaticEnrollment {
+		lines = append(lines, "Its declaration and room membership are saved. It gets a container when you start it from its Box details.")
+	} else {
+		lines = append(lines, "Only its declaration is created; it gets a container when you start it from its Box details.")
+	}
 	created, name, channel := false, req.Box, c.Name
 	bound := manageBinding{room: s.Room, channel: c.ID}
 	serverChannel := c.AIRCID
@@ -149,7 +158,7 @@ func (m *Model) confirmCreateBox(req TemplateRequest, p *TemplatePreview) {
 				return ManageStep{}, false
 			case !created:
 				created = true
-				return s.bindAccess(ManageStep{Kind: ManageCreateBox, Box: name, Template: req.Template, Account: req.Account, Preview: p.Digest, Room: s.Room, Generation: s.Generation}), true
+				return s.bindAccess(ManageStep{Kind: ManageCreateBox, Box: name, Template: req.Template, Account: req.Account, Preview: p.Digest, Room: s.Room, Generation: s.Generation, AutomaticEnrollment: p.AutomaticEnrollment}), true
 			case bound.box == "":
 				if live {
 					bound.box = ms.run.createdBoxID
@@ -165,7 +174,17 @@ func (m *Model) confirmCreateBox(req TemplateRequest, p *TemplatePreview) {
 			}
 			if live {
 				current := s.channel(channel)
-				if b.Member != "" || current == nil || current.AIRCID != serverChannel {
+				if current == nil || current.AIRCID != serverChannel {
+					return ManageStep{}, false
+				}
+				if p.AutomaticEnrollment {
+					if ms.run.createdMemberID == "" || b.Member != ms.run.createdMemberID || b.MemberBox != bound.box || channel == "#space" || current.Access == nil || current.Access.Unavailable != "" {
+						return ManageStep{}, false
+					}
+					if current.Access.Grants[b.Member] || current.Access.Pending[b.Member] || current.Access.Joined[b.Member] != 0 {
+						return ManageStep{}, false
+					}
+				} else if b.Member != "" {
 					return ManageStep{}, false
 				}
 			}
@@ -182,6 +201,25 @@ func (m *Model) confirmCreateBox(req TemplateRequest, p *TemplatePreview) {
 				return why + " Nothing more was run."
 			}
 			if live {
+				if p.AutomaticEnrollment {
+					b, c := s.box(name), s.channel(channel)
+					if b.Member != ms.run.createdMemberID || b.MemberBox != b.ID {
+						return "The created membership changed. Review it before another action."
+					}
+					if c == nil || c.AIRCID != serverChannel || c.Access == nil || c.Access.Unavailable != "" {
+						return "Channel access is unavailable. Review the current catalog before another action."
+					}
+					switch {
+					case c.Access.Joined[b.Member] != 0:
+						return name + " joined " + channel + ". Start it from its Box details when you want it running."
+					case c.Access.Pending[b.Member]:
+						return name + " has a pending invitation to " + channel + ". Start it from its Box details when you want it running."
+					case c.Access.Grants[b.Member]:
+						return name + " has access to " + channel + ". Start it from its Box details when you want it running."
+					default:
+						return "The invitation was confirmed in the receipt. Review current channel access before another action."
+					}
+				}
 				return "Start it from its Box details when you want it running."
 			}
 			return addWords(s, name, channel) + " Start it from its Box details when you want it running."

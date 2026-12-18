@@ -287,7 +287,7 @@ history are kept. [18](#source-18) [19](#source-19)
 4. <a id="source-4"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L96) — `ensureControllerChat`, `sessionRestartRequest`, `startRestartedWorkload`.
 5. <a id="source-5"></a> [space_upgrade_target.go](../../cmd/yoloctl/space_upgrade_target.go#L110) — `readUpgradeRecreateBinding`, `checkUpgradeRecreateTarget`.
 6. <a id="source-6"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L108) — `finishRepairedSpaceUpgrade` and `finishSpaceUpgrade` (migration, box review and debug build selection).
-7. <a id="source-7"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L3214-L3221) — the stopped recreate returns before the session tail. `recreateAgentbox` records the create-only intent and skips detached session preparation (L3322–3333, L3371–3373, L3397–3399).
+7. <a id="source-7"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L3274-L3280) — the stopped recreate returns before the session tail. `recreateAgentbox` records the create-only intent and skips detached session preparation (L3384–3392, L3430–3435, L3456–3459).
 8. <a id="source-8"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L126) — `Recreate`.
 9. <a id="source-9"></a> [space_upgrade_vm.go](../../cmd/yoloctl/space_upgrade_vm.go#L45-L175) — `readSpaceVMReplacement`, `offerSpaceUpgradeVMRecreate`, `confirmSpaceUpgradeVM`; install_migration.go `firecrackerImageState`, `readLimaStackState`; call site in controller_lifecycle.go `hostControllerLifecycle`; result reporting in space_upgrade.go `runSpaceUpgrade`.
 10. <a id="source-10"></a> [space_upgrade_vm_test.go](../../cmd/yoloctl/space_upgrade_vm_test.go#L1) — Firecracker/Lima selection cases, consent matrix, exit status, and the order before the controller update.
@@ -315,7 +315,7 @@ history are kept. [18](#source-18) [19](#source-19)
 32. <a id="source-32"></a> [Same-disk observation](../../cmd/yoloctl/view_space_status.go#L63-L76) — `lookupSpaceStateOnDisk`.
 33. <a id="source-33"></a> [Receipt creation during admission](../../internal/controller/server.go#L271-L287).
 34. <a id="source-34"></a> [Agent review](../../cmd/yoloctl/space_upgrade.go#L680) — `spaceUpgradeSpecificEffects`; `reportSpaceUpgradeRow` and `confirmSpaceUpgrade` show it before approval.
-35. <a id="source-35"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L340-L420) — a known detached session failure returns its cause and typed result after the box action.
+35. <a id="source-35"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L340-L421) — a known detached session failure returns its cause and typed result after the box action.
 36. <a id="source-36"></a> [Restart report flag](../../cmd/yoloctl/controller_sessions.go#L131-L147) — also sent without a previous holder. `upgradeRecreateRequest` in space_upgrade_target.go L89 requests the report for running agent targets.
 37. <a id="source-37"></a> [Create-only finish](../../internal/agentbox/openshell_create_transaction.go#L143) — preparation and inactive verification, with the shared predicate in stopped_creation.go and the privileged creator in live.go.
 38. <a id="source-38"></a> [Chat room check](../../cmd/yoloctl/space_upgrade_chat_room.go#L15-L128) — `checkSpaceUpgradeChatRoom` (the move reason and applicable VM remedy), `keptSpaceUpgrade` and `chatUploadsVMSentence`.

@@ -253,11 +253,16 @@ A new eligible Codex holder can arm after a tracked resume as described under
 
 ### Enrollment by participant state
 
-Declare the box and select its workdir, mounts and grants before launch.
+Declare the box and select its workdir, mounts and grants before launch. An
+agent box in team mode (`yolo.team`) is enrolled and invited to `#space` when
+created, including with `--manifest-only`. A solo box with `yolo.chat.skill` can
+be enrolled explicitly. A mode switch into team mode enrolls a new member when
+needed; leaving team mode revokes membership. A previous revocation stays in
+force until explicit enrollment.
 
 | State | Next action |
 |---|---|
-| No declaration | Use `box create BOX --manifest-only` with the desired settings. |
+| No declaration | Use `box create BOX --features yolo.team --agent AGENT --manifest-only` for an enrolled team box, or create a solo box with its desired settings. |
 | Declared or stopped | Run `chat enroll BOX`, then `box start BOX --no-attach` when needed. Start connects the `space` client. |
 | Running with the current layout | Run `chat enroll BOX --connect`. This works for an operator's own box too. |
 | Running and enrolled with the client stopped | Run `chat connect BOX --client space`. |
@@ -267,7 +272,7 @@ Declare the box and select its workdir, mounts and grants before launch.
 Pass `--mount` an absolute host source. An operator's `/workdir` alias works
 only under its own granted binds; an unmapped alias is refused, which does not
 prove that a host grant is missing. `--manifest-only` saves the declaration
-and skips the live-grant preflight, so it is not a read-only probe.
+and enrolls a team agent after validating the live grants. For solo declarations, the regular manifest-only path saves settings without allocating a container.
 
 A box start, restart, recreate, rebuild or reconcile that starts or replaces
 an active enrolled participant connects its `space` client once, before its
@@ -275,9 +280,7 @@ agent starts, with the same checks as `chat connect`. This includes
 `box attach` or `box use` starting a missing or stopped container. Attaching
 again to a running container keeps that run's client. A connection failure
 leaves the box running and shows the reason and remedy once; only a room that did not answer adds `chat connect
-BOX`. An explicit disconnect lasts until the box's next start. `box copy` of an
-enrolled box copies no enrollment or channel access; it says so and shows the
-`chat enroll` and `chat channel add` commands for the copy.
+BOX`. An explicit disconnect lasts until the box's next start. `box copy` resolves the destination settings first. A team destination gets a new member and an invitation to `#space`. A solo destination has no membership. Source membership and channel access remain with the source.
 
 Standalone `yoloctl chat connect worker --client space` uses the participant's
 private config and its membership’s box-local AIRC store. `chat disconnect worker

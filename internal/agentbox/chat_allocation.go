@@ -22,6 +22,19 @@ func WithChatFolderPreservation(ctx context.Context, disk, box string, moves man
 	return context.WithValue(ctx, chatFolderPreservationKey{}, chatFolderPreservation{disk: disk, box: box, moves: moves})
 }
 
+// ApprovedChatFolderMoves returns the caller's exact preservation decision.
+// A missing decision leaves explicit enrollment to observe its current folders.
+func ApprovedChatFolderMoves(ctx context.Context, disk, box string) (managedchat.ParticipantFolderMoves, bool, error) {
+	selected, ok := ctx.Value(chatFolderPreservationKey{}).(chatFolderPreservation)
+	if !ok {
+		return managedchat.ParticipantFolderMoves{}, false, nil
+	}
+	if selected.disk != disk || selected.box != box {
+		return managedchat.ParticipantFolderMoves{}, true, errors.New("chat folder preservation refers to a different box or disk")
+	}
+	return selected.moves, true, nil
+}
+
 // PreviewChatFolderPreservation is a read on the disk that owns the box.
 func PreviewChatFolderPreservation(c *Config) (managedchat.ParticipantFolderMoves, error) {
 	return previewChatFolderPreservation(c, true)

@@ -169,6 +169,22 @@ func SameDeclaration(a, b *Config) bool {
 	return reflect.DeepEqual(x, y)
 }
 
+// ValidatePlannedChatRevocation checks the replacement policy against the
+// exact member that the caller will revoke before saving. It only uses a
+// temporary copy; the ordinary save and allocation still check the live room.
+func ValidatePlannedChatRevocation(c *Config, memberID string) error {
+	next := *c
+	if err := refreshChatProjection(&next); err != nil {
+		return err
+	}
+	if next.chat == nil || next.chat.Server || next.chat.MemberID != memberID {
+		return errors.New("the membership to be revoked changed during replacement validation")
+	}
+	next.chat = nil
+	_, err := composePolicyWithChatProjection(&next, true)
+	return err
+}
+
 // ValidateChatDeclaration runs before a native declaration save or lifecycle
 // teardown, even when explicit recreation is authorized. It does no I/O on a
 // host-only ordinary Save and never mints IDs or enables a dormant room.

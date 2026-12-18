@@ -28,6 +28,9 @@ func correctiveBoxEdit(ctx context.Context, space, name string, original []byte,
 	if collision == "" && parseErr == nil && validateUpgradeDeclarationSettings(ctx, previous) == nil {
 		return false, nil
 	}
+	if teamBoxPreview(ctx) {
+		return true, writeTeamBoxPreview(ctx, cfg, false)
+	}
 	identity, err := agentbox.ReadUpgradeIdentity(original, space, name)
 	if err != nil {
 		path, _ := layout.BoxPath(space, name)

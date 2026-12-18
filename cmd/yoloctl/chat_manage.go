@@ -155,9 +155,9 @@ func manageRun(ctx context.Context, space, disk string, read func(context.Contex
 			var words string
 			var outcome []string
 			var state string
-			var created string
+			var created manageManifestReceipt
 			if step.LiveAccess && step.Kind == chatui.ManageCreateBox {
-				words, created, state, err = runManageCreateStep(ctx, step, space, argv)
+				words, created, outcome, state, err = runManageCreateStep(ctx, step, space, argv)
 			} else if step.LiveAccess && step.Kind == chatui.ManageEnroll {
 				words, outcome, state, err = runManageEnrollmentStep(ctx, step, argv)
 			} else if hasManageAccessReceipt(step) {
@@ -166,7 +166,7 @@ func manageRun(ctx context.Context, space, disk string, read func(context.Contex
 				words, err = runManageStepFn(ctx, argv, env)
 				state = manageOutcome(err)
 			}
-			msg := chatui.ManageResultMsg{Step: step, State: state, Outcome: outcome, CreatedBoxID: created}
+			msg := chatui.ManageResultMsg{Step: step, State: state, Outcome: outcome, CreatedBoxID: created.BoxID, CreatedMemberID: created.MemberID}
 			if err != nil {
 				if words == "" {
 					words = err.Error()
@@ -330,6 +330,14 @@ func templatePreviewLines(raw []byte) (*chatui.TemplatePreview, error) {
 			}
 		}
 	}
+	if p.Chat != nil {
+		if p.Chat.NeedsRoom {
+			add("Chat", "Start managed chat first")
+		} else {
+			add("Chat", "Enroll in room "+p.Chat.Room)
+			add("Invitation", p.Chat.Invitation)
+		}
+	}
 	add("Network", p.Network.Mode, "unconfined-network")
 	for _, e := range p.Network.Egress {
 		var hosts []string
@@ -384,7 +392,7 @@ func templatePreviewLines(raw []byte) (*chatui.TemplatePreview, error) {
 	for _, warning := range p.Warnings {
 		add("Warning", warning)
 	}
-	return &chatui.TemplatePreview{Digest: p.Digest, Lines: lines, ChatEligible: slices.ContainsFunc(p.Features, func(feature templatePreviewFeature) bool {
+	return &chatui.TemplatePreview{Digest: p.Digest, Lines: lines, AutomaticEnrollment: p.Chat != nil, ChatEligible: slices.ContainsFunc(p.Features, func(feature templatePreviewFeature) bool {
 		return feature.Name == "yolo.chat.skill"
 	})}, nil
 }

@@ -67,7 +67,7 @@ fail validation; they are never silently renamed or deleted. [1](#source-1)
 [FACT] `box create --operator` is a creation-time convenience: it adds the
 operator and agent chat features and defaults networking to unconfined.
 Explicit network/workdir choices and extra features survive; the stored
-declaration has no expanding operator role or automatic chat enrollment.
+declaration has no expanding operator role. Automatic enrollment follows effective team mode.
 The same shared flag is available through shell and palette completion.
 [5](#source-5)
 
@@ -227,8 +227,9 @@ failure exits 2 after the box action and reports the cause. Public reconcile,
 `box set`, `box edit` and both port commands request a detached agent session
 after an actual agent container allocation. `box create` and `box copy` try to
 start the new agent box's session even with `--no-attach` or without a terminal.
-`--manifest-only` saves only the declaration. Enrollment changes membership in
-place. [55](#source-55) [56](#source-56)
+`--manifest-only` saves the declaration without allocating a container. Team
+agent create and copy include enrollment and the default invitation. Mode
+switches enroll or revoke within the requested replacement. [58](#source-58) [55](#source-55) [56](#source-56)
 
 [FACT] `box session BOX` lists authorized running exec IDs. Use `box attach BOX
 --exec ID` to watch one. `--interactive` sends input only to an exec that already
@@ -581,3 +582,5 @@ the displayed timezone. [49](#source-49)
 55. <a id="source-55"></a> [Agent conversations and detached startup](../digests/agent-conversations.md).
 56. <a id="source-56"></a> [Managed enrollment and connect](../digests/operator-chat.md).
 57. <a id="source-57"></a> [Chat service restart](../digests/chat-service-restart.md).
+
+58. <a id="source-58"></a> [Team-mode chat membership](../digests/team-chat-membership.md).

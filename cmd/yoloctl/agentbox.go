@@ -385,7 +385,8 @@ type agentSessionStartError struct {
 func (e *agentSessionStartError) Error() string { return e.message }
 func (e *agentSessionStartError) Unwrap() error { return e.cause }
 
-func startDetachedAgent(ctx context.Context, cfg *agentbox.Config, errw io.Writer, noAutoupdate, alreadyUpdated, report bool) error {
+func startDetachedAgent(ctx context.Context, cfg *agentbox.Config, errw io.Writer, noAutoupdate, alreadyUpdated, report bool) (result error) {
+	defer func() { teamOutcome(ctx).session(result) }()
 	space, name := cfg.Space, cfg.Name
 	if err := guardOperatorChatExecution(ctx, space, name); err != nil {
 		return err
@@ -989,6 +990,9 @@ func startAgentboxCore(cmd *cobra.Command, spaceName, name string, noAutoupdate,
 	if err := agentbox.RequireNotRetiredChatServer(cfg); err != nil {
 		return err
 	}
+	if agentbox.Mode(cfg) == agentbox.ModeTeam {
+		noticeEphemeralWorkdir(cfg)
+	}
 
 	resolved, err := newBoxStateResolver().ResolveOne(cmd.Context(), spaceName, name, boxstate.RuntimeSummary)
 	if err != nil {
@@ -1180,7 +1184,7 @@ as PID 1 (Landlock + seccomp + netns + L7 proxy enforced). The
 container UID is remapped to the host UID at start so /workdir
 writes stay readable by the user's IDE.
 
-New boxes include the chat tools and private folders. Enrollment gives a box its room membership.
+An agent box in team mode (yolo.team) includes the chat tools and is enrolled when it is created.
 
 The workdir defaults to the space's configured default workdir. Pass
 --workdir PATH to share a different host directory at /workdir (use
@@ -1290,7 +1294,7 @@ When this command creates an agent container, it tries to start the agent sessio
 			// --workdir-mode ephemeral overrides to VM-local storage. The space
 			// owns its mounts, so create never adds one — preflight validates the
 			// resolved workdir is under a live grant.
-			wd, err := resolveCreateWorkdir(opts.Space, opts.Name, opts.Workdir, opts.WorkdirMode, opts.template == nil)
+			wd, err := resolveCreateWorkdir(opts.Space, opts.Name, opts.Workdir, opts.WorkdirMode, opts.template == nil && !teamBoxPreview(cmd.Context()), opts.template == nil && teamBoxPreview(cmd.Context()))
 			if err != nil {
 				return err
 			}
@@ -1306,7 +1310,7 @@ When this command creates an agent container, it tries to start the agent sessio
 			}
 			// --manifest-only writes the YAML without touching runtime, so it
 			// does not require (or start) the space VM.
-			if !opts.ManifestOnly {
+			if !opts.ManifestOnly && !teamBoxPreview(cmd.Context()) {
 				if err := createSpaceRunningFn(cmd.Context(), opts.Space); err != nil {
 					return err
 				}
@@ -1314,6 +1318,9 @@ When this command creates an agent container, it tries to start the agent sessio
 					return err
 				}
 			}
+			ctx, effects := withTeamBoxOutcome(cmd.Context(), opts.Name, spaceenv.Native() && !teamBoxPreview(cmd.Context()) && agentbox.Mode(&agentbox.Config{Agent: opts.Agent, Features: opts.Features}) == agentbox.ModeTeam)
+			cmd.SetContext(ctx)
+			defer effects.publish()
 			var agentUpdated bool
 			if err := createAgentboxFn(cmd.Context(), opts, cmd.ErrOrStderr(), &agentUpdated); err != nil {
 				var stale *staleTemplatePreview
@@ -1322,7 +1329,7 @@ When this command creates an agent container, it tries to start the agent sessio
 				}
 				return err
 			}
-			if opts.ManifestOnly {
+			if opts.ManifestOnly || teamBoxPreview(cmd.Context()) {
 				return nil
 			}
 			return maybeAutoAttachOrStartSession(cmd, opts.Space, opts.Name, opts.NoAttach, opts.NoAutoupdate, agentUpdated)
@@ -1379,7 +1386,7 @@ func registerAgentboxCreateFlags(cmd *cobra.Command, opts *agentboxCreateOptions
 	cmd.Flags().StringArrayVar(&specs.Secrets, "secret", nil, "Request an account secret by KEY or KEY:ENV (repeatable)")
 	cmd.Flags().StringArrayVar(&specs.Envs, "env", nil, "Set or replace one box environment entry KEY=VALUE (repeatable). Keeps other template entries. Put secrets in the box's account.")
 	cmd.Flags().StringArrayVar(&specs.Ports, "port", nil, "Forward a port into the box (repeatable). Docker host:container order: published:target (e.g. 8080:3000), or a bare target (e.g. 3000) which publishes on the same port. host_ip/protocol default to 127.0.0.1/tcp.")
-	cmd.Flags().BoolVar(&opts.ManifestOnly, "manifest-only", false, "Write the box manifest on the running space controller without creating a container. Materialize later with: yoloctl box reconcile NAME.")
+	cmd.Flags().BoolVar(&opts.ManifestOnly, "manifest-only", false, "Write the box manifest on the running space controller without creating a container. An agent box in team mode is enrolled in the chat now. Materialize later with: yoloctl box reconcile NAME.")
 	cmd.Flags().BoolVar(&opts.NoAutoupdate, "no-autoupdate", false, "Skip the agent CLI update after create")
 	addPassthroughFlag(cmd)
 	cmd.Flags().BoolVar(&opts.NoAttach, "no-attach", false, "Skip attaching to the box. Still try to start its agent session if needed.")
@@ -1648,7 +1655,7 @@ func resolveEffectiveWorkdir(spaceName, agentboxName, workdirFlag, workdirMode s
 	return resolveCreateWorkdir(spaceName, agentboxName, workdirFlag, workdirMode, true)
 }
 
-func resolveCreateWorkdir(spaceName, agentboxName, workdirFlag, workdirMode string, create bool) (agentbox.Workdir, error) {
+func resolveCreateWorkdir(spaceName, agentboxName, workdirFlag, workdirMode string, create bool, allowMissing ...bool) (agentbox.Workdir, error) {
 	switch workdirMode {
 	case "", agentbox.WorkdirModeHost:
 		// fall through to host resolution below.
@@ -1677,10 +1684,10 @@ func resolveCreateWorkdir(spaceName, agentboxName, workdirFlag, workdirMode stri
 		// The host's "using space:" line already named the space.
 		cliNotice(logging.Box, "default workdir %s (override with --workdir PATH or --workdir-mode ephemeral)", workdir)
 	}
-	return resolveHostWorkdir(workdir, create)
+	return resolveHostWorkdir(workdir, create, allowMissing...)
 }
 
-func resolveHostWorkdir(workdir string, create bool) (agentbox.Workdir, error) {
+func resolveHostWorkdir(workdir string, create bool, allowMissing ...bool) (agentbox.Workdir, error) {
 	expanded, err := expandUserPath(workdir)
 	if err != nil {
 		return agentbox.Workdir{}, asUserError(err)
@@ -1695,7 +1702,7 @@ func resolveHostWorkdir(workdir string, create bool) (agentbox.Workdir, error) {
 		}
 		cliNotice(logging.Box, "created host workdir %s (will mount at /workdir)", wd.Canonical)
 	}
-	if !exists && !create {
+	if !exists && !create && (len(allowMissing) == 0 || !allowMissing[0]) {
 		return agentbox.Workdir{}, asUserError(fmt.Errorf("workdir %s does not exist on a live space mount", wd.Canonical))
 	}
 	return wd, nil
@@ -2159,6 +2166,15 @@ func effectiveFeatureNames(boxFeatures []string, agent string) []string {
 
 func noticeEphemeralWorkdir(cfg *agentbox.Config) {
 	if cfg.Workdir.Mode == agentbox.WorkdirModeEphemeral {
+		if agentbox.Mode(cfg) == agentbox.ModeTeam {
+			cliNotice(logging.Box, "An ephemeral workdir is private to this box. It survives box recreation and is lost on box destruction or VM replacement. Use a shared host workdir to see the project's team files.")
+			if slices.ContainsFunc(cfg.Mounts, func(m agentbox.Mount) bool {
+				return !m.IsTmpfs() && m.Source != "" && m.Target != managedStateDest(cfg)
+			}) {
+				cliNotice(logging.Box, "Separately declared host mounts remain available at their targets.")
+			}
+			return
+		}
 		cliNotice(logging.Box, "box %s is --workdir-mode ephemeral; /workdir is VM-local at %s and `box destroy` will wipe it. Use --workdir PATH if the work isn't throwaway.", cfg.Name, cfg.Workdir.Source)
 	}
 }
@@ -2238,7 +2254,36 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 		return asUserError(err)
 	}
 	// Manifest-only creation validates the scoped account without VM work.
+	teamPlan, err := planTeamMembership(ctx, nil, cfg)
+	if err != nil {
+		return err
+	}
+	if err := teamPlan.validateRoom(ctx, cfg, teamBoxPreview(ctx)); err != nil {
+		return err
+	}
+	if teamBoxPreview(ctx) || teamPlan.Enroll {
+		if err := cfg.Validate(); err != nil {
+			return asUserError(err)
+		}
+		if !opts.ManifestOnly {
+			if err := guardOperatorPrivilegedCreate(ctx, cfg); err != nil {
+				return err
+			}
+		}
+		if _, err := validateAgentboxRuntime(ctx, c, cfg, false); err != nil {
+			return err
+		}
+	}
+	if teamBoxPreview(ctx) {
+		return writeTeamBoxPreview(ctx, cfg, teamPlan.NeedsRoom)
+	}
+	if err := checkTeamBoxBinding(ctx, cfg, teamPlan); err != nil {
+		return err
+	}
 	if opts.ManifestOnly {
+		if state, ok := ctx.Value(warmKey{}).(*imageWarmState); ok {
+			state.desired = cfg
+		}
 		if gate, ok := ctx.Value(warmGateKey{}).(func() error); ok {
 			if err := gate(); err != nil {
 				return err
@@ -2257,13 +2302,31 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 				}
 			}
 		}
-		if err := persistBoxManifestWithAccount(cfg); err != nil {
+		err := persistBoxManifestWithAccount(cfg)
+		teamOutcome(ctx).declaration(err)
+		if err != nil {
 			return err
 		}
+		outcome, enrollmentErr := teamPlan.enrollSaved(ctx, cfg, notice)
+		if teamPlan.Enroll {
+			teamOutcome(ctx).enrollment(outcome, enrollmentErr)
+		}
 		if opts.manifestReceipt != nil {
-			if err := json.NewEncoder(opts.manifestReceipt).Encode(manageManifestReceipt{Space: cfg.Space, Box: cfg.Name, BoxID: cfg.ID}); err != nil {
-				return err
+			receipt := manageManifestReceipt{Space: cfg.Space, Box: cfg.Name, BoxID: cfg.ID, MemberID: outcome.Target.MemberID, Invitations: outcome.Invitations, Effects: teamOutcome(ctx)}
+			if outcome.Room != nil {
+				receipt.RoomID, receipt.DiskID, receipt.Generation = outcome.Room.ID, outcome.Room.DiskID, outcome.Room.Generation
+				ch := outcome.Room.ChannelCatalog()[0]
+				receipt.DefaultChannel = enrollmentInvitationTarget{ChannelID: ch.ID, AIRCID: ch.AIRCID, Name: ch.Name}
 			}
+			if err := json.NewEncoder(opts.manifestReceipt).Encode(receipt); err != nil {
+				return errors.Join(enrollmentErr, err)
+			}
+		}
+		if enrollmentErr != nil {
+			return teamEnrollmentFailure(cfg, outcome, enrollmentErr, false)
+		}
+		if outcome.Target.MemberID != "" {
+			cliNotice(logging.Chat, "enrolled %s as member %s and invited it to #space", cfg.Name, outcome.Target.MemberID)
 		}
 		cliNotice(logging.Box, "wrote manifest for %s (not applied). Materialize it with: yoloctl box reconcile %s --space %s", opts.Name, opts.Name, opts.Space)
 		if cfg.Privileged {
@@ -2286,8 +2349,21 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 	warnTemplatePreview(preview)
 
 	// Persist under the account lock; the space guard covers runtime setup.
-	if err := persistBoxManifestWithAccount(cfg); err != nil {
+	err = persistBoxManifestWithAccount(cfg)
+	teamOutcome(ctx).declaration(err)
+	if err != nil {
 		return err
+	}
+
+	outcome, enrollmentErr := teamPlan.enrollSaved(ctx, cfg, notice)
+	if teamPlan.Enroll {
+		teamOutcome(ctx).enrollment(outcome, enrollmentErr)
+	}
+	if enrollmentErr != nil {
+		return teamEnrollmentFailure(cfg, outcome, enrollmentErr, true)
+	}
+	if outcome.Target.MemberID != "" {
+		cliNotice(logging.Chat, "enrolled %s as member %s and invited it to #space", cfg.Name, outcome.Target.MemberID)
 	}
 
 	// Persisted with live binds: surface where the agent's identity persists.
@@ -2300,8 +2376,17 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 	}
 	inspector := agentbox.LiveInspector{Client: c}
 	applier := newManagedLiveApplier(c, notice)
-	if _, err := agentbox.Reconcile(ctx, cfg, inspector, applier); err != nil {
+	_, err = agentbox.Reconcile(ctx, cfg, inspector, applier)
+	teamOutcome(ctx).container(err)
+	if err != nil {
+		if outcome.Target.MemberID != "" {
+			return teamAllocationFailure(ctx, cfg, err, false)
+		}
 		return err
+	}
+
+	if outcome.Target.MemberID != "" {
+		connectStartedChatParticipantFn(ctx, cfg, notice)
 	}
 
 	if !opts.NoAutoupdate {

@@ -71,7 +71,7 @@ views. [2](#source-2) [5](#source-5) [9](#source-9) [10](#source-10)
 6. <a id="source-6"></a> [Controller regressions](../../internal/controller/chat_activity_test.go#L20-L303) — known outcomes and targets, name reuse, receipt loss, finish order and exact wire selector during a blocked post, and late storage.
 7. <a id="source-7"></a> [Late publication](../../internal/controller/live_receipts.go#L84-L157) — `persistExecution` and `publishExecution`.
 8. <a id="source-8"></a> [Member encoding and nicknames](../../internal/managedchat/render.go#L20-L74).
-9. <a id="source-9"></a> [Controller setup](../../cmd/yoloctl/controller_internal.go#L555-L557) — `StartChatActivity` before listener setup.
+9. <a id="source-9"></a> [Controller setup](../../cmd/yoloctl/controller_internal.go#L561-L563) — `StartChatActivity` before listener setup.
 10. <a id="source-10"></a> [AIRC rc.6 audience selection](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/server/core/system.rs#L215-L276) — `LocalTarget::All` and `LocalTarget::JoinedAccount`.
 11. <a id="source-11"></a> [Producer regressions](../../cmd/yoloctl/chat_activity_post_test.go#L20) — classification, routing and shared fixtures.
 12. <a id="source-12"></a> [Real pair](../../internal/chatstream/airc_system_integration_test.go#L302-L395) — `TestRealAIRCActivityTargetsLiveJoinedAccount` checks live and cold rows and the empty audience after the final PART. In the same file, `TestRealAIRCLocalSystemRecordsCarryTheirOrigin` (L123) covers general selectors and `TestRealAIRCActivityMentionOnlyInJoinedChannel` (L397) covers mentions mode.

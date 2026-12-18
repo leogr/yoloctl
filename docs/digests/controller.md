@@ -176,7 +176,7 @@ this test seam does not change server authorization. [19](#source-19)
 7. <a id="source-7"></a> [internal/controller/protocol.go](../../internal/controller/protocol.go#L208) — framing, MatchHello, Authorize, Request.Validate.
 8. <a id="source-8"></a> [internal/controller/worker.go](../../internal/controller/worker.go#L59) — RunWorker process/PTY lifecycle.
 9. <a id="source-9"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L23) — native mutation guard and fast attach.
-10. <a id="source-10"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L188-L295) — revision checks and editor apply.
+10. <a id="source-10"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L188-L298) — revision checks and editor apply.
 11. <a id="source-11"></a> [internal/controller/catalogs.go](../../internal/controller/catalogs.go#L16) — CatalogSnapshot.
 12. <a id="source-12"></a> [internal/controller/server.go](../../internal/controller/server.go#L158) — Drain, admission, recovery refusal, receipts and stream dispatch.
 13. <a id="source-13"></a> [internal/controller/receipts.go](../../internal/controller/receipts.go#L103) — authorizedCommand, interrupt, Recover, Begin, retention.
@@ -217,7 +217,7 @@ this test seam does not change server authorization. [19](#source-19)
 39. <a id="source-39"></a> [Feature install planning](../../internal/features/features.go#L509-L544) — `InstallPlan`, using the snapshot loader from `internal/features/user.go`.
 40. <a id="source-40"></a> [Helper input audit](../../scripts/check-helper-inputs.py#L37-L76) — compares the compiled identity and actual Linux amd64/arm64 production inputs against Go's selected packages.
 
-41. <a id="source-41"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L412) — `callControllerTerminal`.
+41. <a id="source-41"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L419) — `callControllerTerminal`.
 42. <a id="source-42"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L120-L139) — `checkControllerSpace`.
 43. <a id="source-43"></a> [Worker drain](../../internal/controller/worker.go#L375-L451) — `drainUntil`, checkpoint and output joins after the group kill, own output pipes (L188–L209), `drainSource` (L482–L512), `pollableDup` (L547–L564).
 44. <a id="source-44"></a> [Opening exchange](../../internal/controller/server.go#L349-L383) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L1080–L1087), the cancellation before exit in finalization (L1130–L1136), the exit frame write (L1183).

@@ -180,9 +180,15 @@ func admitChatEnrollment(ctx context.Context, store managedchat.Store, room *man
 			return target, err
 		}
 		if !enrolled {
-			moves, err := store.PreviewParticipantFolderMoves(managedchat.Box{Name: name, ID: id}, false, false)
+			moves, approved, err := agentbox.ApprovedChatFolderMoves(ctx, store.DiskID, name)
 			if err != nil {
 				return target, err
+			}
+			if !approved {
+				moves, err = store.PreviewParticipantFolderMoves(managedchat.Box{Name: name, ID: id}, false, false)
+				if err != nil {
+					return target, err
+				}
 			}
 			if moves != (managedchat.ParticipantFolderMoves{}) {
 				applier := agentbox.LiveApplier{Client: newChatRuntimeClient(cfg.Space, notice), VerifyStorage: controller.VerifyRuntimeStorage}

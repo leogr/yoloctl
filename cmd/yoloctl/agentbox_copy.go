@@ -14,6 +14,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
+	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/trigger"
 	"github.com/spf13/cobra"
 )
@@ -159,12 +160,12 @@ When this command creates an agent container, it tries to start the agent sessio
 				}
 				applyAgentProfileDefaults(cmd, &opts, profile)
 			}
-			wd, err := resolveEffectiveWorkdir(opts.Space, newName, opts.Workdir, opts.WorkdirMode, cmd.ErrOrStderr())
+			wd, err := resolveCreateWorkdir(opts.Space, newName, opts.Workdir, opts.WorkdirMode, !teamBoxPreview(cmd.Context()), teamBoxPreview(cmd.Context()))
 			if err != nil {
 				return err
 			}
 			opts.workdir = wd
-			if !opts.ManifestOnly {
+			if !opts.ManifestOnly && !teamBoxPreview(cmd.Context()) {
 				if err := requireAccountForCreate(opts.Space, opts.Account); err != nil {
 					return err
 				}
@@ -175,14 +176,18 @@ When this command creates an agent container, it tries to start the agent sessio
 					return err
 				}
 			}
+			ctx, effects := withTeamBoxOutcome(cmd.Context(), opts.Name, spaceenv.Native() && !teamBoxPreview(cmd.Context()) && agentbox.Mode(&agentbox.Config{Agent: opts.Agent, Features: opts.Features}) == agentbox.ModeTeam)
+			cmd.SetContext(ctx)
+			defer effects.publish()
 			var agentUpdated bool
 			if err := createAgentboxFn(cmd.Context(), opts, cmd.ErrOrStderr(), &agentUpdated); err != nil {
 				return err
 			}
-			cliInfo(logging.Box, "copied box %q (space %s) to %q (space %s)", source, srcSpace, newName, opts.Space)
-			if notice := copyChatNotice(source, srcSpace, newName, opts.Space, copySourceChatFor(cmd.Context(), srcSpace, src)); notice != "" {
-				cliNotice(logging.Chat, "%s", notice)
+			if teamBoxPreview(cmd.Context()) {
+				return nil
 			}
+			cliInfo(logging.Box, "copied box %q (space %s) to %q (space %s)", source, srcSpace, newName, opts.Space)
+			cliNotice(logging.Chat, "%s", copyChatNotice(newName, agentbox.Mode(&agentbox.Config{Agent: opts.Agent, Features: opts.Features}) == agentbox.ModeTeam))
 			if opts.ManifestOnly {
 				return nil
 			}

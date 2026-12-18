@@ -325,6 +325,9 @@ func registerSpaceOperations(root *cobra.Command) {
 		// permission here, after the native lock and before any effect,
 		// including the deferred role synchronization below.
 		lazy := warmingPath(path) && cmd.Context().Value(warmKey{}) != nil
+		if teamBoxPreview(cmd.Context()) {
+			return original(cmd, args)
+		}
 		if lazy {
 			cmd.SetContext(context.WithValue(cmd.Context(), warmGateKey{}, func() error {
 				if err := beginOperationEffects(cmd, path, space, args); err != nil {

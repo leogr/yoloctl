@@ -86,6 +86,12 @@ var controllerOperations = map[string]controller.Operation{
 	"chat.state.revoke":     {Mutates: true, EffectGated: true, Footprint: controller.FootprintChat},
 	"control.complete":      {BoxAllowed: true},
 	"box.create":            {BoxAllowed: true, Mutates: true, EffectGated: true, Footprint: controller.FootprintBox | controller.FootprintPorts | controller.FootprintChat | controller.FootprintImages},
+
+	"box.create-team-preview": {},
+	"box.copy-team-preview":   {},
+	"box.set-team-preview":    {},
+	"box.edit-team-preview":   {},
+
 	templatePreviewMethod:   {BoxAllowed: true},
 	"box.template.list":     {BoxAllowed: true},
 	"box.template.show":     {BoxAllowed: true},
@@ -869,6 +875,10 @@ func executeControllerWorker(ctx context.Context, work controller.WorkerInput) e
 	if state, ok := ctx.Value(warmKey{}).(*imageWarmState); ok {
 		state.snapshot = digest
 	}
+	ctx, handled, err := prepareTeamBoxWorker(ctx, &work.Request)
+	if handled || err != nil {
+		return err
+	}
 	if handled, err := runControllerChatState(ctx, work.Request, os.Stdout); handled {
 		return err
 	}
@@ -947,7 +957,7 @@ func executeControllerWorker(ctx context.Context, work controller.WorkerInput) e
 		if !work.Principal.Admin() {
 			return errors.New("box operators cannot import a cross-space source")
 		}
-		source, chat, err := decodeCopySource(work.Request.Payload)
+		source, err := decodeCopySource(work.Request.Payload)
 		if err != nil {
 			return err
 		}
@@ -955,7 +965,6 @@ func executeControllerWorker(ctx context.Context, work controller.WorkerInput) e
 			return errors.New("copy source identity mismatch")
 		}
 		ctx = context.WithValue(ctx, copySourceKey{}, source)
-		ctx = context.WithValue(ctx, copySourceChatKey{}, chat)
 	}
 	// Force the trusted scope even when the public command's space flag was
 	// omitted; a caller's persisted context has no authority inside this VM.

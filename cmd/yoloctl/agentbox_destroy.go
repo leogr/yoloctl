@@ -31,8 +31,7 @@ func newAgentboxDestroyCmd() *cobra.Command {
 		Long: `Removes the box container, port forwards, VM-local runtime directories
 and YAML declaration. Both forms erase the persistent box data folders.
 Use box stop to keep the declaration, container and persistent data.
-Use --keep-manifest to remove the runtime while keeping the declaration and
-chat membership. Otherwise the box's own chat membership is revoked too.
+Use --keep-manifest to keep the declaration. The box's chat membership is revoked in both forms.
 
 Destroy normally stops the box gracefully first so OpenShell can clean up
 its network namespace. --force skips that stop and is required for ephemeral

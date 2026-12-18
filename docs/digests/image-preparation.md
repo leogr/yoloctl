@@ -217,7 +217,7 @@ not retry. Lost application replies retain the normal fence contract.
 44. <a id="source-44"></a> [Controller startup](../../internal/controller/image_backend_linux.go#L13-L27) — `NewNativeImageBackend` restores the selection cache.
 45. <a id="source-45"></a> [Restored selections](../../internal/modelcatalog/selections.go#L26-L87) — verifies saved entries and shared tables once, then serves exact digest/platform selections and completed inspections with no metadata from memory.
 
-46. <a id="source-46"></a> [Prepared worker selection](../../cmd/yoloctl/controller_images.go#L305-L335) — the verified digest and prepared model inputs travel together.
+46. <a id="source-46"></a> [Prepared worker selection](../../cmd/yoloctl/controller_images.go#L311-L341) — the verified digest and prepared model inputs travel together.
 47. <a id="source-47"></a> [Private image reply](../../internal/controller/image_channel.go#L132-L169) — omit optional projection inputs when they overrun the existing frame capacity.
 48. <a id="source-48"></a> [Host image preparation](../../cmd/yoloctl/image_prepare.go#L14-L82) — `renderImagePreparation`, `runImagePrepare`; `newImagePrepareCmd` in `cmd/yoloctl/image.go`, `image.prepare` registry in `cmd/yoloctl/controller_internal.go`, named scope in `spaceOperationIntent`. Verified on `815c0b1174ed5dabe77b2369886ae80b6c351152` and accompanying changes.
 49. <a id="source-49"></a> [Offline rendering and feature fetch](../../internal/agentboximage/prepare.go#L43-L92) — `PrepareComposed`, `RenderComposed`, `ComposedPreparation.BuildContext`.
@@ -229,4 +229,4 @@ not retry. Lost application replies retain the normal fence contract.
 54. <a id="source-54"></a> [Pinned input capture](../../internal/controller/image_agent_models.go#L22) — `preparedImageModels`, `captureRegisteredImageModels`, and `imageWarmState.consume` in controller_images.go.
 55. <a id="source-55"></a> [Codex replacement preview](../../internal/agentbox/codex_replacement.go#L11) — `PreviewCodexReplacement` uses the selected inputs and the shared projection renderer.
 
-56. <a id="source-56"></a> [Requested image preparation](../../cmd/yoloctl/agentbox_reconcile.go#L981-L988) — `warmBoxChange`; `runPreparedControllerWorker` in controller_images.go preserves an expected-run record for set and edit.
+56. <a id="source-56"></a> [Requested image preparation](../../cmd/yoloctl/agentbox_reconcile.go#L999-L1012) — `warmBoxChange`; `runPreparedControllerWorker` in controller_images.go preserves an expected-run record for set and edit.

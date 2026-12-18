@@ -163,7 +163,9 @@ at a time: another view of the account is replaced only after an explicit Take
 over. Desired-only recovery APIs still report runtime unapplied; unsupported
 AIRC feature probes fail explicitly. Operators can administer membership and
 named participant connections, while human view/settings and arbitrary server
-execution/attachment remain host-only. [6](#source-6) [7](#source-7) [8](#source-8)
+execution/attachment remain host-only. Team box changes include a chat-domain
+write footprint when they change membership, and a saved trigger cannot perform
+automatic enrollment. [29](#source-29) [6](#source-6) [7](#source-7) [8](#source-8)
 [22](#source-22) [23](#source-23)
 
 [FACT] The fixed VM chat service uses the verified guest profile on Lima and
@@ -261,3 +263,5 @@ reservation. [26](#source-26)
 27. <a id="source-27"></a> [Chat posts for failed Activity operations](../digests/chat-activity-posts.md).
 
 28. <a id="source-28"></a> [Space upgrade](../digests/space-upgrade.md).
+
+29. <a id="source-29"></a> [Team-mode chat membership](../digests/team-chat-membership.md).

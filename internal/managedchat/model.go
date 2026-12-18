@@ -88,6 +88,25 @@ type Room struct {
 	Members        []Member `json:"members,omitempty"`
 }
 
+// RevokedOnly reports a previous revocation for this declaration, unless an
+// active member of the same declaration exists. Name reuse plays no part.
+func (r *Room) RevokedOnly(boxID string) bool {
+	if boxID == "" {
+		return false
+	}
+	revoked := false
+	for _, m := range r.Members {
+		if m.BoxID != boxID {
+			continue
+		}
+		if !m.Revoked {
+			return false
+		}
+		revoked = true
+	}
+	return revoked
+}
+
 func NewID() string {
 	var id [16]byte
 	_, _ = rand.Read(id[:])

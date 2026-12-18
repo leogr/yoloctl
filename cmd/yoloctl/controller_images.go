@@ -95,11 +95,17 @@ func (state *imageWarmState) checkBoxBeforeEffects(ctx context.Context, c *conta
 	if err := cfg.Validate(); err != nil {
 		return err
 	}
-	if _, err := agentbox.ComposePolicy(cfg); err != nil {
-		return err
-	}
-	if err := agentbox.ValidateChatDeclaration(cfg); err != nil {
-		return err
+	if member, _ := ctx.Value(teamRevocationPreviewKey{}).(string); member != "" {
+		if err := agentbox.ValidatePlannedChatRevocation(cfg, member); err != nil {
+			return err
+		}
+	} else {
+		if _, err := agentbox.ComposePolicy(cfg); err != nil {
+			return err
+		}
+		if err := agentbox.ValidateChatDeclaration(cfg); err != nil {
+			return err
+		}
 	}
 	return state.checkBoxImageBeforeEffects(ctx, c, cfg, persisted, features)
 }

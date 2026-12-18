@@ -155,7 +155,7 @@ the receipts of its child admissions in that controller generation. [33](#source
 16. <a id="source-16"></a> [OpenCode adapter](opencode.md) — native runtime, account and validation contracts.
 17. <a id="source-17"></a> [Box-use](box-use.md) — shared-agent interaction contract.
 18. <a id="source-18"></a> [Creation preset](../../cmd/yoloctl/agentbox_operator.go#L5-L37) — maintained list and `applyOperatorCreatePreset`.
-19. <a id="source-19"></a> [Create command](../../cmd/yoloctl/agentbox.go#L1174-L1383) — shared handler, validation, workdir and flag registration.
+19. <a id="source-19"></a> [Create command](../../cmd/yoloctl/agentbox.go#L1178-L1390) — shared handler, validation, workdir and flag registration.
 20. <a id="source-20"></a> [Preset regressions](../../cmd/yoloctl/agentbox_operator_test.go#L17) — decoded controller requests, saved settings, validation and real Cobra completion.
 21. <a id="source-21"></a> [Operator chat boundary](operator-chat.md) — allowed administration, participation and protected human server.
 22. <a id="source-22"></a> [Privileged development boxes](privileged-boxes.md) — host-started launch boundary.
@@ -163,11 +163,11 @@ the receipts of its child admissions in that controller generation. [33](#source
 
 24. <a id="source-24"></a> [internal/controller/holds.go](../../internal/controller/holds.go#L1) — `heldError`, `loadHolds` and dependency intersections.
 
-25. <a id="source-25"></a> [Controller entry](../../cmd/yoloctl/controller_internal.go#L164) — `runControllerInternal`, `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle` and `prepareRuntimeStorage`.
+25. <a id="source-25"></a> [Controller entry](../../cmd/yoloctl/controller_internal.go#L170) — `runControllerInternal`, `loadControllerActionRuntime`; internal/controller/runtime.go:`PrepareRuntimeForLifecycle` and `prepareRuntimeStorage`.
 26. <a id="source-26"></a> [Box secret resolution](../../internal/agentbox/secret_injection.go#L146-L166) — request uses the selected account and profile.
 27. <a id="source-27"></a> [Box skills](box-skills.md) — exact skill set, mount and discovery links.
 28. <a id="source-28"></a> [Operator CLI command guard](../../cmd/yoloctl/controller_mounts.go#L188-L232) — local recipe and activity allowlist.
-29. <a id="source-29"></a> [Registered box operations](../../cmd/yoloctl/controller_internal.go#L104-L112) — inventory, exec and attach.
+29. <a id="source-29"></a> [Registered box operations](../../cmd/yoloctl/controller_internal.go#L110-L118) — inventory, exec and attach.
 30. <a id="source-30"></a> [Antigravity launcher](../../helpers/agy-launch/src/main.rs#L65-L97) — native-account discovery link and its rename.
 31. <a id="source-31"></a> [Antigravity image recipe](../../internal/features/agy.go#L5-L13) — links the mounted launcher.
 32. <a id="source-32"></a> [Exec view authorization](../../cmd/yoloctl/exec_view.go#L65) — `checkExecTarget` under the native lock for discovery, completion and subscription.

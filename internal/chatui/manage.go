@@ -105,6 +105,7 @@ type ManageStep struct {
 	Generation         int
 	// create-box: the reviewed inputs and the preview's digest
 	Template, Account, Preview string
+	AutomaticEnrollment        bool
 	// Run is the dialog's own token for the action that issued the step;
 	// the host returns the step unchanged, so a late reply is matched to
 	// its action and never to a later one.
@@ -125,9 +126,10 @@ type TemplateRequest struct {
 
 // TemplatePreview is the resolved box as the host previewed it.
 type TemplatePreview struct {
-	Digest       string
-	ChatEligible bool
-	Lines        []PreviewLine // in display order
+	Digest              string
+	ChatEligible        bool
+	AutomaticEnrollment bool
+	Lines               []PreviewLine // in display order
 }
 
 // PreviewLine is one resolved setting and where it comes from (template,
@@ -162,6 +164,7 @@ type ManageResultMsg struct {
 	State            string
 	Err              error
 	CreatedBoxID     string
+	CreatedMemberID  string
 	Outcome          []string
 	RefreshAttempted bool
 	RefreshError     error

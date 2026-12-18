@@ -21,7 +21,9 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/logging"
+	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/ocifeature"
+	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 
@@ -274,6 +276,9 @@ func runRebuild(ctx context.Context, lock *agentsession.BoxLock, errw io.Writer,
 // summary. Calls the same policy composition and diff logic as Reconcile
 // uses, then stops before any Applier call.
 func printDryRun(out io.Writer, cfg *agentbox.Config, actual agentbox.ActualState) error {
+	if err := printTeamChatDiff(out, cfg); err != nil {
+		return err
+	}
 	if mounts, err := agentbox.ResolveDataMounts(cfg); err == nil {
 		writeDataMountView(out, mounts)
 	}
@@ -498,7 +503,7 @@ func runEdit(ctx context.Context, out io.Writer, spaceName, name string) error {
 	if err := agentbox.SelectEditedRole(previous, edited); err != nil {
 		return asUserError(err)
 	}
-	plan, err := prepareBoxChange(ctx, previous, edited, previous.Role != edited.Role)
+	plan, err := prepareTeamBoxChange(ctx, previous, edited, previous.Role != edited.Role)
 	if err != nil {
 		return err
 	}
@@ -771,6 +776,9 @@ func runSet(ctx context.Context, out io.Writer, spaceName, name string, opts set
 	}
 
 	if opts.empty() {
+		if teamBoxPreview(ctx) {
+			return writeTeamBoxPreview(ctx, cfg, false)
+		}
 		cliInfo(logging.Box, "no fields specified; nothing to do (use `box set --help` to list available fields)")
 		return nil
 	}
@@ -799,12 +807,21 @@ func runSet(ctx context.Context, out io.Writer, spaceName, name string, opts set
 		mutated = mutated || !agentbox.SameRoleText(before, cfg.RoleText)
 	}
 	if !mutated && opts.Role == nil {
+		if teamBinding(ctx) != nil {
+			return checkTeamBoxBinding(ctx, cfg, teamMembershipPlan{})
+		}
+		if teamBoxPreview(ctx) {
+			return writeTeamBoxPreview(ctx, cfg, false)
+		}
 		cliInfo(logging.Box, "box %s: manifest already holds the requested values", name)
 		return nil
 	}
-	plan, err := prepareBoxChange(ctx, previous, cfg, opts.Role != nil)
+	plan, err := prepareTeamBoxChange(ctx, previous, cfg, opts.Role != nil)
 	if err != nil {
 		return err
+	}
+	if teamBoxPreview(ctx) {
+		return writeTeamChangePreview(ctx, previous, cfg, plan)
 	}
 	if err := warmBoxChange(ctx, client, cfg, plan); err != nil {
 		return err
@@ -826,6 +843,7 @@ type boxChangePlan struct {
 	blocked       error
 	retainedTmpfs []agentbox.Mount
 	roleSelected  bool
+	membership    teamMembershipPlan
 }
 
 func (p boxChangePlan) allocating() bool {
@@ -982,12 +1000,24 @@ func prepareBoxChange(ctx context.Context, previous, cfg *agentbox.Config, roleR
 
 func warmBoxChange(ctx context.Context, client *container.Client, cfg *agentbox.Config, p boxChangePlan) error {
 	if p.allocating() {
+		if p.membership.Revoke != "" {
+			ctx = context.WithValue(ctx, teamRevocationPreviewKey{}, p.membership.Revoke)
+		}
 		return warmBoxBeforeEffects(defaultCreationContext(ctx, cfg), client, cfg, true)
+	}
+	if state, ok := ctx.Value(warmKey{}).(*imageWarmState); ok {
+		state.desired = cfg
 	}
 	return nil
 }
 
 func applyBoxChange(ctx context.Context, lock *agentsession.BoxLock, out io.Writer, client *container.Client, cfg *agentbox.Config, p boxChangePlan, mutated bool, save func() error) error {
+	ctx, effects := withTeamBoxOutcome(ctx, cfg.Name, spaceenv.Native() && p.requested.Mode != agentbox.ModeUnchanged)
+	defer effects.publish()
+	if p.membership.FolderMoves != (managedchat.ParticipantFolderMoves{}) {
+		ctx = agentbox.WithChatFolderPreservation(ctx, spaceenv.Current().DiskID, cfg.Name, p.membership.FolderMoves)
+	}
+	enrollmentAttempted := false
 	rc := p.requested
 	if !mutated && !rc.Role {
 		cliInfo(logging.Box, "box %s: manifest already holds the requested values", cfg.Name)
@@ -1014,8 +1044,55 @@ func applyBoxChange(ctx context.Context, lock *agentsession.BoxLock, out io.Writ
 		cliNotice(logging.Box, "box %s: replacing the container removes files stored only in the container%s.", cfg.Name, tmpfsLoss(p.retainedTmpfs))
 	}
 	if mutated {
-		if err := save(); err != nil {
+		if p.membership.membershipChanged() {
+			if err := checkMembershipChangeRun(ctx, client, cfg, p); err != nil {
+				return err
+			}
+		}
+		if p.membership.Revoke != "" {
+			if err := p.membership.revokeBeforeSave(ctx, cfg); err != nil {
+				return err
+			}
+		}
+		if p.membership.Enroll && cfg.ID == "" {
+			cfg.ID = agentbox.NewIdentity()
+		}
+		err := save()
+		effects.declaration(err)
+		if err != nil {
+			if p.membership.Revoke != "" {
+				if teamEffectStatus(err) == teamUnknown {
+					return &controller.EffectsUncertain{Cause: fmt.Errorf("box %s was revoked, but its declaration save is unconfirmed: %w. Inspect yoloctl box show %s --space %s and yoloctl chat status --space %s --json", cfg.Name, err, cfg.Name, cfg.Space, cfg.Space)}
+				}
+				return fmt.Errorf("team box %s was revoked, but saving the solo declaration failed: %w. Correct the error and repeat this command", cfg.Name, err)
+			}
 			return err
+		}
+		if p.membership.Enroll || p.membership.RevokedOnly {
+			enroll := func(ctx context.Context, saved *agentbox.Config) error {
+				enrollmentAttempted = true
+				outcome, err := p.membership.enrollSaved(ctx, saved, out)
+				if p.membership.Enroll {
+					effects.enrollment(outcome, err)
+				}
+				if err != nil {
+					return teamEnrollmentFailure(saved, outcome, err, p.runtime != boxstate.RuntimeMissing)
+				}
+				if outcome.Target.MemberID != "" {
+					cliNotice(logging.Chat, "enrolled %s as member %s and invited it to #space", saved.Name, outcome.Target.MemberID)
+				}
+				return nil
+			}
+			if p.runtime == boxstate.RuntimeMissing || !p.membership.Enroll {
+				if err := enroll(ctx, cfg); err != nil {
+					return err
+				}
+			} else {
+				ctx = withReplacementHook(ctx, enroll)
+			}
+		}
+		if agentbox.Mode(cfg) == agentbox.ModeTeam {
+			noticeEphemeralWorkdir(cfg)
 		}
 	}
 	if p.blocked != nil {
@@ -1046,7 +1123,17 @@ func applyBoxChange(ctx context.Context, lock *agentsession.BoxLock, out io.Writ
 		}
 		return nil
 	}
-	if err := setReconcile(agentbox.WithRequestedChange(ctx, rc), lock, out, client, cfg, cfg.Name); err != nil {
+	err := setReconcile(agentbox.WithRequestedChange(ctx, rc), lock, out, client, cfg, cfg.Name)
+	if p.allocating() && effects != nil && effects.Container == teamSkipped {
+		effects.container(err)
+	}
+	if err != nil {
+		if p.membership.Enroll && !enrollmentAttempted {
+			return teamAllocationFailure(ctx, cfg, err, true)
+		}
+		if p.membership.Enroll && effects != nil && effects.Invitation == teamDone {
+			return teamAllocationFailure(ctx, cfg, err, false)
+		}
 		return err
 	}
 	if rc.Role {
@@ -1385,6 +1472,9 @@ func settleManagedReconcile(ctx context.Context, lock *agentsession.BoxLock, tra
 		return fmt.Errorf("container of box %s was replaced, but recording that for its conversation failed: %w", cfg.Name, err)
 	}
 	started := result.ContainerCreated || result.ContainerRecreated || result.ContainerRestarted
+	if started {
+		teamOutcome(ctx).container(nil)
+	}
 	if started && !agentbox.StoppedCreation(ctx) && !agentbox.ChatRecreateAllowed(ctx) {
 		connectStartedChatParticipantFn(ctx, cfg, notice)
 	}
