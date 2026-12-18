@@ -1,6 +1,6 @@
 # VM image preparation and replacement
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; OpenShell retirement `1d265df3` and accompanying changes; grow capability `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; audit kernel `580ea0471331b097af890ea5d69502b9d1468f03` and accompanying changes; init build ID `6fa0a8ced0566ecd2f18066a0fe3a442946b632b` and accompanying changes; re-read cited sources when changing behavior. OpenShell probe drainage re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes; downloads following the caller verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; OpenShell retirement `1d265df3` and accompanying changes; grow capability `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; audit kernel `580ea0471331b097af890ea5d69502b9d1468f03` and accompanying changes; init build ID `6fa0a8ced0566ecd2f18066a0fe3a442946b632b` and accompanying changes; re-read cited sources when changing behavior. OpenShell probe drainage re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes; downloads following the caller verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes; inspect record layout verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes
 Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 
 Guest kernel and container stack verified on `fcd4a112bc26c8316d9ecf9c0e216a5fee9c0f22`
@@ -29,6 +29,11 @@ Changing image assembly logic without changing its inputs/init requires bumping
 The init is linked without a Go build ID, which hashes every input of its
 packages, including box-only assets it never uses; its SHA256 therefore follows
 the linked program. [29](#source-29)
+A package the init loads but never calls can still change those bytes: the
+line table records which package supplied a shared generated function, such as
+the equality function of a struct layout. `internal/container` therefore keeps
+the bind part of an inspected mount as its own `inspectBind` type, so tmpfs
+observation left the init byte-identical. [39](#source-39)
 
 [FACT] Ubuntu squashfs, Debian archives and runtime archives are decoded in Go.
 Links remain in a virtual tree; guest ELF dependencies are checked before ext4
@@ -206,3 +211,4 @@ earlier. [32](#source-32)
 36. <a id="source-36"></a> [AIRC archive](../../internal/firecracker/airc_linux.go#L20) — the shared `internal/aircrelease` pin and selected guest files.
 37. <a id="source-37"></a> [Init dependencies](../../internal/firecracker/init_identity_linux_test.go#L18-L29) — `TestVMInitDoesNotDependOnFeatures`.
 38. <a id="source-38"></a> [Python cut](../../internal/firecracker/assemble_linux.go#L92-L112) — `dropPython` and its call after the package loop in `assembleLocalImage` (L709); `imageRecipeVersion` 5 in recipe_linux.go; `TestAssemblyDropsPython`; verified at `fec8b391` and accompanying changes.
+39. <a id="source-39"></a> [Inspect record](../../internal/container/container.go#L851-L886) — `inspectBind` embedded in `inspectEntry.Mounts`; init SHA256 `ed6c0b713fcfebee69f739c67e48a163e9acdc4ae25f5c9c93fdf3f1640681d7` on `a95644f7856d929890704d80f6652933cad1ff4e` and with the accompanying changes, built with the Makefile `build-vm-init` flags.

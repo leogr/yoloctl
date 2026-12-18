@@ -28,9 +28,9 @@ func TestCapabilitiesDoNotAffectMounts(t *testing.T) {
 		Workdir: NewEphemeralWorkdir("x"),
 	}
 
-	if !sameMountSet(buildMounts(base), buildMounts(more)) {
+	if !sameMountSet(mustBuildMounts(base), mustBuildMounts(more)) {
 		t.Errorf("adding network capabilities changed the mount set:\n base=%v\n more=%v",
-			buildMounts(base), buildMounts(more))
+			mustBuildMounts(base), mustBuildMounts(more))
 	}
 }
 

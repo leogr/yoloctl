@@ -27,7 +27,7 @@ func TestWholeAccountLeafBindSurvivesProfileChildReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	accountBinds := 0
-	for _, mount := range buildMounts(cfg) {
+	for _, mount := range mustBuildMounts(cfg) {
 		if mount.Destination != "/home/sandbox/.claude" {
 			if mount.Source == child {
 				t.Fatal("runtime consumed the replaceable profile child")

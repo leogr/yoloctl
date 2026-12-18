@@ -91,7 +91,7 @@ channel operators are derived from that capability. [6](#source-6)
 2. <a id="source-2"></a> [Dialog](../../internal/chatui/manage_view.go#L827) — `manageView`, `manageButtons`, `confirmDestroy` and the other confirmations, `manageResult`; tests in manage_view_test.go.
 3. <a id="source-3"></a> [Next step](../../internal/chatui/manage.go#L262) — `addProgress`, `nextAddStep`; tests in manage_test.go.
 4. <a id="source-4"></a> [Template page](../../internal/chatui/manage_template.go#L114) — `confirmCreateBox`, `templatePreviewAsk`; `TestManageCreateFromTemplate`.
-5. <a id="source-5"></a> [Host side](../../cmd/yoloctl/chat_manage.go#L27) — `manageStepArgv`, `manageDestroyClaim`, `manageOutcome`, `templatePreviewLines`; tests in chat_manage_test.go.
+5. <a id="source-5"></a> [Host side](../../cmd/yoloctl/chat_manage.go#L28) — `manageStepArgv`, `manageDestroyClaim`, `manageOutcome`, `templatePreviewLines`; tests in chat_manage_test.go.
 6. <a id="source-6"></a> [Facts](../../cmd/yoloctl/chat_manage_read.go#L48) — `readManageSnapshot`, `manageSnapshotOf`; the hooks in chat_view.go; `TestManageSnapshotRead`.
 7. <a id="source-7"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L341-L415) — `maybeAutoAttachOrStartSession`.
 8. <a id="source-8"></a> [Enrollment](../../cmd/yoloctl/chat_runtime.go#L256-L305) — membership admission, publication and application.

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/chatui"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
@@ -312,6 +313,10 @@ func templatePreviewLines(raw []byte) (*chatui.TemplatePreview, error) {
 	}
 	grants("Capabilities", names, origins)
 	for _, mt := range p.Mounts {
+		if mt.Type == agentbox.MountTypeTmpfs {
+			add("Mount", tmpfsMountLine(mt.SizeBytes, mt.Target), "mount")
+			continue
+		}
 		mode := "read-write"
 		if mt.ReadOnly {
 			mode = "read-only"

@@ -45,6 +45,11 @@ It does not change workdir ownership. [1](#source-1)
 [FACT] Every box may write `/tmp` and `/var/tmp` (SQLite's default temporary
 directory), its home, `/run`, `/dev/null` and `/dev/zero`. [1](#source-1)
 
+[FACT] A declared tmpfs is writable for its box user only (mode 0700, the box
+identity), allows executables, and is refused where it would mask or be masked
+by the workdir, another mount or yoloctl's infrastructure. Under `/tmp` it
+changes no policy; elsewhere it adds its own `read_write` entry. [1](#source-1)
+
 [FACT] A box data mount grants the named leaf under
 `/var/lib/yoloctl/box-data`. Its bind and Landlock grant both use the declared
 read-only or writable mode. When data folders are selected, the shared mount

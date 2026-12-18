@@ -148,7 +148,7 @@ governs registry dial, TLS and response reads. [21](#source-21)
 13. <a id="source-13"></a> [internal/capabilities/capabilities.go](../../internal/capabilities/capabilities.go#L98-L102) — `AgentNpmReadCapability`;
     [`OriginAgent`](../../internal/capabilities/capabilities.go#L483) in the `Origin` constants.
 14. <a id="source-14"></a> [Origin regression](../../internal/agentbox/compose_capabilities_test.go#L201-L228) — `TestEffectiveCapabilitiesAgentNpmRead`.
-15. <a id="source-15"></a> [Mount guard](../../internal/agentbox/openshell_container_plan_linux.go#L103-L131) — `agentNpmProtected`, `mountOverlaps`; regression `TestNativeContainerPlanProtectsTheAgentNpmFolders`.
+15. <a id="source-15"></a> [Mount guard](../../internal/agentbox/openshell_container_plan_linux.go#L103-L135) — `agentNpmProtected`, `mountOverlaps`; regression `TestNativeContainerPlanProtectsTheAgentNpmFolders`.
 16. <a id="source-16"></a> [Image regression](../../internal/agentbox/resolved_image_test.go#L112-L197) — `TestResolvedImage_AgentNpmPackageSelectsTheManagedPrefix`, `TestResolvedImage_UnsuppliedAgentNpmInstallFollowsOCIFeatures`.
 17. <a id="source-17"></a> [scripts/smoke/image-ensure.sh](../../scripts/smoke/image-ensure.sh#L23-L27) — managed and user package paths, write refusal and forced update.
 18. <a id="source-18"></a> [scripts/smoke/common.sh](../../scripts/smoke/common.sh#L105-L128) — `smoke_check_image_identity` managed-prefix owner and mode.
@@ -168,4 +168,4 @@ governs registry dial, TLS and response reads. [21](#source-21)
 32. <a id="source-32"></a> [Runtime Codex update](../../cmd/yoloctl/codex_catalog.go#L36-L172) — shared install sequence, invalidation, old-installation comparison and restore.
 33. <a id="source-33"></a> [Confined Codex capture](../../cmd/yoloctl/codex_catalog.go#L205-L269) — run gate, managed executable and catalog decoding.
 34. <a id="source-34"></a> [Installed catalog publication and requirements writer](../../internal/agentbox/codex_projection.go#L617-L757).
-35. <a id="source-35"></a> [Inspect Codex runtime diagnostics](../../cmd/yoloctl/agentbox_inspect.go#L223-L261) — publication verification; `buildInspectReport` (L507–L511) reports it without a declared model request.
+35. <a id="source-35"></a> [Inspect Codex runtime diagnostics](../../cmd/yoloctl/agentbox_inspect.go#L223-L261) — publication verification; `buildInspectReport` (L511–L515) reports it without a declared model request.

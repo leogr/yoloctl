@@ -252,6 +252,7 @@ func registerFlagCompleters(root *cobra.Command) {
 		{[]string{"box", "create"}, "template", completeTemplates},
 		{[]string{"box", "create"}, "variant", completeTemplateVariants},
 		{[]string{"box", "copy"}, "mount", completeGrantedMountSources},
+		{[]string{"box", "set"}, "mount", completeGrantedMountSources},
 		{[]string{"box", "list"}, "workdir", completeDeclaredWorkdirs},
 		{[]string{"account", "auth", "import"}, "file", completeHostFiles},
 		{[]string{"audit", "logs"}, "box", completeKnownBoxes},

@@ -112,7 +112,7 @@ cancellation ends either request. [5](#source-5) [7](#source-7)
 14. <a id="source-14"></a> [Claude profile storage](claude-auth.md) — managed relocation, supported local formats, import and preservation order.
 15. <a id="source-15"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L44-L47) — native state path and required environment.
 16. <a id="source-16"></a> [cmd/yoloctl/secret_prompt_unix.go](../../cmd/yoloctl/secret_prompt_unix.go#L22) — `readHiddenLine`: echo off before the prompt, a polled read with nothing left reading after cancellation, settings restored on every return.
-17. <a id="source-17"></a> [Native launch plan](../../internal/agentbox/openshell_container_plan_linux.go#L147) — private bootstrap and literal precedence in `bootstrapForCreated`.
-18. <a id="source-18"></a> [Privileged engine launch](../../internal/container/container.go#L82) — private entry inheritance with only its key in argv.
+17. <a id="source-17"></a> [Native launch plan](../../internal/agentbox/openshell_container_plan_linux.go#L151) — private bootstrap and literal precedence in `bootstrapForCreated`.
+18. <a id="source-18"></a> [Privileged engine launch](../../internal/container/container.go#L129) — private entry inheritance with only its key in argv.
 19. <a id="source-19"></a> [Privileged child environment](../../internal/boxendpoint/boxendpoint.go#L148-L201) — workload literals and account-map precedence.
 20. <a id="source-20"></a> [Profile decode](../../internal/agentprofile/profile.go#L939-L955) — strict load and rename diagnostic.

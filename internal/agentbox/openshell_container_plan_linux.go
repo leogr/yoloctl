@@ -128,6 +128,10 @@ func planNativeContainer(c *Config, image string, current spaceenv.Context, rele
 				return container.RunOptions{}, nativeContainerPlan{}, fmt.Errorf("mount target %s conflicts with %s, which holds the agent's program or its update user's home; choose another target", target, protected)
 			}
 		}
+		if mount.IsTmpfs() {
+			// The sandbox identity this plan boots, the same selected context.
+			mount.Tmpfs.UID, mount.Tmpfs.GID = current.UID, current.GID
+		}
 		mounts = append(mounts, mount)
 	}
 	options.Mounts = append(mounts,

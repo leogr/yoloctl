@@ -23,7 +23,7 @@ func TestCacheBindingKeepsPolicyAndRejectsMountOverlap(t *testing.T) {
 	}
 	c := validConfig()
 	before := mustCompose(t, c)
-	opts := container.RunOptions{Mounts: buildMounts(c)}
+	opts := container.RunOptions{Mounts: mustBuildMounts(c)}
 	if err := addCacheOptions(c, &opts, 1000, 1001); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestCacheBindIsNotRecreateDrift(t *testing.T) {
 	source, _ := boxcache.Path(c.Name)
 	command := sandbox.EntrypointArgs(c.Workdir.ContainerPath(), false, "sleep", "infinity")
 	for _, bound := range []bool{false, true} {
-		mounts := buildMounts(c)
+		mounts := mustBuildMounts(c)
 		if bound {
 			mounts = append(mounts, container.Mount{Source: source, Destination: boxcache.Target})
 		}

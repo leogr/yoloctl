@@ -128,8 +128,9 @@ grant is missing. Operators cannot read space grants (`space.settings` and
 `box create --manifest-only` validates and **saves** a declaration. It skips the
 live-grant preflight that runs at materialization. Use it only for a declaration
 you intend to keep; never as a read-only probe or proof of a live share.
-`box set` has no `--mount`; an existing box needs an explicitly reviewed
-`box edit`, not an invented flag or generic regex tool.
+`box set --mount` only adds a new target or resizes a tmpfs; any other mount
+change needs an explicitly reviewed `box edit`, not an invented flag or
+generic regex tool.
 
 ## Add a new worker
 

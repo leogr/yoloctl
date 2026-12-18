@@ -92,6 +92,24 @@ The worker independently checks its native paths and live grants; ordinary
 ungranted project declarations may still defer grant checks. [10](#source-10)
 [11](#source-11) [14](#source-14) [15](#source-15) [16](#source-16)
 
+[FACT] A `mounts` entry is a host bind unless it says `type: tmpfs`; an
+absent type and `type: bind` mean the same thing, and existing bind YAML and
+controller JSON are unchanged. A tmpfs has a clean absolute `target` and a
+positive `size` whose spelling is kept, and never a `source` or `read_only`
+(present even as `""`, null or false). Decoding checks key presence, merged keys
+included, with the strict decoder's unknown, duplicate and trailing-document
+refusals. Save, create, set, edit and runtime preflight refuse a tmpfs that
+masks or is masked by the workdir, another mount, the agent's account-state
+destination or yoloctl's own infrastructure. A tmpfs has no host path: host
+and operator requests forward `tmpfs:TARGET:size=8g` unchanged, and grant,
+canonicalization, import remap and copy's account-root checks skip it. A path
+inside an operator's own tmpfs is not mapped to a same-named granted host
+folder. `box set --mount` appends a target or resizes a tmpfs in place; box
+edit changes or removes the rest. [36](#source-36) [37](#source-37)
+[38](#source-38) [39](#source-39) [40](#source-40)
+
+Tmpfs mounts verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes.
+
 [FACT] `box copy` copies settings, not project contents, account state or runtime.
 Cross-space copy reads a source snapshot and selects the destination's account
 of that name unless overridden. Ephemeral storage is derived for the new box.
@@ -131,11 +149,11 @@ Model-request fields verified on `e8308768` and accompanying changes.
 12. <a id="source-12"></a> [cmd/yoloctl/agentbox_copy.go](../../cmd/yoloctl/agentbox_copy.go#L26) — copy merge and destination validation.
 13. <a id="source-13"></a> [internal/agentprofile/profile.go](../../internal/agentprofile/profile.go#L54) — adapter schema and lookup.
 14. <a id="source-14"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L275) — `expandControllerPaths` validates and canonicalizes host path flags.
-15. <a id="source-15"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2401) — `rejectAccountRootBinds` checks the native worker's path namespace.
+15. <a id="source-15"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2450) — `rejectAccountRootBinds` checks the native worker's path namespace.
 16. <a id="source-16"></a> [cmd/yoloctl/controller_client_test.go](../../cmd/yoloctl/controller_client_test.go#L18) — host alias, disk identity, project-path and pre-dispatch command regressions.
 17. <a id="source-17"></a> [resolved_image.go](../../internal/agentbox/resolved_image.go#L12) — image validation at resolution.
 18. <a id="source-18"></a> [agentbox_reconcile_test.go](../../cmd/yoloctl/agentbox_reconcile_test.go#L71) — reject invalid changes; repair a missing image.
-19. <a id="source-19"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L752-L756) — image validation at persistence.
+19. <a id="source-19"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L756-L760) — image validation at persistence.
 20. <a id="source-20"></a> [internal/vm/vm.go](../../internal/vm/vm.go#L1) — `Driver`, `ForSpace`
 21. <a id="source-21"></a> [bootstrap](../../internal/spaceconfig/bootstrap.go#L63) — `VMSettings`, `Validate`.
 22. <a id="source-22"></a> [assets/lima/yoloctl.yaml.tmpl](../../assets/lima/yoloctl.yaml.tmpl#L6) — image pins and system provisioning.
@@ -146,9 +164,14 @@ Model-request fields verified on `e8308768` and accompanying changes.
 27. <a id="source-27"></a> [Lima stack](lima-stack.md) — archive selection and privilege evidence.
 28. <a id="source-28"></a> [internal/strictyaml/marshal.go](../../internal/strictyaml/marshal.go#L1) — `Marshal`; marshal_test.go and agentbox session_command_test.go `TestSaveLoadsBackMultilineStrings`.
 29. <a id="source-29"></a> [Box declaration](../../internal/agentbox/agentbox.go#L152) — `Config.SecretInjection` and `Save`.
-30. <a id="source-30"></a> [Box create/show](../../cmd/yoloctl/agentbox.go#L1044) — create flags, Config construction and requested-name views.
+30. <a id="source-30"></a> [Box create/show](../../cmd/yoloctl/agentbox.go#L1062) — create flags, Config construction and requested-name views.
 31. <a id="source-31"></a> [Copy declarations](../../cmd/yoloctl/agentbox_copy.go#L275-L281) — inherit or replace reference pairs.
-32. <a id="source-32"></a> [Set declarations](../../cmd/yoloctl/agentbox_reconcile.go#L873) — append pairs with `applySetOptions`.
+32. <a id="source-32"></a> [Set declarations](../../cmd/yoloctl/agentbox_reconcile.go#L888) — append pairs with `applySetOptions`.
 33. <a id="source-33"></a> [Model request validation](../../internal/agentbox/model_request.go#L10-L23).
 34. <a id="source-34"></a> [Copy](../../cmd/yoloctl/agentbox_copy.go#L262-L274).
-35. <a id="source-35"></a> [Set](../../cmd/yoloctl/agentbox_reconcile.go#L855-L881).
+35. <a id="source-35"></a> [Set](../../cmd/yoloctl/agentbox_reconcile.go#L870-L901).
+36. <a id="source-36"></a> [Mount schema and checks](../../internal/agentbox/mount.go#L38-L245) — `Mount`, `SizeBytes`, `SameMount`, `ValueProblem`, `CheckMountFieldPresence`, `checkManifestMountFields` (called by `ParseManifest`), `infrastructureTargets`, `validateMountPlacement`, `ValidateTmpfsTarget`; tests in mount_test.go.
+37. <a id="source-37"></a> [Mount flags](../../cmd/yoloctl/agentbox.go#L1516-L1593) — `mountFlagHelp`, `tmpfsMountPrefix`, `parseTmpfsMountSpec`; common validation in `requireResolvableManifestWithGrants` (L2529) and runtime preflight `validateAgentboxRuntime` (L2349).
+38. <a id="source-38"></a> [Set mounts](../../cmd/yoloctl/agentbox_reconcile.go#L1004-L1034) — `setMounts`; flag at L707; tests in tmpfs_mount_test.go.
+39. <a id="source-39"></a> [Host paths](../../cmd/yoloctl/agentstate.go#L116-L260) — tmpfs skipped by account-slot normalization, `canonicalizeUserMountSources` and `agentboxHostMounts`; also skipped in copy's `stripManagedStateMounts`, import remap and `validateImportedGrants`, and trigger path checks.
+40. <a id="source-40"></a> [Operator paths](../../cmd/yoloctl/controller_operator.go#L439-L520) — `mapOperatorPath`, `translateOperatorRequest`; the host's `expandControllerPaths` forwards the token the same way.

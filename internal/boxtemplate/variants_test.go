@@ -137,3 +137,45 @@ func TestTemplateVariantRefusals(t *testing.T) {
 		}
 	}
 }
+
+// A template mount may be a tmpfs: it needs no source, merges by target, and
+// compares by kind and bytes, so another spelling of one size changes nothing.
+func TestTemplateTmpfsMounts(t *testing.T) {
+	const manifest = `
+agent: none
+mounts: [{type: tmpfs, target: /tmp/yolo-ci, size: 8g}, {source: /srv/a, target: /data}]
+variants:
+  - name: same
+    mounts: [{type: tmpfs, target: /tmp/yolo-ci, size: 8192MiB}, {type: bind, source: /srv/a, target: /data}]
+  - name: bigger
+    mounts: [{type: tmpfs, target: /tmp/yolo-ci, size: 16g}]
+  - name: kind
+    mounts: [{source: /srv/ci, target: /tmp/yolo-ci}]
+`
+	_, variants, err := parseManifest([]byte(manifest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if same := variants[0]; len(same.Warnings) != 0 || len(same.Settings.Mounts) != 2 || same.Settings.Mounts[0].Size != "8g" {
+		t.Fatalf("equivalent variant = %+v", same)
+	}
+	if bigger := variants[1]; !slices.Equal(bigger.Warnings, []string{`variant "bigger" overrides the template's mount at /tmp/yolo-ci (tmpfs (8 GiB) → tmpfs (16 GiB))`}) || bigger.Settings.Mounts[1].Size != "16g" {
+		t.Fatalf("resized variant = %+v", bigger)
+	}
+	if kind := variants[2]; !slices.Equal(kind.Warnings, []string{`variant "kind" overrides the template's mount at /tmp/yolo-ci (tmpfs (8 GiB) → /srv/ci)`}) {
+		t.Fatalf("kind switch = %+v", kind.Warnings)
+	}
+	for raw, want := range map[string]string{
+		"agent: none\nmounts: [{type: tmpfs, source: /h, target: /tmp/a, size: 1g}]":       "mounts[0].source does not apply to tmpfs",
+		"agent: none\nmounts: [{type: tmpfs, target: /tmp/a, read_only: false, size: 1g}]": "mounts[0].read_only does not apply to tmpfs",
+		"agent: none\nmounts: [{type: tmpfs, target: /tmp/a}]":                             "mounts[0].size is required",
+		"agent: none\nmounts: [{source: /h, target: /x, size: null}]":                      "mounts[0].size applies only to tmpfs",
+		"agent: none\nmounts: [{type: \"\", source: /h, target: /x}]":                      "mounts[0].type is empty",
+		"agent: none\nmounts: [{type: tmpfs, target: /, size: 1g}]":                        `mounts[0].target "/" would hide the whole filesystem`,
+		"agent: none\nmounts: [{type: tmpfs, target: /tmp/a, size: 1g, mode: x}]":          "field mode not found",
+	} {
+		if _, _, err := parseManifest([]byte(raw)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", raw, err, want)
+		}
+	}
+}

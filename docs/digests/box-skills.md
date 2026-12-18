@@ -134,7 +134,7 @@ recreation. [11](#source-11) [12](#source-12) [16](#source-16) [17](#source-17)
 11. <a id="source-11"></a> [Baseline policy](../../internal/agentbox/compose.go#L474) — read-only `/usr`.
 12. <a id="source-12"></a> [Runtime comparison](../../internal/agentbox/skills.go#L36-L68) — classifies and compares inspected skill mounts.
 13. <a id="source-13"></a> [Native creation](../../internal/agentbox/openshell_create_linux.go#L53-L88) — mounts and private publication before Codex requirements.
-14. <a id="source-14"></a> [Privileged creation](../../internal/agentbox/live.go#L383-L427) — same publisher and mount selection.
+14. <a id="source-14"></a> [Privileged creation](../../internal/agentbox/live.go#L391-L435) — same publisher and mount selection.
 15. <a id="source-15"></a> [Runtime features](../../internal/agentbox/privileged.go#L35-L59) — includes operator image setup from an effective capability.
 16. <a id="source-16"></a> [Replacement consent](../../internal/agentbox/reconcile.go#L184-L186) — protects the existing container before applying effects.
 17. <a id="source-17"></a> [Diff plan](../../internal/agentbox/diff.go#L233-L251) — records the mount difference independently of the displayed reason.

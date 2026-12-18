@@ -53,7 +53,7 @@ func removedDeclarationPermissions(ctx context.Context, next *agentbox.Config) b
 	}
 	for _, mount := range previous.Mounts {
 		if !slices.ContainsFunc(next.Mounts, func(n agentbox.Mount) bool {
-			return mount.Source == n.Source && mount.Target == n.Target && (mount.ReadOnly || !n.ReadOnly)
+			return mount.IsTmpfs() == n.IsTmpfs() && mount.Source == n.Source && mount.Target == n.Target && (mount.ReadOnly || !n.ReadOnly)
 		}) {
 			return true
 		}

@@ -576,9 +576,18 @@ func writeAgentboxShow(w io.Writer, d *container.Details, querySpace string, ll 
 		_, _ = fmt.Fprintln(w, "Mounts:   (none)")
 	} else {
 		_, _ = fmt.Fprintln(w, "Mounts:")
+		var tmpfs []container.DetailMount
 		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-		_, _ = fmt.Fprintln(tw, "  SOURCE\tDESTINATION\tMODE")
+		header := false
 		for _, m := range d.Mounts {
+			if m.Tmpfs {
+				tmpfs = append(tmpfs, m)
+				continue
+			}
+			if !header {
+				_, _ = fmt.Fprintln(tw, "  SOURCE\tDESTINATION\tMODE")
+				header = true
+			}
 			mode := "rw"
 			if m.ReadOnly {
 				mode = "ro"
@@ -587,6 +596,9 @@ func writeAgentboxShow(w io.Writer, d *container.Details, querySpace string, ll 
 		}
 		if err := tw.Flush(); err != nil {
 			return err
+		}
+		for _, m := range tmpfs {
+			_, _ = fmt.Fprintf(w, "  %s\n", tmpfsMountLine(m.TmpfsSize, m.Destination))
 		}
 	}
 	// Filter the nerdctl + containerd + OCI image-baked labels — they
@@ -703,9 +715,11 @@ func isInternalLabel(key string) bool {
 // and machine consumers shouldn't be tempted to read them out.
 func writeAgentboxShowJSON(w io.Writer, d *container.Details, querySpace string, ll landlockState, state agentStateMount, meta agentboxShowMetadata, sess sessionStatus, resolved *boxstate.Box) error {
 	type mountJSON struct {
-		Source      string `json:"source"`
+		Type        string `json:"type,omitempty"`
+		Source      string `json:"source,omitempty"`
 		Destination string `json:"destination"`
 		ReadOnly    bool   `json:"read_only"`
+		SizeBytes   int64  `json:"size_bytes,omitempty"`
 	}
 	type landlockJSON struct {
 		Summary         string `json:"summary"`
@@ -789,6 +803,10 @@ func writeAgentboxShowJSON(w io.Writer, d *container.Details, querySpace string,
 	}
 	mounts := make([]mountJSON, 0, len(d.Mounts))
 	for _, m := range d.Mounts {
+		if m.Tmpfs {
+			mounts = append(mounts, mountJSON{Type: agentbox.MountTypeTmpfs, Destination: m.Destination, ReadOnly: m.ReadOnly, SizeBytes: m.TmpfsSize})
+			continue
+		}
 		mounts = append(mounts, mountJSON{
 			Source:      m.Source,
 			Destination: m.Destination,
@@ -1359,7 +1377,7 @@ func registerAgentboxCreateFlags(cmd *cobra.Command, opts *agentboxCreateOptions
 	cmd.Flags().StringSliceVar(&opts.Capabilities, "capability", nil, "Explicit positive capability to grant (repeatable), e.g. network.github, or fs.pty.allocate to let the box allocate pseudo-terminals (tmux, script, PTY-backed tests). See yoloctl box inspect for the effective set.")
 	cmd.Flags().StringSliceVar(&opts.DropCapabilities, "drop-capability", nil, "Drop a capability from the box's default+explicit set (repeatable), e.g. fs.workdir.write. Cannot deny a capability a resolved feature requires (that fails with an explanation).")
 	cmd.Flags().StringVar(&specs.Triggers, "triggers", "", "Set the lifecycle trigger list as YAML or JSON; [] clears it")
-	cmd.Flags().StringArrayVar(&specs.Mounts, "mount", nil, "Extra bind mount source:target[:ro] (repeatable; host source accepts ~ or relative paths, target must be absolute). Advanced escape hatch beyond /workdir and the managed account-state mount.")
+	cmd.Flags().StringArrayVar(&specs.Mounts, "mount", nil, mountFlagHelp)
 	cmd.Flags().StringArrayVar(&specs.Secrets, "secret", nil, "Request an account secret by KEY or KEY:ENV (repeatable)")
 	cmd.Flags().StringArrayVar(&specs.Envs, "env", nil, "Set or replace one box environment entry KEY=VALUE (repeatable). Keeps other template entries. Put secrets in the box's account.")
 	cmd.Flags().StringArrayVar(&specs.Ports, "port", nil, "Forward a port into the box (repeatable). Docker host:container order: published:target (e.g. 8080:3000), or a bare target (e.g. 3000) which publishes on the same port. host_ip/protocol default to 127.0.0.1/tcp.")
@@ -1495,6 +1513,8 @@ func parsePortFlags(specs []string) ([]agentbox.Port, error) {
 	return out, nil
 }
 
+const mountFlagHelp = "Extra bind mount source:target[:ro] (repeatable; host source accepts ~ or relative paths, target must be absolute), or tmpfs:TARGET:size=8g. Advanced escape hatch beyond /workdir and the managed account-state mount."
+
 // parseMountFlags parses the repeatable --mount flag values into agentbox
 // Mounts. Each spec is "source:target[:ro]" — a host source (tilde-expanded
 // and made absolute), an absolute in-container target, and an optional ":ro"
@@ -1517,11 +1537,19 @@ func parseMountFlags(specs []string) ([]agentbox.Mount, error) {
 	return out, nil
 }
 
+// tmpfsMountPrefix selects a tmpfs before any source expansion; a host folder
+// named tmpfs stays expressible as ./tmpfs:/target.
+const tmpfsMountPrefix = "tmpfs:"
+
 // parseMountSpec parses one "source:target[:ro]" mount spec. A plain colon
 // split yields exactly two parts (source, target), or three with the last being
 // "ro". The host source accepts the same ~/relative spellings as --workdir and
 // is normalized to absolute here; the container target must already be absolute.
+// "tmpfs:TARGET:size=8g" declares a tmpfs instead and never names a host path.
 func parseMountSpec(s string) (agentbox.Mount, error) {
+	if rest, ok := strings.CutPrefix(s, tmpfsMountPrefix); ok {
+		return parseTmpfsMountSpec(rest)
+	}
 	parts := strings.Split(s, ":")
 	m := agentbox.Mount{}
 	switch len(parts) {
@@ -1545,6 +1573,21 @@ func parseMountSpec(s string) (agentbox.Mount, error) {
 	m.Source = expanded
 	if !filepath.IsAbs(m.Target) {
 		return agentbox.Mount{}, fmt.Errorf("target %q must be an absolute path", m.Target)
+	}
+	return m, nil
+}
+
+// parseTmpfsMountSpec parses the TARGET:size=SIZE after the tmpfs prefix.
+func parseTmpfsMountSpec(rest string) (agentbox.Mount, error) {
+	const expected = "expected tmpfs:TARGET:size=8g"
+	target, option, ok := strings.Cut(rest, ":")
+	size, sized := strings.CutPrefix(option, "size=")
+	if !ok || !sized || strings.ContainsAny(size, ":,=") {
+		return agentbox.Mount{}, errors.New(expected)
+	}
+	m := agentbox.Mount{Type: agentbox.MountTypeTmpfs, Target: target, Size: size}
+	if field, problem := m.ValueProblem(); field != "" {
+		return agentbox.Mount{}, fmt.Errorf("%s %s; %s", field, problem, expected)
 	}
 	return m, nil
 }
@@ -2326,9 +2369,15 @@ func validateAgentboxRuntime(ctx context.Context, c *container.Client, cfg *agen
 	} else if err := requireAccountForCreate(cfg.Space, cfg.Account); err != nil {
 		return runtimePreparation{}, err
 	}
+	if err := agentbox.ValidateTmpfsTarget(cfg, managedStateDest(cfg)); err != nil {
+		return runtimePreparation{}, asUserError(err)
+	}
 	stateMount, stateMountChanged, err := applyAgentStateMount(cfg)
 	if err != nil {
 		return runtimePreparation{}, err
+	}
+	if err := agentbox.ValidateMounts(cfg); err != nil {
+		return runtimePreparation{}, asUserError(err)
 	}
 	if err := agentbox.ValidateDataMountDeclaration(cfg); err != nil {
 		return runtimePreparation{}, asUserError(err)
@@ -2454,8 +2503,8 @@ func rejectAccountRootBinds(cfg *agentbox.Config) error {
 	}
 	managedDest := managedStateDest(cfg)
 	for _, m := range cfg.Mounts {
-		if managedDest != "" && m.Target == managedDest {
-			continue // the managed slot: normalized to the box's own leaf
+		if m.IsTmpfs() || managedDest != "" && m.Target == managedDest {
+			continue // a tmpfs has no host source; the managed slot is the box's own leaf
 		}
 		if err := check("mount source", m.Source); err != nil {
 			return err
@@ -2478,6 +2527,14 @@ func requireResolvableManifest(ctx context.Context, cfg *agentbox.Config) error 
 }
 
 func requireResolvableManifestWithGrants(ctx context.Context, cfg *agentbox.Config, grants *spaceconfig.Config) error {
+	// Before the managed account-state slot is normalized, a tmpfs there
+	// would hide the agent's state.
+	if err := agentbox.ValidateMounts(cfg); err != nil {
+		return asUserError(err)
+	}
+	if err := agentbox.ValidateTmpfsTarget(cfg, managedStateDest(cfg)); err != nil {
+		return asUserError(err)
+	}
 	if err := validateTriggerActions(cfg, triggerRecipeCatalog, grants); err != nil {
 		return asUserError(err)
 	}

@@ -275,15 +275,6 @@ func (p Port) ResolvedProtocol() string {
 	return p.Protocol
 }
 
-// Mount is one extra bind mount beyond the implicit /workdir.
-// Use sparingly — extra mounts widen the agentbox's filesystem
-// surface and force a container recreate when added or removed.
-type Mount struct {
-	Source   string `yaml:"source"`
-	Target   string `yaml:"target"`
-	ReadOnly bool   `yaml:"read_only,omitempty"`
-}
-
 // EnvVar holds a LITERAL environment-variable value. `env` is for
 // non-secret literal configuration only: a box does NOT
 // own secret values. Agent-declared secret_injection rules deliver supported
@@ -415,6 +406,9 @@ func ParseManifest(raw []byte) (*Config, error) {
 	var omitted HelperFamily
 	c := &Config{OpenShellHelper: &omitted}
 	if err := strictyaml.Decode(raw, c); err != nil {
+		return nil, err
+	}
+	if err := checkManifestMountFields(raw, c.Mounts); err != nil {
 		return nil, err
 	}
 	if c.OpenShellHelper == nil {
@@ -594,7 +588,8 @@ func (c *Config) validateAccount() error {
 //     privileged capability (only the privileged setting selects privilege)
 //   - Ports have target & published in [1,65535]; protocol (if set) is
 //     tcp|udp; host_ip (if set) parses; no duplicate published+protocol+host_ip
-//   - Mounts have absolute Source + Target
+//   - Bind mounts have absolute Source + Target; a tmpfs has a clean
+//     absolute target and a positive size, masking no other mount
 //   - Env keys are non-empty (values are literal, non-secret by convention)
 func (c *Config) Validate() error {
 	if err := c.Triggers.Validate(); err != nil {
@@ -729,10 +724,13 @@ func (c *Config) Validate() error {
 		}
 		seenPublished[key] = struct{}{}
 	}
-	if err := ValidateCacheDeclaration(c); err != nil {
-		return err
-	}
 	for i, m := range c.Mounts {
+		if err := validateMount(i, m); err != nil {
+			return err
+		}
+		if m.IsTmpfs() {
+			continue
+		}
 		if m.Source == "" || m.Target == "" {
 			return fmt.Errorf("mounts[%d]: source and target are required", i)
 		}
@@ -742,6 +740,12 @@ func (c *Config) Validate() error {
 		if !filepath.IsAbs(m.Target) {
 			return fmt.Errorf("mounts[%d]: target %q must be an absolute path", i, m.Target)
 		}
+	}
+	if err := ValidateCacheDeclaration(c); err != nil {
+		return err
+	}
+	if err := validateMountPlacement(c); err != nil {
+		return err
 	}
 	for k := range c.Env {
 		if k == "" {

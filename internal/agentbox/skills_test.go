@@ -145,7 +145,7 @@ func TestLiveInspectorKeepsDeclaredSkillPathMounts(t *testing.T) {
 			cfg := validConfig()
 			cfg.Agent, cfg.Account, cfg.Features = "", "none", nil
 			cfg.Mounts = []Mount{{Source: "/host/docs", Target: target, ReadOnly: true}}
-			opts := container.RunOptions{Mounts: buildMounts(cfg)}
+			opts := container.RunOptions{Mounts: mustBuildMounts(cfg)}
 			if err := addBoxSkillMounts(cfg, false, &opts); err != nil {
 				t.Fatal(err)
 			}

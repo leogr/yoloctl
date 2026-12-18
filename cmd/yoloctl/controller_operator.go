@@ -451,9 +451,18 @@ func mapOperatorPath(raw, cwd string, mounts []container.DetailMount, grants *sp
 		path = filepath.Join(cwd, path)
 	}
 	path = filepath.Clean(path)
+	unmapped := fmt.Errorf("operator path %q is not mapped to a granted host directory (ephemeral and account paths cannot be shared)", raw)
 	var best *container.DetailMount
 	for i := range mounts {
 		m := &mounts[i]
+		if m.Tmpfs {
+			// The operator's own tmpfs is memory in its box, never the
+			// host directory a covering grant happens to name alike.
+			if path == m.Destination || strings.HasPrefix(path, m.Destination+"/") {
+				return "", unmapped
+			}
+			continue
+		}
 		if _, granted := grants.GrantFor(m.Source); !granted {
 			continue
 		}
@@ -476,7 +485,7 @@ func mapOperatorPath(raw, cwd string, mounts []container.DetailMount, grants *sp
 			return path, nil
 		}
 	}
-	return "", fmt.Errorf("operator path %q is not mapped to a granted host directory (ephemeral and account paths cannot be shared)", raw)
+	return "", unmapped
 }
 
 func translateOperatorRequest(ctx context.Context, p controller.Principal, req *controller.Request) error {
@@ -505,8 +514,8 @@ func translateOperatorRequest(ctx context.Context, p controller.Principal, req *
 		req.Flags["workdir"][i] = path
 	}
 	for i, raw := range req.Flags["mount"] {
-		if raw == "" {
-			continue
+		if raw == "" || strings.HasPrefix(raw, tmpfsMountPrefix) {
+			continue // a tmpfs names no host path; the worker parses it
 		}
 		source, rest, ok := strings.Cut(raw, ":")
 		if !ok {

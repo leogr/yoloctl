@@ -435,7 +435,8 @@ func recreateReason(c *Config, a ActualState, desiredImage string) string {
 
 // extraMountsRecreateReason reports a non-empty reason when the declared
 // extra mounts (including the agent-state mount) differ from the live
-// container's by target, source, or read-only flag. nil-vs-nil
+// container's by target, kind, bind source, read-only flag or tmpfs size in
+// bytes. Order and equivalent size spellings do not matter. nil-vs-nil
 // (no extra mounts on either side) compares equal.
 func extraMountsRecreateReason(desired, actual []Mount) string {
 	if len(desired) != len(actual) {
@@ -447,7 +448,7 @@ func extraMountsRecreateReason(desired, actual []Mount) string {
 	}
 	for _, m := range desired {
 		got, ok := byTarget[m.Target]
-		if !ok || got.Source != m.Source || got.ReadOnly != m.ReadOnly {
+		if !ok || !SameMount(got, m) {
 			return fmt.Sprintf("extra mount %s changed", m.Target)
 		}
 	}

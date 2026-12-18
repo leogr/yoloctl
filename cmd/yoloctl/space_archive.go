@@ -605,7 +605,9 @@ func prepareImportedSpaceWith(cmd *cobra.Command, name string, m spacearchive.Ma
 			cfg.Workdir.Canonical = cfg.Workdir.Source
 		}
 		for i := range cfg.Mounts {
-			cfg.Mounts[i].Source = remap(cfg.Mounts[i].Source)
+			if !cfg.Mounts[i].IsTmpfs() {
+				cfg.Mounts[i].Source = remap(cfg.Mounts[i].Source)
+			}
 		}
 		if options.checkCatalog == nil {
 			if err := validateImportedGrants(cfg, imported); err != nil {
@@ -701,7 +703,7 @@ func validateImportedGrants(cfg *agentbox.Config, space *spaceconfig.Config) err
 		}
 	}
 	for _, m := range cfg.Mounts {
-		if dest := managedStateDest(cfg); dest != "" && m.Target == dest {
+		if dest := managedStateDest(cfg); m.IsTmpfs() || dest != "" && m.Target == dest {
 			continue
 		}
 		if err := check(m.Source, !m.ReadOnly); err != nil {

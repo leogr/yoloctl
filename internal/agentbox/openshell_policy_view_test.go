@@ -16,7 +16,7 @@ func TestRuntimePolicyViewNeverHashesLegacyMirrorForNativeFailure(t *testing.T) 
 	for _, kind := range []string{"native", "mixed-native", "legacy"} {
 		t.Run(kind, func(t *testing.T) {
 			cfg := validConfig()
-			inspector := fixtureLiveInspector(t, cfg, sandbox.EntrypointArgs(cfg.Workdir.ContainerPath(), false, "sleep", "infinity"), buildMounts(cfg))
+			inspector := fixtureLiveInspector(t, cfg, sandbox.EntrypointArgs(cfg.Workdir.ContainerPath(), false, "sleep", "infinity"), mustBuildMounts(cfg))
 			root := os.Getenv("WORKDIR_TEST_FIXTURE")
 			if err := os.WriteFile(filepath.Join(root, "policy.yaml"), []byte("old-legacy-policy"), 0600); err != nil {
 				t.Fatal(err)

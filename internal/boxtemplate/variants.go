@@ -195,7 +195,7 @@ func mergeVariant(settings, overlay Settings, name string, replace map[string]bo
 	}
 	if settings.Has("mounts") && overlay.Has("mounts") && !replace["mounts"] {
 		fields["mounts"] = mergeEntries(&v, "mounts", settings.Mounts, overlay.Mounts,
-			func(m agentbox.Mount) string { return m.Target }, "mount at ", formatVariantMount, func(m agentbox.Mount) agentbox.Mount { return m })
+			func(m agentbox.Mount) string { return m.Target }, "mount at ", formatVariantMount, normalizeVariantMount)
 	}
 	if settings.Has("ports") && overlay.Has("ports") && !replace["ports"] {
 		fields["ports"] = mergeEntries(&v, "ports", settings.Ports, overlay.Ports,
@@ -314,10 +314,27 @@ func formatArguments(args []string) string {
 }
 
 func formatVariantMount(m agentbox.Mount) string {
+	if m.IsTmpfs() {
+		if size, err := m.SizeBytes(); err == nil {
+			return "tmpfs (" + agentbox.FormatSize(size) + ")"
+		}
+		return "tmpfs (size " + strconv.Quote(m.Size) + ")"
+	}
 	if m.ReadOnly {
 		return m.Source + " read-only"
 	}
 	return m.Source
+}
+
+// normalizeVariantMount compares mounts by effective kind and tmpfs bytes, so
+// an explicit bind or another spelling of the same size is the same entry.
+func normalizeVariantMount(m agentbox.Mount) agentbox.Mount {
+	if !m.IsTmpfs() {
+		m.Type = ""
+	} else if size, err := m.SizeBytes(); err == nil {
+		m.Size = strconv.FormatInt(size, 10)
+	}
+	return m
 }
 
 func formatVariantPort(p agentbox.Port) string {

@@ -1,6 +1,6 @@
 # Policy boundaries
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; baseline writable paths at `e3b21585fc6a31b400f01455a70838d8ebdbabb7` and accompanying changes; agent npm grant `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; re-read cited sources when changing behavior. First-label host wildcard rules verified at `76e717e28b4ab8df460dfd648de4b96bbc09b23d` and accompanying changes. Rust grant verified at `c5d2a96b433a6ee233a9647f625ae3239781038b` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; baseline writable paths at `e3b21585fc6a31b400f01455a70838d8ebdbabb7` and accompanying changes; agent npm grant `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; re-read cited sources when changing behavior. First-label host wildcard rules verified at `76e717e28b4ab8df460dfd648de4b96bbc09b23d` and accompanying changes. Rust grant verified at `c5d2a96b433a6ee233a9647f625ae3239781038b` and accompanying changes. Tmpfs mounts verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes.
 
 Image composition, build caches and built-in installers are in
 [image composition](image-composition.md); agent updates in a running box are
@@ -26,6 +26,13 @@ matching its bind (`read_only` for `:ro`, otherwise `read_write`) unless an
 equal or broader entry already covers it, such as the account-state slot under
 `/home/sandbox`. Tests include byte-exact policy goldens.
 [1](#source-1) [3](#source-3) [8](#source-8) [10](#source-10) [20](#source-20)
+
+[FACT] A declared tmpfs is a writable extra mount for policy and feature
+overlap. The `/tmp` baseline covers `/tmp/yolo-ci`, so its policy bytes are
+unchanged; any other target adds exactly its own `read_write` entry, and the
+PATH-directory lint refuses one over a lookup directory. No capability is
+added. Its runtime options include `exec`, so a build can run what it built.
+[26](#source-26) [27](#source-27)
 
 [FACT] Static tests compare explicit agentless GitHub/npm grants with existing
 goldens and filesystem policy across network modes, and check that a read-only
@@ -85,7 +92,7 @@ and ancestry, not by who supplied the bytes; `network.cargo` is unchanged.
 1. <a id="source-1"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L44-L320) — `ComposePolicy` through `compilePolicy`, including `AgentNpmPackage`.
 2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L1-L167) — `Feature`, builtin install and capability declarations.
 3. <a id="source-3"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L344-L425) — `lintReadWriteDevSymlink` through `lintHostPattern`.
-4. <a id="source-4"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L346) — runtime options, bind mounts and environment.
+4. <a id="source-4"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L354) — runtime options, bind mounts and environment.
 5. <a id="source-5"></a> [assets/containers/agentbox/yoloctl-entrypoint.sh](../../assets/containers/agentbox/yoloctl-entrypoint.sh#L26) — GID-zero guard and identity alignment.
 
 6. <a id="source-6"></a> [assets/embed.go](../../assets/embed.go#L1) — embedded assets; the v0.0.72 `SandboxVersion` pins and legacy Rego embed are removed by the retirement (tree `3cc5e841`), the native runtime, its Rego and the generated qualification selection are embedded through `internal/nativeartifacts` (`embedded/selection/`, git-ignored, written by `make build`); `assets/native_openshell.go` keeps an empty default; `assets/sandbox/sandbox-policy.rego` stays only as a test fixture.
@@ -110,3 +117,5 @@ and ancestry, not by who supplied the bytes; `network.cargo` is unchanged.
 23. <a id="source-23"></a> [Pinned OpenShell validator](https://github.com/ai-openshell/openshell/blob/152c59d3178039e3fbb4a5595f9fff7216a6be92/crates/openshell-policy-runtime-interface/src/l7/mod.rs#L380-L421) — `validate_host_wildcard`.
 24. <a id="source-24"></a> [Pinned OpenShell policy](../../third_party/openshell/sandbox-policy-0.1.10.rego#L107-L125) — `endpoint_allowed` uses dot-delimited matching.
 25. <a id="source-25"></a> [Rust environment](rust.md) — `network.rust` grants and their limits.
+26. <a id="source-26"></a> [Tmpfs policy regressions](../../internal/agentbox/policy_golden_test.go#L420-L477) — covered, uncovered, both orders, sibling prefix and PATH refusal in `TestPolicyGrantsDeclaredExtraMounts`.
+27. <a id="source-27"></a> [Tmpfs argv](../../internal/container/container.go#L85-L93) — `tmpfsSpec`: `size`, `uid`, `gid`, `mode=0700`, `exec`, `nosuid`, `nodev`.

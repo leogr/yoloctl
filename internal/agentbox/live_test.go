@@ -22,7 +22,7 @@ func TestBuildMounts_MinimumSet(t *testing.T) {
 		// Writable workdir (fs.workdir.write granted) → bind read-write.
 		Capabilities: []string{capabilities.WorkdirWriteCapability},
 	}
-	got := buildMounts(c)
+	got := mustBuildMounts(c)
 	if len(got) != 5 {
 		t.Fatalf("got %d mounts, want 5 (binary, policy YAML, rego, socket dir, workdir)", len(got))
 	}
@@ -56,7 +56,7 @@ func TestBuildMounts_ReadOnlyWorkdir(t *testing.T) {
 		Workdir: Workdir{Mode: WorkdirModeHost, Source: "/host/proj", Canonical: "/host/proj"},
 		// No fs.workdir.write capability → workdir bound read-only.
 	}
-	mounts := buildMounts(c)
+	mounts := mustBuildMounts(c)
 	// Workdir is the last fixed mount (index 4).
 	if !mounts[4].ReadOnly {
 		t.Errorf("workdir mount ReadOnly = false, want true")
@@ -73,7 +73,7 @@ func TestBuildMounts_ExtraMountsAppended(t *testing.T) {
 			{Source: "/host/cache", Target: "/cache"},
 		},
 	}
-	mounts := buildMounts(c)
+	mounts := mustBuildMounts(c)
 	if len(mounts) != 7 {
 		t.Fatalf("got %d mounts, want 7 (5 fixed + 2 extra)", len(mounts))
 	}

@@ -147,4 +147,4 @@ categories to Chat Participants and Details.
 32. <a id="source-32"></a> [Stable launch route](../../cmd/yoloctl/agent_prompt.go#L37-L61) — the native instructions list.
 33. <a id="source-33"></a> [OpenCode reminder plugin](../../assets/team/instructions-v1/hooks/opencode.mjs#L1-L43) — session baseline and output assignment.
 34. <a id="source-34"></a> [OpenCode prompt storage](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/session/prompt.ts#L949-L997) — the plugin receives the message before storage.
-35. <a id="source-35"></a> [Box create](../../cmd/yoloctl/agentbox.go#L1293-L1308) — prepares the session binary for a real agent and ends with `maybeAutoAttachOrStartSession`, which starts a detached agent session with `--no-attach` or without a terminal.
+35. <a id="source-35"></a> [Box create](../../cmd/yoloctl/agentbox.go#L1311-L1326) — prepares the session binary for a real agent and ends with `maybeAutoAttachOrStartSession`, which starts a detached agent session with `--no-attach` or without a terminal.

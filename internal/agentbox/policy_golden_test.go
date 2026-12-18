@@ -444,4 +444,34 @@ func TestPolicyGrantsDeclaredExtraMounts(t *testing.T) {
 	if _, err := compose(Mount{Source: "/s/bin", Target: "/usr/local/bin", ReadOnly: true}); err != nil {
 		t.Fatalf("a read-only bind over a PATH directory: %v", err)
 	}
+
+	// A tmpfs is a writable extra mount: the /tmp baseline covers one beneath
+	// it, and any other target gets exactly its own read_write entry.
+	tmpfs := func(target string) Mount { return Mount{Type: MountTypeTmpfs, Target: target, Size: "1g"} }
+	base, err := compose()
+	if err != nil {
+		t.Fatal(err)
+	}
+	covered, err := compose(tmpfs("/tmp/yolo-ci"))
+	if err != nil || !slices.Equal(covered.FilesystemPolicy.ReadWrite, base.FilesystemPolicy.ReadWrite) || !slices.Equal(covered.FilesystemPolicy.ReadOnly, base.FilesystemPolicy.ReadOnly) {
+		t.Fatalf("covered tmpfs changed the policy: %+v, %v", covered.FilesystemPolicy, err)
+	}
+	for _, order := range [][]Mount{
+		{tmpfs("/scratch"), tmpfs("/var"), tmpfs("/tmpx")},
+		{tmpfs("/tmpx"), tmpfs("/var"), tmpfs("/scratch")},
+	} {
+		doc, err := compose(order...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		added := slices.DeleteFunc(slices.Clone(doc.FilesystemPolicy.ReadWrite), func(p string) bool { return slices.Contains(base.FilesystemPolicy.ReadWrite, p) })
+		slices.Sort(added)
+		// /var contains baseline grants and /tmpx only shares a prefix with /tmp.
+		if !slices.Equal(added, []string{"/scratch", "/tmpx", "/var"}) || !slices.Equal(doc.FilesystemPolicy.ReadOnly, base.FilesystemPolicy.ReadOnly) {
+			t.Fatalf("uncovered tmpfs targets in order %v: added %v, read_only %v", order, added, doc.FilesystemPolicy.ReadOnly)
+		}
+	}
+	if _, err := compose(tmpfs("/usr/local/bin")); err == nil {
+		t.Fatal("a tmpfs over a PATH directory was granted")
+	}
 }

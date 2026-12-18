@@ -72,6 +72,19 @@ func decodeSettings(fields map[string]any) (Settings, error) {
 	if err := strictyaml.Decode(raw, &settings); err != nil {
 		return Settings{}, err
 	}
+	entries, _ := fields["mounts"].([]any)
+	for i, mount := range settings.Mounts {
+		var keys map[string]any
+		if i < len(entries) {
+			keys, _ = entries[i].(map[string]any)
+		}
+		if err := agentbox.CheckMountFieldPresence(i, mount, func(key string) bool {
+			_, present := keys[key]
+			return present
+		}); err != nil {
+			return Settings{}, err
+		}
+	}
 	return settings, nil
 }
 
@@ -97,7 +110,13 @@ func (settings Settings) validate() error {
 	if err := settings.DataMounts.Validate(); err != nil {
 		return err
 	}
-	for _, mount := range settings.Mounts {
+	for i, mount := range settings.Mounts {
+		if field, problem := mount.ValueProblem(); field != "" {
+			return fmt.Errorf("mounts[%d].%s %s", i, field, problem)
+		}
+		if mount.IsTmpfs() {
+			continue // no host source to resolve
+		}
 		if mount.Source == "" || mount.Target == "" {
 			return errors.New("template mounts need source and target paths")
 		}

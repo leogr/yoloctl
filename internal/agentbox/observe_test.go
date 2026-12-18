@@ -31,7 +31,7 @@ func observedConfig() *Config {
 func TestObservationRunOptionsBindTheMountedRootForAgentBoxes(t *testing.T) {
 	ensured, _ := stubObservationRoot(t, nil)
 	c := observedConfig()
-	opts := container.RunOptions{Mounts: buildMounts(c)}
+	opts := container.RunOptions{Mounts: mustBuildMounts(c)}
 	if err := addObservationRunOptions(c, &opts); err != nil {
 		t.Fatal(err)
 	}
@@ -46,13 +46,13 @@ func TestObservationRunOptionsBindTheMountedRootForAgentBoxes(t *testing.T) {
 
 	agentless := validConfig()
 	agentless.Agent = "none"
-	opts = container.RunOptions{Mounts: buildMounts(agentless)}
-	if err := addObservationRunOptions(agentless, &opts); err != nil || len(*ensured) != 1 || len(opts.Mounts) != len(buildMounts(agentless)) {
+	opts = container.RunOptions{Mounts: mustBuildMounts(agentless)}
+	if err := addObservationRunOptions(agentless, &opts); err != nil || len(*ensured) != 1 || len(opts.Mounts) != len(mustBuildMounts(agentless)) {
 		t.Fatalf("agentless boxes get no observation root: %v %v", err, *ensured)
 	}
 
 	for _, target := range []string{"/run/yoloctl", observe.ContainerDir, observe.ContainerDir + "/gen-1"} {
-		opts = container.RunOptions{Mounts: append(buildMounts(c), container.Mount{Source: "/host/x", Destination: target})}
+		opts = container.RunOptions{Mounts: append(mustBuildMounts(c), container.Mount{Source: "/host/x", Destination: target})}
 		if err := addObservationRunOptions(c, &opts); err == nil {
 			t.Errorf("an ordinary mount at %s overlaps the observation directory", target)
 		}
@@ -62,7 +62,7 @@ func TestObservationRunOptionsBindTheMountedRootForAgentBoxes(t *testing.T) {
 func TestObservationRunOptionsFailWhenTheRootCannotBeVerified(t *testing.T) {
 	stubObservationRoot(t, observe.ErrUnavailable)
 	c := observedConfig()
-	opts := container.RunOptions{Mounts: buildMounts(c)}
+	opts := container.RunOptions{Mounts: mustBuildMounts(c)}
 	if err := addObservationRunOptions(c, &opts); !errors.Is(err, observe.ErrUnavailable) {
 		t.Fatalf("an unverified root is never bound: %v", err)
 	}
@@ -107,7 +107,7 @@ func TestObservationBindIsNeverARecreateReason(t *testing.T) {
 	dir, _ := layout.AgentObserveDir(c.Name)
 	command := sandbox.EntrypointArgs(c.Workdir.ContainerPath(), false, "sleep", "infinity")
 	for _, withBind := range []bool{true, false} {
-		mounts := buildMounts(c)
+		mounts := mustBuildMounts(c)
 		if withBind {
 			mounts = append(mounts, container.Mount{Source: dir, Destination: observe.ContainerDir})
 		}

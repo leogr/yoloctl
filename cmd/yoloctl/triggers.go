@@ -250,6 +250,9 @@ func rebindTriggers(triggers trigger.List, source, destination string, remap fun
 				changed = changed || mapped != path
 			}
 			for i, mount := range flags["mount"] {
+				if strings.HasPrefix(mount, tmpfsMountPrefix) {
+					continue // no host path to move
+				}
 				if path, rest, ok := strings.Cut(mount, ":"); ok {
 					mapped := remap(path)
 					flags["mount"][i] = mapped + ":" + rest
@@ -310,6 +313,9 @@ func validateTriggerPaths(space string, flags map[string][]string, grants *space
 		mounts = dropEmptySpecs(mounts)
 	}
 	for _, mount := range mounts {
+		if strings.HasPrefix(mount, tmpfsMountPrefix) {
+			continue // parsed in full below; it has no host source to grant
+		}
 		source, _, ok := strings.Cut(mount, ":")
 		if !ok || source == "" {
 			return errors.New("mount requires an absolute granted host source:target[:ro]")

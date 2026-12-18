@@ -151,9 +151,32 @@ func TestImportRemapsGrantsAndCreatesIndependentIdentity(t *testing.T) {
 	}
 	box.SchemaVersion = agentbox.SchemaVersion
 	box.Account = "none"
+	if err := os.Mkdir(filepath.Join(old, "ref"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(next, "ref"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// A bind moves with the grants; a tmpfs has no host path to move.
+	tmpfs := agentbox.Mount{Type: agentbox.MountTypeTmpfs, Target: "/tmp/yolo-ci", Size: "8g"}
+	box.Mounts = []agentbox.Mount{{Source: filepath.Join(old, "ref"), Target: "/ref", ReadOnly: true}, tmpfs}
 	boxRaw, _ := yaml.Marshal(box)
 	accountRaw, _ := yaml.Marshal(account.New("original", "trial"))
 	seed := &controller.StoreBundle{Schema: 1, Settings: *settings, Accounts: map[string][]byte{"trial": accountRaw}, Boxes: map[string][]byte{"shell": boxRaw}}
+	// A declaration written by 12fbbfb1a, with its binds under the grant.
+	fixture, err := os.ReadFile("../../internal/agentbox/testdata/mounts-12fbbfb1a.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"data", "project"} {
+		for _, root := range []string{old, next} {
+			if err := os.MkdirAll(filepath.Join(root, dir), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	fixture = bytes.ReplaceAll(bytes.Replace(fixture, []byte("name: coder"), []byte("name: previous"), 1), []byte("/home/me"), []byte(old))
+	seed.Boxes["previous"] = bytes.Replace(fixture, []byte("space: default"), []byte("space: original"), 1)
 	for _, name := range []string{"omitted", "keep-go"} {
 		variant := *box
 		variant.Name, variant.ID = name, agentbox.NewIdentity()
@@ -204,6 +227,14 @@ func TestImportRemapsGrantsAndCreatesIndependentIdentity(t *testing.T) {
 	restored, err := agentbox.ParseManifest(seed.Boxes["shell"])
 	if err != nil || restored.Workdir.Canonical != next || restored.OpenShellHelper == nil || *restored.OpenShellHelper != "rust" {
 		t.Fatal("box mapping", restored, err)
+	}
+	if !slices.Equal(restored.Mounts, []agentbox.Mount{{Source: filepath.Join(next, "ref"), Target: "/ref", ReadOnly: true}, tmpfs}) {
+		t.Fatalf("imported mounts = %+v", restored.Mounts)
+	}
+	previous := string(seed.Boxes["previous"])
+	if !strings.Contains(previous, "mounts:\n    - source: "+next+"/data\n      target: /data\n    - source: "+next+"/ref\n      target: /ref\n      read_only: true\n") ||
+		strings.Contains(previous, "type:") || strings.Contains(previous, "size:") {
+		t.Fatalf("previous-version binds were not remapped in their own format:\n%s", previous)
 	}
 	for _, name := range []string{"omitted", "keep-go"} {
 		got, err := agentbox.ParseManifest(seed.Boxes[name])

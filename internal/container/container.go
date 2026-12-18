@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -58,12 +60,57 @@ func (c *Client) Env() string {
 	return c.env
 }
 
-// Mount is a `-v` bind mount spec for Run.
+// Mount is a `-v` bind mount spec for Run, or a private tmpfs when Tmpfs has
+// a size.
 type Mount struct {
 	Source       string
 	Destination  string
 	ReadOnly     bool
 	NonRecursive bool // bind just the directory, excluding nested mounts
+	// Tmpfs selects a `--tmpfs` at Destination instead of a bind; Source,
+	// ReadOnly and NonRecursive do not apply to it.
+	Tmpfs Tmpfs
+}
+
+// Tmpfs is a writable tmpfs of Size bytes owned by UID:GID with mode 0700.
+// Executables may run from it: a build runs the test binaries it just built.
+type Tmpfs struct {
+	Size     int64
+	UID, GID int
+}
+
+// IsTmpfs reports whether m is a tmpfs rather than a bind.
+func (m Mount) IsTmpfs() bool { return m.Tmpfs.Size > 0 }
+
+// tmpfsSpec renders the --tmpfs value from typed values only. A later exec
+// overrides nerdctl's default noexec when the runtime merges the options.
+func tmpfsSpec(m Mount) (string, error) {
+	if !path.IsAbs(m.Destination) || path.Clean(m.Destination) != m.Destination || m.Destination == "/" ||
+		strings.ContainsAny(m.Destination, ":\x00") || m.Tmpfs.UID < 0 || m.Tmpfs.GID < 0 {
+		return "", fmt.Errorf("invalid tmpfs mount at %q", m.Destination)
+	}
+	return fmt.Sprintf("%s:size=%d,uid=%d,gid=%d,mode=0700,exec,nosuid,nodev", m.Destination, m.Tmpfs.Size, m.Tmpfs.UID, m.Tmpfs.GID), nil
+}
+
+// tmpfsConflict refuses a tmpfs that masks, or is masked by, another mount of
+// the same container, including the infrastructure binds assembled for it.
+func tmpfsConflict(mounts []Mount) error {
+	for i, m := range mounts {
+		if !m.IsTmpfs() {
+			continue
+		}
+		target := path.Clean(m.Destination)
+		for j, other := range mounts {
+			if j == i {
+				continue
+			}
+			o := path.Clean(other.Destination)
+			if target == o || strings.HasPrefix(o, strings.TrimSuffix(target, "/")+"/") || strings.HasPrefix(target, strings.TrimSuffix(o, "/")+"/") {
+				return fmt.Errorf("mount target %s conflicts with %s; choose another target", target, o)
+			}
+		}
+	}
+	return nil
 }
 
 // RunOptions describes a container to launch with `nerdctl run`.
@@ -190,7 +237,18 @@ func (c *Client) createOrRun(ctx context.Context, opts RunOptions, start bool, s
 	if memory > 0 {
 		args = append(args, "--memory", strconv.FormatInt(memory, 10))
 	}
+	if err := tmpfsConflict(opts.Mounts); err != nil {
+		return err
+	}
 	for _, m := range opts.Mounts {
+		if m.IsTmpfs() {
+			spec, err := tmpfsSpec(m)
+			if err != nil {
+				return err
+			}
+			args = append(args, "--tmpfs", spec)
+			continue
+		}
 		spec := fmt.Sprintf("%s:%s", m.Source, m.Destination)
 		var modes []string
 		if m.NonRecursive {
@@ -731,11 +789,16 @@ type Details struct {
 // name lookup. An inactive container may have no address.
 func (d *Details) BridgeIP() string { return d.bridgeIP }
 
-// DetailMount is one bind mount from a Details struct.
+// DetailMount is one mount from a Details struct: a bind, or a tmpfs when the
+// runtime recorded that type. A tmpfs has no host source.
 type DetailMount struct {
 	Source      string
 	Destination string
 	ReadOnly    bool
+	Tmpfs       bool
+	// TmpfsSize is the exact size in bytes from the recorded options, or 0
+	// when the record shows no single readable size.
+	TmpfsSize int64
 }
 
 // ContainerIP returns the agentbox container's CNI bridge IPv4 address
@@ -785,6 +848,17 @@ func (c *Client) Inspect(ctx context.Context, name string) (*Details, error) {
 
 // inspectEntry is one element of the `nerdctl inspect` JSON array, shared by
 // single-container Details and the batched RuntimeStates.
+// inspectBind is the part of an inspected mount that a bind records. It is
+// a type of its own so the VM start program, which links this package, keeps
+// its identity: the linker records which package supplies the equality
+// function for this layout, and the record with Type has another layout.
+type inspectBind struct {
+	Source      string
+	Destination string
+	Mode        string
+	RW          bool
+}
+
 type inspectEntry struct {
 	emptyTaskStateObserved     bool
 	inactiveTaskFieldsObserved bool
@@ -807,10 +881,8 @@ type inspectEntry struct {
 		Env    []string
 	} `json:"Config"`
 	Mounts []struct {
-		Source      string
-		Destination string
-		Mode        string
-		RW          bool
+		inspectBind
+		Type string
 	} `json:"Mounts"`
 	HostConfig *struct {
 		CPUQuota   int64  `json:"CpuQuota"`
@@ -835,6 +907,24 @@ func parseInspect(raw []byte, name string) (*Details, error) {
 		return nil, err
 	}
 	return e.details(name)
+}
+
+// recordedTmpfsSize reads the one size=BYTES option, in any position. A
+// missing, repeated or unit-suffixed size stays unknown (0).
+func recordedTmpfsSize(mode string) int64 {
+	var size int64
+	for _, option := range strings.Split(mode, ",") {
+		value, ok := strings.CutPrefix(option, "size=")
+		if !ok {
+			continue
+		}
+		n, err := strconv.ParseInt(value, 10, 64)
+		if size != 0 || err != nil || n <= 0 || strings.TrimLeft(value, "0123456789") != "" {
+			return 0
+		}
+		size = n
+	}
+	return size
 }
 
 // nerdctlNameLabel is the label nerdctl records a container's name in.
@@ -873,6 +963,17 @@ func (e inspectEntry) details(name string) (*Details, error) {
 	}
 	mounts := make([]DetailMount, 0, len(e.Mounts))
 	for _, m := range e.Mounts {
+		if m.Type == "tmpfs" {
+			// nerdctl records the merged tmpfs options in Mode and repeats
+			// them in HostConfig.Tmpfs; only this list is read.
+			mounts = append(mounts, DetailMount{
+				Destination: m.Destination,
+				ReadOnly:    !m.RW || slices.Contains(strings.Split(m.Mode, ","), "ro"),
+				Tmpfs:       true,
+				TmpfsSize:   recordedTmpfsSize(m.Mode),
+			})
+			continue
+		}
 		mounts = append(mounts, DetailMount{
 			Source:      m.Source,
 			Destination: m.Destination,

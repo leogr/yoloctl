@@ -298,8 +298,8 @@ func expandControllerPaths(req *controller.Request, diskID string) error {
 		req.Flags["workdir"][i] = path
 	}
 	for i, raw := range req.Flags["mount"] {
-		if raw == "" {
-			continue
+		if raw == "" || strings.HasPrefix(raw, tmpfsMountPrefix) {
+			continue // a tmpfs names no host path; the worker parses it
 		}
 		source, rest, ok := strings.Cut(raw, ":")
 		if !ok {

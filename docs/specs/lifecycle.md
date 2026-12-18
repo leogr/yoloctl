@@ -13,6 +13,9 @@ apply at the next session. Account contents do not trigger reconcile. CPU/memory
 limits are compared in normalized units, including removal of an explicit cap.
 Primary workdir detection uses recorded runtime arguments, keeping additional
 project mounts distinct; uncertain workdir metadata refuses reconciliation.
+A declared tmpfs is compared by target and bytes, so adding, removing, moving
+or resizing one recreates; each start, restart or recreate gives it an empty
+filesystem, and unreadable size evidence refuses reconciliation.
 Start/restart preserves existing containers. Starting an already-running agent
 box can start a missing session while preserving the container. Starting a
 stopped box or restarting refuses changes requiring
@@ -393,5 +396,5 @@ entry such as `restore` requests `[box, start, writer, --no-attach]` on
 42. <a id="source-42"></a> [Native per-box data folders](../digests/box-data-mounts.md).
 43. <a id="source-43"></a> [Lifecycle trigger declarations and execution](../digests/lifecycle-triggers.md).
 44. <a id="source-44"></a> [Public reconcile and `agentAllocation`](../../cmd/yoloctl/agentbox_reconcile.go#L124-L205) — detached startup after an actual agent container allocation.
-45. <a id="source-45"></a> [Set and edit through `reconcileAndPrint`](../../cmd/yoloctl/agentbox_reconcile.go#L1002-L1013) — the same session step after their saved declaration applies.
+45. <a id="source-45"></a> [Set and edit through `reconcileAndPrint`](../../cmd/yoloctl/agentbox_reconcile.go#L1059-L1070) — the same session step after their saved declaration applies.
 46. <a id="source-46"></a> [Agent conversations and detached startup](../digests/agent-conversations.md) — ports, create, copy, revoke and the pre-native remedy.

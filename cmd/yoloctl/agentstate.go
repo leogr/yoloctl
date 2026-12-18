@@ -101,7 +101,7 @@ func resolveAgentStateForShow(spaceName, name string) agentStateMount {
 // applyAgentStateMount normalizes cfg.Mounts so it carries EXACTLY the
 // managed account-state mount currently resolved from cfg.Account (or none —
 // for account none, or an agent with no managed state). It removes any existing
-// mount at the profile's StateContainerPath (the managed slot) and appends the
+// bind at the profile's StateContainerPath (the managed slot) and appends the
 // freshly-resolved one when enabled, leaving unrelated user mounts
 // untouched.
 //
@@ -130,7 +130,7 @@ func applyAgentStateMount(cfg *agentbox.Config) (agentStateMount, bool, error) {
 	if sc := profile.StateContainerPath; sc != "" {
 		kept := make([]agentbox.Mount, 0, len(cfg.Mounts))
 		for _, m := range cfg.Mounts {
-			if m.Target == sc {
+			if m.Target == sc && !m.IsTmpfs() {
 				continue
 			}
 			kept = append(kept, m)
@@ -161,7 +161,7 @@ func canonicalizeUserMountSources(cfg *agentbox.Config) (bool, error) {
 	changed := false
 	for i := range cfg.Mounts {
 		m := &cfg.Mounts[i]
-		if managedDest != "" && m.Target == managedDest {
+		if m.IsTmpfs() || managedDest != "" && m.Target == managedDest {
 			continue
 		}
 		canonical, _, err := agentbox.CanonicalizeWorkdir(m.Source)
@@ -249,6 +249,9 @@ func agentboxHostMounts(cfg *agentbox.Config) []hostMount {
 	}
 	managedDest := managedStateDest(cfg)
 	for _, m := range cfg.Mounts {
+		if m.IsTmpfs() {
+			continue // VM memory, not a host path
+		}
 		if managedDest != "" && m.Target == managedDest {
 			continue // managed account-state slot — resolved fresh above
 		}

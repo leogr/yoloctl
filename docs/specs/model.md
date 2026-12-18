@@ -93,6 +93,11 @@ controller forwarding, including declaration-only operations. Canonical host
 aliases are checked on the host; the controller retains native-path and live
 grant validation. [1](#source-1)
 
+[FACT] A box `mounts` entry is a host bind by default, or `type: tmpfs` with a
+target and a positive size: memory for one container run, with no host path,
+grant or native directory. It charges the box's memory limit or, with shared
+memory, the workload pool, capped by its size. [1](#source-1) [8](#source-8)
+
 [FACT] Agentless boxes can declare non-secret `session_command` argv for their
 managed session. A manual AIRC server box can run `aircd` this way, retaining the
 normal box/account and confined launch model. Features install tools and a

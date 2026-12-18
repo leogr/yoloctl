@@ -10,6 +10,7 @@ import (
 	"path"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -164,6 +165,13 @@ func (i LiveInspector) Inspect(ctx context.Context, c *Config) (ActualState, err
 			state.ReadOnlyWD = m.ReadOnly
 			state.WorkdirSource = m.Source
 			state.WorkdirDest = m.Destination
+		case m.Tmpfs:
+			// Only a declaration supplies a tmpfs. Its size is compared, so
+			// unreadable evidence stops here instead of planning a change.
+			if m.TmpfsSize <= 0 {
+				return ActualState{}, fmt.Errorf("inspect container %s mounts: the tmpfs at %s reports no size", c.Name, m.Destination)
+			}
+			state.Mounts = append(state.Mounts, Mount{Type: MountTypeTmpfs, Target: m.Destination, ReadOnly: m.ReadOnly, Size: strconv.FormatInt(m.TmpfsSize, 10)})
 		case m.Destination == sandbox.BinaryDirContainerPath,
 			m.Destination == sandbox.PolicyContainerYAMLPath,
 			m.Destination == sandbox.PolicyContainerRegoPath,
@@ -239,7 +247,7 @@ func liveWorkdirMount(details *container.Details) (int, error) {
 	}
 	index := -1
 	for n, mount := range details.Mounts {
-		if mount.Destination != workdir {
+		if mount.Destination != workdir || mount.Tmpfs {
 			continue
 		}
 		if index != -1 {
@@ -501,12 +509,8 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 			details.Labels[LabelSpace] != c.Space || ClassifyRuntime(details).Mode != RuntimeModePrivileged {
 			return errors.New("stopped privileged replacement differs from its admitted container")
 		}
-		for _, mount := range runOpts.Mounts {
-			if !slices.ContainsFunc(details.Mounts, func(actual container.DetailMount) bool {
-				return actual.Source == mount.Source && actual.Destination == mount.Destination && actual.ReadOnly == mount.ReadOnly
-			}) {
-				return fmt.Errorf("stopped privileged replacement lacks its prepared bind at %s", mount.Destination)
-			}
+		if err := verifyPreparedMounts(runOpts.Mounts, details.Mounts); err != nil {
+			return err
 		}
 	}
 	if err := operator.RemoveBox(c.Name, endpoint.Incarnation); err != nil {
@@ -525,6 +529,28 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 		}, runtimeImage.Models)
 	}
 	return a.applyPortForwards(ctx, c, c.Ports)
+}
+
+// verifyPreparedMounts checks a stopped privileged replacement against the
+// mounts prepared for it: each bind by source, destination and mode, and each
+// tmpfs by destination, writable mode and exact size.
+func verifyPreparedMounts(prepared []container.Mount, actual []container.DetailMount) error {
+	for _, mount := range prepared {
+		if mount.IsTmpfs() {
+			if !slices.ContainsFunc(actual, func(a container.DetailMount) bool {
+				return a.Tmpfs && a.Destination == mount.Destination && !a.ReadOnly && a.TmpfsSize == mount.Tmpfs.Size
+			}) {
+				return fmt.Errorf("stopped privileged replacement lacks its prepared tmpfs at %s", mount.Destination)
+			}
+			continue
+		}
+		if !slices.ContainsFunc(actual, func(a container.DetailMount) bool {
+			return !a.Tmpfs && a.Source == mount.Source && a.Destination == mount.Destination && a.ReadOnly == mount.ReadOnly
+		}) {
+			return fmt.Errorf("stopped privileged replacement lacks its prepared bind at %s", mount.Destination)
+		}
+	}
+	return nil
 }
 
 // Recreate replaces an existing agentbox container. Used when a
@@ -658,6 +684,10 @@ func buildRunOptionsWithEnv(c *Config, runtimeImage string, endpoint *EndpointBi
 	} else {
 		labels[labelRuntimeImage] = desired
 	}
+	mounts, err := buildMounts(c)
+	if err != nil {
+		return container.RunOptions{}, err
+	}
 	opts := container.RunOptions{
 		Image:           runtimeImage,
 		Name:            c.Name,
@@ -669,7 +699,7 @@ func buildRunOptionsWithEnv(c *Config, runtimeImage string, endpoint *EndpointBi
 		CPUs:            c.Resources.CPUs,
 		Memory:          c.Resources.Memory,
 		WorkloadPool:    true,
-		Mounts:          buildMounts(c),
+		Mounts:          mounts,
 		Env:             envVars,
 		Sysctl:          []string{"net.ipv4.ip_forward=1"},
 		Detach:          true,
@@ -726,7 +756,11 @@ func splitEnvKeys(v string) []string {
 // extra mounts from the Config. The workdir destination mirrors the
 // canonical host path under /workdir for host workdirs, bare
 // /workdir for ephemeral — see Workdir.ContainerPath.
-func buildMounts(c *Config) []container.Mount {
+//
+// A declared tmpfs belongs to the same numeric identity as the box user
+// (YOLOCTL_HOST_UID/GID in resolveLaunchEnvironment), independently of the
+// root setup process.
+func buildMounts(c *Config) ([]container.Mount, error) {
 	mounts := []container.Mount{
 		{Source: sandbox.BinaryDirHostPath, Destination: sandbox.BinaryDirContainerPath, ReadOnly: true},
 		{Source: sandbox.AgentboxPolicyHostPath(c.Name), Destination: sandbox.PolicyContainerYAMLPath, ReadOnly: true},
@@ -734,14 +768,23 @@ func buildMounts(c *Config) []container.Mount {
 		{Source: sandbox.SocketDirHost(c.Name), Destination: sandbox.SocketDirContainer},
 		{Source: c.Workdir.MountSource(), Destination: c.Workdir.ContainerPath(), ReadOnly: !c.WorkdirWritable()},
 	}
+	uid, gid := spaceenv.Identity()
 	for _, m := range c.Mounts {
+		if m.IsTmpfs() {
+			size, err := m.SizeBytes()
+			if err != nil {
+				return nil, fmt.Errorf("tmpfs mount at %s: %w", m.Target, err)
+			}
+			mounts = append(mounts, container.Mount{Destination: m.Target, Tmpfs: container.Tmpfs{Size: size, UID: uid, GID: gid}})
+			continue
+		}
 		mounts = append(mounts, container.Mount{
 			Source:      m.Source,
 			Destination: m.Target,
 			ReadOnly:    m.ReadOnly,
 		})
 	}
-	return mounts
+	return mounts, nil
 }
 
 // resolveLaunchEnvironment returns sorted container literals and the host UID

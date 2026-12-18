@@ -1,6 +1,6 @@
 # CLI selection, runtime views, and output
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; completion registration re-read at `63b8a5be7896a88f5ecddf6159e2911fbc512fa1` and accompanying changes; space help initialization verified at `64117765f5206b36cab025c10250229f3eb59b78` and accompanying changes; re-read cited sources when changing behavior. nerdctl identifier rules re-read at `fcd4a112` and accompanying changes. Space aggregation waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Team text views verified at `d4bbc4db10e7fbaf3a8ab3edeaa9e321d360fe9d`.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; completion registration re-read at `63b8a5be7896a88f5ecddf6159e2911fbc512fa1` and accompanying changes; space help initialization verified at `64117765f5206b36cab025c10250229f3eb59b78` and accompanying changes; re-read cited sources when changing behavior. nerdctl identifier rules re-read at `fcd4a112` and accompanying changes. Space aggregation waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Team text views verified at `d4bbc4db10e7fbaf3a8ab3edeaa9e321d360fe9d`. Tmpfs mount views verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes.
 
 [FACT] Flag/context space selection is centralized: explicit flag, nonempty
 `YOLOCTL_SPACE`, global context pin, then `default`; explicit positional targets
@@ -81,6 +81,16 @@ remedy replaces the box remedy. The missing-prompt warning at create is
 omitted where team text applies (Pi). Drift and display state do not change.
 [35](#source-35) [36](#source-36)
 
+[FACT] `box show` keeps its bind table and prints each observed tmpfs below
+it as `tmpfs (8 GiB) → /tmp/yolo-ci`, in the largest exact IEC unit or
+bytes, or `tmpfs (size unavailable) → TARGET` without a readable size. `box
+inspect` uses that line for the declared and the runtime mounts separately.
+Their JSON and the template preview add `type: "tmpfs"` and numeric
+`size_bytes` (omitted when unknown) with `destination` and `read_only` and no
+host source; bind JSON is unchanged. `--mount tmpfs:TARGET:size=8g` is accepted
+by create, copy and set, and Tab completion stops at its colon.
+[37](#source-37) [38](#source-38)
+
 [FACT] `space show --json` reports disk/VM metadata and, when reachable, native
 declarations. The top-level `declarations_available` boolean is always present.
 When false, workdirs and box inventories are null and their counts are -1,
@@ -152,11 +162,11 @@ adding a new command. [3](#source-3) [11](#source-11)
 ## Sources
 
 1. <a id="source-1"></a> [cmd/yoloctl/context.go](../../cmd/yoloctl/context.go#L14) — selection helpers.
-2. <a id="source-2"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L52) — box command tree, create defaults and `ensureAgentboxAbsent`; `newAgentboxCreateCmd` at L1041, Args/RunE validation at L1083–L1095.
+2. <a id="source-2"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L52) — box command tree, create defaults and `ensureAgentboxAbsent`; `newAgentboxCreateCmd` at L1059, Args/RunE validation at L1101–L1113.
 3. <a id="source-3"></a> [internal/boxstate/boxstate.go](../../internal/boxstate/boxstate.go#L23-L337) — `Depth` through `ResolveSpace`.
 4. <a id="source-4"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1464) — space JSON and unavailable declarations.
 5. <a id="source-5"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1671) — runtime list JSON and saved data disk bytes.
-6. <a id="source-6"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L3534-L3611) — box state JSON.
+6. <a id="source-6"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L3591-L3668) — box state JSON.
 7. <a id="source-7"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L187) — remote/user/runtime exit classification.
 8. <a id="source-8"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L216) — shared root definitions and TUI.
 9. <a id="source-9"></a> [internal/tui/yoloctlcli/complete.go](../../internal/tui/yoloctlcli/complete.go#L1-L103) — `Complete` and completion result parsing.
@@ -177,7 +187,7 @@ adding a new command. [3](#source-3) [11](#source-11)
 24. <a id="source-24"></a> [Named resolution](../../internal/boxstate/boxstate.go#L277-L528) — `ResolveOne`, `ResolveNamed`, `resolveSpace`, `incompleteAtDeadline`; `TestResolveNamedIsPartialWhenItsContextEnds` in partial_test.go; `TestResolveNamedLimitsPerBoxWorkToTheNamedBoxes` in boxstate_test.go L245.
 25. <a id="source-25"></a> [Name validator](../../internal/layout/layout.go#L55-L115) — `ValidateName`, patterns and reserved names.
 26. <a id="source-26"></a> [Copy validation](../../cmd/yoloctl/agentbox_copy.go#L72-L93) — shared Args and native RunE validate destination/source.
-27. <a id="source-27"></a> [Manifest validation](../../internal/agentbox/agentbox.go#L628-L629) — `Config.Validate` uses the shared box rule.
+27. <a id="source-27"></a> [Manifest validation](../../internal/agentbox/agentbox.go#L623-L624) — `Config.Validate` uses the shared box rule.
 28. <a id="source-28"></a> [nerdctl v2.4.2 validator](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/identifiers/validate.go#L25-L45) — `AllowedIdentifierPattern`, `ValidateDockerCompat`.
 29. <a id="source-29"></a> [Completion audit regressions](../../cmd/yoloctl/completion_audit_test.go#L37) — host `__complete` for persistent `--space` and backup/observe positionals; tree-wide entity flag and positional wiring.
 
@@ -188,3 +198,5 @@ adding a new command. [3](#source-3) [11](#source-11)
 34. <a id="source-34"></a> [Missing-space CLI regressions](../../cmd/yoloctl/space_lookup_test.go#L66) — destroy, stale pin and environment selection.
 35. <a id="source-35"></a> [Team text classification](../../internal/boxstate/team_text.go#L42-L184) — `Value`, `TeamTextApplies`, `classifyTeamText`, `validTeamTextVersion`, `Box.ObserveTeamText`, `teamTextObservable`, `Box.UnmarshalJSON`; resolver wiring in `resolveSpace`; `TestClassifyTeamTextValues`, `TestObserveTeamTextPriorityAndReasons`, `TestBoxDecodeWithoutTeamTextIsUnknown` and `TestResolveSpaceTeamTextFromListedLabelsOnly` in team_text_test.go.
 36. <a id="source-36"></a> [Team text views](../../cmd/yoloctl/team_text_view.go#L13-L69) — `writeTeamTextLine`, `observeShowTeamText`, `observeTeamTextFn`, `observeCodexTeamFn`; list columns in `printBoxStates` and the create warning in `persistBoxManifestWithAccount` (agentbox.go); `TestBoxShowObservesPrivateCopyWithOrWithoutVersion`, `TestBoxListAllSpacesRowWithoutTeamTextIsUnknown` and other regressions in team_text_view_test.go.
+37. <a id="source-37"></a> [Show views](../../cmd/yoloctl/agentbox.go#L575-L605) — tmpfs lines after the bind table; JSON `mountJSON` at L716-L815; `tmpfsMountLine` in mount_view.go.
+38. <a id="source-38"></a> [Inspect views](../../cmd/yoloctl/agentbox_inspect.go#L308-L318) — `inspectMount`; declaration and runtime rendering at L1048 and L1153; tests in tmpfs_mount_test.go.

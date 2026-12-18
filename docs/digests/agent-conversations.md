@@ -98,7 +98,7 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L146-L198) — `Profile.Session` and `SessionSpec`; `ObserveSpec` at L231 and `validateSession` at L601.
 2. <a id="source-2"></a> [claude.yaml](../../internal/agentprofile/builtin/claude.yaml#L58) — the Claude block.
 3. <a id="source-3"></a> [policy.go](../../internal/agentsession/policy.go#L53) — `EffectivePolicy`, `ReservedArg`, `Argv`.
-4. <a id="source-4"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L202-L222) — `AgentSession`, `ResumePolicy`; validation at L648–L656; cmd checks in `requireResolvableManifest`.
+4. <a id="source-4"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L202-L222) — `AgentSession`, `ResumePolicy`; validation at L643–L651; cmd checks in `requireResolvableManifest`.
 5. <a id="source-5"></a> [layout.go](../../internal/layout/layout.go#L359) — `BoxSessionPath`.
 6. <a id="source-6"></a> [record.go](../../internal/agentsession/record.go#L90) — `Record`, `Validate`, `Load`, `Remove`, `save`, `retire`, `Target`.
 7. <a id="source-7"></a> [launch.go](../../internal/agentsession/launch.go#L15-L96) — `BoxLock`, `LoadLocked`, `Save`; destroy in cmd/yoloctl agentbox.go `removeAgentboxConfig`.
@@ -118,7 +118,7 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 21. <a id="source-21"></a> [session_resume_file_test.go](../../cmd/yoloctl/session_resume_file_test.go#L22) — absent/saved/unknown, Target, replay and persistent status regressions.
 22. <a id="source-22"></a> [Pi session profile](../../internal/agentprofile/builtin/pi.yaml#L28-L34) — UUID resume, native selectors and reporter. Verified on `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.
 23. <a id="source-23"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L340-L420) — `maybeAutoAttachOrStartSession`; public entry points in `newAgentboxStartCmd`, `newAgentboxRestartCmd` and `recreateTail`.
-24. <a id="source-24"></a> [Shared ensure](../../cmd/yoloctl/session_client.go#L383-L514) — `bindExpectedSessionRun`, `ensureAgentSession`; the public running start calls the same run check at agentbox.go L1000.
+24. <a id="source-24"></a> [Shared ensure](../../cmd/yoloctl/session_client.go#L383-L514) — `bindExpectedSessionRun`, `ensureAgentSession`; the public running start calls the same run check at agentbox.go L1018.
 25. <a id="source-25"></a> [Lifecycle session tests](../../cmd/yoloctl/agentbox_start_session_test.go#L326) — detached starts, preflight, holder reuse, changed runs, malformed prompt and endpoint-restart inspections, recreate and offer boundaries.
 26. <a id="source-26"></a> [Prompt inspection](../../cmd/yoloctl/box_prompt.go#L37-L55) — `prepareTeamSessionPrompt`; `retireSessionRolePrompt` at L111 also checks an expected run. `sessionStartModeOf` and `mainRecordFn` use the same check in session_client.go via `inspectSessionRun`. `restartForMainSession` checks the bound run before its stop in `restartForMainSession`.
 27. <a id="source-27"></a> [Detached startup sampling](../../internal/agentsession/apply.go#L167-L260) — `StartupObservation` folds a private record and retains the deciding report. Public allocation tails are `runReconcile`, `reconcileAndPrint` (set and edit, through `agentAllocation`) and `runControllerChatRuntime`.

@@ -205,7 +205,7 @@ not retry. Lost application replies retain the normal fence contract.
 35. <a id="source-35"></a> [session_native_image_test.go](../../cmd/yoloctl/session_native_image_test.go#L27) — `TestMissingSessionRetainsExistingImageBeforeApply`.
 36. <a id="source-36"></a> [controller_native_images_test.go](../../cmd/yoloctl/controller_native_images_test.go#L353) — creation-mode and post-effect rejection controls.
 
-37. <a id="source-37"></a> [Builder service readiness](../../internal/container/container.go#L476) — `EnsureBuilder`; scoped shared policy in internal/vmapi/readiness.go.
+37. <a id="source-37"></a> [Builder service readiness](../../internal/container/container.go#L534) — `EnsureBuilder`; scoped shared policy in internal/vmapi/readiness.go.
 38. <a id="source-38"></a> [BuildKit connection readiness](../../internal/controller/image_connection.go#L40) — `readyBuilder`, known not-started failure and caller cancellation.
 39. <a id="source-39"></a> [Installer context](../../internal/controller/image_backend.go#L756-L796) — `writeBuildContext`; `NativeReleaseInstallerFor` in internal/browserbridge/pair.go. Verified at 77b9f2cd and accompanying changes.
 40. <a id="source-40"></a> [Chat data upgrade](../../cmd/yoloctl/controller_chat_data_upgrade.go#L122-L162) — select replacement images and admit the migration batch.

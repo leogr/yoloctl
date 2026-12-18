@@ -2,6 +2,7 @@ package agentbox
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -36,7 +37,7 @@ func TestLiveInspectorDistinguishesWorkdirFromExtraProjectMounts(t *testing.T) {
 					{Source: "/host/airc", Target: "/workdir/host/airc", ReadOnly: true},
 					{Source: "/host/data", Target: c.Workdir.ContainerPath() + "/data"},
 				}
-				mounts := buildMounts(c)
+				mounts := mustBuildMounts(c)
 				if reversed {
 					slices.Reverse(mounts)
 				}
@@ -98,10 +99,10 @@ func TestLiveInspectorUncertainWorkdirDoesNotApply(t *testing.T) {
 		command []string
 		mounts  []container.Mount
 	}{
-		{"missing command", nil, buildMounts(c)},
-		{"unknown command", []string{"sh", "-c", "--workdir /workdir"}, buildMounts(c)},
-		{"missing bind", command, buildMounts(c)[:4]},
-		{"duplicate bind", command, append(buildMounts(c), buildMounts(c)[4])},
+		{"missing command", nil, mustBuildMounts(c)},
+		{"unknown command", []string{"sh", "-c", "--workdir /workdir"}, mustBuildMounts(c)},
+		{"missing bind", command, mustBuildMounts(c)[:4]},
+		{"duplicate bind", command, append(mustBuildMounts(c), mustBuildMounts(c)[4])},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			inspector := fixtureLiveInspector(t, c, test.command, test.mounts)
@@ -145,15 +146,26 @@ func TestLiveWorkdirCommandBoundaries(t *testing.T) {
 
 func fixtureLiveInspector(t *testing.T, c *Config, command []string, mounts []container.Mount) LiveInspector {
 	t.Helper()
+	var inspectedMounts []map[string]any
+	for _, mount := range mounts {
+		if mount.IsTmpfs() {
+			// nerdctl 2.4.2 records the merged --tmpfs options as Mode.
+			inspectedMounts = append(inspectedMounts, map[string]any{"Type": "tmpfs", "Source": "tmpfs", "Destination": mount.Destination, "RW": true,
+				"Mode": fmt.Sprintf("size=%d,uid=%d,gid=%d,mode=0700,exec,nosuid,nodev", mount.Tmpfs.Size, mount.Tmpfs.UID, mount.Tmpfs.GID)})
+			continue
+		}
+		inspectedMounts = append(inspectedMounts, map[string]any{"Source": mount.Source, "Destination": mount.Destination, "RW": !mount.ReadOnly})
+	}
+	return fixtureLiveInspectorRecords(t, c, command, inspectedMounts)
+}
+
+func fixtureLiveInspectorRecords(t *testing.T, c *Config, command []string, inspectedMounts []map[string]any) LiveInspector {
+	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("LIMA_HOME", t.TempDir())
 	bin := t.TempDir()
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("WORKDIR_TEST_FIXTURE", bin)
-	var inspectedMounts []map[string]any
-	for _, mount := range mounts {
-		inspectedMounts = append(inspectedMounts, map[string]any{"Source": mount.Source, "Destination": mount.Destination, "RW": !mount.ReadOnly})
-	}
 	var executable string
 	var args []string
 	if len(command) > 0 {
@@ -193,4 +205,101 @@ esac
 		}
 	}
 	return LiveInspector{Client: container.New(c.Space)}
+}
+
+func mustBuildMounts(c *Config) []container.Mount {
+	mounts, err := buildMounts(c)
+	if err != nil {
+		panic(err)
+	}
+	return mounts
+}
+
+// Observed tmpfs mounts come from nerdctl's Type and Mode, compared by kind,
+// target, mode and bytes. Unreadable size evidence stops before any plan.
+func TestLiveInspectorComparesTmpfsByKindAndBytes(t *testing.T) {
+	c := validConfig()
+	c.Mounts = []Mount{
+		{Source: "/host/ref", Target: "/ref", ReadOnly: true},
+		{Type: MountTypeTmpfs, Target: "/tmp/yolo-ci", Size: "8g"},
+		{Type: MountTypeTmpfs, Target: "/scratch", Size: "512m"},
+	}
+	command := sandbox.EntrypointArgs(c.Workdir.ContainerPath(), false, "sleep", "infinity")
+	inspector := fixtureLiveInspector(t, c, command, mustBuildMounts(c))
+	state, err := inspector.Inspect(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Mount{
+		{Source: "/host/ref", Target: "/ref", ReadOnly: true},
+		{Type: MountTypeTmpfs, Target: "/tmp/yolo-ci", Size: "8589934592"},
+		{Type: MountTypeTmpfs, Target: "/scratch", Size: "536870912"},
+	}
+	if !slices.Equal(state.Mounts, want) || state.WorkdirDest != c.Workdir.ContainerPath() {
+		t.Fatalf("observed mounts = %+v", state.Mounts)
+	}
+	applier := &fakeApplier{}
+	result, err := Reconcile(t.Context(), c, inspector, applier)
+	if err != nil || result.ContainerCreated || result.ContainerRecreated || result.ContainerRestarted || len(applier.recreateCalls) != 0 {
+		t.Fatalf("unchanged tmpfs box did not converge: result=%+v error=%v", result, err)
+	}
+	for _, test := range []struct {
+		name, reason string
+		mutate       func(*Config)
+	}{
+		{"same size in another unit", "", func(d *Config) { d.Mounts[1].Size = "8192MiB" }},
+		{"resized", "extra mount /tmp/yolo-ci changed", func(d *Config) { d.Mounts[1].Size = "4g" }},
+		{"added", "extra mounts: 3 -> 4", func(d *Config) {
+			d.Mounts = append(d.Mounts, Mount{Type: MountTypeTmpfs, Target: "/tmp/more", Size: "1g"})
+		}},
+		{"removed", "extra mounts: 3 -> 2", func(d *Config) { d.Mounts = d.Mounts[:2] }},
+		{"kind switch", "extra mount /scratch changed", func(d *Config) { d.Mounts[2] = Mount{Source: "/host/scratch", Target: "/scratch"} }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			desired := *c
+			desired.Mounts = slices.Clone(c.Mounts)
+			test.mutate(&desired)
+			actual, err := inspector.Inspect(t.Context(), &desired)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := extraMountsRecreateReason(desired.Mounts, actual.Mounts); got != test.reason {
+				t.Fatalf("reason = %q, want %q", got, test.reason)
+			}
+			if test.reason != "" {
+				if plan := Diff(&desired, actual, state.Image, state.PolicyContent); !plan.NeedsRecreate || plan.RecreateReason != test.reason {
+					t.Fatalf("plan = %+v", plan)
+				}
+			}
+		})
+	}
+
+	records := func(tmpfs map[string]any) []map[string]any {
+		var out []map[string]any
+		for _, m := range mustBuildMounts(c)[:5] {
+			out = append(out, map[string]any{"Source": m.Source, "Destination": m.Destination, "RW": !m.ReadOnly})
+		}
+		return append(out, map[string]any{"Source": "/host/ref", "Destination": "/ref", "RW": false}, tmpfs,
+			map[string]any{"Type": "tmpfs", "Source": "tmpfs", "Destination": "/scratch", "RW": true, "Mode": "nodev,size=536870912,nosuid,exec"})
+	}
+	shuffled := fixtureLiveInspectorRecords(t, c, command, records(map[string]any{
+		"Type": "tmpfs", "Source": "tmpfs", "Destination": "/tmp/yolo-ci", "RW": true, "Mode": "nosuid,mode=0700,size=8589934592,uid=7,gid=9,exec,nodev",
+	}))
+	if actual, err := shuffled.Inspect(t.Context(), c); err != nil || extraMountsRecreateReason(c.Mounts, actual.Mounts) != "" {
+		t.Fatalf("option order changed the observation: %+v, %v", actual.Mounts, err)
+	}
+	for name, mode := range map[string]string{"missing": "mode=0700,uid=7,gid=9", "unit": "size=8g", "repeated": "size=8589934592,size=8589934592"} {
+		t.Run("size "+name, func(t *testing.T) {
+			unknown := fixtureLiveInspectorRecords(t, c, command, records(map[string]any{
+				"Type": "tmpfs", "Source": "tmpfs", "Destination": "/tmp/yolo-ci", "RW": true, "Mode": mode,
+			}))
+			applier := &fakeApplier{}
+			if _, err := Reconcile(t.Context(), c, unknown, applier); err == nil || !strings.Contains(err.Error(), "inspect container coder mounts: the tmpfs at /tmp/yolo-ci reports no size") {
+				t.Fatalf("unreadable size = %v", err)
+			}
+			if !reflect.DeepEqual(applier, &fakeApplier{}) {
+				t.Fatalf("missing evidence planned a change: %+v", applier)
+			}
+		})
+	}
 }

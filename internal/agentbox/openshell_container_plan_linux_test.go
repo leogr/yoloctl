@@ -315,3 +315,30 @@ func TestNativeContainerPlanProtectsTheAgentNpmFolders(t *testing.T) {
 		t.Fatalf("a sibling of the managed prefix was refused: %v", err)
 	}
 }
+
+// A declared tmpfs reaches the native create options as typed data, owned by
+// the plan's sandbox identity, beside the exact runtime binds.
+func TestNativeContainerPlanCarriesTmpfs(t *testing.T) {
+	c, current, release := nativeContainerPlanFixture(t)
+	c.Mounts = []Mount{{Type: MountTypeTmpfs, Target: "/tmp/yolo-ci", Size: "8g"}, {Source: "/host/ref", Target: "/ref", ReadOnly: true}}
+	policy, err := ComposePolicy(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	options, plan, err := planNativeContainer(c, c.Image, current, release, strings.Repeat("d", 32), policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := slices.IndexFunc(options.Mounts, func(m container.Mount) bool { return m.IsTmpfs() })
+	if at < 0 || options.Mounts[at].Destination != "/tmp/yolo-ci" || options.Mounts[at].Tmpfs.Size != 8589934592 ||
+		uint32(options.Mounts[at].Tmpfs.UID) != plan.uid || uint32(options.Mounts[at].Tmpfs.GID) != plan.gid {
+		t.Fatalf("native tmpfs = %+v", options.Mounts)
+	}
+	if !slices.Contains(options.Mounts, container.Mount{Source: "/host/ref", Destination: "/ref", ReadOnly: true}) {
+		t.Fatal("native plan lost the read-only bind")
+	}
+	c.Mounts = []Mount{{Type: MountTypeTmpfs, Target: openshell.HelperDirectory, Size: "1g"}}
+	if _, _, err := planNativeContainer(c, c.Image, current, release, strings.Repeat("d", 32), policy); err == nil {
+		t.Fatal("a tmpfs replaced the exact helper directory")
+	}
+}

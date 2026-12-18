@@ -1,0 +1,17 @@
+schema_version: 1
+name: coder
+space: default
+id: 6858a7847a0a18a6af38fa2dda751d4c
+agent: none
+account: none
+image: img:1
+workdir:
+    mode: host
+    source: /home/me/project
+    canonical: /home/me/project
+mounts:
+    - source: /home/me/data
+      target: /data
+    - source: /home/me/ref
+      target: /ref
+      read_only: true

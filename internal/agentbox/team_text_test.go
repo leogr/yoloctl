@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/leogr/yoloctl/assets"
 	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/managedchat"
@@ -20,8 +21,16 @@ import (
 )
 
 func TestTeamTextApprovedInputs(t *testing.T) {
-	if got := TeamTextVersion(); got != "c2a24db43ec1" {
+	if got := TeamTextVersion(); got != "fba8601ef1bc" {
 		t.Fatalf("approved input version = %q", got)
+	}
+	skill, err := fs.ReadFile(assets.BoxTeamSkill, "team/yolo-team/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "2. **Keep work in the project folder.** It is under `/workdir`. Much of what\n" +
+		"   you write elsewhere in the box is lost when the box is recreated. You can use the temporary folders the project's TEAM.md allows.\n"; !strings.Contains(string(skill), want) {
+		t.Errorf("skill rule 2 is not the approved paragraph %q", want)
 	}
 	for _, tc := range []struct {
 		role, heading, body string
@@ -45,7 +54,8 @@ func TestTeamTextApprovedInputs(t *testing.T) {
 				}
 				body := string(raw)
 				for _, required := range []string{
-					"team-text v1 (c2a24db43ec1)\n",
+					"team-text v1 (fba8601ef1bc)\n",
+					"\n2. **Keep work in the project folder** under `/workdir`. Most other places in the box are lost when it is recreated. You can use the temporary folders the project's TEAM.md allows.\n",
 					"- The team process (roles, stages, tickets, review, merge, board) is described in the pages below. It changes only when the person says so.\n",
 					"`/usr/local/share/yoloctl/skills/yolo-team/references/team.md`",
 				} {
@@ -200,6 +210,30 @@ func TestTeamTextRetainedVersionAndSelection(t *testing.T) {
 	choice, err = prepareTeamLaunch(root, c, d)
 	if choice.Version != old.version() || choice.File == "" || choice.Selector != "" || err != nil {
 		t.Fatalf("custom manager path received a selector or lost stable text: %+v, %v", choice, err)
+	}
+}
+
+func TestTeamTextPreviousVersionKeepsItsFrozenRule(t *testing.T) {
+	const added = " You can use the temporary folders the project's TEAM.md allows."
+	root := t.TempDir()
+	c := teamTextFixtureConfig()
+	old := embeddedTeamText
+	old[0] = []byte(strings.Replace(string(old[0]), added, "", 1))
+	if got := old.version(); got != "c2a24db43ec1" || got == TeamTextVersion() {
+		t.Fatalf("previous inputs version = %q, current %q", got, TeamTextVersion())
+	}
+	d := installTeamTextFixture(t, root, c, false, old)
+	if got := d.Labels[LabelTeamText]; got != "c2a24db43ec1" {
+		t.Fatalf("installed label = %q", got)
+	}
+	choice, err := prepareTeamLaunch(root, c, d)
+	if err != nil || choice.Version != "c2a24db43ec1" || choice.File == "" {
+		t.Fatalf("previous installation selection = %+v, %v", choice, err)
+	}
+	prompt, err := installedCodexTeamTextAt(root, c)
+	if err != nil || !strings.HasPrefix(prompt, "team-text v1 (c2a24db43ec1)\n") ||
+		!strings.Contains(prompt, "Most other places in the box are lost when it is recreated.\n") || strings.Contains(prompt, added) {
+		t.Fatalf("previous installation did not keep its frozen rule 2: %q, %v", prompt, err)
 	}
 }
 

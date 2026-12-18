@@ -42,7 +42,7 @@ visible. An edit whose target disappeared keeps the edited file.
 3. <a id="source-3"></a> [Named command fixtures](../../cmd/yoloctl/box_missing_test.go#L71-L162).
 4. <a id="source-4"></a> [Locked stop and result](../../cmd/yoloctl/box_stop_result.go#L91-L174).
 5. <a id="source-5"></a> [Stop beside another operation](../../cmd/yoloctl/box_stop_beside.go#L93-L152).
-6. <a id="source-6"></a> [Unfiltered quiet inventory](../../internal/container/container.go#L644-L663).
+6. <a id="source-6"></a> [Unfiltered quiet inventory](../../internal/container/container.go#L702-L721).
 7. <a id="source-7"></a> [nerdctl 2.4.2 name and ID prefix selection](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/idutil/containerwalker/containerwalker.go#L43-L54).
 8. <a id="source-8"></a> [Structured attach exit](../../cmd/yoloctl/box_use.go#L184-L215).
 9. <a id="source-9"></a> [File export client](../../cmd/yoloctl/agentbox_cp.go#L136-L159).

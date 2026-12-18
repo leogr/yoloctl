@@ -1,6 +1,6 @@
 # Shared workload memory
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Tmpfs mounts verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes.
 
 [FACT] The guest workload pool leaves the larger of 1 GiB or one eighth of
 usable guest RAM outside its hard limit. Explicit VMs below 2 GiB instead leave
@@ -30,6 +30,13 @@ reconcile, including removing limits; equivalent units do not cause recreation.
 Managed creation stamps pool version 1. Containers predating that label require
 recreation to join the pool; they are not moved live. [5](#source-5)
 [6](#source-6) [7](#source-7) [8](#source-8) [16](#source-16)
+
+[FACT] A declared tmpfs allocates as it is written and charges the box's
+cgroup as shmem: an explicit `--memory` limit covers it with the processes, and
+with `--memory shared` it draws from the pool, capped by its own `size`.
+yoloctl reserves nothing, never sums mount sizes and never adjusts the box
+limit for them. Its contents last for one container run and are gone after a
+stop, restart or recreate. [18](#source-18) [19](#source-19)
 
 [FACT] Managed creation/builds verify the actual pool limit files against usable
 guest RAM. Recreation checks before session teardown as well. Missing or
@@ -72,16 +79,18 @@ unit tests alone do not validate either backend's kernel enforcement.
 2. <a id="source-2"></a> [resources/workloads_linux.go](../../internal/resources/workloads_linux.go#L16) — dedicated guest cgroup initialization.
 3. <a id="source-3"></a> [vmguest/buildkit_linux.go](../../internal/vmguest/buildkit_linux.go#L79) — daemon leaf, lazy startup and exit handling.
 4. <a id="source-4"></a> [buildkit_gc.go](../../cmd/yoloctl/buildkit_gc.go#L21) — systemd deployment, activation hash and rollback.
-5. <a id="source-5"></a> [container/container.go](../../internal/container/container.go#L79) — managed run placement, pool preflight and resource inspection.
-6. <a id="source-6"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L1346-L1347) — create CPU/memory defaults.
+5. <a id="source-5"></a> [container/container.go](../../internal/container/container.go#L126) — managed run placement, pool preflight and resource inspection.
+6. <a id="source-6"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L1364-L1365) — create CPU/memory defaults.
 7. <a id="source-7"></a> [agentbox/diff.go](../../internal/agentbox/diff.go#L341-L353) — normalized limits and pool-version drift.
-8. <a id="source-8"></a> [agentbox/live.go](../../internal/agentbox/live.go#L354) — create-time pool membership label.
+8. <a id="source-8"></a> [agentbox/live.go](../../internal/agentbox/live.go#L362) — create-time pool membership label.
 9. <a id="source-9"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L154-L178) — preflight before session teardown (binding in `newManagedLiveApplier`).
 10. <a id="source-10"></a> [container/memory.go](../../internal/container/memory.go#L16) — bounded aggregate counter reads.
-11. <a id="source-11"></a> [agentbox_inspect.go](../../cmd/yoloctl/agentbox_inspect.go#L702-L750) — `buildInspectRuntime` fills memory fields in `inspectRuntime`, and `writeInspectRuntime` at L1078–L1091 prints the human diagnostics.
+11. <a id="source-11"></a> [agentbox_inspect.go](../../cmd/yoloctl/agentbox_inspect.go#L710-L762) — `buildInspectRuntime` fills memory fields in `inspectRuntime`, and `writeInspectRuntime` at L1103–L1114 prints the human diagnostics.
 12. <a id="source-12"></a> [resources/workloads_test.go](../../internal/resources/workloads_test.go#L11) — budgets, worker configuration and units.
 13. <a id="source-13"></a> [vmguest/buildkit_linux_test.go](../../internal/vmguest/buildkit_linux_test.go#L14) — process recovery and bounded readiness.
 14. <a id="source-14"></a> [smoke/memory.sh](../../scripts/smoke/memory.sh#L1) — isolated runtime gate.
 15. <a id="source-15"></a> [Linux cgroup v2 memory interface](https://docs.kernel.org/admin-guide/cgroup-v2.html#memory-interface-files) — throttle versus hard limit, checked against Linux 7.2.11 documentation/source; hierarchical `memory.events`, read at docs.kernel.org 7.3.0 on 2026-10-26.
 16. <a id="source-16"></a> [agentbox_copy.go](../../cmd/yoloctl/agentbox_copy.go#L384-L387) — copy keeps the source CPU value without an override.
 17. <a id="source-17"></a> [Space view memory readings](space-view-memory.md) — where pool and box counters are shown.
+18. <a id="source-18"></a> [Linux tmpfs](https://docs.kernel.org/filesystems/tmpfs.html) — allocation on use and the `size` limit, read at docs.kernel.org 7.3.0 on 2026-12-18.
+19. <a id="source-19"></a> [Tmpfs allocation](../../internal/agentbox/live.go#L753-L788) — `buildMounts` passes bytes and the box identity; `--memory` handling is unchanged.

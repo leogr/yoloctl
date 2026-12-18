@@ -473,6 +473,11 @@ summaries appear initially and when loss/gap state changes; growth of an
 already nonzero metadata-gap counter is quiet. Terminal colour
 respects `NO_COLOR` and redirection. [29](#source-29)
 
+[FACT] `--mount tmpfs:TARGET:size=8g` on create, copy and set declares a
+tmpfs; `box set --mount` adds a target or resizes a tmpfs, and box edit changes
+or removes the rest. Show and inspect print `tmpfs (8 GiB) → TARGET` and add
+`type` and `size_bytes` to JSON. [1](#source-1) [47](#source-47)
+
 [FACT] Box, template and feature YAML may declare `data_mounts` as a map
 from folder names to `ro` or `rw`. Use `box show`, `box inspect` and
 `box diff` to see the resolved folders. Both forms of `box destroy` remove

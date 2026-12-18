@@ -569,9 +569,9 @@ func withCanonicalPath(c *agentbox.Config) *agentbox.Config {
 // --read-only=false" from "user didn't say anything").
 //
 // Scalar fields + ad-hoc --allow appends (which carry list semantics
-// but compose additively rather than replacing). ports and
-// mounts still need their own surfaces on `set` — `port forward` covers
-// the former; mounts are set at create time (--mount) or YAML-edit-only here.
+// but compose additively rather than replacing). Ports need their own
+// surface on `set` (`port forward`); --mount adds a target or resizes a tmpfs,
+// and box edit changes or removes the rest.
 func newAgentboxSetCmd() *cobra.Command {
 	var (
 		role              string
@@ -595,6 +595,7 @@ func newAgentboxSetCmd() *cobra.Command {
 		featureOptions    []string
 		capabilities      []string
 		secrets           []string
+		mountSpecs        []string
 	)
 	cmd := &cobra.Command{
 		Use:   "set BOX [flags]",
@@ -609,8 +610,11 @@ you explicitly pass are applied; the rest of the declaration is left untouched.
   yoloctl box set coder --features go,github
   yoloctl box set coder --agent-extra-args=--model,opus
   yoloctl box set publisher --secret GITHUB_TOKEN_WORK:GH_TOKEN
+  yoloctl box set builder --mount tmpfs:/tmp/yolo-ci:size=8g
 
 --secret adds an account mapping. Use box edit to remove or remap a rule.
+--mount adds a mount at a new target or resizes a tmpfs; a tmpfs is emptied
+whenever its container stops. Use box edit to change or remove a mount.
 Applying a mapping change to an existing container requires box recreate.
 
 ` + "`--read-only`" + ` toggles the fs.workdir.write capability (true removes it →
@@ -629,7 +633,7 @@ When this command creates or replaces an agent container, it also requests the a
 
 ` + "`--agent-extra-args`" + ` replaces the persisted argv suffix used when
 yoloctl next starts the managed agent session; restart the box/session to affect
-an already-running agent. For other list-shaped fields (port forwards, extra mounts) use the
+an already-running agent. For other list-shaped fields (port forwards) use the
 dedicated commands (` + "`port forward`" + `) or ` + "`box edit`" + `.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -640,6 +644,10 @@ dedicated commands (` + "`port forward`" + `) or ` + "`box edit`" + `.`,
 				return err
 			}
 			rules, err := parseSecretFlags(secrets)
+			if err != nil {
+				return err
+			}
+			mounts, err := parseMountFlags(mountSpecs)
 			if err != nil {
 				return err
 			}
@@ -671,6 +679,8 @@ dedicated commands (` + "`port forward`" + `) or ` + "`box edit`" + `.`,
 				FeatureOptions:    featureOptions,
 				Capabilities:      capabilities,
 				SecretInjection:   rules,
+				Mounts:            mounts,
+				MountSpecs:        mountSpecs,
 			})
 		},
 	}
@@ -694,6 +704,7 @@ dedicated commands (` + "`port forward`" + `) or ` + "`box edit`" + `.`,
 	cmd.Flags().StringArrayVar(&featureOptions, "feature-option", nil, "Set OCI Feature option FEATURE.OPTION=VALUE (repeatable; non-secret)")
 	cmd.Flags().StringSliceVar(&featureNames, "features", nil, "Replace the box's explicit features (repeatable / comma-separated). Changing the effective feature set re-composes the runtime image and triggers a recreate.")
 	cmd.Flags().StringArrayVar(&secrets, "secret", nil, "Add an account secret mapping KEY or KEY:ENV (repeatable; apply with box recreate)")
+	cmd.Flags().StringArrayVar(&mountSpecs, "mount", nil, mountFlagHelp)
 	cmd.Flags().StringSliceVar(&capabilities, "capability", nil, "Append a positive capability grant (repeatable; triggers a restart), e.g. network.github or fs.pty.allocate")
 	return cmd
 }
@@ -722,6 +733,10 @@ type setOptions struct {
 	FeatureOptions    []string
 	Capabilities      []string
 	SecretInjection   []agentprofile.SecretInjection
+	// Mounts are parsed --mount values; MountSpecs keeps their spelling for
+	// refusals.
+	Mounts     []agentbox.Mount
+	MountSpecs []string
 }
 
 // empty reports whether no field flag was passed at all.
@@ -729,7 +744,7 @@ func (o setOptions) empty() bool {
 	return o.Triggers == nil && o.Image == nil && o.CPUs == nil && o.Memory == nil && o.ReadOnly == nil &&
 		o.UnconfinedNetwork == nil && o.Privileged == nil && o.AgentExtraArgs == nil && o.SessionResume == nil && o.SessionCommand == nil && o.Features == nil &&
 		o.NoTeamSkill == nil && o.NoDefaultPrompt == nil && o.Model == nil && o.Effort == nil && o.Role == nil &&
-		len(o.Capabilities) == 0 && len(o.FeatureOptions) == 0 && len(o.SecretInjection) == 0
+		len(o.Capabilities) == 0 && len(o.FeatureOptions) == 0 && len(o.SecretInjection) == 0 && len(o.Mounts) == 0
 }
 
 func selectedFeatureFlag(cmd *cobra.Command, plural, singular []string) *[]string {
@@ -871,6 +886,11 @@ func applySetOptions(cfg *agentbox.Config, opts setOptions) (bool, error) {
 		}
 	}
 	mutated := cfg.AddSecretInjection(opts.SecretInjection)
+	if changed, err := setMounts(cfg, opts.Mounts, opts.MountSpecs); err != nil {
+		return false, err
+	} else if changed {
+		mutated = true
+	}
 	if opts.Triggers != nil && !equalTriggers(cfg.Triggers, *opts.Triggers) {
 		cfg.Triggers = *opts.Triggers
 		mutated = true
@@ -972,6 +992,43 @@ func applySetOptions(cfg *agentbox.Config, opts setOptions) (bool, error) {
 		}
 		cfg.Capabilities = append(cfg.Capabilities, capName)
 		mutated = true
+	}
+	return mutated, nil
+}
+
+// setMounts keys mounts by target, like template variants: a new target is
+// appended and an existing tmpfs takes the new size in place. The same mount
+// again, or the same tmpfs size spelled differently, changes nothing. Other
+// mounts, including the managed account-state slot, are kept. Changing a
+// bind, switching the kind at a target or removing a mount is box edit's.
+func setMounts(cfg *agentbox.Config, mounts []agentbox.Mount, specs []string) (bool, error) {
+	spec := func(i int) string {
+		if i < len(specs) {
+			return specs[i]
+		}
+		return mounts[i].Target
+	}
+	for i, m := range mounts {
+		for j := range i {
+			if mounts[j].Target == m.Target && !agentbox.SameMount(mounts[j], m) {
+				return false, asUserError(fmt.Errorf("--mount %q: %s is also given as %q in this request; pass one mount per target", spec(i), m.Target, spec(j)))
+			}
+		}
+	}
+	mutated := false
+	for i, m := range mounts {
+		at := slices.IndexFunc(cfg.Mounts, func(existing agentbox.Mount) bool { return existing.Target == m.Target })
+		switch {
+		case at < 0:
+			cfg.Mounts = append(cfg.Mounts, m)
+			mutated = true
+		case agentbox.SameMount(cfg.Mounts[at], m):
+		case cfg.Mounts[at].IsTmpfs() && m.IsTmpfs():
+			cfg.Mounts[at].Size = m.Size
+			mutated = true
+		default:
+			return false, asUserError(fmt.Errorf("--mount %q: the box already declares a different mount at %s; use box edit to change or remove it", spec(i), m.Target))
+		}
 	}
 	return mutated, nil
 }

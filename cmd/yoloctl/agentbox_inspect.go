@@ -305,10 +305,14 @@ type inspectPort struct {
 	Protocol  string `json:"protocol"`
 }
 
+// inspectMount is a bind, or a tmpfs with its type and size in bytes (absent
+// when unknown) and no host source.
 type inspectMount struct {
-	Source      string `json:"source"`
+	Type        string `json:"type,omitempty"`
+	Source      string `json:"source,omitempty"`
 	Destination string `json:"destination"`
 	ReadOnly    bool   `json:"read_only"`
+	SizeBytes   int64  `json:"size_bytes,omitempty"`
 }
 
 // inspectEnv carries an env declaration with the VALUE deliberately
@@ -619,6 +623,10 @@ func buildInspectManifest(cfg *agentbox.Config) *inspectManifest {
 		})
 	}
 	for _, em := range cfg.Mounts {
+		if em.IsTmpfs() {
+			m.ExtraMounts = append(m.ExtraMounts, inspectMount{Type: agentbox.MountTypeTmpfs, Destination: em.Target, SizeBytes: declaredTmpfsSize(em)})
+			continue
+		}
 		m.ExtraMounts = append(m.ExtraMounts, inspectMount{Source: em.Source, Destination: em.Target, ReadOnly: em.ReadOnly})
 	}
 	for _, k := range sortedEnvKeys(cfg.Env) {
@@ -730,6 +738,10 @@ func buildInspectRuntime(ctx context.Context, space, name string, computed *insp
 		rt.WorkloadMemoryError = "VM workload memory counters unavailable"
 	}
 	for _, m := range d.Mounts {
+		if m.Tmpfs {
+			rt.Mounts = append(rt.Mounts, inspectMount{Type: agentbox.MountTypeTmpfs, Destination: m.Destination, ReadOnly: m.ReadOnly, SizeBytes: m.TmpfsSize})
+			continue
+		}
 		rt.Mounts = append(rt.Mounts, inspectMount{Source: m.Source, Destination: m.Destination, ReadOnly: m.ReadOnly})
 	}
 	// Use the same selected-generation policy as reconciliation. A native
@@ -1033,6 +1045,10 @@ func writeInspectManifest(w io.Writer, m *inspectManifest) {
 		_, _ = fmt.Fprintf(w, "  Data mounts unavailable: %s\n", m.DataMountsError)
 	}
 	for _, em := range m.ExtraMounts {
+		if em.Type == agentbox.MountTypeTmpfs {
+			_, _ = fmt.Fprintf(w, "  Extra mount:  %s\n", tmpfsMountLine(em.SizeBytes, em.Destination))
+			continue
+		}
 		mode := "rw"
 		if em.ReadOnly {
 			mode = "ro"
@@ -1132,8 +1148,15 @@ func writeInspectRuntime(w io.Writer, rt *inspectRuntime) {
 	if len(rt.Mounts) > 0 {
 		_, _ = fmt.Fprintln(w, "  Mounts:")
 		tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-		_, _ = fmt.Fprintln(tw, "    SOURCE\tDESTINATION\tMODE")
+		header := false
 		for _, m := range rt.Mounts {
+			if m.Type == agentbox.MountTypeTmpfs {
+				continue
+			}
+			if !header {
+				_, _ = fmt.Fprintln(tw, "    SOURCE\tDESTINATION\tMODE")
+				header = true
+			}
 			mode := "rw"
 			if m.ReadOnly {
 				mode = "ro"
@@ -1141,6 +1164,11 @@ func writeInspectRuntime(w io.Writer, rt *inspectRuntime) {
 			_, _ = fmt.Fprintf(tw, "    %s\t%s\t%s\n", m.Source, m.Destination, mode)
 		}
 		_ = tw.Flush()
+		for _, m := range rt.Mounts {
+			if m.Type == agentbox.MountTypeTmpfs {
+				_, _ = fmt.Fprintf(w, "    %s\n", tmpfsMountLine(m.SizeBytes, m.Destination))
+			}
+		}
 	}
 	if len(rt.Labels) > 0 {
 		_, _ = fmt.Fprintln(w, "  Labels:")

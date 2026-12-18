@@ -320,10 +320,14 @@ type templatePreviewWorkdir struct {
 	Writable bool   `json:"writable"`
 }
 
+// templatePreviewMount is a bind, or a tmpfs with its type and size in bytes
+// and no host source.
 type templatePreviewMount struct {
-	Source   string `json:"source"`
-	Target   string `json:"target"`
-	ReadOnly bool   `json:"read_only"`
+	Type      string `json:"type,omitempty"`
+	Source    string `json:"source,omitempty"`
+	Target    string `json:"target"`
+	ReadOnly  bool   `json:"read_only"`
+	SizeBytes int64  `json:"size_bytes,omitempty"`
 }
 
 type templatePreviewNetwork struct {
@@ -603,6 +607,10 @@ func buildTemplatePreview(ctx context.Context, opts agentboxCreateOptions, cfg *
 	}
 	stateDest := managedStateDest(cfg)
 	for _, mount := range cfg.Mounts {
+		if mount.IsTmpfs() {
+			p.Mounts = append(p.Mounts, templatePreviewMount{Type: agentbox.MountTypeTmpfs, Target: mount.Target, SizeBytes: declaredTmpfsSize(mount)})
+			continue
+		}
 		if stateDest != "" && mount.Target == stateDest {
 			continue
 		}

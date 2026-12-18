@@ -21,7 +21,7 @@ func TestNativeStartActualAPIRefusesUnavailableQualificationWithoutLegacyEffects
 	for _, native := range []bool{false, true} {
 		t.Run(map[bool]string{false: "legacy", true: "native-unavailable"}[native], func(t *testing.T) {
 			cfg := validConfig()
-			inspector := fixtureLiveInspector(t, cfg, sandbox.EntrypointArgs(cfg.Workdir.ContainerPath(), false, "sleep", "infinity"), buildMounts(cfg))
+			inspector := fixtureLiveInspector(t, cfg, sandbox.EntrypointArgs(cfg.Workdir.ContainerPath(), false, "sleep", "infinity"), mustBuildMounts(cfg))
 			bin := os.Getenv("WORKDIR_TEST_FIXTURE")
 			if native {
 				d := openShellDetailsFixture(t)

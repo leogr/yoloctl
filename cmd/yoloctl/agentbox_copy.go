@@ -447,6 +447,10 @@ func stripManagedStateMounts(src *agentbox.Config) []agentbox.Mount {
 	}
 	kept := make([]agentbox.Mount, 0, len(src.Mounts))
 	for _, m := range src.Mounts {
+		if m.IsTmpfs() {
+			kept = append(kept, m) // a setting with no host source
+			continue
+		}
 		if managedDest != "" && m.Target == managedDest {
 			continue
 		}

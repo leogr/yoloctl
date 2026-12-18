@@ -1,6 +1,6 @@
 # Box templates and roles
 
-Verification: `53018e0698203de9fb5e4bb099bf75be1d2acc01` and accompanying built-in templates. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes. Frozen team role rendering verified on `d4bbc4db`.
+Verification: `53018e0698203de9fb5e4bb099bf75be1d2acc01` and accompanying built-in templates. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes. Frozen team role rendering verified on `d4bbc4db`. Tmpfs mounts verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes.
 
 [FACT] The executable reads the six built-ins from the embedded team skill.
 `box template list` and `box template ls` show their bare names. The host library
@@ -20,6 +20,13 @@ exist in the space with the requested flags applied. Templates cannot mix real
 agents and `none`. Every variant names an agent when the template omits one.
 Variant names complete from the selected template.
 [4](#source-4) [5](#source-5) [6](#source-6)
+
+[FACT] A template mount can be a tmpfs with the same fields and presence
+checks as a box declaration; it needs no source. Variants match it by target
+and compare kind and bytes, so another spelling of the same size merges
+silently and a different size or kind warns with `tmpfs (8 GiB)`. The preview
+JSON adds `type` and `size_bytes`, Manage shows `tmpfs (8 GiB) → TARGET`, and
+a changed size changes the reviewed digest. [25](#source-25) [26](#source-26)
 
 [FACT] A variant overrides scalars and struct fields. It overlays maps,
 appends extra arguments, and deduplicates feature and capability names.
@@ -96,21 +103,23 @@ Preview shows the requested values and their origins. An empty `--model=` or
 4. <a id="source-4"></a> [Manifest and merge](../../internal/boxtemplate/variants.go#L24).
 5. <a id="source-5"></a> [Selection, flags, preview and digest](../../cmd/yoloctl/box_template.go#L123).
 6. <a id="source-6"></a> [Variant completion](../../cmd/yoloctl/box_template_catalog.go#L128).
-7. <a id="source-7"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L2169-L2202).
-8. <a id="source-8"></a> [Confirmation and Team role view](../../cmd/yoloctl/chat_manage.go#L211).
+7. <a id="source-7"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L2212-L2245).
+8. <a id="source-8"></a> [Confirmation and Team role view](../../cmd/yoloctl/chat_manage.go#L212).
 9. <a id="source-9"></a> [Template provenance](../../internal/agentbox/agentbox.go#L189-L192).
 10. <a id="source-10"></a> [Role value and folder](../../internal/boxrole/role.go#L21).
 11. <a id="source-11"></a> [Visibility comparison](../../internal/agentbox/role.go#L13).
-12. <a id="source-12"></a> [Role-only set and legacy clearance](../../cmd/yoloctl/agentbox_reconcile.go#L791-L822) — the role-only save and return; `applySetOptions` clears the legacy default role at L883-L885.
+12. <a id="source-12"></a> [Role-only set and legacy clearance](../../cmd/yoloctl/agentbox_reconcile.go#L806-L837) — the role-only save and return; `applySetOptions` clears the legacy default role at L903-L905.
 13. <a id="source-13"></a> [Compatibility reader](../../internal/managedchat/model.go#L154).
 14. <a id="source-14"></a> [Old projection cleanup](../../internal/managedchat/archive_member.go#L85) — `RemoveLegacyRoleProjections`.
 15. <a id="source-15"></a> [Per-box prompt writer](../../cmd/yoloctl/box_prompt.go#L137-L177) — role path and startup publication.
 16. <a id="source-16"></a> [Legacy mount retirement](../../internal/agentbox/skills.go#L96-L128) — verified legacy prompt cleanup.
 17. <a id="source-17"></a> [Effective trigger settings](../../cmd/yoloctl/box_template.go#L269) — template selection and CLI override.
 18. <a id="source-18"></a> [Template model and effort requests](../../cmd/yoloctl/box_template.go#L215-L228).
-19. <a id="source-19"></a> [Requested values and origins in preview](../../cmd/yoloctl/box_template.go#L420-L443).
+19. <a id="source-19"></a> [Requested values and origins in preview](../../cmd/yoloctl/box_template.go#L424-L447).
 20. <a id="source-20"></a> [Embedded skill assets](../../assets/embed.go#L21-L24) — one source for the shipped catalog and skill publication.
 21. <a id="source-21"></a> [Manager template](../../assets/team/yolo-team/templates/manager/manifest.yaml#L1-L12) — the common settings, explicit operator feature and ordered model choices.
 22. <a id="source-22"></a> [Architect template](../../assets/team/yolo-team/templates/architect/manifest.yaml#L1-L22) — PTY allocation and named variants.
 23. <a id="source-23"></a> [Stable role rendering](../../internal/agentbox/team_text_render.go#L60-L122) — canonical built-in folder matching and literal fallback.
 24. <a id="source-24"></a> [Selector publication](../../internal/agentbox/team_text.go#L326-L338) — enabled manager and coordinator only.
+25. <a id="source-25"></a> [Template settings](../../internal/boxtemplate/settings.go#L78-L120) — presence and value checks; `normalizeVariantMount` and `formatVariantMount` in variants.go compare and name mounts.
+26. <a id="source-26"></a> [Template preview](../../cmd/yoloctl/box_template.go#L325-L331) — `templatePreviewMount`; tmpfs entries at L610; tests in box_template_tmpfs_test.go.

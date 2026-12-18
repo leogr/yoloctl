@@ -98,8 +98,8 @@ attempts check the original member and holder before input.
 1. <a id="source-1"></a> [Events and strict declaration types](../../internal/trigger/trigger.go#L15).
 2. <a id="source-2"></a> [Catalog and save-time action validation](../../cmd/yoloctl/triggers.go#L62).
 3. <a id="source-3"></a> [Template overrides](../../cmd/yoloctl/box_template.go#L215).
-4. <a id="source-4"></a> [Declaration-only set](../../cmd/yoloctl/agentbox_reconcile.go#L791-L822) — `applySetOptions` replaces the triggers at L874-L877.
-5. <a id="source-5"></a> [Box inspect manifest](../../cmd/yoloctl/agentbox_inspect.go#L627-L633).
+4. <a id="source-4"></a> [Declaration-only set](../../cmd/yoloctl/agentbox_reconcile.go#L806-L837) — `applySetOptions` replaces the triggers at L894-L897.
+5. <a id="source-5"></a> [Box inspect manifest](../../cmd/yoloctl/agentbox_inspect.go#L635-L641).
 6. <a id="source-6"></a> [Declaration identity](../../internal/agentbox/identity.go#L26-L45).
 7. <a id="source-7"></a> [Recipe and screen snapshots](../../internal/recipe/snapshot.go#L29).
 8. <a id="source-8"></a> [Private invocation and snapshot](../../cmd/yoloctl/trigger_dispatch_linux.go#L119-L146) — `invokeTriggerObservation`.
