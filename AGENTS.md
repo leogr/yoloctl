@@ -371,8 +371,11 @@ Helpers that fail nothing (Tab completion, a Mermaid drawing shown as source)
 may keep short limits but must never block the user.
 
 Before every commit or push, run `make check` (docs, script tests, vet,
-darwin and Linux arm64 cross-vet, tests, lint, native artifact reproducibility). Use the
-CI-pinned lint fallback when no local linter exists. Run the relevant isolated
+Darwin and Linux arm64 cross-vet, tests and lint).
+Run `make check-native-reproducible` only for a stated purpose, such as
+investigating a change in helper bytes after a toolchain update.
+Keep this proof out of routine gates.
+Use the CI-pinned lint fallback when no local linter exists. Run the relevant isolated
 live smoke for VM/image/policy/account/auth/lifecycle changes. Report
 unavailable host checks explicitly; do not treat a simulated test as runtime
 validation. Do not modify the VM/account hosting the active

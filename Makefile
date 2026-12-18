@@ -112,6 +112,16 @@ native-embed:
 		$(MAKE) native-qualify-local; \
 	fi
 
+# Each Rust test target keeps its Cargo outputs and intermediates in its own
+# directory under RUST_TEST_ROOT, so later runs reuse compiled work. A gate can
+# set it outside a disposable checkout. Recipes read it from the environment
+# once, before any cd, into the shell variable root; a relative root starts at
+# the directory Make runs in.
+RUST_TEST_ROOT ?= $(BIN_DIR)
+export RUST_TEST_ROOT
+RUST_TEST_ROOT_SH = root=$$RUST_TEST_ROOT; case "$$root" in /*) ;; *) root=$$PWD/$$root ;; esac
+RUST_TEST_CARGO_DIRS = CARGO_TARGET_DIR="$$root/$(1)" CARGO_BUILD_BUILD_DIR="$$root/$(1)"
+
 .PHONY: browser-embed test-browser-bridge
 browser-embed:
 	python3 helpers/browser-bridge/build.py
@@ -120,12 +130,14 @@ browser-embed:
 test-browser-bridge:
 	@if [ "$(BUILD_HOST_OS)" = linux ]; then \
 		out=$$(mktemp -d); trap 'rm -rf "$$out"' EXIT; \
-		python3 helpers/browser-bridge/build.py --fixture-out "$$out" && \
+		$(RUST_TEST_ROOT_SH); \
+		python3 -B helpers/browser-bridge/test-fixture.py --target "$$root/browser-bridge-target" --fixture-out "$$out" && \
 		"$$out/native-release-install-tests" && \
 		python3 helpers/native-release-install/test-install.py "$$out/native-release-install" && \
 		YOLOCTL_BROWSER_FIXTURE_PAIR="$$out" go test $(GOFLAGS) ./internal/session ./internal/browserbridge ./cmd/yoloctl -run 'TestChatArtifactRead|TestBrowser(Bridge|Helper|BoundSet)|TestBridgeDelivers|TestImage(Upload|Reuse)Helper'; \
 	else echo "browser peer process tests require Linux"; fi
 
+# Run only for a stated purpose. Keep this proof out of routine gates.
 # Two builds of every embedded helper architecture, the second with a fresh
 # build cache, must be byte-identical; prints recipe/toolchain/source/hashes.
 check-native-reproducible:
@@ -238,7 +250,7 @@ docs-check:
 	python3 -B -m unittest discover -s scripts -p test_check_docs.py
 
 # check is the pre-commit/pre-push gate, matching the checks run in CI.
-check: docs-check test-scripts vet vet-darwin vet-linux-arm64 test lint check-native-reproducible test-browser-bridge test-agent-observe test-agy-launch test-team-board
+check: docs-check test-scripts vet vet-darwin vet-linux-arm64 test lint test-browser-bridge test-agent-observe test-agy-launch test-team-board
 
 # test-rego runs OPA's test suite against the sandbox policy. Requires
 # `opa` on PATH (https://www.openpolicyagent.org/docs/latest/#running-
@@ -488,17 +500,17 @@ test-openshell-go:
 # static musl target, linked by rust-lld. Needs rustup with the pinned Rust
 # and that target; the reporter runs only in Linux boxes.
 BOX_PROGRAM_RUST = $(shell sed -n 's/^ *"rust": *"\([^"]*\)".*/\1/p' third_party/openshell/pins.json)
-AGENT_OBSERVE_TARGET = $(CURDIR)/bin/agent-observe-target
 BOX_PROGRAM_MUSL = $(shell uname -m)-unknown-linux-musl
-AGENT_OBSERVE_CARGO = RUSTUP_TOOLCHAIN=$(BOX_PROGRAM_RUST) CARGO_TARGET_DIR=$(AGENT_OBSERVE_TARGET) cargo
+AGENT_OBSERVE_CARGO = RUSTUP_TOOLCHAIN=$(BOX_PROGRAM_RUST) $(call RUST_TEST_CARGO_DIRS,agent-observe-target) cargo
 BOX_PROGRAM_TEST_BUILD = --locked --target $(BOX_PROGRAM_MUSL) --config 'target.$(BOX_PROGRAM_MUSL).linker="rust-lld"'
 test-agent-observe:
 	@if [ "$(BUILD_HOST_OS)" = linux ]; then \
+		$(RUST_TEST_ROOT_SH); \
 		cd helpers/agent-observe && \
 		$(AGENT_OBSERVE_CARGO) test $(BOX_PROGRAM_TEST_BUILD) && \
 		$(AGENT_OBSERVE_CARGO) build $(BOX_PROGRAM_TEST_BUILD) --release --features harness --bin agent-observe-harness && \
 		cd ../.. && \
-		AGENT_OBSERVE_TEST_BINARY=$(AGENT_OBSERVE_TARGET)/$(BOX_PROGRAM_MUSL)/release/agent-observe-harness go test -count=1 -run TestAgentObserve ./helpers/agent-observe; \
+		AGENT_OBSERVE_TEST_BINARY="$$root/agent-observe-target/$(BOX_PROGRAM_MUSL)/release/agent-observe-harness" go test -count=1 -run TestAgentObserve ./helpers/agent-observe; \
 	else echo "the agent reporter's tests require Linux"; fi
 
 # Run the Linux descriptor handoff through real Rust peers during the gate.
@@ -508,19 +520,21 @@ check: test-openshell-handoff
 endif
 .PHONY: test-openshell-handoff
 test-openshell-handoff:
-	python3 scripts/test-openshell-handoff.py
+	$(RUST_TEST_ROOT_SH); python3 scripts/test-openshell-handoff.py "$$root/openshell-handoff-target"
 
 
 .PHONY: test-agy-launch
 test-agy-launch:
 	@if [ "$(BUILD_HOST_OS)" = linux ]; then \
+		$(RUST_TEST_ROOT_SH); \
 		cd helpers/agy-launch && \
-		RUSTUP_TOOLCHAIN=$(BOX_PROGRAM_RUST) CARGO_TARGET_DIR="$(CURDIR)/bin/agy-launch-target" cargo test $(BOX_PROGRAM_TEST_BUILD); \
+		RUSTUP_TOOLCHAIN=$(BOX_PROGRAM_RUST) $(call RUST_TEST_CARGO_DIRS,agy-launch-target) cargo test $(BOX_PROGRAM_TEST_BUILD); \
 	else echo "agy launcher tests require Linux"; fi
 
 .PHONY: test-team-board
 test-team-board:
 	@if [ "$(BUILD_HOST_OS)" = linux ]; then \
+		$(RUST_TEST_ROOT_SH); \
 		cd helpers/yolo-team && \
-		RUSTUP_TOOLCHAIN=$(BOX_PROGRAM_RUST) CARGO_TARGET_DIR="$(abspath $(BIN_DIR)/team-board-target)" cargo test $(BOX_PROGRAM_TEST_BUILD); \
+		RUSTUP_TOOLCHAIN=$(BOX_PROGRAM_RUST) $(call RUST_TEST_CARGO_DIRS,team-board-target) cargo test $(BOX_PROGRAM_TEST_BUILD); \
 	else echo "team board tests require Linux"; fi

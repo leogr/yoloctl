@@ -1,15 +1,16 @@
 # Installation, releases and host homes
 
-Verification: `62581f36477d3036d3883123b85e5f8570776066` and accompanying changes (CI runner/publication selection); `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer output and space advice); CLI log routing re-read at `58d3f37b76e6509d8587dec36a7a4b6814a42f10` and accompanying changes; checkout log parsing re-read at `351da19df8eb0c537435095db835d13678bc5372` and accompanying changes; other sections at `1d265df3`. Install update advice re-read at `7ad3dd8677b44567186c76221439bbe11e0d7f0d` and accompanying changes. Space advice waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Archive notices verified at `cf438cae7e03d2ab30246241b487dfb4dfba0a23` with accompanying changes. Helper build roots verified at `98fd14d8` with accompanying changes.
+Verification: `62581f36477d3036d3883123b85e5f8570776066` and accompanying changes (CI runner/publication selection); `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer output and space advice); CLI log routing re-read at `58d3f37b76e6509d8587dec36a7a4b6814a42f10` and accompanying changes; checkout log parsing re-read at `351da19df8eb0c537435095db835d13678bc5372` and accompanying changes; other sections at `1d265df3`. Install update advice re-read at `7ad3dd8677b44567186c76221439bbe11e0d7f0d` and accompanying changes. Space advice waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Archive notices verified at `cf438cae7e03d2ab30246241b487dfb4dfba0a23` with accompanying changes. Helper build roots verified at `98fd14d8` with accompanying changes. Reproducibility proof, gate and CI citations verified at `9817080f121bde8e0154e9e8ca6f0e1c5a0f2de8` and accompanying changes.
 
 [FACT] Coordinated builds stamp hosts and Linux companions with one version and
 random bundle. Only strict `vMAJOR.MINOR.PATCH[-PRERELEASE]` selects release;
 other stamps remain dev. VM init stays separately hash-verified. [1](#source-1)
 
 [FACT] Each Linux companion packages that architecture's static Rust browser
-bridge and URL shim, with source, compiler and per-peer hashes. The native
-reproducibility check compares both architectures across independent builds.
-The controller can install this pair without replacing the VM image. [5](#source-5)
+bridge and URL shim, with source, compiler and per-peer hashes.
+The separate `make check-native-reproducible` target compares independent
+builds for both architectures. Routine gates skip this comparison.
+The controller can install this pair without replacing the VM image. [5](#source-5) [6](#source-6)
 
 [FACT] Native `spaceenv` roots win. Otherwise an absolute, clean `YOLOCTL_HOME`
 selects config and `<home>/cache`; without it every build uses `yoloctl` under
@@ -154,13 +155,14 @@ ends the remaining advice walk. [9](#source-9)
 5. <a id="source-5"></a> [Manifest](../../internal/releasebundle/manifest.go#L27-L184), `Payload`, `Validate`, `Verify`, `VerifyCurrent`, `VerifyLinked`;
    [packager](../../scripts/dist.go#L27-L152), `run`;
    [notice assembler](../../internal/releasebundle/notices.go#L15-L122), `BuildNotices`, `goToolchainRoot`;
-   [native preparation](../../Makefile#L52-L140), `native-embed` and `browser-embed`;
-   [box program build](../../helpers/browser-bridge/build.py#L37), two browser peers, image-paste and chat relay helpers, the agent reporter, the agy launcher, the native release installer and the team board tool per Linux architecture;
+   [native preparation](../../Makefile#L52-L127), `native-embed` and `browser-embed`;
+   [box program build](../../helpers/browser-bridge/build.py#L37), two browser peers, image-paste, the agent reporter, the agy launcher, the native release installer and the team board tool per Linux architecture;
+   [reproducibility proof](../../Makefile#L140-L146), `check-native-reproducible`, outside the [`check` gate](../../Makefile#L253), and its [browser comparison](../../helpers/browser-bridge/build.py#L144-L161), `main` with `--check`;
    [Producer module pins](../../helperinputs.go#L155) and [linked helper check](../../internal/openshell/helper_producer.go#L34).
    [Go inputs](../../helpers/openshell-go/source.go#L13), [module staging](../../scripts/openshell_go_source.py#L15) and [Rust build](../../helpers/openshell-rust/build-release.py#L14).
 6. <a id="source-6"></a> [Toolchain setup](../../scripts/ci-openshell-toolchain.sh#L1);
    [Workflow](../../.github/workflows/release.yml#L1-L214), OpenShell cache in `install-smoke`;
-   [CI](../../.github/workflows/ci.yml#L16-L58), OpenShell cache in `build`;
+   [CI](../../.github/workflows/ci.yml#L16-L58), OpenShell cache in `build`, which also runs the [Rust release reproduction](../../.github/workflows/ci.yml#L57-L64) with a shared Cargo build directory configured;
    [publication](../../scripts/publish-release.py#L1-L199), `identity`, `verify_artifact`, `main`;
    [archive checks](../../scripts/check-dist.go#L30-L185), `run`, `extract`.
 7. <a id="source-7"></a> [CLI](../../cmd/yoloctl/install.go#L1-L281), `newInstallCmd`, `installDecision`, `installPathHint`, `plainPathRune`; `installContainerSignal` in install_host_linux.go;

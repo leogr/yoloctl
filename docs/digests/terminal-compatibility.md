@@ -1,6 +1,6 @@
 # Terminal compatibility evidence and limits
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; soft reset on `eace98ecbb1991693f7b8629d8bc6d95452b3cad`; VS16 display and fixtures on `dbe3cb27ecc8ff07220e1380205b743f57061416` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; soft reset on `eace98ecbb1991693f7b8629d8bc6d95452b3cad`; VS16 display and fixtures on `dbe3cb27ecc8ff07220e1380205b743f57061416` and accompanying changes; the Make anchor re-checked at `9817080f121bde8e0154e9e8ca6f0e1c5a0f2de8` and accompanying changes.
 
 [FACT] `make test-terminal-fidelity` runs both the strict VT corpus and the
 host-compatibility tests; ordinary `make check` also includes them. The core
@@ -80,7 +80,7 @@ exit. Its guest audit is not a graphical-terminal oracle. [10](#source-10)
 
 ## Sources
 
-1. <a id="source-1"></a> [Makefile](../../Makefile#L157) — `test-terminal-fidelity`.
+1. <a id="source-1"></a> [Makefile](../../Makefile#L174-L177) — `test-terminal-fidelity`.
 2. <a id="source-2"></a> [fidelity_test.go](../../internal/tui/term/fidelity_test.go#L47-L128) — `TestTerminalFidelity`, independent expectations and chunk schedules.
 3. <a id="source-3"></a> [host_compatibility_test.go](../../internal/tui/host_compatibility_test.go#L19-L152) — raw peer, input harness, literal wire and palette cases.
 4. <a id="source-4"></a> [Kitty text events](https://sw.kovidgoyal.net/kitty/keyboard-protocol/#text-as-code-points) — text-only key 0 and associated codepoints; accessed 2026-10-06.
