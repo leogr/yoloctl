@@ -49,7 +49,7 @@ func TestChatRestartWordsAreTheApprovedOnes(t *testing.T) {
 	}
 	// The team skill, the operator skill and the guide carry the summary.
 	for _, path := range []string{
-		"../../assets/team/yolo-team/SKILL.md",
+		"../../assets/team/yolo-team/references/chat.md",
 		"../../assets/operator/yolo-space-operator/SKILL.md",
 		"../../docs/airc.md",
 	} {

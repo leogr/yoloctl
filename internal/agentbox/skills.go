@@ -1,11 +1,7 @@
 package agentbox
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"errors"
 	"fmt"
-	"io/fs"
 	"path"
 	"path/filepath"
 	"slices"
@@ -13,35 +9,53 @@ import (
 
 	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/container"
-	"github.com/leogr/yoloctl/internal/safepath"
-	"github.com/leogr/yoloctl/internal/spaceenv"
 )
 
-func boxSkillMounts(c *Config, operator bool) []container.Mount {
-	team := !c.NoTeamSkill && (c.HasAgent() || slices.Contains(c.Features, boxskills.TeamFeature))
-	var mounts []container.Mount
-	if c.HasAgent() || team || operator {
-		mounts = append(mounts, container.Mount{
-			Source: filepath.Join(boxskills.Root, boxskills.Set(team, operator)), Destination: boxskills.Skills, ReadOnly: true,
-		})
+const (
+	ModeSolo = "solo"
+	ModeTeam = "team"
+)
+
+// Mode is the startup prompt a new container gets. Agentless boxes have
+// no startup prompt, even when they request the tools explicitly.
+func Mode(c *Config) string {
+	if c == nil || !c.HasAgent() {
+		return ""
 	}
-	if c.HasAgent() {
-		mounts = append(mounts, container.Mount{
-			Source: filepath.Join(boxskills.Root, boxskills.PromptSet), Destination: boxskills.Prompt, ReadOnly: true,
-		})
+	if slices.Contains(effectiveFeatures(c), boxskills.TeamFeature) {
+		return ModeTeam
+	}
+	return ModeSolo
+}
+
+func boxSkillMounts(c *Config, operator bool) []container.Mount {
+	mode := Mode(c)
+	team := mode == ModeTeam || mode == "" && slices.Contains(c.Features, boxskills.TeamFeature)
+	var mounts []container.Mount
+	if set := boxskills.Set(mode != "", team, operator); set != "" {
+		mounts = append(mounts, container.Mount{Source: filepath.Join(boxskills.Root, boxskills.Sets, set), Destination: boxskills.Skills, ReadOnly: true})
+	}
+	if mode != "" {
+		mounts = append(mounts, container.Mount{Source: boxskills.PromptSource(boxskills.Root, c.Name), Destination: boxskills.Prompt, ReadOnly: true})
 	}
 	return mounts
 }
 
-func isBoxSkillMount(m container.DetailMount) bool {
+func isBoxSkillMount(box string, m container.DetailMount) bool {
 	switch m.Destination {
 	case boxskills.Skills:
+		if set, ok := strings.CutPrefix(m.Source, boxskills.Root+"/"+boxskills.Sets+"/"); ok {
+			switch set {
+			case "box", "box-team", "box-operator", "box-team-operator", "operator":
+				return true
+			}
+		}
 		switch m.Source {
 		case boxskills.Root + "/none", boxskills.Root + "/team", boxskills.Root + "/operator", boxskills.Root + "/both":
 			return true
 		}
 	case boxskills.Prompt:
-		return m.Source == filepath.Join(boxskills.Root, boxskills.PromptSet)
+		return m.Source == filepath.Join(boxskills.Root, boxskills.PromptSet) || m.Source == boxskills.PromptSource(boxskills.Root, box) || m.Source == filepath.Join(boxskills.Root, "team-text", box, boxskills.PromptSet)
 	case boxskills.Role:
 		return strings.HasPrefix(m.Source, boxskills.Root+"/roles/")
 	}
@@ -54,9 +68,6 @@ func skillMountsChanged(c *Config, a ActualState) bool {
 	}
 	var want []Mount
 	for _, m := range boxSkillMounts(c, a.OperatorEnabled) {
-		if m.Destination == boxskills.Prompt && teamTextEligible(c) {
-			m.Source = boxskills.TeamPromptSource(boxskills.Root, c.Name)
-		}
 		want = append(want, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
 	}
 	// Retained containers can still carry their old frozen role bind. The
@@ -68,9 +79,9 @@ func skillMountsChanged(c *Config, a ActualState) bool {
 }
 
 // A verified shared prompt mount is an earlier allocation where creation
-// now gives the box its own private team prompt mount.
+// now gives the box its own private prompt mount.
 func installedTeamPromptChanged(c *Config, actual ActualState) bool {
-	if !teamTextEligible(c) || !actual.SkillMountsKnown {
+	if Mode(c) == "" || !actual.SkillMountsKnown {
 		return false
 	}
 	oldSource := filepath.Join(boxskills.Root, boxskills.PromptSet)
@@ -102,39 +113,5 @@ func addBoxSkillMounts(c *Config, operator bool, opts *container.RunOptions) err
 		}
 	}
 	opts.Mounts = append(opts.Mounts, skills...)
-	return nil
-}
-
-// RetireLegacyRolePrompt removes the obsolete prompt from the verified role
-// mount of a reused container, including after its role snapshot is cleared.
-func RetireLegacyRolePrompt(root string, c *Config, details *container.Details) error {
-	if details == nil || !details.MountsObserved {
-		return fmt.Errorf("the container runtime did not report the box's mounts; inspect with yoloctl box inspect %s --space %s, then retry the session start", c.Name, c.Space)
-	}
-	legacyRoot := filepath.Join(root, "roles") + string(filepath.Separator)
-	boxRoot := filepath.Join(legacyRoot, c.Name) + string(filepath.Separator)
-	var dir string
-	for _, mount := range details.Mounts {
-		if mount.Destination != boxskills.Role || !strings.HasPrefix(mount.Source, legacyRoot) {
-			continue
-		}
-		digest, owned := strings.CutPrefix(mount.Source, boxRoot)
-		decoded, err := hex.DecodeString(digest)
-		if dir != "" || !mount.ReadOnly || !owned || err != nil || len(decoded) != sha256.Size ||
-			digest != strings.ToLower(digest) || (c.DefaultRole != nil && digest != c.DefaultRole.Digest) {
-			return &SkillMountChange{Box: c.Name, Space: c.Space}
-		}
-		dir = filepath.Join("roles", c.Name, digest)
-	}
-	if dir == "" {
-		return nil
-	}
-	uid, gid := spaceenv.Identity()
-	if err := safepath.VerifyPrivateDirectory(root, dir, uid, gid); err != nil {
-		return fmt.Errorf("verify the mounted role directory %s: %w", filepath.Join(root, dir), err)
-	}
-	if err := safepath.RemoveFile(root, filepath.Join(dir, boxskills.PromptLeaf)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
 	return nil
 }

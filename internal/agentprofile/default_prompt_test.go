@@ -3,6 +3,7 @@ package agentprofile
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/boxskills"
@@ -62,6 +63,23 @@ func TestDefaultPromptRejectsMixedAndInvalidEnvironmentRoutes(t *testing.T) {
 	} {
 		if _, err := (&Profile{DefaultPrompt: &spec}).WithDefaultPrompt("box-one"); err == nil {
 			t.Errorf("accepted %+v", spec)
+		}
+	}
+}
+
+func TestAdapterAndDefaultPromptHaveOneRoute(t *testing.T) {
+	for _, name := range []string{"codex", "pi"} {
+		profile, err := Lookup(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := *profile
+		if p.DefaultPrompt != nil {
+			t.Fatalf("%s declares two routes", name)
+		}
+		p.DefaultPrompt = &DefaultPromptSpec{Env: "YOLOCTL_PROMPT_FILE"}
+		if err := p.Validate(); err == nil || !strings.Contains(err.Error(), "remove default_prompt") {
+			t.Fatalf("%s: %v", name, err)
 		}
 	}
 }

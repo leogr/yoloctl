@@ -26,8 +26,6 @@ type Settings struct {
 	Model             string                         `yaml:"model"`
 	Effort            string                         `yaml:"effort"`
 	AgentExtraArgs    []string                       `yaml:"agent_extra_args"`
-	NoTeamSkill       bool                           `yaml:"no_team_skill"`
-	NoDefaultPrompt   bool                           `yaml:"no_default_prompt"`
 	AgentSession      *agentbox.AgentSession         `yaml:"agent_session"`
 	SessionCommand    []string                       `yaml:"session_command"`
 	Workdir           Workdir                        `yaml:"workdir"`

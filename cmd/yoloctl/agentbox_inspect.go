@@ -224,7 +224,7 @@ func inspectCodexProjection(cfg *agentbox.Config, rt *inspectRuntime) *inspectCo
 	if rt == nil {
 		return nil
 	}
-	if rt.codexTeam != nil && !cfg.NoDefaultPrompt && agentprofile.ModelAdapterFor(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.ModelCodex {
+	if rt.codexTeam != nil && agentprofile.ModelAdapterFor(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.ModelCodex {
 		projection, err := agentbox.ReadCodexTeamProjection(cfg, rt.codexTeam)
 		if err != nil {
 			return &inspectCodexDefaults{Reason: err.Error()}
@@ -244,20 +244,10 @@ func inspectCodexProjection(cfg *agentbox.Config, rt *inspectRuntime) *inspectCo
 			Model: projection.Model, Effort: projection.Effort, Version: projection.Version, Reason: projection.Reason,
 		}
 	}
-	if rt.codexProjectionOccupied {
-		return &inspectCodexDefaults{Reason: cfg.CodexRequirementsOccupiedError().Error()}
+	if cfg.RequiresCodexRequirements() {
+		return &inspectCodexDefaults{Reason: cfg.CodexRequirementsVerificationError().Error()}
 	}
-	if rt.codexProjectionTooLarge {
-		return &inspectCodexDefaults{Reason: "the prepared Codex requirements exceed the controller's image reply capacity; use native model arguments"}
-	}
-	if modelcatalog.CodexModelOption(cfg.AgentExtraArgs) != "" {
-		return nil
-	}
-	selected, err := agentbox.CodexProjectionMountSelected(cfg)
-	if err == nil && selected {
-		return &inspectCodexDefaults{Reason: fmt.Sprintf("this container has no Codex requirements projection; %s", codexProjectionRebuild(cfg.Name, cfg.Space))}
-	}
-	return &inspectCodexDefaults{Reason: codexProjectionMountRemedy}
+	return nil
 }
 
 // inspectEffectiveCap is one entry in the effective capability set: the
@@ -809,20 +799,20 @@ func envKeysOnly(env []string) []string {
 }
 
 // inspectCodexTeamDetails retains the evidence needed to verify the installed
-// team text and data binds without carrying unrelated runtime environment values.
+// prompt and data binds without carrying unrelated runtime environment values.
 func inspectCodexTeamDetails(d *container.Details) *container.Details {
-	if d.Env == nil || d.Labels[agentbox.LabelTeamText] == "" {
+	if d.Env == nil || d.Labels[agentbox.LabelPromptText] == "" {
 		return nil
 	}
 	team := &container.Details{
 		ID: d.ID, Name: d.Name, ImageID: d.ImageID, Mounts: d.Mounts, MountsObserved: d.MountsObserved, Env: []string{},
 		Labels: map[string]string{
-			agentbox.LabelTeamText:  d.Labels[agentbox.LabelTeamText],
-			agentbox.LabelSpace:     d.Labels[agentbox.LabelSpace],
-			agentbox.LabelAgentbox:  d.Labels[agentbox.LabelAgentbox],
-			agentbox.LabelAgent:     d.Labels[agentbox.LabelAgent],
-			managedchat.RoleLabel:   d.Labels[managedchat.RoleLabel],
-			managedchat.LayoutLabel: d.Labels[managedchat.LayoutLabel],
+			agentbox.LabelPromptText: d.Labels[agentbox.LabelPromptText],
+			agentbox.LabelSpace:      d.Labels[agentbox.LabelSpace],
+			agentbox.LabelAgentbox:   d.Labels[agentbox.LabelAgentbox],
+			agentbox.LabelAgent:      d.Labels[agentbox.LabelAgent],
+			managedchat.RoleLabel:    d.Labels[managedchat.RoleLabel],
+			managedchat.LayoutLabel:  d.Labels[managedchat.LayoutLabel],
 		}}
 	for _, entry := range d.Env {
 		switch entry {

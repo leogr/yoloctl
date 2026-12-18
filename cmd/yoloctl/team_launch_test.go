@@ -20,34 +20,36 @@ import (
 )
 
 func TestTeamCodexSelectionPrecedesRefresh(t *testing.T) {
-	oldPrepare, oldRefresh, oldDamage := prepareTeamLaunchFn, refreshCodexTeamFn, damagedProgramSetFn
+	oldPrepare, oldRefresh, oldDamage := preparePromptLaunchFn, refreshCodexTeamFn, damagedProgramSetFn
 	t.Cleanup(func() {
-		prepareTeamLaunchFn, refreshCodexTeamFn, damagedProgramSetFn = oldPrepare, oldRefresh, oldDamage
+		preparePromptLaunchFn, refreshCodexTeamFn, damagedProgramSetFn = oldPrepare, oldRefresh, oldDamage
 	})
-	damage := &agentbox.TeamTextDamage{Box: "coder", Space: "work"}
+	damage := &agentbox.PromptTextDamage{Box: "coder", Space: "work"}
 	heavy := errors.New("space's copy of box programs is damaged")
 	refreshErr := errors.New("pre-existing projection publication error")
 	for _, tc := range []struct {
 		name       string
-		optOut     bool
+		legacy     bool
 		prepareErr error
 		refreshErr error
 		want       error
 	}{
 		{name: "stable selection"},
-		{name: "remove on opt out", optOut: true},
+		{name: "no projection on legacy", legacy: true},
 		{name: "projection refusal", refreshErr: refreshErr, want: refreshErr},
 		{name: "private copy damage overrides box remedy", prepareErr: damage, want: heavy},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "codex", NoDefaultPrompt: tc.optOut}
+			cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "codex"}
 			details := &container.Details{Name: cfg.Name, Running: true, MountsObserved: true}
-			selected := agentbox.TeamLaunch{Version: "fba8601ef1bc"}
-			if !tc.optOut {
+			selected := agentbox.PromptLaunch{Version: agentbox.PromptTextVersion(agentbox.Mode(cfg))}
+			if tc.legacy {
+				selected = agentbox.PromptLaunch{}
+			} else {
 				selected.File = boxskills.PromptFile(cfg.Name)
 			}
 			var calls []string
-			prepareTeamLaunchFn = func(c *agentbox.Config, d *container.Details) (agentbox.TeamLaunch, error) {
+			preparePromptLaunchFn = func(c *agentbox.Config, d *container.Details) (agentbox.PromptLaunch, error) {
 				if cfg != c || details != d {
 					t.Fatal("selection did not receive the inspected declaration and run")
 				}
@@ -68,11 +70,14 @@ func TestTeamCodexSelectionPrecedesRefresh(t *testing.T) {
 				calls = append(calls, "damage")
 				return heavy
 			}
-			got, err := prepareInspectedTeamLaunch(t.Context(), nil, cfg, details)
+			got, err := prepareInspectedPromptLaunch(cfg, details)
 			if !errors.Is(err, tc.want) || (err == nil && got != selected) {
 				t.Fatalf("selection = %+v (%v), want %+v (%v)", got, err, selected, tc.want)
 			}
 			want := []string{"select", "refresh"}
+			if tc.legacy {
+				want = []string{"select"}
+			}
 			if tc.prepareErr != nil {
 				want = []string{"select", "damage"}
 			}
@@ -83,7 +88,7 @@ func TestTeamCodexSelectionPrecedesRefresh(t *testing.T) {
 	}
 }
 
-func TestTeamLaunchPublicationReachesNewHolder(t *testing.T) {
+func TestPromptLaunchPublicationReachesNewHolder(t *testing.T) {
 	for _, manual := range []bool{false, true} {
 		label := "tracked"
 		if manual {
@@ -101,9 +106,9 @@ func TestTeamLaunchPublicationReachesNewHolder(t *testing.T) {
 				ensureVMBinaryFn, prepareSessionPromptFn, sessionStartModeFn, startHolderUnitFn = oldBinary, oldPrompt, oldMode, oldStart
 			})
 			ensureVMBinaryFn = func(context.Context, *container.Client) error { return nil }
-			selected := agentbox.TeamLaunch{Version: "fba8601ef1bc", File: boxskills.PromptFile(cfg.Name)}
+			selected := agentbox.PromptLaunch{Version: agentbox.PromptTextVersion(agentbox.Mode(cfg)), File: boxskills.PromptFile(cfg.Name)}
 			prepared := 0
-			prepareSessionPromptFn = func(context.Context, *container.Client, *agentbox.Config) (agentbox.TeamLaunch, error) {
+			prepareSessionPromptFn = func(context.Context, *container.Client, *agentbox.Config) (agentbox.PromptLaunch, error) {
 				prepared++
 				return selected, nil
 			}
@@ -154,7 +159,7 @@ func TestTeamClaudeResumePreservesCarriedModel(t *testing.T) {
 	if err != nil || kind != agentsession.KindResume {
 		t.Fatalf("launch plan = %q, %v", kind, err)
 	}
-	tracked.team = agentbox.TeamLaunch{Version: "fba8601ef1bc", File: boxskills.PromptFile(cfg.Name)}
+	tracked.team = agentbox.PromptLaunch{Version: agentbox.PromptTextVersion(agentbox.Mode(cfg)), File: boxskills.PromptFile(cfg.Name)}
 	if err := tracked.launch(t.Context(), container.New(cfg.Space), cfg, kind, f.start(cfg.Name)); err != nil {
 		t.Fatal(err)
 	}
@@ -166,50 +171,62 @@ func TestTeamClaudeResumePreservesCarriedModel(t *testing.T) {
 	}
 }
 
-func TestTeamLaunchAgentRoutes(t *testing.T) {
-	for _, name := range []string{"codex", "pi", "agy", "opencode"} {
-		t.Run(name, func(t *testing.T) {
-			cfg := &agentbox.Config{Name: "coder", Agent: name, Role: "dev"}
-			team := agentbox.TeamLaunch{Version: "fba8601ef1bc", File: boxskills.PromptFile(cfg.Name)}
-			argv, _, err := resolveSessionArgvWithPiBinding(t.Context(), cfg, "", team)
-			if err != nil {
-				t.Fatal(err)
-			}
-			launch := strings.Join(argv, " ")
-			if !strings.Contains(launch, "-u "+boxskills.PromptEnv) || !strings.Contains(launch, "-u "+teamSelectorEnv) {
-				t.Fatalf("launch did not drop inherited prompt/selector: %q", argv)
-			}
-			switch agentprofile.BuiltinTeamAdapter(name) {
-			case agentprofile.TeamCodex:
-				if strings.Contains(launch, boxskills.Prompt) {
-					t.Fatalf("Codex got a second loader: %q", argv)
-				}
-			case agentprofile.TeamPi:
-				if !strings.Contains(launch, "-e "+boxskills.PromptDir(cfg.Name)+"/pi.mjs") {
-					t.Fatalf("Pi worker has no stable-text extension: %q", argv)
-				}
-				wrapped, _, err := resolveSessionArgvWithPiBinding(t.Context(), cfg, "fixture-binding", team)
-				if err != nil || !slices.Contains(wrapped, features.PiRecipeExtension) ||
-					!strings.Contains(strings.Join(wrapped, " "), "-e "+boxskills.PromptDir(cfg.Name)+"/pi.mjs") {
-					t.Fatalf("Pi recipe wrapper swallowed a route: %q (%v)", wrapped, err)
-				}
-			case agentprofile.TeamAgy:
-				if !strings.Contains(launch, "--add-dir "+boxskills.PromptDir(cfg.Name)) {
-					t.Fatalf("agy lost the stable directory without a selector: %q", argv)
-				}
-			case agentprofile.TeamOpenCode:
-				if !strings.Contains(launch, `"instructions":["`+team.File+`"]`) {
-					t.Fatalf("OpenCode has no stable route: %q", argv)
-				}
-				if strings.Contains(launch, "opencode.mjs") {
-					t.Fatalf("OpenCode worker registered the reminder plugin: %q", argv)
-				}
-			}
-			cfg.NoDefaultPrompt, cfg.Features = true, []string{"yolo.chat.skill"}
-			argv, _, err = resolveSessionArgvWithPiBinding(t.Context(), cfg, "", agentbox.TeamLaunch{Version: team.Version})
-			if err != nil || strings.Contains(strings.Join(argv, " "), boxskills.Prompt) ||
-				!strings.Contains(strings.Join(argv, " "), "-u "+teamSelectorEnv) {
-				t.Fatalf("opt out did not clear the prompt selection: %q (%v)", argv, err)
+func TestPromptLaunchAgentRoutes(t *testing.T) {
+	for _, mode := range []string{agentbox.ModeSolo, agentbox.ModeTeam} {
+		t.Run(mode, func(t *testing.T) {
+			for _, name := range []string{"claude", "codex", "pi", "agy", "opencode"} {
+				t.Run(name, func(t *testing.T) {
+					cfg := &agentbox.Config{Name: "coder", Agent: name, Role: "dev"}
+					if mode == agentbox.ModeTeam {
+						cfg.Features = []string{boxskills.TeamFeature}
+					}
+					team := agentbox.PromptLaunch{Version: agentbox.PromptTextVersion(agentbox.Mode(cfg)), File: boxskills.PromptFile(cfg.Name)}
+					argv, _, err := resolveSessionArgvWithPiBinding(t.Context(), cfg, "", team)
+					if err != nil {
+						t.Fatal(err)
+					}
+					launch := strings.Join(argv, " ")
+					if !strings.Contains(launch, "-u "+boxskills.PromptEnv) || !strings.Contains(launch, "-u "+teamSelectorEnv) {
+						t.Fatalf("launch did not drop inherited prompt/selector: %q", argv)
+					}
+					if name != "codex" && strings.Count(launch, boxskills.PromptDir(cfg.Name)) != 1 {
+						t.Fatalf("expected one route in %q", argv)
+					}
+					switch agentprofile.BuiltinTeamAdapter(name) {
+					case agentprofile.TeamClaude:
+						assertTeamClaudeArgs(t, argv, team.File)
+					case agentprofile.TeamCodex:
+						if strings.Contains(launch, boxskills.Prompt) {
+							t.Fatalf("Codex got a second loader: %q", argv)
+						}
+					case agentprofile.TeamPi:
+						if !strings.Contains(launch, "-e "+boxskills.PromptDir(cfg.Name)+"/pi.mjs") {
+							t.Fatalf("Pi worker has no stable-text extension: %q", argv)
+						}
+						wrapped, _, err := resolveSessionArgvWithPiBinding(t.Context(), cfg, "fixture-binding", team)
+						if err != nil || !slices.Contains(wrapped, features.PiRecipeExtension) ||
+							!strings.Contains(strings.Join(wrapped, " "), "-e "+boxskills.PromptDir(cfg.Name)+"/pi.mjs") {
+							t.Fatalf("Pi recipe wrapper swallowed a route: %q (%v)", wrapped, err)
+						}
+					case agentprofile.TeamAgy:
+						if !strings.Contains(launch, "--add-dir "+boxskills.PromptDir(cfg.Name)) {
+							t.Fatalf("agy lost the stable directory without a selector: %q", argv)
+						}
+					case agentprofile.TeamOpenCode:
+						if !strings.Contains(launch, `"instructions":["`+team.File+`"]`) {
+							t.Fatalf("OpenCode has no stable route: %q", argv)
+						}
+						if strings.Contains(launch, "opencode.mjs") {
+							t.Fatalf("OpenCode worker registered the reminder plugin: %q", argv)
+						}
+					}
+					cfg.Features = []string{"yolo.chat.skill"}
+					argv, _, err = resolveSessionArgvWithPiBinding(t.Context(), cfg, "", agentbox.PromptLaunch{})
+					if err != nil || strings.Contains(strings.Join(argv, " "), boxskills.Prompt) ||
+						!strings.Contains(strings.Join(argv, " "), "-u "+teamSelectorEnv) {
+						t.Fatalf("legacy installation did not clear the prompt selection: %q (%v)", argv, err)
+					}
+				})
 			}
 		})
 	}
@@ -223,9 +240,9 @@ func TestTeamOpenCodeMergesReminderWithOtherPlugins(t *testing.T) {
 	}
 	const config = "OPENCODE_CONFIG_CONTENT"
 	profile.RequiredEnv[config] = `{"share":"disabled","plugin":[["file:///owner.mjs",{"mode":"keep"}]]}`
-	team := agentbox.TeamLaunch{
-		Version: "fba8601ef1bc", File: boxskills.PromptFile(cfg.Name),
-		Selector: boxskills.PromptDir(cfg.Name) + "/facts.json",
+	team := agentbox.PromptLaunch{
+		Version: agentbox.PromptTextVersion(agentbox.Mode(cfg)), File: boxskills.PromptFile(cfg.Name),
+		Role: cfg.Role, Selector: boxskills.PromptDir(cfg.Name) + "/facts.json",
 	}
 	teamPlugin := "file://" + boxskills.PromptDir(cfg.Name) + "/opencode.mjs"
 	const root = "ses_0123456789abCdEf0123456789"
@@ -284,13 +301,12 @@ func TestTeamSelectorReplacesOrClearsInheritedValues(t *testing.T) {
 		name, file, selector, want string
 		version                    string
 	}{
-		{name: "legacy", want: stable + "\nunset\n"},
-		{name: "v1 worker", version: "fba8601ef1bc", file: stable, want: "unset\nunset\n"},
-		{name: "v1 coordinator", version: "fba8601ef1bc", file: stable, selector: selector, want: "unset\n" + selector + "\n"},
-		{name: "v1 opted out", version: "fba8601ef1bc", want: "unset\nunset\n"},
+		{name: "legacy", want: "unset\nunset\n"},
+		{name: "v1 worker", version: agentbox.PromptTextVersion(agentbox.ModeTeam), file: stable, want: "unset\nunset\n"},
+		{name: "v1 coordinator", version: agentbox.PromptTextVersion(agentbox.ModeTeam), file: stable, selector: selector, want: "unset\n" + selector + "\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			team := agentbox.TeamLaunch{Version: tc.version, File: tc.file, Selector: tc.selector}
+			team := agentbox.PromptLaunch{Version: tc.version, File: tc.file, Selector: tc.selector}
 			p, unset, err := sessionPromptProfile(cfg, profile, team)
 			if err != nil {
 				t.Fatal(err)
@@ -303,5 +319,18 @@ func TestTeamSelectorReplacesOrClearsInheritedValues(t *testing.T) {
 				t.Fatalf("child got %q (%v), want %q", got, err, tc.want)
 			}
 		})
+	}
+}
+
+func TestPendingRoleLaunchUsesInstalledWake(t *testing.T) {
+	cfg := &agentbox.Config{Name: "coder", Agent: "claude", Role: "dev", Features: []string{boxskills.TeamFeature}}
+	p, err := agentprofile.Lookup(cfg.Agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selection := agentbox.PromptLaunch{Role: "manager", PendingRole: true, Version: agentbox.PromptTextVersion(agentbox.ModeTeam), File: boxskills.PromptFile(cfg.Name)}
+	argv := agentLaunchArgv(p, cfg, false, "", []string{"claude"}, selection)
+	if !slices.Contains(argv, aircDeliveryWakeEnv+"=messages") || cfg.Role != "dev" {
+		t.Fatalf("pending role leaked into launch: %q", argv)
 	}
 }

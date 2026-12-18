@@ -58,8 +58,9 @@ no context. `yolo-team facts --hook` runs on `SessionStart` and
 `UserPromptSubmit` and is the [team file reminder](team-board.md).
 [18](#source-18) [19](#source-19) [24](#source-24)
 
-[FACT] A team instructions v1 launch clears `YOLOCTL_PROMPT_FILE`, so
-`agent-prompt` adds nothing there. Claude receives the team file through
+[FACT] Built-in launches clear `YOLOCTL_PROMPT_FILE`, so `agent-prompt`
+adds nothing. A copied profile can still declare that variable for the
+hook. Claude receives the installed solo or team prompt through
 `--append-system-prompt-file` with `--system-prompt-snapshot off`. Codex reads
 the text as `additional_developer_instructions` in its composed requirements
 file, after any text the image already set. [25](#source-25) [26](#source-26)
@@ -174,5 +175,5 @@ when the ordered reports are unreadable, with current-holder proof. Verified on
 22. <a id="source-22"></a> [Pi launch binding](../../cmd/yoloctl/session_pi_observe.go#L22) — `preparePiRecipeBinding`.
 23. <a id="source-23"></a> [Pi state projection](../../cmd/yoloctl/session_pi_observe.go#L71-L126) — `piRecipeView`, `piFailureView`.
 24. <a id="source-24"></a> [Team file reminder](../../internal/features/agent_observe.go#L20-L30) — `teamFactsHook` and `teamFactsEvents`; verified at `1f405f25`.
-25. <a id="source-25"></a> [Launch prompt selection](../../cmd/yoloctl/agent_prompt.go#L35-L61) — `sessionPromptProfile`; verified at `1f405f25`.
-26. <a id="source-26"></a> [Codex composition](../../internal/agentbox/codex_projection.go#L759-L793) — `composeCodexRequirements`; verified at `1f405f25`.
+25. <a id="source-25"></a> [Launch prompt selection](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`, verified at `df91933d7` and accompanying changes.
+26. <a id="source-26"></a> [Codex composition](../../internal/agentbox/codex_projection.go#L755-L789) — `composeCodexRequirements`.

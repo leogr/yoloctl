@@ -1,11 +1,11 @@
 # Set up authorized participants
 
-Use the installed operator and AIRC skills for the commands. Verify the
+Use the installed `yolo-space-operator` and `airc` skills for the commands. Verify the
 running build’s help before issuing a command that changes a box.
 
 ## Quick start in #space
 
-As the [manager](../roles/manager/ROLE.md), turn the person's request into one setup proposal
+As the manager, turn the person's request into one setup proposal
 in `#space`. Show who can read the channel, which invitations each new box will get
 and which channels are open to every room account. Show the coordinating operator, each box to reuse
 or create, its box role, and its effective account, checkout, tools,
@@ -23,28 +23,29 @@ Apply this team setup?
 Use the authenticated person's sent reply to this proposal. On **Apply all**
 run the approved steps within your existing operator authority through the
 CLI and post each result. Present steps outside your authority as ⚠ Confirm
-[command cards](../SKILL.md#present-a-command-or-view) for the person, such as a privileged start.
+[command cards](chat.md#present-a-command-or-view) for the person, such as a privileged start.
 On **Edit**, revise and repost. On **Skip**, close the proposal.
 
 | Step | What to verify |
 |---|---|
-| Declare a new box | For a template, use `--manifest-only` in the preview and in the apply bound by `--expect-preview`. Keep the reviewed inputs. Check the declaration and absent runtime. |
-| Enroll and grant access | Declare `yolo.chat.skill` when creating the box. Use `chat enroll BOX --channel '#trial'` for a new member. Repeat `--channel` for more channels. Omit it for #space. For an enrolled box, use `chat channel add BOX '#trial'`. Confirm the exact member and grant. |
-| Set its role | Review the template’s selected variant and role before applying. For an existing box, use `box set BOX --role NAME-OR-PATH`. A custom path is the box-side folder containing `ROLE.md`. The next managed session reads it through the startup instructions. |
-| Start and hand off | If the plan calls for a running box, start it after access and the role are set. Confirm JOIN and READY before dispatch. |
+| Review the declaration | For a template, use `--manifest-only` in the preview and in the matching apply with `--expect-preview`. Review the variant, role, grants and chat effects. |
+| Check membership | Creating an agent box in team mode (`yolo.team`) enrolls it and invites it to `#space`, including a manifest-only create or copy. Confirm the destination member and invitation. A copy inherits no channel grants. Use `chat channel add BOX '#trial'` only for an approved extra channel. |
+| Set its role | Changing the role with `box set BOX --role NAME-OR-PATH` restarts a running box. Coordinate the interruption first. A custom role is a folder containing `ROLE.md`, named by its path inside the box, in the project or another mounted folder that the space VM can read. The text is copied on selection. Select it again to apply edits. |
+| Start and hand off | A role change alone leaves a stopped box stopped and never creates a container. Start it when requested. Check the named client, one listener with the expected wake, JOIN and READY before dispatch. |
 
 After a lost reply, inspect the current identities and receipts before
-continuing with the missing step. A matching server generation proves the ACL
-even when the container is absent. Track the bind, role acknowledgment, JOIN and READY
-as separate results. See [channel coordination](coordinator.md#channels-and-delegated-work)
+continuing with the missing step. Matching service and desired generations
+confirm application of the room configuration. Verify channel access,
+the runtime binds, JOIN and READY as separate results.
+See [channel coordination](coordinator.md#channels-and-delegated-work)
 for the handoff and later requests.
 
 ## Shape each box
 
 Use `box template ls` to see the shipped names. For example, preview an
-architect with `box create BOX --template architect --manifest-only --preview --json`.
-Check the selected variant and all grants before applying. Record each
-coordinator's channels and boxes in the team note and have them join #space.
+architect with `box create BOX --template team-architect --manifest-only --preview --json`.
+Check the selected variant, the role and all grants before applying. Record each
+coordinator's channels and boxes in `channels/<channel>.md` and have them join #space.
 
 Grants are explicit task decisions. Do not infer them from a role name.
 Choose network, PTY and filesystem access for the assigned work. Check the
@@ -52,17 +53,15 @@ project's team note for any defaults the owner authorized for that project.
 
 | Purpose | Box shape |
 |---|---|
-| Coordinator, or DevOps managing peers | Real agent + declared account; `--operator` only when those operations are authorized. The preset grants full box authority and, unless disabled, open networking. |
-| Architect, dev or researcher worker | Real agent + declared account + `yolo.chat.skill`; no operator grant merely for development or chat. |
-
-An ordinary box uses the Rust OpenShell helper by default. To keep Go for that box, set `openshell_helper: go` in its declaration, or create it with `--openshell-helper go`. An existing box switches to the Rust helper when it is recreated; until then it keeps its current helper. Recreation ends its sessions and loses files stored only in the container.
+| Coordinator, or DevOps managing peers | Real agent + declared account + `yolo.team`; `--operator` only when those operations are authorized. The preset grants full box authority and, unless disabled, open networking. |
+| Architect, dev or researcher worker | Real agent + declared account + `yolo.team`; no operator grant merely for development or chat. |
 
 Three setup steps are host-only: launching a privileged box when no running
-privileged runtime can be continued, adding space mount grants, and the human
-chat view/nickname. This is not the complete authorization list: account and
+privileged runtime can be continued, adding space mount grants, and the person's
+chat view and nickname. This is not the complete authorization list: account and
 space management and controller-recovery acknowledgment are also host-owned.
 Enrollment and peer lifecycle are ordinary operator operations; see the
-installed operator skill and the running build’s help.
+installed `yolo-space-operator` skill and the running build’s help.
 
 ## Saved lifecycle actions
 
@@ -78,32 +77,39 @@ When a managed agent session starts in an enrolled box, yoloctl tries to arm the
 
 ## Settings first, launch last
 
-| Stage | Check at the decision point | Record |
+| Step | Check at the decision point | Record |
 |---|---|---|
 | Inventory | Verify the CLI build/help and the requested role, model and effort. Inspect declarations, runtime and sessions with read-only JSON commands. | Existing identities and active work, not an inferred empty space. |
 | Host prerequisites | **Never replace the sole peer carrying a continuation.** Verify canonical host sources and grant/live-share evidence before starting consumers. | The host action actually needed, or UNKNOWN. |
 | Private persistent folders | If the box needs its own persistent data, add a `data_mounts` entry in its YAML or template, for example `data_mounts: {state: rw}`. A selected feature may declare folders too. | `/var/lib/yoloctl/box-data/state` survives recreation. Destroying the box deletes its box-data folders. |
-| Complete declaration | Choose the account/auth route and required tools; choose network and PTY grants required for the assigned work. Put mounts, features and args in the first declaration or one `box set`. | Desired settings saved; credential presence is not login success. |
+| Complete declaration | Choose the account, tools, network and PTY grants for the assigned work. Review mounts before creation. On an existing box, `box set --mount` adds a target or resizes a tmpfs. `box set` replaces the explicit feature list when you supply `--features` or `--feature`. | Record saved settings and verify login separately. |
 | Editor helper, if any | Verify the binary exists. `EDITOR` is one executable path and cannot carry arguments. | A concrete executable handoff; no regex YAML edits. |
-| Enroll and connect | Use the shortest state-appropriate command below. Inspect a partial or uncertain outcome before another effect. | Saved membership, applied binds and named connection, separately. |
+| Enrollment and connection | Check `chat status --json` and channel access. Inspect a partial or uncertain outcome before another effect. | Record the saved member, applied access, invitation, actual binds and named connection separately. |
 | Agent and listener | Observe the actual model/effort (the `Conversation:` line of `box show`) and tool versions; set them with `/model` in the session when they differ, and re-check after every restart/recreate. Follow only the applicable installed harness recipe. | Session observed; listener armed; wake observed or unqualified. |
 
-Not every later change forces replacement. Image/feature, mount, workdir,
-account, resource, network and operator changes recreate the container, and so
-does a capability change that flips the workdir between read-only and writable
-(`fs.workdir.write`). Other policy-only changes restart a confined box and leave
-a proved privileged runtime running. Agent extra args apply at the next managed
-session start. When a command creates or replaces an agent container and
-starts it, it also tries to start the agent session. Use `--manifest-only` to
-save a new declaration without starting the box.
+Save work before changing a running box's role. The box restarts once.
+The restart interrupts processes and forwards and empties each `tmpfs`. The
+container and startup text version stay in place. The normal conversation
+policy applies. Verify the agent and, if enrolled, the listener
+after launch. A role change combined with an authorized mode switch uses
+one replacement. A change to the packaged AIRC client or Pi listener may
+leave an older image in place. Follow the reported image remedy separately.
 
-A listener update that changes the installed `yolo.chat.skill` changes every
-personal box image. A change to `pi` changes the images that install Pi.
-Follow the explicit recreation remedy for an existing container with
-image drift. Save container-only work first. Recreation ends sessions
-and loses files stored only in the container. After launch and arming on
-an enrolled box, check `airc status space` for one listener with the
-expected mode. A later role-only change needs no recreation.
+Image, feature, mount, workdir, account, resource, network mode, operator and
+`fs.workdir.write` changes can replace the container. Save container-only
+files first. Follow the explicit recreation or upgrade remedy for existing
+drift. Switching privilege or changing secret mappings on an existing
+container requires explicit recreation. Other policy-only changes restart a
+confined box and leave a verified privileged runtime running. Agent extra
+args apply at the next managed session start. When creation or replacement
+starts an agent container, it also attempts to start the agent session.
+
+When entering team mode, an existing member keeps its grants. Leaving team
+mode revokes membership. A revoked box, including one whose declaration
+survived `box destroy --keep-manifest`, needs a new, authorized
+`chat enroll BOX`. Starting or recreating a box never grants membership.
+If a saved change awaits application, follow the reported remedy before
+dispatch. Check a failed invitation separately from enrollment.
 
 `--agent-extra-args` is CSV. A value containing quotes or commas needs CSV
 quoting, and `box set` replaces the whole suffix. Only for a deliberate
@@ -118,43 +124,70 @@ The unquoted JSON form is rejected with a `bare "` parse error. Use
 
 ### Mount sources
 
-Pass `--mount` the absolute **host** source. An operator's in-box
+For a bind, pass `--mount` the absolute **host** source. An operator's in-box
 `/workdir/...` alias is accepted only when it lies under one of its own granted
 binds; an unbound alias fails with `operator path ... is not mapped to a granted
 host directory`. That failure proves the alias is unmapped, not that a host
 grant is missing. Operators cannot read space grants (`space.settings` and
 `space.validate-grants` are host-only).
 
-`box create --manifest-only` validates and **saves** a declaration. It skips the
-live-grant preflight that runs at materialization. Use it only for a declaration
-you intend to keep; never as a read-only probe or proof of a live share.
-`box set --mount` only adds a new target or resizes a tmpfs; any other mount
-change needs an explicitly reviewed `box edit`, not an invented flag or
-generic regex tool.
+`box create --manifest-only` validates and **saves** a declaration. For a
+new team box it also enrolls and invites the member. It creates no
+container. A template preview and its matching apply check host bind
+grants and live shares even with `--manifest-only`. Use the preview for a
+read-only review. A saved declaration alone cannot establish readiness.
+
+Use `--mount tmpfs:/tmp/build:size=8g` for private scratch space when
+authorized. It needs no host source or host grant. Never use a path inside
+your own tmpfs as a host bind source. Use a host bind or another folder
+the VM can read for a custom role. The controller cannot copy `ROLE.md`
+from a container's tmpfs.
+
+`box set --mount` adds a new target or resizes a tmpfs. A real mount change
+can replace the container. Use `box edit` to change a bind, switch mount
+kind or remove a mount. An explicit `--mount` on a template create or copy
+replaces the inherited mount list. Include every mount you intend to keep.
 
 ## Add a new worker
 
-After verifying the running controller, existing account and intended paths:
+Verify the controller, destination room, existing account and paths.
+If the room needs first setup, ask the person to run `yoloctl chat ensure`
+on the host or use `yoloctl chat ensure --human HUMAN` with the authorized
+name as an operator. Choose all grants before preview. Include the sibling
+mount only if approved and already granted. On create, `--feature go` adds
+Go to the template. The plural `--features` replaces its feature list.
+
+Check the model and effort selected by the variant. If needed, use
+`--model` and `--effort` on both commands for a supported adapter. They
+set defaults for a new conversation. For Codex, check for native overrides
+in the existing agent arguments before relying on these defaults.
 
 ```sh
-# First room setup only; later ensure omits --human and keeps the identity.
-yoloctl chat ensure --human HUMAN
-yoloctl box create worker --agent codex --account EXISTING_ACCOUNT \
-  --workdir /absolute/host/project --features go,yolo.chat.skill \
+yoloctl box create worker --template team-dev --account EXISTING_ACCOUNT \
+  --workdir /absolute/host/project --feature go \
   --mount /absolute/host/sibling:/workdir/absolute/host/sibling \
-  --manifest-only
-yoloctl chat enroll worker --channel '#trial' --json
+  --manifest-only --preview --json
 ```
 
-Add the mount only when the task needs it and its grant exists. Choose any
-additional network or PTY grants before launch. Add the assigned
-model/effort args (Claude `--model`/`--effort`, Codex `-m`, agy `--model`) as
-defaults for a new conversation. See
-model and effort on resume. Do
-not set a Codex effort with `-c model_reasoning_effort=…`: that override runs
-Codex without its daemon, so chat shows no effort
-(Codex reporter). Add explicit capabilities. Check enrollment. After the
-declaration and any enrollment are final, the host can run
+Review the effective role, `yolo.team`, chat enrollment, network, grants and
+any folder moves. Replace `DIGEST` with the approved `preview_digest` and
+keep the same inputs.
+
+```sh
+yoloctl box create worker --template team-dev --account EXISTING_ACCOUNT \
+  --workdir /absolute/host/project --feature go \
+  --mount /absolute/host/sibling:/workdir/absolute/host/sibling \
+  --manifest-only --expect-preview DIGEST
+```
+
+Confirm the saved declaration, absent container, new member and invitation
+to `#space`. For an approved additional channel, grant it separately.
+
+```sh
+yoloctl chat channel add worker '#trial' --json
+```
+
+After the declaration and any enrollment are final, the host can run
 `yoloctl image prepare BOX --space SPACE` before first start. It prepares the
 image only. An in-box operator cannot run it. Run `yoloctl box start worker
 --no-attach` when the approved setup calls for it.
@@ -170,20 +203,17 @@ conversation or start a second agent with `box exec`.
 
 Fill these fields: box/member and role; scope and holds; canonical repo, team
 and sibling paths; model/effort; client `space` and channel; continuation
-identity. Check `airc status space` first. Keep a connected client and follow
-[Chat stopped?](../SKILL.md#chat-stopped) for a stopped one. Check the
-consumer's wake against the box role or requested override. A channel
-assignment alone doesn't change the box role. With an unset or custom role
-use `mentions`. For manual Codex, agy or fallback wait, substitute that mode
-in the installed command. Leave an active consumer alone.
+identity. For the client and the listener, follow
+[After a restart](chat.md#after-a-restart).
 
 Add the matching harness paragraph.
 
 - **Codex:** Check `airc status space` for the enrolled connection and one
   listener with the desired wake mode. On a tracked resume, an enrolled
-  OpenShell box using the built-in profile and current box programs arms for
-  its saved thread. For manual arming, follow the installed Codex recipe and
-  verify this thread’s `CODEX_THREAD_ID`.
+  OpenShell box using the Codex adapter and current box programs tries to
+  arm for its saved thread unless automatic listening is disabled. For
+  manual arming, follow the installed Codex recipe and verify this thread’s
+  `CODEX_THREAD_ID`.
   Follow [After a restart](chat.md#after-a-restart) for an in-app thread switch.
 - **Packaged interactive Claude:** Use client `space`, which packaging
   configures. Follow the installed Claude recipe: `airc status space` shows a
@@ -200,7 +230,7 @@ Add the matching harness paragraph.
   installed native daemon task. Other harnesses without a delivery integration use the
   installed generic wait recipe.
 
-Give the agent the [wake mode](../SKILL.md#every-chat-message) for its role.
+Give the agent the [wake mode](chat.md#every-chat-message) for its role.
 For manual Codex arming, use that mode with `--wake` in the installed recipe.
 
 Before editing either Codex setting on an existing box, save files stored

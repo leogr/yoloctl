@@ -1,9 +1,7 @@
-// Package boxrole resolves a box's role folder.
+// Package boxrole validates built-in role names and custom role folders.
 package boxrole
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"path"
@@ -17,7 +15,7 @@ import (
 
 const FileName = "ROLE.md"
 
-const BuiltinRoot = boxskills.Skills + "/" + boxskills.TeamName + "/roles"
+const retiredRoot = boxskills.Skills + "/" + boxskills.TeamName + "/roles"
 
 var builtins = []string{"architect", "coordinator", "dev", "devops", "manager", "researcher"}
 
@@ -36,37 +34,10 @@ func Validate(role string) error {
 	return nil
 }
 
-func Folder(role string) string {
-	if role == "" || path.IsAbs(role) {
-		return role
+// RetiredName recognizes a former built-in path only to explain how to replace it.
+func RetiredName(role string) string {
+	if name, ok := strings.CutPrefix(role, retiredRoot+"/"); ok && slices.Contains(builtins, name) {
+		return name
 	}
-	return path.Join(BuiltinRoot, role)
-}
-
-// Snapshot decodes old box manifests and keeps their role text recoverable.
-type Snapshot struct {
-	Source string `json:"source" yaml:"source"`
-	Digest string `json:"digest" yaml:"digest"`
-	Text   string `json:"markdown" yaml:"markdown"`
-}
-
-func (s *Snapshot) Validate() error {
-	if s == nil {
-		return nil
-	}
-	if s.Source == "" || !utf8.ValidString(s.Source) || strings.ContainsFunc(s.Source, unicode.IsControl) {
-		return errors.New("role source must be a nonempty printable identity")
-	}
-	if !utf8.ValidString(s.Text) || strings.ContainsRune(s.Text, 0) {
-		return errors.New("role must be UTF-8 Markdown without NUL bytes")
-	}
-	if s.Digest != digest([]byte(s.Text)) {
-		return errors.New("role text does not match its digest")
-	}
-	return nil
-}
-
-func digest(text []byte) string {
-	sum := sha256.Sum256(text)
-	return hex.EncodeToString(sum[:])
+	return ""
 }

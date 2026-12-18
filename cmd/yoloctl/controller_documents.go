@@ -231,6 +231,9 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 	if cfg.Name != name || cfg.Space != req.Space {
 		return true, asUserError(errors.New("box edit cannot change the box name or space; use box copy"))
 	}
+	if err := agentbox.SelectEditedRole(previous, cfg); err != nil {
+		return true, asUserError(err)
+	}
 	if onlyTriggerChanges(previous, cfg) {
 		if err := validateTriggerActions(cfg, triggerRecipeCatalog, nil); err != nil {
 			return true, asUserError(err)

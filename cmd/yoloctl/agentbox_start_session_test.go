@@ -843,7 +843,7 @@ func TestDetachedStartReportsRunReadFailureDuringPromptPreparation(t *testing.T)
 	promptReads := 0
 	oldPrepare := prepareSessionPromptFn
 	t.Cleanup(func() { prepareSessionPromptFn = oldPrepare })
-	prepareSessionPromptFn = func(ctx context.Context, client *container.Client, cfg *agentbox.Config) (agentbox.TeamLaunch, error) {
+	prepareSessionPromptFn = func(ctx context.Context, client *container.Client, cfg *agentbox.Config) (agentbox.PromptLaunch, error) {
 		if !container.ExpectedRunsFrom(ctx).Has(cfg.Name) {
 			t.Fatal("prompt preparation ran without the previously bound container")
 		}
@@ -851,7 +851,7 @@ func TestDetachedStartReportsRunReadFailureDuringPromptPreparation(t *testing.T)
 		if err := os.WriteFile(filepath.Join(dir, "same-running.json"), []byte("malformed inspect reply"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		return prepareTeamSessionPrompt(ctx, client, cfg)
+		return prepareSessionPrompt(ctx, client, cfg)
 	}
 	cmd := newAgentboxStartCmd()
 	cmd.SetContext(container.WithExpectedRuns(t.Context()))

@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
-	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/capabilities"
@@ -145,16 +144,11 @@ func setupExistingStartFixtureFor(t *testing.T, drift, agent, accountName string
 	}
 	labels := map[string]string{agentbox.LabelAgent: agent, agentbox.LabelAgentbox: cfg.Name, agentbox.LabelSpace: "default", resources.WorkloadLabel: resources.WorkloadVersion}
 	if cfg.HasAgent() {
-		// and the controller-owned team skills and prompt, read-only. Creation
-		// gives a box with team text its own prompt and records its version;
-		// the shared prompt bind belongs to containers that need recreation.
-		prompt := filepath.Join(boxskills.Root, boxskills.PromptSet)
-		if !cfg.NoTeamSkill && agentprofile.BuiltinTeamAdapter(cfg.Agent) != agentprofile.TeamNone {
-			prompt = boxskills.TeamPromptSource(boxskills.Root, cfg.Name)
-			labels[agentbox.LabelTeamText] = agentbox.TeamTextVersion()
-		}
+		mode := agentbox.Mode(cfg)
+		prompt := boxskills.PromptSource(boxskills.Root, cfg.Name)
+		labels[agentbox.LabelPromptText] = mode + ":" + agentbox.PromptTextVersion(mode)
 		mounts = append(mounts,
-			map[string]any{"Source": filepath.Join(boxskills.Root, boxskills.Set(true, false)), "Destination": boxskills.Skills, "RW": false},
+			map[string]any{"Source": filepath.Join(boxskills.Root, boxskills.Sets, boxskills.Set(true, mode == agentbox.ModeTeam, false)), "Destination": boxskills.Skills, "RW": false},
 			map[string]any{"Source": prompt, "Destination": boxskills.Prompt, "RW": false})
 	}
 	for name, image := range map[string]string{"same": desired, "drift": "img:old"} {

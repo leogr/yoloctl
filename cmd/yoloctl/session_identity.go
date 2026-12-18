@@ -90,7 +90,7 @@ type trackedLaunch struct {
 	lock        *agentsession.BoxLock
 	rec         *agentsession.Record
 	notice      io.Writer
-	team        agentbox.TeamLaunch
+	team        agentbox.PromptLaunch
 }
 
 // beginTrackedSession takes the box lock inside the command's space lock and

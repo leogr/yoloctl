@@ -112,7 +112,7 @@ var registry = map[string]Feature{
 	},
 	boxskills.TeamFeature: {
 		Name:        boxskills.TeamFeature,
-		Description: "Links the controller's read-only yolo-team skill and its board tool into the box",
+		Description: "Team mode: the yolo-team reference pages, the board tool and the chat tools",
 		Install:     &Install{Kind: InstallDockerfile, Dockerfile: teamSkillInstallDockerfile()},
 	},
 	"yolo.agent.observe": {

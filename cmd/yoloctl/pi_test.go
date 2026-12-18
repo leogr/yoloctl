@@ -47,7 +47,7 @@ func TestPiManagedLaunchAndState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(effective, []string{"yolo.team.skill", "pi", "github"}) {
+	if !slices.Equal(effective, []string{"pi", "github"}) {
 		t.Fatalf("effective features = %v", effective)
 	}
 	runtime, err := agentbox.RuntimeFeatures(cfg)

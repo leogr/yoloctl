@@ -371,8 +371,6 @@ func templatePreviewLines(raw []byte) (*chatui.TemplatePreview, error) {
 	if p.OpenShellHelper != nil {
 		add("OpenShell helper", string(*p.OpenShellHelper), "openshell-helper")
 	}
-	add("Team skill", yes(!p.Skill.NoTeamSkill), "no-team-skill")
-	add("Default prompt", yes(!p.Skill.NoDefaultPrompt), "no-default-prompt")
 	add("Role", p.Role, "role")
 	if len(p.AgentExtraArgs) != 0 {
 		add("Agent arguments", fmt.Sprintf("%q", p.AgentExtraArgs), "agent-extra-args")

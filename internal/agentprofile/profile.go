@@ -583,6 +583,9 @@ func (p *Profile) Validate() error {
 			return fmt.Errorf("agent-profile %q: env[%q] must have a valid environment name and a literal value without NUL", p.Name, key)
 		}
 	}
+	if p.DefaultPrompt != nil && BuiltinTeamAdapter(p.Adapter).SuppliesPrompt() {
+		return fmt.Errorf("agent-profile %q: adapter %s supplies the prompt, remove default_prompt", p.Name, p.Adapter)
+	}
 	if _, err := p.WithDefaultPrompt("box"); err != nil {
 		return fmt.Errorf("agent-profile %q: default_prompt: %w", p.Name, err)
 	}

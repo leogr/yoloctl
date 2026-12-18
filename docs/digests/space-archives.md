@@ -92,11 +92,11 @@ is omitted. Explicitly mounted and unverified files retain their bytes.
 
 [FACT] A compatible managed creation on the destination composes a new
 `requirements.toml` from the destination image's requirements, the imported
-declaration's model and effort, and the team text that box installs. A
-retained file that cannot be verified as controller-generated blocks that
-creation when the box has team text, and the refusal names the existing
-move-aside steps; without team text the box is created without the
-projection. [25](#source-25) [26](#source-26)
+declaration's model and effort, and the installed solo or team prompt.
+An explicit mount still conflicts. After its removal, allocation
+replaces an unverified file in the managed leaf without a backup and
+reports the loss once with the box name. Import itself preserves the file.
+[25](#source-25) [26](#source-26)
 
 [FACT] Chat retains desired membership and private server data. The separate
 server-data archive contains private directories and regular files. Export
@@ -175,9 +175,9 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 21. <a id="source-21"></a> [Payload passes](../../internal/spacearchive/archive.go#L99-L160) — `WriteWithProgress`, `writePart`.
 22. <a id="source-22"></a> [Native box-data state](../../internal/spacearchive/box_data.go#L25-L72) — writer, link validation and restore.
 23. <a id="source-23"></a> [Imported chat projections](../../internal/managedchat/archive_member.go#L17) — generated credential files and ownership.
-24. <a id="source-24"></a> [Verified projection](../../internal/agentbox/codex_projection.go#L138-L152) — `GeneratedCodexRequirements`, the export skip's test; verified at `1f405f25`.
-25. <a id="source-25"></a> [Creation projection](../../internal/agentbox/codex_projection.go#L323-L399) — `prepareCodexProjection`; `writeCodexProjection` (L687) reads the installed team text and `composeCodexRequirements` (L759) composes the file; verified at `1f405f25`.
-26. <a id="source-26"></a> [Move-aside refusal](../../internal/agentbox/codex_projection.go#L38) — `ErrCodexRequirementsOccupied`; verified at `1f405f25`.
+24. <a id="source-24"></a> [Verified projection](../../internal/agentbox/codex_projection.go#L148-L159) — `GeneratedCodexRequirements`, the export skip's test; verified at `1f405f25`.
+25. <a id="source-25"></a> [Creation projection](../../internal/agentbox/codex_projection.go#L335-L367) — `prepareCodexProjection`, verified at `df91933d7` and accompanying changes.
+26. <a id="source-26"></a> [Overwrite and notice](../../internal/agentbox/codex_projection.go#L661-L720) — `writeCodexProjection`, verified at `df91933d7` and accompanying changes.
 27. <a id="source-27"></a> [Restore completion and recovery](../../internal/spacearchive/chat_import.go#L172-L257) — `FinishChatImport` and its database proof, verified on `2b9b74d69` and accompanying changes.
 28. <a id="source-28"></a> [Second export regression](../../internal/spacearchive/chat_import_test.go#L72-L176) — completed import exports before chat starts.
 29. <a id="source-29"></a> [Old server folders](../../internal/spacearchive/box_data.go#L157-L303) — `restoreBoxData` classifies the archived server folder with `ArchivedChatServer`; `restoreRetiredChatServerData`; `TestRC5LegacyRoomJourney` in cmd/yoloctl/chat_rc5_journey_test.go runs an AIRC rc.5 room through export, both restore paths and repeat exports.

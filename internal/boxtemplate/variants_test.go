@@ -9,7 +9,6 @@ import (
 func TestTemplateVariantMergesPresentFields(t *testing.T) {
 	_, variants, err := parseManifest([]byte(`
 agent: codex
-no_team_skill: true
 privileged: true
 role: architect
 workdir: {mode: host, source: /project}
@@ -24,7 +23,6 @@ data_mounts: {state: rw}
 variants:
   - name: work
     agent: claude
-    no_team_skill: false
     privileged: false
     replace: [role, workdir, agent_session]
     workdir: {mode: ephemeral}
@@ -41,7 +39,7 @@ variants:
 	}
 	v := variants[0]
 	s := v.Settings
-	if len(v.Warnings) != 0 || !s.Has("privileged") || s.Privileged || s.NoTeamSkill || s.Role != "" || s.AgentSession != nil ||
+	if len(v.Warnings) != 0 || !s.Has("privileged") || s.Privileged || s.Role != "" || s.AgentSession != nil ||
 		s.Agent != "claude" || s.Workdir.Mode != "ephemeral" || s.Workdir.Source != "" || s.Resources.CPUs != "4" || s.Resources.Memory != "4g" ||
 		!slices.Equal(s.Features, []string{"go", "github", "cargo"}) ||
 		!slices.Equal(s.Capabilities, []string{"fs.pty.allocate", "network.github"}) ||

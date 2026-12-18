@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"slices"
@@ -19,7 +20,6 @@ import (
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxcache"
 	"github.com/leogr/yoloctl/internal/boxendpoint"
-	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/managedchat"
@@ -193,7 +193,7 @@ func (i LiveInspector) Inspect(ctx context.Context, c *Config) (ActualState, err
 			state.LegacyDirectSkills = state.LegacyDirectSkills || details.MountsObserved && m.ReadOnly
 		case isManagedBrowserMount(m):
 			// Controller-owned pair, never a user declaration mount.
-		case isBoxSkillMount(m), m.Destination == boxskills.Prompt && m.Source == boxskills.TeamPromptSource(boxskills.Root, c.Name):
+		case isBoxSkillMount(c.Name, m):
 			state.SkillMounts = append(state.SkillMounts, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
 		case !c.Privileged && m.Destination == boxcache.Target:
 			state.CacheMounts = append(state.CacheMounts, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
@@ -326,6 +326,7 @@ func launchWorkdir(command []string) (string, error) {
 //   - AddPortForward / RemovePortForward: thin wrappers over
 //     internal/port for the live-update path.
 type LiveApplier struct {
+	Notice         io.Writer
 	nativeCreation *nativeCreationRelease
 	Client         *container.Client
 	// VerifyStorage is the admitted controller's current native disk proof.
@@ -456,20 +457,20 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 		}
 		return err
 	}
-	teamText, err := a.prepareTeamTextCreation(ctx, c, &runOpts)
+	promptText, err := a.preparePromptTextCreation(ctx, c, &runOpts)
 	if err != nil {
 		if enabled {
 			_ = os.RemoveAll(endpoint.Directory())
 		}
 		return err
 	}
-	discardTeamText := teamText
+	discardPromptText := promptText
 	defer func() {
-		if discardTeamText {
-			discardUnsubmittedTeamText(c)
+		if discardPromptText {
+			discardUnsubmittedPromptText(c)
 		}
 	}()
-	if err := prepareCodexProjection(c, &runOpts, runtimeImage.Models); err != nil {
+	if err := prepareCodexProjection(c, &runOpts, runtimeImage.Models, a.Notice); err != nil {
 		if enabled {
 			_ = os.RemoveAll(endpoint.Directory())
 		}
@@ -478,7 +479,7 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 	err = forgetChatRetirementBeforeCreation(c)
 	var createdID string
 	if err == nil {
-		discardTeamText = false
+		discardPromptText = false
 		if keepStopped {
 			createdID, err = a.Client.Create(ctx, runOpts)
 			if err != nil && ctx.Err() != nil {
@@ -492,8 +493,8 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 		if enabled {
 			_ = os.RemoveAll(endpoint.Directory())
 		}
-		if teamText && !discardTeamText && ctx.Err() == nil {
-			a.retireFailedTeamTextCreation(ctx, c)
+		if promptText && !discardPromptText && ctx.Err() == nil {
+			a.retireFailedPromptTextCreation(ctx, c)
 		}
 		return err
 	}

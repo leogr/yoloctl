@@ -78,7 +78,7 @@ func TestAgyLearnsFromItsStatusLineAndResumesWithItsModel(t *testing.T) {
 	}
 	argv := f.starts[1]
 	want := []string{"env", "YOLOCTL_AGENT_GEN=2", "env", "-u", "YOLOCTL_PROMPT_FILE", "-u", teamSelectorEnv, "AGY_CLI_DISABLE_AUTO_UPDATE=true",
-		"agy", "--conversation", conv, "--dangerously-skip-permissions", "--sandbox=false", "--add-dir", "/usr/local/share/yoloctl/prompt/coder",
+		"agy", "--conversation", conv, "--dangerously-skip-permissions", "--sandbox=false",
 		"--model", "gemini-box-default", "--model", agyModelLabel}
 	if !slices.Equal(argv, want) {
 		t.Fatalf("resume argv\n got %q\nwant %q", argv, want)

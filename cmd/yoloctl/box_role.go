@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
-	"github.com/leogr/yoloctl/internal/boxrole"
 	"github.com/spf13/cobra"
 )
 
@@ -19,7 +18,7 @@ func newBoxRoleShowCmd() *cobra.Command {
 	var space string
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use: "show BOX", Short: "Show the box role or recover its old frozen instructions",
+		Use: "show BOX", Short: "Show the selected box role",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := resolveSpaceFlag(cmd, &space); err != nil {
@@ -31,14 +30,12 @@ func newBoxRoleShowCmd() *cobra.Command {
 			}
 			if asJSON {
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(struct {
-					Role   string            `json:"role,omitempty"`
-					Legacy *boxrole.Snapshot `json:"default_role,omitempty"`
-				}{Role: cfg.Role, Legacy: cfg.DefaultRole})
+					Role     string  `json:"role,omitempty"`
+					RoleText *string `json:"role_text,omitempty"`
+				}{Role: cfg.Role, RoleText: cfg.RoleText})
 			}
 			if cfg.Role != "" {
 				_, err = fmt.Fprintln(cmd.OutOrStdout(), cfg.Role)
-			} else if cfg.DefaultRole != nil {
-				_, err = fmt.Fprintf(cmd.OutOrStdout(), "Frozen role (%s)\n%s\n", cfg.DefaultRole.Source, cfg.DefaultRole.Text)
 			} else {
 				_, err = fmt.Fprintln(cmd.OutOrStdout(), "No role assigned.")
 			}

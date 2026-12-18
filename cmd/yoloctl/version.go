@@ -21,6 +21,7 @@ import (
 // Pinned versions (yoloctl, openshell-sandbox) are always present;
 // `limactl` is best-effort (the user might not have it on PATH yet).
 type versionInfo struct {
+	YoloTeam           bool   `json:"yolo_team"`
 	Channel            string `json:"channel"`
 	ConfigRoot         string `json:"config_root"`
 	CacheRoot          string `json:"cache_root"`
@@ -71,6 +72,7 @@ func newVersionCmd() *cobra.Command {
 // collectVersions runs the per-source probes sequentially.
 func collectVersions(ctx context.Context) versionInfo {
 	info := versionInfo{
+		YoloTeam:           true,
 		Yoloctl:            version,
 		Channel:            buildinfo.Channel(),
 		OpenshellSandbox:   assets.SandboxVersion,

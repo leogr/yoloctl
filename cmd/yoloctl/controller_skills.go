@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/leogr/yoloctl/assets"
+	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"golang.org/x/sys/unix"
@@ -23,12 +24,29 @@ func publishBoxSkills(root string) error {
 	if err != nil {
 		return err
 	}
-	for _, set := range []struct{ team, operator bool }{
-		{}, {team: true}, {operator: true}, {team: true, operator: true},
+	sets := filepath.Join(root, boxskills.Sets)
+	if err := ensureBoxSkillDirectory(sets); err != nil {
+		return err
+	}
+	for _, set := range []struct{ box, team, operator bool }{
+		{box: true}, {box: true, team: true}, {box: true, operator: true}, {box: true, team: true, operator: true}, {operator: true},
 	} {
-		folder := filepath.Join(root, boxskills.Set(set.team, set.operator))
+		folder := filepath.Join(sets, boxskills.Set(set.box, set.team, set.operator))
 		if err := ensureBoxSkillDirectory(folder); err != nil {
 			return err
+		}
+		if set.box {
+			dest := filepath.Join(folder, boxskills.BoxName)
+			if err := ensureBoxSkillDirectory(dest); err != nil {
+				return err
+			}
+			body, err := assets.BoxTeamSkill.ReadFile("box/" + boxskills.BoxName + "/SKILL.md")
+			if err != nil {
+				return err
+			}
+			if err := safepath.WriteFile(dest, "SKILL.md", body, 0o644); err != nil {
+				return err
+			}
 		}
 		if set.team {
 			dest := filepath.Join(folder, boxskills.TeamName)
@@ -56,35 +74,10 @@ func publishBoxSkills(root string) error {
 			if err := safepath.WriteFile(dest, "SKILL.md", []byte(assets.BoxOperatorSkill), 0o644); err != nil {
 				return err
 			}
-			if err := retireBoxOperatorSkill(folder); err != nil {
-				return err
-			}
 		}
 	}
-	dest := filepath.Join(root, boxskills.PromptSet)
-	if err := ensureBoxSkillDirectory(dest); err != nil {
-		return err
-	}
-	return retireSharedBoxPrompt(dest)
-}
-
-func retireSharedBoxPrompt(dir string) error {
-	legacy := filepath.Join(dir, boxskills.PromptLeaf)
-	var st unix.Stat_t
-	if err := unix.Lstat(legacy, &st); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
-		return &os.PathError{Op: "lstat", Path: legacy, Err: err}
-	}
-	if st.Mode&unix.S_IFMT == unix.S_IFDIR {
-		// AGENTS.md is also a valid box name. Keep that box's directory.
-		return checkBoxSkillDirectory(legacy)
-	}
-	if err := checkBoxPromptFile(legacy, st); err != nil {
-		return err
-	}
-	return safepath.RemoveFile(dir, boxskills.PromptLeaf)
+	agentbox.RefreshPromptSelectors(root)
+	return nil
 }
 
 func ensureBoxSkillDirectory(path string) error {
@@ -113,20 +106,4 @@ func checkBoxSkillDirectory(path string) error {
 		return fmt.Errorf("unsafe box skills directory: %s", path)
 	}
 	return nil
-}
-
-// Remove the previous publication without replacing the mounted skill set.
-func retireBoxOperatorSkill(folder string) error {
-	old := filepath.Join(folder, "yolo-box-operator")
-	if err := checkBoxSkillDirectory(old); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
-		return err
-	}
-	page := filepath.Join(old, "SKILL.md")
-	if err := unix.Unlink(page); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return &os.PathError{Op: "unlink", Path: page, Err: err}
-	}
-	return os.Remove(old)
 }

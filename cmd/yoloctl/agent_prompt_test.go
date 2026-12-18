@@ -15,7 +15,7 @@ import (
 )
 
 func TestDefaultPromptOnManagedLaunch(t *testing.T) {
-	cfg := &agentbox.Config{Name: "coder", Agent: "claude", Role: "coordinator", NoTeamSkill: true, Features: []string{"yolo.chat.skill"}}
+	cfg := &agentbox.Config{Name: "coder", Agent: "claude", Role: "coordinator", Features: []string{"yolo.chat.skill"}}
 	track, err := agentprofile.Lookup(cfg.Agent)
 	if err != nil {
 		t.Fatal(err)
@@ -44,17 +44,20 @@ func TestDefaultPromptOnManagedLaunch(t *testing.T) {
 		return strings.Split(strings.TrimSpace(args), "\n")
 	}
 	const id = "51d23e73-9e62-4a3a-87fd-fd044f543fd7"
-	for _, optOut := range []bool{false, true} {
-		cfg.NoDefaultPrompt = optOut
+	for _, legacy := range []bool{false, true} {
+		launch := agentbox.PromptLaunch{File: boxskills.PromptFile(cfg.Name), Version: agentbox.PromptTextVersion("solo"), Role: cfg.Role}
+		copy := *track
+		copy.DefaultPrompt = &agentprofile.DefaultPromptSpec{Env: boxskills.PromptEnv}
 		want := boxskills.PromptFile(cfg.Name)
-		if optOut {
+		if legacy {
+			launch = agentbox.PromptLaunch{}
 			want = "unset"
 		}
 		untracked, _, err := resolveSessionArgv(t.Context(), cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
-		p, unset, err := agentPromptProfile(cfg, track)
+		p, unset, err := sessionPromptProfile(cfg, &copy, launch)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -63,33 +66,33 @@ func TestDefaultPromptOnManagedLaunch(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Contains(check(agentLaunchArgv(p, cfg, true, id, argv, agentbox.TeamLaunch{}, unset...), want), id) {
-				t.Fatalf("%s opt-out %t: unexpected argv %v", kind, optOut, argv)
+			if !slices.Contains(check(agentLaunchArgv(p, cfg, true, id, argv, agentbox.PromptLaunch{}, unset...), want), id) {
+				t.Fatalf("%s legacy %t: unexpected argv %v", kind, legacy, argv)
 			}
 		}
-		check(untracked, want)
+		check(untracked, "unset")
 	}
 	if _, changed := track.RequiredEnv[boxskills.PromptEnv]; changed {
 		t.Fatal("adjusting launch environment mutated the agent profile")
 	}
 }
 
-func TestDefaultPromptOptOutUnsetsCustomRoute(t *testing.T) {
+func TestDefaultPromptCustomRoute(t *testing.T) {
 	const key = "CUSTOM_INSTRUCTIONS"
-	cfg := &agentbox.Config{Name: "coder", NoDefaultPrompt: true}
+	cfg := &agentbox.Config{Name: "coder"}
 	p := &agentprofile.Profile{
 		DefaultPrompt: &agentprofile.DefaultPromptSpec{Env: key},
 		RequiredEnv:   map[string]string{key: "profile", boxskills.PromptEnv: "profile", "OTHER": "keep"},
 	}
 	t.Setenv(key, "inherited")
 	t.Setenv(boxskills.PromptEnv, "inherited")
-	profile, unset, err := agentPromptProfile(cfg, p)
+	profile, unset, err := sessionPromptProfile(cfg, p, agentbox.PromptLaunch{File: boxskills.PromptFile(cfg.Name)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	argv := applyRequiredEnv(profile, []string{"sh", "-c", `printf '%s\n' "${CUSTOM_INSTRUCTIONS-unset}" "${YOLOCTL_PROMPT_FILE-unset}" "$OTHER"`}, unset...)
 	out, err := exec.Command(argv[0], argv[1:]...).Output()
-	if err != nil || string(out) != "unset\nunset\nkeep\n" {
+	if err != nil || string(out) != boxskills.PromptFile(cfg.Name)+"\nunset\nkeep\n" {
 		t.Fatalf("managed child: %q, %v", out, err)
 	}
 }

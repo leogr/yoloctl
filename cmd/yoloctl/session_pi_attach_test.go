@@ -66,8 +66,8 @@ func TestPiResumeRefusalAfterAttachSocketWasReady(t *testing.T) {
 			})
 			recordedExitRecheck = 0
 			preparePiRecipeFn = func(string, int, int) error { return nil }
-			prepareSessionPromptFn = func(context.Context, *container.Client, *agentbox.Config) (agentbox.TeamLaunch, error) {
-				return agentbox.TeamLaunch{}, nil
+			prepareSessionPromptFn = func(context.Context, *container.Client, *agentbox.Config) (agentbox.PromptLaunch, error) {
+				return agentbox.PromptLaunch{}, nil
 			}
 			sessionStartModeFn = func(context.Context, *container.Client, string) (sessionLaunchRun, error) {
 				return sessionLaunchRun{mode: startExec}, nil

@@ -35,7 +35,7 @@ func TestQualifiedTemplateInventory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	shipped, err := Load(root, "architect")
+	shipped, err := Load(root, "team-architect")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,15 +96,15 @@ func TestBuiltinRoleTemplates(t *testing.T) {
 	}
 	var wantNames []string
 	for _, test := range cases {
-		wantNames = append(wantNames, test.name)
+		wantNames = append(wantNames, "team-"+test.name)
 		t.Run(test.name, func(t *testing.T) {
-			template, err := Load(root, test.name)
+			template, err := Load(root, "team-"+test.name)
 			if err != nil {
 				t.Fatal(err)
 			}
 			checkGrants := func(s Settings) {
 				t.Helper()
-				features := []string{"yolo.chat.skill"}
+				features := []string{"yolo.team"}
 				if test.operator {
 					features = append(features, "yolo.space.operator")
 				}
@@ -132,19 +132,20 @@ func TestBuiltinRoleTemplates(t *testing.T) {
 			if !slices.Equal(variants, test.variants) {
 				t.Fatalf("variants %q, want %q", variants, test.variants)
 			}
-			role, err := assets.BoxTeamSkill.ReadFile("team/yolo-team/roles/" + test.name + "/ROLE.md")
-			if err != nil || !strings.Contains(string(role), "Always write dates in ISO 8601 (YYYY-MM-DD), unless specified otherwise.") {
+			role, err := assets.BoxTeamSkill.ReadFile("instructions-v1/roles/" + test.name + ".md")
+			if err != nil || !strings.Contains(string(role), "You answer for:") {
 				t.Fatalf("missing published role or date rule: %v", err)
 			}
 		})
 	}
 	got, err := TemplateReferences(root)
-	if err != nil || !slices.Equal(got, wantNames) || !slices.Equal(boxrole.Builtins(), wantNames) {
+	if err != nil || !slices.Equal(got, wantNames) || !slices.EqualFunc(boxrole.Builtins(), wantNames, func(role, name string) bool { return "team-"+role == name }) {
 		t.Fatalf("built-in list %v, role choices %v, want %v: %v", got, boxrole.Builtins(), wantNames, err)
 	}
 	for previous, remedy := range map[string]string{
-		"builtin/chat-reviewer":     "--template architect",
-		"builtin/project-developer": "--template dev",
+		"architect":                 "yoloctl box template ls",
+		"builtin/chat-reviewer":     "yoloctl box template ls",
+		"builtin/project-developer": "yoloctl box template ls",
 	} {
 		if _, err := Load(root, previous); err == nil || !strings.Contains(err.Error(), remedy) {
 			t.Errorf("retired %s: %v", previous, err)

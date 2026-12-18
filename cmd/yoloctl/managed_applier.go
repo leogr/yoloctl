@@ -45,7 +45,7 @@ const (
 )
 
 func newManagedLiveApplier(c *container.Client, notice io.Writer) agentbox.Applier {
-	base := agentbox.LiveApplier{Client: c, VerifyStorage: controller.VerifyRuntimeStorage}
+	base := agentbox.LiveApplier{Client: c, VerifyStorage: controller.VerifyRuntimeStorage, Notice: notice}
 	a := managedApplier{inner: base, client: c, notice: notice, prepareRecreate: c.RequireWorkloadPool}
 	if spaceenv.Native() {
 		a.selectCreation = func(cfg *agentbox.Config) (agentbox.Applier, error) {
@@ -67,6 +67,9 @@ func (a managedApplier) Create(ctx context.Context, c *agentbox.Config, policy [
 		return err
 	}
 	if err := checkDefaultNativeCreation(c); err != nil {
+		return err
+	}
+	if err := agentbox.EnsureRoleSelected(c); err != nil {
 		return err
 	}
 	inner, err := a.allocationApplier(c)
@@ -132,6 +135,9 @@ func (a managedApplier) Recreate(ctx context.Context, c *agentbox.Config, policy
 			return err
 		}
 		nativeReplacement = native
+	}
+	if err := agentbox.EnsureRoleSelected(c); err != nil {
+		return err
 	}
 	inner, err := a.allocationApplier(c)
 	if err != nil {

@@ -18,9 +18,9 @@ func TestEffectiveFeaturesStrict_UnionsProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EffectiveFeaturesStrict: %v", err)
 	}
-	// The box feature and default team skill precede the profile's requirements.
-	if got := strings.Join(eff, ","); got != "go,yolo.team.skill,claude,github,yolo.agent.observe" {
-		t.Errorf("eff = %q, want go,yolo.team.skill,claude,github,yolo.agent.observe", got)
+	// The box feature precedes the profile's requirements.
+	if got := strings.Join(eff, ","); got != "go,claude,github,yolo.agent.observe" {
+		t.Errorf("eff = %q, want go,claude,github,yolo.agent.observe", got)
 	}
 }
 
@@ -227,7 +227,7 @@ func TestResolvedImage_NestedStateParents(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "my-agent.yaml"), profile, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	c := &Config{Agent: "my-agent", Account: "account", Image: "custom/base:1", NoTeamSkill: true}
+	c := &Config{Agent: "my-agent", Account: "account", Image: "custom/base:1"}
 	names, err := RuntimeFeatures(c)
 	if err != nil {
 		t.Fatal(err)
@@ -243,5 +243,34 @@ func TestResolvedImage_NestedStateParents(t *testing.T) {
 	}
 	if got, _, err := ResolvedImage(c); err != nil || got != ref {
 		t.Fatalf("resolved image = %q, %v, want %q", got, err, ref)
+	}
+}
+
+func TestTeamModeIncludesChatOnce(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	agents := filepath.Join(dir, "yoloctl", "agents")
+	if err := os.MkdirAll(agents, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(agents, "crew.yaml"), []byte("name: crew\ncommand: crew\nimage: img\nrequires_features: [go, yolo.team]\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		agent          string
+		declared       []string
+		mode, features string
+	}{
+		{"crew", nil, ModeTeam, "go,yolo.team,yolo.chat.skill"},
+		{"crew", []string{"yolo.chat.skill"}, ModeTeam, "yolo.chat.skill,go,yolo.team"},
+		{"none", []string{"yolo.team"}, "", "yolo.team,yolo.chat.skill"},
+		{"none", nil, "", ""},
+		{"claude", []string{"yolo.chat.skill"}, ModeSolo, "yolo.chat.skill,claude,github,yolo.agent.observe"},
+	} {
+		cfg := &Config{Agent: tc.agent, Features: tc.declared}
+		names, err := EffectiveFeaturesStrict(cfg)
+		if err != nil || Mode(cfg) != tc.mode || strings.Join(names, ",") != tc.features {
+			t.Fatalf("%s: mode %q, features %v, error %v", tc.agent, Mode(cfg), names, err)
+		}
 	}
 }

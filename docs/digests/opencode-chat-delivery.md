@@ -97,7 +97,7 @@ foreground conversation. [3](#source-3) [12](#source-12) [13](#source-13)
 17. <a id="source-17"></a> [Restore and tools](../../internal/features/opencode-delivery-server.mjs#L318-L415) — `restore`, `airc_listen_here`, `airc_stop_listening`.
 18. <a id="source-18"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L379-L391) — the resumed root passed to the managed launcher.
 19. <a id="source-19"></a> [Cache folder](../../internal/features/opencode_delivery.go#L15-L44) — `OpenCodeDeliveryChoiceDir` and the packaged placeholder.
-20. <a id="source-20"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L7-L14) — `chatWakeForRole`.
+20. <a id="source-20"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L5-L12) — `chatWakeForRole`.
 21. <a id="source-21"></a> [Launch-time starter selection](../../cmd/yoloctl/lifecycle_events.go#L164-L191) — `sessionListenerStart`.
 22. <a id="source-22"></a> [OpenCode listener recipe](../../internal/recipe/builtin/arm-chat-listener.yaml#L48-L55) — free foreground, then one native request.
 23. <a id="source-23"></a> [Matching registration](../../internal/recipe/arm_chat_listener.go#L80-L114) — `readArmListener`.

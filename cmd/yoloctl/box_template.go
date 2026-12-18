@@ -229,8 +229,6 @@ func applyTemplateSettings(cmd *cobra.Command, opts *agentboxCreateOptions, s bo
 	}
 	templateSetting(cmd, t, "role", "role", s.Has("role"), &opts.Role, s.Role)
 	templateSetting(cmd, t, "agent-extra-args", "agent_extra_args", s.Has("agent_extra_args"), &opts.AgentExtraArgs, s.AgentExtraArgs)
-	templateSetting(cmd, t, "no-team-skill", "no_team_skill", s.Has("no_team_skill"), &opts.NoTeamSkill, s.NoTeamSkill)
-	templateSetting(cmd, t, "no-default-prompt", "no_default_prompt", s.Has("no_default_prompt"), &opts.NoDefaultPrompt, s.NoDefaultPrompt)
 	if len(opts.SessionCommand) == 1 && opts.SessionCommand[0] == "" {
 		opts.SessionCommand = nil
 	}
@@ -370,11 +368,6 @@ type templatePreviewResources struct {
 	Memory string `json:"memory"`
 }
 
-type templatePreviewSkill struct {
-	NoTeamSkill     bool `json:"no_team_skill"`
-	NoDefaultPrompt bool `json:"no_default_prompt"`
-}
-
 type templatePreview struct {
 	variantChoices  bool
 	Target          templatePreviewTarget               `json:"target"`
@@ -396,10 +389,10 @@ type templatePreview struct {
 	Operator        bool                                `json:"operator"`
 	OpenShellHelper *agentbox.HelperFamily              `json:"openshell_helper,omitempty"`
 	Privileged      bool                                `json:"privileged"`
-	Skill           templatePreviewSkill                `json:"skill"`
 	Model           string                              `json:"model,omitempty"`
 	Effort          string                              `json:"effort,omitempty"`
 	Role            string                              `json:"role,omitempty"`
+	RoleText        *string                             `json:"role_text,omitempty"`
 	AgentExtraArgs  []string                            `json:"agent_extra_args,omitempty"`
 	Warnings        []string                            `json:"warnings,omitempty"`
 	Origins         map[string]string                   `json:"origins"`
@@ -491,6 +484,9 @@ func buildTemplatePreview(ctx context.Context, opts agentboxCreateOptions, cfg *
 	if _, err := validateAgentboxRuntime(ctx, container.New(cfg.Space), cfg, false); err != nil {
 		return templatePreview{}, err
 	}
+	if err := agentbox.SelectRole(cfg); err != nil {
+		return templatePreview{}, asUserError(err)
+	}
 	policy, err := agentbox.ComposePolicy(cfg)
 	if err != nil {
 		return templatePreview{}, err
@@ -523,18 +519,15 @@ func buildTemplatePreview(ctx context.Context, opts agentboxCreateOptions, cfg *
 		Operator:        effective.Has(operator.Capability),
 		OpenShellHelper: cfg.OpenShellHelper,
 		Privileged:      cfg.Privileged,
-		Skill:           templatePreviewSkill{NoTeamSkill: cfg.NoTeamSkill, NoDefaultPrompt: cfg.NoDefaultPrompt},
 		Model:           cfg.Model,
 		Effort:          cfg.Effort,
 		Role:            cfg.Role,
+		RoleText:        cfg.RoleText,
 		AgentExtraArgs:  cfg.AgentExtraArgs,
 		Warnings:        slices.Clone(opts.template.variant.Warnings),
 		Origins:         opts.template.origins,
 	}
 	p.Triggers = cfg.Triggers
-	if warning := agentbox.RoleReadWarning(cfg); warning != "" {
-		p.Warnings = append(p.Warnings, warning)
-	}
 	p.DataMounts, err = agentbox.ResolveDataMounts(cfg)
 	if err != nil {
 		return templatePreview{}, err
@@ -597,8 +590,8 @@ func buildTemplatePreview(ctx context.Context, opts agentboxCreateOptions, cfg *
 	}
 	for _, name := range featureNames {
 		feature := templatePreviewFeature{Name: name, Origins: slices.Clone(opts.template.featureOrigins[name])}
-		if cfg.HasAgent() && name == boxskills.TeamFeature {
-			feature.Origins = append(feature.Origins, "default")
+		if name == features.ChatFeature && slices.Contains(featureNames, boxskills.TeamFeature) {
+			feature.Origins = append(feature.Origins, "feature/"+boxskills.TeamFeature)
 		}
 		if slices.Contains(profileFeatures, name) {
 			feature.Origins = append(feature.Origins, "profile/"+cfg.Agent)

@@ -1,7 +1,7 @@
 # Tracked agent launches and settlement
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; resume-file preflight on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes; re-read cited sources when changing behavior. Sources 10 and 13 verified on `ea2f6d0b`. Restart extraction anchors re-read at `df91933d7` and accompanying changes.
-Team instructions launch wiring verified at `d4bbc4db10e7fbaf3a8ab3edeaa9e321d360fe9d`.
+Startup prompt verified at `df91933d7` and accompanying changes.
 Chat CLI, runtime and service anchors re-checked at `7fc8530f` and accompanying changes.
 
 [FACT] A tracked start requires the command wrapper's native space-operation
@@ -56,10 +56,10 @@ afterwards. An unproved cleanup or in-sync reconcile records nothing.
 [FACT] Before a new holder starts, the controller selects instructions from
 the inspected run. It passes the same selection to tracked and untracked
 launches so native model and conversation args compose with the selected
-route. Reattaching to a live holder skips selection. A v1 Claude launch
-with the prompt enabled uses the append file with its prompt snapshot disabled. A v1 Codex launch
-refreshes its private requirements after selection, even on opt-out, and
-clears the legacy prompt variable. Only a selected reminder supplies
+route. Reattaching to a live holder skips selection. Claude uses its profile's
+append file with snapshots disabled. The Codex adapter refreshes its
+private requirements from the installed prompt. Legacy containers get
+no new publication. Only a selected reminder supplies
 `YOLOCTL_TEAM_SELECTOR`. Other managed agent launches clear it. [14](#source-14)
 [15](#source-15) [16](#source-16)
 
@@ -79,5 +79,5 @@ clears the legacy prompt variable. Only a selected reminder supplies
 12. <a id="source-12"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L269-L307) — `endSession`, `cleanupManagedSession`, the restart and recreate close details.
 13. <a id="source-13"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L282-L285) — `runControllerDocument` saves the box manifest and calls `reconcileAndPrint`.
 14. <a id="source-14"></a> [Selected launch paths](../../cmd/yoloctl/session_client.go#L642-L755) — preparation before tracked and untracked launch.
-15. <a id="source-15"></a> [Observed prompt preparation](../../cmd/yoloctl/box_prompt.go#L36-L83) — expected run and Codex refresh.
-16. <a id="source-16"></a> [Routes and environment](../../cmd/yoloctl/agent_prompt.go#L33-L62) — `sessionPromptProfile`; `agentLaunchArgv` in opencode_launch.go L25-L50.
+15. <a id="source-15"></a> [Observed prompt preparation](../../cmd/yoloctl/box_prompt.go#L21-L59) — expected run and Codex refresh.
+16. <a id="source-16"></a> [Routes and environment](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`; `agentLaunchArgv` in opencode_launch.go L25-L50.

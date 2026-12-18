@@ -964,10 +964,10 @@ func sessionHostWorkdir(w agentbox.Workdir) string {
 // run with a custom positional `-- COMMAND` revives with these defaults —
 // argv is not persisted (documented in `box attach --help`).
 func resolveSessionArgv(ctx context.Context, cfg *agentbox.Config) ([]string, *session.ModelSelection, error) {
-	return resolveSessionArgvWithPiBinding(ctx, cfg, "", agentbox.TeamLaunch{})
+	return resolveSessionArgvWithPiBinding(ctx, cfg, "", agentbox.PromptLaunch{})
 }
 
-func resolveSessionArgvWithPiBinding(ctx context.Context, cfg *agentbox.Config, piBinding string, team agentbox.TeamLaunch) ([]string, *session.ModelSelection, error) {
+func resolveSessionArgvWithPiBinding(ctx context.Context, cfg *agentbox.Config, piBinding string, team agentbox.PromptLaunch) ([]string, *session.ModelSelection, error) {
 	if !cfg.HasAgent() {
 		if len(cfg.SessionCommand) > 0 {
 			return applyRequiredEnv(nil, append([]string(nil), cfg.SessionCommand...)), nil, nil

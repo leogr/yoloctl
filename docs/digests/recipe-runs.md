@@ -142,7 +142,7 @@ recipe run. [15](#source-15) [16](#source-16) [17](#source-17)
 17. <a id="source-17"></a> [Manual pre-attach remedy](../../internal/recipe/stop_remedy.go#L28-L40) — generated from validated box and space names.
 18. <a id="source-18"></a> [Resolve inputs and check the captured holder](../../cmd/yoloctl/recipe_run.go#L96-L140) — applies the selected wake after inventory.
 19. <a id="source-19"></a> [Wake selection from inventory](../../cmd/yoloctl/recipe_run.go#L431-L453) — `recipeBoxFields` and `applyRecipeWakeDefault`.
-20. <a id="source-20"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L7-L14) — `chatWakeForRole`.
+20. <a id="source-20"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L5-L12) — `chatWakeForRole`.
 21. <a id="source-21"></a> [Built-in arming inputs](../../internal/recipe/builtin/arm-chat-listener.yaml#L1-L5) — `wake` falls back to `mentions`.
 22. <a id="source-22"></a> [Built-in recipe adapter data](../../internal/agentprofile/recipe.go#L16-L30).
 23. <a id="source-23"></a> [Listener selection and verification](../../internal/recipe/arm_chat_listener.go#L55-L213).

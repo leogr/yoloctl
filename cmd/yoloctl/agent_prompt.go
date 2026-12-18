@@ -10,54 +10,37 @@ import (
 	"github.com/leogr/yoloctl/internal/logging"
 )
 
-func agentPromptProfile(c *agentbox.Config, p *agentprofile.Profile) (*agentprofile.Profile, []string, error) {
-	unset := []string{boxskills.PromptEnv}
-	spec := p.DefaultPrompt
-	if c.NoDefaultPrompt {
-		if spec != nil && spec.Env != "" && spec.Env != boxskills.PromptEnv {
-			unset = append(unset, spec.Env)
-		}
-		return p, unset, nil
-	}
-	if spec == nil {
-		warnMissingAgentPrompt(p)
-		return p, unset, nil
-	}
-	if spec.Env == boxskills.PromptEnv {
-		unset = nil
-	}
-	profile, err := p.WithDefaultPrompt(c.Name)
-	return profile, unset, err
+func hasPromptRoute(p *agentprofile.Profile) bool {
+	return p.DefaultPrompt != nil || agentprofile.BuiltinTeamAdapter(p.Adapter).SuppliesPrompt()
 }
 
 const teamSelectorEnv = "YOLOCTL_TEAM_SELECTOR"
 
 // sessionPromptProfile composes the stable route before conversation and model
 // arguments are assembled. Both launch paths consume the same publication.
-func sessionPromptProfile(c *agentbox.Config, p *agentprofile.Profile, team agentbox.TeamLaunch) (*agentprofile.Profile, []string, error) {
-	if team.Version == "" {
-		return agentPromptProfile(c, p)
-	}
+func sessionPromptProfile(c *agentbox.Config, p *agentprofile.Profile, team agentbox.PromptLaunch) (*agentprofile.Profile, []string, error) {
 	unset := []string{boxskills.PromptEnv}
 	if team.File == "" {
 		return p, unset, nil
 	}
-	switch agentprofile.BuiltinTeamAdapter(p.Adapter) {
-	case agentprofile.TeamOpenCode, agentprofile.TeamAgy:
+	if p.DefaultPrompt != nil {
+		if p.DefaultPrompt.Env == boxskills.PromptEnv {
+			unset = nil
+		}
 		profile, err := p.WithDefaultPrompt(c.Name)
 		return profile, unset, err
-	case agentprofile.TeamClaude:
-		out := *p
-		out.DefaultArgs = slices.Concat(p.DefaultArgs, []string{"--append-system-prompt-file", team.File, "--system-prompt-snapshot", "off"})
-		return &out, unset, nil
+	}
+	switch agentprofile.BuiltinTeamAdapter(p.Adapter) {
 	case agentprofile.TeamPi:
 		out := *p
 		out.DefaultArgs = slices.Concat(p.DefaultArgs, []string{"-e", path.Join(path.Dir(team.File), "pi.mjs")})
 		return &out, unset, nil
+	case agentprofile.TeamCodex:
+		// Codex reads its verified requirements file.
 	default:
-		// Codex reads its stable text from the verified requirements file.
-		return p, unset, nil
+		warnMissingAgentPrompt(p)
 	}
+	return p, unset, nil
 }
 
 func warnMissingAgentPrompt(p *agentprofile.Profile) {

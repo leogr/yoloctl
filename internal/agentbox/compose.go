@@ -169,10 +169,27 @@ func EffectiveFeaturesStrict(c *Config) ([]string, error) {
 }
 
 func effectiveFeaturesWithProfile(c *Config) ([]string, *agentprofile.Profile, error) {
+	var profile *agentprofile.Profile
+	var err error
+	// A generic-shell box (Agent "none"/"") has no agent profile to pull
+	// RequiresFeatures from — HasAgent() guards the lookup so "none" never
+	// triggers a (failing) agentprofile.Lookup("none").
+	if c.HasAgent() {
+		profile, err = agentprofile.LookupForBox(c.Agent)
+		if err != nil {
+			err = fmt.Errorf("resolve agent %q profile for effective features: %w", c.Agent, err)
+		}
+	}
+	return FeaturesForProfile(c, profile), profile, err
+}
+
+// FeaturesForProfile applies the same feature implications at launch with
+// the profile already selected for the managed process.
+func FeaturesForProfile(c *Config, profile *agentprofile.Profile) []string {
 	seen := make(map[string]struct{}, len(c.Features))
 	out := make([]string, 0, len(c.Features))
 	add := func(f string) {
-		if f == "" || c.NoTeamSkill && f == boxskills.TeamFeature {
+		if f == "" {
 			return
 		}
 		if _, dup := seen[f]; dup {
@@ -184,21 +201,15 @@ func effectiveFeaturesWithProfile(c *Config) ([]string, *agentprofile.Profile, e
 	for _, f := range c.Features {
 		add(f)
 	}
-	// A generic-shell box (Agent "none"/"") has no agent profile to pull
-	// RequiresFeatures from — HasAgent() guards the lookup so "none" never
-	// triggers a (failing) agentprofile.Lookup("none").
-	if c.HasAgent() {
-		p, err := agentprofile.LookupForBox(c.Agent)
-		if err != nil {
-			return out, nil, fmt.Errorf("resolve agent %q profile for effective features: %w", c.Agent, err)
-		}
-		add(boxskills.TeamFeature)
-		for _, f := range p.RequiresFeatures {
+	if profile != nil {
+		for _, f := range profile.RequiresFeatures {
 			add(f)
 		}
-		return out, p, nil
 	}
-	return out, nil, nil
+	if _, team := seen[boxskills.TeamFeature]; team {
+		add(features.ChatFeature)
+	}
+	return out
 }
 
 // effectiveFeatures is the LENIENT view: the agent-profile Lookup is non-fatal

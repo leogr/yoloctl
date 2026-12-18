@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -18,7 +17,6 @@ import (
 	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/agentnpm"
 	"github.com/leogr/yoloctl/internal/boxdata"
-	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/modelcatalog"
@@ -26,62 +24,11 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceenv"
 )
 
-func TestSetPromptPreferencePreservesContainerBeforeSkillRollout(t *testing.T) {
-	for _, tc := range []struct {
-		name       string
-		mounted    bool
-		imageDrift bool
-	}{
-		{name: "current binds", mounted: true},
-		{name: "binds missing"},
-		{name: "image drift and binds missing", imageDrift: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newReplacementFixture(t)
-			image, _, err := agentbox.ResolvedImage(f.cfg)
-			if err != nil {
-				t.Fatal(err)
-			}
-			policy, err := agentbox.ComposePolicy(f.cfg)
-			if err != nil {
-				t.Fatal(err)
-			}
-			f.actual = agentbox.ActualState{
-				Exists: true, ReadOnlyWD: !f.cfg.WorkdirWritable(), Image: image,
-				PolicyContent: policy, SkillMountsKnown: true, BrowserMountVerified: true,
-			}
-			if tc.imageDrift {
-				f.actual.Image = "img:before-skill-rollout"
-			}
-			if tc.mounted {
-				f.actual.SkillMounts = []agentbox.Mount{
-					{Source: boxskills.Root + "/team", Target: boxskills.Skills, ReadOnly: true},
-					{Source: boxskills.TeamPromptSource(boxskills.Root, f.cfg.Name), Target: boxskills.Prompt, ReadOnly: true},
-				}
-			}
-			if p := agentbox.Diff(f.cfg, f.actual, image, policy); p.HasChanges() == tc.mounted ||
-				(tc.imageDrift && (p.ImageRecreateReason == "" || p.RecreateReason != p.ImageRecreateReason)) {
-				t.Fatalf("fixture plan = %+v", p)
-			}
-			cmd := newAgentboxSetCmd()
-			cmd.SetArgs([]string{"coder", "--space", "work", "--no-default-prompt=false"})
-			cmd.SetOut(io.Discard)
-			cmd.SetErr(io.Discard)
-			err = cmd.ExecuteContext(t.Context())
-			if tc.mounted {
-				if err != nil {
-					t.Fatal(err)
-				}
-			} else {
-				var skillChange *agentbox.SkillMountChange
-				if !errors.As(err, &skillChange) || !strings.Contains(err.Error(), "yoloctl box recreate coder --space work") {
-					t.Fatalf("expected explicit recreate remedy, got %v", err)
-				}
-			}
-			if f.cleanups != 0 || len(f.inner.calls) != 0 {
-				t.Fatalf("no-op setting affected the existing container: cleanups=%d calls=%v", f.cleanups, f.inner.calls)
-			}
-		})
+func TestRemovedPromptFlags(t *testing.T) {
+	for _, name := range []string{"no-default-prompt", "no-team-skill"} {
+		if newAgentboxSetCmd().Flags().Lookup(name) != nil || newAgentboxCreateCmd().Flags().Lookup(name) != nil {
+			t.Errorf("still exposes %s", name)
+		}
 	}
 }
 
@@ -96,10 +43,10 @@ func (a *promptPreviewApplier) PreflightRecreate(_ context.Context, cfg *agentbo
 
 // Keep the real set parser, manifest save, reconcile and managed teardown
 // boundary. The fixture supplies the pinned image and records engine calls.
-func TestSetDefaultPromptQualifiesReplacementBeforeTeardown(t *testing.T) {
+func TestSetImageQualifiesReplacementBeforeTeardown(t *testing.T) {
 	const isolated = "YOLOCTL_TEST_PROMPT_REPLACEMENT_NATIVE"
 	if os.Getenv(isolated) != "1" {
-		child := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestSetDefaultPromptQualifiesReplacementBeforeTeardown$")
+		child := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestSetImageQualifiesReplacementBeforeTeardown$")
 		child.Env = append(os.Environ(), isolated+"=1")
 		if out, err := child.CombinedOutput(); err != nil {
 			t.Fatalf("native set fixture: %v\n%s", err, out)
@@ -135,7 +82,7 @@ func TestSetDefaultPromptQualifiesReplacementBeforeTeardown(t *testing.T) {
 	}
 	cfg := &agentbox.Config{
 		Name: "coder", Space: "work", Agent: "codex", Account: "personal", ID: agentbox.NewIdentity(),
-		Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("coder"), NoDefaultPrompt: true,
+		Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("coder"),
 	}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
@@ -200,12 +147,12 @@ func TestSetDefaultPromptQualifiesReplacementBeforeTeardown(t *testing.T) {
 	}
 	set := func() error {
 		cmd := newAgentboxSetCmd()
-		cmd.SetArgs([]string{cfg.Name, "--space", cfg.Space, "--no-default-prompt=false"})
+		cmd.SetArgs([]string{cfg.Name, "--space", cfg.Space, "--image", "img:new"})
 		cmd.SetOut(io.Discard)
 		cmd.SetErr(io.Discard)
 		return cmd.ExecuteContext(t.Context())
 	}
-	if err := set(); err == nil || !strings.Contains(err.Error(), "image requirements cannot be combined with the Codex default prompt") {
+	if err := set(); err == nil || !strings.Contains(err.Error(), "image requirements cannot be combined with the Codex prompt") {
 		t.Fatalf("set did not report the renderer conflict: %v", err)
 	}
 	if got, err := os.ReadFile(file); err != nil || string(got) != string(prior) || !holder || cleanups != 0 || len(inner.calls) != 0 || sessions != 0 {

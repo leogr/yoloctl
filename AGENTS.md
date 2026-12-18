@@ -3,12 +3,13 @@
 This is the authoritative guide for coding agents. yoloctl is a pre-release,
 local-first CLI/TUI that runs coding agents in OpenShell-confined containers
 inside VMs selected through a shared adapter (Firecracker by default on Linux
-amd64, Lima on other platforms). Linux is the reference host.
+amd64, Lima on other platforms).
 
 ## Working on yoloctl
 
-In a yoloctl box, follow the installed yolo-team skill. On the host, read the
-[team skill in this checkout](assets/team/yolo-team/SKILL.md) when working with
+In a yoloctl box, follow your startup text and the pages it names. On the host,
+read the [team rules](assets/instructions-v1/team-mode.md) and the
+[team pages in this checkout](assets/team/yolo-team/SKILL.md) when working with
 the team.
 For UI changes, use the [UI rules](docs/digests/ui-rules.md).
 
@@ -144,8 +145,15 @@ automatically, because that loses data stored only in the container. One that
 needs only a restart is restarted automatically at its next session start when nothing else runs in it.
 `space upgrade` asks one consent question for the boxes that need recreation
 and recreates those the person accepts; a declined box stays broken until the
-person recreates it. Upgrades add no per-feature migration and no
-compatibility path for declined boxes. Moving the chat server needs no
+person recreates it. At the end of the upgrade, stop each running box that
+needs recreation and was not recreated. Leave other boxes running.
+Upgrades add no compatibility path for declined boxes.
+Only during `space upgrade`, ignore unknown fields in stored box declarations
+and drop unknown feature names. Report each dropped name with its box.
+Write back only declarations that pass strict validation. Upgrades add no
+per-feature migration except when the previous build lacks `yolo.team`.
+Then add it once to each remaining box that declares `yolo.chat.skill`
+and report each change without asking. Moving the chat server needs no
 question and must not fail.
 A pre-native (old upstream runtime) box is never started or restarted, not
 even to apply a policy: a restart or policy apply stops its exact run through
@@ -404,7 +412,8 @@ preserve shared resolver/lifecycle paths, and add focused regression coverage.
 Policy golden changes must represent intentional policy changes.
 
 When a change adds or changes a feature that agents or the person use through yoloctl (chat, TUI, recipes,
-operator commands, Markdown features), the same change reviews `assets/team/yolo-team/` and updates it so
+operator commands, Markdown features), the same change reviews the agent texts (`assets/instructions-v1/`,
+`assets/box/`, `assets/team/yolo-team/`, `assets/operator/`) and updates them so
 agents use the feature correctly. Reviewers check that review as part of their verdict.
 Skill text says only what agents need often; rare cases go in command
 messages or docs.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -114,7 +115,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 			t.Fatal("fixture lost prepared inputs")
 		}
 		registryOpens = 0
-		if err := prepareCodexProjection(c, opts, models); err != nil {
+		if err := prepareCodexProjection(c, opts, models, nil); err != nil {
 			t.Fatal(err)
 		}
 		if registryOpens != 0 {
@@ -196,139 +197,31 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 	assertModel(coder, "gpt-6.3-sol")
 	assertModel(reviewer, "gpt-6.1-terra")
 
-	for _, retire := range []string{"save", "replace"} {
-		t.Run(retire, func(t *testing.T) {
-			coder.DataMounts = nil
-			create(coder, second, true)
-			coder.NoDefaultPrompt = true
-			defer func() { coder.NoDefaultPrompt = false }()
-			_, rel, receipt, err := codexProjectionPaths(coder)
-			if err != nil {
-				t.Fatal(err)
-			}
-			path := filepath.Join(disk, rel)
-			if err := os.Chmod(path, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			const owned = "# owner's unreadable-as-Codex fixture bytes\n"
-			if err := os.WriteFile(path, []byte(owned), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			coder.DataMounts = boxdata.Declarations{agentnpm.CodexDataFolder: boxdata.ReadWrite}
-			if retire == "replace" {
-				create(coder, second, false)
-			}
-			coder.Model = "gpt-6.3-sol"
-			if err := coder.Save(); err != nil {
-				t.Fatal(err)
-			}
-			raw, err := os.ReadFile(path)
-			if err != nil || string(raw) != owned {
-				t.Fatalf("save overwrote explicitly mounted requirements: %q, %v", raw, err)
-			}
-			if _, err := os.Stat(filepath.Join(disk, receipt)); !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("retired projection receipt is still present: %v", err)
-			}
-			coder.Model = "sol"
-			if err := os.Remove(path); err != nil {
-				t.Fatal(err)
-			}
-		})
-	}
-	t.Run("removed explicit folder declaration preserves its file", func(t *testing.T) {
-		coder.DataMounts = boxdata.Declarations{agentnpm.CodexDataFolder: boxdata.ReadWrite}
-		coder.NoDefaultPrompt = true
-		coder.Model, coder.Effort = "", ""
-		if err := coder.Save(); err != nil {
-			t.Fatal(err)
-		}
-		create(coder, second, false)
-		_, rel, receipt, err := codexProjectionPaths(coder)
-		if err != nil {
-			t.Fatal(err)
-		}
-		path := filepath.Join(disk, rel)
-		const owned = "# retained owner file after the explicit mount is removed\n"
-		if err := os.WriteFile(path, []byte(owned), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		coder.DataMounts = nil
-		coder.NoDefaultPrompt = false
-		if err := coder.Save(); err != nil {
-			t.Fatal(err)
-		}
-		opts := allocate(coder, second)
-		raw, err := os.ReadFile(path)
-		if err != nil || string(raw) != owned {
-			t.Fatalf("replacement overwrote the owner's retained requirements: %q, %v", raw, err)
-		}
-		if slices.Contains(opts.Env, agentnpm.CodexRequirementsEnv+"=1") {
-			t.Fatal("replacement activated the link to a user-owned file")
-		}
-		if _, err := os.Stat(filepath.Join(disk, receipt)); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("retained owner's file has a projection receipt: %v", err)
-		}
-		if err := os.Rename(path, path+".saved"); err != nil {
-			t.Fatal(err)
-		}
-		create(coder, second, true)
-		assertModel(coder, "")
-		saved, err := os.ReadFile(path + ".saved")
-		if err != nil || string(saved) != owned {
-			t.Fatalf("saved requirements changed during repair: %q, %v", saved, err)
-		}
-	})
-
-	t.Run("ordinary requirements mask follows the prospective team selection", func(t *testing.T) {
-		cfg := &Config{Name: "ownmask", Space: "work", Agent: "codex", Account: "shared", NoTeamSkill: true}
-		opts := &container.RunOptions{
-			Image: first, Mounts: []container.Mount{{Source: "/workdir/own-mask", Destination: "/etc/codex"}},
-		}
+	t.Run("explicit and masked mounts never permit allocation", func(t *testing.T) {
 		pinned, _ := selections.Lookup(first, "linux/amd64")
-		if err := prepareCodexProjection(cfg, opts, pinned); err != nil || !slices.Contains(opts.Env, codexProjectionDisabled) {
-			t.Fatalf("no-team create refused the ordinary mask: %v", err)
+		cfg := *coder
+		opts := &container.RunOptions{Image: first}
+		cfg.DataMounts = boxdata.Declarations{agentnpm.CodexDataFolder: boxdata.ReadOnly}
+		if err := prepareCodexProjection(&cfg, opts, pinned, nil); !errors.Is(err, errCodexRequirementsExplicitMount) {
+			t.Fatal(err)
 		}
-		cfg.NoTeamSkill = false
-		if err := prepareCodexProjection(cfg, opts, pinned); !errors.Is(err, errCodexRequirementsMasked) {
-			t.Fatalf("re-enabled team accepted the ordinary mask: %v", err)
+		labels := map[string]string{LabelPromptText: "solo:" + PromptTextVersion(ModeSolo)}
+		if !codexRequirementsOwnershipChanged(&cfg, labels, []string{codexProjectionEnabled}) || codexRequirementsOwnershipChanged(&cfg, nil, opts.Env) {
+			t.Fatal("missing explicit mount drift")
+		}
+		cfg.DataMounts = nil
+		if !codexRequirementsOwnershipChanged(&cfg, labels, opts.Env) {
+			t.Fatal("missing managed link drift")
+		}
+		opts.Mounts = []container.Mount{{Source: "/workdir/own-mask", Destination: "/etc/codex"}}
+		if err := prepareCodexProjection(&cfg, opts, pinned, nil); !errors.Is(err, errCodexRequirementsMasked) {
+			t.Fatal(err)
 		}
 	})
 
-	t.Run("explicit read-only ownership keeps the bind but disables projection", func(t *testing.T) {
-		implicit := allocate(coder, second)
-		coder.DataMounts = boxdata.Declarations{agentnpm.CodexDataFolder: boxdata.ReadOnly}
-		coder.NoDefaultPrompt = true
-		if err := coder.Save(); err != nil {
-			t.Fatal(err)
-		}
-		explicit := allocate(coder, second)
-		if !slices.Equal(implicit.Mounts, explicit.Mounts) ||
-			!slices.Contains(implicit.Env, agentnpm.CodexRequirementsEnv+"=1") ||
-			!slices.Contains(explicit.Env, agentnpm.CodexRequirementsEnv+"=0") {
-			t.Fatalf("recreate did not apply the new owner with the same bind: implicit %+v; explicit %+v", implicit, explicit)
-		}
-		_, _, statePath, err := codexProjectionPaths(coder)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := os.Stat(filepath.Join(disk, codexRequirementsOwnerPath(statePath))); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("explicit read-only mount retained the former file ownership: %v", err)
-		}
-		labels := map[string]string{LabelTeamText: "fba8601ef1bc"}
-		if !codexRequirementsOwnershipChanged(coder, labels, implicit.Env) ||
-			codexRequirementsOwnershipChanged(coder, labels, explicit.Env) ||
-			codexRequirementsOwnershipChanged(coder, nil, implicit.Env) ||
-			codexRequirementsOwnershipChanged(coder, labels, nil) {
-			t.Fatal("ownership changed without an observed managed link or missed the explicit bind")
-		}
-		coder.DataMounts, coder.NoDefaultPrompt = nil, false
-		if !codexRequirementsOwnershipChanged(coder, labels, explicit.Env) {
-			t.Fatal("re-enabling the managed link with an identical bind must recreate")
-		}
-		coder.NoDefaultPrompt = true
-		if codexRequirementsOwnershipChanged(coder, labels, implicit.Env) {
-			t.Fatal("plain prompt opt-out changed the managed model projection")
-		}
+	t.Run("previous version requirements", func(t *testing.T) {
+		pinned, _ := selections.Lookup(first, "linux/amd64")
+		exercisePreviousRequirements(t, first, pinned)
 	})
 
 	t.Run("first allocation regenerates a projection in a restored leaf", func(t *testing.T) {
@@ -381,8 +274,8 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		if err := cfg.Save(); err != nil {
 			t.Fatal(err)
 		}
-		const dev = "team-text v1 (fba8601ef1bc)\n\n## Your role: dev\nRead `team.md`.\n"
-		const manager = "team-text v1 (fba8601ef1bc)\n\n## Your role: manager\nUse the manager’s role.\n"
+		dev := "yoloctl prompt v1 (solo, " + PromptTextVersion(ModeSolo) + ")\n\n## Your role: dev\nRead `team.md`.\n"
+		manager := "yoloctl prompt v1 (solo, " + PromptTextVersion(ModeSolo) + ")\n\n## Your role: manager\nUse the manager’s role.\n"
 		team := dev
 		read := readInstalledCodexTeamText
 		require := requireCodexTeamInstallation
@@ -403,24 +296,24 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		if err := applier.addDataMountRunOptions(t.Context(), cfg, opts); err != nil {
 			t.Fatal(err)
 		}
-		if err := prepareCodexProjection(cfg, opts, nil); !errors.Is(err, ErrCodexRequirementsUnsupported) {
+		if err := prepareCodexProjection(cfg, opts, nil, nil); !errors.Is(err, ErrCodexRequirementsUnsupported) {
 			t.Fatalf("enabled team launch accepted an unsupported image: %v", err)
 		}
 		pinned, _ := selections.Lookup(first, "linux/amd64")
 		dropped := *pinned
 		dropped.CodexInputs = nil
 		dropped.Platform = "linux/arm64"
-		if err := prepareCodexProjection(cfg, opts, &dropped); err == nil || err.Error() != cfg.CodexRequirementsVerificationError().Error() {
+		if err := prepareCodexProjection(cfg, opts, &dropped, nil); err == nil || err.Error() != cfg.CodexRequirementsVerificationError().Error() {
 			t.Fatalf("missing exact image registration: %v", err)
 		}
 		dropped.Platform = pinned.Platform
-		if err := prepareCodexProjection(cfg, opts, &dropped); err != nil || !slices.Contains(opts.Env, codexProjectionEnabled) {
+		if err := prepareCodexProjection(cfg, opts, &dropped, nil); err != nil || !slices.Contains(opts.Env, codexProjectionEnabled) {
 			t.Fatalf("dropped reply inputs did not use the exact registry selection: %+v, %v", opts.Env, err)
 		}
 		details := &container.Details{
 			ID: "team-container", Name: cfg.Name, ImageID: first, Env: slices.Clone(opts.Env), MountsObserved: true,
 			Labels: map[string]string{
-				LabelTeamText: "fba8601ef1bc", LabelSpace: cfg.Space, LabelAgentbox: cfg.Name, LabelAgent: cfg.Agent,
+				LabelPromptText: "solo:" + PromptTextVersion(ModeSolo), LabelSpace: cfg.Space, LabelAgentbox: cfg.Name, LabelAgent: cfg.Agent,
 			},
 		}
 		for _, mount := range opts.Mounts {
@@ -458,7 +351,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		}
 		// In the absence of the whole private directory, the accessor
 		// would return empty. The verified v1 bind must report damage.
-		observedTeamError = &TeamTextDamage{Box: cfg.Name, Space: cfg.Space}
+		observedTeamError = &PromptTextDamage{Box: cfg.Name, Space: cfg.Space}
 		team = ""
 		if err := RefreshCodexTeam(cfg, details); !errors.Is(err, observedTeamError) {
 			t.Fatalf("launch accepted the missing private publication: %v", err)
@@ -475,46 +368,13 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		}
 		observedTeamError, team = nil, dev
 
-		cfg.Role, cfg.Model, cfg.NoDefaultPrompt = "manager", "gpt-6.1-terra", true
+		cfg.Role = "manager"
 		if err := cfg.Save(); err != nil {
 			t.Fatal(err)
 		}
 		assertTeam(dev)
 		assertModel(cfg, "gpt-6.1-terra")
-		state, err := ReadMatchingCodexProjection(cfg, first, details.ID)
-		if err != nil || state == nil {
-			t.Fatalf("verified projection before maintenance: %+v, %v", state, err)
-		}
-		if err := cfg.PublishCodexUpdate(*state, details.ID, nil); err != nil {
-			t.Fatal(err)
-		}
-		assertTeam(dev)
-		cfg.AgentExtraArgs = []string{"--model", "gpt-6.2-sol"}
-		if err := cfg.Save(); err != nil {
-			t.Fatal(err)
-		}
-		cfg.AgentExtraArgs = nil
-		if err := cfg.Save(); err != nil {
-			t.Fatal(err)
-		}
-		noCatalog, err := ReadMatchingCodexProjection(cfg, first, details.ID)
-		if err != nil || noCatalog == nil || noCatalog.Reason != codexUpdateRemedy(cfg) || noCatalog.Model != "" {
-			t.Fatalf("cleared native override hid the unavailable installed catalog: %+v, %v", noCatalog, err)
-		}
-		assertTeam(dev)
-		if err := cfg.RepublishCodexProjection(*state); err != nil {
-			t.Fatal(err)
-		}
-		assertTeam(dev)
-		assertModel(cfg, "gpt-6.1-terra")
-		team = ""
-		if err := RefreshCodexTeam(cfg, details); err != nil {
-			t.Fatal(err)
-		}
-		assertTeam("")
-		assertModel(cfg, "gpt-6.1-terra")
-
-		cfg.NoDefaultPrompt, team = false, manager
+		team = manager
 		if err := ObserveCodexTeam(cfg, details); err == nil || err.Error() != cfg.CodexRequirementsVerificationError().Error() {
 			t.Fatalf("read-only view missed the stale project selection: %v", err)
 		}
@@ -533,7 +393,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		} {
 			broken := *pinned
 			broken.CodexInputs = &modelcatalog.CodexProjectionInputs{SystemRequirements: bad, Catalog: old}
-			if err := prepareCodexProjection(cfg, opts, &broken); !errors.Is(err, errCodexRequirementsIncompatible) ||
+			if err := prepareCodexProjection(cfg, opts, &broken, nil); !errors.Is(err, errCodexRequirementsIncompatible) ||
 				slices.Contains(opts.Env, codexProjectionEnabled) || !bytes.Equal(unchanged, readFile()) {
 				t.Fatalf("incompatible image changed the active projection: %v", err)
 			}
@@ -557,8 +417,8 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		}
 		team = dev
 		baseline := &modelcatalog.ImageModels{CodexVersion: old.Version, CodexSystemRequirements: &base}
-		err = writeCodexProjection(cfg, CodexProjection{Image: first, Platform: old.Platform, Declaration: cfg.ID}, baseline, old, "")
-		if err == nil || !strings.Contains(err.Error(), "Could not write team instructions for team at "+receiptPath) {
+		err = writeCodexProjection(cfg, CodexProjection{Image: first, Platform: old.Platform, Declaration: cfg.ID}, baseline, old, "", nil)
+		if err == nil || !strings.Contains(err.Error(), "Could not write startup instructions for team at "+receiptPath) {
 			t.Fatalf("failed receipt returned %v", err)
 		}
 		assertTeam(dev)
@@ -584,19 +444,19 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		if err := os.WriteFile(file, []byte(occupied), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := RefreshCodexTeam(cfg, details); !errors.Is(err, ErrCodexRequirementsOccupied) || string(readFile()) != occupied {
+		if err := RefreshCodexTeam(cfg, details); err == nil || err.Error() != cfg.CodexRequirementsVerificationError().Error() || string(readFile()) != occupied {
 			t.Fatalf("launch overwrote an unknown file: %v", err)
 		}
-		if err := prepareCodexProjection(cfg, opts, pinned); !errors.Is(err, ErrCodexRequirementsOccupied) ||
-			slices.Contains(opts.Env, codexProjectionEnabled) || string(readFile()) != occupied {
-			t.Fatalf("create proceeded around an occupied file: %v", err)
+		var notice bytes.Buffer
+		if err := prepareCodexProjection(cfg, opts, pinned, &notice); err != nil || !slices.Contains(opts.Env, codexProjectionEnabled) || string(readFile()) == occupied || notice.String() != fmt.Sprintf(codexRequirementsOverwriteNotice+"\n", cfg.Name) {
+			t.Fatalf("authorized replacement %v %q", err, notice.String())
 		}
 	})
 
 	t.Run("replacement preview keeps the current projection until one valid publication", func(t *testing.T) {
 		cfg := &Config{
 			Name: "preview", Space: "work", Agent: "codex", Account: "shared", ID: NewIdentity(),
-			Image: "local/codex:fixture", Workdir: NewEphemeralWorkdir("preview"), NoDefaultPrompt: true,
+			Image: "local/codex:fixture", Workdir: NewEphemeralWorkdir("preview"),
 		}
 		if err := cfg.Save(); err != nil {
 			t.Fatal(err)
@@ -642,7 +502,6 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 			}
 			return agentboximage.RuntimeImage{Reference: second, Models: candidate}, true, nil
 		})
-		cfg.NoDefaultPrompt = false
 		applier := LiveApplier{}
 		if err := applier.PreflightRecreate(ctx, cfg, nil); !errors.Is(err, errCodexRequirementsIncompatible) {
 			t.Fatalf("conflicting selected requirements passed preflight: %v", err)
@@ -654,7 +513,11 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		if !bytes.Equal(prior, read()) || !os.SameFile(priorInode, stat()) {
 			t.Fatal("replacement preview changed the verified projection")
 		}
-		rendered, err := renderTeamText(embeddedTeamText, cfg.Role, false)
+		inputs, err := readPromptInputs(Mode(cfg), readEmbeddedPrompt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rendered, err := renderPrompt(inputs, cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -697,14 +560,14 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		}
 		read := readInstalledCodexTeamText
 		readInstalledCodexTeamText = func(*Config) (string, error) {
-			return "team-text v1 (fba8601ef1bc)\n\nRead the team note.\n", nil
+			return "yoloctl prompt v1 (solo, " + PromptTextVersion(ModeSolo) + ")\n\nRead the team note.\n", nil
 		}
 		t.Cleanup(func() { readInstalledCodexTeamText = read })
 		opts := allocate(cfg, first)
 		details := &container.Details{
 			ID: "retained-container", Name: cfg.Name, ImageID: first, Env: opts.Env, MountsObserved: true,
 			Labels: map[string]string{
-				LabelTeamText: "fba8601ef1bc", LabelSpace: cfg.Space, LabelAgentbox: cfg.Name, LabelAgent: cfg.Agent,
+				LabelPromptText: "solo:" + PromptTextVersion(ModeSolo), LabelSpace: cfg.Space, LabelAgentbox: cfg.Name, LabelAgent: cfg.Agent,
 			},
 		}
 		for _, mount := range opts.Mounts {
@@ -765,7 +628,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 			} else if err := os.WriteFile(ownerPath, invalid, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := RefreshCodexTeam(reloaded, details); !errors.Is(err, ErrCodexRequirementsOccupied) {
+			if err := RefreshCodexTeam(reloaded, details); err == nil || err.Error() != cfg.CodexRequirementsVerificationError().Error() {
 				t.Fatalf("adopted unverified requirements: %v", err)
 			}
 		}
@@ -796,7 +659,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 			}
 		}
 		restore(alternateOwner, previousBytes)
-		if err := RefreshCodexTeam(reloaded, details); !errors.Is(err, ErrCodexRequirementsOccupied) {
+		if err := RefreshCodexTeam(reloaded, details); err == nil || err.Error() != cfg.CodexRequirementsVerificationError().Error() {
 			t.Fatalf("assignment replaced bytes outside its verified digest: %v", err)
 		}
 		restore(owner, requirements)
@@ -846,7 +709,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 
 func TestComposeCodexRequirementsRoundTrip(t *testing.T) {
 	base := []byte("# image bytes\nadditional_developer_instructions = 'Image instruction'\n[models.new_thread]\nservice_tier = 'fast'\n[network]\nenabled = true\n")
-	team := "team-text v1 (fba8601ef1bc)\n\n# Working inside yoloctl\nUse `team.md` before saying \"done\".\n"
+	team := "yoloctl prompt v1 (solo, " + PromptTextVersion(ModeSolo) + ")\n\n# Working inside yoloctl\nUse `team.md` before saying \"done\".\n"
 	for _, trial := range []struct {
 		model, effort string
 	}{

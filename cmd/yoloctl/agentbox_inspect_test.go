@@ -62,9 +62,9 @@ func TestInspectCodexTeamRetainsInstalledChatLayout(t *testing.T) {
 		Name: "coder", MountsObserved: true,
 		Env: []string{projection, "UNRELATED=" + inspectSecretLiteral},
 		Labels: map[string]string{
-			agentbox.LabelTeamText:  agentbox.TeamTextVersion(),
-			managedchat.LayoutLabel: managedchat.FixedLayout,
-			"unrelated":             inspectSecretLiteral,
+			agentbox.LabelPromptText: "solo:" + agentbox.PromptTextVersion(agentbox.ModeSolo),
+			managedchat.LayoutLabel:  managedchat.FixedLayout,
+			"unrelated":              inspectSecretLiteral,
 		},
 	}
 	team := inspectCodexTeamDetails(details)
@@ -565,11 +565,11 @@ func TestInspectCodexShowsTheRepairForMissingCatalogOrDefaults(t *testing.T) {
 		},
 		{
 			name: "same-mode owner change with the old projection running", defaults: inspectCodexProjection(&explicit, rt),
-			want: cfg.CodexRequirementsMountsError().Error(),
+			want: agentbox.ValidateCodexRequirementsDeclaration(&explicit).Error(),
 		},
 		{
-			name: "retained file blocks a new projection", defaults: inspectCodexProjection(cfg, &inspectRuntime{codexProjectionOccupied: true}),
-			want: "In one box edit, set no_default_prompt to true and data_mounts.model-resolution to rw.",
+			name: "unverified retained file needs allocation", defaults: inspectCodexProjection(cfg, &inspectRuntime{codexProjectionOccupied: true}),
+			want: "Could not verify the Codex requirements",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -22,13 +22,17 @@ func openCodeObserved(p *agentprofile.Profile, observed bool) bool {
 		p.PushFeature() == features.OpenCodeObserveFeature
 }
 
-func agentLaunchArgv(p *agentprofile.Profile, cfg *agentbox.Config, observed bool, resumeID string, argv []string, team agentbox.TeamLaunch, unset ...string) []string {
+func agentLaunchArgv(p *agentprofile.Profile, cfg *agentbox.Config, observed bool, resumeID string, argv []string, team agentbox.PromptLaunch, unset ...string) []string {
 	var plugins []string
 	if team.Selector != "" && agentprofile.BuiltinTeamAdapter(p.Adapter) == agentprofile.TeamOpenCode {
 		plugin := url.URL{Scheme: "file", Path: path.Join(path.Dir(team.File), "opencode.mjs")}
 		plugins = append(plugins, plugin.String())
 	}
-	launch := agentLaunchProfile(p, cfg, observed, resumeID, plugins...)
+	live := *cfg
+	if team.Version != "" {
+		live.Role = team.Role
+	}
+	launch := agentLaunchProfile(p, &live, observed, resumeID, plugins...)
 	if team.Selector == "" {
 		unset = append(unset, teamSelectorEnv)
 	} else {
@@ -51,7 +55,7 @@ func agentLaunchArgv(p *agentprofile.Profile, cfg *agentbox.Config, observed boo
 
 func agentLaunchProfile(p *agentprofile.Profile, cfg *agentbox.Config, observed bool, resumeID string, plugins ...string) *agentprofile.Profile {
 	resume := openCodeObserved(p, observed)
-	chat := cfg.FixedChatInstalled() || slices.Contains(cfg.Features, features.ChatFeature) || slices.Contains(p.RequiresFeatures, features.ChatFeature)
+	chat := cfg.FixedChatInstalled() || slices.Contains(agentbox.FeaturesForProfile(cfg, p), features.ChatFeature)
 	delivery := chat && p.Session.RecordIDFormat() == agentprofile.SessionIDFormatOpenCode
 	var wake string
 	if chat {

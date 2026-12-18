@@ -15,16 +15,20 @@ import (
 func TestSkillMountsAndRecreate(t *testing.T) {
 	for _, tc := range []struct {
 		name, agent, set string
-		optOut, operator bool
+		team, operator   bool
 	}{
-		{name: "ordinary agent", agent: "codex", set: "team"},
-		{name: "agent opting out", agent: "codex", optOut: true, set: "none"},
-		{name: "operator agent", agent: "codex", operator: true, set: "both"},
+		{name: "ordinary agent", agent: "codex", set: "box"},
+		{name: "team agent", agent: "codex", team: true, set: "box-team"},
+		{name: "operator agent", agent: "codex", operator: true, set: "box-operator"},
 		{name: "operator shell", operator: true, set: "operator"},
-		{name: "ordinary shell"},
+		{name: "operator team agent", agent: "codex", team: true, operator: true, set: "box-team-operator"},
+		{name: "team shell", team: true, set: "box-team"}, {name: "team operator shell", team: true, operator: true, set: "box-team-operator"}, {name: "ordinary shell"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := &Config{Name: "writer", Agent: tc.agent, NoTeamSkill: tc.optOut}
+			cfg := &Config{Name: "writer", Agent: tc.agent}
+			if tc.team {
+				cfg.Features = []string{boxskills.TeamFeature}
+			}
 			if tc.operator {
 				cfg.Capabilities = []string{operator.Capability}
 			}
@@ -43,33 +47,35 @@ func TestSkillMountsAndRecreate(t *testing.T) {
 				wantCount++
 			}
 			if len(opts.Mounts) != wantCount || opts.Mounts[0] != (container.Mount{
-				Source: filepath.Join(boxskills.Root, tc.set), Destination: boxskills.Skills, ReadOnly: true,
+				Source: filepath.Join(boxskills.Root, boxskills.Sets, tc.set), Destination: boxskills.Skills, ReadOnly: true,
 			}) {
 				t.Fatalf("wanted %s skills, got %v", tc.set, opts.Mounts)
 			}
 			if wantCount == 2 && opts.Mounts[1] != (container.Mount{
-				Source: filepath.Join(boxskills.Root, "prompt"), Destination: boxskills.Prompt, ReadOnly: true,
+				Source: boxskills.PromptSource(boxskills.Root, cfg.Name), Destination: boxskills.Prompt, ReadOnly: true,
 			}) {
 				t.Fatalf("wrong prompt mount: %v", opts.Mounts[1])
 			}
 			observation := ActualState{
 				Exists: true, OperatorEnabled: tc.operator, ReadOnlyWD: true, SkillMountsKnown: true,
 			}
-			if got := Diff(cfg, observation, "", nil); !got.NeedsRecreate || got.RecreateReason != "yoloctl skill mounts changed" {
+			if got := Diff(cfg, observation, "", nil); !got.NeedsRecreate || !got.SkillMountsChanged || !tc.team && got.RecreateReason != "yoloctl skill mounts changed" {
 				t.Fatalf("old box lacks recreate remedy: %+v", got)
 			}
 			for _, m := range opts.Mounts {
-				if m.Destination == boxskills.Prompt && cfg.HasAgent() && !tc.optOut {
-					m.Source = boxskills.TeamPromptSource(boxskills.Root, cfg.Name)
-				}
 				observation.SkillMounts = append(observation.SkillMounts, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
 			}
-			if got := Diff(cfg, observation, "", nil); got.HasChanges() {
+			// Team mode also brings a chat data mount, resolved only on the controller.
+			if got := Diff(cfg, observation, "", nil); got.SkillMountsChanged || !tc.team && got.HasChanges() {
 				t.Fatalf("current box has drift: %+v", got)
 			}
 			if cfg.HasAgent() {
-				cfg.NoTeamSkill = !cfg.NoTeamSkill
-				if got := Diff(cfg, observation, "", nil); !got.NeedsRecreate {
+				if tc.team {
+					cfg.Features = nil
+				} else {
+					cfg.Features = []string{boxskills.TeamFeature}
+				}
+				if got := Diff(cfg, observation, "", nil); !got.NeedsRecreate || !got.SkillMountsChanged {
 					t.Fatalf("changing the skill set was missed: %+v", got)
 				}
 			}
@@ -82,10 +88,10 @@ func TestOperatorSkillDiscoveryInRuntimeImage(t *testing.T) {
 		name    string
 		feature bool
 		grant   bool
-		optOut  bool
+		team    bool
 	}{
 		{name: "capability", grant: true},
-		{name: "capability without team skill", grant: true, optOut: true},
+		{name: "capability with team skill", grant: true, team: true},
 		{name: "feature", feature: true},
 		{name: "ordinary box"},
 	} {
@@ -93,7 +99,9 @@ func TestOperatorSkillDiscoveryInRuntimeImage(t *testing.T) {
 			cfg := validConfig()
 			cfg.Agent, cfg.Account = "codex", "fixture"
 			cfg.Features, cfg.Capabilities = nil, nil
-			cfg.NoTeamSkill = tc.optOut
+			if tc.team {
+				cfg.Features = []string{boxskills.TeamFeature}
+			}
 			if tc.feature {
 				cfg.Features = []string{operator.Capability}
 			}
@@ -131,7 +139,7 @@ func TestOperatorSkillDiscoveryInRuntimeImage(t *testing.T) {
 				t.Fatalf("operator grant = %v, err = %v, want %v", enabled, err, wantOperator)
 			}
 			mounts := boxSkillMounts(cfg, enabled)
-			wantSource := boxskills.Root + "/" + boxskills.Set(!tc.optOut, wantOperator)
+			wantSource := filepath.Join(boxskills.Root, boxskills.Sets, boxskills.Set(true, tc.team, wantOperator))
 			if len(mounts) != 2 || mounts[0].Source != wantSource || !mounts[0].ReadOnly {
 				t.Fatalf("skill mounts = %+v, want read-only %s", mounts, wantSource)
 			}

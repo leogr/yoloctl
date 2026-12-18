@@ -1,6 +1,6 @@
 # Box templates and roles
 
-Verification: `53018e0698203de9fb5e4bb099bf75be1d2acc01` and accompanying built-in templates. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes. Frozen team role rendering verified on `d4bbc4db`. Tmpfs mounts verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes.
+Verification: `53018e0698203de9fb5e4bb099bf75be1d2acc01` and accompanying built-in templates. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes. Role selection verified at `df91933d7` and accompanying changes. Tmpfs mounts verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes.
 
 [FACT] The executable reads the six built-ins from the embedded team skill.
 `box template list` and `box template ls` show their bare names. The host library
@@ -9,8 +9,7 @@ stores custom templates at `box-templates/NAME/manifest.yaml`, selected as
 shares its name. Copy publishes to the host library under the catalog lock.
 For a custom template, the controller snapshots the selected manifest and its
 dependencies through a no-follow directory descriptor. Old built-in references stay readable in
-saved declarations. A new request for either retired name points to the
-replacement template for preview.
+saved declarations. An unknown built-in name directs the person to `box template ls`.
 [1](#source-1) [2](#source-2) [3](#source-3) [20](#source-20)
 
 [FACT] A template can name a default agent and an ordered `variants` list.
@@ -56,7 +55,7 @@ mount grants. The box records its template reference and selected variant for
 future creates.
 [5](#source-5) [7](#source-7) [8](#source-8) [9](#source-9)
 
-[FACT] Each shipped template carries its corresponding role, the chat skill,
+[FACT] The six `team-ROLE` templates carry their corresponding role, `yolo.team`,
 the space's host workdir and open networking. Manager, coordinator and DevOps
 templates explicitly grant the operator feature. Architect and dev templates
 explicitly grant PTY allocation. The YAML declares the default and ordered
@@ -64,25 +63,21 @@ variants with their requested model and effort. Selecting a role alone
 selects instructions.
 [20](#source-20) [21](#source-21) [22](#source-22)
 
-[FACT] `role:` uses the same value in a box, template and variant. A built-in
-name refers to a folder in the mounted team skill. A clean absolute path names
-a folder in the box. Custom instructions live in that folder's `ROLE.md`.
-The private startup renderer selects the saved role on each managed
-launch. It inserts the manager, coordinator or dev body from the container's
-frozen sources, including when the role uses the equivalent absolute built-in
-folder. Other roles use the box-visible `ROLE.md` pointer. Clearing the role
-removes its section. An enabled manager or coordinator also gets the facts
-selector. Custom folders with the same basename do not qualify. Legacy boxes
-can retain their old frozen role bind.
-At a new managed start, the controller retires the obsolete `AGENTS.md`
-in the verified legacy bind, including after role reassignment or clearing
-and when the default prompt is disabled. The original `role.md` stays in the
-bound directory. [15](#source-15) [16](#source-16) [23](#source-23) [24](#source-24)
-Preview, `box set --role` and managed session start warn when the path is outside
-the declared read grants. The check compares paths. The old frozen role stays
-viewable with `box role show` until `box set --role VALUE` or `--role=` clears
-it from the declaration. Role-only sets save without recreating the box.
+[FACT] A role is a built-in name or an absolute box path to a directory
+with `ROLE.md`. A retired built-in path asks for the name. The controller
+resolves the most specific workdir, granted bind or accessible box data
+mount at selection. A tmpfs or a file held only in the container cannot
+supply the text. Create, copy, `box set --role` and an edit changing the
+role select it from the destination box. A repeat set reads it again.
+An old path-only declaration gets its first selection before allocation.
 [10](#source-10) [11](#source-11) [12](#source-12)
+
+[FACT] The manifest stores custom text as `role_text`. An unrelated edit
+must preserve it. Preview includes it in the digest. A managed launch uses
+the installed selection even if the file in the project changes. Each
+built-in role comes from the frozen files. Only a team manager or coordinator
+gets a reminder selector. [15](#source-15) [16](#source-16)
+[23](#source-23) [24](#source-24)
 
 [FACT] Team displays the box's role. Channel access still follows the applied
 ACL. The room reader accepts the legacy role-instructions field for existing
@@ -106,20 +101,20 @@ Preview shows the requested values and their origins. An empty `--model=` or
 7. <a id="source-7"></a> [Locked create](../../cmd/yoloctl/agentbox.go#L2212-L2245).
 8. <a id="source-8"></a> [Confirmation and Team role view](../../cmd/yoloctl/chat_manage.go#L212).
 9. <a id="source-9"></a> [Template provenance](../../internal/agentbox/agentbox.go#L189-L192).
-10. <a id="source-10"></a> [Role value and folder](../../internal/boxrole/role.go#L21).
-11. <a id="source-11"></a> [Visibility comparison](../../internal/agentbox/role.go#L13).
-12. <a id="source-12"></a> [Role-only set and legacy clearance](../../cmd/yoloctl/agentbox_reconcile.go#L806-L837) — the role-only save and return; `applySetOptions` clears the legacy default role at L903-L905.
+10. <a id="source-10"></a> [Role value](../../internal/boxrole/role.go#L22-L39) — `Validate` and `RetiredName`.
+11. <a id="source-11"></a> [Role selection](../../internal/agentbox/role.go#L15-L161) — `SelectEditedRole`, `SelectRole` and `EnsureRoleSelected`.
+12. <a id="source-12"></a> [Box set](../../cmd/yoloctl/agentbox_reconcile.go#L754-L828) — role selection before saving.
 13. <a id="source-13"></a> [Compatibility reader](../../internal/managedchat/model.go#L154).
 14. <a id="source-14"></a> [Old projection cleanup](../../internal/managedchat/archive_member.go#L85) — `RemoveLegacyRoleProjections`.
-15. <a id="source-15"></a> [Per-box prompt writer](../../cmd/yoloctl/box_prompt.go#L137-L177) — role path and startup publication.
-16. <a id="source-16"></a> [Legacy mount retirement](../../internal/agentbox/skills.go#L96-L128) — verified legacy prompt cleanup.
+15. <a id="source-15"></a> [Template preview](../../cmd/yoloctl/box_template.go#L371-L550) — `templatePreview` and role selection.
+16. <a id="source-16"></a> [Installed role](../../internal/agentbox/prompt_text.go#L331-L365) — `prepareLaunch`.
 17. <a id="source-17"></a> [Effective trigger settings](../../cmd/yoloctl/box_template.go#L269) — template selection and CLI override.
 18. <a id="source-18"></a> [Template model and effort requests](../../cmd/yoloctl/box_template.go#L215-L228).
 19. <a id="source-19"></a> [Requested values and origins in preview](../../cmd/yoloctl/box_template.go#L424-L447).
 20. <a id="source-20"></a> [Embedded skill assets](../../assets/embed.go#L21-L24) — one source for the shipped catalog and skill publication.
-21. <a id="source-21"></a> [Manager template](../../assets/team/yolo-team/templates/manager/manifest.yaml#L1-L12) — the common settings, explicit operator feature and ordered model choices.
-22. <a id="source-22"></a> [Architect template](../../assets/team/yolo-team/templates/architect/manifest.yaml#L1-L22) — PTY allocation and named variants.
-23. <a id="source-23"></a> [Stable role rendering](../../internal/agentbox/team_text_render.go#L60-L122) — canonical built-in folder matching and literal fallback.
-24. <a id="source-24"></a> [Selector publication](../../internal/agentbox/team_text.go#L326-L338) — enabled manager and coordinator only.
+21. <a id="source-21"></a> [Manager template](../../assets/team/yolo-team/templates/team-manager/manifest.yaml#L1-L12) — the common settings, explicit operator feature and ordered model choices.
+22. <a id="source-22"></a> [Architect template](../../assets/team/yolo-team/templates/team-architect/manifest.yaml#L1-L22) — PTY allocation and named variants.
+23. <a id="source-23"></a> [Stable rendering](../../internal/agentbox/prompt_text_render.go#L68-L108) — `renderPrompt`.
+24. <a id="source-24"></a> [Reminder selector](../../internal/agentbox/prompt_text.go#L365-L377) — `wantsSelector`.
 25. <a id="source-25"></a> [Template settings](../../internal/boxtemplate/settings.go#L78-L120) — presence and value checks; `normalizeVariantMount` and `formatVariantMount` in variants.go compare and name mounts.
 26. <a id="source-26"></a> [Template preview](../../cmd/yoloctl/box_template.go#L325-L331) — `templatePreviewMount`; tmpfs entries at L610; tests in box_template_tmpfs_test.go.

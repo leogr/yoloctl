@@ -7,9 +7,9 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 
-import loadOpenCodeFacts from "../../../assets/team/instructions-v1/hooks/opencode.mjs";
+import loadOpenCodeFacts from "../../../assets/instructions-v1/hooks/opencode.mjs";
 
-const hooks = new URL("../../../assets/team/instructions-v1/hooks/", import.meta.url);
+const hooks = new URL("../../../assets/instructions-v1/hooks/", import.meta.url);
 
 const reminder = [
   '<reminder source="yolo-team">',

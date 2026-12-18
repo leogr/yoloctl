@@ -1,141 +1,143 @@
 package agentbox
 
 import (
-	"crypto/sha256"
-	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/leogr/yoloctl/internal/boxrole"
-	"github.com/leogr/yoloctl/internal/boxskills"
-	"github.com/leogr/yoloctl/internal/container"
-	"github.com/leogr/yoloctl/internal/safepath"
+	"github.com/leogr/yoloctl/internal/boxdata"
+	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 )
 
-func TestRoleVisibilityAndLegacyMount(t *testing.T) {
-	cfg := &Config{
-		Name: "ivy", Agent: "codex", Account: "personal",
-		Role: "dev", Mounts: []Mount{{Source: "/home/project", Target: "/data"}},
+func TestRoleSelectionAndEdits(t *testing.T) {
+	root := t.TempDir()
+	wd, _, err := NewHostWorkdir(root)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if warning := RoleReadWarning(cfg); warning != "" {
-		t.Fatal(warning)
+	c := Config{Name: "worker", Space: "dev", Agent: "claude", Workdir: wd, Role: wd.ContainerPath()}
+	if err := SelectRole(&c); err == nil || !strings.Contains(err.Error(), "put the role in the project folder") {
+		t.Fatalf("missing file: %v", err)
 	}
-	cfg.NoTeamSkill = true
-	if RoleReadWarning(cfg) == "" {
-		t.Fatal("expected a warning for a hidden built-in")
+	file := filepath.Join(root, "ROLE.md")
+	if err := os.WriteFile(file, []byte("first"), 0600); err != nil {
+		t.Fatal(err)
 	}
-	for path, visible := range map[string]bool{
-		"/data/team": true, "/workdir/team": true, "/usr/local/team": true,
-		"/data-other/team": false, "/host/private/team": false,
-	} {
-		cfg.Role = path
-		if warning := RoleReadWarning(cfg); (warning == "") != visible {
-			t.Errorf("%s visibility = %q", path, warning)
-		}
+	if err := SelectRole(&c); err != nil || *c.RoleText != "first" {
+		t.Fatalf("workdir: %v", err)
 	}
-	state := ActualState{SkillMountsKnown: true}
-	for _, m := range boxSkillMounts(cfg, false) {
-		state.SkillMounts = append(state.SkillMounts, Mount{Source: m.Source, Target: m.Destination, ReadOnly: m.ReadOnly})
+	if err := os.WriteFile(file, []byte("next"), 0600); err != nil {
+		t.Fatal(err)
 	}
-	state.SkillMounts = append(state.SkillMounts, Mount{
-		Source: boxskills.Root + "/roles/ivy/old", Target: boxskills.Role, ReadOnly: true,
-	})
-	if skillMountsChanged(cfg, state) {
-		t.Fatal("retained legacy role mount was treated as a reason to recreate")
+	edited := c
+	if err := SelectEditedRole(&c, &edited); err != nil || *edited.RoleText != "first" {
+		t.Fatal("unrelated edit reread the source")
+	}
+	edited.RoleText = new(string)
+	if err := SelectEditedRole(&c, &edited); err == nil || !strings.Contains(err.Error(), "role_text is written by yoloctl") {
+		t.Fatal("accepted injected role")
+	}
+	if err := SelectRole(&edited); err != nil || *edited.RoleText != "next" {
+		t.Fatalf("refresh: %v", err)
+	}
+	edited.Mounts = []Mount{{Source: root, Target: "/custom"}}
+	edited.Role = "/custom"
+	edited.RoleText = new(string)
+	if err := SelectEditedRole(&c, &edited); err != nil || *edited.RoleText != "next" {
+		t.Fatalf("bind: %v", err)
+	}
+	edited.Mounts = []Mount{{Type: MountTypeTmpfs, Target: wd.ContainerPath()}}
+	edited.Role = c.Role
+	if err := SelectRole(&edited); err == nil {
+		t.Fatal("tmpfs selected from a hidden workdir")
+	}
+	edited.Role = "/usr/local/share/yoloctl/skills/yolo-team/roles/dev"
+	if err := SelectRole(&edited); err == nil || !strings.Contains(err.Error(), "yoloctl box set worker --role dev --space dev") {
+		t.Fatalf("retired role: %v", err)
+	}
+	edited.Role = "dev"
+	if err := SelectEditedRole(&c, &edited); err != nil || edited.RoleText != nil {
+		t.Fatalf("built-in: %v", err)
+	}
+	edited.Role = ""
+	if err := SelectEditedRole(&c, &edited); err != nil || edited.RoleText != nil {
+		t.Fatalf("clear: %v", err)
+	}
+	if err := os.Symlink(root, filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	c.Role += "/link"
+	if err := SelectRole(&c); err == nil {
+		t.Fatal("followed a symlink")
 	}
 }
 
-func TestRetireLegacyRolePromptFromCurrentMount(t *testing.T) {
-	role := legacyRoleFixture()
-	cfg := &Config{Name: "ivy", Space: "work", Agent: "agy", NoDefaultPrompt: true, DefaultRole: role}
-	root := t.TempDir()
-	writeLegacyRoleFixture(t, root, cfg)
-	dir := filepath.Join(root, "roles", cfg.Name, role.Digest)
-	legacy := filepath.Join(dir, boxskills.PromptLeaf)
-	if err := os.WriteFile(legacy, []byte("legacy"), 0o400); err != nil {
-		t.Fatal(err)
-	}
-	mount := container.DetailMount{Source: dir, Destination: boxskills.Role, ReadOnly: true}
-	for _, wrong := range []container.DetailMount{
-		{Source: dir, Destination: boxskills.Role},
-		{Source: filepath.Join(root, "roles", "other", role.Digest), Destination: boxskills.Role, ReadOnly: true},
-		{Source: dir + "/child", Destination: boxskills.Role, ReadOnly: true},
-	} {
-		if err := RetireLegacyRolePrompt(root, cfg, &container.Details{MountsObserved: true, Mounts: []container.DetailMount{wrong}}); err == nil {
-			t.Fatalf("accepted an unconfirmed role bind: %+v", wrong)
+func TestRoleSelectionUsesOnlyGrantedSources(t *testing.T) {
+	const child = "YOLOCTL_TEST_PROMPT_ROLE_SOURCE"
+	if os.Getenv(child) != "1" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestRoleSelectionUsesOnlyGrantedSources$")
+		cmd.Env = append(os.Environ(), child+"=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
 		}
-		if _, err := os.Stat(legacy); err != nil {
+		return
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	for range 2 {
-		if err := RetireLegacyRolePrompt(root, cfg, &container.Details{MountsObserved: true, Mounts: []container.DetailMount{mount}}); err != nil {
-			t.Fatal(err)
-		}
+	disk, grant := t.TempDir(), t.TempDir()
+	config := filepath.Join(disk, "config")
+	must(os.Mkdir(config, 0700))
+	uid, gid := os.Geteuid(), os.Getegid()
+	if uid == 0 {
+		uid = 1000
 	}
-	if _, err := os.Lstat(legacy); !os.IsNotExist(err) {
-		t.Fatalf("legacy role prompt survived: %v", err)
+	if gid == 0 {
+		gid = 1000
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "role.md"))
-	if err != nil || string(data) != role.Text {
-		t.Fatalf("role changed: %q, %v", data, err)
+	must(spaceenv.Configure(spaceenv.Context{Schema: 1, Space: "work", DiskID: NewIdentity(), DiskUUID: "fixture", DiskMount: disk, ConfigDir: config, CatalogDir: spaceenv.CatalogRoot, HostConfigRoot: filepath.Join(disk, "host"), UID: uid, GID: gid, Bundle: "fixture", Generation: "fixture", Mounts: []spaceenv.Mount{{Source: grant}}}))
+	spaceenv.UseCatalogSnapshot(filepath.Join(disk, "catalogs"))
+	c := &Config{Name: "worker", Space: "work", Agent: "claude", Account: "shared", Image: "local/fixture", Workdir: NewEphemeralWorkdir("worker"), DataMounts: boxdata.Declarations{"writers": boxdata.ReadOnly}}
+	storage, err := dataStorage(c)
+	must(err)
+	must(storage.Ensure(c.Name, []string{"writers"}))
+	rel, err := layout.BoxDataLeafRelative(c.Name, "writers")
+	must(err)
+	file := filepath.Join(disk, rel, "ROLE.md")
+	must(os.WriteFile(file, []byte("selected from data"), 0600))
+	c.Role = filepath.Join(layout.BoxDataGuestRoot, "writers")
+	must(EnsureRoleSelected(c))
+	saved, err := Load(c.Space, c.Name)
+	must(err)
+	if saved.RoleText == nil || *saved.RoleText != "selected from data" {
+		t.Fatal("old role was not stored")
 	}
-}
-
-func TestRetireLegacyRolePromptRequiresMountObservation(t *testing.T) {
-	cfg := validConfig()
-	role := legacyRoleFixture()
-	cfg.DefaultRole = role
-	root := t.TempDir()
-	writeLegacyRoleFixture(t, root, cfg)
-	legacy := filepath.Join(root, "roles", cfg.Name, role.Digest, boxskills.PromptLeaf)
-	if err := os.WriteFile(legacy, []byte("legacy"), 0o400); err != nil {
-		t.Fatal(err)
+	must(os.WriteFile(file, []byte("later text"), 0600))
+	must(EnsureRoleSelected(saved))
+	if *saved.RoleText != "selected from data" {
+		t.Fatal("an allocation reselected a saved role")
 	}
-	fixture := fixtureLiveInspector(t, cfg, nil, nil)
-	for _, tc := range []struct {
-		name, mounts  string
-		wantUncertain bool
-	}{{"omitted", "", true}, {"null", `,"Mounts":null`, true}, {"empty", `,"Mounts":[]`, false}} {
-		t.Run(tc.name, func(t *testing.T) {
-			raw := fmt.Appendf(nil, `[{"Name":%q%s}]`, cfg.Name, tc.mounts)
-			if err := os.WriteFile(filepath.Join(os.Getenv("WORKDIR_TEST_FIXTURE"), "inspect.json"), raw, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			details, err := fixture.Client.Inspect(t.Context(), cfg.Name)
-			if err != nil {
-				t.Fatal(err)
-			}
-			err = RetireLegacyRolePrompt(root, cfg, details)
-			if (err != nil) != tc.wantUncertain {
-				t.Fatalf("unexpected mount result: %v", err)
-			}
-			if tc.wantUncertain && !strings.Contains(err.Error(), "yoloctl box inspect "+cfg.Name) {
-				t.Fatalf("missing inspection advice: %v", err)
-			}
-			if data, err := os.ReadFile(legacy); err != nil || string(data) != "legacy" {
-				t.Fatalf("unverified mount touched the legacy prompt: %q, %v", data, err)
-			}
-		})
+	c.DataMounts = nil
+	if err := SelectRole(c); err == nil {
+		t.Fatal("read an inactive data leaf")
 	}
-}
-
-func legacyRoleFixture() *boxrole.Snapshot {
-	const text = "Review only.\n"
-	return &boxrole.Snapshot{Source: "user/reviewer", Text: text, Digest: fmt.Sprintf("%x", sha256.Sum256([]byte(text)))}
-}
-
-func writeLegacyRoleFixture(t *testing.T, root string, cfg *Config) {
-	t.Helper()
-	dir := filepath.Join("roles", cfg.Name, cfg.DefaultRole.Digest)
-	uid, gid := spaceenv.Identity()
-	if err := safepath.PrivateDirectory(root, dir, uid, gid); err != nil {
-		t.Fatal(err)
+	project := filepath.Join(grant, "project")
+	must(os.Mkdir(project, 0700))
+	must(os.WriteFile(filepath.Join(project, "ROLE.md"), []byte("project"), 0600))
+	c.Role = "/roles"
+	c.Mounts = []Mount{{Source: project, Target: c.Role}}
+	must(SelectRole(c))
+	if *c.RoleText != "project" {
+		t.Fatal("wrong bind")
 	}
-	if err := safepath.WriteFileOwned(root, filepath.Join(dir, "role.md"), []byte(cfg.DefaultRole.Text), 0400, uid, gid); err != nil {
-		t.Fatal(err)
+	c.Mounts[0].Source = filepath.Dir(file)
+	if err := SelectRole(c); err == nil {
+		t.Fatal("read a bind outside the grant")
 	}
 }

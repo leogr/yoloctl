@@ -1,16 +1,21 @@
 package agentbox
 
 import (
+	"errors"
 	"fmt"
+	"path/filepath"
 
 	"github.com/leogr/yoloctl/internal/agentboximage"
 )
 
 // PreviewCodexReplacement uses the selected image and the replacement's own
-// team inputs. It does not publish team text or claim an existing file.
+// prompt inputs. It does not publish text or claim an existing file.
 func PreviewCodexReplacement(c *Config, image agentboximage.RuntimeImage) error {
 	if !c.RequiresCodexRequirements() {
 		return nil
+	}
+	if err := ValidateCodexRequirementsDeclaration(c); err != nil {
+		return err
 	}
 	if image.ModelError != "" {
 		return fmt.Errorf("prepare Codex requirements for box %s: %s", c.Name, image.ModelError)
@@ -18,14 +23,17 @@ func PreviewCodexReplacement(c *Config, image agentboximage.RuntimeImage) error 
 	if image.Models == nil || !image.Models.CodexRequirements {
 		return ErrCodexRequirementsUnsupported
 	}
-	if embeddedTeamTextErr != nil {
-		return embeddedTeamTextErr
+	candidate := *c
+	if filepath.IsAbs(c.Role) && c.RoleText == nil {
+		if err := SelectRole(&candidate); err != nil {
+			return err
+		}
 	}
-	chat, err := DeclaresChat(c)
+	inputs, err := readPromptInputs(Mode(c), readEmbeddedPrompt)
 	if err != nil {
 		return err
 	}
-	team, err := renderTeamText(embeddedTeamText, c.Role, chat)
+	team, err := renderPrompt(inputs, &candidate)
 	if err != nil {
 		return err
 	}
@@ -38,8 +46,8 @@ func PreviewCodexReplacement(c *Config, image agentboximage.RuntimeImage) error 
 	if err != nil {
 		return err
 	}
-	if _, _, err := verifiedCodexRequirements(c, storage, path, codexRequirementsOwnerPath(receipt), false); err != nil {
-		return c.CodexRequirementsOccupiedError()
+	if _, _, err := verifiedCodexRequirements(c, storage, path, codexRequirementsOwnerPath(receipt), false); err != nil && !errors.Is(err, errCodexUnverified) {
+		return err
 	}
 	_, _, err = renderCodexProjection(c, state, models, table, "", string(team))
 	return err

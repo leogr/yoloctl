@@ -28,7 +28,7 @@ func TestAgyManagedLaunchAndState(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"env", "-u", "YOLOCTL_PROMPT_FILE", "-u", teamSelectorEnv, "AGY_CLI_DISABLE_AUTO_UPDATE=true",
-		"agy", "--dangerously-skip-permissions", "--sandbox=false", "--add-dir", "/usr/local/share/yoloctl/prompt/reviewer", "--model", "test-model"}
+		"agy", "--dangerously-skip-permissions", "--sandbox=false", "--model", "test-model"}
 	if !slices.Equal(argv, want) {
 		t.Fatalf("managed launch = %v, want %v", argv, want)
 	}
@@ -47,7 +47,7 @@ func TestAgyManagedLaunchAndState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	imageFeatures := []string{"yolo.team.skill", "agy", "github", "yolo.agent.observe-agy"}
+	imageFeatures := []string{"agy", "github", "yolo.agent.observe-agy"}
 	if !slices.Equal(effective, append(slices.Clone(imageFeatures), "yolo.agent.pty-agy")) {
 		t.Fatalf("effective features = %v", effective)
 	}

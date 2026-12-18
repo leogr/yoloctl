@@ -3,7 +3,7 @@
 Verification: `df91933d70c1c43e769e7f112271a3415307ebf3` and accompanying changes.
 
 [FACT] `yolo-team` is a standalone Rust program linked into the box PATH by
-`yolo.team.skill`. The box-program build produces static musl executables for
+`yolo.team`. The box-program build produces static musl executables for
 Linux amd64 and arm64 and records their hashes. A current companion requires
 its verified program. Bound older sets continue to verify against their own
 receipts. Upgrade the controller and explicitly recreate a box for the new
@@ -95,7 +95,7 @@ silently. [13](#source-13) [16](#source-16) [17](#source-17) [18](#source-18)
 16. <a id="source-16"></a> [Memory record](../../helpers/yolo-team/src/facts.rs#L285-L343) — `Memory`, `accept`, `memory_key`; cause state (L451–475).
 17. <a id="source-17"></a> [agy signals](../../helpers/yolo-team/src/facts.rs#L867-L965) — `Transcript`, `transcript`, `agy_signals`.
 18. <a id="source-18"></a> [Facts tests](../../helpers/yolo-team/tests/facts.rs#L180-L733) — real-binary adapter coverage; reminder fixtures in `facts.rs`.
-19. <a id="source-19"></a> [agy hook file](../../assets/team/instructions-v1/hooks/agy-hooks.json#L3-L14) — registers `SessionStart` and `PreInvocation`.
+19. <a id="source-19"></a> [agy hook file](../../assets/instructions-v1/hooks/agy-hooks.json#L3-L14) — registers `SessionStart` and `PreInvocation`.
 20. <a id="source-20"></a> [Board warnings](../../helpers/yolo-team/src/board.rs#L713-L780) — `warnings`, `warn_worktrees`.
 21. <a id="source-21"></a> [Skill hash and prompt](../../helpers/yolo-team/src/facts.rs#L526-L597) — `skill_files`, `skill_digest`, `skill_pair`, `prompt_pair`.
 22. <a id="source-22"></a> [Findings](../../helpers/yolo-team/src/findings.rs#L19-L376) — `prose`, `closed_names`, `links`, `stale`, `commits`, `overdue`.

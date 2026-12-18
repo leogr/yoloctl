@@ -21,6 +21,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/spaceenv"
+	"github.com/leogr/yoloctl/internal/strictyaml"
 )
 
 func TestCodexUpdateKeepsDefaultsBoundToTheInstallation(t *testing.T) {
@@ -216,11 +217,21 @@ func TestCodexUpdateAfterApplyingSavedReadOnlyMount(t *testing.T) {
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}
-	cfg.DataMounts = boxdata.Declarations{agentnpm.CodexDataFolder: boxdata.ReadOnly}
-	cfg.NoDefaultPrompt = true
-	if err := cfg.Save(); err != nil {
-		t.Fatal(err)
+	// A retained declaration may predate reservation of this mount. Current
+	// saves refuse it, so create the historical input directly.
+	saveOld := func() {
+		t.Helper()
+		raw, err := strictyaml.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(cfg.Path(), raw, 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
+	cfg.DataMounts = boxdata.Declarations{agentnpm.CodexDataFolder: boxdata.ReadOnly}
+
+	saveOld()
 
 	engine := t.TempDir()
 	t.Setenv("YOLOCTL_TEST_CODEX_ENGINE", engine)
@@ -250,19 +261,15 @@ esac
 	runtime(old, "1")
 	for _, args := range [][]string{nil, {"--model", "o3"}} {
 		cfg.AgentExtraArgs = args
-		if err := cfg.Save(); err != nil {
-			t.Fatal(err)
-		}
+		saveOld()
 		err := installCodexWithCatalog(t.Context(), client, old, cfg.Name)
 		if !errors.Is(err, errCodexProjectionUnavailable) || err.Error() != cfg.CodexRequirementsMountsError().Error() {
-			t.Errorf("same-mode mount change did not name the recreation remedy: %v", err)
+			t.Errorf("same-mode mount change did not name the conflicting mount: %v", err)
 		}
 	}
 
 	cfg.AgentExtraArgs = nil
-	if err := cfg.Save(); err != nil {
-		t.Fatal(err)
-	}
+	saveOld()
 	previous := readInspectRuntime
 	t.Cleanup(func() { readInspectRuntime = previous })
 	readInspectRuntime = func(context.Context, string, string, *inspectPolicy) (*inspectRuntime, string) {
@@ -285,12 +292,12 @@ esac
 		}
 	}
 
-	// Simulate the recreated container's inspected ID and explicitly disabled
-	// projection. The allocation fixture separately exercises that setting.
+	// Legacy containers can lack the managed link. Preserve their existing
+	// package-only maintenance path.
 	replacement := strings.Repeat("c", 64)
 	runtime(replacement, "0")
 	if err := installCodexWithCatalog(t.Context(), client, replacement, cfg.Name); err != nil {
-		t.Fatal("package update after applying the saved mount:", err)
+		t.Fatal("package update in a retained legacy container:", err)
 	}
 	raw, err := os.ReadFile(filepath.Join(engine, "calls"))
 	calls := strings.Split(strings.TrimSpace(string(raw)), "\n")

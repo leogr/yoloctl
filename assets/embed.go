@@ -20,7 +20,7 @@ var BoxOperatorSkill string
 
 // BoxTeamSkill ships the controller's skill pages and startup prompt.
 //
-//go:embed team
+//go:embed team box/yolo-box instructions-v1
 var BoxTeamSkill embed.FS
 
 // AgentboxContexts ships the Dockerfile build context(s) for yoloctl's

@@ -87,6 +87,6 @@ ends and the helper reports a failure.
 20. <a id="source-20"></a> [Adapter selection](../../internal/agentprofile/recipe.go#L17-L35) — tables keyed by adapter; `AdapterOf` in internal/agentprofile/adapter.go.
 21. <a id="source-21"></a> [AIRC rc.10 status](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1849) — includes saved delivery state and live consumer.
 22. <a id="source-22"></a> [AIRC rc.10 pending batch publication](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L2055-L2061) — persists the batch before delivering it to the consumer.
-23. <a id="source-23"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L7-L14) — `chatWakeForRole` uses the resolved built-in folder.
+23. <a id="source-23"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L5-L12) — `chatWakeForRole` uses the resolved built-in folder.
 24. <a id="source-24"></a> [Launch-time starter selection](../../cmd/yoloctl/lifecycle_events.go#L164-L191) — `sessionListenerStart`.
 25. <a id="source-25"></a> [AIRC rc.10 skip notice](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1734-L1755) — the subscriber's first delivery is the notice for the skipped batch.

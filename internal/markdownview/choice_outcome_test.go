@@ -102,7 +102,7 @@ func TestTeamSkillQuestionExampleParsesChoices(t *testing.T) {
 
 func teamSkillExample(t *testing.T, heading string) string {
 	t.Helper()
-	raw, err := os.ReadFile("../../assets/team/yolo-team/SKILL.md")
+	raw, err := os.ReadFile("../../assets/team/yolo-team/references/chat.md")
 	if err != nil {
 		t.Fatal(err)
 	}

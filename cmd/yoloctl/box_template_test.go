@@ -54,14 +54,14 @@ func TestBoxTemplatePreviewAndApplyUsesOneResolver(t *testing.T) {
 	write(manifest, `agent: none
 openshell_helper: rust
 workdir: {mode: ephemeral}
-role: /workdir/reviewer
+role: dev
 ports: [{published: 8080, target: 8080}]
 env: {KEEP: template, REPLACE: template, CLEAR: template}
 feature_options: {"ghcr.io/devcontainers/features/go:1": {version: "1.25", keep: "yes"}}
 triggers: [{name: check-peer, on: box.started, run: {command: [box, show, peer]}}]
 variants:
   - name: scoped
-    role: /workdir/scoped
+    role: coordinator
     feature_options: {"ghcr.io/devcontainers/features/go:1": {version: "1.26"}}
   - name: clean
     replace: [feature_options]
@@ -110,7 +110,7 @@ variants:
 		t.Fatal(err)
 	}
 	if method != templatePreviewMethod || controllerOperations[method].Mutates || preview.Digest == "" ||
-		!preview.ManifestOnly || !preview.Workdir.Writable || preview.Role != "/workdir/reviewer" ||
+		!preview.ManifestOnly || !preview.Workdir.Writable || preview.Role != "dev" ||
 		preview.Origins["port"] != "override" {
 		t.Fatalf("incorrect preview route or overrides: %s %+v", method, preview)
 	}
@@ -165,7 +165,7 @@ variants:
 		t.Fatal("template lost its helper selection")
 	}
 	named, err := run("--preview", "--json", "--variant", "scoped")
-	if err != nil || named.Template.Variant != "scoped" || named.Role != "/workdir/scoped" ||
+	if err != nil || named.Template.Variant != "scoped" || named.Role != "coordinator" ||
 		named.Origins["role"] != "variant scoped" || len(named.Triggers) != 1 || named.Digest == preview.Digest {
 		t.Fatalf("named variant preview: %+v, %v", named, err)
 	}
@@ -214,7 +214,7 @@ variants:
 		}
 	}
 	assertAbsent()
-	write(manifest, strings.Replace(string(original), "/workdir/reviewer", "/workdir/new-reviewer", 1))
+	write(manifest, strings.Replace(string(original), "dev", "researcher", 1))
 	fresh, err := run("--expect-preview", preview.Digest)
 	if err == nil || !strings.Contains(err.Error(), "preview changed") || fresh.Digest == "" || fresh.Digest == preview.Digest {
 		t.Fatalf("stale apply: preview=%+v error=%v", fresh, err)
@@ -224,7 +224,7 @@ variants:
 		t.Fatal(err)
 	}
 	cfg, err := agentbox.Load("default", "ivy")
-	if err != nil || cfg.OpenShellHelper == nil || *cfg.OpenShellHelper != "rust" || len(cfg.Ports) != 0 || len(cfg.Triggers) != 1 || !cfg.WorkdirWritable() || cfg.Role != "/workdir/new-reviewer" || cfg.Template == nil || cfg.Template.Reference != "user/reviewer" {
+	if err != nil || cfg.OpenShellHelper == nil || *cfg.OpenShellHelper != "rust" || len(cfg.Ports) != 0 || len(cfg.Triggers) != 1 || !cfg.WorkdirWritable() || cfg.Role != "researcher" || cfg.Template == nil || cfg.Template.Reference != "user/reviewer" {
 		t.Fatalf("applied config differs from review: %+v (%v)", cfg, err)
 	}
 	wantEnv := map[string]string{"KEEP": "template", "REPLACE": "flag", "ADDED": "a=b", "CLEAR": ""}
@@ -248,7 +248,7 @@ variants:
 		t.Fatal(err)
 	}
 	cfg, err = agentbox.Load("default", "scoped")
-	if err != nil || cfg.Template == nil || cfg.Template.Variant != "scoped" || cfg.Role != "/workdir/scoped" {
+	if err != nil || cfg.Template == nil || cfg.Template.Variant != "scoped" || cfg.Role != "coordinator" {
 		t.Fatalf("applied variant: %+v, %v", cfg, err)
 	}
 	base[2] = "implicit"
@@ -268,7 +268,7 @@ variants:
 
 func TestTemplatePreviewRouteCannotDispatchCreate(t *testing.T) {
 	req := controller.Request{ID: "preview-fixture-request", Method: templatePreviewMethod, Space: "default", Args: []string{"ivy"}, Dash: -1,
-		Flags: map[string][]string{"template": {"architect"}, "expect-preview": {"stale"}}}
+		Flags: map[string][]string{"template": {"team-architect"}, "expect-preview": {"stale"}}}
 	for _, values := range [][]string{nil, {"false"}, {"true", "false"}} {
 		req.Flags["preview"] = values
 		if _, err := controllerCommandArgs(newRootCmd(), req); err == nil {
@@ -286,7 +286,7 @@ func TestTemplatePreviewDoesNotOfferVMRecreation(t *testing.T) {
 	if !commandNeedsVMCompatibility(create) {
 		t.Fatal("ordinary create lost its compatibility preflight")
 	}
-	if err := create.Flags().Set("template", "architect"); err != nil {
+	if err := create.Flags().Set("template", "team-architect"); err != nil {
 		t.Fatal(err)
 	}
 	if commandNeedsVMCompatibility(create) {
@@ -312,9 +312,9 @@ func TestBoxCreateTemplateCompletionAsksTheSpaceCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := map[string][]string{
-		"arch":    {"architect"},
-		"user/re": {"user/reviewer"},
-		"user/x":  nil,
+		"team-arch": {"team-architect"},
+		"user/re":   {"user/reviewer"},
+		"user/x":    nil,
 	}
 	// The controller's side: its completion worker finds the flag's completer.
 	for prefix, want := range cases {
@@ -386,8 +386,8 @@ func TestBoxTemplateCompletionUsesHostCatalog(t *testing.T) {
 	for _, action := range []string{"show", "copy"} {
 		cmd := findByPath(newClientRootCmd(), "box", "template", action)
 		for prefix, want := range map[string][]string{
-			"arch":    {"architect"},
-			"user/re": {"user/reviewer"},
+			"team-arch": {"team-architect"},
+			"user/re":   {"user/reviewer"},
 		} {
 			got, directive := cmd.ValidArgsFunction(cmd, nil, prefix)
 			if !slices.Equal(got, want) || directive != cobra.ShellCompDirectiveNoFileComp {
@@ -483,18 +483,18 @@ func TestBoxTemplateListAliasAndBareCopy(t *testing.T) {
 		}
 		return out
 	}
-	if full, alias := list("list"), list("ls"); full != alias || !strings.Contains(alias, `"architect"`) {
+	if full, alias := list("list"), list("ls"); full != alias || !strings.Contains(alias, `"team-architect"`) {
 		t.Fatalf("list %q, alias %q", full, alias)
 	}
 	out, _, err := execCmd(t, newClientRootCmd(), "", "__complete", "box", "template", "ls", "--j")
 	if err != nil || !strings.Contains(out, "--json") {
 		t.Fatalf("flag completion through ls: %q, %v", out, err)
 	}
-	shown, _, err := execCmd(t, newClientRootCmd(), "", "box", "template", "show", "manager")
+	shown, _, err := execCmd(t, newClientRootCmd(), "", "box", "template", "show", "team-manager")
 	if err != nil || !strings.Contains(shown, "role: manager") {
 		t.Fatalf("show by bare name: %q, %v", shown, err)
 	}
-	copied, _, err := execCmd(t, newClientRootCmd(), "", "box", "template", "copy", "manager", "manager")
+	copied, _, err := execCmd(t, newClientRootCmd(), "", "box", "template", "copy", "team-manager", "manager")
 	if err != nil || strings.TrimSpace(copied) != "user/manager" {
 		t.Fatalf("copy by bare name: %q, %v", copied, err)
 	}
@@ -518,7 +518,7 @@ func TestBuiltinRoleTemplateCreateUsesReviewedSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := func(name, role string) []string {
-		return []string{"box", "create", name, "--manifest-only", "--template", role}
+		return []string{"box", "create", name, "--manifest-only", "--template", "team-" + role}
 	}
 	preview := func(root *cobra.Command, flags []string, extra ...string) templatePreview {
 		t.Helper()
@@ -538,7 +538,7 @@ func TestBuiltinRoleTemplateCreateUsesReviewedSettings(t *testing.T) {
 		p := preview(newRootCmd(), flags)
 		if !p.Operator || p.Privileged || p.Role != role || p.Agent != "claude" ||
 			p.Model != "opus" || p.Effort != "medium" || p.Account != "shared" ||
-			p.Template.Reference != role || p.Template.Variant != "" || p.Workdir.Mode != "host" ||
+			p.Template.Reference != "team-"+role || p.Template.Variant != "" || p.Workdir.Mode != "host" ||
 			p.Network.Mode != "open" {
 			t.Fatalf("preview for %s: %+v", role, p)
 		}
@@ -550,7 +550,7 @@ func TestBuiltinRoleTemplateCreateUsesReviewedSettings(t *testing.T) {
 			t.Fatal(err)
 		}
 		cfg, err := agentbox.Load("default", role)
-		if err != nil || cfg.Role != role || cfg.Template == nil || cfg.Template.Reference != role ||
+		if err != nil || cfg.Role != role || cfg.Template == nil || cfg.Template.Reference != "team-"+role ||
 			cfg.Model != p.Model || cfg.Effort != p.Effort || !cfg.UnconfinedNetwork || !slices.Contains(cfg.Features, "yolo.space.operator") {
 			t.Fatalf("saved template: %+v, %v", cfg, err)
 		}

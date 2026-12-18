@@ -35,7 +35,7 @@ func TestOpenCodeManagedLaunchAndState(t *testing.T) {
 	}
 	want := []string{
 		"env", "-u", "YOLOCTL_PROMPT_FILE", "-u", teamSelectorEnv, "NO_PROXY=localhost,127.0.0.1,::1", "NPM_CONFIG_CACHE=/home/sandbox/.local/share/opencode/cache/npm",
-		`OPENCODE_CONFIG_CONTENT={"instructions":["/usr/local/share/yoloctl/prompt/reviewer/AGENTS.md"],"share":"disabled"}`,
+		`OPENCODE_CONFIG_CONTENT={"share":"disabled"}`,
 		"OPENCODE_DISABLE_AUTOUPDATE=true",
 		"XDG_CACHE_HOME=/home/sandbox/.local/share/opencode/cache", "XDG_CONFIG_HOME=/home/sandbox/.local/share/opencode/config",
 		"XDG_DATA_HOME=/home/sandbox/.local/share", "XDG_STATE_HOME=/home/sandbox/.local/share/opencode/state",
@@ -59,7 +59,7 @@ func TestOpenCodeManagedLaunchAndState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(effective, []string{"yolo.team.skill", "opencode", "github", features.OpenCodeObserveFeature}) {
+	if !slices.Equal(effective, []string{"opencode", "github", features.OpenCodeObserveFeature}) {
 		t.Fatalf("effective features = %v", effective)
 	}
 	runtime, err := agentbox.RuntimeFeatures(cfg)
@@ -225,7 +225,7 @@ func TestOpenCodeLaunchPreservesConfigAndInheritsTUI(t *testing.T) {
 				p.RequiredEnv[key] = tc.required
 				t.Cleanup(func() { delete(p.RequiredEnv, key) })
 			}
-			argv := agentLaunchArgv(p, cfg, true, "", []string{"sh", "-c", `printf '%s' "$OPENCODE_TUI_CONFIG"`}, agentbox.TeamLaunch{})
+			argv := agentLaunchArgv(p, cfg, true, "", []string{"sh", "-c", `printf '%s' "$OPENCODE_TUI_CONFIG"`}, agentbox.PromptLaunch{})
 			cmd := exec.CommandContext(t.Context(), argv[0], argv[1:]...)
 			cmd.Env = append([]string{"PATH=" + os.Getenv("PATH")}, tc.inherited...)
 			out, err := cmd.CombinedOutput()

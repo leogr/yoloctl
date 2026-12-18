@@ -85,7 +85,7 @@ func TestBoxTemplateOverridePreviewAndApply(t *testing.T) {
 			flags: []string{"--agent", "claude", "--session-command="},
 			features: map[string]string{
 				"go": "template", "claude": "profile/claude", "github": "profile/claude",
-				"yolo.agent.observe": "profile/claude", "yolo.team.skill": "default",
+				"yolo.agent.observe": "profile/claude",
 			},
 			network:  "default",
 			declared: []string{"go"},

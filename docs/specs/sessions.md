@@ -101,18 +101,13 @@ tracked conversation. `box session NAME` shows a record read-only; an
 undecidable holder probe shows as unknown, never idle. [12](#source-12) [25](#source-25)
 [17](#source-17) [21](#source-21) [23](#source-23)
 
-[FACT] Starting a new managed agent process publishes its box's startup
-instructions, including when resuming the saved conversation.
-`--no-default-prompt` suppresses them at the next launch. Attaching to an
-existing holder uses the same process. [32](#source-32)
+[FACT] Starting or resuming a managed agent verifies its installed solo
+or team prompt and uses the installed role. Attaching to an existing
+holder keeps that process. A legacy container supplies no new prompt.
+[32](#source-32)
 
-[FACT] A container created with team instructions (a built-in Claude, Codex,
-OpenCode, Pi or agy box with the team skill) is launched on the v1 route; any
-other box keeps the legacy startup prompt. On v1, `--no-default-prompt`
-retires the published text and selector but keeps the installation. The text
-renders the built-in manager, coordinator or dev body only when the role names
-that built-in folder. An enabled manager or coordinator launch also publishes
-a selector with the box, launch root, role and adapter. Its reminder hook
+[FACT] A team manager or coordinator launch publishes a selector with the
+box, project root, role, adapter and prompt versions. Its reminder hook
 combines changed team files (including channel notes), overdue entries, skill
 and startup version mismatches, findings and the largest file in one block
 with independent memory for each cause. Any

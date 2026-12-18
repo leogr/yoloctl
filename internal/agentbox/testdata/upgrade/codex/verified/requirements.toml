@@ -1,0 +1,6 @@
+allowed_approval_policies = ['never']
+
+[models]
+[models.new_thread]
+model = 'gpt-6.2-sol'
+model_reasoning_effort = 'high'

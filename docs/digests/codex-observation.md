@@ -6,7 +6,9 @@ Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying change
 box's reporter, `/opt/yoloctl/box-programs/agent-observe`:
 `/usr/local/libexec/yoloctl/agent-observe-codex`, which runs it in Codex hook
 mode, `agent-observe-codex-query` for the controller's refresh read, and
-`agent-prompt` for the box's startup instructions. The
+`agent-prompt` for profiles that still select `YOLOCTL_PROMPT_FILE`.
+The built-in Codex adapter uses the requirements file in both modes.
+[15](#source-15) [19](#source-19) The
 name a link is called by selects the mode. The build runs nothing and needs no
 interpreter. [1](#source-1) [2](#source-2)
 
@@ -113,7 +115,7 @@ A stale socket file a killed daemon leaves is refused and skipped. [6](#source-6
 [FACT] A prestarted daemon uses its own launch environment for hooks, even
 when a later holder supplies a new generation or `YOLOCTL_PROMPT_FILE`.
 Without the current values, the reporter can miss current-generation
-reports and the prompt hook can miss startup instructions. If a confirmed
+reports and a copied profile using the prompt hook can miss startup instructions. If a confirmed
 prestarted local Codex daemon is using an old hook environment, run
 `yoloctl box restart NAME --space SPACE --no-autoupdate` so the next holder and
 daemon start together. The restart follows the box's normal saved-thread
@@ -154,3 +156,4 @@ evidence is missing. Keep the original time on any earlier reading.
 16. <a id="source-16"></a> [Session-aware restart](../../cmd/yoloctl/session_client.go#L1286-L1289) — `restartForMainSession` documents the shared restart and `--no-autoupdate` path.
 17. <a id="source-17"></a> [Saved conversations](agent-conversations.md) — regular restart keeps the box's resume policy.
 18. <a id="source-18"></a> [Codex delivery modes](airc-upstream.md) — default queue, opt-in idle-wait and active-turn, and pending-delivery recovery.
+19. <a id="source-19"></a> [Prompt route](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`, verified at `df91933d7` and accompanying changes.

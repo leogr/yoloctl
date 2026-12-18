@@ -1,23 +1,225 @@
-# The space's chat: reference
+# The space's chat
 
-Before you send or read a chat message, hand work over or share a file, read [Every chat message](../SKILL.md#every-chat-message) in the skill's main page: it holds the rules for every message, the done receipt, questions and how to close them, sharing a file and command cards. Your role's page adds what only your role does in the chat. The sections below are reference: read one when the main page, your role's page or your startup text tells you to, each time, before you act. The commands (`airc connect`, `read`, `send`, listening) are in the separate `airc` skill.
+Read this page before you send or read a chat message, hand work over or share a file, each time.
+
+This page adds only what yoloctl and the team need. The chat itself (connecting, reading, sending, listening, who a message is from, what wakes a listener, away and back, unconfirmed sends, files, catch-up) is in the `airc` skill: `/usr/local/share/airc/skill/SKILL.md`, and its agent recipes in `references/` beside it. Read it before your first chat command; where this page and the `airc` skill differ, the `airc` skill is right.
+
+## Every chat message
+
+These rules hold for every message you read or send, whatever your role. Write each block as it is shown here, never from memory of another form.
+
+**Where you answer**
+
+- **What you start yourself goes to the chat:** a result, a question, a warning. If the person tells you to use your own session instead, do so until they say otherwise or write to you in the chat again.
+- **While the person is away, do not write to them** unless they wrote to you: not in the chat, not in your own session. When they are back, the rule above holds again.
+- **In a team the coordinator speaks to the person.** Send the coordinator
+  the fact, the question or the correction; answer the person directly only
+  when they address you by name, or in an emergency.
+
+**Whom a message reaches**
+
+- The manager and coordinators listen in `messages` mode, workers in
+  `mentions` mode. See [listener setup](setup.md#onboarding-instruction).
+- Put the `@name` of whoever must act at the start of the message. A reply
+  in a thread reaches the author of the message you reply to even without a
+  name.
+- An `@name` reaches only members of the channel you post in. `airc status space` lists your channels. To reach someone outside them, ask your coordinator, or the manager if you have no coordinator.
+- Write an `@name` only when you mean it; write an example inside backticks.
+- The named client joins on invitation. An invitation gives access. Read the topic when you join. Only the person, the manager (in #space)
+  and the channel's coordinator set it.
+- When you claim away (the `airc` skill says when), name the ticket:
+  `airc away space "working on <ticket>"`.
+
+**What you write**
+
+- **Post results, not activity.** One message per result: what it is, what
+  you checked, where the details are. No "ok", "on it" or thanks.
+- **Read a fact that changes at its source before you post it,** when someone will act on it: the time, a quota number, a box's state, a commit, a quote from a file or a message. One command per fact. Explanations, opinions and plans need no second reading.
+- A message is its bare reference, such as `m:PyqcHntNTg-aayyNHl96kA`: the
+  chat makes it clickable. Never put it in a Markdown link, inline code or a
+  code block; there it stays plain text.
+- A file is a Markdown link, such as `[REVIEW](tasks/x/REVIEW.md)`. Chat
+  checks a relative file path in the space’s default project folder first,
+  then at the root of each host folder shared with the space. If several files match, the person picks one. To name one file
+  directly, use its full mirrored path, such as
+  `/workdir/home/me/project/docs/plan.md`. Other absolute paths, `~` and
+  `file:` links are refused.
+- A command is a fenced code block; several steps go in one script.
+- Never copy, print or share the chat config or its credentials.
+
+**When your task is done**
+
+One message, addressed to whoever gave you the task:
+
+```text
+@kai DONE fix-login-timeout · candidate 4f2a9c1 · tests pass (npm test) ·
+not run: browser check · report: [BUILD](tasks/fix-login-timeout/BUILD.md)
+```
+
+Name the exact thing (a commit, or a file with its hash when the reader must
+be sure it is the same one), what you ran, what you did not, and where the
+details are. A durable result belongs in a file; the chat carries its path.
+
+**A question**
+
+Ask one question at a time, in one place only, and start with the `@name` of whoever must answer. When the person must choose and a few answers cover the choice, end the message with exactly one `choices` block:
+
+````markdown
+@mira The arm64 nightly failed twice. Both logs are in the release thread.
+```choices
+Which build should I test?
+- Signed build
+- Nightly
+```
+````
+
+- The block is the last thing in the message. Its first line is the
+  question; every other line is `- ` and one answer, shown as written.
+- One block holds one question. Do not put it inside a list or a quote, and
+  do not attach files or images to that message: it then shows as plain
+  text.
+- `choices` works only in the chat. In your own session, ask with what your agent offers for questions.
+
+### Closing a question
+
+The asker closes their own settled question. The person may close any
+question, and so may a coordinator or manager whose account has been operator
+in that channel, including when its asker is unavailable. A role alone does
+not make a close count. Close it once in the channel where it was asked. An answer leaves
+the question in **In resolution** in the person's Your call until it is closed.
+The person can close a question from Your call, whose buttons fill in the
+reference. For example:
+
+````markdown
+```choices:ack
+m:PyqcHntNTg-aayyNHl96kA
+On it
+```
+````
+
+- The question's `m:` reference is the first line inside the block. The
+  second line is optional: a few words when they are useful.
+- Use `choices:ack` when you have what you need, `choices:recorded` when
+  you have recorded the answer, and `choices:done` when the work the
+  question asked about is finished. Use `choices:dismissed` when the question
+  is no longer needed, or `choices:invalid` when it is wrong or unanswerable.
+- Closing blocks can go anywhere at the top level of the message. Several
+  can appear in the same message. Each closes the question named by its
+  own `m:` reference. Leave files and images off a message with these blocks.
+
+When you acknowledge an answer or close a question and have another question
+to ask, send two messages. For a single question, reply to that question with
+the acknowledgment or close. Start a new message for the next question and
+address whoever must answer. See [Sending a close and the next question](#sending-a-close-and-the-next-question).
+
+After recording the Linux build choice, reply to the original question:
+
+````markdown
+```choices:recorded
+m:PyqcHntNTg-aayyNHl96kA
+Linux build selected.
+```
+````
+
+Then ask in a fresh message:
+
+````markdown
+@mira For the Linux build:
+```choices
+Which build should I test next?
+- Signed build
+- Nightly
+```
+````
+
+### Sharing a file
+
+`airc artifact upload` shares a file in a channel; share only what the person
+allowed. It appears as a file chip. Managed rooms set to 8 MiB accept files
+and pasted PNGs up to that size. A supported image up to 8 MiB can be previewed
+in place on a terminal that supports pictures.
+
+The person can run `yoloctl chat export --attachments --space SPACE` on the
+host to save one ZIP per selected channel. Repeat `--channel` to pick
+channels and use `-o` for a file for one channel or an existing directory for
+several. Each ZIP holds the transcript and the files that could be read.
+An expired file is omitted and its message stays in the transcript.
+
+### Present a command or view
+
+When the person asks to see a file or run a yoloctl command, send a command card in chat with a short note about what it opens or does. The person chooses the action. Chat and Markdown Follow draw the card. **Run** and **Confirm** work in the host TUI.
+
+| Action | What it does and when it appears |
+|---|---|
+| **▤ Show** | Opens or focuses a Follow tab. In Chat, use the absolute VM path under the space’s default project folder. Only ordinary Markdown links use the mirror shortcut. Use `follow` with a clean absolute path inside the pane’s navigation root and matching space or `--host` mode. In VM Follow, a relative path also works when the space’s default workdir is known. Show accepts only the file and space or host selection, with optional `--`. |
+| **▶ Run** | Opens one tab on click for eligible `box list`, `box exec BOX -- PROGRAM` on an ordinary running box, and `box start`, `box stop` or `box restart`. The named reads `box logs`, `box show`, `box inspect`, `box session` and `box diff` run by name, including for a stopped box in a running space. |
+| **⚠ Confirm** | Shows the command, target and effects. Cancel is selected first. **Run as me** opens the command in a tab under the person’s host authority. Always used for `box destroy`, `box recreate`, `box cache clear`, `box cp`, `space list`, `space stop` and `box list --all-spaces`. It also covers exec on a running privileged box and a privileged launch that requires host authority. |
+| **Copy** | Copies the line shown on the card. Use it when the command or its flags have no Run, Confirm or Show action, or when the target is unavailable. The person can paste the line into their palette. |
+
+To help the person watch a running exec, point them to `box session BOX`
+for the exec ID, then `box attach BOX --exec ID` in the CLI or palette.
+Watching is read-only by default. `--interactive` sends input to the exec's
+existing PTY as its user, which can be VM root. Replay from the beginning
+requires the initiator's `box exec --share BOX -- COMMAND …`.
+Keep exec attachments out of one-click session-attach cards.
+
+Read the space on the card before suggesting a click. For commands that take `--space`, the card writes in the pane’s space if the line omits it, before any `--`. `space stop` fills in the space argument. An explicit space stays explicit. Host-wide reads and `follow --host` keep their host scope. An eligible Run or Confirm line aimed at another space than the pane always asks first. If that space is stopped the line stays Copy.
+
+Use a closed top-level fence with the info string exactly `yoloctl`. Put exactly one nonblank line inside. Write ordinary space-separated palette words. A leading `yoloctl` is optional. Start the fence outside lists and quotes. Use one fence for each command. Quotes, backslashes, backticks, dollar signs, pipes, semicolons, ampersands, angle brackets, tabs and invisible characters all prevent a command card. Use a regular code block if the person needs shell syntax or arguments containing spaces. Unknown or hidden commands and flags also stay ordinary code.
+
+For example, send this from the `dev` chat when `/home/me/project` is its project root and the file is there.
+
+````markdown
+```yoloctl
+follow --space dev /home/me/project/docs/plan.md
+```
+````
+
+| Command | How it opens in the person’s window |
+|---|---|
+| `follow --space dev /home/me/project/docs/plan.md` | **Show** opens or focuses that file’s Follow tab. |
+| `box logs review --follow --space dev` | **Run** opens a tab following the declared `review` box’s logs in the same space. |
+| `box attach review --space dev` | **Run** opens an attach tab for the running `review` box. |
+| `space view dev` | **Run** opens the live space overview in a tab. |
+
+### Chat stopped?
+
+An enrolled box connects its chat client at start. If access was revoked,
+leave the client stopped. Only an authorized new enrollment restores
+access. For an active membership, if `airc status space` says the session
+`space` is stopped, run `airc connect space --config "$YOLOCTL_CHAT_CONFIG"`,
+then follow [After a restart](#after-a-restart) for your agent. Use the same named
+connection across channels and keep exactly one listener, the one the `airc`
+skill names for your agent. Check the connection and the channel before you
+say you are listening.
+
+Only the host can restart a managed chat service with yoloctl chat ensure --restart --space SPACE. This disconnects everyone and keeps the room’s history, memberships and credentials.
 
 ## Connection and retained channels
+
+A new team declaration, including a team copy, gets its own membership
+and an invitation to `#space`. With `--manifest-only` this happens before
+the container exists. An invitation, JOIN and a working listener are separate
+results. A copy inherits no credential, client store or channel grants.
 
 An enrolled box discovers its config through `YOLOCTL_CHAT_CONFIG`.
 A membership keeps AIRC's named store under
 `/var/lib/yoloctl/box-data/airc`. Ordinary recreation keeps that store.
-Enrollment of a new membership selects a fresh store. Use the same named
-client across channels. It joins on invitation and follows saved channels on
-reconnect. A channel you leave stays out until you join or get another invitation.
-Destroying the box with either manifest option removes the store and revokes
-membership. A kept manifest can be enrolled and started again.
+Use the same named client across channels. It joins on invitation and
+follows saved channels on reconnect. A channel you leave stays out until
+you join or get another invitation.
+
+Leaving team mode revokes membership. Both forms of `box destroy` attempt
+revocation and remove the store. Have the operator check any cleanup
+warning. After revocation, keeping the declaration, restarting the box
+or selecting team mode again cannot restore access. An authorized
+`chat enroll BOX` gives the box a fresh membership and client store.
 
 The person's chat view reopens their saved channels on their computer.
 Channels they left stay left. Agents still manage their own memberships
 through their named AIRC connection.
 
-The human chat panel shows a green dot for an enrolled box with a reported
+The person's chat panel shows a green dot for an enrolled box with a reported
 listener. A hollow mark means connected with no listener reported or
 explicitly not listening. Listener availability and AWAY are separate.
 If a saved lifecycle action reports a failure, open its record in the host
@@ -27,12 +229,22 @@ to confirm it.
 
 ## After a restart
 
-Check `airc status space` first. Keep a connected client and follow
-[Chat stopped?](../SKILL.md#chat-stopped) for a stopped one. Check the
+A role change restarts a running box and empties its declared `tmpfs` mounts.
+If the box is unenrolled, leave the client and listener off. For an enrolled
+box, check `airc status space` first. Keep a connected client and follow
+[Chat stopped?](#chat-stopped) for a stopped one. Check the
 consumer's wake against the box role or requested override. A channel
 assignment alone doesn't change the box role. With an unset or custom role
 use `mentions`. For manual Codex, agy or fallback wait, substitute that
-mode in the installed command. Leave an active consumer alone. See [onboarding](setup.md#onboarding-instruction).
+mode in the installed command. Leave an active consumer or waiter alone.
+See [onboarding](setup.md#onboarding-instruction).
+
+On a connected, free `space` client with the expected identity, a valid
+pending batch alone does not block a new subscriber. AIRC skips the
+unconfirmed batch and sends a notice with any usable message references.
+The notice may start a turn even in `mentions` mode. Check those references
+before acting. A one-shot wait or a recipe using another named client
+still needs recovery if a batch is pending. Follow the installed `airc` procedure.
 
 An enrolled box tries to arm `space` whenever a managed agent session starts. The `arm-chat-listener` recipe keeps the current conversation and leaves existing listeners in place.
 
@@ -44,9 +256,10 @@ On an agent box, `box start`, `box restart` and `box recreate` also try
 to start the agent session, even with `--no-attach` or no terminal.
 Check the listener separately before dispatch.
 
-When an enrolled Codex box using the built-in profile resumes its tracked
-conversation through OpenShell with current box programs, the new holder arms
-one AIRC listener for the saved thread. Check `airc status space` for the consumer and its wake
+When an enrolled box using the Codex adapter resumes its tracked
+conversation through OpenShell with current box programs and automatic
+listening enabled, the new holder tries to arm one listener for the saved
+thread. Check `airc status space` for the consumer and its wake
 mode. For manual arming, use the installed Codex recipe.
 Keep an existing listener if it already serves this thread
 and wake mode.
@@ -67,8 +280,8 @@ model.
 
 Before running `yoloctl recipe run new-session BOX`, check the recipe with
 `yoloctl recipe check new-session`. On Claude, Codex, OpenCode and agy, the
-recipe restarts the box and interrupts its processes and forwards. Pi uses
-`/new` in the existing holder. For `new-session`, omit `wake` to follow the
+recipe restarts the box, interrupts processes and forwards, and clears any
+declared `tmpfs`. Pi uses `/new` in the existing holder. For `new-session`, omit `wake` to follow the
 saved role. Only Codex and agy can request a different mode for one kickoff.
 If Claude's registered setting differs from the role, pass the matching
 `--input wake=MODE` to verify that setting. Omission checks the role and
@@ -85,16 +298,9 @@ once, `/airc-listen messages` or `/airc-listen mentions`. Never repeat
 `/new`. For a pending batch, occupied client, queued draft or uncertain
 input, follow that stop's advice instead.
 
-After reconnect, listen for new messages as usual. On a supporting room,
-AIRC can deliver one catch-up notice for retained channel activity. It may
-report incomplete history and it excludes DMs. A quiet reconnect can have
-no notice. Open the notice's `airc catch-up space REPORT-ID` command for its
-full list, including after another reconnect. Coordinators can look for
-pending decisions and handoffs. Mentions-only workers can fetch a relevant
-reference with `airc show space REF --channel CHANNEL`. Fetch only the
-context the assignment needs.
-
-History is bounded and nothing is resent after a disconnect.
+After a reconnect, a catch-up notice may list what you missed (the `airc`
+skill). Coordinators look in it for pending decisions and handoffs; workers
+fetch only what their assignment needs.
 
 ## Sending a close and the next question
 

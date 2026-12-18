@@ -6,13 +6,12 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
-	"github.com/leogr/yoloctl/internal/boxrole"
 )
 
 func TestChatWakeForRole(t *testing.T) {
 	for _, tc := range []struct{ role, wake string }{
 		{"manager", "messages"}, {"coordinator", "messages"},
-		{boxrole.BuiltinRoot + "/manager", "messages"}, {boxrole.BuiltinRoot + "/coordinator", "messages"},
+		{"/usr/local/share/yoloctl/skills/yolo-team/roles/manager", "mentions"}, {"/usr/local/share/yoloctl/skills/yolo-team/roles/coordinator", "mentions"},
 		{"architect", "mentions"}, {"dev", "mentions"}, {"devops", "mentions"}, {"researcher", "mentions"},
 		{"", "mentions"}, {"/workdir/project/coordinator", "mentions"},
 	} {
@@ -20,10 +19,7 @@ func TestChatWakeForRole(t *testing.T) {
 			t.Errorf("role %q: wake = %q, want %q", tc.role, got, tc.wake)
 		}
 	}
-	cfg := &agentbox.Config{DefaultRole: &boxrole.Snapshot{Source: "manager", Text: "Legacy role text"}}
-	if got := chatWakeForRole(cfg.Role); got != "mentions" {
-		t.Fatalf("legacy role text: wake = %q", got)
-	}
+
 }
 
 func TestAgentLaunchWake(t *testing.T) {

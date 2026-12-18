@@ -58,28 +58,18 @@ wrong one. A resolver's optional `Each` receives every box of the per-box pass a
 soon as its own resolution ends, in order and on the read's context.
 [3](#source-3) [24](#source-24)
 
-[FACT] Every resolution classifies a box's team text from its declaration,
-runtime state and the listed container's `yoloctl.team_text` label, against the
-version the serving controller embeds: current, outdated, legacy (a built-in
-agent's container without the label), disabled, not installed, unknown when the
-runtime cannot be listed or the label is not a version (12 lowercase hex
-characters, the installer's syntax), and `—` outside v1 (agentless, custom
-profile or no team skill). An opted-out box keeps a known hash and appends
-` disabled`, after ` outdated` when that hash is not the current one
-(`HASH outdated disabled`); a retained pre-v1 container that opted out shows
-bare `disabled`.
-`box list` adds `TEAM TEXT` before `REASON` in both layouts and `team_text` to
-its JSON rows; `--all-spaces` keeps each controller's value, and a row from a
-controller without team text decodes as unknown. Only full `box show` checks
-the private copy on its inspected container, with or without a usable label;
-confirmed damage shows `damaged` (bare without a version) before the opt-out,
-while another error changes nothing. It checks the Codex projection only for
-an installed version; `unavailable` replaces the status unless the box opted
-out, since disabled wins over unavailable. Each puts its
-sentence on the next line and in JSON `reason`; a damaged program set's space
-remedy replaces the box remedy. The missing-prompt warning at create is
-omitted where team text applies (Pi). Drift and display state do not change.
-[35](#source-35) [36](#source-36)
+[FACT] Both `box list` layouts show `PROMPT` before `REASON`. The
+`box show` line is `Prompt:`. JSON uses `prompt_text` with `mode`,
+`installed`, `current`, `status` and an optional `reason`. The label
+`yoloctl.prompt_text=MODE:VERSION` supplies the installed mode and hash.
+`current` requires both the declared mode and its offered version.
+A mismatch reads `different`. An agent container without the label reads
+`legacy`. A missing container is `not_installed`, a malformed label
+or unavailable runtime is `unknown`, and agentless boxes are
+`inapplicable`. All-spaces rows keep the serving controller's value.
+Only full show checks the private copy and the Codex projection, adding
+`damaged` or `unavailable` and the remedy. A damaged program set takes
+precedence. [35](#source-35) [36](#source-36)
 
 [FACT] `box show` keeps its bind table and prints each observed tmpfs below
 it as `tmpfs (8 GiB) → /tmp/yolo-ci`, in the largest exact IEC unit or
@@ -196,7 +186,7 @@ adding a new command. [3](#source-3) [11](#source-11)
 32. <a id="source-32"></a> [Named-space lookup](../../cmd/yoloctl/space_lookup.go#L13-L98) — user error, retained bundle recovery and VM metadata checks.
 33. <a id="source-33"></a> [Host log selection](../../cmd/yoloctl/space.go#L57-L132) — historical filter and VM target selection.
 34. <a id="source-34"></a> [Missing-space CLI regressions](../../cmd/yoloctl/space_lookup_test.go#L66) — destroy, stale pin and environment selection.
-35. <a id="source-35"></a> [Team text classification](../../internal/boxstate/team_text.go#L42-L184) — `Value`, `TeamTextApplies`, `classifyTeamText`, `validTeamTextVersion`, `Box.ObserveTeamText`, `teamTextObservable`, `Box.UnmarshalJSON`; resolver wiring in `resolveSpace`; `TestClassifyTeamTextValues`, `TestObserveTeamTextPriorityAndReasons`, `TestBoxDecodeWithoutTeamTextIsUnknown` and `TestResolveSpaceTeamTextFromListedLabelsOnly` in team_text_test.go.
-36. <a id="source-36"></a> [Team text views](../../cmd/yoloctl/team_text_view.go#L13-L69) — `writeTeamTextLine`, `observeShowTeamText`, `observeTeamTextFn`, `observeCodexTeamFn`; list columns in `printBoxStates` and the create warning in `persistBoxManifestWithAccount` (agentbox.go); `TestBoxShowObservesPrivateCopyWithOrWithoutVersion`, `TestBoxListAllSpacesRowWithoutTeamTextIsUnknown` and other regressions in team_text_view_test.go.
+35. <a id="source-35"></a> [Prompt classification](../../internal/boxstate/prompt_text.go#L14-L148) — `classifyPromptText` and `ObservePromptText`, verified at `df91933d7` and accompanying changes.
+36. <a id="source-36"></a> [Prompt views](../../cmd/yoloctl/prompt_text_view.go#L14-L69) — `writePromptTextLine` and `observeShowPromptText`.
 37. <a id="source-37"></a> [Show views](../../cmd/yoloctl/agentbox.go#L575-L605) — tmpfs lines after the bind table; JSON `mountJSON` at L716-L815; `tmpfsMountLine` in mount_view.go.
 38. <a id="source-38"></a> [Inspect views](../../cmd/yoloctl/agentbox_inspect.go#L308-L318) — `inspectMount`; declaration and runtime rendering at L1048 and L1153; tests in tmpfs_mount_test.go.

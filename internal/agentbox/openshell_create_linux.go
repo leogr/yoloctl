@@ -71,17 +71,17 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 	if err := a.addDataMountRunOptions(ctx, c, &options); err != nil {
 		return err
 	}
-	teamText, err := a.prepareTeamTextCreation(ctx, c, &options)
+	promptText, err := a.preparePromptTextCreation(ctx, c, &options)
 	if err != nil {
 		return err
 	}
-	discardTeamText := teamText
+	discardPromptText := promptText
 	defer func() {
-		if discardTeamText {
-			discardUnsubmittedTeamText(c)
+		if discardPromptText {
+			discardUnsubmittedPromptText(c)
 		}
 	}()
-	if err := prepareCodexProjection(c, &options, image.Models); err != nil {
+	if err := prepareCodexProjection(c, &options, image.Models, a.Notice); err != nil {
 		return err
 	}
 	var reservation *openshell.NativeReservation
@@ -225,7 +225,7 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 				return "", err
 			}
 			var err error
-			discardTeamText = false
+			discardPromptText = false
 			id, err = a.Client.Create(create, options)
 			return id, err
 		},
@@ -381,7 +381,7 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 				); err != nil {
 					return err
 				}
-				discardTeamText = teamText
+				discardPromptText = promptText
 			}
 			// No name-based operator removal and no deletion before CID removal ACK.
 			if endpoint.Incarnation != "" {
@@ -412,8 +412,8 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 	}
 	if err := completeNativeContainerCreation(ctx, actions); err != nil {
 		var uncertain *NativeEffectsUncertain
-		if teamText && !discardTeamText && ctx.Err() == nil && !errors.As(err, &uncertain) {
-			a.retireFailedTeamTextCreation(ctx, c)
+		if promptText && !discardPromptText && ctx.Err() == nil && !errors.As(err, &uncertain) {
+			a.retireFailedPromptTextCreation(ctx, c)
 		}
 		return err
 	}

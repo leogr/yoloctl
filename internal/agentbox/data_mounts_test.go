@@ -155,19 +155,11 @@ func TestCodexRequirementsReserveExplicitFolderAndOrdinaryMounts(t *testing.T) {
 			if err := c.Save(); !errors.Is(err, test.expected) || c.ID != "" {
 				t.Fatalf("save validation assigned identity or returned %v", err)
 			}
-			c.NoTeamSkill = true
-			if err := ValidateDataMountDeclaration(&c); err != nil {
-				t.Fatalf("no-team declaration did not allow the mount: %v", err)
-			}
-			c.NoTeamSkill = false
+			c.Features = append(c.Features, "yolo.team")
 			if err := ValidateDataMountDeclaration(&c); !errors.Is(err, test.expected) {
-				t.Fatalf("re-enabling the team allowed a conflicting mount: %v", err)
+				t.Fatalf("team mode: %v", err)
 			}
-			c.NoDefaultPrompt = true
-			if err := ValidateDataMountDeclaration(&c); err != nil {
-				t.Fatalf("prompt opt-out did not allow the mount: %v", err)
-			}
-			c.Agent, c.NoDefaultPrompt = "claude", false
+			c.Agent = "claude"
 			if err := ValidateDataMountDeclaration(&c); err != nil {
 				t.Fatalf("another agent could not keep its mount: %v", err)
 			}

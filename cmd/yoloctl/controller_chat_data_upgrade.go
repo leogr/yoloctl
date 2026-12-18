@@ -224,6 +224,11 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 			return err
 		}
 	}
+	if target.Run.ID != "" {
+		if err := agentbox.EnsureRoleSelected(cfg); err != nil {
+			return err
+		}
+	}
 	if old != nil {
 		current, err := client.Inspect(ctx, cfg.Name)
 		if err != nil {

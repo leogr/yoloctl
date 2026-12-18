@@ -78,9 +78,10 @@ account. Explicit flags replace the list, and `--secret=''` clears it.
 `box show` and its JSON show requested names. On an existing container, apply
 the changed list with `box recreate`. [40](#source-40)
 
-[FACT] `box list` shows each box's installed team text in `TEAM TEXT`, and
-`box show` in `Team text:`; both JSON forms carry `team_text`. A different hash
-is only marked outdated: it causes no drift, recreate offer or reconcile effect.
+[FACT] `box list` shows `PROMPT` and `box show` prints `Prompt:`. Both
+JSON forms carry `prompt_text`. A solo or team installation reads
+`different` if its mode or version differs. A version difference alone
+causes no drift, recreation offer or reconcile effect.
 Only full `box show` reports a damaged private copy or an unavailable Codex
 projection, with its remedy. [1](#source-1)
 

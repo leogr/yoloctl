@@ -483,7 +483,7 @@ declared box.
 			if err != nil {
 				return err
 			}
-			observeShowTeamText(&resolved, d)
+			observeShowPromptText(&resolved, d)
 			// Best-effort Landlock probe: failures are surfaced as
 			// "unknown" rather than blocking show. The probe asks the
 			// VM kernel for its ABI and scans the retained box log.
@@ -565,7 +565,7 @@ func writeAgentboxShow(w io.Writer, d *container.Details, querySpace string, ll 
 		_, _ = fmt.Fprintf(w, "Conversation: %s\n", resolved.Conversation.Line())
 	}
 	if resolved != nil {
-		writeTeamTextLine(w, resolved.TeamText, len("Team text: "))
+		writePromptTextLine(w, resolved.PromptText, len("Prompt: "))
 	}
 	writeAgentStateBlock(w, state)
 	writeDataMountView(w, meta.DataMounts)
@@ -633,7 +633,7 @@ func writeBoxStateSummary(w io.Writer, b boxstate.Box) error {
 		_, _ = fmt.Fprintf(w, "Conversation: %s\n", b.Conversation.Line())
 	}
 	_, _ = fmt.Fprintf(w, "Drift:       %s\n", b.Drift)
-	writeTeamTextLine(w, b.TeamText, len("Declaration: "))
+	writePromptTextLine(w, b.PromptText, len("Declaration: "))
 	if b.Config != nil {
 		_, _ = fmt.Fprintf(w, "Agent:       %s\n", b.Config.Agent)
 		_, _ = fmt.Fprintf(w, "Image:       %s\n", b.Config.Image)
@@ -798,8 +798,8 @@ func writeAgentboxShowJSON(w io.Writer, d *container.Details, querySpace string,
 		// Conversation is the agent's conversation identity; absent for
 		// agentless boxes.
 		Conversation *agentsession.Status `json:"conversation,omitempty"`
-		// TeamText is the box's team instructions version and state.
-		TeamText *boxstate.TeamText `json:"team_text,omitempty"`
+		// PromptText is the box's startup instructions version and state.
+		PromptText *boxstate.PromptText `json:"prompt_text,omitempty"`
 	}
 	mounts := make([]mountJSON, 0, len(d.Mounts))
 	for _, m := range d.Mounts {
@@ -870,7 +870,7 @@ func writeAgentboxShowJSON(w io.Writer, d *container.Details, querySpace string,
 	if resolved != nil {
 		out.Conversation = resolved.Conversation
 	}
-	out.TeamText = teamTextJSON(resolved)
+	out.PromptText = promptTextJSON(resolved)
 	if sess.State == "exited" {
 		code := sess.ExitCode
 		out.Session.ExitCode = &code
@@ -1360,9 +1360,7 @@ func registerAgentboxCreateFlags(cmd *cobra.Command, opts *agentboxCreateOptions
 	cmd.Flags().StringVar(&opts.Model, "model", "", "Request a model family or exact ID for a new managed conversation (--model= clears the request)")
 	cmd.Flags().StringVar(&opts.Effort, "effort", "", "Request the agent's effort for a new managed conversation (--effort= clears the request)")
 	cmd.Flags().StringSliceVar(&opts.AgentExtraArgs, "agent-extra-args", nil, "Extra args appended after the agent definition's default_args when yoloctl starts a managed agent session. On tracked Codex resumes, use -- before a prompt so -m/--model can be omitted. Persisted as agent_extra_args in the box manifest. Repeatable / comma-separated. Non-secret only.")
-	cmd.Flags().BoolVar(&opts.NoTeamSkill, "no-team-skill", false, "Omit the default yolo-team skill from this box")
-	cmd.Flags().BoolVar(&opts.NoDefaultPrompt, "no-default-prompt", false, "Omit yoloctl's per-box instructions when a managed agent session starts")
-	cmd.Flags().StringVar(&opts.Role, "role", "", "Role folder as a built-in name or absolute box path (--role= clears it). Applied at the next managed session start.")
+	cmd.Flags().StringVar(&opts.Role, "role", "", "Role folder as a built-in name or absolute box path (--role= clears it). Custom instructions are copied when selected.")
 	cmd.Flags().StringVar(&opts.AgentSessionResume, "agent-session-resume", "", "Conversation policy for agents that declare one (Claude): last resumes the box's own conversation on every start, never starts a new one each time, manual leaves identity to agent_extra_args. Unset means manual when agent_extra_args carry an identity flag (such as --resume), otherwise last.")
 	cmd.Flags().StringArrayVar(&opts.SessionCommand, "session-command", nil, "Persist one argv element for an agentless managed session (repeat for each argument; no shell expansion). Applied on the next session start. Non-secret only.")
 	cmd.Flags().StringVar(&opts.CPUs, "cpus", "", "CPU time cap in CPUs, e.g. 2 or 0.5 (omit to share all VM CPUs without a box cap)")
@@ -1373,7 +1371,7 @@ func registerAgentboxCreateFlags(cmd *cobra.Command, opts *agentboxCreateOptions
 	cmd.Flags().BoolVar(&opts.Privileged, "privileged", false, privilegedFlagHelp)
 	cmd.Flags().StringArrayVar(&opts.ExtraFeatures, "feature", nil, "Feature name or OCI reference (repeatable)")
 	cmd.Flags().StringArrayVar(&opts.FeatureOptionSpecs, "feature-option", nil, "OCI Feature option: FEATURE.OPTION=VALUE (repeatable; non-secret)")
-	cmd.Flags().StringSliceVar(&opts.Features, "features", nil, "Comma-separated feature names (yolo.space.operator, yolo.chat.skill, agy, claude, codex, opencode, pi, github, pypi, pip, npm, go, python-3.12, cargo, rust, aws). Each feature grants its required capabilities AND installs its tool into the box's feature-composed runtime image (image = base + resolved features), built-or-selected on demand at create/reconcile and cached. The manual yoloctl image build --features FEATURE --tag REF path still exists for prebuilding.")
+	cmd.Flags().StringSliceVar(&opts.Features, "features", nil, "Comma-separated feature names (yolo.space.operator, yolo.team, yolo.chat.skill, agy, claude, codex, opencode, pi, github, pypi, pip, npm, go, python-3.12, cargo, rust, aws). Each feature grants its required capabilities AND installs its tool into the box's feature-composed runtime image (image = base + resolved features), built-or-selected on demand at create/reconcile and cached. The manual yoloctl image build --features FEATURE --tag REF path still exists for prebuilding.")
 	cmd.Flags().StringSliceVar(&opts.Capabilities, "capability", nil, "Explicit positive capability to grant (repeatable), e.g. network.github, or fs.pty.allocate to let the box allocate pseudo-terminals (tmux, script, PTY-backed tests). See yoloctl box inspect for the effective set.")
 	cmd.Flags().StringSliceVar(&opts.DropCapabilities, "drop-capability", nil, "Drop a capability from the box's default+explicit set (repeatable), e.g. fs.workdir.write. Cannot deny a capability a resolved feature requires (that fails with an explanation).")
 	cmd.Flags().StringVar(&specs.Triggers, "triggers", "", "Set the lifecycle trigger list as YAML or JSON; [] clears it")
@@ -1419,9 +1417,7 @@ type agentboxCreateOptions struct {
 	// AgentExtraArgs are persistent per-box args appended after the selected
 	// agent definition's default_args whenever yoloctl starts the managed
 	// session. Non-secret: argv is observable.
-	AgentExtraArgs  []string
-	NoTeamSkill     bool
-	NoDefaultPrompt bool
+	AgentExtraArgs []string
 	// AgentSessionResume is the declared conversation policy (last, never,
 	// manual); empty leaves it unset.
 	AgentSessionResume string
@@ -1841,10 +1837,8 @@ func persistBoxManifestWithAccount(cfg *agentbox.Config) (result error) {
 	defer func() {
 		if result == nil {
 			warnBoxAuthority(cfg)
-			// Team text v1 gives a built-in agent without a profile prompt
-			// route (Pi) its startup instructions.
-			if cfg.HasAgent() && !cfg.NoDefaultPrompt && !boxstate.TeamTextApplies(cfg) {
-				if p, err := lookupAgentProfile(cfg.Agent); err == nil && p.DefaultPrompt == nil {
+			if cfg.HasAgent() {
+				if p, err := lookupAgentProfile(cfg.Agent); err == nil && !hasPromptRoute(p) {
 					warnMissingAgentPrompt(p)
 				}
 			}
@@ -2016,8 +2010,6 @@ func buildAgentboxConfig(ctx context.Context, opts agentboxCreateOptions) (*agen
 		Model:           opts.Model,
 		Effort:          opts.Effort,
 		AgentExtraArgs:  append([]string(nil), opts.AgentExtraArgs...),
-		NoTeamSkill:     opts.NoTeamSkill,
-		NoDefaultPrompt: opts.NoDefaultPrompt,
 		Role:            opts.Role,
 		Template:        opts.provenance,
 		SessionCommand:  append([]string(nil), opts.SessionCommand...),
@@ -2161,29 +2153,8 @@ func validateCapabilityDrops(drop, boxFeatures []string, agent string) error {
 // agent profile is non-fatal (its features just don't contribute) — matching
 // the composer's tolerance on the read path.
 func effectiveFeatureNames(boxFeatures []string, agent string) []string {
-	seen := make(map[string]struct{}, len(boxFeatures))
-	out := make([]string, 0, len(boxFeatures))
-	add := func(f string) {
-		if f == "" {
-			return
-		}
-		if _, dup := seen[f]; dup {
-			return
-		}
-		seen[f] = struct{}{}
-		out = append(out, f)
-	}
-	for _, f := range boxFeatures {
-		add(f)
-	}
-	if hasRealAgent(agent) {
-		if p, err := agentprofile.Lookup(agent); err == nil {
-			for _, f := range p.RequiresFeatures {
-				add(f)
-			}
-		}
-	}
-	return out
+	names, _ := agentbox.EffectiveFeaturesStrict(&agentbox.Config{Agent: agent, Features: boxFeatures})
+	return names
 }
 
 func noticeEphemeralWorkdir(cfg *agentbox.Config) {
@@ -2254,6 +2225,9 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 	}
 
 	if opts.template == nil {
+		if err := agentbox.SelectRole(cfg); err != nil {
+			return asUserError(err)
+		}
 		ctx, err = agentbox.PlanChatFolderPreservation(ctx, cfg)
 		if err != nil {
 			return asUserError(err)
@@ -3639,18 +3613,18 @@ func filterBoxStatesByState(boxes []boxstate.Box, state string) []boxstate.Box {
 func printBoxStates(w io.Writer, boxes []boxstate.Box, includeSpace bool) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	if includeSpace {
-		_, _ = fmt.Fprintln(tw, "SPACE\tNAME\tSTATE\tAGENT\tWORKDIR\tSESSION\tIMAGE\tTEAM TEXT\tREASON")
+		_, _ = fmt.Fprintln(tw, "SPACE\tNAME\tSTATE\tAGENT\tWORKDIR\tSESSION\tIMAGE\tPROMPT\tREASON")
 		for _, b := range boxes {
 			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 				b.Space, b.Name, b.State, boxStateAgentField(b), boxStateWorkdirField(b),
-				boxStateSessionField(b), boxStateImageField(b), boxStateTeamTextField(b), boxStateReasonField(b))
+				boxStateSessionField(b), boxStateImageField(b), boxStatePromptTextField(b), boxStateReasonField(b))
 		}
 	} else {
-		_, _ = fmt.Fprintln(tw, "NAME\tSTATE\tAGENT\tWORKDIR\tSESSION\tIMAGE\tTEAM TEXT\tREASON")
+		_, _ = fmt.Fprintln(tw, "NAME\tSTATE\tAGENT\tWORKDIR\tSESSION\tIMAGE\tPROMPT\tREASON")
 		for _, b := range boxes {
 			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 				b.Name, b.State, boxStateAgentField(b), boxStateWorkdirField(b),
-				boxStateSessionField(b), boxStateImageField(b), boxStateTeamTextField(b), boxStateReasonField(b))
+				boxStateSessionField(b), boxStateImageField(b), boxStatePromptTextField(b), boxStateReasonField(b))
 		}
 	}
 	return tw.Flush()
@@ -3680,7 +3654,7 @@ type boxStateRowJSON struct {
 	RuntimeStatus string                 `json:"runtime_status,omitempty"`
 	Reasons       []boxStateReasonJSON   `json:"reasons,omitempty"`
 	Conversation  *agentsession.Status   `json:"conversation,omitempty"`
-	TeamText      boxstate.TeamText      `json:"team_text"`
+	PromptText    boxstate.PromptText    `json:"prompt_text"`
 }
 
 func boxStateJSONRow(b boxstate.Box) boxStateRowJSON {
@@ -3699,7 +3673,7 @@ func boxStateJSONRow(b boxstate.Box) boxStateRowJSON {
 		Image:         emptyDash(boxStateImageField(b)),
 		RuntimeStatus: b.RuntimeText,
 		Conversation:  b.Conversation,
-		TeamText:      b.TeamText,
+		PromptText:    b.PromptText,
 	}
 	if b.Config != nil {
 		row.WorkdirMode = string(b.Config.Workdir.Mode)

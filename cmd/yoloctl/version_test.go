@@ -31,3 +31,13 @@ func TestLimactlVersionParse(t *testing.T) {
 		}
 	}
 }
+
+func TestVersionJSONTeamMarker(t *testing.T) {
+	var buf strings.Builder
+	if err := writeVersionJSON(&buf, collectVersions(t.Context())); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), `"yolo_team": true`) {
+		t.Fatalf("missing team marker: %s", buf.String())
+	}
+}

@@ -5,14 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"math"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/leogr/yoloctl/internal/agentnpm"
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/atomicfile"
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/container"
@@ -30,12 +34,14 @@ const (
 	codexProjectionDisabled    = agentnpm.CodexRequirementsEnv + "=0"
 )
 
+const codexRequirementsOverwriteNotice = "yoloctl overwrote the unverified Codex file model-resolution/requirements.toml for box %s."
+
 var (
-	errCodexRequirementsExplicitMount = errors.New("The Codex default prompt needs data_mounts.model-resolution. To keep your mount, set --no-default-prompt.")                                                                                                                                                                                                                                                                                                                     //nolint:staticcheck // shown to the person as written
-	errCodexRequirementsMasked        = errors.New("A mount covers /etc/codex/requirements.toml. To keep your mount, set --no-default-prompt.")                                                                                                                                                                                                                                                                                                                                     //nolint:staticcheck // shown to the person as written
-	errCodexRequirementsIncompatible  = errors.New("The image requirements cannot be combined with the Codex default prompt. To use this image without the prompt, set --no-default-prompt.")                                                                                                                                                                                                                                                                                       //nolint:staticcheck // shown to the person as written
-	ErrCodexRequirementsUnsupported   = errors.New("The image does not support managed Codex requirements. To use this image without the prompt, set --no-default-prompt.")                                                                                                                                                                                                                                                                                                         //nolint:staticcheck // shown to the person as written
-	ErrCodexRequirementsOccupied      = errors.New("Retained Codex requirements cannot be verified as controller-generated. Save files kept only in the container before each recreation. In one box edit, set no_default_prompt to true and data_mounts.model-resolution to rw. Recreate the box and move /var/lib/yoloctl/box-data/model-resolution/requirements.toml aside. Remove the mount and restore the previous prompt setting in one edit, then recreate the box again.") //nolint:staticcheck // shown to the person as written
+	errCodexRequirementsExplicitMount = errors.New("Codex reserves data_mounts.model-resolution. Remove that entry or the feature that declares it.")                                    //nolint:staticcheck // shown to the person as written
+	errCodexRequirementsMasked        = errors.New("A mount covers /etc/codex/requirements.toml. Remove the mount or move its target.")                                                  //nolint:staticcheck // shown to the person as written
+	errCodexRequirementsIncompatible  = errors.New("The image requirements cannot be combined with the Codex prompt. Choose a compatible image with yoloctl box set BOX --image IMAGE.") //nolint:staticcheck // shown to the person as written
+	ErrCodexRequirementsUnsupported   = errors.New("The image does not support managed Codex requirements. Choose a compatible image with yoloctl box set BOX --image IMAGE.")           //nolint:staticcheck // shown to the person as written
+	errCodexUnverified                = errors.New("unverified Codex requirements")
 )
 
 func canBindCodexProjection(c *Config) bool {
@@ -58,9 +64,9 @@ func codexRequirementsPathOverlap(target string) bool {
 	return target != "" && chatTargetsOverlap(path.Clean(target), agentnpm.CodexRequirementsPath)
 }
 
-// RequiresCodexRequirements reports whether the declaration enables managed team text in Codex.
+// RequiresCodexRequirements reports whether the declaration enables the managed prompt in Codex.
 func (c *Config) RequiresCodexRequirements() bool {
-	return agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) == agentprofile.ModelCodex && !c.NoDefaultPrompt && !c.NoTeamSkill
+	return agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) == agentprofile.ModelCodex
 }
 
 func CodexProjectionMountSelected(c *Config) (bool, error) {
@@ -72,7 +78,7 @@ func CodexProjectionMountSelected(c *Config) (bool, error) {
 }
 
 func codexRequirementsOwnershipChanged(c *Config, labels map[string]string, env []string) bool {
-	if labels[LabelTeamText] == "" || env == nil ||
+	if labels[LabelPromptText] == "" || env == nil ||
 		agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) != agentprofile.ModelCodex {
 		return false
 	}
@@ -194,6 +200,9 @@ func (c *Config) CodexRequirementsMountsError() error {
 	if damage := DamagedProgramSet(c.Space); damage != nil {
 		return damage
 	}
+	if err := ValidateCodexRequirementsDeclaration(c); err != nil {
+		return err
+	}
 	return fmt.Errorf("Save files kept only in the container before running yoloctl box recreate %s --space %s to apply the saved mounts.", c.Name, c.Space) //nolint:staticcheck // shown to the person as written
 }
 
@@ -201,14 +210,10 @@ func (c *Config) CodexRequirementsVerificationError() error {
 	if damage := DamagedProgramSet(c.Space); damage != nil {
 		return damage
 	}
-	return fmt.Errorf("Could not verify the Codex requirements for %s. Save files kept only in the container before running yoloctl box reconcile %s --space %s --rebuild.", c.Name, c.Name, c.Space) //nolint:staticcheck // shown to the person as written
-}
-
-func (c *Config) CodexRequirementsOccupiedError() error {
-	if damage := DamagedProgramSet(c.Space); damage != nil {
-		return damage
+	if err := ValidateCodexRequirementsDeclaration(c); err != nil {
+		return err
 	}
-	return ErrCodexRequirementsOccupied
+	return fmt.Errorf("Could not verify the Codex requirements for %s. Save files kept only in the container before running yoloctl box reconcile %s --space %s --rebuild.", c.Name, c.Name, c.Space) //nolint:staticcheck // shown to the person as written
 }
 
 func releaseCodexProjection(c *Config) error {
@@ -238,18 +243,24 @@ func ownedCodexRequirements(c *Config, storage boxdata.Storage, path, ownerPath 
 
 func verifiedCodexRequirements(c *Config, storage boxdata.Storage, path, ownerPath string, acceptUnassigned bool) (string, codexRequirementsOwner, error) {
 	var owner codexRequirementsOwner
-	data, err := safepath.ReadFile(storage.Disk, path, modelcatalog.ImageMetadataLimit)
+	data, err := safepath.ReadFile(storage.Disk, path, math.MaxInt64-1)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", owner, nil
 	}
+	if errors.Is(err, syscall.ELOOP) {
+		return "", owner, errCodexUnverified
+	}
 	if err != nil {
-		return "", owner, ErrCodexRequirementsOccupied
+		return "", owner, err
 	}
 	hash := codexRequirementsDigest(data)
-	raw, err := safepath.ReadFile(storage.Disk, ownerPath, modelcatalog.ImageMetadataLimit)
+	raw, err := safepath.ReadFile(storage.Disk, ownerPath, math.MaxInt64-1)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ELOOP) {
+		return "", owner, err
+	}
 	if err != nil || json.Unmarshal(raw, &owner) != nil || !owner.matchesDeclaration(c.ID, hash, acceptUnassigned) ||
 		hash != owner.SHA && hash != owner.PreviousSHA {
-		return "", owner, ErrCodexRequirementsOccupied
+		return "", owner, errCodexUnverified
 	}
 	return hash, owner, nil
 }
@@ -287,7 +298,7 @@ func (c *Config) recordCodexIdentityAssignment(manifest, previousAgent string) e
 	ownerPath := codexRequirementsOwnerPath(receipt)
 	hash, owner, err := verifiedCodexRequirements(previous, storage, file, ownerPath, false)
 	if err != nil || hash == "" || hash != state.RequirementsSHA {
-		// Keep an unknown file intact and let the next publication refuse it.
+		// Keep an unknown file intact and require allocation to replace it.
 		return nil
 	}
 	if _, _, err := codexProjectionImage(c, *state); err != nil {
@@ -299,19 +310,19 @@ func (c *Config) recordCodexIdentityAssignment(manifest, previousAgent string) e
 }
 
 var codexRegistryRoot = layout.CacheRoot
-var readInstalledCodexTeamText = installedCodexTeamText
-var observeCodexTeamText = ObserveTeamText
+var readInstalledCodexTeamText = installedCodexPromptText
+var observeCodexTeamText = ObservePromptText
 var requireCodexTeamInstallation = func(c *Config) error {
 	return requireCodexTeamInstallationAt(boxskills.Root, c)
 }
 
 func requireCodexTeamInstallationAt(root string, c *Config) error {
-	installed, err := loadTeamText(root, c)
+	installed, err := loadPromptText(root, c)
 	if err != nil {
 		return err
 	}
 	if installed == nil {
-		return teamTextDamaged(c)
+		return promptTextDamaged(c)
 	}
 	return nil
 }
@@ -321,7 +332,7 @@ func codexImageRegistry() (modelcatalog.Registry, error) {
 	return modelcatalog.Registry{Root: root}, err
 }
 
-func prepareCodexProjection(c *Config, opts *container.RunOptions, models *modelcatalog.PreparedModels) error {
+func prepareCodexProjection(c *Config, opts *container.RunOptions, models *modelcatalog.PreparedModels, notice io.Writer) error {
 	if !spaceenv.Native() || agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) != agentprofile.ModelCodex && (models == nil || !models.CodexRequirements) {
 		return nil
 	}
@@ -332,58 +343,23 @@ func prepareCodexProjection(c *Config, opts *container.RunOptions, models *model
 	if agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) != agentprofile.ModelCodex {
 		return releaseCodexProjection(c)
 	}
-	for _, mount := range opts.Mounts {
-		if codexRequirementsPathOverlap(mount.Destination) {
-			if c.RequiresCodexRequirements() {
-				return errCodexRequirementsMasked
-			}
-			return releaseCodexProjection(c)
-		}
-	}
-	selected, err := CodexProjectionMountSelected(c)
-	if err != nil {
+	if err := ValidateCodexRequirementsDeclaration(c); err != nil {
 		return err
 	}
-	if !selected {
-		return releaseCodexProjection(c)
+	for _, mount := range opts.Mounts {
+		if codexRequirementsPathOverlap(mount.Destination) {
+			return errCodexRequirementsMasked
+		}
 	}
 	if models == nil || !models.CodexRequirements {
-		team, err := readInstalledCodexTeamText(c)
-		if err != nil {
-			return err
-		}
-		if team != "" {
-			return ErrCodexRequirementsUnsupported
-		}
-		return removeCodexProjection(c)
+		return ErrCodexRequirementsUnsupported
 	}
 	state := CodexProjection{Image: opts.Image, Platform: models.Platform, Declaration: c.ID}
-	if models.CodexInputs == nil {
-		team, err := readInstalledCodexTeamText(c)
-		if err != nil {
-			return err
-		}
-		if team == "" {
-			opts.Env[len(opts.Env)-1] = agentnpm.CodexRequirementsTooLarge
-			return removeCodexProjection(c)
-		}
-	}
 	image, table, err := codexPreparedInputs(c, state, models)
 	if err != nil {
 		return err
 	}
-	if err := writeCodexProjection(c, state, image, table, ""); err != nil {
-		if errors.Is(err, ErrCodexRequirementsOccupied) {
-			team, readErr := readInstalledCodexTeamText(c)
-			if readErr != nil {
-				return readErr
-			}
-			if team != "" {
-				return c.CodexRequirementsOccupiedError()
-			}
-			opts.Env[len(opts.Env)-1] = agentnpm.CodexRequirementsOccupied
-			return releaseCodexProjection(c)
-		}
+	if err := writeCodexProjection(c, state, image, table, "", &codexAllocation{notice: notice}); err != nil {
 		return err
 	}
 	opts.Env[len(opts.Env)-1] = codexProjectionEnabled
@@ -476,13 +452,13 @@ func matchingCodexProjection(c *Config, image, id string, resumePublication, ret
 
 func retainedCodexTeamRun(c *Config, details *container.Details) bool {
 	return details.ID != "" && details.ImageID != "" && details.Name == c.Name &&
-		details.MountsObserved && details.Labels[LabelTeamText] != "" &&
+		details.MountsObserved && details.Labels[LabelPromptText] != "" &&
 		details.Labels[LabelSpace] == c.Space && details.Labels[LabelAgentbox] == c.Name &&
 		details.Labels[LabelAgent] == c.Agent
 }
 
 // RefreshCodexTeam republishes after the managed launch selects the private
-// prompt. An opted-out box without a managed link has nothing to publish.
+// prompt. A retained legacy run never selects a new prompt.
 func RefreshCodexTeam(c *Config, details *container.Details) error {
 	if details == nil || details.ID == "" || details.ImageID == "" || !details.MountsObserved {
 		return c.CodexRequirementsVerificationError()
@@ -503,9 +479,6 @@ func RefreshCodexTeam(c *Config, details *container.Details) error {
 		return nil
 	}
 	state, err := matchingCodexProjection(c, details.ImageID, details.ID, true, retainedCodexTeamRun(c, details))
-	if errors.Is(err, ErrCodexRequirementsOccupied) {
-		return c.CodexRequirementsOccupiedError()
-	}
 	if err != nil || state == nil {
 		return c.CodexRequirementsVerificationError()
 	}
@@ -515,9 +488,6 @@ func RefreshCodexTeam(c *Config, details *container.Details) error {
 // ObserveCodexTeam checks a known v1 container against the
 // publication and the installed selection without writing either of them.
 func ObserveCodexTeam(c *Config, details *container.Details) error {
-	if c.NoDefaultPrompt {
-		return nil
-	}
 	_, err := ReadCodexTeamProjection(c, details)
 	return err
 }
@@ -525,7 +495,7 @@ func ObserveCodexTeam(c *Config, details *container.Details) error {
 // ReadCodexTeamProjection also returns the verified model selection for
 // the full inspection report.
 func ReadCodexTeamProjection(c *Config, details *container.Details) (*CodexProjection, error) {
-	if details == nil || !details.MountsObserved || details.Env == nil || details.Labels[LabelTeamText] == "" ||
+	if details == nil || !details.MountsObserved || details.Env == nil || details.Labels[LabelPromptText] == "" ||
 		agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) != agentprofile.ModelCodex {
 		return nil, nil
 	}
@@ -533,10 +503,10 @@ func ReadCodexTeamProjection(c *Config, details *container.Details) (*CodexProje
 	if err := observeCodexTeamText(c, details); err != nil {
 		return nil, err
 	}
-	if slices.Contains(details.Env, agentnpm.CodexRequirementsOccupied) {
-		return nil, c.CodexRequirementsOccupiedError()
+	if err := ValidateCodexRequirementsDeclaration(c); err != nil {
+		return nil, err
 	}
-	if slices.Contains(details.Env, agentnpm.CodexRequirementsTooLarge) {
+	if slices.Contains(details.Env, agentnpm.CodexRequirementsOccupied) || slices.Contains(details.Env, agentnpm.CodexRequirementsTooLarge) {
 		return nil, c.CodexRequirementsVerificationError()
 	}
 	selected, err := CodexProjectionMountSelected(c)
@@ -550,9 +520,6 @@ func ReadCodexTeamProjection(c *Config, details *container.Details) (*CodexProje
 		return nil, err
 	}
 	state, err := matchingCodexProjection(c, details.ImageID, details.ID, false, retainedCodexTeamRun(c, details))
-	if errors.Is(err, ErrCodexRequirementsOccupied) {
-		return nil, c.CodexRequirementsOccupiedError()
-	}
 	if err != nil || state == nil {
 		return nil, c.CodexRequirementsVerificationError()
 	}
@@ -606,9 +573,6 @@ func (c *Config) refreshSavedCodexProjection() error {
 			return nil
 		}
 		state, err = matchingCodexProjection(c, state.Image, state.ContainerID, true, false)
-		if errors.Is(err, ErrCodexRequirementsOccupied) {
-			return c.CodexRequirementsOccupiedError()
-		}
 		if err != nil || state == nil {
 			return c.CodexRequirementsVerificationError()
 		}
@@ -664,9 +628,9 @@ func (c *Config) PublishCodexUpdate(state CodexProjection, id string, table *mod
 }
 
 func (c *Config) republishCodexRequirements(state CodexProjection, image *modelcatalog.ImageModels, table *modelcatalog.Catalog, unavailable string) error {
-	err := writeCodexProjection(c, state, image, table, unavailable)
-	if errors.Is(err, ErrCodexRequirementsOccupied) {
-		return c.CodexRequirementsOccupiedError()
+	err := writeCodexProjection(c, state, image, table, unavailable, nil)
+	if errors.Is(err, errCodexUnverified) {
+		return c.CodexRequirementsVerificationError()
 	}
 	return err
 }
@@ -690,7 +654,11 @@ func codexUpdateRemedy(c *Config) string {
 	return fmt.Sprintf("the installed Codex catalog is unavailable; run yoloctl agent update codex --agentbox %s --space %s", c.Name, c.Space)
 }
 
-func writeCodexProjection(c *Config, state CodexProjection, image *modelcatalog.ImageModels, table *modelcatalog.Catalog, unavailable string) error {
+// Only the two authorized creation paths supply an allocation. Refreshes,
+// maintenance and model changes cannot claim an unverified file.
+type codexAllocation struct{ notice io.Writer }
+
+func writeCodexProjection(c *Config, state CodexProjection, image *modelcatalog.ImageModels, table *modelcatalog.Catalog, unavailable string, allocation *codexAllocation) error {
 	team, err := readInstalledCodexTeamText(c)
 	if err != nil {
 		return err
@@ -714,7 +682,8 @@ func writeCodexProjection(c *Config, state CodexProjection, image *modelcatalog.
 	}
 	ownerPath := codexRequirementsOwnerPath(statePath)
 	previous, owner, err := verifiedCodexRequirements(c, storage, requirementsPath, ownerPath, state.acceptUnassignedOwner)
-	if err != nil {
+	overwrite := allocation != nil && errors.Is(err, errCodexUnverified)
+	if err != nil && !overwrite {
 		return err
 	}
 	// The receipt follows the file ownership even when first assigning an
@@ -726,13 +695,26 @@ func writeCodexProjection(c *Config, state CodexProjection, image *modelcatalog.
 	if err != nil {
 		return err
 	}
-	if adoptOwner || previous != state.RequirementsSHA {
+	if overwrite {
+		// Do not grant the old file an owner, even for byte-identical input.
+		err := safepath.WriteFileOwned(storage.Disk, requirementsPath, requirements, 0o400, storage.UID, storage.GID)
+		var committed *atomicfile.CommitError
+		if allocation.notice != nil && (err == nil || errors.As(err, &committed)) {
+			_, _ = fmt.Fprintf(allocation.notice, codexRequirementsOverwriteNotice+"\n", c.Name)
+		}
+		if err != nil {
+			return promptTextWriteError(c, filepath.Join(storage.Disk, requirementsPath), err)
+		}
+		if err := writeCodexRequirementsOwner(c, storage, ownerPath, codexRequirementsOwner{Declaration: &c.ID, SHA: state.RequirementsSHA}); err != nil {
+			return err
+		}
+	} else if adoptOwner || previous != state.RequirementsSHA {
 		if err := publishCodexRequirements(c, storage, requirementsPath, ownerPath, previous, state.RequirementsSHA, requirements); err != nil {
 			return err
 		}
 	}
 	if err := safepath.WriteFile(storage.Disk, statePath, data, 0o600); err != nil {
-		return teamTextWriteError(c, filepath.Join(storage.Disk, statePath), err)
+		return promptTextWriteError(c, filepath.Join(storage.Disk, statePath), err)
 	}
 	return nil
 }
@@ -762,7 +744,7 @@ func renderCodexProjection(c *Config, state CodexProjection, image *modelcatalog
 		if team != "" || len(base) > modelcatalog.ImageMetadataLimit {
 			return state, nil, errCodexRequirementsIncompatible
 		}
-		// A legacy or opted-out launch can still use the image defaults
+		// A legacy launch can still use the image defaults
 		// when its model contribution cannot be applied.
 		state.Model, state.Effort, state.Reason = "", "", err.Error()
 		requirements = base
@@ -822,9 +804,9 @@ func publishCodexRequirements(c *Config, storage boxdata.Storage, requirementsPa
 	}
 	if err := publish(storage.Disk, requirementsPath, requirements, 0o400, storage.UID, storage.GID); err != nil {
 		if errors.Is(err, fs.ErrExist) {
-			return ErrCodexRequirementsOccupied
+			return errCodexUnverified
 		}
-		return teamTextWriteError(c, filepath.Join(storage.Disk, requirementsPath), err)
+		return promptTextWriteError(c, filepath.Join(storage.Disk, requirementsPath), err)
 	}
 	return nil
 }
@@ -835,7 +817,7 @@ func writeCodexRequirementsOwner(c *Config, storage boxdata.Storage, path string
 		return err
 	}
 	if err := safepath.WriteFile(storage.Disk, path, raw, 0o600); err != nil {
-		return teamTextWriteError(c, filepath.Join(storage.Disk, path), err)
+		return promptTextWriteError(c, filepath.Join(storage.Disk, path), err)
 	}
 	return nil
 }

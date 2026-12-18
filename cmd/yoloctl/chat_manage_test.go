@@ -165,12 +165,10 @@ func TestManageTemplatePreview(t *testing.T) {
 			Endpoints: []templatePreviewEndpoint{{Host: "github.com", Ports: []int{443}}, {Host: "api.github.com", Ports: []int{443}, AllowEncodedSlash: true}},
 			Binaries:  []string{"/usr/bin/git", "/usr/bin/gh"},
 		}}},
-		Skill: templatePreviewSkill{NoDefaultPrompt: true},
-		Role:  "dev",
+		Role: "dev",
 		Origins: map[string]string{
 			"agent": "template", "account": "--account", "workdir": "template", "workdir-mode": "--workdir-mode",
 			"unconfined-network": "template", "operator": "operator", "mount": "--mount", "cpus": "template", "memory": "--memory",
-			"no-default-prompt": "--no-default-prompt",
 		},
 	}, true); err != nil {
 		t.Fatal(err)
@@ -190,7 +188,7 @@ func TestManageTemplatePreview(t *testing.T) {
 		"Resources=4 CPU, 8GiB memory|template, --memory", "Features=gh|template", "Capabilities=net.github|feature gh",
 		"Mount=/home/p/data → /data (read-only)|--mount", "Network=proxy|template", "Space operator=no|operator",
 		"Egress=github: github.com:443 api.github.com:443 (encoded slashes allowed) (by /usr/bin/git, /usr/bin/gh)|net.github", "Privileged=no|",
-		"Team skill=yes|", "Default prompt=no|--no-default-prompt", "Role=dev|",
+		"Role=dev|",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing %q in\n%s", want, joined)

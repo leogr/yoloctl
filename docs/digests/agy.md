@@ -3,7 +3,7 @@
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; reporter `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes;
 official Linux amd64 release `1.2.17`, inspected 2026-10-05. Re-read cited
 sources when changing behavior. PTY policy verified at `34c0176b` and accompanying changes.
-Team instructions launch wiring verified at `d4bbc4db10e7fbaf3a8ab3edeaa9e321d360fe9d`.
+Startup prompt verified at `df91933d7` and accompanying changes.
 
 [FACT] The `agy` profile requires `agy`, `github` and its status line
 reporter `yolo.agent.observe-agy` ([agy reporter](agy-observation.md)) plus
@@ -139,6 +139,6 @@ See [Antigravity model resolution](agy-model-resolution.md) for managed model an
 22. <a id="source-22"></a> [PTY paths](../../internal/capabilities/capabilities.go#L121-L124) — writable terminal devices.
 23. <a id="source-23"></a> [Managed box regression](../../cmd/yoloctl/agy_test.go#L46-L64) — effective feature and image identity.
 24. <a id="source-24"></a> [Profile policy golden](../../internal/agentbox/testdata/policy_golden/agy_github.yaml#L20-L28) — compiled device grants.
-25. <a id="source-25"></a> [Stable launch route](../../cmd/yoloctl/agent_prompt.go#L37-L61) — agy uses the profile's directory argument.
-26. <a id="source-26"></a> [Private agy hook registration](../../assets/team/instructions-v1/hooks/agy-hooks.json#L1-L16) — the native reader runs directly.
+25. <a id="source-25"></a> [Stable launch route](../../cmd/yoloctl/agent_prompt.go#L21-L44) — agy uses the profile's directory argument.
+26. <a id="source-26"></a> [Private agy hook registration](../../assets/instructions-v1/hooks/agy-hooks.json#L1-L16) — the native reader runs directly.
 27. <a id="source-27"></a> [Antigravity hook handlers](https://antigravity.google/docs/hooks/#hook-handler-configuration) — shell command registration and event contract, accessed 2026-12-14.

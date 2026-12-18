@@ -110,11 +110,9 @@ type Config struct {
 	// Non-secret only: argv is visible in process listings.
 	AgentExtraArgs []string `yaml:"agent_extra_args,omitempty"`
 
-	NoTeamSkill     bool                `yaml:"no_team_skill,omitempty"`
-	NoDefaultPrompt bool                `yaml:"no_default_prompt,omitempty"`
-	Role            string              `yaml:"role,omitempty"`
-	DefaultRole     *boxrole.Snapshot   `yaml:"default_role,omitempty"` // legacy text, available until role is set
-	Template        *TemplateProvenance `yaml:"template,omitempty"`
+	Role     string              `yaml:"role,omitempty"`
+	RoleText *string             `yaml:"role_text,omitempty"` // Set by yoloctl when selecting a custom role, including an empty file.
+	Template *TemplateProvenance `yaml:"template,omitempty"`
 
 	// AgentSession selects how yoloctl owns the agent's conversation identity
 	// when its profile declares a session block. Nil leaves the policy unset:
@@ -600,9 +598,6 @@ func (c *Config) Validate() error {
 	}
 	if _, err := c.DeclaredHelperFamily(); err != nil {
 		return err
-	}
-	if err := c.DefaultRole.Validate(); err != nil {
-		return fmt.Errorf("default role: %w", err)
 	}
 	if err := boxrole.Validate(c.Role); err != nil {
 		return err

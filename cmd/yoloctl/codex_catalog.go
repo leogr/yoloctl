@@ -93,14 +93,12 @@ func (e codexProjectionUnavailableError) Is(target error) bool {
 
 func (e codexProjectionUnavailableError) Unwrap() error { return e.error }
 
-const codexProjectionMountRemedy = "the box's mount settings prevent a Codex requirements projection; change the overlapping mount or use native model arguments"
-
 func codexProjectionRebuild(name, space string) string {
 	return fmt.Sprintf("run yoloctl box reconcile %s --space %s --rebuild to rebuild the composed image and recreate the box", name, space)
 }
 
 func codexProjectionForUpdate(cfg *agentbox.Config, details *container.Details) (*agentbox.CodexProjection, error) {
-	if details.Labels[agentbox.LabelTeamText] == "" {
+	if details.Labels[agentbox.LabelPromptText] == "" {
 		return verifiedCodexProjection(cfg, details.ImageID, details.ID)
 	}
 	state, err := agentbox.ReadCodexTeamProjection(cfg, details)
@@ -122,9 +120,6 @@ func verifiedCodexProjection(cfg *agentbox.Config, image, id string) (*agentbox.
 		return nil, codexProjectionUnavailableError{cfg.CodexRequirementsMountsError()}
 	}
 	state, err := agentbox.ReadMatchingCodexProjection(cfg, image, id)
-	if errors.Is(err, agentbox.ErrCodexRequirementsOccupied) {
-		return nil, codexProjectionUnavailableError{cfg.CodexRequirementsOccupiedError()}
-	}
 	if err != nil || state == nil {
 		return nil, codexProjectionUnavailableError{cfg.CodexRequirementsVerificationError()}
 	}

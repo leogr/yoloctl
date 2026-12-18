@@ -117,11 +117,11 @@ func TestResolveSessionArgv_AppendsAgentExtraArgs(t *testing.T) {
 		t.Fatalf("resolveSessionArgv: %v", err)
 	}
 	want := []string{
-		"env", "-u", teamSelectorEnv,
+		"env", "-u", "YOLOCTL_PROMPT_FILE", "-u", teamSelectorEnv,
 		"ANTHROPIC_CONFIG_DIR=/home/sandbox/.claude/anthropic",
 		"CLAUDE_CONFIG_DIR=/home/sandbox/.claude",
 		"DISABLE_AUTOUPDATER=1",
-		"YOLOCTL_PROMPT_FILE=/usr/local/share/yoloctl/prompt/coder/AGENTS.md",
+
 		"claude",
 		"--dangerously-skip-permissions",
 		"--model",

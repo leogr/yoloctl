@@ -78,12 +78,6 @@ func Load(root, reference string) (Template, error) {
 }
 
 func ReadTemplateItem(root, reference string) (Item, error) {
-	switch reference {
-	case "builtin/chat-reviewer":
-		return Item{}, errors.New("template builtin/chat-reviewer was retired. Use architect and preview it with --template architect. Add --workdir-mode ephemeral to keep the ephemeral workdir")
-	case "builtin/project-developer":
-		return Item{}, errors.New("template builtin/project-developer was retired. Use dev and preview it with --template dev")
-	}
 	namespace, name, qualified := strings.Cut(reference, "/")
 	if qualified && namespace != "user" {
 		return Item{}, fmt.Errorf("invalid template reference %q. Use a built-in name from yoloctl box template ls or user/NAME", reference)

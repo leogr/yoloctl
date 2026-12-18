@@ -494,6 +494,9 @@ func runEdit(ctx context.Context, out io.Writer, spaceName, name string) error {
 	// the edited content but no path so Save resolves it.
 	edited = withCanonicalPath(edited)
 	previous, _ := agentbox.ParseManifest(pre)
+	if err := agentbox.SelectEditedRole(previous, edited); err != nil {
+		return asUserError(err)
+	}
 	if onlyTriggerChanges(previous, edited) {
 		if err := validateTriggerActions(edited, triggerRecipeCatalog, nil); err != nil {
 			return asUserError(err)
@@ -587,8 +590,6 @@ func newAgentboxSetCmd() *cobra.Command {
 		model             string
 		effort            string
 		agentExtraArgs    []string
-		noTeamSkill       bool
-		noDefaultPrompt   bool
 		sessionResume     string
 		featureNames      []string
 		extraFeatures     []string
@@ -670,8 +671,6 @@ dedicated commands (` + "`port forward`" + `) or ` + "`box edit`" + `.`,
 				Model:             stringFlag(cmd, "model", model),
 				Effort:            stringFlag(cmd, "effort", effort),
 				AgentExtraArgs:    stringSliceFlag(cmd, "agent-extra-args", agentExtraArgs),
-				NoTeamSkill:       boolFlag(cmd, "no-team-skill", noTeamSkill),
-				NoDefaultPrompt:   boolFlag(cmd, "no-default-prompt", noDefaultPrompt),
 				Role:              stringFlag(cmd, "role", role),
 				SessionResume:     stringFlag(cmd, "agent-session-resume", sessionResume),
 				SessionCommand:    stringSliceFlag(cmd, "session-command", sessionCommand),
@@ -696,9 +695,7 @@ dedicated commands (` + "`port forward`" + `) or ` + "`box edit`" + `.`,
 	cmd.Flags().StringVar(&model, "model", "", "Set the model request for a new managed conversation (--model= clears it)")
 	cmd.Flags().StringVar(&effort, "effort", "", "Set the effort request for a new managed conversation (--effort= clears it)")
 	cmd.Flags().StringSliceVar(&agentExtraArgs, "agent-extra-args", nil, "Replace persisted agent_extra_args (repeatable / comma-separated). Applied at the next managed agent start. On tracked Codex resumes, use -- before a prompt so -m/--model can be omitted. Non-secret only.")
-	cmd.Flags().BoolVar(&noTeamSkill, "no-team-skill", false, "Toggle the team's skill for this box. A skill mount change requires a recreate.")
-	cmd.Flags().BoolVar(&noDefaultPrompt, "no-default-prompt", false, "Omit yoloctl's per-box instructions at the next managed agent start")
-	cmd.Flags().StringVar(&role, "role", "", "Role folder as a built-in name or absolute box path (--role= clears it). Applied at the next managed session start.")
+	cmd.Flags().StringVar(&role, "role", "", "Role folder as a built-in name or absolute box path (--role= clears it). Custom instructions are copied when selected.")
 	cmd.Flags().StringVar(&sessionResume, "agent-session-resume", "", "Set the conversation policy: last, never or manual (--agent-session-resume= unsets it). Applied on the next session start.")
 	cmd.Flags().StringArrayVar(&extraFeatures, "feature", nil, "Replace explicit features with these names or OCI references (repeatable)")
 	cmd.Flags().StringArrayVar(&featureOptions, "feature-option", nil, "Set OCI Feature option FEATURE.OPTION=VALUE (repeatable; non-secret)")
@@ -724,8 +721,6 @@ type setOptions struct {
 	Model             *string
 	Effort            *string
 	AgentExtraArgs    *[]string
-	NoTeamSkill       *bool
-	NoDefaultPrompt   *bool
 	Role              *string
 	SessionResume     *string
 	SessionCommand    *[]string
@@ -743,7 +738,7 @@ type setOptions struct {
 func (o setOptions) empty() bool {
 	return o.Triggers == nil && o.Image == nil && o.CPUs == nil && o.Memory == nil && o.ReadOnly == nil &&
 		o.UnconfinedNetwork == nil && o.Privileged == nil && o.AgentExtraArgs == nil && o.SessionResume == nil && o.SessionCommand == nil && o.Features == nil &&
-		o.NoTeamSkill == nil && o.NoDefaultPrompt == nil && o.Model == nil && o.Effort == nil && o.Role == nil &&
+		o.Model == nil && o.Effort == nil && o.Role == nil &&
 		len(o.Capabilities) == 0 && len(o.FeatureOptions) == 0 && len(o.SecretInjection) == 0 && len(o.Mounts) == 0
 }
 
@@ -804,9 +799,11 @@ func runSet(ctx context.Context, out io.Writer, spaceName, name string, opts set
 	}
 
 	if opts.Role != nil {
-		if warning := agentbox.RoleReadWarning(cfg); warning != "" {
-			cliWarn(logging.Box, "%s", warning)
+		before := cfg.RoleText
+		if err := agentbox.SelectRole(cfg); err != nil {
+			return asUserError(err)
 		}
+		mutated = mutated || !agentbox.SameRoleText(before, cfg.RoleText)
 	}
 	remaining := opts
 	remaining.Role, remaining.Triggers = nil, nil
@@ -831,7 +828,7 @@ func runSet(ctx context.Context, out io.Writer, spaceName, name string, opts set
 			warnBoxAuthority(cfg)
 		}
 		if opts.Role != nil {
-			cliInfo(logging.Box, "box %s: saved role for the next managed session", name)
+			cliInfo(logging.Box, "box %s: saved role", name)
 		}
 		return nil
 	}
@@ -899,8 +896,8 @@ func applySetOptions(cfg *agentbox.Config, opts setOptions) (bool, error) {
 		cfg.Model, cfg.Effort = model, effort
 		mutated = true
 	}
-	if opts.Role != nil && (cfg.Role != *opts.Role || cfg.DefaultRole != nil) {
-		cfg.Role, cfg.DefaultRole = *opts.Role, nil
+	if opts.Role != nil && cfg.Role != *opts.Role {
+		cfg.Role, cfg.RoleText = *opts.Role, nil
 		mutated = true
 	}
 	if opts.Image != nil && cfg.Image != *opts.Image {
@@ -943,14 +940,6 @@ func applySetOptions(cfg *agentbox.Config, opts setOptions) (bool, error) {
 	}
 	if opts.AgentExtraArgs != nil && !slices.Equal(cfg.AgentExtraArgs, *opts.AgentExtraArgs) {
 		cfg.AgentExtraArgs = append([]string(nil), (*opts.AgentExtraArgs)...)
-		mutated = true
-	}
-	if opts.NoTeamSkill != nil && cfg.NoTeamSkill != *opts.NoTeamSkill {
-		cfg.NoTeamSkill = *opts.NoTeamSkill
-		mutated = true
-	}
-	if opts.NoDefaultPrompt != nil && cfg.NoDefaultPrompt != *opts.NoDefaultPrompt {
-		cfg.NoDefaultPrompt = *opts.NoDefaultPrompt
 		mutated = true
 	}
 	if opts.SessionResume != nil && cfg.ResumePolicy() != *opts.SessionResume {

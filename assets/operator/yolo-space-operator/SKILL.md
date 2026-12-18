@@ -22,10 +22,17 @@ the user's task. It does not grant space, account, catalog, or host management.
 - `--workdir .` and relative mount sources inside an operator box map through
   its actual project binds. Ephemeral or private account paths cannot become
   host shares. New host mount grants require the user on the host.
-- Pass `--mount` the absolute host source. An in-box `/workdir/...` alias works
+- For a bind, pass `--mount` the absolute host source. A `/workdir/...` alias works
   only under your own granted binds; an unmapped alias is refused, which does
-  not prove a grant is missing. You cannot read space grants. `--manifest-only`
-  saves a declaration and skips the live-grant check, so it is not a probe.
+  not prove a grant is missing. You cannot list space grants. A template
+  preview and its matching apply check host binds against live shares,
+  including with `--manifest-only`. Use preview for a read-only review.
+  A manifest-only apply saves a declaration and can change chat access.
+- For private scratch space use `--mount tmpfs:/tmp/build:size=8g`. It has
+  no host source. A path inside it cannot supply a host bind or the VM's
+  copy of a custom role. On create from a template or copy, supplying
+  `--mount` replaces the inherited list. On `box set` it adds a target
+  or resizes a tmpfs. Use `box edit` for other mount changes.
 - Use `yoloctl box exec NAME -- COMMAND ...` for a separate confined command.
   `box attach` joins the persistent agent session; it is not command execution.
   Prefer `--no-attach` for creation in automation.
@@ -35,22 +42,30 @@ the user's task. It does not grant space, account, catalog, or host management.
   input to an exec that already has a PTY. Input acts as the exec's user,
   which can be VM root in a privileged box. An initiator can allow replay
   from the beginning with `yoloctl box exec --share BOX -- COMMAND …`.
-- `box set` edits desired settings and reconciles them. `box edit` uses the
-  caller's editor and rejects a save if the declaration changed meanwhile.
-  If applying saved settings fails, the error says the declaration is saved
-  and applying it failed. Inspect the current box state, fix the cause, then run
-  `yoloctl box reconcile NAME --space SPACE` to retry; never assume rollback or that no effects occurred.
-  When the change removed permissions, the previous container may retain them
-  until reconcile, recreate or stop succeeds.
-  Image, mount, workdir, account, resource, network and operator changes recreate the container, as does flipping `fs.workdir.write`;
-  other policy-only changes restart a confined box, not a proved privileged
-  one; agent extra args apply at the next managed session start, and the
-  model and effort among them are only the defaults of a new conversation
-  (see Model and effort below). When a command creates or replaces an agent
-  container and starts it, it also tries to start the agent session. Use
-  `--manifest-only` to save a new declaration without starting the box. Declare
-  everything before the first launch. `--agent-extra-args` is CSV: quote a value containing quotes
-  or commas, for example `'--settings,"{""env"":{""K"":""v""}}"'`.
+- Use `box set` for settings or `box edit` to edit the declaration.
+  The editor rejects a stale save. Read the planned effect before proceeding.
+  If application fails, check what was saved and what is running. Follow the
+  specific remedy. The old container may retain permissions until stopped or
+  successfully updated.
+- Changing or clearing a role **restarts a running box**. Select a custom
+  role again to apply edits to its text. Save active work before any stop.
+  A restart interrupts processes and forwards and empties declared `tmpfs`
+  mounts. It keeps the container and prompt version and uses the normal
+  conversation policy.
+  A role change alone leaves a stopped box stopped and an absent box absent.
+- Image, effective feature, mount, workdir, account, resource, network mode,
+  operator and `fs.workdir.write` changes can replace the container. A switch
+  into or out of team mode replaces an existing container once, even with
+  a role change. Save container-only files first. Existing drift can require
+  an explicit `box recreate` or host upgrade. A privilege switch or secret
+  mapping change on an existing container still needs explicit recreation.
+- Other policy-only changes restart a confined box. A verified privileged
+  box keeps running for those changes alone. Agent extra args apply at the
+  next managed session start. Model and effort requests apply to a new
+  conversation. Use CSV quoting in `--agent-extra-args` for values containing
+  quotes or commas, for example `'--settings,"{""env"":{""K"":""v""}}"'`.
+  When a command creates or replaces an agent container and starts it,
+  it also tries to start the agent session.
 - A lost connection may leave an operation applied. Keep its reported request
   ID, inspect the target before retrying, and ask a host operator to query
   `yoloctl space operation SPACE ID`. Do not automatically repeat destructive
@@ -71,35 +86,31 @@ infrastructure, disk files, or account storage to work around it.
 
 ## Model and effort
 
-- The box's `--agent-extra-args` supply the defaults for a **new** conversation
-  (`--model`/`--effort` for Claude, `-m` for Codex, `--model` for agy). Set the
-  running conversation's model or effort with the agent's own `/model` command.
-  A tracked Codex resume can omit the box's `-m`/`--model` so Codex can restore
-  the saved model and effort without a fresh observation. Use `--` before a
-  positional prompt in the box arguments so the model option can be omitted.
-  Explicit model, provider or effort overrides in Codex config
-  still apply. Claude carries values reported for that conversation and uses
-  the box defaults for missing or unsupported values. agy carries the reported
-  model label.
-- After every restart or recreate, read `yoloctl box show BOX`: once the agent
-  has reported, its `Conversation:` line shows `agent-reported model …,
-  effort …`. Compare with what the user expects and report a mismatch. Use
-  `/model` in the session to change the running conversation. Use
-  `box set … --agent-extra-args` to configure defaults for a new conversation.
-- When the user wants a new, clean session, start it with `--new-session`:
-  `yoloctl box start BOX --new-session`, `box restart BOX --new-session` or
-  `box attach BOX --new-session` (`start` and `attach` are refused while a
-  session runs; `restart` applies it after the stop). That drops the resumed
-  conversation, and the next one starts from the box declaration's model and
-  effort (Codex uses its `-m` model and configured effort). A later
-  `box set … --agent-extra-args` can set a different Codex model for that new
-  conversation while tracked resumes use the saved thread settings.
+- Check the requested model and effort in the template or declaration.
+  On a supported adapter, use `box set BOX --model MODEL --effort LEVEL`
+  for new conversations. Codex reads its managed defaults from the
+  projected requirements file. Native model or effort arguments can
+  override the pair. Check existing arguments before changing settings.
+- A tracked Codex resume can omit `-m` or `--model` to restore the saved
+  selection. Use `--` before a positional prompt in the box arguments.
+  Explicit Codex configuration still applies. Claude carries values
+  reported for the conversation and uses the defaults for missing or
+  unsupported values. agy carries the reported model label.
+- After launch, check the `Conversation:` line of `yoloctl box show BOX`
+  once the agent has reported. Use the agent's own model picker to change
+  an active conversation.
+- Use `--new-session` only for a requested fresh conversation. The flag is
+  available on `box start`, `box restart` and `box attach`. While a session
+  runs, only restart can apply it. Save work before that interruption.
 
 ## Administer managed chat
 
 Use the ordinary CLI from the operator box; routine setup and enrollment do not
 need host commands. The selected controller must already be running and match
 the helper build. Start with `yoloctl chat status --json`.
+
+These are separate examples. Choose the authorized operation for the
+observed state.
 
 ```sh
 yoloctl chat ensure --human person
@@ -111,16 +122,29 @@ yoloctl chat revoke worker
 The first setup needs the human's name explicitly. Subsequent ensure calls
 retain that identity without `--human`.
 
-The box you enroll needs `yolo.chat.skill`, even when it’s your own. It leaves
-the container and session as they are. Add --connect for a running box. For a
-new or stopped box, enroll first and start it when needed. Use --channel to
-choose invitations or omit it for #space. Revoking membership disconnects
-the box’s chat clients.
+A new agent box in team mode (`yolo.team`) is enrolled and invited to `#space`. This includes
+team copies and `--manifest-only` operations. A copy gets a fresh identity in
+the destination room. It inherits no credentials or channel grants.
+Manifest-only creation saves the declaration without a container.
+Verify membership and the invitation before granting other channels with
+`chat channel add BOX CHANNEL`.
 
-Revoke
-takes a box name, which names its one active membership even after the box was
-destroyed, or an immutable member ID from status (a 32-hex argument is always
-an ID). It applies ACL removal, disconnects that member's clients and removes its private chat files.
+Switching into team mode enrolls a first-time participant. An existing
+member keeps its grants. Leaving team mode revokes that member even if
+the box keeps the chat tools. Both forms of `box destroy` attempt revocation
+and remove box data. Check any cleanup warning. `--keep-manifest` retains
+the declaration. A revoked member stays revoked across start, recreate and
+a return to team mode. Restore access only with an authorized
+`chat enroll BOX`. A fresh membership has a new client store.
+
+Manual enrollment needs `yolo.chat.skill`, included by `yolo.team`. It
+leaves the container and session as they are. Add `--connect` for a running
+box. For a new member, choose invitations with `--channel` or omit it for
+`#space`. For a box that is already a member, use `chat channel add BOX CHANNEL`.
+`chat revoke` accepts a box name for its active membership or a member ID
+from status. A 32-character lowercase hexadecimal argument is always an ID.
+Verify the ID when a name has been reused. Revocation removes access,
+disconnects that member's clients and clears its private chat files.
 
 `enroll --connect` connects the named client only after enrollment and invitations succeed;
 the default client is `space`. Client options are checked before enrollment.
@@ -128,7 +152,8 @@ If connection fails, enrollment remains saved. `--client` requires
 `--connect`. The agent establishes its delivery consumer or waiter using its
 installed AIRC skill.
 
-For a new participant, declare every setting first, then enroll once:
+For a solo participant with separately approved chat access, declare all
+settings first. Check each outcome before proceeding.
 
 ```sh
 yoloctl box create worker --agent codex --account EXISTING_ACCOUNT \
@@ -140,6 +165,9 @@ yoloctl box start worker --no-attach
 
 | Participant state | Next action |
 |---|---|
+| Membership saved, service application pending | Inspect `chat status --json`, then use `chat ensure` for the pending change. |
+| Member active, invitation failed | Check current access. Grant only the missing approved channel with `chat channel add BOX CHANNEL`. |
+| Declaration saved, membership absent | Check the immutable box ID and enrollment authority. For a compatible or absent runtime, use `chat enroll BOX` if approved. |
 | Running, enrolled and bound; client stopped | `chat connect BOX --client space`; no replacement. |
 | Matching client connected | Keep it; repeating `connect` is refused, not an ensure. |
 | Stopped, enrolled, in sync | `box start BOX --no-attach` starts the agent session if needed. On success, connect only if needed and check the listener. |

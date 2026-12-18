@@ -209,13 +209,11 @@ does not establish delivery of final SSH output. [16](#source-16)
 
 [FACT] Agent boxes get a read-only yoloctl skill set and prompt mount.
 Operator guidance is included only for boxes with the operator grant.
-The team skill and startup prompt have independent opt-outs. The team skill
-includes the board format and archive rule, plus coordinator and chat guidance.
-A built-in Claude, Codex, OpenCode, Pi or agy box with the team skill also gets
-a private, read-only team instructions installation at creation; the prompt
-opt-out retires what a launch publishes from it, not the installation. Codex
-reserves `/etc/codex/requirements.toml` only when both the team skill and the
-default prompt are on. [20](#source-20) [22](#source-22) [23](#source-23)
+Solo agents receive `yolo-box`. The `yolo.team` feature adds team pages,
+the board tool and chat tools. An agentless box can select these skills
+without a prompt. Every agent container gets a private installation.
+The Codex adapter reserves `/etc/codex/requirements.toml` in both modes.
+[20](#source-20) [22](#source-22) [23](#source-23)
 
 [FACT] Personal allocations bind only the public chat endpoint and their own two
 private chat folders. The human and server control leaves stay private.
@@ -251,6 +249,6 @@ private chat folders. The human and server control leaves stay private.
 19. <a id="source-19"></a> [Policy DNS](../digests/policy-dns.md) — synthetic mappings, expiry and DNS refresh on connect.
 20. <a id="source-20"></a> [Box skills and startup prompt](../digests/box-skills.md).
 21. <a id="source-21"></a> [Native per-box data folders](../digests/box-data-mounts.md).
-22. <a id="source-22"></a> [Team text eligibility](../../internal/agentbox/team_text.go#L87-L89) — `teamTextEligible`; opt-out in `publish` (L292-L359); verified at `1f405f25`.
-23. <a id="source-23"></a> [Codex reservation](../../internal/agentbox/codex_projection.go#L61-L63) — `codexTeamReservesRequirements`; verified at `1f405f25`.
+22. <a id="source-22"></a> [Mode and skill sets](../../internal/agentbox/skills.go#L19-L42) — `Mode` and `boxSkillMounts`.
+23. <a id="source-23"></a> [Codex reservation](../../internal/agentbox/codex_projection.go#L68-L70) — `RequiresCodexRequirements`.
 24. <a id="source-24"></a> [Rust environment](../digests/rust.md) — rustup layout, retained caches and the `network.rust` grant.

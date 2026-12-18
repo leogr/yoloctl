@@ -1,7 +1,7 @@
 # Agent maintenance and the managed npm prefix
 
 Verification: `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; old-box install message `6fa0a8ced0566ecd2f18066a0fe3a442946b632b` and accompanying changes. Release discovery and status waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Bulk update selection verified at `356b1af` and accompanying changes. Auto-update skip notices re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. npm release discovery re-read at `049aeb07` and accompanying changes. Agentless status rows re-read at `a7b08d73` and accompanying changes.
-Codex requirements projection verified on `d4bbc4db`.
+Codex requirements verified at `df91933d7` and accompanying changes.
 
 [FACT] npm is split by role. The package a box's agent profile names
 (`npm_package`, built-in or custom) is installed in `/opt/yoloctl/npm`, owned by
@@ -61,7 +61,9 @@ with the box name the caller passes; a probe that fails keeps the npm error. [8]
 [FACT] For a Codex container using projected requirements, runtime install
 first removes only the generated model and effort contribution. The
 writer keeps the image requirements and the box's installed private
-team text. The runtime verifies an observed v1 copy before writing.
+solo or team prompt. Maintenance verifies the installation and the
+projection before writing. Only allocation can replace unverified
+contents, with a notice naming the box.
 After npm succeeds,
 the exact managed executable captures its bundled catalog over confined
 SSH as sandbox, with neutral temporary state and EOF. It reads the
@@ -74,10 +76,8 @@ remain executable as sandbox. The same writer recomposes with the previous
 catalog selection. When capture fails, the projection without generated model
 defaults stays in effect and inspect gives the explicit update command. When an
 active projection's receipt is unavailable, explicit update refuses before npm and
-gives the rebuild-and-recreate command. If the running container still projects
-requirements after the saved mount gives the folder to the person, the
-remedy is `yoloctl box recreate BOX --space SPACE` using the saved mounts.
-The replacement uses the ordinary package update path. Human and JSON
+gives the rebuild-and-recreate command. A conflicting mount must first
+be removed or moved. Human and JSON
 inspect show the same command and the container-local data warning even
 when the declaration has no model or effort request. Automatic update
 shows the same repair and continues with the installed agent.
@@ -167,5 +167,5 @@ governs registry dial, TLS and response reads. [21](#source-21)
 31. <a id="source-31"></a> [Managed install and capture](../../internal/features/agentnpm.go#L103-L132) — the managed Codex package alone adds the capture after npm and before returning to root.
 32. <a id="source-32"></a> [Runtime Codex update](../../cmd/yoloctl/codex_catalog.go#L36-L172) — shared install sequence, invalidation, old-installation comparison and restore.
 33. <a id="source-33"></a> [Confined Codex capture](../../cmd/yoloctl/codex_catalog.go#L205-L269) — run gate, managed executable and catalog decoding.
-34. <a id="source-34"></a> [Installed catalog publication and requirements writer](../../internal/agentbox/codex_projection.go#L617-L757).
-35. <a id="source-35"></a> [Inspect Codex runtime diagnostics](../../cmd/yoloctl/agentbox_inspect.go#L223-L261) — publication verification; `buildInspectReport` (L511–L515) reports it without a declared model request.
+34. <a id="source-34"></a> [Installed catalog publication and requirements writer](../../internal/agentbox/codex_projection.go#L612-L720).
+35. <a id="source-35"></a> [Inspect Codex runtime diagnostics](../../cmd/yoloctl/agentbox_inspect.go#L223-L250) — publication verification; `buildInspectReport` (L492–L505) reports it without a declared model request.

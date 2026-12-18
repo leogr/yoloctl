@@ -58,7 +58,6 @@ func TestCodexRemediesProgramSetDamage(t *testing.T) {
 		name     string
 		run      func(*Config) error
 		wantText string
-		wantErr  error
 	}{
 		{
 			name:     "mounts",
@@ -69,11 +68,6 @@ func TestCodexRemediesProgramSetDamage(t *testing.T) {
 			name:     "verification",
 			run:      (*Config).CodexRequirementsVerificationError,
 			wantText: "Could not verify the Codex requirements for coder. Save files kept only in the container before running yoloctl box reconcile coder --space default --rebuild.",
-		},
-		{
-			name:    "occupied",
-			run:     (*Config).CodexRequirementsOccupiedError,
-			wantErr: ErrCodexRequirementsOccupied,
 		},
 	} {
 		t.Run(remedy.name, func(t *testing.T) {
@@ -97,11 +91,7 @@ func TestCodexRemediesProgramSetDamage(t *testing.T) {
 				t.Run(control.name, func(t *testing.T) {
 					stubSetDamage(t, control.err)
 					err := remedy.run(c)
-					if remedy.wantErr != nil {
-						if err != remedy.wantErr {
-							t.Errorf("remedy = %v, want %v", err, remedy.wantErr)
-						}
-					} else if err == nil || err.Error() != remedy.wantText {
+					if err == nil || err.Error() != remedy.wantText {
 						t.Errorf("remedy = %v, want %q", err, remedy.wantText)
 					}
 				})
