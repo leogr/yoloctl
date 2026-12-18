@@ -1,6 +1,6 @@
 # Expected run per box
 
-Verification: `32f245c3415ce3a1caf7bd1eec2d4b086cf50188` and accompanying changes; the restart checks verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes; lifecycle capture checked at `40e50190` and accompanying changes. Chat records without a server box re-read at `017926b0a` and accompanying changes.
+Verification: `32f245c3415ce3a1caf7bd1eec2d4b086cf50188` and accompanying changes; the restart checks verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes; lifecycle capture checked at `40e50190` and accompanying changes. Chat records without a server box re-read at `017926b0a` and accompanying changes. Restart extraction anchors re-read at `df91933d7` and accompanying changes.
 
 [FACT] A run is the full container ID with the run's own start time and PID
 from inspect: a stopped container started again keeps its ID but not its start
@@ -51,7 +51,7 @@ deduplicates ordinary and busy stops by declaration and ending run.
 3. <a id="source-3"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L1) — `AddPortForward` check, `LiveInspector.Inspect` read, native-only `Restart`; `openshell_policy_restart_transaction_linux.go` `completeNativePolicyRestart`; `openshell_start.go` `retainNativePreparedStart`.
 4. <a id="source-4"></a> [cmd/yoloctl/expected_run_test.go](../../cmd/yoloctl/expected_run_test.go#L1) — agent update, holder start, chat exec; `restart_expected_run_test.go` restarts beside a stop; `internal/container/expected_runs_test.go`, agentbox `expected_run_port_test.go`, `openshell_policy_restart_transaction_linux_test.go`, `openshell_prepared_start_test.go`.
 5. <a id="source-5"></a> [Run-marker evidence](../../internal/container/container.go#L757) — `Details.PID`, `Details.StartedAt` decoded from `State`.
-6. <a id="source-6"></a> [Restart checks](../../cmd/yoloctl/agentbox.go#L2988-L2999) — `box restart` before `stopAgentboxRuntimeRetiring`; `restartForMainSession` in session_client.go; `managedApplier.Restart` before the session cleanup.
+6. <a id="source-6"></a> [Restart checks](../../cmd/yoloctl/agentbox.go#L2993-L3004) — `restartManaged` checks the expected run before `stopAgentboxRuntimeRetiring`; `restartForMainSession` in session_client.go; `managedApplier.Restart` before the session cleanup.
 
 7. <a id="source-7"></a> [Ordinary stop](../../cmd/yoloctl/box_stop_result.go#L112-L182) — `stopAgentboxForResult`, `runBoxStop`.
 8. <a id="source-8"></a> [Busy stop](../../cmd/yoloctl/box_stop_beside.go#L94-L161) — `stopTargetBeside` selects once and reports a separately observed terminal state.

@@ -2919,6 +2919,123 @@ func preflightAgentboxRestart(ctx context.Context, c *container.Client, space, n
 	return agentbox.CheckStart(ctx, cfg, agentbox.LiveInspector{Client: c})
 }
 
+type restartOptions struct {
+	noAutoupdate, noAttach, newSession, startWorkload bool
+	staleHolder, newSessionFrom                       string
+	// between publishes a prepared role while the exact expected run is down.
+	// A missing stop target is a failure for this route, even when an ordinary
+	// box restart could materialize an absent container.
+	between func(context.Context) error
+}
+
+type restartOutcome struct {
+	stopped, published, started bool
+}
+
+// restartManaged runs the ordinary restart sequence, optionally applying a
+// prepared change after the stop and before the start. The caller owns the
+// space operation; the existing preflight and start acquire their box locks.
+func restartManaged(cmd *cobra.Command, spaceName, name string, opts restartOptions) (restartOutcome, error) {
+	var outcome restartOutcome
+	// The ordinary command can materialize an absent configured box.
+	// Publishing a prepared role requires a completed stop.
+	c := container.New(spaceName)
+	var newSessionAdmission newSessionRestartAdmission
+	if opts.newSessionFrom != "" {
+		if !spaceenv.Native() || !opts.noAttach || !opts.noAutoupdate || !opts.newSession || opts.staleHolder != "" || opts.startWorkload {
+			return outcome, errors.New("the new-session recipe requires the controller's scoped fresh-session restart")
+		}
+		ctx, admission, err := requireNewSessionRestart(cmd.Context(), c, spaceName, name, opts.newSessionFrom)
+		if err != nil {
+			return outcome, err
+		}
+		newSessionAdmission = admission
+		cmd.SetContext(ctx)
+	}
+	// The post-update offer's restart stops only the listed old-build
+	// session, checked before anything else happens.
+	if opts.staleHolder != "" {
+		if err := requireStaleSession(cmd.Context(), c, name, opts.staleHolder); err != nil {
+			return outcome, err
+		}
+	}
+	if opts.startWorkload {
+		if err := requireRestartableWorkload(spaceName, name); err != nil {
+			return outcome, err
+		}
+	}
+	if err := prepareAutoAttach(cmd, spaceName, name, opts.noAttach, true); err != nil {
+		return outcome, err
+	}
+	// An operator restarts a privileged box only while it is a running
+	// privileged launch; its context authorizes the start leg alone.
+	restartCtx, err := authorizePrivilegedRestart(cmd.Context(), c, spaceName, name)
+	if err != nil {
+		return outcome, err
+	}
+	var prepareSession func(*agentbox.Config) error
+	if (opts.noAttach || !stdinIsTerminalFn(cmd.InOrStdin())) && opts.newSessionFrom == "" && !opts.startWorkload {
+		prepareSession = func(*agentbox.Config) error {
+			return prepareLifecycleSession(cmd, spaceName, name, opts.noAttach, true, true)
+		}
+	}
+	// A pre-native confined box stops its exact run and needs
+	// recreation before it can run again.
+	if err := preflightAgentboxRestart(cmd.Context(), c, spaceName, name, prepareSession); err != nil {
+		if opts.newSessionFrom != "" || opts.between != nil {
+			return outcome, err
+		}
+		return outcome, refuseLegacyRun(cmd.Context(), c, spaceName, name, cmd.ErrOrStderr(), err, legacyRestart)
+	}
+	if prepared, ok := cmd.Context().Value(preparedSessionBinaryKey{}).(string); ok {
+		restartCtx = context.WithValue(restartCtx, preparedSessionBinaryKey{}, prepared)
+	}
+	// A box stop beside this restart ends the run preflight read: the
+	// restart then has no further effect on the box.
+	if _, err := c.CheckExpectedRun(cmd.Context(), name, "the restart's stop"); err != nil {
+		return outcome, err
+	}
+	// A native stop that completed its whole sequence retires its run;
+	// the start below then acts only on that run, without retiring it again.
+	stopCtx := cmd.Context()
+	if newSessionAdmission.check != nil {
+		stopCtx = context.WithValue(stopCtx, newSessionStopCheckKey{}, newSessionAdmission.check)
+	}
+	retired, err := stopAgentboxRuntimeRetiring(stopCtx, c, spaceName, name, cmd.ErrOrStderr())
+	if err != nil {
+		if opts.newSessionFrom != "" || opts.between != nil || !isContainerGone(err) {
+			return outcome, err
+		}
+		cliNotice(logging.Box, "box %s has no running container to stop; starting it from its declaration", name)
+	}
+	outcome.stopped = err == nil
+	if opts.between != nil {
+		if err := cmd.Context().Err(); err != nil {
+			return outcome, err
+		}
+		if err := opts.between(cmd.Context()); err != nil {
+			return outcome, err
+		}
+		outcome.published = true
+	}
+	var agentUpdated bool
+	previous := cmd.Context()
+	cmd.SetContext(agentbox.WithNativeRetirement(restartCtx, retired))
+	err = startAgentboxCore(cmd, spaceName, name, opts.noAutoupdate, opts.noAttach, opts.newSession, &agentUpdated, false)
+	cmd.SetContext(previous)
+	if err != nil {
+		return outcome, err
+	}
+	outcome.started = true
+	if opts.newSessionFrom != "" {
+		return outcome, finishNewSessionRestart(cmd.Context(), c, spaceName, name, newSessionAdmission.old, cmd.OutOrStdout(), cmd.ErrOrStderr())
+	}
+	if opts.startWorkload {
+		return outcome, startRestartedWorkload(cmd.Context(), c, spaceName, name, cmd.ErrOrStderr())
+	}
+	return outcome, maybeAutoAttachOrStartSession(cmd, spaceName, name, opts.noAttach, opts.noAutoupdate, agentUpdated)
+}
+
 // newAgentboxRestartCmd reuses session-aware stop+start after preflight. Private
 // container files survive; recreate-only drift requires explicit replacement.
 func newAgentboxRestartCmd() *cobra.Command {
@@ -2963,95 +3080,11 @@ keep the installed version.
 			if err := validateAgentboxName(name); err != nil {
 				return err
 			}
-			// Stop the runtime via the shared session-aware teardown, then
-			// bring it back up via the shared start core. A "no such
-			// container" on stop is benign for a restart (a configured box
-			// with no runtime just materializes on start), so stop errors are
-			// reported as a warning rather than aborting the start.
-			c := container.New(spaceName)
-			var newSessionAdmission newSessionRestartAdmission
-			if newSessionFrom != "" {
-				if !spaceenv.Native() || !noAttach || !noAutoupdate || !newSession || staleHolder != "" || startWorkload {
-					return errors.New("the new-session recipe requires the controller's scoped fresh-session restart")
-				}
-				ctx, admission, err := requireNewSessionRestart(cmd.Context(), c, spaceName, name, newSessionFrom)
-				if err != nil {
-					return err
-				}
-				newSessionAdmission = admission
-				cmd.SetContext(ctx)
-			}
-			// The post-update offer's restart stops only the listed old-build
-			// session, checked before anything else happens.
-			if staleHolder != "" {
-				if err := requireStaleSession(cmd.Context(), c, name, staleHolder); err != nil {
-					return err
-				}
-			}
-			if startWorkload {
-				if err := requireRestartableWorkload(spaceName, name); err != nil {
-					return err
-				}
-			}
-			if err := prepareAutoAttach(cmd, spaceName, name, noAttach, true); err != nil {
-				return err
-			}
-			// An operator restarts a privileged box only while it is a running
-			// privileged launch; its context authorizes the start leg alone.
-			restartCtx, err := authorizePrivilegedRestart(cmd.Context(), c, spaceName, name)
-			if err != nil {
-				return err
-			}
-			var prepareSession func(*agentbox.Config) error
-			if (noAttach || !stdinIsTerminalFn(cmd.InOrStdin())) && newSessionFrom == "" && !startWorkload {
-				prepareSession = func(*agentbox.Config) error {
-					return prepareLifecycleSession(cmd, spaceName, name, noAttach, true, true)
-				}
-			}
-			// A pre-native confined box stops its exact run and needs
-			// recreation before it can run again.
-			if err := preflightAgentboxRestart(cmd.Context(), c, spaceName, name, prepareSession); err != nil {
-				if newSessionFrom != "" {
-					return err
-				}
-				return refuseLegacyRun(cmd.Context(), c, spaceName, name, cmd.ErrOrStderr(), err, legacyRestart)
-			}
-			if prepared, ok := cmd.Context().Value(preparedSessionBinaryKey{}).(string); ok {
-				restartCtx = context.WithValue(restartCtx, preparedSessionBinaryKey{}, prepared)
-			}
-			// A box stop beside this restart ends the run preflight read: the
-			// restart then has no further effect on the box.
-			if _, err := c.CheckExpectedRun(cmd.Context(), name, "the restart's stop"); err != nil {
-				return err
-			}
-			// A native stop that completed its whole sequence retires its run;
-			// the start below then acts only on that run, without retiring it again.
-			stopCtx := cmd.Context()
-			if newSessionAdmission.check != nil {
-				stopCtx = context.WithValue(stopCtx, newSessionStopCheckKey{}, newSessionAdmission.check)
-			}
-			retired, err := stopAgentboxRuntimeRetiring(stopCtx, c, spaceName, name, cmd.ErrOrStderr())
-			if err != nil {
-				if newSessionFrom != "" || !isContainerGone(err) {
-					return err
-				}
-				cliNotice(logging.Box, "box %s has no running container to stop; starting it from its declaration", name)
-			}
-			var agentUpdated bool
-			previous := cmd.Context()
-			cmd.SetContext(agentbox.WithNativeRetirement(restartCtx, retired))
-			err = startAgentboxCore(cmd, spaceName, name, noAutoupdate, noAttach, newSession, &agentUpdated, false)
-			cmd.SetContext(previous)
-			if err != nil {
-				return err
-			}
-			if newSessionFrom != "" {
-				return finishNewSessionRestart(cmd.Context(), c, spaceName, name, newSessionAdmission.old, cmd.OutOrStdout(), cmd.ErrOrStderr())
-			}
-			if startWorkload {
-				return startRestartedWorkload(cmd.Context(), c, spaceName, name, cmd.ErrOrStderr())
-			}
-			return maybeAutoAttachOrStartSession(cmd, spaceName, name, noAttach, noAutoupdate, agentUpdated)
+			_, err := restartManaged(cmd, spaceName, name, restartOptions{
+				noAutoupdate: noAutoupdate, noAttach: noAttach, newSession: newSession,
+				newSessionFrom: newSessionFrom, staleHolder: staleHolder, startWorkload: startWorkload,
+			})
+			return err
 		},
 	}
 	cmd.Flags().StringVar(&spaceName, "space", defaultSpaceName, "Space hosting the box")

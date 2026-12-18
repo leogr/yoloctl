@@ -1,6 +1,6 @@
 # CLI selection, runtime views, and output
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; completion registration re-read at `63b8a5be7896a88f5ecddf6159e2911fbc512fa1` and accompanying changes; space help initialization verified at `64117765f5206b36cab025c10250229f3eb59b78` and accompanying changes; re-read cited sources when changing behavior. nerdctl identifier rules re-read at `fcd4a112` and accompanying changes. Space aggregation waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Team text views verified at `d4bbc4db10e7fbaf3a8ab3edeaa9e321d360fe9d`. Tmpfs mount views verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; completion registration re-read at `63b8a5be7896a88f5ecddf6159e2911fbc512fa1` and accompanying changes; space help initialization verified at `64117765f5206b36cab025c10250229f3eb59b78` and accompanying changes; re-read cited sources when changing behavior. nerdctl identifier rules re-read at `fcd4a112` and accompanying changes. Space aggregation waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Team text views verified at `d4bbc4db10e7fbaf3a8ab3edeaa9e321d360fe9d`. Tmpfs mount views verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes. Restart extraction anchors re-read at `df91933d7` and accompanying changes.
 
 [FACT] Flag/context space selection is centralized: explicit flag, nonempty
 `YOLOCTL_SPACE`, global context pin, then `default`; explicit positional targets
@@ -166,7 +166,7 @@ adding a new command. [3](#source-3) [11](#source-11)
 3. <a id="source-3"></a> [internal/boxstate/boxstate.go](../../internal/boxstate/boxstate.go#L23-L337) — `Depth` through `ResolveSpace`.
 4. <a id="source-4"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1464) — space JSON and unavailable declarations.
 5. <a id="source-5"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1671) — runtime list JSON and saved data disk bytes.
-6. <a id="source-6"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L3591-L3668) — box state JSON.
+6. <a id="source-6"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L3671-L3735) — box state JSON.
 7. <a id="source-7"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L187) — remote/user/runtime exit classification.
 8. <a id="source-8"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L216) — shared root definitions and TUI.
 9. <a id="source-9"></a> [internal/tui/yoloctlcli/complete.go](../../internal/tui/yoloctlcli/complete.go#L1-L103) — `Complete` and completion result parsing.

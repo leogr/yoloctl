@@ -1,6 +1,6 @@
 # VM, box and AIRC trust stores
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; box workload CA environment `3663dda77ee78107e9b281438feaaf900f8d50c0` and accompanying changes; re-read cited sources when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; box workload CA environment `3663dda77ee78107e9b281438feaaf900f8d50c0` and accompanying changes; re-read cited sources when changing behavior. Restart extraction anchors re-read at `df91933d7` and accompanying changes.
 
 Guest container stack verified on `fcd4a112bc26c8316d9ecf9c0e216a5fee9c0f22`
 and accompanying changes.
@@ -90,7 +90,7 @@ boxes change only through an explicit rebuild/recreate.
 20. <a id="source-20"></a> [Composed identity](../../internal/agentboximage/composed.go#L79) — hash inputs; an existing tag is reused at L128-L133.
 21. <a id="source-21"></a> [Forced rebuild](../../cmd/yoloctl/agentbox_reconcile.go#L215) — `runRebuild`.
 22. <a id="source-22"></a> [Refresh notice](../../cmd/yoloctl/image.go#L126).
-23. <a id="source-23"></a> [Recreate help](../../cmd/yoloctl/agentbox.go#L3107-L3137).
+23. <a id="source-23"></a> [Recreate help](../../cmd/yoloctl/agentbox.go#L3176-L3205).
 24. <a id="source-24"></a> [Ubuntu source package](https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/ca-certificates/20260816ubuntu0.24.04.1/ca-certificates_20260816ubuntu0.24.04.1.tar.xz) — `update-ca-certificates` and maintainer scripts (sha256 f592cceb…).
 25. <a id="source-25"></a> [AIRC rc.6 verifier](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/Cargo.lock#L1407-L1410) — rustls-webpki version/checksum.
 26. <a id="source-26"></a> [AIRC rc.6 roots](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/Cargo.lock#L2077-L2080) — webpki-roots version/checksum.

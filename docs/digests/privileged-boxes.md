@@ -1,6 +1,6 @@
 # Privileged development boxes
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; managed endpoint shutdown `549d46495e13d1814aff3358c3a68fc7463211be` and accompanying changes; re-read cited sources when changing behavior. Private environment delivery verified on `7ebfb55569107f56773798c76f68c515e0cf609d` and accompanying changes. nerdctl privilege sources re-read at `fcd4a112` and accompanying changes. Updated source anchors checked at `eb2f9469` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; managed endpoint shutdown `549d46495e13d1814aff3358c3a68fc7463211be` and accompanying changes; re-read cited sources when changing behavior. Private environment delivery verified on `7ebfb55569107f56773798c76f68c515e0cf609d` and accompanying changes. nerdctl privilege sources re-read at `fcd4a112` and accompanying changes. Updated source anchors checked at `eb2f9469` and accompanying changes. Restart extraction anchors re-read at `df91933d7` and accompanying changes.
 
 [FACT] Only the box's explicit `privileged: true` setting selects a privileged
 box: `--privileged` on create, copy and set (`=false` clears it), or an edit.
@@ -172,7 +172,7 @@ were not run. [28](#source-28)
 15. <a id="source-15"></a> [cmd/yoloctl/managed_applier.go](../../cmd/yoloctl/managed_applier.go#L65-L111) — launch guards before teardown and the shared recreate gate.
 16. <a id="source-16"></a> [internal/port/port.go](../../internal/port/port.go#L40-L48) — direct routing; teardown at L190-L223.
 17. <a id="source-17"></a> [cmd/yoloctl/privileged_operator.go](../../cmd/yoloctl/privileged_operator.go#L18-L241) — flag help, `guardPrivilegedLaunch`, `privilegedLaunchReason`, continuation, `authorizePrivilegedRestart`, create refusal, `savedDeclarationError` and `warnBoxAuthority`.
-18. <a id="source-18"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2617-L2623) — `startExistingAgentboxContainer` guard; explicit restart's start-leg context at L2965–L2970 and L3006–L3011.
+18. <a id="source-18"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2617-L2623) — `startExistingAgentboxContainer` guard; `restartManaged` start-leg context at L2970–L2975 and L3021–L3025.
 19. <a id="source-19"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2248-L2269) — manifest-only notice and shared create/copy guard; `savedDeclarationError` calls in cmd/yoloctl/agentbox_reconcile.go at L1063 and L1186.
 20. <a id="source-20"></a> [internal/boxendpoint/server_linux_test.go](../../internal/boxendpoint/server_linux_test.go#L1) — protocol tests.
 21. <a id="source-21"></a> [internal/session/holder_endpoint_linux_test.go](../../internal/session/holder_endpoint_linux_test.go#L1) — holder against the endpoint.

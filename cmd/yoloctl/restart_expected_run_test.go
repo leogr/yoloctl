@@ -168,3 +168,54 @@ func TestPolicyRestartDoesNotTouchARunGoneBesideIt(t *testing.T) {
 		}
 	}
 }
+
+func TestManagedRestartDoesNotPublishAfterAStopBeside(t *testing.T) {
+	ctx, stops, started := restartBesideAStop(t)
+	cmd := newAgentboxRestartCmd()
+	cmd.SetContext(ctx)
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	published := false
+	outcome, err := restartManaged(cmd, "default", "coder", restartOptions{
+		noAttach: true, noAutoupdate: true,
+		between: func(context.Context) error {
+			published = true
+			return nil
+		},
+	})
+	assertNothingAfterTheStopBeside(t, err, stops, started)
+	if published || outcome != (restartOutcome{}) {
+		t.Fatalf("role publication followed a winning stop: published=%v outcome=%+v", published, outcome)
+	}
+}
+
+func TestManagedRestartStopsBeforePublication(t *testing.T) {
+	calls := setupExistingStartFixture(t, "none")
+	oldStop := lifecycleTryNativeStop
+	t.Cleanup(func() { lifecycleTryNativeStop = oldStop })
+	stopped := false
+	lifecycleTryNativeStop = func(context.Context, *container.Client, string, bool) (bool, *agentbox.NativeRetirement, error) {
+		stopped = true
+		return true, nil, nil
+	}
+	cause := errors.New("publish role failed")
+	cmd := newAgentboxRestartCmd()
+	cmd.SetContext(t.Context())
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	outcome, err := restartManaged(cmd, "default", "coder", restartOptions{
+		noAttach: true, noAutoupdate: true,
+		between: func(context.Context) error {
+			if !stopped {
+				t.Fatal("publication preceded the stop")
+			}
+			return cause
+		},
+	})
+	if !errors.Is(err, cause) || !outcome.stopped || outcome.published || outcome.started {
+		t.Fatalf("outcome after publication error: %+v, %v", outcome, err)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(calls), "started")); err == nil {
+		t.Fatal("the box restarted despite the publication failure")
+	}
+}
