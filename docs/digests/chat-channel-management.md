@@ -1,6 +1,6 @@
 # Channel management in Chat
 
-Verification: `d483bbbde3441d5414b7229aa994f94891cb60cb` and accompanying changes; re-read cited symbols when changing behavior.
+Verification: `d483bbbde3441d5414b7229aa994f94891cb60cb` and accompanying changes; re-read cited symbols when changing behavior. Enrollment extraction anchors re-read at `df91933d7` and accompanying changes.
 Live access re-read at `2b9b74d69` and accompanying changes.
 Chat allocation and membership paths re-read at `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
 
@@ -94,6 +94,6 @@ channel operators are derived from that capability. [6](#source-6)
 5. <a id="source-5"></a> [Host side](../../cmd/yoloctl/chat_manage.go#L28) — `manageStepArgv`, `manageDestroyClaim`, `manageOutcome`, `templatePreviewLines`; tests in chat_manage_test.go.
 6. <a id="source-6"></a> [Facts](../../cmd/yoloctl/chat_manage_read.go#L48) — `readManageSnapshot`, `manageSnapshotOf`; the hooks in chat_view.go; `TestManageSnapshotRead`.
 7. <a id="source-7"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L341-L415) — `maybeAutoAttachOrStartSession`.
-8. <a id="source-8"></a> [Enrollment](../../cmd/yoloctl/chat_runtime.go#L256-L305) — membership admission, publication and application.
+8. <a id="source-8"></a> [Enrollment](../../cmd/yoloctl/chat_runtime.go#L359-L408) — `enrollBox` membership admission, publication, application and invitations.
 9. <a id="source-9"></a> [Connect eligibility](../../cmd/yoloctl/chat_enroll_connect.go#L27-L101) — the explicit connection path. `manageRun` and `manageResult` carry the final stderr diagnostic for a failed step.
 10. <a id="source-10"></a> [Manage child access results](../../cmd/yoloctl/chat_manage_access.go#L26) — `runManageAccessStep`; `cmd/yoloctl/chat_manage_read.go` (`manageSnapshotOf`) and `internal/chatui/manage_access.go` (`ChannelModePreview`, `confirmChannelAccessMode`).

@@ -217,17 +217,6 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 	if err := controller.BeginScopedEffects(ctx, addDesiredImageIntent(ctx, intent)); err != nil {
 		return true, err
 	}
-	var enrollment chatConnectTarget
-	var invitationWork preparedEnrollmentInvites
-	var invitations *chatEnrollmentInvitations
-	var enrolledRoom *managedchat.Room
-	enrollmentFailure := func(cause error) error {
-		if enrollRequest.Review == nil || enrolledRoom == nil {
-			return cause
-		}
-		saved := chatEnrollmentReply{Status: managedchat.Status{Room: enrolledRoom}, Target: enrollment, Invitations: invitations}
-		return errors.Join(cause, json.NewEncoder(out).Encode(saved))
-	}
 	if req.Method == "chat.ensure" {
 		if input.ArtifactMaxBytes != 0 {
 			if err := selectExistingChatArtifactLimit(ctx, req.Space, store, input.ArtifactMaxBytes, inventory); err != nil {
@@ -305,21 +294,19 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 				return true, err
 			}
 			defer unlock()
-			invitationWork, err = preflightEnrollmentInvites(ctx, store, r, enrollRequest, inventory, boxes)
+			outcome, err := enrollBox(ctx, store, r, generation, enrollRequest, inventory, boxes, notice)
+			publicationFailed = publicationFailed || outcome.PublicationFailed
 			if err != nil {
+				if enrollRequest.Review != nil && outcome.Room != nil {
+					saved := chatEnrollmentReply{Status: managedchat.Status{Room: outcome.Room}, Target: outcome.Target, Invitations: outcome.Invitations}
+					err = errors.Join(err, json.NewEncoder(out).Encode(saved))
+				}
 				return true, err
 			}
-			invitations = invitationWork.result()
-			enrollment, err = admitChatEnrollment(ctx, store, r, generation, input.Box, boxes, inventory, notice)
-			if err != nil {
-				return true, err
+			if input.Connect || enrollRequest.Review != nil {
+				return true, json.NewEncoder(out).Encode(outcome.chatEnrollmentReply)
 			}
-			r, err = store.Enroll(managedchat.Box{Name: enrollment.Box, ID: enrollment.BoxID}, generation, inventory)
-			if err != nil {
-				return true, err
-			}
-			changed, _ := activeChatMember(r, enrollment.Box)
-			enrollment.MemberID, enrolledRoom = changed.ID, r
+			return true, json.NewEncoder(out).Encode(outcome.Status)
 		default:
 			if input.MemberID == "" || input.Box != "" {
 				return true, errors.New("chat revoke requires one box name or member ID")
@@ -335,55 +322,105 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 				return true, err
 			}
 		}
-		// Desired state is durable first. A failure leaves explicit pending
-		// application; retained recovery tokens never imply live enforcement.
-		proof, err := store.Render(r)
-		if err != nil {
+		if err := publishChatMembership(ctx, store, r, boxes); err != nil {
 			publicationFailed = true
-			return true, enrollmentFailure(chatPublicationPending(req.Space, err))
+			return true, err
 		}
-		if err := applyManagedMembershipFn(ctx, store, r, proof, boxes); err != nil {
-			publicationFailed = true
-			return true, enrollmentFailure(chatPublicationPending(req.Space, err))
-		}
-		if err := store.ClearRevokedProjections(r); err != nil {
-			publicationFailed = true
-			return true, enrollmentFailure(chatPublicationPending(req.Space, err))
-		}
-
 	}
 	boxes, err = newBoxStateResolver().ResolveSpace(ctx, req.Space, boxstate.RuntimeInventory)
 	if err != nil {
-		return true, enrollmentFailure(err)
+		return true, err
 	}
 	if err := publishRoles(boxes, notice); err != nil {
-		return true, enrollmentFailure(err)
-	}
-	if invitations != nil {
-		current, err := store.Load()
-		if err != nil {
-			return true, enrollmentFailure(err)
-		}
-		enrolledRoom = current
-		if err := invitationWork.apply(ctx, store, current, enrollment, invitations); err != nil {
-			return true, enrollmentFailure(err)
-		}
+		return true, err
 	}
 	status, err := observeManagedChatFn(ctx, store, boxes)
 	if err != nil {
-		return true, enrollmentFailure(err)
+		return true, err
 	}
 	if req.Method == "chat.ensure" {
 		if err := store.RemoveLegacyRoleProjections(status.Room); err != nil {
 			cliWarn(logging.Chat, "could not remove older role instructions: %v", err)
 		}
 	}
-	if input.Connect || enrollRequest.Review != nil {
-		return true, json.NewEncoder(out).Encode(chatEnrollmentReply{
-			Status: status, Target: enrollment, StateChanged: !chatEnrollmentStateMatches(enrollment, boxes), Invitations: invitations,
-		})
-	}
+
 	return true, json.NewEncoder(out).Encode(status)
+}
+
+// enrollOutcome retains the saved member even when its application or a
+// subsequent invitation/observation fails. The caller publishes this partial
+// outcome and withholds completion when publication failed.
+type enrollOutcome struct {
+	chatEnrollmentReply
+	Room              *managedchat.Room
+	PublicationFailed bool
+}
+
+// enrollBox applies a reviewed enrollment under the caller's space and box
+// locks and scoped operation. The room and inventory are the caller's current
+// observations, and generation is the generation admitted for the mutation.
+func enrollBox(ctx context.Context, store managedchat.Store, room *managedchat.Room, generation uint64, request chatEnrollmentRequest,
+	inventory managedchat.Inventory, boxes []boxstate.Box, notice io.Writer) (enrollOutcome, error) {
+	var outcome enrollOutcome
+	work, err := preflightEnrollmentInvites(ctx, store, room, request, inventory, boxes)
+	if err != nil {
+		return outcome, err
+	}
+	outcome.Invitations = work.result()
+	outcome.Target, err = admitChatEnrollment(ctx, store, room, generation, request.Box, boxes, inventory, notice)
+	if err != nil {
+		return outcome, err
+	}
+	room, err = store.Enroll(managedchat.Box{Name: outcome.Target.Box, ID: outcome.Target.BoxID}, generation, inventory)
+	if err != nil {
+		return outcome, err
+	}
+	changed, _ := activeChatMember(room, outcome.Target.Box)
+	outcome.Target.MemberID, outcome.Room = changed.ID, room
+	if err := publishChatMembership(ctx, store, room, boxes); err != nil {
+		outcome.PublicationFailed = true
+		return outcome, err
+	}
+	boxes, err = newBoxStateResolver().ResolveSpace(ctx, store.Space, boxstate.RuntimeInventory)
+	if err != nil {
+		return outcome, err
+	}
+	if err := synchronizeChatRolesFn(ctx, store.Space, store, boxes, notice); err != nil {
+		outcome.PublicationFailed = true
+		return outcome, err
+	}
+	if outcome.Invitations != nil {
+		current, err := store.Load()
+		if err != nil {
+			return outcome, err
+		}
+		outcome.Room = current
+		if err := work.apply(ctx, store, current, outcome.Target, outcome.Invitations); err != nil {
+			return outcome, err
+		}
+	}
+	outcome.Status, err = observeManagedChatFn(ctx, store, boxes)
+	if err != nil {
+		return outcome, err
+	}
+	outcome.StateChanged = !chatEnrollmentStateMatches(outcome.Target, boxes)
+	return outcome, nil
+}
+
+// Desired membership is durable first. A failure leaves explicit pending
+// application; retained recovery tokens never imply live enforcement.
+func publishChatMembership(ctx context.Context, store managedchat.Store, room *managedchat.Room, boxes []boxstate.Box) error {
+	proof, err := store.Render(room)
+	if err != nil {
+		return chatPublicationPending(store.Space, err)
+	}
+	if err := applyManagedMembershipFn(ctx, store, room, proof, boxes); err != nil {
+		return chatPublicationPending(store.Space, err)
+	}
+	if err := store.ClearRevokedProjections(room); err != nil {
+		return chatPublicationPending(store.Space, err)
+	}
+	return nil
 }
 
 // Resolve the same server/member names that the mutation will use while the

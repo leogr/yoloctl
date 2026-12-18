@@ -1,6 +1,6 @@
 # Operator managed-chat administration
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes; the enroll-connect output re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; re-read cited symbols when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes; the enroll-connect output re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; re-read cited symbols when changing behavior. Enrollment extraction anchors re-read at `df91933d7` and accompanying changes.
 Chat allocation and membership paths re-read at `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes. Service-only proof and the old server box's refusal verified at `017926b0a` and accompanying changes.
 
 [FACT] The server explicitly allows verified same-space operators to use
@@ -75,7 +75,7 @@ confinement or AIRC connection proof.
 
 1. <a id="source-1"></a> [Registry and worker](../../cmd/yoloctl/controller_internal.go#L46) — `controllerOperations`, `runControllerWorker`.
 2. <a id="source-2"></a> [Operator preflight](../../cmd/yoloctl/chat_operator.go#L43) — `checkOperatorChatRuntime`, `validateOperatorChatRuntime`.
-3. <a id="source-3"></a> [Runtime membership](../../cmd/yoloctl/chat_runtime.go#L63) — `runControllerChatRuntime`, enrollment and membership application.
+3. <a id="source-3"></a> [Runtime membership](../../cmd/yoloctl/chat_runtime.go#L66) — `runControllerChatRuntime`, `enrollBox` (L362–408), and `publishChatMembership` (L412–424).
 4. <a id="source-4"></a> [Participation](../../cmd/yoloctl/chat_participation.go#L93) — dispatcher, `resolveChatParticipant`, server proof and `executeChatParticipation`.
 5. <a id="source-5"></a> [Protected target](../../cmd/yoloctl/chat_operator_server.go#L35) — `operatorManagedServerTarget`, `protectedManagedServerTarget`, `guardOperatorChatExecution` and `guardRetiredChatServer`.
 6. <a id="source-6"></a> [Native admission](../../cmd/yoloctl/space_operation.go#L78) — `registerSpaceOperations`.

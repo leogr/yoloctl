@@ -1,6 +1,6 @@
 # Managed chat membership application
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Import recovery checked on `f7b5ccec` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior. Chat wait lifetimes re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Import recovery checked on `f7b5ccec` and accompanying changes. Enrollment extraction anchors re-read at `df91933d7` and accompanying changes.
 Chat CLI, runtime and service anchors re-checked at `7fc8530f` and accompanying changes.
 Chat allocation and membership paths re-read at `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
 Service-only application verified at `017926b0a` and accompanying changes.
@@ -60,7 +60,7 @@ SQLite quiescence or graphical fidelity; isolated host validation remains requir
 2. <a id="source-2"></a> [Native binds](../../internal/managedchat/projection.go#L36) — `Projection`, `EnableRuntime`, `PrepareEndpoints`.
 3. <a id="source-3"></a> [Renderer](../../internal/managedchat/render.go#L22) — accounts, nicknames, identity map, snapshot publication.
 4. <a id="source-4"></a> [Role synchronization](../../cmd/yoloctl/chat_roles.go#L96) — `synchronizeChatRoles` and `syncNativeChatRoles`; `reloadChatService` in chat_service.go.
-5. <a id="source-5"></a> [Runtime service](../../cmd/yoloctl/chat_runtime.go#L66) — dispatcher, `ensureManagedRoom`, `applyManagedMembership`; `ensureManagedChatService` and `reloadChatService` in chat_service.go.
+5. <a id="source-5"></a> [Runtime service](../../cmd/yoloctl/chat_runtime.go#L66) — dispatcher, `ensureManagedRoom`, `enrollBox` (L362–408), `publishChatMembership` and `applyManagedMembership`; `ensureManagedChatService` and `reloadChatService` in chat_service.go.
 6. <a id="source-6"></a> [Control proof](../../internal/managedchat/control.go#L40) — `Applied`, `Control.Call`.
 7. <a id="source-7"></a> [Observation](../../cmd/yoloctl/chat_status.go#L21) — `observeManagedChat`.
 8. <a id="source-8"></a> [Service peer](../../cmd/yoloctl/chat_service_peer_linux.go#L16) — `verifyChatServicePeer`; `chatServiceControlForProcess` in chat_service.go.
