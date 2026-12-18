@@ -7,11 +7,12 @@ use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
 const ALL: &str = "<reminder source=\"yolo-team\">\n\
-Team files changed since you last read them:\n\
+Read the changed team files before the next action.\n\
 - .yolo-team/TEAM.md\n\
 - .yolo-team/DIRECTIVES.md\n\
-- .yolo-team/STANDING.md\n\
-Read each one before your next action.\n\
+- .yolo-team/STANDING.md\n\n\
+DIRECTIVES.md is the largest team file at 1 KB.\n\
+Follow “Keep the team files short and current” in coordinator.md.\n\
 </reminder>";
 
 // Conversation IDs in the formats the agent profiles declare.
@@ -29,9 +30,8 @@ fn sessions(agent: &str) -> (&'static str, &'static str) {
 }
 
 const DIRECTIVES: &str = "<reminder source=\"yolo-team\">\n\
-Team files changed since you last read them:\n\
+Read the changed team files before the next action.\n\
 - .yolo-team/DIRECTIVES.md\n\
-Read each one before your next action.\n\
 </reminder>";
 
 struct Fixture {
@@ -220,10 +220,9 @@ fn a_change_names_only_the_files_whose_bytes_changed() {
         f.prompt("claude", S).as_deref(),
         Some(
             "<reminder source=\"yolo-team\">\n\
-             Team files changed since you last read them:\n\
+             Read the changed team files before the next action.\n\
              - .yolo-team/TEAM.md\n\
              - .yolo-team/STANDING.md\n\
-             Read each one before your next action.\n\
              </reminder>"
         )
     );
@@ -238,7 +237,12 @@ fn missing_files_are_never_requested_and_a_new_one_is_listed() {
     let f = Fixture::new("codex", "manager");
     fs::remove_file(f.team("STANDING.md")).unwrap();
     fs::remove_file(f.team("TEAM.md")).unwrap();
-    assert_eq!(f.prompt("codex", S).as_deref(), Some(DIRECTIVES));
+    assert_eq!(
+        f.prompt("codex", S).as_deref(),
+        Some(
+            "<reminder source=\"yolo-team\">\nRead the changed team files before the next action.\n- .yolo-team/DIRECTIVES.md\n\nDIRECTIVES.md is the largest team file at 1 KB.\nFollow “Keep the team files short and current” in coordinator.md.\n</reminder>"
+        )
+    );
     assert_eq!(f.prompt("codex", S), None);
     fs::write(f.team("STANDING.md"), "").unwrap();
     let listed = f.prompt("codex", S).unwrap();
@@ -398,14 +402,15 @@ fn agy_checks_only_an_explicit_first_invocation() {
         Some(DIRECTIVES)
     );
     // SessionStart, where agy sends it, resets that conversation only.
+    let changed_all = ALL.replace("DIRECTIVES.md is the largest", "STANDING.md is the largest");
     assert_eq!(
         f.agy(agy("PreInvocation", TWO, Some(0))).as_deref(),
-        Some(ALL)
+        Some(changed_all.as_str())
     );
     assert_eq!(f.agy(agy("SessionStart", ONE, None)), None);
     assert_eq!(
         f.agy(agy("PreInvocation", ONE, Some(0))).as_deref(),
-        Some(ALL)
+        Some(changed_all.as_str())
     );
     assert_eq!(f.agy(agy("PreInvocation", TWO, Some(0))), None);
 }
@@ -492,7 +497,11 @@ fn shims_exchange_an_opaque_memory_per_session() {
         assert_eq!(text, "");
         // Without a session no memory is returned.
         let (none, text) = f.shim(agent, serde_json::json!({"memory": memory}));
-        assert_eq!((none, text.as_str()), (serde_json::Value::Null, ALL));
+        assert_eq!(none, serde_json::Value::Null);
+        assert_eq!(
+            text,
+            ALL.replace("DIRECTIVES.md is the largest", "STANDING.md is the largest")
+        );
         assert!(!f.memory().exists());
     }
 }
@@ -615,7 +624,13 @@ fn agy_keeps_a_known_checkpoint_while_the_transcript_is_missing() {
         .open(&transcript)
         .unwrap();
     file.write_all(b"{\"type\":\"CHECKPOINT\"}\n").unwrap();
-    assert_eq!(call().as_deref(), Some(ALL));
+    assert_eq!(
+        call().as_deref(),
+        Some(
+            ALL.replace("DIRECTIVES.md is the largest", "STANDING.md is the largest")
+                .as_str()
+        )
+    );
     assert_eq!(call(), None);
 }
 

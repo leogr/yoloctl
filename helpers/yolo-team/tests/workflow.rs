@@ -7,7 +7,6 @@ const LEGACY_BOARD: &str = "Main: head · pushed: previous · updated 18:20 UTC\
 | [existing](tasks/existing/) | ▶️ Review | sol | human: [question](m:ref) | evaluate \\| compare |\n\n\
 ## To do\n| Ticket | Stage | Why / reopens when |\n|---|---|---|\n\
 | [missing](tasks/missing/) | ⚪ Plan | after review |\n\n\
-Parked projects are linked here.\n\n\
 ## Done\n| Ticket | Commit | Date | Notes |\n|---|---|---|---|\n\
 | [legacy](tasks/legacy/) | abc | 12-10 | first delivery |\n\
 | [complete](tasks/complete/) | def | 2026-12-10 | full date |\n";
@@ -214,9 +213,9 @@ fn archived_completions_are_frozen_across_reopen_and_render() {
     );
     assert_eq!(
         archive
-            .matches("| from-before | — | Legacy date 12-08 · earlier completion |")
+            .matches("| from-before | 12-08 | earlier completion |")
             .count(),
-        2
+        1
     );
     assert!(archive.find("commitB").unwrap() < archive.find("commitA").unwrap());
     assert!(!p.read("BOARD.md").contains("tasks/redo/"));
@@ -242,7 +241,7 @@ fn archived_completions_are_frozen_across_reopen_and_render() {
 }
 
 #[test]
-fn adoption_uses_original_views_and_resumes_a_partial_pass() {
+fn adoption_preserves_current_views_and_resumes_a_partial_pass() {
     let p = Project::new();
     let body = b"# Existing\r\n\r\nOlder notes.\r\n";
     p.write("tasks/existing/TASK.md", body);
@@ -253,6 +252,18 @@ fn adoption_uses_original_views_and_resumes_a_partial_pass() {
     p.write("BOARD-before-team-tool.md", LEGACY_BOARD.as_bytes());
     p.write("ARCHIVED-before-team-tool.md", LEGACY_ARCHIVE.as_bytes());
     let managed = b"```yolo-team-ticket\nsection: todo\nstate: postponed\nstage: QA\norder: 2\n```\n\n# Partial first pass\n";
+    p.write("tasks/missing/TASK.md", managed);
+    p.refused(
+        &["board", "--adopt"],
+        "Settle all listed rows and records by hand before any render",
+    );
+    assert_eq!(p.read("BOARD.md"), LEGACY_BOARD);
+    assert_eq!(p.read("ARCHIVED.md"), LEGACY_ARCHIVE);
+    assert_eq!(
+        fs::read(p.team.join("tasks/existing/TASK.md")).unwrap(),
+        body
+    );
+    let managed = b"```yolo-team-ticket\nsection: todo\nstate: unstarted\nstage: Plan\nnotes: after review\norder: 2\n```\n\n# Partial first pass\n";
     p.write("tasks/missing/TASK.md", managed);
     p.ok(&["board", "--adopt"]);
     p.ok(&["board", "--adopt"]);
@@ -276,7 +287,7 @@ fn adoption_uses_original_views_and_resumes_a_partial_pass() {
         p.read("BOARD.md")
             .contains("| def | 2026-12-10 | full date |")
     );
-    assert!(p.read("BOARD.md").contains("| ⏸ QA |"));
+    assert!(p.read("BOARD.md").contains("| ⚪ Plan | after review |"));
     assert!(!p.team.join("tasks/evidence-only/TASK.md").exists());
     p.ok(&["ticket", "set", "legacy", "--date", "2026-12-10"]);
     assert!(p.read("BOARD.md").contains("| abc | 2026-12-10 |"));
@@ -332,9 +343,10 @@ fn ticket_set_registers_a_legacy_archive_only_ticket() {
 | [archive-only](tasks/archive-only/) | from-before | 12-08 | prior result |\n",
     );
     p.ok(&["board", "--adopt"]);
-    assert_eq!(
-        fs::read(p.team.join("tasks/archive-only/TASK.md")).unwrap(),
-        legacy
+    assert!(
+        fs::read(p.team.join("tasks/archive-only/TASK.md"))
+            .unwrap()
+            .ends_with(legacy)
     );
     p.refused(&["ticket", "new", "archive-only"], "already exists");
     p.ok(&[
@@ -357,14 +369,14 @@ fn ticket_set_registers_a_legacy_archive_only_ticket() {
             .unwrap()
             .ends_with(legacy)
     );
-    let row = "| [archive-only](tasks/archive-only/) | from-before | — | Legacy date 12-08 · prior result |";
+    let row = "| [archive-only](tasks/archive-only/) | from-before | 12-08 | prior result |";
     assert_eq!(p.read("ARCHIVED.md").matches(row).count(), 1);
     p.ok(&["board"]);
     assert_eq!(p.read("ARCHIVED.md").matches(row).count(), 1);
 }
 
 #[test]
-fn replacing_private_files_and_taking_snapshots_keep_the_modes() {
+fn replacing_private_files_keeps_the_modes_without_snapshots() {
     use std::os::unix::fs::PermissionsExt;
     use std::os::unix::process::CommandExt;
 
@@ -414,15 +426,232 @@ fn replacing_private_files_and_taking_snapshots_keep_the_modes() {
     };
     run(&["board", "--adopt"]);
     run(&["ticket", "set", "existing", "--notes", "private update"]);
-    for (name, bits) in expected.into_iter().chain([
-        ("BOARD-before-team-tool.md", 0o600),
-        ("ARCHIVED-before-team-tool.md", 0o640),
-    ]) {
+    for (name, bits) in expected {
         assert_eq!(mode(name), bits, "{name}");
     }
     fs::remove_file(p.team.join("BOARD.md")).unwrap();
     fs::remove_file(p.team.join("ARCHIVED.md")).unwrap();
     run(&["board"]);
-    assert_eq!(mode("BOARD.md"), 0o600);
-    assert_eq!(mode("ARCHIVED.md"), 0o640);
+    assert_eq!(mode("BOARD.md"), 0o644);
+    assert_eq!(mode("ARCHIVED.md"), 0o644);
+    assert!(!p.team.join("BOARD-before-team-tool.md").exists());
+    assert!(!p.team.join("ARCHIVED-before-team-tool.md").exists());
+}
+
+#[test]
+fn no_commit_results_archive_and_explicit_push_receipts_remain_independent() {
+    let p = Project::new();
+    p.ok(&["ticket", "new", "audit"]);
+    p.ok(&["ticket", "new", "depends", "--next", "after audit"]);
+    p.refused(&["ticket", "done", "audit", "--no-commit"], "with notes");
+    let out = p.run(&[
+        "ticket",
+        "done",
+        "audit",
+        "--no-commit",
+        "--notes",
+        "report",
+        "--date",
+        "2026-12-10",
+    ]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(String::from_utf8_lossy(&out.stdout).contains("depends names audit"));
+    p.ok(&[
+        "ticket",
+        "done",
+        "audit",
+        "--no-commit",
+        "--notes",
+        "report",
+    ]);
+    p.ok(&["board"]);
+    let archive = p.read("ARCHIVED.md");
+    assert_eq!(archive.matches("| — | 2026-12-10 | report |").count(), 1);
+    assert!(!p.read("BOARD.md").contains("tasks/audit/"));
+    p.ok(&["ticket", "new", "code"]);
+    p.ok(&["ticket", "done", "code", "--commit", "abc"]);
+    p.ok(&["board", "--pushed", "abc"]);
+    assert!(p.read("BOARD.md").contains("tasks/code/"));
+    p.ok(&[
+        "ticket",
+        "set",
+        "code",
+        "--commit",
+        "abc",
+        "--pushed-in",
+        "abc",
+    ]);
+    assert!(p.read("ARCHIVED.md").contains("tasks/code/"));
+}
+
+#[test]
+fn adoption_collects_conflicts_and_unrepresentable_lines_before_any_write() {
+    let p = Project::new();
+    p.ok(&["ticket", "new", "one"]);
+    p.ok(&["ticket", "new", "two"]);
+    let mut board = p.read("BOARD.md");
+    board = board.replace("[one](tasks/one/) | ⚪ Plan", "[one](tasks/one/) | ⏸ Build");
+    board = board.replace("[two](tasks/two/) | ⚪ Plan", "[two](tasks/two/) | ⏸ QA");
+    board.push_str("unrepresentable prose\n| malformed row |\n");
+    p.write("BOARD.md", board.as_bytes());
+    let archive = p.read("ARCHIVED.md");
+    let records = [p.read("tasks/one/TASK.md"), p.read("tasks/two/TASK.md")];
+    let out = p.run(&["board", "--adopt"]);
+    assert!(!out.status.success());
+    let diagnostic = String::from_utf8_lossy(&out.stderr);
+    for expected in [
+        "tasks/one/TASK.md",
+        "tasks/two/TASK.md",
+        "unrepresentable prose",
+        "malformed row",
+        "Do not run ticket commands or ordinary board between fixes",
+    ] {
+        assert!(diagnostic.contains(expected), "{diagnostic}");
+    }
+    assert_eq!(p.read("BOARD.md"), board);
+    assert_eq!(p.read("ARCHIVED.md"), archive);
+    assert_eq!(p.read("tasks/one/TASK.md"), records[0]);
+    assert_eq!(p.read("tasks/two/TASK.md"), records[1]);
+}
+
+#[test]
+fn archive_adoption_covers_generated_rows_and_keeps_unclaimed_rows() {
+    let p = Project::new();
+    p.ok(&[
+        "ticket",
+        "new",
+        "active",
+        "--section",
+        "in-progress",
+        "--state",
+        "active",
+    ]);
+    p.ok(&["ticket", "new", "cancelled"]);
+    p.ok(&[
+        "ticket",
+        "done",
+        "cancelled",
+        "--cancelled",
+        "duplicate",
+        "--notes",
+        "explained",
+    ]);
+    let mut archive = p.read("ARCHIVED.md");
+    archive.push_str("| [active](tasks/active/) | abc | 2026-12-10 | former result |\n| [active](tasks/active/) | abc | 2026-12-10 | former result |\n| unclaimed | — | 12-10 | legacy |\n");
+    p.write("ARCHIVED.md", archive.as_bytes());
+    p.write("ARCHIVED-before-team-tool.md", archive.as_bytes());
+    p.ok(&["board", "--adopt"]);
+    p.ok(&["board", "--adopt"]);
+    p.ok(&["board"]);
+    let result = p.read("ARCHIVED.md");
+    assert_eq!(result.matches("former result").count(), 1);
+    assert_eq!(
+        result.matches("Cancelled: duplicate · explained").count(),
+        1
+    );
+    assert_eq!(
+        result.matches("| unclaimed | — | 12-10 | legacy |").count(),
+        1
+    );
+    assert!(p.read("BOARD.md").contains("tasks/active/"));
+    assert_eq!(p.read("ARCHIVED-before-team-tool.md"), archive);
+}
+
+fn fixture(name: &str) -> Project {
+    fn copy(source: &Path, target: &Path) {
+        for entry in fs::read_dir(source).unwrap() {
+            let entry = entry.unwrap();
+            // The old lock fixture is only for the read-only reminder. The
+            // board's command lock must be acquired by this invocation.
+            if entry.file_name() == ".board-lock" {
+                continue;
+            }
+            let name = entry.file_name();
+            let name = name.to_str().unwrap();
+            let dest = target.join(name.strip_suffix(".fixture").unwrap_or(name));
+            if entry.file_type().unwrap().is_dir() {
+                fs::create_dir(&dest).unwrap();
+                copy(&entry.path(), &dest);
+            } else {
+                fs::copy(entry.path(), dest).unwrap();
+            }
+        }
+    }
+    let p = Project::new();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name);
+    copy(&source, &p.team);
+    p
+}
+
+#[test]
+fn previous_store_fixtures_convert_and_repeat_without_a_second_history_entry() {
+    let p = fixture("with-history");
+    let saved = p.read("ARCHIVED-before-team-tool.md");
+    p.ok(&["board", "--adopt"]);
+    p.ok(&["board", "--adopt"]);
+    assert!(
+        p.read("BOARD.md")
+            .starts_with("Main: df91933d7 · pushed: ce84dbee7")
+    );
+    let archive = p.read("ARCHIVED.md");
+    for result in [
+        "earlier result",
+        "different result",
+        "first delivery",
+        "nameless historical completion",
+    ] {
+        assert_eq!(archive.matches(result).count(), 1, "{archive}");
+    }
+    assert_eq!(p.read("ARCHIVED-before-team-tool.md"), saved);
+    assert!(
+        p.read("tasks/reopened/TASK.md")
+            .ends_with("Keep reopened ticket body.\n")
+    );
+    assert!(p.read("BOARD.md").contains("continue the edited work"));
+    let p = fixture("empty-history");
+    p.ok(&["board", "--adopt"]);
+    p.ok(&["board"]);
+    assert!(!p.team.join("tasks").exists());
+    let p = fixture("hand-written");
+    let out = p.run(&["board", "--adopt"]);
+    assert!(!out.status.success());
+    let diagnostic = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        diagnostic.contains("tasks/first/TASK.md") && diagnostic.contains("tasks/second/TASK.md")
+    );
+    assert!(p.read("BOARD.md").contains("new-owner-a"));
+}
+
+#[test]
+fn board_warnings_use_the_current_records_and_layout_exceptions() {
+    let p = fixture("with-history");
+    p.ok(&["board", "--adopt"]);
+    p.ok(&["ticket", "set", "live", "--owner", ""]);
+    p.write("tasks/evidence-only/RESULT.txt", b"report");
+    p.write("BUDGET.md", b"extra");
+    let out = p.run(&["board"]);
+    assert!(out.status.success());
+    let warnings = String::from_utf8_lossy(&out.stdout);
+    for expected in [
+        "live is active without an owner.",
+        "tasks/evidence-only has no ticket record.",
+        "worktrees/closed belongs to a closed ticket.",
+        "BUDGET.md is outside the proposed layout.",
+    ] {
+        assert!(warnings.contains(expected), "{warnings}");
+    }
+    for exempt in [
+        "cache is outside",
+        "logs is outside",
+        ".yolo-team-leftover.tmp is outside",
+        "ARCHIVED-before-team-tool.md is outside",
+    ] {
+        assert!(!warnings.contains(exempt), "{warnings}");
+    }
 }

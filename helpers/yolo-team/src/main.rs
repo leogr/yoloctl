@@ -1,5 +1,7 @@
 mod board;
 mod facts;
+mod findings;
+mod layout;
 mod storage;
 mod ticket;
 
@@ -16,14 +18,14 @@ Usage\n  yolo-team [--project DIR] board [--main REV] [--pushed REV]\n\
   yolo-team [--project DIR] board --adopt\n\
   yolo-team [--project DIR] ticket new NAME [FIELDS]\n\
   yolo-team [--project DIR] ticket set NAME FIELDS\n\
-  yolo-team [--project DIR] ticket done NAME (--commit REV | --cancelled REASON) [--date YYYY-MM-DD] [--notes TEXT]\n\n\
+  yolo-team [--project DIR] ticket done NAME (--commit REV | --cancelled REASON | --no-commit) [--date YYYY-MM-DD] [--notes TEXT]\n\n\
 Fields\n  --section in-progress|todo|done\n  --state unstarted|active|blocked|postponed|completed\n\
   --stage NAME  --owner NAME  --waits-on TEXT  --next TEXT\n\
   --commit REV  --date YYYY-MM-DD  --notes TEXT  --order NUMBER  --pushed-in REV\n\n\
 Use ticket set to register an existing task file. Pass an empty string to clear an optional field.\n\
 Record --pushed-in after verifying that\n\
 its commit was included in a push. An archived or cancelled ticket keeps its TASK.md.\n\
-Run board --adopt once for an existing board. It keeps both original views as snapshots.\n";
+Run board --adopt for an existing board to adopt the rows into ticket records.\n";
 
 const FIELDS: &[&str] = &[
     "section",
@@ -88,7 +90,10 @@ fn parse(mut args: Vec<String>) -> Result<(Option<PathBuf>, Command)> {
             let (action, allowed) = match action.as_str() {
                 "new" => (Action::New, FIELDS),
                 "set" => (Action::Set, FIELDS),
-                "done" => (Action::Done, &["commit", "cancelled", "date", "notes"][..]),
+                "done" => (
+                    Action::Done,
+                    &["commit", "cancelled", "no-commit", "date", "notes"][..],
+                ),
                 _ => bail!("unknown ticket command {action:?}. Run yolo-team --help"),
             };
             Command::Ticket(action, name.clone(), flags(rest, allowed)?)
@@ -106,7 +111,9 @@ fn flags(args: &[String], allowed: &[&str]) -> Result<Flags> {
             .strip_prefix("--")
             .with_context(|| format!("expected a field flag, got {arg:?}"))?;
         let (key, value) = match option.split_once('=') {
-            Some(pair) => pair,
+            Some(pair) if pair.0 != "no-commit" => pair,
+            Some(_) => bail!("--no-commit does not take a value"),
+            None if option == "no-commit" => (option, "true"),
             None => (
                 option,
                 args.next()
@@ -146,6 +153,7 @@ fn update(row: &mut Ticket, mut flags: Flags) -> Result<()> {
         if commit != row.commit {
             row.pushed_in.clear();
             row.archive_index = None;
+            row.no_commit = false;
         }
         row.commit = commit;
         if !row.commit.is_empty() {
@@ -156,6 +164,7 @@ fn update(row: &mut Ticket, mut flags: Flags) -> Result<()> {
         row.pushed_in.clear();
         row.cancelled.clear();
         row.archive_index = None;
+        row.no_commit = false;
     }
     for (name, value) in flags {
         *match name.as_str() {
@@ -176,12 +185,21 @@ fn update(row: &mut Ticket, mut flags: Flags) -> Result<()> {
 fn complete(row: &mut Ticket, mut flags: Flags, today: &str) -> Result<()> {
     let commit = flags.remove("commit");
     let cancelled = flags.remove("cancelled");
-    if !matches!((&commit, &cancelled), (Some(value), None) | (None, Some(value)) if !value.trim().is_empty() && value != "—")
+    let no_commit = flags.remove("no-commit").is_some();
+    if usize::from(commit.is_some()) + usize::from(cancelled.is_some()) + usize::from(no_commit)
+        != 1
+        || commit
+            .iter()
+            .chain(cancelled.iter())
+            .any(|value| value.trim().is_empty() || value == "—")
     {
-        bail!("pass exactly one of --commit REV or --cancelled REASON");
+        bail!("pass exactly one of --commit REV, --cancelled REASON or --no-commit");
     }
     let (commit, cancelled) = (commit.unwrap_or_default(), cancelled.unwrap_or_default());
-    let same = row.section == Section::Done && row.commit == commit && row.cancelled == cancelled;
+    let same = row.section == Section::Done
+        && row.commit == commit
+        && row.cancelled == cancelled
+        && row.no_commit == no_commit;
     if !same {
         row.archive_index = None;
         row.pushed_in.clear();
@@ -198,6 +216,7 @@ fn complete(row: &mut Ticket, mut flags: Flags, today: &str) -> Result<()> {
     row.state = State::Completed;
     row.commit = commit;
     row.cancelled = cancelled;
+    row.no_commit = no_commit;
     row.freeze_completion();
     row.validate()
 }
@@ -276,6 +295,16 @@ fn execute(folder: &Folder, command: Command, clock: &Clock) -> Result<()> {
             } else {
                 leaf.create("TASK.md", &contents, None)?;
             }
+            if action == Action::Done {
+                for (other, ticket) in &tickets {
+                    if other != &name
+                        && (layout::names_ticket(&ticket.next, &name)
+                            || layout::names_ticket(&ticket.waits_on, &name))
+                    {
+                        println!("{other} names {name} in Next or Waits on.");
+                    }
+                }
+            }
             tickets.insert(name, row);
             return views
                 .render(&header, &tickets, &clock.time)
@@ -288,7 +317,9 @@ fn execute(folder: &Folder, command: Command, clock: &Clock) -> Result<()> {
         }
         Command::Help | Command::Adopt => unreachable!(),
     }
-    views.render(&header, &tickets, &clock.time)
+    views.render(&header, &tickets, &clock.time)?;
+    board::warnings(folder, &tickets);
+    Ok(())
 }
 
 fn run() -> Result<()> {

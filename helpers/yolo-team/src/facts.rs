@@ -1,14 +1,10 @@
 //! `yolo-team facts --hook AGENT`: the team file reminder for a manager's or
 //! coordinator's prompt.
 //!
-//! The managed launch names a selector file in `YOLOCTL_TEAM_SELECTOR` with
-//! the box, its project root as the box sees it, its role and its agent
-//! adapter. Any other role, another adapter or no selector ends the call
-//! before the event, the project or any memory is read. Otherwise the reader
-//! stats `.yolo-team/TEAM.md`, `DIRECTIVES.md` and `STANDING.md` under that
-//! root, in that order, without following links, and hashes only a file
-//! whose status changed since this conversation last saw it. A file whose
-//! bytes differ from the ones last delivered is named in the reminder.
+//! The managed launch names a selector in `YOLOCTL_TEAM_SELECTOR`. Only a
+//! team manager or coordinator receives a reminder. Each cause keeps its own
+//! delivered state; unchanged filesystem inputs never read the team texts or
+//! run Git. The tool observes the project without editing it.
 //!
 //! Claude, Codex and agy run this as their own command hook; their memory is
 //! one private file per conversation under `$HOME/.yoloctl-team-facts`, and
@@ -18,15 +14,17 @@
 //! The hook writes one diagnostic only: a reset that cannot remove its
 //! record names the memory folder. Every other failure is only its status.
 
-use crate::storage::Folder;
+use crate::findings::{self, Due, Texts};
+use crate::layout;
+use crate::storage::{Clock, Folder};
 use anyhow::{Context, Result, anyhow, bail};
 use rustix::fs::{Mode, OFlags};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::io::{BufRead, Read, Write};
-use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -39,7 +37,8 @@ const FILES: [&str; 3] = ["TEAM.md", "DIRECTIVES.md", "STANDING.md"];
 const ROLES: [&str; 2] = ["manager", "coordinator"];
 /// The native memory directory under the box user's home.
 const MEMORY_DIRECTORY: &str = ".yoloctl-team-facts";
-const MEMORY_FORMAT: &str = "yolo-team-facts-memory/1";
+const MEMORY_FORMAT: &str = "yolo-team-facts-memory/2";
+const SKILL: &str = "/usr/local/share/yoloctl/skills/yolo-team";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Agent {
@@ -200,6 +199,17 @@ struct Selector {
     root: PathBuf,
     role: String,
     adapter: String,
+    #[serde(default)]
+    prompt: Option<Prompt>,
+    #[serde(skip)]
+    digest: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+struct Prompt {
+    mode: String,
+    installed: String,
+    offered: String,
 }
 
 impl Selector {
@@ -222,11 +232,12 @@ impl Selector {
             return Ok(None);
         };
         // The parser's message could quote the file; it is not repeated.
-        let selector: Self = serde_json::from_slice(&bytes)
+        let mut selector: Self = serde_json::from_slice(&bytes)
             .map_err(|_| anyhow!("selector {} is not valid", path.display()))?;
         if !valid_box_name(&selector.name) || !selector.root.is_absolute() {
             bail!("selector {} is not valid", path.display());
         }
+        selector.digest = hex(&Sha256::digest(&*bytes));
         Ok(Some(selector))
     }
 }
@@ -265,7 +276,6 @@ impl Status {
             ctime_ns: stat.st_ctime_nsec as i64,
         }
     }
-
     fn regular(stat: &rustix::fs::Stat) -> bool {
         rustix::fs::FileType::from_raw_mode(stat.st_mode) == rustix::fs::FileType::RegularFile
     }
@@ -290,6 +300,8 @@ struct Memory {
     /// agy only: the agy process (pid and start time) last observed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     process: Option<String>,
+    #[serde(default)]
+    scan: Option<ScanMemory>,
     /// agy only: the line of the newest transcript CHECKPOINT last observed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     checkpoint: Option<u64>,
@@ -302,6 +314,7 @@ impl Memory {
             key: key.to_owned(),
             files: BTreeMap::new(),
             process: None,
+            scan: None,
             checkpoint: None,
         }
     }
@@ -332,12 +345,9 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Access to the three files, separate so tests can count it.
+/// Access to watched files, separate so tests can count it.
 trait Files {
-    /// The entry's status without following links; `None` when absent, an
-    /// error when it cannot be inspected.
     fn status(&self, name: &str) -> Result<Option<rustix::fs::Stat>>;
-    /// A regular file's bytes with the status of the opened file.
     fn read(&self, name: &str) -> Result<Option<(rustix::fs::Stat, Vec<u8>)>>;
 }
 
@@ -352,76 +362,501 @@ impl Project {
                 .and_then(|root| root.folder(TEAM).ok().flatten()),
         )
     }
+
+    fn access<T>(
+        &self,
+        name: &str,
+        action: impl FnOnce(&Folder, &str) -> Result<Option<T>>,
+    ) -> Result<Option<T>> {
+        let Some(folder) = &self.0 else {
+            return Ok(None);
+        };
+        if let Some(leaf) = name.strip_prefix("channels/") {
+            let Some(channels) = folder.folder("channels")? else {
+                return Ok(None);
+            };
+            return action(&channels, leaf);
+        }
+        action(folder, name)
+    }
 }
 
 impl Files for Project {
     fn status(&self, name: &str) -> Result<Option<rustix::fs::Stat>> {
-        match &self.0 {
-            Some(folder) => folder.stat(name),
-            None => Ok(None),
-        }
+        self.access(name, |folder, leaf| folder.stat(leaf))
     }
 
     fn read(&self, name: &str) -> Result<Option<(rustix::fs::Stat, Vec<u8>)>> {
-        match &self.0 {
-            Some(folder) => Ok(folder
-                .read(name)?
-                .map(|document| (document.stat, document.to_vec()))),
-            None => Ok(None),
+        self.access(name, |folder, leaf| {
+            Ok(folder
+                .read(leaf)?
+                .map(|document| (document.stat, document.to_vec())))
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+enum Probe {
+    Present { status: Status, mode: u32 },
+    Missing,
+    Unreadable,
+}
+
+impl Probe {
+    fn metadata(path: &Path) -> Self {
+        match std::fs::metadata(path) {
+            Ok(stat) => Self::Present {
+                status: Status {
+                    dev: stat.dev(),
+                    ino: stat.ino(),
+                    size: stat.size() as i64,
+                    mtime: stat.mtime(),
+                    mtime_ns: stat.mtime_nsec(),
+                    ctime: stat.ctime(),
+                    ctime_ns: stat.ctime_nsec(),
+                },
+                mode: stat.mode(),
+            },
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Self::Missing,
+            Err(_) => Self::Unreadable,
+        }
+    }
+
+    fn file(files: &dyn Files, name: &str) -> Self {
+        match files.status(name) {
+            Ok(Some(stat)) => Self::Present {
+                status: Status::of(&stat),
+                mode: stat.st_mode as u32,
+            },
+            Ok(None) => Self::Missing,
+            Err(_) => Self::Unreadable,
+        }
+    }
+
+    fn regular(&self) -> Option<Status> {
+        match self {
+            Self::Present { status, mode }
+                if rustix::fs::FileType::from_raw_mode(*mode)
+                    == rustix::fs::FileType::RegularFile =>
+            {
+                Some(*status)
+            }
+            _ => None,
         }
     }
 }
 
-/// Compares the three files with `memory` and returns the files due, in
-/// order, and the memory to keep once they are delivered.
-///
-/// A file whose status matches is not read. A changed status reads and
-/// hashes only that file: the same bytes update the status alone, other
-/// bytes make it due. A missing or unreadable file, a link or any other
-/// non-regular entry is skipped and keeps its last delivered record.
-fn observe(files: &dyn Files, memory: &Memory) -> (Vec<&'static str>, Memory) {
-    let mut next = memory.clone();
-    let mut due = Vec::new();
-    for name in FILES {
-        let status = match files.status(name) {
-            Ok(Some(stat)) if Status::regular(&stat) => Status::of(&stat),
-            _ => continue,
+/// The status of every scan input, including targets known from the last scan.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+struct Inputs {
+    files: BTreeMap<String, Probe>,
+    skill: Option<BTreeMap<PathBuf, Probe>>,
+    links: BTreeMap<PathBuf, Probe>,
+    root_names: Vec<String>,
+    channels: Vec<String>,
+    worktrees: Vec<String>,
+    date: String,
+    prompt: Option<Prompt>,
+    role: String,
+    selector_digest: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+struct ScanMemory {
+    inputs: Inputs,
+    exceptions: BTreeSet<String>,
+    overdue: BTreeSet<Due>,
+    fingerprint: Option<String>,
+    skill_pair: Option<(String, String)>,
+    prompt_pair: Option<(String, String)>,
+    findings: String,
+    commit_digest: String,
+    commits: Vec<String>,
+}
+
+fn file_statuses(files: &dyn Files, names: &[String]) -> BTreeMap<String, Probe> {
+    names
+        .iter()
+        .map(|name| (name.clone(), Probe::file(files, name)))
+        .collect()
+}
+
+/// Reads only watched files whose status changed; a missing or special file
+/// keeps the last delivered digest. Reuse these reads in the prose scan.
+fn watch(
+    files: &dyn Files,
+    watched: &[String],
+    statuses: &BTreeMap<String, Probe>,
+    memory: &Memory,
+) -> (Vec<String>, BTreeMap<String, Seen>, Texts) {
+    let mut next = memory.files.clone();
+    let mut changed = Vec::new();
+    let mut texts = Texts::new();
+    for name in watched {
+        let Some(status) = statuses.get(name).and_then(Probe::regular) else {
+            continue;
         };
         let previous = memory.files.get(name);
         if previous.is_some_and(|seen| seen.status == status) {
             continue;
         }
-        let (status, digest) = match files.read(name) {
-            Ok(Some((stat, bytes))) => (Status::of(&stat), hex(&Sha256::digest(bytes))),
-            _ => continue,
+        let Ok(Some((stat, bytes))) = files.read(name) else {
+            continue;
         };
+        let digest = hex(&Sha256::digest(&bytes));
         if previous.is_none_or(|seen| seen.sha256 != digest) {
-            due.push(name);
+            changed.push(name.clone());
         }
-        next.files.insert(
-            name.to_owned(),
+        next.insert(
+            name.clone(),
             Seen {
-                status,
+                status: Status::of(&stat),
                 sha256: digest,
             },
         );
+        if let Ok(text) = String::from_utf8(bytes) {
+            texts.insert(name.clone(), text);
+        }
     }
-    (due, next)
+    (changed, next, texts)
 }
 
-/// The approved reminder for the files due, or nothing.
-fn reminder(due: &[&str]) -> String {
-    if due.is_empty() {
-        return String::new();
+/// The skill command uses each regular file under the skill directory, sorted
+/// bytewise and named with the `./` prefix that find emits.
+fn skill_files(root: &Path) -> Option<BTreeMap<PathBuf, Probe>> {
+    fn visit(
+        root: &Path,
+        relative: &Path,
+        result: &mut BTreeMap<PathBuf, Probe>,
+    ) -> std::io::Result<()> {
+        for entry in std::fs::read_dir(root.join(relative))? {
+            let entry = entry?;
+            let path = relative.join(entry.file_name());
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                visit(root, &path, result)?;
+            } else if kind.is_file() {
+                result.insert(path.clone(), Probe::metadata(&root.join(path)));
+            }
+        }
+        Ok(())
     }
-    let mut text = String::from(
-        "<reminder source=\"yolo-team\">\nTeam files changed since you last read them:\n",
+    let mut result = BTreeMap::new();
+    visit(root, Path::new(""), &mut result).ok()?;
+    Some(result)
+}
+
+fn skill_digest(root: &Path, files: &BTreeMap<PathBuf, Probe>) -> Option<String> {
+    let mut digest = Sha256::new();
+    // Path's component ordering differs from raw path byte ordering in some
+    // cases (e.g. a.md and a/child). The skill uses LC_ALL=C sort.
+    let mut names: Vec<_> = files.keys().collect();
+    names.sort_by_key(|name| name.as_os_str().as_encoded_bytes());
+    for name in names {
+        let parent = Folder::open(root.join(name).parent()?).ok()?;
+        let bytes = parent.read(name.file_name()?.to_str()?).ok()??;
+        let hash = hex(&Sha256::digest(&*bytes));
+        let name = name.to_str()?;
+        if name.contains(['\\', '\n', '\r']) {
+            digest.update(b"\\");
+        }
+        digest.update(hash);
+        digest.update(b"  ./");
+        digest.update(
+            name.replace('\\', "\\\\")
+                .replace('\n', "\\n")
+                .replace('\r', "\\r"),
+        );
+        digest.update(b"\n");
+    }
+    Some(hex(&digest.finalize())[..12].to_owned())
+}
+
+fn version(value: &str) -> bool {
+    value.len() == 12 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn skill_pair(text: &str, installed: Option<&str>) -> Option<(String, String)> {
+    let recorded = text
+        .lines()
+        .find_map(|line| line.strip_prefix("Team skill:"))?
+        .split_whitespace()
+        .find(|word| version(word))?;
+    let installed = installed?;
+    (recorded != installed).then(|| (recorded.to_owned(), installed.to_owned()))
+}
+
+fn prompt_pair(selector: &Selector) -> Option<(String, String)> {
+    let prompt = selector.prompt.as_ref()?;
+    (selector.role == "manager"
+        && prompt.mode == "team"
+        && version(&prompt.installed)
+        && version(&prompt.offered)
+        && prompt.installed != prompt.offered)
+        .then(|| (prompt.installed.clone(), prompt.offered.clone()))
+}
+
+#[derive(Default)]
+struct Reminder {
+    changed: Vec<String>,
+    overdue: Vec<Due>,
+    skill: Option<(String, String)>,
+    prompt: Option<(String, String)>,
+    findings: Vec<String>,
+    largest: Option<(String, u64)>,
+}
+
+fn observe_project(
+    project: &Project,
+    selector: &Selector,
+    memory: &Memory,
+    skill: &Path,
+    today: &str,
+) -> (String, Memory) {
+    let Some(folder) = &project.0 else {
+        return (String::new(), memory.clone());
+    };
+    let root = &folder.path;
+    let previous = memory.scan.as_ref();
+    let empty = ScanMemory::default();
+    let old = previous.unwrap_or(&empty);
+    let channels = if folder.folder("channels").ok().flatten().is_some() {
+        layout::names(&root.join("channels"))
+    } else {
+        Vec::new()
+    };
+    let mut watched: Vec<_> = FILES.into_iter().map(str::to_owned).collect();
+    watched.extend(
+        channels
+            .iter()
+            .filter(|name| name.ends_with(".md"))
+            .map(|name| format!("channels/{name}")),
     );
-    for name in due {
-        text.push_str(&format!("- {TEAM}/{name}\n"));
+    let mut names = watched.clone();
+    names.extend(["BOARD.md".into(), "ARCHIVED.md".into()]);
+    let mut inputs = Inputs {
+        files: file_statuses(project, &names),
+        skill: skill_files(skill),
+        links: old
+            .inputs
+            .links
+            .keys()
+            .map(|path| (path.clone(), Probe::metadata(path)))
+            .collect(),
+        root_names: layout::listed(root, &old.exceptions),
+        channels,
+        worktrees: layout::names(&root.join("worktrees")),
+        date: today.into(),
+        prompt: selector.prompt.clone(),
+        role: selector.role.clone(),
+        selector_digest: selector.digest.clone(),
+    };
+    if previous.is_some()
+        && inputs == old.inputs
+        && watched.iter().all(|name| {
+            inputs
+                .files
+                .get(name)
+                .and_then(Probe::regular)
+                .is_none_or(|status| {
+                    memory
+                        .files
+                        .get(name)
+                        .is_some_and(|seen| seen.status == status)
+                })
+        })
+    {
+        return (String::new(), memory.clone());
     }
-    text.push_str("Read each one before your next action.\n</reminder>");
-    text
+    let (mut changed, mut files, mut texts) = watch(project, &watched, &inputs.files, memory);
+    for name in &names {
+        if !texts.contains_key(name) && inputs.files.get(name).and_then(Probe::regular).is_some() {
+            match project.read(name) {
+                Ok(Some((stat, bytes))) => {
+                    if watched.contains(name) {
+                        let digest = hex(&Sha256::digest(&bytes));
+                        if files.get(name).is_none_or(|seen| seen.sha256 != digest) {
+                            changed.push(name.clone());
+                        }
+                        files.insert(
+                            name.clone(),
+                            Seen {
+                                status: Status::of(&stat),
+                                sha256: digest,
+                            },
+                        );
+                    }
+                    if let Ok(text) = String::from_utf8(bytes) {
+                        texts.insert(name.clone(), text);
+                    }
+                }
+                _ => {
+                    inputs.files.insert(name.clone(), Probe::Unreadable);
+                }
+            }
+        }
+    }
+    let changed = watched
+        .iter()
+        .filter(|name| changed.contains(name))
+        .cloned()
+        .collect();
+    let team = texts.get("TEAM.md").map(String::as_str).unwrap_or_default();
+    let exceptions = layout::exceptions(team);
+    inputs.root_names = layout::listed(root, &exceptions);
+    let overdue = findings::overdue(&texts, today);
+    let fingerprint = if previous.is_some() && inputs.skill == old.inputs.skill {
+        old.fingerprint.clone()
+    } else {
+        inputs
+            .skill
+            .as_ref()
+            .and_then(|files| skill_digest(skill, files))
+    };
+    let skill_pair = skill_pair(team, fingerprint.as_deref());
+    let prompt_pair = prompt_pair(selector);
+    let mut link_findings = Vec::new();
+    let mut links = BTreeMap::new();
+    for (file, number, target, path) in findings::links(root, &texts) {
+        let probe = links.entry(path.clone()).or_insert_with(|| {
+            inputs
+                .links
+                .get(&path)
+                .cloned()
+                .unwrap_or_else(|| Probe::metadata(&path))
+        });
+        let reason = match probe {
+            Probe::Missing => Some("missing"),
+            Probe::Unreadable => Some("unreadable"),
+            Probe::Present { mode, .. } if *mode & 0o444 == 0 => Some("unreadable"),
+            _ => None,
+        };
+        if let Some(reason) = reason {
+            link_findings.push(format!(
+                "{file}:{number} links to the {reason} {}.",
+                target.display()
+            ));
+        }
+    }
+    inputs.links = links;
+    // Only changed scanned handwritten text calls Git. An unrelated selector,
+    // date or link change reuses the already observed local answers.
+    let hand_written: Texts = texts
+        .iter()
+        .filter(|(name, _)| *name != "BOARD.md" && *name != "ARCHIVED.md")
+        .map(|(name, text)| (name.clone(), text.clone()))
+        .collect();
+    let commit_digest = hex(&Sha256::digest(
+        serde_json::to_vec(&hand_written).expect("string map"),
+    ));
+    let commits = if commit_digest == old.commit_digest {
+        old.commits.clone()
+    } else {
+        findings::commits(&selector.root, &hand_written)
+    };
+    let mut findings = findings::stale(&texts, &inputs.worktrees, &commits, link_findings);
+    findings.extend(layout::unexpected_names(&inputs.root_names));
+    // One deterministic occurrence per finding, preserving category order.
+    let mut unique = BTreeSet::new();
+    findings.retain(|finding| unique.insert(finding.clone()));
+    let findings_digest = hex(&Sha256::digest(
+        serde_json::to_vec(&findings).expect("string list"),
+    ));
+    let largest = if previous.is_none() {
+        watched
+            .iter()
+            .filter_map(|name| {
+                inputs
+                    .files
+                    .get(name)?
+                    .regular()
+                    .map(|status| (name.clone(), status.size.max(0) as u64))
+            })
+            .max_by(|(a, x), (b, y)| x.cmp(y).then_with(|| b.cmp(a)))
+    } else {
+        None
+    };
+    let due = Reminder {
+        changed,
+        overdue: overdue.difference(&old.overdue).cloned().collect(),
+        skill: if skill_pair != old.skill_pair {
+            skill_pair.clone()
+        } else {
+            None
+        },
+        prompt: if prompt_pair != old.prompt_pair {
+            prompt_pair.clone()
+        } else {
+            None
+        },
+        findings: if findings_digest != old.findings {
+            findings
+        } else {
+            Vec::new()
+        },
+        largest,
+    };
+    let mut next = memory.clone();
+    next.files = files;
+    next.scan = Some(ScanMemory {
+        inputs,
+        exceptions,
+        overdue,
+        fingerprint,
+        skill_pair,
+        prompt_pair,
+        findings: findings_digest,
+        commit_digest,
+        commits,
+    });
+    (reminder(&due), next)
+}
+
+fn reminder(due: &Reminder) -> String {
+    let mut sections = Vec::new();
+    if !due.changed.is_empty() {
+        let mut text = String::from("Read the changed team files before the next action.");
+        for name in &due.changed {
+            text.push_str(&format!("\n- {TEAM}/{name}"));
+        }
+        sections.push(text);
+    }
+    for entry in &due.overdue {
+        sections.push(format!("{} has an overdue entry.\n- {} (due {})\nCheck whether it still applies and record the person's decision.", entry.file, entry.entry, entry.date));
+    }
+    if let Some((recorded, installed)) = &due.skill {
+        sections.push(format!("TEAM.md records skill {recorded}. This box has {installed}.\nFollow “When the skill changes” in coordinator.md."));
+    }
+    if let Some((installed, offered)) = &due.prompt {
+        sections.push(format!("This box has startup text {installed}. The space offers {offered}.\nFollow “When the startup text changes” in coordinator.md."));
+    }
+    if !due.findings.is_empty() {
+        let mut text = String::from("Check these findings with the file owners.");
+        for finding in &due.findings {
+            text.push_str(&format!("\n- {finding}"));
+        }
+        sections.push(text);
+    }
+    if let Some((name, size)) = &due.largest {
+        sections.push(format!("{name} is the largest team file at {} KB.\nFollow “Keep the team files short and current” in coordinator.md.", size.div_ceil(1024)));
+    }
+    if sections.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "<reminder source=\"yolo-team\">\n{}\n</reminder>",
+            sections.join("\n\n")
+        )
+    }
+}
+
+#[cfg(test)]
+fn observe(files: &dyn Files, memory: &Memory) -> (Vec<String>, Memory) {
+    let watched: Vec<_> = FILES.into_iter().map(str::to_owned).collect();
+    let (changed, seen, _) = watch(files, &watched, &file_statuses(files, &watched), memory);
+    let mut next = memory.clone();
+    next.files = seen;
+    (changed, next)
 }
 
 // A hook command may run under a shell that agy started for it.
@@ -518,6 +953,7 @@ fn agy_signals(memory: &mut Memory, process: Option<String>, checkpoint: Option<
     let compacted = matches!((memory.checkpoint, checkpoint), (Some(old), Some(new)) if old != new);
     if restarted || compacted {
         memory.files.clear();
+        memory.scan = None;
     }
     if process.is_some() {
         memory.process = process;
@@ -629,7 +1065,13 @@ fn run(
         return Ok(());
     };
     let agent = request.agent;
-    if selector.adapter != agent.name() || !ROLES.contains(&selector.role.as_str()) {
+    if selector.adapter != agent.name()
+        || !ROLES.contains(&selector.role.as_str())
+        || selector
+            .prompt
+            .as_ref()
+            .is_some_and(|prompt| prompt.mode != "team")
+    {
         return Ok(());
     }
 
@@ -652,11 +1094,17 @@ fn run(
                     .and_then(|value| Memory::accept(value, key))
             })
             .unwrap_or_else(|| Memory::empty(key.as_deref().unwrap_or_default()));
-        let (due, next) = observe(&Project::open(&selector.root), &memory);
+        let (text, next) = observe_project(
+            &Project::open(&selector.root),
+            &selector,
+            &memory,
+            Path::new(SKILL),
+            &Clock::local()?.date,
+        );
         // Without a session no record is returned, so none is reused.
         let reply = serde_json::json!({
             "memory": if key.is_some() { serde_json::to_value(&next)? } else { serde_json::Value::Null },
-            "text": reminder(&due),
+            "text": text,
         });
         writeln!(output, "{reply}")?;
         output.flush()?;
@@ -722,9 +1170,14 @@ fn run(
             clear()?;
         }
     }
-    let (due, next) = observe(&Project::open(&selector.root), &memory);
-    if !due.is_empty() {
-        let text = reminder(&due);
+    let (text, next) = observe_project(
+        &Project::open(&selector.root),
+        &selector,
+        &memory,
+        Path::new(SKILL),
+        &Clock::local()?.date,
+    );
+    if !text.is_empty() {
         let event = match agent {
             Agent::Agy => serde_json::json!({
                 "injectSteps": [{"systemMessage": {"systemMessage": text}}],
@@ -801,25 +1254,148 @@ mod tests {
 
     #[test]
     fn the_reminder_is_the_approved_text() {
+        let due = Reminder {
+            changed: vec!["TEAM.md".into()],
+            overdue: vec![Due {
+                file: "DIRECTIVES.md".into(),
+                entry: "Pause developer setup".into(),
+                date: "2026-12-15".into(),
+                source: String::new(),
+            }],
+            skill: Some(("1a2b3c4d5e6f".into(), "9f8e7d6c5b4a".into())),
+            prompt: Some(("0123456789ab".into(), "abcdef012345".into())),
+            findings: [
+                "TEAM.md:41 names the archived ticket fix-login-timeout.",
+                "TEAM.md:12 includes commit 4f2a9c1 in a standing rule.",
+                "DIRECTIVES.md:7 links to the missing tasks/old-plan/PLAN.md.",
+                "worktrees/fix-crash-on-empty belongs to a closed ticket.",
+                "BUDGET.md is outside the proposed layout.",
+            ]
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
+            largest: Some(("TEAM.md".into(), 12 * 1024)),
+        };
         assert_eq!(
-            reminder(&["DIRECTIVES.md"]),
+            reminder(&due),
             "<reminder source=\"yolo-team\">\n\
-             Team files changed since you last read them:\n\
-             - .yolo-team/DIRECTIVES.md\n\
-             Read each one before your next action.\n\
-             </reminder>"
+Read the changed team files before the next action.\n\
+- .yolo-team/TEAM.md\n\n\
+DIRECTIVES.md has an overdue entry.\n\
+- Pause developer setup (due 2026-12-15)\n\
+Check whether it still applies and record the person's decision.\n\n\
+TEAM.md records skill 1a2b3c4d5e6f. This box has 9f8e7d6c5b4a.\n\
+Follow “When the skill changes” in coordinator.md.\n\n\
+This box has startup text 0123456789ab. The space offers abcdef012345.\n\
+Follow “When the startup text changes” in coordinator.md.\n\n\
+Check these findings with the file owners.\n\
+- TEAM.md:41 names the archived ticket fix-login-timeout.\n\
+- TEAM.md:12 includes commit 4f2a9c1 in a standing rule.\n\
+- DIRECTIVES.md:7 links to the missing tasks/old-plan/PLAN.md.\n\
+- worktrees/fix-crash-on-empty belongs to a closed ticket.\n\
+- BUDGET.md is outside the proposed layout.\n\n\
+TEAM.md is the largest team file at 12 KB.\n\
+Follow “Keep the team files short and current” in coordinator.md.\n\
+</reminder>"
         );
+        assert_eq!(reminder(&Reminder::default()), "");
+    }
+
+    #[test]
+    fn skill_fingerprint_matches_the_installed_command() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join("a")).unwrap();
+        for name in ["SKILL.md", "a.md", "a/role.md"] {
+            std::fs::write(root.path().join(name), name).unwrap();
+        }
+        let output = std::process::Command::new("sh")
+            .current_dir(root.path())
+            .args([
+                "-c",
+                "find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-12",
+            ])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
         assert_eq!(
-            reminder(&FILES),
-            "<reminder source=\"yolo-team\">\n\
-             Team files changed since you last read them:\n\
-             - .yolo-team/TEAM.md\n\
-             - .yolo-team/DIRECTIVES.md\n\
-             - .yolo-team/STANDING.md\n\
-             Read each one before your next action.\n\
-             </reminder>"
+            skill_digest(root.path(), &skill_files(root.path()).unwrap()).unwrap(),
+            String::from_utf8(output.stdout).unwrap().trim()
         );
-        assert_eq!(reminder(&[]), "");
+    }
+
+    #[test]
+    fn independent_causes_recheck_dates_links_and_selector_without_repeating() {
+        let root = project(&[
+            (
+                "TEAM.md",
+                "Team skill: yolo-team 123456789abc\nLayout exceptions: logs\n[report](reports/report.md#L1)\n",
+            ),
+            ("DIRECTIVES.md", "- Pause setup (due 2026-12-15)\n"),
+            (
+                "BOARD.md",
+                "Main: — · pushed: — · updated 00:00 UTC\n\n## Done\n| [closed](tasks/closed/) | abc | 2026-12-10 | [other](other.md) |\n",
+            ),
+        ]);
+        let team = root.path().join(TEAM);
+        std::fs::create_dir_all(team.join("channels")).unwrap();
+        std::fs::create_dir_all(team.join("worktrees/closed")).unwrap();
+        std::fs::create_dir_all(team.join("logs")).unwrap();
+        std::fs::write(team.join("channels/dev.md"), "# dev\n").unwrap();
+        let skill = tempfile::tempdir().unwrap();
+        std::fs::write(skill.path().join("SKILL.md"), "skill").unwrap();
+        let mut selector = Selector {
+            name: "manager".into(),
+            root: root.path().to_owned(),
+            role: "manager".into(),
+            adapter: "codex".into(),
+            prompt: Some(Prompt {
+                mode: "team".into(),
+                installed: "0123456789ab".into(),
+                offered: "abcdef012345".into(),
+            }),
+            digest: String::new(),
+        };
+        let project = Project::open(root.path());
+        let (first, memory) = observe_project(
+            &project,
+            &selector,
+            &Memory::empty("k"),
+            skill.path(),
+            "2026-12-15",
+        );
+        assert!(
+            first.contains("channels/dev.md")
+                && first.contains("skill 123456789abc")
+                && first.contains("This box has startup text")
+                && first.contains("worktrees/closed")
+                && first.contains("reports/report.md")
+                && !first.contains("overdue")
+                && !first.contains("logs is outside")
+        );
+        assert!(
+            observe_project(&project, &selector, &memory, skill.path(), "2026-12-15")
+                .0
+                .is_empty()
+        );
+        let (dated, memory) =
+            observe_project(&project, &selector, &memory, skill.path(), "2026-12-16");
+        assert!(
+            dated.contains("Pause setup (due 2026-12-15)")
+                && !dated.contains("startup text")
+                && !dated.contains("findings")
+        );
+        selector.prompt.as_mut().unwrap().offered = "111111111111".into();
+        let (prompt, memory) =
+            observe_project(&project, &selector, &memory, skill.path(), "2026-12-16");
+        assert!(prompt.contains("space offers 111111111111") && !prompt.contains("overdue"));
+        std::fs::create_dir_all(team.join("reports")).unwrap();
+        std::fs::write(team.join("reports/report.md"), "result").unwrap();
+        let (links, memory) =
+            observe_project(&project, &selector, &memory, skill.path(), "2026-12-16");
+        assert!(!links.contains("missing reports/report.md") && links.contains("other.md"));
+        std::fs::remove_file(team.join("reports/report.md")).unwrap();
+        let (links, _) = observe_project(&project, &selector, &memory, skill.path(), "2026-12-16");
+        assert!(links.contains("missing reports/report.md"));
     }
 
     #[test]

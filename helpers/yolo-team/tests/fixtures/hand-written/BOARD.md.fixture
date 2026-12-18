@@ -1,0 +1,15 @@
+Main: df91933d7 · pushed: ce84dbee7 · updated 18:20 UTC
+
+## In progress
+| Ticket | Stage | Owner | Waits on | Next |
+|---|---|---|---|---|
+| [first](tasks/first/) | ▶️ Build | new-owner-a | — | first new step |
+| [second](tasks/second/) | ▶️ Review | new-owner-b | — | second new step |
+
+## To do
+| Ticket | Stage | Why / reopens when |
+|---|---|---|
+
+## Done
+| Ticket | Commit | Date | Notes |
+|---|---|---|---|

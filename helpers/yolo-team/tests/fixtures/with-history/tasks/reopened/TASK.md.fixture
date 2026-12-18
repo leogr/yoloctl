@@ -1,0 +1,15 @@
+```yolo-team-ticket
+section: in-progress
+state: active
+stage: Build
+owner: dev
+next: continue the edited work
+order: 1
+archive_history:
+  - commit: cff8d8a
+    date: 2026-12-10
+    notes: first delivery
+    pushed_in: ce84dbee7
+```
+
+Keep reopened ticket body.

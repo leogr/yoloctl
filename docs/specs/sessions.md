@@ -113,15 +113,16 @@ retires the published text and selector but keeps the installation. The text
 renders the built-in manager, coordinator or dev body only when the role names
 that built-in folder. An enabled manager or coordinator launch also publishes
 a selector with the box, launch root, role and adapter. Its reminder hook
-compares `.yolo-team/TEAM.md`, `DIRECTIVES.md` and `STANDING.md` with what the
-current conversation last saw and names a changed file once. Any
+combines changed team files (including channel notes), overdue entries, skill
+and startup version mismatches, findings and the largest file in one block
+with independent memory for each cause. Any
 `SessionStart`, and for agy a changed process or checkpoint, resets that
 conversation's memory. [32](#source-32) [36](#source-36) [37](#source-37)
 
-[DERIVED] The reminder reads a file again only when its device, inode, size,
-modification time or change time differs from the stored status. An in-place
-edit that keeps the size and every timestamp leaves the change unseen by
-later prompts until another observed change or a reset. A Firecracker host
+[DERIVED] The reminder skips its scan while file status, known link targets,
+folder listings, selector and local date match the stored inputs. An in-place
+edit keeping size and every timestamp can leave the change unseen until
+another observed input changes or a reset. A Firecracker host
 share reports whole-second modification times, so a same-size edit within the
 second of the last read can match; the change time each mount reports is
 unverified. [37](#source-37) [38](#source-38)

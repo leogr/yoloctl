@@ -56,6 +56,8 @@ impl State {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Ticket {
+    #[serde(skip_serializing_if = "is_false")]
+    pub no_commit: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub label: String,
     pub section: Section,
@@ -87,6 +89,10 @@ pub struct Ticket {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Completion {
+    #[serde(skip_serializing_if = "is_false")]
+    pub no_commit: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub adopted: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub commit: String,
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -97,6 +103,10 @@ pub struct Completion {
     pub pushed_in: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub cancelled: String,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl Completion {
@@ -110,15 +120,33 @@ impl Completion {
         ] {
             row_field(name, value)?;
         }
+        if self.adopted {
+            if self.no_commit || !self.pushed_in.is_empty() || !self.cancelled.is_empty() {
+                bail!(
+                    "adopted history cannot have a push receipt, cancellation or no-commit marker"
+                );
+            }
+            return Ok(());
+        }
         if !self.date.is_empty() {
             validate_date(&self.date)?;
         }
-        if if self.cancelled.is_empty() {
+        if self.no_commit {
+            if !self.commit.is_empty()
+                || !self.pushed_in.is_empty()
+                || !self.cancelled.is_empty()
+                || self.notes.trim().is_empty()
+            {
+                bail!("a no-commit result needs notes and no commit, push receipt or cancellation");
+            }
+        } else if if self.cancelled.is_empty() {
             self.commit.is_empty() || self.pushed_in.is_empty()
         } else {
             !self.commit.is_empty() || !self.pushed_in.is_empty()
         } {
-            bail!("archived completion needs a commit and push receipt, or a cancellation");
+            bail!(
+                "archived completion needs a commit and push receipt, a cancellation or a no-commit result"
+            );
         }
         Ok(())
     }
@@ -127,6 +155,7 @@ impl Completion {
 impl Default for Ticket {
     fn default() -> Self {
         Self {
+            no_commit: false,
             label: String::new(),
             section: Section::Todo,
             state: State::Unstarted,
@@ -154,10 +183,12 @@ impl Ticket {
     pub fn freeze_completion(&mut self) {
         if self.section == Section::Done
             && !self.archived()
-            && (!self.pushed_in.is_empty() || !self.cancelled.is_empty())
+            && (!self.pushed_in.is_empty() || !self.cancelled.is_empty() || self.no_commit)
         {
             self.archive_index = Some(self.archive_history.len());
             self.archive_history.push(Completion {
+                no_commit: self.no_commit,
+                adopted: false,
                 commit: self.commit.clone(),
                 date: self.date.clone(),
                 notes: self.notes.clone(),
@@ -226,6 +257,17 @@ impl Ticket {
                 "a cancelled ticket must be Done with an empty commit. Use ticket done --cancelled REASON"
             );
         }
+        if self.no_commit
+            && (self.section != Section::Done
+                || !self.commit.is_empty()
+                || !self.pushed_in.is_empty()
+                || !self.cancelled.is_empty()
+                || self.notes.trim().is_empty())
+        {
+            bail!(
+                "a no-commit result must be Done with notes and no commit, push receipt or cancellation"
+            );
+        }
         for entry in &self.archive_history {
             entry.validate()?;
         }
@@ -237,10 +279,11 @@ impl Ticket {
             if self.section != Section::Done
                 || entry.commit != self.commit
                 || entry.cancelled != self.cancelled
+                || entry.no_commit != self.no_commit
             {
                 bail!("archive_index does not refer to the current completion");
             }
-        } else if !self.pushed_in.is_empty() || !self.cancelled.is_empty() {
+        } else if !self.pushed_in.is_empty() || !self.cancelled.is_empty() || self.no_commit {
             bail!("a push receipt or cancellation needs its saved archive entry");
         }
         Ok(())

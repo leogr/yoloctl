@@ -1,0 +1,16 @@
+```yolo-team-ticket
+section: done
+state: completed
+stage: Merge
+commit: ce84dbee7
+date: 2026-12-11
+notes: completed before reopening
+order: 1
+archive_history:
+  - commit: cff8d8a
+    date: 2026-12-10
+    notes: first delivery
+    pushed_in: ce84dbee7
+```
+
+Keep second existing body.
