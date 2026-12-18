@@ -149,6 +149,11 @@ func rc5Disk(t *testing.T, diskID, backend string) (managedchat.Store, *spacecon
 	if err := spaceenv.Configure(native); err != nil {
 		t.Fatal(err)
 	}
+	for _, kind := range []string{"agents", "features", "capabilities"} {
+		if err := os.Mkdir(filepath.Join(disk, kind), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
 	spaceenv.UseCatalogSnapshot(disk)
 	if want := backend == "firecracker"; (spaceenv.Current().ServiceManager == "microvm") != want {
 		t.Fatalf("wrong manager selection for %s", backend)
@@ -222,7 +227,7 @@ func rc5NativeJourney(t *testing.T, backend, out string) {
 	}
 	encode := func(name string) chatUpgradeInventory {
 		t.Helper()
-		snapshot, err := readRetainedChatSnapshot(ctx, store, chatUpgradeInventoryRequest{}, spaceenv.Current().CatalogDir, t.TempDir())
+		snapshot, err := readRetainedChatSnapshot(ctx, store, chatUpgradeInventoryRequest{}, store.Disk, t.TempDir())
 		if err != nil {
 			t.Fatalf("%s inventory: %v", name, err)
 		}

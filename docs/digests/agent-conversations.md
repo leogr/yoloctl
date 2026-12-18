@@ -106,7 +106,7 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 9. <a id="source-9"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L446-L551) — `retireForNewSession`, `bindLiveLaunch`, `liveHolderError`.
 10. <a id="source-10"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L128-L167) — `noteExit`, `exitHint`, `noteHolderLost`.
 11. <a id="source-11"></a> [status.go](../../internal/agentsession/status.go#L22) — `Status` and its view types, `Describe`, `Line`.
-12. <a id="source-12"></a> [boxstate.go](../../internal/boxstate/boxstate.go#L153-L230) — `Box.Conversation`, resolver hook; projected at L485–L487 after inventory.
+12. <a id="source-12"></a> [boxstate.go](../../internal/boxstate/boxstate.go#L153-L232) — `Box.Conversation`, resolver hook; projected at L485–L487 after inventory.
 13. <a id="source-13"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L472) — `restartConversationNote`, which names the last reported conversation after a switch.
 14. <a id="source-14"></a> [agentsession_test.go](../../internal/agentsession/agentsession_test.go#L1) — record, transitions, policy, status.
 15. <a id="source-15"></a> [session_identity_test.go](../../cmd/yoloctl/session_identity_test.go#L1) — tracked lifecycle with fakes.

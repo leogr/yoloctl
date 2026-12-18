@@ -367,7 +367,7 @@ func TestRetainedChatUpgradeReviewsOrdinaryFoldersBeforeRemoval(t *testing.T) {
 	if stable, err := readRetainedChatSnapshot(t.Context(), store, request, catalogs, parent); err != nil || !preview.Plan.covers(stable.Plan) {
 		t.Fatalf("profile edit changed a captured preview: %+v, %v", stable, err)
 	}
-	if _, err := readRetainedChatSnapshot(t.Context(), store, request, catalogs, parent); err == nil || !strings.Contains(err.Error(), "chat revoke "+member.ID) {
+	if _, err := readRetainedChatSnapshot(t.Context(), store, request, catalogs, parent); err == nil || !strings.Contains(err.Error(), "Restore its original chat-capable declaration") {
 		t.Fatalf("later read retained removed profile eligibility: %v", err)
 	}
 	if _, err := readRetainedChatSnapshot(t.Context(), store, request, filepath.Join(catalogs, "absent"), parent); err == nil || reads != 2 {

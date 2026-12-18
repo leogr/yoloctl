@@ -1,0 +1,72 @@
+schema_version: 1
+obsolete-settings: {anything: [1, 2]}
+name: mixed
+space: work
+id: "00000000000000000000000000000006"
+agent: codex
+account: fixture
+image: yoloctl/agentbox:ubuntu-24.04
+model: sol
+effort: high
+role: dev
+template:
+    reference: fixture-template
+    variant: small
+workdir:
+    mode: ephemeral
+    old-shape: true
+    source: /var/lib/yoloctl/agentboxes/mixed
+features:
+    - yolo.chat.skill
+    - yolo.team.skill
+    - no-such-fixture-tool
+    - no-such-fixture-tool
+    - fixture-tool
+    - ghcr.io/example/tool:1
+feature_options:
+    ghcr.io/example/tool:1:
+        version: v2
+feature_locks:
+    - ref: ghcr.io/example/tool:1
+      digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+      layer:
+        media_type: application/vnd.devcontainers.layer.v1+tar
+        digest: sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+        size: 123
+      metadata: '{"id":"tool","version":"1","options":{"version":{"type":"string","default":"latest"}}}'
+      options:
+        version: v2
+capabilities:
+    - fs.workdir.write
+env:
+    no_team_skill: retained-map-key
+mounts:
+    - source: /home/fixture/input
+      target: /input
+    - type: bind
+      source: /home/fixture/reference
+      target: /reference
+      read_only: true
+    - type: tmpfs
+      target: /tmp/fixture
+      size: 8g
+triggers:
+    - name: list
+      "on": box.started
+      run:
+        obsolete: true
+        inputs: {}
+        command:
+            - box
+            - ls
+    - name: recipe
+      "on": box.started
+      when:
+        box.name: mixed
+      run:
+        recipe: fixture-recipe
+        inputs:
+            box:
+                from: box.name
+                obsolete: true
+            no_team_skill: retained literal

@@ -1,0 +1,16 @@
+schema_version: 1
+name: ordinary
+space: work
+id: "00000000000000000000000000000009"
+agent: none
+account: none
+image: yoloctl/agentbox:ubuntu-24.04
+session_command:
+    - /bin/sh
+    - -c
+    - umask 077; exec /usr/local/bin/aircd serve --config /run/yoloctl/chat-server/config/server.toml
+workdir:
+    mode: ephemeral
+    source: /var/lib/yoloctl/agentboxes/ordinary
+features:
+    - yolo.chat.skill

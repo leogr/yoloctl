@@ -208,7 +208,7 @@ not retry. Lost application replies retain the normal fence contract.
 37. <a id="source-37"></a> [Builder service readiness](../../internal/container/container.go#L534) — `EnsureBuilder`; scoped shared policy in internal/vmapi/readiness.go.
 38. <a id="source-38"></a> [BuildKit connection readiness](../../internal/controller/image_connection.go#L40) — `readyBuilder`, known not-started failure and caller cancellation.
 39. <a id="source-39"></a> [Installer context](../../internal/controller/image_backend.go#L756-L796) — `writeBuildContext`; `NativeReleaseInstallerFor` in internal/browserbridge/pair.go. Verified at 77b9f2cd and accompanying changes.
-40. <a id="source-40"></a> [Chat data upgrade](../../cmd/yoloctl/controller_chat_data_upgrade.go#L122-L162) — select replacement images and admit the migration batch.
+40. <a id="source-40"></a> [Chat data upgrade](../../cmd/yoloctl/controller_chat_data_upgrade.go#L134-L174) — select replacement images and admit the migration batch.
 41. <a id="source-41"></a> [Managed metadata extraction](../../internal/controller/image_agent_models.go#L20-L130) — `preparedImageModels`, `registeredImageModels`, `readImageModels`. Verified on `e8308768` and accompanying changes.
 42. <a id="source-42"></a> [Native preparation hook](../../internal/controller/image_backend.go#L227-L233) — `Build` attaches image model metadata to the immutable pin.
 43. <a id="source-43"></a> [Image and version registry](../../internal/modelcatalog/registry.go#L104-L198) — `Registry.Save`, `Registry.Load` and table verification.

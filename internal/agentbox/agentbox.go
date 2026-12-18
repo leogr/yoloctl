@@ -371,6 +371,9 @@ func Load(space, name string) (*Config, error) {
 	}
 	c, err := ParseManifest(raw)
 	if err != nil {
+		if unsupportedSavedManifestSetting(err) {
+			return nil, fmt.Errorf("%w. Run yoloctl space upgrade %s to update the stored declaration", err, space)
+		}
 		return nil, err
 	}
 	if c.Name != name || c.Space != space {
@@ -399,11 +402,15 @@ func Open(path string) (*Config, error) {
 // ParseManifest accepts exactly one strict declaration, without resolving any
 // filesystem path. Validation against catalogs and grants is a separate step.
 func ParseManifest(raw []byte) (*Config, error) {
+	return parseManifest(raw, strictyaml.Decode)
+}
+
+func parseManifest(raw []byte, decode func([]byte, any) error) (*Config, error) {
 	// yaml.v3 clears a pointer on explicit null and leaves it alone when
 	// omitted. Explicit scalars go through HelperFamily.UnmarshalText.
 	var omitted HelperFamily
 	c := &Config{OpenShellHelper: &omitted}
-	if err := strictyaml.Decode(raw, c); err != nil {
+	if err := decode(raw, c); err != nil {
 		return nil, err
 	}
 	if err := checkManifestMountFields(raw, c.Mounts); err != nil {

@@ -1,0 +1,24 @@
+schema_version: 1
+name: solo
+space: work
+id: "00000000000000000000000000000004"
+agent: codex
+account: fixture
+image: yoloctl/agentbox:ubuntu-24.04
+workdir:
+    mode: ephemeral
+    source: /var/lib/yoloctl/agentboxes/solo
+
+legacy_action: &act
+  recipe: fixture-recipe
+  obsolete: true
+  inputs:
+    <<: &default_inputs
+      target: {from: box.name, obsolete: true}
+    literal: retained literal
+triggers:
+  - name: aliased
+    "on": box.started
+    run: *act
+  - name: merged
+    <<: {on: box.started, run: {command: [box, ls], obsolete: true}}

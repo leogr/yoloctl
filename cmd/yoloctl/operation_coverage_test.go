@@ -42,6 +42,7 @@ var mutationGates = map[string]string{
 	"chat.channel.archive": "handler", "chat.channel.restore": "handler", "chat.channel.purge": "handler",
 	"chat.stream": "handler", "chat.ensure": "handler", chatMigrateMethod: "handler", chatDataUpgradeMethod: "handler", "chat.enroll": "handler", "chat.revoke": "handler",
 	"chat.connect": "handler", "chat.disconnect": "handler", "chat.nickname": "handler",
+	upgradeDeclarationsMethod: "handler", upgradeStopMethod: "handler",
 }
 
 func TestEveryMutationIsGatedAndClassified(t *testing.T) {
@@ -66,7 +67,7 @@ func TestEveryMutationIsGatedAndClassified(t *testing.T) {
 			t.Errorf("%s is classified as wrapper-gated but the wrapper does not gate it", method)
 		}
 	}
-	if mutations != 56 || len(mutationGates) != 56 {
+	if mutations != 58 || len(mutationGates) != 58 {
 		t.Fatalf("%d mutations, %d classified", mutations, len(mutationGates))
 	}
 }

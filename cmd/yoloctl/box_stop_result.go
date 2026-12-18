@@ -19,9 +19,11 @@ import (
 // boxStopResult is what `box stop` and the rollback of `box start` end with:
 // the container state read after one attempt, and what the attempt left.
 type boxStopResult struct {
-	Running         bool
-	ContainerAbsent bool // both reads proved absence
-	EndingRun       container.Run
+	Running               bool
+	ContainerAbsent       bool // both reads proved absence
+	EndingRun             container.Run
+	SameContainerInactive bool
+	BoundResolved         bool
 	// Leftovers are things still there, with why; they never change the
 	// result. Notes explain a stop that did not take (shown only then).
 	Leftovers, Notes []string
@@ -44,6 +46,7 @@ type boxTarget struct {
 // tests. read reports a missing container as absent, never as an error.
 type boxStopSteps struct {
 	space          string
+	expectedRun    *container.Run // explicit space-upgrade stop only
 	leafAbsent     func() bool
 	read           func(context.Context) (boxTarget, error)
 	holder         func(context.Context, bool) error
@@ -115,13 +118,31 @@ func stopAgentboxForResult(ctx context.Context, steps boxStopSteps, engineStopDo
 	if err != nil {
 		return result, err // nothing was changed
 	}
+	if steps.expectedRun != nil {
+		expected := *steps.expectedRun
+		if target.Absent || !target.Running && target.Present && provenStoppedRun(expected, target) {
+			result.BoundResolved = true
+			return result, nil
+		}
+		if !target.Present || !target.Running || target.RunUncertain || target.Run != expected {
+			return result, errors.New("box run changed before the final upgrade stop")
+		}
+	}
 	leftover := func(what string, err error) {
 		if err != nil {
 			result.Leftovers = append(result.Leftovers, fmt.Sprintf("%s: %v", what, err))
 		}
 	}
-	leftover("session holder", steps.holder(ctx, target.Native))
-	leftover("port forwards", steps.forwards(ctx, target.Native))
+	holderErr := steps.holder(ctx, target.Native)
+	if steps.expectedRun != nil && (workerEffectsUncertain(holderErr) || ctx.Err() != nil) {
+		return result, errors.Join(ctx.Err(), holderErr)
+	}
+	leftover("session holder", holderErr)
+	forwardErr := steps.forwards(ctx, target.Native)
+	if steps.expectedRun != nil && (workerEffectsUncertain(forwardErr) || ctx.Err() != nil) {
+		return result, errors.Join(ctx.Err(), forwardErr)
+	}
+	leftover("port forwards", forwardErr)
 	var requestedStop bool
 	switch {
 	case target.Present && target.Running && engineStopDone:
@@ -131,6 +152,16 @@ func stopAgentboxForResult(ctx context.Context, steps boxStopSteps, engineStopDo
 		// the namespace retirement performs it. It no longer waits for the
 		// forwards: their check guards the endpoint removal below.
 		err := steps.stop(ctx, target)
+		if steps.expectedRun != nil {
+			if workerEffectsUncertain(err) || ctx.Err() != nil {
+				return result, errors.Join(ctx.Err(), err)
+			}
+			var ended *container.StoppedDuringOperation
+			if errors.As(err, &ended) {
+				result.BoundResolved = true
+				return result, nil
+			}
+		}
 		var rest *agentbox.ResultLeftover
 		switch {
 		case err == nil:
@@ -158,6 +189,8 @@ func stopAgentboxForResult(ctx context.Context, steps boxStopSteps, engineStopDo
 	result.Running = final.Present && final.Running
 	result.ContainerAbsent = target.Absent && final.Absent
 	result.EndingRun = stoppedRunEvidence(target, final, requestedStop)
+	result.SameContainerInactive = target.Present && final.Present && target.ID == final.ID && provenStoppedRun(target.Run, final)
+	result.BoundResolved = final.Absent || result.SameContainerInactive
 	return result, nil
 }
 

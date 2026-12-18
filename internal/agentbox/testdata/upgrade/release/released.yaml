@@ -1,0 +1,11 @@
+schema_version: 1
+name: released
+space: work
+agent: none
+account: none
+image: ubuntu:24.04
+workdir:
+    mode: ephemeral
+    source: /var/lib/yoloctl/agentboxes/released
+features:
+    - yolo.chat.skill

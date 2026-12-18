@@ -5,6 +5,7 @@ Detached cleanup waits verified at `c33648af` and accompanying changes.
 Namespace pin recovery and the retirement worker source verified at `856a69a53ffc78fd88d89e7b3573ea4dd018b66d` and accompanying changes.
 Restart's stop and `Stop` re-read at `bcb511e3` and accompanying changes.
 Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
+Stable text declaration upgrade and final stops verified on `df91933d70c1c43e769e7f112271a3415307ebf3` and the accompanying foundation and upgrade changes.
 
 [FACT] `box stop` runs each step once, in order: read the box's exact container;
 withdraw the session holder; withdraw the box's forwards; one engine stop when the
@@ -37,6 +38,14 @@ no forward of the box is listed, the reopened directory is the same file, and th
 socket is the protected runtime socket. Otherwise it is kept and named; with no
 container it is kept for recreate or destroy. Generation directories of earlier
 starts are retained. [3](#source-3) [7](#source-7)
+
+[FACT] The host-only final upgrade stop reuses the result-mode stop with a
+binding to the original running target and a recheck that recreation is still
+needed. The first read must match before holder and forward withdrawal. An
+already ended run or an uncertain result earns no stop report. An acknowledged
+stop and a final observation of the same inactive retained container earn a
+stop line. This operation publishes no explicit `box.stopped` trigger.
+[23](#source-23)
 
 [FACT] `box start` of a stopped container first removes the holder unit that the
 holder inventory lists and, on the native route, the endpoint socket under the
@@ -107,11 +116,11 @@ refuses the stop (`persistExecution`, `deferExecution` in live_receipts.go). [14
 
 ## Sources
 
-1. <a id="source-1"></a> [cmd/yoloctl/box_stop_result.go](../../cmd/yoloctl/box_stop_result.go#L42-L248) — `liveBoxStopSteps`, `stopAgentboxForResult`, `runBoxStop`, `removeStartLeftovers`, `runStartForResult`, `settleStartForResult`.
+1. <a id="source-1"></a> [cmd/yoloctl/box_stop_result.go](../../cmd/yoloctl/box_stop_result.go#L44-L281) — `liveBoxStopSteps`, `stopAgentboxForResult`, `runBoxStop`, `removeStartLeftovers`, `runStartForResult`, `settleStartForResult`.
 2. <a id="source-2"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2717-L2728) — `box stop` RunE calls `runBoxStop`.
 3. <a id="source-3"></a> [internal/agentbox/openshell_stop_linux.go](../../internal/agentbox/openshell_stop_linux.go#L24-L329) — `stopNativeRuntimeForResult`, `stopForResultWithStorageFallback`, `stopExactContainerWithoutStorage`, `stopNativeRuntimeMode`, `readNativeStopOwnership`. Endpoint removal is at L403–L477.
 4. <a id="source-4"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L863-L1062) — `startAgentboxCore` `resultPolicy`; `startExistingAgentboxContainerPrepared`; the recreate's `legacyRemedyFlag` branch (legacy_runtime.go L137).
-5. <a id="source-5"></a> [internal/agentbox/openshell_stop.go](../../internal/agentbox/openshell_stop.go#L13-L87) — `Stop` (today's mode) and `StopRetiring`, `StopRuntimeForResult` and `ResultLeftover`.
+5. <a id="source-5"></a> [internal/agentbox/openshell_stop.go](../../internal/agentbox/openshell_stop.go#L13-L90) — `Stop` (today's mode) and `StopRetiring`, `StopRuntimeForResult` and `ResultLeftover`.
 6. <a id="source-6"></a> [cmd/yoloctl/box_stop_result_test.go](../../cmd/yoloctl/box_stop_result_test.go#L61) — stop step failures, lost replies, reads, absent/exited, start leftovers and rollback.
 7. <a id="source-7"></a> [internal/agentbox/openshell_stop_endpoint_linux_test.go](../../internal/agentbox/openshell_stop_endpoint_linux_test.go#L52) — endpoint kept unless every check holds.
 8. <a id="source-8"></a> [cmd/yoloctl/agentbox_start_test.go](../../cmd/yoloctl/agentbox_start_test.go#L29) — `TestBoxStartAndRestartPreserveExistingContainer`: start rollback, restart unchanged.
@@ -129,3 +138,5 @@ refuses the stop (`persistExecution`, `deferExecution` in live_receipts.go). [14
 20. <a id="source-20"></a> [Removal acknowledgements](../../internal/openshell/container_remove_protocol_linux.go#L171-L218) — original Stop, CID removal and metadata stages.
 21. <a id="source-21"></a> [Namespace pin recovery](namespace-pin-recovery.md) — the stage table, proofs and verified start.
 22. <a id="source-22"></a> [Teardown stop result](../../cmd/yoloctl/space_lifecycle.go#L128-L194) — `stopSpaceBoxes`, `onlyStoppedRunMountBusy`; strict native stop unchanged in openshell_stop_native.go `completeNativeCallerStop`.
+
+23. <a id="source-23"></a> [Bound upgrade stop](../../cmd/yoloctl/space_upgrade_stop.go#L97-L298) — `runControllerUpgradeStop`, `boundUpgradeStop`. first-read binding and final observation (`cmd/yoloctl/box_stop_result.go:L116-L188`).

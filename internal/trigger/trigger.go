@@ -51,6 +51,12 @@ type Entry struct {
 	Run  Action     `yaml:"run" json:"run"`
 }
 
+// UnknownSettingError marks an unsupported field of a saved trigger's
+// typed action or reference. Ordinary decoding still refuses the field.
+type UnknownSettingError struct{ message string }
+
+func (e *UnknownSettingError) Error() string { return e.message }
+
 type Action struct {
 	Recipe  string           `yaml:"recipe,omitempty" json:"recipe,omitempty"`
 	Inputs  map[string]Input `yaml:"inputs,omitempty" json:"inputs,omitempty"`
@@ -93,7 +99,7 @@ func (a *Action) UnmarshalYAML(node *yaml.Node) error {
 				return err
 			}
 		default:
-			return fmt.Errorf("unknown trigger run field %q", key.Value)
+			return &UnknownSettingError{message: fmt.Sprintf("unknown trigger run field %q", key.Value)}
 		}
 	}
 	if fields["recipe"] == fields["command"] {
@@ -140,7 +146,28 @@ func (i *Input) UnmarshalYAML(node *yaml.Node) error {
 		stringNode(node.Content[1]) && node.Content[1].Value != "":
 		*i = Input{From: node.Content[1].Value}
 	default:
-		return errors.New("trigger input must be a literal string or a single from field")
+		const problem = "trigger input must be a literal string or a single from field"
+		if node.Kind == yaml.MappingNode {
+			from, unknown := false, false
+			for index := 0; index < len(node.Content); index += 2 {
+				key, value := node.Content[index], node.Content[index+1]
+				if !stringNode(key) {
+					return errors.New(problem)
+				}
+				if key.Value == "from" {
+					if from || !stringNode(value) || value.Value == "" {
+						return errors.New(problem)
+					}
+					from = true
+				} else {
+					unknown = true
+				}
+			}
+			if from && unknown {
+				return &UnknownSettingError{message: problem}
+			}
+		}
+		return errors.New(problem)
 	}
 	return nil
 }
@@ -251,4 +278,141 @@ func (e Entry) validate() error {
 		}
 	}
 	return nil
+}
+
+// ProjectUpgradeManifestTriggers projects only the typed trigger action and
+// input-reference objects during explicit space upgrade. The ordinary YAML
+// decoder remains strict. Aliases and merges in the surrounding manifest and
+// entry mapping are projected at their use site; other maps are untouched.
+func ProjectUpgradeManifestTriggers(node *yaml.Node) *yaml.Node {
+	return projectUpgradeField(node, "triggers", projectUpgradeEntries)
+}
+
+func projectUpgradeField(n *yaml.Node, name string, project func(*yaml.Node) *yaml.Node) *yaml.Node {
+	return projectUpgradeNode(n, func(n *yaml.Node) *yaml.Node {
+		return projectUpgradeMapping(n, true, func(key, value *yaml.Node) (*yaml.Node, bool) {
+			if currentUpgradeField(key) == name {
+				return project(value), true
+			}
+			return value, true
+		})
+	})
+}
+
+func currentUpgradeField(key *yaml.Node) string {
+	seen := map[*yaml.Node]bool{}
+	for key.Kind == yaml.AliasNode && key.Alias != nil && !seen[key] {
+		seen[key] = true
+		key = key.Alias
+	}
+	if stringNode(key) {
+		return key.Value
+	}
+	return ""
+}
+
+func projectUpgradeEntries(n *yaml.Node) *yaml.Node {
+	return projectUpgradeNode(n, func(n *yaml.Node) *yaml.Node {
+		if n.Kind != yaml.SequenceNode {
+			return n
+		}
+		copied := *n
+		copied.Content = make([]*yaml.Node, len(n.Content))
+		for i, entry := range n.Content {
+			copied.Content[i] = projectUpgradeField(entry, "run", projectUpgradeAction)
+		}
+		return &copied
+	})
+}
+
+func projectUpgradeAction(n *yaml.Node) *yaml.Node {
+	return projectUpgradeNode(n, func(n *yaml.Node) *yaml.Node {
+		return projectUpgradeMapping(n, false, func(key, value *yaml.Node) (*yaml.Node, bool) {
+			if !stringNode(key) {
+				return value, true
+			}
+			switch key.Value {
+			case "recipe", "command":
+				return value, true
+			case "inputs":
+				return projectUpgradeInputs(value), true
+			default:
+				return nil, false
+			}
+		})
+	})
+}
+
+func projectUpgradeInputs(n *yaml.Node) *yaml.Node {
+	return projectUpgradeNode(n, func(n *yaml.Node) *yaml.Node {
+		return projectUpgradeMapping(n, true, func(_ *yaml.Node, value *yaml.Node) (*yaml.Node, bool) {
+			projected := projectUpgradeNode(value, func(input *yaml.Node) *yaml.Node {
+				return projectUpgradeMapping(input, false, func(key, value *yaml.Node) (*yaml.Node, bool) {
+					return value, !stringNode(key) || key.Value == "from"
+				})
+			})
+			return projected, true
+		})
+	})
+}
+
+// Copy the alias node and its projected target at this use site. An anchored
+// value elsewhere in the manifest retains its original content. yaml.v3
+// reports recursive aliases when it decodes the retained node.
+func projectUpgradeNode(n *yaml.Node, project func(*yaml.Node) *yaml.Node) *yaml.Node {
+	if n.Kind != yaml.AliasNode {
+		return project(n)
+	}
+	return projectUpgradeAlias(n, project, map[*yaml.Node]bool{})
+}
+
+func projectUpgradeAlias(n *yaml.Node, project func(*yaml.Node) *yaml.Node, seen map[*yaml.Node]bool) *yaml.Node {
+	if n.Kind != yaml.AliasNode {
+		return project(n)
+	}
+	if n.Alias == nil || seen[n] {
+		return n
+	}
+	seen[n] = true
+	copied := *n
+	copied.Alias = projectUpgradeAlias(n.Alias, project, seen)
+	return &copied
+}
+
+func projectUpgradeMapping(n *yaml.Node, merge bool, field func(*yaml.Node, *yaml.Node) (*yaml.Node, bool)) *yaml.Node {
+	return projectUpgradeMappingSeen(n, merge, field, map[*yaml.Node]bool{})
+}
+
+func projectUpgradeMappingSeen(n *yaml.Node, merge bool, field func(*yaml.Node, *yaml.Node) (*yaml.Node, bool), seen map[*yaml.Node]bool) *yaml.Node {
+	if n.Kind != yaml.MappingNode || seen[n] {
+		return n
+	}
+	seen[n] = true
+	defer delete(seen, n)
+	result := *n
+	result.Content = make([]*yaml.Node, 0, len(n.Content))
+	projectMerge := func(value *yaml.Node) *yaml.Node {
+		return projectUpgradeNode(value, func(target *yaml.Node) *yaml.Node {
+			return projectUpgradeMappingSeen(target, merge, field, seen)
+		})
+	}
+	for i := 0; i < len(n.Content); i += 2 {
+		key, value := n.Content[i], n.Content[i+1]
+		if merge && key.ShortTag() == "!!merge" {
+			if value.Kind == yaml.SequenceNode {
+				seq := *value
+				seq.Content = make([]*yaml.Node, len(value.Content))
+				for j, item := range value.Content {
+					seq.Content[j] = projectMerge(item)
+				}
+				value = &seq
+			} else {
+				value = projectMerge(value)
+			}
+			result.Content = append(result.Content, key, value)
+		} else if projected, keep := field(key, value); keep {
+			result.Content = append(result.Content, key, projected)
+		}
+	}
+	return &result
 }

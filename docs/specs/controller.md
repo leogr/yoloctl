@@ -52,7 +52,9 @@ unlinked spool independently of command I/O and receipts. [25](#source-25)
 controller; they never boot or perform offline declaration edits. `space start`
 and explicit import/update own deployment. Recreate retains the data disk;
 destroy deletes it after VM termination. An interrupted mutation is queried by
-request ID and never automatically replayed.
+request ID and never automatically replayed. Explicit `space upgrade` uses
+host-only workers to publish strictly validated declaration projections and
+stop exact old runs that still require recreation. [28](#source-28)
 Fixed worker infrastructure is claimed before runtime verification can launch
 a child; optional launch observations do not authorize effects. [1](#source-1)
 Every mutation authorizes effects from its live admission and footprint over a private
@@ -257,3 +259,5 @@ reservation. [26](#source-26)
 25. <a id="source-25"></a> [Running exec attachment](../digests/exec-attach.md).
 26. <a id="source-26"></a> [Lifecycle trigger declarations and execution](../digests/lifecycle-triggers.md).
 27. <a id="source-27"></a> [Chat posts for failed Activity operations](../digests/chat-activity-posts.md).
+
+28. <a id="source-28"></a> [Space upgrade](../digests/space-upgrade.md).

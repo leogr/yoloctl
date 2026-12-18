@@ -34,7 +34,7 @@ func ChatActivityMethod(method string) ChatActivityScope {
 		"chat.channel.open", "chat.channel.close",
 		"chat.channel.restore", "chat.channel.purge", "chat.migrate.upgrade", "chat.data-mount.upgrade", "chat.ensure",
 		"chat.enroll", "chat.revoke", "chat.nickname", "chat.state.ensure", "chat.state.enroll", "chat.state.revoke",
-		"chat.artifact.upload", "account.observe":
+		"chat.artifact.upload", "account.observe", "box.declarations.upgrade", "box.upgrade.stop":
 		return ChatActivitySpace
 	default:
 		return 0

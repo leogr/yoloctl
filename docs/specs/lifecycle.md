@@ -198,14 +198,19 @@ chat data migration keeps a participant's prior state only with proof that
 the upgrade retired the approved runtime. For an approved running agent,
 chat data migration requests its detached session after allocating the
 replacement and attempting the normal chat connection. An accepted stopped
-replacement prepares its new container and leaves its task stopped. A
-declared box at the room's reserved server name is never reviewed as an
-ordinary box. See [VM chat service](../digests/chat-service.md) for backup and
+replacement prepares its new container and leaves its task stopped. The
+exact reserved chat server declaration is excluded from ordinary box
+review. See [VM chat service](../digests/chat-service.md) for backup and
 recovery.
-Stopped boxes with only saved settings drift get a follow-up command.
-An explicit decline preserves success when all other actions complete. The
-successful completion summary counts declined migrations. Unavailable actions,
-unanswered prompts and other unresolved actions remain outstanding. [29](#source-29)
+Stopped boxes with only saved settings drift get a follow-up command. The
+selected controller first publishes strictly validated declaration changes,
+preserving existing identities and membership. At the end of upgrade each
+verified original running target still needing recreation stops through its
+bound session-aware lifecycle. Its sessions, forwards and tmpfs contents are
+lost. A completed replacement stays running. An explicit decline preserves
+success when all required stops and other actions complete. The summary counts
+replacement declines and reports confirmed stops separately. Unanswered
+prompts, unsuccessful writes and unresolved actions remain outstanding. [29](#source-29)
 
 [FACT] Export captures declarations, native account files and declared managed
 chat data after admission is drained and workloads are stopped. Import restores

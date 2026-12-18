@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,6 +39,7 @@ type retainedChatInventoryKey struct{}
 type chatUpgradeInventoryRequest struct {
 	Space, Disk, DiskUUID, Bundle, Generation, Inspector string
 	Participants                                         bool
+	FinalStops                                           bool
 	Approved                                             chatDataUpgradePlan
 }
 
@@ -58,18 +60,22 @@ type retainedChatRoom struct {
 }
 
 type chatUpgradeInventory struct {
-	Room *retainedChatRoom
-	Plan chatDataUpgradePlan
+	Room        *retainedChatRoom
+	Plan        chatDataUpgradePlan
+	StopTargets []upgradeFinalStopTarget `json:",omitempty"`
 }
 
 // One host upgrade keeps an inspector for its original selection. Reads of a
 // replacement VM use that VM's selected companion and skip the old copy.
 type retainedChatReader struct {
-	selected *spaceconfig.Bootstrap
-	binary   string
-	cleanup  func()
-	reviewed *spaceconfig.Bootstrap
-	room     *retainedChatRoom
+	selected       *spaceconfig.Bootstrap
+	binary         string
+	cleanup        func()
+	reviewed       *spaceconfig.Bootstrap
+	room           *retainedChatRoom
+	upgradeSource  *spaceconfig.Bootstrap
+	upgradeTarget  *spaceconfig.Bootstrap
+	upgradeAddTeam bool
 }
 
 // closeOn is called under the host lifecycle lock, while the verified
@@ -111,6 +117,9 @@ var readRetainedChatInventory = func(ctx context.Context, reader *retainedChatRe
 	if err != nil {
 		return snapshot, err
 	}
+	if err := reader.observeSource(ctx, boot, identity, notice); err != nil {
+		return snapshot, err
+	}
 	binary := session.VMBinaryPath
 	if boot.Bundle != identity {
 		if reader.selected == nil {
@@ -127,7 +136,7 @@ var readRetainedChatInventory = func(ctx context.Context, reader *retainedChatRe
 	}
 	input, err := json.Marshal(chatUpgradeInventoryRequest{
 		Space: boot.Name, Disk: boot.DiskID, DiskUUID: boot.DiskUUID, Bundle: boot.Bundle,
-		Generation: boot.Generation, Inspector: identity, Participants: participants, Approved: approved,
+		Generation: boot.Generation, Inspector: identity, Participants: participants, Approved: approved, FinalStops: ctx.Value(selectedUpgradeStateKey{}) != nil,
 	})
 	if err != nil {
 		return snapshot, err
@@ -154,6 +163,14 @@ func decodeRetainedChatInventory(in io.Reader, disk string) (chatUpgradeInventor
 	if snapshot.Plan.Disk != disk || snapshot.Room != nil && snapshot.Room.Disk != disk ||
 		snapshot.Plan.Room != "" && (snapshot.Room == nil || snapshot.Plan.Room != snapshot.Room.ID || snapshot.Plan.RoomGeneration != snapshot.Room.Generation) {
 		return chatUpgradeInventory{}, errors.New("retained chat inventory reported a different disk or room")
+	}
+	for _, stop := range snapshot.StopTargets {
+		if stop.Participant == nil || stop.Participant.Room != snapshot.Plan.Room || stop.Participant.Generation != snapshot.Plan.RoomGeneration ||
+			!slices.ContainsFunc(snapshot.Plan.Targets, func(t chatDataUpgradeTarget) bool {
+				return t.Box == stop.Name && t.BoxID == stop.ID && t.Member == stop.Participant.Member && t.Run == stop.Target.Run && t.Running && !t.Retired
+			}) {
+			return chatUpgradeInventory{}, errors.New("retained chat inventory reported a different final stop target")
+		}
 	}
 	return snapshot, nil
 }
@@ -288,18 +305,27 @@ func runRetainedChatInventory(ctx context.Context, in io.Reader, out io.Writer) 
 }
 
 func readRetainedChatSnapshot(ctx context.Context, store managedchat.Store, req chatUpgradeInventoryRequest, source, root string) (chatUpgradeInventory, error) {
-	if req.Participants {
+	{
 		catalogs, _, cleanup, err := controller.CatalogSnapshot(source, root)
 		if err != nil {
 			return chatUpgradeInventory{}, fmt.Errorf("snapshot catalogs for retained chat inspection: %w", err)
 		}
 		defer cleanup()
+		previous := spaceenv.CatalogDirectory()
 		spaceenv.UseCatalogSnapshot(catalogs)
+		defer spaceenv.UseCatalogSnapshot(previous)
+		if err := upgradeFeatureCollision(store.Space); err != nil {
+			return chatUpgradeInventory{}, err
+		}
 	}
 	return collectRetainedChatInventory(ctx, store, req)
 }
 
 func collectRetainedChatInventory(ctx context.Context, store managedchat.Store, req chatUpgradeInventoryRequest) (chatUpgradeInventory, error) {
+	return collectRetainedChatInventoryWithRetirements(ctx, store, req, managedchat.UpgradeRetirements{Dir: spaceenv.RunRoot})
+}
+
+func collectRetainedChatInventoryWithRetirements(ctx context.Context, store managedchat.Store, req chatUpgradeInventoryRequest, retirements managedchat.UpgradeRetirements) (chatUpgradeInventory, error) {
 	snapshot := chatUpgradeInventory{Plan: chatDataUpgradePlan{Disk: store.DiskID}}
 	room, err := store.ReadManifestSnapshot()
 	if errors.Is(err, os.ErrNotExist) {
@@ -333,18 +359,17 @@ func collectRetainedChatInventory(ctx context.Context, store managedchat.Store, 
 	if len(room.Members) == 0 {
 		return snapshot, nil
 	}
-	boxes, err := newBoxStateResolver().ResolveSpace(ctx, store.Space, boxstate.RuntimeInventory)
+	boxes, err := readUpgradeInventory(ctx, store.Space)
 	if err != nil {
 		return snapshot, err
 	}
-	if _, err := chatInventory(boxes); err != nil {
+	if _, err := chatUpgradeInventoryFromBoxes(store.Space, boxes, room); err != nil {
 		return snapshot, err
 	}
 	byName := make(map[string]boxstate.Box, len(boxes))
 	for _, box := range boxes {
 		byName[box.Name] = box
 	}
-	retirements := managedchat.UpgradeRetirements{Dir: spaceenv.RunRoot}
 	previous := make(map[string]chatDataUpgradeTarget)
 	if req.Approved.matchesRoom(room.DiskID, room.ID, room.Generation) {
 		for _, target := range req.Approved.Targets {
@@ -358,9 +383,9 @@ func collectRetainedChatInventory(ctx context.Context, store managedchat.Store, 
 		}
 		box := byName[member.Name]
 		if box.Config == nil || box.Config.ID != member.BoxID {
-			return snapshot, fmt.Errorf("chat member %s has no matching box declaration; run yoloctl chat revoke %s --space %s before upgrading", member.Name, member.ID, store.Space)
+			return snapshot, upgradeMemberIdentityRepair(store.Space, member.Name)
 		}
-		if err := agentbox.RequireChatMemberFeature(box.Config, member.ID); err != nil {
+		if err := requireUpgradeMemberFeature(box.Config, member.ID); err != nil {
 			return snapshot, err
 		}
 		prior := previous[member.ID]
@@ -406,11 +431,18 @@ func collectRetainedChatInventory(ctx context.Context, store managedchat.Store, 
 				return snapshot, err
 			}
 			target.Run, target.Running = container.RunOf(details), details.Running
+			if req.FinalStops && target.Running {
+				stop, err := participantStopTarget(store.Space, box.Config, details, room, member)
+				if err != nil {
+					return snapshot, err
+				}
+				snapshot.StopTargets = append(snapshot.StopTargets, stop)
+			}
 		default:
 			return snapshot, fmt.Errorf("box %s runtime inventory is unavailable; rerun space upgrade after it can be inspected", member.Name)
 		}
 		if !target.Retired && !reuseAbsent {
-			moves, err := agentbox.PreviewChatFolderPreservation(box.Config)
+			moves, err := agentbox.PreviewUpgradeChatFolderPreservation(box.Config)
 			if err != nil {
 				return snapshot, err
 			}
@@ -524,8 +556,13 @@ func requireSettledRetainedChat(space string, room *retainedChatRoom) error {
 }
 
 func (r *retainedChatReader) recheckRoom(ctx context.Context, boot *spaceconfig.Bootstrap, notice io.Writer) error {
+	if r.upgradeSource != nil {
+		if err := validateUpgradeVMSelection(r.upgradeSource, boot); err != nil {
+			return err
+		}
+	}
 	if r.reviewed == nil {
-		return nil
+		return upgradeFeatureCollision(boot.Name)
 	}
 	if !sameUpgradeVMSelection(r.reviewed, boot) {
 		return fmt.Errorf("the retained VM selection changed. Run yoloctl space upgrade %s again", boot.Name)

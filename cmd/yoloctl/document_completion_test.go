@@ -115,7 +115,10 @@ func TestBoxDocumentCompletionAfterGateAndRolePublication(t *testing.T) {
 			t.Cleanup(func() {
 				controllerDocumentFn, syncNativeChatRolesFn, revalidateOperatorFn = oldDoc, oldSync, oldRevalidate
 			})
-			controllerDocumentFn = func(string, string, string) (editDocument, error) { return editDocument{Revision: "current"}, nil }
+			controllerDocumentFn = func(string, string, string) (editDocument, error) {
+				data, err := yaml.Marshal(cfg)
+				return editDocument{Revision: "current", Data: data}, err
+			}
 			revalidateOperatorFn = func(context.Context) error { return nil }
 			var events []string
 			locked := func() bool {

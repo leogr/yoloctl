@@ -1,6 +1,7 @@
 # Installation, releases and host homes
 
 Verification: `62581f36477d3036d3883123b85e5f8570776066` and accompanying changes (CI runner/publication selection); `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer output and space advice); CLI log routing re-read at `58d3f37b76e6509d8587dec36a7a4b6814a42f10` and accompanying changes; checkout log parsing re-read at `351da19df8eb0c537435095db835d13678bc5372` and accompanying changes; other sections at `1d265df3`. Install update advice re-read at `7ad3dd8677b44567186c76221439bbe11e0d7f0d` and accompanying changes. Space advice waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Archive notices verified at `cf438cae7e03d2ab30246241b487dfb4dfba0a23` with accompanying changes. Helper build roots verified at `98fd14d8` with accompanying changes. Reproducibility proof, gate and CI citations verified at `9817080f121bde8e0154e9e8ca6f0e1c5a0f2de8` and accompanying changes.
+Stable text declaration upgrade and final stops verified on `df91933d70c1c43e769e7f112271a3415307ebf3` and the accompanying foundation and upgrade changes.
 
 [FACT] Coordinated builds stamp hosts and Linux companions with one version and
 random bundle. Only strict `vMAJOR.MINOR.PATCH[-PRERELEASE]` selects release;
@@ -30,6 +31,13 @@ dispatch and operator checks remain first; the palette adds no marker/version.
 common setup and the standalone Lima stack gate read actual roots from
 `version --json`. Children inherit them.
 Hostile-home script checks use a sentinel, without a VM. [4](#source-4)
+
+[FACT] The build capability `yolo_team: true` appears in the version JSON.
+An explicit upgrade checks the selected guest's installed companion
+against the source bundle before choosing replacement or controller
+deployment. The capability establishes whether the previous build lacked team mode,
+independent of a release name or random bundle stamp.
+[14](#source-14)
 
 ## Bundles and publication
 
@@ -186,3 +194,5 @@ ends the remaining advice walk. [9](#source-9)
 13. <a id="source-13"></a> [Ordinary helper selection](../../internal/agentbox/agentbox.go#L340) — `DeclaredHelperFamily`;
     [recorded family](../../internal/agentbox/openshell_native_linux.go#L55) — `OpenShellHelperRecreateReason`;
     [reserved server](../../internal/agentbox/chat.go#L123) — `ValidateChatServer`. Default selection verified at `95999f36` with accompanying changes.
+
+14. <a id="source-14"></a> [Version JSON capability](../../cmd/yoloctl/version.go#L23-L86) — `versionInfo`, `collectVersions`. source check (`cmd/yoloctl/space_upgrade_declarations.go:L39-L95`).

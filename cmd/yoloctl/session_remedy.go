@@ -210,34 +210,7 @@ func collectBoxDriftView(parent context.Context, space string, names []string, u
 				if !ok {
 					read.err = errors.New("upgrade target not read")
 				}
-				target, helperReason, targetErr := read.target, read.helperReason, read.err
-				oldRuntime := target != nil && target.runtimeNeedsRecreate
-				view[i].Upgrade = target
-				if targetErr != nil {
-					view[i].Error = targetErr.Error()
-				} else if helperReason != "" || oldRuntime {
-					switch view[i].Drift {
-					case boxstate.DriftInSync, boxstate.DriftNeedsRestart, boxstate.DriftLiveOnly, boxstate.DriftNeedsRecreate:
-						view[i].Drift = boxstate.DriftNeedsRecreate
-						if helperReason != "" {
-							view[i].Reasons = slices.Concat(view[i].Reasons, []boxstate.Reason{{
-								Code: boxstate.ReasonHelperRecreate, Message: helperReason,
-							}})
-						}
-						if oldRuntime && upgradeDriftReason(view[i], boxstate.ReasonLauncherRecreate) == "" {
-							view[i].Reasons = append(view[i].Reasons, boxstate.Reason{
-								Code: boxstate.ReasonLauncherRecreate, Message: agentbox.RecreateWarning(name),
-							})
-						}
-						// The runtime needs a new container: ask the resolution's
-						// one answer about this VM's copy of the box programs.
-						if boxstate.ProgramSetDamageMessage(view[i].Reasons) == "" {
-							if damage := boxes[i].ProgramSetDamage(); damage != nil {
-								view[i].Reasons = append(view[i].Reasons, boxstate.Reason{Code: boxstate.ReasonProgramSetDamaged, Message: damage.Error()})
-							}
-						}
-					}
-				}
+				applyUpgradeTargetEvidence(&view[i], b, read)
 			}
 		default:
 			view[i].Error = "not resolved"
@@ -256,6 +229,39 @@ func collectBoxDriftView(parent context.Context, space string, names []string, u
 		}
 	}
 	return view, nil
+}
+
+// applyUpgradeTargetEvidence is the shared recreation classifier for the
+// upgrade review and the final bound stop recheck.
+func applyUpgradeTargetEvidence(view *boxDriftView, b boxstate.Box, read upgradeTargetRead) {
+	target, helperReason, targetErr := read.target, read.helperReason, read.err
+	oldRuntime := target != nil && target.runtimeNeedsRecreate
+	view.Upgrade = target
+	if targetErr != nil {
+		view.Error = targetErr.Error()
+	} else if helperReason != "" || oldRuntime {
+		switch view.Drift {
+		case boxstate.DriftInSync, boxstate.DriftNeedsRestart, boxstate.DriftLiveOnly, boxstate.DriftNeedsRecreate:
+			view.Drift = boxstate.DriftNeedsRecreate
+			if helperReason != "" {
+				view.Reasons = slices.Concat(view.Reasons, []boxstate.Reason{{
+					Code: boxstate.ReasonHelperRecreate, Message: helperReason,
+				}})
+			}
+			if oldRuntime && upgradeDriftReason(*view, boxstate.ReasonLauncherRecreate) == "" {
+				view.Reasons = append(view.Reasons, boxstate.Reason{
+					Code: boxstate.ReasonLauncherRecreate, Message: agentbox.RecreateWarning(b.Name),
+				})
+			}
+			// The runtime needs a new container: ask the resolution's
+			// one answer about this VM's copy of the box programs.
+			if boxstate.ProgramSetDamageMessage(view.Reasons) == "" {
+				if damage := b.ProgramSetDamage(); damage != nil {
+					view.Reasons = append(view.Reasons, boxstate.Reason{Code: boxstate.ReasonProgramSetDamaged, Message: damage.Error()})
+				}
+			}
+		}
+	}
 }
 
 // upgradeTargetRead is one box's upgrade target, read right after its drift.

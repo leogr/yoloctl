@@ -28,6 +28,8 @@ func newSpaceUpgradeCmd() *cobra.Command {
 		Short: "Update a space to this build and review box changes",
 		Long: `Selects this yoloctl build for the space and restarts eligible sessions from the previous build. Asks before replacing containers. Replacement discards files stored only in the container. Stopped boxes stay stopped. Answer yes for the named box. When several need replacement, the first question offers all for the listed boxes.
 
+At the end of the upgrade, any box that needs recreation and was not recreated will stop. It loses its sessions, forwards and tmpfs contents.
+
 On Firecracker and Lima, upgrade moves an existing managed chat box to the VM
 service before reviewing boxes. It keeps the room's identity, credentials and
 data. A room backup is saved on the native disk before the backend changes.
@@ -68,6 +70,7 @@ type spaceUpgradeRow struct {
 	command   string
 	confirm   bool
 	migration bool
+	finalStop bool
 	kind      sessionKind
 	restore   bool
 	// damage is the program_set_damaged sentence when the row would show or
@@ -91,9 +94,13 @@ const (
 
 type spaceUpgradeOps struct {
 	sessionRestartOffer
-	chatHandled map[string]string
-	room        func(context.Context) (managedchat.Status, error)
-	recreate    func(context.Context, spaceUpgradeRow) error
+	chatHandled      map[string]string
+	room             func(context.Context) (managedchat.Status, error)
+	recreate         func(context.Context, spaceUpgradeRow) error
+	stop             func(context.Context, upgradeFinalStopTarget) (upgradeFinalStopResult, error)
+	kept             map[string]upgradedDeclaration
+	participantStops map[string]upgradeStopRow
+	selected         *selectedUpgradeState
 	// vm is the space VM recreation decided before the controller update.
 	vm spaceUpgradeVMResult
 }
@@ -110,43 +117,29 @@ func finishRepairedSpaceUpgrade(cmd *cobra.Command, space string) error {
 }
 
 func finishSpaceUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap, vm spaceUpgradeVMResult) error {
-	var migrated chatUpgradeResult
-	if err := controllerJSON(cmd.Context(), boot, chatMigrateMethod, nil, nil, &migrated, cmd.ErrOrStderr()); err != nil {
-		return fmt.Errorf("controller selected, but managed chat migration failed: %w", err)
-	}
-	if migrated.ServiceMoved {
-		cliNotice(logging.Host, "Space %s chat now runs as a VM service. The pre-migration room backup was retained.", boot.Name)
-	} else if migrated.Reservation {
-		cliNotice(logging.Host, "Space %s chat room now uses the VM service.", boot.Name)
-	}
-	if migrated.Access != nil {
-		if !migrated.Access.validFor(boot.DiskID) {
-			return errors.New("chat upgrade reported an invalid room generation transition")
-		}
-		cliNotice(logging.Host, "Chat access upgraded. Existing channel grants were kept. Use Invite to bring an absent box into a channel.")
-		ctx := cmd.Context()
-		cmd.SetContext(context.WithValue(ctx, chatAccessUpgradeKey{}, *migrated.Access))
-		defer cmd.SetContext(ctx)
-	}
-	chatHandled, err := applySpaceChatDataUpgrade(cmd, boot)
+	ctx := cmd.Context()
+	addTeam, err := upgradeTeamDecision(ctx, boot)
 	if err != nil {
-		if errors.Is(err, errChatDataUpgradeDeclined) {
-			cliNotice(logging.Host, "Chat data migration left as you chose; run space upgrade when ready.")
-			return nil
-		}
 		return err
 	}
-	cliNotice(logging.Host, "Checking which boxes in %s need action.", boot.Name)
-	cliLog(slog.LevelDebug, logging.Host, "Selected controller build %s for space %s", boot.Bundle, boot.Name)
+	var declarations declarationUpgradeResult
+	declarationErr := controllerJSON(ctx, boot, upgradeDeclarationsMethod, nil, map[string][]string{addTeamUpgradeFlag: {fmt.Sprint(addTeam)}}, &declarations, cmd.ErrOrStderr())
+	selected := &selectedUpgradeState{kept: declarations.kept()}
+	cmd.SetContext(context.WithValue(ctx, selectedUpgradeStateKey{}, selected))
+	defer cmd.SetContext(ctx)
 	offer := hostSessionRestartOffer(cmd, boot)
 	offer.drift = func(ctx context.Context, names []string) ([]boxDriftView, error) {
 		var view []boxDriftView
 		err := controllerJSON(ctx, boot, boxDriftMethod, names, map[string][]string{upgradeDriftFlag: {"true"}}, &view, cmd.ErrOrStderr())
 		return view, err
 	}
+	if len(selected.kept) > 0 {
+		offer.inventory = func(ctx context.Context) ([]boxstate.Box, error) {
+			return readUpgradeReviewInventory(ctx, boot, cmd.ErrOrStderr(), selected)
+		}
+	}
 	ops := spaceUpgradeOps{
-		sessionRestartOffer: offer,
-		chatHandled:         chatHandled,
+		sessionRestartOffer: offer, kept: selected.kept, selected: selected,
 		room: func(ctx context.Context) (managedchat.Status, error) {
 			var status managedchat.Status
 			err := controllerJSON(ctx, boot, "chat.status", nil, nil, &status, cmd.ErrOrStderr())
@@ -163,8 +156,79 @@ func finishSpaceUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap, vm spac
 			err = callHostController(ctx, boot, req, controller.ClientIO{Out: cmd.OutOrStdout(), Err: cmd.ErrOrStderr(), Signals: signals})
 			return spaceUpgradeConnectionError(ctx, boot, err, false)
 		},
+		stop: func(ctx context.Context, target upgradeFinalStopTarget) (upgradeFinalStopResult, error) {
+			return upgradeStopForHost(ctx, boot, target, cmd.ErrOrStderr())
+		},
 		vm: vm,
 	}
+	stopAfterFailure := func(cause error) error {
+		if haltSpaceUpgrade(cause) || cmd.Context().Err() != nil {
+			return cause
+		}
+		ops.chatHandled = selected.previewed
+		rows, err := readSpaceUpgradePlan(cmd.Context(), boot.Name, ops)
+		if haltSpaceUpgrade(err) || cmd.Context().Err() != nil {
+			return errors.Join(cause, err, cmd.Context().Err(), declarations.failure())
+		}
+		pending := ordinaryUpgradeStopRows(rows)
+		for name, row := range selected.keptStops {
+			if _, participant := selected.previewed[name]; !participant {
+				pending[name] = row
+			}
+		}
+		for name, row := range selected.participantStops {
+			pending[name] = row
+		}
+		if len(pending) > 0 {
+			selected.warnStops()
+		}
+		count, stopErr := finishUpgradeStops(cmd.Context(), ops, pending)
+		if count > 0 {
+			cliNotice(logging.Host, "%s stopped at the end of upgrade.", boxCount(count))
+		}
+		return errors.Join(cause, err, stopErr, declarations.failure())
+	}
+	if declarationErr != nil {
+		return stopAfterFailure(fmt.Errorf("controller selected, but declaration upgrade failed: %w", declarationErr))
+	}
+	var migrated chatUpgradeResult
+	if err := controllerJSON(cmd.Context(), boot, chatMigrateMethod, nil, nil, &migrated, cmd.ErrOrStderr()); err != nil {
+		return stopAfterFailure(fmt.Errorf("controller selected, but managed chat migration failed: %w", err))
+	}
+	if migrated.ServiceMoved {
+		cliNotice(logging.Host, "Space %s chat now runs as a VM service. The pre-migration room backup was retained.", boot.Name)
+	} else if migrated.Reservation {
+		cliNotice(logging.Host, "Space %s chat room now uses the VM service.", boot.Name)
+	}
+	if migrated.Access != nil {
+		if !migrated.Access.validFor(boot.DiskID) {
+			return stopAfterFailure(errors.New("chat upgrade reported an invalid room generation transition"))
+		}
+		cliNotice(logging.Host, "Chat access upgraded. Existing channel grants were kept. Use Invite to bring an absent box into a channel.")
+		cmd.SetContext(context.WithValue(cmd.Context(), chatAccessUpgradeKey{}, *migrated.Access))
+	}
+	chatHandled, err := applySpaceChatDataUpgrade(cmd, boot)
+	if err != nil {
+		if errors.Is(err, errChatDataUpgradeDeclined) {
+			cliNotice(logging.Host, "Chat data migration declined. Run yoloctl space upgrade %s when ready.", boot.Name)
+			err := stopAfterFailure(nil)
+			if err == nil && selected.replacementCount > 0 {
+				cliNotice(logging.Host, "Space upgraded. 0 box actions completed. Replacements declined for %s.", boxCount(selected.replacementCount))
+			}
+			return err
+		}
+		return stopAfterFailure(err)
+	}
+	for name := range chatHandled {
+		delete(selected.participantStops, name)
+	}
+	ops.chatHandled = selected.previewed
+	if ops.chatHandled == nil {
+		ops.chatHandled = chatHandled
+	}
+	ops.participantStops = selected.participantStops
+	cliNotice(logging.Host, "Checking which boxes in %s need action.", boot.Name)
+	cliLog(slog.LevelDebug, logging.Host, "Selected controller build %s for space %s", boot.Bundle, boot.Name)
 	err = runSpaceUpgrade(cmd.Context(), boot.Name, ops)
 	warnHostDisk(cmd.Context(), boot)
 	return err
@@ -182,7 +246,7 @@ func readSpaceUpgradePlan(ctx context.Context, space string, ops spaceUpgradeOps
 			return nil, errors.New("box inventory contains an invalid or duplicate name")
 		}
 		seen[b.Name] = true
-		if _, handled := ops.chatHandled[b.Name]; handled {
+		if _, handled := ops.chatHandled[b.Name]; handled || keptUpgradeDeclaration(ops.kept, b) {
 			continue
 		}
 		if b.Declaration == boxstate.DeclarationDeclared {
@@ -210,7 +274,7 @@ func readSpaceUpgradePlan(ctx context.Context, space string, ops spaceUpgradeOps
 	for _, b := range boxes {
 		// A completed move owns this name for the invocation, even if a
 		// different declaration has since taken the name.
-		if _, handled := ops.chatHandled[b.Name]; handled {
+		if _, handled := ops.chatHandled[b.Name]; handled || keptUpgradeDeclaration(ops.kept, b) {
 			continue
 		}
 		rows = append(rows, classifySpaceUpgradeBox(space, b, drift[b.Name], room, roomErr))
@@ -258,7 +322,7 @@ func classifySpaceUpgradeBox(space string, b boxstate.Box, d boxDriftView, statu
 	if b.Declaration != boxstate.DeclarationDeclared || b.Config == nil {
 		return unavailable(boxStateReasonField(b))
 	}
-	if status.Room != nil && status.Room.Server.Name == b.Name {
+	if status.Room != nil && status.Room.Server.Name == b.Name && status.Room.Server.ID == b.Config.ID {
 		// The room's reserved server name is never reviewed as an ordinary
 		// box: the chat move retires its old server box.
 		r.action = upgradeManual
@@ -286,15 +350,17 @@ func classifySpaceUpgradeBox(space string, b boxstate.Box, d boxDriftView, statu
 		return unavailable("drift evidence unavailable: " + d.DriftError)
 	}
 
-	r.migration = d.LegacyRuntime || slices.ContainsFunc(d.Reasons, func(reason boxstate.Reason) bool {
-		switch reason.Code {
-		case boxstate.ReasonLauncherRecreate, boxstate.ReasonHelperRecreate, boxstate.ReasonAllocationRecreate:
-			return true
-		default:
-			return false
+	r.migration = isUpgradeRecreationMigration(d)
+	needsRecreate := upgradeNeedsRecreation(d)
+	if needsRecreate {
+		hash, err := upgradeManifestHash(b.Config)
+		if err != nil || hash != d.Upgrade.ManifestHash {
+			r = unavailable("box declaration changed during upgrade planning")
+			r.command = "yoloctl space upgrade " + space
+			return r
 		}
-	})
-	needsRecreate := r.migration || d.Drift == boxstate.DriftNeedsRecreate
+		r.finalStop = b.Runtime == boxstate.RuntimeRunning && d.Upgrade.Run.ID != "" && d.Upgrade.Run.StartedAt != "" && d.Upgrade.Run.PID >= 2
+	}
 	if damage := boxstate.ProgramSetDamageMessage(d.Reasons); needsRecreate && damage != "" {
 		r.action, r.damage, r.command = upgradeManual, damage, "yoloctl space recreate "+space
 		return r
@@ -326,15 +392,6 @@ func classifySpaceUpgradeBox(space string, b boxstate.Box, d boxDriftView, statu
 	stale = stale && b.Session.Holder != ""
 	switch {
 	case needsRecreate:
-		// The review shows the saved mode from inventory. Match that
-		// declaration to the drift target that will bind the replacement.
-		if hash, err := upgradeManifestHash(b.Config); err != nil || hash != d.Upgrade.ManifestHash {
-			// Inspecting changes nothing: a new upgrade plans from the
-			// changed declaration.
-			r = unavailable("box declaration changed during upgrade planning")
-			r.command = "yoloctl space upgrade " + space
-			return r
-		}
 		r.action, r.confirm = upgradeRecreate, true
 		const replacementRequired = "existing container requires explicit replacement"
 		driftReason := upgradeDriftReason(d, boxstate.ReasonDriftNeedsRecreate)
@@ -378,17 +435,37 @@ func upgradeRecreateCommand(space, name string) string {
 	return fmt.Sprintf("yoloctl box recreate %s --space %s --no-attach", name, space)
 }
 
-func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) error {
+func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) (result error) {
 	rows, err := readSpaceUpgradePlan(ctx, space, ops)
 	if err != nil {
 		return fmt.Errorf("controller updated, but box planning failed: %w", err)
+	}
+	pending := ordinaryUpgradeStopRows(rows)
+	if ops.selected != nil {
+		for name, row := range ops.selected.keptStops {
+			if _, participant := ops.selected.previewed[name]; !participant {
+				pending[name] = row
+			}
+		}
+	}
+	for name, row := range ops.participantStops {
+		pending[name] = row
+	}
+	if len(pending) > 0 {
+		if ops.selected != nil {
+			ops.selected.warnStops()
+		} else {
+			cliWarn(logging.Host, "%s", upgradeStopWarning)
+		}
 	}
 	for _, r := range rows {
 		reportSpaceUpgradeRow(r)
 	}
 
 	var declined, outstanding []string
-	declinedMigrations := 0
+	declinedReplacements := 0
+	var declinedReplacementRows []spaceUpgradeRow
+	completed := 0
 	outstandingByBox := map[string]int{}
 	addOutstanding := func(name, line string) {
 		if index, exists := outstandingByBox[name]; exists {
@@ -410,6 +487,34 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 		}
 		if len(outstanding) != 0 {
 			cliLogLines(prettylog.LevelWarn, logging.Host, "Outstanding box actions", outstanding)
+		}
+	}()
+	defer func() {
+		if !haltSpaceUpgrade(result) && ctx.Err() == nil {
+			stopped, stopErr := finishUpgradeStops(ctx, ops, pending)
+			if stopped > 0 {
+				cliNotice(logging.Host, "%s stopped at the end of upgrade.", boxCount(stopped))
+			}
+			result = errors.Join(result, stopErr)
+		}
+		if len(ops.kept) > 0 {
+			result = errors.Join(result, fmt.Errorf("%d declarations were kept; correct the reported settings and repeat upgrade", len(ops.kept)))
+		}
+		if result != nil && declinedReplacements != 0 {
+			cliNotice(logging.Host, "Replacements declined for %s.", boxCount(declinedReplacements))
+			for _, row := range declinedReplacementRows {
+				cliNotice(logging.Host, "%s", row.outstanding("replacement declined"))
+			}
+		}
+		if result == nil {
+			switch {
+			case declinedReplacements != 0:
+				cliNotice(logging.Host, "Space upgraded. %d box actions completed. Replacements declined for %s.", completed, boxCount(declinedReplacements))
+			case len(ops.vm.declined) != 0:
+				cliNotice(logging.Host, "Space upgraded. %d box actions completed. The VM recreate was left as you chose.", completed)
+			default:
+				cliNotice(logging.Host, "Controller updated and %d box actions completed.", completed)
+			}
 		}
 	}()
 	approved := make([]spaceUpgradeDecision, 0, len(rows))
@@ -444,7 +549,7 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 				var err error
 				consent, err = confirmSpaceUpgrade(ctx, input, ops.errw, space, r, offer)
 				if err != nil {
-					return fmt.Errorf("controller updated before consent. No box changes started: %w", err)
+					return fmt.Errorf("Controller updated. Could not read the answer. %w", err) //nolint:staticcheck // shown to the person as written
 				}
 				if consent == upgradeAcceptedAll {
 					approveAll, consent = true, upgradeAccepted
@@ -453,8 +558,9 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 			}
 			if consent != upgradeAccepted {
 				switch {
-				case consent == upgradeDeclined && r.migration:
-					declinedMigrations++
+				case consent == upgradeDeclined && r.action == upgradeRecreate:
+					declinedReplacements++
+					declinedReplacementRows = append(declinedReplacementRows, r)
 				case consent == upgradeDeclined:
 					declined = append(declined, r.outstanding("declined"))
 				default:
@@ -466,7 +572,6 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 		approved = append(approved, spaceUpgradeDecision{r, action})
 	}
 
-	completed := 0
 	for i, decision := range approved {
 		r, action := decision.row, decision.action
 		err := ctx.Err()
@@ -510,20 +615,14 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) err
 			return spaceUpgradeFailure(approved[i:], err, completed)
 		}
 		completed++
+		if action == upgradeRecreate {
+			delete(pending, r.box.Name)
+		}
 	}
 	if len(outstanding) != 0 || len(ops.vm.outstanding) != 0 {
 		return asUserError(fmt.Errorf("controller updated; %d box actions completed, %d outstanding", completed, len(outstanding)+len(ops.vm.outstanding)))
 	}
-	declinedCount := len(declined) + declinedMigrations
-	if len(ops.vm.declined) != 0 && declinedCount == 0 {
-		cliNotice(logging.Host, "Space upgraded. %d box actions completed. The VM recreate was left as you chose.", completed)
-		return nil
-	}
-	if declinedCount != 0 {
-		cliNotice(logging.Host, "Space upgraded. %d box actions completed. %s left as you chose.", completed, boxCount(declinedCount))
-	} else {
-		cliNotice(logging.Host, "Controller updated and %d box actions completed.", completed)
-	}
+
 	return nil
 }
 

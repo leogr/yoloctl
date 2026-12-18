@@ -1,0 +1,17 @@
+schema_version: 1
+name: masking
+space: work
+id: 0000000000000000000000000000000b
+agent: codex
+account: fixture
+image: yoloctl/agentbox:ubuntu-24.04
+no_default_prompt: true
+workdir:
+    mode: ephemeral
+    source: /var/lib/yoloctl/agentboxes/masking
+features:
+    - yolo.chat.skill
+mounts:
+    - source: /home/fixture/codex
+      target: /etc/codex
+      read_only: true

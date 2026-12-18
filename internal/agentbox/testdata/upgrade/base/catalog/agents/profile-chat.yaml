@@ -1,0 +1,72 @@
+name: profile-chat
+image: yoloctl/agentbox:ubuntu-24.04
+command: codex
+default_args:
+    - --ask-for-approval
+    - never
+    - --sandbox
+    - danger-full-access
+default_prompt:
+    env: YOLOCTL_PROMPT_FILE
+npm_package: '@openai/codex'
+state_container_path: /home/sandbox/.codex
+state_archive_excludes:
+    - tmp/arg0
+    - tmp/arg0-linux
+    - app-server-control/app-server-control.sock
+    - app-server-daemon/daemon.pid
+    - app-server-daemon/daemon-updater.pid
+    - app-server-daemon/app-server.pid
+    - app-server-daemon/app-server-updater.pid
+required_env:
+    CODEX_HOME: '{{state_dir}}'
+auth:
+    format: codex
+    credential_file: auth.json
+secret_injection:
+    - secret: AWS_ACCESS_KEY_ID
+    - secret: AWS_SECRET_ACCESS_KEY
+    - secret: AWS_SESSION_TOKEN
+    - secret: AWS_BEARER_TOKEN_BEDROCK
+requires_features:
+    - codex
+    - github
+    - yolo.agent.observe-codex
+    - yolo.chat.skill
+session:
+    id_format: uuid
+    resume_argv:
+        - '{{command}}'
+        - resume
+        - '{{session_id}}'
+    resume_omit_value_args:
+        - -m
+        - --model
+    reserved_args:
+        - resume
+    observe:
+        push: yolo.agent.observe-codex
+        selection: unknown
+        errors:
+            source: codex_failed_turn
+            codes:
+                contextWindowExceeded:
+                    category: context_limit
+                cyberPolicy:
+                    category: policy_refusal
+                rateLimitExceeded:
+                    category: rate_limit
+                unauthorized:
+                    category: authentication
+                usageLimitExceeded:
+                    category: plan_limit
+usage:
+    missing_status: Data not available yet
+    eligibility: Codex doesn’t report rolling limits with an OpenAI API key.
+    reset:
+        clock: "15:04"
+        dated: 15:04 on Jan 2
+        upcoming: resets
+        passed: reset
+        inline: true
+    credits_label: Credits

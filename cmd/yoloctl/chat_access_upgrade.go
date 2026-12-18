@@ -124,7 +124,7 @@ func upgradeManagedChat(ctx context.Context, store managedchat.Store, notice io.
 	if err := requireInstalledChatPairFn(ctx); err != nil {
 		return result, err
 	}
-	boxes, err := newBoxStateResolver().ResolveSpace(ctx, store.Space, boxstate.RuntimeInventory)
+	boxes, err := readUpgradeInventory(ctx, store.Space)
 	if err != nil {
 		return result, err
 	}
@@ -152,7 +152,7 @@ func upgradeManagedChat(ctx context.Context, store managedchat.Store, notice io.
 		if err != nil {
 			return result, err
 		}
-		boxes, err = newBoxStateResolver().ResolveSpace(ctx, store.Space, boxstate.RuntimeInventory)
+		boxes, err = readUpgradeInventory(ctx, store.Space)
 		if err != nil {
 			return result, err
 		}

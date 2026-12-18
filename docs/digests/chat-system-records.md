@@ -115,7 +115,7 @@ publication. A confirmed `NO_JOINED_CHANNELS` for that selector is a quiet skip.
 12. <a id="source-12"></a> [Catalog refresh](../../internal/chatstream/channel_catalog.go#L135-L139) — restores live connection capabilities before replacing the catalog and wire header.
 13. <a id="source-13"></a> [SYSTEM wire exchange](../../internal/chatpublish/publish.go#L21-L167) — `SystemPost`, `SystemPublish` and reply classification.
 14. <a id="source-14"></a> [AIRC publish contract](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/operations.md#L171-L230) — audiences, records and acknowledgment.
-15. <a id="source-15"></a> [Controller callback](../../cmd/yoloctl/controller_internal.go#L439-L449) — `serveController` wires `PostChatSystem` for background producers.
+15. <a id="source-15"></a> [Controller callback](../../cmd/yoloctl/controller_internal.go#L443-L453) — `serveController` wires `PostChatSystem` for background producers.
 16. <a id="source-16"></a> [AIRC JSONL routing](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/agent-api.md#L833-L846).
 17. <a id="source-17"></a> [Page cursor and gap](../../internal/chatstream/channels_client.go#L253-L289) — `readOne`.
 18. <a id="source-18"></a> [Legacy live delivery](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/server/core/system.rs#L314-L374).

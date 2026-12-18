@@ -113,6 +113,11 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 				}
 			}
 			if action == "start" || upgrade {
+				if upgrade {
+					if err := upgradeFeatureCollision(space); err != nil {
+						return err
+					}
+				}
 				// Compatibility may offer recreation before taking the lifecycle
 				// lock. Refuse an unbootable target before that offer as well.
 				boot, err := loadRequiredSpaceBootstrap(space)
@@ -205,6 +210,11 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 						return err
 					}
 					return finishRepairedSpaceUpgrade(cmd, space)
+				}
+				if upgrade {
+					if err := bindUpgradeSelection(cmd.Context(), boot); err != nil {
+						return err
+					}
 				}
 				if err := retireControllerSeed(space); err != nil || !update {
 					if err == nil {

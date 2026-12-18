@@ -89,6 +89,10 @@ func validatedDataMounts(c *Config) ([]DataMount, error) {
 	if err := ValidateCodexRequirementsDeclaration(c); err != nil {
 		return nil, err
 	}
+	return validatedDataMountsForFolders(c)
+}
+
+func validatedDataMountsForFolders(c *Config) ([]DataMount, error) {
 	resolved, err := ResolveDataMounts(c)
 	if err != nil || len(resolved) == 0 {
 		return resolved, err
@@ -335,4 +339,21 @@ func (a LiveApplier) RemoveBoxData(ctx context.Context, space, name string) erro
 		return dataStorageError(c, err)
 	}
 	return releaseCodexProjection(c)
+}
+
+// UpgradeCodexMaskingTarget identifies the retained mount for the corrective
+// upgrade edit. Other declaration errors have their own repair.
+func UpgradeCodexMaskingTarget(c *Config, cause error) string {
+	if c == nil || !errors.Is(cause, errCodexRequirementsMasked) {
+		return ""
+	}
+	if target := c.Workdir.ContainerPath(); codexRequirementsPathOverlap(target) {
+		return target
+	}
+	for _, mount := range c.Mounts {
+		if codexRequirementsPathOverlap(mount.Target) {
+			return mount.Target
+		}
+	}
+	return ""
 }

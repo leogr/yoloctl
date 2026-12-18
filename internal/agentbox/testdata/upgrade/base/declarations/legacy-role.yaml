@@ -1,0 +1,15 @@
+schema_version: 1
+name: legacy-role
+space: work
+id: "00000000000000000000000000000005"
+agent: codex
+account: fixture
+image: yoloctl/agentbox:ubuntu-24.04
+default_role:
+    source: fixture-role
+    digest: dedaf4748b66c79987a69709a2377c7cd67fceecd69cc959cd9a983800e8a22e
+    markdown: |
+        Synthetic frozen role text.
+workdir:
+    mode: ephemeral
+    source: /var/lib/yoloctl/agentboxes/legacy-role

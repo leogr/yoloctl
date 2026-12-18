@@ -1,0 +1,9 @@
+{
+  "channel": "release",
+  "config_root": "/tmp/sol6-stable-text.lYOw14/version-config/yoloctl",
+  "cache_root": "/tmp/sol6-stable-text.lYOw14/version-cache/yoloctl",
+  "yoloctl": "v0.5.0",
+  "openshell_sandbox": "v0.1.10",
+  "bundle": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "controller_protocol": 3
+}

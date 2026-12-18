@@ -98,6 +98,10 @@ target and a positive size: memory for one container run, with no host path,
 grant or native directory. It charges the box's memory limit or, with shared
 memory, the workload pool, capped by its size. [1](#source-1) [8](#source-8)
 
+[FACT] Explicit space upgrade projects older saved declarations into the
+current schema, with strict validation and identity preservation before publication.
+[1](#source-1)
+
 [FACT] Agentless boxes can declare non-secret `session_command` argv for their
 managed session. A manual AIRC server box can run `aircd` this way, retaining the
 normal box/account and confined launch model. Features install tools and a

@@ -181,7 +181,7 @@ redraw. [22](#source-22) [23](#source-23) [24](#source-24) [27](#source-27)
 1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L268) — `recipeSessionPrecheck`, `recipeAttachResult`, `recipeBoxLaunch` and `verifiedRecipeLaunch`. The ID remedies are in stop_remedy.go.
 2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L917-L920) — `NeedsScreen`.
 3. <a id="source-3"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L143) — `validateChatAttachCommand`, `existingPiRecipeLaunch`.
-4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L723) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.
+4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L727) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.
 5. <a id="source-5"></a> [Stream client](../../cmd/yoloctl/recipe_terminal.go#L90) — `startBoxUseTerminal`, `boxUseTerminal` (`SubmitStatus`), `refusalRecords`; `boxUseLogSink` and `boxUseRecipeInputKey` in box_use.go; `IsSessionChanged` in internal/session/view.go.
 6. <a id="source-6"></a> [Screen steps](../../internal/recipe/terminal.go#L133) — `look`, `observe`, `screenCond`, `wait`, `checkUnmetWait`, `key`, `readScreen`.
 7. <a id="source-7"></a> [Draft and echo classification](../../internal/recipe/terminal.go#L245-L346) — `ownDraft`, `shownOn`, `echoOn`, `freshDraft`, `typeText`, `submit` and `cellPrefix`.

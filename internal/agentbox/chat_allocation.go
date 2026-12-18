@@ -24,6 +24,16 @@ func WithChatFolderPreservation(ctx context.Context, disk, box string, moves man
 
 // PreviewChatFolderPreservation is a read on the disk that owns the box.
 func PreviewChatFolderPreservation(c *Config) (managedchat.ParticipantFolderMoves, error) {
+	return previewChatFolderPreservation(c, true)
+}
+
+// PreviewUpgradeChatFolderPreservation observes retained folders even when the
+// current Codex requirements constraint must be resolved before publication.
+func PreviewUpgradeChatFolderPreservation(c *Config) (managedchat.ParticipantFolderMoves, error) {
+	return previewChatFolderPreservation(c, false)
+}
+
+func previewChatFolderPreservation(c *Config, validateCodex bool) (managedchat.ParticipantFolderMoves, error) {
 	var moves managedchat.ParticipantFolderMoves
 	if !spaceenv.Native() {
 		return moves, nil
@@ -38,7 +48,12 @@ func PreviewChatFolderPreservation(c *Config) (managedchat.ParticipantFolderMove
 	proposed := *c
 	proposed.chatLayout = ""
 	proposed.chat = nil
-	if err := ValidateDataMountDeclaration(&proposed); err != nil {
+	if validateCodex {
+		if err := ValidateCodexRequirementsDeclaration(&proposed); err != nil {
+			return moves, err
+		}
+	}
+	if _, err := validatedDataMountsForFolders(&proposed); err != nil {
 		return moves, err
 	}
 	store := nativeChatProjectionStore(c)

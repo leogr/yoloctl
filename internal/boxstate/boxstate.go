@@ -185,12 +185,14 @@ type Box struct {
 }
 
 type Resolver struct {
-	ListSpaces     func(context.Context) ([]vmhost.Instance, error)
-	ListContainers func(context.Context, string) ([]container.Container, error)
-	ProbeSession   func(context.Context, string, string, bool) SessionInfo
-	InspectActual  func(context.Context, *agentbox.Config) (agentbox.ActualState, error)
-	ComposePolicy  func(*agentbox.Config) ([]byte, error)
-	ResolvedImage  func(*agentbox.Config) (string, bool, error)
+	// LoadDeclaration is set only by explicit upgrade inventory. Other reads use agentbox.Load.
+	LoadDeclaration func(space, name string) (*agentbox.Config, error)
+	ListSpaces      func(context.Context) ([]vmhost.Instance, error)
+	ListContainers  func(context.Context, string) ([]container.Container, error)
+	ProbeSession    func(context.Context, string, string, bool) SessionInfo
+	InspectActual   func(context.Context, *agentbox.Config) (agentbox.ActualState, error)
+	ComposePolicy   func(*agentbox.Config) ([]byte, error)
+	ResolvedImage   func(*agentbox.Config) (string, bool, error)
 	// Conversation describes a declared agent box's conversation identity.
 	// Nil skips it.
 	Conversation func(context.Context, Box) *agentsession.Status
@@ -359,7 +361,7 @@ func (r Resolver) resolveSpace(ctx context.Context, space string, depth Depth, s
 		}
 	}
 
-	all, byName, err := declaredBoxes(space)
+	all, byName, err := declaredBoxes(space, r.LoadDeclaration)
 	if err != nil {
 		return nil, err
 	}
@@ -528,7 +530,10 @@ func incompleteAtDeadline(ctx context.Context, b *Box) {
 	b.Reasons = append(b.Reasons, Reason{Code: ReasonDriftError, Message: b.DriftError})
 }
 
-func declaredBoxes(space string) ([]Box, map[string]int, error) {
+func declaredBoxes(space string, load func(string, string) (*agentbox.Config, error)) ([]Box, map[string]int, error) {
+	if load == nil {
+		load = agentbox.Load
+	}
 	names, err := agentbox.ListNames(space)
 	if err != nil {
 		return nil, nil, err
@@ -544,7 +549,7 @@ func declaredBoxes(space string) ([]Box, map[string]int, error) {
 			Session:     SessionInfo{State: SessionUnknown},
 			Drift:       DriftUnknown,
 		}
-		cfg, err := agentbox.Load(space, name)
+		cfg, err := load(space, name)
 		if err == nil {
 			err = agentbox.ValidateCacheDeclaration(cfg)
 		}

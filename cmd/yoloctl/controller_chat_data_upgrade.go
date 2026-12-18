@@ -8,7 +8,6 @@ import (
 	"io"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
-	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
@@ -27,7 +26,6 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 	if err := decodeBoundedJSON(bytes.NewReader(req.Payload), &request, managedchat.MaxDocument); err != nil {
 		return err
 	}
-	plan := request.chatDataUpgradePlan
 	unlock, err := spacelock.Acquire(ctx, req.Space, true)
 	if err != nil {
 		return err
@@ -46,6 +44,11 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 	if err != nil {
 		return err
 	}
+	return runChatDataUpgradeLocked(ctx, req.Space, request, store, managedchat.UpgradeRetirements{Dir: spaceenv.RunRoot}, notice)
+}
+
+func runChatDataUpgradeLocked(ctx context.Context, space string, request chatDataUpgradeRequest, store managedchat.Store, retirements managedchat.UpgradeRetirements, notice io.Writer) error {
+	plan := request.chatDataUpgradePlan
 	room, err := store.Load()
 	if err != nil {
 		return err
@@ -56,16 +59,19 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 	if err := store.Verify(room); err != nil {
 		return err
 	}
-	boxes, err := newBoxStateResolver().ResolveSpace(ctx, req.Space, boxstate.RuntimeInventory)
+	boxes, err := readUpgradeInventory(ctx, space)
 	if err != nil {
 		return err
 	}
-	inventory, err := chatInventory(boxes)
+	inventory, err := chatUpgradeInventoryFromBoxes(space, boxes, room)
 	if err != nil {
 		return err
 	}
-	client := newChatRuntimeClient(req.Space, notice)
-	retirements := managedchat.UpgradeRetirements{Dir: spaceenv.RunRoot}
+	byName := map[string]*agentbox.Config{}
+	for _, box := range boxes {
+		byName[box.Name] = box.Config
+	}
+	client := newChatRuntimeClient(space, notice)
 	actual := make(map[string]*container.Details, len(plan.Targets))
 	members := make(map[string]managedchat.Member, len(plan.Targets))
 	cfgs := make(map[string]*agentbox.Config, len(plan.Targets))
@@ -82,16 +88,22 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 		}
 		member, err := room.RevokeTarget(target.Member)
 		if err != nil || member.Revoked || member.Name != target.Box || member.BoxID != target.BoxID {
-			return fmt.Errorf("chat membership changed since migration consent; run yoloctl space upgrade %s again to review the current targets", req.Space)
+			return fmt.Errorf("chat membership changed since migration consent; run yoloctl space upgrade %s again to review the current targets", space)
 		}
-		cfg, err := agentbox.Load(req.Space, target.Box)
-		if err != nil {
-			return err
+		cfg := byName[target.Box]
+		if !request.RecordVMRetirement {
+			cfg, err = agentbox.Load(space, target.Box)
+			if err != nil {
+				return err
+			}
+		}
+		if cfg == nil {
+			return errors.New("chat data upgrade declaration unavailable")
 		}
 		if cfg.ID != target.BoxID {
 			return errors.New("chat data upgrade found a replaced box declaration")
 		}
-		if err := agentbox.RequireChatMemberFeature(cfg, member.ID); err != nil {
+		if err := requireUpgradeMemberFeature(cfg, member.ID); err != nil {
 			return err
 		}
 		if err := store.VerifyLegacyFolderMoves(room, member, target.ChatFolders); err != nil {
@@ -102,11 +114,11 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 		switch {
 		case request.RecordVMRetirement:
 			if present || target.Run.ID == "" {
-				return fmt.Errorf("box %s did not retain the approved retirement after VM replacement; run yoloctl space upgrade %s again", target.Box, req.Space)
+				return fmt.Errorf("box %s did not retain the approved retirement after VM replacement; run yoloctl space upgrade %s again", target.Box, space)
 			}
 		case !present:
 			if err := checkMissingChatDataUpgradeRuntime(plan, target, retirements); err != nil {
-				return fmt.Errorf("%w; run yoloctl space upgrade %s again to review the current targets", err, req.Space)
+				return fmt.Errorf("%w; run yoloctl space upgrade %s again to review the current targets", err, space)
 			}
 		default:
 			details, err := client.Inspect(ctx, target.Box)
@@ -121,12 +133,12 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 			}
 			if !cfg.FixedChatInstalled() {
 				if err := checkChatDataUpgradeRuntime(target, details); err != nil {
-					return fmt.Errorf("%w; run yoloctl space upgrade %s again to review the current targets", err, req.Space)
+					return fmt.Errorf("%w; run yoloctl space upgrade %s again to review the current targets", err, space)
 				}
 				actual[target.Box] = details
 			}
 		}
-		boxLifecycleFootprint(ctx, req.Space, target.Box, boxRequest{}, &scope)
+		boxLifecycleFootprint(ctx, space, target.Box, boxRequest{}, &scope)
 	}
 	var replacements []*agentbox.Config
 	if !request.RecordVMRetirement {

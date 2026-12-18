@@ -148,10 +148,14 @@ Each replacement requires terminal consent. For multiple replacements the first
 recreation prompt offers `all` for the displayed list. A yes approves the
 named box. A verified build mismatch can offer replacement for a stopped
 box, which stays stopped after replacement. A stopped box with only saved
-edits keeps its follow-up command. Declining a replacement leaves that box
-alone. Explicit declines keep a successful exit when everything else
-completes. Unresolved actions and failures return nonzero. Completion accepts
-running or stopped configured spaces. [36](#source-36)
+edits keeps its follow-up command. The selected controller validates and writes
+upgraded declarations before chat and ordinary box review. The previous build's
+capability determines the one-time explicit chat to team addition. At the end
+of the upgrade, each verified running box still needing recreation stops,
+losing its sessions, forwards and tmpfs contents. Completed replacements and
+boxes without recreation drift stay running. Explicit declines keep a
+successful exit when everything else completes. Unresolved actions and
+failures return nonzero. Completion accepts running or stopped configured spaces. [36](#source-36)
 
 [FACT] Host-only `space set SPACE --memory auto|SIZE --cpus N` and
 `space edit SPACE` change VM RAM/CPU settings only while the VM is verified

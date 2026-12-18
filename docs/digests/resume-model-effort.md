@@ -99,7 +99,7 @@ after verifying the installed text.
 5. <a id="source-5"></a> [Codex 0.170 resume configuration](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/tui/src/app/config_persistence.rs#L31-L55) — native restore and explicit overrides.
 6. <a id="source-6"></a> [Native selection](../../cmd/yoloctl/session_model.go#L16-L81) — `selectManagedModel` uses the selection contract of the profile's adapter.
 7. <a id="source-7"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L873-L899) — `resolveSessionArgv`.
-8. <a id="source-8"></a> [Holder check](../../internal/boxstate/boxstate.go#L667-L685) — `probeHolderMarker` and `acceptHolderStats`.
+8. <a id="source-8"></a> [Holder check](../../internal/boxstate/boxstate.go#L672-L690) — `probeHolderMarker` and `acceptHolderStats`.
 9. <a id="source-9"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L130-L205) — `buildInspectModelResolution`.
 10. <a id="source-10"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L291-L416) — selection after the saved target check and before environment wrapping.
 11. <a id="source-11"></a> [Marker publication](../../internal/session/holder.go#L283-L290) — the holder stores the same stats-session digest that it reports through its socket.

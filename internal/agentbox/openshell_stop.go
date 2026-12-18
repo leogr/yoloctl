@@ -61,6 +61,9 @@ func (a LiveApplier) StopRuntimeForResult(ctx context.Context, name, id string) 
 	if details.ID != id || details.Name != name || details.Labels[LabelAgentbox] != name || details.Labels[LabelSpace] != a.Client.Env() {
 		return fmt.Errorf("container %s is no longer box %s's container", shortContainerID(id), name)
 	}
+	if err := container.CheckRequiredStopRun(ctx, details); err != nil {
+		return err
+	}
 	if !details.Running {
 		return nil
 	}

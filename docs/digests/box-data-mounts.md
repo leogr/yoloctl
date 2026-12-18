@@ -82,10 +82,10 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 ## Sources
 
 1. <a id="source-1"></a> [Box manifest](../../internal/agentbox/agentbox.go#L148-L161).
-2. <a id="source-2"></a> [Resolution and collision handling](../../internal/agentbox/data_mounts.go#L30-L100).
+2. <a id="source-2"></a> [Resolution and collision handling](../../internal/agentbox/data_mounts.go#L30-L104).
 3. <a id="source-3"></a> [Show](../../cmd/yoloctl/agentbox.go#L452-L469).
 4. <a id="source-4"></a> [Relative and guest layout](../../internal/layout/boxdata.go#L1-L29).
-5. <a id="source-5"></a> [Disk proof, bind construction and lifecycle checks](../../internal/agentbox/data_mounts.go#L102-L335).
+5. <a id="source-5"></a> [Disk proof, bind construction and lifecycle checks](../../internal/agentbox/data_mounts.go#L106-L339).
 6. <a id="source-6"></a> [Ordinary creation](../../internal/agentbox/openshell_create_linux.go#L59-L89).
 7. <a id="source-7"></a> [Read and write policy](../../internal/agentbox/compose.go#L45-L80).
 8. <a id="source-8"></a> [Observed mounts and drift](../../internal/agentbox/diff.go#L366-L388).
@@ -105,13 +105,13 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 22. <a id="source-22"></a> [Runtime refresh](../../internal/agentbox/codex_projection.go#L462-L585) — `RefreshCodexTeam` and `refreshSavedCodexProjection`.
 23. <a id="source-23"></a> [File ownership](../../internal/agentbox/codex_projection.go#L231-L267) — `verifiedCodexRequirements`.
 24. <a id="source-24"></a> [Source ownership for archive](../../internal/agentbox/codex_projection.go#L148-L159) — checks the source declaration and the retained file before omission.
-25. <a id="source-25"></a> [Policy and declaration validation](../../internal/agentbox/data_mounts.go#L87-L138).
+25. <a id="source-25"></a> [Policy and declaration validation](../../internal/agentbox/data_mounts.go#L87-L142).
 26. <a id="source-26"></a> [Native projection regression](../../internal/agentbox/data_mounts_test.go#L98-L113) — legacy resolution keeps only explicit leaves.
-27. <a id="source-27"></a> [Save before identity publication](../../internal/agentbox/agentbox.go#L759-L810).
+27. <a id="source-27"></a> [Save before identity publication](../../internal/agentbox/agentbox.go#L766-L817).
 28. <a id="source-28"></a> [Prospective set validation](../../cmd/yoloctl/agentbox_reconcile.go#L797-L804).
 29. <a id="source-29"></a> [Retained ownership recreate decision](../../internal/agentbox/diff.go#L378-L383).
 30. <a id="source-30"></a> [First assignment proof for the retained projection](../../internal/agentbox/codex_projection.go#L271-L310).
-31. <a id="source-31"></a> [First identity assignment](../../internal/agentbox/identity.go#L26-L49).
+31. <a id="source-31"></a> [First identity assignment](../../internal/agentbox/identity.go#L28-L51).
 32. <a id="source-32"></a> [Receipt verification on the retained run](../../internal/agentbox/codex_projection.go#L414-L488).
 33. <a id="source-33"></a> [Inspect](../../cmd/yoloctl/agentbox_inspect.go#L635-L641).
 34. <a id="source-34"></a> [Reduced Codex inspection](../../cmd/yoloctl/agentbox_inspect.go#L813-L836) — `inspectCodexTeamDetails`, verified by `TestInspectCodexTeamRetainsInstalledChatLayout` on `821761474` and accompanying changes.

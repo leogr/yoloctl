@@ -257,6 +257,8 @@ func TestSpaceUpgradeBootsRetainedVMAndSelectedControllerBeforeReadingChat(t *te
 					return out.Encode(managedchat.Status{})
 				case "box.inventory":
 					return out.Encode([]controllerBoxView{})
+				case upgradeDeclarationsMethod:
+					return out.Encode(declarationUpgradeResult{})
 				case chatMigrateMethod:
 					return out.Encode(false)
 				default:
@@ -274,7 +276,7 @@ func TestSpaceUpgradeBootsRetainedVMAndSelectedControllerBeforeReadingChat(t *te
 			if err := runRetainedUpgrade(t.Context(), boot.Name, strings.NewReader("y\n"), &screen); err != nil {
 				t.Fatal(err)
 			}
-			want := []string{"require disk", "set mounts", "bind disk", "set resources", "boot", "deploy", "ping", "retained room", "retained chat inventory", "replace", chatMigrateMethod, "replacement chat inventory", "box.inventory", "chat.status"}
+			want := []string{"require disk", "set mounts", "bind disk", "set resources", "boot", "deploy", "ping", "retained room", "retained chat inventory", "replace", upgradeDeclarationsMethod, chatMigrateMethod, "replacement chat inventory", "box.inventory", "chat.status"}
 			if !slices.Equal(events, want) ||
 				!strings.Contains(logs.String(), "Starting space fixture to check chat data before VM replacement.") ||
 				!strings.Contains(logs.String(), "Upgraded space fixture") ||
@@ -449,6 +451,8 @@ func TestSpaceUpgradeDefersRetirementOnChatNoOrEOF(t *testing.T) {
 							return out.Encode([]boxDriftView{{Name: member.Name, Drift: boxstate.DriftNeedsCreate}})
 						}
 						return out.Encode([]boxDriftView{{Name: member.Name, Drift: boxstate.DriftInSync, Upgrade: &upgradeTarget{Run: run}}})
+					case upgradeDeclarationsMethod:
+						return out.Encode(declarationUpgradeResult{})
 					case chatMigrateMethod:
 						if !replaced {
 							t.Fatal("post-replacement migration began before consent")
@@ -797,6 +801,8 @@ func TestSpaceUpgradeLateControllerFailuresRetainTheirPhase(t *testing.T) {
 				}
 				out := json.NewEncoder(streams.Out)
 				switch req.Method {
+				case upgradeDeclarationsMethod:
+					return out.Encode(declarationUpgradeResult{})
 				case chatMigrateMethod:
 					return out.Encode(false)
 				case "chat.status":

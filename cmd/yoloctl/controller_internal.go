@@ -146,6 +146,10 @@ var controllerOperations = map[string]controller.Operation{
 	"space.storage":         {},
 	"space.storage.set":     {Mutates: true, EffectGated: true, Footprint: controller.FootprintGlobal},
 	"space.validate-grants": {},
+
+	upgradeReviewInventoryMethod: {},
+	upgradeStopMethod:            {Mutates: true, EffectGated: true, Footprint: controller.FootprintBox | controller.FootprintPorts | controller.FootprintChat | controller.FootprintImages},
+	upgradeDeclarationsMethod:    {Mutates: true, EffectGated: true, Footprint: controller.FootprintBox},
 }
 
 type controllerReleaseKey struct{}
@@ -887,6 +891,15 @@ func executeControllerWorker(ctx context.Context, work controller.WorkerInput) e
 	}
 	if handled, err := runControllerStorageSet(ctx, work.Request, os.Stdout); handled {
 		return err
+	}
+	if work.Request.Method == upgradeReviewInventoryMethod {
+		return runUpgradeReviewInventory(ctx, work.Request, os.Stdout)
+	}
+	if work.Request.Method == upgradeStopMethod {
+		return runControllerUpgradeStop(ctx, work.Request, os.Stdout, os.Stderr)
+	}
+	if work.Request.Method == upgradeDeclarationsMethod {
+		return runControllerDeclarationUpgrade(ctx, work.Request, os.Stdout, os.Stderr)
 	}
 	if work.Request.Method == chatMigrateMethod {
 		return runControllerChatMigration(ctx, work.Request, os.Stdout, os.Stderr)

@@ -2,6 +2,7 @@
 
 Verification: `a4322a8c233da5f9eeb51239db68fab34d55f9b0` plus accompanying N1/N2 changes; acknowledgment removal re-read at `433a380405cd3f5dc4b1b12b2ed06a6c4ed4a96e` and accompanying changes;
 re-read cited symbols when changing behavior.
+Stable text declaration upgrade and final stops verified on `df91933d70c1c43e769e7f112271a3415307ebf3` and the accompanying foundation and upgrade changes.
 
 [FACT] Registered mutations use typed effect gates and recorded footprints.
 After permission, checkpoints carry scope expansions, HMAC-SHA256 document
@@ -27,6 +28,14 @@ Failures preserve remaining protection, including after a partial lease deletion
 Ended strict residual facts are excluded from admission-capacity accounting; they
 are never evicted to admit work. Image cleanup and abandoned
 jobs also close interrupted, not as success. [5](#source-5) [8](#source-8) [20](#source-20)
+
+[FACT] Explicit declaration upgrade publishes changed declarations individually
+under native space and box locks. Confirmed changes are reported as they occur.
+An unsuccessful validation leaves its original in place, and independent rows
+can continue. An interrupted or uncertain manifest publication earns no success
+line and is never replayed. A later explicit upgrade reads the current
+declaration and the build currently selected, which cannot infer an earlier
+missed one-time team addition. [21](#source-21)
 
 [FACT] Finished outcomes hold nothing. Running permitted executions still reserve
 their footprints and conflicting gates wait; completed setups and authorized
@@ -89,8 +98,8 @@ establish native VM/power-loss qualification. [16](#source-16) [19](#source-19)
 11. <a id="source-11"></a> [internal/controller/recovery_scheduler.go](../../internal/controller/recovery_scheduler.go#L1) — ledger, `RunRecovery`, `repairStorage`, `publishApplied`.
 12. <a id="source-12"></a> [internal/controller/verifier.go](../../internal/controller/verifier.go#L1) — `RunVerifier` descriptors and bounds.
 13. <a id="source-13"></a> [cmd/yoloctl/controller_verify.go](../../cmd/yoloctl/controller_verify.go#L27) — read-only verifier worker.
-14. <a id="source-14"></a> [cmd/yoloctl/controller_internal.go](../../cmd/yoloctl/controller_internal.go#L382-L434) — `serveController` current identity verification;
-    [degraded recovery](../../cmd/yoloctl/controller_internal.go#L513-L515).
+14. <a id="source-14"></a> [cmd/yoloctl/controller_internal.go](../../cmd/yoloctl/controller_internal.go#L386-L438) — `serveController` current identity verification;
+    [degraded recovery](../../cmd/yoloctl/controller_internal.go#L517-L519).
 15. <a id="source-15"></a> [internal/controller/server.go](../../internal/controller/server.go#L1) — admission, gate, ping, receipt views and finalization.
 16. <a id="source-16"></a> [internal/controller/recovery_scheduler_test.go](../../internal/controller/recovery_scheduler_test.go#L1) — storage identity loss/restoration, responsive reads, repair and drain regressions.
 
@@ -100,3 +109,5 @@ establish native VM/power-loss qualification. [16](#source-16) [19](#source-19)
 19. <a id="source-19"></a> [internal/controller/interrupted_test.go](../../internal/controller/interrupted_test.go#L1) — migration, observation and compatibility controls.
 
 20. <a id="source-20"></a> [internal/controller/image_backend.go](../../internal/controller/image_backend.go#L1) — strict earlier-format boot facts, alias candidates and post-GC reconciliation; controls in legacy_image_residual_test.go.
+
+21. <a id="source-21"></a> [Upgrade publication](../../cmd/yoloctl/controller_declarations_upgrade.go#L46-L224) — per-box results and uncertain `publishUpgradedDeclaration`. source selection (`cmd/yoloctl/space_upgrade_declarations.go:L73-L121`).

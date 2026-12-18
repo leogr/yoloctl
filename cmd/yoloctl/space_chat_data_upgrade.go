@@ -31,6 +31,7 @@ type chatDataUpgradePlan struct {
 	Room, Disk     string
 	RoomGeneration uint64 `json:",omitempty"`
 	Targets        []chatDataUpgradeTarget
+	stopTargets    []upgradeFinalStopTarget // never persisted or sent for consent
 }
 
 type chatDataUpgradeTarget struct {
@@ -95,6 +96,21 @@ func prepareChatDataUpgradeOnVM(cmd *cobra.Command, boot *spaceconfig.Bootstrap,
 	if err != nil {
 		return nil, err
 	}
+	if selected, _ := ctx.Value(selectedUpgradeStateKey{}).(*selectedUpgradeState); selected != nil {
+		selected.recordParticipants(plan)
+		if len(selected.participantStops) > 0 {
+			selected.warnStops()
+		}
+		var blocked []string
+		for _, target := range plan.Targets {
+			if kept, ok := selected.kept[target.Box]; ok && kept.ID == target.BoxID {
+				blocked = append(blocked, target.Box)
+			}
+		}
+		if len(blocked) > 0 {
+			return nil, fmt.Errorf("chat conversion is blocked by kept declarations for %s; correct the reported settings and repeat upgrade", strings.Join(blocked, ", "))
+		}
+	}
 	if len(plan.Targets) == 0 {
 		if saved.Disk != "" {
 			return &plan, removeChatDataUpgradeCheckpoint(dir)
@@ -139,6 +155,9 @@ func prepareChatDataUpgradeOnVM(cmd *cobra.Command, boot *spaceconfig.Bootstrap,
 		return nil, err
 	}
 	if consent != upgradeAccepted {
+		if ctx.Value(selectedUpgradeStateKey{}) != nil && consent != upgradeDeclined {
+			return nil, fmt.Errorf("chat data migration consent unanswered; run yoloctl space upgrade %s again", boot.Name)
+		}
 		return nil, errChatDataUpgradeDeclined
 	}
 	if err := recheckChatDataUpgrade(cmd.Context(), boot, cmd.ErrOrStderr(), plan, saved); err != nil {
@@ -242,6 +261,7 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 		if err != nil {
 			return snapshot.Plan, err
 		}
+		snapshot.Plan.stopTargets = snapshot.StopTargets
 		return snapshot.Plan, requireSettledRetainedChat(boot.Name, snapshot.Room)
 	}
 	plan := chatDataUpgradePlan{Disk: boot.DiskID}
@@ -302,7 +322,7 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 			continue
 		}
 		if box.Config == nil || box.Config.ID != m.BoxID {
-			return plan, fmt.Errorf("chat member %s has no matching box declaration; run yoloctl chat revoke %s --space %s before upgrading", m.Name, m.ID, boot.Name)
+			return plan, upgradeMemberIdentityRepair(boot.Name, m.Name)
 		}
 		target := chatDataUpgradeTarget{Box: m.Name, BoxID: m.BoxID, Member: m.ID}
 		readTarget := func() (*upgradeTarget, error) {
@@ -423,6 +443,9 @@ func applySpaceChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) 
 // This continuation runs under the host lifecycle lock, only after the
 // approved old VM was removed and the replacement controller is selected.
 func recordChatDataVMRetirement(ctx context.Context, boot *spaceconfig.Bootstrap, notice io.Writer) error {
+	if err := bindUpgradeSelection(ctx, boot); err != nil {
+		return err
+	}
 	approved, ok := ctx.Value(chatDataUpgradeApproval{}).(chatDataUpgradePlan)
 	if !ok {
 		return nil

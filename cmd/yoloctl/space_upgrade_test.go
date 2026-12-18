@@ -82,7 +82,7 @@ func upgradeTestDrift(t *testing.T, b boxstate.Box, drift boxstate.DriftState) b
 			t.Fatal(err)
 		}
 		d.Upgrade = &upgradeTarget{
-			ManifestHash: hash, Mode: agentbox.RuntimeModeConfined, Run: container.Run{ID: b.Container.ID},
+			ManifestHash: hash, Mode: agentbox.RuntimeModeConfined, Run: container.Run{ID: b.Container.ID, StartedAt: "2026-12-18T10:00:00Z", PID: 42},
 			Running: b.Runtime == boxstate.RuntimeRunning,
 		}
 	}
@@ -391,7 +391,7 @@ func TestSpaceUpgradeDecisionsThenEffects(t *testing.T) {
 				t.Fatalf("wrong decline warning:\n%s", out)
 			}
 			if !tc.wantError && tc.declined > 0 {
-				if !strings.Contains(out, boxCount(tc.declined)+" left as you chose") ||
+				if (tc.declined == 2 && !strings.Contains(out, "Replacements declined for 1 box.")) ||
 					!strings.Contains(out, sessionRestartCommand("test", a.Name)) || strings.Contains(out, "Outstanding box actions") {
 					t.Fatalf("wrong successful decline summary:\n%s", out)
 				}
@@ -890,7 +890,7 @@ func TestSpaceUpgradeGroupedReviewShowsEffectsBeforeConsent(t *testing.T) {
 	}
 }
 
-func TestSpaceUpgradeDeclinedOrUnansweredMigrationHasNoEffects(t *testing.T) {
+func TestSpaceUpgradeDeclinedOrUnansweredMigrationStopsOldRun(t *testing.T) {
 	box := upgradeTestBox("older", boxstate.RuntimeRunning, boxstate.SessionBuildOther)
 	for _, tc := range []struct {
 		name, answer        string
@@ -898,12 +898,12 @@ func TestSpaceUpgradeDeclinedOrUnansweredMigrationHasNoEffects(t *testing.T) {
 		want                string
 		wantError           bool
 	}{
-		{"declined", "n\n", true, false, "", false},
-		{"blank", "\n", true, false, "", false},
-		{"nonterminal", "", false, false, "", true},
-		{"eof", "", true, false, "", true},
+		{"declined", "n\n", true, false, "stop", false},
+		{"blank", "\n", true, false, "stop", false},
+		{"nonterminal", "", false, false, "stop", true},
+		{"eof", "", true, false, "stop", true},
 		{"accepted", "y\n", true, false, "recreate", false},
-		{"declined-pre-native", "n\n", true, true, "", false},
+		{"declined-pre-native", "n\n", true, true, "stop", false},
 		{"accepted-pre-native", "y\n", true, true, "recreate", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -927,6 +927,13 @@ func TestSpaceUpgradeDeclinedOrUnansweredMigrationHasNoEffects(t *testing.T) {
 					},
 				},
 				room: upgradeNoRoom,
+				stop: func(_ context.Context, target upgradeFinalStopTarget) (upgradeFinalStopResult, error) {
+					if target.Name != box.Name || target.Target.Run != drift.Upgrade.Run {
+						t.Fatalf("wrong stop target %+v", target)
+					}
+					calls = append(calls, "stop")
+					return upgradeFinalStopResult{Stopped: true}, nil
+				},
 				recreate: func(context.Context, spaceUpgradeRow) error {
 					calls = append(calls, "recreate")
 					return nil
@@ -936,8 +943,8 @@ func TestSpaceUpgradeDeclinedOrUnansweredMigrationHasNoEffects(t *testing.T) {
 			if got := strings.Join(calls, ","); got != tc.want || (err != nil) != tc.wantError {
 				t.Fatalf("actions %v, error %v, want %s and error %v", calls, err, tc.want, tc.wantError)
 			}
-			if !tc.wantError && tc.want == "" {
-				if out := logs.String(); strings.Contains(out, "box recreate") || !strings.Contains(out, "1 box left as you chose") {
+			if tc.want == "stop" {
+				if out := logs.String(); !strings.Contains(out, upgradeStopWarning) || !strings.Contains(out, "stopped: needs recreation, run box recreate older") || (!tc.wantError && !strings.Contains(out, "Replacements declined for 1 box.")) {
 					t.Fatalf("declined migration output: %s", out)
 				}
 			}
@@ -988,7 +995,7 @@ func TestSpaceUpgradeFailureKeepsOutstandingAndRecoveryHints(t *testing.T) {
 	if err := runSpaceUpgrade(t.Context(), "test", ops); !errors.Is(err, lost) {
 		t.Fatalf("lost reply returned %v", err)
 	}
-	for _, want := range []string{"Boxes left as you chose", "yoloctl box recreate declined --space test",
+	for _, want := range []string{"Replacements declined for 1 box.", "yoloctl box recreate declined --space test",
 		"Outstanding box actions", "yoloctl box reconcile ports --space test",
 		"yoloctl box attach worker --space test", "Box actions not attempted", "z-last"} {
 		if !strings.Contains(logs.String(), want) {

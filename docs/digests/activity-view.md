@@ -130,7 +130,7 @@ outcomes. Saved-entry advice applies to saved actions.
 13. <a id="source-13"></a> [Non-reserving attempt](../../internal/controller/holds.go#L29).
 14. <a id="source-14"></a> [Literal stop projection](../../internal/recipe/run.go#L78-L84).
 15. <a id="source-15"></a> [Known private admission refusals](../../internal/controller/server.go#L357-L409).
-16. <a id="source-16"></a> [Worker refusal on effect recheck](../../cmd/yoloctl/controller_internal.go#L673-L697).
+16. <a id="source-16"></a> [Worker refusal on effect recheck](../../cmd/yoloctl/controller_internal.go#L677-L701).
 17. <a id="source-17"></a> [Section order and end time](../../internal/activityui/view.go#L85-L125) — `running`, `recordedEndTime`, `sortOps`.
 18. <a id="source-18"></a> [Section rendering](../../internal/activityui/view.go#L578-L676) — `tableStamp`, `table`; ordering and selection regressions in internal/activityui/view_test.go.
 19. <a id="source-19"></a> [Automatic listener outcome](../../cmd/yoloctl/trigger_listener.go#L64-L79) — fixed recipe outcomes for admission and invocation failures.

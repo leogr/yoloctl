@@ -1,0 +1,10 @@
+schema_version: 1
+name: profile-only
+space: work
+id: "00000000000000000000000000000002"
+agent: profile-chat
+account: fixture
+image: yoloctl/agentbox:ubuntu-24.04
+workdir:
+    mode: ephemeral
+    source: /var/lib/yoloctl/agentboxes/profile-only

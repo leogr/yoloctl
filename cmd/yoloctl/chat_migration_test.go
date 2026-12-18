@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -621,23 +622,32 @@ func TestChatUpgradeColdBackupIncludesSQLiteSidecarsAndArtifacts(t *testing.T) {
 	}
 }
 
-func TestSpaceUpgradeStopsBeforeBoxPlanWhenChatMigrationFails(t *testing.T) {
+func TestSpaceUpgradePlansFinalStopsAfterChatMigrationFails(t *testing.T) {
 	original := callControllerView
 	t.Cleanup(func() { callControllerView = original })
 	failure := errors.New("test migration failure")
-	calls := 0
-	callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, req controller.Request, _ controller.ClientIO) error {
-		calls++
-		if req.Method != chatMigrateMethod || req.Space != "work" || len(req.Args) != 0 || len(req.Flags) != 0 || len(req.Payload) != 0 {
-			t.Fatalf("unexpected first upgrade request: %#v", req)
+	var calls []string
+	callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
+		calls = append(calls, req.Method)
+		switch req.Method {
+		case upgradeDeclarationsMethod:
+			return json.NewEncoder(streams.Out).Encode(declarationUpgradeResult{})
+		case chatMigrateMethod:
+			return failure
+		case "box.inventory":
+			return json.NewEncoder(streams.Out).Encode([]controllerBoxView{})
+		case "chat.status":
+			return json.NewEncoder(streams.Out).Encode(managedchat.Status{})
+		default:
+			t.Fatalf("unexpected upgrade request: %#v", req)
+			return nil
 		}
-		return failure
 	}
 	cmd := newSpaceUpgradeCmd()
 	cmd.SetContext(t.Context())
 	err := finishSpaceUpgrade(cmd, &spaceconfig.Bootstrap{Name: "work"}, spaceUpgradeVMResult{})
-	if calls != 1 || !errors.Is(err, failure) {
-		t.Fatalf("upgrade continued after failed migration: %d calls, error %v", calls, err)
+	if !slices.Equal(calls, []string{upgradeDeclarationsMethod, chatMigrateMethod, "box.inventory", "chat.status"}) || !errors.Is(err, failure) {
+		t.Fatalf("upgrade stop-only read after migration failure: %v, error %v", calls, err)
 	}
 }
 
@@ -649,6 +659,9 @@ func TestSpaceUpgradeReportsBoxReviewAndKeepsBuildInDebug(t *testing.T) {
 	var calls []string
 	callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
 		calls = append(calls, req.Method)
+		if req.Method == upgradeDeclarationsMethod {
+			return json.NewEncoder(streams.Out).Encode(declarationUpgradeResult{})
+		}
 		if req.Method == chatMigrateMethod {
 			_, err := io.WriteString(streams.Out, "false")
 			return err
@@ -666,7 +679,7 @@ func TestSpaceUpgradeReportsBoxReviewAndKeepsBuildInDebug(t *testing.T) {
 	cmd.SetContext(t.Context())
 	const bundle = "0123456789abcdef0123456789abcdef"
 	err := finishSpaceUpgrade(cmd, &spaceconfig.Bootstrap{Name: "work", Bundle: bundle}, spaceUpgradeVMResult{})
-	if !errors.Is(err, stop) || !slices.Equal(calls, []string{chatMigrateMethod, "chat.status", "box.inventory"}) {
+	if !errors.Is(err, stop) || !slices.Equal(calls, []string{upgradeDeclarationsMethod, chatMigrateMethod, "chat.status", "box.inventory"}) {
 		t.Fatalf("box review call sequence = %v, error %v", calls, err)
 	}
 	records := readCLIRecords(t, wire)

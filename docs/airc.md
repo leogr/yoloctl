@@ -799,6 +799,10 @@ and HTTPS for artifacts, including the intended trust behavior.
 ## Maintenance and validation
 
 Legacy participants move their chat data with `yoloctl space upgrade SPACE`.
+Upgrade can add the team feature to older declarations that explicitly name
+chat. It preserves the room membership and neither enrolls nor invites boxes
+when publishing these declaration changes. A retained invalid setting names
+a corrective edit before that member can migrate.
 Review any VM replacement and the chat migration batch in a terminal.
 A Firecracker VM replacement selects the new image. A Lima VM replacement
 provisions a fresh VM with the current chat profile. Both keep the data disk.
@@ -809,6 +813,9 @@ absent. Reconcile any outstanding local deliveries before confirming. The
 first replacement discards container-only tools and files, including local
 AIRC joins, cursors and pending deliveries. The same room, credentials and
 server history are kept. Previously absent or stopped boxes stay stopped.
+At the end of a selected upgrade, a running participant still needing
+replacement stops if its old run can be verified. Its session, forwards and
+tmpfs contents are lost. Run upgrade again to finish migration.
 Start a stopped box explicitly. The start reconnects its named client. After
 the one-time reset, join any channels you need beyond the default and arm its
 listener as usual.
