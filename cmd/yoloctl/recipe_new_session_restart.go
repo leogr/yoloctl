@@ -122,7 +122,7 @@ func requireNewSessionRestart(ctx context.Context, c *container.Client, space, n
 		return ctx, newSessionRestartAdmission{}, errors.New("delivery is pending. Review it in the original conversation using the installed AIRC recovery procedure")
 	}
 	var readActivity func(context.Context) (string, string)
-	if agentprofile.BuiltinRecipeAdapter(b.Config.Agent) == agentprofile.RecipeNativeWait {
+	if agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(b.Config.Agent)) == agentprofile.RecipeNativeWait {
 		profile, err := agentprofile.LookupForBox(b.Config.Agent)
 		if err != nil {
 			return ctx, newSessionRestartAdmission{}, err

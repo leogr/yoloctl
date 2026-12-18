@@ -21,7 +21,18 @@ var kinds = []string{"free", "closable", "person", "busy"}
 var stopOutcomes = []string{"ok", "needs_human", "busy", "unsupported", "unconfirmed", "command_failed", "no_change", "cancelled"}
 
 // Box metadata a recipe may read as ${box.NAME}.
-var boxFields = []string{"name", "space", "agent", "account", "state", "session", "workdir", "agent_version"}
+var boxFields = []string{"name", "space", "agent", "adapter", "account", "state", "session", "workdir", "agent_version"}
+
+// dispatchValue returns the adapter a box condition selects. Screens and the
+// per-agent analysis are keyed by adapter; a built-in profile's name equals
+// its adapter, so a test of box.agent still selects a branch the same way.
+func dispatchValue(box map[string]string) (string, bool) {
+	if a, ok := box["adapter"]; ok {
+		return a, true
+	}
+	a, ok := box["agent"]
+	return a, ok
+}
 
 // Report is the result of checking a recipe, per agent.
 type Report struct {
@@ -354,7 +365,7 @@ func collectAgents(steps []Step, agents map[string]bool) {
 	for i := range steps {
 		s := &steps[i]
 		if s.If != nil {
-			if a, ok := s.If.Box["agent"]; ok {
+			if a, ok := dispatchValue(s.If.Box); ok {
 				agents[a] = true
 			}
 		}
@@ -858,7 +869,7 @@ func (c *checker) agentStep(s *Step, typed bool) (bool, flow) {
 		c.screenNames(line, condScreens(*s.If))
 		// Only a test of the agent alone decides both branches; with more
 		// fields (agent and name) a box of that agent can take either.
-		want, isAgent := s.If.Box["agent"]
+		want, isAgent := dispatchValue(s.If.Box)
 		thenOK, elseOK := true, true
 		if isAgent {
 			thenOK = c.agent == want

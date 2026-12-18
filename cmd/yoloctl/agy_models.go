@@ -44,7 +44,7 @@ func callAgySelection(ctx context.Context, action string, target modelcatalog.Ag
 func verifiedAgyInstall(ctx context.Context, c *container.Client, name string, profile *agentprofile.Profile, details *container.Details) modelcatalog.AgyInstall {
 	state, _ := ctx.Value(warmKey{}).(*imageWarmState)
 	if state == nil || state.call == nil || details == nil || details.ID == "" ||
-		agentprofile.ModelAdapterFor(profile.Name) != agentprofile.ModelAgy {
+		agentprofile.ModelAdapterFor(profile.Adapter) != agentprofile.ModelAgy {
 		return modelcatalog.AgyInstall{}
 	}
 	cfg, err := agentbox.Load(c.Env(), name)

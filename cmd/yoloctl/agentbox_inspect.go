@@ -224,7 +224,7 @@ func inspectCodexProjection(cfg *agentbox.Config, rt *inspectRuntime) *inspectCo
 	if rt == nil {
 		return nil
 	}
-	if rt.codexTeam != nil && !cfg.NoDefaultPrompt && agentprofile.ModelAdapterFor(cfg.Agent) == agentprofile.ModelCodex {
+	if rt.codexTeam != nil && !cfg.NoDefaultPrompt && agentprofile.ModelAdapterFor(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.ModelCodex {
 		projection, err := agentbox.ReadCodexTeamProjection(cfg, rt.codexTeam)
 		if err != nil {
 			return &inspectCodexDefaults{Reason: err.Error()}
@@ -500,7 +500,7 @@ func buildInspectReport(ctx context.Context, space, name string, b boxstate.Box)
 			r.RuntimeError = rtErr
 		}
 	}
-	if cfg := b.Config; cfg != nil && agentprofile.ModelAdapterFor(cfg.Agent) == agentprofile.ModelCodex && spaceenv.Native() {
+	if cfg := b.Config; cfg != nil && agentprofile.ModelAdapterFor(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.ModelCodex && spaceenv.Native() {
 		if resolution := r.ModelResolution; resolution != nil {
 			root, err := layout.CacheRoot()
 			if err == nil {
@@ -514,7 +514,7 @@ func buildInspectReport(ctx context.Context, space, name string, b boxstate.Box)
 			}
 		}
 	}
-	if cfg := b.Config; r.ModelResolution != nil && cfg != nil && agentprofile.ModelAdapterFor(cfg.Agent) == agentprofile.ModelAgy && spaceenv.Native() {
+	if cfg := b.Config; r.ModelResolution != nil && cfg != nil && agentprofile.ModelAdapterFor(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.ModelAgy && spaceenv.Native() {
 		r.ModelResolution.AgyCatalog = inspectAgySelection(ctx, b, r.Runtime)
 	}
 	// A replacement can finish after the drift read. Use the same verified

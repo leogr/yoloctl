@@ -6,9 +6,10 @@ and checks files; it runs nothing. Operators can list, show and check the
 same local catalog. Explicit file paths are resolved by the caller.
 Compact additions verified on `6c8d77b2` and accompanying changes.
 Cursor hints verified on `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
+Profile adapters verified at `df91933d7` and accompanying changes.
 
 [FACT] A recipe is one strict YAML file (`version: 1`): declared `inputs`,
-`outputs`, per-agent `screens` (a screen-set name per agent) and
+`outputs`, per-adapter `screens` (a screen-set name per profile adapter) and
 `extra_screens`, `guards`, and `steps`. Unknown fields and trailing documents
 are errors; step lines and screen order come from a node pass. [1](#source-1) [2](#source-2)
 
@@ -70,9 +71,12 @@ older 60%, also when it scrolled away and back. [4](#source-4) [5](#source-5)
 Its requirements are in `standaloneReply`; `readConversation` checks native
 session identity and compact evidence. [4](#source-4) [12](#source-12)
 
-[FACT] `recipe check` validates the file, then walks the steps each agent can
-reach: paths that end in `stop` go no further, and `if: {box: {agent: X}}`
-skips its other branch for X only when the agent is the test's only field. Per agent
+[FACT] `recipe check` validates the file, then walks the steps each adapter can
+reach: paths that end in `stop` go no further, and `if: {box: {adapter: X}}`
+skips its other branch for X only when the adapter is the test's only field.
+A test of `box.agent` decides the same way, because a built-in profile's name
+is its adapter; the built-in recipes test `box.adapter`, so a copied profile
+follows its source's branches and screens. [3](#source-3) [18](#source-18) Per agent
 it refuses a screen the agent's set lacks, `type` on a screen that is not
 free, Enter by `key` on a prompt screen (Enter on prompt text is `submit`) and
 a `submit` with no `type` before it on a path that reaches it (text typed on
@@ -123,7 +127,7 @@ exec and view attachment. [10](#source-10) [11](#source-11)
 
 1. <a id="source-1"></a> [Format](../../internal/recipe/format.go#L22) — `Recipe`, `Step`, `Screen`.
 2. <a id="source-2"></a> [Parsing](../../internal/recipe/lines.go#L13) — `ParseRecipe`.
-3. <a id="source-3"></a> [Check](../../internal/recipe/validate.go#L216) — `Check`, `checkAgent`, `agentSteps`, `Bound`, `CommandLine`.
+3. <a id="source-3"></a> [Check](../../internal/recipe/validate.go#L227) — `Check`, `checkAgent`, `agentSteps`, `Bound`, `CommandLine`.
 4. <a id="source-4"></a> [Screens](../../internal/recipe/screen.go#L105) — `Pattern`, `Match`, `ReadFields`, `NewReply`.
 5. <a id="source-5"></a> [Tests](../../internal/recipe/recipe_test.go#L62) — bounds, saved frames, new reply, wrapped and cut lines, Enter rules, catalog.
 6. <a id="source-6"></a> [CLI](../../cmd/yoloctl/recipe.go#L20) — `newRecipeCmd`, `recipeKind`, `newRecipeCheckCmd`.
@@ -139,3 +143,4 @@ exec and view attachment. [10](#source-10) [11](#source-11)
 15. <a id="source-15"></a> [Claude screen set](../../internal/recipe/builtin/screens/claude.yaml#L1-L13) — measured startup declaration.
 16. <a id="source-16"></a> [Set resolution](../../internal/recipe/catalog.go#L213-L241) — `Recipe.ScreensFor`.
 17. <a id="source-17"></a> [Screen matching](../../internal/recipe/screen.go#L269-L292) — `Screens.Showing`.
+18. <a id="source-18"></a> [Adapter dispatch](../../internal/recipe/validate.go#L24-L37) — `boxFields`, `dispatchValue`; `if: {box: {adapter: …}}` in `internal/recipe/builtin/*.yaml`; `TestQuotaOnCopiedProfilesFollowsTheAdapter` in internal/recipe/quota_test.go.

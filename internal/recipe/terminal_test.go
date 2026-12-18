@@ -138,7 +138,7 @@ func runPrompt(t *testing.T, term Terminal, prompt string) Result {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fields := map[string]string{"name": "qa", "space": "dev", "agent": "claude", "account": "a", "state": "running", "session": "running", "workdir": "/w", "agent_version": "2"}
+	fields := map[string]string{"name": "qa", "space": "dev", "agent": "claude", "adapter": "claude", "account": "a", "state": "running", "session": "running", "workdir": "/w", "agent_version": "2"}
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 	run := &Run{Recipe: r, Name: "prompt", Source: SourceBuiltin, Inputs: in, Box: Box{Fields: fields, Terminal: term}}
@@ -306,7 +306,7 @@ func TestPromptOnCodexReplacesThePlaceholder(t *testing.T) {
 	f.keyErr = map[string]error{}
 	r := builtinRecipe(t, "prompt")
 	in, _ := r.ResolveInputs(map[string]string{"prompt": "run the tests"})
-	fields := map[string]string{"name": "cx", "space": "dev", "agent": "codex", "account": "a", "state": "running", "session": "running", "workdir": "/w", "agent_version": "0.164.0"}
+	fields := map[string]string{"name": "cx", "space": "dev", "agent": "codex", "adapter": "codex", "account": "a", "state": "running", "session": "running", "workdir": "/w", "agent_version": "0.164.0"}
 	run := &Run{Recipe: r, Name: "prompt", Inputs: in, Box: Box{Fields: fields, Terminal: f}}
 	res := run.Execute(t.Context())
 	if res.Outcome != OutcomeOK || !slices.Equal(f.events, []string{"text run the tests", "key enter"}) {
@@ -342,7 +342,7 @@ func runCustom(t *testing.T, r *Recipe, agent string, term Terminal, inputs map[
 	if err != nil {
 		t.Fatal(err)
 	}
-	fields := map[string]string{"name": "qa", "space": "dev", "agent": agent, "account": "a", "state": "running", "session": "running", "workdir": "/w", "agent_version": "2"}
+	fields := map[string]string{"name": "qa", "space": "dev", "agent": agent, "adapter": agent, "account": "a", "state": "running", "session": "running", "workdir": "/w", "agent_version": "2"}
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 	return (&Run{Recipe: r, Name: "custom", Inputs: in, Box: Box{Fields: fields, Terminal: term}}).Execute(ctx)
@@ -484,7 +484,7 @@ func TestSubmitChecksTheDraftWithoutGuards(t *testing.T) {
 func TestPlainEnterOnThePromptIsRefusedByTheEngine(t *testing.T) {
 	f := newFakeAgent(t, claudeFrame("", promptLine))
 	r := customRecipe(t, "version: 1\nscreens: {claude: claude}\nsteps:\n  - stop: {outcome: ok}\n")
-	run := &Run{Recipe: r, Name: "custom", Inputs: map[string]string{}, Box: Box{Fields: map[string]string{"agent": "claude"}, Terminal: f}}
+	run := &Run{Recipe: r, Name: "custom", Inputs: map[string]string{}, Box: Box{Fields: map[string]string{"agent": "claude", "adapter": "claude"}, Terminal: f}}
 	run.vars = map[string]string{}
 	s := &Step{Key: &Key{Name: "enter", On: Names{"prompt_empty"}}}
 	run.key(t.Context(), s)
@@ -562,7 +562,7 @@ func TestConfirmedRefusalSurvivesCancel(t *testing.T) {
 	f.onText = nil
 	r := builtinRecipe(t, "prompt")
 	in, _ := r.ResolveInputs(map[string]string{"prompt": "hi"})
-	fields := map[string]string{"name": "qa", "space": "dev", "agent": "claude", "account": "a", "state": "running", "session": "running", "workdir": "/w", "agent_version": "2"}
+	fields := map[string]string{"name": "qa", "space": "dev", "agent": "claude", "adapter": "claude", "account": "a", "state": "running", "session": "running", "workdir": "/w", "agent_version": "2"}
 	term := &cancelOnText{fakeAgent: f, cancel: cancel}
 	res := (&Run{Recipe: r, Name: "prompt", Source: SourceBuiltin, Inputs: in, Box: Box{Fields: fields, Terminal: term}}).Execute(ctx)
 	if res.Outcome != OutcomeUnsupported || len(res.Sent) != 0 {

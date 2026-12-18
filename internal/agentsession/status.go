@@ -254,7 +254,7 @@ const openCodeAwaitingPrompt = "OpenCode remembers the selected conversation aft
 // AwaitingOpenCodePrompt identifies a fresh learn launch whose root will be
 // named by its first accepted prompt. It also works on the inventory JSON view.
 func (s *Status) AwaitingOpenCodePrompt() bool {
-	return s != nil && agentprofile.BuiltinRecipeAdapter(s.Provider) == agentprofile.RecipeRoutedRoot && s.Tracked && s.Note == openCodeAwaitingPrompt &&
+	return s != nil && agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(s.Provider)) == agentprofile.RecipeRoutedRoot && s.Tracked && s.Note == openCodeAwaitingPrompt &&
 		s.ID == "" && s.Current == nil && s.Launch != nil && s.Launch.Kind == KindLearn
 }
 
@@ -490,7 +490,7 @@ func DescribeContext(ctx context.Context, cfg *agentbox.Config, profile *agentpr
 	}
 	if live && !st.liveLaunch {
 		st.Note = Untracked
-		if agentprofile.BuiltinRecipeAdapter(profile.Name) == agentprofile.RecipeHolderExtension {
+		if agentprofile.BuiltinRecipeAdapter(profile.Adapter) == agentprofile.RecipeHolderExtension {
 			// Pi's untracked attachment requires confirmed record absence.
 			st.Note = "the running Pi holder does not match the saved launch"
 		}

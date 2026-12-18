@@ -67,7 +67,7 @@ func TestCompactionProofRequiresNewEvidenceInTheSameConversation(t *testing.T) {
 			terminal.keyErr = map[string]error{"enter": tt.keyErr}
 			reads := 0
 			run := Run{Recipe: r, Box: Box{
-				Fields:   map[string]string{"agent": "claude"},
+				Fields:   map[string]string{"agent": "claude", "adapter": "claude"},
 				Terminal: terminal,
 				Conversation: func(context.Context) (ConversationEvidence, error) {
 					reads++

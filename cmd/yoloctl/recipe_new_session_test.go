@@ -382,7 +382,7 @@ func TestNewSessionCodexStatusWaitAfterTerminalExit(t *testing.T) {
 	restarts, reads := 0, 0
 	now := time.Now()
 	run := recipe.Run{Recipe: r, Name: it.Name, Inputs: map[string]string{"wake": "mentions"}, Box: recipe.Box{
-		Fields: map[string]string{"agent": "codex", "name": "sample", "space": "dev"}, Terminal: old,
+		Fields: map[string]string{"agent": "codex", "adapter": "codex", "name": "sample", "space": "dev"}, Terminal: old,
 		RestartNewSession: func(context.Context, recipe.NewSessionRestartProof) (recipe.Terminal, error) {
 			restarts++
 			return fresh, nil

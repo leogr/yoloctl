@@ -28,7 +28,7 @@ steps:
   - set: {cleared: unconfirmed, listener: unconfirmed}
   - if: {match: {var: input.wake, pattern: '^(mentions|messages|all)?$'}}
     else: [{stop: {outcome: needs_human, reason: "Use wake=mentions, messages or all."}}]
-  - if: {box: {agent: claude}}
+  - if: {box: {adapter: claude}}
     then:
       - &idle {wait: {for: prompt_empty}}
       - &capture {read: {clear: capture}}
@@ -36,7 +36,7 @@ steps:
       - *idle
       - &armed {read: {clear: armed}}
       - &done {stop: {outcome: ok}}
-  - if: {box: {agent: opencode}}
+  - if: {box: {adapter: opencode}}
     then:
       - wait: {for: [prompt_empty, home_empty]}
       - *capture
@@ -48,7 +48,7 @@ steps:
       - *idle
       - *armed
       - *done
-  - if: {box: {agent: agy}}
+  - if: {box: {adapter: agy}}
     then:
       - *idle
       - *capture
@@ -60,7 +60,7 @@ steps:
       - *idle
       - *armed
       - *done
-  - if: {box: {agent: pi}}
+  - if: {box: {adapter: pi}}
     then:
       - *idle
       - *capture
@@ -73,7 +73,7 @@ steps:
       - *idle
       - *armed
       - *done
-  - if: {box: {agent: codex}}
+  - if: {box: {adapter: codex}}
     then:
       - &codex_idle {wait: {for: [prompt_empty_bordered, prompt_empty]}}
       - &status {type: {text: /status, on: [prompt_empty_bordered, prompt_empty, prompt_while_working]}}

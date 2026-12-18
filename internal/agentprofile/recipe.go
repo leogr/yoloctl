@@ -1,7 +1,7 @@
 package agentprofile
 
 // RecipeAdapter describes the foreground and listener evidence supplied by a
-// built-in agent. A custom profile does not select these native adapters.
+// built-in adapter. A profile without an adapter selects none of them.
 type RecipeAdapter uint8
 
 const (
@@ -13,6 +13,7 @@ const (
 	RecipeNativeWait
 )
 
+// builtinAdapters is keyed by a profile's adapter, never by its name.
 var builtinAdapters = map[string]struct {
 	recipe     RecipeAdapter
 	team       TeamAdapter
@@ -25,12 +26,12 @@ var builtinAdapters = map[string]struct {
 	"agy":      {recipe: RecipeNativeWait, team: TeamAgy},
 }
 
-// BuiltinRecipeAdapter returns the evidence adapter for a built-in profile.
-func BuiltinRecipeAdapter(name string) RecipeAdapter { return builtinAdapters[name].recipe }
+// BuiltinRecipeAdapter returns the evidence adapter for a profile's adapter.
+func BuiltinRecipeAdapter(adapter string) RecipeAdapter { return builtinAdapters[adapter].recipe }
 
-// BuiltinAIRCResume reports whether the built-in profile can use the packaged
+// BuiltinAIRCResume reports whether the adapter can use the packaged
 // holder-owned AIRC subscriber for its tracked resume.
-func BuiltinAIRCResume(name string) bool { return builtinAdapters[name].aircResume }
+func BuiltinAIRCResume(adapter string) bool { return builtinAdapters[adapter].aircResume }
 
 // CanArmFromHome reports whether a fresh home can arm before its first turn
 // assigns a conversation identity.

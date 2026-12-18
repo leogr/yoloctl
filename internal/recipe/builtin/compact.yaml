@@ -7,7 +7,7 @@ guards:
   - if: {peer_input: "yes"}
     stop: {outcome: needs_human, reason: "Another viewer sent input to this session. Hand control back to that viewer."}
 steps:
-  - if: {box: {agent: claude}}
+  - if: {box: {adapter: claude}}
     then:
       - &idle {wait: {for: prompt_empty}}
       - &before {read: {conversation: capture}}
@@ -27,7 +27,7 @@ steps:
       - *idle
       - &same {read: {conversation: unchanged}}
       - &done {stop: {outcome: ok}}
-  - if: {box: {agent: codex}}
+  - if: {box: {adapter: codex}}
     then:
       - &codex_status_ready {wait: {for: [prompt_empty_bordered, prompt_empty, prompt_while_working]}}
       - &status {type: {text: /status, on: [prompt_empty_bordered, prompt_empty, prompt_while_working]}}
@@ -75,7 +75,7 @@ steps:
           - *done
         else:
           - stop: {outcome: unconfirmed, reason: "The foreground thread changed after /compact. Inspect the original conversation’s result."}
-  - if: {box: {agent: opencode}}
+  - if: {box: {adapter: opencode}}
     then:
       - *idle
       - *before
@@ -95,7 +95,7 @@ steps:
       - *idle
       - *same
       - *done
-  - if: {box: {agent: pi}}
+  - if: {box: {adapter: pi}}
     then:
       - *idle
       - *before
@@ -121,7 +121,7 @@ steps:
       - *idle
       - *same
       - *done
-  - if: {box: {agent: agy}}
+  - if: {box: {adapter: agy}}
     then:
       - *idle
       - *before

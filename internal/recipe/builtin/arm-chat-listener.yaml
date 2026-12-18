@@ -37,10 +37,10 @@ steps:
     else: [{stop: {outcome: needs_human, reason: "Use a client name of 1–32 ASCII letters, digits, underscores or hyphens, starting with a letter, digit or underscore."}}]
   - if: {match: {var: input.wake, pattern: '^(mentions|messages|all)$'}}
     else: [{stop: {outcome: needs_human, reason: "Use wake=mentions, messages or all."}}]
-  - if: {box: {agent: claude}}
+  - if: {box: {adapter: claude}}
     then:
       - &done {stop: {outcome: ok}}
-  - if: {box: {agent: agy}}
+  - if: {box: {adapter: agy}}
     then:
       - &capture {read: {clear: capture}}
       - &idle {wait: {for: prompt_empty}}
@@ -48,7 +48,7 @@ steps:
       - &submit {submit: {}}
       - &armed {read: {clear: armed}}
       - *done
-  - if: {box: {agent: opencode}}
+  - if: {box: {adapter: opencode}}
     then:
       - *capture
       - wait: {for: [prompt_empty, home_empty]}
@@ -56,7 +56,7 @@ steps:
       - *submit
       - *armed
       - *done
-  - if: {box: {agent: pi}}
+  - if: {box: {adapter: pi}}
     then:
       - *capture
       - *idle
@@ -64,7 +64,7 @@ steps:
       - *submit
       - *armed
       - *done
-  - if: {box: {agent: codex}}
+  - if: {box: {adapter: codex}}
     then:
       - *capture
       - &codex_idle {wait: {for: [prompt_empty_bordered, prompt_empty]}}

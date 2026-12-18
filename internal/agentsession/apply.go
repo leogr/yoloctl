@@ -44,7 +44,7 @@ func FoldFor(profile *agentprofile.Profile) Fold {
 	}
 	rule := Fold{
 		StatusLineIdentity: profile.Session.StatusLineIdentity(),
-		PiSavedIdentity:    agentprofile.BuiltinRecipeAdapter(profile.Name) == agentprofile.RecipeHolderExtension,
+		PiSavedIdentity:    agentprofile.BuiltinRecipeAdapter(profile.Adapter) == agentprofile.RecipeHolderExtension,
 	}
 	if o := profile.Session.Observe; o != nil {
 		rule.Errors = o.Errors

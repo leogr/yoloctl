@@ -69,7 +69,7 @@ func (t TeamText) Value() string {
 // container's creation: a built-in agent with the team skill.
 func TeamTextApplies(cfg *agentbox.Config) bool {
 	return cfg != nil && cfg.HasAgent() && !cfg.NoTeamSkill &&
-		agentprofile.BuiltinTeamAdapter(cfg.Agent) != agentprofile.TeamNone
+		agentprofile.BuiltinTeamAdapter(agentprofile.AdapterOf(cfg.Agent)) != agentprofile.TeamNone
 }
 
 // classifyTeamText derives a box's team text from its declaration, runtime

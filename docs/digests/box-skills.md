@@ -144,11 +144,11 @@ recreation. [11](#source-11) [12](#source-12) [16](#source-16) [17](#source-17)
 21. <a id="source-21"></a> [Runtime destruction](../../cmd/yoloctl/agentbox_destroy.go#L151-L164) — retires both publication forms.
 22. <a id="source-22"></a> [Hook settings](../../internal/features/agent_observe.go#L76-L151).
 23. <a id="source-23"></a> [Hook reader](../../helpers/agent-observe/src/prompt.rs#L10-L52).
-24. <a id="source-24"></a> [Claude profile](../../internal/agentprofile/builtin/claude.yaml#L7-L9).
-25. <a id="source-25"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L7-L9).
-26. <a id="source-26"></a> [OpenCode profile](../../internal/agentprofile/builtin/opencode.yaml#L1-L5).
-27. <a id="source-27"></a> [agy profile](../../internal/agentprofile/builtin/agy.yaml#L1-L4).
-28. <a id="source-28"></a> [Pi profile](../../internal/agentprofile/builtin/pi.yaml#L1-L27).
+24. <a id="source-24"></a> [Claude profile](../../internal/agentprofile/builtin/claude.yaml#L7-L10).
+25. <a id="source-25"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L7-L10).
+26. <a id="source-26"></a> [OpenCode profile](../../internal/agentprofile/builtin/opencode.yaml#L1-L6).
+27. <a id="source-27"></a> [agy profile](../../internal/agentprofile/builtin/agy.yaml#L1-L5).
+28. <a id="source-28"></a> [Pi profile](../../internal/agentprofile/builtin/pi.yaml#L1-L28).
 29. <a id="source-29"></a> [Profile selection and opt-out](../../cmd/yoloctl/agent_prompt.go#L13-L31).
 30. <a id="source-30"></a> [Embedded template reader](../../internal/boxtemplate/catalog.go#L80-L115) — one team asset for catalog lookup and publication.
 31. <a id="source-31"></a> [Board tool link](../../internal/features/team_skill.go#L26-L28) — the team skill feature links `yolo-team` from the mounted program set.

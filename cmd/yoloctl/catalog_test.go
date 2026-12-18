@@ -305,27 +305,55 @@ func TestAgentCatalogViaAgentCmd(t *testing.T) {
 	}
 }
 
-func TestAgentCopyPiOmitsBuiltinHolderObservation(t *testing.T) {
+// TestAgentCopyKeepsTheWholeProfile: a copy of each built-in keeps every
+// field, its adapter included, under its own name, and selects the same
+// built-in behaviour as its source.
+func TestAgentCopyKeepsTheWholeProfile(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-
-	if _, _, err := execCmd(t, newAgentCmd(), "", "copy", "pi", "pi-local"); err != nil {
-		t.Fatalf("agent copy pi pi-local: %v", err)
+	names, err := agentprofile.BuiltinNames()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		copyName := name + "-local"
+		if _, _, err := execCmd(t, newAgentCmd(), "", "copy", name, copyName); err != nil {
+			t.Fatalf("agent copy %s %s: %v", name, copyName, err)
+		}
+		custom, err := agentprofile.Lookup(copyName)
+		if err != nil {
+			t.Fatalf("reload %s: %v", copyName, err)
+		}
+		stock, err := agentprofile.Lookup(name)
+		if err != nil {
+			t.Fatalf("reload %s: %v", name, err)
+		}
+		if custom.Adapter != name || agentprofile.AdapterOf(copyName) != name {
+			t.Fatalf("%s: adapter %q, resolved %q; want %q", copyName, custom.Adapter, agentprofile.AdapterOf(copyName), name)
+		}
+		custom.Name = stock.Name
+		if !reflect.DeepEqual(custom, stock) {
+			t.Fatalf("%s differs from %s apart from its name:\n%+v\n%+v", copyName, name, custom, stock)
+		}
+		if agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(copyName)) != agentprofile.BuiltinRecipeAdapter(name) ||
+			agentprofile.BuiltinTeamAdapter(agentprofile.AdapterOf(copyName)) != agentprofile.BuiltinTeamAdapter(name) ||
+			agentprofile.BuiltinAIRCResume(agentprofile.AdapterOf(copyName)) != agentprofile.BuiltinAIRCResume(name) ||
+			agentprofile.ModelAdapterFor(agentprofile.AdapterOf(copyName)) != agentprofile.ModelAdapterFor(name) {
+			t.Fatalf("%s does not select %s's built-in behaviour", copyName, name)
+		}
 	}
 	custom, err := agentprofile.Lookup("pi-local")
 	if err != nil {
-		t.Fatalf("reload custom profile: %v", err)
+		t.Fatal(err)
 	}
-	stock, err := agentprofile.Lookup("pi")
-	if err != nil {
-		t.Fatalf("reload built-in profile: %v", err)
+	if custom.Session == nil || !custom.Session.Resumes() {
+		t.Fatal("a Pi copy lost its holder session")
 	}
-	if custom.Command != stock.Command || custom.NpmPackage != stock.NpmPackage ||
-		custom.StateContainerPath != stock.StateContainerPath || custom.HolderFailure != nil || custom.Session != nil {
-		t.Fatalf("unexpected custom Pi settings: command=%q package=%q state=%q mapping=%v",
-			custom.Command, custom.NpmPackage, custom.StateContainerPath, custom.HolderFailure)
+	if got := custom.HolderFailure.Category(agentprofile.PiHolderFailureSource, "anthropic_refusal", ""); got != "policy_refusal" {
+		t.Fatalf("Pi copy refusal category = %q", got)
 	}
-	if got := stock.HolderFailure.Category(agentprofile.PiHolderFailureSource, "anthropic_refusal", ""); got != "policy_refusal" {
-		t.Fatalf("stock Pi refusal category = %q", got)
+	custom.Adapter = ""
+	if err := custom.Validate(); err == nil || !strings.Contains(err.Error(), "holder_failure") {
+		t.Fatalf("a Pi copy without its adapter must name holder_failure: %v", err)
 	}
 }
 

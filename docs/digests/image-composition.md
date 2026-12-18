@@ -129,7 +129,7 @@ the updated policy is active. [30](#source-30) [31](#source-31) [32](#source-32)
 17. <a id="source-17"></a> [OpenCode adapter](opencode.md) — native runtime, account and validation contracts.
 18. <a id="source-18"></a> [OCI plan](../../internal/ocifeature/plan.go#L312) — `Resolve`; `Plan.Dockerfile` generation.
 19. <a id="source-19"></a> [Codex installer](../../internal/features/codex.go#L15-L17) — `codexInstall`.
-20. <a id="source-20"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L16-L42) — default args delegate confinement to OpenShell.
+20. <a id="source-20"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L17-L43) — default args delegate confinement to OpenShell.
 21. <a id="source-21"></a> [Codex install regression](../../internal/features/features_test.go#L56) — `TestCodexFeatureInstallsBubblewrap`.
 22. <a id="source-22"></a> [AWS feature](../../internal/features/aws.go#L9-L26) — embedded installer/key recipe; configuration is described in `bedrock.md`.
 23. <a id="source-23"></a> [GitHub CLI feature](../../internal/features/github-install.sh#L1-L36) — key check, keyring, origin pin, install; recipe `github.go`.

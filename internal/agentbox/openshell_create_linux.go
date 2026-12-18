@@ -420,7 +420,7 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 	if keepStopped {
 		return nil
 	}
-	if agentprofile.ModelAdapterFor(c.Agent) == agentprofile.ModelAgy {
+	if agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) == agentprofile.ModelAgy {
 		modelcatalog.SeedAgyInstallation(ctx, modelcatalog.AgyInstall{
 			Box: c.Name, Declaration: c.ID, Container: id, Account: c.Account,
 		}, image.Models)

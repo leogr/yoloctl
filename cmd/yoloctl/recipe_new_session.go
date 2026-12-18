@@ -19,7 +19,7 @@ import (
 )
 
 func openCodeAIRCView(box boxstate.Box, view controllerBoxView) *observe.OpenCodeAIRC {
-	if box.Config == nil || agentprofile.BuiltinRecipeAdapter(box.Config.Agent) != agentprofile.RecipeRoutedRoot {
+	if box.Config == nil || agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(box.Config.Agent)) != agentprofile.RecipeRoutedRoot {
 		return nil
 	}
 	generation := verifiedRecipeLaunch(view).Generation
@@ -59,7 +59,9 @@ func readRecipeListener(ctx context.Context, target controllerTarget, box string
 		recipeBoxLaunch(v) != expected.Launch || v.State.Runtime != boxstate.RuntimeRunning {
 		return evidence, errors.New("the box or holder changed during the new-session recipe")
 	}
-	agent := v.Config.Agent
+	// The in-box verifier matches the listener by adapter; a copied profile
+	// keeps its own name and passes its adapter.
+	agent := agentprofile.AdapterOf(v.Config.Agent)
 	adapter := agentprofile.BuiltinRecipeAdapter(agent)
 	evidence.ReadAt = v.RecipeReadAt
 	evidence.Wake = chatWakeForRole(v.Config.Role)

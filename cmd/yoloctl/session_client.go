@@ -816,7 +816,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			return "", err
 		}
 		if kind != "" {
-			if kind == agentsession.KindResume && agentprofile.BuiltinRecipeAdapter(cfg.Agent) == agentprofile.RecipeHolderExtension {
+			if kind == agentsession.KindResume && agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.RecipeHolderExtension {
 				piResumeSpace = space
 			}
 			tracked.team = team
@@ -825,7 +825,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 	}
 	err = startUntracked(func(token string) error {
 		var binding string
-		if managed && agentprofile.BuiltinRecipeAdapter(cfg.Agent) == agentprofile.RecipeHolderExtension {
+		if managed && agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.RecipeHolderExtension {
 			var err error
 			binding, err = preparePiRecipeBinding(ctx, c, cfg, token)
 			if err != nil {

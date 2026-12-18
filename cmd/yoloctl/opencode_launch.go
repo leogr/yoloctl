@@ -24,7 +24,7 @@ func openCodeObserved(p *agentprofile.Profile, observed bool) bool {
 
 func agentLaunchArgv(p *agentprofile.Profile, cfg *agentbox.Config, observed bool, resumeID string, argv []string, team agentbox.TeamLaunch, unset ...string) []string {
 	var plugins []string
-	if team.Selector != "" && agentprofile.BuiltinTeamAdapter(p.Name) == agentprofile.TeamOpenCode {
+	if team.Selector != "" && agentprofile.BuiltinTeamAdapter(p.Adapter) == agentprofile.TeamOpenCode {
 		plugin := url.URL{Scheme: "file", Path: path.Join(path.Dir(team.File), "opencode.mjs")}
 		plugins = append(plugins, plugin.String())
 	}
@@ -55,7 +55,7 @@ func agentLaunchProfile(p *agentprofile.Profile, cfg *agentbox.Config, observed 
 	delivery := chat && p.Session.RecordIDFormat() == agentprofile.SessionIDFormatOpenCode
 	var wake string
 	if chat {
-		switch agentprofile.BuiltinRecipeAdapter(p.Name) {
+		switch agentprofile.BuiltinRecipeAdapter(p.Adapter) {
 		case agentprofile.RecipeObservedHook, agentprofile.RecipeRoutedRoot, agentprofile.RecipeHolderExtension:
 			wake = chatWakeForRole(cfg.Role)
 		}

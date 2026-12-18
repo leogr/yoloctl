@@ -285,7 +285,7 @@ func VerifyDataMountRuntime(c *Config, details *container.Details) error {
 	}
 	codexOwnershipChanged := codexRequirementsOwnershipChanged(c, details.Labels, details.Env)
 	if reason := dataMountRecreateReason(c, actual); reason != "" {
-		if agentprofile.ModelAdapterFor(c.Agent) == agentprofile.ModelCodex &&
+		if agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) == agentprofile.ModelCodex &&
 			(slices.Contains(details.Env, codexProjectionEnabled) || codexOwnershipChanged) {
 			return c.CodexRequirementsMountsError()
 		}

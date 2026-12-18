@@ -36,10 +36,10 @@ The RFC3339 log format remains available for stored records.
 1. <a id="source-1"></a> [Shared display formatter](../../internal/timefmt/timefmt.go#L18) — `Clock`, `ClockWithToday`, `Date`, `systemDate`.
 2. <a id="source-2"></a> [Chat transcript](../../internal/chatui/transcript.go#L327) — `transcript`, `dayLabel` and `header`. `Model.clock` also formats presence, pins, actions and Activity lines.
 3. <a id="source-3"></a> [Chat transcript cache](../../internal/chatui/view.go#L490) — `buildTranscript`.
-4. <a id="source-4"></a> [Chat participant detail](../../internal/chatui/runtime.go#L369) — `runtimeRows`, `stateText` and `RuntimeSession.text`.
+4. <a id="source-4"></a> [Chat participant detail](../../internal/chatui/runtime.go#L370) — `runtimeRows`, `stateText` and `RuntimeSession.text`.
 5. <a id="source-5"></a> [Activity](../../internal/activityui/view.go#L533-L535) — `clock`.
 6. <a id="source-6"></a> [Usage](../../internal/tui/spaceview/usage.go#L105) — `usageReset`.
-7. <a id="source-7"></a> [Plan readings](../../internal/agentplan/text.go#L167) — `when` and `clock`.
+7. <a id="source-7"></a> [Plan readings](../../internal/agentplan/text.go#L169) — `when` and `clock`.
 8. <a id="source-8"></a> [Disk measurements](../../internal/tui/spaceview/disks.go#L311).
 9. <a id="source-9"></a> [Notices](../../internal/tui/notices.go#L194).
 10. <a id="source-10"></a> [Restored panes](../../internal/tui/layout_restore.go#L342).

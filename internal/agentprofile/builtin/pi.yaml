@@ -1,5 +1,6 @@
 # Pi's tools run inside OpenShell; Pi has no per-tool approval mode to disable.
 name: pi
+adapter: pi
 image: yoloctl/agentbox:ubuntu-24.04
 command: pi
 npm_package: "@earendil-works/pi-coding-agent"

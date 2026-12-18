@@ -162,7 +162,7 @@ func reportSessionStarted(ctx context.Context, c *container.Client, cfg *agentbo
 }
 
 func sessionListenerStart(ctx context.Context, cfg *agentbox.Config, details *container.Details, newSession bool, resumeID string) *controller.ListenerStart {
-	adapter := agentprofile.BuiltinRecipeAdapter(cfg.Agent)
+	adapter := agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(cfg.Agent))
 	if adapter == agentprofile.RecipeUnsupported {
 		return nil
 	}

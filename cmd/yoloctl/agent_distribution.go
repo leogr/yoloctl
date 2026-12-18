@@ -116,7 +116,7 @@ func fetchInstalledAgentVersion(ctx context.Context, c *container.Client, box st
 // target selects the container; name is the box name error remedies use.
 func installAgentLatest(ctx context.Context, c *container.Client, target, name string, p *agentprofile.Profile) error {
 	if p.NativeRelease == "" {
-		if agentprofile.ModelAdapterFor(p.Name) == agentprofile.ModelCodex && p.NpmPackage == agentnpm.CodexPackage {
+		if agentprofile.ModelAdapterFor(p.Adapter) == agentprofile.ModelCodex && p.NpmPackage == agentnpm.CodexPackage {
 			return installCodexWithCatalog(ctx, c, target, name)
 		}
 		return npmInstallGlobalAtLatest(ctx, c, target, name, p.NpmPackage)

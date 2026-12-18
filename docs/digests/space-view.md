@@ -139,8 +139,8 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 11. <a id="source-11"></a> [data.go](../../internal/tui/spaceview/data.go#L1) — host rates, history and transitions.
 12. <a id="source-12"></a> [runtime_state.go](../../internal/container/runtime_state.go#L31) — `RuntimeStates`; shared `inspectEntry` decoding in `container.go` at L862-L899.
 13. <a id="source-13"></a> [collect.go](../../internal/spacetelemetry/collect.go#L14-L193) — bounded reads, `Sample`, `BoxCgroup`.
-14. <a id="source-14"></a> [layout.go](../../internal/tui/spaceview/layout.go#L107-L172) — breakpoints and `render`.
-15. <a id="source-15"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1345) — `yoloRow`; `chatRows` at L1020.
+14. <a id="source-14"></a> [layout.go](../../internal/tui/spaceview/layout.go#L108-L173) — breakpoints and `render`.
+15. <a id="source-15"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1346) — `yoloRow`; `chatRows` at L1020.
 16. <a id="source-16"></a> [canvas.go](../../internal/tui/spaceview/canvas.go#L1) — cell canvas and fitting.
 17. <a id="source-17"></a> [model.go](../../internal/tui/spaceview/model.go#L611-L720) — `mouse`, `activateBox`, `attach`.
 18. <a id="source-18"></a> [tab_requests.go](../../internal/tui/tab_requests.go#L31-L110) — request handler and validation.
@@ -152,7 +152,7 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 24. <a id="source-24"></a> [view_test.go](../../internal/tui/spaceview/view_test.go#L1) — layout and interaction tests.
 25. <a id="source-25"></a> [tabrequest_test.go](../../internal/tui/term/tabrequest_test.go#L1) — PTY child request test.
 26. <a id="source-26"></a> [completion.go](../../cmd/yoloctl/completion.go#L91) — running-space completion.
-27. <a id="source-27"></a> [layout.go](../../internal/tui/spaceview/layout.go#L181) — `titleBar`, warnings and row fitting; `summaryChips` L640, `frameTop` L848, `vmLabel` L881, legend in `gauges`.
+27. <a id="source-27"></a> [layout.go](../../internal/tui/spaceview/layout.go#L182) — `titleBar`, warnings and row fitting; `summaryChips` L640, `frameTop` L848, `vmLabel` L881, legend in `gauges`.
 28. <a id="source-28"></a> [model.go](../../internal/tui/spaceview/model.go#L246-L255) — `agentIcon` two-column slot.
 
 29. <a id="source-29"></a> [Shared visual helpers](../../internal/tui/spaceview/visual.go#L9) — `ChatIcon`.
@@ -160,8 +160,8 @@ and local PTYs; they do not establish live-VM or proxy-confined chat coverage.
 31. <a id="source-31"></a> [First row](../../internal/tui/spaceview/theme.go#L79-L93) — `FirstRowBG`, `FirstRow`; `putFirstRow` in canvas.go L228; first_row_test.go `TestFirstRowIsBlackInEveryState`, `TestFirstRowOperatorWarningStaysDistinct`.
 32. <a id="source-32"></a> [Space view memory readings](space-view-memory.md) — VM, pool and box memory presentation.
 33. <a id="source-33"></a> [privileged.go](../../internal/agentbox/privileged.go#L76-L143) — `ClassifyRuntime`; `TestParseRuntimeStatesCarriesLaunchEvidence` in `runtime_state_test.go` at L62, `TestTelemetryInventoryCarriesPrivilege` in `space_telemetry_test.go` at L319.
-34. <a id="source-34"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1409-L1434) — `privilegeMark`, `privilegedPill`; hover in `hint`, compact chip in `compactBody`, click in `popup.go` at L187; `privileged_test.go` and its `privilegedFixtureModel` in `fixture_test.go`.
+34. <a id="source-34"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1410-L1435) — `privilegeMark`, `privilegedPill`; hover in `hint`, compact chip in `compactBody`, click in `popup.go` at L187; `privileged_test.go` and its `privilegedFixtureModel` in `fixture_test.go`.
 
-35. <a id="source-35"></a> [Scrollbar layout](../../internal/tui/spaceview/layout.go#L123) — `Model.render`, `builder.scrollbar`; `TestScrollbarHasOwnColumnBesideVMFrame` in view_test.go.
+35. <a id="source-35"></a> [Scrollbar layout](../../internal/tui/spaceview/layout.go#L124) — `Model.render`, `builder.scrollbar`; `TestScrollbarHasOwnColumnBesideVMFrame` in view_test.go.
 36. <a id="source-36"></a> [Managed room detail](../../internal/tui/spaceview/popup.go#L942-L966) — `roomLines`; `TestManagedChatRoomPopupShowsBackendAndConnections` in chat_room_test.go.
 37. <a id="source-37"></a> [Agent popup](../../internal/tui/spaceview/popup.go#L243-L291) — `openAgent`, `agentLines` and the rendered rows, exercised by `TestClickAgentNameShowsAgent`.

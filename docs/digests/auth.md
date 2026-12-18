@@ -93,8 +93,8 @@ cancellation ends either request. [5](#source-5) [7](#source-7)
 ## Sources
 
 1. <a id="source-1"></a> [internal/agentbox/secret_injection.go](../../internal/agentbox/secret_injection.go#L23-L156) — validation, snapshot and `userEnvironmentJSON`.
-2. <a id="source-2"></a> [internal/agentprofile/builtin/claude.yaml](../../internal/agentprofile/builtin/claude.yaml#L110-L176) — native state and managed environment.
-3. <a id="source-3"></a> [internal/agentprofile/builtin/codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L123-L132) — native `auth` and the four optional AWS secret rules.
+2. <a id="source-2"></a> [internal/agentprofile/builtin/claude.yaml](../../internal/agentprofile/builtin/claude.yaml#L111-L177) — native state and managed environment.
+3. <a id="source-3"></a> [internal/agentprofile/builtin/codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L124-L133) — native `auth` and the four optional AWS secret rules.
 4. <a id="source-4"></a> [cmd/yoloctl/launchenv.go](../../cmd/yoloctl/launchenv.go#L26-L52) — `applyRequiredEnv`.
 5. <a id="source-5"></a> [cmd/yoloctl/account_auth.go](../../cmd/yoloctl/account_auth.go#L129-L424) — `resolveAccountAuthTarget`, `defaultHostAuthPaths`, `newAccountAuthImportCmd`, `importSecretIntoAccount`, `accountAuthStatus`.
 6. <a id="source-6"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L206-L241) — `stopAccountUsers`: authoritative consumer matching.
@@ -110,9 +110,9 @@ cancellation ends either request. [5](#source-5) [7](#source-7)
 13. <a id="source-13"></a> [OpenCode adapter](opencode.md) — native runtime, account and validation contracts.
 
 14. <a id="source-14"></a> [Claude profile storage](claude-auth.md) — managed relocation, supported local formats, import and preservation order.
-15. <a id="source-15"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L44-L47) — native state path and required environment.
+15. <a id="source-15"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L45-L48) — native state path and required environment.
 16. <a id="source-16"></a> [cmd/yoloctl/secret_prompt_unix.go](../../cmd/yoloctl/secret_prompt_unix.go#L22) — `readHiddenLine`: echo off before the prompt, a polled read with nothing left reading after cancellation, settings restored on every return.
 17. <a id="source-17"></a> [Native launch plan](../../internal/agentbox/openshell_container_plan_linux.go#L151) — private bootstrap and literal precedence in `bootstrapForCreated`.
 18. <a id="source-18"></a> [Privileged engine launch](../../internal/container/container.go#L129) — private entry inheritance with only its key in argv.
 19. <a id="source-19"></a> [Privileged child environment](../../internal/boxendpoint/boxendpoint.go#L148-L201) — workload literals and account-map precedence.
-20. <a id="source-20"></a> [Profile decode](../../internal/agentprofile/profile.go#L939-L955) — strict load and rename diagnostic.
+20. <a id="source-20"></a> [Profile decode](../../internal/agentprofile/profile.go#L947-L963) — strict load and rename diagnostic.

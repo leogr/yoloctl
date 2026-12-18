@@ -1,7 +1,7 @@
 package agentprofile
 
-// ModelAdapter identifies the built-in adapter's native selection contract.
-// Custom profiles retain their own launch settings.
+// ModelAdapter identifies the adapter's native selection contract.
+// A profile without an adapter retains its own launch settings.
 type ModelAdapter uint8
 
 const (
@@ -21,6 +21,7 @@ var builtinModelAdapters = map[string]ModelAdapter{
 	"pi":       ModelPi,
 }
 
-func ModelAdapterFor(name string) ModelAdapter {
-	return builtinModelAdapters[name]
+// ModelAdapterFor returns the model contract of a profile's adapter.
+func ModelAdapterFor(adapter string) ModelAdapter {
+	return builtinModelAdapters[adapter]
 }

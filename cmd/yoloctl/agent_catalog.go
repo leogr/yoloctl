@@ -81,19 +81,14 @@ func agentExists(name string) (bool, error) {
 }
 
 // copyAgent copies a built-in OR custom agent profile SRC to a new custom
-// profile newName. The resolved profile is re-saved under the new name.
+// profile newName. The resolved profile is re-saved whole under the new name:
+// its adapter keeps the built-in behaviour, including Pi's holder session.
 func copyAgent(src, newName string) error {
 	p, err := agentprofile.Lookup(src)
 	if err != nil {
 		return err
 	}
-	// A custom name does not select the built-in holder extension or its
-	// saved-conversation reporter.
-	if agentprofile.BuiltinRecipeAdapter(p.Name) == agentprofile.RecipeHolderExtension {
-		p.Session = nil
-	}
 	p.Name = newName
-	p.HolderFailure = nil
 	return p.Save()
 }
 

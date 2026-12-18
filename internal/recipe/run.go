@@ -164,7 +164,7 @@ func (run *Run) Execute(ctx context.Context) Result {
 	if !rep.Valid() {
 		return Result{Outcome: OutcomeInvalid, Reason: strings.Join(rep.Errors, "; ")}
 	}
-	if ar := reportFor(rep, run.Box.Fields["agent"]); len(ar.Refused) > 0 {
+	if ar := reportFor(rep, run.Box.Fields["adapter"]); len(ar.Refused) > 0 {
 		return Result{Outcome: OutcomeInvalid, Reason: strings.Join(ar.Refused, "; ")}
 	}
 	run.vars = map[string]string{}

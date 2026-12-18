@@ -21,20 +21,20 @@ func selectManagedModel(ctx context.Context, cfg *agentbox.Config, profile *agen
 		return argv, nil
 	}
 	selection := new(session.ModelSelection)
-	if !agentprofile.IsBuiltin(profile.Name) {
+	if profile.Adapter == "" {
 		selection.Reason = "the custom agent profile controls model and effort"
 		return argv, selection
 	}
-	if option := rawModelOption(profile.Name, argv[1:]); option != "" {
+	if option := rawModelOption(profile.Adapter, argv[1:]); option != "" {
 		selection.Reason = option + " in the native agent arguments overrides the requested model and effort"
 		cliWarn(logging.Session, "%s", selection.Reason)
 		return argv, selection
 	}
-	if kind == agentsession.KindResume || kind == "" && nativeResume(profile.Name, cfg.AgentExtraArgs) {
+	if kind == agentsession.KindResume || kind == "" && nativeResume(profile.Adapter, cfg.AgentExtraArgs) {
 		selection.Reason = "resuming with the conversation's native selection"
 		return argv, selection
 	}
-	adapter := agentprofile.ModelAdapterFor(profile.Name)
+	adapter := agentprofile.ModelAdapterFor(profile.Adapter)
 	if adapter == agentprofile.ModelCodex {
 		// Codex reads its fresh-thread settings from system requirements.
 		// The separate projection receipt and agent reports describe them.
@@ -80,8 +80,8 @@ func modelFlagArguments(argv []string, selection *session.ModelSelection) []stri
 	return slices.Insert(argv, 1, flags...)
 }
 
-func rawModelOption(agent string, args []string) string {
-	switch agentprofile.ModelAdapterFor(agent) {
+func rawModelOption(adapter string, args []string) string {
+	switch agentprofile.ModelAdapterFor(adapter) {
 	case agentprofile.ModelClaude:
 		return firstNativeOption(args, "--model", "--effort")
 	case agentprofile.ModelCodex:
@@ -97,8 +97,8 @@ func rawModelOption(agent string, args []string) string {
 	}
 }
 
-func nativeResume(agent string, args []string) bool {
-	switch agentprofile.ModelAdapterFor(agent) {
+func nativeResume(adapter string, args []string) bool {
+	switch agentprofile.ModelAdapterFor(adapter) {
 	case agentprofile.ModelClaude:
 		return firstNativeOption(args, "-c", "--continue", "-r", "--resume", "--fork-session") != ""
 	case agentprofile.ModelAgy:

@@ -7,7 +7,7 @@ Startup ownership verified at `2b9b74d694ff1a2829caf312cad4f1f2aa26c771` and acc
 Pending-batch admission verified at `12fbbfb1a1c00b7a924d75ca628ddcb809c9eb64` and accompanying changes. AIRC sources checked against v0.4.0-rc.10 (`2e0c7305759bd13267c2e3e51e3e0ed143e18d45`).
 
 [FACT] A new managed holder receives a listener spec only for an enrolled
-OpenShell box using the built-in Codex profile and resuming its tracked saved
+OpenShell box whose profile has the Codex adapter, resuming its tracked saved
 UUID. The ownership check and launch settlement stay with the agent launch.
 A fresh, manual or privileged launch receives no spec. The `new-session`
 recipe keeps its own listener handoff. Reattaching to a live holder or starting
@@ -84,7 +84,7 @@ ends and the helper reports a failure.
 17. <a id="source-17"></a> [Connection teardown](../../internal/session/holder.go#L393-L433).
 18. <a id="source-18"></a> [Codex 0.177.1 saved queue test](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/app-server/tests/suite/v2/thread_queue.rs#L554-L641).
 19. <a id="source-19"></a> [AIRC rc.10 Codex queue adapter](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/bin/airc-codex.rs#L158-L226) — `deliver` runs `codex queue` once and classifies its receipt.
-20. <a id="source-20"></a> [Built-in adapter selection](../../internal/agentprofile/recipe.go#L17-L34).
+20. <a id="source-20"></a> [Adapter selection](../../internal/agentprofile/recipe.go#L17-L35) — tables keyed by adapter; `AdapterOf` in internal/agentprofile/adapter.go.
 21. <a id="source-21"></a> [AIRC rc.10 status](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1849) — includes saved delivery state and live consumer.
 22. <a id="source-22"></a> [AIRC rc.10 pending batch publication](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L2055-L2061) — persists the batch before delivering it to the consumer.
 23. <a id="source-23"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L7-L14) — `chatWakeForRole` uses the resolved built-in folder.

@@ -1,5 +1,6 @@
 # OpenCode's npm distribution installs a native executable. OpenShell confines it.
 name: opencode
+adapter: opencode
 default_prompt:
   json_env: OPENCODE_CONFIG_CONTENT
   json_list_key: instructions

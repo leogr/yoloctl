@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentplan"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
@@ -1248,7 +1249,7 @@ func (b *builder) planRow(box spacetelemetry.Box, inner int) line {
 	p := box.Plan
 	switch {
 	case p != nil:
-	case box.Agent == "" || box.Agent == "none" || !agentplan.Reports(box.Agent):
+	case box.Agent == "" || box.Agent == "none" || !agentplan.Reports(agentprofile.AdapterOf(box.Agent)):
 		return line{label, txt("—", t.Faint)}
 	default:
 		return line{label, txt("no plan report yet", t.Dim)}

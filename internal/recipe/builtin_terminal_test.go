@@ -29,7 +29,7 @@ func TestNewSessionChecksNativeActivityAtCaptureAndRestart(t *testing.T) {
 				reads, attempts := 0, 0
 				run := Run{Recipe: builtinRecipe(t, "new-session"), Name: "new-session", Source: SourceBuiltin,
 					Inputs: map[string]string{"interrupt": tt.choice, "wake": ""}, Box: Box{
-						Fields: map[string]string{"agent": "agy", "name": "worker", "space": "dev"}, Terminal: term,
+						Fields: map[string]string{"agent": "agy", "adapter": "agy", "name": "worker", "space": "dev"}, Terminal: term,
 						NewSession: func(context.Context, string) (NewSessionEvidence, error) {
 							reads++
 							state := tt.state
@@ -83,7 +83,7 @@ func TestNewSessionCompactionAtRunnerRestartCheck(t *testing.T) {
 				term:   &session{t: term, screens: screens, newSession: &newSessionProof{old: old, enrollment: "one", restartAllowed: true}},
 				Notice: func(string) { events = append(events, "warn") },
 				Box: Box{
-					Fields: map[string]string{"agent": "codex", "name": "worker", "space": "dev"},
+					Fields: map[string]string{"agent": "codex", "adapter": "codex", "name": "worker", "space": "dev"},
 					NewSession: func(context.Context, string) (NewSessionEvidence, error) {
 						term.set(compacting) // first seen during the final runner recheck
 						return NewSessionEvidence{Foreground: old, StatusRead: true, Connected: true, CanRestart: true, Enrollment: "one", ReadAt: time.Now()}, nil
@@ -137,7 +137,7 @@ func TestPiInterruptPreservesRestoredDraft(t *testing.T) {
 				Recipe: r, Source: SourceBuiltin, Name: "new-session", Inputs: map[string]string{"interrupt": "yes"}, vars: map[string]string{},
 				term: &session{t: term, screens: screens, newSession: &newSessionProof{old: old, enrollment: "one"}},
 				Box: Box{
-					Fields: map[string]string{"agent": "pi", "name": "worker", "space": "dev"},
+					Fields: map[string]string{"agent": "pi", "adapter": "pi", "name": "worker", "space": "dev"},
 					NewSession: func(context.Context, string) (NewSessionEvidence, error) {
 						return NewSessionEvidence{Foreground: old, StatusRead: true, Connected: true, Enrollment: "one", ReadAt: time.Now()}, nil
 					},
@@ -183,7 +183,7 @@ func TestInformationalPanelLeavesDecisionsAndUncertainCloseAlone(t *testing.T) {
 			defer cancel()
 			run := Run{
 				Recipe: builtinRecipe(t, "prompt"), Source: SourceBuiltin, Name: "prompt", Inputs: map[string]string{"prompt": "hello"},
-				Box: Box{Fields: map[string]string{"agent": "claude"}, Terminal: target},
+				Box: Box{Fields: map[string]string{"agent": "claude", "adapter": "claude"}, Terminal: target},
 			}
 			got := run.Execute(ctx)
 			if got.Outcome != wantOutcome || !slices.Equal(term.events, want) {
@@ -200,7 +200,7 @@ func TestPromptRecordsUnknownPanelCloseDuringEcho(t *testing.T) {
 	}
 	term.keyErr = map[string]error{"escape": ErrInputUnknown}
 	run := Run{Recipe: builtinRecipe(t, "prompt"), Name: "prompt", Source: SourceBuiltin, Inputs: map[string]string{"prompt": "hello"},
-		Box: Box{Fields: map[string]string{"agent": "claude"}, Terminal: term}}
+		Box: Box{Fields: map[string]string{"agent": "claude", "adapter": "claude"}, Terminal: term}}
 	res := run.Execute(t.Context())
 	if res.Outcome != OutcomeDeliveryUnknown ||
 		!slices.Equal(res.Sent, []string{"text", "key escape (unknown)", "enter not sent"}) ||
@@ -218,7 +218,7 @@ func TestPromptReturnsToBorderedCodexComposer(t *testing.T) {
 	}
 	run := Run{Recipe: builtinRecipe(t, "prompt"), Name: "prompt", Source: SourceBuiltin,
 		Inputs: map[string]string{"prompt": "test", "wait_reply": "yes"},
-		Box:    Box{Fields: map[string]string{"agent": "codex"}, Terminal: term}}
+		Box:    Box{Fields: map[string]string{"agent": "codex", "adapter": "codex"}, Terminal: term}}
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 	res := run.Execute(ctx)
@@ -237,7 +237,7 @@ func TestQuotaAcceptsBareCodexComposerWhileWorking(t *testing.T) {
 			term := newFakeAgent(t, frame)
 			term.textErr = ErrInputUnknown // stop at the first attempted text
 			run := Run{Recipe: builtinRecipe(t, "quota"), Name: "quota", Source: SourceBuiltin,
-				Box: Box{Fields: map[string]string{"agent": "codex"}, Terminal: &oneInput{Terminal: term, t: t}}}
+				Box: Box{Fields: map[string]string{"agent": "codex", "adapter": "codex"}, Terminal: &oneInput{Terminal: term, t: t}}}
 			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 			defer cancel()
 			res := run.Execute(ctx)

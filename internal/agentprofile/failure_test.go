@@ -64,6 +64,7 @@ func TestPiHolderFailureMapping(t *testing.T) {
 
 func TestHolderFailureMappingValidatedAtLoad(t *testing.T) {
 	const profile = `name: pi
+adapter: pi
 image: fixture
 command: pi
 holder_failure:

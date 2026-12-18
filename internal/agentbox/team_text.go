@@ -85,7 +85,7 @@ func teamTextWriteError(c *Config, location string, cause error) error {
 }
 
 func teamTextEligible(c *Config) bool {
-	return !c.NoTeamSkill && agentprofile.BuiltinTeamAdapter(c.Agent) != agentprofile.TeamNone
+	return !c.NoTeamSkill && agentprofile.BuiltinTeamAdapter(agentprofile.AdapterOf(c.Agent)) != agentprofile.TeamNone
 }
 
 func validTeamTextVersion(ver string) bool {
@@ -245,7 +245,7 @@ func loadTeamText(root string, c *Config) (*teamTextInstallation, error) {
 	if err != nil || p.inputs.version() != p.record.Version {
 		return nil, teamTextDamaged(c)
 	}
-	source, guestHook := teamTextHook(agentprofile.BuiltinTeamAdapter(c.Agent))
+	source, guestHook := teamTextHook(agentprofile.BuiltinTeamAdapter(agentprofile.AdapterOf(c.Agent)))
 	if source != "" {
 		p.hook, err = p.readFile(filepath.Join(rel, teamTextHookFile))
 		if err != nil || len(p.hook) == 0 {
@@ -293,7 +293,7 @@ func installedCodexTeamTextAt(root string, c *Config) (string, error) {
 
 func (p *teamTextInstallation) publish(c *Config, project string) (TeamLaunch, error) {
 	selected := TeamLaunch{Version: p.record.Version}
-	adapter := agentprofile.BuiltinTeamAdapter(p.record.Agent)
+	adapter := agentprofile.BuiltinTeamAdapter(agentprofile.AdapterOf(p.record.Agent))
 	role, _ := teamTextRole(c.Role)
 	facts := role == "manager" || role == "coordinator"
 	_, hook := teamTextHook(adapter)

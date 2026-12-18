@@ -39,7 +39,7 @@ var (
 )
 
 func canBindCodexProjection(c *Config) bool {
-	if agentprofile.ModelAdapterFor(c.Agent) != agentprofile.ModelCodex || codexProjectionMountOverlap(c.Workdir.ContainerPath()) {
+	if agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) != agentprofile.ModelCodex || codexProjectionMountOverlap(c.Workdir.ContainerPath()) {
 		return false
 	}
 	for _, mount := range c.Mounts {
@@ -60,7 +60,7 @@ func codexRequirementsPathOverlap(target string) bool {
 
 // RequiresCodexRequirements reports whether the declaration enables managed team text in Codex.
 func (c *Config) RequiresCodexRequirements() bool {
-	return agentprofile.ModelAdapterFor(c.Agent) == agentprofile.ModelCodex && !c.NoDefaultPrompt && !c.NoTeamSkill
+	return agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) == agentprofile.ModelCodex && !c.NoDefaultPrompt && !c.NoTeamSkill
 }
 
 func CodexProjectionMountSelected(c *Config) (bool, error) {
@@ -73,7 +73,7 @@ func CodexProjectionMountSelected(c *Config) (bool, error) {
 
 func codexRequirementsOwnershipChanged(c *Config, labels map[string]string, env []string) bool {
 	if labels[LabelTeamText] == "" || env == nil ||
-		agentprofile.ModelAdapterFor(c.Agent) != agentprofile.ModelCodex {
+		agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) != agentprofile.ModelCodex {
 		return false
 	}
 	selected, err := CodexProjectionMountSelected(c)
@@ -258,7 +258,7 @@ func verifiedCodexRequirements(c *Config, storage boxdata.Storage, path, ownerPa
 // manifest write fails, the empty owner remains valid and a later assignment
 // can replace the prospective ID. The next publication finalizes ownership.
 func (c *Config) recordCodexIdentityAssignment(manifest, previousAgent string) error {
-	if !spaceenv.Native() || c.ID == "" || c.Agent != previousAgent || agentprofile.ModelAdapterFor(c.Agent) != agentprofile.ModelCodex {
+	if !spaceenv.Native() || c.ID == "" || c.Agent != previousAgent || agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) != agentprofile.ModelCodex {
 		return nil
 	}
 	state, err := readCodexProjection(c)
@@ -322,14 +322,14 @@ func codexImageRegistry() (modelcatalog.Registry, error) {
 }
 
 func prepareCodexProjection(c *Config, opts *container.RunOptions, models *modelcatalog.PreparedModels) error {
-	if !spaceenv.Native() || agentprofile.ModelAdapterFor(c.Agent) != agentprofile.ModelCodex && (models == nil || !models.CodexRequirements) {
+	if !spaceenv.Native() || agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) != agentprofile.ModelCodex && (models == nil || !models.CodexRequirements) {
 		return nil
 	}
 	opts.Env = slices.DeleteFunc(opts.Env, func(entry string) bool {
 		return strings.HasPrefix(entry, agentnpm.CodexRequirementsEnv+"=")
 	})
 	opts.Env = append(opts.Env, codexProjectionDisabled)
-	if agentprofile.ModelAdapterFor(c.Agent) != agentprofile.ModelCodex {
+	if agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) != agentprofile.ModelCodex {
 		return releaseCodexProjection(c)
 	}
 	for _, mount := range opts.Mounts {
@@ -412,7 +412,7 @@ func ReadCodexProjection(c *Config) (*CodexProjection, error) {
 }
 
 func readCodexProjection(c *Config) (*CodexProjection, error) {
-	if c == nil || agentprofile.ModelAdapterFor(c.Agent) != agentprofile.ModelCodex || !spaceenv.Native() {
+	if c == nil || agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) != agentprofile.ModelCodex || !spaceenv.Native() {
 		return nil, nil
 	}
 	storage, _, statePath, err := codexProjectionPaths(c)
@@ -526,7 +526,7 @@ func ObserveCodexTeam(c *Config, details *container.Details) error {
 // the full inspection report.
 func ReadCodexTeamProjection(c *Config, details *container.Details) (*CodexProjection, error) {
 	if details == nil || !details.MountsObserved || details.Env == nil || details.Labels[LabelTeamText] == "" ||
-		agentprofile.ModelAdapterFor(c.Agent) != agentprofile.ModelCodex {
+		agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) != agentprofile.ModelCodex {
 		return nil, nil
 	}
 	c.ObserveChatLayout(details)
@@ -584,7 +584,7 @@ func verifyCodexTeamRequirements(c *Config, state CodexProjection) error {
 }
 
 func (c *Config) refreshSavedCodexProjection() error {
-	if agentprofile.ModelAdapterFor(c.Agent) != agentprofile.ModelCodex || !spaceenv.Native() {
+	if agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) != agentprofile.ModelCodex || !spaceenv.Native() {
 		return nil
 	}
 	selected, err := CodexProjectionMountSelected(c)

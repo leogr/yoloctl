@@ -68,7 +68,7 @@ records. [4](#source-4) [12](#source-12) [14](#source-14)
 
 ## Sources
 
-1. <a id="source-1"></a> [Profile](../../internal/agentprofile/builtin/opencode.yaml#L40) — exact learning and resume argv.
+1. <a id="source-1"></a> [Profile](../../internal/agentprofile/builtin/opencode.yaml#L41) — exact learning and resume argv.
 2. <a id="source-2"></a> [Argument policy](../../internal/agentsession/policy.go#L92) — manual modes.
 3. <a id="source-3"></a> [Record scope](../../internal/agentsession/launch.go#L49) — matching and retirement.
 4. <a id="source-4"></a> [Launch and ownership scan](../../cmd/yoloctl/session_identity.go#L244) — inventory checks and dispatch.
@@ -83,7 +83,7 @@ records. [4](#source-4) [12](#source-12) [14](#source-14)
 13. <a id="source-13"></a> [Stock TUI smoke](../../scripts/smoke/opencode-session.py#L1) — native reporters, account sharing and exact resumes.
 14. <a id="source-14"></a> [Compatible controller selection](controller-update-sessions.md) — recovery with existing records.
 15. <a id="source-15"></a> [Observation admission](../../cmd/yoloctl/session_observe.go#L168-L200) — observation bind and generation.
-16. <a id="source-16"></a> [Profile reporter](../../internal/agentprofile/builtin/opencode.yaml#L81) — names the feature that installs the reporters.
+16. <a id="source-16"></a> [Profile reporter](../../internal/agentprofile/builtin/opencode.yaml#L82) — names the feature that installs the reporters.
 17. <a id="source-17"></a> [Launch regression](../../cmd/yoloctl/opencode_test.go#L239) — reporter config requires observation and the declared feature.
 18. <a id="source-18"></a> [Shared link installer](../../internal/features/agent_observe.go#L153-L166) — `agentObserveLinks`: directories, one link per entry point to `AgentObserveProgram`, then the feature's files.
 19. <a id="source-19"></a> [Composed image identity](../../internal/agentboximage/composed.go#L50-L83) — recipe changes select a new tag.

@@ -114,7 +114,7 @@ func (run *Run) screenSession(s *Step) (*session, bool) {
 		run.end(s, OutcomeUnsupported, "a screen step needs the box's running session")
 		return nil, false
 	}
-	screens, ok, err := run.Recipe.ScreensFor(run.Box.Fields["agent"])
+	screens, ok, err := run.Recipe.ScreensFor(run.Box.Fields["adapter"])
 	switch {
 	case err != nil:
 		run.end(s, OutcomeInvalid, err.Error())
@@ -681,7 +681,7 @@ func (run *Run) prepareTyping(ctx context.Context, s *Step, text string) (*draft
 		return nil, false
 	}
 	composer, _ := ss.screens.Get(ss.showing)
-	if run.Source == SourceBuiltin && agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"]) == agentprofile.RecipeHolderExtension {
+	if run.Source == SourceBuiltin && agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"]) == agentprofile.RecipeHolderExtension {
 		// Pi replaces a composer border while working. Draft proof still
 		// checks both borders, exact text, cursor and peer input.
 		composer, _ = ss.screens.Get("prompt_draft")
@@ -714,7 +714,7 @@ func (run *Run) prepareTyping(ctx context.Context, s *Step, text string) (*draft
 		if run.Source == SourceBuiltin {
 			run.result.Remedy = "Widen the current view until the line fits."
 			if p := ss.newSession; run.builtin("new-session") && p != nil && p.fresh && !p.armSubmitted &&
-				agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"]) == agentprofile.RecipeHolderExtension &&
+				agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"]) == agentprofile.RecipeHolderExtension &&
 				text == "/airc-listen "+p.wake {
 				run.result.Remedy = "The replacement is open. No listener request was typed. Widen the view and confirm you are in that conversation. Check airc status space. If the composer is empty and the client is connected with no waiter, consumer or pending delivery, run " + text + " there once. Do not repeat /new."
 			}
@@ -842,7 +842,7 @@ func (run *Run) readScreen(ctx context.Context, s *Step) {
 			if err != nil {
 				if ctx.Err() != nil {
 					run.end(s, OutcomeUnconfirmed, "the reply to "+nb.AfterCommand+" was not seen")
-					if run.builtin("quota") && agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"]) == agentprofile.RecipeStatusPanel {
+					if run.builtin("quota") && agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"]) == agentprofile.RecipeStatusPanel {
 						run.result.Reason = "/status was submitted. No new usage block was confirmed."
 						run.result.Remedy = "Check available quota with yoloctl box list --space " + run.Box.Fields["space"] + " --json."
 					} else if run.builtin("compact") {
@@ -909,13 +909,13 @@ func cursorLine(f Frame) string {
 	return f.Lines[i]
 }
 
-// NeedsScreen reports whether a run for agent can reach a screen step (a
+// NeedsScreen reports whether a run for adapter can reach a screen step (a
 // wait, key, type, submit, screen read or screen test): such a run needs
 // the box's running session before its first step. An if on the box's
-// agent follows only its branch for agent, and steps after a stop on every
+// adapter follows only its branch for adapter, and steps after a stop on every
 // path that reaches them are not reached.
-func NeedsScreen(r *Recipe, agent string) bool {
-	needs, _ := stepsNeedScreen(r.Steps, agent)
+func NeedsScreen(r *Recipe, adapter string) bool {
+	needs, _ := stepsNeedScreen(r.Steps, adapter)
 	return needs
 }
 
@@ -934,7 +934,7 @@ func stepsNeedScreen(steps []Step, agent string) (needs, stops bool) {
 			if isScreenCond(*s.If) {
 				return true, false
 			}
-			if a, ok := s.If.Box["agent"]; ok && a != agent {
+			if a, ok := dispatchValue(s.If.Box); ok && a != agent {
 				// Another agent: only else can run, whatever else it tests.
 				n, st := stepsNeedScreen(s.Else, agent)
 				if n || st {
@@ -942,7 +942,7 @@ func stepsNeedScreen(steps []Step, agent string) (needs, stops bool) {
 				}
 				continue
 			}
-			if a, ok := s.If.Box["agent"]; ok && a == agent && len(s.If.Box) == 1 {
+			if a, ok := dispatchValue(s.If.Box); ok && a == agent && len(s.If.Box) == 1 {
 				n, st := stepsNeedScreen(s.Then, agent)
 				if n || st {
 					return n, st

@@ -11,14 +11,14 @@ guards:
   - if: {peer_input: "yes"}
     stop: {outcome: needs_human, reason: "Another viewer sent input to this session. Hand control back to that viewer."}
 steps:
-  - if: {box: {agent: claude}}
+  - if: {box: {adapter: claude}}
     then:
       - wait: {for: [working, prompt_empty]}
       - if: {any_kind: busy}
         then:
           - stop: {outcome: busy, reason: "the agent is working; try again when it is ready"}
     else:
-      - if: {box: {agent: codex}}
+      - if: {box: {adapter: codex}}
         then:
           - wait: {for: [working, prompt_while_working, prompt_empty, prompt_empty_bordered]}
           - if: {any_kind: busy}
@@ -26,14 +26,14 @@ steps:
               - stop: {outcome: busy, reason: "the agent is working; try again when it is ready"}
         else:
           - stop: {outcome: unsupported, reason: "prompt supports Claude and Codex. Use ${box.agent}'s own composer."}
-  - if: {box: {agent: codex}}
+  - if: {box: {adapter: codex}}
     then: [{type: {input: prompt, on: [prompt_empty, prompt_empty_bordered]}}]
     else: [{type: {input: prompt, on: prompt_empty}}]
   - submit: {}
   - set: {observed: submitted}
   - if: {input: {wait_reply: "yes"}}
     then:
-      - if: {box: {agent: codex}}
+      - if: {box: {adapter: codex}}
         then:
           - wait: {for: [working, prompt_while_working]}
           - wait: {for: [prompt_empty_bordered, prompt_empty]}

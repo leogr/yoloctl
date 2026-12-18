@@ -6,13 +6,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/timefmt"
 )
 
-// Reports says whether agent reports its plan usage (its status line, or
-// its own server for Codex); the others have no plan reading to wait for.
-func Reports(agent string) bool {
-	switch agent {
+// Reports says whether a profile with this adapter reports its plan usage
+// (its status line, or its own server for Codex); the others have no plan
+// reading to wait for.
+func Reports(adapter string) bool {
+	switch adapter {
 	case "claude", "codex", "agy":
 		return true
 	}
@@ -38,7 +40,7 @@ func AgentLines(agents []string, plans []Shared, now time.Time) [][2]string {
 			if line := p.Line(now, true); line != "" {
 				text = line + " · " + text
 			}
-		} else if Reports(agent) {
+		} else if Reports(agentprofile.AdapterOf(agent)) {
 			text = "no plan report yet"
 		}
 		out = append(out, [2]string{agent, text})

@@ -49,7 +49,7 @@ func (run *Run) restartNewSession(ctx context.Context, s *Step) {
 		return
 	}
 	foreground := ""
-	if agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"]) == agentprofile.RecipeStatusPanel {
+	if agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"]) == agentprofile.RecipeStatusPanel {
 		foreground = p.old.ID
 	}
 	e, err := run.Box.NewSession(readCtx, foreground)
@@ -134,7 +134,7 @@ func (run *Run) checkNewSessionSubmit(ctx context.Context, s *Step) bool {
 	}
 	readCtx, cancel := ScreenWaitContext(ctx, run.ScreenWaitFailSafe)
 	defer cancel()
-	adapter := agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"])
+	adapter := agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"])
 	foreground := ""
 	if adapter == agentprofile.RecipeStatusPanel {
 		foreground = run.vars["conversation"]
@@ -212,7 +212,7 @@ func (run *Run) readNewSession(ctx context.Context, s *Step) {
 		run.end(s, OutcomeInvalid, "listener handoff requires a captured and replaced conversation")
 		return
 	}
-	adapter := agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"])
+	adapter := agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"])
 	foreground := ""
 	if s.Read.NewSessionID != "" {
 		foreground = run.vars[s.Read.NewSessionID]
@@ -436,7 +436,7 @@ func (run *Run) interruptPi(ctx context.Context, s *Step) bool {
 func (run *Run) reportHandoffStop(mode string, e NewSessionEvidence) {
 	id := run.vars["conversation"]
 	p := run.term.newSession
-	adapter := agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"])
+	adapter := agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"])
 	occupied := e.Consumer != (NewSessionConsumer{}) || e.Waiter
 	if id == "" {
 		run.result.Reason = "The switch was accepted. A different foreground has not been confirmed."

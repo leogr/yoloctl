@@ -50,7 +50,7 @@ func TestNewSessionPiUsesCapturedWakeAndReportsNarrowRecovery(t *testing.T) {
 			term := &scripted{fakeAgent: f, after: map[string]Frame{"enter": replacement}}
 			now := time.Now()
 			run := Run{Recipe: r, Name: "new-session", Source: SourceBuiltin, Inputs: map[string]string{"wake": tc.override, "interrupt": "no"},
-				Box: Box{Terminal: term, Fields: map[string]string{"agent": "pi", "name": "writer", "space": "dev"},
+				Box: Box{Terminal: term, Fields: map[string]string{"agent": "pi", "adapter": "pi", "name": "writer", "space": "dev"},
 					NewSession: func(context.Context, string) (NewSessionEvidence, error) {
 						e := NewSessionEvidence{Kind: "subscribe", Wake: tc.wake, Enrollment: "enrolled", Connected: true, StatusRead: true, ReadAt: now, ForegroundAt: now}
 						bind := func(pid int, at time.Time, wake string) {

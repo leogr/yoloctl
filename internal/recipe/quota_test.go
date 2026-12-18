@@ -27,12 +27,21 @@ func recorded(t *testing.T, name string) []Frame {
 
 func runQuota(t *testing.T, agent string, term Terminal) Result {
 	t.Helper()
+	return runQuotaAs(t, agent, agent, term)
+}
+
+// runQuotaAs runs quota on a box whose profile is named agent and declares
+// adapter, as a copied profile does.
+func runQuotaAs(t *testing.T, agent, adapter string, term Terminal) Result {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
-	if _, ok := term.(StatusSubmitter); !ok && OneInputStatus("quota", SourceBuiltin, agent) {
+	if _, ok := term.(StatusSubmitter); !ok && OneInputStatus("quota", SourceBuiltin, adapter) {
 		term = &oneInput{Terminal: term, t: t}
 	}
-	return newQuotaRun(t, agent, term).Execute(ctx)
+	run := newQuotaRun(t, adapter, term)
+	run.Box.Fields["agent"] = agent
+	return run.Execute(ctx)
 }
 
 // oneInput sends /status and Enter together, as the private recipe
@@ -72,7 +81,7 @@ func newQuotaRun(t *testing.T, agent string, term Terminal) *Run {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fields := map[string]string{"name": "qa", "space": "dev", "agent": agent, "account": "a", "state": "running", "session": "running", "workdir": "/w", "agent_version": "2"}
+	fields := map[string]string{"name": "qa", "space": "dev", "agent": agent, "adapter": agent, "account": "a", "state": "running", "session": "running", "workdir": "/w", "agent_version": "2"}
 	return &Run{Recipe: r, Name: "quota", Source: SourceBuiltin, Inputs: in, Box: Box{Fields: fields, Terminal: term}}
 }
 
@@ -241,6 +250,35 @@ func TestQuotaOnCodexRecordedScreens(t *testing.T) {
 	}
 }
 
+// A copied profile keeps its own name and follows its adapter's screens and
+// branches: the same sends and outputs as the built-in it was copied from.
+func TestQuotaOnCopiedProfilesFollowsTheAdapter(t *testing.T) {
+	open, closed := recorded(t, "claude-usage-open.jsonl"), recorded(t, "claude-usage-close.jsonl")
+	prompt, panel, after := open[0], open[1], closed[1]
+	f := newFakeAgent(t, prompt)
+	f.onText = func(_ *fakeAgent, text string) []Frame { return []Frame{typedOn(prompt, text)} }
+	res := runQuotaAs(t, "my-claude", "claude", &scripted{fakeAgent: f, after: map[string]Frame{"enter": panel, "escape": after}})
+	if res.Outcome != OutcomeOK || res.Outputs["week_used"] != "15" ||
+		!slices.Equal(f.events, []string{"text /usage", "key enter", "key escape"}) {
+		t.Fatalf("Claude copy: result %+v sent %q", res, f.events)
+	}
+
+	frames := recorded(t, "codex-status.jsonl")
+	typed, reply := frames[0], frames[1]
+	f = newFakeAgent(t, withoutReply(reply))
+	f.onText = func(_ *fakeAgent, text string) []Frame { return []Frame{typed} }
+	res = runQuotaAs(t, "my-codex", "codex", &scripted{fakeAgent: f, after: map[string]Frame{"enter": reply}, slow: true})
+	if res.Outcome != OutcomeOK || res.Outputs["week_used"] != "81" || !slices.Equal(f.events, []string{"text /status", "key enter"}) {
+		t.Fatalf("Codex copy: result %+v sent %q", res, f.events)
+	}
+
+	// A profile without an adapter gets no built-in screens or branch.
+	res = runQuotaAs(t, "plain", "none", &scripted{fakeAgent: newFakeAgent(t, prompt)})
+	if res.Outcome != OutcomeUnsupported || !strings.Contains(res.Reason, "plain") {
+		t.Fatalf("no adapter: result %+v", res)
+	}
+}
+
 func TestQuotaOnCodexClippedStatus(t *testing.T) {
 	frames := recorded(t, "codex-status-clipped.jsonl")
 	prompt, reply := frames[0], frames[1]
@@ -383,7 +421,7 @@ func TestOneTypeAllowsOneEnter(t *testing.T) {
 	f := newFakeAgent(t, claudeFrame("", promptLine))
 	echo := &scripted{fakeAgent: f, after: map[string]Frame{}} // Enter changes nothing: the echo stays
 	r := customRecipe(t, "version: 1\ninputs:\n  text: {required: true}\nscreens: {claude: claude}\nsteps:\n  - type: {input: text, on: prompt_empty}\n  - submit: {}\n  - stop: {outcome: ok}\n")
-	run := &Run{Recipe: r, Name: "custom", Inputs: map[string]string{"text": "hello"}, Box: Box{Fields: map[string]string{"agent": "claude"}, Terminal: echo}}
+	run := &Run{Recipe: r, Name: "custom", Inputs: map[string]string{"text": "hello"}, Box: Box{Fields: map[string]string{"agent": "claude", "adapter": "claude"}, Terminal: echo}}
 	run.vars = map[string]string{"input.text": "hello"}
 	ctx := t.Context()
 	run.typeText(ctx, &r.Steps[0])

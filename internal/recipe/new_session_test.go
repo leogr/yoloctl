@@ -147,7 +147,7 @@ func TestNewSessionTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
 				roleWake = "mentions"
 			}
 			run := Run{Recipe: r, Inputs: map[string]string{"wake": tt.input}, Box: Box{
-				Fields: map[string]string{"agent": "claude"}, Terminal: oldTerm,
+				Fields: map[string]string{"agent": "claude", "adapter": "claude"}, Terminal: oldTerm,
 				RestartNewSession: func(_ context.Context, proof NewSessionRestartProof) (Terminal, error) {
 					restarts++
 					if proof.Enrollment != "enrolled" || proof.LastNonFocus != 27 {
@@ -223,7 +223,7 @@ func TestNewSessionOpenCodeUsesRoleAndSameRootBinding(t *testing.T) {
 			now := time.Now()
 			restarts := 0
 			run := Run{Recipe: r, Name: "new-session", Source: SourceBuiltin, Inputs: map[string]string{"wake": tc.input, "interrupt": "no"}, Box: Box{
-				Fields: map[string]string{"agent": "opencode"}, Terminal: a,
+				Fields: map[string]string{"agent": "opencode", "adapter": "opencode"}, Terminal: a,
 				RestartNewSession: func(context.Context, NewSessionRestartProof) (Terminal, error) {
 					restarts++
 					return newTerm, nil
@@ -441,7 +441,7 @@ func TestNewSessionKickoffFitsTheDefaultHolder(t *testing.T) {
 				var foregroundReads []string
 				run := Run{Recipe: builtinRecipe(t, "new-session"), Name: "new-session", Source: SourceBuiltin, ScreenWaitFailSafe: time.Second,
 					Inputs: map[string]string{"wake": modes.input}, Box: Box{
-						Fields: map[string]string{"agent": agent, "name": "sample", "space": "dev"}, Terminal: a,
+						Fields: map[string]string{"agent": agent, "adapter": agent, "name": "sample", "space": "dev"}, Terminal: a,
 						RestartNewSession: func(context.Context, NewSessionRestartProof) (Terminal, error) {
 							restarts++
 							return b, nil

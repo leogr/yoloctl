@@ -17,8 +17,8 @@ func (run *Run) builtin(name string) bool {
 // OneInputStatus reports a run that sends /status and Enter together: the
 // built-in quota on Codex. Its terminal is opened in the matching private
 // mode (StatusSubmitter); a copy keeps the ordinary typed-echo checks.
-func OneInputStatus(name string, source Source, agent string) bool {
-	return source == SourceBuiltin && name == "quota" && agentprofile.BuiltinRecipeAdapter(agent) == agentprofile.RecipeStatusPanel
+func OneInputStatus(name string, source Source, adapter string) bool {
+	return source == SourceBuiltin && name == "quota" && agentprofile.BuiltinRecipeAdapter(adapter) == agentprofile.RecipeStatusPanel
 }
 
 // StatusSubmitter is a terminal that sends the fixed /status text and
@@ -35,7 +35,7 @@ const statusSubmitLabel = "/status and Enter"
 // oneInputStatusPair reports a literal /status type followed by a plain
 // submit in a run that sends them together.
 func (run *Run) oneInputStatusPair(steps []Step, i int) bool {
-	if !OneInputStatus(run.Name, run.Source, run.Box.Fields["agent"]) || i+1 >= len(steps) {
+	if !OneInputStatus(run.Name, run.Source, run.Box.Fields["adapter"]) || i+1 >= len(steps) {
 		return false
 	}
 	t, next := steps[i].Type, steps[i+1]
@@ -258,8 +258,7 @@ func (run *Run) awaitInput(ctx context.Context, s *Step, command string, on Name
 		}
 		return run.checkArmInput(ctx, s, command)
 	}
-	agent := run.Box.Fields["agent"]
-	adapter := agentprofile.BuiltinRecipeAdapter(agent)
+	adapter := agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"])
 	pausable := run.builtin("compact") || run.builtin("quota") || run.builtin("new-session")
 	for {
 		if s.Submit != nil && !ss.freshDraft() {

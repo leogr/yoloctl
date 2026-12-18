@@ -109,7 +109,7 @@ func TestCompactPiComposerMovesWithSlashMenu(t *testing.T) {
 				}
 			}
 			run := Run{Recipe: builtinRecipe(t, "compact"), Name: "compact", Source: SourceBuiltin, Box: Box{
-				Fields: map[string]string{"agent": "pi"}, Terminal: term,
+				Fields: map[string]string{"agent": "pi", "adapter": "pi"}, Terminal: term,
 				Conversation: func(context.Context) (ConversationEvidence, error) {
 					v := ConversationEvidence{ID: "fixture"}
 					if len(term.events) == 2 && tt.outcome == OutcomeOK {
@@ -163,7 +163,7 @@ func TestCompactAgyUsesCheckpointAndVerifiesForeground(t *testing.T) {
 			reads := 0
 			workAtEnter := tt.resumedWork
 			run := Run{Recipe: builtinRecipe(t, "compact"), Name: "compact", Source: SourceBuiltin, Box: Box{
-				Fields: map[string]string{"agent": "agy"}, Terminal: term,
+				Fields: map[string]string{"agent": "agy", "adapter": "agy"}, Terminal: term,
 				Conversation: func(context.Context) (ConversationEvidence, error) {
 					reads++
 					state := "idle"
@@ -405,7 +405,7 @@ func TestCompactCodexVerifiesTheSelectedThreadOnBothStatusPanels(t *testing.T) {
 				return []Frame{draft}
 			}
 			run := Run{Recipe: builtinRecipe(t, "compact"), Name: "compact", Source: SourceBuiltin, Box: Box{
-				Fields: map[string]string{"agent": "codex", "name": "sample", "space": "dev"}, Terminal: term,
+				Fields: map[string]string{"agent": "codex", "adapter": "codex", "name": "sample", "space": "dev"}, Terminal: term,
 				Conversation: func(context.Context) (ConversationEvidence, error) {
 					t.Fatal("Codex used saved reports in place of its live status panel")
 					return ConversationEvidence{}, nil
@@ -525,7 +525,7 @@ func TestCompactReadsRecordedNegativeResults(t *testing.T) {
 	} {
 		t.Run(tt.agent, func(t *testing.T) {
 			for _, branch := range r.Steps {
-				if branch.If == nil || branch.If.Box["agent"] != tt.agent {
+				if branch.If == nil || branch.If.Box["adapter"] != tt.agent {
 					continue
 				}
 				for _, step := range branch.Then {

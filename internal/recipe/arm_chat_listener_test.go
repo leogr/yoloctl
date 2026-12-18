@@ -59,7 +59,7 @@ func listenerTestRun(t *testing.T, agent, client, wake string, term Terminal, re
 		t.Fatal(err)
 	}
 	run := Run{Recipe: r, Name: "arm-chat-listener", Source: SourceBuiltin, Inputs: in,
-		Box: Box{Fields: map[string]string{"name": "writer", "space": "dev", "agent": agent}, Terminal: term, NewSession: read}}
+		Box: Box{Fields: map[string]string{"name": "writer", "space": "dev", "agent": agent, "adapter": agent}, Terminal: term, NewSession: read}}
 	ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
 	defer cancel()
 	return run.Execute(ctx)
@@ -449,7 +449,7 @@ func TestArmChatListenerDoesNotQualifyCustomRecipeStops(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := Run{Recipe: r, Source: SourceCustom, Name: "arm-chat-listener", Box: Box{
-		Fields: map[string]string{"agent": "claude"},
+		Fields: map[string]string{"agent": "claude", "adapter": "claude"},
 	}}
 	if got := run.Execute(t.Context()); got.Outcome != OutcomeOK {
 		t.Fatalf("custom recipe acquired an arming check: %+v", got)

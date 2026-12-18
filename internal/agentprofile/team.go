@@ -1,6 +1,6 @@
 package agentprofile
 
-// TeamAdapter identifies the built-in agent's startup instructions route.
+// TeamAdapter identifies the adapter's startup instructions route.
 type TeamAdapter uint8
 
 const (
@@ -12,5 +12,5 @@ const (
 	TeamPi
 )
 
-// BuiltinTeamAdapter returns TeamNone for profiles outside the built-in routes.
-func BuiltinTeamAdapter(name string) TeamAdapter { return builtinAdapters[name].team }
+// BuiltinTeamAdapter returns TeamNone for an adapter outside the built-in routes.
+func BuiltinTeamAdapter(adapter string) TeamAdapter { return builtinAdapters[adapter].team }

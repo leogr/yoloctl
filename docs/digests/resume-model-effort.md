@@ -1,6 +1,6 @@
 # Model and effort on resume
 
-Verification: `ffd5153aed3db8e29d362837407e24bdfacb5f7e` and accompanying changes; agy label carry on `37fa8447df51ccbea03fea6ce802418e42e3f30e`, Codex arguments on `c6e67053e4fd40a8987dc6be1c3f34bb4d6b1380` and agy effort omission on `8041c3aaccfb5b4fe3d36eab77b16f410effbfe1`, each with accompanying changes.
+Verification: `ffd5153aed3db8e29d362837407e24bdfacb5f7e` and accompanying changes; profile adapters at `df91933d7` and accompanying changes; agy label carry on `37fa8447df51ccbea03fea6ce802418e42e3f30e`, Codex arguments on `c6e67053e4fd40a8987dc6be1c3f34bb4d6b1380` and agy effort omission on `8041c3aaccfb5b4fe3d36eab77b16f410effbfe1`, each with accompanying changes.
 
 [FACT] Claude's opt-in `resume_carry` appends the resumed conversation's
 reported effort/model after box arguments (Claude takes the last). Only values
@@ -27,7 +27,7 @@ Fresh, manual and no-carry launches retain the box's effort. [2](#source-2)
 agy used the last `--model`, rejected the separate `--effort` for that
 display label, and exited 1. [21](#source-21)
 
-[FACT] A built-in Codex tracked resume can omit the box's `-m`/`--model`
+[FACT] A tracked resume with the Codex adapter can omit the box's `-m`/`--model`
 so Codex can restore the saved settings even without a fresh observation.
 If a model option follows another box argument and a bare word follows its
 value, the launcher keeps the original arguments to preserve the value boundary.
@@ -37,7 +37,7 @@ Explicit Codex model, provider or effort configuration can override saved settin
 [3](#source-3) [4](#source-4) [5](#source-5)
 
 [FACT] A box can request `model` and `effort` for its next new managed
-conversation. The built-in Claude adapter passes each supplied value as a
+conversation. The Claude adapter, also in a copied profile, passes each supplied value as a
 native option, including aliases such as `opus`. The logged-in Claude
 configuration resolves aliases and provider routes. A raw model or effort
 option takes precedence over both fields. The launcher reports the override
@@ -92,12 +92,12 @@ after rendering or disabling the private text.
 
 ## Sources
 
-1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L161-L223) — `SessionSpec`, `ResumeCarry`, `CarryArgs`; `validateSession`.
+1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L166-L228) — `SessionSpec`, `ResumeCarry`, `CarryArgs`; `validateSession`.
 2. <a id="source-2"></a> [Resume carry](../../internal/agentsession/policy.go#L213-L307) — `ArgvWithCarry`, `Carried`, `CarryArgs`, `plainModelID`, `modelLabel`; `ObservedValue.Session` set in apply.go `applyLine`; `trackedLaunch.launch` in cmd/yoloctl/session_identity.go; tests carry_test.go, statusline_identity_test.go and `TestResumeCarriesTheConversationsLastEffortAndModel`.
 3. <a id="source-3"></a> [policy.go](../../internal/agentsession/policy.go#L133-L208) — `Argv`, `withoutValueArgs`.
-4. <a id="source-4"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L87-L109) — the Codex block, `resume_omit_value_args`.
+4. <a id="source-4"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L88-L110) — the Codex block, `resume_omit_value_args`.
 5. <a id="source-5"></a> [Codex 0.170 resume configuration](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/tui/src/app/config_persistence.rs#L31-L55) — native restore and explicit overrides.
-6. <a id="source-6"></a> [Native selection](../../cmd/yoloctl/session_model.go#L16-L81) — `selectManagedModel` uses the built-in selection contract.
+6. <a id="source-6"></a> [Native selection](../../cmd/yoloctl/session_model.go#L16-L81) — `selectManagedModel` uses the selection contract of the profile's adapter.
 7. <a id="source-7"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L873-L899) — `resolveSessionArgv`.
 8. <a id="source-8"></a> [Holder check](../../internal/boxstate/boxstate.go#L667-L685) — `probeHolderMarker` and `acceptHolderStats`.
 9. <a id="source-9"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L130-L205) — `buildInspectModelResolution`.
@@ -112,6 +112,6 @@ after rendering or disabling the private text.
 18. <a id="source-18"></a> [Family resolution and model updater](../../internal/modelcatalog/codex_requirements.go#L15-L60) — ResolveCodexModel and ApplyCodexNewThread.
 19. <a id="source-19"></a> [Codex managed new-thread defaults](https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/tui/src/managed_new_thread_defaults.rs#L6-L33) — native CLI overrides take precedence over the managed pair.
 20. <a id="source-20"></a> [Prepared model inputs](../../internal/modelcatalog/registry.go#L45-L68) — restored and passed to the image worker by digest and platform.
-21. <a id="source-21"></a> [agy.yaml](../../internal/agentprofile/builtin/agy.yaml#L53-L61) — model label and conditional `omit_value_args`; `TestAgyLearnsFromItsStatusLineAndResumesWithItsModel` and `TestAgyFailedResumeRetriesWithTheBoxArguments` in cmd/yoloctl/agy_session_test.go. The native flag result is from the team's 2026-12-10 headless `-p "/effort"` probe on agy 1.5.25.
+21. <a id="source-21"></a> [agy.yaml](../../internal/agentprofile/builtin/agy.yaml#L54-L62) — model label and conditional `omit_value_args`; `TestAgyLearnsFromItsStatusLineAndResumesWithItsModel` and `TestAgyFailedResumeRetriesWithTheBoxArguments` in cmd/yoloctl/agy_session_test.go. The native flag result is from the team's 2026-12-10 headless `-p "/effort"` probe on agy 1.5.25.
 22. <a id="source-22"></a> [Managed launch and saved-model refresh](../../internal/agentbox/codex_projection.go#L479-L639).
 23. <a id="source-23"></a> [Single writer and composition](../../internal/agentbox/codex_projection.go#L687-L793).

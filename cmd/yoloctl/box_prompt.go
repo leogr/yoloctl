@@ -37,7 +37,7 @@ func prepareSessionPrompt(ctx context.Context, client *container.Client, cfg *ag
 	if !spaceenv.Native() || !cfg.HasAgent() {
 		return agentbox.TeamLaunch{}, nil
 	}
-	if agentprofile.BuiltinTeamAdapter(cfg.Agent) == agentprofile.TeamNone {
+	if agentprofile.BuiltinTeamAdapter(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.TeamNone {
 		return agentbox.TeamLaunch{}, prepareAgentPrompt(ctx, client, boxskills.Root, cfg)
 	}
 
@@ -68,7 +68,7 @@ func prepareInspectedTeamLaunch(ctx context.Context, client *container.Client, c
 		return team, prepareAgentPrompt(ctx, client, boxskills.Root, &legacy)
 	}
 	warnSessionRole(cfg)
-	if agentprofile.BuiltinTeamAdapter(cfg.Agent) == agentprofile.TeamCodex {
+	if agentprofile.BuiltinTeamAdapter(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.TeamCodex {
 		if err := refreshCodexTeamFn(cfg, details); err != nil {
 			return agentbox.TeamLaunch{}, teamLaunchError(cfg.Space, err)
 		}

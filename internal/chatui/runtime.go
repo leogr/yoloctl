@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/agentfailure"
 	"github.com/leogr/yoloctl/internal/agentplan"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
 	"github.com/leogr/yoloctl/internal/timefmt"
 )
@@ -395,7 +396,7 @@ func (m *Model) runtimeRows(w who, now time.Time) [][2]string {
 	}
 	if rt.Plan != nil {
 		rows = append(rows, [2]string{"Plan", rt.planText(now)})
-	} else if len(rows) > 0 && agentplan.Reports(w.agent) {
+	} else if len(rows) > 0 && agentplan.Reports(agentprofile.AdapterOf(w.agent)) {
 		rows = append(rows, [2]string{"Plan", "no plan report yet"})
 	}
 	if rt.Session != nil {

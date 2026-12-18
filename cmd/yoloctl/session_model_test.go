@@ -53,6 +53,29 @@ func TestManagedModelClaudeLaunch(t *testing.T) {
 	}
 }
 
+// A copied Claude profile keeps managed model and effort through its
+// adapter; a profile without an adapter keeps its own launch settings.
+func TestManagedModelFollowsTheAdapter(t *testing.T) {
+	stock, err := agentprofile.Lookup("claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied := *stock
+	copied.Name = "my-claude"
+	cfg := &agentbox.Config{Agent: "my-claude", Model: "opus", Effort: "medium"}
+	argv := []string{"claude", "--dangerously-skip-permissions"}
+	got, selection := selectManagedModel(t.Context(), cfg, &copied, agentsession.KindAssign, argv)
+	if want := []string{"claude", "--model", "opus", "--effort", "medium", "--dangerously-skip-permissions"}; !slices.Equal(got, want) ||
+		selection == nil || selection.Source != "claude argv" {
+		t.Fatalf("copy: argv = %q, selection = %+v", got, selection)
+	}
+	copied.Adapter = ""
+	got, selection = selectManagedModel(t.Context(), cfg, &copied, agentsession.KindAssign, argv)
+	if !slices.Equal(got, argv) || selection == nil || !strings.Contains(selection.Reason, "custom agent profile controls") {
+		t.Fatalf("no adapter: argv = %q, selection = %+v", got, selection)
+	}
+}
+
 func TestManagedModelRawCodexOptions(t *testing.T) {
 	for _, tc := range []struct {
 		args []string

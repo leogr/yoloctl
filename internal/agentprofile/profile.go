@@ -57,6 +57,11 @@ type Profile struct {
 	// Must equal the filename without the .yaml extension; Load
 	// rejects mismatch.
 	Name string `yaml:"name"`
+	// Adapter selects the built-in behaviour this profile uses: its prompt
+	// route, recipes and screens, listener start and wake, resume, model and
+	// effort, and reminder. Empty selects none. A copy keeps it under its own
+	// name; identity, account state and authorization never come from it.
+	Adapter string `yaml:"adapter,omitempty"`
 	// Image is the plain base image onto which the agent's required features
 	// (including its CLI) are composed. Used as the default for box create.
 	Image string `yaml:"image"`
@@ -542,6 +547,9 @@ func (p *Profile) Validate() error {
 	if p.Command == "" {
 		return fmt.Errorf("agent-profile %q: command is required", p.Name)
 	}
+	if p.Adapter != "" && !IsAdapter(p.Adapter) {
+		return fmt.Errorf("agent-profile %q: adapter %q is not one of %s; remove the adapter line or use one of them", p.Name, p.Adapter, strings.Join(Adapters(), ", "))
+	}
 	if p.StateContainerPath != "" && !filepath.IsAbs(p.StateContainerPath) {
 		return fmt.Errorf("agent-profile %q: state_container_path %q must be absolute", p.Name, p.StateContainerPath)
 	}
@@ -585,8 +593,8 @@ func (p *Profile) Validate() error {
 		return err
 	}
 	if p.HolderFailure != nil {
-		if BuiltinRecipeAdapter(p.Name) != RecipeHolderExtension {
-			return fmt.Errorf("agent-profile %q: holder_failure requires a built-in holder extension", p.Name)
+		if BuiltinRecipeAdapter(p.Adapter) != RecipeHolderExtension {
+			return fmt.Errorf("agent-profile %q: holder_failure requires adapter: pi; remove the holder_failure block or restore adapter: pi", p.Name)
 		}
 		if err := p.HolderFailure.validate(); err != nil {
 			return fmt.Errorf("agent-profile %q: holder_failure: %w", p.Name, err)

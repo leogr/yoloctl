@@ -42,7 +42,7 @@ func sessionPromptProfile(c *agentbox.Config, p *agentprofile.Profile, team agen
 	if team.File == "" {
 		return p, unset, nil
 	}
-	switch agentprofile.BuiltinTeamAdapter(p.Name) {
+	switch agentprofile.BuiltinTeamAdapter(p.Adapter) {
 	case agentprofile.TeamOpenCode, agentprofile.TeamAgy:
 		profile, err := p.WithDefaultPrompt(c.Name)
 		return profile, unset, err

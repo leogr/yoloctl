@@ -56,7 +56,7 @@ func (run *Run) readArmListener(ctx context.Context, s *Step, verify bool) {
 	ctx, cancel := ScreenWaitContext(ctx, run.ScreenWaitFailSafe)
 	defer cancel()
 
-	adapter := agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"])
+	adapter := agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"])
 	if run.armListener == nil {
 		run.armListener = &armListenerProof{}
 	}
@@ -160,7 +160,7 @@ func awaitingArmBinding(e NewSessionEvidence, adapter agentprofile.RecipeAdapter
 }
 
 func (run *Run) armListenerEvidence(ctx context.Context, s *Step, foreground string) (NewSessionEvidence, bool) {
-	adapter := agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"])
+	adapter := agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"])
 	client := run.Inputs["client"]
 	if run.Box.NewSession == nil || adapter == agentprofile.RecipeUnsupported {
 		run.armStop(s, OutcomeUnsupported, unsupportedArmListener)
@@ -214,7 +214,7 @@ func (run *Run) armListenerEvidence(ctx context.Context, s *Step, foreground str
 
 func (run *Run) checkArmInput(ctx context.Context, s *Step, command string) bool {
 	p := run.armListener
-	adapter := agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"])
+	adapter := agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"])
 	status := command == "/status" && adapter == agentprofile.RecipeStatusPanel
 	e, ok := run.armListenerEvidence(ctx, s, p.foreground.ID)
 	for ok && s.Submit == nil && awaitingArmBinding(e, adapter) {
@@ -340,7 +340,7 @@ func (run *Run) stopArmSuccess(ctx context.Context, s *Step) {
 		run.stopAt(s, *s.Stop)
 		return
 	}
-	if agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"]) == agentprofile.RecipeObservedHook {
+	if agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"]) == agentprofile.RecipeObservedHook {
 		run.readArmListener(ctx, s, true)
 		return
 	}

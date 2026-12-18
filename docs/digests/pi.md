@@ -1,6 +1,6 @@
 # Pi CLI adapter
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; install prefix `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; upstream Pi `v1.0.3` (`d78dc83d633229d12f8b79631384c4c2717c399f`). Re-read cited sources when changing behavior. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; profile copy at `df91933d7` and accompanying changes; install prefix `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; upstream Pi `v1.0.3` (`d78dc83d633229d12f8b79631384c4c2717c399f`). Re-read cited sources when changing behavior. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
 Listener selection verified at `6c1a31b6` and accompanying changes.
 Listener admission verified at `12fbbfb1a1c00b7a924d75ca628ddcb809c9eb64` and accompanying changes. AIRC subscriber skip checked against v0.4.0-rc.10 (`2e0c7305759bd13267c2e3e51e3e0ed143e18d45`).
 Team instructions launch wiring verified at `d4bbc4db10e7fbaf3a8ab3edeaa9e321d360fe9d`.
@@ -103,8 +103,9 @@ agent-directory flag.
 [FACT] The extension also supplies Chat's [current-holder failure labels](agent-state.md#source-20)
 and the recipe snapshot. An old image keeps its live holder attachable.
 A fresh launch uses the existing consented recreate remedy. `agent copy pi NAME`
-keeps launch and state settings and omits the stock tracking and holder-failure
-blocks. [24](#source-24) [25](#source-25) [29](#source-29)
+keeps the whole profile under its own name, including `adapter: pi`, tracking
+and `holder_failure`, so the copy keeps the holder extension. A profile without
+`adapter: pi` is refused while it has `holder_failure`. [24](#source-24) [25](#source-25) [29](#source-29)
 
 [FACT] The `pi` feature includes the AIRC listener extension even without
 the chat feature. With a holder binding and an enrolled client,
@@ -161,7 +162,7 @@ discovery of personal and project prompt sources. [37](#source-37)
 22. <a id="source-22"></a> [HTTPS checks](../../scripts/smoke/common.sh#L48) — `smoke_check_https_status`, `smoke_require_allowed_egress`.
 23. <a id="source-23"></a> [Probe regressions](../../scripts/test_vm_smoke.py#L122) — status handling and attributed allowances.
 24. <a id="source-24"></a> [Extension packaging](../../internal/features/pi.go#L8-L37) — `PiRecipeExtension` and the Pi feature's image recipe.
-25. <a id="source-25"></a> [Custom Pi copy](../../cmd/yoloctl/agent_catalog.go#L85-L98) — `copyAgent`.
+25. <a id="source-25"></a> [Profile copy](../../cmd/yoloctl/agent_catalog.go#L83-L93) — `copyAgent`; `holder_failure` rule in `Profile.Validate` (internal/agentprofile/profile.go); `TestAgentCopyKeepsTheWholeProfile` in cmd/yoloctl/catalog_test.go.
 26. <a id="source-26"></a> [Pi v1.9.1 selector](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/src/main.ts#L433-L461) — local ID, cross-project fork and absent session.
 27. <a id="source-27"></a> [Pi v1.9.1 storage](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/src/core/session-manager.ts#L549-L564) — default path and header.
 28. <a id="source-28"></a> [Saved ID report](../../internal/features/pi-recipe-observe.mjs#L63-L79) — `reportSaved`. Verified on `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.

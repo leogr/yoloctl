@@ -342,7 +342,7 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 		return err
 	}
 	var piBinding string
-	if agentprofile.BuiltinRecipeAdapter(cfg.Agent) == agentprofile.RecipeHolderExtension {
+	if agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.RecipeHolderExtension {
 		piBinding, err = preparePiRecipeBinding(ctx, c, cfg, token)
 		if err != nil {
 			return err
@@ -382,7 +382,7 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 	if kind == agentsession.KindResume {
 		resumeID = l.conversation()
 	}
-	piResume := resumeID != "" && agentprofile.BuiltinRecipeAdapter(cfg.Agent) == agentprofile.RecipeHolderExtension
+	piResume := resumeID != "" && agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.RecipeHolderExtension
 	if piBinding != "" || piResume {
 		flag := ""
 		if piResume {

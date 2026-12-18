@@ -139,7 +139,7 @@ it is for Claude. [1](#source-1) [7](#source-7)
 11. <a id="source-11"></a> [Guest action](../../internal/accountstate/guest_linux.go#L516-L800) — `parseStrictObject`, `strictValue`, `loadSettings`, `prepareSettings`, `runsCommand`, `statusLine`; dispatch in `accountOperation`; `StatusLine`, `StatusLineFileError` in state.go.
 12. <a id="source-12"></a> [Guest regressions](../../internal/accountstate/guest_linux_test.go#L1) — set and restore, raw bytes and member order, both size limits, the legacy stash, refusals and links.
 13. <a id="source-13"></a> [Command regressions](../../cmd/yoloctl/account_observe_test.go#L1-L163) — request, outcomes, native repair paths, refusals, registry class, launcher match.
-14. <a id="source-14"></a> [Profile](../../internal/agentprofile/builtin/agy.yaml#L27-L61) — `session`; `StatusLineIdentity`, `CarryArgs.Format`, `CarryArgs.OmitValueArgs` in profile.go.
+14. <a id="source-14"></a> [Profile](../../internal/agentprofile/builtin/agy.yaml#L28-L62) — `session`; `StatusLineIdentity`, `CarryArgs.Format`, `CarryArgs.OmitValueArgs` in profile.go.
 15. <a id="source-15"></a> [Fold](../../internal/agentsession/apply.go#L415) — `statusLineIdentity`; `modelLabel` in policy.go; `unlearnedNote` in status.go; cmd/yoloctl/agy_session_test.go.
 16. <a id="source-16"></a> [Quoting](../../internal/session/shell_join_test.go#L13) — the label stays one argument.
 17. <a id="source-17"></a> [CLI reference](https://antigravity.google/docs/cli/reference), read 2026-11-09; installed 1.5.3 help, report and layout read by a team researcher, not re-executed.

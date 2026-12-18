@@ -173,7 +173,7 @@ says so (outcome=unconfirmed) and never runs it again.`,
 				}
 			}()
 			newSession := it.Source == recipe.SourceBuiltin && it.Name == "new-session"
-			needsScreen := recipe.NeedsScreen(r, fields["agent"])
+			needsScreen := recipe.NeedsScreen(r, fields["adapter"])
 			if needsScreen || armListener {
 				builtin := ""
 				if it.Source == recipe.SourceBuiltin {
@@ -186,7 +186,7 @@ says so (outcome=unconfirmed) and never runs it again.`,
 				}
 			}
 			if needsScreen {
-				oneInput := recipe.OneInputStatus(it.Name, it.Source, fields["agent"])
+				oneInput := recipe.OneInputStatus(it.Name, it.Source, fields["adapter"])
 				t, err := startBoxUseTerminal(ctx, target, box, runtime.Launch, failSafe, oneInput)
 				if err != nil {
 					res := recipeAttachResult(ctx, err)
@@ -268,7 +268,7 @@ says so (outcome=unconfirmed) and never runs it again.`,
 func recipeSessionPrecheck(target controllerTarget, box, agent string, rt recipeRuntime, builtin string) (recipe.Result, bool) {
 	if builtin == "arm-chat-listener" && rt.StartRefusal == "" {
 		switch {
-		case agentprofile.BuiltinRecipeAdapter(agent) == agentprofile.RecipeUnsupported,
+		case agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(agent)) == agentprofile.RecipeUnsupported,
 			(rt.Launch.Holder != "" || rt.Session == boxstate.SessionRunning || rt.RunningPiHolder) &&
 				(rt.BoxID == "" || rt.Launch.Holder == ""):
 			return recipe.UnsupportedArmListener(), false
@@ -402,8 +402,14 @@ func recipeBoxFields(ctx context.Context, target controllerTarget, box string) (
 	if agent == "" {
 		agent = "none"
 	}
+	// Screens and built-in branches follow the profile's adapter; a copied
+	// profile keeps its own name in box.agent.
+	adapter := agentprofile.AdapterOf(agent)
+	if adapter == "" {
+		adapter = "none"
+	}
 	fields := map[string]string{
-		"name": box, "space": target.Space, "agent": agent, "account": v.Config.Account,
+		"name": box, "space": target.Space, "agent": agent, "adapter": adapter, "account": v.Config.Account,
 		"state": string(v.State.Runtime), "session": string(v.State.Session.State),
 		"workdir": v.Config.Workdir.ContainerPath(), "agent_version": recipe.Unavailable,
 	}
@@ -441,7 +447,7 @@ func recipeBoxFields(ctx context.Context, target controllerTarget, box string) (
 
 func applyRecipeWakeDefault(item recipe.Item, agent, wake string, given, resolved map[string]string) {
 	if _, explicit := given["wake"]; !explicit && item.Source == recipe.SourceBuiltin && item.Name == "arm-chat-listener" &&
-		resolved["client"] == defaultChatClient && agentprofile.BuiltinRecipeAdapter(agent) != agentprofile.RecipeUnsupported {
+		resolved["client"] == defaultChatClient && agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(agent)) != agentprofile.RecipeUnsupported {
 		resolved["wake"] = wake
 	}
 }
@@ -453,7 +459,7 @@ func verifiedRecipeLaunch(v controllerBoxView) chatui.LaunchIdentity {
 // recipeLaunchNote permits the first-prompt note when reading or attaching
 // to the fresh OpenCode holder. The proof still checks its generation and marker.
 func recipeLaunchNote(v controllerBoxView) string {
-	if c := v.State.Conversation; v.Config != nil && agentprofile.BuiltinRecipeAdapter(v.Config.Agent) == agentprofile.RecipeRoutedRoot && c.AwaitingOpenCodePrompt() {
+	if c := v.State.Conversation; v.Config != nil && agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(v.Config.Agent)) == agentprofile.RecipeRoutedRoot && c.AwaitingOpenCodePrompt() {
 		return c.Note
 	}
 	return ""
@@ -476,7 +482,7 @@ func readRecipeConversation(ctx context.Context, target controllerTarget, box st
 	if v.Config.ID != expected.BoxID || expected.Launch.Holder == "" || recipeBoxLaunch(v) != expected.Launch {
 		return recipe.ConversationEvidence{}, errors.New("the box or holder changed during the recipe")
 	}
-	adapter := agentprofile.BuiltinRecipeAdapter(v.Config.Agent)
+	adapter := agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(v.Config.Agent))
 	if adapter == agentprofile.RecipeHolderExtension {
 		if v.PiRecipe == nil {
 			return recipe.ConversationEvidence{}, errors.New("the running Pi holder has no conversation report; check its current session in box attach")

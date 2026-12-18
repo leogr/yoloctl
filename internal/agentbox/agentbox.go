@@ -807,7 +807,7 @@ func (c *Config) Save() error {
 		return err
 	}
 	c.path = path
-	if spaceenv.Native() && agentprofile.ModelAdapterFor(previousAgent) == agentprofile.ModelCodex && agentprofile.ModelAdapterFor(c.Agent) != agentprofile.ModelCodex {
+	if spaceenv.Native() && agentprofile.ModelAdapterFor(agentprofile.AdapterOf(previousAgent)) == agentprofile.ModelCodex && agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) != agentprofile.ModelCodex {
 		return releaseCodexProjection(c)
 	}
 	return c.refreshSavedCodexProjection()

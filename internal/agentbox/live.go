@@ -522,7 +522,7 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 	if err := WaitForSandboxSocketFn(ctx, c.Space, c.Name, SandboxReadyFailSafe); err != nil {
 		return err
 	}
-	if agentprofile.ModelAdapterFor(c.Agent) == agentprofile.ModelAgy {
+	if agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) == agentprofile.ModelAgy {
 		run, _ := container.ExpectedRunsFrom(ctx).Started(c.Name)
 		modelcatalog.SeedAgyInstallation(ctx, modelcatalog.AgyInstall{
 			Box: c.Name, Declaration: c.ID, Container: run.ID, Account: c.Account,

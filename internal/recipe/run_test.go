@@ -32,7 +32,7 @@ func runRecipe(t *testing.T, r *Recipe, inputs map[string]string, fields map[str
 	return run.Execute(context.Background())
 }
 
-var agentless = map[string]string{"name": "builder", "agent": "none", "workdir": "/workdir/home/me/project dir"}
+var agentless = map[string]string{"name": "builder", "agent": "none", "adapter": "none", "workdir": "/workdir/home/me/project dir"}
 
 func TestRecipeVarComparisonPreservesLiteralReferences(t *testing.T) {
 	r, err := ParseRecipe([]byte(`version: 1
@@ -143,16 +143,16 @@ func TestResolveInputs(t *testing.T) {
 // recipe refused for the box's agent is invalid before anything runs.
 func TestScreenStepsAndRefusedAgents(t *testing.T) {
 	fx := &fakeExec{}
-	res := runRecipe(t, mustBuiltin(t, "quota"), nil, map[string]string{"agent": "claude"}, fx)
+	res := runRecipe(t, mustBuiltin(t, "quota"), nil, map[string]string{"agent": "claude", "adapter": "claude"}, fx)
 	if res.Outcome != OutcomeUnsupported || len(fx.calls) != 0 {
 		t.Errorf("quota on claude: %+v", res)
 	}
-	res = runRecipe(t, mustBuiltin(t, "quota"), nil, map[string]string{"agent": "none"}, fx)
+	res = runRecipe(t, mustBuiltin(t, "quota"), nil, map[string]string{"agent": "none", "adapter": "none"}, fx)
 	if res.Outcome != OutcomeUnsupported || !strings.Contains(res.Reason, "quota has no supported screen for none") {
 		t.Errorf("quota agentless: %+v", res)
 	}
 	r := parse(t, "version: 1\nscreens: {claude: claude}\nsteps:\n  - wait: {for: [nope]}\n")
-	if res := runRecipe(t, r, nil, map[string]string{"agent": "claude"}, fx); res.Outcome != OutcomeInvalid {
+	if res := runRecipe(t, r, nil, map[string]string{"agent": "claude", "adapter": "claude"}, fx); res.Outcome != OutcomeInvalid {
 		t.Errorf("refused for claude: %+v", res)
 	}
 }

@@ -20,7 +20,7 @@ func codexResumeEligible(ctx context.Context, cfg *agentbox.Config, newSession b
 }
 
 func codexTrackedResume(cfg *agentbox.Config, newSession bool, thread string) bool {
-	return agentprofile.BuiltinAIRCResume(cfg.Agent) && !cfg.Privileged && !newSession && agentsession.ValidID(thread)
+	return agentprofile.BuiltinAIRCResume(agentprofile.AdapterOf(cfg.Agent)) && !cfg.Privileged && !newSession && agentsession.ValidID(thread)
 }
 
 func codexResumeWake(cfg *agentbox.Config) (string, bool) {

@@ -281,7 +281,7 @@ func existingPiRecipeLaunch(state boxstate.Box, cfg *agentbox.Config) recipeLaun
 }
 
 func runningPiHolder(state boxstate.Box, cfg *agentbox.Config) bool {
-	return cfg != nil && agentprofile.BuiltinRecipeAdapter(cfg.Agent) == agentprofile.RecipeHolderExtension &&
+	return cfg != nil && agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.RecipeHolderExtension &&
 		state.Runtime == boxstate.RuntimeRunning && state.Session.State == boxstate.SessionRunning && state.Session.Holder != ""
 }
 

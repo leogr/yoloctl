@@ -12,7 +12,7 @@ const newSessionAgyListenerRemedy = "new-session-agy-listener"
 
 func (run *Run) stopRemedy(remedy string) string {
 	if remedy != newSessionAgyListenerRemedy || run.Inputs["client"] != "space" ||
-		agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"]) != agentprofile.RecipeNativeWait {
+		agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"]) != agentprofile.RecipeNativeWait {
 		return ""
 	}
 	box, space, wake := run.Box.Fields["name"], run.Box.Fields["space"], run.Inputs["wake"]
@@ -58,7 +58,7 @@ func (run *Run) setStatusWaitRemedy(s *Step, terminalLost bool) {
 		return
 	}
 	compact := run.isBuiltinCompact()
-	if (run.Box.RestartNewSession == nil && !compact) || agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"]) != agentprofile.RecipeStatusPanel ||
+	if (run.Box.RestartNewSession == nil && !compact) || agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"]) != agentprofile.RecipeStatusPanel ||
 		s == nil || !isStatusWait(s.Wait) ||
 		run.term == nil || run.term.lastSubmit == nil || run.term.lastSubmit.command != "/status" {
 		return
@@ -103,7 +103,7 @@ func (run *Run) setStatusWaitRemedy(s *Step, terminalLost bool) {
 // the pre-Enter busy guard stops built-in new-session or compact.
 func (run *Run) setBusyStatusDraftRemedy() {
 	ss := run.term
-	if (run.Box.RestartNewSession == nil && !run.isBuiltinCompact()) || agentprofile.BuiltinRecipeAdapter(run.Box.Fields["agent"]) != agentprofile.RecipeStatusPanel ||
+	if (run.Box.RestartNewSession == nil && !run.isBuiltinCompact()) || agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"]) != agentprofile.RecipeStatusPanel ||
 		ss == nil || !ss.freshDraft() || ss.draft.text != "/status" {
 		return
 	}

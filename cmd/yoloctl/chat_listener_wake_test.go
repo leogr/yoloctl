@@ -39,11 +39,12 @@ func TestAgentLaunchWake(t *testing.T) {
 		{name: "pi without chat", agent: "pi", role: "coordinator"},
 		{name: "codex handled separately", agent: "codex", role: "manager", boxFeature: true},
 		{name: "agy handled separately", agent: "agy", role: "manager", boxFeature: true},
-		{name: "custom profile", agent: "local-claude", role: "manager", boxFeature: true},
+		{name: "copied profile", agent: "local-claude", role: "manager", boxFeature: true, want: "messages"},
+		{name: "profile without adapter", agent: "plain-claude", role: "manager", boxFeature: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			name := tc.agent
-			if name == "local-claude" {
+			if name == "local-claude" || name == "plain-claude" {
 				name = "claude"
 			}
 			p, err := agentprofile.Lookup(name)
@@ -51,6 +52,9 @@ func TestAgentLaunchWake(t *testing.T) {
 				t.Fatal(err)
 			}
 			p.Name = tc.agent
+			if tc.agent == "plain-claude" {
+				p.Adapter = ""
+			}
 			cfg := &agentbox.Config{Agent: tc.agent, Role: tc.role}
 			if tc.boxFeature {
 				cfg.Features = []string{"yolo.chat.skill"}

@@ -5,6 +5,7 @@
 # then edit the custom definition under ~/.config/yoloctl/agents/.
 
 name: claude
+adapter: claude
 default_prompt:
   env: YOLOCTL_PROMPT_FILE
 # Plain base image. The agent CLI is NOT baked in — the `claude` feature below

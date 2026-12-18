@@ -8,7 +8,7 @@ guards:
   - if: {peer_input: "yes"}
     stop: {outcome: needs_human, reason: "Another viewer sent input to this session. Hand control back to that viewer."}
 steps:
-  - if: {box: {agent: claude}}
+  - if: {box: {adapter: claude}}
     then:
       - wait: {for: [usage_panel, prompt_empty]}
       - if: {screen: usage_panel}
@@ -30,7 +30,7 @@ steps:
       - key: {name: escape, on: usage_panel}         # this run opened it: close it once
       - set: {read_from: opened_here, cleanup: closed}
       - stop: {outcome: ok}
-  - if: {box: {agent: codex}}
+  - if: {box: {adapter: codex}}
     then:
       - wait: {for: [prompt_empty_bordered, prompt_empty, prompt_while_working]}
       - if: {screen_in: [prompt_empty_bordered, prompt_empty, prompt_while_working]}   # /status also works while Codex works

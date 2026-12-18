@@ -82,7 +82,7 @@ func installTeamText(root string, c *Config, opts *container.RunOptions, chat bo
 }
 
 func (p *teamTextInstallation) installDirectoriesAndInputs(readAsset func(string) ([]byte, error)) error {
-	sourceHook, guestHook := teamTextHook(agentprofile.BuiltinTeamAdapter(p.record.Agent))
+	sourceHook, guestHook := teamTextHook(agentprofile.BuiltinTeamAdapter(agentprofile.AdapterOf(p.record.Agent)))
 	dirs := []string{filepath.Join(p.rel, boxskills.PromptSet), p.guestRel("")}
 	if parent := filepath.Dir(guestHook); parent != "." {
 		dirs = append(dirs, p.guestRel(parent))

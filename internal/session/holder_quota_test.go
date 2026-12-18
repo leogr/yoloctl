@@ -187,7 +187,7 @@ steps:
 					}()
 				}()
 				run := &recipe.Run{Recipe: spec, Name: "quota", Source: item.Source, Box: recipe.Box{
-					Fields: map[string]string{"agent": "codex"}, Terminal: terminal,
+					Fields: map[string]string{"agent": "codex", "adapter": "codex"}, Terminal: terminal,
 				}}
 				got := run.Execute(ctx)
 				if err := <-agent; err != nil {
@@ -219,7 +219,7 @@ steps:
 					// The next run, on the same holder and last screen, finds
 					// the composer free and sends nothing.
 					next := &recipe.Run{Recipe: freeComposer, Name: "free", Source: recipe.SourceCustom, Box: recipe.Box{
-						Fields: map[string]string{"agent": "codex"}, Terminal: terminal,
+						Fields: map[string]string{"agent": "codex", "adapter": "codex"}, Terminal: terminal,
 					}}
 					if res := next.Execute(ctx); res.Outcome != recipe.OutcomeOK || len(res.Sent) != 0 || terminal.submits != 1 {
 						t.Fatalf("next run %+v", res)
@@ -261,7 +261,7 @@ func TestQuotaCutFrameQueuesNothing(t *testing.T) {
 	output(quotaTestScreen(start))
 	terminal := privateQuotaView(t, ctx, holder, marker, true)
 	run := &recipe.Run{Recipe: spec, Name: "quota", Source: item.Source, Box: recipe.Box{
-		Fields: map[string]string{"agent": "codex"}, Terminal: terminal,
+		Fields: map[string]string{"agent": "codex", "adapter": "codex"}, Terminal: terminal,
 	}}
 	got := run.Execute(ctx)
 	if got.Outcome != recipe.OutcomeDeliveryUnknown || !slices.Equal(got.Sent, []string{"/status and Enter (unknown)"}) || terminal.submits != 1 {

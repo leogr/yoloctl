@@ -210,9 +210,9 @@ func screenSet(name string, lookup func(string) (Item, error)) (*ScreenSet, erro
 	return s, nil
 }
 
-// ScreensFor resolves the screens a recipe uses for agent: its extra screens
-// first, then the named set's, each in file order. ok is false when the recipe
-// names no screens for that agent.
+// ScreensFor resolves the screens a recipe uses for a box's adapter: its extra
+// screens first, then the named set's, each in file order. ok is false when the
+// recipe names no screens for that adapter.
 func (r *Recipe) ScreensFor(agent string) (*Screens, bool, error) {
 	setName, hasSet := r.Screens[agent]
 	extra, hasExtra := r.ExtraScreens[agent]
