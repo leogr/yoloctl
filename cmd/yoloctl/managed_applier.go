@@ -85,10 +85,49 @@ func (a managedApplier) Create(ctx context.Context, c *agentbox.Config, policy [
 	return nil
 }
 
+type replacementHookKey struct{}
+
+// withReplacementHook carries the membership transition of this one request.
+// The hook is called only after the retired container is confirmed absent.
+func withReplacementHook(ctx context.Context, hook func(context.Context, *agentbox.Config) error) context.Context {
+	return context.WithValue(ctx, replacementHookKey{}, hook)
+}
+
+func (a managedApplier) createReplacement(ctx context.Context, c *agentbox.Config, policy []byte) error {
+	if hook, ok := ctx.Value(replacementHookKey{}).(func(context.Context, *agentbox.Config) error); ok {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		inspect := a.inspector()
+		if inspect == nil {
+			return errors.New("cannot confirm the retired container is absent")
+		}
+		_, inspectErr := inspect(ctx, c.Name)
+		if inspectErr == nil {
+			return fmt.Errorf("box %s still has a container after retirement", c.Name)
+		}
+		if !containerAbsenceProven(ctx, c.Name, inspectErr) {
+			return inspectErr
+		}
+		if err := hook(ctx, c); err != nil {
+			return err
+		}
+		// Membership has changed since the policy was first composed. Read
+		// the new projection in the saved declaration before allocating.
+		var err error
+		policy, err = agentbox.ComposePolicy(c)
+		if err != nil {
+			return err
+		}
+	}
+	return a.inner.Create(ctx, c, policy)
+}
+
 func (a managedApplier) Recreate(ctx context.Context, c *agentbox.Config, policy []byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	request, requested := agentbox.RequestedChangeFrom(ctx)
 	if err := agentbox.ValidateCacheDeclaration(c); err != nil {
 		return err
 	}
@@ -111,12 +150,20 @@ func (a managedApplier) Recreate(ctx context.Context, c *agentbox.Config, policy
 	if inspect != nil {
 		var err error
 		if details, err = inspect(ctx, c.Name); err != nil {
-			if !isContainerGone(err) {
+			if !isContainerGone(err) || requested && !containerAbsenceProven(ctx, c.Name, err) {
 				return err
 			}
 			// Old path: recreating a box whose container is gone (for example
 			// after a space recreate) simply creates it.
 			details, missing = nil, true
+		}
+	}
+	if requested {
+		if err := container.ExpectedRunsFrom(ctx).Check(c.Name, details, "the requested replacement"); err != nil {
+			return err
+		}
+		if missing {
+			return fmt.Errorf("box %s no longer has the container whose replacement was planned", c.Name)
 		}
 	}
 	if err := checkUpgradeRecreateTarget(ctx, details); err != nil {
@@ -160,7 +207,8 @@ func (a managedApplier) Recreate(ctx context.Context, c *agentbox.Config, policy
 		return nil
 	}
 	if inspect != nil {
-		if !agentbox.ChatRecreateAllowed(ctx) {
+		chatChange := requested && request.AllowsChatReplacement()
+		if !agentbox.ChatRecreateAllowed(ctx) && !chatChange {
 			retained := *c
 			if err := agentbox.VerifyChatDataUpgradeRuntime(&retained, details); err != nil {
 				return err
@@ -193,6 +241,9 @@ func (a managedApplier) Recreate(ctx context.Context, c *agentbox.Config, policy
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if _, hook := ctx.Value(replacementHookKey{}).(func(context.Context, *agentbox.Config) error); hook && !nativeReplacement {
+		return fmt.Errorf("box %s needs recreation first: yoloctl box recreate %s --space %s; then repeat this command", c.Name, c.Name, c.Space)
 	}
 	if nativeReplacement {
 		if err := a.recreateNative(ctx, c, policy, details); err != nil {

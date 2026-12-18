@@ -1,6 +1,6 @@
 # Expected run per box
 
-Verification: `32f245c3415ce3a1caf7bd1eec2d4b086cf50188` and accompanying changes; the restart checks verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes; lifecycle capture checked at `40e50190` and accompanying changes. Chat records without a server box re-read at `017926b0a` and accompanying changes. Restart extraction anchors re-read at `df91933d7` and accompanying changes.
+Verification: `32f245c3415ce3a1caf7bd1eec2d4b086cf50188` and accompanying changes; the restart checks verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes; lifecycle capture checked at `40e50190` and accompanying changes. Chat records without a server box re-read at `017926b0a` and accompanying changes. Restart extraction anchors re-read at `df91933d7` and accompanying changes. Requested-change planning verified at `2ce25d045fd50f81c148467cdac763bc978291dc` and accompanying changes.
 
 [FACT] A run is the full container ID with the run's own start time and PID
 from inspect: a stopped container started again keeps its ID but not its start
@@ -16,6 +16,11 @@ It also keeps the last run it started for each box across its own stops
 (`Started`), which binds the [pre-native](pre-native-boxes.md) remedy
 recreate's cleanup; `SameRun` applies `Check`'s identity rule to a read.
 [1](#source-1) [2](#source-2)
+
+[FACT] Set and controller edit keep their expected-run record across unlocked
+image preparation. Each re-entry recomputes the requested changes on rechecked
+declarations and runtime. A run that disappeared during image preparation
+ends that request before saving or replacing the box. [11](#source-11)
 
 [FACT] Before a port forward, the agent version read and install, the session
 holder start, each managed chat exec, a restart's own
@@ -57,3 +62,5 @@ deduplicates ordinary and busy stops by declaration and ending run.
 8. <a id="source-8"></a> [Busy stop](../../cmd/yoloctl/box_stop_beside.go#L94-L161) — `stopTargetBeside` selects once and reports a separately observed terminal state.
 9. <a id="source-9"></a> [Exact stop evidence](../../cmd/yoloctl/lifecycle_events.go#L105-L121) — `stoppedRunEvidence` checks the selected run and terminal read.
 10. <a id="source-10"></a> [Controller deduplication](../../internal/controller/lifecycle_events.go#L108-L144) — `LifecycleScheduler.enqueue` keys stops by declaration and run.
+
+11. <a id="source-11"></a> [Change preparation](../../cmd/yoloctl/controller_images.go#L344-L363) — `runPreparedControllerWorker`, `resolveBoxChangeState` in agentbox_reconcile.go and `TestRequestedChangeKeepsRunAcrossImagePreparation` in controller_images_test.go.

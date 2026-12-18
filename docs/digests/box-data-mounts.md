@@ -88,7 +88,7 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 5. <a id="source-5"></a> [Disk proof, bind construction and lifecycle checks](../../internal/agentbox/data_mounts.go#L106-L339).
 6. <a id="source-6"></a> [Ordinary creation](../../internal/agentbox/openshell_create_linux.go#L59-L89).
 7. <a id="source-7"></a> [Read and write policy](../../internal/agentbox/compose.go#L45-L80).
-8. <a id="source-8"></a> [Observed mounts and drift](../../internal/agentbox/diff.go#L366-L388).
+8. <a id="source-8"></a> [Observed mounts and drift](../../internal/agentbox/diff.go#L380-L400).
 9. <a id="source-9"></a> [Copy carries declarations](../../cmd/yoloctl/agentbox_copy.go#L312-L340).
 10. <a id="source-10"></a> [Destroy ordering](../../cmd/yoloctl/agentbox_destroy.go#L134-L183).
 11. <a id="source-11"></a> [Data-disk remainder calculation](../../cmd/yoloctl/space_storage_data_linux.go#L538-L552).
@@ -108,8 +108,8 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 25. <a id="source-25"></a> [Policy and declaration validation](../../internal/agentbox/data_mounts.go#L87-L142).
 26. <a id="source-26"></a> [Native projection regression](../../internal/agentbox/data_mounts_test.go#L98-L113) — legacy resolution keeps only explicit leaves.
 27. <a id="source-27"></a> [Save before identity publication](../../internal/agentbox/agentbox.go#L766-L817).
-28. <a id="source-28"></a> [Prospective set validation](../../cmd/yoloctl/agentbox_reconcile.go#L797-L804).
-29. <a id="source-29"></a> [Retained ownership recreate decision](../../internal/agentbox/diff.go#L378-L383).
+28. <a id="source-28"></a> [Prospective set validation](../../cmd/yoloctl/agentbox_reconcile.go#L788-L808).
+29. <a id="source-29"></a> [Retained ownership recreate decision](../../internal/agentbox/diff.go#L394-L397).
 30. <a id="source-30"></a> [First assignment proof for the retained projection](../../internal/agentbox/codex_projection.go#L271-L310).
 31. <a id="source-31"></a> [First identity assignment](../../internal/agentbox/identity.go#L28-L51).
 32. <a id="source-32"></a> [Receipt verification on the retained run](../../internal/agentbox/codex_projection.go#L414-L488).

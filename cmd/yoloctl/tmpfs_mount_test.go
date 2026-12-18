@@ -79,6 +79,7 @@ func TestBoxSetTmpfsMount(t *testing.T) {
 	ref := t.TempDir()
 	bind := agentbox.Mount{Source: ref, Target: "/ref", ReadOnly: true}
 	path := seedMountBox(t, bind)
+	stubMissingChangeState(t)
 	var applied [][]agentbox.Mount
 	old := setReconcile
 	setReconcile = func(_ context.Context, _ *agentsession.BoxLock, _ io.Writer, _ *container.Client, cfg *agentbox.Config, _ string) error {
@@ -118,7 +119,7 @@ func TestBoxSetTmpfsMount(t *testing.T) {
 	if saved, err := agentbox.Open(path); err != nil || !slices.Equal(saved.Mounts, want) {
 		t.Fatalf("resized = %+v, %v", saved, err)
 	}
-	if len(applied) != 3 || !slices.Equal(applied[2], want) || !slices.Equal(applied[1], applied[0]) {
+	if len(applied) != 2 || !slices.Equal(applied[1], want) {
 		t.Fatalf("reconciled declarations = %+v", applied)
 	}
 
@@ -136,7 +137,7 @@ func TestBoxSetTmpfsMount(t *testing.T) {
 			if err := set(strings.Split(specs, "|")...); err == nil || !strings.Contains(err.Error(), refusal) {
 				t.Fatalf("set = %v, want %q", err, refusal)
 			}
-			if after := readManifest(t, path); after != before || len(applied) != 3 {
+			if after := readManifest(t, path); after != before || len(applied) != 2 {
 				t.Fatalf("refused set saved or applied: %s", after)
 			}
 		})

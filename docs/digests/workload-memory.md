@@ -81,9 +81,9 @@ unit tests alone do not validate either backend's kernel enforcement.
 4. <a id="source-4"></a> [buildkit_gc.go](../../cmd/yoloctl/buildkit_gc.go#L21) — systemd deployment, activation hash and rollback.
 5. <a id="source-5"></a> [container/container.go](../../internal/container/container.go#L126) — managed run placement, pool preflight and resource inspection.
 6. <a id="source-6"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L1364-L1365) — create CPU/memory defaults.
-7. <a id="source-7"></a> [agentbox/diff.go](../../internal/agentbox/diff.go#L341-L353) — normalized limits and pool-version drift.
+7. <a id="source-7"></a> [agentbox/diff.go](../../internal/agentbox/diff.go#L351-L369) — normalized limits and pool-version drift.
 8. <a id="source-8"></a> [agentbox/live.go](../../internal/agentbox/live.go#L362) — create-time pool membership label.
-9. <a id="source-9"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L154-L178) — preflight before session teardown (binding in `newManagedLiveApplier`).
+9. <a id="source-9"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L226-L244) — preflight before session teardown (binding in `newManagedLiveApplier`).
 10. <a id="source-10"></a> [container/memory.go](../../internal/container/memory.go#L16) — bounded aggregate counter reads.
 11. <a id="source-11"></a> [agentbox_inspect.go](../../cmd/yoloctl/agentbox_inspect.go#L710-L762) — `buildInspectRuntime` fills memory fields in `inspectRuntime`, and `writeInspectRuntime` at L1103–L1114 prints the human diagnostics.
 12. <a id="source-12"></a> [resources/workloads_test.go](../../internal/resources/workloads_test.go#L11) — budgets, worker configuration and units.

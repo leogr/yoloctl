@@ -16,6 +16,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxrole"
+	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -357,12 +358,12 @@ func newAgentboxEditCmd() *cobra.Command {
 	var spaceName string
 	cmd := &cobra.Command{
 		Use:   "edit BOX",
-		Short: "Edit the box YAML in $EDITOR; reconcile on save",
+		Short: "Edit the box YAML in $EDITOR and apply the requested changes",
 		Long: `Fetches the box declaration from the running space controller and
 opens a temporary copy in your local $EDITOR (default ` + "`vi`" + `). On save,
 the controller rejects concurrent changes, validates and writes the result
-atomically, then reconciles against the actual VM state — the same flow as
-` + "`box reconcile`" + `.
+atomically, then applies the changes requested by the edit. Existing drift
+that requires recreation keeps its explicit recreation remedy.
 
   EDITOR=nano yoloctl box edit coder
   yoloctl box edit reviewer --space prod-untrusted
@@ -497,33 +498,18 @@ func runEdit(ctx context.Context, out io.Writer, spaceName, name string) error {
 	if err := agentbox.SelectEditedRole(previous, edited); err != nil {
 		return asUserError(err)
 	}
-	if onlyTriggerChanges(previous, edited) {
-		if err := validateTriggerActions(edited, triggerRecipeCatalog, nil); err != nil {
-			return asUserError(err)
-		}
-		if err := saveRepointableBoxManifest(edited); err != nil {
-			return err
-		}
-		return nil
-	}
-	if err := requireResolvableManifest(ctx, edited); err != nil {
+	plan, err := prepareBoxChange(ctx, previous, edited, previous.Role != edited.Role)
+	if err != nil {
 		return err
 	}
-	if _, err := canonicalizeUserMountSources(edited); err != nil {
+	after, err := strictyaml.Marshal(edited)
+	if err != nil {
 		return err
 	}
-	if err := rejectAccountRootBinds(edited); err != nil {
+	if err := warmBoxChange(ctx, client, edited, plan); err != nil {
 		return err
 	}
-	// An edit can RE-POINT the box's account, so the save runs under the
-	// selected account's lock with a load check: a missing account
-	// fails BEFORE anything is saved (the previous manifest stands), and a
-	// racing destroy either wins entirely or sees the saved reference.
-	if err := saveRepointableBoxManifest(edited); err != nil {
-		return err
-	}
-
-	return reconcileAndPrint(ctx, box, out, client, edited, name)
+	return applyBoxChange(ctx, box, out, client, edited, plan, !bytes.Equal(pre, after), func() error { return saveRepointableBoxManifest(edited) })
 }
 
 // runEditor opens path in the user's $EDITOR (or `vi` when unset) and
@@ -600,10 +586,9 @@ func newAgentboxSetCmd() *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "set BOX [flags]",
-		Short: "Mutate scalar box fields and reconcile",
+		Short: "Change box settings and apply the requested changes",
 		Long: `Updates one or more fields in the box declaration through the running
-space controller and reconciles against the actual VM state. Only the flags
-you explicitly pass are applied; the rest of the declaration is left untouched.
+space controller and applies the changes requested by the supplied flags.
 
   yoloctl box set coder --image yoloctl/agentbox:ubuntu-24.04
   yoloctl box set coder --read-only=false --cpus 4 --memory 4g
@@ -625,10 +610,11 @@ are skipped). Remove a capability by editing the YAML with ` + "`box edit`" + `;
 inspect the resulting policy with ` + "`box inspect`" + `.
 
 A capability or feature name no catalog defines is rejected before anything
-is saved. Values the manifest already holds are not rewritten, but the box is
-still reconciled. If applying saved settings fails, inspect the current box
-state and fix the reported cause before running
-yoloctl box reconcile BOX --space SPACE to retry those settings.
+is saved. Repeating an unchanged value does nothing. If earlier drift already
+requires recreation, the command saves the requested settings and names the
+recreation remedy. An explicit role selection also checks the installed text.
+When its content changes, a running in-sync agent box restarts and resumes
+its conversation. A stopped box gets the text and stays stopped.
 
 When this command creates or replaces an agent container, it also requests the agent session without attaching. The agent can use the account, consume quota and run session triggers.
 
@@ -789,7 +775,15 @@ func runSet(ctx context.Context, out io.Writer, spaceName, name string, opts set
 		return nil
 	}
 
-	ctx = withPreviousBoxPermissions(ctx, cfg)
+	ctx = container.WithExpectedRuns(withPreviousBoxPermissions(ctx, cfg))
+	raw, err := strictyaml.Marshal(cfg)
+	if err != nil {
+		return err
+	}
+	previous, err := agentbox.ParseManifest(raw)
+	if err != nil {
+		return err
+	}
 	mutated, err := applySetOptions(cfg, opts)
 	if err != nil {
 		return err
@@ -797,7 +791,6 @@ func runSet(ctx context.Context, out io.Writer, spaceName, name string, opts set
 	if err := agentbox.ValidateCodexRequirementsDeclaration(cfg); err != nil {
 		return asUserError(err)
 	}
-
 	if opts.Role != nil {
 		before := cfg.RoleText
 		if err := agentbox.SelectRole(cfg); err != nil {
@@ -805,61 +798,336 @@ func runSet(ctx context.Context, out io.Writer, spaceName, name string, opts set
 		}
 		mutated = mutated || !agentbox.SameRoleText(before, cfg.RoleText)
 	}
-	remaining := opts
-	remaining.Role, remaining.Triggers = nil, nil
-	if (opts.Role != nil || opts.Triggers != nil) && remaining.empty() {
-		if !mutated {
-			return nil
-		}
-		if opts.Triggers != nil {
-			if err := validateTriggerActions(cfg, triggerRecipeCatalog, nil); err != nil {
-				return asUserError(err)
-			}
-		}
-		if gate, ok := ctx.Value(warmGateKey{}).(func() error); ok {
-			if err := gate(); err != nil {
-				return err
-			}
-		}
+	if !mutated && opts.Role == nil {
+		cliInfo(logging.Box, "box %s: manifest already holds the requested values", name)
+		return nil
+	}
+	plan, err := prepareBoxChange(ctx, previous, cfg, opts.Role != nil)
+	if err != nil {
+		return err
+	}
+	if err := warmBoxChange(ctx, client, cfg, plan); err != nil {
+		return err
+	}
+	return applyBoxChange(ctx, lock, out, client, cfg, plan, mutated, func() error {
 		if err := cfg.Save(); err != nil {
 			return fmt.Errorf("save config: %w", err)
 		}
-		if opts.Triggers != nil {
-			warnBoxAuthority(cfg)
+		warnBoxAuthority(cfg)
+		return nil
+	})
+}
+
+// A change plan is computed while the old declaration is still authoritative.
+// A mode switch's enrollment preflight and replacement hook use this plan too.
+type boxChangePlan struct {
+	requested     agentbox.RequestedChange
+	runtime       boxstate.RuntimeState
+	blocked       error
+	retainedTmpfs []agentbox.Mount
+	roleSelected  bool
+}
+
+func (p boxChangePlan) allocating() bool {
+	if p.blocked != nil {
+		return false
+	}
+	if p.runtime == boxstate.RuntimeMissing {
+		if p.requested.Mode != agentbox.ModeUnchanged {
+			return false
 		}
-		if opts.Role != nil {
-			cliInfo(logging.Box, "box %s: saved role", name)
+		if len(p.requested.Replacement) != 0 {
+			return true
+		}
+		return !p.requested.Role && (p.requested.Restart || p.requested.Ports)
+	}
+	return len(p.requested.Replacement) != 0
+}
+
+var resolveBoxChangeState = func(ctx context.Context, cfg *agentbox.Config) (boxstate.Box, agentbox.ActualState, error) {
+	resolver := newBoxStateResolver()
+	// The change planner checks program damage at the point where it needs
+	// a replacement remedy. The view must not make that check a second time.
+	resolver.ProgramSetDamage = nil
+	inspect := resolver.InspectActual
+	launcher := resolver.Launcher
+	var launcherErr error
+	if launcher != nil {
+		resolver.Launcher = func(ctx context.Context, space, name string) (agentbox.LauncherSupport, error) {
+			var support agentbox.LauncherSupport
+			support, launcherErr = launcher(ctx, space, name)
+			return support, launcherErr
+		}
+	}
+	var actual agentbox.ActualState
+	resolver.InspectActual = func(ctx context.Context, c *agentbox.Config) (agentbox.ActualState, error) {
+		var err error
+		actual, err = inspect(ctx, c)
+		return actual, err
+	}
+	live, err := resolver.ResolveOne(ctx, cfg.Space, cfg.Name, boxstate.FullDiff)
+	if err == nil {
+		runs := container.ExpectedRunsFrom(ctx)
+		if runs.Has(cfg.Name) {
+			if live.Runtime != boxstate.RuntimeRunning {
+				err = runs.Check(cfg.Name, nil, "the requested change")
+			}
+			if err == nil {
+				_, err = container.New(cfg.Space).CheckExpectedRun(ctx, cfg.Name, "the requested change")
+			}
+		} else if live.Runtime == boxstate.RuntimeRunning {
+			err = fmt.Errorf("box %s stopped while its change was being planned; repeat this command", cfg.Name)
+		}
+	}
+	if err == nil && launcherErr != nil && live.DiffPlan != nil && !live.DiffPlan.NeedsRecreate {
+		err = launcherErr
+	}
+	return live, actual, err
+}
+
+func prepareBoxChange(ctx context.Context, previous, cfg *agentbox.Config, roleRequested bool) (boxChangePlan, error) {
+	var p boxChangePlan
+	p.retainedTmpfs = slices.Clone(previous.Mounts)
+	p.roleSelected = roleRequested
+	if !roleRequested && onlyTriggerChanges(previous, cfg) {
+		if err := validateTriggerActions(cfg, triggerRecipeCatalog, nil); err != nil {
+			return p, asUserError(err)
+		}
+		p.requested.Triggers = true
+		return p, nil
+	}
+	if err := requireResolvableManifest(ctx, cfg); err != nil {
+		return p, err
+	}
+	if _, err := canonicalizeUserMountSources(cfg); err != nil {
+		return p, err
+	}
+	if err := rejectAccountRootBinds(cfg); err != nil {
+		return p, err
+	}
+	if previous.Account != cfg.Account {
+		if err := requireAccountForLifecycle(cfg); err != nil {
+			return p, err
+		}
+	}
+	var installed agentbox.PromptRecord
+	var recordErr error
+	if roleRequested {
+		installed, recordErr = readRoleChangeRecord(previous)
+	}
+	rc, err := agentbox.PlanChange(previous, cfg, installed)
+	if err != nil {
+		return p, asUserError(err)
+	}
+	rc.Role = rc.Role && roleRequested
+	p.requested = rc
+	if !rc.RuntimeChange() {
+		return p, nil
+	}
+	live, actual, err := resolveBoxChangeState(ctx, previous)
+	if err != nil {
+		var damage agentbox.ProgramSetDamage
+		if !errors.As(err, &damage) {
+			return p, err
+		}
+		p.blocked = err
+	}
+	p.runtime = live.Runtime
+	switch live.Runtime {
+	case boxstate.RuntimeRunning, boxstate.RuntimeStopped:
+		if live.DriftError != "" {
+			return p, errors.New(live.DriftError)
+		}
+		if live.DiffPlan == nil || !actual.Exists {
+			return p, fmt.Errorf("runtime changed while inspecting box %s; retry against current state", cfg.Name)
+		}
+		p.requested.ObserveRuntime(actual, *live.DiffPlan)
+		if live.DiffPlan.NeedsRecreate && p.blocked == nil {
+			p.blocked = agentbox.RequestedRecreateError(cfg, live.DiffPlan.RecreateReason)
+		}
+		legacyPolicy := live.LegacyRuntime && rc.Restart && !rc.Role && len(rc.Replacement) == 0
+		for _, reason := range live.Reasons {
+			if p.blocked == nil && (reason.Code == boxstate.ReasonLauncherRecreate || reason.Code == boxstate.ReasonHelperRecreate) && !legacyPolicy {
+				p.blocked = agentbox.RequestedRecreateError(cfg, reason.Message)
+			}
+		}
+	case boxstate.RuntimeMissing:
+		p.requested.ObserveRuntime(actual, agentbox.DiffPlan{NeedsCreate: true})
+	default:
+		return p, fmt.Errorf("runtime state for box %s is unavailable", cfg.Name)
+	}
+	if p.blocked == nil {
+		p.blocked = rc.ExplicitRecreateError(cfg)
+	}
+	if rc.Role && len(rc.Replacement) == 0 && p.blocked == nil && p.runtime != boxstate.RuntimeMissing && recordErr == nil && installed.Version != "" {
+		// Use the same installed-version evidence as prompt launch before
+		// staging a role. A mismatched text digest remains repairable by the
+		// explicit selection, but a different frozen installation cannot be.
+		mode, version, ok := agentbox.ParsePromptLabel(actual.Labels[agentbox.LabelPromptText])
+		if !ok || mode != installed.Mode || version != installed.Version {
+			if err := agentbox.DamagedProgramSet(cfg.Space); err != nil {
+				return p, err
+			}
+			return p, &agentbox.PromptTextDamage{Box: cfg.Name, Space: cfg.Space}
+		}
+	}
+	if recordErr != nil && p.blocked == nil && p.runtime != boxstate.RuntimeMissing {
+		return p, roleChangeError(cfg, recordErr)
+	}
+	if p.allocating() {
+		p.blocked = agentbox.DamagedProgramSet(cfg.Space)
+	}
+	return p, nil
+}
+
+func warmBoxChange(ctx context.Context, client *container.Client, cfg *agentbox.Config, p boxChangePlan) error {
+	if p.allocating() {
+		return warmBoxBeforeEffects(defaultCreationContext(ctx, cfg), client, cfg, true)
+	}
+	return nil
+}
+
+func applyBoxChange(ctx context.Context, lock *agentsession.BoxLock, out io.Writer, client *container.Client, cfg *agentbox.Config, p boxChangePlan, mutated bool, save func() error) error {
+	rc := p.requested
+	if !mutated && !rc.Role {
+		cliInfo(logging.Box, "box %s: manifest already holds the requested values", cfg.Name)
+		return nil
+	}
+	if gate, ok := ctx.Value(warmGateKey{}).(func() error); ok {
+		if err := gate(); err != nil {
+			return err
+		}
+	}
+	var staged rolePublication
+	if rc.Role && len(rc.Replacement) == 0 && p.blocked == nil && p.runtime != boxstate.RuntimeMissing {
+		var err error
+		staged, err = stageRoleChange(cfg)
+		if err != nil {
+			return roleChangeError(cfg, err)
+		}
+		defer staged.Discard()
+		if p.runtime == boxstate.RuntimeRunning {
+			cliNotice(logging.Box, "box %s: changing the role restarts the box now. Its session, running commands and port forwards are interrupted%s.", cfg.Name, tmpfsLoss(cfg.Mounts))
+		}
+	}
+	if p.allocating() && p.runtime != boxstate.RuntimeMissing {
+		cliNotice(logging.Box, "box %s: replacing the container removes files stored only in the container%s.", cfg.Name, tmpfsLoss(p.retainedTmpfs))
+	}
+	if mutated {
+		if err := save(); err != nil {
+			return err
+		}
+	}
+	if p.blocked != nil {
+		if rc.Role {
+			var damage agentbox.ProgramSetDamage
+			if errors.As(p.blocked, &damage) {
+				return savedDeclarationError(ctx, cfg, p.blocked)
+			}
+			cliInfo(logging.Box, "role %s is saved; it is installed when the box is recreated: yoloctl box recreate %s --space %s", agentbox.RoleArgument(cfg.Role), cfg.Name, cfg.Space)
+		}
+		return savedDeclarationError(ctx, cfg, p.blocked)
+	}
+	if staged != nil {
+		return installChangedRole(ctx, lock, out, cfg, p.runtime, staged)
+	}
+	if !rc.RuntimeChange() {
+		if rc.NextSession {
+			cliInfo(logging.Box, "box %s: saved settings for the next managed session", cfg.Name)
+		}
+		if p.roleSelected {
+			cliInfo(logging.Box, "role %s is saved", agentbox.RoleArgument(cfg.Role))
 		}
 		return nil
 	}
+	if p.runtime == boxstate.RuntimeMissing && (!p.allocating() || rc.Mode != agentbox.ModeUnchanged) {
+		if rc.Role {
+			cliInfo(logging.Box, "role %s is saved; it is installed at first creation", agentbox.RoleArgument(cfg.Role))
+		}
+		return nil
+	}
+	if err := setReconcile(agentbox.WithRequestedChange(ctx, rc), lock, out, client, cfg, cfg.Name); err != nil {
+		return err
+	}
+	if rc.Role {
+		cliInfo(logging.Box, "role %s is saved and installed; box %s started", agentbox.RoleArgument(cfg.Role), cfg.Name)
+	}
+	return nil
+}
 
-	if !mutated {
-		// The manifest already holds what was asked, but it can be ahead of
-		// the runtime: a set that died between its save and its reconcile
-		// leaves exactly that. Converge anyway; an in-sync box is reported as
-		// such, and a failed apply names the explicit reconcile command.
-		cliInfo(logging.Box, "box %s: manifest already holds the requested values", name)
-		return setReconcile(ctx, lock, out, client, cfg, name)
+func tmpfsLoss(mounts []agentbox.Mount) string {
+	var targets []string
+	for _, m := range mounts {
+		if m.IsTmpfs() {
+			targets = append(targets, m.Target)
+		}
 	}
+	if len(targets) == 0 {
+		return ""
+	}
+	return "; its tmpfs mounts (" + strings.Join(targets, ", ") + ") are emptied"
+}
 
-	if err := requireResolvableManifest(ctx, cfg); err != nil {
-		return err
-	}
-	if _, err := canonicalizeUserMountSources(cfg); err != nil {
-		return err
-	}
-	if err := rejectAccountRootBinds(cfg); err != nil {
-		return err
-	}
-	if err := warmBoxBeforeEffects(defaultCreationContext(ctx, cfg), client, cfg, true); err != nil {
-		return err
-	}
-	if err := cfg.Save(); err != nil {
-		return fmt.Errorf("save config: %w", err)
-	}
-	warnBoxAuthority(cfg)
+type rolePublication interface {
+	Publish() error
+	Discard()
+}
 
-	return setReconcile(ctx, lock, out, client, cfg, name)
+var readRoleChangeRecord = agentbox.ReadPromptRecord
+var stageRoleChange = func(cfg *agentbox.Config) (rolePublication, error) { return agentbox.StagePromptRole(cfg) }
+var restartForRoleChange = restartManaged
+
+// A prompt that needs recreation keeps the VM program-set remedy if the
+// installer has found a damaged copy of those programs.
+func roleChangeError(cfg *agentbox.Config, err error) error {
+	var promptDamage *agentbox.PromptTextDamage
+	if errors.As(err, &promptDamage) {
+		if damage := agentbox.DamagedProgramSet(cfg.Space); damage != nil {
+			return damage
+		}
+	}
+	return err
+}
+
+func installChangedRole(ctx context.Context, lock *agentsession.BoxLock, out io.Writer, cfg *agentbox.Config, state boxstate.RuntimeState, staged rolePublication) error {
+	role := agentbox.RoleArgument(cfg.Role)
+	retry := fmt.Sprintf("role %s is saved but not installed; install it with: yoloctl box set %s --role %s --space %s", role, cfg.Name, role, cfg.Space)
+	if state == boxstate.RuntimeStopped {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("%w; %s", err, retry)
+		}
+		if err := staged.Publish(); err != nil {
+			return fmt.Errorf("%w; %s", err, retry)
+		}
+		cliInfo(logging.Box, "role %s is saved and installed; box %s is stopped", role, cfg.Name)
+		return nil
+	}
+	lock.Release()
+	cmd := &cobra.Command{}
+	cmd.SetContext(ctx)
+	cmd.SetOut(out)
+	cmd.SetErr(out)
+	outcome, err := restartForRoleChange(cmd, cfg.Space, cfg.Name, restartOptions{noAttach: true, noAutoupdate: true, between: func(context.Context) error { return staged.Publish() }})
+	if err != nil {
+		err = roleChangeError(cfg, err)
+		var damage agentbox.ProgramSetDamage
+		if errors.As(err, &damage) {
+			if outcome.published {
+				return fmt.Errorf("role %s is saved and installed: %w", role, err)
+			}
+			return fmt.Errorf("role %s is saved but not installed: %w", role, err)
+		}
+		switch {
+		case !outcome.published:
+			return fmt.Errorf("%w; %s", err, retry)
+		case !outcome.started:
+			return fmt.Errorf("role %s is saved and installed: %w; start it with: yoloctl box start %s --space %s", role, err, cfg.Name, cfg.Space)
+		default:
+			return fmt.Errorf("role %s is saved and installed; box %s started: %w", role, cfg.Name, err)
+		}
+	}
+	cliInfo(logging.Box, "role %s is saved and installed; box %s started", role, cfg.Name)
+	return nil
 }
 
 // applySetOptions resolves the desired settings without saving or applying.
@@ -1069,6 +1337,11 @@ func reconcileManaged(ctx context.Context, lock *agentsession.BoxLock, client *c
 }
 
 func reconcileManagedWithAllocation(ctx context.Context, lock *agentsession.BoxLock, client *container.Client, cfg *agentbox.Config, notice io.Writer, prepareAllocation func() error) (agentbox.ReconcileResult, error) {
+	if _, requested := agentbox.RequestedChangeFrom(ctx); requested {
+		if _, err := client.CheckExpectedRun(ctx, cfg.Name, "the requested change"); err != nil {
+			return agentbox.ReconcileResult{}, err
+		}
+	}
 	prepare, err := preflightManagedReconcile(ctx, client, cfg)
 	if err != nil {
 		return agentbox.ReconcileResult{}, err

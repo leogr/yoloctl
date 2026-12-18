@@ -95,7 +95,11 @@ including omission. Inspect distinguishes the desired and installed helpers.
 its grants. Apply the same inputs with
 `--expect-preview` to bind creation to that review. Use `--variant NAME` to
 choose explicitly or `--manifest-only` for a declaration. `box set --role`
-changes the box's instructions for its next managed session. [47](#source-47)
+applies a changed role to the installed startup text. An in-sync running box
+restarts and resumes its agent. A stopped box keeps its container stopped;
+a missing container installs the selection at first creation. A box with
+recreation drift saves the role and names the recreation remedy. Repeating an
+already-installed selection does nothing. [47](#source-47)
 
 [FACT] Each `box create --env KEY=VALUE` sets one nonsecret entry and leaves
 other template env keys alone. [47](#source-47)

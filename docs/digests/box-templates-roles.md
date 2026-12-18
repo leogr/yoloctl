@@ -1,6 +1,6 @@
 # Box templates and roles
 
-Verification: `53018e0698203de9fb5e4bb099bf75be1d2acc01` and accompanying built-in templates. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes. Role selection verified at `df91933d7` and accompanying changes. Tmpfs mounts verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes.
+Verification: `53018e0698203de9fb5e4bb099bf75be1d2acc01` and accompanying built-in templates. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes. Role selection verified at `df91933d7` and accompanying changes. Tmpfs mounts verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes. Requested-change planning verified at `2ce25d045fd50f81c148467cdac763bc978291dc` and accompanying changes.
 
 [FACT] The executable reads the six built-ins from the embedded team skill.
 `box template list` and `box template ls` show their bare names. The host library
@@ -79,6 +79,16 @@ built-in role comes from the frozen files. Only a team manager or coordinator
 gets a reminder selector. [15](#source-15) [16](#source-16)
 [23](#source-23) [24](#source-24)
 
+[FACT] An explicit role set or an edit changing `role` compares the requested
+selection against the installed record and text digest. An in-sync running
+box stages before saving, stops the expected run, publishes record then text,
+and starts and launches once. Role plus policy follows the same restart.
+A stopped box publishes the selection and stays stopped, including when
+policy changes. A missing container or recreation drift saves the selection
+for creation or recreation. A failed publication or a competing stop leaves
+the role pending. Repeating the explicit selection repairs the pair; unrelated
+sets and starts leave it alone. [12](#source-12) [27](#source-27)
+
 [FACT] Team displays the box's role. Channel access still follows the applied
 ACL. The room reader accepts the legacy role-instructions field for existing
 spaces. The next publication omits that field, and chat ensure removes old
@@ -103,7 +113,7 @@ Preview shows the requested values and their origins. An empty `--model=` or
 9. <a id="source-9"></a> [Template provenance](../../internal/agentbox/agentbox.go#L189-L192).
 10. <a id="source-10"></a> [Role value](../../internal/boxrole/role.go#L22-L39) — `Validate` and `RetiredName`.
 11. <a id="source-11"></a> [Role selection](../../internal/agentbox/role.go#L15-L161) — `SelectEditedRole`, `SelectRole` and `EnsureRoleSelected`.
-12. <a id="source-12"></a> [Box set](../../cmd/yoloctl/agentbox_reconcile.go#L754-L828) — role selection before saving.
+12. <a id="source-12"></a> [Box set](../../cmd/yoloctl/agentbox_reconcile.go#L760-L815) — role selection before saving.
 13. <a id="source-13"></a> [Compatibility reader](../../internal/managedchat/model.go#L154).
 14. <a id="source-14"></a> [Old projection cleanup](../../internal/managedchat/archive_member.go#L85) — `RemoveLegacyRoleProjections`.
 15. <a id="source-15"></a> [Template preview](../../cmd/yoloctl/box_template.go#L371-L550) — `templatePreview` and role selection.
@@ -118,3 +128,5 @@ Preview shows the requested values and their origins. An empty `--model=` or
 24. <a id="source-24"></a> [Reminder selector](../../internal/agentbox/prompt_text.go#L365-L377) — `wantsSelector`.
 25. <a id="source-25"></a> [Template settings](../../internal/boxtemplate/settings.go#L78-L120) — presence and value checks; `normalizeVariantMount` and `formatVariantMount` in variants.go compare and name mounts.
 26. <a id="source-26"></a> [Template preview](../../cmd/yoloctl/box_template.go#L325-L331) — `templatePreviewMount`; tmpfs entries at L610; tests in box_template_tmpfs_test.go.
+
+27. <a id="source-27"></a> [Role apply](../../cmd/yoloctl/agentbox_reconcile.go#L990-L1133) — `applyBoxChange`, `installChangedRole`; `StagePromptRole` in internal/agentbox/prompt_text_role.go and `restartManaged` in cmd/yoloctl/agentbox.go.

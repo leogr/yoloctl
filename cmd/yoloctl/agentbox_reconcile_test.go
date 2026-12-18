@@ -13,15 +13,16 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentsession"
+	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 )
 
 // These tests pin `box set` / `box edit` as save-only-what-resolves and
-// `box set` as convergent: a manifest is never persisted with a name no catalog
-// defines, and re-running a set whose value the manifest already holds still
-// reconciles the runtime.
+// `box set` as intent-driven: invalid names cannot be saved and a repeated
+// value neither rewrites the declaration nor reconciles older drift.
 
 // seedSetBox saves a generic-shell box declaring caps and returns its manifest
 // path.
@@ -40,10 +41,44 @@ func seedSetBox(t *testing.T, caps ...string) string {
 	return cfg.Path()
 }
 
+// A test for declaration changes can observe a missing container without
+// reaching a live VM. Tests that exercise drift supply their own runtime view.
+func stubMissingChangeState(t *testing.T) {
+	t.Helper()
+	old := resolveBoxChangeState
+	resolveBoxChangeState = func(context.Context, *agentbox.Config) (boxstate.Box, agentbox.ActualState, error) {
+		return boxstate.Box{Runtime: boxstate.RuntimeMissing}, agentbox.ActualState{}, nil
+	}
+	t.Cleanup(func() { resolveBoxChangeState = old })
+}
+
+func stubObservedChangeState(t *testing.T, actual func() agentbox.ActualState) {
+	t.Helper()
+	old := resolveBoxChangeState
+	resolveBoxChangeState = func(ctx context.Context, cfg *agentbox.Config) (boxstate.Box, agentbox.ActualState, error) {
+		a := actual()
+		if !a.Exists {
+			return boxstate.Box{Runtime: boxstate.RuntimeMissing}, a, nil
+		}
+		image, _, err := agentbox.ResolvedImage(cfg)
+		if err != nil {
+			return boxstate.Box{}, a, err
+		}
+		policy, err := agentbox.ComposePolicyForContainer(cfg, a)
+		if err != nil {
+			return boxstate.Box{}, a, err
+		}
+		plan := agentbox.Diff(cfg, a, image, policy)
+		return boxstate.Box{Runtime: boxstate.RuntimeRunning, DiffPlan: &plan}, a, nil
+	}
+	t.Cleanup(func() { resolveBoxChangeState = old })
+}
+
 // stubSetReconcile swaps `box set`'s reconcile tail, which needs a live VM, for
 // a recorder of the capability list each call was asked to apply.
 func stubSetReconcile(t *testing.T) *[][]string {
 	t.Helper()
+	stubMissingChangeState(t)
 	var calls [][]string
 	old := setReconcile
 	setReconcile = func(_ context.Context, _ *agentsession.BoxLock, _ io.Writer, _ *container.Client, cfg *agentbox.Config, _ string) error {
@@ -101,13 +136,14 @@ func TestBoxSetRejectsUnresolvableNamesBeforeSave(t *testing.T) {
 	}
 }
 
-// --privileged and --privileged=false save the explicit setting and hand that
-// declaration to the reconcile, which refuses the mode change until an explicit
-// recreate; repeating the stored value rewrites nothing. The retired capability
+// --privileged and --privileged=false save the explicit setting, while
+// the change planner keeps the explicit recreation remedy. Repeating the
+// stored value rewrites nothing. The retired capability
 // is refused before anything is saved.
 func TestBoxSetPrivilegedSetting(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	path := seedSetBox(t, capabilities.WorkdirWriteCapability)
+	stubMissingChangeState(t)
 	var reconciled []bool
 	old := setReconcile
 	setReconcile = func(_ context.Context, _ *agentsession.BoxLock, _ io.Writer, _ *container.Client, cfg *agentbox.Config, _ string) error {
@@ -116,7 +152,7 @@ func TestBoxSetPrivilegedSetting(t *testing.T) {
 	}
 	t.Cleanup(func() { setReconcile = old })
 	on, off := true, false
-	if err := runSet(t.Context(), io.Discard, "default", "coder", setOptions{Privileged: &on}); err != nil {
+	if err := runSet(t.Context(), io.Discard, "default", "coder", setOptions{Privileged: &on}); err == nil || !strings.Contains(err.Error(), "declaration is saved and its container is unchanged") {
 		t.Fatal(err)
 	}
 	enabled := readManifest(t, path)
@@ -136,13 +172,13 @@ func TestBoxSetPrivilegedSetting(t *testing.T) {
 	if after := readManifest(t, path); after != enabled {
 		t.Fatalf("refused set changed the manifest:\n%s", after)
 	}
-	if err := runSet(t.Context(), io.Discard, "default", "coder", setOptions{Privileged: &off}); err != nil {
+	if err := runSet(t.Context(), io.Discard, "default", "coder", setOptions{Privileged: &off}); err == nil || !strings.Contains(err.Error(), "declaration is saved and its container is unchanged") {
 		t.Fatal(err)
 	}
 	if disabled := readManifest(t, path); strings.Contains(disabled, "privileged") {
 		t.Fatalf("manifest after --privileged=false:\n%s", disabled)
 	}
-	if !slices.Equal(reconciled, []bool{true, true, false}) {
+	if len(reconciled) != 0 {
 		t.Fatalf("reconciled declarations = %v", reconciled)
 	}
 }
@@ -229,11 +265,8 @@ func TestInvalidExistingImageCanBeLoadedButBlocksGCWithBoxName(t *testing.T) {
 	}
 }
 
-// Setting what the manifest already holds must still reconcile: the manifest
-// can be ahead of the runtime (a set that died between its save and its
-// reconcile), so answering "no fields specified; nothing to do" was both untrue
-// and a dead end. Nothing is rewritten.
-func TestBoxSetAlreadyGrantedStillReconciles(t *testing.T) {
+// Repeating a declared grant changes nothing, so it must not apply drift.
+func TestBoxSetAlreadyGrantedDoesNotReconcile(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	path := seedSetBox(t, capabilities.WorkdirWriteCapability, "fs.pty.allocate")
 	before := readManifest(t, path)
@@ -246,8 +279,8 @@ func TestBoxSetAlreadyGrantedStillReconciles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runSet: %v", err)
 	}
-	if len(*calls) != 1 {
-		t.Fatalf("reconcile tail ran %d time(s), want 1", len(*calls))
+	if len(*calls) != 0 {
+		t.Fatalf("reconcile tail ran %d time(s), want 0", len(*calls))
 	}
 	if strings.Contains(out.String(), "no fields specified") {
 		t.Errorf("output %q claims no field was specified although --capability was", out.String())
@@ -286,8 +319,8 @@ func TestBoxSetUnchangedScalarsAreNotRewritten(t *testing.T) {
 	if !os.SameFile(info, after) {
 		t.Error("set with unchanged values replaced the manifest file")
 	}
-	if len(*calls) != 1 || !strings.Contains(out.String(), "already") {
-		t.Errorf("want one reconcile and an already-set notice; calls=%d out=%q", len(*calls), out.String())
+	if len(*calls) != 0 || !strings.Contains(out.String(), "already") {
+		t.Errorf("want no reconcile and an already-set notice; calls=%d out=%q", len(*calls), out.String())
 	}
 }
 
@@ -419,13 +452,13 @@ func TestBoxSetPrivilegedClearsStoredHelper(t *testing.T) {
 				}
 			}
 			calls := stubSetReconcile(t)
-			set := func(privileged bool) *agentbox.Config {
+			set := func(privileged, changes bool) *agentbox.Config {
 				t.Helper()
 				flag := "--privileged=false"
 				if privileged {
 					flag = "--privileged"
 				}
-				if _, _, err := execCmd(t, newAgentboxSetCmd(), "", "coder", flag); err != nil {
+				if _, _, err := execCmd(t, newAgentboxSetCmd(), "", "coder", flag); (err != nil) != changes || changes && !strings.Contains(err.Error(), "declaration is saved and its container is unchanged") {
 					t.Fatal(err)
 				}
 				saved, err := agentbox.Load("default", "coder")
@@ -438,20 +471,159 @@ func TestBoxSetPrivilegedClearsStoredHelper(t *testing.T) {
 				return saved
 			}
 			before := readManifest(t, path)
-			set(false)
+			set(false, false)
 			if readManifest(t, path) != before {
 				t.Fatal("repeating ordinary mode changed the declaration")
 			}
-			if set(true).OpenShellHelper != nil {
+			if set(true, true).OpenShellHelper != nil {
 				t.Fatal("privileged declaration retained its helper")
 			}
-			ordinary := set(false)
+			ordinary := set(false, true)
 			family, err := ordinary.DeclaredHelperFamily()
 			if err != nil || ordinary.OpenShellHelper != nil || family != "rust" {
 				t.Fatalf("restored ordinary declaration: %+v, %v", ordinary.OpenShellHelper, err)
 			}
-			if len(*calls) != 3 {
-				t.Fatalf("reconcile calls = %d, want 3", len(*calls))
+			if len(*calls) != 0 {
+				t.Fatalf("reconcile calls = %d, want 0", len(*calls))
+			}
+		})
+	}
+}
+
+type recordingRolePublication struct {
+	steps   *[]string
+	failure error
+}
+
+func (r recordingRolePublication) Publish() error {
+	*r.steps = append(*r.steps, "publish")
+	return r.failure
+}
+func (r recordingRolePublication) Discard() { *r.steps = append(*r.steps, "discard") }
+
+func TestRoleChangeApplyOrder(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		state boxstate.RuntimeState
+		fail  string
+		want  []string
+		retry string
+	}{
+		{"running role and policy", boxstate.RuntimeRunning, "", []string{"stage", "save", "stop", "publish", "start", "launch", "discard"}, ""},
+		{"stopped role and policy", boxstate.RuntimeStopped, "", []string{"stage", "save", "publish", "discard"}, ""},
+		{"missing role and policy", boxstate.RuntimeMissing, "", []string{"save"}, ""},
+		{"bad role source", boxstate.RuntimeRunning, "stage", []string{"stage"}, "stage failed"},
+		{"stop won", boxstate.RuntimeRunning, "stop", []string{"stage", "save", "stop", "discard"}, "role dev is saved but not installed; install it with: yoloctl box set coder --role dev --space work"},
+		{"publish failed", boxstate.RuntimeRunning, "publish", []string{"stage", "save", "stop", "publish", "discard"}, "role dev is saved but not installed"},
+		{"start failed", boxstate.RuntimeRunning, "start", []string{"stage", "save", "stop", "publish", "start", "discard"}, "start it with: yoloctl box start coder --space work"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var steps []string
+			oldStage, oldRestart, oldReconcile := stageRoleChange, restartForRoleChange, setReconcile
+			t.Cleanup(func() { stageRoleChange, restartForRoleChange, setReconcile = oldStage, oldRestart, oldReconcile })
+			stageRoleChange = func(*agentbox.Config) (rolePublication, error) {
+				steps = append(steps, "stage")
+				if tc.fail == "stage" {
+					return nil, errors.New("stage failed")
+				}
+				var failure error
+				if tc.fail == "publish" {
+					failure = errors.New("publication failed")
+				}
+				return recordingRolePublication{&steps, failure}, nil
+			}
+			restartForRoleChange = func(cmd *cobra.Command, space, name string, options restartOptions) (restartOutcome, error) {
+				if !options.noAttach || !options.noAutoupdate || options.newSession || space != "work" || name != "coder" {
+					t.Fatalf("role restart: %+v", options)
+				}
+				steps = append(steps, "stop")
+				if tc.fail == "stop" {
+					return restartOutcome{}, errors.New("run ended before stop")
+				}
+				if err := options.between(cmd.Context()); err != nil {
+					return restartOutcome{stopped: true}, err
+				}
+				steps = append(steps, "start")
+				if tc.fail == "start" {
+					return restartOutcome{stopped: true, published: true}, errors.New("start failed")
+				}
+				steps = append(steps, "launch")
+				return restartOutcome{stopped: true, published: true, started: true}, nil
+			}
+			setReconcile = func(context.Context, *agentsession.BoxLock, io.Writer, *container.Client, *agentbox.Config, string) error {
+				t.Fatal("role change entered extra reconcile")
+				return nil
+			}
+			cfg := &agentbox.Config{Name: "coder", Space: "work", Role: "dev", Mounts: []agentbox.Mount{{Type: agentbox.MountTypeTmpfs, Target: "/build", Size: "8g"}}}
+			var out bytes.Buffer
+			t.Cleanup(bindCLITestLogger(t, &out))
+			plan := boxChangePlan{requested: agentbox.RequestedChange{Role: true, Restart: true}, runtime: tc.state}
+			err := applyBoxChange(t.Context(), nil, &out, nil, cfg, plan, true, func() error { steps = append(steps, "save"); return nil })
+			if !slices.Equal(steps, tc.want) {
+				t.Fatalf("steps %v want %v", steps, tc.want)
+			}
+			if tc.retry == "" && err != nil || tc.retry != "" && (err == nil || !strings.Contains(err.Error(), tc.retry)) {
+				t.Fatalf("result %v want %q", err, tc.retry)
+			}
+			if tc.state == boxstate.RuntimeRunning && tc.fail != "stage" && !strings.Contains(out.String(), "its tmpfs mounts (/build) are emptied") {
+				t.Fatal(out.String())
+			}
+		})
+	}
+}
+
+func TestExplicitRoleSetAppliesOnlyPendingSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name, declared, installed string
+		want                      []string
+	}{
+		{"already installed", "dev", "dev", nil},
+		{"pending role", "dev", "architect", []string{"stage", "publish", "discard"}},
+		{"pending clear", "", "dev", []string{"stage", "publish", "discard"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newReplacementFixture(t)
+			f.cfg.Role = tc.declared
+			if err := f.cfg.Save(); err != nil {
+				t.Fatal(err)
+			}
+			before, err := os.Stat(f.cfg.Path())
+			if err != nil {
+				t.Fatal(err)
+			}
+			oldRead, oldStage, oldRestart, oldState := readRoleChangeRecord, stageRoleChange, restartForRoleChange, resolveBoxChangeState
+			t.Cleanup(func() {
+				readRoleChangeRecord, stageRoleChange, restartForRoleChange, resolveBoxChangeState = oldRead, oldStage, oldRestart, oldState
+			})
+			readRoleChangeRecord = func(*agentbox.Config) (agentbox.PromptRecord, error) {
+				return agentbox.PromptRecord{Mode: agentbox.ModeSolo, Version: "0123456789ab", Role: tc.installed}, nil
+			}
+			resolveBoxChangeState = func(context.Context, *agentbox.Config) (boxstate.Box, agentbox.ActualState, error) {
+				if tc.want == nil {
+					t.Fatal("identical installed role inspected the runtime")
+				}
+				return boxstate.Box{Runtime: boxstate.RuntimeStopped, DiffPlan: &agentbox.DiffPlan{}}, agentbox.ActualState{Exists: true, Labels: map[string]string{agentbox.LabelPromptText: "solo:0123456789ab"}}, nil
+			}
+			var steps []string
+			stageRoleChange = func(cfg *agentbox.Config) (rolePublication, error) {
+				if cfg.Role != tc.declared {
+					t.Fatalf("role %q", cfg.Role)
+				}
+				steps = append(steps, "stage")
+				return recordingRolePublication{steps: &steps}, nil
+			}
+			restartForRoleChange = func(*cobra.Command, string, string, restartOptions) (restartOutcome, error) {
+				t.Fatal("stopped box started")
+				return restartOutcome{}, nil
+			}
+			if err := runSet(t.Context(), io.Discard, "work", "coder", setOptions{Role: &tc.declared}); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(steps, tc.want) || len(f.inner.calls) != 0 {
+				t.Fatalf("steps %v, runtime %v, want %v", steps, f.inner.calls, tc.want)
+			}
+			if after, err := os.Stat(f.cfg.Path()); err != nil || !os.SameFile(before, after) {
+				t.Fatalf("repeat rewrote the declaration: %v", err)
 			}
 		})
 	}

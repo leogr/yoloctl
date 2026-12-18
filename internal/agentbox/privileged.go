@@ -243,11 +243,7 @@ func CheckRuntimeModeChange(ctx context.Context, c *Config, details *container.D
 		return nil
 	}
 	if want, have := c.Privileged, ClassifyRuntime(details).AnyPrivileged; want != have {
-		from, to := "confined", "privileged"
-		if have {
-			from, to = to, from
-		}
-		return fmt.Errorf("box %s would change from a %s to a %s launch; only an explicit `yoloctl box recreate %s --space %s` changes the launch mode", c.Name, from, to, c.Name, c.Space)
+		return &PrivilegeModeChange{Box: c.Name, Space: c.Space, Privileged: want}
 	}
 	return nil
 }

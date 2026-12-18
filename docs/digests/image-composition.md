@@ -141,7 +141,7 @@ the updated policy is active. [30](#source-30) [31](#source-31) [32](#source-32)
 29. <a id="source-29"></a> [Custom Feature loader](../../internal/features/user.go#L35) — `loadUserFeatures` requires strict YAML before publishing an entry.
 30. <a id="source-30"></a> [GitHub capability](../../internal/capabilities/capabilities.go#L257-L273) — `github` and `github-actions-storage` grants.
 31. <a id="source-31"></a> [GitHub feature](../../internal/features/features.go#L219-L227) — required capability. The five profiles in `internal/agentprofile/builtin/` require this feature.
-32. <a id="source-32"></a> [Policy drift](../../internal/agentbox/diff.go#L108-L114) — the byte comparison triggers a restart.
+32. <a id="source-32"></a> [Policy drift](../../internal/agentbox/diff.go#L254-L267) — the byte comparison triggers a restart.
 33. <a id="source-33"></a> [Dockerfile fragment join](../../internal/features/dockerfile.go#L5-L21) — used by `codexInstall`, `opencodeInstall` and `piInstall`.
 34. <a id="source-34"></a> [Desired image preparation](../../cmd/yoloctl/image_prepare.go#L14-L40) — `renderImagePreparation`; compare `ResolvedImage` in `internal/agentbox/resolved_image.go:27–46` and creation in `internal/agentbox/live.go:340–365`. Verified on `06bf98fe667d7231b83c17952a2d963d184b6fc9` and accompanying changes.
 35. <a id="source-35"></a> [Composition context](../../internal/agentboximage/prepare.go#L58-L92) — `RenderComposed`, `BuildContext`. `FeatureBuildFiles` in `internal/agentboximage/feature_context.go:21–30` verifies the packaged installer and calls the locked OCI context loader.

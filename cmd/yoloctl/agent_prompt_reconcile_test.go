@@ -120,7 +120,11 @@ func TestSetImageQualifiesReplacementBeforeTeardown(t *testing.T) {
 	}}
 	holder := true
 	cleanups, sessions := 0, 0
-	actual := agentbox.ActualState{Exists: true, Image: "local/codex:previous"}
+	actual, err := agentbox.ExpectedActual(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stubObservedChangeState(t, func() agentbox.ActualState { return actual })
 	restoreRuntime, restorePreflight := managedReconcileRuntime, preflightManagedReconcile
 	restoreBinary, restoreSession := ensureVMBinaryFn, startSessionWithoutAttachFn
 	t.Cleanup(func() {
@@ -160,6 +164,16 @@ func TestSetImageQualifiesReplacementBeforeTeardown(t *testing.T) {
 	}
 	table.CodexInputs.SystemRequirements = string(prior)
 	if err := set(); err != nil {
+		t.Fatal(err)
+	}
+	if !holder || cleanups != 0 || len(inner.calls) != 0 {
+		t.Fatal("repeated value applied earlier drift")
+	}
+	cmd := newAgentboxReconcileCmd()
+	cmd.SetArgs([]string{cfg.Name, "--space", cfg.Space})
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	if err := cmd.ExecuteContext(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if holder || cleanups != 1 || !slices.Equal(inner.calls, []string{"recreate"}) || sessions != 1 {

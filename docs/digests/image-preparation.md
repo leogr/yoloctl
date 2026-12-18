@@ -1,6 +1,6 @@
 # Controller-owned image preparation
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Missing-container session preparation verified on `e05d46a4` and accompanying changes. Private exporter compression and its space setting verified on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes. Leftover temporary orphan files verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Missing-container session preparation verified on `e05d46a4` and accompanying changes. Private exporter compression and its space setting verified on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes. Leftover temporary orphan files verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. Requested-change planning verified at `2ce25d045fd50f81c148467cdac763bc978291dc` and accompanying changes.
 
 [FACT] Host `image prepare [BOX]` uses the ordinary running-controller route.
 It renders the shared base or a saved declaration's image with force off.
@@ -45,10 +45,12 @@ Chat data migration prepares all approved replacements, including containers
 that must stay stopped, before admitting its first effect. In that batch the two re-preparation loops apply to each
 target. [3](#source-3) [40](#source-40)
 
-[FACT] On a native box, the pre-effect checks of `box edit`, `box set` and
-mutate-and-reconcile run in the native creation mode (`defaultCreationContext`),
-like the reconcile's later creation preflight, so a cached image is retained
-before apply begins and the first apply after an edit succeeds. [33](#source-33)
+[FACT] On a native box, `box edit` and `box set` prepare an image for a
+requested allocation. They recompute the change plan after every unlocked
+preparation pass while keeping the originally observed run identity. Their
+creation preflight and mutate-and-reconcile select `defaultCreationContext`,
+so a cached image is retained before apply begins. [33](#source-33)
+[56](#source-56)
 
 [FACT] Session ensure (`box attach` and `box use`) also selects native creation
 mode before warming a missing container, retaining cached custom and composed
@@ -199,7 +201,7 @@ not retry. Lost application replies retain the normal fence contract.
 30. <a id="source-30"></a> [image_backend.go](../../internal/controller/image_backend.go#L119) — `privateSolveOptions`, immutable context targets and stage exclusions.
 31. <a id="source-31"></a> [image_sources.go](../../internal/controller/image_sources.go#L19) — `dockerfileStageContexts`, frontend parser and normalized alias exclusions.
 32. <a id="source-32"></a> [image_frontend_test.go](../../internal/controller/image_frontend_test.go#L62) — `TestImageNamedContextsPreserveDockerfileStageInstructions`, actual frontend graph with synthetic metadata and production policy.
-33. <a id="source-33"></a> [box_edit_native_warm_test.go](../../cmd/yoloctl/box_edit_native_warm_test.go#L1) — `TestNativeBoxEditPreEffectCheckRetainsWhatReconcileRequires`, `TestBoxMutationPreEffectChecksUseTheCreationMode`; call sites in `controller_documents.go` (edit apply) and `agentbox_reconcile.go` (`runSet`, `mutateAndReconcile`) on main `1d265df3` and accompanying changes.
+33. <a id="source-33"></a> [box_edit_native_warm_test.go](../../cmd/yoloctl/box_edit_native_warm_test.go#L1) — `TestNativeBoxEditPreEffectCheckRetainsWhatReconcileRequires`, `TestBoxMutationPreEffectChecksUseTheCreationMode`; call sites in `controller_documents.go` (edit apply) and `agentbox_reconcile.go` (`warmBoxChange`, `mutateAndReconcile`) on main `1d265df3` and accompanying changes.
 
 34. <a id="source-34"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L446) — `ensureAgentSession` missing-container warm context.
 35. <a id="source-35"></a> [session_native_image_test.go](../../cmd/yoloctl/session_native_image_test.go#L27) — `TestMissingSessionRetainsExistingImageBeforeApply`.
@@ -226,3 +228,5 @@ not retry. Lost application replies retain the normal fence contract.
 53. <a id="source-53"></a> [Replacement preflight](../../internal/agentbox/openshell_creation.go#L53) — `PreflightRecreate`.
 54. <a id="source-54"></a> [Pinned input capture](../../internal/controller/image_agent_models.go#L22) — `preparedImageModels`, `captureRegisteredImageModels`, and `imageWarmState.consume` in controller_images.go.
 55. <a id="source-55"></a> [Codex replacement preview](../../internal/agentbox/codex_replacement.go#L11) — `PreviewCodexReplacement` uses the selected inputs and the shared projection renderer.
+
+56. <a id="source-56"></a> [Requested image preparation](../../cmd/yoloctl/agentbox_reconcile.go#L981-L988) — `warmBoxChange`; `runPreparedControllerWorker` in controller_images.go preserves an expected-run record for set and edit.

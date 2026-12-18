@@ -354,6 +354,11 @@ func runPreparedControllerWorker(ctx context.Context, work controller.WorkerInpu
 		ctx = context.WithValue(ctx, controllerViewKey{}, view)
 	}
 	ctx = context.WithValue(ctx, warmKey{}, state)
+	// Set and edit read the run before image preparation. Keep that identity
+	// through the unlocked build, while each re-entry recomputes its plan.
+	if work.Request.Method == "box.set" || work.Request.Method == "box.edit.apply" {
+		ctx = container.WithExpectedRuns(ctx)
+	}
 	ctx = agentboximage.WithPreparedImage(ctx, state.consume)
 	imageLoops := make(map[string]int)
 	probeLoops := 0

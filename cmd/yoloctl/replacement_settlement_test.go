@@ -13,6 +13,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/container"
+	"gopkg.in/yaml.v3"
 )
 
 // replacementFixture drives the real edit and chat reconcile seams of a
@@ -77,6 +78,7 @@ func newReplacementFixture(t *testing.T) *replacementFixture {
 	}
 	// An image drift makes the next reconcile replace the container.
 	f.actual = agentbox.ActualState{Exists: true, Image: "img:old"}
+	stubObservedChangeState(t, func() agentbox.ActualState { return f.actual })
 	oldRuntime, oldPreflight := managedReconcileRuntime, preflightManagedReconcile
 	managedReconcileRuntime = func(*container.Client, io.Writer) (agentbox.StateInspector, agentbox.Applier) {
 		var inner agentbox.Applier = f.inner
@@ -110,12 +112,36 @@ func newReplacementFixture(t *testing.T) *replacementFixture {
 	return f
 }
 
-// editWithAppendedComment runs the host `box edit` with an editor that only
-// appends a comment, so the save succeeds and the reconcile tail runs.
-func (f *replacementFixture) editWithAppendedComment() error {
+// A real edit requests exactly the allocation or policy restart the test
+// exercises; formatting alone no longer reconciles a declaration.
+func (f *replacementFixture) editReplacement() error {
+	if f.actual.Exists {
+		f.inSync()
+	}
+	next := *f.cfg
+	next.UnconfinedNetwork = true
+	return f.editDeclaration(&next)
+}
+
+func (f *replacementFixture) editPolicy() error {
+	f.inSync()
+	next := *f.cfg
+	next.Capabilities = append(slices.Clone(next.Capabilities), "network.go-modules")
+	return f.editDeclaration(&next)
+}
+
+func (f *replacementFixture) editDeclaration(next *agentbox.Config) error {
 	f.t.Helper()
-	editor := filepath.Join(f.t.TempDir(), "editor")
-	if err := os.WriteFile(editor, []byte("#!/bin/sh\nprintf '# edited\\n' >> \"$1\"\n"), 0o755); err != nil {
+	dir := f.t.TempDir()
+	editor := filepath.Join(dir, "editor")
+	body, err := yaml.Marshal(next)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "next.yaml"), body, 0600); err != nil {
+		f.t.Fatal(err)
+	}
+	if err := os.WriteFile(editor, []byte("#!/bin/sh\ncat \"$(dirname \"$0\")/next.yaml\" > \"$1\"\n"), 0700); err != nil {
 		f.t.Fatal(err)
 	}
 	f.t.Setenv("EDITOR", editor)
@@ -153,7 +179,7 @@ func TestReplacementSeamsResumeKnownConversation(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			replace := f.editWithAppendedComment
+			replace := f.editReplacement
 			if seam == "box reconcile" {
 				replace = f.reconcileReplacement
 			}
@@ -211,8 +237,7 @@ func TestPolicyRestartClosesTheLaunchAndResumes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.policyDrift()
-	if err := f.editWithAppendedComment(); err != nil {
+	if err := f.editPolicy(); err != nil {
 		t.Fatalf("policy restart: %v", err)
 	}
 	if f.cleanups != 1 || !slices.Equal(f.inner.calls, []string{"restart"}) {
@@ -249,7 +274,11 @@ func TestReplacementFailingAfterCleanupClosesTheLaunch(t *testing.T) {
 			}
 			tc.drift(f)
 			f.failWith = errors.New("the container did not come back")
-			if err := f.editWithAppendedComment(); err == nil {
+			edit := f.editReplacement
+			if tc.name == "restart" {
+				edit = f.editPolicy
+			}
+			if err := edit(); err == nil {
 				t.Fatal("a failed container operation succeeded")
 			}
 			if rec := f.record(); rec.Launch.State != agentsession.StateClosed || rec.Launch.Detail != tc.detail {
@@ -278,7 +307,7 @@ func TestUnprovedCleanupLeavesLaunchUnsettled(t *testing.T) {
 				t.Fatal(err)
 			}
 			f.cleanupFails = true
-			replace := f.editWithAppendedComment
+			replace := f.editReplacement
 			if seam == "box reconcile" {
 				replace = f.reconcileReplacement
 			}

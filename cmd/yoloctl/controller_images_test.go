@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentboximage"
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/imagejob"
 )
@@ -304,5 +305,41 @@ func TestPreparingRequestAbbreviatesFeatures(t *testing.T) {
 	r := preparingRequest(agentboximage.PreparedContext{DesiredRef: "local/composed:x", Features: names}, "worker")
 	if r.Action != "preparing" || r.Box != "worker" || len(r.Features) != controller.ProgressFeatures || r.MoreFeatures != 65-controller.ProgressFeatures {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestRequestedChangeKeepsRunAcrossImagePreparation(t *testing.T) {
+	for _, method := range []string{"box.set", "box.edit.apply"} {
+		t.Run(method, func(t *testing.T) {
+			state := &imageWarmState{enabled: true, entries: map[string]warmImage{}, call: func(_ context.Context, r controller.ImageRequest) (controller.ImageReply, error) {
+				switch r.Action {
+				case "preparing", "prepared":
+					return controller.ImageReply{}, nil
+				case "resolve":
+					return controller.ImageReply{Digest: "sha256:" + strings.Repeat("b", 64), Platform: "linux/amd64"}, nil
+				case "acquire":
+					return controller.ImageReply{Pin: controller.PinnedImage{JobID: "fixture", Digest: "sha256:" + strings.Repeat("c", 64)}}, nil
+				default:
+					t.Fatalf("unexpected image action %s", r.Action)
+					return controller.ImageReply{}, nil
+				}
+			}}
+			passes := 0
+			err := runPreparedControllerWorker(t.Context(), controller.WorkerInput{Request: controller.Request{Method: method}}, state, func(ctx context.Context, _ controller.WorkerInput) error {
+				passes++
+				runs := container.ExpectedRunsFrom(ctx)
+				if runs == nil {
+					t.Fatal("change operation has no expected runs")
+				}
+				if passes == 1 {
+					runs.Expect("coder", container.Run{ID: strings.Repeat("a", 64), StartedAt: "2026-12-18T00:00:00Z"})
+					return &imageWarmNeeded{prepared: agentboximage.PreparedContext{DesiredRef: "fixture:one", BaseRef: "ubuntu:24.04", Recipe: imagejob.Recipe{Builder: "fixture/1", Dockerfile: []byte("FROM ubuntu:24.04\n")}}}
+				}
+				return runs.Check("coder", nil, "the requested change")
+			})
+			if passes != 2 || !stoppedDuring(err) {
+				t.Fatalf("passes %d, error %v", passes, err)
+			}
+		})
 	}
 }

@@ -23,13 +23,21 @@ replacement, before teardown where detected. Post-start failures are returned
 without replacement; explicit reconcile/recreate applies replacement changes.
 
 [FACT] When reconcile creates or replaces an agent container, including with --rebuild, it also requests the agent session without attaching. `box set`, `box edit`, `port forward`, `port unforward` and `chat revoke --recreate` do the same when they create or replace one; `box create` and `box copy` try to start the new agent box's session even without a terminal, and the accepted pre-native recreation remedy starts it detached. The agent can use the account, consume quota and run session triggers. A session failure after that leaves the applied container and the saved declaration. [44](#source-44) [45](#source-45) [46](#source-46)
+[FACT] Set and both edit paths compare the old and new declaration before
+saving. A requested replacement or restart applies once; earlier recreation
+drift prevents automatic replacement and names the explicit recreation remedy.
+An unchanged value, trigger-only change or next-session setting does not
+reconcile. Role changes on a running in-sync agent box publish the selected
+prompt while its expected run is stopped and relaunch the agent once.
+[45](#source-45)
+
 Missing containers can still materialize on start/restart. A restart whose
 native stop completed lets its own start skip retiring that exact run again,
 and refuses before any effect a box that no longer holds that run; any other
 start retires it first. [34](#source-34) When apply fails after
 `box set` or `box edit` saved a declaration, the error says it is saved and
 applying it failed,
-with the cause and an explicit reconcile command. Inspect current state and
+with the cause and its applicable retry command. Inspect current state and
 fix the cause before retrying: effects may be partial. If the saved change
 removed permissions, the previous container may retain them until reconcile,
 recreate or stop succeeds. The error does not imply rollback.
@@ -40,7 +48,8 @@ the current read-only program set. Space upgrade names the browser peers,
 agent reporter and image-paste helper in its advice. Explicit box recreation
 installs the current set. A conflicting
 declaration mount must be moved or removed. Saving a mount correction through
-`box edit` uses the ordinary reconcile and replacement path.
+`box edit` applies the requested replacement when the existing container is
+in sync; earlier recreation drift retains its own remedy.
 [35](#source-35) [41](#source-41)
 
 [FACT] `box stop` and `box start` decide only from a read of the container after
@@ -401,5 +410,5 @@ entry such as `restore` requests `[box, start, writer, --no-attach]` on
 42. <a id="source-42"></a> [Native per-box data folders](../digests/box-data-mounts.md).
 43. <a id="source-43"></a> [Lifecycle trigger declarations and execution](../digests/lifecycle-triggers.md).
 44. <a id="source-44"></a> [Public reconcile and `agentAllocation`](../../cmd/yoloctl/agentbox_reconcile.go#L124-L205) — detached startup after an actual agent container allocation.
-45. <a id="source-45"></a> [Set and edit through `reconcileAndPrint`](../../cmd/yoloctl/agentbox_reconcile.go#L1059-L1070) — the same session step after their saved declaration applies.
+45. <a id="source-45"></a> [Set and edit through `reconcileAndPrint`](../../cmd/yoloctl/agentbox_reconcile.go#L888-L1133) — shared change plan and apply, including role restarts; allocations use `reconcileAndPrint` at L1316.
 46. <a id="source-46"></a> [Agent conversations and detached startup](../digests/agent-conversations.md) — ports, create, copy, revoke and the pre-native remedy.

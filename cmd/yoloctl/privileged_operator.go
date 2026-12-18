@@ -215,7 +215,17 @@ func savedDeclarationError(ctx context.Context, cfg *agentbox.Config, err error)
 	}
 	var secretChange *agentbox.SecretInjectionChange
 	var skillChange *agentbox.SkillMountChange
-	if errors.As(err, &secretChange) || errors.As(err, &skillChange) {
+	var requestRecreate *agentbox.RequestedRecreateRequired
+	var privilegeChange *agentbox.PrivilegeModeChange
+	var programDamage agentbox.ProgramSetDamage
+	if errors.As(err, &programDamage) {
+		message := fmt.Errorf("box %s declaration is saved; %w", cfg.Name, err)
+		if removedDeclarationPermissions(ctx, cfg) {
+			message = fmt.Errorf("%w; the previous container may still run with the removed permission(s) until the space is recreated or the box is stopped", message)
+		}
+		return asUserError(message)
+	}
+	if errors.As(err, &secretChange) || errors.As(err, &skillChange) || errors.As(err, &requestRecreate) || errors.As(err, &privilegeChange) {
 		message := fmt.Errorf("box %s declaration is saved and its container is unchanged: %w", cfg.Name, err)
 		if removedDeclarationPermissions(ctx, cfg) {
 			message = fmt.Errorf("%w; the previous container may still run with the removed permission(s) until recreated or stopped", message)

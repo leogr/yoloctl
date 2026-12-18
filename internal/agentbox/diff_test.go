@@ -104,8 +104,8 @@ func TestResourceUnitsAndSharedMemoryConverge(t *testing.T) {
 	for _, tc := range []struct{ desired, actual string }{{"2g", "2147483648"}, {"2048m", "2g"}, {"shared", "0"}, {"", "0"}} {
 		c := &Config{Resources: Resources{CPUs: "2.0", Memory: tc.desired}}
 		a := ActualState{CPUs: "2", Memory: tc.actual, ReadOnlyWD: true, WorkloadPoolKnown: true, WorkloadPool: true}
-		if reason := recreateReason(c, a, ""); reason != "" {
-			t.Fatalf("equivalent resources churn: %s", reason)
+		if causes := recreateCauses(c, a, "", false); len(causes) != 0 {
+			t.Fatalf("equivalent resources churn: %+v", causes)
 		}
 	}
 }
@@ -532,5 +532,27 @@ func TestDiffImageDriftRemainsAvailableBesideAnotherRecreateReason(t *testing.T)
 	plan = Diff(&Config{}, actual, "alpine", nil)
 	if plan.ImageRecreateReason != "" {
 		t.Fatalf("image normalization changed: %+v", plan)
+	}
+}
+
+func TestRecreateCausesKeepsEveryIndependentDifferenceInDisplayOrder(t *testing.T) {
+	cfg := &Config{Agent: "codex", Account: "personal", Resources: Resources{CPUs: "2", Memory: "2g"}, Capabilities: []string{capabilities.WorkdirWriteCapability}}
+	actual := ActualState{Exists: true, Image: "old:1", CPUs: "1", Memory: "1g", ReadOnlyWD: true,
+		WorkloadPoolKnown: true, UnconfinedNetwork: true, OlderChatAllocation: true, LegacyDirectSkills: true,
+		Labels: map[string]string{LabelAgent: "claude", LabelSecretInjection: "old"}, Account: "default",
+		BrowserMountKnown: true,
+	}
+	plan := Diff(cfg, actual, "new:1", nil)
+	want := []string{"image", "cpus", "memory", "workload-pool", "workdir-read-only", "network", "agent", "account", "chat-allocation", "legacy-skills", "secret", "browser"}
+	var keys []string
+	for _, cause := range plan.RecreateCauses {
+		keys = append(keys, cause.Key)
+	}
+	if !reflect.DeepEqual(keys, want) || plan.RecreateReason != plan.RecreateCauses[0].Reason || !plan.SecretInjectionChanged || plan.SkillMountsChanged {
+		t.Fatalf("causes %+v; want %v; plan %+v", keys, want, plan)
+	}
+	starting := diff(cfg, actual, "new:1", nil, true)
+	if len(starting.RecreateCauses) != len(want)-3 || starting.SecretInjectionChanged {
+		t.Fatalf("start included explicit-replacement-only drift: %+v", starting)
 	}
 }

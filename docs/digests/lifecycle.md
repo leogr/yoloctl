@@ -1,6 +1,6 @@
 # Reconcile, native locks and space lifecycle
 
-Verification: `0bfec5a3ac693f226a04d280634025bf35d66e1a` and accompanying changes (saved-declaration errors); `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer consent removal); exact inspect selection at `820e87cf0fdec4c48c82d51eb2a8296504b61b01` and accompanying changes; runtime target selection at `9169119ca6b27e530064dc49b8b7a1d06c17397b` and accompanying changes; box start/stop results at `19fe5134273d38642397a288132586b4e94dcd10` and accompanying changes; other facts at `1d265df3`; re-read cited sources when changing behavior; holding and source symbols re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; legacy DNAT PATH at `f3a4aa1` and accompanying changes. nerdctl inspect sources re-read at `fcd4a112` and accompanying changes; busy namespace unmount after a stop at `ce84dbee72fc9441110b929d9a986eb0799dfb05` and accompanying changes. Tmpfs mounts verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes. Restart extraction anchors re-read at `df91933d7` and accompanying changes.
+Verification: `0bfec5a3ac693f226a04d280634025bf35d66e1a` and accompanying changes (saved-declaration errors); `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer consent removal); exact inspect selection at `820e87cf0fdec4c48c82d51eb2a8296504b61b01` and accompanying changes; runtime target selection at `9169119ca6b27e530064dc49b8b7a1d06c17397b` and accompanying changes; box start/stop results at `19fe5134273d38642397a288132586b4e94dcd10` and accompanying changes; other facts at `1d265df3`; re-read cited sources when changing behavior; holding and source symbols re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; legacy DNAT PATH at `f3a4aa1` and accompanying changes. nerdctl inspect sources re-read at `fcd4a112` and accompanying changes; busy namespace unmount after a stop at `ce84dbee72fc9441110b929d9a986eb0799dfb05` and accompanying changes. Tmpfs mounts verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes. Restart extraction anchors re-read at `df91933d7` and accompanying changes. Requested-change planning verified at `2ce25d045fd50f81c148467cdac763bc978291dc` and accompanying changes.
 Go producer references verified against `98fd14d8` and accompanying changes.
 Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 
@@ -19,11 +19,22 @@ units converge. Old containers recreate to join the workload memory pool.
 in the desired environment map. A container without the managed-key label
 uses the declared-key check and skips removal detection. [37](#source-37)
 
+[FACT] `PlanChange` compares the old and new declarations with the same
+independent recreation causes used by `Diff`. Set and edit inspect the old
+runtime before the save. Earlier recreation drift prevents a requested
+replacement. A requested skill-set change can replace an in-sync container.
+Secret and privilege changes retain explicit recreation admission. Team entry
+and exit compare whether each resolved declaration has team mode, including
+edits between agentless and real agents. Repeats, trigger-only and next-session
+changes apply no runtime operation.
+[34](#source-34) [35](#source-35) [45](#source-45)
+
 [FACT] When reconciliation fails after `box set` or `box edit` saved the
 declaration, a user error says it is saved and applying it failed, preserving
 the cause
-and naming `yoloctl box reconcile NAME --space SPACE` to retry after inspecting
-current state and fixing the cause. Partial effects are possible. Removing a
+and naming the applicable remedy after inspecting current state and fixing
+the cause. Recreation drift keeps the box recreate remedy, and damaged box
+programs keep the space recreate remedy. Partial effects are possible. Removing a
 permission adds a warning that the previous container may retain it until
 reconcile, recreate or stop succeeds. Save/validation failures before that boundary do not claim a saved change. No automatic retry
 or rollback is added. [33](#source-33) [34](#source-34) [35](#source-35) [36](#source-36)
@@ -140,7 +151,7 @@ physical power loss.
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L208-L235) — Diff and recreateReason.
+1. <a id="source-1"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L230-L274) — `Diff`; `recreateCauses` at L342-L430.
 2. <a id="source-2"></a> [internal/agentbox/live.go](../../internal/agentbox/live.go#L81-L248) — `Inspect` and `liveWorkdirMount`, lines 76–229.
 3. <a id="source-3"></a> [cmd/yoloctl/managed_applier.go](../../cmd/yoloctl/managed_applier.go#L288) — managed session cleanup.
 4. <a id="source-4"></a> [internal/agentbox/readiness.go](../../internal/agentbox/readiness.go#L24-L62) — `WaitForSandboxSocket`: SSH readiness and container exit probe, space controller only; verified at `e4aeb915` and accompanying changes.
@@ -177,8 +188,8 @@ physical power loss.
 32. <a id="source-32"></a> [Legacy forwarding](../../internal/port/port.go#L94-L172) — inspected bridge/CID and `dnatExecArgs`; `legacyDNATTarget` verifies cleanup routing, and `TestLegacyDNATUsesSystemPathAndExactSelectedID` checks argv, mode and refusals.
 
 33. <a id="source-33"></a> [Saved apply errors](../../cmd/yoloctl/privileged_operator.go#L212) — `savedDeclarationError`.
-34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L1059) — `reconcileAndPrint`.
-35. <a id="source-35"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L289-L292) — saved declaration enters the shared reconcile tail.
+34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L888-L1077) — `prepareBoxChange` and `applyBoxChange`; allocation tail `reconcileAndPrint` at L1316.
+35. <a id="source-35"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L234-L295) — corrective edit before the requested-change plan and common apply.
 
 36. <a id="source-36"></a> [Declaration permission comparison](../../cmd/yoloctl/saved_permissions.go#L16) — immutable prior snapshot and removal warning, not runtime proof.
 
@@ -190,3 +201,5 @@ physical power loss.
 42. <a id="source-42"></a> [Busy unmount mark](../../internal/openshell/namespace_retire_linux.go#L421-L428) — `markStoppedRunMountBusy` at both unmounts of `preparePinRetirementWith` (L543, L563); `StoppedRunMountBusy` in effects.go; controller_shutdown_test.go `TestSpaceShutdownCountsOnlyABusyNamespaceUnmountAsStopped`. The failure returns before `completeNativeStopEndpoint` (internal/agentbox/openshell_stop.go) and the session-state step of `completeNativeCallerStop`; the next same-boot retirement resumes after its own Stop in namespace_recovery_linux.go `runPinRecovery`, and a different boot leaves the old kernel identities alone (namespace_stop_linux.go `runStalePinStop`).
 43. <a id="source-43"></a> [Inspect records](../../internal/container/container.go#L964-L984) — tmpfs `DetailMount` built from the `inspectBind` record and its `Type`; `recordedTmpfsSize` at L914.
 44. <a id="source-44"></a> [Observation and comparison](../../internal/agentbox/live.go#L168-L176) — inspector tmpfs case; `verifyPreparedMounts` at L537; `extraMountsRecreateReason` in diff.go compares with `SameMount`.
+
+45. <a id="source-45"></a> [Requested changes](../../internal/agentbox/change.go#L171-L195) — `PlanChange`, `TeamModeChange`, `ExpectedActual`, and `planRequestedReconcile` in reconcile.go.

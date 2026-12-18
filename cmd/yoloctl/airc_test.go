@@ -73,7 +73,7 @@ func TestBoxSetSessionCommandAndClear(t *testing.T) {
 			t.Fatalf("saved = %q, want %q", cfg.SessionCommand, want)
 		}
 	}
-	if len(*calls) != 2 {
+	if len(*calls) != 0 {
 		t.Fatalf("reconcile calls = %d", len(*calls))
 	}
 }

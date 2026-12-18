@@ -167,6 +167,7 @@ type DiffPlan struct {
 	// Empty when no work needed at that level.
 	CreateReason   string
 	RecreateReason string
+	RecreateCauses []Cause
 	RestartReason  string
 	// PolicyNote explains a composed-policy change that needs no restart
 	// because the proved privileged runtime does not enforce OpenShell policy.
@@ -235,31 +236,16 @@ func diff(c *Config, actual ActualState, desiredImage string, desiredPolicy []by
 		}
 	}
 
-	secretInjectionChanged := !starting && c.secretInjectionChanged(actual.Labels)
-	skillsChanged := skillMountsChanged(c, actual)
-	imageChange := imageRecreateReason(actual, desiredImage)
-	allocationChange := allocationRecreateReason(c, actual, imageChange)
-	reason := recreateReason(c, actual, desiredImage)
-	if reason == "" && actual.OlderChatAllocation {
-		reason = oldAllocationReason
-	}
-	if reason == "" && (skillsChanged || !starting && actual.LegacyDirectSkills) {
-		reason = skillMountRecreateReason
-	}
-	if reason == "" && secretInjectionChanged {
-		reason = secretInjectionRecreateReason
-	}
-	if reason == "" && !starting && actual.BrowserMountKnown && !actual.BrowserMountCurrent {
-		reason = browserMountRecreateReason
-	}
-	if reason != "" {
+	causes := recreateCauses(c, actual, desiredImage, starting)
+	if len(causes) != 0 {
 		return DiffPlan{
-			SecretInjectionChanged:   secretInjectionChanged,
-			SkillMountsChanged:       skillsChanged,
+			SecretInjectionChanged:   causeReason(causes, "secret") != "",
+			SkillMountsChanged:       causeReason(causes, "skills") != "",
 			NeedsRecreate:            true,
-			ImageRecreateReason:      imageChange,
-			AllocationRecreateReason: allocationChange,
-			RecreateReason:           reason,
+			ImageRecreateReason:      causeReason(causes, "image"),
+			AllocationRecreateReason: allocationRecreateReason(c, actual, causes),
+			RecreateReason:           causes[0].Reason,
+			RecreateCauses:           causes,
 			PortForwardsToAdd:        append([]Port(nil), c.Ports...),
 			PortForwardsToRemove:     append([]Port(nil), actual.PortForwards...),
 		}
@@ -288,7 +274,7 @@ func diff(c *Config, actual ActualState, desiredImage string, desiredPolicy []by
 	}
 }
 
-func allocationRecreateReason(c *Config, actual ActualState, imageChange string) string {
+func allocationRecreateReason(c *Config, actual ActualState, causes []Cause) string {
 	switch {
 	case actual.OlderChatAllocation:
 		return oldAllocationReason
@@ -296,10 +282,10 @@ func allocationRecreateReason(c *Config, actual ActualState, imageChange string)
 		return browserMountRecreateReason
 	case actual.LegacyDirectSkills || installedTeamPromptChanged(c, actual):
 		return skillMountRecreateReason
-	case codexRequirementsOwnershipChanged(c, actual.Labels, actual.Env):
-		return "Codex requirements ownership changed"
+	case causeReason(causes, "codex-requirements") != "":
+		return causeReason(causes, "codex-requirements")
 	case actual.Labels[labelRuntimeImage] != "":
-		return imageChange
+		return causeReason(causes, "image")
 	default:
 		return ""
 	}
@@ -338,10 +324,9 @@ func runtimeModeReason(c *Config, a ActualState) string {
 	return ""
 }
 
-// recreateReason returns a non-empty string explaining why a recreate
-// is required, or "" when no recreate-only field differs. Order
-// reflects relative debug value — the first mismatch is the one
-// surfaced.
+// recreateCauses returns every create-only difference in display order.
+// The first cause keeps the existing primary reason; the remaining causes
+// let change planning distinguish requested work from pre-existing drift.
 //
 // Compared fields: image, cpus, memory, workdir read-only state (derived
 // from the fs.workdir.write capability), the workdir bind source AND
@@ -354,32 +339,33 @@ func runtimeModeReason(c *Config, a ActualState) string {
 // Resource values are normalized before comparison. Empty actual values mean
 // unavailable, while "0" is an observed unlimited value. Empty desired memory
 // and "shared" both remove the per-box cap, preserving the aggregate budget.
-func recreateReason(c *Config, a ActualState, desiredImage string) string {
-	if reason := chatBindingReason(c, a); reason != "" {
-		return reason
+func recreateCauses(c *Config, a ActualState, desiredImage string, starting bool) []Cause {
+	var causes []Cause
+	add := func(key, reason string) {
+		if reason != "" {
+			causes = append(causes, Cause{Key: key, Reason: reason})
+		}
 	}
+
+	add("chat", chatBindingReason(c, a))
 	// Launch mode first: it explains the image change that comes with it.
-	if reason := runtimeModeReason(c, a); reason != "" {
-		return reason
-	}
-	if reason := imageRecreateReason(a, desiredImage); reason != "" {
-		return reason
-	}
+	add("privilege", runtimeModeReason(c, a))
+	add("image", imageRecreateReason(a, desiredImage))
 	wantCPU, _ := resources.CPUQuota(c.Resources.CPUs)
 	actualCPU, _ := resources.CPUQuota(a.CPUs)
 	if a.CPUs != "" && wantCPU != actualCPU {
-		return fmt.Sprintf("cpus: %s -> %s", a.CPUs, c.Resources.CPUs)
+		add("cpus", fmt.Sprintf("cpus: %s -> %s", a.CPUs, c.Resources.CPUs))
 	}
 	wantMemory, _ := resources.BoxMemory(c.Resources.Memory)
 	actualMemory, _ := resources.BoxMemory(a.Memory)
 	if a.Memory != "" && wantMemory != actualMemory {
-		return fmt.Sprintf("memory: %s -> %s", a.Memory, c.Resources.Memory)
+		add("memory", fmt.Sprintf("memory: %s -> %s", a.Memory, c.Resources.Memory))
 	}
 	if a.WorkloadPoolKnown && !a.WorkloadPool {
-		return "join the VM workload memory pool"
+		add("workload-pool", "join the VM workload memory pool")
 	}
 	if wantRO := !c.WorkdirWritable(); wantRO != a.ReadOnlyWD {
-		return fmt.Sprintf("workdir read-only: %v -> %v", a.ReadOnlyWD, wantRO)
+		add("workdir-read-only", fmt.Sprintf("workdir read-only: %v -> %v", a.ReadOnlyWD, wantRO))
 	}
 	// Network confinement posture (openshell --mode): toggling drops/adds the
 	// netns + L7 proxy, which is create-only. Compared unconditionally — the
@@ -387,38 +373,32 @@ func recreateReason(c *Config, a ActualState, desiredImage string) string {
 	// feature, matching the c=false default, so this never churns an existing
 	// confined box.
 	if c.UnconfinedNetwork != a.UnconfinedNetwork {
-		return fmt.Sprintf("network unconfined: %v -> %v", a.UnconfinedNetwork, c.UnconfinedNetwork)
+		add("network", fmt.Sprintf("network unconfined: %v -> %v", a.UnconfinedNetwork, c.UnconfinedNetwork))
 	}
 
 	if enabled, err := OperatorEnabled(c); err == nil && enabled != a.OperatorEnabled {
-		return fmt.Sprintf("box operator: %v -> %v", a.OperatorEnabled, enabled)
+		add("operator", fmt.Sprintf("box operator: %v -> %v", a.OperatorEnabled, enabled))
 	}
 	// Workdir source: an edited --workdir / ephemeral↔host switch must
 	// rebind the workdir. Guarded so an inspector that didn't report the
 	// source (older fakes) skips the check.
 	if want := c.Workdir.MountSource(); want != "" && a.WorkdirSource != "" && want != a.WorkdirSource {
-		return fmt.Sprintf("workdir source: %s -> %s", a.WorkdirSource, want)
+		add("workdir-source", fmt.Sprintf("workdir source: %s -> %s", a.WorkdirSource, want))
 	}
 	// Workdir container destination: a moved host workdir mirrors to a
 	// different /workdir/<path>, so the destination is an
 	// independent recreate trigger. Same actual-populated guard.
 	if want := c.Workdir.ContainerPath(); want != "" && a.WorkdirDest != "" && want != a.WorkdirDest {
-		return fmt.Sprintf("workdir path: %s -> %s", a.WorkdirDest, want)
+		add("workdir-dest", fmt.Sprintf("workdir path: %s -> %s", a.WorkdirDest, want))
 	}
-	if reason := dataMountRecreateReason(c, a.DataMounts); reason != "" {
-		return reason
-	}
+	add("data-mounts", dataMountRecreateReason(c, a.DataMounts))
 	if codexRequirementsOwnershipChanged(c, a.Labels, a.Env) {
-		return "Codex requirements ownership changed"
+		add("codex-requirements", "Codex requirements ownership changed")
 	}
-	if reason := extraMountsRecreateReason(c.Mounts, a.Mounts); reason != "" {
-		return reason
-	}
-	if reason := envRecreateReason(c.Env, a.Env, a.ManagedEnvKeys); reason != "" {
-		return reason
-	}
+	add("mounts", extraMountsRecreateReason(c.Mounts, a.Mounts))
+	add("env", envRecreateReason(c.Env, a.Env, a.ManagedEnvKeys))
 	if c.Agent != "" && a.Labels != nil && a.Labels[LabelAgent] != c.Agent {
-		return fmt.Sprintf("agent: %s -> %s", a.Labels[LabelAgent], c.Agent)
+		add("agent", fmt.Sprintf("agent: %s -> %s", a.Labels[LabelAgent], c.Agent))
 	}
 	// Account RE-POINT: the box was pointed at a different account since the
 	// container was created (desired Config.Account vs the recorded
@@ -428,7 +408,33 @@ func recreateReason(c *Config, a ActualState, desiredImage string) string {
 	// Account CONTENT changes never appear here. Guarded on the label being
 	// present so an uninspected actual side opts out cleanly.
 	if c.HasRealAccount() && a.Account != "" && a.Account != c.Account {
-		return fmt.Sprintf("account: %s -> %s", a.Account, c.Account)
+		add("account", fmt.Sprintf("account: %s -> %s", a.Account, c.Account))
+	}
+	if a.OlderChatAllocation {
+		add("chat-allocation", oldAllocationReason)
+	}
+	if skillMountsChanged(c, a) {
+		add("skills", skillMountRecreateReason)
+	}
+	if !starting {
+		if a.LegacyDirectSkills {
+			add("legacy-skills", skillMountRecreateReason)
+		}
+		if c.secretInjectionChanged(a.Labels) {
+			add("secret", secretInjectionRecreateReason)
+		}
+		if a.BrowserMountKnown && !a.BrowserMountCurrent {
+			add("browser", browserMountRecreateReason)
+		}
+	}
+	return causes
+}
+
+func causeReason(causes []Cause, key string) string {
+	for _, cause := range causes {
+		if cause.Key == key {
+			return cause.Reason
+		}
 	}
 	return ""
 }

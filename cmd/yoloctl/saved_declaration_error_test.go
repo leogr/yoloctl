@@ -102,6 +102,7 @@ func TestSavedDeclarationPermissionWarning(t *testing.T) {
 }
 
 func TestBoxSetSavedPermissionRemovalFailure(t *testing.T) {
+	stubMissingChangeState(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	path := seedSetBox(t, "fs.workdir.write")
 	cause := errors.New("preflight unavailable")
@@ -165,6 +166,7 @@ func TestBoxEditSavedPermissionRemovalFailure(t *testing.T) {
 			if err := f.cfg.Save(); err != nil {
 				t.Fatal(err)
 			}
+			f.inSync()
 			cause := errors.New("runtime preflight unavailable")
 			preflightManagedReconcile = func(context.Context, *container.Client, *agentbox.Config) (func(bool) error, error) {
 				return nil, cause

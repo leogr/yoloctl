@@ -36,7 +36,7 @@ func (a managedApplier) recreateNative(ctx context.Context, cfg *agentbox.Config
 			}
 			return agentbox.WithdrawNativeForwards(check, a.client, cfg.Name)
 		},
-		func(check context.Context) error { return a.inner.Create(check, cfg, policy) })
+		func(check context.Context) error { return a.createReplacement(check, cfg, policy) })
 	// Only a failed removal is described; a failed create after it is not.
 	return removal.DescribeBoxFailure(ctx, err)
 }

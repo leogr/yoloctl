@@ -145,7 +145,9 @@ func TestBoxDocumentCompletionAfterGateAndRolePublication(t *testing.T) {
 			ctx = controller.WithEffectGate(ctx, func(context.Context, controller.EffectIntent) error { events = append(events, "gate"); return nil })
 			completion := &workerCompletion{}
 			ctx = context.WithValue(ctx, workerCompletionKey{}, completion)
-			raw, err := yaml.Marshal(cfg)
+			edited := *cfg
+			edited.SessionCommand = []string{"echo", "fixture"}
+			raw, err := yaml.Marshal(&edited)
 			if err != nil {
 				t.Fatal(err)
 			}

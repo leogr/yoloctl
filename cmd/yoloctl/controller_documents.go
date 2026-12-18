@@ -237,40 +237,43 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 		}
 		return true, err
 	}
+	if parseErr != nil {
+		return true, asUserError(fmt.Errorf("box %s has an invalid declaration; repair it on the host with yoloctl box edit %s --space %s: %w", name, name, req.Space, parseErr))
+	}
 	if err := agentbox.SelectEditedRole(previous, cfg); err != nil {
 		return true, asUserError(err)
-
+	}
+	ctx = container.WithExpectedRuns(ctx)
+	plan, err := prepareBoxChange(ctx, previous, cfg, previous.Role != cfg.Role)
+	if err != nil {
+		return true, err
+	}
+	before, err := strictyaml.Marshal(previous)
+	if err != nil {
+		return true, err
+	}
+	after, err := strictyaml.Marshal(cfg)
+	if err != nil {
+		return true, err
+	}
+	changed := !bytes.Equal(before, after)
+	if !changed && !plan.requested.Role {
+		cliInfo(logging.Box, "box %s: manifest already holds the requested values", name)
+		return true, nil
 	}
 	if onlyTriggerChanges(previous, cfg) {
-		if err := validateTriggerActions(cfg, triggerRecipeCatalog, nil); err != nil {
-			return true, asUserError(err)
-		}
 		var writes footprint
 		writes.write(boxResource(name))
 		writes.readAccount(cfg.Account)
 		if err := controller.BeginScopedEffects(ctx, writes.intent("")); err != nil {
 			return true, err
 		}
-		if err := saveRepointableBoxManifest(cfg); err != nil {
-			return true, err
-		}
-		return true, nil
+		return true, saveRepointableBoxManifest(cfg)
 	}
-	if err := requireResolvableManifest(ctx, cfg); err != nil {
+	if err := warmBoxChange(ctx, container.New(req.Space), cfg, plan); err != nil {
 		return true, err
 	}
-	if _, err := canonicalizeUserMountSources(cfg); err != nil {
-		return true, err
-	}
-	if err := rejectAccountRootBinds(cfg); err != nil {
-		return true, err
-	}
-	// Same image mode as the reconcile's creation preflight below: a native box
-	// must retain its preparation here, or that later check finds none after
-	// apply began and refuses every edit.
-	if err := warmBoxBeforeEffects(defaultCreationContext(ctx, cfg), container.New(req.Space), cfg, true); err != nil {
-		return true, err
-	}
+
 	// Permission precedes the save, the reconcile and the deferred role
 	// publication; a refused or canceled gate changes nothing.
 	if err := controller.BeginScopedEffects(ctx, boxEditIntent(ctx, req.Space, cfg)); err != nil {
@@ -289,10 +292,7 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 		}
 		result = errors.Join(result, syncErr)
 	}()
-	if err := saveRepointableBoxManifest(cfg); err != nil {
-		return true, err
-	}
-	return true, reconcileAndPrint(capture, box, os.Stdout, container.New(req.Space), cfg, name)
+	return true, applyBoxChange(capture, box, os.Stdout, container.New(req.Space), cfg, plan, changed, func() error { return saveRepointableBoxManifest(cfg) })
 }
 
 func validateControllerGrants(mounts []spaceconfig.Mount) error {

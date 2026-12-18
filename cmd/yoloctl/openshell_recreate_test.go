@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"slices"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/container"
 )
 
 type replacementRemovalFixture struct {
@@ -123,4 +125,77 @@ func countReplacementClose(calls []string) int {
 		}
 	}
 	return count
+}
+
+func TestRequestedReplacementHookAfterConfirmedAbsence(t *testing.T) {
+	for _, fail := range []string{"", "remove", "still present", "inspect unavailable", "unrelated not found", "hook"} {
+		t.Run(fail, func(t *testing.T) {
+			var steps []string
+			failure := errors.New("fixture failure")
+			inspectExit := exec.CommandContext(t.Context(), "sh", "-c", "exit 1").Run()
+			if inspectExit == nil {
+				t.Fatal("fixture did not exit nonzero")
+			}
+			inner := &fakeManagedInner{}
+			cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("coder")}
+			applier := managedApplier{inner: inner, inspect: func(context.Context, string) (*container.Details, error) {
+				steps = append(steps, "inspect")
+				switch fail {
+				case "still present":
+					return &container.Details{}, nil
+				case "inspect unavailable":
+					return nil, failure
+				case "unrelated not found":
+					return nil, fmt.Errorf("inspect coder: %w (sudo: nerdctl: command not found)", inspectExit)
+				default:
+					return nil, fmt.Errorf("inspect coder: %w (1 errors: [no such object coder])", inspectExit)
+				}
+			}}
+			ctx := withReplacementHook(t.Context(), func(_ context.Context, got *agentbox.Config) error {
+				if got != cfg {
+					t.Fatal("wrong replacement declaration")
+				}
+				steps = append(steps, "hook")
+				if fail == "hook" {
+					return failure
+				}
+				return nil
+			})
+			removal := replacementRemovalFixture{calls: &steps, fail: fail, err: failure}
+			err := completeNativeReplacement(ctx, removal, func(context.Context) error { return nil }, func(ctx context.Context) error { return applier.createReplacement(ctx, cfg, []byte("old policy")) })
+			want := []string{"remove", "close", "inspect", "hook"}
+			switch fail {
+			case "remove":
+				want = want[:2]
+			case "still present", "inspect unavailable", "unrelated not found":
+				want = want[:3]
+			}
+			if !slices.Equal(steps, want) || (fail == "") != (err == nil) {
+				t.Fatalf("steps %v want %v, error %v", steps, want, err)
+			}
+			if fail == "" && !slices.Equal(inner.calls, []string{"create"}) || fail != "" && len(inner.calls) != 0 {
+				t.Fatalf("create calls %v", inner.calls)
+			}
+		})
+	}
+}
+
+func TestRequestedReplacementCannotSkipRetirementHook(t *testing.T) {
+	cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("coder")}
+	inner := &fakeManagedInner{}
+	inspectExit := exec.CommandContext(t.Context(), "sh", "-c", "exit 1").Run()
+	if inspectExit == nil {
+		t.Fatal("fixture did not exit nonzero")
+	}
+	a := managedApplier{inner: inner, inspect: func(context.Context, string) (*container.Details, error) {
+		return nil, fmt.Errorf("inspect coder: %w (1 errors: [no such object coder])", inspectExit)
+	}}
+	ctx := agentbox.WithRequestedChange(t.Context(), agentbox.RequestedChange{})
+	ctx = withReplacementHook(ctx, func(context.Context, *agentbox.Config) error {
+		t.Fatal("replacement hook ran without retirement")
+		return nil
+	})
+	if err := a.Recreate(ctx, cfg, nil); err == nil || len(inner.calls) != 0 {
+		t.Fatalf("runtime calls %v, error %v", inner.calls, err)
+	}
 }

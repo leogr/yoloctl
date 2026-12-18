@@ -3,6 +3,7 @@ package agentbox
 import (
 	"context"
 	"fmt"
+	"slices"
 )
 
 // ReconcileResult summarizes what Reconcile did. Useful for dry-run
@@ -150,6 +151,10 @@ func planReconcile(ctx context.Context, c *Config, inspector StateInspector, sta
 	if err != nil {
 		return DiffPlan{}, nil, fmt.Errorf("inspect actual state: %w", err)
 	}
+	return planReconcileActual(c, actual, starting)
+}
+
+func planReconcileActual(c *Config, actual ActualState, starting bool) (DiffPlan, []byte, error) {
 	desiredPolicy, err := ComposePolicyForContainer(c, actual)
 	if err != nil {
 		return DiffPlan{}, nil, err
@@ -163,7 +168,15 @@ func planReconcile(ctx context.Context, c *Config, inspector StateInspector, sta
 
 func reconcile(ctx context.Context, c *Config, inspector StateInspector, applier Applier, preserveContainer bool, prepare func(bool) error) (ReconcileResult, error) {
 	var result ReconcileResult
-	plan, desiredPolicy, err := planReconcile(ctx, c, inspector, preserveContainer)
+	requested, limited := RequestedChangeFrom(ctx)
+	var plan DiffPlan
+	var desiredPolicy []byte
+	var err error
+	if limited && !preserveContainer {
+		plan, desiredPolicy, err = planRequestedReconcile(ctx, c, inspector, requested)
+	} else {
+		plan, desiredPolicy, err = planReconcile(ctx, c, inspector, preserveContainer)
+	}
 	if err != nil {
 		return result, err
 	}
@@ -181,7 +194,8 @@ func reconcile(ctx context.Context, c *Config, inspector StateInspector, applier
 	if plan.RecreateReason == browserMountRecreateReason {
 		return result, browserRecreateError(c)
 	}
-	if plan.SkillMountsChanged && !ChatRecreateAllowed(ctx) {
+	skillChange := limited && requested.HasCause("skills")
+	if plan.SkillMountsChanged && !ChatRecreateAllowed(ctx) && !skillChange {
 		return result, &SkillMountChange{Box: c.Name, Space: c.Space}
 	}
 	if plan.NeedsRecreate {
@@ -234,4 +248,76 @@ func reconcile(ctx context.Context, c *Config, inspector StateInspector, applier
 		}
 	}
 	return result, nil
+}
+
+// A set or edit may apply the changes it requested, but never a replacement
+// needed by the previous declaration. Inspect that declaration first; the
+// observed chat allocation belongs to it, including an absent membership.
+func planRequestedReconcile(ctx context.Context, c *Config, inspector StateInspector, request RequestedChange) (DiffPlan, []byte, error) {
+	if err := c.Validate(); err != nil {
+		return DiffPlan{}, nil, err
+	}
+	if err := c.ValidateSecretInjection(); err != nil {
+		return DiffPlan{}, nil, err
+	}
+	if !request.RuntimeChange() {
+		return DiffPlan{}, nil, nil
+	}
+	previous := *request.previous
+	var actual ActualState
+	var prior DiffPlan
+	if request.observed != nil {
+		actual, prior = *request.observed, request.drift
+	} else {
+		var err error
+		actual, err = inspector.Inspect(ctx, &previous)
+		if err != nil {
+			return DiffPlan{}, nil, err
+		}
+		prior, _, err = planReconcileActual(&previous, actual, false)
+		if err != nil {
+			return DiffPlan{}, nil, err
+		}
+	}
+	if prior.NeedsRecreate {
+		return DiffPlan{}, nil, RequestedRecreateError(c, prior.RecreateReason)
+	}
+	if err := request.ExplicitRecreateError(c); err != nil {
+		return DiffPlan{}, nil, err
+	}
+	plan, policy, err := planReconcileActual(c, actual, false)
+	if err != nil {
+		return plan, policy, err
+	}
+	if !actual.Exists {
+		return plan, policy, nil
+	}
+	if len(request.Replacement) != 0 {
+		// An effective chat feature change is a request even when the box has
+		// no allocated membership yet. A replacement installs the final role.
+		if !plan.NeedsRecreate {
+			plan = DiffPlan{NeedsRecreate: true, RecreateReason: request.Replacement[0].Reason, RecreateCauses: request.Replacement, PortForwardsToAdd: slices.Clone(c.Ports), PortForwardsToRemove: slices.Clone(actual.PortForwards)}
+		}
+		return plan, policy, nil
+	}
+	if plan.NeedsRecreate {
+		return DiffPlan{}, nil, RequestedRecreateError(c, plan.RecreateReason)
+	}
+	if request.Restart && plan.NeedsRestart {
+		return plan, policy, nil
+	}
+	// Only ports changed by this request may be applied here. An unrelated
+	// older policy or port difference is still drift.
+	plan = DiffPlan{}
+	if request.Ports {
+		add, remove := portForwardDiff(c.Ports, previous.Ports)
+		actualAdd, actualRemove := portForwardDiff(c.Ports, actual.PortForwards)
+		plan.PortForwardsToAdd = slices.DeleteFunc(actualAdd, func(p Port) bool { return !slices.ContainsFunc(add, func(q Port) bool { return sameForward(p, q) }) })
+		plan.PortForwardsToRemove = slices.DeleteFunc(actualRemove, func(p Port) bool { return !slices.ContainsFunc(remove, func(q Port) bool { return sameForward(p, q) }) })
+	}
+	return plan, policy, nil
+}
+
+func sameForward(a, b Port) bool {
+	return a.Published == b.Published && a.Target == b.Target && a.ResolvedProtocol() == b.ResolvedProtocol() && a.ResolvedHostIP() == b.ResolvedHostIP()
 }

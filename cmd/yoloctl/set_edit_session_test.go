@@ -95,13 +95,13 @@ func TestSetRequestsTheAgentSessionAfterAllocation(t *testing.T) {
 		}{
 			{"missing container", func(f *replacementFixture) { f.actual = agentbox.ActualState{} }, []string{"create"}, 1, false},
 			{"confined container", func(f *replacementFixture) { f.inSync() }, []string{"recreate"}, 1, false},
-			{"saved value with drift", func(f *replacementFixture) { f.inSync(); f.saveUnconfined() }, []string{"recreate"}, 1, false},
+			{"saved value with drift", func(f *replacementFixture) { f.inSync(); f.saveUnconfined() }, nil, 0, false},
 			{"saved value in sync", func(f *replacementFixture) { f.saveUnconfined(); f.inSync() }, nil, 0, false},
-			{"policy restart", func(f *replacementFixture) {
+			{"saved value with policy drift", func(f *replacementFixture) {
 				f.saveUnconfined()
 				f.inSync()
 				f.actual.PolicyContent = []byte("old policy")
-			}, []string{"restart"}, 0, false},
+			}, nil, 0, false},
 			{"failed apply", func(f *replacementFixture) { f.inSync(); f.failWith = errors.New("the container did not come back") }, []string{"recreate"}, 0, true},
 			{"agentless", func(f *replacementFixture) {
 				f.cfg.Agent, f.cfg.Account = "none", "none"
@@ -156,13 +156,13 @@ func TestEditRequestsTheAgentSessionAfterAllocation(t *testing.T) {
 			f.actual = agentbox.ActualState{}
 			var err error
 			if route == "local editor" {
-				err = f.editWithAppendedComment()
+				err = f.editReplacement()
 			} else {
 				before, marshalErr := yaml.Marshal(f.cfg)
 				if marshalErr != nil {
 					t.Fatal(marshalErr)
 				}
-				payload, marshalErr := json.Marshal(editDocument{Revision: "current", Data: append(before, "# edited\n"...)})
+				payload, marshalErr := json.Marshal(editDocument{Revision: "current", Data: append(slices.Clone(before), "unconfined_network: true\n"...)})
 				if marshalErr != nil {
 					t.Fatal(marshalErr)
 				}
@@ -250,6 +250,7 @@ func TestSetAndEditSessionBindsTheAllocatedRun(t *testing.T) {
 					controllerDocumentFn, syncNativeChatRolesFn, revalidateOperatorFn, operatorManagedServerTargetFn = oldDoc, oldSync, oldValidate, oldGuard
 				})
 				actual := agentbox.ActualState{}
+				stubMissingChangeState(t)
 				managedReconcileRuntime = func(*container.Client, io.Writer) (agentbox.StateInspector, agentbox.Applier) {
 					return fixedInspector{state: &actual}, replacement
 				}
@@ -293,7 +294,7 @@ func TestSetAndEditSessionBindsTheAllocatedRun(t *testing.T) {
 					if marshalErr != nil {
 						t.Fatal(marshalErr)
 					}
-					payload, marshalErr := json.Marshal(editDocument{Revision: "current", Data: append(before, "# edited\n"...)})
+					payload, marshalErr := json.Marshal(editDocument{Revision: "current", Data: append(slices.Clone(before), "unconfined_network: true\n"...)})
 					if marshalErr != nil {
 						t.Fatal(marshalErr)
 					}
