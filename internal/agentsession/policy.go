@@ -219,14 +219,15 @@ func optionToken(arg string) bool { return len(arg) > 1 && arg[0] == '-' }
 // observation.
 type Carried struct{ Effort, Model string }
 
-// ArgvWithCarry builds a tracked launch. If the carried model requires
+// ArgvWithCarry returns the final launch and the native arguments that
+// remain after omissions, before carry. If the carried model requires
 // omitting a box option that cannot be separated safely, skip that model
 // and report the fallback to the caller. beforePrompt keeps appended
 // carry options ahead of a positional prompt delimiter.
-func ArgvWithCarry(profile *agentprofile.Profile, kind, id string, extra []string, carried Carried, beforePrompt bool) (argv []string, modelSkipped bool, err error) {
+func ArgvWithCarry(profile *agentprofile.Profile, kind, id string, extra []string, carried Carried, beforePrompt bool) (argv, native []string, modelSkipped bool, err error) {
 	if kind != KindResume {
 		argv, err = Argv(profile, kind, id, extra)
-		return argv, false, err
+		return argv, argv, false, err
 	}
 	carry := CarryArgs(profile, carried)
 	modelUsesOmissions := false
@@ -242,16 +243,16 @@ func ArgvWithCarry(profile *agentprofile.Profile, kind, id string, extra []strin
 			}
 		}
 	}
-	argv, err = Argv(profile, kind, id, extra)
+	native, err = Argv(profile, kind, id, extra)
 	if err != nil {
-		return nil, false, err
+		return nil, nil, false, err
 	}
 	if beforePrompt || modelUsesOmissions && !modelSkipped {
-		if i := slices.Index(argv, "--"); i >= 0 {
-			return slices.Insert(argv, i, carry...), modelSkipped, nil
+		if i := slices.Index(native, "--"); i >= 0 {
+			return slices.Concat(native[:i], carry, native[i:]), native, modelSkipped, nil
 		}
 	}
-	return append(argv, carry...), modelSkipped, nil
+	return append(native, carry...), native, modelSkipped, nil
 }
 
 // Carried returns the effort and model last reported by conversation id

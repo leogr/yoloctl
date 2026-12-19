@@ -1,0 +1,20 @@
+schema_version: 1
+account: main
+provider: opencode
+id_format: opencode_session
+last_generation: 2
+assigned:
+    id: ses_0123456789abCdEf0123456789
+    at: 1970-01-01T00:01:40Z
+    source: learned
+launch:
+    generation: 2
+    kind: resume
+    state: allocated
+    launch_token: f8bc08623ca702a40498c0966f1a61b6
+    at: 1970-01-01T00:03:20Z
+resume:
+    requested: ses_0123456789abCdEf0123456789
+    generation: 2
+    at: 1970-01-01T00:03:20Z
+    outcome: unverified

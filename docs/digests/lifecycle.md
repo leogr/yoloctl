@@ -187,8 +187,8 @@ physical power loss.
 24. <a id="source-24"></a> [nerdctl v2.4.2](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/inspecttypes/dockercompat/dockercompat.go#L375-L384) — `Path`/`Args` from OCI argv.
 25. <a id="source-25"></a> [reconcile.go](../../internal/agentbox/reconcile.go#L97) — `ReconcileForStart`, `CheckStart`, shared planning.
 26. <a id="source-26"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L935-L940) — running start.
-    [detached session tail](../../cmd/yoloctl/agentbox.go#L340-L353) and [holder reuse](../../cmd/yoloctl/session_client.go#L441-L456).
-    [Restart preflight](../../cmd/yoloctl/agentbox.go#L2943-L2978), [pre-native stop and refusal](../../cmd/yoloctl/legacy_runtime.go#L57-L76), [restart entry](../../cmd/yoloctl/agentbox.go#L3035-L3085).
+    [detached session tail](../../cmd/yoloctl/agentbox.go#L340-L353) and [holder reuse](../../cmd/yoloctl/session_client.go#L442-L457).
+    [Restart preflight](../../cmd/yoloctl/agentbox.go#L2943-L2988), [pre-native stop and refusal](../../cmd/yoloctl/legacy_runtime.go#L57-L76), [restart entry](../../cmd/yoloctl/agentbox.go#L3035-L3110).
 27. <a id="source-27"></a> [Command regressions](../../cmd/yoloctl/agentbox_start_test.go#L29) — early/late drift refusal and teardown ordering.
 
 28. <a id="source-28"></a> [Interrupted-outcome recovery](controller-recovery.md) — durable proofs, interrupted closing without holds and deferred records.

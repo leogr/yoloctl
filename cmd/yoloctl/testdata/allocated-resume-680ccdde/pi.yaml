@@ -1,0 +1,19 @@
+schema_version: 1
+account: main
+provider: pi
+last_generation: 2
+assigned:
+    id: 0f8fad5b-d9cb-469f-a165-70867728950e
+    at: 1970-01-01T00:01:40Z
+    source: learned
+launch:
+    generation: 2
+    kind: resume
+    state: allocated
+    launch_token: 5cdb42a7bcb0befb893595f8d2e2c4d0
+    at: 1970-01-01T00:03:20Z
+resume:
+    requested: 0f8fad5b-d9cb-469f-a165-70867728950e
+    generation: 2
+    at: 1970-01-01T00:03:20Z
+    outcome: unverified

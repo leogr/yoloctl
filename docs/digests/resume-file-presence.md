@@ -23,8 +23,7 @@ Codex and agy omit the field. [3](#source-3) [4](#source-4) [5](#source-5)
 `Target` (the last observed ID, otherwise the assigned one), then requests
 `resume-file` for that account/agent leaf. The request follows the caller. Controller-owned attach setup gives this
 single request a two-minute fail-safe. Only explicit `present` or `absent`
-outcomes are accepted. Errors, including an empty response, refuse dispatch. Already
-allocated launches keep their recorded kind, ID, generation and token without
+outcomes are accepted. Errors, including an empty response, refuse dispatch. On an ordinary retry, allocated launches keep their recorded kind, ID, generation and token without
 another presence check. Ordinary live-holder, uncertain-launch and other-owner
 refusals remain; manual/never, explicit new-session and profiles without this
 field retain their paths. [6](#source-6) [7](#source-7) [8](#source-8)
@@ -72,7 +71,7 @@ conversation resumes or validate login/provider behavior.
 3. <a id="source-3"></a> [Claude profile](../../internal/agentprofile/builtin/claude.yaml#L59) — session pattern and argv.
 4. <a id="source-4"></a> [Profile validation](../../internal/agentprofile/profile.go#L166-L196) — `SessionSpec`, `validateSession`.
 5. <a id="source-5"></a> [Restricted pattern](../../internal/agentprofile/resume_file.go#L11) — `validateResumeFile`.
-6. <a id="source-6"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L289) — `launch`, owner/preflight ordering and ordinary allocation/settlement.
+6. <a id="source-6"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L177-L361) — `plan`, `launch`, owner/preflight ordering and ordinary allocation/settlement. Verified at `680ccdde26f2` and accompanying changes.
 7. <a id="source-7"></a> [Presence request](../../cmd/yoloctl/session_resume_file.go#L17) — `resumeFilePresent`.
 8. <a id="source-8"></a> [Controller-owned setup](../../cmd/yoloctl/controller_internal.go#L677-L682) — worker context marks owned attach setup.
 9. <a id="source-9"></a> [Account-state action](../../internal/accountstate/guest_linux.go#L986) — `resumeFilePresent`, `projectHolds`, `accountOperation`, descriptor helpers.

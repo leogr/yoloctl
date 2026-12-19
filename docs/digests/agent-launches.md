@@ -15,7 +15,7 @@ an undecidable probe refuses before any change. [1](#source-1) [2](#source-2)
 [FACT] A launch moves `allocated` → `dispatching` → `launched`, `closed` or
 `uncertain`:
 
-- **Allocated.** Never dispatched; reused once with its generation and token.
+- **Allocated.** An ordinary retry reuses the generation and token before dispatch.
 - **Dispatching.** Written, with request ID and controller generation, before
   `StartHolderUnit`.
 - **Token.** A fresh 128-bit `--launch-token` goes into the holder's marker and
@@ -56,7 +56,7 @@ afterwards. An unproved cleanup or in-sync reconcile records nothing.
 [FACT] Before a new holder starts, the controller selects instructions from
 the inspected run. It passes the same selection to tracked and untracked
 launches so native model and conversation args compose with the selected
-route. Reattaching to a live holder skips selection. For Pi and OpenCode, both launch
+route. Reattaching to a live holder skips selection. For a leading Pi subcommand, yoloctl omits its prompt and recipe extensions and its model and effort flags. For Pi and OpenCode, both launch
 paths evaluate the assembled arguments after prompt composition and
 before wrapping. OpenCode uses the returned launch profile for the
 variant default before adding the observer or delivery plugin. A managed
@@ -73,20 +73,20 @@ no new publication. Only a selected reminder supplies
 ## Sources
 
 1. <a id="source-1"></a> [space_operation.go](../../cmd/yoloctl/space_operation.go#L47) — `spaceOperationHeld`, `attachFastPathEligible`; witness at L285-L288.
-2. <a id="source-2"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L59) — `sessionTrackingFor`, `beginTrackedSession`.
-3. <a id="source-3"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L370-L563) — `ensureAgentSession`.
+2. <a id="source-2"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L60-L113) — `sessionTrackingFor`, `beginTrackedSession`.
+3. <a id="source-3"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L442-L575) — `ensureAgentSession`.
 4. <a id="source-4"></a> [launch.go](../../internal/agentsession/launch.go#L107) — `Allocate`, `Dispatch`, `Bind`, `CloseExit`, `SettleResume`, `Close`, `SandboxReplaced`, `Uncertain`.
-5. <a id="source-5"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L289) — `launch`, `settle`.
+5. <a id="source-5"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L177-L477) — `plan`, `launch`, `settle`. Verified at `680ccdde26f2` and accompanying changes.
 6. <a id="source-6"></a> [tombstone.go](../../internal/session/tombstone.go#L13-L76) — `LaunchToken`, `ValidLaunchToken`; holder writes at holder.go L283, L460.
 7. <a id="source-7"></a> [unit.go](../../internal/session/unit.go#L36-L196) — `UnitSpec.LaunchToken`, `--launch-token`, `HolderUnitState`, `ProbeVMMarker`; parsed in session_hold.go L59-L61.
-8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L472) — `applySessionStart`, `recordSessionEnded`.
-9. <a id="source-9"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L964) — `startAgentbox`; `recreateAgentbox` at L3274 and `removeAgentboxConfig` at L3126.
+8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L534-L570) — `applySessionStart`, `recordSessionEnded`.
+9. <a id="source-9"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L964) — `startAgentbox`; `recreateAgentbox` at L3347 and `removeAgentboxConfig` at L3199.
 10. <a id="source-10"></a> [Managed reconcile](../../cmd/yoloctl/agentbox_reconcile.go#L1447-L1515) — `reconcileManaged` wires `onSessionEnded` before reconcile and passes the creation result to `applySessionStart`.
 11. <a id="source-11"></a> [replacement_settlement_test.go](../../cmd/yoloctl/replacement_settlement_test.go#L126-L364) — Managed cleanup, policy restart and replacement outcomes.
 12. <a id="source-12"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L338-L378) — `endSession`, `cleanupManagedSession`, the restart and recreate close details.
 13. <a id="source-13"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L247-L295) — `runControllerDocument` plans and applies the requested change; allocations enter `reconcileAndPrint`.
-14. <a id="source-14"></a> [Selected launch paths](../../cmd/yoloctl/session_client.go#L642-L755) — preparation before tracked and untracked launch.
+14. <a id="source-14"></a> [Selected launch paths](../../cmd/yoloctl/session_client.go#L735-L846) — preparation before tracked and untracked launch.
 15. <a id="source-15"></a> [Observed prompt preparation](../../cmd/yoloctl/box_prompt.go#L22-L51) — expected run and Codex refresh.
 16. <a id="source-16"></a> [Routes and environment](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`; `agentLaunchArgv` in opencode_launch.go L28-L53.
-17. <a id="source-17"></a> [Tracked argument order](../../cmd/yoloctl/session_identity.go#L361-L401) — `trackedLaunch.launch`. Verified at `3cf969c09` and accompanying changes.
-18. <a id="source-18"></a> [Manual argument order](../../cmd/yoloctl/session_client.go#L971-L993) — `resolveSessionArgvWithPiBinding`. The final arguments are checked by `TestPiModelWithStablePromptAndRecipe` and `TestOpenCodeModelWithStablePrompt` in `cmd/yoloctl/agent_prompt_test.go`.
+17. <a id="source-17"></a> [Tracked argument order](../../cmd/yoloctl/session_identity.go#L364-L418) — `trackedLaunch.launch`. Verified at `680ccdde26f2` and accompanying changes.
+18. <a id="source-18"></a> [Manual argument order](../../cmd/yoloctl/session_client.go#L972-L997) — `resolveSessionArgvWithPiBinding`. The final arguments are checked by `TestPiModelWithStablePromptAndRecipe` and `TestOpenCodeModelWithStablePrompt` in `cmd/yoloctl/agent_prompt_test.go`.

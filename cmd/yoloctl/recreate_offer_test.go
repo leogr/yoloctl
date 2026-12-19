@@ -380,7 +380,7 @@ func TestRestartPreflightRefusesRecreateDriftBeforeImageWork(t *testing.T) {
 		return controller.ImageReply{}, errors.New("image work must not start")
 	}}
 	ctx := context.WithValue(t.Context(), warmKey{}, state)
-	err := preflightAgentboxRestart(ctx, container.New(cfg.Space), cfg.Space, cfg.Name, nil)
+	err := preflightAgentboxRestart(ctx, container.New(cfg.Space), cfg.Space, cfg.Name, false, nil)
 	want := agentbox.StartRecreateError(cfg, "image: yoloctl/agentbox-composed:old -> yoloctl/agentbox-composed:new").Error()
 	if err == nil || err.Error() != want || len(imageCalls) != 0 {
 		t.Fatalf("got %v (image calls %v), want %q", err, imageCalls, want)

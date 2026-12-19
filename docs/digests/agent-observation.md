@@ -186,7 +186,7 @@ target; the observed effort is supplied only by the agent. [29](#source-29)
 23. <a id="source-23"></a> [Pi state projection](../../cmd/yoloctl/session_pi_observe.go#L71-L126) — `piRecipeView`, `piFailureView`.
 24. <a id="source-24"></a> [Team file reminder](../../internal/features/agent_observe.go#L20-L30) — `teamFactsHook` and `teamFactsEvents`; verified at `1f405f25`.
 25. <a id="source-25"></a> [Launch prompt selection](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`, verified at `df91933d7` and accompanying changes.
-26. <a id="source-26"></a> [Codex composition](../../internal/agentbox/codex_projection.go#L850-L885) — `composeCodexRequirements`.
+26. <a id="source-26"></a> [Codex composition](../../internal/agentbox/codex_projection.go#L863-L899) — `composeCodexRequirements`. Verified at `680ccdde26f2` and accompanying changes.
 27. <a id="source-27"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L188-L206) — `buildInspectModelResolution` and `writeInspectHuman` at L872–917. Verified at `3cf969c09` and accompanying changes.
 28. <a id="source-28"></a> [Reported effort values](../../internal/agentsession/observe/read.go#L501-L505) — `efforts`, checked at L543.
 29. <a id="source-29"></a> [OpenCode runtime views regression](../../cmd/yoloctl/opencode_runtime_test.go#L20) — distinct submitted and observed values. Verified at `311d6eb1e` and accompanying changes.

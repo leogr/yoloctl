@@ -52,7 +52,11 @@ func selectManagedModel(ctx context.Context, cfg *agentbox.Config, profile *agen
 		cliWarn(logging.Session, "%s", selection.Reason)
 		return argv, selection, profile
 	}
-	if kind == agentsession.KindResume || kind == "" && nativeResume(profile.Adapter, cfg.AgentExtraArgs) {
+	resumeArgs := cfg.AgentExtraArgs
+	if adapter == agentprofile.ModelClaude || adapter == agentprofile.ModelAgy {
+		resumeArgs = argv[1:]
+	}
+	if kind == agentsession.KindResume || kind == "" && nativeResume(profile.Adapter, resumeArgs) {
 		selection.Reason = "resuming with the conversation's native selection"
 		return argv, selection, profile
 	}
@@ -190,9 +194,26 @@ type piOptions struct {
 	override                   string
 }
 
+// Pi dispatches on the first word left after removing --agent-dir pairs.
+func piSubcommand(args []string) bool {
+	for len(args) >= 2 && args[0] == "--agent-dir" {
+		args = args[2:]
+	}
+	if len(args) > 0 {
+		switch args[0] {
+		case "auth", "mcp", "config", "install", "remove", "uninstall", "update", "list":
+			return true
+		}
+	}
+	return false
+}
+
 // Pi removes --agent-dir pairs before dispatching commands, even when the
 // pair follows another option. Keep the actual launch arguments intact.
 func piModelOptions(raw []string) piOptions {
+	if piSubcommand(raw) {
+		return piOptions{command: true}
+	}
 	args := make([]string, 0, len(raw))
 	for i := 0; i < len(raw); i++ {
 		if raw[i] == "--" {
@@ -205,13 +226,6 @@ func piModelOptions(raw []string) piOptions {
 		}
 		args = append(args, raw[i])
 	}
-	if len(args) > 0 {
-		switch args[0] {
-		case "auth", "mcp", "config", "install", "remove", "uninstall", "update", "list":
-			return piOptions{command: true}
-		}
-	}
-
 	// Pi 1.10 cli/args.ts consumes a separate operand even if it looks
 	// like a flag for the options listed below. Optional operands and
 	// unknown extension flags cannot consume a following option.

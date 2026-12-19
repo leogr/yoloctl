@@ -17,9 +17,11 @@ import (
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
+	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/session"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
@@ -240,27 +242,31 @@ func TestTrackedLaunchAssignsThenResumes(t *testing.T) {
 // F2: a launch allocated but never dispatched (crash before the dispatching
 // write) launches once with the same reservation.
 func TestAllocatedLaunchIsReusedOnce(t *testing.T) {
-	f := newIdentityFixture(t)
-	cfg := claudeBox()
-	l := f.begin(cfg)
-	if _, err := l.plan(sessionStartOptions{}, io.Discard); err != nil {
-		t.Fatal(err)
-	}
-	if err := l.rec.Allocate(agentsession.KindAssign, sessionNow()); err != nil {
-		t.Fatal(err)
-	}
-	if err := l.save(); err != nil {
-		t.Fatal(err)
-	}
-	reserved := *l.rec.Launch
-	id := l.rec.Assigned.ID
-	l.Release()
-	rec, err := f.launchOnce(cfg, sessionStartOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rec.Launch.Generation != reserved.Generation || rec.Launch.Token != reserved.Token || rec.Assigned.ID != id || len(f.starts) != 1 {
-		t.Fatalf("allocated reservation not reused once: %+v vs %+v, %d launches", rec.Launch, reserved, len(f.starts))
+	for _, fresh := range []bool{false, true} {
+		t.Run(fmt.Sprintf("new-session=%t", fresh), func(t *testing.T) {
+			f := newIdentityFixture(t)
+			cfg := claudeBox()
+			l := f.begin(cfg)
+			if _, err := l.plan(sessionStartOptions{}, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			if err := l.rec.Allocate(agentsession.KindAssign, sessionNow()); err != nil {
+				t.Fatal(err)
+			}
+			if err := l.save(); err != nil {
+				t.Fatal(err)
+			}
+			reserved := *l.rec.Launch
+			id := l.rec.Assigned.ID
+			l.Release()
+			rec, err := f.launchOnce(cfg, sessionStartOptions{NewSession: fresh})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rec.Launch.Generation != reserved.Generation || rec.Launch.Token != reserved.Token || rec.Assigned.ID != id || len(f.starts) != 1 {
+				t.Fatalf("allocated reservation not reused once: %+v vs %+v, %d launches", rec.Launch, reserved, len(f.starts))
+			}
+		})
 	}
 }
 
@@ -1155,5 +1161,225 @@ func TestTrackedLaunchPiModelOnlyOnFreshConversation(t *testing.T) {
 				checkArgs(2, "pi", "--model", "opus", "--thinking", "high")
 			}
 		})
+	}
+}
+
+// The 680ccdde writer saved these reservations after Allocate(KindResume)
+// and before Dispatch. Use the actual locked loader, including after stop.
+func TestAllocatedResumeAfterModelSave(t *testing.T) {
+	for _, agent := range []string{"claude", "codex", "opencode", "pi", "agy"} {
+		for _, stop := range []bool{false, true} {
+			for _, fresh := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/stop=%t/fresh=%t", agent, stop, fresh), func(t *testing.T) {
+					f := newObserveFixture(t)
+					f.bound = false
+					cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: agent, Account: "main", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("coder")}
+					if err := cfg.Save(); err != nil {
+						t.Fatal(err)
+					}
+					raw, err := os.ReadFile(filepath.Join("testdata", "allocated-resume-680ccdde", agent+".yaml"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					path, err := layout.BoxSessionPath(cfg.Space, cfg.Name)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(path, raw, 0600); err != nil {
+						t.Fatal(err)
+					}
+					cfg.Model, cfg.Effort = "one/model-b", "high"
+					if agent == "agy" {
+						cfg.Model = "neon"
+					}
+					if err := cfg.Save(); err != nil {
+						t.Fatal(err)
+					}
+					cfg, err = agentbox.Load(cfg.Space, cfg.Name)
+					if err != nil {
+						t.Fatal(err)
+					}
+					l := f.begin(cfg)
+					if l.rec == nil || l.rec.Launch == nil || l.rec.Launch.State != agentsession.StateAllocated || l.rec.Launch.Kind != agentsession.KindResume {
+						t.Fatalf("missing reservation: %+v", l.rec)
+					}
+					reserved, id := *l.rec.Launch, l.rec.Assigned.ID
+					if stop {
+						if err := l.noteSandboxReplaced("stopped"); err != nil {
+							t.Fatal(err)
+						}
+					}
+					l.Release()
+					got, err := f.launchOnce(cfg, sessionStartOptions{NewSession: fresh})
+					if err != nil {
+						t.Fatal(err)
+					}
+					if len(f.starts) != 1 || f.recordAtStart.Launch.State != agentsession.StateDispatching || got.Launch.State != agentsession.StateLaunched || got.Launch.Token != f.recordAtStart.Launch.Token {
+						t.Fatalf("dispatch %+v -> %+v", f.recordAtStart, got)
+					}
+					selection := f.marker[cfg.Name].ModelSelection
+					if !fresh {
+						if got.Launch.Generation != reserved.Generation || got.Launch.Token != reserved.Token || got.Target() != id || f.resumeIDs[0] != id || !slices.Contains(f.starts[0], id) || selection == nil || selection.Reason != "resuming with the conversation's native selection" {
+							t.Fatalf("retry %+v %+v %q", got, selection, f.starts[0])
+						}
+						return
+					}
+					if got.Launch.Generation != reserved.Generation+1 || got.Launch.Token == reserved.Token || got.Target() == id || got.Resume != nil || got.Current != nil || f.resumeIDs[0] != "" || strings.Contains(strings.Join(f.starts[0], " "), id) || len(got.Previous) != 1 || got.Previous[0].ID != id || got.Previous[0].Why != agentsession.WhyNewSession {
+						t.Fatalf("pending resume survived: %+v %q", got, f.starts[0])
+					}
+					if agent == "claude" {
+						if got.Launch.Kind != agentsession.KindAssign || got.Assigned == nil || !slices.Contains(f.starts[0], got.Assigned.ID) {
+							t.Fatal("missing fresh assignment")
+						}
+					} else if got.Launch.Kind != agentsession.KindLearn || got.Assigned != nil {
+						t.Fatalf("expected learn: %+v", got)
+					}
+					if agent == "codex" {
+						if selection != nil {
+							t.Fatalf("Codex uses requirements: %+v", selection)
+						}
+					} else if selection == nil || selection.Reason != "" || selection.Model == "" || selection.Effort != cfg.Effort || !slices.Contains(f.starts[0], selection.Model) {
+						t.Fatalf("missing fresh selection: %+v %q", selection, f.starts[0])
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestAgyCarryReportsOnlyRetainedNativeOptions(t *testing.T) {
+	const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
+	const resume = "resuming with the conversation's native selection"
+	const override = " in the native agent arguments overrides the requested model and effort"
+	for _, tc := range []struct {
+		name            string
+		extra, want     []string
+		reason          string
+		unsafe, noCarry bool
+	}{
+		{"separate", []string{"--effort", "low"}, []string{"--model", agyModelLabel}, resume, false, false},
+		{"inline", []string{"--effort=low"}, []string{"--model", agyModelLabel}, resume, false, false},
+		{"model survives", []string{"--effort=low", "--model", "native"}, []string{"--model", "native", "--model", agyModelLabel}, "--model" + override, false, false},
+		{"unsafe removal", []string{"--effort"}, []string{"--effort"}, "--effort" + override, true, false},
+		{"no carry", []string{"--effort=low"}, []string{"--effort=low"}, "--effort" + override, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newObserveFixture(t)
+			prompt := []string{"--", "--model", "prompt"}
+			cfg := agyBox(slices.Concat(tc.extra, prompt)...)
+			cfg.Model, cfg.Effort = "neon", "high"
+			learnedAgy(t, f, cfg, id)
+			if tc.noCarry {
+				f.reports[1][0].Model = ""
+			}
+			if !slices.Equal(f.starts[0][len(f.starts[0])-len(cfg.AgentExtraArgs):], cfg.AgentExtraArgs) || !strings.Contains(f.notices.String(), "--effort"+override) {
+				t.Fatalf("fresh arguments %q %s", f.starts[0], &f.notices)
+			}
+			f.notices.Reset()
+			if _, err := f.planObserved(cfg, sessionStartOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			argv := f.starts[1]
+			want := slices.Concat(tc.want, prompt)
+			if len(argv) < len(want) || !slices.Equal(argv[len(argv)-len(want):], want) || strings.Count(strings.Join(argv, " "), agyModelLabel) != strings.Count(strings.Join(want, " "), agyModelLabel) {
+				t.Fatalf("argv %q want tail %q", argv, want)
+			}
+			log := f.notices.String()
+			if strings.Contains(log, "cannot be separated safely") != tc.unsafe || strings.Count(log, override) != strings.Count(tc.reason, override) || strings.HasSuffix(tc.reason, override) && !strings.Contains(log, tc.reason) {
+				t.Fatalf("warnings %q", log)
+			}
+			b := boxstate.Box{Config: cfg, Session: boxstate.SessionInfo{ModelSelection: f.marker[cfg.Name].ModelSelection}}
+			r := inspectReport{ModelResolution: buildInspectModelResolution(b)}
+			var out strings.Builder
+			if err := writeInspectHuman(&out, r); err != nil || r.ModelResolution.Launch == nil || *r.ModelResolution.Launch != (session.ModelSelection{Reason: tc.reason}) || !strings.Contains(out.String(), "  Launch: "+tc.reason+"\n") {
+				t.Fatalf("inspect %v %s", err, &out)
+			}
+		})
+	}
+}
+
+func TestPiTrackedCommandPosition(t *testing.T) {
+	check := piArgumentRecorder(t)
+	old := preparePiRecipeFn
+	t.Cleanup(func() { preparePiRecipeFn = old })
+	preparePiRecipeFn = func(string, int, int) error { return nil }
+	for _, mode := range []string{agentbox.ModeSolo, agentbox.ModeTeam} {
+		for _, bound := range []bool{false, true} {
+			for _, requested := range []bool{false, true} {
+				for _, verb := range []string{"auth", "mcp", "config", "install", "remove", "uninstall", "update", "list", "split", "assigned", "after assignment", "after delimiter", "prompt operand"} {
+					t.Run(fmt.Sprintf("%s/bound=%t/request=%t/%s", mode, bound, requested, verb), func(t *testing.T) {
+						f := newObserveFixture(t)
+						f.bound = bound
+						cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "pi", Account: "main", AgentExtraArgs: []string{verb}}
+						if mode == agentbox.ModeTeam {
+							cfg.Features = []string{boxskills.TeamFeature}
+						}
+						if requested {
+							cfg.Model, cfg.Effort = "one/model-a", "high"
+						}
+						assigned := verb == "assigned" || verb == "after assignment"
+						command := verb != "after assignment" && verb != "after delimiter" && verb != "prompt operand"
+						if assigned || verb == "split" {
+							p, err := agentprofile.Lookup("pi")
+							if err != nil {
+								t.Fatal(err)
+							}
+							p.Name = "copy-pi"
+							cfg.Agent = p.Name
+							if assigned {
+								p.Session.AssignArgs = []string{"--session-id", "{{session_id}}"}
+								cfg.AgentExtraArgs = []string{"auth", "help"}
+								if verb == "assigned" {
+									p.DefaultArgs, cfg.AgentExtraArgs = cfg.AgentExtraArgs, nil
+								}
+							} else {
+								p.DefaultArgs = []string{"--agent-dir"}
+								cfg.AgentExtraArgs = []string{"custom path", "auth"}
+							}
+							if err := p.Save(); err != nil {
+								t.Fatal(err)
+							}
+						}
+						switch verb {
+						case "after delimiter":
+							cfg.AgentExtraArgs = []string{"--", "auth"}
+						case "prompt operand":
+							cfg.AgentExtraArgs = []string{"--system-prompt", "auth"}
+						}
+						l := f.begin(cfg)
+						defer l.Release()
+						l.team = agentbox.PromptLaunch{File: boxskills.PromptFile(cfg.Name), Version: agentbox.PromptTextVersion(mode)}
+						kind, err := l.plan(sessionStartOptions{}, &f.notices)
+						if err != nil {
+							t.Fatal(err)
+						}
+						if err := l.launch(t.Context(), container.New(cfg.Space), cfg, kind, f.start(cfg.Name)); err != nil {
+							t.Fatal(err)
+						}
+						var want []string
+						selection := f.marker[cfg.Name].ModelSelection
+						if command {
+							checkPiCommandSelection(t, selection, requested)
+						} else {
+							if bound {
+								want = append(want, "--extension", features.PiRecipeExtension)
+							}
+							if requested && !assigned {
+								want = append(want, "--provider", "one", "--model", "model-a", "--thinking", "high")
+							}
+							want = append(want, "-e", boxskills.PromptDir(cfg.Name)+"/pi.mjs")
+						}
+						want = append(want, l.profile.DefaultArgs...)
+						if assigned {
+							want = append(want, "--session-id", l.rec.Assigned.ID)
+						}
+						check(t, f.starts[0], append(want, cfg.AgentExtraArgs...))
+					})
+				}
+			}
+		}
 	}
 }

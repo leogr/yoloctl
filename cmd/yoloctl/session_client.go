@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -979,7 +980,11 @@ func resolveSessionArgvWithPiBinding(ctx context.Context, cfg *agentbox.Config, 
 	if err != nil {
 		return nil, nil, err
 	}
-	profile, unset, err := sessionPromptProfile(cfg, profile, team)
+	prompt := team
+	if agentprofile.ModelAdapterFor(profile.Adapter) == agentprofile.ModelPi && piSubcommand(slices.Concat(profile.DefaultArgs, cfg.AgentExtraArgs)) {
+		prompt.File, piBinding = "", ""
+	}
+	profile, unset, err := sessionPromptProfile(cfg, profile, prompt)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1437,7 +1442,7 @@ func restartForMainSession(ctx context.Context, c *container.Client, space, name
 	if err != nil {
 		return err
 	}
-	if err := preflightAgentboxRestart(ctx, c, space, name, nil); err != nil {
+	if err := preflightAgentboxRestart(ctx, c, space, name, false, nil); err != nil {
 		return refuseLegacyRun(ctx, c, space, name, errw, err, legacyRestart)
 	}
 	if err := checkBoundSessionRun(ctx, c, name, "the restart's stop"); err != nil {

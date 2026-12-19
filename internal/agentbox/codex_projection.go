@@ -672,7 +672,8 @@ func (c *Config) CodexProjectionReason(state CodexProjection, registry modelcata
 	if state.RuntimeUpdate && state.Reason == codexUpdateRemedy(c) {
 		return ""
 	}
-	if state.RequestedModel != c.Model || state.RequestedEffort != c.Effort || state.NativeOption != modelcatalog.CodexModelOption(c.AgentExtraArgs) {
+	option, err := c.codexModelOption()
+	if err != nil || state.RequestedModel != c.Model || state.RequestedEffort != c.Effort || state.NativeOption != option {
 		return ""
 	}
 	return state.Reason
@@ -813,12 +814,24 @@ func writeCodexProjection(c *Config, state CodexProjection, image *modelcatalog.
 	return writeCodexProjectionReceipt(c, storage, statePath, state)
 }
 
+func (c *Config) codexModelOption() (string, error) {
+	profile, err := agentprofile.LookupForBox(c.Agent)
+	if err != nil {
+		return "", err
+	}
+	return modelcatalog.CodexModelOption(slices.Concat(profile.DefaultArgs, c.AgentExtraArgs)), nil
+}
+
 func renderCodexProjection(c *Config, state CodexProjection, image *modelcatalog.ImageModels, table *modelcatalog.Catalog, unavailable, team string) (CodexProjection, []byte, error) {
 	base := []byte(*image.CodexSystemRequirements)
 	state.Model, state.Effort, state.Reason = "", "", unavailable
 	state.Version = ""
 	state.RequestedModel, state.RequestedEffort = c.Model, c.Effort
-	state.NativeOption = modelcatalog.CodexModelOption(c.AgentExtraArgs)
+	option, err := c.codexModelOption()
+	if err != nil {
+		return state, nil, err
+	}
+	state.NativeOption = option
 	if table != nil {
 		state.Version = table.Version
 	} else if !state.RuntimeUpdate {

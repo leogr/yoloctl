@@ -16,21 +16,30 @@ func TestAgyCarryRespectsBoxArgumentBoundaries(t *testing.T) {
 	}
 	const label = "Gemini 4 Neon (Medium)"
 	for _, tc := range []struct {
-		name, model string
-		extra, want []string
-		skipped     bool
+		name, model           string
+		extra, retained, want []string
+		skipped               bool
 	}{
-		{"literal prompt", label, []string{"--effort", "medium", "--", "--effort=high"}, []string{"--model", label, "--", "--effort=high"}, false},
-		{"missing effort value", label, []string{"--effort", "--", "prompt"}, []string{"--effort", "--", "prompt"}, true},
-		{"ambiguous prompt", label, []string{"--model", "gemini-4-neon", "--effort=medium", "prompt"}, []string{"--model", "gemini-4-neon", "--effort=medium", "prompt"}, true},
-		{"invalid model label", "--wrong", []string{"--effort=medium"}, []string{"--effort=medium"}, false},
+		{"literal prompt", label, []string{"--effort", "medium", "--", "--effort=high"}, []string{"--", "--effort=high"}, []string{"--model", label, "--", "--effort=high"}, false},
+		{"inline effort", label, []string{"--model", "native", "--effort=low", "--", "prompt"}, []string{"--model", "native", "--", "prompt"}, []string{"--model", "native", "--model", label, "--", "prompt"}, false},
+		{"missing effort value", label, []string{"--effort", "--", "prompt"}, nil, []string{"--effort", "--", "prompt"}, true},
+		{"ambiguous prompt", label, []string{"--model", "gemini-4-neon", "--effort=medium", "prompt"}, nil, []string{"--model", "gemini-4-neon", "--effort=medium", "prompt"}, true},
+		{"invalid model label", "--wrong", []string{"--effort=medium"}, nil, []string{"--effort=medium"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			original := slices.Clone(tc.extra)
-			want := append([]string{"agy", "--conversation", convA}, profile.DefaultArgs...)
-			want = append(want, tc.want...)
+			prefix := append([]string{"agy", "--conversation", convA}, profile.DefaultArgs...)
+			want := slices.Concat(prefix, tc.want)
+			retained := tc.retained
+			if retained == nil {
+				retained = original
+			}
+			wantNative := slices.Concat(prefix, retained)
 			for _, beforePrompt := range []bool{false, true} {
-				argv, skipped, err := ArgvWithCarry(profile, KindResume, convA, tc.extra, Carried{Model: tc.model}, beforePrompt)
+				argv, native, skipped, err := ArgvWithCarry(profile, KindResume, convA, tc.extra, Carried{Model: tc.model}, beforePrompt)
+				if !slices.Equal(native, wantNative) {
+					t.Fatalf("native arguments = %q, want %q", native, wantNative)
+				}
 				if err != nil || skipped != tc.skipped || !slices.Equal(argv, want) || !slices.Equal(tc.extra, original) {
 					t.Fatalf("beforePrompt = %t: argv = %q, skipped = %t (%v), want %q, skipped = %t, extra = %q", beforePrompt, argv, skipped, err, want, tc.skipped, tc.extra)
 				}
@@ -45,7 +54,11 @@ func TestArgvWithCarryKeepsPromptDelimiter(t *testing.T) {
 		t.Fatal(err)
 	}
 	extra := []string{"--", "literal prompt"}
-	argv, skipped, err := ArgvWithCarry(profile, KindResume, convA, extra, Carried{Model: "opus", Effort: "high"}, true)
+	argv, native, skipped, err := ArgvWithCarry(profile, KindResume, convA, extra, Carried{Model: "opus", Effort: "high"}, true)
+	wantNative, errNative := Argv(profile, KindResume, convA, extra)
+	if errNative != nil || !slices.Equal(native, wantNative) {
+		t.Fatalf("native argv = %q, want %q (%v)", native, wantNative, errNative)
+	}
 	want := []string{"--effort", "high", "--model", "opus", "--", "literal prompt"}
 	if err != nil || skipped || len(argv) < len(want) || !slices.Equal(argv[len(argv)-len(want):], want) {
 		t.Fatalf("argv = %q, skipped = %t (%v), want suffix %q", argv, skipped, err, want)

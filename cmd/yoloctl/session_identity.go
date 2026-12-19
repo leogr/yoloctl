@@ -200,6 +200,9 @@ func (l *trackedLaunch) plan(opts sessionStartOptions, errw io.Writer) (string, 
 		}
 		rec.Retire(agentsession.WhyLaunchUncertain, now)
 	}
+	if opts.NewSession && rec.Launch != nil && rec.Launch.State == agentsession.StateAllocated && rec.Launch.Kind == agentsession.KindResume {
+		rec.Retire(agentsession.WhyNewSession, now)
+	}
 	allocated := rec.Launch != nil && rec.Launch.State == agentsession.StateAllocated
 	switch {
 	case allocated:
@@ -358,22 +361,37 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 	if err := l.save(); err != nil {
 		return err
 	}
-	profile, unset, err := sessionPromptProfile(cfg, l.profile, l.team)
-	if err != nil {
-		return err
-	}
-	argv, err := agentsession.Argv(profile, kind, l.conversation(), cfg.AgentExtraArgs)
-	if err != nil {
-		return err
-	}
-	argv, selection, profile := selectManagedModel(ctx, cfg, profile, kind, argv)
-	if kind == agentsession.KindResume && carried != (agentsession.Carried{}) {
-		// Check native overrides before the resume helper adds observed values.
-		var modelSkipped bool
-		argv, modelSkipped, err = agentsession.ArgvWithCarry(profile, kind, l.conversation(), cfg.AgentExtraArgs, carried, selection != nil)
+	// Check Pi's native command position before either extension can hide it.
+	// An assigned ID goes between profile defaults and box arguments.
+	prompt := l.team
+	var native []string
+	if kind != agentsession.KindResume && agentprofile.ModelAdapterFor(l.profile.Adapter) == agentprofile.ModelPi {
+		native, err = agentsession.Argv(l.profile, kind, l.conversation(), cfg.AgentExtraArgs)
 		if err != nil {
 			return err
 		}
+		if piSubcommand(native[1:]) {
+			prompt.File, piBinding = "", ""
+		}
+	}
+	profile, unset, err := sessionPromptProfile(cfg, l.profile, prompt)
+	if err != nil {
+		return err
+	}
+	var carriedArgv []string
+	var modelSkipped bool
+	if kind == agentsession.KindResume && carried != (agentsession.Carried{}) {
+		beforePrompt := cfg.Model != "" || cfg.Effort != ""
+		carriedArgv, native, modelSkipped, err = agentsession.ArgvWithCarry(profile, kind, l.conversation(), cfg.AgentExtraArgs, carried, beforePrompt)
+	} else if native == nil || profile != l.profile {
+		native, err = agentsession.Argv(profile, kind, l.conversation(), cfg.AgentExtraArgs)
+	}
+	if err != nil {
+		return err
+	}
+	argv, selection, profile := selectManagedModel(ctx, cfg, profile, kind, native)
+	if carriedArgv != nil {
+		argv = carriedArgv
 		if modelSkipped && l.notice != nil {
 			cliWarn(logging.Session, "using the box's model arguments because an option cannot be separated safely for model carry; check the option's value and put -- before any prompt")
 		}

@@ -496,3 +496,63 @@ func TestManagedModelOpenCodeNativeOptions(t *testing.T) {
 	check("", "", "--port", "4097", "--hostname", "localhost")
 	check("", "", "--prompt=--model", "--mini=false")
 }
+
+func TestManagedModelManualContinuationOnCopies(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	const resume = "resuming with the conversation's native selection"
+	for _, agent := range []string{"claude", "agy"} {
+		selector, model := "-rID", "opus"
+		if agent == "agy" {
+			selector, model = "--conversation=ID", "neon"
+		}
+		for _, tc := range []struct {
+			name            string
+			defaults, extra []string
+			reason          string
+		}{
+			{"profile", []string{"--continue"}, nil, resume},
+			{"box", nil, []string{"--continue"}, resume},
+			{"attached", []string{selector}, nil, resume},
+			{"native override", []string{"--continue"}, []string{"--model", "raw"}, "--model in the native agent arguments overrides the requested model and effort"},
+			{"prompt", []string{"--"}, []string{"--continue"}, ""},
+		} {
+			t.Run(agent+"/"+tc.name, func(t *testing.T) {
+				p, err := agentprofile.Lookup(agent)
+				if err != nil {
+					t.Fatal(err)
+				}
+				p.Name = "manual-" + agent
+				p.DefaultArgs = append(p.DefaultArgs, tc.defaults...)
+				if err := p.Save(); err != nil {
+					t.Fatal(err)
+				}
+				calls := 0
+				ctx := context.WithValue(t.Context(), agyLaunchCatalogKey{}, agyCatalogLookup(func() (modelcatalog.AgyCatalog, string) { calls++; return nil, "" }))
+				cfg := &agentbox.Config{Agent: p.Name, AgentSession: &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual}, AgentExtraArgs: tc.extra}
+				native, _, err := resolveSessionArgv(ctx, cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				cfg.Model, cfg.Effort = model, "high"
+				got, selection, err := resolveSessionArgv(ctx, cfg)
+				if err != nil || selection == nil {
+					t.Fatalf("launch %q: %+v %v", got, selection, err)
+				}
+				if tc.reason != "" {
+					if !slices.Equal(native, got) || calls != 0 || *selection != (session.ModelSelection{Reason: tc.reason}) {
+						t.Fatalf("changed %q to %q (%+v), lookups=%d", native, got, selection, calls)
+					}
+					return
+				}
+				wantModel := model
+				if agent == "agy" {
+					wantModel = "gemini-4-neon"
+				}
+				want := slices.Insert(native, slices.Index(native, p.Command)+1, "--model", wantModel, "--effort", "high")
+				if !slices.Equal(got, want) || selection.Model != wantModel || selection.Effort != "high" || (agent == "agy" && calls != 1) {
+					t.Fatalf("fresh %q %+v, want %q", got, selection, want)
+				}
+			})
+		}
+	}
+}

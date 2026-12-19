@@ -76,13 +76,12 @@ evidence is uncertain and never replayed. Explicit `--new-session` can
 replace a conversation. Before a new Claude
 resume allocation, confirmed absence of its saved file instead selects one
 fresh ID with a recorded reason and notice; unavailable storage refuses.
-An already allocated launch is reused unchanged. When the agent reports an
+An ordinary retry reuses the allocation. `box attach --new-session` discards a pending resume before dispatch. When the agent reports an
 in-app switch (`/clear`, `/resume`, fork), the next start resumes the last
 observed conversation, never a guessed current selection; a resume that exits
 nonzero without a report does not itself select a fresh conversation. There
 is no fallback after dispatch, and a present file is not proof of resumability.
-A verified container replacement by recreate, edit, set or reconcile keeps a
-launched conversation resumable; a policy-only restart does not. Resume is reported
+A policy-only restart ends the launch just as a verified container replacement by recreate, edit, set or reconcile does. With `resume: last`, yoloctl keeps the tracked conversation ID for the next resume attempt. Resume is reported
 unverified until the agent says otherwise. Claude uses the last model and effort
 reported by that conversation when available, and fills missing values from the
 ordinary launch arguments. A tracked Codex resume can omit the box's `-m`/`--model`
@@ -103,7 +102,7 @@ launch forwards the model literally and can set a default variant on
 the selected built-in agent. Its reported selection remains independent
 of the submitted model and variant. [25](#source-25)
 Inspect can show the request, the running holder's
-launch selection and later agent reports. [25](#source-25)
+launch selection and later agent reports. Clearing the request leaves the matching live launch’s model report visible. [25](#source-25)
 Records stay on the space's disk
 across space recreate but are not exported; an imported box starts a new
 tracked conversation. `box session NAME` shows a record read-only; an

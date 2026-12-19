@@ -2940,7 +2940,7 @@ func stopAgentboxRuntimeRetiringParts(ctx context.Context, c *container.Client, 
 // Preflight while the original session and container still exist. The native
 // space operation lock excludes other managed mutations; startAgentbox obtains
 // its own box lock and repeats the preservation check after this lock is released.
-func preflightAgentboxRestart(ctx context.Context, c *container.Client, space, name string, prepareSession func(*agentbox.Config) error) error {
+func preflightAgentboxRestart(ctx context.Context, c *container.Client, space, name string, newSession bool, prepareSession func(*agentbox.Config) error) error {
 	release, err := agentbox.LockConfig(space, name)
 	if err != nil {
 		return fmt.Errorf("acquire reconcile lock: %w", err)
@@ -2964,6 +2964,15 @@ func preflightAgentboxRestart(ctx context.Context, c *container.Client, space, n
 	}
 	if err := refuseRecreateBeforeImageWork(ctx, space, cfg); err != nil {
 		return err
+	}
+	if newSession {
+		tracking, _, err := sessionTrackingFor(cfg)
+		if err != nil {
+			return err
+		}
+		if tracking == nil {
+			return untrackedNewSession(name)
+		}
 	}
 	if prepareSession != nil && cfg.HasAgent() {
 		if err := prepareSession(cfg); err != nil {
@@ -3023,8 +3032,13 @@ func restartManaged(cmd *cobra.Command, spaceName, name string, opts restartOpti
 			return outcome, err
 		}
 	}
-	if err := prepareAutoAttach(cmd, spaceName, name, opts.noAttach, true); err != nil {
-		return outcome, err
+	// A fresh restart must check tracking before preparing even a terminal
+	// attach. The locked preflight below prepares it after that check.
+	fresh := opts.newSession && opts.newSessionFrom == ""
+	if !fresh {
+		if err := prepareAutoAttach(cmd, spaceName, name, opts.noAttach, true); err != nil {
+			return outcome, err
+		}
 	}
 	// An operator restarts a privileged box only while it is a running
 	// privileged launch; its context authorizes the start leg alone.
@@ -3033,14 +3047,14 @@ func restartManaged(cmd *cobra.Command, spaceName, name string, opts restartOpti
 		return outcome, err
 	}
 	var prepareSession func(*agentbox.Config) error
-	if (opts.noAttach || !stdinIsTerminalFn(cmd.InOrStdin())) && opts.newSessionFrom == "" && !opts.startWorkload {
+	if (fresh || opts.noAttach || !stdinIsTerminalFn(cmd.InOrStdin())) && opts.newSessionFrom == "" && !opts.startWorkload {
 		prepareSession = func(*agentbox.Config) error {
 			return prepareLifecycleSession(cmd, spaceName, name, opts.noAttach, true, true)
 		}
 	}
 	// A pre-native confined box stops its exact run and needs
 	// recreation before it can run again.
-	if err := preflightAgentboxRestart(cmd.Context(), c, spaceName, name, prepareSession); err != nil {
+	if err := preflightAgentboxRestart(cmd.Context(), c, spaceName, name, fresh, prepareSession); err != nil {
 		if opts.newSessionFrom != "" || opts.between != nil {
 			return outcome, err
 		}

@@ -194,15 +194,21 @@ func buildInspectModelResolution(b boxstate.Box) *inspectModelResolution {
 		RequestedModel: cfg.Model, RequestedEffort: cfg.Effort,
 		Launch: b.Session.ModelSelection,
 	}
-	if state := b.Conversation; state != nil && state.Observed != nil {
-		o := state.Observed
-		if o.Model != nil || o.Effort != nil || o.Version != nil {
-			out.Observed = &inspectObservedModel{
-				Generation: o.Generation, Model: o.Model, Effort: o.Effort, Version: o.Version,
-			}
-		}
-	}
+	out.Observed = inspectModelObservation(b.Conversation)
 	return out
+}
+
+func inspectModelObservation(state *agentsession.Status) *inspectObservedModel {
+	if state == nil || state.Observed == nil {
+		return nil
+	}
+	o := state.Observed
+	if o.Model == nil && o.Effort == nil && o.Version == nil {
+		return nil
+	}
+	return &inspectObservedModel{
+		Generation: o.Generation, Model: o.Model, Effort: o.Effort, Version: o.Version,
+	}
 }
 
 func inspectCodexImageModels(rt *inspectRuntime, state boxstate.RuntimeState, registry modelcatalog.Registry, platform, name, space string) (*modelcatalog.ImageSelection, string) {
@@ -517,6 +523,16 @@ func buildInspectReport(ctx context.Context, space, name string, b boxstate.Box)
 	}
 	if cfg := b.Config; r.ModelResolution != nil && cfg != nil && agentprofile.ModelAdapterFor(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.ModelAgy && spaceenv.Native() {
 		r.ModelResolution.AgyCatalog = inspectAgySelection(ctx, b, r.Runtime)
+	}
+	// A live report survives a cleared request without starting a catalog
+	// lookup. Keep any independently verified Codex defaults.
+	if cfg := b.Config; cfg != nil && cfg.Model == "" && cfg.Effort == "" && b.Session.ModelSelection == nil && b.Conversation.LiveLaunch() {
+		if observed := inspectModelObservation(b.Conversation); observed != nil && observed.Generation == b.Conversation.Launch.Generation {
+			if r.ModelResolution == nil {
+				r.ModelResolution = &inspectModelResolution{}
+			}
+			r.ModelResolution.Observed = observed
+		}
 	}
 	// A replacement can finish after the drift read. Use the same verified
 	// generation for the installed hashes and any advice to replace it.

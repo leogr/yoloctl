@@ -15,6 +15,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/agentnpm"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/layout"
@@ -162,6 +163,93 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 			t.Fatalf("box %s did not project %s: %s (%v)", c.Name, want, raw, err)
 		}
 	}
+	t.Run("copied profile native selectors at allocation and launch", func(t *testing.T) {
+		p, err := agentprofile.Lookup("codex")
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Name = "copy-codex"
+		defaults := slices.Clone(p.DefaultArgs)
+		native := []string{"--model", "native-id"}
+		cfg := &Config{Name: "copied", Space: "work", Agent: p.Name, Account: "shared", Effort: "high", ID: NewIdentity(), Image: coder.Image, Workdir: NewEphemeralWorkdir("copied")}
+		const prompt = "Installed prompt."
+		read := readInstalledCodexTeamText
+		readInstalledCodexTeamText = func(*Config) (string, error) { return prompt, nil }
+		t.Cleanup(func() { readInstalledCodexTeamText = read })
+		var run *container.Details
+		for i, tc := range []struct {
+			model        string
+			profile, box []string
+			option       string
+		}{
+			{"", native, nil, "--model"},
+			{"sol", native, nil, "--model"},
+			{"sol", nil, native, "--model"},
+			{"", nil, native, "--model"},
+			{"sol", []string{"--config"}, []string{"model_reasoning_effort=low"}, "--config"},
+			{"sol", []string{"--"}, native, ""},
+		} {
+			p.DefaultArgs = slices.Concat(defaults, tc.profile)
+			if err := p.Save(); err != nil {
+				t.Fatal(err)
+			}
+			cfg.Model, cfg.AgentExtraArgs = tc.model, tc.box
+			_, file, receipt, err := codexProjectionPaths(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var before []codexFileSnapshot
+			if run != nil {
+				before = snapshotCodexFiles(t, filepath.Join(disk, file), filepath.Join(disk, receipt), filepath.Join(disk, codexRequirementsOwnerPath(receipt)))
+			}
+			if err := cfg.Save(); err != nil {
+				t.Fatal(err)
+			}
+			assertCodexFilesUnchanged(t, before)
+			if run == nil {
+				run = codexProjectionDetails(cfg, create(cfg, first, true), "copied-run")
+			} else if err := RefreshCodexTeam(cfg, run, nil); err != nil {
+				t.Fatal(err)
+			}
+			wantModel, wantEffort, reason := "gpt-6.2-sol", "high", ""
+			if tc.option != "" {
+				wantModel, wantEffort, reason = "", "", tc.option+" in the native agent arguments overrides the requested model and effort"
+			}
+			state, err := ReadCodexProjection(cfg)
+			if err != nil || state == nil || state.Model != wantModel || state.Effort != wantEffort || state.Reason != reason || state.NativeOption != tc.option || state.RequestedModel != tc.model || state.RequestedEffort != cfg.Effort || !state.TeamText || state.Image != first || state.Version != old.Version {
+				t.Fatalf("case %d: receipt %+v (%v)", i, state, err)
+			}
+			raw, err := os.ReadFile(filepath.Join(disk, file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc struct {
+				Policies []string `toml:"allowed_approval_policies"`
+				Prompt   string   `toml:"additional_developer_instructions"`
+				Models   struct {
+					Thread struct {
+						Model  string `toml:"model"`
+						Effort string `toml:"model_reasoning_effort"`
+					} `toml:"new_thread"`
+				} `toml:"models"`
+			}
+			if err := toml.Unmarshal(raw, &doc); err != nil || !slices.Equal(doc.Policies, []string{"never"}) || doc.Prompt != prompt || doc.Models.Thread.Model != wantModel || doc.Models.Thread.Effort != wantEffort {
+				t.Fatalf("case %d: requirements %s (%v)", i, raw, err)
+			}
+		}
+		cfg.Agent = "missing-copy"
+		state := CodexProjection{RequestedModel: cfg.Model, RequestedEffort: cfg.Effort, Reason: "unverified"}
+		if reason := cfg.CodexProjectionReason(state, registry); reason != "" {
+			t.Fatalf("unverified advice %q", reason)
+		}
+		state.RuntimeUpdate = true
+		if reason := cfg.CodexProjectionReason(state, registry); reason != codexUpdateRemedy(cfg) {
+			t.Fatalf("lost catalog diagnostic %q", reason)
+		}
+		if _, _, err := renderCodexProjection(cfg, state, &modelcatalog.ImageModels{CodexSystemRequirements: &base}, old, "", prompt); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("missing profile %v", err)
+		}
+	})
 	opts := create(coder, first, true)
 	create(reviewer, first, true)
 	assertModel(coder, "gpt-6.2-sol")

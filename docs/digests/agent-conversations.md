@@ -46,7 +46,7 @@ uncertain it under either ID; an unreadable record or probe refuses. A
 reported `mismatch` or divergence refuses nothing. `never` and `--new-session`
 move both IDs to `previous` (at most 8) and start a fresh conversation.
 `--new-session` on start or attach refuses a live holder first; restart
-retires after its teardown. Exit status
+retires after its teardown. On a current native box without conversation tracking, yoloctl refuses `box restart --new-session` before stopping the box. Exit status
 alone is never a resume verdict; a nonzero resume exit with no reported start
 is `failed`. Failure itself never selects a fresh conversation. [8](#source-8) [9](#source-9) [10](#source-10)
 
@@ -72,7 +72,7 @@ switches, and a matching status line alone leaves resume unverified. [23](#sourc
 [FACT] Before allocating a new resume, Claude checks the Target's saved file
 in its native leaf. Confirmed absence retires both IDs as
 `saved-conversation-missing` and selects one fresh UUID; inaccessible or
-incomplete storage refuses. An allocated launch is reused without a new check.
+incomplete storage refuses. An ordinary retry reuses the allocation. `box attach --new-session` discards a pending resume before dispatch.
 The notice and shared status explain the replacement. Presence does not prove
 resumability; see [saved-file checks](resume-file-presence.md).
 [8](#source-8) [20](#source-20) [21](#source-21)
@@ -100,9 +100,9 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 5. <a id="source-5"></a> [layout.go](../../internal/layout/layout.go#L359) — `BoxSessionPath`.
 6. <a id="source-6"></a> [record.go](../../internal/agentsession/record.go#L90) — `Record`, `Validate`, `Load`, `Remove`, `save`, `retire`, `Target`.
 7. <a id="source-7"></a> [launch.go](../../internal/agentsession/launch.go#L15-L96) — `BoxLock`, `LoadLocked`, `Save`; destroy in cmd/yoloctl agentbox.go `removeAgentboxConfig`.
-8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L176) — `plan`, `launch`, `uncertainError`, `checkOwner`, `namesConversation`.
-9. <a id="source-9"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L446-L551) — `retireForNewSession`, `bindLiveLaunch`, `liveHolderError`.
-10. <a id="source-10"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L128-L167) — `noteExit`, `exitHint`, `noteHolderLost`.
+8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L177-L450) — `plan`, `launch`, `uncertainError`, `checkOwner`, `namesConversation`. Verified at `680ccdde26f2` and accompanying changes.
+9. <a id="source-9"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L504-L618) — `retireForNewSession`, `bindLiveLaunch`, `liveHolderError`, `preflightAgentboxRestart` and `restartManaged` (cmd/yoloctl/agentbox.go L2943-L3112). Verified at `680ccdde26f2` and accompanying changes.
+10. <a id="source-10"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L131-L167) — `noteExit`, `exitHint`, `noteHolderLost`.
 11. <a id="source-11"></a> [status.go](../../internal/agentsession/status.go#L22) — `Status` and its view types, `Describe`, `Line`.
 12. <a id="source-12"></a> [boxstate.go](../../internal/boxstate/boxstate.go#L153-L232) — `Box.Conversation`, resolver hook; projected at L485–L487 after inventory.
 13. <a id="source-13"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L472) — `restartConversationNote`, which names the last reported conversation after a switch.
@@ -116,7 +116,7 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 21. <a id="source-21"></a> [session_resume_file_test.go](../../cmd/yoloctl/session_resume_file_test.go#L22) — absent/saved/unknown, Target, replay and persistent status regressions.
 22. <a id="source-22"></a> [Pi session profile](../../internal/agentprofile/builtin/pi.yaml#L29-L35) — UUID resume, native selectors and reporter. Verified on `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.
 23. <a id="source-23"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L340-L421) — `maybeAutoAttachOrStartSession`; public entry points in `newAgentboxStartCmd`, `newAgentboxRestartCmd` and `recreateTail`.
-24. <a id="source-24"></a> [Shared ensure](../../cmd/yoloctl/session_client.go#L383-L514) — `bindExpectedSessionRun`, `ensureAgentSession`; the public running start calls the same run check at agentbox.go L1018.
+24. <a id="source-24"></a> [Shared ensure](../../cmd/yoloctl/session_client.go#L411-L570) — `bindExpectedSessionRun`, `ensureAgentSession`; the public running start calls the same run check at agentbox.go L1018.
 25. <a id="source-25"></a> [Lifecycle session tests](../../cmd/yoloctl/agentbox_start_session_test.go#L326) — detached starts, preflight, holder reuse, changed runs, malformed prompt and endpoint-restart inspections, recreate and offer boundaries.
 26. <a id="source-26"></a> [Prompt inspection](../../cmd/yoloctl/box_prompt.go#L22-L51) — `prepareSessionPrompt`; role publication and retirement are in `applyBoxChange` (cmd/yoloctl/agentbox_reconcile.go). `sessionStartModeOf` and `mainRecordFn` use the same check in session_client.go via `inspectSessionRun`. `restartForMainSession` checks the bound run before its stop in `restartForMainSession`.
 27. <a id="source-27"></a> [Detached startup sampling](../../internal/agentsession/apply.go#L167-L260) — `StartupObservation` folds a private record and retains the deciding report. Public allocation tails are `runReconcile`, `reconcileAndPrint` (set and edit, through `agentAllocation`) and `runControllerChatRuntime`.

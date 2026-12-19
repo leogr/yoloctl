@@ -79,7 +79,12 @@ func TestStartWithoutAttachLeavesAgentlessBoxWithoutSession(t *testing.T) {
 // conversation record; no holder runs in it.
 func setupAgentStartFixture(t *testing.T) string {
 	t.Helper()
-	calls := setupExistingStartFixtureFor(t, "none", "codex", "work")
+	return setupAgentStartFixtureFor(t, "codex", "work")
+}
+
+func setupAgentStartFixtureFor(t *testing.T, agent, accountName string) string {
+	t.Helper()
+	calls := setupExistingStartFixtureFor(t, "none", agent, accountName)
 	// The box state follows the fixture's container: stopped until the
 	// start, running after it.
 	started := filepath.Join(filepath.Dir(calls), "started")
@@ -110,7 +115,9 @@ func setupAgentStartFixture(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.AgentSession = &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual}
+	if agent == "codex" {
+		cfg.AgentSession = &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual}
+	}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -942,4 +949,90 @@ func cfgPathForTest(t *testing.T, space, name string) string {
 		t.Fatal(err)
 	}
 	return cfg.Path()
+}
+
+func TestFreshRestartRefusesUntrackedBeforeStopping(t *testing.T) {
+	for _, tc := range []struct {
+		agent, account string
+		extra          []string
+	}{
+		{"codex", "work", nil}, // explicit manual
+		{"pi", "work", []string{"--no-session"}},
+		{"opencode", "work", []string{"--port", "4097"}},
+		{"none", "none", nil},
+	} {
+		for _, terminal := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/terminal=%t", tc.agent, terminal), func(t *testing.T) {
+				dir := setupAgentStartFixtureFor(t, tc.agent, tc.account)
+				cfg, err := agentbox.Load("default", "coder")
+				if err != nil {
+					t.Fatal(err)
+				}
+				cfg.AgentExtraArgs = tc.extra
+				if err := cfg.Save(); err != nil {
+					t.Fatal(err)
+				}
+				started := filepath.Join(dir, "started")
+				if err := os.WriteFile(started, []byte("original"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				stops := recordStartFixtureStops(t)
+				var holders []session.UnitSpec
+				_ = swapHolderStart(t, &holders)
+				swapBinarySeams(t, terminal, true, func(context.Context, *container.Client) error {
+					t.Fatal("prepared a binary before rejecting an unsupported fresh restart")
+					return nil
+				})
+				args := []string{"coder", "--space", "default", "--no-autoupdate", "--new-session"}
+				if !terminal {
+					args = append(args, "--no-attach")
+				}
+				out := runStartCommand(t, newAgentboxRestartCmd(), args)
+				run, err := os.ReadFile(started)
+				if out.err == nil || out.err.Error() != untrackedNewSession("coder").Error() || err != nil || string(run) != "original" || len(*stops) != 0 || len(holders) != 0 {
+					t.Fatalf("err=%v, run=%q (%v), stops=%v, starts=%d\n%s", out.err, run, err, *stops, len(holders), out.output)
+				}
+			})
+		}
+	}
+}
+
+func TestFreshRestartPreflightKeepsRestartPaths(t *testing.T) {
+	for _, fresh := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fresh=%t", fresh), func(t *testing.T) {
+			setupAgentStartFixture(t)
+			args := []string{"coder", "--space", "default", "--no-autoupdate", "--no-attach"}
+			if fresh {
+				cfg, err := agentbox.Load("default", "coder")
+				if err != nil {
+					t.Fatal(err)
+				}
+				cfg.AgentSession = nil
+				if err := cfg.Save(); err != nil {
+					t.Fatal(err)
+				}
+				args = append(args, "--new-session")
+			}
+			stops := recordStartFixtureStops(t)
+			starts := 0
+			old := startSessionWithoutAttachFn
+			t.Cleanup(func() { startSessionWithoutAttachFn = old })
+			startSessionWithoutAttachFn = func(context.Context, *container.Client, string, string, io.Writer, bool, bool) error {
+				starts++
+				return nil
+			}
+			out := runStartCommand(t, newAgentboxRestartCmd(), args)
+			if out.err != nil || len(*stops) == 0 || starts != 1 {
+				t.Fatalf("got %v stops=%v starts=%d", out.err, *stops, starts)
+			}
+		})
+	}
+	t.Run("pre-native", func(t *testing.T) {
+		path, stops := legacyStartFixtureWithDrift(t, "before start", true, nil)
+		out := runStartCommand(t, newAgentboxRestartCmd(), []string{"coder", "--space", "default", "--no-attach", "--no-autoupdate", "--new-session"})
+		if out.err == nil || out.err.Error() != legacyRemedy || strings.Join(*stops, ",") != "holder,ports,container,session,netns" {
+			t.Fatalf("err=%v, stops=%v", out.err, *stops)
+		}
+		assertNoLegacyRun(t, readCalls(t, path))
+	})
 }

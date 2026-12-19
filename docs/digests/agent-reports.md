@@ -16,7 +16,7 @@ Two cases fail closed before dispatch, so no holder starts:
   wrong owner or mode);
 - a bind that inspect reports foreign or read-only (`ErrObservationBind`).
 
-The allocated launch is reused once the root or bind verifies.
+An ordinary retry reuses the allocation once the root or bind verifies.
 
 On success the command gains `YOLOCTL_AGENT_GEN=N` and the record starts N at
 `no-report`. Generation N-1's directory may be dropped for space only if that
@@ -142,8 +142,8 @@ with the box's next `yoloctl box recreate NAME`. [1](#source-1) [6](#source-6) [
 ## Sources
 
 1. <a id="source-1"></a> [Launch wiring](../../cmd/yoloctl/session_observe.go#L1-L201) — `observationViewBudget` and the view reader (restarted per space-view inventory by `telemetryBoxes` in cmd/yoloctl/plan_share.go), `foldLiveLaunch`, `unsupportedObservation`, `observationEnv`, `observeCurrentLaunch`.
-2. <a id="source-2"></a> [Allocation order](../../cmd/yoloctl/session_identity.go#L290-L415) — `launch` computes the closed previous launch before `Allocate` and calls `observationEnv` (failing closed on an unverified root) before `Dispatch`; the never retirement and the never and --new-session retirement in `plan` at L177-L223.
-3. <a id="source-3"></a> [Fold before plan](../../cmd/yoloctl/session_client.go#L727-L731) — `observeCurrentLaunch` precedes `plan`; `foldLiveLaunch` follows both `bindLiveLaunch` calls (L375–L376 and L484–L485).
+2. <a id="source-2"></a> [Allocation order](../../cmd/yoloctl/session_identity.go#L295-L450) — `launch` computes the closed previous launch before `Allocate` and calls `observationEnv` (failing closed on an unverified root) before `Dispatch`; the never retirement and the never and --new-session retirement in `plan` at L177-L226. Verified at `680ccdde26f2` and accompanying changes.
+3. <a id="source-3"></a> [Fold before plan](../../cmd/yoloctl/session_client.go#L813-L817) — `observeCurrentLaunch` precedes `plan`; `foldLiveLaunch` follows both `bindLiveLaunch` calls (L452–L453 and L559–L560).
 4. <a id="source-4"></a> [Apply](../../internal/agentsession/apply.go#L1-L406) — `ReadCurrentReports`, `foldForView`, `BeginObservation`, `ObservationCursor`, `Observable`, `Apply`, `Divergence`, `currentConversation`, `applyLine`; `Observed`, `Divergence`, `ObservedValue`, `ObservedContext`, `ObservedState` and the source checks in `Validate` in record.go.
 5. <a id="source-5"></a> [Apply regressions](../../internal/agentsession/apply_test.go#L1-L854) — resumed, mismatch, generations, rereads and rewrites, subagents, preparation states, summary line, divergence, status line values, stored bounds, the Codex fold, the state fold.
 6. <a id="source-6"></a> [Profile requirement](../../internal/agentprofile/profile.go#L235-L306) — `ObserveSpec`, `SelectionReport`, `PushFeature`; builtin/claude.yaml `requires_features` and `session.observe`.
@@ -152,5 +152,5 @@ with the box's next `yoloctl box recreate NAME`. [1](#source-1) [6](#source-6) [
 9. <a id="source-9"></a> [Claude state reporter](claude-reporter.md) — hook state mapping, Notification allowlist and subagent exclusion.
 10. <a id="source-10"></a> [Plan and session groups](../../internal/agentsession/observe/plan.go#L1-L179) — `Plan`, `Session`, `wireEvent.plan`/`session`, `planEvents`, `epoch`, `StorableTime`; `ObservedPlan`, `ObservedSession` and their checks in internal/agentsession/record.go L252-L351, the group fold in apply.go `applyLine`; `TestApplyKeepsEachGroupUntilAReportCarriesIt`, `TestApplyAPlanLineChangesOnlyThePlan`, `TestApplyCarriesResetCreditsAndUsageBlockedOnlyWhenPresent`, `TestReadKeepsPlanReadingsAndPartialGroups`, `TestReadChecksTheResetCreditsAndUsageAllowed`; the writer `write` in helpers/agent-observe/src/writer.rs L72–L96.
 11. <a id="source-11"></a> [Strict decoding](../../internal/agentsession/observe/read.go#L514-L526) — `parseLine` with `DisallowUnknownFields`; record `strictyaml.Decode` in internal/agentsession/record.go; the Rust writer in helpers/agent-observe/src/writer.rs and the recreate rule in docs/digests/claude-reporter.md.
-12. <a id="source-12"></a> [Ownership scan](../../cmd/yoloctl/session_identity.go#L244-L277) — `checkOwner` loads every other box's record with `agentsession.Load` before comparing account, agent and format.
+12. <a id="source-12"></a> [Ownership scan](../../cmd/yoloctl/session_identity.go#L247-L284) — `checkOwner` loads every other box's record with `agentsession.Load` before comparing account, agent and format.
 13. <a id="source-13"></a> [Program set delivery](../../internal/browserbridge/pair.go#L95-L102) — the reporter checked against its build receipt; the set embedded per architecture in embed_linux_amd64.go and embed_linux_arm64.go (L5-L10), installed by `Install` in install_linux.go (L19-L35) and mounted read-only by `addBrowserMount` in internal/agentbox/browser.go (L87-L93); the links in `agentObserveLinks` (internal/features/agent_observe.go L153-L166) to `AgentObserveProgram` (L12-L16); verified at `1f405f25`.

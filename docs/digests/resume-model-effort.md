@@ -19,7 +19,7 @@ Without eligible values, box arguments apply for profiles that declare
 model. With `--` before the prompt, the carry goes before that delimiter and
 the prompt stays intact. If removing an effort would disturb a value boundary,
 the launcher keeps the box arguments and warns that it skipped the model carry.
-Fresh, manual and no-carry launches retain the box's effort. [2](#source-2)
+Fresh, manual and no-carry launches retain the box's effort. The override warning considers only native arguments that remain before yoloctl adds the carried values. [2](#source-2)
 [3](#source-3) [21](#source-21)
 
 [FACT — attributed] A 2026-12-10 headless probe with agy 1.5.25 passed
@@ -43,7 +43,7 @@ configuration resolves aliases and provider routes. A raw model or effort
 option takes precedence over both fields. The launcher reports the override
 once and leaves the native arguments and prompt boundary intact. Resuming
 a conversation uses its existing selection and ordinary resume carry.
-Attaching to a running holder does not apply the new request.
+Attaching to a running holder does not apply the new request. On manual Claude and agy launches, a native resume or continue option in the profile defaults or box arguments makes yoloctl skip both box settings.
 [6](#source-6) [7](#source-7) [10](#source-10)
 
 [FACT] Pi takes fresh model and effort requests on its command line.
@@ -88,7 +88,7 @@ solo or team text once. With neither contribution it uses the original bytes.
 Initial allocation uses the replacement image even with `--no-autoupdate`.
 When the prepared reply omits image inputs for the prompt, the worker loads the
 same image and platform registration. Native arguments, unavailable
-families and unsupported effort choices affect the model contribution.
+families and unsupported effort choices affect the model contribution. If the profile defaults or box arguments select a Codex model, effort or profile, yoloctl leaves both box settings out of the new-thread defaults.
 Resuming keeps the native thread settings. Inspect reports the projected
 pair and installed version separately from the holder's launch receipt
 and later agent reports. Model and effort saves change only the manifest.
@@ -115,18 +115,18 @@ can differ from the launch default. [26](#source-26)
 ## Sources
 
 1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L166-L228) — `SessionSpec`, `ResumeCarry`, `CarryArgs`; `validateSession`.
-2. <a id="source-2"></a> [Resume carry](../../internal/agentsession/policy.go#L226-L315) — `ArgvWithCarry`, `Carried`, `CarryArgs`, `plainModelID`, `modelLabel`; `ObservedValue.Session` set in apply.go `applyLine`; `trackedLaunch.launch` in cmd/yoloctl/session_identity.go; tests carry_test.go, statusline_identity_test.go and `TestResumeCarriesTheConversationsLastEffortAndModel`.
+2. <a id="source-2"></a> [Resume carry](../../internal/agentsession/policy.go#L227-L319) — `ArgvWithCarry`, `Carried`, `CarryArgs`, `plainModelID`, `modelLabel`; `ObservedValue.Session` set in apply.go `applyLine`; `trackedLaunch.launch` (cmd/yoloctl/session_identity.go L364-L418); tests carry_test.go, statusline_identity_test.go and `TestResumeCarriesTheConversationsLastEffortAndModel`. Verified at `680ccdde26f2` and accompanying changes.
 3. <a id="source-3"></a> [policy.go](../../internal/agentsession/policy.go#L141-L216) — `Argv`, `withoutValueArgs`.
 4. <a id="source-4"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L88-L110) — the Codex block, `resume_omit_value_args`.
 5. <a id="source-5"></a> [Codex 0.170 resume configuration](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/tui/src/app/config_persistence.rs#L31-L55) — native restore and explicit overrides.
-6. <a id="source-6"></a> [Native selection](../../cmd/yoloctl/session_model.go#L16-L100) — `selectManagedModel` uses the selection contract of the profile's adapter.
-7. <a id="source-7"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L967-L993) — `resolveSessionArgvWithPiBinding`.
+6. <a id="source-6"></a> [Native selection](../../cmd/yoloctl/session_model.go#L16-L104) — `selectManagedModel` uses the selection contract of the profile's adapter, with `nativeResume` (cmd/yoloctl/session_model.go L132-L166). Verified at `680ccdde26f2` and accompanying changes.
+7. <a id="source-7"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L972-L997) — `resolveSessionArgvWithPiBinding`.
 8. <a id="source-8"></a> [Holder check](../../internal/boxstate/boxstate.go#L672-L690) — `probeHolderMarker` and `acceptHolderStats`.
-9. <a id="source-9"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L129-L206) — `buildInspectModelResolution`.
-10. <a id="source-10"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L291-L416) — selection after the saved target check and before environment wrapping.
+9. <a id="source-9"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L188-L212) — `buildInspectModelResolution`, `inspectModelObservation`, `buildInspectReport` (cmd/yoloctl/agentbox_inspect.go L507-L537) and `LiveLaunch` (internal/agentsession/status.go L475-L495). Verified at `680ccdde26f2` and accompanying changes.
+10. <a id="source-10"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L295-L418) — selection after the saved target check and before environment wrapping.
 11. <a id="source-11"></a> [Marker publication](../../internal/session/holder.go#L283-L290) — the holder stores the same stats-session digest that it reports through its socket.
 12. <a id="source-12"></a> [Real holder test](../../internal/session/stats_test.go#L410) — `TestModelSelectionMatchesRealHolderStats` compares the published marker and socket response.
-13. <a id="source-13"></a> [Image lookup for inspect](../../cmd/yoloctl/agentbox_inspect.go#L208-L256) — `inspectCodexImageModels`.
+13. <a id="source-13"></a> [Image lookup for inspect](../../cmd/yoloctl/agentbox_inspect.go#L214-L260) — `inspectCodexImageModels`.
 14. <a id="source-14"></a> [Codex table normalization](../../internal/modelcatalog/catalog.go#L44-L92) — `NormalizeCodex`.
 15. <a id="source-15"></a> [Installed catalog registration](../../internal/modelcatalog/registry.go#L104-L198) — `Registry.Save` and `Registry.Load`.
 16. <a id="source-16"></a> [Codex image requirements path](../../internal/features/codex.go#L19-L44) — `codexRequirementsDockerfile`.
@@ -136,7 +136,7 @@ can differ from the launch default. [26](#source-26)
 20. <a id="source-20"></a> [Prepared model inputs](../../internal/modelcatalog/registry.go#L45-L68) — restored and passed to the image worker by digest and platform.
 21. <a id="source-21"></a> [agy.yaml](../../internal/agentprofile/builtin/agy.yaml#L54-L62) — model label and conditional `omit_value_args`; `TestAgyLearnsFromItsStatusLineAndResumesWithItsModel` and `TestAgyFailedResumeRetriesWithTheBoxArguments` in cmd/yoloctl/agy_session_test.go. The native flag result is from the team's 2026-12-10 headless `-p "/effort"` probe on agy 1.5.25.
 22. <a id="source-22"></a> [Managed launch refresh](../../internal/agentbox/codex_projection.go#L469-L496) — `RefreshCodexTeam`.
-23. <a id="source-23"></a> [Writer and composition](../../internal/agentbox/codex_projection.go#L755-L885) — `writeCodexProjection` and `composeCodexRequirements`.
-24. <a id="source-24"></a> [Launch rendering and catalog selection](../../internal/agentbox/codex_projection.go#L618-L714) — `RepublishCodexProjection`, `CodexProjectionReason`, `PublishCodexUpdate` and `RestoreCodexUpdate`.
-25. <a id="source-25"></a> [Pi launch and manual selectors](../../cmd/yoloctl/session_model.go#L172-L251) — `piModelArguments` and `piModelOptions`. Verified at `6c31be062` and accompanying changes.
+23. <a id="source-23"></a> [Writer and composition](../../internal/agentbox/codex_projection.go#L756-L899) — `writeCodexProjection`, `codexModelOption`, `renderCodexProjection` and `composeCodexRequirements`, with `CodexModelOption` (internal/modelcatalog/codex_options.go L5-L34). Verified at `680ccdde26f2` and accompanying changes.
+24. <a id="source-24"></a> [Launch rendering and catalog selection](../../internal/agentbox/codex_projection.go#L618-L715) — `RepublishCodexProjection`, `CodexProjectionReason`, `PublishCodexUpdate` and `RestoreCodexUpdate`.
+25. <a id="source-25"></a> [Pi launch and manual selectors](../../cmd/yoloctl/session_model.go#L176-L265) — `piModelArguments`, `piSubcommand` and `piModelOptions`. Verified at `680ccdde26f2` and accompanying changes.
 26. <a id="source-26"></a> [OpenCode model and variant pair](../../cmd/yoloctl/opencode_launch.go#L129-L244) — selection and config merge, with `readOpenCodeModelOptions` in session_model.go. Verified at `2f2f3c8c6` and accompanying changes.

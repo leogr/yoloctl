@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/features"
+	"github.com/leogr/yoloctl/internal/session"
 )
 
 func TestDefaultPromptOnManagedLaunch(t *testing.T) {
@@ -171,6 +173,82 @@ func TestOpenCodeModelWithStablePrompt(t *testing.T) {
 		}
 		if mode == agentbox.ModeTeam && (lines[1] != "messages" || !slices.Contains(config.Plugin, features.OpenCodeDeliveryServer)) {
 			t.Fatalf("missing team delivery: %q", out)
+		}
+	}
+}
+
+// The stand-in verifies the required environment and prints the final native
+// arguments. A readable recipe path exercises the shell's extension branch.
+func piArgumentRecorder(t *testing.T) func(*testing.T, []string, []string) {
+	t.Helper()
+	dir := t.TempDir()
+	program := filepath.Join(dir, "pi")
+	if err := os.WriteFile(program, []byte("#!/bin/sh\n[ \"$PI_CODING_AGENT_DIR\" = /home/sandbox/.pi/agent ] || exit 1\nprintf '%s\\n' \"$@\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return func(t *testing.T, argv, want []string) {
+		t.Helper()
+		argv = slices.Clone(argv)
+		if i := slices.Index(argv, features.PiRecipeExtension); i >= 0 {
+			argv[i] = program
+		}
+		out, err := exec.CommandContext(t.Context(), argv[0], argv[1:]...).CombinedOutput()
+		if err != nil || string(out) != strings.ReplaceAll(strings.Join(want, "\n"), features.PiRecipeExtension, program)+"\n" {
+			t.Fatalf("Pi arguments %q (%v), want %q", out, err, want)
+		}
+	}
+}
+
+func checkPiCommandSelection(t *testing.T, selection *session.ModelSelection, requested bool) {
+	t.Helper()
+	const reason = "yoloctl skipped the box model and effort for this Pi command"
+	if !requested && selection != nil || requested && (selection == nil || *selection != (session.ModelSelection{Reason: reason})) {
+		t.Fatalf("command selection %+v, requested=%t", selection, requested)
+	}
+}
+
+func TestPiManualCommandPosition(t *testing.T) {
+	check := piArgumentRecorder(t)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	p, err := agentprofile.Lookup("pi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Name = "pi-dir"
+	p.DefaultArgs = []string{"--agent-dir"}
+	if err := p.Save(); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{agentbox.ModeSolo, agentbox.ModeTeam} {
+		for _, binding := range []string{"", "fixture"} {
+			for _, requested := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/binding=%t/request=%t", mode, binding != "", requested), func(t *testing.T) {
+					cfg := &agentbox.Config{Name: "coder", Agent: "pi", AgentSession: &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual}}
+					if requested {
+						cfg.Model, cfg.Effort = "one/model-a", "high"
+					}
+					if mode == agentbox.ModeTeam {
+						cfg.Features = []string{boxskills.TeamFeature}
+					}
+					launch := agentbox.PromptLaunch{File: boxskills.PromptFile(cfg.Name), Version: agentbox.PromptTextVersion(mode)}
+					for _, verb := range []string{"auth", "mcp", "config", "install", "remove", "uninstall", "update", "list", "split"} {
+						cfg.AgentExtraArgs = []string{verb}
+						want := cfg.AgentExtraArgs
+						if verb == "split" {
+							cfg.Agent = p.Name
+							cfg.AgentExtraArgs = []string{"custom path", "auth"}
+							want = slices.Concat(p.DefaultArgs, cfg.AgentExtraArgs)
+						}
+						argv, selection, err := resolveSessionArgvWithPiBinding(t.Context(), cfg, binding, launch)
+						if err != nil {
+							t.Fatal(err)
+						}
+						checkPiCommandSelection(t, selection, requested)
+						check(t, argv, want)
+					}
+				})
+			}
 		}
 	}
 }

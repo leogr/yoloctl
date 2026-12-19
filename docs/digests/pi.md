@@ -148,8 +148,7 @@ registration is seen. The installed variant resolves the selected store once
 and passes it to both verbs; a failed selection gets the unreadable-client
 reason. [40](#source-40) [41](#source-41) [42](#source-42)
 
-[FACT] A solo or team launch loads the private Pi extension alongside any
-resume validator. It reads the stable file once, when Pi loads the
+[FACT] On a fresh or manual launch with a leading Pi subcommand, yoloctl omits the prompt and recipe extensions. For a solo or team conversation, yoloctl supplies the private Pi extension alongside any resume validator. It reads the stable file once, when Pi loads the
 extension, and each run appends that captured text to Pi's resolved
 `appendSystemPrompt`, after any existing text. For an eligible user prompt
 the extension can also return a separate `team-facts` message; start and
@@ -188,21 +187,21 @@ discovery of personal and project prompt sources. [37](#source-37)
 26. <a id="source-26"></a> [Pi v1.9.1 selector](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/src/main.ts#L433-L461) — local ID, cross-project fork and absent session.
 27. <a id="source-27"></a> [Pi v1.9.1 storage](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/src/core/session-manager.ts#L549-L564) — default path and header.
 28. <a id="source-28"></a> [Saved ID report](../../internal/features/pi-recipe-observe.mjs#L63-L79) — `reportSaved`. Verified on `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.
-29. <a id="source-29"></a> [Image-drift check](../../cmd/yoloctl/session_client.go#L470-L506) — live holder before the fresh-launch guard.
+29. <a id="source-29"></a> [Image-drift check](../../cmd/yoloctl/session_client.go#L554-L598) — live holder before the fresh-launch guard.
 30. <a id="source-30"></a> [Pi startup verification](../../internal/features/pi-recipe-observe.mjs#L14-L51) — exact UUID or fork from the requested transcript.
 31. <a id="source-31"></a> [Pi launch wrapper](../../cmd/yoloctl/session_pi_observe.go#L46-L69) — required validator for managed resume.
-32. <a id="source-32"></a> [Tracked startup result](../../cmd/yoloctl/session_identity.go#L379-L406) — launch scope and host-visible Pi recovery.
+32. <a id="source-32"></a> [Tracked startup result](../../cmd/yoloctl/session_identity.go#L398-L426) — launch scope and host-visible Pi recovery.
 33. <a id="source-33"></a> [Holder exit](../../internal/session/holder.go#L423-L469) — display and exit record.
 34. <a id="source-34"></a> [Pi diagnostic](../../internal/session/pi_resume.go#L10-L60) — launch flag, matching and scoped remedy.
-35. <a id="source-35"></a> [Attach handoff](../../cmd/yoloctl/session_client.go#L328-L342) — same-launch refusal after a failed dial; `awaitRecordedExitAfterDial` (L1097-L1128) rereads while the socket is gone and the holder runs, with the owned attach setup's two-minute fail-safe; `TestAwaitRecordedExitAfterDialEnds`; `TestPiResumeRefusalAfterAttachSocketWasReady`.
+35. <a id="source-35"></a> [Attach handoff](../../cmd/yoloctl/session_client.go#L326-L361) — same-launch refusal after a failed dial; `awaitRecordedExitAfterDial` (L1243-L1280) rereads while the socket is gone and the holder runs, with the owned attach setup's two-minute fail-safe; `TestAwaitRecordedExitAfterDialEnds`; `TestPiResumeRefusalAfterAttachSocketWasReady`.
 36. <a id="source-36"></a> [Pi listener command](../../internal/features/pi-airc-listener.mjs#L253-L287) — `registerCommand` uses the launch default or the exact requested mode.
-37. <a id="source-37"></a> [Pi extension flag](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`; validation wrapper in session_pi_observe.go L49-L69.
+37. <a id="source-37"></a> [Pi extension flag](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`; validation wrapper in session_pi_observe.go L49-L69, `trackedLaunch.launch` (cmd/yoloctl/session_identity.go L364-L418) and `resolveSessionArgvWithPiBinding` (cmd/yoloctl/session_client.go L972-L997). Verified at `680ccdde26f2` and accompanying changes.
 38. <a id="source-38"></a> [Pi instruction extension](../../assets/instructions-v1/hooks/pi.mjs#L21-L42) — stable append and prompt reminder.
 39. <a id="source-39"></a> [Pi v1.10.0 extension runner](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/core/extensions/runner.ts#L1357-L1403) — per-run append options.
 40. <a id="source-40"></a> [Pi listener admission](../../internal/features/pi-airc-listener.mjs#L15-L103) — `parseAIRCStatus`, `deliveryPending`, `consumerRow`, `registrationTime`; `start` (L198-L251) checks before spawn and polls for the registration.
 41. <a id="source-41"></a> [Installed listener](../../internal/features/airc_runtime.go#L47-L74) — `selectedPiListener` literal substitutions.
 42. <a id="source-42"></a> [AIRC rc.10 subscriber skip](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1706-L1755) — a plain subscriber registers with a pending batch and first delivers its skip notice.
-43. <a id="source-43"></a> [Pi launch selection](../../cmd/yoloctl/session_model.go#L172-L251) — `piModelArguments` and `piModelOptions`, called by `selectManagedModel` at L19–56. Verified at `6c31be062` and accompanying changes.
+43. <a id="source-43"></a> [Pi launch selection](../../cmd/yoloctl/session_model.go#L176-L265) — `piModelArguments`, `piSubcommand` and `piModelOptions`, called by `selectManagedModel` at L19–70. Verified at `680ccdde26f2` and accompanying changes.
 44. <a id="source-44"></a> [Pi 1.10.0 model resolution](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/core/model-resolver.ts#L460-L505) — provider match and ambiguity, model comparison at L242–251.
 45. <a id="source-45"></a> [Pi 1.10.0 agent directory](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/cli/agent-dir-arg.ts#L24-L42) — `takeAgentDirArg`.
 46. <a id="source-46"></a> [Pi 1.10.0 options](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/cli/args.ts#L119-L305) — `parseArgs`.
