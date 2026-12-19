@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 
+	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/atomicfile"
+	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/logging"
 )
 
@@ -50,7 +53,8 @@ func teamEffectStatus(err error) string {
 		return teamDone
 	}
 	var commit *atomicfile.CommitError
-	if cliUncertain(err) || workerEffectsUncertain(err) || errors.As(err, &commit) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	var runUnknown *container.RunUnknown
+	if errors.As(err, &runUnknown) || cliUncertain(err) || workerEffectsUncertain(err) || errors.As(err, &commit) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return teamUnknown
 	}
 	return teamFailed
@@ -58,7 +62,12 @@ func teamEffectStatus(err error) string {
 
 func (r *teamBoxOutcome) declaration(err error) {
 	if r != nil {
-		r.Declaration = teamEffectStatus(err)
+		var saved *agentbox.SavedDeclarationError
+		if errors.As(err, &saved) {
+			r.Declaration = teamDone
+		} else {
+			r.Declaration = teamEffectStatus(err)
+		}
 	}
 }
 func (r *teamBoxOutcome) enrollment(outcome enrollOutcome, err error) {
@@ -97,10 +106,13 @@ func (r *teamBoxOutcome) session(err error) {
 		return
 	}
 	r.Session = teamEffectStatus(err)
-	if r.Session == teamDone && r.MembershipSaved == teamDone && r.MembershipApplied == teamDone && r.Invitation != teamSkipped {
+}
+func (r *teamBoxOutcome) listenerStarted(listener *controller.ListenerStart) {
+	if r != nil && listener != nil {
 		r.Listener = teamUnknown
 	}
 }
+
 func (r *teamBoxOutcome) client(err error) {
 	if r == nil || errors.Is(err, errNotChatParticipant) {
 		return

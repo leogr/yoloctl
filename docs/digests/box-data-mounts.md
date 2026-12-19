@@ -107,7 +107,7 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 24. <a id="source-24"></a> [Source ownership for archive](../../internal/agentbox/codex_projection.go#L148-L159) — checks the source declaration and the retained file before omission.
 25. <a id="source-25"></a> [Policy and declaration validation](../../internal/agentbox/data_mounts.go#L87-L142).
 26. <a id="source-26"></a> [Native projection regression](../../internal/agentbox/data_mounts_test.go#L98-L113) — legacy resolution keeps only explicit leaves.
-27. <a id="source-27"></a> [Save before identity publication](../../internal/agentbox/agentbox.go#L766-L817).
+27. <a id="source-27"></a> [Save before identity publication](../../internal/agentbox/agentbox.go#L776-L832).
 28. <a id="source-28"></a> [Prospective set validation](../../cmd/yoloctl/agentbox_reconcile.go#L793-L822).
 29. <a id="source-29"></a> [Retained ownership recreate decision](../../internal/agentbox/diff.go#L394-L397).
 30. <a id="source-30"></a> [First assignment proof for the retained projection](../../internal/agentbox/codex_projection.go#L271-L310).

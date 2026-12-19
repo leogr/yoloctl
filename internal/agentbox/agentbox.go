@@ -757,6 +757,16 @@ func (c *Config) Validate() error {
 	return nil
 }
 
+// SavedDeclarationError distinguishes a completed manifest write from a
+// failure to refresh its derived projection.
+type SavedDeclarationError struct{ Cause error }
+
+func (e *SavedDeclarationError) Error() string {
+	return fmt.Sprintf("box declaration is saved; updating its projection failed: %v", e.Cause)
+}
+
+func (e *SavedDeclarationError) Unwrap() error { return e.Cause }
+
 // Save writes the config atomically (tmp + rename). Auto-fills
 // SchemaVersion if unset, then Validates.
 func (c *Config) Save() error {
@@ -810,9 +820,14 @@ func (c *Config) Save() error {
 	}
 	c.path = path
 	if spaceenv.Native() && agentprofile.ModelAdapterFor(agentprofile.AdapterOf(previousAgent)) == agentprofile.ModelCodex && agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) != agentprofile.ModelCodex {
-		return releaseCodexProjection(c)
+		err = releaseCodexProjection(c)
+	} else {
+		err = c.refreshSavedCodexProjection()
 	}
-	return c.refreshSavedCodexProjection()
+	if err != nil {
+		return &SavedDeclarationError{Cause: err}
+	}
+	return nil
 }
 
 // Delete removes the agentbox YAML file. Returns fs.ErrNotExist if

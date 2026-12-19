@@ -29,6 +29,8 @@ type fakeChatControl struct {
 	channelState      string
 	loseAppliedAck    bool
 	loseArchiveStatus bool
+	inviteFailure     string
+	invitedAccount    string
 	applied           managedchat.Rendered
 	calls             []string
 }
@@ -94,12 +96,20 @@ func (f *fakeChatControl) serve(t *testing.T, store managedchat.Store) managedch
 			case request.Op == "status" && f.channelState == "archived" && f.loseArchiveStatus:
 				f.loseArchiveStatus = false
 			case request.Op == "channel_access" && request.Action == managedchat.ChannelInvite:
+				if f.inviteFailure == "refused" {
+					reply = map[string]any{"ok": false, "error": "fixture refusal", "code": "INVALID_ACCOUNT"}
+					break
+				}
+				f.invitedAccount = request.Account
+				if f.inviteFailure != "" {
+					break
+				}
 				yes, zero := true, uint64(0)
-				reply = map[string]any{"ok": true, "result": managedchat.ChannelAccessResult{
-					Channel: request.Channel, ID: f.channelID, Action: request.Action, Account: request.Account,
+				result := managedchat.ChannelAccessResult{Channel: request.Channel, ID: f.channelID, Action: managedchat.ChannelInvite,
 					Mode: managedchat.ChannelOpen, Generation: f.applied.Generation, Digest: f.applied.ConfigSHA256, Incarnation: incarnation,
-					Granted: &yes, Readable: &yes, Pending: &yes, JoinedSessions: &zero, KickedSessions: &zero,
-				}}
+					Account: request.Account, Granted: &yes, Readable: &yes, Pending: &yes, JoinedSessions: &zero, KickedSessions: &zero}
+				reply = map[string]any{"ok": true, "result": result}
+			case request.Op == "channel_status" && f.invitedAccount != "" && f.inviteFailure == "lost and unreadable":
 			case request.Op == "channel_status":
 				status := managedchat.ChannelStatus{
 					Channel: request.Channel, ID: f.channelID, State: f.channelState,
@@ -107,6 +117,10 @@ func (f *fakeChatControl) serve(t *testing.T, store managedchat.Store) managedch
 				}
 				if f.schema == managedchat.InviteAccessSchema {
 					status.Grants, status.Joined = []managedchat.ChannelGrant{}, []managedchat.ChannelJoined{}
+					if f.invitedAccount != "" {
+						pending := true
+						status.Grants = append(status.Grants, managedchat.ChannelGrant{Account: f.invitedAccount, Pending: &pending})
+					}
 					if f.channelState == "active" {
 						mode := managedchat.ChannelOpen
 						status.Mode = &mode

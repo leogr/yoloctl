@@ -109,7 +109,7 @@ attempts check the original member and holder before input.
 12. <a id="source-12"></a> [Dispatch and recording](../../cmd/yoloctl/trigger_dispatch_linux.go#L35-L117).
 13. <a id="source-13"></a> [Attempt settlement and links](../../internal/controller/trigger_activity.go#L73-L134).
 14. <a id="source-14"></a> [Receipt reservations](../../internal/controller/holds.go#L29).
-15. <a id="source-15"></a> [Holder, enrollment and starter capture](../../cmd/yoloctl/lifecycle_events.go#L137-L192) — `reportSessionStarted` and `sessionListenerStart`.
+15. <a id="source-15"></a> [Holder, enrollment and starter capture](../../cmd/yoloctl/lifecycle_events.go#L137-L193) — `reportSessionStarted` and `sessionListenerStart`.
 16. <a id="source-16"></a> [Observer at release](../../internal/controller/lifecycle_events.go#L108-L149).
 17. <a id="source-17"></a> [Scoped report reader and current launch checks](../../cmd/yoloctl/lifecycle_foreground.go#L16-L109).
 18. <a id="source-18"></a> [Managed recreate completion](../../cmd/yoloctl/managed_applier.go#L135-L199).

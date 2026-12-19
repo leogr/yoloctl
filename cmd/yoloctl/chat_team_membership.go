@@ -8,7 +8,6 @@ import (
 	"os"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
-	"github.com/leogr/yoloctl/internal/atomicfile"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -153,15 +152,15 @@ func (p teamMembershipPlan) enrollSaved(ctx context.Context, cfg *agentbox.Confi
 	}
 	store, err := nativeChatStoreFn()
 	if err != nil {
-		return outcome, err
+		return outcome, &controller.EffectsUncertain{Cause: err}
 	}
 	room, err := p.checkedRoom(store)
 	if err != nil {
-		return outcome, err
+		return outcome, &controller.EffectsUncertain{Cause: err}
 	}
 	saved, err := agentbox.Load(cfg.Space, cfg.Name)
 	if err != nil || saved.ID != cfg.ID || agentbox.Mode(saved) != agentbox.ModeTeam || saved.ID == "" {
-		return outcome, errors.Join(err, errors.New("saved team box identity could not be verified; inspect box show and chat status"))
+		return outcome, &controller.EffectsUncertain{Cause: errors.Join(err, errors.New("saved team box identity could not be verified"))}
 	}
 	boxes, err := newBoxStateResolver().ResolveSpace(ctx, cfg.Space, boxstate.RuntimeInventory)
 	if err != nil {
@@ -266,25 +265,48 @@ func (p teamMembershipPlan) revokeBeforeSave(ctx context.Context, cfg *agentbox.
 	return nil
 }
 
+// teamEnrollmentFailure chooses a recovery from the durable member and the
+// recorded invitation outcome. A lost reply never authorizes another write.
 func teamEnrollmentFailure(cfg *agentbox.Config, outcome enrollOutcome, cause error, start bool) error {
 	suffix := ""
 	if start {
 		suffix = fmt.Sprintf(", then yoloctl box start %s --space %s", cfg.Name, cfg.Space)
 	}
+	uncertain := teamEffectStatus(cause) == teamUnknown
+	var pending *chatPublicationError
+	if errors.As(cause, &pending) {
+		// The room error's ensure-only remedy is incomplete for a first enrollment.
+		cause = pending.cause
+	}
+	group := outcome.Invitations
+	unresolved := group != nil && group.Failed != nil && group.Failed.State != "refused"
+	completed := group != nil && len(group.Completed) > 0 && group.Failed == nil && len(group.Unattempted) == 0
+	unknown := uncertain || unresolved || completed
+	add := fmt.Sprintf("run yoloctl chat channel add %s '#space' --space %s", cfg.Name, cfg.Space)
 	var action string
-	var commit *atomicfile.CommitError
 	switch {
-	case cliUncertain(cause) || workerEffectsUncertain(cause) || errors.As(cause, &commit) || errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded):
-		action = fmt.Sprintf("inspect yoloctl box show %s --space %s and yoloctl chat status --space %s --json", cfg.Name, cfg.Space, cfg.Space)
+	case unknown:
+		action = teamInspection(cfg)
 	case outcome.Target.MemberID == "":
 		action = fmt.Sprintf("run yoloctl chat enroll %s --space %s%s", cfg.Name, cfg.Space, suffix)
 	case outcome.PublicationFailed:
-		action = fmt.Sprintf("run yoloctl chat ensure --space %s%s", cfg.Space, suffix)
+		action = fmt.Sprintf("run yoloctl chat ensure --space %s, then %s after publication succeeds%s", cfg.Space, add, suffix)
 	default:
-		action = fmt.Sprintf("check channel access and run yoloctl chat channel add %s '#space' --space %s if the grant is missing%s", cfg.Name, cfg.Space, suffix)
+		action = add + suffix
 	}
-	result := fmt.Errorf("team declaration saved for %s; enrollment did not finish: %w; %s", cfg.Name, cause, action)
-	if outcome.PublicationFailed {
+	stage := "enrollment did not finish"
+	switch {
+	case completed:
+		stage = "member and invitation confirmed, but reading final chat status failed"
+	case unresolved:
+		stage = "default invitation outcome is unknown"
+	case group != nil && group.Failed != nil:
+		stage = "default invitation was refused"
+	case outcome.Target.MemberID != "" && group != nil && len(group.Unattempted) != 0:
+		stage = "member saved, default invitation was not attempted"
+	}
+	result := fmt.Errorf("team declaration saved for %s; %s: %w; %s", cfg.Name, stage, cause, action)
+	if unknown || outcome.PublicationFailed {
 		return &controller.EffectsUncertain{Cause: result}
 	}
 	return result
@@ -412,27 +434,35 @@ func printTeamChatDiff(out io.Writer, cfg *agentbox.Config) error {
 	return err
 }
 
+func teamInspection(cfg *agentbox.Config) string {
+	return fmt.Sprintf("inspect yoloctl box show %s --space %s and yoloctl chat status --space %s --json", cfg.Name, cfg.Space, cfg.Space)
+}
+
 // A known failure after the declaration changed keeps its exact saved identity.
 // A missing run can be started once enrollment is complete; an incompatible
 // survivor needs its usual recreation remedy. Unknown state is only observed.
 func teamAllocationFailure(ctx context.Context, cfg *agentbox.Config, cause error, enrollmentPending bool) error {
-	observe := fmt.Sprintf("inspect yoloctl box show %s --space %s and yoloctl chat status --space %s --json", cfg.Name, cfg.Space, cfg.Space)
+	observe := teamInspection(cfg)
 	if teamEffectStatus(cause) == teamUnknown || ctx.Err() != nil {
-		return fmt.Errorf("%w; %s", cause, observe)
+		return &controller.EffectsUncertain{Cause: fmt.Errorf("%w; %s", cause, observe)}
 	}
 	box, err := newBoxStateResolver().ResolveOne(ctx, cfg.Space, cfg.Name, boxstate.FullDiff)
 	if err != nil || box.Config == nil || box.Config.ID != cfg.ID {
-		return fmt.Errorf("%w; %s", cause, observe)
+		return &controller.EffectsUncertain{Cause: fmt.Errorf("%w; %s", cause, observe)}
 	}
 	if damage := boxstate.ProgramSetDamageMessage(box.Reasons); damage != "" {
 		return fmt.Errorf("%w. %s", cause, damage)
 	}
+	if box.Runtime == boxstate.RuntimeUnknown || box.Runtime == boxstate.RuntimeUnavailable ||
+		(box.Runtime != boxstate.RuntimeMissing && (box.Drift == boxstate.DriftUnknown || box.Drift == boxstate.DriftError)) {
+		return &controller.EffectsUncertain{Cause: fmt.Errorf("%w; %s", cause, observe)}
+	}
 	switch {
-	case enrollmentPending && box.Runtime == boxstate.RuntimeMissing:
+	case enrollmentPending && (box.Runtime == boxstate.RuntimeMissing || box.Drift == boxstate.DriftInSync):
 		return fmt.Errorf("team declaration saved for %s: %w; run yoloctl chat enroll %s --space %s, then yoloctl box start %s --space %s", cfg.Name, cause, cfg.Name, cfg.Space, cfg.Name, cfg.Space)
-	case enrollmentPending && (box.Runtime == boxstate.RuntimeRunning || box.Runtime == boxstate.RuntimeStopped):
+	case enrollmentPending && box.Drift == boxstate.DriftNeedsRecreate:
 		return fmt.Errorf("team declaration saved for %s: %w; run yoloctl box recreate %s --space %s, then yoloctl chat enroll %s --space %s", cfg.Name, cause, cfg.Name, cfg.Space, cfg.Name, cfg.Space)
-	case box.Runtime == boxstate.RuntimeMissing || box.Runtime == boxstate.RuntimeStopped && box.Drift == boxstate.DriftInSync:
+	case box.Runtime == boxstate.RuntimeMissing || box.Drift == boxstate.DriftInSync:
 		return fmt.Errorf("%w; run yoloctl box start %s --space %s", cause, cfg.Name, cfg.Space)
 	case box.Drift == boxstate.DriftNeedsRecreate:
 		return fmt.Errorf("%w; run yoloctl box recreate %s --space %s", cause, cfg.Name, cfg.Space)

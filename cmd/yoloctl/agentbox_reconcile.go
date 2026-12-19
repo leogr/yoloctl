@@ -1025,6 +1025,7 @@ func applyBoxChange(ctx context.Context, lock *agentsession.BoxLock, out io.Writ
 		ctx = agentbox.WithChatFolderPreservation(ctx, spaceenv.Current().DiskID, cfg.Name, p.membership.FolderMoves)
 	}
 	enrollmentAttempted := false
+	var enrollmentFailure error
 	rc := p.requested
 	if !mutated && !rc.Role {
 		cliInfo(logging.Box, "box %s: manifest already holds the requested values", cfg.Name)
@@ -1068,6 +1069,9 @@ func applyBoxChange(ctx context.Context, lock *agentsession.BoxLock, out io.Writ
 		effects.declaration(err)
 		if err != nil {
 			if p.membership.Revoke != "" {
+				if effects != nil && effects.Declaration == teamDone {
+					return err
+				}
 				if teamEffectStatus(err) == teamUnknown {
 					return &controller.EffectsUncertain{Cause: fmt.Errorf("box %s was revoked, but its declaration save is unconfirmed: %w. Inspect yoloctl box show %s --space %s and yoloctl chat status --space %s --json", cfg.Name, err, cfg.Name, cfg.Space, cfg.Space)}
 				}
@@ -1083,7 +1087,8 @@ func applyBoxChange(ctx context.Context, lock *agentsession.BoxLock, out io.Writ
 					effects.enrollment(outcome, err)
 				}
 				if err != nil {
-					return teamEnrollmentFailure(saved, outcome, err, p.runtime != boxstate.RuntimeMissing)
+					enrollmentFailure = teamEnrollmentFailure(saved, outcome, err, p.runtime != boxstate.RuntimeMissing)
+					return enrollmentFailure
 				}
 				if outcome.Target.MemberID != "" {
 					cliNotice(logging.Chat, "enrolled %s as member %s and invited it to #space", saved.Name, outcome.Target.MemberID)
@@ -1131,6 +1136,9 @@ func applyBoxChange(ctx context.Context, lock *agentsession.BoxLock, out io.Writ
 		return nil
 	}
 	err := setReconcile(agentbox.WithRequestedChange(ctx, rc), lock, out, client, cfg, cfg.Name)
+	if enrollmentFailure != nil {
+		return enrollmentFailure
+	}
 	if p.allocating() && effects != nil && effects.Container == teamSkipped {
 		effects.container(err)
 	}
@@ -1138,7 +1146,7 @@ func applyBoxChange(ctx context.Context, lock *agentsession.BoxLock, out io.Writ
 		if p.membership.Enroll && !enrollmentAttempted {
 			return teamAllocationFailure(ctx, cfg, err, true)
 		}
-		if p.membership.Enroll && effects != nil && effects.Invitation == teamDone {
+		if p.allocating() && effects != nil {
 			return teamAllocationFailure(ctx, cfg, err, false)
 		}
 		return err
@@ -1413,6 +1421,9 @@ func reconcileAndPrint(ctx context.Context, lock *agentsession.BoxLock, out io.W
 	agentSession := newAgentAllocation(ctx, cfg)
 	result, err := reconcileManagedWithAllocation(ctx, lock, client, cfg, out, agentSession.prepare)
 	if err != nil {
+		if teamOutcome(ctx) != nil {
+			return err
+		}
 		return savedDeclarationError(ctx, cfg, err)
 	}
 	if err := printReconcileResult(name, result); err != nil {
@@ -1477,12 +1488,12 @@ func reconcileManagedWithAllocation(ctx context.Context, lock *agentsession.BoxL
 // start's one chat connect. A chat command owns the connection after its
 // membership publication. A no-op or a forwards-only change connects nothing.
 func settleManagedReconcile(ctx context.Context, lock *agentsession.BoxLock, tracking *conversationTracking, cfg *agentbox.Config, result agentbox.ReconcileResult, notice io.Writer) error {
-	if err := applySessionStart(lock, tracking, result.ContainerCreated, false, notice); err != nil {
-		return fmt.Errorf("container of box %s was replaced, but recording that for its conversation failed: %w", cfg.Name, err)
-	}
 	started := result.ContainerCreated || result.ContainerRecreated || result.ContainerRestarted
 	if started {
 		teamOutcome(ctx).container(nil)
+	}
+	if err := applySessionStart(lock, tracking, result.ContainerCreated, false, notice); err != nil {
+		return fmt.Errorf("container of box %s was replaced, but recording that for its conversation failed: %w", cfg.Name, err)
 	}
 	if started && !agentbox.StoppedCreation(ctx) && !agentbox.ChatRecreateAllowed(ctx) {
 		connectStartedChatParticipantFn(ctx, cfg, notice)

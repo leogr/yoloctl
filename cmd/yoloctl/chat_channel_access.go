@@ -135,7 +135,7 @@ func applyLiveChannelAccess(ctx context.Context, store managedchat.Store, room *
 			return nil, err
 		}
 	}
-	control, err := openChannelAccessControl(ctx, store.Space, room, boxes)
+	control, err := openChannelAccessControlFn(ctx, store.Space, room, boxes)
 	if err != nil {
 		return nil, err
 	}

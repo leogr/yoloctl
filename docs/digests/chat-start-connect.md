@@ -73,7 +73,7 @@ holder launch that can arm delivery after a tracked resume.
 10. <a id="source-10"></a> [Server status marking](../../cmd/yoloctl/chat_participation.go#L356-L376) — `requireChatParticipationServer` refuses an old room, marks a failed status request and keeps the stopped service's `errChatServiceStopped` (chat_service.go).
 11. <a id="source-11"></a> [Start regressions](../../cmd/yoloctl/chat_participation_test.go#L170-L279).
 12. <a id="source-12"></a> [Copy regression](../../cmd/yoloctl/agentbox_copy_chat_test.go#L13).
-13. <a id="source-13"></a> [Managed reconcile tail](../../cmd/yoloctl/agentbox_reconcile.go#L1470-L1483) — `settleManagedReconcile`.
+13. <a id="source-13"></a> [Managed reconcile tail](../../cmd/yoloctl/agentbox_reconcile.go#L1481-L1491) — `settleManagedReconcile`.
 14. <a id="source-14"></a> [Verified client paths](../../internal/agentbox/chat.go#L596) — `ChatClientPaths`.
 15. <a id="source-15"></a> [Attach and use startup](../../cmd/yoloctl/session_client.go#L661-L726) — fresh container branches call connect before holder launch; the living holder returns before the container start.
 16. <a id="source-16"></a> [Attach order fixture](../../cmd/yoloctl/agentbox_start_test.go#L199) — `TestAttachConnectsChatBeforeFreshHolder` checks stopped, holder-only and repeated-attach paths.

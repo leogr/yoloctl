@@ -138,6 +138,7 @@ func reportSessionStarted(ctx context.Context, c *container.Client, cfg *agentbo
 	if holder == "" {
 		return
 	}
+	teamOutcome(ctx).listenerStarted(listener)
 	started, start := lifecycleFactForListener(ctx, cfg, controller.SessionStarted, listener)
 	foreground, report := lifecycleFact(ctx, cfg, controller.AgentSessionStarted)
 	report = report && reportsForegroundStart(reporter)

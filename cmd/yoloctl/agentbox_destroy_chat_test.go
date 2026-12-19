@@ -244,8 +244,14 @@ func TestWrappedDestroyKeepsSavedButUnappliedRevocationSuccessful(t *testing.T) 
 	if attempts != 1 || !strings.Contains(notice.String(), "run yoloctl chat ensure --space work") {
 		t.Fatalf("attempts %d, notice %q", attempts, notice.String())
 	}
-	if _, active := activeChatMember(loadRoom(t, store), "worker"); active {
+	room := loadRoom(t, store)
+	if _, active := activeChatMember(room, "worker"); active {
 		t.Fatal("revocation was not durable")
+	}
+	kept := &agentbox.Config{Name: "worker", Space: "work", ID: id, Agent: "claude", Features: []string{"yolo.team"}}
+	plan, err := teamMembershipFor(t.Context(), room, kept, true)
+	if err != nil || !plan.RevokedOnly || plan.Enroll || attempts != 1 {
+		t.Fatalf("pending destroy did not retain the revocation for the kept declaration: %+v %v, applications %d", plan, err, attempts)
 	}
 }
 

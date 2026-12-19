@@ -192,7 +192,7 @@ physical power loss.
 32. <a id="source-32"></a> [Legacy forwarding](../../internal/port/port.go#L94-L172) — inspected bridge/CID and `dnatExecArgs`; `legacyDNATTarget` verifies cleanup routing, and `TestLegacyDNATUsesSystemPathAndExactSelectedID` checks argv, mode and refusals.
 
 33. <a id="source-33"></a> [Saved apply errors](../../cmd/yoloctl/privileged_operator.go#L212) — `savedDeclarationError`.
-34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L910-L1170) — `prepareBoxChange` and `applyBoxChange`; `reconcileAndPrint` at L1412–1423.
+34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L910-L1178) — `prepareBoxChange` and `applyBoxChange`; `reconcileAndPrint` at L1420–1434.
 35. <a id="source-35"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L234-L298) — corrective edit before the requested-change plan and common apply.
 
 36. <a id="source-36"></a> [Declaration permission comparison](../../cmd/yoloctl/saved_permissions.go#L16) — immutable prior snapshot and removal warning, not runtime proof.
@@ -210,5 +210,5 @@ physical power loss.
 46. <a id="source-46"></a> [Declaration projection](../../internal/agentbox/change.go#L46-L123) — `ExpectedActual`.
 47. <a id="source-47"></a> [Requested reconciliation](../../internal/agentbox/reconcile.go#L256-L317) — `planRequestedReconcile`.
 48. <a id="source-48"></a> [Mixed switch refusal](../../internal/agentbox/change.go#L262-L279) — `TeamSwitchRecreateError`.
-49. <a id="source-49"></a> [Team membership admission](../../cmd/yoloctl/chat_team_membership.go#L313-L348) — `prepareTeamBoxChange`.
-50. <a id="source-50"></a> [Feature comparison](../../cmd/yoloctl/agentbox_reconcile.go#L1320-L1340) — `applySetOptions`.
+49. <a id="source-49"></a> [Team membership admission](../../cmd/yoloctl/chat_team_membership.go#L335-L370) — `prepareTeamBoxChange`.
+50. <a id="source-50"></a> [Feature comparison](../../cmd/yoloctl/agentbox_reconcile.go#L1328-L1348) — `applySetOptions`.

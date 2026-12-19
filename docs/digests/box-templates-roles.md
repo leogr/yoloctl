@@ -131,4 +131,4 @@ Preview shows the requested values and their origins. An empty `--model=` or
 25. <a id="source-25"></a> [Template settings](../../internal/boxtemplate/settings.go#L78-L120) — presence and value checks; `normalizeVariantMount` and `formatVariantMount` in variants.go compare and name mounts.
 26. <a id="source-26"></a> [Template preview](../../cmd/yoloctl/box_template.go#L326-L332) — `templatePreviewMount`; tmpfs entries at L610; tests in box_template_tmpfs_test.go.
 
-27. <a id="source-27"></a> [Role apply](../../cmd/yoloctl/agentbox_reconcile.go#L1014-L1217) — `applyBoxChange`, `installChangedRole`; `StagePromptRole` in internal/agentbox/prompt_text_role.go and `restartManaged` in cmd/yoloctl/agentbox.go.
+27. <a id="source-27"></a> [Role apply](../../cmd/yoloctl/agentbox_reconcile.go#L1014-L1225) — `applyBoxChange`, `installChangedRole`; `StagePromptRole` in internal/agentbox/prompt_text_role.go and `restartManaged` in cmd/yoloctl/agentbox.go.

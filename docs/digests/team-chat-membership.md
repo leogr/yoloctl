@@ -1,6 +1,6 @@
 # Team-mode chat membership
 
-Verification: `df91933d70c1c43e769e7f112271a3415307ebf3` and accompanying changes through the stable-text-v1 implementation.
+Verification: `5898f5a36b6527d8d8409993c1eae7e100e8b08e` and accompanying review fixes.
 
 [FACT] Only a real agent in effective `yolo.team` mode automatically enrolls
 when created, copied or edited into team mode, including an agent-kind change. The same creation path handles
@@ -31,10 +31,13 @@ settings, then replaces once. [1](#source-1) [6](#source-6) [7](#source-7)
 [FACT] Enrollment keeps its saved member, publication and invitation outcomes
 through failures. Box operations report their reached effects, including
 separate membership save/application, invitation and container/session/client
-state. Listener registration is independently observed. An unconfirmed reply
-requires inspection, and a pending publication names `chat ensure` while a
-failed invitation names the missing `chat channel add` grant. [8](#source-8)
-[9](#source-9)
+state. The session start report marks the listener unknown when it selected a
+starter, including for a reused member. Otherwise the listener is skipped.
+An unconfirmed invitation or a failed observation after a completed invitation
+requires inspection. Pending publication names `chat ensure` followed by the
+missing `chat channel add` grant. A failed projection refresh after a committed
+declaration write keeps the declaration effect done. [8](#source-8)
+[9](#source-9) [12](#source-12) [13](#source-13) [14](#source-14)
 
 [FACT] Manage's team-template creation receives the saved box ID, new member
 ID and default invitation result. A further selected channel gets a request
@@ -45,14 +48,17 @@ No container is created during this declaration-only flow. [10](#source-10)
 
 ## Sources
 
-1. <a id="source-1"></a> [Mode switch and enrollment](../../cmd/yoloctl/chat_team_membership.go#L31) — `planTeamMembership`, `teamMembershipFor`, `enrollSaved`, `revokeBeforeSave`, `prepareTeamBoxChange`.
+1. <a id="source-1"></a> [Mode switch and enrollment](../../cmd/yoloctl/chat_team_membership.go#L30) — `planTeamMembership`, `teamMembershipFor`, `enrollSaved`, `revokeBeforeSave`, `prepareTeamBoxChange`.
 2. <a id="source-2"></a> [Revocation query](../../internal/managedchat/model.go#L93) — `RevokedOnly`.
 3. <a id="source-3"></a> [Host setup and binding](../../cmd/yoloctl/chat_team_setup.go#L116) — `prepareTeamBoxWorker`, `reviewTeamBoxSetup`, `checkTeamChangeBinding`.
 4. <a id="source-4"></a> [Room setup dispatcher](../../cmd/yoloctl/chat_runtime.go#L67) — `runControllerChatRuntime`, `ExpectAbsent` checked after acquiring the space guard.
 5. <a id="source-5"></a> [Resolved template preview](../../cmd/yoloctl/box_template.go#L492) — `buildTemplatePreview`, `requireTemplatePreview`.
-6. <a id="source-6"></a> [One replacement](../../cmd/yoloctl/agentbox_reconcile.go#L1014) — `applyBoxChange` and membership hook.
+6. <a id="source-6"></a> [One replacement](../../cmd/yoloctl/agentbox_reconcile.go#L1021) — `applyBoxChange` and membership hook.
 7. <a id="source-7"></a> [Replacement hook](../../cmd/yoloctl/managed_applier.go#L96) — `createReplacement` checks absence before calling the request's hook.
 8. <a id="source-8"></a> [Durable member outcome](../../cmd/yoloctl/chat_runtime.go#L360) — `enrollOutcome`, `enrollBox`.
-9. <a id="source-9"></a> [Effect status](../../cmd/yoloctl/chat_team_result.go#L21) — `teamBoxOutcome`; recovery in `chat_team_membership.go` `teamEnrollmentFailure`.
+9. <a id="source-9"></a> [Effect status](../../cmd/yoloctl/chat_team_result.go#L21) — `teamBoxOutcome`; `teamEffectStatus`, `declaration`, `enrollment`, `listenerStarted`.
 10. <a id="source-10"></a> [Manage creation receipt](../../cmd/yoloctl/chat_manage_access.go#L104) — `manageManifestReceipt`, `runManageCreateStep`.
 11. <a id="source-11"></a> [Manage follow-up](../../internal/chatui/manage_template.go#L119) — `confirmCreateBox`.
+12. <a id="source-12"></a> [Team recovery](../../cmd/yoloctl/chat_team_membership.go#L270) — `teamEnrollmentFailure` uses recorded invitation outcomes.
+13. <a id="source-13"></a> [Declaration write](../../internal/agentbox/agentbox.go#L761) — `SavedDeclarationError`, `Config.Save` separates completed YAML from later projection failure.
+14. <a id="source-14"></a> [Session start report](../../cmd/yoloctl/lifecycle_events.go#L137) — `reportSessionStarted` records the selected listener starter.

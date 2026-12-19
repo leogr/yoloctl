@@ -392,6 +392,7 @@ func enrollBox(ctx context.Context, store managedchat.Store, room *managedchat.R
 	outcome.MembershipApplied = true
 	boxes, err = newBoxStateResolver().ResolveSpace(ctx, store.Space, boxstate.RuntimeInventory)
 	if err != nil {
+		outcome.PublicationFailed = true
 		return outcome, err
 	}
 	if err := synchronizeChatRolesFn(ctx, store.Space, store, boxes, notice); err != nil {

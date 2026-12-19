@@ -226,9 +226,19 @@ func chatEnrolledStartAdvice(space, box string) string {
 	return fmt.Sprintf("Box %s is enrolled. On the host, run yoloctl box start %s --space %s --no-attach to start the box and connect its space client.", box, box, space)
 }
 
-//nolint:staticcheck // ST1005: the approved remedy is a complete sentence.
+type chatPublicationError struct {
+	space string
+	cause error
+}
+
+func (e *chatPublicationError) Error() string {
+	return fmt.Sprintf("Chat changes are saved but still need to be applied (%v). Run yoloctl chat ensure --space %s.", e.cause, e.space)
+}
+
+func (e *chatPublicationError) Unwrap() error { return e.cause }
+
 func chatPublicationPending(space string, cause error) error {
-	return fmt.Errorf("Chat changes are saved but still need to be applied (%w). Run yoloctl chat ensure --space %s.", cause, space)
+	return &chatPublicationError{space: space, cause: cause}
 }
 
 func previousEnrollmentRemedy(space, box, member string) error {
