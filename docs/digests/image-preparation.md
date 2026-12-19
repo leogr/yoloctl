@@ -1,6 +1,6 @@
 # Controller-owned image preparation
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Missing-container session preparation verified on `e05d46a4` and accompanying changes. Private exporter compression and its space setting verified on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes. Leftover temporary orphan files verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. Requested-change planning verified at `2ce25d045fd50f81c148467cdac763bc978291dc` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Missing-container session preparation verified on `e05d46a4` and accompanying changes. Private exporter compression and its space setting verified on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes. Leftover temporary orphan files verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. Requested-change planning re-read at `2c77ef47dfce1702bd9252861516443cf093f3c7` and accompanying changes.
 
 [FACT] Host `image prepare [BOX]` uses the ordinary running-controller route.
 It renders the shared base or a saved declaration's image with force off.
@@ -45,12 +45,17 @@ Chat data migration prepares all approved replacements, including containers
 that must stay stopped, before admitting its first effect. In that batch the two re-preparation loops apply to each
 target. [3](#source-3) [40](#source-40)
 
-[FACT] On a native box, `box edit` and `box set` prepare an image for a
-requested allocation. They recompute the change plan after every unlocked
-preparation pass while keeping the originally observed run identity. Their
-creation preflight and mutate-and-reconcile select `defaultCreationContext`,
-so a cached image is retained before apply begins. [33](#source-33)
-[56](#source-56)
+[FACT] On a native box, `box edit` and `box set` prepare the image before
+admitting effects for every requested change that reaches reconcile, including
+existing-container policy and live port changes. Role-only, blocked and
+save-only plans need no image preparation. They recompute the change plan after
+every unlocked preparation pass while keeping the originally observed run
+identity. Their pre-effect checks and reconcile preflight use
+`defaultCreationContext` to retain cached images before saving for native
+confined boxes and privileged boxes with Codex requirements. Other privileged
+boxes can use an already-present image directly. A recipe change discovered
+after saving returns the cause with inspection and explicit `box reconcile` as
+the remedy. [33](#source-33) [56](#source-56) [57](#source-57)
 
 [FACT] Session ensure (`box attach` and `box use`) also selects native creation
 mode before warming a missing container, retaining cached custom and composed
@@ -229,4 +234,5 @@ not retry. Lost application replies retain the normal fence contract.
 54. <a id="source-54"></a> [Pinned input capture](../../internal/controller/image_agent_models.go#L22) — `preparedImageModels`, `captureRegisteredImageModels`, and `imageWarmState.consume` in controller_images.go.
 55. <a id="source-55"></a> [Codex replacement preview](../../internal/agentbox/codex_replacement.go#L11) — `PreviewCodexReplacement` uses the selected inputs and the shared projection renderer.
 
-56. <a id="source-56"></a> [Requested image preparation](../../cmd/yoloctl/agentbox_reconcile.go#L999-L1012) — `warmBoxChange`; `runPreparedControllerWorker` in controller_images.go preserves an expected-run record for set and edit.
+56. <a id="source-56"></a> [Requested image preparation](../../cmd/yoloctl/agentbox_reconcile.go#L1008-L1019) — `warmBoxChange`; `runPreparedControllerWorker` in controller_images.go preserves an expected-run record for set and edit.
+57. <a id="source-57"></a> [Native policy and port worker regression](../../cmd/yoloctl/box_edit_native_warm_test.go#L96) — `TestNativeBoxPolicyAndPortEditsPrepareBeforeAdmission` exercises image retention, the effect gate, reconcile preflight and post-save recovery.

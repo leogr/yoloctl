@@ -348,7 +348,7 @@ func nativeTeamAdmissionFixture(t *testing.T) (managedchat.Store, managedchat.In
 	if err := os.Mkdir(filepath.Join(store.Disk, ".controller"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	wd := t.TempDir()
+	wd := canonicalTempDir(t)
 	uid, gid := os.Geteuid(), os.Getegid()
 	if uid == 0 {
 		uid = 1000

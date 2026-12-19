@@ -24,8 +24,10 @@ without replacement; explicit reconcile/recreate applies replacement changes.
 
 [FACT] When reconcile creates or replaces an agent container, including with --rebuild, it also requests the agent session without attaching. `box set`, `box edit`, `port forward`, `port unforward` and `chat revoke --recreate` do the same when they create or replace one; `box create` and `box copy` try to start the new agent box's session even without a terminal, and the accepted pre-native recreation remedy starts it detached. The agent can use the account, consume quota and run session triggers. A session failure after that leaves the applied container and the saved declaration. [44](#source-44) [45](#source-45) [46](#source-46)
 [FACT] Set and both edit paths compare the old and new declaration before
-saving. A requested replacement or restart applies once; earlier recreation
-drift prevents automatic replacement and names the explicit recreation remedy.
+saving. On native confined boxes, plans that reach reconcile retain the image
+before admission, including existing-container policy and port changes. A
+requested replacement or restart applies once; earlier recreation drift prevents
+automatic replacement and names the explicit recreation remedy.
 When a team switch would enroll or revoke, earlier recreation drift refuses
 the switch before saving. Combining a team switch with a privilege or secret
 mapping change requires changing that setting separately, recreating the box
@@ -37,7 +39,7 @@ person recreates the box before repeating the team switch. An unchanged value
 writes nothing. Trigger-only changes and next-session settings require no
 reconcile. Role changes on a running in-sync agent box publish the selected
 prompt while its expected run is stopped and relaunch the agent once.
-[1](#source-1) [45](#source-45)
+[1](#source-1) [18](#source-18) [45](#source-45)
 
 Missing containers can still materialize on start/restart. A restart whose
 native stop completed lets its own start skip retiring that exact run again,

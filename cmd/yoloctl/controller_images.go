@@ -189,7 +189,7 @@ func requireWarmImage(ctx context.Context, c *container.Client, p agentboximage.
 	}
 	if nativeCreationImagePreparation(ctx) {
 		if state.applied {
-			return errors.New("native image recipe changed after apply began; run the command again")
+			return errors.New("native image recipe changed after apply began")
 		}
 		return &imageWarmNeeded{prepared: p, retain: true}
 	}
@@ -207,7 +207,7 @@ func requireWarmImage(ctx context.Context, c *container.Client, p agentboximage.
 		}
 	}
 	if state.applied {
-		return errors.New("image recipe changed after apply began; run the command again")
+		return errors.New("image recipe changed after apply began")
 	}
 	return &imageWarmNeeded{prepared: p}
 }

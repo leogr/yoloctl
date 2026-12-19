@@ -277,7 +277,7 @@ func registerSpaceOperations(root *cobra.Command) {
 				releases = append(releases, unlock)
 				continue
 			}
-			unlock, err := acquireSpaceOperationLock(cmd.Context(), name)
+			unlock, err := acquireSpaceOperationLockFn(cmd.Context(), name)
 			if err != nil {
 				return err
 			}
@@ -349,3 +349,6 @@ func registerSpaceOperations(root *cobra.Command) {
 		return err
 	}
 }
+
+// Native worker fixtures substitute a disposable operation guard.
+var acquireSpaceOperationLockFn = acquireSpaceOperationLock

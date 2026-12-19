@@ -1006,7 +1006,7 @@ func prepareBoxChange(ctx context.Context, previous, cfg *agentbox.Config, roleR
 }
 
 func warmBoxChange(ctx context.Context, client *container.Client, cfg *agentbox.Config, p boxChangePlan) error {
-	if p.allocating() {
+	if p.allocating() || (p.blocked == nil && p.runtime != boxstate.RuntimeMissing && !p.requested.Role && p.requested.RuntimeChange()) {
 		if p.membership.Revoke != "" {
 			ctx = context.WithValue(ctx, teamRevocationPreviewKey{}, p.membership.Revoke)
 		}
