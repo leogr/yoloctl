@@ -260,10 +260,9 @@ mod tests {
     use std::fs;
     use std::os::fd::AsRawFd;
     use std::os::unix::ffi::OsStrExt;
-    use std::os::unix::fs::PermissionsExt;
     use std::os::unix::net::UnixStream;
     use std::os::unix::process::ExitStatusExt;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::process::Command;
 
     const ACCOUNT: &str = "mfixture";
@@ -465,21 +464,17 @@ mod tests {
             // SAFETY: path is a valid NUL-terminated string.
             assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
             fs::write(dir.join("status"), status.unwrap_or_else(|failed| failed)).unwrap();
-            let script = format!(
-                "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{dir}/calls'\n\
-                 if [ \"$3\" = status ]; then cat '{dir}/status'; exit {code}; fi\n{subscribe}\n",
-                dir = dir.display(),
-                code = u8::from(status.is_err()),
-                subscribe = subscribe.replace("STARTED", &started.display().to_string()),
-            );
-            let airc = dir.join("airc");
-            fs::write(&airc, script).unwrap();
-            fs::set_permissions(&airc, fs::Permissions::from_mode(0o700)).unwrap();
+            fs::write(dir.join("status-exit"), u8::from(status.is_err()).to_string()).unwrap();
+            fs::write(dir.join("subscribe"), subscribe).unwrap();
             Client { dir }
         }
 
-        fn airc(&self) -> PathBuf {
-            self.dir.join("airc")
+        fn status_call(&self) -> String {
+            format!("--state-dir {} status space", self.dir.display())
+        }
+
+        fn subscribe_call(&self) -> String {
+            format!("--state-dir {} subscribe space --wake mentions -- /usr/local/bin/airc-codex --thread {THREAD}", self.dir.display())
         }
 
         fn calls(&self) -> Vec<String> {
@@ -491,10 +486,12 @@ mod tests {
         }
 
         fn start(&self, holder: &UnixStream) -> i32 {
+            // Use an executable that no parallel test opens for writing.
+            let airc = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/codex-resume-airc.sh");
             start(
-                self.airc().as_os_str(),
+                airc.as_os_str(),
                 holder.as_raw_fd(),
-                OsStr::new(STATE),
+                self.dir.as_os_str(),
                 ACCOUNT,
                 b"mentions",
                 THREAD.as_bytes(),
@@ -508,13 +505,10 @@ mod tests {
         }
     }
 
-    const STATUS_CALL: &str = "--state-dir /var/lib/yoloctl/box-data/airc status space";
-    const SUBSCRIBE_CALL: &str = "--state-dir /var/lib/yoloctl/box-data/airc subscribe space --wake mentions -- /usr/local/bin/airc-codex --thread 7c9e6679-7425-40de-944b-e07fc1f90ae7";
-
     #[test]
     fn pending_client_starts_one_exact_subscriber_until_the_holder_ends() {
         let status = report(&pending(P), "none", "none");
-        let client = Client::new("pending", Ok(&status), "echo started > 'STARTED'\nexec /bin/sleep 600");
+        let client = Client::new("pending", Ok(&status), "hold");
         let (input, owner) = UnixStream::pair().unwrap();
         let started = client.dir.join("started");
         let barrier = std::thread::spawn(move || {
@@ -523,7 +517,7 @@ mod tests {
         });
         assert_eq!(client.start(&input), 0);
         barrier.join().unwrap();
-        assert_eq!(client.calls(), [STATUS_CALL, SUBSCRIBE_CALL]);
+        assert_eq!(client.calls(), [client.status_call(), client.subscribe_call()]);
     }
 
     #[test]
@@ -533,10 +527,10 @@ mod tests {
         const CHILD: &str = "CODEX_RESUME_LISTENER_TEST_CHILD";
         if std::env::var_os(CHILD).is_some() {
             let status = report(&pending(P), "none", "none");
-            let client = Client::new("failed-child", Ok(&status), "exit 1");
+            let client = Client::new("failed-child", Ok(&status), "fail");
             let (input, _owner) = UnixStream::pair().unwrap();
             let code = client.start(&input);
-            assert_eq!(client.calls(), [STATUS_CALL, SUBSCRIBE_CALL]);
+            assert_eq!(client.calls(), [client.status_call(), client.subscribe_call()]);
             drop(client);
             std::process::exit(code);
         }
@@ -558,10 +552,10 @@ mod tests {
     fn a_lost_registration_race_fails_and_leaves_the_winner_running() {
         let mut winner = Command::new("/bin/sleep").arg("600").spawn().unwrap();
         let status = report(&pending(N), "none", "none");
-        let client = Client::new("race", Ok(&status), "echo '! another consumer owns this session' >&2\nexit 1");
+        let client = Client::new("race", Ok(&status), "registration-lost");
         let (input, _owner) = UnixStream::pair().unwrap();
         assert_eq!(client.start(&input), FAILED);
-        assert_eq!(client.calls(), [STATUS_CALL, SUBSCRIBE_CALL]);
+        assert_eq!(client.calls(), [client.status_call(), client.subscribe_call()]);
         assert!(winner.try_wait().unwrap().is_none());
         winner.kill().unwrap();
         winner.wait().unwrap();
@@ -583,9 +577,9 @@ mod tests {
             ("failed", Err("! private diagnostic\n"), UNKNOWN),
             ("failed silently", Err(""), UNKNOWN),
         ] {
-            let client = Client::new(name, status, "exit 1");
+            let client = Client::new(name, status, "fail");
             assert_eq!(client.start(&input), code, "{name}");
-            assert_eq!(client.calls(), [STATUS_CALL], "{name}");
+            assert_eq!(client.calls(), [client.status_call()], "{name}");
         }
     }
 }
