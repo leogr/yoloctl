@@ -11,9 +11,11 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/pkg/prettylog"
 	"github.com/spf13/cobra"
 )
 
@@ -48,6 +50,7 @@ func TestSpaceUpgradeKeepsTheBuildOfARoomWithoutInviteSupport(t *testing.T) {
 		statusErr           error
 		want                string
 		wantErr, asked      bool
+		logArgs             []string
 	}{
 		{name: "declined old room with upload IDs", image: "changed", answer: "n\n", distribution: "predecessor", uploads: true, want: keptDeclined},
 		{name: "declined without upload IDs", image: "changed", answer: "n\n", distribution: "predecessor", want: keptDeclined},
@@ -62,6 +65,8 @@ func TestSpaceUpgradeKeepsTheBuildOfARoomWithoutInviteSupport(t *testing.T) {
 		{name: "unanswered VM with invite support and upload IDs", image: "changed", distribution: "invites", uploads: true, want: keptVMNeeded, wantErr: true},
 		{name: "no terminal with invite support and upload IDs", image: "changed", noTerminal: true, distribution: "invites", uploads: true, want: keptVMNeeded, wantErr: true},
 		{name: "unverified media and pair", image: "unreadable", distribution: "invites", uploads: true, want: keptVMUnknown, wantErr: true},
+		{name: "unverified media and pair quiet", image: "unreadable", distribution: "invites", uploads: true, want: keptVMUnknown, wantErr: true, logArgs: []string{"-q"}},
+		{name: "unverified media and pair error level", image: "unreadable", distribution: "invites", uploads: true, want: keptVMUnknown, wantErr: true, logArgs: []string{"--log-level", "error"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			boot := retainedUpgradeFixture(t, "firecracker", false)
@@ -92,8 +97,26 @@ func TestSpaceUpgradeKeepsTheBuildOfARoomWithoutInviteSupport(t *testing.T) {
 				return upgradeDeploymentProbe{require: func(string) error { return probe }}
 			}
 			var screen, logs bytes.Buffer
-			t.Cleanup(bindCLITestLogger(t, &logs))
-			err := runRetainedUpgrade(t.Context(), boot.Name, strings.NewReader(tc.answer), &screen)
+			root := newClientRootCmd()
+			if err := root.PersistentFlags().Parse(tc.logArgs); err != nil {
+				t.Fatal(err)
+			}
+			settings, err := logSettings(root.PersistentFlags(), func(string) string { return "" })
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Set process verbosity as well as the captured logger's filter.
+			t.Cleanup(logging.SetLogger(logging.Logger()))
+			worker := logging.InitWorker(io.Discard, settings.Verbosity)
+			t.Cleanup(func() { _ = worker.Close() })
+			log := prettylog.New(&logs, prettylog.Options{Format: prettylog.FormatPlain, Verbosity: settings.Verbosity})
+			t.Cleanup(logging.SetLogger(log))
+			t.Cleanup(func() { _ = log.Close() })
+			root.SetArgs([]string{"space", "upgrade", boot.Name})
+			root.SetIn(strings.NewReader(tc.answer))
+			root.SetOut(io.Discard)
+			root.SetErr(&screen)
+			err = root.ExecuteContext(t.Context())
 			wantReads := 1
 			if tc.want == update {
 				wantReads++
@@ -119,6 +142,13 @@ func TestSpaceUpgradeKeepsTheBuildOfARoomWithoutInviteSupport(t *testing.T) {
 			}
 			if got := out + errorText(err); !strings.Contains(got, tc.want) || strings.Contains(got, keptStarted) {
 				t.Fatalf("missing %q:\n%s", tc.want, got)
+			}
+			if tc.want == keptVMUnknown {
+				const cause = "could not compare this space's VM image with this build's: invalid default image identity."
+				shown := logs.String()
+				if strings.Count(shown, cause) != 1 || strings.Index(shown, tc.want) < strings.Index(shown, cause)+len(cause) {
+					t.Fatalf("expected comparison problem once before the remedy:\n%s", shown)
+				}
 			}
 			if asked := strings.Contains(logs.String(), roomReason); asked != tc.asked {
 				t.Fatalf("question for the room asked=%v:\n%s", asked, logs.String())

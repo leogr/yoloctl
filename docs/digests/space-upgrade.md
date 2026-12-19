@@ -15,7 +15,7 @@ The chat move on both adapters and the reserved server name's row verified at `0
 Paired invitation upgrade verified at `3394ea212` and accompanying changes.
 
 Stopped-space upgrade verified at `c8c93f5c935f88c305dd02f6f83f8f71aa9870e8` and accompanying changes.
-Chat room check before the controller update verified at `e1b039dc9` and accompanying changes. Applicable VM remedy verified at `df91933d7` and accompanying changes.
+Chat room check before the controller update verified at `e1b039dc9` and accompanying changes. Applicable VM remedy verified at `df91933d7` and accompanying changes; comparison diagnostic visibility verified at `0af62275` and accompanying changes.
 
 Stopped recreation and detached startup checked on `e8d8ec2b` and accompanying changes, including chat data startup tree `8c4c7a53`.
 
@@ -63,8 +63,9 @@ enabled room with invitations and upload IDs keeps the current build with a
 nonzero result when the VM comparison did not establish this build's media.
 If replacement was offered, the remedy is to rerun upgrade in a terminal and
 accept VM recreation. If the comparison failed, the remedy is to resolve the
-reported comparison problem before retrying upgrade. A space without a VM skips
-the retained check. The original bundle and generation remain
+reported comparison problem before retrying upgrade. At this refusal, quiet
+and error-only output shows the comparison problem once at error level. A
+space without a VM skips the retained check. The original bundle and generation remain
 selected on a decline, missing answer or failed read. [38](#source-38)
 [39](#source-39) [41](#source-41) [43](#source-43)
 
@@ -252,7 +253,7 @@ history are kept. [18](#source-18) [19](#source-19)
 6. <a id="source-6"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L103) — `finishRepairedSpaceUpgrade` and `finishSpaceUpgrade` (migration, box review and debug build selection).
 7. <a id="source-7"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L3151) — the stopped recreate returns before the session tail. `recreateAgentbox` records the create-only intent and skips detached session preparation.
 8. <a id="source-8"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L79) — `Recreate`.
-9. <a id="source-9"></a> [space_upgrade_vm.go](../../cmd/yoloctl/space_upgrade_vm.go#L40) — `readSpaceVMReplacement`, `offerSpaceUpgradeVMRecreate`, `confirmSpaceUpgradeVM`; install_migration.go `firecrackerImageState`, `readLimaStackState`; call site in controller_lifecycle.go `hostControllerLifecycle`; result reporting in space_upgrade.go `runSpaceUpgrade`.
+9. <a id="source-9"></a> [space_upgrade_vm.go](../../cmd/yoloctl/space_upgrade_vm.go#L45-L175) — `readSpaceVMReplacement`, `offerSpaceUpgradeVMRecreate`, `confirmSpaceUpgradeVM`; install_migration.go `firecrackerImageState`, `readLimaStackState`; call site in controller_lifecycle.go `hostControllerLifecycle`; result reporting in space_upgrade.go `runSpaceUpgrade`.
 10. <a id="source-10"></a> [space_upgrade_vm_test.go](../../cmd/yoloctl/space_upgrade_vm_test.go#L1) — Firecracker/Lima selection cases, consent matrix, exit status, and the order before the controller update.
 11. <a id="source-11"></a> [space_upgrade_target.go](../../cmd/yoloctl/space_upgrade_target.go#L53-L86) — `readUpgradeTarget` binds the helper check and runtime revision to the inspected container.
 12. <a id="source-12"></a> [openshell_native_linux.go](../../internal/agentbox/openshell_native_linux.go#L55) — `OpenShellHelperRecreateReason` checks the inspected release and compares it with the saved choice.
@@ -281,8 +282,8 @@ history are kept. [18](#source-18) [19](#source-19)
 35. <a id="source-35"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L340-L420) — a known detached session failure returns its cause and typed result after the box action.
 36. <a id="source-36"></a> [Restart report flag](../../cmd/yoloctl/controller_sessions.go#L131-L147) — also sent without a previous holder. `upgradeRecreateRequest` in space_upgrade_target.go L89 requests the report for running agent targets.
 37. <a id="source-37"></a> [Create-only finish](../../internal/agentbox/openshell_create_transaction.go#L143) — preparation and inactive verification, with the shared predicate in stopped_creation.go and the privileged creator in live.go.
-38. <a id="source-38"></a> [Chat room check](../../cmd/yoloctl/space_upgrade_chat_room.go#L38-L121) — `checkSpaceUpgradeChatRoom` (the move reason and applicable VM remedy), `keptSpaceUpgrade` and `chatUploadsVMSentence`.
-39. <a id="source-39"></a> [Chat room decision tests](../../cmd/yoloctl/space_upgrade_chat_room_test.go#L40-L135) — predecessor, matched pair, failed read, exact VM remedies on decline, EOF, no terminal and comparison failure, and `TestSpaceUpgradeRetainedRC5BoxReachesVMReplacement`.
+38. <a id="source-38"></a> [Chat room check](../../cmd/yoloctl/space_upgrade_chat_room.go#L15-L128) — `checkSpaceUpgradeChatRoom` (the move reason and applicable VM remedy), `keptSpaceUpgrade` and `chatUploadsVMSentence`.
+39. <a id="source-39"></a> [Chat room decision tests](../../cmd/yoloctl/space_upgrade_chat_room_test.go#L42-L296) — predecessor, matched pair, failed read, exact VM remedies on decline, EOF, no terminal and comparison failure (cause visible once at normal, quiet and error levels), and `TestSpaceUpgradeRetainedRC5BoxReachesVMReplacement`.
 40. <a id="source-40"></a> [Folder preservation](../../internal/managedchat/participant_folders_move.go#L19) — `PreviewParticipantFolderMoves`, `CheckParticipantFolderMoves`, `PreserveParticipantFolders` and `VerifyLegacyFolderMoves`. `internal/boxdata/preserve_linux.go` moves to the approved sibling without replacing it. Verified against `e1b039dc` and accompanying changes.
 41. <a id="source-41"></a> [Retained chat reader](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L43-L156) — backend encoding and `Move`, selected handshake, private inspector and native inventory identity checks; `collectRetainedChatInventory`, `inspectRetainedChatWriter` and `requireSettledRetainedChat` (L301–L523). `TestRC5LegacyRoomJourney` in chat_rc5_journey_test.go runs the real encoder and host selection for an AIRC rc.5 room on both adapters.
 42. <a id="source-42"></a> [Verified access switch](../../cmd/yoloctl/chat_access_upgrade.go#L100) — `upgradeManagedChat`, `publishChatAccessUpgrade` and `advanceApproval`.

@@ -27,6 +27,7 @@ func (r spaceVMReplacement) command() string { return "yoloctl " + strings.Join(
 // answer.
 type spaceUpgradeVMResult struct {
 	declined, outstanding []string
+	comparisonNote        string
 	// asked is a VM question shown or due; noTerminal is one that could not
 	// be shown. chatServerCurrent is a comparison that found this build's
 	// VM chat server (fact 3 of the cutover: the VM carries it).
@@ -116,6 +117,7 @@ func offerSpaceUpgradeVMRecreate(cmd *cobra.Command, space string) (bool, spaceU
 	}
 	need, note, current := compareSpaceVM(boot)
 	result.chatServerCurrent = current
+	result.comparisonNote = note
 	if note != "" {
 		cliNotice(logging.Host, "Space %s: %s.", space, note)
 	}

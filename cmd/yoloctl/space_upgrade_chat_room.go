@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/pkg/prettylog"
 	"github.com/spf13/cobra"
 )
 
@@ -81,6 +83,11 @@ func checkSpaceUpgradeChatRoom(cmd *cobra.Command, space string, vm spaceUpgrade
 		if !vm.chatServerCurrent {
 			if vm.asked {
 				return false, keptSpaceUpgrade(fmt.Sprintf("Space %[1]s stays on its current build: this upgrade needs this build's VM. Run yoloctl space upgrade %[1]s in a terminal and answer yes to the VM recreation question.", space), false, started)
+			}
+			// The remedy refers to the comparison notice, which quiet and
+			// error-only logging would otherwise have suppressed.
+			if vm.comparisonNote != "" && logging.Verbosity() < prettylog.Normal {
+				cliLog(slog.LevelError, logging.Host, "Space %s: %s.", space, vm.comparisonNote)
 			}
 			return false, keptSpaceUpgrade(fmt.Sprintf("Space %[1]s stays on its current build: could not verify the selected VM chat distribution. Resolve the VM comparison problem reported above, then run yoloctl space upgrade %[1]s again.", space), false, started)
 		}
