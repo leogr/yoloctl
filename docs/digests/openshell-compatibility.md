@@ -349,5 +349,5 @@ operator-box case was not rerun separately. [26](#source-26)
     [FD 6 regression](../../internal/openshell/helper_rust_spawn_linux_test.go#L122), `TestRustPID1PassesRuntimePairFDToBothChildren`.
     [Linux gate](../../Makefile#L516-L523) and [peer selection](../../scripts/test-openshell-handoff.py#L16-L39) in the kept Cargo directory under `RUST_TEST_ROOT`.
 48. <a id="source-48"></a> [Host recreation offer](../../cmd/yoloctl/recreate_offer.go#L88-L117) — `offerRecreateWithin`, `startsManagedSession`, `boxRecreateOffer`;
-    [effective conversation policy](../../cmd/yoloctl/agentbox_inspect.go#L622-L626) and [session worker refusal](../../cmd/yoloctl/session_client.go#L436-L441).
+    [effective conversation policy](../../cmd/yoloctl/agentbox_inspect.go#L622-L626) and [session worker refusal](../../cmd/yoloctl/session_client.go#L515-L516).
     [verified family comparison](../../internal/agentbox/openshell_policy_read.go#L69) — `HelperFamilyChange`.

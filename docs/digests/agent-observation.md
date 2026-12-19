@@ -188,6 +188,6 @@ target; the observed effort is supplied only by the agent. [29](#source-29)
 25. <a id="source-25"></a> [Launch prompt selection](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`, verified at `df91933d7` and accompanying changes.
 26. <a id="source-26"></a> [Codex composition](../../internal/agentbox/codex_projection.go#L863-L899) — `composeCodexRequirements`. Verified at `821c3af0d2fa`.
 27. <a id="source-27"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L188-L212) — `buildInspectModelResolution` and `inspectModelObservation`;
-    [matching live report](../../cmd/yoloctl/agentbox_inspect.go#L527-L536) and [human output](../../cmd/yoloctl/agentbox_inspect.go#L889-L931). Verified at `3cf969c09` and accompanying changes.
+    [matching live report](../../cmd/yoloctl/agentbox_inspect.go#L527-L536) and [human output](../../cmd/yoloctl/agentbox_inspect.go#L889-L931). Verified at `821c3af0d2fa`.
 28. <a id="source-28"></a> [Reported effort values](../../internal/agentsession/observe/read.go#L501-L505) — `efforts`, checked at L543.
 29. <a id="source-29"></a> [OpenCode runtime views regression](../../cmd/yoloctl/opencode_runtime_test.go#L20) — distinct submitted and observed values. Verified at `311d6eb1e` and accompanying changes.
