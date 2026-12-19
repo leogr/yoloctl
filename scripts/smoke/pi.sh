@@ -51,6 +51,23 @@ diff_output="$("$YOLOCTL" box diff "$BOX" --space "$SMOKE_SPACE")"
 smoke_info "checking real Pi shell execution, operator skill discovery and saved sessions against a local fixture"
 in_box node --input-type=module <"$(dirname "${BASH_SOURCE[0]}")/pi-runtime.mjs"
 
+smoke_info "checking the saved Pi request and a fresh holder's launch arguments"
+# The local fixture has installed its model catalog. No prompt goes to the holder.
+check_pi_launch() {
+	"$YOLOCTL" box inspect "$BOX" --space "$SMOKE_SPACE" --json | python3 -c '
+import json, sys
+selection = json.load(sys.stdin)["model_resolution"]
+requested = (selection.get("requested_model"), selection.get("requested_effort"))
+assert requested == (("yolo-smoke/smoke-model", "high") if sys.argv[1] == "saved" else (None, None))
+assert selection["launch"] == {"provider": "yolo-smoke", "model": "smoke-model", "effort": "high", "source": "pi argv"}
+' "$1"
+}
+"$YOLOCTL" box set "$BOX" --space "$SMOKE_SPACE" --model yolo-smoke/smoke-model --effort high
+"$YOLOCTL" box restart "$BOX" --space "$SMOKE_SPACE" --new-session --no-attach --no-autoupdate
+check_pi_launch saved
+"$YOLOCTL" box set "$BOX" --space "$SMOKE_SPACE" --model= --effort=
+check_pi_launch cleared
+
 smoke_info "checking allowed Node HTTPS and denied curl egress"
 hosts=(api.anthropic.com platform.claude.com api.openai.com auth.openai.com chatgpt.com generativelanguage.googleapis.com openrouter.ai)
 for host in "${hosts[@]}"; do

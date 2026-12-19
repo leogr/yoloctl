@@ -65,7 +65,9 @@ children with pipe stdio; the adapter adds no PTY capability.
 completion and exact policy goldens. The isolated smoke checks installation,
 endpoint policy, secret replacement, active-import refusal and persistence
 through box/VM replacement. Its local model fixture drives the actual CLI's
-bash tool, checks the operator skill listing in model context and saves/resumes Pi sessions.
+bash tool, checks operator skill discovery, the requested model on the wire,
+and the saved model and thinking entries. The managed smoke checks the
+holder's launch fields before and after clearing the saved request.
 That fixture proves no real-provider acceptance. Optional OpenAI credentials
 enable a real API/tool request; OAuth, token refresh and terminal interactions
 require separate live validation. [4](#source-4) [6](#source-6) [7](#source-7)
@@ -76,6 +78,24 @@ allowance for every host. Unauthenticated HTTP 2xx–4xx (except proxy-auth 407)
 establishes reachability, not API/auth success; 5xx and transport errors fail.
 Unauthorized curl still requires an attributed denial. [7](#source-7)
 [22](#source-22) [23](#source-23)
+
+[FACT] On a fresh managed launch the Pi adapter inserts separate
+`--provider` and `--model` operands for a qualified request, or just
+`--model` for a bare name. It passes effort independently as `--thinking`.
+For example, `gateway/one/model-a` and `high` become
+`--provider gateway --model one/model-a --thinking high`. Pi resolves
+the spelling, including case-insensitive matches, and can reject a bare
+name as ambiguous. The holder records the submitted fields with source
+`pi argv`. [43](#source-43) [44](#source-44)
+
+[FACT] The launcher discounts `--agent-dir DIR` pairs when identifying
+a leading command. Commands and help bypass selection. A native provider,
+model, model list or thinking option with a separate value overrides both
+requests. The scan respects prompt and extension operands and the option
+delimiter. Tracked resume and native continuation selectors skip the
+request. Pi's `--no-session` selects an in-memory conversation even with
+`--session-id`. [43](#source-43) [45](#source-45) [46](#source-46)
+[47](#source-47)
 
 [FACT] Built-in Pi learns its saved UUID and starts the next holder with
 `--session UUID`. A native selector keeps the box manual. Pi stores
@@ -144,8 +164,8 @@ discovery of personal and project prompt sources. [37](#source-37)
 4. <a id="source-4"></a> [CLI regressions](../../cmd/yoloctl/pi_test.go#L16) — launch, maintenance, import, completion.
 5. <a id="source-5"></a> [Capability](../../internal/capabilities/capabilities.go#L238-L254).
 6. <a id="source-6"></a> [Secret projection tests](../../internal/agentbox/secret_injection_test.go#L15).
-7. <a id="source-7"></a> [Pi smoke](../../scripts/smoke/pi.sh#L1).
-8. <a id="source-8"></a> [Local runtime fixture](../../scripts/smoke/pi-runtime.mjs#L1).
+7. <a id="source-7"></a> [Pi smoke](../../scripts/smoke/pi.sh#L1) — `check_pi_launch` at L56–68, verified at `3cf969c09` and accompanying changes.
+8. <a id="source-8"></a> [Local runtime fixture](../../scripts/smoke/pi-runtime.mjs#L25-L106) — loopback request and history checks.
 9. <a id="source-9"></a> [Pi v1.0.3 bash](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/src/core/tools/bash.ts#L105).
 10. <a id="source-10"></a> [Pi v1.0.3 tool discovery](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/src/utils/tools-manager.ts#L30).
 11. <a id="source-11"></a> [Pi v1.0.3 environment](https://github.com/earendil-works/pi/blob/v1.0.3/packages/coding-agent/docs/environment-variables.md#L79).
@@ -180,3 +200,8 @@ discovery of personal and project prompt sources. [37](#source-37)
 40. <a id="source-40"></a> [Pi listener admission](../../internal/features/pi-airc-listener.mjs#L15-L103) — `parseAIRCStatus`, `deliveryPending`, `consumerRow`, `registrationTime`; `start` (L198-L251) checks before spawn and polls for the registration.
 41. <a id="source-41"></a> [Installed listener](../../internal/features/airc_runtime.go#L47-L74) — `selectedPiListener` literal substitutions.
 42. <a id="source-42"></a> [AIRC rc.10 subscriber skip](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1706-L1755) — a plain subscriber registers with a pending batch and first delivers its skip notice.
+43. <a id="source-43"></a> [Pi launch selection](../../cmd/yoloctl/session_model.go#L163-L236) — `piModelArguments` and `piModelOptions`, called by `selectManagedModel` at L19–56. Verified at `3cf969c09` and accompanying changes.
+44. <a id="source-44"></a> [Pi 1.10.0 model resolution](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/core/model-resolver.ts#L460-L505) — provider match and ambiguity, model comparison at L242–251.
+45. <a id="source-45"></a> [Pi 1.10.0 agent directory](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/cli/agent-dir-arg.ts#L24-L42) — `takeAgentDirArg`.
+46. <a id="source-46"></a> [Pi 1.10.0 options](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/cli/args.ts#L119-L305) — `parseArgs`.
+47. <a id="source-47"></a> [Pi 1.10.0 session selection](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/main.ts#L357-L410) — `validateSessionIdFlags` and `createSessionManager`.

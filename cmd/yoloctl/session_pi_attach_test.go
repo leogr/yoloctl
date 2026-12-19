@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,7 +44,7 @@ func TestPiResumeRefusalAfterAttachSocketWasReady(t *testing.T) {
 			c, log := refusalEngine(t, "")
 			f := newObserveFixture(t)
 			cfg := &agentbox.Config{
-				Name: "coder", Space: "work", Agent: "pi", Account: "main",
+				Name: "coder", Space: "work", Agent: "pi", Account: "main", Model: "one/model-a", Effort: "high",
 				Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("coder"),
 			}
 			if err := cfg.Save(); err != nil {
@@ -101,6 +102,9 @@ esac
 			starts, dials := 0, 0
 			startHolderUnitFn = func(_ context.Context, _ *container.Client, spec session.UnitSpec) error {
 				starts++
+				if spec.ModelSelection == nil || *spec.ModelSelection != (session.ModelSelection{Reason: "resuming with the conversation's native selection"}) || slices.Contains(spec.Argv, "--model") || slices.Contains(spec.Argv, "--thinking") || slices.Contains(spec.Argv, "--provider") {
+					t.Fatalf("Pi resume applied fresh settings: %+v %q", spec.ModelSelection, spec.Argv)
+				}
 				if spec.PiResumeSpace != cfg.Space || !strings.Contains(strings.Join(spec.Argv, " "), "--session "+id) {
 					t.Fatalf("holder is not a scoped Pi resume: %+v", spec)
 				}
@@ -245,4 +249,64 @@ func TestAwaitRecordedExitAfterDialEnds(t *testing.T) {
 			t.Fatal("the owned setup's wait did not end at its fail-safe")
 		}
 	})
+}
+
+func TestPiManualCommandLeavesArgumentsAlone(t *testing.T) {
+	for _, args := range [][]string{{"auth"}, {"--agent-dir", "custom path", "auth"}, {"-h"}, {"--help"}, {"auth", "--model", "raw"}} {
+		cfg := &agentbox.Config{Name: "coder", Agent: "pi", AgentSession: &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual}, AgentExtraArgs: args}
+		before, selection, err := resolveSessionArgv(t.Context(), cfg)
+		if err != nil || selection != nil {
+			t.Fatalf("no request %v: %+v %v", args, selection, err)
+		}
+		cfg.Model, cfg.Effort = "one/model-a", "high"
+		after, selection, err := resolveSessionArgv(t.Context(), cfg)
+		i := slices.Index(after, "pi")
+		if err != nil || i < 0 || !slices.Equal(before, after) || !slices.Equal(after[i+1:], args) || selection == nil || *selection != (session.ModelSelection{Reason: "yoloctl skipped the box model and effort for this Pi command"}) {
+			t.Fatalf("Pi command %v changed %q to %q, %+v %v", args, before, after, selection, err)
+		}
+	}
+}
+
+// The same declaration can outlive a pre-flag Pi holder. Its old fallback
+// reason stays attributable to that launch, even on a newer controller.
+func TestPiModelPreviousDeclarationAndHolder(t *testing.T) {
+	client, log := refusalEngine(t, "")
+	cfg, err := agentbox.ParseManifest([]byte(`schema_version: 1
+name: coder
+space: work
+agent: pi
+account: main
+image: yoloctl/agentbox:ubuntu-24.04
+model: one/model-a
+effort: high
+workdir:
+    mode: ephemeral
+    source: /var/lib/yoloctl/agentboxes/coder
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const previous = "structured model selection is unavailable for this adapter; using native defaults"
+	script := `#!/bin/sh
+echo present
+echo "started_at: 2026-12-18T10:00:00Z"
+echo "holder_pid: 7"
+echo "model_selection:"
+echo "    reason: ` + previous + `"
+`
+	if err := os.WriteFile(filepath.Join(filepath.Dir(log), "limactl"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	marker, present, err := session.ProbeVMMarker(t.Context(), client, cfg.Name)
+	if err != nil || !present || marker.ModelSelection == nil {
+		t.Fatalf("old marker %+v: %v", marker, err)
+	}
+	result := buildInspectModelResolution(boxstate.Box{Config: cfg, Session: boxstate.SessionInfo{ModelSelection: marker.ModelSelection}})
+	if result.RequestedModel != "one/model-a" || result.RequestedEffort != "high" || *result.Launch != (session.ModelSelection{Reason: previous}) || result.Observed != nil {
+		t.Fatalf("old launch %+v", result)
+	}
+	_, next, err := resolveSessionArgv(t.Context(), cfg)
+	if err != nil || next == nil || *next != (session.ModelSelection{Source: "pi argv", Provider: "one", Model: "model-a", Effort: "high"}) {
+		t.Fatalf("next launch %+v: %v", next, err)
+	}
 }

@@ -56,7 +56,11 @@ afterwards. An unproved cleanup or in-sync reconcile records nothing.
 [FACT] Before a new holder starts, the controller selects instructions from
 the inspected run. It passes the same selection to tracked and untracked
 launches so native model and conversation args compose with the selected
-route. Reattaching to a live holder skips selection. Claude uses its profile's
+route. Reattaching to a live holder skips selection. For Pi, both launch
+paths evaluate the assembled arguments after the prompt extension is added
+and before the recipe wrapper. A new holder resuming the saved UUID omits
+fresh box settings. [17](#source-17) [18](#source-18)
+Claude uses its profile's
 append file with snapshots disabled. The Codex adapter refreshes its
 private requirements from the installed prompt and current model request.
 A launch overwrite of an unverified managed file reports the box name
@@ -83,3 +87,5 @@ no new publication. Only a selected reminder supplies
 14. <a id="source-14"></a> [Selected launch paths](../../cmd/yoloctl/session_client.go#L642-L755) — preparation before tracked and untracked launch.
 15. <a id="source-15"></a> [Observed prompt preparation](../../cmd/yoloctl/box_prompt.go#L22-L51) — expected run and Codex refresh.
 16. <a id="source-16"></a> [Routes and environment](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`; `agentLaunchArgv` in opencode_launch.go L25-L50.
+17. <a id="source-17"></a> [Tracked argument order](../../cmd/yoloctl/session_identity.go#L361-L401) — `trackedLaunch.launch`. Verified at `3cf969c09` and accompanying changes.
+18. <a id="source-18"></a> [Manual argument order](../../cmd/yoloctl/session_client.go#L971-L993) — `resolveSessionArgvWithPiBinding`. The final arguments are checked by `TestPiModelWithStablePromptAndRecipe` in `cmd/yoloctl/agent_prompt_test.go`.

@@ -85,7 +85,7 @@ When a managed agent session starts in an enrolled box, yoloctl tries to arm the
 | Complete declaration | Choose the account, tools, network and PTY grants for the assigned work. Review mounts before creation. On an existing box, `box set --mount` adds a target or resizes a tmpfs. `box set` replaces the explicit feature list when you supply `--features` or `--feature`. | Record saved settings and verify login separately. |
 | Editor helper, if any | Verify the binary exists. `EDITOR` is one executable path and cannot carry arguments. | A concrete executable handoff; no regex YAML edits. |
 | Enrollment and connection | Check `chat status --json` and channel access. Inspect a partial or uncertain outcome before another effect. | Record the saved member, applied access, invitation, actual binds and named connection separately. |
-| Agent and listener | Observe the actual model/effort (the `Conversation:` line of `box show`) and tool versions; set them with `/model` in the session when they differ, and re-check after every restart/recreate. Follow only the applicable installed harness recipe. | Session observed; listener armed; wake observed or unqualified. |
+| Agent and listener | Check the tool versions and the agent’s actual model and effort after every restart or recreation. Use `box inspect` for the request and reported selection. Check the agent itself for values it has not reported. Follow only the applicable installed harness recipe. | Session observed; listener armed; wake observed or unqualified. |
 
 Save work before changing a running box's role. The box restarts once.
 The restart interrupts processes and forwards and empties each `tmpfs`. The
@@ -159,8 +159,7 @@ Go to the template. The plural `--features` replaces its feature list.
 
 Check the model and effort selected by the variant. If needed, use
 `--model` and `--effort` on both commands for a supported adapter. They
-set defaults for a new conversation. For Codex, check for native overrides
-in the existing agent arguments before relying on these defaults.
+set defaults for a new conversation. Check the existing agent arguments first. A native model or effort option can override both defaults.
 
 ```sh
 yoloctl box create worker --template team-dev --account EXISTING_ACCOUNT \

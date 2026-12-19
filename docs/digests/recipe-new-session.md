@@ -44,7 +44,9 @@ kickoff creates. [12](#source-12) [14](#source-14)
 An uncertain request names the host operation lookup. A detach failure
 reports that no restart was requested. A failed replacement attachment
 preserves the confirmed restart. Pi uses native
-`/new` in the same holder. With explicit interruption it sends one Escape
+`/new` in the same holder. This sends no new box model or effort.
+A fresh managed launch through `box restart --new-session` uses the
+current eligible request. [28](#source-28) With explicit interruption it sends one Escape
 when the original conversation works and waits for idle. A draft restored
 by Escape is left to its owner. Both tracked and manual Pi verify the handoff
 with the holder's foreground fingerprint and listener snapshot.
@@ -146,3 +148,4 @@ these native recipe adapters. [15](#source-15)
 25. <a id="source-25"></a> [Claude declaration](../../internal/recipe/builtin/screens/claude.yaml#L1-L13) — composer hint and draft patterns.
 26. <a id="source-26"></a> [Restart check](../../cmd/yoloctl/recipe_new_session_test.go#L513-L534) — `TestNewSessionStopCheckRechecksCursorRendition`.
 27. <a id="source-27"></a> [Named client status](../../cmd/yoloctl/recipe_new_session.go#L237-L285) — `parseNewSessionStatus` checks the authenticated account and reads the consumer.
+28. <a id="source-28"></a> [Fresh Pi holder](../../cmd/yoloctl/session_identity_test.go#L1082) — `TestTrackedLaunchPiModelOnlyOnFreshConversation` checks reattachment, UUID resume and the new-session start option. Verified at `3cf969c09` and accompanying changes.

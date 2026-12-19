@@ -16,6 +16,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
+	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -1075,5 +1076,84 @@ func TestTrackedStoppedBoxRecordsItsLostHolder(t *testing.T) {
 	rec, _, err := agentsession.Load("work", "coder")
 	if err != nil || rec.Launch == nil || rec.Launch.State != agentsession.StateUncertain || !strings.Contains(rec.Launch.Detail, "holder died") {
 		t.Fatalf("the lost launch was not recorded: %+v %v", rec.Launch, err)
+	}
+}
+
+func TestTrackedLaunchPiModelOnlyOnFreshConversation(t *testing.T) {
+	const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
+	for _, tc := range []struct{ name, model, effort string }{
+		{"change", "gateway/one/model-b", "low"}, {"clear", "", ""}, {"unchanged", "opus", "high"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newObserveFixture(t)
+			old := preparePiRecipeFn
+			t.Cleanup(func() { preparePiRecipeFn = old })
+			preparePiRecipeFn = func(string, int, int) error { return nil }
+			cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "pi", Account: "main", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("coder"), Model: "opus", Effort: "high"}
+			if err := cfg.Save(); err != nil {
+				t.Fatal(err)
+			}
+			first, err := f.planObserved(cfg, sessionStartOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			marker := f.marker[cfg.Name]
+			checkArgs := func(index int, want ...string) {
+				t.Helper()
+				argv := f.starts[index]
+				i := slices.Index(argv, "pi")
+				if i < 0 || !slices.Equal(argv[i:], want) || !slices.Contains(argv, observe.PiRecipeBindingEnv+"="+observe.PiRecipeBinding(f.marker[cfg.Name].LaunchToken)) {
+					t.Fatalf("holder %d argv %q, want %q", index, argv, want)
+				}
+			}
+			checkArgs(0, "pi", "--model", "opus", "--thinking", "high")
+			if marker.ModelSelection == nil || *marker.ModelSelection != (session.ModelSelection{Model: "opus", Effort: "high", Source: "pi argv"}) {
+				t.Fatalf("initial marker %+v", marker)
+			}
+			f.reports[first.Launch.Generation] = []observe.Observation{{Offset: 10, Event: "SessionStart", SessionID: id, Source: "startup", AgentTS: sessionNow(), Model: "reported-c", Effort: "medium"}}
+			if tc.name != "unchanged" {
+				if changed, err := applySetOptions(cfg, setOptions{Model: &tc.model, Effort: &tc.effort}); err != nil || !changed {
+					t.Fatalf("save changed %v: %v", changed, err)
+				}
+				if err := cfg.Save(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cfg, err = agentbox.Load(cfg.Space, cfg.Name)
+			if err != nil || cfg.Model != tc.model || cfg.Effort != tc.effort {
+				t.Fatalf("reload: %+v %v", cfg, err)
+			}
+			if _, err := ensureAgentSession(held(t.Context()), container.New(cfg.Space), cfg.Space, cfg.Name, io.Discard, true, nil, sessionStartOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			if len(f.starts) != 1 || f.marker[cfg.Name] != marker || marker.ModelSelection.Model != "opus" {
+				t.Fatal("save or reattach replaced the live holder or its selection")
+			}
+			f.exit(cfg.Name, 0)
+			f.noteExit(cfg)
+			resumed, err := f.planObserved(cfg, sessionStartOptions{})
+			if err != nil || resumed.Launch.Kind != agentsession.KindResume {
+				t.Fatalf("resume %+v: %v", resumed, err)
+			}
+			checkArgs(1, "pi", "--session", id)
+			selection := f.marker[cfg.Name].ModelSelection
+			if tc.model == "" && selection != nil || tc.model != "" && (selection == nil || *selection != (session.ModelSelection{Reason: "resuming with the conversation's native selection"})) {
+				t.Fatalf("resume selection %+v", selection)
+			}
+			f.exit(cfg.Name, 0)
+			f.noteExit(cfg)
+			fresh, err := f.planObserved(cfg, sessionStartOptions{NewSession: true})
+			if err != nil || fresh.Launch.Kind != agentsession.KindLearn || len(f.starts) != 3 {
+				t.Fatalf("fresh %+v: %v", fresh, err)
+			}
+			switch tc.name {
+			case "change":
+				checkArgs(2, "pi", "--provider", "gateway", "--model", "one/model-b", "--thinking", "low")
+			case "clear":
+				checkArgs(2, "pi")
+			case "unchanged":
+				checkArgs(2, "pi", "--model", "opus", "--thinking", "high")
+			}
+		})
 	}
 }

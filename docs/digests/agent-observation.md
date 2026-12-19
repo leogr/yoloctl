@@ -149,6 +149,12 @@ when the ordered reports are unreadable, with current-holder proof. Verified on
 `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.
 [20](#source-20) [21](#source-21) [22](#source-22) [23](#source-23)
 
+[FACT] Pi's submitted arguments and effective selection are separate
+evidence. `box inspect` takes `launch` from the matching holder and
+`observed` only from conversation reports. A submitted `--thinking off`
+can appear in the launch even though `off` is outside the observation
+reader's effort vocabulary. [27](#source-27) [28](#source-28)
+
 ## Sources
 
 1. <a id="source-1"></a> [Root path](../../internal/layout/observe.go#L1-L24) — `AgentObserveParent`, `AgentObserveDir`.
@@ -177,3 +183,5 @@ when the ordered reports are unreadable, with current-holder proof. Verified on
 24. <a id="source-24"></a> [Team file reminder](../../internal/features/agent_observe.go#L20-L30) — `teamFactsHook` and `teamFactsEvents`; verified at `1f405f25`.
 25. <a id="source-25"></a> [Launch prompt selection](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`, verified at `df91933d7` and accompanying changes.
 26. <a id="source-26"></a> [Codex composition](../../internal/agentbox/codex_projection.go#L827-L862) — `composeCodexRequirements`.
+27. <a id="source-27"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L189-L207) — `buildInspectModelResolution` and `writeInspectHuman` at L880–925. Verified at `3cf969c09` and accompanying changes.
+28. <a id="source-28"></a> [Reported effort values](../../internal/agentsession/observe/read.go#L501-L505) — `efforts`, checked at L543.

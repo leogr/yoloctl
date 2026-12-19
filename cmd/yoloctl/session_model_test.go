@@ -270,3 +270,108 @@ func TestManagedModelAgyLaunch(t *testing.T) {
 		})
 	}
 }
+
+func TestManagedModelPiFreshArguments(t *testing.T) {
+	profile, err := agentprofile.Lookup("pi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		model, effort, provider, submitted string
+		flags                              []string
+	}{
+		{"opus", "", "", "opus", []string{"--model", "opus"}},
+		{"model-a", "off", "", "model-a", []string{"--model", "model-a", "--thinking", "off"}},
+		{"missing", "unsupported", "", "missing", []string{"--model", "missing", "--thinking", "unsupported"}},
+		{"one/model-a", "high", "one", "model-a", []string{"--provider", "one", "--model", "model-a", "--thinking", "high"}},
+		{"ONE/MODEL-A", "low", "ONE", "MODEL-A", []string{"--provider", "ONE", "--model", "MODEL-A", "--thinking", "low"}},
+		{"gateway/one/model-a:high", "off", "gateway", "one/model-a:high", []string{"--provider", "gateway", "--model", "one/model-a:high", "--thinking", "off"}},
+		{" one /Agent $A/Name ", " High ", " one ", "Agent $A/Name ", []string{"--provider", " one ", "--model", "Agent $A/Name ", "--thinking", " High "}},
+		{"/opus", "", "", "/opus", []string{"--model", "/opus"}},
+		{"one/", "", "", "one/", []string{"--model", "one/"}},
+		{"", "high", "", "", []string{"--thinking", "high"}},
+	} {
+		cfg := &agentbox.Config{Agent: "pi", Model: tc.model, Effort: tc.effort}
+		extra := []string{"--", "auth", "--thinking", "message"}
+		got, selection := selectManagedModel(t.Context(), cfg, profile, agentsession.KindLearn, slices.Concat([]string{"pi"}, extra))
+		want := session.ModelSelection{Source: "pi argv", Provider: tc.provider, Model: tc.submitted, Effort: tc.effort}
+		if !slices.Equal(got, slices.Concat([]string{"pi"}, tc.flags, extra)) || selection == nil || *selection != want {
+			t.Errorf("%q %q: argv %q, selection %+v, want %+v", tc.model, tc.effort, got, selection, want)
+		}
+	}
+}
+
+func TestManagedModelPiNativeOptions(t *testing.T) {
+	const (
+		command  = "yoloctl skipped the box model and effort for this Pi command"
+		manual   = "yoloctl skipped the box model and effort because a native session option was supplied"
+		resume   = "resuming with the conversation's native selection"
+		override = " in the native agent arguments overrides the requested model and effort"
+		id       = "0f8fad5b-d9cb-469f-a165-70867728950e"
+	)
+	check := func(kind, reason string, defaults []string, extra ...string) {
+		t.Helper()
+		var log strings.Builder
+		defer bindCLITestLogger(t, &log)()
+		profile := &agentprofile.Profile{Name: "copy", Adapter: "pi", Command: "pi", DefaultArgs: defaults}
+		cfg := &agentbox.Config{Agent: profile.Name, Model: "one/model-a", Effort: "high", AgentExtraArgs: extra}
+		args := slices.Concat([]string{profile.Command}, defaults, extra)
+		want := session.ModelSelection{Reason: reason}
+		wantArgs := slices.Clone(args)
+		if reason == "" {
+			want = session.ModelSelection{Provider: "one", Model: "model-a", Effort: "high", Source: "pi argv"}
+			wantArgs = slices.Insert(wantArgs, 1, "--provider", "one", "--model", "model-a", "--thinking", "high")
+		}
+		got, selection := selectManagedModel(t.Context(), cfg, profile, kind, args)
+		if !slices.Equal(got, wantArgs) || selection == nil || *selection != want {
+			t.Fatalf("%s %q: got %q %+v, want %q %+v", kind, args, got, selection, wantArgs, want)
+		}
+		if strings.HasSuffix(reason, override) {
+			if strings.Count(log.String(), reason) != 1 || strings.Count(log.String(), override) != 1 {
+				t.Fatalf("%v warning %q", args, log.String())
+			}
+		} else if log.Len() != 0 {
+			t.Fatalf("%v unexpected warning %q", args, log.String())
+		}
+	}
+	for _, name := range []string{"auth", "mcp", "config", "install", "remove", "uninstall", "update", "list"} {
+		check("", command, nil, name, "--model", "raw")
+		check("", command, []string{"--agent-dir", "dir"}, name, "--help")
+		check("", "", nil, "--system-prompt", name)
+		check("", "", nil, "--", name)
+	}
+	for _, help := range []string{"-h", "--help"} {
+		check("", command, nil, help)
+		check("", command, nil, "--model", "raw", help)
+		check("", "", nil, "--", help)
+		check("", "", nil, "-e", help)
+	}
+	for _, option := range []string{"--model", "--models", "--provider", "--thinking"} {
+		check("", option+override, []string{option, "foo:high"}, "-r", "--model", "other")
+		check(agentsession.KindResume, option+override, nil, "--session", id, option, "*")
+		check("", "", nil, option)
+		check("", "", nil, option+"=foo")
+		check("", "", nil, "--", option, "foo")
+	}
+	for _, operand := range []string{"--api-key", "--system-prompt", "--append-system-prompt", "--name", "-n", "--session-dir", "--tools", "-t", "--exclude-tools", "-xt", "--export", "--extension", "-e", "--skill", "--prompt-template", "--theme"} {
+		check("", "", nil, operand, "--models", "foo")
+		check("", "", nil, operand, "--continue")
+	}
+	check("", "--models"+override, nil, "--system-prompt", "--", "--models", "*")
+	check("", "--models"+override, nil, "--extension", "addon", "--extra-flag", "--models", "foo")
+	check("", "--models"+override, nil, "--agent-dir", "--", "--models", "foo")
+	check("", "", nil, "--agent-dir", "--model", "prompt")
+	check("", command, nil, "--agent-dir", "one", "--agent-dir", "two", "auth")
+	check("", "", nil, "say", "auth")
+	check(agentsession.KindResume, resume, nil, "--session", id)
+	for _, opt := range []string{"--continue", "-c", "--resume", "-r"} {
+		check("", manual, nil, opt)
+	}
+	for _, opt := range []string{"--session", "--session-id", "--fork"} {
+		check("", manual, []string{opt, id})
+	}
+	for _, args := range [][]string{{"--no-session"}, {"--no-session", "--session-id", id}, {"--session-id", id, "--no-session"}} {
+		check("", "", nil, args...)
+		check("", "--model"+override, []string{"--model", "raw"}, args...)
+	}
+}

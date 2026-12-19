@@ -25,6 +25,7 @@ const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const body = JSON.parse(Buffer.concat(chunks));
+    assert.equal(body.model, "smoke-model");
     sawSkill ||= JSON.stringify(body.messages).includes("yolo-space-operator");
     requests++;
     assert.ok(requests <= 2, "unexpected extra model request");
@@ -64,11 +65,12 @@ try {
     "yolo-smoke": {
       baseUrl: `http://127.0.0.1:${server.address().port}/v1`,
       api: "openai-completions", apiKey: "synthetic-local-fixture",
-      models: [{ id: "smoke-model", contextWindow: 32000, maxTokens: 4096 }],
+      models: [{ id: "smoke-model", reasoning: true, contextWindow: 32000, maxTokens: 4096 }],
     },
   } }));
   const child = spawn("pi", [
-    "--provider", "yolo-smoke", "--model", "smoke-model", "--no-extensions",
+    "--provider", "yolo-smoke", "--model", "smoke-model", "--thinking", "high",
+    "--no-extensions",
     "--tools", "bash", "--mode", "json", "--session", session,
     "-p", "Execute the requested shell tool, then stop.",
   ], {
@@ -94,6 +96,13 @@ try {
     const history = await readFile(session, "utf8");
     assert.ok(history.includes("pi-response-ok"), "Pi did not save its actual session");
     assert.ok(history.length > previousHistory.length, "Pi did not append to the saved session");
+    if (!previousHistory) {
+      const entries = history.trim().split("\n").map(line => JSON.parse(line));
+      const selected = entries.find(entry => entry.type === "model_change");
+      assert.equal(selected?.provider, "yolo-smoke");
+      assert.equal(selected?.modelId, "smoke-model");
+      assert.equal(entries.find(entry => entry.type === "thinking_level_change")?.thinkingLevel, "high");
+    }
     console.log("PASS: real Pi CLI, shell tool without PTYs, operator skill discovery and saved session (local model fixture)");
   } finally {
     clearTimeout(timeout);

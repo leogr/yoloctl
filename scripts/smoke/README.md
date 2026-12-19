@@ -615,7 +615,10 @@ The phases are:
   active-import refusal and state across box/VM replacement. A deterministic
   local model fixture drives the real CLI's shell tool without a PTY grant,
   checks the operator skill listing in its model context and saves/resumes actual Pi
-  sessions. This fixture does not establish real-provider acceptance.
+  sessions. It checks the native provider, model and thinking entries and
+  the first request's model. Separately, a fresh managed Pi holder receives
+  the box request. Clearing the declaration leaves its launch record intact
+  in `box inspect --json`. This fixture does not establish real-provider acceptance.
   `SMOKE_PI_OPENAI_API_KEY` plus `SMOKE_PI_MODEL` opts into an actual OpenAI
   API/tool request. Browser OAuth, refresh and interactive terminal behavior
   need separate validation with a disposable account. Record Pi and terminal

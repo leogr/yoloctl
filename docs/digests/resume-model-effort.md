@@ -46,6 +46,14 @@ a conversation uses its existing selection and ordinary resume carry.
 Attaching to a running holder does not apply the new request.
 [6](#source-6) [7](#source-7) [10](#source-10)
 
+[FACT] Pi takes fresh model and effort requests on its command line.
+An explicit provider is a separate argument. The holder keeps the bare
+name when no provider was supplied. A manual session selector can open
+a new or existing conversation, so inspect records the supplied selector
+as the reason for omission without claiming a resume. A tracked resume
+uses its recorded ID. An in-memory Pi session takes fresh settings.
+[6](#source-6) [7](#source-7) [10](#source-10) [25](#source-25)
+
 [FACT] Box inspect distinguishes the declared request, the options sent by
 the running holder's launch or its fallback reason, and later agent reports.
 A holder writes its existing stats-session digest into the launch marker
@@ -99,10 +107,10 @@ Package updates persist that catalog separately until launch.
 3. <a id="source-3"></a> [policy.go](../../internal/agentsession/policy.go#L133-L208) — `Argv`, `withoutValueArgs`.
 4. <a id="source-4"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L88-L110) — the Codex block, `resume_omit_value_args`.
 5. <a id="source-5"></a> [Codex 0.170 resume configuration](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/tui/src/app/config_persistence.rs#L31-L55) — native restore and explicit overrides.
-6. <a id="source-6"></a> [Native selection](../../cmd/yoloctl/session_model.go#L16-L81) — `selectManagedModel` uses the selection contract of the profile's adapter.
-7. <a id="source-7"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L873-L899) — `resolveSessionArgv`.
+6. <a id="source-6"></a> [Native selection](../../cmd/yoloctl/session_model.go#L16-L100) — `selectManagedModel` uses the selection contract of the profile's adapter.
+7. <a id="source-7"></a> [Untracked launch](../../cmd/yoloctl/session_client.go#L967-L993) — `resolveSessionArgvWithPiBinding`.
 8. <a id="source-8"></a> [Holder check](../../internal/boxstate/boxstate.go#L672-L690) — `probeHolderMarker` and `acceptHolderStats`.
-9. <a id="source-9"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L130-L205) — `buildInspectModelResolution`.
+9. <a id="source-9"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L130-L207) — `buildInspectModelResolution`.
 10. <a id="source-10"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L291-L416) — selection after the saved target check and before environment wrapping.
 11. <a id="source-11"></a> [Marker publication](../../internal/session/holder.go#L283-L290) — the holder stores the same stats-session digest that it reports through its socket.
 12. <a id="source-12"></a> [Real holder test](../../internal/session/stats_test.go#L410) — `TestModelSelectionMatchesRealHolderStats` compares the published marker and socket response.
@@ -118,3 +126,4 @@ Package updates persist that catalog separately until launch.
 22. <a id="source-22"></a> [Managed launch refresh](../../internal/agentbox/codex_projection.go#L468-L495) — `RefreshCodexTeam`.
 23. <a id="source-23"></a> [Writer and composition](../../internal/agentbox/codex_projection.go#L732-L862) — `writeCodexProjection` and `composeCodexRequirements`.
 24. <a id="source-24"></a> [Launch rendering and catalog selection](../../internal/agentbox/codex_projection.go#L617-L699) — `RepublishCodexProjection`, `PublishCodexUpdate` and `RestoreCodexUpdate`.
+25. <a id="source-25"></a> [Pi launch and manual selectors](../../cmd/yoloctl/session_model.go#L163-L236) — `piModelArguments` and `piModelOptions`. Verified at `3cf969c09` and accompanying changes.

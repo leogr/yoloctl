@@ -25,7 +25,20 @@ func selectManagedModel(ctx context.Context, cfg *agentbox.Config, profile *agen
 		selection.Reason = "the custom agent profile controls model and effort"
 		return argv, selection
 	}
-	if option := rawModelOption(profile.Adapter, argv[1:]); option != "" {
+	adapter := agentprofile.ModelAdapterFor(profile.Adapter)
+	var option string
+	var manualSession bool
+	if adapter == agentprofile.ModelPi {
+		pi := piModelOptions(argv[1:])
+		if pi.command {
+			selection.Reason = "yoloctl skipped the box model and effort for this Pi command"
+			return argv, selection
+		}
+		option, manualSession = pi.override, pi.session && !pi.inMemory
+	} else {
+		option = rawModelOption(profile.Adapter, argv[1:])
+	}
+	if option != "" {
 		selection.Reason = option + " in the native agent arguments overrides the requested model and effort"
 		cliWarn(logging.Session, "%s", selection.Reason)
 		return argv, selection
@@ -34,7 +47,13 @@ func selectManagedModel(ctx context.Context, cfg *agentbox.Config, profile *agen
 		selection.Reason = "resuming with the conversation's native selection"
 		return argv, selection
 	}
-	adapter := agentprofile.ModelAdapterFor(profile.Adapter)
+	if manualSession {
+		selection.Reason = "yoloctl skipped the box model and effort because a native session option was supplied"
+		return argv, selection
+	}
+	if adapter == agentprofile.ModelPi {
+		return piModelArguments(argv, cfg)
+	}
 	if adapter == agentprofile.ModelCodex {
 		// Codex reads its fresh-thread settings from system requirements.
 		// The separate projection receipt and agent reports describe them.
@@ -90,8 +109,6 @@ func rawModelOption(adapter string, args []string) string {
 		return firstNativeOption(args, "-m", "--model", "--effort")
 	case agentprofile.ModelOpenCode:
 		return firstNativeOption(args, "-m", "--m", "--model", "--variant")
-	case agentprofile.ModelPi:
-		return firstNativeOption(args, "--model", "--provider", "--thinking")
 	default:
 		return ""
 	}
@@ -116,7 +133,6 @@ func nativeResume(adapter string, args []string) bool {
 		}
 		return false
 	default:
-		// Pi classifies the session it loads at first input.
 		return false
 	}
 }
@@ -142,4 +158,79 @@ func nativeOption(arg string) (name, value string, inline bool) {
 		return name[:2], strings.TrimPrefix(arg[2:], "="), true
 	}
 	return name, value, inline
+}
+
+func piModelArguments(argv []string, cfg *agentbox.Config) ([]string, *session.ModelSelection) {
+	selection := &session.ModelSelection{Source: "pi argv", Model: cfg.Model, Effort: cfg.Effort}
+	var flags []string
+	if provider, model, ok := strings.Cut(cfg.Model, "/"); ok && provider != "" && model != "" {
+		selection.Provider, selection.Model = provider, model
+		flags = append(flags, "--provider", provider)
+	}
+	if selection.Model != "" {
+		flags = append(flags, "--model", selection.Model)
+	}
+	if selection.Effort != "" {
+		flags = append(flags, "--thinking", selection.Effort)
+	}
+	return slices.Insert(argv, 1, flags...), selection
+}
+
+type piOptions struct {
+	command, session, inMemory bool
+	override                   string
+}
+
+// Pi removes --agent-dir pairs before dispatching commands, even when the
+// pair follows another option. Keep the actual launch arguments intact.
+func piModelOptions(raw []string) piOptions {
+	args := make([]string, 0, len(raw))
+	for i := 0; i < len(raw); i++ {
+		if raw[i] == "--" {
+			args = append(args, raw[i:]...)
+			break
+		}
+		if raw[i] == "--agent-dir" {
+			i++
+			continue
+		}
+		args = append(args, raw[i])
+	}
+	if len(args) > 0 {
+		switch args[0] {
+		case "auth", "mcp", "config", "install", "remove", "uninstall", "update", "list":
+			return piOptions{command: true}
+		}
+	}
+
+	// Pi 1.10 cli/args.ts consumes a separate operand even if it looks
+	// like a flag for the options listed below. Optional operands and
+	// unknown extension flags cannot consume a following option.
+	var opts piOptions
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--":
+			return opts
+		case "--help", "-h":
+			return piOptions{command: true}
+		case "--provider", "--model", "--models", "--thinking":
+			if i+1 < len(args) && opts.override == "" {
+				opts.override = args[i]
+			}
+			i++
+		case "--session", "--session-id", "--fork":
+			if i+1 < len(args) {
+				opts.session = true
+			}
+			i++
+		case "--continue", "-c", "--resume", "-r":
+			opts.session = true
+		case "--no-session":
+			opts.inMemory = true
+		case "--api-key", "--system-prompt", "--append-system-prompt", "--name", "-n", "--session-dir",
+			"--tools", "-t", "--exclude-tools", "-xt", "--export", "--extension", "-e", "--skill", "--prompt-template", "--theme":
+			i++
+		}
+	}
+	return opts
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentnpm"
+	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/boxendpoint"
 	"github.com/leogr/yoloctl/internal/boxstate"
@@ -756,6 +757,70 @@ func TestInspectCodexPublishedDefaultsAndCurrentRequest(t *testing.T) {
 					}
 				}
 			})
+		}
+	}
+}
+
+func TestInspectPiModelResolution(t *testing.T) {
+	const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
+	for _, tc := range []struct {
+		args   []string
+		reason string
+	}{
+		{[]string{"--no-session", "--session-id", id}, ""},
+		{[]string{"--session-id", id, "--no-session"}, ""},
+		{[]string{"--session-id", id}, "yoloctl skipped the box model and effort because a native session option was supplied"},
+		{[]string{"--models", "foo:high"}, "--models in the native agent arguments overrides the requested model and effort"},
+		{[]string{"auth"}, "yoloctl skipped the box model and effort for this Pi command"},
+	} {
+		cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "pi", Account: "main", Model: "one/model-a", Effort: "high", AgentExtraArgs: tc.args}
+		_, selection, err := resolveSessionArgv(t.Context(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The declaration can change while the original holder is alive.
+		cfg.Model, cfg.Effort = "saved-b", "low"
+		box := boxstate.Box{Config: cfg, Session: boxstate.SessionInfo{ModelSelection: selection}, Conversation: &agentsession.Status{Provider: "pi", Observed: &agentsession.ObservedView{Generation: 7, Model: &agentsession.ObservedValueView{Value: "reported-c"}, Effort: &agentsession.ObservedValueView{Value: "medium"}}}}
+		report := inspectReport{ModelResolution: buildInspectModelResolution(box)}
+		data, err := json.Marshal(report)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decoded struct {
+			Resolution struct {
+				Model    string `json:"requested_model"`
+				Effort   string `json:"requested_effort"`
+				Launch   map[string]string
+				Observed inspectObservedModel
+			} `json:"model_resolution"`
+		}
+		if err := json.Unmarshal(data, &decoded); err != nil {
+			t.Fatal(err)
+		}
+		r := decoded.Resolution
+		if r.Model != "saved-b" || r.Effort != "low" || r.Observed.Model == nil || r.Observed.Model.Value != "reported-c" || r.Observed.Effort == nil || r.Observed.Effort.Value != "medium" || r.Observed.Generation != 7 {
+			t.Fatalf("mixed evidence %s", data)
+		}
+		var text bytes.Buffer
+		if err := writeInspectHuman(&text, report); err != nil {
+			t.Fatal(err)
+		}
+		launch := `  Launched: model "model-a", effort "high", provider "one", source "pi argv"`
+		if tc.reason != "" {
+			launch = "  Launch: " + tc.reason
+			if len(r.Launch) != 1 || r.Launch["reason"] != tc.reason {
+				t.Fatalf("bypass %s", data)
+			}
+		} else if len(r.Launch) != 4 || r.Launch["model"] != "model-a" || r.Launch["provider"] != "one" || r.Launch["effort"] != "high" || r.Launch["source"] != "pi argv" {
+			t.Fatalf("submitted %s", data)
+		}
+		want := "Model resolution\n" + `  Requested: model "saved-b", effort "low"` + "\n" + launch + "\n" + `  Observed: model "reported-c", effort "medium"` + "\n"
+		if !strings.Contains(text.String(), want) || strings.Count(text.String(), "  Launch") != 1 {
+			t.Fatalf("inspect %q: %s", tc.args, &text)
+		}
+		var show bytes.Buffer
+		if err := writeAgentboxShow(&show, &container.Details{Name: cfg.Name}, cfg.Space, landlockState{}, agentStateMount{}, agentboxShowMetadata{}, sessionStatus{}, &box); err != nil || !strings.Contains(show.String(), "Conversation: "+box.Conversation.Line()+"\n") || strings.Contains(show.String(), "model-a") || strings.Contains(show.String(), "saved-b") {
+			t.Fatalf("show: %v %s", err, &show)
 		}
 	}
 }

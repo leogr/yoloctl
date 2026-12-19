@@ -12,6 +12,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxskills"
+	"github.com/leogr/yoloctl/internal/features"
 )
 
 func TestDefaultPromptOnManagedLaunch(t *testing.T) {
@@ -94,5 +95,43 @@ func TestDefaultPromptCustomRoute(t *testing.T) {
 	out, err := exec.Command(argv[0], argv[1:]...).Output()
 	if err != nil || string(out) != boxskills.PromptFile(cfg.Name)+"\nunset\nkeep\n" {
 		t.Fatalf("managed child: %q, %v", out, err)
+	}
+}
+
+// Observe the final arguments after both the environment and recipe shells.
+// Substitute only a readable path for the installed recipe extension.
+func TestPiModelWithStablePromptAndRecipe(t *testing.T) {
+	dir := t.TempDir()
+	program := filepath.Join(dir, "pi")
+	if err := os.WriteFile(program, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for _, mode := range []string{agentbox.ModeSolo, agentbox.ModeTeam} {
+		for _, binding := range []string{"", "fixture"} {
+			cfg := &agentbox.Config{Name: "coder", Agent: "pi", Model: "ONE/a/b", Effort: "high", AgentExtraArgs: []string{"--", "auth", "--models", "a,b"}}
+			if mode == agentbox.ModeTeam {
+				cfg.Features = []string{boxskills.TeamFeature}
+			}
+			launch := agentbox.PromptLaunch{File: boxskills.PromptFile(cfg.Name), Version: agentbox.PromptTextVersion(mode)}
+			argv, selection, err := resolveSessionArgvWithPiBinding(t.Context(), cfg, binding, launch)
+			if err != nil || selection == nil || selection.Source != "pi argv" {
+				t.Fatalf("launch %q: %+v %v", argv, selection, err)
+			}
+			want := []string{"--provider", "ONE", "--model", "a/b", "--thinking", "high", "-e", boxskills.PromptDir(cfg.Name) + "/pi.mjs"}
+			if binding != "" {
+				i := slices.Index(argv, features.PiRecipeExtension)
+				if i < 0 {
+					t.Fatal("missing recipe extension")
+				}
+				argv[i] = program
+				want = slices.Concat([]string{"--extension", program}, want)
+			}
+			want = append(want, cfg.AgentExtraArgs...)
+			out, err := exec.CommandContext(t.Context(), argv[0], argv[1:]...).CombinedOutput()
+			if err != nil || string(out) != strings.Join(want, "\n")+"\n" {
+				t.Fatalf("%s binding %q: %v, got %q want %q", mode, binding, err, out, want)
+			}
+		}
 	}
 }

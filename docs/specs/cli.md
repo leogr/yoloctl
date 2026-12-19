@@ -101,6 +101,10 @@ a missing container installs the selection at first creation. A box with
 recreation drift saves the role and names the recreation remedy. Repeating an
 already-installed selection does nothing. [47](#source-47)
 
+[FACT] Saving a model or effort leaves the running session alone. When yoloctl starts a fresh conversation, it passes the settings the launcher supports. On managed resume, yoloctl leaves the new request for a future fresh launch. A native model or effort argument takes precedence over both box settings. If you supply a native resume or continue option at launch, yoloctl skips both settings, except with Pi’s `--no-session`. In `box inspect`, compare the saved request, the settings passed at launch and the values the agent has reported. [59](#source-59)
+
+[FACT] For Pi, yoloctl splits `provider/model` at the first slash and passes the provider and model separately. You can also give a model name alone. Pi’s name matching can ignore case, including in provider names. yoloctl passes effort as `--thinking`. With `--no-session`, yoloctl uses the fresh launch rules even if you supply a session ID. Otherwise, supplying a Pi session ID makes yoloctl skip both settings, even for a new ID. The native `--models` option overrides both box settings. [60](#source-60)
+
 [FACT] Each `box create --env KEY=VALUE` sets one nonsecret entry and leaves
 other template env keys alone. [47](#source-47)
 
@@ -584,3 +588,5 @@ the displayed timezone. [49](#source-49)
 57. <a id="source-57"></a> [Chat service restart](../digests/chat-service-restart.md).
 
 58. <a id="source-58"></a> [Team-mode chat membership](../digests/team-chat-membership.md).
+59. <a id="source-59"></a> [Launch model and effort](../digests/resume-model-effort.md).
+60. <a id="source-60"></a> [Pi launch arguments](../digests/pi.md).
