@@ -15,7 +15,7 @@ The chat move on both adapters and the reserved server name's row verified at `0
 Paired invitation upgrade verified at `3394ea212` and accompanying changes.
 
 Stopped-space upgrade verified at `c8c93f5c935f88c305dd02f6f83f8f71aa9870e8` and accompanying changes.
-Chat room check before the controller update verified at `e1b039dc9` and accompanying changes.
+Chat room check before the controller update verified at `e1b039dc9` and accompanying changes. Applicable VM remedy verified at `df91933d7` and accompanying changes.
 
 Stopped recreation and detached startup checked on `e8d8ec2b` and accompanying changes, including chat data startup tree `8c4c7a53`.
 
@@ -36,8 +36,9 @@ compares without booting, preparing or downloading media. For a mismatch,
 upgrade shows the reason and recreate command and asks once, default No, on
 terminal input and stderr. After consent and chat review, it runs the ordinary
 VM replacement (with `--update-vm-image` on Firecracker) and continues with box
-review. A no warns with the command and keeps success. No
-terminal, EOF or another answer leaves it outstanding with a nonzero result.
+review. A no warns with the command and keeps success unless the retained-room
+check below returns an error. No terminal, EOF or another answer leaves it
+outstanding with a nonzero result.
 The answer is read byte by byte, so later box answers stay unread. This
 question, the one asked for a chat room below and the VM compatibility repair
 warn before the answer that the database may change for uploads and access.
@@ -57,8 +58,13 @@ space's chat room moves to the VM service, which needs this build's VM". A
 saved channel lifecycle must settle on the retained build before controller
 selection or VM removal, except in a move, which carries it to the service.
 Both checks read the pending state from the native ledger. An unverified writer or distribution ends the switch. An active room
-with matching media can continue without another VM question. A space without
-a VM skips the retained check. The original bundle and generation remain
+with matching media can continue without another VM question. A prepared,
+enabled room with invitations and upload IDs keeps the current build with a
+nonzero result when the VM comparison did not establish this build's media.
+If replacement was offered, the remedy is to rerun upgrade in a terminal and
+accept VM recreation. If the comparison failed, the remedy is to resolve the
+reported comparison problem before retrying upgrade. A space without a VM skips
+the retained check. The original bundle and generation remain
 selected on a decline, missing answer or failed read. [38](#source-38)
 [39](#source-39) [41](#source-41) [43](#source-43)
 
@@ -275,8 +281,8 @@ history are kept. [18](#source-18) [19](#source-19)
 35. <a id="source-35"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L340-L420) — a known detached session failure returns its cause and typed result after the box action.
 36. <a id="source-36"></a> [Restart report flag](../../cmd/yoloctl/controller_sessions.go#L131-L147) — also sent without a previous holder. `upgradeRecreateRequest` in space_upgrade_target.go L89 requests the report for running agent targets.
 37. <a id="source-37"></a> [Create-only finish](../../internal/agentbox/openshell_create_transaction.go#L143) — preparation and inactive verification, with the shared predicate in stopped_creation.go and the privileged creator in live.go.
-38. <a id="source-38"></a> [Chat room check](../../cmd/yoloctl/space_upgrade_chat_room.go#L38) — `checkSpaceUpgradeChatRoom` (the move reason), `keptSpaceUpgrade` and `chatUploadsVMSentence`.
-39. <a id="source-39"></a> [Chat room decision tests](../../cmd/yoloctl/space_upgrade_chat_room_test.go#L38) — predecessor, matched pair, failed read, No, no terminal and `TestSpaceUpgradeRetainedRC5BoxReachesVMReplacement`.
+38. <a id="source-38"></a> [Chat room check](../../cmd/yoloctl/space_upgrade_chat_room.go#L38-L121) — `checkSpaceUpgradeChatRoom` (the move reason and applicable VM remedy), `keptSpaceUpgrade` and `chatUploadsVMSentence`.
+39. <a id="source-39"></a> [Chat room decision tests](../../cmd/yoloctl/space_upgrade_chat_room_test.go#L40-L135) — predecessor, matched pair, failed read, exact VM remedies on decline, EOF, no terminal and comparison failure, and `TestSpaceUpgradeRetainedRC5BoxReachesVMReplacement`.
 40. <a id="source-40"></a> [Folder preservation](../../internal/managedchat/participant_folders_move.go#L19) — `PreviewParticipantFolderMoves`, `CheckParticipantFolderMoves`, `PreserveParticipantFolders` and `VerifyLegacyFolderMoves`. `internal/boxdata/preserve_linux.go` moves to the approved sibling without replacing it. Verified against `e1b039dc` and accompanying changes.
 41. <a id="source-41"></a> [Retained chat reader](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L43-L156) — backend encoding and `Move`, selected handshake, private inspector and native inventory identity checks; `collectRetainedChatInventory`, `inspectRetainedChatWriter` and `requireSettledRetainedChat` (L301–L523). `TestRC5LegacyRoomJourney` in chat_rc5_journey_test.go runs the real encoder and host selection for an AIRC rc.5 room on both adapters.
 42. <a id="source-42"></a> [Verified access switch](../../cmd/yoloctl/chat_access_upgrade.go#L100) — `upgradeManagedChat`, `publishChatAccessUpgrade` and `advanceApproval`.

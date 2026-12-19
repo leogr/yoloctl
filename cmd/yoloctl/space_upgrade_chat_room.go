@@ -79,7 +79,10 @@ func checkSpaceUpgradeChatRoom(cmd *cobra.Command, space string, vm spaceUpgrade
 	}
 	if room.Distribution == "invites" && room.UploadIDs {
 		if !vm.chatServerCurrent {
-			return false, keptSpaceUpgrade(fmt.Sprintf("Space %[1]s stays on its current build: could not verify the selected VM chat distribution. Run yoloctl space upgrade %[1]s with this build's VM image available.", space), false, started)
+			if vm.asked {
+				return false, keptSpaceUpgrade(fmt.Sprintf("Space %[1]s stays on its current build: this upgrade needs this build's VM. Run yoloctl space upgrade %[1]s in a terminal and answer yes to the VM recreation question.", space), false, started)
+			}
+			return false, keptSpaceUpgrade(fmt.Sprintf("Space %[1]s stays on its current build: could not verify the selected VM chat distribution. Resolve the VM comparison problem reported above, then run yoloctl space upgrade %[1]s again.", space), false, started)
 		}
 		if room.Schema < managedchat.LiveAccessRoomSchema {
 			if !vm.asked {

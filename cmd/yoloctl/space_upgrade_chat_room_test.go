@@ -29,6 +29,8 @@ func upgradeRoomSnapshot(boot *spaceconfig.Bootstrap, backend managedchat.Server
 const (
 	keptDeclined   = "Space fixture stays on its current build: its chat room switches only together with the VM. Run yoloctl space upgrade fixture when you want to switch."
 	keptNoTerminal = "Space fixture stays on its current build: this upgrade needs your answer about the VM. Run yoloctl space upgrade fixture in a terminal."
+	keptVMNeeded   = "Space fixture stays on its current build: this upgrade needs this build's VM. Run yoloctl space upgrade fixture in a terminal and answer yes to the VM recreation question."
+	keptVMUnknown  = "Space fixture stays on its current build: could not verify the selected VM chat distribution. Resolve the VM comparison problem reported above, then run yoloctl space upgrade fixture again."
 	keptStarted    = "The space was started to check its chat room and is running."
 	roomReason     = "Space fixture needs a VM recreate to match this build: this space's chat room has no upload IDs, which this build's chat needs."
 )
@@ -56,7 +58,10 @@ func TestSpaceUpgradeKeepsTheBuildOfARoomWithoutInviteSupport(t *testing.T) {
 		{name: "comparison unknown and known predecessor", image: "unreadable", answer: "n\n", distribution: "predecessor", want: keptDeclined, asked: true},
 		{name: "matching VM metadata cannot substitute for pair", image: "current", answer: "n\n", distribution: "predecessor", want: keptDeclined, asked: true},
 		{name: "matching VM with a stopped verified pair", image: "current", distribution: "invites", uploads: true, want: update},
-		{name: "unverified media and pair", image: "unreadable", distribution: "invites", uploads: true, want: "could not verify the selected VM chat distribution", wantErr: true},
+		{name: "declined VM with invite support and upload IDs", image: "changed", answer: "n\n", distribution: "invites", uploads: true, want: keptVMNeeded, wantErr: true},
+		{name: "unanswered VM with invite support and upload IDs", image: "changed", distribution: "invites", uploads: true, want: keptVMNeeded, wantErr: true},
+		{name: "no terminal with invite support and upload IDs", image: "changed", noTerminal: true, distribution: "invites", uploads: true, want: keptVMNeeded, wantErr: true},
+		{name: "unverified media and pair", image: "unreadable", distribution: "invites", uploads: true, want: keptVMUnknown, wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			boot := retainedUpgradeFixture(t, "firecracker", false)
@@ -109,6 +114,9 @@ func TestSpaceUpgradeKeepsTheBuildOfARoomWithoutInviteSupport(t *testing.T) {
 			if (err != nil) != tc.wantErr || tc.wantErr && !IsUserError(err) && tc.statusErr == nil {
 				t.Fatalf("err %v, want error %v\n%s", err, tc.wantErr, out)
 			}
+			if tc.wantErr && tc.statusErr == nil && errorText(err) != tc.want {
+				t.Fatalf("error text = %q, want %q", errorText(err), tc.want)
+			}
 			if got := out + errorText(err); !strings.Contains(got, tc.want) || strings.Contains(got, keptStarted) {
 				t.Fatalf("missing %q:\n%s", tc.want, got)
 			}
@@ -119,7 +127,7 @@ func TestSpaceUpgradeKeepsTheBuildOfARoomWithoutInviteSupport(t *testing.T) {
 				t.Fatalf("VM question lacks the chat sentence:\n%s", logs.String())
 			}
 			after, loadErr := loadRequiredSpaceBootstrap(boot.Name)
-			if loadErr != nil || after.Bundle != boot.Bundle || after.Generation != boot.Generation {
+			if loadErr != nil || after.Bundle != boot.Bundle || after.Generation != boot.Generation || after.VM.Image != boot.VM.Image {
 				t.Fatalf("selection changed: %+v %v", after, loadErr)
 			}
 		})
