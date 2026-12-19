@@ -340,12 +340,24 @@ func TestManagedModelPiNativeOptions(t *testing.T) {
 		check("", "", nil, "--system-prompt", name)
 		check("", "", nil, "--", name)
 	}
-	for _, help := range []string{"-h", "--help"} {
-		check("", command, nil, help)
-		check("", command, nil, "--model", "raw", help)
-		check("", "", nil, "--", help)
-		check("", "", nil, "-e", help)
+	for _, flag := range []string{"-h", "--help", "-v", "--version", "--list-models"} {
+		check("", command, nil, flag)
+		check("", command, nil, "--model", "raw", flag)
+		check("", "", nil, "--", flag)
+		check("", "", nil, "-e", flag)
+		check("", "", nil, "--system-prompt", flag)
 	}
+	check("", command, nil, "--list-models", "opus")
+	check("", command, nil, "--model", "raw", "--export", "session.jsonl")
+	check("", command, nil, "--export", "--models", "foo")
+	check("", command, nil, "--export", "session.jsonl", "--export")
+	check("", command, nil, "--export", "", "--export", "session.jsonl", "--", "out.html")
+	check("", "", nil, "--export")
+	check("", "", nil, "--export", "")
+	check("", "", nil, "--export", "session.jsonl", "--export", "")
+	check("", "", nil, "--export", "--version", "--export", "")
+	check("", "", nil, "--system-prompt", "--export", "session.jsonl")
+	check("", "", nil, "--", "--export", "session.jsonl")
 	for _, option := range []string{"--model", "--models", "--provider", "--thinking"} {
 		check("", option+override, []string{option, "foo:high"}, "-r", "--model", "other")
 		check(agentsession.KindResume, option+override, nil, "--session", id, option, "*")
@@ -353,7 +365,7 @@ func TestManagedModelPiNativeOptions(t *testing.T) {
 		check("", "", nil, option+"=foo")
 		check("", "", nil, "--", option, "foo")
 	}
-	for _, operand := range []string{"--api-key", "--system-prompt", "--append-system-prompt", "--name", "-n", "--session-dir", "--tools", "-t", "--exclude-tools", "-xt", "--export", "--extension", "-e", "--skill", "--prompt-template", "--theme"} {
+	for _, operand := range []string{"--api-key", "--system-prompt", "--append-system-prompt", "--name", "-n", "--session-dir", "--tools", "-t", "--exclude-tools", "-xt", "--extension", "-e", "--skill", "--prompt-template", "--theme"} {
 		check("", "", nil, operand, "--models", "foo")
 		check("", "", nil, operand, "--continue")
 	}

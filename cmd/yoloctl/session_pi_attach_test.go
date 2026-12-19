@@ -252,14 +252,25 @@ func TestAwaitRecordedExitAfterDialEnds(t *testing.T) {
 }
 
 func TestPiManualCommandLeavesArgumentsAlone(t *testing.T) {
-	for _, args := range [][]string{{"auth"}, {"--agent-dir", "custom path", "auth"}, {"-h"}, {"--help"}, {"auth", "--model", "raw"}} {
+	var log strings.Builder
+	defer bindCLITestLogger(t, &log)()
+	for _, args := range [][]string{
+		{"auth"}, {"--agent-dir", "custom path", "auth"}, {"-h"}, {"--help"}, {"auth", "--model", "raw"},
+		{"--version"}, {"-v"}, {"--list-models"}, {"--list-models", "opus"}, {"--export", "session.jsonl"},
+	} {
 		cfg := &agentbox.Config{Name: "coder", Agent: "pi", AgentSession: &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual}, AgentExtraArgs: args}
 		before, selection, err := resolveSessionArgv(t.Context(), cfg)
 		if err != nil || selection != nil {
 			t.Fatalf("no request %v: %+v %v", args, selection, err)
 		}
 		cfg.Model, cfg.Effort = "one/model-a", "high"
+		if args[0] == "--version" {
+			cfg.Effort = "unsupported" // Pi would warn before printing its version.
+		}
 		after, selection, err := resolveSessionArgv(t.Context(), cfg)
+		if log.Len() != 0 {
+			t.Fatalf("Pi command %v unexpected warning %q", args, log.String())
+		}
 		i := slices.Index(after, "pi")
 		if err != nil || i < 0 || !slices.Equal(before, after) || !slices.Equal(after[i+1:], args) || selection == nil || *selection != (session.ModelSelection{Reason: "yoloctl skipped the box model and effort for this Pi command"}) {
 			t.Fatalf("Pi command %v changed %q to %q, %+v %v", args, before, after, selection, err)

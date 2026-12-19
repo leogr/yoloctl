@@ -211,8 +211,14 @@ func piModelOptions(raw []string) piOptions {
 		switch args[i] {
 		case "--":
 			return opts
-		case "--help", "-h":
+		case "--help", "-h", "--version", "-v", "--list-models":
 			return piOptions{command: true}
+		case "--export":
+			// Pi exports only if the last supplied file is nonempty.
+			if i+1 < len(args) {
+				i++
+				opts.command = args[i] != ""
+			}
 		case "--provider", "--model", "--models", "--thinking":
 			if i+1 < len(args) && opts.override == "" {
 				opts.override = args[i]
@@ -228,7 +234,7 @@ func piModelOptions(raw []string) piOptions {
 		case "--no-session":
 			opts.inMemory = true
 		case "--api-key", "--system-prompt", "--append-system-prompt", "--name", "-n", "--session-dir",
-			"--tools", "-t", "--exclude-tools", "-xt", "--export", "--extension", "-e", "--skill", "--prompt-template", "--theme":
+			"--tools", "-t", "--exclude-tools", "-xt", "--extension", "-e", "--skill", "--prompt-template", "--theme":
 			i++
 		}
 	}

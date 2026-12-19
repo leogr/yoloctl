@@ -128,4 +128,4 @@ Package updates persist that catalog separately until launch.
 22. <a id="source-22"></a> [Managed launch refresh](../../internal/agentbox/codex_projection.go#L469-L496) — `RefreshCodexTeam`.
 23. <a id="source-23"></a> [Writer and composition](../../internal/agentbox/codex_projection.go#L755-L885) — `writeCodexProjection` and `composeCodexRequirements`.
 24. <a id="source-24"></a> [Launch rendering and catalog selection](../../internal/agentbox/codex_projection.go#L618-L714) — `RepublishCodexProjection`, `CodexProjectionReason`, `PublishCodexUpdate` and `RestoreCodexUpdate`.
-25. <a id="source-25"></a> [Pi launch and manual selectors](../../cmd/yoloctl/session_model.go#L163-L236) — `piModelArguments` and `piModelOptions`. Verified at `3cf969c09` and accompanying changes.
+25. <a id="source-25"></a> [Pi launch and manual selectors](../../cmd/yoloctl/session_model.go#L163-L242) — `piModelArguments` and `piModelOptions`. Verified at `6c31be062` and accompanying changes.
