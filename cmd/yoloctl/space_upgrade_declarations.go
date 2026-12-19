@@ -11,6 +11,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/layout"
@@ -299,7 +300,18 @@ func runUpgradeReviewInventory(ctx context.Context, req controller.Request, out 
 	if !currentControllerPrincipal(ctx).Admin() || len(req.Flags) != 0 || len(req.Payload) != 0 || req.View || req.Terminal || req.Session != nil {
 		return errors.New("upgrade inventory requires the host space upgrade")
 	}
-	boxes, err := newBoxStateResolver().ResolveSpaceSummary(ctx, req.Space)
+	resolver := newBoxStateResolver()
+	listContainers := resolver.ListContainers
+	if listContainers == nil {
+		listContainers = boxstate.NewResolver().ListContainers
+	}
+	listed := false
+	resolver.ListContainers = func(ctx context.Context, space string) ([]container.Container, error) {
+		containers, err := listContainers(ctx, space)
+		listed = err == nil
+		return containers, err
+	}
+	boxes, err := resolver.ResolveSpaceSummary(ctx, req.Space)
 	if err != nil {
 		return err
 	}
@@ -327,6 +339,12 @@ func runUpgradeReviewInventory(ctx context.Context, req controller.Request, out 
 		reply.Boxes = append(reply.Boxes, controllerBoxView{State: box, Config: cfg, Container: box.Container})
 		if slices.Contains(req.Args, box.Name) {
 			box.Config = cfg
+			// The summary retains an invalid declaration's unknown runtime
+			// even when a successful list found no matching container. That
+			// absence settles only the kept declaration's final-stop check.
+			if listed && box.Declaration == boxstate.DeclarationInvalid && box.Runtime == boxstate.RuntimeUnknown && box.Container == nil {
+				box.Runtime = boxstate.RuntimeMissing
+			}
 			target, err := keptIndependentStopTarget(ctx, box)
 			switch {
 			case haltSpaceUpgrade(err) || ctx.Err() != nil:

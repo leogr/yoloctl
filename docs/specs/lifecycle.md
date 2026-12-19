@@ -227,8 +227,9 @@ verified original running target still needing recreation stops through its
 bound session-aware lifecycle. Its sessions, forwards and tmpfs contents are
 lost. A completed replacement stays running. For a kept declaration, a read
 failure while checking whether recreation is needed leaves the run untouched
-and the stop unresolved. An explicit decline preserves
-success when all required stops and other actions complete. The summary counts
+and the stop unresolved. A successful inventory with no matching container
+settles absence for an invalid kept declaration's final-stop check. An explicit
+decline preserves success when all required stops and other actions complete. The summary counts
 replacement declines and reports confirmed stops separately. Unanswered
 prompts, unsuccessful writes and unresolved actions remain outstanding. [29](#source-29)
 

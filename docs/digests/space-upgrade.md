@@ -213,7 +213,10 @@ mode, container ID, start time and PID. This ends its sessions, forwards and
 tmpfs contents, retaining the old container. A concurrent stop, changed run or
 absence permits no retargeting. The service and completed replacements stay
 running. Kept declarations need independent runtime evidence before stopping.
-A failed read during inventory or the locked recheck leaves that run alone
+For an invalid kept declaration, a successful container list with no matching
+container settles absence for the final-stop check while the declaration view
+retains its invalid and unknown runtime states. A failed read during inventory
+or the locked recheck leaves that run alone
 and reports the unresolved stop once. A successful recheck that rules out
 recreation leaves the run alone without a stop error.
 The output reports confirmed stops separately from completed actions, counts
@@ -337,4 +340,4 @@ history are kept. [18](#source-18) [19](#source-19)
 50. <a id="source-50"></a> [Declaration worker and publication](../../cmd/yoloctl/controller_declarations_upgrade.go#L47-L227) — `runControllerDeclarationUpgrade`, `upgradeOneDeclaration`, `publishUpgradedDeclaration`. corrective host editor (`cmd/yoloctl/controller_declarations_repair.go:L20`).
 51. <a id="source-51"></a> [Participant preview](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L307-L461) — `readRetainedChatSnapshot`, `collectRetainedChatInventoryWithRetirements`. kept-target check (`cmd/yoloctl/space_chat_data_upgrade.go:L100-L132`), proof and strict conversion (`cmd/yoloctl/controller_chat_data_upgrade.go:L59-L172, L227-L299`). `TestRetainedUpgradeFrozenCodexParticipants`.
 52. <a id="source-52"></a> [Final upgrade stops](../../cmd/yoloctl/space_upgrade_stop.go#L98-L367) — `runControllerUpgradeStop`, `boundUpgradeStop`, `finishUpgradeStops`. selected continuation and review (`cmd/yoloctl/space_upgrade.go:L119-L245`), `runSpaceUpgrade` (L439 onward). Bound stop steps in `cmd/yoloctl/box_stop_result.go:L115-L188`.
-53. <a id="source-53"></a> [Kept declarations](../../cmd/yoloctl/space_upgrade_declarations.go#L260-L348) — `runUpgradeReviewInventory` and `readUpgradeReviewInventory`. See runtime evidence and locked recheck in `cmd/yoloctl/space_upgrade_stop.go:L371-L409, L162-L187` and `TestUpgradeStopWorker` in `cmd/yoloctl/space_upgrade_worker_linux_test.go`. Verified on `5898f5a36` and accompanying changes.
+53. <a id="source-53"></a> [Kept declarations](../../cmd/yoloctl/space_upgrade_declarations.go#L261-L366) — `runUpgradeReviewInventory` and `readUpgradeReviewInventory`. See runtime evidence and locked recheck in `cmd/yoloctl/space_upgrade_stop.go:L371-L409, L162-L187` and `TestUpgradeStopWorker`, `TestUpgradeKeptInvalidDeclarationFinalStopAbsence` in `cmd/yoloctl/space_upgrade_worker_linux_test.go`. Verified on `2c77ef47dfce1702bd9252861516443cf093f3c7` and accompanying changes.

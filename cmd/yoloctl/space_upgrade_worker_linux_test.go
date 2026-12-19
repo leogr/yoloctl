@@ -473,3 +473,127 @@ esac
 		})
 	}
 }
+
+// A frozen Codex declaration with the old prompt field and masked managed
+// mount is kept by the actual declaration worker. A successful empty native
+// inventory settles its final stop without changing the invalid view or the
+// corrective edit; a failed inventory retains the unresolved stop.
+func TestUpgradeKeptInvalidDeclarationFinalStopAbsence(t *testing.T) {
+	if !upgradeWorkerFixture(t) {
+		return
+	}
+	if err := account.New("work", "fixture").Save(); err != nil {
+		t.Fatal(err)
+	}
+	const name = "masking"
+	raw := upgradeFixtureBytes(t, "base/declarations/masking.yaml")
+	path, err := layout.BoxPath("work", name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manifestio.Write(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var response, notices bytes.Buffer
+	ctx := controller.WithEffectGate(t.Context(), func(context.Context, controller.EffectIntent) error {
+		t.Fatal("the kept declaration admitted a write")
+		return nil
+	})
+	if err := runControllerDeclarationUpgrade(ctx, selectedDeclarationRequest(t, false), &response, &notices); err != nil {
+		t.Fatal(err)
+	}
+	var declarations declarationUpgradeResult
+	if err := json.Unmarshal(response.Bytes(), &declarations); err != nil {
+		t.Fatal(err)
+	}
+	identity, err := agentbox.ReadUpgradeIdentity(raw, "work", name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := declarations.kept()
+	if len(kept) != 1 || kept[name].ID != identity.ID || !strings.Contains(notices.String(), "yoloctl box edit masking --space work") || !strings.Contains(notices.String(), "/etc/codex") || !strings.Contains(notices.String(), "yolo.team") {
+		t.Fatalf("kept declaration %+v, notices %q", kept, notices.String())
+	}
+	for _, failed := range []bool{false, true} {
+		t.Run(map[bool]string{false: "listed absent", true: "list failed"}[failed], func(t *testing.T) {
+			lists := 0
+			newBoxStateResolver = func() boxstate.Resolver {
+				return boxstate.Resolver{
+					ListContainers: func(context.Context, string) ([]container.Container, error) {
+						lists++
+						if failed {
+							return nil, errors.New("inventory unreadable")
+						}
+						return nil, nil
+					},
+					ProbeSession: func(context.Context, string, string, bool) boxstate.SessionInfo {
+						t.Fatal("probed an unlisted container")
+						return boxstate.SessionInfo{}
+					},
+					InspectActual: func(context.Context, *agentbox.Config) (agentbox.ActualState, error) {
+						t.Fatal("inspected drift for the kept declaration")
+						return agentbox.ActualState{}, nil
+					},
+				}
+			}
+			// A raw engine inspection would be an erroneous second probe.
+			// Do not let the fixture invoke a real runtime tool.
+			bin := t.TempDir()
+			marker := filepath.Join(bin, "inspected")
+			t.Setenv("E1_INSPECT_MARKER", marker)
+			if err := os.WriteFile(filepath.Join(bin, "nerdctl"), []byte("#!/bin/sh\ntouch \"$E1_INSPECT_MARKER\"\nexit 99\n"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			boot := &spaceconfig.Bootstrap{Name: "work"}
+			selected := &selectedUpgradeState{kept: kept}
+			callControllerView = func(ctx context.Context, _ *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
+				if req.Method != upgradeReviewInventoryMethod || !slices.Equal(req.Args, []string{name}) {
+					t.Fatalf("unexpected review call %+v", req)
+				}
+				return runUpgradeReviewInventory(ctx, req, streams.Out)
+			}
+			ops := spaceUpgradeOps{
+				sessionRestartOffer: sessionRestartOffer{inventory: func(ctx context.Context) ([]boxstate.Box, error) {
+					boxes, err := readUpgradeReviewInventory(ctx, boot, io.Discard, selected)
+					if err != nil || len(boxes) != 1 || boxes[0].Declaration != boxstate.DeclarationInvalid || boxes[0].Runtime != boxstate.RuntimeUnknown || boxes[0].Container != nil || boxes[0].Config == nil || boxes[0].Config.ID != identity.ID {
+						t.Fatalf("kept review changed its declaration or runtime view: %+v %v", boxes, err)
+					}
+					return boxes, nil
+				}, drift: func(context.Context, []string) ([]boxDriftView, error) {
+					t.Fatal("reviewed kept declaration for drift")
+					return nil, nil
+				}},
+				room: upgradeNoRoom, kept: kept, selected: selected,
+				stop: func(context.Context, upgradeFinalStopTarget) (upgradeFinalStopResult, error) {
+					t.Fatal("stopped without a proven running target")
+					return upgradeFinalStopResult{}, nil
+				},
+				recreate: func(context.Context, spaceUpgradeRow) error {
+					t.Fatal("recreated a kept declaration")
+					return nil
+				},
+			}
+			var log bytes.Buffer
+			t.Cleanup(bindCLITestLogger(t, &log))
+			err := runSpaceUpgrade(ctx, "work", ops)
+			if err == nil || classifyError(err) == exitOK || !strings.Contains(err.Error(), "1 declarations were kept") {
+				t.Fatalf("kept declaration did not fail upgrade: %v", err)
+			}
+			wantStopErrors := 0
+			if failed {
+				wantStopErrors = 1
+			}
+			if (selected.keptStopErr != nil) != failed || strings.Count(err.Error(), "box masking final upgrade stop:") != wantStopErrors || len(selected.keptStops) != 0 || lists != 1 || strings.Contains(log.String(), upgradeStopWarning) || strings.Contains(log.String(), "stopped at the end of upgrade") {
+				t.Fatalf("list=%d failed=%t kept stops=%v stop err=%v err=%v log=%q", lists, failed, selected.keptStops, selected.keptStopErr, err, log.String())
+			}
+			if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("second engine probe: %v", err)
+			}
+			got, err := manifestio.Read(path)
+			if err != nil || !bytes.Equal(got, raw) {
+				t.Fatalf("kept declaration bytes changed: %v", err)
+			}
+		})
+	}
+}
