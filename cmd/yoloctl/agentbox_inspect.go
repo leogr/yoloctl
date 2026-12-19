@@ -19,7 +19,6 @@ import (
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
-	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/modelcatalog"
@@ -222,10 +221,10 @@ func inspectCodexImageModels(rt *inspectRuntime, state boxstate.RuntimeState, re
 
 var (
 	readInspectCodexTeamProjection = agentbox.ReadCodexTeamProjection
-	readInspectCodexUpdateReason   = (*agentbox.Config).CodexUpdateReason
+	readInspectCodexRegistry       = agentbox.CodexImageRegistry
 )
 
-func inspectCodexProjection(cfg *agentbox.Config, rt *inspectRuntime) *inspectCodexDefaults {
+func inspectCodexProjection(cfg *agentbox.Config, rt *inspectRuntime, registry modelcatalog.Registry) *inspectCodexDefaults {
 	if rt == nil {
 		return nil
 	}
@@ -235,7 +234,7 @@ func inspectCodexProjection(cfg *agentbox.Config, rt *inspectRuntime) *inspectCo
 			return &inspectCodexDefaults{Reason: err.Error()}
 		}
 		if projection != nil {
-			return inspectPublishedCodexDefaults(cfg, projection)
+			return inspectPublishedCodexDefaults(cfg, projection, registry)
 		}
 	}
 	if rt.codexProjection {
@@ -243,7 +242,7 @@ func inspectCodexProjection(cfg *agentbox.Config, rt *inspectRuntime) *inspectCo
 		if err != nil {
 			return &inspectCodexDefaults{Reason: err.Error()}
 		}
-		return inspectPublishedCodexDefaults(cfg, projection)
+		return inspectPublishedCodexDefaults(cfg, projection, registry)
 	}
 	if cfg.RequiresCodexRequirements() {
 		return &inspectCodexDefaults{Reason: cfg.CodexRequirementsVerificationError().Error()}
@@ -254,18 +253,8 @@ func inspectCodexProjection(cfg *agentbox.Config, rt *inspectRuntime) *inspectCo
 // A published selection is evidence of the preceding launch. Include old
 // request advice only for the same request and native override. Maintenance's
 // installation selection is diagnosed independently of the published bytes.
-func inspectPublishedCodexDefaults(cfg *agentbox.Config, projection *agentbox.CodexProjection) *inspectCodexDefaults {
-	reason := projection.Reason
-	if projection.RequestedModel != cfg.Model || projection.RequestedEffort != cfg.Effort || projection.NativeOption != modelcatalog.CodexModelOption(cfg.AgentExtraArgs) {
-		reason = ""
-	}
-	if update := readInspectCodexUpdateReason(cfg, *projection); update != "" {
-		reason = update
-	} else if projection.RuntimeUpdate && projection.Version == "" && (projection.NativeOption == "" || projection.RequestedModel == "" && projection.RequestedEffort == "") {
-		// A successful recapture leaves the old publication in place. Its
-		// unavailable-catalog advice is no longer applicable.
-		reason = ""
-	}
+func inspectPublishedCodexDefaults(cfg *agentbox.Config, projection *agentbox.CodexProjection, registry modelcatalog.Registry) *inspectCodexDefaults {
+	reason := cfg.CodexProjectionReason(*projection, registry)
 	return &inspectCodexDefaults{Model: projection.Model, Effort: projection.Effort, Version: projection.Version, Reason: reason}
 }
 
@@ -510,15 +499,18 @@ func buildInspectReport(ctx context.Context, space, name string, b boxstate.Box)
 		}
 	}
 	if cfg := b.Config; cfg != nil && agentprofile.ModelAdapterFor(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.ModelCodex && spaceenv.Native() {
+		registry, err := readInspectCodexRegistry()
+		if err != nil {
+			registry = modelcatalog.Registry{}
+		}
 		if resolution := r.ModelResolution; resolution != nil {
-			root, err := layout.CacheRoot()
 			if err == nil {
 				resolution.Image, resolution.ImageReason = inspectCodexImageModels(r.Runtime, b.Runtime,
-					modelcatalog.Registry{Root: root}, platforms.Format(platforms.Normalize(platforms.DefaultSpec())), name, space)
+					registry, platforms.Format(platforms.Normalize(platforms.DefaultSpec())), name, space)
 			}
-			resolution.CodexDefaults = inspectCodexProjection(cfg, r.Runtime)
+			resolution.CodexDefaults = inspectCodexProjection(cfg, r.Runtime, registry)
 		} else if rt := r.Runtime; rt != nil && (rt.codexProjection || rt.codexProjectionOccupied || rt.codexProjectionTooLarge) {
-			if defaults := inspectCodexProjection(cfg, rt); defaults != nil && (defaults.Model != "" || defaults.Effort != "" || defaults.Reason != "") {
+			if defaults := inspectCodexProjection(cfg, rt, registry); defaults != nil && (defaults.Model != "" || defaults.Effort != "" || defaults.Reason != "") {
 				r.ModelResolution = &inspectModelResolution{CodexDefaults: defaults}
 			}
 		}

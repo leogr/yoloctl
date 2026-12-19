@@ -326,7 +326,8 @@ func requireCodexTeamInstallationAt(root string, c *Config) error {
 	return nil
 }
 
-func codexImageRegistry() (modelcatalog.Registry, error) {
+// CodexImageRegistry opens the controller-owned image and runtime catalog registry.
+func CodexImageRegistry() (modelcatalog.Registry, error) {
 	root, err := codexRegistryRoot()
 	return modelcatalog.Registry{Root: root}, err
 }
@@ -651,32 +652,46 @@ func (state CodexProjection) runtimeCatalog(registry modelcatalog.Registry) *mod
 
 // CodexUpdateReason reports whether the selected installation catalog is
 // currently unavailable, independent of the last published defaults.
-func (c *Config) CodexUpdateReason(state CodexProjection) string {
+func (c *Config) CodexUpdateReason(state CodexProjection, registry modelcatalog.Registry) string {
 	if !state.RuntimeUpdate {
 		return ""
 	}
-	registry, err := codexImageRegistry()
-	if err != nil || state.runtimeCatalog(registry) == nil {
+	if registry.Root == "" || state.runtimeCatalog(registry) == nil {
 		return codexUpdateRemedy(c)
 	}
 	return ""
 }
 
+// CodexProjectionReason combines current capture availability with advice
+// from the published request. Older receipts stored capture advice as the
+// generated remedy string, including receipts with a nonempty version.
+func (c *Config) CodexProjectionReason(state CodexProjection, registry modelcatalog.Registry) string {
+	if update := c.CodexUpdateReason(state, registry); update != "" {
+		return update
+	}
+	if state.RuntimeUpdate && state.Reason == codexUpdateRemedy(c) {
+		return ""
+	}
+	if state.RequestedModel != c.Model || state.RequestedEffort != c.Effort || state.NativeOption != modelcatalog.CodexModelOption(c.AgentExtraArgs) {
+		return ""
+	}
+	return state.Reason
+}
+
 // PublishCodexUpdate changes only the selected installation catalog. The
 // published requirements and their ownership are applied at the next launch.
-func (c *Config) PublishCodexUpdate(state CodexProjection, id string, table *modelcatalog.Catalog) error {
-	registry, _, err := codexProjectionImage(c, state)
-	if err != nil {
+func (c *Config) PublishCodexUpdate(state CodexProjection, id string, table *modelcatalog.Catalog, registry modelcatalog.Registry) error {
+	if _, err := loadCodexProjectionImage(c, state, registry); err != nil {
 		return err
 	}
 	state.ContainerID, state.RuntimeUpdate = id, true
 	state.RuntimeTable, state.RuntimeVersion = "", ""
 	if table != nil {
-		state.RuntimeTable, err = registry.SaveCodexTable(table)
+		hash, err := registry.SaveCodexTable(table)
 		if err != nil {
 			return err
 		}
-		state.RuntimeVersion = table.Version
+		state.RuntimeTable, state.RuntimeVersion = hash, table.Version
 	}
 	return c.writeCodexSelection(state)
 }
@@ -709,18 +724,26 @@ func writeCodexProjectionReceipt(c *Config, storage boxdata.Storage, statePath s
 }
 
 func codexProjectionImage(c *Config, state CodexProjection) (modelcatalog.Registry, *modelcatalog.ImageModels, error) {
-	registry, err := codexImageRegistry()
+	registry, err := CodexImageRegistry()
 	if err != nil {
 		return registry, nil, c.CodexRequirementsVerificationError()
+	}
+	image, err := loadCodexProjectionImage(c, state, registry)
+	return registry, image, err
+}
+
+func loadCodexProjectionImage(c *Config, state CodexProjection, registry modelcatalog.Registry) (*modelcatalog.ImageModels, error) {
+	if registry.Root == "" {
+		return nil, c.CodexRequirementsVerificationError()
 	}
 	image, err := registry.Load(state.Image, state.Platform)
 	if err != nil {
-		return registry, nil, c.CodexRequirementsVerificationError()
+		return nil, c.CodexRequirementsVerificationError()
 	}
 	if image.CodexSystemRequirements == nil {
-		return registry, nil, ErrCodexRequirementsUnsupported
+		return nil, ErrCodexRequirementsUnsupported
 	}
-	return registry, image, nil
+	return image, nil
 }
 
 func codexUpdateRemedy(c *Config) string {
@@ -760,7 +783,7 @@ func writeCodexProjection(c *Config, state CodexProjection, image *modelcatalog.
 	if state.publicationSeen && previous != "" && previous != state.RequirementsSHA {
 		// A failed final receipt write may leave the complete successor
 		// linked to the preceding publication by the owner record.
-		overwrite = owner.SHA != previous || owner.PreviousSHA != state.RequirementsSHA
+		overwrite = state.RequirementsSHA == "" || owner.SHA != previous || owner.PreviousSHA != state.RequirementsSHA
 	}
 	adoptOwner := owner.Declaration != nil && *owner.Declaration != c.ID
 	state.Declaration = c.ID

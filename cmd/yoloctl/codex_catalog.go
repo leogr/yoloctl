@@ -62,12 +62,18 @@ func installCodexWithCatalog(ctx context.Context, c *container.Client, target, n
 	if err != nil {
 		return err
 	}
+	registry, err := agentbox.CodexImageRegistry()
+	if err != nil {
+		return cfg.CodexRequirementsVerificationError()
+	}
 	update := codexUpdateSteps{
 		fingerprint: func() (string, error) { return codexInstallFingerprint(ctx, c, target) },
 		verify:      func() error { return verifyCodexCatalogRun(ctx, c, name, run) },
 		install:     func() error { return npmInstallGlobalAtLatest(ctx, c, target, name, agentnpm.CodexPackage) },
 		capture:     func() (*modelcatalog.Catalog, error) { return captureInstalledCodexCatalog(ctx, c, name, run) },
-		publish:     func(table *modelcatalog.Catalog) error { return cfg.PublishCodexUpdate(*state, target, table) },
+		publish: func(table *modelcatalog.Catalog) error {
+			return cfg.PublishCodexUpdate(*state, target, table, registry)
+		},
 		restore: func() {
 			if err := cfg.RestoreCodexUpdate(*state); err != nil {
 				cliWarn(logging.Box, "Could not restore the Codex catalog selection for %s: %v", name, err)

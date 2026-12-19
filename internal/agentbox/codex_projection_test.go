@@ -197,13 +197,13 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		t.Fatalf("projection before update: %+v, %v", state, err)
 	}
 	published := snapshotCodexFiles(t, paths[0], paths[2])
-	if err := coder.PublishCodexUpdate(*state, "runtime", nil); err != nil {
+	if err := coder.PublishCodexUpdate(*state, "runtime", nil, registry); err != nil {
 		t.Fatal(err)
 	}
 	assertCodexFilesUnchanged(t, published)
 	assertModel(coder, "gpt-6.2-sol")
 	invalid, err := ReadCodexProjection(coder)
-	if err != nil || invalid.Version != state.Version || invalid.RuntimeTable != "" || !invalid.RuntimeUpdate || coder.CodexUpdateReason(*invalid) == "" {
+	if err != nil || invalid.Version != state.Version || invalid.RuntimeTable != "" || !invalid.RuntimeUpdate || coder.CodexUpdateReason(*invalid, registry) == "" {
 		t.Fatalf("invalidation lost the publication: %+v, %v", invalid, err)
 	}
 
@@ -222,18 +222,18 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertCodexFilesUnchanged(t, published)
-	if err := coder.PublishCodexUpdate(*state, "runtime", nil); err != nil {
+	if err := coder.PublishCodexUpdate(*state, "runtime", nil, registry); err != nil {
 		t.Fatal(err)
 	}
 	assertCodexFilesUnchanged(t, published)
 	// Install B before launch, without changing either published file.
 	updated := newTable("0.177.0", `{"models":[{"slug":"gpt-6.4-sol","visibility":"list"}]}`)
-	if err := coder.PublishCodexUpdate(*state, "runtime", updated); err != nil {
+	if err := coder.PublishCodexUpdate(*state, "runtime", updated, registry); err != nil {
 		t.Fatal(err)
 	}
 	assertCodexFilesUnchanged(t, published)
 	selected, err := ReadCodexProjection(coder)
-	if err != nil || selected.RuntimeVersion != updated.Version || selected.Version != state.Version || coder.CodexUpdateReason(*selected) != "" {
+	if err != nil || selected.RuntimeVersion != updated.Version || selected.Version != state.Version || coder.CodexUpdateReason(*selected, registry) != "" {
 		t.Fatalf("selection changed publication: %+v, %v", selected, err)
 	}
 	if err := RefreshCodexTeam(coder, details, nil); err != nil {
@@ -251,7 +251,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 	if err := coder.RestoreCodexUpdate(legacySelection); err != nil {
 		t.Fatal(err)
 	}
-	if coder.CodexUpdateReason(legacySelection) != "" {
+	if coder.CodexUpdateReason(legacySelection, registry) != "" {
 		t.Fatal("old selector lost its version proof")
 	}
 	if err := RefreshCodexTeam(coder, details, nil); err != nil {
@@ -264,7 +264,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 	// A failed capture (or a cancellation after invalidation) leaves the
 	// preceding publication in place until the next launch.
 	published = snapshotCodexFiles(t, paths[0], paths[2])
-	if err := coder.PublishCodexUpdate(*migrated, "runtime", nil); err != nil {
+	if err := coder.PublishCodexUpdate(*migrated, "runtime", nil, registry); err != nil {
 		t.Fatal(err)
 	}
 	assertCodexFilesUnchanged(t, published)
@@ -273,16 +273,16 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 	}
 	assertModel(coder, "")
 	unavailable, err := ReadCodexProjection(coder)
-	if err != nil || unavailable.Version != "" || unavailable.Model != "" || unavailable.RequestedModel != coder.Model || coder.CodexUpdateReason(*unavailable) == "" {
+	if err != nil || unavailable.Version != "" || unavailable.Model != "" || unavailable.RequestedModel != coder.Model || coder.CodexUpdateReason(*unavailable, registry) == "" {
 		t.Fatalf("unavailable projection %+v %v", unavailable, err)
 	}
 	published = snapshotCodexFiles(t, paths[0], paths[2])
-	if err := coder.PublishCodexUpdate(*unavailable, "runtime", updated); err != nil {
+	if err := coder.PublishCodexUpdate(*unavailable, "runtime", updated, registry); err != nil {
 		t.Fatal(err)
 	}
 	assertCodexFilesUnchanged(t, published)
 	recaptured, err := ReadCodexProjection(coder)
-	if err != nil || recaptured.Version != "" || coder.CodexUpdateReason(*recaptured) != "" {
+	if err != nil || recaptured.Version != "" || coder.CodexUpdateReason(*recaptured, registry) != "" {
 		t.Fatalf("recapture changed publication or remained unavailable: %+v %v", recaptured, err)
 	}
 	if err := RefreshCodexTeam(coder, details, nil); err != nil {

@@ -182,6 +182,6 @@ reader's effort vocabulary. [27](#source-27) [28](#source-28)
 23. <a id="source-23"></a> [Pi state projection](../../cmd/yoloctl/session_pi_observe.go#L71-L126) — `piRecipeView`, `piFailureView`.
 24. <a id="source-24"></a> [Team file reminder](../../internal/features/agent_observe.go#L20-L30) — `teamFactsHook` and `teamFactsEvents`; verified at `1f405f25`.
 25. <a id="source-25"></a> [Launch prompt selection](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`, verified at `df91933d7` and accompanying changes.
-26. <a id="source-26"></a> [Codex composition](../../internal/agentbox/codex_projection.go#L827-L862) — `composeCodexRequirements`.
-27. <a id="source-27"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L189-L207) — `buildInspectModelResolution` and `writeInspectHuman` at L880–925. Verified at `3cf969c09` and accompanying changes.
+26. <a id="source-26"></a> [Codex composition](../../internal/agentbox/codex_projection.go#L850-L885) — `composeCodexRequirements`.
+27. <a id="source-27"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L188-L206) — `buildInspectModelResolution` and `writeInspectHuman` at L872–917. Verified at `3cf969c09` and accompanying changes.
 28. <a id="source-28"></a> [Reported effort values](../../internal/agentsession/observe/read.go#L501-L505) — `efforts`, checked at L543.

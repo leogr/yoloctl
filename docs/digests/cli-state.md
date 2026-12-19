@@ -189,4 +189,4 @@ adding a new command. [3](#source-3) [11](#source-11)
 35. <a id="source-35"></a> [Prompt classification](../../internal/boxstate/prompt_text.go#L14-L148) — `classifyPromptText` and `ObservePromptText`, verified at `df91933d7` and accompanying changes.
 36. <a id="source-36"></a> [Prompt views](../../cmd/yoloctl/prompt_text_view.go#L14-L69) — `writePromptTextLine` and `observeShowPromptText`.
 37. <a id="source-37"></a> [Show views](../../cmd/yoloctl/agentbox.go#L576-L606) — tmpfs lines after the bind table; JSON `mountJSON` at L716-L815; `tmpfsMountLine` in mount_view.go.
-38. <a id="source-38"></a> [Inspect views](../../cmd/yoloctl/agentbox_inspect.go#L308-L318) — `inspectMount`; declaration and runtime rendering at L1048 and L1153; tests in tmpfs_mount_test.go.
+38. <a id="source-38"></a> [Inspect views](../../cmd/yoloctl/agentbox_inspect.go#L308-L318) — `inspectMount`; declaration and runtime rendering at L1048 and L1149; tests in tmpfs_mount_test.go.

@@ -564,15 +564,15 @@ func TestInspectCodexShowsTheRepairForMissingCatalogOrDefaults(t *testing.T) {
 			image: selection, imageNote: reason, want: "Catalog: run " + command,
 		},
 		{
-			name: "active projection without a receipt", defaults: inspectCodexProjection(cfg, rt),
+			name: "active projection without a receipt", defaults: inspectCodexProjection(cfg, rt, registry),
 			image: &modelcatalog.ImageSelection{CodexCatalog: true}, want: cfg.CodexRequirementsVerificationError().Error(),
 		},
 		{
-			name: "same-mode owner change with the old projection running", defaults: inspectCodexProjection(&explicit, rt),
+			name: "same-mode owner change with the old projection running", defaults: inspectCodexProjection(&explicit, rt, registry),
 			want: agentbox.ValidateCodexRequirementsDeclaration(&explicit).Error(),
 		},
 		{
-			name: "unverified retained file needs allocation", defaults: inspectCodexProjection(cfg, &inspectRuntime{codexProjectionOccupied: true}),
+			name: "unverified retained file needs allocation", defaults: inspectCodexProjection(cfg, &inspectRuntime{codexProjectionOccupied: true}, registry),
 			want: "Could not verify the Codex requirements",
 		},
 	} {
@@ -607,7 +607,7 @@ func TestInspectCodexPublishedDefaultsAndCurrentRequest(t *testing.T) {
 	for _, modern := range []bool{false, true} {
 		for i, tc := range []struct {
 			name, model, effort, nextModel, nextEffort, advice string
-			native, clearNative, capture                       bool
+			native, clearNative                                bool
 		}{
 			{name: "correct family", model: "ghost", nextModel: "gpt-6.2-sol", advice: "set a full model ID"},
 			{name: "clear", model: "ghost", advice: "set a full model ID"},
@@ -615,7 +615,6 @@ func TestInspectCodexPublishedDefaultsAndCurrentRequest(t *testing.T) {
 			{name: "native", model: "sol", effort: "high", nextModel: "sol", nextEffort: "high", native: true, clearNative: true, advice: "overrides the requested model and effort"},
 			{name: "A/B", model: "sol", effort: "high", nextModel: "terra", nextEffort: "low"},
 			{name: "clear verified A", model: "sol", effort: "high"},
-			{name: "capture", model: "ghost", nextModel: "terra", advice: "set a full model ID", capture: true},
 		} {
 			t.Run(fmt.Sprintf("modern=%t/%s", modern, tc.name), func(t *testing.T) {
 				name := fmt.Sprintf("inspect-%t-%d", modern, i)
@@ -664,17 +663,6 @@ func TestInspectCodexPublishedDefaultsAndCurrentRequest(t *testing.T) {
 				if err := cfg.Save(); err != nil {
 					t.Fatal(err)
 				}
-				if tc.capture {
-					state, err := agentbox.ReadCodexProjection(cfg)
-					if err != nil {
-						t.Fatal(err)
-					}
-					state.RuntimeUpdate = true
-					state.ContainerID = "run"
-					if err := cfg.RestoreCodexUpdate(*state); err != nil {
-						t.Fatal(err)
-					}
-				}
 				data := make([]string, len(paths))
 				infos := make([]os.FileInfo, len(paths))
 				for j, path := range paths {
@@ -701,53 +689,8 @@ func TestInspectCodexPublishedDefaultsAndCurrentRequest(t *testing.T) {
 					if (tc.name == "A/B" || tc.name == "clear verified A") && (res.CodexDefaults.Model != "gpt-6.2-sol" || res.CodexDefaults.Effort != "high" || res.CodexDefaults.Version != "0.175.0" || !strings.Contains(human, "gpt-6.2-sol")) {
 						t.Fatal(human, raw)
 					}
-					if tc.capture && (!strings.Contains(human, "agent update codex") || !strings.Contains(raw, "agent update codex")) {
-						t.Fatal(human, raw)
-					}
 				}
-				if tc.capture {
-					// An unavailable-catalog launch published the update
-					// remedy. Capture subsequently selects a verified new
-					// table but has no reason to replace that publication.
-					state, err := agentbox.ReadCodexProjection(cfg)
-					if err != nil {
-						t.Fatal(err)
-					}
-					state.Version = ""
-					state.RequestedModel = cfg.Model
-					state.RequestedEffort = cfg.Effort
-					state.Reason = cfg.CodexUpdateReason(*state)
-					state.RuntimeTable = "fixture-recaptured"
-					state.RuntimeVersion = "0.176.0"
-					if err := cfg.RestoreCodexUpdate(*state); err != nil {
-						t.Fatal(err)
-					}
-					readInspectCodexUpdateReason = func(_ *agentbox.Config, selection agentbox.CodexProjection) string {
-						if selection.RuntimeTable != "fixture-recaptured" || selection.RuntimeVersion != "0.176.0" {
-							t.Fatalf("recapture selection %+v", selection)
-						}
-						// The actual registry verification and selected
-						// runtime version are exercised in agentbox.
-						return ""
-					}
-					recaptured, human, raw := report()
-					readInspectCodexUpdateReason = (*agentbox.Config).CodexUpdateReason
-					if recaptured.ModelResolution.CodexDefaults.Reason != "" || strings.Contains(human, "agent update codex") || strings.Contains(raw, "agent update codex") {
-						t.Fatalf("recapture retained advice: %s\n%s", human, raw)
-					}
-					// Restore the preceding fixture receipt for its inode
-					// comparison below only by taking the new snapshot.
-					data[1] = readManifest(t, paths[1])
-					infos[1], err = os.Stat(paths[1])
-					if err != nil {
-						t.Fatal(err)
-					}
-				}
-				wantReads := 2
-				if tc.capture {
-					wantReads++
-				}
-				if modern && modernReads != wantReads {
+				if modern && modernReads != 2 {
 					t.Fatalf("modern report reads=%d", modernReads)
 				}
 				for j, path := range paths {
@@ -755,6 +698,197 @@ func TestInspectCodexPublishedDefaultsAndCurrentRequest(t *testing.T) {
 					if err != nil || !os.SameFile(info, infos[j]) || readManifest(t, path) != data[j] {
 						t.Fatalf("inspect touched %s", path)
 					}
+				}
+			})
+		}
+	}
+}
+
+// Older receipts can retain the previously installed version even when the
+// runtime catalog was lost at publication. Exercise the real catalog selection
+// writer and both inspect routes before another launch publishes defaults.
+func TestInspectCodexRecapturesPublishedDefaults(t *testing.T) {
+	const child = "YOLOCTL_TEST_CODEX_INSPECT_RECAPTURE"
+	if os.Getenv(child) != "1" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestInspectCodexRecapturesPublishedDefaults$")
+		cmd.Env = append(os.Environ(), child+"=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return
+	}
+	store, _ := nativeTeamAdmissionFixture(t)
+	image := "sha256:" + strings.Repeat("a", 64)
+	for _, modern := range []bool{false, true} {
+		for i, tc := range []struct {
+			name, model, effort         string
+			unavailable, legacy, native bool
+		}{
+			{name: "legacy unavailable publication", model: "ghost", unavailable: true, legacy: true},
+			{name: "current unavailable publication", model: "ghost", unavailable: true},
+			{name: "request advice", model: "ghost"},
+			{name: "native advice", model: "sol", effort: "high", native: true},
+			{name: "published selection", model: "sol", effort: "high"},
+		} {
+			t.Run(fmt.Sprintf("modern=%t/%s", modern, tc.name), func(t *testing.T) {
+				name := fmt.Sprintf("recapture-%t-%d", modern, i)
+				cfg := &agentbox.Config{Name: name, Space: store.Space, Agent: "codex", Account: "fixture", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(name), Model: tc.model, Effort: tc.effort}
+				if tc.native {
+					cfg.AgentExtraArgs = []string{"--model", "o3"}
+				}
+				if err := cfg.Save(); err != nil {
+					t.Fatal(err)
+				}
+				paths, models := nativeCodexFiles(t, cfg, image)
+				registry := modelcatalog.Registry{Root: t.TempDir()}
+				input := models.CodexInputs
+				if err := registry.Save(image, models.Platform, modelcatalog.ImageModels{CodexVersion: models.CodexVersion, Codex: input.Catalog, CodexSystemRequirements: &input.SystemRequirements}); err != nil {
+					t.Fatal(err)
+				}
+				old, err := agentbox.ReadCodexProjection(cfg)
+				if err != nil || old == nil {
+					t.Fatalf("fixture publication: %+v %v", old, err)
+				}
+				old.RuntimeUpdate = true
+				old.ContainerID = "run"
+				if tc.unavailable {
+					// The receipt has the old schema: it names a previously
+					// selected runtime table that is no longer present, and
+					// keeps its version in the published Version field.
+					lost, err := modelcatalog.NormalizeCodex([]byte(`{"models":[{"slug":"gpt-6.3-sol","visibility":"list"}]}`), "0.176.0", models.Platform)
+					if err != nil {
+						t.Fatal(err)
+					}
+					otherRegistry := modelcatalog.Registry{Root: t.TempDir()}
+					old.RuntimeTable, err = otherRegistry.SaveCodexTable(lost)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if tc.legacy {
+						old.Version = lost.Version
+					} else {
+						old.Version = ""
+					}
+					old.Reason = cfg.CodexUpdateReason(*old, registry)
+				} else {
+					old.RuntimeTable, err = registry.SaveCodexTable(input.Catalog)
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := cfg.RestoreCodexUpdate(*old); err != nil {
+					t.Fatal(err)
+				}
+				before := []string{readManifest(t, paths[0]), readManifest(t, paths[2])}
+				infos := make([]os.FileInfo, 2)
+				for j, path := range []string{paths[0], paths[2]} {
+					infos[j], err = os.Stat(path)
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				unchanged := func() {
+					t.Helper()
+					for j, path := range []string{paths[0], paths[2]} {
+						info, err := os.Stat(path)
+						if err != nil || !os.SameFile(info, infos[j]) || readManifest(t, path) != before[j] {
+							t.Fatalf("update replaced %s: %v", path, err)
+						}
+					}
+				}
+				oldRegistry, oldTeam, oldRuntime := readInspectCodexRegistry, readInspectCodexTeamProjection, readInspectRuntime
+				t.Cleanup(func() {
+					readInspectCodexRegistry, readInspectCodexTeamProjection, readInspectRuntime = oldRegistry, oldTeam, oldRuntime
+				})
+				readInspectCodexRegistry = func() (modelcatalog.Registry, error) { return registry, nil }
+				modernReads := 0
+				readInspectCodexTeamProjection = func(c *agentbox.Config, d *container.Details) (*agentbox.CodexProjection, error) {
+					modernReads++
+					// The native private-prompt witness is exercised by
+					// agentbox; use its real receipt verification here.
+					return verifiedCodexProjection(c, d.ImageID, d.ID)
+				}
+				rt := &inspectRuntime{imageDigest: image, containerID: "run", codexProjection: true}
+				if modern {
+					rt.codexTeam = &container.Details{ImageID: image, ID: "run", Name: cfg.Name}
+				}
+				readInspectRuntime = func(context.Context, string, string, *inspectPolicy) (*inspectRuntime, string) { return rt, "" }
+				const updateCommand = "agent update codex"
+				check := func(wantUpdate bool, wantReason string) {
+					t.Helper()
+					receipt := readManifest(t, paths[1])
+					receiptInfo, err := os.Stat(paths[1])
+					if err != nil {
+						t.Fatal(err)
+					}
+					r := buildInspectReport(t.Context(), cfg.Space, cfg.Name, boxstate.Box{Config: cfg, Runtime: boxstate.RuntimeRunning, Container: &container.Container{Name: cfg.Name}})
+					var human bytes.Buffer
+					if err := writeInspectHuman(&human, r); err != nil {
+						t.Fatal(err)
+					}
+					raw, err := json.Marshal(r)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if r.ModelResolution == nil || r.ModelResolution.CodexDefaults == nil {
+						t.Fatal(human.String(), string(raw))
+					}
+					var wire struct {
+						ModelResolution *inspectModelResolution `json:"model_resolution"`
+					}
+					if err := json.Unmarshal(raw, &wire); err != nil || wire.ModelResolution == nil || wire.ModelResolution.CodexDefaults == nil {
+						t.Fatalf("inspect JSON: %v %s", err, raw)
+					}
+					d := r.ModelResolution.CodexDefaults
+					var publishedLine bytes.Buffer
+					writeInspectModelValues(&publishedLine, "Codex new-thread defaults", old.Model, old.Effort, "", "", old.Version)
+					if !strings.Contains(human.String(), publishedLine.String()) {
+						t.Fatalf("published defaults missing in plain inspect: %s", human.String())
+					}
+					if *wire.ModelResolution.CodexDefaults != *d || d.Model != old.Model || d.Effort != old.Effort || d.Version != old.Version || d.Reason != wantReason ||
+						strings.Contains(human.String(), updateCommand) != wantUpdate || strings.Contains(string(raw), updateCommand) != wantUpdate ||
+						wantReason != "" && !strings.Contains(human.String(), wantReason) {
+						t.Fatalf("published fields or advice changed: %+v\n%s\n%s", d, human.String(), raw)
+					}
+					unchanged()
+					info, err := os.Stat(paths[1])
+					if err != nil || !os.SameFile(info, receiptInfo) || readManifest(t, paths[1]) != receipt {
+						t.Fatalf("inspect changed receipt: %v", err)
+					}
+				}
+				check(tc.unavailable, old.Reason)
+				captured, err := modelcatalog.NormalizeCodex([]byte(`{"models":[{"slug":"gpt-6.4-sol","visibility":"list"}]}`), "0.177.0", models.Platform)
+				if err != nil {
+					t.Fatal(err)
+				}
+				update := codexUpdateSteps{
+					fingerprint: func() (string, error) { return "old", nil },
+					verify:      func() error { return nil },
+					publish:     func(table *modelcatalog.Catalog) error { return cfg.PublishCodexUpdate(*old, "run", table, registry) },
+					install: func() error {
+						invalid, err := agentbox.ReadCodexProjection(cfg)
+						if err != nil || invalid.RuntimeTable != "" || !invalid.RuntimeUpdate {
+							t.Fatalf("invalidation %+v %v", invalid, err)
+						}
+						check(true, cfg.CodexUpdateReason(*invalid, registry))
+						return nil
+					},
+					capture: func() (*modelcatalog.Catalog, error) { return captured, nil },
+				}
+				if unavailable, err := update.run(t.Context()); err != nil || unavailable {
+					t.Fatalf("recapture: %v unavailable=%t", err, unavailable)
+				}
+				current, err := agentbox.ReadCodexProjection(cfg)
+				if err != nil || current.RuntimeTable == "" || current.RuntimeVersion != captured.Version || current.RequirementsSHA != old.RequirementsSHA || current.Model != old.Model || current.Effort != old.Effort || current.Version != old.Version || current.Reason != old.Reason || current.RequestedModel != old.RequestedModel || current.RequestedEffort != old.RequestedEffort || current.NativeOption != old.NativeOption || cfg.CodexUpdateReason(*current, registry) != "" {
+					t.Fatalf("actual recapture receipt: %+v %v", current, err)
+				}
+				wantReason := old.Reason
+				if tc.unavailable {
+					wantReason = ""
+				}
+				check(false, wantReason)
+				if modern && modernReads != 3 {
+					t.Fatalf("modern proof reads=%d", modernReads)
 				}
 			})
 		}

@@ -201,7 +201,7 @@ func exercisePreviousLaunchRequirements(t *testing.T, image string) {
 	old := readInstalledCodexTeamText
 	defer func() { readInstalledCodexTeamText = old }()
 	for _, mode := range []string{ModeSolo, ModeTeam} {
-		for _, kind := range []string{"foreign", "missing owner", "invalid owner", "wrong owner", "equal", "verified", "absent", "symlink", "publication mismatch", "exclusive create race", "late failure"} {
+		for _, kind := range []string{"foreign", "missing owner", "invalid owner", "wrong owner", "equal", "verified", "absent", "symlink", "publication mismatch", "empty publication digest", "exclusive create race", "late failure"} {
 			t.Run(mode+"/"+kind, func(t *testing.T) {
 				must := func(err error) {
 					t.Helper()
@@ -256,10 +256,13 @@ func exercisePreviousLaunchRequirements(t *testing.T, image string) {
 					write(ownerPath, []byte("{"))
 				case "wrong owner":
 					write(ownerPath, bytes.Replace(fixture("owner.json"), []byte("000c"), []byte("000d"), 1))
-				case "publication mismatch":
+				case "publication mismatch", "empty publication digest":
 					var state CodexProjection
 					must(json.Unmarshal(fixture("projection.json"), &state))
 					state.RequirementsSHA = "different publication"
+					if kind == "empty publication digest" {
+						state.RequirementsSHA = ""
+					}
 					raw, err := json.Marshal(state)
 					must(err)
 					write(receipt, raw)

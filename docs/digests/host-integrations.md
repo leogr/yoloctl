@@ -203,7 +203,7 @@ OAuth need separate acceptance; macOS decoding tests are synthetic.
 33. <a id="source-33"></a> [open-url.rs](../../helpers/browser-bridge/src/bin/open-url.rs#L118) — fixed socket and shim request.
 34. <a id="source-34"></a> [install_linux.go](../../internal/browserbridge/install_linux.go#L71) — bound-set verification and holder compatibility.
 35. <a id="source-35"></a> [compose.go](../../internal/agentbox/compose.go#L570) — `ComposePolicyForContainer` used by `planReconcile` in agentbox/reconcile.go L158, `printDryRun` in agentbox_reconcile.go L279 and `resolveDrift` in boxstate.go L580.
-36. <a id="source-36"></a> [agentbox_inspect.go](../../cmd/yoloctl/agentbox_inspect.go#L483-L490) — report the resolved policy, creation preview or error.
+36. <a id="source-36"></a> [agentbox_inspect.go](../../cmd/yoloctl/agentbox_inspect.go#L472-L479) — report the resolved policy, creation preview or error.
 37. <a id="source-37"></a> [Private image upload](../../helpers/image-paste/src/main.rs#L74-L119) — file and directory creation, writing and cleanup.
 38. <a id="source-38"></a> [Python-free image smoke](../../scripts/smoke/host-integration.sh#L26-L35) — custom base and compiled guest probe selection.
 39. <a id="source-39"></a> [Older chat programs](../../internal/browserbridge/install_linux.go#L166-L190) — `verifyBoundPeers` checks `chat-artifact-relay` and `chat-client-launch` only when the bound receipt names them; `readPair` in pair.go reads no chat program, and helpers/browser-bridge/build.py packages none.
