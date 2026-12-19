@@ -261,12 +261,18 @@ func readOpenCodeModelOptions(args []string) openCodeModelOptions {
 	var opts openCodeModelOptions
 	sessions := &agentprofile.SessionSpec{IDFormat: agentprofile.SessionIDFormatOpenCode, ReservedArgs: []string{"-s", "--s", "--session", "-c", "--c", "--continue", "--fork"}}
 	agentSeen := false
+	var lastPositional string
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if arg == "--" {
 			break
 		}
-		name, value, inline := strings.Cut(arg, "=")
+		name, value, inline := arg, "", false
+		if strings.HasPrefix(arg, "-") {
+			name, value, inline = strings.Cut(arg, "=")
+		} else {
+			lastPositional = arg
+		}
 		if opts.override == "" {
 			switch name {
 			case "-m", "--m", "--model", "--variant":
@@ -290,7 +296,7 @@ func readOpenCodeModelOptions(args []string) openCodeModelOptions {
 			}
 		}
 		switch name {
-		case "acp", "mcp", "attach", "run", "generate", "debug", "console", "providers", "auth", "agent", "upgrade", "uninstall", "serve", "web", "models", "stats", "export", "import", "github", "pr", "session", "plugin", "plug", "db", "completion", "--help", "-h", "--version", "-v":
+		case "acp", "mcp", "attach", "run", "generate", "debug", "console", "providers", "auth", "agent", "upgrade", "uninstall", "serve", "web", "models", "stats", "export", "import", "github", "pr", "session", "plugin", "plug", "db", "completion", "--help", "--h", "-h", "--version", "--v", "-v":
 			opts.command = true
 		case "--mini":
 			if !inline || value != "false" {
@@ -310,5 +316,7 @@ func readOpenCodeModelOptions(args []string) openCodeModelOptions {
 			}
 		}
 	}
+	// yargs also recognizes help as the final positional argument.
+	opts.command = opts.command || lastPositional == "help"
 	return opts
 }

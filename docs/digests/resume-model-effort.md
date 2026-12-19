@@ -106,8 +106,11 @@ Package updates persist that catalog separately until launch.
 name. Effort needs nonempty provider and model components and one eligible
 `build` or `plan` agent. The model flag and generated agent config pair
 are recorded as submitted values. Manual session options and managed resume
-omit both; explicit native model or variant options override both. A reported
-variant can differ from the launch default. [26](#source-26)
+omit both; explicit native model or variant options override both.
+The inline selected agent may be singular, plural or use deprecated mode
+settings. Profile ownership preempts both inputs, including when generating
+the pair would hide the selected plural agent’s settings. A reported variant
+can differ from the launch default. [26](#source-26)
 
 ## Sources
 
@@ -136,4 +139,4 @@ variant can differ from the launch default. [26](#source-26)
 23. <a id="source-23"></a> [Writer and composition](../../internal/agentbox/codex_projection.go#L755-L885) — `writeCodexProjection` and `composeCodexRequirements`.
 24. <a id="source-24"></a> [Launch rendering and catalog selection](../../internal/agentbox/codex_projection.go#L618-L714) — `RepublishCodexProjection`, `CodexProjectionReason`, `PublishCodexUpdate` and `RestoreCodexUpdate`.
 25. <a id="source-25"></a> [Pi launch and manual selectors](../../cmd/yoloctl/session_model.go#L172-L251) — `piModelArguments` and `piModelOptions`. Verified at `6c31be062` and accompanying changes.
-26. <a id="source-26"></a> [OpenCode model and variant pair](../../cmd/yoloctl/opencode_launch.go#L129-L206) — selection and config merge, with `readOpenCodeModelOptions` in session_model.go. Verified at `311d6eb1e` and accompanying changes.
+26. <a id="source-26"></a> [OpenCode model and variant pair](../../cmd/yoloctl/opencode_launch.go#L129-L244) — selection and config merge, with `readOpenCodeModelOptions` in session_model.go. Verified at `2f2f3c8c6` and accompanying changes.

@@ -476,7 +476,7 @@ func TestManagedModelOpenCodeNativeOptions(t *testing.T) {
 	}
 	check("", manual, "--s=root")
 	check(agentsession.KindResume, resume, "--session", "root")
-	for _, opt := range []string{"run", "attach", "serve", "models", "auth", "session", "--mini", "-h", "--help", "-v", "--version"} {
+	for _, opt := range []string{"run", "attach", "serve", "models", "auth", "session", "--mini", "-h", "--h", "--help", "-v", "--v", "--version"} {
 		check("", command, opt, "--model", "raw")
 		if strings.HasPrefix(opt, "-") {
 			check("", "", "--prompt="+opt)
@@ -485,6 +485,14 @@ func TestManagedModelOpenCodeNativeOptions(t *testing.T) {
 		}
 		check("", "", "--", opt)
 	}
+	check("", "", "run=notes")
+	check("", "", "run=demo")
+	check("", "", "help=notes")
+	check("", command, "--agent=plan", "help")
+	check("", command, "--agent=plan", "help", "--model", "raw")
+	check("", command, "--v", "--model", "raw")
+	check("", "", "--prompt", "help")
+	check("", "", "--", "help")
 	check("", "", "--port", "4097", "--hostname", "localhost")
 	check("", "", "--prompt=--model", "--mini=false")
 }

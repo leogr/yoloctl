@@ -106,4 +106,4 @@ does not resubmit model or effort to that holder. [24](#source-24) [3](#source-3
 21. <a id="source-21"></a> [Launch-time starter selection](../../cmd/yoloctl/lifecycle_events.go#L166-L193) — `sessionListenerStart`.
 22. <a id="source-22"></a> [OpenCode listener recipe](../../internal/recipe/builtin/arm-chat-listener.yaml#L48-L55) — free foreground, then one native request.
 23. <a id="source-23"></a> [Matching registration](../../internal/recipe/arm_chat_listener.go#L80-L114) — `readArmListener`.
-24. <a id="source-24"></a> [Launch model config](../../cmd/yoloctl/opencode_launch.go#L129-L206) — `openCodeModelArguments` before `agentLaunchArgv`. Verified at `311d6eb1e` and accompanying changes.
+24. <a id="source-24"></a> [Launch model config](../../cmd/yoloctl/opencode_launch.go#L129-L244) — `openCodeModelArguments` before `agentLaunchArgv`. Verified at `311d6eb1e` and accompanying changes.

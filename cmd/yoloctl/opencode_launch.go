@@ -148,24 +148,60 @@ func openCodeModelArguments(argv []string, cfg *agentbox.Config, profile *agentp
 	agents := make(map[string]json.RawMessage)
 	agent := make(map[string]json.RawMessage)
 	_, profileModel := config["model"]
-	if raw, ok := config["agent"]; ok && (json.Unmarshal(raw, &agents) != nil || agents == nil) {
-		selection.Reason = "the custom agent profile controls model and effort"
-		return argv, selection, profile
-	}
 	var targetConfig struct {
-		Disable bool   `json:"disable"`
-		Hidden  bool   `json:"hidden"`
-		Mode    string `json:"mode"`
+		Disable  bool   `json:"disable"`
+		Disabled bool   `json:"disabled"`
+		Hidden   bool   `json:"hidden"`
+		Mode     string `json:"mode"`
 	}
-	if raw, ok := agents[target]; ok && !opts.ambiguousAgent {
-		if json.Unmarshal(raw, &agent) != nil || agent == nil || json.Unmarshal(raw, &targetConfig) != nil {
+	var pluralTarget bool
+	// OpenCode lowers plural agents only when the singular entry is absent.
+	// Deprecated mode entries merge on top of the selected agent as primaries.
+	for _, field := range []string{"agent", "agents", "mode"} {
+		raw, exists := config[field]
+		if !exists {
+			continue
+		}
+		var entries map[string]json.RawMessage
+		if json.Unmarshal(raw, &entries) != nil || entries == nil {
 			selection.Reason = "the custom agent profile controls model and effort"
 			return argv, selection, profile
 		}
+		if field == "agent" {
+			agents = entries
+		}
+		raw, exists = entries[target]
+		if !exists || opts.ambiguousAgent {
+			continue
+		}
+		if _, singular := agents[target]; field == "agents" && singular {
+			continue
+		}
+		var entry map[string]json.RawMessage
+		if json.Unmarshal(raw, &entry) != nil || entry == nil || json.Unmarshal(raw, &targetConfig) != nil {
+			selection.Reason = "the custom agent profile controls model and effort"
+			return argv, selection, profile
+		}
+		_, agentModel := entry["model"]
+		_, agentVariant := entry["variant"]
+		profileModel = profileModel || agentModel || agentVariant
+		switch field {
+		case "agent":
+			agent = entry
+		case "agents":
+			pluralTarget = len(entry) != 0
+			targetConfig.Disable = targetConfig.Disabled
+		case "mode":
+			targetConfig.Mode = "primary"
+		}
 	}
-	_, agentModel := agent["model"]
-	_, agentVariant := agent["variant"]
-	if profileModel || agentModel || agentVariant {
+	provider, model, qualified := strings.Cut(cfg.Model, "/")
+	fullModel := qualified && provider != "" && model != ""
+	eligible := !opts.ambiguousAgent && (target == "build" || target == "plan") &&
+		!targetConfig.Disable && !targetConfig.Hidden && targetConfig.Mode != "subagent"
+	// Generating a singular pair would suppress the entire plural entry,
+	// including its prompt and other settings. Keep the profile in control.
+	if profileModel || pluralTarget && cfg.Effort != "" && fullModel && eligible {
 		selection.Reason = "the custom agent profile controls model and effort"
 		return argv, selection, profile
 	}
@@ -176,12 +212,11 @@ func openCodeModelArguments(argv []string, cfg *agentbox.Config, profile *agentp
 	if cfg.Effort == "" {
 		return argv, selection, profile
 	}
-	provider, model, ok := strings.Cut(cfg.Model, "/")
-	if !ok || provider == "" || model == "" {
+	if !fullModel {
 		selection.Reason = "yoloctl skipped the box effort. To request effort, use the full OpenCode model key in the form provider/model."
 		return argv, selection, profile
 	}
-	if opts.ambiguousAgent || target != "build" && target != "plan" || targetConfig.Disable || targetConfig.Hidden || targetConfig.Mode == "subagent" {
+	if !eligible {
 		selection.Reason = "yoloctl passed only the model. To request effort, select one enabled OpenCode agent, build or plan."
 		return argv, selection, profile
 	}

@@ -472,12 +472,34 @@ func TestOpenCodeModelTargetAndProfile(t *testing.T) {
 	for _, tc := range []struct {
 		content, target, reason string
 		extra                   []string
+		modelOnlyAllowed        bool
 	}{
 		{content: `{"share":"disabled"}`, target: "build"},
 		{content: `{"default_agent":"plan"}`, target: "plan"},
 		{content: `{"default_agent":"plan"}`, target: "build", extra: []string{"--agent", "build"}},
 		{content: `{"default_agent":"build"}`, target: "plan", extra: []string{"--agent=plan"}},
 		{content: `{"agent":{"plan":{"model":"native/key"}}}`, target: "build"},
+		{content: `{"agents":{"build":{"model":"native/key","system":"Keep this prompt"} } }`, reason: owner},
+		{content: `{"agents":{"build":{"model":{"id":"native/key","variant":"low"}}}}`, reason: owner},
+		{content: `{"agents":{"build":{"system":"Keep this prompt"}}}`, reason: owner, modelOnlyAllowed: true},
+		{content: `{"agents":{"build":{}}}`, target: "build"},
+		{content: `{"agents":{"build":{"disabled":true}}}`, reason: targetReason},
+		{content: `{"agents":{"build":{"hidden":true}}}`, reason: targetReason},
+		{content: `{"agents":{"build":{"mode":"subagent"}}}`, reason: targetReason},
+		{content: `{"agents":{"plan":{"model":"native/key","system":"Keep this prompt"}}}`, target: "build"},
+		{content: `{"default_agent":"plan","agents":{"plan":{"model":"native/key"}}}`, reason: owner},
+		{content: `{"agents":{"build":{"model":"native/key","disabled":true}},"agent":{"build":{"prompt":"Keep singular"}}}`, target: "build"},
+		{content: `{"agents":{"build":{}},"agent":{"build":{"model":"native/key"}}}`, reason: owner},
+		{content: `{"mode":{"build":{"model":"native/key"} } }`, reason: owner},
+		{content: `{"mode":{"build":{"variant":"low"}}}`, reason: owner},
+		{content: `{"mode":{"build":{"disable":true}}}`, reason: targetReason},
+		{content: `{"mode":{"build":{"prompt":"Keep legacy"}}}`, target: "build"},
+		{content: `{"mode":{"plan":{"model":"native/key"}}}`, target: "build"},
+		{content: `{"mode":{"build":{"model":"native/key"}},"agent":{"build":{"prompt":"Keep singular"}}}`, reason: owner},
+		{content: `{"mode":{"build":{"disable":true}},"agent":{"build":{"disable":false}}}`, reason: targetReason},
+		{content: `{"mode":{"build":{"disable":false}},"agent":{"build":{"disable":true}}}`, target: "build"},
+		{content: `{"agents":[]}`, reason: owner},
+		{content: `{"mode":{"build":null}}`, reason: owner},
 		{content: `{"model":"native/key"}`, reason: owner},
 		{content: `{"agent":{"build":{"model":"native/key"}}}`, reason: owner},
 		{content: `{"default_agent":"plan","agent":{"plan":{"variant":"low"}}}`, reason: owner},
@@ -501,36 +523,58 @@ func TestOpenCodeModelTargetAndProfile(t *testing.T) {
 			t.Fatal(err)
 		}
 		p.RequiredEnv["OPENCODE_CONFIG_CONTENT"] = tc.content
-		cfg := &agentbox.Config{Agent: "opencode", Model: "provider/nested/model", Effort: "high"}
-		args := slices.Concat([]string{"opencode"}, tc.extra)
-		got, selection, launch := selectManagedModel(t.Context(), cfg, p, "", args)
-		want := session.ModelSelection{Reason: tc.reason}
-		wantArgs := slices.Clone(args)
-		if tc.reason != owner {
-			wantArgs = slices.Insert(wantArgs, 1, "--model", cfg.Model)
-			want.Model, want.Source = cfg.Model, "opencode argv"
-		}
-		if tc.target != "" {
-			want.Effort, want.Source = cfg.Effort, "opencode argv and agent."+tc.target+" config"
-		}
-		if selection == nil || *selection != want || !slices.Equal(got, wantArgs) || (p != launch) != (tc.target != "") {
-			t.Fatalf("%s %q: args %q selection %+v, want %q %+v", tc.content, tc.extra, got, selection, wantArgs, want)
-		}
-		if p.RequiredEnv["OPENCODE_CONFIG_CONTENT"] != tc.content {
-			t.Fatal("original profile was changed")
-		}
-		if tc.target != "" {
-			var merged struct{ Agent map[string]map[string]any }
-			if err := json.Unmarshal([]byte(launch.RequiredEnv["OPENCODE_CONFIG_CONTENT"]), &merged); err != nil {
-				t.Fatal(err)
+		for _, effort := range []string{"", "high"} {
+			cfg := &agentbox.Config{Agent: "opencode", Model: "provider/nested/model", Effort: effort}
+			reason := tc.reason
+			if effort == "" && (reason == targetReason || tc.modelOnlyAllowed) {
+				reason = ""
 			}
-			if merged.Agent[tc.target]["model"] != cfg.Model || merged.Agent[tc.target]["variant"] != cfg.Effort {
-				t.Fatalf("incorrect target: %+v", merged)
+			pair := tc.target != "" && effort != ""
+			args := slices.Concat([]string{"opencode"}, tc.extra)
+			got, selection, launch := selectManagedModel(t.Context(), cfg, p, "", args)
+			want := session.ModelSelection{Reason: reason}
+			wantArgs := slices.Clone(args)
+			if reason != owner {
+				wantArgs = slices.Insert(wantArgs, 1, "--model", cfg.Model)
+				want.Model, want.Source = cfg.Model, "opencode argv"
 			}
-			cfg.Effort = ""
-			_, second, next := selectManagedModel(t.Context(), cfg, p, "", args)
-			if next != p || second.Effort != "" || next.RequiredEnv["OPENCODE_CONFIG_CONTENT"] != tc.content {
-				t.Fatal("launch settings leaked")
+			if pair {
+				want.Effort, want.Source = cfg.Effort, "opencode argv and agent."+tc.target+" config"
+			}
+			if selection == nil || *selection != want || !slices.Equal(got, wantArgs) || (p != launch) != pair {
+				t.Fatalf("%s %q effort %q: args %q selection %+v, want %q %+v", tc.content, tc.extra, effort, got, selection, wantArgs, want)
+			}
+			if p.RequiredEnv["OPENCODE_CONFIG_CONTENT"] != tc.content {
+				t.Fatal("original profile was changed")
+			}
+			if pair {
+				var merged struct{ Agent map[string]map[string]any }
+				if err := json.Unmarshal([]byte(launch.RequiredEnv["OPENCODE_CONFIG_CONTENT"]), &merged); err != nil {
+					t.Fatal(err)
+				}
+				if merged.Agent[tc.target]["model"] != cfg.Model || merged.Agent[tc.target]["variant"] != cfg.Effort {
+					t.Fatalf("incorrect target: %+v", merged)
+				}
+				var original, result map[string]json.RawMessage
+				if err := json.Unmarshal([]byte(tc.content), &original); err != nil {
+					t.Fatal(err)
+				}
+				if err := json.Unmarshal([]byte(launch.RequiredEnv["OPENCODE_CONFIG_CONTENT"]), &result); err != nil {
+					t.Fatal(err)
+				}
+				for _, name := range []string{"agents", "mode"} {
+					if raw := original[name]; raw != nil {
+						want, _ := json.Marshal(raw)
+						if string(result[name]) != string(want) {
+							t.Fatalf("profile %s changed: %s to %s", name, raw, result[name])
+						}
+					}
+				}
+				cfg.Effort = ""
+				_, second, next := selectManagedModel(t.Context(), cfg, p, "", args)
+				if next != p || second.Effort != "" || next.RequiredEnv["OPENCODE_CONFIG_CONTENT"] != tc.content {
+					t.Fatal("launch settings leaked")
+				}
 			}
 		}
 	}
