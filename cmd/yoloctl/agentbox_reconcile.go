@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
@@ -617,7 +618,10 @@ inspect the resulting policy with ` + "`box inspect`" + `.
 A capability or feature name no catalog defines is rejected before anything
 is saved. Repeating an unchanged value does nothing. If earlier drift already
 requires recreation, the command saves the requested settings and names the
-recreation remedy. An explicit role selection also checks the installed text.
+recreation remedy. A team switch that would enroll or revoke a member is
+refused before saving until that recreation succeeds. Change privilege or
+secret mappings separately and recreate before switching team mode.
+An explicit role selection also checks the installed text.
 When its content changes, a running in-sync agent box restarts and resumes
 its conversation. A stopped box gets the text and stays stopped.
 
@@ -939,6 +943,9 @@ func prepareBoxChange(ctx context.Context, previous, cfg *agentbox.Config, roleR
 	}
 	rc.Role = rc.Role && roleRequested
 	p.requested = rc
+	if err := rc.TeamSwitchRecreateError(cfg); err != nil {
+		return p, asUserError(err)
+	}
 	if !rc.RuntimeChange() {
 		return p, nil
 	}
@@ -1325,8 +1332,10 @@ func applySetOptions(cfg *agentbox.Config, opts setOptions) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		cfg.FeatureOptions = options
-		mutated = true
+		if !maps.EqualFunc(cfg.FeatureOptions, options, func(a, b map[string]string) bool { return maps.Equal(a, b) }) {
+			cfg.FeatureOptions = options
+			mutated = true
+		}
 	}
 	for _, capName := range opts.Capabilities {
 		// Dedupe against existing capabilities — additive append, like the

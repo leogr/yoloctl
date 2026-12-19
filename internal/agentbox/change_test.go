@@ -257,3 +257,39 @@ func TestRequestedChangeDamagePrecedesDriftRemedy(t *testing.T) {
 		t.Fatalf("result %+v, error %v, damage checks %d", result, err, *calls)
 	}
 }
+
+func TestTeamSwitchRecreateError(t *testing.T) {
+	cfg := &Config{Name: "worker", Space: "default", Privileged: true}
+	for _, tc := range []struct {
+		name   string
+		mode   ModeSwitch
+		causes []Cause
+		want   string
+	}{
+		{"privilege entry", ModeEnterTeam, []Cause{{Key: "privilege", Reason: "privilege changed"}}, "change privilege alone first with yoloctl box set worker --privileged=true --space default"},
+		{"secret exit", ModeLeaveTeam, []Cause{{Key: "secret", Reason: "secret changed"}}, "change secret mappings alone first with yoloctl box edit worker --space default"},
+		{"both", ModeEnterTeam, []Cause{{Key: "privilege", Reason: "privilege changed"}, {Key: "secret", Reason: "secret changed"}}, "change privilege and secret mappings alone first"},
+		{"privilege only", ModeUnchanged, []Cause{{Key: "privilege", Reason: "privilege changed"}}, ""},
+		{"secret only", ModeUnchanged, []Cause{{Key: "secret", Reason: "secret changed"}}, ""},
+		{"ordinary switch", ModeLeaveTeam, []Cause{{Key: "skills", Reason: "skills changed"}}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			request := RequestedChange{Mode: tc.mode, Replacement: tc.causes}
+			checks := stubSetDamage(t, nil)
+			err := request.TeamSwitchRecreateError(cfg)
+			if tc.want == "" {
+				if err != nil || *checks != 0 {
+					t.Fatalf("unrelated request refused: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.HasSuffix(err.Error(), "then run yoloctl box recreate worker --space default, then repeat the team switch") || *checks != 1 {
+				t.Fatalf("refusal %v, damage checks %d", err, *checks)
+			}
+			checks = stubSetDamage(t, testSetDamage)
+			if err := request.TeamSwitchRecreateError(cfg); err == nil || err.Error() != wantSetDamage || *checks != 1 {
+				t.Fatalf("damage precedence %v, checks %d", err, *checks)
+			}
+		})
+	}
+}

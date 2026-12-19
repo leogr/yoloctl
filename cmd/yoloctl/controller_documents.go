@@ -50,6 +50,10 @@ type controllerSecret struct {
 // controllerDocumentFn is a test seam; production reads the native store.
 var controllerDocumentFn = controllerDocument
 
+// lockControllerDocument uses the controller operation and entity locks.
+// Native test fixtures provide an isolated guard.
+var lockControllerDocument = lockManifestEdit
+
 func controllerDocument(kind, name, catalogDigest string) (editDocument, error) {
 	c := spaceenv.Current()
 	return controllerDocumentAt(c.ConfigDir, c.Generation, kind, name, catalogDigest)
@@ -158,7 +162,7 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 	if kind == "account" {
 		lockEntity = func() (func(), error) { return account.Lock(req.Space, name) }
 	}
-	release, err := lockManifestEdit(ctx, req.Space, lockEntity)
+	release, err := lockControllerDocument(ctx, req.Space, lockEntity)
 	if err != nil {
 		return true, err
 	}

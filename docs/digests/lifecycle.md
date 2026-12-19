@@ -1,6 +1,6 @@
 # Reconcile, native locks and space lifecycle
 
-Verification: `0bfec5a3ac693f226a04d280634025bf35d66e1a` and accompanying changes (saved-declaration errors); `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer consent removal); exact inspect selection at `820e87cf0fdec4c48c82d51eb2a8296504b61b01` and accompanying changes; runtime target selection at `9169119ca6b27e530064dc49b8b7a1d06c17397b` and accompanying changes; box start/stop results at `19fe5134273d38642397a288132586b4e94dcd10` and accompanying changes; other facts at `1d265df3`; re-read cited sources when changing behavior; holding and source symbols re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; legacy DNAT PATH at `f3a4aa1` and accompanying changes. nerdctl inspect sources re-read at `fcd4a112` and accompanying changes; busy namespace unmount after a stop at `ce84dbee72fc9441110b929d9a986eb0799dfb05` and accompanying changes. Tmpfs mounts verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes. Restart extraction anchors re-read at `df91933d7` and accompanying changes. Requested-change planning verified at `2ce25d045fd50f81c148467cdac763bc978291dc` and accompanying changes.
+Verification: `0bfec5a3ac693f226a04d280634025bf35d66e1a` and accompanying changes (saved-declaration errors); `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer consent removal); exact inspect selection at `820e87cf0fdec4c48c82d51eb2a8296504b61b01` and accompanying changes; runtime target selection at `9169119ca6b27e530064dc49b8b7a1d06c17397b` and accompanying changes; box start/stop results at `19fe5134273d38642397a288132586b4e94dcd10` and accompanying changes; other facts at `1d265df3`; re-read cited sources when changing behavior; holding and source symbols re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; legacy DNAT PATH at `f3a4aa1` and accompanying changes. nerdctl inspect sources re-read at `fcd4a112` and accompanying changes; busy namespace unmount after a stop at `ce84dbee72fc9441110b929d9a986eb0799dfb05` and accompanying changes. Tmpfs mounts verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes. Restart extraction anchors re-read at `df91933d7` and accompanying changes. Requested-change planning re-read at `5898f5a36b6527d8d8409993c1eae7e100e8b08e` and accompanying changes.
 Go producer references verified against `98fd14d8` and accompanying changes.
 Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 
@@ -25,9 +25,13 @@ runtime before the save. Earlier recreation drift prevents a requested
 replacement. A requested skill-set change can replace an in-sync container.
 Secret and privilege changes retain explicit recreation admission. Team entry
 and exit compare whether each resolved declaration has team mode, including
-edits between agentless and real agents. Repeats, trigger-only and next-session
-changes apply no runtime operation.
-[34](#source-34) [35](#source-35) [45](#source-45)
+edits between agentless and real agents. A switch combined with a privilege or
+secret mapping change is refused before saving, with the separate setting,
+recreate and repeat sequence. Earlier recreation drift prevents saving a switch
+that would enroll or revoke. A switch that changes no membership saves and
+reports the recreation remedy. Identical feature lists and options write nothing.
+Repeats, trigger-only and next-session changes apply no runtime operation.
+[34](#source-34) [35](#source-35) [45](#source-45) [46](#source-46) [47](#source-47) [48](#source-48) [49](#source-49) [50](#source-50)
 
 [FACT] When reconciliation fails after `box set` or `box edit` saved the
 declaration, a user error says it is saved and applying it failed, preserving
@@ -188,7 +192,7 @@ physical power loss.
 32. <a id="source-32"></a> [Legacy forwarding](../../internal/port/port.go#L94-L172) — inspected bridge/CID and `dnatExecArgs`; `legacyDNATTarget` verifies cleanup routing, and `TestLegacyDNATUsesSystemPathAndExactSelectedID` checks argv, mode and refusals.
 
 33. <a id="source-33"></a> [Saved apply errors](../../cmd/yoloctl/privileged_operator.go#L212) — `savedDeclarationError`.
-34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L906-L1161) — `prepareBoxChange` and `applyBoxChange`; allocation tail `reconcileAndPrint` at L1316.
+34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L910-L1170) — `prepareBoxChange` and `applyBoxChange`; `reconcileAndPrint` at L1412–1423.
 35. <a id="source-35"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L234-L298) — corrective edit before the requested-change plan and common apply.
 
 36. <a id="source-36"></a> [Declaration permission comparison](../../cmd/yoloctl/saved_permissions.go#L16) — immutable prior snapshot and removal warning, not runtime proof.
@@ -202,4 +206,9 @@ physical power loss.
 43. <a id="source-43"></a> [Inspect records](../../internal/container/container.go#L964-L984) — tmpfs `DetailMount` built from the `inspectBind` record and its `Type`; `recordedTmpfsSize` at L914.
 44. <a id="source-44"></a> [Observation and comparison](../../internal/agentbox/live.go#L168-L176) — inspector tmpfs case; `verifyPreparedMounts` at L537; `extraMountsRecreateReason` in diff.go compares with `SameMount`.
 
-45. <a id="source-45"></a> [Requested changes](../../internal/agentbox/change.go#L171-L195) — `PlanChange`, `TeamModeChange`, `ExpectedActual`, and `planRequestedReconcile` in reconcile.go.
+45. <a id="source-45"></a> [Requested changes](../../internal/agentbox/change.go#L171-L195) — `PlanChange`, `TeamModeChange`.
+46. <a id="source-46"></a> [Declaration projection](../../internal/agentbox/change.go#L46-L123) — `ExpectedActual`.
+47. <a id="source-47"></a> [Requested reconciliation](../../internal/agentbox/reconcile.go#L256-L317) — `planRequestedReconcile`.
+48. <a id="source-48"></a> [Mixed switch refusal](../../internal/agentbox/change.go#L262-L279) — `TeamSwitchRecreateError`.
+49. <a id="source-49"></a> [Team membership admission](../../cmd/yoloctl/chat_team_membership.go#L313-L348) — `prepareTeamBoxChange`.
+50. <a id="source-50"></a> [Feature comparison](../../cmd/yoloctl/agentbox_reconcile.go#L1320-L1340) — `applySetOptions`.

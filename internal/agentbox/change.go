@@ -256,6 +256,27 @@ func (e *PrivilegeModeChange) Error() string {
 	return fmt.Sprintf("box %s would change from a %s to a %s launch; only an explicit `yoloctl box recreate %s --space %s` changes the launch mode", e.Box, from, to, e.Box, e.Space)
 }
 
+// TeamSwitchRecreateError refuses a combined team switch and a change whose
+// application needs separate explicit recreation consent. This depends on the
+// requested causes, before any membership or runtime outcome is considered.
+func (r RequestedChange) TeamSwitchRecreateError(c *Config) error {
+	privilege, secret := r.HasCause("privilege"), r.HasCause("secret")
+	if r.Mode == ModeUnchanged || (!privilege && !secret) {
+		return nil
+	}
+	if err := DamagedProgramSet(c.Space); err != nil {
+		return err
+	}
+	setting, command := "secret mappings", fmt.Sprintf("yoloctl box edit %s --space %s", c.Name, c.Space)
+	if privilege && secret {
+		setting = "privilege and secret mappings"
+	} else if privilege {
+		setting = "privilege"
+		command = fmt.Sprintf("yoloctl box set %s --privileged=%t --space %s", c.Name, c.Privileged, c.Space)
+	}
+	return fmt.Errorf("box %s: change %s alone first with %s, then run yoloctl box recreate %s --space %s, then repeat the team switch", c.Name, setting, command, c.Name, c.Space)
+}
+
 func (r RequestedChange) ExplicitRecreateError(c *Config) error {
 	if r.HasCause("privilege") {
 		if err := DamagedProgramSet(c.Space); err != nil {

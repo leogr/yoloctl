@@ -26,8 +26,11 @@ without replacement; explicit reconcile/recreate applies replacement changes.
 [FACT] Set and both edit paths compare the old and new declaration before
 saving. A requested replacement or restart applies once; earlier recreation
 drift prevents automatic replacement and names the explicit recreation remedy.
-An unchanged value, trigger-only change or next-session setting does not
-reconcile. Role changes on a running in-sync agent box publish the selected
+When a team switch would enroll or revoke, earlier recreation drift refuses
+the switch before saving. Combining a team switch with a privilege or secret
+mapping change requires changing that setting separately, recreating the box
+and repeating the switch. An unchanged value writes nothing. Trigger-only
+changes and next-session settings require no reconcile. Role changes on a running in-sync agent box publish the selected
 prompt while its expected run is stopped and relaunch the agent once.
 [45](#source-45)
 
@@ -410,7 +413,7 @@ entry such as `restore` requests `[box, start, writer, --no-attach]` on
 42. <a id="source-42"></a> [Native per-box data folders](../digests/box-data-mounts.md).
 43. <a id="source-43"></a> [Lifecycle trigger declarations and execution](../digests/lifecycle-triggers.md).
 44. <a id="source-44"></a> [Public reconcile and `agentAllocation`](../../cmd/yoloctl/agentbox_reconcile.go#L126-L207) — detached startup after an actual agent container allocation.
-45. <a id="source-45"></a> [Set and edit through `reconcileAndPrint`](../../cmd/yoloctl/agentbox_reconcile.go#L906-L1217) — shared change plan and apply, including role restarts; allocations use `reconcileAndPrint` at L1316.
+45. <a id="source-45"></a> [Set and edit apply](../../cmd/yoloctl/agentbox_reconcile.go#L910-L1217) — shared change plan and apply, including role restarts; allocations use `reconcileAndPrint` at L1412.
 46. <a id="source-46"></a> [Agent conversations and detached startup](../digests/agent-conversations.md) — ports, create, copy, revoke and the pre-native remedy.
 
 47. <a id="source-47"></a> [Team-mode chat membership](../digests/team-chat-membership.md).

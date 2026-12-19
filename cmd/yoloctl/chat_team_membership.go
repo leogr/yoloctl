@@ -331,6 +331,10 @@ func prepareTeamBoxChange(ctx context.Context, previous, cfg *agentbox.Config, r
 		return p, err
 	}
 	if p.blocked != nil && (membership.membershipChanged() || membership.NeedsRoom) {
+		var drift *agentbox.RequestedRecreateRequired
+		if errors.As(p.blocked, &drift) {
+			return p, asUserError(fmt.Errorf("box %s needs recreation first (%s): yoloctl box recreate %s --space %s; then repeat this command", cfg.Name, drift.Reason, cfg.Name, cfg.Space))
+		}
 		return p, p.blocked
 	}
 	if err := membership.validateRoom(ctx, cfg, teamBoxPreview(ctx)); err != nil {

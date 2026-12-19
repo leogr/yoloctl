@@ -62,8 +62,10 @@ func (f *fakeChatControl) serve(t *testing.T, store managedchat.Store) managedch
 			}
 			line, _ := bufio.NewReader(conn).ReadString('\n')
 			var request struct {
-				Op      string `json:"op"`
-				Channel string `json:"channel"`
+				Op      string                          `json:"op"`
+				Channel string                          `json:"channel"`
+				Account string                          `json:"account"`
+				Action  managedchat.ChannelAccessAction `json:"action"`
 			}
 			_ = json.Unmarshal([]byte(line), &request)
 			f.mu.Lock()
@@ -91,6 +93,13 @@ func (f *fakeChatControl) serve(t *testing.T, store managedchat.Store) managedch
 				}
 			case request.Op == "status" && f.channelState == "archived" && f.loseArchiveStatus:
 				f.loseArchiveStatus = false
+			case request.Op == "channel_access" && request.Action == managedchat.ChannelInvite:
+				yes, zero := true, uint64(0)
+				reply = map[string]any{"ok": true, "result": managedchat.ChannelAccessResult{
+					Channel: request.Channel, ID: f.channelID, Action: request.Action, Account: request.Account,
+					Mode: managedchat.ChannelOpen, Generation: f.applied.Generation, Digest: f.applied.ConfigSHA256, Incarnation: incarnation,
+					Granted: &yes, Readable: &yes, Pending: &yes, JoinedSessions: &zero, KickedSessions: &zero,
+				}}
 			case request.Op == "channel_status":
 				status := managedchat.ChannelStatus{
 					Channel: request.Channel, ID: f.channelID, State: f.channelState,

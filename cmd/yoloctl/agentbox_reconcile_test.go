@@ -616,7 +616,7 @@ func TestExplicitRoleSetAppliesOnlyPendingSelection(t *testing.T) {
 				t.Fatal("stopped box started")
 				return restartOutcome{}, nil
 			}
-			if err := runSet(t.Context(), io.Discard, "work", "coder", setOptions{Role: &tc.declared}); err != nil {
+			if err := runSet(t.Context(), io.Discard, "work", "coder", setOptions{Role: &tc.declared, Features: &f.cfg.Features}); err != nil {
 				t.Fatal(err)
 			}
 			if !slices.Equal(steps, tc.want) || len(f.inner.calls) != 0 {
@@ -624,6 +624,120 @@ func TestExplicitRoleSetAppliesOnlyPendingSelection(t *testing.T) {
 			}
 			if after, err := os.Stat(f.cfg.Path()); err != nil || !os.SameFile(before, after) {
 				t.Fatalf("repeat rewrote the declaration: %v", err)
+			}
+		})
+	}
+}
+
+func TestBoxSetIdenticalFeaturesAndOptionsDoNotWrite(t *testing.T) {
+	const ref = "ghcr.io/devcontainers/features/go:1"
+	for _, tc := range []struct {
+		name     string
+		features []string
+		options  map[string]map[string]string
+		request  setOptions
+	}{
+		{name: "identical features", features: []string{"go"}, request: setOptions{Features: &[]string{"go"}}},
+		{name: "identical OCI option", features: []string{ref}, options: map[string]map[string]string{ref: {"version": "1.26"}}, request: setOptions{FeatureOptions: []string{ref + ".version=1.26"}}},
+		{name: "identical OCI features and option", features: []string{ref}, options: map[string]map[string]string{ref: {"version": "1.26"}}, request: setOptions{Features: &[]string{ref}, FeatureOptions: []string{ref + ".version=1.26"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			cfg := &agentbox.Config{Name: "coder", Space: "default", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("coder"), Features: tc.features, FeatureOptions: tc.options}
+			if err := cfg.Save(); err != nil {
+				t.Fatal(err)
+			}
+			before, err := os.Stat(cfg.Path())
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw := readManifest(t, cfg.Path())
+			oldState, oldApply := resolveBoxChangeState, setReconcile
+			t.Cleanup(func() { resolveBoxChangeState, setReconcile = oldState, oldApply })
+			resolveBoxChangeState = func(context.Context, *agentbox.Config) (boxstate.Box, agentbox.ActualState, error) {
+				t.Fatal("identical settings inspected runtime")
+				return boxstate.Box{}, agentbox.ActualState{}, nil
+			}
+			setReconcile = func(context.Context, *agentsession.BoxLock, io.Writer, *container.Client, *agentbox.Config, string) error {
+				t.Fatal("identical settings reconciled")
+				return nil
+			}
+			var out bytes.Buffer
+			t.Cleanup(bindCLITestLogger(t, &out))
+			if err := runSet(t.Context(), &out, cfg.Space, cfg.Name, tc.request); err != nil {
+				t.Fatal(err)
+			}
+			after, err := os.Stat(cfg.Path())
+			if err != nil || !os.SameFile(before, after) || readManifest(t, cfg.Path()) != raw {
+				t.Fatalf("identical settings wrote declaration: %v", err)
+			}
+			if !strings.Contains(out.String(), "manifest already holds the requested values") {
+				t.Fatal(out.String())
+			}
+		})
+	}
+}
+
+func TestRoleAndTmpfsChangesApplyOnce(t *testing.T) {
+	for _, tc := range []struct {
+		name, size             string
+		replacements, restarts int
+	}{
+		{"equivalent size", "8192MiB", 0, 1}, {"real resize", "4g", 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newReplacementFixture(t)
+			f.cfg.Role = "dev"
+			f.cfg.Mounts = []agentbox.Mount{{Type: agentbox.MountTypeTmpfs, Target: "/build", Size: "8g"}}
+			if err := f.cfg.Save(); err != nil {
+				t.Fatal(err)
+			}
+			actual, err := agentbox.ExpectedActual(f.cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			actual.Labels[agentbox.LabelPromptText] = "solo:0123456789ab"
+			f.actual = actual
+			oldRead, oldStage, oldRestart := readRoleChangeRecord, stageRoleChange, restartForRoleChange
+			t.Cleanup(func() { readRoleChangeRecord, stageRoleChange, restartForRoleChange = oldRead, oldStage, oldRestart })
+			readRoleChangeRecord = func(*agentbox.Config) (agentbox.PromptRecord, error) {
+				return agentbox.PromptRecord{Mode: agentbox.ModeSolo, Version: "0123456789ab", Role: "dev"}, nil
+			}
+			var steps []string
+			stageRoleChange = func(cfg *agentbox.Config) (rolePublication, error) {
+				steps = append(steps, "stage")
+				return recordingRolePublication{steps: &steps}, nil
+			}
+			restarts := 0
+			restartForRoleChange = func(cmd *cobra.Command, space, name string, opts restartOptions) (restartOutcome, error) {
+				restarts++
+				if err := opts.between(cmd.Context()); err != nil {
+					return restartOutcome{stopped: true}, err
+				}
+				return restartOutcome{stopped: true, published: true, started: true}, nil
+			}
+			role := "architect"
+			spec := "tmpfs:/build:size=" + tc.size
+			mounts, err := parseMountFlags([]string{spec})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := container.WithExpectedRuns(held(t.Context()))
+			if err := runSet(ctx, io.Discard, "work", "coder", setOptions{Role: &role, Mounts: mounts, MountSpecs: []string{spec}}); err != nil {
+				t.Fatal(err)
+			}
+			if restarts != tc.restarts || len(f.inner.calls) != tc.replacements || f.sessions != tc.replacements {
+				t.Fatalf("restarts=%d replacements=%v sessions=%d", restarts, f.inner.calls, f.sessions)
+			}
+			if tc.replacements == 1 && (!slices.Equal(f.inner.calls, []string{"recreate"}) || len(steps) != 0) {
+				t.Fatalf("resize effects %v, role steps %v", f.inner.calls, steps)
+			}
+			if tc.restarts == 1 && !slices.Equal(steps, []string{"stage", "publish", "discard"}) {
+				t.Fatalf("role steps %v", steps)
+			}
+			saved, err := agentbox.Load(f.cfg.Space, f.cfg.Name)
+			if err != nil || saved.Role != role || saved.Mounts[0].Size != map[bool]string{true: "4g", false: "8g"}[tc.replacements == 1] {
+				t.Fatalf("saved settings %+v %v", saved, err)
 			}
 		})
 	}

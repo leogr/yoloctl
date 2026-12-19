@@ -174,7 +174,7 @@ func preflightEnrollmentInvites(ctx context.Context, store managedchat.Store, ro
 	if channels == nil {
 		channels = []string{room.ChannelCatalog()[0].ID}
 	}
-	control, err := openChannelAccessControl(ctx, store.Space, room, boxes)
+	control, err := openChannelAccessControlFn(ctx, store.Space, room, boxes)
 	if err != nil {
 		return work, err
 	}
