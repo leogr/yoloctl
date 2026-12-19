@@ -167,6 +167,7 @@ func finishSpaceUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap, vm spac
 		}
 		ops.chatHandled = selected.previewed
 		rows, err := readSpaceUpgradePlan(cmd.Context(), boot.Name, ops)
+		cause = errors.Join(cause, selected.keptStopErr)
 		if haltSpaceUpgrade(err) || cmd.Context().Err() != nil {
 			return errors.Join(cause, err, cmd.Context().Err(), declarations.failure())
 		}
@@ -437,6 +438,9 @@ func upgradeRecreateCommand(space, name string) string {
 
 func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) (result error) {
 	rows, err := readSpaceUpgradePlan(ctx, space, ops)
+	if ops.selected != nil && ops.selected.keptStopErr != nil {
+		defer func() { result = errors.Join(result, ops.selected.keptStopErr) }()
+	}
 	if err != nil {
 		return fmt.Errorf("controller updated, but box planning failed: %w", err)
 	}

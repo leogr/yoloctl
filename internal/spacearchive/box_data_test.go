@@ -10,16 +10,21 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentnpm"
 	"github.com/leogr/yoloctl/internal/boxdata"
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
+	"github.com/leogr/yoloctl/internal/spaceenv"
 	"gopkg.in/yaml.v3"
 )
 
@@ -249,6 +254,16 @@ func restoreBoxDataFixture(t *testing.T, disk string, boot *spaceconfig.Bootstra
 }
 
 func TestCodexArchiveLeavesRoomForRegenerationAndRetainsOwnerFiles(t *testing.T) {
+	// Configure the restored disk as the controller's disk only in the child.
+	const child = "YOLOCTL_TEST_ARCHIVE_CODEX_ALLOCATION"
+	if os.Getenv(child) != "1" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$")
+		cmd.Env = append(os.Environ(), child+"=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("restored disk: %v\n%s", err, out)
+		}
+		return
+	}
 	disk, boot := fixture(t)
 	if os.Geteuid() != 0 {
 		boot.UID, boot.GID = os.Geteuid(), os.Getegid()
@@ -331,6 +346,20 @@ func TestCodexArchiveLeavesRoomForRegenerationAndRetainsOwnerFiles(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
+	config := filepath.Join(target, "config")
+	if err := os.MkdirAll(config, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := spaceenv.Configure(spaceenv.Context{Schema: 1, Space: next.Name, DiskID: next.DiskID, DiskUUID: next.DiskUUID, DiskMount: target, ConfigDir: config, CatalogDir: spaceenv.CatalogRoot, HostConfigRoot: filepath.Join(target, "host"), UID: next.UID, GID: next.GID, Bundle: "fixture", Generation: "fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	spaceenv.UseCatalogSnapshot(filepath.Join(target, "catalogs"))
+	table, err := modelcatalog.NormalizeCodex([]byte(`{"models":[{"slug":"gpt-6.2-sol","visibility":"list"}]}`), "0.175.0", "linux/amd64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "allowed_approval_policies = [\"never\"]\n"
+	models := (&modelcatalog.ImageModels{CodexVersion: table.Version, Codex: table, CodexSystemRequirements: &base}).Prepared(table.Platform)
 	for _, box := range boxes {
 		cfg, err := agentbox.ParseManifest(docs[filepath.Join("boxes", box.name+".yaml")])
 		if err != nil || cfg.Space != next.Name || cfg.Model != "sol" || cfg.Effort != "high" {
@@ -348,6 +377,29 @@ func TestCodexArchiveLeavesRoomForRegenerationAndRetainsOwnerFiles(t *testing.T)
 			}
 		} else if err != nil || string(raw) != box.file {
 			t.Errorf("import lost the owner's requirements for %s: %q, %v", box.name, raw, err)
+		}
+		var notice bytes.Buffer
+		live := agentbox.LiveApplier{Notice: &notice}
+		allocate := func() error {
+			return live.PrepareCodexAllocation(cfg, &container.RunOptions{Image: "sha256:" + strings.Repeat("a", 64)}, models)
+		}
+		if box.explicit {
+			if allocate() == nil || notice.Len() != 0 {
+				t.Fatal("explicit data mount was claimed")
+			}
+			cfg.DataMounts = nil // removed by the person after import
+		}
+		for range 2 {
+			if err := allocate(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want := ""
+		if !box.wantOmit {
+			want = "yoloctl overwrote the unverified Codex file model-resolution/requirements.toml for box " + cfg.Name + ".\n"
+		}
+		if notice.String() != want || !agentbox.GeneratedCodexRequirements(target, config, cfg) {
+			t.Fatalf("post-import publication for %s: %q", cfg.Name, &notice)
 		}
 		if raw, err := os.ReadFile(filepath.Join(target, leaf, "notes")); err != nil || string(raw) != note {
 			t.Errorf("import lost sibling data for %s: %q, %v", box.name, raw, err)

@@ -101,7 +101,7 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2737-L2739) — `VerifyDataMountRuntime`.
 19. <a id="source-19"></a> [Native box data in space archives](../../internal/spacearchive/box_data.go#L25-L72).
 20. <a id="source-20"></a> [Codex reservation](../../internal/agentbox/codex_projection.go#L47-L78) — `RequiresCodexRequirements`.
-21. <a id="source-21"></a> [Creation](../../internal/agentbox/codex_projection.go#L335-L367) — `prepareCodexProjection`.
+21. <a id="source-21"></a> [Creation](../../internal/agentbox/codex_projection.go#L335-L367) — `prepareCodexProjection`. `PrepareCodexAllocation` (L825–829) supplies the notice writer for privileged (`internal/agentbox/live.go:L473`) and ordinary (`internal/agentbox/openshell_create_linux.go:L84`) allocation. Verified on `5898f5a36` and accompanying changes.
 22. <a id="source-22"></a> [Runtime refresh](../../internal/agentbox/codex_projection.go#L462-L585) — `RefreshCodexTeam` and `refreshSavedCodexProjection`.
 23. <a id="source-23"></a> [File ownership](../../internal/agentbox/codex_projection.go#L231-L267) — `verifiedCodexRequirements`.
 24. <a id="source-24"></a> [Source ownership for archive](../../internal/agentbox/codex_projection.go#L148-L159) — checks the source declaration and the retained file before omission.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -202,14 +203,15 @@ func TestSpaceUpgradeWorkerRecreateConsent(t *testing.T) {
 		agentbox.InspectEndpointBinaryFn = func(context.Context, *container.Client) (agentbox.EndpointBinary, error) {
 			return agentbox.EndpointBinary{}, nil
 		}
+		allocate := personalCodexAllocation(t, saved)
 		var creates, preparations, starts int
-		directRecreateApplier = func(*container.Client, io.Writer) agentbox.Applier {
+		directRecreateApplier = func(client *container.Client, notice io.Writer) agentbox.Applier {
 			return &chatMemberEventApplier{start: func(ctx context.Context) error {
 				creates++
 				if !agentbox.StoppedCreation(ctx) {
 					t.Fatal("stopped upgrade target reached the applier without create-only intent")
 				}
-				return nil
+				return allocate(client, notice)
 			}}
 		}
 		swapBinarySeams(t, false, false, func(context.Context, *container.Client) error {
@@ -226,12 +228,32 @@ func TestSpaceUpgradeWorkerRecreateConsent(t *testing.T) {
 		}
 		cmd := newAgentboxRecreateCmd()
 		cmd.SetContext(t.Context())
-		out := runStartCommand(t, cmd, []string{
+		var stdout, notice bytes.Buffer
+		t.Cleanup(bindCLITestLogger(t, &notice))
+		cmd.SetOut(&stdout)
+		cmd.SetErr(&notice)
+		cmd.SetIn(strings.NewReader(""))
+		cmd.SetArgs([]string{
 			cfg.Name, "--force", "--no-attach", "--no-autoupdate", "--" + upgradeRecreateFlag + "=" + string(raw),
 			"--" + reportAgentStartupFlag,
 		})
-		if out.err != nil || creates != 1 || preparations != 0 || starts != 0 || strings.Contains(out.output, startupReport) {
-			t.Fatalf("creates=%d, session preparations=%d, starts=%d: %v\n%s", creates, preparations, starts, out.err, out.output)
+		err = cmd.Execute()
+		if bytes.Contains(notice.Bytes(), bytes.TrimSpace(upgradeFixtureBytes(t, "codex/personal/requirements.toml"))) {
+			t.Fatal("recreation printed personal file contents")
+		}
+		if err != nil || creates != 1 || preparations != 0 || starts != 0 || stdout.Len() != 0 || strings.Contains(notice.String(), startupReport) || strings.Count(notice.String(), overwriteLine(cfg.Name)) != 1 {
+			t.Fatalf("creates=%d, session preparations=%d, starts=%d: %v\nout=%q err=%q", creates, preparations, starts, err, &stdout, &notice)
+		}
+		// Recreate has no JSON flag. Read the resulting declaration on
+		// the same output stream and require one clean JSON document.
+		withCompletionResolver(t, nil)
+		show := newAgentboxShowCmd()
+		show.SetArgs([]string{cfg.Name, "--json", "--space", cfg.Space})
+		show.SetOut(&stdout)
+		show.SetErr(&notice)
+		var state struct{ Name string }
+		if err := show.ExecuteContext(t.Context()); err != nil || json.Unmarshal(stdout.Bytes(), &state) != nil || state.Name != cfg.Name || strings.Count(notice.String(), overwriteLine(cfg.Name)) != 1 {
+			t.Fatalf("box show: %v out=%q err=%q", err, &stdout, &notice)
 		}
 	})
 	t.Run("workload-flag-needs-non-room-binding", func(t *testing.T) {

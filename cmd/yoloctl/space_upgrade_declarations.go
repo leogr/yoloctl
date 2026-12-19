@@ -210,6 +210,7 @@ type selectedUpgradeState struct {
 	participantStops map[string]upgradeStopRow
 	keptStops        map[string]upgradeStopRow
 	keptStopsRead    bool
+	keptStopErr      error
 	warned           bool
 	replacementCount int
 }
@@ -251,15 +252,18 @@ func keptUpgradeDeclaration(kept map[string]upgradedDeclaration, box boxstate.Bo
 const upgradeReviewInventoryMethod = "box.upgrade.inventory"
 
 type upgradeReviewInventoryReply struct {
-	Boxes     []controllerBoxView
-	KeptStops []upgradeFinalStopTarget
+	Boxes          []controllerBoxView
+	KeptStops      []upgradeFinalStopTarget
+	KeptStopErrors map[string]string
 }
 
 func readUpgradeReviewInventory(ctx context.Context, boot *spaceconfig.Bootstrap, notice io.Writer, selected *selectedUpgradeState) ([]boxstate.Box, error) {
 	var names []string
 	if !selected.keptStopsRead {
 		for name := range selected.kept {
-			names = append(names, name)
+			if _, participant := selected.previewed[name]; !participant {
+				names = append(names, name)
+			}
 		}
 		slices.Sort(names)
 	}
@@ -270,6 +274,13 @@ func readUpgradeReviewInventory(ctx context.Context, boot *spaceconfig.Bootstrap
 	if !selected.keptStopsRead {
 		selected.keptStopsRead = true
 		selected.keptStops = map[string]upgradeStopRow{}
+		// Record failed reads once, independently of any later stop or halt.
+		// A failed read supplies no target.
+		for _, name := range names {
+			if problem, ok := reply.KeptStopErrors[name]; ok {
+				selected.keptStopErr = errors.Join(selected.keptStopErr, fmt.Errorf("box %s final upgrade stop: %s", name, problem))
+			}
+		}
 		for _, target := range reply.KeptStops {
 			if kept, ok := selected.kept[target.Name]; ok && target.ID == kept.ID {
 				selected.keptStops[target.Name] = upgradeStopRow{target: target, remedy: kept.Kept}
@@ -317,7 +328,15 @@ func runUpgradeReviewInventory(ctx context.Context, req controller.Request, out 
 		if slices.Contains(req.Args, box.Name) {
 			box.Config = cfg
 			target, err := keptIndependentStopTarget(ctx, box)
-			if err == nil && target != nil {
+			switch {
+			case haltSpaceUpgrade(err) || ctx.Err() != nil:
+				return fmt.Errorf("box %s final upgrade stop: %w", box.Name, errors.Join(err, ctx.Err()))
+			case err != nil:
+				if reply.KeptStopErrors == nil {
+					reply.KeptStopErrors = make(map[string]string)
+				}
+				reply.KeptStopErrors[box.Name] = err.Error()
+			case target != nil:
 				reply.KeptStops = append(reply.KeptStops, *target)
 			}
 		}

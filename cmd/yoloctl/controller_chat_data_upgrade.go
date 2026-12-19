@@ -17,6 +17,15 @@ import (
 )
 
 var verifyChatDataUpgradeStorage = controller.VerifyRuntimeStorage
+var retireChatDataUpgradeRun = retireChatDataRuntime
+var preflightChatDataReplacement = func(ctx context.Context, client *container.Client, next *agentbox.Config, policy []byte) error {
+	base := agentbox.LiveApplier{Client: client, VerifyStorage: controller.VerifyRuntimeStorage}
+	allocation, err := base.ForNativeCreation(next)
+	if err != nil {
+		return err
+	}
+	return allocation.PreflightRecreate(defaultCreationContext(ctx, next), next, policy)
+}
 
 func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, notice io.Writer) (result error) {
 	if !currentControllerPrincipal(ctx).Admin() || len(req.Args) != 0 || len(req.Flags) != 0 || req.View || req.Terminal || req.Session != nil {
@@ -157,12 +166,7 @@ func runChatDataUpgradeLocked(ctx context.Context, space string, request chatDat
 		if err != nil {
 			return err
 		}
-		base := agentbox.LiveApplier{Client: client, VerifyStorage: controller.VerifyRuntimeStorage}
-		allocation, err := base.ForNativeCreation(next)
-		if err != nil {
-			return err
-		}
-		return allocation.PreflightRecreate(defaultCreationContext(ctx, next), next, policy)
+		return preflightChatDataReplacement(ctx, client, next, policy)
 	}
 	return applyChatDataUpgrade(ctx, client, replacements, scope.intent(""), preview, func() error {
 		for _, target := range plan.Targets {
@@ -249,7 +253,7 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 		if err := checkChatDataUpgradeRuntime(target, current); err != nil {
 			return err
 		}
-		if err := retireChatDataRuntime(ctx, client, cfg, current, notice); err != nil {
+		if err := retireChatDataUpgradeRun(ctx, client, cfg, current, notice); err != nil {
 			return err
 		}
 	}
@@ -273,7 +277,7 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 		return err
 	}
 	ctx = agentbox.WithChatFolderPreservation(ctx, plan.Disk, cfg.Name, target.ChatFolders)
-	applier := agentbox.LiveApplier{Client: client, VerifyStorage: controller.VerifyRuntimeStorage}
+	applier := agentbox.LiveApplier{Client: client, VerifyStorage: verifyChatDataUpgradeStorage}
 	if err := applier.PreserveApprovedChatFolders(ctx, cfg); err != nil {
 		return err
 	}

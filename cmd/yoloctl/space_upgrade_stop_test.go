@@ -1,9 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -13,6 +17,10 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/spaceconfig"
+	"github.com/spf13/cobra"
 )
 
 func TestBoundUpgradeStopUsesSessionAwareResultPath(t *testing.T) {
@@ -144,6 +152,157 @@ func TestFinalUpgradeStopsRetainUnattemptedRowsAfterReplacementFailure(t *testin
 			err := runSpaceUpgrade(t.Context(), "test", ops)
 			if !errors.Is(err, tc.failure) || !slices.Equal(calls, tc.want) {
 				t.Fatalf("calls %v, error %v, want %v", calls, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestUpgradeParticipantFailureKeepsTheOriginalRuns(t *testing.T) {
+	for _, scenario := range []string{"decline", "unattended", "partial"} {
+		t.Run(scenario, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			root, err := layout.SpaceBundleDir("work")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(root, 0700); err != nil {
+				t.Fatal(err)
+			}
+			boot := &spaceconfig.Bootstrap{Name: "work", DiskID: managedchat.NewID()}
+			room := &managedchat.Room{ID: managedchat.NewID(), Generation: 5, DiskID: boot.DiskID, Server: managedchat.Box{Name: "chat", ID: managedchat.NewID()}}
+			plan := chatDataUpgradePlan{Disk: boot.DiskID, Room: room.ID, RoomGeneration: room.Generation}
+			var inventory []controllerBoxView
+			views := map[string]boxDriftView{}
+			var targets []upgradeFinalStopTarget
+			// The server and this ordinary workload have identical command lines.
+			workload, err := agentbox.ParseManifest(upgradeFixtureBytes(t, "base/declarations/ordinary.yaml"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, name := range []string{"first", "second", "chat", "ordinary"} {
+				b := upgradeTestBox(name, boxstate.RuntimeRunning, "")
+				b.Space, b.Config.Space, b.Config.ID = boot.Name, boot.Name, managedchat.NewID()
+				b.Container.ID = strings.Repeat(string("abcd"[i]), 64)
+				if i >= 2 {
+					b.Config.SessionCommand = workload.SessionCommand
+				}
+				if name == "chat" {
+					b.Config.ID = room.Server.ID
+				}
+				view := upgradeTestDrift(t, b, boxstate.DriftNeedsRecreate)
+				views[name] = view
+				inventory = append(inventory, controllerBoxView{State: b, Config: b.Config, Container: b.Container})
+				if i < 2 {
+					member := managedchat.NewID()
+					room.Members = append(room.Members, managedchat.Member{Name: name, BoxID: b.Config.ID, ID: member})
+					target := chatDataUpgradeTarget{Box: name, BoxID: b.Config.ID, Member: member, Run: view.Upgrade.Run, Running: true}
+					target.ChatFolders[0].Inode = uint64(i + 1)
+					plan.Targets = append(plan.Targets, target)
+					targets = append(targets, upgradeFinalStopTarget{Name: name, ID: b.Config.ID, Target: *view.Upgrade, Participant: &upgradeParticipantStop{Room: room.ID, Member: member, Generation: room.Generation}})
+				}
+			}
+			oldCall, oldRead, oldSend, oldTerminal := callControllerView, readRetainedChatInventory, sendChatDataUpgrade, spaceUpgradeVMInteractive
+			t.Cleanup(func() {
+				callControllerView, readRetainedChatInventory, sendChatDataUpgrade, spaceUpgradeVMInteractive = oldCall, oldRead, oldSend, oldTerminal
+			})
+			spaceUpgradeVMInteractive = func(*cobra.Command) bool { return scenario != "unattended" }
+			readRetainedChatInventory = func(context.Context, *retainedChatReader, *spaceconfig.Bootstrap, bool, chatDataUpgradePlan, io.Writer) (chatUpgradeInventory, error) {
+				return chatUpgradeInventory{Plan: plan, StopTargets: targets}, nil
+			}
+			var stopped []string
+			moved, converted := 0, 0
+			failure := errors.New("second participant conversion failed")
+			sendChatDataUpgrade = func(_ context.Context, _ *spaceconfig.Bootstrap, request chatDataUpgradeRequest, _, _ io.Writer) error {
+				if scenario != "partial" || !slices.Equal(request.Targets, plan.Targets) {
+					t.Fatal("unapproved conversion")
+				}
+				converted++
+				inventory[0].Container.ID = strings.Repeat("e", 64)
+				return failure
+			}
+			callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
+				reply := json.NewEncoder(streams.Out)
+				switch req.Method {
+				case upgradeDeclarationsMethod:
+					if scenario == "partial" {
+						return reply.Encode(declarationUpgradeResult{Boxes: []upgradedDeclaration{{Name: "kept", Kept: "kept settings"}}})
+					}
+					return reply.Encode(declarationUpgradeResult{})
+				case upgradeReviewInventoryMethod:
+					if !slices.Equal(req.Args, []string{"kept"}) {
+						t.Fatalf("unexpected kept targets %v", req.Args)
+					}
+					return reply.Encode(upgradeReviewInventoryReply{Boxes: inventory, KeptStopErrors: map[string]string{"kept": "cannot inspect run"}})
+				case chatMigrateMethod:
+					moved++
+					room.Backend = managedchat.ServerBackendVM
+					return reply.Encode(chatUpgradeResult{ServiceMoved: true})
+				case "box.inventory":
+					return reply.Encode(inventory)
+				case "chat.status":
+					return reply.Encode(managedchat.Status{Room: room})
+				case boxDriftMethod:
+					var drift []boxDriftView
+					for _, name := range req.Args {
+						if name != "chat" && name != "ordinary" {
+							t.Fatalf("participant reviewed twice: %s", name)
+						}
+						drift = append(drift, views[name])
+					}
+					return reply.Encode(drift)
+				case upgradeStopMethod:
+					var target upgradeFinalStopTarget
+					if err := json.Unmarshal([]byte(req.Flags[upgradeStopFlag][0]), &target); err != nil {
+						t.Fatal(err)
+					}
+					if target.Name == "chat" || target.Target.Run != views[target.Name].Upgrade.Run {
+						t.Fatalf("retargeted final stop: %+v", target)
+					}
+					if target.Name != "ordinary" {
+						member, err := room.RevokeTarget(target.Name)
+						if err != nil || target.Participant == nil || target.Participant.Member != member.ID || target.ID != member.BoxID {
+							t.Fatalf("lost membership: %+v", target)
+						}
+					}
+					// The old ID of the completed replacement has retired.
+					if target.Name == "first" && converted != 0 {
+						return reply.Encode(upgradeFinalStopResult{})
+					}
+					stopped = append(stopped, target.Name)
+					return reply.Encode(upgradeFinalStopResult{Stopped: true})
+				default:
+					t.Fatalf("unexpected operation %s", req.Method)
+					return nil
+				}
+			}
+			var log, questions bytes.Buffer
+			t.Cleanup(bindCLITestLogger(t, &log))
+			cmd := newSpaceUpgradeCmd()
+			cmd.SetContext(context.WithValue(t.Context(), retainedChatInventoryKey{}, &retainedChatReader{}))
+			cmd.SetErr(&questions)
+			cmd.SetOut(io.Discard)
+			answer := "n\n"
+			if scenario == "partial" {
+				answer = "y\n"
+			}
+			cmd.SetIn(strings.NewReader(answer))
+			err = finishSpaceUpgrade(cmd, boot, spaceUpgradeVMResult{})
+			want := []string{"first", "ordinary", "second"}
+			if scenario == "partial" {
+				want = want[1:]
+				if !errors.Is(err, failure) || strings.Count(err.Error(), "box kept final upgrade stop: cannot inspect run") != 1 || converted != 1 || !strings.HasPrefix(inventory[0].Container.ID, "e") {
+					t.Fatalf("partial conversion: %v", err)
+				}
+				data, err := os.ReadFile(filepath.Join(root, chatDataUpgradeCheckpoint))
+				var saved chatDataUpgradePlan
+				if err != nil || json.Unmarshal(data, &saved) != nil || saved.Targets[1] != plan.Targets[1] {
+					t.Fatal("lost unconverted member or folders")
+				}
+			} else if (err == nil) != (scenario == "decline") || converted != 0 {
+				t.Fatalf("decline or unattended status: %v", err)
+			}
+			if moved != 1 || !room.Backend.IsService() || !slices.Equal(stopped, want) || strings.Count(log.String(), upgradeStopWarning) != 1 || strings.Contains(questions.String(), "recreate chat") {
+				t.Fatalf("moves %d, stopped %v, output %s %s", moved, stopped, &log, &questions)
 			}
 		})
 	}

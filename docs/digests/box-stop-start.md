@@ -139,4 +139,4 @@ refuses the stop (`persistExecution`, `deferExecution` in live_receipts.go). [14
 21. <a id="source-21"></a> [Namespace pin recovery](namespace-pin-recovery.md) — the stage table, proofs and verified start.
 22. <a id="source-22"></a> [Teardown stop result](../../cmd/yoloctl/space_lifecycle.go#L128-L194) — `stopSpaceBoxes`, `onlyStoppedRunMountBusy`; strict native stop unchanged in openshell_stop_native.go `completeNativeCallerStop`.
 
-23. <a id="source-23"></a> [Bound upgrade stop](../../cmd/yoloctl/space_upgrade_stop.go#L97-L298) — `runControllerUpgradeStop`, `boundUpgradeStop`. first-read binding and final observation (`cmd/yoloctl/box_stop_result.go:L116-L188`).
+23. <a id="source-23"></a> [Bound upgrade stop](../../cmd/yoloctl/space_upgrade_stop.go#L98-L299) — `runControllerUpgradeStop`, `boundUpgradeStop`. First-read binding and final observation (`cmd/yoloctl/box_stop_result.go:L115-L188`), verified on `5898f5a36` and accompanying changes.

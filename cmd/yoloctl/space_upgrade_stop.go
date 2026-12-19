@@ -21,7 +21,6 @@ import (
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/manifestio"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
-	"github.com/leogr/yoloctl/internal/spacelock"
 )
 
 const upgradeStopMethod = "box.upgrade.stop"
@@ -90,6 +89,8 @@ func upgradeStopForHost(ctx context.Context, boot *spaceconfig.Bootstrap, target
 }
 
 var verifyUpgradeStopStorage = controller.VerifyRuntimeStorage
+var readUpgradeStopLauncher = agentbox.BoxLauncher
+var upgradeStopSteps = liveBoxStopSteps
 
 // runControllerUpgradeStop rechecks the planned identity, run and reason
 // under the same native guards as managed lifecycle. It cannot retarget a
@@ -102,7 +103,7 @@ func runControllerUpgradeStop(ctx context.Context, req controller.Request, out, 
 		container.ValidateContainerID(target.Target.Run.ID) != nil || target.Target.Run.StartedAt == "" || target.Target.Run.PID < 2 || target.Target.ManifestHash == "" {
 		return errors.New("invalid host upgrade stop target")
 	}
-	unlock, err := spacelock.Acquire(ctx, req.Space, true)
+	unlock, err := acquireUpgradeSpace(ctx, req.Space, true)
 	if err != nil {
 		return err
 	}
@@ -174,7 +175,11 @@ func runControllerUpgradeStop(ctx context.Context, req controller.Request, out, 
 		if identity.ID != target.ID || fmt.Sprintf("%x", sha256.Sum256(raw)) != target.Target.ManifestHash {
 			return errors.New("kept declaration changed after upgrade review")
 		}
-		if !runtimeRequiresIndependentRecreation(ctx, req.Space, target.Name, client, details) {
+		needed, err := runtimeRequiresIndependentRecreation(ctx, req.Space, target.Name, client, details)
+		if err != nil {
+			return err
+		}
+		if !needed {
 			return json.NewEncoder(out).Encode(upgradeFinalStopResult{})
 		}
 	default:
@@ -223,7 +228,7 @@ func runControllerUpgradeStop(ctx context.Context, req controller.Request, out, 
 	if err := controller.BeginScopedEffects(ctx, scope.intent("")); err != nil {
 		return err
 	}
-	reply, err := boundUpgradeStop(ctx, target, liveBoxStopSteps(client, req.Space, target.Name, notice))
+	reply, err := boundUpgradeStop(ctx, target, upgradeStopSteps(client, req.Space, target.Name, notice))
 	if err != nil {
 		return err
 	}
@@ -363,17 +368,23 @@ func finishUpgradeStops(ctx context.Context, ops spaceUpgradeOps, pending map[st
 
 // A kept declaration's changed or invalid desired settings cannot establish
 // recreation drift. Only a separate verified runtime migration can do so.
-func runtimeRequiresIndependentRecreation(ctx context.Context, space, name string, client *container.Client, details *container.Details) bool {
+func runtimeRequiresIndependentRecreation(ctx context.Context, space, name string, client *container.Client, details *container.Details) (bool, error) {
 	if agentbox.CreatedBeforeRuntimeRevision(details, space, name) {
-		return true
+		return true, nil
 	}
-	support, err := agentbox.BoxLauncher(ctx, client, name, details)
-	return err == nil && (support.NeedsRecreate || support.RuntimeNeedsRecreate || support.LegacyRuntime)
+	support, err := readUpgradeStopLauncher(ctx, client, name, details)
+	if err != nil {
+		return false, fmt.Errorf("read launcher: %w", err)
+	}
+	return support.NeedsRecreate || support.RuntimeNeedsRecreate || support.LegacyRuntime, nil
 }
 
 func keptIndependentStopTarget(ctx context.Context, b boxstate.Box) (*upgradeFinalStopTarget, error) {
-	if b.Config == nil || b.Runtime != boxstate.RuntimeRunning || b.Container == nil {
+	if b.Runtime == boxstate.RuntimeStopped || b.Runtime == boxstate.RuntimeMissing {
 		return nil, nil
+	}
+	if b.Config == nil || b.Runtime != boxstate.RuntimeRunning || b.Container == nil {
+		return nil, errors.New("cannot verify the kept declaration or running container")
 	}
 	client := container.New(b.Space)
 	details, err := client.Inspect(ctx, b.Name)
@@ -385,10 +396,10 @@ func keptIndependentStopTarget(ctx context.Context, b boxstate.Box) (*upgradeFin
 	}
 	mode := agentbox.ClassifyRuntime(details)
 	if mode.Mode == agentbox.RuntimeModeUnknown || details.PID < 2 || details.AmbiguousTaskStateObserved {
-		return nil, nil
+		return nil, errors.New("cannot verify the kept box's run or mode")
 	}
-	if !runtimeRequiresIndependentRecreation(ctx, b.Space, b.Name, client, details) {
-		return nil, nil
+	if needed, err := runtimeRequiresIndependentRecreation(ctx, b.Space, b.Name, client, details); err != nil || !needed {
+		return nil, err
 	}
 	hash, err := upgradeRawManifestHash(b.Space, b.Name)
 	if err != nil {

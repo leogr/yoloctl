@@ -470,7 +470,7 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 			discardUnsubmittedPromptText(c)
 		}
 	}()
-	if err := prepareCodexProjection(c, &runOpts, runtimeImage.Models, a.Notice); err != nil {
+	if err := a.PrepareCodexAllocation(c, &runOpts, runtimeImage.Models); err != nil {
 		if enabled {
 			_ = os.RemoveAll(endpoint.Directory())
 		}

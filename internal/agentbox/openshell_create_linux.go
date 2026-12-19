@@ -81,7 +81,7 @@ func (a LiveApplier) createNativeContainer(ctx context.Context, c *Config, image
 			discardUnsubmittedPromptText(c)
 		}
 	}()
-	if err := prepareCodexProjection(c, &options, image.Models, a.Notice); err != nil {
+	if err := a.PrepareCodexAllocation(c, &options, image.Models); err != nil {
 		return err
 	}
 	var reservation *openshell.NativeReservation

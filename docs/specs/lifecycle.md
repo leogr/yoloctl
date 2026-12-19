@@ -219,7 +219,9 @@ selected controller first publishes strictly validated declaration changes,
 preserving existing identities and membership. At the end of upgrade each
 verified original running target still needing recreation stops through its
 bound session-aware lifecycle. Its sessions, forwards and tmpfs contents are
-lost. A completed replacement stays running. An explicit decline preserves
+lost. A completed replacement stays running. For a kept declaration, a read
+failure while checking whether recreation is needed leaves the run untouched
+and the stop unresolved. An explicit decline preserves
 success when all required stops and other actions complete. The summary counts
 replacement declines and reports confirmed stops separately. Unanswered
 prompts, unsuccessful writes and unresolved actions remain outstanding. [29](#source-29)

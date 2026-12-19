@@ -821,3 +821,9 @@ func writeCodexRequirementsOwner(c *Config, storage boxdata.Storage, path string
 	}
 	return nil
 }
+
+// PrepareCodexAllocation publishes the selected image's requirements on the
+// creation path only, reporting overwrites to the allocating command.
+func (a LiveApplier) PrepareCodexAllocation(c *Config, opts *container.RunOptions, models *modelcatalog.PreparedModels) error {
+	return prepareCodexProjection(c, opts, models, a.Notice)
+}

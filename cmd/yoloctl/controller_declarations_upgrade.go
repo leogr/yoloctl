@@ -38,6 +38,7 @@ type declarationUpgradeResult struct {
 	Boxes []upgradedDeclaration
 }
 
+var acquireUpgradeSpace = spacelock.Acquire
 var verifyUpgradeDeclarationStorage = controller.VerifyRuntimeStorage
 var writeUpgradedDeclaration = manifestio.Write
 
@@ -48,7 +49,7 @@ func runControllerDeclarationUpgrade(ctx context.Context, req controller.Request
 	if !currentControllerPrincipal(ctx).Admin() || len(req.Args) != 0 || len(req.Flags) != 1 || len(values) != 1 || (values[0] != "true" && values[0] != "false") || len(req.Payload) != 0 || req.View || req.Terminal || req.Session != nil {
 		return errors.New("declaration upgrade requires the host space upgrade")
 	}
-	unlock, err := spacelock.Acquire(ctx, req.Space, true)
+	unlock, err := acquireUpgradeSpace(ctx, req.Space, true)
 	if err != nil {
 		return err
 	}
