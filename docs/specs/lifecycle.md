@@ -46,7 +46,8 @@ applying it failed,
 with the cause and its applicable retry command. Inspect current state and
 fix the cause before retrying: effects may be partial. If the saved change
 removed permissions, the previous container may retain them until reconcile,
-recreate or stop succeeds. The error does not imply rollback.
+recreate or stop succeeds. A failed team apply with a potentially surviving
+previous container keeps that warning and the applicable team recovery. The error does not imply rollback.
 [1](#source-1) [2](#source-2)
 
 [FACT] An older confined or privileged container can keep running without
@@ -418,7 +419,7 @@ entry such as `restore` requests `[box, start, writer, --no-attach]` on
 42. <a id="source-42"></a> [Native per-box data folders](../digests/box-data-mounts.md).
 43. <a id="source-43"></a> [Lifecycle trigger declarations and execution](../digests/lifecycle-triggers.md).
 44. <a id="source-44"></a> [Public reconcile and `agentAllocation`](../../cmd/yoloctl/agentbox_reconcile.go#L126-L207) — detached startup after an actual agent container allocation.
-45. <a id="source-45"></a> [Set and edit apply](../../cmd/yoloctl/agentbox_reconcile.go#L910-L1225) — shared change plan and apply, including role restarts; allocations use `reconcileAndPrint` at L1420.
+45. <a id="source-45"></a> [Set and edit apply](../../cmd/yoloctl/agentbox_reconcile.go#L910-L1238) — shared change plan and apply, including role restarts; allocations use `reconcileAndPrint` at L1433.
 46. <a id="source-46"></a> [Agent conversations and detached startup](../digests/agent-conversations.md) — ports, create, copy, revoke and the pre-native remedy.
 
 47. <a id="source-47"></a> [Team-mode chat membership](../digests/team-chat-membership.md).

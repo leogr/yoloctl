@@ -1,6 +1,6 @@
 # Team-mode chat membership
 
-Verification: `5898f5a36b6527d8d8409993c1eae7e100e8b08e` and accompanying review fixes.
+Verification: `b2f297bed451d60fb132cc93b90ac8c72e03cbfa` and accompanying review fixes.
 
 [FACT] Only a real agent in effective `yolo.team` mode automatically enrolls
 when created, copied or edited into team mode, including an agent-kind change. The same creation path handles
@@ -36,8 +36,11 @@ starter, including for a reused member. Otherwise the listener is skipped.
 An unconfirmed invitation or a failed observation after a completed invitation
 requires inspection. Pending publication names `chat ensure` followed by the
 missing `chat channel add` grant. A failed projection refresh after a committed
-declaration write keeps the declaration effect done. [8](#source-8)
-[9](#source-9) [12](#source-12) [13](#source-13) [14](#source-14)
+declaration write keeps the declaration effect done and gives the missing
+explicit enrollment step if a first membership was planned. A failure before
+retirement keeps the warning about permissions the previous container can
+still use, with the team recovery remedy. [8](#source-8)
+[6](#source-6) [9](#source-9) [12](#source-12) [13](#source-13) [14](#source-14) [15](#source-15)
 
 [FACT] Manage's team-template creation receives the saved box ID, new member
 ID and default invitation result. A further selected channel gets a request
@@ -62,3 +65,4 @@ No container is created during this declaration-only flow. [10](#source-10)
 12. <a id="source-12"></a> [Team recovery](../../cmd/yoloctl/chat_team_membership.go#L270) — `teamEnrollmentFailure` uses recorded invitation outcomes.
 13. <a id="source-13"></a> [Declaration write](../../internal/agentbox/agentbox.go#L761) — `SavedDeclarationError`, `Config.Save` separates completed YAML from later projection failure.
 14. <a id="source-14"></a> [Session start report](../../cmd/yoloctl/lifecycle_events.go#L137) — `reportSessionStarted` records the selected listener starter.
+15. <a id="source-15"></a> [Retained permissions](../../cmd/yoloctl/chat_team_membership.go#L443-L483) — `warnRetainedTeamPermissions`, `teamAllocationFailure`.

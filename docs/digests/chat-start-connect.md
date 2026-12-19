@@ -5,7 +5,7 @@ changes. Attach startup ordering checked in the P2 change based on
 `8041c3aa` with CLI fixtures. The fresh-container branch was re-read at `40e50190` and
 accompanying changes.
 Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
-Chat allocation and membership paths re-read at `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes. Service-only status check re-read at `017926b0a` and accompanying changes.
+Team recovery and start connection outcomes re-read at `b2f297bed451d60fb132cc93b90ac8c72e03cbfa` and accompanying changes. Chat allocation and membership paths re-read at `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes. Service-only status check re-read at `017926b0a` and accompanying changes.
 
 [FACT] After `box start`, `box restart`, `box recreate` or `box reconcile
 --rebuild` starts a box, and before its autoupdate and agent session, the start
@@ -39,13 +39,15 @@ and effect checkpoint. [4](#source-4)
 [10](#source-10) [14](#source-14)
 
 [FACT] A failure never fails the start. It prints one warning with the
-service's own reason. Only a server whose status request failed adds `yoloctl
-chat connect BOX --space SPACE` for later; a stopped service's reason names
-explicit `chat ensure`. When the confined connect is not
-acknowledged, one status read decides: `connected;` counts as connected, AIRC's
-stopped answer (`! session … is stopped`, or `stopped;` after an explicit
-disconnect) keeps the warning with its diagnostics, and no answer reports
-the state as unknown with the status-inspection remedy. The start's cancellation ends
+service's own reason. An inventory read failure names `box show` and `chat
+status --json` for inspection before another action. A server whose status
+request failed adds `yoloctl chat connect BOX --space SPACE` for later; a
+stopped service's reason names explicit `chat ensure`. When the confined
+connect is unacknowledged, one status read decides: `connected;` counts as
+connected, AIRC's stopped answer (`! session … is stopped`, or `stopped;`
+after an explicit disconnect) keeps the diagnostics and names `yoloctl chat
+connect BOX --client space --space SPACE`, and no answer reports the state as
+unknown with the status-inspection remedy. The start's cancellation ends
 the waits; two minutes is the fail-safe for the whole step. [1](#source-1)
 [5](#source-5) [11](#source-11)
 
@@ -61,19 +63,19 @@ holder launch that can arm delivery after a tracked resume.
 
 ## Sources
 
-1. <a id="source-1"></a> [Start connect](../../cmd/yoloctl/chat_participation.go#L226-L313) — `connectStartedChatParticipant`, `startChatConnectWarning`, `chatStartParticipant`, `connectChatParticipantOnStart`.
+1. <a id="source-1"></a> [Start connect](../../cmd/yoloctl/chat_participation.go#L226-L328) — `connectStartedChatParticipant`, `startChatConnectWarning`, `chatStartParticipant`, `connectChatParticipantOnStart`, `settleStartedChatConnect`.
 2. <a id="source-2"></a> [Start and recreate calls](../../cmd/yoloctl/agentbox.go#L1118-L1161) — connect after create at L1114 and retained start at L1157. Recreate connects at L3400.
 3. <a id="source-3"></a> [Rebuild calls](../../cmd/yoloctl/agentbox_reconcile.go#L195-L248).
 4. <a id="source-4"></a> [Shared participation path](../../cmd/yoloctl/chat_participation.go#L143-L212) — `applyChatParticipation`.
-5. <a id="source-5"></a> [Connected-client check](../../cmd/yoloctl/chat_participation.go#L422-L455) — `chatClientUnacknowledged`, `chatClientStatus`.
+5. <a id="source-5"></a> [Connected-client check](../../cmd/yoloctl/chat_participation.go#L443-L483) — `chatClientUnacknowledged`, `chatClientStatus`.
 6. <a id="source-6"></a> [Copy notice](../../cmd/yoloctl/agentbox_copy_chat.go#L11-L33) — `copySourceDocument`, `decodeCopySource`, `copyChatNotice`.
 7. <a id="source-7"></a> [Copy command](../../cmd/yoloctl/agentbox_copy.go#L189) — the notice after success, before attach.
 8. <a id="source-8"></a> [Cross-space source](../../cmd/yoloctl/controller_documents.go#L129) — sent by the source controller.
 9. <a id="source-9"></a> [Cross-space receipt](../../cmd/yoloctl/controller_internal.go#L955-L968) — the destination decodes the document with `decodeCopySource`.
-10. <a id="source-10"></a> [Server status marking](../../cmd/yoloctl/chat_participation.go#L356-L376) — `requireChatParticipationServer` refuses an old room, marks a failed status request and keeps the stopped service's `errChatServiceStopped` (chat_service.go).
-11. <a id="source-11"></a> [Start regressions](../../cmd/yoloctl/chat_participation_test.go#L170-L279).
+10. <a id="source-10"></a> [Server status marking](../../cmd/yoloctl/chat_participation.go#L377-L397) — `requireChatParticipationServer` refuses an old room, marks a failed status request and keeps the stopped service's `errChatServiceStopped` (chat_service.go).
+11. <a id="source-11"></a> [Start regressions](../../cmd/yoloctl/chat_participation_test.go#L170-L326).
 12. <a id="source-12"></a> [Copy regression](../../cmd/yoloctl/agentbox_copy_chat_test.go#L13).
-13. <a id="source-13"></a> [Managed reconcile tail](../../cmd/yoloctl/agentbox_reconcile.go#L1481-L1491) — `settleManagedReconcile`.
+13. <a id="source-13"></a> [Managed reconcile tail](../../cmd/yoloctl/agentbox_reconcile.go#L1503-L1515) — `settleManagedReconcile`.
 14. <a id="source-14"></a> [Verified client paths](../../internal/agentbox/chat.go#L596) — `ChatClientPaths`.
 15. <a id="source-15"></a> [Attach and use startup](../../cmd/yoloctl/session_client.go#L661-L726) — fresh container branches call connect before holder launch; the living holder returns before the container start.
 16. <a id="source-16"></a> [Attach order fixture](../../cmd/yoloctl/agentbox_start_test.go#L199) — `TestAttachConnectsChatBeforeFreshHolder` checks stopped, holder-only and repeated-attach paths.

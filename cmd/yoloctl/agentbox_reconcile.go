@@ -1068,14 +1068,27 @@ func applyBoxChange(ctx context.Context, lock *agentsession.BoxLock, out io.Writ
 		err := save()
 		effects.declaration(err)
 		if err != nil {
-			if p.membership.Revoke != "" {
-				if effects != nil && effects.Declaration == teamDone {
-					return err
+			if effects != nil && effects.Declaration == teamDone {
+				// The YAML was committed, but its derived projection failed.
+				// Enrollment still needs an explicit action for a new member.
+				if p.membership.Enroll {
+					var damage agentbox.ProgramSetDamage
+					if p.runtime == boxstate.RuntimeMissing && !errors.As(err, &damage) {
+						err = fmt.Errorf("%w; before applying that remedy, run yoloctl chat enroll %s --space %s", err, cfg.Name, cfg.Space)
+					} else {
+						err = fmt.Errorf("%w; after recovering the projection and compatible runtime, run yoloctl chat enroll %s --space %s", err, cfg.Name, cfg.Space)
+					}
 				}
+				return warnRetainedTeamPermissions(ctx, cfg, err, p.runtime == boxstate.RuntimeRunning)
+			}
+			if p.membership.Revoke != "" {
 				if teamEffectStatus(err) == teamUnknown {
 					return &controller.EffectsUncertain{Cause: fmt.Errorf("box %s was revoked, but its declaration save is unconfirmed: %w. Inspect yoloctl box show %s --space %s and yoloctl chat status --space %s --json", cfg.Name, err, cfg.Name, cfg.Space, cfg.Space)}
 				}
 				return fmt.Errorf("team box %s was revoked, but saving the solo declaration failed: %w. Correct the error and repeat this command", cfg.Name, err)
+			}
+			if effects != nil && effects.Declaration == teamUnknown {
+				return &controller.EffectsUncertain{Cause: fmt.Errorf("box %s declaration save is unconfirmed: %w; %s", cfg.Name, err, teamInspection(cfg))}
 			}
 			return err
 		}
@@ -1143,11 +1156,11 @@ func applyBoxChange(ctx context.Context, lock *agentsession.BoxLock, out io.Writ
 		effects.container(err)
 	}
 	if err != nil {
-		if p.membership.Enroll && !enrollmentAttempted {
-			return teamAllocationFailure(ctx, cfg, err, true)
-		}
 		if p.allocating() && effects != nil {
-			return teamAllocationFailure(ctx, cfg, err, false)
+			// A completed enrollment hook proves the old container is gone.
+			// A successful allocation likewise rules out the previous run.
+			previousMayRun := p.runtime == boxstate.RuntimeRunning && (!p.membership.Enroll || !enrollmentAttempted) && effects.Container != teamDone
+			return teamAllocationFailure(ctx, cfg, err, p.membership.Enroll && !enrollmentAttempted, previousMayRun)
 		}
 		return err
 	}

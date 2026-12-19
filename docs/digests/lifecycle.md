@@ -44,8 +44,10 @@ and naming the applicable remedy after inspecting current state and fixing
 the cause. Recreation drift keeps the box recreate remedy, and damaged box
 programs keep the space recreate remedy. Partial effects are possible. Removing a
 permission adds a warning that the previous container may retain it until
-reconcile, recreate or stop succeeds. Save/validation failures before that boundary do not claim a saved change. No automatic retry
-or rollback is added. [33](#source-33) [34](#source-34) [35](#source-35) [36](#source-36)
+reconcile, recreate or stop succeeds. A failed team apply keeps that warning
+while the previous container may still run, with its specific membership or
+runtime recovery; confirmed retirement ends the warning. Save/validation failures before that boundary do not claim a saved change. No automatic retry
+or rollback is added. [33](#source-33) [34](#source-34) [35](#source-35) [36](#source-36) [51](#source-51)
 
 [FACT] Primary workdir inspection uses the recorded sandbox `--workdir` from
 `Path`/`Args`, independent of desired paths and mount order. Other `/workdir`
@@ -196,8 +198,8 @@ physical power loss.
 32. <a id="source-32"></a> [Legacy forwarding](../../internal/port/port.go#L94-L172) — inspected bridge/CID and `dnatExecArgs`; `legacyDNATTarget` verifies cleanup routing, and `TestLegacyDNATUsesSystemPathAndExactSelectedID` checks argv, mode and refusals.
 
 33. <a id="source-33"></a> [Saved apply errors](../../cmd/yoloctl/privileged_operator.go#L212) — `savedDeclarationError`.
-34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L910-L1178) — `prepareBoxChange` and `applyBoxChange`; `reconcileAndPrint` at L1420–1434.
-35. <a id="source-35"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L234-L298) — corrective edit before the requested-change plan and common apply.
+34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L910-L1191) — `prepareBoxChange` and `applyBoxChange`; `reconcileAndPrint` at L1433–1446.
+35. <a id="source-35"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L224-L302) — corrective edit before the requested-change plan and common apply.
 
 36. <a id="source-36"></a> [Declaration permission comparison](../../cmd/yoloctl/saved_permissions.go#L16) — immutable prior snapshot and removal warning, not runtime proof.
 
@@ -215,4 +217,6 @@ physical power loss.
 47. <a id="source-47"></a> [Requested reconciliation](../../internal/agentbox/reconcile.go#L256-L317) — `planRequestedReconcile`.
 48. <a id="source-48"></a> [Mixed switch refusal](../../internal/agentbox/change.go#L262-L286) — `TeamSwitchRecreateError`.
 49. <a id="source-49"></a> [Team membership admission](../../cmd/yoloctl/chat_team_membership.go#L335-L370) — `prepareTeamBoxChange`.
-50. <a id="source-50"></a> [Feature comparison](../../cmd/yoloctl/agentbox_reconcile.go#L1328-L1348) — `applySetOptions`.
+50. <a id="source-50"></a> [Feature comparison](../../cmd/yoloctl/agentbox_reconcile.go#L1341-L1361) — `applySetOptions`.
+
+51. <a id="source-51"></a> [Team apply failure](../../cmd/yoloctl/chat_team_membership.go#L443-L483) — `warnRetainedTeamPermissions`, `teamAllocationFailure`; caller `applyBoxChange` records the successful enrollment hook and allocation.

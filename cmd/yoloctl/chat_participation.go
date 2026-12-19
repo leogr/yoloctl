@@ -157,7 +157,7 @@ func applyChatParticipation(ctx context.Context, space string, store managedchat
 	}
 	boxes, err := newBoxStateResolver().ResolveSpace(ctx, space, boxstate.RuntimeInventory)
 	if err != nil {
-		return result, err
+		return result, fmt.Errorf("%w; inspect yoloctl box show %s --space %s and yoloctl chat status --space %s --json before changing the named client", err, input.Box, space, space)
 	}
 	cfg, member, err := resolveChatParticipant(r, boxes, input.Box)
 	if err != nil {
@@ -247,8 +247,8 @@ func connectStartedChatParticipant(ctx context.Context, cfg *agentbox.Config, no
 }
 
 // startChatConnectWarning is the one line a start shows when its connect
-// failed: the service's own reason and remedy. Only a room that did not
-// answer gets the explicit connect command for later.
+// failed: preserve the service's remedy, and give explicit connect advice
+// after a confirmed stopped client or an unanswered room.
 func startChatConnectWarning(cfg *agentbox.Config, err error) string {
 	if err == nil || errors.Is(err, errNotChatParticipant) {
 		return ""
@@ -256,6 +256,10 @@ func startChatConnectWarning(cfg *agentbox.Config, err error) string {
 	var unanswered chatRoomUnanswered
 	if errors.As(err, &unanswered) {
 		return fmt.Sprintf("box %s started, but the chat room did not answer, so its client %q is not connected: %v; once the room is available run yoloctl chat connect %s --space %s", cfg.Name, defaultChatClient, err, cfg.Name, cfg.Space)
+	}
+	var stopped chatConnectStopped
+	if errors.As(err, &stopped) {
+		return fmt.Sprintf("box %s started, but its chat client %q is stopped: %v; run yoloctl chat connect %s --client %s --space %s", cfg.Name, defaultChatClient, err, cfg.Name, defaultChatClient, cfg.Space)
 	}
 	var uncertain chatConnectUncertain
 	if errors.As(err, &uncertain) {
@@ -293,24 +297,41 @@ func connectChatParticipantOnStart(ctx context.Context, cfg *agentbox.Config, no
 	// diagnostics stay with the uncertain outcome below, shown once.
 	var diagnostics bytes.Buffer
 	result, err := applyChatParticipation(ctx, cfg.Space, store, r, input, "connect", &diagnostics, func(managedchat.Member) error { return nil })
-	var unacknowledged chatClientUnacknowledged
-	if errors.As(err, &unacknowledged) {
-		if projectionErr := agentbox.ValidateChatDeclaration(cfg); projectionErr != nil {
-			return chatConnectUncertain{errors.Join(err, projectionErr)}
-		}
-		state := chatClientStatus(ctx, cfg, defaultChatClient, result.stateDir, runManagedChatExec)
-		if state == chatClientIsConnected {
-			return nil
-		}
-		if detail := strings.TrimSpace(diagnostics.String()); detail != "" {
-			err = fmt.Errorf("%w (%s)", err, detail)
-		}
-		if state == chatClientUnknown {
-			return chatConnectUncertain{err}
-		}
-	}
-	return err
+	return settleStartedChatConnect(ctx, cfg, result.stateDir, diagnostics.String(), err, runManagedChatExec)
 }
+
+// A named-client action without an acknowledgement has one status observation
+// before deciding whether the start needs a remedy. It never reconnects here.
+func settleStartedChatConnect(ctx context.Context, cfg *agentbox.Config, stateDir, diagnostics string, err error, exec chatParticipantExec) error {
+	var unacknowledged chatClientUnacknowledged
+	if !errors.As(err, &unacknowledged) {
+		return err
+	}
+	if projectionErr := agentbox.ValidateChatDeclaration(cfg); projectionErr != nil {
+		return chatConnectUncertain{errors.Join(err, projectionErr)}
+	}
+	state := chatClientStatus(ctx, cfg, defaultChatClient, stateDir, exec)
+	if state == chatClientIsConnected {
+		return nil
+	}
+	if state == chatClientIsStopped {
+		// The observation fulfilled the original inspect instruction.
+		err = unacknowledged.Unwrap()
+	}
+	if detail := strings.TrimSpace(diagnostics); detail != "" {
+		err = fmt.Errorf("%w (%s)", err, detail)
+	}
+	if state == chatClientIsStopped {
+		return chatConnectStopped{err}
+	}
+	return chatConnectUncertain{err}
+}
+
+// chatConnectStopped records a confirmed stopped client after a failed
+// connect request, with the original transport cause.
+type chatConnectStopped struct{ error }
+
+func (e chatConnectStopped) Unwrap() error { return e.error }
 
 // chatConnectUncertain marks an unacknowledged connect whose follow-up
 // status could not be read either: the client may or may not be connected.
@@ -414,16 +435,23 @@ func executeChatParticipation(ctx context.Context, cfg *agentbox.Config, result 
 	stdout := &boundedChatWriter{Out: notice, Remaining: managedchat.ControlLimit}
 	stderr := &boundedChatWriter{Out: notice, Remaining: managedchat.ControlLimit}
 	if err := exec(ctx, cfg, argv, nil, stdout, stderr); err != nil {
-		return chatClientUnacknowledged{fmt.Errorf("named client %s was not acknowledged; inspect its AIRC status before another action: %w", result.Action, err)}
+		return chatClientUnacknowledged{action: result.Action, cause: err}
 	}
 	return nil
 }
 
 // chatClientUnacknowledged marks a named-client action that ran in the box
 // without an acknowledgement; its outcome is uncertain.
-type chatClientUnacknowledged struct{ error }
+type chatClientUnacknowledged struct {
+	action string
+	cause  error
+}
 
-func (e chatClientUnacknowledged) Unwrap() error { return e.error }
+func (e chatClientUnacknowledged) Error() string {
+	return fmt.Sprintf("named client %s was not acknowledged; inspect its AIRC status before another action: %v", e.action, e.cause)
+}
+
+func (e chatClientUnacknowledged) Unwrap() error { return e.cause }
 
 type chatClientState int
 

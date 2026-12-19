@@ -184,7 +184,7 @@ Model-request fields verified on `e8308768` and accompanying changes.
 35. <a id="source-35"></a> [Set](../../cmd/yoloctl/agentbox_reconcile.go#L886-L918).
 36. <a id="source-36"></a> [Mount schema and checks](../../internal/agentbox/mount.go#L38-L245) — `Mount`, `SizeBytes`, `SameMount`, `ValueProblem`, `CheckMountFieldPresence`, `checkManifestMountFields` (called by `ParseManifest`), `infrastructureTargets`, `validateMountPlacement`, `ValidateTmpfsTarget`; tests in mount_test.go.
 37. <a id="source-37"></a> [Mount flags](../../cmd/yoloctl/agentbox.go#L1523-L1600) — `mountFlagHelp`, `tmpfsMountPrefix`, `parseTmpfsMountSpec`; common validation in `requireResolvableManifestWithGrants` (L2529) and runtime preflight `validateAgentboxRuntime` (L2349).
-38. <a id="source-38"></a> [Set mounts](../../cmd/yoloctl/agentbox_reconcile.go#L1353-L1386) — `setMounts`; flag at L690; tests in tmpfs_mount_test.go.
+38. <a id="source-38"></a> [Set mounts](../../cmd/yoloctl/agentbox_reconcile.go#L1366-L1399) — `setMounts`; flag at L690; tests in tmpfs_mount_test.go.
 39. <a id="source-39"></a> [Host paths](../../cmd/yoloctl/agentstate.go#L116-L260) — tmpfs skipped by account-slot normalization, `canonicalizeUserMountSources` and `agentboxHostMounts`; also skipped in copy's `stripManagedStateMounts`, import remap and `validateImportedGrants`, and trigger path checks.
 40. <a id="source-40"></a> [Operator paths](../../cmd/yoloctl/controller_operator.go#L439-L520) — `mapOperatorPath`, `translateOperatorRequest`; the host's `expandControllerPaths` forwards the token the same way.
 

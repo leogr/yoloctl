@@ -240,10 +240,62 @@ func TestChatStartReadsTheClientStatusOnce(t *testing.T) {
 			t.Fatalf("status argv = %q", argv)
 		}
 	}
-	warning := startChatConnectWarning(cfg, chatConnectUncertain{chatClientUnacknowledged{errors.New("named client connect was not acknowledged; inspect its AIRC status before another action: lost")}})
+	warning := startChatConnectWarning(cfg, chatConnectUncertain{chatClientUnacknowledged{action: "connect", cause: errors.New("lost")}})
 	if !strings.Contains(warning, "whether its chat client \"space\" connected is unknown") ||
 		!strings.HasSuffix(warning, "inspect airc status space in the box before another action") || strings.Contains(warning, "is not connected") {
 		t.Fatalf("uncertain warning = %q", warning)
+	}
+}
+
+func TestChatStartConnectRecoveryUsesObservedClientState(t *testing.T) {
+	cfg := &agentbox.Config{Name: "peer", Space: "work"}
+	cause := errors.New("reply lost")
+	for _, tc := range []struct{ status, want, effect string }{
+		{"stopped; peer(acct); epoch=e; unread=5\n", "run yoloctl chat connect peer --client space --space work", teamFailed},
+		{"", "inspect airc status space in the box before another action", teamUnknown},
+		{"connected; peer(acct); epoch=e; unread=0\n", "", teamDone},
+	} {
+		var calls []string
+		stateDir := managedchat.ClientDataMount + "/member-store"
+		cfgPath := managedchat.MemberDataMount + "/" + managedchat.ClientConfigFile
+		exec := func(_ context.Context, _ *agentbox.Config, argv []string, _ *os.File, out, notice io.Writer) error {
+			calls = append(calls, argv[1])
+			switch argv[1] {
+			case "features":
+				_, err := io.WriteString(out, `{"protocol":1,"features":["client-unix","named-multiline","client-presence"]}`)
+				return err
+			case "connect":
+				return cause
+			case "status":
+				_, err := io.WriteString(out, tc.status)
+				return err
+			default:
+				t.Fatalf("unexpected client command %v", argv)
+				return nil
+			}
+		}
+		result := chatParticipationResult{Box: cfg.Name, Client: "space", Action: "connect"}
+		failed := executeChatParticipation(t.Context(), cfg, result, cfgPath, stateDir, exec, io.Discard)
+		err := settleStartedChatConnect(t.Context(), cfg, stateDir, "fixture diagnostic", failed, exec)
+		warning := startChatConnectWarning(cfg, err)
+		_, effects := withTeamBoxOutcome(t.Context(), cfg.Name, true)
+		effects.client(err)
+		if effects.Client != tc.effect {
+			t.Fatalf("client effect %q want %q", effects.Client, tc.effect)
+		}
+		if tc.want == "" {
+			if err != nil || warning != "" {
+				t.Fatalf("confirmed connection %v %q", err, warning)
+			}
+		} else if !errors.Is(err, cause) || !strings.HasSuffix(warning, tc.want) || !strings.Contains(warning, "fixture diagnostic") {
+			t.Fatalf("warning %q err %v, want %q", warning, err, tc.want)
+		}
+		if tc.status == "" && strings.Contains(warning, "run yoloctl chat connect") {
+			t.Fatal(warning)
+		}
+		if !reflect.DeepEqual(calls, []string{"features", "connect", "status"}) {
+			t.Fatal(calls)
+		}
 	}
 }
 

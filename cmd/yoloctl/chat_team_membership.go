@@ -438,18 +438,30 @@ func teamInspection(cfg *agentbox.Config) string {
 	return fmt.Sprintf("inspect yoloctl box show %s --space %s and yoloctl chat status --space %s --json", cfg.Name, cfg.Space, cfg.Space)
 }
 
+// Unlike the generic saved-declaration remedy, this warning names no new
+// mutation. The team recovery must still come from the reached effects.
+func warnRetainedTeamPermissions(ctx context.Context, cfg *agentbox.Config, cause error, previousMayRun bool) error {
+	if previousMayRun && removedDeclarationPermissions(ctx, cfg) {
+		return fmt.Errorf("%w; the previous container may still run with the removed permission(s)", cause)
+	}
+	return cause
+}
+
 // A known failure after the declaration changed keeps its exact saved identity.
 // A missing run can be started once enrollment is complete; an incompatible
 // survivor needs its usual recreation remedy. Unknown state is only observed.
-func teamAllocationFailure(ctx context.Context, cfg *agentbox.Config, cause error, enrollmentPending bool) error {
+func teamAllocationFailure(ctx context.Context, cfg *agentbox.Config, cause error, enrollmentPending, previousMayRun bool) error {
 	observe := teamInspection(cfg)
 	if teamEffectStatus(cause) == teamUnknown || ctx.Err() != nil {
+		cause = warnRetainedTeamPermissions(ctx, cfg, cause, previousMayRun)
 		return &controller.EffectsUncertain{Cause: fmt.Errorf("%w; %s", cause, observe)}
 	}
 	box, err := newBoxStateResolver().ResolveOne(ctx, cfg.Space, cfg.Name, boxstate.FullDiff)
 	if err != nil || box.Config == nil || box.Config.ID != cfg.ID {
+		cause = warnRetainedTeamPermissions(ctx, cfg, cause, previousMayRun)
 		return &controller.EffectsUncertain{Cause: fmt.Errorf("%w; %s", cause, observe)}
 	}
+	cause = warnRetainedTeamPermissions(ctx, cfg, cause, previousMayRun && box.Runtime != boxstate.RuntimeMissing && box.Runtime != boxstate.RuntimeStopped)
 	if damage := boxstate.ProgramSetDamageMessage(box.Reasons); damage != "" {
 		return fmt.Errorf("%w. %s", cause, damage)
 	}

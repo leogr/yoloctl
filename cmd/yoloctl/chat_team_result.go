@@ -117,6 +117,11 @@ func (r *teamBoxOutcome) client(err error) {
 	if r == nil || errors.Is(err, errNotChatParticipant) {
 		return
 	}
+	var stopped chatConnectStopped
+	if errors.As(err, &stopped) {
+		r.Client = teamFailed
+		return
+	}
 	var uncertain chatConnectUncertain
 	if errors.As(err, &uncertain) {
 		r.Client = teamUnknown

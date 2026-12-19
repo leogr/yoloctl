@@ -2380,7 +2380,7 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 	teamOutcome(ctx).container(err)
 	if err != nil {
 		if outcome.Target.MemberID != "" {
-			return teamAllocationFailure(ctx, cfg, err, false)
+			return teamAllocationFailure(ctx, cfg, err, false, false)
 		}
 		return err
 	}
