@@ -202,7 +202,7 @@ discovery of personal and project prompt sources. [37](#source-37)
 40. <a id="source-40"></a> [Pi listener admission](../../internal/features/pi-airc-listener.mjs#L15-L103) — `parseAIRCStatus`, `deliveryPending`, `consumerRow`, `registrationTime`; `start` (L198-L251) checks before spawn and polls for the registration.
 41. <a id="source-41"></a> [Installed listener](../../internal/features/airc_runtime.go#L47-L74) — `selectedPiListener` literal substitutions.
 42. <a id="source-42"></a> [AIRC rc.10 subscriber skip](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1706-L1755) — a plain subscriber registers with a pending batch and first delivers its skip notice.
-43. <a id="source-43"></a> [Pi launch selection](../../cmd/yoloctl/session_model.go#L163-L242) — `piModelArguments` and `piModelOptions`, called by `selectManagedModel` at L19–56. Verified at `6c31be062` and accompanying changes.
+43. <a id="source-43"></a> [Pi launch selection](../../cmd/yoloctl/session_model.go#L172-L251) — `piModelArguments` and `piModelOptions`, called by `selectManagedModel` at L19–56. Verified at `6c31be062` and accompanying changes.
 44. <a id="source-44"></a> [Pi 1.10.0 model resolution](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/core/model-resolver.ts#L460-L505) — provider match and ambiguity, model comparison at L242–251.
 45. <a id="source-45"></a> [Pi 1.10.0 agent directory](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/cli/agent-dir-arg.ts#L24-L42) — `takeAgentDirArg`.
 46. <a id="source-46"></a> [Pi 1.10.0 options](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/cli/args.ts#L119-L305) — `parseArgs`.

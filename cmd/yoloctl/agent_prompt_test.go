@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -113,7 +114,7 @@ func TestPiModelWithStablePromptAndRecipe(t *testing.T) {
 			if mode == agentbox.ModeTeam {
 				cfg.Features = []string{boxskills.TeamFeature}
 			}
-			launch := agentbox.PromptLaunch{File: boxskills.PromptFile(cfg.Name), Version: agentbox.PromptTextVersion(mode)}
+			launch := agentbox.PromptLaunch{File: boxskills.PromptFile(cfg.Name), Version: agentbox.PromptTextVersion(mode), Role: cfg.Role}
 			argv, selection, err := resolveSessionArgvWithPiBinding(t.Context(), cfg, binding, launch)
 			if err != nil || selection == nil || selection.Source != "pi argv" {
 				t.Fatalf("launch %q: %+v %v", argv, selection, err)
@@ -132,6 +133,44 @@ func TestPiModelWithStablePromptAndRecipe(t *testing.T) {
 			if err != nil || string(out) != strings.Join(want, "\n")+"\n" {
 				t.Fatalf("%s binding %q: %v, got %q want %q", mode, binding, err, out, want)
 			}
+		}
+	}
+}
+
+func TestOpenCodeModelWithStablePrompt(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "opencode"), []byte("#!/bin/sh\nprintf '%s\\n' \"$OPENCODE_CONFIG_CONTENT\" \"$AIRC_DELIVERY_WAKE\" \"$@\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for _, mode := range []string{agentbox.ModeSolo, agentbox.ModeTeam} {
+		cfg := &agentbox.Config{Name: "coder", Agent: "opencode", Model: "provider/nested/model", Effort: "high", Role: "coordinator"}
+		if mode == agentbox.ModeTeam {
+			cfg.Features = []string{boxskills.TeamFeature}
+		}
+		launch := agentbox.PromptLaunch{File: boxskills.PromptFile(cfg.Name), Version: agentbox.PromptTextVersion(mode), Role: cfg.Role}
+		argv, selection, err := resolveSessionArgvWithPiBinding(t.Context(), cfg, "", launch)
+		if err != nil || selection == nil || selection.Source != "opencode argv and agent.build config" {
+			t.Fatalf("launch %q selection %+v: %v", argv, selection, err)
+		}
+		out, err := exec.CommandContext(t.Context(), argv[0], argv[1:]...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("launch %q: %v", out, err)
+		}
+		lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+		var config struct {
+			Instructions []string
+			Agent        map[string]map[string]string
+			Plugin       []string
+		}
+		if err := json.Unmarshal([]byte(lines[0]), &config); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(config.Instructions, []string{launch.File}) || config.Agent["build"]["model"] != cfg.Model || config.Agent["build"]["variant"] != cfg.Effort || !slices.Equal(lines[2:], []string{"--model", cfg.Model, "--auto"}) {
+			t.Fatalf("%s: %q", mode, out)
+		}
+		if mode == agentbox.ModeTeam && (lines[1] != "messages" || !slices.Contains(config.Plugin, features.OpenCodeDeliveryServer)) {
+			t.Fatalf("missing team delivery: %q", out)
 		}
 	}
 }

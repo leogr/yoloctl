@@ -111,10 +111,26 @@ when switching controller builds, see [OpenCode resume](opencode-resume.md).
 The [foreground observation](opencode-observation.md) supplies known failure
 categories to Chat Participants and Details.
 
+[FACT] On a fresh eligible launch `--model opus` passes the bare value
+unchanged. A full key and saved effort add model and variant to the
+selected `build` or `plan` entry in a launch-local inline config. The
+source names that target. An explicit native model or variant takes both
+fields; a profile model or selected agent model/variant does likewise.
+The managed resume and manual session selectors omit the saved pair.
+The merged config preserves other entries and encodes braces in generated
+strings so profile and OpenCode substitutions leave them literal.
+[36](#source-36) [37](#source-37)
+
+[FACT — OpenCode v1.19.6 source] A listed remembered variant is sent
+by the TUI and wins over the V1 agent default. Without a submitted
+variant, the default requires matching model IDs and a supported variant.
+Recent models and variants are saved in the account's state.
+[38](#source-38) [39](#source-39) [40](#source-40)
+
 ## Sources
 
 1. <a id="source-1"></a> [Embedded profile](../../internal/agentprofile/builtin/opencode.yaml#L1) — launch, state and secrets.
-2. <a id="source-2"></a> [Adapter tests](../../cmd/yoloctl/opencode_test.go#L22) — launch, install, import and completion.
+2. <a id="source-2"></a> [Adapter tests](../../cmd/yoloctl/opencode_test.go#L25) — launch, install, import and completion.
 3. <a id="source-3"></a> [Upstream TUI CLI](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/src/cli/cmd/tui.ts#L108) — auto approval.
 4. <a id="source-4"></a> [Icon table](../../internal/config/tui.go#L223) — OpenCode defaults.
 5. <a id="source-5"></a> [Feature recipe](../../internal/features/opencode.go#L3) — installation.
@@ -143,8 +159,13 @@ categories to Chat Participants and Details.
 28. <a id="source-28"></a> [State parent installation](../../internal/features/agent_state_parents.go#L20-L91).
 29. <a id="source-29"></a> [Image home ownership](../../internal/agentboximage/composed.go#L70-L78).
 30. <a id="source-30"></a> [Managed AIRC client store](../../internal/features/airc.go#L12-L54) — `ManagedAIRCStateDir` and the launcher; cmd/yoloctl `chat_participation_airc_test.go` runs it in OpenCode's launch environment.
-31. <a id="source-31"></a> [Managed OpenCode launch](../../cmd/yoloctl/opencode_launch.go#L25-L87) — `agentLaunchArgv` and `agentLaunchProfile` compose the required OpenCode config.
+31. <a id="source-31"></a> [Managed OpenCode launch](../../cmd/yoloctl/opencode_launch.go#L28-L90) — `agentLaunchArgv` and `agentLaunchProfile` compose the required OpenCode config.
 32. <a id="source-32"></a> [Stable launch route](../../cmd/yoloctl/agent_prompt.go#L21-L44) — the native instructions list.
 33. <a id="source-33"></a> [OpenCode reminder plugin](../../assets/instructions-v1/hooks/opencode.mjs#L1-L43) — session baseline and output assignment.
 34. <a id="source-34"></a> [OpenCode prompt storage](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/session/prompt.ts#L949-L997) — the plugin receives the message before storage.
 35. <a id="source-35"></a> [Box create](../../cmd/yoloctl/agentbox.go#L1315-L1333) — prepares the session binary for a real agent and ends with `maybeAutoAttachOrStartSession`, which starts a detached agent session with `--no-attach` or without a terminal.
+36. <a id="source-36"></a> [Launch model selection](../../cmd/yoloctl/session_model.go#L19-L73) — `selectManagedModel`; `readOpenCodeModelOptions` at L260–314. Verified at `311d6eb1e` and accompanying changes.
+37. <a id="source-37"></a> [Launch model and variant config](../../cmd/yoloctl/opencode_launch.go#L129-L206) — `openCodeModelArguments`; final wrapping tested by `TestOpenCodeModelConfigSurvivesWrapping`.
+38. <a id="source-38"></a> [Native selected variant](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/tui/src/context/local.tsx#L362-L388) — the model’s listed variants.
+39. <a id="source-39"></a> [Native V1 user message](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/opencode/src/session/prompt.ts#L635-L689) — default and submitted variant.
+40. <a id="source-40"></a> [Native account model state](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/tui/src/context/local.tsx#L164-L189) — recent models and variants.

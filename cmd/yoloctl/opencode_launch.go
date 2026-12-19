@@ -1,15 +1,18 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"maps"
 	"net/url"
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/features"
+	"github.com/leogr/yoloctl/internal/session"
 )
 
 // openCodeResumeEnv names, for the chat delivery plugin, the root this
@@ -119,4 +122,88 @@ func openCodePluginURI(raw json.RawMessage) string {
 		}
 	}
 	return uri
+}
+
+// OpenCode receives every model literally. The effort default is a pair on
+// just one launch agent, in a copy of the profile's inline configuration.
+func openCodeModelArguments(argv []string, cfg *agentbox.Config, profile *agentprofile.Profile, opts openCodeModelOptions) ([]string, *session.ModelSelection, *agentprofile.Profile) {
+	selection := new(session.ModelSelection)
+	const key = "OPENCODE_CONFIG_CONTENT"
+	content := profile.RequiredEnv[key]
+	config := make(map[string]json.RawMessage)
+	if content != "" && (json.Unmarshal([]byte(content), &config) != nil || config == nil) {
+		selection.Reason = "the custom agent profile controls model and effort"
+		return argv, selection, profile
+	}
+	target := opts.agent
+	if target == "" && !opts.ambiguousAgent {
+		if raw, ok := config["default_agent"]; ok && (json.Unmarshal(raw, &target) != nil || bytes.Equal(raw, []byte("null"))) {
+			selection.Reason = "the custom agent profile controls model and effort"
+			return argv, selection, profile
+		}
+		if target == "" {
+			target = "build"
+		}
+	}
+	agents := make(map[string]json.RawMessage)
+	agent := make(map[string]json.RawMessage)
+	_, profileModel := config["model"]
+	if raw, ok := config["agent"]; ok && (json.Unmarshal(raw, &agents) != nil || agents == nil) {
+		selection.Reason = "the custom agent profile controls model and effort"
+		return argv, selection, profile
+	}
+	var targetConfig struct {
+		Disable bool   `json:"disable"`
+		Hidden  bool   `json:"hidden"`
+		Mode    string `json:"mode"`
+	}
+	if raw, ok := agents[target]; ok && !opts.ambiguousAgent {
+		if json.Unmarshal(raw, &agent) != nil || agent == nil || json.Unmarshal(raw, &targetConfig) != nil {
+			selection.Reason = "the custom agent profile controls model and effort"
+			return argv, selection, profile
+		}
+	}
+	_, agentModel := agent["model"]
+	_, agentVariant := agent["variant"]
+	if profileModel || agentModel || agentVariant {
+		selection.Reason = "the custom agent profile controls model and effort"
+		return argv, selection, profile
+	}
+	if cfg.Model != "" {
+		argv = slices.Insert(argv, 1, "--model", cfg.Model)
+		selection.Model, selection.Source = cfg.Model, "opencode argv"
+	}
+	if cfg.Effort == "" {
+		return argv, selection, profile
+	}
+	provider, model, ok := strings.Cut(cfg.Model, "/")
+	if !ok || provider == "" || model == "" {
+		selection.Reason = "yoloctl skipped the box effort. To request effort, use the full OpenCode model key in the form provider/model."
+		return argv, selection, profile
+	}
+	if opts.ambiguousAgent || target != "build" && target != "plan" || targetConfig.Disable || targetConfig.Hidden || targetConfig.Mode == "subagent" {
+		selection.Reason = "yoloctl passed only the model. To request effort, select one enabled OpenCode agent, build or plan."
+		return argv, selection, profile
+	}
+	// Both OpenCode's config substitution and the launch environment process
+	// braces before JSON decoding. Keep generated strings literal.
+	agent["model"] = literalOpenCodeConfigString(cfg.Model)
+	agent["variant"] = literalOpenCodeConfigString(cfg.Effort)
+	agents[target], _ = json.Marshal(agent)
+	config["agent"], _ = json.Marshal(agents)
+	raw, _ := json.Marshal(config)
+	launch := *profile
+	launch.RequiredEnv = maps.Clone(profile.RequiredEnv)
+	if launch.RequiredEnv == nil {
+		launch.RequiredEnv = make(map[string]string)
+	}
+	launch.RequiredEnv[key] = string(raw)
+	selection.Effort = cfg.Effort
+	selection.Source = "opencode argv and agent." + target + " config"
+	return argv, selection, &launch
+}
+
+func literalOpenCodeConfigString(value string) json.RawMessage {
+	raw, _ := json.Marshal(value)
+	return bytes.ReplaceAll(raw, []byte("{"), []byte(`\u007b`))
 }

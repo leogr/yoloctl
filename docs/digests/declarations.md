@@ -139,9 +139,9 @@ rejected. This does not delete native state or change credential import.
 conversation. Existing declarations can omit them. Edit the manifest or use
 `box set` to change them. Copy inherits the request and a destination
 launch resolves it for the destination. Explicit empty flags clear the
-fields on create, copy and set. For Pi a saved change leaves a running
+fields on create, copy and set. For Pi and OpenCode a saved change leaves a running
 holder's launch arguments intact. The next eligible fresh launch uses
-the current request. [43](#source-43) To copy an agent box as a generic shell,
+the current request. [43](#source-43) [44](#source-44) To copy an agent box as a generic shell,
 pass `--agent none --model= --effort=` when the source declares a request.
 [33](#source-33) [34](#source-34) [35](#source-35)
 
@@ -193,3 +193,4 @@ Model-request fields verified on `e8308768` and accompanying changes.
 41. <a id="source-41"></a> [Upgrade projection](../../internal/agentbox/upgrade.go#L50-L121) — `ProjectUpgradeManifest`, `LoadUpgradeView`. nested trigger projection (`internal/trigger/trigger.go:L260`) and identity repair (`internal/agentbox/identity.go:L65`).
 42. <a id="source-42"></a> [Explicit declaration publication](../../cmd/yoloctl/controller_declarations_upgrade.go#L116-L224) — `upgradeOneDeclaration`, `publishUpgradedDeclaration`. host corrective edit (`cmd/yoloctl/controller_declarations_repair.go:L20`), revision and dispatch (`cmd/yoloctl/controller_documents.go:L184-L252`).
 43. <a id="source-43"></a> [Pi declaration changes](../../cmd/yoloctl/session_identity_test.go#L1082) — `TestTrackedLaunchPiModelOnlyOnFreshConversation` exercises `applySetOptions`, save, reload, reattach, resume and explicit fresh launch. Verified at `3cf969c09` and accompanying changes.
+44. <a id="source-44"></a> [OpenCode holder changes](../../cmd/yoloctl/opencode_test.go#L314) — `TestOpenCodeResumeThroughTrackedLaunch`. Verified at `311d6eb1e` and accompanying changes.

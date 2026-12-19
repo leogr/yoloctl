@@ -94,6 +94,14 @@ func ReservedArg(spec *agentprofile.SessionSpec, args []string) string {
 		return ""
 	}
 	openCode := spec.IDFormat == agentprofile.SessionIDFormatOpenCode
+	// Only session selectors took over a managed conversation
+	// when grouped; other profile-reserved flags keep exact matching.
+	var selectors []string
+	for _, selector := range []string{"-s", "-c"} {
+		if slices.Contains(spec.ReservedArgs, selector) {
+			selectors = append(selectors, selector)
+		}
+	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		var short string
@@ -109,7 +117,7 @@ func ReservedArg(spec *agentprofile.SessionSpec, args []string) string {
 				continue
 			}
 			name, _, _ := strings.Cut(a, "=")
-			short = openCodeShortSelector(name, spec.ReservedArgs)
+			short = OpenCodeShortSelector(name, selectors)
 		}
 		if short != "" {
 			return short

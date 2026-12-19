@@ -630,7 +630,13 @@ The phases are:
   A local deterministic provider runs the real CLI, exercises shell tools without
   a PTY grant, requires the npm plugin SDK installation and a controlled plugin
   hook, checks operator skill discovery, and resumes its saved SQLite
-  session after VM replacement. This needs no real credentials. Set
+  session after VM replacement. A separate fresh managed holder checks the
+  literal qualified model and submitted `build` default variant in inspect;
+  clearing the saved request leaves that holder’s launch evidence intact.
+  The loopback CLI fixture and launch check do not test full-TUI first-turn
+  variant precedence. Compare the native and managed TUI on a disposable
+  account with and without a remembered variant for that check.
+  This needs no real credentials. Set
   `SMOKE_OPENCODE_OPENAI_API_KEY` and `SMOKE_OPENCODE_MODEL` (the bare OpenAI model
   ID) to additionally test a real provider request. OAuth login/refresh and
   interactive resize, cancellation and detach/reattach need separate validation.

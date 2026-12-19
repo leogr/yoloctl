@@ -102,11 +102,18 @@ the projection after verifying the installed text and uses the selected installa
 Package updates persist that catalog separately until launch.
 [16](#source-16) [17](#source-17) [18](#source-18) [19](#source-19) [20](#source-20) [22](#source-22) [23](#source-23) [24](#source-24)
 
+[FACT] OpenCode forwards an eligible model unchanged, including a bare
+name. Effort needs nonempty provider and model components and one eligible
+`build` or `plan` agent. The model flag and generated agent config pair
+are recorded as submitted values. Manual session options and managed resume
+omit both; explicit native model or variant options override both. A reported
+variant can differ from the launch default. [26](#source-26)
+
 ## Sources
 
 1. <a id="source-1"></a> [profile.go](../../internal/agentprofile/profile.go#L166-L228) — `SessionSpec`, `ResumeCarry`, `CarryArgs`; `validateSession`.
-2. <a id="source-2"></a> [Resume carry](../../internal/agentsession/policy.go#L213-L307) — `ArgvWithCarry`, `Carried`, `CarryArgs`, `plainModelID`, `modelLabel`; `ObservedValue.Session` set in apply.go `applyLine`; `trackedLaunch.launch` in cmd/yoloctl/session_identity.go; tests carry_test.go, statusline_identity_test.go and `TestResumeCarriesTheConversationsLastEffortAndModel`.
-3. <a id="source-3"></a> [policy.go](../../internal/agentsession/policy.go#L133-L208) — `Argv`, `withoutValueArgs`.
+2. <a id="source-2"></a> [Resume carry](../../internal/agentsession/policy.go#L226-L315) — `ArgvWithCarry`, `Carried`, `CarryArgs`, `plainModelID`, `modelLabel`; `ObservedValue.Session` set in apply.go `applyLine`; `trackedLaunch.launch` in cmd/yoloctl/session_identity.go; tests carry_test.go, statusline_identity_test.go and `TestResumeCarriesTheConversationsLastEffortAndModel`.
+3. <a id="source-3"></a> [policy.go](../../internal/agentsession/policy.go#L141-L216) — `Argv`, `withoutValueArgs`.
 4. <a id="source-4"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L88-L110) — the Codex block, `resume_omit_value_args`.
 5. <a id="source-5"></a> [Codex 0.170 resume configuration](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/tui/src/app/config_persistence.rs#L31-L55) — native restore and explicit overrides.
 6. <a id="source-6"></a> [Native selection](../../cmd/yoloctl/session_model.go#L16-L100) — `selectManagedModel` uses the selection contract of the profile's adapter.
@@ -128,4 +135,5 @@ Package updates persist that catalog separately until launch.
 22. <a id="source-22"></a> [Managed launch refresh](../../internal/agentbox/codex_projection.go#L469-L496) — `RefreshCodexTeam`.
 23. <a id="source-23"></a> [Writer and composition](../../internal/agentbox/codex_projection.go#L755-L885) — `writeCodexProjection` and `composeCodexRequirements`.
 24. <a id="source-24"></a> [Launch rendering and catalog selection](../../internal/agentbox/codex_projection.go#L618-L714) — `RepublishCodexProjection`, `CodexProjectionReason`, `PublishCodexUpdate` and `RestoreCodexUpdate`.
-25. <a id="source-25"></a> [Pi launch and manual selectors](../../cmd/yoloctl/session_model.go#L163-L242) — `piModelArguments` and `piModelOptions`. Verified at `6c31be062` and accompanying changes.
+25. <a id="source-25"></a> [Pi launch and manual selectors](../../cmd/yoloctl/session_model.go#L172-L251) — `piModelArguments` and `piModelOptions`. Verified at `6c31be062` and accompanying changes.
+26. <a id="source-26"></a> [OpenCode model and variant pair](../../cmd/yoloctl/opencode_launch.go#L129-L206) — selection and config merge, with `readOpenCodeModelOptions` in session_model.go. Verified at `311d6eb1e` and accompanying changes.

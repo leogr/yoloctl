@@ -100,7 +100,10 @@ select either of them. For Pi, the launcher passes a fresh request through
 `--model`, a separate `--provider` for qualified names, and `--thinking`
 for effort.
 The agent chooses the effective values. Reattaching and resuming a saved
-Pi UUID leave new requests for a fresh launch. [25](#source-25)
+Pi UUID leave new requests for a fresh launch. For OpenCode, a fresh
+launch forwards the model literally and can set a default variant on
+the selected built-in agent. Its reported selection remains independent
+of the submitted model and variant. [25](#source-25)
 Inspect can show the request, the running holder's
 launch selection and later agent reports. [25](#source-25)
 Records stay on the space's disk

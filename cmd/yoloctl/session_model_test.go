@@ -37,7 +37,7 @@ func TestManagedModelClaudeLaunch(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &agentbox.Config{Agent: "claude", Model: tc.requested, Effort: "medium", AgentExtraArgs: tc.extra}
 			argv := append([]string{"claude", "--dangerously-skip-permissions"}, tc.extra...)
-			got, selection := selectManagedModel(t.Context(), cfg, profile, tc.kind, argv)
+			got, selection, _ := selectManagedModel(t.Context(), cfg, profile, tc.kind, argv)
 			want := append([]string{"claude"}, tc.flags...)
 			want = append(want, argv[1:]...)
 			if !slices.Equal(got, want) {
@@ -64,13 +64,13 @@ func TestManagedModelFollowsTheAdapter(t *testing.T) {
 	copied.Name = "my-claude"
 	cfg := &agentbox.Config{Agent: "my-claude", Model: "opus", Effort: "medium"}
 	argv := []string{"claude", "--dangerously-skip-permissions"}
-	got, selection := selectManagedModel(t.Context(), cfg, &copied, agentsession.KindAssign, argv)
+	got, selection, _ := selectManagedModel(t.Context(), cfg, &copied, agentsession.KindAssign, argv)
 	if want := []string{"claude", "--model", "opus", "--effort", "medium", "--dangerously-skip-permissions"}; !slices.Equal(got, want) ||
 		selection == nil || selection.Source != "claude argv" {
 		t.Fatalf("copy: argv = %q, selection = %+v", got, selection)
 	}
 	copied.Adapter = ""
-	got, selection = selectManagedModel(t.Context(), cfg, &copied, agentsession.KindAssign, argv)
+	got, selection, _ = selectManagedModel(t.Context(), cfg, &copied, agentsession.KindAssign, argv)
 	if !slices.Equal(got, argv) || selection == nil || !strings.Contains(selection.Reason, "custom agent profile controls") {
 		t.Fatalf("no adapter: argv = %q, selection = %+v", got, selection)
 	}
@@ -255,7 +255,7 @@ func TestManagedModelAgyLaunch(t *testing.T) {
 			extra := append(slices.Clone(tc.extra), "--", "literal prompt")
 			cfg := &agentbox.Config{Agent: "agy", Model: tc.requested, Effort: tc.effort, AgentExtraArgs: extra}
 			argv := append([]string{"agy", "--sandbox=false"}, extra...)
-			got, selection := selectManagedModel(ctx, cfg, profile, tc.kind, argv)
+			got, selection, _ := selectManagedModel(ctx, cfg, profile, tc.kind, argv)
 			want := append([]string{"agy"}, tc.flags...)
 			want = append(want, argv[1:]...)
 			if !slices.Equal(got, want) || calls != tc.lookups {
@@ -293,7 +293,7 @@ func TestManagedModelPiFreshArguments(t *testing.T) {
 	} {
 		cfg := &agentbox.Config{Agent: "pi", Model: tc.model, Effort: tc.effort}
 		extra := []string{"--", "auth", "--thinking", "message"}
-		got, selection := selectManagedModel(t.Context(), cfg, profile, agentsession.KindLearn, slices.Concat([]string{"pi"}, extra))
+		got, selection, _ := selectManagedModel(t.Context(), cfg, profile, agentsession.KindLearn, slices.Concat([]string{"pi"}, extra))
 		want := session.ModelSelection{Source: "pi argv", Provider: tc.provider, Model: tc.submitted, Effort: tc.effort}
 		if !slices.Equal(got, slices.Concat([]string{"pi"}, tc.flags, extra)) || selection == nil || *selection != want {
 			t.Errorf("%q %q: argv %q, selection %+v, want %+v", tc.model, tc.effort, got, selection, want)
@@ -322,7 +322,7 @@ func TestManagedModelPiNativeOptions(t *testing.T) {
 			want = session.ModelSelection{Provider: "one", Model: "model-a", Effort: "high", Source: "pi argv"}
 			wantArgs = slices.Insert(wantArgs, 1, "--provider", "one", "--model", "model-a", "--thinking", "high")
 		}
-		got, selection := selectManagedModel(t.Context(), cfg, profile, kind, args)
+		got, selection, _ := selectManagedModel(t.Context(), cfg, profile, kind, args)
 		if !slices.Equal(got, wantArgs) || selection == nil || *selection != want {
 			t.Fatalf("%s %q: got %q %+v, want %q %+v", kind, args, got, selection, wantArgs, want)
 		}
@@ -386,4 +386,105 @@ func TestManagedModelPiNativeOptions(t *testing.T) {
 		check("", "", nil, args...)
 		check("", "--model"+override, []string{"--model", "raw"}, args...)
 	}
+}
+
+func TestManagedModelOpenCodeFreshArguments(t *testing.T) {
+	const missing = "yoloctl skipped the box effort. To request effort, use the full OpenCode model key in the form provider/model."
+	for _, tc := range []struct {
+		model, effort, source, submittedEffort, reason string
+	}{
+		{"opus", "", "opencode argv", "", ""},
+		{"opus", "high", "opencode argv", "", missing},
+		{"/opus", "high", "opencode argv", "", missing},
+		{"anthropic/", "high", "opencode argv", "", missing},
+		{"", "high", "", "", missing},
+		{"gateway/one/model-a:high", "", "opencode argv", "", ""},
+		{"gateway/one/model-a:high", "high", "opencode argv and agent.build config", "high", ""},
+		{" ONE /Model Name ", " High ", "opencode argv and agent.build config", " High ", ""},
+	} {
+		p, err := agentprofile.Lookup("opencode")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var log strings.Builder
+		restore := bindCLITestLogger(t, &log)
+		cfg := &agentbox.Config{Agent: "opencode", Model: tc.model, Effort: tc.effort}
+		args := []string{"opencode", "--auto", "--prompt", "run", "--", "--variant", "low"}
+		got, selection, launch := selectManagedModel(t.Context(), cfg, p, agentsession.KindLearn, args)
+		restore()
+		want := slices.Clone(args)
+		if tc.model != "" {
+			want = slices.Insert(want, 1, "--model", tc.model)
+		}
+		expected := session.ModelSelection{Model: tc.model, Effort: tc.submittedEffort, Source: tc.source, Reason: tc.reason}
+		if !slices.Equal(got, want) || selection == nil || *selection != expected || log.Len() != 0 {
+			t.Fatalf("%q %q: args %q selection %+v log %q; want %q %+v", tc.model, tc.effort, got, selection, log.String(), want, expected)
+		}
+		if (launch != p) != (tc.submittedEffort != "") {
+			t.Fatalf("unexpected profile copy for %+v", tc)
+		}
+	}
+}
+
+func TestManagedModelOpenCodeNativeOptions(t *testing.T) {
+	const (
+		command  = "yoloctl skipped the box model and effort for this OpenCode command"
+		manual   = "yoloctl skipped the box model and effort because a native session option was supplied"
+		resume   = "resuming with the conversation's native selection"
+		override = " in the native agent arguments overrides the requested model and effort"
+	)
+	p, err := agentprofile.Lookup("opencode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(kind, reason string, extra ...string) {
+		t.Helper()
+		var log strings.Builder
+		defer bindCLITestLogger(t, &log)()
+		cfg := &agentbox.Config{Agent: "opencode", Model: "one/model-a", Effort: "high", AgentExtraArgs: extra}
+		args := slices.Concat([]string{"opencode", "--auto"}, extra)
+		want := session.ModelSelection{Reason: reason}
+		wantArgs := slices.Clone(args)
+		if reason == "" {
+			want = session.ModelSelection{Model: "one/model-a", Effort: "high", Source: "opencode argv and agent.build config"}
+			wantArgs = slices.Insert(wantArgs, 1, "--model", cfg.Model)
+		}
+		got, selection, launch := selectManagedModel(t.Context(), cfg, p, kind, args)
+		if !slices.Equal(got, wantArgs) || selection == nil || *selection != want || (launch != p) != (reason == "") {
+			t.Fatalf("%q: got %q %+v; want %q %+v", args, got, selection, wantArgs, want)
+		}
+		if strings.HasSuffix(reason, override) {
+			if strings.Count(log.String(), reason) != 1 || strings.Count(log.String(), override) != 1 {
+				t.Fatalf("warning %q", log.String())
+			}
+		} else if log.Len() != 0 {
+			t.Fatalf("unexpected warning %q", log.String())
+		}
+	}
+	for _, opt := range []string{"-m", "--m", "--model", "--variant"} {
+		check("", opt+override, opt, "raw", "--continue")
+		check("", opt+override, opt+"=raw")
+		check("", "", "--", opt, "raw")
+	}
+	check("", "-m"+override, "-mc")
+	check("", "-m"+override, "-cm")
+	check("", "-m"+override, "-cm", "run")
+	check("", manual, "-cs", "run")
+	check(agentsession.KindResume, "--variant"+override, "--variant", "low")
+	for _, opt := range []string{"-s", "--s", "--session", "-c", "--c", "--continue", "--fork", "-cs", "-sc"} {
+		check("", manual, opt)
+	}
+	check("", manual, "--s=root")
+	check(agentsession.KindResume, resume, "--session", "root")
+	for _, opt := range []string{"run", "attach", "serve", "models", "auth", "session", "--mini", "-h", "--help", "-v", "--version"} {
+		check("", command, opt, "--model", "raw")
+		if strings.HasPrefix(opt, "-") {
+			check("", "", "--prompt="+opt)
+		} else {
+			check("", "", "--prompt", opt)
+		}
+		check("", "", "--", opt)
+	}
+	check("", "", "--port", "4097", "--hostname", "localhost")
+	check("", "", "--prompt=--model", "--mini=false")
 }

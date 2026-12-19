@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,11 +22,12 @@ func TestOpenCodeRuntimeViewsShareTheFoldedObservation(t *testing.T) {
 	const box = "coder"
 	const session = "ses_0123456789abAbCdEfGhIjKlMn"
 	const prompt = "msg_0123456789abAbCdEfGhIjKlMn"
-	cfg := &agentbox.Config{Space: "work", Name: box, ID: "box-id", Agent: "opencode", Account: "shared"}
+	cfg := &agentbox.Config{Space: "work", Name: box, ID: "box-id", Agent: "opencode", Account: "shared", Model: "test/requested", Effort: "high"}
 	profile, err := agentprofile.Lookup(cfg.Agent)
 	if err != nil {
 		t.Fatal(err)
 	}
+	_, launch, _ := selectManagedModel(t.Context(), cfg, profile, agentsession.KindLearn, []string{"opencode"})
 	lock, err := agentsession.LockBox(cfg.Space, box)
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +53,7 @@ func TestOpenCodeRuntimeViewsShareTheFoldedObservation(t *testing.T) {
 			{Generation: gen, Offset: 1, PID: 123, Event: observe.OpenCodeCandidate, SessionID: session, PromptID: prompt, AgentTS: at, ReadAt: at},
 			{Generation: gen, Offset: 2, PID: 123, Event: observe.OpenCodeForeground, SessionID: session, PromptID: prompt, AgentTS: at, ReadAt: at},
 			{Generation: gen, Offset: 3, PID: 123, Event: observe.OpenCodeRuntime, SessionID: session, OpenCodeSample: 1, AgentTS: at, ReadAt: at,
-				Model: "test/executed", Source: "execution", Effort: "high", Version: "1.19.6", State: observe.StateWaitingPermission,
+				Model: "test/executed", Source: "execution", Effort: "low", Version: "1.19.6", State: observe.StateWaitingPermission,
 				Context: &observe.Context{Size: 1000, Used: 1050, Percent: 105}},
 		}}, agentsession.FoldFor(profile))
 	if err := agentsession.Save(lock, rec); err != nil {
@@ -66,8 +68,8 @@ func TestOpenCodeRuntimeViewsShareTheFoldedObservation(t *testing.T) {
 		return observe.Result{Health: observe.HealthOK, Cursor: cur}, nil
 	}
 	st := agentsession.Describe(cfg, profile, true, token)
-	state := boxstate.Box{Space: cfg.Space, Name: box, Conversation: st, Runtime: boxstate.RuntimeRunning,
-		Session: boxstate.SessionInfo{State: boxstate.SessionRunning, Holder: holder}}
+	state := boxstate.Box{Config: cfg, Space: cfg.Space, Name: box, Conversation: st, Runtime: boxstate.RuntimeRunning,
+		Session: boxstate.SessionInfo{State: boxstate.SessionRunning, Holder: holder, ModelSelection: launch}}
 	details := &container.Details{Name: box, Image: "img:1", Status: "Up", Running: true}
 	var show bytes.Buffer
 	if err := writeAgentboxShowJSON(&show, details, cfg.Space, landlockState{}, agentStateMount{},
@@ -87,14 +89,23 @@ func TestOpenCodeRuntimeViewsShareTheFoldedObservation(t *testing.T) {
 		}
 		o := got.Conversation.Observed
 		if o == nil || o.Model == nil || o.Model.Value != "test/executed" || o.Model.Source != "opencode_execution" ||
-			o.Effort == nil || o.Effort.Value != "high" || o.Version == nil || o.Version.Value != "1.19.6" ||
+			o.Effort == nil || o.Effort.Value != "low" || o.Version == nil || o.Version.Value != "1.19.6" ||
 			o.State == nil || o.State.Kind != observe.StateWaitingPermission || o.Context == nil || o.Context.Percent == nil || *o.Context.Percent != 105 {
 			t.Fatalf("%s: missing observations in %s", name, payload)
 		}
 	}
+	var inspect bytes.Buffer
+	if err := writeInspectHuman(&inspect, inspectReport{ModelResolution: buildInspectModelResolution(state)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range []string{`Requested: model "test/requested", effort "high"`, `Launched: model "test/requested", effort "high", source "opencode argv and agent.build config"`, `Observed: model "test/executed", effort "low"`} {
+		if !strings.Contains(inspect.String(), line) {
+			t.Fatalf("inspect missing %q: %s", line, &inspect)
+		}
+	}
 	runtime := participantRuntime(controllerBoxView{Config: cfg, State: state, Report: boxReportedValues(state.Conversation)})
 	if runtime.Model != (chatui.RuntimeValue{Value: "test/executed", Source: "opencode_execution"}) ||
-		runtime.Effort.Value != "high" || runtime.Version.Value != "1.19.6" || runtime.State.Kind != chatui.StateWaitingPermission ||
+		runtime.Effort.Value != "low" || runtime.Version.Value != "1.19.6" || runtime.State.Kind != chatui.StateWaitingPermission ||
 		runtime.Context == nil || *runtime.Context != (chatui.RuntimeContext{Size: 1000, Used: 1050, Percent: 105}) {
 		t.Fatalf("participants: %+v", runtime)
 	}

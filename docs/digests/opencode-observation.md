@@ -47,6 +47,11 @@ sample before an ordinary prompt has established the saved resume root.
 fold matches it to the selected root in the current launch. Verified on
 `6c8d77b2` and accompanying changes. [1](#source-1) [13](#source-13) [14](#source-14)
 
+[FACT] The submitted model and agent variant default appear in inspect
+launch evidence. The reporter can supply a different model or supported
+effort from the actual session. Missing report fields stay absent.
+[15](#source-15)
+
 ## Sources
 
 1. <a id="source-1"></a> [Foreground snapshot](../../internal/features/opencode-resume-runtime.mjs#L89) — scoped status, independent values, deduplication and pending requests.
@@ -63,3 +68,4 @@ fold matches it to the selected root in the current launch. Verified on
 12. <a id="source-12"></a> [Built-in mapping](../../internal/agentprofile/builtin/opencode.yaml#L85) — known codes from an OpenCode root failure.
 13. <a id="source-13"></a> [Native event bridge](../../internal/features/opencode-resume-server.mjs#L7) — `session.compacted`; `reportCompaction` in `opencode-resume-writer.mjs`.
 14. <a id="source-14"></a> [Compaction fold](../../internal/agentsession/apply.go#L216) — `applyCompaction`.
+15. <a id="source-15"></a> [Runtime versus launch evidence](../../cmd/yoloctl/opencode_runtime_test.go#L20) — `TestOpenCodeRuntimeViewsShareTheFoldedObservation`. Verified at `311d6eb1e` and accompanying changes.

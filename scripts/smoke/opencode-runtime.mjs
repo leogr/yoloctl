@@ -40,6 +40,7 @@ const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const body = JSON.parse(Buffer.concat(chunks));
+    assert.equal(body.model, "smoke-model");
     sawSkill ||= JSON.stringify(body).includes("yolo-space-operator");
     sawPlugin ||= body.messages.some(m => m.role === "system" && JSON.stringify(m.content).includes("yoloctl-plugin-ok"));
     requests++;
@@ -85,10 +86,16 @@ const env = {
     "yolo-smoke": {
       npm: "@ai-sdk/openai-compatible", name: "Local smoke provider",
       options: { baseURL: `http://127.0.0.1:${server.address().port}/v1`, apiKey: "synthetic-local-fixture" },
-      models: { "smoke-model": { name: "Smoke model", limit: { context: 32000, output: 4096 } } },
+      models: { "smoke-model": { name: "Smoke model", limit: { context: 32000, output: 4096 },
+        variants: { high: { reasoningEffort: "high" }, low: { reasoningEffort: "low" } } } },
     },
   } }),
 };
+// Retain the disposable provider catalog for the later managed TUI launch.
+// The server is a run-only fixture; that TUI receives no prompt.
+const localConfig = JSON.parse(env.OPENCODE_CONFIG_CONTENT);
+delete localConfig.provider["yolo-smoke"].options.apiKey;
+await writeFile(`${config}/opencode.json`, JSON.stringify(localConfig));
 async function run(args) {
   const child = spawn(binary, args, { env, stdio: ["ignore", "pipe", "pipe"] });
   const stdout = [], stderr = [];

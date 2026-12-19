@@ -155,6 +155,10 @@ evidence. `box inspect` takes `launch` from the matching holder and
 can appear in the launch even though `off` is outside the observation
 reader's effort vocabulary. [27](#source-27) [28](#source-28)
 
+[FACT] OpenCode model and variant submissions can differ from the agent
+report. The launch source identifies the submitted flag and agent config
+target; the observed effort is supplied only by the agent. [29](#source-29)
+
 ## Sources
 
 1. <a id="source-1"></a> [Root path](../../internal/layout/observe.go#L1-L24) — `AgentObserveParent`, `AgentObserveDir`.
@@ -185,3 +189,4 @@ reader's effort vocabulary. [27](#source-27) [28](#source-28)
 26. <a id="source-26"></a> [Codex composition](../../internal/agentbox/codex_projection.go#L850-L885) — `composeCodexRequirements`.
 27. <a id="source-27"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L188-L206) — `buildInspectModelResolution` and `writeInspectHuman` at L872–917. Verified at `3cf969c09` and accompanying changes.
 28. <a id="source-28"></a> [Reported effort values](../../internal/agentsession/observe/read.go#L501-L505) — `efforts`, checked at L543.
+29. <a id="source-29"></a> [OpenCode runtime views regression](../../cmd/yoloctl/opencode_runtime_test.go#L20) — distinct submitted and observed values. Verified at `311d6eb1e` and accompanying changes.

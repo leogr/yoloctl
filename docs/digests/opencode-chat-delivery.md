@@ -76,10 +76,15 @@ pending.
 can update the tracked resume target when the bound root is also the verified
 foreground conversation. [3](#source-3) [12](#source-12) [13](#source-13)
 
+[FACT] The launch-local model and variant default is merged before
+plugin composition. Subsequent delivery reads its bound root’s settings
+through the same native saved-settings path; a later box request save
+does not resubmit model or effort to that holder. [24](#source-24) [3](#source-3)
+
 ## Sources
 
 1. <a id="source-1"></a> [OpenCode delivery files](../../internal/features/opencode_delivery.go#L13-L52) — plugin path and root-owned image install.
-2. <a id="source-2"></a> [Launch profile and shared config composer](../../cmd/yoloctl/opencode_launch.go#L25-L111) — `agentLaunchArgv` and `agentLaunchProfile`.
+2. <a id="source-2"></a> [Launch profile and shared config composer](../../cmd/yoloctl/opencode_launch.go#L28-L114) — `agentLaunchArgv` and `agentLaunchProfile`.
 3. <a id="source-3"></a> [Server plugin](../../internal/features/opencode-delivery-server.mjs#L265-L308) — `start` and its consumer arguments. The same file provides `savedSettings`, `dispatch`, `accept`, `listen` and disposal.
 4. <a id="source-4"></a> [Local sink](../../internal/features/opencode-delivery-sink.mjs#L1-L19) — batch transport and exit status.
 5. <a id="source-5"></a> [OpenCode worker plugin initialization](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/plugin/index.ts#L143-L168) — in-process SDK client.
@@ -92,7 +97,7 @@ foreground conversation. [3](#source-3) [12](#source-12) [13](#source-13)
 12. <a id="source-12"></a> [OpenCode resume server hook](../../internal/features/opencode-resume-server.mjs#L6-L8) — records prompts with OpenCode-generated IDs.
 13. <a id="source-13"></a> [OpenCode resume foreground reporter](../../internal/features/opencode-resume-foreground.mjs#L20-L28) — verifies the selected root.
 14. <a id="source-14"></a> [Saved choice and restore](../../internal/features/opencode-delivery-server.mjs#L19-L143) — `savedChoice`, `explain`, `choiceLock`, `withChoiceLock`, `loadChoice`, `saveChoice`, `forgetChoice`.
-15. <a id="source-15"></a> [Resume root for the plugin](../../cmd/yoloctl/opencode_launch.go#L15-L18) — `openCodeResumeEnv`.
+15. <a id="source-15"></a> [Resume root for the plugin](../../cmd/yoloctl/opencode_launch.go#L18-L21) — `openCodeResumeEnv`.
 16. <a id="source-16"></a> [Plugin fixture](../../internal/features/testdata/opencode-delivery.mjs#L1) — readable failures, Stop, disposal and the restore cases.
 17. <a id="source-17"></a> [Restore and tools](../../internal/features/opencode-delivery-server.mjs#L318-L415) — `restore`, `airc_listen_here`, `airc_stop_listening`.
 18. <a id="source-18"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L379-L391) — the resumed root passed to the managed launcher.
@@ -101,3 +106,4 @@ foreground conversation. [3](#source-3) [12](#source-12) [13](#source-13)
 21. <a id="source-21"></a> [Launch-time starter selection](../../cmd/yoloctl/lifecycle_events.go#L166-L193) — `sessionListenerStart`.
 22. <a id="source-22"></a> [OpenCode listener recipe](../../internal/recipe/builtin/arm-chat-listener.yaml#L48-L55) — free foreground, then one native request.
 23. <a id="source-23"></a> [Matching registration](../../internal/recipe/arm_chat_listener.go#L80-L114) — `readArmListener`.
+24. <a id="source-24"></a> [Launch model config](../../cmd/yoloctl/opencode_launch.go#L129-L206) — `openCodeModelArguments` before `agentLaunchArgv`. Verified at `311d6eb1e` and accompanying changes.

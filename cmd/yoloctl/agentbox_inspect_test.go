@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"strings"
@@ -955,6 +956,77 @@ func TestInspectPiModelResolution(t *testing.T) {
 		var show bytes.Buffer
 		if err := writeAgentboxShow(&show, &container.Details{Name: cfg.Name}, cfg.Space, landlockState{}, agentStateMount{}, agentboxShowMetadata{}, sessionStatus{}, &box); err != nil || !strings.Contains(show.String(), "Conversation: "+box.Conversation.Line()+"\n") || strings.Contains(show.String(), "model-a") || strings.Contains(show.String(), "saved-b") {
 			t.Fatalf("show: %v %s", err, &show)
+		}
+	}
+}
+
+func TestInspectOpenCodeModelResolution(t *testing.T) {
+	const missing = "yoloctl skipped the box effort. To request effort, use the full OpenCode model key in the form provider/model."
+	const target = "yoloctl passed only the model. To request effort, select one enabled OpenCode agent, build or plan."
+	for _, tc := range []struct {
+		model, effort, source, submittedEffort, reason, launched string
+		extra                                                    []string
+	}{
+		{"opus", "", "opencode argv", "", "", `  Launched: model "opus", source "opencode argv"`, nil},
+		{"opus", "high", "opencode argv", "", missing, `  Launched: model "opus", source "opencode argv"`, nil},
+		{"", "high", "", "", missing, "", nil},
+		{"one/model-a", "high", "opencode argv and agent.build config", "high", "", `  Launched: model "one/model-a", effort "high", source "opencode argv and agent.build config"`, nil},
+		{"one/model-a", "high", "opencode argv and agent.plan config", "high", "", `  Launched: model "one/model-a", effort "high", source "opencode argv and agent.plan config"`, []string{"--agent=plan"}},
+		{"one/model-a", "high", "opencode argv", "", target, `  Launched: model "one/model-a", source "opencode argv"`, []string{"--agent=custom"}},
+	} {
+		cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "opencode", Model: tc.model, Effort: tc.effort, AgentExtraArgs: tc.extra}
+		_, selection, err := resolveSessionArgv(t.Context(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, reported := range []bool{false, true} {
+			box := boxstate.Box{Config: cfg, Session: boxstate.SessionInfo{ModelSelection: selection}}
+			if reported {
+				box.Conversation = &agentsession.Status{Provider: "opencode", Observed: &agentsession.ObservedView{Generation: 7, Model: &agentsession.ObservedValueView{Value: "reported-c"}, Effort: &agentsession.ObservedValueView{Value: "low"}}}
+			}
+			report := inspectReport{ModelResolution: buildInspectModelResolution(box)}
+			data, err := json.Marshal(report)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var decoded struct {
+				Resolution struct {
+					Model    string `json:"requested_model"`
+					Effort   string `json:"requested_effort"`
+					Launch   map[string]string
+					Observed *inspectObservedModel
+				} `json:"model_resolution"`
+			}
+			if err := json.Unmarshal(data, &decoded); err != nil {
+				t.Fatal(err)
+			}
+			r := decoded.Resolution
+			want := map[string]string{}
+			for key, value := range map[string]string{"model": tc.model, "effort": tc.submittedEffort, "source": tc.source, "reason": tc.reason} {
+				if value != "" {
+					want[key] = value
+				}
+			}
+			if !maps.Equal(r.Launch, want) || r.Model != cfg.Model || r.Effort != cfg.Effort || (r.Observed != nil) != reported {
+				t.Fatalf("JSON %s want launch %+v", data, want)
+			}
+			if reported && (r.Observed.Model.Value != "reported-c" || r.Observed.Effort.Value != "low") {
+				t.Fatalf("mixed observation: %s", data)
+			}
+			var human bytes.Buffer
+			if err := writeInspectHuman(&human, report); err != nil {
+				t.Fatal(err)
+			}
+			var launch bytes.Buffer
+			if tc.reason != "" {
+				fmt.Fprintf(&launch, "  Launch: %s\n", tc.reason)
+			}
+			if tc.launched != "" {
+				fmt.Fprintln(&launch, tc.launched)
+			}
+			if !strings.Contains(human.String(), launch.String()) || tc.reason != "" && strings.Count(human.String(), tc.reason) != 1 || strings.Contains(human.String(), "  Launched:") != (tc.launched != "") || strings.Contains(human.String(), `Observed: model "reported-c", effort "low"`) != reported {
+				t.Fatalf("plain inspect %s want %s", &human, &launch)
+			}
 		}
 	}
 }

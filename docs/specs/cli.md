@@ -105,6 +105,8 @@ already-installed selection does nothing. [47](#source-47)
 
 [FACT] For Pi, yoloctl splits `provider/model` at the first slash and passes the provider and model separately. You can also give a model name alone. Pi’s name matching can ignore case, including in provider names. yoloctl passes effort as `--thinking`. With `--no-session`, yoloctl uses the fresh launch rules even if you supply a session ID. Otherwise, supplying a Pi session ID makes yoloctl skip both settings, even for a new ID. The native `--models` option overrides both box settings. [60](#source-60)
 
+[FACT] For OpenCode, yoloctl passes the model as written with `--model`. OpenCode expects `provider/model` and can warn about a bare name such as `opus`. To request effort, supply the full model key. yoloctl sets a default variant for `build` or for `plan` if selected in the launch arguments or profile. For an explicit custom agent, yoloctl passes only the model. A profile that already sets the model or the selected agent’s variant controls both settings. The default can override that agent’s file settings. If a project or account starts another agent, the default stays on the target named in `box inspect`. OpenCode may use a remembered variant instead. Boxes sharing the account can share recent models and remembered variants. [61](#source-61)
+
 [FACT] Each `box create --env KEY=VALUE` sets one nonsecret entry and leaves
 other template env keys alone. [47](#source-47)
 
@@ -590,3 +592,4 @@ the displayed timezone. [49](#source-49)
 58. <a id="source-58"></a> [Team-mode chat membership](../digests/team-chat-membership.md).
 59. <a id="source-59"></a> [Launch model and effort](../digests/resume-model-effort.md).
 60. <a id="source-60"></a> [Pi launch arguments](../digests/pi.md).
+61. <a id="source-61"></a> [OpenCode launch arguments and variant default](../digests/opencode.md).

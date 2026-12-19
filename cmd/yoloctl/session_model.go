@@ -16,48 +16,61 @@ import (
 // selectManagedModel applies a box's request only to a new conversation.
 // argv is already assembled for the actual target, before launch environment
 // wrapping. Native configuration and raw options take precedence as a pair.
-func selectManagedModel(ctx context.Context, cfg *agentbox.Config, profile *agentprofile.Profile, kind string, argv []string) ([]string, *session.ModelSelection) {
+func selectManagedModel(ctx context.Context, cfg *agentbox.Config, profile *agentprofile.Profile, kind string, argv []string) ([]string, *session.ModelSelection, *agentprofile.Profile) {
 	if cfg.Model == "" && cfg.Effort == "" {
-		return argv, nil
+		return argv, nil, profile
 	}
 	selection := new(session.ModelSelection)
 	if profile.Adapter == "" {
 		selection.Reason = "the custom agent profile controls model and effort"
-		return argv, selection
+		return argv, selection, profile
 	}
 	adapter := agentprofile.ModelAdapterFor(profile.Adapter)
 	var option string
 	var manualSession bool
-	if adapter == agentprofile.ModelPi {
+	var openCode openCodeModelOptions
+	switch adapter {
+	case agentprofile.ModelPi:
 		pi := piModelOptions(argv[1:])
 		if pi.command {
 			selection.Reason = "yoloctl skipped the box model and effort for this Pi command"
-			return argv, selection
+			return argv, selection, profile
 		}
 		option, manualSession = pi.override, pi.session && !pi.inMemory
-	} else {
+	case agentprofile.ModelOpenCode:
+		openCode = readOpenCodeModelOptions(argv[1:])
+		if openCode.command {
+			selection.Reason = "yoloctl skipped the box model and effort for this OpenCode command"
+			return argv, selection, profile
+		}
+		option, manualSession = openCode.override, openCode.session
+	default:
 		option = rawModelOption(profile.Adapter, argv[1:])
 	}
 	if option != "" {
 		selection.Reason = option + " in the native agent arguments overrides the requested model and effort"
 		cliWarn(logging.Session, "%s", selection.Reason)
-		return argv, selection
+		return argv, selection, profile
 	}
 	if kind == agentsession.KindResume || kind == "" && nativeResume(profile.Adapter, cfg.AgentExtraArgs) {
 		selection.Reason = "resuming with the conversation's native selection"
-		return argv, selection
+		return argv, selection, profile
 	}
 	if manualSession {
 		selection.Reason = "yoloctl skipped the box model and effort because a native session option was supplied"
-		return argv, selection
+		return argv, selection, profile
 	}
 	if adapter == agentprofile.ModelPi {
-		return piModelArguments(argv, cfg)
+		args, submitted := piModelArguments(argv, cfg)
+		return args, submitted, profile
+	}
+	if adapter == agentprofile.ModelOpenCode {
+		return openCodeModelArguments(argv, cfg, profile, openCode)
 	}
 	if adapter == agentprofile.ModelCodex {
 		// Codex reads its fresh-thread settings from system requirements.
 		// The separate projection receipt and agent reports describe them.
-		return argv, nil
+		return argv, nil, profile
 	}
 	if adapter == agentprofile.ModelAgy {
 		catalog, version := agyLaunchCatalog(ctx)
@@ -68,22 +81,22 @@ func selectManagedModel(ctx context.Context, cfg *agentbox.Config, profile *agen
 		model, available := catalog.ResolveAgyModel(cfg.Model)
 		if !available {
 			selection.Reason = agyMissingFamilyReason(cfg.Model)
-			return argv, selection
+			return argv, selection, profile
 		}
 		selection.Model, selection.Effort = model, cfg.Effort
 		if selection.Effort != "" && modelcatalog.AgyModelHasEffort(selection.Model) {
 			selection.Effort = ""
 			selection.Reason = "the selected agy model already includes its effort"
 		}
-		return modelFlagArguments(argv, selection), selection
+		return modelFlagArguments(argv, selection), selection, profile
 	}
 	if adapter != agentprofile.ModelClaude {
 		selection.Reason = "structured model selection is unavailable for this adapter; using native defaults"
-		return argv, selection
+		return argv, selection, profile
 	}
 	selection.Model, selection.Effort = cfg.Model, cfg.Effort
 	selection.Source = "claude argv"
-	return modelFlagArguments(argv, selection), selection
+	return modelFlagArguments(argv, selection), selection, profile
 }
 
 func modelFlagArguments(argv []string, selection *session.ModelSelection) []string {
@@ -107,8 +120,6 @@ func rawModelOption(adapter string, args []string) string {
 		return modelcatalog.CodexModelOption(args)
 	case agentprofile.ModelAgy:
 		return firstNativeOption(args, "-m", "--model", "--effort")
-	case agentprofile.ModelOpenCode:
-		return firstNativeOption(args, "-m", "--m", "--model", "--variant")
 	default:
 		return ""
 	}
@@ -120,8 +131,6 @@ func nativeResume(adapter string, args []string) bool {
 		return firstNativeOption(args, "-c", "--continue", "-r", "--resume", "--fork-session") != ""
 	case agentprofile.ModelAgy:
 		return firstNativeOption(args, "-c", "--continue", "--conversation") != ""
-	case agentprofile.ModelOpenCode:
-		return firstNativeOption(args, "-c", "--continue", "-s", "--session", "--fork") != ""
 	case agentprofile.ModelCodex:
 		for _, arg := range args {
 			switch arg {
@@ -236,6 +245,69 @@ func piModelOptions(raw []string) piOptions {
 		case "--api-key", "--system-prompt", "--append-system-prompt", "--name", "-n", "--session-dir",
 			"--tools", "-t", "--exclude-tools", "-xt", "--extension", "-e", "--skill", "--prompt-template", "--theme":
 			i++
+		}
+	}
+	return opts
+}
+
+type openCodeModelOptions struct {
+	command, session, ambiguousAgent bool
+	override, agent                  string
+}
+
+// Scan the assembled native argv, skipping operands of OpenCode's options.
+// A transport option alone is still eligible for fresh TUI defaults.
+func readOpenCodeModelOptions(args []string) openCodeModelOptions {
+	var opts openCodeModelOptions
+	sessions := &agentprofile.SessionSpec{IDFormat: agentprofile.SessionIDFormatOpenCode, ReservedArgs: []string{"-s", "--s", "--session", "-c", "--c", "--continue", "--fork"}}
+	agentSeen := false
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			break
+		}
+		name, value, inline := strings.Cut(arg, "=")
+		if opts.override == "" {
+			switch name {
+			case "-m", "--m", "--model", "--variant":
+				opts.override = name
+			default:
+				opts.override = agentsession.OpenCodeShortSelector(name, []string{"-m"})
+			}
+		}
+		if agentsession.ReservedArg(sessions, []string{arg}) != "" {
+			opts.session = true
+		}
+		if agentsession.OpenCodeShortSelector(name, []string{"-h", "-v"}) != "" {
+			opts.command = true
+		}
+		// A trailing value flag in a short group consumes the next word,
+		// just like the same flag written on its own.
+		if len(name) > 2 && name[0] == '-' && strings.Trim(name[1:], "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") == "" {
+			switch name[len(name)-1] {
+			case 'm', 's':
+				name = "-" + name[len(name)-1:]
+			}
+		}
+		switch name {
+		case "acp", "mcp", "attach", "run", "generate", "debug", "console", "providers", "auth", "agent", "upgrade", "uninstall", "serve", "web", "models", "stats", "export", "import", "github", "pr", "session", "plugin", "plug", "db", "completion", "--help", "-h", "--version", "-v":
+			opts.command = true
+		case "--mini":
+			if !inline || value != "false" {
+				opts.command = true
+			}
+		case "--agent":
+			if !inline && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				i++
+				value = args[i]
+			}
+			opts.ambiguousAgent = agentSeen || value == ""
+			agentSeen = true
+			opts.agent = value
+		case "--model", "--m", "-m", "--variant", "--session", "--s", "-s", "--prompt", "--hostname", "--port", "--mdns-domain", "--log-level", "--replay-limit", "--cors":
+			if !inline && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				i++
+			}
 		}
 	}
 	return opts

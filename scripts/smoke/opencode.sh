@@ -58,6 +58,24 @@ diff_output="$("$YOLOCTL" box diff "$BOX" --space "$SMOKE_SPACE")"
 smoke_info "checking real OpenCode plugin installation/loading, shell execution, operator skills and saved sessions"
 in_box node --input-type=module <"$(dirname "${BASH_SOURCE[0]}")/opencode-runtime.mjs"
 
+smoke_info "checking the saved OpenCode request and fresh holder inputs"
+# The local fixture has installed its model catalog. This checks submission,
+# not the model or variant a real first prompt will select.
+check_opencode_launch() {
+	"$YOLOCTL" box inspect "$BOX" --space "$SMOKE_SPACE" --json | python3 -c '
+import json, sys
+selection = json.load(sys.stdin)["model_resolution"]
+requested = (selection.get("requested_model"), selection.get("requested_effort"))
+assert requested == (("yolo-smoke/smoke-model", "high") if sys.argv[1] == "saved" else (None, None))
+assert selection["launch"] == {"model": "yolo-smoke/smoke-model", "effort": "high", "source": "opencode argv and agent.build config"}
+' "$1"
+}
+"$YOLOCTL" box set "$BOX" --space "$SMOKE_SPACE" --model yolo-smoke/smoke-model --effort high
+"$YOLOCTL" box restart "$BOX" --space "$SMOKE_SPACE" --new-session --no-attach --no-autoupdate
+check_opencode_launch saved
+"$YOLOCTL" box set "$BOX" --space "$SMOKE_SPACE" --model= --effort=
+check_opencode_launch cleared
+
 smoke_info "checking native executable attribution and HTTPS endpoints"
 in_box env BUN_BE_BUN=1 opencode -e '
 const fs = require("node:fs");

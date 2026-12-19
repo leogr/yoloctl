@@ -985,7 +985,7 @@ func resolveSessionArgvWithPiBinding(ctx context.Context, cfg *agentbox.Config, 
 	}
 	argv := append([]string{profile.Command}, profile.DefaultArgs...)
 	argv = append(argv, cfg.AgentExtraArgs...)
-	argv, selection := selectManagedModel(ctx, cfg, profile, "", argv)
+	argv, selection, profile := selectManagedModel(ctx, cfg, profile, "", argv)
 	if piBinding != "" {
 		argv = piRecipeArgv(argv, piBinding, "", "")
 	}
