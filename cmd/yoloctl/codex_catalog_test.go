@@ -25,10 +25,20 @@ import (
 )
 
 func TestCodexUpdateKeepsDefaultsBoundToTheInstallation(t *testing.T) {
+	const child = "YOLOCTL_TEST_CODEX_UPDATE_STEPS"
+	if os.Getenv(child) != "1" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestCodexUpdateKeepsDefaultsBoundToTheInstallation$")
+		cmd.Env = append(os.Environ(), child+"=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return
+	}
+	store, _ := nativeTeamAdmissionFixture(t)
 	npmFailed := errors.New("npm install failed")
 	runGone := &container.StoppedDuringOperation{Box: "coder", Next: "capturing its Codex catalog"}
 	captureFailed := errors.New("capture failed")
-	for _, test := range []struct {
+	for i, test := range []struct {
 		name        string
 		installErr  error
 		after       string
@@ -47,6 +57,41 @@ func TestCodexUpdateKeepsDefaultsBoundToTheInstallation(t *testing.T) {
 		{name: "replaced during capture", replaced: true, wantErr: runGone, want: []string{"fingerprint", "verify", "clear", "install", "capture", "verify"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			name := fmt.Sprintf("update-%d", i)
+			cfg := &agentbox.Config{Name: name, Space: store.Space, Agent: "codex", Account: "fixture", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(name), Model: "sol"}
+			if err := cfg.Save(); err != nil {
+				t.Fatal(err)
+			}
+			paths, _ := nativeCodexFiles(t, cfg, "sha256:"+strings.Repeat("a", 64))
+			before, err := agentbox.ReadCodexProjection(cfg)
+			if err != nil || before == nil {
+				t.Fatalf("fixture publication: %+v %v", before, err)
+			}
+			cfg.Model = "terra"
+			if err := cfg.Save(); err != nil {
+				t.Fatal(err)
+			}
+			// The production registry/table writer is tested with an isolated
+			// registry in agentbox. Here the callbacks persist its selected
+			// receipt and the real restore path, under the update state machine.
+			data := []string{readManifest(t, paths[0]), readManifest(t, paths[2])}
+			first, err := os.Stat(paths[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			owner, err := os.Stat(paths[2])
+			if err != nil {
+				t.Fatal(err)
+			}
+			unchanged := func() {
+				t.Helper()
+				for j, idx := range []int{0, 2} {
+					info, err := os.Stat(paths[idx])
+					if err != nil || !os.SameFile(info, []os.FileInfo{first, owner}[j]) || readManifest(t, paths[idx]) != data[j] {
+						t.Fatalf("maintenance touched %s", paths[idx])
+					}
+				}
+			}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			var calls []string
@@ -69,6 +114,7 @@ func TestCodexUpdateKeepsDefaultsBoundToTheInstallation(t *testing.T) {
 				},
 				install: func() error {
 					calls = append(calls, "install")
+					unchanged()
 					installed = true
 					if test.canceled {
 						cancel()
@@ -80,19 +126,34 @@ func TestCodexUpdateKeepsDefaultsBoundToTheInstallation(t *testing.T) {
 					return captured, test.captureErr
 				},
 				publish: func(table *modelcatalog.Catalog) error {
+					selection := *before
+					selection.RuntimeUpdate = true
+					selection.ContainerID = "fixture-run"
 					switch table {
 					case nil:
 						calls = append(calls, "clear")
 					case captured:
 						calls = append(calls, "publish")
+						selection.RuntimeVersion = table.Version
+						selection.RuntimeTable = "fixture-capture"
 					default:
 						t.Fatalf("published another catalog: %+v", table)
 					}
-					return nil
+					return cfg.RestoreCodexUpdate(selection)
 				},
-				restore: func() { calls = append(calls, "restore") },
+				restore: func() {
+					calls = append(calls, "restore")
+					if err := cfg.RestoreCodexUpdate(*before); err != nil {
+						t.Fatal(err)
+					}
+				},
 			}
 			unavailable, err := update.run(ctx)
+			unchanged()
+			after, readErr := agentbox.ReadCodexProjection(cfg)
+			if readErr != nil || after == nil || after.Version != before.Version || after.RequestedModel != before.RequestedModel || after.RequirementsSHA != before.RequirementsSHA || after.Model != before.Model || after.RuntimeUpdate == slices.Contains(calls, "restore") || (after.RuntimeTable != "") != slices.Contains(calls, "publish") {
+				t.Fatalf("maintenance receipt %+v %v", after, readErr)
+			}
 			if unavailable != test.unavailable || !errors.Is(err, test.wantErr) || !slices.Equal(calls, test.want) {
 				t.Fatalf("catalog unavailable=%v err=%v calls=%v, want %v", unavailable, err, calls, test.want)
 			}

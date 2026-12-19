@@ -1069,7 +1069,7 @@ func applyBoxChange(ctx context.Context, lock *agentsession.BoxLock, out io.Writ
 		effects.declaration(err)
 		if err != nil {
 			if effects != nil && effects.Declaration == teamDone {
-				// The YAML was committed, but its derived projection failed.
+				// The YAML was committed, but releasing the old Codex projection failed.
 				// Enrollment still needs an explicit action for a new member.
 				if p.membership.Enroll {
 					var damage agentbox.ProgramSetDamage
@@ -1566,7 +1566,7 @@ func mutateAndReconcile(
 		return agentbox.ReconcileResult{}, fmt.Errorf("save config: %w", err)
 	}
 	agentSession := newAgentAllocation(ctx, cfg)
-	result, err := reconcileManagedWithAllocation(ctx, lock, client, cfg, io.Discard, agentSession.prepare)
+	result, err := reconcileManagedWithAllocation(ctx, lock, client, cfg, errw, agentSession.prepare)
 	if err != nil {
 		return result, savedDeclarationError(ctx, cfg, err)
 	}

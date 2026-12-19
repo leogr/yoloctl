@@ -176,4 +176,4 @@ when the ordered reports are unreadable, with current-holder proof. Verified on
 23. <a id="source-23"></a> [Pi state projection](../../cmd/yoloctl/session_pi_observe.go#L71-L126) — `piRecipeView`, `piFailureView`.
 24. <a id="source-24"></a> [Team file reminder](../../internal/features/agent_observe.go#L20-L30) — `teamFactsHook` and `teamFactsEvents`; verified at `1f405f25`.
 25. <a id="source-25"></a> [Launch prompt selection](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`, verified at `df91933d7` and accompanying changes.
-26. <a id="source-26"></a> [Codex composition](../../internal/agentbox/codex_projection.go#L755-L789) — `composeCodexRequirements`.
+26. <a id="source-26"></a> [Codex composition](../../internal/agentbox/codex_projection.go#L827-L862) — `composeCodexRequirements`.

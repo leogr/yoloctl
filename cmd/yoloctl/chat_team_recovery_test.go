@@ -456,10 +456,10 @@ func TestTeamEntryRecovery(t *testing.T) {
 		t.Fatal(loadErr)
 	}
 	member, active := activeChatMember(current, cfg.Name)
-	if (fault == "success" || fault == "solo edit" || fault == "connect" || fault == "reuse" || fault == "revoked") != (err == nil) {
+	if (fault == "success" || fault == "solo edit" || fault == "connect" || fault == "reuse" || fault == "revoked" || projection) != (err == nil) {
 		t.Fatalf("err %v events %v output %s", err, events, &out)
 	}
-	wantMember := fault != "save" && fault != "uncertain save" && fault != "remove" && fault != "enroll" && !revoked && fault != "projection edit"
+	wantMember := fault != "save" && fault != "uncertain save" && fault != "remove" && fault != "enroll" && !revoked
 	if active != wantMember || active && member.BoxID != cfg.ID || len(current.Members) > 1 {
 		t.Fatalf("membership %+v events %v", current.Members, events)
 	}
@@ -467,7 +467,7 @@ func TestTeamEntryRecovery(t *testing.T) {
 		t.Fatalf("declaration %+v err %v output %q", saved, err, out.String())
 	}
 	invitations := countTeamCalls(server.callLog(), "channel_access")
-	wantInvite := wantMember && fault != "publish" && fault != "roles" && !retained && !projection
+	wantInvite := wantMember && fault != "publish" && fault != "roles" && !retained
 	if (invitations == 1) != wantInvite || invitations > 1 {
 		t.Fatalf("invites %d events %v", invitations, events)
 	}
@@ -509,12 +509,6 @@ func TestTeamEntryRecovery(t *testing.T) {
 		if fault == "permission edit" {
 			if !errors.Is(err, sentinel) || !strings.Contains(message, "previous container may still run with the removed permission(s)") || !strings.Contains(message, "box recreate worker --space work") || strings.Contains(message, "chat enroll") || strings.Contains(message, "box reconcile") || saved.UnconfinedNetwork || !actual.UnconfinedNetwork || !runtimeExists || !slices.Equal(events, []string{"save"}) || current.Generation != room.Generation || current.Members[0].ID != room.Members[0].ID {
 				t.Fatalf("permission recovery %v events %v room %+v", err, events, current.Members)
-			}
-		}
-		if projection {
-			var savedErr *agentbox.SavedDeclarationError
-			if !errors.As(err, &savedErr) || !strings.Contains(message, "box reconcile worker --space work --rebuild") || strings.Contains(message, "chat enroll worker --space work") != (fault == "projection edit") || runtimeExists || len(events) != 0 || current.Generation != room.Generation || !strings.Contains(out.String(), "declaration done, membership saved skipped, membership applied skipped, invitation skipped, container skipped, session skipped") {
-				t.Fatalf("projection recovery %v events %v output %q", err, events, out.String())
 			}
 		}
 		if fault == "uncertain save" && (strings.Contains(message, "chat enroll") || !strings.Contains(out.String(), "declaration unknown, membership saved skipped") || !workerEffectsUncertain(err)) {
@@ -579,29 +573,13 @@ func TestTeamEntryRecovery(t *testing.T) {
 	if manifest && slices.Contains(events, "create") {
 		t.Fatal(events)
 	}
-	if fault == "projection edit" {
-		// Follow the enrollment instruction before rebuilding, with the
-		// persisted team declaration and corrupt receipt still in place.
-		acquireChatRuntimeLock = func(context.Context, string, bool) (func(), error) { return func() {}, nil }
-		request := chatEnrollmentRequest{chatRuntimeRequest: chatRuntimeRequest{Box: saved.Name, Generation: current.Generation}, Review: &chatEnrollmentReview{DiskID: store.DiskID, RoomID: current.ID, BoxID: saved.ID}}
-		payload, err := json.Marshal(request)
-		if err != nil {
-			t.Fatal(err)
+	if projection {
+		raw, readErr := os.ReadFile(projectionReceipt)
+		if readErr != nil || string(raw) != "malformed" {
+			t.Fatalf("entry changed the deferred receipt: %q %v", raw, readErr)
 		}
-		var reply bytes.Buffer
-		ctx := controller.WithEffectGate(t.Context(), func(context.Context, controller.EffectIntent) error { return nil })
-		handled, err := runControllerChatRuntime(ctx, controller.Request{Method: "chat.enroll", Space: cfg.Space, Payload: payload}, &reply, io.Discard)
-		if !handled || err != nil {
-			t.Fatalf("explicit recovery: %v", err)
-		}
-		var enrolled chatEnrollmentReply
-		if err := json.Unmarshal(reply.Bytes(), &enrolled); err != nil {
-			t.Fatal(err)
-		}
-		room := loadRoom(t, store)
-		member, active := activeChatMember(room, cfg.Name)
-		if !active || len(room.Members) != 1 || member.ID != enrolled.Target.MemberID || member.BoxID != cfg.ID || enrolled.Invitations == nil || len(enrolled.Invitations.Completed) != 1 || countTeamCalls(server.callLog(), "channel_access") != 1 || runtimeExists || slices.Contains(events, "launch") {
-			t.Fatalf("registration recovery %+v events %v", room.Members, events)
+		if revoked && active || !revoked && !active {
+			t.Fatalf("entry membership %+v", current.Members)
 		}
 	}
 
@@ -639,7 +617,7 @@ func TestTeamLeaveRecoveryAndReentry(t *testing.T) {
 	const marker = "YOLOCTL_TEST_TEAM_LEAVE_FAULT"
 	fault := os.Getenv(marker)
 	if fault == "" {
-		for _, name := range []string{"success", "revoke publication", "save", "projection"} {
+		for _, name := range []string{"success", "revoke publication", "save", "projection", "release failure"} {
 			t.Run(name, func(t *testing.T) {
 				child := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestTeamLeaveRecoveryAndReentry$")
 				child.Env = append(os.Environ(), marker+"="+name)
@@ -675,7 +653,7 @@ func TestTeamLeaveRecoveryAndReentry(t *testing.T) {
 	cfg := *prior
 	if fault == "projection" {
 		// Removing team while keeping explicit chat tools writes the declaration
-		// before refreshing the corrupt Codex projection receipt.
+		// without refreshing the corrupt Codex projection receipt.
 		cfg.Features = []string{"yolo.chat.skill"}
 		path := filepath.Join(store.Disk, "config", "state", "boxes", cfg.Name+".codex-model-resolution.json")
 		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
@@ -686,6 +664,12 @@ func TestTeamLeaveRecoveryAndReentry(t *testing.T) {
 		}
 	} else {
 		cfg.Agent, cfg.Account = "none", "none"
+		if fault == "release failure" {
+			path := filepath.Join(store.Disk, "config", "state", "boxes", cfg.Name+".codex-model-resolution.json")
+			if err := os.MkdirAll(path, 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	requested, err := agentbox.PlanChange(prior, &cfg, agentbox.PromptRecord{})
 	if err != nil || requested.Mode != agentbox.ModeLeaveTeam {
@@ -722,8 +706,8 @@ func TestTeamLeaveRecoveryAndReentry(t *testing.T) {
 		if _, m := agentbox.ChatParticipantIdentity(next); m != "" {
 			t.Fatal("revoked member in replacement")
 		}
-		if next.HasAgent() {
-			t.Fatal("agentless destination acquired agent launch")
+		if next.HasAgent() && (fault != "projection" || agentbox.Mode(next) != agentbox.ModeSolo) {
+			t.Fatal("unexpected agent destination")
 		}
 		teamOutcome(ctx).container(nil)
 		return nil
@@ -752,8 +736,12 @@ func TestTeamLeaveRecoveryAndReentry(t *testing.T) {
 		t.Fatal(readErr)
 	}
 	switch fault {
-	case "success":
-		if err != nil || agentbox.Mode(saved) != "" || !slices.Equal(events, []string{"revoke publication", "save", "replacement"}) {
+	case "success", "projection":
+		wantMode := ""
+		if fault == "projection" {
+			wantMode = agentbox.ModeSolo
+		}
+		if err != nil || agentbox.Mode(saved) != wantMode || !slices.Equal(events, []string{"revoke publication", "save", "replacement"}) {
 			t.Fatalf("events %v err %v mode %s", events, err, agentbox.Mode(saved))
 		}
 	case "save":
@@ -764,16 +752,16 @@ func TestTeamLeaveRecoveryAndReentry(t *testing.T) {
 		if !errors.Is(err, sentinel) || !workerEffectsUncertain(err) || agentbox.Mode(saved) != agentbox.ModeTeam || !slices.Equal(events, []string{"revoke publication"}) || !strings.Contains(out.String(), "declaration skipped, membership saved done, membership applied unknown") {
 			t.Fatalf("events %v err %v, output %s", events, err, &out)
 		}
-	case "projection":
+	case "release failure":
 		var committed *agentbox.SavedDeclarationError
-		if !errors.As(err, &committed) || agentbox.Mode(saved) != agentbox.ModeSolo || !strings.Contains(err.Error(), "Could not verify the Codex requirements") || strings.Contains(err.Error(), "saving the solo declaration failed") || !strings.Contains(out.String(), "declaration done, membership saved done, membership applied done") {
+		if !errors.As(err, &committed) || agentbox.Mode(saved) != "" || strings.Contains(err.Error(), "saving the solo declaration failed") || !strings.Contains(out.String(), "declaration done, membership saved done, membership applied done") {
 			t.Fatalf("err %v, output %s", err, &out)
 		}
 	}
-	if fault != "success" && slices.Contains(events, "replacement") {
+	if fault != "success" && fault != "projection" && slices.Contains(events, "replacement") {
 		t.Fatalf("replacement after failure: %v", events)
 	}
-	if fault == "success" {
+	if fault == "success" || fault == "projection" {
 		// Switching back through the same apply path keeps the revoked identity.
 		again, err := teamMembershipFor(t.Context(), current, prior, true)
 		if err != nil || !again.RevokedOnly || again.Enroll {

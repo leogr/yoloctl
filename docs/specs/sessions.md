@@ -91,7 +91,10 @@ ordinary launch arguments. A tracked Codex resume can omit the box's `-m`/`--mod
 so Codex can restore the thread's saved model and effort without fresh reports.
 Use `--` before a positional prompt in the box arguments to preserve its
 boundary. Other explicit Codex configuration overrides still apply. A new
-conversation uses the box arguments. For a fresh Claude launch, optional box
+conversation uses the box arguments. Codex model and effort saves take
+effect at the next managed launch or allocation, using the selected
+installation catalog. Package updates also defer publication until launch.
+For a fresh Claude launch, optional box
 `model` and `effort` become native selectors unless native arguments already
 select either of them. Inspect can show the request, the running holder's
 launch selection and later agent reports. [25](#source-25)

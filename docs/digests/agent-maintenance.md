@@ -1,6 +1,6 @@
 # Agent maintenance and the managed npm prefix
 
-Verification: `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; old-box install message `6fa0a8ced0566ecd2f18066a0fe3a442946b632b` and accompanying changes. Release discovery and status waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Bulk update selection verified at `356b1af` and accompanying changes. Auto-update skip notices re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. npm release discovery re-read at `049aeb07` and accompanying changes. Agentless status rows re-read at `a7b08d73` and accompanying changes.
+Verification: `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; old-box install message `6fa0a8ced0566ecd2f18066a0fe3a442946b632b` and accompanying changes. Release discovery and status waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Bulk update selection verified at `356b1af` and accompanying changes. Auto-update skip notices re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. npm release discovery re-read at `049aeb07` and accompanying changes. Agentless status rows re-read at `a7b08d73` and accompanying changes; launch-only Codex changes verified at `c449b6f58` and accompanying changes.
 Codex requirements verified at `df91933d7` and accompanying changes.
 
 [FACT] npm is split by role. The package a box's agent profile names
@@ -59,22 +59,22 @@ with the box name the caller passes; a probe that fails keeps the npm error. [8]
 [11](#source-11) [12](#source-12)
 
 [FACT] For a Codex container using projected requirements, runtime install
-first removes only the generated model and effort contribution. The
-writer keeps the image requirements and the box's installed private
-solo or team prompt. Maintenance verifies the installation and the
-projection before writing. Only allocation can replace unverified
-contents, with a notice naming the box.
+first invalidates the selected runtime catalog in the controller receipt.
+Maintenance verifies the run, installation, mount and receipt metadata.
+The published model, effort, version, requirements bytes and owner stay
+as they were until allocation or managed launch.
 After npm succeeds,
 the exact managed executable captures its bundled catalog over confined
 SSH as sandbox, with neutral temporary state and EOF. It reads the
 installed package manifest in the same capture. Matching-version automatic
 updates skip npm and capture. Explicit reinstalls capture again. Before
 publication the worker rechecks the selected run. On install failure it
-keeps npm's error and restores the former projection only when the package
+keeps npm's error and restores the former catalog selection only when the package
 metadata, launcher and selected executable still match and both programs
-remain executable as sandbox. The same writer recomposes with the previous
-catalog selection. When capture fails, the projection without generated model
-defaults stays in effect and inspect gives the explicit update command. When an
+remain executable as sandbox. Successful capture records the new table and
+runtime version separately from the published version. When capture fails,
+inspect gives the explicit update command and the next launch omits generated
+model defaults without falling back to the image catalog. When an
 active projection's receipt is unavailable, explicit update refuses before npm and
 gives the rebuild-and-recreate command. A conflicting mount must first
 be removed or moved. Human and JSON
@@ -167,5 +167,5 @@ governs registry dial, TLS and response reads. [21](#source-21)
 31. <a id="source-31"></a> [Managed install and capture](../../internal/features/agentnpm.go#L103-L132) — the managed Codex package alone adds the capture after npm and before returning to root.
 32. <a id="source-32"></a> [Runtime Codex update](../../cmd/yoloctl/codex_catalog.go#L36-L172) — shared install sequence, invalidation, old-installation comparison and restore.
 33. <a id="source-33"></a> [Confined Codex capture](../../cmd/yoloctl/codex_catalog.go#L205-L269) — run gate, managed executable and catalog decoding.
-34. <a id="source-34"></a> [Installed catalog publication and requirements writer](../../internal/agentbox/codex_projection.go#L612-L720).
-35. <a id="source-35"></a> [Inspect Codex runtime diagnostics](../../cmd/yoloctl/agentbox_inspect.go#L223-L250) — publication verification; `buildInspectReport` (L492–L505) reports it without a declared model request.
+34. <a id="source-34"></a> [Installed catalog selection and requirements writer](../../internal/agentbox/codex_projection.go#L667-L792).
+35. <a id="source-35"></a> [Inspect Codex runtime diagnostics](../../cmd/yoloctl/agentbox_inspect.go#L228-L271) — publication verification; `buildInspectReport` (L510–L523) reports it without a declared model request.

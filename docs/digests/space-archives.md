@@ -175,9 +175,9 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 21. <a id="source-21"></a> [Payload passes](../../internal/spacearchive/archive.go#L99-L160) — `WriteWithProgress`, `writePart`.
 22. <a id="source-22"></a> [Native box-data state](../../internal/spacearchive/box_data.go#L25-L72) — writer, link validation and restore.
 23. <a id="source-23"></a> [Imported chat projections](../../internal/managedchat/archive_member.go#L17) — generated credential files and ownership.
-24. <a id="source-24"></a> [Verified projection](../../internal/agentbox/codex_projection.go#L148-L159) — `GeneratedCodexRequirements`, the export skip's test; verified at `1f405f25`.
-25. <a id="source-25"></a> [Creation projection](../../internal/agentbox/codex_projection.go#L335-L367) — `prepareCodexProjection`, verified at `df91933d7` and accompanying changes.
-26. <a id="source-26"></a> [Overwrite and notice](../../internal/agentbox/codex_projection.go#L661-L720) — `writeCodexProjection`, verified at `df91933d7` and accompanying changes.
+24. <a id="source-24"></a> [Verified projection](../../internal/agentbox/codex_projection.go#L151-L163) — `GeneratedCodexRequirements`, the export skip's test; verified at `1f405f25`.
+25. <a id="source-25"></a> [Creation projection](../../internal/agentbox/codex_projection.go#L334-L367) — `prepareCodexProjection`, verified at `df91933d7` and accompanying changes.
+26. <a id="source-26"></a> [Overwrite and notice](../../internal/agentbox/codex_projection.go#L732-L792) — `writeCodexProjection`, verified at `df91933d7` and accompanying changes.
 27. <a id="source-27"></a> [Restore completion and recovery](../../internal/spacearchive/chat_import.go#L172-L257) — `FinishChatImport` and its database proof, verified on `2b9b74d69` and accompanying changes.
 28. <a id="source-28"></a> [Second export regression](../../internal/spacearchive/chat_import_test.go#L72-L176) — completed import exports before chat starts.
 29. <a id="source-29"></a> [Old server folders](../../internal/spacearchive/box_data.go#L157-L303) — `restoreBoxData` classifies the archived server folder with `ArchivedChatServer`; `restoreRetiredChatServerData`; `TestRC5LegacyRoomJourney` in cmd/yoloctl/chat_rc5_journey_test.go runs an AIRC rc.5 room through export, both restore paths and repeat exports.

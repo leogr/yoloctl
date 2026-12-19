@@ -69,8 +69,8 @@ func installCodexWithCatalog(ctx context.Context, c *container.Client, target, n
 		capture:     func() (*modelcatalog.Catalog, error) { return captureInstalledCodexCatalog(ctx, c, name, run) },
 		publish:     func(table *modelcatalog.Catalog) error { return cfg.PublishCodexUpdate(*state, target, table) },
 		restore: func() {
-			if err := cfg.RepublishCodexProjection(*state); err != nil {
-				cliWarn(logging.Box, "Could not restore the Codex requirements for %s: %v", name, err)
+			if err := cfg.RestoreCodexUpdate(*state); err != nil {
+				cliWarn(logging.Box, "Could not restore the Codex catalog selection for %s: %v", name, err)
 			}
 		},
 	}
@@ -98,15 +98,9 @@ func codexProjectionRebuild(name, space string) string {
 }
 
 func codexProjectionForUpdate(cfg *agentbox.Config, details *container.Details) (*agentbox.CodexProjection, error) {
-	if details.Labels[agentbox.LabelPromptText] == "" {
-		return verifiedCodexProjection(cfg, details.ImageID, details.ID)
-	}
-	state, err := agentbox.ReadCodexTeamProjection(cfg, details)
+	state, err := agentbox.ReadCodexUpdateProjection(cfg, details)
 	if err != nil {
 		return nil, codexProjectionUnavailableError{err}
-	}
-	if state == nil {
-		return nil, codexProjectionUnavailableError{cfg.CodexRequirementsVerificationError()}
 	}
 	return state, nil
 }

@@ -220,19 +220,22 @@ func inspectCodexImageModels(rt *inspectRuntime, state boxstate.RuntimeState, re
 	return models.Selection(platform), ""
 }
 
+var (
+	readInspectCodexTeamProjection = agentbox.ReadCodexTeamProjection
+	readInspectCodexUpdateReason   = (*agentbox.Config).CodexUpdateReason
+)
+
 func inspectCodexProjection(cfg *agentbox.Config, rt *inspectRuntime) *inspectCodexDefaults {
 	if rt == nil {
 		return nil
 	}
 	if rt.codexTeam != nil && agentprofile.ModelAdapterFor(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.ModelCodex {
-		projection, err := agentbox.ReadCodexTeamProjection(cfg, rt.codexTeam)
+		projection, err := readInspectCodexTeamProjection(cfg, rt.codexTeam)
 		if err != nil {
 			return &inspectCodexDefaults{Reason: err.Error()}
 		}
 		if projection != nil {
-			return &inspectCodexDefaults{
-				Model: projection.Model, Effort: projection.Effort, Version: projection.Version, Reason: projection.Reason,
-			}
+			return inspectPublishedCodexDefaults(cfg, projection)
 		}
 	}
 	if rt.codexProjection {
@@ -240,14 +243,30 @@ func inspectCodexProjection(cfg *agentbox.Config, rt *inspectRuntime) *inspectCo
 		if err != nil {
 			return &inspectCodexDefaults{Reason: err.Error()}
 		}
-		return &inspectCodexDefaults{
-			Model: projection.Model, Effort: projection.Effort, Version: projection.Version, Reason: projection.Reason,
-		}
+		return inspectPublishedCodexDefaults(cfg, projection)
 	}
 	if cfg.RequiresCodexRequirements() {
 		return &inspectCodexDefaults{Reason: cfg.CodexRequirementsVerificationError().Error()}
 	}
 	return nil
+}
+
+// A published selection is evidence of the preceding launch. Include old
+// request advice only for the same request and native override. Maintenance's
+// installation selection is diagnosed independently of the published bytes.
+func inspectPublishedCodexDefaults(cfg *agentbox.Config, projection *agentbox.CodexProjection) *inspectCodexDefaults {
+	reason := projection.Reason
+	if projection.RequestedModel != cfg.Model || projection.RequestedEffort != cfg.Effort || projection.NativeOption != modelcatalog.CodexModelOption(cfg.AgentExtraArgs) {
+		reason = ""
+	}
+	if update := readInspectCodexUpdateReason(cfg, *projection); update != "" {
+		reason = update
+	} else if projection.RuntimeUpdate && projection.Version == "" && (projection.NativeOption == "" || projection.RequestedModel == "" && projection.RequestedEffort == "") {
+		// A successful recapture leaves the old publication in place. Its
+		// unavailable-catalog advice is no longer applicable.
+		reason = ""
+	}
+	return &inspectCodexDefaults{Model: projection.Model, Effort: projection.Effort, Version: projection.Version, Reason: reason}
 }
 
 // inspectEffectiveCap is one entry in the effective capability set: the
@@ -499,7 +518,7 @@ func buildInspectReport(ctx context.Context, space, name string, b boxstate.Box)
 			}
 			resolution.CodexDefaults = inspectCodexProjection(cfg, r.Runtime)
 		} else if rt := r.Runtime; rt != nil && (rt.codexProjection || rt.codexProjectionOccupied || rt.codexProjectionTooLarge) {
-			if defaults := inspectCodexProjection(cfg, rt); defaults != nil && defaults.Reason != "" {
+			if defaults := inspectCodexProjection(cfg, rt); defaults != nil && (defaults.Model != "" || defaults.Effort != "" || defaults.Reason != "") {
 				r.ModelResolution = &inspectModelResolution{CodexDefaults: defaults}
 			}
 		}

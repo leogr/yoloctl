@@ -1,6 +1,6 @@
 # Per-box data mounts
 
-Verification: `8041c3aaccfb5b4fe3d36eab77b16f410effbfe1` and accompanying changes.
+Verification: `8041c3aaccfb5b4fe3d36eab77b16f410effbfe1` and accompanying changes; launch-only Codex changes verified at `c449b6f58` and accompanying changes.
 Codex requirements verified at `df91933d7` and accompanying changes.
 Chat allocation and membership paths re-read at `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
 
@@ -59,20 +59,23 @@ them and move any mount masking the path before allocation.
 Preview leaves the leaf unchanged. [20](#source-20) [25](#source-25)
 [27](#source-27) [28](#source-28)
 
-[FACT] At allocation the controller composes requirements from the
+[FACT] At allocation and managed launch the controller composes requirements from the
 chosen image, defaults and installed prompt. An unverified file in
 this box's managed leaf is lost. The controller replaces only that
 entry, reports the overwrite once with the box name, publishes the
-new owner and then writes the receipt. A missing file or a verified
-digest without its publication receipt earns no notice. Runtime
-refresh and inspection cannot claim an unverified file. [21](#source-21)
-[22](#source-22) [23](#source-23) [35](#source-35) [36](#source-36)
+new owner and then writes the receipt. A missing or verified file
+earns no notice. Launch requires matching run metadata and replaces an
+unexplained publication digest mismatch. A linked interrupted publication
+recovers silently. Inspect still requires verification. A model or effort save
+leaves the file, owner and receipt unchanged. [21](#source-21)
+[22](#source-22) [23](#source-23) [35](#source-35) [36](#source-36) [37](#source-37)
 
 [FACT] If a first trigger assigns the
 declaration's identity while a box is retained, Save verifies the old
 declaration, native leaf, pinned image registration and publication digest
 before recording the new ID and that digest in the owner record. The
-next launch, model save, maintenance or recreation finalizes ownership.
+next launch or recreation finalizes ownership. An unchanged trigger list
+does not assign an ID during an ordinary legacy save.
 Full inspection reads the retained projection without changing ownership.
 [30](#source-30) [31](#source-31) [32](#source-32)
 
@@ -101,19 +104,20 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2737-L2739) — `VerifyDataMountRuntime`.
 19. <a id="source-19"></a> [Native box data in space archives](../../internal/spacearchive/box_data.go#L25-L72).
 20. <a id="source-20"></a> [Codex reservation](../../internal/agentbox/codex_projection.go#L47-L78) — `RequiresCodexRequirements`.
-21. <a id="source-21"></a> [Creation](../../internal/agentbox/codex_projection.go#L335-L367) — `prepareCodexProjection`. `PrepareCodexAllocation` (L825–829) supplies the notice writer for privileged (`internal/agentbox/live.go:L473`) and ordinary (`internal/agentbox/openshell_create_linux.go:L84`) allocation. Verified on `5898f5a36` and accompanying changes.
-22. <a id="source-22"></a> [Runtime refresh](../../internal/agentbox/codex_projection.go#L462-L585) — `RefreshCodexTeam` and `refreshSavedCodexProjection`.
-23. <a id="source-23"></a> [File ownership](../../internal/agentbox/codex_projection.go#L231-L267) — `verifiedCodexRequirements`.
-24. <a id="source-24"></a> [Source ownership for archive](../../internal/agentbox/codex_projection.go#L148-L159) — checks the source declaration and the retained file before omission.
+21. <a id="source-21"></a> [Creation](../../internal/agentbox/codex_projection.go#L334-L367) — `prepareCodexProjection`. `PrepareCodexAllocation` (L901–903) supplies the notice writer for privileged (`internal/agentbox/live.go:L473`) and ordinary (`internal/agentbox/openshell_create_linux.go:L84`) allocation. Verified on `5898f5a36` and accompanying changes.
+22. <a id="source-22"></a> [Runtime refresh](../../internal/agentbox/codex_projection.go#L468-L495) — `RefreshCodexTeam`.
+23. <a id="source-23"></a> [File ownership](../../internal/agentbox/codex_projection.go#L247-L273) — `verifiedCodexRequirements`.
+24. <a id="source-24"></a> [Source ownership for archive](../../internal/agentbox/codex_projection.go#L151-L163) — checks the source declaration and the retained file before omission.
 25. <a id="source-25"></a> [Policy and declaration validation](../../internal/agentbox/data_mounts.go#L87-L142).
 26. <a id="source-26"></a> [Native projection regression](../../internal/agentbox/data_mounts_test.go#L98-L113) — legacy resolution keeps only explicit leaves.
-27. <a id="source-27"></a> [Save before identity publication](../../internal/agentbox/agentbox.go#L776-L832).
+27. <a id="source-27"></a> [First identity assignment and manifest write](../../internal/agentbox/agentbox.go#L772-L831).
 28. <a id="source-28"></a> [Prospective set validation](../../cmd/yoloctl/agentbox_reconcile.go#L793-L822).
 29. <a id="source-29"></a> [Retained ownership recreate decision](../../internal/agentbox/diff.go#L394-L397).
-30. <a id="source-30"></a> [First assignment proof for the retained projection](../../internal/agentbox/codex_projection.go#L271-L310).
-31. <a id="source-31"></a> [First identity assignment](../../internal/agentbox/identity.go#L28-L51).
-32. <a id="source-32"></a> [Receipt verification on the retained run](../../internal/agentbox/codex_projection.go#L414-L488).
+30. <a id="source-30"></a> [First assignment proof for the retained projection](../../internal/agentbox/codex_projection.go#L274-L310).
+31. <a id="source-31"></a> [First identity assignment](../../internal/agentbox/identity.go#L29-L55).
+32. <a id="source-32"></a> [Receipt verification on the retained run](../../internal/agentbox/codex_projection.go#L419-L495).
 33. <a id="source-33"></a> [Inspect](../../cmd/yoloctl/agentbox_inspect.go#L635-L641).
-34. <a id="source-34"></a> [Reduced Codex inspection](../../cmd/yoloctl/agentbox_inspect.go#L813-L836) — `inspectCodexTeamDetails`, verified by `TestInspectCodexTeamRetainsInstalledChatLayout` on `821761474` and accompanying changes.
-35. <a id="source-35"></a> [Allocation and receipt](../../internal/agentbox/codex_projection.go#L661-L720) — `writeCodexProjection`.
+34. <a id="source-34"></a> [Reduced Codex inspection](../../cmd/yoloctl/agentbox_inspect.go#L822-L843) — `inspectCodexTeamDetails`, verified by `TestInspectCodexTeamRetainsInstalledChatLayout` on `821761474` and accompanying changes.
+35. <a id="source-35"></a> [Allocation and receipt](../../internal/agentbox/codex_projection.go#L732-L792) — `writeCodexProjection`.
 36. <a id="source-36"></a> [Preview](../../internal/agentbox/codex_replacement.go#L13) — `PreviewCodexReplacement`.
+37. <a id="source-37"></a> [Launch publication](../../internal/agentbox/codex_projection.go#L617-L636) — `RepublishCodexProjection`.

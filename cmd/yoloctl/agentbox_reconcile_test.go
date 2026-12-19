@@ -3,19 +3,29 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentnpm"
 	"github.com/leogr/yoloctl/internal/agentsession"
+	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
+	"github.com/leogr/yoloctl/internal/spaceenv"
+	"github.com/leogr/yoloctl/internal/strictyaml"
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 )
@@ -738,6 +748,157 @@ func TestRoleAndTmpfsChangesApplyOnce(t *testing.T) {
 			saved, err := agentbox.Load(f.cfg.Space, f.cfg.Name)
 			if err != nil || saved.Role != role || saved.Mounts[0].Size != map[bool]string{true: "4g", false: "8g"}[tc.replacements == 1] {
 				t.Fatalf("saved settings %+v %v", saved, err)
+			}
+		})
+	}
+}
+
+// The controller fixture owns the disk. Use its real allocation writer with
+// pinned inputs, without running a VM or touching the native image cache.
+func nativeCodexFiles(t *testing.T, cfg *agentbox.Config, image string) ([]string, *modelcatalog.PreparedModels) {
+	t.Helper()
+	native := spaceenv.Current()
+	storage := boxdata.Storage{Disk: native.DiskMount, UID: native.UID, GID: native.GID}
+	if err := storage.Ensure(cfg.Name, []string{agentnpm.CodexDataFolder}); err != nil {
+		t.Fatal(err)
+	}
+	leaf, err := layout.BoxDataLeafRelative(cfg.Name, agentnpm.CodexDataFolder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundle, err := layout.SpaceBundleDir(cfg.Space)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := layout.BoxSessionPathAt(bundle, cfg.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt := filepath.Join(filepath.Dir(path), cfg.Name+".codex-model-resolution.json")
+	table, err := modelcatalog.NormalizeCodex([]byte(`{"models":[{"slug":"gpt-6.2-sol","visibility":"list","supported_reasoning_levels":[{"effort":"high"},{"effort":"low"}]},{"slug":"gpt-6.1-terra","visibility":"list"}]}`), "0.175.0", "linux/amd64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "allowed_approval_policies = [\"never\"]\n"
+	models := (&modelcatalog.ImageModels{CodexVersion: table.Version, Codex: table, CodexSystemRequirements: &base}).Prepared(table.Platform)
+	if err := (agentbox.LiveApplier{}).PrepareCodexAllocation(cfg, &container.RunOptions{Image: image}, models); err != nil {
+		t.Fatal(err)
+	}
+	return []string{filepath.Join(native.DiskMount, leaf, agentnpm.CodexRequirementsFile), receipt, receipt + ".owner"}, models
+}
+
+func TestCodexPairOnlySetAndEdit(t *testing.T) {
+	const child = "YOLOCTL_TEST_CODEX_PAIR_SAVE"
+	if os.Getenv(child) != "1" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestCodexPairOnlySetAndEdit$")
+		cmd.Env = append(os.Environ(), child+"=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return
+	}
+	store, _ := nativeTeamAdmissionFixture(t)
+	lockControllerDocument = func(_ context.Context, _ string, entity func() (func(), error)) (func(), error) { return entity() }
+	lockSessionBoxFn = func(string, string) (*agentsession.BoxLock, error) { return &agentsession.BoxLock{}, nil }
+	revalidateOperatorFn = func(context.Context) error { return nil }
+	syncNativeChatRolesFn = func(context.Context, string) error { return nil }
+	setReconcile = func(context.Context, *agentsession.BoxLock, io.Writer, *container.Client, *agentbox.Config, string) error {
+		t.Fatal("pair-only save reconciled runtime")
+		return nil
+	}
+	for i, tc := range []struct {
+		name, model, effort, fault string
+		runtime                    boxstate.RuntimeState
+		edit, legacy               bool
+	}{
+		{"model", "terra", "high", "malformed receipt", boxstate.RuntimeRunning, false, false},
+		{"effort", "sol", "low", "bad owner", boxstate.RuntimeStopped, false, false},
+		{"both", "terra", "low", "foreign bytes", boxstate.RuntimeMissing, false, false},
+		{"clear", "", "", "missing registry", boxstate.RuntimeStopped, false, true},
+		{"edit", "terra", "medium", "malformed receipt", boxstate.RuntimeRunning, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &agentbox.Config{Name: fmt.Sprintf("pair-%d", i), Space: store.Space, Agent: "codex", Account: "fixture", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(fmt.Sprintf("pair-%d", i)), Model: "sol", Effort: "high"}
+			if err := cfg.Save(); err != nil {
+				t.Fatal(err)
+			}
+			if tc.legacy {
+				cfg.ID = ""
+				raw, err := strictyaml.Marshal(cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(cfg.Path(), raw, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			paths, _ := nativeCodexFiles(t, cfg, "sha256:"+strings.Repeat("a", 64))
+			switch tc.fault {
+			case "malformed receipt", "bad owner", "foreign bytes":
+				index := map[string]int{"malformed receipt": 1, "bad owner": 2, "foreign bytes": 0}[tc.fault]
+				if err := os.Chmod(paths[index], 0600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(paths[index], []byte("foreign"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			raw := make([]string, len(paths))
+			infos := make([]os.FileInfo, len(paths))
+			for j, p := range paths {
+				raw[j] = readManifest(t, p)
+				var err error
+				infos[j], err = os.Stat(p)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			resolveBoxChangeState = func(context.Context, *agentbox.Config) (boxstate.Box, agentbox.ActualState, error) {
+				t.Fatalf("pair-only save inspected %s", tc.runtime)
+				return boxstate.Box{}, agentbox.ActualState{}, nil
+			}
+			var notice bytes.Buffer
+			t.Cleanup(bindCLITestLogger(t, &notice))
+			ctx := controller.WithEffectGate(held(t.Context()), func(context.Context, controller.EffectIntent) error { return nil })
+			next := *cfg
+			next.Model, next.Effort = tc.model, tc.effort
+			var err error
+			if tc.edit {
+				before, readErr := os.ReadFile(cfg.Path())
+				if readErr != nil {
+					t.Fatal(readErr)
+				}
+				controllerDocumentFn = func(string, string, string) (editDocument, error) {
+					return editDocument{Revision: "current", Data: before}, nil
+				}
+				body, marshalErr := strictyaml.Marshal(&next)
+				if marshalErr != nil {
+					t.Fatal(marshalErr)
+				}
+				payload, marshalErr := json.Marshal(editDocument{Revision: "current", Data: body})
+				if marshalErr != nil {
+					t.Fatal(marshalErr)
+				}
+				_, err = runControllerDocument(ctx, controller.Request{Method: "box.edit.apply", Space: cfg.Space, Args: []string{cfg.Name}, Payload: payload}, "")
+			} else {
+				opts := setOptions{}
+				if next.Model != cfg.Model {
+					opts.Model = &next.Model
+				}
+				if next.Effort != cfg.Effort {
+					opts.Effort = &next.Effort
+				}
+				err = runSet(ctx, &notice, cfg.Space, cfg.Name, opts)
+			}
+			saved, readErr := agentbox.Load(cfg.Space, cfg.Name)
+			if err != nil || readErr != nil || saved.Model != next.Model || saved.Effort != next.Effort || saved.ID != cfg.ID || strings.Contains(notice.String(), "overwrote the unverified Codex file") {
+				t.Fatalf("saved %+v, %v %v, output %s", saved, err, readErr, &notice)
+			}
+			for j, p := range paths {
+				info, err := os.Stat(p)
+				if err != nil || !os.SameFile(info, infos[j]) || readManifest(t, p) != raw[j] {
+					t.Fatalf("save touched %s: %v", p, err)
+				}
 			}
 		})
 	}

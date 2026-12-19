@@ -1,6 +1,6 @@
 # Tracked agent launches and settlement
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; resume-file preflight on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes; re-read cited sources when changing behavior. Sources 10 and 13 verified on `ea2f6d0b`. Restart extraction anchors re-read at `df91933d7` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; resume-file preflight on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes; re-read cited sources when changing behavior. Sources 10 and 13 verified on `ea2f6d0b`. Restart extraction anchors re-read at `df91933d7` and accompanying changes; launch-only Codex changes verified at `c449b6f58` and accompanying changes.
 Startup prompt verified at `df91933d7` and accompanying changes.
 Chat CLI, runtime and service anchors re-checked at `7fc8530f` and accompanying changes.
 
@@ -58,7 +58,9 @@ the inspected run. It passes the same selection to tracked and untracked
 launches so native model and conversation args compose with the selected
 route. Reattaching to a live holder skips selection. Claude uses its profile's
 append file with snapshots disabled. The Codex adapter refreshes its
-private requirements from the installed prompt. Legacy containers get
+private requirements from the installed prompt and current model request.
+A launch overwrite of an unverified managed file reports the box name
+once on stderr. Legacy containers get
 no new publication. Only a selected reminder supplies
 `YOLOCTL_TEAM_SELECTOR`. Other managed agent launches clear it. [14](#source-14)
 [15](#source-15) [16](#source-16)
@@ -79,5 +81,5 @@ no new publication. Only a selected reminder supplies
 12. <a id="source-12"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L338-L378) — `endSession`, `cleanupManagedSession`, the restart and recreate close details.
 13. <a id="source-13"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L247-L295) — `runControllerDocument` plans and applies the requested change; allocations enter `reconcileAndPrint`.
 14. <a id="source-14"></a> [Selected launch paths](../../cmd/yoloctl/session_client.go#L642-L755) — preparation before tracked and untracked launch.
-15. <a id="source-15"></a> [Observed prompt preparation](../../cmd/yoloctl/box_prompt.go#L21-L59) — expected run and Codex refresh.
+15. <a id="source-15"></a> [Observed prompt preparation](../../cmd/yoloctl/box_prompt.go#L22-L51) — expected run and Codex refresh.
 16. <a id="source-16"></a> [Routes and environment](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`; `agentLaunchArgv` in opencode_launch.go L25-L50.

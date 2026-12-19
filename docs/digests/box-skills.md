@@ -72,7 +72,7 @@ through the SessionStart hook. [12](#source-12) [15](#source-15)
 9. <a id="source-9"></a> [Version and rendering](../../internal/agentbox/prompt_text_render.go#L28-L108) — `version` and `renderPrompt`.
 10. <a id="source-10"></a> [Record](../../internal/agentbox/prompt_text.go#L47-L77) — `PromptRecord`.
 11. <a id="source-11"></a> [Installation checks](../../internal/agentbox/prompt_text.go#L179-L318) — `loadObservedPromptText` and `verifyPromptText`.
-12. <a id="source-12"></a> [Launch](../../cmd/yoloctl/box_prompt.go#L21-L59) — `prepareSessionPrompt`.
+12. <a id="source-12"></a> [Launch](../../cmd/yoloctl/box_prompt.go#L22-L51) — `prepareSessionPrompt`.
 13. <a id="source-13"></a> [Reminder](../../internal/agentbox/prompt_text.go#L331-L400) — `prepareLaunch` and `RefreshPromptSelectors`.
 14. <a id="source-14"></a> [Runtime comparison](../../internal/agentbox/diff.go#L230-L253) — `diff`.
 15. <a id="source-15"></a> [Profile routes](../../internal/agentprofile/default_prompt.go#L16-L82) — `WithDefaultPrompt`.

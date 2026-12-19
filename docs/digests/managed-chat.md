@@ -146,7 +146,7 @@ publishes the new ledger with no previous-seed hint. [32](#source-32) [33](#sour
 3. <a id="source-3"></a> [Native state store](../../internal/managedchat/store.go#L23) — `Store`, `EnsureBackend`, `Prepare`, `Enroll`, `RevokeTarget`, `Revoke`.
 4. <a id="source-4"></a> [Ownership verification](../../internal/managedchat/verify.go#L14) — `Verify`.
 5. <a id="source-5"></a> [Chat paths](../../internal/layout/chat.go#L24) — path helpers.
-6. <a id="source-6"></a> [Declaration identity](../../internal/agentbox/identity.go#L16) — `NewIdentity`, `preserveIdentity`.
+6. <a id="source-6"></a> [Declaration identity](../../internal/agentbox/identity.go#L18-L55) — `NewIdentity`, `preserveIdentity`.
 7. <a id="source-7"></a> [Chat archive](../../internal/spacearchive/chat.go#L25) — `writeChatState`, `validateChatEntry`, `restoreChatState`.
 8. <a id="source-8"></a> [Controller integration](../../internal/controller/chat.go#L14) — `NativeChatStore`, `ReidentifyImportedChat`.
 9. <a id="source-9"></a> [Store regressions](../../internal/managedchat/store_test.go#L1) — ownership, interrupted writes, name reuse, revoke by name or ID, paths.

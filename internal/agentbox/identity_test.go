@@ -7,6 +7,8 @@ import (
 
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/manifestio"
+	"github.com/leogr/yoloctl/internal/strictyaml"
+	"github.com/leogr/yoloctl/internal/trigger"
 )
 
 func TestDeclarationIdentitySurvivesEditsButNotNameReuse(t *testing.T) {
@@ -69,5 +71,33 @@ func TestOrdinaryLegacySavesDoNotMintDeclarationIdentity(t *testing.T) {
 	c.ID = ""
 	if err := c.Save(); err != nil || c.ID != id {
 		t.Fatal("ordinary edit lost explicitly enrolled identity", err)
+	}
+}
+
+func TestLegacyCodexModelSaveWithUnchangedTriggersDoesNotAssignIdentity(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	c := &Config{SchemaVersion: SchemaVersion, Name: "legacy", Space: "work", Agent: "codex", Account: "shared", Image: "img:1", Model: "sol", Triggers: trigger.List{{Name: "check", On: trigger.BoxStarted, Run: trigger.Action{Recipe: "workdir-changes"}}}}
+	path, err := layout.BoxPath(c.Space, c.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := strictyaml.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manifestio.Write(path, raw, fileMode); err != nil {
+		t.Fatal(err)
+	}
+	c, err = Load(c.Space, c.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Model = "terra"
+	if err := c.Save(); err != nil || c.ID != "" {
+		t.Fatalf("pair save assigned identity %q: %v", c.ID, err)
+	}
+	c.Triggers[0].Name = "changed"
+	if err := c.Save(); err != nil || layout.ValidateIdentity(c.ID) != nil {
+		t.Fatalf("trigger change did not assign identity: %q, %v", c.ID, err)
 	}
 }

@@ -165,7 +165,7 @@ Model-request fields verified on `e8308768` and accompanying changes.
 16. <a id="source-16"></a> [cmd/yoloctl/controller_client_test.go](../../cmd/yoloctl/controller_client_test.go#L18) — host alias, disk identity, project-path and pre-dispatch command regressions.
 17. <a id="source-17"></a> [resolved_image.go](../../internal/agentbox/resolved_image.go#L12) — image validation at resolution.
 18. <a id="source-18"></a> [agentbox_reconcile_test.go](../../cmd/yoloctl/agentbox_reconcile_test.go#L71) — reject invalid changes; repair a missing image.
-19. <a id="source-19"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L773-L777) — image validation at persistence.
+19. <a id="source-19"></a> [agentbox.go](../../internal/agentbox/agentbox.go#L772-L775) — image validation at persistence.
 20. <a id="source-20"></a> [internal/vm/vm.go](../../internal/vm/vm.go#L1) — `Driver`, `ForSpace`
 21. <a id="source-21"></a> [bootstrap](../../internal/spaceconfig/bootstrap.go#L63) — `VMSettings`, `Validate`.
 22. <a id="source-22"></a> [assets/lima/yoloctl.yaml.tmpl](../../assets/lima/yoloctl.yaml.tmpl#L6) — image pins and system provisioning.
@@ -188,5 +188,5 @@ Model-request fields verified on `e8308768` and accompanying changes.
 39. <a id="source-39"></a> [Host paths](../../cmd/yoloctl/agentstate.go#L116-L260) — tmpfs skipped by account-slot normalization, `canonicalizeUserMountSources` and `agentboxHostMounts`; also skipped in copy's `stripManagedStateMounts`, import remap and `validateImportedGrants`, and trigger path checks.
 40. <a id="source-40"></a> [Operator paths](../../cmd/yoloctl/controller_operator.go#L439-L520) — `mapOperatorPath`, `translateOperatorRequest`; the host's `expandControllerPaths` forwards the token the same way.
 
-41. <a id="source-41"></a> [Upgrade projection](../../internal/agentbox/upgrade.go#L30-L120) — `ProjectUpgradeManifest`, `LoadUpgradeView`. nested trigger projection (`internal/trigger/trigger.go:L260`) and identity repair (`internal/agentbox/identity.go:L65`).
+41. <a id="source-41"></a> [Upgrade projection](../../internal/agentbox/upgrade.go#L50-L121) — `ProjectUpgradeManifest`, `LoadUpgradeView`. nested trigger projection (`internal/trigger/trigger.go:L260`) and identity repair (`internal/agentbox/identity.go:L65`).
 42. <a id="source-42"></a> [Explicit declaration publication](../../cmd/yoloctl/controller_declarations_upgrade.go#L116-L224) — `upgradeOneDeclaration`, `publishUpgradedDeclaration`. host corrective edit (`cmd/yoloctl/controller_declarations_repair.go:L20`), revision and dispatch (`cmd/yoloctl/controller_documents.go:L184-L252`).

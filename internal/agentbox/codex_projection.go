@@ -100,6 +100,7 @@ type CodexProjection struct {
 	Declaration     string `json:"declaration,omitempty"`
 	ContainerID     string `json:"container_id,omitempty"`
 	RuntimeTable    string `json:"runtime_table,omitempty"`
+	RuntimeVersion  string `json:"runtime_version,omitempty"`
 	RuntimeUpdate   bool   `json:"runtime_update,omitempty"`
 	Version         string `json:"version,omitempty"`
 	Model           string `json:"model,omitempty"`
@@ -113,6 +114,8 @@ type CodexProjection struct {
 
 	// Set only by a matching inspection of the retained private bind.
 	acceptUnassignedOwner bool
+	// A launch uses the existing receipt, even if its publication digest is missing.
+	publicationSeen bool
 }
 
 func codexProjectionPaths(c *Config) (boxdata.Storage, string, string, error) {
@@ -268,18 +271,14 @@ func verifiedCodexRequirements(c *Config, storage boxdata.Storage, path, ownerPa
 // Record both identities while Save still holds the old declaration. If the
 // manifest write fails, the empty owner remains valid and a later assignment
 // can replace the prospective ID. The next publication finalizes ownership.
-func (c *Config) recordCodexIdentityAssignment(manifest, previousAgent string) error {
-	if !spaceenv.Native() || c.ID == "" || c.Agent != previousAgent || agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) != agentprofile.ModelCodex {
+func (c *Config) recordCodexIdentityAssignment(previous *Config) error {
+	if !spaceenv.Native() || c.ID == "" || c.Agent != previous.Agent || !c.RequiresCodexRequirements() {
 		return nil
 	}
 	state, err := readCodexProjection(c)
 	if err != nil || state == nil || state.Declaration != "" {
-		// The ordinary projection refresh handles unavailable receipts.
+		// Allocation or launch handles unavailable receipts.
 		return nil
-	}
-	previous, err := Open(manifest)
-	if err != nil {
-		return err
 	}
 	if previous.ID != "" || previous.Name != c.Name || previous.Space != c.Space || previous.Agent != c.Agent {
 		return nil
@@ -298,7 +297,7 @@ func (c *Config) recordCodexIdentityAssignment(manifest, previousAgent string) e
 	ownerPath := codexRequirementsOwnerPath(receipt)
 	hash, owner, err := verifiedCodexRequirements(previous, storage, file, ownerPath, false)
 	if err != nil || hash == "" || hash != state.RequirementsSHA {
-		// Keep an unknown file intact and require allocation to replace it.
+		// Allocation or launch can replace an unknown file later.
 		return nil
 	}
 	if _, _, err := codexProjectionImage(c, *state); err != nil {
@@ -359,7 +358,7 @@ func prepareCodexProjection(c *Config, opts *container.RunOptions, models *model
 	if err != nil {
 		return err
 	}
-	if err := writeCodexProjection(c, state, image, table, "", &codexAllocation{notice: notice}); err != nil {
+	if err := writeCodexProjection(c, state, image, table, "", notice); err != nil {
 		return err
 	}
 	opts.Env[len(opts.Env)-1] = codexProjectionEnabled
@@ -412,10 +411,12 @@ func readCodexProjection(c *Config) (*CodexProjection, error) {
 // ReadMatchingCodexProjection only reports a publication still backed by
 // the requirements bytes and the container that was selected for it.
 func ReadMatchingCodexProjection(c *Config, image, id string) (*CodexProjection, error) {
-	return matchingCodexProjection(c, image, id, false, false)
+	return matchingCodexProjection(c, image, id, false)
 }
 
-func matchingCodexProjection(c *Config, image, id string, resumePublication, retainedRun bool) (*CodexProjection, error) {
+// Select the retained run independently of the generated file. Only a
+// matching declaration and image/container receipt can select its catalog.
+func selectCodexProjection(c *Config, image, id string, retainedRun bool) (*CodexProjection, error) {
 	state, err := readCodexProjection(c)
 	if err != nil || state == nil {
 		return nil, err
@@ -429,23 +430,28 @@ func matchingCodexProjection(c *Config, image, id string, resumePublication, ret
 		}
 		state.acceptUnassignedOwner = retainedRun
 	}
+	return state, nil
+}
+
+func matchingCodexProjection(c *Config, image, id string, retainedRun bool) (*CodexProjection, error) {
+	state, err := selectCodexProjection(c, image, id, retainedRun)
+	if err != nil || state == nil {
+		return nil, err
+	}
+	return verifyCodexPublication(c, state)
+}
+
+func verifyCodexPublication(c *Config, state *CodexProjection) (*CodexProjection, error) {
 	storage, path, receipt, err := codexProjectionPaths(c)
 	if err != nil {
 		return nil, err
 	}
-	hash, owner, err := verifiedCodexRequirements(c, storage, path, codexRequirementsOwnerPath(receipt), state.acceptUnassignedOwner)
+	hash, _, err := verifiedCodexRequirements(c, storage, path, codexRequirementsOwnerPath(receipt), state.acceptUnassignedOwner)
 	if err != nil {
 		return nil, err
 	}
-	if hash == "" {
+	if hash == "" || hash != state.RequirementsSHA {
 		return nil, nil
-	}
-	if hash != state.RequirementsSHA {
-		// If only the last receipt write failed, the owner record links the
-		// observed complete file to this verified image and old selection.
-		if !resumePublication || owner.SHA != hash || owner.PreviousSHA != state.RequirementsSHA {
-			return nil, nil
-		}
 	}
 	return state, nil
 }
@@ -459,7 +465,7 @@ func retainedCodexTeamRun(c *Config, details *container.Details) bool {
 
 // RefreshCodexTeam republishes after the managed launch selects the private
 // prompt. A retained legacy run never selects a new prompt.
-func RefreshCodexTeam(c *Config, details *container.Details) error {
+func RefreshCodexTeam(c *Config, details *container.Details, notice io.Writer) error {
 	if details == nil || details.ID == "" || details.ImageID == "" || !details.MountsObserved {
 		return c.CodexRequirementsVerificationError()
 	}
@@ -478,11 +484,11 @@ func RefreshCodexTeam(c *Config, details *container.Details) error {
 		}
 		return nil
 	}
-	state, err := matchingCodexProjection(c, details.ImageID, details.ID, true, retainedCodexTeamRun(c, details))
-	if err != nil || state == nil {
+	state, err := selectCodexProjection(c, details.ImageID, details.ID, retainedCodexTeamRun(c, details))
+	if err != nil || state == nil || state.Declaration != c.ID && !state.acceptUnassignedOwner {
 		return c.CodexRequirementsVerificationError()
 	}
-	return c.RepublishCodexProjection(*state)
+	return c.RepublishCodexProjection(*state, notice)
 }
 
 // ObserveCodexTeam checks a known v1 container against the
@@ -495,6 +501,21 @@ func ObserveCodexTeam(c *Config, details *container.Details) error {
 // ReadCodexTeamProjection also returns the verified model selection for
 // the full inspection report.
 func ReadCodexTeamProjection(c *Config, details *container.Details) (*CodexProjection, error) {
+	state, err := selectCodexTeamProjection(c, details)
+	if err != nil || state == nil {
+		return nil, err
+	}
+	state, err = verifyCodexPublication(c, state)
+	if err != nil || state == nil {
+		return nil, c.CodexRequirementsVerificationError()
+	}
+	if err := verifyCodexTeamRequirements(c, *state); err != nil {
+		return nil, err
+	}
+	return state, nil
+}
+
+func selectCodexTeamProjection(c *Config, details *container.Details) (*CodexProjection, error) {
 	if details == nil || !details.MountsObserved || details.Env == nil || details.Labels[LabelPromptText] == "" ||
 		agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) != agentprofile.ModelCodex {
 		return nil, nil
@@ -519,11 +540,52 @@ func ReadCodexTeamProjection(c *Config, details *container.Details) (*CodexProje
 	if err := VerifyDataMountRuntime(c, details); err != nil {
 		return nil, err
 	}
-	state, err := matchingCodexProjection(c, details.ImageID, details.ID, false, retainedCodexTeamRun(c, details))
+	state, err := selectCodexProjection(c, details.ImageID, details.ID, retainedCodexTeamRun(c, details))
 	if err != nil || state == nil {
 		return nil, c.CodexRequirementsVerificationError()
 	}
-	if err := verifyCodexTeamRequirements(c, *state); err != nil {
+	return state, nil
+}
+
+// ReadCodexUpdateProjection selects the installation for package maintenance.
+// Generated bytes can be repaired at launch; the run, bind, prompt and image
+// metadata still have to identify the installed catalog.
+func ReadCodexUpdateProjection(c *Config, details *container.Details) (*CodexProjection, error) {
+	if details == nil || details.ID == "" || details.ImageID == "" {
+		return nil, c.CodexRequirementsVerificationError()
+	}
+	var state *CodexProjection
+	var err error
+	if details.Labels[LabelPromptText] != "" {
+		state, err = selectCodexTeamProjection(c, details)
+	} else {
+		selected, selectErr := CodexProjectionMountSelected(c)
+		if selectErr != nil {
+			return nil, c.CodexRequirementsVerificationError()
+		}
+		if !selected {
+			return nil, c.CodexRequirementsMountsError()
+		}
+		state, err = selectCodexProjection(c, details.ImageID, details.ID, false)
+		if err != nil {
+			return nil, c.CodexRequirementsVerificationError()
+		}
+		// Without a retained prompt witness, keep the old assignment proof
+		// for a legacy declaration whose identity was first assigned.
+		if state != nil && state.Declaration != c.ID {
+			state, err = verifyCodexPublication(c, state)
+			if err != nil {
+				return nil, c.CodexRequirementsVerificationError()
+			}
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if state == nil {
+		return nil, c.CodexRequirementsVerificationError()
+	}
+	if _, _, err := codexProjectionImage(c, *state); err != nil {
 		return nil, err
 	}
 	return state, nil
@@ -550,43 +612,9 @@ func verifyCodexTeamRequirements(c *Config, state CodexProjection) error {
 	return nil
 }
 
-func (c *Config) refreshSavedCodexProjection() error {
-	if agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) != agentprofile.ModelCodex || !spaceenv.Native() {
-		return nil
-	}
-	selected, err := CodexProjectionMountSelected(c)
-	if err != nil {
-		return err
-	}
-	if !selected {
-		return releaseCodexProjection(c)
-	}
-	state, err := readCodexProjection(c)
-	if err != nil {
-		return c.CodexRequirementsVerificationError()
-	}
-	if state == nil {
-		return nil
-	}
-	if state.Declaration != c.ID {
-		if state.Declaration != "" {
-			return nil
-		}
-		state, err = matchingCodexProjection(c, state.Image, state.ContainerID, true, false)
-		if err != nil || state == nil {
-			return c.CodexRequirementsVerificationError()
-		}
-	}
-	if state.RequestedModel == c.Model && state.RequestedEffort == c.Effort &&
-		state.NativeOption == modelcatalog.CodexModelOption(c.AgentExtraArgs) {
-		return nil
-	}
-	return c.RepublishCodexProjection(*state)
-}
-
-// RepublishCodexProjection renders the current declaration against the
-// selected image or the container's later verified installation.
-func (c *Config) RepublishCodexProjection(state CodexProjection) error {
+// RepublishCodexProjection renders the current declaration at managed launch
+// against the selected image or the container's later verified installation.
+func (c *Config) RepublishCodexProjection(state CodexProjection, notice io.Writer) error {
 	registry, image, err := codexProjectionImage(c, state)
 	if err != nil {
 		return err
@@ -594,45 +622,90 @@ func (c *Config) RepublishCodexProjection(state CodexProjection) error {
 	table := image.Codex
 	unavailable := ""
 	if state.RuntimeUpdate {
-		if state.RuntimeTable == "" {
-			table, unavailable = nil, codexUpdateRemedy(c)
-		} else {
-			table, err = registry.LoadCodexTable(state.RuntimeTable)
-			if err != nil || table.Platform != state.Platform || table.Version != state.Version {
-				table = nil
-				unavailable = codexUpdateRemedy(c)
-			}
+		if state.RuntimeVersion == "" && state.RuntimeTable != "" {
+			state.RuntimeVersion = state.Version
+		}
+		table = state.runtimeCatalog(registry)
+		if table == nil {
+			unavailable = codexUpdateRemedy(c)
 		}
 	}
-	return c.republishCodexRequirements(state, image, table, unavailable)
+	state.publicationSeen = true
+	return writeCodexProjection(c, state, image, table, unavailable, notice)
 }
 
-// PublishCodexUpdate clears or replaces generated defaults for the run
-// selected by maintenance. The caller verifies the exact run before writing.
+func (state CodexProjection) runtimeCatalog(registry modelcatalog.Registry) *modelcatalog.Catalog {
+	if state.RuntimeTable == "" {
+		return nil
+	}
+	version := state.RuntimeVersion
+	if version == "" {
+		version = state.Version
+	}
+	table, err := registry.LoadCodexTable(state.RuntimeTable)
+	if err != nil || table.Platform != state.Platform || table.Version != version {
+		return nil
+	}
+	return table
+}
+
+// CodexUpdateReason reports whether the selected installation catalog is
+// currently unavailable, independent of the last published defaults.
+func (c *Config) CodexUpdateReason(state CodexProjection) string {
+	if !state.RuntimeUpdate {
+		return ""
+	}
+	registry, err := codexImageRegistry()
+	if err != nil || state.runtimeCatalog(registry) == nil {
+		return codexUpdateRemedy(c)
+	}
+	return ""
+}
+
+// PublishCodexUpdate changes only the selected installation catalog. The
+// published requirements and their ownership are applied at the next launch.
 func (c *Config) PublishCodexUpdate(state CodexProjection, id string, table *modelcatalog.Catalog) error {
-	registry, image, err := codexProjectionImage(c, state)
+	registry, _, err := codexProjectionImage(c, state)
 	if err != nil {
 		return err
 	}
 	state.ContainerID, state.RuntimeUpdate = id, true
-	state.RuntimeTable, state.Version = "", ""
-	unavailable := codexUpdateRemedy(c)
+	state.RuntimeTable, state.RuntimeVersion = "", ""
 	if table != nil {
 		state.RuntimeTable, err = registry.SaveCodexTable(table)
 		if err != nil {
 			return err
 		}
-		unavailable = ""
+		state.RuntimeVersion = table.Version
 	}
-	return c.republishCodexRequirements(state, image, table, unavailable)
+	return c.writeCodexSelection(state)
 }
 
-func (c *Config) republishCodexRequirements(state CodexProjection, image *modelcatalog.ImageModels, table *modelcatalog.Catalog, unavailable string) error {
-	err := writeCodexProjection(c, state, image, table, unavailable, nil)
-	if errors.Is(err, errCodexUnverified) {
-		return c.CodexRequirementsVerificationError()
+// RestoreCodexUpdate restores the receipt after a proven unchanged install.
+func (c *Config) RestoreCodexUpdate(state CodexProjection) error {
+	return c.writeCodexSelection(state)
+}
+
+func (c *Config) writeCodexSelection(state CodexProjection) error {
+	storage, _, statePath, err := codexProjectionPaths(c)
+	if err != nil {
+		return err
 	}
-	return err
+	if err := storage.Verify(c.Name, []string{agentnpm.CodexDataFolder}); err != nil {
+		return dataStorageError(c, err)
+	}
+	return writeCodexProjectionReceipt(c, storage, statePath, state)
+}
+
+func writeCodexProjectionReceipt(c *Config, storage boxdata.Storage, statePath string, state CodexProjection) error {
+	data, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	if err := safepath.WriteFile(storage.Disk, statePath, data, 0o600); err != nil {
+		return promptTextWriteError(c, filepath.Join(storage.Disk, statePath), err)
+	}
+	return nil
 }
 
 func codexProjectionImage(c *Config, state CodexProjection) (modelcatalog.Registry, *modelcatalog.ImageModels, error) {
@@ -654,11 +727,9 @@ func codexUpdateRemedy(c *Config) string {
 	return fmt.Sprintf("the installed Codex catalog is unavailable; run yoloctl agent update codex --agentbox %s --space %s", c.Name, c.Space)
 }
 
-// Only the two authorized creation paths supply an allocation. Refreshes,
-// maintenance and model changes cannot claim an unverified file.
-type codexAllocation struct{ notice io.Writer }
-
-func writeCodexProjection(c *Config, state CodexProjection, image *modelcatalog.ImageModels, table *modelcatalog.Catalog, unavailable string, allocation *codexAllocation) error {
+// The shared allocation and managed-launch writer replaces an unverified
+// occupant atomically, announcing it once even if later publication fails.
+func writeCodexProjection(c *Config, state CodexProjection, image *modelcatalog.ImageModels, table *modelcatalog.Catalog, unavailable string, notice io.Writer) error {
 	team, err := readInstalledCodexTeamText(c)
 	if err != nil {
 		return err
@@ -682,25 +753,32 @@ func writeCodexProjection(c *Config, state CodexProjection, image *modelcatalog.
 	}
 	ownerPath := codexRequirementsOwnerPath(statePath)
 	previous, owner, err := verifiedCodexRequirements(c, storage, requirementsPath, ownerPath, state.acceptUnassignedOwner)
-	overwrite := allocation != nil && errors.Is(err, errCodexUnverified)
+	overwrite := errors.Is(err, errCodexUnverified)
 	if err != nil && !overwrite {
 		return err
 	}
-	// The receipt follows the file ownership even when first assigning an
-	// ID leaves the installed instructions and model bytes unchanged.
+	if state.publicationSeen && previous != "" && previous != state.RequirementsSHA {
+		// A failed final receipt write may leave the complete successor
+		// linked to the preceding publication by the owner record.
+		overwrite = owner.SHA != previous || owner.PreviousSHA != state.RequirementsSHA
+	}
 	adoptOwner := owner.Declaration != nil && *owner.Declaration != c.ID
 	state.Declaration = c.ID
 	state.RequirementsSHA = codexRequirementsDigest(requirements)
-	data, err := json.Marshal(state)
-	if err != nil {
-		return err
+	if !overwrite && (adoptOwner || previous != state.RequirementsSHA) {
+		err := publishCodexRequirements(c, storage, requirementsPath, ownerPath, previous, state.RequirementsSHA, requirements)
+		if errors.Is(err, errCodexUnverified) {
+			overwrite = true // A file appeared during exclusive creation.
+		} else if err != nil {
+			return err
+		}
 	}
 	if overwrite {
 		// Do not grant the old file an owner, even for byte-identical input.
 		err := safepath.WriteFileOwned(storage.Disk, requirementsPath, requirements, 0o400, storage.UID, storage.GID)
 		var committed *atomicfile.CommitError
-		if allocation.notice != nil && (err == nil || errors.As(err, &committed)) {
-			_, _ = fmt.Fprintf(allocation.notice, codexRequirementsOverwriteNotice+"\n", c.Name)
+		if notice != nil && (err == nil || errors.As(err, &committed)) {
+			_, _ = fmt.Fprintf(notice, codexRequirementsOverwriteNotice+"\n", c.Name)
 		}
 		if err != nil {
 			return promptTextWriteError(c, filepath.Join(storage.Disk, requirementsPath), err)
@@ -708,20 +786,14 @@ func writeCodexProjection(c *Config, state CodexProjection, image *modelcatalog.
 		if err := writeCodexRequirementsOwner(c, storage, ownerPath, codexRequirementsOwner{Declaration: &c.ID, SHA: state.RequirementsSHA}); err != nil {
 			return err
 		}
-	} else if adoptOwner || previous != state.RequirementsSHA {
-		if err := publishCodexRequirements(c, storage, requirementsPath, ownerPath, previous, state.RequirementsSHA, requirements); err != nil {
-			return err
-		}
 	}
-	if err := safepath.WriteFile(storage.Disk, statePath, data, 0o600); err != nil {
-		return promptTextWriteError(c, filepath.Join(storage.Disk, statePath), err)
-	}
-	return nil
+	return writeCodexProjectionReceipt(c, storage, statePath, state)
 }
 
 func renderCodexProjection(c *Config, state CodexProjection, image *modelcatalog.ImageModels, table *modelcatalog.Catalog, unavailable, team string) (CodexProjection, []byte, error) {
 	base := []byte(*image.CodexSystemRequirements)
 	state.Model, state.Effort, state.Reason = "", "", unavailable
+	state.Version = ""
 	state.RequestedModel, state.RequestedEffort = c.Model, c.Effort
 	state.NativeOption = modelcatalog.CodexModelOption(c.AgentExtraArgs)
 	if table != nil {
@@ -788,6 +860,8 @@ func composeCodexRequirements(base []byte, model, effort, team string) ([]byte, 
 	return requirements, nil
 }
 
+var createCodexRequirementsFile = safepath.CreateFileOwned
+
 func publishCodexRequirements(c *Config, storage boxdata.Storage, requirementsPath, ownerPath, previous, next string, requirements []byte) error {
 	// Either the previous or the next complete file can be present if the
 	// controller stops between writes. Persist the proof before publication.
@@ -800,7 +874,7 @@ func publishCodexRequirements(c *Config, storage boxdata.Storage, requirementsPa
 	}
 	publish := safepath.WriteFileOwned
 	if previous == "" {
-		publish = safepath.CreateFileOwned
+		publish = createCodexRequirementsFile
 	}
 	if err := publish(storage.Disk, requirementsPath, requirements, 0o400, storage.UID, storage.GID); err != nil {
 		if errors.Is(err, fs.ErrExist) {

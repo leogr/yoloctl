@@ -441,6 +441,14 @@ func TestDetachedLifecycleStartsAndReusesHolder(t *testing.T) {
 				})
 				holderUnitActiveFn = func(context.Context, *container.Client, string) bool { return active }
 				holderStarts := 0
+				promptCalls := 0
+				oldPrompt := prepareSessionPromptFn
+				t.Cleanup(func() { prepareSessionPromptFn = oldPrompt })
+				prepareSessionPromptFn = func(_ context.Context, _ *container.Client, _ *agentbox.Config, w io.Writer) (agentbox.PromptLaunch, error) {
+					promptCalls++
+					_, _ = io.WriteString(w, "fixture overwrite\n")
+					return agentbox.PromptLaunch{}, nil
+				}
 				oldStart := startHolderUnitFn
 				t.Cleanup(func() { startHolderUnitFn = oldStart })
 				startHolderUnitFn = func(_ context.Context, _ *container.Client, spec session.UnitSpec) error {
@@ -457,7 +465,7 @@ func TestDetachedLifecycleStartsAndReusesHolder(t *testing.T) {
 					args = append(args, "--no-attach")
 				}
 				out := runStartCommand(t, cmd, args)
-				if out.err != nil || holderStarts != 1 || preparations != 1 ||
+				if out.err != nil || holderStarts != 1 || preparations != 1 || promptCalls != 1 || strings.Count(out.output, "fixture overwrite") != 1 ||
 					!strings.Contains(out.output, "attach with: yoloctl box attach coder --space default") {
 					t.Fatalf("holder starts=%d prepares=%d: %v\n%s", holderStarts, preparations, out.err, out.output)
 				}
@@ -470,7 +478,7 @@ func TestDetachedLifecycleStartsAndReusesHolder(t *testing.T) {
 				if _, err := ensureAgentSession(t.Context(), container.New("default"), "default", "coder", io.Discard, true, nil, sessionStartOptions{}); err != nil {
 					t.Fatal(err)
 				}
-				if holderStarts != 1 || preparations != 1 {
+				if holderStarts != 1 || preparations != 1 || promptCalls != 1 || strings.Contains(out.output, "fixture overwrite") {
 					t.Fatalf("holder reuse started %d sessions and prepared %d binaries", holderStarts, preparations)
 				}
 			})
@@ -843,7 +851,7 @@ func TestDetachedStartReportsRunReadFailureDuringPromptPreparation(t *testing.T)
 	promptReads := 0
 	oldPrepare := prepareSessionPromptFn
 	t.Cleanup(func() { prepareSessionPromptFn = oldPrepare })
-	prepareSessionPromptFn = func(ctx context.Context, client *container.Client, cfg *agentbox.Config) (agentbox.PromptLaunch, error) {
+	prepareSessionPromptFn = func(ctx context.Context, client *container.Client, cfg *agentbox.Config, errw io.Writer) (agentbox.PromptLaunch, error) {
 		if !container.ExpectedRunsFrom(ctx).Has(cfg.Name) {
 			t.Fatal("prompt preparation ran without the previously bound container")
 		}
@@ -851,7 +859,7 @@ func TestDetachedStartReportsRunReadFailureDuringPromptPreparation(t *testing.T)
 		if err := os.WriteFile(filepath.Join(dir, "same-running.json"), []byte("malformed inspect reply"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		return prepareSessionPrompt(ctx, client, cfg)
+		return prepareSessionPrompt(ctx, client, cfg, errw)
 	}
 	cmd := newAgentboxStartCmd()
 	cmd.SetContext(container.WithExpectedRuns(t.Context()))

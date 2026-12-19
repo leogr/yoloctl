@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
@@ -18,7 +19,7 @@ var (
 	refreshCodexTeamFn     = agentbox.RefreshCodexTeam
 )
 
-func prepareSessionPrompt(ctx context.Context, client *container.Client, cfg *agentbox.Config) (agentbox.PromptLaunch, error) {
+func prepareSessionPrompt(ctx context.Context, client *container.Client, cfg *agentbox.Config, errw io.Writer) (agentbox.PromptLaunch, error) {
 	if !spaceenv.Native() || !cfg.HasAgent() {
 		return agentbox.PromptLaunch{}, nil
 	}
@@ -26,10 +27,10 @@ func prepareSessionPrompt(ctx context.Context, client *container.Client, cfg *ag
 	if err != nil {
 		return agentbox.PromptLaunch{}, fmt.Errorf("read box %s before its session: %w", cfg.Name, err)
 	}
-	return prepareInspectedPromptLaunch(cfg, details)
+	return prepareInspectedPromptLaunch(cfg, details, errw)
 }
 
-func prepareInspectedPromptLaunch(cfg *agentbox.Config, details *container.Details) (agentbox.PromptLaunch, error) {
+func prepareInspectedPromptLaunch(cfg *agentbox.Config, details *container.Details, errw io.Writer) (agentbox.PromptLaunch, error) {
 	team, err := preparePromptLaunchFn(cfg, details)
 	if err != nil {
 		return agentbox.PromptLaunch{}, teamLaunchError(cfg.Space, err)
@@ -41,7 +42,7 @@ func prepareInspectedPromptLaunch(cfg *agentbox.Config, details *container.Detai
 		cliWarn(logging.Session, "box %s has a saved role that is not installed. Run yoloctl box set %s --role %s --space %s", cfg.Name, cfg.Name, agentbox.RoleArgument(cfg.Role), cfg.Space)
 	}
 	if agentprofile.BuiltinTeamAdapter(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.TeamCodex {
-		if err := refreshCodexTeamFn(cfg, details); err != nil {
+		if err := refreshCodexTeamFn(cfg, details, errw); err != nil {
 			return agentbox.PromptLaunch{}, teamLaunchError(cfg.Space, err)
 		}
 	}

@@ -758,7 +758,7 @@ func (c *Config) Validate() error {
 }
 
 // SavedDeclarationError distinguishes a completed manifest write from a
-// failure to refresh its derived projection.
+// failure to release the previous agent's Codex projection.
 type SavedDeclarationError struct{ Cause error }
 
 func (e *SavedDeclarationError) Error() string {
@@ -796,7 +796,7 @@ func (c *Config) Save() error {
 		}
 		path = resolved
 	}
-	previousAgent, err := c.preserveIdentity(path)
+	previous, err := c.preserveIdentity(path)
 	if err != nil {
 		return err
 	}
@@ -812,20 +812,19 @@ func (c *Config) Save() error {
 	if err != nil {
 		return err
 	}
-	if err := c.recordCodexIdentityAssignment(path, previousAgent); err != nil {
-		return err
+	if previous != nil && previous.ID == "" && c.ID != "" {
+		if err := c.recordCodexIdentityAssignment(previous); err != nil {
+			return err
+		}
 	}
 	if err := manifestio.Write(path, raw, fileMode); err != nil {
 		return err
 	}
 	c.path = path
-	if spaceenv.Native() && agentprofile.ModelAdapterFor(agentprofile.AdapterOf(previousAgent)) == agentprofile.ModelCodex && agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) != agentprofile.ModelCodex {
-		err = releaseCodexProjection(c)
-	} else {
-		err = c.refreshSavedCodexProjection()
-	}
-	if err != nil {
-		return &SavedDeclarationError{Cause: err}
+	if spaceenv.Native() && previous != nil && previous.RequiresCodexRequirements() && !c.RequiresCodexRequirements() {
+		if err := releaseCodexProjection(c); err != nil {
+			return &SavedDeclarationError{Cause: err}
+		}
 	}
 	return nil
 }

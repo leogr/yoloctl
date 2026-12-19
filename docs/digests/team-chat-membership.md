@@ -1,6 +1,6 @@
 # Team-mode chat membership
 
-Verification: `b2f297bed451d60fb132cc93b90ac8c72e03cbfa` and accompanying review fixes.
+Verification: `b2f297bed451d60fb132cc93b90ac8c72e03cbfa` and accompanying review fixes; launch-only Codex changes verified at `c449b6f58` and accompanying changes.
 
 [FACT] Only a real agent in effective `yolo.team` mode automatically enrolls
 when created, copied or edited into team mode, including an agent-kind change. The same creation path handles
@@ -35,9 +35,10 @@ state. The session start report marks the listener unknown when it selected a
 starter, including for a reused member. Otherwise the listener is skipped.
 An unconfirmed invitation or a failed observation after a completed invitation
 requires inspection. Pending publication names `chat ensure` followed by the
-missing `chat channel add` grant. A failed projection refresh after a committed
+missing `chat channel add` grant. A failed release of the former Codex projection after a committed
 declaration write keeps the declaration effect done and gives the missing
-explicit enrollment step if a first membership was planned. A failure before
+explicit enrollment step if a first membership was planned. A retained Codex
+declaration saves without consulting its requirements publication. A failure before
 retirement keeps the warning about permissions the previous container can
 still use, with the team recovery remedy. [8](#source-8)
 [6](#source-6) [9](#source-9) [12](#source-12) [13](#source-13) [14](#source-14) [15](#source-15)
@@ -63,6 +64,6 @@ No container is created during this declaration-only flow. [10](#source-10)
 10. <a id="source-10"></a> [Manage creation receipt](../../cmd/yoloctl/chat_manage_access.go#L104) — `manageManifestReceipt`, `runManageCreateStep`.
 11. <a id="source-11"></a> [Manage follow-up](../../internal/chatui/manage_template.go#L119) — `confirmCreateBox`.
 12. <a id="source-12"></a> [Team recovery](../../cmd/yoloctl/chat_team_membership.go#L270) — `teamEnrollmentFailure` uses recorded invitation outcomes.
-13. <a id="source-13"></a> [Declaration write](../../internal/agentbox/agentbox.go#L761) — `SavedDeclarationError`, `Config.Save` separates completed YAML from later projection failure.
+13. <a id="source-13"></a> [Declaration write](../../internal/agentbox/agentbox.go#L762-L831) — `SavedDeclarationError`, `Config.Save` separates completed YAML from later projection-release failure.
 14. <a id="source-14"></a> [Session start report](../../cmd/yoloctl/lifecycle_events.go#L137) — `reportSessionStarted` records the selected listener starter.
 15. <a id="source-15"></a> [Retained permissions](../../cmd/yoloctl/chat_team_membership.go#L443-L483) — `warnRetainedTeamPermissions`, `teamAllocationFailure`.

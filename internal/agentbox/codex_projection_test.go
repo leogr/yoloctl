@@ -123,7 +123,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		}
 		return opts
 	}
-	create := func(c *Config, image string, enabled bool) {
+	create := func(c *Config, image string, enabled bool) *container.RunOptions {
 		t.Helper()
 		opts := allocate(c, image)
 		want := agentnpm.CodexRequirementsEnv + "=0"
@@ -133,6 +133,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		if !slices.Equal(opts.Env, []string{want}) {
 			t.Fatalf("allocation set %v, want %s", opts.Env, want)
 		}
+		return opts
 	}
 	assertModel := func(c *Config, want string) {
 		t.Helper()
@@ -161,42 +162,192 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 			t.Fatalf("box %s did not project %s: %s (%v)", c.Name, want, raw, err)
 		}
 	}
-	create(coder, first, true)
+	opts := create(coder, first, true)
 	create(reviewer, first, true)
 	assertModel(coder, "gpt-6.2-sol")
 	assertModel(reviewer, "gpt-6.1-terra")
-
-	coder.Model = "gpt-6.2-sol"
-	if err := coder.refreshSavedCodexProjection(); err != nil {
+	details := codexProjectionDetails(coder, opts, "runtime")
+	_, file, receipt, err := codexProjectionPaths(coder)
+	if err != nil {
 		t.Fatal(err)
 	}
-	assertModel(coder, "gpt-6.2-sol")
+	paths := []string{filepath.Join(disk, file), filepath.Join(disk, receipt), filepath.Join(disk, codexRequirementsOwnerPath(receipt))}
+	// The save is deliberately blind to the publication and the installed
+	// prompt. Launch alone applies the current request, including overrides.
+	checkSaved := func(want string) {
+		t.Helper()
+		before := snapshotCodexFiles(t, paths...)
+		if err := coder.Save(); err != nil {
+			t.Fatal(err)
+		}
+		assertCodexFilesUnchanged(t, before)
+		if err := RefreshCodexTeam(coder, details, nil); err != nil {
+			t.Fatal(err)
+		}
+		assertModel(coder, want)
+	}
+	coder.Model = "terra"
+	checkSaved("gpt-6.1-terra")
 	coder.AgentExtraArgs = []string{"--config", "model_reasoning_effort=low"}
-	if err := coder.refreshSavedCodexProjection(); err != nil {
-		t.Fatal(err)
-	}
-	assertModel(coder, "")
+	checkSaved("")
 	coder.Model, coder.AgentExtraArgs = "sol", nil
-	if err := coder.refreshSavedCodexProjection(); err != nil {
-		t.Fatal(err)
-	}
+	checkSaved("gpt-6.2-sol")
 	state, err := ReadCodexProjection(coder)
 	if err != nil || state == nil {
 		t.Fatalf("projection before update: %+v, %v", state, err)
 	}
+	published := snapshotCodexFiles(t, paths[0], paths[2])
 	if err := coder.PublishCodexUpdate(*state, "runtime", nil); err != nil {
 		t.Fatal(err)
 	}
-	assertModel(coder, "")
+	assertCodexFilesUnchanged(t, published)
+	assertModel(coder, "gpt-6.2-sol")
+	invalid, err := ReadCodexProjection(coder)
+	if err != nil || invalid.Version != state.Version || invalid.RuntimeTable != "" || !invalid.RuntimeUpdate || coder.CodexUpdateReason(*invalid) == "" {
+		t.Fatalf("invalidation lost the publication: %+v, %v", invalid, err)
+	}
+
+	// Failed or canceled installation leaves the catalog unavailable. A
+	// proven unchanged installation restores the previous receipt only.
+	if err := coder.RestoreCodexUpdate(*state); err != nil {
+		t.Fatal(err)
+	}
+	assertCodexFilesUnchanged(t, published)
+	restored, err := ReadCodexProjection(coder)
+	if err != nil || *restored != *state {
+		t.Fatalf("restore %+v %v", restored, err)
+	}
+	coder.Model = "gpt-6.4-sol"
+	if err := coder.Save(); err != nil {
+		t.Fatal(err)
+	}
+	assertCodexFilesUnchanged(t, published)
+	if err := coder.PublishCodexUpdate(*state, "runtime", nil); err != nil {
+		t.Fatal(err)
+	}
+	assertCodexFilesUnchanged(t, published)
+	// Install B before launch, without changing either published file.
 	updated := newTable("0.177.0", `{"models":[{"slug":"gpt-6.4-sol","visibility":"list"}]}`)
 	if err := coder.PublishCodexUpdate(*state, "runtime", updated); err != nil {
 		t.Fatal(err)
 	}
+	assertCodexFilesUnchanged(t, published)
+	selected, err := ReadCodexProjection(coder)
+	if err != nil || selected.RuntimeVersion != updated.Version || selected.Version != state.Version || coder.CodexUpdateReason(*selected) != "" {
+		t.Fatalf("selection changed publication: %+v, %v", selected, err)
+	}
+	if err := RefreshCodexTeam(coder, details, nil); err != nil {
+		t.Fatal(err)
+	}
 	assertModel(coder, "gpt-6.4-sol")
+	migrated, err := ReadCodexProjection(coder)
+	if err != nil || migrated.RuntimeVersion != updated.Version || migrated.Version != updated.Version {
+		t.Fatalf("new publication %+v %v", migrated, err)
+	}
+	// Older selected-runtime receipts used the published version for
+	// catalog identity. The next launch carries it into runtime_version.
+	legacySelection := *migrated
+	legacySelection.RuntimeVersion = ""
+	if err := coder.RestoreCodexUpdate(legacySelection); err != nil {
+		t.Fatal(err)
+	}
+	if coder.CodexUpdateReason(legacySelection) != "" {
+		t.Fatal("old selector lost its version proof")
+	}
+	if err := RefreshCodexTeam(coder, details, nil); err != nil {
+		t.Fatal(err)
+	}
+	migrated, err = ReadCodexProjection(coder)
+	if err != nil || migrated.RuntimeVersion != updated.Version {
+		t.Fatalf("old selection was not retained: %+v %v", migrated, err)
+	}
+	// A failed capture (or a cancellation after invalidation) leaves the
+	// preceding publication in place until the next launch.
+	published = snapshotCodexFiles(t, paths[0], paths[2])
+	if err := coder.PublishCodexUpdate(*migrated, "runtime", nil); err != nil {
+		t.Fatal(err)
+	}
+	assertCodexFilesUnchanged(t, published)
+	if err := RefreshCodexTeam(coder, details, nil); err != nil {
+		t.Fatal(err)
+	}
+	assertModel(coder, "")
+	unavailable, err := ReadCodexProjection(coder)
+	if err != nil || unavailable.Version != "" || unavailable.Model != "" || unavailable.RequestedModel != coder.Model || coder.CodexUpdateReason(*unavailable) == "" {
+		t.Fatalf("unavailable projection %+v %v", unavailable, err)
+	}
+	published = snapshotCodexFiles(t, paths[0], paths[2])
+	if err := coder.PublishCodexUpdate(*unavailable, "runtime", updated); err != nil {
+		t.Fatal(err)
+	}
+	assertCodexFilesUnchanged(t, published)
+	recaptured, err := ReadCodexProjection(coder)
+	if err != nil || recaptured.Version != "" || coder.CodexUpdateReason(*recaptured) != "" {
+		t.Fatalf("recapture changed publication or remained unavailable: %+v %v", recaptured, err)
+	}
+	if err := RefreshCodexTeam(coder, details, nil); err != nil {
+		t.Fatal(err)
+	}
+	assertModel(coder, "gpt-6.4-sol")
+	coder.Model = "sol"
+	if err := coder.Save(); err != nil {
+		t.Fatal(err)
+	}
 	create(coder, second, true)
 	assertModel(coder, "gpt-6.3-sol")
 	assertModel(reviewer, "gpt-6.1-terra")
 
+	t.Run("model save still validates mounts and manifest writes", func(t *testing.T) {
+		cfg := *coder
+		cfg.Model = "terra"
+		cfg.DataMounts = boxdata.Declarations{agentnpm.CodexDataFolder: boxdata.ReadOnly}
+		before := snapshotCodexFiles(t, paths...)
+		if err := cfg.Save(); !errors.Is(err, errCodexRequirementsExplicitMount) {
+			t.Fatalf("invalid mount save %v", err)
+		}
+		assertCodexFilesUnchanged(t, before)
+		cfg.DataMounts = nil
+		cfg.path = filepath.Join(t.TempDir(), "manifest.yaml")
+		if err := os.Mkdir(cfg.path, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := cfg.Save(); err == nil {
+			t.Fatal("save succeeded despite manifest I/O failure")
+		}
+		assertCodexFilesUnchanged(t, before)
+		// A readable original declaration whose parent cannot be written
+		// reaches the manifest publication and fails there.
+		if os.Geteuid() != 0 {
+			dir, err := os.MkdirTemp(config, "write-failure-")
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg.path = filepath.Join(dir, "box.yaml")
+			raw, err := os.ReadFile(coder.Path())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := manifestio.Write(cfg.path, raw, fileMode); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(dir, 0500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := os.Chmod(dir, 0700); err != nil {
+					t.Error(err)
+				}
+			})
+			if err := cfg.Save(); !errors.Is(err, os.ErrPermission) {
+				t.Fatalf("manifest write failure %v", err)
+			}
+			current, err := os.ReadFile(cfg.path)
+			if err != nil || !bytes.Equal(raw, current) {
+				t.Fatalf("failed save changed the original declaration: %v", err)
+			}
+			assertCodexFilesUnchanged(t, before)
+		}
+	})
 	t.Run("explicit and masked mounts never permit allocation", func(t *testing.T) {
 		pinned, _ := selections.Lookup(first, "linux/amd64")
 		cfg := *coder
@@ -222,6 +373,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 	t.Run("previous version requirements", func(t *testing.T) {
 		pinned, _ := selections.Lookup(first, "linux/amd64")
 		exercisePreviousRequirements(t, first, pinned)
+		exercisePreviousLaunchRequirements(t, first)
 	})
 
 	t.Run("first allocation regenerates a projection in a restored leaf", func(t *testing.T) {
@@ -353,15 +505,20 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		// would return empty. The verified v1 bind must report damage.
 		observedTeamError = &PromptTextDamage{Box: cfg.Name, Space: cfg.Space}
 		team = ""
-		if err := RefreshCodexTeam(cfg, details); !errors.Is(err, observedTeamError) {
+		if err := RefreshCodexTeam(cfg, details, nil); !errors.Is(err, observedTeamError) {
 			t.Fatalf("launch accepted the missing private publication: %v", err)
 		}
 		assertTeam(dev)
 		cfg.Model = "gpt-6.1-terra"
 		before := readFile()
-		if err := cfg.Save(); !errors.Is(err, observedTeamError) || !bytes.Equal(before, readFile()) {
+		installed := readInstalledCodexTeamText
+		readInstalledCodexTeamText = func(*Config) (string, error) { return "", observedTeamError }
+		files := snapshotCodexFiles(t, file, filepath.Join(disk, receipt), filepath.Join(disk, codexRequirementsOwnerPath(receipt)))
+		if err := cfg.Save(); err != nil || !bytes.Equal(before, readFile()) {
 			t.Fatalf("save replaced the last verified requirements after the private publication went missing: %v", err)
 		}
+		assertCodexFilesUnchanged(t, files)
+		readInstalledCodexTeamText = installed
 		saved, err := Load(cfg.Space, cfg.Name)
 		if err != nil || saved.Model != cfg.Model {
 			t.Fatalf("save lost the requested model after the publication error: %+v, %v", saved, err)
@@ -373,17 +530,18 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 			t.Fatal(err)
 		}
 		assertTeam(dev)
-		assertModel(cfg, "gpt-6.1-terra")
+		assertModel(cfg, "gpt-6.2-sol")
 		team = manager
 		if err := ObserveCodexTeam(cfg, details); err == nil || err.Error() != cfg.CodexRequirementsVerificationError().Error() {
 			t.Fatalf("read-only view missed the stale project selection: %v", err)
 		}
-		if err := RefreshCodexTeam(cfg, details); err != nil {
+		if err := RefreshCodexTeam(cfg, details, nil); err != nil {
 			t.Fatal(err)
 		}
 		assertTeam(manager)
+		assertModel(cfg, "gpt-6.1-terra")
 		unchanged := readFile()
-		if err := RefreshCodexTeam(cfg, details); err != nil || !bytes.Equal(unchanged, readFile()) {
+		if err := RefreshCodexTeam(cfg, details, nil); err != nil || !bytes.Equal(unchanged, readFile()) {
 			t.Fatalf("unchanged launch appended or changed the requirements: %v", err)
 		}
 
@@ -412,7 +570,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		if err == nil || state != nil {
 			t.Fatalf("unreadable receipt accepted: %+v, %v", state, err)
 		}
-		if err := RefreshCodexTeam(cfg, details); err == nil || err.Error() != cfg.CodexRequirementsVerificationError().Error() {
+		if err := RefreshCodexTeam(cfg, details, nil); err == nil || err.Error() != cfg.CodexRequirementsVerificationError().Error() {
 			t.Fatalf("unverified launch returned %v", err)
 		}
 		team = dev
@@ -432,8 +590,9 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 			t.Fatalf("read-only view accepted the old receipt: %+v, %v", state, err)
 		}
 		team = manager
-		if err := RefreshCodexTeam(cfg, details); err != nil {
-			t.Fatal(err)
+		var recoveredNotice bytes.Buffer
+		if err := RefreshCodexTeam(cfg, details, &recoveredNotice); err != nil || recoveredNotice.Len() != 0 {
+			t.Fatalf("interrupted publication recovery: %v, %q", err, recoveredNotice.String())
 		}
 		assertTeam(manager)
 
@@ -444,12 +603,19 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		if err := os.WriteFile(file, []byte(occupied), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := RefreshCodexTeam(cfg, details); err == nil || err.Error() != cfg.CodexRequirementsVerificationError().Error() || string(readFile()) != occupied {
-			t.Fatalf("launch overwrote an unknown file: %v", err)
+		selection, err := ReadCodexUpdateProjection(cfg, details)
+		if err != nil || selection == nil {
+			t.Fatalf("maintenance could not select installation with foreign bytes: %+v %v", selection, err)
 		}
 		var notice bytes.Buffer
-		if err := prepareCodexProjection(cfg, opts, pinned, &notice); err != nil || !slices.Contains(opts.Env, codexProjectionEnabled) || string(readFile()) == occupied || notice.String() != fmt.Sprintf(codexRequirementsOverwriteNotice+"\n", cfg.Name) {
-			t.Fatalf("authorized replacement %v %q", err, notice.String())
+		// The failed allocation previews above disabled opts.Env, but the
+		// retained details still carry the original managed link.
+		if err := RefreshCodexTeam(cfg, details, &notice); err != nil || string(readFile()) == occupied || notice.String() != fmt.Sprintf(codexRequirementsOverwriteNotice+"\n", cfg.Name) {
+			t.Fatalf("authorized launch overwrite %v %q", err, notice.String())
+		}
+		notice.Reset()
+		if err := RefreshCodexTeam(cfg, details, &notice); err != nil || notice.Len() != 0 {
+			t.Fatalf("verified repeat %v %q", err, notice.String())
 		}
 	})
 
@@ -607,34 +773,15 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 
 		wrongRun := *details
 		wrongRun.ImageID = second
-		if err := RefreshCodexTeam(reloaded, &wrongRun); err == nil {
+		if err := RefreshCodexTeam(reloaded, &wrongRun, nil); err == nil {
 			t.Fatal("adopted an unassigned projection for a different image")
 		}
 		wrongRun = *details
 		wrongRun.Mounts = nil
-		if err := RefreshCodexTeam(reloaded, &wrongRun); err == nil {
+		if err := RefreshCodexTeam(reloaded, &wrongRun, nil); err == nil {
 			t.Fatal("adopted an unassigned projection without its live bind")
 		}
 
-		for _, invalid := range [][]byte{
-			nil,
-			[]byte(`{"sha256":"` + codexRequirementsDigest(requirements) + `"}`),
-			[]byte(`{"declaration":"","sha256":"wrong"}`),
-		} {
-			if invalid == nil {
-				if err := os.Remove(ownerPath); err != nil {
-					t.Fatal(err)
-				}
-			} else if err := os.WriteFile(ownerPath, invalid, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if err := RefreshCodexTeam(reloaded, details); err == nil || err.Error() != cfg.CodexRequirementsVerificationError().Error() {
-				t.Fatalf("adopted unverified requirements: %v", err)
-			}
-		}
-		if err := os.WriteFile(ownerPath, owner, 0o600); err != nil {
-			t.Fatal(err)
-		}
 		receiptPath := filepath.Join(disk, receipt)
 		requirementsPath := filepath.Join(disk, file)
 		oldReceipt := readBytes(receiptPath)
@@ -658,18 +805,39 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		for i, invalid := range [][]byte{nil, []byte(`{"sha256":"` + codexRequirementsDigest(requirements) + `"}`), []byte(`{"declaration":"","sha256":"wrong"}`)} {
+			restore(owner, requirements)
+			if invalid == nil {
+				if err := os.Remove(ownerPath); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(ownerPath, invalid, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var notice bytes.Buffer
+			if err := RefreshCodexTeam(reloaded, details, &notice); err != nil || notice.String() != fmt.Sprintf(codexRequirementsOverwriteNotice+"\n", reloaded.Name) {
+				t.Fatalf("unverified owner %d: %v %q", i, err, notice.String())
+			}
+		}
 		restore(alternateOwner, previousBytes)
-		if err := RefreshCodexTeam(reloaded, details); err == nil || err.Error() != cfg.CodexRequirementsVerificationError().Error() {
-			t.Fatalf("assignment replaced bytes outside its verified digest: %v", err)
+		var notice bytes.Buffer
+		if err := RefreshCodexTeam(reloaded, details, &notice); err != nil || notice.String() != fmt.Sprintf(codexRequirementsOverwriteNotice+"\n", reloaded.Name) {
+			t.Fatalf("assignment replaced unverified bytes: %v %q", err, notice.String())
 		}
 		restore(owner, requirements)
+
 		for _, action := range []string{"save", "recreate"} {
 			t.Run(action+" before launch", func(t *testing.T) {
 				trial := *reloaded
 				trial.Model = "sol"
 				switch action {
 				case "save":
+					before := snapshotCodexFiles(t, requirementsPath, receiptPath, ownerPath)
 					if err := trial.Save(); err != nil {
+						t.Fatal(err)
+					}
+					assertCodexFilesUnchanged(t, before)
+					if err := RefreshCodexTeam(&trial, details, nil); err != nil {
 						t.Fatal(err)
 					}
 					assertModel(&trial, "gpt-6.2-sol")
@@ -686,10 +854,13 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 					finalized.Declaration == nil || *finalized.Declaration != trial.ID || finalized.AssignedDeclaration != "" {
 					t.Fatalf("%s did not finalize the assigned owner: %+v, %v", action, finalized, err)
 				}
+				if err := reloaded.Save(); err != nil {
+					t.Fatal(err)
+				}
 				restore(owner, requirements)
 			})
 		}
-		if err := RefreshCodexTeam(reloaded, details); err != nil {
+		if err := RefreshCodexTeam(reloaded, details, nil); err != nil {
 			t.Fatal(err)
 		}
 		var proof codexRequirementsOwner
@@ -701,7 +872,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 			t.Fatalf("launch did not retain the projection with the assigned ID: %+v, %v", state, err)
 		}
 		reloaded.ID = NewIdentity()
-		if err := RefreshCodexTeam(reloaded, details); err == nil {
+		if err := RefreshCodexTeam(reloaded, details, nil); err == nil {
 			t.Fatal("adopted a previously assigned owner using another declaration")
 		}
 	})
@@ -747,5 +918,51 @@ func TestComposeCodexRequirementsRoundTrip(t *testing.T) {
 	}
 	if file, err := composeCodexRequirements(base, "", "", strings.Repeat("x", modelcatalog.ImageMetadataLimit)); !errors.Is(err, errCodexRequirementsIncompatible) || file != nil {
 		t.Fatalf("oversized combined requirements accepted: %v", err)
+	}
+}
+
+func codexProjectionDetails(c *Config, opts *container.RunOptions, id string) *container.Details {
+	details := &container.Details{ID: id, Name: c.Name, ImageID: opts.Image, Env: slices.Clone(opts.Env), MountsObserved: true,
+		Labels: map[string]string{LabelPromptText: Mode(c) + ":" + PromptTextVersion(Mode(c)), LabelSpace: c.Space, LabelAgentbox: c.Name, LabelAgent: c.Agent}}
+	for _, mount := range opts.Mounts {
+		details.Mounts = append(details.Mounts, container.DetailMount{Source: mount.Source, Destination: mount.Destination, ReadOnly: mount.ReadOnly})
+	}
+	return details
+}
+
+type codexFileSnapshot struct {
+	path string
+	data []byte
+	info os.FileInfo
+}
+
+func snapshotCodexFiles(t *testing.T, paths ...string) []codexFileSnapshot {
+	t.Helper()
+	var snapshots []codexFileSnapshot
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		snapshots = append(snapshots, codexFileSnapshot{path: path, data: data, info: info})
+	}
+	return snapshots
+}
+
+func assertCodexFilesUnchanged(t *testing.T, snapshots []codexFileSnapshot) {
+	t.Helper()
+	for _, snapshot := range snapshots {
+		data, err := os.ReadFile(snapshot.path)
+		if err != nil || !bytes.Equal(data, snapshot.data) {
+			t.Fatalf("changed publication bytes at %s: %v", snapshot.path, err)
+		}
+		info, err := os.Stat(snapshot.path)
+		if err != nil || !os.SameFile(info, snapshot.info) {
+			t.Fatalf("replaced publication at %s: %v", snapshot.path, err)
+		}
 	}
 }

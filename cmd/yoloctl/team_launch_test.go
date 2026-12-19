@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -61,7 +62,12 @@ func TestTeamCodexSelectionPrecedesRefresh(t *testing.T) {
 				calls = append(calls, "select")
 				return selected, tc.prepareErr
 			}
-			refreshCodexTeamFn = func(c *agentbox.Config, d *container.Details) error {
+			var notice bytes.Buffer
+			refreshCodexTeamFn = func(c *agentbox.Config, d *container.Details, w io.Writer) error {
+				if w != &notice {
+					t.Fatal("refresh lost session stderr")
+				}
+				_, _ = io.WriteString(w, "fixture overwrite\n")
 				if cfg != c || details != d {
 					t.Fatal("refresh did not receive the inspected declaration and run")
 				}
@@ -75,7 +81,7 @@ func TestTeamCodexSelectionPrecedesRefresh(t *testing.T) {
 				calls = append(calls, "damage")
 				return heavy
 			}
-			got, err := prepareInspectedPromptLaunch(cfg, details)
+			got, err := prepareInspectedPromptLaunch(cfg, details, &notice)
 			if !errors.Is(err, tc.want) || (err == nil && got != selected) {
 				t.Fatalf("selection = %+v (%v), want %+v (%v)", got, err, selected, tc.want)
 			}
@@ -85,6 +91,9 @@ func TestTeamCodexSelectionPrecedesRefresh(t *testing.T) {
 			}
 			if tc.prepareErr != nil {
 				want = []string{"select", "damage"}
+			}
+			if (slices.Contains(want, "refresh") && notice.String() != "fixture overwrite\n") || (!slices.Contains(want, "refresh") && notice.Len() != 0) {
+				t.Fatalf("notice: %q", notice.String())
 			}
 			if !slices.Equal(calls, want) {
 				t.Fatalf("calls = %v, want %v", calls, want)
@@ -113,8 +122,10 @@ func TestPromptLaunchPublicationReachesNewHolder(t *testing.T) {
 			ensureVMBinaryFn = func(context.Context, *container.Client) error { return nil }
 			selected := agentbox.PromptLaunch{Version: agentbox.PromptTextVersion(agentbox.Mode(cfg)), File: boxskills.PromptFile(cfg.Name)}
 			prepared := 0
-			prepareSessionPromptFn = func(context.Context, *container.Client, *agentbox.Config) (agentbox.PromptLaunch, error) {
+			var notice bytes.Buffer
+			prepareSessionPromptFn = func(_ context.Context, _ *container.Client, _ *agentbox.Config, w io.Writer) (agentbox.PromptLaunch, error) {
 				prepared++
+				_, _ = io.WriteString(w, "fixture overwrite\n")
 				return selected, nil
 			}
 			sessionStartModeFn = func(context.Context, *container.Client, string) (sessionLaunchRun, error) {
@@ -123,12 +134,15 @@ func TestPromptLaunchPublicationReachesNewHolder(t *testing.T) {
 			atHolder := errors.New("reached the holder")
 			startHolderUnitFn = func(_ context.Context, _ *container.Client, spec session.UnitSpec) error {
 				assertTeamClaudeArgs(t, spec.Argv, selected.File)
+				if notice.String() != "fixture overwrite\n" {
+					t.Fatalf("notice before holder: %q", notice.String())
+				}
 				if slices.Contains(spec.Argv, "--session-id") == manual || !slices.Equal(spec.Argv[len(spec.Argv)-2:], cfg.AgentExtraArgs) {
 					t.Fatalf("agent args lost during composition: %q", spec.Argv)
 				}
 				return atHolder
 			}
-			_, err := ensureAgentSession(held(t.Context()), c, cfg.Space, cfg.Name, io.Discard, true, nil, sessionStartOptions{})
+			_, err := ensureAgentSession(held(t.Context()), c, cfg.Space, cfg.Name, &notice, true, nil, sessionStartOptions{})
 			if !errors.Is(err, atHolder) || prepared != 1 {
 				t.Fatalf("prompt prepared %d times, start returned %v", prepared, err)
 			}
@@ -422,7 +436,7 @@ func TestPendingRoleListenerAtHolderAndLifecycle(t *testing.T) {
 			}
 			installed := agentbox.PromptLaunch{Version: agentbox.PromptTextVersion(agentbox.Mode(cfg)), Role: tc.installed, PendingRole: true, File: boxskills.PromptFile(cfg.Name)}
 			var declaration *agentbox.Config
-			prepareSessionPromptFn = func(_ context.Context, _ *container.Client, c *agentbox.Config) (agentbox.PromptLaunch, error) {
+			prepareSessionPromptFn = func(_ context.Context, _ *container.Client, c *agentbox.Config, _ io.Writer) (agentbox.PromptLaunch, error) {
 				declaration = c
 				return installed, nil
 			}
@@ -503,5 +517,85 @@ func retryListenerRole(t *testing.T, cfg *agentbox.Config, installed *agentbox.P
 	}
 	if installed.PendingRole || installed.Role != cfg.Role {
 		t.Fatalf("retry failed: %+v", installed)
+	}
+}
+
+func TestCodexManagedLaunchRoutesCarryNotice(t *testing.T) {
+	const thread = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+	const notice = "yoloctl overwrote the unverified Codex file model-resolution/requirements.toml for box coder.\n"
+	for _, tc := range []struct {
+		name                         string
+		attached, prior, fresh, live bool
+	}{
+		{name: "detached"},
+		{name: "attached", attached: true},
+		{name: "resume", prior: true},
+		{name: "new conversation", attached: true, prior: true, fresh: true},
+		{name: "live reuse", prior: true, live: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := refusalEngine(t, "")
+			cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "codex", Account: "main", Model: "terra", AgentExtraArgs: []string{"--model", "gpt-6.1-sol"}}
+			f := sessionImageFixtureFor(t, cfg, "local/recipe:new", nil)
+			if tc.prior {
+				if _, err := f.launchOnce(cfg, sessionStartOptions{}); err != nil {
+					t.Fatal(err)
+				}
+				l := f.begin(cfg)
+				l.rec.Assigned = &agentsession.Assigned{ID: thread, At: time.Unix(100, 0), Source: agentsession.AssignedLearned}
+				if err := l.save(); err != nil {
+					l.Release()
+					t.Fatal(err)
+				}
+				l.Release()
+				if !tc.live {
+					f.exit(cfg.Name, 0)
+					f.noteExit(cfg)
+				}
+			}
+			oldBinary, oldPrompt, oldMode, oldStart := ensureVMBinaryFn, prepareSessionPromptFn, sessionStartModeFn, startHolderUnitFn
+			t.Cleanup(func() {
+				ensureVMBinaryFn, prepareSessionPromptFn, sessionStartModeFn, startHolderUnitFn = oldBinary, oldPrompt, oldMode, oldStart
+			})
+			ensureVMBinaryFn = func(context.Context, *container.Client) error { return nil }
+			var stderr bytes.Buffer
+			refreshes := 0
+			prepareSessionPromptFn = func(_ context.Context, _ *container.Client, cfg *agentbox.Config, w io.Writer) (agentbox.PromptLaunch, error) {
+				refreshes++
+				if cfg.Agent != "codex" || cfg.Model != "terra" || w != &stderr {
+					t.Fatalf("launch projection target %+v", cfg)
+				}
+				_, _ = io.WriteString(w, notice)
+				return agentbox.PromptLaunch{Version: agentbox.PromptTextVersion(agentbox.Mode(cfg)), File: boxskills.PromptFile(cfg.Name)}, nil
+			}
+			sessionStartModeFn = func(context.Context, *container.Client, string) (sessionLaunchRun, error) {
+				return sessionLaunchRun{mode: startExec}, nil
+			}
+			atHolder := errors.New("fixture holder reached")
+			startHolderUnitFn = func(_ context.Context, _ *container.Client, spec session.UnitSpec) error {
+				if stderr.String() != notice {
+					t.Fatalf("notice before holder: %q", stderr.String())
+				}
+				resuming := slices.Contains(spec.Argv, "resume") && slices.Contains(spec.Argv, thread)
+				if resuming != (tc.prior && !tc.fresh) || slices.Contains(spec.Argv, "--model") == resuming {
+					t.Fatalf("launch argv %q", spec.Argv)
+				}
+				return atHolder
+			}
+			ctx := held(t.Context())
+			var err error
+			if tc.attached {
+				err = ensureAndAttachSession(ctx, c, cfg.Space, cfg.Name, &stderr, true, false, sessionStartOptions{NewSession: tc.fresh})
+			} else {
+				err = startSessionWithoutAttach(ctx, c, cfg.Space, cfg.Name, &stderr, true, false)
+			}
+			if tc.live {
+				if err != nil || refreshes != 0 || stderr.Len() != 0 {
+					t.Fatalf("live reuse: %v %d %q", err, refreshes, stderr.String())
+				}
+			} else if !errors.Is(err, atHolder) || refreshes != 1 || stderr.String() != notice {
+				t.Fatalf("launch: %v %d %q", err, refreshes, stderr.String())
+			}
+		})
 	}
 }

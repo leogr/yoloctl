@@ -731,7 +731,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 	}); err != nil {
 		return "", err
 	}
-	team, err := prepareSessionPromptFn(ctx, c, cfg)
+	team, err := prepareSessionPromptFn(ctx, c, cfg, errw)
 	if err != nil {
 		return "", err
 	}

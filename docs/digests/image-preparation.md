@@ -1,6 +1,6 @@
 # Controller-owned image preparation
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Missing-container session preparation verified on `e05d46a4` and accompanying changes. Private exporter compression and its space setting verified on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes. Leftover temporary orphan files verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. Requested-change planning re-read at `2c77ef47dfce1702bd9252861516443cf093f3c7` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Missing-container session preparation verified on `e05d46a4` and accompanying changes. Private exporter compression and its space setting verified on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes. Leftover temporary orphan files verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. Requested-change planning re-read at `2c77ef47dfce1702bd9252861516443cf093f3c7` and accompanying changes; launch-only Codex changes verified at `c449b6f58` and accompanying changes.
 
 [FACT] Host `image prepare [BOX]` uses the ordinary running-controller route.
 It renders the shared base or a saved declaration's image with force off.
@@ -98,11 +98,14 @@ inspection also records when the image has neither agent label or has no
 usable metadata, so repeated retains reuse that result across restart. Failed or
 canceled reads leave the image eligible for another inspection. Explicit
 rebuild refreshes the selection. A successful recapture atomically replaces
-the shared table bytes. Before ending the original holder, replacement with the Codex default prompt
+the shared table bytes. Maintenance records its selected installation separately
+from the last published defaults. Model and effort saves prepare no image.
+Before ending the original holder, replacement with the Codex default prompt
 previews its team inputs, retained file ownership and requirements composition
 against the pinned image. An incomplete saved selection can be recaptured from
-that same pin. Ownership, read or composition errors stop replacement before
-retirement. Preview does not publish an image alias or write the projection.
+that same pin. Storage, metadata read or composition errors stop replacement before
+retirement. An unverified requirements file is replaced at allocation with
+the box-specific notice. Preview does not publish an image alias or write the projection.
 [53](#source-53) [54](#source-54) [55](#source-55)
 [41](#source-41) [42](#source-42) [43](#source-43) [44](#source-44) [45](#source-45) [46](#source-46) [47](#source-47)
 
