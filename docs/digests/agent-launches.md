@@ -74,7 +74,7 @@ no new publication. Only a selected reminder supplies
 7. <a id="source-7"></a> [unit.go](../../internal/session/unit.go#L36-L196) — `UnitSpec.LaunchToken`, `--launch-token`, `HolderUnitState`, `ProbeVMMarker`; parsed in session_hold.go L59-L61.
 8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L472) — `applySessionStart`, `recordSessionEnded`.
 9. <a id="source-9"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L964) — `startAgentbox`; `recreateAgentbox` at L3274 and `removeAgentboxConfig` at L3126.
-10. <a id="source-10"></a> [Managed reconcile](../../cmd/yoloctl/agentbox_reconcile.go#L1447-L1488) — `reconcileManaged` wires `onSessionEnded` before reconcile and passes the creation result to `applySessionStart`.
+10. <a id="source-10"></a> [Managed reconcile](../../cmd/yoloctl/agentbox_reconcile.go#L1447-L1515) — `reconcileManaged` wires `onSessionEnded` before reconcile and passes the creation result to `applySessionStart`.
 11. <a id="source-11"></a> [replacement_settlement_test.go](../../cmd/yoloctl/replacement_settlement_test.go#L126-L364) — seam regressions, the policy restart, failures after a proved cleanup, an unproved cleanup, missing-member creation and negatives; `recreateChatMember` in chat_runtime.go L547-L577.
 12. <a id="source-12"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L338-L378) — `endSession`, `cleanupManagedSession`, the restart and recreate close details.
 13. <a id="source-13"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L247-L295) — `runControllerDocument` plans and applies the requested change; allocations enter `reconcileAndPrint`.

@@ -31,9 +31,11 @@ the switch before saving. Combining a team switch with a privilege or secret
 mapping change requires changing that setting separately, recreating the box
 and repeating the switch. Entering team mode from an agentless box with new
 secret mappings first selects a real agent and account in solo mode with those
-mappings and any requested privilege. The person recreates the box before
-repeating the team switch. An unchanged value writes nothing. Trigger-only
-changes and next-session settings require no reconcile. Role changes on a running in-sync agent box publish the selected
+mappings and any requested privilege. An already enrolled box lists
+`yolo.chat.skill` explicitly in that solo edit to keep its membership. The
+person recreates the box before repeating the team switch. An unchanged value
+writes nothing. Trigger-only changes and next-session settings require no
+reconcile. Role changes on a running in-sync agent box publish the selected
 prompt while its expected run is stopped and relaunch the agent once.
 [1](#source-1) [45](#source-45)
 

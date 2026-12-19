@@ -1,6 +1,6 @@
 # Reconcile, native locks and space lifecycle
 
-Verification: `0bfec5a3ac693f226a04d280634025bf35d66e1a` and accompanying changes (saved-declaration errors); `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer consent removal); exact inspect selection at `820e87cf0fdec4c48c82d51eb2a8296504b61b01` and accompanying changes; runtime target selection at `9169119ca6b27e530064dc49b8b7a1d06c17397b` and accompanying changes; box start/stop results at `19fe5134273d38642397a288132586b4e94dcd10` and accompanying changes; other facts at `1d265df3`; re-read cited sources when changing behavior; holding and source symbols re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; legacy DNAT PATH at `f3a4aa1` and accompanying changes. nerdctl inspect sources re-read at `fcd4a112` and accompanying changes; busy namespace unmount after a stop at `ce84dbee72fc9441110b929d9a986eb0799dfb05` and accompanying changes. Tmpfs mounts verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes. Restart extraction anchors re-read at `df91933d7` and accompanying changes. Requested-change planning re-read at `5898f5a36b6527d8d8409993c1eae7e100e8b08e` and accompanying changes. Agentless-entry remedy re-read at `b2f297bed451d60fb132cc93b90ac8c72e03cbfa` and accompanying changes.
+Verification: `0bfec5a3ac693f226a04d280634025bf35d66e1a` and accompanying changes (saved-declaration errors); `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer consent removal); exact inspect selection at `820e87cf0fdec4c48c82d51eb2a8296504b61b01` and accompanying changes; runtime target selection at `9169119ca6b27e530064dc49b8b7a1d06c17397b` and accompanying changes; box start/stop results at `19fe5134273d38642397a288132586b4e94dcd10` and accompanying changes; other facts at `1d265df3`; re-read cited sources when changing behavior; holding and source symbols re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; legacy DNAT PATH at `f3a4aa1` and accompanying changes. nerdctl inspect sources re-read at `fcd4a112` and accompanying changes; busy namespace unmount after a stop at `ce84dbee72fc9441110b929d9a986eb0799dfb05` and accompanying changes. Tmpfs mounts verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes. Restart extraction anchors re-read at `df91933d7` and accompanying changes. Requested-change planning re-read at `5898f5a36b6527d8d8409993c1eae7e100e8b08e` and accompanying changes. Agentless-entry remedy and membership preservation re-read at `376984ade85a19d853e3448e972c4a8022f4ac46` and accompanying changes.
 Go producer references verified against `98fd14d8` and accompanying changes.
 Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 
@@ -30,10 +30,11 @@ secret mapping change is refused before saving, with the separate setting,
 recreate and repeat sequence. For agentless entry with changed secret mappings,
 the first edit selects a real agent and account in solo mode with the requested
 mappings and any requested privilege. The person recreates explicitly, then
-repeats the team switch with the intended profile and features. Earlier recreation
-drift prevents saving a switch
-that would enroll or revoke. A switch that changes no membership saves and
-reports the recreation remedy. Identical feature lists and options write nothing.
+repeats the team switch with the intended profile and features. An already
+enrolled box lists `yolo.chat.skill` explicitly in that solo edit to preserve its
+existing membership. Earlier recreation drift prevents saving a switch that
+would enroll or revoke. A switch that changes no membership saves and reports
+the recreation remedy. Identical feature lists and options write nothing.
 Repeats, trigger-only and next-session changes apply no runtime operation.
 [34](#source-34) [35](#source-35) [45](#source-45) [46](#source-46) [47](#source-47) [48](#source-48) [49](#source-49) [50](#source-50)
 

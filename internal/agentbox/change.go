@@ -278,7 +278,7 @@ func (r RequestedChange) TeamSwitchRecreateError(c *Config) error {
 		// An agentless declaration cannot carry secret mappings. Save them
 		// together with a real agent and account before entering team mode.
 		return fmt.Errorf("box %s: first use %s to select the intended account and a real agent in solo mode "+
-			"(remove yolo.team from features and use a profile that does not require yolo.team) with the requested %s, "+
+			"(remove yolo.team from features, use a profile that does not require yolo.team, and list yolo.chat.skill explicitly if already enrolled) with the requested %s, "+
 			"then run yoloctl box recreate %s --space %s, then repeat the team switch with the intended agent profile and features",
 			c.Name, command, setting, c.Name, c.Space)
 	}
