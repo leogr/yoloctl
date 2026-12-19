@@ -40,6 +40,7 @@ func waitingBox(cfg *agentbox.Config, holder string) controllerBoxView {
 	b.State.Conversation.Launch.Holder = holder
 	b.State.Session.Holder = holder
 	b.State.Conversation.Observed.State = &agentsession.StateView{Kind: chatui.StateWaitingPermission, Source: agentsession.SourceHook, At: time.Now()}
+	b.Report = boxReportedValues(b.State.Conversation)
 	return b
 }
 
@@ -74,10 +75,10 @@ func TestChatOutsideRuntimeListsAgentBoxesOutsideTheRoom(t *testing.T) {
 	if l := got["builder"].Launch; l != (chatui.LaunchIdentity{Generation: 3, Holder: "3@t", Box: "builder", Disk: outsideDisk}) {
 		t.Fatalf("an ID-less box is named by disk, name, generation and holder: %+v", l)
 	}
-	if got["builder"].State.Kind != chatui.StateWaitingPermission {
+	if got["builder"].State.Kind != chatui.StateWaitingPermission || got["builder"].WaitState.Kind != chatui.StateWaitingPermission {
 		t.Fatalf("the wait is the box's own report: %+v", got["builder"].State)
 	}
-	if l := got["unproven"].Launch; l != (chatui.LaunchIdentity{}) {
+	if l := got["unproven"].Launch; l != (chatui.LaunchIdentity{}) || got["unproven"].WaitState.Kind != "" {
 		t.Fatalf("an unproven launch is no session: %+v", l)
 	}
 }

@@ -292,7 +292,7 @@ func TestBoxInventoryCarriesTheSharedPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	if doc.ChatDeclared == nil || *doc.ChatDeclared ||
-		!slices.Equal(keys(t, raw), []string{"chat_declared", "config", "container", "plan", "state"}) ||
+		!slices.Equal(keys(t, raw), []string{"chat_declared", "config", "container", "plan", "report", "state"}) ||
 		!slices.Equal(sortedKeys(doc.Plan), []string{"account", "agent", "at", "observed_by", "read_at", "source", "windows"}) {
 		t.Fatalf("box view keys: %s", raw)
 	}
@@ -448,19 +448,19 @@ func TestAccountShowJSONCarriesSharedPlans(t *testing.T) {
 }
 
 // The chat card gets the shared reading in every case, and the session
-// totals only from the running launch's current reports.
+// totals from the running box's readable reports.
 func TestParticipantRuntimeCarriesPlanAndSession(t *testing.T) {
 	cost, estimate := 0.52, true
 	shared := &agentplan.Shared{Agent: "claude", ObservedBy: "archy", Reading: agentplan.Reading{Windows: []agentplan.Window{{Name: "5h", Used: 35}}, At: planHour(14)}}
 	b := currentObservation(&agentbox.Config{Name: "opus", ID: "box-opus", Agent: "claude"}, "claude-opus-5-5", "max")
 	b.Plan = shared
 	b.State.Conversation.Observed.Session = &agentsession.SessionView{CostUSD: &cost, CostEstimate: &estimate, At: planHour(14)}
-	rt := participantRuntime(b)
+	rt := fixtureParticipantRuntime(b)
 	if rt.Plan != shared || rt.Session == nil || *rt.Session.CostUSD != 0.52 || !*rt.Session.CostEstimate {
 		t.Fatalf("current launch: plan %+v session %+v", rt.Plan, rt.Session)
 	}
 	b.State.Session.State = boxstate.SessionNone
-	if rt := participantRuntime(b); rt.Plan != shared || rt.Session != nil {
+	if rt := fixtureParticipantRuntime(b); rt.Plan != shared || rt.Session != nil {
 		t.Fatalf("not running: plan %+v session %+v", rt.Plan, rt.Session)
 	}
 }

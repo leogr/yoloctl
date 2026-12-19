@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -28,16 +29,21 @@ func currentObservation(cfg *agentbox.Config, model, effort string) controllerBo
 	}
 	used, percent := int64(84000), 42
 	st := &agentsession.Status{Provider: cfg.Agent, Tracked: true,
-		Launch: &agentsession.LaunchView{Generation: 3, Kind: "resume", State: agentsession.StateLaunched},
+		Launch: &agentsession.LaunchView{Generation: 3, Kind: "resume", State: agentsession.StateLaunched, Holder: "holder"},
 		Observed: &agentsession.ObservedView{Generation: 3, Health: "ok", Live: "current", Model: value(model), Effort: value(effort),
 			Context: &agentsession.ContextView{Size: 200000, Used: &used, Percent: &percent, Source: agentsession.SourceStatusLine}}}
-	return controllerBoxView{Config: cfg, State: boxstate.Box{Name: cfg.Name, Runtime: boxstate.RuntimeRunning,
-		Session: boxstate.SessionInfo{State: boxstate.SessionRunning}, Conversation: st}}
+	return controllerBoxView{Config: cfg, Report: boxReportedValues(st), State: boxstate.Box{Name: cfg.Name, Runtime: boxstate.RuntimeRunning,
+		Session: boxstate.SessionInfo{State: boxstate.SessionRunning, Holder: "holder"}, Conversation: st}}
 }
 
 // values is a box's displayed model, effort and note.
+func fixtureParticipantRuntime(b controllerBoxView) chatui.AgentRuntime {
+	b.Report = boxReportedValues(b.State.Conversation)
+	return participantRuntime(b)
+}
+
 func values(b controllerBoxView) (model, effort, note string) {
-	rt := participantRuntime(b)
+	rt := fixtureParticipantRuntime(b)
 	return rt.Model.Value, rt.Effort.Value, rt.Note
 }
 
@@ -137,96 +143,77 @@ func TestChatPiFailureUsesCurrentHolder(t *testing.T) {
 	}
 }
 
-// Observations count only for the running, recorded, current launch with a
-// usable read; a model event from an hour ago is still current evidence.
-func TestObservedRuntimeIsCurrentLaunchOnly(t *testing.T) {
+// The member's values use report availability, health and a running box.
+// Historical notes and record generations neither erase the report nor
+// authorize a terminal action.
+func TestObservedRuntimeUsesBoxReports(t *testing.T) {
 	cfg := &agentbox.Config{Name: "opus", ID: "box-opus", Agent: "claude"}
-	model, effort, note := values(currentObservation(cfg, "claude-opus-5-5", "max"))
-	if model != "claude-opus-5-5" || effort != "max" || note != "" {
-		t.Fatalf("current launch: %q %q %q", model, effort, note)
+	for _, name := range []string{"healthy", "historical note", "historical wait", "untracked holder", "earlier generation", "closed launch", "missing record"} {
+		t.Run(name, func(t *testing.T) {
+			b := currentObservation(cfg, "claude-opus-5-5", "max")
+			wantState := observe.StateWaitingInput
+			if name == "historical note" {
+				wantState = observe.StateWorking
+			}
+			b.State.Conversation.Observed.State = &agentsession.StateView{Kind: wantState, Source: agentsession.SourceStatusLine, At: time.Now()}
+			b.Report = boxReportedValues(b.State.Conversation)
+			switch name {
+			case "historical note", "historical wait":
+				b.State.Conversation.Note = "no saved conversation found for 0b8f6e3c-1d2a-4f5b-8c7d-9e0f1a2b3c4d; selected new conversation 7c9e6679-7425-40de-944b-e07fc1f90ae7"
+			case "untracked holder":
+				b.State.Conversation.Note = agentsession.Untracked
+			case "earlier generation":
+				b.State.Conversation.Observed.Generation--
+			case "closed launch":
+				b.State.Conversation.Launch.State = "closed"
+			case "missing record":
+				b.State.Conversation = nil
+			}
+			if name == "historical note" {
+				// Exercise the actual controller inventory projection and
+				// its wire representation for the sufficient incident cause.
+				b.State.Config = cfg
+				inventory := boxInventoryView(t.Context(), []boxstate.Box{b.State})
+				raw, err := json.Marshal(inventory)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var decoded []controllerBoxView
+				if err := json.Unmarshal(raw, &decoded); err != nil {
+					t.Fatal(err)
+				}
+				b = decoded[0]
+			}
+			rt := participantRuntime(b)
+			if rt.Model.Value != "claude-opus-5-5" || rt.Effort.Value != "max" || rt.State.Kind != wantState || rt.Note != "" || rt.Unread || rt.Context == nil {
+				t.Fatalf("member display %+v", rt)
+			}
+			if (rt.WaitState.Kind == observe.StateWaitingInput) != (name == "healthy") {
+				t.Fatalf("action proof %+v", rt)
+			}
+		})
+	}
+	for name, mutate := range map[string]func(*controllerBoxView){
+		"missing report": func(b *controllerBoxView) { b.Report = nil },
+		"box stopped":    func(b *controllerBoxView) { b.State.Runtime = boxstate.RuntimeStopped },
+		"session ended":  func(b *controllerBoxView) { b.State.Session.State = boxstate.SessionExited },
+		"read unavailable": func(b *controllerBoxView) {
+			b.Report.Live = "unavailable: skipped: this command's live-read budget is spent"
+		},
+		"not read":    func(b *controllerBoxView) { b.Report.Live = "" },
+		"reports gap": func(b *controllerBoxView) { b.Report.Health = "gap" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := currentObservation(cfg, "claude-opus-5-5", "max")
+			mutate(&b)
+			rt := participantRuntime(b)
+			if rt.Model.Value != "" || rt.Effort.Value != "" || rt.Note == "" || rt.Context != nil || rt.WaitState.Kind != "" || rt.Unread != (name == "read unavailable" || name == "not read") {
+				t.Fatalf("unavailable report %+v", rt)
+			}
+		})
 	}
 	if model, effort, note := values(currentObservation(cfg, "claude-opus-5-5", "")); model == "" || effort != "" || note == "" {
-		t.Fatalf("model only: %q %q %q", model, effort, note)
-	}
-	for name, mutate := range map[string]func(*controllerBoxView){
-		"no record":        func(b *controllerBoxView) { b.State.Conversation = nil },
-		"box stopped":      func(b *controllerBoxView) { b.State.Runtime = boxstate.RuntimeStopped },
-		"session ended":    func(b *controllerBoxView) { b.State.Session.State = boxstate.SessionExited },
-		"untracked holder": func(b *controllerBoxView) { b.State.Conversation.Note = agentsession.Untracked },
-		"earlier launch":   func(b *controllerBoxView) { b.State.Conversation.Observed.Generation = 2 },
-		"launch closed":    func(b *controllerBoxView) { b.State.Conversation.Launch.State = "closed" },
-		"read unavailable": func(b *controllerBoxView) {
-			b.State.Conversation.Observed.Live = "unavailable: skipped: this command's live-read budget is spent"
-		},
-		"not read":    func(b *controllerBoxView) { b.State.Conversation.Observed.Live = "" },
-		"reports gap": func(b *controllerBoxView) { b.State.Conversation.Observed.Health = "gap" },
-	} {
-		b := currentObservation(cfg, "claude-opus-5-5", "max")
-		mutate(&b)
-		if model, effort, note := values(b); model != "" || effort != "" || note == "" || participantRuntime(b).Context != nil {
-			t.Errorf("%s: stale evidence shown as current: %q %q %q", name, model, effort, note)
-		}
-		// Only a live read that missed the current launch is transient: the
-		// view keeps its last values then (leogr's blink, e.g. a spent
-		// live-read budget). Every other case replaces them.
-		if want := name == "read unavailable" || name == "not read"; participantRuntime(b).Unread != want {
-			t.Errorf("%s: Unread %v, want %v", name, participantRuntime(b).Unread, want)
-		}
-	}
-	if participantRuntime(currentObservation(cfg, "claude-opus-5-5", "max")).Unread {
-		t.Error("a current read is not a miss")
-	}
-}
-
-// The card's conversation row is the running verified launch's conversation
-// with how it came to be; anything less certain has no row.
-func TestParticipantConversationIsCertainOnly(t *testing.T) {
-	const assigned, other = "0b8f6e3c-1d2a-4f5b-8c7d-9e0f1a2b3c4d", "7c9e6679-7425-40de-944b-e07fc1f90ae7"
-	cfg := &agentbox.Config{Name: "opus", ID: "box-opus", Agent: "claude"}
-	at := time.Now()
-	box := func(kind, outcome, pending, current, source string, gen uint64) controllerBoxView {
-		b := currentObservation(cfg, "claude-opus-5-5", "max")
-		st := b.State.Conversation
-		st.ID, st.Launch.Kind, st.Observed.PendingOutcome = assigned, kind, pending
-		if outcome != "" {
-			st.Resume = &agentsession.ResumeView{Requested: assigned, Generation: 3, Outcome: outcome}
-		}
-		if current != "" {
-			st.Current = &agentsession.CurrentView{ID: current, Source: source, At: at, ReadAt: at, Generation: gen}
-		}
-		return b
-	}
-	for name, tc := range map[string]struct {
-		b    controllerBoxView
-		want string
-	}{
-		"fresh":              {box("assign", "", "", assigned, "startup", 3), "0b8f6e3c… · fresh"},
-		"resumed":            {box("resume", "resumed", "", assigned, "resume", 3), "0b8f6e3c… · resumed"},
-		"resumed, pending":   {box("resume", "unverified", "resumed", assigned, "resume", 3), "0b8f6e3c… · resumed"},
-		"learned":            {box("learn", "", "", assigned, "startup", 3), "0b8f6e3c… · learned"},
-		"switched":           {box("resume", "resumed", "", other, "clear", 3), "7c9e6679… · switched"},
-		"switched at start":  {box("assign", "", "", other, "startup", 3), "7c9e6679… · switched"},
-		"resume unverified":  {box("resume", "unverified", "", assigned, "resume", 3), ""},
-		"resume mismatch":    {box("resume", "mismatch", "", assigned, "resume", 3), ""},
-		"no report":          {box("assign", "", "", "", "", 0), ""},
-		"earlier launch":     {box("resume", "resumed", "", assigned, "resume", 2), ""},
-		"assign, unlabelled": {box("assign", "", "", assigned, "", 3), ""},
-	} {
-		if got := participantRuntime(tc.b).Conversation; got != tc.want {
-			t.Errorf("%s: %q, want %q", name, got, tc.want)
-		}
-	}
-	for name, mutate := range map[string]func(*controllerBoxView){
-		"box stopped":      func(b *controllerBoxView) { b.State.Runtime = boxstate.RuntimeStopped },
-		"untracked holder": func(b *controllerBoxView) { b.State.Conversation.Note = agentsession.Untracked },
-		"launch closed":    func(b *controllerBoxView) { b.State.Conversation.Launch.State = "closed" },
-		"not read":         func(b *controllerBoxView) { b.State.Conversation.Observed.Live = "" },
-	} {
-		b := box("resume", "resumed", "", assigned, "resume", 3)
-		mutate(&b)
-		if got := participantRuntime(b).Conversation; got != "" {
-			t.Errorf("%s: a row without a running verified launch: %q", name, got)
-		}
+		t.Fatalf("partial report %q %q %q", model, effort, note)
 	}
 }
 
@@ -270,6 +257,7 @@ func TestParticipantRuntimeKeysByImmutableBoxID(t *testing.T) {
 	}
 	// Without observation, --model in agent_extra_args yields nothing.
 	astraView.State.Conversation = nil
+	astraView.Report = nil
 	none := chatParticipantRuntime(runtimeHeader(), []controllerBoxView{astraView})["mastra"]
 	if none.Model != (chatui.RuntimeValue{}) || none.Effort != (chatui.RuntimeValue{}) || none.Context != nil || none.Note != "no agent reports for this box" {
 		t.Fatalf("launch arguments shown as runtime: %+v", none)
@@ -376,28 +364,32 @@ func TestParticipantRuntimeCarriesTheReportedVersion(t *testing.T) {
 	cfg := &agentbox.Config{Name: "archyAstra", ID: "box-astra", Agent: "codex"}
 	b := currentObservation(cfg, "gpt-6-astra", "high")
 	b.State.Conversation.Observed.Version = &agentsession.ObservedValueView{Value: "0.166.0", Source: agentsession.SourceQuery, At: time.Now(), ReadAt: time.Now()}
-	if rt := participantRuntime(b); rt.Version != (chatui.RuntimeValue{Value: "0.166.0", Source: agentsession.SourceQuery}) || rt.Hint != "" {
+	if rt := fixtureParticipantRuntime(b); rt.Version != (chatui.RuntimeValue{Value: "0.166.0", Source: agentsession.SourceQuery}) || rt.Hint != "" {
 		t.Fatalf("version: %+v hint %q", rt.Version, rt.Hint)
 	}
 	b.State.Conversation.Observed.Live = ""
-	if rt := participantRuntime(b); rt.Version.Value != "" {
+	if rt := fixtureParticipantRuntime(b); rt.Version.Value != "" {
 		t.Fatalf("a launch not read now shows no version: %+v", rt.Version)
 	}
 }
 
-func TestParticipantRuntimeCarriesOnlyCurrentFailure(t *testing.T) {
+func TestParticipantRuntimeCarriesReportedFailure(t *testing.T) {
 	cfg := &agentbox.Config{Name: "opus", ID: "box-opus", Agent: "claude"}
 	b := currentObservation(cfg, "claude-opus-5-5", "max")
 	now := time.Now()
 	b.State.Conversation.Observed.State = &agentsession.StateView{
 		Kind: chatui.StateFailed, Source: agentsession.SourceHook, At: now, Category: "rate_limit",
 	}
-	if state := participantRuntime(b).State; state.Category != "rate_limit" || !state.At.Equal(now) {
+	if state := fixtureParticipantRuntime(b).State; state.Category != "rate_limit" || !state.At.Equal(now) {
 		t.Fatalf("current failure: %+v", state)
 	}
 	b.State.Conversation.Observed.Generation--
-	if state := participantRuntime(b).State; state != (chatui.RuntimeState{}) {
-		t.Fatalf("previous launch projected a failure: %+v", state)
+	if rt := fixtureParticipantRuntime(b); rt.State.Category != "rate_limit" || rt.WaitState.Kind != "" {
+		t.Fatalf("record generation changed display or authorized an action: %+v", rt)
+	}
+	b.State.Conversation.Observed.Live = "unavailable"
+	if state := fixtureParticipantRuntime(b).State; state != (chatui.RuntimeState{}) {
+		t.Fatalf("unread failure: %+v", state)
 	}
 }
 
@@ -412,14 +404,14 @@ func TestReporterHintOnlyForAnAccountStatusLineAgentWithoutReports(t *testing.T)
 		o.Health, o.Model, o.Effort, o.Context = "no-report", nil, nil, nil
 		return b
 	}
-	rt := participantRuntime(noReport("agy"))
-	want := "no usable report has been observed for this launch; the agy status line reporter may be off for account leogr. " +
+	rt := fixtureParticipantRuntime(noReport("agy"))
+	want := "no usable report has been observed; the agy status line reporter may be off for account leogr. " +
 		"To turn it on: stop every box that uses account leogr, run yoloctl account observe leogr agy --enable --space yolospace, then start the boxes again."
 	if rt.Hint != want || rt.Note != "agent reports are no-report" || rt.Model.Value != "" {
 		t.Fatalf("agy hint:\n got %q\nwant %q (note %q)", rt.Hint, want, rt.Note)
 	}
 	for _, agent := range []string{"claude", "codex"} {
-		if rt := participantRuntime(noReport(agent)); rt.Hint != "" || rt.Note == "" {
+		if rt := fixtureParticipantRuntime(noReport(agent)); rt.Hint != "" || rt.Note == "" {
 			t.Errorf("%s keeps its plain note: hint %q note %q", agent, rt.Hint, rt.Note)
 		}
 	}
@@ -428,7 +420,7 @@ func TestReporterHintOnlyForAnAccountStatusLineAgentWithoutReports(t *testing.T)
 	stopped := noReport("agy")
 	stopped.State.Runtime = boxstate.RuntimeStopped
 	for name, b := range map[string]controllerBoxView{"gap": gap, "stopped": stopped} {
-		if rt := participantRuntime(b); rt.Hint != "" {
+		if rt := fixtureParticipantRuntime(b); rt.Hint != "" {
 			t.Errorf("%s: only a readable current launch without reports gets the hint: %q", name, rt.Hint)
 		}
 	}

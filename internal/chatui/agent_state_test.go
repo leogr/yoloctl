@@ -171,7 +171,7 @@ func TestParticipantsRendersUnclassifiedFailure(t *testing.T) {
 				m.openCard("opus", "mopus")
 				card := strings.Join(strings.Fields(ansi.Strip(strings.Join(m.cardRows(width, nil), "\n"))), " ")
 				m.overlay = nil
-				if !strings.Contains(card, "State "+detail+" (reported by an agent hook for the current launch)") {
+				if !strings.Contains(card, "State "+detail+" (reported by an agent hook)") {
 					t.Fatalf("Details at width %d = %q", width, card)
 				}
 			}

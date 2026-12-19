@@ -1,6 +1,6 @@
 # Following agent conversation switches
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; resume-file preflight on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes; status line identity on `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes; re-read cited symbols when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; resume-file preflight on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes; status line identity on `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes; re-read cited symbols when changing behavior. Member display and exact action proof re-read at `2d4f3f548` and accompanying changes.
 
 [FACT] A record keeps two identities. `assigned` (`id`, `at`, `source`) is
 the record's conversation: `chosen` when yoloctl passed it (records without a
@@ -79,13 +79,10 @@ visible to yoloctl`; `Previous` entries as `switched to ID (SOURCE)`. The
 shared JSON adds `assigned_source`, `current` and `selection`;
 `schema_version` stays 1. [10](#source-10) [11](#source-11)
 
-[FACT] The chat details card adds `Conversation  <first 8>… · LABEL` only for
-the running verified launch (the `observedRuntime` gate) whose `current` is of
-this launch: `switched` when it differs from the assigned ID, `learned` for a
-learn launch, `resumed` for a resume reported (or view-decided) resumed,
-`fresh` for an assign launch reporting `startup`. Anything else has no row; the
-participant line stays `Model (effort) · away`. [12](#source-12)
-[13](#source-13)
+[FACT] The chat member card presents the running box's reported values.
+Conversation tracking remains in the session record and `box session`.
+Terminal wait actions in chat use separate launch evidence.
+[12](#source-12) [13](#source-13)
 
 [FACT] Tests use fixtures only: no real Claude switch, missing-ID resume or VM
 is exercised here. [7](#source-7) [8](#source-8) [13](#source-13)
@@ -103,7 +100,7 @@ is exercised here. [7](#source-7) [8](#source-8) [13](#source-13)
 9. <a id="source-9"></a> [Selection](../../internal/agentprofile/profile.go#L242-L245) — `ObserveSpec.Selection`, `SelectionReport`; validation in `validateSession`; builtin/claude.yaml and builtin/codex.yaml `session.observe`.
 10. <a id="source-10"></a> [Status](../../internal/agentsession/status.go#L22) — `Status` fields, `CurrentView`, `PreviousView.Text`, `LearnsID`, `Switched`; `Describe` L388.
 11. <a id="source-11"></a> [box session](../../cmd/yoloctl/box_session.go#L188) — `writeBoxSession`; keys in box_session_test.go `checkConversationShape`.
-12. <a id="source-12"></a> [Card row](../../cmd/yoloctl/chat_participant_runtime.go#L82-L181) — `participantRuntime`, `participantConversation`, `resumeOutcome`; `AgentRuntime.Conversation` and `runtimeRows` in internal/chatui/runtime.go.
-13. <a id="source-13"></a> [Card regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L183) — `TestParticipantConversationIsCertainOnly`; the card row in internal/chatui/ui_package_test.go `TestParticipantsShowObservedModelAndEffortOnly`.
+12. <a id="source-12"></a> [Card row](../../cmd/yoloctl/chat_participant_runtime.go#L85-L185) — `participantRuntime`, `observedRuntime`; display rows and independent action evidence in internal/chatui/runtime.go.
+13. <a id="source-13"></a> [Card regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L149-L214) — `TestObservedRuntimeUsesBoxReports`; the card row in internal/chatui/ui_package_test.go `TestParticipantsShowObservedModelAndEffortOnly`.
 14. <a id="source-14"></a> [Status line identity](../../internal/agentsession/apply.go#L25-L52) — `Fold`, `FoldFor`, `statusLineIdentity` at L435; `recordedCurrentSource` in record.go L549; `SettleResume` in launch.go L203; tests statusline_identity_test.go, cmd/yoloctl/agy_session_test.go.
 15. <a id="source-15"></a> [Pi outcome cases](../../internal/agentsession/apply_test.go#L87) — initial ID, fork outcomes and later switches. Verified on `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.

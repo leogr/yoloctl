@@ -1235,7 +1235,7 @@ func TestYourCallOutsideReplacementOpensNothing(t *testing.T) {
 func TestYourCallOutsideEvidence(t *testing.T) {
 	m, _, _, _ := outsideModel(t)
 	now := time.Now()
-	missed := AgentRuntime{Launch: outsideLaunchA, Unread: true}
+	missed := AgentRuntime{Launch: outsideLaunchA, ReportIdentity: reportIdentityFixture(outsideLaunchA), Unread: true}
 	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{}, Outside: map[string]AgentRuntime{"builder": missed}, At: now.Add(time.Minute)})
 	if rows, _ := m.yourCallRows(); len(rows) != 1 || rows[0].wait.state.Kind != StateWaitingInput || rows[0].wait.unavailable {
 		t.Fatalf("a missed report keeps the wait: %+v", rows)
@@ -1345,6 +1345,7 @@ func TestYourCallOutsideListingNeedsAReportAndASession(t *testing.T) {
 	now := time.Now()
 	fromActivity := waiting(outsideLaunchA, StateWaitingInput, now)
 	fromActivity.State.Source = SourceActivity
+	fromActivity.WaitState.Source = SourceActivity
 	noSession := waiting(LaunchIdentity{Box: "builder", Disk: outsideLaunchA.Disk}, StateWaitingInput, now)
 	for name, rt := range map[string]AgentRuntime{"a wait seen from activity alone": fromActivity, "a wait with no proven session": noSession} {
 		m, _, _, _ := outsideModel(t)

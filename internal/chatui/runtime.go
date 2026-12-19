@@ -16,7 +16,7 @@ import (
 )
 
 // AgentRuntime is what the box agent reported of its model, effort, CLI
-// version and context window for its current launch. Every value is the
+// version and context window. Every value is the
 // agent's own report; an unknown one is empty.
 type AgentRuntime struct {
 	Model, Effort RuntimeValue
@@ -31,18 +31,16 @@ type AgentRuntime struct {
 	// row: an agent whose reporter may be off for its account, with the one
 	// command that turns it on. Empty for everything else.
 	Hint string
-	// Conversation is the running launch's conversation, such as
-	// "0f8fad5b… · resumed"; empty when it is not certain.
-	Conversation string
 	// State is the agent's reported state; an empty Kind is unknown.
 	State RuntimeState
-	// Unread marks a read that could not read this box's current reports
-	// (a transient miss): the view keeps the values it already had, only for
-	// the same Launch.
-	Unread bool
-	// Launch is the exact running launch these values belong to, proven by
-	// the host from the box inventory alone; zero when not proven.
-	Launch LaunchIdentity
+	// Unread marks a transient report read miss. Display retains earlier
+	// values only for the same directly observed holder.
+	Unread         bool
+	ReportIdentity ReportIdentity
+	// Launch and WaitState are the separate proof for terminal actions.
+	// A displayed report alone does not establish that proof.
+	Launch    LaunchIdentity
+	WaitState RuntimeState
 	// Plan is the plan reading every box of this box's space, account and
 	// agent shares, with the box that observed it and when; nil when none.
 	// It is not current-launch evidence: it carries its own time.
@@ -56,6 +54,12 @@ type AgentRuntime struct {
 	Session *RuntimeSession
 	// at is when the read that produced these values happened.
 	at time.Time
+}
+
+// ReportIdentity names the box and holder directly observed in inventory,
+// independent of the conversation record. A missing holder proves no retention.
+type ReportIdentity struct {
+	BoxID, Box, Container, Holder string
 }
 
 // LaunchIdentity names one running launch of a box: its immutable box ID,
@@ -250,33 +254,22 @@ func (m *Model) agents(msg AgentsMsg) {
 	if at.IsZero() {
 		at = time.Now()
 	}
-	// A successful read replaces every value, so removed members disappear,
-	// except that a box whose reports this read missed keeps its last ones.
-	next := maps.Clone(msg.Runtime)
-	for account, rt := range next {
-		// Only the same launch keeps its earlier values (and their age); a
-		// replacement drops them at once, even before it reports.
-		if prev, ok := m.runtime[account]; ok && rt.Unread && !prev.Unread && rt.Launch == prev.Launch {
-			// The shared plan reading is not launch-local: it always comes
-			// from this read, with its own observed time.
-			prev.Plan, prev.PlanOwner = rt.Plan, rt.PlanOwner
-			next[account] = prev
-			continue
-		}
-		rt.at = at
-		next[account] = rt
-	}
-	m.runtime, m.runtimeAt, m.runtimeErr = next, at, ""
+	m.runtime, m.runtimeAt, m.runtimeErr = mergeRuntime(m.runtime, msg.Runtime, at), at, ""
 	m.outside = mergeRuntime(m.outside, msg.Outside, at)
 }
 
-// mergeRuntime is a read's values over the previous ones: every value is
-// replaced, so a box that left disappears, except that a box whose reports
-// this read missed keeps its last ones (and their age) for the same launch.
+// mergeRuntime retains display values and their age on a missed report read
+// for the same directly observed holder. The new read always supplies action
+// proof. A prior wait may survive only with the same proven recorded launch.
 func mergeRuntime(prev, read map[string]AgentRuntime, at time.Time) map[string]AgentRuntime {
 	next := maps.Clone(read)
 	for key, rt := range next {
-		if old, ok := prev[key]; ok && rt.Unread && !old.Unread && rt.Launch == old.Launch {
+		if old, ok := prev[key]; ok && rt.Unread && !old.Unread && rt.ReportIdentity.Holder != "" && rt.ReportIdentity == old.ReportIdentity {
+			old.Plan, old.PlanOwner = rt.Plan, rt.PlanOwner
+			if rt.Launch.Holder == "" || rt.Launch != old.Launch {
+				old.WaitState = RuntimeState{}
+			}
+			old.Launch = rt.Launch
 			next[key] = old
 			continue
 		}
@@ -324,15 +317,15 @@ func (m *Model) runtimeSummary(w who, now time.Time) string {
 func reportedBy(source string) string {
 	switch source {
 	case SourceStatusLine:
-		return "reported by the agent's status line for the current launch"
+		return "reported by the agent's status line"
 	case SourceHook:
-		return "reported by an agent hook for the current launch"
+		return "reported by an agent hook"
 	case SourceQuery:
-		return "read from the agent's own server for the current launch"
+		return "read from the agent's own server"
 	case SourceActivity:
 		return "from the box's activity; the agent reported no state"
 	}
-	return "agent-reported for the current launch"
+	return "agent-reported"
 }
 
 // tokens is a token count in short form: 812, 84k, 1M, 1.5M.
@@ -362,7 +355,7 @@ func (c RuntimeContext) text() string {
 // those have a model to show.
 func agentBox(agent string) bool { return agent != "" && agent != "none" }
 
-// runtimeRows are the details card's model, effort, context and conversation
+// runtimeRows are the details card's model, effort, context and state
 // lines: each observed raw value with the report that carried it, then how
 // current the read is and why a value is missing. Unknown values have no row,
 // context only has one beside an observed model, and with none observed there
@@ -408,9 +401,6 @@ func (m *Model) runtimeRows(w who, now time.Time) [][2]string {
 		if text := stateText(s, now); text != "" {
 			rows = append(rows, [2]string{"State", text + " (" + reportedBy(s.Source) + ")"})
 		}
-	}
-	if rt.Conversation != "" {
-		rows = append(rows, [2]string{"Conversation", runtimeText(rt.Conversation)})
 	}
 	if len(rows) == 0 {
 		if rt.Hint != "" {

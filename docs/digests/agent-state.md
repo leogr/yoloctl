@@ -1,6 +1,6 @@
 # Agent state and used-only context
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; stale-read note `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; kept state across failed or missed reads at `7347d60dd0dc7af0eef615736c72e73ef3df6db8` and accompanying changes; stopped fallback verified on `525673d936ee318cbcc8f79e79215e86d10c08ef` and accompanying changes; the Rust reporter `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; stale-read note `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; kept state across failed or missed reads at `7347d60dd0dc7af0eef615736c72e73ef3df6db8` and accompanying changes; stopped fallback verified on `525673d936ee318cbcc8f79e79215e86d10c08ef` and accompanying changes; the Rust reporter `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes. Member display and exact action proof re-read at `2d4f3f548` and accompanying changes.
 
 [FACT] A report may carry an enumerated `state`: `working`, `idle`,
 `waiting_permission`, `waiting_input`, `waiting_dialog` or `failed` (an API
@@ -72,11 +72,12 @@ unclassified failure shows `stopped` and explains in Details that the agent's
 last turn ended with an error it didn't explain. The Participants panel tags
 a wait beside the name and shows a failure on the second row in the error
 tone. At widths too narrow for the full label, the row keeps its usual role
-text and the explanation remains in Details. A failed or partial inventory read
-keeps the last entry until its read is two minutes old. Older reads leave it out. The dot still shows activity. Context without a size
+text and the explanation remains in Details. A failed inventory read or a
+report read miss for the same directly observed holder keeps the last entry
+until its read is two minutes old. Older reads leave it out. The dot still shows activity. Context without a size
 reads `40k used`. [8](#source-8) [9](#source-9) [10](#source-10)
 
-[FACT] Only when the launch reported no state, the chat view falls back to
+[FACT] When the box has no reported state, the chat view falls back to
 the box's presence activity (the shared tracker behind the pulsing dot, gated
 by current telemetry and inventory): active is `working`, idle is `idle`,
 unknown is no row. The card marks it as from the box's activity; it is never a
@@ -92,7 +93,7 @@ wait or a failure, so it is never tagged, and agentless boxes have no state.
 5. <a id="source-5"></a> [Fold regressions](../../internal/agentsession/apply_test.go#L818-L1068) — `TestApplyFoldsTheAgentState`: order cases, subagents, used-only context, line and details text; `TestApplyClearsACodexFailureOnlyOnACompletedRequest`: recovery and its negatives; state validation cases at L344-L345.
 6. <a id="source-6"></a> [Public view](../../internal/agentsession/status.go#L184-L216) — `StateView` and `StateText`. Display formatting starts with `ObservedView.Lines` at L565 and uses `ContextView.text` and `Status.Line`.
 7. <a id="source-7"></a> [Shape regressions](../../cmd/yoloctl/box_session_test.go#L102-L197) — `statusFixture`, `checkConversationShape` with the state keys.
-8. <a id="source-8"></a> [Chat state](../../internal/chatui/runtime.go#L37-L95) — `RuntimeState`, the state constants, `SourceActivity`; `RuntimeContext.text` at L350, `runtimeRows` at L369, `stateOf`, `stateText`, `stateTag`, `failureLabels` at L446-L517.
+8. <a id="source-8"></a> [Chat state](../../internal/chatui/runtime.go#L80-L106) — `RuntimeState`, the state constants, `SourceActivity`; `RuntimeContext.text` at L344, `runtimeRows` at L363, `stateOf`, `stateText`, `stateTag`, `failureLabels` at L437–510.
 9. <a id="source-9"></a> [Panel tag](../../internal/chatui/roster.go#L385-L514) — `memberCard`, `rosterFailure`; the adapter in cmd/yoloctl/chat_participant_runtime.go `participantRuntime`.
 10. <a id="source-10"></a> [Chat regressions](../../internal/chatui/agent_state_test.go#L1-L229) — `TestReportedStateRowAndTag`, `TestStateFallsBackToActivity`, `TestParticipantsRendersUnclassifiedFailure` and `TestParticipantsRendersClassifiedFailureAtSidebarWidths`; used-only text in ui_package_test.go `TestRuntimeContextText`.
 11. <a id="source-11"></a> [Activity gate](../../internal/chatui/telemetry.go#L137-L152) — `boxActivity`: `participantBox`, `spacetelemetry.ActivityCurrent` and the tracker's `State`.

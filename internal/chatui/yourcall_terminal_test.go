@@ -29,8 +29,13 @@ func terminalModel(t *testing.T) (*Model, *[]AttachTarget, *[]string) {
 	return m, &attached, &resolved
 }
 
+func reportIdentityFixture(l LaunchIdentity) ReportIdentity {
+	return ReportIdentity{BoxID: l.BoxID, Box: l.Box, Holder: l.Holder}
+}
+
 func waiting(l LaunchIdentity, kind string, at time.Time) AgentRuntime {
-	return AgentRuntime{Launch: l, State: RuntimeState{Kind: kind, Source: "hook", At: at}}
+	state := RuntimeState{Kind: kind, Source: "hook", At: at}
+	return AgentRuntime{Launch: l, State: state, WaitState: state, ReportIdentity: reportIdentityFixture(l)}
 }
 
 func TestTerminalWaitIsListedForItsProvenLaunch(t *testing.T) {
@@ -45,8 +50,11 @@ func TestTerminalWaitIsListedForItsProvenLaunch(t *testing.T) {
 	if out := view(m); strings.Contains(out, "terminal") || !strings.Contains(out, "⏳ sol5") || !strings.Contains(out, "needs permission") || !strings.Contains(out, "Attach to this session") {
 		t.Fatalf("terminal row:\n%s", out)
 	}
-	// Unproven launch, activity or a non-wait state list nothing.
-	for _, rt := range []AgentRuntime{waiting(LaunchIdentity{}, StateWaitingPermission, now), waiting(launchA, StateWorking, now),
+	// A display-only wait, unproven launch, activity or a non-wait
+	// state supplies no attach action.
+	displayOnly := waiting(launchA, StateWaitingPermission, now)
+	displayOnly.WaitState = RuntimeState{}
+	for _, rt := range []AgentRuntime{displayOnly, waiting(LaunchIdentity{}, StateWaitingPermission, now), waiting(launchA, StateWorking, now),
 		{Launch: launchA, State: RuntimeState{Kind: StateWaitingInput, Source: SourceActivity, At: now}}} {
 		m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": rt}, At: now})
 		if rows, _ := m.yourCallRows(); len(rows) != 0 {
@@ -61,11 +69,11 @@ func TestMissedReadKeepsOnlyTheSameLaunch(t *testing.T) {
 	m, _, _ := terminalModel(t)
 	first := time.Now().Add(-time.Minute)
 	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": waiting(launchA, StateWaitingPermission, first)}, At: first})
-	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": {Launch: launchA, Unread: true}}, At: time.Now()})
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": {Launch: launchA, ReportIdentity: reportIdentityFixture(launchA), Unread: true}}, At: time.Now()})
 	if rt := m.runtime["msol5"]; rt.State.Kind != StateWaitingPermission || !rt.at.Equal(first) {
 		t.Fatalf("same launch kept with its age: %+v", rt)
 	}
-	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": {Launch: launchB, Unread: true}}, At: time.Now()})
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": {Launch: launchB, ReportIdentity: reportIdentityFixture(launchB), Unread: true}}, At: time.Now()})
 	if rt := m.runtime["msol5"]; rt.State.Kind != "" {
 		t.Fatalf("replacement launch drops A's wait: %+v", rt)
 	}
@@ -153,7 +161,7 @@ func TestLateLookupForAReplacedLaunchOpensNothing(t *testing.T) {
 	m.openYourCall()
 	view(m)
 	lookup := m.runYourCallSelected() // the lookup for A, held
-	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": {Launch: launchB, Unread: true}}, At: time.Now()})
+	m.Update(AgentsMsg{Runtime: map[string]AgentRuntime{"msol5": {Launch: launchB, ReportIdentity: reportIdentityFixture(launchB), Unread: true}}, At: time.Now()})
 	for cmd := lookup; cmd != nil; {
 		_, cmd = m.Update(cmd())
 	}

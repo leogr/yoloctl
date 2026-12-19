@@ -8,7 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-const agyHint = "no usable report has been observed for this launch; the agy status line reporter may be off for account leogr. " +
+const agyHint = "no usable report has been observed; the agy status line reporter may be off for account leogr. " +
 	"To turn it on: stop every box that uses account leogr, run yoloctl account observe leogr agy --enable --space yolospace, then start the boxes again."
 
 func versionModel(at time.Time) *Model {
@@ -44,7 +44,7 @@ func TestParticipantCardShowsTheReportedVersion(t *testing.T) {
 	now := time.Now()
 	m := versionModel(now)
 	rows := rowsOf(m, "mastra", now)
-	if rows["Version"] != "0.166.0 (read from the agent's own server for the current launch)" {
+	if rows["Version"] != "0.166.0 (read from the agent's own server)" {
 		t.Fatalf("version row: %q (%v)", rows["Version"], rows)
 	}
 	if got := m.runtimeSummary(m.identify("", "mastra"), now); got != "gpt-6-astra (high)" || strings.Contains(got, "0.166.0") {

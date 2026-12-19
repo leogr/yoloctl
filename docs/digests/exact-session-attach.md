@@ -1,14 +1,16 @@
 # Exact-session chat attachment
 
-Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; the live view's controller refusal and the order of waits at the same time on `02bc8eb92737785f679257bff9aa85ff01692ea5` and accompanying changes; pane reuse re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes.
+Verification: `fba88ccbf70801091a84e0bc54fccd75dc095cb6` and accompanying changes; the live view's controller refusal and the order of waits at the same time on `02bc8eb92737785f679257bff9aa85ff01692ea5` and accompanying changes; pane reuse re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. Member display and exact action proof re-read at `2d4f3f548` and accompanying changes.
 
 [FACT] The host proves a box's running launch from the inventory alone
 (`verifiedLaunch`): runtime and session running, the recorded launch
 launched, no holder note, and the launch bound to the holder whose marker the
 running session carries. The chat keeps it as `AgentRuntime.Launch` (box ID,
 generation, holder marker identity), also when that read missed the agent's
-reports. A missed read keeps earlier values, with their age, only for the
-same launch; a replacement drops them at once. [1](#source-1) [2](#source-2)
+reports. A transient report miss retains display evidence and its age for
+the same directly observed holder. A retained terminal wait also requires
+the same recorded-launch identity in the new read. A replacement drops
+prior evidence. [1](#source-1) [2](#source-2)
 
 [FACT] The Your call view lists a box whose report is a permission, input or
 dialog wait (never activity) for a proven launch, keyed by account and
@@ -129,8 +131,8 @@ live screen keeps the keyboard there. Mouse input is not forwarded. [10](#source
 
 ## Sources
 
-1. <a id="source-1"></a> [Launch proof](../../cmd/yoloctl/chat_participant_runtime.go#L240) — `verifiedLaunch`, `participantRuntime`; `TestVerifiedLaunchIsIndependentOfTheReportRead` in chat_attach_exact_test.go.
-2. <a id="source-2"></a> [Chat runtime](../../internal/chatui/runtime.go#L64) — `LaunchIdentity`, `agents`; yourcall_terminal_test.go.
+1. <a id="source-1"></a> [Launch proof](../../cmd/yoloctl/chat_participant_runtime.go#L209-L219) — `verifiedLaunch`, `participantRuntime`; `TestVerifiedLaunchIsIndependentOfTheReportRead` in chat_attach_exact_test.go.
+2. <a id="source-2"></a> [Chat runtime](../../internal/chatui/runtime.go#L66-L76) — `LaunchIdentity`; `agents` and `mergeRuntime` at L230–282; yourcall_terminal_test.go.
 3. <a id="source-3"></a> [Terminal rows](../../internal/chatui/yourcall.go#L345) — `terminalRows`, `terminalKey`; `requestExactAttach`, `exactAttachResolved` in overlay.go (L1098–L1136).
 4. <a id="source-4"></a> [Tab request](../../internal/termio/tabrequest.go#L60) — `ChatGeneration`, `ChatHolder`, `ValidateChat`, `ChatAttachArgs`; `chatAttacher` in chat_view.go; `TestTabRequestCarriesTheExactSession`.
 5. <a id="source-5"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L349) — `validateChatAttachSession`, `resolveChatSessionBox`, `chatAttachExpected`, `errChatSessionChanged`; `TestChatAttachSessionMustBeTheObservedRun`.

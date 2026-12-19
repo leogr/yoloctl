@@ -66,9 +66,9 @@ func TestUnreadRefreshTakesTheNewPlan(t *testing.T) {
 	fresh := &agentplan.Shared{Agent: "codex", Account: "work", ObservedBy: "peer", Reading: agentplan.Reading{Windows: []agentplan.Window{{Name: "5h", Used: 41}}, At: at}}
 	launch := LaunchIdentity{BoxID: "box-astra", Generation: 3, Holder: "h"}
 	m.Update(AgentsMsg{At: at, Agents: map[string]string{"mastra": "codex"}, Runtime: map[string]AgentRuntime{
-		"mastra": {Model: RuntimeValue{"gpt-6-astra", SourceQuery}, Effort: RuntimeValue{"high", SourceQuery}, Launch: launch, Plan: old}}})
+		"mastra": {Model: RuntimeValue{"gpt-6-astra", SourceQuery}, Effort: RuntimeValue{"high", SourceQuery}, Launch: launch, ReportIdentity: reportIdentityFixture(launch), Plan: old}}})
 	m.Update(AgentsMsg{At: at.Add(10 * time.Second), Agents: map[string]string{"mastra": "codex"}, Runtime: map[string]AgentRuntime{
-		"mastra": {Unread: true, Note: "the current reports could not be read", Launch: launch, Plan: fresh}}})
+		"mastra": {Unread: true, Note: "the current reports could not be read", Launch: launch, ReportIdentity: reportIdentityFixture(launch), Plan: fresh}}})
 	rt := m.runtime["mastra"]
 	if rt.Model.Value != "gpt-6-astra" || !rt.at.Equal(at) || rt.Plan != fresh {
 		t.Fatalf("kept %q read at %v, plan %+v", rt.Model.Value, rt.at, rt.Plan)

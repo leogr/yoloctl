@@ -354,7 +354,7 @@ func (m *Model) terminalRows(now time.Time) []yourCallRow {
 		if !w.trusted || !w.box || w.human || !agentBox(w.agent) {
 			continue
 		}
-		st := rt.State
+		st := rt.WaitState
 		if st.Source == SourceActivity || st.Kind != StateWaitingPermission && st.Kind != StateWaitingInput && st.Kind != StateWaitingDialog {
 			continue
 		}
@@ -368,7 +368,7 @@ func (m *Model) terminalRows(now time.Time) []yourCallRow {
 	// the same proof, for the exact session the read saw.
 	for _, name := range slices.Sorted(maps.Keys(m.outside)) {
 		rt := m.outside[name]
-		st := rt.State
+		st := rt.WaitState
 		if rt.Launch.Box != name || rt.Launch.Disk == "" || rt.Launch.Holder == "" || st.Source == SourceActivity ||
 			st.Kind != StateWaitingPermission && st.Kind != StateWaitingInput && st.Kind != StateWaitingDialog {
 			continue

@@ -1,6 +1,6 @@
 # Chat participant model and effort
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; kept values across failed or missed reads at `7347d60dd0dc7af0eef615736c72e73ef3df6db8` and accompanying changes; card-only panel re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; 10 s reads, Version row and reporter hint `f28bf6f93e5c002fd127e67c6c671c7aadc5bad2` and accompanying changes; state row `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; conversation row `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Shared-source anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; the telemetry sentence re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. Catalog scheduling re-read at `a986a244c797978a7029ea019dda11f184bf0b5d` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; kept values across failed or missed reads at `7347d60dd0dc7af0eef615736c72e73ef3df6db8` and accompanying changes; card-only panel re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; 10 s reads, Version row and reporter hint `f28bf6f93e5c002fd127e67c6c671c7aadc5bad2` and accompanying changes; state row `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Shared-source anchors checked at `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; the telemetry sentence re-read at `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. Catalog scheduling re-read at `a986a244c797978a7029ea019dda11f184bf0b5d` and accompanying changes. Member report display and action proof re-read at `2d4f3f548` and accompanying changes.
 
 [FACT] A roomy Participants panel's card detail line is exactly
 `Model (effort) · away reason`, such as `Opus 5.5 (max) · reviewing C`, below
@@ -14,19 +14,18 @@ or launch arguments. [1](#source-1) [2](#source-2) [6](#source-6)
 
 [FACT] The line shows a model only while it is an agent observation and the
 values are current: they were read within the last two minutes. A failed read,
-or one that could not read that box's current reports (the controller's live
-read missed it, `Unread`), keeps the last good values on the line and in the
-card, whose Evidence row names the miss; only values older than two minutes
-are left out, with no marker. Every other observation change, such as a stopped
-session or an earlier launch, replaces them. [12](#source-12) Every participant is a two-row card, also when the
+or a transient report miss (`Unread`) for the same directly observed holder,
+keeps the last good values on the line and in the card, whose Evidence row
+names the miss. The panel omits values older than two minutes; the card marks
+their read stale. A
+replacement, missing holder identity, absent report or stopped session clears
+the prior values on a successful inventory. [12](#source-12) Every participant is a two-row card, also when the
 panel scrolls. The details card keeps
 its Identity (`agent` or `human`, omitted when unconfirmed) and Agent rows, shows
 each observed raw value with its report (status line, hook, or a read of the
 agent's own server for Codex), a Context row
 (`84k of 200k, 42%`, or `40k used` without a size) only beside an observed
-model, a State row and wait tag ([agent state](agent-state.md)), a Conversation row
-(`0b8f6e3c… · resumed`; see [following switches](conversation-following.md))
-only for a certain one, Plan and Session rows ([shared plan readings](plan-sharing.md)), then an Evidence row (read time, or `stale:` with the
+model, a State row and wait tag ([agent state](agent-state.md)), Plan and Session rows ([shared plan readings](plan-sharing.md)), then an Evidence row (read time, or `stale:` with the
 failure or last read time) and why a value is missing. Without observed values it has none of these rows; a disconnected
 participant's card omits the channel role. Help says unknown or
 stale values are left out. [1](#source-1) [2](#source-2) [6](#source-6)
@@ -57,30 +56,38 @@ and the view also drops a read tagged with another session (one that a
 reconnect or an accepted catalog overtook). A reply whose engine could not list the boxes (their
 runtime unavailable) is a failed read.
 A failed read keeps earlier values; a successful one replaces them all except a
-box it marked `Unread`, which keeps its earlier values and their read time. Values are keyed by the trusted catalog's immutable box ID of
+box it marked `Unread` with the same directly observed holder and box identity,
+which keeps its earlier values and their read time. Values are keyed by the trusted catalog's immutable box ID of
 non-revoked members, so a same-name box with a new ID gets none.
 [3](#source-3) [4](#source-4) [5](#source-5)
 
-[FACT] A tracked observation is the agent's own report for the launch running now:
-a running box and session whose recorded launch is `launched`, is the running
-holder's launch (no untracked note) and has the observation's generation, read
-live in this request (`Live` is `current`) with `ok` health. A stored earlier
-launch, an unreadable live read or a gap is not current evidence. The time of a
-model report does not age it; the read time does. Missing effort stays unknown
-beside a known model. Nothing else fills a gap: `--model` in a box's
-`agent_extra_args` yields no value and the note `no agent reports for this box`.
-Model, effort, context, version and plan never come from the space telemetry
-stream, which chat reads only for [box activity](chat-presence.md). Pi’s
-bound holder snapshot supplies its failure state. A read that confirms no
-failure clears the label even if the ordered reports are unreadable. When
-neither source can be read, Chat keeps the label only for the same verified
-generation and holder, within its existing freshness window.
-[3](#source-3) [5](#source-5) [7](#source-7) [12](#source-12) [13](#source-13)
+[FACT] The controller includes the box's model, effort, version, context,
+state, session totals and report read result in the inventory reply. The
+member display consumes those reports for a running box and session with
+`Live=current` and `ok` health. Historical conversation notes, assignment,
+launch state and generation are independent of display. An unreadable read or
+gap is unavailable. The time of a model report does not age it; the read
+time does. Missing effort stays unknown beside a known model. Launch
+arguments yield no observations. Model, effort, context, version and plan
+never come from the space telemetry stream, which chat reads only for
+[box activity](chat-presence.md). Pi’s bound holder snapshot supplies its
+failure state. A read that confirms no failure clears the label even if the
+ordered reports are unreadable. When neither source can be read, Chat keeps
+the label only for the same directly observed holder within the freshness
+window. [3](#source-3) [5](#source-5) [7](#source-7) [12](#source-12)
+[13](#source-13) [14](#source-14)
+
+[FACT] Terminal waits in Your call require separate recorded-launch and
+report-generation proof, including the holder match in the existing action
+checks. A transient display retention can retain a previous wait for action
+only when that recorded-launch identity still matches the new read. See
+[exact session attachment](exact-session-attach.md). [3](#source-3)
+[12](#source-12) [15](#source-15)
 
 [FACT] The card has a Version row, the agent CLI's version with the report
 that carried it (a status line, or a query of the agent's own server), under
-the same current-launch rule and with the same stale Evidence as model and
-effort. The panel line never shows it. A readable current launch with health
+the same report-read rule and stale Evidence as model and
+effort. The panel line never shows it. A readable running box with health
 `no-report`, whose profile declares an account status line reporter (agy),
 gets a tentative hint as its card Note, shown whole even when the card has no
 other row. The hint says the reporter may be off for the account and gives the
@@ -94,16 +101,18 @@ Codex boxes report through their hook reporter ([Codex reporter](codex-observati
 
 ## Sources
 
-1. <a id="source-1"></a> [Runtime display](../../internal/chatui/runtime.go#L17-L439) — `AgentRuntime`, `RuntimeValue`, `SourceHook`/`SourceStatusLine`/`SourceQuery`, `RuntimeContext`, `modelNames`, `agents`, `runtimeStale`, `runtimeSummary`, `reportedBy`, `tokens`, `RuntimeContext.text`, `runtimeRows`; card rows in overlay.go `cardRows` L911; Help row in overlay.go L154.
+1. <a id="source-1"></a> [Runtime display](../../internal/chatui/runtime.go#L17-L435) — `AgentRuntime`, `RuntimeValue`, `SourceHook`/`SourceStatusLine`/`SourceQuery`, `RuntimeContext`, `modelNames`, `agents`, `runtimeStale`, `runtimeSummary`, `reportedBy`, `tokens`, `RuntimeContext.text`, `runtimeRows`; card rows in overlay.go `cardRows` L911; Help row in overlay.go L154.
 2. <a id="source-2"></a> [Participant detail line](../../internal/chatui/roster.go#L385-L426) — `memberCard`; the line from `roleLine` in marquee.go L67; `agentBox` in runtime.go; model-first truncation and scrolled cards in presence_panel_test.go `TestParticipantAwayDetails` L160.
-3. <a id="source-3"></a> [Participant runtime](../../cmd/yoloctl/chat_participant_runtime.go#L14-L214) — `chatParticipantRuntime`, `participantRuntime`, `participantConversation`, `observedRuntime`.
+3. <a id="source-3"></a> [Participant runtime](../../cmd/yoloctl/chat_participant_runtime.go#L14-L185) — `chatParticipantRuntime`, `participantRuntime`, `reportIdentity`, `observedRuntime`.
 4. <a id="source-4"></a> [Serial reads](../../cmd/yoloctl/chat_view.go#L637-L819) — `refreshAgents`, `agentsLoop`, `loadAgents`, `adoptCatalogFor`.
-5. <a id="source-5"></a> [Host regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L171-L261) — box IDs, observed values with sources and context, launch arguments ignored, superseded and failed reads, and the `Unread` marker in `TestObservedRuntimeIsCurrentLaunchOnly`.
+5. <a id="source-5"></a> [Host regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L149-L264) — box IDs, observed values with sources and context, launch arguments ignored, superseded and failed reads, and the `Unread` marker in `TestObservedRuntimeUsesBoxReports`.
 6. <a id="source-6"></a> [UI regressions](../../internal/chatui/ui_package_test.go#L506-L703) — `cardRole`, `TestParticipantsShowObservedModelAndEffortOnly`: every line case, banned panel words (context included), stale and failed reads (kept within two minutes), sources and the Context row, effort-only, no-report, unverified and disconnected cards; `TestRuntimeContextText`.
-7. <a id="source-7"></a> [Observation regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L21-L179) — `currentObservation`, `values`, `TestObservedRuntimeIsCurrentLaunchOnly`.
+7. <a id="source-7"></a> [Observation regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L22-L214) — `currentObservation`, `values`, `TestObservedRuntimeUsesBoxReports`.
 8. <a id="source-8"></a> [Claude reporter](claude-reporter.md) — the required status line and hook reporter.
 9. <a id="source-9"></a> [Hover scrolling](../../internal/chatui/marquee.go#L13-L239) — `marqueeHold`/`marqueeStep`/`marqueeEnd`/`marqueeMin`, `hoveredLabel`, `marqueeSteps`, `marqueeWindow`, `roleText`, `settleMarquee`, `marqueeAdvance`; `cardWidth` set in roster.go `participantRows` L279, the footer fallback in hover.go `hoverHint` L277-L280, the update hook in model.go L904-L906 and L1005-L1006.
 10. <a id="source-10"></a> [Hover regressions](../../internal/chatui/marquee_test.go#L88-L319) — injected ticks: fitting, clipped and empty rows, delays, width, true suffix, invalidation and stale ticks, compact/NoMotion/narrow, CJK, combining and ZWJ graphemes.
 11. <a id="source-11"></a> [Version and hint regressions](../../internal/chatui/participant_version_test.go#L1) — card Version row, stale card, hint-only empty card; chat_participant_runtime_test.go `TestParticipantRuntimeCarriesTheReportedVersion`, `TestReporterHintOnlyForAnAccountStatusLineAgentWithoutReports`, `TestAgentsLoopReadsEveryIntervalAndStopsOnClose`; `reporterHint` in chat_participant_runtime.go.
-12. <a id="source-12"></a> [Kept values](../../internal/chatui/runtime.go#L226) — `agents`, `runtimeStale`, `AgentRuntime.Unread`; cmd/yoloctl/chat_participant_runtime.go `reportsUnreadNote`; `TestRefreshKeepsLastGoodValues` in runtime_keep_test.go.
-13. <a id="source-13"></a> [Pi participant regression](../../cmd/yoloctl/chat_participant_runtime_test.go#L44) — `TestChatPiFailureUsesCurrentHolder`.
+12. <a id="source-12"></a> [Kept values](../../internal/chatui/runtime.go#L230-L289) — `agents`, `mergeRuntime`, `runtimeStale`, `AgentRuntime.Unread`; cmd/yoloctl/chat_participant_runtime.go `reportsUnreadNote`; `TestRefreshKeepsLastGoodValues` and `TestReportRetentionDoesNotRetainLaunchProof` in runtime_keep_test.go.
+13. <a id="source-13"></a> [Pi participant regression](../../cmd/yoloctl/chat_participant_runtime_test.go#L50) — `TestChatPiFailureUsesCurrentHolder`.
+14. <a id="source-14"></a> [Inventory report projection](../../cmd/yoloctl/controller_views.go#L30-L70) — `boxReportView`, `boxReportedValues`, supplied by `boxInventoryView` in plan_share.go L59–75.
+15. <a id="source-15"></a> [Exact action waits](../../internal/chatui/yourcall.go#L345-L381) — `terminalRows` consumes the separate wait state and launch proof.

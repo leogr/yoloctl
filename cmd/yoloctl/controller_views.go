@@ -32,6 +32,9 @@ type controllerBoxView struct {
 	Config       *agentbox.Config     `json:"config,omitempty"`
 	Container    *container.Container `json:"container,omitempty"`
 	ChatDeclared *bool                `json:"chat_declared,omitempty"`
+	// Report is the box's agent-reported values and read health for member
+	// display. The conversation record remains available for exact actions.
+	Report *boxReportView `json:"report,omitempty"`
 	// Plan is the plan reading shared by the boxes of this space, creating
 	// account and agent (sharedPlans); the box's own reading and session
 	// values stay in State.Conversation.Observed.
@@ -42,6 +45,26 @@ type controllerBoxView struct {
 	RecipeReadAt time.Time                 `json:"recipe_read_at,omitzero"`
 	PiRecipe     *observe.PiRecipeEvidence `json:"pi_recipe,omitempty"`
 	OpenCodeAIRC *observe.OpenCodeAIRC     `json:"opencode_airc,omitempty"`
+}
+
+type boxReportView struct {
+	Live    string                          `json:"live,omitempty"`
+	Health  string                          `json:"health,omitempty"`
+	Model   *agentsession.ObservedValueView `json:"model,omitempty"`
+	Effort  *agentsession.ObservedValueView `json:"effort,omitempty"`
+	Version *agentsession.ObservedValueView `json:"version,omitempty"`
+	Context *agentsession.ContextView       `json:"context,omitempty"`
+	State   *agentsession.StateView         `json:"state,omitempty"`
+	Session *agentsession.SessionView       `json:"session,omitempty"`
+}
+
+func boxReportedValues(st *agentsession.Status) *boxReportView {
+	if st == nil || st.Observed == nil {
+		return nil
+	}
+	o := st.Observed
+	return &boxReportView{Live: o.Live, Health: o.Health, Model: o.Model, Effort: o.Effort,
+		Version: o.Version, Context: o.Context, State: o.State, Session: o.Session}
 }
 
 var callControllerView = callHostController

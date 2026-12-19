@@ -323,8 +323,8 @@ Images send in draft order as AIRC artifacts without retry. When the room's
 AIRC stages images, they are sent with the text as one message
 whose `[Image #k]` markers place them [22](#source-22). Participants show agent
 boxes' observed model and effort and leave out unknown or stale values; the
-details card adds the reported context window and, when certain, the running
-launch's conversation (fresh, resumed, learned or switched) [23](#source-23).
+details card adds the reported context window and report provenance
+[23](#source-23). Terminal wait actions require their own exact launch proof.
 The card's State row shows the agent's reported state, or the box's activity
 when it reported none. A wait is tagged beside the name. A failure shows a
 short label on the Participants card and the explanation in Details. An

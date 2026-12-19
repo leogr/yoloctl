@@ -69,7 +69,7 @@ func boxInventoryView(ctx context.Context, boxes []boxstate.Box) []controllerBox
 		}
 		view = append(view, controllerBoxView{
 			State: box, Config: box.Config, Container: box.Container, ChatDeclared: chatDeclared,
-			Plan: boxSharedPlan(plans, box), PiFailure: failure, PiSnapshotRead: piRead,
+			Report: boxReportedValues(box.Conversation), Plan: boxSharedPlan(plans, box), PiFailure: failure, PiSnapshotRead: piRead,
 		})
 	}
 	return view

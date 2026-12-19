@@ -92,7 +92,7 @@ func TestOpenCodeRuntimeViewsShareTheFoldedObservation(t *testing.T) {
 			t.Fatalf("%s: missing observations in %s", name, payload)
 		}
 	}
-	runtime := participantRuntime(controllerBoxView{Config: cfg, State: state})
+	runtime := participantRuntime(controllerBoxView{Config: cfg, State: state, Report: boxReportedValues(state.Conversation)})
 	if runtime.Model != (chatui.RuntimeValue{Value: "test/executed", Source: "opencode_execution"}) ||
 		runtime.Effort.Value != "high" || runtime.Version.Value != "1.19.6" || runtime.State.Kind != chatui.StateWaitingPermission ||
 		runtime.Context == nil || *runtime.Context != (chatui.RuntimeContext{Size: 1000, Used: 1050, Percent: 105}) {

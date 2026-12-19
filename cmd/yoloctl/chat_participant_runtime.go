@@ -12,7 +12,7 @@ import (
 )
 
 // Model, effort, context window and state for the chat view's Participants panel:
-// only the agent's own reports for its current launch, as one finite
+// only the agent's own reports for the running box, as one finite
 // box.inventory read exposes them. Nothing is inferred from an agent name, a
 // provider default or the box's launch arguments.
 
@@ -83,13 +83,13 @@ func outsideLaunch(b controllerBoxView, disk string) chatui.LaunchIdentity {
 // participantRuntime is a box's observed values; a missing one stays
 // unknown, with a note saying why.
 func participantRuntime(b controllerBoxView) chatui.AgentRuntime {
-	const partialReportNote = "the agent has not reported every value in this launch"
+	const partialReportNote = "the agent has not reported every value"
 	o, note := observedRuntime(b)
-	// A live read that missed the current launch's reports is transient:
-	// the view keeps the values it already had for this box's same launch.
+	// A transient report read miss keeps display evidence for the same
+	// observed holder. Recorded launch proof is independently used for actions.
 	// The shared plan reading is not current-launch evidence: it carries
 	// its own observed time and box, so it shows in every case.
-	rt := chatui.AgentRuntime{Note: note, Unread: note == reportsUnreadNote, Launch: verifiedLaunch(b), Plan: b.Plan}
+	rt := chatui.AgentRuntime{Note: note, Unread: note == reportsUnreadNote, Launch: verifiedLaunch(b), ReportIdentity: reportIdentity(b), Plan: b.Plan}
 	if b.PiSnapshotRead {
 		// The holder's snapshot can show that a failure cleared even when
 		// the separate identity reports are unavailable.
@@ -135,7 +135,14 @@ func participantRuntime(b controllerBoxView) chatui.AgentRuntime {
 	if rt.Model.Value == "" || rt.Effort.Value == "" {
 		rt.Note = partialReportNote
 	}
-	rt.Conversation = participantConversation(b.State.Conversation)
+	// The display uses the report read result. Exact terminal actions also
+	// need the recorded launch and its report generation.
+	_, holder := provenLaunch(b.State)
+	if st := b.State.Conversation; holder != "" && st != nil && st.Observed != nil &&
+		st.Launch != nil && st.Observed.Generation == st.Launch.Generation && st.Observed.Live == "current" &&
+		st.Observed.Health == string(observe.HealthOK) && b.PiFailure == nil && st.Observed.State != nil {
+		rt.WaitState = participantState(st.Observed.State)
+	}
 	return rt
 }
 
@@ -143,77 +150,39 @@ func participantState(s *agentsession.StateView) chatui.RuntimeState {
 	return chatui.RuntimeState{Kind: s.Kind, Source: s.Source, At: s.At, Category: s.Category}
 }
 
-// participantConversation is the details card's conversation of the running
-// verified launch, such as "0f8fad5b… · resumed": fresh for a startup of the
-// assigned ID in this launch, resumed for a resume the agent reported,
-// learned for an ID the agent named in this learn launch, and switched when
-// this launch's agent last reported another conversation than the assigned
-// one. Anything less certain has no row. Its caller has established, through
-// observedRuntime, that st describes the running launch.
-func participantConversation(st *agentsession.Status) string {
-	l, cur := st.Launch, st.Current
-	if st.ID == "" || cur == nil || cur.Generation != l.Generation {
-		return ""
+// reportIdentity names the running holder observed directly in the box
+// inventory. It allows display retention without conversation proof.
+func reportIdentity(b controllerBoxView) chatui.ReportIdentity {
+	if b.Config == nil || b.State.Runtime != boxstate.RuntimeRunning || b.State.Session.State != boxstate.SessionRunning || b.State.Session.Holder == "" {
+		return chatui.ReportIdentity{}
 	}
-	label := ""
-	switch {
-	case st.Switched():
-		label = "switched"
-	case l.Kind == agentsession.KindLearn:
-		label = "learned"
-	case l.Kind == agentsession.KindResume && resumeOutcome(st) == agentsession.OutcomeResumed:
-		label = "resumed"
-	case l.Kind == agentsession.KindAssign && cur.Source == "startup":
-		label = "fresh"
-	default:
-		return ""
+	id := chatui.ReportIdentity{BoxID: b.Config.ID, Box: b.State.Name, Holder: b.State.Session.Holder}
+	if b.Container != nil {
+		id.Container = b.Container.ID
 	}
-	return cur.ID[:8] + "… · " + label
+	return id
 }
 
-// resumeOutcome is the current launch's resume outcome, including one that
-// only this view's read decided.
-func resumeOutcome(st *agentsession.Status) string {
-	r := st.Resume
-	if r == nil || r.Generation != st.Launch.Generation {
-		return ""
-	}
-	if p := st.Observed.PendingOutcome; p != "" {
-		return p
-	}
-	return r.Outcome
-}
-
-// observedRuntime returns what the agent reported for the launch that is
-// running now, or nil with the reason. A stored earlier launch, a launch this
-// read could not reach, or reports of doubtful health are not current
-// evidence.
-// reportsUnreadNote is the note for a running launch whose reports this read
-// could not read.
+// observedRuntime returns the box's reports with their read result and health,
+// independent of the conversation record and recorded launch.
 const reportsUnreadNote = "the current reports could not be read"
 
-func observedRuntime(b controllerBoxView) (*agentsession.ObservedView, string) {
-	st := b.State.Conversation
+func observedRuntime(b controllerBoxView) (*boxReportView, string) {
+	o := b.Report
 	switch {
-	case st == nil || st.Observed == nil:
+	case o == nil:
 		return nil, "no agent reports for this box"
 	case b.State.Runtime != boxstate.RuntimeRunning || b.State.Session.State != boxstate.SessionRunning:
 		return nil, "the agent session is not running"
-	case st.Note != "":
-		// Set with an observation only when the running holder is not the
-		// recorded launch (agentsession.Untracked).
-		return nil, "the running session is not the recorded launch"
-	case st.Launch == nil || st.Launch.State != agentsession.StateLaunched || st.Observed.Generation != st.Launch.Generation:
-		return nil, "the agent reports are from an earlier launch"
-	case st.Observed.Live != "current":
+	case o.Live != "current":
 		return nil, reportsUnreadNote
-	case st.Observed.Health != string(observe.HealthOK):
-		return nil, "agent reports are " + st.Observed.Health
+	case o.Health != string(observe.HealthOK):
+		return nil, "agent reports are " + o.Health
 	}
-	return st.Observed, ""
+	return o, ""
 }
 
-// reporterHint is the next step for a current launch whose reports were all
+// reporterHint is the next step for a running box whose reports were all
 // readable but empty (health no-report), when the agent's reporter is the
 // status line of its account's own settings (agy): it may be off for that
 // account. Turning it on is the explicit `account observe` command, which
@@ -228,7 +197,7 @@ func reporterHint(b controllerBoxView, note string) string {
 		return ""
 	}
 	account, space, agent := b.Config.Account, b.Config.Space, b.Config.Agent
-	return fmt.Sprintf("no usable report has been observed for this launch; the %s status line reporter may be off for account %s. "+
+	return fmt.Sprintf("no usable report has been observed; the %s status line reporter may be off for account %s. "+
 		"To turn it on: stop every box that uses account %s, run yoloctl account observe %s %s --enable --space %s, then start the boxes again.",
 		agent, account, account, account, agent, space)
 }

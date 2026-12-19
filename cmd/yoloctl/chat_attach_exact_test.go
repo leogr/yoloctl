@@ -121,15 +121,15 @@ func TestVerifiedLaunchIsIndependentOfTheReportRead(t *testing.T) {
 	b := currentObservation(&agentbox.Config{Name: "sol5", ID: "box-sol5", Agent: "codex"}, "gpt", "high")
 	b.State.Session.Holder, b.State.Conversation.Launch.Holder = exactHolder, exactHolder
 	want := chatui.LaunchIdentity{BoxID: "box-sol5", Generation: 3, Holder: exactHolder}
-	if got := participantRuntime(b).Launch; got != want {
+	if got := fixtureParticipantRuntime(b).Launch; got != want {
 		t.Fatalf("launch %+v, want %+v", got, want)
 	}
 	b.State.Conversation.Observed.Live = "unread"
-	if rt := participantRuntime(b); !rt.Unread || rt.Launch != want {
+	if rt := fixtureParticipantRuntime(b); !rt.Unread || rt.Launch != want {
 		t.Fatalf("a missed read keeps the proven launch: %+v", rt)
 	}
 	b.State.Session.Holder = "9@2026-11-28T11:00:00Z"
-	if got := participantRuntime(b).Launch; got != (chatui.LaunchIdentity{}) {
+	if got := fixtureParticipantRuntime(b).Launch; got != (chatui.LaunchIdentity{}) {
 		t.Fatalf("a holder that is not the recorded launch proves nothing: %+v", got)
 	}
 }

@@ -548,8 +548,8 @@ func TestParticipantsShowObservedModelAndEffortOnly(t *testing.T) {
 	}, Runtime: map[string]AgentRuntime{
 		"mopus":  {Model: RuntimeValue{"claude-opus-5-5", SourceStatusLine}, Effort: RuntimeValue{"max", SourceStatusLine}, Context: ctx},
 		"mrev":   {Model: RuntimeValue{"claude-opus-5-5", SourceStatusLine}, Effort: RuntimeValue{"max", SourceHook}, Context: ctx},
-		"mson":   {Model: RuntimeValue{"claude-sonnet-5-5", SourceHook}, Note: "the agent has not reported every value in this launch"},
-		"msol":   {Effort: RuntimeValue{"low", SourceHook}, Context: ctx, Note: "the agent has not reported every value in this launch"},
+		"mson":   {Model: RuntimeValue{"claude-sonnet-5-5", SourceHook}, Note: "the agent has not reported every value"},
+		"msol":   {Effort: RuntimeValue{"low", SourceHook}, Context: ctx, Note: "the agent has not reported every value"},
 		"mqa":    {Note: "no agent reports for this box"},
 		"mfable": {Model: RuntimeValue{"claude-fable-5-1", ""}, Context: &RuntimeContext{Size: 1000000, Used: -1, Percent: 4}},
 		"mleo":   {Model: RuntimeValue{"forged", SourceStatusLine}},
@@ -618,9 +618,9 @@ func TestParticipantsShowObservedModelAndEffortOnly(t *testing.T) {
 	// A fresh read with an old event time stays current; removed members
 	// lose their values; unknown IDs stay raw, sanitized and bounded.
 	m.Update(AgentsMsg{At: time.Now(), Runtime: map[string]AgentRuntime{
-		"mopus":  {Model: RuntimeValue{"claude-opus-5-5", SourceStatusLine}, Effort: RuntimeValue{"max", SourceHook}, Context: ctx, Conversation: "0b8f6e3c… · resumed"},
+		"mopus":  {Model: RuntimeValue{"claude-opus-5-5", SourceStatusLine}, Effort: RuntimeValue{"max", SourceHook}, Context: ctx},
 		"mfable": {Model: RuntimeValue{"exp\x1b[31m-model\n" + strings.Repeat("x", 200), SourceStatusLine}},
-		"msol":   {Effort: RuntimeValue{"low", SourceHook}, Context: ctx, Note: "the agent has not reported every value in this launch"},
+		"msol":   {Effort: RuntimeValue{"low", SourceHook}, Context: ctx, Note: "the agent has not reported every value"},
 		"mqa":    {Note: "no agent reports for this box"},
 	}})
 	got := summary("mfable")
@@ -636,10 +636,13 @@ func TestParticipantsShowObservedModelAndEffortOnly(t *testing.T) {
 	m.openCard("opus", "mopus")
 	card := view(m)
 	for _, want := range []string{"Identity      agent", "Agent         claude", "Opus 5.5 · claude-opus-5-5 (reported by the agent's status line",
-		"max (reported by an agent hook", "Context       84k of 200k, 42%", "Conversation  0b8f6e3c… · resumed", "Evidence"} {
+		"max (reported by an agent hook", "Context       84k of 200k, 42%", "Evidence"} {
 		if !strings.Contains(card, want) {
 			t.Fatalf("card lacks %q:\n%s", want, card)
 		}
+	}
+	if strings.Contains(card, "Conversation") {
+		t.Fatalf("member card has a conversation row: %s", card)
 	}
 	if line := summary("mopus"); line != "Opus 5.5 (max)" {
 		t.Fatalf("the conversation stays off the participant line: %q", line)
@@ -708,7 +711,7 @@ func TestRuntimeContextText(t *testing.T) {
 
 // A Codex daemon read is named as such on the card; it is not a hook.
 func TestReportedByNamesTheCodexQuery(t *testing.T) {
-	if got := reportedBy(SourceQuery); got != "read from the agent's own server for the current launch" {
+	if got := reportedBy(SourceQuery); got != "read from the agent's own server" {
 		t.Fatalf("reportedBy(query) = %q", got)
 	}
 }
