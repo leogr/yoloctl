@@ -300,6 +300,144 @@ func upgradeNoRoom(context.Context) (managedchat.Status, error) {
 	return managedchat.Status{}, nil
 }
 
+func TestSpaceUpgradeKeptDeclarationCount(t *testing.T) {
+	for _, tc := range []struct {
+		count int
+		want  string
+	}{
+		{0, ""},
+		{1, "1 declaration was kept; correct the reported settings and repeat upgrade"},
+		{2, "2 declarations were kept; correct the reported settings and repeat upgrade"},
+	} {
+		t.Run(fmt.Sprint(tc.count), func(t *testing.T) {
+			var logs bytes.Buffer
+			t.Cleanup(bindCLITestLogger(t, &logs))
+			kept := make(map[string]upgradedDeclaration)
+			for i := range tc.count {
+				name := fmt.Sprintf("kept-%d", i)
+				kept[name] = upgradedDeclaration{Name: name, Kept: "invalid settings"}
+			}
+			ops := spaceUpgradeOps{
+				sessionRestartOffer: sessionRestartOffer{
+					in: strings.NewReader(""), errw: io.Discard,
+					inventory: func(context.Context) ([]boxstate.Box, error) { return nil, nil },
+				},
+				room: upgradeNoRoom, kept: kept,
+			}
+			err := runSpaceUpgrade(t.Context(), "test", ops)
+			if tc.want == "" {
+				if err != nil || classifyError(err) != exitOK {
+					t.Fatalf("zero kept: %v", err)
+				}
+			} else if err == nil || err.Error() != tc.want || classifyError(err) != exitRuntime {
+				t.Fatalf("kept %d: %v, want %q and runtime exit", tc.count, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestSpaceUpgradeCompletedActionCount(t *testing.T) {
+	const failureBox = "z-last"
+	cause := errors.New("fixture restart failed")
+	for _, count := range []struct {
+		n      int
+		phrase string
+	}{
+		{0, "0 box actions completed"},
+		{1, "1 box action completed"},
+		{2, "2 box actions completed"},
+	} {
+		for _, outcome := range []struct {
+			name, summary string
+			exit          int
+		}{
+			{"success", "Controller updated and " + count.phrase + ".", exitOK},
+			{"declined", "Space upgraded. " + count.phrase + ". Replacements declined for 1 box.", exitOK},
+			{"vm-declined", "Space upgraded. " + count.phrase + ". The VM recreate was left as you chose.", exitOK},
+			{"outstanding", "controller updated; " + count.phrase + ", 1 outstanding", exitUser},
+			{"failure", "controller updated; " + count.phrase + " before " + failureBox + ": " + cause.Error(), exitRuntime},
+		} {
+			t.Run(fmt.Sprintf("%d/%s", count.n, outcome.name), func(t *testing.T) {
+				var logs bytes.Buffer
+				t.Cleanup(bindCLITestLogger(t, &logs))
+				var boxes []boxstate.Box
+				drifts := map[string]boxDriftView{}
+				addBox := func(name string, drift boxstate.DriftState) {
+					b := upgradeTestBox(name, boxstate.RuntimeRunning, boxstate.SessionBuildOther)
+					b.Config.Agent = "codex"
+					boxes = append(boxes, b)
+					drifts[name] = upgradeTestDrift(t, b, drift)
+				}
+				for i := range count.n {
+					addBox(fmt.Sprintf("done-%d", i), boxstate.DriftInSync)
+				}
+				switch outcome.name {
+				case "declined":
+					addBox("declined", boxstate.DriftNeedsRecreate)
+				case "outstanding":
+					addBox("outstanding", boxstate.DriftLiveOnly)
+					// A current holder with port drift requires an explicit reconcile.
+					boxes[len(boxes)-1].Session.Build = boxstate.SessionBuildCurrent
+				case "failure":
+					addBox(failureBox, boxstate.DriftInSync)
+				}
+				completed := 0
+				ops := spaceUpgradeOps{
+					sessionRestartOffer: sessionRestartOffer{
+						interactive: true, in: strings.NewReader("n\n"), errw: io.Discard,
+						inventory: func(context.Context) ([]boxstate.Box, error) { return boxes, nil },
+						drift: func(_ context.Context, names []string) ([]boxDriftView, error) {
+							var views []boxDriftView
+							for _, name := range names {
+								views = append(views, drifts[name])
+							}
+							return views, nil
+						},
+						restart: func(_ context.Context, name, _ string, _ bool) error {
+							if name == failureBox {
+								return cause
+							}
+							if !strings.HasPrefix(name, "done-") {
+								t.Fatalf("unexpected restart %s", name)
+							}
+							completed++
+							return nil
+						},
+					},
+					room: upgradeNoRoom,
+					recreate: func(context.Context, spaceUpgradeRow) error {
+						t.Fatal("declined replacement ran")
+						return nil
+					},
+					stop: func(_ context.Context, target upgradeFinalStopTarget) (upgradeFinalStopResult, error) {
+						if target.Name != "declined" {
+							t.Fatalf("unexpected final stop %s", target.Name)
+						}
+						return upgradeFinalStopResult{Stopped: true}, nil
+					},
+				}
+				if outcome.name == "vm-declined" {
+					ops.vm.declined = []string{"fixture VM replacement declined"}
+				}
+				err := runSpaceUpgrade(t.Context(), "test", ops)
+				if completed != count.n || classifyError(err) != outcome.exit {
+					t.Fatalf("completed %d, exit %d: %v, want %d/%d", completed, classifyError(err), err, count.n, outcome.exit)
+				}
+				if outcome.exit == exitOK {
+					if !strings.Contains(logs.String(), outcome.summary) {
+						t.Fatalf("missing summary %q in %s", outcome.summary, &logs)
+					}
+				} else if err == nil || err.Error() != outcome.summary {
+					t.Fatalf("error %v, want %q", err, outcome.summary)
+				}
+				if outcome.name == "failure" && !errors.Is(err, cause) {
+					t.Fatalf("wrapped failure lost cause: %v", err)
+				}
+			})
+		}
+	}
+}
+
 func TestSpaceUpgradeDecisionsThenEffects(t *testing.T) {
 	a := upgradeTestBox("alpha", boxstate.RuntimeRunning, boxstate.SessionBuildCurrent)
 	b := upgradeTestBox("beta", boxstate.RuntimeRunning, boxstate.SessionBuildCurrent)

@@ -46,8 +46,8 @@ conversation exists is unknown. The transition is written at the proving start
 under its locks; no proof is stored. [8](#source-8) [9](#source-9)
 
 [FACT] Every managed reconcile records the end of a launch, under the caller's
-space and box locks: `box edit`/operator apply, `set`, `reconcile`/`--rebuild`,
-port changes and membership operations. A restart or recreate records it at its
+space and box locks: `box edit`/operator apply, `set`, `reconcile`/`--rebuild`
+and port changes. A restart or recreate records it at its
 proved session cleanup, before the container operation, so a later failure
 still leaves a closed, resumable launch; a created container records it
 afterwards. An unproved cleanup or in-sync reconcile records nothing.
@@ -82,7 +82,7 @@ no new publication. Only a selected reminder supplies
 8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L472) — `applySessionStart`, `recordSessionEnded`.
 9. <a id="source-9"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L964) — `startAgentbox`; `recreateAgentbox` at L3274 and `removeAgentboxConfig` at L3126.
 10. <a id="source-10"></a> [Managed reconcile](../../cmd/yoloctl/agentbox_reconcile.go#L1447-L1515) — `reconcileManaged` wires `onSessionEnded` before reconcile and passes the creation result to `applySessionStart`.
-11. <a id="source-11"></a> [replacement_settlement_test.go](../../cmd/yoloctl/replacement_settlement_test.go#L126-L364) — seam regressions, the policy restart, failures after a proved cleanup, an unproved cleanup, missing-member creation and negatives; `recreateChatMember` in chat_runtime.go L547-L577.
+11. <a id="source-11"></a> [replacement_settlement_test.go](../../cmd/yoloctl/replacement_settlement_test.go#L126-L364) — Managed cleanup, policy restart and replacement outcomes.
 12. <a id="source-12"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L338-L378) — `endSession`, `cleanupManagedSession`, the restart and recreate close details.
 13. <a id="source-13"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L247-L295) — `runControllerDocument` plans and applies the requested change; allocations enter `reconcileAndPrint`.
 14. <a id="source-14"></a> [Selected launch paths](../../cmd/yoloctl/session_client.go#L642-L755) — preparation before tracked and untracked launch.

@@ -47,7 +47,7 @@ the user's task. It does not grant space, account, catalog, or host management.
   If application fails, check what was saved and what is running. Follow the
   specific remedy. The old container may retain permissions until stopped or
   successfully updated.
-- Changing or clearing a role **restarts a running box**. Select a custom
+- Setting or clearing a role can restart a running box, even on a repeat. If the box already needs recreation, the role waits for recreation. Select a custom
   role again to apply edits to its text. Save active work before any stop.
   A restart interrupts processes and forwards and empties declared `tmpfs`
   mounts. It keeps the container and prompt version and uses the normal

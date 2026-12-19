@@ -30,7 +30,7 @@ On **Edit**, revise and repost. On **Skip**, close the proposal.
 |---|---|
 | Review the declaration | For a template, use `--manifest-only` in the preview and in the matching apply with `--expect-preview`. Review the variant, role, grants and chat effects. |
 | Check membership | Creating an agent box in team mode (`yolo.team`) enrolls it and invites it to `#space`, including a manifest-only create or copy. Confirm the destination member and invitation. A copy inherits no channel grants. Use `chat channel add BOX '#trial'` only for an approved extra channel. |
-| Set its role | Changing the role with `box set BOX --role NAME-OR-PATH` restarts a running box. Coordinate the interruption first. A custom role is a folder containing `ROLE.md`, named by its path inside the box, in the project or another mounted folder that the space VM can read. The text is copied on selection. Select it again to apply edits. |
+| Set its role | Coordinate the interruption before using `box set BOX --role NAME-OR-PATH`. Even repeating a saved role can restart a running box. A custom role is a folder containing `ROLE.md`, named by its path inside the box, in the project or another mounted folder that the space VM can read. The text is copied on selection. Select it again to apply edits. |
 | Start and hand off | A role change alone leaves a stopped box stopped and never creates a container. Start it when requested. Check the named client, one listener with the expected wake, JOIN and READY before dispatch. |
 
 After a lost reply, inspect the current identities and receipts before
@@ -87,7 +87,7 @@ When a managed agent session starts in an enrolled box, yoloctl tries to arm the
 | Enrollment and connection | Check `chat status --json` and channel access. Inspect a partial or uncertain outcome before another effect. | Record the saved member, applied access, invitation, actual binds and named connection separately. |
 | Agent and listener | Check the tool versions and the agent’s actual model and effort after every restart or recreation. Use `box inspect` for the request and reported selection. Check the agent itself for values it has not reported. Follow only the applicable installed harness recipe. | Session observed; listener armed; wake observed or unqualified. |
 
-Save work before changing a running box's role. The box restarts once.
+Save work before changing or clearing a role. Installing a changed role on a running, in-sync box restarts it once. If the box already needs recreation, the role is saved for recreation. Follow the reported remedy.
 The restart interrupts processes and forwards and empties each `tmpfs`. The
 container and startup text version stay in place. The normal conversation
 policy applies. Verify the agent and, if enrolled, the listener

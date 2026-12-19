@@ -4,8 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
+
+	"github.com/leogr/yoloctl/assets"
 )
 
 func TestChatFileSearchRoots(t *testing.T) {
@@ -77,6 +82,50 @@ func TestChatFileSearchRoots(t *testing.T) {
 	s.Default.Base, s.Default.Root = "/code", "/code"
 	if got := s.Find(t.Context(), []string{".yolo-team/tmp/x.md"})[".yolo-team/tmp/x.md"]; len(got.Matches) != 0 {
 		t.Errorf("a parent-only grant searched its descendants: %+v", got)
+	}
+}
+
+func TestChatReceiptExamplesFindReportsInProject(t *testing.T) {
+	root := t.TempDir()
+	chat, err := assets.BoxTeamSkill.ReadFile("team/yolo-team/references/chat.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	destinations := []string{
+		".yolo-team/tasks/x/REVIEW.md",
+		".yolo-team/tasks/fix-login-timeout/BUILD.md",
+	}
+	for i, label := range []string{"REVIEW", "BUILD"} {
+		dest := destinations[i]
+		if !strings.Contains(string(chat), "["+label+"]("+dest+")") {
+			t.Fatalf("packaged skill missing %s example", dest)
+		}
+		path := filepath.Join(root, dest)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(label), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := Search{
+		Default: Context{Mode: "vm", Space: "dev", Base: root, Root: root},
+		Grants:  func(context.Context) ([]string, error) { return []string{root}, nil },
+		Probe: func(_ context.Context, targets []Target) (map[Target]error, error) {
+			out := make(map[Target]error, len(targets))
+			for _, target := range targets {
+				_, err := os.Stat(target.Path)
+				out[target] = err
+			}
+			return out, nil
+		},
+	}
+	results := s.Find(t.Context(), destinations)
+	for _, dest := range destinations {
+		got := results[dest]
+		if got.Err != nil || len(got.Matches) != 1 || got.Matches[0].Root != root || got.Matches[0].Path != filepath.Join(root, dest) {
+			t.Fatalf("receipt destination %s: %+v", dest, got)
+		}
 	}
 }
 

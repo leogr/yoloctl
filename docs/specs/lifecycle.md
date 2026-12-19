@@ -22,7 +22,7 @@ stopped box or restarting refuses changes requiring
 replacement, before teardown where detected. Post-start failures are returned
 without replacement; explicit reconcile/recreate applies replacement changes.
 
-[FACT] When reconcile creates or replaces an agent container, including with --rebuild, it also requests the agent session without attaching. `box set`, `box edit`, `port forward`, `port unforward` and `chat revoke --recreate` do the same when they create or replace one; `box create` and `box copy` try to start the new agent box's session even without a terminal, and the accepted pre-native recreation remedy starts it detached. The agent can use the account, consume quota and run session triggers. A session failure after that leaves the applied container and the saved declaration. [44](#source-44) [45](#source-45) [46](#source-46)
+[FACT] When reconcile creates or replaces an agent container, including with --rebuild, it also requests the agent session without attaching. `box set`, `box edit`, `port forward` and `port unforward` do the same when they create or replace one; `box create` and `box copy` try to start the new agent box's session even without a terminal, and the accepted pre-native recreation remedy starts it detached. The agent can use the account, consume quota and run session triggers. A session failure after that leaves the applied container and the saved declaration. [44](#source-44) [45](#source-45) [46](#source-46)
 [FACT] Set and both edit paths compare the old and new declaration before
 saving. On native confined boxes, plans that reach reconcile retain the image
 before admission, including existing-container policy and port changes. A
@@ -425,6 +425,6 @@ entry such as `restore` requests `[box, start, writer, --no-attach]` on
 43. <a id="source-43"></a> [Lifecycle trigger declarations and execution](../digests/lifecycle-triggers.md).
 44. <a id="source-44"></a> [Public reconcile and `agentAllocation`](../../cmd/yoloctl/agentbox_reconcile.go#L126-L207) — detached startup after an actual agent container allocation.
 45. <a id="source-45"></a> [Set and edit apply](../../cmd/yoloctl/agentbox_reconcile.go#L910-L1238) — shared change plan and apply, including role restarts; allocations use `reconcileAndPrint` at L1433.
-46. <a id="source-46"></a> [Agent conversations and detached startup](../digests/agent-conversations.md) — ports, create, copy, revoke and the pre-native remedy.
+46. <a id="source-46"></a> [Agent conversations and detached startup](../digests/agent-conversations.md) — ports, create, copy and the pre-native remedy.
 
 47. <a id="source-47"></a> [Team-mode chat membership](../digests/team-chat-membership.md).

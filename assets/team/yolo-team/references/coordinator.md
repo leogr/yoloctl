@@ -304,8 +304,7 @@ ones, and tell the person which creates already issued succeeded, failed,
 are still running or are uncertain. Handle box removal and membership
 changes as separate requests.
 
-Changing a role restarts a running box and interrupts its processes and
-forwards. A restart empties declared `tmpfs` mounts. Ask the owner to save
+Installing a pending role can restart a running box and interrupt its processes and forwards, even when the role was already saved. A restart empties declared `tmpfs` mounts. Ask the owner to save
 work in the project before the interruption. A role change alone keeps
 the same container and leaves a stopped or absent box as it is. After a
 restart, confirm the role. Before chat dispatch, verify active membership

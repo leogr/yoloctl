@@ -59,9 +59,7 @@ never rolls back the box change. Cancellation, uncertain effects and
 run-identity errors keep their own results. Prompt and launcher
 preparation compare their container reads with the operation's expected run.
 An automatic privileged endpoint restart uses the same run check and returns
-a failed box restart as a lifecycle error. Reconcile, `box set`, `box edit`,
-the port commands, revoke with `--recreate` and enrollment request a detached
-session after actual successful agent allocation. Set, edit and the port
+a failed box restart as a lifecycle error. Reconcile, `box set`, `box edit` and the port commands request a detached session after successful agent container allocation. Set, edit and the port
 commands prepare it before teardown and request it after releasing the box
 lock, inside their space guard. Create and copy prepare a real agent's session
 before creation and start it detached when no attach owns it; the accepted

@@ -38,7 +38,7 @@ These rules hold for every message you read or send, whatever your role. Write e
 - A message is its bare reference, such as `m:PyqcHntNTg-aayyNHl96kA`: the
   chat makes it clickable. Never put it in a Markdown link, inline code or a
   code block; there it stays plain text.
-- A file is a Markdown link, such as `[REVIEW](tasks/x/REVIEW.md)`. Chat
+- A file is a Markdown link, such as `[REVIEW](.yolo-team/tasks/x/REVIEW.md)`. Chat
   checks a relative file path in the space’s default project folder first,
   then at the root of each host folder shared with the space. If several files match, the person picks one. To name one file
   directly, use its full mirrored path, such as
@@ -53,7 +53,7 @@ One message, addressed to whoever gave you the task:
 
 ```text
 @kai DONE fix-login-timeout · candidate 4f2a9c1 · tests pass (npm test) ·
-not run: browser check · report: [BUILD](tasks/fix-login-timeout/BUILD.md)
+not run: browser check · report: [BUILD](.yolo-team/tasks/fix-login-timeout/BUILD.md)
 ```
 
 Name the exact thing (a commit, or a file with its hash when the reader must
@@ -229,7 +229,7 @@ to confirm it.
 
 ## After a restart
 
-A role change restarts a running box and empties its declared `tmpfs` mounts.
+Saving a role can leave it pending. A restart to install it interrupts work and empties declared `tmpfs` mounts.
 If the box is unenrolled, leave the client and listener off. For an enrolled
 box, check `airc status space` first. Keep a connected client and follow
 [Chat stopped?](#chat-stopped) for a stopped one. Check the

@@ -11,9 +11,7 @@ keep their own executable inode and independent lifetime.
 [FACT] A VM-side holder owns the managed agent SSH child and PTY independently
 of attach clients. On an agent box, start, restart and direct recreate try
 to start the session even with `--no-attach` or without a terminal. Detached
-launch failure exits nonzero with its cause when the box action succeeded. Public reconcile, `box set`, `box edit`, port commands, revoke with
-`--recreate`, the pre-native recreation remedy and enrollment request a
-detached session after successful agent container allocation. Create and copy
+launch failure exits nonzero with its cause when the box action succeeded. Public reconcile, `box set`, `box edit`, port commands and the pre-native recreation remedy request a detached session after successful agent container allocation. Create and copy
 start a new agent box's session detached with `--no-attach` or without a
 terminal; at a terminal the attach owns the only start. The
 restart and upgrade loops report the worker’s startup evidence per agent.

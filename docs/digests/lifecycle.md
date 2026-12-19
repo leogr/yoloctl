@@ -34,8 +34,7 @@ repeats the team switch with the intended profile and features. An already
 enrolled box lists `yolo.chat.skill` explicitly in that solo edit to preserve its
 existing membership. Earlier recreation drift prevents saving a switch that
 would enroll or revoke. A switch that changes no membership saves and reports
-the recreation remedy. Identical feature lists and options write nothing.
-Repeats, trigger-only and next-session changes apply no runtime operation.
+the recreation remedy. Identical settings leave the declaration unchanged. Trigger-only and next-session changes have no runtime effect. Repeating an explicit role selection can install a pending role and restart a running box. Repeating an already installed selection alone does nothing.
 [34](#source-34) [35](#source-35) [45](#source-45) [46](#source-46) [47](#source-47) [48](#source-48) [49](#source-49) [50](#source-50)
 
 [FACT] When reconciliation fails after `box set` or `box edit` saved the
@@ -66,9 +65,7 @@ paths and confined SSH exec stay unchanged; raw log selectors are not covered.
 Legacy DNAT add and delete invoke `iptables` with the fixed system PATH.
 [30](#source-30) [31](#source-31) [32](#source-32)
 
-[FACT] Start on a running container is a no-op. Other starts/restarts refuse
-recreate-only drift with inspect/recreate guidance before runtime changes,
-and check again afterward. Post-start restart failures return errors while
+[FACT] Starting a running agent box can reuse a live session or start a missing one, even with `--no-attach`. A restart of a running pre-native box stops its exact run before returning the recreation remedy. On current runtimes, starting a stopped box or restarting a box checks for recreate-only drift before image preparation and again afterward. If the check finds such drift, yoloctl refuses the operation and gives the recreation remedy. Post-start restart failures return errors while
 retaining the container; `box start` rolls a submitted start back with `box stop`'s
 steps and decides from a read ([box stop and start](box-stop-start.md)). Missing containers still materialize; policy restarts and port updates
 retain managed cleanup. Explicit reconcile/recreate retains replacement authority.
@@ -189,7 +186,9 @@ physical power loss.
     [tests](../../internal/container/inspect_select_test.go#L1-L99).
 24. <a id="source-24"></a> [nerdctl v2.4.2](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/inspecttypes/dockercompat/dockercompat.go#L375-L384) — `Path`/`Args` from OCI argv.
 25. <a id="source-25"></a> [reconcile.go](../../internal/agentbox/reconcile.go#L97) — `ReconcileForStart`, `CheckStart`, shared planning.
-26. <a id="source-26"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L964-L971) — `startAgentbox`, `preflightAgentboxRestart` (L2884), `restartManaged` (L2938), `newAgentboxRestartCmd` (L3041).
+26. <a id="source-26"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L935-L940) — running start.
+    [detached session tail](../../cmd/yoloctl/agentbox.go#L340-L353) and [holder reuse](../../cmd/yoloctl/session_client.go#L441-L456).
+    [Restart preflight](../../cmd/yoloctl/agentbox.go#L2943-L2978), [pre-native stop and refusal](../../cmd/yoloctl/legacy_runtime.go#L57-L76), [restart entry](../../cmd/yoloctl/agentbox.go#L3035-L3085).
 27. <a id="source-27"></a> [Command regressions](../../cmd/yoloctl/agentbox_start_test.go#L29) — early/late drift refusal and teardown ordering.
 
 28. <a id="source-28"></a> [Interrupted-outcome recovery](controller-recovery.md) — durable proofs, interrupted closing without holds and deferred records.
@@ -214,6 +213,7 @@ physical power loss.
 44. <a id="source-44"></a> [Observation and comparison](../../internal/agentbox/live.go#L168-L176) — inspector tmpfs case; `verifyPreparedMounts` at L537; `extraMountsRecreateReason` in diff.go compares with `SameMount`.
 
 45. <a id="source-45"></a> [Requested changes](../../internal/agentbox/change.go#L171-L195) — `PlanChange`, `TeamModeChange`.
+    [Role installation deferral](../../cmd/yoloctl/agentbox_reconcile.go#L1123-L1135), [role apply](../../cmd/yoloctl/agentbox_reconcile.go#L1207-L1225).
 46. <a id="source-46"></a> [Declaration projection](../../internal/agentbox/change.go#L46-L123) — `ExpectedActual`.
 47. <a id="source-47"></a> [Requested reconciliation](../../internal/agentbox/reconcile.go#L256-L317) — `planRequestedReconcile`.
 48. <a id="source-48"></a> [Mixed switch refusal](../../internal/agentbox/change.go#L262-L286) — `TeamSwitchRecreateError`.

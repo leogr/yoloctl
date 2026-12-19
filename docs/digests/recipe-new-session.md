@@ -115,9 +115,7 @@ and unconfirmed submissions have their own recovery. The recipe leaves the
 replacement open and sends the switch and kickoff at most once.
 [1](#source-1) [5](#source-5) [8](#source-8) [24](#source-24)
 
-[FACT] The built-in profile table selects each foreground proof and the
-available wake and fresh-home options. Custom profiles do not select
-these native recipe adapters. [15](#source-15)
+[FACT] The profile’s `adapter` selects the foreground check and the available wake and fresh-home options. A copy that keeps the adapter uses the same checks and options. A profile without an adapter selects none of them. [15](#source-15)
 
 ## Sources
 
@@ -136,6 +134,7 @@ these native recipe adapters. [15](#source-15)
 13. <a id="source-13"></a> [Draft proof](../../internal/recipe/terminal.go#L245-L346) — recognizes the composer by its qualified borders and checks the exact draft and peer input.
 14. <a id="source-14"></a> [Exact recipe attach](../../cmd/yoloctl/chat_attach.go#L185-L193) — applies the fresh OpenCode note rule while matching the running generation and holder.
 15. <a id="source-15"></a> [Built-in recipe adapters](../../internal/agentprofile/recipe.go#L3-L45) — evidence adapter table, `CanArmFromHome`, `CanSelectWake`.
+    [Adapter lookup](../../internal/agentprofile/adapter.go#L37-L52), [new-session recipe reader](../../cmd/yoloctl/recipe_new_session.go#L62-L75).
 16. <a id="source-16"></a> [Pre-attach declaration check](../../cmd/yoloctl/recipe_run.go#L268).
 17. <a id="source-17"></a> [Status wait recovery](../../internal/recipe/stop_remedy.go#L51) — `setStatusWaitRemedy` and `statusReadPhase` name the applicable recovery.
 18. <a id="source-18"></a> [Read-only session inspection](../../cmd/yoloctl/box_session.go#L48-L118) — `newAgentboxSessionCmd` and `readBoxSession`.

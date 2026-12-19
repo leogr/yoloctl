@@ -501,7 +501,9 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) (re
 			}
 			result = errors.Join(result, stopErr)
 		}
-		if len(ops.kept) > 0 {
+		if len(ops.kept) == 1 {
+			result = errors.Join(result, errors.New("1 declaration was kept; correct the reported settings and repeat upgrade"))
+		} else if len(ops.kept) > 1 {
 			result = errors.Join(result, fmt.Errorf("%d declarations were kept; correct the reported settings and repeat upgrade", len(ops.kept)))
 		}
 		if result != nil && declinedReplacements != 0 {
@@ -513,11 +515,11 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) (re
 		if result == nil {
 			switch {
 			case declinedReplacements != 0:
-				cliNotice(logging.Host, "Space upgraded. %d box actions completed. Replacements declined for %s.", completed, boxCount(declinedReplacements))
+				cliNotice(logging.Host, "Space upgraded. %s. Replacements declined for %s.", completedBoxActions(completed), boxCount(declinedReplacements))
 			case len(ops.vm.declined) != 0:
-				cliNotice(logging.Host, "Space upgraded. %d box actions completed. The VM recreate was left as you chose.", completed)
+				cliNotice(logging.Host, "Space upgraded. %s. The VM recreate was left as you chose.", completedBoxActions(completed))
 			default:
-				cliNotice(logging.Host, "Controller updated and %d box actions completed.", completed)
+				cliNotice(logging.Host, "Controller updated and %s.", completedBoxActions(completed))
 			}
 		}
 	}()
@@ -624,7 +626,7 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) (re
 		}
 	}
 	if len(outstanding) != 0 || len(ops.vm.outstanding) != 0 {
-		return asUserError(fmt.Errorf("controller updated; %d box actions completed, %d outstanding", completed, len(outstanding)+len(ops.vm.outstanding)))
+		return asUserError(fmt.Errorf("controller updated; %s, %d outstanding", completedBoxActions(completed), len(outstanding)+len(ops.vm.outstanding)))
 	}
 
 	return nil
@@ -785,6 +787,13 @@ func confirmSpaceUpgrade(ctx context.Context, input *bufio.Reader, out io.Writer
 	return upgradeUnanswered, ctx.Err()
 }
 
+func completedBoxActions(completed int) string {
+	if completed == 1 {
+		return "1 box action completed"
+	}
+	return fmt.Sprintf("%d box actions completed", completed)
+}
+
 func spaceUpgradeFailure(remaining []spaceUpgradeDecision, err error, completed int) error {
 	names := make([]string, 0, len(remaining)-1)
 	for _, r := range remaining[1:] {
@@ -793,7 +802,7 @@ func spaceUpgradeFailure(remaining []spaceUpgradeDecision, err error, completed 
 	if len(names) > 0 {
 		cliLogLines(prettylog.LevelWarn, logging.Host, "Box actions not attempted", names)
 	}
-	return fmt.Errorf("controller updated; %d box actions completed before %s: %w", completed, remaining[0].row.box.Name, err)
+	return fmt.Errorf("controller updated; %s before %s: %w", completedBoxActions(completed), remaining[0].row.box.Name, err)
 }
 
 func recheckSpaceUpgradeRow(ctx context.Context, space string, ops spaceUpgradeOps, planned spaceUpgradeRow) error {

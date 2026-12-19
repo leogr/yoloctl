@@ -577,7 +577,7 @@ func TestUpgradeKeptInvalidDeclarationFinalStopAbsence(t *testing.T) {
 			var log bytes.Buffer
 			t.Cleanup(bindCLITestLogger(t, &log))
 			err := runSpaceUpgrade(ctx, "work", ops)
-			if err == nil || classifyError(err) == exitOK || !strings.Contains(err.Error(), "1 declarations were kept") {
+			if err == nil || classifyError(err) == exitOK || !strings.Contains(err.Error(), "1 declaration was kept; correct the reported settings and repeat upgrade") {
 				t.Fatalf("kept declaration did not fail upgrade: %v", err)
 			}
 			wantStopErrors := 0
