@@ -174,6 +174,135 @@ func TestTeamMixedChangeRefusesBeforeSave(t *testing.T) {
 			}
 		})
 	}
+	// The first edit in the recovery sequence must be valid against the
+	// original agentless declaration, including profile-implied team mode.
+	profile, err := agentprofile.Lookup("claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile.Name = "team-claude"
+	profile.RequiresFeatures = append(slices.Clone(profile.RequiresFeatures), "yolo.team")
+	if err := profile.Save(); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, agent string
+		features    []string
+		privileged  bool
+	}{
+		{name: "agentless-secret", agent: "claude", features: []string{"yolo.team"}},
+		{name: "agentless-implied-team-secret", agent: profile.Name},
+		{name: "agentless-privilege-and-secret", agent: "claude", features: []string{"yolo.team"}, privileged: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prior := &agentbox.Config{Name: tc.name, ID: agentbox.NewIdentity(), Space: store.Space, Agent: "none", Account: "none", Image: defaultAgentboxImage, Features: []string{"yolo.team"}, Workdir: agentbox.NewEphemeralWorkdir(tc.name)}
+			if err := prior.Save(); err != nil {
+				t.Fatal(err)
+			}
+			next := *prior
+			next.Agent, next.Account = tc.agent, "fixture"
+			next.Features, next.Privileged = tc.features, tc.privileged
+			next.SecretInjection = []agentprofile.SecretInjection{{Secret: "FIXTURE_KEY"}}
+			testAgentlessTeamSwitchRemedy(t, store, prior, &next)
+		})
+	}
+}
+
+func testAgentlessTeamSwitchRemedy(t *testing.T, store managedchat.Store, prior, next *agentbox.Config) {
+	t.Helper()
+	before, err := os.ReadFile(prior.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(prior.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	room, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	controllerDocumentFn = func(string, string, string) (editDocument, error) {
+		raw, err := os.ReadFile(prior.Path())
+		return editDocument{Revision: "current", Data: raw}, err
+	}
+	edit := func(ctx context.Context, cfg *agentbox.Config) error {
+		raw, err := strictyaml.Marshal(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload, err := json.Marshal(editDocument{Revision: "current", Data: raw})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = runControllerDocument(ctx, controller.Request{Method: "box.edit.apply", Space: prior.Space, Args: []string{prior.Name}, Payload: payload}, "")
+		return err
+	}
+	inspections, effects, syncs := 0, 0, 0
+	resolveBoxChangeState = func(context.Context, *agentbox.Config) (boxstate.Box, agentbox.ActualState, error) {
+		inspections++
+		actual, err := agentbox.ExpectedActual(prior)
+		return boxstate.Box{Runtime: boxstate.RuntimeRunning, DiffPlan: &agentbox.DiffPlan{}}, actual, err
+	}
+	setReconcile = func(context.Context, *agentsession.BoxLock, io.Writer, *container.Client, *agentbox.Config, string) error {
+		t.Fatal("explicit recreation requirement reached runtime apply")
+		return nil
+	}
+	oldSync := syncNativeChatRolesFn
+	t.Cleanup(func() { syncNativeChatRolesFn = oldSync })
+	syncNativeChatRolesFn = func(context.Context, string) error { syncs++; return nil }
+	ctx := controller.WithEffectGate(t.Context(), func(context.Context, controller.EffectIntent) error { effects++; return nil })
+	setting := "secret mappings"
+	if next.Privileged {
+		setting = "privilege and secret mappings"
+	}
+	err = edit(ctx, next)
+	want := "first use yoloctl box edit " + prior.Name + " --space " + prior.Space + " to select the intended account and a real agent in solo mode"
+	recreate := "yoloctl box recreate " + prior.Name + " --space " + prior.Space
+	if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "remove yolo.team from features and use a profile that does not require yolo.team") || !strings.Contains(err.Error(), "with the requested "+setting+", then run "+recreate+", then repeat the team switch with the intended agent profile and features") {
+		t.Fatalf("mixed switch refusal: %v", err)
+	}
+	if inspections != 0 || effects != 0 || syncs != 0 {
+		t.Fatalf("refusal inspected %d times, admitted %d effects, synced %d times", inspections, effects, syncs)
+	}
+	after, err := os.ReadFile(prior.Path())
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("refused edit changed original bytes: %v", err)
+	}
+	currentInfo, err := os.Stat(prior.Path())
+	if err != nil || !os.SameFile(info, currentInfo) {
+		t.Fatalf("refused edit rewrote declaration: %v", err)
+	}
+	currentRoom, err := store.Load()
+	if err != nil || !reflect.DeepEqual(room, currentRoom) {
+		t.Fatalf("refused edit changed membership: %v", err)
+	}
+
+	// Follow the first advised edit. Claude is a compatible solo profile even
+	// when the intended custom profile requires team. Save the selected real
+	// account and mappings together, without team or a runtime replacement.
+	solo := *next
+	solo.Agent = "claude"
+	solo.Features = nil
+	err = edit(ctx, &solo)
+	if err == nil || !strings.Contains(err.Error(), "declaration is saved and its container is unchanged") || !strings.Contains(err.Error(), recreate) {
+		t.Fatalf("advised edit did not save with explicit recreation remedy: %v", err)
+	}
+	saved, err := agentbox.Load(prior.Space, prior.Name)
+	if err != nil || saved.ID != prior.ID || saved.Agent != solo.Agent || saved.Account != solo.Account || agentbox.Mode(saved) != agentbox.ModeSolo || saved.Privileged != solo.Privileged || !reflect.DeepEqual(saved.SecretInjection, solo.SecretInjection) {
+		t.Fatalf("advised edit did not save intended solo settings: %+v, %v", saved, err)
+	}
+	if inspections != 1 || effects != 1 || syncs != 1 {
+		t.Fatalf("advised edit inspected %d times, admitted %d effects, synced %d times", inspections, effects, syncs)
+	}
+	currentRoom, err = store.Load()
+	if err != nil || !reflect.DeepEqual(room, currentRoom) {
+		t.Fatalf("advised edit changed membership: %v", err)
+	}
+	requested, err := agentbox.PlanChange(saved, next, agentbox.PromptRecord{})
+	if err != nil || requested.Mode != agentbox.ModeEnterTeam || requested.HasCause("secret") || requested.HasCause("privilege") {
+		t.Fatalf("repeating the team switch after recreation would still require a mixed change: %+v, %v", requested, err)
+	}
 }
 
 func nativeTeamAdmissionFixture(t *testing.T) (managedchat.Store, managedchat.Inventory) {

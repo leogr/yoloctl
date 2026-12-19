@@ -274,6 +274,14 @@ func (r RequestedChange) TeamSwitchRecreateError(c *Config) error {
 		setting = "privilege"
 		command = fmt.Sprintf("yoloctl box set %s --privileged=%t --space %s", c.Name, c.Privileged, c.Space)
 	}
+	if secret && r.Mode == ModeEnterTeam && r.previous != nil && !r.previous.HasAgent() {
+		// An agentless declaration cannot carry secret mappings. Save them
+		// together with a real agent and account before entering team mode.
+		return fmt.Errorf("box %s: first use %s to select the intended account and a real agent in solo mode "+
+			"(remove yolo.team from features and use a profile that does not require yolo.team) with the requested %s, "+
+			"then run yoloctl box recreate %s --space %s, then repeat the team switch with the intended agent profile and features",
+			c.Name, command, setting, c.Name, c.Space)
+	}
 	return fmt.Errorf("box %s: change %s alone first with %s, then run yoloctl box recreate %s --space %s, then repeat the team switch", c.Name, setting, command, c.Name, c.Space)
 }
 

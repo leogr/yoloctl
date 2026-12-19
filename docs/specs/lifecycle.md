@@ -29,10 +29,13 @@ drift prevents automatic replacement and names the explicit recreation remedy.
 When a team switch would enroll or revoke, earlier recreation drift refuses
 the switch before saving. Combining a team switch with a privilege or secret
 mapping change requires changing that setting separately, recreating the box
-and repeating the switch. An unchanged value writes nothing. Trigger-only
+and repeating the switch. Entering team mode from an agentless box with new
+secret mappings first selects a real agent and account in solo mode with those
+mappings and any requested privilege. The person recreates the box before
+repeating the team switch. An unchanged value writes nothing. Trigger-only
 changes and next-session settings require no reconcile. Role changes on a running in-sync agent box publish the selected
 prompt while its expected run is stopped and relaunch the agent once.
-[45](#source-45)
+[1](#source-1) [45](#source-45)
 
 Missing containers can still materialize on start/restart. A restart whose
 native stop completed lets its own start skip retiring that exact run again,

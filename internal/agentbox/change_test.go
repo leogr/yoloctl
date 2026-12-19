@@ -292,4 +292,15 @@ func TestTeamSwitchRecreateError(t *testing.T) {
 			}
 		})
 	}
+	t.Run("agentless entry damage", func(t *testing.T) {
+		request := RequestedChange{
+			Mode:        ModeEnterTeam,
+			Replacement: []Cause{{Key: "secret", Reason: "secret changed"}},
+			previous:    &Config{Agent: "none", Account: "none"},
+		}
+		checks := stubSetDamage(t, testSetDamage)
+		if err := request.TeamSwitchRecreateError(cfg); err == nil || err.Error() != wantSetDamage || *checks != 1 {
+			t.Fatalf("damage precedence for agentless entry: %v, checks %d", err, *checks)
+		}
+	})
 }
