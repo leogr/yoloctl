@@ -765,7 +765,8 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			return nil, err
 		}
 		mode, run, programs := prepared.mode, prepared.run, prepared.programs
-		listener, err := planCodexResumeListener(ctx, cfg, prepared.details, opts.NewSession, resumeID)
+		live := promptLaunchConfig(cfg, team)
+		listener, err := planCodexResumeListener(ctx, live, prepared.details, opts.NewSession, resumeID)
 		if err != nil {
 			return nil, err
 		}
@@ -805,7 +806,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 		}
 		// If setup's reply is lost, settlement can still prove this launch
 		// using its exact marker and report the same starter decision.
-		return sessionListenerStart(ctx, cfg, prepared.details, opts.NewSession, resumeID), err
+		return sessionListenerStart(ctx, live, prepared.details, opts.NewSession, resumeID), err
 	}
 	if tracked != nil {
 		if err := tracked.observeCurrentLaunch(ctx, cfg); err != nil {

@@ -232,6 +232,43 @@ func TestPromptTextRetainsVersionAndRepairsInterruptedSelection(t *testing.T) {
 	}
 }
 
+func TestPromptLaunchBeforeAndAfterPendingClearAndRefresh(t *testing.T) {
+	for _, refresh := range []bool{false, true} {
+		c := promptTextFixtureConfig()
+		c.Role = "manager"
+		original, updated := "Original custom instructions.", "Updated custom instructions."
+		if refresh {
+			c.Role, c.RoleText = "/workdir/project/role", &original
+		}
+		root := t.TempDir()
+		d := installPromptTextFixture(t, root, c)
+		installed := c.Role
+		old := promptTextFixtureRead(t, root, c, boxskills.PromptLeaf)
+		if refresh {
+			c.RoleText = &updated
+		} else {
+			c.Role = ""
+		}
+		before, err := preparePromptLaunch(root, c, d)
+		if err != nil || before.Role != installed || !before.PendingRole || !bytes.Equal(old, promptTextFixtureRead(t, root, c, boxskills.PromptLeaf)) {
+			t.Fatalf("pending launch: %+v, %v", before, err)
+		}
+		retry, err := stagePromptRole(root, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := retry.Publish(); err != nil {
+			t.Fatal(err)
+		}
+		retry.Discard()
+		after, err := preparePromptLaunch(root, c, d)
+		current := promptTextFixtureRead(t, root, c, boxskills.PromptLeaf)
+		if err != nil || after.Version != before.Version || after.Role != c.Role || after.PendingRole || after.Selector != "" || bytes.Equal(old, current) || refresh && !bytes.Contains(current, []byte(updated)) {
+			t.Fatalf("installed launch: %+v, %v", after, err)
+		}
+	}
+}
+
 // These files came from the installers at a95644f78 and df91933d7.
 // The old format is inspected only by this test, never by a new launch.
 func TestPromptTextPreviousVersionKeepsItsFrozenRule(t *testing.T) {

@@ -210,6 +210,7 @@ func captureTrackedLaunchLifecycle(t *testing.T, f *identityFixture, cfg *agentb
 	run := container.Run{ID: firstID, StartedAt: "2026-12-10T00:00:00Z", PID: 41}
 	script := fmt.Sprintf(`#!/bin/sh
 case "$*" in
+  *'sudo test -S '*|*'sudo rm -f '*/refused) exit 0 ;;
   *'nerdctl inspect'*)
     printf '%%s\n' '[{"Id":"%s","Name":"coder","State":{"Status":"running","Running":true,"Pid":%d,"StartedAt":"%s"}}]' ;;
   *) exit 42 ;;

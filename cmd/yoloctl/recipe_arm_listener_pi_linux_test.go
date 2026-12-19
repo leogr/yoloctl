@@ -103,6 +103,11 @@ func countPi(events []map[string]string, key, value string) int {
 // notice N reaches Pi before its registration is seen, and the listener's
 // own report proves the registration while N is still unacknowledged.
 func TestRecipeArmListenerPiResumeStartsThroughPendingBatch(t *testing.T) {
+	t.Run("builtin", func(t *testing.T) { checkPiPendingResume(t, false) })
+	t.Run("copy after role restart", func(t *testing.T) { checkPiPendingResume(t, true) })
+}
+
+func checkPiPendingResume(t *testing.T, restart bool) {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("Node.js is required for the Pi listener fixture")
@@ -269,6 +274,10 @@ func TestRecipeArmListenerPiResumeStartsThroughPendingBatch(t *testing.T) {
 	box.Conversation.Launch.Kind = agentsession.KindResume
 	box.Declaration = boxstate.DeclarationDeclared
 	roomID := managedchat.NewID()
+	enrollment := controller.ListenerEnrollment{RoomID: roomID, MemberID: membership, Wake: armFixtureWake}
+	if restart {
+		enrollment = restartedRecipeListener(t, &box, roomID, membership)
+	}
 	room := managedchat.Status{Room: &managedchat.Room{ID: roomID},
 		Members: []managedchat.MemberStatus{{ID: membership, BoxID: box.Config.ID, Name: box.Name, Bound: true}}}
 	var statusMu sync.Mutex
@@ -332,7 +341,7 @@ func TestRecipeArmListenerPiResumeStartsThroughPendingBatch(t *testing.T) {
 	}
 	runAutomatic := func() recipe.Result {
 		t.Helper()
-		argv, ok, err := bindTriggerAction(box.Name, defaultListenerEntry(armFixtureWake), &triggerValues{})
+		argv, ok, err := bindTriggerAction(box.Name, defaultListenerEntry(enrollment.Wake), &triggerValues{})
 		if err != nil || !ok {
 			t.Fatalf("default binding: %v, %v", ok, err)
 		}
@@ -341,7 +350,7 @@ func TestRecipeArmListenerPiResumeStartsThroughPendingBatch(t *testing.T) {
 			t.Fatal(err)
 		}
 		client := &triggerClient{startup: triggerClientInput{Recipe: &snapshot, Listener: &triggerListenerTarget{
-			Enrollment: controller.ListenerEnrollment{RoomID: roomID, MemberID: membership, Wake: armFixtureWake},
+			Enrollment: enrollment,
 			BoxID:      box.Config.ID, Holder: exactHolder, Generation: gen,
 		}}}
 		cmd := newRecipeCmd()

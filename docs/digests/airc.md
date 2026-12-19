@@ -53,7 +53,7 @@ records waiter handles, launches nothing. Registration does not prove model wake
 
 [FACT] For built-in Claude, OpenCode and Pi with `yolo.chat.skill`, the
 tracked or untracked managed launch adds a per-launch `AIRC_DELIVERY_WAKE`
-assignment. It selects `messages` for the two built-in leader folders and
+assignment. It selects `messages` for an installed `manager` or `coordinator` role and
 `mentions` otherwise. The launch resolves the selected membership store before wiring the listener. The Claude monitor reads the wake setting from its environment. Precedence with an explicit Claude settings override requires
 interactive verification. [34](#source-34) [35](#source-35) [36](#source-36) [37](#source-37) [38](#source-38) [39](#source-39)
 
@@ -171,7 +171,7 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 32. <a id="source-32"></a> [AIRC release manifest](../../internal/aircrelease/manifest.json#L1-L14) — release selection and per-architecture archive digests.
 33. <a id="source-33"></a> [AIRC rc.6 skill](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/skills/airc/SKILL.md#L263-L269) — existing joined session and stdin EOF.
 34. <a id="source-34"></a> [Managed launch environment](../../cmd/yoloctl/opencode_launch.go#L52-L90) — `agentLaunchProfile` supplies the per-launch setting.
-35. <a id="source-35"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L5-L12) — exact built-in folder matching in `chatWakeForRole`.
+35. <a id="source-35"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L5-L12) — `chatWakeForRole` matches the role name. `promptLaunchConfig` in cmd/yoloctl/agent_prompt.go selects the installed role when present, verified at `5898f5a36` and accompanying changes.
 36. <a id="source-36"></a> [AIRC rc.6 Claude monitor](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/integrations/claude-plugin/scripts/airc-delivery#L16-L18) — reads session and wake settings.
 37. <a id="source-37"></a> [Tracked launch argv](../../cmd/yoloctl/session_identity.go#L379-L394).
 38. <a id="source-38"></a> [Untracked launch argv](../../cmd/yoloctl/session_client.go#L877-L899).

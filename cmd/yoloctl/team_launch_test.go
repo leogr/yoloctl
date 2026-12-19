@@ -13,9 +13,14 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
+	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxskills"
+	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/features"
+	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/sandbox"
 	"github.com/leogr/yoloctl/internal/session"
 )
 
@@ -332,5 +337,171 @@ func TestPendingRoleLaunchUsesInstalledWake(t *testing.T) {
 	argv := agentLaunchArgv(p, cfg, false, "", []string{"claude"}, selection)
 	if !slices.Contains(argv, aircDeliveryWakeEnv+"=messages") || cfg.Role != "dev" {
 		t.Fatalf("pending role leaked into launch: %q", argv)
+	}
+}
+
+func copyLaunchProfile(t *testing.T, agent string) string {
+	t.Helper()
+	p, err := agentprofile.Lookup(agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Name = "copy-" + agent
+	if err := p.Save(); err != nil {
+		t.Fatal(err)
+	}
+	return p.Name
+}
+
+type launchRolePublication func()
+
+func (p launchRolePublication) Publish() error { p(); return nil }
+func (launchRolePublication) Discard()         {}
+
+func TestPendingRoleListenerAtHolderAndLifecycle(t *testing.T) {
+	for _, tc := range []struct {
+		name, installed, saved, before, after string
+		copyProfile, fresh, owner, disabled   bool
+		override                              string
+	}{
+		{name: "demote", installed: "manager", saved: "dev", before: "messages", after: "mentions"},
+		{name: "promote", installed: "dev", saved: "manager", before: "mentions", after: "messages", copyProfile: true},
+		{name: "clear", installed: "manager", before: "messages", after: "mentions", copyProfile: true},
+		{name: "from clear", saved: "coordinator", before: "mentions", after: "messages"},
+		{name: "automatic recipe", installed: "manager", saved: "dev", before: "messages", after: "mentions", fresh: true, copyProfile: true},
+		{name: "override", installed: "manager", saved: "dev", before: "messages", after: "mentions", override: "all", copyProfile: true},
+		{name: "manual", installed: "dev", saved: "manager", before: "mentions", after: "messages", disabled: true},
+		{name: "exclusive starter", installed: "dev", saved: "manager", before: "mentions", after: "messages", owner: true, copyProfile: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const thread = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+			cfg := &agentbox.Config{ID: agentbox.NewIdentity(), Space: "work", Name: "coder", Agent: "codex", Account: "main", Role: tc.saved}
+			if tc.copyProfile {
+				cfg.Agent = "copy-codex"
+			}
+			if tc.disabled {
+				cfg.Env = map[string]agentbox.EnvVar{"YOLOCTL_CODEX_AIRC_AUTOSTART": {Literal: "0"}}
+			}
+			if tc.override != "" {
+				cfg.Env = map[string]agentbox.EnvVar{aircDeliveryWakeEnv: {Literal: tc.override}}
+			}
+			f := newObserveFixture(t)
+			f.identityFixture = sessionImageFixtureFor(t, cfg, "local/recipe:new", nil)
+			if tc.copyProfile {
+				copyLaunchProfile(t, "codex")
+			}
+			var events []controller.LifecycleFact
+			run := captureTrackedLaunchLifecycle(t, f.identityFixture, cfg, &events)
+			if !tc.fresh {
+				if _, err := f.planObserved(cfg, sessionStartOptions{}); err != nil {
+					t.Fatal(err)
+				}
+				f.reports[1] = []observe.Observation{{Offset: 10, Event: "SessionStart", SessionID: thread, Source: "startup", AgentTS: sessionNow()}}
+				f.exit(cfg.Name, 0)
+				f.noteExit(cfg)
+			}
+			room, member := managedchat.NewID(), managedchat.NewID()
+			account, err := managedchat.AuthAccount(member)
+			if err != nil {
+				t.Fatal(err)
+			}
+			oldIdentity, oldAccount, oldVerify, oldAvailable := listenerIdentityFn, listenerAccountFn, verifyListenerRuntimeFn, codexListenerAvailableFn
+			oldBinary, oldPrompt, oldMode, oldStart := ensureVMBinaryFn, prepareSessionPromptFn, sessionStartModeFn, startHolderUnitFn
+			t.Cleanup(func() {
+				listenerIdentityFn, listenerAccountFn, verifyListenerRuntimeFn, codexListenerAvailableFn = oldIdentity, oldAccount, oldVerify, oldAvailable
+				ensureVMBinaryFn, prepareSessionPromptFn, sessionStartModeFn, startHolderUnitFn = oldBinary, oldPrompt, oldMode, oldStart
+			})
+			listenerIdentityFn = func(*agentbox.Config) (string, string) { return room, member }
+			listenerAccountFn = func(*agentbox.Config) (string, error) { return account, nil }
+			verifyListenerRuntimeFn = func(*agentbox.Config, *container.Details) error { return nil }
+			codexListenerAvailableFn = func(*container.Details) (bool, error) { return true, nil }
+			ensureVMBinaryFn = func(context.Context, *container.Client) error { return nil }
+			details := &container.Details{ID: run.ID, Name: cfg.Name, Running: true, StartedAt: run.StartedAt, PID: run.PID, Privileged: new(bool), Command: []string{sandbox.BinaryDirContainerPath + "/openshell-sandbox"}}
+			sessionStartModeFn = func(context.Context, *container.Client, string) (sessionLaunchRun, error) {
+				return sessionLaunchRun{mode: startExec, run: runIdentityOf(details), details: details}, nil
+			}
+			installed := agentbox.PromptLaunch{Version: agentbox.PromptTextVersion(agentbox.Mode(cfg)), Role: tc.installed, PendingRole: true, File: boxskills.PromptFile(cfg.Name)}
+			var declaration *agentbox.Config
+			prepareSessionPromptFn = func(_ context.Context, _ *container.Client, c *agentbox.Config) (agentbox.PromptLaunch, error) {
+				declaration = c
+				return installed, nil
+			}
+			var units []session.UnitSpec
+			startHolderUnitFn = func(_ context.Context, _ *container.Client, spec session.UnitSpec) error {
+				units = append(units, spec)
+				_, err := f.start(cfg.Name)(spec.Argv, spec.LaunchToken, spec.ModelSelection, "")
+				return err
+			}
+			for i, wake := range []string{tc.before, tc.after} {
+				if i == 1 {
+					f.exit(cfg.Name, 0)
+					f.noteExit(cfg)
+					retryListenerRole(t, cfg, &installed)
+				}
+				events = nil
+				ctx := held(f.launchCtx)
+				if tc.owner {
+					ctx = withNewSessionListenerOwner(ctx, cfg.Name)
+				}
+				if _, err := ensureAgentSession(ctx, container.New(cfg.Space), cfg.Space, cfg.Name, io.Discard, true, nil, sessionStartOptions{NewSession: tc.fresh}); err != nil {
+					t.Fatal(err)
+				}
+				if len(units) != i+1 || declaration.Role != tc.saved {
+					t.Fatalf("holders %d, declaration role %q", len(units), declaration.Role)
+				}
+				unit := units[i]
+				wantStarter := controller.ListenerCodex
+				switch {
+				case tc.owner:
+					wantStarter = controller.ListenerNewSession
+				case tc.fresh:
+					wantStarter = controller.ListenerRecipe
+				case tc.disabled:
+					wantStarter = ""
+				}
+				if wantStarter == controller.ListenerCodex {
+					want := wake
+					if tc.override != "" {
+						want = tc.override
+					}
+					if got := unit.CodexListener; got == nil || got.Thread != thread || got.Account != account || got.Wake != want || !slices.Contains(unit.Argv, thread) {
+						t.Fatalf("holder %d listener %+v, want %s, argv %q", i, got, want, unit.Argv)
+					}
+				} else if unit.CodexListener != nil {
+					t.Fatal("second listener owner")
+				}
+				if tc.disabled {
+					if len(events) != 0 {
+						t.Fatalf("manual start armed listener: %+v", events)
+					}
+					continue
+				}
+				want := controller.ListenerStart{Starter: wantStarter, Enrollment: controller.ListenerEnrollment{RoomID: room, MemberID: member, Wake: wake}}
+				if len(events) != 1 || events[0].Listener == nil || *events[0].Listener != want || events[0].LaunchToken != unit.LaunchToken || events[0].Run != run {
+					t.Fatalf("holder %d facts %+v, want %+v", i, events, want)
+				}
+			}
+		})
+	}
+}
+
+func retryListenerRole(t *testing.T, cfg *agentbox.Config, installed *agentbox.PromptLaunch) {
+	t.Helper()
+	read, stage, state := readRoleChangeRecord, stageRoleChange, resolveBoxChangeState
+	defer func() { readRoleChangeRecord, stageRoleChange, resolveBoxChangeState = read, stage, state }()
+	readRoleChangeRecord = func(*agentbox.Config) (agentbox.PromptRecord, error) {
+		return agentbox.PromptRecord{Mode: agentbox.Mode(cfg), Version: installed.Version, Role: installed.Role}, nil
+	}
+	resolveBoxChangeState = func(context.Context, *agentbox.Config) (boxstate.Box, agentbox.ActualState, error) {
+		return boxstate.Box{Runtime: boxstate.RuntimeStopped, DiffPlan: &agentbox.DiffPlan{}}, agentbox.ActualState{Exists: true, Labels: map[string]string{agentbox.LabelPromptText: agentbox.Mode(cfg) + ":" + installed.Version}}, nil
+	}
+	stageRoleChange = func(c *agentbox.Config) (rolePublication, error) {
+		return launchRolePublication(func() { installed.Role = c.Role; installed.PendingRole = false }), nil
+	}
+	if err := runSet(t.Context(), io.Discard, cfg.Space, cfg.Name, setOptions{Role: &cfg.Role}); err != nil {
+		t.Fatal(err)
+	}
+	if installed.PendingRole || installed.Role != cfg.Role {
+		t.Fatalf("retry failed: %+v", installed)
 	}
 }

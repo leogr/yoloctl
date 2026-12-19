@@ -28,11 +28,7 @@ func agentLaunchArgv(p *agentprofile.Profile, cfg *agentbox.Config, observed boo
 		plugin := url.URL{Scheme: "file", Path: path.Join(path.Dir(team.File), "opencode.mjs")}
 		plugins = append(plugins, plugin.String())
 	}
-	live := *cfg
-	if team.Version != "" {
-		live.Role = team.Role
-	}
-	launch := agentLaunchProfile(p, &live, observed, resumeID, plugins...)
+	launch := agentLaunchProfile(p, promptLaunchConfig(cfg, team), observed, resumeID, plugins...)
 	if team.Selector == "" {
 		unset = append(unset, teamSelectorEnv)
 	} else {

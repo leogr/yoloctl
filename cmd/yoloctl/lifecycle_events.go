@@ -167,7 +167,7 @@ func sessionListenerStart(ctx context.Context, cfg *agentbox.Config, details *co
 	if adapter == agentprofile.RecipeUnsupported {
 		return nil
 	}
-	room, member := agentbox.ChatParticipantIdentity(cfg)
+	room, member := listenerIdentityFn(cfg)
 	enrollment := controller.ListenerEnrollment{RoomID: room, MemberID: member, Wake: chatWakeForRole(cfg.Role)}
 	owner, _ := ctx.Value(newSessionListenerOwnerKey{}).(string)
 	if owner == cfg.Name && adapter != agentprofile.RecipeHolderExtension {

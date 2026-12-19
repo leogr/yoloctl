@@ -46,3 +46,15 @@ func sessionPromptProfile(c *agentbox.Config, p *agentprofile.Profile, team agen
 func warnMissingAgentPrompt(p *agentprofile.Profile) {
 	cliWarn(logging.Session, "agent profile %q has no default prompt route; the agent will not be told to load yoloctl skills", p.Name)
 }
+
+// An explicit role change can still be waiting for publication. Use the
+// installed role for every launch decision, including an installed clear.
+// Legacy installations have no role record.
+func promptLaunchConfig(cfg *agentbox.Config, team agentbox.PromptLaunch) *agentbox.Config {
+	if team.Version == "" || cfg.Role == team.Role {
+		return cfg
+	}
+	live := *cfg
+	live.Role = team.Role
+	return &live
+}

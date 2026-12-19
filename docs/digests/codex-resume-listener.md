@@ -1,7 +1,7 @@
 # Codex resume listener
 
 Verification: `0d06ccf4238713f077c7d8cf6145d0c0beba45ab` and accompanying changes.
-Wake selection verified at `6c1a31b6` and accompanying changes.
+Wake selection verified at `5898f5a36b6527d8d8409993c1eae7e100e8b08e` and accompanying changes.
 Adapter path verified at `63b6cc1b` and accompanying changes. Managed run selection verified at `7fc8530fa9815fd7f871dc7ec58d44464543e4af` and accompanying changes.
 Startup ownership verified at `2b9b74d694ff1a2829caf312cad4f1f2aa26c771` and accompanying changes.
 Pending-batch admission verified at `12fbbfb1a1c00b7a924d75ca628ddcb809c9eb64` and accompanying changes. AIRC sources checked against v0.4.0-rc.10 (`2e0c7305759bd13267c2e3e51e3e0ed143e18d45`).
@@ -32,9 +32,12 @@ recreate remedy.
 [FACT] The declaration's literal `YOLOCTL_CODEX_AIRC_AUTOSTART: "0"`
 opts out. The saved `AIRC_DELIVERY_WAKE` accepts `mentions`, `messages`
 and `all`. Omission selects `messages` for the built-in manager and
-coordinator roles and `mentions` otherwise. An unsupported value produces a
+coordinator roles and `mentions` otherwise. The holder and the lifecycle
+event use the role installed with the prompt. A pending role change takes
+effect on publication. Without a prompt record the declaration supplies
+the role. An unsupported wake value produces a
 warning and leaves the agent usable.
-[2](#source-2) [23](#source-23)
+[2](#source-2) [3](#source-3) [23](#source-23) [24](#source-24) [26](#source-26)
 
 [FACT] After starting the agent, the holder opens a non-PTY channel on its
 existing confined SSH connection. The packaged helper reads the named
@@ -66,8 +69,8 @@ ends and the helper reports a failure.
 ## Sources
 
 1. <a id="source-1"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L286-L408) — checks the target owner before allocating and supplies the UUID only on a resume.
-2. <a id="source-2"></a> [Listener admission](../../cmd/yoloctl/session_codex_listener.go#L16-L95) — declaration settings, run and bind verification, and old or damaged set remedies.
-3. <a id="source-3"></a> [Session start and holder spec](../../cmd/yoloctl/session_client.go#L746-L865).
+2. <a id="source-2"></a> [Listener admission](../../cmd/yoloctl/session_codex_listener.go#L16-L103) — declaration settings, run and bind verification, and old or damaged set remedies.
+3. <a id="source-3"></a> [Session start and holder spec](../../cmd/yoloctl/session_client.go#L734-L865).
 4. <a id="source-4"></a> [Chat runtime proof and client paths](../../internal/agentbox/chat.go#L496-L601) — refreshes the projection and verifies the live binds.
 5. <a id="source-5"></a> [Mounted set check](../../internal/agentbox/browser.go#L109-L119).
 6. <a id="source-6"></a> [Holder listener channel](../../internal/session/codex_listener.go#L20-L56) — `runCodexResumeListener` discards both output streams and logs by exit status.
@@ -87,6 +90,7 @@ ends and the helper reports a failure.
 20. <a id="source-20"></a> [Adapter selection](../../internal/agentprofile/recipe.go#L17-L35) — tables keyed by adapter; `AdapterOf` in internal/agentprofile/adapter.go.
 21. <a id="source-21"></a> [AIRC rc.10 status](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1849) — includes saved delivery state and live consumer.
 22. <a id="source-22"></a> [AIRC rc.10 pending batch publication](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L2055-L2061) — persists the batch before delivering it to the consumer.
-23. <a id="source-23"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L5-L12) — `chatWakeForRole` uses the resolved built-in folder.
+23. <a id="source-23"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L5-L12) — `chatWakeForRole` uses the role name.
 24. <a id="source-24"></a> [Launch-time starter selection](../../cmd/yoloctl/lifecycle_events.go#L165-L192) — `sessionListenerStart`.
 25. <a id="source-25"></a> [AIRC rc.10 skip notice](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1734-L1755) — the subscriber's first delivery is the notice for the skipped batch.
+26. <a id="source-26"></a> [Launch role](../../cmd/yoloctl/agent_prompt.go#L50-L60) — `promptLaunchConfig`.

@@ -29,13 +29,20 @@ func TestNewSessionPendingBatchStopsBeforeSwitchOrRestart(t *testing.T) {
 	t.Cleanup(func() { controllerTargetForCommand = previous })
 	const pending = "7e9f4b0d-505d-497b-8547-86c2f887dca6"
 	for _, tc := range []struct {
-		agent  string
-		inputs []string // only the Codex thread read before capture
+		agent   string
+		restart bool
+		inputs  []string // only the Codex thread read before capture
 	}{
 		{agent: "pi"},
+		{agent: "pi", restart: true},
+		{agent: "codex", restart: true, inputs: []string{"/status", "\r", "\x1b[D", "\x1b"}},
 		{agent: "codex", inputs: []string{"/status", "\r", "\x1b[D", "\x1b"}},
 	} {
-		t.Run(tc.agent, func(t *testing.T) {
+		name := tc.agent
+		if tc.restart {
+			name += " copy after role restart"
+		}
+		t.Run(name, func(t *testing.T) {
 			gen := uint64(3)
 			at := time.Now().UTC()
 			fixture := newArmRecipeFixture(t, tc.agent)
@@ -51,6 +58,9 @@ func TestNewSessionPendingBatchStopsBeforeSwitchOrRestart(t *testing.T) {
 			}
 			room := managedchat.Status{Room: &managedchat.Room{ID: managedchat.NewID()},
 				Members: []managedchat.MemberStatus{{ID: membership, BoxID: box.Config.ID, Name: box.Name, Bound: true}}}
+			if tc.restart {
+				restartedRecipeListener(t, &box, room.Room.ID, membership)
+			}
 			since := at.Add(-time.Minute)
 			statusReads := 0
 			var unexpected []string

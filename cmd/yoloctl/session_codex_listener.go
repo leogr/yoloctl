@@ -13,6 +13,14 @@ import (
 	"github.com/leogr/yoloctl/internal/session"
 )
 
+// Native projection and mounted program reads at holder startup.
+var (
+	listenerIdentityFn       = agentbox.ChatParticipantIdentity
+	listenerAccountFn        = agentbox.ChatParticipantAccount
+	verifyListenerRuntimeFn  = agentbox.VerifyChatRuntime
+	codexListenerAvailableFn = agentbox.CodexResumeListenerAvailable
+)
+
 func codexResumeEligible(ctx context.Context, cfg *agentbox.Config, newSession bool, thread string) bool {
 	owner, _ := ctx.Value(newSessionListenerOwnerKey{}).(string)
 	return codexTrackedResume(cfg, newSession, thread) && owner != cfg.Name &&
@@ -45,7 +53,7 @@ func planCodexResumeListener(ctx context.Context, cfg *agentbox.Config, details 
 	}
 	// VerifyChatServerStart has refreshed the native room projection. An
 	// unenrolled box has no projected account and needs no listener checks.
-	account, err := agentbox.ChatParticipantAccount(cfg)
+	account, err := listenerAccountFn(cfg)
 	if err != nil {
 		cliWarn(logging.Chat, "Box %s: Codex listener setup was skipped. %v", cfg.Name, err)
 	}
@@ -63,18 +71,18 @@ func planCodexResumeListener(ctx context.Context, cfg *agentbox.Config, details 
 	if agentbox.ClassifyRuntime(details).Mode != agentbox.RuntimeModeConfined {
 		return nil, nil
 	}
-	if err := agentbox.VerifyChatRuntime(cfg, details); err != nil {
+	if err := verifyListenerRuntimeFn(cfg, details); err != nil {
 		cliWarn(logging.Chat, "Box %s: Codex listener setup was skipped. %v", cfg.Name, err)
 		return nil, nil
 	}
-	if verified, err := agentbox.ChatParticipantAccount(cfg); err != nil {
+	if verified, err := listenerAccountFn(cfg); err != nil {
 		cliWarn(logging.Chat, "Box %s: Codex listener setup was skipped. %v", cfg.Name, err)
 		return nil, nil
 	} else if verified != account {
 		cliWarn(logging.Chat, "Box %s: Codex listener setup was skipped. The projected chat account changed.", cfg.Name)
 		return nil, nil
 	}
-	available, err := agentbox.CodexResumeListenerAvailable(details)
+	available, err := codexListenerAvailableFn(details)
 	var damage browserbridge.DamagedCurrentSet
 	switch {
 	case errors.As(err, &damage):

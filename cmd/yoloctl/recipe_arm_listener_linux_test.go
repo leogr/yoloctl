@@ -36,7 +36,7 @@ func TestRecipeArmListenerDirectAndSavedUseExactHolder(t *testing.T) {
 	previous := controllerTargetForCommand
 	t.Cleanup(func() { controllerTargetForCommand = previous })
 	for _, agent := range []string{"agy", "claude", "codex", "opencode", "pi"} {
-		for _, scenario := range []string{"direct", "saved", "automatic", "pending batch", "automatic pending batch",
+		for _, scenario := range []string{"direct", "saved", "automatic", "pending batch", "automatic pending batch", "copy restart automatic pending batch",
 			"stopped reply", "failed status"} {
 			t.Run(agent+"/"+scenario, func(t *testing.T) {
 				checkRecipeArmListenerFixture(t, agent, scenario, false)
@@ -73,7 +73,13 @@ func TestRecipeArmListenerDirectAndSavedUseExactHolder(t *testing.T) {
 			checkRecipeArmListenerFixture(t, tc.agent, tc.scenario, false)
 		})
 	}
-	for _, scenario := range []string{"direct", "saved"} {
+	t.Run("codex/changed member after role restart", func(t *testing.T) {
+		checkRecipeArmListenerFixture(t, "codex", "copy restart automatic re-enrolled pending batch", false)
+	})
+	t.Run("agy/another client after role restart", func(t *testing.T) {
+		checkRecipeArmListenerFixture(t, "agy", "copy restart named client pending batch", false)
+	})
+	for _, scenario := range []string{"direct", "saved", "copy restart direct pending batch"} {
 		t.Run("agy/occupied "+scenario, func(t *testing.T) {
 			checkRecipeArmListenerFixture(t, "agy", scenario, true)
 		})
@@ -86,9 +92,49 @@ func TestRecipeArmListenerDirectAndSavedUseExactHolder(t *testing.T) {
 	})
 }
 
+// Feed the packaged recipe the enrollment selected at a role restart.
+// The restart boundary stands in for stop and start of the same container.
+func restartedRecipeListener(t *testing.T, box *boxstate.Box, room, member string) controller.ListenerEnrollment {
+	t.Helper()
+	cfg := box.Config
+	cfg.Agent = copyLaunchProfile(t, cfg.Agent)
+	box.Conversation.Provider = cfg.Agent
+	installed := agentbox.PromptLaunch{Version: agentbox.PromptTextVersion(agentbox.Mode(cfg)), Role: "dev", PendingRole: true}
+	restart, identity := restartForRoleChange, listenerIdentityFn
+	defer func() { restartForRoleChange, listenerIdentityFn = restart, identity }()
+	listenerIdentityFn = func(*agentbox.Config) (string, string) { return room, member }
+	start := func() *controller.ListenerStart {
+		return sessionListenerStart(t.Context(), promptLaunchConfig(cfg, installed), nil, false, armFixtureID)
+	}
+	if got := start(); got == nil || got.Enrollment.Wake != "mentions" {
+		t.Fatalf("before restart: %+v", got)
+	}
+	var launch *controller.ListenerStart
+	restartForRoleChange = func(cmd *cobra.Command, _, _ string, options restartOptions) (restartOutcome, error) {
+		if launch != nil || options.newSession {
+			t.Fatal("role restart replaced or repeated the conversation")
+		}
+		if err := options.between(cmd.Context()); err != nil {
+			return restartOutcome{}, err
+		}
+		box.Conversation.Launch.Kind = agentsession.KindResume
+		launch = start()
+		return restartOutcome{stopped: true, published: true, started: true}, nil
+	}
+	publish := launchRolePublication(func() { installed.Role = cfg.Role; installed.PendingRole = false })
+	if err := installChangedRole(t.Context(), nil, io.Discard, cfg, boxstate.RuntimeRunning, publish); err != nil {
+		t.Fatal(err)
+	}
+	if launch == nil || launch.Starter != controller.ListenerRecipe || launch.Enrollment.Wake != armFixtureWake {
+		t.Fatalf("after restart: %+v", launch)
+	}
+	return launch.Enrollment
+}
+
 func checkRecipeArmListenerFixture(t *testing.T, agent, scenario string, occupied bool) {
 	t.Helper()
 	// "pending batch" adds a real pending UUID to the named scenario.
+	scenario, restart := strings.CutPrefix(scenario, "copy restart ")
 	scenario, pendingBatch := strings.CutSuffix(scenario, "pending batch")
 	if scenario = strings.TrimSpace(scenario); scenario == "" {
 		scenario = "direct"
@@ -118,6 +164,10 @@ func checkRecipeArmListenerFixture(t *testing.T, agent, scenario string, occupie
 		t.Fatal(err)
 	}
 	roomID := managedchat.NewID()
+	enrollment := controller.ListenerEnrollment{RoomID: roomID, MemberID: membership, Wake: armFixtureWake}
+	if restart {
+		enrollment = restartedRecipeListener(t, &box, roomID, membership)
+	}
 	status := managedchat.Status{Room: &managedchat.Room{ID: roomID}}
 	if scenario != "false enrollment" {
 		status.Members = []managedchat.MemberStatus{{ID: membership, BoxID: box.Config.ID, Name: box.Name, Bound: true}}
@@ -332,7 +382,7 @@ func checkRecipeArmListenerFixture(t *testing.T, agent, scenario string, occupie
 		ctx = context.WithValue(ctx, triggerClientKey{}, client)
 	}
 	if strings.HasPrefix(scenario, "automatic") {
-		entry := defaultListenerEntry(armFixtureWake)
+		entry := defaultListenerEntry(enrollment.Wake)
 		var ok bool
 		argv, ok, err = bindTriggerAction(box.Name, entry, &triggerValues{})
 		if err != nil || !ok {
@@ -343,7 +393,7 @@ func checkRecipeArmListenerFixture(t *testing.T, agent, scenario string, occupie
 			t.Fatal(err)
 		}
 		client = &triggerClient{startup: triggerClientInput{Recipe: &snapshot, Listener: &triggerListenerTarget{
-			Enrollment: controller.ListenerEnrollment{RoomID: roomID, MemberID: membership, Wake: armFixtureWake},
+			Enrollment: enrollment,
 			BoxID:      box.Config.ID, Holder: exactHolder, Generation: gen,
 		}}}
 		ctx = context.WithValue(ctx, triggerClientKey{}, client)
@@ -413,8 +463,14 @@ func checkRecipeArmListenerFixture(t *testing.T, agent, scenario string, occupie
 			t.Fatalf("lost observation result = %+v, verifier reads = %d", result, verifierReads)
 		}
 	}
-	if agent == "agy" && pendingBatch && !strings.HasPrefix(result.Reason, "Delivery is pending.") {
-		t.Fatalf("a native wait must keep its pending refusal: %+v", result)
+	if agent == "agy" && pendingBatch {
+		reason := "Delivery is pending."
+		if clientName != "space" {
+			reason = "A delivery is pending."
+		}
+		if !strings.HasPrefix(result.Reason, reason) {
+			t.Fatalf("a native wait must keep its pending refusal: %+v", result)
+		}
 	}
 	if agent != "agy" && pendingBatch && strings.Contains(result.Reason, "pending") {
 		t.Fatalf("a pending batch alone stopped a subscriber: %+v", result)
