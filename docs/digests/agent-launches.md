@@ -76,7 +76,7 @@ no new publication. Only a selected reminder supplies
 2. <a id="source-2"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L60-L113) — `sessionTrackingFor`, `beginTrackedSession`.
 3. <a id="source-3"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L442-L575) — `ensureAgentSession`.
 4. <a id="source-4"></a> [launch.go](../../internal/agentsession/launch.go#L107) — `Allocate`, `Dispatch`, `Bind`, `CloseExit`, `SettleResume`, `Close`, `SandboxReplaced`, `Uncertain`.
-5. <a id="source-5"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L177-L477) — `plan`, `launch`, `settle`. Verified at `680ccdde26f2` and accompanying changes.
+5. <a id="source-5"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L177-L477) — `plan`, `launch`, `settle`. Verified at `821c3af0d2fa`.
 6. <a id="source-6"></a> [tombstone.go](../../internal/session/tombstone.go#L13-L76) — `LaunchToken`, `ValidLaunchToken`; holder writes at holder.go L283, L460.
 7. <a id="source-7"></a> [unit.go](../../internal/session/unit.go#L36-L196) — `UnitSpec.LaunchToken`, `--launch-token`, `HolderUnitState`, `ProbeVMMarker`; parsed in session_hold.go L59-L61.
 8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L534-L570) — `applySessionStart`, `recordSessionEnded`.
@@ -88,5 +88,5 @@ no new publication. Only a selected reminder supplies
 14. <a id="source-14"></a> [Selected launch paths](../../cmd/yoloctl/session_client.go#L735-L846) — preparation before tracked and untracked launch.
 15. <a id="source-15"></a> [Observed prompt preparation](../../cmd/yoloctl/box_prompt.go#L22-L51) — expected run and Codex refresh.
 16. <a id="source-16"></a> [Routes and environment](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`; `agentLaunchArgv` in opencode_launch.go L28-L53.
-17. <a id="source-17"></a> [Tracked argument order](../../cmd/yoloctl/session_identity.go#L364-L418) — `trackedLaunch.launch`. Verified at `680ccdde26f2` and accompanying changes.
+17. <a id="source-17"></a> [Tracked argument order](../../cmd/yoloctl/session_identity.go#L364-L418) — `trackedLaunch.launch`. Verified at `821c3af0d2fa`.
 18. <a id="source-18"></a> [Manual argument order](../../cmd/yoloctl/session_client.go#L972-L997) — `resolveSessionArgvWithPiBinding`. The final arguments are checked by `TestPiModelWithStablePromptAndRecipe` and `TestOpenCodeModelWithStablePrompt` in `cmd/yoloctl/agent_prompt_test.go`.

@@ -71,7 +71,8 @@ conversation resumes or validate login/provider behavior.
 3. <a id="source-3"></a> [Claude profile](../../internal/agentprofile/builtin/claude.yaml#L59) — session pattern and argv.
 4. <a id="source-4"></a> [Profile validation](../../internal/agentprofile/profile.go#L166-L196) — `SessionSpec`, `validateSession`.
 5. <a id="source-5"></a> [Restricted pattern](../../internal/agentprofile/resume_file.go#L11) — `validateResumeFile`.
-6. <a id="source-6"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L177-L361) — `plan`, `launch`, owner/preflight ordering and ordinary allocation/settlement. Verified at `680ccdde26f2` and accompanying changes.
+6. <a id="source-6"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L177-L450) — `plan`, `launch`, owner/preflight ordering and ordinary allocation;
+    [settlement](../../cmd/yoloctl/session_identity.go#L455-L499) through `settle` and `settleAttached`. Verified at `821c3af0d2fa`.
 7. <a id="source-7"></a> [Presence request](../../cmd/yoloctl/session_resume_file.go#L17) — `resumeFilePresent`.
 8. <a id="source-8"></a> [Controller-owned setup](../../cmd/yoloctl/controller_internal.go#L677-L682) — worker context marks owned attach setup.
 9. <a id="source-9"></a> [Account-state action](../../internal/accountstate/guest_linux.go#L986) — `resumeFilePresent`, `projectHolds`, `accountOperation`, descriptor helpers.

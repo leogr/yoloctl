@@ -170,7 +170,7 @@ Recent models and variants are saved in the account's state.
 33. <a id="source-33"></a> [OpenCode reminder plugin](../../assets/instructions-v1/hooks/opencode.mjs#L1-L43) — session baseline and output assignment.
 34. <a id="source-34"></a> [OpenCode prompt storage](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/session/prompt.ts#L949-L997) — the plugin receives the message before storage.
 35. <a id="source-35"></a> [Box create](../../cmd/yoloctl/agentbox.go#L1315-L1333) — prepares the session binary for a real agent and ends with `maybeAutoAttachOrStartSession`, which starts a detached agent session with `--no-attach` or without a terminal.
-36. <a id="source-36"></a> [Launch model selection](../../cmd/yoloctl/session_model.go#L19-L73) — `selectManagedModel`; `readOpenCodeModelOptions` at L260–322. Verified at `2f2f3c8c6` and accompanying changes.
+36. <a id="source-36"></a> [Launch model selection](../../cmd/yoloctl/session_model.go#L19-L73) — `selectManagedModel`; `readOpenCodeModelOptions` at L274–336. Verified at `2f2f3c8c6` and accompanying changes.
 37. <a id="source-37"></a> [Launch model and variant config](../../cmd/yoloctl/opencode_launch.go#L129-L244) — `openCodeModelArguments`; final wrapping tested by `TestOpenCodeModelConfigSurvivesWrapping`.
 38. <a id="source-38"></a> [Native selected variant](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/tui/src/context/local.tsx#L362-L388) — the model’s listed variants.
 39. <a id="source-39"></a> [Native V1 user message](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/opencode/src/session/prompt.ts#L635-L689) — default and submitted variant.

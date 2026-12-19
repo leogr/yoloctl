@@ -147,4 +147,4 @@ replacement open and sends the switch and kickoff at most once.
 25. <a id="source-25"></a> [Claude declaration](../../internal/recipe/builtin/screens/claude.yaml#L1-L13) — composer hint and draft patterns.
 26. <a id="source-26"></a> [Restart check](../../cmd/yoloctl/recipe_new_session_test.go#L513-L534) — `TestNewSessionStopCheckRechecksCursorRendition`.
 27. <a id="source-27"></a> [Named client status](../../cmd/yoloctl/recipe_new_session.go#L237-L285) — `parseNewSessionStatus` checks the authenticated account and reads the consumer.
-28. <a id="source-28"></a> [Fresh Pi holder](../../cmd/yoloctl/session_identity_test.go#L1082) — `TestTrackedLaunchPiModelOnlyOnFreshConversation` checks reattachment, UUID resume and the new-session start option. Verified at `3cf969c09` and accompanying changes.
+28. <a id="source-28"></a> [Fresh Pi holder](../../cmd/yoloctl/session_identity_test.go#L1088-L1165) — `TestTrackedLaunchPiModelOnlyOnFreshConversation` checks reattachment, UUID resume and the new-session start option. Verified at `3cf969c09` and accompanying changes.

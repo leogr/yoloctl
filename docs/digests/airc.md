@@ -173,8 +173,8 @@ controller. Test existence proves no live pass; bridge plaintext proves no remot
 34. <a id="source-34"></a> [Managed launch environment](../../cmd/yoloctl/opencode_launch.go#L55-L93) — `agentLaunchProfile` supplies the per-launch setting.
 35. <a id="source-35"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L5-L12) — `chatWakeForRole` matches the role name. `promptLaunchConfig` in cmd/yoloctl/agent_prompt.go selects the installed role when present, verified at `5898f5a36` and accompanying changes.
 36. <a id="source-36"></a> [AIRC rc.6 Claude monitor](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/integrations/claude-plugin/scripts/airc-delivery#L16-L18) — reads session and wake settings.
-37. <a id="source-37"></a> [Tracked launch argv](../../cmd/yoloctl/session_identity.go#L379-L394).
-38. <a id="source-38"></a> [Untracked launch argv](../../cmd/yoloctl/session_client.go#L877-L899).
+37. <a id="source-37"></a> [Tracked launch argv](../../cmd/yoloctl/session_identity.go#L399-L414).
+38. <a id="source-38"></a> [Untracked launch argv](../../cmd/yoloctl/session_client.go#L972-L997).
 39. <a id="source-39"></a> [AIRC upload CLI](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/src/bin/airc.rs#L200-L224) — input checks and resolve dispatch (L252–297); `src/client/uploads.rs` validates expectations (L296–320) and loads the saved upload for resolve (L687–722).
 40. <a id="source-40"></a> [AIRC schema and upload upgrade](https://github.com/leogr/airc/blob/6382886d29d110fcdb96e27811d96ce5a5854c2c/docs/operations.md#L43-L60) — schema 11, legacy files, and upload compatibility.
 41. <a id="source-41"></a> [Box upload environment](../../internal/agentbox/chat.go#L356-L406) — `addChatEnvironment`. Current route comes from `internal/managedchat/render.go` (`clientUploadRoute`) and `member_storage.go` (`prepareNewMember`), read by `internal/features/airc.go:59–116`.

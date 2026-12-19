@@ -100,7 +100,7 @@ does not resubmit model or effort to that holder. [24](#source-24) [3](#source-3
 15. <a id="source-15"></a> [Resume root for the plugin](../../cmd/yoloctl/opencode_launch.go#L18-L21) — `openCodeResumeEnv`.
 16. <a id="source-16"></a> [Plugin fixture](../../internal/features/testdata/opencode-delivery.mjs#L1) — readable failures, Stop, disposal and the restore cases.
 17. <a id="source-17"></a> [Restore and tools](../../internal/features/opencode-delivery-server.mjs#L318-L415) — `restore`, `airc_listen_here`, `airc_stop_listening`.
-18. <a id="source-18"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L379-L391) — the resumed root passed to the managed launcher.
+18. <a id="source-18"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L399-L414) — the resumed root passed to the managed launcher.
 19. <a id="source-19"></a> [Cache folder](../../internal/features/opencode_delivery.go#L15-L44) — `OpenCodeDeliveryChoiceDir` and the packaged placeholder.
 20. <a id="source-20"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L5-L12) — `chatWakeForRole`.
 21. <a id="source-21"></a> [Launch-time starter selection](../../cmd/yoloctl/lifecycle_events.go#L166-L193) — `sessionListenerStart`.
