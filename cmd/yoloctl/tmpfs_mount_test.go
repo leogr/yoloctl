@@ -76,7 +76,7 @@ func seedMountBox(t *testing.T, mounts ...agentbox.Mount) string {
 // reconciles.
 func TestBoxSetTmpfsMount(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	ref := t.TempDir()
+	ref := canonicalTempDir(t)
 	bind := agentbox.Mount{Source: ref, Target: "/ref", ReadOnly: true}
 	path := seedMountBox(t, bind)
 	stubMissingChangeState(t)
