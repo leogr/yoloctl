@@ -429,3 +429,71 @@ func TestChatFileSearchRefreshesTypedShowAndMarkdownMisses(t *testing.T) {
 		})
 	}
 }
+
+func TestChatShowHoverDistinguishesGrantRefusalFromLookupFailure(t *testing.T) {
+	const input = "../outside.md"
+	const remedy = "the file is outside the space's shared folders. Use follow with a file inside a shared folder."
+	const retry = "Could not check the shared folders. Move the pointer away and back to retry."
+	for _, tc := range []struct {
+		name     string
+		grantErr error
+		want     string
+	}{
+		{"uncovered", nil, remedy},
+		{"failed lookup", errors.New("fixture grant lookup failed"), retry},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			line := "follow " + input
+			m, _, opened := chatFileSearchFixture(t, "```yoloctl\n"+line+"\n```")
+			m.opts.Commands = func(f markdownview.CommandFence) (markdownview.CommandCard, bool) {
+				if f.Line != line {
+					t.Fatal(f)
+				}
+				return markdownview.CommandCard{Line: line, Label: "▤ Show outside.md", Chip: markdownview.Action{
+					Kind: markdownview.IntentLocalFile, Value: input, Extra: markdownview.ShowExtra(line, input),
+				}}, true
+			}
+			m.opts.FileSearch.Grants = func(context.Context) ([]string, error) { return []string{"/p"}, tc.grantErr }
+			probes := 0
+			m.opts.FileSearch.Probe = func(context.Context, []filelink.Target) (map[filelink.Target]error, error) {
+				probes++
+				return nil, errors.New("unexpected probe")
+			}
+			m.clearFileAdmissions()
+			observeChatFiles(t, m)
+			found := false
+			for i, row := range m.lastTranscript {
+				if i < m.scroll || i >= m.scroll+m.lastBodyHeight {
+					continue
+				}
+				col := m.layout.transcriptX
+				for _, run := range row.runs {
+					if run.Act.Kind == actNone && run.Act.Value == input && markdownview.IsShowExtra(run.Act.Extra) {
+						m.mouseMove(tea.Mouse{X: col, Y: m.layout.bodyTop + i - m.scroll})
+						found = true
+						break
+					}
+					col += m.widthMethod.StringWidth(run.Text)
+				}
+				if found {
+					break
+				}
+			}
+			if !found || m.hover.area != hitTranscript {
+				t.Fatal("missing inert Show hover")
+			}
+			if got := m.fileSearchHint(m.fileHoverResult(m.hover)); got != tc.want {
+				t.Fatalf("hover = %q, want %q", got, tc.want)
+			}
+			frame := ansi.Strip(m.View().Content)
+			if !strings.Contains(frame, strings.Split(tc.want, ".")[0]) {
+				t.Fatalf("hover not displayed: %s", frame)
+			}
+			observeChatFiles(t, m)
+			drain(m, m.openFileLink(m.hover.act))
+			if probes != 0 || len(*opened) != 0 {
+				t.Fatal("nonadmitted Show read or opened a file", probes, *opened)
+			}
+		})
+	}
+}

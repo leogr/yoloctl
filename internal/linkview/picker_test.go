@@ -108,7 +108,7 @@ func TestInitialParentRelativeOutsideGrantHasRemedy(t *testing.T) {
 		t.Fatalf("outside path: %+v probes=%d", result, probes)
 	}
 	m := &initialResolution{ctx: t.Context(), search: search, input: input, result: result}
-	if got := m.View().Content; !strings.Contains(got, "outside the current space grants") || !strings.Contains(got, "Use follow with a file inside a current space grant.") {
+	if got := m.View().Content; !strings.Contains(got, "outside the space's shared folders") || !strings.Contains(got, "Use follow with a file inside a shared folder.") {
 		t.Fatal(got)
 	}
 	grants = append(grants, "/p")
@@ -160,7 +160,7 @@ func TestResolveInitialRefusesUncoveredParentOperand(t *testing.T) {
 		},
 	}
 	target, selected, err := ResolveInitial(t.Context(), search, filelink.Input{Value: "../outside.md", Literal: true})
-	if selected || target.Path != "" || !errors.Is(err, filelink.ErrSearchRootUnavailable) || !strings.Contains(err.Error(), "Use follow with a file inside a current space grant.") {
+	if selected || target.Path != "" || !errors.Is(err, filelink.ErrSearchRootUnavailable) || err.Error() != "the file is outside the space's shared folders. Use follow with a file inside a shared folder." {
 		t.Fatal(target, selected, err)
 	}
 }

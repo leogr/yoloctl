@@ -1,6 +1,6 @@
 # Native chat hover and collapsed pastes
 
-Verification: `ec82d351d2678a7831069af7d5fea7a6135d7d3d` and accompanying changes.
+Verification: `279f0b082f02f6be5c201bf08419ebda8027f18d` and accompanying changes.
 
 [FACT] The view requests all-motion mouse reporting so a buttonless pointer
 can highlight click targets. Hover is an identity, not a cell: a frame target (area, item, id) or
@@ -27,7 +27,7 @@ line on its own tick chain, or with NoMotion the footer names it in full; see
 [3](#source-3) [10](#source-10)
 
 [FACT] An inert ordinary file link or Show chip can show the searched roots or an
-incomplete-search hint on hover without an underline. Long hints use wrapped
+incomplete-search hint on hover without an underline. A known grant refusal shows the same shared-folder remedy as direct Follow; a lookup failure shows the retry hint. Long hints use wrapped
 detail rows above the input. Pointer re-entry schedules another observation of that exact typed input.
 A tie offers a chooser. Standalone Chat shows the TUI remedy before
 the destination so long paths leave the action visible. [1](#source-1) [12](#source-12)

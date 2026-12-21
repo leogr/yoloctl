@@ -279,7 +279,7 @@ func (s Search) findInputs(ctx context.Context, inputs []Input) map[Input]Search
 		if len(targets) == 0 {
 			switch {
 			case path.exact && path.literal && s.Grants != nil:
-				out[input] = SearchResult{Err: fmt.Errorf("%w. Use follow with a file inside a current space grant.", ErrSearchRootUnavailable)} //nolint:staticcheck // complete user-facing remedy
+				out[input] = SearchResult{Err: ErrSearchRootRefused}
 			case !path.exact:
 				out[input] = SearchResult{Roots: roots, Err: ctx.Err()}
 			}
@@ -351,7 +351,10 @@ func missingMeasurement(err error) error {
 	return errors.New("file readability was not measured")
 }
 
-var ErrSearchRootUnavailable = errors.New("file location is outside the current space grants")
+var ErrSearchRootUnavailable = errors.New("the file is outside the space's shared folders")
+
+// ErrSearchRootRefused includes the remedy shared by direct Follow and Chat.
+var ErrSearchRootRefused = fmt.Errorf("%w. Use follow with a file inside a shared folder.", ErrSearchRootUnavailable) //nolint:staticcheck // complete user-facing remedy
 
 // Check measures only the selected target, retaining its original origin.
 func (s Search) Check(ctx context.Context, target Target) (unavailable bool, err error) {

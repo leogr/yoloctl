@@ -2,6 +2,7 @@ package chatui
 
 import (
 	"context"
+	"errors"
 	"path"
 	"slices"
 	"strings"
@@ -261,6 +262,8 @@ func (m *Model) fileSearchHint(result filelink.SearchResult) string {
 	switch {
 	case len(result.Matches) > 0:
 		return ""
+	case errors.Is(result.Err, filelink.ErrSearchRootUnavailable):
+		return filelink.ErrSearchRootRefused.Error()
 	case result.Err != nil:
 		return "Could not check the shared folders. Move the pointer away and back to retry."
 	case result.Roots == nil:
