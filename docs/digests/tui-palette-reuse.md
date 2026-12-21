@@ -1,6 +1,6 @@
 # TUI palette reuse of open views
 
-Verification: `ec82d351d2678a7831069af7d5fea7a6135d7d3d` and accompanying changes.
+Verification: `9366049efd5160f3b9fa61672e38b88d9e084c28` and accompanying changes.
 
 [FACT] A live command typed in the palette brings forward the running view
 that already shows it instead of opening a second copy. Prefix `c` never
@@ -37,14 +37,14 @@ of a zoom, shows `already open · ^Q c opens it again in a new tab` (the
 configured prefix). leogr chose this placement for now, to be reviewed.
 [1](#source-1)
 
-[FACT] A typed relative VM Follow line without an explicit navigation boundary resolves afresh off the input loop. A line with an explicit link or navigation root retains that invocation. A unique match can focus a live view with the resolved path, space, root and format. The notice names the file it brought forward. On a miss, tie or incomplete lookup the normal Follow command handles resolution and selection.
+[FACT] A typed relative VM Follow line without an explicit navigation boundary resolves afresh off the input loop. Each accepted relative line completes even when another line is submitted while it resolves; a space change invalidates the old result. A line with an explicit link or navigation root retains that invocation. A unique match can focus a live view with the resolved path, space, root and format. The notice names the file it brought forward. On a miss, tie or incomplete lookup the normal Follow command handles resolution and selection.
 [1](#source-1)
 
 [FACT] Tests cover the attach forms, other space, flags, an ended view, a
 shell, every-command reuse, chat, space view and a followed log, the empty
 pane both ways, the focused copy, a zoom, prefix `c` and a palette command,
 a relative follow line that resolves to an open bounded pane and a later tie, follow formats
-and the header status at 120 and 80 columns with its fade. [2](#source-2)
+concurrent relative submissions, and the header status at 120 and 80 columns with its fade. [2](#source-2)
 
 [FACT] The lookup uses slice A's view key as it is, which holds a follow's
 resolved format: `follow --format text notes.md` opens anew beside the
@@ -54,7 +54,7 @@ extension, comes forward, also after the pane registered its file.
 
 ## Sources
 
-1. <a id="source-1"></a> [Palette reuse](../../internal/tui/palette_reuse.go#L25) — the switches, `reusableView`, `pinLaunchArgs`, `typedMatchOf`, `reuseTyped`, `relativeVMFollow`, `bringForward`, `reuseStatus`; `dispatch` and `openLive` in tui.go.
+1. <a id="source-1"></a> [Palette reuse](../../internal/tui/palette_reuse.go#L25) — the switches, `reusableView`, `pinLaunchArgs`, `typedMatchOf`, `reuseTyped`, `relativeVMFollow`, `finishRelativeFollow`, `bringForward`, `reuseStatus`; `dispatch` and `openLive` in tui.go.
 2. <a id="source-2"></a> [Tests](../../internal/tui/palette_reuse_test.go#L52) — `TestPaletteBringsAnOpenAttachForward` and the tests after it.
 3. <a id="source-3"></a> [Opened argv](../../internal/tui/panes/layout.go#L51) — `Pane.Opened`; set in `startPane`, tui.go.
 4. <a id="source-4"></a> [View key](../../internal/tui/views.go#L191) — `shows` compares a follow's `format`, set by `followFormat`.

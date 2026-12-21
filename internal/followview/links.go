@@ -280,17 +280,17 @@ func (m *Model) finishFileSearch(msg fileSearchMsg) tea.Cmd {
 		m.fileChoice = msg
 		return nil
 	}
-	return m.checkSearchFile(msg, msg.result.Matches[0])
+	return m.checkSearchFile(msg, msg.result.Matches[0], false)
 }
-func (m *Model) checkSearchFile(msg fileSearchMsg, t filelink.Target) tea.Cmd {
+func (m *Model) checkSearchFile(msg fileSearchMsg, t filelink.Target, picked bool) tea.Cmd {
 	if msg.gen != m.gen || msg.key != m.snapshot.Key {
 		return nil
 	}
 	m.opening = true
 	return func() tea.Msg {
 		return m.jobs.run(func(ctx context.Context) tea.Msg {
-			_, err := m.opts.FileSearch.Check(ctx, t)
-			return localCheckMsg{gen: msg.gen, key: msg.key, target: t, picture: msg.action, err: err}
+			unavailable, err := m.opts.FileSearch.Check(ctx, t)
+			return localCheckMsg{gen: msg.gen, key: msg.key, target: t, picture: msg.action, picked: picked, unavailable: unavailable, err: err}
 		})
 	}
 }

@@ -243,7 +243,7 @@ func TestFollowRefreshViewIsOneLayoutWithFinalAdmissions(t *testing.T) {
 }
 
 func TestFollowSearchFindsFreshTieAcrossDeclaredWorkdirs(t *testing.T) {
-	m, _ := fileModel(t, "[report](.hidden/report.md)", Markdown)
+	m, documentPath := fileModel(t, "[report](.hidden/report.md)", Markdown)
 	c := filelink.Context{Mode: "vm", Space: "dev", Root: "/p", Base: "/p"}
 	doc := filelink.Context{Mode: "vm", Space: "dev", Root: "/p/a", Base: "/p/a/docs"}
 	files := map[string]bool{"/p/a/.hidden/report.md": true}
@@ -279,6 +279,16 @@ func TestFollowSearchFindsFreshTieAcrossDeclaredWorkdirs(t *testing.T) {
 	if m.filePicker == nil || len(opened) != 0 {
 		t.Fatal("fresh tie did not require a choice")
 	}
+	_, cmd = m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+	applyWork(t, m, cmd)
+	if m.filePicker == nil {
+		t.Fatal("resize closed the chooser")
+	}
+	writeFixture(t, documentPath, []byte("[report](.hidden/report.md)\nnew content\n"))
+	applyWork(t, m, m.work(true, false))
+	if m.filePicker == nil {
+		t.Fatal("live document edit closed the chooser")
+	}
 	m.View()
 	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyDown}))
 	m.View()
@@ -286,9 +296,12 @@ func TestFollowSearchFindsFreshTieAcrossDeclaredWorkdirs(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("no choice check")
 	}
-	_, cmd = m.Update(cmd())
+	checked := cmd()
+	writeFixture(t, documentPath, []byte("[report](.hidden/report.md)\nnew content\na second edit\n"))
+	applyWork(t, m, m.work(true, false))
+	_, cmd = m.Update(checked)
 	if cmd == nil {
-		t.Fatal("no open command")
+		t.Fatal("live document edit discarded the checked explicit choice")
 	}
 	cmd()
 	if len(opened) != 1 || opened[0].Path != "/p/b/.hidden/report.md" || opened[0].Origin != filelink.WorkdirOrigin {
@@ -297,63 +310,157 @@ func TestFollowSearchFindsFreshTieAcrossDeclaredWorkdirs(t *testing.T) {
 }
 
 func TestFollowClickInterruptedByLostSearchRootCanRefresh(t *testing.T) {
-	m, _ := fileModel(t, "[report](report.md)", Markdown)
-	c := filelink.Context{Mode: "vm", Space: "dev", Root: "/p", Base: "/p"}
-	grants := []string{"/p", "/q"}
-	loseRoot := false
-	m.opts.Navigation = &filelink.Navigator{Context: c}
-	m.opts.FileSearch = &filelink.Search{
-		Default: c, Document: &c,
-		Grants: func(context.Context) ([]string, error) { return grants, nil },
-		Probe: func(_ context.Context, targets []filelink.Target) (map[filelink.Target]error, error) {
-			out := map[filelink.Target]error{}
-			for _, target := range targets {
-				switch target.Root {
-				case "/p":
-					out[target] = nil
-				case "/q":
-					if loseRoot {
-						grants = grants[:1]
-						return nil, filelink.ErrSearchRootUnavailable
-					}
-					out[target] = errors.New("missing")
-				default:
-					t.Fatal("unexpected target", target)
+	for _, tc := range []struct {
+		name, text, input string
+		literal, picture  bool
+	}{
+		{name: "link", text: "[report](report.md)", input: "report.md"},
+		{name: "command Show", text: "```yoloctl\nfollow report.md\n```", input: "report.md", literal: true},
+		{name: "picture", text: "![chart](report.png)", input: "report.png", picture: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _ := fileModel(t, tc.text, Markdown)
+			if tc.literal {
+				m.opts.Commands = func(markdownview.CommandFence) (markdownview.CommandCard, bool) {
+					line := "follow --space dev -- report.md"
+					return markdownview.CommandCard{Line: line, Label: "▤ Show report.md", Chip: markdownview.Action{
+						Kind: markdownview.IntentLocalFile, Value: tc.input, Extra: markdownview.ShowExtra(line, "/p/report.md"),
+					}}, true
 				}
 			}
-			return out, nil
+			var requested []PictureRequest
+			if tc.picture {
+				m.opts.PreviewImage = func(r PictureRequest) tea.Cmd { requested = append(requested, r); return nil }
+			}
+			c := filelink.Context{Mode: "vm", Space: "dev", Root: "/p", Base: "/p"}
+			grants := []string{"/p", "/q"}
+			loseRoot := false
+			m.opts.Navigation = &filelink.Navigator{Context: c}
+			m.opts.FileSearch = &filelink.Search{
+				Default: c, Document: &c,
+				Grants: func(context.Context) ([]string, error) { return grants, nil },
+				Probe: func(_ context.Context, targets []filelink.Target) (map[filelink.Target]error, error) {
+					out := map[filelink.Target]error{}
+					for _, target := range targets {
+						switch target.Root {
+						case "/p":
+							out[target] = nil
+						case "/q":
+							if loseRoot {
+								grants = grants[:1]
+								return nil, filelink.ErrSearchRootUnavailable
+							}
+							out[target] = errors.New("missing")
+						default:
+							t.Fatal("unexpected target", target)
+						}
+					}
+					return out, nil
+				},
+			}
+			var opened []filelink.Target
+			m.opts.OpenFile = func(target filelink.Target) tea.Cmd {
+				return func() tea.Msg { opened = append(opened, target); return nil }
+			}
+			if tc.picture {
+				_, cmd := m.Update(PictureCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: 12})
+				applyWork(t, m, cmd)
+			} else {
+				applyWork(t, m, m.work(false, true))
+			}
+			activate := func() tea.Cmd {
+				t.Helper()
+				for _, row := range m.view.rows {
+					for _, run := range row.Runs {
+						if run.Act.Value != tc.input {
+							continue
+						}
+						if tc.picture && run.Act.Kind == markdownview.IntentImage {
+							return m.togglePicture(run.Act)
+						}
+						if !tc.picture && run.Act.Kind == markdownview.IntentLocalFile {
+							return m.activateLink(run.Act)
+						}
+					}
+				}
+				t.Fatal("no admitted action")
+				return nil
+			}
+			loseRoot = true
+			cmd := activate()
+			if cmd == nil {
+				t.Fatal("initial file was not admitted")
+			}
+			_, _ = m.Update(cmd())
+			if m.notice != "File unavailable. Press r to refresh links." || m.filePicker != nil || len(opened) != 0 || len(requested) != 0 {
+				t.Fatalf("interrupted click: %q, picker %v, opened %v", m.notice, m.filePicker != nil, opened)
+			}
+			applyWork(t, m, key(m, 'r', 0))
+			cmd = activate()
+			if cmd == nil {
+				t.Fatal("refresh did not admit surviving file")
+			}
+			_, cmd = m.Update(cmd())
+			if cmd == nil {
+				t.Fatal("no choice check")
+			}
+			_, cmd = m.Update(cmd())
+			if tc.picture {
+				if len(requested) != 1 || requested[0].Target.Path != "/p/"+tc.input || len(opened) != 0 {
+					t.Fatalf("restored preview requests %v; opened %v", requested, opened)
+				}
+			} else {
+				if cmd == nil {
+					t.Fatal("no open command")
+				}
+				cmd()
+				if len(opened) != 1 || opened[0].Path != "/p/"+tc.input {
+					t.Fatal(opened)
+				}
+			}
+		})
+	}
+}
+
+func TestFollowSelectedFileCheckKeepsWorkdirRemedy(t *testing.T) {
+	m, _ := fileModel(t, "[report](report.md)", Markdown)
+	c := filelink.Context{Mode: "vm", Space: "dev", Root: "/p", Base: "/p"}
+	m.opts.Navigation = &filelink.Navigator{Context: c}
+	m.opts.FileSearch = &filelink.Search{
+		Default:  c,
+		Grants:   func(context.Context) ([]string, error) { return []string{"/p"}, nil },
+		Workdirs: func(context.Context) ([]string, error) { return []string{"/p/project"}, nil },
+		Probe: func(_ context.Context, targets []filelink.Target) (map[filelink.Target]error, error) {
+			results := map[filelink.Target]error{}
+			for _, target := range targets {
+				if target.Path == "/p/project/report.md" {
+					results[target] = nil
+				} else {
+					results[target] = errors.New("missing")
+				}
+			}
+			return results, nil
+		},
+		Verify: func(_ context.Context, target filelink.Target) error {
+			if target.Origin != filelink.WorkdirOrigin {
+				t.Fatal(target)
+			}
+			return filelink.WorkdirReadError{Box: "two", Space: "dev"}
 		},
 	}
-	var opened []filelink.Target
-	m.opts.OpenFile = func(target filelink.Target) tea.Cmd {
-		return func() tea.Msg { opened = append(opened, target); return nil }
-	}
+	m.opts.OpenFile = func(filelink.Target) tea.Cmd { t.Fatal("opened after failed verification"); return nil }
 	applyWork(t, m, m.work(false, true))
-	a := markdownview.Action{Kind: markdownview.IntentLocalFile, Value: "report.md"}
-	loseRoot = true
-	cmd := m.activateLink(a)
+	cmd := m.activateLink(markdownview.Action{Kind: markdownview.IntentLocalFile, Value: "report.md"})
 	if cmd == nil {
-		t.Fatal("initial file was not admitted")
+		t.Fatal("no search")
+	}
+	_, cmd = m.Update(cmd())
+	if cmd == nil {
+		t.Fatal("no check")
 	}
 	_, _ = m.Update(cmd())
-	if m.notice != "File unavailable. Press r to refresh links." || m.filePicker != nil || len(opened) != 0 {
-		t.Fatalf("interrupted click: %q, picker %v, opened %v", m.notice, m.filePicker != nil, opened)
-	}
-	applyWork(t, m, key(m, 'r', 0))
-	cmd = m.activateLink(a)
-	if cmd == nil {
-		t.Fatal("refresh did not admit surviving file")
-	}
-	_, cmd = m.Update(cmd())
-	if cmd == nil {
-		t.Fatal("no choice check")
-	}
-	_, cmd = m.Update(cmd())
-	if cmd == nil {
-		t.Fatal("no open command")
-	}
-	cmd()
-	if len(opened) != 1 || opened[0].Path != "/p/report.md" {
-		t.Fatal(opened)
+	const remedy = "Could not read the workdir for box two in space dev. Use follow with the full file path."
+	if m.notice != remedy {
+		t.Fatalf("notice %q, want %q", m.notice, remedy)
 	}
 }

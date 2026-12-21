@@ -19,6 +19,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
@@ -303,16 +304,28 @@ func controllerSpaceList(cmd *cobra.Command, _ []string) error {
 	return printInstances(cmd.OutOrStdout(), instances, disks)
 }
 
+// spaceWorkdirsProjection returns all workdirs or identifies an unreadable
+// declaration, so the caller can retain the specific remedy across the RPC.
+type spaceWorkdirsProjection struct {
+	Groups        []spaceShowWorkdir `json:"groups,omitempty"`
+	UnreadableBox string             `json:"unreadable_box,omitempty"`
+}
+
 // Native output is serialized as a typed internal view, never a host pathname
 // to read or write. This helper is shared by host and completion queries.
 func runControllerView(ctx context.Context, req controller.Request, out io.Writer) (bool, error) {
 	switch req.Method {
 	case "space.workdirs":
 		groups, err := workdirsForSpaceShowMode(req.Space, true)
+		projection := spaceWorkdirsProjection{Groups: groups}
 		if err != nil {
-			return true, err
+			var unreadable filelink.WorkdirReadError
+			if !errors.As(err, &unreadable) {
+				return true, err
+			}
+			projection.UnreadableBox = unreadable.Box
 		}
-		return true, json.NewEncoder(out).Encode(groups)
+		return true, json.NewEncoder(out).Encode(projection)
 	case "space.inventory":
 		view, err := collectSpaceShow(ctx, req.Space)
 		if err != nil {

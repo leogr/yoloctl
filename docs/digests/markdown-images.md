@@ -1,6 +1,6 @@
 # Markdown pictures of local files
 
-Verification: `2b6e6c0a9af09bf5cb68de81ba5462cdd6e08b67` and accompanying changes.
+Verification: `9366049efd5160f3b9fa61672e38b88d9e084c28` and accompanying changes.
 
 See [posted images](markdown-posted-images.md) for `yoloctl://artifact/…`.
 
@@ -26,6 +26,9 @@ today's link rendering; Follow and chat call every web address no picture, so
 [FACT] Follow and chat classify a picture as they admit a link: a file the
 link check admits offers Show where the view can show pictures, one not yet
 checked waits as a link would, and any other shows its caption alone.
+After an incomplete shared-root search, re-entering the pending Chat caption
+with the pointer retries admission; in Follow, `r` refreshes admission.
+The restored Show opens the surviving file through the picture preview.
 [3](#source-3) [6](#source-6)
 
 [FACT] Show reads the admitted file afresh, at most 4 MiB
@@ -78,8 +81,8 @@ and Follow deletes its pictures from the terminal when it exits.
 
 1. <a id="source-1"></a> [Picture syntax](../../internal/markdownview/inline.go#L185) — the `!` case of `inlineMarkdownMap`, `pictureAt`, `emitPicture`, `emitRun` (emphasis), `pictureCaption`; `Picture`, `ImagePolicy`, `numberPictures`, `cellPictures`, `ParseOptions.Images` and `IntentImage` in document.go; `tableLines` and `tableCell` in body.go.
 2. <a id="source-2"></a> [Syntax regressions](../../internal/markdownview/images_test.go#L35) — `TestPictureReferences`, `TestPictureReferenceMapsToItsSource`, `TestPictureReferencesInADocument` (numbering, tables, emphasis), `TestPictureShownOffersNoShow`; pictures_parse_test.go (emphasis, an unfinished label).
-3. <a id="source-3"></a> [Follow pictures](../../internal/followview/pictures.go#L161) — `imagePolicy`, `pictureKey`, `ambiguous`, `pictureFailureNotes`, `placePictures`, `framedPicture`, `pictureArea`, `fits`, `togglePicture`, `refitPictures`, `cancelPicture`, `pictureState`, `makePictureRoom`, `picturesUpdate`, `keepDrawnPictures`; the hooks in model.go (`renderFileTables`, resize, Esc, footer hints, `Options.PictureLimit` and `PicturesRefused`); `GIFCaption` and `Reason` in chatimage/frame.go; pictures_test.go, pictures_cases_test.go, pictures_refused_test.go, refit_abandoned_test.go, picture_failure_layout_test.go.
+3. <a id="source-3"></a> [Follow pictures](../../internal/followview/pictures.go#L161) — `imagePolicy`, `pictureKey`, `ambiguous`, `pictureFailureNotes`, `placePictures`, `framedPicture`, `pictureArea`, `fits`, `togglePicture`, `refitPictures`, `cancelPicture`, `pictureState`, `makePictureRoom`, `picturesUpdate`, `keepDrawnPictures`; the hooks in model.go (`renderFileTables`, resize, Esc, footer hints, `Options.PictureLimit` and `PicturesRefused`); `GIFCaption` and `Reason` in chatimage/frame.go; pictures_test.go, pictures_cases_test.go, pictures_refused_test.go, refit_abandoned_test.go, picture_failure_layout_test.go, links_test.go `TestFollowClickInterruptedByLostSearchRootCanRefresh`.
 4. <a id="source-4"></a> [Bounded reads](../../internal/followview/image_read.go#L35) — `HostReader.ReadImage`, `VMReader.ReadImage`, `imageReplyBytes`, `errImageTooLarge` (a `chatimage.ErrTooLarge`); `guestReadImage` and `guestBudget` in guest.go; image_read_test.go, `TestGuestPictureLimit` in guest_test.go.
 5. <a id="source-5"></a> [TUI file source](../../internal/tui/image_broker.go#L613) — `answerLinkedImage`, `paneImageHandler`, `imageHandlerFor`, `ReadLinkedImage`, the cache guard in `finishImageJob`; the pane's `nav` in tui.go and tab_requests.go; `SourceFile` and its fields in chatimage/protocol.go (protocol_test.go `TestFilePreviewFrames`); `readLinkedImage` in cmd/yoloctl/linked_image_host.go; linked_image_test.go.
-6. <a id="source-6"></a> [Chat pictures](../../internal/chatui/pictures.go#L26) — `canShowPictures`, `imagePolicy`, `shownPictureMarks`, `linkedPictureChips`, `localPicture`, `previewChips`; `requestLocalPreview`, `resizePreview`, `nextPreview`, `imageActionLabel` and `PreviewRequest.Path` in preview_image.go; `chatPreviewFrame` in cmd/yoloctl/chat_image_preview.go; pictures_test.go, pictures_identity_test.go, picture_anchor_test.go.
+6. <a id="source-6"></a> [Chat pictures](../../internal/chatui/pictures.go#L26) — `canShowPictures`, `imagePolicy`, `shownPictureMarks`, `linkedPictureChips`, `localPicture`, `previewChips`; `requestLocalPreview`, `resizePreview`, `nextPreview`, `imageActionLabel` and `PreviewRequest.Path` in preview_image.go; `chatPreviewFrame` in cmd/yoloctl/chat_image_preview.go; pictures_test.go, pictures_identity_test.go, picture_anchor_test.go, file_search_test.go `TestChatClickInterruptedByLostSearchRootCanRefresh`.
 7. <a id="source-7"></a> [Standalone hosts](../../cmd/yoloctl/chat_image_standalone.go#L313) — `answerFile`, `endJob`, `startJob`, the cache guard in `finish`; `newFollowImages`, `configureFollow`, `followPictureMsg` in follow_image_standalone.go; `followFrameMsg` in follow_image_preview.go; the wiring in follow.go and chat_view.go; follow_image_standalone_test.go.

@@ -1,10 +1,10 @@
 # Markdown file and browser navigation
 
-Verification: `bcb3698e5683f69c0ae7613816f602f7b61106ae` and accompanying changes.
+Verification: `9366049efd5160f3b9fa61672e38b88d9e084c28` and accompanying changes.
 
 [FACT] Native Chat resolves an ordinary relative Markdown file link against
 the space’s pinned default workdir while covered by a current grant, then
-against current host mount sources and covered declared host workdirs, longest first and ties lexically. Relative batches read the declaration-only host controller projection once, including stopped boxes. A failed discovery leaves the search incomplete. [14](#source-14)
+against current host mount sources and covered declared host workdirs, longest first and ties lexically. Relative batches read the declaration-only host controller projection once, including stopped boxes. A failed discovery leaves the search incomplete. A strict workdir inventory identifies an unreadable box in its typed reply, and Chat hover preserves the full-path remedy. Discovery calls keep controller stderr away from the live terminal. [14](#source-14)
 Read-only and nested grants participate. Exact repeats are skipped;
 each absolute file path keeps its first origin. Search uses the displayed
 space and message text, so history works after the sender leaves.
@@ -33,14 +33,14 @@ and nonregular leaves and normalize macOS's `/tmp` alias.
 [1](#source-1) [3](#source-3) [6](#source-6) [11](#source-11)
 
 [FACT] A miss keeps the destination visible and names the searched roots
-on hover. Re-entering a missed or incomplete link or Show chip probes afresh using the same typed input. A completed exact refusal shows the direct Follow shared-folder remedy; an incomplete lookup, including losing an origin while probing, gives the retry hint and admits no partial results. A
+on hover. Re-entering a missed or incomplete link or Show chip probes afresh using the same typed input. A completed exact refusal shows the direct Follow shared-folder remedy. An incomplete lookup admits no partial results and gives the retry hint when a root disappears or the measurement fails; an unreadable workdir declaration gives its full-path remedy. A
 click searches again and uses the same retry hint if a search root disappears during that lookup. One readable match opens in the TUI; a
-tie shows the full paths in **Choose a file**. On selection Chat and Follow recheck only the chosen file and its current origin. A lost choice closes the
+tie shows the full paths in **Choose a file**. On selection Chat and Follow recheck only the chosen file and its current origin. A Follow chooser keeps the displayed choices through resize and document edits; after a deliberate choice it checks that exact target even if the document refreshes again. A lost choice closes the
 picker with the remedy to click the link again. A failed measurement
-reports the reader’s diagnostic and any remedy it supplies. Standalone Chat
+reports the reader’s diagnostic and any remedy it supplies, including when checking a selected origin. Standalone Chat
 gives the TUI remedy on hover and on click for readable matches. A stale message,
 channel or view cannot open a file from its old result.
-[2](#source-2) [6](#source-6) [12](#source-12) [13](#source-13)
+[2](#source-2) [4](#source-4) [6](#source-6) [12](#source-12) [13](#source-13) [14](#source-14)
 
 [FACT] The pure renderer receives admission metadata, never reader authority.
 Clickable explicit links display the label once in prose and tables; action
@@ -88,4 +88,4 @@ Chat's first link trims alike. [10](#source-10)
 12. <a id="source-12"></a> [Separate Show policy](../../internal/markdownview/document.go#L298) — `Parse`; `chatui/pictures.go:24–60` (pictures), `chatui/hover.go:334–354` (file hints).
 13. <a id="source-13"></a> [Chooser and scrolling rows](../../internal/chatui/overlay.go#L539) — `overlayLines`; `mouse.go:268–281` (re-entry probe).
 
-14. <a id="source-14"></a> [Declaration-only projection](../../cmd/yoloctl/controller_views.go#L310) — `space.workdirs`; strict grouping in space.go `workdirsForSpaceShowMode`, host-only registry in controller_internal.go, client in file_navigation.go `followWorkdirs`.
+14. <a id="source-14"></a> [Declaration-only projection](../../cmd/yoloctl/controller_views.go#L316) — `space.workdirs`; strict grouping in space.go `workdirsForSpaceShowMode`, host-only registry in controller_internal.go, client in file_navigation.go `followWorkdirs`, follow.go `followDefault` and file_navigation_test.go.

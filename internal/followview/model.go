@@ -346,11 +346,13 @@ type ActionResultMsg struct {
 	Text string
 }
 type localCheckMsg struct {
-	gen     uint64
-	key     string
-	target  filelink.Target
-	picture markdownview.Action
-	err     error
+	gen         uint64
+	key         string
+	target      filelink.Target
+	picture     markdownview.Action
+	picked      bool
+	unavailable bool
+	err         error
 }
 type point struct{ line, offset int }
 type selection struct{ anchor, focus point }
@@ -621,10 +623,6 @@ func (m *Model) acceptLinkBatch(msg resultMsg) tea.Cmd {
 
 func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	model, cmd := m.update(message)
-	if m.filePicker != nil && (m.fileChoice.key != m.snapshot.Key || m.fileChoice.gen != m.gen) {
-		m.filePicker = nil
-		m.notice = "File unavailable. Click the link again to refresh the list."
-	}
 	if c := m.syncConfirm(); c != nil {
 		cmd = tea.Batch(cmd, c)
 	}
@@ -649,7 +647,11 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			if index >= 0 {
 				target := m.filePicker.Targets[index]
 				m.filePicker = nil
-				return m, m.checkSearchFile(m.fileChoice, target)
+				// The person chose an exact displayed target. Layout and
+				// subsequent document reads do not change that choice.
+				choice := m.fileChoice
+				choice.gen, choice.key = m.gen, m.snapshot.Key
+				return m, m.checkSearchFile(choice, target, true)
 			}
 			return m, nil
 		}
@@ -662,12 +664,12 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.finishFileSearch(msg)
 	case localCheckMsg:
 		m.opening = false
-		if msg.gen != m.gen || msg.key != m.snapshot.Key {
+		if m.source || (!msg.picked && (msg.gen != m.gen || msg.key != m.snapshot.Key)) {
 			return m, nil
 		}
 		if msg.err != nil {
 			m.notice = markdownview.Plain(msg.err.Error())
-			if m.opts.FileSearch != nil {
+			if msg.unavailable {
 				m.notice = "File unavailable. Click the link again to refresh the list."
 			}
 			return m, nil

@@ -20,6 +20,7 @@ import (
 	agentboxcfg "github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
@@ -1357,7 +1358,7 @@ func workdirsForSpaceShowMode(spaceName string, strict bool) ([]spaceShowWorkdir
 		cfg, err := agentboxcfg.Load(spaceName, n)
 		if err != nil {
 			if strict {
-				return nil, fmt.Errorf("Could not read the workdir for box %s in space %s. Use follow with the full file path.", n, spaceName) //nolint:staticcheck // approved user-facing sentence
+				return nil, filelink.WorkdirReadError{Box: n, Space: spaceName}
 			}
 			continue
 		}

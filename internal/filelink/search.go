@@ -9,6 +9,16 @@ import (
 	"strings"
 )
 
+// WorkdirReadError identifies an unreadable box declaration in the shared
+// workdir inventory. The person can bypass that inventory with an exact path.
+type WorkdirReadError struct {
+	Box, Space string
+}
+
+func (e WorkdirReadError) Error() string {
+	return fmt.Sprintf("Could not read the workdir for box %s in space %s. Use follow with the full file path.", e.Box, e.Space)
+}
+
 // Origin identifies why a base participates in a search. The root constrains
 // the reader; the base is the directory to which the operand is relative.
 type Origin struct{ Kind, Base, Root string }

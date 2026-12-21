@@ -259,11 +259,14 @@ func (m *Model) fileHoverResult(h hoverKey) filelink.SearchResult {
 }
 
 func (m *Model) fileSearchHint(result filelink.SearchResult) string {
+	var unreadable filelink.WorkdirReadError
 	switch {
 	case len(result.Matches) > 0:
 		return ""
 	case errors.Is(result.Err, filelink.ErrSearchRootRefused):
 		return filelink.ErrSearchRootRefused.Error()
+	case errors.As(result.Err, &unreadable):
+		return unreadable.Error()
 	case result.Err != nil:
 		return "Could not check the shared folders. Move the pointer away and back to retry."
 	case result.Roots == nil:

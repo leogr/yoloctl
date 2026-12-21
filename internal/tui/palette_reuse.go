@@ -110,12 +110,11 @@ var ResolveRelativeFollow func(context.Context, string, string) filelink.SearchR
 type relativeFollowResult struct {
 	args       []string
 	generation uint64
-	submission uint64
 	result     filelink.SearchResult
 }
 
 func (m *model) finishRelativeFollow(msg relativeFollowResult) tea.Cmd {
-	if msg.generation != m.spaceGeneration || msg.submission != m.paletteSubmission {
+	if msg.generation != m.spaceGeneration {
 		return nil
 	}
 	if len(msg.result.Matches) != 1 {
@@ -148,11 +147,11 @@ func (m *model) reuseTyped(args []string) (bool, tea.Cmd) {
 			return false, nil
 		}
 		v, _ := parseReopenView(pinned)
-		generation, submission := m.spaceGeneration, m.paletteSubmission
+		generation := m.spaceGeneration
 		return true, func() tea.Msg {
 			ctx, cancel := context.WithTimeout(context.Background(), hostFailSafe)
 			defer cancel()
-			return relativeFollowResult{args: pinned, generation: generation, submission: submission, result: ResolveRelativeFollow(ctx, v.space, v.path)}
+			return relativeFollowResult{args: pinned, generation: generation, result: ResolveRelativeFollow(ctx, v.space, v.path)}
 		}
 	}
 	first, ok := m.typedMatchOf(pinned)

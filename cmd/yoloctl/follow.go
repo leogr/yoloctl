@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -68,7 +69,7 @@ var (
 			return "", err
 		}
 		var settings spaceconfig.Config
-		if err := controllerJSON(ctx, boot, "space.settings", nil, nil, &settings, os.Stderr); err != nil {
+		if err := controllerJSON(ctx, boot, "space.settings", nil, nil, &settings, io.Discard); err != nil {
 			return "", err
 		}
 		return settings.DefaultWorkdir, nil

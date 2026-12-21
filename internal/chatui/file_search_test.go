@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/markdownview"
@@ -16,6 +17,14 @@ import (
 func chatFileSearchFixture(t *testing.T, text string) (*Model, map[string]bool, *[]filelink.Target) {
 	t.Helper()
 	m, _ := readyModel()
+	files, opened := configureChatFileSearch(t, m)
+	m.Update(IncomingMsg{Message: Message{ID: "a", Text: text}})
+	m.View()
+	return m, files, opened
+}
+
+func configureChatFileSearch(t *testing.T, m *Model) (map[string]bool, *[]filelink.Target) {
+	t.Helper()
 	t.Cleanup(m.CloseLinks)
 	files := map[string]bool{"/p/a.md": true}
 	probe := func(_ context.Context, targets []filelink.Target) map[filelink.Target]error {
@@ -41,9 +50,7 @@ func chatFileSearchFixture(t *testing.T, text string) (*Model, map[string]bool, 
 	m.opts.OpenFile = func(target filelink.Target) tea.Cmd {
 		return func() tea.Msg { opened = append(opened, target); return nil }
 	}
-	m.Update(IncomingMsg{Message: Message{ID: "a", Text: text}})
-	m.View()
-	return m, files, &opened
+	return files, &opened
 }
 
 func observeChatFiles(t *testing.T, m *Model) {
@@ -579,65 +586,152 @@ func TestChatIncompleteSearchAfterGrantLossCanRefresh(t *testing.T) {
 }
 
 func TestChatClickInterruptedByLostSearchRootCanRefresh(t *testing.T) {
-	const input = "report.md"
-	m, files, opened := chatFileSearchFixture(t, "[report](report.md)")
-	files["/p/report.md"] = true
-	grants := []string{"/p", "/q"}
-	loseRoot := false
-	m.opts.FileSearch.Grants = func(context.Context) ([]string, error) { return grants, nil }
-	m.opts.FileSearch.Probe = func(_ context.Context, targets []filelink.Target) (map[filelink.Target]error, error) {
-		out := map[filelink.Target]error{}
-		for _, target := range targets {
-			if target.Root == "/q" && loseRoot {
-				grants = grants[:1]
-				return nil, filelink.ErrSearchRootUnavailable
-			}
-			if files[target.Path] {
-				out[target] = nil
+	for _, tc := range []struct {
+		name, text, input string
+		literal, picture  bool
+	}{
+		{name: "link", text: "[report](report.md)", input: "report.md"},
+		{name: "command Show", text: "```yoloctl\nfollow report.md\n```", input: "report.md", literal: true},
+		{name: "picture", text: "![chart](report.png)", input: "report.png", picture: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := tc.input
+			var m *Model
+			var requests []PreviewRequest
+			if tc.picture {
+				m, _, _ = imageModel(t)
+				m.opts.PreviewImage = func(r PreviewRequest) tea.Cmd { requests = append(requests, r); return nil }
+				m.Update(tea.ColorProfileMsg{Profile: colorprofile.TrueColor})
+				m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: 12})
 			} else {
-				out[target] = errors.New("missing")
+				m, _ = readyModel()
 			}
-		}
-		return out, nil
+			files, opened := configureChatFileSearch(t, m)
+			msg := Message{ID: "4f0e1b2a-3c4d-4e5f-8a9b-0c1d2e3f4a5b", Channel: "#space", Account: "mother", Nick: "mother", Text: tc.text}
+			m.Update(IncomingMsg{Message: msg})
+			if tc.literal {
+				m.opts.Commands = func(markdownview.CommandFence) (markdownview.CommandCard, bool) {
+					line := "follow --space trial -- report.md"
+					return markdownview.CommandCard{Line: line, Label: "▤ Show report.md", Chip: markdownview.Action{
+						Kind: markdownview.IntentLocalFile, Value: input, Extra: markdownview.ShowExtra(line, "/p/report.md"),
+					}}, true
+				}
+			}
+			m.clearFileAdmissions()
+			m.View()
+			files["/p/"+input] = true
+			grants := []string{"/p", "/q"}
+			loseRoot := false
+			m.opts.FileSearch.Grants = func(context.Context) ([]string, error) { return grants, nil }
+			m.opts.FileSearch.Probe = func(_ context.Context, targets []filelink.Target) (map[filelink.Target]error, error) {
+				out := map[filelink.Target]error{}
+				for _, target := range targets {
+					if target.Root == "/q" && loseRoot {
+						grants = grants[:1]
+						return nil, filelink.ErrSearchRootUnavailable
+					}
+					if files[target.Path] {
+						out[target] = nil
+					} else {
+						out[target] = errors.New("missing")
+					}
+				}
+				return out, nil
+			}
+			observeChatFiles(t, m)
+			click := func() {
+				t.Helper()
+				for _, row := range m.lastTranscript {
+					for _, run := range row.runs {
+						if tc.picture && run.Act == chipAction(m.messages[0].ID, 0) ||
+							!tc.picture && run.Act.Kind == markdownview.IntentLocalFile && run.Act.Value == input {
+							drain(m, m.activate(run.Act))
+							return
+						}
+					}
+				}
+				t.Fatal("no admitted action")
+			}
+			loseRoot = true
+			click()
+			const retry = "Could not check the shared folders. Move the pointer away and back to retry."
+			if m.notice != retry || m.overlay != nil || len(*opened) != 0 || len(requests) != 0 {
+				t.Fatalf("interrupted click: %q, picker %v, opened %v", m.notice, m.overlay != nil, *opened)
+			}
+			key, _ := m.fileMessage(messageKey(m.messages[0]))
+			if got := m.fileSearches[key][filelink.Input{Value: input, Literal: tc.literal}]; len(got.Matches) != 0 || !errors.Is(got.Err, filelink.ErrSearchRootUnavailable) {
+				t.Fatal(got)
+			}
+			m.View()
+			if tc.picture {
+				// Quote the pending caption, using the original reference even
+				// after the fresh Show lookup lost a root.
+				lines := m.body(&m.messages[0], 80).lines
+				highlight(m, m.messages[0].ID, 0, 0, 0, len(lines[0].Text))
+				m.quoteSelection()
+				if m.Draft() != "> "+tc.text+"\n\n" || len(requests) != 0 || len(*opened) != 0 {
+					t.Fatalf("pending picture Quote: %q, notice %q", m.Draft(), m.notice)
+				}
+				if err := m.SetDraft(""); err != nil {
+					t.Fatal(err)
+				}
+				m.View()
+			}
+			found := false
+			for i, row := range m.lastTranscript {
+				if i < m.scroll || i >= m.scroll+m.lastBodyHeight {
+					continue
+				}
+				col := m.layout.transcriptX
+				for _, run := range row.runs {
+					if run.Act.Kind == actNone && run.Act.Value == input {
+						m.mouseMove(tea.Mouse{X: 0, Y: 0})
+						m.mouseMove(tea.Mouse{X: col, Y: m.layout.bodyTop + i - m.scroll})
+						found = true
+						break
+					}
+					col += m.widthMethod.StringWidth(run.Text)
+				}
+				if found {
+					break
+				}
+			}
+			if !found {
+				t.Fatal("missing inert link for retry")
+			}
+			if m.refreshFile == nil {
+				t.Fatal("pointer re-entry did not request a fresh search")
+			}
+			observeChatFiles(t, m)
+			click()
+			if tc.picture {
+				if len(requests) != 1 || requests[0].Target.Path != "/p/"+input || len(*opened) != 0 {
+					t.Fatalf("restored preview requests %v; opened %v", requests, *opened)
+				}
+				m.Update(PreviewReadyMsg{Request: requests[0].Request, Generation: 1, Token: "restored", ID: 7, Cols: 4, Rows: 2})
+				if !m.previewShown(&m.messages[0]) {
+					t.Fatal("restored preview was not shown")
+				}
+			} else if len(*opened) != 1 || (*opened)[0].Path != "/p/"+input {
+				t.Fatal(*opened)
+			}
+		})
+	}
+}
+
+func TestChatWorkdirInventoryRefusalNamesTheRemedy(t *testing.T) {
+	m, _, opened := chatFileSearchFixture(t, "[file](a.md)")
+	const remedy = "Could not read the workdir for box two in space trial. Use follow with the full file path."
+	m.opts.FileSearch.Workdirs = func(context.Context) ([]string, error) {
+		return nil, filelink.WorkdirReadError{Box: "two", Space: "trial"}
 	}
 	observeChatFiles(t, m)
-	act := chatFileAction(m, input)
-	loseRoot = true
-	drain(m, m.openFileLink(act))
-	const retry = "Could not check the shared folders. Move the pointer away and back to retry."
-	if m.notice != retry || m.overlay != nil || len(*opened) != 0 {
-		t.Fatalf("interrupted click: %q, picker %v, opened %v", m.notice, m.overlay != nil, *opened)
+	x, y := screenCell(t, m, "file")
+	m.mouseMove(tea.Mouse{X: x, Y: y})
+	if got := m.fileSearchHint(m.fileHoverResult(m.hover)); got != remedy {
+		t.Fatalf("hint %q, want %q", got, remedy)
 	}
-	key, _ := m.fileMessage(messageKey(m.messages[0]))
-	if got := m.fileSearches[key][filelink.Input{Value: input}]; len(got.Matches) != 0 || !errors.Is(got.Err, filelink.ErrSearchRootUnavailable) {
-		t.Fatal(got)
-	}
-	m.View()
-	found := false
-	for i, row := range m.lastTranscript {
-		if i < m.scroll || i >= m.scroll+m.lastBodyHeight {
-			continue
-		}
-		col := m.layout.transcriptX
-		for _, run := range row.runs {
-			if run.Act.Kind == actNone && run.Act.Value == input {
-				m.mouseMove(tea.Mouse{X: 0, Y: 0})
-				m.mouseMove(tea.Mouse{X: col, Y: m.layout.bodyTop + i - m.scroll})
-				found = true
-				break
-			}
-			col += m.widthMethod.StringWidth(run.Text)
-		}
-		if found {
-			break
-		}
-	}
-	if !found {
-		t.Fatal("missing inert link for retry")
-	}
-	observeChatFiles(t, m)
-	drain(m, m.openFileLink(act))
-	if len(*opened) != 1 || (*opened)[0].Path != "/p/report.md" {
+	if len(*opened) != 0 {
 		t.Fatal(*opened)
 	}
 }

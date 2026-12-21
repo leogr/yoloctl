@@ -420,3 +420,23 @@ func TestPaletteRootedRelativeFollowDoesNotSearchOtherProjects(t *testing.T) {
 		}
 	}
 }
+
+func TestPalettePendingRelativeFollowSurvivesNextSubmission(t *testing.T) {
+	old := ResolveRelativeFollow
+	t.Cleanup(func() { ResolveRelativeFollow = old })
+	ResolveRelativeFollow = func(_ context.Context, space, path string) filelink.SearchResult {
+		return filelink.SearchResult{Matches: []filelink.Target{{Mode: "vm", Space: space, Root: "/p", Path: "/p/" + path, Origin: filelink.DefaultOrigin}}}
+	}
+	m := reuseModel(t)
+	openPane(t, m, []string{"space", "view"})
+	first := m.dispatch([]string{"follow", "a.md"})
+	second := m.dispatch([]string{"follow", "b.md"})
+	if first == nil || second == nil {
+		t.Fatal("missing async resolution")
+	}
+	m.Update(second())
+	m.Update(first())
+	if len(m.tabs.Tabs) != 3 {
+		t.Fatalf("one submission was lost: %d tabs", len(m.tabs.Tabs))
+	}
+}

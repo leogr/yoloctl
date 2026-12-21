@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"sync"
 
@@ -87,12 +88,15 @@ var followWorkdirs = func(ctx context.Context, space string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var groups []spaceShowWorkdir
-	if err := controllerJSON(ctx, boot, "space.workdirs", nil, nil, &groups, os.Stderr); err != nil {
+	var result spaceWorkdirsProjection
+	if err := controllerJSON(ctx, boot, "space.workdirs", nil, nil, &result, io.Discard); err != nil {
 		return nil, err
 	}
+	if result.UnreadableBox != "" {
+		return nil, filelink.WorkdirReadError{Box: result.UnreadableBox, Space: space}
+	}
 	var roots []string
-	for _, group := range groups {
+	for _, group := range result.Groups {
 		if group.Mode == "host" {
 			roots = append(roots, group.Workdir)
 		}

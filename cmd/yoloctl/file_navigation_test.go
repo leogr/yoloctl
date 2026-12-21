@@ -4,16 +4,21 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/followview"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/termio"
+	vmhost "github.com/leogr/yoloctl/internal/vm"
 )
 
 func TestFileNavigationWritesTypedPinnedContextAndTarget(t *testing.T) {
@@ -137,12 +142,30 @@ func TestVerifyFileOriginUsesPinnedDefaultAndExactWorkdir(t *testing.T) {
 }
 
 func TestWorkdirProjectionReportsUnreadableDeclaration(t *testing.T) {
+	readWorkdirs := followWorkdirs
 	followSeams(t)
+	saveSpaceLookupFixture(t, "dev")
+	oldLookup, oldCall := controllerSpaceLookup, callControllerView
+	t.Cleanup(func() { controllerSpaceLookup, callControllerView = oldLookup, oldCall })
+	controllerSpaceLookup = func(_ context.Context, name string) (vmhost.Instance, bool, error) {
+		return vmhost.Instance{Name: name, Status: "Running"}, true, nil
+	}
+	callControllerView = func(ctx context.Context, _ *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
+		handled, err := runControllerView(ctx, req, streams.Out)
+		if !handled {
+			t.Fatal(req.Method)
+		}
+		return err
+	}
 	saveCompletionBoxAt(t, "dev", "one", "/parent/project")
 	saveCompletionBoxAt(t, "dev", "two", "/parent/project")
 	groups, err := workdirsForSpaceShowMode("dev", true)
 	if err != nil || len(groups) != 1 || groups[0].Workdir != "/parent/project" || len(groups[0].Agentboxes) != 2 {
 		t.Fatal(groups, err)
+	}
+	roots, err := readWorkdirs(t.Context(), "dev")
+	if err != nil || len(roots) != 1 || roots[0] != "/parent/project" {
+		t.Fatal(roots, err)
 	}
 	path, err := layout.BoxPath("dev", "two")
 	if err != nil {
@@ -155,8 +178,46 @@ func TestWorkdirProjectionReportsUnreadableDeclaration(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Could not read the workdir for box two in space dev. Use follow with the full file path.") {
 		t.Fatal(err)
 	}
+	roots, err = readWorkdirs(t.Context(), "dev")
+	var unreadable filelink.WorkdirReadError
+	if len(roots) != 0 || !errors.As(err, &unreadable) || unreadable.Box != "two" || unreadable.Space != "dev" {
+		t.Fatalf("RPC result: roots %v, error %v", roots, err)
+	}
 	groups, err = workdirsForSpaceShow("dev")
 	if err != nil || len(groups) != 1 || len(groups[0].Agentboxes) != 1 {
 		t.Fatal(groups, err)
+	}
+}
+
+func TestFollowDiscoveryKeepsControllerDiagnosticsOffTheTerminal(t *testing.T) {
+	t.Setenv("YOLOCTL_HOME", t.TempDir())
+	saveSpaceLookupFixture(t, "dev")
+	oldLookup, oldCall := controllerSpaceLookup, callControllerView
+	t.Cleanup(func() { controllerSpaceLookup, callControllerView = oldLookup, oldCall })
+	controllerSpaceLookup = func(_ context.Context, name string) (vmhost.Instance, bool, error) {
+		return vmhost.Instance{Name: name, Status: "Running"}, true, nil
+	}
+	failure := errors.New("bridge unavailable")
+	for _, tc := range []struct {
+		method string
+		call   func() error
+	}{
+		{"space.workdirs", func() error { _, err := followWorkdirs(t.Context(), "dev"); return err }},
+		{"space.settings", func() error { _, err := followDefault(t.Context(), "dev"); return err }},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
+				if req.Method != tc.method {
+					t.Fatal(req.Method)
+				}
+				if streams.Err != io.Discard {
+					t.Error("discovery diagnostic would overwrite the live terminal")
+				}
+				return failure
+			}
+			if err := tc.call(); !errors.Is(err, failure) {
+				t.Fatal(err)
+			}
+		})
 	}
 }

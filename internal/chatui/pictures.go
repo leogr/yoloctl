@@ -54,7 +54,9 @@ func (m *Model) imagePolicy(msg *Message, text string, show bool) markdownview.I
 			}
 			return markdownview.Action{Kind: kind, Value: dest, Extra: strconv.Itoa(p.N)}, true
 		case a.Kind == markdownview.IntentNone && a.Value != "":
-			a.Extra = "picture" // pending default-root admission
+			if m.opts.FileSearch == nil {
+				a.Extra = "picture" // pending default-root admission
+			}
 			return a, true
 		}
 		return markdownview.Action{}, true
