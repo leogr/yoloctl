@@ -82,7 +82,7 @@ func TestSetImageQualifiesReplacementBeforeTeardown(t *testing.T) {
 	}
 	cfg := &agentbox.Config{
 		Name: "coder", Space: "work", Agent: "codex", Account: "personal", ID: agentbox.NewIdentity(),
-		Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("coder"),
+		Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(),
 	}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)

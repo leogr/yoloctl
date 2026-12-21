@@ -121,7 +121,7 @@ func TestChatDataUpgradePreparesAllReplacementImagesBeforeEffects(t *testing.T) 
 				name := "qual-" + agent
 				cfg := &agentbox.Config{
 					Name: name, Space: "work", Agent: agent, Account: "personal", Image: defaultAgentboxImage,
-					Workdir: agentbox.NewEphemeralWorkdir(name), Features: []string{"yolo.chat.skill"},
+					Workdir: agentbox.NewEphemeralWorkdir(), Features: []string{"yolo.chat.skill"},
 				}
 				replacements = append(replacements, cfg)
 				names = append(names, name)

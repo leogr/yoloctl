@@ -124,7 +124,7 @@ func TestChatAttachGuardedSelectionPinsValidatedIdentity(t *testing.T) {
 	if err := spaceenv.Configure(spaceenv.Context{Schema: 1, Space: "work", DiskID: s.DiskID, DiskUUID: "fixture", DiskMount: s.Disk, ConfigDir: filepath.Join(s.Disk, "config"), CatalogDir: spaceenv.CatalogRoot, HostConfigRoot: filepath.Join(s.Disk, "host"), UID: s.UID, GID: s.GID, Bundle: "fixture", Generation: "fixture"}); err != nil {
 		t.Fatal(err)
 	}
-	cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: m.Name, ID: m.BoxID, Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(m.Name), Features: []string{"yolo.chat.skill"}}
+	cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: m.Name, ID: m.BoxID, Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Features: []string{"yolo.chat.skill"}}
 	manifest, err := layout.BoxPath(cfg.Space, cfg.Name)
 	if err != nil {
 		t.Fatal(err)

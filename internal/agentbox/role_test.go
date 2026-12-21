@@ -103,7 +103,7 @@ func TestRoleSelectionUsesOnlyGrantedSources(t *testing.T) {
 	}
 	must(spaceenv.Configure(spaceenv.Context{Schema: 1, Space: "work", DiskID: NewIdentity(), DiskUUID: "fixture", DiskMount: disk, ConfigDir: config, CatalogDir: spaceenv.CatalogRoot, HostConfigRoot: filepath.Join(disk, "host"), UID: uid, GID: gid, Bundle: "fixture", Generation: "fixture", Mounts: []spaceenv.Mount{{Source: grant}}}))
 	spaceenv.UseCatalogSnapshot(filepath.Join(disk, "catalogs"))
-	c := &Config{Name: "worker", Space: "work", Agent: "claude", Account: "shared", Image: "local/fixture", Workdir: NewEphemeralWorkdir("worker"), DataMounts: boxdata.Declarations{"writers": boxdata.ReadOnly}}
+	c := &Config{Name: "worker", Space: "work", Agent: "claude", Account: "shared", Image: "local/fixture", Workdir: NewEphemeralWorkdir(), DataMounts: boxdata.Declarations{"writers": boxdata.ReadOnly}}
 	storage, err := dataStorage(c)
 	must(err)
 	must(storage.Ensure(c.Name, []string{"writers"}))

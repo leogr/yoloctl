@@ -382,7 +382,7 @@ func recreateCauses(c *Config, a ActualState, desiredImage string, starting bool
 	// Workdir source: an edited --workdir / ephemeral↔host switch must
 	// rebind the workdir. Guarded so an inspector that didn't report the
 	// source (older fakes) skips the check.
-	if want := c.Workdir.MountSource(); want != "" && a.WorkdirSource != "" && want != a.WorkdirSource {
+	if want := c.WorkdirSource(); want != "" && a.WorkdirSource != "" && want != a.WorkdirSource {
 		add("workdir-source", fmt.Sprintf("workdir source: %s -> %s", a.WorkdirSource, want))
 	}
 	// Workdir container destination: a moved host workdir mirrors to a

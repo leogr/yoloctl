@@ -20,7 +20,7 @@ func seedAgentbox(t *testing.T, space, name string) string {
 		Name:    name,
 		Space:   space,
 		Image:   "img:1",
-		Workdir: agentbox.NewEphemeralWorkdir(name),
+		Workdir: agentbox.NewEphemeralWorkdir(),
 	}
 	if err := cfg.Save(); err != nil {
 		t.Fatalf("seed Save(%s/%s): %v", space, name, err)

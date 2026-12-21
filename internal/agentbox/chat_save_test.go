@@ -80,7 +80,7 @@ func TestChatServerSaveNamesTheMoveWithoutPublishing(t *testing.T) {
 		t.Fatal(err)
 	}
 	spaceenv.UseCatalogSnapshot(filepath.Join(disk, "catalogs"))
-	c := &Config{Name: r.Server.Name, ID: r.Server.ID, Space: "work", Agent: "none", Account: "none", Image: agentboximage.RefAgentbox, Workdir: NewEphemeralWorkdir(r.Server.Name), Features: []string{"yolo.chat.skill"}, SessionCommand: ChatServerCommand()}
+	c := &Config{Name: r.Server.Name, ID: r.Server.ID, Space: "work", Agent: "none", Account: "none", Image: agentboximage.RefAgentbox, Workdir: NewEphemeralWorkdir(), Features: []string{"yolo.chat.skill"}, SessionCommand: ChatServerCommand()}
 	if err := ValidateChatServer(c, r.Server); err != nil {
 		t.Fatalf("the retiring server no longer matches its reservation: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestChatServerSaveNamesTheMoveWithoutPublishing(t *testing.T) {
 	if err := VerifyChatServerStart(c, nil); !errors.Is(err, legacychat.ErrRoom) {
 		t.Fatalf("old server start: %v", err)
 	}
-	ordinary := &Config{Name: "ordinary", Space: "work", Agent: "none", Account: "none", Image: agentboximage.RefAgentbox, Workdir: NewEphemeralWorkdir("ordinary")}
+	ordinary := &Config{Name: "ordinary", Space: "work", Agent: "none", Account: "none", Image: agentboximage.RefAgentbox, Workdir: NewEphemeralWorkdir()}
 	if err := ordinary.Save(); err != nil || ordinary.ID == "" {
 		t.Fatal("new native declaration did not get an identity", err)
 	}
@@ -231,7 +231,7 @@ func TestOnlyDeclaredChatClaimsNativeParticipantFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	spaceenv.UseCatalogSnapshot(filepath.Join(disk, "catalogs"))
-	cfg := &Config{Name: "worker", ID: NewIdentity(), Space: "work", Agent: "none", Account: "none", Image: agentboximage.RefAgentbox, Workdir: NewEphemeralWorkdir("worker")}
+	cfg := &Config{Name: "worker", ID: NewIdentity(), Space: "work", Agent: "none", Account: "none", Image: agentboximage.RefAgentbox, Workdir: NewEphemeralWorkdir()}
 	cfg.Features = []string{"pi"}
 	// Abort both real allocation calls at the native creation prerequisite,
 	// after any allocation-time save and before image or container effects.
@@ -243,7 +243,7 @@ func TestOnlyDeclaredChatClaimsNativeParticipantFolders(t *testing.T) {
 			candidate.Name = "eligible"
 			candidate.Features = []string{participantChatFeature}
 		}
-		candidate.Workdir = NewEphemeralWorkdir(candidate.Name)
+		candidate.Workdir = NewEphemeralWorkdir()
 		raw, err := yaml.Marshal(&candidate)
 		if err != nil {
 			t.Fatal(err)

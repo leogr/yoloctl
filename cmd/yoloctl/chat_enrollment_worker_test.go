@@ -35,7 +35,7 @@ func TestChatEnrollmentConnectWorkerRetainsTheOriginalTarget(t *testing.T) {
 	store, inventory := roomRuntimeFixture(t)
 	store.Space = "work"
 	cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "worker", ID: managedchat.NewID(), Space: store.Space,
-		Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("worker")}
+		Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir()}
 	inventory.Declarations[cfg.Name] = cfg.ID
 	if err := os.Mkdir(filepath.Join(store.Disk, "config", "accounts"), 0700); err != nil {
 		t.Fatal(err)

@@ -81,11 +81,8 @@ func roleSource(c *Config) (string, string) {
 	var target, source string
 	ephemeral := false
 	if wd := c.Workdir.ContainerPath(); pathWithin(file, wd) {
-		target, source = wd, c.Workdir.MountSource()
+		target, source = wd, c.WorkdirSource()
 		ephemeral = c.Workdir.Mode == WorkdirModeEphemeral
-		if ephemeral && source != NewEphemeralWorkdir(c.Name).Source {
-			return "", ""
-		}
 	}
 	for _, m := range c.Mounts {
 		if len(m.Target) >= len(target) && m.Target != "" && pathWithin(file, m.Target) {

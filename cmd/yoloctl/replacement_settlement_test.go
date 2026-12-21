@@ -72,7 +72,7 @@ func newReplacementFixture(t *testing.T) *replacementFixture {
 	f.cfg = claudeBox()
 	f.cfg.ID = agentbox.NewIdentity()
 	f.cfg.Image = defaultAgentboxImage
-	f.cfg.Workdir = agentbox.NewEphemeralWorkdir("coder")
+	f.cfg.Workdir = agentbox.NewEphemeralWorkdir()
 	if err := f.cfg.Save(); err != nil {
 		t.Fatal(err)
 	}

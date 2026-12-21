@@ -67,7 +67,7 @@ func TestBoxCreateOperatorPreset(t *testing.T) {
 				t.Fatalf("operator grant=%v, %v", enabled, err)
 			}
 			if tc.workdir == "ephemeral" {
-				if cfg.Workdir != agentbox.NewEphemeralWorkdir("coordinator") {
+				if cfg.Workdir != agentbox.NewEphemeralWorkdir() {
 					t.Fatalf("workdir=%+v", cfg.Workdir)
 				}
 			} else {

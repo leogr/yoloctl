@@ -82,12 +82,12 @@ func TestWorkdir_MountSourceAndIsHost(t *testing.T) {
 	if host.MountSource() != "/canon/src" {
 		t.Errorf("host MountSource = %q, want canonical", host.MountSource())
 	}
-	ephemeral := NewEphemeralWorkdir("box")
+	ephemeral := NewEphemeralWorkdir()
 	if ephemeral.IsHost() {
 		t.Error("ephemeral workdir IsHost() = true")
 	}
-	if ephemeral.MountSource() != ephemeral.Source {
-		t.Errorf("ephemeral MountSource = %q, want source %q", ephemeral.MountSource(), ephemeral.Source)
+	if ephemeral != (Workdir{Mode: WorkdirModeEphemeral}) || ephemeral.MountSource() != "" {
+		t.Errorf("ephemeral workdir holds a path: %+v", ephemeral)
 	}
 }
 
@@ -121,7 +121,7 @@ func TestWorkdir_ContainerPath(t *testing.T) {
 		},
 		{
 			name: "ephemeral is bare /workdir",
-			wd:   NewEphemeralWorkdir("box"),
+			wd:   NewEphemeralWorkdir(),
 			want: "/workdir",
 		},
 	}

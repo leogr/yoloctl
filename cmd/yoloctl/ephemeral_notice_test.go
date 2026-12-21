@@ -16,7 +16,7 @@ func TestCreateEphemeralNoticeAfterImageWarmReentry(t *testing.T) {
 	saveSpaceForTest(t, "default", t.TempDir())
 	var output bytes.Buffer
 	t.Cleanup(bindCLITestLogger(t, &output))
-	opts := agentboxCreateOptions{Name: "ephemeral-notice", Space: "default", Agent: "none", Account: "none", Image: defaultAgentboxImage, ManifestOnly: true, workdir: agentbox.NewEphemeralWorkdir("ephemeral-notice")}
+	opts := agentboxCreateOptions{Name: "ephemeral-notice", Space: "default", Agent: "none", Account: "none", Image: defaultAgentboxImage, ManifestOnly: true, workdir: agentbox.NewEphemeralWorkdir()}
 	attempts := 0
 	ctx := context.WithValue(t.Context(), warmGateKey{}, func() error {
 		attempts++

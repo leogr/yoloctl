@@ -606,7 +606,7 @@ func buildInspectManifest(cfg *agentbox.Config) *inspectManifest {
 		Memory:            cfg.Resources.Memory,
 		Workdir: inspectWorkdir{
 			Mode:          cfg.Workdir.Mode,
-			Source:        cfg.Workdir.MountSource(),
+			Source:        cfg.WorkdirSource(),
 			ContainerPath: cfg.Workdir.ContainerPath(),
 		},
 	}

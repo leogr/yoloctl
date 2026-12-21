@@ -21,7 +21,7 @@ func TestSessionCommandValidation(t *testing.T) {
 		{"real agent", "claude", "default", []string{"aircd"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := Config{Name: "room", Space: "default", Agent: tc.agent, Account: tc.account, SessionCommand: tc.argv, Workdir: NewEphemeralWorkdir("room")}
+			cfg := Config{Name: "room", Space: "default", Agent: tc.agent, Account: tc.account, SessionCommand: tc.argv, Workdir: NewEphemeralWorkdir()}
 			if err := cfg.Validate(); (err == nil) != tc.valid {
 				t.Fatalf("Validate = %v, want valid %v", err, tc.valid)
 			}
@@ -41,10 +41,10 @@ func TestSaveLoadsBackMultilineStrings(t *testing.T) {
 	}
 	for i, s := range []string{string(workload), "\na\nb", "\na\n b: c\n", " a\nb: c"} {
 		agentless := &Config{Name: fmt.Sprintf("room%d", i), Space: "default", Agent: "none", Account: "none", Image: "yoloctl/agentbox:ubuntu-24.04",
-			SessionCommand: []string{"python3", "-u", "-c", s, `{"nonce": "abc"}`}, Workdir: NewEphemeralWorkdir(fmt.Sprintf("room%d", i)),
+			SessionCommand: []string{"python3", "-u", "-c", s, `{"nonce": "abc"}`}, Workdir: NewEphemeralWorkdir(),
 			Env: map[string]EnvVar{"SCRIPT": {Literal: s}}}
 		agent := &Config{Name: fmt.Sprintf("coder%d", i), Space: "default", Agent: "claude", Account: "default", Image: "yoloctl/agentbox:ubuntu-24.04",
-			AgentExtraArgs: []string{"--append-system-prompt", s}, Workdir: NewEphemeralWorkdir(fmt.Sprintf("coder%d", i)),
+			AgentExtraArgs: []string{"--append-system-prompt", s}, Workdir: NewEphemeralWorkdir(),
 			Env: map[string]EnvVar{"NOTE": {Literal: s}}}
 		for _, want := range []*Config{agentless, agent} {
 			if err := want.Save(); err != nil {

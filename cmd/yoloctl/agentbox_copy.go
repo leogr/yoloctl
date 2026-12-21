@@ -160,7 +160,7 @@ When this command creates an agent container, it tries to start the agent sessio
 				}
 				applyAgentProfileDefaults(cmd, &opts, profile)
 			}
-			wd, err := resolveCreateWorkdir(opts.Space, newName, opts.Workdir, opts.WorkdirMode, !teamBoxPreview(cmd.Context()), teamBoxPreview(cmd.Context()))
+			wd, err := resolveCreateWorkdir(opts.Space, opts.Workdir, opts.WorkdirMode, !teamBoxPreview(cmd.Context()), teamBoxPreview(cmd.Context()))
 			if err != nil {
 				return err
 			}

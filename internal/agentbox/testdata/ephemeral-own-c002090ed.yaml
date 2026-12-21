@@ -1,0 +1,12 @@
+schema_version: 1
+name: own
+space: original
+id: 434674e3e44f57fa947dedb65ebd0822
+agent: none
+account: none
+image: yoloctl/agentbox:ubuntu-24.04
+workdir:
+    mode: ephemeral
+    source: /var/lib/yoloctl/agentboxes/own
+capabilities:
+    - fs.workdir.write

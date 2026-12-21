@@ -18,7 +18,7 @@ func shellOpts(name, agent string) agentboxCreateOptions {
 		Name:    name,
 		Agent:   agent,
 		Image:   "img:1",
-		workdir: agentbox.NewEphemeralWorkdir(name),
+		workdir: agentbox.NewEphemeralWorkdir(),
 	}
 }
 

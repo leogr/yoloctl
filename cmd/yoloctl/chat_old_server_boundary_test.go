@@ -50,7 +50,7 @@ func oldServerBoundaryNative(t *testing.T) {
 		t.Fatal(err)
 	}
 	relay := &agentbox.Config{Name: "relay", Space: "work", ID: agentbox.NewIdentity(), Agent: "none", Account: "none",
-		Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("relay"), SessionCommand: agentbox.ChatServerCommand()}
+		Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), SessionCommand: agentbox.ChatServerCommand()}
 	if err := relay.Save(); err != nil {
 		t.Fatalf("an unrelated box with the server argv was refused: %v", err)
 	}

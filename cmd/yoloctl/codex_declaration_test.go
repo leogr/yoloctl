@@ -15,7 +15,7 @@ func TestCodexBoxSetRejectsMountBeforeEitherSavePath(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	cfg := &agentbox.Config{
 		Name: "coder", Space: "default", Agent: "codex", Account: "shared", Image: "img:1",
-		Workdir: agentbox.NewEphemeralWorkdir("coder"),
+		Workdir: agentbox.NewEphemeralWorkdir(),
 	}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
@@ -49,7 +49,7 @@ func TestCodexBoxEditRefusesMountAndPreservesSavedDeclaration(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	cfg := &agentbox.Config{
 		Name: "coder", Space: "default", Agent: "codex", Account: "shared", Image: "img:1",
-		Workdir: agentbox.NewEphemeralWorkdir("coder"),
+		Workdir: agentbox.NewEphemeralWorkdir(),
 	}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)

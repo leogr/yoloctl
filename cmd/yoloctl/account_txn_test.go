@@ -31,7 +31,7 @@ func txnBoxConfig(t *testing.T, acct string) (*agentbox.Config, agentStateMount)
 		Space:         "default",
 		Agent:         "claude",
 		Account:       acct,
-		Workdir:       agentbox.NewEphemeralWorkdir("coder"),
+		Workdir:       agentbox.NewEphemeralWorkdir(),
 	}
 	src, err := account.StatePath(acct, cfg.Agent)
 	if err != nil {
@@ -352,7 +352,7 @@ func TestBoxEditRejectsMissingAccountRepoint(t *testing.T) {
 		Agent:         "claude",
 		Account:       account.Default,
 		Image:         "img:1",
-		Workdir:       agentbox.NewEphemeralWorkdir("coder"),
+		Workdir:       agentbox.NewEphemeralWorkdir(),
 	}
 	if err := box.Save(); err != nil {
 		t.Fatal(err)

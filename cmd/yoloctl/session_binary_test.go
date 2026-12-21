@@ -91,7 +91,7 @@ func TestSessionBinaryFailurePrecedesBoxMutation(t *testing.T) {
 			cfg := &agentbox.Config{
 				SchemaVersion: agentbox.SchemaVersion, Name: "existing", Space: "work",
 				Agent: "none", Account: "none", Image: "yoloctl/agentbox:ubuntu-24.04",
-				Workdir: agentbox.NewEphemeralWorkdir("existing"),
+				Workdir: agentbox.NewEphemeralWorkdir(),
 			}
 			if err := cfg.Save(); err != nil {
 				t.Fatal(err)

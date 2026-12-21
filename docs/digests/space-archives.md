@@ -46,7 +46,9 @@ runtime is rebuilt on explicit start. [1](#source-1) [2](#source-2)
 [FACT] Host grants are reused from the archive unless remapped with `--workdir`
 or repeated `--mount-map OLD=NEW`. Destination directories must already exist;
 changed host aliases, managed-storage intersections and box binds exceeding
-grants are rejected. Destination catalogs must resolve imported boxes.
+grants are rejected. An ephemeral box whose archived settings name another
+folder imports with a notice and uses its own folder. Destination catalogs
+must resolve imported boxes.
 Version-1 backups use the existing destination catalog. Archives with a host-definition part
 review proposed host writes separately before restoring native state. Arbitrary
 strings inside agent files, environment values and `session_command` argv are

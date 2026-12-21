@@ -109,7 +109,7 @@ func TestSpaceRecreatePreservesAccountDiskAndManifests(t *testing.T) {
 	if err := acct.Save(); err != nil {
 		t.Fatal(err)
 	}
-	box := &agentbox.Config{Name: "coder", Space: "first", Agent: "claude", Account: "personal", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("coder")}
+	box := &agentbox.Config{Name: "coder", Space: "first", Agent: "claude", Account: "personal", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir()}
 	if err := box.Save(); err != nil {
 		t.Fatal(err)
 	}

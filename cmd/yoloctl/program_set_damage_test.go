@@ -72,7 +72,7 @@ func TestProgramSetDamageReplacesTheBoxRecreateAdvice(t *testing.T) {
 // The dry-run plan prints the sentence after a create or recreate line and
 // asks nothing for a plan that needs no new container.
 func TestDryRunPlanNamesTheSpaceRecreate(t *testing.T) {
-	cfg := &agentbox.Config{Name: "coder", Space: "default", Agent: "none", Account: "none", Image: "img:desired", Workdir: agentbox.NewEphemeralWorkdir("coder")}
+	cfg := &agentbox.Config{Name: "coder", Space: "default", Agent: "none", Account: "none", Image: "img:desired", Workdir: agentbox.NewEphemeralWorkdir()}
 	image, _, err := agentbox.ResolvedImage(cfg)
 	if err != nil {
 		t.Fatal(err)

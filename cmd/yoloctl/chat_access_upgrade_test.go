@@ -260,7 +260,7 @@ func TestColdLegacyChatEnsureRefusesBeforePublishingConfiguration(t *testing.T) 
 			if tc.savedRole {
 				operator = &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "worker", ID: managedchat.NewID(),
 					Space: space, Agent: "none", Account: "none", Image: defaultAgentboxImage,
-					Workdir: agentbox.NewEphemeralWorkdir("worker"), Features: []string{"yolo.chat.skill"}}
+					Workdir: agentbox.NewEphemeralWorkdir(), Features: []string{"yolo.chat.skill"}}
 				decl, err := layout.BoxPath(space, operator.Name)
 				if err != nil {
 					t.Fatal(err)

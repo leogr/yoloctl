@@ -25,7 +25,7 @@ func runtimeAccountFixture(t *testing.T) (*agentbox.Config, container.Container)
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	saveSpaceForTest(t, "work", "/work")
-	cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "dev", Space: "work", Agent: "claude", Account: "desired", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("dev")}
+	cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "dev", Space: "work", Agent: "claude", Account: "desired", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir()}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}

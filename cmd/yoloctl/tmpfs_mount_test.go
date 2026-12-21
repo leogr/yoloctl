@@ -64,7 +64,7 @@ func TestParseTmpfsMountFlags(t *testing.T) {
 
 func seedMountBox(t *testing.T, mounts ...agentbox.Mount) string {
 	t.Helper()
-	cfg := &agentbox.Config{Name: "coder", Space: "default", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("coder"), Mounts: mounts}
+	cfg := &agentbox.Config{Name: "coder", Space: "default", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir(), Mounts: mounts}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestBoxSetTmpfsMount(t *testing.T) {
 // normalization would replace it with the managed bind.
 func TestTmpfsAtAccountStateRefusedBeforeNormalization(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	cfg := &agentbox.Config{Name: "coder", Space: "default", Agent: "claude", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("coder")}
+	cfg := &agentbox.Config{Name: "coder", Space: "default", Agent: "claude", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir()}
 	dest := managedStateDest(cfg)
 	if dest == "" {
 		t.Fatal("claude has no managed state destination")
@@ -303,7 +303,7 @@ func TestTmpfsViews(t *testing.T) {
 // Inspect keeps the declared and the runtime tmpfs apart and renders both as
 // show does; JSON adds type and size_bytes and never a host source.
 func TestInspectTmpfsDeclarationAndRuntime(t *testing.T) {
-	cfg := &agentbox.Config{Name: "coder", Space: "default", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("coder"), Mounts: []agentbox.Mount{
+	cfg := &agentbox.Config{Name: "coder", Space: "default", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir(), Mounts: []agentbox.Mount{
 		{Source: "/h/ref", Target: "/ref", ReadOnly: true},
 		{Type: agentbox.MountTypeTmpfs, Target: "/tmp/yolo-ci", Size: "8192MiB"},
 	}}

@@ -45,7 +45,7 @@ func TestPiResumeRefusalAfterAttachSocketWasReady(t *testing.T) {
 			f := newObserveFixture(t)
 			cfg := &agentbox.Config{
 				Name: "coder", Space: "work", Agent: "pi", Account: "main", Model: "one/model-a", Effort: "high",
-				Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("coder"),
+				Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(),
 			}
 			if err := cfg.Save(); err != nil {
 				t.Fatal(err)

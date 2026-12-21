@@ -140,7 +140,7 @@ func TestTriggerImportNamesMissingRecipeAndScreen(t *testing.T) {
 	t.Setenv("YOLOCTL_HOME", "")
 	t.Setenv("XDG_CONFIG_HOME", canonicalTempDir(t))
 	cfg := &agentbox.Config{Name: "source", Space: "imported", Agent: "none", Account: "none",
-		SchemaVersion: agentbox.SchemaVersion, Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("source")}
+		SchemaVersion: agentbox.SchemaVersion, Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir()}
 	var err error
 	cfg.Triggers, err = trigger.Parse("[{name: inspect, on: box.started, run: {recipe: named-fixture}}]")
 	if err != nil {

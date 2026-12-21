@@ -21,11 +21,11 @@ import (
 func TestCapabilitiesDoNotAffectMounts(t *testing.T) {
 	base := &Config{
 		Name: "x", Space: "default", Features: []string{"claude"},
-		Workdir: NewEphemeralWorkdir("x"),
+		Workdir: NewEphemeralWorkdir(),
 	}
 	more := &Config{
 		Name: "x", Space: "default", Features: []string{"claude", "github", "npm"},
-		Workdir: NewEphemeralWorkdir("x"),
+		Workdir: NewEphemeralWorkdir(),
 	}
 
 	if !sameMountSet(mustBuildMounts(base), mustBuildMounts(more)) {

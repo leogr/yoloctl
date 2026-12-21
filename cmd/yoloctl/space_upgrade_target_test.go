@@ -49,7 +49,7 @@ func TestSpaceUpgradeWorkerRecreateConsent(t *testing.T) {
 	base := agentbox.Config{
 		SchemaVersion: agentbox.SchemaVersion, Space: "work", Name: "worker", ID: agentbox.NewIdentity(),
 		Agent: "none", Account: "none", Image: defaultAgentboxImage,
-		Workdir: agentbox.NewEphemeralWorkdir("worker"), SessionCommand: []string{"true"},
+		Workdir: agentbox.NewEphemeralWorkdir(), SessionCommand: []string{"true"},
 	}
 	if err := base.Save(); err != nil {
 		t.Fatal(err)
@@ -114,7 +114,7 @@ func TestSpaceUpgradeWorkerRecreateConsent(t *testing.T) {
 	t.Run("helper selector bound to consent", func(t *testing.T) {
 		cfg := agentbox.Config{
 			SchemaVersion: agentbox.SchemaVersion, Space: base.Space, Name: "ordinary", Agent: "none", Account: "none",
-			Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("ordinary"),
+			Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(),
 		}
 		if err := cfg.Save(); err != nil {
 			t.Fatal(err)
@@ -168,7 +168,7 @@ func TestSpaceUpgradeWorkerRecreateConsent(t *testing.T) {
 		fakeNativeAccounts(t)
 		cfg := agentbox.Config{
 			Space: base.Space, Name: "coder", Agent: "codex", Account: "work", Image: defaultAgentboxImage,
-			Privileged: true, Workdir: agentbox.NewEphemeralWorkdir("coder"),
+			Privileged: true, Workdir: agentbox.NewEphemeralWorkdir(),
 			AgentSession: &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual},
 		}
 		if err := cfg.Save(); err != nil {

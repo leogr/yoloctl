@@ -143,7 +143,7 @@ func TestChatRuntimeRegistrySeparatesOperatorsFromHumanIdentity(t *testing.T) {
 
 func TestManagedServerDeclarationRequiresExactConfinedWorkload(t *testing.T) {
 	r := &managedchat.Room{Server: managedchat.Box{Name: "chat", ID: agentbox.NewIdentity()}}
-	cfg := agentbox.Config{Name: "chat", ID: r.Server.ID, Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("chat"), Features: []string{"yolo.chat.skill"}, SessionCommand: agentbox.ChatServerCommand()}
+	cfg := agentbox.Config{Name: "chat", ID: r.Server.ID, Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Features: []string{"yolo.chat.skill"}, SessionCommand: agentbox.ChatServerCommand()}
 	if err := validateManagedServer(&cfg, r); err != nil {
 		t.Fatal(err)
 	}

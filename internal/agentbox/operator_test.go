@@ -12,7 +12,7 @@ func TestOperatorGrantPolicyAndRecreateBoundary(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	for _, grant := range []string{"absent", "feature", "capability"} {
 		t.Run(grant, func(t *testing.T) {
-			cfg := &Config{Name: "worker", Space: "work", Image: "img:1", Workdir: NewEphemeralWorkdir("worker")}
+			cfg := &Config{Name: "worker", Space: "work", Image: "img:1", Workdir: NewEphemeralWorkdir()}
 			switch grant {
 			case "feature":
 				cfg.Features = []string{operator.Capability}

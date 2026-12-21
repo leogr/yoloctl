@@ -397,7 +397,7 @@ func loadAgentboxShowMetadata(ctx context.Context, c *container.Client, d *conta
 		}
 		meta.Policy = policyDisplayFromConfig(cfg)
 		meta.WorkdirMode = cfg.Workdir.Mode
-		meta.Workdir = cfg.Workdir.MountSource()
+		meta.Workdir = cfg.WorkdirSource()
 		meta.WorkdirContainer = cfg.Workdir.ContainerPath()
 		meta.UnconfinedNetwork = cfg.UnconfinedNetwork
 		meta.Privileged = cfg.Privileged

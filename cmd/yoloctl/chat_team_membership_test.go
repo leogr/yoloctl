@@ -148,7 +148,7 @@ func TestTeamReplacementHookBindsFirstAllocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	spaceenv.UseCatalogSnapshot(store.Disk)
-	cfg := &agentbox.Config{Name: "worker", ID: agentbox.NewIdentity(), Space: store.Space, Agent: "codex", Account: "fixture", Image: defaultAgentboxImage, Features: []string{"yolo.team"}, Workdir: agentbox.NewEphemeralWorkdir("worker")}
+	cfg := &agentbox.Config{Name: "worker", ID: agentbox.NewIdentity(), Space: store.Space, Agent: "codex", Account: "fixture", Image: defaultAgentboxImage, Features: []string{"yolo.team"}, Workdir: agentbox.NewEphemeralWorkdir()}
 	inventory.Declarations[cfg.Name] = cfg.ID
 	agentless := *cfg
 	agentless.Agent, agentless.Account = "none", "none"

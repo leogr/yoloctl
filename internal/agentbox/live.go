@@ -350,7 +350,7 @@ func (a LiveApplier) Create(ctx context.Context, c *Config, policy []byte) error
 	if err := ValidateBrowserDeclaration(c); err != nil {
 		return err
 	}
-	if c.Workdir.MountSource() == "" {
+	if c.WorkdirSource() == "" {
 		return errors.New("workdir is required to create an agentbox; the CLI fills this in at create time")
 	}
 	if err := a.PreserveApprovedChatFolders(ctx, c); err != nil {
@@ -767,7 +767,7 @@ func buildMounts(c *Config) ([]container.Mount, error) {
 		{Source: sandbox.AgentboxPolicyHostPath(c.Name), Destination: sandbox.PolicyContainerYAMLPath, ReadOnly: true},
 		{Source: sandbox.PolicyHostRegoPath, Destination: sandbox.PolicyContainerRegoPath, ReadOnly: true},
 		{Source: sandbox.SocketDirHost(c.Name), Destination: sandbox.SocketDirContainer},
-		{Source: c.Workdir.MountSource(), Destination: c.Workdir.ContainerPath(), ReadOnly: !c.WorkdirWritable()},
+		{Source: c.WorkdirSource(), Destination: c.Workdir.ContainerPath(), ReadOnly: !c.WorkdirWritable()},
 	}
 	uid, gid := spaceenv.Identity()
 	for _, m := range c.Mounts {

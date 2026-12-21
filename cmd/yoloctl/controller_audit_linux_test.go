@@ -366,7 +366,7 @@ func TestAuditCompletionUsesNativeHostAuthority(t *testing.T) {
 	if err := os.MkdirAll(c.ConfigDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	cfg := &agentbox.Config{Name: "auditbox", ID: agentbox.NewIdentity(), Space: c.Space, Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("auditbox")}
+	cfg := &agentbox.Config{Name: "auditbox", ID: agentbox.NewIdentity(), Space: c.Space, Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir()}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}

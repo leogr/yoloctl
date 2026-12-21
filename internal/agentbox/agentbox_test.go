@@ -140,7 +140,7 @@ func TestMounts_YAMLKeysRenamed(t *testing.T) {
 		Image:   "img:1",
 		Name:    "coder",
 		Space:   "default",
-		Workdir: Workdir{Mode: WorkdirModeEphemeral, Source: "/var/lib/yoloctl/agentboxes/coder"},
+		Workdir: Workdir{Mode: WorkdirModeEphemeral},
 		Mounts:  []Mount{{Source: "/h/src", Target: "/c/dst", ReadOnly: true}},
 	}
 	if err := c.Save(); err != nil {
@@ -171,7 +171,7 @@ func TestMounts_RoundTrip(t *testing.T) {
 		Image:   "img:1",
 		Name:    "coder",
 		Space:   "default",
-		Workdir: Workdir{Mode: WorkdirModeEphemeral, Source: "/var/lib/yoloctl/agentboxes/coder"},
+		Workdir: Workdir{Mode: WorkdirModeEphemeral},
 		Mounts: []Mount{
 			{Source: "/h/a", Target: "/c/a"},
 			{Source: "/h/b", Target: "/c/b", ReadOnly: true},
@@ -222,7 +222,7 @@ func TestValidate(t *testing.T) {
 		return &Config{
 			Name:    "coder",
 			Space:   "default",
-			Workdir: Workdir{Mode: WorkdirModeEphemeral, Source: "/var/lib/yoloctl/agentboxes/coder"},
+			Workdir: Workdir{Mode: WorkdirModeEphemeral},
 		}
 	}
 	tests := []struct {

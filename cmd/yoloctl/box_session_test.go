@@ -33,7 +33,7 @@ func sessionViewFixture(t *testing.T, cfg *agentbox.Config) *identityFixture {
 	f := newIdentityFixture(t)
 	cfg.SchemaVersion = agentbox.SchemaVersion
 	cfg.Image = defaultAgentboxImage
-	cfg.Workdir = agentbox.NewEphemeralWorkdir(cfg.Name)
+	cfg.Workdir = agentbox.NewEphemeralWorkdir()
 	manifest, _ := layout.BoxPath("work", cfg.Name)
 	if err := os.MkdirAll(filepath.Dir(manifest), 0o700); err != nil {
 		t.Fatal(err)

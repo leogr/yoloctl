@@ -94,7 +94,7 @@ func destroyFenceNative(t *testing.T) {
 		t.Fatal(err)
 	}
 	worker := &agentbox.Config{Name: "worker", Space: "work", ID: agentbox.NewIdentity(), Agent: "none", Account: "none",
-		Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("worker")}
+		Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir()}
 	if err := worker.Save(); err != nil {
 		t.Fatal(err)
 	}

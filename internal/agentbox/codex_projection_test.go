@@ -98,7 +98,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 	selections := registry.RestoreSelections(t.Context())
 	coder := &Config{
 		Name: "coder", Space: "work", Agent: "codex", Account: "shared", Model: "sol", Effort: "high", ID: NewIdentity(),
-		Image: "local/codex:fixture", Workdir: NewEphemeralWorkdir("coder"),
+		Image: "local/codex:fixture", Workdir: NewEphemeralWorkdir(),
 	}
 	if err := coder.Save(); err != nil {
 		t.Fatal(err)
@@ -171,7 +171,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		p.Name = "copy-codex"
 		defaults := slices.Clone(p.DefaultArgs)
 		native := []string{"--model", "native-id"}
-		cfg := &Config{Name: "copied", Space: "work", Agent: p.Name, Account: "shared", Effort: "high", ID: NewIdentity(), Image: coder.Image, Workdir: NewEphemeralWorkdir("copied")}
+		cfg := &Config{Name: "copied", Space: "work", Agent: p.Name, Account: "shared", Effort: "high", ID: NewIdentity(), Image: coder.Image, Workdir: NewEphemeralWorkdir()}
 		const prompt = "Installed prompt."
 		read := readInstalledCodexTeamText
 		readInstalledCodexTeamText = func(*Config) (string, error) { return prompt, nil }
@@ -509,7 +509,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 	t.Run("one publication follows the installed prompt through create save and launch", func(t *testing.T) {
 		cfg := &Config{
 			Name: "team", Space: "work", Agent: "codex", Account: "shared", Model: "sol", Effort: "high", ID: NewIdentity(),
-			Image: "local/codex:fixture", Workdir: NewEphemeralWorkdir("team"),
+			Image: "local/codex:fixture", Workdir: NewEphemeralWorkdir(),
 		}
 		if err := cfg.Save(); err != nil {
 			t.Fatal(err)
@@ -710,7 +710,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 	t.Run("replacement preview keeps the current projection until one valid publication", func(t *testing.T) {
 		cfg := &Config{
 			Name: "preview", Space: "work", Agent: "codex", Account: "shared", ID: NewIdentity(),
-			Image: "local/codex:fixture", Workdir: NewEphemeralWorkdir("preview"),
+			Image: "local/codex:fixture", Workdir: NewEphemeralWorkdir(),
 		}
 		if err := cfg.Save(); err != nil {
 			t.Fatal(err)
@@ -791,7 +791,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 	t.Run("first trigger assigns the retained projection to the box identity", func(t *testing.T) {
 		cfg := &Config{
 			Name: "unassigned", Space: "work", Agent: "codex", Account: "shared",
-			Image: "local/codex:fixture", Workdir: NewEphemeralWorkdir("unassigned"),
+			Image: "local/codex:fixture", Workdir: NewEphemeralWorkdir(),
 		}
 		path, err := layout.BoxPath(cfg.Space, cfg.Name)
 		if err != nil {

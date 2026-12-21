@@ -120,6 +120,22 @@ folder. `box set --mount` appends a target or resizes a tmpfs in place; box
 edit changes or removes the rest. [36](#source-36) [37](#source-37)
 [38](#source-38) [39](#source-39) [40](#source-40)
 
+[FACT] An ephemeral workdir is stored as its mode only. `Config.WorkdirSource`
+derives the VM folder from the box name for creation, ownership, both mount
+plans, drift, role lookup and views, so no path in a declaration, archive or
+in-memory config selects another one. Builds up to `c002090ed` also stored
+`source`: every decoder of stored declarations drops it (and `canonical`), reads
+rewrite nothing, and the next real save or import omits it. When it names a
+folder other than the box's own, a box command or an import says once that it
+is ignored. An edited declaration with a `source` key on an ephemeral workdir,
+whatever its value, is refused before preview or save with the line to remove;
+editors open a copy without that line, also of an otherwise unreadable box.
+A container created with another folder keeps it until it is recreated, which
+its drift asks for. Those older builds cannot read a declaration without the
+line. [45](#source-45) [46](#source-46)
+
+Ephemeral workdirs verified on `c002090ed` and accompanying changes.
+
 Tmpfs mounts verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes.
 
 [FACT] `box copy` copies settings, not project contents, account state or runtime.
@@ -157,13 +173,13 @@ Model-request fields verified on `e8308768` and accompanying changes.
 6. <a id="source-6"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L59) — box schema and validation.
 7. <a id="source-7"></a> [cmd/yoloctl/context.go](../../cmd/yoloctl/context.go#L14) — shared space selection.
 8. <a id="source-8"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L49-L110) — host/operator target and path selection, copy snapshots.
-9. <a id="source-9"></a> [internal/agentbox/workdir.go](../../internal/agentbox/workdir.go#L26) — workdir identity and canonicalization.
+9. <a id="source-9"></a> [internal/agentbox/workdir.go](../../internal/agentbox/workdir.go#L27) — workdir identity and canonicalization.
 10. <a id="source-10"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L835-L905) — grant classification and live bind checks.
 11. <a id="source-11"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L32-L69) — protected root rejection.
 12. <a id="source-12"></a> [cmd/yoloctl/agentbox_copy.go](../../cmd/yoloctl/agentbox_copy.go#L27) — copy merge and destination validation.
 13. <a id="source-13"></a> [internal/agentprofile/profile.go](../../internal/agentprofile/profile.go#L54) — adapter schema and lookup.
 14. <a id="source-14"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L278) — `expandControllerPaths` validates and canonicalizes host path flags.
-15. <a id="source-15"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2527) — `rejectAccountRootBinds` checks the native worker's path namespace.
+15. <a id="source-15"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2554) — `rejectAccountRootBinds` checks the native worker's path namespace.
 16. <a id="source-16"></a> [cmd/yoloctl/controller_client_test.go](../../cmd/yoloctl/controller_client_test.go#L18) — host alias, disk identity, project-path and pre-dispatch command regressions.
 17. <a id="source-17"></a> [resolved_image.go](../../internal/agentbox/resolved_image.go#L12) — image validation at resolution.
 18. <a id="source-18"></a> [agentbox_reconcile_test.go](../../cmd/yoloctl/agentbox_reconcile_test.go#L71) — reject invalid changes; repair a missing image.
@@ -194,3 +210,5 @@ Model-request fields verified on `e8308768` and accompanying changes.
 42. <a id="source-42"></a> [Explicit declaration publication](../../cmd/yoloctl/controller_declarations_upgrade.go#L116-L224) — `upgradeOneDeclaration`, `publishUpgradedDeclaration`. host corrective edit (`cmd/yoloctl/controller_declarations_repair.go:L20`), revision and dispatch (`cmd/yoloctl/controller_documents.go:L184-L252`).
 43. <a id="source-43"></a> [Pi declaration changes](../../cmd/yoloctl/session_identity_test.go#L1088-L1165) — `TestTrackedLaunchPiModelOnlyOnFreshConversation` exercises `applySetOptions`, save, reload, reattach, resume and explicit fresh launch. Verified at `3cf969c09` and accompanying changes.
 44. <a id="source-44"></a> [OpenCode holder changes](../../cmd/yoloctl/opencode_test.go#L314) — `TestOpenCodeResumeThroughTrackedLaunch`. Verified at `311d6eb1e` and accompanying changes.
+45. <a id="source-45"></a> [Ephemeral workdir](../../internal/agentbox/workdir.go#L35-L223) — `Config.WorkdirSource`, `NewEphemeralWorkdir`, `EphemeralSourceError`, `ParseEditedManifest`, `EditableManifest`, `dropEphemeralPaths`; ephemeral_workdir_test.go with declarations `c002090ed` wrote.
+46. <a id="source-46"></a> [Edit, notice and import](../../cmd/yoloctl/ephemeral_workdir_test.go#L1) — `noticeIgnoredWorkdirSource` and `prepareEphemeralWorkdir` (agentbox.go), `prepareImportedSpaceWith` (space_archive.go), with an archive `c002090ed` wrote.

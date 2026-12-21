@@ -35,7 +35,7 @@ func attachObserveFixture(t *testing.T) (managedchat.Store, managedchat.Inventor
 		t.Fatal(err)
 	}
 	cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "coder", ID: agentbox.NewIdentity(), Space: "work",
-		Agent: "none", Account: "none", Image: "img", Workdir: agentbox.NewEphemeralWorkdir("coder")}
+		Agent: "none", Account: "none", Image: "img", Workdir: agentbox.NewEphemeralWorkdir()}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}

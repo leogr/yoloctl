@@ -43,7 +43,7 @@ func TestSpaceAccountsCreateMissingAccountHint(t *testing.T) {
 	if len(calls) != 0 {
 		t.Fatalf("missing account reached VM: %s", calls)
 	}
-	cfg := &agentbox.Config{Name: "foo", Space: "work", Agent: "claude", Account: "typo", Workdir: agentbox.NewEphemeralWorkdir("foo")}
+	cfg := &agentbox.Config{Name: "foo", Space: "work", Agent: "claude", Account: "typo", Workdir: agentbox.NewEphemeralWorkdir()}
 	err = preflightAgentboxRuntime(t.Context(), container.New("work"), cfg, false)
 	if err == nil || strings.Contains(err.Error(), "box edit foo") || !strings.Contains(err.Error(), "create it first") {
 		t.Fatalf("unexpected error: %v", err)
@@ -59,7 +59,7 @@ func TestSpaceAccountsAlternateAccountDiskBindRejected(t *testing.T) {
 		if err := rejectSpaceHostPath(source, sc); err == nil {
 			t.Fatalf("accepted grant %s", source)
 		}
-		cfg := &agentbox.Config{Name: "foo", Space: "work", Agent: "none", Account: "none", Workdir: agentbox.NewEphemeralWorkdir("foo"), Mounts: []agentbox.Mount{{Source: source, Target: "/x"}}}
+		cfg := &agentbox.Config{Name: "foo", Space: "work", Agent: "none", Account: "none", Workdir: agentbox.NewEphemeralWorkdir(), Mounts: []agentbox.Mount{{Source: source, Target: "/x"}}}
 		if err := rejectAccountRootBinds(cfg); err == nil {
 			t.Fatalf("accepted bind %s", source)
 		}
@@ -182,7 +182,7 @@ func TestSpaceAccountsGenericShellDoesNotBlockAccounts(t *testing.T) {
 	if err := os.WriteFile(binary, raw, 0755); err != nil {
 		t.Fatal(err)
 	}
-	cfg := &agentbox.Config{Name: "shellbox", Space: "work", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("shellbox")}
+	cfg := &agentbox.Config{Name: "shellbox", Space: "work", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir()}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +266,7 @@ func TestSpaceAccountsStatelessAgentSkipsNativeLeaf(t *testing.T) {
 	if err := profile.Save(); err != nil {
 		t.Fatal(err)
 	}
-	cfg := &agentbox.Config{Name: "foo", Space: "work", Agent: "stateless", Account: "personal", Workdir: agentbox.NewEphemeralWorkdir("foo")}
+	cfg := &agentbox.Config{Name: "foo", Space: "work", Agent: "stateless", Account: "personal", Workdir: agentbox.NewEphemeralWorkdir()}
 	var reqs []accountstate.Request
 	prev := accountStateOperation
 	t.Cleanup(func() { accountStateOperation = prev })
@@ -293,7 +293,7 @@ func TestSpaceAccountsTeardownCleansMissingAndStoppedWithoutStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"missing", "stopped"} {
-		cfg := &agentbox.Config{Name: name, Space: "work", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir(name)}
+		cfg := &agentbox.Config{Name: name, Space: "work", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir()}
 		if err := cfg.Save(); err != nil {
 			t.Fatal(err)
 		}

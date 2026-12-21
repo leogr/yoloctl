@@ -283,7 +283,7 @@ func TestAccountDestroyRefusesReferencingBox(t *testing.T) {
 		Space:         "default",
 		Agent:         "claude",
 		Account:       name,
-		Workdir:       agentbox.Workdir{Mode: agentbox.WorkdirModeEphemeral, Source: "/var/lib/yoloctl/agentboxes/coder"},
+		Workdir:       agentbox.Workdir{Mode: agentbox.WorkdirModeEphemeral},
 	}
 	if err := box.Save(); err != nil {
 		t.Fatalf("save box: %v", err)

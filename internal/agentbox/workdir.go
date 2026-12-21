@@ -1,13 +1,16 @@
 package agentbox
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/sandbox"
+	"gopkg.in/yaml.v3"
 )
 
 // Workdir modes. A "host" workdir binds a host directory into
@@ -19,23 +22,32 @@ const (
 )
 
 // Workdir is an agentbox's working-directory grant. Source is the
-// user-supplied (host mode) or VM-local (ephemeral mode) path; Canonical is
-// the absolute, symlink-resolved Source (host mode), the authoritative
-// workdir identity used for grouping, the Lima mount, the in-container path
-// (ContainerPath), and the space-default-workdir match.
+// user-supplied host path; Canonical is the absolute, symlink-resolved Source,
+// the authoritative workdir identity used for grouping, the Lima mount, the
+// in-container path (ContainerPath), and the space-default-workdir match.
+// An ephemeral workdir has neither: Config.WorkdirSource derives its folder.
 type Workdir struct {
 	Mode      string `yaml:"mode"`
 	Source    string `yaml:"source,omitempty"`
 	Canonical string `yaml:"canonical,omitempty"`
 }
 
-// MountSource returns the VM-side path bound into the container. For host
-// workdirs this is the symlink-resolved canonical path (which matches
-// the Lima share location); for ephemeral it is the VM-local source dir.
-// This is the bind SOURCE; ContainerPath is the destination.
+// WorkdirSource returns the VM-side path bound into the container at
+// Workdir.ContainerPath. An ephemeral workdir is always the box's own folder,
+// derived from its name: no path in a declaration can select another one.
+func (c *Config) WorkdirSource() string {
+	if c.Workdir.Mode == WorkdirModeEphemeral {
+		return sandbox.AgentboxDirHost(c.Name)
+	}
+	return c.Workdir.MountSource()
+}
+
+// MountSource returns a host workdir's symlink-resolved canonical path, which
+// matches the Lima share location. It is empty for an ephemeral workdir; use
+// Config.WorkdirSource where either mode can occur.
 func (w Workdir) MountSource() string {
 	if w.Mode == WorkdirModeEphemeral {
-		return w.Source
+		return ""
 	}
 	if w.Canonical != "" {
 		return w.Canonical
@@ -128,11 +140,83 @@ func NewHostWorkdir(path string) (wd Workdir, exists bool, err error) {
 	}, exists, nil
 }
 
-// NewEphemeralWorkdir returns a VM-local ephemeral workdir (no host
-// mount) for the named agentbox.
-func NewEphemeralWorkdir(name string) Workdir {
-	return Workdir{Mode: WorkdirModeEphemeral, Source: sandbox.AgentboxDirHost(name)}
+// NewEphemeralWorkdir returns a VM-local ephemeral workdir (no host mount).
+func NewEphemeralWorkdir() Workdir {
+	return Workdir{Mode: WorkdirModeEphemeral}
 }
+
+// EphemeralSourceError refuses an edit that gives an ephemeral workdir a path.
+type EphemeralSourceError struct{}
+
+func (EphemeralSourceError) Error() string {
+	return "An ephemeral workdir cannot have a source: yoloctl always uses the box's own folder. Remove the source line under workdir. To use a host folder, set mode to host."
+}
+
+// ParseEditedManifest reads a declaration a person or an operator edited. A
+// stored one may still hold the ephemeral source line older builds wrote;
+// an edited one may not, whatever its value.
+func ParseEditedManifest(raw []byte) (*Config, error) {
+	c, err := ParseManifest(raw)
+	if err != nil || c.Workdir.Mode != WorkdirModeEphemeral {
+		return c, err
+	}
+	var keys struct {
+		Workdir map[string]any `yaml:"workdir"`
+	}
+	if err := yaml.Unmarshal(raw, &keys); err != nil {
+		return nil, err
+	}
+	if _, ok := keys.Workdir["source"]; ok {
+		return nil, EphemeralSourceError{}
+	}
+	return c, nil
+}
+
+// EditableManifest is the copy of a stored declaration an editor opens. It
+// leaves out the source line older builds wrote for an ephemeral workdir, since
+// an edit may not hold one, also when another setting makes the declaration
+// unreadable. Every other byte is kept.
+func EditableManifest(raw []byte) []byte {
+	root, err := singleUpgradeDocument(raw)
+	if err != nil {
+		return raw
+	}
+	workdir := mappingField(root, "workdir")
+	if workdir == nil || workdir.Kind != yaml.MappingNode || workdir.Style&yaml.FlowStyle != 0 {
+		return raw
+	}
+	mode, source := mappingField(workdir, "mode"), mappingField(workdir, "source")
+	if mode == nil || mode.Value != WorkdirModeEphemeral || source == nil {
+		return raw
+	}
+	lines := bytes.SplitAfter(raw, []byte("\n"))
+	return bytes.Join(slices.Delete(lines, source.Line-1, source.Line), nil)
+}
+
+func mappingField(node *yaml.Node, name string) *yaml.Node {
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if node.Content[i].Value == name {
+			return node.Content[i+1]
+		}
+	}
+	return nil
+}
+
+// dropEphemeralPaths clears the paths a stored ephemeral workdir may hold and
+// remembers a source that named another folder than the box's own.
+func (c *Config) dropEphemeralPaths() {
+	if c.Workdir.Mode != WorkdirModeEphemeral {
+		return
+	}
+	if source := c.Workdir.Source; source != "" && filepath.Clean(source) != c.WorkdirSource() {
+		c.ignoredWorkdirSource = source
+	}
+	c.Workdir = NewEphemeralWorkdir()
+}
+
+// IgnoredWorkdirSource is the other folder a stored ephemeral workdir named,
+// or "". Nothing uses it except the message that says so.
+func (c *Config) IgnoredWorkdirSource() string { return c.ignoredWorkdirSource }
 
 // validateWorkdir checks the workdir block's internal consistency.
 // An unset mode ("") is allowed at this layer: the CLI fills the block in at
@@ -143,7 +227,9 @@ func (c *Config) validateWorkdir() error {
 	switch w.Mode {
 	case "":
 		return nil
-	case WorkdirModeHost, WorkdirModeEphemeral:
+	case WorkdirModeEphemeral:
+		return nil // WorkdirSource derives its folder
+	case WorkdirModeHost:
 		if w.Source == "" {
 			return fmt.Errorf("workdir.source is required for %s mode", w.Mode)
 		}

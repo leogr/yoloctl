@@ -95,7 +95,7 @@ func TestBoxDocumentCompletionAfterGateAndRolePublication(t *testing.T) {
 		t.Run(map[bool]string{false: "published", true: "publication failed"}[failedPublication], func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			saveSpaceForTest(t, "work", "/work")
-			cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "dev", Space: "work", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("dev")}
+			cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "dev", Space: "work", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir()}
 			if err := requireResolvableManifest(t.Context(), cfg); err != nil {
 				t.Fatal("fixture must reach the gate", err)
 			}

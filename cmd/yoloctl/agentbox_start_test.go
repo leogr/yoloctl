@@ -332,7 +332,7 @@ func preMountFixturePolicy(t *testing.T, cfg *agentbox.Config) []byte {
 func TestBoxDryRunRetainsPreMountPolicy(t *testing.T) {
 	cfg := &agentbox.Config{
 		Name: "coder", Space: "default", Agent: "none", Account: "none", Image: "img:desired",
-		Workdir: agentbox.NewEphemeralWorkdir("coder"),
+		Workdir: agentbox.NewEphemeralWorkdir(),
 	}
 	image, _, err := agentbox.ResolvedImage(cfg)
 	if err != nil {

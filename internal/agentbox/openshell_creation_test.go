@@ -29,7 +29,7 @@ func TestNativeCreationSelectionIsPrivateAndInvalidQualificationFailsBeforeEffec
 	if string(a.nativeCreation.rego) != "reviewed rego" {
 		t.Fatal("release selection retained mutable caller bytes")
 	}
-	c := &Config{Name: "fixture", Space: "trial", Workdir: NewEphemeralWorkdir("fixture")}
+	c := &Config{Name: "fixture", Space: "trial", Workdir: NewEphemeralWorkdir()}
 	if _, err := a.PreflightNativeCreate(t.Context(), c, nil); err == nil {
 		t.Fatal("missing client/qualification was accepted")
 	}

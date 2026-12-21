@@ -313,7 +313,7 @@ func TestOpenCodeManualLaunchComposesChatDelivery(t *testing.T) {
 
 func TestOpenCodeResumeThroughTrackedLaunch(t *testing.T) {
 	f := newObserveFixture(t)
-	cfg := &agentbox.Config{Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("open"), Name: "open", Space: "work", Agent: "opencode", Account: "shared", Model: "test/smoke", Effort: "high", AgentExtraArgs: []string{"./project"}}
+	cfg := &agentbox.Config{Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Name: "open", Space: "work", Agent: "opencode", Account: "shared", Model: "test/smoke", Effort: "high", AgentExtraArgs: []string{"./project"}}
 	f.names = []string{cfg.Name}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)

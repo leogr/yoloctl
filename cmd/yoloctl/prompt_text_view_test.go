@@ -329,7 +329,7 @@ func TestCreateWarnsMissingPromptOnlyOutsidePromptText(t *testing.T) {
 				t.Fatal(err)
 			}
 			opts := agentboxCreateOptions{Space: "default", Name: "pi", Agent: "pi", Account: "personal", Image: "img:1", Features: []string{"pi"}}
-			opts.workdir = agentbox.NewEphemeralWorkdir(opts.Name)
+			opts.workdir = agentbox.NewEphemeralWorkdir()
 			cfg, _, err := buildAgentboxConfig(t.Context(), opts)
 			if err != nil {
 				t.Fatal(err)

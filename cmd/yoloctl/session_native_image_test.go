@@ -56,7 +56,7 @@ func TestMissingSessionRetainsExistingImageBeforeApply(t *testing.T) {
 		features []string
 	}{{"custom", nil}, {"composed", []string{"go"}}} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "cached-" + tc.name, Space: "work", Agent: "none", Account: "none", Image: "local/fixture:cached", Features: tc.features, Workdir: agentbox.NewEphemeralWorkdir("cached-" + tc.name)}
+			cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "cached-" + tc.name, Space: "work", Agent: "none", Account: "none", Image: "local/fixture:cached", Features: tc.features, Workdir: agentbox.NewEphemeralWorkdir()}
 			if err := cfg.Save(); err != nil {
 				t.Fatal(err)
 			}

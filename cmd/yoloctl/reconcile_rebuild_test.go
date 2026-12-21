@@ -39,13 +39,13 @@ func TestRebuildValidatesBeforeBuilding(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	writeTestFeature(t, "kernel-dev", capabilities.RetiredPrivilegedCapability)
 	for _, privileged := range []bool{false, true} {
-		explicit := &agentbox.Config{Name: "coder", Space: "default", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("coder"),
+		explicit := &agentbox.Config{Name: "coder", Space: "default", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir(),
 			Features: []string{"go"}, Capabilities: []string{capabilities.RetiredPrivilegedCapability}, Privileged: privileged}
 		_, err := runRebuild(t.Context(), nil, io.Discard, container.New("default"), explicit, agentbox.LiveInspector{}, nil, nil)
 		if !errors.Is(err, capabilities.ErrRetiredPrivileged) {
 			t.Fatalf("explicit, privileged=%v: rebuild = %v", privileged, err)
 		}
-		required := &agentbox.Config{Name: "coder", Space: "default", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("coder"),
+		required := &agentbox.Config{Name: "coder", Space: "default", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir(),
 			Features: []string{"go", "kernel-dev"}, Privileged: privileged}
 		_, err = runRebuild(t.Context(), nil, io.Discard, container.New("default"), required, agentbox.LiveInspector{}, nil, nil)
 		if err == nil || !strings.Contains(err.Error(), `feature "kernel-dev" requires the retired `+capabilities.RetiredPrivilegedCapability+` capability`) {

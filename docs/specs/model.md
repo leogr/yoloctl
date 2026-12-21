@@ -93,6 +93,10 @@ controller forwarding, including declaration-only operations. Canonical host
 aliases are checked on the host; the controller retains native-path and live
 grant validation. [1](#source-1)
 
+[FACT] An ephemeral workdir has no path setting: its VM folder follows the box
+name wherever it is created, owned or mounted, and an edit that gives it a
+`source` is refused. [1](#source-1)
+
 [FACT] A box `mounts` entry is a host bind by default, or `type: tmpfs` with a
 target and a positive size: memory for one container run, with no host path,
 grant or native directory. It charges the box's memory limit or, with shared

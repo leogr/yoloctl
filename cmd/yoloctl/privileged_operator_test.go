@@ -28,7 +28,7 @@ var testOperator = controller.Principal{Box: "lead", Incarnation: "0123456789abc
 func privilegedTestConfig(name string) *agentbox.Config {
 	return &agentbox.Config{
 		Name: name, Space: "work", Account: "none", Agent: "none", Image: "img:1",
-		Workdir:      agentbox.NewEphemeralWorkdir(name),
+		Workdir:      agentbox.NewEphemeralWorkdir(),
 		Capabilities: []string{capabilities.WorkdirWriteCapability},
 		Privileged:   true,
 	}

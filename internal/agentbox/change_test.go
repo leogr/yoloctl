@@ -44,7 +44,7 @@ func TestRequestedChangeWithoutAChatReservation(t *testing.T) {
 		t.Fatal(err)
 	}
 	spaceenv.UseCatalogSnapshot(filepath.Join(disk, "catalogs"))
-	plain := Config{Name: "worker", ID: NewIdentity(), Space: "work", Agent: "none", Account: "none", Image: agentboximage.RefAgentbox, Workdir: NewEphemeralWorkdir("worker")}
+	plain := Config{Name: "worker", ID: NewIdentity(), Space: "work", Agent: "none", Account: "none", Image: agentboximage.RefAgentbox, Workdir: NewEphemeralWorkdir()}
 	chat := plain
 	chat.Features = []string{participantChatFeature}
 	codex := plain
@@ -127,7 +127,7 @@ func TestRequestedChangeWithoutAChatReservation(t *testing.T) {
 }
 
 func TestRequestedChangeDoesNotAuthorizeEarlierDrift(t *testing.T) {
-	cfg := &Config{Name: "worker", Space: "default", Agent: "none", Account: "none", Image: "alpine:3", Workdir: NewEphemeralWorkdir("worker"), Resources: Resources{CPUs: "2", Memory: "2g"}}
+	cfg := &Config{Name: "worker", Space: "default", Agent: "none", Account: "none", Image: "alpine:3", Workdir: NewEphemeralWorkdir(), Resources: Resources{CPUs: "2", Memory: "2g"}}
 	actual, err := ExpectedActual(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -158,7 +158,7 @@ func TestRequestedChangeDoesNotAuthorizeEarlierDrift(t *testing.T) {
 }
 
 func TestRequestedReconcileUsesPriorCauses(t *testing.T) {
-	old := &Config{Name: "worker", Space: "default", Agent: "none", Account: "none", Image: "alpine:3", Workdir: NewEphemeralWorkdir("worker"), Mounts: []Mount{{Type: MountTypeTmpfs, Target: "/tmp", Size: "8g"}}}
+	old := &Config{Name: "worker", Space: "default", Agent: "none", Account: "none", Image: "alpine:3", Workdir: NewEphemeralWorkdir(), Mounts: []Mount{{Type: MountTypeTmpfs, Target: "/tmp", Size: "8g"}}}
 	for _, tc := range []struct {
 		name    string
 		drift   func(*ActualState)
@@ -206,7 +206,7 @@ func TestRequestedReconcileUsesPriorCauses(t *testing.T) {
 }
 
 func TestPlanChangeRolePair(t *testing.T) {
-	old := &Config{Name: "worker", Space: "default", Agent: "codex", Account: "account", Image: "alpine:3", Workdir: NewEphemeralWorkdir("worker"), Role: "dev"}
+	old := &Config{Name: "worker", Space: "default", Agent: "codex", Account: "account", Image: "alpine:3", Workdir: NewEphemeralWorkdir(), Role: "dev"}
 	installed := PromptRecord{Version: "0123456789ab", Role: "dev"}
 	change, err := PlanChange(old, old, installed)
 	if err != nil || change.Role {
@@ -238,7 +238,7 @@ func TestPlanChangeRolePair(t *testing.T) {
 }
 
 func TestRequestedChangeDamagePrecedesDriftRemedy(t *testing.T) {
-	old := &Config{Name: "worker", Space: "default", Agent: "none", Account: "none", Image: "alpine:3", Workdir: NewEphemeralWorkdir("worker")}
+	old := &Config{Name: "worker", Space: "default", Agent: "none", Account: "none", Image: "alpine:3", Workdir: NewEphemeralWorkdir()}
 	actual, err := ExpectedActual(old)
 	if err != nil {
 		t.Fatal(err)

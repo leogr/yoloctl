@@ -85,7 +85,7 @@ func TestChatCompletionThroughClientAndNativeWorker(t *testing.T) {
 	}
 	inventory.Declarations["removed"] = agentbox.NewIdentity() // replacement cannot inherit participation
 	for name, id := range inventory.Declarations {
-		cfg := &agentbox.Config{Name: name, ID: id, Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(name)}
+		cfg := &agentbox.Config{Name: name, ID: id, Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir()}
 		if name != "newbox" {
 			cfg.Features = []string{"yolo.chat.skill"}
 		}

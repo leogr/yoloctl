@@ -377,7 +377,7 @@ func TestCopyOptionsFromSource_WorkdirPairing(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	hostSrc := copySourceConfig(t, t.TempDir())
 	ephemeralSrc := copySourceConfig(t, t.TempDir())
-	ephemeralSrc.Workdir = agentbox.NewEphemeralWorkdir("src")
+	ephemeralSrc.Workdir = agentbox.NewEphemeralWorkdir()
 
 	for _, tc := range []struct {
 		name     string

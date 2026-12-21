@@ -101,7 +101,7 @@ func (a LiveApplier) preflightNativeCreate(ctx context.Context, c *Config, polic
 	if err := ctx.Err(); err != nil {
 		return agentboximage.RuntimeImage{}, err
 	}
-	if c.Workdir.MountSource() == "" {
+	if c.WorkdirSource() == "" {
 		return agentboximage.RuntimeImage{}, errors.New("native creation requires its actual workdir")
 	}
 	if err := a.nativeCreationPrerequisite(ctx); err != nil {

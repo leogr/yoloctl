@@ -40,7 +40,7 @@ func TestDesiredCatalogOperatorUsesLiveGrantAndOneRoomRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "caller", ID: agentbox.NewIdentity(), Space: "work",
-		Agent: "none", Account: "none", Image: "img", Workdir: agentbox.NewEphemeralWorkdir("caller"), Capabilities: []string{operator.Capability}}
+		Agent: "none", Account: "none", Image: "img", Workdir: agentbox.NewEphemeralWorkdir(), Capabilities: []string{operator.Capability}}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}

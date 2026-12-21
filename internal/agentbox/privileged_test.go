@@ -211,7 +211,7 @@ func TestPrivilegedChangesOnlyItsOwnImageRecipe(t *testing.T) {
 		t.Fatalf("recipes: ordinary %s privileged %s (%v) again %s", a, b, composed, again)
 	}
 	// A generic box with no other installs still gets a composed image.
-	bare := &Config{Name: "x", Space: "default", Image: "img:1", Workdir: NewEphemeralWorkdir("x"), Privileged: true}
+	bare := &Config{Name: "x", Space: "default", Image: "img:1", Workdir: NewEphemeralWorkdir(), Privileged: true}
 	if ref, composed, err := ResolvedImage(bare); err != nil || !composed || ref == "img:1" {
 		t.Fatalf("bare privileged image = %s, %v, %v", ref, composed, err)
 	}
@@ -272,7 +272,7 @@ func TestPrivilegedRunOptions(t *testing.T) {
 	wantMounts := []container.Mount{
 		{Source: sandbox.AgentboxPolicyHostPath(c.Name), Destination: sandbox.PolicyContainerYAMLPath, ReadOnly: true},
 		{Source: sandbox.SocketDirHost(c.Name), Destination: sandbox.SocketDirContainer},
-		{Source: c.Workdir.MountSource(), Destination: c.Workdir.ContainerPath(), ReadOnly: !c.WorkdirWritable()},
+		{Source: c.WorkdirSource(), Destination: c.Workdir.ContainerPath(), ReadOnly: !c.WorkdirWritable()},
 		{Source: boxendpoint.BinaryDir, Destination: boxendpoint.BinaryDir, ReadOnly: true},
 	}
 	if !slices.Equal(opts.Mounts, wantMounts) || !slices.Equal(opts.Env, ordinary.Env) || opts.User != ordinary.User || !slices.Equal(opts.Sysctl, ordinary.Sysctl) {

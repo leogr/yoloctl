@@ -522,7 +522,7 @@ func TestStartWorkloadNeedsASessionCommand(t *testing.T) {
 	save := func(name string, command []string) {
 		t.Helper()
 		cfg := &agentbox.Config{Image: "img:1", SchemaVersion: agentbox.SchemaVersion, Name: name, Space: "default", Agent: "none", Account: "none",
-			Workdir: agentbox.NewEphemeralWorkdir(name), SessionCommand: command}
+			Workdir: agentbox.NewEphemeralWorkdir(), SessionCommand: command}
 		if err := cfg.Save(); err != nil {
 			t.Fatalf("save %s: %v", name, err)
 		}

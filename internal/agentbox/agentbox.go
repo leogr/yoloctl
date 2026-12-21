@@ -64,6 +64,9 @@ type Config struct {
 	// path is the absolute path of the YAML file backing this config.
 	// Empty for in-memory configs not yet saved.
 	path string
+
+	// ignoredWorkdirSource is set by ParseManifest; see IgnoredWorkdirSource.
+	ignoredWorkdirSource string
 	// chat is a native-controller projection refreshed during policy/runtime
 	// preparation, never decoded from or written to the declaration.
 	chat *managedchat.Projection
@@ -428,6 +431,7 @@ func parseManifest(raw []byte, decode func([]byte, any) error) (*Config, error) 
 	if c.SchemaVersion != SchemaVersion {
 		return nil, fmt.Errorf("schema_version %d not supported (this build supports %d)", c.SchemaVersion, SchemaVersion)
 	}
+	c.dropEphemeralPaths()
 	return c, nil
 }
 

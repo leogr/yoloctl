@@ -93,7 +93,7 @@ func TestCodexPortAllocationReportsOverwriteOnStderr(t *testing.T) {
 	}
 	kind := os.Getenv(marker)
 	store, _ := nativeTeamAdmissionFixture(t)
-	cfg := &agentbox.Config{Name: "coder", Space: store.Space, Agent: "codex", Account: "fixture", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("coder"), Model: "sol", AgentSession: &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual}}
+	cfg := &agentbox.Config{Name: "coder", Space: store.Space, Agent: "codex", Account: "fixture", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Model: "sol", AgentSession: &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual}}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}

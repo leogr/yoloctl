@@ -42,7 +42,7 @@ func seedSetBox(t *testing.T, caps ...string) string {
 		Name:         "coder",
 		Space:        "default",
 		Image:        "img:1",
-		Workdir:      agentbox.NewEphemeralWorkdir("coder"),
+		Workdir:      agentbox.NewEphemeralWorkdir(),
 		Capabilities: caps,
 	}
 	if err := cfg.Save(); err != nil {
@@ -423,7 +423,7 @@ func TestPortCommandsRefuseAnUnresolvableManifestBeforeSave(t *testing.T) {
 				Name:         "coder",
 				Space:        "default",
 				Image:        "img:1",
-				Workdir:      agentbox.NewEphemeralWorkdir("coder"),
+				Workdir:      agentbox.NewEphemeralWorkdir(),
 				Capabilities: []string{capabilities.WorkdirWriteCapability, "gone.capability"},
 				Ports:        []agentbox.Port{{Published: 8080, Target: 80}},
 			}
@@ -653,7 +653,7 @@ func TestBoxSetIdenticalFeaturesAndOptionsDoNotWrite(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-			cfg := &agentbox.Config{Name: "coder", Space: "default", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("coder"), Features: tc.features, FeatureOptions: tc.options}
+			cfg := &agentbox.Config{Name: "coder", Space: "default", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir(), Features: tc.features, FeatureOptions: tc.options}
 			if err := cfg.Save(); err != nil {
 				t.Fatal(err)
 			}
@@ -818,7 +818,7 @@ func TestCodexPairOnlySetAndEdit(t *testing.T) {
 		{"edit", "terra", "medium", "malformed receipt", boxstate.RuntimeRunning, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := &agentbox.Config{Name: fmt.Sprintf("pair-%d", i), Space: store.Space, Agent: "codex", Account: "fixture", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(fmt.Sprintf("pair-%d", i)), Model: "sol", Effort: "high"}
+			cfg := &agentbox.Config{Name: fmt.Sprintf("pair-%d", i), Space: store.Space, Agent: "codex", Account: "fixture", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Model: "sol", Effort: "high"}
 			if err := cfg.Save(); err != nil {
 				t.Fatal(err)
 			}

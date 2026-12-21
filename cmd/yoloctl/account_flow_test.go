@@ -189,7 +189,7 @@ func TestRequireAccountForLifecycle(t *testing.T) {
 		Space:         "default",
 		Agent:         "claude",
 		Account:       account.Default,
-		Workdir:       agentbox.NewEphemeralWorkdir("coder"),
+		Workdir:       agentbox.NewEphemeralWorkdir(),
 	}
 	err := requireAccountForLifecycle(cfg)
 	if err == nil {
@@ -235,7 +235,7 @@ func TestRequireAccountForLifecycle_FailsClosedOnCorruptManifest(t *testing.T) {
 		Space:         "default",
 		Agent:         "claude",
 		Account:       account.Default,
-		Workdir:       agentbox.NewEphemeralWorkdir("coder"),
+		Workdir:       agentbox.NewEphemeralWorkdir(),
 	}
 	err := requireAccountForLifecycle(cfg)
 	if err == nil {
@@ -262,7 +262,7 @@ func TestRequireAccountForLifecycle_SerializesWithDestroy(t *testing.T) {
 		Space:         "default",
 		Agent:         "claude",
 		Account:       account.Default,
-		Workdir:       agentbox.NewEphemeralWorkdir("coder"),
+		Workdir:       agentbox.NewEphemeralWorkdir(),
 	}
 
 	release, err := account.Lock("default", account.Default)
@@ -328,7 +328,7 @@ func TestBuildAgentboxConfig_GenericShell(t *testing.T) {
 		Image:    "img:1",
 		Features: []string{"go"}, // a generic-shell box brings its own policy intent
 	}
-	opts.workdir = agentbox.NewEphemeralWorkdir(opts.Name)
+	opts.workdir = agentbox.NewEphemeralWorkdir()
 
 	cfg, _, err := buildAgentboxConfig(t.Context(), opts)
 	if err != nil {
@@ -364,7 +364,7 @@ func TestBuildAgentboxConfig_RealAgentDefaultAccount(t *testing.T) {
 		Image:    "img:1",
 		Features: []string{"claude"},
 	}
-	opts.workdir = agentbox.NewEphemeralWorkdir(opts.Name)
+	opts.workdir = agentbox.NewEphemeralWorkdir()
 
 	cfg, _, err := buildAgentboxConfig(t.Context(), opts)
 	if err != nil {

@@ -135,13 +135,14 @@ func Presentation(o prettylog.Options) prettylog.Options {
 var named struct {
 	sync.Mutex
 	spaces map[string]bool
+	once   map[string]bool // Once keys
 }
 
 // BeginCommand starts an outer command invocation: no space is named yet.
 // Nested operations of the same command share its state.
 func BeginCommand() {
 	named.Lock()
-	named.spaces = nil
+	named.spaces, named.once = nil, nil
 	named.Unlock()
 }
 
@@ -157,6 +158,21 @@ func NameSpace(space string) bool {
 		named.spaces = map[string]bool{}
 	}
 	named.spaces[space] = true
+	return true
+}
+
+// Once reports whether the current command has not asked for key before. A
+// message that several steps of one command can reach is printed once with it.
+func Once(key string) bool {
+	named.Lock()
+	defer named.Unlock()
+	if named.once[key] {
+		return false
+	}
+	if named.once == nil {
+		named.once = map[string]bool{}
+	}
+	named.once[key] = true
 	return true
 }
 

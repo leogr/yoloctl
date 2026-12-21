@@ -23,7 +23,7 @@ func archivedRoom(backend managedchat.ServerBackend) *managedchat.Room {
 func archivedServer(t *testing.T, r *managedchat.Room, change func(*agentbox.Config)) []byte {
 	t.Helper()
 	cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: r.Server.Name, ID: r.Server.ID, Space: "old", Agent: "none", Account: "none",
-		Image: agentboximage.RefAgentbox, Workdir: agentbox.NewEphemeralWorkdir(r.Server.Name), Features: []string{"yolo.chat.skill"}, SessionCommand: agentbox.ChatServerCommand()}
+		Image: agentboximage.RefAgentbox, Workdir: agentbox.NewEphemeralWorkdir(), Features: []string{"yolo.chat.skill"}, SessionCommand: agentbox.ChatServerCommand()}
 	if change != nil {
 		change(cfg)
 	}

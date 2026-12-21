@@ -76,7 +76,7 @@ func validConfig() *Config {
 		Name:         "coder",
 		Space:        "default",
 		Image:        "img:1",
-		Workdir:      NewEphemeralWorkdir("coder"),
+		Workdir:      NewEphemeralWorkdir(),
 		Features:     []string{"claude"},
 		Capabilities: []string{capabilities.WorkdirWriteCapability},
 	}
@@ -278,7 +278,7 @@ func TestReconcile_FeaturesModeComposes(t *testing.T) {
 		Name:     "coder",
 		Space:    "default",
 		Image:    "img:1",
-		Workdir:  NewEphemeralWorkdir("coder"),
+		Workdir:  NewEphemeralWorkdir(),
 		Features: []string{"claude"},
 	}
 	insp := &fakeInspector{state: ActualState{Exists: false}}

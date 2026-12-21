@@ -34,7 +34,7 @@ func TestUserEnvironmentJSON_AgentsProjectOnlyDeclaredAccountSecrets(t *testing.
 		cfg := &Config{
 			SchemaVersion: 1, Name: "coder", Space: "default",
 			Agent: tc.agent, Account: account.Default, Image: "base",
-			Workdir: NewEphemeralWorkdir("coder"),
+			Workdir: NewEphemeralWorkdir(),
 		}
 		got, err := userEnvironmentJSON(cfg)
 		if err != nil || got != tc.want {
@@ -200,7 +200,7 @@ func TestBoxSecretInjectionUsesSelectedAccountAtCreation(t *testing.T) {
 	if err := other.Save(); err != nil {
 		t.Fatal(err)
 	}
-	publisher := &Config{Name: "publisher", Space: "default", Agent: "codex", Account: "shared", Image: "example:latest", Workdir: NewEphemeralWorkdir("publisher")}
+	publisher := &Config{Name: "publisher", Space: "default", Agent: "codex", Account: "shared", Image: "example:latest", Workdir: NewEphemeralWorkdir()}
 	publisher.SecretInjection = []agentprofile.SecretInjection{
 		{Secret: "team:publisher", Env: "GH_TOKEN"},
 		{Secret: "EMPTY"}, {Secret: "MISSING"},

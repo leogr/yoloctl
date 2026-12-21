@@ -406,7 +406,7 @@ func seedRefBox(t *testing.T, mutate func(*agentbox.Config)) {
 		Name:    "coder",
 		Space:   "prod",
 		Image:   "img:1",
-		Workdir: agentbox.NewEphemeralWorkdir("coder"),
+		Workdir: agentbox.NewEphemeralWorkdir(),
 	}
 	mutate(cfg)
 	if err := cfg.Save(); err != nil {

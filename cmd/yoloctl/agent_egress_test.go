@@ -26,7 +26,7 @@ func composeAgentPolicy(t *testing.T, agent string) string {
 		Agent:        agent,
 		Features:     profileFeatures(profile),
 		Capabilities: []string{capabilities.WorkdirWriteCapability},
-		Workdir:      agentbox.NewEphemeralWorkdir(agent),
+		Workdir:      agentbox.NewEphemeralWorkdir(),
 	}
 	raw, err := agentbox.ComposePolicy(cfg)
 	if err != nil {

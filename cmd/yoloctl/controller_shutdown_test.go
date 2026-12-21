@@ -256,7 +256,7 @@ func TestDestroyManifestOnlyBoxDoesNotRemoveMissingContainer(t *testing.T) {
 	createTestSpace(t, "work")
 	mutations := filepath.Join(t.TempDir(), "mutations")
 	t.Setenv("FAKE_LIMA_BOX_MUTATIONS", mutations)
-	cfg := &agentbox.Config{Name: "declared", Space: "work", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("declared")}
+	cfg := &agentbox.Config{Name: "declared", Space: "work", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir()}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +285,7 @@ func TestDestroyErasesModeChangedDataWithEitherManifestOption(t *testing.T) {
 		t.Run(fmt.Sprintf("keep-manifest=%v", keep), func(t *testing.T) {
 			fakeLima(t)
 			createTestSpace(t, "work")
-			cfg := &agentbox.Config{Name: "declared", Space: "work", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("declared")}
+			cfg := &agentbox.Config{Name: "declared", Space: "work", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir()}
 			if err := cfg.Save(); err != nil {
 				t.Fatal(err)
 			}

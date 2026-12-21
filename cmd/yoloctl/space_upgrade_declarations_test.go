@@ -282,7 +282,9 @@ func TestCorrectiveDocumentEditRejectsStaleRevisionAndPreservesCurrentRole(t *te
 		_, err = runControllerDocument(ctx, controller.Request{Method: "box.edit.apply", Space: "work", Args: []string{"released"}, Payload: payload}, digest)
 		return err
 	}
-	replacement := bytes.Replace(raw, []byte("obsolete: true\n"), nil, 1)
+	// The editor's copy of this unreadable box already lacks the source line
+	// its older build wrote.
+	replacement := bytes.Replace(agentbox.EditableManifest(raw), []byte("obsolete: true\n"), nil, 1)
 	if err := apply(replacement, "catalog-b"); err == nil || !strings.Contains(err.Error(), "changed while editing") {
 		t.Fatalf("stale catalog revision: %v", err)
 	}

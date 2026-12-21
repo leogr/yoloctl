@@ -1294,7 +1294,7 @@ When this command creates an agent container, it tries to start the agent sessio
 			// --workdir-mode ephemeral overrides to VM-local storage. The space
 			// owns its mounts, so create never adds one — preflight validates the
 			// resolved workdir is under a live grant.
-			wd, err := resolveCreateWorkdir(opts.Space, opts.Name, opts.Workdir, opts.WorkdirMode, opts.template == nil && !teamBoxPreview(cmd.Context()), opts.template == nil && teamBoxPreview(cmd.Context()))
+			wd, err := resolveCreateWorkdir(opts.Space, opts.Workdir, opts.WorkdirMode, opts.template == nil && !teamBoxPreview(cmd.Context()), opts.template == nil && teamBoxPreview(cmd.Context()))
 			if err != nil {
 				return err
 			}
@@ -1651,11 +1651,11 @@ func parseEnvFlags(specs []string) (map[string]agentbox.EnvVar, error) {
 // missing space is a hard error, since box creation never invents a space's
 // default. The resolved host path is NOT yet checked against the space's
 // grants; preflight does that before anything is saved.
-func resolveEffectiveWorkdir(spaceName, agentboxName, workdirFlag, workdirMode string, notice io.Writer) (agentbox.Workdir, error) {
-	return resolveCreateWorkdir(spaceName, agentboxName, workdirFlag, workdirMode, true)
+func resolveEffectiveWorkdir(spaceName, workdirFlag, workdirMode string, notice io.Writer) (agentbox.Workdir, error) {
+	return resolveCreateWorkdir(spaceName, workdirFlag, workdirMode, true)
 }
 
-func resolveCreateWorkdir(spaceName, agentboxName, workdirFlag, workdirMode string, create bool, allowMissing ...bool) (agentbox.Workdir, error) {
+func resolveCreateWorkdir(spaceName, workdirFlag, workdirMode string, create bool, allowMissing ...bool) (agentbox.Workdir, error) {
 	switch workdirMode {
 	case "", agentbox.WorkdirModeHost:
 		// fall through to host resolution below.
@@ -1663,7 +1663,7 @@ func resolveCreateWorkdir(spaceName, agentboxName, workdirFlag, workdirMode stri
 		if workdirFlag != "" {
 			return agentbox.Workdir{}, asUserError(errors.New("--workdir is incompatible with --workdir-mode ephemeral"))
 		}
-		return agentbox.NewEphemeralWorkdir(agentboxName), nil
+		return agentbox.NewEphemeralWorkdir(), nil
 	default:
 		return agentbox.Workdir{}, asUserError(fmt.Errorf("unknown --workdir-mode %q; valid: %s|%s",
 			workdirMode, agentbox.WorkdirModeHost, agentbox.WorkdirModeEphemeral))
@@ -2164,6 +2164,16 @@ func effectiveFeatureNames(boxFeatures []string, agent string) []string {
 	return names
 }
 
+// noticeIgnoredWorkdirSource says, once per command, that a stored ephemeral
+// workdir named a folder other than the box's own. Nothing uses that folder.
+func noticeIgnoredWorkdirSource(cfg *agentbox.Config) {
+	source := cfg.IgnoredWorkdirSource()
+	if source == "" || !logging.Once("workdir-source\x00"+cfg.Space+"\x00"+cfg.Name) {
+		return
+	}
+	cliNotice(logging.Box, "Box %s is ephemeral, but its settings name another folder: %s. yoloctl ignores it and uses the box's own folder.", cfg.Name, quoteImportLine(source))
+}
+
 func noticeEphemeralWorkdir(cfg *agentbox.Config) {
 	if cfg.Workdir.Mode == agentbox.WorkdirModeEphemeral {
 		if agentbox.Mode(cfg) == agentbox.ModeTeam {
@@ -2175,7 +2185,7 @@ func noticeEphemeralWorkdir(cfg *agentbox.Config) {
 			}
 			return
 		}
-		cliNotice(logging.Box, "box %s is --workdir-mode ephemeral; /workdir is VM-local at %s and `box destroy` will wipe it. Use --workdir PATH if the work isn't throwaway.", cfg.Name, cfg.Workdir.Source)
+		cliNotice(logging.Box, "box %s is --workdir-mode ephemeral; /workdir is VM-local at %s and `box destroy` will wipe it. Use --workdir PATH if the work isn't throwaway.", cfg.Name, cfg.WorkdirSource())
 	}
 }
 
@@ -2409,6 +2419,7 @@ func validateAgentboxRuntime(ctx context.Context, c *container.Client, cfg *agen
 	if err := cfg.ValidateSecretInjection(); err != nil {
 		return runtimePreparation{}, asUserError(err)
 	}
+	noticeIgnoredWorkdirSource(cfg)
 	switch cfg.Workdir.Mode {
 	case agentbox.WorkdirModeHost, agentbox.WorkdirModeEphemeral:
 	default:
@@ -2522,7 +2533,7 @@ func finishAgentboxRuntimePreparation(ctx context.Context, c *container.Client, 
 		}
 	}
 	if cfg.Workdir.Mode == agentbox.WorkdirModeEphemeral {
-		if err := prepareEphemeralWorkdir(ctx, c, cfg.Workdir.Source); err != nil {
+		if err := prepareEphemeralWorkdir(ctx, c, cfg.WorkdirSource()); err != nil {
 			return err
 		}
 	}

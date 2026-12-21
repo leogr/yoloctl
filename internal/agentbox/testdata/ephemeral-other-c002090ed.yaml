@@ -1,0 +1,12 @@
+schema_version: 1
+name: other
+space: original
+id: 76e3ec17d1a4d0c9b05e3efe49658a88
+agent: none
+account: none
+image: yoloctl/agentbox:ubuntu-24.04
+workdir:
+    mode: ephemeral
+    source: /srv/elsewhere
+capabilities:
+    - fs.workdir.write

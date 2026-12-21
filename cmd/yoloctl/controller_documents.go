@@ -193,6 +193,9 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 		return true, err
 	}
 	if phase == "get" {
+		if kind == "box" {
+			doc.Data = agentbox.EditableManifest(doc.Data) // the revision names the stored bytes
+		}
 		return true, json.NewEncoder(os.Stdout).Encode(doc)
 	}
 	var edited editDocument
@@ -227,8 +230,12 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 	previous, parseErr := agentbox.ParseManifest(doc.Data)
 	if parseErr == nil {
 		ctx = withPreviousBoxPermissions(ctx, previous)
+		noticeIgnoredWorkdirSource(previous)
 	}
-	cfg, err := agentbox.ParseManifest(edited.Data)
+	cfg, err := agentbox.ParseEditedManifest(edited.Data)
+	if errors.As(err, new(agentbox.EphemeralSourceError)) {
+		return true, asUserError(err)
+	}
 	if err != nil {
 		return true, asUserError(fmt.Errorf("invalid edited box declaration: %w", err))
 	}

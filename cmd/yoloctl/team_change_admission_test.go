@@ -65,7 +65,7 @@ func TestTeamMixedChangeRefusesBeforeSave(t *testing.T) {
 		{name: "set-leave-without-member-drift", route: "set", leaving: true, drift: true, saves: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := &agentbox.Config{Name: tc.name, ID: agentbox.NewIdentity(), Space: store.Space, Agent: "claude", Account: "fixture", Image: defaultAgentboxImage, Features: []string{"yolo.chat.skill"}, Workdir: agentbox.NewEphemeralWorkdir(tc.name)}
+			cfg := &agentbox.Config{Name: tc.name, ID: agentbox.NewIdentity(), Space: store.Space, Agent: "claude", Account: "fixture", Image: defaultAgentboxImage, Features: []string{"yolo.chat.skill"}, Workdir: agentbox.NewEphemeralWorkdir()}
 			if tc.leaving {
 				cfg.Features = append(cfg.Features, "yolo.team")
 			}
@@ -197,7 +197,7 @@ func TestTeamMixedChangeRefusesBeforeSave(t *testing.T) {
 		{name: "agentless-enrolled-implied-team-secret", agent: profile.Name, enrolled: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			prior := &agentbox.Config{Name: tc.name, ID: agentbox.NewIdentity(), Space: store.Space, Agent: "none", Account: "none", Image: defaultAgentboxImage, Features: []string{"yolo.team"}, Workdir: agentbox.NewEphemeralWorkdir(tc.name)}
+			prior := &agentbox.Config{Name: tc.name, ID: agentbox.NewIdentity(), Space: store.Space, Agent: "none", Account: "none", Image: defaultAgentboxImage, Features: []string{"yolo.team"}, Workdir: agentbox.NewEphemeralWorkdir()}
 			if err := prior.Save(); err != nil {
 				t.Fatal(err)
 			}
@@ -443,7 +443,7 @@ func TestTeamCopyTriggerAndTypedOperator(t *testing.T) {
 		{"implied", profile.Name, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			source := &agentbox.Config{Name: tc.name + "-source", ID: agentbox.NewIdentity(), Space: store.Space, Agent: tc.agent, Account: "fixture", Image: defaultAgentboxImage, Features: tc.features, Workdir: agentbox.NewEphemeralWorkdir(tc.name + "-source")}
+			source := &agentbox.Config{Name: tc.name + "-source", ID: agentbox.NewIdentity(), Space: store.Space, Agent: tc.agent, Account: "fixture", Image: defaultAgentboxImage, Features: tc.features, Workdir: agentbox.NewEphemeralWorkdir()}
 			if err := source.Save(); err != nil {
 				t.Fatal(err)
 			}
@@ -452,7 +452,7 @@ func TestTeamCopyTriggerAndTypedOperator(t *testing.T) {
 			}
 			dest := tc.name + "-copy"
 			entry := trigger.Entry{Name: "copy-team", On: trigger.BoxStarted, Run: trigger.Action{Command: []string{"box", "copy", source.Name, dest, "--manifest-only", "--space", store.Space}}}
-			operator := &agentbox.Config{Name: tc.name + "-operator", ID: agentbox.NewIdentity(), Space: store.Space, Agent: "none", Account: "none", Image: defaultAgentboxImage, Features: []string{"yolo.space.operator"}, Workdir: agentbox.NewEphemeralWorkdir(tc.name + "-operator"), Triggers: trigger.List{entry}}
+			operator := &agentbox.Config{Name: tc.name + "-operator", ID: agentbox.NewIdentity(), Space: store.Space, Agent: "none", Account: "none", Image: defaultAgentboxImage, Features: []string{"yolo.space.operator"}, Workdir: agentbox.NewEphemeralWorkdir(), Triggers: trigger.List{entry}}
 			if err := validateTriggerActions(operator, triggerRecipeCatalog, nil); err != nil {
 				t.Fatal(err)
 			}

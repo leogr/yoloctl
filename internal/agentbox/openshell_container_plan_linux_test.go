@@ -47,7 +47,7 @@ func TestNativeContainerPlanKeepsActualWorkdirIntentAndExactIndependentHelper(t 
 				t.Run(fmt.Sprintf("host%v/write%v/unconfined%v", host, writable, unconfined), func(t *testing.T) {
 					c, current, release := nativeContainerPlanFixture(t)
 					if !host {
-						c.Workdir = NewEphemeralWorkdir(c.Name)
+						c.Workdir = NewEphemeralWorkdir()
 					}
 					if writable {
 						c.Capabilities = []string{capabilities.WorkdirWriteCapability}

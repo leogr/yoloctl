@@ -431,7 +431,7 @@ func TestPreNativeReviveIsRefusedBeforeSessionEffects(t *testing.T) {
 	cfg := claudeBox()
 	cfg.SchemaVersion = agentbox.SchemaVersion
 	cfg.Image = defaultAgentboxImage
-	cfg.Workdir = agentbox.NewEphemeralWorkdir(cfg.Name)
+	cfg.Workdir = agentbox.NewEphemeralWorkdir()
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}

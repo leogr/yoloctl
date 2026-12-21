@@ -77,7 +77,7 @@ func ExpectedActual(c *Config) (ActualState, error) {
 	actual := ActualState{
 		Exists: true, Image: image, CPUs: cpus, Memory: strconv.FormatInt(memory, 10),
 		WorkloadPoolKnown: true, WorkloadPool: true,
-		ReadOnlyWD: !c.WorkdirWritable(), WorkdirSource: c.Workdir.MountSource(), WorkdirDest: c.Workdir.ContainerPath(),
+		ReadOnlyWD: !c.WorkdirWritable(), WorkdirSource: c.WorkdirSource(), WorkdirDest: c.Workdir.ContainerPath(),
 		UnconfinedNetwork: c.UnconfinedNetwork, OperatorEnabled: operator,
 		Runtime: RuntimeEvidence{Mode: RuntimeModeConfined},
 		Mounts:  slices.Clone(c.Mounts), Labels: labels, Account: DecodeLabels(labels).Account,

@@ -68,7 +68,7 @@ func TestImagePrepareHostCLI(t *testing.T) {
 func prepareBoxFixture(t *testing.T, image string, features ...string) *agentbox.Config {
 	t.Helper()
 	cfg := &agentbox.Config{Name: "writer", Space: "lab", Agent: "none", Account: "none", Image: image,
-		Workdir: agentbox.NewEphemeralWorkdir("writer"), Features: features}
+		Workdir: agentbox.NewEphemeralWorkdir(), Features: features}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}

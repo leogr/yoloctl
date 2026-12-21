@@ -67,7 +67,7 @@ func TestBoxCopyDoesNotCloneChatDeclarationIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts.workdir = agentbox.NewEphemeralWorkdir(opts.Name)
+	opts.workdir = agentbox.NewEphemeralWorkdir()
 	copy, _, err := buildAgentboxConfig(t.Context(), opts)
 	if err != nil {
 		t.Fatal(err)

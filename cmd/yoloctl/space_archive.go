@@ -600,6 +600,7 @@ func prepareImportedSpaceWith(cmd *cobra.Command, name string, m spacearchive.Ma
 			return nil, fmt.Errorf("box %s triggers: %w", key, err)
 		}
 		cfg.Space = name
+		noticeIgnoredWorkdirSource(cfg)
 		if cfg.Workdir.Mode == agentbox.WorkdirModeHost {
 			cfg.Workdir.Source = remap(cfg.Workdir.Canonical)
 			cfg.Workdir.Canonical = cfg.Workdir.Source

@@ -137,7 +137,7 @@ func TestRequestedReplacementHookAfterConfirmedAbsence(t *testing.T) {
 				t.Fatal("fixture did not exit nonzero")
 			}
 			inner := &fakeManagedInner{}
-			cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("coder")}
+			cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir()}
 			applier := managedApplier{inner: inner, inspect: func(context.Context, string) (*container.Details, error) {
 				steps = append(steps, "inspect")
 				switch fail {
@@ -181,7 +181,7 @@ func TestRequestedReplacementHookAfterConfirmedAbsence(t *testing.T) {
 }
 
 func TestRequestedReplacementCannotSkipRetirementHook(t *testing.T) {
-	cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("coder")}
+	cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir()}
 	inner := &fakeManagedInner{}
 	inspectExit := exec.CommandContext(t.Context(), "sh", "-c", "exit 1").Run()
 	if inspectExit == nil {

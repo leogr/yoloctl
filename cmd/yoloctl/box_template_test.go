@@ -608,7 +608,7 @@ func TestBoxTemplateRetiredProvenanceRemainsReadable(t *testing.T) {
 	cfg := &agentbox.Config{
 		Name: "reader", Space: "default", Agent: "none", Account: "none", Image: "ubuntu:24.04",
 		Template: &agentbox.TemplateProvenance{Reference: old},
-		Workdir:  agentbox.NewEphemeralWorkdir("reader"),
+		Workdir:  agentbox.NewEphemeralWorkdir(),
 	}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)

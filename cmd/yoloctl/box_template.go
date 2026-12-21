@@ -527,7 +527,7 @@ func buildTemplatePreview(ctx context.Context, opts agentboxCreateOptions, cfg *
 		Agent:           cfg.Agent,
 		Account:         cfg.Account,
 		Image:           cfg.Image,
-		Workdir:         templatePreviewWorkdir{Mode: cfg.Workdir.Mode, Source: cfg.Workdir.MountSource()},
+		Workdir:         templatePreviewWorkdir{Mode: cfg.Workdir.Mode, Source: cfg.WorkdirSource()},
 		Resources:       templatePreviewResources{CPUs: cfg.Resources.CPUs, Memory: cfg.Resources.Memory},
 		Features:        []templatePreviewFeature{},
 		Capabilities:    []inspectEffectiveCap{},

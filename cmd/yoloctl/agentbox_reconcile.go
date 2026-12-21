@@ -466,9 +466,12 @@ func runEdit(ctx context.Context, out io.Writer, spaceName, name string) error {
 		return nil
 	}
 
-	edited, err := agentbox.Open(tmpPath)
+	edited, err := agentbox.ParseEditedManifest(post)
+	if errors.As(err, new(agentbox.EphemeralSourceError)) {
+		return asUserError(err)
+	}
 	if err != nil {
-		return fmt.Errorf("parse edited YAML: %w", err)
+		return fmt.Errorf("parse edited YAML: parse %s: %w", tmpPath, err)
 	}
 	if edited.Name != name || edited.Space != spaceName {
 		return asUserError(errors.New("box edit cannot change the box name or space; use box copy"))
@@ -496,9 +499,8 @@ func runEdit(ctx context.Context, out io.Writer, spaceName, name string) error {
 		}
 		return asUserError(fmt.Errorf("box or space changed while editing; retry against current state (edits kept at %s)", tmpPath))
 	}
-	// Open sets edited.path to the temp file; we want Save to land
-	// at the canonical config path. Construct a fresh Config with
-	// the edited content but no path so Save resolves it.
+	// We want Save to land at the canonical config path. Construct a fresh
+	// Config with the edited content but no path so Save resolves it.
 	edited = withCanonicalPath(edited)
 	previous, _ := agentbox.ParseManifest(pre)
 	if err := agentbox.SelectEditedRole(previous, edited); err != nil {

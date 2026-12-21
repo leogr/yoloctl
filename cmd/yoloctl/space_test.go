@@ -288,10 +288,10 @@ func TestAgentboxHostMounts_CoversWorkdirStateAndExtras(t *testing.T) {
 	// Ephemeral workdirs are VM-local and must NOT be a Lima mount.
 	ephemeral := &agentboxcfg.Config{
 		Name: "bot", Space: "default",
-		Workdir: agentboxcfg.NewEphemeralWorkdir("bot"),
+		Workdir: agentboxcfg.NewEphemeralWorkdir(),
 	}
 	for _, hm := range agentboxHostMounts(ephemeral) {
-		if hm.Path == ephemeral.Workdir.Source {
+		if hm.Path == ephemeral.WorkdirSource() {
 			t.Errorf("ephemeral workdir source must not be a host mount, got %v", agentboxHostMounts(ephemeral))
 		}
 	}
@@ -365,7 +365,7 @@ func TestAgentboxHostMounts_ReadOnlyExtraNotRequiredWritable(t *testing.T) {
 
 	cfg := &agentboxcfg.Config{
 		Name: "coder", Space: "default",
-		Workdir: agentboxcfg.NewEphemeralWorkdir("coder"),
+		Workdir: agentboxcfg.NewEphemeralWorkdir(),
 	}
 	cfg.Mounts = []agentboxcfg.Mount{
 		{Source: "/host/ro", Target: "/ro", ReadOnly: true},
@@ -396,7 +396,7 @@ func TestPurgeSpaceBundle_Boundaries(t *testing.T) {
 	box := &agentboxcfg.Config{
 		Name: "coder", Space: target,
 		Image:   "img:1",
-		Workdir: agentboxcfg.NewEphemeralWorkdir("coder"),
+		Workdir: agentboxcfg.NewEphemeralWorkdir(),
 	}
 	if err := box.Save(); err != nil {
 		t.Fatalf("save agentbox: %v", err)
@@ -558,7 +558,7 @@ func TestResolveEffectiveWorkdir(t *testing.T) {
 	}
 
 	// No --workdir, host mode → space default workdir (host mode).
-	hostWd, err := resolveEffectiveWorkdir("default", "coder", "", agentboxcfg.WorkdirModeHost, io.Discard)
+	hostWd, err := resolveEffectiveWorkdir("default", "", agentboxcfg.WorkdirModeHost, io.Discard)
 	if err != nil {
 		t.Fatalf("resolveEffectiveWorkdir(default): %v", err)
 	}
@@ -567,7 +567,7 @@ func TestResolveEffectiveWorkdir(t *testing.T) {
 	}
 
 	// --workdir-mode ephemeral → VM-local, no host source.
-	ephemeral, err := resolveEffectiveWorkdir("default", "bot", "", agentboxcfg.WorkdirModeEphemeral, io.Discard)
+	ephemeral, err := resolveEffectiveWorkdir("default", "", agentboxcfg.WorkdirModeEphemeral, io.Discard)
 	if err != nil {
 		t.Fatalf("resolveEffectiveWorkdir(ephemeral): %v", err)
 	}
@@ -576,7 +576,7 @@ func TestResolveEffectiveWorkdir(t *testing.T) {
 	}
 
 	// Unconfigured space → hard error (box commands never invent a default).
-	if _, err := resolveEffectiveWorkdir("ghost", "coder", "", agentboxcfg.WorkdirModeHost, io.Discard); err == nil {
+	if _, err := resolveEffectiveWorkdir("ghost", "", agentboxcfg.WorkdirModeHost, io.Discard); err == nil {
 		t.Error("expected an error for an unconfigured space's default workdir")
 	}
 }

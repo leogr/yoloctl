@@ -103,7 +103,7 @@ func TestRetainedChatUpgradeReviewsOrdinaryFoldersBeforeRemoval(t *testing.T) {
 	store, inventory := roomRuntimeFixture(t)
 	store.Space = "work"
 	cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "worker", ID: managedchat.NewID(), Space: store.Space,
-		Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("worker"), Features: []string{"yolo.chat.skill"}}
+		Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Features: []string{"yolo.chat.skill"}}
 	inventory.Declarations[cfg.Name] = cfg.ID
 	room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person", newRoomArtifactMaxBytes: vmwire.ChatArtifactLimit, backend: managedchat.ServerBackendVM}, inventory)
 	if err != nil {

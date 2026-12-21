@@ -60,7 +60,7 @@ func TestChatUploadEnvironmentUsesTheVMService(t *testing.T) {
 
 func TestChatServerProjectionCannotBecomeAnotherWorkload(t *testing.T) {
 	reserved := managedchat.Box{Name: "chat", ID: NewIdentity()}
-	c := Config{Name: reserved.Name, ID: reserved.ID, Space: "work", Agent: "none", Account: "none", Image: agentboximage.RefAgentbox, Workdir: NewEphemeralWorkdir("chat"), Features: []string{"yolo.chat.skill"}, SessionCommand: ChatServerCommand()}
+	c := Config{Name: reserved.Name, ID: reserved.ID, Space: "work", Agent: "none", Account: "none", Image: agentboximage.RefAgentbox, Workdir: NewEphemeralWorkdir(), Features: []string{"yolo.chat.skill"}, SessionCommand: ChatServerCommand()}
 	if err := ValidateChatServer(&c, reserved); err != nil {
 		t.Fatal(err)
 	}

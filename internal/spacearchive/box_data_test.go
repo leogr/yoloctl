@@ -285,7 +285,7 @@ func TestCodexArchiveLeavesRoomForRegenerationAndRetainsOwnerFiles(t *testing.T)
 	for _, box := range boxes {
 		cfg := &agentbox.Config{
 			SchemaVersion: 1, Name: box.name, Space: boot.Name, Agent: "codex", Account: "trial", ID: agentbox.NewIdentity(),
-			Model: "sol", Effort: "high", Image: "local/codex:fixture", Workdir: agentbox.NewEphemeralWorkdir(box.name),
+			Model: "sol", Effort: "high", Image: "local/codex:fixture", Workdir: agentbox.NewEphemeralWorkdir(),
 		}
 		if box.explicit {
 			cfg.DataMounts = boxdata.Declarations{agentnpm.CodexDataFolder: boxdata.ReadOnly}

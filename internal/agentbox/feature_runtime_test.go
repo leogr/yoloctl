@@ -102,7 +102,7 @@ func TestYoloctlMountDestinationsAreProtected(t *testing.T) {
 		observe.ContainerDir, boxcache.Target,
 		managedchat.EndpointMount, managedchat.ControlMount, managedchat.ServerConfigMount, managedchat.ServerDataMount,
 		managedchat.IdentityMount, managedchat.HumanMount,
-		NewEphemeralWorkdir("x").ContainerPath(), "/home/sandbox/.claude",
+		NewEphemeralWorkdir().ContainerPath(), "/home/sandbox/.claude",
 	} {
 		if !ocifeature.ProtectedPath(dest) {
 			t.Errorf("yoloctl mount destination %s is not protected", dest)

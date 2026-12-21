@@ -23,7 +23,7 @@ func TestManifestEditorReleasesLocksAndRefusesConcurrentChanges(t *testing.T) {
 			var path, entityLock string
 			var run func() error
 			if kind == "box" {
-				cfg := &agentbox.Config{Name: "coder", Space: "default", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir("coder")}
+				cfg := &agentbox.Config{Name: "coder", Space: "default", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir()}
 				if err := cfg.Save(); err != nil {
 					t.Fatal(err)
 				}

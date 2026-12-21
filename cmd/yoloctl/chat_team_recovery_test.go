@@ -79,7 +79,7 @@ func TestTeamEntryRecovery(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(store.Disk, ".controller"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	prior := &agentbox.Config{Name: "worker", ID: agentbox.NewIdentity(), Space: store.Space, Agent: "none", Account: "none", Image: defaultAgentboxImage, Features: []string{"yolo.team"}, Workdir: agentbox.NewEphemeralWorkdir("worker")}
+	prior := &agentbox.Config{Name: "worker", ID: agentbox.NewIdentity(), Space: store.Space, Agent: "none", Account: "none", Image: defaultAgentboxImage, Features: []string{"yolo.team"}, Workdir: agentbox.NewEphemeralWorkdir()}
 	if editor {
 		prior.Agent, prior.Account, prior.Features = "claude", "fixture", nil
 		if projection {
@@ -634,7 +634,7 @@ func TestTeamLeaveRecoveryAndReentry(t *testing.T) {
 		t.Fatal(err)
 	}
 	spaceenv.UseCatalogSnapshot(store.Disk)
-	prior := &agentbox.Config{Name: "worker", ID: agentbox.NewIdentity(), Space: store.Space, Agent: "codex", Account: "fixture", Image: defaultAgentboxImage, Features: []string{"yolo.team"}, Workdir: agentbox.NewEphemeralWorkdir("worker")}
+	prior := &agentbox.Config{Name: "worker", ID: agentbox.NewIdentity(), Space: store.Space, Agent: "codex", Account: "fixture", Image: defaultAgentboxImage, Features: []string{"yolo.team"}, Workdir: agentbox.NewEphemeralWorkdir()}
 	if err := prior.Save(); err != nil {
 		t.Fatal(err)
 	}

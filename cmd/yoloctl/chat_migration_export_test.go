@@ -192,7 +192,7 @@ func TestChatUpgradeMovesServerBoxDataBeforeExport(t *testing.T) {
 func writeLegacyServerDeclaration(t *testing.T, space string, room *managedchat.Room) string {
 	t.Helper()
 	cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: room.Server.Name, ID: room.Server.ID, Space: space, Agent: "none", Account: "none",
-		Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(room.Server.Name), Features: []string{"yolo.chat.skill"}, SessionCommand: agentbox.ChatServerCommand()}
+		Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Features: []string{"yolo.chat.skill"}, SessionCommand: agentbox.ChatServerCommand()}
 	raw, err := strictyaml.Marshal(cfg)
 	if err != nil {
 		t.Fatal(err)

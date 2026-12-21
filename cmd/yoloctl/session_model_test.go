@@ -141,7 +141,7 @@ func TestTrackedLaunchModelRequestFollowsResolvedTarget(t *testing.T) {
 	f := newIdentityFixture(t)
 	cfg := claudeBox("--", "prompt")
 	cfg.Image = "yoloctl/agentbox:ubuntu-24.04"
-	cfg.Workdir = agentbox.NewEphemeralWorkdir(cfg.Name)
+	cfg.Workdir = agentbox.NewEphemeralWorkdir()
 	cfg.Model, cfg.Effort = "opus", "medium"
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)

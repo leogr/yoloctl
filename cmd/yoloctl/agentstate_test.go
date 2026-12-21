@@ -182,7 +182,7 @@ func TestBuildAgentboxConfigCreatesNoStateLeaf(t *testing.T) {
 		Image:    "img:1",
 		Features: []string{"claude"},
 	}
-	opts.workdir = agentbox.NewEphemeralWorkdir(opts.Name)
+	opts.workdir = agentbox.NewEphemeralWorkdir()
 	cfg, mount, err := buildAgentboxConfig(t.Context(), opts)
 	if err != nil {
 		t.Fatalf("buildAgentboxConfig: %v", err)

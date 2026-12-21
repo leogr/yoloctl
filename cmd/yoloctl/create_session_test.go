@@ -58,7 +58,7 @@ func TestCreateAndCopyStartTheAgentSession(t *testing.T) {
 					}
 					creates++
 					cfg := &agentbox.Config{Name: opts.Name, Space: opts.Space, Agent: opts.Agent, Account: opts.Account, Image: "img:desired",
-						Workdir: agentbox.NewEphemeralWorkdir(opts.Name)}
+						Workdir: agentbox.NewEphemeralWorkdir()}
 					return cfg.Save()
 				}
 				startSessionWithoutAttachFn = func(ctx context.Context, _ *container.Client, space, name string, _ io.Writer, noAutoupdate, _ bool) error {

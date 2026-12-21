@@ -56,7 +56,7 @@ func planNativeContainer(c *Config, image string, current spaceenv.Context, rele
 	plan := nativeContainerPlan{
 		launch:  openshell.HelperLaunch{Protocol: openshell.HelperProtocol, Workdir: c.Workdir.ContainerPath(), Qualification: release.Identity(), HelperSHA256: helper.BinarySHA256, Incarnation: incarnation},
 		binding: openshell.Binding{Space: c.Space, DiskID: current.DiskID, DiskUUID: current.DiskUUID, Box: c.Name, Incarnation: incarnation, ControllerGeneration: current.Generation, Qualification: release.Identity(), PolicySHA256: hex.EncodeToString(sum[:])},
-		uid:     uint32(current.UID), gid: uint32(current.GID), workdirSource: c.Workdir.MountSource(), readOnly: !c.WorkdirWritable(), unconfined: c.UnconfinedNetwork,
+		uid:     uint32(current.UID), gid: uint32(current.GID), workdirSource: c.WorkdirSource(), readOnly: !c.WorkdirWritable(), unconfined: c.UnconfinedNetwork,
 		controlRoot: filepath.Join(current.DiskMount, "runtime", "openshell", "containers", incarnation),
 	}
 	if err := plan.binding.Validate(); err != nil {

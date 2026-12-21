@@ -122,7 +122,7 @@ func promptTextFixtureOptions(root string, c *Config, chat bool) container.RunOp
 		Mounts: []container.Mount{
 			{Source: filepath.Join(root, boxskills.Sets, boxskills.Set(true, Mode(c) == ModeTeam, false)), Destination: boxskills.Skills, ReadOnly: true},
 			{Source: filepath.Join(root, boxskills.PromptSet), Destination: boxskills.Prompt, ReadOnly: true},
-			{Source: c.Workdir.MountSource(), Destination: c.Workdir.ContainerPath(), ReadOnly: true},
+			{Source: c.WorkdirSource(), Destination: c.Workdir.ContainerPath(), ReadOnly: true},
 		},
 	}
 }

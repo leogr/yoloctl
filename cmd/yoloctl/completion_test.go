@@ -425,7 +425,7 @@ func withCompletionResolver(t *testing.T, containers []container.Container) {
 					Exists:        true,
 					Image:         image,
 					ReadOnlyWD:    !cfg.WorkdirWritable(),
-					WorkdirSource: cfg.Workdir.MountSource(),
+					WorkdirSource: cfg.WorkdirSource(),
 					WorkdirDest:   cfg.Workdir.ContainerPath(),
 					Labels:        map[string]string{agentbox.LabelAgent: cfg.Agent},
 					PolicyContent: []byte("policy"),

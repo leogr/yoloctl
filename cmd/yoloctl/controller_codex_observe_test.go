@@ -113,7 +113,7 @@ func TestCodexObserveTargetsTheLiveFoldedConversation(t *testing.T) {
 				t.Fatal(err)
 			}
 			cfg := &agentbox.Config{Name: "cx", Space: "work", Agent: "codex", Account: "main", ID: agentbox.NewIdentity(),
-				Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("cx")}
+				Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir()}
 			if err := cfg.Save(); err != nil {
 				t.Fatal(err)
 			}
@@ -196,7 +196,7 @@ func TestCodexObserveFoldsEachBoxWithinItsOwnBudget(t *testing.T) {
 	f := newObserveFixture(t)
 	const first = "4f9a2c1e-8b3d-4e7a-9c5f-1d2e3f4a5b6c"
 	cfg := &agentbox.Config{Name: "cx", Space: "work", Agent: "codex", Account: "main", ID: agentbox.NewIdentity(),
-		Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("cx")}
+		Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir()}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func TestCodexObserveFoldsEachBoxWithinItsOwnBudget(t *testing.T) {
 func TestCodexObserveFoldEndsWithinTheBoxBudget(t *testing.T) {
 	f := newObserveFixture(t)
 	cfg := &agentbox.Config{Name: "cx", Space: "work", Agent: "codex", Account: "main", ID: agentbox.NewIdentity(),
-		Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("cx")}
+		Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir()}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}

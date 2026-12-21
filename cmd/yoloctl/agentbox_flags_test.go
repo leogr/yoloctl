@@ -21,7 +21,7 @@ func flagsTestOpts(name string) agentboxCreateOptions {
 		Features: []string{"github"},
 		CPUs:     "2",
 		Memory:   "2g",
-		workdir:  agentbox.NewEphemeralWorkdir(name),
+		workdir:  agentbox.NewEphemeralWorkdir(),
 	}
 }
 

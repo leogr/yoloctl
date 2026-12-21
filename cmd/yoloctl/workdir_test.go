@@ -28,21 +28,21 @@ func TestIsContainerGone(t *testing.T) {
 
 func TestResolveCreateWorkdir_Validation(t *testing.T) {
 	// --workdir and --workdir-mode ephemeral are mutually exclusive.
-	if _, err := resolveCreateWorkdir("work", "box", "/tmp/x", agentbox.WorkdirModeEphemeral, true); err == nil {
+	if _, err := resolveCreateWorkdir("work", "/tmp/x", agentbox.WorkdirModeEphemeral, true); err == nil {
 		t.Error("expected error for --workdir + --workdir-mode ephemeral")
 	}
 }
 
 func TestResolveCreateWorkdir_Ephemeral(t *testing.T) {
-	wd, err := resolveCreateWorkdir("work", "box", "", agentbox.WorkdirModeEphemeral, true)
+	wd, err := resolveCreateWorkdir("work", "", agentbox.WorkdirModeEphemeral, true)
 	if err != nil {
 		t.Fatalf("resolveCreateWorkdir ephemeral: %v", err)
 	}
 	if wd.Mode != agentbox.WorkdirModeEphemeral {
 		t.Errorf("mode = %q, want ephemeral", wd.Mode)
 	}
-	if wd.Source != "/var/lib/yoloctl/agentboxes/box" {
-		t.Errorf("ephemeral source = %q", wd.Source)
+	if wd.Source != "" || wd.Canonical != "" {
+		t.Errorf("ephemeral workdir holds a path: %+v", wd)
 	}
 }
 

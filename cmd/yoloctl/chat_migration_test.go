@@ -106,7 +106,7 @@ func stoppedChatMigrationFixture(t *testing.T) (managedchat.Store, *managedchat.
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	store, inventory := roomRuntimeFixture(t)
 	room := legacyManagedRoom(t, store, chatRuntimeRequest{DefaultHuman: "person"}, inventory)
-	cfg := agentbox.Config{Name: room.Server.Name, ID: room.Server.ID, Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(room.Server.Name), Features: []string{"yolo.chat.skill"}, SessionCommand: agentbox.ChatServerCommand()}
+	cfg := agentbox.Config{Name: room.Server.Name, ID: room.Server.ID, Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Features: []string{"yolo.chat.skill"}, SessionCommand: agentbox.ChatServerCommand()}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -528,7 +528,7 @@ func TestChatUpgradeConvertsADormantReservation(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tc.declared {
-				cfg := agentbox.Config{Name: room.Server.Name, ID: room.Server.ID, Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(room.Server.Name), Features: []string{"yolo.chat.skill"}, SessionCommand: agentbox.ChatServerCommand()}
+				cfg := agentbox.Config{Name: room.Server.Name, ID: room.Server.ID, Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Features: []string{"yolo.chat.skill"}, SessionCommand: agentbox.ChatServerCommand()}
 				if err := cfg.Save(); err != nil {
 					t.Fatal(err)
 				}
@@ -1088,7 +1088,7 @@ func TestChatUpgradeDormantReservationChangesNothingBeforeAdmission(t *testing.T
 			}
 			room := rewriteLegacyRoom(t, store, reserved)
 			if tc.declared {
-				cfg := agentbox.Config{Name: room.Server.Name, ID: room.Server.ID, Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(room.Server.Name), Features: []string{"yolo.chat.skill"}, SessionCommand: agentbox.ChatServerCommand()}
+				cfg := agentbox.Config{Name: room.Server.Name, ID: room.Server.ID, Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Features: []string{"yolo.chat.skill"}, SessionCommand: agentbox.ChatServerCommand()}
 				if err := cfg.Save(); err != nil {
 					t.Fatal(err)
 				}

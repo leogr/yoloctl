@@ -46,7 +46,7 @@ func TestLiveInspectorDistinguishesWorkdirFromExtraProjectMounts(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if state.WorkdirSource != c.Workdir.MountSource() || state.WorkdirDest != c.Workdir.ContainerPath() || state.ReadOnlyWD {
+				if state.WorkdirSource != c.WorkdirSource() || state.WorkdirDest != c.Workdir.ContainerPath() || state.ReadOnlyWD {
 					t.Fatalf("wrong primary workdir: source=%q target=%q readonly=%v", state.WorkdirSource, state.WorkdirDest, state.ReadOnlyWD)
 				}
 				if reason := extraMountsRecreateReason(c.Mounts, state.Mounts); reason != "" {

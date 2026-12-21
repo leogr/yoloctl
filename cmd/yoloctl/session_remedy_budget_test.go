@@ -248,7 +248,7 @@ func TestUpgradeDriftReadsATargetBeforeASlowBoxUsesTheMinute(t *testing.T) {
 					return agentbox.ActualState{}, ctx.Err()
 				}
 				return agentbox.ActualState{Exists: true, Image: cfg.Image, ReadOnlyWD: !cfg.WorkdirWritable(),
-					WorkdirSource: cfg.Workdir.MountSource(), WorkdirDest: cfg.Workdir.ContainerPath(),
+					WorkdirSource: cfg.WorkdirSource(), WorkdirDest: cfg.Workdir.ContainerPath(),
 					Labels: map[string]string{agentbox.LabelAgent: cfg.Agent}, PolicyContent: []byte("policy")}, nil
 			},
 			ComposePolicy: func(*agentbox.Config) ([]byte, error) { return []byte("policy"), nil },

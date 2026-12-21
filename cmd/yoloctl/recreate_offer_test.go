@@ -54,7 +54,7 @@ func savedNoneBox(t *testing.T, name string) *agentbox.Config {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("YOLOCTL_HOME", "")
-	cfg := &agentbox.Config{Name: name, ID: agentbox.NewIdentity(), Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(name)}
+	cfg := &agentbox.Config{Name: name, ID: agentbox.NewIdentity(), Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir()}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}

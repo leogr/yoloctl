@@ -117,7 +117,7 @@ func TestSessionHolderStartsOnTheSameRun(t *testing.T) {
 func TestEnsureSessionDoesNotStartAnExpectedRunAgain(t *testing.T) {
 	f := newIdentityFixture(t)
 	_ = f
-	cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "coder", Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("coder")}
+	cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "coder", Space: "work", Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir()}
 	manifest, _ := layout.BoxPath("work", "coder")
 	if err := os.MkdirAll(filepath.Dir(manifest), 0o700); err != nil {
 		t.Fatal(err)

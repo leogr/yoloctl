@@ -441,7 +441,7 @@ func TestInspectHelperFamilies(t *testing.T) {
 
 func TestDiffHelperChoiceBesideReconcileActions(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	cfg := &agentbox.Config{Name: "trial", Space: "work", Agent: "none", Account: "none", Image: "ubuntu:24.04", Workdir: agentbox.NewEphemeralWorkdir("trial")}
+	cfg := &agentbox.Config{Name: "trial", Space: "work", Agent: "none", Account: "none", Image: "ubuntu:24.04", Workdir: agentbox.NewEphemeralWorkdir()}
 	image, _, err := agentbox.ResolvedImage(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -492,7 +492,7 @@ func TestInspectPolicyNeedsObservedContainerOrKnownAbsence(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			cfg := &agentbox.Config{
 				Name: "coder", Space: "default", Agent: "none", Account: "none", Image: "img:desired",
-				Workdir: agentbox.NewEphemeralWorkdir("coder"),
+				Workdir: agentbox.NewEphemeralWorkdir(),
 			}
 			if err := cfg.Save(); err != nil {
 				t.Fatal(err)
@@ -621,7 +621,7 @@ func TestInspectCodexPublishedDefaultsAndCurrentRequest(t *testing.T) {
 		} {
 			t.Run(fmt.Sprintf("modern=%t/%s", modern, tc.name), func(t *testing.T) {
 				name := fmt.Sprintf("inspect-%t-%d", modern, i)
-				cfg := &agentbox.Config{Name: name, Space: store.Space, Agent: "codex", Account: "fixture", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(name), Model: tc.model, Effort: tc.effort}
+				cfg := &agentbox.Config{Name: name, Space: store.Space, Agent: "codex", Account: "fixture", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Model: tc.model, Effort: tc.effort}
 				var copyProfile *agentprofile.Profile
 				if tc.profile {
 					var err error
@@ -758,7 +758,7 @@ func TestInspectCodexRecapturesPublishedDefaults(t *testing.T) {
 		} {
 			t.Run(fmt.Sprintf("modern=%t/%s", modern, tc.name), func(t *testing.T) {
 				name := fmt.Sprintf("recapture-%t-%d", modern, i)
-				cfg := &agentbox.Config{Name: name, Space: store.Space, Agent: "codex", Account: "fixture", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(name), Model: tc.model, Effort: tc.effort}
+				cfg := &agentbox.Config{Name: name, Space: store.Space, Agent: "codex", Account: "fixture", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Model: tc.model, Effort: tc.effort}
 				if tc.native {
 					cfg.AgentExtraArgs = []string{"--model", "o3"}
 				}
@@ -1060,7 +1060,7 @@ func TestInspectLiveReportWithoutRequest(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	for _, agent := range []string{"pi", "opencode", "claude", "agy"} {
 		t.Run(agent, func(t *testing.T) {
-			cfg := &agentbox.Config{Name: "inspect-" + agent, Space: "work", Agent: agent, Account: "fixture", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("inspect-" + agent)}
+			cfg := &agentbox.Config{Name: "inspect-" + agent, Space: "work", Agent: agent, Account: "fixture", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir()}
 			checkClearedModelReport(t, cfg, false)
 		})
 	}

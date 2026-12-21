@@ -63,7 +63,11 @@ func loadBoxCommandManifest(ctx context.Context, space, name string) (*agentbox.
 	if missingBoxAfterLookup(ctx, space, name, err) {
 		return nil, missingBox(space, name)
 	}
-	return managedBoxLoadResult(space, name, cfg, err)
+	cfg, err = managedBoxLoadResult(space, name, cfg, err)
+	if err == nil {
+		noticeIgnoredWorkdirSource(cfg)
+	}
+	return cfg, err
 }
 
 // A single-object nerdctl inspect reports this result only after its

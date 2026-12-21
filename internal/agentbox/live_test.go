@@ -154,7 +154,7 @@ func TestBuildRunOptions_EphemeralWorkdir(t *testing.T) {
 		Name:         "ephemeral",
 		Space:        "default",
 		Image:        "yoloctl/agentbox:ubuntu-24.04",
-		Workdir:      NewEphemeralWorkdir("ephemeral"),
+		Workdir:      NewEphemeralWorkdir(),
 		Capabilities: []string{capabilities.WorkdirWriteCapability}, // policy source
 	}
 	opts, err := buildRunOptions(c, c.Image, nil)

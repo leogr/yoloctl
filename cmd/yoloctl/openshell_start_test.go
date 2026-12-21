@@ -132,7 +132,7 @@ func TestNativeStartReviveQualificationPrecedesTrackedRecordAndTombstone(t *test
 	cfg := claudeBox()
 	cfg.SchemaVersion = agentbox.SchemaVersion
 	cfg.Image = defaultAgentboxImage
-	cfg.Workdir = agentbox.NewEphemeralWorkdir(cfg.Name)
+	cfg.Workdir = agentbox.NewEphemeralWorkdir()
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +300,7 @@ func testStoppedNativeAttachInventory(t *testing.T, blockRead int) {
 	cfg := claudeBox()
 	cfg.SchemaVersion = agentbox.SchemaVersion
 	cfg.Image = defaultAgentboxImage
-	cfg.Workdir = agentbox.NewEphemeralWorkdir(cfg.Name)
+	cfg.Workdir = agentbox.NewEphemeralWorkdir()
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}

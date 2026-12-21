@@ -58,7 +58,7 @@ func TestCodexUpdateKeepsDefaultsBoundToTheInstallation(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			name := fmt.Sprintf("update-%d", i)
-			cfg := &agentbox.Config{Name: name, Space: store.Space, Agent: "codex", Account: "fixture", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(name), Model: "sol"}
+			cfg := &agentbox.Config{Name: name, Space: store.Space, Agent: "codex", Account: "fixture", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Model: "sol"}
 			if err := cfg.Save(); err != nil {
 				t.Fatal(err)
 			}
@@ -273,7 +273,7 @@ func TestCodexUpdateAfterApplyingSavedReadOnlyMount(t *testing.T) {
 	spaceenv.UseCatalogSnapshot(filepath.Join(disk, "catalogs"))
 	cfg := &agentbox.Config{
 		Name: "coder", Space: "work", Agent: "codex", Account: "shared", ID: agentbox.NewIdentity(),
-		Image: "local/codex:fixture", Workdir: agentbox.NewEphemeralWorkdir("coder"),
+		Image: "local/codex:fixture", Workdir: agentbox.NewEphemeralWorkdir(),
 	}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)

@@ -901,7 +901,7 @@ func TestTrackedEnsureRefusesUndecidableProbes(t *testing.T) {
 	cfg := claudeBox()
 	cfg.SchemaVersion = agentbox.SchemaVersion
 	cfg.Image = defaultAgentboxImage
-	cfg.Workdir = agentbox.NewEphemeralWorkdir(cfg.Name)
+	cfg.Workdir = agentbox.NewEphemeralWorkdir()
 	manifest, _ := layout.BoxPath("work", "coder")
 	if err := os.MkdirAll(filepath.Dir(manifest), 0o700); err != nil {
 		t.Fatal(err)
@@ -1024,7 +1024,7 @@ func TestTrackedStoppedBoxRecordsItsLostHolder(t *testing.T) {
 	cfg := claudeBox()
 	cfg.SchemaVersion = agentbox.SchemaVersion
 	cfg.Image = defaultAgentboxImage
-	cfg.Workdir = agentbox.NewEphemeralWorkdir(cfg.Name)
+	cfg.Workdir = agentbox.NewEphemeralWorkdir()
 	manifest, _ := layout.BoxPath("work", "coder")
 	if err := os.MkdirAll(filepath.Dir(manifest), 0o700); err != nil {
 		t.Fatal(err)
@@ -1095,7 +1095,7 @@ func TestTrackedLaunchPiModelOnlyOnFreshConversation(t *testing.T) {
 			old := preparePiRecipeFn
 			t.Cleanup(func() { preparePiRecipeFn = old })
 			preparePiRecipeFn = func(string, int, int) error { return nil }
-			cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "pi", Account: "main", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("coder"), Model: "opus", Effort: "high"}
+			cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "pi", Account: "main", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Model: "opus", Effort: "high"}
 			if err := cfg.Save(); err != nil {
 				t.Fatal(err)
 			}
@@ -1173,7 +1173,7 @@ func TestAllocatedResumeAfterModelSave(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/stop=%t/fresh=%t", agent, stop, fresh), func(t *testing.T) {
 					f := newObserveFixture(t)
 					f.bound = false
-					cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: agent, Account: "main", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir("coder")}
+					cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: agent, Account: "main", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir()}
 					if err := cfg.Save(); err != nil {
 						t.Fatal(err)
 					}

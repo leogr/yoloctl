@@ -80,7 +80,7 @@ func TestWorkdirPolicyAgreement(t *testing.T) {
 			t.Errorf("host ContainerPath() %q must live under the granted %q subtree", hostWorkdir.ContainerPath(), sandbox.WorkdirDir)
 		}
 		// An ephemeral workdir binds at bare /workdir — exactly the granted path.
-		eph := NewEphemeralWorkdir("box")
+		eph := NewEphemeralWorkdir()
 		if got := eph.ContainerPath(); got != sandbox.WorkdirDir {
 			t.Errorf("ephemeral ContainerPath() = %q, want %q", got, sandbox.WorkdirDir)
 		}

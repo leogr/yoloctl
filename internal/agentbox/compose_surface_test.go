@@ -65,7 +65,7 @@ func extraReadOnlyMountPolicyConfig(t *testing.T) *Config {
 	t.Helper()
 	return &Config{
 		Name: "policy", Space: "default", Agent: "none", Account: "none",
-		Workdir:      NewEphemeralWorkdir("policy"),
+		Workdir:      NewEphemeralWorkdir(),
 		Capabilities: []string{capabilities.WorkdirWriteCapability},
 		Mounts:       []Mount{{Source: t.TempDir(), Target: "/mnt/x", ReadOnly: true}},
 	}
