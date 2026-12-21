@@ -137,7 +137,7 @@ component parity, not native terminal, live-room or future file-view behavior.
 3. <a id="source-3"></a> [Rows and painting](../../internal/markdownview/rows.go#L21) — `Run`, `Paint`, `WrapRanges`, `HitRun`, `ActionAt`.
 4. <a id="source-4"></a> [Sanitization and tabs](../../internal/markdownview/render.go#L11-L26) — `Plain`, `ExpandTabsMap`, fence helpers; width.go owns selected-method clipping.
 5. <a id="source-5"></a> [Inline parsing](../../internal/markdownview/inline.go#L36) — `inlineMarkdownMap`;
-    [bracket matching](../../internal/markdownview/inline.go#L275-L330), verified at `1269e255` and accompanying changes. highlight.go holds the existing lexer.
+    [bracket matching](../../internal/markdownview/inline.go#L272-L346), verified at `cbcc3c5f` and accompanying changes. highlight.go holds the existing lexer.
 6. <a id="source-6"></a> [Source mapping](../../internal/markdownview/quote.go#L10) — `SourceMap`, `LineSource`, `TableText`, `LineStart`, `LineEnd`, `Fenced`.
 7. <a id="source-7"></a> [Source selection](../../internal/markdownview/selection.go#L15) — `SourceSelection.Blank`, `Exact`.
 8. <a id="source-8"></a> [Chat adapters](../../internal/chatui/markdown.go#L10) — aliases, `chatDecorator`, `displayLinesMap`, `bodyRows`.

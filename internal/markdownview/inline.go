@@ -252,9 +252,7 @@ func inlineLinkLabel(label string) string {
 			}
 		case '`':
 			run := countRun(label[i:], '`')
-			end := strings.Index(label[i+run:], strings.Repeat("`", run))
-			if end >= 0 && countRun(label[i+run+end:], '`') == run {
-				end += i + run + run
+			if end := linkCodeSpanEnd(label, i+run, run); end >= 0 {
 				out.WriteString(label[i:end])
 				i = end
 				continue
@@ -267,6 +265,24 @@ func inlineLinkLabel(label string) string {
 		i++
 	}
 	return out.String()
+}
+
+// linkCodeSpanEnd finds a closing backtick run of exactly the opener's
+// length. Other runs are literal content of the code span.
+func linkCodeSpanEnd(text string, from, run int) int {
+	for from < len(text) {
+		offset := strings.IndexByte(text[from:], '`')
+		if offset < 0 {
+			break
+		}
+		start := from + offset
+		width := countRun(text[start:], '`')
+		from = start + width
+		if width == run {
+			return from
+		}
+	}
+	return -1
 }
 
 // inlineLinkBounds pairs each closing bracket with its own opener. A link
@@ -289,8 +305,8 @@ func inlineLinkBounds(line string) map[int]inlineLink {
 			}
 		case '`':
 			run := countRun(line[i:], '`')
-			if end := strings.Index(line[i+run:], strings.Repeat("`", run)); end >= 0 && countRun(line[i+run+end:], '`') == run {
-				i += run + end + run - 1
+			if end := linkCodeSpanEnd(line, i+run, run); end >= 0 {
+				i = end - 1
 			} else {
 				i += run - 1
 			}

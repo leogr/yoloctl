@@ -156,3 +156,58 @@ func TestBracketLinkQuoteKeepsItsOwnSource(t *testing.T) {
 		t.Fatalf("quote=%q exact=%t", got, ok)
 	}
 }
+
+func TestBracketLinkCodeRuns(t *testing.T) {
+	// CommonMark 0.31.2 gives code spans precedence within link labels.
+	// A longer run and brackets inside a single-backtick span are literal.
+	for _, label := range []string{
+		"show `a `` ] b` here",
+		"show `a `` ] \\] b` here",
+	} {
+		for _, dest := range []string{"tree.md", "https://example.com/tree"} {
+			raw := "[" + label + "](" + dest + ")"
+			for _, admitted := range []bool{false, true} {
+				var seen []string
+				opts := ParseOptions{
+					Theme: spaceview.NewTheme(true, nil, nil), MapSource: true,
+					Links: func(value string) Action {
+						seen = append(seen, value)
+						if admitted {
+							return bracketLinkPolicy(value)
+						}
+						return Action{Value: value}
+					},
+				}
+				doc := Parse(raw, opts)
+				want := label
+				if !admitted {
+					want += " (" + dest + ")"
+				}
+				if got := RenderText(doc); got != want || len(seen) != 1 || seen[0] != dest {
+					t.Fatalf("%q admitted=%t: text %q, policy %q; want %q and %q", raw, admitted, got, seen, want, dest)
+				}
+				var actionText strings.Builder
+				for _, piece := range doc.Lines[0].Pieces {
+					if piece.Act.Value == dest {
+						if (piece.Act.Kind != IntentNone) != admitted {
+							t.Fatalf("unexpected action %+v", piece.Act)
+						}
+						actionText.WriteString(doc.Lines[0].Text[piece.Start:piece.End])
+					}
+				}
+				if actionText.String() != want {
+					t.Fatalf("action text %q, want %q", actionText.String(), want)
+				}
+				if admitted {
+					selection := SourceSelection{
+						Lines: doc.Lines, Sources: doc.Sources, Text: raw,
+						Render: func(text string) string { return RenderText(Parse(text, opts)) },
+					}
+					if got, ok := selection.Exact(0, 0, 0, len(label), true, true); !ok || got != raw {
+						t.Fatalf("quote=%q exact=%t want %q", got, ok, raw)
+					}
+				}
+			}
+		}
+	}
+}
