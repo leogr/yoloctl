@@ -45,7 +45,7 @@ click targets; own mentions stand out. Source mode shows Markdown syntax.
 Incoming terminal controls are inert. [2](#source-2) [3](#source-3) [4](#source-4)
 
 [FACT] Reply rows, the composer and message previews show a whitespace-folded
-summary of rendered Markdown, using a question prompt or the established
+summary of rendered Markdown, using the literal question prompt or the established
 verified outcome label when applicable. Code body text is literal; fence
 markers and link echoes are omitted. Reply and reference budgets remain 60
 and 24 runes respectively at grapheme boundaries. [12](#source-12)
@@ -75,4 +75,4 @@ switch from wcwidth to grapheme widths. [8](#source-8)
 10. <a id="source-10"></a> [Message marks](../../internal/markdownview/format_marks.go#L9) — `IsReorderingControl` and `MarkFormats`; `DisplayLine.CopyText` in body.go.
 11. <a id="source-11"></a> [Label and hover marks](../../internal/chatui/format_marks.go#L16) — `markedRuns`, `markLabels`, `trackFormatMarks` and `formatHint`; format_marks_test.go.
 
-12. <a id="source-12"></a> [Summary](../../internal/chatui/summary.go#L25) — `messageSummary`, `clipRunes`, shared `markdownview.Summary` (summary.go L19); replyLabel in transcript.go, previewLabel/previewCell in preview.go. Verified at `955262d06` and accompanying changes.
+12. <a id="source-12"></a> [Summary](../../internal/chatui/summary.go#L25) — `messageSummary`, `clipRunes`, shared `markdownview.Summary` (summary.go L19); replyLabel in transcript.go, previewLabel/previewCell in preview.go. Verified at `7ebe32590` and accompanying changes.

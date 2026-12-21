@@ -60,3 +60,19 @@ func TestClipRunesKeepsGraphemes(t *testing.T) {
 		t.Fatalf("no clip %q", got)
 	}
 }
+
+func TestLiteralQuestionInReplyAndReference(t *testing.T) {
+	m, _ := yourCallModel(t)
+	const prompt = "Delete __init__.py?"
+	arriveIn(m, "#space", refTarget, "sol", "sol", "```choices\n"+prompt+"\n- Yes\n- No\n```", t0)
+	reply(m, "r", "human", "human", refTarget, "Read "+sharedTarget, t0.Add(time.Minute))
+	frame := view(m)
+	for _, want := range []string{prompt, "sol: " + prompt, "Read ↗ sol: " + prompt} {
+		if !strings.Contains(frame, want) {
+			t.Errorf("missing %q:\n%s", want, frame)
+		}
+	}
+	if len(targetCells(m, actReply, refTarget)) == 0 || len(targetCells(m, actRef, refTarget)) == 0 {
+		t.Fatal("reply or reference lost its original target")
+	}
+}

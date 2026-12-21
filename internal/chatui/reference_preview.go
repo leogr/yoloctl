@@ -184,9 +184,10 @@ func (m *Model) referencePreviewResult(msg ReferenceLookupMsg) (tea.Cmd, bool) {
 		switch {
 		case msg.Message.ID == a.target && msg.Message.Channel == channel:
 			m.within(channel, func() { m.observeAnswer(msg.Message) })
-			// These are only the fields used by the inline label and hover.
+			// Keep the verified display fields used by the summary and hover.
 			result = crossRef{channel: channel, msg: &Message{
 				Channel: channel, Account: msg.Message.Account, Nick: msg.Message.Nick, Text: msg.Message.Text,
+				Artifact: msg.Message.Artifact, Attachments: slices.Clone(msg.Message.Attachments),
 			}}
 		case msg.Message.ID == "":
 			// The next read, if any, is chosen after Update finishes

@@ -121,4 +121,30 @@ func TestChannelLinkInStyledCode(t *testing.T) {
 	if got := lineOf(m, "c1", 0).Text; got != "look #other now" {
 		t.Fatalf("styled code: %q", got)
 	}
+	for _, tc := range []struct{ name, code string }{
+		{"plain", "`look `` #build now`"},
+		{"bold", "**`look `` #build now`**"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, actions := channelLinkModel(t, tc.code+" or #build")
+			line := lineOf(m, "c1", 0)
+			if got := strings.Join(channelActs(m, "c1", 0), " "); got != "#build=#build" {
+				t.Errorf("expected only the prose channel action: %q", got)
+			}
+			first := strings.Index(line.Text, "#build")
+			x, y := cellOf(t, m, "server:c1", 0, first+1)
+			clickAt(m, x, y)
+			if len(*actions) != 0 {
+				t.Fatalf("click in code joined a channel: %+v", *actions)
+			}
+			if line.Text != "look `` #build now or #build" {
+				t.Fatalf("code and prose rendering: %q", line.Text)
+			}
+			x, y = cellOf(t, m, "server:c1", 0, strings.LastIndex(line.Text, "#build")+1)
+			clickAt(m, x, y)
+			if len(*actions) != 1 || (*actions)[0].Kind != "join" || (*actions)[0].Channel != "#build" {
+				t.Fatalf("prose channel did not join: %+v", *actions)
+			}
+		})
+	}
 }

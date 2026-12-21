@@ -2,6 +2,7 @@ package chatui
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -343,5 +344,71 @@ func TestFetchedReferenceStopsInCompactChat(t *testing.T) {
 	m.Update(ReferenceLookupMsg{ID: req.ID, Channel: req.Channel})
 	if len(*calls) != 1 {
 		t.Fatalf("after hidden, issued next lookup in %s", (*calls)[1].Channel)
+	}
+}
+
+func TestFetchedReferencePreservesVerifiedFileSummary(t *testing.T) {
+	file := ArtifactRef{ID: "00000000-0000-4000-8000-000000000002", Name: "a.png", Bytes: 2048, SHA256: strings.Repeat("a", 64)}
+	const body = "[Image #1] Hold release."
+	const choices = "\n\n```choices\nShip?\n- Yes\n- No\n```"
+	for _, tc := range []struct {
+		name, text, summary string
+		artifact            *ArtifactRef
+		attachments         []AttachmentRef
+	}{
+		{name: "attachment and question fence", text: body + choices, summary: artifactLabel(&file) + " Hold release.", attachments: []AttachmentRef{{ArtifactRef: file, At: 0}}},
+		{name: "attachment", text: body, summary: artifactLabel(&file) + " Hold release.", attachments: []AttachmentRef{{ArtifactRef: file, At: 0}}},
+		{name: "artifact", text: "file announcement", summary: artifactLabel(&file), artifact: &file},
+		{name: "typed placeholder", text: body, summary: body},
+		{name: "typed placeholder and question fence", text: body + choices, summary: "Ship?"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _, _ := filterModel(t)
+			m.Update(tea.WindowSizeMsg{Width: 110, Height: 30})
+			m.Update(MembershipMsg{Channel: "#space", State: "joined"})
+			var calls []HistoryRequest
+			m.opts.FetchReference = func(r HistoryRequest) tea.Cmd {
+				calls = append(calls, r)
+				return nil
+			}
+			m.Update(IncomingMsg{Message: Message{ID: "source", Channel: "#space", Account: "mo", Nick: "opus",
+				Text: "Read " + sharedTarget + "\n\n| Link | Status |\n|---|---|\n| " + sharedTarget + " | Ready |"}})
+			if len(calls) != 1 || !calls[0].Preview || calls[0].Lookup != refTarget {
+				t.Fatalf("expected exact preview lookup: %+v", calls)
+			}
+			parent := Message{ID: refTarget, Channel: "#space", Account: "mq", Nick: "qa", Text: tc.text, Artifact: tc.artifact, Attachments: tc.attachments}
+			m.Update(ReferenceLookupMsg{ID: calls[0].ID, Channel: calls[0].Channel, Message: parent})
+			previewLines := func() []string {
+				var labels []string
+				for _, line := range m.body(&m.messages[m.indexOf("server:source")], m.lastTextWidth).lines {
+					if len(line.Subs) == 0 {
+						continue
+					}
+					labels = append(labels, line.Text)
+					for _, p := range line.Pieces {
+						if p.Act.Kind != actNone && (p.Act.Kind != actRef || p.Act.Value != refTarget) {
+							t.Errorf("preview acquired another action: %+v", p.Act)
+						}
+					}
+				}
+				return labels
+			}
+			view(m)
+			fetched := previewLines()
+			if got := m.fetchedReference(refTarget); got.msg == nil || m.messageSummary(got.msg) != tc.summary {
+				if got.msg == nil {
+					t.Fatal("lookup failed")
+				}
+				t.Errorf("fetched summary %q, want %q", m.messageSummary(got.msg), tc.summary)
+			}
+			if len(fetched) != 2 || len(targetCells(m, actRef, refTarget)) != 2 || len(m.Messages()) != 1 {
+				t.Fatalf("expected inline and table references only: %q", fetched)
+			}
+			m.Update(IncomingMsg{Message: parent})
+			view(m)
+			if loaded := previewLines(); !slices.Equal(fetched, loaded) {
+				t.Errorf("fetched previews %q differ from loaded %q", fetched, loaded)
+			}
+		})
 	}
 }

@@ -57,7 +57,8 @@ visible previews. Visible references without a held target can also
 preview one exact AIRC lookup, the same request used by `airc show --channel`.
 The current channel is tried first. After a definite miss, the next joined
 channel is checked only while the current painted frame shows the reference in uncovered cells. The result never
-adds a transcript row or pages history. [15](#source-15) A failed,
+adds a transcript row or pages history. It preserves the verified attachment and
+artifact display metadata for the same summary as the held message. [15](#source-15) A failed,
 refused or pending lookup, a self-reference and source view keep the token.
 A matching confirmed reply from the local account can disable the
 [question's choices](chat-quick-replies.md) in the reply's channel.
@@ -122,7 +123,7 @@ navigation.
 11. <a id="source-11"></a> [Unloaded reference search](../../internal/chatui/reference_lookup.go#L55-L190) — `lookupReference`, `nextReference`, `referenceResult`; cross-channel and invalidation tests in reference_lookup_test.go.
 12. <a id="source-12"></a> [History lookup transport](../../internal/chatstream/channel_history.go#L95) — `wireRequest`, `finishHistory`, `historyRecord`; bounded batch controls in channel_lookup_test.go; chat_view.go maps the separate result.
 13. <a id="source-13"></a> [Table-cell preview regressions](../../internal/chatui/preview_table_test.go#L1) — widths 30–140 open and closed with identical frames and preview only where the token is whole, the name rule, table Quote, cell ranges across load/evict/reload, the dropping guard, author hover; `previewCell`, `middleCut`, `keepTableShapes`, `baseRows`, `refAuthor` in preview.go.
-14. <a id="source-14"></a> [Fetched previews](../../internal/chatui/reference_preview.go#L29-L213) — visible rows, correlated exact results, answer tracking, fallback and cache.
+14. <a id="source-14"></a> [Fetched previews](../../internal/chatui/reference_preview.go#L29-L214) — visible rows, correlated exact results, answer tracking, fallback and cache.
 15. <a id="source-15"></a> [Exact lookup scheduling](../../internal/chatstream/channel_history.go#L35-L111) — one automatic lookup at a time, behind explicit history, same `AROUND msgid=… 1`.
 
 16. <a id="source-16"></a> [Explicit message links](../../internal/chatui/file_links.go#L116) — `messageLinks` applies the existing destination denial before reference admission; `TestResumedMarkdownExplicitMessageReference`, `TestResumedMarkdownExplicitTargetsStayIntact`, `TestResumedMarkdownReferenceLabelAndOccurrences` in resumed_markdown_test.go; `TestTicketFollowSingleReference` in followview. Verified at `955262d06` and accompanying changes.

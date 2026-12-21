@@ -228,10 +228,10 @@ func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 			continue
 		case c == '`':
 			run := countRun(line[i:], '`')
-			if end := strings.Index(line[i+run:], strings.Repeat("`", run)); end >= 0 && countRun(line[i+run+end:], '`') == run {
+			if end := linkCodeSpanEnd(line, i+run, run); end >= 0 {
 				flush(i)
-				emitSpan(line[i+run:i+run+end], Span{Style: code, Code: true}, i+run, i+run+end)
-				i += run + end + run
+				emitSpan(line[i+run:end-run], Span{Style: code, Code: true}, i+run, end-run)
+				i = end
 				plain = i
 				continue
 			}

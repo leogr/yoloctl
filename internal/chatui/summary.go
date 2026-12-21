@@ -32,7 +32,7 @@ func (m *Model) messageSummary(msg *Message) string {
 		v = m.channelView
 	}
 	if c, ok := v.messageChoices(msg); ok {
-		return markdownview.Summary(c.Prompt, markdownview.SummaryOptions{})
+		return strings.Join(strings.Fields(oneLine(c.Prompt)), " ")
 	}
 	var outcomes []outcomePresentation
 	if strings.Contains(msg.Text, markdownview.ChoiceOutcomePrefix) {
