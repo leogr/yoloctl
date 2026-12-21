@@ -93,7 +93,7 @@ func (m *Model) quoteSource(i int) ([]quoteLine, bool, string) {
 	if c, ok := m.messageChoices(msg); ok && !m.source {
 		text = c.Context
 	}
-	displayLinesMap(m.widthMethod, text, m.source, m.theme, m.self, &srcs, diagramLookup(body), m.opts.Commands, msg.Text, nil, m.imagePolicy(msg, msg.Text, m.canShowPictures() || m.previewShown(msg)), m.linkPolicy(messageKey(*msg), msg.Text), m.defaultLinkPolicy(messageKey(*msg), msg.Text))
+	displayLinesMap(m.widthMethod, text, m.source, m.theme, m.self, &srcs, diagramLookup(body), m.opts.Commands, msg.Text, nil, m.imagePolicy(msg, msg.Text, m.canShowPictures() || m.previewShown(msg)), m.linkPolicy(messageKey(*msg), msg.Text), m.showLinkPolicy(messageKey(*msg), msg.Text))
 	lines := body.lines // with previews and drawings
 	if len(lines) != len(srcs) {
 		return nil, false, quoteCut

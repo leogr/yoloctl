@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/tui/panes"
 	"github.com/leogr/yoloctl/internal/tui/tabs"
@@ -67,9 +69,8 @@ func (m *model) pinLaunchArgs(args []string) []string {
 // now, or (opened) only by the argv it was started with, which a follow
 // replaces with its resolved form once it registers.
 type typedMatch struct {
-	tab    *tabs.Tab
-	pane   *panes.Pane
-	opened bool
+	tab  *tabs.Tab
+	pane *panes.Pane
 }
 
 // typedMatchOf finds the running pane a pinned line would show: the focused
@@ -82,7 +83,7 @@ func (m *model) typedMatchOf(pinned []string) (typedMatch, bool) {
 		case paneViewKey(p).shows(key):
 			return typedMatch{tab: t, pane: p}, true
 		case p.Opened != nil && openerViewKey(p.Opened).shows(key):
-			return typedMatch{tab: t, pane: p, opened: true}, true
+			return typedMatch{tab: t, pane: p}, true
 		}
 		return typedMatch{}, false
 	}
@@ -103,6 +104,37 @@ func (m *model) typedMatchOf(pinned []string) (typedMatch, bool) {
 	return typedMatch{}, false
 }
 
+// ResolveRelativeFollow uses the host's shared file resolver off the UI loop.
+var ResolveRelativeFollow func(context.Context, string, string) filelink.SearchResult
+
+type relativeFollowResult struct {
+	args       []string
+	generation uint64
+	submission uint64
+	result     filelink.SearchResult
+}
+
+func (m *model) finishRelativeFollow(msg relativeFollowResult) tea.Cmd {
+	if msg.generation != m.spaceGeneration || msg.submission != m.paletteSubmission {
+		return nil
+	}
+	if len(msg.result.Matches) != 1 {
+		m.openLive(msg.args)
+		return nil
+	}
+	target := msg.result.Matches[0]
+	args := followTargetArgs(target)
+	v, _ := parseReopenView(msg.args)
+	if v.format != "" && v.format != "auto" {
+		args = append(args[:len(args)-2], append([]string{"--format", v.format}, args[len(args)-2:]...)...)
+	}
+	if tab, pane := m.findView(openerViewKey(args), func(p *panes.Pane) bool { return p.Session != nil && live(p) }); pane != nil {
+		return m.bringForward(tab, pane, "follow "+target.Path)
+	}
+	m.openLive(args)
+	return nil
+}
+
 // reuseTyped brings forward the view a typed live command would open. It
 // reports whether it took the command, and the command that fades its
 // status.
@@ -111,33 +143,35 @@ func (m *model) reuseTyped(args []string) (bool, tea.Cmd) {
 		return false, nil
 	}
 	pinned := m.pinLaunchArgs(args)
+	if relativeVMFollow(pinned) {
+		if ResolveRelativeFollow == nil {
+			return false, nil
+		}
+		v, _ := parseReopenView(pinned)
+		generation, submission := m.spaceGeneration, m.paletteSubmission
+		return true, func() tea.Msg {
+			ctx, cancel := context.WithTimeout(context.Background(), hostFailSafe)
+			defer cancel()
+			return relativeFollowResult{args: pinned, generation: generation, submission: submission, result: ResolveRelativeFollow(ctx, v.space, v.path)}
+		}
+	}
 	first, ok := m.typedMatchOf(pinned)
 	if !ok {
 		return false, nil
 	}
-	if first.opened && relativeVMFollow(pinned) && registered(first.pane) {
-		// A relative line matched only by what the pane was opened with: it
-		// is not checked against the space's folder now (Q4 b), so the
-		// notice names the file brought forward.
-		v, _ := parseReopenView(first.pane.Args)
-		return true, m.bringForward(first.tab, first.pane, "follow "+v.path)
-	}
+
 	return true, m.bringForward(first.tab, first.pane, "")
 }
 
-// relativeVMFollow reports a follow of a relative path in a space: the one
-// line whose file depends on the space's current default folder.
+// relativeVMFollow reports a VM Follow operand needing a fresh space search.
 func relativeVMFollow(pinned []string) bool {
 	v, ok := parseReopenView(pinned)
 	return ok && v.kind == "follow" && !v.host && v.path != "" && !filepath.IsAbs(v.path) && v.path != "~" && !strings.HasPrefix(v.path, "~/")
 }
 
-// registered reports a follow pane whose argv is already its resolved form.
-func registered(p *panes.Pane) bool { return !slices.Equal(p.Args, p.Opened) }
-
 // bringForward shows p, ending a sibling's zoom that hides it. It says so
 // only when it moved the person (another tab or pane, or a zoom ended), or
-// with the full path of a relative follow (Q4 b); a view already in front
+// with the full path of a resolved relative follow; a view already in front
 // gets no message.
 func (m *model) bringForward(t *tabs.Tab, p *panes.Pane, fullPath string) tea.Cmd {
 	z := t.Layout.Zoomed()

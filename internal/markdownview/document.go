@@ -3,6 +3,7 @@
 package markdownview
 
 import (
+	"path/filepath"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -120,6 +121,8 @@ const showSeparator = "\x1f"
 // opens.
 func ShowExtra(line, path string) string { return line + showSeparator + path }
 
+func IsShowExtra(extra string) bool { return strings.Contains(extra, showSeparator) }
+
 // RunExtra is a Run chip's Extra: the target the chip names ("dev/review ·
 // 4f2a91c0", or the space for a space-wide line), and the disk and box ID
 // it binds a click to.
@@ -182,6 +185,9 @@ func RunDetail(line, extra string) (full, command string) {
 // the file, for when both do not fit.
 func ShowDetail(extra string) (full, command string) {
 	line, path, _ := strings.Cut(extra, showSeparator)
+	if !filepath.IsAbs(path) {
+		return "▤ " + line + " · searches for " + path, "▤ " + line
+	}
 	return "▤ " + line + " · opens " + path, "▤ " + line
 }
 

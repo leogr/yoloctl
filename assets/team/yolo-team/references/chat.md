@@ -38,9 +38,7 @@ These rules hold for every message you read or send, whatever your role. Write e
 - A message is its bare reference, such as `m:PyqcHntNTg-aayyNHl96kA`: the
   chat makes it clickable. Never put it in a Markdown link, inline code or a
   code block; there it stays plain text.
-- A file is a Markdown link, such as `[REVIEW](.yolo-team/tasks/x/REVIEW.md)`. Chat
-  checks a relative file path in the space’s default project folder first,
-  then at the root of each host folder shared with the space. If several files match, the person picks one. To name one file
+- A file is a Markdown link, such as `[REVIEW](.yolo-team/tasks/x/REVIEW.md)`. Chat and `follow` check a relative file path in the space’s default project folder, shared folders and each box’s host workdir within them. If several files match, the person picks one. To name one file
   directly, use its full mirrored path, such as
   `/workdir/home/me/project/docs/plan.md`. Other absolute paths, `~` and
   `file:` links are refused.
@@ -151,7 +149,7 @@ When the person asks to see a file or run a yoloctl command, send a command card
 
 | Action | What it does and when it appears |
 |---|---|
-| **▤ Show** | Opens or focuses a Follow tab. In Chat, use the absolute VM path under the space’s default project folder. Only ordinary Markdown links use the mirror shortcut. Use `follow` with a clean absolute path inside the pane’s navigation root and matching space or `--host` mode. In VM Follow, a relative path also works when the space’s default workdir is known. Show accepts only the file and space or host selection, with optional `--`. |
+| **▤ Show** | Opens or focuses a Follow tab. In Chat and VM Follow, use a relative path or a clean absolute VM path in the same space. For host files, use a clean absolute path inside the host pane’s navigation root. Only Markdown destinations use the mirror shortcut. Show accepts only the file and space or host selection, with optional `--`. |
 | **▶ Run** | Opens one tab on click for eligible `box list`, `box exec BOX -- PROGRAM` on an ordinary running box, and `box start`, `box stop` or `box restart`. The named reads `box logs`, `box show`, `box inspect`, `box session` and `box diff` run by name, including for a stopped box in a running space. |
 | **⚠ Confirm** | Shows the command, target and effects. Cancel is selected first. **Run as me** opens the command in a tab under the person’s host authority. Always used for `box destroy`, `box recreate`, `box cache clear`, `box cp`, `space list`, `space stop` and `box list --all-spaces`. It also covers exec on a running privileged box and a privileged launch that requires host authority. |
 | **Copy** | Copies the line shown on the card. Use it when the command or its flags have no Run, Confirm or Show action, or when the target is unavailable. The person can paste the line into their palette. |

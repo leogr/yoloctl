@@ -1,6 +1,6 @@
 # TUI palette reuse of open views
 
-Verification: `11f937a2c03829ed4936d93f8902abd1ab975cd3` and accompanying changes; re-read cited symbols when changing behavior.
+Verification: `2b6e6c0a9af09bf5cb68de81ba5462cdd6e08b67` and accompanying changes.
 
 [FACT] A live command typed in the palette brings forward the running view
 that already shows it instead of opening a second copy. Prefix `c` never
@@ -14,8 +14,7 @@ the identical command line matches, so a bare `--host`, which follows every
 space, differs from `--host` with a space name). A shell, an SSH session, an
 editor or any other live command opens anew. An empty pane in the current
 tab takes the command first, as before; reuse applies when there is none.
-These are leogr's answers to the design's questions (Q1 a, Q2 a; Q3 keeps
-slice A's key; Q4 b, below), each one package switch
+The live-command and empty-pane choices use two package switches
 (`reuseEveryLiveCommand`, `emptyPaneFirst`), not a setting. [1](#source-1)
 
 [FACT] The lookup pins the typed argv as a launch does (`pinLaunchArgs`,
@@ -24,7 +23,7 @@ also used by `startPane`), so `box attach coder` finds the pane opened as
 other flags or a chat click's exact-session guards stay separate views
 (slice A's view key). A pane keeps the argv it was opened with (`Opened`)
 beside `Args`, which a follow replaces with its resolved form when it
-registers; a typed line matches either. Only running panes count. The
+registers. A relative VM Follow line is resolved afresh against the registered target as described below. Only running panes count. The
 focused pane of the current tab comes first, then the current tab, then
 tab and pane order. A match hidden by a zoomed sibling ends the zoom.
 [1](#source-1) [3](#source-3)
@@ -38,17 +37,13 @@ of a zoom, shows `already open · ^Q c opens it again in a new tab` (the
 configured prefix). leogr chose this placement for now, to be reviewed.
 [1](#source-1)
 
-[FACT] A relative follow line in a space matched only by what a registered
-pane was opened with comes forward without reading the space's default
-folder again, so it may show an earlier file; the notice then names the file
-it brought forward (`follow /old/docs/x.md was already open · …`), also when
-that view was in front.
+[FACT] A typed relative VM Follow line resolves afresh off the input loop. A unique match can focus a live view with the resolved path, space, root and format. The notice names the file it brought forward. On a miss, tie or incomplete lookup the normal Follow command handles resolution and selection.
 [1](#source-1)
 
 [FACT] Tests cover the attach forms, other space, flags, an ended view, a
 shell, every-command reuse, chat, space view and a followed log, the empty
 pane both ways, the focused copy, a zoom, prefix `c` and a palette command,
-a relative follow line before and after its pane registered, follow formats
+a relative follow line that resolves to an open bounded pane and a later tie, follow formats
 and the header status at 120 and 80 columns with its fade. [2](#source-2)
 
 [FACT] The lookup uses slice A's view key as it is, which holds a follow's

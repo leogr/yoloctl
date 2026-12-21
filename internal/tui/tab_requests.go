@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -58,14 +59,28 @@ func (m *model) tabRequestHandler(args []string, self *atomic.Pointer[term.Sessi
 		}
 
 		requestNavigation := navigation
-		if chat && navigation != nil && r.Op == "follow" {
-			requestNavigation = chatFollowOrigin(r, navigation, currentChatMount)
+		if navigation != nil && r.Op == "follow" && (chat || isFollow) {
+			if t, err := r.FollowTarget(); err == nil && t.Origin != "" {
+				requestNavigation = nil
+				if VerifyFileOrigin != nil {
+					ctx, cancel := context.WithTimeout(context.Background(), hostFailSafe)
+					origin, err := VerifyFileOrigin(ctx, *navigation, t)
+					cancel()
+					if err == nil {
+						requestNavigation = &origin
+					}
+				}
+			} else if chat {
+				requestNavigation = chatFollowOrigin(r, navigation, currentChatMount)
+			}
 		}
 		if m.program != nil {
 			m.program.Send(tabRequestMsg{req: r, chat: chat, from: self.Load(), generation: generation, navigation: requestNavigation, source: self})
 		}
 	}
 }
+
+var VerifyFileOrigin func(context.Context, filelink.Context, filelink.Target) (filelink.Context, error)
 
 // This runs in the private tab reader, where grant I/O cannot hold the UI.
 // The per-request context never replaces the pane's registered picture root.
@@ -225,13 +240,15 @@ func navigationForSource(args []string, r termio.TabRequest) (filelink.Context, 
 		return c, false
 	}
 	if v.kind == "chat" {
-		return c, c.Base == c.Root && r.FollowPath == ""
+		return c, c.Base == c.Root && c.SpaceDefault == "" && r.FollowPath == ""
 	}
 	root := v.root
 	if root == "" {
 		root = v.navigationRoot
 	}
-	if r.FollowBounded != (v.root != "") || r.FollowPath == "" || root != "" && root != c.Root || filepath.IsAbs(v.path) && v.path != r.FollowPath {
+	relativeSelection := !v.host && v.root == "" && v.navigationRoot == "" && relativeVMFollow(args)
+	boundMatches := r.FollowBounded == (v.root != "") || relativeSelection && r.FollowBounded
+	if !boundMatches || r.FollowPath == "" || root != "" && root != c.Root || filepath.IsAbs(v.path) && v.path != r.FollowPath {
 		return c, false
 	}
 	return c, true

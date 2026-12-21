@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/chatimage"
+	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
@@ -27,6 +28,7 @@ import (
 type PictureRequest struct {
 	Request, Generation uint64
 	Path, Caption       string
+	Target              filelink.Target
 	Cols, Rows          int
 }
 
@@ -64,6 +66,7 @@ type picture struct {
 	request    uint64
 	asked      uint64 // when Show asked for it, for the limit's oldest
 	path       string // the admitted file
+	target     filelink.Target
 	caption    string
 	total      int // its group's references when Show was pressed
 	token      string
@@ -332,8 +335,26 @@ func (m *Model) togglePicture(a markdownview.Action) tea.Cmd {
 		}
 		redraw = true
 	}
+	if m.opts.FileSearch != nil {
+		cmd := m.findFile(a)
+		if redraw {
+			return tea.Batch(cmd, m.work(false, true))
+		}
+		return cmd
+	}
+	t, admitted := m.admissions[a.Value]
+	if admitted {
+		return m.openSelectedPicture(a, t, redraw)
+	}
+	if redraw {
+		return m.work(false, true)
+	}
+	return nil
+}
+func (m *Model) openSelectedPicture(a markdownview.Action, t filelink.Target, redraw bool) tea.Cmd {
+	key := a.Extra
 	var cmds []tea.Cmd
-	if t, admitted := m.admissions[a.Value]; admitted && m.pics.supported && m.opts.PreviewImage != nil {
+	if m.pics.supported && m.opts.PreviewImage != nil {
 		if m.pics.byKey == nil {
 			m.pics.byKey = map[string]*picture{}
 		}
@@ -345,7 +366,7 @@ func (m *Model) togglePicture(a markdownview.Action) tea.Cmd {
 			total = m.view.pictureTotals[keyGroup(key)]
 		}
 		m.pics.next++
-		p := &picture{asked: m.pics.next, path: t.Path, caption: "▣ " + path.Base(a.Value), total: total}
+		p := &picture{asked: m.pics.next, path: t.Path, target: t, caption: "▣ " + path.Base(a.Value), total: total}
 		m.pics.byKey[key] = p
 		cmds = append(cmds, m.askPicture(p))
 	}
@@ -360,7 +381,7 @@ func (m *Model) askPicture(p *picture) tea.Cmd {
 	m.pics.next++
 	p.request = m.pics.next
 	p.want, p.wantRows = m.pictureArea()
-	return m.opts.PreviewImage(PictureRequest{Request: p.request, Generation: m.pics.generation, Path: p.path, Caption: p.caption, Cols: p.want, Rows: p.wantRows})
+	return m.opts.PreviewImage(PictureRequest{Request: p.request, Generation: m.pics.generation, Path: p.path, Target: p.target, Caption: p.caption, Cols: p.want, Rows: p.wantRows})
 }
 
 // refitPictures asks again for a shown picture the view's current area

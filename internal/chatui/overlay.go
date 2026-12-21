@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/linkview"
 	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
@@ -263,7 +264,7 @@ func (m *Model) overlayKey(k tea.KeyPressMsg) tea.Cmd {
 		switch o.kind {
 		case overlayFile:
 			o.followSelection = true
-			o.index = max(o.index-1, 0)
+			o.index = linkview.MoveChoice(o.index, -1, len(o.files.search.Matches))
 		case overlaySettings, overlayFilter, overlayPinned:
 			o.index = max(o.index-1, 0)
 		default:
@@ -279,7 +280,7 @@ func (m *Model) overlayKey(k tea.KeyPressMsg) tea.Cmd {
 			o.index = min(o.index+1, len(o.choices)-1)
 		case overlayFile:
 			o.followSelection = true
-			o.index = min(o.index+1, len(o.files.search.Matches)-1)
+			o.index = linkview.MoveChoice(o.index, 1, len(o.files.search.Matches))
 		default:
 			o.scroll++
 		}
@@ -621,13 +622,14 @@ func (m *Model) overlayLines(base []string, width int) []string {
 		title, rows, rowItems, buttons, hint = m.manageView(inner)
 	case overlayFile:
 		title, hint = "Choose a file", "↑↓ choose · Enter open"
-		for i, target := range o.files.search.Matches {
-			for _, parts := range flowParts(m.widthMethod, m.markedRuns(deco(target.Path, spaceview.Style{FG: t.Label}), true), max(inner-2, 1), false) {
-				marked[len(rows)] = overlayFormatRow{start: 2, runs: parts}
-				rows = append(rows, paint(m.widthMethod, parts, runsWidth(m.widthMethod, parts), 0, nil, spaceview.Style{}))
-				rowItems = append(rowItems, i)
-			}
+		pathRows, items := linkview.ChoiceRows(o.files.search.Matches, func(path string) [][]run {
+			return flowParts(m.widthMethod, m.markedRuns(deco(path, spaceview.Style{FG: t.Label}), true), max(inner-2, 1), false)
+		})
+		for _, parts := range pathRows {
+			marked[len(rows)] = overlayFormatRow{start: 2, runs: parts}
+			rows = append(rows, paint(m.widthMethod, parts, runsWidth(m.widthMethod, parts), 0, nil, spaceview.Style{}))
 		}
+		rowItems = items
 	case overlayConfirm:
 		title = "Start and attach " + o.target.Box + "?"
 		id := o.target.BoxID

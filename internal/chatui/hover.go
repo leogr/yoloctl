@@ -342,6 +342,9 @@ func (m *Model) hoverHint() []run {
 				// A command chip: the file it shows and its whole command.
 				// The file and whole command are shown above the footer (chipDetail).
 				name, what = "Show", "click to show"
+				if len(m.fileHoverResult(h).Matches) > 1 {
+					what = "click to choose a file"
+				}
 			} else if m.opts.StandaloneFiles {
 				name, what = openFilesInTUI, h.act.Value
 				if m.width < m.widthMethod.StringWidth(" ▸ "+name) {

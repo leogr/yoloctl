@@ -345,7 +345,16 @@ func (img *standaloneImages) answerFile(msg standalonePreviewMsg) tea.Cmd {
 		superseded = img.endJob(j)
 	}
 	nav, readFile, path := *img.nav, img.readFile, msg.frame.Path
-	img.startJob(msg.req, msg.frame, func(ctx context.Context) ([]byte, error) { return readFile(ctx, nav, path) })
+	img.startJob(msg.req, msg.frame, func(ctx context.Context) ([]byte, error) {
+		if msg.frame.FileOrigin != "" {
+			var err error
+			nav, err = verifyFileOrigin(ctx, nav, filelink.Target{Mode: nav.Mode, Space: nav.Space, Root: msg.frame.FileRoot, Path: path, Origin: msg.frame.FileOrigin})
+			if err != nil {
+				return nil, err
+			}
+		}
+		return readFile(ctx, nav, path)
+	})
 	return tea.Batch(superseded...)
 }
 

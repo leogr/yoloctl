@@ -62,6 +62,9 @@ func (msg imageMsg) linkedImage() (filelink.Context, bool) {
 		return filelink.Context{}, false
 	}
 	t := filelink.Target{Mode: c.Mode, Space: c.Space, Root: c.Root, Path: msg.frame.Path}
+	if msg.frame.FileOrigin != "" {
+		return *c, VerifyFileOrigin != nil && filelink.CleanAbsolute(msg.frame.FileRoot) && filelink.Within(msg.frame.Path, msg.frame.FileRoot)
+	}
 	return *c, c.Accept(t)
 }
 
@@ -647,7 +650,15 @@ func (m *model) answerLinkedImage(msg imageMsg) tea.Cmd {
 	read, path := ReadLinkedImage, msg.frame.Path
 	go func() {
 		defer cancel()
-		data, err := read(ctx, c, path)
+		var err error
+		if msg.frame.FileOrigin != "" {
+			target := filelink.Target{Mode: c.Mode, Space: c.Space, Root: msg.frame.FileRoot, Path: path, Origin: msg.frame.FileOrigin}
+			c, err = VerifyFileOrigin(ctx, c, target)
+		}
+		var data []byte
+		if err == nil {
+			data, err = read(ctx, c, path)
+		}
 		var prepared chatimage.Prepared
 		if err == nil {
 			prepared, err = chatimage.Prepare(data, job.cellW, job.cellH, msg.frame.MaxCols, msg.frame.MaxRows)

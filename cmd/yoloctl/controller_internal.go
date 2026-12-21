@@ -148,6 +148,7 @@ var controllerOperations = map[string]controller.Operation{
 	"agent.status":          {},
 	"space.settings":        {},
 	"space.inventory":       {},
+	"space.workdirs":        {},
 	"space.telemetry":       {},
 	"space.storage":         {},
 	"space.storage.set":     {Mutates: true, EffectGated: true, Footprint: controller.FootprintGlobal},

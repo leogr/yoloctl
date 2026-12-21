@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leogr/yoloctl/internal/filelink"
+	"github.com/leogr/yoloctl/internal/linkview"
 	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
@@ -137,6 +139,9 @@ func (m *Model) activateLink(a markdownview.Action) tea.Cmd {
 	if m.opening {
 		return nil
 	}
+	if m.opts.FileSearch != nil {
+		return m.findFile(a)
+	}
 	t, ok := m.admissions[a.Value]
 	if !ok {
 		return nil
@@ -184,4 +189,101 @@ func (m *Model) browserView() tea.View {
 	m.linkPrompt.scroll = scroll
 	v.SetContent(content)
 	return v
+}
+
+// Literal command operands and Markdown destinations keep distinct cache keys.
+func (m *Model) fileInputKey(a markdownview.Action) string {
+	if m.opts.FileSearch != nil && markdownview.IsShowExtra(a.Extra) {
+		return "\x00" + a.Value
+	}
+	return a.Value
+}
+func (m *Model) showPolicy(admissions filelink.Admissions, raw string) markdownview.LinkPolicy {
+	if m.opts.FileSearch == nil {
+		return linkview.Policy(admissions, raw)
+	}
+	literal := filelink.Admissions{}
+	for key, target := range admissions {
+		if strings.HasPrefix(key, "\x00") {
+			literal[key[1:]] = target
+		}
+	}
+	return linkview.LiteralPolicy(literal)
+}
+func (m *Model) admitFiles(ctx context.Context, batch []string) filelink.Admissions {
+	if m.opts.FileSearch == nil {
+		return m.opts.Navigation.AdmitDestinations(ctx, batch)
+	}
+	inputs := make([]filelink.Input, 0, len(batch))
+	for _, key := range batch {
+		inputs = append(inputs, filelink.Input{Value: strings.TrimPrefix(key, "\x00"), Literal: strings.HasPrefix(key, "\x00")})
+	}
+	out := filelink.Admissions{}
+	for input, res := range m.opts.FileSearch.FindInputs(ctx, inputs) {
+		if len(res.Matches) > 0 {
+			key := input.Value
+			if input.Literal {
+				key = "\x00" + key
+			}
+			out[key] = res.Matches[0]
+		}
+	}
+	return out
+}
+
+type fileSearchMsg struct {
+	gen    uint64
+	key    string
+	action markdownview.Action
+	result filelink.SearchResult
+}
+
+func (m *Model) findFile(a markdownview.Action) tea.Cmd {
+	if m.opening {
+		return nil
+	}
+	if _, ok := m.admissions[m.fileInputKey(a)]; !ok {
+		return nil
+	}
+	m.opening = true
+	input := filelink.Input{Value: a.Value, Literal: markdownview.IsShowExtra(a.Extra)}
+	gen, key := m.gen, m.snapshot.Key
+	return func() tea.Msg {
+		return m.jobs.run(func(ctx context.Context) tea.Msg {
+			return fileSearchMsg{gen: gen, key: key, action: a, result: m.opts.FileSearch.FindInputs(ctx, []filelink.Input{input})[input]}
+		})
+	}
+}
+func (m *Model) finishFileSearch(msg fileSearchMsg) tea.Cmd {
+	m.opening = false
+	if msg.gen != m.gen || msg.key != m.snapshot.Key || m.source || m.linkPrompt != nil {
+		return nil
+	}
+	if msg.result.Err != nil {
+		m.notice = markdownview.Plain(msg.result.Err.Error())
+		return nil
+	}
+	if len(msg.result.Matches) == 0 {
+		m.notice = "File unavailable. Press r to refresh links."
+		m.resetLinkAdmissions()
+		return m.work(false, true)
+	}
+	if len(msg.result.Matches) > 1 {
+		m.filePicker = linkview.NewPicker(msg.result.Matches)
+		m.fileChoice = msg
+		return nil
+	}
+	return m.checkSearchFile(msg, msg.result.Matches[0])
+}
+func (m *Model) checkSearchFile(msg fileSearchMsg, t filelink.Target) tea.Cmd {
+	if msg.gen != m.gen || msg.key != m.snapshot.Key {
+		return nil
+	}
+	m.opening = true
+	return func() tea.Msg {
+		return m.jobs.run(func(ctx context.Context) tea.Msg {
+			_, err := m.opts.FileSearch.Check(ctx, t)
+			return localCheckMsg{gen: msg.gen, key: msg.key, target: t, picture: msg.action, err: err}
+		})
+	}
 }

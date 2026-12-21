@@ -2,6 +2,7 @@ package chatui
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"slices"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/chatstream"
+	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
@@ -63,6 +65,7 @@ type PreviewRequest struct {
 	Request, Generation uint64
 	Channel, MessageID  string
 	Artifact            ArtifactRef
+	Target              filelink.Target
 	Path                string                        // a picture the message links to, admitted in the pane's context, instead of Artifact
 	Posted              *markdownview.ArtifactLocator // scope of an explicit posted-picture reference
 	Chip                string
@@ -91,10 +94,12 @@ type imagePreview struct {
 	token      string // empty while pending
 	id         uint32
 	cols, rows int
-	format     string         // what the host decoded; "gif" is its first frame
-	animated   bool           // a GIF with more frames than the one shown
-	auto       bool           // asked for by the chat itself, not a person
-	file       string         // notImageKey of its artifact
+	format     string // what the host decoded; "gif" is its first frame
+	animated   bool   // a GIF with more frames than the one shown
+	auto       bool   // asked for by the chat itself, not a person
+	file       string // notImageKey of its artifact
+	target     filelink.Target
+	caption    string
 	posted     *postedPicture // authenticated source of a linked posted image
 }
 
@@ -318,6 +323,19 @@ func (m *Model) showPreview(msg *Message, k int, auto bool) tea.Cmd {
 		return m.showPostedPicture(msg, k, a)
 	}
 	arts := previewArtifacts(msg)
+	if dest := m.pictureDestination(msg, k); !auto && m.opts.FileSearch != nil && dest != "" {
+		key, ok := m.fileMessage(messageKey(*msg))
+		input := filelink.Input{Value: dest}
+		if !ok || m.linksOpening || len(m.fileSearches[key][input].Matches) == 0 || !m.canPreview(msg) {
+			return nil
+		}
+		origin := fileOpenedMsg{key: key, view: m.channelView, epoch: m.linkEpoch, destination: dest, input: input, picture: &k}
+		return m.checkFile(func(ctx context.Context) fileOpenedMsg {
+			result := m.opts.FileSearch.FindInputs(ctx, []filelink.Input{input})[input]
+			origin.search = &result
+			return origin
+		})
+	}
 	if file, caption, ok := m.localPicture(msg, k); ok && !auto {
 		if !m.canPreview(msg) {
 			m.say(levelNotice, "Image previews are not available in this terminal")
@@ -488,14 +506,14 @@ func (m *Model) requestArtifactPreview(msg *Message, k int, art ArtifactRef, aut
 
 // requestLocalPreview asks the host for picture chip k of msg, the admitted
 // file at path.
-func (m *Model) requestLocalPreview(msg *Message, k int, file, caption string, order uint64) tea.Cmd {
+func (m *Model) requestLocalPreview(msg *Message, k int, target filelink.Target, caption string, order uint64) tea.Cmd {
 	m.previewSeq++
 	p := &imagePreview{key: messageKey(*msg), chip: k, channel: msg.Channel, request: m.previewSeq,
-		generation: m.previewCap.Generation, want: m.previewWidth(), wantRows: m.imageRowsFor(msg, k), file: "file:" + file, order: order}
+		generation: m.previewCap.Generation, want: m.previewWidth(), wantRows: m.imageRowsFor(msg, k), file: "file:" + target.Path, order: order, target: target, caption: caption}
 	m.previews = append(m.previews, p)
 	m.touch()
 	return m.opts.PreviewImage(PreviewRequest{Request: m.previewSeq, Generation: m.previewCap.Generation, Channel: msg.Channel,
-		MessageID: msg.ID, Path: file, Chip: caption, Cols: p.want, Rows: p.wantRows, Order: order})
+		MessageID: msg.ID, Path: target.Path, Target: target, Chip: caption, Cols: p.want, Rows: p.wantRows, Order: order})
 }
 
 // resizePreview refits one shown preview at a time. The hosts share one
@@ -516,7 +534,9 @@ func (m *Model) resizePreview() tea.Cmd {
 		release := m.releaseOne(p)
 		before := m.previewSeq
 		var request tea.Cmd
-		if p.posted != nil {
+		if p.target.Path != "" {
+			request = m.requestLocalPreview(&m.messages[i], p.chip, p.target, p.caption, p.order)
+		} else if p.posted != nil {
 			request = m.requestArtifactPreview(&m.messages[i], p.chip, p.posted.artifact, false, p.posted, p.order)
 		} else {
 			request = m.requestPreview(&m.messages[i], p.chip, p.isGIF(), p.auto, p.order)

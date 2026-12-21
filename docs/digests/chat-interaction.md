@@ -1,6 +1,6 @@
 # Native chat input and message actions
 
-Verification: `6eaae0184488765df1d718b4f2381e4dff228e6f` and accompanying changes; re-read affected cited symbols when changing behavior. Navigation symbols re-read at `6c1a31b6c61afad0dcdd10225bacb573e3800cee` and accompanying changes.
+Verification: `2b6e6c0a9af09bf5cb68de81ba5462cdd6e08b67` and accompanying changes.
 
 [FACT] Chat uses the [Markdown fallback ladder](markdown-renderer.md): labelled
 records explain narrow tables; notices explain limits. Labels/notices preserve
@@ -10,7 +10,7 @@ mode and resize, dormant while wrapping open; eviction removes it. Budget refusa
 with a notice without forgetting the requested state. Copy includes hidden reached cells; within-cell drags stay partial.
 [17](#source-17) [18](#source-18)
 
-[FACT] An ordinary Markdown file link opens its only readable match.
+[FACT] An ordinary Markdown file link opens its only readable match from the space search bases, including covered declared host workdirs.
 **Choose a file** lists multiple matches as full paths, with the default
 first when it matches. Up and Down move the selection. Page Up, Page Down
 and the wheel scroll the wrapped paths. Enter opens the visibly marked

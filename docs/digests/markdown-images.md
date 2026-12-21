@@ -1,6 +1,6 @@
 # Markdown pictures of local files
 
-Verification: `6b8c08b1880a536574df7e461e8b64394bce5654`. Updated source anchors checked at `eb2f9469` and accompanying changes. Chat picture admission verified at `6c1a31b6c61afad0dcdd10225bacb573e3800cee` and accompanying changes.
+Verification: `2b6e6c0a9af09bf5cb68de81ba5462cdd6e08b67` and accompanying changes.
 
 See [posted images](markdown-posted-images.md) for `yoloctl://artifact/…`.
 
@@ -37,9 +37,7 @@ directory, and a path outside the root or the space's live grants are
 refused. [4](#source-4)
 
 [FACT] The image channel carries such a request as the `file` source with the
-absolute path. The TUI gives the channel to Follow panes as to chat panes and
-reads a file request inside the pane's registered navigation context, checked
-again at each Show. It never answers one from cached pixels, never stores it,
+absolute path and selected root and origin kind. The TUI gives the channel to Follow panes as to chat panes and rechecks the selected origin against the registered context and current grants or declarations at each Show or refit. Host-file reads stay inside the registered host context. It never answers one from cached pixels, never stores it,
 never joins it to another read, and ends an automatic read for it; a Follow
 pane's request for a posted file is denied without a reader call, and a file
 request marked automatic is refused. [5](#source-5)
@@ -59,8 +57,7 @@ can retry. Busy or stale is only said. Show
 first releases the oldest pictures beyond `seams.image_previews`; a refused
 value turns pictures off (no Show), said once. [3](#source-3)
 
-[FACT] Chat admits local pictures in its pinned default workdir, with their
-own result when the same destination is an ordinary file link. An admitted picture's Show is one more preview chip of its
+[FACT] Chat and VM Follow admit local pictures through the same file search as ordinary links. Show searches freshly, offers full paths on a tie, and retains the selected file and origin for refits. An admitted picture's Show is one more preview chip of its
 message, numbered by its reference after the posted files, so a later
 admission never renumbers a shown one. It is placed under its line, limited,
 refitted when the pane changes size, and released as a posted image is; the
@@ -73,9 +70,7 @@ new arrival lets go. A linked picture is never shown by itself. Quote's
 re-render and the diagram parse use the same policy. [6](#source-6)
 
 [FACT] Standalone `yoloctl chat` and `yoloctl follow` outside a TUI are their
-own image host, under the same ownership rule. A linked picture is read inside
-the view's pinned navigation context (chat's workdir; in Follow, the one its
-links use), afresh, uncached and unjoined; Follow's host has no reader for posted files,
+own image host, under the same ownership rule. A linked picture is read inside the selected navigation boundary, after rechecking the origin, afresh, uncached and unjoined; Follow's host has no reader for posted files,
 and Follow deletes its pictures from the terminal when it exits.
 [7](#source-7)
 

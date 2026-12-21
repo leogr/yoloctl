@@ -1,10 +1,10 @@
 # Markdown file and browser navigation
 
-Verification: `6c1a31b6c61afad0dcdd10225bacb573e3800cee` and accompanying changes.
+Verification: `2b6e6c0a9af09bf5cb68de81ba5462cdd6e08b67` and accompanying changes.
 
 [FACT] Native Chat resolves an ordinary relative Markdown file link against
 the space’s pinned default workdir while covered by a current grant, then
-against current host mount sources, longest first and ties lexically.
+against current host mount sources and covered declared host workdirs, longest first and ties lexically. Relative batches read the declaration-only host controller projection once, including stopped boxes. A failed discovery leaves the search incomplete. [14](#source-14)
 Read-only and nested grants participate. Exact repeats are skipped;
 each absolute file path keeps its first origin. Search uses the displayed
 space and message text, so history works after the sender leaves.
@@ -19,12 +19,7 @@ ineligible. Raw control-bearing destinations are denied before display
 sanitization. A file-plus-fragment opens the file. A fragment alone stays
 inert. [1](#source-1) [9](#source-9) [11](#source-11)
 
-[FACT] Follow resolves relative to the source file’s directory. Its root
-is the pinned workdir if it contains the source, otherwise the source
-directory. Explicit host Follow uses launch cwd by the same rule. Chained
-links keep the original root and mode. Chat pictures and command-card Show
-admit against the pinned default workdir, even beside an
-ordinary link to the same destination. [1](#source-1) [2](#source-2)
+[FACT] VM Follow searches from the document directory within its pinned root before the space bases. Upward links search solely within that document root. Explicit host Follow uses the document directory within its inherited host root. Pictures use the same search. VM Show and direct Follow use literal operands and space bases; fragments and percent escapes have file meaning in those operands. Each selected file retains its root and origin kind. [1](#source-1) [2](#source-2)
 [6](#source-6) [12](#source-12)
 
 [FACT] Admission takes up to 64 visible destinations per batch off the input
@@ -40,8 +35,7 @@ and nonregular leaves and normalize macOS's `/tmp` alias.
 [FACT] A miss keeps the destination visible and names the searched roots
 on hover. Re-entering a missed or incomplete link probes afresh;
 click searches again. One readable match opens in the TUI; a
-tie shows the full paths in **Choose a file**. On selection Chat rechecks
-only the chosen file and its current origin. A lost choice closes the
+tie shows the full paths in **Choose a file**. On selection Chat and Follow recheck only the chosen file and its current origin. A lost choice closes the
 picker with the remedy to click the link again. A failed measurement
 reports the reader’s diagnostic and any remedy it supplies. Standalone Chat
 gives the TUI remedy on hover and on click for readable matches. A stale message,
@@ -57,10 +51,7 @@ map and matching re-render. Drag release copies; a completed unchanged click
 activates. [5](#source-5) [6](#source-6) [8](#source-8)
 
 [FACT] Trusted native panes register one immutable navigation context on
-their private tab channel. Only for a typed request from Chat can the tab reader
-derive a context for the same VM space whose root exactly matches a
-current bootstrap mount source. The registered context still governs
-pictures. The TUI checks launch mode and space, source liveness and generation.
+their private tab channel. Typed local-file and picture requests from VM Chat and Follow can derive a context for the same space. The receiver checks the exact selected origin kind and covered root against current grants or declarations. A VM Follow registration carries its pinned space default when it differs from its document root. Host requests retain their registered boundary. The TUI checks launch mode and space, source liveness and generation.
 A local file opens a new bounded Follow tab or reuses an identical live
 mode, space, path and root. Reopen keeps that boundary. [2](#source-2)
 [7](#source-7)
@@ -93,6 +84,8 @@ Chat's first link trims alike. [10](#source-10)
 8. <a id="source-8"></a> [Admission adapter](../../internal/linkview/policy.go#L10) — `Policy`.
 9. <a id="source-9"></a> [Raw destination analysis](../../internal/markdownview/unsafe_links.go#L15) — `UnsafeDestinations`.
 10. <a id="source-10"></a> [Bare URL scan](../../internal/markdownview/document.go#L372) — `URLAt`, `TrimURL`, `underscoreOpeners`; `chatui/render.go` `firstLink`.
-11. <a id="source-11"></a> [Chat path search](../../internal/filelink/search.go#L28) — `AcceptRoot`, `roots`, `parseSearchPath`, `Find`, `Check`.
+11. <a id="source-11"></a> [Shared path search](../../internal/filelink/search.go#L30) — `Origins`, `AcceptOrigin`, `FindInputs`, `Check`, `ExactTarget`.
 12. <a id="source-12"></a> [Separate Show policy](../../internal/markdownview/document.go#L298) — `Parse`; `chatui/pictures.go:24–60` (pictures), `chatui/hover.go:334–354` (file hints).
 13. <a id="source-13"></a> [Chooser and scrolling rows](../../internal/chatui/overlay.go#L539) — `overlayLines`; `mouse.go:268–281` (re-entry probe).
+
+14. <a id="source-14"></a> [Declaration-only projection](../../cmd/yoloctl/controller_views.go#L310) — `space.workdirs`; strict grouping in space.go `workdirsForSpaceShowMode`, host-only registry in controller_internal.go, client in file_navigation.go `followWorkdirs`.

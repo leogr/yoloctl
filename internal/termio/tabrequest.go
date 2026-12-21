@@ -43,6 +43,8 @@ type TabRequest struct {
 	FollowPath    string `json:"follow_path,omitempty"`
 	FollowRoot    string `json:"follow_root,omitempty"`
 	FollowBase    string `json:"follow_base,omitempty"`
+	FollowOrigin  string `json:"follow_origin,omitempty"`
+	FollowDefault string `json:"follow_default,omitempty"`
 	Op            string `json:"op"` // attach, resume-target, follow-context or follow
 	Space         string `json:"space"`
 	Box           string `json:"box"`
@@ -323,11 +325,11 @@ func ReadTabRequests(r io.Reader, handle func(TabRequest)) error {
 
 // Follow fields are never downgraded to attach or resume metadata.
 func (r TabRequest) Follow() bool {
-	return r.FollowBounded || r.FollowMode != "" || r.FollowPath != "" || r.FollowRoot != "" || r.FollowBase != ""
+	return r.FollowBounded || r.FollowMode != "" || r.FollowPath != "" || r.FollowRoot != "" || r.FollowBase != "" || r.FollowOrigin != "" || r.FollowDefault != ""
 }
 func (r TabRequest) NavigationContext() (filelink.Context, error) {
-	c := filelink.Context{Mode: r.FollowMode, Space: r.Space, Root: r.FollowRoot, Base: r.FollowBase}
-	if r.Op != "follow-context" || r.FollowBounded && r.FollowPath == "" || r.Box != "" || r.Chat() || r.Present() || r.NoAutoupdate || r.Passthrough {
+	c := filelink.Context{Mode: r.FollowMode, Space: r.Space, Root: r.FollowRoot, Base: r.FollowBase, SpaceDefault: r.FollowDefault}
+	if r.Op != "follow-context" || r.FollowOrigin != "" || r.FollowBounded && r.FollowPath == "" || r.Box != "" || r.Chat() || r.Present() || r.NoAutoupdate || r.Passthrough {
 		return c, errors.New("invalid navigation context")
 	}
 	if r.FollowPath != "" && (!filelink.CleanAbsolute(r.FollowPath) || !filelink.Within(r.FollowPath, c.Root) || filepath.Dir(r.FollowPath) != c.Base) {
@@ -336,8 +338,8 @@ func (r TabRequest) NavigationContext() (filelink.Context, error) {
 	return c, c.Validate()
 }
 func (r TabRequest) FollowTarget() (filelink.Target, error) {
-	t := filelink.Target{Mode: r.FollowMode, Space: r.Space, Root: r.FollowRoot, Path: r.FollowPath}
-	if r.Op != "follow" || r.FollowBounded || r.FollowBase != "" || r.Box != "" || r.Chat() || r.Present() || r.NoAutoupdate || r.Passthrough || !filelink.CleanAbsolute(t.Path) {
+	t := filelink.Target{Mode: r.FollowMode, Space: r.Space, Root: r.FollowRoot, Path: r.FollowPath, Origin: r.FollowOrigin}
+	if r.Op != "follow" || r.FollowBounded || r.FollowBase != "" || r.FollowDefault != "" || r.Box != "" || r.Chat() || r.Present() || r.NoAutoupdate || r.Passthrough || !filelink.CleanAbsolute(t.Path) || !filelink.ValidOrigin(t.Origin) {
 		return t, errors.New("invalid follow request")
 	}
 	c := filelink.Context{Mode: t.Mode, Space: t.Space, Root: t.Root, Base: t.Root}
@@ -347,8 +349,8 @@ func (r TabRequest) FollowTarget() (filelink.Target, error) {
 	return t, nil
 }
 func NavigationRegistration(c filelink.Context) TabRequest {
-	return TabRequest{Op: "follow-context", Space: c.Space, FollowMode: c.Mode, FollowRoot: c.Root, FollowBase: c.Base}
+	return TabRequest{Op: "follow-context", Space: c.Space, FollowMode: c.Mode, FollowRoot: c.Root, FollowBase: c.Base, FollowDefault: c.SpaceDefault}
 }
 func FollowRequest(t filelink.Target) TabRequest {
-	return TabRequest{Op: "follow", Space: t.Space, FollowMode: t.Mode, FollowRoot: t.Root, FollowPath: t.Path}
+	return TabRequest{Op: "follow", Space: t.Space, FollowMode: t.Mode, FollowRoot: t.Root, FollowPath: t.Path, FollowOrigin: t.Origin}
 }

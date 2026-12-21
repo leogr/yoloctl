@@ -38,7 +38,7 @@ The root README.md describes the latest tagged release; change it only when prep
 | What survives export/import, why can a native link be rejected, and how are host definitions reviewed? | [Lifecycle](specs/lifecycle.md) | [Space archives](digests/space-archives.md), [host-definition review](digests/space-host-definitions.md) |
 | How are TUI, Space view, Chat and Follow dialogs drawn and dismissed? | [TUI](specs/tui.md) | [Dialog frames and controls](digests/tui-dialog-style.md) |
 | How does Chat search shared folders, choose between matches and resolve a mirrored Markdown path? How do Follow and browser links open? | [TUI](specs/tui.md) | [Markdown navigation](digests/markdown-navigation.md) |
-| How do I complete a workdir-relative path and follow a granted VM file or an explicit host file? | [CLI](specs/cli.md), [TUI](specs/tui.md) | [Live file view](digests/follow-view.md) |
+| How do I find, complete and follow a relative VM file across shared folders and declared workdirs, or an explicit host file? | [CLI](specs/cli.md), [TUI](specs/tui.md) | [Live file view](digests/follow-view.md) |
 | How does a ```` ```yoloctl ```` fence in chat or Follow become a command card, which space does it name, and when can it show a file? | [TUI](specs/tui.md) | [Command cards](digests/tui-command-chips.md) |
 | Which command cards can run on one click, and how is the click bound to the box it showed? | [TUI](specs/tui.md) | [Run chips](digests/tui-command-run.md) |
 | Which box start, stop, restart, read, attach and space view lines run on one click, and how is each bound? | [TUI](specs/tui.md) | [Box lifecycle and read chips](digests/tui-command-lifecycle.md) |

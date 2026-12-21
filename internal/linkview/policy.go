@@ -26,3 +26,13 @@ func Policy(admitted filelink.Admissions, raw ...string) markdownview.LinkPolicy
 		return markdownview.Action{Value: destination}
 	}
 }
+
+// LiteralPolicy admits command operands without Markdown URL interpretation.
+func LiteralPolicy(admitted filelink.Admissions) markdownview.LinkPolicy {
+	return func(value string) markdownview.Action {
+		if _, ok := admitted[value]; ok {
+			return markdownview.Action{Kind: markdownview.IntentLocalFile, Value: value}
+		}
+		return markdownview.Action{Value: value}
+	}
+}

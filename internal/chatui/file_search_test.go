@@ -115,7 +115,7 @@ func TestChatFileSearchStandaloneAndStalePicker(t *testing.T) {
 	}
 }
 
-func TestChatFileSearchSeparatesPictureAndShowAdmission(t *testing.T) {
+func TestChatFileSearchSharesPictureAndShowAdmission(t *testing.T) {
 	text := "[notes](notes.md)\n\n![picture](notes.md)\n\n" + chatSteps
 	m, files, opened := chatFileSearchFixture(t, text)
 	files["/shared/notes.md"] = true
@@ -127,18 +127,11 @@ func TestChatFileSearchSeparatesPictureAndShowAdmission(t *testing.T) {
 	}
 	observeChatFiles(t, m)
 	key, _ := m.fileMessage(messageKey(m.messages[0]))
-	if got := m.fileSearches[key]["notes.md"].Matches; len(got) != 1 || got[0].Root != "/shared" {
+	if got := m.fileSearches[key][filelink.Input{Value: "notes.md"}].Matches; len(got) != 1 || got[0].Root != "/shared" {
 		t.Fatalf("ordinary link did not search the sibling: %+v", got)
 	}
-	if len(m.fileLinks[key]) != 0 || !m.linksObserved[key]["notes.md"] {
-		t.Fatal("picture and Show must observe the default without inheriting the match")
-	}
-	for _, row := range m.buildTranscript(m.layout.transcriptWidth) {
-		for _, run := range row.runs {
-			if _, hint := chipHint(run.Act); run.Act.Kind == markdownview.IntentImage || run.Act.Kind == markdownview.IntentLocalFile && hint != "" {
-				t.Fatalf("default-only chip admitted: %+v", run.Act)
-			}
-		}
+	if got := m.fileSearches[key][filelink.Input{Value: "notes.md", Literal: true}].Matches; len(got) != 1 || got[0].Root != "/shared" {
+		t.Fatalf("literal card did not use shared search: %+v", got)
 	}
 	drain(m, m.openFileLink(chatFileAction(m, "notes.md")))
 	if len(*opened) != 1 || (*opened)[0].Path != "/shared/notes.md" {

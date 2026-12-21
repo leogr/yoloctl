@@ -307,6 +307,12 @@ func controllerSpaceList(cmd *cobra.Command, _ []string) error {
 // to read or write. This helper is shared by host and completion queries.
 func runControllerView(ctx context.Context, req controller.Request, out io.Writer) (bool, error) {
 	switch req.Method {
+	case "space.workdirs":
+		groups, err := workdirsForSpaceShowMode(req.Space, true)
+		if err != nil {
+			return true, err
+		}
+		return true, json.NewEncoder(out).Encode(groups)
 	case "space.inventory":
 		view, err := collectSpaceShow(ctx, req.Space)
 		if err != nil {

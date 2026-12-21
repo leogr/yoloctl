@@ -1,10 +1,10 @@
 # Live file view
 
-Verification: `e05d46a47654617a90ab791905dafbf7f8a9b000` and accompanying changes; header-free layout re-read at `e46f7d4ced29695669ca5c30544a53752557c872` and accompanying changes. Navigation symbols re-read at `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes. Viewport restoration verified at `1faf621b2de05046711d5177863d326146cf122b` and accompanying changes. Workdir-relative completion checked at `1faf621b2de05046711d5177863d326146cf122b` and accompanying changes. Linked pictures on `9f7b734e0dce17d8902111bed1cb659e47c0305d`. VM reader routing and lifetime verified on `468407a07cb59ffffc2da579f121885c7a354418` and accompanying changes. Go companion reader on `b6026b0a821a5981783bc1b0d2ba0f65bb74bf4a` and accompanying changes.
+Verification: `2b6e6c0a9af09bf5cb68de81ba5462cdd6e08b67` and accompanying changes.
 
 [FACT] Host-only `yoloctl follow PATH [--space SPACE] [--format auto|text|markdown]`
 opens one live pane. Default mode pins the selected space and absolute VM path;
-relative paths use its controller-owned DefaultWorkdir. A literal `~name` is
+relative paths search the pinned default workdir, covered declared host workdirs and space grant roots. A unique match pins its path and root; a tie shows full paths. An unresolved command searches again on the one-second cadence or refresh. A lost explicit choice waits for refresh. After selection, refresh reads the same pinned file. [18](#source-18) A literal `~name` is
 workdir-relative. The forms `~` and `~/...` expand to the host user's home.
 Each read or completion rechecks the running VM and current bootstrap grants. It never boots a VM,
 changes mounts, updates a controller or falls back to host reads. `--host`
@@ -56,8 +56,7 @@ handles walk the grant and selected path with no-follow opens; every symlink
 component and nonregular leaf is refused. Linux ancestors use search-only
 handles, while listing opens only the selected directory for reading. A refusal
 suggests a direct path within a current grant. Host mode uses ordinary symlink
-semantics but refuses nonregular files. VM completion with an empty token offers children of the space default
-workdir as relative paths, followed by the absolute grant roots. Typed
+semantics but refuses nonregular files. VM completion with an empty token offers merged relative children of the same search bases, followed by the absolute grant roots. Typed
 relative prefixes keep their spelling, and a leading dot in the current
 component reveals hidden names. Selecting an absolute grant root lists
 its guest children. A directory read error fails the listing. Completion uses
@@ -159,3 +158,5 @@ and light themes. [7](#source-7) [8](#source-8)
 16. <a id="source-16"></a> [Build remedy](../../cmd/yoloctl/follow.go#L342) — `currentFollowGrants` captures a known selected bundle for the lazy `VMAccess.Remedy`; `withRemedy` and `VMReader.call` in internal/followview/source.go; `TestReaderRemedyOnlyWithoutAValidReply` and `TestReaderRemedyForRejectedPayload` in guest_test.go.
 
 17. <a id="source-17"></a> [Choices fence regression](../../internal/followview/choices_test.go#L11) — all question and answer bytes at narrow and wide widths.
+
+18. <a id="source-18"></a> [Initial resolution](../../internal/linkview/picker.go#L155) — `ResolveInitial`, `Picker`; shared candidates and checks in internal/filelink/search.go.

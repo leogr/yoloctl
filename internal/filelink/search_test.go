@@ -172,3 +172,71 @@ func TestChatFileSearchKeepsWholeGroupsAndIncompleteResults(t *testing.T) {
 		t.Errorf("incomplete search reported a hit: %+v", got)
 	}
 }
+
+func TestDeclaredWorkdirSearchAndLiteralInputs(t *testing.T) {
+	const (
+		parent  = "/code/leogr"
+		project = parent + "/yoloctl"
+		sibling = parent + "/airc"
+		report  = ".yolo-team/tasks/research-competitor-pncrm/2026-12-21-model-names/REPORT.md"
+	)
+	grants := []string{parent}
+	workdirs := []string{project, sibling, project, "/uncovered"}
+	files := map[string]bool{project + "/" + report: true, project + "/README.md": true, sibling + "/README.md": true, project + "/README.md#part": true}
+	reads := 0
+	s := Search{
+		Default:  Context{Mode: "vm", Space: "dev", Root: parent, Base: parent},
+		Grants:   func(context.Context) ([]string, error) { return grants, nil },
+		Workdirs: func(context.Context) ([]string, error) { reads++; return workdirs, nil },
+		Probe: func(_ context.Context, targets []Target) (map[Target]error, error) {
+			out := map[Target]error{}
+			for _, target := range targets {
+				if files[target.Path] {
+					out[target] = nil
+				} else {
+					out[target] = os.ErrNotExist
+				}
+			}
+			return out, nil
+		},
+	}
+	md := Input{Value: "README.md#part"}
+	literal := Input{Value: md.Value, Literal: true}
+	got := s.FindInputs(t.Context(), []Input{{Value: report}, md, literal})
+	if reads != 1 || len(got[Input{Value: report}].Matches) != 1 || got[Input{Value: report}].Matches[0].Root != project {
+		t.Fatalf("nested workdir not searched: reads %d, %+v", reads, got)
+	}
+	if matches := got[md].Matches; len(matches) != 2 || matches[0].Path != project+"/README.md" || matches[1].Path != sibling+"/README.md" {
+		t.Fatalf("Markdown matches: %+v", matches)
+	}
+	if matches := got[literal].Matches; len(matches) != 1 || matches[0].Path != project+"/README.md#part" {
+		t.Fatalf("literal matches: %+v", matches)
+	}
+	doc := Context{Mode: "vm", Space: "dev", Root: project, Base: project}
+	s.Document = &doc
+	got = s.FindInputs(t.Context(), []Input{literal, md})
+	if len(got[literal].Matches) != 1 || got[literal].Matches[0].Origin != WorkdirOrigin || got[md].Matches[0].Origin != DocumentOrigin {
+		t.Fatalf("document and space origins mixed: %+v", got)
+	}
+	s.Document = nil
+	grants = append(grants, project)
+	picked := s.Find(t.Context(), []string{report})[report].Matches[0]
+	if picked.Origin != GrantOrigin {
+		t.Fatal(picked)
+	}
+	grants = grants[:1]
+	if s.AcceptOrigin(picked, grants, workdirs) {
+		t.Fatal("removed grant silently changed to workdir origin")
+	}
+	picked = s.Find(t.Context(), []string{report})[report].Matches[0]
+	if picked.Origin != WorkdirOrigin || s.AcceptOrigin(picked, grants, []string{sibling}) {
+		t.Fatal("removed workdir still admitted", picked)
+	}
+	s.Workdirs = func(context.Context) ([]string, error) { return nil, errors.New("inventory unavailable") }
+	if got := s.Find(t.Context(), []string{report})[report]; got.Err == nil || len(got.Matches) != 0 {
+		t.Fatal(got)
+	}
+	if got := s.Find(t.Context(), []string{"/workdir" + project + "/" + report})["/workdir"+project+"/"+report]; got.Err != nil || len(got.Matches) != 1 {
+		t.Fatal(got)
+	}
+}

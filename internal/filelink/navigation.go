@@ -17,8 +17,8 @@ const MaxTargets = 64
 
 const viewProbeFailSafe = 2 * time.Minute
 
-type Context struct{ Mode, Space, Base, Root string }
-type Target struct{ Mode, Space, Path, Root string }
+type Context struct{ Mode, Space, Base, Root, SpaceDefault string }
+type Target struct{ Mode, Space, Path, Root, Origin string }
 
 func Within(path, root string) bool {
 	if !filepath.IsAbs(path) || !filepath.IsAbs(root) {
@@ -31,7 +31,7 @@ func CleanAbsolute(s string) bool {
 	return filepath.IsAbs(s) && filepath.Clean(s) == s && !strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) || r == '\\' })
 }
 func (c Context) Validate() error {
-	if c.Mode != "host" && c.Mode != "vm" || c.Mode == "host" && c.Space != "" || c.Mode == "vm" && layout.ValidateExistingSpaceName(c.Space) != nil || !CleanAbsolute(c.Root) || !CleanAbsolute(c.Base) || !Within(c.Base, c.Root) {
+	if c.Mode != "host" && c.Mode != "vm" || c.Mode == "host" && c.Space != "" || c.Mode == "vm" && layout.ValidateExistingSpaceName(c.Space) != nil || (c.SpaceDefault != "" && (c.Mode != "vm" || !CleanAbsolute(c.SpaceDefault))) || !CleanAbsolute(c.Root) || !CleanAbsolute(c.Base) || !Within(c.Base, c.Root) {
 		return errors.New("local file navigation has no pinned workdir")
 	}
 	return nil
@@ -115,37 +115,34 @@ type Admissions map[string]Target
 
 // AdmitDestinations probes only explicit destinations visible in a native view.
 // Unknown/inert action metadata is collection data, never opener authority.
+func (n *Navigator) Search() *Search {
+	if n == nil || n.Probe == nil || n.Context.Validate() != nil {
+		return nil
+	}
+	return &Search{Default: n.Context, Document: &n.Context, Probe: func(ctx context.Context, targets []Target) (map[Target]error, error) {
+		return n.Probe(ctx, targets), nil
+	}}
+}
+
 func (n *Navigator) AdmitDestinations(ctx context.Context, destinations []string) Admissions {
 	admitted := Admissions{}
-	if n == nil || n.Probe == nil || n.Context.Validate() != nil {
+	search := n.Search()
+	if search == nil {
 		return admitted
 	}
-	byDestination := map[string]Target{}
-	unique := map[Target]bool{}
-	var targets []Target
-	for _, s := range destinations {
-		t, e := n.Context.Resolve(s)
-		if e != nil {
-			continue
-		}
-		if len(byDestination) >= MaxTargets {
-			break
-		}
-		byDestination[s] = t
-		if !unique[t] {
-			unique[t] = true
-			targets = append(targets, t)
+	// The view schedules the following visible batch separately.
+	var eligible []string
+	for _, destination := range destinations {
+		if _, err := n.Context.Resolve(destination); err == nil {
+			eligible = append(eligible, destination)
+			if len(eligible) == MaxTargets {
+				break
+			}
 		}
 	}
-	if len(targets) == 0 {
-		return admitted
-	}
-	ctx, cancel := context.WithTimeout(ctx, viewProbeFailSafe)
-	defer cancel()
-	results := n.Probe(ctx, targets)
-	for s, t := range byDestination {
-		if e, ok := results[t]; ok && e == nil && ctx.Err() == nil {
-			admitted[s] = t
+	for destination, result := range search.Find(ctx, eligible) {
+		if len(result.Matches) == 1 {
+			admitted[destination] = result.Matches[0]
 		}
 	}
 	return admitted

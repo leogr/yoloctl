@@ -42,6 +42,7 @@ func ParseFormat(value string) (Format, error) {
 type Options struct {
 	DiagramControl func(chatimage.Frame) tea.Cmd
 	Navigation     *filelink.Navigator
+	FileSearch     *filelink.Search
 	OpenFile       func(filelink.Target) tea.Cmd
 	OpenLink       func(string) tea.Cmd
 	ConfirmLinks   bool
@@ -188,6 +189,9 @@ func renderFileTables(raw []byte, large, source bool, format Format, width int, 
 	}
 	if len(policies) > 0 {
 		options.Links = policies[0]
+	}
+	if len(policies) > 1 {
+		options.ShowLinks = policies[1]
 	}
 	// Each parse counts the picture references afresh, so an occurrence
 	// keeps its key between the parses of a drawn document.
@@ -342,15 +346,18 @@ type ActionResultMsg struct {
 	Text string
 }
 type localCheckMsg struct {
-	gen    uint64
-	key    string
-	target filelink.Target
-	err    error
+	gen     uint64
+	key     string
+	target  filelink.Target
+	picture markdownview.Action
+	err     error
 }
 type point struct{ line, offset int }
 type selection struct{ anchor, focus point }
 
 type Model struct {
+	filePicker    *linkview.Picker
+	fileChoice    fileSearchMsg
 	diagramImages markdownview.DiagramImages
 	pics          pictures // pictures.go
 	// confirmChips are the ⚠ Confirm chips activated here whose popup may
@@ -499,7 +506,7 @@ func (m *Model) work(read, render bool) tea.Cmd {
 					clear(admissions)
 					clear(requested)
 				}
-				result.view = renderFileTables(result.raw, result.snapshot.Large, source, format, width, method, theme, draw, opened, m.commandsFor(result.snapshot), pics, linkview.Policy(admissions, string(result.raw)))
+				result.view = renderFileTables(result.raw, result.snapshot.Large, source, format, width, method, theme, draw, opened, m.commandsFor(result.snapshot), pics, linkview.Policy(admissions, string(result.raw)), m.showPolicy(admissions, string(result.raw)))
 				if m.opts.Navigation != nil && !source && format == Markdown && !result.snapshot.Large {
 					start := min(top, max(0, len(result.view.rows)-height))
 					if following {
@@ -510,9 +517,10 @@ func (m *Model) work(read, render bool) tea.Cmd {
 					for _, row := range result.view.rows[start:min(start+height, len(result.view.rows))] {
 						for _, run := range row.Runs {
 							a := run.Act
-							if (a.Kind == markdownview.IntentNone || a.Kind == markdownview.IntentLocalFile) && a.Value != "" && !seen[a.Value] {
-								seen[a.Value] = true
-								visible = append(visible, a.Value)
+							key := m.fileInputKey(a)
+							if (a.Kind == markdownview.IntentNone || a.Kind == markdownview.IntentLocalFile) && a.Value != "" && !seen[key] {
+								seen[key] = true
+								visible = append(visible, key)
 							}
 						}
 					}
@@ -535,7 +543,7 @@ func (m *Model) work(read, render bool) tea.Cmd {
 					result.admissions, result.admitting = m.admit(ctx, result.linkBatch, publishAt)
 					if len(result.admissions) > 0 || result.admitting != nil && len(result.view.drawn.attempts) != 0 {
 						maps.Copy(admissions, result.admissions)
-						result.view = renderFileTables(result.raw, result.snapshot.Large, source, format, width, method, theme, draw, opened, m.commandsFor(result.snapshot), pics, linkview.Policy(admissions, string(result.raw)))
+						result.view = renderFileTables(result.raw, result.snapshot.Large, source, format, width, method, theme, draw, opened, m.commandsFor(result.snapshot), pics, linkview.Policy(admissions, string(result.raw)), m.showPolicy(admissions, string(result.raw)))
 					}
 				}
 			}
@@ -551,7 +559,7 @@ func (m *Model) admit(ctx context.Context, batch []string, publishAt time.Time) 
 		return nil, nil
 	}
 	done := make(chan filelink.Admissions, 1)
-	if !m.jobs.spawn(func(ctx context.Context) { done <- m.opts.Navigation.AdmitDestinations(ctx, batch) }) {
+	if !m.jobs.spawn(func(ctx context.Context) { done <- m.admitFiles(ctx, batch) }) {
 		return nil, nil
 	}
 	timer := time.NewTimer(max(0, publishAt.Sub(m.now())))
@@ -613,6 +621,10 @@ func (m *Model) acceptLinkBatch(msg resultMsg) tea.Cmd {
 
 func (m *Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	model, cmd := m.update(message)
+	if m.filePicker != nil && (m.fileChoice.key != m.snapshot.Key || m.fileChoice.gen != m.gen) {
+		m.filePicker = nil
+		m.notice = "File unavailable. Click the link again to refresh the list."
+	}
 	if c := m.syncConfirm(); c != nil {
 		cmd = tea.Batch(cmd, c)
 	}
@@ -623,10 +635,31 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 	if m.closed {
 		return m, nil
 	}
+	if m.filePicker != nil {
+		switch message.(type) {
+		case tea.WindowSizeMsg:
+			m.filePicker.Handle(message)
+		case tea.KeyPressMsg, tea.MouseClickMsg, tea.MouseReleaseMsg, tea.MouseMotionMsg, tea.MouseWheelMsg, tea.PasteStartMsg, tea.PasteEndMsg:
+			index, cancel := m.filePicker.Handle(message)
+			if cancel {
+				m.filePicker = nil
+				m.opening = false
+				return m, nil
+			}
+			if index >= 0 {
+				target := m.filePicker.Targets[index]
+				m.filePicker = nil
+				return m, m.checkSearchFile(m.fileChoice, target)
+			}
+			return m, nil
+		}
+	}
 	if cmd, ok := m.picturesUpdate(message); ok {
 		return m, cmd
 	}
 	switch msg := message.(type) {
+	case fileSearchMsg:
+		return m, m.finishFileSearch(msg)
 	case localCheckMsg:
 		m.opening = false
 		if msg.gen != m.gen || msg.key != m.snapshot.Key {
@@ -634,7 +667,13 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.err != nil {
 			m.notice = markdownview.Plain(msg.err.Error())
+			if m.opts.FileSearch != nil {
+				m.notice = "File unavailable. Click the link again to refresh the list."
+			}
 			return m, nil
+		}
+		if msg.picture.Kind == markdownview.IntentImage {
+			return m, m.openSelectedPicture(msg.picture, msg.target, false)
 		}
 		if m.opts.OpenFile == nil {
 			m.notice = "Open local files from the yoloctl TUI"
@@ -1272,6 +1311,10 @@ func (m *Model) View() tea.View {
 	if m.width == 0 || m.height == 0 {
 		return tea.NewView("")
 	}
+	if m.filePicker != nil {
+		m.reportShown(nil)
+		return m.filePicker.View(m.width, m.height, m.method, m.theme)
+	}
 	if m.linkPrompt != nil {
 		m.reportShown(nil) // the confirmation covers every card
 		return m.browserView()
@@ -1436,6 +1479,12 @@ func (m *Model) View() tea.View {
 		status = "Unavailable: " + m.stale
 		if m.snapshot.Key != "" {
 			status = "Unavailable (last display retained): " + m.stale
+		}
+		if m.opts.FileSearch != nil {
+			status = "File unavailable. Press r to refresh this file. " + m.stale
+			if m.snapshot.Key != "" {
+				status += " · last display retained"
+			}
 		}
 		style.FG = m.theme.Bad
 	}

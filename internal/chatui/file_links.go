@@ -2,6 +2,7 @@ package chatui
 
 import (
 	"context"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -19,7 +20,7 @@ type linkAdmissionMsg struct {
 	admissions   filelink.Admissions
 	epoch        uint64
 	destinations []string
-	searches     map[string]filelink.SearchResult
+	searches     map[filelink.Input]filelink.SearchResult
 }
 type fileOpenedMsg struct {
 	key         linkCacheKey
@@ -28,8 +29,10 @@ type fileOpenedMsg struct {
 	err         error
 	epoch       uint64
 	destination string
+	input       filelink.Input
 	search      *filelink.SearchResult
 	unavailable bool
+	picture     *int
 }
 
 type fileOpenFinished struct {
@@ -80,14 +83,25 @@ func (m *Model) defaultLinkPolicy(key, text string) markdownview.LinkPolicy {
 	return linkview.Policy(a, text)
 }
 func (m *Model) linkPolicy(key, text string) markdownview.LinkPolicy {
+	return m.searchPolicy(key, text, false)
+}
+
+func (m *Model) showLinkPolicy(key, text string) markdownview.LinkPolicy {
+	return m.searchPolicy(key, text, true)
+}
+
+func (m *Model) searchPolicy(key, text string, literal bool) markdownview.LinkPolicy {
 	if m.opts.FileSearch == nil {
 		return m.defaultLinkPolicy(key, text)
 	}
 	a := filelink.Admissions{}
 	for dest, result := range m.fileSearches[linkCacheKey{m.name, key, text}] {
-		if len(result.Matches) > 0 {
-			a[dest] = result.Matches[0]
+		if dest.Literal == literal && len(result.Matches) > 0 {
+			a[dest.Value] = result.Matches[0]
 		}
+	}
+	if literal {
+		return linkview.LiteralPolicy(a)
 	}
 	return linkview.Policy(a, text)
 }
@@ -99,8 +113,9 @@ func (m *Model) settleFileLinks() tea.Cmd {
 	rows := m.buildTranscript(m.layout.transcriptWidth)
 	m.place(rows, m.lastBodyHeight)
 	type pending struct {
-		dest   string
-		search bool
+		dest    string
+		search  bool
+		literal bool
 	}
 	visible := map[string][]pending{}
 	seen := map[string]map[pending]bool{}
@@ -110,7 +125,7 @@ func (m *Model) settleFileLinks() tea.Cmd {
 			if a.Kind != markdownview.IntentNone || a.Value == "" {
 				continue
 			}
-			target := pending{a.Value, m.opts.FileSearch != nil && a.Extra == ""}
+			target := pending{dest: a.Value, search: m.opts.FileSearch != nil, literal: markdownview.IsShowExtra(a.Extra)}
 			if seen[r.key] == nil {
 				seen[r.key] = map[pending]bool{}
 			}
@@ -126,16 +141,18 @@ func (m *Model) settleFileLinks() tea.Cmd {
 		if msg.Artifact != nil {
 			continue
 		}
-		var defaults, search []string
+		var defaults []string
+		var search []filelink.Input
 		for _, target := range visible[key.key] {
 			if target.search {
-				_, observed := m.fileSearches[key][target.dest]
+				input := filelink.Input{Value: target.dest, Literal: target.literal}
+				_, observed := m.fileSearches[key][input]
 				refresh := m.refreshFile
 				if !observed || refresh != nil && refresh.key == key && refresh.destination == target.dest {
 					if refresh != nil && refresh.key == key && refresh.destination == target.dest {
 						m.refreshFile = nil
 					}
-					search = append(search, target.dest)
+					search = append(search, input)
 				}
 			} else if !m.linksObserved[key][target.dest] {
 				defaults = append(defaults, target.dest)
@@ -159,7 +176,7 @@ func (m *Model) settleFileLinks() tea.Cmd {
 					result.admissions = m.opts.Navigation.AdmitDestinations(ctx, defaults)
 				}
 				if len(search) > 0 {
-					result.searches = m.opts.FileSearch.Find(ctx, search)
+					result.searches = m.opts.FileSearch.FindInputs(ctx, search)
 				}
 				return result
 			})
@@ -171,7 +188,7 @@ func (m *Model) settleFileLinks() tea.Cmd {
 func (m *Model) clearFileAdmissions() {
 	m.fileLinks = map[linkCacheKey]filelink.Admissions{}
 	m.linksObserved = map[linkCacheKey]map[string]bool{}
-	m.fileSearches = map[linkCacheKey]map[string]filelink.SearchResult{}
+	m.fileSearches = map[linkCacheKey]map[filelink.Input]filelink.SearchResult{}
 	m.refreshFile = nil
 	// Cached bodies can still contain active actions from the old admissions.
 	// Rebuild them in retained channels too so visible links can be measured again.
@@ -216,9 +233,9 @@ func (m *Model) receiveFileLinks(msg linkAdmissionMsg) {
 	}
 }
 
-func (m *Model) cacheFileSearch(key linkCacheKey, dest string, result filelink.SearchResult) {
+func (m *Model) cacheFileSearch(key linkCacheKey, dest filelink.Input, result filelink.SearchResult) {
 	if m.fileSearches[key] == nil {
-		m.fileSearches[key] = map[string]filelink.SearchResult{}
+		m.fileSearches[key] = map[filelink.Input]filelink.SearchResult{}
 	}
 	m.fileSearches[key][dest] = result
 }
@@ -239,7 +256,8 @@ func (m *Model) currentFileMessage(msg fileOpenedMsg) bool {
 
 func (m *Model) fileHoverResult(h hoverKey) filelink.SearchResult {
 	key, _ := m.fileMessage(h.msg)
-	return m.fileSearches[key][h.act.Value]
+	_, hint := chipHint(h.act)
+	return m.fileSearches[key][filelink.Input{Value: h.act.Value, Literal: markdownview.IsShowExtra(hint) || markdownview.IsShowExtra(h.act.Extra)}]
 }
 
 func (m *Model) fileSearchHint(result filelink.SearchResult) string {
@@ -282,18 +300,24 @@ func (m *Model) openFileLink(a action) tea.Cmd {
 	if m.linksOpening {
 		return nil
 	}
+	if m.opts.OpenFile == nil {
+		m.say(levelWarn, openFilesInTUI)
+		return nil
+	}
 	message, hint := chipHint(a)
 	key, ok := m.fileMessage(message)
 	if !ok {
 		return nil
 	}
 	origin := fileOpenedMsg{key: key, view: m.channelView, epoch: m.linkEpoch, destination: a.Value}
-	if hint == "" && m.opts.FileSearch != nil {
-		if len(m.fileSearches[key][a.Value].Matches) == 0 {
+	if m.opts.FileSearch != nil {
+		input := filelink.Input{Value: a.Value, Literal: markdownview.IsShowExtra(hint)}
+		origin.input = input
+		if len(m.fileSearches[key][input].Matches) == 0 {
 			return nil
 		}
 		return m.checkFile(func(ctx context.Context) fileOpenedMsg {
-			result := m.opts.FileSearch.Find(ctx, []string{a.Value})[a.Value]
+			result := m.opts.FileSearch.FindInputs(ctx, []filelink.Input{input})[input]
 			origin.search = &result
 			return origin
 		})
@@ -310,10 +334,6 @@ func (m *Model) openFileLink(a action) tea.Cmd {
 }
 
 func (m *Model) checkFile(check func(context.Context) fileOpenedMsg) tea.Cmd {
-	if m.opts.OpenFile == nil {
-		m.say(levelWarn, openFilesInTUI)
-		return nil
-	}
 	m.linksOpening = true
 	return func() tea.Msg {
 		return m.linkJobs.run(func(ctx context.Context) tea.Msg { return check(ctx) })
@@ -327,7 +347,7 @@ func (m *Model) checkedFile(msg fileOpenedMsg) tea.Cmd {
 	}
 	if msg.search != nil {
 		m.captureAnchor()
-		m.cacheFileSearch(msg.key, msg.destination, *msg.search)
+		m.cacheFileSearch(msg.key, msg.input, *msg.search)
 		delete(m.bodyCache, msg.key.key)
 		m.touch()
 		switch {
@@ -337,7 +357,7 @@ func (m *Model) checkedFile(msg fileOpenedMsg) tea.Cmd {
 		case len(msg.search.Matches) == 0:
 			m.say(levelInfo, "File unavailable. Hover over the link to retry.")
 			return nil
-		case m.opts.StandaloneFiles:
+		case m.opts.StandaloneFiles && msg.picture == nil:
 			m.say(levelWarn, openFilesInTUI)
 			return nil
 		case len(msg.search.Matches) > 1:
@@ -354,6 +374,15 @@ func (m *Model) checkedFile(msg fileOpenedMsg) tea.Cmd {
 			m.say(levelWarn, msg.err.Error())
 		}
 		return nil
+	}
+	if msg.picture != nil {
+		i := m.indexOf(msg.key.key)
+		if i < 0 || !m.canPreview(&m.messages[i]) || m.previewOf(msg.key.key, *msg.picture) != nil {
+			return nil
+		}
+		message := &m.messages[i]
+		m.keepChip = m.openedChip(message, *msg.picture)
+		return tea.Sequence(m.makePreviewRoom(), m.requestLocalPreview(message, *msg.picture, msg.target, "▣ "+path.Base(msg.destination), 0))
 	}
 	open := m.opts.OpenFile(msg.target)
 	if open == nil {

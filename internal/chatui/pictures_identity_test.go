@@ -65,7 +65,7 @@ func TestChatLaterAdmissionKeepsItsPicture(t *testing.T) {
 	} // collapsing an ambiguous placement is safe
 	p := m.previews[0]
 	dest, _, ok := m.localPicture(msg, p.chip)
-	if !ok || dest != "/p/b.png" {
+	if !ok || dest.Path != "/p/b.png" {
 		t.Fatalf("ready B is now at %q under chip %d", dest, p.chip)
 	}
 }

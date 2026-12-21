@@ -411,7 +411,7 @@ type Model struct {
 	// shownCards is the last set of cards on screen told to CommandsShown.
 	shownCards     *string
 	fileLinks      map[linkCacheKey]filelink.Admissions
-	fileSearches   map[linkCacheKey]map[string]filelink.SearchResult
+	fileSearches   map[linkCacheKey]map[filelink.Input]filelink.SearchResult
 	refreshFile    *linkRefresh
 	pictureLinks   map[string]map[int]string // each message's admitted picture destinations by reference
 	postedPictures postedPictureState
@@ -667,7 +667,7 @@ func New(opts Options) *Model {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	v := newChannelView(opts.Channel, opts.MaxMessageBytes)
-	m := &Model{fileLinks: map[linkCacheKey]filelink.Admissions{}, fileSearches: map[linkCacheKey]map[string]filelink.SearchResult{}, linksObserved: map[linkCacheKey]map[string]bool{}, linkJobs: &linkJobs{ctx: ctx, cancel: cancel}, channelView: v, cur: v, views: map[string]*channelView{v.name: v}, order: []string{v.name},
+	m := &Model{fileLinks: map[linkCacheKey]filelink.Admissions{}, fileSearches: map[linkCacheKey]map[filelink.Input]filelink.SearchResult{}, linksObserved: map[linkCacheKey]map[string]bool{}, linkJobs: &linkJobs{ctx: ctx, cancel: cancel}, channelView: v, cur: v, views: map[string]*channelView{v.name: v}, order: []string{v.name},
 		opts: opts, rosterOpen: true, copyOnSelect: true, theme: spaceview.NewTheme(true, nil, opts.Icons)}
 	m.seedDrafts(opts.Drafts)
 	return m

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/tui/panes"
 	"github.com/leogr/yoloctl/internal/tui/tabs"
 )
@@ -198,24 +200,38 @@ func followArgs(root, path string) []string {
 	return []string{"follow", "--navigation-root", root, "--space", "dev", "--", path}
 }
 
-// Q4 (b): a relative follow line matched by what a registered pane was
-// opened with comes forward without reading the space's folder; the notice
-// names the file it brought forward. The same line before the pane
-// registered names the line.
+// A relative spelling can reuse only its freshly resolved bounded file.
 func TestPaletteFollowNamesTheFileBroughtForward(t *testing.T) {
+	old := ResolveRelativeFollow
+	t.Cleanup(func() { ResolveRelativeFollow = old })
+	target := filelink.Target{Mode: "vm", Space: "dev", Root: "/old", Path: "/old/docs/x.md", Origin: filelink.WorkdirOrigin}
+	result := filelink.SearchResult{Matches: []filelink.Target{target}}
+	ResolveRelativeFollow = func(_ context.Context, space, path string) filelink.SearchResult {
+		if space != "dev" || path != "docs/x.md" {
+			t.Fatalf("resolution %s %s", space, path)
+		}
+		return result
+	}
 	m := reuseModel(t)
 	openPane(t, m, []string{"space", "view"})
-	tab, _ := openPane(t, m, []string{"follow", "docs/x.md"}, followArgs("/old", "/old/docs/x.md")...)
-	typed(m, "follow docs/x.md")
+	tab, _ := openPane(t, m, []string{"follow", "docs/x.md"}, followTargetArgs(target)...)
+	resolve := func() {
+		m.tabs.Select(0)
+		m.focusPalette = true
+		cmd := m.dispatch([]string{"follow", "docs/x.md"})
+		if cmd == nil {
+			t.Fatal("no asynchronous search")
+		}
+		_, _ = m.Update(cmd())
+	}
+	resolve()
 	if m.tabs.Current() != tab || len(m.tabs.Tabs) != 2 || m.headerStatus != "follow /old/docs/x.md was already open"+reuseHint {
 		t.Fatalf("active %d tabs %d %q", m.tabs.Active, len(m.tabs.Tabs), m.headerStatus)
 	}
-	m = reuseModel(t)
-	openPane(t, m, []string{"space", "view"})
-	tab, _ = openPane(t, m, []string{"follow", "docs/x.md"}) // not registered yet
-	typed(m, "follow docs/x.md")
-	if m.tabs.Current() != tab || m.headerStatus != "already open"+reuseHint {
-		t.Fatalf("active %d %q", m.tabs.Active, m.headerStatus)
+	result.Matches = append(result.Matches, filelink.Target{Mode: "vm", Space: "dev", Root: "/other", Path: "/other/docs/x.md", Origin: filelink.WorkdirOrigin})
+	resolve()
+	if m.tabs.Current() == tab || len(m.tabs.Tabs) != 3 {
+		t.Fatal("new tie reused stale relative invocation")
 	}
 }
 
@@ -289,10 +305,22 @@ func TestPaletteFollowedLogsStayDistinct(t *testing.T) {
 // The next submission clears a reuse's status: prefix c and the same line
 // open a new tab with no "already open" left in the header (archyAstra r1 2).
 func TestPaletteNextLineClearsTheReuseStatus(t *testing.T) {
+	old := ResolveRelativeFollow
+	t.Cleanup(func() { ResolveRelativeFollow = old })
+	target := filelink.Target{Mode: "vm", Space: "dev", Root: "/old", Path: "/old/docs/x.md", Origin: filelink.WorkdirOrigin}
+	ResolveRelativeFollow = func(context.Context, string, string) filelink.SearchResult {
+		return filelink.SearchResult{Matches: []filelink.Target{target}}
+	}
 	m := reuseModel(t)
 	openPane(t, m, []string{"space", "view"})
-	openPane(t, m, []string{"follow", "docs/x.md"}, followArgs("/old", "/old/docs/x.md")...)
-	typed(m, "follow docs/x.md")
+	openPane(t, m, []string{"follow", "docs/x.md"}, followTargetArgs(target)...)
+	m.tabs.Select(0)
+	m.focusPalette = true
+	cmd := m.dispatch([]string{"follow", "docs/x.md"})
+	if cmd == nil {
+		t.Fatal("no asynchronous resolver")
+	}
+	m.Update(cmd())
 	if m.headerStatus == "" {
 		t.Fatal("setup: no status")
 	}

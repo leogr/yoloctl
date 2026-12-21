@@ -21,6 +21,7 @@ import (
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/followview"
 	"github.com/leogr/yoloctl/internal/hostintegration"
+	"github.com/leogr/yoloctl/internal/linkview"
 	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/mermaid"
 	"github.com/leogr/yoloctl/internal/session"
@@ -34,9 +35,10 @@ import (
 )
 
 var (
-	followGetwd       = os.Getwd
-	followRun         = followview.Run
-	followHostAllowed = func() error {
+	followGetwd          = os.Getwd
+	followRun            = followview.Run
+	followResolveInitial = linkview.ResolveInitial
+	followHostAllowed    = func() error {
 		if spaceenv.Native() || os.Getenv(spaceenv.ContextEnv) != "" {
 			return errors.New("follow is a host-only view")
 		}
@@ -78,8 +80,7 @@ func newFollowCmd() *cobra.Command {
 	var format string
 	var linkRoot, navigationRoot string
 	cmd := &cobra.Command{Use: "follow PATH", Short: "Watch a granted file in a live text or Markdown view", Long: `Read a file inside the selected running VM, below its current space grants.
-Relative paths use the space's default workdir. Completion offers relative
-paths there and absolute grant roots. No VM is started and grants are never
+Relative paths search the space’s default workdir, shared folders and the host workdirs of boxes in the space. If several files match, choose one by its full path. Completion offers relative paths and absolute grant roots. No VM is started and grants are never
 changed. Symlink components in VM paths are refused: use a direct
 path inside a grant. --host explicitly reads a host file instead, relative
 to the launch directory, without contacting a VM; it cannot use --space.
@@ -90,8 +91,7 @@ including with --format markdown. Page up/down browses older/newer windows.
 Edits refresh the active window; this is a live viewer, not lossless logging.
 Scroll up to pause end-follow; f or End resumes it. Ctrl+S toggles Markdown
 source, drag selects displayed text, y copies through host clipboard policy,
-and q closes the view. Readable relative Markdown file links open a new follow
-tab inside the TUI, retaining their original navigation root. Standalone local
+and q closes the view. In the TUI, Markdown file links open a Follow tab. In a VM, links also search from the document’s folder. Each tab keeps its selected path and navigation root. Standalone local
 file opening requires a tab channel. HTTP(S) links use host seams.browser
 on/ask/off, including standalone. In ask mode, Ctrl+O opens and Esc cancels.
 Fragments open the file only. A failed read marks the last display stale.
@@ -165,7 +165,26 @@ Fragments open the file only. A failed read marks the last display stale.
 				// their existing reader path when the title base is unavailable.
 				workdir = ""
 			}
-			path, err = absoluteFollowPath(args[0], workdir)
+			if followRelativePath(args[0]) && linkRoot == "" && navigationRoot == "" {
+				base := filelink.Context{Mode: "vm", Space: space, Root: workdir, Base: workdir}
+				search := vmFileSearch(base, nil)
+				target, selected, resolveErr := followResolveInitial(cmd.Context(), search, filelink.Input{Value: args[0], Literal: true})
+				if resolveErr != nil {
+					return asUserError(resolveErr)
+				}
+				if !selected {
+					return nil
+				}
+				path, linkRoot = target.Path, target.Root
+			} else {
+				path, err = absoluteFollowPath(args[0], workdir)
+				if err == nil && linkRoot == "" && navigationRoot == "" {
+					base := filelink.Context{Mode: "vm", Space: space, Root: workdir, Base: workdir}
+					if target, e := vmFileSearch(base, nil).ExactTarget(cmd.Context(), path); e == nil {
+						navigationRoot = target.Root
+					}
+				}
+			}
 			reader = followVMReader(space, path).ForView()
 		}
 		if err != nil {
@@ -196,6 +215,9 @@ Fragments open the file only. A failed read marks the last display stale.
 		if navErr != nil {
 			return asUserError(navErr)
 		}
+		if !host && workdir != navigation.Root {
+			navigation.SpaceDefault = workdir
+		}
 		if linkRoot != "" {
 			if host {
 				reader = followview.HostReader{Path: path, Root: linkRoot}
@@ -206,11 +228,23 @@ Fragments open the file only. A failed read marks the last display stale.
 			}
 		}
 		opts := followview.Options{Reader: reader, Path: path, Workdir: workdir, Space: space, Format: selectedFormat}
-		nav, open, err := fileNavigation(cmd.Context(), navigation, requests, fileNavigationSource{Path: path, Bounded: linkRoot != ""})
+		var search *filelink.Search
+		var nav *filelink.Navigator
+		var open func(filelink.Target) error
+		if host {
+			nav, open, err = fileNavigation(cmd.Context(), navigation, requests, fileNavigationSource{Path: path, Bounded: linkRoot != ""})
+		} else {
+			base := filelink.Context{Mode: "vm", Space: space, Base: workdir, Root: workdir}
+			search = vmFileSearch(base, &navigation)
+			nav, open, err = registerFileNavigation(cmd.Context(), navigation, requests, func(t filelink.Target) bool {
+				return search.Verify(cmd.Context(), t) == nil
+			}, fileNavigationSource{Path: path, Bounded: linkRoot != ""})
+		}
 		if err != nil {
 			return err
 		}
 		presenter := followPresenter(cmd.Root(), host, space, workdir, navigation, requests != nil)
+		presenter.searchFiles = !host
 		changed := make(chan struct{}, 1)
 		presenter.run = newPresenterRun(cmd.Context(), presenter.space, requests, func() {
 			select {
@@ -260,6 +294,7 @@ Fragments open the file only. A failed read marks the last display stale.
 			opts.PreviewImage, opts.PicturesRefused = nil, limitErr.Error()
 		}
 		opts.Navigation = nav
+		opts.FileSearch = search
 		opts.OpenFile = func(t filelink.Target) tea.Cmd {
 			return func() tea.Msg { return followview.ActionResultMsg{Err: open(t), Text: "Opened file in follow"} }
 		}
@@ -452,19 +487,37 @@ func completeFollowPaths(cmd *cobra.Command, args []string, token string) ([]cob
 			return grantCandidates, directive
 		}
 	}
-	path, err := absoluteFollowPath(lookup, workdir)
-	if err != nil {
-		return grantCandidates, directive
+	var parents []string
+	if workdir != "" && filepath.IsLocal(lookup) {
+		search := vmFileSearch(filelink.Context{Mode: "vm", Space: space, Base: workdir, Root: workdir}, nil)
+		if origins, err := search.Origins(ctx, false, true); err == nil {
+			for _, origin := range origins {
+				parents = append(parents, origin.Base)
+			}
+		}
+	} else {
+		parents = append(parents, workdir)
 	}
-	entries, err := followVMReader(space, path).List(ctx, path, base)
-	if err != nil {
-		return grantCandidates, directive
-	}
-	out := make([]cobra.Completion, 0, len(entries)+len(grantCandidates))
-	for _, entry := range entries {
-		out = append(out, literalParent+entry)
-		if strings.HasSuffix(entry, "/") {
-			directive |= cobra.ShellCompDirectiveNoSpace
+	var out []cobra.Completion
+	seen := map[string]bool{}
+	for _, parent := range parents {
+		path, err := absoluteFollowPath(lookup, parent)
+		if err != nil || ctx.Err() != nil {
+			continue
+		}
+		entries, err := followVMReader(space, path).List(ctx, path, base)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			value := literalParent + entry
+			if !seen[value] {
+				seen[value] = true
+				out = append(out, value)
+			}
+			if strings.HasSuffix(entry, "/") {
+				directive |= cobra.ShellCompDirectiveNoSpace
+			}
 		}
 	}
 	return append(out, grantCandidates...), directive
@@ -474,7 +527,7 @@ func completeFollowPaths(cmd *cobra.Command, args []string, token string) ([]cob
 // file's commands mean its own space; a host file's mean the space of the TUI
 // window showing it, and none outside a TUI. Show needs the TUI's request
 // channel (outside a TUI the card says where it would work), and a relative
-// path is resolved only against the VM space's default workdir.
+// path uses the shared VM space search.
 func followPresenter(root *cobra.Command, host bool, space, workdir string, navigation filelink.Context, inTUI bool) presenterView {
 	v := presenterView{root: root, space: space}
 	if host {

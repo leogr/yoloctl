@@ -29,7 +29,7 @@ func newFollowImages(ctx context.Context, nav filelink.Context, limit int) *stan
 func (img *standaloneImages) configureFollow(opts *followview.Options) {
 	opts.DiagramControl = standaloneDiagramControl
 	opts.PreviewImage = func(r followview.PictureRequest) tea.Cmd {
-		req := chatui.PreviewRequest{Request: r.Request, Generation: r.Generation, Path: r.Path, Chip: r.Caption, Cols: r.Cols, Rows: r.Rows}
+		req := chatui.PreviewRequest{Request: r.Request, Generation: r.Generation, Path: r.Path, Target: r.Target, Chip: r.Caption, Cols: r.Cols, Rows: r.Rows}
 		return func() tea.Msg { return standalonePreviewRequest(chatstream.Header{}, req) }
 	}
 	opts.ReleasePreview = func(token string) tea.Cmd {

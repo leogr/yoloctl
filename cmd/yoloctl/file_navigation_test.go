@@ -12,6 +12,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/followview"
+	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/termio"
 )
 
@@ -102,5 +103,60 @@ func TestChatFileSearchRechecksSelectedGrantEvenUnderParent(t *testing.T) {
 	roots = roots[:2]
 	if unavailable, err := s.Check(t.Context(), result.Matches[0]); !unavailable || err != filelink.ErrSearchRootUnavailable || calls != 1 {
 		t.Fatalf("removed selected root: unavailable %t, %v, read %d times", unavailable, err, calls)
+	}
+}
+
+func TestVerifyFileOriginUsesPinnedDefaultAndExactWorkdir(t *testing.T) {
+	followSeams(t)
+	followGrants = func(context.Context, string) (followview.VMAccess, error) {
+		return followview.VMAccess{Roots: []string{"/parent"}}, nil
+	}
+	workdirs := []string{"/parent/project"}
+	followWorkdirs = func(context.Context, string) ([]string, error) { return workdirs, nil }
+	c := filelink.Context{Mode: "vm", Space: "dev", Root: "/parent/project", Base: "/parent/project/docs", SpaceDefault: "/parent"}
+	reg := termio.NavigationRegistration(c)
+	if decoded, err := reg.NavigationContext(); err != nil || decoded != c {
+		t.Fatal(decoded, err)
+	}
+	target := filelink.Target{Mode: "vm", Space: "dev", Root: "/parent", Path: "/parent/README.md", Origin: filelink.DefaultOrigin}
+	if _, err := verifyFileOrigin(t.Context(), c, target); err != nil {
+		t.Fatal(err)
+	}
+	target.Root, target.Path, target.Origin = "/parent/project", "/parent/project/README.md", filelink.WorkdirOrigin
+	if _, err := verifyFileOrigin(t.Context(), c, target); err != nil {
+		t.Fatal(err)
+	}
+	workdirs = nil
+	if _, err := verifyFileOrigin(t.Context(), c, target); err == nil {
+		t.Fatal("removed workdir accepted under surviving grant")
+	}
+	target.Origin = filelink.GrantOrigin
+	if _, err := verifyFileOrigin(t.Context(), c, target); err == nil {
+		t.Fatal("nonexistent exact grant accepted")
+	}
+}
+
+func TestWorkdirProjectionReportsUnreadableDeclaration(t *testing.T) {
+	followSeams(t)
+	saveCompletionBoxAt(t, "dev", "one", "/parent/project")
+	saveCompletionBoxAt(t, "dev", "two", "/parent/project")
+	groups, err := workdirsForSpaceShowMode("dev", true)
+	if err != nil || len(groups) != 1 || groups[0].Workdir != "/parent/project" || len(groups[0].Agentboxes) != 2 {
+		t.Fatal(groups, err)
+	}
+	path, err := layout.BoxPath("dev", "two")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(path, []byte("invalid: ["), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = workdirsForSpaceShowMode("dev", true)
+	if err == nil || !strings.Contains(err.Error(), "Could not read the workdir for box two in space dev. Use follow with the full file path.") {
+		t.Fatal(err)
+	}
+	groups, err = workdirsForSpaceShow("dev")
+	if err != nil || len(groups) != 1 || len(groups[0].Agentboxes) != 1 {
+		t.Fatal(groups, err)
 	}
 }

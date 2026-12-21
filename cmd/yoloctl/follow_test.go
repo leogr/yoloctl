@@ -29,9 +29,12 @@ import (
 func followSeams(t *testing.T) {
 	t.Helper()
 	oldGetwd := followGetwd
+	oldWorkdirs, oldResolve := followWorkdirs, followResolveInitial
+	followWorkdirs = func(context.Context, string) ([]string, error) { return nil, nil }
 	oldHost, oldInteractive, oldRun, oldDefault, oldGrants, oldCommand := followHostAllowed, followInteractive, followRun, followDefault, followGrants, followCommand
 	t.Cleanup(func() {
 		followGetwd = oldGetwd
+		followWorkdirs, followResolveInitial = oldWorkdirs, oldResolve
 		followHostAllowed, followInteractive, followRun, followDefault, followGrants, followCommand = oldHost, oldInteractive, oldRun, oldDefault, oldGrants, oldCommand
 	})
 	followHostAllowed = func() error { return nil }
@@ -106,8 +109,22 @@ func TestFollowRemedyRequiresSelectedBundle(t *testing.T) {
 
 func TestFollowPinsRelativeVMNameAndSpaceAtLaunch(t *testing.T) {
 	followSeams(t)
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	var selected followview.Options
+	followGrants = func(context.Context, string) (followview.VMAccess, error) {
+		return followview.VMAccess{Roots: []string{root}}, nil
+	}
+	followCommand = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
+		return localFollowGuest(t, ctx, args...)
+	}
+	for _, name := range []string{"notes.md", "~notes.md"} {
+		if err := os.WriteFile(filepath.Join(root, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	ctx, err := config.LoadContext()
 	if err != nil {
 		t.Fatal(err)
@@ -312,7 +329,7 @@ func TestFollowCompletionOpensWorkdirRelativePath(t *testing.T) {
 		want  []string
 		dir   bool
 	}{
-		{"", []string{"yoloctl/", cobra.CompletionWithDesc(grant+"/", "space grant")}, true},
+		{"", []string{"yoloctl/", "workdir/", cobra.CompletionWithDesc(grant+"/", "space grant")}, true},
 		{"y", []string{"yoloctl/"}, true},
 		{"./y", []string{"./yoloctl/"}, true},
 		{"yoloctl/", nil, false},
@@ -655,5 +672,61 @@ func TestFollowPollsReuseTheFirecrackerCommand(t *testing.T) {
 		if err := executeFollow(t, args...); err != nil || starts != 1 {
 			t.Fatalf("follow %v: starts %d err %v", args, starts, err)
 		}
+	}
+}
+
+func TestFollowResolvesDeclaredWorkdirWithinParentGrant(t *testing.T) {
+	followSeams(t)
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	project := filepath.Join(parent, "yoloctl")
+	const relative = ".yolo-team/tasks/research-competitor-pncrm/2026-12-21-model-names/REPORT.md"
+	path := filepath.Join(project, relative)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("project report"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	followDefault = func(context.Context, string) (string, error) { return parent, nil }
+	followGrants = func(context.Context, string) (followview.VMAccess, error) {
+		return followview.VMAccess{Roots: []string{parent}}, nil
+	}
+	followWorkdirs = func(context.Context, string) ([]string, error) { return []string{project}, nil }
+	followCommand = func(ctx context.Context, _ string, args ...string) *exec.Cmd {
+		return localFollowGuest(t, ctx, args...)
+	}
+	var called bool
+	followRun = func(ctx context.Context, opts followview.Options) error {
+		called = true
+		if opts.Path != path || opts.Navigation.Context.Root != project {
+			t.Fatalf("wrong selected path or boundary: %+v", opts)
+		}
+		snap, err := opts.Reader.Read(ctx, followview.Query{})
+		if err != nil {
+			return err
+		}
+		if string(snap.Data) != "project report" {
+			t.Fatal(string(snap.Data))
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		namesake := filepath.Join(parent, relative)
+		if err := os.MkdirAll(filepath.Dir(namesake), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(namesake, []byte("another report"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := opts.Reader.Read(ctx, followview.Query{}); err == nil {
+			t.Fatal("pinned reader redirected to another matching file")
+		}
+		return nil
+	}
+	if err := executeFollow(t, "--space", "fixed", relative); err != nil || !called {
+		t.Fatal(err, called)
 	}
 }

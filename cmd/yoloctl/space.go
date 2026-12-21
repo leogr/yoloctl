@@ -1344,6 +1344,10 @@ func collectSpaceShow(ctx context.Context, name string) (*spaceShowData, error) 
 // configured agentbox YAMLs: one entry per distinct host workdir, plus a
 // single ephemeral group for all VM-local boxes.
 func workdirsForSpaceShow(spaceName string) ([]spaceShowWorkdir, error) {
+	return workdirsForSpaceShowMode(spaceName, false)
+}
+
+func workdirsForSpaceShowMode(spaceName string, strict bool) ([]spaceShowWorkdir, error) {
 	names, err := agentboxcfg.ListNames(spaceName)
 	if err != nil {
 		return nil, err
@@ -1352,6 +1356,9 @@ func workdirsForSpaceShow(spaceName string) ([]spaceShowWorkdir, error) {
 	for _, n := range names {
 		cfg, err := agentboxcfg.Load(spaceName, n)
 		if err != nil {
+			if strict {
+				return nil, fmt.Errorf("Could not read the workdir for box %s in space %s. Use follow with the full file path.", n, spaceName) //nolint:staticcheck // approved user-facing sentence
+			}
 			continue
 		}
 		key := ephemeralWorkdirLabel

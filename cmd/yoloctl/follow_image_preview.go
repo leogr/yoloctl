@@ -48,7 +48,7 @@ func (c *followPictures) configure(opts *followview.Options) {
 	opts.PreviewImage = func(r followview.PictureRequest) tea.Cmd {
 		return func() tea.Msg {
 			f := chatimage.Frame{Op: chatimage.OpPreview, Generation: r.Generation, Request: r.Request, Source: chatimage.SourceFile,
-				Path: r.Path, Chip: r.Caption, MaxCols: r.Cols, MaxRows: r.Rows}
+				Path: r.Path, FileRoot: pictureRoot(r.Target), FileOrigin: r.Target.Origin, Chip: r.Caption, MaxCols: r.Cols, MaxRows: r.Rows}
 			if err := conn.Send(f); err != nil {
 				return followview.PictureErrorMsg{Request: r.Request, Code: "unavailable"}
 			}

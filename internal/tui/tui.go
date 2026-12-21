@@ -197,6 +197,7 @@ type model struct {
 	// (reuseStatus); the epoch drops an older status's expiry.
 	headerStatus      string
 	headerStatusEpoch uint64
+	paletteSubmission uint64
 	picker            *tabPicker
 	notice            *noticePopup
 	acting            *prefixState
@@ -819,6 +820,7 @@ func hasFromEnv(args []string) bool {
 func (m *model) dispatch(args []string) tea.Cmd {
 	m.sugg = nil
 	m.headerStatus = "" // a reuse's status is about the previous line only
+	m.paletteSubmission++
 	if n := m.newTab; n != nil {
 		// Prefix c: a live command opens a new tab, bypassing an empty pane;
 		// the draft set aside comes back either way.
@@ -1228,6 +1230,8 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		m.receiveSpaceList(msg)
 		return m, nil
 
+	case relativeFollowResult:
+		return m, m.finishRelativeFollow(msg)
 	case tabRequestMsg:
 		if msg.source != nil {
 			msg.from = msg.source.Load()

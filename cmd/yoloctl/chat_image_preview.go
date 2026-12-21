@@ -120,7 +120,7 @@ func chatPreviewFrame(header chatstream.Header, req chatui.PreviewRequest) (chat
 		// A picture the message links to: the host reads it inside this
 		// pane's navigation context (the space's workdir).
 		return chatimage.Frame{Op: chatimage.OpPreview, Generation: req.Generation, Request: req.Request, Source: chatimage.SourceFile,
-			Path: req.Path, Chip: req.Chip, MaxCols: req.Cols, MaxRows: req.Rows, Order: req.Order}, nil
+			Path: req.Path, FileRoot: pictureRoot(req.Target), FileOrigin: req.Target.Origin, Chip: req.Chip, MaxCols: req.Cols, MaxRows: req.Rows, Order: req.Order}, nil
 	}
 	id, err := chatImageIdentity(header, req.Channel)
 	if err != nil {

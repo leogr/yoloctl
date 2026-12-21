@@ -19,11 +19,12 @@ import (
 // outside any TUI: it has no request channel, so a file it could show gets
 // a note instead of a chip.
 type presenterView struct {
-	root       *cobra.Command
-	space      string
-	navigation *filelink.Context
-	workdir    string
-	standalone bool
+	root        *cobra.Command
+	space       string
+	navigation  *filelink.Context
+	workdir     string
+	standalone  bool
+	searchFiles bool
 	// run offers ▶ Run in a host TUI (nil: Copy only).
 	run *presenterRun
 }
@@ -66,11 +67,9 @@ func (v presenterView) commandsAt(source string) func(markdownview.CommandFence)
 }
 
 // followTarget is the file `follow [--space S | --host] [--] PATH` opens,
-// resolved the way the command resolves it (an absolute path as it is; a
-// relative one against the space's default workdir with --space; a relative
-// --host path is not resolved here), when this view's navigation would open
-// that same file: same mode, same space, inside its root. destination is
-// the link the view's own navigation resolves to exactly that file.
+// represented as the literal operand for VM file search, or an exact
+// document-relative destination for the bounded host view. The command
+// must use the same mode and space.
 func (v presenterView) followTarget(argv []string) (destination, path string, ok bool) {
 	if v.navigation == nil || len(argv) < 2 || argv[0] != "follow" {
 		return "", "", false
@@ -100,6 +99,12 @@ func (v presenterView) followTarget(argv []string) (destination, path string, ok
 	n := *v.navigation
 	if target == "" || mode != n.Mode || space != n.Space {
 		return "", "", false
+	}
+	if v.searchFiles && mode == "vm" {
+		if target == "~" || strings.HasPrefix(target, "~/") || filepath.IsAbs(target) && filepath.Clean(target) != target {
+			return "", "", false
+		}
+		return target, target, true // literal operand, resolved by the asynchronous file policy
 	}
 	switch {
 	case strings.HasPrefix(target, "~"):

@@ -29,3 +29,10 @@ func readLinkedImage(ctx context.Context, c filelink.Context, path string) ([]by
 	r.Root = c.Root
 	return r.ReadImage(ctx, path)
 }
+
+func pictureRoot(t filelink.Target) string {
+	if t.Origin == "" {
+		return ""
+	}
+	return t.Root
+}

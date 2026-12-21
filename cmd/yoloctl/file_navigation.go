@@ -9,6 +9,7 @@ import (
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/followview"
 	"github.com/leogr/yoloctl/internal/termio"
+	"github.com/leogr/yoloctl/internal/tui"
 )
 
 // A single native view may publish participant and file requests concurrently.
@@ -79,19 +80,62 @@ func registerFileNavigation(ctx context.Context, c filelink.Context, requests *o
 	return n, open, nil
 }
 
-// chatFileSearch keeps the space pinned while reading its current mount
-// sources. Each probe checks the selected origin at the reader's authority
-// lookup, including when a broader mount still covers a removed sibling.
+// followWorkdirs is a declaration-only controller read. No runtime inventory
+// or box start is needed to discover the directories covered by host grants.
+var followWorkdirs = func(ctx context.Context, space string) ([]string, error) {
+	boot, err := checkControllerSpace(ctx, space)
+	if err != nil {
+		return nil, err
+	}
+	var groups []spaceShowWorkdir
+	if err := controllerJSON(ctx, boot, "space.workdirs", nil, nil, &groups, os.Stderr); err != nil {
+		return nil, err
+	}
+	var roots []string
+	for _, group := range groups {
+		if group.Mode == "host" {
+			roots = append(roots, group.Workdir)
+		}
+	}
+	return roots, nil
+}
+
 func chatFileSearch(navigation filelink.Context) *filelink.Search {
+	return vmFileSearch(navigation, nil)
+}
+
+func vmFileSearch(navigation filelink.Context, document *filelink.Context) *filelink.Search {
 	space := navigation.Space
 	search := &filelink.Search{
-		Default: navigation,
+		Default:  navigation,
+		Document: document,
 		Grants: func(ctx context.Context) ([]string, error) {
 			access, err := followGrants(ctx, space)
 			return access.Roots, err
 		},
+		Workdirs: func(ctx context.Context) ([]string, error) { return followWorkdirs(ctx, space) },
+	}
+	search.Verify = func(ctx context.Context, target filelink.Target) error {
+		grants, err := search.Grants(ctx)
+		if err != nil {
+			return err
+		}
+		var workdirs []string
+		if target.Origin == filelink.WorkdirOrigin {
+			workdirs, err = search.Workdirs(ctx)
+			if err != nil {
+				return err
+			}
+		}
+		if !search.AcceptOrigin(target, grants, workdirs) {
+			return filelink.ErrSearchRootUnavailable
+		}
+		return nil
 	}
 	search.Probe = func(ctx context.Context, targets []filelink.Target) (map[filelink.Target]error, error) {
+		if len(targets) == 0 {
+			return nil, nil
+		}
 		origin := navigation
 		origin.Base, origin.Root = targets[0].Root, targets[0].Root
 		for _, t := range targets {
@@ -103,12 +147,68 @@ func chatFileSearch(navigation filelink.Context) *filelink.Search {
 		authority := r.Authority
 		r.Authority = func(ctx context.Context) (followview.VMAccess, error) {
 			access, err := authority(ctx)
-			if err == nil && !search.AcceptRoot(origin.Root, access.Roots) {
-				err = filelink.ErrSearchRootUnavailable
+			if err != nil {
+				return access, err
 			}
-			return access, err
+			// The discovery already read declared workdirs once for this search.
+			// Check current grant authority here, and the precise origin again
+			// at selection/activation, without rescanning declarations per root.
+			for _, t := range targets {
+				workdirs := []string{t.Root}
+				if !search.AcceptOrigin(t, access.Roots, workdirs) {
+					return access, filelink.ErrSearchRootUnavailable
+				}
+			}
+			return access, nil
 		}
 		return r.ProbeBatch(ctx, targets)
 	}
 	return search
+}
+
+func init() {
+	tui.VerifyFileOrigin = verifyFileOrigin
+	tui.ResolveRelativeFollow = func(ctx context.Context, space, path string) filelink.SearchResult {
+		workdir, err := resolveFollowWorkdir(ctx, space)
+		if err != nil {
+			return filelink.SearchResult{Err: err}
+		}
+		search := vmFileSearch(filelink.Context{Mode: "vm", Space: space, Root: workdir, Base: workdir}, nil)
+		input := filelink.Input{Value: path, Literal: true}
+		res := search.FindInputs(ctx, []filelink.Input{input})[input]
+		if len(res.Matches) == 1 {
+			if _, err := search.Check(ctx, res.Matches[0]); err != nil {
+				res.Err = err
+				res.Matches = nil
+			}
+		}
+		return res
+	}
+}
+
+// Verify the same exact origin across private tab and picture requests.
+// A different workdir cannot stand in for a removed grant.
+func verifyFileOrigin(ctx context.Context, registered filelink.Context, target filelink.Target) (filelink.Context, error) {
+	if registered.Mode != target.Mode || registered.Space != target.Space {
+		return filelink.Context{}, filelink.ErrSearchRootUnavailable
+	}
+	if registered.Mode == "host" || target.Origin == "" {
+		if !registered.Accept(target) {
+			return filelink.Context{}, filelink.ErrSearchRootUnavailable
+		}
+		return registered, nil
+	}
+	base := registered
+	if registered.SpaceDefault != "" {
+		base.Base, base.Root = registered.SpaceDefault, registered.SpaceDefault
+	} else if target.Origin == filelink.DefaultOrigin && target.Root != registered.Root {
+		return filelink.Context{}, filelink.ErrSearchRootUnavailable
+	}
+	search := vmFileSearch(base, &registered)
+	if err := search.Verify(ctx, target); err != nil {
+		return filelink.Context{}, err
+	}
+	origin := registered
+	origin.Base, origin.Root = target.Root, target.Root
+	return origin, nil
 }

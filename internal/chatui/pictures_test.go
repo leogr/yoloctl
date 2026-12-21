@@ -2,9 +2,11 @@ package chatui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/filelink"
 )
 
@@ -132,7 +134,49 @@ func TestChatLocalPictureActions(t *testing.T) {
 	}
 	// X is admitted later: A stays A.
 	admit("x.png", "a.png", "b.png")
-	if file, _, ok := m.localPicture(msg, m.previews[0].chip); !ok || file != "/p/a.png" {
+	if file, _, ok := m.localPicture(msg, m.previews[0].chip); !ok || file.Path != "/p/a.png" {
 		t.Fatalf("the shown picture is now %q", file)
+	}
+}
+
+func TestChatPictureChoosesDeclaredWorkdirEvenStandalone(t *testing.T) {
+	m, h := previewModel(t)
+	t.Cleanup(m.CloseLinks)
+	c := filelink.Context{Mode: "vm", Space: "trial", Root: "/p", Base: "/p"}
+	files := map[string]bool{"/p/a/.hidden/flow.png": true}
+	m.opts.Navigation = &filelink.Navigator{Context: c}
+	m.opts.StandaloneFiles = true
+	m.opts.FileSearch = &filelink.Search{
+		Default:  c,
+		Grants:   func(context.Context) ([]string, error) { return []string{"/p"}, nil },
+		Workdirs: func(context.Context) ([]string, error) { return []string{"/p/a", "/p/b"}, nil },
+		Probe: func(_ context.Context, targets []filelink.Target) (map[filelink.Target]error, error) {
+			out := map[filelink.Target]error{}
+			for _, target := range targets {
+				if files[target.Path] {
+					out[target] = nil
+				} else {
+					out[target] = errors.New("missing")
+				}
+			}
+			return out, nil
+		},
+	}
+	m.Update(PreviewCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: 12})
+	m.Update(IncomingMsg{Message: Message{ID: "4f0e1b2a-3c4d-4e5f-8a9b-0c1d2e3f4a5b", Channel: "#space", Account: "mother", Nick: "mother", Text: "![Flow](.hidden/flow.png)"}})
+	m.View()
+	observeChatFiles(t, m)
+	msg := &m.messages[len(m.messages)-1]
+	files["/p/b/.hidden/flow.png"] = true
+	drain(m, m.showPreview(msg, 0, false))
+	if m.overlay == nil || len(h.requests) != 0 {
+		t.Fatal("picture did not offer new tie before read")
+	}
+	m.View()
+	m.overlayKey(tea.KeyPressMsg(tea.Key{Code: tea.KeyDown}))
+	m.View()
+	drain(m, m.overlayKey(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter})))
+	if len(h.requests) != 1 || h.requests[0].Target.Path != "/p/b/.hidden/flow.png" || h.requests[0].Target.Origin != filelink.WorkdirOrigin {
+		t.Fatalf("wrong picture origin: %+v", h.requests)
 	}
 }

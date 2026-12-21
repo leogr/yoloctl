@@ -1,6 +1,6 @@
 # Native chat hover and collapsed pastes
 
-Verification: `d9aec4ac854ffd5b4f60a93817b8c5afce10847d` and accompanying changes; the words-only underline at `0e73a0ae293ce2799eda985593beac487357ab4e` and accompanying changes. File-link hover verified at `6c1a31b6c61afad0dcdd10225bacb573e3800cee` and accompanying changes.
+Verification: `2b6e6c0a9af09bf5cb68de81ba5462cdd6e08b67` and accompanying changes.
 
 [FACT] The view requests all-motion mouse reporting so a buttonless pointer
 can highlight click targets. Hover is an identity, not a cell: a frame target (area, item, id) or

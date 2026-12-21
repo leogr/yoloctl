@@ -181,9 +181,8 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 		var open func(filelink.Target) error
 		navigation := filelink.Context{Mode: "vm", Space: target.Space, Base: workdir, Root: workdir}
 		opts.Navigation, open, settingsErr = registerFileNavigation(ctx, navigation, requests, func(t filelink.Target) bool {
-			origin := navigation
-			origin.Base, origin.Root = t.Root, t.Root
-			return origin.Accept(t)
+			_, err := verifyFileOrigin(ctx, navigation, t)
+			return err == nil
 		})
 		if settingsErr == nil && standalone != nil {
 			// The pictures messages link to are read inside the same context.
@@ -201,10 +200,11 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 		opts.NavigationUnavailable = "Local file links unavailable: " + settingsErr.Error()
 	}
 	// Command cards in this chat mean its space. Show needs the TUI's request
-	// channel; a relative path in chat gives Copy only (B2a plan, item 4).
+	// channel; VM operands use the shared file search.
 	presenter := presenterView{root: cmd.Root(), space: target.Space, standalone: requests == nil}
 	if settingsErr == nil {
 		presenter.navigation = &filelink.Context{Mode: "vm", Space: target.Space, Base: workdir, Root: workdir}
+		presenter.searchFiles = true
 	}
 	// ▶ Run, in a host TUI only: bound to the disk of the room on screen,
 	// which must be the window's disk and the disk that answers.

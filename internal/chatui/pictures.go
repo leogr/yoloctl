@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/markdownview"
 )
 
@@ -25,7 +26,7 @@ func (m *Model) canShowPictures() bool {
 // paths against the default navigation root. Web addresses stay links.
 func (m *Model) imagePolicy(msg *Message, text string, show bool) markdownview.ImagePolicy {
 	key := messageKey(*msg)
-	links := m.defaultLinkPolicy(key, text)
+	links := m.linkPolicy(key, text)
 	if links == nil && m.opts.RoomID == "" && !strings.Contains(text, markdownview.ArtifactPrefix) {
 		return nil
 	}
@@ -106,17 +107,17 @@ func (m *Model) pictureDestination(msg *Message, k int) string {
 }
 
 // localPicture is the admitted file of msg's picture chip k, when k is one.
-func (m *Model) localPicture(msg *Message, k int) (file, caption string, ok bool) {
+func (m *Model) localPicture(msg *Message, k int) (target filelink.Target, caption string, ok bool) {
 	key := messageKey(*msg)
 	dest := m.pictureDestination(msg, k)
 	if dest == "" {
-		return "", "", false
+		return filelink.Target{}, "", false
 	}
 	t, admitted := m.fileLinks[linkCacheKey{m.name, key, msg.Text}][dest]
 	if !admitted {
-		return "", "", false
+		return filelink.Target{}, "", false
 	}
-	return t.Path, "▣ " + path.Base(dest), true
+	return t, "▣ " + path.Base(dest), true
 }
 
 // previewChips are msg's chips that may show a picture, in order: its

@@ -241,3 +241,57 @@ func TestFollowRefreshViewIsOneLayoutWithFinalAdmissions(t *testing.T) {
 		t.Fatalf("admitting refresh: probes=%d admissions=%d", probes, len(m.admissions))
 	}
 }
+
+func TestFollowSearchFindsFreshTieAcrossDeclaredWorkdirs(t *testing.T) {
+	m, _ := fileModel(t, "[report](.hidden/report.md)", Markdown)
+	c := filelink.Context{Mode: "vm", Space: "dev", Root: "/p", Base: "/p"}
+	doc := filelink.Context{Mode: "vm", Space: "dev", Root: "/p/a", Base: "/p/a/docs"}
+	files := map[string]bool{"/p/a/.hidden/report.md": true}
+	m.opts.Navigation = &filelink.Navigator{Context: doc}
+	m.opts.FileSearch = &filelink.Search{
+		Default: c, Document: &doc,
+		Grants:   func(context.Context) ([]string, error) { return []string{"/p"}, nil },
+		Workdirs: func(context.Context) ([]string, error) { return []string{"/p/a", "/p/b"}, nil },
+		Probe: func(_ context.Context, targets []filelink.Target) (map[filelink.Target]error, error) {
+			out := map[filelink.Target]error{}
+			for _, target := range targets {
+				if files[target.Path] {
+					out[target] = nil
+				} else {
+					out[target] = errors.New("missing")
+				}
+			}
+			return out, nil
+		},
+	}
+	var opened []filelink.Target
+	m.opts.OpenFile = func(target filelink.Target) tea.Cmd {
+		return func() tea.Msg { opened = append(opened, target); return nil }
+	}
+	applyWork(t, m, m.work(false, true))
+	files["/p/b/.hidden/report.md"] = true
+	a := markdownview.Action{Kind: markdownview.IntentLocalFile, Value: ".hidden/report.md"}
+	cmd := m.activateLink(a)
+	if cmd == nil {
+		t.Fatal("shared workdir file was not admitted")
+	}
+	_, _ = m.Update(cmd())
+	if m.filePicker == nil || len(opened) != 0 {
+		t.Fatal("fresh tie did not require a choice")
+	}
+	m.View()
+	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyDown}))
+	m.View()
+	_, cmd = m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+	if cmd == nil {
+		t.Fatal("no choice check")
+	}
+	_, cmd = m.Update(cmd())
+	if cmd == nil {
+		t.Fatal("no open command")
+	}
+	cmd()
+	if len(opened) != 1 || opened[0].Path != "/p/b/.hidden/report.md" || opened[0].Origin != filelink.WorkdirOrigin {
+		t.Fatal(opened)
+	}
+}

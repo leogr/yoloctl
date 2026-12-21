@@ -98,8 +98,10 @@ type Frame struct {
 	// SourceFile reads Path under the pane's navigation context.
 	// SourcePosted reads the artifact tuple afresh. Empty uses the ordinary
 	// posted chip preview and its cache.
-	Source string `json:"source,omitempty"`
-	Path   string `json:"path,omitempty"`
+	Source     string `json:"source,omitempty"`
+	Path       string `json:"path,omitempty"`
+	FileRoot   string `json:"file_root,omitempty"`
+	FileOrigin string `json:"file_origin,omitempty"`
 
 	// ready / release
 	Token string `json:"token,omitempty"`
@@ -167,8 +169,8 @@ func (f Frame) Validate() error {
 		if f.Source == SourceFile {
 			// A linked picture: a clean absolute path and its caption;
 			// the host decides whether the pane may read it.
-			allowed = set("Generation", "Request", "Source", "Path", "Chip", "MaxCols", "MaxRows", "Order")
-			if !filelink.CleanAbsolute(f.Path) {
+			allowed = set("Generation", "Request", "Source", "Path", "FileRoot", "FileOrigin", "Chip", "MaxCols", "MaxRows", "Order")
+			if !filelink.CleanAbsolute(f.Path) || !filelink.ValidOrigin(f.FileOrigin) || f.FileOrigin != "" && (!filelink.CleanAbsolute(f.FileRoot) || !filelink.Within(f.Path, f.FileRoot)) || f.FileOrigin == "" && f.FileRoot != "" {
 				return errors.New("image preview needs a clean absolute path")
 			}
 			if !validChip(f.Chip) {
@@ -266,7 +268,7 @@ func (f Frame) present() map[string]bool {
 		"Bytes": f.Bytes != 0, "SHA256": f.SHA256 != "", "Chip": f.Chip != "",
 		"Token": f.Token != "", "ID": f.ID != 0, "Cols": f.Cols != 0, "Rows": f.Rows != 0,
 		"Code": f.Code != "", "Format": f.Format != "", "Animated": f.Animated, "Auto": f.Auto,
-		"Source": f.Source != "", "Path": f.Path != "", "Order": f.Order != 0,
+		"Source": f.Source != "", "Path": f.Path != "", "FileRoot": f.FileRoot != "", "FileOrigin": f.FileOrigin != "", "Order": f.Order != 0,
 		"Diagram": f.Diagram != nil, "Chunk": f.Chunk != nil, "Tile": f.Tile != nil,
 	}
 }
