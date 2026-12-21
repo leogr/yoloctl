@@ -166,7 +166,7 @@ func (m *model) reuseTyped(args []string) (bool, tea.Cmd) {
 // relativeVMFollow reports a VM Follow operand needing a fresh space search.
 func relativeVMFollow(pinned []string) bool {
 	v, ok := parseReopenView(pinned)
-	return ok && v.kind == "follow" && !v.host && v.path != "" && !filepath.IsAbs(v.path) && v.path != "~" && !strings.HasPrefix(v.path, "~/")
+	return ok && v.kind == "follow" && !v.host && v.root == "" && v.navigationRoot == "" && v.path != "" && !filepath.IsAbs(v.path) && v.path != "~" && !strings.HasPrefix(v.path, "~/")
 }
 
 // bringForward shows p, ending a sibling's zoom that hides it. It says so

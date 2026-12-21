@@ -1,6 +1,6 @@
 # TUI palette reuse of open views
 
-Verification: `2b6e6c0a9af09bf5cb68de81ba5462cdd6e08b67` and accompanying changes.
+Verification: `ec82d351d2678a7831069af7d5fea7a6135d7d3d` and accompanying changes.
 
 [FACT] A live command typed in the palette brings forward the running view
 that already shows it instead of opening a second copy. Prefix `c` never
@@ -37,7 +37,7 @@ of a zoom, shows `already open · ^Q c opens it again in a new tab` (the
 configured prefix). leogr chose this placement for now, to be reviewed.
 [1](#source-1)
 
-[FACT] A typed relative VM Follow line resolves afresh off the input loop. A unique match can focus a live view with the resolved path, space, root and format. The notice names the file it brought forward. On a miss, tie or incomplete lookup the normal Follow command handles resolution and selection.
+[FACT] A typed relative VM Follow line without an explicit navigation boundary resolves afresh off the input loop. A line with an explicit link or navigation root retains that invocation. A unique match can focus a live view with the resolved path, space, root and format. The notice names the file it brought forward. On a miss, tie or incomplete lookup the normal Follow command handles resolution and selection.
 [1](#source-1)
 
 [FACT] Tests cover the attach forms, other space, flags, an ended view, a

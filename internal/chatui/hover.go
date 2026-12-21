@@ -53,7 +53,7 @@ func (m *Model) hoverAt(x, y int) hoverKey {
 	}
 	// The pointer over a preview's frame does not highlight it.
 	if row, ok := m.rowAt(y); ok && m.inTranscript(x, y) && !isPreviewRow(row) {
-		if act := m.transcriptAction(row, m.transcriptCol(x)); act.Kind != actNone || act.Value != "" && act.Extra == "" {
+		if act := m.transcriptAction(row, m.transcriptCol(x)); act.Kind != actNone || act.Value != "" && (act.Extra == "" || markdownview.IsShowExtra(act.Extra)) {
 			return hoverKey{area: hitTranscript, msg: row.key, act: act}
 		}
 	}

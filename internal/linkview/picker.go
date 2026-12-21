@@ -2,6 +2,7 @@ package linkview
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -277,6 +278,8 @@ func (m *initialResolution) View() tea.View {
 		}
 	} else if m.result.Err != nil {
 		message = markdownview.Plain(m.result.Err.Error())
+	} else if m.result.Roots != nil && len(m.result.Roots) == 0 {
+		message = "No shared folders to search"
 	} else if m.result.Roots != nil {
 		message = fmt.Sprintf("File not found in %s. Watching for it.", strings.Join(m.result.Roots, ", "))
 		var paths []filelink.Target
@@ -297,6 +300,9 @@ func (m *initialResolution) View() tea.View {
 // normal Follow view can pin its reader, registration, format and title.
 func ResolveInitial(ctx context.Context, search *filelink.Search, input filelink.Input) (filelink.Target, bool, error) {
 	result := search.FindInputs(ctx, []filelink.Input{input})[input]
+	if errors.Is(result.Err, filelink.ErrSearchRootUnavailable) {
+		return filelink.Target{}, false, result.Err
+	}
 	if len(result.Matches) == 1 {
 		t := result.Matches[0]
 		_, err := search.Check(ctx, t)

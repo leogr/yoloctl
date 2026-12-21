@@ -271,7 +271,7 @@ func (m *Model) mouseMove(mo tea.Mouse) tea.Cmd {
 		hover := m.hoverAt(mo.X, mo.Y)
 		if hover != m.hover && hover.area == hitTranscript && hover.act.Kind == actNone && m.fileSearchHint(m.fileHoverResult(hover)) != "" {
 			if key, ok := m.fileMessage(hover.msg); ok {
-				m.refreshFile = &linkRefresh{key: key, destination: hover.act.Value}
+				m.refreshFile = &linkRefresh{key: key, input: fileInput(hover.act)}
 			}
 		}
 		m.hover, m.hoverY = hover, mo.Y

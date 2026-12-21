@@ -1,11 +1,14 @@
 package tui
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/termio"
@@ -152,5 +155,102 @@ func TestFollowRegistrationBindsItsPictures(t *testing.T) {
 	handler(other)
 	if got := nav.Load(); *got != c {
 		t.Fatalf("a second registration replaced the first: %+v", got)
+	}
+}
+
+// Capture the message produced by the actual private tab-channel reader,
+// then hand it to the native TUI's normal Update.
+type followRequestCapture struct {
+	requests chan tabRequestMsg
+}
+
+func (m followRequestCapture) Init() tea.Cmd  { return nil }
+func (m followRequestCapture) View() tea.View { return tea.NewView("") }
+func (m followRequestCapture) Update(message tea.Msg) (tea.Model, tea.Cmd) {
+	if msg, ok := message.(tabRequestMsg); ok && msg.req.Op == "follow" {
+		m.requests <- msg
+		return m, tea.Quit
+	}
+	return m, nil
+}
+
+func TestPrivateFileRequestsRetainRemovedGrantOrigin(t *testing.T) {
+	m, s := supportedBroker(t, nil)
+	c := filelink.Context{Mode: "vm", Space: "dev", Root: "/p", Base: "/p"}
+	target := filelink.Target{Mode: "vm", Space: "dev", Root: "/p/nested", Path: "/p/nested/image.png", Origin: filelink.GrantOrigin}
+	grants, workdirs := []string{"/p"}, []string{"/p/nested"}
+	search := filelink.Search{Default: c, Grants: func(context.Context) ([]string, error) { return grants, nil }}
+	workdirTarget := target
+	workdirTarget.Origin = filelink.WorkdirOrigin
+	if !search.AcceptOrigin(workdirTarget, grants, workdirs) || search.AcceptOrigin(target, grants, workdirs) {
+		t.Fatal("fixture cannot distinguish removed grant from surviving workdir")
+	}
+	oldVerify, oldRead := VerifyFileOrigin, ReadLinkedImage
+	t.Cleanup(func() { VerifyFileOrigin, ReadLinkedImage = oldVerify, oldRead })
+	verified := make(chan filelink.Target, 2)
+	var imageReads atomic.Int32
+	VerifyFileOrigin = func(_ context.Context, registered filelink.Context, got filelink.Target) (filelink.Context, error) {
+		verified <- got
+		if registered != c || !search.AcceptOrigin(got, grants, workdirs) {
+			return filelink.Context{}, filelink.ErrSearchRootUnavailable
+		}
+		return filelink.Context{Mode: got.Mode, Space: got.Space, Root: got.Root, Base: got.Root}, nil
+	}
+	ReadLinkedImage = func(context.Context, filelink.Context, string) ([]byte, error) { imageReads.Add(1); return nil, nil }
+	nav := new(atomic.Pointer[filelink.Context])
+	self := new(atomic.Pointer[term.Session])
+	self.Store(s)
+	messages := make(chan tabRequestMsg, 1)
+	program := tea.NewProgram(followRequestCapture{requests: messages}, tea.WithContext(t.Context()), tea.WithInput(nil), tea.WithOutput(io.Discard), tea.WithoutRenderer(), tea.WithoutSignalHandler())
+	m.program = program
+	done := make(chan error, 1)
+	go func() { _, err := program.Run(); done <- err }()
+	handler := m.tabRequestHandler([]string{"chat", "--space", "dev"}, self, nav)
+	var wire bytes.Buffer
+	for _, request := range []termio.TabRequest{termio.NavigationRegistration(c), termio.FollowRequest(target)} {
+		if err := termio.WriteTabRequest(&wire, request); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := termio.ReadTabRequests(&wire, handler); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	m.program = nil
+	select {
+	case msg := <-messages:
+		m.Update(msg)
+		if msg.navigation != nil || len(m.tabs.Tabs) != 1 {
+			t.Fatal("removed grant opened a tab")
+		}
+	default:
+		t.Fatal("tab reader did not deliver the request")
+	}
+	select {
+	case got := <-verified:
+		if got != target {
+			t.Fatal("tab wire changed selected origin", got)
+		}
+	default:
+		t.Fatal("tab wire lost the selected origin")
+	}
+	frame := linkedFrame(1, target.Path)
+	frame.FileRoot, frame.FileOrigin = target.Root, target.Origin
+	if err := chatimage.NewConn(&wire, false).Send(frame); err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := chatimage.NewConn(&wire, true).Receive()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.imageHandlerFor("dev", false, nav)(s, decoded)
+	waitFor(t, func() bool {
+		rawOutput(m.syncImages(), m)
+		return len(verified) > 0 && m.images.job == nil
+	})
+	if got := <-verified; got != target || imageReads.Load() != 0 {
+		t.Fatal("image wire changed selected origin or read denied file", got, imageReads.Load())
 	}
 }

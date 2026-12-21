@@ -361,3 +361,71 @@ func TestChatFileSearchPickerPagesAndMarksVisibleSelection(t *testing.T) {
 		t.Fatalf("Enter from the marked continuation opened %v", *opened)
 	}
 }
+
+func TestChatFileSearchRefreshesTypedShowAndMarkdownMisses(t *testing.T) {
+	const input = "README.md#part"
+	for _, literalFirst := range []bool{true, false} {
+		t.Run(strconv.FormatBool(literalFirst), func(t *testing.T) {
+			line := "follow " + input
+			fence := "```yoloctl\n" + line + "\n```"
+			text := "[doc](" + input + ")\n\n" + fence
+			if !literalFirst {
+				text = fence + "\n\n[doc](" + input + ")"
+			}
+			m, files, opened := chatFileSearchFixture(t, text)
+			m.opts.Commands = func(f markdownview.CommandFence) (markdownview.CommandCard, bool) {
+				if f.Line != line || len(f.Argv) != 2 || f.Argv[1] != input {
+					t.Fatalf("wrong command fence: %+v", f)
+				}
+				return markdownview.CommandCard{Line: line, Label: "▤ Show README.md", Chip: markdownview.Action{
+					Kind: markdownview.IntentLocalFile, Value: input, Extra: markdownview.ShowExtra(line, input),
+				}}, true
+			}
+			m.clearFileAdmissions()
+			observeChatFiles(t, m)
+			key, _ := m.fileMessage(messageKey(m.messages[0]))
+			cell := func(literal bool) (int, int, action) {
+				t.Helper()
+				for i, row := range m.lastTranscript {
+					if i < m.scroll || i >= m.scroll+m.lastBodyHeight {
+						continue
+					}
+					col := m.layout.transcriptX
+					for _, run := range row.runs {
+						if run.Act.Value == input && markdownview.IsShowExtra(run.Act.Extra) == literal {
+							return col, m.layout.bodyTop + i - m.scroll, run.Act
+						}
+						col += m.widthMethod.StringWidth(run.Text)
+					}
+				}
+				t.Fatal("missing visible action", literal)
+				return 0, 0, action{}
+			}
+			for i, literal := range []bool{literalFirst, !literalFirst} {
+				path := "/shared/README.md"
+				if literal {
+					path += "#part"
+				}
+				files[path] = true
+				x, y, _ := cell(literal)
+				m.mouseMove(tea.Mouse{X: 0, Y: 0})
+				m.mouseMove(tea.Mouse{X: x, Y: y})
+				if !strings.Contains(ansi.Strip(m.View().Content), "not found in:") {
+					t.Fatalf("no hint for literal=%v", literal)
+				}
+				observeChatFiles(t, m)
+				_, _, act := cell(literal)
+				if act.Kind != markdownview.IntentLocalFile {
+					t.Fatalf("refreshed input still inert: %+v", act)
+				}
+				if i == 0 && len(m.fileSearches[key][filelink.Input{Value: input, Literal: !literal}].Matches) != 0 {
+					t.Fatal("refresh admitted the other input")
+				}
+				drain(m, m.openFileLink(act))
+				if len(*opened) != i+1 || (*opened)[i].Path != path {
+					t.Fatalf("opened %+v, want %s", *opened, path)
+				}
+			}
+		})
+	}
+}

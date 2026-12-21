@@ -41,8 +41,8 @@ type fileOpenFinished struct {
 }
 
 type linkRefresh struct {
-	key         linkCacheKey
-	destination string
+	key   linkCacheKey
+	input filelink.Input
 }
 type linkJobs struct {
 	mu     sync.Mutex
@@ -112,26 +112,21 @@ func (m *Model) settleFileLinks() tea.Cmd {
 	}
 	rows := m.buildTranscript(m.layout.transcriptWidth)
 	m.place(rows, m.lastBodyHeight)
-	type pending struct {
-		dest    string
-		search  bool
-		literal bool
-	}
-	visible := map[string][]pending{}
-	seen := map[string]map[pending]bool{}
+	visible := map[string][]filelink.Input{}
+	seen := map[string]map[filelink.Input]bool{}
 	for _, r := range rows[min(m.scroll, len(rows)):min(m.scroll+m.lastBodyHeight, len(rows))] {
 		for _, run := range r.runs {
 			a := run.Act
 			if a.Kind != markdownview.IntentNone || a.Value == "" {
 				continue
 			}
-			target := pending{dest: a.Value, search: m.opts.FileSearch != nil, literal: markdownview.IsShowExtra(a.Extra)}
+			input := fileInput(a)
 			if seen[r.key] == nil {
-				seen[r.key] = map[pending]bool{}
+				seen[r.key] = map[filelink.Input]bool{}
 			}
-			if !seen[r.key][target] {
-				seen[r.key][target] = true
-				visible[r.key] = append(visible[r.key], target)
+			if !seen[r.key][input] {
+				seen[r.key][input] = true
+				visible[r.key] = append(visible[r.key], input)
 			}
 		}
 	}
@@ -143,19 +138,18 @@ func (m *Model) settleFileLinks() tea.Cmd {
 		}
 		var defaults []string
 		var search []filelink.Input
-		for _, target := range visible[key.key] {
-			if target.search {
-				input := filelink.Input{Value: target.dest, Literal: target.literal}
+		for _, input := range visible[key.key] {
+			if m.opts.FileSearch != nil {
 				_, observed := m.fileSearches[key][input]
 				refresh := m.refreshFile
-				if !observed || refresh != nil && refresh.key == key && refresh.destination == target.dest {
-					if refresh != nil && refresh.key == key && refresh.destination == target.dest {
+				if !observed || refresh != nil && refresh.key == key && refresh.input == input {
+					if refresh != nil && refresh.key == key && refresh.input == input {
 						m.refreshFile = nil
 					}
 					search = append(search, input)
 				}
-			} else if !m.linksObserved[key][target.dest] {
-				defaults = append(defaults, target.dest)
+			} else if !m.linksObserved[key][input.Value] {
+				defaults = append(defaults, input.Value)
 			}
 			if len(defaults)+len(search) >= filelink.MaxTargets {
 				break
@@ -254,10 +248,13 @@ func (m *Model) currentFileMessage(msg fileOpenedMsg) bool {
 	return ok && key == msg.key && msg.view == m.channelView && msg.epoch == m.linkEpoch
 }
 
+func fileInput(a action) filelink.Input {
+	return filelink.Input{Value: a.Value, Literal: markdownview.IsShowExtra(a.Extra)}
+}
+
 func (m *Model) fileHoverResult(h hoverKey) filelink.SearchResult {
 	key, _ := m.fileMessage(h.msg)
-	_, hint := chipHint(h.act)
-	return m.fileSearches[key][filelink.Input{Value: h.act.Value, Literal: markdownview.IsShowExtra(hint) || markdownview.IsShowExtra(h.act.Extra)}]
+	return m.fileSearches[key][fileInput(h.act)]
 }
 
 func (m *Model) fileSearchHint(result filelink.SearchResult) string {
@@ -304,14 +301,14 @@ func (m *Model) openFileLink(a action) tea.Cmd {
 		m.say(levelWarn, openFilesInTUI)
 		return nil
 	}
-	message, hint := chipHint(a)
+	message, _ := chipHint(a)
 	key, ok := m.fileMessage(message)
 	if !ok {
 		return nil
 	}
 	origin := fileOpenedMsg{key: key, view: m.channelView, epoch: m.linkEpoch, destination: a.Value}
 	if m.opts.FileSearch != nil {
-		input := filelink.Input{Value: a.Value, Literal: markdownview.IsShowExtra(hint)}
+		input := fileInput(a)
 		origin.input = input
 		if len(m.fileSearches[key][input].Matches) == 0 {
 			return nil

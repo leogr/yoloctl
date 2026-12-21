@@ -1,6 +1,6 @@
 # Native chat hover and collapsed pastes
 
-Verification: `2b6e6c0a9af09bf5cb68de81ba5462cdd6e08b67` and accompanying changes.
+Verification: `ec82d351d2678a7831069af7d5fea7a6135d7d3d` and accompanying changes.
 
 [FACT] The view requests all-motion mouse reporting so a buttonless pointer
 can highlight click targets. Hover is an identity, not a cell: a frame target (area, item, id) or
@@ -26,9 +26,9 @@ line on its own tick chain, or with NoMotion the footer names it in full; see
 [participant model and effort](chat-participant-runtime.md). [1](#source-1)
 [3](#source-3) [10](#source-10)
 
-[FACT] An inert ordinary file link can show the searched roots or an
+[FACT] An inert ordinary file link or Show chip can show the searched roots or an
 incomplete-search hint on hover without an underline. Long hints use wrapped
-detail rows above the input. Pointer re-entry schedules another observation.
+detail rows above the input. Pointer re-entry schedules another observation of that exact typed input.
 A tie offers a chooser. Standalone Chat shows the TUI remedy before
 the destination so long paths leave the action visible. [1](#source-1) [12](#source-12)
 

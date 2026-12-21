@@ -3,6 +3,7 @@ package filelink
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -276,7 +277,10 @@ func (s Search) findInputs(ctx context.Context, inputs []Input) map[Input]Search
 		}
 		targets := s.candidates(path, origins)
 		if len(targets) == 0 {
-			if !path.exact {
+			switch {
+			case path.exact && path.literal && s.Grants != nil:
+				out[input] = SearchResult{Err: fmt.Errorf("%w. Use follow with a file inside a current space grant.", ErrSearchRootUnavailable)} //nolint:staticcheck // complete user-facing remedy
+			case !path.exact:
 				out[input] = SearchResult{Roots: roots, Err: ctx.Err()}
 			}
 			continue

@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -380,6 +381,42 @@ func TestPaletteFollowFormatsStaySeparate(t *testing.T) {
 		typed(m, c.typed)
 		if reused := len(m.tabs.Tabs) == 2 && m.tabs.Current() == tab; reused != c.reuse {
 			t.Fatalf("%q with %q open (registered %v): reused %v, want %v (tabs %d)", c.typed, c.open, c.registered, reused, c.reuse, len(m.tabs.Tabs))
+		}
+	}
+}
+
+func TestPaletteRootedRelativeFollowDoesNotSearchOtherProjects(t *testing.T) {
+	old := ResolveRelativeFollow
+	t.Cleanup(func() { ResolveRelativeFollow = old })
+	target := filelink.Target{Mode: "vm", Space: "dev", Root: "/p/b", Path: "/p/b/report.md", Origin: filelink.GrantOrigin}
+	for _, flag := range []string{"--link-root", "--navigation-root"} {
+		for _, existing := range []bool{false, true} {
+			t.Run(flag+"/"+strconv.FormatBool(existing), func(t *testing.T) {
+				calls := 0
+				ResolveRelativeFollow = func(context.Context, string, string) filelink.SearchResult {
+					calls++
+					return filelink.SearchResult{Matches: []filelink.Target{target}}
+				}
+				m := reuseModel(t)
+				openPane(t, m, []string{"space", "view"})
+				if existing {
+					openPane(t, m, []string{"follow", "report.md"}, followTargetArgs(target)...)
+				}
+				m.tabs.Select(0)
+				m.focusPalette = true
+				args := []string{"follow", "--space", "dev", flag, "/p/a", "--", "report.md"}
+				if cmd := m.dispatch(args); cmd != nil {
+					m.Update(cmd())
+				}
+				if calls != 0 {
+					t.Fatal("rooted invocation used fresh space search")
+				}
+				pane := m.tabs.Current().Focused()
+				v, ok := parseReopenView(pane.Opened)
+				if !ok || v.path != "report.md" || flag == "--link-root" && v.root != "/p/a" || flag == "--navigation-root" && v.navigationRoot != "/p/a" {
+					t.Fatalf("changed invocation: %v", pane.Opened)
+				}
+			})
 		}
 	}
 }
