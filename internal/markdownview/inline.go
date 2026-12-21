@@ -116,7 +116,7 @@ func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 		}
 		emit(at, to, st)
 	}
-	noLinkDelimiter := false
+	links := inlineLinkBounds(line)
 	for i := 0; i < len(line); {
 		c := line[i]
 		switch {
@@ -196,35 +196,28 @@ func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 					continue
 				}
 			}
-		case c == '[' && !noLinkDelimiter:
-			if close := strings.Index(line[i:], "]("); close < 0 {
-				noLinkDelimiter = true // every later suffix is also missing the delimiter
-			} else if close > 1 {
-				textEnd := i + close
-				if urlEnd := strings.IndexByte(line[textEnd+2:], ')'); urlEnd > 0 {
-					url := line[textEnd+2 : textEnd+2+urlEnd]
-					if !strings.ContainsAny(url, " \t") {
-						flush(i)
-						act := Action{Kind: IntentURL, Value: url}
-						if policy != nil {
-							act = policy(url)
-						}
-						end := textEnd + 2 + urlEnd + 1
-						if policy != nil && act.Kind != IntentNone {
-							emitSpan(line[i+1:textEnd], Span{Style: link, Link: url, Act: act, Classified: true}, i, end)
-						} else {
-							st := link
-							if policy != nil {
-								st = base
-							}
-							emitSpan(line[i+1:textEnd], Span{Style: st, Link: url, Act: act, Classified: policy != nil}, i+1, textEnd)
-							emitSpan(" ("+url+")", Span{Style: dim, Link: url, Act: act, Classified: policy != nil}, textEnd, end)
-						}
-						i = textEnd + 2 + urlEnd + 1
-						plain = i
-						continue
-					}
+		case c == '[':
+			if match, ok := links[i]; ok {
+				textEnd, end := match.labelEnd, match.end
+				url := line[textEnd+2 : end-1]
+				label := inlineLinkLabel(line[i+1 : textEnd])
+				flush(i)
+				act := Action{Kind: IntentURL, Value: url}
+				if policy != nil {
+					act = policy(url)
 				}
+				if policy != nil && act.Kind != IntentNone {
+					emitSpan(label, Span{Style: link, Link: url, Act: act, Classified: true}, i, end)
+				} else {
+					st := link
+					if policy != nil {
+						st = base
+					}
+					emitSpan(label, Span{Style: st, Link: url, Act: act, Classified: policy != nil}, i+1, textEnd)
+					emitSpan(" ("+url+")", Span{Style: dim, Link: url, Act: act, Classified: policy != nil}, textEnd, end)
+				}
+				i, plain = end, end
+				continue
 			}
 		}
 		_, size := utf8.DecodeRuneInString(line[i:])
@@ -232,6 +225,108 @@ func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 	}
 	flush(len(line))
 	return out.String(), spans
+}
+
+type inlineLink struct {
+	labelEnd, end int
+}
+
+// Decode bracket escapes in a label, preserving literal code spans.
+func inlineLinkLabel(label string) string {
+	if !strings.Contains(label, `\`) {
+		return label
+	}
+	var out strings.Builder
+	for i := 0; i < len(label); {
+		switch label[i] {
+		case '\\':
+			if i+1 < len(label) && strings.IndexByte("\\[]", label[i+1]) >= 0 {
+				out.WriteByte(label[i+1])
+				i += 2
+				continue
+			}
+			if i+1 < len(label) && label[i+1] == '`' {
+				out.WriteString(label[i : i+2])
+				i += 2
+				continue
+			}
+		case '`':
+			run := countRun(label[i:], '`')
+			end := strings.Index(label[i+run:], strings.Repeat("`", run))
+			if end >= 0 && countRun(label[i+run+end:], '`') == run {
+				end += i + run + run
+				out.WriteString(label[i:end])
+				i = end
+				continue
+			}
+			out.WriteString(label[i : i+run])
+			i += run
+			continue
+		}
+		out.WriteByte(label[i])
+		i++
+	}
+	return out.String()
+}
+
+// inlineLinkBounds pairs each closing bracket with its own opener. A link
+// must follow that closer immediately. Keep unmatched brackets literal, and
+// let an inner link take precedence over a containing link label.
+func inlineLinkBounds(line string) map[int]inlineLink {
+	if !strings.Contains(line, "](") {
+		return nil
+	}
+	var openers []int
+	var links map[int]inlineLink
+	// Cache the next destination delimiter so invalid destinations sharing a
+	// suffix do not repeatedly scan it.
+	destinationEnd := 0
+	for i := 0; i < len(line); i++ {
+		switch line[i] {
+		case '\\':
+			if i+1 < len(line) && strings.IndexByte("\\`[]", line[i+1]) >= 0 {
+				i++
+			}
+		case '`':
+			run := countRun(line[i:], '`')
+			if end := strings.Index(line[i+run:], strings.Repeat("`", run)); end >= 0 && countRun(line[i+run+end:], '`') == run {
+				i += run + end + run - 1
+			} else {
+				i += run - 1
+			}
+		case '[':
+			openers = append(openers, i)
+		case ']':
+			if len(openers) == 0 {
+				continue
+			}
+			open := openers[len(openers)-1]
+			openers = openers[:len(openers)-1]
+			if i == open+1 || i+1 >= len(line) || line[i+1] != '(' {
+				continue
+			}
+			start := i + 2
+			if destinationEnd < start {
+				destinationEnd = len(line)
+				if offset := strings.IndexAny(line[start:], ") \t"); offset >= 0 {
+					destinationEnd = start + offset
+				}
+			}
+			if destinationEnd == start || destinationEnd == len(line) || line[destinationEnd] != ')' {
+				continue
+			}
+			if links == nil {
+				links = make(map[int]inlineLink)
+			}
+			links[open] = inlineLink{labelEnd: i, end: destinationEnd + 1}
+			// Pictures may occur within link labels. Ordinary links cannot.
+			if open == 0 || line[open-1] != '!' || open > 1 && line[open-2] == '\\' {
+				openers = openers[:0]
+			}
+			i = destinationEnd
+		}
+	}
+	return links
 }
 
 // pictureAt reads the picture reference at line[i], a '!' not escaped by a

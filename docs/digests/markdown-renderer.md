@@ -91,8 +91,10 @@ retain selection eligibility, refusal messages and insertion effects.
 
 [FACT] Caller admission can render an explicit clickable link's label once,
 with its destination retained in a typed local-file or URL intent. Inert links
-keep their destination echo; source mode remains literal. Replacement mapping
-preserves whole-link Quote. A pure raw-destination pass keeps removed controls from creating a new
+keep their destination echo; source mode remains literal. Inline link labels
+use matching brackets followed immediately by the destination. Separate or
+unmatched brackets remain literal, including in table cells. A nested link
+uses its own label. [5](#source-5) Replacement mapping preserves whole-link Quote. A pure raw-destination pass keeps removed controls from creating a new
 admissible path; code/escaped text stays excluded. The parser does no readability or opener work; see
 [Markdown navigation](markdown-navigation.md) for native-view authority.
 
@@ -134,7 +136,8 @@ component parity, not native terminal, live-room or future file-view behavior.
 2. <a id="source-2"></a> [Logical lines and layout](../../internal/markdownview/body.go#L26) — `DisplayLine`, `parseLines`, `bodyRows`, `tableLines`, limits and code cards.
 3. <a id="source-3"></a> [Rows and painting](../../internal/markdownview/rows.go#L21) — `Run`, `Paint`, `WrapRanges`, `HitRun`, `ActionAt`.
 4. <a id="source-4"></a> [Sanitization and tabs](../../internal/markdownview/render.go#L11-L26) — `Plain`, `ExpandTabsMap`, fence helpers; width.go owns selected-method clipping.
-5. <a id="source-5"></a> [Inline parsing](../../internal/markdownview/inline.go#L36) — `inlineMarkdownMap`; highlight.go holds the existing lexer.
+5. <a id="source-5"></a> [Inline parsing](../../internal/markdownview/inline.go#L36) — `inlineMarkdownMap`;
+    [bracket matching](../../internal/markdownview/inline.go#L275-L330), verified at `1269e255` and accompanying changes. highlight.go holds the existing lexer.
 6. <a id="source-6"></a> [Source mapping](../../internal/markdownview/quote.go#L10) — `SourceMap`, `LineSource`, `TableText`, `LineStart`, `LineEnd`, `Fenced`.
 7. <a id="source-7"></a> [Source selection](../../internal/markdownview/selection.go#L15) — `SourceSelection.Blank`, `Exact`.
 8. <a id="source-8"></a> [Chat adapters](../../internal/chatui/markdown.go#L10) — aliases, `chatDecorator`, `displayLinesMap`, `bodyRows`.

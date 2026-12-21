@@ -1,0 +1,10 @@
+@leogr [FACT] **Acme ships the aliases with the release.** At launch it merges the bundled table with saved model lists. Those lists can change independently. [Static evidence](.yolo-team/tasks/research-x/2026-12-21-model-names/REPORT.md)
+
+| Product | When the names are populated |
+|---|---|
+| Acme | [FACT] **Update models** refreshes Codex and agy per account. Claude Code saves its own list while running. The built-in `astra` alias stayed on 6.2 when 6.3 was added. [Catalog](.yolo-team/tasks/research-x/2026-12-21-model-names/REPORT.md#catalog-and-launch) |
+| jcode | [FACT] The subscription alias table is a [Rust constant](https://github.com/1jehuang/jcode/blob/3728f5b78e44cca6e635b208c13b6f6c2e87a318/crates/jcode-base/src/subscription_catalog.rs#L147-L191), compiled into the binary. |
+| Orca | [FACT] Can [load lists ahead of time](https://github.com/stablyai/orca/blob/804f04ca731c7aa2d270492ad0e9e693e6a98ce6/src/main/native-chat/agent-model-catalog/agent-model-catalog-prewarm.ts#L40-L59) for previously used agents. Unused agents wait for first chat. Codex, OpenCode and Pi listings [expire after 15 minutes](https://github.com/stablyai/orca/blob/804f04ca731c7aa2d270492ad0e9e693e6a98ce6/src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership.ts#L21-L28). |
+| OpenHands / goose | [FACT] They can use the agent’s list directly. OpenHands reads it at ACP session setup. goose’s direct Claude adapter starts a short-lived Claude process when asked to list models. [Adapter paths](.yolo-team/tasks/research-x/2026-12-21-model-names/REPORT.md#additional-comparison-evidence) |
+
+[INFERENCE] Refreshing availability doesn’t imply that a short name moves to the newest version.
