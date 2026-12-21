@@ -464,3 +464,118 @@ func TestFollowSelectedFileCheckKeepsWorkdirRemedy(t *testing.T) {
 		t.Fatalf("notice %q, want %q", m.notice, remedy)
 	}
 }
+
+func TestFollowPictureChoicePreservesOccurrence(t *testing.T) {
+	const first = "# Summary\n\n![Flow](img/flow.png)\n\n"
+	const second = "# Results\n\n![Flow](img/flow.png)\n"
+	for _, tc := range []struct {
+		name, source string
+		edits        []string
+		resize, keep bool
+	}{
+		{name: "remove first", source: first + second, edits: []string{second}},
+		{name: "insert duplicate above", source: second, edits: []string{first + second}},
+		{name: "remove reference", source: second, edits: []string{"# Results\n"}},
+		{name: "remove then restore", source: first + second, edits: []string{second, first + second}},
+		{name: "resize", source: first + second, resize: true, keep: true},
+		{name: "unrelated edit", source: first + second, edits: []string{first + second + "\nMore results.\n"}, keep: true},
+	} {
+		for _, stage := range []string{"chooser", "selected check"} {
+			t.Run(tc.name+"/"+stage, func(t *testing.T) {
+				m, documentPath := fileModel(t, tc.source, Markdown)
+				c := filelink.Context{Mode: "vm", Space: "dev", Root: "/p", Base: "/p"}
+				m.opts.Navigation = &filelink.Navigator{Context: c}
+				m.opts.FileSearch = &filelink.Search{
+					Default: c, Document: &c,
+					Grants:   func(context.Context) ([]string, error) { return []string{"/p"}, nil },
+					Workdirs: func(context.Context) ([]string, error) { return []string{"/p/a", "/p/b"}, nil },
+					Probe: func(_ context.Context, targets []filelink.Target) (map[filelink.Target]error, error) {
+						out := map[filelink.Target]error{}
+						for _, target := range targets {
+							if target.Path == "/p/a/img/flow.png" || target.Path == "/p/b/img/flow.png" {
+								out[target] = nil
+							} else {
+								out[target] = errors.New("missing")
+							}
+						}
+						return out, nil
+					},
+				}
+				var asked []PictureRequest
+				var opened []filelink.Target
+				m.opts.PreviewImage = func(r PictureRequest) tea.Cmd { asked = append(asked, r); return nil }
+				m.opts.OpenFile = func(target filelink.Target) tea.Cmd {
+					opened = append(opened, target)
+					return nil
+				}
+				_, cmd := m.Update(PictureCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: 12})
+				applyWork(t, m, cmd)
+				shows := drawnShows(m)
+				if len(shows) == 0 {
+					t.Fatal("no admitted picture")
+				}
+				cmd = m.togglePicture(shows[0])
+				if cmd == nil {
+					t.Fatal("no fresh search")
+				}
+				_, _ = m.Update(cmd())
+				if m.filePicker == nil {
+					t.Fatal("no chooser")
+				}
+				edit := func() {
+					t.Helper()
+					if tc.resize {
+						_, cmd := m.Update(tea.WindowSizeMsg{Width: 100, Height: 20})
+						applyWork(t, m, cmd)
+					}
+					for _, source := range tc.edits {
+						writeFixture(t, documentPath, []byte(source))
+						applyWork(t, m, m.work(true, false))
+					}
+				}
+				if stage == "chooser" {
+					edit()
+				}
+				var checked tea.Msg
+				if m.filePicker != nil {
+					m.View()
+					m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyDown}))
+					m.View()
+					_, cmd = m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+					if cmd != nil {
+						checked = cmd()
+					}
+				}
+				if stage == "selected check" {
+					if checked == nil {
+						t.Fatal("no selected check before edit")
+					}
+					edit()
+				}
+				if checked != nil {
+					_, cmd = m.Update(checked)
+					if cmd != nil {
+						applyWork(t, m, cmd)
+					}
+				}
+				if len(opened) != 0 {
+					t.Fatalf("picture opened file tabs: %v", opened)
+				}
+				if tc.keep {
+					if len(asked) != 1 || asked[0].Target.Path != "/p/b/img/flow.png" {
+						t.Fatalf("preview of chosen file: %v", asked)
+					}
+					_, cmd := m.Update(PictureReadyMsg{Request: asked[0].Request, Generation: 1, Token: "chosen", ID: 7, Cols: 4, Rows: 2})
+					if cmd != nil {
+						applyWork(t, m, cmd)
+					}
+					if len(asked) != 1 || len(m.pics.view().shown) != 1 {
+						t.Fatalf("chosen preview did not stay shown: requests %v", asked)
+					}
+				} else if len(asked) != 0 || len(m.pics.byKey) != 0 {
+					t.Fatalf("ambiguous or removed reference requested a preview: %v", asked)
+				}
+			})
+		}
+	}
+}

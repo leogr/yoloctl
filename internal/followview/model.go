@@ -346,13 +346,14 @@ type ActionResultMsg struct {
 	Text string
 }
 type localCheckMsg struct {
-	gen         uint64
-	key         string
-	target      filelink.Target
-	picture     markdownview.Action
-	picked      bool
-	unavailable bool
-	err         error
+	gen          uint64
+	key          string
+	target       filelink.Target
+	picture      markdownview.Action
+	pictureTotal int
+	picked       bool
+	unavailable  bool
+	err          error
 }
 type point struct{ line, offset int }
 type selection struct{ anchor, focus point }
@@ -641,6 +642,7 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			index, cancel := m.filePicker.Handle(message)
 			if cancel {
 				m.filePicker = nil
+				m.fileChoice = fileSearchMsg{}
 				m.opening = false
 				return m, nil
 			}
@@ -664,7 +666,9 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.finishFileSearch(msg)
 	case localCheckMsg:
 		m.opening = false
-		if m.source || (!msg.picked && (msg.gen != m.gen || msg.key != m.snapshot.Key)) {
+		pictureCurrent := msg.picture.Kind != markdownview.IntentImage || m.pictureChoiceCurrent(msg.picture, msg.pictureTotal)
+		m.fileChoice = fileSearchMsg{}
+		if !pictureCurrent || m.source || (!msg.picked && (msg.gen != m.gen || msg.key != m.snapshot.Key)) {
 			return m, nil
 		}
 		if msg.err != nil {
@@ -675,7 +679,7 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.picture.Kind == markdownview.IntentImage {
-			return m, m.openSelectedPicture(msg.picture, msg.target, false)
+			return m, m.openSelectedPicture(msg.picture, msg.target, msg.pictureTotal, false)
 		}
 		if m.opts.OpenFile == nil {
 			m.notice = "Open local files from the yoloctl TUI"

@@ -344,14 +344,28 @@ func (m *Model) togglePicture(a markdownview.Action) tea.Cmd {
 	}
 	t, admitted := m.admissions[a.Value]
 	if admitted {
-		return m.openSelectedPicture(a, t, redraw)
+		return m.openSelectedPicture(a, t, m.pictureGroupTotal(a.Extra), redraw)
 	}
 	if redraw {
 		return m.work(false, true)
 	}
 	return nil
 }
-func (m *Model) openSelectedPicture(a markdownview.Action, t filelink.Target, redraw bool) tea.Cmd {
+func (m *Model) pictureGroupTotal(key string) int {
+	if m.view == nil {
+		return 0
+	}
+	return m.view.pictureTotals[keyGroup(key)]
+}
+
+// A positive unchanged count preserves every ordinal in this group. A
+// changed count at any published render invalidates the pending choice.
+func (m *Model) pictureChoiceCurrent(a markdownview.Action, total int) bool {
+	return total > 0 && m.fileChoice.action == a && m.fileChoice.pictureTotal == total &&
+		m.pictureGroupTotal(a.Extra) == total
+}
+
+func (m *Model) openSelectedPicture(a markdownview.Action, t filelink.Target, total int, redraw bool) tea.Cmd {
 	key := a.Extra
 	var cmds []tea.Cmd
 	if m.pics.supported && m.opts.PreviewImage != nil {
@@ -360,10 +374,6 @@ func (m *Model) openSelectedPicture(a markdownview.Action, t filelink.Target, re
 		}
 		if room := m.makePictureRoom(); room != nil {
 			cmds, redraw = append(cmds, room), true
-		}
-		total := 0
-		if m.view != nil {
-			total = m.view.pictureTotals[keyGroup(key)]
 		}
 		m.pics.next++
 		p := &picture{asked: m.pics.next, path: t.Path, target: t, caption: "▣ " + path.Base(a.Value), total: total}
@@ -566,6 +576,10 @@ func (m *Model) releasePictures(gone func(key string) bool) tea.Cmd {
 // keepDrawnPictures releases the pictures whose reference left the view,
 // or whose group changed its number of references (ambiguous).
 func (m *Model) keepDrawnPictures() tea.Cmd {
+	if (m.filePicker != nil || m.opening) && m.fileChoice.action.Kind == markdownview.IntentImage &&
+		m.pictureGroupTotal(m.fileChoice.action.Extra) != m.fileChoice.pictureTotal {
+		m.fileChoice.pictureTotal = 0 // the original occurrence is ambiguous or gone
+	}
 	if len(m.pics.byKey) == 0 {
 		return nil
 	}
