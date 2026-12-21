@@ -1,6 +1,6 @@
 # Markdown file and browser navigation
 
-Verification: `279f0b082f02f6be5c201bf08419ebda8027f18d` and accompanying changes.
+Verification: `ecfc4961bf0d578bd2ea4284059b9aea434bbc47` and accompanying changes.
 
 [FACT] Native Chat resolves an ordinary relative Markdown file link against
 the space’s pinned default workdir while covered by a current grant, then
@@ -33,7 +33,7 @@ and nonregular leaves and normalize macOS's `/tmp` alias.
 [1](#source-1) [3](#source-3) [6](#source-6) [11](#source-11)
 
 [FACT] A miss keeps the destination visible and names the searched roots
-on hover. Re-entering a missed or incomplete link or Show chip probes afresh using the same typed input. A known grant refusal shows the direct Follow shared-folder remedy; a failed lookup gives the retry hint. A
+on hover. Re-entering a missed or incomplete link or Show chip probes afresh using the same typed input. A completed exact refusal shows the direct Follow shared-folder remedy; an incomplete lookup, including losing an origin while probing, gives the retry hint and admits no partial results. A
 click searches again. One readable match opens in the TUI; a
 tie shows the full paths in **Choose a file**. On selection Chat and Follow recheck only the chosen file and its current origin. A lost choice closes the
 picker with the remedy to click the link again. A failed measurement

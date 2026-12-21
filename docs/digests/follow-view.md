@@ -1,10 +1,10 @@
 # Live file view
 
-Verification: `ec82d351d2678a7831069af7d5fea7a6135d7d3d` and accompanying changes.
+Verification: `ecfc4961bf0d578bd2ea4284059b9aea434bbc47` and accompanying changes.
 
 [FACT] Host-only `yoloctl follow PATH [--space SPACE] [--format auto|text|markdown]`
 opens one live pane. Default mode pins the selected space and absolute VM path;
-relative paths search the pinned default workdir, covered declared host workdirs and space grant roots. A unique match pins its path and root; a tie shows full paths. An unresolved command searches again on the one-second cadence or refresh. A literal parent-relative operand outside every grant returns an explicit refusal with the granted-path remedy. A completed search with no bases displays “No shared folders to search”. A lost explicit choice waits for refresh. After selection, refresh reads the same pinned file. [18](#source-18) A literal `~name` is
+relative paths search the pinned default workdir, covered declared host workdirs and space grant roots. A unique match pins its path and root; a tie shows full paths. An unresolved command searches again on the one-second cadence or refresh. A literal parent-relative operand outside every grant returns an explicit refusal with the shared-folder remedy. Losing a grant during a multi-root lookup keeps the unresolved view available for refresh. A completed search with no bases displays “No shared folders to search”. A lost explicit choice waits for refresh. After selection, refresh reads the same pinned file. [18](#source-18) A literal `~name` is
 workdir-relative. The forms `~` and `~/...` expand to the host user's home.
 Each read or completion rechecks the running VM and current bootstrap grants. It never boots a VM,
 changes mounts, updates a controller or falls back to host reads. `--host`

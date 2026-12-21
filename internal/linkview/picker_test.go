@@ -164,3 +164,44 @@ func TestResolveInitialRefusesUncoveredParentOperand(t *testing.T) {
 		t.Fatal(target, selected, err)
 	}
 }
+
+func TestInitialResolutionRefreshesAfterGrantLoss(t *testing.T) {
+	grants := []string{"/p", "/q"}
+	search := &filelink.Search{
+		Default: filelink.Context{Mode: "vm", Space: "dev", Root: "/p", Base: "/p"},
+		Grants:  func(context.Context) ([]string, error) { return grants, nil },
+		Probe: func(_ context.Context, targets []filelink.Target) (map[filelink.Target]error, error) {
+			out := map[filelink.Target]error{}
+			for _, target := range targets {
+				switch target.Root {
+				case "/p":
+					out[target] = nil
+				case "/q":
+					return nil, filelink.ErrSearchRootUnavailable
+				default:
+					t.Fatal("unexpected target", target)
+				}
+			}
+			return out, nil
+		},
+	}
+	input := filelink.Input{Value: "report.md", Literal: true}
+	result := search.FindInputs(t.Context(), []filelink.Input{input})[input]
+	if len(result.Matches) != 0 || !errors.Is(result.Err, filelink.ErrSearchRootUnavailable) || errors.Is(result.Err, filelink.ErrSearchRootRefused) {
+		t.Fatal(result)
+	}
+	m := &initialResolution{ctx: t.Context(), search: search, input: input, result: result}
+	if got := m.View().Content; !strings.Contains(got, "File unavailable. Press r to search again.") || strings.Contains(got, "outside the space's shared folders") {
+		t.Fatal(got)
+	}
+	if m.target.Path != "" {
+		t.Fatal("partial hit selected", m.target)
+	}
+	grants = grants[:1]
+	_, cmd := m.Update(tea.KeyPressMsg(tea.Key{Code: 'r'}))
+	_, check := m.Update(cmd())
+	_, quit := m.Update(check())
+	if quit == nil || m.target.Path != "/p/report.md" || m.target.Root != "/p" {
+		t.Fatal(m.target)
+	}
+}

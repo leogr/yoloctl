@@ -497,3 +497,83 @@ func TestChatShowHoverDistinguishesGrantRefusalFromLookupFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestChatIncompleteSearchAfterGrantLossCanRefresh(t *testing.T) {
+	const input = "report.md"
+	const retry = "Could not check the shared folders. Move the pointer away and back to retry."
+	for _, show := range []bool{false, true} {
+		t.Run(strconv.FormatBool(show), func(t *testing.T) {
+			text := "[report](" + input + ")"
+			if show {
+				text = "```yoloctl\nfollow " + input + "\n```"
+			}
+			m, _, opened := chatFileSearchFixture(t, text)
+			if show {
+				m.opts.Commands = func(f markdownview.CommandFence) (markdownview.CommandCard, bool) {
+					return markdownview.CommandCard{Line: f.Line, Label: "▤ Show report.md", Chip: markdownview.Action{
+						Kind: markdownview.IntentLocalFile, Value: input, Extra: markdownview.ShowExtra(f.Line, input),
+					}}, true
+				}
+			}
+			grants := []string{"/p", "/q"}
+			m.opts.FileSearch.Grants = func(context.Context) ([]string, error) { return grants, nil }
+			m.opts.FileSearch.Probe = func(_ context.Context, targets []filelink.Target) (map[filelink.Target]error, error) {
+				out := map[filelink.Target]error{}
+				for _, target := range targets {
+					switch target.Root {
+					case "/p":
+						out[target] = nil
+					case "/q":
+						return nil, filelink.ErrSearchRootUnavailable
+					default:
+						t.Fatal("unexpected target", target)
+					}
+				}
+				return out, nil
+			}
+			m.clearFileAdmissions()
+			observeChatFiles(t, m)
+			var x, y int
+			find := func() action {
+				t.Helper()
+				for i, row := range m.lastTranscript {
+					if i < m.scroll || i >= m.scroll+m.lastBodyHeight {
+						continue
+					}
+					col := m.layout.transcriptX
+					for _, run := range row.runs {
+						if run.Act.Value == input && markdownview.IsShowExtra(run.Act.Extra) == show {
+							x, y = col, m.layout.bodyTop+i-m.scroll
+							return run.Act
+						}
+						col += m.widthMethod.StringWidth(run.Text)
+					}
+				}
+				t.Fatal("missing visible action")
+				return action{}
+			}
+			if act := find(); act.Kind != actNone {
+				t.Fatal("incomplete search admitted partial hit", act)
+			}
+			m.mouseMove(tea.Mouse{X: x, Y: y})
+			if got := m.fileSearchHint(m.fileHoverResult(m.hover)); got != retry {
+				t.Fatalf("hover = %q, want %q", got, retry)
+			}
+			if len(*opened) != 0 {
+				t.Fatal("partial result opened")
+			}
+			grants = grants[:1]
+			m.mouseMove(tea.Mouse{X: 0, Y: 0})
+			m.mouseMove(tea.Mouse{X: x, Y: y})
+			observeChatFiles(t, m)
+			act := find()
+			if act.Kind != markdownview.IntentLocalFile {
+				t.Fatal("refresh did not admit surviving file")
+			}
+			drain(m, m.openFileLink(act))
+			if len(*opened) != 1 || (*opened)[0].Path != "/p/report.md" {
+				t.Fatal(*opened)
+			}
+		})
+	}
+}

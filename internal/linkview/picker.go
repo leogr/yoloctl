@@ -271,9 +271,10 @@ func (m *initialResolution) View() tea.View {
 		return m.picker.View(m.width, m.height, ansi.WcWidth, spaceview.NewTheme(true, nil, nil))
 	}
 	message := "Searching for file…"
-	if m.manualRetry {
+	lostRoot := errors.Is(m.result.Err, filelink.ErrSearchRootUnavailable) && !errors.Is(m.result.Err, filelink.ErrSearchRootRefused)
+	if m.manualRetry || lostRoot {
 		message = "File unavailable. Press r to search again."
-		if m.result.Err != nil {
+		if m.result.Err != nil && !lostRoot {
 			message += "\n" + markdownview.Plain(m.result.Err.Error())
 		}
 	} else if m.result.Err != nil {
@@ -300,7 +301,7 @@ func (m *initialResolution) View() tea.View {
 // normal Follow view can pin its reader, registration, format and title.
 func ResolveInitial(ctx context.Context, search *filelink.Search, input filelink.Input) (filelink.Target, bool, error) {
 	result := search.FindInputs(ctx, []filelink.Input{input})[input]
-	if errors.Is(result.Err, filelink.ErrSearchRootUnavailable) {
+	if errors.Is(result.Err, filelink.ErrSearchRootRefused) {
 		return filelink.Target{}, false, result.Err
 	}
 	if len(result.Matches) == 1 {
