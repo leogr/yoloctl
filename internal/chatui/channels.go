@@ -52,6 +52,7 @@ type channelView struct {
 	lastBodyHeight int
 	lastTextWidth  int
 	bodyCache      map[string]cachedBody
+	summaries      map[string]summaryResult
 	// latestHistoryID is cleared when this join loses continuity.
 	latestHistoryID string
 	// rowCache holds each shown message's body rows as the last

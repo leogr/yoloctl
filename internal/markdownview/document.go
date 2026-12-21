@@ -10,11 +10,12 @@ import (
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
-// Action kinds other than the two shared intents are opaque caller IDs. The
-// payload strings are also opaque to layout; no action is executed here.
+// Unrecognized action kinds are opaque caller IDs. Payload strings are
+// opaque to layout, which executes no actions.
 const (
 	IntentNone             ActionKind = 0
 	IntentURL              ActionKind = 1
+	IntentMessage          ActionKind = 5 // Chat admits a canonical message reference
 	IntentLocalFile        ActionKind = 32
 	IntentImage            ActionKind = 33 // Show the picture at Value (an admitted picture reference)
 	IntentImageUnavailable ActionKind = 34 // a posted image caption with an unavailable note

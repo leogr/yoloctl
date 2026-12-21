@@ -207,7 +207,9 @@ since adds code-span table pipes, heading levels, aligned ordered items, list
 hanging indents, rules and angle autolinks, then GitHub-aligned setext and
 closing-hash headings, rule spellings, Markdown blocks inside quotes, TAB-indented items,
 indented code cards and a small HTML subset (`<br>` in table cells included),
-with recorded deviations; source view applies none. [43](#source-43) [53](#source-53)
+with recorded deviations; source view applies none. Explicit links retain
+enclosing emphasis and strike, with balanced destination parentheses. Matching
+explicit message references display once, inert in Follow and actionable in Chat. [43](#source-43) [53](#source-53)
 
 [FACT] In chat and Markdown Follow a closed top-level one-line ```` ```yoloctl ````
 fence is a command card. The same fence in a quote renders as code. A card
@@ -270,12 +272,13 @@ mode-2027 report; grapheme widths thereafter),
 scroll paging in both directions through retained history (the positive
 `chat.history_window_messages` setting defaults to 256 ordered messages
 per list, with byte and line bounds still applied), per-channel views
-with typed join/part/topic actions,
+with typed join/part/topic actions, one-line rendered reply/reference previews,
 explicit connection-wide `/away [reason]` and `/back` with confirmed own status
 (shown beside For me on the composer's top line; pending/unknown/offline remain distinct, with no typing auto-back or reconnect
 replay; see [chat presence](../digests/chat-presence.md)),
 observed listener presence for enrolled boxes and independent IRC availability [21](#source-21),
-channel navigation with unjoined names dimmed, including a one-row strip at
+channel navigation with unjoined names dimmed, clickable accessible channel
+names in rendered message prose, including a one-row strip at
 narrow widths when the side panel is hidden [17](#source-17),
 restoring the personal view's joined channels on reconnect, including confirmed edits whose saves are pending or failed [18](#source-18),
 a composer status line that takes the byte counter’s place while a notice is shown [81](#source-81),

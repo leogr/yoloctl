@@ -72,9 +72,10 @@ func markdownParityValue(v reflect.Value) any {
 			// Newly added refusal flags have no observable effect when false; retain
 			// the old snapshot shape for all unaffected Markdown cases.
 			name := v.Type().Field(i).Name
-			if name == "WordFloor" || name == "CompactFloor" {
+			if name == "WordFloor" || name == "CompactFloor" || name == "Opaque" || name == "Heading" || name == "HeadingEnd" {
 				continue
-			} // Derived allocation caches, not observable state.
+			} // Allocation caches and token-classification metadata; observable actions
+			// and styles remain in the snapshot.
 			if (name == "Unpadded" || name == "TableLimit" || name == "Tail" || name == "Closed" || name == "Atomic" || name == "Nested" || mermaidFields[name]) && v.Field(i).IsZero() {
 				continue
 			}

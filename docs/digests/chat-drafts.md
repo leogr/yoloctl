@@ -70,6 +70,6 @@ choice another view saved.
 12. <a id="source-12"></a> [Child startup](../../internal/tui/term/chat_start.go#L19-L43) — a new pane waits for closing children before receiving permission to start and keeps the socket until close or exit.
 13. <a id="source-13"></a> [Host pane launch](../../internal/tui/tui.go#L950-L1024) — `startPaneWith` uses the parsed route and effective target for the draft drain.
 14. <a id="source-14"></a> [Close during startup](../../cmd/yoloctl/chat_draft_start_test.go#L22-L141) — PTY regressions cover close before command entry and during the status read.
-15. <a id="source-15"></a> [Submitted quit](../../internal/chatui/model.go#L2316-L2320) — `slashCommand` clears the composer before `tea.Quit`; `syncDrafts` runs later in the same `Update`. Verified on `591ea6089` and accompanying changes.
+15. <a id="source-15"></a> [Submitted quit](../../internal/chatui/model.go#L2319-L2323) — `slashCommand` clears the composer before `tea.Quit`; `syncDrafts` runs later in the same `Update`. Verified on `591ea6089` and accompanying changes.
 16. <a id="source-16"></a> [Joined preferences](../../cmd/yoloctl/chat_joined.go#L12-L132) — scoped queue, pending and failed edits, and per-channel merge.
 17. <a id="source-17"></a> [Joined preferences tests](../../cmd/yoloctl/chat_joined_test.go#L25) — scope, drafts, concurrent writes, held-lock and failed-write reconnects, and a later explicit JOIN.

@@ -215,6 +215,9 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 	if strings.Contains(text, markdownview.ArtifactPrefix) {
 		cacheRest += "\x00" + strconv.FormatUint(m.postedPictures.revision, 10)
 	}
+	if strings.IndexByte(text, '#') >= 0 {
+		cacheRest += "\x00#" + strconv.FormatUint(m.channelLinksGen, 10)
+	}
 	var choiceOutcomes []outcomePresentation
 	if !sourceMode && strings.Contains(text, markdownview.ChoiceOutcomePrefix) {
 		choiceOutcomes = m.outcomePresentations(msg)
@@ -236,7 +239,7 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 			if m.opts.Mermaid != nil && !sourceMode {
 				return m.parseDiagrams(key, text, width, &next, commandDisplay)
 			}
-			return displayLinesMap(m.widthMethod, text, sourceMode, m.theme, m.self, nil, nil, m.opts.Commands, source, commandDisplay, next.images, next.links, m.showLinkPolicy(key, msg.Text))
+			return displayLinesWith(m.widthMethod, text, sourceMode, m.theme, m.decorator(), nil, nil, m.opts.Commands, source, commandDisplay, next.images, next.links, m.showLinkPolicy(key, msg.Text))
 		}
 		base := parse(text, commandSource)
 		if len(tokens) > 0 {
@@ -646,10 +649,7 @@ func (m *Model) replyRuns(id string, loaded map[string]int, prefix string, st sp
 // replyLabel names a replied-to message that is loaded: its author and a
 // short snippet of its text.
 func (m *Model) replyLabel(msg *Message, prefix string, st spaceview.Style, act action) []run {
-	snippet := strings.Join(strings.Fields(plain(msg.Text)), " ")
-	if len([]rune(snippet)) > 60 {
-		snippet = string([]rune(snippet)[:60]) + "…"
-	}
+	snippet := clipRunes(m.widthMethod, m.messageSummary(msg), 60)
 	runs := m.markedRuns(run{Text: prefix + m.author(msg).name + ": ", Style: st, Act: act}, true)
 	return append(runs, m.markedRuns(run{Text: snippet, Style: st, Act: act}, false)...)
 }

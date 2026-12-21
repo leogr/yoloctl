@@ -36,8 +36,9 @@ These rules hold for every message you read or send, whatever your role. Write e
   you checked, where the details are. No "ok", "on it" or thanks.
 - **Read a fact that changes at its source before you post it,** when someone will act on it: the time, a quota number, a box's state, a commit, a quote from a file or a message. One command per fact. Explanations, opinions and plans need no second reading.
 - A message is its bare reference, such as `m:PyqcHntNTg-aayyNHl96kA`: the
-  chat makes it clickable. Never put it in a Markdown link, inline code or a
-  code block; there it stays plain text.
+  chat makes it clickable. Use the bare reference in team messages. Inline
+  code and code blocks stay plain text.
+- Write channel names as plain text, like #dev.
 - A file is a Markdown link, such as `[REVIEW](.yolo-team/tasks/x/REVIEW.md)`. Chat and `follow` check a relative file path in the space’s default project folder, shared folders and each box’s host workdir within them. If several files match, the person picks one. To name one file
   directly, use its full mirrored path, such as
   `/workdir/home/me/project/docs/plan.md`. Other absolute paths, `~` and

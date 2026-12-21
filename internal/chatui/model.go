@@ -433,6 +433,8 @@ type Model struct {
 	catalogApplied    bool
 	catalogUnobserved bool
 	catalogInfo       map[string]ChannelInfo
+	channelLinks      channelLinks
+	channelLinksGen   uint64
 	catalogOrder      []string
 	pending           *pendingAction
 	reference         *referenceLookup
@@ -805,6 +807,7 @@ func (m *Model) touch() { m.generation++ }
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	before := m.cur
 	cmd := m.updateView(msg)
+	m.syncChannelLinks()
 	if before != m.cur {
 		m.pinChannelSelected()
 	}

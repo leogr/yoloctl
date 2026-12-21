@@ -10,9 +10,15 @@ re-encodes to the same text, or `msgid:` followed by a lowercase canonical UUID
 (the server's message ID form). Each must stand alone: neither follows a
 nickname byte; `m:` is not followed by a base64url byte or `=`, and `msgid:`
 not by a nickname byte. Padded, aliased, partial, uppercase or other-alphabet
-forms stay plain. Inline code, fenced code, source mode and Markdown or bare
-link targets stay inert; the text shown and copied is unchanged. The codec
-passes a byte-identical copy of the packaged AIRC source's vector file.
+forms stay plain. Inline code, fenced code and source mode leave references
+inert. A matching explicit `m:` label and destination displays one token
+with a message action in Chat and inert text in Follow. A descriptive label
+keeps the target once in parentheses, with only the target actionable in Chat.
+Reference-like aliases and malformed or control-tainted message links remain
+inert. Message URIs never request file admission. Distinct explicit occurrences
+keep distinct actions even for adjacent equal IDs. [16](#source-16) The strict
+codec is shared with the choices outcome parser and passes the packaged AIRC
+source's byte-identical vector file. [17](#source-17)
 [1](#source-1) [5](#source-5) [8](#source-8)
 
 [FACT] A click on a reference or a reply label selects the message with exactly
@@ -43,7 +49,7 @@ discards its intent. The click preserves highlighted text.
 
 [FACT] A marked reference whose exact ID is held in this channel shows
 in its place as one dimmed span, `↗ author: snippet…` (name cut to 16 cells,
-the target's text to 24 runes with whitespace collapsed); one loaded only in
+the target's plain Markdown summary to 24 runes at grapheme boundaries); one loaded only in
 another open channel shows as `↗ #channel · author: snippet…`. The span is the
 reference's own click target. Both channels' held messages include the live
 list behind an older page. Counts and edge IDs of those lists update the
@@ -103,10 +109,10 @@ navigation.
 
 ## Sources
 
-1. <a id="source-1"></a> [Body tokens](../../internal/chatui/body.go#L16) — `decorateTokens`, `refPrefix`, `compactRef`, `refID`, `msgidPrefix`, `messageID`, `nickByte`; shared `Linked` prevents overriding link targets.
-2. <a id="source-2"></a> [Navigation](../../internal/chatui/mouse.go#L551-L674) — `activate`, `showMessage`, `selectLoaded`, `channelHolding`; channels.go `joinSwitch.ref` carries a deferred message with its join and `showJoined` shows it, `selectChannel` owns join admission.
-3. <a id="source-3"></a> [Hover hints](../../internal/chatui/hover.go#L309-L317) — `actRef`; kinds in rows.go L5–L13.
-4. <a id="source-4"></a> [Copy reference](../../internal/chatui/model.go#L1833-L2106) — `messageActions`, `runAction`; Help row in overlay.go L132.
+1. <a id="source-1"></a> [Body tokens](../../internal/chatui/body.go#L15) — `decorateTokens`, `refPrefix`, `compactRef`, `refID`, `msgidPrefix`, `messageID`, `nickByte`; shared `Linked` prevents overriding link targets.
+2. <a id="source-2"></a> [Navigation](../../internal/chatui/mouse.go#L551-L676) — `activate`, `showMessage`, `selectLoaded`, `channelHolding`; channels.go `joinSwitch.ref` carries a deferred message with its join and `showJoined` shows it, `selectChannel` owns join admission.
+3. <a id="source-3"></a> [Hover hints](../../internal/chatui/hover.go#L311-L319) — `actRef`; kinds in rows.go L5–L13.
+4. <a id="source-4"></a> [Copy reference](../../internal/chatui/model.go#L1836-L2109) — `messageActions`, `runAction`; Help row in overlay.go L132.
 5. <a id="source-5"></a> [Regressions](../../internal/chatui/reference_test.go#L22-L459) — `TestReferencesReachOtherOpenChannels`, `TestCrossChannelReferenceJoinsLeftChannel`, `TestCrossChannelReferenceEndsWithItsJoin`; shared vectors and unused bits, tokens, inert numbers, wrapped and missing targets, reply labels, copy, channels and deletion.
 6. <a id="source-6"></a> [Nickname grammar](../../internal/managedchat/settings.go#L8-L20) — `ValidateNickname`; mirrored by `validNick` in chatui/overlay.go.
 7. <a id="source-7"></a> [Packaged AIRC references](https://github.com/leogr/airc/blob/8a03beadfa18dfcc958711652547e1acdc3569c8/skills/airc/SKILL.md#L188-L196) — shared references, refused `@N`, full msgids; codec and saved-record presentation in `src/agent_session/reference.rs` and `state.rs` L319–593.
@@ -118,3 +124,7 @@ navigation.
 13. <a id="source-13"></a> [Table-cell preview regressions](../../internal/chatui/preview_table_test.go#L1) — widths 30–140 open and closed with identical frames and preview only where the token is whole, the name rule, table Quote, cell ranges across load/evict/reload, the dropping guard, author hover; `previewCell`, `middleCut`, `keepTableShapes`, `baseRows`, `refAuthor` in preview.go.
 14. <a id="source-14"></a> [Fetched previews](../../internal/chatui/reference_preview.go#L29-L213) — visible rows, correlated exact results, answer tracking, fallback and cache.
 15. <a id="source-15"></a> [Exact lookup scheduling](../../internal/chatstream/channel_history.go#L35-L111) — one automatic lookup at a time, behind explicit history, same `AROUND msgid=… 1`.
+
+16. <a id="source-16"></a> [Explicit message links](../../internal/chatui/file_links.go#L116) — `messageLinks` applies the existing destination denial before reference admission; `TestResumedMarkdownExplicitMessageReference`, `TestResumedMarkdownExplicitTargetsStayIntact`, `TestResumedMarkdownReferenceLabelAndOccurrences` in resumed_markdown_test.go; `TestTicketFollowSingleReference` in followview. Verified at `955262d06` and accompanying changes.
+
+17. <a id="source-17"></a> [Shared reference codec](../../internal/msgref/msgref.go#L23) — `Decode`, `Encode`, `MessageID`; chat body.go and markdownview choice_outcome.go use it. Verified at `955262d06` and accompanying changes.

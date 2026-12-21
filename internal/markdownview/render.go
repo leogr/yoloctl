@@ -76,7 +76,7 @@ func FirstCodeBlock(text string) (DisplayLine, bool) {
 		return DisplayLine{}, false
 	}
 	var sources []LineSource
-	lines := parseLines(ansi.WcWidth, text, false, spaceview.Theme{}, nil, &sources, nil, nil, nil, nil, false, true)
+	lines := parseLines(ansi.WcWidth, text, false, spaceview.Theme{}, nil, &sources, nil, nil, nil, nil, false, rawParse{})
 	for i, line := range lines {
 		if line.Fence == FenceOpen && (line.Quote || sources[i].Fence > 0 && !IsChoiceOutcomeFence(line.Text)) {
 			return line, true

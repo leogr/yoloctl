@@ -84,7 +84,11 @@ func (m *Model) defaultLinkPolicy(key, text string) markdownview.LinkPolicy {
 	return linkview.Policy(a, text)
 }
 func (m *Model) linkPolicy(key, text string) markdownview.LinkPolicy {
-	return m.searchPolicy(key, text, false)
+	policy := m.searchPolicy(key, text, false)
+	if policy == nil {
+		return nil
+	}
+	return messageLinks(policy)
 }
 
 func (m *Model) showLinkPolicy(key, text string) markdownview.LinkPolicy {
@@ -105,6 +109,20 @@ func (m *Model) searchPolicy(key, text string, literal bool) markdownview.LinkPo
 		return linkview.LiteralPolicy(a)
 	}
 	return linkview.Policy(a, text)
+}
+
+// messageLinks admits a canonical message reference as a Chat action. The
+// existing policy still rejects destinations derived from raw control bytes.
+func messageLinks(policy markdownview.LinkPolicy) markdownview.LinkPolicy {
+	return func(destination string) action {
+		act := policy(destination)
+		if act.Value != "" {
+			if id, ok := refID(destination); ok {
+				return action{Kind: actRef, Value: id}
+			}
+		}
+		return act
+	}
 }
 
 func (m *Model) settleFileLinks() tea.Cmd {

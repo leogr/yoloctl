@@ -304,6 +304,8 @@ func (m *Model) hoverHint() []run {
 			name, what = m.participantHint(h.act.Value, h.act.Extra)
 		case actMention:
 			name, what = "@"+h.act.Value, "click for details"
+		case actChannel:
+			name = h.act.Value
 		case actReply:
 			name, what = "Reply", "click to show the original message"
 		case actRef:

@@ -1,11 +1,10 @@
 package chatui
 
 import (
-	"encoding/base64"
-	"encoding/hex"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/markdownview"
+	"github.com/leogr/yoloctl/internal/msgref"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
@@ -85,72 +84,24 @@ func decorateTokens(text string, pieces []piece, theme spaceview.Theme, me strin
 	return pieces
 }
 
-// refPrefix starts a shared message reference: m: and the unpadded base64url
-// encoding of the server ID's 16 bytes in display order, the spelling AIRC
-// prints for every client in the room. Copy reference writes one; a click
-// shows the message when it is loaded in the same channel.
-const refPrefix = "m:"
+// opaque reports text the renderer has already classified as non-prose.
+func opaque(pieces []piece, start, end int) bool {
+	for _, p := range pieces {
+		if (p.Opaque || p.Code || p.Auto) && p.Start < end && p.End > start {
+			return true
+		}
+	}
+	return false
+}
 
-// refLen is the length of a reference: 128 bits take 22 base64url characters.
-const refLen = len(refPrefix) + 22
-
-// msgidPrefix and the full server ID are the same reference, longer.
+// refPrefix and refLen describe the shared message reference spelling.
+const refPrefix = msgref.Prefix
+const refLen = msgref.Len
 const msgidPrefix = "msgid:"
 
-// compactRef returns the shared reference of a server message ID.
-func compactRef(id string) (string, bool) {
-	var raw [16]byte
-	if !messageID(id) {
-		return "", false
-	}
-	if _, err := hex.Decode(raw[:], []byte(strings.ReplaceAll(id, "-", ""))); err != nil {
-		return "", false
-	}
-	return refPrefix + base64.RawURLEncoding.EncodeToString(raw[:]), true
-}
-
-// refID returns the server message ID a shared reference names. Only exactly
-// 22 base64url characters whose decoding re-encodes to the same text qualify:
-// padding, other alphabets and nonzero unused bits are not references.
-func refID(ref string) (string, bool) {
-	encoded, ok := strings.CutPrefix(ref, refPrefix)
-	if !ok || len(ref) != refLen {
-		return "", false
-	}
-	for i := 0; i < len(encoded); i++ {
-		if !nickByte(encoded[i]) {
-			return "", false
-		}
-	}
-	raw, err := base64.RawURLEncoding.Strict().DecodeString(encoded)
-	if err != nil || len(raw) != 16 || base64.RawURLEncoding.EncodeToString(raw) != encoded {
-		return "", false
-	}
-	h := hex.EncodeToString(raw)
-	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:], true
-}
-
-// messageID reports whether id has the lowercase canonical UUID form of the
-// room server's message IDs. Partial or other forms are never references.
-func messageID(id string) bool {
-	if len(id) != 36 {
-		return false
-	}
-	for i := 0; i < len(id); i++ {
-		c := id[i]
-		switch i {
-		case 8, 13, 18, 23:
-			if c != '-' {
-				return false
-			}
-		default:
-			if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-				return false
-			}
-		}
-	}
-	return true
-}
+func compactRef(id string) (string, bool) { return msgref.Encode(id) }
+func refID(ref string) (string, bool)     { return msgref.Decode(ref) }
+func messageID(id string) bool            { return msgref.MessageID(id) }
 
 func nickByte(c byte) bool {
 	return c == '_' || c == '-' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'

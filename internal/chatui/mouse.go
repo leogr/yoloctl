@@ -596,6 +596,8 @@ func (m *Model) activate(act action) tea.Cmd {
 			}
 		}
 		return nil
+	case actChannel:
+		return m.activateChannel(act)
 	case actMention:
 		m.mentionCard(act.Value)
 	case actFilter:

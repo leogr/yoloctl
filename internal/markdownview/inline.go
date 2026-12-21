@@ -1,10 +1,12 @@
 package markdownview
 
 import (
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/leogr/yoloctl/internal/msgref"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
@@ -19,6 +21,7 @@ type Span struct {
 	Classified bool
 	Strike     bool
 	Auto       bool // an angle autolink: shown and linked as a whole
+	Opaque     bool // text that decorators must leave alone
 }
 
 // pictureCaption is a picture reference without alt text.
@@ -29,11 +32,11 @@ const pictureCaption = "Image"
 // *emphasis*/_emphasis_ (italic), ***both***/___both___, ~~strikethrough~~,
 // [text](url) and <http(s)://url>, shown without its brackets. The result
 // is display text with its style spans; markers are removed only when they
-// pair up, and an explicit link keeps its target visible unless a caller policy admits a
-// label-only action. Code spans are literal. The original message text is never
+// pair up. Ordinary links echo targets unless admitted. Matching canonical
+// message references show one token. Code spans are literal. The message is never
 // changed. When src is supplied, it maps display bytes back to the source.
 // Picture references receive captions when images classifies them as pictures.
-func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme, src *SourceMap, policy LinkPolicy, images ImagePolicy) (string, []Span) {
+func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme, src *SourceMap, policy LinkPolicy, images ImagePolicy, observers ...func(string, string)) (string, []Span) {
 	var out strings.Builder
 	var spans []Span
 	// emitSpan writes text, shown in place of line[from:to].
@@ -76,13 +79,13 @@ func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 		case act.Kind == IntentImage:
 			caption = act // shown: the caption locates the frame
 		}
-		emitSpan("▣ "+alt, Span{Style: st, Link: url, Act: caption, Classified: true}, i, end)
+		emitSpan("▣ "+alt, Span{Style: st, Link: url, Act: caption, Classified: true, Opaque: true}, i, end)
 		switch act.Kind {
 		case IntentLocalFile:
-			emitSpan(" ", Span{Style: st, Classified: true}, i, end)
-			emitSpan("[Show]", Span{Style: link, Link: url, Act: Action{Kind: IntentImage, Value: act.Value, Extra: act.Extra}, Classified: true}, i, end)
+			emitSpan(" ", Span{Style: st, Classified: true, Opaque: true}, i, end)
+			emitSpan("[Show]", Span{Style: link, Link: url, Act: Action{Kind: IntentImage, Value: act.Value, Extra: act.Extra}, Classified: true, Opaque: true}, i, end)
 		case IntentImageUnavailable:
-			emitSpan(" · posted image unavailable", Span{Style: dim, Classified: true}, i, end)
+			emitSpan(" · posted image unavailable", Span{Style: dim, Classified: true, Opaque: true}, i, end)
 		}
 	}
 	// classify keeps reserved URI spellings inert unless a view recognizes a
@@ -96,34 +99,130 @@ func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 		act, picture = images(p)
 		return act, picture, false
 	}
-	// emitRun writes line[from:to] in st with the picture references in it,
-	// for emphasis, whose other markup stays literal.
-	emitRun := func(from, to int, st spaceview.Style) {
-		at := from
-		for j := from; images != nil && j < to; j++ {
-			if line[j] != '!' {
-				continue
+	// emitLink keeps a link's label, action and source interval together,
+	// inheriting any enclosing emphasis or strike styling.
+	emitLink := func(i int, match inlineLink, st spaceview.Style, strike bool) {
+		textEnd, end := match.labelEnd, match.end
+		url := line[textEnd+2 : end-1]
+		labelSource := line[i+1 : textEnd]
+		if len(observers) > 0 && observers[0] != nil {
+			observers[0](labelSource, url)
+		}
+		label := inlineLinkLabel(labelSource)
+		act := Action{Kind: IntentURL, Value: url}
+		if policy != nil {
+			act = policy(url)
+		}
+		linkStyle, echoStyle := st, st
+		linkStyle.FG, linkStyle.Underline = theme.Label, true
+		echoStyle.FG = theme.Dim
+		if messageURI(url) {
+			// A message URI is never a file or browser target. Only Chat's
+			// reference policy can authorize its action.
+			id, valid := msgref.Decode(url)
+			if !valid || act.Kind != IntentMessage || act.Value != id || strings.ContainsFunc(labelSource, taintedMessageLabel) {
+				act = Action{}
+			} else {
+				act.Extra = "@" + strconv.Itoa(i)
 			}
-			if end, url, alt, ok := pictureAt(line, j, to); ok {
-				if act, picture, literal := classify(Picture{Destination: url, Alt: alt}); picture {
-					emit(at, j, st)
-					emitPicture(j, end, url, alt, act, st)
+			refStyle := st
+			if act.Kind == IntentMessage {
+				refStyle = linkStyle
+			}
+			if valid && labelSource == url {
+				emitSpan(label, Span{Style: refStyle, Act: act, Classified: true, Strike: strike, Opaque: true}, i, end)
+				return
+			}
+			emitSpan(label, Span{Style: st, Classified: true, Strike: strike, Opaque: true}, i+1, textEnd)
+			if valid && !referenceLike(labelSource) && !strings.ContainsFunc(labelSource, taintedMessageLabel) {
+				emitSpan(" (", Span{Style: echoStyle, Classified: true, Strike: strike, Opaque: true}, textEnd, textEnd+2)
+				emitSpan(url, Span{Style: refStyle, Act: act, Classified: true, Strike: strike, Opaque: true}, textEnd+2, end-1)
+				emitSpan(")", Span{Style: echoStyle, Classified: true, Strike: strike, Opaque: true}, end-1, end)
+			} else {
+				emitSpan(" ("+url+")", Span{Style: echoStyle, Classified: true, Strike: strike, Opaque: true}, textEnd, end)
+			}
+			return
+		}
+		if policy != nil && act.Kind != IntentNone {
+			emitSpan(label, Span{Style: linkStyle, Link: url, Act: act, Classified: true, Strike: strike, Opaque: true}, i, end)
+		} else {
+			if policy == nil {
+				st = linkStyle
+			}
+			emitSpan(label, Span{Style: st, Link: url, Act: act, Classified: policy != nil, Strike: strike, Opaque: true}, i+1, textEnd)
+			emitSpan(" ("+url+")", Span{Style: echoStyle, Link: url, Act: act, Classified: policy != nil, Strike: strike, Opaque: policy != nil}, textEnd, end)
+		}
+	}
+	destinations := linkDestinationEnds(line)
+	// emitRun writes a styled run with its code spans, explicit links and pictures.
+	// Other nested markup retains the renderer's existing literal treatment.
+	emitRun := func(from, to int, st spaceview.Style, strike bool) {
+		at := from
+		emitText := func(end int) { emitSpan(line[at:end], Span{Style: st, Strike: strike}, at, end) }
+		var links map[int]inlineLink
+		for j := from; j < to; j++ {
+			switch line[j] {
+			case '\\':
+				if j+1 < to && strings.IndexByte(inlineEscapes, line[j+1]) >= 0 {
+					j++
+				}
+			case '`':
+				run := countRun(line[j:to], '`')
+				if end := linkCodeSpanEnd(line[:to], j+run, run); end >= 0 {
+					emitText(j)
+					codeStyle := st
+					codeStyle.FG = theme.Brand
+					emitSpan(line[j+run:end-run], Span{Style: codeStyle, Code: true, Strike: strike}, j+run, end-run)
 					at, j = end, end-1
-				} else if literal {
-					j = end - 1
+				} else {
+					j += run - 1
+				}
+			case '<':
+				if end, ok := autolinkEnd(line[:to], j); ok {
+					j = end
+				}
+			case '!':
+				if end, url, alt, ok := pictureAt(line, j, to); ok {
+					if strike {
+						j = end - 1
+						continue
+					}
+					if images == nil {
+						continue
+					}
+					if act, picture, literal := classify(Picture{Destination: url, Alt: alt}); picture {
+						emitText(j)
+						emitPicture(j, end, url, alt, act, st)
+						at, j = end, end-1
+					} else if literal {
+						j = end - 1
+					}
+				}
+			case '[':
+				if len(destinations) == 0 {
+					continue
+				}
+				match, scanned := links[j]
+				if !scanned {
+					links = inlineLinkBounds(line[:to], j, destinations)
+					match = links[j]
+				}
+				if match.end != 0 {
+					emitText(j)
+					emitLink(j, match, st, strike)
+					at, j = match.end, match.end-1
 				}
 			}
 		}
-		emit(at, to, st)
+		emitText(to)
 	}
 	var links map[int]inlineLink
-	hasLinks := strings.Contains(line, "](")
 	for i := 0; i < len(line); {
 		c := line[i]
 		switch {
 		case c == '\\' && i+1 < len(line) && strings.IndexByte(inlineEscapes, line[i+1]) >= 0:
 			flush(i)
-			emitSpan(line[i+1:i+2], Span{Style: base}, i, i+2)
+			emitSpan(line[i+1:i+2], Span{Style: base, Opaque: true}, i, i+2)
 			i += 2
 			plain = i
 			continue
@@ -141,7 +240,7 @@ func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 		case c == '~' && countRun(line[i:], '~') == 2 && opens(line, i, 2):
 			if end := closing(line, i+2, "~~"); end >= 0 {
 				flush(i)
-				emitSpan(line[i+2:end], Span{Style: base, Strike: true}, i+2, end)
+				emitRun(i+2, end, base, true)
 				i = end + 2
 				plain = i
 				continue
@@ -151,7 +250,7 @@ func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 		case (c == '*' || c == '_') && countRun(line[i:], c) == 3 && opens(line, i, 3) && closing(line, i+3, strings.Repeat(string(c), 3)) >= 0:
 			end := closing(line, i+3, strings.Repeat(string(c), 3))
 			flush(i)
-			emitRun(i+3, end, both)
+			emitRun(i+3, end, both, false)
 			i = end + 3
 			plain = i
 			continue
@@ -162,9 +261,9 @@ func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 				if end := closing(line, i+run, marker); end >= 0 {
 					flush(i)
 					if run == 2 {
-						emitRun(i+run, end, strong)
+						emitRun(i+run, end, strong, false)
 					} else {
-						emitRun(i+run, end, emph)
+						emitRun(i+run, end, emph, false)
 					}
 					i = end + run
 					plain = i
@@ -197,34 +296,18 @@ func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 					continue
 				}
 			}
-		case c == '[' && hasLinks:
+		case c == '[' && len(destinations) > 0:
 			match, scanned := links[i]
 			if !scanned {
 				// Resume at a visible opener. An earlier scan may have skipped
 				// it as part of a candidate inside rendered formatting.
-				links = inlineLinkBounds(line, i)
+				links = inlineLinkBounds(line, i, destinations)
 				match = links[i]
 			}
 			if match.end != 0 {
-				textEnd, end := match.labelEnd, match.end
-				url := line[textEnd+2 : end-1]
-				label := inlineLinkLabel(line[i+1 : textEnd])
 				flush(i)
-				act := Action{Kind: IntentURL, Value: url}
-				if policy != nil {
-					act = policy(url)
-				}
-				if policy != nil && act.Kind != IntentNone {
-					emitSpan(label, Span{Style: link, Link: url, Act: act, Classified: true}, i, end)
-				} else {
-					st := link
-					if policy != nil {
-						st = base
-					}
-					emitSpan(label, Span{Style: st, Link: url, Act: act, Classified: policy != nil}, i+1, textEnd)
-					emitSpan(" ("+url+")", Span{Style: dim, Link: url, Act: act, Classified: policy != nil}, textEnd, end)
-				}
-				i, plain = end, end
+				emitLink(i, match, base, false)
+				i, plain = match.end, match.end
 				continue
 			}
 		}
@@ -233,6 +316,29 @@ func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 	}
 	flush(len(line))
 	return out.String(), spans
+}
+
+// messageURI recognizes the reserved reference schemes, including malformed
+// references. They are prose in Follow and never file probe candidates.
+func messageURI(dest string) bool {
+	scheme, _, ok := strings.Cut(dest, ":")
+	return ok && (strings.EqualFold(scheme, "m") || strings.EqualFold(scheme, "msgid"))
+}
+
+func taintedMessageLabel(r rune) bool {
+	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
+}
+
+// A label which itself resembles a reference cannot front another message.
+func referenceLike(label string) bool {
+	for _, word := range strings.FieldsFunc(label, func(r rune) bool {
+		return unicode.IsSpace(r) || strings.ContainsRune("()[]<>`*_~", r)
+	}) {
+		if messageURI(word) {
+			return true
+		}
+	}
+	return false
 }
 
 const inlineEscapes = "\\`*_[]()~|#<"
@@ -306,12 +412,9 @@ func linkCodeSpanEnd(text string, from, run int) int {
 // resume scanning at a visible opener the earlier scan did not visit.
 // A link must follow its own closer immediately. An inner link takes
 // precedence over a containing link label.
-func inlineLinkBounds(line string, from int) map[int]inlineLink {
+func inlineLinkBounds(line string, from int, destinations map[int]int) map[int]inlineLink {
 	var openers []int
 	links := make(map[int]inlineLink)
-	// Cache the next destination delimiter so invalid destinations sharing a
-	// suffix do not repeatedly scan it.
-	destinationEnd := 0
 	for i := from; i < len(line); i++ {
 		switch line[i] {
 		case '\\':
@@ -341,14 +444,8 @@ func inlineLinkBounds(line string, from int) map[int]inlineLink {
 			if i == open+1 || i+1 >= len(line) || line[i+1] != '(' {
 				continue
 			}
-			start := i + 2
-			if destinationEnd < start {
-				destinationEnd = len(line)
-				if offset := strings.IndexAny(line[start:], ") \t"); offset >= 0 {
-					destinationEnd = start + offset
-				}
-			}
-			if destinationEnd == start || destinationEnd == len(line) || line[destinationEnd] != ')' {
+			destinationEnd, ok := destinations[i+1]
+			if !ok || destinationEnd == i+2 || destinationEnd >= len(line) {
 				continue
 			}
 			links[open] = inlineLink{labelEnd: i, end: destinationEnd + 1}
@@ -360,6 +457,37 @@ func inlineLinkBounds(line string, from int) map[int]inlineLink {
 		}
 	}
 	return links
+}
+
+// linkDestinationEnds pairs parentheses within each whitespace-free run,
+// so nested URL parentheses survive and malformed suffixes are scanned once.
+func linkDestinationEnds(line string) map[int]int {
+	if !strings.Contains(line, "](") {
+		return nil
+	}
+	var openers []int
+	var ends map[int]int
+	for i := 0; i < len(line); i++ {
+		switch line[i] {
+		case ' ', '\t':
+			openers = openers[:0]
+		case '(':
+			openers = append(openers, i)
+		case ')':
+			if len(openers) == 0 {
+				continue
+			}
+			open := openers[len(openers)-1]
+			openers = openers[:len(openers)-1]
+			if open > 0 && line[open-1] == ']' {
+				if ends == nil {
+					ends = make(map[int]int)
+				}
+				ends[open] = i
+			}
+		}
+	}
+	return ends
 }
 
 // pictureAt reads the picture reference at line[i], a '!' not escaped by a

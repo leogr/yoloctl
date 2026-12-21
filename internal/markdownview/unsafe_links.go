@@ -9,7 +9,7 @@ import (
 )
 
 // UnsafeDestinations retains the admission consequence of raw controls that
-// Plain removes from display. Reuse the existing block/inline grammar so code
+// Plain removes from destinations and message-reference labels. Reuse the existing block/inline grammar so code
 // and escaped text do not poison otherwise valid destinations. This analysis
 // never paints its unsanitized intermediate document or performs any I/O.
 func UnsafeDestinations(text string) map[string]bool {
@@ -18,11 +18,12 @@ func UnsafeDestinations(text string) map[string]bool {
 		return nil
 	}
 	denied := map[string]bool{}
-	parseLines(ansi.WcWidth, text, false, spaceview.Theme{}, nil, nil, nil, func(destination string) Action {
-		if strings.ContainsFunc(destination, unicode.IsControl) {
-			denied[Plain(destination)] = true
-		}
-		return Action{}
-	}, nil, nil, false, true)
+	parseLines(ansi.WcWidth, text, false, spaceview.Theme{}, nil, nil, nil, nil, nil, nil, false, rawParse{
+		observeLink: func(label, destination string) {
+			if strings.ContainsFunc(destination, unicode.IsControl) || messageURI(Plain(destination)) && strings.ContainsFunc(label, taintedMessageLabel) {
+				denied[Plain(destination)] = true
+			}
+		},
+	})
 	return denied
 }

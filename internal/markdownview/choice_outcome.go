@@ -1,8 +1,9 @@
 package markdownview
 
 import (
-	"encoding/base64"
 	"strings"
+
+	"github.com/leogr/yoloctl/internal/msgref"
 )
 
 const ChoiceOutcomePrefix = ChoicesInfo + ":"
@@ -89,13 +90,5 @@ func choiceOutcome(kind, block string) (ChoiceOutcome, bool) {
 	return outcome, outcome.Ref != ""
 }
 
-// shareRef reports a shared message reference: m: and exactly 22 base64url
-// characters that decode to 16 bytes and re-encode to the same text.
-func shareRef(s string) bool {
-	encoded, ok := strings.CutPrefix(s, "m:")
-	if !ok || len(encoded) != 22 {
-		return false
-	}
-	raw, err := base64.RawURLEncoding.Strict().DecodeString(encoded)
-	return err == nil && len(raw) == 16 && base64.RawURLEncoding.EncodeToString(raw) == encoded
-}
+// shareRef reports whether s is the canonical shared message reference.
+func shareRef(s string) bool { return msgref.Valid(s) }

@@ -21,10 +21,7 @@ const (
 
 // previewLabel is how an inline preview shows a loaded message.
 func (m *Model) previewLabel(msg *Message) string {
-	snippet := strings.Join(strings.Fields(plain(msg.Text)), " ")
-	if r := []rune(snippet); len(r) > previewSnippet {
-		snippet = string(r[:previewSnippet]) + "…"
-	}
+	snippet := clipRunes(m.widthMethod, m.messageSummary(msg), previewSnippet)
 	return "↗ " + truncate(m.widthMethod, oneLine(m.author(msg).name), previewName, "…") + ": " + snippet
 }
 
@@ -137,7 +134,7 @@ func (m *Model) previewKeys(i int, base []displayLine, loaded map[string]int, wh
 			if channel != "" {
 				name = channel
 			}
-			label = m.previewCell(name, target.Text, m.widthMethod.StringWidth(dl.Text[lo:hi]))
+			label = m.previewCell(name, m.messageSummary(target), m.widthMethod.StringWidth(dl.Text[lo:hi]))
 		}
 		out = append(out, label)
 	})

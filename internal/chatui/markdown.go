@@ -39,18 +39,28 @@ var truncate = markdownview.Truncate
 var truncateLeft = markdownview.TruncateLeft
 var wrapRanges = markdownview.WrapRanges
 
-func chatDecorator(me string) markdownview.Decorator {
+func chatDecorator(me string, channels channelLinks) markdownview.Decorator {
 	return func(text string, pieces []piece, theme spaceview.Theme, prose bool) []piece {
-		return decorateTokens(text, pieces, theme, me, prose)
+		pieces = decorateTokens(text, pieces, theme, me, prose)
+		if prose {
+			pieces = decorateChannels(text, pieces, theme, channels)
+		}
+		return pieces
 	}
 }
+func (m *Model) decorator() markdownview.Decorator { return chatDecorator(m.self, m.channelLinks) }
+
 func displayLines(wm ansi.Method, text string, source bool, theme spaceview.Theme, me string) []displayLine {
-	return markdownview.Parse(text, markdownview.ParseOptions{Method: wm, Theme: theme, Source: source, Decorate: chatDecorator(me)}).Lines
+	return markdownview.Parse(text, markdownview.ParseOptions{Method: wm, Theme: theme, Source: source, Decorate: chatDecorator(me, nil)}).Lines
 }
 
 // commandSource is the message's original text, which command fences are
 // decided on (text may be its cleaned question context).
 func displayLinesMap(wm ansi.Method, text string, source bool, theme spaceview.Theme, me string, srcs *[]lineSrc, diagrams func(string) (markdownview.Diagram, bool), commands func(markdownview.CommandFence) (markdownview.CommandCard, bool), commandSource string, commandDisplay func(string) string, images markdownview.ImagePolicy, policies ...markdownview.LinkPolicy) []displayLine {
+	return displayLinesWith(wm, text, source, theme, chatDecorator(me, nil), srcs, diagrams, commands, commandSource, commandDisplay, images, policies...)
+}
+
+func displayLinesWith(wm ansi.Method, text string, source bool, theme spaceview.Theme, decorate markdownview.Decorator, srcs *[]lineSrc, diagrams func(string) (markdownview.Diagram, bool), commands func(markdownview.CommandFence) (markdownview.CommandCard, bool), commandSource string, commandDisplay func(string) string, images markdownview.ImagePolicy, policies ...markdownview.LinkPolicy) []displayLine {
 	var links, showLinks markdownview.LinkPolicy
 	if len(policies) > 0 {
 		links = policies[0]
@@ -58,7 +68,7 @@ func displayLinesMap(wm ansi.Method, text string, source bool, theme spaceview.T
 	if len(policies) > 1 {
 		showLinks = policies[1]
 	}
-	doc := markdownview.Parse(text, markdownview.ParseOptions{Method: wm, Theme: theme, Source: source, MapSource: srcs != nil, MarkFormat: true, Decorate: chatDecorator(me), Diagrams: diagrams, Links: links, ShowLinks: showLinks, Images: images, Commands: commands, CommandSource: commandSource, CommandDisplay: commandDisplay})
+	doc := markdownview.Parse(text, markdownview.ParseOptions{Method: wm, Theme: theme, Source: source, MapSource: srcs != nil, MarkFormat: true, Decorate: decorate, Diagrams: diagrams, Links: links, ShowLinks: showLinks, Images: images, Commands: commands, CommandSource: commandSource, CommandDisplay: commandDisplay})
 	if srcs != nil {
 		if *srcs == nil {
 			*srcs = doc.Sources

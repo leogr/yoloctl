@@ -17,6 +17,7 @@ type Piece struct {
 	Code       bool // inline code: never re-styled as a mention or URL
 	Strike     bool
 	Auto       bool // an angle autolink: likewise never re-styled
+	Opaque     bool // an escape or explicit link, inert to token decorators
 	Act        Action
 }
 
@@ -57,6 +58,8 @@ type DisplayLine struct {
 	Subs []TextSub
 	// List is set on a list item's line (see ListItem).
 	List ListItem
+	// Heading and HeadingEnd mark the rendered heading block, including setext.
+	Heading, HeadingEnd bool
 	// Rule is a horizontal rule (a Decor line without text): bodyRows draws
 	// a thin line across the text width.
 	Rule       bool
@@ -196,16 +199,25 @@ func CodeCard(t spaceview.Theme) spaceview.Color { return t.Popup }
 // stays available to explicit copy.
 const MaxBodyRows = 16384
 
+// rawParse keeps the source controls for admission and source analysis.
+// A link observer sees the original label and destination before rendering.
+type rawParse struct {
+	observeLink func(label, destination string)
+}
+
 // parseLines optionally records where each display line comes from in
 // Plain(text), one LineSource per display line. Display is identical either way.
-func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme, decorate Decorator, srcs *[]LineSource, diagrams func(string) (Diagram, bool), links LinkPolicy, images ImagePolicy, cards map[int]CommandCard, markFormat bool, preserveControls ...bool) []DisplayLine {
+func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme, decorate Decorator, srcs *[]LineSource, diagrams func(string) (Diagram, bool), links LinkPolicy, images ImagePolicy, cards map[int]CommandCard, markFormat bool, raw ...rawParse) []DisplayLine {
 	var out []DisplayLine
 	images = numberPictures(images)
 	fence, fences := "", 0
 	openerAt := 0   // the open fence's opener line offset in Plain(text)
 	openerSrcs := 0 // len(*srcs) right after the open fence's opener
-	if len(preserveControls) == 0 || !preserveControls[0] {
+	var observeLink func(string, string)
+	if len(raw) == 0 {
 		text = Plain(text)
+	} else {
+		observeLink = raw[0].observeLink
 	}
 	rawLines := strings.Split(text, "\n")
 	lines := rawLines
@@ -276,7 +288,7 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 		}
 		// A rejected table's lines are text: scan them once, as the main
 		// loop does.
-		table, n := tableLines(wm, lines[k:scopeEnd], theme, decorate, links, images, markFormat)
+		table, n := tableLines(wm, lines[k:scopeEnd], theme, decorate, links, images, markFormat, observeLink)
 		if table == nil && n > 0 {
 			noTable = k + n
 		}
@@ -415,7 +427,7 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 		tableLimit := false
 		// A fence opener always wins over a table, even with pipes in it.
 		if !source && fence == "" && idx >= literal && FenceMarker(strings.TrimLeft(line, " ")) == "" {
-			table, n := tableLines(wm, lines[idx:scopeEnd], theme, decorate, links, images, markFormat)
+			table, n := tableLines(wm, lines[idx:scopeEnd], theme, decorate, links, images, markFormat, observeLink)
 			if table != nil {
 				// A blank or whitespace-only neighbour already separates the
 				// table; the message's own edges need nothing.
@@ -551,6 +563,7 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 				continue
 			case atxHeading(line):
 				prose = true
+				dl.Heading, dl.HeadingEnd = true, true
 				if n := len(trim) - len(strings.TrimLeft(trim, "#")); n <= 6 && strings.HasPrefix(trim[n:], " ") {
 					heading := strings.TrimLeft(trim[n:], " ")
 					line, st.FG, st.Bold = withoutClosingHashes(heading), HeadingColor(theme, n), true
@@ -569,6 +582,7 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 					}
 					prevText = setext[idx] == 0
 					if level := setext[idx]; level > 0 {
+						dl.Heading, dl.HeadingEnd = true, setext[idx+1] == -1
 						content := strings.TrimLeft(lines[idx], " \t")
 						from := len(lines[idx]) - len(content)
 						line, st.FG, st.Bold = strings.TrimRight(content, " \t"), HeadingColor(theme, level), true
@@ -609,9 +623,9 @@ func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme,
 			if srcs != nil || strip.tags {
 				inline = &SourceMap{Hi: len(dl.Text)}
 			}
-			dl.Text, spans = inlineMarkdownMap(dl.Text, st, theme, inline, links, images)
+			dl.Text, spans = inlineMarkdownMap(dl.Text, st, theme, inline, links, images, observeLink)
 			for _, sp := range spans {
-				p := Piece{Start: sp.Start, End: sp.End, Style: sp.Style, Code: sp.Code, Strike: sp.Strike, Auto: sp.Auto}
+				p := Piece{Start: sp.Start, End: sp.End, Style: sp.Style, Code: sp.Code, Strike: sp.Strike, Auto: sp.Auto, Opaque: sp.Opaque}
 				if sp.Classified {
 					p.Act = sp.Act
 				} else if sp.Link != "" {
@@ -756,7 +770,7 @@ func includeQuotePrefix(srcs *[]LineSource, at, cut int) {
 
 // tableCell renders one table cell's text: inline Markdown and the inline
 // tags of C1, a <br> shown as one space recorded as a forced break.
-func tableCell(text string, st spaceview.Style, theme spaceview.Theme, links LinkPolicy, images ImagePolicy) struct {
+func tableCell(text string, st spaceview.Style, theme spaceview.Theme, links LinkPolicy, images ImagePolicy, observeLink func(string, string)) struct {
 	text   string
 	pieces []Piece
 	breaks []int
@@ -782,10 +796,10 @@ func tableCell(text string, st spaceview.Style, theme spaceview.Theme, links Lin
 		text = b.String()
 		m = &SourceMap{Hi: len(text)}
 	}
-	shown, spans := inlineMarkdownMap(text, st, theme, m, links, images)
+	shown, spans := inlineMarkdownMap(text, st, theme, m, links, images, observeLink)
 	out.text = shown
 	for _, sp := range spans {
-		p := Piece{Start: sp.Start, End: sp.End, Style: sp.Style, Code: sp.Code, Strike: sp.Strike, Auto: sp.Auto}
+		p := Piece{Start: sp.Start, End: sp.End, Style: sp.Style, Code: sp.Code, Strike: sp.Strike, Auto: sp.Auto, Opaque: sp.Opaque}
 		if sp.Classified {
 			p.Act = sp.Act
 		} else if sp.Link != "" {
@@ -1097,7 +1111,7 @@ func Linked(pieces []Piece, start, end int) bool {
 // autolink stay unchanged.
 func Overlay(pieces []Piece, start, end int, f func(Piece) Piece) []Piece {
 	for _, p := range pieces {
-		if (p.Code || p.Auto) && p.Start < end && p.End > start {
+		if (p.Code || p.Auto || p.Opaque) && p.Start < end && p.End > start {
 			return pieces
 		}
 	}
@@ -1477,7 +1491,7 @@ const (
 // which the caller then shows as text without detecting a table inside it,
 // so every line is examined a bounded number of times. Its cells show
 // picture references as images classifies them, caption only (cellPictures).
-func tableLines(wm ansi.Method, lines []string, theme spaceview.Theme, decorate Decorator, links LinkPolicy, images ImagePolicy, markFormat bool) (out []DisplayLine, n int) {
+func tableLines(wm ansi.Method, lines []string, theme spaceview.Theme, decorate Decorator, links LinkPolicy, images ImagePolicy, markFormat bool, observeLink func(string, string)) (out []DisplayLine, n int) {
 	images = cellPictures(images)
 	if len(lines) < 2 {
 		return nil, 0
@@ -1512,7 +1526,7 @@ func tableLines(wm ansi.Method, lines []string, theme spaceview.Theme, decorate 
 	for r, cells := range rows {
 		st := spaceview.Style{FG: theme.Text, Bold: r == 0}
 		for c, raw := range cells {
-			cl := tableCell(ExpandTabs(wm, raw), st, theme, links, images)
+			cl := tableCell(ExpandTabs(wm, raw), st, theme, links, images, observeLink)
 			text := cl.text
 			if markFormat {
 				text = strings.Map(func(r rune) rune {

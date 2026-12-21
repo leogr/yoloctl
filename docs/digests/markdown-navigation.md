@@ -45,7 +45,9 @@ channel or view cannot open a file from its old result.
 [FACT] The pure renderer receives admission metadata, never reader authority.
 Clickable explicit links display the label once in prose and tables; action
 metadata retains the destination. Inert destinations keep their target text;
-bare HTTP URLs and source mode, their visible bytes. Copy uses displayed
+bare HTTP URLs and source mode, their visible bytes. Message URIs stay outside
+file admission; a matching explicit message reference is one inert token in
+Follow. Copy uses displayed
 text; whole-link Quote retains original Markdown through a replacement source
 map and matching re-render. Drag release copies; a completed unchanged click
 activates. [5](#source-5) [6](#source-6) [8](#source-8)
@@ -78,14 +80,14 @@ Chat's first link trims alike. [10](#source-10)
 2. <a id="source-2"></a> [CLI binding](../../cmd/yoloctl/file_navigation.go#L22) — `fileNavigation`, `registerFileNavigation`, `chatFileSearch`; `chat_view.go:174–205` (Chat binding), `follow.go:191–209` (bounded reader).
 3. <a id="source-3"></a> [Linked readers](../../internal/followview/navigation.go#L17) — `openBounded`, `HostProbe`, `VMReader.ProbeBatch`; `source.go:341–389` (grant lookup, call); `guest.go` `guestOpen`, `guestProbe`.
 4. <a id="source-4"></a> [Follow actions](../../internal/followview/links.go#L119) — `activateLink`, `browserKey`, `browserView`; model.go `work`, `Update`, `mouse`, `View`; pictures.go `pictureChoiceCurrent`, `keepDrawnPictures`.
-5. <a id="source-5"></a> [Pure link mapping](../../internal/markdownview/inline.go#L36) — `inlineMarkdownMap`; document.go `ParseOptions.Links` and body.go `parseLines`, `tableLines`.
-6. <a id="source-6"></a> [Chat admission and click](../../internal/chatui/file_links.go#L74) — `linkPolicy`, `settleFileLinks`, `clearFileAdmissions`, `checkedFile`, `chooseFile`; quote.go `quoteSource`, `rendered` and mouse.go `mouseUp`.
+5. <a id="source-5"></a> [Pure link mapping](../../internal/markdownview/inline.go#L39) — `inlineMarkdownMap`; document.go `ParseOptions.Links` and body.go `parseLines`, `tableLines`.
+6. <a id="source-6"></a> [Chat admission and click](../../internal/chatui/file_links.go#L86) — `linkPolicy`, `settleFileLinks`, `clearFileAdmissions`, `checkedFile`, `chooseFile`; quote.go `quoteSource`, `rendered` and mouse.go `mouseUp`.
 7. <a id="source-7"></a> [Typed parent routing](../../internal/tui/tab_requests.go#L32) — `tabRequestHandler`, `chatFollowOrigin`, `handleFollowRequest`, `pinFollowSource`, `navigationForSource`; `tui.go:1231–1260` (generations), `termio/tabrequest.go:338–354` (target).
 8. <a id="source-8"></a> [Admission adapter](../../internal/linkview/policy.go#L10) — `Policy`.
 9. <a id="source-9"></a> [Raw destination analysis](../../internal/markdownview/unsafe_links.go#L15) — `UnsafeDestinations`.
-10. <a id="source-10"></a> [Bare URL scan](../../internal/markdownview/document.go#L372) — `URLAt`, `TrimURL`, `underscoreOpeners`; `chatui/render.go` `firstLink`.
+10. <a id="source-10"></a> [Bare URL scan](../../internal/markdownview/document.go#L373) — `URLAt`, `TrimURL`, `underscoreOpeners`; `chatui/render.go` `firstLink`.
 11. <a id="source-11"></a> [Shared path search](../../internal/filelink/search.go#L30) — `Origins`, `AcceptOrigin`, `FindInputs`, `Check`, `ExactTarget`.
-12. <a id="source-12"></a> [Separate Show policy](../../internal/markdownview/document.go#L298) — `Parse`; `chatui/pictures.go:24–60` (pictures), `chatui/hover.go:334–354` (file hints).
+12. <a id="source-12"></a> [Separate Show policy](../../internal/markdownview/document.go#L299) — `Parse`; `chatui/pictures.go:24–60` (pictures), `chatui/hover.go:334–354` (file hints).
 13. <a id="source-13"></a> [Chooser and scrolling rows](../../internal/chatui/overlay.go#L539) — `overlayLines`; `mouse.go:268–281` (re-entry probe).
 
 14. <a id="source-14"></a> [Declaration-only projection](../../cmd/yoloctl/controller_views.go#L316) — `space.workdirs`; strict grouping in space.go `workdirsForSpaceShowMode`, host-only registry in controller_internal.go, client in file_navigation.go `followWorkdirs`, follow.go `followDefault` and file_navigation_test.go.

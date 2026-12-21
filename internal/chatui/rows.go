@@ -1,16 +1,19 @@
 package chatui
 
-import "github.com/leogr/yoloctl/internal/tui/spaceview"
+import (
+	"github.com/leogr/yoloctl/internal/markdownview"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
+)
 
 const (
 	actNone     actionKind = iota
-	actLink                // value: URL
-	actAuthor              // value: authenticated account ("" if unknown), extra: nick
-	actReply               // value: replied-to message ID
-	actMention             // value: mentioned nick
-	actRef                 // value: referenced message's server ID
-	actFilter              // shows all messages again
-	actCopyCode            // value: a fenced block's code, copied as is
+	actLink                                             // value: URL
+	actAuthor                                           // value: authenticated account ("" if unknown), extra: nick
+	actReply                                            // value: replied-to message ID
+	actMention                                          // value: mentioned nick
+	actRef                 = markdownview.IntentMessage // value: referenced message's server ID
+	actFilter   actionKind = iota                       // shows all messages again
+	actCopyCode                                         // value: a fenced block's code, copied as is
 )
 
 // actPreview toggles an image preview (value: the message's server ID). It is
