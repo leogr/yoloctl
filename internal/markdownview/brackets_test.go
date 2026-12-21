@@ -211,3 +211,124 @@ func TestBracketLinkCodeRuns(t *testing.T) {
 		}
 	}
 }
+
+func TestBracketLinkAfterAutolink(t *testing.T) {
+	for _, tc := range []struct{ auto, sep, suffix, shownSuffix string }{
+		{"https://example.com/?q=[x](y", "", "", ""},
+		{"https://example.com/?q=`", " ", " `done`", " done"},
+	} {
+		for _, dest := range []string{"tree.md", "https://example.com/tree"} {
+			link := "[tree](" + dest + ")"
+			raw := "<" + tc.auto + ">" + tc.sep + link + tc.suffix
+			for _, admitted := range []bool{false, true} {
+				var seen []string
+				opts := ParseOptions{
+					Theme: spaceview.NewTheme(true, nil, nil), MapSource: true,
+					Links: func(value string) Action {
+						seen = append(seen, value)
+						if admitted {
+							return bracketLinkPolicy(value)
+						}
+						return Action{Value: value}
+					},
+				}
+				doc := Parse(raw, opts)
+				label := "tree"
+				if !admitted {
+					label += " (" + dest + ")"
+				}
+				want := tc.auto + tc.sep + label + tc.shownSuffix
+				if got := RenderText(doc); got != want || len(seen) != 1 || seen[0] != dest {
+					t.Errorf("%q admitted=%t: text %q, policy %q; want %q and %q", raw, admitted, got, seen, want, dest)
+					continue
+				}
+				row := doc.Lines[0]
+				auto := 0
+				var actionText strings.Builder
+				for _, piece := range row.Pieces {
+					if piece.Auto {
+						auto++
+						if row.Text[piece.Start:piece.End] != tc.auto || piece.Act != (Action{Kind: IntentURL, Value: tc.auto}) {
+							t.Fatalf("incorrect autolink %+v", piece)
+						}
+					}
+					if piece.Act.Value == dest {
+						wantAction := Action{Value: dest}
+						if admitted {
+							wantAction = bracketLinkPolicy(dest)
+						}
+						if piece.Act != wantAction {
+							t.Fatalf("sibling action %+v, want %+v", piece.Act, wantAction)
+						}
+						actionText.WriteString(row.Text[piece.Start:piece.End])
+					}
+				}
+				if auto != 1 || actionText.String() != label {
+					t.Fatalf("autolinks %d, sibling action text %q; want 1 and %q", auto, actionText.String(), label)
+				}
+				if admitted {
+					selection := SourceSelection{
+						Lines: doc.Lines, Sources: doc.Sources, Text: raw,
+						Render: func(text string) string { return RenderText(Parse(text, opts)) },
+					}
+					start := len(tc.auto + tc.sep)
+					if got, ok := selection.Exact(0, start, 0, start+len(label), true, true); !ok || got != link {
+						t.Fatalf("quote=%q exact=%t want %q", got, ok, link)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestBracketLinkOpaqueBoundaries(t *testing.T) {
+	for _, tc := range []struct{ raw, shown, dest string }{
+		// CommonMark example 526: the bracket inside the angle URL cannot close the label.
+		{"[foo<https://example.com/?search=](uri)>", "[foohttps://example.com/?search=](uri)", ""},
+		{`\<https://example.com/?q=[tree](tree.md)>`, "<https://example.com/?q=tree>", "tree.md"},
+		{`pre <!-- [x](y -->[tree](tree.md)`, "pre tree", "tree.md"},
+		{`<span title="literal">[tree](tree.md)</span>`, `<span title="literal">tree</span>`, "tree.md"},
+		{`\[x](y[tree](tree.md)`, "[x](ytree", "tree.md"},
+		{`~~[x](y~~[tree](tree.md)`, "[x](ytree", "tree.md"},
+		{`**[x](y**[tree](tree.md)`, "[x](ytree", "tree.md"},
+		{`[FACT] **[x](y**[tree](tree.md)`, "[FACT] [x](ytree", "tree.md"},
+		{`[literal **[x](y**[tree](tree.md)`, "[literal [x](ytree", "tree.md"},
+		{`[label <https://example.com/?q=\[x\]>](tree.md)`, `label <https://example.com/?q=\[x\]>`, "tree.md"},
+	} {
+		var seen []string
+		doc := Parse(tc.raw, ParseOptions{
+			Theme: spaceview.NewTheme(true, nil, nil),
+			Links: func(value string) Action {
+				seen = append(seen, value)
+				return bracketLinkPolicy(value)
+			},
+		})
+		if got := RenderText(doc); got != tc.shown || strings.Join(seen, "|") != tc.dest {
+			t.Errorf("%q: text %q, policy %q; want %q and %q", tc.raw, got, seen, tc.shown, tc.dest)
+		}
+	}
+}
+
+func TestBracketLinkQuoteBeforeAutolink(t *testing.T) {
+	const link = "[tree](tree.md)"
+	const angle = "<https://example.com/>"
+	raw := link + angle
+	opts := ParseOptions{Theme: spaceview.NewTheme(true, nil, nil), Links: bracketLinkPolicy, MapSource: true}
+	doc := Parse(raw, opts)
+	selection := SourceSelection{
+		Lines: doc.Lines, Sources: doc.Sources, Text: raw,
+		Render: func(text string) string { return RenderText(Parse(text, opts)) },
+	}
+	for _, tc := range []struct {
+		start, end int
+		want       string
+	}{
+		{0, len("tree"), link},
+		{len("tree"), len(doc.Lines[0].Text), angle},
+		{0, len(doc.Lines[0].Text), raw},
+	} {
+		if got, ok := selection.Exact(0, tc.start, 0, tc.end, true, true); !ok || got != tc.want {
+			t.Errorf("quote=%q exact=%t want %q", got, ok, tc.want)
+		}
+	}
+}

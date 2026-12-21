@@ -116,11 +116,12 @@ func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 		}
 		emit(at, to, st)
 	}
-	links := inlineLinkBounds(line)
+	var links map[int]inlineLink
+	hasLinks := strings.Contains(line, "](")
 	for i := 0; i < len(line); {
 		c := line[i]
 		switch {
-		case c == '\\' && i+1 < len(line) && strings.IndexByte("\\`*_[]()~|#<", line[i+1]) >= 0:
+		case c == '\\' && i+1 < len(line) && strings.IndexByte(inlineEscapes, line[i+1]) >= 0:
 			flush(i)
 			emitSpan(line[i+1:i+2], Span{Style: base}, i, i+2)
 			i += 2
@@ -196,8 +197,15 @@ func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 					continue
 				}
 			}
-		case c == '[':
-			if match, ok := links[i]; ok {
+		case c == '[' && hasLinks:
+			match, scanned := links[i]
+			if !scanned {
+				// Resume at a visible opener. An earlier scan may have skipped
+				// it as part of a candidate inside rendered formatting.
+				links = inlineLinkBounds(line, i)
+				match = links[i]
+			}
+			if match.end != 0 {
 				textEnd, end := match.labelEnd, match.end
 				url := line[textEnd+2 : end-1]
 				label := inlineLinkLabel(line[i+1 : textEnd])
@@ -227,11 +235,13 @@ func inlineMarkdownMap(line string, base spaceview.Style, theme spaceview.Theme,
 	return out.String(), spans
 }
 
+const inlineEscapes = "\\`*_[]()~|#<"
+
 type inlineLink struct {
 	labelEnd, end int
 }
 
-// Decode bracket escapes in a label, preserving literal code spans.
+// Decode bracket escapes in a label, preserving literal code spans and autolinks.
 func inlineLinkLabel(label string) string {
 	if !strings.Contains(label, `\`) {
 		return label
@@ -245,9 +255,15 @@ func inlineLinkLabel(label string) string {
 				i += 2
 				continue
 			}
-			if i+1 < len(label) && label[i+1] == '`' {
+			if i+1 < len(label) && strings.IndexByte(inlineEscapes, label[i+1]) >= 0 {
 				out.WriteString(label[i : i+2])
 				i += 2
+				continue
+			}
+		case '<':
+			if end, ok := autolinkEnd(label, i); ok {
+				out.WriteString(label[i : end+1])
+				i = end + 1
 				continue
 			}
 		case '`':
@@ -285,22 +301,21 @@ func linkCodeSpanEnd(text string, from, run int) int {
 	return -1
 }
 
-// inlineLinkBounds pairs each closing bracket with its own opener. A link
-// must follow that closer immediately. Keep unmatched brackets literal, and
-// let an inner link take precedence over a containing link label.
-func inlineLinkBounds(line string) map[int]inlineLink {
-	if !strings.Contains(line, "](") {
-		return nil
-	}
+// inlineLinkBounds pairs each closing bracket with its own opener, up to
+// the next ordinary link. Record literal openers too, so the renderer can
+// resume scanning at a visible opener the earlier scan did not visit.
+// A link must follow its own closer immediately. An inner link takes
+// precedence over a containing link label.
+func inlineLinkBounds(line string, from int) map[int]inlineLink {
 	var openers []int
-	var links map[int]inlineLink
+	links := make(map[int]inlineLink)
 	// Cache the next destination delimiter so invalid destinations sharing a
 	// suffix do not repeatedly scan it.
 	destinationEnd := 0
-	for i := 0; i < len(line); i++ {
+	for i := from; i < len(line); i++ {
 		switch line[i] {
 		case '\\':
-			if i+1 < len(line) && strings.IndexByte("\\`[]", line[i+1]) >= 0 {
+			if i+1 < len(line) && strings.IndexByte(inlineEscapes, line[i+1]) >= 0 {
 				i++
 			}
 		case '`':
@@ -310,7 +325,12 @@ func inlineLinkBounds(line string) map[int]inlineLink {
 			} else {
 				i += run - 1
 			}
+		case '<':
+			if end, ok := autolinkEnd(line, i); ok {
+				i = end
+			}
 		case '[':
+			links[i] = inlineLink{}
 			openers = append(openers, i)
 		case ']':
 			if len(openers) == 0 {
@@ -331,13 +351,10 @@ func inlineLinkBounds(line string) map[int]inlineLink {
 			if destinationEnd == start || destinationEnd == len(line) || line[destinationEnd] != ')' {
 				continue
 			}
-			if links == nil {
-				links = make(map[int]inlineLink)
-			}
 			links[open] = inlineLink{labelEnd: i, end: destinationEnd + 1}
 			// Pictures may occur within link labels. Ordinary links cannot.
 			if open == 0 || line[open-1] != '!' || open > 1 && line[open-2] == '\\' {
-				openers = openers[:0]
+				return links
 			}
 			i = destinationEnd
 		}

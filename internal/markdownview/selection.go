@@ -102,6 +102,25 @@ func (q SourceSelection) Exact(la, oa, lb, ob int, startEdge, endEdge bool) (str
 	if !okA || !okB {
 		return "", false
 	}
+	// Angle autolink delimiters belong to the URL, even when the next
+	// selection starts immediately after it (or ends immediately before it).
+	// Keep any other adjacent markup eligible for the re-render check.
+	if se < sb && q.Text[se] == '>' {
+		for _, p := range q.Lines[la].Pieces {
+			if p.Auto && p.End == oa {
+				se++
+				break
+			}
+		}
+	}
+	if eb < ee && q.Text[ee-1] == '<' {
+		for _, p := range q.Lines[lb].Pieces {
+			if p.Auto && p.Start == ob {
+				ee--
+				break
+			}
+		}
+	}
 	// Markup touching the ends first, so whole spans keep their markers.
 	for _, c := range [][2]int{{se, ee}, {sb, eb}} {
 		s, e := c[0], c[1]
