@@ -295,3 +295,65 @@ func TestFollowSearchFindsFreshTieAcrossDeclaredWorkdirs(t *testing.T) {
 		t.Fatal(opened)
 	}
 }
+
+func TestFollowClickInterruptedByLostSearchRootCanRefresh(t *testing.T) {
+	m, _ := fileModel(t, "[report](report.md)", Markdown)
+	c := filelink.Context{Mode: "vm", Space: "dev", Root: "/p", Base: "/p"}
+	grants := []string{"/p", "/q"}
+	loseRoot := false
+	m.opts.Navigation = &filelink.Navigator{Context: c}
+	m.opts.FileSearch = &filelink.Search{
+		Default: c, Document: &c,
+		Grants: func(context.Context) ([]string, error) { return grants, nil },
+		Probe: func(_ context.Context, targets []filelink.Target) (map[filelink.Target]error, error) {
+			out := map[filelink.Target]error{}
+			for _, target := range targets {
+				switch target.Root {
+				case "/p":
+					out[target] = nil
+				case "/q":
+					if loseRoot {
+						grants = grants[:1]
+						return nil, filelink.ErrSearchRootUnavailable
+					}
+					out[target] = errors.New("missing")
+				default:
+					t.Fatal("unexpected target", target)
+				}
+			}
+			return out, nil
+		},
+	}
+	var opened []filelink.Target
+	m.opts.OpenFile = func(target filelink.Target) tea.Cmd {
+		return func() tea.Msg { opened = append(opened, target); return nil }
+	}
+	applyWork(t, m, m.work(false, true))
+	a := markdownview.Action{Kind: markdownview.IntentLocalFile, Value: "report.md"}
+	loseRoot = true
+	cmd := m.activateLink(a)
+	if cmd == nil {
+		t.Fatal("initial file was not admitted")
+	}
+	_, _ = m.Update(cmd())
+	if m.notice != "File unavailable. Press r to refresh links." || m.filePicker != nil || len(opened) != 0 {
+		t.Fatalf("interrupted click: %q, picker %v, opened %v", m.notice, m.filePicker != nil, opened)
+	}
+	applyWork(t, m, key(m, 'r', 0))
+	cmd = m.activateLink(a)
+	if cmd == nil {
+		t.Fatal("refresh did not admit surviving file")
+	}
+	_, cmd = m.Update(cmd())
+	if cmd == nil {
+		t.Fatal("no choice check")
+	}
+	_, cmd = m.Update(cmd())
+	if cmd == nil {
+		t.Fatal("no open command")
+	}
+	cmd()
+	if len(opened) != 1 || opened[0].Path != "/p/report.md" {
+		t.Fatal(opened)
+	}
+}

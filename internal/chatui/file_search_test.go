@@ -577,3 +577,67 @@ func TestChatIncompleteSearchAfterGrantLossCanRefresh(t *testing.T) {
 		})
 	}
 }
+
+func TestChatClickInterruptedByLostSearchRootCanRefresh(t *testing.T) {
+	const input = "report.md"
+	m, files, opened := chatFileSearchFixture(t, "[report](report.md)")
+	files["/p/report.md"] = true
+	grants := []string{"/p", "/q"}
+	loseRoot := false
+	m.opts.FileSearch.Grants = func(context.Context) ([]string, error) { return grants, nil }
+	m.opts.FileSearch.Probe = func(_ context.Context, targets []filelink.Target) (map[filelink.Target]error, error) {
+		out := map[filelink.Target]error{}
+		for _, target := range targets {
+			if target.Root == "/q" && loseRoot {
+				grants = grants[:1]
+				return nil, filelink.ErrSearchRootUnavailable
+			}
+			if files[target.Path] {
+				out[target] = nil
+			} else {
+				out[target] = errors.New("missing")
+			}
+		}
+		return out, nil
+	}
+	observeChatFiles(t, m)
+	act := chatFileAction(m, input)
+	loseRoot = true
+	drain(m, m.openFileLink(act))
+	const retry = "Could not check the shared folders. Move the pointer away and back to retry."
+	if m.notice != retry || m.overlay != nil || len(*opened) != 0 {
+		t.Fatalf("interrupted click: %q, picker %v, opened %v", m.notice, m.overlay != nil, *opened)
+	}
+	key, _ := m.fileMessage(messageKey(m.messages[0]))
+	if got := m.fileSearches[key][filelink.Input{Value: input}]; len(got.Matches) != 0 || !errors.Is(got.Err, filelink.ErrSearchRootUnavailable) {
+		t.Fatal(got)
+	}
+	m.View()
+	found := false
+	for i, row := range m.lastTranscript {
+		if i < m.scroll || i >= m.scroll+m.lastBodyHeight {
+			continue
+		}
+		col := m.layout.transcriptX
+		for _, run := range row.runs {
+			if run.Act.Kind == actNone && run.Act.Value == input {
+				m.mouseMove(tea.Mouse{X: 0, Y: 0})
+				m.mouseMove(tea.Mouse{X: col, Y: m.layout.bodyTop + i - m.scroll})
+				found = true
+				break
+			}
+			col += m.widthMethod.StringWidth(run.Text)
+		}
+		if found {
+			break
+		}
+	}
+	if !found {
+		t.Fatal("missing inert link for retry")
+	}
+	observeChatFiles(t, m)
+	drain(m, m.openFileLink(act))
+	if len(*opened) != 1 || (*opened)[0].Path != "/p/report.md" {
+		t.Fatal(*opened)
+	}
+}

@@ -356,6 +356,12 @@ var ErrSearchRootUnavailable = errors.New("the file is outside the space's share
 // ErrSearchRootRefused includes the remedy shared by direct Follow and Chat.
 var ErrSearchRootRefused = fmt.Errorf("%w. Use follow with a file inside a shared folder.", ErrSearchRootUnavailable) //nolint:staticcheck // complete user-facing remedy
 
+// IsSearchRootLost reports an interrupted lookup whose previously available
+// origin disappeared. The exact refusal is a completed search result.
+func IsSearchRootLost(err error) bool {
+	return errors.Is(err, ErrSearchRootUnavailable) && !errors.Is(err, ErrSearchRootRefused)
+}
+
 // Check measures only the selected target, retaining its original origin.
 func (s Search) Check(ctx context.Context, target Target) (unavailable bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, viewProbeFailSafe)

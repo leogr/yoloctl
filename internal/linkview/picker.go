@@ -271,7 +271,7 @@ func (m *initialResolution) View() tea.View {
 		return m.picker.View(m.width, m.height, ansi.WcWidth, spaceview.NewTheme(true, nil, nil))
 	}
 	message := "Searching for file…"
-	lostRoot := errors.Is(m.result.Err, filelink.ErrSearchRootUnavailable) && !errors.Is(m.result.Err, filelink.ErrSearchRootRefused)
+	lostRoot := filelink.IsSearchRootLost(m.result.Err)
 	if m.manualRetry || lostRoot {
 		message = "File unavailable. Press r to search again."
 		if m.result.Err != nil && !lostRoot {

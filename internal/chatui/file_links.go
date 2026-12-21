@@ -351,6 +351,9 @@ func (m *Model) checkedFile(msg fileOpenedMsg) tea.Cmd {
 		delete(m.bodyCache, msg.key.key)
 		m.touch()
 		switch {
+		case filelink.IsSearchRootLost(msg.search.Err):
+			m.say(levelWarn, m.fileSearchHint(*msg.search))
+			return nil
 		case msg.search.Err != nil:
 			m.say(levelWarn, msg.search.Err.Error())
 			return nil

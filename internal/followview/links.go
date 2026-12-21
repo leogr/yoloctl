@@ -254,9 +254,16 @@ func (m *Model) findFile(a markdownview.Action) tea.Cmd {
 		})
 	}
 }
+
+const refreshFileLinks = "File unavailable. Press r to refresh links."
+
 func (m *Model) finishFileSearch(msg fileSearchMsg) tea.Cmd {
 	m.opening = false
 	if msg.gen != m.gen || msg.key != m.snapshot.Key || m.source || m.linkPrompt != nil {
+		return nil
+	}
+	if filelink.IsSearchRootLost(msg.result.Err) {
+		m.notice = refreshFileLinks
 		return nil
 	}
 	if msg.result.Err != nil {
@@ -264,7 +271,7 @@ func (m *Model) finishFileSearch(msg fileSearchMsg) tea.Cmd {
 		return nil
 	}
 	if len(msg.result.Matches) == 0 {
-		m.notice = "File unavailable. Press r to refresh links."
+		m.notice = refreshFileLinks
 		m.resetLinkAdmissions()
 		return m.work(false, true)
 	}
