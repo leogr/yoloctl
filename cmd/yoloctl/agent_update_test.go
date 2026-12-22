@@ -157,8 +157,8 @@ func TestAgentUpdatePreservesErrorsAndExplicitSelection(t *testing.T) {
 	}{
 		{"list failure", "17", "", "list boxes:", nil, []string{"list"}},
 		{"explicit label mismatch", "", "", "has yoloctl.agent=opencode, not codex", []string{"--agentbox", "peer"}, []string{"list"}},
-		{"explicit stopped", "", "7", "update @openai/codex in bb-old", []string{"--agentbox", "bb-old", "--force"},
-			[]string{"list", "inspect bb-old", "install bb-old", "test bb-old"}},
+		{"explicit stopped", "", "7", `box "bb-old" is stopped in space "fixture"; start it with: yoloctl box start bb-old --space fixture`, []string{"--agentbox", "bb-old", "--force"},
+			[]string{"list"}},
 		{"unknown install failure", "", "7", "update @openai/codex in aa-unknown", []string{"--force"},
 			[]string{"list", "inspect aa-unknown", "install aa-unknown", "test aa-unknown"}},
 		{"preflight rejects missing process", "", "1", "no \"codex\" process running in box \"aa-unknown\"", nil,
@@ -177,6 +177,19 @@ func TestAgentUpdatePreservesErrorsAndExplicitSelection(t *testing.T) {
 			}
 			if !slices.Equal(actions, tc.actions) {
 				t.Fatalf("engine actions = %q, want %q", actions, tc.actions)
+			}
+		})
+	}
+}
+
+func TestMorningExplicitStoppedAgentUpdateNamesStart(t *testing.T) {
+	for _, force := range []bool{false, true} {
+		t.Run(fmt.Sprintf("force=%t", force), func(t *testing.T) {
+			t.Setenv("YOLOCTL_TEST_MAINTENANCE_EXEC_EXIT", "1")
+			_, actions, err := runAgentUpdateFixture(t, []agentUpdateFixtureBox{{"coder", "codex", "Exited (0) 2 hours ago"}}, "--agentbox", "coder", fmt.Sprintf("--force=%t", force))
+			const want = `box "coder" is stopped in space "fixture"; start it with: yoloctl box start coder --space fixture`
+			if err == nil || err.Error() != want || !slices.Equal(actions, []string{"list"}) {
+				t.Fatalf("error %v; engine actions %q; want %q and list only", err, actions, want)
 			}
 		})
 	}

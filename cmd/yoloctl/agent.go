@@ -216,6 +216,9 @@ func selectAgentUpdateTargets(ctx context.Context, c *container.Client, profileN
 				"box %q has yoloctl.agent=%s, not %s — refusing to update with the %s package",
 				agentboxName, actualAgent, profileName, profileName))
 		}
+		if inventoryConfirmsStopped(found.Status) {
+			return nil, nil, asUserError(fmt.Errorf("box %q is stopped in space %q; start it with: yoloctl box start %s --space %s", agentboxName, spaceName, agentboxName, spaceName))
+		}
 		return []string{agentboxName}, nil, nil
 	}
 	var targets []string
