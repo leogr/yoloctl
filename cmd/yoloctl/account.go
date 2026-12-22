@@ -667,18 +667,30 @@ type boxRefs struct {
 // even that fails, the scan refuses to conclude that the name is unused unless
 // --force was given; forced deletion reports the box and any decoded fields.
 func boxesReferencing(stderr io.Writer, force bool, match func(boxRefs) bool) ([]string, error) {
-	return boxesReferencingSpace("", force, match)
-}
-func boxesReferencingSpace(space string, force bool, match func(boxRefs) bool) ([]string, error) {
 	refs, err := agentbox.ListAllAgentboxes()
 	if err != nil {
 		return nil, err
 	}
+	return boxesNaming(refs, force, match)
+}
+
+// boxesReferencingSpace scans one space's own declarations. Its controller has
+// them outside spaces/, so ListAllAgentboxes finds none there.
+func boxesReferencingSpace(space string, force bool, match func(boxRefs) bool) ([]string, error) {
+	names, err := agentbox.ListNames(space)
+	if err != nil {
+		return nil, err
+	}
+	var refs []agentbox.AgentboxRef
+	for _, name := range names {
+		refs = append(refs, agentbox.AgentboxRef{Space: space, Name: name})
+	}
+	return boxesNaming(refs, force, match)
+}
+
+func boxesNaming(refs []agentbox.AgentboxRef, force bool, match func(boxRefs) bool) ([]string, error) {
 	var out []string
 	for _, ref := range refs {
-		if space != "" && ref.Space != space {
-			continue
-		}
 		var r boxRefs
 		cfg, err := agentbox.Load(ref.Space, ref.Name)
 		if err == nil {
@@ -687,6 +699,9 @@ func boxesReferencingSpace(space string, force bool, match func(boxRefs) bool) (
 			cliWarn(logging.Box, "box %s/%s manifest is unreadable (%v); reading its references loosely", ref.Space, ref.Name, err)
 			var looseErr error
 			r, looseErr = looseBoxRefs(ref.Space, ref.Name)
+			if looseErr == nil && r.Account == "" && r.Agent != "none" {
+				looseErr = err // the rest names no account, so the account is unknown
+			}
 			if looseErr != nil {
 				if !force {
 					return nil, asUserError(fmt.Errorf(

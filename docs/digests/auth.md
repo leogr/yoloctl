@@ -51,7 +51,10 @@ checks protect their save. Both operations require the controller.
 runtime inventory. They match either the desired account or actual account
 label. Explicit generic-shell labels establish that a missing account label
 is expected; an unknown running identity fails closed. Native import refuses
-consumers; forced account destruction stops them. Destruction removes native
+consumers; forced account destruction stops them. Without `--force`, a box
+declaration of the space blocks destruction when it selects the account,
+running or not, or cannot be read and names neither an account nor
+`agent: none`. Destruction removes native
 state before the account manifest, retaining the declaration when native
 cleanup fails. [6](#source-6) [7](#source-7)
 
