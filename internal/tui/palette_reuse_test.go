@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,8 +12,10 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/leogr/yoloctl/internal/filelink"
+	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/tui/panes"
 	"github.com/leogr/yoloctl/internal/tui/tabs"
+	"github.com/leogr/yoloctl/internal/tui/term"
 )
 
 // reuseModel is a TUI on space dev whose new views run `true` (never the
@@ -175,6 +178,77 @@ func TestPaletteFocusedCopyAndZoom(t *testing.T) {
 	typed(m, "box attach coder")
 	if tab.Layout.Zoomed() != nil || tab.Focused() != p || m.tabs.Current() != tab || m.focusPalette || m.headerStatus != "already open"+reuseHint {
 		t.Fatalf("zoom %v focus %v active %d", tab.Layout.Zoomed(), tab.Focused() == p, m.tabs.Active)
+	}
+}
+
+// zoomedSibling splits tab beside its pane with another one, focused and
+// zoomed, which hides the first.
+func zoomedSibling(t *testing.T, tab *tabs.Tab) *panes.Pane {
+	t.Helper()
+	sibling := &panes.Pane{Session: paneSession(t, 24, 100, "sleep", "30"), Args: []string{"space", "view"}}
+	tab.Layout.Resize(200, 40)
+	if err := tab.Layout.Split(false, sibling); err != nil {
+		t.Fatal(err)
+	}
+	tab.Layout.SetFocus(sibling)
+	tab.Layout.ToggleZoom()
+	return sibling
+}
+
+// A click in chat, space view or Follow on what is already open behind a
+// zoomed pane shows it: the keyboard never stays in the other pane.
+func TestRequestShowsAViewBehindAZoom(t *testing.T) {
+	target := filelink.Target{Mode: "vm", Space: "dev", Root: "/p", Path: "/p/a.md"}
+	for name, tc := range map[string]struct {
+		args    []string
+		request func(m *model, from *term.Session)
+	}{
+		"attach": {[]string{"box", "attach", "coder", "--space", "dev"}, func(m *model, from *term.Session) {
+			m.handleTabRequest(termio.TabRequest{Op: "attach", Space: "dev", Box: "coder"}, false, from)
+		}},
+		"file": {followTargetArgs(target), func(m *model, from *term.Session) {
+			m.handleFollowRequest(termio.FollowRequest(target), &filelink.Context{Mode: "vm", Space: "dev", Root: "/p", Base: "/p"}, from)
+		}},
+	} {
+		for _, background := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, background %v", name, background), func(t *testing.T) {
+				m := reuseModel(t)
+				tab, p := openPane(t, m, tc.args)
+				from := zoomedSibling(t, tab)
+				if background {
+					_, from = openPane(t, m, []string{"space", "view"})
+				}
+				m.focusPalette = false
+				tc.request(m, from.Session)
+				if tab.Layout.Zoomed() != nil || m.tabs.Current() != tab || tab.Focused() != p || p.Rect().W == 0 {
+					t.Fatalf("zoom %v, active %d, focused %v, width %d", tab.Layout.Zoomed() != nil, m.tabs.Active, tab.Focused() == p, p.Rect().W)
+				}
+			})
+		}
+	}
+}
+
+// A command that fills an empty pane behind a zoomed one shows its view.
+func TestFilledEmptyPaneBehindAZoomIsShown(t *testing.T) {
+	for _, request := range []bool{false, true} {
+		m := reuseModel(t)
+		tab, first := openPane(t, m, []string{"space", "view"})
+		tab.Layout.Resize(200, 40)
+		if err := tab.Layout.Split(false, &panes.Pane{}); err != nil {
+			t.Fatal(err)
+		}
+		m.layoutTab(tab)
+		tab.Layout.SetFocus(first)
+		tab.Layout.ToggleZoom()
+		if request {
+			m.handleTabRequest(termio.TabRequest{Op: "attach", Space: "dev", Box: "coder"}, false, first.Session)
+		} else {
+			typed(m, "box attach coder")
+		}
+		p := tab.Focused()
+		if tab.Layout.Empty() != nil || tab.Layout.Zoomed() != nil || p == first || p.Rect().W == 0 || len(m.tabs.Tabs) != 1 {
+			t.Fatalf("request %v: empty %v, zoom %v, first focused %v, tabs %d", request, tab.Layout.Empty() != nil, tab.Layout.Zoomed() != nil, p == first, len(m.tabs.Tabs))
+		}
 	}
 }
 

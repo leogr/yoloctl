@@ -168,17 +168,11 @@ func relativeVMFollow(pinned []string) bool {
 	return ok && v.kind == "follow" && !v.host && v.root == "" && v.navigationRoot == "" && v.path != "" && !filepath.IsAbs(v.path) && v.path != "~" && !strings.HasPrefix(v.path, "~/")
 }
 
-// bringForward shows p, ending a sibling's zoom that hides it. It says so
-// only when it moved the person (another tab or pane, or a zoom ended), or
-// with the full path of a resolved relative follow; a view already in front
-// gets no message.
+// bringForward shows p. It says so only when it moved the person (another
+// tab or pane, or a zoom ended), or with the full path of a resolved relative
+// follow; a view already in front gets no message.
 func (m *model) bringForward(t *tabs.Tab, p *panes.Pane, fullPath string) tea.Cmd {
-	z := t.Layout.Zoomed()
 	inFront := t == m.tabs.Current() && t.Focused() == p // a pane behind a zoom is never focused
-	if z != nil && z != p {
-		t.Layout.ToggleZoom()
-		m.layoutTab(t)
-	}
 	m.activatePane(t, p)
 	again := m.panePrefix().String() + " c opens it again in a new tab"
 	switch {

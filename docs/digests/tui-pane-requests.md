@@ -26,6 +26,7 @@ order:
    ([empty panes and moves](tui-pane-moves.md)).
 3. **New tab:** otherwise it opens in a new tab.
 
+A reused or filled pane that a zoomed sibling hides ends the zoom.
 A request never moves an existing view. Each pane's request carries its
 session, set when its child starts; a request that arrives before then names
 no pane. [1](#source-1) [2](#source-2) [7](#source-7) [13](#source-13)

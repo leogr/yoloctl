@@ -1589,11 +1589,16 @@ func (m *model) activateTab(i int) {
 }
 
 // activatePane switches to a tab and focuses one of its panes, leaving the
-// palette, as reusing a tab for a request always did.
+// palette, as reusing a tab for a request always did. A sibling's zoom that
+// hides the pane ends.
 func (m *model) activatePane(t *tabs.Tab, p *panes.Pane) {
 	for i, tab := range m.tabs.Tabs {
 		if tab == t {
 			m.tabs.Select(i)
+			if z := t.Layout.Zoomed(); z != nil && z != p {
+				t.Layout.ToggleZoom()
+				m.layoutTab(t)
+			}
 			t.Layout.SetFocus(p)
 			if m.focusPalette {
 				m.focusPalette = false
