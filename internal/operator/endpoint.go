@@ -99,6 +99,11 @@ func removeBoxAt(root, box, keep string, remove func(string) error) error {
 			return errors.New("invalid operator cleanup registration name")
 		}
 		raw, err := safepath.ReadFile(root, filepath.Join(entry.Name(), "identity.json"), 4096)
+		if errors.Is(err, os.ErrNotExist) {
+			// A create that ended between the directory and its identity left
+			// this one: it names no box and holds no other box's cleanup.
+			continue
+		}
 		if err != nil {
 			return err
 		}

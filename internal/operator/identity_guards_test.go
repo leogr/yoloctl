@@ -226,3 +226,20 @@ func TestLegacyIdentityPublicationRefusesSymlinkParent(t *testing.T) {
 		t.Fatal("symlink target changed", err)
 	}
 }
+
+// A create that is killed between a registration's directory and its identity
+// leaves an empty directory. It names no box, so it holds no box's cleanup.
+func TestGenericRemoveBoxSkipsADirectoryWithoutIdentity(t *testing.T) {
+	root := identityFixtureRoot(t)
+	identity := LegacyRegistrationIdentity(Endpoint{Box: "box", Incarnation: strings.Repeat("f", 32)})
+	writeTaggedIdentityFixture(t, root, identity)
+	unfinished := filepath.Join(root, strings.Repeat("e", 32))
+	if err := os.Mkdir(unfinished, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var selected []string
+	err := removeBoxAt(root, "box", "", func(path string) error { selected = append(selected, path); return nil })
+	if err != nil || len(selected) != 1 || selected[0] != filepath.Join(root, identity.Incarnation) {
+		t.Fatalf("selected %v, %v", selected, err)
+	}
+}
