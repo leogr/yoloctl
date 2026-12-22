@@ -177,7 +177,8 @@ func LoadUser() (map[string]Capability, error) {
 	}
 	out := make(map[string]Capability, len(entries))
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".yaml") {
+		// An editor's lock or temporary file is not an item (Emacs: .#NAME.yaml).
+		if e.IsDir() || strings.HasPrefix(e.Name(), ".") || !strings.HasSuffix(e.Name(), ".yaml") {
 			continue
 		}
 		name := strings.TrimSuffix(e.Name(), ".yaml")

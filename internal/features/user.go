@@ -52,7 +52,8 @@ func loadUserFeatures(skipEmptyMap bool) (map[string]Feature, error) {
 		if e.IsDir() {
 			continue
 		}
-		if !strings.HasSuffix(e.Name(), ".yaml") {
+		// An editor's lock or temporary file is not an item (Emacs: .#NAME.yaml).
+		if strings.HasPrefix(e.Name(), ".") || !strings.HasSuffix(e.Name(), ".yaml") {
 			continue
 		}
 		name := strings.TrimSuffix(e.Name(), ".yaml")

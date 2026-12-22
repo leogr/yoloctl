@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -237,6 +238,28 @@ saved it. Built-ins are read-only — copy a built-in to a custom name first
 	return cmd
 }
 
+// customItemExists looks only for the item's file, so edit and destroy also
+// reach an item whose content is invalid, such as one that a mistaken edit left.
+// It compares the exact name with the folder's list: where MY-GH opens my-gh,
+// as on macOS, destroy would not find what still names my-gh.
+func customItemExists(k catalogKind, name string) (bool, error) {
+	if k.validateName(name) != nil {
+		return k.exists(name) // not a file name to build a path from
+	}
+	path, err := k.customPath(name)
+	if err != nil {
+		return false, err
+	}
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return !e.IsDir() && e.Name() == filepath.Base(path) }), nil
+}
+
 // runCatalogEdit edits a custom item in place, then reloads+validates it. A
 // built-in NAME is rejected with a copy-first hint; a missing custom item is
 // rejected with a clear error.
@@ -246,7 +269,7 @@ func runCatalogEdit(ctx context.Context, k catalogKind, name string) error {
 			"%s %q is a built-in and is read-only; copy it to a custom name first: yoloctl %s copy %s my-%s",
 			k.name, name, k.name, name, name))
 	}
-	ok, err := k.exists(name)
+	ok, err := customItemExists(k, name)
 	if err != nil {
 		return err
 	}
@@ -306,7 +329,7 @@ func runCatalogDestroy(cmd *cobra.Command, k catalogKind, name string, force boo
 		return asUserError(fmt.Errorf(
 			"%s %q is a built-in and cannot be deleted; only custom %s items can be removed", k.name, name, k.name))
 	}
-	ok, err := k.exists(name)
+	ok, err := customItemExists(k, name)
 	if err != nil {
 		return err
 	}
