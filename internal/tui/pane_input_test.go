@@ -374,6 +374,8 @@ func TestEmptyPaneTransitions(t *testing.T) {
 	if len(m.tabs.Tabs) != 3 || tab.Layout.Empty() != e {
 		t.Fatal("a request from another tab's pane opens a new tab and leaves the empty pane")
 	}
+	// `true` may have ended by now, and only a live view is reused.
+	m.tabs.Tabs[2].Focused().Session = paneSession(t, 24, 100, "sleep", "30")
 	noticeCount := len(m.notices)
 	_, _ = m.Update(tabRequestMsg{req: request, from: view})
 	if m.tabs.Active != 2 || len(m.notices) != noticeCount || tab.Layout.Empty() != e {
