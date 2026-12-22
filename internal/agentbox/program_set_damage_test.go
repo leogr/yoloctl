@@ -40,7 +40,7 @@ func TestDamagedProgramSetIsTheOneSentence(t *testing.T) {
 	if got := RecreateWarningFor("lab", "coder", err); got != "box coder was created before this version. "+wantSetDamage {
 		t.Fatalf("launcher warning = %s", got)
 	}
-	const recreate = "box coder was created before this version; recreate it (box recreate coder --space lab): data stored only inside the container is lost"
+	const recreate = "box coder was created before this version; recreate it (yoloctl box recreate coder --space lab): data stored only inside the container is lost"
 	if got := RecreateWarningFor("lab", "coder", nil); got != recreate || RecreateWarning("lab", "coder") != recreate {
 		t.Fatalf("healthy launcher warning = %s", got)
 	}
@@ -50,6 +50,13 @@ func TestDamagedProgramSetIsTheOneSentence(t *testing.T) {
 		if err := DamagedProgramSet("default"); err != nil {
 			t.Fatalf("check result %v gave %v", other, err)
 		}
+	}
+}
+
+func TestLauncherRestartWarningNamesHostCommand(t *testing.T) {
+	const want = "box coder runs an endpoint from before this version; restart it (yoloctl box restart coder --space lab) when nothing runs in it"
+	if got := RestartWarning("lab", "coder"); got != want {
+		t.Fatalf("restart warning = %q, want %q", got, want)
 	}
 }
 

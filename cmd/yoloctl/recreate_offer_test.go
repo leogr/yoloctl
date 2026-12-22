@@ -424,7 +424,7 @@ func TestLauncherRecreateOfferForANewManagedSession(t *testing.T) {
 			manifest = `,"manifest":{"session_command":["` + command + `"]}`
 		}
 		return `{"identity":{"runtime":"` + runtime + `","session":"` + session + `","agent":"` + agent + `"}` + manifest +
-			`,"drift":{"state":"none","reasons":["launcher_recreate: box api was created before this version; recreate it (box recreate api --space work): data stored only inside the container is lost"]}}`
+			`,"drift":{"state":"none","reasons":["launcher_recreate: box api was created before this version; recreate it (yoloctl box recreate api --space work): data stored only inside the container is lost"]}}`
 	}
 	for _, tc := range []struct {
 		name, report, answer string

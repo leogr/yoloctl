@@ -176,9 +176,9 @@ func TestPrivilegedMainSessionRestartOnlyWhenIdle(t *testing.T) {
 		want     string
 	}{
 		{"idle", true, 0, nil, true, "box coder was restarted to run this yoloctl version"},
-		{"an exec runs", true, 1, nil, false, "restart it (box restart coder --space work) when nothing runs in it"},
-		{"unreadable inventory", true, 0, errors.New("permission denied"), false, "restart it (box restart coder --space work) when nothing runs in it"},
-		{"an exec runs, older box programs", true, 1, nil, false, "recreate it (box recreate coder --space work)"},
+		{"an exec runs", true, 1, nil, false, "restart it (yoloctl box restart coder --space work) when nothing runs in it"},
+		{"unreadable inventory", true, 0, errors.New("permission denied"), false, "restart it (yoloctl box restart coder --space work) when nothing runs in it"},
+		{"an exec runs, older box programs", true, 1, nil, false, "recreate it (yoloctl box recreate coder --space work)"},
 		{"no restart needed", false, 0, nil, false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

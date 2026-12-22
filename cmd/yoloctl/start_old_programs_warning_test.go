@@ -44,7 +44,7 @@ func TestStartWarnsAboutOlderBoxPrograms(t *testing.T) {
 			if out.err != nil {
 				t.Fatalf("start: %v\n%s", out.err, out.output)
 			}
-			if got := strings.Count(out.output, "recreate it (box recreate coder --space default)"); got != tc.want {
+			if got := strings.Count(out.output, "recreate it (yoloctl box recreate coder --space default)"); got != tc.want {
 				t.Errorf("%d recreation warnings, want %d:\n%s", got, tc.want, out.output)
 			}
 		})
@@ -57,7 +57,7 @@ func TestStartWarnsAboutOlderBoxPrograms(t *testing.T) {
 func TestSessionStartWarnsRecreateBeforeRestart(t *testing.T) {
 	launcher, older := boxLauncherFn, olderProgramSetFn
 	t.Cleanup(func() { boxLauncherFn, olderProgramSetFn = launcher, older })
-	const recreate, restart = "recreate it (box recreate coder --space work)", "restart it (box restart coder --space work)"
+	const recreate, restart = "recreate it (yoloctl box recreate coder --space work)", "restart it (yoloctl box restart coder --space work)"
 	for _, tc := range []struct {
 		name     string
 		support  agentbox.LauncherSupport

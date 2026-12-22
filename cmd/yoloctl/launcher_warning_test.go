@@ -20,7 +20,7 @@ func TestStartModeWarningOncePerOneBoxCommand(t *testing.T) {
 	previousActive, previousFor := startModeWarningsActive, startModeWarningForFn
 	t.Cleanup(func() { startModeWarningsActive, startModeWarningForFn = previousActive, previousFor })
 	startModeWarningsActive = func() bool { return true }
-	message := "box coder was created before this version; recreate it (box recreate coder --space work): data stored only inside the container is lost"
+	message := "box coder was created before this version; recreate it (yoloctl box recreate coder --space work): data stored only inside the container is lost"
 	readable := true
 	startModeWarningForFn = func(*cobra.Command, string) string {
 		if !readable {
