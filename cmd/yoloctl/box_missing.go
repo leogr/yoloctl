@@ -71,8 +71,13 @@ func loadBoxCommandManifest(ctx context.Context, space, name string) (*agentbox.
 }
 
 // A single-object nerdctl inspect reports this result only after its
-// container and image lookups both complete without finding the target.
+// container and image lookups both complete without finding the target. A
+// lookup that found only other containers' ID prefixes proves the same.
 func containerAbsenceProven(ctx context.Context, name string, err error) bool {
+	var other *container.NoExactMatch
+	if errors.As(err, &other) && other.Name == name {
+		return ctx.Err() == nil
+	}
 	code, exited := subprocessExitCode(err)
 	return exited && code == 1 && ctx.Err() == nil &&
 		strings.Contains(err.Error(), "1 errors: [no such object "+name+"]")

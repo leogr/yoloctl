@@ -3093,7 +3093,7 @@ func restartManaged(cmd *cobra.Command, spaceName, name string, opts restartOpti
 	}
 	retired, err := stopAgentboxRuntimeRetiring(stopCtx, c, spaceName, name, cmd.ErrOrStderr())
 	if err != nil {
-		if opts.newSessionFrom != "" || opts.between != nil || !isContainerGone(err) {
+		if opts.newSessionFrom != "" || opts.between != nil || !containerAbsenceProven(cmd.Context(), name, err) {
 			return outcome, err
 		}
 		cliNotice(logging.Box, "box %s has no running container to stop; starting it from its declaration", name)

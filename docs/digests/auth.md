@@ -51,7 +51,9 @@ checks protect their save. Both operations require the controller.
 runtime inventory. They match either the desired account or actual account
 label. Explicit generic-shell labels establish that a missing account label
 is expected; an unknown running identity fails closed. Native import refuses
-consumers; forced account destruction stops them. Without `--force`, a box
+consumers; forced account destruction stops them. It continues after a stop
+error that says "not found" only when a new lookup shows the box stopped or
+gone. Without `--force`, a box
 declaration of the space blocks destruction when it selects the account,
 running or not, or cannot be read and names neither an account nor
 `agent: none`. Destruction removes native
@@ -100,7 +102,7 @@ cancellation ends either request. [5](#source-5) [7](#source-7)
 3. <a id="source-3"></a> [internal/agentprofile/builtin/codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L124-L133) — native `auth` and the four optional AWS secret rules.
 4. <a id="source-4"></a> [cmd/yoloctl/launchenv.go](../../cmd/yoloctl/launchenv.go#L26-L52) — `applyRequiredEnv`.
 5. <a id="source-5"></a> [cmd/yoloctl/account_auth.go](../../cmd/yoloctl/account_auth.go#L129-L424) — `resolveAccountAuthTarget`, `defaultHostAuthPaths`, `newAccountAuthImportCmd`, `importSecretIntoAccount`, `accountAuthStatus`.
-6. <a id="source-6"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L206-L241) — `stopAccountUsers`: authoritative consumer matching.
+6. <a id="source-6"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L210-L256) — `stopAccountUsers`: authoritative consumer matching; `consumerStopped`.
 7. <a id="source-7"></a> [cmd/yoloctl/account.go](../../cmd/yoloctl/account.go#L224) — show, edit, deletion, secret commands.
 8. <a id="source-8"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L401-L425) — account name and reference-pair drift; `reconcile.go` implements the replacement refusal.
 9. <a id="source-9"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L330-L349) — native import and profile digest validation.

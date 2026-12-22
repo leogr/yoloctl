@@ -237,11 +237,22 @@ func stopAccountUsers(ctx context.Context, space, acct string, force bool, notic
 		if !force {
 			return asUserError(fmt.Errorf("account %s is used by running box %s; stop its boxes before modifying native state", acct, b.Name))
 		}
-		if err := stopAgentboxRuntime(ctx, c, space, b.Name, notice); err != nil && !isContainerGone(err) {
+		// "not found" can also come from a tool in the VM that a stop step ran.
+		if err := stopAgentboxRuntime(ctx, c, space, b.Name, notice); err != nil && (!isContainerGone(err) || !consumerStopped(ctx, c, b.Name)) {
 			return err
 		}
 	}
 	return nil
+}
+
+// consumerStopped looks the box up again after a failed stop. Its native
+// state may be removed only when the container is gone or explicitly stopped.
+func consumerStopped(ctx context.Context, c *container.Client, name string) bool {
+	d, err := c.Inspect(ctx, name)
+	if err != nil {
+		return containerAbsenceProven(ctx, name, err)
+	}
+	return d.InactiveTaskFieldsObserved
 }
 
 func stopSpaceRuntime(ctx context.Context, space string, notice io.Writer) error {

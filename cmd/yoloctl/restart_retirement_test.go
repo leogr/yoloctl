@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -159,5 +161,53 @@ func copyFixture(t *testing.T, from, to string) {
 	}
 	if err := os.WriteFile(to, raw, 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The restart starts a box whose container is gone. A stop that failed with
+// "not found" proves nothing: the box may still run, so the restart ends with
+// that error instead of saying that there was nothing to stop.
+func TestRestartNeedsProofThatTheContainerIsGone(t *testing.T) {
+	const notice = "has no running container to stop"
+	for _, tc := range []struct {
+		name, stderr string
+		starts       bool
+	}{
+		{"lookup fails", "snapshot not found", false},
+		{"gone", "1 errors: [no such object coder]", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := setupExistingStartFixture(t, "none")
+			dir := filepath.Dir(calls)
+			for _, file := range []string{"same.json", "same-running.json"} {
+				editInspectFixture(t, filepath.Join(dir, file), func(entry map[string]any) {
+					entry["HostConfig"] = map[string]any{"Privileged": false}
+				})
+			}
+			exit := exec.Command("sh", "-c", "exit 1").Run()
+			failure := fmt.Errorf("inspect coder: %w (%s)", exit, tc.stderr)
+			old := lifecycleTryNativeStop
+			t.Cleanup(func() { lifecycleTryNativeStop = old })
+			lifecycleTryNativeStop = func(context.Context, *container.Client, string, bool) (bool, *agentbox.NativeRetirement, error) {
+				return false, nil, failure
+			}
+			var out bytes.Buffer
+			defer bindCLITestLogger(t, &out)()
+			cmd := newAgentboxRestartCmd()
+			cmd.SetOut(&out)
+			cmd.SetErr(&out)
+			cmd.SetArgs([]string{"coder", "--space", "default", "--no-attach", "--no-autoupdate"})
+			err := cmd.Execute()
+			_, startErr := os.Stat(filepath.Join(dir, "started"))
+			if tc.starts {
+				if err != nil || startErr != nil || !strings.Contains(out.String(), notice) {
+					t.Fatalf("err %v, started %t\n%s", err, startErr == nil, out.String())
+				}
+				return
+			}
+			if !errors.Is(err, failure) || startErr == nil || strings.Contains(out.String(), notice) {
+				t.Fatalf("err %v, started %t\n%s", err, startErr == nil, out.String())
+			}
+		})
 	}
 }

@@ -1,6 +1,7 @@
 package container
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -44,6 +45,23 @@ func TestInspectSelectsTheExactlyNamedContainer(t *testing.T) {
 	only := inspectArray(nerdctlEntry(prefix, "", "", ""))
 	if _, err := parseInspect(only, "c1"); err == nil || !strings.Contains(err.Error(), "no such container") {
 		t.Fatalf("prefix-only match: %v", err)
+	}
+	// Only such an answer proves that no container has the name.
+	for _, tc := range []struct {
+		raw   []byte
+		proof bool
+	}{
+		{only, true},
+		{inspectArray(), false},
+		{inspectArray("{}"), false},
+		{inspectArray(nerdctlEntry("c10", "", "", "")), false},
+		{inspectArray(nerdctlEntry(prefix, "", "", ""), nerdctlEntry(own, "", "", "")), false},
+	} {
+		_, err := parseInspect(tc.raw, "c1")
+		var other *NoExactMatch
+		if err == nil || errors.As(err, &other) != tc.proof {
+			t.Fatalf("proof %v wanted: %v from %s", tc.proof, err, tc.raw)
+		}
 	}
 	if _, err := parseContainerIP(only, "c1"); err == nil || !strings.Contains(err.Error(), "no such container") {
 		t.Fatalf("prefix-only IP match: %v", err)

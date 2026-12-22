@@ -950,10 +950,23 @@ func selectInspectEntry(entries []inspectEntry, req string) (*inspectEntry, erro
 		found = e
 	}
 	if found == nil {
+		prefixOnly := req != "" && len(entries) > 0
+		for _, e := range entries {
+			prefixOnly = prefixOnly && ValidateContainerID(e.ID) == nil && strings.HasPrefix(e.ID, req)
+		}
+		if prefixOnly {
+			return nil, &NoExactMatch{Name: req}
+		}
 		return nil, fmt.Errorf("inspect %s: no such container", req)
 	}
 	return found, nil
 }
+
+// NoExactMatch is a successful inspect that found only containers whose ID
+// starts with the requested name: no container has that name.
+type NoExactMatch struct{ Name string }
+
+func (e *NoExactMatch) Error() string { return "inspect " + e.Name + ": no such container" }
 
 func (e inspectEntry) details(name string) (*Details, error) {
 	// nerdctl prefixes container names with "/" — strip it.
