@@ -25,8 +25,10 @@ rules. Retained containers keep their existing recovery and log paths.
 
 [FACT] Host-only `box cp BOX:PATH DEST|-` recovers retained container files
 from running or stopped boxes through a running matching controller, without
-starting the box. `box copy` still copies settings only. Filesystem destinations
-use constrained staging/publication; `-` emits the upstream tar unchanged.
+starting the box. `box copy` still copies settings only. An existing writable
+host directory can receive files even when its parent refuses staging.
+Filesystem destinations use constrained staging and publication. `-` emits
+the upstream tar unchanged.
 Operators cannot use this endpoint. [34](#source-34)
 
 [FACT] Command warnings, notices and mutation-result prose go through the

@@ -93,17 +93,17 @@ func Copy(ctx context.Context, destination string, o Options, produce func(conte
 		}
 		defer func() { _ = target.close() }()
 	}
-	stageName, stage, err := newStage(parent)
+	stage, err := newStage(parent, target)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = stage.close() }()
+	defer func() { _ = stage.dir.close() }()
 	defer func() {
-		if err := cleanupStage(parent, stageName, stage); err != nil {
+		if err := stage.cleanup(); err != nil {
 			result = errors.Join(result, fmt.Errorf("remove owned copy staging: %w", err))
 		}
 	}()
-	payload, err := stage.mkdir("data")
+	payload, err := stage.dir.mkdir("data")
 	if err != nil {
 		return err
 	}
@@ -121,6 +121,15 @@ func Copy(ctx context.Context, destination string, o Options, produce func(conte
 	producerErr := <-done
 	if err := errors.Join(extractErr, producerErr, ctx.Err()); err != nil {
 		return fmt.Errorf("copy archive not published: %w", err)
+	}
+	if stage.parent == target || base == "." {
+		// A shared source can see the stage inside DEST. Never merge
+		// into a directory that cleanup will remove.
+		if _, err := payload.stat(stage.name); err == nil {
+			return fmt.Errorf("publish %q: %w", stage.name, unix.EEXIST)
+		} else if !errors.Is(err, unix.ENOENT) {
+			return err
+		}
 	}
 	if o.BeforePublish != nil {
 		// The hook checks paths; the copy publishes through the directories
@@ -144,7 +153,7 @@ func Copy(ctx context.Context, destination string, o Options, produce func(conte
 		if exists {
 			return errors.New("directory contents cannot replace a file")
 		}
-		err = publishEntry(ctx, stage, "data", parent, base, ".", tree, false, &published)
+		err = publishEntry(ctx, stage.dir, "data", parent, base, ".", tree, false, &published)
 	} else {
 		err = publishEntry(ctx, payload, tree.root, parent, base, tree.root, tree, o.Overwrite, &published)
 	}

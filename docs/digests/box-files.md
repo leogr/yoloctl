@@ -4,6 +4,7 @@ Verification: `ee88de4d528a26a107e3f38384423565b8d773fe` and accompanying change
 Linux publication diagnostic verified on `f357061bf0f425f6d0a007d6fb31f575f038c827` and accompanying changes.
 nerdctl export behavior re-read at `fcd4a112` and accompanying changes.
 Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
+Staging location and group inheritance checked at `5e00f928a404` and accompanying changes.
 
 [FACT] Host-only `box cp BOX:PATH DEST|- [--space SPACE] [--overwrite]`
 exports a retained running or stopped container without starting, stopping,
@@ -36,7 +37,13 @@ reads, not a consistent snapshot. [4](#source-4) [5](#source-5) [11](#source-11)
 [FACT] An existing host directory receives the archive's selected basename;
 a directory copied to a missing DEST becomes DEST. Source `.` or a final `/.` component (including a trailing slash) merges its
 contents. Filesystem extraction opens the existing destination parent before
-receiving, holds its directory authority, and stages privately beside DEST.
+receiving and holds its directory authority. It tries to create a private
+staging folder beside DEST. If that first mkdir fails because the parent
+denies writes or is on a read-only filesystem, an existing destination
+directory becomes the staging parent. Creation and cleanup use its held
+descriptor. An open or identity failure ends the copy. When staging inside
+DEST, a top-level archive name that matches the staging folder under host
+filesystem rules stops the copy before publication, even with `--overwrite`.
 Every tar entry and successful producer/transport completion precedes
 publication. Staging needs space proportional to the contents. Default
 publication never replaces a racing entry. Existing directories merge; a later
@@ -50,7 +57,8 @@ and suggests a local folder outside any SSHFS mount. [6](#source-6) [7](#source-
 
 [FACT] Extracted files belong to the host caller and retain their staging
 inode's group after rename. The OS may inherit the staging parent's group,
-notably on macOS; an existing final destination's setgid group is not adopted.
+notably on macOS or under setgid. The destination directory supplies that
+group only when staging inside it.
 Ordinary file/directory mode and mtime survive; VM UID/GID,
 setid bits, capabilities and xattrs do not. Absolute/traversal/duplicate names,
 link parents, escaping or cyclic symlinks, unsupported special entries and
@@ -73,8 +81,8 @@ retry occurs. [1](#source-1) [6](#source-6)
 3. <a id="source-3"></a> [Retained native ownership](../../internal/agentbox/file_export_linux.go#L20-L119) — `VerifyFileExportRuntime`, `verifyFileExportRecords`, `validateFileExportRecord`; reuses `openshell_native_linux.go` `readRuntimeMetadata`.
 4. <a id="source-4"></a> [Producer](../../internal/container/copy.go#L12-L26) — `CopyArchive`.
 5. <a id="source-5"></a> [nerdctl v2.4.2 stopped snapshot and tar arguments](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/containerutil/cp_linux.go#L254-L300) — container-to-stdout tar and its source directory.
-6. <a id="source-6"></a> [Archive validation and publication](../../internal/boxexport/export.go#L50-L485) — `Copy`, `receive`, `publishEntry`, `checkLink`.
-7. <a id="source-7"></a> [Host directory authority](../../internal/boxexport/fs_unix.go#L43-L229) — `openHostDirectory`, `newStage`, `moveEntry`, `cleanupStage`; platform `renameExclusive` uses Linux `RENAME_NOREPLACE` / Darwin `RENAME_EXCL`.
+6. <a id="source-6"></a> [Archive validation and publication](../../internal/boxexport/export.go#L50-L494) — `Copy`, `receive`, `publishEntry`, `checkLink`.
+7. <a id="source-7"></a> [Host directory authority](../../internal/boxexport/fs_unix.go#L43-L246) — `openHostDirectory`, `newStage`, `moveEntry`, `copyStage.cleanup`. Platform `renameExclusive` uses Linux `RENAME_NOREPLACE` / Darwin `RENAME_EXCL`.
 8. <a id="source-8"></a> [Host-only registry](../../cmd/yoloctl/controller_internal.go#L46-L151) — `controllerOperations`;
    `executeControllerWorker` [dispatches the typed read](../../cmd/yoloctl/controller_internal.go#L920-L922).
 9. <a id="source-9"></a> [Server authorization](../../internal/controller/protocol.go#L305-L343) — `Authorize`, `BoxAllowed`.

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 type member struct {
@@ -98,6 +100,163 @@ func TestCopyMappingAndNormalizedFiles(t *testing.T) {
 		})
 	}
 }
+
+func copyDestination(t *testing.T, readOnlyParent bool) (parent, dest string) {
+	t.Helper()
+	parent = t.TempDir()
+	dest = filepath.Join(parent, "out")
+	if err := os.Mkdir(dest, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if readOnlyParent {
+		if os.Geteuid() == 0 {
+			t.Skip("root can write through mode 0555")
+		}
+		if err := os.Chmod(parent, 0555); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(parent, 0700) })
+	}
+	return parent, dest
+}
+
+func privateStageName(dir string) (string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".yoloctl-cp-") {
+			info, err := entry.Info()
+			if err != nil {
+				return "", err
+			}
+			if !info.IsDir() || info.Mode().Perm() != 0700 {
+				return "", errors.New("stage is not a private directory")
+			}
+			return entry.Name(), nil
+		}
+	}
+	return "", errors.New("missing stage in " + dir)
+}
+
+func TestCopyStageForExistingDirectory(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		inside bool
+		mask   int
+	}{
+		{"writable parent", false, 0022},
+		{"read-only parent", true, 0077},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			parent, dest := copyDestination(t, tt.inside)
+			// Give the destination a distinct group when the caller can.
+			groups, err := os.Getgroups()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, group := range groups {
+				if group != os.Getegid() && os.Chown(dest, -1, group) == nil {
+					break
+				}
+			}
+			if err := os.Chmod(dest, os.ModeSetgid|0700); err != nil {
+				t.Fatal(err)
+			}
+			where := parent
+			if tt.inside {
+				where = dest
+			}
+			old := unix.Umask(tt.mask)
+			defer unix.Umask(old)
+			// Ask this filesystem which group a new file here inherits.
+			probe := filepath.Join(where, "probe")
+			if err := os.WriteFile(probe, nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			var want, got unix.Stat_t
+			if err := unix.Stat(probe, &want); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(probe); err != nil {
+				t.Fatal(err)
+			}
+
+			raw := archive(t, member{name: "file", body: "payload", mode: 0644})
+			failure := errors.New("producer failed")
+			if err := Copy(t.Context(), dest, Options{}, producer(raw, failure)); !errors.Is(err, failure) {
+				t.Fatalf("want producer failure, got %v", err)
+			}
+			if entries, err := os.ReadDir(dest); err != nil || len(entries) != 0 {
+				t.Fatalf("failed copy left %v, %v", entries, err)
+			}
+			check := func(string) error {
+				_, err := privateStageName(where)
+				return err
+			}
+			if err := Copy(t.Context(), dest, Options{BeforePublish: check}, producer(raw, nil)); err != nil {
+				t.Fatal(err)
+			}
+			if err := unix.Stat(filepath.Join(dest, "file"), &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.Gid != want.Gid || got.Mode&0777 != 0644 {
+				t.Fatalf("gid %d, mode %o; want gid %d, mode 0644", got.Gid, got.Mode&0777, want.Gid)
+			}
+			for _, path := range []string{parent, dest} {
+				if entries, err := os.ReadDir(path); err != nil || len(entries) != 1 {
+					t.Fatalf("copy left %v in %s, %v", entries, path, err)
+				}
+			}
+		})
+	}
+}
+
+func TestCopyRefusesMergeIntoOwnStage(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		options Options
+	}{
+		{"root", Options{}},
+		{"contents with overwrite", Options{Contents: true, Overwrite: true}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, dest := copyDestination(t, true)
+			existing := filepath.Join(dest, "existing")
+			if err := os.WriteFile(existing, []byte("old"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			err := Copy(t.Context(), dest, tt.options, func(_ context.Context, w io.Writer) error {
+				name, err := privateStageName(dest)
+				if err != nil {
+					return err
+				}
+				// No directory header. The stage name is an implicit parent.
+				tw := tar.NewWriter(w)
+				if tt.options.Contents {
+					if err := tw.WriteHeader(&tar.Header{Name: "!first", Mode: 0600}); err != nil {
+						return err
+					}
+				}
+				if err := tw.WriteHeader(&tar.Header{Name: name + "/keep", Mode: 0600}); err != nil {
+					return err
+				}
+				return tw.Close()
+			})
+			if !errors.Is(err, os.ErrExist) {
+				t.Fatalf("want staging collision, got %v", err)
+			}
+			if entries, err := os.ReadDir(dest); err != nil || len(entries) != 1 {
+				t.Fatalf("partial publication or leftover stage: %v, %v", entries, err)
+			}
+			if got, err := os.ReadFile(existing); err != nil || string(got) != "old" {
+				t.Fatalf("existing file: %q, %v", got, err)
+			}
+		})
+	}
+}
+
 func TestCopyRejectsWholeArchiveBeforePublication(t *testing.T) {
 	for _, tt := range []struct {
 		name    string

@@ -116,20 +116,37 @@ func openHostDirectory(name string) (*directory, error) {
 	_ = d.close()
 	return readable, err
 }
-func newStage(parent *directory) (string, *directory, error) {
+
+type copyStage struct {
+	parent *directory
+	name   string
+	dir    *directory
+}
+
+func newStage(parent, target *directory) (*copyStage, error) {
 	name := ".yoloctl-cp-" + rand.Text()
-	d, err := parent.mkdir(name)
+	// Prefer a sibling to preserve group inheritance. Only a refused
+	// mkdir can change the location, never a later open or check.
+	err := unix.Mkdirat(parent.fd(), name, 0700)
+	if target != nil && (errors.Is(err, os.ErrPermission) || errors.Is(err, unix.EROFS)) {
+		parent = target
+		err = unix.Mkdirat(parent.fd(), name, 0700)
+	}
 	if err != nil {
-		return "", nil, err
+		return nil, err
+	}
+	d, err := parent.open(name)
+	if err != nil {
+		return nil, err
 	}
 	var held unix.Stat_t
 	err = unix.Fstat(d.fd(), &held)
 	st, pathErr := parent.stat(name)
 	if err != nil || pathErr != nil || st.dev != uint64(held.Dev) || st.ino != uint64(held.Ino) || held.Uid != uint32(os.Geteuid()) || held.Mode&0777 != 0700 {
 		_ = d.close()
-		return "", nil, errors.New("copy staging directory is not private to the caller")
+		return nil, errors.New("copy staging directory is not private to the caller")
 	}
-	return name, d, nil
+	return &copyStage{parent: parent, name: name, dir: d}, nil
 }
 func (d *directory) parent(name string, create bool) (*directory, string, error) {
 	parts := strings.Split(name, "/")
@@ -188,19 +205,19 @@ func (d *directory) removeTree(name string) error {
 	}
 	return unix.Unlinkat(d.fd(), name, unix.AT_REMOVEDIR)
 }
-func cleanupStage(parent *directory, name string, stage *directory) error {
+func (s *copyStage) cleanup() error {
 	var st unix.Stat_t
-	if err := unix.Fstat(stage.fd(), &st); err != nil {
+	if err := unix.Fstat(s.dir.fd(), &st); err != nil {
 		return err
 	}
-	now, err := parent.stat(name)
+	now, err := s.parent.stat(s.name)
 	if err != nil {
 		return err
 	}
 	if now.dev != uint64(st.Dev) || now.ino != uint64(st.Ino) || !now.directory() {
 		return errors.New("copy staging identity changed; retained")
 	}
-	return parent.removeTree(name)
+	return s.parent.removeTree(s.name)
 }
 func moveEntry(from *directory, old string, to *directory, name string, overwrite bool) error {
 	if !overwrite {
