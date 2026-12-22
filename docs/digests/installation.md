@@ -195,4 +195,4 @@ ends the remaining advice walk. [9](#source-9)
     [recorded family](../../internal/agentbox/openshell_native_linux.go#L55) — `OpenShellHelperRecreateReason`;
     [reserved server](../../internal/agentbox/chat.go#L123) — `ValidateChatServer`. Default selection verified at `95999f36` with accompanying changes.
 
-14. <a id="source-14"></a> [Version JSON capability](../../cmd/yoloctl/version.go#L23-L86) — `versionInfo`, `collectVersions`. source check (`cmd/yoloctl/space_upgrade_declarations.go:L41-L97`).
+14. <a id="source-14"></a> [Version JSON capability](../../cmd/yoloctl/version.go#L23-L86) — `versionInfo`, `collectVersions`. source check (`cmd/yoloctl/space_upgrade_declarations.go:L41-L102`).

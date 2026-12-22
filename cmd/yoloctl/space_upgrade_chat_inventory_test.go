@@ -205,6 +205,37 @@ func TestRetainedChatUpgradeReviewsOrdinaryFoldersBeforeRemoval(t *testing.T) {
 	if target.Run.ID != "" || target.Running || target.ChatFolders[0].Inode == 0 || target.ChatFolders[1].Inode == 0 {
 		t.Fatalf("an absent box must remain stopped and both folders need preservation: %+v", target)
 	}
+	// Such a member is reported only to a host that can name the command.
+	named := chatUpgradeInventoryRequest{Participants: true, MemberBlock: true}
+	box := filepath.Join(store.Disk, "config", "boxes", "worker.yaml")
+	released := bytes.Replace(manifest, []byte("schema_version: 2"), []byte("schema_version: 1"), 1) // as v0.5.0 stores it
+	if err := os.WriteFile(box, bytes.Replace(released, []byte("agent: none"), []byte("agent: gemini"), 1), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := read(t.Context(), named); err != nil || got.MemberBlock == nil || *got.MemberBlock != (upgradeMemberBlock{Box: "worker"}) {
+		t.Fatalf("a member with Gemini: %+v, %v", got.MemberBlock, err)
+	}
+	if _, err := read(t.Context(), request); err == nil || !strings.Contains(err.Error(), "the Gemini CLI was removed") {
+		t.Fatalf("a member with Gemini, no command: %v", err)
+	}
+	if err := os.WriteFile(box, bytes.ReplaceAll(manifest, []byte(cfg.ID), []byte(managedchat.NewID())), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := read(t.Context(), named); err == nil || !strings.Contains(err.Error(), "does not match its active membership") {
+		t.Fatalf("another box with the member's name: %v", err)
+	}
+	if err := os.Remove(box); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := read(t.Context(), named); err != nil || got.MemberBlock == nil || *got.MemberBlock != (upgradeMemberBlock{Box: "worker", Gone: true, ID: member.ID}) {
+		t.Fatalf("a member without a box: %+v, %v", got.MemberBlock, err)
+	}
+	if _, err := read(t.Context(), request); err == nil || !strings.Contains(err.Error(), "does not match its active membership") {
+		t.Fatalf("a member without a box, no command: %v", err)
+	}
+	if err := os.WriteFile(box, manifest, 0600); err != nil {
+		t.Fatal(err)
+	}
 	bound := readRetainedChatInventory
 	t.Cleanup(func() { readRetainedChatInventory = bound })
 	readRetainedChatInventory = func(ctx context.Context, _ *retainedChatReader, _ *spaceconfig.Bootstrap, participants bool, approved chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {

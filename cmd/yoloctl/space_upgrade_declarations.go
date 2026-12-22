@@ -84,10 +84,14 @@ func (r *retainedChatReader) observeSource(ctx context.Context, boot *spaceconfi
 		return validateUpgradeVMSelection(r.upgradeSource, boot)
 	}
 	add := false
+	var version upgradeSourceVersion
 	if boot.Bundle != invoking {
 		raw, err := readInstalledUpgradeVersion(ctx, boot, notice)
 		if err == nil {
 			add, err = previousBuildNeedsTeam(raw, boot.Bundle)
+		}
+		if err == nil {
+			err = json.Unmarshal(raw, &version)
 		}
 		if err != nil {
 			return fmt.Errorf("Could not verify the previous build of %[1]s (%[2]v). Run yoloctl space upgrade %[1]s again with the selected guest available.", boot.Name, err) //nolint:staticcheck // shown to the person as written
@@ -95,6 +99,7 @@ func (r *retainedChatReader) observeSource(ctx context.Context, boot *spaceconfi
 	}
 	source := *boot
 	r.upgradeSource, r.upgradeAddTeam = &source, add
+	r.upgradeVersion, r.upgradeRelease = version.Yoloctl, version.Channel == "release"
 	return nil
 }
 

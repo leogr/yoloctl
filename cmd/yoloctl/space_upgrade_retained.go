@@ -87,6 +87,9 @@ func prepareRetainedUpgradeVMFor(cmd *cobra.Command, offered *spaceconfig.Bootst
 		}
 	case "Stopped":
 		cliNotice(logging.Host, starting, boot.Name)
+		if reader, _ := ctx.Value(retainedChatInventoryKey{}).(*retainedChatReader); reader != nil {
+			reader.started = true
+		}
 		vm := newDeploymentVM()
 		if err := vm.RequireAccountDisk(ctx, boot.Name, boot.DiskID); err != nil {
 			return nil, false, err
@@ -162,12 +165,19 @@ func olderChatUpgradeError(space string, err error) error {
 	return fmt.Errorf("the selected controller cannot verify the chat data plan. Upgrade %s with yoloctl v0.5.0 first: %w", space, err)
 }
 
+// upgradeConnectionAdvice ends the upgrade with what to do. It has no cause
+// when the advice says it all.
 type upgradeConnectionAdvice struct {
 	advice string
 	cause  error
 }
 
-func (e *upgradeConnectionAdvice) Error() string { return e.advice + " (" + e.cause.Error() + ")" }
+func (e *upgradeConnectionAdvice) Error() string {
+	if e.cause == nil {
+		return e.advice
+	}
+	return e.advice + " (" + e.cause.Error() + ")"
+}
 func (e *upgradeConnectionAdvice) Unwrap() error { return e.cause }
 
 func haltSpaceUpgrade(err error) bool {

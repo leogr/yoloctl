@@ -90,3 +90,7 @@ func DrainOlder(parent context.Context, conn io.ReadWriteCloser, hello Hello, id
 		}
 	}
 }
+
+// InMaintenance is the answer to a ping after a drain that nothing reopened.
+// Every released controller uses these words too.
+const InMaintenance = "controller is in maintenance"

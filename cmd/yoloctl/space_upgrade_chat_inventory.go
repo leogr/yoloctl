@@ -39,6 +39,7 @@ type retainedChatInventoryKey struct{}
 type chatUpgradeInventoryRequest struct {
 	Space, Disk, DiskUUID, Bundle, Generation, Inspector string
 	Participants                                         bool
+	MemberBlock                                          bool // the host can say an upgradeMemberBlock
 	FinalStops                                           bool
 	Approved                                             chatDataUpgradePlan
 }
@@ -63,6 +64,7 @@ type chatUpgradeInventory struct {
 	Room        *retainedChatRoom
 	Plan        chatDataUpgradePlan
 	StopTargets []upgradeFinalStopTarget `json:",omitempty"`
+	MemberBlock *upgradeMemberBlock      `json:",omitempty"`
 }
 
 // One host upgrade keeps an inspector for its original selection. Reads of a
@@ -76,6 +78,9 @@ type retainedChatReader struct {
 	upgradeSource  *spaceconfig.Bootstrap
 	upgradeTarget  *spaceconfig.Bootstrap
 	upgradeAddTeam bool
+	upgradeVersion string // of upgradeSource, when that is another build
+	upgradeRelease bool
+	started        bool // this upgrade started the stopped space for its check
 }
 
 // closeOn is called under the host lifecycle lock, while the verified
@@ -134,9 +139,10 @@ var readRetainedChatInventory = func(ctx context.Context, reader *retainedChatRe
 		}
 		binary = reader.binary
 	}
+	where, program, named := reader.selectedProgram(boot, identity)
 	input, err := json.Marshal(chatUpgradeInventoryRequest{
 		Space: boot.Name, Disk: boot.DiskID, DiskUUID: boot.DiskUUID, Bundle: boot.Bundle,
-		Generation: boot.Generation, Inspector: identity, Participants: participants, Approved: approved, FinalStops: ctx.Value(selectedUpgradeStateKey{}) != nil,
+		Generation: boot.Generation, Inspector: identity, Participants: participants, MemberBlock: named, Approved: approved, FinalStops: ctx.Value(selectedUpgradeStateKey{}) != nil,
 	})
 	if err != nil {
 		return snapshot, err
@@ -152,7 +158,11 @@ var readRetainedChatInventory = func(ctx context.Context, reader *retainedChatRe
 	if err := cmd.Run(); err != nil {
 		return snapshot, fmt.Errorf("inspect retained chat room: %w", err)
 	}
-	return decodeRetainedChatInventory(&raw, boot.DiskID)
+	snapshot, err = decodeRetainedChatInventory(&raw, boot.DiskID)
+	if err == nil && snapshot.MemberBlock != nil {
+		err = reader.memberBlockError(boot.Name, where, program, snapshot.MemberBlock)
+	}
+	return snapshot, err
 }
 
 func decodeRetainedChatInventory(in io.Reader, disk string) (chatUpgradeInventory, error) {
@@ -178,6 +188,10 @@ func decodeRetainedChatInventory(in io.Reader, disk string) (chatUpgradeInventor
 func retainedChatReadError(ctx context.Context, boot *spaceconfig.Bootstrap, err error) error {
 	if ctx.Err() == nil && controller.RefusedAsOlder(err) {
 		return olderChatUpgradeError(boot.Name, err)
+	}
+	var refused *controller.ExitError
+	if ctx.Err() == nil && errors.As(err, &refused) && refused.Message == controller.InMaintenance {
+		return &upgradeConnectionAdvice{advice: maintenanceAdvice(boot.Name)}
 	}
 	return spaceUpgradeConnectionError(ctx, boot, err, true)
 }
@@ -362,6 +376,11 @@ func collectRetainedChatInventoryWithRetirements(ctx context.Context, store mana
 	boxes, err := readUpgradeInventory(ctx, store.Space)
 	if err != nil {
 		return snapshot, err
+	}
+	if req.MemberBlock {
+		if snapshot.MemberBlock = findUpgradeMemberBlock(boxes, room); snapshot.MemberBlock != nil {
+			return snapshot, nil
+		}
 	}
 	if _, err := chatUpgradeInventoryFromBoxes(store.Space, boxes, room); err != nil {
 		return snapshot, err

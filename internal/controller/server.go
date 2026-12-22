@@ -437,7 +437,7 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 			_ = wire.Write(Frame{Type: "stderr", Data: []byte(fmt.Sprintf("Space %s controller is recording operations in memory until receipt storage recovers: %v\n", s.Hello.Space, receiptFailure))})
 		}
 		if drained {
-			fail(errors.New("controller is in maintenance"))
+			fail(errors.New(InMaintenance))
 			return
 		}
 		if values := req.Flags[StorageWarningFlag]; len(values) == 1 && values[0] == "true" && s.StorageWarning != nil {
