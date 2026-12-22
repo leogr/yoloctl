@@ -240,3 +240,57 @@ func TestV2AllReadOnlyPathsRejectMutation(t *testing.T) {
 		}
 	}
 }
+
+func TestSFTPReadWithCreate(t *testing.T) {
+	const readCreate = os.O_RDONLY | os.O_CREATE
+	for _, tc := range []struct {
+		name string
+		mode os.FileMode
+	}{
+		{"read-only file", 0400},
+		{"writable file", 0600},
+		{"create exclusively", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, root := client(t, true)
+			path := filepath.Join(root, "data")
+			flags, want := readCreate, "hello"
+			if tc.mode == 0 {
+				flags |= os.O_EXCL
+				want = ""
+			} else {
+				if err := os.WriteFile(path, []byte(want), 0600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Chmod(path, tc.mode); err != nil {
+					t.Fatal(err)
+				}
+				local, err := os.OpenFile(path, flags, 0600)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := local.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f, err := c.OpenFile("/data", flags)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = f.Close() }()
+			if got, err := io.ReadAll(f); err != nil || string(got) != want {
+				t.Fatalf("read: %q, %v, want %q", got, err, want)
+			}
+			if _, err := f.WriteAt([]byte("X"), 0); err == nil {
+				t.Error("wrote through a read-only handle")
+			}
+			if got, err := os.ReadFile(path); err != nil || string(got) != want {
+				t.Errorf("host file: %q, %v, want %q", got, err, want)
+			}
+			if other, err := c.OpenFile("/data", readCreate|os.O_EXCL); err == nil {
+				_ = other.Close()
+				t.Error("exclusive create reopened an existing file")
+			}
+		})
+	}
+}

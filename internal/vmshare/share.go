@@ -87,12 +87,15 @@ func (s *Share) newHandle(f *os.File, appendOnly bool) *fileHandle {
 func (s *Share) Open(_ context.Context, r *fx.OpenPacket) (sftp.FileHandler, error) {
 	p := r.PFlags
 	flags := os.O_RDONLY
-	if p&(fx.FlagWrite|fx.FlagCreate|fx.FlagTruncate|fx.FlagAppend|fx.FlagExclusive) != 0 {
+	const writeFlags = fx.FlagWrite | fx.FlagTruncate | fx.FlagAppend
+	if p&(writeFlags|fx.FlagCreate|fx.FlagExclusive) != 0 {
 		if !s.writable {
 			return nil, os.ErrPermission
 		}
-		flags = os.O_WRONLY
-		if p&fx.FlagRead != 0 {
+		// Creating a name needs a writable grant even for a read-only handle.
+		if p&fx.FlagRead == 0 {
+			flags = os.O_WRONLY
+		} else if p&writeFlags != 0 {
 			flags = os.O_RDWR
 		}
 		if p&fx.FlagCreate != 0 {
