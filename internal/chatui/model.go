@@ -2129,7 +2129,7 @@ func (m *Model) openLink(link string) tea.Cmd {
 		return nil
 	}
 	if m.opts.ConfirmLinks {
-		m.linkPrompt = &linkPrompt{url: link}
+		m.askLink(link)
 		return nil
 	}
 	return m.opts.OpenLink(link)

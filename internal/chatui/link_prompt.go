@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leogr/yoloctl/internal/hostintegration"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
@@ -44,4 +45,14 @@ func (m *Model) linkPromptView() string {
 	content, scroll := d.BrowserConfirmation("Open host browser?", m.linkPrompt.url, m.height, m.linkPrompt.scroll)
 	m.linkPrompt.scroll = scroll
 	return content
+}
+
+// askLink asks before opening link. A destination that opening would refuse
+// is refused here, not after the question.
+func (m *Model) askLink(link string) {
+	if err := hostintegration.ValidateURL(link); err != nil {
+		m.say(levelError, err.Error())
+		return
+	}
+	m.linkPrompt = &linkPrompt{url: link}
 }

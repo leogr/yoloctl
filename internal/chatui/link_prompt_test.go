@@ -123,3 +123,22 @@ func TestLinkConfirmationRendersBoundedAndRefusesHiddenPrompt(t *testing.T) {
 		}
 	}
 }
+
+// A destination that opening would refuse is refused instead of asked about.
+func TestLinkConfirmationRefusesAnInvisibleCharacterFirst(t *testing.T) {
+	m, opened := confirmingLinkModel()
+	m.openLink("https://example.org/\u202egnp.exe")
+	if m.linkPrompt != nil || len(*opened) != 0 {
+		t.Fatalf("asked about a refused link: %+v, opened %v", m.linkPrompt, *opened)
+	}
+	if m.notice != "browser URL contains whitespace or invisible characters" || m.noticeLevel != levelError {
+		t.Fatalf("notice %q, level %v", m.notice, m.noticeLevel)
+	}
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "browser URL contains whitespace") {
+		t.Fatalf("no refusal in\n%s", view)
+	}
+	m.openLink("https://example.org/plain")
+	if m.linkPrompt == nil {
+		t.Fatal("an ordinary link no longer asks")
+	}
+}

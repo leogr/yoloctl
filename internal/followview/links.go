@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/filelink"
+	"github.com/leogr/yoloctl/internal/hostintegration"
 	"github.com/leogr/yoloctl/internal/linkview"
 	"github.com/leogr/yoloctl/internal/markdownview"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
@@ -131,6 +132,10 @@ func (m *Model) activateLink(a markdownview.Action) tea.Cmd {
 			return nil
 		}
 		if m.opts.ConfirmLinks {
+			if err := hostintegration.ValidateURL(a.Value); err != nil {
+				m.notice = err.Error()
+				return nil
+			}
 			m.linkPrompt = &browserPrompt{url: a.Value}
 			return nil
 		}

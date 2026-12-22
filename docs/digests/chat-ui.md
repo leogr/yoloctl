@@ -79,7 +79,7 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 1. <a id="source-1"></a> [Model and integration types](../../internal/chatui/model.go#L41) — messages, `Options`, `Update`, `submit`, `delivery`, `incoming`, `append`, `evict`. The pager lives in window.go and the preference in internal/config/tui.go.
 
 2. <a id="source-2"></a> [Transcript](../../internal/chatui/transcript.go#L51-L611) — `humanGlyph`, `identify`, `transcript`, `header`; `iconSlot` in hover.go.
-3. <a id="source-3"></a> [Browser confirmation](../../internal/chatui/link_prompt.go#L19) — fixed destination and modal input.
+3. <a id="source-3"></a> [Browser confirmation](../../internal/chatui/link_prompt.go#L20) — fixed destination and modal input.
 4. <a id="source-4"></a> [Host browser policy](../../cmd/yoloctl/chat_view.go#L1171-L1189) — `configureChatBrowser`, validation and cancellation.
 5. <a id="source-5"></a> [Scrolling and anchors](../../internal/chatui/render.go#L316) — `moveScroll`, `captureAnchor`; `place` in view.go.
 6. <a id="source-6"></a> [Stream adapter](../../internal/chatstream/client.go#L202) — `Run`, `topicEvent`, `rosterEvent`, `record`, `historyGap`.

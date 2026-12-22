@@ -242,6 +242,37 @@ func TestFollowRefreshViewIsOneLayoutWithFinalAdmissions(t *testing.T) {
 	}
 }
 
+// A destination that opening would refuse is refused instead of asked about.
+func TestFollowRefusesAnInvisibleCharacterBeforeTheQuestion(t *testing.T) {
+	m, _ := fileModel(t, "[web](https://example.org/\u202egnp.exe)", Markdown)
+	opened := 0
+	m.opts.OpenLink = func(string) tea.Cmd { opened++; return nil }
+	m.opts.ConfirmLinks = true
+	applyWork(t, m, m.work(false, true))
+	var link markdownview.Action
+	for _, row := range m.view.rows {
+		for _, run := range row.Runs {
+			if run.Act.Kind == markdownview.IntentURL {
+				link = run.Act
+			}
+		}
+	}
+	if !strings.Contains(link.Value, "\u202e") {
+		t.Fatalf("the page has no such link: %q", link.Value)
+	}
+	m.activateLink(link)
+	if m.linkPrompt != nil || opened != 0 {
+		t.Fatalf("asked about a refused link: %+v, opened %d", m.linkPrompt, opened)
+	}
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "browser URL contains whitespace or invisible characters") {
+		t.Fatalf("no refusal in\n%s", view)
+	}
+	m.activateLink(markdownview.Action{Kind: markdownview.IntentURL, Value: "https://example.org/plain"})
+	if m.linkPrompt == nil {
+		t.Fatal("an ordinary link no longer asks")
+	}
+}
+
 func TestFollowSearchFindsFreshTieAcrossDeclaredWorkdirs(t *testing.T) {
 	m, documentPath := fileModel(t, "[report](.hidden/report.md)", Markdown)
 	c := filelink.Context{Mode: "vm", Space: "dev", Root: "/p", Base: "/p"}

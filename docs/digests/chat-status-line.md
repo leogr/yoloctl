@@ -71,5 +71,5 @@ by default (`TestMain`). [4](#source-4)
 4. <a id="source-4"></a> [Regressions](../../internal/chatui/status_line_test.go#L1) — status_line_test.go, level_glyph_test.go, status_progress_test.go, main_test.go.
 
 5. <a id="source-5"></a> [Reopen footer](../../internal/chatui/reopen.go#L68-L89) — `reopenFooter` draws the existing button and the format hint.
-6. <a id="source-6"></a> [Browser prompt keys](../../internal/chatui/link_prompt.go#L18-L27) — `linkPromptKey` dismisses the prompt without changing the status.
+6. <a id="source-6"></a> [Browser prompt keys](../../internal/chatui/link_prompt.go#L19-L28) — `linkPromptKey` dismisses the prompt without changing the status.
 7. <a id="source-7"></a> [Ending a wait](../../internal/chatui/model.go#L794-L808) — `sayWait`, `endWait`; their callers in channels.go (`channelCommand`, `showJoined`), window.go (`windowEdge`, `cancelWindowEdge`), overlay.go (`requestAttachWith`, `attachDone`, `requestOutsideAttach`), posted_pictures.go (`cancelStalePostedLookup`, `postedPictureResult`) and yourcall_state.go (`loadNewer`, `loadAllNewer`, `evidencePage`). The exact attach uses Waiting in overlay.go (`exactAttachResolved`).

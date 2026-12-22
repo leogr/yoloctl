@@ -59,8 +59,8 @@ mode, space, path and root. Reopen keeps that boundary. [2](#source-2)
 [7](#source-7)
 
 [FACT] HTTP(S) activation in follow (host/VM/standalone) uses chat's host URL
-validation and seams.browser callback. On opens explicitly; ask snapshots
-the URL and requires deliberate Ctrl+O with a visible destination; off never
+validation and seams.browser callback. On opens explicitly; ask validates and
+snapshots the URL, so a refused one shows its refusal and no question, and requires deliberate Ctrl+O with a visible destination; off never
 calls the opener. Esc or the header ✕ cancels. Paste, committed text and repeat events cannot
 approve, and browser policy does not govern local file opening. Follow lays a
 view out again for links only when the visible-destination probe admits a new
@@ -86,7 +86,7 @@ source-view URL scanner retain their whitespace-word scan and trimming.
 1. <a id="source-1"></a> [Navigation context](../../internal/filelink/navigation.go#L20) — `Context`, `Resolve`, `Accept`, `AdmitDestinations`.
 2. <a id="source-2"></a> [CLI binding](../../cmd/yoloctl/file_navigation.go#L22) — `fileNavigation`, `registerFileNavigation`, `chatFileSearch`; `chat_view.go:174–205` (Chat binding), `follow.go:191–209` (bounded reader).
 3. <a id="source-3"></a> [Linked readers](../../internal/followview/navigation.go#L17) — `openBounded`, `HostProbe`, `VMReader.ProbeBatch`; `source.go:341–389` (grant lookup, call); `guest.go` `guestOpen`, `guestProbe`.
-4. <a id="source-4"></a> [Follow actions](../../internal/followview/links.go#L119) — `activateLink`, `findFile`, `finishFileSearch`, `checkSearchFile`, `browserKey`, `browserView`; model.go `work`, `Update`, `mouse`, `View`; pictures.go `pictureChoiceCurrent`, `keepDrawnPictures`.
+4. <a id="source-4"></a> [Follow actions](../../internal/followview/links.go#L120) — `activateLink`, `findFile`, `finishFileSearch`, `checkSearchFile`, `browserKey`, `browserView`; model.go `work`, `Update`, `mouse`, `View`; pictures.go `pictureChoiceCurrent`, `keepDrawnPictures`.
 5. <a id="source-5"></a> [Pure link mapping](../../internal/markdownview/gm_walk.go#L2219) — `link`, `autolink`, `emitPlainText`, `visibleLinkLabel`, `protectBareAddresses`; links.go `linkShape`; document.go `ParseOptions.Links` and `ShowLinks`; gm_addresses.go `gmLiteralAddresses`, `sameParsedLinks`.
 6. <a id="source-6"></a> [Chat admission and click](../../internal/chatui/file_links.go#L86) — `linkPolicy`, `settleFileLinks`, `clearFileAdmissions`, `checkedFile`, `chooseFile`; quote.go `quoteSource`, `rendered` and mouse.go `mouseUp`.
 7. <a id="source-7"></a> [Typed parent routing](../../internal/tui/tab_requests.go#L32) — `tabRequestHandler`, `chatFollowOrigin`, `handleFollowRequest`, `pinFollowSource`, `navigationForSource`; `tui.go:1231–1260` (generations), `termio/tabrequest.go:338–354` (target).
