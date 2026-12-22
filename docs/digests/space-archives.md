@@ -1,7 +1,7 @@
 # Space archives and restore
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying fixes; audit rules payload `eddfb42a14f31c9f8d85069f2a861931367da86d`; archive-path expansion `1d265df3` and accompanying changes; grow guard `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; native links `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior.
-Export progress verified at `f03e70a9` and accompanying changes. Chat archive conversion to the VM service verified at `017926b0a` and accompanying changes.
+Import source handling re-read at `5e00f928a404fb7027186acd35df045a548ff1c8` and accompanying changes. Export progress verified at `f03e70a9` and accompanying changes. Chat archive conversion to the VM service verified at `017926b0a` and accompanying changes.
 
 [FACT] Host-only `space export SPACE ARCHIVE.tar.gz` stores a version-3
 manifest, `state.tar` and a separate [host-definition part](space-host-definitions.md)
@@ -14,7 +14,9 @@ configuration are not kept) [18](#source-18);
 VM disks, container/image caches, sessions, ephemeral workdirs, host projects
 and old controller receipts are excluded. Archives can contain account and box credential files in plaintext. Output is private (0600), flushed and published
 without replacing an existing path. Both export and import expand a leading
-literal `~/` in the archive path to the host user's home directory. [1](#source-1) [2](#source-2)
+literal `~/` in the archive path to the host user's home directory. Import
+requires a regular input file and refuses a named pipe without waiting for a
+writer. [1](#source-1) [2](#source-2)
 
 [FACT] Export takes the host lifecycle lock, requires the selected controller
 build, and temporarily starts a stopped VM. It drains admission and requires
@@ -178,11 +180,11 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L551-L558) — `Profile.Validate` rejects unsafe exclusion paths.
 15. <a id="source-15"></a> [Managed chat archive implementation](../../internal/spacearchive/chat.go#L21-L114) — `writeChatState` (the pending-lifecycle refusal outside the backup), `validateChatEntry`, `restoreChatState`, `WriteChatBackup`; the old room's refusal in `exportNativeSpace` (cmd/yoloctl/space_archive_internal.go).
 16. <a id="source-16"></a> [Managed chat archive regressions](../../internal/spacearchive/chat_test.go#L1) — independent identities, interrupted restore and unsafe inventories; `TestPendingLifecycleIsExportedOnlyInThePrivateBackup` in chat_fence_test.go.
-17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L131-L133) — the `DataDiskGrow` refusal in `exportSpace`.
+17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L133-L135) — the `DataDiskGrow` refusal in `exportSpace`.
 18. <a id="source-18"></a> [Audit rules archive](../../internal/spacearchive/audit.go#L18) — `writeAuditRuleState`, `auditArchiveReader`; state.go reads `audit-rules/` beside `accounts` and `chat`.
 
 19. <a id="source-19"></a> [Import transform](../../internal/controller/chat.go#L27-L110) — `ReidentifyImportedChat`, `ArchivedChatServer` and `ImportedChatRoom`; tests in chat_import_room_test.go.
-20. <a id="source-20"></a> [Export progress](../../cmd/yoloctl/space_archive.go#L195-L284) — `exportSpace`, `spaceExportProgress`, `writeExclusiveArchive`.
+20. <a id="source-20"></a> [Export progress](../../cmd/yoloctl/space_archive.go#L197-L287) — `exportSpace`, `spaceExportProgress`, `writeExclusiveArchive`.
 21. <a id="source-21"></a> [Payload passes](../../internal/spacearchive/archive.go#L99-L160) — `WriteWithProgress`, `writePart`.
 22. <a id="source-22"></a> [Native box-data state](../../internal/spacearchive/box_data.go#L25-L74) — writer, link validation and restore; `TestImportNeverFollowsAnArchivedLink`.
 23. <a id="source-23"></a> [Imported chat projections](../../internal/managedchat/archive_member.go#L17) — generated credential files and ownership.

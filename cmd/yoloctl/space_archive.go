@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
@@ -304,7 +305,9 @@ func importSpace(cmd *cobra.Command, args []string) error {
 		}
 		sourcePath = expanded
 	}
-	source, err := os.Open(sourcePath)
+	// Open without waiting for a writer on a FIFO; the descriptor check below
+	// admits only regular archives. A symlink to a regular archive still works.
+	source, err := os.OpenFile(sourcePath, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return err
 	}
