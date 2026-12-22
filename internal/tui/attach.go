@@ -2,23 +2,28 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/config"
+	"github.com/leogr/yoloctl/internal/tui/panes"
 	"github.com/leogr/yoloctl/internal/tui/term"
 )
 
 // RunAttached uses the same terminal, input, selection and host integration as
 // a tab, with no palette or tab strip. The shared CLI still performs all setup.
-// Its inherited session channel prevents recursive frontend startup.
-func RunAttached(ctx context.Context, space string, args []string) (detached bool, err error) {
+// Its inherited session channel prevents recursive frontend startup. A signal
+// from signals goes to the client while it sets a session up, and the window
+// stays for its answer; later it detaches. ctx ends the window at once.
+func RunAttached(ctx context.Context, signals <-chan int, space string, args []string) (detached bool, err error) {
 	cfg, err := config.LoadTUI()
 	if err != nil {
 		return false, err
@@ -33,21 +38,42 @@ func RunAttached(ctx context.Context, space string, args []string) (detached boo
 	defer func() { _ = m.console.Close() }()
 	m.console.SetOSC52Handler(m.handleOSC52Output)
 	m.console.SetBellHandler(m.handleBellOutput)
+	closed := make(chan struct{})
+	defer close(closed)
+	go func() {
+		for {
+			select {
+			case sig := <-signals:
+				p.Send(attachSignalMsg(sig))
+			case <-closed:
+				return
+			}
+		}
+	}()
 	err = runProgram(ctx, p)
 	if p := m.tabs.Focused(); p != nil { // standalone: one tab, one pane
-		if p.Exited {
-			err = attachedCommandResult(p.Session)
-		} else {
-			detached = true
-		}
+		detached, err = attachedOutcome(ctx, p, err)
 		p.Session.Close()
 	} else if err == nil {
-		err = m.attachError
-	}
-	if ctx.Err() != nil {
-		return true, nil
+		if err = m.attachError; err == nil {
+			err = ctx.Err()
+		}
 	}
 	return detached, err
+}
+
+// attachedOutcome is what the window leaves behind when it closes. Only an
+// established session outlives it; an operation that ends before is no detach.
+func attachedOutcome(ctx context.Context, p *panes.Pane, err error) (detached bool, _ error) {
+	switch {
+	case p.Exited:
+		return false, attachedCommandResult(p.Session)
+	case !p.Session.HolderView():
+		return false, errors.Join(err, ctx.Err())
+	case ctx.Err() != nil:
+		return true, nil
+	}
+	return true, err
 }
 
 func (m *model) chromeRows() int {
@@ -76,6 +102,13 @@ func (m *model) attachedKey(k tea.Key) (tea.Model, tea.Cmd) {
 		// Ctrl+W keeps its old precedence; the tmux-style keys yield to a
 		// doubled configured prefix (e.g. palette_key ctrl+d), which forwards it.
 		if isStandaloneCloseKey(k) || !prefix && isStandaloneDetachKey(k) {
+			if !t.Session.HolderView() {
+				// There is no session to leave yet. The client knows whether
+				// its operation can go on without it; most would end half done.
+				m.consumeToastKey(k)
+				t.Session.RequestDetach()
+				return m, nil
+			}
 			return m, tea.Quit
 		}
 		m.sendKey(t.Session, previous, false)
@@ -102,6 +135,21 @@ func (m *model) attachedKey(k tea.Key) (tea.Model, tea.Cmd) {
 	m.scrollToLive()
 	m.sendKey(t.Session, k, false)
 	return m, nil
+}
+
+// attachSignalMsg is a signal that the command took for this window.
+type attachSignalMsg syscall.Signal
+
+func (m *model) attachSignal(sig syscall.Signal) tea.Cmd {
+	p := m.tabs.Focused()
+	switch {
+	case p == nil: // nothing was started
+		m.attachError = context.Canceled
+	case !p.Exited && !p.Session.HolderView():
+		p.Session.Signal(sig)
+		return nil
+	}
+	return tea.Quit
 }
 
 // isStandaloneDetachKey reports whether the key after the palette prefix

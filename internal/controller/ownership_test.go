@@ -506,6 +506,38 @@ func readUntil(t *testing.T, wire *Wire, want string) Frame {
 	}
 }
 
+// Ctrl+C typed into any other terminal operation interrupts its worker: only
+// an attach holds its input back.
+func TestCtrlCInterruptsAnUnownedTerminalOperation(t *testing.T) {
+	h := newOwnedHarness(t, Principal{})
+	h.s.Operations["test.pty"] = Operation{Mutates: true}
+	req := h.request("", true)
+	req.Method, req.View = "test.pty", false
+	wire, conn := h.rawOwnedClient(req)
+	defer func() { _ = conn.Close() }()
+	pressed := false
+	for {
+		f, err := wire.Read()
+		if err != nil {
+			t.Fatal("connection ended before the exit frame:", err)
+		}
+		switch {
+		case f.Type == "exit":
+			if !pressed || f.Status == 0 {
+				t.Fatalf("pressed %v, exit %+v", pressed, f)
+			}
+			return
+		case bytes.Contains(f.Data, []byte("tail")):
+			t.Fatal("Ctrl+C reached the operation as input")
+		case f.Type == "stdout" && !pressed: // it runs, and waits for a key
+			pressed = true
+			if err := wire.Write(Frame{Type: "stdin", Data: []byte{0x03}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
 // A signal before authorization ends the client and refuses effects, even
 // when the gate runs before the connection's cancellation is observed.
 func TestWaitingAttachSignalDetachesWithoutEffects(t *testing.T) {

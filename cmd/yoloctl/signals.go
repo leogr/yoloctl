@@ -49,6 +49,29 @@ func commandSignalContext() (context.Context, func()) {
 	return ctx, func() { signal.Stop(signals); cancel() }
 }
 
+// forwardDetachRequests turns the standalone window's detach keys, which reach
+// this client as SIGUSR1, into an interrupt of the request that reads out. It
+// belongs around an attach only: the controller answers there whether the setup
+// goes on, while an interrupt cancels any other operation.
+func forwardDetachRequests(out chan<- int) func() {
+	requests, done := make(chan os.Signal, 1), make(chan struct{})
+	signal.Notify(requests, syscall.SIGUSR1)
+	go func() {
+		for {
+			select {
+			case <-requests:
+				select {
+				case out <- int(syscall.SIGINT):
+				default:
+				}
+			case <-done:
+				return
+			}
+		}
+	}()
+	return func() { signal.Stop(requests); close(done) }
+}
+
 func forwardCommandSignals(ctx context.Context, out chan<- int) func() {
 	state, _ := ctx.Value(commandSignalsKey{}).(*commandSignals)
 	if state == nil {

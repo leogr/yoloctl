@@ -38,7 +38,9 @@ func testSGRMouse(t *testing.T, mo tea.Mouse, motion, release bool, rows int) st
 
 // An actual raw PTY peer records exact input, including the absence of reports.
 // The sentinel goes through the same ordered queue after the tested events.
-const captureMouseScript = `import os,sys,tty
+// Like a yoloctl client, it takes no action on a detach request.
+const captureMouseScript = `import os,signal,sys,tty
+signal.signal(signal.SIGUSR1,signal.SIG_IGN)
 tty.setraw(0)
 os.write(1,b'READY')
 data=b''

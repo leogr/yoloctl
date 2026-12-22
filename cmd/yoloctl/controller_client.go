@@ -443,7 +443,14 @@ func callControllerTerminal(cmd *cobra.Command, target controllerTarget, req con
 		if err != nil {
 			return err
 		}
-		detached, err := runAttachedView(cmd.Context(), req.Space, args)
+		var signals chan int
+		if req.Method == "box.attach" {
+			// The client answers a first signal: its setup may go on. A second
+			// one cancels, as any signal does for the other commands.
+			signals = make(chan int, 1)
+			defer forwardCommandSignals(cmd.Context(), signals)()
+		}
+		detached, err := runAttachedView(cmd.Context(), signals, req.Space, args)
 		var status interface{ ExitCode() int }
 		if errors.As(err, &status) && status.ExitCode() >= 0 {
 			err = &controller.ExitError{Status: status.ExitCode(), Message: err.Error()}
@@ -509,6 +516,9 @@ func callControllerTerminal(cmd *cobra.Command, target controllerTarget, req con
 		streams.Signals = signals
 		stopSignals := forwardCommandSignals(ctx, signals)
 		defer stopSignals()
+		if req.View && req.Method == "box.attach" {
+			defer forwardDetachRequests(signals)()
+		}
 	}
 	if req.Method == "account.secret.set" {
 		streams.In = nil // already captured locally; no terminal or second read

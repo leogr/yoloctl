@@ -1,0 +1,227 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/creack/pty"
+	"github.com/leogr/yoloctl/internal/controller"
+)
+
+const (
+	standaloneSetupEnv   = "YOLOCTL_TEST_STANDALONE_SETUP"
+	standaloneReleaseEnv = "YOLOCTL_TEST_STANDALONE_RELEASE"
+)
+
+// standaloneSetup is `yoloctl box attach coder` in a shell: the window, and
+// the client that the window starts. The controller is a stand-in that answers
+// a signal during an attach like the real one.
+func standaloneSetup(scenario string, client bool) int {
+	loadOperatorClient = func() (*controller.OperatorClient, error) { return nil, nil }
+	ctx, stop := commandSignalContext()
+	defer stop()
+	cmd := newAgentboxAttachCmd()
+	cmd.SetContext(ctx)
+	target := controllerTarget{Space: "fixture", Call: func(ctx context.Context, req controller.Request, s controller.ClientIO) error {
+		switch req.Method {
+		case "box.inspect":
+			if scenario == "offer" {
+				_, _ = io.WriteString(s.Out, `{"identity":{"runtime":"stopped"},"drift":{"strategy":"recreate","reason":"image"}}`)
+			}
+		case "box.recreate":
+			fmt.Print("RECREATING\r\n")
+			for {
+				select {
+				case <-s.Signals:
+					return errors.New("the recreation was interrupted")
+				case <-time.After(5 * time.Millisecond):
+					if _, err := os.Stat(os.Getenv(standaloneReleaseEnv)); err == nil {
+						return nil
+					}
+				}
+			}
+		case "box.attach":
+			fmt.Print("ATTACHING\r\n")
+			sig := <-s.Signals
+			if scenario == "stuck" {
+				fmt.Printf("IGNORED-%d\r\n", sig)
+				select {}
+			}
+			return &controller.ClientDetached{ID: "op-7", Signal: sig, Owned: true}
+		}
+		return nil
+	}}
+	if !client {
+		target.Call = func(context.Context, controller.Request, controller.ClientIO) error {
+			return errors.New("the window sent a request itself")
+		}
+	}
+	err := callControllerTerminal(cmd, target, controller.Request{ID: rand.Text(), Method: "box.attach", Space: "fixture", Args: []string{"coder"}, Flags: map[string][]string{}, Dash: -1})
+	if err != nil && !client {
+		fmt.Fprintln(os.Stderr, "WINDOW-ENDED:", err)
+	}
+	return classifyError(err)
+}
+
+// standaloneWindow drives that command on a terminal of its own.
+type standaloneWindow struct {
+	t       *testing.T
+	child   *exec.Cmd
+	master  *os.File
+	release string
+	mu      sync.Mutex
+	output  bytes.Buffer
+}
+
+func startStandaloneWindow(t *testing.T, scenario string) *standaloneWindow {
+	t.Helper()
+	master, slave, err := pty.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pty.Setsize(master, &pty.Winsize{Rows: 24, Cols: 80}); err != nil {
+		t.Fatal(err)
+	}
+	w := &standaloneWindow{t: t, master: master, release: filepath.Join(t.TempDir(), "release"), child: exec.Command(os.Args[0], "window")}
+	w.child.Env = append(os.Environ(), standaloneSetupEnv+"="+scenario, standaloneReleaseEnv+"="+w.release, "XDG_CONFIG_HOME="+t.TempDir(), "TERM=xterm-256color", "YOLOCTL_TUI=", "GOMAXPROCS=2")
+	w.child.Stdin, w.child.Stdout, w.child.Stderr = slave, slave, slave
+	w.child.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+	if err := w.child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = w.child.Process.Kill(); _ = slave.Close(); _ = master.Close() })
+	go func() {
+		buf := make([]byte, 32768)
+		for {
+			n, err := master.Read(buf)
+			w.mu.Lock()
+			w.output.Write(buf[:n])
+			w.mu.Unlock()
+			if err != nil {
+				return
+			}
+		}
+	}()
+	return w
+}
+
+func (w *standaloneWindow) shown() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.output.String()
+}
+
+func (w *standaloneWindow) await(text string) {
+	w.t.Helper()
+	for deadline := time.Now().Add(15 * time.Second); !strings.Contains(w.shown(), text); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) || strings.Contains(w.shown(), "WINDOW-ENDED:") && !strings.Contains(w.shown(), text) {
+			w.t.Fatalf("%s never shown: %q", text, w.shown())
+		}
+	}
+}
+
+func (w *standaloneWindow) press(keys string) {
+	w.t.Helper()
+	if _, err := io.WriteString(w.master, keys); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+func (w *standaloneWindow) signal(sig syscall.Signal) {
+	w.t.Helper()
+	if err := signalOnce(w.child.Process, sig); err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+// ends expects the shell to get this status, and never a reattach hint.
+func (w *standaloneWindow) ends(status int, text string) {
+	w.t.Helper()
+	done := make(chan struct{})
+	go func() { _ = w.child.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(15 * time.Second):
+		w.t.Fatalf("the window stays: %q", w.shown())
+	}
+	w.await("WINDOW-ENDED:")
+	_, result, _ := strings.Cut(w.shown(), "WINDOW-ENDED:")
+	if got := w.child.ProcessState.ExitCode(); got != status || !strings.Contains(result, text) || strings.Contains(w.shown(), "the session keeps running") {
+		w.t.Fatalf("status %d, want %d with %q; result %q", got, status, text, result)
+	}
+}
+
+const detachChord = "\x19d" // Ctrl+Y, d
+
+// A signal to the window of an attach, or the detach keys, end its client
+// before there is a session: the shell gets the client's answer with the
+// request ID, as the help says.
+func TestStandaloneAttachSetupAnswersASignalAndTheDetachKeys(t *testing.T) {
+	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP} {
+		t.Run(sig.String(), func(t *testing.T) {
+			w := startStandaloneWindow(t, "attach")
+			w.await("ATTACHING")
+			w.signal(sig)
+			w.ends(exitDetached, "op-7")
+		})
+	}
+	t.Run("keys", func(t *testing.T) {
+		w := startStandaloneWindow(t, "attach")
+		w.await("ATTACHING")
+		w.press(detachChord)
+		w.ends(exitDetached, "op-7")
+	})
+	t.Run("second signal", func(t *testing.T) {
+		w := startStandaloneWindow(t, "stuck")
+		w.await("ATTACHING")
+		w.signal(syscall.SIGTERM)
+		w.await("IGNORED-15")
+		w.signal(syscall.SIGTERM)
+		w.ends(exitRuntime, "canceled")
+	})
+}
+
+// An attach may first offer to recreate its box. The detach keys do nothing
+// to the question or to the recreation, which would end half done; Ctrl+C and
+// a signal still end the question.
+func TestStandaloneDetachKeysLeaveAnOfferedRecreationAlone(t *testing.T) {
+	t.Run("keys", func(t *testing.T) {
+		w := startStandaloneWindow(t, "offer")
+		w.await("requires")
+		w.press(detachChord)
+		w.press("y\r")
+		w.await("RECREATING")
+		w.press(detachChord)
+		time.Sleep(200 * time.Millisecond) // an interrupt would arrive now
+		if err := os.WriteFile(w.release, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		w.await("ATTACHING")
+		w.press(detachChord)
+		w.ends(exitDetached, "op-7")
+	})
+	t.Run("Ctrl+C at the question", func(t *testing.T) {
+		w := startStandaloneWindow(t, "offer")
+		w.await("requires")
+		w.press("\x03")
+		w.ends(exitRuntime, "")
+	})
+	t.Run("signal at the question", func(t *testing.T) {
+		w := startStandaloneWindow(t, "offer")
+		w.await("requires")
+		w.signal(syscall.SIGTERM)
+		w.ends(exitRuntime, "")
+	})
+}

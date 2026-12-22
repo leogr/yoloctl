@@ -584,6 +584,18 @@ func (s *Session) Done() <-chan struct{} { return s.done }
 // handshake is established: its agent session outlives this client.
 func (s *Session) HolderView() bool { return s.managed != nil && s.managed.active.Load() }
 
+// RequestDetach passes the detach keys on to a yoloctl client that has no
+// session yet. Only an attach in progress listens (see forwardDetachRequests
+// in cmd/yoloctl); a Go program takes no action on this signal otherwise.
+func (s *Session) RequestDetach() { s.Signal(syscall.SIGUSR1) }
+
+// Signal sends sig to the direct child only.
+func (s *Session) Signal(sig os.Signal) {
+	if s.cmd != nil && s.cmd.Process != nil {
+		_ = s.cmd.Process.Signal(sig)
+	}
+}
+
 // Wait blocks until the pump finishes (child exited + status written) or
 // timeout elapses — on timeout the child is killed, which makes the pump
 // finish. Returns the child's exit error.

@@ -11,7 +11,14 @@ current pane title.
 The configured palette key (default Ctrl+Y), then Ctrl+W, Ctrl+D or plain `d`
 (tmux-style) detaches standalone attachment; doubling the prefix forwards it,
 also when the configured key is Ctrl+D or `d` (Ctrl+W keeps its old detach
-precedence). Inside the TUI only the prefix
+precedence). Before the first holder view there is no session to detach
+from. The window then passes the keys to its client as SIGUSR1, and only a
+client in its `box attach` request listens: it interrupts that request and ends
+with the controller's answer ([attach setup](attach-setup.md)). An offered
+recreation and the other operations go on; Ctrl+C reaches them. The window of an
+attach also gives its client a first signal and waits for the answer; a second
+signal, or any signal for another command, closes it. Closed before that view,
+it prints no reattach hint. Inside the TUI only the prefix
 then Ctrl+W closes a pane; the prefix then Ctrl+D on an empty command line
 quits the TUI. An explicit browser `ask` opens a dialog immediately;
 Ctrl+O/Esc answers without a prefix. With notices present, prefix `[`/`]` and PgUp/PgDn navigate/scroll the
@@ -116,8 +123,8 @@ holder view are unaffected. [24](#source-24)
 ## Sources
 
 1. <a id="source-1"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L419) — `callControllerTerminal`, recursive frontend guard and request routing.
-2. <a id="source-2"></a> [attach.go](../../internal/tui/attach.go#L21) — `RunAttached`, standalone input; detach in `attachedKey` (L60), `isStandaloneDetachKey`/`isStandaloneCloseKey` (L110–L132); shared model in `tui.go`.
-3. <a id="source-3"></a> [attach_test.go](../../internal/tui/attach_test.go#L13) — standalone PTY key/mouse and notice regressions; `TestStandaloneTmuxStyleDetachKeys` (L61), `TestStandaloneDoubledCustomPrefixStillForwards` (L112).
+2. <a id="source-2"></a> [attach.go](../../internal/tui/attach.go#L26) — `RunAttached`, `attachedOutcome`, standalone input; detach in `attachedKey` (L86), `attachSignal` (L143), `isStandaloneDetachKey`/`isStandaloneCloseKey` (L158–L180); shared model in `tui.go`; `forwardDetachRequests` in cmd/yoloctl/signals.go.
+3. <a id="source-3"></a> [attach_test.go](../../internal/tui/attach_test.go#L23) — standalone PTY key/mouse and notice regressions; `TestStandaloneTmuxStyleDetachKeys` (L63), `TestStandaloneDoubledCustomPrefixStillForwards` (L135), `TestStandaloneKeysWithoutASession` (L194), `TestStandaloneCancelDetachesOnlyASession` (L248); real window and client in cmd/yoloctl/standalone_setup_test.go.
 4. <a id="source-4"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L124) — shared attach help and `addPassthroughFlag`.
 5. <a id="source-5"></a> [Holder and replay](session-replay.md) — canonical state, mixed viewers and compatibility limitations.
 6. <a id="source-6"></a> [view.go](../../internal/session/view.go#L21) — subscription, `Relay`, snapshot/event validation and clipboard framing.

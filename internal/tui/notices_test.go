@@ -238,14 +238,16 @@ func TestStandaloneToastPreservesScreenPrefixAndStartupResult(t *testing.T) {
 	if !errors.Is(m.attachError, failure) {
 		t.Fatal("dismiss erased startup error")
 	}
-	_, cmd := m.Update(key('y', tea.ModCtrl, ""))
-	_ = cmd
-	_, cmd = m.Update(key('d', 0, "d"))
-	if cmd == nil {
-		t.Fatal("toast intercepted standalone detach")
-	}
 	if got := capture(); got != "" {
 		t.Fatalf("focused notice leaked standalone typing: %q", got)
+	}
+	m, _, _, _ = hostIntegrationView(t, "legacy") // an established session
+	m.standalone = true
+	m.postNotice(prettylog.KindWarn, "first")
+	m.openToast()
+	_, _ = m.Update(key('y', tea.ModCtrl, ""))
+	if _, cmd := m.Update(key('d', 0, "d")); cmd == nil {
+		t.Fatal("toast intercepted standalone detach")
 	}
 }
 

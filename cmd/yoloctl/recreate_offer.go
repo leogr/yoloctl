@@ -15,6 +15,7 @@ import (
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/muesli/cancelreader"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -100,7 +101,7 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 			cliWarn(logging.Box, "%s", report.Drift.ProgramSetDamage)
 			return false, nil
 		}
-		return promptYesNo(prompt, cmd.InOrStdin(), cmd.ErrOrStderr())
+		return promptOffer(ctx, cmd, prompt)
 	}
 	running := report.Identity.RuntimeState == string(boxstate.RuntimeRunning)
 	strategy := report.Drift.Strategy
@@ -224,7 +225,7 @@ func offerLegacyRecreate(cmd *cobra.Command, target controllerTarget, box string
 	if newSession && (!agent || report.Manifest == nil || !report.Manifest.TracksConversation) {
 		return refusal
 	}
-	yes, err := promptYesNo(legacyRecreatePrompt(box), cmd.InOrStdin(), cmd.ErrOrStderr())
+	yes, err := promptOffer(cmd.Context(), cmd, legacyRecreatePrompt(box))
 	if err != nil {
 		return errors.Join(refusal, err)
 	}
@@ -232,6 +233,26 @@ func offerLegacyRecreate(cmd *cobra.Command, target controllerTarget, box string
 		return refusal
 	}
 	return sendRecreate(cmd, target, box, flagTrue(flags, "no-autoupdate"), true, newSession)
+}
+
+// promptOffer asks like promptYesNo and ends with ctx: a question must not
+// keep a command that Ctrl+C or a signal has cancelled.
+func promptOffer(ctx context.Context, cmd *cobra.Command, prompt string) (bool, error) {
+	in := cmd.InOrStdin()
+	if f, ok := in.(*os.File); ok {
+		reader, err := cancelreader.NewReader(f)
+		if err != nil {
+			return false, err
+		}
+		defer func() { _ = reader.Close() }()
+		defer context.AfterFunc(ctx, func() { reader.Cancel() })()
+		in = reader
+	}
+	yes, err := promptYesNo(prompt, in, cmd.ErrOrStderr())
+	if ctx.Err() != nil {
+		return false, ctx.Err()
+	}
+	return yes, err
 }
 
 // legacyRecreatePrompt is the one confirmation for a pre-native box.

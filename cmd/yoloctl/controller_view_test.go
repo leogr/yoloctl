@@ -32,7 +32,7 @@ func TestManagedAttachDefaultsAndPassthroughRouting(t *testing.T) {
 	defer func() { os.Stdout = oldOut; runAttachedView = oldRun }()
 	os.Stdout = slave
 	rendered, forwarded := 0, 0
-	runAttachedView = func(_ context.Context, space string, args []string) (bool, error) {
+	runAttachedView = func(_ context.Context, _ <-chan int, space string, args []string) (bool, error) {
 		rendered++
 		if space != "fixture" {
 			t.Fatalf("renderer space %q, want fixture", space)

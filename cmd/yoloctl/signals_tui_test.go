@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -24,11 +26,11 @@ func TestTUISignalShutdown(t *testing.T) {
 		ctx, stop := commandSignalContext()
 		defer stop()
 		if mode == "attached" {
-			detached, err := tui.RunAttached(ctx, "fixture", []string{"-test.run=^TestSignalViewPayload$"})
-			if err != nil || !detached {
+			detached, err := tui.RunAttached(ctx, nil, "fixture", []string{"-test.run=^TestSignalViewPayload$"})
+			if detached || !errors.Is(err, context.Canceled) { // the payload is no session
 				t.Fatalf("detach=%t error=%v", detached, err)
 			}
-			fmt.Println("DETACHED_CLEANLY")
+			fmt.Println("CLOSED_CLEANLY")
 		} else {
 			if err := tui.Run(ctx, nil, nil, nil); err != nil {
 				t.Fatal(err)
@@ -119,7 +121,7 @@ func testTUISignalShutdown(t *testing.T, mode string, sig syscall.Signal) {
 	}
 	var captured bytes.Buffer
 	buf := make([]byte, 32768)
-	ready, finished := "ATTACHED_READY", "DETACHED_CLEANLY"
+	ready, finished := "ATTACHED_READY", "CLOSED_CLEANLY"
 	title := []byte("\x1b]2;yoloctl⇢fixture · ")
 	if mode == "palette" {
 		ready, finished = "yoloctl", "TUI_CLOSED_CLEANLY"

@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -1293,6 +1294,9 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		}
 		m.markUnfocused(t, p) // exited while unfocused: flag it
 		return m, nil
+
+	case attachSignalMsg:
+		return m, m.attachSignal(syscall.Signal(msg))
 
 	case paneBellMsg:
 		if t, p := m.tabs.Owner(func(p *panes.Pane) bool { return p.Session == msg.from }); p != nil {

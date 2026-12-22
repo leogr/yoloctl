@@ -132,5 +132,5 @@ original view stays open. [25](#source-25)
 23. <a id="source-23"></a> [Attach publication fixtures](../../cmd/yoloctl/attach_effects_test.go#L141-L170) — failed and successful role synchronization.
 24. <a id="source-24"></a> [Private release fixture](../../internal/controller/lifecycle_events_test.go#L57) — child admission with a viewer still open.
 25. <a id="source-25"></a> [Independent private streams](../../internal/controller/trigger_route_linux.go#L50).
-26. <a id="source-26"></a> [Post-handoff signal regression](../../internal/controller/ownership_test.go#L623) — `TestOwnedAttachForwardsSignalAfterHandoff`.
+26. <a id="source-26"></a> [Post-handoff signal regression](../../internal/controller/ownership_test.go#L655) — `TestOwnedAttachForwardsSignalAfterHandoff`.
 27. <a id="source-27"></a> [Group signal callback](../../internal/controller/worker.go#L59-L63) — `RunWorker` and `runWorker`. The latter defines `signalGroup` at L268.
