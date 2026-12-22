@@ -3,6 +3,7 @@ package tui
 import (
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -181,7 +182,12 @@ type presentConfirm struct {
 	// buttons whole, so the person can read it and see which one is
 	// selected. Until then Run as me cannot be chosen.
 	ready bool
+	// opened: the second press of a double click on the chip may land on a
+	// button painted there, and must not decide.
+	opened time.Time
 }
+
+const presentDoubleClick = 500 * time.Millisecond
 
 // presentLosses are the popup's words for the tokens a Confirm names.
 var presentLosses = map[string]string{
@@ -224,7 +230,7 @@ func (m *model) openPresentConfirm(from *term.Session, r termio.TabRequest, d Pr
 	m.closeSpacePicker()
 	m.closePicker()
 	m.disarmPrefix()
-	m.browserDialog = &browserDialog{surface: from, returnPalette: m.focusPalette, present: &presentConfirm{gesture: r.PresentGesture, argv: argv, env: env, live: d.Live, lines: lines}}
+	m.browserDialog = &browserDialog{surface: from, returnPalette: m.focusPalette, present: &presentConfirm{gesture: r.PresentGesture, argv: argv, env: env, live: d.Live, lines: lines, opened: clock()}}
 	m.focusPalette = true
 }
 
@@ -313,10 +319,11 @@ func (m *model) decidePresent(run bool) tea.Cmd {
 }
 
 // presentClick takes a left press on a painted button of the popup, as Enter
-// does with that button focused. A press anywhere else does nothing.
+// does with that button focused. A press anywhere else does nothing, and
+// neither does one within a double click of the popup's opening.
 func (m *model) presentClick(mo tea.Mouse) tea.Cmd {
 	d := m.browserDialog
-	if d.present == nil || mo.Button != tea.MouseLeft {
+	if d.present == nil || mo.Button != tea.MouseLeft || clock().Sub(d.present.opened) < presentDoubleClick {
 		return nil
 	}
 	rows, top := m.modalRows()

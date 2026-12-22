@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -52,7 +53,12 @@ func TestConfirmPopupButtonsTakeClicks(t *testing.T) {
 			if tc.width > 0 {
 				f.m.width = tc.width
 			}
+			now := time.Unix(1000, 0)
+			old := clock
+			clock = func() time.Time { return now }
+			t.Cleanup(func() { clock = old })
 			f.confirm(1, line)
+			now = now.Add(presentDoubleClick)
 			f.m.standalone = tc.standalone
 			f.clickPainted(t, tc.text)
 			if len(f.m.tabs.Tabs) == 2 {
@@ -70,5 +76,16 @@ func TestConfirmPopupButtonsTakeClicks(t *testing.T) {
 				t.Fatal("the click left a held gesture behind", f.m.mouseOwners)
 			}
 		})
+	}
+}
+
+// The popup opens over the chat, so Run as me may be painted where the chip
+// was. The second press of a double click on the chip runs nothing.
+func TestConfirmPopupIgnoresTheChipsDoubleClick(t *testing.T) {
+	f := newPresentFixture(t, "yoloctl chat --space dev")
+	f.confirm(1, "box destroy review --space dev")
+	f.clickPainted(t, "Run as me")
+	if f.m.browserDialog == nil || len(f.m.tabs.Tabs) != 1 {
+		t.Fatal("a double click on the chip confirmed the command")
 	}
 }

@@ -41,7 +41,9 @@ opens a popup in the browser prompt's place. That area may grow to its
 75% ceiling whatever `palette_max_height` says. The popup shows the whole
 command, the box and each loss, wrapped at spaces. Cancel has focus. A click
 on a painted button does what Enter on it does; a click elsewhere in the popup
-does nothing, and no press reaches the pane below.
+does nothing, and no press reaches the pane below. For half a second after the
+popup opens a button takes no click, because a double click on the chip could
+land on it.
 Esc, the header ✕, Enter on Cancel and a held key run nothing. ↑/↓, PgUp/PgDn and the wheel scroll a
 clipped body, which ends in "↓ more". The buttons stay whole, on one row or
 two. Where the body or a whole button cannot show, the popup says to make the
