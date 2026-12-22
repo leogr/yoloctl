@@ -83,7 +83,7 @@ func TestAuditControllerUpgradeKeepsExistingSpacesOff(t *testing.T) {
 		}
 		return "inactive", nil // Existing disabled settings may check retained logs.
 	}
-	if err := reconcileNativeAudit(t.Context(), func() error { return nil }); err != nil {
+	if _, err := reconcileNativeAudit(t.Context(), func() error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if checked, err := maintainNativeAudit(t.Context(), true, func() error { return nil }); err != nil || !checked {

@@ -428,47 +428,51 @@ func collectNativeAudit(ctx context.Context) error {
 
 // Startup reconciliation does not retry an interrupted request. Any reservation
 // or uncertainty in the audit domain prevents it from applying desired state.
-func reconcileNativeAudit(ctx context.Context, check func() error) error {
+// yielded reports that ctx ended the attempt before it had a result.
+func reconcileNativeAudit(ctx context.Context, check func() error) (yielded bool, err error) {
 	c := spaceenv.Current()
 	if c == nil {
-		return errors.New("audit reconciliation needs native storage")
+		return false, errors.New("audit reconciliation needs native storage")
 	}
 	lockCtx, cancelLock := context.WithTimeout(ctx, 2*time.Minute)
 	release, err := auditAcquire(lockCtx, c.Space, true)
 	cancelLock()
 	if err != nil {
-		return err
+		return ctx.Err() != nil, err
 	}
 	defer release()
+	// Decided before the release: a change that arrives during it does not
+	// turn a failed start into an interrupted one.
+	defer func() { yielded = err != nil && ctx.Err() != nil }()
 	if check == nil {
-		return errors.New("live controller audit check unavailable")
+		return false, errors.New("live controller audit check unavailable")
 	}
 	if err := check(); err != nil {
-		return err
+		return false, err
 	}
 	cfg, err := spaceconfig.Load(c.Space)
 	if err != nil || cfg.Audit == nil || !cfg.Audit.Enabled {
-		return err
+		return false, err
 	}
 	client := container.New(c.Space)
 	capabilityCtx, cancelCapability := context.WithTimeout(ctx, 2*time.Minute)
 	err = auditBackendSupport(capabilityCtx, client)
 	cancelCapability()
 	if err != nil {
-		return err
+		return false, err
 	}
 	stateCtx, cancelState := context.WithTimeout(ctx, 2*time.Minute)
 	state, err := auditServiceState(stateCtx, client, audit.ServiceName)
 	cancelState()
 	if err != nil {
-		return err
+		return false, err
 	}
 	if state == "active" || state == "activating" {
-		return nil
+		return false, nil
 	}
 	startCtx, cancelStart := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancelStart()
-	return auditServiceStart(startCtx, client, auditUnit())
+	return false, auditServiceStart(startCtx, client, auditUnit())
 }
 
 func startAuditRetention(parent context.Context, server *controller.Server) func() {
@@ -476,10 +480,21 @@ func startAuditRetention(parent context.Context, server *controller.Server) func
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, startupErr := server.RunMaintenance(ctx, func(ctx context.Context) error { return reconcileNativeAudit(ctx, server.CheckAuditReconcile) })
-		if startupErr != nil && ctx.Err() == nil {
-			cliWarn(logging.Audit, "Reconciliation deferred")
+		// A change that arrives during the startup reconciliation cancels it, and
+		// a running one refuses it: both leave it pending for the next pass. A
+		// failure is not repeated.
+		reconcile := func() (pending bool) {
+			yielded := false
+			admitted, err := server.RunMaintenance(ctx, func(ctx context.Context) (err error) {
+				yielded, err = reconcileNativeAudit(ctx, server.CheckAuditReconcile)
+				return err
+			})
+			if err != nil && ctx.Err() == nil {
+				cliWarn(logging.Audit, "Reconciliation deferred")
+			}
+			return !admitted || yielded
 		}
+		pending := reconcile()
 		// One owner prevents metadata refresh from taking retention's admission.
 		// Keep expiry due after a busy/failed attempt instead of skipping a minute.
 		nextExpiry := time.Now().Add(time.Minute)
@@ -503,6 +518,9 @@ func startAuditRetention(parent context.Context, server *controller.Server) func
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+			}
+			if pending {
+				pending = reconcile()
 			}
 		}
 	}()

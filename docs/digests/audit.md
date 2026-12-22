@@ -38,7 +38,9 @@ Foreground readiness follows the caller and rechecks health after a failed
 service-state attempt. The controller applies certain enabled desired state
 after verified startup. Startup reconciliation independently bounds each lock
 or service request at two minutes and yields to controller cancellation. A
-reserved or uncertain audit operation prevents reconciliation. Disable
+reserved or uncertain audit operation prevents reconciliation. A controller
+operation that cancels or delays it leaves it pending for the next five-second
+pass; a failed attempt is not repeated. Disable
 requires acknowledged service stop and retains logs/tools. Falco failure does
 not stop workloads; control uncertainty uses a separate audit receipt domain.
 The controller's ordinary global storage-uncertainty rules still apply. The
