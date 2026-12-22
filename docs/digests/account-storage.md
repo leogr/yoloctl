@@ -40,7 +40,10 @@ manual invocations require explicit config-path environment prefixes.
 
 [FACT] New space creation durably publishes its boot identity and initialization
 seed before allocating the disk. Interrupted allocation can create only that
-pending, absent disk; initialized disks never get empty replacements. Preparation records the
+pending, absent disk; initialized disks never get empty replacements. An
+allocation cut short can leave the disk's folder without its file, which Lima
+ignores. The next start, and destroy on Lima, remove that folder only when it
+is empty. [17](#source-17) Preparation records the
 observed filesystem UUID only after revoking adapter formatting permission. Controller
 reuse verifies the live native root and creates individual leaves lazily for
 stateful agents; it does not rewrite Lima YAML or mkdir every account on each
@@ -101,3 +104,5 @@ through the operator helper mount. [16](#source-16)
 
 15. <a id="source-15"></a> [Claude profile relocation](claude-auth.md) — launch paths, native helper, import and manual-exec boundary.
 16. <a id="source-16"></a> [Box skills](box-skills.md) — discovery links and separate mount sources.
+
+17. <a id="source-17"></a> [internal/lima/disk.go](../../internal/lima/disk.go#L76-L95) — `DeleteAccountDisk`; the pending allocation in cmd/yoloctl/controller_deploy.go `startControllerSpaceImpl`; cmd/yoloctl/lima_interrupted_test.go.

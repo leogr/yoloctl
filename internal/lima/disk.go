@@ -12,6 +12,7 @@ import (
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/vmapi"
+	"golang.org/x/sys/unix"
 )
 
 // DiskInfo is Lima's independently managed data disk, not a VM system disk.
@@ -82,9 +83,12 @@ func (c *Client) DeleteAccountDisk(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
+	// Lima ignores a disk folder without its file, which a creation cut
+	// short leaves behind. Rmdir removes it only when it is empty.
+	if err := unix.Rmdir(dir); err == nil || errors.Is(err, os.ErrNotExist) {
 		return nil
-	} else if err != nil {
+	}
+	if _, err := os.Lstat(dir); err != nil {
 		return fmt.Errorf("verify account disk deletion: %w", err)
 	}
 	return fmt.Errorf("account disk %s still exists", layout.AccountDiskName(id))

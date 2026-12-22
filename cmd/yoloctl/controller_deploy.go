@@ -25,6 +25,7 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/leogr/yoloctl/internal/vmapi"
+	"golang.org/x/sys/unix"
 )
 
 func controllerMounts(boot *spaceconfig.Bootstrap) ([]vmhost.Mount, error) {
@@ -263,7 +264,8 @@ func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, 
 			if err != nil {
 				return err
 			}
-			if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+			// A creation cut short can leave the folder without its disk.
+			if err := unix.Rmdir(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return errors.New("pending disk metadata exists but is unreadable; inspect it before retrying")
 			}
 			if err := vm.CreateAccountDisk(ctx, boot.DiskID); err != nil {
