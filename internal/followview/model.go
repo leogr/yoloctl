@@ -940,6 +940,9 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			render := m.retryDiagrams()
 			if m.opts.Navigation != nil {
 				m.resetLinkAdmissions()
+				if m.notice == refreshFileLinks {
+					m.notice = ""
+				}
 				render = true
 			}
 			if render {
