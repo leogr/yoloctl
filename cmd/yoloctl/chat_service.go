@@ -19,7 +19,10 @@ import (
 	"github.com/leogr/yoloctl/internal/vmwire"
 )
 
-var errChatServiceStopped = errors.New("managed chat service is stopped; run chat ensure explicitly")
+var (
+	errChatServiceStopped = errors.New("managed chat service is stopped; run chat ensure explicitly")
+	errChatServiceFailed  = errors.New("managed chat service state is failed; inspect it or run chat ensure explicitly")
+)
 
 var portableChatSupported = vmservice.ChatPortable
 
@@ -118,7 +121,7 @@ func chatServiceControl(ctx context.Context, space string, r *managedchat.Room) 
 		return managedchat.Control{}, errors.New("chat service requires the selected native controller")
 	}
 	c := container.New(space)
-	observed, err := observeChatServiceUnit(ctx, c, r)
+	observed, err := observeEnsureChatService(ctx, c, r)
 	if err != nil {
 		return managedchat.Control{}, err
 	}
@@ -130,6 +133,8 @@ func chatServiceControlForProcess(native *spaceenv.Context, r *managedchat.Room,
 	case "active":
 	case "inactive":
 		return managedchat.Control{}, errChatServiceStopped
+	case "failed":
+		return managedchat.Control{}, errChatServiceFailed
 	default:
 		return managedchat.Control{}, fmt.Errorf("managed chat service state is %s; inspect it or run chat ensure explicitly", observed.State)
 	}

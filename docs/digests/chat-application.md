@@ -29,8 +29,8 @@ was saved, is left for the box's next enrollment and blocks no other change.
 identity-guarded participant attachment use the existing native lifecycle;
 see [roles, settings and attachment](chat-settings.md) for their proof and
 explicit reconnect/start boundaries. Role synchronization reloads the running
-service once; a stopped service keeps published changes pending, and explicit
-ensure owns startup. A room still on its old server box gets no role
+service once; a stopped or failed service keeps published changes pending, and
+explicit ensure owns startup. A room still on its old server box gets no role
 synchronization. [4](#source-4)
 
 [FACT] An imported room is always a VM service. Ensure verifies the restored

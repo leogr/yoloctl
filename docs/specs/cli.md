@@ -355,7 +355,7 @@ acts on one named participant client, independently of enrollment or an agent
 wake listener. Host-only `chat nickname NICK` preserves
 authentication and saves the next connection's display nickname; reconnect the
 human view explicitly. Box lifecycle role synchronization preserves published
-changes as pending when the VM chat service is stopped; `chat ensure`
+changes as pending when the VM chat service is stopped or failed; `chat ensure`
 explicitly starts it. [6](#source-6) [7](#source-7) [8](#source-8) [38](#source-38)
 
 [FACT] Host-only `chat ensure --restart` retires the VM chat service unit it

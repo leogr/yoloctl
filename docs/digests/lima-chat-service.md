@@ -62,7 +62,7 @@ such as a pending profile for an older pin, has the same remedy. `space logs
 1. <a id="source-1"></a> [Host media and delivery](../../internal/lima/chat_profile.go#L26) — `PrepareChatMedia`, `ProvisionChat` and `cachedChatArchive`, called by VM creation and controller deployment.
 2. <a id="source-2"></a> [Guest profile](../../internal/vmguest/chat_lima_profile_linux.go#L57) — `LimaChatProvisionState`, `limaChatServiceAvailable`, `InstallLimaChatProfile`.
 3. <a id="source-3"></a> [Upgrade comparison](../../cmd/yoloctl/space_upgrade_vm.go#L40) — `readSpaceVMReplacement`; the pre-teardown media check is in `hostControllerLifecycle`.
-4. <a id="source-4"></a> [Room routing](../../cmd/yoloctl/chat_service.go#L46) — `selectChatRoomBackend`; `chatServiceMissingMedia` in internal/vmservice/chat.go; `ImportedChatRoom` in internal/controller/chat.go; `inspectRetainedChatWriter` and its `limaChatProvisionState` seam in cmd/yoloctl/space_upgrade_chat_inventory.go.
+4. <a id="source-4"></a> [Room routing](../../cmd/yoloctl/chat_service.go#L49) — `selectChatRoomBackend`; `chatServiceMissingMedia` in internal/vmservice/chat.go; `ImportedChatRoom` in internal/controller/chat.go; `inspectRetainedChatWriter` and its `limaChatProvisionState` seam in cmd/yoloctl/space_upgrade_chat_inventory.go.
 5. <a id="source-5"></a> [Systemd and admission](../../internal/vmguest/chat_lima_linux.go#L50) — `LimaChatUnit`, `LimaChatServer`, `LimaChatClient` and `quiesceLimaChat`.
 6. <a id="source-6"></a> [Verified VM entry](../../cmd/yoloctl/chat_lima_linux.go#L19) — `runLimaChatInfrastructure`.
 7. <a id="source-7"></a> [Controller peer proof](../../cmd/yoloctl/chat_service_peer_linux.go#L16) — `verifyChatServicePeer`.

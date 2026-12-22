@@ -91,8 +91,8 @@ func callChatRoleControl(ctx context.Context, control managedchat.Control, op st
 }
 
 // synchronizeChatRoles persists first, publishes exact private files, then
-// applies once to the verified server. Missing/stopped servers keep the new
-// configuration for their next explicit start; no workload is started here.
+// applies once to the verified server. Missing, stopped or failed servers keep
+// the new configuration for their next explicit start; none is started here.
 // An uncertain reload is returned, never retried by an autonomous loop.
 // synchronizeChatRolesFn is a test seam for the chat runtime dispatcher.
 var synchronizeChatRolesFn = synchronizeChatRoles
@@ -163,6 +163,11 @@ func publishChatRoles(ctx context.Context, space string, store managedchat.Store
 	err = reloadChatService(ctx, space, store, next, proof)
 	if errors.Is(err, errChatServiceStopped) {
 		cliInfo(logging.Chat, "Channel roles saved and published; managed chat service is stopped. Run chat ensure to apply the pending generation.")
+		return nil
+	}
+	// Explicit ensure starts a failed service after this publication.
+	if errors.Is(err, errChatServiceFailed) {
+		cliInfo(logging.Chat, "Channel roles saved and published; managed chat service has failed. Run chat ensure to apply the pending generation.")
 		return nil
 	}
 	if err != nil {

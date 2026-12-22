@@ -115,7 +115,7 @@ when it invokes an entry that uses them. [25](#source-25)
 18. <a id="source-18"></a> [activity_test.go](../../internal/tui/spaceview/activity_test.go#L154-L327) — space view dot and `TestActiveToneBreathesGently`.
 
 19. <a id="source-19"></a> [Human availability](../../internal/chatui/availability.go#L1) — command/state/display (the mark in view.go `composerDivider`); stream confirmation and exact self roster patch in internal/chatstream/availability.go; model.go `connection` clears unavailable state.
-20. <a id="source-20"></a> [Service control peer](../../cmd/yoloctl/chat_service.go#L104-L135) — `chatServiceControl` and `chatServiceControlForProcess` bind the selected native scope and verify the active unit's control peer.
+20. <a id="source-20"></a> [Service control peer](../../cmd/yoloctl/chat_service.go#L107-L140) — `chatServiceControl` and `chatServiceControlForProcess` bind the selected native scope and verify the active unit's control peer.
 21. <a id="source-21"></a> [Listener frame handling](../../internal/chatstream/listener.go#L1-L58) — authenticated reports, bootstrap buffering and invalidation. The viewing capability comes from `ready.listener` in channels_client.go.
 22. <a id="source-22"></a> [Channel events](../../internal/chatstream/channel_events.go#L163-L279) — connection-wide routing to joined rosters. `membershipEvent` resets the applicable roster, and `gap` in channels_client.go clears the view.
 23. <a id="source-23"></a> [Participant card](../../internal/chatui/overlay.go#L911-L983) — `cardRows` uses current roster evidence for the box listener field.

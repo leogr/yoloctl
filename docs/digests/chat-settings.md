@@ -27,8 +27,9 @@ External runtime changes remain pending until a managed mutation/ensure
 synchronizes them. Failed inventory or
 inspection cannot grant authority. Failed application retains desired state and
 reports pending recovery; unchanged roles do not automatically replay an earlier
-uncertain reload. A stopped VM chat service retains published configuration
-with a pending notice; explicit ensure renders before it starts the unit.
+uncertain reload. A stopped or failed VM chat service retains published
+configuration with a pending notice that names its state; explicit ensure
+renders before it starts the unit.
 Authoritative service state and the daemon's verified peer precede control.
 An active service gets a two-minute startup wait with retryable read-only
 probes. Other role checks follow the initiating context. When authorized
@@ -140,6 +141,6 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 24. <a id="source-24"></a> [File link settings](../../cmd/yoloctl/chat_view.go#L174-L195) — optional workdir and link-admission setup.
 25. <a id="source-25"></a> [Verified channel history](../../cmd/yoloctl/chat_choice_operator_store.go#L65-L154) — derived from the exact rendered operators, scoped ledger and atomic private union.
 26. <a id="source-26"></a> [Recording after application](../../cmd/yoloctl/chat_choice_operators.go#L20-L42) — `recordAppliedChoiceOperators` checks the applied digest; history failure is reported separately.
-27. <a id="source-27"></a> [Service ensure](../../cmd/yoloctl/chat_service.go#L164-L209) — `ensureManagedChatService`: matching status and successful application paths record evidence; `TestChoiceOperatorsFirstSeedViaMatchingEnsure` in chat_choice_operators_test.go.
+27. <a id="source-27"></a> [Service ensure](../../cmd/yoloctl/chat_service.go#L169-L214) — `ensureManagedChatService`: matching status and successful application paths record evidence; `TestChoiceOperatorsFirstSeedViaMatchingEnsure` in chat_choice_operators_test.go.
 28. <a id="source-28"></a> [Role before the start's connect](../../cmd/yoloctl/chat_participation.go#L236-L265) — `connectStartedChatParticipant`, `publishStartedChatRole`; `chatRoleOutcome` in chat_roles.go; `TestStartedOperatorBoxGetsItsChatRoleBeforeTheConnect` and `TestStartedOperatorRoleFailureFailsTheOperation` in chat_start_role_test.go.
 29. <a id="source-29"></a> [Stop and start fixture](../../internal/managedchat/airc_operator_start_test.go#L22) — `TestRealAIRCOperatorRoleNeedsPublicationBeforeTheJoin`.
