@@ -48,7 +48,10 @@ history copies, also when an edge page first brings the history copy in. After a
 scrolling down, the window merges when it can, else switches to the live list
 once the top row is in the run both share, in place. Jump to latest, sending
 and Esc back end it; a channel switch keeps it; a reconnect drops its pending
-page; a left or deleted channel stops its paging. [3](#source-3) [6](#source-6)
+page; a left or deleted channel stops its paging. Sending a draft also reads the
+channel, but only while its latest messages are on screen: not behind another
+channel or Your call, when a prepared image sends the draft later.
+[3](#source-3) [6](#source-6)
 
 [FACT] Each jump records the view it left: channel, filter, focus, position
 and selection by message key and ID, and whether it was a window. Esc cancels

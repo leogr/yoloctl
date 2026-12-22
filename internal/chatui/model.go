@@ -2222,8 +2222,7 @@ func (m *Model) sendText(text, replyTo string, fromDraft bool) tea.Cmd {
 	m.sentAccount, m.sentRoom, m.sentFromDraft = m.opts.Account, m.opts.RoomID, fromDraft
 	pending := Message{ClientID: out.ID, Channel: m.name, Nick: m.opts.Nick, Text: out.Text, ReplyTo: out.ReplyTo, Time: time.Now(), Delivery: Pending}
 	if fromDraft {
-		m.endWindow()
-		m.follow, m.anchor, m.picked = true, nil, false
+		m.showDraftSent()
 	}
 	m.onLive(func() { m.append(pending) })
 	m.clearNotice()

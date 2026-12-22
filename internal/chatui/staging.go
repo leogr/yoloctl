@@ -71,8 +71,7 @@ func (m *Model) sendStaged() tea.Cmd {
 	m.sentAccount, m.sentRoom, m.sentFromDraft = m.opts.Account, m.opts.RoomID, true
 	m.sentImages = d.images
 	m.clearReference() // a jump still being fetched must not take it away again
-	m.endWindow()      // a sent message shows at the latest, in the live list
-	m.follow, m.anchor, m.picked = true, nil, false
+	m.showDraftSent()
 	local := Message{ClientID: out.ID, Channel: m.name, Nick: m.opts.Nick, Text: out.Text, ReplyTo: out.ReplyTo, Time: time.Now(), Delivery: Pending}
 	for i, img := range d.images {
 		local.Attachments = append(local.Attachments, AttachmentRef{
@@ -366,4 +365,15 @@ func attachmentTextWith(msg *Message, chip func(int, *AttachmentRef) string) str
 	}
 	b.WriteString(msg.Text[last:])
 	return b.String()
+}
+
+// showDraftSent returns to the live tail, where a sent draft shows. That
+// reads the channel only while it is on screen: a draft with images can be
+// sent later, behind another channel or Your call.
+func (m *Model) showDraftSent() {
+	m.endWindow()
+	m.follow, m.anchor, m.picked = true, nil, false
+	if m.isCurrent() && m.yourCall == nil {
+		m.unread, m.unreadMentions = 0, 0
+	}
 }
