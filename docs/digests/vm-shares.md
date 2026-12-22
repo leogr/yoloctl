@@ -1,6 +1,7 @@
 # Firecracker host shares
 
 Verification: `8931e8df3abebc5c0fdd6f77bd473110a2e7d23b` and accompanying changes; re-read cited sources when changing behavior.
+Rename handling verified on tree `60d129869719` and accompanying changes.
 
 [FACT] Each host grant has its own `os.Root` and SFTP server. The guest mounts
 SSHFS 3.7.3 with attribute/content caching disabled and normal guest permission
@@ -32,6 +33,10 @@ umask; reopening an existing file does not chmod it. Path-based metadata uses
 rooted operations without requiring read permission. Foreign ownership changes,
 extended attributes and non-regular file opens are rejected. [1](#source-1)
 [7](#source-7) [8](#source-8)
+
+[FACT] Both SFTP rename operations preserve a trailing slash on either
+name. The host checks the directory requirement during the rename on the
+pinned parents. [21](#source-21) [10](#source-10)
 
 [FACT] SSHFS provides file fsync but no fsyncdir callback. The server therefore
 syncs affected parent directories before acknowledging successful create,
@@ -87,3 +92,4 @@ start it with `yoloctl space start SPACE --update-controller`.
 18. <a id="source-18"></a> [Host inactivity watch](../../internal/firecracker/boot_activity_linux.go#L41) — `bootActivity.observe`.
 19. <a id="source-19"></a> [Controller catalog mounts](../../cmd/yoloctl/controller_deploy.go#L30).
 20. <a id="source-20"></a> [Controller catalog mounts](../../cmd/yoloctl/controller_deploy.go#L43).
+21. <a id="source-21"></a> [Rename operands](../../internal/vmshare/namespace.go#L87-L99) — `Share.rename` serves `Rename` and `POSIXRename` in share.go. See `TestRenameTrailingSlash` in namespace_test.go.

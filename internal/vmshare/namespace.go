@@ -84,6 +84,20 @@ func (s *Share) changeNames(old, next string, change func(int, string, int, stri
 	return s.syncParents(src, dst)
 }
 
+func (s *Share) rename(oldPath, newPath string) error {
+	return s.changeNames(oldPath, newPath, func(src int, old string, dst int, next string) error {
+		// parent trims trailing slashes to pin each directory. Restore the
+		// directory requirement on each operand at the rename itself.
+		if strings.HasSuffix(oldPath, "/") {
+			old += "/"
+		}
+		if strings.HasSuffix(newPath, "/") {
+			next += "/"
+		}
+		return unix.Renameat(src, old, dst, next)
+	})
+}
+
 // Existing files (including symlink targets) open through the full grant root.
 // Creation is exclusive at a pinned parent, so the final component cannot race
 // into a followed symlink. A dangling relative symlink is resolved within the

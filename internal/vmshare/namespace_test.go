@@ -181,3 +181,53 @@ func TestCreateThroughRelativeSymlinkRetainsGrantBoundary(t *testing.T) {
 		t.Fatal("exclusive create followed symlink")
 	}
 }
+
+func TestRenameTrailingSlash(t *testing.T) {
+	for _, method := range []string{"rename", "posix-rename"} {
+		t.Run(method, func(t *testing.T) {
+			c, root := client(t, true)
+			rename := c.Rename
+			if method == "posix-rename" {
+				rename = c.PosixRename
+			}
+			for _, tc := range []struct{ name, old, next string }{
+				{"destination", "/note.tmp", "/note/"},
+				{"source", "/note.tmp//", "/note"},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					files := map[string]string{"note.tmp": "new", "note": "saved"}
+					for name, data := range files {
+						if err := os.WriteFile(filepath.Join(root, name), []byte(data), 0600); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if err := rename(tc.old, tc.next); err == nil {
+						t.Errorf("renamed %q to %q despite a directory suffix on a regular file", tc.old, tc.next)
+					}
+					for name, want := range files {
+						if got, err := os.ReadFile(filepath.Join(root, name)); err != nil || string(got) != want {
+							t.Errorf("%s after rename: %q, %v, want %q", name, got, err, want)
+						}
+					}
+				})
+			}
+			t.Run("directories", func(t *testing.T) {
+				for _, name := range []string{"before", "after"} {
+					if err := os.Mkdir(filepath.Join(root, name), 0700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				before, err := os.Stat(filepath.Join(root, "before"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := rename("/before/", "/after/"); err != nil {
+					t.Fatal(err)
+				}
+				if after, err := os.Stat(filepath.Join(root, "after")); err != nil || !os.SameFile(before, after) {
+					t.Fatalf("destination did not receive the source directory: %v", err)
+				}
+			})
+		})
+	}
+}

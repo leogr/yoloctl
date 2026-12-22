@@ -293,13 +293,13 @@ func (s *Share) Rename(_ context.Context, r *fx.RenamePacket) error {
 	if !s.writable {
 		return os.ErrPermission
 	}
-	return s.changeNames(r.OldPath, r.NewPath, unix.Renameat)
+	return s.rename(r.OldPath, r.NewPath)
 }
 func (s *Share) POSIXRename(_ context.Context, r *openssh.POSIXRenameExtendedPacket) error {
 	if !s.writable {
 		return os.ErrPermission
 	}
-	return s.changeNames(r.OldPath, r.NewPath, unix.Renameat)
+	return s.rename(r.OldPath, r.NewPath)
 }
 func (s *Share) Hardlink(_ context.Context, r *openssh.HardlinkExtendedPacket) error {
 	if !s.writable {
