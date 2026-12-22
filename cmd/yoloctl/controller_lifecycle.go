@@ -468,13 +468,19 @@ func createControllerSpace(cmd *cobra.Command, space string) error {
 	if err := boot.Save(); err != nil {
 		return fmt.Errorf("bootstrap publication failed; initialization seed retained: %w", err)
 	}
+	saved := func(err error) error {
+		if canceled := cmd.Context().Err(); errors.Is(canceled, context.Canceled) {
+			return fmt.Errorf("%w. Space %s is saved. To finish creating it, run yoloctl space start %s", canceled, space, space)
+		}
+		return err
+	}
 	// Publish ownership before allocating anything. An interrupted allocation
 	// remains discoverable through this boot record, never an orphan disk.
 	if err := cliRunStep(cmd.Context(), "Allocating data disk", func(ctx context.Context) error { return vmhost.New().CreateAccountDisk(ctx, boot.DiskID) }); err != nil {
-		return fmt.Errorf("allocate data disk (bootstrap retained; inspect before retrying): %w", err)
+		return saved(fmt.Errorf("allocate data disk (bootstrap retained; inspect before retrying): %w", err))
 	}
 	if err := startControllerSpace(cmd.Context(), boot, false, seed, cmd.ErrOrStderr()); err != nil {
-		return err
+		return saved(err)
 	}
 	if err := retireControllerSeed(space); err != nil {
 		return err
