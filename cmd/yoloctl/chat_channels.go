@@ -201,6 +201,21 @@ func channelRequestFromSnapshot(snapshot chatChannelSnapshot, action string, arg
 	return input, err
 }
 
+// requireSettledChannel names the remedy for an active channel whose creation
+// was interrupted before the server's channel ID was saved: chat ensure
+// records it. The request cannot be sent without that ID.
+func requireSettledChannel(space string, snapshot chatChannelSnapshot, input chatChannelRequest) error {
+	if !snapshot.LiveAccess || input.AIRCID != "" {
+		return nil
+	}
+	for _, c := range snapshot.Channels {
+		if c.ID == input.ChannelID {
+			return fmt.Errorf("Channel %s is not completely set up. Run yoloctl chat ensure --space %s, then try again.", c.Name, space) //nolint:staticcheck // Approved user-facing copy.
+		}
+	}
+	return nil
+}
+
 func channelMemberFromSnapshot(snapshot chatChannelSnapshot, name string) (managedchat.ChannelMember, error) {
 	for _, identity := range snapshot.Identities {
 		if identity.Name == name && identity.Role == "member" && !identity.Revoked && identity.ID != "" && identity.BoxID != "" {
@@ -238,8 +253,12 @@ func runChatChannelMutation(cmd *cobra.Command, args []string) error {
 			return asUserError(errors.New("chat channel close requires --keep-joined"))
 		}
 	}
+	target, err := controllerTargetForCommand(cmd.Context(), cmd)
+	if err != nil {
+		return err
+	}
 	var snapshot chatChannelSnapshot
-	if err := callChatControllerInto(cmd.Context(), cmd, "chat.channel.list", chatChannelRequest{}, &snapshot); err != nil {
+	if err := callChatTargetInto(cmd.Context(), target, "chat.channel.list", chatChannelRequest{}, &snapshot, cmd.ErrOrStderr()); err != nil {
 		return err
 	}
 	if expected, _ := cmd.Flags().GetString("expect-room"); cmd.Flags().Changed("expect-room") && expected != snapshot.RoomID {
@@ -253,6 +272,9 @@ func runChatChannelMutation(cmd *cobra.Command, args []string) error {
 		selected, _ = cmd.Flags().GetStringArray("member")
 	}
 	input, err := channelRequestFromSnapshot(snapshot, cmd.Name(), args, generation, selected...)
+	if err == nil {
+		err = requireSettledChannel(target.Space, snapshot, input)
+	}
 	if err != nil {
 		return asUserError(err)
 	}

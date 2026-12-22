@@ -24,7 +24,8 @@ confirmation. Review callers can bind room, generation and existing channel
 identity with `--expect-room`, `--expect-generation` and `--expect-channel`.
 When the reviewed catalog has changed, the CLI returns a user refusal
 before sending the mutation. A lost mutation reply still leaves the
-outcome uncertain.
+outcome uncertain. An active channel whose creation was interrupted before its
+AIRC ID was saved gets `chat ensure` as the remedy; ensure records the ID.
 Shell completion lists active non-default channels for archive, and archived
 channels for restore and purge. [1](#source-1) [3](#source-3) [5](#source-5)
 [14](#source-14)
@@ -82,6 +83,6 @@ with fresh room and channel identities. [5](#source-5)
 11. <a id="source-11"></a> [Channel creation](../../internal/managedchat/channels.go#L321-L371) — default-channel protection and legacy no-op.
 12. <a id="source-12"></a> [List JSON fields](../../cmd/yoloctl/chat_channels.go#L29-L50) — pending lifecycle action, channel name and native ID.
 13. <a id="source-13"></a> [Membership events](../../internal/chatstream/channel_events.go#L292-L360) — settle a delayed self-PART without reopening an archived channel.
-14. <a id="source-14"></a> [Channel completion](../../cmd/yoloctl/chat_channels.go#L273-L305) — suggestions scoped to the requested lifecycle action.
+14. <a id="source-14"></a> [Channel completion](../../cmd/yoloctl/chat_channels.go#L387-L420) — suggestions scoped to the requested lifecycle action.
 
 15. <a id="source-15"></a> [Choice operator scope](../../cmd/yoloctl/chat_choice_operator_store.go#L65-L121) — history writes require a settled scope and use immutable channel IDs.

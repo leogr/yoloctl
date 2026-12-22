@@ -70,7 +70,7 @@ refusal on older servers. None of these proves a VM or live room.
 
 ## Sources
 
-1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat_channels.go#L100-L203) — `delete` command, `channelRequestFromSnapshot`, `runChatChannelMutation`.
+1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat_channels.go#L100-L333) — `delete` command, `channelRequestFromSnapshot`, `runChatChannelMutation`.
 2. <a id="source-2"></a> [Typed request](../../cmd/yoloctl/chat_channels_runtime.go#L21-L100) — `decodeChatChannelRequest`.
 3. <a id="source-3"></a> [Registry](../../cmd/yoloctl/controller_internal.go#L65) — `chat.channel.delete`; `operatorChatMethod` in chat_operator.go.
 4. <a id="source-4"></a> [Ledger](../../internal/managedchat/channels.go#L14-L281) — `DeletedChannel`, `ValidateDeletedChannels`, `RemovedChannelNames`, `reidentifyChannels`.
