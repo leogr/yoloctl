@@ -1,10 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"strings"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/termio"
 )
@@ -97,11 +101,43 @@ func TestPlainShellInfoNamesTheStop(t *testing.T) {
 func TestSessionSummaryNamesTheSpace(t *testing.T) {
 	for state, want := range map[string]string{
 		"running": "yoloctl box attach dev --space work)",
-		"lost":    "yoloctl box recreate dev --space work)",
+		"lost":    "lost — its holder died; the conversation stays (recover: yoloctl box restart dev --space work)",
 		"none":    "yoloctl box attach dev --space work)",
 	} {
-		if got := sessionSummaryLine(sessionStatus{State: state}, "work", "dev"); !strings.HasSuffix(got, want) {
+		if got := sessionSummaryLine(sessionStatus{State: state}, "work", "dev", nil); !strings.HasSuffix(got, want) {
 			t.Errorf("%s: %s", state, got)
+		}
+	}
+}
+
+// box show sends a lost session to a restart, which keeps the container's
+// files, but to a recreate exactly where box restart refuses the box.
+func TestBoxShowLostSessionNamesTheRemedyThatWorks(t *testing.T) {
+	const restart = "lost — its holder died; the conversation stays (recover: yoloctl box restart dev --space work)"
+	const recreate = "lost — its holder died; the conversation stays (recover: yoloctl box recreate dev --space work)"
+	const general = "lost — holder died, session unrecoverable (recover: yoloctl box recreate dev --space work)"
+	damaged := []boxstate.Reason{{Code: boxstate.ReasonProgramSetDamaged, Message: "The damage sentence."}}
+	for _, tc := range []struct {
+		name string
+		box  boxstate.Box
+		want string
+	}{
+		{"in sync", boxstate.Box{Drift: boxstate.DriftInSync, DiffPlan: &agentbox.DiffPlan{}}, restart},
+		{"restart drift", boxstate.Box{Drift: boxstate.DriftNeedsRestart, DiffPlan: &agentbox.DiffPlan{NeedsRestart: true}}, restart},
+		{"a setting only a new container applies", boxstate.Box{Drift: boxstate.DriftNeedsRecreate, DiffPlan: &agentbox.DiffPlan{NeedsRecreate: true, RecreateReason: "image changed"}}, recreate},
+		{"changed account secrets, which a restart allows", boxstate.Box{Drift: boxstate.DriftNeedsRecreate, DiffPlan: &agentbox.DiffPlan{NeedsRecreate: true, RecreateReason: "account secret mappings changed; explicit box recreate required"}}, restart},
+		{"before the session launcher", boxstate.Box{Drift: boxstate.DriftInSync, DiffPlan: &agentbox.DiffPlan{}, Reasons: []boxstate.Reason{{Code: boxstate.ReasonLauncherRecreate}}}, restart},
+		{"old runtime", boxstate.Box{LegacyRuntime: true}, recreate},
+		{"damaged box programs, which a restart doesn't need", boxstate.Box{DiffPlan: &agentbox.DiffPlan{}, Reasons: damaged}, restart},
+		{"new container on damaged box programs", boxstate.Box{DiffPlan: &agentbox.DiffPlan{NeedsRecreate: true, RecreateReason: "image changed"}, Reasons: damaged}, general},
+		{"no settings", boxstate.Box{Declaration: boxstate.DeclarationMissing, Runtime: boxstate.RuntimeOrphaned}, general},
+	} {
+		var out bytes.Buffer
+		if err := writeAgentboxShow(&out, &container.Details{Name: "dev"}, "work", landlockState{}, agentStateMount{}, agentboxShowMetadata{}, sessionStatus{State: "lost"}, &tc.box); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(out.String(), "Session:  "+tc.want+"\n") {
+			t.Errorf("%s: box show does not say %q:\n%s", tc.name, tc.want, out.String())
 		}
 	}
 }

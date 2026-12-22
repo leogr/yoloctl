@@ -49,7 +49,7 @@ type upgradeStopRow struct {
 	remedy string
 }
 
-const upgradeStopWarning = "At the end of the upgrade, any box that needs recreation and was not recreated will stop. It loses its sessions, forwards and tmpfs contents."
+const upgradeStopWarning = "At the end of the upgrade, any box that needs recreation and was not recreated will stop. Its conversations stay. Its running sessions and port forwards stop, and its tmpfs contents are lost."
 
 func participantStopTarget(space string, cfg *agentbox.Config, details *container.Details, room *managedchat.Room, member managedchat.Member) (upgradeFinalStopTarget, error) {
 	if details.AmbiguousTaskStateObserved || details.PID < 2 || details.StartedAt == "" {

@@ -237,8 +237,8 @@ Stopped boxes with only saved settings drift get a follow-up command. The
 selected controller first publishes strictly validated declaration changes,
 preserving existing identities and membership. At the end of upgrade each
 verified original running target still needing recreation stops through its
-bound session-aware lifecycle. Its sessions, forwards and tmpfs contents are
-lost. A completed replacement stays running. For a kept declaration, a read
+bound session-aware lifecycle. Its conversations stay; its running sessions
+and port forwards stop, and its tmpfs contents are lost. A completed replacement stays running. For a kept declaration, a read
 failure while checking whether recreation is needed leaves the run untouched
 and the stop unresolved. A successful inventory with no matching container
 settles absence for an invalid kept declaration's final-stop check. An explicit
@@ -359,8 +359,8 @@ Clean exit, intentional stop and poweroff suppress restart; stop joins the old
 run with a two-minute acknowledgment window. Cleanup failure blocks
 replacement. `active` describes a process, while
 backoff/cleanup is `activating`; neither proves readiness. Existing spaces need
-`space recreate NAME --update-vm-image`, preserving native data and losing
-sessions/ephemeral workdirs. Controller-only updates cannot replace PID 1.
+`space recreate NAME --update-vm-image`: native data and conversations stay,
+running sessions stop, ephemeral workdirs are lost. Controller-only updates cannot replace PID 1.
 [19](#source-19)
 
 [FACT] Install never runs a space lifecycle command: it prints each space's

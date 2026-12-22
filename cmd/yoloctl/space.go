@@ -615,9 +615,8 @@ build keep running, but this build cannot attach to them; after the update,
 start lists those boxes and offers to restart them (default No; scripts only
 get the commands, --restart-sessions restarts without asking).
 Restart ends the old agent process and tries to start a session using the box’s
-agent session default.
-A restarted chat server or session_command workload is started again. Box and
-account commands require a running VM.`,
+agent session default. A restarted session_command workload is started again.
+Box and account commands require a running VM.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name, err := resolveSpacePositional(args)
@@ -975,9 +974,10 @@ func newSpaceRecreateCmd() *cobra.Command {
 	var force bool
 	cmd := &cobra.Command{Use: "recreate [SPACE]", Short: "Replace and start the VM, preserving accounts and declarations",
 		Long: `Stops space workloads, deletes its system disk, creates and starts a new
-VM from its host bootstrap, and reattaches the preserved data disk. Box declarations
-and host workdirs survive; ephemeral workdirs, container contents, images and
-sessions do not. Start boxes explicitly afterward. --force skips confirmation.`,
+VM from its host bootstrap, and reattaches the preserved data disk. Accounts,
+conversations, box settings and host workdirs stay. Running sessions stop.
+Ephemeral workdirs, images and files stored only in containers are lost. Start
+boxes explicitly afterward. --force skips confirmation.`,
 		Args: cobra.MaximumNArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 			name, err := resolveSpacePositional(args)
 			if err != nil {

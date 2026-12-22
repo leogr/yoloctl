@@ -1127,7 +1127,7 @@ type sessionStatus struct {
 
 // sessionSummaryLine renders a sessionStatus for the human-readable
 // `box show` view.
-func sessionSummaryLine(s sessionStatus, space, name string) string {
+func sessionSummaryLine(s sessionStatus, space, name string, box *boxstate.Box) string {
 	switch s.State {
 	case "running":
 		return fmt.Sprintf("running (join it: yoloctl box attach %s --space %s)", name, space)
@@ -1135,7 +1135,7 @@ func sessionSummaryLine(s sessionStatus, space, name string) string {
 		return fmt.Sprintf("session exited with status %d at %s (next attach starts fresh)",
 			s.ExitCode, s.ExitedAt.Format(time.RFC3339))
 	case "lost":
-		return fmt.Sprintf("lost — holder died, session unrecoverable (recover: yoloctl box recreate %s --space %s)", name, space)
+		return lostSessionLine(space, name, box)
 	default:
 		return "none (start one: yoloctl box attach " + name + " --space " + space + ")"
 	}

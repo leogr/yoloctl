@@ -43,7 +43,7 @@ account secrets, native agent files, selected audit rule sources/selection and
 declared managed chat data. Audit tools/logs are excluded and restore stays disabled.
 Managed room credentials are regenerated on import. User-defined host catalogs
 and settings are in a distinct verified part for review on import. Host projects,
-VM images, container contents, ephemeral workdirs and sessions are excluded.
+VM images, container contents, ephemeral workdirs and running sessions are excluded.
 Native sockets and profile-declared process artifacts are omitted; saved agent
 history and settings remain. Absolute links within an agent's native state
 become relative archive links. Other external links fail with their entry name.

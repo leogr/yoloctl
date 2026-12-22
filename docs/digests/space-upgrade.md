@@ -241,8 +241,9 @@ review. An ordinary box with the same server argv is reviewed normally.
 [FACT] A submitted No or blank default-No answer declines replacement. At the
 end of a selected upgrade, every verified running old target still requiring
 recreation stops through the session-aware stop with its bound declaration,
-mode, container ID, start time and PID. This ends its sessions, forwards and
-tmpfs contents, retaining the old container. A concurrent stop, changed run or
+mode, container ID, start time and PID. This ends its running sessions,
+port forwards and tmpfs contents, retaining its conversations and the old
+container. A concurrent stop, changed run or
 absence permits no retargeting. The service and completed replacements stay
 running. Kept declarations need independent runtime evidence before stopping.
 For an invalid kept declaration, a successful container list with no matching

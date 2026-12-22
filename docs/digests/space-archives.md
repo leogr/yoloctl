@@ -11,7 +11,7 @@ declared managed chat server data and, when the space selects audit rules, that
 rule generation's manifest and source files under `audit-rules/` (checked
 against the native settings' fingerprint; tools, logs and generated
 configuration are not kept) [18](#source-18);
-VM disks, container/image caches, sessions, ephemeral workdirs, host projects
+VM disks, container/image caches, running sessions, ephemeral workdirs, host projects
 and old controller receipts are excluded. Archives can contain account and box credential files in plaintext. Output is private (0600), flushed and published
 without replacing an existing path. Both export and import expand a leading
 literal `~/` in the archive path to the host user's home directory. Import

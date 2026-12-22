@@ -38,7 +38,7 @@ func newClientRootCmd() *cobra.Command {
 		cmd.RunE = hostControllerLifecycle(action)
 		if action == "start" {
 			cmd.Flags().Bool("update-controller", false, "Explicitly select this yoloctl build for the space controller and helpers")
-			cmd.Flags().Bool("restart-sessions", false, "With --update-controller, restart without asking the boxes whose agent sessions still run the previous build; each agent must then be resumed explicitly")
+			cmd.Flags().Bool("restart-sessions", false, "With --update-controller, restart without asking the boxes whose agent sessions still run the previous build; each restart tries to start a session using the box's agent session default")
 		}
 		if action == "recreate" {
 			cmd.Flags().Bool("update-vm-image", false, "Prepare/select this build's Firecracker image and controller, or resume a pending image update")

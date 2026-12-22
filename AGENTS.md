@@ -174,7 +174,9 @@ space recreate SPACE` leave the box declarations unchanged. If any still use
 schema_version 1, run `yoloctl space upgrade SPACE` before starting or
 restarting boxes.
 `space recreate` preserves disk/accounts/declarations and starts a fresh VM;
-boxes require explicit starts. Ephemeral workdirs and sessions are lost.
+boxes require explicit starts. Accounts and conversations stay, running
+sessions stop, and ephemeral workdirs and files stored only in containers are
+lost.
 Firecracker image replacement is explicit: `space recreate --update-vm-image`
 or `--vm-image DIR`. Preserve its prepared/selected checkpoints, pre-teardown
 verification and same-build recovery. Lima uses fresh VM provisioning for its pinned chat profile. Controller-only

@@ -60,9 +60,9 @@ yoloctl box start BOX --space SPACE --no-attach
 Recreation checks the controller bundle and renders the current template with
 the retained disk. Repeat explicit starts for desired boxes; privileged first
 launches require the host. [9](#source-9) [10](#source-10) [11](#source-11)
-Native disk identity/accounts/declarations and host workdirs survive. Sessions,
-VM-local workdirs, container files outside retained mounts and system-disk
-image/build caches are lost; cache survival depends on location.
+Native disk identity/accounts/declarations, conversations and host workdirs
+survive. Running sessions stop. Ephemeral workdirs, container files outside
+retained mounts and system-disk image/build caches are lost; cache survival depends on location.
 [9](#source-9) [12](#source-12)
 Explicit native export requires stopped consumers or `--stop` and omits
 disposable container state. Upgrading the space hosting a team stops its

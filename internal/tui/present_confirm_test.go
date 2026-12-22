@@ -154,4 +154,7 @@ func TestPresentLossesNameLifecycleTokens(t *testing.T) {
 			t.Errorf("%s has no popup words", w)
 		}
 	}
+	if got, want := presentLosses["container-files"], "Stops its running sessions; conversations stay. Loses files written inside the container outside its binds (notably /tmp and /home/sandbox)."; got != want {
+		t.Errorf("a recreate's popup says %q", got)
+	}
 }

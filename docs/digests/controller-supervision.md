@@ -65,7 +65,8 @@ recovery server remains alive without a health restart. [6](#source-6)
 
 [FACT] Existing Firecracker spaces need explicit `space recreate NAME
 --update-vm-image`: PID 1 lives in the selected image. Recreate preserves native
-data but loses sessions and ephemeral workdirs. Controller-only updates cannot
+data and conversations; running sessions stop and ephemeral workdirs are lost.
+Controller-only updates cannot
 install this policy; old/custom selected images retain their behavior until
 explicit image replacement. Automatic recipes already hash init bytes. Lima's
 unchanged systemd unit uses `Restart=on-failure`, `RestartSec=5`; its other restart

@@ -564,7 +564,7 @@ func writeAgentboxShow(w io.Writer, d *container.Details, querySpace string, ll 
 	} else {
 		_, _ = fmt.Fprintf(w, "Landlock: %s\n", landlockSummaryLine(ll))
 	}
-	_, _ = fmt.Fprintf(w, "Session:  %s\n", sessionSummaryLine(sess, querySpace, d.Name))
+	_, _ = fmt.Fprintf(w, "Session:  %s\n", sessionSummaryLine(sess, querySpace, d.Name, resolved))
 	if resolved != nil && resolved.Conversation != nil {
 		_, _ = fmt.Fprintf(w, "Conversation: %s\n", resolved.Conversation.Line())
 		writeConversationModelDetails(w, *resolved)

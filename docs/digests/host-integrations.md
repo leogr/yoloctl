@@ -58,9 +58,9 @@ still supply the programs it verifies. [46](#source-46) [47](#source-47)
 
 [FACT] A damaged copy of the box programs in the VM refuses `box create` and
 `box recreate` with "This VM's copy of the box programs is damaged. Run yoloctl
-space recreate SPACE on the host. It removes the files stored only in the space's
-containers, its images, ephemeral workdirs and sessions, and every box then
-needs a start. Cause: …". Damage is what the installer's check observed: this
+space recreate SPACE on the host. Accounts, conversations, box settings and host
+workdirs stay. Running sessions stop. Ephemeral workdirs, images and files
+stored only in containers are lost. Every box then needs a start. Cause: …". Damage is what the installer's check observed: this
 build's set is there with a wrong owner or mode, member count, member or
 receipt; a name of the set or of the install path is not a folder; or a folder
 of the install path has an untrusted owner or writer. A published set is never

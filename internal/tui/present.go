@@ -205,7 +205,7 @@ var presentLosses = map[string]string{
 	"declaration":           "Removes its declaration and its chat membership.",
 	"cache":                 "Empties its separate cache directory.",
 	"ephemeral-workdir":     "Wipes its VM-local /workdir: there is no host copy.",
-	"container-files":       "Loses files written inside the container outside its binds (notably /tmp and /home/sandbox) and its running sessions.",
+	"container-files":       "Stops its running sessions; conversations stay. Loses files written inside the container outside its binds (notably /tmp and /home/sandbox).",
 	"privileged":            "This command runs in a privileged box with access to root in the space VM.",
 	"chat-server":           "This command runs inside the space's chat server.",
 	"privileged-start":      "Starts a privileged box: it runs with access to root in the space VM, which only you can launch.",

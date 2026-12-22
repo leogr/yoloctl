@@ -235,8 +235,9 @@ edits keeps its follow-up command. The selected controller validates and writes
 upgraded declarations before chat and ordinary box review. A custom feature
 that cannot be used stops the upgrade before it changes anything. The
 previous build's capability determines the one-time explicit chat to team
-addition. At the end of the upgrade, each verified running box still needing recreation stops,
-losing its sessions, forwards and tmpfs contents. Completed replacements and
+addition. At the end of the upgrade, each verified running box still needing recreation stops.
+Its conversations stay; its running sessions and port forwards stop, and its
+tmpfs contents are lost. Completed replacements and
 boxes without recreation drift stay running. Explicit declines keep a
 successful exit when everything else completes. Unresolved actions and
 failures return nonzero. Completion accepts running or stopped configured spaces. [36](#source-36)

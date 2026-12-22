@@ -21,7 +21,7 @@ every host. The linked evidence describes the current code and contracts.
 | Platforms | This adapter supports Linux amd64 with KVM. Other supported hosts use Lima; there is no separate yoloctl Apple Virtualization adapter. [Adapter selection](../../../internal/vm/vm.go), [Firecracker registration](../../../internal/vm/firecracker_linux_amd64.go). |
 | Project files and ports | Host shares use SSHFS; absolute/escaping symlinks are unsupported. Published ports bind to host loopback. [Runtime evidence](../../../docs/digests/firecracker-runtime.md), [share limits](../../../docs/digests/vm-shares.md). |
 | Disk capacity | Sparse disks and TRIM reclaim host allocation; maximum guest capacity stays fixed. No public disk-resize command exists. [Storage details](#storage-and-compatibility). |
-| Backups | Export requires stopped workloads and captures declarations/account state. Host projects, catalogs, VM/container images, ephemeral workdirs and sessions are excluded. It is not a live workload snapshot. [Archive contract](../../../docs/digests/space-archives.md). |
+| Backups | Export requires stopped workloads and captures declarations/account state. Host projects, catalogs, VM/container images, ephemeral workdirs and running sessions are excluded. It is not a live workload snapshot. [Archive contract](../../../docs/digests/space-archives.md). |
 | Snapshot restore | None: the adapter boots each VM fresh. [Guest evidence](../../../docs/digests/firecracker-guest.md). |
 | Artifact distribution | Local preparation and explicit image bundles are supported. There is no unified OCI artifact resolver/publisher. [Image evidence](../../../docs/digests/vm-images.md). |
 
@@ -181,8 +181,8 @@ yoloctl space recreate fc-trial --vm-image /path/to/prepared-image
 ```
 
 The image is verified before teardown. Accounts/declarations and the native disk
-identity survive; sessions, cached container images and ephemeral workdirs do
-not. Start boxes explicitly afterward. Other CLI/controller updates do not
+identity survive, and with them the conversations. Running sessions stop;
+cached container images and ephemeral workdirs are lost. Start boxes explicitly afterward. Other CLI/controller updates do not
 replace media. New automatic selections reuse only matching recipe entries.
 
 Interrupted updates retain a bootstrap checkpoint. Resume with

@@ -355,3 +355,20 @@ func refuseRecreateBeforeImageWork(ctx context.Context, space string, cfg *agent
 	}
 	return asUserError(agentbox.StartRecreateError(cfg, b.DiffPlan.RecreateReason))
 }
+
+// lostSessionLine is box show's line for a session whose holder died. A
+// restart is enough and keeps the container's files, except where box restart
+// refuses the box and names box recreate itself. A box without settings, or
+// one that needs a new container on a damaged copy of the box programs, needs
+// more than either: it keeps the general line.
+func lostSessionLine(space, name string, box *boxstate.Box) string {
+	command := "restart"
+	recreate := box != nil && (box.LegacyRuntime || box.DiffPlan != nil && box.DiffPlan.BlocksStart())
+	if box != nil && (box.Runtime == boxstate.RuntimeOrphaned || recreate && boxstate.ProgramSetDamageMessage(box.Reasons) != "") {
+		return fmt.Sprintf("lost — holder died, session unrecoverable (recover: yoloctl box recreate %s --space %s)", name, space)
+	}
+	if recreate {
+		command = "recreate"
+	}
+	return fmt.Sprintf("lost — its holder died; the conversation stays (recover: yoloctl box %s %s --space %s)", command, name, space)
+}

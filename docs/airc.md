@@ -836,8 +836,8 @@ first replacement discards container-only tools and files, including local
 AIRC joins, cursors and pending deliveries. The same room, credentials and
 server history are kept. Previously absent or stopped boxes stay stopped.
 At the end of a selected upgrade, a running participant still needing
-replacement stops if its old run can be verified. Its session, forwards and
-tmpfs contents are lost. Run upgrade again to finish migration.
+replacement stops if its old run can be verified. Its conversations stay;
+its running session and port forwards stop, and its tmpfs contents are lost. Run upgrade again to finish migration.
 Start a stopped box explicitly. The start reconnects its named client. After
 the one-time reset, join any channels you need beyond the default and arm its
 listener as usual.

@@ -28,7 +28,7 @@ func newSpaceUpgradeCmd() *cobra.Command {
 		Short: "Update a space to this build and review box changes",
 		Long: `Selects this yoloctl build for the space and restarts eligible sessions from the previous build. Asks before replacing containers. Replacement discards files stored only in the container. Stopped boxes stay stopped. Answer yes for the named box. When several need replacement, the first question offers all for the listed boxes.
 
-At the end of the upgrade, any box that needs recreation and was not recreated will stop. It loses its sessions, forwards and tmpfs contents.
+At the end of the upgrade, any box that needs recreation and was not recreated will stop. Its conversations stay. Its running sessions and port forwards stop, and its tmpfs contents are lost.
 
 On Firecracker and Lima, upgrade moves an existing managed chat box to the VM
 service before reviewing boxes. It keeps the room's identity, credentials and

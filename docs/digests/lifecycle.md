@@ -170,8 +170,8 @@ fixed bound (the VM driver's own stop limits are separate). Ctrl+C never forces 
 VM. It reopens the space, also after a completed drain while the VM still runs.
 [10](#source-10) [14](#source-14) Runtime deletion verifies termination
 before guarded forced metadata removal. `recreate` preserves the data disk and
-native declarations/accounts but loses system-disk images, containers, sessions
-and ephemeral workdirs. `destroy` deletes VM, owned data disk, then host bundle;
+native declarations/accounts with their conversations; running sessions stop,
+and system-disk images, containers and ephemeral workdirs are lost. `destroy` deletes VM, owned data disk, then host bundle;
 on Firecracker it first checks that no other space blocks the disk's deletion;
 failures retain recovery metadata. Host projects are never removed.
 [8](#source-8) [10](#source-10) [11](#source-11)

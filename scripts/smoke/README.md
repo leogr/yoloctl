@@ -1023,8 +1023,8 @@ For Firecracker, begin with a separately owned old-image fixture. Audit enable
 must refuse before installing tools or changing desired state, with the explicit
 image-update hint. From the host run
 `YOLOCTL_HOME="$SMOKE_ROOT/home" yoloctl space recreate NAME --update-vm-image`
-using the candidate bundle. This discards sessions/ephemeral workdirs and
-preserves native data/accounts/declarations; boxes need explicit starts. Verify
+using the candidate bundle. This stops running sessions, discards
+ephemeral workdirs and preserves native data/accounts/declarations; boxes need explicit starts. Verify
 the same native disk UUID and selected account/declaration bytes afterward.
 A controller-only update cannot change the kernel or PID-1.
 
