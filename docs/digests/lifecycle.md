@@ -20,7 +20,9 @@ start adds the declared ports. A forward left from its last run is removed. [1](
 
 [FACT] Before ending the session or removing a container, managed recreation
 checks the declared host ports against all other boxes' forwarding services.
-An inventory error or conflict stops replacement. The old box may still
+It also refuses overlaps with the skill, prompt and observation mounts the new
+box would receive, before preparing those projections. An inventory error or
+conflict stops replacement. The old box may still
 hold its own ports at this point. Native creation checks again after
 withdrawal and refuses any retained service of that box.
 [54](#source-54) [55](#source-55) [56](#source-56) [57](#source-57)
@@ -244,6 +246,6 @@ physical power loss.
 52. <a id="source-52"></a> [Named lookup](../../internal/container/container.go#L639-L652) — `Client.Remove` calls `ResolveContainerID` in target.go L26–41.
 53. <a id="source-53"></a> [Absence check](../../cmd/yoloctl/box_missing.go#L73-L84) — `containerAbsenceProven` accepts named absence or the selector's typed prefix-only result. `TestBoxDestroyNeedsProofOfContainerAbsence` in agentbox_destroy_failure_test.go covers both.
 54. <a id="source-54"></a> [Managed replacement order](../../cmd/yoloctl/managed_applier.go#L231-L259) — `managedApplier.Recreate`.
-55. <a id="source-55"></a> [Replacement preflight](../../internal/agentbox/openshell_creation.go#L54-L84) — `PreflightRecreate` checks declared ports before selecting the launch route.
+55. <a id="source-55"></a> [Replacement preflight](../../internal/agentbox/openshell_creation.go#L55-L110) — `PreflightRecreate`, `validateReplacementProjectionMounts`; `addBoxSkillMounts` in skills.go and `validateObservationMountTargets` in observe.go; `TestReplacementPreflightRejectsProjectedMountOverlaps`.
 56. <a id="source-56"></a> [Forward inventory](../../internal/agentbox/openshell_start_inventory.go#L21-L65) — `nativeStartForwardInventory`, `preflightDeclaredForwards`, `noNativeForwardConflict`.
 57. <a id="source-57"></a> [Native creation](../../internal/agentbox/openshell_create_linux.go#L570-L578) — `preflightNativeCreateForwards`.

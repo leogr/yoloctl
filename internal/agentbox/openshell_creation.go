@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentboximage"
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/openshell"
 	"github.com/leogr/yoloctl/internal/openshellrelease"
 	"github.com/leogr/yoloctl/internal/spaceenv"
@@ -61,6 +62,9 @@ func (a LiveApplier) PreflightRecreate(ctx context.Context, c *Config, policy []
 	if _, err := prepareBrowserMount(ctx, c); err != nil {
 		return err
 	}
+	if err := validateReplacementProjectionMounts(c); err != nil {
+		return err
+	}
 	if len(c.Ports) > 0 {
 		if err := a.preflightDeclaredForwards(ctx, c, true); err != nil {
 			return err
@@ -82,6 +86,27 @@ func (a LiveApplier) PreflightRecreate(ctx context.Context, c *Config, policy []
 		return err
 	}
 	return PreviewCodexReplacement(c, image)
+}
+
+// Check the projected skill and observation mounts using the same options
+// as creation, without preparing the per-box directories.
+func validateReplacementProjectionMounts(c *Config) error {
+	mounts, err := buildMounts(c)
+	if err != nil {
+		return err
+	}
+	enabled, err := OperatorEnabled(c)
+	if err != nil {
+		return err
+	}
+	opts := container.RunOptions{Mounts: mounts}
+	if err := addBoxSkillMounts(c, enabled, &opts); err != nil {
+		return err
+	}
+	if c.HasAgent() {
+		return validateObservationMountTargets(opts.Mounts)
+	}
+	return nil
 }
 
 // PreflightNativeCreate is also used before ordinary common preparation

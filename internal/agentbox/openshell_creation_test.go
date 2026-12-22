@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/agentsession/observe"
+	"github.com/leogr/yoloctl/internal/boxskills"
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/openshell"
 	"github.com/leogr/yoloctl/internal/openshellrelease"
 )
@@ -80,5 +83,60 @@ func TestNativeAllocationSelectsDeclaredRelease(t *testing.T) {
 	got, err := base.ForNativeCreation(&Config{Privileged: true})
 	if err != nil || got.nativeCreation != nil {
 		t.Fatal("privileged route retained an ordinary release", err)
+	}
+}
+
+// Replacement qualification must reject the same ordinary mount collisions
+// as option assembly, before either route can retire the old container.
+func TestReplacementPreflightRejectsProjectedMountOverlaps(t *testing.T) {
+	ensured, removed := stubObservationRoot(t, nil)
+	for _, privileged := range []bool{false, true} {
+		for _, tc := range []struct {
+			name, target         string
+			agent, skill, refuse bool
+		}{
+			{"observation root", observe.ContainerDir, true, false, true},
+			{"observation child", observe.ContainerDir + "/child", true, false, true},
+			{"skills root", boxskills.Skills, true, true, true},
+			{"prompt root", boxskills.Prompt, true, true, true},
+			{"prompt child", boxskills.Prompt + "/child", true, true, true},
+			{"observation sibling", observe.ContainerDir + "-sibling", true, false, false},
+			{"agentless observation", observe.ContainerDir, false, false, false},
+			{"agentless skills", boxskills.Skills, false, true, false},
+			{"agentless prompt", boxskills.Prompt, false, true, false},
+		} {
+			label := tc.name
+			if privileged {
+				label += "/privileged"
+			}
+			t.Run(label, func(t *testing.T) {
+				cfg := validConfig()
+				if tc.agent {
+					cfg = observedConfig()
+				}
+				cfg.Privileged = privileged
+				cfg.Mounts = []Mount{{Source: "/workdir/shared", Target: tc.target}}
+				got := (LiveApplier{}).PreflightRecreate(t.Context(), cfg, nil)
+				if !tc.refuse {
+					if got != nil {
+						t.Fatalf("unused or disjoint projection refused: %v", got)
+					}
+					return
+				}
+				opts := container.RunOptions{Mounts: mustBuildMounts(cfg)}
+				var want error
+				if tc.skill {
+					want = addBoxSkillMounts(cfg, false, &opts)
+				} else {
+					want = addObservationRunOptions(cfg, &opts)
+				}
+				if want == nil || got == nil || got.Error() != want.Error() {
+					t.Fatalf("replacement preflight got %v, actual option check got %v", got, want)
+				}
+			})
+		}
+	}
+	if len(*ensured) != 0 || len(*removed) != 0 {
+		t.Fatalf("projection qualification touched observation roots: %v %v", *ensured, *removed)
 	}
 }

@@ -33,15 +33,22 @@ func addObservationRunOptions(c *Config, opts *container.RunOptions) error {
 	if err != nil {
 		return err
 	}
-	for _, m := range opts.Mounts {
-		if chatTargetsOverlap(m.Destination, observe.ContainerDir) {
-			return errors.New("ordinary mounts cannot overlap the agent observation directory " + observe.ContainerDir)
-		}
+	if err := validateObservationMountTargets(opts.Mounts); err != nil {
+		return err
 	}
 	if err := ensureObservationRoot(dir); err != nil {
 		return err
 	}
 	opts.Mounts = append(opts.Mounts, container.Mount{Source: dir, Destination: observe.ContainerDir})
+	return nil
+}
+
+func validateObservationMountTargets(mounts []container.Mount) error {
+	for _, m := range mounts {
+		if chatTargetsOverlap(m.Destination, observe.ContainerDir) {
+			return errors.New("ordinary mounts cannot overlap the agent observation directory " + observe.ContainerDir)
+		}
+	}
 	return nil
 }
 
