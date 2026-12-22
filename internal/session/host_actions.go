@@ -125,7 +125,8 @@ func (h *holder) openBrowserRequest(value string, callbackPort int, verify func(
 		return browserOutcome{}, errors.New("another browser request is pending")
 	}
 	id := rand.Text()
-	pending := browserPending{owner: owner, result: make(chan browserAnswer, 1)}
+	// The view can send verify and its final answer before our first read.
+	pending := browserPending{owner: owner, result: make(chan browserAnswer, 2)}
 	h.browserPending = map[string]browserPending{id: pending}
 	p, _ := json.Marshal(BrowserRequest{ID: id, URL: value, CallbackPort: callbackPort})
 	queued := owner.enqueueFrame(frameBrowser, p)

@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -159,5 +160,49 @@ func TestCallbackDecisionReadsOnlyAfterReceive(t *testing.T) {
 		if strings.Contains(line, "https://") {
 			t.Fatalf("URL logged: %q", line)
 		}
+	}
+}
+
+// A select evaluates its channel operands before receiving. Deliver the two
+// frames at that point so even a fast holder sees the same ordering.
+type browserReplyBurst struct {
+	context.Context
+	once sync.Once
+	send func()
+}
+
+func (b *browserReplyBurst) Done() <-chan struct{} {
+	b.once.Do(b.send)
+	return b.Context.Done()
+}
+
+func TestBrowserFinalReplyBeforeVerifyIsRead(t *testing.T) {
+	view := &holderClient{ctx: t.Context(), managed: true, browser: true}
+	h := &holder{clients: []*holderClient{view}}
+	h.hostCtx = &browserReplyBurst{Context: t.Context(), send: func() {
+		if len(h.browserPending) != 1 {
+			t.Fatal("expected one browser request")
+		}
+		for id, pending := range h.browserPending {
+			for _, answer := range []hostResult{
+				{ID: id, Stage: "verify", Receive: true},
+				{ID: id, Receive: true},
+			} {
+				payload, err := json.Marshal(answer)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := h.browserResult(view, payload); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := len(pending.result); got != 2 {
+				t.Fatalf("holder kept %d of 2 browser replies before its first read", got)
+			}
+		}
+	}}
+	out, err := h.openBrowserRequest("https://example.org/authorize", 0, nil)
+	if err != nil || out.receive || out.owner != view {
+		t.Fatalf("portless request: receive=%t, owner matches=%t, err=%v", out.receive, out.owner == view, err)
 	}
 }
