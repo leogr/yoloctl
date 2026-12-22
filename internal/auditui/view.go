@@ -117,7 +117,7 @@ func next() tea.Cmd { return tea.Tick(time.Second, func(time.Time) tea.Msg { ret
 func (m Model) visible() []alertRow {
 	var result []alertRow
 	for _, row := range m.sink.snapshot() {
-		if m.severity == "" || strings.EqualFold(row.event.Severity, m.severity) {
+		if m.severity == "" || eventLevel(row.event.Severity) == eventLevel(m.severity) {
 			result = append(result, row)
 		}
 	}

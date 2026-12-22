@@ -218,3 +218,24 @@ func eventLine(e audit.Event, color bool) string {
 }
 
 func EventText(e audit.Event, options EventOptions) string { return newEventRenderer(options).text(e) }
+
+// The severity key steps through warning, error and notice. Error includes the
+// worse levels, as their color and the quiet output do.
+func TestAuditViewSeverityFilterKeepsWorseAlertsUnderError(t *testing.T) {
+	m := New(t.Context(), "test", nil)
+	var events []audit.Event
+	for i, severity := range []string{"Emergency", "Alert", "Critical", "Error", "Warning", "Notice", "Informational"} {
+		events = append(events, audit.Event{Cursor: uint64(i + 1), Rule: severity, Severity: severity})
+	}
+	m, _ = apply(m, loaded{Batch: Batch{Events: events, Summary: audit.Summary{Last: 7, Upper: 7, Count: 7}}})
+	for _, want := range []string{"Warning", "Emergency Alert Critical Error", "Notice", "Emergency Alert Critical Error Warning Notice Informational"} {
+		m, _ = apply(m, key('v'))
+		var got []string
+		for _, row := range m.visible() {
+			got = append(got, row.event.Rule)
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("severity %q shows %v, want %s", m.severity, got, want)
+		}
+	}
+}
