@@ -107,4 +107,4 @@ wait or a failure, so it is never tagged, and agentless boxes have no state.
 19. <a id="source-19"></a> [OpenCode fold regression](../../internal/agentsession/opencode_failure_test.go#L11) — prompt pair, record reload, unmapped codes, stale samples and fresh activity.
 20. <a id="source-20"></a> [Pi session and settlement](../../internal/features/pi-recipe-observe.mjs#L107-L169) — failure clearing and branch navigation.
 21. <a id="source-21"></a> [Pi holder and label](../../cmd/yoloctl/session_pi_observe.go#L84-L126) — `readPiHolderEvidence`, `piFailureView`.
-22. <a id="source-22"></a> [Pi failure mapping](../../internal/agentprofile/builtin/pi.yaml#L36-L40) — `holder_failure`.
+22. <a id="source-22"></a> [Pi failure mapping](../../internal/agentprofile/builtin/pi.yaml#L35-L39) — `holder_failure`.

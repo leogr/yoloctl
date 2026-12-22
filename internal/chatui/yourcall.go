@@ -347,7 +347,7 @@ func (m *Model) terminalRows(now time.Time) []yourCallRow {
 	for _, account := range slices.Sorted(maps.Keys(m.runtime)) {
 		rt := m.runtime[account]
 		id := m.opts.Identities[account]
-		if !id.Box || id.Human || rt.Launch.BoxID == "" || rt.Launch.Holder == "" {
+		if rt.Historical || !id.Box || id.Human || rt.Launch.BoxID == "" || rt.Launch.Holder == "" {
 			continue
 		}
 		w := m.identify(id.Nick, account)
@@ -369,7 +369,7 @@ func (m *Model) terminalRows(now time.Time) []yourCallRow {
 	for _, name := range slices.Sorted(maps.Keys(m.outside)) {
 		rt := m.outside[name]
 		st := rt.WaitState
-		if rt.Launch.Box != name || rt.Launch.Disk == "" || rt.Launch.Holder == "" || st.Source == SourceActivity ||
+		if rt.Historical || rt.Launch.Box != name || rt.Launch.Disk == "" || rt.Launch.Holder == "" || st.Source == SourceActivity ||
 			st.Kind != StateWaitingPermission && st.Kind != StateWaitingInput && st.Kind != StateWaitingDialog {
 			continue
 		}

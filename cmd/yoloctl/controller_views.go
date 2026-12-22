@@ -44,20 +44,23 @@ type controllerBoxView struct {
 	PiFailure      *agentsession.StateView `json:"pi_failure,omitempty"`
 	PiSnapshotRead bool                    `json:"pi_snapshot_read,omitempty"`
 	// These are populated only for a named recipe conversation refresh.
-	RecipeReadAt time.Time                 `json:"recipe_read_at,omitzero"`
-	PiRecipe     *observe.PiRecipeEvidence `json:"pi_recipe,omitempty"`
-	OpenCodeAIRC *observe.OpenCodeAIRC     `json:"opencode_airc,omitempty"`
+	RecipeReadAt     time.Time                 `json:"recipe_read_at,omitzero"`
+	RecipeSelector   string                    `json:"recipe_selector,omitempty"`
+	RecipeForeground *observe.RecipeForeground `json:"recipe_foreground,omitempty"`
+	PiRecipe         *observe.PiRecipeEvidence `json:"pi_recipe,omitempty"`
+	OpenCodeAIRC     *observe.OpenCodeAIRC     `json:"opencode_airc,omitempty"`
 }
 
 type boxReportView struct {
-	Live    string                          `json:"live,omitempty"`
-	Health  string                          `json:"health,omitempty"`
-	Model   *agentsession.ObservedValueView `json:"model,omitempty"`
-	Effort  *agentsession.ObservedValueView `json:"effort,omitempty"`
-	Version *agentsession.ObservedValueView `json:"version,omitempty"`
-	Context *agentsession.ContextView       `json:"context,omitempty"`
-	State   *agentsession.StateView         `json:"state,omitempty"`
-	Session *agentsession.SessionView       `json:"session,omitempty"`
+	Live     string                          `json:"live,omitempty"`
+	Health   string                          `json:"health,omitempty"`
+	Model    *agentsession.ObservedValueView `json:"model,omitempty"`
+	Effort   *agentsession.ObservedValueView `json:"effort,omitempty"`
+	Version  *agentsession.ObservedValueView `json:"version,omitempty"`
+	LastTurn *agentsession.ObservedValueView `json:"last_turn,omitempty"`
+	Context  *agentsession.ContextView       `json:"context,omitempty"`
+	State    *agentsession.StateView         `json:"state,omitempty"`
+	Session  *agentsession.SessionView       `json:"session,omitempty"`
 }
 
 func boxReportedValues(st *agentsession.Status) *boxReportView {
@@ -66,7 +69,7 @@ func boxReportedValues(st *agentsession.Status) *boxReportView {
 	}
 	o := st.Observed
 	return &boxReportView{Live: o.Live, Health: o.Health, Model: o.Model, Effort: o.Effort,
-		Version: o.Version, Context: o.Context, State: o.State, Session: o.Session}
+		Version: o.Version, LastTurn: o.LastTurn, Context: o.Context, State: o.State, Session: o.Session}
 }
 
 var callControllerView = callHostController
@@ -418,6 +421,8 @@ func runControllerView(ctx context.Context, req controller.Request, out io.Write
 		view := boxInventoryView(ctx, boxes)
 		if recipeConversation {
 			view[0].RecipeReadAt = recipeReadAt
+			view[0].RecipeSelector = untrackedRecipeSelector(boxes[0])
+			view[0].RecipeForeground = untrackedRecipeForeground(boxes[0])
 			view[0].PiRecipe = piRecipeView(boxes[0])
 			view[0].OpenCodeAIRC = openCodeAIRCView(boxes[0], view[0])
 		}

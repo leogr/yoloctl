@@ -136,7 +136,7 @@ func TestLifecycleResumeRequiresPublishedTarget(t *testing.T) {
 	if _, _, ok := reattachArgsForPane(&panes.Pane{Session: s, Args: args}); ok {
 		t.Fatal("missing metadata invented an attachment target")
 	}
-	guards := []string{"attach", "chat", "--space", "guarded", "--chat-room-id", "room", "--chat-member-id", "member", "--chat-box-id", "box", "--new-session"}
+	guards := []string{"attach", "chat", "--space", "guarded", "--chat-room-id", "room", "--chat-member-id", "member", "--chat-box-id", "box", "--agent-session=new"}
 	s = lifecycleTargetSession(t, args, "normal")
 	if got, _, ok := reattachArgsForPane(&panes.Pane{Session: s, Args: guards}); !ok || !slices.Equal(got, guards[:len(guards)-1]) {
 		t.Fatalf("metadata downgraded guarded attach: %q", got)

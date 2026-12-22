@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
@@ -383,6 +384,18 @@ const memberIndent = 5
 // human's "human", and any away reason; it stays blank when nothing is
 // known.
 func (m *Model) memberCard(mem Member, width int, bg spaceview.Color) ([]run, []run) {
+	name, text, failure := m.memberCardContent(mem, width, bg)
+	style := spaceview.Style{FG: m.theme.Dim, BG: bg}
+	if failure {
+		style.FG, style.Bold = m.theme.Bad, true
+	}
+	role := []run{deco(strings.Repeat(" ", memberIndent)+m.roleText(mem, text, roleCells(width)), style)}
+	return name, role
+}
+
+// memberCardContent is shared with the marquee. Budget the presence mark,
+// away cue, live wait and both comparison marks before shortening the name.
+func (m *Model) memberCardContent(mem Member, width int, bg spaceview.Color) ([]run, string, bool) {
 	t := m.theme
 	w := m.identify(mem.Nick, mem.Account)
 	presence, active := m.memberPresence(mem)
@@ -396,13 +409,7 @@ func (m *Model) memberCard(mem Member, width int, bg spaceview.Color) ([]run, []
 		m.roleMark(mem, bg),
 		m.hoverRun(run{Text: w.name, Style: nameStyle, Act: action{Kind: actAuthor, Value: mem.Account, Extra: mem.Nick}}, m.panelHovered(mem)),
 	}
-	if w.me {
-		name = append(name, deco(" · you", spaceview.Style{FG: t.Dim, BG: bg}))
-	}
 	now := m.now()
-	if tag, ok := m.stateTag(w, now); ok {
-		name = append(name, deco(" "+tag, spaceview.Style{FG: t.Capability, BG: bg, Bold: true}))
-	}
 	box := w.trusted && w.box && !w.human
 	dot := m.presenceDot(presence, active, bg)
 	if box {
@@ -415,18 +422,64 @@ func (m *Model) memberCard(mem Member, width int, bg spaceview.Color) ([]run, []
 		presenceRuns = append(presenceRuns, deco("away ", spaceview.Style{FG: t.Warn, BG: bg}))
 	}
 	presenceWidth := runsWidth(m.widthMethod, presenceRuns)
-	if room := width - runsWidth(m.widthMethod, name) - presenceWidth; room < 0 {
+	warn, drift := false, false
+	for _, reason := range m.comparisonReasons(w, now) {
+		switch reason.Code {
+		case agentsession.ReasonModelDiffers:
+			warn = true
+		case agentsession.ReasonModelDrift:
+			drift = true
+		}
+	}
+	warnText, driftText := "", ""
+	if warn {
+		warnText = " !"
+	}
+	if drift {
+		driftText = " ≠"
+	}
+	markWidth := m.widthMethod.StringWidth(warnText + driftText)
+	wait, waiting := m.stateTag(w, now)
+	waitText, waitOnSecond := "", ""
+	if waiting {
+		waitText = " " + wait
+		if runsWidth(m.widthMethod, name)+presenceWidth+markWidth+m.widthMethod.StringWidth(waitText) > width {
+			waitText = " ⏳"
+			waitOnSecond = strings.TrimPrefix(wait, "⏳ ")
+		}
+	}
+	if warn && runsWidth(m.widthMethod, name)+presenceWidth+m.widthMethod.StringWidth(waitText+" ! model/effort differs"+driftText) <= width {
+		warnText = " ! model/effort differs"
+	}
+	essentialWidth := presenceWidth + m.widthMethod.StringWidth(waitText+warnText+driftText)
+	if w.me && runsWidth(m.widthMethod, name)+essentialWidth+m.widthMethod.StringWidth(" · you") <= width {
+		name = append(name, deco(" · you", spaceview.Style{FG: t.Dim, BG: bg}))
+	}
+	if room := width - runsWidth(m.widthMethod, name) - essentialWidth; room < 0 {
 		name[3].Text = truncate(m.widthMethod, name[3].Text, max(m.widthMethod.StringWidth(name[3].Text)+room, 1), "…")
+	}
+	if waitText != "" {
+		name = append(name, deco(waitText, spaceview.Style{FG: t.Capability, BG: bg, Bold: true}))
+	}
+	if warnText != "" {
+		name = append(name, deco(warnText, spaceview.Style{FG: t.Warn, BG: bg, Bold: true}))
+	}
+	if driftText != "" {
+		name = append(name, deco(driftText, spaceview.Style{FG: t.Dim, BG: bg}))
 	}
 	name = append(name, deco(strings.Repeat(" ", max(width-runsWidth(m.widthMethod, name)-presenceWidth, 0)), spaceview.Style{BG: bg}))
 	name = append(name, presenceRuns...)
-
 	if failure != "" {
-		return name, []run{deco(strings.Repeat(" ", memberIndent)+failure, spaceview.Style{FG: t.Bad, BG: bg, Bold: true})}
+		return name, failure, true
+	}
+	if waitOnSecond != "" {
+		return name, waitOnSecond, false
 	}
 	text := m.roleLine(w, mem, presence)
-	role := []run{deco(strings.Repeat(" ", memberIndent)+m.roleText(mem, text, roleCells(width)), spaceview.Style{FG: t.Dim, BG: bg})}
-	return name, role
+	if rt, ok := m.runtimeOf(w); ok && rt.Historical && !runtimeStale(rt, now) && m.widthMethod.StringWidth(text) > roleCells(width) {
+		text = rt.historicalSummary(now)
+	}
+	return name, text, false
 }
 
 // listenerPresence combines currently visible connections of one enrolled

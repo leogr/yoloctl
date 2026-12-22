@@ -107,11 +107,19 @@ func TestMissingBoxCommandWording(t *testing.T) {
 	requireMissingDevBox(t, preflightBoxExec(t.Context(), "dev", "ghost"))
 }
 
+// Both the shortcut and the locked join see a missing unit. An
+// indeterminate probe must still fail before any launch or mutation.
+func stubMissingBoxHolder(t *testing.T) {
+	t.Helper()
+	oldActive, oldState := holderUnitActiveFn, holderUnitStateFn
+	t.Cleanup(func() { holderUnitActiveFn, holderUnitStateFn = oldActive, oldState })
+	holderUnitActiveFn = func(context.Context, *container.Client, string) bool { return false }
+	holderUnitStateFn = func(context.Context, *container.Client, string) (bool, error) { return false, nil }
+}
+
 func TestMissingBoxWorkerRoutesAndOrphanControl(t *testing.T) {
 	setRuntime := missingBoxFixture(t)
-	oldHolder := holderUnitActiveFn
-	holderUnitActiveFn = func(context.Context, *container.Client, string) bool { return false }
-	t.Cleanup(func() { holderUnitActiveFn = oldHolder })
+	stubMissingBoxHolder(t)
 	ctx := t.Context()
 	attach := func() error {
 		_, err := ensureAgentSession(ctx, container.New("dev"), "dev", "ghost", io.Discard, false, new(bool), sessionStartOptions{})
@@ -348,9 +356,7 @@ func TestMissingBoxTransportKeepsIndependentErrors(t *testing.T) {
 
 func TestMissingBoxWorkerExitRoundTrip(t *testing.T) {
 	missingBoxFixture(t)
-	oldHolder := holderUnitActiveFn
-	holderUnitActiveFn = func(context.Context, *container.Client, string) bool { return false }
-	t.Cleanup(func() { holderUnitActiveFn = oldHolder })
+	stubMissingBoxHolder(t)
 	hello := controller.Hello{Protocol: controller.ProtocolVersion, Bundle: "fixture", Space: "dev", Generation: "generation"}
 	for _, action := range []string{"attach", "batch", "copy-file", "copy-raw"} {
 		t.Run(action, func(t *testing.T) {

@@ -546,13 +546,13 @@ func TestParticipantsShowObservedModelAndEffortOnly(t *testing.T) {
 		"mopus": "claude", "mrev": "claude", "mson": "claude", "msol": "claude", "mqa": "codex",
 		"mfable": "claude", "mnew": "claude", "mcx": "codex", "mshell": "none",
 	}, Runtime: map[string]AgentRuntime{
-		"mopus":  {Model: RuntimeValue{"claude-opus-5-5", SourceStatusLine}, Effort: RuntimeValue{"max", SourceStatusLine}, Context: ctx},
-		"mrev":   {Model: RuntimeValue{"claude-opus-5-5", SourceStatusLine}, Effort: RuntimeValue{"max", SourceHook}, Context: ctx},
-		"mson":   {Model: RuntimeValue{"claude-sonnet-5-5", SourceHook}, Note: "the agent has not reported every value"},
-		"msol":   {Effort: RuntimeValue{"low", SourceHook}, Context: ctx, Note: "the agent has not reported every value"},
+		"mopus":  {Model: RuntimeValue{Value: "claude-opus-5-5", Source: SourceStatusLine}, Effort: RuntimeValue{Value: "max", Source: SourceStatusLine}, Context: ctx},
+		"mrev":   {Model: RuntimeValue{Value: "claude-opus-5-5", Source: SourceStatusLine}, Effort: RuntimeValue{Value: "max", Source: SourceHook}, Context: ctx},
+		"mson":   {Model: RuntimeValue{Value: "claude-sonnet-5-5", Source: SourceHook}, Note: "the agent has not reported every value"},
+		"msol":   {Effort: RuntimeValue{Value: "low", Source: SourceHook}, Context: ctx, Note: "the agent has not reported every value"},
 		"mqa":    {Note: "no agent reports for this box"},
-		"mfable": {Model: RuntimeValue{"claude-fable-5-1", ""}, Context: &RuntimeContext{Size: 1000000, Used: -1, Percent: 4}},
-		"mleo":   {Model: RuntimeValue{"forged", SourceStatusLine}},
+		"mfable": {Model: RuntimeValue{Value: "claude-fable-5-1", Source: ""}, Context: &RuntimeContext{Size: 1000000, Used: -1, Percent: 4}},
+		"mleo":   {Model: RuntimeValue{Value: "forged", Source: SourceStatusLine}},
 	}})
 	summary := func(account string) string { return m.runtimeSummary(m.identify("", account), now) }
 	cases := []struct{ account, summary, row string }{
@@ -607,7 +607,7 @@ func TestParticipantsShowObservedModelAndEffortOnly(t *testing.T) {
 	}
 	m.overlay = nil
 	m.Update(AgentsMsg{At: now.Add(-3 * time.Minute), Runtime: map[string]AgentRuntime{
-		"mopus": {Model: RuntimeValue{"claude-opus-5-5", SourceStatusLine}},
+		"mopus": {Model: RuntimeValue{Value: "claude-opus-5-5", Source: SourceStatusLine}},
 	}})
 	if got := summary("mopus"); got != "" {
 		t.Fatalf("old read: %q", got)
@@ -618,9 +618,9 @@ func TestParticipantsShowObservedModelAndEffortOnly(t *testing.T) {
 	// A fresh read with an old event time stays current; removed members
 	// lose their values; unknown IDs stay raw, sanitized and bounded.
 	m.Update(AgentsMsg{At: time.Now(), Runtime: map[string]AgentRuntime{
-		"mopus":  {Model: RuntimeValue{"claude-opus-5-5", SourceStatusLine}, Effort: RuntimeValue{"max", SourceHook}, Context: ctx},
-		"mfable": {Model: RuntimeValue{"exp\x1b[31m-model\n" + strings.Repeat("x", 200), SourceStatusLine}},
-		"msol":   {Effort: RuntimeValue{"low", SourceHook}, Context: ctx, Note: "the agent has not reported every value"},
+		"mopus":  {Model: RuntimeValue{Value: "claude-opus-5-5", Source: SourceStatusLine}, Effort: RuntimeValue{Value: "max", Source: SourceHook}, Context: ctx},
+		"mfable": {Model: RuntimeValue{Value: "exp\x1b[31m-model\n" + strings.Repeat("x", 200), Source: SourceStatusLine}},
+		"msol":   {Effort: RuntimeValue{Value: "low", Source: SourceHook}, Context: ctx, Note: "the agent has not reported every value"},
 		"mqa":    {Note: "no agent reports for this box"},
 	}})
 	got := summary("mfable")
@@ -652,8 +652,8 @@ func TestParticipantsShowObservedModelAndEffortOnly(t *testing.T) {
 	m.openCard("sol", "msol")
 	card = view(m)
 	if !strings.Contains(card, "Effort        low (reported by an agent hook") || strings.Contains(card, "Model ") || strings.Contains(card, "unknown") ||
-		strings.Contains(card, "Context") || !strings.Contains(card, "has not reported every value") {
-		t.Fatalf("effort-only card, and never a context without a model:\n%s", card)
+		!strings.Contains(card, "Context       84k of 200k, 42%") || !strings.Contains(card, "has not reported every value") {
+		t.Fatalf("effort-only card with independently reported context:\n%s", card)
 	}
 	m.overlay = nil
 	// A box without reports has no Model, Effort, Context or Evidence rows

@@ -54,6 +54,12 @@ func newIdentityFixture(t *testing.T) *identityFixture {
 	f := &identityFixture{t: t, launchCtx: t.Context(), unit: map[string]bool{}, marker: map[string]session.Marker{}, tombstone: map[string]session.Tombstone{}, names: []string{"coder"}, unitErr: map[string]error{}, markerErr: map[string]error{}}
 	t.Cleanup(bindCLITestLogger(t, &f.notices))
 	oldActive, oldMarker, oldTomb, oldNames, oldNow := holderUnitActiveFn, readVMMarkerFn, readVMTombstoneFn, listBoxNamesFn, sessionNow
+	oldExit := readVMRecordedExitFn
+	t.Cleanup(func() { readVMRecordedExitFn = oldExit })
+	readVMRecordedExitFn = func(_ context.Context, _ *container.Client, name string) (session.Tombstone, bool) {
+		ts, ok := f.tombstone[name]
+		return ts, ok
+	}
 	oldState, oldProbe := holderUnitStateFn, probeVMMarkerFn
 	oldResumeFile := resumeFilePresentFn
 	// Existing lifecycle fixtures model a saved conversation. Dedicated missing
@@ -155,7 +161,7 @@ func (f *identityFixture) launchOnce(cfg *agentbox.Config, opts sessionStartOpti
 	if err := l.launch(f.launchCtx, container.New("work"), cfg, kind,
 		func(argv []string, token string, selection *session.ModelSelection, resumeID string) (*controller.ListenerStart, error) {
 			_, err := start(argv, token, selection, resumeID)
-			return sessionListenerStart(f.launchCtx, cfg, nil, opts.NewSession, resumeID), err
+			return sessionListenerStart(f.launchCtx, cfg, nil, opts.Override == "new", resumeID), err
 		}); err != nil {
 		return nil, err
 	}
@@ -259,7 +265,7 @@ func TestAllocatedLaunchIsReusedOnce(t *testing.T) {
 			reserved := *l.rec.Launch
 			id := l.rec.Assigned.ID
 			l.Release()
-			rec, err := f.launchOnce(cfg, sessionStartOptions{NewSession: fresh})
+			rec, err := f.launchOnce(cfg, testLaunchOptions(fresh))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -272,8 +278,8 @@ func TestAllocatedLaunchIsReusedOnce(t *testing.T) {
 
 // R1/R2/F4: a dispatched launch with no holder, marker or exit record is
 // uncertain whatever the receipts say; a start refuses and names it, and only
-// --new-session retires it. Same-token evidence that appears later resolves it.
-func TestDispatchedLaunchWithoutEvidenceIsUncertain(t *testing.T) {
+// --agent-session=new retires it. Same-token evidence that appears later resolves it.
+func TestDispatchedLaunchWithoutEvidenceWaitsForProof(t *testing.T) {
 	f := newIdentityFixture(t)
 	cfg := claudeBox()
 	f.startErr = errors.New("lost reply")
@@ -281,18 +287,18 @@ func TestDispatchedLaunchWithoutEvidenceIsUncertain(t *testing.T) {
 		t.Fatal("a lost holder reply succeeded")
 	}
 	rec, _, _ := agentsession.Load("work", "coder")
-	if rec.Launch.State != agentsession.StateUncertain || !strings.Contains(rec.Launch.Detail, "lost reply") {
+	if rec.Launch.State != agentsession.StateDispatching {
 		t.Fatalf("lost launch = %+v", rec.Launch)
 	}
 	f.startErr = nil
-	if _, err := f.launchOnce(cfg, sessionStartOptions{}); err == nil || !strings.Contains(err.Error(), "may have launched") || !strings.Contains(err.Error(), "--new-session") {
+	if _, err := f.launchOnce(cfg, sessionStartOptions{}); err == nil || !strings.Contains(err.Error(), "previous launch") {
 		t.Fatalf("uncertain launch not refused: %v", err)
 	}
 	if len(f.starts) != 1 {
 		t.Fatal("an uncertain launch was replayed")
 	}
 	again, _, _ := agentsession.Load("work", "coder")
-	if again.Launch.Generation != rec.Launch.Generation || again.Launch.State != agentsession.StateUncertain {
+	if again.Launch.Generation != rec.Launch.Generation || again.Launch.State != agentsession.StateDispatching {
 		t.Fatalf("refusal changed the record: %+v", again.Launch)
 	}
 	// A tombstone of that same launch closes it after all.
@@ -318,9 +324,9 @@ func TestTrackedDetachedStartupSettlesWithOrWithoutReporting(t *testing.T) {
 			wantExit     bool
 		}{
 			{name: "recorded exit", record: "exit_code: 7\nexited_at: 2026-12-01T12:04:31Z\n", dispatched: true, wantState: agentsession.StateClosed, wantExit: true},
-			{name: "incomplete record", record: "exit_code: 7\n", dispatched: true, wantState: agentsession.StateUncertain},
-			{name: "socket ready without matching evidence", dispatched: true, wantState: agentsession.StateUncertain},
-			{name: "lost reply", dispatched: true, startErr: cause, wantState: agentsession.StateUncertain},
+			{name: "incomplete record", record: "exit_code: 7\n", dispatched: true, wantState: agentsession.StateDispatching},
+			{name: "socket ready without matching evidence", dispatched: true, wantState: agentsession.StateDispatching},
+			{name: "lost reply", dispatched: true, startErr: cause, wantState: agentsession.StateDispatching},
 			{name: "pre-dispatch failure", startErr: cause, wantState: agentsession.StateClosed},
 			{name: "explicit refusal", dispatched: true, startErr: &holderRefusalError{cause}, wantState: agentsession.StateClosed},
 		} {
@@ -328,10 +334,11 @@ func TestTrackedDetachedStartupSettlesWithOrWithoutReporting(t *testing.T) {
 				c := startupExitEngine(t, "", "")
 				f := newIdentityFixture(t)
 				readVMTombstoneFn = session.ReadVMTombstone
+				readVMRecordedExitFn = session.ReadVMRecordedExit
 				cfg := claudeBox()
 				old := startSessionWithoutAttachFn
 				t.Cleanup(func() { startSessionWithoutAttachFn = old })
-				startSessionWithoutAttachFn = func(ctx context.Context, _ *container.Client, _, _ string, _ io.Writer, _, _ bool) error {
+				startSessionWithoutAttachFn = func(ctx context.Context, _ *container.Client, _, _ string, _ io.Writer, _, _ bool, _ sessionStartOptions) error {
 					l := f.begin(cfg)
 					defer l.Release()
 					kind, err := l.plan(sessionStartOptions{}, io.Discard)
@@ -349,15 +356,15 @@ func TestTrackedDetachedStartupSettlesWithOrWithoutReporting(t *testing.T) {
 						return nil, tc.startErr
 					})
 				}
-				err := startDetachedAgent(held(t.Context()), cfg, io.Discard, true, false, report)
+				err := startDetachedAgent(held(t.Context()), cfg, io.Discard, true, false, report, sessionStartOptions{})
 				rec, _, loadErr := agentsession.Load(cfg.Space, cfg.Name)
 				if loadErr != nil || rec == nil || rec.Launch == nil || rec.Launch.State != tc.wantState {
 					t.Fatalf("launch %v, load error %v, startup error %v", rec, loadErr, err)
 				}
 				var known *agentSessionStartError
-				wantUncertain := tc.wantState == agentsession.StateUncertain
+				wantUncertain := tc.wantState == agentsession.StateDispatching
 				if workerEffectsUncertain(err) != wantUncertain || errors.As(err, &known) == wantUncertain ||
-					tc.startErr != nil && !errors.Is(err, cause) || strings.Contains(err.Error(), "--new-session") {
+					tc.startErr != nil && !errors.Is(err, cause) || strings.Contains(err.Error(), "--agent-session=new") {
 					t.Fatalf("wrong detached startup outcome: %v", err)
 				}
 				var exit *startupExitError
@@ -371,36 +378,39 @@ func TestTrackedDetachedStartupSettlesWithOrWithoutReporting(t *testing.T) {
 	}
 }
 
-func TestNewSessionRetiresAnUncertainLaunch(t *testing.T) {
+func TestNewSessionRetiresAfterProvenEnd(t *testing.T) {
 	f := newIdentityFixture(t)
 	cfg := claudeBox()
 	f.startErr = errors.New("lost reply")
 	_, _ = f.launchOnce(cfg, sessionStartOptions{})
 	old, _, _ := agentsession.Load("work", "coder")
+	l := f.begin(cfg)
+	if err := settlePreviousLaunch(held(t.Context()), nil, cfg, l.lock, "ended"); err != nil {
+		t.Fatal(err)
+	}
+	l.Release()
 	f.startErr = nil
-	rec, err := f.launchOnce(cfg, sessionStartOptions{NewSession: true})
+	rec, err := f.launchOnce(cfg, sessionStartOptions{Override: "new"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec.Assigned.ID == old.Assigned.ID || len(rec.Previous) != 1 || rec.Previous[0].ID != old.Assigned.ID || rec.Previous[0].Why != agentsession.WhyLaunchUncertain {
+	if rec.Assigned.ID == old.Assigned.ID || len(rec.Previous) != 1 || rec.Previous[0].ID != old.Assigned.ID || rec.Previous[0].Why != agentsession.WhyNewSession {
 		t.Fatalf("new session after uncertainty = %+v", rec)
 	}
 }
 
-// A dispatched launch whose marker never appeared, then the box restarted:
-// only an interrupted resume is resumed; a first assignment stays uncertain.
+// A proven end closes the previous dispatch without inventing success.
 func TestFreshSandboxProofResumesOnlyKnownConversations(t *testing.T) {
 	f := newIdentityFixture(t)
 	cfg := claudeBox()
 	if _, err := f.launchOnce(cfg, sessionStartOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	tr := f.tracking(cfg)
 	lock, err := agentsession.LockBox("work", "coder")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := applySessionStart(lock, tr, true, false, io.Discard); err != nil {
+	if err := settlePreviousLaunch(held(t.Context()), nil, cfg, lock, "ended"); err != nil {
 		t.Fatal(err)
 	}
 	lock.Release()
@@ -414,24 +424,26 @@ func TestFreshSandboxProofResumesOnlyKnownConversations(t *testing.T) {
 		t.Fatalf("the restarted box did not resume: %v %v", err, f.starts)
 	}
 
-	// Without the proof, an assignment whose holder vanished stays uncertain.
+	// The process may not have written a transcript. Let the ordinary
+	// transcript probe decide after a positive end.
 	g := newIdentityFixture(t)
 	g.startErr = errors.New("lost reply")
 	_, _ = g.launchOnce(cfg, sessionStartOptions{})
 	lock, _ = agentsession.LockBox("work", "coder")
-	if err := applySessionStart(lock, tr, true, false, io.Discard); err != nil {
+	if err := settlePreviousLaunch(held(t.Context()), nil, cfg, lock, "ended"); err != nil {
 		t.Fatal(err)
 	}
 	lock.Release()
 	g.startErr = nil
-	if _, err := g.launchOnce(cfg, sessionStartOptions{}); err == nil {
-		t.Fatal("an interrupted first assignment was resumed or reassigned")
+	resumeFilePresentFn = func(context.Context, *agentbox.Config, *agentprofile.SessionSpec, string) (bool, error) {
+		return false, nil
+	}
+	if _, err := g.launchOnce(cfg, sessionStartOptions{}); err != nil || !slices.Contains(g.starts[1], "--session-id") {
+		t.Fatalf("missing transcript: %v %v", g.starts, err)
 	}
 }
 
-// F11: restart --new-session --no-attach retires after the teardown and
-// launches nothing.
-func TestNewSessionWithoutAttachOnlyRetires(t *testing.T) {
+func TestEndWithoutLaunchLeavesTargetEligible(t *testing.T) {
 	f := newIdentityFixture(t)
 	cfg := claudeBox()
 	first, err := f.launchOnce(cfg, sessionStartOptions{})
@@ -439,21 +451,18 @@ func TestNewSessionWithoutAttachOnlyRetires(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.exit("coder", 0)
-	lock, _ := agentsession.LockBox("work", "coder")
-	if err := applySessionStart(lock, f.tracking(cfg), true, true, io.Discard); err != nil {
+	l := f.begin(cfg)
+	if err := settlePreviousLaunch(held(t.Context()), nil, cfg, l.lock, "ended"); err != nil {
 		t.Fatal(err)
 	}
-	lock.Release()
+	l.Release()
 	rec, _, _ := agentsession.Load("work", "coder")
-	if rec.Assigned != nil || rec.Launch != nil || len(rec.Previous) != 1 || rec.Previous[0].ID != first.Assigned.ID || rec.Previous[0].Why != agentsession.WhyNewSession {
-		t.Fatalf("retired record = %+v", rec)
+	if rec.Target() != first.Assigned.ID || rec.Launch.State != agentsession.StateClosed || len(rec.Previous) != 0 {
+		t.Fatal("teardown retired the target")
 	}
-	if len(f.starts) != 1 {
-		t.Fatal("retirement launched a session")
-	}
-	next, err := f.launchOnce(cfg, sessionStartOptions{})
-	if err != nil || next.Assigned.ID == first.Assigned.ID || !slices.Contains(f.starts[1], "--session-id") {
-		t.Fatalf("next session did not start a new conversation: %v %+v", err, next)
+	next, err := f.launchOnce(cfg, sessionStartOptions{Override: "new"})
+	if err != nil || next.Target() == first.Target() || len(next.Previous) != 1 || next.Previous[0].ID != first.Target() {
+		t.Fatalf("fresh reservation: %+v %v", next, err)
 	}
 }
 
@@ -476,8 +485,8 @@ func TestResumeRefusesAConversationOwnedElsewhere(t *testing.T) {
 		want  string
 	}{
 		{agentsession.StateLaunched, true, "is running in box other"},
-		{agentsession.StateDispatching, false, "is dispatching in box other"},
-		{agentsession.StateUncertain, false, "is uncertain in box other"},
+		{agentsession.StateDispatching, true, "is running in box other"},
+		{agentsession.StateDispatching, false, ""},
 		{agentsession.StateLaunched, false, ""},
 		{agentsession.StateClosed, false, ""},
 	} {
@@ -500,7 +509,7 @@ func TestResumeRefusesAConversationOwnedElsewhere(t *testing.T) {
 			}
 			continue
 		}
-		const freshStart = "To replace this box’s saved conversation with a new one, run yoloctl box start coder --space work --new-session --no-attach"
+		const freshStart = "To request a new conversation for this box, run yoloctl box start coder --space work --agent-session=new --no-attach"
 		if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.HasSuffix(err.Error(), freshStart) {
 			t.Errorf("%s live=%v: err = %v, want %q", tc.state, tc.live, err, tc.want)
 		}
@@ -540,7 +549,7 @@ func TestResumeRefusesAConversationOwnedElsewhere(t *testing.T) {
 func TestNeverPolicyReplacesEachConversation(t *testing.T) {
 	f := newIdentityFixture(t)
 	cfg := claudeBox()
-	cfg.AgentSession = &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeNever}
+	cfg.AgentSession = &agentbox.AgentSession{Default: agentbox.AgentSessionNew}
 	first, err := f.launchOnce(cfg, sessionStartOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -551,14 +560,14 @@ func TestNeverPolicyReplacesEachConversation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if second.Assigned.ID == first.Assigned.ID || slices.Contains(f.starts[1], "--resume") || second.Previous[0].Why != agentsession.WhyNever {
+	if second.Assigned.ID == first.Assigned.ID || slices.Contains(f.starts[1], "--resume") || second.Previous[0].Why != agentsession.WhyNewSession {
 		t.Fatalf("never policy resumed: %v %+v", f.starts[1], second)
 	}
 }
 
 // A mismatch outcome keeps the record and refuses nothing (D3 (a)): without
 // a reported conversation the next start requests the same one again, and
-// --new-session still replaces it.
+// --agent-session=new still replaces it.
 func TestMismatchOutcomeKeepsTheRecordAndResumes(t *testing.T) {
 	f := newIdentityFixture(t)
 	cfg := claudeBox()
@@ -583,9 +592,9 @@ func TestMismatchOutcomeKeepsTheRecordAndResumes(t *testing.T) {
 	}
 	f.exit("coder", 0)
 	f.noteExit(cfg)
-	fresh, err := f.launchOnce(cfg, sessionStartOptions{NewSession: true})
+	fresh, err := f.launchOnce(cfg, sessionStartOptions{Override: "new"})
 	if err != nil || fresh.Assigned.ID == rec.Assigned.ID || fresh.Previous[0].Why != agentsession.WhyNewSession {
-		t.Fatalf("--new-session replaces it: %v %+v", err, fresh)
+		t.Fatalf("--agent-session=new replaces it: %v %+v", err, fresh)
 	}
 }
 
@@ -612,9 +621,7 @@ func TestOnlyDeclaredSessionBoxesAreTracked(t *testing.T) {
 	newIdentityFixture(t)
 	for name, cfg := range map[string]*agentbox.Config{
 		"agentless": {Name: "chat", Space: "work", Agent: "none", Account: "none"},
-		"manual":    {Name: "m", Space: "work", Agent: "claude", Account: "main", AgentSession: &agentbox.AgentSession{Resume: "manual"}},
-		"legacy":    claudeBox("--continue"),
-		"pinned":    {Name: "astra", Space: "work", Agent: "codex", Account: "main", AgentExtraArgs: []string{"resume", "4f9a2c1e-8b3d-4e7a-9c5f-1d2e3f4a5b6c"}},
+		"manual":    {Name: "m", Space: "work", Agent: "claude", Account: "main", AgentSession: &agentbox.AgentSession{Default: "unmanaged"}},
 	} {
 		if tr, _, err := sessionTrackingFor(cfg); err != nil || tr != nil {
 			t.Errorf("%s: tracked=%v err=%v", name, tr != nil, err)
@@ -632,14 +639,14 @@ func TestOnlyDeclaredSessionBoxesAreTracked(t *testing.T) {
 		{"--fork", "a"}, {"--no-session"},
 	} {
 		pi.AgentExtraArgs = args
-		if tr, policy, err := sessionTrackingFor(pi); err != nil || tr != nil || policy.Policy != agentsession.PolicyManual {
+		if tr, policy, err := sessionTrackingFor(pi); err != nil || tr == nil || policy.Policy != agentsession.PolicyKeep {
 			t.Errorf("Pi %v: tracked=%v policy=%+v err=%v", args, tr != nil, policy, err)
 		}
 	}
 	explicit := claudeBox("--resume", "x")
-	explicit.AgentSession = &agentbox.AgentSession{Resume: "last"}
-	if _, _, err := sessionTrackingFor(explicit); err == nil || !strings.Contains(err.Error(), "--agent-session-resume manual") {
-		t.Fatalf("explicit last with --resume = %v", err)
+	explicit.AgentSession = &agentbox.AgentSession{Default: "keep"}
+	if tr, _, err := sessionTrackingFor(explicit); err != nil || tr == nil {
+		t.Fatalf("explicit keep with --resume = %v", err)
 	}
 }
 
@@ -681,12 +688,16 @@ func TestRestartOfferDescribesConversations(t *testing.T) {
 		status *agentsession.Status
 		want   string
 	}{
-		{nil, "resume it yourself"},
-		{&agentsession.Status{Tracked: true, ID: "0b8f6e3c-1d2a-4f5b-8c7d-9e0f1a2b3c4d", Policy: "last (default)"}, "requests conversation 0b8f6e3c-1d2a-4f5b-8c7d-9e0f1a2b3c4d again"},
-		{&agentsession.Status{Tracked: true, ID: "0b8f6e3c-1d2a-4f5b-8c7d-9e0f1a2b3c4d", Policy: "last (default)",
+		{nil, "the agent session default is unavailable"},
+		{&agentsession.Status{Policy: "new", Tracked: true, Note: agentsession.Untracked}, "with --agent-session-default=new, yoloctl requests a new conversation"},
+		{&agentsession.Status{Policy: "keep", Tracked: true}, "the session requests a new tracked conversation"},
+		{&agentsession.Status{Policy: "keep", Tracked: true, ID: "old",
+			Launch: &agentsession.LaunchView{State: agentsession.StateAllocated, Kind: agentsession.KindLearn}}, "the session requests a new tracked conversation"},
+		{&agentsession.Status{Tracked: true, ID: "0b8f6e3c-1d2a-4f5b-8c7d-9e0f1a2b3c4d", Policy: "keep (default)"}, "requests conversation 0b8f6e3c-1d2a-4f5b-8c7d-9e0f1a2b3c4d again"},
+		{&agentsession.Status{Tracked: true, ID: "0b8f6e3c-1d2a-4f5b-8c7d-9e0f1a2b3c4d", Policy: "keep (default)",
 			Current: &agentsession.CurrentView{ID: "7c9e6679-7425-40de-944b-e07fc1f90ae7", Source: "clear"}}, "requests conversation 7c9e6679-7425-40de-944b-e07fc1f90ae7, the one the agent last reported"},
-		{&agentsession.Status{Tracked: true, Note: agentsession.Untracked}, "started before tracking"},
-		{&agentsession.Status{Note: "not tracked: manual"}, "not resumed automatically"},
+		{&agentsession.Status{Tracked: true, Note: agentsession.Untracked}, "conversation status: " + agentsession.Untracked},
+		{&agentsession.Status{Note: "not tracked: manual"}, "conversation status: not tracked: manual"},
 	} {
 		if got := restartConversationNote(tc.status); !strings.Contains(got, tc.want) || strings.Contains(got, "resumed successfully") {
 			t.Errorf("%+v: %q, want %q", tc.status, got, tc.want)
@@ -695,14 +706,14 @@ func TestRestartOfferDescribesConversations(t *testing.T) {
 }
 
 // The admin attach fast path joins a live holder without the ensure;
-// --new-session must never take it.
+// --agent-session=new must never take it.
 func TestNewSessionBypassesTheAttachFastPath(t *testing.T) {
 	if !attachFastPathEligible(true, true, "box attach", []string{"coder"}, false, false) {
 		t.Fatal("the ordinary admin attach lost its fast path")
 	}
 	for _, path := range []string{"box attach", "attach"} {
 		if attachFastPathEligible(true, true, path, []string{"coder"}, false, true) {
-			t.Fatalf("%s --new-session took the fast path", path)
+			t.Fatalf("%s --agent-session=new took the fast path", path)
 		}
 	}
 }
@@ -726,11 +737,11 @@ func TestSpaceOperationWitnessEndsAtRelease(t *testing.T) {
 		return nil
 	}}
 	attach.Flags().String("space", "work", "")
-	attach.Flags().Bool(newSessionFlag, false, "")
+	attach.Flags().String(sessionFlag, "", "")
 	box.AddCommand(attach)
 	root.AddCommand(box)
 	registerSpaceOperations(root)
-	root.SetArgs([]string{"box", "attach", "coder", "--space", "work", "--new-session"})
+	root.SetArgs([]string{"box", "attach", "coder", "--space", "work", "--agent-session=new"})
 	if err := root.ExecuteContext(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -790,7 +801,7 @@ func TestOwnershipInventoryRefusesUnknownLiveness(t *testing.T) {
 	}
 }
 
-// B1: --new-session on a running box refuses with the record unchanged while
+// B1: --agent-session=new on a running box refuses with the record unchanged while
 // the holder or its marker cannot be ruled out.
 func TestNewSessionRefusesUnknownLiveness(t *testing.T) {
 	f := newIdentityFixture(t)
@@ -813,15 +824,15 @@ func TestNewSessionRefusesUnknownLiveness(t *testing.T) {
 	} {
 		reset()
 		set()
-		if err := liveHolderError(t.Context(), container.New("work"), "coder"); err == nil {
-			t.Errorf("%s: --new-session allowed", name)
+		if running, err := sessionMayRun(t.Context(), container.New("work"), "coder"); err == nil && !running {
+			t.Errorf("%s: --agent-session=new allowed", name)
 		}
 		if rec, _, _ := agentsession.Load("work", "coder"); !reflect.DeepEqual(rec, before) {
 			t.Errorf("%s: record changed", name)
 		}
 	}
 	reset()
-	if err := liveHolderError(t.Context(), container.New("work"), "coder"); err != nil {
+	if running, err := sessionMayRun(t.Context(), container.New("work"), "coder"); err != nil || running {
 		t.Fatalf("definite absence refused: %v", err)
 	}
 }
@@ -831,7 +842,7 @@ func TestNewSessionRefusesUnknownLiveness(t *testing.T) {
 func TestGenerationsStayMonotonicAcrossRetirement(t *testing.T) {
 	f := newIdentityFixture(t)
 	cfg := claudeBox()
-	for i, opts := range []sessionStartOptions{{}, {NewSession: true}, {NewSession: true}, {}} {
+	for i, opts := range []sessionStartOptions{{}, {Override: "new"}, {Override: "new"}, {}} {
 		rec, err := f.launchOnce(cfg, opts)
 		if err != nil {
 			t.Fatal(err)
@@ -843,7 +854,7 @@ func TestGenerationsStayMonotonicAcrossRetirement(t *testing.T) {
 		f.noteExit(cfg)
 	}
 	never := claudeBox()
-	never.AgentSession = &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeNever}
+	never.AgentSession = &agentbox.AgentSession{Default: agentbox.AgentSessionNew}
 	rec, err := f.launchOnce(never, sessionStartOptions{})
 	if err != nil || rec.Launch.Generation != 5 || len(rec.Previous) != 3 {
 		t.Fatalf("never policy restarted the generations: %+v %v", rec, err)
@@ -953,10 +964,10 @@ func (f *identityFixture) observeLast(cfg *agentbox.Config, id string, start, ef
 	defer l.Release()
 	o := &agentsession.Observed{ID: id, At: start, Generation: l.rec.Launch.Generation}
 	if effort != "" {
-		o.Effort = &agentsession.ObservedValue{Value: effort, At: effortAt, Session: id}
+		o.Effort = &agentsession.ObservedValue{Value: effort, At: effortAt, Session: id, Source: "statusline"}
 	}
 	if model != "" {
-		o.Model = &agentsession.ObservedValue{Value: model, At: effortAt, Session: id}
+		o.Model = &agentsession.ObservedValue{Value: model, At: effortAt, Session: id, Source: "statusline"}
 	}
 	l.rec.Observed = o
 	if err := l.save(); err != nil {
@@ -964,11 +975,7 @@ func (f *identityFixture) observeLast(cfg *agentbox.Config, id string, start, ef
 	}
 }
 
-// A resume carries the effort and model its own conversation last reported,
-// after the box's own args, so they win over the box's --effort/--model;
-// anything else (no report, an unlisted effort, a model that is not a plain
-// id, another conversation's reports, a new conversation) leaves the argv as
-// today.
+// Carry a complete selection before the untouched personal suffix.
 func TestResumeCarriesTheConversationsLastEffortAndModel(t *testing.T) {
 	start := time.Unix(150, 0)
 	box := []string{"--effort", "high", "--model", "opus"}
@@ -977,8 +984,8 @@ func TestResumeCarriesTheConversationsLastEffortAndModel(t *testing.T) {
 		other               bool
 		want                []string // tail after the resume's default args
 	}{
-		{name: "observed xhigh and fable", effort: "xhigh", model: "claude-fable-5-1", want: append(slices.Clone(box), "--effort", "xhigh", "--model", "claude-fable-5-1")},
-		{name: "effort only", effort: "max", want: append(slices.Clone(box), "--effort", "max")},
+		{name: "observed xhigh and fable", effort: "xhigh", model: "claude-fable-5-1", want: slices.Concat([]string{"--effort", "xhigh", "--model", "claude-fable-5-1"}, box)},
+		{name: "effort only", effort: "max", want: box},
 		{name: "no report", want: box},
 		{name: "unlisted effort, option-like model", effort: "ultra", model: "--append-system-prompt=x", want: box},
 		{name: "another conversation", effort: "xhigh", model: "claude-fable-5-1", other: true, want: box},
@@ -1080,7 +1087,7 @@ func TestTrackedStoppedBoxRecordsItsLostHolder(t *testing.T) {
 		t.Fatalf("err %v removed %d", err, removed)
 	}
 	rec, _, err := agentsession.Load("work", "coder")
-	if err != nil || rec.Launch == nil || rec.Launch.State != agentsession.StateUncertain || !strings.Contains(rec.Launch.Detail, "holder died") {
+	if err != nil || rec.Launch == nil || rec.Launch.State != agentsession.StateClosed || rec.Launch.ExitCode != nil {
 		t.Fatalf("the lost launch was not recorded: %+v %v", rec.Launch, err)
 	}
 }
@@ -1088,14 +1095,14 @@ func TestTrackedStoppedBoxRecordsItsLostHolder(t *testing.T) {
 func TestTrackedLaunchPiModelOnlyOnFreshConversation(t *testing.T) {
 	const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
 	for _, tc := range []struct{ name, model, effort string }{
-		{"change", "gateway/one/model-b", "low"}, {"clear", "", ""}, {"unchanged", "opus", "high"},
+		{"change", "gateway/one/model-b", "low"}, {"clear", "", ""}, {"unchanged", "one/opus", "high"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newObserveFixture(t)
 			old := preparePiRecipeFn
 			t.Cleanup(func() { preparePiRecipeFn = old })
 			preparePiRecipeFn = func(string, int, int) error { return nil }
-			cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "pi", Account: "main", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Model: "opus", Effort: "high"}
+			cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "pi", Account: "main", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Model: "one/opus", Effort: "high"}
 			if err := cfg.Save(); err != nil {
 				t.Fatal(err)
 			}
@@ -1112,8 +1119,8 @@ func TestTrackedLaunchPiModelOnlyOnFreshConversation(t *testing.T) {
 					t.Fatalf("holder %d argv %q, want %q", index, argv, want)
 				}
 			}
-			checkArgs(0, "pi", "--model", "opus", "--thinking", "high")
-			if marker.ModelSelection == nil || *marker.ModelSelection != (session.ModelSelection{Model: "opus", Effort: "high", Source: "pi argv"}) {
+			checkArgs(0, "pi", "--provider", "one", "--model", "opus", "--thinking", "high")
+			if marker.ModelSelection == nil || *marker.ModelSelection != (session.ModelSelection{Provider: "one", Model: "opus", Effort: "high", Source: "pi argv", Reason: "Model one/opus is not mapped. yoloctl passed it unchanged."}) {
 				t.Fatalf("initial marker %+v", marker)
 			}
 			f.reports[first.Launch.Generation] = []observe.Observation{{Offset: 10, Event: "SessionStart", SessionID: id, Source: "startup", AgentTS: sessionNow(), Model: "reported-c", Effort: "medium"}}
@@ -1143,12 +1150,12 @@ func TestTrackedLaunchPiModelOnlyOnFreshConversation(t *testing.T) {
 			}
 			checkArgs(1, "pi", "--session", id)
 			selection := f.marker[cfg.Name].ModelSelection
-			if tc.model == "" && selection != nil || tc.model != "" && (selection == nil || *selection != (session.ModelSelection{Reason: "resuming with the conversation's native selection"})) {
+			if tc.model == "" && selection != nil || tc.model != "" && (selection == nil || *selection != (session.ModelSelection{Reason: "The saved request is for a new conversation. yoloctl asked the agent to resume the previous conversation."})) {
 				t.Fatalf("resume selection %+v", selection)
 			}
 			f.exit(cfg.Name, 0)
 			f.noteExit(cfg)
-			fresh, err := f.planObserved(cfg, sessionStartOptions{NewSession: true})
+			fresh, err := f.planObserved(cfg, sessionStartOptions{Override: "new"})
 			if err != nil || fresh.Launch.Kind != agentsession.KindLearn || len(f.starts) != 3 {
 				t.Fatalf("fresh %+v: %v", fresh, err)
 			}
@@ -1158,7 +1165,7 @@ func TestTrackedLaunchPiModelOnlyOnFreshConversation(t *testing.T) {
 			case "clear":
 				checkArgs(2, "pi")
 			case "unchanged":
-				checkArgs(2, "pi", "--model", "opus", "--thinking", "high")
+				checkArgs(2, "pi", "--provider", "one", "--model", "opus", "--thinking", "high")
 			}
 		})
 	}
@@ -1208,12 +1215,12 @@ func TestAllocatedResumeAfterModelSave(t *testing.T) {
 					}
 					reserved, id := *l.rec.Launch, l.rec.Assigned.ID
 					if stop {
-						if err := l.noteSandboxReplaced("stopped"); err != nil {
+						if err := settlePreviousLaunch(held(t.Context()), nil, cfg, l.lock, "stopped"); err != nil {
 							t.Fatal(err)
 						}
 					}
 					l.Release()
-					got, err := f.launchOnce(cfg, sessionStartOptions{NewSession: fresh})
+					got, err := f.launchOnce(cfg, testLaunchOptions(fresh))
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -1222,7 +1229,11 @@ func TestAllocatedResumeAfterModelSave(t *testing.T) {
 					}
 					selection := f.marker[cfg.Name].ModelSelection
 					if !fresh {
-						if got.Launch.Generation != reserved.Generation || got.Launch.Token != reserved.Token || got.Target() != id || f.resumeIDs[0] != id || !slices.Contains(f.starts[0], id) || selection == nil || selection.Reason != "resuming with the conversation's native selection" {
+						reason := "The saved request is for a new conversation. yoloctl asked the agent to resume the previous conversation."
+						if agent == "opencode" {
+							reason = "resuming with the conversation's native selection"
+						}
+						if got.Launch.Generation != reserved.Generation || got.Launch.Token != reserved.Token || got.Target() != id || f.resumeIDs[0] != id || !slices.Contains(f.starts[0], id) || selection == nil || selection.Reason != reason {
 							t.Fatalf("retry %+v %+v %q", got, selection, f.starts[0])
 						}
 						return
@@ -1241,7 +1252,7 @@ func TestAllocatedResumeAfterModelSave(t *testing.T) {
 						if selection != nil {
 							t.Fatalf("Codex uses requirements: %+v", selection)
 						}
-					} else if selection == nil || selection.Reason != "" || selection.Model == "" || selection.Effort != cfg.Effort || !slices.Contains(f.starts[0], selection.Model) {
+					} else if selection == nil || selection.Model == "" || selection.Effort != cfg.Effort || !slices.Contains(f.starts[0], selection.Model) {
 						t.Fatalf("missing fresh selection: %+v %q", selection, f.starts[0])
 					}
 				})
@@ -1250,54 +1261,41 @@ func TestAllocatedResumeAfterModelSave(t *testing.T) {
 	}
 }
 
-func TestAgyCarryReportsOnlyRetainedNativeOptions(t *testing.T) {
+func TestAgyCarryBeforePersonalOptions(t *testing.T) {
 	const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
-	const resume = "resuming with the conversation's native selection"
-	const override = " in the native agent arguments overrides the requested model and effort"
-	for _, tc := range []struct {
-		name            string
-		extra, want     []string
-		reason          string
-		unsafe, noCarry bool
-	}{
-		{"separate", []string{"--effort", "low"}, []string{"--model", agyModelLabel}, resume, false, false},
-		{"inline", []string{"--effort=low"}, []string{"--model", agyModelLabel}, resume, false, false},
-		{"model survives", []string{"--effort=low", "--model", "native"}, []string{"--model", "native", "--model", agyModelLabel}, "--model" + override, false, false},
-		{"unsafe removal", []string{"--effort"}, []string{"--effort"}, "--effort" + override, true, false},
-		{"no carry", []string{"--effort=low"}, []string{"--effort=low"}, "--effort" + override, false, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newObserveFixture(t)
-			prompt := []string{"--", "--model", "prompt"}
-			cfg := agyBox(slices.Concat(tc.extra, prompt)...)
-			cfg.Model, cfg.Effort = "neon", "high"
-			learnedAgy(t, f, cfg, id)
-			if tc.noCarry {
-				f.reports[1][0].Model = ""
-			}
-			if !slices.Equal(f.starts[0][len(f.starts[0])-len(cfg.AgentExtraArgs):], cfg.AgentExtraArgs) || !strings.Contains(f.notices.String(), "--effort"+override) {
-				t.Fatalf("fresh arguments %q %s", f.starts[0], &f.notices)
-			}
-			f.notices.Reset()
-			if _, err := f.planObserved(cfg, sessionStartOptions{}); err != nil {
-				t.Fatal(err)
-			}
-			argv := f.starts[1]
-			want := slices.Concat(tc.want, prompt)
-			if len(argv) < len(want) || !slices.Equal(argv[len(argv)-len(want):], want) || strings.Count(strings.Join(argv, " "), agyModelLabel) != strings.Count(strings.Join(want, " "), agyModelLabel) {
-				t.Fatalf("argv %q want tail %q", argv, want)
-			}
-			log := f.notices.String()
-			if strings.Contains(log, "cannot be separated safely") != tc.unsafe || strings.Count(log, override) != strings.Count(tc.reason, override) || strings.HasSuffix(tc.reason, override) && !strings.Contains(log, tc.reason) {
-				t.Fatalf("warnings %q", log)
-			}
-			b := boxstate.Box{Config: cfg, Session: boxstate.SessionInfo{ModelSelection: f.marker[cfg.Name].ModelSelection}}
-			r := inspectReport{ModelResolution: buildInspectModelResolution(b)}
-			var out strings.Builder
-			if err := writeInspectHuman(&out, r); err != nil || r.ModelResolution.Launch == nil || *r.ModelResolution.Launch != (session.ModelSelection{Reason: tc.reason}) || !strings.Contains(out.String(), "  Launch: "+tc.reason+"\n") {
-				t.Fatalf("inspect %v %s", err, &out)
-			}
-		})
+	for _, extra := range [][]string{{"--effort", "low"}, {"--effort=low"}, {"--effort=low", "--model", "native"}, {"--effort"}} {
+		for _, complete := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%q/complete=%t", extra, complete), func(t *testing.T) {
+				f := newObserveFixture(t)
+				cfg := agyBox(slices.Concat(extra, []string{"--", "--model", "prompt"})...)
+				cfg.Model, cfg.Effort = "neon", "high"
+				learnedAgy(t, f, cfg, id)
+				if !complete {
+					f.reports[1][0].Effort = ""
+				}
+				if !slices.Equal(f.starts[0][len(f.starts[0])-len(cfg.AgentExtraArgs):], cfg.AgentExtraArgs) {
+					t.Fatalf("fresh arguments %q", f.starts[0])
+				}
+				f.notices.Reset()
+				if _, err := f.planObserved(cfg, sessionStartOptions{}); err != nil {
+					t.Fatal(err)
+				}
+				argv := f.starts[1]
+				want := cfg.AgentExtraArgs
+				expected := session.ModelSelection{Reason: "The saved request is for a new conversation. yoloctl asked the agent to resume the previous conversation."}
+				if complete {
+					want = slices.Concat([]string{"--model", agyModelLabel}, want)
+					expected.Model, expected.Source = agyModelLabel, "resume"
+				}
+				if len(argv) < len(want) || !slices.Equal(argv[len(argv)-len(want):], want) || slices.Contains(argv, agyModelLabel) != complete {
+					t.Fatalf("argv %q want tail %q", argv, want)
+				}
+				r := buildInspectModelResolution(boxstate.Box{Config: cfg, Session: boxstate.SessionInfo{ModelSelection: f.marker[cfg.Name].ModelSelection}})
+				if r == nil || r.Launch == nil || *r.Launch != expected || strings.Contains(f.notices.String(), "overrides") {
+					t.Fatalf("launch %+v, notices %s", r, &f.notices)
+				}
+			})
+		}
 	}
 }
 
@@ -1321,7 +1319,7 @@ func TestPiTrackedCommandPosition(t *testing.T) {
 							cfg.Model, cfg.Effort = "one/model-a", "high"
 						}
 						assigned := verb == "assigned" || verb == "after assignment"
-						command := verb != "after assignment" && verb != "after delimiter" && verb != "prompt operand"
+
 						if assigned || verb == "split" {
 							p, err := agentprofile.Lookup("pi")
 							if err != nil {
@@ -1361,18 +1359,17 @@ func TestPiTrackedCommandPosition(t *testing.T) {
 						}
 						var want []string
 						selection := f.marker[cfg.Name].ModelSelection
-						if command {
-							checkPiCommandSelection(t, selection, requested)
-						} else {
-							if bound {
-								want = append(want, "--extension", features.PiRecipeExtension)
+						if bound {
+							want = append(want, "--extension", features.PiRecipeExtension)
+						}
+						if requested {
+							if selection == nil || selection.Model != "model-a" {
+								t.Fatalf("missing model %+v", selection)
 							}
-							if requested && !assigned {
-								want = append(want, "--provider", "one", "--model", "model-a", "--thinking", "high")
-							}
-							want = append(want, "-e", boxskills.PromptDir(cfg.Name)+"/pi.mjs")
+							want = append(want, "--provider", "one", "--model", "model-a", "--thinking", "high")
 						}
 						want = append(want, l.profile.DefaultArgs...)
+						want = append(want, "-e", boxskills.PromptDir(cfg.Name)+"/pi.mjs")
 						if assigned {
 							want = append(want, "--session-id", l.rec.Assigned.ID)
 						}
@@ -1381,5 +1378,35 @@ func TestPiTrackedCommandPosition(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func testLaunchOptions(fresh bool) sessionStartOptions {
+	if fresh {
+		return sessionStartOptions{Override: "new"}
+	}
+	return sessionStartOptions{}
+}
+
+func TestCarryAfterModelSwitch(t *testing.T) {
+	f := newObserveFixture(t)
+	cfg := claudeBox()
+	first, err := f.planObserved(cfg, sessionStartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := first.Assigned.ID
+	f.reports[1] = []observe.Observation{
+		{Offset: 10, Event: observe.StatusLine, SessionID: id, SelectionRead: true, Model: "opus", Effort: "high", AgentTS: sessionNow()},
+		{Offset: 20, Event: "PostModelSwitch", SessionID: id, Model: "sonnet", AgentTS: sessionNow()},
+	}
+	f.exit(cfg.Name, 0)
+	f.noteExit(cfg)
+	if _, err := f.planObserved(cfg, sessionStartOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	argv := f.starts[1]
+	if i := slices.Index(argv, "--resume"); i < 0 || i+1 >= len(argv) || argv[i+1] != id || slices.Contains(argv, "--model") || slices.Contains(argv, "--effort") {
+		t.Fatalf("resume after model switch: %q", argv)
 	}
 }

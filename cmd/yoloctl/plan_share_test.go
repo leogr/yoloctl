@@ -206,7 +206,7 @@ func TestSharedPlanSurvivesAnyDeclarationEdit(t *testing.T) {
 	for name, edit := range map[string]func(*agentbox.Config){
 		"pi":        func(c *agentbox.Config) { c.Agent = "pi" },
 		"agentless": func(c *agentbox.Config) { c.Agent, c.Account = account.None, account.None },
-		"manual":    func(c *agentbox.Config) { c.AgentExtraArgs = []string{"--continue"} },
+		"manual":    func(c *agentbox.Config) { c.AgentSession = &agentbox.AgentSession{Default: "unmanaged"} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			planTest(t)
@@ -460,7 +460,7 @@ func TestParticipantRuntimeCarriesPlanAndSession(t *testing.T) {
 		t.Fatalf("current launch: plan %+v session %+v", rt.Plan, rt.Session)
 	}
 	b.State.Session.State = boxstate.SessionNone
-	if rt := fixtureParticipantRuntime(b); rt.Plan != shared || rt.Session != nil {
+	if rt := fixtureParticipantRuntime(b); rt.Plan != shared || rt.Session == nil || !rt.Historical {
 		t.Fatalf("not running: plan %+v session %+v", rt.Plan, rt.Session)
 	}
 }

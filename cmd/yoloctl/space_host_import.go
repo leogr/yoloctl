@@ -512,7 +512,7 @@ func importPublicationKeys(plan hostdefinitions.Plan) []hostdefinitions.Key {
 	return keys
 }
 
-func (h *hostSpaceImport) prepare(cmd *cobra.Command, lock *hostcatalog.Lock, name, scratch string, manifest spacearchive.Manifest, seed *controller.StoreBundle) (*spaceconfig.Bootstrap, *hostdefinitions.Receipt, error) {
+func (h *hostSpaceImport) prepare(cmd *cobra.Command, lock *hostcatalog.Lock, name, scratch string, manifest spacearchive.Manifest, seed *controller.StoreBundle, notices map[string]string) (*spaceconfig.Bootstrap, *hostdefinitions.Receipt, error) {
 	local, err := localHostDefinitions(cmd.Context(), lock.Root())
 	if err != nil {
 		return nil, nil, err
@@ -557,6 +557,11 @@ func (h *hostSpaceImport) prepare(cmd *cobra.Command, lock *hostcatalog.Lock, na
 			}
 			if err := importCatalogProblems(result); err != nil {
 				return err
+			}
+			for name, reading := range result.Boxes {
+				if reading.ModelNotice != "" {
+					notices[name] = reading.ModelNotice
+				}
 			}
 			seed.Boxes = result.Resolved
 			return nil

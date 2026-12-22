@@ -22,8 +22,8 @@ func versionModel(at time.Time) *Model {
 		{Nick: "leo", Account: "mleo"}, {Nick: "astra", Account: "mastra"}, {Nick: "agy", Account: "magy"}, {Nick: "qa", Account: "mqa"},
 	}})
 	m.Update(AgentsMsg{At: at, Agents: map[string]string{"mastra": "codex", "magy": "agy", "mqa": "codex"}, Runtime: map[string]AgentRuntime{
-		"mastra": {Model: RuntimeValue{"gpt-6-astra", SourceQuery}, Effort: RuntimeValue{"high", SourceQuery},
-			Version: RuntimeValue{"0.166.0", SourceQuery}},
+		"mastra": {Model: RuntimeValue{Value: "gpt-6-astra", Source: SourceQuery}, Effort: RuntimeValue{Value: "high", Source: SourceQuery},
+			Version: RuntimeValue{Value: "0.166.0", Source: SourceQuery}},
 		"magy": {Note: "agent reports are no-report", Hint: agyHint},
 		"mqa":  {Note: "no agent reports for this box"},
 	}})

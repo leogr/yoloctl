@@ -63,4 +63,4 @@ metrics sample alone leaves them unavailable. [3](#source-3)
 12. <a id="source-12"></a> [Profile presentation](../../internal/agentprofile/usage.go#L5-L46) — optional wording and local catalog snapshot.
 13. <a id="source-13"></a> [Claude wording](../../internal/agentprofile/builtin/claude.yaml#L179) — reset timestamps and eligibility.
 14. <a id="source-14"></a> [Codex wording](../../internal/agentprofile/builtin/codex.yaml#L135) — inline resets, credits and eligibility.
-15. <a id="source-15"></a> [Antigravity wording](../../internal/agentprofile/builtin/agy.yaml#L64-L74) — quota, countdown and eligibility.
+15. <a id="source-15"></a> [Antigravity wording](../../internal/agentprofile/builtin/agy.yaml#L57-L67) — quota, countdown and eligibility.

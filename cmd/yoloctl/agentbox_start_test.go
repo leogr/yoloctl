@@ -192,6 +192,14 @@ case "$*" in
       cat "$START_TEST_FIXTURE/same$state.json"
     fi ;;
   *'sudo test -S '*) test -f "$START_TEST_FIXTURE/holder" ;;
+  *'systemctl is-active '*) if [ -f "$START_TEST_FIXTURE/active" ]; then echo active; else echo inactive; fi ;;
+  *'echo present;'*/active)
+    if [ -f "$START_TEST_FIXTURE/active" ]; then
+      echo present
+      cat "$START_TEST_FIXTURE/active"
+    else
+      echo absent
+    fi ;;
   *'sudo cat '*/active) cat "$START_TEST_FIXTURE/active" ;;
   *'sudo cat '*/last-exit) cat "$START_TEST_FIXTURE/last-exit" ;;
   *'sudo cat '*/refused) cat "$START_TEST_FIXTURE/refused" ;;

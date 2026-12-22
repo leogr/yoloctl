@@ -98,47 +98,43 @@ func (r Resolver) enrichSessionSummary(ctx context.Context, boxes []Box) ([]Box,
 	optional, cancel := context.WithTimeout(ctx, sessionSummaryAllowance)
 	defer cancel()
 
-	// Use the same small fan-out as holder telemetry. Keep results separate
-	// while conversation projection consumes the resolved rows in order.
+	// A conversation read must use the completed holder proof for its own
+	// row. The same small fan-out keeps an unavailable source from delaying
+	// healthy holders' reads until the optional allowance has expired.
 	const holderReaders = 8
 	pending := make(chan int, len(boxes))
-	type holderProbe struct {
-		build SessionBuild
-		stats session.Stats
-	}
-	probes := make([]holderProbe, len(boxes))
-	for i, box := range boxes {
-		if r.HolderStats != nil && box.Session.State == SessionRunning && box.Session.Build == SessionBuildUnknown {
-			pending <- i
-		}
+	for i := range boxes {
+		pending <- i
 	}
 	close(pending)
 	var readers sync.WaitGroup
-	for range min(holderReaders, len(pending)) {
+	for range min(holderReaders, len(boxes)) {
 		readers.Go(func() {
 			for i := range pending {
-				if optional.Err() != nil {
-					return
+				box := &boxes[i]
+				if box.Session.State == SessionRunning && box.Session.Build == SessionBuildUnknown {
+					var build SessionBuild
+					var stats session.Stats
+					if r.HolderStats != nil && optional.Err() == nil {
+						build, stats = r.HolderStats(optional, box.Name)
+					}
+					if box.Session.LaunchPolicy != "" && r.HolderRun != nil && optional.Err() == nil {
+						box.Session.matchHolderRun(r.HolderRun(optional, box.Space, box.Name))
+					}
+					box.Session.acceptHolderStats(build, stats)
 				}
-				probes[i].build, probes[i].stats = r.HolderStats(optional, boxes[i].Name)
+				if r.Conversation != nil && box.Config != nil && box.Runtime != RuntimeUnavailable {
+					box.Conversation = r.Conversation(optional, *box)
+					if box.Conversation != nil && box.Session.State != SessionRunning {
+						box.Session.LaunchPolicy = box.Conversation.LaunchPolicy
+					}
+				}
 			}
 		})
-	}
-	if r.Conversation != nil {
-		for i, box := range boxes {
-			if box.Config != nil && box.Runtime != RuntimeUnavailable {
-				boxes[i].Conversation = r.Conversation(optional, box)
-			}
-		}
 	}
 	readers.Wait()
 	if err := ctx.Err(); err != nil {
 		return nil, err
-	}
-	for i, probe := range probes {
-		if boxes[i].Session.Build == SessionBuildUnknown {
-			boxes[i].Session.acceptHolderStats(probe.build, probe.stats)
-		}
 	}
 	return boxes, nil
 }

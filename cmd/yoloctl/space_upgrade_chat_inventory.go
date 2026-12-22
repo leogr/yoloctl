@@ -314,7 +314,7 @@ func readRetainedChatSnapshot(ctx context.Context, store managedchat.Store, req 
 		previous := spaceenv.CatalogDirectory()
 		spaceenv.UseCatalogSnapshot(catalogs)
 		defer spaceenv.UseCatalogSnapshot(previous)
-		if err := upgradeFeatureCollision(store.Space); err != nil {
+		if _, err := loadUpgradeFeatures(store.Space); err != nil {
 			return chatUpgradeInventory{}, err
 		}
 	}
@@ -562,7 +562,8 @@ func (r *retainedChatReader) recheckRoom(ctx context.Context, boot *spaceconfig.
 		}
 	}
 	if r.reviewed == nil {
-		return upgradeFeatureCollision(boot.Name)
+		_, err := loadUpgradeFeatures(boot.Name)
+		return err
 	}
 	if !sameUpgradeVMSelection(r.reviewed, boot) {
 		return fmt.Errorf("the retained VM selection changed. Run yoloctl space upgrade %s again", boot.Name)

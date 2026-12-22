@@ -1,9 +1,12 @@
 package modelcatalog
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -77,5 +80,42 @@ func TestRegistrySharesVersionedTablesAcrossExactImages(t *testing.T) {
 	}
 	if _, err := restarted.Load(first, "linux/arm64"); err == nil {
 		t.Fatal("reused the table for another platform")
+	}
+}
+
+func TestCodexPublicationNeedsTheBaseAndOnlyItsSelectedTable(t *testing.T) {
+	registry := Registry{Root: t.TempDir()}
+	const platform = "linux/amd64"
+	image := "sha256:" + strings.Repeat("a", 64)
+	if _, err := registry.CodexPublication(image, platform, true); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("missing registration: %v", err)
+	}
+	table := &Catalog{Version: "0.1.0", Platform: platform}
+	base := ""
+	if err := registry.Save(image, platform, ImageModels{CodexVersion: table.Version, Codex: table, CodexSystemRequirements: &base}); err != nil {
+		t.Fatal(err)
+	}
+	key, err := registry.SaveCodexTable(table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(registry.Root, key)
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	for _, updated := range []bool{false, true} {
+		got, err := registry.CodexPublication(image, platform, updated)
+		if err != nil || got.CodexSystemRequirements == nil || got.Codex != nil {
+			t.Fatalf("usable base lost with table: %+v %v", got, err)
+		}
+	}
+	if err := os.Symlink("untrusted", file); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.CodexPublication(image, platform, false); err == nil {
+		t.Fatal("unsafe storage read as missing catalog")
+	}
+	if _, err := registry.CodexPublication(image, platform, true); err != nil {
+		t.Fatalf("read a superseded table: %v", err)
 	}
 }

@@ -106,17 +106,21 @@ func TestUpgradeNamesAnIgnoredWorkdirSourceOnce(t *testing.T) {
 		return
 	}
 	raw := upgradeFixtureBytes(t, "release/released.yaml")
-	for _, name := range []string{"box-a", "box-b"} {
+	for _, name := range []string{"box-a", "box-b", "box-c"} {
 		path, _ := layout.BoxPath("work", name)
 		body := bytes.ReplaceAll(raw, []byte("released"), []byte(name))
-		if name == "box-b" {
-			other := bytes.Replace(body, []byte("/var/lib/yoloctl/agentboxes/box-b"), []byte("/srv/elsewhere"), 1)
+		if name != "box-a" {
+			other := bytes.Replace(body, []byte("/var/lib/yoloctl/agentboxes/"+name), []byte("/srv/elsewhere"), 1)
 			if bytes.Equal(other, body) {
 				t.Fatal("the fixture has no ephemeral source")
 			}
 			body = other
 		}
-		if err := manifestio.Write(path, append(body, []byte("obsolete: true\n")...), 0600); err != nil {
+		// Box c only needs the schema conversion.
+		if name != "box-c" {
+			body = append(body, []byte("obsolete: true\n")...)
+		}
+		if err := manifestio.Write(path, body, 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -129,7 +133,7 @@ func TestUpgradeNamesAnIgnoredWorkdirSourceOnce(t *testing.T) {
 		}
 		return notice.String()
 	}
-	want := "Removed unknown settings from box box-a.\n" + ignoredSourceNotice("box-b", "/srv/elsewhere") + "\nRemoved unknown settings from box box-b.\n"
+	want := "Removed unknown settings from box box-a.\n" + ignoredSourceNotice("box-b", "/srv/elsewhere") + "\nRemoved unknown settings from box box-b.\n" + ignoredSourceNotice("box-c", "/srv/elsewhere") + "\n"
 	if got := run(); got != want {
 		t.Fatalf("got %q\nwant %q", got, want)
 	}
@@ -284,6 +288,7 @@ esac
 			if privileged {
 				raw = append(raw, []byte("privileged: true\n")...)
 			}
+			raw = bytes.Replace(raw, []byte("schema_version: 1"), []byte("schema_version: 2"), 1)
 			path, _ := layout.BoxPath("work", "ordinary")
 			if err := manifestio.Write(path, raw, 0600); err != nil {
 				t.Fatal(err)

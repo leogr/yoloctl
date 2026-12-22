@@ -1,5 +1,5 @@
 version: 1
-description: Start a fresh conversation and verify its AIRC listener
+description: Request a new conversation by restarting the box and verify its AIRC listener
 inputs:
   wake: {}
   interrupt: {default: "no"}
@@ -64,8 +64,7 @@ steps:
     then:
       - *idle
       - *capture
-      - type: {text: /new, on: prompt_empty}
-      - submit: {clear: switch}
+      - *restart
       - *idle
       - *fresh
       - type: {text: '/airc-listen ${clear_wake}', on: prompt_empty}

@@ -51,7 +51,7 @@ func TestTriggerGrantRechecksDeclarationEntryRunAndHolder(t *testing.T) {
 	if err := spaceenv.Configure(native); err != nil {
 		t.Fatal(err)
 	}
-	cfg := &agentbox.Config{SchemaVersion: 1, Name: "source", ID: agentbox.NewIdentity(), Space: native.Space, Agent: "none", Account: "none",
+	cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "source", ID: agentbox.NewIdentity(), Space: native.Space, Agent: "none", Account: "none",
 		Triggers: trigger.List{{Name: "action", On: trigger.SessionStarted, Run: trigger.Action{Command: []string{"box", "stop", "source"}}}}}
 	path, err := layout.BoxPath(cfg.Space, cfg.Name)
 	if err != nil {

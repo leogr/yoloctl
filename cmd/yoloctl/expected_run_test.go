@@ -158,44 +158,77 @@ func TestEnsureSessionDoesNotStartAnExpectedRunAgain(t *testing.T) {
 	}
 }
 
-// Directive 56: a running privileged box whose endpoint predates the main-session request is
-// restarted (one info line) only when one complete process read shows
-// nothing besides its PID 1; otherwise, or when that read fails, the warning
-// only and no restart. A box that needs no restart is left alone.
-func TestPrivilegedMainSessionRestartOnlyWhenIdle(t *testing.T) {
-	previousLauncher, previousCount, previousRestart, previousPrograms := boxLauncherFn, otherContainerProcessesFn, restartForMainSessionFn, olderProgramSetFn
-	t.Cleanup(func() {
-		boxLauncherFn, otherContainerProcessesFn, restartForMainSessionFn, olderProgramSetFn = previousLauncher, previousCount, previousRestart, previousPrograms
-	})
-	for _, tc := range []struct {
-		name     string
-		needs    bool
-		others   int
-		countErr error
-		restart  bool
-		want     string
-	}{
-		{"idle", true, 0, nil, true, "box coder was restarted to run this yoloctl version"},
-		{"an exec runs", true, 1, nil, false, "restart it (yoloctl box restart coder --space work) when nothing runs in it"},
-		{"unreadable inventory", true, 0, errors.New("permission denied"), false, "restart it (yoloctl box restart coder --space work) when nothing runs in it"},
-		{"an exec runs, older box programs", true, 1, nil, false, "recreate it (yoloctl box recreate coder --space work)"},
-		{"no restart needed", false, 0, nil, false, ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			_, c, _ := expectingRun(t, `"Id":"`+expectedRunID+`","State":{"Status":"running","Running":true,"Pid":42,"StartedAt":"2026-11-14T10:00:00.1Z"}`)
+// The older privileged endpoint can still launch via exec. Even when it
+// has no holder, starting a session cannot stop the current container.
+func TestRunningPrivilegedSessionNeverRestartsTheBox(t *testing.T) {
+	for _, route := range []string{"detached", "attach", "older programs", "join", "lost", "unknown"} {
+		t.Run(route, func(t *testing.T) {
+			dir := setupAgentStartFixture(t)
+			if err := os.WriteFile(filepath.Join(dir, "started"), nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			boxLauncherFn = func(context.Context, *container.Client, string, *container.Details) (agentbox.LauncherSupport, error) {
+				return agentbox.LauncherSupport{NeedsRestart: true, Privileged: true}, nil
+			}
+			oldPrograms := olderProgramSetFn
+			t.Cleanup(func() { olderProgramSetFn = oldPrograms })
+			olderProgramSetFn = func(*container.Details) bool { return route == "older programs" }
+			oldProbe := probeVMMarkerFn
+			t.Cleanup(func() { probeVMMarkerFn = oldProbe })
+			holderUnitActiveFn = func(context.Context, *container.Client, string) bool { return route == "join" }
+			unavailable := errors.New("unavailable marker")
+			marker := session.Marker{HolderPID: 41, StartedAt: sessionNow(), LaunchToken: startupToken}
+			probeVMMarkerFn = func(context.Context, *container.Client, string) (session.Marker, bool, error) {
+				if route == "unknown" {
+					return session.Marker{}, false, unavailable
+				}
+				return marker, route == "join" || route == "lost", nil
+			}
+			stops := recordStartFixtureStops(t)
+			var holders []session.UnitSpec
+			reached := swapHolderStart(t, &holders)
 			var out strings.Builder
 			t.Cleanup(bindCLITestLogger(t, &out))
-			boxLauncherFn = func(context.Context, *container.Client, string, *container.Details) (agentbox.LauncherSupport, error) {
-				return agentbox.LauncherSupport{NeedsRestart: tc.needs}, nil
+			ctx := container.WithExpectedRuns(held(t.Context()))
+			var err error
+			var joined string
+			switch route {
+			case "detached":
+				cmd := newAgentboxStartCmd()
+				cmd.SetContext(ctx)
+				result := runStartCommand(t, cmd, []string{"coder", "--space", "default", "--no-autoupdate", "--no-attach", "--agent-session=unmanaged"})
+				err = result.err
+				out.WriteString(result.output)
+			default:
+				_, err = ensureAgentSession(ctx, container.New("default"), "default", "coder", io.Discard, true, nil, sessionStartOptions{Override: "unmanaged", joinHolder: &joined})
 			}
-			olderProgramSetFn = func(*container.Details) bool { return strings.Contains(tc.name, "older box programs") }
-			otherContainerProcessesFn = func(int) (int, error) { return tc.others, tc.countErr }
-			restarts := 0
-			restartForMainSessionFn = func(context.Context, *container.Client, string, string, io.Writer) error { restarts++; return nil }
-			restarted, err := restartPrivilegedForMainSession(t.Context(), c, "work", "coder", io.Discard)
-			if err != nil || restarted != tc.restart || restarts != map[bool]int{true: 1}[tc.restart] ||
-				tc.want != "" && !strings.Contains(out.String(), tc.want) || tc.want == "" && out.Len() != 0 {
-				t.Fatalf("restarted %v (%d) err %v\n%s", restarted, restarts, err, out.String())
+			if len(*stops) != 0 {
+				t.Fatalf("teardown on %s: %v", route, *stops)
+			}
+			if strings.Contains(out.String(), "was restarted") {
+				t.Fatalf("reported a restart on %s without one: %q", route, out.String())
+			}
+			switch route {
+			case "join":
+				if err != nil || len(holders) != 0 || joined != marker.Identity() {
+					t.Fatalf("join=%q launches=%d err=%v", joined, len(holders), err)
+				}
+			case "lost":
+				if err == nil || !strings.Contains(err.Error(), "The session holder is gone. Run yoloctl box restart coder --space default to recover.") || len(holders) != 0 {
+					t.Fatalf("lost holder: launches=%d err=%v", len(holders), err)
+				}
+			case "unknown":
+				if !errors.Is(err, unavailable) || len(holders) != 0 {
+					t.Fatalf("probe failure: launches=%d err=%v", len(holders), err)
+				}
+			default:
+				want := agentbox.RestartWarning("default", "coder")
+				if route == "older programs" {
+					want = agentbox.RecreateWarning("default", "coder")
+				}
+				if !errors.Is(err, reached) || len(holders) != 1 || holders[0].StartMain || holders[0].MarkMain || !strings.Contains(out.String(), want) {
+					t.Fatalf("in-place launch: holders=%+v err=%v output=%s", holders, err, out.String())
+				}
 			}
 		})
 	}

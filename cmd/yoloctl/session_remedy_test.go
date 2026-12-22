@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -102,7 +104,7 @@ func TestStaleSessionGuidanceStatesOnlyWhatDriftProves(t *testing.T) {
 	mismatch := fmt.Errorf("session build/core mismatch; quit the old agent session and attach again with the selected build, or explicitly restart its box: %w", session.ErrBuildMismatch)
 	agentBox := func(b boxstate.Box) boxstate.Box {
 		b.Config = &agentbox.Config{Name: "astra", Agent: "codex", Account: "work"}
-		b.Conversation = &agentsession.Status{Provider: "codex", Policy: "tracked", Tracked: true, ID: "019a"}
+		b.Conversation = &agentsession.Status{Provider: "codex", Policy: "keep", Tracked: true, ID: "019a"}
 		return b
 	}
 	for _, c := range []struct {
@@ -116,11 +118,11 @@ func TestStaleSessionGuidanceStatesOnlyWhatDriftProves(t *testing.T) {
 			"cannot attach to, and box \"astra\" also requires recreation (" + imageDrift + "), which a restart refuses",
 			"inspect with yoloctl box inspect astra --space default-fc, then explicitly use yoloctl box recreate astra --space default-fc --no-attach and attach again",
 			"the workdir and the account's native state are kept, other files in the container are lost",
-			"the session requests conversation 019a again",
+			"the box requests conversation 019a again",
 		}, []string{"box restart"}},
 		{"restart only", agentBox(boxstate.Box{Drift: boxstate.DriftNeedsRestart}), nil, []string{
 			"restart its box on this build with yoloctl box restart astra --space default-fc --no-attach, then attach again",
-			"ends the agent's current process; the session requests conversation 019a again",
+			"ends the agent's current process; the box requests conversation 019a again",
 		}, []string{"recreat"}},
 		{"in sync agentless", boxstate.Box{Drift: boxstate.DriftInSync, Config: &agentbox.Config{Name: "astra", Agent: "none", Account: "none"}}, nil, []string{
 			"yoloctl box restart astra --space default-fc --no-attach",
@@ -251,7 +253,7 @@ func TestSessionRestartOfferLeavesRecreationsRunning(t *testing.T) {
 		"Box alpha runs an agent session of the previous build and also requires recreation (" + imageDrift + "), which a restart refuses, so it is left running.",
 		"the workdir and the account's native state are kept",
 		"  yoloctl box inspect alpha --space work\n  yoloctl box recreate alpha --space work --no-attach\n",
-		"alpha: its conversation is not known here",
+		"alpha: the agent session default is unavailable",
 	}
 	t.Run("script", func(t *testing.T) {
 		o, restarted, errw := fixture(t, false, "")
@@ -423,5 +425,96 @@ func TestBoxDriftBatchHasOneInventoryAndOneBound(t *testing.T) {
 		if r, reason := v.remedy(); r != remedyUnknown || !strings.Contains(reason, "deadline exceeded") {
 			t.Fatalf("%s: %v %q", v.Name, r, reason)
 		}
+	}
+}
+
+// Test the plain admin shortcut up to the actual relay subscription.
+// The holder side of this check is TestHolderAdmitsOnlyTheExpectedHolder.
+func TestFastAttachBindsBeforeRelease(t *testing.T) {
+	stubProtectedChatServer(t, false, nil)
+	oldDial, oldStart := dialSessionVMFn, startHolderUnitFn
+	t.Cleanup(func() { dialSessionVMFn, startHolderUnitFn = oldDial, oldStart })
+	startHolderUnitFn = func(context.Context, *container.Client, session.UnitSpec) error {
+		t.Fatal("a join started a holder")
+		return nil
+	}
+	for _, tc := range []string{"same", "replaced", "missing", "incomplete", "failed"} {
+		t.Run(tc, func(t *testing.T) {
+			f := newIdentityFixture(t)
+			a := session.Marker{HolderPID: 7, StartedAt: time.Unix(100, 0)}
+			f.marker["coder"] = a
+			var probeErr error
+			switch tc {
+			case "missing":
+				delete(f.marker, "coder")
+				probeErr = errExactSessionChanged
+			case "incomplete":
+				f.marker["coder"] = session.Marker{HolderPID: 7}
+				probeErr = errExactSessionChanged
+			case "failed":
+				probeErr = errors.New("marker unavailable")
+				f.markerErr["coder"] = probeErr
+			}
+			view, tui, err := termio.ViewPair()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = view.Close(); _ = tui.Close() })
+			ctx := context.WithValue(t.Context(), controllerViewKey{}, view)
+			dialed, released := false, false
+			ctx = context.WithValue(ctx, spaceReleaseKey{}, func() error {
+				if !dialed || released {
+					t.Fatal("setup must be released once, after selecting the transport")
+				}
+				released = true
+				return nil
+			})
+			dialSessionVMFn = func(_ context.Context, space, name string) (io.ReadWriteCloser, error) {
+				if released || probeErr != nil || dialed || name != "coder" || space != "work" {
+					t.Fatal("unexpected dial")
+				}
+				dialed = true
+				// Replace the socket after the identity read, before the dial connects.
+				if tc == "replaced" {
+					f.marker["coder"] = session.Marker{HolderPID: 8, StartedAt: a.StartedAt}
+				}
+				id := f.marker[name].Identity()
+				holder, client := net.Pipe()
+				_ = holder.SetDeadline(time.Now().Add(5 * time.Second))
+				go func() {
+					defer func() { _ = holder.Close() }()
+					var header [3]byte
+					if _, err := io.ReadFull(holder, header[:]); err != nil || header[0] != 'v' {
+						t.Errorf("expected subscription before input: %v %v", header, err)
+						return
+					}
+					payload := make([]byte, binary.BigEndian.Uint16(header[1:]))
+					var request struct{ Expect string }
+					if _, err := io.ReadFull(holder, payload); err != nil || json.Unmarshal(payload, &request) != nil || request.Expect != a.Identity() {
+						t.Errorf("lost identity at subscription: %s %v", payload, err)
+						return
+					}
+					if request.Expect != id {
+						_, _ = holder.Write(append([]byte{'!', 0, byte(len(session.SessionChangedReason))}, session.SessionChangedReason...))
+						return
+					}
+					_, _ = holder.Write([]byte{'e', 0, 4, 0, 0, 0, 0})
+				}()
+				return client, nil
+			}
+			if _, err := tui.Write([]byte{'v', 0, 2, '{', '}'}); err != nil {
+				t.Fatal(err)
+			}
+			cmd := newAgentboxAttachCmd()
+			cmd.SetContext(ctx)
+			err = joinActiveSession(cmd, "box attach", "work", []string{"coder"})
+			if probeErr != nil {
+				if released || dialed || !errors.Is(err, probeErr) {
+					t.Fatalf("probe failed: release %t dial %t err %v", released, dialed, err)
+				}
+			} else if !dialed || !released || tc == "same" && err != nil || tc == "replaced" && fmt.Sprint(err) != session.SessionChangedReason {
+				t.Fatalf("dial %t, release %t, join returned %v", dialed, released, err)
+			}
+		})
 	}
 }

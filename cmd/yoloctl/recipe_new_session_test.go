@@ -16,6 +16,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/boxuse"
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/recipe"
@@ -34,7 +35,7 @@ func TestPiRecipesUseForegroundAndListenerWithEitherAttachment(t *testing.T) {
 		status *agentsession.Status
 		launch recipeLaunch
 	}{
-		{name: "manual", status: &agentsession.Status{Policy: "manual"},
+		{name: "manual", status: &agentsession.Status{Policy: "unmanaged"},
 			launch: recipeLaunch{Holder: "holder", Declaration: cfg.ID}},
 		{name: "tracked", status: &agentsession.Status{Tracked: true,
 			Launch:  &agentsession.LaunchView{State: agentsession.StateLaunched, Generation: 3, Holder: "holder"},
@@ -62,19 +63,159 @@ func TestPiRecipesUseForegroundAndListenerWithEitherAttachment(t *testing.T) {
 			if err != nil || compact.ID != snapshot.Session || !compact.CompactedAt.Equal(at) {
 				t.Fatalf("Compact read the wrong foreground: %+v, %v", compact, err)
 			}
+			if !tt.status.Tracked {
+				view.State.Session.LaunchPolicy = agentbox.AgentSessionUnmanaged
+				view.RecipeSelector = observe.LaunchSelector(strings.Repeat("a", 32))
+				expected.Launch.Selector = view.RecipeSelector
+			}
 			fresh, err := readRecipeNewSession(t.Context(), target, cfg.Name, expected, "")
 			if err != nil || fresh.Foreground.ID != snapshot.Session || fresh.Binding.PID != snapshot.ListenerPID ||
 				fresh.Binding.Foreground != fresh.Foreground || !fresh.Binding.Since.Equal(at) {
 				t.Fatalf("New session lost the Pi listener: %+v, %v", fresh, err)
 			}
 			view.State.Session.Holder = "replacement"
+			expected.Launch = tt.launch
 			if _, err := readRecipeConversation(t.Context(), target, cfg.Name, expected); err == nil {
 				t.Fatal("Compact accepted a replacement holder")
 			}
+			expected.Launch.Selector = view.RecipeSelector
 			if _, err := readRecipeNewSession(t.Context(), target, cfg.Name, expected, ""); err == nil {
 				t.Fatal("New session accepted a replacement holder")
 			}
 		})
+	}
+}
+
+func TestNewSessionUntrackedSourceNeedsThisLaunch(t *testing.T) {
+	previous := resolveChatSessionBox
+	t.Cleanup(func() { resolveChatSessionBox = previous })
+	for _, agent := range []string{"claude", "codex", "pi", "agy"} {
+		t.Run(agent, func(t *testing.T) {
+			// A saved policy edit and a previous tracked record must not
+			// change the identity of this untracked holder.
+			box := exactBox(3, exactHolder, exactHolder)
+			box.Config = &agentbox.Config{ID: agentbox.NewIdentity(), Agent: agent}
+			box.Session.LaunchPolicy = agentbox.AgentSessionUnmanaged
+			box.Session.LaunchToken = strings.Repeat("a", 32)
+			box.Session.Tracked = false
+			v := controllerBoxView{State: box, Config: box.Config, RecipeSelector: untrackedRecipeSelector(box)}
+			l := newSessionRecipeLaunch(v)
+			if l.Generation != 0 || l.Holder != exactHolder || l.Declaration != box.Config.ID || l.Selector == "" {
+				t.Fatalf("incorrect source %+v", l)
+			}
+			from := newSessionRestartTarget{BoxID: l.Declaration, Holder: l.Holder, Selector: l.Selector, Enrollment: "enrolled"}
+			cmd := newAgentboxAttachCmd()
+			cmd.SetContext(t.Context())
+			for key, val := range map[string]string{"box-use": "true", "chat-holder": l.Holder, recipeDeclarationFlag: l.Declaration + ":" + l.Selector} {
+				if err := cmd.Flags().Set(key, val); err != nil {
+					t.Fatal(err)
+				}
+			}
+			resolveChatSessionBox = func(context.Context, string, string) (boxstate.Box, error) { return v.State, nil }
+			for _, tc := range []struct {
+				name   string
+				change func(*boxstate.Box)
+			}{
+				{"original", nil},
+				{"missing selector", func(b *boxstate.Box) { b.Session.LaunchToken = "" }},
+				{"replaced launch", func(b *boxstate.Box) { b.Session.LaunchToken = strings.Repeat("b", 32) }},
+				{"missing proof", func(b *boxstate.Box) { b.Session.LaunchPolicy = "" }},
+				{"tracked", func(b *boxstate.Box) { b.Session.Tracked = true }},
+				{"uncertain", func(b *boxstate.Box) { b.Session.State = boxstate.SessionUnknown }},
+				{"changed holder", func(b *boxstate.Box) { b.Session.Holder = "other" }},
+				{"stopped", func(b *boxstate.Box) { b.Runtime = boxstate.RuntimeStopped }},
+			} {
+				v.State = box
+				if tc.change != nil {
+					tc.change(&v.State)
+				}
+				attach := validateChatAttachCommand(cmd, "dev", []string{box.Name})
+				stop := checkNewSessionRestartTarget(v, from, true)
+				if (attach == nil) != (tc.change == nil) || (stop == nil) != (tc.change == nil) {
+					t.Errorf("%s: attach %v, stop %v", tc.name, attach, stop)
+				}
+			}
+		})
+	}
+}
+
+func TestNewSessionUntrackedWitnessNeverFallsBackToSavedConversation(t *testing.T) {
+	for _, agent := range []string{"claude", "agy"} {
+		t.Run(agent, func(t *testing.T) {
+			now := time.Now().UTC()
+			b := exactBox(3, exactHolder, exactHolder)
+			b.Config = &agentbox.Config{Name: b.Name, Agent: agent, ID: agentbox.NewIdentity()}
+			b.Declaration = boxstate.DeclarationDeclared
+			b.Session.LaunchPolicy, b.Session.LaunchToken = agentbox.AgentSessionUnmanaged, strings.Repeat("a", 32)
+			b.Conversation.Current = &agentsession.CurrentView{ID: "previous", Generation: 3, At: now}
+			b.Conversation.Observed = &agentsession.ObservedView{Live: "current", Health: string(observe.HealthOK), Generation: 3}
+			view := controllerBoxView{State: b, Config: b.Config, RecipeSelector: untrackedRecipeSelector(b), RecipeReadAt: now}
+			target := controllerTarget{Space: "dev", Call: func(_ context.Context, req controller.Request, streams controller.ClientIO) error {
+				switch req.Method {
+				case "box.inventory":
+					if !slices.Equal(req.Flags["recipe-conversation"], []string{"true"}) {
+						return fmt.Errorf("missing named recipe refresh")
+					}
+					return json.NewEncoder(streams.Out).Encode([]controllerBoxView{view})
+				case "chat.status":
+					return json.NewEncoder(streams.Out).Encode(managedchat.Status{})
+				default:
+					return fmt.Errorf("unexpected %s", req.Method)
+				}
+			}}
+			_, rt, err := recipeBoxFields(t.Context(), target, b.Name, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res, ok := recipeSessionPrecheck(target, b.Name, agent, rt, "new-session"); ok || !strings.Contains(res.Reason, "verified running agent session") {
+				t.Fatalf("missing witness allowed attachment: %+v", res)
+			}
+			view.RecipeForeground = &observe.RecipeForeground{Session: "live", ForegroundAt: now, State: "permission", StateAt: now}
+			_, rt, err = recipeBoxFields(t.Context(), target, b.Name, true)
+			if err != nil || rt.Launch.Selector == "" {
+				t.Fatal("no launch proof", err)
+			}
+			e, err := readRecipeNewSession(t.Context(), target, b.Name, rt, "")
+			if err != nil || e.Foreground.ID != "live" || !e.ForegroundAt.Equal(now) || agent == "agy" && e.ForegroundState != "permission" {
+				t.Fatalf("wrong foreground: %+v, %v", e, err)
+			}
+			view.RecipeForeground = nil
+			e, err = readRecipeNewSession(t.Context(), target, b.Name, rt, "")
+			if err != nil || e.Foreground.ID != "" || e.Home {
+				t.Fatalf("borrowed saved conversation: %+v, %v", e, err)
+			}
+		})
+	}
+}
+
+func TestNewSessionRestartRequestOnceFromEitherLaunch(t *testing.T) {
+	for _, source := range []recipeLaunch{
+		{Holder: "old", Generation: 3},
+		{Holder: "old", Declaration: "box-id", Selector: observe.LaunchSelector(strings.Repeat("a", 32))},
+	} {
+		current := recipeRuntime{BoxID: "box-id", Launch: source}
+		calls := 0
+		target := controllerTarget{Space: "dev", Call: func(_ context.Context, req controller.Request, streams controller.ClientIO) error {
+			calls++
+			if req.Method != "box.restart" || !slices.Equal(req.Args, []string{"coder"}) ||
+				!slices.Equal(req.Flags["no-attach"], []string{"true"}) || !slices.Equal(req.Flags["no-autoupdate"], []string{"true"}) ||
+				!slices.Equal(req.Flags[sessionFlag], []string{agentbox.AgentSessionNew}) || len(req.Flags) != 4 {
+				t.Fatal("not a scoped fresh detached restart")
+			}
+			var proof newSessionRestartTarget
+			if err := json.Unmarshal([]byte(req.Flags[newSessionRestartFlag][0]), &proof); err != nil ||
+				proof.Generation != source.Generation || proof.Holder != source.Holder || proof.Selector != source.Selector ||
+				proof.BoxID != current.BoxID || proof.Enrollment != "member" || proof.ForegroundID != "before" {
+				t.Fatal("lost original restart proof", err)
+			}
+			return json.NewEncoder(streams.Out).Encode(newSessionRestartResult{BoxID: current.BoxID,
+				Launch: recipeLaunch{Holder: "other", Generation: source.Generation + 1},
+				Run:    container.Run{ID: "replacement", PID: 29, StartedAt: "now"}})
+		}}
+		next, err := restartRecipeBox(t.Context(), target, "coder", current, recipe.NewSessionRestartProof{Enrollment: "member", ForegroundID: "before"})
+		if err != nil || calls != 1 || next.Launch.Generation != source.Generation+1 || next.Launch.Holder != "other" || next.Launch.Selector != "" {
+			t.Fatalf("replacement %+v, calls %d, error %v", next, calls, err)
+		}
 	}
 }
 
@@ -108,6 +249,74 @@ func TestScopedNewSessionRestartRejectsReplacedHolderAndUntracked(t *testing.T) 
 		t.Run(tt.name, func(t *testing.T) {
 			if err := checkNewSessionRestartTarget(v, tt.target, tt.tracked); err == nil {
 				t.Fatal("restart admitted a target other than the exact tracked enrollment")
+			}
+		})
+	}
+}
+
+func TestNewSessionReplacementRequiresFreshLaunch(t *testing.T) {
+	from := newSessionRestartTarget{BoxID: "declaration", Holder: "old", Generation: 7}
+	run := container.Run{ID: "replacement", PID: 29, StartedAt: "now"}
+	for _, tt := range []struct {
+		name, kind, holder string
+		generation         uint64
+		ok                 bool
+	}{
+		{"assigned", agentsession.KindAssign, "new", 8, true},
+		{"learned", agentsession.KindLearn, "new", 8, true},
+		{"resumed", agentsession.KindResume, "new", 8, false},
+		{"unknown kind", "", "new", 8, false},
+		{"old holder", agentsession.KindLearn, "old", 8, false},
+		{"old generation", agentsession.KindLearn, "new", 7, false},
+		{"no generation", agentsession.KindAssign, "new", 0, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := &agentbox.Config{ID: from.BoxID, Agent: "claude", AgentSession: &agentbox.AgentSession{Default: agentbox.AgentSessionUnmanaged}}
+			v := controllerBoxView{Config: cfg, State: boxstate.Box{
+				Runtime: boxstate.RuntimeRunning,
+				Session: boxstate.SessionInfo{State: boxstate.SessionRunning, Holder: tt.holder, Tracked: true, LaunchPolicy: agentbox.AgentSessionNew},
+				Conversation: &agentsession.Status{Tracked: true, Launch: &agentsession.LaunchView{
+					State: agentsession.StateLaunched, Kind: tt.kind, Holder: tt.holder, Generation: tt.generation,
+				}},
+			}}
+			result, ok := newSessionReplacement(v, from, run)
+			if ok != tt.ok || ok && (result.BoxID != from.BoxID || result.Launch != (recipeLaunch{Generation: tt.generation, Holder: tt.holder}) || result.Run != run) {
+				t.Fatalf("replacement = %+v, ok = %v", result, ok)
+			}
+			v.State.Session.LaunchPolicy, v.State.Session.Tracked = agentbox.AgentSessionUnmanaged, false
+			if _, ok := newSessionReplacement(v, from, run); ok {
+				t.Fatal("an unmanaged holder borrowed an old tracked launch")
+			}
+		})
+	}
+}
+
+func TestNewSessionRestartRechecksClientAndSelectedWake(t *testing.T) {
+	consumer := recipe.NewSessionConsumer{Kind: "subscribe", PID: 50, Since: time.Now().UTC(), Wake: "mentions"}
+	for _, tt := range []struct {
+		name, agent, role, wake, override string
+		update                            func(*recipe.NewSessionEvidence)
+		want                              string
+	}{
+		{name: "Pi original owner", agent: "pi", wake: "mentions"},
+		{name: "Pi replaced owner", agent: "pi", wake: "mentions", update: func(e *recipe.NewSessionEvidence) { e.Consumer.PID++ }, want: "named client changed"},
+		{name: "Pi occupied", agent: "pi", wake: "mentions", update: func(e *recipe.NewSessionEvidence) { e.Waiter = true }, want: "named client changed"},
+		{name: "pending delivery", agent: "codex", wake: "mentions", update: func(e *recipe.NewSessionEvidence) { e.Pending = true }, want: "delivery is pending"},
+		{name: "role changed", agent: "pi", role: "manager", wake: "mentions", want: "named client changed"},
+		{name: "Codex override", agent: "codex", role: "manager", wake: "mentions", override: "mentions"},
+		{name: "Claude original monitor", agent: "claude", role: "manager", wake: "mentions", override: "mentions"},
+		{name: "invalid override", agent: "codex", wake: "unknown", override: "unknown", want: "invalid new-session restart identity"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := &agentbox.Config{Agent: tt.agent, Role: tt.role}
+			from := newSessionRestartTarget{Wake: tt.wake, WakeOverride: tt.override, Consumer: consumer}
+			e := recipe.NewSessionEvidence{StatusRead: true, Connected: true, Consumer: consumer}
+			if tt.update != nil {
+				tt.update(&e)
+			}
+			err := checkNewSessionRestartClient(cfg, from, e)
+			if tt.want == "" && err != nil || tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)) {
+				t.Fatalf("restart client check = %v, want %q", err, tt.want)
 			}
 		})
 	}
@@ -322,7 +531,7 @@ func TestNewSessionCodexStatusWaitAfterTerminalExit(t *testing.T) {
 	const thread = "01a26284-af51-72f3-9f53-1b01fcf299f7"
 	const remedy = "Run `yoloctl box session sample --space dev` from the host to inspect the current session before starting or arming anything."
 	const reason = "the session ended or could not be read: the session ended"
-	const step = "new-session.yaml:81"
+	const step = "new-session.yaml:80"
 	it, err := recipe.Lookup("new-session")
 	if err != nil {
 		t.Fatal(err)
@@ -529,6 +738,40 @@ func TestNewSessionStopCheckRechecksCursorRendition(t *testing.T) {
 		frame.CursorSuffixStyle.Style = boxuse.CellStyle{}
 		if err := check(t.Context()); err == nil || !strings.Contains(err.Error(), "prompt_draft") {
 			t.Fatalf("interrupt = %t: the same-row draft was not protected: %v", interrupt, err)
+		}
+	}
+}
+
+func TestNewSessionUsesLiveHolderAfterDefaultEdit(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, agent := range []string{"claude", "codex", "pi", "agy"} {
+		for _, saved := range []string{agentbox.AgentSessionKeep, agentbox.AgentSessionUnmanaged} {
+			t.Run(agent+"/saved-"+saved, func(t *testing.T) {
+				box := exactBox(3, exactHolder, exactHolder)
+				cfg := &agentbox.Config{ID: agentbox.NewIdentity(), Space: "dev", Name: box.Name, Agent: agent, Account: "main",
+					AgentSession: &agentbox.AgentSession{Default: saved}}
+				box.Config = cfg
+				box.Session.LaunchToken = strings.Repeat("a", 32)
+				box.Session.LaunchPolicy, box.Session.Tracked = agentbox.AgentSessionKeep, true
+				want := recipeLaunch{Holder: exactHolder, Generation: 3}
+				if saved == agentbox.AgentSessionKeep {
+					box.Session.LaunchPolicy, box.Session.Tracked = agentbox.AgentSessionUnmanaged, false
+					box.Conversation.Launch = nil
+					want = recipeLaunch{Holder: exactHolder, Declaration: cfg.ID, Selector: observe.LaunchSelector(box.Session.LaunchToken)}
+				}
+				view := controllerBoxView{Config: cfg, State: box, RecipeSelector: untrackedRecipeSelector(box)}
+				if got := newSessionRecipeLaunch(view); got != want {
+					t.Fatalf("live launch = %+v, want %+v", got, want)
+				}
+				tracking, policy, err := trackingForLaunch(cfg, sessionStartOptions{Override: agentbox.AgentSessionNew})
+				if err != nil || policy.Policy != agentsession.PolicyNew || cfg.SessionDefault() != saved {
+					t.Fatalf("replacement policy = %+v, saved = %s, error = %v", policy, cfg.SessionDefault(), err)
+				}
+				from := newSessionRestartTarget{BoxID: cfg.ID, Holder: want.Holder, Generation: want.Generation, Selector: want.Selector, Enrollment: "enrolled"}
+				if err := checkNewSessionRestartTarget(view, from, tracking != nil); err != nil {
+					t.Fatal(err)
+				}
+			})
 		}
 	}
 }

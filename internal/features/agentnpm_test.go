@@ -260,3 +260,15 @@ func TestDockerfileFragmentsAfterNpmInstall(t *testing.T) {
 		})
 	}
 }
+
+func TestPiCatalogLabelOnlyOnTheManagedInstall(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	label := "LABEL " + agentnpm.PiCatalogLabel + "=1"
+	if strings.Contains(render(t, "pi"), label) {
+		t.Fatal("a tool install advertised a managed table")
+	}
+	agent := render(t, "pi", AgentNpmRuntime(agentnpm.PiPackage))
+	if strings.Count(agent, label) != 1 || strings.Count(agent, agentnpm.PiPackage+"@latest") != 1 {
+		t.Fatalf("managed Pi install missing catalog label or latest install: %s", agent)
+	}
+}

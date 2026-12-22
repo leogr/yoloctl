@@ -29,7 +29,7 @@ import (
 // side: it reads the box's metadata (box.inventory) and runs commands through
 // the ordinary box.exec request, with the caller's own authority (host, or an
 // operator box). A screen recipe attaches to the exact running session
-// through box use. The run never starts a box or a session.
+// through box use. Only the built-in new-session recipe can restart its target.
 func newRecipeRunCmd() *cobra.Command {
 	var file, space, stdinInput string
 	var inputs []string
@@ -46,9 +46,10 @@ ${box.session}, ${box.workdir} and ${box.agent_version}.
 Operators run recipes in their current space, using the same controller checks
 as box use. The caller reads recipe names and --file paths locally.
 
-A box that is not running gets the command to start it. The built-in new-session recipe
-restarts the box for Claude, Codex, OpenCode and agy, interrupting its processes and forwards.
-Pi uses /new in the existing holder. Recipes can run box exec with your authority and change
+A box that is not running gets the command to start it. The new-session recipe
+restarts the box with --agent-session=new for Claude, Codex, agy, OpenCode and Pi.
+It leaves the saved default unchanged. Restart interrupts processes and forwards
+and clears tmpfs contents. Recipes can run box exec with your authority and change
 files in the box. Recipe check lists every command the recipe can run. Only declared outputs
 are printed. The exit status is 0 only for outcome=ok.
 
@@ -115,7 +116,8 @@ says so (outcome=unconfirmed) and never runs it again.`,
 			if err != nil {
 				return err
 			}
-			fields, runtime, err := recipeBoxFields(ctx, target, box)
+			newSession := it.Source == recipe.SourceBuiltin && it.Name == "new-session"
+			fields, runtime, err := recipeBoxFields(ctx, target, box, newSession)
 			if err != nil {
 				return err
 			}
@@ -172,7 +174,6 @@ says so (outcome=unconfirmed) and never runs it again.`,
 					_ = term.close(runCtx)
 				}
 			}()
-			newSession := it.Source == recipe.SourceBuiltin && it.Name == "new-session"
 			needsScreen := recipe.NeedsScreen(r, fields["agent"], fields["adapter"])
 			if needsScreen || armListener {
 				builtin := ""
@@ -266,6 +267,9 @@ says so (outcome=unconfirmed) and never runs it again.`,
 // declaration identity before any terminal input, including a status-panel
 // read. A confirmed stopped session gets ordinary attach as its remedy.
 func recipeSessionPrecheck(target controllerTarget, box, agent string, rt recipeRuntime, builtin string) (recipe.Result, bool) {
+	if builtin == "new-session" && rt.StartRefusal != "" {
+		return recipe.Result{Outcome: recipe.OutcomeUnconfirmed, Reason: rt.StartRefusal}, false
+	}
 	if builtin == "arm-chat-listener" && rt.StartRefusal == "" {
 		switch {
 		case agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(agent)) == agentprofile.RecipeUnsupported,
@@ -276,7 +280,7 @@ func recipeSessionPrecheck(target controllerTarget, box, agent string, rt recipe
 	}
 	if rt.BoxID == "" {
 		switch {
-		case builtin == "new-session" && (rt.Launch.Holder != "" || rt.RunningPiHolder):
+		case builtin == "new-session" && rt.Session == boxstate.SessionRunning && agent != "none":
 			return recipe.MissingScreenDeclaration(box, target.Space, builtin), false
 		case rt.RunningPiHolder && rt.Launch.Holder == "":
 			return recipe.MissingScreenDeclaration(box, target.Space, builtin), false
@@ -292,6 +296,16 @@ func recipeSessionPrecheck(target controllerTarget, box, agent string, rt recipe
 	inspect := "Inspect it with yoloctl box session " + box + " --space " + target.Space + "."
 	if rt.StartRefusal != "" {
 		return recipe.Result{Outcome: recipe.OutcomeUnconfirmed, Reason: rt.StartRefusal}, false
+	}
+	if builtin == "new-session" && agent != "none" {
+		if rt.Session == boxstate.SessionLost {
+			return recipe.Result{Outcome: recipe.OutcomeUnconfirmed, Reason: fmt.Sprintf("The session holder is gone. Run yoloctl box restart %s --space %s to recover. Restart interrupts running work and empties folders mounted as temporary storage (tmpfs).", box, target.Space)}, false
+		}
+		outcome := recipe.OutcomeUnconfirmed
+		if rt.Session == boxstate.SessionNone || rt.Session == boxstate.SessionExited {
+			outcome = recipe.OutcomeNoRunningSession
+		}
+		return recipe.Result{Outcome: outcome, Reason: fmt.Sprintf("The new-session recipe needs a verified running agent session. Check yoloctl box session %s --space %s. If no session is running, request a new conversation with yoloctl box start %s --space %s --agent-session=new and follow the installed listener instructions.", box, target.Space, box, target.Space)}, false
 	}
 	switch {
 	case rt.Session == boxstate.SessionRunning:
@@ -393,8 +407,8 @@ func readRecipeBox(ctx context.Context, target controllerTarget, box string, con
 	return controllerBoxView{}, missingBox(target.Space, box)
 }
 
-func recipeBoxFields(ctx context.Context, target controllerTarget, box string) (map[string]string, recipeRuntime, error) {
-	v, err := readRecipeBox(ctx, target, box, false)
+func recipeBoxFields(ctx context.Context, target controllerTarget, box string, newSession bool) (map[string]string, recipeRuntime, error) {
+	v, err := readRecipeBox(ctx, target, box, newSession)
 	if err != nil {
 		return nil, recipeRuntime{}, err
 	}
@@ -432,6 +446,17 @@ func recipeBoxFields(ctx context.Context, target controllerTarget, box string) (
 		Holder: v.State.Session.Holder, Launch: recipeBoxLaunch(v), BoxID: v.Config.ID, RunningPiHolder: runningPiHolder(v.State, v.Config),
 		Privileged: v.Config.Privileged, StartRefusal: boxstate.ProgramSetDamageMessage(v.State.Reasons),
 		ChatWake: chatWakeForRole(v.Config.Role)}
+	if newSession {
+		rt.Launch = newSessionRecipeLaunch(v)
+		if rt.Launch.Selector != "" && v.RecipeForeground == nil {
+			switch agentprofile.BuiltinRecipeAdapter(adapter) {
+			case agentprofile.RecipeObservedHook, agentprofile.RecipeNativeWait:
+				// Without this holder's private witness an older tracked
+				// conversation cannot identify the original foreground.
+				rt.Launch = recipeLaunch{}
+			}
+		}
+	}
 	if rt.StartRefusal == "" {
 		for _, reason := range v.State.Reasons {
 			if reason.Code == boxstate.ReasonLauncherRecreate {

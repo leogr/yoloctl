@@ -1,0 +1,11 @@
+schema_version: 1
+name: unmanaged
+space: work
+agent: pi
+account: fixture
+image: ubuntu:24.04
+agent_session:
+    resume: manual
+workdir:
+    mode: ephemeral
+    source: /var/lib/yoloctl/agentboxes/unmanaged

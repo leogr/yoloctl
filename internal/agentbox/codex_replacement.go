@@ -38,7 +38,7 @@ func PreviewCodexReplacement(c *Config, image agentboximage.RuntimeImage) error 
 		return err
 	}
 	state := CodexProjection{Image: image.Reference, Platform: image.Models.Platform, Declaration: c.ID}
-	models, table, err := codexPreparedInputs(c, state, image.Models)
+	models, _, err := codexPreparedInputs(c, state, image.Models)
 	if err != nil {
 		return err
 	}
@@ -49,6 +49,7 @@ func PreviewCodexReplacement(c *Config, image agentboximage.RuntimeImage) error 
 	if _, _, err := verifiedCodexRequirements(c, storage, path, codexRequirementsOwnerPath(receipt), false); err != nil && !errors.Is(err, errCodexUnverified) {
 		return err
 	}
-	_, _, err = renderCodexProjection(c, state, models, table, "", string(team))
+	candidate.Model, candidate.Effort = "", ""
+	_, _, err = renderCodexProjection(&candidate, state, models, nil, "", string(team))
 	return err
 }

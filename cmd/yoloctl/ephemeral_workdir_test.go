@@ -1,9 +1,11 @@
 package main
 
 import (
+	"archive/tar"
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -75,7 +77,14 @@ func editFixture(t *testing.T, stored []byte) (apply func(p controller.Principal
 	operatorManagedServerTargetFn = func(context.Context, string, string) (bool, error) { return false, nil }
 	effects = new(int)
 	return func(p controller.Principal, edited []byte, preview ...bool) error {
-		payload, err := json.Marshal(editDocument{Revision: "current", Data: edited})
+		doc := editDocument{Revision: "current", Data: edited}
+		if p.Admin() { // as editThroughController does on the host
+			var err error
+			if doc.Workdir, err = resolveEditedWorkdir(stored, edited, controllerPathTestDiskID); err != nil {
+				return err
+			}
+		}
+		payload, err := json.Marshal(doc)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -309,7 +318,8 @@ func TestEphemeralPreparationUsesOnlyTheBoxFolder(t *testing.T) {
 }
 
 // An archive c002090ed wrote holds a box with its own folder and one edited to
-// another. Both import; only the second is worth a word.
+// another. Schema 1 requires upgrade. Exercise the same archived settings
+// as schema 2 to check the independent path normalization and notice.
 func TestImportIgnoresEphemeralSourceOfAnOlderArchive(t *testing.T) {
 	t.Setenv("YOLOCTL_HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -327,9 +337,23 @@ func TestImportIgnoresEphemeralSourceOfAnOlderArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = state.Close() }()
-	m, seed, err := spacearchive.Read(t.Context(), archive, state)
-	if err != nil {
+	m, _, err := spacearchive.Read(t.Context(), archive, state)
+	if !errors.Is(err, spacearchive.ErrSchemaOne) {
+		t.Fatalf("missing source upgrade remedy: %v", err)
+	}
+	if _, err := state.Seek(0, io.SeekStart); err != nil {
 		t.Fatal(err)
+	}
+	tr := tar.NewReader(state)
+	if header, err := tr.Next(); err != nil || header.Name != "declarations.json" {
+		t.Fatal("missing declarations")
+	}
+	seed := new(controller.StoreBundle)
+	if err := json.NewDecoder(tr).Decode(seed); err != nil {
+		t.Fatal(err)
+	}
+	for name, raw := range seed.Boxes {
+		seed.Boxes[name] = bytes.Replace(raw, []byte("schema_version: 1"), []byte("schema_version: 2"), 1)
 	}
 	if !strings.Contains(string(seed.Boxes["other"]), "source: /srv/elsewhere") || !strings.Contains(string(seed.Boxes["own"]), "source: /var/lib/yoloctl/agentboxes/own") {
 		t.Fatalf("the fixture lost its stored paths:\n%s\n%s", seed.Boxes["other"], seed.Boxes["own"])

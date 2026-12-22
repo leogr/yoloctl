@@ -112,7 +112,7 @@ func TestPromptLaunchPublicationReachesNewHolder(t *testing.T) {
 			c, _ := refusalEngine(t, "")
 			cfg := claudeBox("--model", "opus")
 			if manual {
-				cfg.AgentSession = &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual}
+				cfg.AgentSession = &agentbox.AgentSession{Default: agentbox.AgentSessionUnmanaged}
 			}
 			sessionImageFixtureFor(t, cfg, "local/recipe:new", nil)
 			oldBinary, oldPrompt, oldMode, oldStart := ensureVMBinaryFn, prepareSessionPromptFn, sessionStartModeFn, startHolderUnitFn
@@ -185,7 +185,7 @@ func TestTeamClaudeResumePreservesCarriedModel(t *testing.T) {
 	argv := f.starts[1]
 	assertTeamClaudeArgs(t, argv, tracked.team.File)
 	if i := slices.Index(argv, "--resume"); i < 0 || argv[i+1] != id ||
-		!slices.Equal(argv[len(argv)-4:], []string{"--effort", "xhigh", "--model", "claude-fable-5-1"}) {
+		!slices.Equal(argv[len(argv)-6:], []string{"--effort", "xhigh", "--model", "claude-fable-5-1", "--model", "opus"}) {
 		t.Fatalf("resume lost the selected root, effort or model: %q", argv)
 	}
 }
@@ -457,7 +457,7 @@ func TestPendingRoleListenerAtHolderAndLifecycle(t *testing.T) {
 				if tc.owner {
 					ctx = withNewSessionListenerOwner(ctx, cfg.Name)
 				}
-				if _, err := ensureAgentSession(ctx, container.New(cfg.Space), cfg.Space, cfg.Name, io.Discard, true, nil, sessionStartOptions{NewSession: tc.fresh}); err != nil {
+				if _, err := ensureAgentSession(ctx, container.New(cfg.Space), cfg.Space, cfg.Name, io.Discard, true, nil, testLaunchOptions(tc.fresh)); err != nil {
 					t.Fatal(err)
 				}
 				if len(units) != i+1 || declaration.Role != tc.saved {
@@ -562,7 +562,11 @@ func TestCodexManagedLaunchRoutesCarryNotice(t *testing.T) {
 			refreshes := 0
 			prepareSessionPromptFn = func(_ context.Context, _ *container.Client, cfg *agentbox.Config, w io.Writer) (agentbox.PromptLaunch, error) {
 				refreshes++
-				if cfg.Agent != "codex" || cfg.Model != "terra" || w != &stderr {
+				wantModel := "terra"
+				if tc.prior && !tc.fresh {
+					wantModel = ""
+				}
+				if cfg.Agent != "codex" || cfg.Model != wantModel || w != &stderr {
 					t.Fatalf("launch projection target %+v", cfg)
 				}
 				_, _ = io.WriteString(w, notice)
@@ -577,7 +581,7 @@ func TestCodexManagedLaunchRoutesCarryNotice(t *testing.T) {
 					t.Fatalf("notice before holder: %q", stderr.String())
 				}
 				resuming := slices.Contains(spec.Argv, "resume") && slices.Contains(spec.Argv, thread)
-				if resuming != (tc.prior && !tc.fresh) || slices.Contains(spec.Argv, "--model") == resuming {
+				if resuming != (tc.prior && !tc.fresh) || !slices.Equal(spec.Argv[len(spec.Argv)-2:], cfg.AgentExtraArgs) {
 					t.Fatalf("launch argv %q", spec.Argv)
 				}
 				return atHolder
@@ -585,9 +589,9 @@ func TestCodexManagedLaunchRoutesCarryNotice(t *testing.T) {
 			ctx := held(t.Context())
 			var err error
 			if tc.attached {
-				err = ensureAndAttachSession(ctx, c, cfg.Space, cfg.Name, &stderr, true, false, sessionStartOptions{NewSession: tc.fresh})
+				err = ensureAndAttachSession(ctx, c, cfg.Space, cfg.Name, &stderr, true, false, testLaunchOptions(tc.fresh))
 			} else {
-				err = startSessionWithoutAttach(ctx, c, cfg.Space, cfg.Name, &stderr, true, false)
+				err = startSessionWithoutAttach(ctx, c, cfg.Space, cfg.Name, &stderr, true, false, sessionStartOptions{})
 			}
 			if tc.live {
 				if err != nil || refreshes != 0 || stderr.Len() != 0 {

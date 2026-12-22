@@ -30,7 +30,7 @@ func sharedPlans(ctx context.Context, boxes []boxstate.Box) map[agentplan.Key]ag
 			// The declaration no longer describes the container (an edit
 			// before a recreate, an untracked or agentless declaration):
 			// read what the container observed by its own identity.
-			plan = agentsession.ContainerPlan(ctx, b.Space, b.Name, b.Config.ID, key.Account, key.Agent)
+			plan = agentsession.ContainerLaunchPlan(ctx, b.Space, b.Name, b.Config.ID, key.Account, key.Agent, b.Session.State == boxstate.SessionRunning, b.Session.LaunchToken, b.Session.LaunchPolicy, b.Session.Tracked)
 		}
 		if plan == nil {
 			continue
@@ -60,6 +60,11 @@ func boxInventoryView(ctx context.Context, boxes []boxstate.Box) []controllerBox
 	view := make([]controllerBoxView, 0, len(boxes))
 	plans := sharedPlans(ctx, boxes)
 	for _, box := range boxes {
+		box.ModelNotice = storedModelNotice(box.Config)
+		box.Reasons = box.ViewReasons()
+		if box.Session.LaunchPolicy == "" && box.Conversation != nil {
+			box.Session.LaunchPolicy = box.Conversation.LaunchPolicy
+		}
 		failure, piRead := piFailureView(box)
 		var chatDeclared *bool
 		if box.Config != nil {

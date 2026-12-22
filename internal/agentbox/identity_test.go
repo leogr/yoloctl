@@ -45,7 +45,7 @@ func TestOrdinaryLegacySavesDoNotMintDeclarationIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := manifestio.Write(path, []byte("schema_version: 1\nname: legacy\nspace: work\nimage: img:1\n"), fileMode); err != nil {
+	if err := manifestio.Write(path, []byte("schema_version: 2\nname: legacy\nspace: work\nimage: img:1\n"), fileMode); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {

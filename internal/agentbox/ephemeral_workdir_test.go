@@ -21,7 +21,12 @@ func storedEphemeral(t *testing.T, name string) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return raw
+	// Exercise the real v1 conversion before testing the current parser.
+	current, err := upgradeSchema(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return current
 }
 
 func TestStoredEphemeralSourceIsIgnored(t *testing.T) {

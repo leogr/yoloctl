@@ -279,23 +279,28 @@ normal prompt in this conversation. The next chat delivery uses its saved
 model.
 
 Before running `yoloctl recipe run new-session BOX`, check the recipe with
-`yoloctl recipe check new-session`. On Claude, Codex, OpenCode and agy, the
-recipe restarts the box, interrupts processes and forwards, and clears any
-declared `tmpfs`. Pi uses `/new` in the existing holder. For `new-session`, omit `wake` to follow the
-saved role. Only Codex and agy can request a different mode for one kickoff.
+`yoloctl recipe check new-session`.
+The new-session recipe restarts the box with --agent-session=new for Claude,
+Codex, agy, OpenCode and Pi. It leaves the saved default unchanged. Restart
+interrupts processes and forwards and clears tmpfs contents.
+For `new-session`, omit `wake` to follow the saved role. Only Codex and agy can request a different mode for one kickoff.
 If Claude's registered setting differs from the role, pass the matching
 `--input wake=MODE` to verify that setting. Omission checks the role and
 can leave the replacement open with a mismatch. Follow the recipe's
 reported recovery in the session it names. Dispatch to a fresh conversation
 only when its listener is ready.
 
+If the restart succeeded but the listener is unconfirmed, check the active
+conversation and use the installed listen procedure there. Do not restart again
+to arm the listener.
+
 For ordinary manual arming, `/airc-listen` uses Pi's launch setting. If the
-second line of `new-session` would wrap and no listener request was typed,
+listener request in `new-session` would wrap and no listener request was typed,
 widen the view and confirm the replacement. Check `airc status space`.
 If the composer is empty and the client is connected with no waiter,
 consumer or pending delivery, run the exact command printed by the recipe
-once, `/airc-listen messages` or `/airc-listen mentions`. Never repeat
-`/new`. For a pending batch, occupied client, queued draft or uncertain
+once, `/airc-listen messages` or `/airc-listen mentions`. For a pending
+batch, occupied client, queued draft or uncertain
 input, follow that stop's advice instead.
 
 After a reconnect, a catch-up notice may list what you missed (the `airc`

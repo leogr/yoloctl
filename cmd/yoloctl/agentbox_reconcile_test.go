@@ -543,7 +543,7 @@ func TestRoleChangeApplyOrder(t *testing.T) {
 				return recordingRolePublication{&steps, failure}, nil
 			}
 			restartForRoleChange = func(cmd *cobra.Command, space, name string, options restartOptions) (restartOutcome, error) {
-				if !options.noAttach || !options.noAutoupdate || options.newSession || space != "work" || name != "coder" {
+				if !options.noAttach || !options.noAutoupdate || launchOptions(cmd).Override != "" || space != "work" || name != "coder" {
 					t.Fatalf("role restart: %+v", options)
 				}
 				steps = append(steps, "stop")
@@ -891,6 +891,9 @@ func TestCodexPairOnlySetAndEdit(t *testing.T) {
 				err = runSet(ctx, &notice, cfg.Space, cfg.Name, opts)
 			}
 			saved, readErr := agentbox.Load(cfg.Space, cfg.Name)
+			if strings.Count(notice.String(), savedModelNotice(&next)) != 1 {
+				t.Errorf("wrong saved settings notice: %s", &notice)
+			}
 			if err != nil || readErr != nil || saved.Model != next.Model || saved.Effort != next.Effort || saved.ID != cfg.ID || strings.Contains(notice.String(), "overwrote the unverified Codex file") {
 				t.Fatalf("saved %+v, %v %v, output %s", saved, err, readErr, &notice)
 			}

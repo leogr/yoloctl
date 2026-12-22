@@ -117,7 +117,7 @@ esac
 		if box != cfg.Name || !slices.Equal(argv, want) {
 			t.Errorf("listing got %q %v, want %q %v", box, argv, cfg.Name, want)
 		}
-		_, err := io.WriteString(out, `{"command":{"data":{"models":[{"id":"gemini-5-neon-high"}]}}}`)
+		_, err := io.WriteString(out, `{"command":{"data":{"models":[{"id":"gemini-5-neon-high","label":"Gemini Neon (High)"}]}}}`)
 		return err
 	}
 	update := func(wantJobs int) {
@@ -155,6 +155,9 @@ esac
 	}
 	captureAgyModels(ctx, cfg.Space, state, queue[1])
 	installed, models := readAgySelection(ctx, cfg, cid)
+	if got := models.Resolve(installed.Version, "Gemini Neon (High)", "low"); got.Key != "gemini-5-neon" || got.Level != "high" || got.Effort != "" {
+		t.Fatalf("capture lost fixed level: %+v", got)
+	}
 	if model, ok := models.ResolveAgyModel("neon"); !ok || model != "gemini-5-neon" || listings != 1 || installed.Version != "1.5.26" {
 		t.Fatalf("current job did not publish: %+v, %d listings, %q", installed, listings, model)
 	}
@@ -172,7 +175,7 @@ esac
 	if err := writeInspectHuman(&human, report); err != nil {
 		t.Fatal(err)
 	}
-	if got := human.String(); !strings.Contains(got, `Agy catalog: source "account catalog", version "1.5.26"`) ||
+	if got := human.String(); strings.Count(got, "Catalog: account catalog · Version: 1.5.26") != 1 ||
 		strings.Contains(got, "agent update") {
 		t.Fatalf("inspect human: %s", got)
 	}
@@ -188,7 +191,7 @@ esac
 	}
 	cfg.Model = "hydrogen"
 	view = inspectAgySelection(ctx, b, &inspectRuntime{containerID: cid})
-	if view.Reason != agyMissingFamilyReason("hydrogen") || view.Remedy != "" {
-		t.Fatalf("inspect lacks unavailable-family reason: %+v", view)
+	if view.Reason != "" || view.Remedy != "" {
+		t.Fatalf("inspect rejected a literal family: %+v", view)
 	}
 }

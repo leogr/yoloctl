@@ -140,6 +140,12 @@ func NewHostWorkdir(path string) (wd Workdir, exists bool, err error) {
 	}, exists, nil
 }
 
+// Unresolved reports whether an edit of previous chose a host folder and left
+// Canonical, which decides what the box gets, missing or as it was.
+func (w Workdir) Unresolved(previous Workdir) bool {
+	return w.IsHost() && w != previous && (w.Canonical == "" || w.Canonical == previous.Canonical)
+}
+
 // NewEphemeralWorkdir returns a VM-local ephemeral workdir (no host mount).
 func NewEphemeralWorkdir() Workdir {
 	return Workdir{Mode: WorkdirModeEphemeral}

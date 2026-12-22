@@ -20,6 +20,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/termio"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/spf13/cobra"
@@ -67,9 +68,12 @@ func savedNoneBox(t *testing.T, name string) *agentbox.Config {
 func TestStoppedAttachRefusesRecreateDriftBeforeImageWork(t *testing.T) {
 	cfg := savedNoneBox(t, "api")
 	fakeDriftResolver(t, cfg, "Exited (0)", "yoloctl/agentbox-composed:old", "yoloctl/agentbox-composed:new")
-	previousHolder := holderUnitActiveFn
-	t.Cleanup(func() { holderUnitActiveFn = previousHolder })
-	holderUnitActiveFn = func(context.Context, *container.Client, string) bool { return false }
+	oldUnit, oldProbe := holderUnitStateFn, probeVMMarkerFn
+	t.Cleanup(func() { holderUnitStateFn, probeVMMarkerFn = oldUnit, oldProbe })
+	holderUnitStateFn = func(context.Context, *container.Client, string) (bool, error) { return false, nil }
+	probeVMMarkerFn = func(context.Context, *container.Client, string) (session.Marker, bool, error) {
+		return session.Marker{}, false, nil
+	}
 	var imageCalls []string
 	state := &imageWarmState{enabled: true, entries: map[string]warmImage{}, call: func(_ context.Context, r controller.ImageRequest) (controller.ImageReply, error) {
 		imageCalls = append(imageCalls, r.Action)
@@ -225,7 +229,7 @@ func TestBoxRecreateOfferSelection(t *testing.T) {
 		want bool
 	}{
 		{controller.Request{Method: "box.start", Args: []string{"api"}}, true},
-		{controller.Request{Method: "box.restart", Args: []string{"api"}, Flags: map[string][]string{"new-session": {"true"}}}, true},
+		{controller.Request{Method: "box.restart", Args: []string{"api"}, Flags: map[string][]string{sessionFlag: {"new"}}}, true},
 		{controller.Request{Method: "box.attach", Args: []string{"api"}}, true},
 		{controller.Request{Method: "box.start", Args: []string{"api"}, Flags: map[string][]string{"no-attach": {"true"}}}, false},
 		{controller.Request{Method: "box.attach", Args: []string{"api"}, Flags: map[string][]string{"chat-member-id": {"m"}}}, false},
@@ -242,9 +246,12 @@ func TestBoxRecreateOfferSelection(t *testing.T) {
 func TestRunningWithoutHolderRefusesImageDriftBeforeEffects(t *testing.T) {
 	cfg := savedNoneBox(t, "api")
 	fakeDriftResolver(t, cfg, "Up 1 minute", "yoloctl/agentbox-composed:old", "yoloctl/agentbox-composed:new")
-	previousHolder := holderUnitActiveFn
-	t.Cleanup(func() { holderUnitActiveFn = previousHolder })
-	holderUnitActiveFn = func(context.Context, *container.Client, string) bool { return false }
+	oldUnit, oldProbe := holderUnitStateFn, probeVMMarkerFn
+	t.Cleanup(func() { holderUnitStateFn, probeVMMarkerFn = oldUnit, oldProbe })
+	holderUnitStateFn = func(context.Context, *container.Client, string) (bool, error) { return false, nil }
+	probeVMMarkerFn = func(context.Context, *container.Client, string) (session.Marker, bool, error) {
+		return session.Marker{}, false, nil
+	}
 	gates := 0
 	ctx := context.WithValue(held(t.Context()), warmGateKey{}, func() error { gates++; return nil })
 	_, err := ensureAgentSession(ctx, container.New(cfg.Space), cfg.Space, cfg.Name, io.Discard, true, nil, sessionStartOptions{})
@@ -285,7 +292,7 @@ func TestRecreateOfferContinuationThroughTheTerminalPath(t *testing.T) {
 	previous := recreateOfferInteractive
 	t.Cleanup(func() { recreateOfferInteractive = previous })
 	recreateOfferInteractive = func(*cobra.Command) bool { return true }
-	stopped := `{"identity":{"runtime":"stopped"},"manifest":{"tracks_conversation":true},"drift":{"strategy":"recreate","reason":"image: a -> b"}}`
+	stopped := `{"identity":{"runtime":"stopped","agent":"codex"},"manifest":{"tracks_conversation":true},"drift":{"strategy":"recreate","reason":"image: a -> b"}}`
 	for _, tc := range []struct {
 		name, method, answer string
 		flags                map[string][]string
@@ -293,9 +300,9 @@ func TestRecreateOfferContinuationThroughTheTerminalPath(t *testing.T) {
 		want                 []string
 	}{
 		{"attach no", "box.attach", "n\n", map[string][]string{}, false, []string{"box.inspect", "box.attach"}},
-		{"attach yes keeps new-session", "box.attach", "y\n", map[string][]string{"new-session": {"true"}}, false, []string{"box.inspect", "box.recreate", "box.attach"}},
+		{"attach yes keeps agent-session", "box.attach", "y\n", map[string][]string{sessionFlag: {"new"}}, false, []string{"box.inspect", "box.recreate", "box.attach"}},
 		{"start yes keeps no-autoupdate", "box.start", "y\n", map[string][]string{"no-autoupdate": {"true"}}, false, []string{"box.inspect", "box.recreate", "box.start"}},
-		{"restart yes keeps new-session", "box.restart", "y\n", map[string][]string{"new-session": {"true"}}, false, []string{"box.inspect", "box.recreate", "box.restart"}},
+		{"restart yes keeps agent-session", "box.restart", "y\n", map[string][]string{sessionFlag: {"new"}}, false, []string{"box.inspect", "box.recreate", "box.restart"}},
 		{"failed recreate stops", "box.restart", "y\n", map[string][]string{}, true, []string{"box.inspect", "box.recreate"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -333,7 +340,7 @@ func TestRecreateOfferContinuationThroughTheTerminalPath(t *testing.T) {
 			if last := calls[len(calls)-1]; !tc.failRecreate && !reflect.DeepEqual(last.flags, tc.flags) {
 				t.Fatalf("original request changed: %+v vs %+v", last.flags, tc.flags)
 			}
-			if len(calls) > 2 && flagTrue(calls[1].flags, "no-autoupdate") != flagTrue(tc.flags, "no-autoupdate") {
+			if len(calls) > 2 && (flagTrue(calls[1].flags, "no-autoupdate") != flagTrue(tc.flags, "no-autoupdate") || sessionOverride(calls[1].flags) != sessionOverride(tc.flags)) {
 				t.Fatalf("recreate flags %+v", calls[1].flags)
 			}
 		})
@@ -381,7 +388,7 @@ func TestRestartPreflightRefusesRecreateDriftBeforeImageWork(t *testing.T) {
 		return controller.ImageReply{}, errors.New("image work must not start")
 	}}
 	ctx := context.WithValue(t.Context(), warmKey{}, state)
-	err := preflightAgentboxRestart(ctx, container.New(cfg.Space), cfg.Space, cfg.Name, false, nil)
+	err := preflightAgentboxRestart(ctx, container.New(cfg.Space), cfg.Space, cfg.Name, sessionStartOptions{}, nil)
 	want := agentbox.StartRecreateError(cfg, "image: yoloctl/agentbox-composed:old -> yoloctl/agentbox-composed:new").Error()
 	if err == nil || err.Error() != want || len(imageCalls) != 0 {
 		t.Fatalf("got %v (image calls %v), want %q", err, imageCalls, want)
@@ -402,7 +409,7 @@ func TestStartRefusesRecreateDriftBeforeImageWork(t *testing.T) {
 	cmd.SetContext(context.WithValue(held(t.Context()), warmKey{}, state))
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
-	err := startAgentboxCore(cmd, cfg.Space, cfg.Name, true, true, false, nil, false)
+	err := startAgentboxCore(cmd, cfg.Space, cfg.Name, true, true, sessionStartOptions{}, nil, false)
 	want := agentbox.StartRecreateError(cfg, "image: yoloctl/agentbox-composed:old -> yoloctl/agentbox-composed:new").Error()
 	if err == nil || err.Error() != want || len(imageCalls) != 0 {
 		t.Fatalf("got %v (image calls %v), want %q", err, imageCalls, want)
@@ -535,7 +542,7 @@ func TestChatRecreateRetryUsesViewLifetime(t *testing.T) {
 			}}
 			done := make(chan error, 1)
 			go func() {
-				done <- sendRecreateWithContext(view, cmd, target, "chat", false, false, false)
+				done <- sendRecreateWithContext(view, cmd, target, "chat", false, false, "")
 			}()
 			prompt := make(chan string, 1)
 			go func() {
@@ -649,14 +656,14 @@ func TestDefaultHelperOfferWithNewSessionFlag(t *testing.T) {
 		extra, workload     []string
 		tracked             bool
 	}{
-		{name: "manual", agent: "codex", policy: "manual"},
-		{name: "implicit manual", agent: "codex", extra: []string{"resume", "existing"}},
+		{name: "unmanaged", agent: "codex", policy: "unmanaged", tracked: true},
+		{name: "personal arguments", agent: "codex", tracked: true, extra: []string{"resume", "existing"}},
 		{name: "unsupported profile", agent: agentWithoutSession},
 		{name: "agentless workload", agent: "none", workload: []string{"worker"}},
 		{name: "tracked default", agent: "codex", tracked: true},
 		{name: "tracked holder extension", agent: "pi", tracked: true},
-		{name: "tracked last", agent: "claude", policy: "last", tracked: true},
-		{name: "tracked never", agent: "codex", policy: "never", tracked: true},
+		{name: "tracked keep", agent: "claude", policy: "keep", tracked: true},
+		{name: "tracked new", agent: "codex", policy: "new", tracked: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := savedNoneBox(t, "api")
@@ -668,7 +675,7 @@ func TestDefaultHelperOfferWithNewSessionFlag(t *testing.T) {
 				cfg.Account = "person"
 			}
 			if tc.policy != "" {
-				cfg.AgentSession = &agentbox.AgentSession{Resume: tc.policy}
+				cfg.AgentSession = &agentbox.AgentSession{Default: tc.policy}
 			}
 			b := boxstate.Box{Config: cfg, DiffPlan: &agentbox.DiffPlan{}}
 			reason, err := cfg.HelperFamilyChange("go")
@@ -689,7 +696,7 @@ func TestDefaultHelperOfferWithNewSessionFlag(t *testing.T) {
 						var calls []offerCall
 						target := offerTarget(string(raw), &calls)
 						cmd, out := offerCmd(answer + "\n")
-						req := controller.Request{ID: "test", Method: method, Space: target.Space, Args: []string{cfg.Name}, Flags: map[string][]string{newSessionFlag: {"true"}}, Dash: -1}
+						req := controller.Request{ID: "test", Method: method, Space: target.Space, Args: []string{cfg.Name}, Flags: map[string][]string{sessionFlag: {"new"}}, Dash: -1}
 						if err := callControllerTerminal(cmd, target, req); err != nil {
 							t.Fatal(err)
 						}
@@ -702,7 +709,7 @@ func TestDefaultHelperOfferWithNewSessionFlag(t *testing.T) {
 						for _, c := range calls {
 							got = append(got, c.method)
 						}
-						if !slices.Equal(got, want) || !flagTrue(calls[len(calls)-1].flags, newSessionFlag) || strings.Contains(out.String(), "using its saved declaration?") != tc.tracked {
+						if !slices.Equal(got, want) || sessionOverride(calls[len(calls)-1].flags) != "new" || strings.Contains(out.String(), "using its saved declaration?") != tc.tracked {
 							t.Fatalf("calls=%v, want %v; prompt=%q", calls, want, out.String())
 						}
 					})
@@ -722,16 +729,23 @@ func TestOrdinaryRecreateOfferWithNewSessionFlag(t *testing.T) {
 	recreateOfferInteractive = func(*cobra.Command) bool { return true }
 
 	for _, tc := range []struct {
-		name, agent, policy string
-		newSession, replace bool
+		name, agent, policy, override string
+		replace                       bool
 	}{
-		{name: "manual new session", agent: "codex", policy: "manual", newSession: true},
-		{name: "agentless new session", agent: "none", newSession: true},
-		{name: "tracked new session", agent: "codex", newSession: true, replace: true},
-		{name: "manual ordinary start", agent: "codex", policy: "manual", replace: true},
+		{name: "unmanaged new session", agent: "codex", policy: "unmanaged", override: "new", replace: true},
+		{name: "agentless new session", agent: "none", override: "new"},
+		{name: "agentless unmanaged", agent: "none", override: "unmanaged"},
+		{name: "unsupported new session", agent: agentWithoutSession, override: "new"},
+		{name: "unsupported keep", agent: agentWithoutSession, override: "keep"},
+		{name: "unsupported tracking, unmanaged launch", agent: agentWithoutSession, override: "unmanaged", replace: true},
+		{name: "tracked new session", agent: "codex", override: "new", replace: true},
+		{name: "unmanaged ordinary start", agent: "codex", policy: "unmanaged", replace: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := savedNoneBox(t, "api")
+			if tc.agent == agentWithoutSession {
+				saveAgentWithoutSession(t)
+			}
 			cfg.Agent = tc.agent
 			if cfg.HasAgent() {
 				cfg.Account = "person"
@@ -739,13 +753,13 @@ func TestOrdinaryRecreateOfferWithNewSessionFlag(t *testing.T) {
 				cfg.SessionCommand = []string{"worker"}
 			}
 			if tc.policy != "" {
-				cfg.AgentSession = &agentbox.AgentSession{Resume: tc.policy}
+				cfg.AgentSession = &agentbox.AgentSession{Default: tc.policy}
 			}
 			box := boxstate.Box{Config: cfg, DiffPlan: &agentbox.DiffPlan{
 				NeedsRecreate: true, RecreateReason: "image: a -> b",
 			}}
 			manifest, drift := buildInspectManifest(cfg), buildInspectDrift(box)
-			if manifest.TracksConversation != (tc.agent == "codex" && tc.policy == "") || drift.DefaultHelperChange || drift.Strategy != "recreate" {
+			if manifest.TracksConversation != (tc.agent == "codex") || drift.DefaultHelperChange || drift.Strategy != "recreate" {
 				t.Fatalf("unexpected fixture: manifest=%+v drift=%+v", manifest, drift)
 			}
 			for _, launch := range []struct{ method, runtime string }{
@@ -766,8 +780,8 @@ func TestOrdinaryRecreateOfferWithNewSessionFlag(t *testing.T) {
 					target := offerTarget(string(raw), &calls)
 					cmd, out := offerCmd("y\n")
 					flags := map[string][]string{}
-					if tc.newSession {
-						flags[newSessionFlag] = []string{"true"}
+					if tc.override != "" {
+						flags[sessionFlag] = []string{tc.override}
 					}
 					req := controller.Request{ID: "test", Method: launch.method, Space: target.Space, Args: []string{cfg.Name}, Flags: flags, Dash: -1}
 					if err := callControllerTerminal(cmd, target, req); err != nil {
@@ -782,7 +796,7 @@ func TestOrdinaryRecreateOfferWithNewSessionFlag(t *testing.T) {
 					for _, c := range calls {
 						got = append(got, c.method)
 					}
-					if !slices.Equal(got, want) || flagTrue(calls[len(calls)-1].flags, newSessionFlag) != tc.newSession || strings.Contains(out.String(), "Recreate it now?") != tc.replace {
+					if !slices.Equal(got, want) || sessionOverride(calls[len(calls)-1].flags) != tc.override || strings.Contains(out.String(), "Recreate it now?") != tc.replace {
 						t.Fatalf("calls=%v, want %v; prompt=%q", calls, want, out.String())
 					}
 				})
@@ -803,12 +817,12 @@ func TestRestartPreflightRefusesUntrackedBeforeDriftAdvice(t *testing.T) {
 		name         string
 		legacy, want error
 	}{
-		{"ordinary drift", nil, untrackedNewSession(cfg.Name)},
+		{"ordinary drift", nil, errAgentlessSessionLaunch},
 		{"legacy runtime", legacyErr, legacyErr},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			legacyRuntimeFirst = func(context.Context, *container.Client, string, string) error { return tc.legacy }
-			err := preflightAgentboxRestart(t.Context(), container.New(cfg.Space), cfg.Space, cfg.Name, true, func(*agentbox.Config) error {
+			err := preflightAgentboxRestart(t.Context(), container.New(cfg.Space), cfg.Space, cfg.Name, sessionStartOptions{Override: "new"}, func(*agentbox.Config) error {
 				t.Fatal("prepared a session before refusing the request")
 				return nil
 			})

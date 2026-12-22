@@ -108,7 +108,7 @@ func TestWrappedMutationsGateBeforeAnyEffect(t *testing.T) {
 					return nil
 				}}
 				leaf.Flags().String("space", "work", "")
-				leaf.Flags().Bool(newSessionFlag, false, "")
+				leaf.Flags().String(sessionFlag, "", "")
 				parent.AddCommand(leaf)
 				registerSpaceOperations(root)
 				refused := errors.New("refused before permission")

@@ -32,12 +32,23 @@ type chatStateResult struct {
 	Dependency     string            `json:"dependency"`
 }
 
+// chatInventoryError names the box that leaves a space's chat inventory
+// incomplete, for callers that can advise about it.
+type chatInventoryError struct {
+	box       boxstate.Box
+	schemaOne bool // a box of the space still needs space upgrade
+}
+
+func (*chatInventoryError) Error() string {
+	return "incomplete or inconsistent managed chat inventory"
+}
+
 func chatInventory(boxes []boxstate.Box) (managedchat.Inventory, error) {
 	i := managedchat.Inventory{Complete: true, Declarations: map[string]string{}, Runtime: map[string]bool{}}
 	seen := map[string]bool{}
 	for _, box := range boxes {
 		if seen[box.Name] || box.Declaration == boxstate.DeclarationInvalid || box.Runtime == boxstate.RuntimeUnknown || box.Runtime == boxstate.RuntimeUnavailable {
-			return i, errors.New("incomplete or inconsistent managed chat inventory")
+			return i, &chatInventoryError{box: box, schemaOne: needsSchemaUpgrade(boxes)}
 		}
 		seen[box.Name] = true
 		switch box.Runtime {

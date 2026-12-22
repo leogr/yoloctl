@@ -21,9 +21,11 @@ mod codex_resume_listener;
 mod new_session;
 mod opencode;
 mod payload;
+mod pi;
 mod plan;
 mod prompt;
 mod statusline;
+mod snapshot;
 mod writer;
 
 /// Where the program reads and writes; tests name their own.
@@ -85,6 +87,7 @@ pub fn run(paths: &Paths, argv: &[Vec<u8>]) -> i32 {
         b"agent-observe-codex" => codex::hook(&run),
         b"agent-observe-codex-query" => codex::query(&run, args),
         b"agent-observe-opencode" => opencode::hook(&run),
+        b"agent-observe-pi" => pi::hook(&run),
         b"agent-prompt" => prompt::hook(&paths.prompt),
         _ => {}
     }

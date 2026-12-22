@@ -163,7 +163,7 @@ func TestOpen_RejectsRemovedAgentStateFields(t *testing.T) {
 	for _, field := range []string{"agent_state_mode: space", "agent_state_host_path: /tmp/x"} {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "box.yaml")
-		body := "schema_version: 1\nname: box\nspace: default\naccount: none\n" + field + "\n"
+		body := "schema_version: 2\nname: box\nspace: default\naccount: none\n" + field + "\n"
 		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 			t.Fatalf("write manifest: %v", err)
 		}

@@ -66,9 +66,27 @@ func releaseSpaceOperation(ctx context.Context) error {
 	return nil
 }
 
-// attachFastPathEligible reports whether a native admin attach may join a
-// live holder without the ordinary ensure. --new-session never may: the
-// ensure refuses it on a live holder, so the guard cannot be skipped.
+// A plain admin attach can join without the space lock. Bind the
+// observed holder before releasing setup. A replacement must refuse the
+// viewer, and a failed join must never fall through to a fresh launch.
+func joinActiveSession(cmd *cobra.Command, path, space string, args []string) error {
+	name := args[0]
+	if err := checkPresentedFastAttach(cmd, space, name); err != nil {
+		return err
+	}
+	holder, err := joinHolderIdentity(cmd.Context(), container.New(space), name)
+	if err != nil {
+		return err
+	}
+	if err := beginOperationEffects(cmd, path, space, args); err != nil {
+		return err
+	}
+	// selectSessionTransport releases setup after the dial and terminal preparation.
+	ctx := withExpectedHolder(cmd.Context(), holder)
+	return finishAttach(attachToSession(ctx, space, name), space, name)
+}
+
+// An override still needs normal validation even when joining.
 func attachFastPathEligible(native, admin bool, path string, args []string, guardedAttach, newSession bool) bool {
 	return native && admin && (path == "box attach" || path == "attach") && len(args) == 1 && !guardedAttach && !newSession
 }
@@ -165,7 +183,7 @@ func registerSpaceOperations(root *cobra.Command) {
 			return err
 		}
 		guardedAttach := chatAttachGuardPresent(cmd)
-		newSession := cmd.Flag(newSessionFlag) != nil && cmd.Flag(newSessionFlag).Value.String() == "true"
+		newSession := launchOptions(cmd).Override != ""
 		if attachFastPathEligible(spaceenv.Native(), currentControllerPrincipal(cmd.Context()).Admin(), path, args, guardedAttach, newSession) {
 			if err := validateAgentboxName(args[0]); err != nil {
 				return err
@@ -174,17 +192,7 @@ func registerSpaceOperations(root *cobra.Command) {
 			active := holderUnitActiveFn(probe, container.New(space), args[0])
 			cancel()
 			if active {
-				if err := checkPresentedFastAttach(cmd, space, args[0]); err != nil {
-					return err
-				}
-				// Joining an existing holder has no setup mutation. If it
-				// disappears during the probe, fail this attach; never revive
-				// a session without taking the normal mutation lock. The
-				// gated handoff still needs its durable permission first.
-				if err := beginOperationEffects(cmd, path, space, args); err != nil {
-					return err
-				}
-				return finishAttach(attachToSession(cmd.Context(), space, args[0]), space, args[0])
+				return joinActiveSession(cmd, path, space, args)
 			}
 		}
 		spaces := []string{space}
@@ -214,12 +222,18 @@ func registerSpaceOperations(root *cobra.Command) {
 			dryRun := cmd.Flag("dry-run") != nil && cmd.Flag("dry-run").Value.String() == "true"
 			if complete && started && syncRoles && !dryRun {
 				releaseErr = syncNativeChatRolesFn(roles.in(cmd.Context()), space)
+				if releaseErr != nil && path == "box stop" && outcome != nil && *outcome == nil {
+					// The box is stopped, whatever happens to the roles.
+					warnChatRolesNotUpdated(space, releaseErr)
+					releaseErr = nil
+				}
 			}
 			if releaseErr == nil && publishLifecycleFacts != nil {
 				publishLifecycleFacts()
 			}
 			// Completion follows a successful role publication and precedes
-			// the lock release. A failed publication is not a completed run.
+			// the lock release. A failed publication is not a completed run,
+			// except after a stop that succeeded.
 			if recordsCompletion && outcome != nil && releaseErr == nil {
 				recordWorkerCompletion(cmd.Context(), *outcome)
 			}

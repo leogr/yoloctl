@@ -118,7 +118,7 @@ func TestOpen_RejectsRemovedFields(t *testing.T) {
 	for name, field := range cases {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join(dir, name+".yaml")
-			raw := "schema_version: 1\nname: coder\nspace: default\nfeatures: [claude]\n" + field + "\n"
+			raw := "schema_version: 2\nname: coder\nspace: default\nfeatures: [claude]\n" + field + "\n"
 			if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -195,7 +195,7 @@ func TestMounts_RoundTrip(t *testing.T) {
 func TestOpen_RejectsExtraMountsField(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "coder.yaml")
-	raw := "schema_version: 1\nname: coder\nspace: default\nfeatures: [claude]\n" +
+	raw := "schema_version: 2\nname: coder\nspace: default\nfeatures: [claude]\n" +
 		"extra_mounts:\n  - source: /h/src\n    destination: /c/dst\n"
 	if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
 		t.Fatal(err)
@@ -458,7 +458,7 @@ func TestEnvVar_YAMLForms(t *testing.T) {
 func TestEnvVar_RejectsFromCredentialMapping(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	path := filepath.Join(t.TempDir(), "bad.yaml")
-	raw := "schema_version: 1\nname: a\nspace: default\nenv:\n  KEY:\n    from_credential: GITHUB_TOKEN\n"
+	raw := "schema_version: 2\nname: a\nspace: default\nenv:\n  KEY:\n    from_credential: GITHUB_TOKEN\n"
 	if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
 		t.Fatal(err)
 	}

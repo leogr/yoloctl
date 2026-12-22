@@ -86,12 +86,12 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 		// (stopping a running one first), and offerLegacyRecreate asks then.
 		return nil
 	}
-	if flagTrue(flags, newSessionFlag) && (report.Manifest == nil || !report.Manifest.TracksConversation) {
-		// The worker will refuse this new conversation before it can launch.
+	if !canOfferSession(report.Identity.Agent, report.Manifest, sessionOverride(flags)) {
+		// The worker will refuse this override before it can launch.
 		return nil
 	}
 	recreate := func() error {
-		return sendRecreateWithContext(ctx, cmd, target, box, flagTrue(flags, "no-autoupdate"), false, false)
+		return sendRecreateWithContext(ctx, cmd, target, box, flagTrue(flags, "no-autoupdate"), false, sessionOverride(flags))
 	}
 	// No box recreate works on a damaged copy of this VM's box programs: in
 	// place of a prompt, one warning names the space recreation, and the
@@ -207,7 +207,7 @@ func legacyRuntimeRunning(cmd *cobra.Command, target controllerTarget, box strin
 // later read shows. A requested fresh conversation keeps the refusal, asking
 // nothing, unless the read shows an agent box that tracks its conversation.
 // A yes sends one ordinary `box recreate NAME --force --no-attach
-// --legacy-remedy`, with --legacy-new-session for that fresh request: no
+// --legacy-remedy`, carrying the same launch override: no
 // request follows, so the recreate starts the agent session itself. A no,
 // EOF or any other case keeps the refusal.
 func offerLegacyRecreate(cmd *cobra.Command, target controllerTarget, box string, flags map[string][]string, refusal error) error {
@@ -222,11 +222,8 @@ func offerLegacyRecreate(cmd *cobra.Command, target controllerTarget, box string
 	if !ok || !report.Identity.LegacyRuntime || report.Identity.RuntimeState != string(boxstate.RuntimeStopped) {
 		return refusal
 	}
-	agent := report.Identity.Agent != "" && report.Identity.Agent != "none"
-	// The recreation starts the agent itself; a requested fresh conversation
-	// is honored only for an agent box the read shows tracking one.
-	newSession := flagTrue(flags, newSessionFlag)
-	if newSession && (!agent || report.Manifest == nil || !report.Manifest.TracksConversation) {
+	override := sessionOverride(flags)
+	if !canOfferSession(report.Identity.Agent, report.Manifest, override) {
 		return refusal
 	}
 	yes, err := promptYesNo(cmd.Context(), legacyRecreatePrompt(box), cmd.InOrStdin(), cmd.ErrOrStderr())
@@ -236,7 +233,7 @@ func offerLegacyRecreate(cmd *cobra.Command, target controllerTarget, box string
 	if !yes {
 		return refusal
 	}
-	return sendRecreate(cmd, target, box, flagTrue(flags, "no-autoupdate"), true, newSession)
+	return sendRecreate(cmd, target, box, flagTrue(flags, "no-autoupdate"), true, override)
 }
 
 // legacyRecreatePrompt is the one confirmation for a pre-native box.
@@ -292,25 +289,28 @@ func offerLaunchesPrivileged(manifest *inspectManifest, rt *inspectRuntime) bool
 // refuse.
 const sessionFollowsFlag = "session-follows"
 
-// legacyNewSessionFlag carries a refused request's --new-session into the
-// pre-native remedy's recreate, which starts the session itself.
-const legacyNewSessionFlag = "legacy-new-session"
+func sessionOverride(flags map[string][]string) string {
+	if values := flags[sessionFlag]; len(values) > 0 {
+		return values[0]
+	}
+	return ""
+}
 
 // sendRecreate sends that recreate; legacyRemedy marks one accepted from the
 // pre-native remedy, whose failure after its replacement started stops that
 // exact run. No request follows that remedy, so its recreate starts the agent
-// session detached, with a new conversation when newSession is set.
-func sendRecreate(cmd *cobra.Command, target controllerTarget, box string, noAutoupdate, legacyRemedy, newSession bool) error {
-	return sendRecreateWithContext(cmd.Context(), cmd, target, box, noAutoupdate, legacyRemedy, newSession)
+// session detached, honoring the same launch override.
+func sendRecreate(cmd *cobra.Command, target controllerTarget, box string, noAutoupdate, legacyRemedy bool, override string) error {
+	return sendRecreateWithContext(cmd.Context(), cmd, target, box, noAutoupdate, legacyRemedy, override)
 }
 
-func sendRecreateWithContext(ctx context.Context, cmd *cobra.Command, target controllerTarget, box string, noAutoupdate, legacyRemedy, newSession bool) error {
+func sendRecreateWithContext(ctx context.Context, cmd *cobra.Command, target controllerTarget, box string, noAutoupdate, legacyRemedy bool, override string) error {
 	flags := map[string][]string{"force": {"true"}, "no-attach": {"true"}}
+	if override != "" {
+		flags[sessionFlag] = []string{override}
+	}
 	if legacyRemedy {
 		flags[legacyRemedyFlag] = []string{"true"}
-		if newSession {
-			flags[legacyNewSessionFlag] = []string{"true"}
-		}
 	} else {
 		flags[sessionFollowsFlag] = []string{"true"}
 	}
@@ -363,4 +363,11 @@ func boxRecreateOffer(req controller.Request) (box string, kind recreateOfferKin
 func flagTrue(flags map[string][]string, name string) bool {
 	values := flags[name]
 	return len(values) > 0 && values[len(values)-1] == "true"
+}
+
+func canOfferSession(agent string, manifest *inspectManifest, override string) bool {
+	if override == "" {
+		return true
+	}
+	return hasRealAgent(agent) && (override == "unmanaged" || manifest != nil && manifest.TracksConversation)
 }

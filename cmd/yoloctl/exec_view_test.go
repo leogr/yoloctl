@@ -71,7 +71,7 @@ func TestExecViewRefusesManagedFlagsBeforeConnecting(t *testing.T) {
 	}{
 		{[]string{"box", "attach", "worker", "--interactive"}, "--interactive requires --exec"},
 		{[]string{"box", "attach", "worker", "--exec", "now", "--passthrough"}, "--exec cannot be combined with --passthrough"},
-		{[]string{"attach", "worker", "--exec", "now", "--new-session"}, "--exec cannot be combined with --new-session"},
+		{[]string{"attach", "worker", "--exec", "now", "--agent-session=new"}, "Remove --agent-session when attaching to an exec."},
 		{[]string{"box", "attach", "worker", "--exec="}, "--exec requires an exec ID"},
 	}
 	for _, tc := range cases {

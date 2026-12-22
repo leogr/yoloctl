@@ -613,10 +613,11 @@ space.yaml. The controller must match this CLI build; select a new build
 explicitly with --update-controller. Agent sessions started by the previous
 build keep running, but this build cannot attach to them; after the update,
 start lists those boxes and offers to restart them (default No; scripts only
-get the commands, --restart-sessions restarts without asking). A restart ends
-each agent's process; resume its conversation explicitly. A restarted chat
-server or session_command workload is started again. Box and account commands
-require a running VM.`,
+get the commands, --restart-sessions restarts without asking).
+Restart ends the old agent process and tries to start a session using the box’s
+agent session default.
+A restarted chat server or session_command workload is started again. Box and
+account commands require a running VM.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name, err := resolveSpacePositional(args)

@@ -13,7 +13,7 @@ import (
 func TestRefreshKeepsLastGoodValues(t *testing.T) {
 	m := presenceModel(t)
 	identity := ReportIdentity{BoxID: "opus", Holder: "holder"}
-	good := map[string]AgentRuntime{"mopus": {ReportIdentity: identity, Model: RuntimeValue{"claude-opus-5-5", SourceStatusLine}, Effort: RuntimeValue{"max", SourceHook}}}
+	good := map[string]AgentRuntime{"mopus": {ReportIdentity: identity, Model: RuntimeValue{Value: "claude-opus-5-5", Source: SourceStatusLine}, Effort: RuntimeValue{Value: "max", Source: SourceHook}}}
 	summary := func() string { return m.runtimeSummary(m.identify("", "mopus"), time.Now()) }
 	m.Update(AgentsMsg{At: time.Now(), Runtime: good})
 	if summary() != "Opus 5.5 (max)" {
@@ -37,7 +37,7 @@ func TestRefreshKeepsLastGoodValues(t *testing.T) {
 	m.overlay = nil
 
 	// The next good read takes over.
-	m.Update(AgentsMsg{At: time.Now(), Runtime: map[string]AgentRuntime{"mopus": {Model: RuntimeValue{"claude-fable-5-1", SourceStatusLine}}}})
+	m.Update(AgentsMsg{At: time.Now(), Runtime: map[string]AgentRuntime{"mopus": {Model: RuntimeValue{Value: "claude-fable-5-1", Source: SourceStatusLine}}}})
 	if got := summary(); got != "Fable 5.1" {
 		t.Fatalf("a newer good read replaces the kept values: %q", got)
 	}
@@ -67,7 +67,7 @@ func TestReportRetentionDoesNotRetainLaunchProof(t *testing.T) {
 	at := time.Now().Add(-time.Minute)
 	identity := ReportIdentity{BoxID: "box-sol5", Holder: "running-holder", Container: "actual-container"}
 	good := waiting(launchA, StateWaitingInput, at)
-	good.Model = RuntimeValue{"gpt-6.2-sol", SourceStatusLine}
+	good.Model = RuntimeValue{Value: "gpt-6.2-sol", Source: SourceStatusLine}
 	good.ReportIdentity = identity
 	m.Update(AgentsMsg{At: at, Runtime: map[string]AgentRuntime{"msol5": good}})
 	m.Update(AgentsMsg{At: time.Now(), Runtime: map[string]AgentRuntime{"msol5": {ReportIdentity: identity, Unread: true}}})

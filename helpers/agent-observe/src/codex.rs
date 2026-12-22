@@ -109,15 +109,14 @@ pub fn record(p: &Payload, ts: &str, pid: i64) -> Option<Line> {
 
 /// What the daemon said about a thread.
 struct Thread {
-    model: String,
-    effort: String,
+    selection: Line,
     state: &'static str,
     version: Option<String>,
 }
 
 /// `agent-observe-codex`: one Codex hook.
 pub fn hook(run: &Run) {
-    let Some(gen) = writer::generation() else {
+    let Some(gen) = writer::selector() else {
         return;
     };
     let Some(raw) = crate::read_stdin(PAYLOAD_BYTES).filter(|r| r.len() <= PAYLOAD_BYTES) else {
@@ -130,7 +129,7 @@ pub fn hook(run: &Run) {
     let Some(out) = record(&p, &ts, crate::parent_pid()) else {
         return;
     };
-    writer::write(run, &gen, out.clone());
+    writer::write_codex(run, &gen, out.clone());
     let event = out["event"].as_str().unwrap_or_default();
     let Some(session) = out.get("session_id").and_then(Value::as_str) else {
         return;
@@ -143,8 +142,7 @@ pub fn hook(run: &Run) {
         // The reader applies it only while that thread is the box's current one.
         let mut line = writer::line("query", pid, &ts);
         line.insert("session_id".into(), session.into());
-        line.insert("model".into(), t.model.clone().into());
-        line.insert("effort".into(), t.effort.clone().into());
+        line.extend(t.selection.clone());
         if let Some(v) = &t.version {
             line.insert("version".into(), v.clone().into());
         }
@@ -152,14 +150,14 @@ pub fn hook(run: &Run) {
         if event == "SessionStart" {
             line.insert("state".into(), t.state.into());
         }
-        writer::write(run, &gen, line);
+        writer::write_codex(run, &gen, line);
     };
     let found = query_daemon(run, session, event == "Stop", Some(&publish), None);
     if let Some(plan) = found.plan {
         let mut line = writer::line("plan", pid, &crate::timestamp(SystemTime::now()));
         line.insert("session_id".into(), session.into());
         line.extend(plan);
-        writer::write(run, &gen, line);
+        writer::write_codex(run, &gen, line);
     }
 }
 
@@ -175,7 +173,7 @@ pub fn query(run: &Run, args: &[Vec<u8>]) {
         [g, t, u] => (*g, *t, Some(*u)),
         _ => return,
     };
-    if !writer::valid_generation(gen)
+    if !(writer::valid_generation(gen) || gen.strip_prefix("launch-").is_some_and(writer::valid_launch))
         || !crate::is_uuid(thread)
         || turn.is_some_and(|u| !crate::is_uuid(u))
     {
@@ -188,8 +186,7 @@ pub fn query(run: &Run, args: &[Vec<u8>]) {
     if let Some(t) = found.thread {
         let mut line = writer::line("query", pid, &ts);
         line.insert("session_id".into(), thread.into());
-        line.insert("model".into(), t.model.into());
-        line.insert("effort".into(), t.effort.into());
+        line.extend(t.selection);
         line.insert("state".into(), t.state.into());
         if let Some(turn) = turn {
             line.insert("prompt_id".into(), turn.into());
@@ -197,7 +194,7 @@ pub fn query(run: &Run, args: &[Vec<u8>]) {
         if let Some(v) = t.version {
             line.insert("version".into(), v.into());
         }
-        writer::write(run, gen, line);
+        writer::write_codex(run, gen, line);
     }
     if let (Some(final_), Some(turn)) = (found.final_, turn) {
         let mut line = writer::line(
@@ -208,7 +205,7 @@ pub fn query(run: &Run, args: &[Vec<u8>]) {
         line.insert("session_id".into(), thread.into());
         line.insert("prompt_id".into(), turn.into());
         line.extend(final_);
-        writer::write(run, gen, line);
+        writer::write_codex(run, gen, line);
     }
 }
 
@@ -564,24 +561,26 @@ impl Client {
             .pointer("/status/type")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        if kind != "idle" && kind != "active" {
+        if kind != "idle" && kind != "active" && kind != "systemError" {
             return Ok(found);
         }
-        found.thread = thread_values(thread, kind, &init);
-        if let (Some(t), Some(publish)) = (&found.thread, publish) {
-            publish(t);
+        if kind != "systemError" {
+            found.thread = thread_values(thread, kind, &init);
+            if let (Some(t), Some(publish)) = (&found.thread, publish) {
+                publish(t);
+            }
         }
-        if let (Some(turn), "idle") = (turn, kind) {
+        if let (Some(turn), "idle" | "systemError") = (turn, kind) {
             // An optional history read never discards what was read.
             if let Ok(Some(final_)) = self.turn_result(thread_id, turn) {
-                if same() {
+                if same() && (kind != "systemError" || final_.get("state").and_then(Value::as_str) == Some("failed")) {
                     found.final_ = Some(final_);
                 }
             }
         }
         // The exact thread, idle or active, is enough for the plan: Codex can
         // give a thread's effort as null, which only leaves out its values.
-        if limits {
+        if limits && kind != "systemError" {
             found.limits_asked = true;
             self.deadline = Instant::now() + LIMITS_WAIT;
             // The count alone: Codex then skips its reset credits' detail request.
@@ -631,11 +630,18 @@ impl Client {
 }
 
 fn thread_values(thread: &Value, kind: &str, init: &Value) -> Option<Thread> {
-    let model = printable(thread.get("model"), 128)?;
-    let effort = thread
-        .get("reasoningEffort")
-        .and_then(Value::as_str)
-        .filter(|e| EFFORTS.contains(e))?;
+    if kind != "idle" && kind != "active" {
+        return None;
+    }
+    let mut selection = Line::new();
+    let level = thread.get("reasoningEffort").cloned();
+    // Codex has its own supported effort set. A filtered native value
+    // marks the selection read incomplete while state/version stay usable.
+    let level = match level {
+        Some(Value::String(ref effort)) if !EFFORTS.contains(&effort.as_str()) => Some(Value::Bool(false)),
+        value => value,
+    };
+    crate::claude::selection(&mut selection, printable(thread.get("model"), 128), level);
     let flags: Vec<&str> = match kind {
         "active" => thread
             .pointer("/status/activeFlags")
@@ -653,8 +659,7 @@ fn thread_values(thread: &Value, kind: &str, init: &Value) -> Option<Thread> {
         "working"
     };
     Some(Thread {
-        model,
-        effort: effort.into(),
+        selection,
         state,
         version: version(init),
     })
@@ -858,7 +863,15 @@ mod tests {
         );
         let unknown =
             json!({"model": "gpt", "reasoningEffort": "custom", "status": {"type": "idle"}});
-        assert!(thread_values(&unknown, "idle", &json!({})).is_none());
+        let incomplete = thread_values(&unknown, "idle", &json!({})).unwrap();
+        assert_eq!(incomplete.state, "idle");
+        assert_eq!(incomplete.selection.get("selection_read"), Some(&json!(true)));
+        assert!(!incomplete.selection.contains_key("effort"));
+        assert!(!incomplete.selection.contains_key("effort_kind"));
+        let null = json!({"model": "gpt", "reasoningEffort": null, "status": {"type": "idle"}});
+        let complete = thread_values(&null, "idle", &json!({})).unwrap();
+        assert_eq!(complete.selection.get("effort_kind"), Some(&json!("default")));
+        assert!(thread_values(&null, "systemError", &json!({})).is_none());
     }
 
     #[test]

@@ -151,7 +151,7 @@ type Profile struct {
 	// Session, when set, lets yoloctl own the agent's conversation identity:
 	// a new conversation starts with an ID yoloctl chose (AssignArgs) and a
 	// later start resumes the recorded one (ResumeArgv), as the box's
-	// agent_session.resume policy decides. Nil means unsupported: launches
+	// agent_session.default policy decides. Nil means unsupported: launches
 	// stay command + default_args + agent_extra_args and nothing is recorded.
 	Session *SessionSpec `yaml:"session,omitempty"`
 	// Usage is optional wording for the dedicated account Usage view.
@@ -174,16 +174,13 @@ type SessionSpec struct {
 	// DefaultArgs and the box's AgentExtraArgs follow. Without it the block
 	// is observe-only (see Resumes).
 	ResumeArgv []string `yaml:"resume_argv,omitempty"`
-	// ResumeOmitValueArgs names short or long options to omit from the box's
-	// extra arguments on resume, including their separate or inline values.
+	// Legacy profile key, ignored. Personal arguments are always appended intact.
 	ResumeOmitValueArgs []string `yaml:"resume_omit_value_args,omitempty"`
 	// ResumeFile is an optional native-leaf presence preflight before a new
 	// resume allocation: fixed directories, one single-directory wildcard and
 	// a filename containing {{session_id}} followed by a literal suffix.
 	ResumeFile string `yaml:"resume_file,omitempty"`
-	// ReservedArgs are agent arguments that take over conversation identity
-	// (resume, continue, fork, a chosen ID). A box whose agent_extra_args
-	// carry one is manual: yoloctl then assigns and resumes nothing.
+	// Legacy profile key, ignored for conversation policy.
 	ReservedArgs []string `yaml:"reserved_args,omitempty"`
 	// Observe declares how this agent reports its runtime values.
 	Observe *ObserveSpec `yaml:"observe,omitempty"`
@@ -203,10 +200,8 @@ type SessionSpec struct {
 }
 
 // ResumeCarry is the optional `session.resume_carry:` block. On a resume,
-// each declared value last observed for the same conversation is appended
-// after agent_extra_args, so it wins over the box's own flag: Effort (only a
-// value listed in its Values) and Model (only a plain model id). Nothing is
-// carried to a new conversation.
+// a complete selection for the target supplies supported operands before
+// personal arguments. Nothing is carried to a new conversation.
 type ResumeCarry struct {
 	Effort *CarryArgs `yaml:"effort,omitempty"`
 	Model  *CarryArgs `yaml:"model,omitempty"`
@@ -217,13 +212,12 @@ type ResumeCarry struct {
 // carried); Model takes none. Format applies to Model only: id (the default)
 // carries a plain model id, label also a reported display label with spaces
 // and parentheses, for an agent that reports only that; either way the value
-// is one argument, never split or evaluated. Model may also name box options
-// to omit only when carrying it.
+// is one argument, never split or evaluated.
 type CarryArgs struct {
 	Args          []string `yaml:"args"`
 	Values        []string `yaml:"values,omitempty"`
 	Format        string   `yaml:"format,omitempty"`
-	OmitValueArgs []string `yaml:"omit_value_args,omitempty"`
+	OmitValueArgs []string `yaml:"omit_value_args,omitempty"` // Legacy profile key, ignored.
 }
 
 // Model carry formats of CarryArgs.Format.
@@ -608,7 +602,7 @@ func (p *Profile) Validate() error {
 
 // validateSession checks the optional session block: a known ID format, a
 // resume argv naming {{session_id}} unless the block is observe-only, assign
-// args that do, no other template token, and non-empty reserved arguments.
+// args that do, and no other template token.
 func (p *Profile) validateSession() error {
 	s := p.Session
 	if s == nil {
@@ -652,31 +646,12 @@ func (p *Profile) validateSession() error {
 	if err := check("assign_args", s.AssignArgs, false); err != nil {
 		return err
 	}
-	if len(s.ResumeOmitValueArgs) > 0 && !s.Resumes() {
-		return fmt.Errorf("agent-profile %q: session.resume_omit_value_args requires resume_argv", p.Name)
-	}
-	checkValueArgs := func(field string, args []string) error {
-		for _, a := range args {
-			if len(a) < 2 || a[0] != '-' || a == "--" || (a[1] != '-' && len(a) != 2) || strings.ContainsAny(a, "= \t\r\n") {
-				return fmt.Errorf("agent-profile %q: session.%s entry %q must name a short or long option without its value", p.Name, field, a)
-			}
-		}
-		return nil
-	}
-	if err := checkValueArgs("resume_omit_value_args", s.ResumeOmitValueArgs); err != nil {
-		return err
-	}
 	if s.ResumeFile != "" {
 		if p.StateContainerPath == "" || len(s.AssignArgs) == 0 || !s.Resumes() {
 			return fmt.Errorf("agent-profile %q: session.resume_file requires native state, assign_args and resume_argv", p.Name)
 		}
 		if err := validateResumeFile(s.ResumeFile); err != nil {
 			return fmt.Errorf("agent-profile %q: session.resume_file: %w", p.Name, err)
-		}
-	}
-	for _, a := range s.ReservedArgs {
-		if strings.TrimSpace(a) == "" || strings.Contains(a, "{{") {
-			return fmt.Errorf("agent-profile %q: session.reserved_args entry %q must be a literal argument", p.Name, a)
 		}
 	}
 	if c := s.ResumeCarry; c != nil {
@@ -713,14 +688,6 @@ func (p *Profile) validateSession() error {
 				return fmt.Errorf("agent-profile %q: session.resume_carry.model.format %q must be %s or %s", p.Name, e.Format, CarryFormatID, CarryFormatLabel)
 			default:
 				return fmt.Errorf("agent-profile %q: session.resume_carry.%s takes no format", p.Name, carry.name)
-			}
-			if len(e.OmitValueArgs) > 0 {
-				if carry.name != "model" || !s.Resumes() {
-					return fmt.Errorf("agent-profile %q: session.resume_carry.%s.omit_value_args requires model carry and resume_argv", p.Name, carry.name)
-				}
-				if err := checkValueArgs("resume_carry.model.omit_value_args", e.OmitValueArgs); err != nil {
-					return err
-				}
 			}
 			for _, v := range e.Values {
 				if v == "" || strings.Trim(v, "abcdefghijklmnopqrstuvwxyz") != "" {

@@ -98,15 +98,15 @@ func TestOpenCodeRuntimeViewsShareTheFoldedObservation(t *testing.T) {
 	if err := writeInspectHuman(&inspect, inspectReport{ModelResolution: buildInspectModelResolution(state)}); err != nil {
 		t.Fatal(err)
 	}
-	for _, line := range []string{`Requested: model "test/requested", effort "high"`, `Launched: model "test/requested", effort "high", source "opencode argv and agent.build config"`, `Observed: model "test/executed", effort "low"`} {
+	for _, line := range []string{`Saved: model test/requested, effort high`, `Passed at launch: model test/requested, effort high, source opencode argv and agent.build config`, `Model: test/executed · Effort: low`} {
 		if !strings.Contains(inspect.String(), line) {
 			t.Fatalf("inspect missing %q: %s", line, &inspect)
 		}
 	}
 	runtime := participantRuntime(controllerBoxView{Config: cfg, State: state, Report: boxReportedValues(state.Conversation)})
-	if runtime.Model != (chatui.RuntimeValue{Value: "test/executed", Source: "opencode_execution"}) ||
+	if runtime.Model.Value != "test/executed" || runtime.Model.Source != "opencode_execution" || runtime.Model.At.IsZero() ||
 		runtime.Effort.Value != "low" || runtime.Version.Value != "1.19.6" || runtime.State.Kind != chatui.StateWaitingPermission ||
-		runtime.Context == nil || *runtime.Context != (chatui.RuntimeContext{Size: 1000, Used: 1050, Percent: 105}) {
+		runtime.Context == nil || runtime.Context.Size != 1000 || runtime.Context.Used != 1050 || runtime.Context.Percent != 105 {
 		t.Fatalf("participants: %+v", runtime)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentfailure"
 	"github.com/leogr/yoloctl/internal/agentplan"
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/spacetelemetry"
 	"github.com/leogr/yoloctl/internal/timefmt"
 )
@@ -20,6 +21,10 @@ import (
 // agent's own report; an unknown one is empty.
 type AgentRuntime struct {
 	Model, Effort RuntimeValue
+	LastTurn      RuntimeValue
+	Reasons       []agentsession.ComparisonReason
+	Historical    bool
+	ReportAt      time.Time
 	// Version is the agent CLI's version as the agent reported it (a status
 	// line, or its own server); the card shows it, the panel line never.
 	Version RuntimeValue
@@ -101,8 +106,11 @@ const SourceActivity = "activity"
 // report that carried it: SourceStatusLine, SourceHook, or "" when the
 // record predates sources. An empty Value is unknown.
 type RuntimeValue struct {
-	Value  string
-	Source string
+	Value    string
+	Source   string
+	Provider string
+	Label    string
+	At       time.Time
 }
 
 // Report sources, as the observation record names them.
@@ -116,6 +124,7 @@ const (
 // percentage, and the used tokens (Used < 0 when not reported). An agent
 // that reports only the tokens used leaves Size 0 and Percent -1.
 type RuntimeContext struct {
+	At         time.Time
 	Size, Used int64
 	Percent    int
 }
@@ -138,6 +147,7 @@ func (rt AgentRuntime) planText(now time.Time) string {
 // (CostEstimate nil when the billing is unknown), lines changed and the
 // prompt cache. A nil field is unknown.
 type RuntimeSession struct {
+	At                       time.Time
 	CostUSD                  *float64
 	CostEstimate             *bool
 	LinesAdded, LinesRemoved *int64
@@ -266,6 +276,7 @@ func mergeRuntime(prev, read map[string]AgentRuntime, at time.Time) map[string]A
 	for key, rt := range next {
 		if old, ok := prev[key]; ok && rt.Unread && !old.Unread && rt.ReportIdentity.Holder != "" && rt.ReportIdentity == old.ReportIdentity {
 			old.Plan, old.PlanOwner = rt.Plan, rt.PlanOwner
+			old.Reasons = nil
 			if rt.Launch.Holder == "" || rt.Launch != old.Launch {
 				old.WaitState = RuntimeState{}
 			}
@@ -303,14 +314,49 @@ func (m *Model) runtimeOf(w who) (AgentRuntime, bool) {
 // context window, which this line leaves out.
 func (m *Model) runtimeSummary(w who, now time.Time) string {
 	rt, ok := m.runtimeOf(w)
-	if !ok || rt.Model.Value == "" || runtimeStale(rt, now) {
+	if !ok || runtimeStale(rt, now) {
 		return ""
 	}
-	s := modelName(rt.Model.Value)
+	if rt.Historical && (rt.Model.Value == "" || rt.Effort.Value == "") {
+		return rt.historicalSummary(now)
+	}
+	if rt.Model.Value == "" {
+		return ""
+	}
+	s := runtimeModelName(rt.Model)
 	if rt.Effort.Value != "" {
 		s += " (" + runtimeText(rt.Effort.Value) + ")"
 	}
+	if rt.Historical {
+		return fmt.Sprintf("Last reported %s at %s", s, timefmt.Clock(rt.Model.At.Local(), now, "15:04"))
+	}
 	return s
+}
+
+func runtimeModelName(v RuntimeValue) string {
+	if v.Label != "" {
+		return runtimeText(v.Label)
+	}
+	name := modelName(v.Value)
+	if v.Provider != "" {
+		name = runtimeText(v.Provider) + "/" + name
+	}
+	return name
+}
+
+func (rt AgentRuntime) historicalSummary(now time.Time) string {
+	if rt.ReportAt.IsZero() {
+		return "No report from the last launch."
+	}
+	return "Last reported at " + timefmt.Clock(rt.ReportAt.Local(), now, "15:04")
+}
+
+func (m *Model) comparisonReasons(w who, now time.Time) []agentsession.ComparisonReason {
+	rt, ok := m.runtimeOf(w)
+	if !ok || rt.Unread || runtimeStale(rt, now) || m.runtimeErr != "" {
+		return nil
+	}
+	return rt.Reasons
 }
 
 // reportedBy names a value's report for the details card.
@@ -374,7 +420,7 @@ func (m *Model) runtimeRows(w who, now time.Time) [][2]string {
 	for _, f := range []struct {
 		name string
 		v    RuntimeValue
-	}{{"Model", rt.Model}, {"Effort", rt.Effort}, {"Version", rt.Version}} {
+	}{{"Model", rt.Model}, {"Effort", rt.Effort}, {"Last reported turn", rt.LastTurn}, {"Version", rt.Version}} {
 		if f.v.Value == "" {
 			continue
 		}
@@ -382,10 +428,20 @@ func (m *Model) runtimeRows(w who, now time.Time) [][2]string {
 		if name, ok := modelNames[f.v.Value]; ok && f.name == "Model" {
 			value = name + " · " + value
 		}
+		if f.v.Provider != "" {
+			value = f.v.Provider + "/" + value
+		}
+		if rt.Historical && !f.v.At.IsZero() {
+			value = fmt.Sprintf("Last reported %s at %s", value, timefmt.Clock(f.v.At.Local(), now, "15:04:05"))
+		}
 		rows = append(rows, [2]string{f.name, value})
 	}
-	if rt.Context != nil && rt.Model.Value != "" {
-		rows = append(rows, [2]string{"Context", rt.Context.text()})
+	if rt.Context != nil {
+		value := rt.Context.text()
+		if rt.Historical && !rt.Context.At.IsZero() {
+			value = fmt.Sprintf("Last reported %s at %s", value, timefmt.Clock(rt.Context.At.Local(), now, "15:04:05"))
+		}
+		rows = append(rows, [2]string{"Context", value})
 	}
 	if rt.Plan != nil {
 		rows = append(rows, [2]string{"Plan", rt.planText(now)})
@@ -394,13 +450,21 @@ func (m *Model) runtimeRows(w who, now time.Time) [][2]string {
 	}
 	if rt.Session != nil {
 		if text := rt.Session.text(now); text != "" {
+			if rt.Historical && !rt.Session.At.IsZero() {
+				text = fmt.Sprintf("Last reported %s at %s", text, timefmt.Clock(rt.Session.At.Local(), now, "15:04:05"))
+			}
 			rows = append(rows, [2]string{"Session", text})
 		}
 	}
-	if s, ok := m.stateOf(w, now); ok {
+	if rt.Historical && rt.State.Kind != "" {
+		rows = append(rows, [2]string{"State", fmt.Sprintf("Last reported %s at %s", stateText(rt.State, now), timefmt.Clock(rt.State.At.Local(), now, "15:04:05"))})
+	} else if s, ok := m.stateOf(w, now); ok {
 		if text := stateText(s, now); text != "" {
 			rows = append(rows, [2]string{"State", text + " (" + reportedBy(s.Source) + ")"})
 		}
+	}
+	for _, reason := range m.comparisonReasons(w, now) {
+		rows = append(rows, [2]string{"Note", reason.Message})
 	}
 	if len(rows) == 0 {
 		if rt.Hint != "" {
@@ -436,7 +500,7 @@ func (m *Model) runtimeRows(w who, now time.Time) [][2]string {
 // than runtimeFreshness) is no state, and activity never stands in for a wait.
 func (m *Model) stateOf(w who, now time.Time) (RuntimeState, bool) {
 	rt, ok := m.runtimeOf(w)
-	if !ok || !agentBox(w.agent) {
+	if !ok || !agentBox(w.agent) || rt.Historical {
 		return RuntimeState{}, false
 	}
 	if rt.State.Kind != "" {

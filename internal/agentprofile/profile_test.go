@@ -123,11 +123,10 @@ func TestBuiltinShape(t *testing.T) {
 		t.Errorf("claude built-in requires_features = %v, want claude, github and its reporter", p.RequiresFeatures)
 	}
 	want := &SessionSpec{
-		IDFormat:     SessionIDFormatUUID,
-		AssignArgs:   []string{"--session-id", "{{session_id}}"},
-		ResumeArgv:   []string{"{{command}}", "--resume", "{{session_id}}"},
-		ResumeFile:   "projects/*/{{session_id}}.jsonl",
-		ReservedArgs: []string{"--session-id", "--resume", "-r", "--continue", "-c", "--fork-session", "--bg"},
+		IDFormat:   SessionIDFormatUUID,
+		AssignArgs: []string{"--session-id", "{{session_id}}"},
+		ResumeArgv: []string{"{{command}}", "--resume", "{{session_id}}"},
+		ResumeFile: "projects/*/{{session_id}}.jsonl",
 		Observe: &ObserveSpec{
 			Push:      "yolo.agent.observe",
 			Selection: SelectionReported, Identity: IdentityStatusLine,
@@ -139,6 +138,7 @@ func TestBuiltinShape(t *testing.T) {
 					"oauth_org_not_allowed":  {Category: "access"},
 					"cloud_credential_error": {Category: "cloud_credentials"},
 					"server_error":           {Category: "server_error", MinVersion: "2.1.267"},
+					"model_not_found":        {Category: "model_not_available"},
 				},
 			},
 		},
@@ -164,10 +164,8 @@ func TestBuiltinShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantCodex := &SessionSpec{
-		IDFormat:            "uuid",
-		ResumeArgv:          []string{"{{command}}", "resume", "{{session_id}}"},
-		ResumeOmitValueArgs: []string{"-m", "--model"},
-		ReservedArgs:        []string{"resume"},
+		IDFormat:   "uuid",
+		ResumeArgv: []string{"{{command}}", "resume", "{{session_id}}"},
 		Observe: &ObserveSpec{Push: "yolo.agent.observe-codex", Selection: SelectionUnknown,
 			Errors: &ErrorObservation{
 				Source: CodexFailedTurnSource,
@@ -177,6 +175,7 @@ func TestBuiltinShape(t *testing.T) {
 					"usageLimitExceeded":    {Category: "plan_limit"},
 					"unauthorized":          {Category: "authentication"},
 					"contextWindowExceeded": {Category: "context_limit"},
+					"modelNotFound":         {Category: "model_not_available"},
 				},
 			},
 		},
@@ -191,11 +190,10 @@ func TestBuiltinShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantAgy := &SessionSpec{IDFormat: "uuid",
-		ResumeArgv:   []string{"{{command}}", "--conversation", "{{session_id}}"},
-		ReservedArgs: []string{"--conversation", "--continue", "-c"},
+		ResumeArgv: []string{"{{command}}", "--conversation", "{{session_id}}"},
 		Observe: &ObserveSpec{Push: "yolo.agent.observe-agy", Selection: SelectionUnknown, Identity: IdentityStatusLine,
 			AccountStatusLine: &AccountStatusLine{Settings: "antigravity-cli/settings.json", Command: "/usr/local/libexec/yoloctl/agent-statusline-agy"}},
-		ResumeCarry: &ResumeCarry{Model: &CarryArgs{Args: []string{"--model", "{{model}}"}, Format: CarryFormatLabel, OmitValueArgs: []string{"--effort"}}},
+		ResumeCarry: &ResumeCarry{Model: &CarryArgs{Args: []string{"--model", "{{model}}"}, Format: CarryFormatLabel}},
 	}
 	if !reflect.DeepEqual(agy.Session, wantAgy) || !agy.Session.Resumes() || !agy.Session.StatusLineIdentity() ||
 		len(agy.Session.AssignArgs) != 0 || !slices.Contains(agy.RequiresFeatures, agy.PushFeature()) {
@@ -206,10 +204,9 @@ func TestBuiltinShape(t *testing.T) {
 		t.Fatalf("lookup pi: %v", err)
 	}
 	wantPi := &SessionSpec{
-		IDFormat:     "uuid",
-		ResumeArgv:   []string{"{{command}}", "--session", "{{session_id}}"},
-		ReservedArgs: []string{"--session", "--session-id", "--resume", "-r", "--continue", "-c", "--fork", "--no-session"},
-		Observe:      &ObserveSpec{Push: "pi", Selection: SelectionReported},
+		IDFormat:   "uuid",
+		ResumeArgv: []string{"{{command}}", "--session", "{{session_id}}"},
+		Observe:    &ObserveSpec{Push: "pi", Selection: SelectionReported},
 	}
 	if !reflect.DeepEqual(pi.Session, wantPi) || !slices.Contains(pi.RequiresFeatures, pi.PushFeature()) {
 		t.Errorf("pi built-in session = %+v (features %v), want %+v", pi.Session, pi.RequiresFeatures, wantPi)
@@ -468,9 +465,9 @@ func TestValidate(t *testing.T) {
 		{"session-resume-only-ok", Profile{Name: "codex", Image: "i", Command: "codex", Session: &SessionSpec{IDFormat: "uuid",
 			ResumeArgv: []string{"codex", "resume", "{{session_id}}"}}}, ""},
 		{"session-omit-argument-with-value", Profile{Name: "custom", Image: "i", Command: "c", Session: &SessionSpec{IDFormat: "uuid",
-			ResumeArgv: []string{"{{command}}", "resume", "{{session_id}}"}, ResumeOmitValueArgs: []string{"--model=default"}}}, "resume_omit_value_args entry"},
-		{"session-omit-argument-without-resume", Profile{Name: "custom", Image: "i", Command: "c", Session: &SessionSpec{IDFormat: "uuid",
-			Observe: &ObserveSpec{Push: "o"}, ResumeOmitValueArgs: []string{"-m"}}}, "resume_omit_value_args requires resume_argv"},
+			ResumeArgv: []string{"{{command}}", "resume", "{{session_id}}"}, ResumeOmitValueArgs: []string{"--model=default"}}}, ""},
+		{"session-omit-argument-without-resume", Profile{Name: "custom", RequiresFeatures: []string{"o"}, Image: "i", Command: "c", Session: &SessionSpec{IDFormat: "uuid",
+			Observe: &ObserveSpec{Push: "o"}, ResumeOmitValueArgs: []string{"-m"}}}, ""},
 		{"session-unknown-format", Profile{Name: "claude", Image: "i", Command: "c", Session: &SessionSpec{IDFormat: "thr",
 			ResumeArgv: []string{"{{command}}", "{{session_id}}"}}}, "id_format"},
 		{"session-no-resume", Profile{Name: "claude", Image: "i", Command: "c", Session: &SessionSpec{IDFormat: "uuid"}}, "resume_argv is required"},
@@ -515,7 +512,7 @@ func TestValidate(t *testing.T) {
 		{"session-empty-arg", Profile{Name: "claude", Image: "i", Command: "c", Session: &SessionSpec{IDFormat: "uuid",
 			ResumeArgv: []string{"{{command}}", "", "{{session_id}}"}}}, "empty argument"},
 		{"session-templated-reserved-arg", Profile{Name: "claude", Image: "i", Command: "c", Session: &SessionSpec{IDFormat: "uuid",
-			ResumeArgv: []string{"{{command}}", "--resume", "{{session_id}}"}, ReservedArgs: []string{"{{session_id}}"}}}, "literal argument"},
+			ResumeArgv: []string{"{{command}}", "--resume", "{{session_id}}"}, ReservedArgs: []string{"{{session_id}}"}}}, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

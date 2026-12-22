@@ -43,6 +43,8 @@ type UnitSpec struct {
 	// LaunchToken, when set, is written into the holder's marker and
 	// tombstone so the controller can tell which launch they belong to.
 	LaunchToken    string
+	LaunchPolicy   string
+	Tracked        bool
 	PiResumeSpace  string
 	CodexListener  *CodexResumeListener
 	ModelSelection *ModelSelection
@@ -106,6 +108,12 @@ func holderUnitArgs(spec UnitSpec) ([]string, error) {
 			return nil, fmt.Errorf("session: holder unit for %s has an invalid launch token", spec.Agentbox)
 		}
 		args = append(args, "--launch-token", spec.LaunchToken)
+	}
+	if !ValidLaunchPolicy(spec.LaunchPolicy, spec.Tracked) {
+		return nil, fmt.Errorf("session: holder unit for %s has invalid launch policy evidence", spec.Agentbox)
+	}
+	if spec.LaunchPolicy != "" {
+		args = append(args, "--launch-policy", spec.LaunchPolicy, "--tracked="+fmt.Sprint(spec.Tracked))
 	}
 	if spec.CodexListener != nil {
 		listener, err := json.Marshal(spec.CodexListener)

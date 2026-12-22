@@ -14,6 +14,18 @@ import (
 	"github.com/leogr/yoloctl/internal/strictyaml"
 )
 
+// UserFileError names the custom feature file that could not be loaded. BuiltIn
+// is the name it shares with a built-in feature, when that is the reason.
+type UserFileError struct {
+	Path    string
+	BuiltIn string
+	Cause   error
+	step    string
+}
+
+func (e *UserFileError) Error() string { return e.step + e.Path + ": " + e.Cause.Error() }
+func (e *UserFileError) Unwrap() error { return e.Cause }
+
 // LoadUserFeatures discovers user-defined features under
 // layout.FeaturesDir(). Each *.yaml file is one Feature; the
 // filename (without `.yaml`) must equal the feature's `name:` field
@@ -61,24 +73,24 @@ func loadUserFeatures(skipEmptyMap bool) (map[string]Feature, error) {
 		// A custom feature may NOT shadow a built-in name: same-name
 		// overrides are rejected loudly.
 		if IsBuiltin(name) {
-			return nil, fmt.Errorf("%s: %q is a built-in feature; custom items may not reuse a built-in name (copy it to a new name instead)", path, name)
+			return nil, &UserFileError{Path: path, BuiltIn: name, Cause: fmt.Errorf("%q is a built-in feature; custom items may not reuse a built-in name (copy it to a new name instead)", name)}
 		}
 		raw, err := os.ReadFile(path)
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", path, err)
+			return nil, &UserFileError{Path: path, Cause: err, step: "read "}
 		}
 		var f Feature
 		if err := strictyaml.Decode(raw, &f); err != nil {
-			return nil, fmt.Errorf("parse %s: %w", path, err)
+			return nil, &UserFileError{Path: path, Cause: err, step: "parse "}
 		}
 		if f.Name == "" {
-			return nil, fmt.Errorf("%s: `name` is required", path)
+			return nil, &UserFileError{Path: path, Cause: errors.New("`name` is required")}
 		}
 		if f.Name != name {
-			return nil, fmt.Errorf("%s: feature name %q must equal filename %q (rename the file or update the YAML)", path, f.Name, name)
+			return nil, &UserFileError{Path: path, Cause: fmt.Errorf("feature name %q must equal filename %q (rename the file or update the YAML)", f.Name, name)}
 		}
 		if err := validateUserFeature(f); err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+			return nil, &UserFileError{Path: path, Cause: err}
 		}
 		out[name] = f
 	}

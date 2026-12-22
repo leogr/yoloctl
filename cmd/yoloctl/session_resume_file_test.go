@@ -243,7 +243,7 @@ func TestExplicitNewAndNeverDoNotProbeSavedFiles(t *testing.T) {
 			f.exit(cfg.Name, 0)
 			f.noteExit(cfg)
 			if option == "never" {
-				cfg.AgentSession = &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeNever}
+				cfg.AgentSession = &agentbox.AgentSession{Default: agentbox.AgentSessionNew}
 			}
 			l := f.begin(cfg)
 			defer l.Release()
@@ -254,7 +254,7 @@ func TestExplicitNewAndNeverDoNotProbeSavedFiles(t *testing.T) {
 				t.Fatal("profile/policy bypass inspected saved files")
 				return false, nil
 			}
-			kind, err := l.plan(sessionStartOptions{NewSession: option == "new"}, &f.notices)
+			kind, err := l.plan(testLaunchOptions(option == "new"), &f.notices)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -274,14 +274,47 @@ func TestUncertainLaunchCannotBeRetiredByMissingFileFallback(t *testing.T) {
 	}
 	l := f.begin(cfg)
 	defer l.Release()
-	if err := l.rec.Uncertain(l.rec.Launch.Generation, l.rec.Launch.Token, "unknown", sessionNow()); err != nil {
-		t.Fatal(err)
-	}
+	l.rec.Launch.State = agentsession.StateDispatching
+	l.rec.Launch.Holder = ""
 	resumeFilePresentFn = func(context.Context, *agentbox.Config, *agentprofile.SessionSpec, string) (bool, error) {
 		t.Fatal("uncertain launch inspected transcripts")
 		return false, nil
 	}
 	if err := l.launch(t.Context(), container.New(cfg.Space), cfg, agentsession.KindResume, f.start(cfg.Name)); err == nil {
 		t.Fatal("uncertain launch replaced automatically")
+	}
+}
+
+func TestReservedResumeChecksForMissingTranscriptOnRetry(t *testing.T) {
+	f := newIdentityFixture(t)
+	cfg := claudeBox()
+	first, err := f.launchOnce(cfg, sessionStartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exit(cfg.Name, 0)
+	f.noteExit(cfg)
+	l := f.begin(cfg)
+	if err := l.rec.Allocate(agentsession.KindResume, sessionNow()); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.save(); err != nil {
+		t.Fatal(err)
+	}
+	l.Release()
+	probes := 0
+	resumeFilePresentFn = func(_ context.Context, _ *agentbox.Config, _ *agentprofile.SessionSpec, id string) (bool, error) {
+		probes++
+		if id != first.Assigned.ID {
+			t.Fatalf("checked %q", id)
+		}
+		return false, nil
+	}
+	after, err := f.launchOnce(cfg, sessionStartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if probes != 1 || after.Assigned.ID == first.Assigned.ID || after.Launch.Kind != agentsession.KindAssign || len(after.Previous) != 1 || after.Previous[0].Why != agentsession.WhySavedConversationMissing {
+		t.Fatalf("missing reservation recovery: %+v", after)
 	}
 }

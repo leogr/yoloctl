@@ -707,7 +707,7 @@ func TestOutcomeRemedyOnlyForAConfirmedStoppedRefusal(t *testing.T) {
 
 // No request follows the pre-native remedy, so its recreate starts the agent
 // session itself: no deferral flag and no manual-start notice. A refused
-// request's --new-session travels with it only for a box that tracks its
+// request's --agent-session=new travels with it only for a box that tracks its
 // conversation; otherwise the refusal stands and nothing is asked.
 func TestLegacyRecreateStartsTheAgentWithTheReplacement(t *testing.T) {
 	previous := recreateOfferInteractive
@@ -753,7 +753,7 @@ func TestLegacyRecreateStartsTheAgentWithTheReplacement(t *testing.T) {
 				flags["no-attach"] = []string{"true"}
 			}
 			if tc.fresh {
-				flags[newSessionFlag] = []string{"true"}
+				flags[sessionFlag] = []string{"new"}
 			}
 			err := offerLegacyRecreate(cmd, target, "api", flags, refusal)
 			switch {
@@ -770,7 +770,7 @@ func TestLegacyRecreateStartsTheAgentWithTheReplacement(t *testing.T) {
 					t.Fatalf("wanted one recreation after inspection: %v, %v", err, calls)
 				}
 				f := calls[1].flags
-				if flagTrue(f, sessionFollowsFlag) || !flagTrue(f, "no-attach") || !flagTrue(f, "no-autoupdate") || !flagTrue(f, legacyRemedyFlag) || flagTrue(f, legacyNewSessionFlag) != tc.newSession {
+				if flagTrue(f, sessionFollowsFlag) || !flagTrue(f, "no-attach") || !flagTrue(f, "no-autoupdate") || !flagTrue(f, legacyRemedyFlag) || (sessionOverride(f) == "new") != tc.newSession {
 					t.Fatalf("recreate flags %v", f)
 				}
 			}

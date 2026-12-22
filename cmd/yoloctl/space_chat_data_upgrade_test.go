@@ -366,6 +366,7 @@ func TestSpaceUpgradeStartsTheChatServiceBeforeMigratingRunningParticipant(t *te
 					return nil
 				}
 			}
+			notStarted := []chatAgentNotStarted{{Box: member.Name, Reason: "provider credentials expired"}}
 			var calls []string
 			unready := errors.New("room unavailable")
 			ensureChatDataUpgradeRoom = func(_ context.Context, selected *spaceconfig.Bootstrap, _ io.Writer, roomID string) error {
@@ -378,16 +379,16 @@ func TestSpaceUpgradeStartsTheChatServiceBeforeMigratingRunningParticipant(t *te
 				}
 				return nil
 			}
-			sendChatDataUpgrade = func(_ context.Context, _ *spaceconfig.Bootstrap, request chatDataUpgradeRequest, _, _ io.Writer) error {
+			sendChatDataUpgrade = func(_ context.Context, _ *spaceconfig.Bootstrap, request chatDataUpgradeRequest, out, _ io.Writer) error {
 				calls = append(calls, "migrate")
 				if request.RecordVMRetirement || len(request.Targets) != 1 || !request.Targets[0].Retired || request.Targets[0].Running != tc.running {
 					t.Fatalf("unexpected migration request: %+v", request)
 				}
-				return nil
+				return json.NewEncoder(out).Encode(notStarted)
 			}
 			cmd := &cobra.Command{}
 			cmd.SetContext(t.Context())
-			_, err = applySpaceChatDataUpgrade(cmd, boot)
+			handled, got, err := applySpaceChatDataUpgrade(cmd, boot)
 			if !slices.Equal(calls, tc.want) {
 				t.Fatalf("got %v, want %v (upgrade error: %v)", calls, tc.want, err)
 			}
@@ -398,6 +399,8 @@ func TestSpaceUpgradeStartsTheChatServiceBeforeMigratingRunningParticipant(t *te
 				}
 			} else if err != nil || !errors.Is(checkpointErr, os.ErrNotExist) {
 				t.Fatalf("successful upgrade did not consume the checkpoint: %v, checkpoint %v", err, checkpointErr)
+			} else if handled[member.Name] != member.BoxID || !slices.Equal(got, notStarted) {
+				t.Fatalf("migrated %v, not started %+v", handled, got)
 			}
 		})
 	}

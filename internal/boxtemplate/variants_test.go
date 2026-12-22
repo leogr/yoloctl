@@ -13,7 +13,7 @@ privileged: true
 role: architect
 workdir: {mode: host, source: /project}
 resources: {cpus: "4", memory: 2g}
-agent_session: {resume: last}
+agent_session: {default: keep}
 features: [go, github]
 capabilities: [fs.pty.allocate]
 agent_extra_args: [--quiet, "--"]

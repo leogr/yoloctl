@@ -15,9 +15,9 @@ type Policy string
 const (
 	// PolicyUnsupported: the profile declares no session block.
 	PolicyUnsupported Policy = "unsupported"
-	PolicyLast        Policy = agentbox.AgentSessionResumeLast
-	PolicyNever       Policy = agentbox.AgentSessionResumeNever
-	PolicyManual      Policy = agentbox.AgentSessionResumeManual
+	PolicyKeep        Policy = agentbox.AgentSessionKeep
+	PolicyNew         Policy = agentbox.AgentSessionNew
+	PolicyUnmanaged   Policy = agentbox.AgentSessionUnmanaged
 )
 
 // Effective is a box's policy with how it was derived.
@@ -25,65 +25,54 @@ type Effective struct {
 	Policy Policy
 	// Declared is false when the manifest leaves the policy unset.
 	Declared bool
-	// LegacyArg is the identity argument in agent_extra_args that made an
-	// unset policy manual.
-	LegacyArg string
 }
 
 // Tracked reports whether yoloctl assigns, records and resumes conversations.
-func (e Effective) Tracked() bool { return e.Policy == PolicyLast || e.Policy == PolicyNever }
+func (e Effective) Tracked() bool { return e.Policy == PolicyKeep || e.Policy == PolicyNew }
 
 // Describe is the policy as box show prints it.
 func (e Effective) Describe() string {
 	switch {
 	case e.Policy == PolicyUnsupported:
 		return "unsupported"
-	case e.LegacyArg != "":
-		return fmt.Sprintf("manual (legacy: agent_extra_args carries %s)", e.LegacyArg)
 	case !e.Declared:
 		return string(e.Policy) + " (default)"
 	}
 	return string(e.Policy)
 }
 
-// EffectivePolicy derives a box's policy. An unset policy is manual when
-// agent_extra_args carry an identity argument, so existing launches never
-// change; an explicit last or never with such an argument is an error that
-// names it and both ways out.
+// EffectivePolicy resolves the saved setting independently of personal arguments.
 func EffectivePolicy(spec *agentprofile.SessionSpec, cfg *agentbox.Config) (Effective, error) {
-	declared := cfg.ResumePolicy()
+	return ResolvePolicy(spec, cfg, "")
+}
+
+// ResolvePolicy checks only the selected mode. A supported override may
+// launch an existing box even if its default cannot be used with this profile.
+func ResolvePolicy(spec *agentprofile.SessionSpec, cfg *agentbox.Config, override string) (Effective, error) {
+	value := cfg.SessionDefault()
+	if override != "" {
+		value = override
+	}
+	e := Effective{Policy: Policy(value), Declared: value != ""}
+	if value == "" {
+		e.Policy = PolicyKeep
+	} else if err := agentbox.ValidateSessionDefault(value); err != nil {
+		return Effective{}, err
+	}
+	if e.Policy == PolicyUnmanaged {
+		return e, nil
+	}
 	if spec == nil {
-		return Effective{Policy: PolicyUnsupported, Declared: declared != ""}, nil
-	}
-	arg := ReservedArg(spec, cfg.AgentExtraArgs)
-	if !spec.Resumes() {
-		// Observe-only: every start is a new conversation, tracked only to
-		// read its reports.
-		switch declared {
-		case "":
-			if arg != "" {
-				return Effective{Policy: PolicyManual, LegacyArg: arg}, nil
-			}
-			return Effective{Policy: PolicyNever}, nil
-		case agentbox.AgentSessionResumeLast:
-			return Effective{}, fmt.Errorf("agent %s cannot resume a conversation; set --agent-session-resume never or manual", cfg.Agent)
+		if override != "" {
+			return Effective{}, fmt.Errorf("Agent %s does not support conversation tracking. Use --agent-session=unmanaged.", cfg.Agent) //nolint:staticcheck // approved sentence
 		}
+		e.Policy = PolicyUnsupported
+		return e, nil
 	}
-	switch declared {
-	case "":
-		if arg != "" {
-			return Effective{Policy: PolicyManual, LegacyArg: arg}, nil
-		}
-		return Effective{Policy: PolicyLast}, nil
-	case agentbox.AgentSessionResumeManual:
-		return Effective{Policy: PolicyManual, Declared: true}, nil
-	case agentbox.AgentSessionResumeLast, agentbox.AgentSessionResumeNever:
-		if arg != "" {
-			return Effective{}, fmt.Errorf("agent_extra_args uses %s, which takes over the conversation, while agent_session.resume is %s; set --agent-session-resume manual or drop %s", arg, declared, arg)
-		}
-		return Effective{Policy: Policy(declared), Declared: true}, nil
+	if e.Policy == PolicyKeep && !spec.Resumes() {
+		return Effective{}, fmt.Errorf("Agent profile %s declares no resume command. Use --agent-session=new or --agent-session=unmanaged for this launch.", cfg.Agent) //nolint:staticcheck // approved sentence
 	}
-	return Effective{}, fmt.Errorf("agent_session.resume %q must be last, never or manual", declared)
+	return e, nil
 }
 
 // ReservedArg returns the first argument of args that the profile reserves
@@ -136,8 +125,7 @@ func ReservedArg(spec *agentprofile.SessionSpec, args []string) string {
 // kind with conversation id: command, default_args and the assign arguments
 // for a new conversation, resume_argv and default_args for the recorded one,
 // or command and default_args for a learn launch, which takes no id.
-// The box's extra arguments follow, except for options the profile omits on
-// resume through resume_omit_value_args.
+// Personal arguments follow the entire managed prefix verbatim.
 func Argv(profile *agentprofile.Profile, kind, id string, extra []string) ([]string, error) {
 	spec := profile.Session
 	if spec == nil {
@@ -171,46 +159,10 @@ func Argv(profile *agentprofile.Profile, kind, id string, extra []string) ([]str
 		argv = append(argv, expand(spec.AssignArgs)...)
 	case KindResume:
 		argv = append(expand(spec.ResumeArgv), profile.DefaultArgs...)
-		if len(spec.ResumeOmitValueArgs) > 0 {
-			extra, _ = withoutValueArgs(extra, spec.ResumeOmitValueArgs)
-		}
 	default:
 		return nil, fmt.Errorf("unknown launch kind %q", kind)
 	}
 	return append(argv, extra...), nil
-}
-
-func withoutValueArgs(extra, omit []string) ([]string, bool) {
-	out := make([]string, 0, len(extra))
-	for i := 0; i < len(extra); i++ {
-		arg := extra[i]
-		if arg == "--" {
-			return append(out, extra[i:]...), true
-		}
-		name, _, inline := strings.Cut(arg, "=")
-		if len(name) > 2 && name[0] == '-' && name[1] != '-' {
-			name, inline = name[:2], true // Short options can take joined values.
-		}
-		if !slices.Contains(omit, name) {
-			out = append(out, arg)
-			continue
-		}
-		next := i + 1
-		if !inline {
-			if next == len(extra) || optionToken(extra[next]) {
-				// Preserve the original arguments for the agent's diagnostic.
-				return extra, false
-			}
-			next++
-		}
-		if i > 0 && next < len(extra) && !optionToken(extra[next]) {
-			// The removed option may delimit a value list. Keep a bare word
-			// from becoming another value of an earlier option.
-			return extra, false
-		}
-		i = next - 1
-	}
-	return out, true
 }
 
 func optionToken(arg string) bool { return len(arg) > 1 && arg[0] == '-' }
@@ -219,56 +171,51 @@ func optionToken(arg string) bool { return len(arg) > 1 && arg[0] == '-' }
 // observation.
 type Carried struct{ Effort, Model string }
 
-// ArgvWithCarry returns the final launch and the native arguments that
-// remain after omissions, before carry. If the carried model requires
-// omitting a box option that cannot be separated safely, skip that model
-// and report the fallback to the caller. beforePrompt keeps appended
-// carry options ahead of a positional prompt delimiter.
-func ArgvWithCarry(profile *agentprofile.Profile, kind, id string, extra []string, carried Carried, beforePrompt bool) (argv, native []string, modelSkipped bool, err error) {
-	if kind != KindResume {
-		argv, err = Argv(profile, kind, id, extra)
-		return argv, argv, false, err
-	}
-	carry := CarryArgs(profile, carried)
-	modelUsesOmissions := false
-	if len(carry) > 0 {
-		model := profile.Session.ResumeCarry.Model
-		if model != nil && len(model.OmitValueArgs) > 0 && carriedModel(model.Format, carried.Model) {
-			modelUsesOmissions = true
-			var safe bool
-			extra, safe = withoutValueArgs(extra, model.OmitValueArgs)
-			if !safe {
-				modelSkipped = true
-				carry = CarryArgs(profile, Carried{Effort: carried.Effort})
-			}
-		}
-	}
-	native, err = Argv(profile, kind, id, extra)
-	if err != nil {
-		return nil, nil, false, err
-	}
-	if beforePrompt || modelUsesOmissions && !modelSkipped {
-		if i := slices.Index(native, "--"); i >= 0 {
-			return slices.Concat(native[:i], carry, native[i:]), native, modelSkipped, nil
-		}
-	}
-	return append(native, carry...), native, modelSkipped, nil
+// SavedSelection belongs to one generation and conversation. It survives
+// silent resumes and is never a report about a subsequent launch.
+type SavedSelection struct {
+	ID         string `yaml:"id"`
+	Generation uint64 `yaml:"generation"`
+	Model      string `yaml:"model"`
+	Effort     string `yaml:"effort,omitempty"`
 }
 
-// Carried returns the effort and model last reported by conversation id
-// itself: a value set by a report naming another conversation, or none, is
-// never carried, whatever its time.
+func (r *Record) rememberSelection() bool {
+	id := r.Target()
+	o := r.Observed
+	if o.CompleteSelection() && id != "" && o.Model.Session == id && o.Generation > 0 {
+		if o.Effort.Kind != "" && o.Effort.Kind != effortList {
+			changed := r.Selection != nil
+			r.Selection = nil
+			return changed
+		}
+		pair := SavedSelection{ID: id, Generation: o.Generation, Model: o.Model.Value, Effort: o.Effort.Value}
+		if r.Selection == nil || *r.Selection != pair {
+			r.Selection = &pair
+			return true
+		}
+	}
+	if r.Selection != nil && r.Selection.ID != id {
+		r.Selection = nil
+		return true
+	}
+	return false
+}
+
 func (r *Record) Carried(id string) Carried {
-	if r == nil || r.Observed == nil || id == "" {
+	if r == nil || id == "" || id != r.Target() {
 		return Carried{}
 	}
-	own := func(v *ObservedValue) string {
-		if v == nil || v.Session != id {
-			return ""
+	if o := r.Observed; o.CompleteSelection() && id != "" && o.Model.Session == id {
+		if o.Effort.Kind != "" && o.Effort.Kind != effortList {
+			return Carried{}
 		}
-		return v.Value
+		return Carried{Model: o.Model.Value, Effort: o.Effort.Value}
 	}
-	return Carried{Effort: own(r.Observed.Effort), Model: own(r.Observed.Model)}
+	if s := r.Selection; s != nil && s.ID == id {
+		return Carried{Model: s.Model, Effort: s.Effort}
+	}
+	return Carried{}
 }
 
 // CarryArgs are the profile's resume_carry arguments for carried values:
@@ -283,18 +230,22 @@ func CarryArgs(profile *agentprofile.Profile, carried Carried) []string {
 		return nil
 	}
 	c := profile.Session.ResumeCarry
+	if c.Model == nil || !carriedModel(c.Model.Format, carried.Model) {
+		return nil
+	}
+	if e := c.Effort; e != nil && !slices.Contains(e.Values, carried.Effort) {
+		return nil
+	}
 	var out []string
 	expand := func(args []string, placeholder, value string) {
 		for _, a := range args {
 			out = append(out, strings.ReplaceAll(a, placeholder, value))
 		}
 	}
-	if e := c.Effort; e != nil && carried.Effort != "" && slices.Contains(e.Values, carried.Effort) {
+	if e := c.Effort; e != nil {
 		expand(e.Args, "{{effort}}", carried.Effort)
 	}
-	if mdl := c.Model; mdl != nil && carriedModel(mdl.Format, carried.Model) {
-		expand(mdl.Args, "{{model}}", carried.Model)
-	}
+	expand(c.Model.Args, "{{model}}", carried.Model)
 	return out
 }
 

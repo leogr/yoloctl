@@ -12,6 +12,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/recipe"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
 
@@ -42,7 +43,7 @@ func TestRecipeExactExistingPiHolder(t *testing.T) {
 		{name: "holder lost", agent: "pi", id: id, session: boxstate.SessionLost, wantChanged: true},
 		{name: "replacement box", agent: "pi", id: otherID, holder: exactHolder, session: boxstate.SessionRunning, wantChanged: true},
 		{name: "tracked agent", agent: "codex", id: id, holder: exactHolder, session: boxstate.SessionRunning, wantChanged: true},
-		{name: "new session refused", agent: "pi", id: id, holder: exactHolder, session: boxstate.SessionRunning, changeFlag: "new-session", flagValue: "true"},
+		{name: "new session refused", agent: "pi", id: id, holder: exactHolder, session: boxstate.SessionRunning, changeFlag: sessionFlag, flagValue: "new"},
 		{name: "start consent refused", agent: "pi", id: id, holder: exactHolder, session: boxstate.SessionRunning, changeFlag: "chat-allow-start", flagValue: "true"},
 		{name: "plain attach refused", agent: "pi", id: id, holder: exactHolder, session: boxstate.SessionRunning, changeFlag: "box-use", flagValue: "false"},
 	} {
@@ -52,7 +53,7 @@ func TestRecipeExactExistingPiHolder(t *testing.T) {
 				reads++
 				status := tt.status
 				if status == nil {
-					status = &agentsession.Status{Policy: "manual"}
+					status = &agentsession.Status{Policy: "unmanaged"}
 				}
 				return boxstate.Box{
 					Name: "pi-box", Runtime: boxstate.RuntimeRunning,
@@ -238,6 +239,32 @@ func TestRecipeSessionPrecheck(t *testing.T) {
 		if ok != (c.outcome == "") || res.Outcome != c.outcome || (res.Remedy != "") != c.remedy {
 			t.Errorf("%s: %+v ok=%v", c.name, res, ok)
 		}
+	}
+}
+
+func TestNewSessionPrecheckWithoutLaunchProof(t *testing.T) {
+	const needSession = "The new-session recipe needs a verified running agent session. Check yoloctl box session qa --space dev. If no session is running, request a new conversation with yoloctl box start qa --space dev --agent-session=new and follow the installed listener instructions."
+	target := controllerTarget{Space: "dev"}
+	for _, tt := range []struct {
+		name    string
+		state   boxstate.SessionState
+		refusal string
+		want    string
+		outcome string
+	}{
+		{"uncertain", boxstate.SessionUnknown, "", needSession, recipe.OutcomeUnconfirmed},
+		{"running but no proof", boxstate.SessionRunning, "", needSession, recipe.OutcomeUnconfirmed},
+		{"confirmed absence", boxstate.SessionNone, "", needSession, recipe.OutcomeNoRunningSession},
+		{"lost holder", boxstate.SessionLost, "", "The session holder is gone. Run yoloctl box restart qa --space dev to recover. Restart interrupts running work and empties folders mounted as temporary storage (tmpfs).", recipe.OutcomeUnconfirmed},
+		{"stronger remedy", boxstate.SessionUnknown, "Use space recreate.", "Use space recreate.", recipe.OutcomeUnconfirmed},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			rt := recipeRuntime{State: boxstate.RuntimeRunning, Session: tt.state, StartRefusal: tt.refusal, BoxID: "box"}
+			res, ok := recipeSessionPrecheck(target, "qa", "claude", rt, "new-session")
+			if ok || res.Outcome != tt.outcome || res.Reason != tt.want || res.Remedy != "" {
+				t.Fatalf("precheck = %+v, allowed = %v", res, ok)
+			}
+		})
 	}
 }
 

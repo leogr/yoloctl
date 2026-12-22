@@ -32,6 +32,8 @@ type HolderOptions struct {
 	// LaunchToken is copied into the marker and the tombstone (see
 	// Marker.LaunchToken). Empty writes neither.
 	LaunchToken    string
+	LaunchPolicy   string
+	Tracked        bool
 	PiResumeSpace  string
 	CodexListener  *CodexResumeListener
 	ModelSelection *ModelSelection
@@ -281,10 +283,9 @@ func RunHolder(ctx context.Context, opts HolderOptions) (int, error) {
 	// is a false "possible orphan" hint (cleared by recreate). The other
 	// order risks an agent running with no marker — an undetected orphan
 	// that a later run/attach could double-spawn against (spike F2).
-	marker := Marker{StartedAt: time.Now(), HolderPID: os.Getpid(), LaunchToken: opts.LaunchToken, ModelSelection: opts.ModelSelection}
-	if marker.ModelSelection != nil {
-		marker.ModelStatsSession = sessionDigest(h.incarnation)
-	}
+	marker := Marker{StartedAt: time.Now(), HolderPID: os.Getpid(), LaunchToken: opts.LaunchToken,
+		LaunchPolicy: opts.LaunchPolicy, Tracked: opts.Tracked, Run: opts.Run,
+		ModelSelection: opts.ModelSelection, ModelStatsSession: sessionDigest(h.incarnation)}
 	if err := WriteMarker(opts.MarkerPath, marker); err != nil {
 		return -1, fmt.Errorf("session: write marker: %w", err)
 	}

@@ -29,7 +29,7 @@ func TestViewKeyWidensOnlyOrderSpellingAndAlias(t *testing.T) {
 		{"yoloctl box attach coder --space dev", "yoloctl box attach api --space dev", false},
 		{"yoloctl box attach coder --space dev", "yoloctl box attach coder --space dev --no-autoupdate", false},
 		{"yoloctl box attach coder --space dev", "yoloctl box attach coder --space dev --passthrough", false},
-		{"yoloctl box attach coder --space dev", "yoloctl box attach coder --space dev --new-session", false},
+		{"yoloctl box attach coder --space dev", "yoloctl box attach coder --space dev --agent-session=new", false},
 		{"yoloctl box attach coder --space dev --chat-room-id r --chat-member-id m1 --chat-box-id b", "yoloctl box attach coder --space dev --chat-room-id r --chat-member-id m2 --chat-box-id b", false},
 		// The exact-session guards are part of the key.
 		{"yoloctl box attach coder --space dev --chat-room-id r --chat-member-id m --chat-box-id b --chat-generation 3 --chat-holder 41@t", "yoloctl attach --space=dev coder --chat-room-id r --chat-member-id m --chat-box-id b --chat-generation 3 --chat-holder 41@t", true},

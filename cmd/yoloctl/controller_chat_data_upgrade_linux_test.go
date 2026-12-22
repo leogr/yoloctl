@@ -21,11 +21,13 @@ func TestChatDataUpgradeStartsOnlyTheReplacementAgent(t *testing.T) {
 		name             string
 		running, retired bool
 		stopAfterConnect bool
+		blocked          bool
 		want             string
 	}{
 		{name: "running", running: true, retired: true, want: "prepare allocate connect session holder"},
 		{name: "stopped after replacement", running: true, retired: true, stopAfterConnect: true, want: "prepare allocate connect session"},
 		{name: "previously stopped", retired: true, want: "allocate"},
+		{name: "running Pi without provider", running: true, retired: true, blocked: true, want: "allocate"},
 		{name: "initially absent"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -33,6 +35,9 @@ func TestChatDataUpgradeStartsOnlyTheReplacementAgent(t *testing.T) {
 			cfg, err := agentbox.Load("default", "coder")
 			if err != nil {
 				t.Fatal(err)
+			}
+			if tc.blocked {
+				cfg.Agent, cfg.Model, cfg.AgentSession = "pi", "bare", nil
 			}
 			store, inventory := roomRuntimeFixture(t)
 			room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person", backend: managedchat.ServerBackendVM}, inventory)
@@ -97,7 +102,7 @@ exec "$START_TEST_FIXTURE/limactl-fixture" "$@"
 					if err := os.WriteFile(filepath.Join(dir, "allocated"), nil, 0600); err != nil {
 						return err
 					}
-					if agentbox.StoppedCreation(ctx) != !tc.running {
+					if agentbox.StoppedCreation(ctx) != (!tc.running || tc.blocked) {
 						t.Fatal("replacement lost approved running or stopped intent")
 					}
 					if agentbox.StoppedCreation(ctx) {
@@ -114,7 +119,7 @@ exec "$START_TEST_FIXTURE/limactl-fixture" "$@"
 					}
 				}
 			}
-			startSessionWithoutAttachFn = func(ctx context.Context, c *container.Client, space, box string, out io.Writer, noAutoupdate, updated bool) error {
+			startSessionWithoutAttachFn = func(ctx context.Context, c *container.Client, space, box string, out io.Writer, noAutoupdate, updated bool, launch sessionStartOptions) error {
 				steps = append(steps, "session")
 				if !spaceOperationHeld(ctx) || ctx.Value(preparedSessionBinaryKey{}) != space || !noAutoupdate || reportDetachedStartup(ctx) == nil {
 					t.Fatal("detached launch lost the space lock, preparation or upgrade options")
@@ -124,7 +129,7 @@ exec "$START_TEST_FIXTURE/limactl-fixture" "$@"
 					return err
 				}
 				lock.Release()
-				return start(ctx, c, space, box, out, noAutoupdate, updated)
+				return start(ctx, c, space, box, out, noAutoupdate, updated, launch)
 			}
 			startHolderUnitFn = func(_ context.Context, _ *container.Client, spec session.UnitSpec) error {
 				steps = append(steps, "holder")
@@ -135,7 +140,7 @@ exec "$START_TEST_FIXTURE/limactl-fixture" "$@"
 			if strings.Join(steps, " ") != tc.want || tc.stopAfterConnect && !errors.As(err, &stopped) || !tc.stopAfterConnect && err != nil {
 				t.Fatalf("migration steps=%v, error=%v, want %q", steps, err, tc.want)
 			}
-			if !tc.running || tc.stopAfterConnect {
+			if !tc.running || tc.blocked || tc.stopAfterConnect {
 				if _, err := os.Stat(filepath.Join(dir, "started")); !errors.Is(err, os.ErrNotExist) {
 					t.Fatalf("ineligible replacement started: %v", err)
 				}

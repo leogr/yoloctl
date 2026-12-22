@@ -30,6 +30,7 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/strictyaml"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmapi"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 	"github.com/leogr/yoloctl/pkg/prettylog/stepview"
 	"github.com/spf13/cobra"
@@ -188,7 +189,7 @@ func exportSpace(cmd *cobra.Command, args []string) (result error) {
 	}
 	stopBoxes, _ := cmd.Flags().GetBool("stop")
 	if stopBoxes {
-		if err := runStopWorkloads(cmd.Context(), name, cmd.ErrOrStderr(), true); err != nil {
+		if err := runStopWorkloads(cmd.Context(), name, cmd.ErrOrStderr(), stopWorkloadsRequest{Progress: true, Export: true}); err != nil {
 			return err
 		}
 	}
@@ -377,6 +378,7 @@ func importSpace(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	var boot *spaceconfig.Bootstrap
+	notices := map[string]string{}
 	var receipt *hostdefinitions.Receipt
 	var lock *hostcatalog.Lock
 	if request == nil {
@@ -385,7 +387,7 @@ func importSpace(cmd *cobra.Command, args []string) error {
 		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		boot, err = prepareImportedSpace(cmd, name, manifest, seed)
+		boot, err = prepareImportedSpaceWith(cmd, name, manifest, seed, importPreparation{notices: notices})
 	} else {
 		lock, err = hostcatalog.Acquire(cmd.Context(), root)
 		if err != nil {
@@ -396,7 +398,7 @@ func importSpace(cmd *cobra.Command, args []string) error {
 				_ = lock.Close()
 			}
 		}()
-		boot, receipt, err = request.prepare(cmd, lock, name, scratch, manifest, seed)
+		boot, receipt, err = request.prepare(cmd, lock, name, scratch, manifest, seed, notices)
 		if receipt != nil {
 			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "Host import receipt", receipt.Path(lock.Root()))
 		}
@@ -443,12 +445,24 @@ func importSpace(cmd *cobra.Command, args []string) error {
 			return err
 		}
 	}
-	if noStart, _ := cmd.Flags().GetBool("no-start"); noStart {
+	noStart, _ := cmd.Flags().GetBool("no-start")
+	if noStart {
 		if err := stopControllerSpace(cmd.Context(), boot, cmd.ErrOrStderr(), false); err != nil {
 			return err
 		}
 	}
 	cliInfo(logging.Host, "imported space %s using %s; accounts and declarations restored; start boxes explicitly", name, boot.VM.Backend)
+	if noStart && len(notices) > 0 {
+		cliNotice(logging.Host, "%s", vmapi.SpaceStoppedError(name).Error())
+	}
+	names := make([]string, 0, len(notices))
+	for key := range notices {
+		names = append(names, key)
+	}
+	sort.Strings(names)
+	for _, key := range names {
+		cliWarn(logging.Host, "%s", notices[key])
+	}
 	return nil
 }
 
@@ -503,6 +517,7 @@ func publishImportState(dir string, state io.Reader) error {
 }
 
 type importPreparation struct {
+	notices      map[string]string
 	diskID       string
 	checkCatalog func(*spaceconfig.Config) error
 }
@@ -606,6 +621,9 @@ func prepareImportedSpaceWith(cmd *cobra.Command, name string, m spacearchive.Ma
 	}
 	for key, raw := range seed.Boxes {
 		cfg, err := agentbox.ParseManifest(raw)
+		if errors.Is(err, agentbox.ErrSchemaOne) {
+			return nil, spacearchive.ErrSchemaOne
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -630,6 +648,9 @@ func prepareImportedSpaceWith(cmd *cobra.Command, name string, m spacearchive.Ma
 			}
 			if err := requireResolvableManifestWithGrants(cmd.Context(), cfg, imported); err != nil {
 				return nil, fmt.Errorf("box %s needs destination catalogs: %w", key, err)
+			}
+			if notice := storedModelNotice(cfg); notice != "" && options.notices != nil {
+				options.notices[key] = notice
 			}
 			if err := rejectAccountRootBinds(cfg); err != nil {
 				return nil, err

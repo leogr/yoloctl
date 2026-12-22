@@ -134,6 +134,15 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		if !slices.Equal(opts.Env, []string{want}) {
 			t.Fatalf("allocation set %v, want %s", opts.Env, want)
 		}
+		if enabled {
+			state, err := ReadCodexProjection(c)
+			if err != nil || state == nil || state.Model != "" || state.Effort != "" || state.RequestedModel != "" || state.RequestedEffort != "" {
+				t.Fatalf("allocation resolved managed settings before launch: %+v %v", state, err)
+			}
+			if err := RefreshCodexTeam(c, codexProjectionDetails(c, opts, "created"), nil); err != nil {
+				t.Fatal(err)
+			}
+		}
 		return opts
 	}
 	assertModel := func(c *Config, want string) {
@@ -163,7 +172,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 			t.Fatalf("box %s did not project %s: %s (%v)", c.Name, want, raw, err)
 		}
 	}
-	t.Run("copied profile native selectors at allocation and launch", func(t *testing.T) {
+	t.Run("copied profile keeps personal arguments separate from managed publication", func(t *testing.T) {
 		p, err := agentprofile.Lookup("codex")
 		if err != nil {
 			t.Fatal(err)
@@ -180,14 +189,13 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		for i, tc := range []struct {
 			model        string
 			profile, box []string
-			option       string
 		}{
-			{"", native, nil, "--model"},
-			{"sol", native, nil, "--model"},
-			{"sol", nil, native, "--model"},
-			{"", nil, native, "--model"},
-			{"sol", []string{"--config"}, []string{"model_reasoning_effort=low"}, "--config"},
-			{"sol", []string{"--"}, native, ""},
+			{"", native, nil},
+			{"sol", native, nil},
+			{"sol", nil, native},
+			{"", nil, native},
+			{"sol", []string{"--config"}, []string{"model_reasoning_effort=low"}},
+			{"sol", []string{"--"}, native},
 		} {
 			p.DefaultArgs = slices.Concat(defaults, tc.profile)
 			if err := p.Save(); err != nil {
@@ -211,12 +219,12 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 			} else if err := RefreshCodexTeam(cfg, run, nil); err != nil {
 				t.Fatal(err)
 			}
-			wantModel, wantEffort, reason := "gpt-6.2-sol", "high", ""
-			if tc.option != "" {
-				wantModel, wantEffort, reason = "", "", tc.option+" in the native agent arguments overrides the requested model and effort"
+			wantModel, wantEffort, reason := "", "high", ""
+			if tc.model != "" {
+				wantModel = "gpt-6.2-sol"
 			}
 			state, err := ReadCodexProjection(cfg)
-			if err != nil || state == nil || state.Model != wantModel || state.Effort != wantEffort || state.Reason != reason || state.NativeOption != tc.option || state.RequestedModel != tc.model || state.RequestedEffort != cfg.Effort || !state.TeamText || state.Image != first || state.Version != old.Version {
+			if err != nil || state == nil || state.Model != wantModel || state.Effort != wantEffort || state.Reason != reason || state.NativeOption != "" || state.RequestedModel != tc.model || state.RequestedEffort != cfg.Effort || !state.TeamText || state.Image != first || state.Version != old.Version {
 				t.Fatalf("case %d: receipt %+v (%v)", i, state, err)
 			}
 			raw, err := os.ReadFile(filepath.Join(disk, file))
@@ -246,8 +254,14 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		if reason := cfg.CodexProjectionReason(state, registry); reason != codexUpdateRemedy(cfg) {
 			t.Fatalf("lost catalog diagnostic %q", reason)
 		}
-		if _, _, err := renderCodexProjection(cfg, state, &modelcatalog.ImageModels{CodexSystemRequirements: &base}, old, "", prompt); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("missing profile %v", err)
+		baseOnly := *cfg
+		baseOnly.Agent = "copy-codex"
+		baseOnly.Model, baseOnly.Effort = "", ""
+		if err := RefreshCodexTeam(&baseOnly, run, nil); err != nil {
+			t.Fatal(err)
+		}
+		if st, err := ReadCodexProjection(&baseOnly); err != nil || st.Model != "" || st.Effort != "" || !st.TeamText {
+			t.Fatalf("resume retained a managed request: %+v %v", st, err)
 		}
 	})
 	opts := create(coder, first, true)
@@ -277,7 +291,7 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 	coder.Model = "terra"
 	checkSaved("gpt-6.1-terra")
 	coder.AgentExtraArgs = []string{"--config", "model_reasoning_effort=low"}
-	checkSaved("")
+	checkSaved("gpt-6.1-terra")
 	coder.Model, coder.AgentExtraArgs = "sol", nil
 	checkSaved("gpt-6.2-sol")
 	state, err := ReadCodexProjection(coder)
@@ -324,13 +338,61 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 	if err != nil || selected.RuntimeVersion != updated.Version || selected.Version != state.Version || coder.CodexUpdateReason(*selected, registry) != "" {
 		t.Fatalf("selection changed publication: %+v, %v", selected, err)
 	}
+	// Losing the superseded image table cannot invalidate a verified
+	// image base or a later container selection.
+	oldTable, err := registry.SaveCodexTable(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(registry.Root, oldTable)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.Load(first, old.Platform); err == nil {
+		t.Fatal("strict capture verification accepted a missing table")
+	}
 	if err := RefreshCodexTeam(coder, details, nil); err != nil {
 		t.Fatal(err)
 	}
 	assertModel(coder, "gpt-6.4-sol")
+	baseOnly := *coder
+	baseOnly.Model, baseOnly.Effort = "", ""
+	if err := RefreshCodexTeam(&baseOnly, details, nil); err != nil {
+		t.Fatal(err)
+	}
+	if cleared, err := ReadCodexProjection(coder); err != nil || cleared == nil || cleared.Model != "" || cleared.Effort != "" {
+		t.Fatalf("resume retained fresh inputs: %+v, %v", cleared, err)
+	}
+	if err := RefreshCodexTeam(coder, details, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.SaveCodexTable(old); err != nil {
+		t.Fatal(err)
+	}
 	migrated, err := ReadCodexProjection(coder)
 	if err != nil || migrated.RuntimeVersion != updated.Version || migrated.Version != updated.Version {
 		t.Fatalf("new publication %+v %v", migrated, err)
+	}
+	// The selected table itself can disappear. It supplies no lookup
+	// evidence, and must never uncover A. An unsafe read still refuses.
+	selectedPath := filepath.Join(registry.Root, migrated.RuntimeTable)
+	if err := os.Remove(selectedPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := RefreshCodexTeam(coder, details, nil); err != nil {
+		t.Fatal(err)
+	}
+	assertModel(coder, coder.Model)
+	if err := os.Symlink("untrusted", selectedPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := RefreshCodexTeam(coder, details, nil); err == nil || !strings.Contains(err.Error(), codexUpdateRemedy(coder)) {
+		t.Fatalf("unsafe update table: %v", err)
+	}
+	if err := os.Remove(selectedPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.SaveCodexTable(updated); err != nil {
+		t.Fatal(err)
 	}
 	// Older selected-runtime receipts used the published version for
 	// catalog identity. The next launch carries it into runtime_version.
@@ -359,9 +421,9 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 	if err := RefreshCodexTeam(coder, details, nil); err != nil {
 		t.Fatal(err)
 	}
-	assertModel(coder, "")
+	assertModel(coder, coder.Model)
 	unavailable, err := ReadCodexProjection(coder)
-	if err != nil || unavailable.Version != "" || unavailable.Model != "" || unavailable.RequestedModel != coder.Model || coder.CodexUpdateReason(*unavailable, registry) == "" {
+	if err != nil || unavailable.Version != "" || unavailable.Model != coder.Model || unavailable.RequestedModel != coder.Model || coder.CodexUpdateReason(*unavailable, registry) == "" {
 		t.Fatalf("unavailable projection %+v %v", unavailable, err)
 	}
 	published = snapshotCodexFiles(t, paths[0], paths[2])
@@ -585,6 +647,12 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 			}
 		}
 		assertTeam(dev)
+		if st, err := ReadCodexProjection(cfg); err != nil || st.Model != "" || st.Effort != "" || !st.TeamText {
+			t.Fatalf("base publication: %+v, %v", st, err)
+		}
+		if err := RefreshCodexTeam(cfg, details, nil); err != nil {
+			t.Fatal(err)
+		}
 		assertModel(cfg, "gpt-6.2-sol")
 		if err := ObserveCodexTeam(cfg, details); err != nil {
 			t.Fatalf("read-only view refused the installed projection: %v", err)
@@ -619,6 +687,10 @@ func TestCodexProjectionUsesTheBoxAndItsSelectedImage(t *testing.T) {
 		}
 		assertTeam(dev)
 		assertModel(cfg, "gpt-6.2-sol")
+		if err := RefreshCodexTeam(cfg, details, nil); err != nil {
+			t.Fatal(err)
+		}
+		assertModel(cfg, "gpt-6.1-terra")
 		team = manager
 		if err := ObserveCodexTeam(cfg, details); err == nil || err.Error() != cfg.CodexRequirementsVerificationError().Error() {
 			t.Fatalf("read-only view missed the stale project selection: %v", err)

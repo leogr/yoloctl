@@ -65,11 +65,7 @@ func (run *Run) stopForPerson(s *Step) {
 	ss := run.term
 	sc, _ := ss.screens.Get(ss.matchKind("person"))
 	if sc.Prompt {
-		reason := "The composer contains a draft this run cannot claim. Let its owner finish it."
-		if ss.newSession != nil && ss.newSession.interrupted && ss.newSession.switchSubmit == nil {
-			reason = "The original Pi conversation contains a draft after Escape. /new was not submitted. Have its owner review that draft."
-		}
-		run.end(s, OutcomeNeedsHuman, reason)
+		run.end(s, OutcomeNeedsHuman, "The composer contains a draft this run cannot claim. Let its owner finish it.")
 	} else {
 		run.end(s, OutcomeNeedsHuman, fmt.Sprintf("%s is showing a dialog or picker. Have its owner resolve that screen.", run.Box.Fields["agent"]))
 	}
@@ -304,15 +300,6 @@ func (run *Run) awaitInput(ctx context.Context, s *Step, command string, on Name
 		if !pausable || !working || (workingStatus && (s.Submit != nil || slices.Contains(on, ss.showing))) {
 			return true
 		}
-		if run.originalNewSession() && adapter == agentprofile.RecipeHolderExtension && ss.newSession != nil && !ss.newSession.interrupted {
-			if !run.interruptPi(ctx, s) {
-				return false
-			}
-			if !run.look(ctx, s, "key") {
-				return false
-			}
-			continue
-		}
 		interval := waitSlice
 		if builtinCompact && ss.conversation != nil && adapter == agentprofile.RecipeNativeWait {
 			interval = time.Second // the agent can update native activity without a redraw
@@ -349,8 +336,6 @@ func (run *Run) nextInputFrame(ctx context.Context, s *Step, interval time.Durat
 func (run *Run) inputWaitEnded(s *Step) {
 	ss := run.term
 	switch {
-	case ss.newSession != nil && ss.newSession.interrupted && ss.newSession.switchSubmit == nil:
-		run.end(s, OutcomeUnconfirmed, "Escape was sent in the original Pi conversation. /new was not submitted. Inspect that composer before continuing.")
 	case ss.draft != nil:
 		run.noteUnsent()
 		run.end(s, OutcomePartial, "Text was queued. Enter was withheld. Inspect that draft in the same composer.")

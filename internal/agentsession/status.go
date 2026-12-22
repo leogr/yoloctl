@@ -11,6 +11,8 @@ import (
 	"github.com/leogr/yoloctl/internal/agentplan"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
+	"github.com/leogr/yoloctl/internal/session"
 )
 
 // Status is a box's conversation identity as views show it: the one public
@@ -21,8 +23,8 @@ import (
 // view unless a view type names it.
 type Status struct {
 	Provider string `json:"provider"`
-	// Policy is the effective policy with its derivation, e.g.
-	// "last (default)" or "manual (legacy: agent_extra_args carries --resume)".
+	// Policy and Tracked describe the saved default. An override can give
+	// the current holder a different mode without replacing that default.
 	Policy  string `json:"policy"`
 	Tracked bool   `json:"tracked"`
 	// ID is the assigned conversation; empty until one is assigned.
@@ -36,18 +38,23 @@ type Status struct {
 	Current *CurrentView `json:"current,omitempty"`
 	// Selection is whether the agent reports every in-app conversation
 	// switch (reported) or not (unknown), as its profile declares.
-	Selection string         `json:"selection,omitempty"`
-	Launch    *LaunchView    `json:"launch,omitempty"`
-	Resume    *ResumeView    `json:"resume,omitempty"`
-	Observed  *ObservedView  `json:"observed,omitempty"`
-	Previous  []PreviousView `json:"previous,omitempty"`
+	Selection     string         `json:"selection,omitempty"`
+	Launch        *LaunchView    `json:"launch,omitempty"`
+	Resume        *ResumeView    `json:"resume,omitempty"`
+	Observed      *ObservedView  `json:"observed,omitempty"`
+	Previous      []PreviousView `json:"previous,omitempty"`
+	Saved         *ModelInputs   `json:"saved,omitempty"`
+	OriginRequest *ModelInputs   `json:"origin_request,omitempty"`
+	LaunchInputs  *ModelInputs   `json:"launch_inputs,omitempty"`
+	comparisons   []ComparisonReason
 	// Note explains a state without a record: an untracked running session,
 	// a stale record or an unreadable one.
 	Note string `json:"note,omitempty"`
 
 	// liveLaunch reports that the running holder's marker carries the
 	// recorded launch's token. It is not part of the JSON shape.
-	liveLaunch bool
+	liveLaunch   bool
+	LaunchPolicy string `json:"-"`
 	// pendingTurn is private input for the exact live App Server read.
 	pendingTurn string
 	// learns reports that the agent names new conversations itself (the
@@ -105,6 +112,7 @@ type ObservedView struct {
 	Detail     string             `json:"detail,omitempty"`
 	Model      *ObservedValueView `json:"model,omitempty"`
 	Effort     *ObservedValueView `json:"effort,omitempty"`
+	LastTurn   *ObservedValueView `json:"last_turn,omitempty"`
 	Version    *ObservedValueView `json:"version,omitempty"`
 	Context    *ContextView       `json:"context,omitempty"`
 	State      *StateView         `json:"state,omitempty"`
@@ -163,10 +171,15 @@ type DivergenceView struct {
 // set it (hook or statusline; absent in records predating sources). Launch
 // values are never shown here: observed means the agent reported it.
 type ObservedValueView struct {
-	Value  string    `json:"value"`
-	Source string    `json:"source,omitempty"`
-	At     time.Time `json:"at"`
-	ReadAt time.Time `json:"read_at"`
+	Value       string    `json:"value"`
+	Label       string    `json:"label,omitempty"`
+	Kind        string    `json:"kind,omitempty"`
+	ListVersion string    `json:"list_version,omitempty"`
+	ListSource  string    `json:"list_source,omitempty"`
+	Provider    string    `json:"provider,omitempty"`
+	Source      string    `json:"source,omitempty"`
+	At          time.Time `json:"at"`
+	ReadAt      time.Time `json:"read_at"`
 }
 
 // ContextView is the agent-reported context window: size and used
@@ -195,8 +208,9 @@ type StateView struct {
 // permission".
 func (s *StateView) Text() string {
 	if s.Kind == observe.StateFailed {
-		labels, _ := s.Category.Labels()
-		return labels.Detail
+		if labels, ok := s.Category.Labels(); ok {
+			return labels.Detail
+		}
 	}
 	return StateText(s.Kind)
 }
@@ -280,12 +294,44 @@ func (s *Status) PlanReading() (account, agent string, plan *agentplan.Reading) 
 // container nor what it observed. Nil when there is no such record or
 // reading; it decides and writes nothing.
 func ContainerPlan(ctx context.Context, space, box, boxID, account, agent string) *agentplan.Reading {
+	return ContainerLaunchPlan(ctx, space, box, boxID, account, agent, false, "", "", false)
+}
+
+func ContainerLaunchPlan(ctx context.Context, space, box, boxID, account, agent string, live bool, token, policy string, tracked bool) *agentplan.Reading {
 	profile, err := agentprofile.Lookup(agent)
 	if err != nil {
 		return nil
 	}
+	last, err := LoadLastLaunch(space, box)
+	if err != nil {
+		return nil
+	}
+	if !last.matches(boxID, account, agent) {
+		last = nil
+	}
+	if live && policy != "" && !tracked {
+		selector := observe.LaunchSelector(token)
+		if last == nil || last.Selector != selector || last.Generation != 0 {
+			last = &LastLaunch{Selector: selector, Policy: policy}
+		}
+	}
+	if last != nil && last.Generation == 0 && (!live || policy != "" && !tracked) {
+		st := &Status{}
+		cfg := &agentbox.Config{Space: space, Name: box, ID: boxID, Account: account, Agent: agent}
+		st.describeUntracked(ctx, cfg, profile, last, live)
+		return st.plan
+	}
 	rec, ok, err := Load(space, box)
 	if err != nil || !ok || rec.Account != account || rec.Provider != agent || rec.IDFormat != profile.Session.RecordIDFormat() || rec.BoxID != "" && boxID != "" && rec.BoxID != boxID {
+		return nil
+	}
+	if live && (rec.Launch == nil || token == "" || rec.Launch.Token != token) {
+		return nil
+	}
+	if !live && last != nil && (rec.Launch == nil || last.Generation != rec.Launch.Generation || last.Selector != observe.LaunchSelector(rec.Launch.Token)) {
+		if last.Sample != nil {
+			return planReading(last.Sample.Plan)
+		}
 		return nil
 	}
 	rec.foldForView(ctx, box, FoldFor(profile))
@@ -329,11 +375,17 @@ func observedView(o *Observed) *ObservedView {
 		}
 		// Every field but Session, which only scopes a resume's carry (see
 		// Carried) and is not part of the view's output.
-		view := ObservedValueView{Value: v.Value, Source: v.Source, At: v.At, ReadAt: v.ReadAt}
+		view := ObservedValueView{Value: v.Value, Kind: v.Kind, ListVersion: v.ListVersion, ListSource: v.ListSource, Provider: v.Provider, Source: v.Source, At: v.At, ReadAt: v.ReadAt}
+		if v.Kind == observe.EffortDefault || v.Kind == observe.EffortUnreported {
+			view.Value = "default"
+		}
 		return &view
 	}
 	view := &ObservedView{ID: o.ID, At: o.At, ReadAt: o.ReadAt, Source: o.Source, Generation: o.Generation,
-		Health: o.Health, Detail: o.Detail, Model: value(o.Model), Effort: value(o.Effort), Version: value(o.Version)}
+		Health: o.Health, Detail: o.Detail, Version: value(o.Version), LastTurn: value(o.LastTurn)}
+	if o.CompleteSelection() || o.OpenCodeRuntime != nil || o.Model != nil && o.Model.Source == sourceOpenCode {
+		view.Model, view.Effort = value(o.Model), value(o.Effort)
+	}
 	if c := o.Context; c != nil {
 		// A conversion, as for values.
 		cv := ContextView(*c)
@@ -420,26 +472,83 @@ func Describe(cfg *agentbox.Config, profile *agentprofile.Profile, live bool, li
 
 // DescribeContext applies the view's cancellation to its optional live fold.
 func DescribeContext(ctx context.Context, cfg *agentbox.Config, profile *agentprofile.Profile, live bool, liveToken string) *Status {
+	return DescribeLaunchContext(ctx, cfg, profile, live, liveToken, "", false)
+}
+
+// DescribeLaunchContext selects the independently verified live holder, or
+// the controller's last proven association after an exit.
+func DescribeLaunchContext(ctx context.Context, cfg *agentbox.Config, profile *agentprofile.Profile, live bool, liveToken, launchPolicy string, launchTracked bool, selection ...*session.ModelSelection) *Status {
 	if cfg == nil || !cfg.HasAgent() || profile == nil {
 		return nil
 	}
 	st := &Status{Provider: cfg.Agent, idFormat: profile.Session.RecordIDFormat()}
+	var origin *modelcatalog.Resolution
+	defer func() { st.finishComparison(ctx, cfg, profile, origin, live) }()
 	policy, err := EffectivePolicy(profile.Session, cfg)
-	if err != nil {
-		st.Policy, st.Note = "invalid", err.Error()
-		return st
+	st.Policy = cfg.SessionDefault()
+	if st.Policy == "" {
+		st.Policy = "keep (not set)"
 	}
-	st.Policy, st.Tracked = policy.Describe(), policy.Tracked()
+	if err != nil {
+		st.Note = err.Error()
+	}
+	st.Tracked = err == nil && policy.Tracked()
+	if profile.Session == nil {
+		st.Note = "This profile has no conversation tracking."
+	}
 	if policy.Tracked() {
 		st.Selection, st.learns = profile.Session.SelectionReport(), len(profile.Session.AssignArgs) == 0
 	}
-	switch policy.Policy {
-	case PolicyUnsupported:
-		st.Note = fmt.Sprintf("%s does not declare conversation identity; sessions start as configured", cfg.Agent)
-		return st
-	case PolicyManual:
-		st.Note = "not tracked: agent_extra_args own the conversation, and no box owns it exclusively"
-		return st
+	last, lastErr := LoadLastLaunch(cfg.Space, cfg.Name)
+	if !last.matches(cfg.ID, cfg.Account, cfg.Agent) {
+		last = nil
+	}
+	var untracked *LastLaunch
+	if live {
+		st.LaunchPolicy = launchPolicy
+		if len(selection) > 0 {
+			st.LaunchInputs = launchInputs(selection[0])
+		}
+		if launchPolicy != "" && !launchTracked {
+			if st.Note == "" {
+				st.Note = "yoloctl is not tracking a conversation for this launch."
+			}
+			selector := observe.LaunchSelector(liveToken)
+			if last == nil || last.Selector != selector || last.Generation != 0 || last.Policy != launchPolicy {
+				last = &LastLaunch{Selector: selector, Policy: launchPolicy}
+			}
+			untracked = last
+		}
+	} else if last != nil {
+		st.LaunchPolicy = last.Policy
+		st.LaunchInputs = last.Inputs
+		if last.Generation == 0 {
+			untracked = last
+		}
+	}
+	if untracked != nil {
+		st.describeUntracked(ctx, cfg, profile, untracked, live)
+		if !st.Tracked {
+			return st
+		}
+	}
+	lastUnavailable := lastErr != nil && !live
+	if lastUnavailable {
+		st.Note = ReportReadFailureNote
+	}
+	actualTracked := live && launchTracked || !live && last != nil && last.Generation != 0
+	if actualTracked && profile.Session != nil {
+		st.Selection, st.learns = profile.Session.SelectionReport(), len(profile.Session.AssignArgs) == 0
+	}
+	if !actualTracked && (!lastUnavailable || profile.Session == nil) {
+		switch policy.Policy {
+		case PolicyUnsupported:
+			st.Note = "This profile has no conversation tracking."
+			return st
+		case PolicyUnmanaged:
+			st.Note = "with --agent-session-default=unmanaged, the agent chooses the conversation"
+			return st
+		}
 	}
 	rec, ok, err := Load(cfg.Space, cfg.Name)
 	switch {
@@ -447,32 +556,51 @@ func DescribeContext(ctx context.Context, cfg *agentbox.Config, profile *agentpr
 		st.Note = "record unavailable: " + err.Error()
 		return st
 	case !ok:
-		if live {
-			st.Note = Untracked
+		if live && untracked == nil {
+			st.Note = "yoloctl could not verify the current launch."
 		}
 		return st
 	case rec.Account != cfg.Account || rec.Provider != cfg.Agent || rec.IDFormat != profile.Session.RecordIDFormat() || (rec.BoxID != "" && cfg.ID != "" && rec.BoxID != cfg.ID):
 		st.Note = fmt.Sprintf("stale record of account %s and agent %s; the next start replaces it", rec.Account, rec.Provider)
 		return st
 	}
-	rule := FoldFor(profile)
-	fold := rec.foldForView(ctx, cfg.Name, rule)
-	if rec.Assigned != nil {
-		st.ID = rec.Assigned.ID
-		at := rec.Assigned.At
-		st.AssignedAt = &at
-		st.AssignedSource = rec.Assigned.Source
-		if st.AssignedSource == "" {
-			st.AssignedSource = AssignedChosen
+	// The saved identity survives a different holder or a newer reservation.
+	// Project it after any eligible fold, even when the report is independent.
+	defer st.describeIdentity(rec)
+	if untracked != nil {
+		return st
+	}
+	if !live && last != nil && (rec.Launch == nil || rec.Launch.Generation != last.Generation || observe.LaunchSelector(rec.Launch.Token) != last.Selector) {
+		if last.Frozen && last.Sample != nil {
+			st.Observed = observedView(last.Sample)
+			st.planAccount, st.planAgent, st.plan = last.Account, last.Provider, st.Observed.Plan
+			origin = last.Origin
+			return st
+		}
+		st.Note = "No report from the last launch."
+		return st
+	}
+	st.liveLaunch = live && rec.Launch != nil && liveToken != "" && liveToken == rec.Launch.Token
+	if !live && !lastUnavailable && last == nil && rec.Launch != nil && rec.Launch.Holder != "" {
+		st.LaunchPolicy = rec.Launch.Policy
+		if rec.Launch.Request != nil {
+			st.LaunchInputs = requestInputs(*rec.Launch.Request, agentprofile.ModelAdapterFor(profile.Adapter))
 		}
 	}
-	if c := rec.Current; c != nil {
-		// A conversion, so a field added to Current fails to compile here
-		// until the view decides whether to show it.
-		cv := CurrentView(*c)
-		st.Current = &cv
+	rule := FoldFor(profile)
+	var fold viewFold
+	if !live && !lastUnavailable || st.liveLaunch {
+		fold = rec.foldForView(ctx, cfg.Name, rule)
+		if !live {
+			fold.live = ""
+		}
 	}
-	st.Launch, st.Resume, st.Observed, st.Previous = launchView(rec.Launch), resumeView(rec.Resume), observedView(rec.Observed), previousViews(rec.Previous)
+	st.Launch, st.Resume, st.Observed = launchView(rec.Launch), resumeView(rec.Resume), observedView(rec.Observed)
+	if lastUnavailable {
+		// The conversation record is independent of the last-launch slot.
+		// Keep its identity while withholding the unverified last sample.
+		st.Observed = nil
+	}
 	if st.Observed != nil {
 		st.Observed.Live, st.Observed.PendingOutcome = fold.live, fold.pendingOutcome
 		if st.Observed.Diverged != nil {
@@ -483,14 +611,30 @@ func DescribeContext(ctx context.Context, cfg *agentbox.Config, profile *agentpr
 	if st.Observed != nil {
 		st.plan = st.Observed.Plan
 	}
-	st.liveLaunch = live && rec.Launch != nil && liveToken != "" && liveToken == rec.Launch.Token
+	if live && st.Observed != nil && rec.Launch != nil && st.Observed.Generation != rec.Launch.Generation {
+		st.Observed, st.plan = nil, nil
+	}
+	if st.liveLaunch && st.Observed != nil && rec.Observed != nil && !rec.Observed.SelectionEndedAt.IsZero() {
+		st.Observed.Model, st.Observed.Effort = nil, nil
+	}
 	if st.liveLaunch && rule.Errors != nil && rule.Errors.Source == agentprofile.CodexFailedTurnSource &&
 		rec.Observed != nil && rec.Observed.Generation == rec.Launch.Generation && rec.Observed.PromptFinalAt.IsZero() {
 		st.pendingTurn = rec.Observed.PromptID
 	}
+	if (!live || st.liveLaunch) && rec.Origin != nil && rec.Origin.ID == rec.currentConversation() && rec.Launch != nil && (st.liveLaunch || rec.Launch.Holder != "" || last != nil) {
+		st.OriginRequest = requestInputs(rec.Origin.Request, agentprofile.ModelAdapterFor(profile.Adapter))
+		if rec.Observed != nil && rec.Observed.CompleteSelection() && rec.Observed.Model.Session == rec.Origin.ID {
+			origin = &rec.Origin.Request
+		}
+	}
 	if live && !st.liveLaunch {
-		st.Note = Untracked
-		if agentprofile.BuiltinRecipeAdapter(profile.Adapter) == agentprofile.RecipeHolderExtension {
+		st.Observed, st.plan, st.LaunchInputs = nil, nil, nil
+		st.LaunchPolicy = ""
+		st.Note = "the running session has no matching tracked launch"
+		if liveToken == "" {
+			st.Note = "yoloctl could not verify the current launch."
+		}
+		if liveToken != "" && agentprofile.BuiltinRecipeAdapter(profile.Adapter) == agentprofile.RecipeHolderExtension {
 			// Pi's untracked attachment requires confirmed record absence.
 			st.Note = "the running Pi holder does not match the saved launch"
 		}
@@ -514,6 +658,53 @@ func DescribeContext(ctx context.Context, cfg *agentbox.Config, profile *agentpr
 		}
 	}
 	return st
+}
+
+func (st *Status) describeIdentity(rec *Record) {
+	if rec.Assigned != nil {
+		st.ID = rec.Assigned.ID
+		at := rec.Assigned.At
+		st.AssignedAt = &at
+		st.AssignedSource = rec.Assigned.Source
+		if st.AssignedSource == "" {
+			st.AssignedSource = AssignedChosen
+		}
+	}
+	if c := rec.Current; c != nil {
+		// A conversion, so a field added to Current fails to compile here
+		// until the view decides whether to show it.
+		cv := CurrentView(*c)
+		st.Current = &cv
+	}
+	st.Previous = previousViews(rec.Previous)
+}
+
+// describeUntracked reads only this holder's private selection sample. A
+// stopped view may use the retained directory but never labels it live.
+func (st *Status) describeUntracked(ctx context.Context, cfg *agentbox.Config, profile *agentprofile.Profile, launch *LastLaunch, live bool) {
+	o := launch.Sample
+	if o == nil {
+		o = &Observed{Health: string(observe.HealthNoReport)}
+	}
+	read := ""
+	if !launch.Frozen && ReadLaunchReports != nil && observe.ValidLaunchSelector(launch.Selector) {
+		snapshot, err := ReadLaunchReports(ctx, cfg.Name, launch.Selector)
+		if err == nil {
+			o = sampleLaunch(snapshot, FoldFor(profile))
+			retainListEffort(o, launch.Sample)
+			if live {
+				read = "current"
+			}
+		} else if live {
+			read = "unavailable: " + err.Error()
+		}
+	}
+	st.Observed = observedView(o)
+	st.Observed.Live = read
+	if live && !o.SelectionEndedAt.IsZero() {
+		st.Observed.Model, st.Observed.Effort = nil, nil
+	}
+	st.planAccount, st.planAgent, st.plan = cfg.Account, cfg.Agent, st.Observed.Plan
 }
 
 // unlearnedNote explains a closed learn launch that named no conversation:
@@ -623,38 +814,14 @@ func (s *Status) Line() string {
 		parts = append(parts, s.ID)
 	}
 	if l := s.Launch; l != nil {
-		state := l.State
-		if l.State == StateUncertain && l.Operation != "" {
-			state += " (operation " + l.Operation + ")"
-		}
-		parts = append(parts, fmt.Sprintf("launch %d %s %s", l.Generation, l.Kind, state))
+		parts = append(parts, fmt.Sprintf("launch %d %s %s", l.Generation, l.Kind, l.State))
 	}
 	if r := s.Resume; r != nil && s.Launch != nil && r.Generation == s.Launch.Generation {
 		parts = append(parts, "resume "+r.Outcome)
 	}
 	notes := []string{}
-	if o := s.Observed; o != nil && s.Launch != nil && o.Generation == s.Launch.Generation {
-		observed := "observation " + o.Health
-		var values []string
-		if o.Model != nil {
-			values = append(values, "model "+o.Model.Value)
-		}
-		if o.Effort != nil {
-			values = append(values, "effort "+o.Effort.Value)
-		}
-		switch c := o.Context; {
-		case c != nil && c.Percent != nil:
-			values = append(values, fmt.Sprintf("context %d%%", *c.Percent))
-		case c != nil && c.Used != nil:
-			values = append(values, fmt.Sprintf("context %d tokens used", *c.Used))
-		}
-		if o.State != nil && o.State.Text() != "" {
-			values = append(values, "state "+o.State.Text())
-		}
-		if len(values) > 0 {
-			observed += " (agent-reported " + strings.Join(values, ", ") + ")"
-		}
-		parts = append(parts, observed)
+	if o := s.Observed; o != nil && (s.Launch == nil || o.Generation == s.Launch.Generation) {
+		parts = append(parts, "observation "+o.Health)
 		notes = append(notes, o.notes()...)
 	}
 	parts = append(parts, "policy "+s.Policy)
@@ -667,3 +834,6 @@ func (s *Status) Line() string {
 	}
 	return line
 }
+
+// ReportReadFailureNote describes an unreadable report for a known launch.
+const ReportReadFailureNote = "yoloctl could not read the agent report for this launch."

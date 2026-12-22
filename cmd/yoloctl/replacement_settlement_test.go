@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -103,7 +104,7 @@ func newReplacementFixture(t *testing.T) *replacementFixture {
 	preflightManagedReconcile = func(context.Context, *container.Client, *agentbox.Config) (func(bool) error, error) { return nil, nil }
 	oldBinary, oldSession := ensureVMBinaryFn, startSessionWithoutAttachFn
 	ensureVMBinaryFn = func(context.Context, *container.Client) error { return nil }
-	startSessionWithoutAttachFn = func(ctx context.Context, _ *container.Client, space, name string, _ io.Writer, _, _ bool) error {
+	startSessionWithoutAttachFn = func(ctx context.Context, _ *container.Client, space, name string, _ io.Writer, _, _ bool, _ sessionStartOptions) error {
 		f.sessions++
 		if f.onSession != nil {
 			return f.onSession(ctx, space, name)
@@ -301,46 +302,53 @@ func TestReplacementFailingAfterCleanupClosesTheLaunch(t *testing.T) {
 	}
 }
 
-// A cleanup that could not stop the holder or remove its state proves
-// nothing: the launch stays for the next start to settle by its unit,
-// marker or tombstone, through either seam.
-func TestUnprovedCleanupLeavesLaunchUnsettled(t *testing.T) {
+// A failed holder withdrawal alone gives no proof. A successful replacement
+// subsequently proves the previous run ended, even without an exit status.
+func TestUnprovedCleanupRequiresReplacementEvidence(t *testing.T) {
 	for _, seam := range []string{"box edit", "box reconcile"} {
-		t.Run(seam, func(t *testing.T) {
-			f := newReplacementFixture(t)
-			if _, err := f.launchOnce(f.cfg, sessionStartOptions{}); err != nil {
-				t.Fatal(err)
-			}
-			f.cleanupFails = true
-			replace := f.editReplacement
-			if seam == "box reconcile" {
-				replace = f.reconcileReplacement
-			}
-			if err := replace(); err != nil {
-				t.Fatalf("replacement: %v", err)
-			}
-			if rec := f.record(); rec.Launch.State != agentsession.StateLaunched {
-				t.Fatalf("an unproved cleanup settled the launch: %+v", rec.Launch)
-			}
-		})
+		for _, failed := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/failed=%t", seam, failed), func(t *testing.T) {
+				f := newReplacementFixture(t)
+				first, err := f.launchOnce(f.cfg, sessionStartOptions{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				f.cleanupFails = true
+				replace := f.editReplacement
+				if seam == "box reconcile" {
+					replace = f.reconcileReplacement
+				}
+				want := agentsession.StateClosed
+				if failed {
+					f.failWith = errors.New("replacement not confirmed")
+					want = agentsession.StateLaunched
+				}
+				if err := replace(); (err != nil) != failed {
+					t.Fatalf("replacement: %v", err)
+				}
+				rec := f.record()
+				if rec.Launch.State != want || rec.Launch.ExitCode != nil || rec.Assigned.ID != first.Assigned.ID {
+					t.Fatalf("want %s preserving %q, got %+v", want, first.Assigned.ID, rec)
+				}
+			})
+		}
 	}
 }
 
-// An interrupted first assignment may never have created its conversation:
-// replacement proof keeps it uncertain until an explicit new session.
-func TestReplacementKeepsInterruptedFirstAssignmentUncertain(t *testing.T) {
+func TestReplacementClosesInterruptedFirstAssignment(t *testing.T) {
 	f := newReplacementFixture(t)
 	f.startErr = errors.New("lost reply")
 	_, _ = f.launchOnce(f.cfg, sessionStartOptions{})
+	old := f.record()
 	f.startErr = nil
 	if err := f.reconcileReplacement(); err != nil {
 		t.Fatal(err)
 	}
-	if rec := f.record(); rec.Launch.State != agentsession.StateUncertain {
-		t.Fatalf("interrupted first assignment = %+v", rec.Launch)
+	if rec := f.record(); rec.Launch.State != agentsession.StateClosed || rec.Launch.ExitCode != nil {
+		t.Fatalf("interrupted dispatch: %+v", rec.Launch)
 	}
-	if _, err := f.launchOnce(f.cfg, sessionStartOptions{}); err == nil {
-		t.Fatal("an interrupted first assignment was resumed or reassigned")
+	if got, err := f.launchOnce(f.cfg, sessionStartOptions{}); err != nil || got.Launch.Token == old.Launch.Token {
+		t.Fatalf("attempt after a proven end: %+v %v", got, err)
 	}
 }
 

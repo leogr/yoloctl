@@ -79,16 +79,12 @@ requires_features:
 # Conversation identity. Codex cannot start a conversation under an ID it was
 # given, so yoloctl learns the thread from the first main SessionStart a launch
 # reports and later resumes it with `codex resume <id>`. The default and box
-# arguments follow. Omit the box's model flag on resume when it can be
-# separated from other arguments so Codex restores the saved settings.
-# A box whose agent_extra_args carry `resume` stays manual.
+# arguments follow unchanged.
 # selection: unknown — Codex's resume picker reports nothing until a turn, so
 # an in-app selection is not reported.
 session:
   id_format: uuid
   resume_argv: ["{{command}}", "resume", "{{session_id}}"]
-  resume_omit_value_args: ["-m", "--model"]
-  reserved_args: ["resume"]
   # The record-only reporter, also listed in requires_features above.
   observe:
     push: yolo.agent.observe-codex
@@ -101,6 +97,7 @@ session:
         usageLimitExceeded:    {category: plan_limit}
         unauthorized:          {category: authentication}
         contextWindowExceeded: {category: context_limit}
+        modelNotFound:         {category: model_not_available}
 
 # Subscription / OAuth login is written in-box; import/status are account-scoped.
 # The auth.json login lives in the account's state dir

@@ -124,13 +124,13 @@ func TestManagedSessionCommandPublishesItsFreshHolderOnly(t *testing.T) {
 	}
 	swapBinarySeams(t, true, false, func(context.Context, *container.Client) error { return nil })
 	oldStart, oldMarker := startHolderUnitFn, readVMMarkerFn
-	oldActive, oldMode := holderUnitActiveFn, sessionStartModeFn
+	oldUnit, oldMode := holderUnitStateFn, sessionStartModeFn
 	t.Cleanup(func() {
 		startHolderUnitFn, readVMMarkerFn = oldStart, oldMarker
-		holderUnitActiveFn, sessionStartModeFn = oldActive, oldMode
+		holderUnitStateFn, sessionStartModeFn = oldUnit, oldMode
 	})
 	var marker session.Marker
-	holderUnitActiveFn = func(context.Context, *container.Client, string) bool { return marker.LaunchToken != "" }
+	holderUnitStateFn = func(context.Context, *container.Client, string) (bool, error) { return marker.LaunchToken != "", nil }
 	readVMMarkerFn = func(context.Context, *container.Client, string) (session.Marker, bool) {
 		return marker, marker.LaunchToken != ""
 	}

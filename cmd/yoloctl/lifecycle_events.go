@@ -171,7 +171,7 @@ func sessionListenerStart(ctx context.Context, cfg *agentbox.Config, details *co
 	room, member := listenerIdentityFn(cfg)
 	enrollment := controller.ListenerEnrollment{RoomID: room, MemberID: member, Wake: chatWakeForRole(cfg.Role)}
 	owner, _ := ctx.Value(newSessionListenerOwnerKey{}).(string)
-	if owner == cfg.Name && adapter != agentprofile.RecipeHolderExtension {
+	if owner == cfg.Name {
 		if !enrollment.Valid() {
 			enrollment = controller.ListenerEnrollment{}
 		}

@@ -30,6 +30,8 @@ import (
 type editDocument struct {
 	Revision string `json:"revision"`
 	Data     []byte `json:"data"`
+	// Workdir is a changed host workdir as the host resolved it.
+	Workdir string `json:"workdir,omitempty"`
 }
 
 type authImportDocument struct {
@@ -240,6 +242,19 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 	}
 	if cfg.Name != name || cfg.Space != req.Space {
 		return true, asUserError(errors.New("box edit cannot change the box name or space; use box copy"))
+	}
+	if err := validateSessionSettings(cfg, false, true); err != nil {
+		return true, err
+	}
+	saved := previous
+	if parseErr != nil {
+		// Unreadable mounts allow none to stay; the workdir is still known.
+		if saved, err = agentbox.ReadCorrectiveBinds(doc.Data); err != nil {
+			saved, _ = agentbox.ReadCorrectiveWorkdir(doc.Data)
+		}
+	}
+	if err := settleEditedBinds(saved, cfg, edited.Workdir); err != nil {
+		return true, err
 	}
 	if handled, err := correctiveBoxEdit(ctx, req.Space, name, doc.Data, previous, cfg, parseErr); handled || err != nil {
 		if err == nil {

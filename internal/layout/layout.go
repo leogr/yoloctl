@@ -500,3 +500,12 @@ func BoxSessionPathAt(bundle, name string) (string, error) {
 	}
 	return filepath.Join(bundle, "state", "boxes", name+".session"+ext), nil
 }
+
+// BoxObservationPath is the controller's last proven launch association.
+func BoxObservationPath(space, name string) (string, error) {
+	path, err := BoxSessionPath(space, name)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(path), name+".observation"+ext), nil
+}

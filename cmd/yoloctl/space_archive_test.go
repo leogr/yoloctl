@@ -176,7 +176,19 @@ func TestImportRemapsGrantsAndCreatesIndependentIdentity(t *testing.T) {
 		}
 	}
 	fixture = bytes.ReplaceAll(bytes.Replace(fixture, []byte("name: coder"), []byte("name: previous"), 1), []byte("/home/me"), []byte(old))
-	seed.Boxes["previous"] = bytes.Replace(fixture, []byte("space: default"), []byte("space: original"), 1)
+	previousCfg, err := agentbox.ParseUpgradeManifest(bytes.Replace(fixture, []byte("space: default"), []byte("space: original"), 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed.Boxes["previous"], err = yaml.Marshal(previousCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pi := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "pi", Space: "original", ID: agentbox.NewIdentity(), Agent: "pi", Account: "trial", Image: "ubuntu:24.04", Model: "opus", Workdir: agentbox.NewEphemeralWorkdir()}
+	seed.Boxes["pi"], err = yaml.Marshal(pi)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range []string{"omitted", "keep-go"} {
 		variant := *box
 		variant.Name, variant.ID = name, agentbox.NewIdentity()
@@ -198,9 +210,16 @@ func TestImportRemapsGrantsAndCreatesIndependentIdentity(t *testing.T) {
 	if err := cmd.Flags().Set("workdir", nextAlias); err != nil {
 		t.Fatal(err)
 	}
-	boot, err := prepareImportedSpace(cmd, "duplicate", spacearchive.Manifest{Bootstrap: *source}, seed)
+	notices := map[string]string{}
+	boot, err := prepareImportedSpaceWith(cmd, "duplicate", spacearchive.Manifest{Bootstrap: *source}, seed, importPreparation{notices: notices})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(notices) != 1 || !strings.Contains(notices["pi"], "box set pi --space duplicate --model=PROVIDER/MODEL") {
+		t.Fatalf("import notices: %v", notices)
+	}
+	if got, err := agentbox.ParseManifest(seed.Boxes["pi"]); err != nil || got.Model != "opus" {
+		t.Fatalf("import changed model: %v %v", got, err)
 	}
 	if boot.VM.NestedVirtualization != "off" {
 		t.Fatal("nested preference was not retained")

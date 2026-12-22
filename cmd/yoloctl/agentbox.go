@@ -127,7 +127,6 @@ func newAgentboxAttachCmd() *cobra.Command {
 	var (
 		spaceName    string
 		noAutoupdate bool
-		newSession   bool
 	)
 	cmd := &cobra.Command{
 		Use:   "attach BOX",
@@ -165,27 +164,24 @@ between viewers with different fonts. Use managed mode for measured geometry.
 Nonterminal attachments use this compatibility stream too; use box exec for
 scripted command output. Closing either view leaves the session running.
 
-Ensure-semantics (deliberate divergence from strict kubectl): when the
-box has no live session — it exited, the VM rebooted, the box stopped —
-attach starts one, restarting the box first if needed. If a stopped box
-needs recreation, attach says so before any image build; at a terminal it
-offers to recreate it (box recreate --force --no-attach) and then attaches.
+Attach starts a stopped box when possible. On a running box it joins a live session
+or starts a missing session in place when possible. It never restarts the box.
+If a stopped box needs recreation, attach says so before any image build; at a
+terminal it offers to recreate it (box recreate --force --no-attach) and then
+attaches.
 A detached session exit is reported once with its status and time. A fresh
 session then starts. The revived session runs the box's agent profile command with
 its default args and agent_extra_args — or session_command for an agentless
 box, falling back to yoloctl's login shell when unset. A custom positional
-COMMAND from the original run is not persisted. If the previous session's holder died, the orphaned
-session cannot be re-attached (no reattach API upstream) — attach
-refuses with a recreate hint rather than start a second one. A fresh session
+COMMAND from the original run is not persisted. A fresh session
 also refuses a verified stale recipe image in an existing container and prints
 space-qualified inspect/recreate commands. Existing live sessions remain
 attachable; attach never replaces their container automatically.
 
-When the box's agent declares conversation identity (Claude), a new session
-resumes the box's own conversation by ID instead of whatever the shared account
-saw last, unless agent_session.resume is never or manual. --new-session starts
-a new conversation instead and keeps the old ID in the box's history; it is
-refused while a session runs (use box restart --new-session to replace it).
+Claude, Codex, agy, OpenCode and Pi support conversation tracking. To request a new
+conversation while a session is running, save your work and use box restart BOX
+--agent-session=new. Restart interrupts work and clears tmpfs contents.
+The session override applies only if this command launches the agent.
 
 Use --exec ID with an ID from box session to watch an already running exec.
 The view starts live unless the initiating exec used --share. --interactive
@@ -264,12 +260,12 @@ session or space operation by request ID and never replay input.
 			if err := ensureSpaceRunning(ctx, spaceName); err != nil {
 				return fmt.Errorf("ensure space %s: %w", spaceName, err)
 			}
-			return ensureAndAttachSession(ctx, container.New(spaceName), spaceName, name, cmd.ErrOrStderr(), noAutoupdate, false, sessionStartOptions{NewSession: newSession})
+			return ensureAndAttachSession(ctx, container.New(spaceName), spaceName, name, cmd.ErrOrStderr(), noAutoupdate, false, launchOptions(cmd))
 		},
 	}
 	cmd.Flags().StringVar(&spaceName, "space", defaultSpaceName, "Space hosting the box")
 	cmd.Flags().BoolVar(&noAutoupdate, "no-autoupdate", false, "Skip the agent CLI update if attach restarts a stopped box")
-	cmd.Flags().BoolVar(&newSession, newSessionFlag, false, "Start a new agent conversation instead of resuming the box's own (refused while a session runs)")
+	registerSessionFlags(cmd, nil, true)
 	addPassthroughFlag(cmd)
 	cmd.Flags().Bool("box-use", false, "Use the structured collaborative terminal interface (JSON Lines over stdin/stdout)")
 	cmd.MarkFlagsMutuallyExclusive("box-use", "passthrough")
@@ -332,7 +328,7 @@ func maybeAutoAttach(cmd *cobra.Command, space, name string, noAttach, noAutoupd
 		return nil
 	}
 	cliNotice(logging.Box, "attaching to box %s (skip with --no-attach)", name)
-	return ensureAndAttachSessionFn(cmd.Context(), container.New(space), space, name, cmd.ErrOrStderr(), noAutoupdate, alreadyUpdated, sessionStartOptions{})
+	return ensureAndAttachSessionFn(cmd.Context(), container.New(space), space, name, cmd.ErrOrStderr(), noAutoupdate, alreadyUpdated, launchOptions(cmd))
 }
 
 // maybeAutoAttachOrStartSession keeps the interactive attach path and uses
@@ -350,16 +346,17 @@ func maybeAutoAttachOrStartSession(cmd *cobra.Command, space, name string, noAtt
 		return maybeAutoAttach(cmd, space, name, noAttach, noAutoupdate, alreadyUpdated)
 	}
 	report, _ := cmd.Flags().GetBool(reportAgentStartupFlag)
-	return startDetachedAgent(ctx, cfg, cmd.ErrOrStderr(), noAutoupdate, alreadyUpdated, report)
+	return startDetachedAgent(ctx, cfg, cmd.ErrOrStderr(), noAutoupdate, alreadyUpdated, report, launchOptions(cmd))
 }
 
 type detachedStartupKey struct{}
 
 type detachedStartup struct {
-	dispatched bool
-	report     bool
-	message    string
-	failure    string
+	dispatched       bool
+	selectionPending bool
+	report           bool
+	message          string
+	failure          string
 }
 
 func detachedStartupFrom(ctx context.Context) *detachedStartup {
@@ -385,7 +382,7 @@ type agentSessionStartError struct {
 func (e *agentSessionStartError) Error() string { return e.message }
 func (e *agentSessionStartError) Unwrap() error { return e.cause }
 
-func startDetachedAgent(ctx context.Context, cfg *agentbox.Config, errw io.Writer, noAutoupdate, alreadyUpdated, report bool) (result error) {
+func startDetachedAgent(ctx context.Context, cfg *agentbox.Config, errw io.Writer, noAutoupdate, alreadyUpdated, report bool, opts sessionStartOptions) (result error) {
 	defer func() { teamOutcome(ctx).session(result) }()
 	space, name := cfg.Space, cfg.Name
 	if err := guardOperatorChatExecution(ctx, space, name); err != nil {
@@ -393,14 +390,13 @@ func startDetachedAgent(ctx context.Context, cfg *agentbox.Config, errw io.Write
 	}
 	startup := &detachedStartup{report: report}
 	ctx = context.WithValue(ctx, detachedStartupKey{}, startup)
-	if err := startSessionWithoutAttachFn(ctx, container.New(space), space, name, errw, noAutoupdate, alreadyUpdated); err != nil {
+	if err := startSessionWithoutAttachFn(ctx, container.New(space), space, name, errw, noAutoupdate, alreadyUpdated, opts); err != nil {
 		var stopped *container.StoppedDuringOperation
 		var unknown *container.RunUnknown
 		var privileged *privilegedLaunchError
-		var restartFailure sessionEndpointRestartError
 		if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
 			errors.Is(err, os.ErrPermission) || errors.As(err, &stopped) || errors.As(err, &unknown) ||
-			errors.As(err, &privileged) || errors.As(err, &restartFailure) || cliUncertain(err) || workerEffectsUncertain(err) {
+			errors.As(err, &privileged) || cliUncertain(err) || workerEffectsUncertain(err) {
 			return err
 		}
 		message := fmt.Sprintf("Could not start the agent session for box %s. %v", name, err)
@@ -423,6 +419,9 @@ func startDetachedAgent(ctx context.Context, cfg *agentbox.Config, errw io.Write
 		return err
 	}
 	cliInfo(logging.Session, "attach with: yoloctl box attach %s --space %s", name, space)
+	if startup.selectionPending {
+		cliNotice(logging.Session, "The session holder started. yoloctl has no confirmation of the model or effort yet.")
+	}
 	if startup.message != "" {
 		logging.L().LogAttrs(ctx, prettylog.LevelNotice, startup.message, prettylog.Actor(logging.Session), prettylog.Outcome(prettylog.OutcomeOK))
 	}
@@ -431,9 +430,9 @@ func startDetachedAgent(ctx context.Context, cfg *agentbox.Config, errw io.Write
 
 var startSessionWithoutAttachFn = startSessionWithoutAttach
 
-func startSessionWithoutAttach(ctx context.Context, c *container.Client, space, name string, errw io.Writer, noAutoupdate, alreadyUpdated bool) error {
+func startSessionWithoutAttach(ctx context.Context, c *container.Client, space, name string, errw io.Writer, noAutoupdate, alreadyUpdated bool, opts sessionStartOptions) error {
 	updated := alreadyUpdated
-	_, err := ensureAgentSession(ctx, c, space, name, errw, noAutoupdate, &updated, sessionStartOptions{})
+	_, err := ensureAgentSession(ctx, c, space, name, errw, noAutoupdate, &updated, opts)
 	return err
 }
 
@@ -564,6 +563,7 @@ func writeAgentboxShow(w io.Writer, d *container.Details, querySpace string, ll 
 	_, _ = fmt.Fprintf(w, "Session:  %s\n", sessionSummaryLine(sess, d.Name))
 	if resolved != nil && resolved.Conversation != nil {
 		_, _ = fmt.Fprintf(w, "Conversation: %s\n", resolved.Conversation.Line())
+		writeConversationModelDetails(w, *resolved)
 	}
 	if resolved != nil {
 		writePromptTextLine(w, resolved.PromptText, len("Prompt: "))
@@ -632,6 +632,7 @@ func writeBoxStateSummary(w io.Writer, b boxstate.Box) error {
 	_, _ = fmt.Fprintf(w, "Session:     %s\n", b.Session.State)
 	if b.Conversation != nil {
 		_, _ = fmt.Fprintf(w, "Conversation: %s\n", b.Conversation.Line())
+		writeConversationModelDetails(w, b)
 	}
 	_, _ = fmt.Fprintf(w, "Drift:       %s\n", b.Drift)
 	writePromptTextLine(w, b.PromptText, len("Declaration: "))
@@ -741,9 +742,10 @@ func writeAgentboxShowJSON(w io.Writer, d *container.Details, querySpace string,
 		VersionNote      string `json:"version_note,omitempty"`
 	}
 	type sessionJSON struct {
-		State    string `json:"state"` // running | exited | lost | none
-		ExitCode *int   `json:"exit_code,omitempty"`
-		ExitedAt string `json:"exited_at,omitempty"`
+		State        string `json:"state"` // running | exited | lost | none
+		ExitCode     *int   `json:"exit_code,omitempty"`
+		ExitedAt     string `json:"exited_at,omitempty"`
+		LaunchPolicy string `json:"launch_policy,omitempty"`
 	}
 	type boxDimensionsJSON struct {
 		Declaration string `json:"declaration"`
@@ -855,7 +857,7 @@ func writeAgentboxShowJSON(w io.Writer, d *container.Details, querySpace string,
 			Session:     string(resolved.Session.State),
 			Drift:       string(resolved.Drift),
 		}
-		for _, r := range resolved.Reasons {
+		for _, r := range resolved.ViewReasons() {
 			out.Reasons = append(out.Reasons, reasonJSON{Code: string(r.Code), Message: r.Message})
 		}
 	}
@@ -870,6 +872,10 @@ func writeAgentboxShowJSON(w io.Writer, d *container.Details, querySpace string,
 	out.Session = sessionJSON{State: sess.State}
 	if resolved != nil {
 		out.Conversation = resolved.Conversation
+		out.Session.LaunchPolicy = resolved.Session.LaunchPolicy
+		if out.Session.LaunchPolicy == "" && out.Conversation != nil {
+			out.Session.LaunchPolicy = out.Conversation.LaunchPolicy
+		}
 	}
 	out.PromptText = promptTextJSON(resolved)
 	if sess.State == "exited" {
@@ -898,7 +904,6 @@ func newAgentboxStartCmd() *cobra.Command {
 		spaceName    string
 		noAutoupdate bool
 		noAttach     bool
-		newSession   bool
 	)
 	cmd := &cobra.Command{
 		Use:   "start BOX",
@@ -915,6 +920,7 @@ and, at a terminal, recreation is offered once (default No).
 Declared port forwards are reconciled through the box's SSH endpoint.
 
 On an agent box, this command tries to start the agent session if needed, even without a terminal. Use --no-attach to skip opening a view.
+The session override applies only if this command launches the agent.
 
 Start checks for the latest configured npm or native agent release. If the
 release check fails, start reports that it skipped the update. An attempted
@@ -933,7 +939,7 @@ keep the installed version.
 				return err
 			}
 			var agentUpdated bool
-			if err := startAgentbox(cmd, spaceName, name, noAutoupdate, noAttach, newSession, &agentUpdated); err != nil {
+			if err := startAgentbox(cmd, spaceName, name, noAutoupdate, noAttach, launchOptions(cmd), &agentUpdated); err != nil {
 				return err
 			}
 			return maybeAutoAttachOrStartSession(cmd, spaceName, name, noAttach, noAutoupdate, agentUpdated)
@@ -943,7 +949,7 @@ keep the installed version.
 	cmd.Flags().BoolVar(&noAutoupdate, "no-autoupdate", false, "Skip the agent CLI update after start")
 	addPassthroughFlag(cmd)
 	cmd.Flags().BoolVar(&noAttach, "no-attach", false, "Skip attaching to the box. Still try to start its agent session if needed.")
-	cmd.Flags().BoolVar(&newSession, newSessionFlag, false, "Start a new agent conversation on the next session instead of resuming the box's own (refused while a session runs)")
+	registerSessionFlags(cmd, nil, true)
 	return cmd
 }
 
@@ -961,14 +967,14 @@ keep the installed version.
 // startAgentbox is `box start` itself: it alone uses the result policy
 // (stop-box slice 2). box restart's second leg calls the shared core with
 // today's policy.
-func startAgentbox(cmd *cobra.Command, spaceName, name string, noAutoupdate, noAttach, newSession bool, updated *bool) error {
-	return startAgentboxCore(cmd, spaceName, name, noAutoupdate, noAttach, newSession, updated, true)
+func startAgentbox(cmd *cobra.Command, spaceName, name string, noAutoupdate, noAttach bool, opts sessionStartOptions, updated *bool) error {
+	return startAgentboxCore(cmd, spaceName, name, noAutoupdate, noAttach, opts, updated, true)
 }
 
 // resultPolicy, set only by `box start`, removes a previous run's leftovers
 // first and decides an existing container's start from a read of it after
 // one attempt, rolling back what this call started with box stop's policy.
-func startAgentboxCore(cmd *cobra.Command, spaceName, name string, noAutoupdate, noAttach, newSession bool, updated *bool, resultPolicy bool) error {
+func startAgentboxCore(cmd *cobra.Command, spaceName, name string, noAutoupdate, noAttach bool, opts sessionStartOptions, updated *bool, resultPolicy bool) error {
 	lock, err := lockSessionBoxFn(spaceName, name)
 	if err != nil {
 		return fmt.Errorf("acquire reconcile lock: %w", err)
@@ -1012,12 +1018,8 @@ func startAgentboxCore(cmd *cobra.Command, spaceName, name string, noAutoupdate,
 			return err
 		}
 	}
-	tracking, _, err := sessionTrackingFor(cfg)
-	if err != nil {
-		return err
-	}
-	if newSession && tracking == nil {
-		return untrackedNewSession(name)
+	if !cfg.HasAgent() && opts.Override != "" {
+		return asUserError(errAgentlessSessionLaunch)
 	}
 	if err := prepareLifecycleSession(cmd, spaceName, name, noAttach, false, resultPolicy && cfg.HasAgent()); err != nil {
 		return err
@@ -1032,13 +1034,11 @@ func startAgentboxCore(cmd *cobra.Command, spaceName, name string, noAutoupdate,
 			}
 		}
 		cliNotice(logging.Box, "box %s is already running", name)
-		if newSession {
-			if err := liveHolderError(cmd.Context(), c, name); err != nil {
-				return err
-			}
-			return retireForNewSession(lock, tracking)
-		}
 		return nil
+	}
+	_, _, err = trackingForLaunch(cfg, opts)
+	if err != nil {
+		return err
 	}
 	stopped := resolved.Runtime == boxstate.RuntimeStopped
 
@@ -1104,15 +1104,12 @@ func startAgentboxCore(cmd *cobra.Command, spaceName, name string, noAutoupdate,
 	if resolved.Runtime == boxstate.RuntimeMissing {
 		create := func(ctx context.Context) error {
 			inspector := agentbox.LiveInspector{Client: c}
-			applier := newManagedLiveApplier(c, errw)
+			applier := withSessionSettlement(ctx, newManagedLiveApplier(c, errw), c, cfg, lock)
 			result, err := agentbox.ReconcileForStart(ctx, cfg, inspector, applier)
 			if err != nil {
 				return err
 			}
 			if err := printReconcileResult(name, result); err != nil {
-				return err
-			}
-			if err := applySessionStart(lock, tracking, true, newSession, errw); err != nil {
 				return err
 			}
 			connectStartedChatParticipantFn(ctx, cfg, errw)
@@ -1141,6 +1138,11 @@ func startAgentboxCore(cmd *cobra.Command, spaceName, name string, noAutoupdate,
 			return err
 		}
 	}
+	if stopped {
+		if err := settlePreviousLaunch(cmd.Context(), c, cfg, lock, sessionEndedBeforeStart); err != nil {
+			return err
+		}
+	}
 	// Remove retained transports before starting a new container run. A lost
 	// native stop acknowledgement must reach the private uncertainty bridge;
 	// it cannot be downgraded to a warning followed by another runtime effect.
@@ -1153,9 +1155,6 @@ func startAgentboxCore(cmd *cobra.Command, spaceName, name string, noAutoupdate,
 	// port forwards against its fresh bridge IP.
 	start := func(ctx context.Context) error {
 		if err := startAndReconcileExistingAgentbox(ctx, c, cfg, prepared, inspector, newManagedLiveApplier(c, errw)); err != nil {
-			return err
-		}
-		if err := applySessionStart(lock, tracking, stopped, newSession, errw); err != nil {
 			return err
 		}
 		connectStartedChatParticipantFn(ctx, cfg, errw)
@@ -1185,6 +1184,8 @@ container UID is remapped to the host UID at start so /workdir
 writes stay readable by the user's IDE.
 
 An agent box in team mode (yolo.team) includes the chat tools and is enrolled when it is created.
+
+` + firstLaunchHelp + `
 
 The workdir defaults to the space's configured default workdir. Pass
 --workdir PATH to share a different host directory at /workdir (use
@@ -1294,6 +1295,9 @@ When this command creates an agent container, it tries to start the agent sessio
 			// --workdir-mode ephemeral overrides to VM-local storage. The space
 			// owns its mounts, so create never adds one — preflight validates the
 			// resolved workdir is under a live grant.
+			if err := validateCreateSession(opts, launchOptions(cmd)); err != nil {
+				return err
+			}
 			wd, err := resolveCreateWorkdir(opts.Space, opts.Workdir, opts.WorkdirMode, opts.template == nil && !teamBoxPreview(cmd.Context()), opts.template == nil && teamBoxPreview(cmd.Context()))
 			if err != nil {
 				return err
@@ -1354,6 +1358,13 @@ type agentboxCreateSpecs struct {
 	Secrets  []string
 }
 
+const (
+	firstLaunchHelp    = "Use --agent-session-default to save a setting and --agent-session to override it for the first launch. With --manifest-only there is no launch, so yoloctl ignores the override."
+	modelFlagHelp      = "Save a model name or exact ID for eligible agent launches (--model= clears it). A running session stays unchanged. For Pi and OpenCode, use provider/model when you specify a model."
+	effortFlagHelp     = "Save an effort level for eligible agent launches (--effort= clears it). A running session stays unchanged."
+	clearExtraArgsHelp = "Use --agent-extra-args= to clear the list. A space is an argument."
+)
+
 // registerAgentboxCreateFlags registers the common creation options on cmd,
 // binding into opts + specs. Shared by `box create` and `box copy` so their
 // overrides agree. The creation-only --operator preset is registered separately.
@@ -1364,11 +1375,11 @@ func registerAgentboxCreateFlags(cmd *cobra.Command, opts *agentboxCreateOptions
 	cmd.Flags().StringVar(&opts.Image, "image", defaultAgentboxImage, "Container image (overrides the agent image)")
 	cmd.Flags().StringVar(&opts.Agent, "agent", "", fmt.Sprintf("Agent this box will host (%v). Pre-fills --image (the agent definition's plain base image) and --features (the agent's requires_features, which install the agent CLI); those features pull in their required capabilities. Required for 'yoloctl agent update AGENT' to find this box. Omit (or pass 'none') for a generic-shell box.", agentProfileNames()))
 	cmd.Flags().StringVar(&opts.Account, "account", "", "Account this box selects (a plain name, e.g. default or personal). Defaults to the space's initial account for a real --agent; the selected account must exist in that space ('yoloctl account create --space SPACE'). Generic-shell boxes use 'none'.")
-	cmd.Flags().StringVar(&opts.Model, "model", "", "Request a model family or exact ID for a new managed conversation (--model= clears the request)")
-	cmd.Flags().StringVar(&opts.Effort, "effort", "", "Request the agent's effort for a new managed conversation (--effort= clears the request)")
-	cmd.Flags().StringSliceVar(&opts.AgentExtraArgs, "agent-extra-args", nil, "Extra args appended after the agent definition's default_args when yoloctl starts a managed agent session. On tracked Codex resumes, use -- before a prompt so -m/--model can be omitted. Persisted as agent_extra_args in the box manifest. Repeatable / comma-separated. Non-secret only.")
+	cmd.Flags().StringVar(&opts.Model, "model", "", modelFlagHelp)
+	cmd.Flags().StringVar(&opts.Effort, "effort", "", effortFlagHelp)
+	cmd.Flags().StringSliceVar(&opts.AgentExtraArgs, "agent-extra-args", nil, "Save non-secret arguments to pass unchanged after all managed agent arguments. Repeat the flag or separate arguments with commas. The agent handles conflicts.")
 	cmd.Flags().StringVar(&opts.Role, "role", "", "Role folder as a built-in name or absolute box path (--role= clears it). Custom instructions are copied when selected.")
-	cmd.Flags().StringVar(&opts.AgentSessionResume, "agent-session-resume", "", "Conversation policy for agents that declare one (Claude): last resumes the box's own conversation on every start, never starts a new one each time, manual leaves identity to agent_extra_args. Unset means manual when agent_extra_args carry an identity flag (such as --resume), otherwise last.")
+	registerSessionFlags(cmd, &opts.AgentSessionDefault, true)
 	cmd.Flags().StringArrayVar(&opts.SessionCommand, "session-command", nil, "Persist one argv element for an agentless managed session (repeat for each argument; no shell expansion). Applied on the next session start. Non-secret only.")
 	cmd.Flags().StringVar(&opts.CPUs, "cpus", "", "CPU time cap in CPUs, e.g. 2 or 0.5 (omit to share all VM CPUs without a box cap)")
 	cmd.Flags().StringVar(&opts.Memory, "memory", "shared", "Memory limit (shared uses the VM workload pool; e.g. 2g sets an additional box limit)")
@@ -1424,11 +1435,9 @@ type agentboxCreateOptions struct {
 	// AgentExtraArgs are persistent per-box args appended after the selected
 	// agent definition's default_args whenever yoloctl starts the managed
 	// session. Non-secret: argv is observable.
-	AgentExtraArgs []string
-	// AgentSessionResume is the declared conversation policy (last, never,
-	// manual); empty leaves it unset.
-	AgentSessionResume string
-	SessionCommand     []string
+	AgentExtraArgs      []string
+	AgentSessionDefault string
+	SessionCommand      []string
 	// Features are the explicit --features; Capabilities are the explicit
 	// --capability grants. Both feed the positive-grant policy composer.
 	ExtraFeatures      []string
@@ -1937,8 +1946,8 @@ func buildAgentboxConfig(ctx context.Context, opts agentboxCreateOptions) (*agen
 	if len(opts.AgentExtraArgs) > 0 && !hasRealAgent(opts.Agent) {
 		return nil, agentStateMount{}, asUserError(errors.New("--agent-extra-args requires a real --agent (generic-shell boxes do not have managed agent argv)"))
 	}
-	if opts.AgentSessionResume != "" && !hasRealAgent(opts.Agent) {
-		return nil, agentStateMount{}, asUserError(errors.New("--agent-session-resume requires a real --agent (generic-shell boxes have no agent conversation)"))
+	if opts.AgentSessionDefault != "" && !hasRealAgent(opts.Agent) {
+		return nil, agentStateMount{}, asUserError(errAgentlessSessionDefault)
 	}
 
 	// Capabilities: explicit --capability grants, plus the workdir-write
@@ -2051,8 +2060,11 @@ func buildAgentboxConfig(ctx context.Context, opts agentboxCreateOptions) (*agen
 			return nil, agentStateMount{}, asUserError(err)
 		}
 	}
-	if opts.AgentSessionResume != "" {
-		cfg.AgentSession = &agentbox.AgentSession{Resume: opts.AgentSessionResume}
+	if opts.AgentSessionDefault != "" {
+		cfg.AgentSession = &agentbox.AgentSession{Default: opts.AgentSessionDefault}
+	}
+	if err := validateSessionSettings(cfg, true, true); err != nil {
+		return nil, agentStateMount{}, err
 	}
 	if opts.template != nil {
 		cfg.Template = &agentbox.TemplateProvenance{Reference: opts.template.source.Reference, Variant: opts.template.variant.Name}
@@ -2065,6 +2077,9 @@ func buildAgentboxConfig(ctx context.Context, opts agentboxCreateOptions) (*agen
 	// (create-only) until it is destroyed.
 	if err := requireResolvableManifest(ctx, cfg); err != nil {
 		return nil, agentStateMount{}, err
+	}
+	if err := agentbox.ValidateBindTarget(cfg.Mounts, nil, managedStateDest(cfg)); err != nil {
+		return nil, agentStateMount{}, asUserError(err)
 	}
 
 	// Normalize the managed account-state mount IN-MEMORY (pure — no host-dir
@@ -2975,7 +2990,7 @@ func stopAgentboxRuntimeRetiringParts(ctx context.Context, c *container.Client, 
 // Preflight while the original session and container still exist. The native
 // space operation lock excludes other managed mutations; startAgentbox obtains
 // its own box lock and repeats the preservation check after this lock is released.
-func preflightAgentboxRestart(ctx context.Context, c *container.Client, space, name string, newSession bool, prepareSession func(*agentbox.Config) error) error {
+func preflightAgentboxRestart(ctx context.Context, c *container.Client, space, name string, opts sessionStartOptions, prepareSession func(*agentbox.Config) error) error {
 	release, err := agentbox.LockConfig(space, name)
 	if err != nil {
 		return fmt.Errorf("acquire reconcile lock: %w", err)
@@ -2991,20 +3006,14 @@ func preflightAgentboxRestart(ctx context.Context, c *container.Client, space, n
 		return err
 	}
 	// A pre-native box is classified first: its restart stops it and takes
-	// its own remedy, whatever its drift. Refuse an unsupported new session
+	// its own remedy, whatever its drift. Refuse an unsupported override
 	// before advising recreation, and refuse recreate-only drift before
 	// preflight's image work; the later check stays as the race guard.
 	if err := legacyRuntimeFirst(ctx, c, space, name); err != nil {
 		return err
 	}
-	if newSession {
-		tracking, _, err := sessionTrackingFor(cfg)
-		if err != nil {
-			return err
-		}
-		if tracking == nil {
-			return untrackedNewSession(name)
-		}
+	if _, _, err := trackingForLaunch(cfg, opts); err != nil {
+		return err
 	}
 	if err := refuseRecreateBeforeImageWork(ctx, space, cfg); err != nil {
 		return err
@@ -3023,8 +3032,8 @@ func preflightAgentboxRestart(ctx context.Context, c *container.Client, space, n
 }
 
 type restartOptions struct {
-	noAutoupdate, noAttach, newSession, startWorkload bool
-	staleHolder, newSessionFrom                       string
+	noAutoupdate, noAttach, startWorkload bool
+	staleHolder, newSessionFrom           string
 	// between publishes a prepared role while the exact expected run is down.
 	// A missing stop target is a failure for this route, even when an ordinary
 	// box restart could materialize an absent container.
@@ -3043,12 +3052,13 @@ func restartManaged(cmd *cobra.Command, spaceName, name string, opts restartOpti
 	// The ordinary command can materialize an absent configured box.
 	// Publishing a prepared role requires a completed stop.
 	c := container.New(spaceName)
+	launch := launchOptions(cmd)
 	var newSessionAdmission newSessionRestartAdmission
 	if opts.newSessionFrom != "" {
-		if !spaceenv.Native() || !opts.noAttach || !opts.noAutoupdate || !opts.newSession || opts.staleHolder != "" || opts.startWorkload {
+		if !spaceenv.Native() || !opts.noAttach || !opts.noAutoupdate || launch.Override != agentbox.AgentSessionNew || opts.staleHolder != "" || opts.startWorkload {
 			return outcome, errors.New("the new-session recipe requires the controller's scoped fresh-session restart")
 		}
-		ctx, admission, err := requireNewSessionRestart(cmd.Context(), c, spaceName, name, opts.newSessionFrom)
+		ctx, admission, err := requireNewSessionRestart(cmd.Context(), c, spaceName, name, opts.newSessionFrom, launch)
 		if err != nil {
 			return outcome, err
 		}
@@ -3069,7 +3079,7 @@ func restartManaged(cmd *cobra.Command, spaceName, name string, opts restartOpti
 	}
 	// A fresh restart must check tracking before preparing even a terminal
 	// attach. The locked preflight below prepares it after that check.
-	fresh := opts.newSession && opts.newSessionFrom == ""
+	fresh := launch.Override != "" && opts.newSessionFrom == ""
 	if !fresh {
 		if err := prepareAutoAttach(cmd, spaceName, name, opts.noAttach, true); err != nil {
 			return outcome, err
@@ -3089,7 +3099,7 @@ func restartManaged(cmd *cobra.Command, spaceName, name string, opts restartOpti
 	}
 	// A pre-native confined box stops its exact run and needs
 	// recreation before it can run again.
-	if err := preflightAgentboxRestart(cmd.Context(), c, spaceName, name, fresh, prepareSession); err != nil {
+	if err := preflightAgentboxRestart(cmd.Context(), c, spaceName, name, launch, prepareSession); err != nil {
 		if opts.newSessionFrom != "" || opts.between != nil {
 			return outcome, err
 		}
@@ -3129,14 +3139,14 @@ func restartManaged(cmd *cobra.Command, spaceName, name string, opts restartOpti
 	var agentUpdated bool
 	previous := cmd.Context()
 	cmd.SetContext(agentbox.WithNativeRetirement(restartCtx, retired))
-	err = startAgentboxCore(cmd, spaceName, name, opts.noAutoupdate, opts.noAttach, opts.newSession, &agentUpdated, false)
+	err = startAgentboxCore(cmd, spaceName, name, opts.noAutoupdate, opts.noAttach, launch, &agentUpdated, false)
 	cmd.SetContext(previous)
 	if err != nil {
 		return outcome, err
 	}
 	outcome.started = true
 	if opts.newSessionFrom != "" {
-		return outcome, finishNewSessionRestart(cmd.Context(), c, spaceName, name, newSessionAdmission.old, cmd.OutOrStdout(), cmd.ErrOrStderr())
+		return outcome, finishNewSessionRestart(cmd.Context(), c, spaceName, name, newSessionAdmission, launch, cmd.OutOrStdout(), cmd.ErrOrStderr())
 	}
 	if opts.startWorkload {
 		return outcome, startRestartedWorkload(cmd.Context(), c, spaceName, name, cmd.ErrOrStderr())
@@ -3148,10 +3158,10 @@ func restartManaged(cmd *cobra.Command, spaceName, name string, opts restartOpti
 // container files survive; recreate-only drift requires explicit replacement.
 func newAgentboxRestartCmd() *cobra.Command {
 	var (
-		spaceName      string
-		noAutoupdate   bool
-		noAttach       bool
-		newSession     bool
+		spaceName    string
+		noAutoupdate bool
+		noAttach     bool
+
 		staleHolder    string
 		newSessionFrom string
 		startWorkload  bool
@@ -3171,6 +3181,8 @@ A box on the pre-native runtime is never restarted: a running one is stopped
 (default No).
 
 On an agent box, this command tries to start the agent session if needed, even without a terminal. Use --no-attach to skip opening a view.
+The session override applies after the stop. Restart interrupts work and clears
+tmpfs contents.
 
 Restart checks for the latest configured npm or native agent release. If the
 release check fails, restart reports that it skipped the update. An attempted
@@ -3178,7 +3190,10 @@ installation that fails makes the command fail. Pass --no-autoupdate to
 keep the installed version.
 
   yoloctl box restart coder
-  yoloctl box restart coder --space prod-untrusted`,
+  yoloctl box restart coder --space prod-untrusted
+  yoloctl box restart demo --agent-session=keep
+  yoloctl box restart demo --agent-session=new
+  yoloctl box restart demo --agent-session=unmanaged`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := resolveSpaceFlag(cmd, &spaceName); err != nil {
@@ -3189,7 +3204,7 @@ keep the installed version.
 				return err
 			}
 			_, err := restartManaged(cmd, spaceName, name, restartOptions{
-				noAutoupdate: noAutoupdate, noAttach: noAttach, newSession: newSession,
+				noAutoupdate: noAutoupdate, noAttach: noAttach,
 				newSessionFrom: newSessionFrom, staleHolder: staleHolder, startWorkload: startWorkload,
 			})
 			return err
@@ -3199,7 +3214,7 @@ keep the installed version.
 	cmd.Flags().BoolVar(&noAutoupdate, "no-autoupdate", false, "Skip the agent CLI update after restart")
 	addPassthroughFlag(cmd)
 	cmd.Flags().BoolVar(&noAttach, "no-attach", false, "Skip attaching to the box. Still try to start its agent session if needed.")
-	cmd.Flags().BoolVar(&newSession, newSessionFlag, false, "Replace the agent conversation: after the stop, the next session starts a new one instead of resuming it")
+	registerSessionFlags(cmd, nil, true)
 	cmd.Flags().StringVar(&newSessionFrom, newSessionRestartFlag, "", "Bind the new-session recipe's restart to its previously inspected holder")
 	_ = cmd.Flags().MarkHidden(newSessionRestartFlag)
 	cmd.Flags().StringVar(&staleHolder, staleSessionFlag, "", "Restart only while the box runs this holder incarnation and it answers as another build (used after a controller update)")
@@ -3293,6 +3308,7 @@ outside the bind-mounted paths above (notably ` + "`/tmp` and `/home/sandbox/`" 
 subdirs that aren't mounted from the host).
 
 On an agent box, this command tries to start the agent session if needed, even without a terminal. Use --no-attach to skip opening a view.
+The session override applies only to the launch during this recreation.
 
 After create, yoloctl checks for the latest configured npm or native agent
 release. Pass --no-autoupdate to keep the version in the image.
@@ -3334,8 +3350,7 @@ When reconcile creates or replaces an agent container, including with --rebuild,
 	// replacement started stops that exact run. It grants nothing.
 	cmd.Flags().Bool(legacyRemedyFlag, false, "Stop the exact replacement this recreate started if a later step fails (pre-native remedy)")
 	_ = cmd.Flags().MarkHidden(legacyRemedyFlag)
-	cmd.Flags().Bool(legacyNewSessionFlag, false, "Start a new conversation after the pre-native remedy's replacement")
-	_ = cmd.Flags().MarkHidden(legacyNewSessionFlag)
+	registerSessionFlags(cmd, nil, true)
 	// Ordinary recreation offers defer session startup to the original request.
 	cmd.Flags().Bool(sessionFollowsFlag, false, "Leave the agent session to the next request")
 	_ = cmd.Flags().MarkHidden(sessionFollowsFlag)
@@ -3368,12 +3383,6 @@ var directRecreateApplier = newManagedLiveApplier
 // no answer) changes nothing and is a user error, like the other confirmed
 // commands; updated (optional) reports whether the post-create autoupdate
 // actually refreshed the agent CLI.
-// untrackedNewSession refuses --new-session for a box whose resume policy
-// tracks no conversation.
-func untrackedNewSession(name string) error {
-	return asUserError(fmt.Errorf("box %s does not track its agent conversation (resume policy manual or unsupported); --new-session has nothing to replace", name))
-}
-
 func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutoupdate, noAttach bool, updated *bool) error {
 	lock, err := lockSessionBoxFn(spaceName, name)
 	if err != nil {
@@ -3393,19 +3402,8 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 	if err := agentbox.RequireNotRetiredChatServer(cfg); err != nil {
 		return err
 	}
-	// The pre-native remedy carries a refused request's new conversation. The
-	// locked declaration must still track one before anything is prepared.
 	remedy, _ := cmd.Flags().GetBool(legacyRemedyFlag)
-	newSession, _ := cmd.Flags().GetBool(legacyNewSessionFlag)
-	newSession = remedy && newSession
-	if newSession {
-		if tracking, _, err := sessionTrackingFor(cfg); err != nil {
-			return err
-		} else if tracking == nil {
-			return untrackedNewSession(name)
-		}
-	}
-
+	opts := launchOptions(cmd)
 	binding, guarded, err := readUpgradeRecreateBinding(cmd, cfg, force, noAttach)
 	if err != nil {
 		return err
@@ -3428,12 +3426,21 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 		if binding.Target.Running {
 			ctx = container.WithExpectedRuns(ctx)
 			container.ExpectedRunsFrom(ctx).Expect(name, binding.Target.Run)
-		} else {
+		}
+		if !binding.Target.Running || blocksModelLaunch(cfg, storedModelNotice(cfg)) {
 			ctx = agentbox.WithStoppedCreation(ctx)
 		}
 		cmd.SetContext(ctx)
 	}
 	keepStopped := agentbox.StoppedCreation(cmd.Context())
+	if keepStopped {
+		_, _, err = sessionTrackingFor(cfg)
+	} else {
+		_, _, err = trackingForLaunch(cfg, opts)
+	}
+	if err != nil {
+		return err
+	}
 
 	if err := agentbox.ValidateCacheDeclaration(cfg); err != nil {
 		return err
@@ -3482,19 +3489,12 @@ func recreateAgentbox(cmd *cobra.Command, spaceName, name string, force, noAutou
 	if err := preflightAgentboxRuntime(cmd.Context(), c, cfg, true); err != nil {
 		return err
 	}
-	tracking, _, err := sessionTrackingFor(cfg)
-	if err != nil {
-		return err
-	}
-	applier := directRecreateApplier(c, errw)
+	applier := withSessionSettlement(cmd.Context(), directRecreateApplier(c, errw), c, cfg, lock)
 	create := func(ctx context.Context) error {
 		if err := applier.Recreate(recreateCacheContextFrom(ctx, cmd, name), cfg, policy); err != nil {
 			return fmt.Errorf("recreate %s: %w", name, err)
 		}
-		// The old container, its holder and its agent are gone: a launched or
-		// interrupted resume closes; the conversation stays current unless the
-		// pre-native remedy carries a refused request's new conversation.
-		if err := applySessionStart(lock, tracking, true, newSession, errw); err != nil {
+		if err := settlePreviousLaunch(ctx, c, cfg, lock, sessionEndedByRecreate); err != nil {
 			return err
 		}
 		if keepStopped {
@@ -3694,8 +3694,36 @@ func boxStateSessionField(b boxstate.Box) string {
 	}
 }
 
+func writeConversationModelDetails(w io.Writer, b boxstate.Box) {
+	live := b.Session.State == boxstate.SessionRunning
+	for _, line := range b.Conversation.InputLines(b.Session.LaunchPolicy, live) {
+		_, _ = fmt.Fprintln(w, line)
+	}
+	for _, line := range b.Conversation.ReportLines(live, b.Session.LaunchPolicy) {
+		_, _ = fmt.Fprintln(w, line)
+	}
+	for _, reason := range b.ViewReasons() {
+		if reason.Code == boxstate.ReasonModelDiffers || reason.Code == boxstate.ReasonModelDrift {
+			_, _ = fmt.Fprintln(w, reason.Message)
+		}
+	}
+}
+
 func boxStateReasonField(b boxstate.Box) string {
-	return boxstate.ReasonSummary(b.Reasons)
+	reason := boxstate.ReasonSummary(b.Reasons)
+	var parts []string
+	if reason != "" {
+		parts = append(parts, reason)
+	}
+	for _, r := range b.ViewReasons() {
+		switch r.Code {
+		case boxstate.ReasonModelDiffers:
+			parts = append(parts, "! model/effort differs")
+		case boxstate.ReasonModelDrift:
+			parts = append(parts, "≠")
+		}
+	}
+	return strings.Join(parts, " · ")
 }
 
 func filterBoxStatesByWorkdir(boxes []boxstate.Box, canonical string) []boxstate.Box {
@@ -3807,7 +3835,7 @@ func boxStateJSONRow(b boxstate.Box) boxStateRowJSON {
 	if b.Config != nil {
 		row.WorkdirMode = string(b.Config.Workdir.Mode)
 	}
-	for _, r := range b.Reasons {
+	for _, r := range b.ViewReasons() {
 		row.Reasons = append(row.Reasons, boxStateReasonJSON{Code: string(r.Code), Message: r.Message})
 	}
 	return row
@@ -3819,7 +3847,21 @@ func writeBoxStateJSON(w io.Writer, b boxstate.Box) error {
 		SecretInjection []agentprofile.SecretInjection `json:"secret_injection,omitempty"`
 		Role            string                         `json:"role,omitempty"`
 		Template        *agentbox.TemplateProvenance   `json:"template,omitempty"`
+		Session         *struct {
+			State        string `json:"state"`
+			LaunchPolicy string `json:"launch_policy,omitempty"`
+		} `json:"session,omitempty"`
 	}{boxStateRowJSON: boxStateJSONRow(b), SecretInjection: requestedSecretsJSON(b.Config)}
+	policy := b.Session.LaunchPolicy
+	if policy == "" && b.Conversation != nil {
+		policy = b.Conversation.LaunchPolicy
+	}
+	if policy != "" {
+		out.Session = &struct {
+			State        string `json:"state"`
+			LaunchPolicy string `json:"launch_policy,omitempty"`
+		}{State: string(b.Session.State), LaunchPolicy: policy}
+	}
 	if b.Config != nil {
 		out.Role, out.Template = b.Config.Role, b.Config.Template
 	}

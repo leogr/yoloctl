@@ -32,7 +32,7 @@ func TestUserEnvironmentJSON_AgentsProjectOnlyDeclaredAccountSecrets(t *testing.
 		{"opencode", `{"ANTHROPIC_API_KEY":"synthetic-anthropic","GOOGLE_GENERATIVE_AI_API_KEY":"synthetic-google","OPENAI_API_KEY":"synthetic-openai","OPENCODE_API_KEY":"synthetic-zen","OPENROUTER_API_KEY":"synthetic-openrouter"}`},
 	} {
 		cfg := &Config{
-			SchemaVersion: 1, Name: "coder", Space: "default",
+			SchemaVersion: SchemaVersion, Name: "coder", Space: "default",
 			Agent: tc.agent, Account: account.Default, Image: "base",
 			Workdir: NewEphemeralWorkdir(),
 		}
@@ -69,7 +69,7 @@ func TestUserEnvironmentJSON_InjectsAccountSecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := &Config{
-		SchemaVersion: 1, Name: "coder", Space: "default",
+		SchemaVersion: SchemaVersion, Name: "coder", Space: "default",
 		Agent: "claude", Account: account.Default,
 	}
 	got, err := userEnvironmentJSON(cfg)
@@ -92,7 +92,7 @@ func TestUserEnvironmentJSON_FailsClosed(t *testing.T) {
 	// Missing account manifest (e.g. destroyed between the CLI preflight and
 	// container create): error, not a silent no-injection launch.
 	cfg := &Config{
-		SchemaVersion: 1, Name: "coder", Space: "default",
+		SchemaVersion: SchemaVersion, Name: "coder", Space: "default",
 		Agent: "claude", Account: account.Default,
 	}
 	if got, err := userEnvironmentJSON(cfg); err == nil {
@@ -102,7 +102,7 @@ func TestUserEnvironmentJSON_FailsClosed(t *testing.T) {
 	// selected account. The final account read must therefore
 	// fail closed for it too.
 	codex := &Config{
-		SchemaVersion: 1, Name: "codex-box", Space: "default",
+		SchemaVersion: SchemaVersion, Name: "codex-box", Space: "default",
 		Agent: "codex", Account: account.Default,
 	}
 	if got, err := userEnvironmentJSON(codex); err == nil {
@@ -130,7 +130,7 @@ func TestUserEnvironmentJSON_FailsClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	ghost := &Config{
-		SchemaVersion: 1, Name: "coder", Space: "default",
+		SchemaVersion: SchemaVersion, Name: "coder", Space: "default",
 		Agent: "ghost-agent", Account: account.Default,
 	}
 	if got, err := userEnvironmentJSON(ghost); err == nil {
@@ -162,7 +162,7 @@ func TestUserEnvironmentJSON_EmptyCases(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 
 	// Generic shell (agent/account none) → nothing to inject.
-	shell := &Config{SchemaVersion: 1, Name: "sh", Space: "default", Agent: "none", Account: "none"}
+	shell := &Config{SchemaVersion: SchemaVersion, Name: "sh", Space: "default", Agent: "none", Account: "none"}
 	if got, err := userEnvironmentJSON(shell); err != nil || got != "" {
 		t.Errorf("shell box: got (%q, %v), want (\"\", nil)", got, err)
 	}
@@ -171,13 +171,13 @@ func TestUserEnvironmentJSON_EmptyCases(t *testing.T) {
 	if err := account.New("default", account.Default).Save(); err != nil { // saved with no secrets
 		t.Fatal(err)
 	}
-	cfg := &Config{SchemaVersion: 1, Name: "coder", Space: "default", Agent: "claude", Account: account.Default}
+	cfg := &Config{SchemaVersion: SchemaVersion, Name: "coder", Space: "default", Agent: "claude", Account: account.Default}
 	if got, err := userEnvironmentJSON(cfg); err != nil || got != "" {
 		t.Errorf("no matching secret: got (%q, %v), want (\"\", nil)", got, err)
 	}
 	// A valid account plus an agent with no injection rules remains the normal
 	// empty result; the account is checked even though no environment is built.
-	codex := &Config{SchemaVersion: 1, Name: "codex-box", Space: "default", Agent: "codex", Account: account.Default}
+	codex := &Config{SchemaVersion: SchemaVersion, Name: "codex-box", Space: "default", Agent: "codex", Account: account.Default}
 	if got, err := userEnvironmentJSON(codex); err != nil || got != "" {
 		t.Errorf("agent without injection rules: got (%q, %v), want (\"\", nil)", got, err)
 	}

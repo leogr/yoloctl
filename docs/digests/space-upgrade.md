@@ -79,16 +79,31 @@ lock, and the decision is carried only to this invocation's selected target
 on the same disk. [48](#source-48)
 
 [FACT] Before chat migration, the selected controller projects stored box YAML
-into the current schema, dropping unknown settings and unknown explicit feature
+into schema 2, dropping unknown settings and unknown explicit feature
 names after a successful catalog read. The first transition from a pre-team
 source appends `yolo.team` once to each remaining declaration containing
 explicit `yolo.chat.skill`, preserving the chat entry. The reserved server
 is left to its existing move. One locked, strictly validated write per
 changed box publishes the result and reports the box and changed feature names.
 Ordinary reads and imports remain strict. A failed validation retains the
-original and names its corrective edit. A user definition named `yolo.team`
-must be renamed with all its references before upgrade selection.
-[49](#source-49) [50](#source-50)
+original and names its corrective edit. The host reads every custom feature
+before upgrade selection. A file that cannot be read, or that uses a
+built-in name, stops the upgrade with that file's host path and its remedy.
+The selected controller repeats the check.
+[49](#source-49) [50](#source-50) [56](#source-56)
+
+[FACT] Only upgrade converts `agent_session.resume` to `agent_session.default`.
+It maps `last` to `keep`, `never` to `new` and `manual` to `unmanaged`.
+Omission stays unset. Import refuses an archive with a schema 1 box.
+A controller update skips the restart offer if any box needs conversion.
+Standalone recreation checks the same inventory before advising starts.
+[54](#source-54)
+
+[FACT] For Pi and OpenCode, new saves require `provider/model` for a
+nonempty model. Upgrade and import preserve a bare key and report its
+correction. With `keep` or `new`, upgrade defers a restart or leaves an
+approved replacement stopped. An unmanaged launch ignores the stored
+request. [55](#source-55)
 
 [FACT] The upgrade's retained chat inventory uses the typed view without the
 prospective team addition. It observes old folder moves even when the new
@@ -196,9 +211,12 @@ separate cache. Privileged
 launches retain host-only authority. A stopped replacement completes at
 creation and skips session preflight, startup and reporting. [7](#source-7)
 Review for a running agent box’s restart or replacement describes unattended
-session startup and its conversation policy. A known detached session failure counts that box
+session startup and its saved agent session default. A known detached session failure counts that box
 outstanding once, reports its cause and lets approved actions continue.
-Upgrade ends nonzero. Running agent targets report startup evidence from
+Upgrade ends nonzero. The chat data migration does the same: it continues with
+the other participants, and the review lists each box whose agent did not
+start once. Any other migration error still ends it at once. [57](#source-57)
+Running agent targets report startup evidence from
 the worker, including under quiet and after grouped approval.
 A restart without a prior holder also requests that report. [34](#source-34) [35](#source-35) [36](#source-36)
 A previously active managed workload runs
@@ -293,7 +311,7 @@ history are kept. [18](#source-18) [19](#source-19)
 4. <a id="source-4"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L96) — `ensureControllerChat`, `sessionRestartRequest`, `startRestartedWorkload`.
 5. <a id="source-5"></a> [space_upgrade_target.go](../../cmd/yoloctl/space_upgrade_target.go#L124-L163) — `readUpgradeRecreateBinding`, `checkUpgradeRecreateTarget`.
 6. <a id="source-6"></a> [space_upgrade.go](../../cmd/yoloctl/space_upgrade.go#L108) — `finishRepairedSpaceUpgrade` and `finishSpaceUpgrade` (migration, box review and debug build selection).
-7. <a id="source-7"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L3288-L3294) — the stopped recreate returns before the session tail. `recreateAgentbox` records the create-only intent and skips detached session preparation (L3398–3406, L3444–3449, L3470–3473).
+7. <a id="source-7"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L3334-L3340) — the stopped recreate returns before the session tail. `recreateAgentbox` records the create-only intent and skips detached session preparation (L3429–3437, L3480–3484, L3500–3502).
 8. <a id="source-8"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L126) — `Recreate`.
 9. <a id="source-9"></a> [space_upgrade_vm.go](../../cmd/yoloctl/space_upgrade_vm.go#L46-L177) — `readSpaceVMReplacement`, `offerSpaceUpgradeVMRecreate`, `confirmSpaceUpgradeVM`; install_migration.go `firecrackerImageState`, `readLimaStackState`; call site in controller_lifecycle.go `hostControllerLifecycle`; result reporting in space_upgrade.go `runSpaceUpgrade`.
 10. <a id="source-10"></a> [space_upgrade_vm_test.go](../../cmd/yoloctl/space_upgrade_vm_test.go#L1) — Firecracker/Lima selection cases, consent matrix, exit status, and the order before the controller update.
@@ -346,3 +364,7 @@ history are kept. [18](#source-18) [19](#source-19)
 51. <a id="source-51"></a> [Participant preview](../../cmd/yoloctl/space_upgrade_chat_inventory.go#L307-L461) — `readRetainedChatSnapshot`, `collectRetainedChatInventoryWithRetirements`. kept-target check (`cmd/yoloctl/space_chat_data_upgrade.go:L100-L132`), proof and strict conversion (`cmd/yoloctl/controller_chat_data_upgrade.go:L59-L172, L227-L299`). `TestRetainedUpgradeFrozenCodexParticipants`.
 52. <a id="source-52"></a> [Final upgrade stops](../../cmd/yoloctl/space_upgrade_stop.go#L98-L367) — `runControllerUpgradeStop`, `boundUpgradeStop`, `finishUpgradeStops`. selected continuation and review (`cmd/yoloctl/space_upgrade.go:L119-L245`), `runSpaceUpgrade` (L439 onward). Bound stop steps in `cmd/yoloctl/box_stop_result.go:L115-L188`.
 53. <a id="source-53"></a> [Kept declarations](../../cmd/yoloctl/space_upgrade_declarations.go#L261-L366) — `runUpgradeReviewInventory` and `readUpgradeReviewInventory`. See runtime evidence and locked recheck in `cmd/yoloctl/space_upgrade_stop.go:L371-L409, L162-L187` and `TestUpgradeStopWorker`, `TestUpgradeKeptInvalidDeclarationFinalStopAbsence` in `cmd/yoloctl/space_upgrade_worker_linux_test.go`. Verified on `2c77ef47dfce1702bd9252861516443cf093f3c7` and accompanying changes.
+54. <a id="source-54"></a> [Box conversion](../../internal/agentbox/session_schema.go#L69-L135) — `upgradeSchema` and `ParseUpgradeManifest`. See `internal/spacearchive/state.go:L311-L339`, `cmd/yoloctl/controller_sessions.go:L261-L324` and `recreationAdvice` in that file. Verified on `017c060ea` and accompanying changes.
+55. <a id="source-55"></a> [Provider requirement](../../internal/agentbox/model_request.go#L26-L54) — `ValidateModelProvider` and `ModelNotice`. See `upgradeOneDeclaration` in `cmd/yoloctl/controller_declarations_upgrade.go:L119`, `prepareImportedSpaceWith` in `cmd/yoloctl/space_archive.go:L509` and `cmd/yoloctl/space_upgrade.go:L316-L439`. Verified on `017c060ea` and accompanying changes.
+56. <a id="source-56"></a> [Custom feature check](../../cmd/yoloctl/space_upgrade_declarations.go#L127-L146) — `loadUpgradeFeatures` and `upgradeFeatureRepair`, called first by the host upgrade in `cmd/yoloctl/controller_lifecycle.go:L117`. See `TestSpaceUpgradeRefusesUnusableCustomFeaturesFirst`.
+57. <a id="source-57"></a> [Agents not started](../../cmd/yoloctl/controller_chat_data_upgrade.go#L69-L208) — `runChatDataUpgradeLocked` and `migrateChatData` collect them; `runSpaceUpgrade` lists them. See `TestChatDataUpgradeContinuesAfterOneAgentCannotStart` and `TestSpaceUpgradeListsMigratedAgentThatDidNotStart`.

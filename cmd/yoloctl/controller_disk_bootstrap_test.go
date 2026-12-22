@@ -123,7 +123,7 @@ func TestDiskBootstrapRefusesAnotherSelectedBuildFirst(t *testing.T) {
 		return bootstrapDiskVM{events: &events}
 	}
 	err := startControllerSpaceImpl(t.Context(), boot, false, nil, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "--update-controller") || len(events) != 0 {
+	if err == nil || !strings.Contains(err.Error(), "yoloctl space upgrade fixture on the host") || len(events) != 0 {
 		t.Fatalf("err %v after %q", err, events)
 	}
 }

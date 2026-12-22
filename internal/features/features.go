@@ -117,12 +117,12 @@ var registry = map[string]Feature{
 	},
 	"yolo.agent.observe": {
 		Name:        "yolo.agent.observe",
-		Description: "Claude Code status line and async hooks reporting session, model, effort, context and version to the launch's observation directory, then running the user's own status line; agent-reported, inert without a controller launch generation",
+		Description: "Claude Code hooks and the status line report activity. A complete status line supplies the model and effort together. Tracked launches also report conversation details. The user's status line still runs.",
 		Install:     &Install{Kind: InstallDockerfile, Dockerfile: agentObserveInstallDockerfile()},
 	},
 	"yolo.agent.observe-codex": {
 		Name:        "yolo.agent.observe-codex",
-		Description: "Codex System-layer hooks (SessionStart, Stop, SessionEnd, SubagentStart) reporting session and model to the launch's observation directory; agent-reported, inert without a controller launch generation",
+		Description: "Codex system hooks report activity. A successful live thread query can supply the model and effort together. Tracked launches also report conversation details.",
 		Install:     &Install{Kind: InstallDockerfile, Dockerfile: agentObserveCodexInstallDockerfile()},
 	},
 	OpenCodeObserveFeature: {
@@ -132,7 +132,7 @@ var registry = map[string]Feature{
 	},
 	"yolo.agent.observe-agy": {
 		Name:        "yolo.agent.observe-agy",
-		Description: "Antigravity CLI status line launcher reporting model, effort, context and state to the launch's observation directory; enabled by the account's settings (seeded for new accounts, `yoloctl account observe` for existing ones); agent-reported, inert without a controller launch generation",
+		Description: "The Antigravity CLI status line reports model and effort together when both are available. New accounts enable it by default. To enable it for an existing account with agy settings, stop all boxes using that account and run yoloctl account observe ACCOUNT agy --enable with the space running.",
 		Install:     &Install{Kind: InstallDockerfile, Dockerfile: agentObserveAgyInstallDockerfile()},
 	},
 	"yolo.agent.pty-agy": {
@@ -204,7 +204,7 @@ var registry = map[string]Feature{
 	},
 	"pi": {
 		Name:                 "pi",
-		Description:          "Pi coding agent, installed from npm with local search tools",
+		Description:          "Pi coding agent, installed from npm with local search tools. The Pi extension reports the current model and thinking level together when available. Tracked launches also report conversation details.",
 		Install:              recipe(piInstall),
 		RequiresCapabilities: []string{"network.pi"},
 	},

@@ -85,12 +85,12 @@ When a managed agent session starts in an enrolled box, yoloctl tries to arm the
 | Complete declaration | Choose the account, tools, network and PTY grants for the assigned work. Review mounts before creation. On an existing box, `box set --mount` adds a target or resizes a tmpfs. `box set` replaces the explicit feature list when you supply `--features` or `--feature`. | Record saved settings and verify login separately. |
 | Editor helper, if any | Verify the binary exists. `EDITOR` is one executable path and cannot carry arguments. | A concrete executable handoff; no regex YAML edits. |
 | Enrollment and connection | Check `chat status --json` and channel access. Inspect a partial or uncertain outcome before another effect. | Record the saved member, applied access, invitation, actual binds and named connection separately. |
-| Agent and listener | Check the tool versions and the agent’s actual model and effort after every restart or recreation. Use `box inspect` for the request and reported selection. Check the agent itself for values it has not reported. Follow only the applicable installed harness recipe. | Session observed; listener armed; wake observed or unqualified. |
+| Agent and listener | Check the tool versions, the saved request and the agent report in `box inspect`. Keep unreported values unknown. Verify the listener separately. Follow only the applicable installed harness recipe. | Session observed; listener armed; wake observed or unqualified. |
 
 Save work before changing or clearing a role. Installing a changed role on a running, in-sync box restarts it once. If the box already needs recreation, the role is saved for recreation. Follow the reported remedy.
 The restart interrupts processes and forwards and empties each `tmpfs`. The
-container and startup text version stay in place. The normal conversation
-policy applies. Verify the agent and, if enrolled, the listener
+container and startup text version stay in place. The saved agent session
+default applies. Verify the agent and, if enrolled, the listener
 after launch. A role change combined with an authorized mode switch uses
 one replacement. A change to the packaged AIRC client or Pi listener may
 leave an older image in place. Follow the reported image remedy separately.
@@ -110,6 +110,9 @@ survived `box destroy --keep-manifest`, needs a new, authorized
 `chat enroll BOX`. Starting or recreating a box never grants membership.
 If a saved change awaits application, follow the reported remedy before
 dispatch. Check a failed invitation separately from enrollment.
+
+For managed chat launches, the installed manager and coordinator roles use
+messages. Other roles use mentions. Check the registered wake mode after launch.
 
 `--agent-extra-args` is CSV. A value containing quotes or commas needs CSV
 quoting, and `box set` replaces the whole suffix. Only for a deliberate
@@ -157,9 +160,11 @@ name as an operator. Choose all grants before preview. Include the sibling
 mount only if approved and already granted. On create, `--feature go` adds
 Go to the template. The plural `--features` replaces its feature list.
 
-Check the model and effort selected by the variant. If needed, use
-`--model` and `--effort` on both commands for a supported adapter. They
-set defaults for a new conversation. Check the existing agent arguments first. A native model or effort option can override both defaults.
+Check the variant’s model and effort. On a supported adapter, use `--model` and
+`--effort` on both commands to save a request. Check the agent session default.
+Leave personal arguments intact. Use `box inspect` to compare the saved
+settings, launch and available report. For Pi and OpenCode, use provider/model
+when you specify a model.
 
 ```sh
 yoloctl box create worker --template team-dev --account EXISTING_ACCOUNT \

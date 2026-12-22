@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
@@ -89,7 +90,7 @@ func participantRuntime(b controllerBoxView) chatui.AgentRuntime {
 	// observed holder. Recorded launch proof is independently used for actions.
 	// The shared plan reading is not current-launch evidence: it carries
 	// its own observed time and box, so it shows in every case.
-	rt := chatui.AgentRuntime{Note: note, Unread: note == reportsUnreadNote, Launch: verifiedLaunch(b), ReportIdentity: reportIdentity(b), Plan: b.Plan}
+	rt := chatui.AgentRuntime{Note: note, Unread: note == reportsUnreadNote, Launch: verifiedLaunch(b), ReportIdentity: reportIdentity(b), Plan: b.Plan, Historical: historicalReport(b)}
 	if b.PiSnapshotRead {
 		// The holder's snapshot can show that a failure cleared even when
 		// the separate identity reports are unavailable.
@@ -99,7 +100,7 @@ func participantRuntime(b controllerBoxView) chatui.AgentRuntime {
 		rt.PlanOwner = b.Plan.Owner(b.Config.Agent, b.Config.Account)
 	}
 	if o == nil {
-		if s := b.PiFailure; s != nil {
+		if s := b.PiFailure; s != nil && !rt.Historical {
 			rt.State = participantState(s)
 			rt.Note = partialReportNote
 			return rt
@@ -111,11 +112,25 @@ func participantRuntime(b controllerBoxView) chatui.AgentRuntime {
 		if v == nil {
 			return chatui.RuntimeValue{}
 		}
-		return chatui.RuntimeValue{Value: v.Value, Source: v.Source}
+		return chatui.RuntimeValue{Value: v.Value, Source: v.Source, Provider: v.Provider, Label: v.Label, At: v.At}
 	}
-	rt.Model, rt.Effort, rt.Version = value(o.Model), value(o.Effort), value(o.Version)
+	rt.Model, rt.Effort, rt.Version, rt.LastTurn = value(o.Model), value(o.Effort), value(o.Version), value(o.LastTurn)
+	for _, reason := range b.State.ViewReasons() {
+		if reason.Code == boxstate.ReasonModelDiffers || reason.Code == boxstate.ReasonModelDrift {
+			rt.Reasons = append(rt.Reasons, agentsession.ComparisonReason{Code: string(reason.Code), Message: reason.Message})
+		}
+	}
+	latest := func(at time.Time) {
+		if at.After(rt.ReportAt) {
+			rt.ReportAt = at
+		}
+	}
+	for _, v := range []chatui.RuntimeValue{rt.Model, rt.Effort, rt.Version, rt.LastTurn} {
+		latest(v.At)
+	}
 	if c := o.Context; c != nil {
-		rt.Context = &chatui.RuntimeContext{Size: c.Size, Used: -1, Percent: -1}
+		rt.Context = &chatui.RuntimeContext{Size: c.Size, Used: -1, Percent: -1, At: c.At}
+		latest(c.At)
 		if c.Used != nil {
 			rt.Context.Used = *c.Used
 		}
@@ -123,14 +138,19 @@ func participantRuntime(b controllerBoxView) chatui.AgentRuntime {
 			rt.Context.Percent = *c.Percent
 		}
 	}
-	if s := b.PiFailure; s != nil {
+	if s := b.PiFailure; s != nil && !rt.Historical {
 		rt.State = participantState(s)
-	} else if s := o.State; s != nil {
+	} else if s := o.State; s != nil && (!b.PiSnapshotRead || rt.Historical || s.Kind != observe.StateFailed) {
 		rt.State = participantState(s)
+	}
+	latest(rt.State.At)
+	if st := b.State.Conversation; st != nil && st.Observed != nil && st.Observed.Plan != nil {
+		latest(st.Observed.Plan.At)
 	}
 	if s := o.Session; s != nil {
 		rt.Session = &chatui.RuntimeSession{CostUSD: s.CostUSD, CostEstimate: s.CostEstimate, LinesAdded: s.LinesAdded,
-			LinesRemoved: s.LinesRemoved, CacheWarm: s.CacheWarm, CacheExpires: s.CacheExpires}
+			LinesRemoved: s.LinesRemoved, CacheWarm: s.CacheWarm, CacheExpires: s.CacheExpires, At: s.At}
+		latest(s.At)
 	}
 	if rt.Model.Value == "" || rt.Effort.Value == "" {
 		rt.Note = partialReportNote
@@ -138,7 +158,7 @@ func participantRuntime(b controllerBoxView) chatui.AgentRuntime {
 	// The display uses the report read result. Exact terminal actions also
 	// need the recorded launch and its report generation.
 	_, holder := provenLaunch(b.State)
-	if st := b.State.Conversation; holder != "" && st != nil && st.Observed != nil &&
+	if st := b.State.Conversation; !rt.Historical && holder != "" && st != nil && st.Observed != nil &&
 		st.Launch != nil && st.Observed.Generation == st.Launch.Generation && st.Observed.Live == "current" &&
 		st.Observed.Health == string(observe.HealthOK) && b.PiFailure == nil && st.Observed.State != nil {
 		rt.WaitState = participantState(st.Observed.State)
@@ -167,11 +187,17 @@ func reportIdentity(b controllerBoxView) chatui.ReportIdentity {
 // independent of the conversation record and recorded launch.
 const reportsUnreadNote = "the current reports could not be read"
 
+func historicalReport(b controllerBoxView) bool {
+	return b.State.Runtime == boxstate.RuntimeStopped || b.State.Runtime == boxstate.RuntimeMissing || b.State.Session.State == boxstate.SessionExited || b.State.Session.State == boxstate.SessionLost || b.State.Runtime == boxstate.RuntimeRunning && b.State.Session.State == boxstate.SessionNone
+}
+
 func observedRuntime(b controllerBoxView) (*boxReportView, string) {
 	o := b.Report
 	switch {
 	case o == nil:
 		return nil, "no agent reports for this box"
+	case historicalReport(b):
+		return o, ""
 	case b.State.Runtime != boxstate.RuntimeRunning || b.State.Session.State != boxstate.SessionRunning:
 		return nil, "the agent session is not running"
 	case o.Live != "current":

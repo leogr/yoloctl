@@ -33,16 +33,13 @@ secret_injection:
 # account's own settings (seeded for a new account; `yoloctl account observe`
 # for an existing one); without it nothing is learned and every start is a
 # new conversation. A later start resumes the learned one with
-# `agy --conversation <id>` (default_args and agent_extra_args follow). A box
-# whose agent_extra_args carry --conversation or --continue/-c (installed
-# 1.5.3 help: no other alias) stays manual.
+# `agy --conversation <id>` (default_args and agent_extra_args follow).
 # selection: unknown — whether every in-app switch is reported is unproven.
 # A status line naming the requested conversation is not evidence that its
 # history was restored, so a resume stays unverified.
 session:
   id_format: uuid
   resume_argv: ["{{command}}", "--conversation", "{{session_id}}"]
-  reserved_args: ["--conversation", "--continue", "-c"]
   observe:
     push: yolo.agent.observe-agy
     selection: unknown
@@ -51,15 +48,11 @@ session:
     account_status_line:
       settings: antigravity-cli/settings.json
       command: /usr/local/libexec/yoloctl/agent-statusline-agy
-  # A resume keeps the model last reported for the same conversation, after
-  # the box's own args. agy's status line reports a display label
-  # ("Gemini 3.8 Flash (High)"), so it is carried as one argument in the
-  # label format. A carried label rejects a separate --effort.
+  # Carry a verified combined model and effort label as one operand.
   resume_carry:
     model:
       args: ["--model", "{{model}}"]
       format: label
-      omit_value_args: [--effort]
 
 usage:
   missing_status: Usage data not available

@@ -77,10 +77,19 @@ func TestBoxUseCLICompletionAndAttachDelegation(t *testing.T) {
 	if err := cmd.Flags().Set("space", "explicit"); err != nil {
 		t.Fatal(err)
 	}
+	if err := cmd.Flags().Set(sessionFlag, "new"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := prepareBoxUseBatch(cmd, []string{"coder", "screen"}, nil); err != nil {
+		t.Fatal(err)
+	}
 	attachRoot, argv := boxUseAttachCommand(cmd)
 	attach := findByPath(attachRoot, "box", "attach")
 	if err := attach.ParseFlags(argv[2:]); err != nil {
 		t.Fatal(err)
+	}
+	if launchOptions(attach).Override != "new" {
+		t.Fatal("lost override on box use")
 	}
 	if commandMethod(attach) != "box.attach" || attachRoot.Annotations["controller-client"] != "true" {
 		t.Fatal("did not select ordinary controller attach")

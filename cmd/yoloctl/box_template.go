@@ -236,9 +236,9 @@ func applyTemplateSettings(cmd *cobra.Command, opts *agentboxCreateOptions, s bo
 	templateSetting(cmd, t, "session-command", "session_command", s.Has("session_command"), &opts.SessionCommand, s.SessionCommand)
 	var resume string
 	if s.AgentSession != nil {
-		resume = s.AgentSession.Resume
+		resume = s.AgentSession.Default
 	}
-	templateSetting(cmd, t, "agent-session-resume", "agent_session.resume", s.HasSubfield("agent_session", "resume"), &opts.AgentSessionResume, resume)
+	templateSetting(cmd, t, "agent-session-default", "agent_session.default", s.HasSubfield("agent_session", "default"), &opts.AgentSessionDefault, resume)
 	templateSetting(cmd, t, "workdir", "workdir.source", s.HasSubfield("workdir", "source") && !flagChanged(cmd, "workdir-mode"), &opts.Workdir, s.Workdir.Source)
 	templateSetting(cmd, t, "workdir-mode", "workdir.mode", s.HasSubfield("workdir", "mode") && !flagChanged(cmd, "workdir"), &opts.WorkdirMode, s.Workdir.Mode)
 	templateSetting(cmd, t, "cpus", "resources.cpus", s.HasSubfield("resources", "cpus"), &opts.CPUs, s.Resources.CPUs)
@@ -490,6 +490,9 @@ func warnTemplatePreview(p templatePreview) {
 }
 
 func buildTemplatePreview(ctx context.Context, opts agentboxCreateOptions, cfg *agentbox.Config) (templatePreview, error) {
+	if err := validateSessionSettings(cfg, true, true); err != nil {
+		return templatePreview{}, err
+	}
 	if err := cfg.Validate(); err != nil {
 		return templatePreview{}, asUserError(err)
 	}

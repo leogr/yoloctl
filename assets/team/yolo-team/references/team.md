@@ -177,6 +177,9 @@ their decision. The rows below are examples.
 <fingerprint>`). Only the manager updates it, after the person approved the migration to a newer version.
 If you notice that your skill differs from it, tell the manager. Do not change how you work on your own.
 
+During an approved skill change, the manager and coordinators follow the box
+argument check under “When the skill changes” in `references/coordinator.md`.
+
 ```sh
 cd /usr/local/share/yoloctl/skills/yolo-team && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-12
 ```

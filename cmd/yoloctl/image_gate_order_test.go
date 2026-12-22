@@ -96,7 +96,7 @@ func newImageGateServer(t *testing.T, methods []string, args map[string][]string
 				return nil
 			}}
 			leaf.Flags().String("space", "work", "")
-			leaf.Flags().Bool(newSessionFlag, false, "")
+			leaf.Flags().String(sessionFlag, "", "")
 			group.AddCommand(leaf)
 		}
 		registerSpaceOperations(root)

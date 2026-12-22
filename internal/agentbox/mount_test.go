@@ -12,7 +12,7 @@ import (
 	"github.com/leogr/yoloctl/internal/sandbox"
 )
 
-const mountManifestHeader = `schema_version: 1
+const mountManifestHeader = `schema_version: 2
 name: coder
 space: default
 image: img:1
@@ -117,7 +117,7 @@ func TestMountDeclarationAcceptsTmpfsAndBinds(t *testing.T) {
 }
 
 // A declaration written by 12fbbfb1a goes through the real decoder, a save and
-// a load unchanged, keeps its controller JSON, and shows no drift against the
+// a load with only its schema version changed, keeps its controller JSON, and shows no drift against the
 // container it made.
 func TestMountPreviousVersionDeclarationUnchanged(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -125,7 +125,7 @@ func TestMountPreviousVersionDeclarationUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := ParseManifest(fixture)
+	c, err := ParseUpgradeManifest(fixture)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestMountPreviousVersionDeclarationUnchanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(saved) != string(fixture) {
+	if string(saved) != strings.Replace(string(fixture), "schema_version: 1", "schema_version: 2", 1) {
 		t.Fatalf("save changed the previous declaration:\n%s\nwant:\n%s", saved, fixture)
 	}
 	loaded, err := Load("default", "coder")

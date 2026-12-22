@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/account"
+	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/atomicfile"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
@@ -307,6 +308,8 @@ func validateEntry(h *tar.Header, accounts map[string][]byte) error {
 	return nil
 }
 
+var ErrSchemaOne = errors.New("This archive contains a box with schema_version 1. Run yoloctl space upgrade SPACE on the source space, export it again and import the new archive. If only the archive remains, use the yoloctl version that created it to run yoloctl space import NEWSPACE ARCHIVE.tar.gz with an unused space name. Then use this version to run yoloctl space upgrade NEWSPACE. Upgrade replaces agent_session.resume with agent_session.default and maps last to keep, never to new and manual to unmanaged.") //nolint:staticcheck // user-facing sentence
+
 // inspectState checks the complete inventory before activation. extract, when
 // nonnil, receives only validated members under a new private staging tree.
 func inspectState(ctx context.Context, r io.Reader, boot *spaceconfig.Bootstrap, extract func(*tar.Header, io.Reader) error) (*controller.StoreBundle, error) {
@@ -326,6 +329,11 @@ func inspectState(ctx context.Context, r io.Reader, boot *spaceconfig.Bootstrap,
 	var b controller.StoreBundle
 	if err := decode(raw, &b); err != nil {
 		return nil, err
+	}
+	for _, raw := range b.Boxes {
+		if agentbox.IsSchemaOne(raw) {
+			return nil, ErrSchemaOne
+		}
 	}
 	if boot != nil {
 		if _, err := b.Documents(boot); err != nil {

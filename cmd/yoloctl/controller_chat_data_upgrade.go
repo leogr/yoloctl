@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -27,7 +28,7 @@ var preflightChatDataReplacement = func(ctx context.Context, client *container.C
 	return allocation.PreflightRecreate(defaultCreationContext(ctx, next), next, policy)
 }
 
-func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, notice io.Writer) (result error) {
+func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, out, notice io.Writer) (result error) {
 	if !currentControllerPrincipal(ctx).Admin() || len(req.Args) != 0 || len(req.Flags) != 0 || req.View || req.Terminal || req.Session != nil {
 		return errors.New("chat data migration requires the host space upgrade")
 	}
@@ -53,10 +54,31 @@ func runControllerChatDataUpgrade(ctx context.Context, req controller.Request, n
 	if err != nil {
 		return err
 	}
-	return runChatDataUpgradeLocked(ctx, req.Space, request, store, managedchat.UpgradeRetirements{Dir: spaceenv.RunRoot}, notice)
+	notStarted, err := runChatDataUpgradeLocked(ctx, req.Space, request, store, managedchat.UpgradeRetirements{Dir: spaceenv.RunRoot}, notice)
+	if err != nil || len(notStarted) == 0 {
+		return err
+	}
+	if err := json.NewEncoder(out).Encode(notStarted); err != nil {
+		return &controller.EffectsUncertain{Cause: fmt.Errorf("report agents that did not start: %w", err)}
+	}
+	return nil
 }
 
-func runChatDataUpgradeLocked(ctx context.Context, space string, request chatDataUpgradeRequest, store managedchat.Store, retirements managedchat.UpgradeRetirements, notice io.Writer) error {
+// runChatDataUpgradeLocked returns the migrated boxes whose agent did not
+// start. Their replacement is done, so the other boxes are migrated too.
+func runChatDataUpgradeLocked(ctx context.Context, space string, request chatDataUpgradeRequest, store managedchat.Store, retirements managedchat.UpgradeRetirements, notice io.Writer) ([]chatAgentNotStarted, error) {
+	var notStarted []chatAgentNotStarted
+	err := migrateChatData(ctx, space, request, store, retirements, notice, &notStarted)
+	if err != nil {
+		for _, box := range notStarted {
+			_, _ = fmt.Fprintln(notice, box.Reason)
+		}
+		return nil, err
+	}
+	return notStarted, nil
+}
+
+func migrateChatData(ctx context.Context, space string, request chatDataUpgradeRequest, store managedchat.Store, retirements managedchat.UpgradeRetirements, notice io.Writer, notStarted *[]chatAgentNotStarted) error {
 	plan := request.chatDataUpgradePlan
 	room, err := store.Load()
 	if err != nil {
@@ -181,6 +203,11 @@ func runChatDataUpgradeLocked(ctx context.Context, space string, request chatDat
 				continue // already replaced and verified
 			}
 			if err := migrateOneChatDataBox(ctx, client, store, room, members[target.Box], plan, target, cfg, details, retirements, notice); err != nil {
+				var start *agentSessionStartError
+				if errors.As(err, &start) {
+					*notStarted = append(*notStarted, chatAgentNotStarted{Box: target.Box, Reason: err.Error()})
+					continue
+				}
 				return fmt.Errorf("migrate chat data for box %s: %w", target.Box, err)
 			}
 		}
@@ -231,7 +258,8 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 	}
 	defer lock.Release()
 	sessionCtx := ctx
-	startAgent := target.Running && cfg.HasAgent()
+	blocked := blocksModelLaunch(cfg, storedModelNotice(cfg))
+	startAgent := target.Running && cfg.HasAgent() && !blocked
 	if startAgent {
 		// Reconcile records its new run here. The detached start must use
 		// the same record so it cannot start the replacement again after a stop.
@@ -288,7 +316,7 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 	if target.Run.ID == "" {
 		return retirements.Forget(target.BoxID)
 	}
-	if !target.Running {
+	if !target.Running || blocked {
 		sessionCtx = agentbox.WithStoppedCreation(sessionCtx)
 	}
 	result, err := reconcileManaged(sessionCtx, lock, client, cfg, notice)
@@ -296,7 +324,7 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 		return err
 	}
 	lock.Release()
-	return startDetachedAgent(sessionCtx, cfg, notice, true, false, true)
+	return startDetachedAgent(sessionCtx, cfg, notice, true, false, true, sessionStartOptions{})
 }
 
 func retireChatDataRuntime(ctx context.Context, client *container.Client, cfg *agentbox.Config, old *container.Details, notice io.Writer) error {

@@ -31,11 +31,11 @@ func TestPiResumeRefusalAfterAttachSocketWasReady(t *testing.T) {
 		late bool
 	}{
 		{name: "recorded validator refusal", refusal: session.PiResumeValidator, command: "yoloctl box recreate coder --space work"},
-		{name: "recorded unverified session", refusal: session.PiResumeUnverified, command: "yoloctl box restart coder --space work --new-session"},
+		{name: "recorded unverified session", refusal: session.PiResumeUnverified, command: "yoloctl box restart coder --space work --agent-session=new"},
 		{name: "detached validator refusal", refusal: session.PiResumeValidator, command: "yoloctl box recreate coder --space work", detached: true},
-		{name: "detached unverified session", refusal: session.PiResumeUnverified, command: "yoloctl box restart coder --space work --new-session", detached: true},
+		{name: "detached unverified session", refusal: session.PiResumeUnverified, command: "yoloctl box restart coder --space work --agent-session=new", detached: true},
 		{name: "validator refusal recorded after the dial", refusal: session.PiResumeValidator, command: "yoloctl box recreate coder --space work", late: true},
-		{name: "unverified session recorded after the dial", refusal: session.PiResumeUnverified, command: "yoloctl box restart coder --space work --new-session", late: true},
+		{name: "unverified session recorded after the dial", refusal: session.PiResumeUnverified, command: "yoloctl box restart coder --space work --agent-session=new", late: true},
 		{name: "same status without a refusal"},
 		{name: "validator refusal from a different launch", refusal: session.PiResumeValidator, otherToken: true},
 		{name: "unverified session from a different launch", refusal: session.PiResumeUnverified, otherToken: true},
@@ -98,11 +98,12 @@ esac
 			if err := os.WriteFile(filepath.Join(filepath.Dir(log), "limactl"), []byte(script), 0o700); err != nil {
 				t.Fatal(err)
 			}
+			readVMRecordedExitFn = session.ReadVMRecordedExit
 			var launchToken, lateRecord string
 			starts, dials := 0, 0
 			startHolderUnitFn = func(_ context.Context, _ *container.Client, spec session.UnitSpec) error {
 				starts++
-				if spec.ModelSelection == nil || *spec.ModelSelection != (session.ModelSelection{Reason: "resuming with the conversation's native selection"}) || slices.Contains(spec.Argv, "--model") || slices.Contains(spec.Argv, "--thinking") || slices.Contains(spec.Argv, "--provider") {
+				if spec.ModelSelection == nil || *spec.ModelSelection != (session.ModelSelection{Reason: "The saved request is for a new conversation. yoloctl asked the agent to resume the previous conversation."}) || slices.Contains(spec.Argv, "--model") || slices.Contains(spec.Argv, "--thinking") || slices.Contains(spec.Argv, "--provider") {
 					t.Fatalf("Pi resume applied fresh settings: %+v %q", spec.ModelSelection, spec.Argv)
 				}
 				if spec.PiResumeSpace != cfg.Space || !strings.Contains(strings.Join(spec.Argv, " "), "--session "+id) {
@@ -149,7 +150,7 @@ esac
 				}
 				wantState := agentsession.StateClosed
 				if tc.otherToken || tc.late {
-					wantState = agentsession.StateUncertain
+					wantState = agentsession.StateDispatching
 				}
 				if record.Launch.State != wantState {
 					t.Fatalf("launch at dial = %s, want %s", record.Launch.State, wantState)
@@ -157,7 +158,7 @@ esac
 				return nil, dialErr
 			}
 			if tc.detached {
-				err := startDetachedAgent(held(t.Context()), cfg, io.Discard, true, false, false)
+				err := startDetachedAgent(held(t.Context()), cfg, io.Discard, true, false, false, sessionStartOptions{})
 				var known *agentSessionStartError
 				var exit *startupExitError
 				if starts != 1 || dials != 0 || !errors.As(err, &known) || classifyError(err) != exitRuntime ||
@@ -258,7 +259,7 @@ func TestPiManualCommandLeavesArgumentsAlone(t *testing.T) {
 		{"auth"}, {"--agent-dir", "custom path", "auth"}, {"-h"}, {"--help"}, {"auth", "--model", "raw"},
 		{"--version"}, {"-v"}, {"--list-models"}, {"--list-models", "opus"}, {"--export", "session.jsonl"},
 	} {
-		cfg := &agentbox.Config{Name: "coder", Agent: "pi", AgentSession: &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual}, AgentExtraArgs: args}
+		cfg := &agentbox.Config{Name: "coder", Agent: "pi", AgentSession: &agentbox.AgentSession{Default: agentbox.AgentSessionUnmanaged}, AgentExtraArgs: args}
 		before, selection, err := resolveSessionArgv(t.Context(), cfg)
 		if err != nil || selection != nil {
 			t.Fatalf("no request %v: %+v %v", args, selection, err)
@@ -272,7 +273,7 @@ func TestPiManualCommandLeavesArgumentsAlone(t *testing.T) {
 			t.Fatalf("Pi command %v unexpected warning %q", args, log.String())
 		}
 		i := slices.Index(after, "pi")
-		if err != nil || i < 0 || !slices.Equal(before, after) || !slices.Equal(after[i+1:], args) || selection == nil || *selection != (session.ModelSelection{Reason: "yoloctl skipped the box model and effort for this Pi command"}) {
+		if err != nil || i < 0 || !slices.Equal(before, after) || !slices.Equal(after[i+1:], args) || selection == nil || *selection != (session.ModelSelection{Reason: "For this launch, --agent-session=unmanaged was in effect. yoloctl left out the saved model and effort."}) {
 			t.Fatalf("Pi command %v changed %q to %q, %+v %v", args, before, after, selection, err)
 		}
 	}
@@ -282,7 +283,7 @@ func TestPiManualCommandLeavesArgumentsAlone(t *testing.T) {
 // reason stays attributable to that launch, even on a newer controller.
 func TestPiModelPreviousDeclarationAndHolder(t *testing.T) {
 	client, log := refusalEngine(t, "")
-	cfg, err := agentbox.ParseManifest([]byte(`schema_version: 1
+	cfg, err := agentbox.ParseManifest([]byte(`schema_version: 2
 name: coder
 space: work
 agent: pi
@@ -317,7 +318,7 @@ echo "    reason: ` + previous + `"
 		t.Fatalf("old launch %+v", result)
 	}
 	_, next, err := resolveSessionArgv(t.Context(), cfg)
-	if err != nil || next == nil || *next != (session.ModelSelection{Source: "pi argv", Provider: "one", Model: "model-a", Effort: "high"}) {
+	if err != nil || next == nil || *next != (session.ModelSelection{Source: "pi argv", Provider: "one", Model: "model-a", Effort: "high", Reason: "Model one/model-a is not mapped. yoloctl passed it unchanged."}) {
 		t.Fatalf("next launch %+v: %v", next, err)
 	}
 }

@@ -169,7 +169,7 @@ func TestSpaceUpgradeWorkerRecreateConsent(t *testing.T) {
 		cfg := agentbox.Config{
 			Space: base.Space, Name: "coder", Agent: "codex", Account: "work", Image: defaultAgentboxImage,
 			Privileged: true, Workdir: agentbox.NewEphemeralWorkdir(),
-			AgentSession: &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual},
+			AgentSession: &agentbox.AgentSession{Default: agentbox.AgentSessionUnmanaged},
 		}
 		if err := cfg.Save(); err != nil {
 			t.Fatal(err)
@@ -219,7 +219,7 @@ func TestSpaceUpgradeWorkerRecreateConsent(t *testing.T) {
 			return nil
 		})
 		const startupReport = "fixture agent startup report"
-		startSessionWithoutAttachFn = func(ctx context.Context, _ *container.Client, _, _ string, _ io.Writer, _, _ bool) error {
+		startSessionWithoutAttachFn = func(ctx context.Context, _ *container.Client, _, _ string, _ io.Writer, _, _ bool, _ sessionStartOptions) error {
 			starts++
 			if report := reportDetachedStartup(ctx); report != nil {
 				report.message = startupReport

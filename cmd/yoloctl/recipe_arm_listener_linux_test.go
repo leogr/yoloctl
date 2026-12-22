@@ -111,7 +111,7 @@ func restartedRecipeListener(t *testing.T, box *boxstate.Box, room, member strin
 	}
 	var launch *controller.ListenerStart
 	restartForRoleChange = func(cmd *cobra.Command, _, _ string, options restartOptions) (restartOutcome, error) {
-		if launch != nil || options.newSession {
+		if launch != nil || launchOptions(cmd).Override != "" {
 			t.Fatal("role restart replaced or repeated the conversation")
 		}
 		if err := options.between(cmd.Context()); err != nil {

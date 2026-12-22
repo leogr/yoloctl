@@ -6,10 +6,27 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 )
 
-// AgyCatalog contains the base slugs from one successful model listing.
-type AgyCatalog []string
+// AgyCatalog keeps the original choices from one account and version.
+// Derive the base and fixed level only after preserving the exact ID.
+type AgyCatalog []AgyEntry
+type AgyEntry struct {
+	ID    string `json:"id"`
+	Label string `json:"label,omitempty"`
+}
+
+// Older captures recorded only the base ID. They provide no evidence
+// about labels or effort variants.
+func (m *AgyEntry) UnmarshalJSON(raw []byte) error {
+	if len(raw) > 0 && raw[0] == '"' {
+		*m = AgyEntry{}
+		return json.Unmarshal(raw, &m.ID)
+	}
+	type entry AgyEntry
+	return json.Unmarshal(raw, (*entry)(m))
+}
 
 var (
 	agyGeminiFamily = regexp.MustCompile(`^gemini-([0-9]+(?:[.-][0-9]+)*)-([a-z][a-z0-9]*)$`)
@@ -20,23 +37,19 @@ var (
 // These base slugs come from the installed agy catalog. Native agy validates
 // the separate effort flag against the selected model.
 var agySeed = AgyCatalog{
-	"gemini-4-neon",
-	"gemini-4-carbon",
-	"gemini-4-hydrogen",
-	"claude-opus-5-5",
-	"claude-sonnet-5-5",
+	{ID: "gemini-4-neon"},
+	{ID: "gemini-4-carbon"},
+	{ID: "gemini-4-hydrogen"},
+	{ID: "claude-opus-5-5"},
+	{ID: "claude-sonnet-5-5"},
 }
 
-// NormalizeAgy reads the native JSON command result. Error and logged-out
-// results have no usable model table. Labels and other response data are not
-// kept in the controller's catalog.
+// NormalizeAgy retains only model keys and their native display names.
 func NormalizeAgy(raw []byte) (AgyCatalog, error) {
 	var reply struct {
 		Command struct {
 			Data struct {
-				Models []struct {
-					ID string `json:"id"`
-				} `json:"models"`
+				Models AgyCatalog `json:"models"`
 			} `json:"data"`
 		} `json:"command"`
 	}
@@ -44,58 +57,76 @@ func NormalizeAgy(raw []byte) (AgyCatalog, error) {
 		return nil, err
 	}
 	var catalog AgyCatalog
-	for _, row := range reply.Command.Data.Models {
-		if !agySlug.MatchString(row.ID) {
+	for _, m := range reply.Command.Data.Models {
+		if !agySlug.MatchString(m.ID) {
 			continue
 		}
-		id := row.ID
-		if base, suffix, ok := splitLastDash(id); ok && agyEffort(suffix) {
-			id = base
+		if strings.IndexFunc(m.Label, func(r rune) bool { return !unicode.IsPrint(r) }) != -1 {
+			m.Label = ""
 		}
-		catalog = append(catalog, id)
+		catalog = append(catalog, m)
 	}
-	slices.Sort(catalog)
-	catalog = slices.Compact(catalog)
 	if len(catalog) == 0 {
 		return nil, errors.New("agy did not return a usable model catalog")
 	}
-	return catalog, nil
+	slices.SortFunc(catalog, func(a, b AgyEntry) int {
+		if a.ID != b.ID {
+			return strings.Compare(a.ID, b.ID)
+		}
+		return strings.Compare(a.Label, b.Label)
+	})
+	return slices.Compact(catalog), nil
 }
 
-// ResolveAgyModel replaces a family with the newest matching base slug.
-// Explicit model IDs and labels pass through. A known family absent from
-// a captured table leaves native selection in effect.
-func (catalog AgyCatalog) ResolveAgyModel(model string) (string, bool) {
-	if model == "" {
-		return model, true
-	}
+func (catalog AgyCatalog) Table(version string) *Catalog {
 	if len(catalog) == 0 {
 		catalog = agySeed
 	}
-	best, version := "", ""
-	for _, id := range catalog {
-		if id == model {
-			return id, true
+	c := &Catalog{Version: version, Models: map[string]Model{}, Families: map[string]Model{}}
+	series := map[string]string{}
+	for _, entry := range catalog {
+		id, level := entry.ID, ""
+		if base, suffix, ok := splitLastDash(id); ok && agyEffort(suffix) {
+			id, level = base, suffix
 		}
 		family, number := agyFamily(id)
-		if family != model {
-			continue
+		base := c.Models[id]
+		base.ID, base.Family, base.Number = id, family, strings.ReplaceAll(number, "-", ".")
+		if level != "" {
+			base.Efforts = append(base.Efforts, level)
+			c.Models[entry.ID] = Model{ID: entry.ID, Base: id, Level: level, NativeName: entry.Label}
+		} else {
+			base.NativeName = entry.Label
 		}
-		number = strings.ReplaceAll(number, "-", ".")
-		cmp := compareVersion(number, version)
-		if best == "" || cmp > 0 || cmp == 0 && id < best {
-			best, version = id, number
+		c.Models[id] = base
+		group, _, _ := strings.Cut(id, "-")
+		c.addSeries(series, family, group, base)
+	}
+	return c
+}
+
+func (catalog AgyCatalog) Resolve(version, model, effort string) Resolution {
+	source := "agy account catalog"
+	if len(catalog) == 0 {
+		source = "agy shipped catalog"
+	}
+	c := catalog.Table(version)
+	r := c.Resolve(source, model, effort)
+	if r.Key == "" {
+		if m, ok := c.Report("", "", model); ok {
+			r = c.Resolve(source, m.ID, effort)
+			r.Model = model // agy accepts the label itself as a single operand
 		}
 	}
-	if best != "" {
-		return best, true
+	if AgyModelHasEffort(model) {
+		r.Effort = ""
 	}
-	for _, id := range agySeed {
-		if family, _ := agyFamily(id); family == model {
-			return "", false
-		}
-	}
-	return model, true
+	return r
+}
+
+func (catalog AgyCatalog) ResolveAgyModel(model string) (string, bool) {
+	r := catalog.Resolve("", model, "")
+	return r.Model, r.Key != "" || model == ""
 }
 
 func agyFamily(id string) (family, number string) {

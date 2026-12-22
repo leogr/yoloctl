@@ -9,59 +9,23 @@ import (
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 )
 
-func TestAgyCarryRespectsBoxArgumentBoundaries(t *testing.T) {
-	profile, err := agentprofile.Lookup("agy")
-	if err != nil {
-		t.Fatal(err)
+func TestCarrySurvivesSilentResumeButNeverBecomesALiveReport(t *testing.T) {
+	r := resuming()
+	at := time.Unix(100, 0)
+	r.Observed = &Observed{Generation: 3, ID: convA,
+		Model:  &ObservedValue{Value: "opus", Source: "statusline", Session: convA, At: at},
+		Effort: &ObservedValue{Value: "high", Source: "statusline", Session: convA, At: at}}
+	if !r.rememberSelection() {
+		t.Fatal("did not save complete pair")
 	}
-	const label = "Gemini 4 Neon (Medium)"
-	for _, tc := range []struct {
-		name, model           string
-		extra, retained, want []string
-		skipped               bool
-	}{
-		{"literal prompt", label, []string{"--effort", "medium", "--", "--effort=high"}, []string{"--", "--effort=high"}, []string{"--model", label, "--", "--effort=high"}, false},
-		{"inline effort", label, []string{"--model", "native", "--effort=low", "--", "prompt"}, []string{"--model", "native", "--", "prompt"}, []string{"--model", "native", "--model", label, "--", "prompt"}, false},
-		{"missing effort value", label, []string{"--effort", "--", "prompt"}, nil, []string{"--effort", "--", "prompt"}, true},
-		{"ambiguous prompt", label, []string{"--model", "gemini-4-neon", "--effort=medium", "prompt"}, nil, []string{"--model", "gemini-4-neon", "--effort=medium", "prompt"}, true},
-		{"invalid model label", "--wrong", []string{"--effort=medium"}, nil, []string{"--effort=medium"}, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			original := slices.Clone(tc.extra)
-			prefix := append([]string{"agy", "--conversation", convA}, profile.DefaultArgs...)
-			want := slices.Concat(prefix, tc.want)
-			retained := tc.retained
-			if retained == nil {
-				retained = original
-			}
-			wantNative := slices.Concat(prefix, retained)
-			for _, beforePrompt := range []bool{false, true} {
-				argv, native, skipped, err := ArgvWithCarry(profile, KindResume, convA, tc.extra, Carried{Model: tc.model}, beforePrompt)
-				if !slices.Equal(native, wantNative) {
-					t.Fatalf("native arguments = %q, want %q", native, wantNative)
-				}
-				if err != nil || skipped != tc.skipped || !slices.Equal(argv, want) || !slices.Equal(tc.extra, original) {
-					t.Fatalf("beforePrompt = %t: argv = %q, skipped = %t (%v), want %q, skipped = %t, extra = %q", beforePrompt, argv, skipped, err, want, tc.skipped, tc.extra)
-				}
-			}
-		})
+	r.BeginObservation(4, observe.HealthNoReport, "")
+	r.rememberSelection()
+	if got := r.Carried(convA); got.Model != "opus" || got.Effort != "high" || r.Observed.Model != nil || r.Observed.Effort != nil {
+		t.Fatalf("silent launch: %+v %+v", got, r.Observed)
 	}
-}
-
-func TestArgvWithCarryKeepsPromptDelimiter(t *testing.T) {
-	profile, err := agentprofile.Lookup("claude")
-	if err != nil {
-		t.Fatal(err)
-	}
-	extra := []string{"--", "literal prompt"}
-	argv, native, skipped, err := ArgvWithCarry(profile, KindResume, convA, extra, Carried{Model: "opus", Effort: "high"}, true)
-	wantNative, errNative := Argv(profile, KindResume, convA, extra)
-	if errNative != nil || !slices.Equal(native, wantNative) {
-		t.Fatalf("native argv = %q, want %q (%v)", native, wantNative, errNative)
-	}
-	want := []string{"--effort", "high", "--model", "opus", "--", "literal prompt"}
-	if err != nil || skipped || len(argv) < len(want) || !slices.Equal(argv[len(argv)-len(want):], want) {
-		t.Fatalf("argv = %q, skipped = %t (%v), want suffix %q", argv, skipped, err, want)
+	r.Current = &Current{ID: convB}
+	if !r.rememberSelection() || r.Selection != nil {
+		t.Fatal("switch kept old pair")
 	}
 }
 
@@ -69,9 +33,9 @@ func TestArgvWithCarryKeepsPromptDelimiter(t *testing.T) {
 func TestCarriedIsTheConversationsOwnReport(t *testing.T) {
 	at := time.Unix(100, 0)
 	own := func(session string) *Record {
-		return &Record{Observed: &Observed{ID: convA, At: at,
-			Effort: &ObservedValue{Value: "xhigh", At: at, Session: session},
-			Model:  &ObservedValue{Value: "claude-fable-5-1", At: at, Session: session}}}
+		return &Record{Assigned: &Assigned{ID: convA}, Observed: &Observed{ID: convA, At: at,
+			Effort: &ObservedValue{Value: "xhigh", At: at, Session: session, Source: "statusline"},
+			Model:  &ObservedValue{Value: "claude-fable-5-1", At: at, Session: session, Source: "statusline"}}}
 	}
 	for _, c := range []struct {
 		name string
@@ -82,7 +46,7 @@ func TestCarriedIsTheConversationsOwnReport(t *testing.T) {
 		{"its own report", own(convA), convA, Carried{Effort: "xhigh", Model: "claude-fable-5-1"}},
 		{"another conversation's report", own(convB), convA, Carried{}},
 		{"a report naming no conversation", own(""), convA, Carried{}},
-		{"model only", &Record{Observed: &Observed{ID: convA, Model: &ObservedValue{Value: "opus", Session: convA}}}, convA, Carried{Model: "opus"}},
+		{"model only", &Record{Observed: &Observed{ID: convA, Model: &ObservedValue{Value: "opus", Session: convA}}}, convA, Carried{}},
 		{"no values", &Record{Observed: &Observed{ID: convA}}, convA, Carried{}},
 		{"no observation", &Record{}, convA, Carried{}},
 		{"no conversation", own(convA), "", Carried{}},
@@ -115,7 +79,7 @@ func TestCarriedFollowsReportProvenanceThroughApply(t *testing.T) {
 	}
 
 	// A's effort, then a switch to B in the same second: B carries nothing,
-	// A keeps its own value.
+	// A has no complete pair.
 	r = resuming()
 	same := func(edit func(*observe.Observation)) func(*observe.Observation) {
 		return func(o *observe.Observation) { edit(o); o.AgentTS = time.Unix(2010, 0).UTC() }
@@ -127,17 +91,17 @@ func TestCarriedFollowsReportProvenanceThroughApply(t *testing.T) {
 	if got := r.Carried(convB); got != (Carried{}) {
 		t.Fatalf("A's effort carried into B: %+v", got)
 	}
-	if got := r.Carried(convA); got.Effort != "high" {
-		t.Fatalf("A lost its own effort: %+v", got)
+	if got := r.Carried(convA); got != (Carried{}) {
+		t.Fatalf("carried a partial report after switch: %+v", got)
 	}
 
-	// A's own Stop and status line carry both.
+	// Two different events cannot establish a pair.
 	r = resuming()
 	r.applyDefault(result(3, observe.HealthOK,
 		line(3, 10, "SessionStart", start(convA, "resume")),
 		line(3, 20, "Stop", inSession(convA, effort("xhigh"))),
 		line(3, 30, observe.StatusLine, inSession(convA, model("claude-fable-5-1")))))
-	if got := r.Carried(convA); got != (Carried{Effort: "xhigh", Model: "claude-fable-5-1"}) {
+	if got := r.Carried(convA); got != (Carried{}) {
 		t.Fatalf("A's own reports: %+v", got)
 	}
 
@@ -163,8 +127,8 @@ func TestCarryArgsOnlyForListedEffortAndPlainModel(t *testing.T) {
 	if got := CarryArgs(claude, Carried{Effort: "xhigh", Model: "claude-fable-5-1[1m]"}); !slices.Equal(got, []string{"--effort", "xhigh", "--model", "claude-fable-5-1[1m]"}) {
 		t.Fatalf("claude both: %v", got)
 	}
-	if got := CarryArgs(claude, Carried{Effort: "ultra", Model: "opus"}); !slices.Equal(got, []string{"--model", "opus"}) {
-		t.Fatalf("an unlisted effort is dropped, the model kept: %v", got)
+	if got := CarryArgs(claude, Carried{Effort: "ultra", Model: "opus"}); got != nil {
+		t.Fatalf("unlisted effort must suppress both fields: %v", got)
 	}
 	for _, model := range []string{"", "--dangerously-skip-permissions", "-x", "Opus 5.5", "a;b", "claude\nopus", string(make([]byte, 129))} {
 		if got := CarryArgs(claude, Carried{Model: model}); got != nil {
@@ -179,4 +143,61 @@ func TestCarryArgsOnlyForListedEffortAndPlainModel(t *testing.T) {
 	if got := CarryArgs(codex, Carried{Effort: "high", Model: "gpt-6"}); got != nil {
 		t.Errorf("codex carried %v; it declares no resume_carry", got)
 	}
+}
+
+// A selection and its remembered copy must agree across the durable record.
+// In particular a model change in X need not change the conversation ID.
+func TestCarryAfterModelSwitch(t *testing.T) {
+	useConfig(t)
+	lock := lockFor(t, "coder")
+	profile, err := agentprofile.Lookup("claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := resuming()
+	apply := func(ob observe.Observation, want ...string) {
+		t.Helper()
+		r.Apply(result(ob.Generation, observe.HealthOK, ob), Fold{StatusLineIdentity: true})
+		if err := Save(lock, r); err != nil {
+			t.Fatal(err)
+		}
+		back, ok, err := Load("work", "coder")
+		if err != nil || !ok {
+			t.Fatalf("reload: %v, %v", ok, err)
+		}
+		r = back
+		got := CarryArgs(profile, r.Carried(r.Target()))
+		if r.Target() != convA || !slices.Equal(got, want) || (r.Selection == nil) != (len(want) == 0) {
+			t.Fatalf("%s at %d: target %q, saved %+v, resume arguments %v, want %v", ob.Event, ob.Offset, r.Target(), r.Selection, got, want)
+		}
+	}
+	pair := func(off int64, model, effort string) observe.Observation {
+		return line(3, off, observe.StatusLine, func(o *observe.Observation) {
+			o.SessionID, o.Model, o.Effort, o.SelectionRead = convA, model, effort, true
+		})
+	}
+	switchToSonnet := func(o *observe.Observation) { o.SessionID, o.Model = convA, "sonnet" }
+	opus := []string{"--effort", "high", "--model", "opus"}
+	apply(pair(10, "opus", "high"), opus...)
+	late := line(3, 20, "PostModelSwitch", switchToSonnet)
+	late.AgentTS = late.AgentTS.Add(-time.Minute)
+	apply(late, opus...)
+	apply(line(3, 30, "PostModelSwitch", switchToSonnet))
+	sonnet := []string{"--effort", "low", "--model", "sonnet"}
+	apply(pair(40, "sonnet", "low"), sonnet...)
+	end := func(o *observe.Observation) { o.SessionID = convA }
+	apply(line(3, 50, "SessionEnd", end), sonnet...)
+	// A later generation that only reports its end supplies no selection
+	// decision. Its end cannot withdraw Sonnet from the previous generation.
+	if err := r.CloseExit(r.Launch.Token, 0, t0, t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Allocate(KindResume, t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Dispatch(4, r.Launch.Token, "", "", t0); err != nil {
+		t.Fatal(err)
+	}
+	r.BeginObservation(4, observe.HealthNoReport, "")
+	apply(line(4, 60, "SessionEnd", end), sonnet...)
 }

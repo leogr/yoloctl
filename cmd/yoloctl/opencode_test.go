@@ -42,6 +42,7 @@ func TestOpenCodeManagedLaunchAndState(t *testing.T) {
 		"OPENCODE_DISABLE_AUTOUPDATE=true",
 		"XDG_CACHE_HOME=/home/sandbox/.local/share/opencode/cache", "XDG_CONFIG_HOME=/home/sandbox/.local/share/opencode/config",
 		"XDG_DATA_HOME=/home/sandbox/.local/share", "XDG_STATE_HOME=/home/sandbox/.local/share/opencode/state",
+		"env", "-u", "YOLOCTL_AGENT_GEN", "-u", "YOLOCTL_AGENT_LAUNCH",
 		"opencode", "--auto", "--model", "test-model",
 	}
 	if !slices.Equal(argv, want) {
@@ -286,7 +287,7 @@ func TestOpenCodeManualLaunchComposesChatDelivery(t *testing.T) {
 	for _, chat := range []bool{false, true} {
 		cfg := &agentbox.Config{
 			Name: "open", Agent: "opencode", Account: "shared",
-			AgentSession:   &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual},
+			AgentSession:   &agentbox.AgentSession{Default: agentbox.AgentSessionUnmanaged},
 			AgentExtraArgs: []string{"--session", "ses_0123456789abCdEf0123456789"},
 		}
 		if chat {
@@ -384,7 +385,7 @@ func TestOpenCodeResumeThroughTrackedLaunch(t *testing.T) {
 	}
 	f.exit(cfg.Name, 0)
 	f.noteExit(cfg)
-	third, err := f.planObserved(cfg, sessionStartOptions{NewSession: true})
+	third, err := f.planObserved(cfg, sessionStartOptions{Override: "new"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -397,7 +398,7 @@ func TestOpenCodeResumeThroughTrackedLaunch(t *testing.T) {
 	}
 }
 
-// P7 (check-opencode-chat-parity): box restart --new-session on an OpenCode
+// P7 (check-opencode-chat-parity): box restart --agent-session=new on an OpenCode
 // box whose learned root was reported by its last launch but not yet folded
 // into the record. The restart retires the conversation under its box lock
 // (applySessionStart with newSession); the next workload launch must start
@@ -417,19 +418,19 @@ func TestOpenCodeRestartNewSessionRetiresAnUnfoldedRoot(t *testing.T) {
 	// The accepted prompt reached the observation file; nothing folded it.
 	f.reports[1] = []observe.Observation{candidate, foreground}
 	f.exit(cfg.Name, 0)
-	// box restart --new-session: the stopped box starts again, then the
+	// box restart --agent-session=new: the stopped box starts again, then the
 	// start applies the session outcome under its box lock.
 	l := f.begin(cfg)
-	if err := applySessionStart(l.lock, l.conversationTracking, true, true, io.Discard); err != nil {
+	if err := settlePreviousLaunch(held(t.Context()), nil, cfg, l.lock, "ended"); err != nil {
 		t.Fatal(err)
 	}
 	l.Release()
-	next, err := f.planObserved(cfg, sessionStartOptions{})
+	next, err := f.planObserved(cfg, sessionStartOptions{Override: "new"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if argv := f.starts[len(f.starts)-1]; slices.Contains(argv, "--session") || slices.Contains(argv, id) {
-		t.Fatalf("restart --new-session resumed the old root: %q", argv)
+		t.Fatalf("restart --agent-session=new resumed the old root: %q", argv)
 	}
 	if next.Launch.Kind != agentsession.KindLearn || next.Launch.Generation != 2 || next.Target() != "" || (next.Observed != nil && next.Observed.ID != "") {
 		t.Fatalf("the old launch was not retired: %+v", next)

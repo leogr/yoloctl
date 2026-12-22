@@ -21,6 +21,14 @@ ordinary stop says `box NAME stopped`. A running container fails with
 first read changes nothing; a failed last read fails the command. No step's error, including a typed uncertainty marker, leaves it.
 [1](#source-1) [2](#source-2) [6](#source-6)
 
+[FACT] The command then synchronizes the chat roles before it releases the
+space lock. If that fails after a successful stop, the stop still exits 0,
+records its completion and publishes `box.stopped`. One warning names the cause
+and its remedy: `space upgrade` for a schema 1 box, `box edit` for an invalid
+declaration, the original declaration from a backup when `box edit` cannot
+establish its identity, otherwise `chat ensure`. A failed stop and every other
+command keep the synchronization error. [24](#source-24)
+
 [FACT] The engine stop targets the full ID of the first read: it inspects that ID,
 never the name, requires the box and space labels, and stops nothing when the
 ID now belongs to another box or no longer runs; a replacement is never stopped.
@@ -140,3 +148,4 @@ refuses the stop (`persistExecution`, `deferExecution` in live_receipts.go). [14
 22. <a id="source-22"></a> [Teardown stop result](../../cmd/yoloctl/space_lifecycle.go#L128-L194) — `stopSpaceBoxes`, `onlyStoppedRunMountBusy`; strict native stop unchanged in openshell_stop_native.go `completeNativeCallerStop`.
 
 23. <a id="source-23"></a> [Bound upgrade stop](../../cmd/yoloctl/space_upgrade_stop.go#L98-L299) — `runControllerUpgradeStop`, `boundUpgradeStop`. First-read binding and final observation (`cmd/yoloctl/box_stop_result.go:L115-L188`), verified on `5898f5a36` and accompanying changes.
+24. <a id="source-24"></a> [Roles after a stop](../../cmd/yoloctl/space_operation.go#L213-L250) — `release` in `registerSpaceOperations`; `warnChatRolesNotUpdated` and `unprovenIdentity` in chat_roles.go, `chatInventoryError` in controller_chat.go; `TestBoxStopSucceedsWithoutChatRoles` in box_stop_chat_roles_test.go.

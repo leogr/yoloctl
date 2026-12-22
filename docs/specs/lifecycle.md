@@ -227,8 +227,9 @@ then every chat command gives only the `space upgrade` remedy. A retry of
 chat data migration keeps a participant's prior state only with proof that
 the upgrade retired the approved runtime. For an approved running agent,
 chat data migration requests its detached session after allocating the
-replacement and attempting the normal chat connection. An accepted stopped
-replacement prepares its new container and leaves its task stopped. The
+replacement and attempting the normal chat connection. An agent that does not
+start leaves its box outstanding and the migration continues. An accepted
+stopped replacement prepares its new container and leaves its task stopped. The
 exact reserved chat server declaration is excluded from ordinary box
 review. See [VM chat service](../digests/chat-service.md) for backup and
 recovery.
@@ -246,7 +247,9 @@ replacement declines and reports confirmed stops separately. Unanswered
 prompts, unsuccessful writes and unresolved actions remain outstanding. [29](#source-29)
 
 [FACT] Export captures declarations, native account files and declared managed
-chat data after admission is drained and workloads are stopped. Import restores
+chat data after admission is drained and workloads are stopped. A box on
+schema 1 requires `space upgrade` before export, including before
+`--stop` stops any boxes [7](#source-7). Import restores
 into a fresh disk/identity,
 can select another VM adapter, and leaves boxes stopped. Host definitions travel in a
 separate reviewed part. Host projects, VM runtime and sessions stay outside
@@ -258,11 +261,17 @@ target contents are not archived. The old schema-2 migration
 command is removed. Managed room imports use fresh identities and credentials;
 desired enrollment survives and schema-12 grants are mapped to the new accounts
 before activation. The room starts on its normal lifecycle. [10](#source-10)
-Agent conversation records are not archived: an imported space starts fresh
-conversation tracking, so the first managed attach assigns a new conversation
-and nothing is reported as resumed; imported transcripts stay available for
-manual recovery. Same-disk space recreate keeps the records. [7](#source-7)
+Agent conversation records are not archived. The imported box has no tracked
+target; a new tracked launch assigns or learns a conversation. Imported
+transcripts stay available for manual recovery. Same-disk space recreate
+keeps the records. [7](#source-7)
 [10](#source-10) [12](#source-12)
+
+[FACT] To switch builds and update box declarations, run `yoloctl space upgrade SPACE`
+on the host. Both `yoloctl space start SPACE --update-controller` and `yoloctl
+space recreate SPACE` leave the box declarations unchanged. If any still use
+schema_version 1, run `yoloctl space upgrade SPACE` before starting or
+restarting boxes. [10](#source-10)
 
 [DERIVED] For a lifecycle failure, separate desired state, runtime availability,
 session state and storage identity before retrying. A reachable controller can

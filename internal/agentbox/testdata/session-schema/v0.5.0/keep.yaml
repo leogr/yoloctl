@@ -1,0 +1,11 @@
+schema_version: 1
+name: keep
+space: work
+agent: pi
+account: fixture
+image: ubuntu:24.04
+agent_session:
+    resume: last
+workdir:
+    mode: ephemeral
+    source: /var/lib/yoloctl/agentboxes/keep

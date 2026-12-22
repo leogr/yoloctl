@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -117,7 +116,7 @@ func setupAgentStartFixtureFor(t *testing.T, agent, accountName string) string {
 		t.Fatal(err)
 	}
 	if agent == "codex" {
-		cfg.AgentSession = &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual}
+		cfg.AgentSession = &agentbox.AgentSession{Default: agentbox.AgentSessionUnmanaged}
 	}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
@@ -208,14 +207,14 @@ func TestDetachedUntrackedStartupUsesCompleteEvidence(t *testing.T) {
 					}
 					return os.WriteFile(filepath.Join(dir, "holder"), nil, 0o600)
 				}
-				err = startDetachedAgent(held(t.Context()), cfg, io.Discard, true, false, report)
+				err = startDetachedAgent(held(t.Context()), cfg, io.Discard, true, false, report, sessionStartOptions{})
 				var known *agentSessionStartError
 				if tc.wantKnown != "" {
 					if !errors.As(err, &known) || classifyError(err) != exitRuntime || !strings.Contains(err.Error(), tc.wantKnown) {
 						t.Fatalf("known failure missing: %v", err)
 					}
 				} else if !workerEffectsUncertain(err) || errors.As(err, &known) ||
-					tc.startErr != nil && !errors.Is(err, tc.startErr) || strings.Contains(err.Error(), "--new-session") {
+					tc.startErr != nil && !errors.Is(err, tc.startErr) || strings.Contains(err.Error(), "--agent-session=new") {
 					t.Fatalf("unresolved startup lost its uncertainty or cause: %v", err)
 				}
 			})
@@ -255,6 +254,11 @@ func (r startCommandResult) String() string { return r.output }
 
 func runStartCommand(t *testing.T, cmd *cobra.Command, args []string) startCommandResult {
 	t.Helper()
+	ctx := cmd.Context()
+	if ctx == nil {
+		ctx = t.Context()
+	}
+	cmd.SetContext(held(ctx))
 	var output bytes.Buffer
 	t.Cleanup(bindCLITestLogger(t, &output))
 	cmd.SetOut(&output)
@@ -291,8 +295,8 @@ func TestMaybeAutoAttachOrStartSession(t *testing.T) {
 		{name: "session setup fails", agent: "codex", noAttach: true, started: true, failure: errors.New("holder refused"),
 			output: "The agent session for box coder was not launched. holder refused"},
 		{name: "session start fails: the cause's own remedy", agent: "codex", noAttach: true, started: true,
-			failure: errors.New("a session is running in box coder; replace its conversation with yoloctl box restart coder --new-session"),
-			output:  "The agent session for box coder was not launched. a session is running in box coder; replace its conversation with yoloctl box restart coder --new-session"},
+			failure: errors.New("a session is running in box coder; replace its conversation with yoloctl box restart coder --agent-session=new"),
+			output:  "The agent session for box coder was not launched. a session is running in box coder; replace its conversation with yoloctl box restart coder --agent-session=new"},
 		{name: "stopped run", agent: "codex", noAttach: true, started: true, hardFailure: true,
 			failure: &container.StoppedDuringOperation{Box: "coder", Next: "the session start"}},
 		{name: "unknown run", agent: "codex", noAttach: true, started: true, hardFailure: true,
@@ -302,7 +306,7 @@ func TestMaybeAutoAttachOrStartSession(t *testing.T) {
 		{name: "operator privileged launch refused", agent: "codex", noAttach: true, started: true, hardFailure: true,
 			failure: asUserError(&privilegedLaunchError{space: "staging", box: "coder", reason: "verified run gone"})},
 		{name: "early exit with recovery advice", agent: "codex", noAttach: true, started: true,
-			failure: errors.Join(&startupExitError{Status: 7, At: time.Date(2026, 12, 15, 8, 0, 0, 0, time.UTC), failed: errors.New("holder exited")}, errors.New("recover with yoloctl box restart coder --new-session")),
+			failure: errors.Join(&startupExitError{Status: 7, At: time.Date(2026, 12, 15, 8, 0, 0, 0, time.UTC), failed: errors.New("holder exited")}, errors.New("recover with yoloctl box restart coder --agent-session=new")),
 			output:  "The session exited with status 7 at 2026-12-15T08:00:00Z during startup."},
 		{name: "lost reply", agent: "codex", noAttach: true, started: true, hardFailure: true,
 			failure: &controller.OutcomeUnknown{ID: "r", Cause: errors.New("reply lost")}},
@@ -327,7 +331,7 @@ func TestMaybeAutoAttachOrStartSession(t *testing.T) {
 			})
 			var starts []detached
 			old := startSessionWithoutAttachFn
-			startSessionWithoutAttachFn = func(_ context.Context, _ *container.Client, space, name string, _ io.Writer, noAutoupdate, alreadyUpdated bool) error {
+			startSessionWithoutAttachFn = func(_ context.Context, _ *container.Client, space, name string, _ io.Writer, noAutoupdate, alreadyUpdated bool, _ sessionStartOptions) error {
 				if !noAutoupdate || !alreadyUpdated {
 					t.Error("the session start must keep the command's --no-autoupdate and its agent update")
 				}
@@ -377,7 +381,7 @@ func TestMaybeAutoAttachOrStartSession(t *testing.T) {
 
 // A recreate sent by a recreation offer leaves the session to the request
 // the offer sends next: a resumed session would refuse that request's new
-// conversation (box attach --new-session after "yes"). Every other recreate,
+// conversation (box attach --agent-session=new after "yes"). Every other recreate,
 // space upgrade's included, starts the agent session.
 func TestRecreateOfferLeavesSessionToItsRequest(t *testing.T) {
 	for _, follows := range []bool{true, false} {
@@ -396,7 +400,7 @@ func TestRecreateOfferLeavesSessionToItsRequest(t *testing.T) {
 			})
 			starts := 0
 			old := startSessionWithoutAttachFn
-			startSessionWithoutAttachFn = func(context.Context, *container.Client, string, string, io.Writer, bool, bool) error {
+			startSessionWithoutAttachFn = func(context.Context, *container.Client, string, string, io.Writer, bool, bool, sessionStartOptions) error {
 				starts++
 				return nil
 			}
@@ -437,6 +441,7 @@ func TestRecreateOfferLeavesSessionToItsRequest(t *testing.T) {
 }
 
 func TestDetachedLifecycleStartsAndReusesHolder(t *testing.T) {
+	const pending = "The session holder started. yoloctl has no confirmation of the model or effort yet."
 	for _, restart := range []bool{false, true} {
 		for _, noAttach := range []bool{false, true} {
 			t.Run(fmt.Sprintf("restart=%v/no-attach=%v", restart, noAttach), func(t *testing.T) {
@@ -474,6 +479,7 @@ func TestDetachedLifecycleStartsAndReusesHolder(t *testing.T) {
 				}
 				out := runStartCommand(t, cmd, args)
 				if out.err != nil || holderStarts != 1 || preparations != 1 || promptCalls != 1 || strings.Count(out.output, "fixture overwrite") != 1 ||
+					strings.Count(out.output, pending) != 1 ||
 					!strings.Contains(out.output, "attach with: yoloctl box attach coder --space default") {
 					t.Fatalf("holder starts=%d prepares=%d: %v\n%s", holderStarts, preparations, out.err, out.output)
 				}
@@ -486,7 +492,7 @@ func TestDetachedLifecycleStartsAndReusesHolder(t *testing.T) {
 				if _, err := ensureAgentSession(t.Context(), container.New("default"), "default", "coder", io.Discard, true, nil, sessionStartOptions{}); err != nil {
 					t.Fatal(err)
 				}
-				if holderStarts != 1 || preparations != 1 || promptCalls != 1 || strings.Contains(out.output, "fixture overwrite") {
+				if holderStarts != 1 || preparations != 1 || promptCalls != 1 || strings.Contains(out.output, "fixture overwrite") || strings.Contains(out.output, pending) {
 					t.Fatalf("holder reuse started %d sessions and prepared %d binaries", holderStarts, preparations)
 				}
 			})
@@ -538,7 +544,7 @@ func TestDetachedStartBindsAlreadyRunningContainer(t *testing.T) {
 			reached := swapHolderStart(t, &holders)
 			oldTail := startSessionWithoutAttachFn
 			t.Cleanup(func() { startSessionWithoutAttachFn = oldTail })
-			startSessionWithoutAttachFn = func(ctx context.Context, c *container.Client, space, name string, w io.Writer, noAutoupdate, updated bool) error {
+			startSessionWithoutAttachFn = func(ctx context.Context, c *container.Client, space, name string, w io.Writer, noAutoupdate, updated bool, launch sessionStartOptions) error {
 				if !container.ExpectedRunsFrom(ctx).Has(name) {
 					t.Fatal("start did not bind the run before releasing its box lock")
 				}
@@ -562,7 +568,7 @@ func TestDetachedStartBindsAlreadyRunningContainer(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				return oldTail(ctx, c, space, name, w, noAutoupdate, updated)
+				return oldTail(ctx, c, space, name, w, noAutoupdate, updated, launch)
 			}
 			cmd := newAgentboxStartCmd()
 			cmd.SetContext(container.WithExpectedRuns(t.Context()))
@@ -599,8 +605,8 @@ func TestDirectRecreateStartsAgentOnlyOutsideTheOffer(t *testing.T) {
 		{name: "no-attach", noAttach: true},
 		{name: "inner offer", noAttach: true, fromOffer: true},
 		{name: "pre-native remedy", noAttach: true, legacyRemedy: true},
-		// The fixture box resumes manually and tracks no conversation.
-		{name: "pre-native remedy, untracked new session", noAttach: true, legacyRemedy: true, newSession: true},
+		// A launch override may track a conversation on a box with an unmanaged default.
+		{name: "pre-native remedy, new over unmanaged", noAttach: true, legacyRemedy: true, newSession: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := setupAgentStartFixture(t)
@@ -638,22 +644,30 @@ func TestDirectRecreateStartsAgentOnlyOutsideTheOffer(t *testing.T) {
 				args = append(args, "--"+legacyRemedyFlag)
 			}
 			if tc.newSession {
-				args = append(args, "--"+legacyNewSessionFlag)
+				args = append(args, "--agent-session=new")
 			}
-			manifest, err := os.ReadFile(cfgPathForTest(t, "default", "coder"))
+			// Recreate may persist a missing managed state mount. Start
+			// with that mount so we can compare the entire declaration.
+			cfg, err := agentbox.Load("default", "coder")
 			if err != nil {
 				t.Fatal(err)
 			}
-			out := runStartCommand(t, newAgentboxRecreateCmd(), args)
-			if tc.newSession {
-				after, readErr := os.ReadFile(cfgPathForTest(t, "default", "coder"))
-				if !IsUserError(out.err) || out.err.Error() != untrackedNewSession("coder").Error() || holders != 0 || preparations != 0 || replacements != 0 || readErr != nil || !bytes.Equal(after, manifest) {
-					t.Fatalf("untracked new session: holders=%d preparations=%d replacements=%d: %v\n%s", holders, preparations, replacements, out.err, out.output)
-				}
-				if _, err := os.Stat(started); !os.IsNotExist(err) {
-					t.Fatalf("the refused remedy replaced the box: %v", err)
-				}
-				return
+			if _, _, err := applyAgentStateMount(cfg); err != nil {
+				t.Fatal(err)
+			}
+			if err := cfg.Save(); err != nil {
+				t.Fatal(err)
+			}
+			manifest, err := os.ReadFile(cfg.Path())
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := newAgentboxRecreateCmd()
+			cmd.SetContext(held(t.Context()))
+			out := runStartCommand(t, cmd, args)
+			after, readErr := os.ReadFile(cfg.Path())
+			if readErr != nil || !bytes.Equal(after, manifest) {
+				t.Fatal("launch changed the declaration")
 			}
 			want := 1
 			if tc.fromOffer {
@@ -780,7 +794,7 @@ func TestPublicReconcileStartsOnlyAfterSuccessfulAgentAllocation(t *testing.T) {
 				}}
 			}
 			connectStartedChatParticipantFn = func(context.Context, *agentbox.Config, io.Writer) { steps = append(steps, "connect") }
-			startSessionWithoutAttachFn = func(ctx context.Context, _ *container.Client, space, box string, _ io.Writer, noAutoupdate, _ bool) error {
+			startSessionWithoutAttachFn = func(ctx context.Context, _ *container.Client, space, box string, _ io.Writer, noAutoupdate, _ bool, _ sessionStartOptions) error {
 				steps = append(steps, "session")
 				if !spaceOperationHeld(ctx) || ctx.Value(preparedSessionBinaryKey{}) != space || !noAutoupdate {
 					t.Fatalf("reconcile lost its operation, preflight or update selection")
@@ -806,22 +820,6 @@ func TestPublicReconcileStartsOnlyAfterSuccessfulAgentAllocation(t *testing.T) {
 				t.Fatalf("steps=%v error=%v, want %s", steps, err, want)
 			}
 		})
-	}
-}
-
-func TestEndpointRestartLeavesPreparationAndLaunchToSessionSetup(t *testing.T) {
-	setupAgentStartFixture(t)
-	swapBinarySeams(t, false, false, func(context.Context, *container.Client) error {
-		t.Fatal("endpoint restart repeated session binary preparation")
-		return nil
-	})
-	var holders []session.UnitSpec
-	_ = swapHolderStart(t, &holders)
-	if err := restartForMainSession(t.Context(), container.New("default"), "default", "coder", io.Discard); err != nil {
-		t.Fatal(err)
-	}
-	if len(holders) != 0 {
-		t.Fatalf("endpoint restart launched another session: %+v", holders)
 	}
 }
 
@@ -879,112 +877,11 @@ func TestDetachedStartReportsRunReadFailureDuringPromptPreparation(t *testing.T)
 	}
 }
 
-func TestEndpointRestartChecksBoundRunBeforeStop(t *testing.T) {
-	dir := setupAgentStartFixture(t)
-	started := filepath.Join(dir, "started")
-	if err := os.WriteFile(started, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	ctx := container.WithExpectedRuns(t.Context())
-	client := container.New("default")
-	calls := filepath.Join(dir, "calls")
-	if err := checkBoundSessionRun(ctx, client, "coder", "the restart's stop"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(calls); !os.IsNotExist(err) {
-		t.Fatalf("unbound check read the container: %v", err)
-	}
-	if err := bindExpectedSessionRun(ctx, client, "coder"); err != nil {
-		t.Fatal(err)
-	}
-
-	engine := filepath.Join(dir, "limactl")
-	script, err := os.ReadFile(engine)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Return the real fixture policy, then break the next run inspection.
-	old := []byte(`cat "$START_TEST_FIXTURE/policy.yaml" ;;`)
-	replacement := []byte(`cat "$START_TEST_FIXTURE/policy.yaml"
-    printf 'malformed inspect reply' > "$START_TEST_FIXTURE/same-running.json" ;;`)
-	if !bytes.Contains(script, old) {
-		t.Fatal("fixture has no policy read")
-	}
-	if err := os.WriteFile(engine, bytes.Replace(script, old, replacement, 1), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	stops := recordStartFixtureStops(t)
-	err = restartForMainSession(ctx, client, "default", "coder", io.Discard)
-	var unknown *container.RunUnknown
-	if !errors.As(err, &unknown) || unknown.Next != "the restart's stop" ||
-		!strings.Contains(err.Error(), "parse inspect coder") || len(*stops) != 0 {
-		t.Fatalf("unexpected stop after unverified run: stops=%v, error=%v", *stops, err)
-	}
-}
-
-func TestEndpointRestartReturnsStopLookupFailure(t *testing.T) {
-	dir := setupAgentStartFixture(t)
-	if err := os.WriteFile(filepath.Join(dir, "started"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	// The idle check sees the same running box twice. Only the stop's
-	// lookup fails. A start would see that unchanged run and succeed.
-	boxLauncherFn = func(context.Context, *container.Client, string, *container.Details) (agentbox.LauncherSupport, error) {
-		return agentbox.LauncherSupport{NeedsRestart: true}, nil
-	}
-	oldCount, oldStop := otherContainerProcessesFn, lifecycleTryNativeStop
-	t.Cleanup(func() { otherContainerProcessesFn, lifecycleTryNativeStop = oldCount, oldStop })
-	otherContainerProcessesFn = func(int) (int, error) { return 0, nil }
-	failure := fmt.Errorf("inspect coder: %w (snapshot not found)", exec.Command("sh", "-c", "exit 1").Run())
-	stops := 0
-	lifecycleTryNativeStop = func(context.Context, *container.Client, string, bool) (bool, *agentbox.NativeRetirement, error) {
-		stops++
-		return false, nil, failure
-	}
-	_, err := restartPrivilegedForMainSession(t.Context(), container.New("default"), "default", "coder", io.Discard)
-	if stops != 1 || !errors.Is(err, failure) {
-		t.Fatalf("stop lookups=%d, error=%v, want the original lookup failure", stops, err)
-	}
-}
-
-func TestDetachedStartReturnsImplicitEndpointRestartFailure(t *testing.T) {
-	dir := setupAgentStartFixture(t)
-	if err := os.WriteFile(filepath.Join(dir, "started"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	stopErr := errors.New("native stop did not establish the running container")
-	old := restartPrivilegedForMainSessionFn
-	t.Cleanup(func() { restartPrivilegedForMainSessionFn = old })
-	restartPrivilegedForMainSessionFn = func(context.Context, *container.Client, string, string, io.Writer) (bool, error) {
-		return true, stopErr
-	}
-	var holders []session.UnitSpec
-	_ = swapHolderStart(t, &holders)
-	cmd := newAgentboxStartCmd()
-	cmd.SetContext(container.WithExpectedRuns(t.Context()))
-	out := runStartCommand(t, cmd, []string{"coder", "--space", "default", "--no-autoupdate", "--no-attach"})
-	if !errors.Is(out.err, stopErr) || len(holders) != 0 || strings.Contains(out.output, "Could not start the agent session") {
-		t.Fatalf("endpoint restart failure became a session-step failure: holders=%d, error=%v\n%s", len(holders), out.err, out.output)
-	}
-}
-
-func cfgPathForTest(t *testing.T, space, name string) string {
-	t.Helper()
-	cfg, err := agentbox.Load(space, name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return cfg.Path()
-}
-
-func TestFreshRestartRefusesUntrackedBeforeStopping(t *testing.T) {
+func TestFreshRestartRefusesAgentlessBeforeStopping(t *testing.T) {
 	for _, tc := range []struct {
 		agent, account string
 		extra          []string
 	}{
-		{"codex", "work", nil}, // explicit manual
-		{"pi", "work", []string{"--no-session"}},
-		{"opencode", "work", []string{"--port", "4097"}},
 		{"none", "none", nil},
 	} {
 		for _, terminal := range []bool{false, true} {
@@ -1009,13 +906,13 @@ func TestFreshRestartRefusesUntrackedBeforeStopping(t *testing.T) {
 					t.Fatal("prepared a binary before rejecting an unsupported fresh restart")
 					return nil
 				})
-				args := []string{"coder", "--space", "default", "--no-autoupdate", "--new-session"}
+				args := []string{"coder", "--space", "default", "--no-autoupdate", "--agent-session=new"}
 				if !terminal {
 					args = append(args, "--no-attach")
 				}
 				out := runStartCommand(t, newAgentboxRestartCmd(), args)
 				run, err := os.ReadFile(started)
-				if out.err == nil || out.err.Error() != untrackedNewSession("coder").Error() || err != nil || string(run) != "original" || len(*stops) != 0 || len(holders) != 0 {
+				if out.err == nil || out.err.Error() != "This box has no agent. Remove --agent-session." || err != nil || string(run) != "original" || len(*stops) != 0 || len(holders) != 0 {
 					t.Fatalf("err=%v, run=%q (%v), stops=%v, starts=%d\n%s", out.err, run, err, *stops, len(holders), out.output)
 				}
 			})
@@ -1037,13 +934,13 @@ func TestFreshRestartPreflightKeepsRestartPaths(t *testing.T) {
 				if err := cfg.Save(); err != nil {
 					t.Fatal(err)
 				}
-				args = append(args, "--new-session")
+				args = append(args, "--agent-session=new")
 			}
 			stops := recordStartFixtureStops(t)
 			starts := 0
 			old := startSessionWithoutAttachFn
 			t.Cleanup(func() { startSessionWithoutAttachFn = old })
-			startSessionWithoutAttachFn = func(context.Context, *container.Client, string, string, io.Writer, bool, bool) error {
+			startSessionWithoutAttachFn = func(context.Context, *container.Client, string, string, io.Writer, bool, bool, sessionStartOptions) error {
 				starts++
 				return nil
 			}
@@ -1055,7 +952,7 @@ func TestFreshRestartPreflightKeepsRestartPaths(t *testing.T) {
 	}
 	t.Run("pre-native", func(t *testing.T) {
 		path, stops := legacyStartFixtureWithDrift(t, "before start", true, nil)
-		out := runStartCommand(t, newAgentboxRestartCmd(), []string{"coder", "--space", "default", "--no-attach", "--no-autoupdate", "--new-session"})
+		out := runStartCommand(t, newAgentboxRestartCmd(), []string{"coder", "--space", "default", "--no-attach", "--no-autoupdate", "--agent-session=new"})
 		if out.err == nil || out.err.Error() != legacyRemedy || strings.Join(*stops, ",") != "holder,ports,container,session,netns" {
 			t.Fatalf("err=%v, stops=%v", out.err, *stops)
 		}

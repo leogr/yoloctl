@@ -94,7 +94,7 @@ func TestCodexPortAllocationReportsOverwriteOnStderr(t *testing.T) {
 	}
 	kind := os.Getenv(marker)
 	store, _ := nativeTeamAdmissionFixture(t)
-	cfg := &agentbox.Config{Name: "coder", Space: store.Space, Agent: "codex", Account: "fixture", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Model: "sol", AgentSession: &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual}}
+	cfg := &agentbox.Config{Name: "coder", Space: store.Space, Agent: "codex", Account: "fixture", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Model: "sol", AgentSession: &agentbox.AgentSession{Default: agentbox.AgentSessionUnmanaged}}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestCodexPortAllocationReportsOverwriteOnStderr(t *testing.T) {
 	ensureVMBinaryFn = func(context.Context, *container.Client) error { return nil }
 	connectStartedChatParticipantFn = func(context.Context, *agentbox.Config, io.Writer) {}
 	sessions := 0
-	startSessionWithoutAttachFn = func(_ context.Context, _ *container.Client, _, _ string, w io.Writer, _, _ bool) error {
+	startSessionWithoutAttachFn = func(_ context.Context, _ *container.Client, _, _ string, w io.Writer, _, _ bool, _ sessionStartOptions) error {
 		sessions++
 		if w != &errw || (unverified && strings.Count(errw.String(), notice) != 1) {
 			t.Fatalf("before launch stderr %q", errw.String())

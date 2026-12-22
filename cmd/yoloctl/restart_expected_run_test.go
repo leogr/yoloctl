@@ -138,15 +138,6 @@ func TestRestartDoesNotStartARunStoppedBesideIt(t *testing.T) {
 }
 
 // The restart a new main session asks for takes the same path.
-func TestMainSessionRestartDoesNotStartARunStoppedBesideIt(t *testing.T) {
-	ctx, stops, started := restartBesideAStop(t)
-	err := restartForMainSession(ctx, container.NewWithOutput("default", io.Discard, io.Discard), "default", "coder", io.Discard)
-	assertNothingAfterTheStopBeside(t, err, stops, started)
-}
-
-// A policy restart (box apply, a start with policy drift) likewise ends
-// before the session cleanup when its plan's run is gone: stopped beside it,
-// replaced or started again.
 func TestPolicyRestartDoesNotTouchARunGoneBesideIt(t *testing.T) {
 	states := map[string]string{
 		"stopped": `"Id":"` + expectedRunID + `","State":{"Status":"exited","Running":false,"Pid":0,"StartedAt":"2026-11-14T10:00:00.1Z"}`,

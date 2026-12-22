@@ -1,0 +1,11 @@
+schema_version: 1
+name: new
+space: work
+agent: pi
+account: fixture
+image: ubuntu:24.04
+agent_session:
+    resume: never
+workdir:
+    mode: ephemeral
+    source: /var/lib/yoloctl/agentboxes/new

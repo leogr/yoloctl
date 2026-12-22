@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
@@ -35,6 +36,54 @@ func openCodeAIRCView(box boxstate.Box, view controllerBoxView) *observe.OpenCod
 	return &evidence
 }
 
+// Only the new-session source can use this proof. The resolver sets the
+// launch policy after matching the marker, ready holder stats and live run.
+func untrackedRecipeSelector(b boxstate.Box) string {
+	if b.Config == nil || b.Config.ID == "" || b.Runtime != boxstate.RuntimeRunning || b.Session.State != boxstate.SessionRunning ||
+		b.Session.Holder == "" || b.Session.Tracked || b.Session.LaunchPolicy != agentbox.AgentSessionUnmanaged {
+		return ""
+	}
+	switch agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(b.Config.Agent)) {
+	case agentprofile.RecipeObservedHook, agentprofile.RecipeNativeWait, agentprofile.RecipeStatusPanel, agentprofile.RecipeHolderExtension:
+		return observe.LaunchSelector(b.Session.LaunchToken)
+	}
+	return ""
+}
+
+func untrackedRecipeForeground(b boxstate.Box) *observe.RecipeForeground {
+	selector := untrackedRecipeSelector(b)
+	if selector == "" {
+		return nil
+	}
+	switch agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(b.Config.Agent)) {
+	case agentprofile.RecipeObservedHook, agentprofile.RecipeNativeWait:
+		dir, err := layout.AgentObserveDir(b.Name)
+		uid, _, ok := observationOwnerFn()
+		if err == nil && ok {
+			if report, err := observe.ReadRecipeForeground(dir, selector, uid); err == nil {
+				return &report
+			}
+		}
+	}
+	return nil
+}
+
+func newSessionRecipeLaunch(v controllerBoxView) recipeLaunch {
+	mode := v.State.Session
+	if mode.LaunchPolicy != "" && !mode.Tracked {
+		if v.Config != nil && v.Config.ID != "" && mode.LaunchPolicy == agentbox.AgentSessionUnmanaged &&
+			v.State.Runtime == boxstate.RuntimeRunning && mode.State == boxstate.SessionRunning && mode.Holder != "" &&
+			observe.ValidLaunchSelector(v.RecipeSelector) {
+			return recipeLaunch{Holder: mode.Holder, Declaration: v.Config.ID, Selector: v.RecipeSelector}
+		}
+		return recipeLaunch{}
+	}
+	if l := verifiedRecipeLaunch(v); l.Generation != 0 {
+		return recipeLaunch{Holder: l.Holder, Generation: l.Generation}
+	}
+	return recipeLaunch{}
+}
+
 func readRecipeNewSession(ctx context.Context, target controllerTarget, box string, expected recipeRuntime, foreground string) (recipe.NewSessionEvidence, error) {
 	return readRecipeListener(ctx, target, box, expected, foreground, "")
 }
@@ -56,7 +105,7 @@ func readRecipeListener(ctx context.Context, target controllerTarget, box string
 			return evidence, err
 		}
 	} else if v.Config.ID == "" || v.Config.ID != expected.BoxID || expected.Launch.Holder == "" ||
-		recipeBoxLaunch(v) != expected.Launch || v.State.Runtime != boxstate.RuntimeRunning {
+		newSessionRecipeLaunch(v) != expected.Launch || v.State.Runtime != boxstate.RuntimeRunning {
 		return evidence, errors.New("the box or holder changed during the new-session recipe")
 	}
 	// The in-box verifier matches the listener by adapter; a copied profile
@@ -98,6 +147,7 @@ func readRecipeListener(ctx context.Context, target controllerTarget, box string
 		case v.PiRecipe == nil || !v.PiRecipe.NewSessionReady:
 			return evidence, errors.New("could not verify the Pi holder listener extension; inspect the box from the host")
 		default:
+			evidence.CanRestart = true
 			evidence.Foreground = recipe.NewSessionForeground{ID: v.PiRecipe.Session}
 			evidence.ForegroundAt = v.PiRecipe.StartedAt
 			evidence.Binding = recipe.NewSessionBinding{Foreground: evidence.Foreground, PID: v.PiRecipe.ListenerPID, Since: v.PiRecipe.ListenerSince}
@@ -116,8 +166,18 @@ func readRecipeListener(ctx context.Context, target controllerTarget, box string
 		if adapter == agentprofile.RecipeStatusPanel {
 			evidence.Foreground = recipe.NewSessionForeground{ID: foreground}
 			evidence.ForegroundAt = v.RecipeReadAt
+		} else if expected.Launch.Selector != "" {
+			evidence.Home = false
+			if report := v.RecipeForeground; report != nil {
+				evidence.Foreground = recipe.NewSessionForeground{ID: report.Session}
+				evidence.ForegroundAt = report.ForegroundAt
+				if adapter == agentprofile.RecipeNativeWait && report.State != "" {
+					evidence.ForegroundState = report.State
+				}
+			}
 		} else if c != nil && c.Current != nil && c.Current.Generation == expected.Launch.Generation &&
-			c.Observed != nil && c.Observed.Live == "current" && c.Observed.Health == string(observe.HealthOK) {
+			c.Observed != nil && c.Observed.Generation == expected.Launch.Generation &&
+			c.Observed.Live == "current" && c.Observed.Health == string(observe.HealthOK) {
 			evidence.Foreground = recipe.NewSessionForeground{ID: c.Current.ID}
 			evidence.ForegroundAt = c.Current.At
 		}
@@ -198,14 +258,14 @@ func readNamedRecipeStatus(ctx context.Context, target controllerTarget, box, cl
 
 // The status command is read-only. Confirm that it still refers to the same holder.
 func recheckRecipeListenerHolder(ctx context.Context, target controllerTarget, box string, expected recipeRuntime, arming bool) error {
-	latest, err := readRecipeBox(ctx, target, box, false)
+	latest, err := readRecipeBox(ctx, target, box, !arming && expected.Launch.Selector != "")
 	if arming {
 		if err != nil {
 			return err
 		}
 		return checkRecipeListenerObservation(latest, expected)
 	}
-	if err != nil || latest.Config.ID != expected.BoxID || recipeBoxLaunch(latest) != expected.Launch || latest.State.Runtime != boxstate.RuntimeRunning {
+	if err != nil || latest.Config.ID != expected.BoxID || newSessionRecipeLaunch(latest) != expected.Launch || latest.State.Runtime != boxstate.RuntimeRunning {
 		return errors.New("the box or holder changed while reading the AIRC listener")
 	}
 	return nil

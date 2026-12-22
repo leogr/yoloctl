@@ -115,7 +115,7 @@ func TestNewSessionRecipeNameAndRestartCheck(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	out, _, err := execCmd(t, newRecipeCmd(), "", "check", "new-session")
 	if err != nil || !strings.Contains(out, "new-session: valid · built-in") ||
-		!strings.Contains(out, "box restart") || !strings.Contains(out, "--new-session") {
+		!strings.Contains(out, "box restart") || !strings.Contains(out, "--agent-session=new") {
 		t.Fatalf("check new-session: %v\n%s", err, out)
 	}
 	out, _, err = execCmd(t, newRecipeCmd(), "", "ls")

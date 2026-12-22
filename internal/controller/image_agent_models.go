@@ -47,11 +47,12 @@ func (b *NativeImageBackend) preparedImageModels(ctx context.Context, pin Pinned
 		return nil, err
 	}
 	codex := spec.Config.Labels[agentnpm.CodexCatalogLabel] == "1"
+	pi := spec.Config.Labels[agentnpm.PiCatalogLabel] == "1"
 	agy := spec.Config.Labels[nativerelease.AgyVersionLabel] == "1"
 	requirements := codex && spec.Config.Labels[agentnpm.CodexRequirementsLabel] == "1"
 	return captureRegisteredImageModels(ctx, b.modelSelections, pin.Digest, platform, refresh, requirements, func() (modelcatalog.ImageModels, error) {
 		var models modelcatalog.ImageModels
-		if !codex && !agy {
+		if !codex && !agy && !pi {
 			return models, nil
 		}
 
@@ -71,6 +72,19 @@ func (b *NativeImageBackend) preparedImageModels(ctx context.Context, pin Pinned
 		err = mount.WithReadonlyTempMount(ctx, mounts, func(root string) error {
 			var readErr error
 			models, readErr = readImageModels(root, platform, codex, agy)
+			if pi && readErr == nil {
+				models.Pi, _ = modelcatalog.CapturePi(platform, func(paths ...string) ([]byte, error) {
+					var data []byte
+					for _, path := range paths {
+						raw, err := safepath.ReadFile(root, strings.TrimPrefix(path, "/"), modelcatalog.ImageMetadataLimit)
+						if err != nil {
+							return nil, err
+						}
+						data = append(data, raw...)
+					}
+					return data, nil
+				})
+			}
 			if requirements && readErr == nil {
 				models.CodexSystemRequirements, readErr = readCodexSystemRequirements(root)
 			}

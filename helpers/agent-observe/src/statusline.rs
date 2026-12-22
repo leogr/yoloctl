@@ -48,7 +48,7 @@ pub fn run(run: &Run, agent: Agent) {
         },
         None => (None, None),
     };
-    if let Some(gen) = writer::generation() {
+    if let Some(gen) = writer::selector() {
         if let Some(p) = Payload::parse(&raw) {
             let ts = crate::timestamp(std::time::SystemTime::now());
             let (pid, wrapped) = (crate::parent_pid(), staged.is_some());

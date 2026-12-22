@@ -111,7 +111,10 @@ func execAttachOptions(cmd *cobra.Command) (string, bool, error) {
 		}
 		return "", false, nil
 	}
-	managed := []string{"no-autoupdate", newSessionFlag, "passthrough", "box-use", chatViewFlag, "chat-holder", "chat-allow-start", "chat-generation"}
+	if cmd.Flags().Changed(sessionFlag) {
+		return "", false, asUserError(errors.New("Remove --agent-session when attaching to an exec.")) //nolint:staticcheck // approved sentence
+	}
+	managed := []string{"no-autoupdate", "passthrough", "box-use", chatViewFlag, "chat-holder", "chat-allow-start", "chat-generation"}
 	managed = append(managed, chatAttachIdentityFlags...)
 	managed = append(managed, chatAttachSessionFlags...)
 	for _, name := range managed {

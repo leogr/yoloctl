@@ -25,13 +25,13 @@ func (r PiResumeRefusal) Remedy(box, space string) string {
 	case PiResumeValidator:
 		return fmt.Sprintf("The Pi resume validator could not load. On the host, run yoloctl box recreate %s --space %s to restore it.", box, space)
 	case PiResumeUnverified:
-		return fmt.Sprintf("Could not verify the saved Pi conversation. On the host, run yoloctl box restart %s --space %s --new-session to start fresh.", box, space)
+		return fmt.Sprintf("Could not verify the saved Pi conversation. On the host, run yoloctl box restart %s --space %s --agent-session=new to request a new one.", box, space)
 	default:
 		return ""
 	}
 }
 
-const piResumeUnverifiedLine = "yoloctl: could not verify the saved Pi conversation. Use yoloctl box restart with --new-session to start fresh."
+const piResumeUnverifiedLine = "yoloctl: could not verify the saved Pi conversation. Use yoloctl box restart with --agent-session=new to request a new one."
 
 // piResumeDiagnostic recognizes startup text for a user-facing
 // diagnostic only. Terminal output cannot start or authorize any action.

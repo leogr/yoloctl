@@ -541,3 +541,110 @@ func TestStoppedBoxWithDeclaredPortsIsNotDrifted(t *testing.T) {
 		})
 	}
 }
+
+func TestHolderLaunchPolicyNeedsMatchingRunAndReadyStats(t *testing.T) {
+	run := session.RunIdentity{ContainerID: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", PID: 50, StartedAt: "2026-12-21T12:00:00Z"}
+	const token = "0123456789abcdef0123456789abcdef"
+	const digest = "ea6011028fedf231"
+	for _, tc := range []struct {
+		name    string
+		policy  string
+		tracked bool
+		change  func(*SessionInfo, *session.RunIdentity, *session.Stats)
+		want    bool
+	}{
+		{name: "unmanaged", policy: "unmanaged", want: true},
+		{name: "tracked override", policy: "new", tracked: true, want: true},
+		{name: "new container run", policy: "new", tracked: true, change: func(_ *SessionInfo, run *session.RunIdentity, _ *session.Stats) { run.PID++ }},
+		{name: "other holder", policy: "unmanaged", change: func(_ *SessionInfo, _ *session.RunIdentity, s *session.Stats) { s.Session = "another" }},
+		{name: "missing marker identity", policy: "unmanaged", change: func(i *SessionInfo, _ *session.RunIdentity, _ *session.Stats) { i.Holder = "" }},
+		{name: "no mode proof", policy: "new", tracked: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			selection := &session.ModelSelection{Model: "opus"}
+			info := SessionInfo{State: SessionRunning, Build: SessionBuildUnknown, Holder: "holder", LaunchToken: token,
+				LaunchPolicy: tc.policy, Tracked: tc.tracked, launchRun: run, modelStatsSession: digest, ModelSelection: selection}
+			current, stats := run, session.Stats{Session: digest}
+			if tc.change != nil {
+				tc.change(&info, &current, &stats)
+			}
+			check := func(got SessionInfo) {
+				t.Helper()
+				if tc.want {
+					if got.LaunchPolicy != tc.policy || got.Tracked != tc.tracked || got.LaunchToken != token || got.ModelSelection != selection {
+						t.Errorf("verified evidence missing: %+v", got)
+					}
+				} else if got.LaunchPolicy != "" || got.Tracked || got.LaunchToken != "" || got.ModelSelection != nil {
+					t.Errorf("unverified evidence retained: %+v", got)
+				}
+			}
+			direct := info
+			direct.matchHolderRun(current)
+			direct.acceptHolderStats(SessionBuildCurrent, stats)
+			check(direct)
+			r := Resolver{HolderStats: func(context.Context, string) (SessionBuild, session.Stats) { return SessionBuildCurrent, stats },
+				HolderRun:    func(context.Context, string, string) session.RunIdentity { return current },
+				Conversation: func(_ context.Context, b Box) *agentsession.Status { check(b.Session); return nil }}
+			boxes, err := r.enrichSessionSummary(t.Context(), []Box{{Name: "coder", Session: info, Config: &agentbox.Config{Agent: "claude"}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			check(boxes[0].Session)
+		})
+	}
+}
+
+func TestHolderAfterControllerUpdateKeepsProvenAssociation(t *testing.T) {
+	run := session.RunIdentity{ContainerID: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", PID: 50, StartedAt: "2026-12-21T12:00:00Z"}
+	const token, digest = "0123456789abcdef0123456789abcdef", "ea6011028fedf231"
+	for _, tc := range []struct {
+		name    string
+		build   SessionBuild
+		stats   string
+		changed bool
+		legacy  bool
+		want    bool
+	}{
+		{"controller updated", SessionBuildOther, "", false, false, true},
+		{"legacy marker with stats digest", SessionBuildOther, "", false, true, true},
+		{"legacy marker with different digest", SessionBuildOther, "different", false, true, false},
+		{"legacy marker with unknown holder", SessionBuildUnknown, "", false, true, false},
+		{"different container", SessionBuildOther, "", true, false, false},
+		{"different digest", SessionBuildOther, "different", false, false, false},
+		{"unknown holder", SessionBuildUnknown, "", false, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			info := SessionInfo{State: SessionRunning, Build: SessionBuildUnknown, Holder: "holder", LaunchToken: token,
+				LaunchPolicy: "keep", Tracked: true, launchRun: run, modelStatsSession: digest, ModelSelection: &session.ModelSelection{Model: "opus"}}
+			if tc.legacy {
+				info.LaunchPolicy, info.Tracked, info.launchRun = "", false, session.RunIdentity{}
+			}
+			current := run
+			if tc.changed {
+				current.PID++
+			}
+			stats := session.Stats{Session: tc.stats}
+			check := func(got SessionInfo) {
+				t.Helper()
+				wantPolicy, wantTracked := "", false
+				if tc.want && !tc.legacy {
+					wantPolicy, wantTracked = "keep", true
+				}
+				if (got.LaunchToken == token) != tc.want || got.LaunchPolicy != wantPolicy || got.Tracked != wantTracked || got.ModelSelection != nil || got.Build != tc.build {
+					t.Fatalf("association after controller update: %+v", got)
+				}
+			}
+			direct := info
+			direct.matchHolderRun(current)
+			direct.acceptHolderStats(tc.build, stats)
+			check(direct)
+			r := Resolver{HolderStats: func(context.Context, string) (SessionBuild, session.Stats) { return tc.build, stats },
+				HolderRun: func(context.Context, string, string) session.RunIdentity { return current }}
+			boxes, err := r.enrichSessionSummary(t.Context(), []Box{{Name: "coder", Session: info}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			check(boxes[0].Session)
+		})
+	}
+}

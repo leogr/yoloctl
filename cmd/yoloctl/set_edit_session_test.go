@@ -264,7 +264,7 @@ func TestSetAndEditSessionBindsTheAllocatedRun(t *testing.T) {
 					identity.marker["coder"] = session.Marker{StartedAt: time.Unix(100, 0), HolderPID: 7, LaunchToken: spec.LaunchToken}
 					return writeStartFixtureHolder(dir, spec.LaunchToken)
 				}
-				startSessionWithoutAttachFn = func(ctx context.Context, c *container.Client, space, name string, w io.Writer, noAutoupdate, updated bool) error {
+				startSessionWithoutAttachFn = func(ctx context.Context, c *container.Client, space, name string, w io.Writer, noAutoupdate, updated bool, launch sessionStartOptions) error {
 					if run, ok := container.ExpectedRunsFrom(ctx).Started(name); !ok || run != allocated {
 						t.Fatalf("the session lost the allocated run: %+v, want %+v", run, allocated)
 					}
@@ -283,7 +283,7 @@ func TestSetAndEditSessionBindsTheAllocatedRun(t *testing.T) {
 							t.Fatal(err)
 						}
 					}
-					return oldTail(ctx, c, space, name, w, noAutoupdate, updated)
+					return oldTail(ctx, c, space, name, w, noAutoupdate, updated, launch)
 				}
 				if route == "set" {
 					on := true

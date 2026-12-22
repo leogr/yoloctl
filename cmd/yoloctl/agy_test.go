@@ -28,7 +28,7 @@ func TestAgyManagedLaunchAndState(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"env", "-u", "YOLOCTL_PROMPT_FILE", "-u", teamSelectorEnv, "AGY_CLI_DISABLE_AUTO_UPDATE=true",
-		"agy", "--dangerously-skip-permissions", "--sandbox=false", "--model", "test-model"}
+		"env", "-u", "YOLOCTL_AGENT_GEN", "-u", "YOLOCTL_AGENT_LAUNCH", "agy", "--dangerously-skip-permissions", "--sandbox=false", "--model", "test-model"}
 	if !slices.Equal(argv, want) {
 		t.Fatalf("managed launch = %v, want %v", argv, want)
 	}

@@ -8,12 +8,18 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/manifestio"
+	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 	"golang.org/x/sys/unix"
 )
@@ -190,6 +196,45 @@ func TestStopRecordsEmptyStreamShowsNothing(t *testing.T) {
 	sink := &recordSink{}
 	if err := relayStopRecords(t.Context(), bytes.NewReader(nil), "export-step", sink); err != nil || len(sink.records) != 0 {
 		t.Fatalf("err = %v, records = %d", err, len(sink.records))
+	}
+}
+
+func TestExportStopChecksSchemaBeforeStoppingBoxes(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	raw, err := os.ReadFile(filepath.Join("..", "..", "internal", "agentbox", "testdata", "session-schema", "c002090ed", "unset.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := layout.BoxPath("work", "unset")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manifestio.Write(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	resolver := boxstate.NewResolver()
+	resolver.ListSpaces = func(context.Context) ([]vmhost.Instance, error) {
+		return []vmhost.Instance{{Name: "work", Status: "Running"}}, nil
+	}
+	resolver.ListContainers = func(context.Context, string) ([]container.Container, error) {
+		return []container.Container{{Name: "unset", Status: "Up 1 minute"}}, nil
+	}
+	boxes, err := resolver.ResolveSpace(t.Context(), "work", boxstate.RuntimeInventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := readStopWorkloadsRequest(strings.NewReader(`{"progress":true,"export":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := installStopAgentboxRuntimeHooks(t, nil)
+	err = req.stop(t.Context(), "work", boxes, io.Discard, nil)
+	if err == nil || err.Error() != "One or more boxes use schema_version 1. Run yoloctl space upgrade work on the host before starting or restarting boxes." || len(*calls) != 0 {
+		t.Fatalf("export --stop: %v, effects %v", err, *calls)
+	}
+	req.Export = false
+	if err := req.stop(t.Context(), "work", boxes, io.Discard, nil); err != nil || !strings.Contains(strings.Join(*calls, " "), "stop-container") {
+		t.Fatalf("ordinary stop: %v, effects %v", err, *calls)
 	}
 }
 

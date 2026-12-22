@@ -40,6 +40,8 @@ func newSessionHoldCmd() *cobra.Command {
 		runPID          int
 		runStarted      string
 		launchToken     string
+		launchPolicy    string
+		tracked         bool
 		piResumeSpace   string
 		codexListener   string
 		modelSelection  string
@@ -62,6 +64,9 @@ func newSessionHoldCmd() *cobra.Command {
 			}
 			if launchToken != "" && !session.ValidLaunchToken(launchToken) {
 				return fmt.Errorf("invalid --launch-token")
+			}
+			if !session.ValidLaunchPolicy(launchPolicy, tracked) {
+				return fmt.Errorf("invalid --launch-policy or --tracked")
 			}
 			var listener *session.CodexResumeListener
 			if codexListener != "" {
@@ -112,6 +117,8 @@ func newSessionHoldCmd() *cobra.Command {
 				MarkerPath:        marker,
 				TombstonePath:     tombstone,
 				LaunchToken:       launchToken,
+				LaunchPolicy:      launchPolicy,
+				Tracked:           tracked,
 				PiResumeSpace:     piResumeSpace,
 				CodexListener:     listener,
 				ModelSelection:    selection,
@@ -163,6 +170,8 @@ func newSessionHoldCmd() *cobra.Command {
 	cmd.Flags().StringVar(&titleTemplate, "title-template", "", "Expanded box title template for OSC 0/1/2 rewriting (default \"<box>: <title>\")")
 	cmd.Flags().StringVar(&titleStrip, "title-strip", "", "Agent icon stripped from the front of agent-set titles")
 	cmd.Flags().StringVar(&launchToken, "launch-token", "", "Launch correlation token written into the marker and tombstone (32 lowercase hex characters)")
+	cmd.Flags().StringVar(&launchPolicy, "launch-policy", "", "Effective agent session setting for this launch")
+	cmd.Flags().BoolVar(&tracked, "tracked", false, "This launch tracks a conversation")
 	cmd.Flags().StringVar(&codexListener, "codex-resume-listener", "", "Managed Codex subscriber for this resume")
 	cmd.Flags().StringVar(&piResumeSpace, "pi-resume-space", "", "Space of a managed Pi resume, for validator recovery")
 	cmd.Flags().StringVar(&modelSelection, "model-selection", "", "Managed model selection for this launch")

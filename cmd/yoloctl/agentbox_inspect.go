@@ -15,8 +15,10 @@ import (
 	"github.com/containerd/platforms"
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentnpm"
+	"github.com/leogr/yoloctl/internal/agentplan"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
+	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/legacychat"
@@ -107,26 +109,30 @@ generated policy or diagnose why a box is drifted.
 // ---- report types ----------------------------------------------------------
 
 type inspectReport struct {
-	Identity          inspectIdentity         `json:"identity"`
-	Manifest          *inspectManifest        `json:"manifest,omitempty"`
-	ModelResolution   *inspectModelResolution `json:"model_resolution,omitempty"`
-	ManifestError     string                  `json:"manifest_error,omitempty"`
-	Profile           *inspectProfile         `json:"resolved_profile,omitempty"`
-	ProfileError      string                  `json:"profile_error,omitempty"`
-	Capabilities      []inspectEffectiveCap   `json:"effective_capabilities,omitempty"`
-	CapsError         string                  `json:"effective_capabilities_error,omitempty"`
-	OperatorAuthority string                  `json:"operator_authority,omitempty"`
+	Identity           inspectIdentity         `json:"identity"`
+	Manifest           *inspectManifest        `json:"manifest,omitempty"`
+	ModelResolution    *inspectModelResolution `json:"model_resolution,omitempty"`
+	modelReportAbsence []string
+	ManifestError      string                `json:"manifest_error,omitempty"`
+	Profile            *inspectProfile       `json:"resolved_profile,omitempty"`
+	ProfileError       string                `json:"profile_error,omitempty"`
+	Capabilities       []inspectEffectiveCap `json:"effective_capabilities,omitempty"`
+	CapsError          string                `json:"effective_capabilities_error,omitempty"`
+	OperatorAuthority  string                `json:"operator_authority,omitempty"`
 	// PrivilegedAuthority is set for a box declared privileged; OpenShell
 	// policy is then recorded, not enforced.
-	PrivilegedAuthority string          `json:"privileged_authority,omitempty"`
-	Policy              *inspectPolicy  `json:"computed_policy,omitempty"`
-	PolicyError         string          `json:"policy_error,omitempty"`
-	Runtime             *inspectRuntime `json:"runtime,omitempty"`
-	RuntimeError        string          `json:"runtime_error,omitempty"`
-	Drift               inspectDrift    `json:"drift"`
+	PrivilegedAuthority string            `json:"privileged_authority,omitempty"`
+	Policy              *inspectPolicy    `json:"computed_policy,omitempty"`
+	PolicyError         string            `json:"policy_error,omitempty"`
+	Runtime             *inspectRuntime   `json:"runtime,omitempty"`
+	RuntimeError        string            `json:"runtime_error,omitempty"`
+	Drift               inspectDrift      `json:"drift"`
+	Reasons             []boxstate.Reason `json:"reasons,omitempty"`
 }
 
 type inspectModelResolution struct {
+	LaunchPolicy    string                       `json:"launch_policy,omitempty"`
+	OriginRequest   *agentsession.ModelInputs    `json:"origin_request,omitempty"`
 	RequestedModel  string                       `json:"requested_model,omitempty"`
 	RequestedEffort string                       `json:"requested_effort,omitempty"`
 	Launch          *session.ModelSelection      `json:"launch,omitempty"`
@@ -155,9 +161,6 @@ func inspectAgySelection(ctx context.Context, b boxstate.Box, rt *inspectRuntime
 		install, catalog = readAgySelection(ctx, b.Config, rt.containerID)
 	}
 	out := &inspectAgyCatalog{Version: install.Version, Source: "account catalog"}
-	if _, available := catalog.ResolveAgyModel(b.Config.Model); !available {
-		out.Reason = agyMissingFamilyReason(b.Config.Model)
-	}
 	if len(catalog) == 0 {
 		out.Source = "shipped catalog"
 		if b.Runtime != boxstate.RuntimeMissing {
@@ -183,18 +186,38 @@ type inspectObservedModel struct {
 	Model      *agentsession.ObservedValueView `json:"model,omitempty"`
 	Effort     *agentsession.ObservedValueView `json:"effort,omitempty"`
 	Version    *agentsession.ObservedValueView `json:"version,omitempty"`
+	LastTurn   *agentsession.ObservedValueView `json:"last_turn,omitempty"`
+	Context    *agentsession.ContextView       `json:"context,omitempty"`
+	State      *agentsession.StateView         `json:"state,omitempty"`
+	Plan       *agentplan.Reading              `json:"plan,omitempty"`
+	Session    *agentsession.SessionView       `json:"session,omitempty"`
+	Live       string                          `json:"live,omitempty"`
+	Health     string                          `json:"health,omitempty"`
 }
 
 func buildInspectModelResolution(b boxstate.Box) *inspectModelResolution {
 	cfg := b.Config
-	if cfg == nil || cfg.Model == "" && cfg.Effort == "" && b.Session.ModelSelection == nil {
+	if cfg == nil {
 		return nil
 	}
-	out := &inspectModelResolution{
-		RequestedModel: cfg.Model, RequestedEffort: cfg.Effort,
-		Launch: b.Session.ModelSelection,
+	out := &inspectModelResolution{RequestedModel: cfg.Model, RequestedEffort: cfg.Effort, Launch: b.Session.ModelSelection, LaunchPolicy: b.Session.LaunchPolicy}
+	if st := b.Conversation; st != nil {
+		out.OriginRequest = st.OriginRequest
+		out.Observed = inspectModelObservation(st)
+		if out.LaunchPolicy == "" {
+			out.LaunchPolicy = st.LaunchPolicy
+		}
+		if out.Launch == nil && st.LaunchInputs != nil {
+			v := st.LaunchInputs
+			out.Launch = &session.ModelSelection{Model: v.Model, Effort: v.Effort, Provider: v.Provider, Source: v.Source}
+		}
 	}
-	out.Observed = inspectModelObservation(b.Conversation)
+	if out.LaunchPolicy == "unmanaged" && (out.RequestedModel != "" || out.RequestedEffort != "") && out.Launch == nil {
+		out.Launch = &session.ModelSelection{Reason: "For this launch, --agent-session=unmanaged was in effect. yoloctl left out the saved model and effort."}
+	}
+	if out.RequestedModel == "" && out.RequestedEffort == "" && out.Launch == nil && out.Observed == nil && out.LaunchPolicy == "" && out.OriginRequest == nil {
+		return nil
+	}
 	return out
 }
 
@@ -203,12 +226,10 @@ func inspectModelObservation(state *agentsession.Status) *inspectObservedModel {
 		return nil
 	}
 	o := state.Observed
-	if o.Model == nil && o.Effort == nil && o.Version == nil {
+	if o.Model == nil && o.Effort == nil && o.Version == nil && o.LastTurn == nil && o.Context == nil && o.State == nil && o.Plan == nil && o.Session == nil && o.Health == "" && o.Live == "" {
 		return nil
 	}
-	return &inspectObservedModel{
-		Generation: o.Generation, Model: o.Model, Effort: o.Effort, Version: o.Version,
-	}
+	return &inspectObservedModel{Generation: o.Generation, Model: o.Model, Effort: o.Effort, Version: o.Version, LastTurn: o.LastTurn, Context: o.Context, State: o.State, Plan: o.Plan, Session: o.Session, Live: o.Live, Health: o.Health}
 }
 
 func inspectCodexImageModels(rt *inspectRuntime, state boxstate.RuntimeState, registry modelcatalog.Registry, platform, name, space string) (*modelcatalog.ImageSelection, string) {
@@ -218,8 +239,8 @@ func inspectCodexImageModels(rt *inspectRuntime, state boxstate.RuntimeState, re
 	if rt == nil || rt.imageDigest == "" {
 		return nil, "inspect the box again when its container image can be verified"
 	}
-	models, err := registry.Load(rt.imageDigest, platform)
-	if err != nil || models.Codex == nil {
+	models, err := registry.CodexPublication(rt.imageDigest, platform, false)
+	if err != nil || models.Codex == nil && models.CodexSystemRequirements == nil {
 		return models.Selection(platform), codexProjectionRebuild(name, space)
 	}
 	return models.Selection(platform), ""
@@ -349,9 +370,10 @@ type inspectManifest struct {
 	Privileged bool `json:"privileged"`
 	// AgentExtraArgs are the box-owned args appended after the agent definition's
 	// default_args when a managed agent session is started.
-	AgentExtraArgs     []string `json:"agent_extra_args,omitempty"`
-	SessionCommand     []string `json:"session_command,omitempty"`
-	TracksConversation bool     `json:"tracks_conversation,omitempty"`
+	AgentSession       agentbox.AgentSession `json:"agent_session"`
+	AgentExtraArgs     []string              `json:"agent_extra_args,omitempty"`
+	SessionCommand     []string              `json:"session_command,omitempty"`
+	TracksConversation bool                  `json:"tracks_conversation,omitempty"`
 	// AgentState is the account-DERIVED native-state bind (not a manifest
 	// field): scope (space|host) + the host source dir + the in-container
 	// destination. Resolved from the box's account; absent for a generic-shell
@@ -476,6 +498,13 @@ func buildInspectReport(ctx context.Context, space, name string, b boxstate.Box)
 		}
 		r.Manifest = buildInspectManifest(cfg)
 		r.ModelResolution = buildInspectModelResolution(b)
+		if b.Conversation != nil && (r.ModelResolution == nil || r.ModelResolution.Observed == nil) {
+			live := b.Session.State == boxstate.SessionRunning
+			r.modelReportAbsence = b.Conversation.ReportLines(live)
+			if !live && len(r.modelReportAbsence) == 0 && b.Conversation.Note == agentsession.ReportReadFailureNote {
+				r.modelReportAbsence = []string{b.Conversation.Note}
+			}
+		}
 		r.Profile, r.ProfileError = buildInspectProfile(cfg)
 		r.Capabilities, r.CapsError = buildInspectEffectiveCaps(cfg)
 		if enabled, err := agentbox.OperatorEnabled(cfg); err == nil && enabled {
@@ -524,16 +553,6 @@ func buildInspectReport(ctx context.Context, space, name string, b boxstate.Box)
 	if cfg := b.Config; r.ModelResolution != nil && cfg != nil && agentprofile.ModelAdapterFor(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.ModelAgy && spaceenv.Native() {
 		r.ModelResolution.AgyCatalog = inspectAgySelection(ctx, b, r.Runtime)
 	}
-	// A live report survives a cleared request without starting a catalog
-	// lookup. Keep any independently verified Codex defaults.
-	if cfg := b.Config; cfg != nil && cfg.Model == "" && cfg.Effort == "" && b.Session.ModelSelection == nil && b.Conversation.LiveLaunch() {
-		if observed := inspectModelObservation(b.Conversation); observed != nil && observed.Generation == b.Conversation.Launch.Generation {
-			if r.ModelResolution == nil {
-				r.ModelResolution = &inspectModelResolution{}
-			}
-			r.ModelResolution.Observed = observed
-		}
-	}
 	// A replacement can finish after the drift read. Use the same verified
 	// generation for the installed hashes and any advice to replace it.
 	if b.Config != nil && r.Runtime != nil {
@@ -541,6 +560,7 @@ func buildInspectReport(ctx context.Context, space, name string, b boxstate.Box)
 		b.AddHelperChange(reason)
 	}
 	r.Drift = buildInspectDrift(b)
+	r.Reasons = b.ViewReasons()
 	if b.Drift == boxstate.DriftInSync && r.Manifest != nil && r.Manifest.OpenShellHelper != "" && r.RuntimeError != "" {
 		r.Drift.State = string(boxstate.DriftUnknown)
 		r.Drift.Strategy, r.Drift.Reason = "unavailable", r.RuntimeError
@@ -553,6 +573,9 @@ func buildInspectDrift(b boxstate.Box) inspectDrift {
 	d := inspectDrift{State: string(b.Drift), ProgramSetDamage: boxstate.ProgramSetDamageMessage(b.Reasons)}
 	helperChanged := false
 	for _, reason := range b.Reasons {
+		if reason.Code == boxstate.ReasonModelDiffers || reason.Code == boxstate.ReasonModelDrift {
+			continue
+		}
 		if reason.Message != "" {
 			text := fmt.Sprintf("%s: %s", reason.Code, reason.Message)
 			if reason.Code == boxstate.ReasonHelperRecreate {
@@ -597,6 +620,7 @@ func buildInspectManifest(cfg *agentbox.Config) *inspectManifest {
 		WorkdirWrite:      cfg.WorkdirWritable(),
 		UnconfinedNetwork: cfg.UnconfinedNetwork,
 		Privileged:        cfg.Privileged,
+		AgentSession:      agentbox.AgentSession{Default: cfg.SessionDefault()},
 		AgentExtraArgs:    cfg.AgentExtraArgs,
 		SessionCommand:    cfg.SessionCommand,
 		Features:          cfg.Features,
@@ -621,8 +645,9 @@ func buildInspectManifest(cfg *agentbox.Config) *inspectManifest {
 	// surface, this is the debug view).
 	if cfg.HasAgent() {
 		if profile, err := agentprofile.Lookup(cfg.Agent); err == nil {
-			policy, err := agentsession.EffectivePolicy(profile.Session, cfg)
-			m.TracksConversation = err == nil && policy.Tracked()
+			// This reports capability independent of the saved mode. An
+			// override can request tracking on an unmanaged box.
+			m.TracksConversation = profile.Session != nil
 			if st, err := resolveAgentStateMount(profile, cfg); err == nil && st.Enabled {
 				m.AgentState = &inspectAgentState{
 					Source:      st.Source,
@@ -883,12 +908,25 @@ func writeInspectHuman(w io.Writer, r inspectReport) error {
 		_, _ = fmt.Fprintf(w, "\nManifest: ERROR: %s\n", r.ManifestError)
 	}
 	if m := r.Manifest; m != nil {
-		writeInspectManifest(w, m)
+		writeInspectManifest(w, m, r.Identity.Agent)
 	}
 
-	if m := r.ModelResolution; m != nil {
+	if m := r.ModelResolution; m != nil || len(r.modelReportAbsence) != 0 {
+		if m == nil {
+			m = &inspectModelResolution{}
+		}
 		_, _ = fmt.Fprintln(w, "\nModel resolution")
-		writeInspectModelValues(w, "Requested", m.RequestedModel, m.RequestedEffort, "", "", "")
+		writeInspectModelValues(w, "Saved", m.RequestedModel, m.RequestedEffort, "", "", "")
+		if m.LaunchPolicy != "" {
+			label := "Agent session at last launch"
+			if r.Identity.SessionState == string(boxstate.SessionRunning) {
+				label = "Agent session for this launch"
+			}
+			_, _ = fmt.Fprintf(w, "  %s: %s\n", label, m.LaunchPolicy)
+		}
+		if origin := m.OriginRequest; origin != nil {
+			writeInspectModelValues(w, "Requested when this conversation started", origin.Model, origin.Effort, origin.Provider, origin.Source, "")
+		}
 		if image := m.Image; image != nil && image.CodexVersion != "" {
 			_, _ = fmt.Fprintf(w, "  Image Codex version: %s (%s)\n", image.CodexVersion, image.Platform)
 		}
@@ -903,10 +941,18 @@ func writeInspectHuman(w io.Writer, r inspectReport) error {
 				_, _ = fmt.Fprintf(w, "  Catalog: %s\n", m.ImageReason)
 			}
 		} else if m.Image != nil && m.Image.CodexCatalog {
-			_, _ = fmt.Fprintln(w, "  Catalog: bundled with the image")
+			if version := m.Image.CodexVersion; version != "" {
+				_, _ = fmt.Fprintln(w, "  "+agentsession.CatalogLine("bundled with the image", version))
+			} else {
+				_, _ = fmt.Fprintln(w, "  Catalog: bundled with the image")
+			}
 		}
 		if catalog := m.AgyCatalog; catalog != nil {
-			writeInspectModelValues(w, "Agy catalog", "", "", "", catalog.Source, catalog.Version)
+			if catalog.Source == "account catalog" && catalog.Version != "" {
+				_, _ = fmt.Fprintln(w, "  "+agentsession.CatalogLine(catalog.Source, catalog.Version))
+			} else {
+				writeInspectModelValues(w, "Agy catalog", "", "", "", catalog.Source, catalog.Version)
+			}
 			if catalog.Reason != "" && (m.Launch == nil || m.Launch.Reason != catalog.Reason) {
 				_, _ = fmt.Fprintf(w, "  Catalog: %s\n", catalog.Reason)
 			}
@@ -918,16 +964,22 @@ func writeInspectHuman(w io.Writer, r inspectReport) error {
 			if launch.Reason != "" && (m.CodexDefaults == nil || m.CodexDefaults.Reason != launch.Reason) {
 				_, _ = fmt.Fprintf(w, "  Launch: %s\n", launch.Reason)
 			}
-			writeInspectModelValues(w, "Launched", launch.Model, launch.Effort, launch.Provider, launch.Source, launch.Version)
+			writeInspectModelValues(w, "Passed at launch", launch.Model, launch.Effort, launch.Provider, launch.Source, launch.Version)
 		}
 		if o := m.Observed; o != nil {
-			value := func(v *agentsession.ObservedValueView) string {
-				if v == nil {
-					return ""
-				}
-				return v.Value
+			view := &agentsession.ObservedView{Generation: o.Generation, Model: o.Model, Effort: o.Effort, Version: o.Version, LastTurn: o.LastTurn, Context: o.Context, State: o.State, Plan: o.Plan, Session: o.Session, Live: o.Live, Health: o.Health}
+			for _, line := range view.ReportLines(r.Identity.SessionState == string(boxstate.SessionRunning)) {
+				_, _ = fmt.Fprintf(w, "  %s\n", line)
 			}
-			writeInspectModelValues(w, "Observed", value(o.Model), value(o.Effort), "", "", value(o.Version))
+		} else {
+			for _, line := range r.modelReportAbsence {
+				_, _ = fmt.Fprintf(w, "  %s\n", line)
+			}
+		}
+		for _, reason := range r.Reasons {
+			if reason.Code == boxstate.ReasonModelDiffers || reason.Code == boxstate.ReasonModelDrift {
+				_, _ = fmt.Fprintf(w, "  %s\n", reason.Message)
+			}
 		}
 	}
 
@@ -1003,7 +1055,11 @@ func writeInspectModelValues(w io.Writer, label, model, effort, provider, source
 		{"model", model}, {"effort", effort}, {"provider", provider}, {"source", source}, {"version", version},
 	} {
 		if field.value != "" {
-			values = append(values, fmt.Sprintf("%s %q", field.name, field.value))
+			value := field.value
+			if !observe.ValidModel(value) || label == "Codex new-thread defaults" || label == "Agy catalog" {
+				value = fmt.Sprintf("%q", value)
+			}
+			values = append(values, field.name+" "+value)
 		}
 	}
 	if len(values) > 0 {
@@ -1011,8 +1067,15 @@ func writeInspectModelValues(w io.Writer, label, model, effort, provider, source
 	}
 }
 
-func writeInspectManifest(w io.Writer, m *inspectManifest) {
+func writeInspectManifest(w io.Writer, m *inspectManifest, agent ...string) {
 	_, _ = fmt.Fprintln(w, "\nManifest (declared desired state)")
+	if m.TracksConversation || m.AgentSession.Default != "" || len(agent) > 0 && agent[0] != "" && agent[0] != "none" {
+		value := m.AgentSession.Default
+		if value == "" {
+			value = "keep (not set)"
+		}
+		_, _ = fmt.Fprintf(w, "  Agent session default: %s\n", value)
+	}
 	if m.Role != "" {
 		_, _ = fmt.Fprintf(w, "  Role:         %s\n", m.Role)
 	}

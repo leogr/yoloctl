@@ -62,6 +62,11 @@ func decodeSettings(fields map[string]any) (Settings, error) {
 	if _, exists := fields["read_only"]; exists {
 		return Settings{}, errors.New("remove read_only from the template manifest; use the box creation flag for a read-only workdir")
 	}
+	if session, ok := fields["agent_session"].(map[string]any); ok {
+		if err := agentbox.RetiredSessionSetting(session); err != nil {
+			return Settings{}, err
+		}
+	}
 	raw, err := yaml.Marshal(fields)
 	if err != nil {
 		return Settings{}, err
@@ -87,6 +92,17 @@ func decodeSettings(fields map[string]any) (Settings, error) {
 }
 
 func (settings Settings) validate() error {
+	if settings.Has("agent_session") && settings.AgentSession == nil {
+		return agentbox.ValidateSessionDefault("")
+	}
+	if settings.AgentSession != nil {
+		if err := agentbox.ValidateSessionDefault(settings.AgentSession.Default); err != nil {
+			return err
+		}
+	}
+	if settings.Agent == "none" && settings.AgentSession != nil {
+		return agentbox.ErrAgentlessSession
+	}
 	if err := boxrole.Validate(settings.Role); err != nil {
 		return err
 	}

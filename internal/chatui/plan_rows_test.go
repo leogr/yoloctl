@@ -66,7 +66,7 @@ func TestUnreadRefreshTakesTheNewPlan(t *testing.T) {
 	fresh := &agentplan.Shared{Agent: "codex", Account: "work", ObservedBy: "peer", Reading: agentplan.Reading{Windows: []agentplan.Window{{Name: "5h", Used: 41}}, At: at}}
 	launch := LaunchIdentity{BoxID: "box-astra", Generation: 3, Holder: "h"}
 	m.Update(AgentsMsg{At: at, Agents: map[string]string{"mastra": "codex"}, Runtime: map[string]AgentRuntime{
-		"mastra": {Model: RuntimeValue{"gpt-6-astra", SourceQuery}, Effort: RuntimeValue{"high", SourceQuery}, Launch: launch, ReportIdentity: reportIdentityFixture(launch), Plan: old}}})
+		"mastra": {Model: RuntimeValue{Value: "gpt-6-astra", Source: SourceQuery}, Effort: RuntimeValue{Value: "high", Source: SourceQuery}, Launch: launch, ReportIdentity: reportIdentityFixture(launch), Plan: old}}})
 	m.Update(AgentsMsg{At: at.Add(10 * time.Second), Agents: map[string]string{"mastra": "codex"}, Runtime: map[string]AgentRuntime{
 		"mastra": {Unread: true, Note: "the current reports could not be read", Launch: launch, ReportIdentity: reportIdentityFixture(launch), Plan: fresh}}})
 	rt := m.runtime["mastra"]
@@ -97,7 +97,7 @@ func TestPlanRowNamesTheContainersIdentity(t *testing.T) {
 	}
 	// A reading with nothing to print shows only when and by whom.
 	empty := &agentplan.Shared{Agent: "codex", Account: "work", ObservedBy: "astra", Reading: agentplan.Reading{Credits: &agentplan.Credits{}, At: now}}
-	m.Update(AgentsMsg{At: now, Agents: map[string]string{"mastra": "codex"}, Runtime: map[string]AgentRuntime{"mastra": {Model: RuntimeValue{"gpt-6", SourceQuery}, Plan: empty}}})
+	m.Update(AgentsMsg{At: now, Agents: map[string]string{"mastra": "codex"}, Runtime: map[string]AgentRuntime{"mastra": {Model: RuntimeValue{Value: "gpt-6", Source: SourceQuery}, Plan: empty}}})
 	if got := rowsOf(m, "mastra", now)["Plan"]; got != "observed "+now.Format("15:04")+" by astra" {
 		t.Errorf("nothing to print: %q", got)
 	}
@@ -159,14 +159,14 @@ func TestOpenCardFollowsTheDeclaration(t *testing.T) {
 	m := versionModel(now)
 	plan := &agentplan.Shared{Agent: "claude", Account: "first", ObservedBy: "astra", Reading: agentplan.Reading{Windows: []agentplan.Window{{Name: "5h", Used: 41}}, At: now}}
 	m.Update(AgentsMsg{At: now, Agents: map[string]string{"mastra": "pi"}, Runtime: map[string]AgentRuntime{
-		"mastra": {Model: RuntimeValue{"pi-model", SourceStatusLine}, Plan: plan, PlanOwner: "claude @first"}}})
+		"mastra": {Model: RuntimeValue{Value: "pi-model", Source: SourceStatusLine}, Plan: plan, PlanOwner: "claude @first"}}})
 	m.openCard("astra", "mastra")
 	card := strings.Join(m.cardRows(100, nil), "\n")
 	if !strings.Contains(card, "pi") || !strings.Contains(card, "claude @first: 5h 41%") {
 		t.Fatalf("edited card:\n%s", card)
 	}
 	m.Update(AgentsMsg{At: now.Add(10 * time.Second), Agents: map[string]string{"mastra": "claude"}, Runtime: map[string]AgentRuntime{
-		"mastra": {Model: RuntimeValue{"claude-opus-5-5", SourceStatusLine}, Plan: plan}}})
+		"mastra": {Model: RuntimeValue{Value: "claude-opus-5-5", Source: SourceStatusLine}, Plan: plan}}})
 	if m.overlay == nil || m.overlay.kind != overlayCard {
 		t.Fatal("the card closed")
 	}

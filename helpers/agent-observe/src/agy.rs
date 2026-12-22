@@ -3,7 +3,7 @@
 //! account's, and `yoloctl account observe` saved the command it replaced in
 //! yoloctl-statusline.json beside agy's settings.
 
-use crate::claude::{effort, used_tokens, CONTEXT_TOKENS};
+use crate::claude::{selection, used_tokens, CONTEXT_TOKENS};
 use crate::payload::{count, number, printable, Payload};
 use crate::plan::{cost, window};
 use crate::statusline::{command, read_settings};
@@ -38,14 +38,12 @@ pub fn record(p: &Payload, ts: &str, pid: i64, wrapped: bool, handover: Option<&
     {
         out.insert("session_id".into(), session.into());
     }
-    if let Some(model) = p.get("model").filter(Value::is_object) {
-        if let Some(id) = printable(model.get("id"), 128) {
-            out.insert("model".into(), id.into());
-        }
-        if let Some(effort) = effort(model.get("effort").cloned()) {
-            out.insert("effort".into(), effort.into());
-        }
-    }
+    let model = p.get("model").filter(Value::is_object);
+    selection(
+        &mut out,
+        model.as_ref().and_then(|m| printable(m.get("id"), 128)),
+        model.as_ref().and_then(|m| m.get("effort").cloned()),
+    );
     if let Some(version) = printable(p.get("version").as_ref(), 32) {
         out.insert("version".into(), version.into());
     }

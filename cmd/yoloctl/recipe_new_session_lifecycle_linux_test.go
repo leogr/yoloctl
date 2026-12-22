@@ -48,7 +48,7 @@ func TestNewSessionReplacementOwnsListenerArming(t *testing.T) {
 				f.launchCtx = withNewSessionListenerOwner(startCtx, tc.ownerBox)
 			}
 			events = nil
-			rec, err := f.launchOnce(cfg, sessionStartOptions{NewSession: tc.newThread})
+			rec, err := f.launchOnce(cfg, testLaunchOptions(tc.newThread))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -84,7 +84,7 @@ func TestNewSessionReplacementOwnsListenerArming(t *testing.T) {
 }
 
 func TestNewSessionReplacementKeepsUnrelatedActionsOnBothStartEvents(t *testing.T) {
-	for _, agent := range []string{"claude", "codex", "opencode", "agy"} {
+	for _, agent := range []string{"claude", "codex", "opencode", "agy", "pi"} {
 		t.Run(agent, func(t *testing.T) {
 			f := newIdentityFixture(t)
 			cfg := claudeBox()

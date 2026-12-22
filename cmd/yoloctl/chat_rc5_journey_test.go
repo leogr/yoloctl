@@ -248,9 +248,18 @@ func rc5NativeJourney(t *testing.T, backend, out string) {
 		return decoded
 	}
 
-	// 1. Export the predecessor disk before anything moves.
+	// Ordinary export needs a current declaration. Preserve the predecessor
+	// room and server layout for the pre-move archive, then put the exact
+	// original declaration back for the upgrade-only proof below.
+	current := strings.Replace(snapshot.ServerManifest, "schema_version: 1", "schema_version: 2", 1)
+	if err := os.WriteFile(declaration, []byte(current), 0600); err != nil {
+		t.Fatal(err)
+	}
 	before := rc5Export(t, ctx, store, boot, "before the move")
 	rc5CheckArchive(t, before, room, true)
+	if err := os.WriteFile(declaration, []byte(snapshot.ServerManifest), 0600); err != nil {
+		t.Fatal(err)
+	}
 
 	// 2. The retained preview on the old VM's media, and on a Lima VM
 	// provisioned before the chat profile.

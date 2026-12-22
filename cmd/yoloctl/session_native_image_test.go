@@ -16,6 +16,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/imagejob"
+	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
@@ -48,9 +49,16 @@ func TestMissingSessionRetainsExistingImageBeforeApply(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	oldActive, oldBinary, oldResolver := holderUnitActiveFn, ensureVMBinaryFn, newBoxStateResolver
-	t.Cleanup(func() { holderUnitActiveFn, ensureVMBinaryFn, newBoxStateResolver = oldActive, oldBinary, oldResolver })
-	holderUnitActiveFn = func(context.Context, *container.Client, string) bool { return false }
+	oldUnit, oldMarker := holderUnitStateFn, probeVMMarkerFn
+	oldBinary, oldResolver := ensureVMBinaryFn, newBoxStateResolver
+	t.Cleanup(func() {
+		holderUnitStateFn, probeVMMarkerFn = oldUnit, oldMarker
+		ensureVMBinaryFn, newBoxStateResolver = oldBinary, oldResolver
+	})
+	holderUnitStateFn = func(context.Context, *container.Client, string) (bool, error) { return false, nil }
+	probeVMMarkerFn = func(context.Context, *container.Client, string) (session.Marker, bool, error) {
+		return session.Marker{}, false, nil
+	}
 	for _, tc := range []struct {
 		name     string
 		features []string

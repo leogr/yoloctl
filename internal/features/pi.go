@@ -32,7 +32,7 @@ RUN base64 -d > /usr/local/share/yoloctl/pi-airc-listener.mjs <<'PI_AIRC_LISTENE
 		piNodeCheckDockerfile,
 		aptInstallDockerfile("ripgrep fd-find"),
 		npm.install("@earendil-works/pi-coding-agent", "latest"),
-		agentObserveLinks(nil, []string{agentObserveHook}, ""),
+		agentObserveLinks(nil, []string{agentObserveHook, "/usr/local/libexec/yoloctl/agent-observe-pi"}, ""),
 		installObserver,
 	)
 }

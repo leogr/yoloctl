@@ -32,7 +32,7 @@ func TestWelcomeTipCommands(t *testing.T) {
 		{WelcomeNoSpace, "space create work --workdir /project --account my.user", "Tip: you have no space yet. A space is the VM your boxes run in. To create one, type:"},
 		{WelcomeStopped, "space start work", "Tip: space work is stopped. To start it, type:"},
 		{WelcomeUpgrade, "space upgrade work", "  (it restarts sessions and asks before recreating any box)"},
-		{WelcomeNoOperator, "box create space-commander --agent claude --operator --agent-extra-args --model,claude-opus-5-5,--effort,medium", "with full authority over this space. To create one, type:"},
+		{WelcomeNoOperator, "box create space-commander --agent claude --operator --model opus --effort medium", "with full authority over this space. To create one, type:"},
 		{WelcomeNoChat, "chat ensure", "Tip: your space has no chat room yet. To create it, type:"},
 		{WelcomeEnroll, "chat enroll lead", "\"Join the space chat and keep listening for messages\""},
 		{WelcomeOnlyOperator, "chat", "\"@lead create a box for /project with Claude and the go feature\""},

@@ -48,15 +48,12 @@ func (a managedApplier) endNativeReplacementSession(ctx context.Context, cfg *ag
 	if err := withdrawNativeHolder(ctx, a.client, cfg.Name); err != nil {
 		return err
 	}
-	if err := lifecycleCleanupStoppedSessionState(ctx, a.client, cfg.Name); err != nil {
-		return err
-	}
 	if a.onSessionEnded != nil {
 		if err := a.onSessionEnded(sessionEndedByRecreate); err != nil {
 			return fmt.Errorf("the session of box %s ended, but recording that for its conversation failed: %w", cfg.Name, err)
 		}
 	}
-	return nil
+	return lifecycleCleanupStoppedSessionState(ctx, a.client, cfg.Name)
 }
 
 func completeNativeReplacement(ctx context.Context, removal nativeReplacementRemoval, prefix, create func(context.Context) error) (result error) {

@@ -78,7 +78,7 @@ func (m *Model) roleLine(w who, mem Member, presence spacetelemetry.Presence) st
 	}
 	if w.trusted && w.human {
 		parts = append(parts, "human")
-	} else if runtime := m.runtimeSummary(w, time.Now()); runtime != "" {
+	} else if runtime := m.runtimeSummary(w, m.now()); runtime != "" {
 		parts = append(parts, runtime)
 	}
 	if label := presenceLabel(presence); label != "" {
@@ -108,12 +108,10 @@ func (m *Model) hoveredLabel() (marqueeTarget, bool) {
 	if memberKey(mem) != h.id {
 		return marqueeTarget{}, false
 	}
-	presence, _ := m.memberPresence(mem)
-	w := m.identify(mem.Nick, mem.Account)
-	if m.rosterFailure(w, l.cardWidth, time.Now()) != "" {
+	_, text, failure := m.memberCardContent(mem, l.cardWidth, m.theme.Dim)
+	if failure {
 		return marqueeTarget{}, false
 	}
-	text := m.roleLine(w, mem, presence)
 	cells := roleCells(l.cardWidth)
 	if m.widthMethod.StringWidth(text) <= cells {
 		return marqueeTarget{}, false

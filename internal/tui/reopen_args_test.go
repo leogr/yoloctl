@@ -14,7 +14,7 @@ func TestParseReopenView(t *testing.T) {
 		positional bool
 	}{
 		{[]string{"chat"}, true, "", false},
-		{[]string{"attach", "api", "--new-session", "--no-autoupdate"}, true, "", false},
+		{[]string{"attach", "api", "--agent-session=new", "--no-autoupdate"}, true, "", false},
 		{[]string{"box", "attach", "api", "--space=dev", "--passthrough", "--chat-room-id", "r", "--chat-member-id", "m", "--chat-box-id", "b", "--chat-allow-start"}, true, "dev", false},
 		{[]string{"box", "attach", "api", "--box-use=false"}, false, "", false},
 		{[]string{"chat", "--space=dev", "--human", "leo"}, true, "dev", false},
@@ -80,7 +80,7 @@ func TestParseReopenView(t *testing.T) {
 func TestPinReopenArgsRetainsLaunchSpace(t *testing.T) {
 	for _, tc := range []struct{ args, want []string }{
 		{[]string{"chat"}, []string{"chat", "--space", "first"}},
-		{[]string{"attach", "api", "--new-session"}, []string{"attach", "api", "--new-session", "--space", "first"}},
+		{[]string{"attach", "api", "--agent-session=new"}, []string{"attach", "api", "--agent-session=new", "--space", "first"}},
 		{[]string{"box", "attach", "--chat-room-id", "r", "--chat-member-id", "m", "--chat-box-id", "b", "--chat-allow-start", "--", "api"}, []string{"box", "attach", "--chat-room-id", "r", "--chat-member-id", "m", "--chat-box-id", "b", "--chat-allow-start", "--space", "first", "--", "api"}},
 		{[]string{"box", "logs", "api", "-f"}, []string{"box", "logs", "api", "-f", "--space", "first"}},
 		{[]string{"space", "logs", "-f"}, []string{"space", "logs", "-f", "first"}},

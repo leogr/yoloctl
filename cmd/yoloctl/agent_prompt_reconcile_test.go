@@ -132,7 +132,7 @@ func TestSetImageQualifiesReplacementBeforeTeardown(t *testing.T) {
 		ensureVMBinaryFn, startSessionWithoutAttachFn = restoreBinary, restoreSession
 	})
 	ensureVMBinaryFn = func(context.Context, *container.Client) error { return nil }
-	startSessionWithoutAttachFn = func(context.Context, *container.Client, string, string, io.Writer, bool, bool) error {
+	startSessionWithoutAttachFn = func(context.Context, *container.Client, string, string, io.Writer, bool, bool, sessionStartOptions) error {
 		sessions++
 		return nil
 	}

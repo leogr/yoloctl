@@ -119,7 +119,7 @@ func controllerSpaceBootstrap(space string) (*spaceconfig.Bootstrap, error) {
 // selectedBuildRemedy says that a space selects another controller build
 // than this CLI, and how to use the selected one or select this one.
 func selectedBuildRemedy(space, bundle, identity string) string {
-	return fmt.Sprintf("space %s selects controller bundle %s; this CLI is %s; use the selected build, run yoloctl space upgrade %s, or select this controller with yoloctl space start %s --update-controller", space, bundle, identity, space, space)
+	return fmt.Sprintf("Space %s selects controller bundle %s. This CLI is %s. Use the selected build or run yoloctl space upgrade %s on the host to switch builds and update box declarations.", space, bundle, identity, space)
 }
 
 func checkControllerSpace(ctx context.Context, space string) (*spaceconfig.Bootstrap, error) {
@@ -250,7 +250,7 @@ func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, 
 		return err
 	}
 	if boot.Bundle != "" && boot.Bundle != identity && !update {
-		return asUserError(fmt.Errorf("space %s selects a different controller build; use its selected yoloctl, run yoloctl space upgrade %s, or select this controller with yoloctl space start %s --update-controller", boot.Name, boot.Name, boot.Name))
+		return asUserError(fmt.Errorf("Space %s selects a different controller build. Use the selected build or run yoloctl space upgrade %s on the host to switch builds and update box declarations.", boot.Name, boot.Name)) //nolint:staticcheck // approved sentence
 	}
 	vm := newDeploymentVM()
 	if boot.Initializing && boot.DiskUUID == "" && initialize != nil {
@@ -485,7 +485,7 @@ func stopControllerSpace(ctx context.Context, boot *spaceconfig.Bootstrap, errw 
 		cliWarn(logging.Host, "controller drain unavailable: %v", err)
 	} else {
 		// Root-only cleanup is callable after admission closes.
-		if err := runStopWorkloads(cleanup, boot.Name, errw, progress); err != nil {
+		if err := runStopWorkloads(cleanup, boot.Name, errw, stopWorkloadsRequest{Progress: progress}); err != nil {
 			cliWarn(logging.Host, "workload cleanup failed: %v", err)
 		}
 	}

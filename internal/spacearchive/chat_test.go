@@ -25,7 +25,7 @@ func chatFixture(t *testing.T) (string, *spaceconfig.Bootstrap, *managedchat.Roo
 	t.Helper()
 	disk, boot := fixture(t)
 	boot.UID, boot.GID = os.Geteuid(), os.Getegid()
-	box := &agentbox.Config{SchemaVersion: 1, Name: "coder", Space: boot.Name, ID: agentbox.NewIdentity(), Agent: "none", Account: "none", Image: "img:1", Features: []string{"yolo.chat.skill"}}
+	box := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "coder", Space: boot.Name, ID: agentbox.NewIdentity(), Agent: "none", Account: "none", Image: "img:1", Features: []string{"yolo.chat.skill"}}
 	raw, err := yaml.Marshal(box)
 	if err != nil {
 		t.Fatal(err)

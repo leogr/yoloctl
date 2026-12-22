@@ -217,11 +217,17 @@ The saved box role supplies the managed listener default. Managers and
 coordinators use `messages`. Other boxes, including those with an unset
 or custom role, use `mentions`. A channel assignment alone doesn't
 change the box role. A role edit takes effect at the next managed launch.
-The checked `new-session` recipe uses the saved role even when Pi switches
-inside its existing holder. In Codex or agy, `--input wake=MODE` selects
-the mode for one handoff. For an intentional Claude settings override,
+The new-session recipe restarts the box with --agent-session=new for Claude,
+Codex, agy, OpenCode and Pi. It leaves the saved default unchanged. Restart
+interrupts processes and forwards and clears tmpfs contents.
+
+The checked `new-session` recipe uses the saved role. In Codex or agy,
+`--input wake=MODE` selects the mode for one handoff. For an intentional Claude settings override,
 supply the original monitor's matching mode as `--input wake=MODE` to
 verify that setting.
+If the restart succeeded but the listener is unconfirmed, check the active
+conversation and use the installed listen procedure there. Do not restart again
+to arm the listener.
 
 This update changes every image built with `yolo.chat.skill` or `pi`,
 including Claude, Codex and agy with chat and Pi without chat. A running
@@ -558,7 +564,7 @@ replacement. A box using the old mounted program set also needs an explicit
 recreate to enable automatic listening.
 
 After launching Codex, the holder starts one subscriber for the saved thread if the enrolled client is connected and has no waiter or delivery consumer. The subscriber stops when the holder goes away. Attaching again and starting only the container add
-no subscriber. Fresh conversations, including `--new-session`, use
+no subscriber. Fresh conversations, including `--agent-session=new`, use
 `arm-chat-listener`. The `new-session` recipe handles its own replacement.
 
 `airc status space` shows listener registration. A successful queue receipt
@@ -680,8 +686,11 @@ binding without reading another process's environment. The plugin's monitor wait
 until the managed `space` client is connected, then runs
 `airc subscribe space --wake MODE --min-interval 15 --max-bytes 2560 --wrap 480 -- -`.
 Each batch reaches the session as a monitor notification, with no per-wake read,
-rearm or helper call. The managed agent launch supplies the role default
-in `AIRC_DELIVERY_WAKE`. Choose a deliberate override through Claude's
+rearm or helper call. For managed chat launches, the installed manager and
+coordinator roles use
+messages. Other roles use mentions. Check the registered wake mode after launch.
+The managed agent launch supplies the role default in `AIRC_DELIVERY_WAKE`.
+Choose a deliberate override through Claude's
 settings `env` block. To scope it to one box, use
 `--settings '{"env":{"AIRC_DELIVERY_WAKE":"mentions"}}'` in that box's agent
 extra args. User settings live in the shared account leaf and apply to

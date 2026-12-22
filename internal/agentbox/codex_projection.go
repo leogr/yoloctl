@@ -95,22 +95,23 @@ func codexRequirementsOwnershipChanged(c *Config, labels map[string]string, env 
 // CodexProjection records the prep or maintenance selection behind one
 // box's requirements file. It lives in controller state outside the bind.
 type CodexProjection struct {
-	Image           string `json:"image"`
-	Platform        string `json:"platform"`
-	Declaration     string `json:"declaration,omitempty"`
-	ContainerID     string `json:"container_id,omitempty"`
-	RuntimeTable    string `json:"runtime_table,omitempty"`
-	RuntimeVersion  string `json:"runtime_version,omitempty"`
-	RuntimeUpdate   bool   `json:"runtime_update,omitempty"`
-	Version         string `json:"version,omitempty"`
-	Model           string `json:"model,omitempty"`
-	Effort          string `json:"effort,omitempty"`
-	Reason          string `json:"reason,omitempty"`
-	RequestedModel  string `json:"requested_model,omitempty"`
-	RequestedEffort string `json:"requested_effort,omitempty"`
-	NativeOption    string `json:"native_option,omitempty"`
-	RequirementsSHA string `json:"requirements_sha256"`
-	TeamText        bool   `json:"team_text,omitempty"`
+	Image           string                  `json:"image"`
+	Platform        string                  `json:"platform"`
+	Declaration     string                  `json:"declaration,omitempty"`
+	ContainerID     string                  `json:"container_id,omitempty"`
+	RuntimeTable    string                  `json:"runtime_table,omitempty"`
+	RuntimeVersion  string                  `json:"runtime_version,omitempty"`
+	RuntimeUpdate   bool                    `json:"runtime_update,omitempty"`
+	Version         string                  `json:"version,omitempty"`
+	Model           string                  `json:"model,omitempty"`
+	Effort          string                  `json:"effort,omitempty"`
+	Reason          string                  `json:"reason,omitempty"`
+	RequestedModel  string                  `json:"requested_model,omitempty"`
+	RequestedEffort string                  `json:"requested_effort,omitempty"`
+	Request         modelcatalog.Resolution `json:"request,omitzero"`
+	NativeOption    string                  `json:"native_option,omitempty"`
+	RequirementsSHA string                  `json:"requirements_sha256"`
+	TeamText        bool                    `json:"team_text,omitempty"`
 
 	// Set only by a matching inspection of the retained private bind.
 	acceptUnassignedOwner bool
@@ -355,11 +356,13 @@ func prepareCodexProjection(c *Config, opts *container.RunOptions, models *model
 		return ErrCodexRequirementsUnsupported
 	}
 	state := CodexProjection{Image: opts.Image, Platform: models.Platform, Declaration: c.ID}
-	image, table, err := codexPreparedInputs(c, state, models)
+	image, _, err := codexPreparedInputs(c, state, models)
 	if err != nil {
 		return err
 	}
-	if err := writeCodexProjection(c, state, image, table, "", notice); err != nil {
+	base := *c
+	base.Model, base.Effort = "", ""
+	if err := writeCodexProjection(&base, state, image, nil, "", notice); err != nil {
 		return err
 	}
 	opts.Env[len(opts.Env)-1] = codexProjectionEnabled
@@ -489,7 +492,11 @@ func RefreshCodexTeam(c *Config, details *container.Details, notice io.Writer) e
 	if err != nil || state == nil || state.Declaration != c.ID && !state.acceptUnassignedOwner {
 		return c.CodexRequirementsVerificationError()
 	}
-	return c.RepublishCodexProjection(*state, notice)
+	registry, err := CodexImageRegistry()
+	if err != nil {
+		return c.CodexRequirementsVerificationError()
+	}
+	return c.RepublishCodexProjection(*state, registry, notice)
 }
 
 // ObserveCodexTeam checks a known v1 container against the
@@ -615,8 +622,8 @@ func verifyCodexTeamRequirements(c *Config, state CodexProjection) error {
 
 // RepublishCodexProjection renders the current declaration at managed launch
 // against the selected image or the container's later verified installation.
-func (c *Config) RepublishCodexProjection(state CodexProjection, notice io.Writer) error {
-	registry, image, err := codexProjectionImage(c, state)
+func (c *Config) RepublishCodexProjection(state CodexProjection, registry modelcatalog.Registry, notice io.Writer) error {
+	image, err := loadCodexProjectionImage(c, state, registry)
 	if err != nil {
 		return err
 	}
@@ -626,7 +633,10 @@ func (c *Config) RepublishCodexProjection(state CodexProjection, notice io.Write
 		if state.RuntimeVersion == "" && state.RuntimeTable != "" {
 			state.RuntimeVersion = state.Version
 		}
-		table = state.runtimeCatalog(registry)
+		table, err = state.readRuntimeCatalog(registry)
+		if err != nil {
+			return fmt.Errorf("%s: %w", codexUpdateRemedy(c), err)
+		}
 		if table == nil {
 			unavailable = codexUpdateRemedy(c)
 		}
@@ -636,18 +646,29 @@ func (c *Config) RepublishCodexProjection(state CodexProjection, notice io.Write
 }
 
 func (state CodexProjection) runtimeCatalog(registry modelcatalog.Registry) *modelcatalog.Catalog {
+	table, _ := state.readRuntimeCatalog(registry)
+	return table
+}
+
+func (state CodexProjection) readRuntimeCatalog(registry modelcatalog.Registry) (*modelcatalog.Catalog, error) {
 	if state.RuntimeTable == "" {
-		return nil
+		return nil, nil
 	}
 	version := state.RuntimeVersion
 	if version == "" {
 		version = state.Version
 	}
 	table, err := registry.LoadCodexTable(state.RuntimeTable)
-	if err != nil || table.Platform != state.Platform || table.Version != version {
-		return nil
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
 	}
-	return table
+	if err != nil {
+		return nil, err
+	}
+	if table.Platform != state.Platform || table.Version != version {
+		return nil, nil
+	}
+	return table, nil
 }
 
 // CodexUpdateReason reports whether the selected installation catalog is
@@ -672,8 +693,7 @@ func (c *Config) CodexProjectionReason(state CodexProjection, registry modelcata
 	if state.RuntimeUpdate && state.Reason == codexUpdateRemedy(c) {
 		return ""
 	}
-	option, err := c.codexModelOption()
-	if err != nil || state.RequestedModel != c.Model || state.RequestedEffort != c.Effort || state.NativeOption != option {
+	if state.RequestedModel != c.Model || state.RequestedEffort != c.Effort || state.NativeOption != "" || agentprofile.ModelAdapterFor(agentprofile.AdapterOf(c.Agent)) != agentprofile.ModelCodex {
 		return ""
 	}
 	return state.Reason
@@ -737,7 +757,7 @@ func loadCodexProjectionImage(c *Config, state CodexProjection, registry modelca
 	if registry.Root == "" {
 		return nil, c.CodexRequirementsVerificationError()
 	}
-	image, err := registry.Load(state.Image, state.Platform)
+	image, err := registry.CodexPublication(state.Image, state.Platform, state.RuntimeUpdate)
 	if err != nil {
 		return nil, c.CodexRequirementsVerificationError()
 	}
@@ -814,48 +834,25 @@ func writeCodexProjection(c *Config, state CodexProjection, image *modelcatalog.
 	return writeCodexProjectionReceipt(c, storage, statePath, state)
 }
 
-func (c *Config) codexModelOption() (string, error) {
-	profile, err := agentprofile.LookupForBox(c.Agent)
-	if err != nil {
-		return "", err
-	}
-	return modelcatalog.CodexModelOption(slices.Concat(profile.DefaultArgs, c.AgentExtraArgs)), nil
-}
-
 func renderCodexProjection(c *Config, state CodexProjection, image *modelcatalog.ImageModels, table *modelcatalog.Catalog, unavailable, team string) (CodexProjection, []byte, error) {
 	base := []byte(*image.CodexSystemRequirements)
 	state.Model, state.Effort, state.Reason = "", "", unavailable
 	state.Version = ""
 	state.RequestedModel, state.RequestedEffort = c.Model, c.Effort
-	option, err := c.codexModelOption()
-	if err != nil {
-		return state, nil, err
-	}
-	state.NativeOption = option
+	state.NativeOption = ""
+	state.Request = modelcatalog.Resolution{}
 	if table != nil {
 		state.Version = table.Version
 	} else if !state.RuntimeUpdate {
 		state.Version = image.CodexVersion
 	}
-	if state.NativeOption != "" && (c.Model != "" || c.Effort != "") {
-		state.Reason = state.NativeOption + " in the native agent arguments overrides the requested model and effort"
-	} else if unavailable == "" && (c.Model != "" || c.Effort != "") {
-		model, err := table.ResolveCodexModel(c.Model, c.Effort)
-		if err == nil {
-			state.Model, state.Effort = model, c.Effort
-		} else {
-			state.Reason = err.Error()
-		}
+	if c.Model != "" || c.Effort != "" {
+		state.Request = table.Resolve("Codex", c.Model, c.Effort)
+		state.Model, state.Effort = state.Request.Model, state.Request.Effort
 	}
 	requirements, err := composeCodexRequirements(base, state.Model, state.Effort, team)
 	if err != nil {
-		if team != "" || len(base) > modelcatalog.ImageMetadataLimit {
-			return state, nil, errCodexRequirementsIncompatible
-		}
-		// A legacy launch can still use the image defaults
-		// when its model contribution cannot be applied.
-		state.Model, state.Effort, state.Reason = "", "", err.Error()
-		requirements = base
+		return state, nil, errCodexRequirementsIncompatible
 	}
 	return state, requirements, nil
 }
@@ -936,4 +933,21 @@ func writeCodexRequirementsOwner(c *Config, storage boxdata.Storage, path string
 // creation path only, reporting overwrites to the allocating command.
 func (a LiveApplier) PrepareCodexAllocation(c *Config, opts *container.RunOptions, models *modelcatalog.PreparedModels) error {
 	return prepareCodexProjection(c, opts, models, a.Notice)
+}
+
+// InstalledCodexCatalog reads the same verified installation selection used
+// for publication and update, without rewriting the requirements or receipt.
+func (c *Config) InstalledCodexCatalog(details *container.Details) (*modelcatalog.Catalog, error) {
+	state, err := ReadCodexUpdateProjection(c, details)
+	if err != nil {
+		return nil, err
+	}
+	registry, image, err := codexProjectionImage(c, *state)
+	if err != nil {
+		return nil, err
+	}
+	if state.RuntimeUpdate {
+		return state.runtimeCatalog(registry), nil
+	}
+	return image.Codex, nil
 }

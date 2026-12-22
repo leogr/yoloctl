@@ -22,8 +22,16 @@ try {
 const fs = require("node:fs");
 fs.appendFileSync(process.env.PI_TEST_EVENTS, fs.readFileSync(0, "utf8") + "\\n");
 `, { mode: 0o700 });
+  const reportWriter = join(dir, "report-writer");
+  const reports = join(dir, "reports");
+  process.env.PI_TEST_REPORTS = reports;
+  await writeFile(reports, "");
+  await writeFile(reportWriter, `#!/usr/bin/env node
+const fs = require("node:fs");
+fs.appendFileSync(process.env.PI_TEST_REPORTS, fs.readFileSync(0, "utf8") + "\\n");
+`, { mode: 0o700 });
   const observer = join(dir, "pi-recipe-observe.mjs");
-  await writeFile(observer, source.replace(guestPath, JSON.stringify(snapshot)).replace(guestWriter, JSON.stringify(writer)));
+  await writeFile(observer, source.replace(guestPath, JSON.stringify(snapshot)).replace(guestWriter, JSON.stringify(writer)).replace('"/usr/local/libexec/yoloctl/agent-observe-pi"', JSON.stringify(reportWriter)));
   const listener = await readFile(process.argv[2] ?? new URL("../pi-airc-listener.mjs", import.meta.url), "utf8");
   const sink = join(dir, "sink.mjs");
   const lease = join(dir, "lease");
@@ -40,6 +48,9 @@ fs.appendFileSync(process.env.PI_TEST_EVENTS, fs.readFileSync(0, "utf8") + "\\n"
   process.env.YOLOCTL_CHAT_CONFIG = "/var/lib/yoloctl/box-data/chat-member/client.toml";
   process.env.YOLOCTL_PI_RECIPE_BINDING = "a".repeat(64);
   process.env.YOLOCTL_AGENT_GEN = "7";
+  delete process.env.YOLOCTL_AGENT_LAUNCH;
+  delete process.env.YOLOCTL_PI_RESUME_ID;
+  delete process.env.YOLOCTL_PI_RESUME_FLAG;
   const handlers = new Map();
   const commands = new Map();
   const sent = [];
@@ -59,21 +70,21 @@ fs.appendFileSync(process.env.PI_TEST_EVENTS, fs.readFileSync(0, "utf8") + "\\n"
   const requested = "0f8fad5b-d9cb-469f-a165-70867728950e";
   const substitute = spawnSync(process.execPath, ["--input-type=module", "-e", `
     import observe from ${JSON.stringify(pathToFileURL(observer).href)};
-    let start;
+    const starts = [];
     observe({
-      on(event, handler) { if (event === "session_start") start = handler; },
+      on(event, handler) { if (event === "session_start") starts.push(handler); },
       registerFlag(name) {
-        if (name !== "yoloctl-pi-resume-fixture" || !start) throw new Error("Pi validator was not registered");
+        if (name !== "yoloctl-pi-resume-fixture" || starts.length === 0) throw new Error("Pi validator was not registered");
       },
     });
-    await start({ reason: "startup" }, {
+    for (const start of starts) await start({ reason: "startup" }, {
       sessionManager: { getSessionId: () => process.env.YOLOCTL_PI_RESUME_ID + "-manual" },
     });
   `], { env: { ...process.env, YOLOCTL_PI_RESUME_ID: requested, YOLOCTL_PI_RESUME_FLAG: "yoloctl-pi-resume-fixture", YOLOCTL_PI_RECIPE_BINDING: "" }, encoding: "utf8" });
   assert.ifError(substitute.error);
   assert.equal(substitute.status, 1, substitute.stderr);
   assert.ok(substitute.stderr.split("\n").includes(
-    "yoloctl: could not verify the saved Pi conversation. Use yoloctl box restart with --new-session to start fresh.",
+    "yoloctl: could not verify the saved Pi conversation. Use yoloctl box restart with --agent-session=new to request a new one.",
   ));
   const first = context("first session");
   const second = context("second session");
@@ -93,7 +104,7 @@ fs.appendFileSync(process.env.PI_TEST_EVENTS, fs.readFileSync(0, "utf8") + "\\n"
   const firstFingerprint = (await report()).session;
   await emit("agent_start");
   await emit("turn_start");
-  await emit("turn_end", { message: refusal });
+  await emit("agent_end", { messages: [refusal] });
   assert.equal((await report()).failure, undefined, "a completed attempt alone should stay private");
   await emit("agent_settled", { aborted: false });
   let row = await report();
@@ -116,34 +127,34 @@ fs.appendFileSync(process.env.PI_TEST_EVENTS, fs.readFileSync(0, "utf8") + "\\n"
 
   await emit("agent_start");
   await emit("turn_start");
-  await emit("turn_end", { message: refusal });
+  await emit("agent_end", { messages: [refusal] });
   await emit("session_tree", { oldLeafId: "failed", newLeafId: null });
   await emit("agent_settled", { aborted: false });
   assert.equal((await report()).failure, undefined, "late settlement cannot restore a departed branch's failure");
 
   await emit("agent_start");
   await emit("turn_start");
-  await emit("turn_end", { message: refusal });
+  await emit("agent_end", { messages: [refusal] });
   await emit("agent_settled", { aborted: false });
   assert.equal((await report()).failure?.code, "anthropic_refusal");
   await emit("agent_start");
   assert.equal((await report()).failure, undefined, "fresh activity clears the failure");
   await emit("turn_start");
-  await emit("turn_end", { message: refusal });
+  await emit("agent_end", { messages: [refusal] });
   await emit("turn_start");
-  await emit("turn_end", { message: { ...refusal, stopReason: "stop", rawStopReason: "end_turn" } });
+  await emit("agent_end", { messages: [refusal, { ...refusal, stopReason: "stop", rawStopReason: "end_turn" }] });
   await emit("agent_settled", { aborted: false });
   assert.equal((await report()).failure, undefined, "a successful retry supersedes the failed attempt");
 
   await emit("agent_start");
   await emit("turn_start");
-  await emit("turn_end", { message: refusal });
+  await emit("agent_end", { messages: [refusal] });
   await emit("agent_settled", { aborted: true });
   assert.equal((await report()).failure, undefined, "cancellation does not carry a refusal");
 
   await emit("agent_start");
   await emit("turn_start");
-  await emit("turn_end", { message: { ...refusal, api: "openai-responses" } });
+  await emit("agent_end", { messages: [{ ...refusal, api: "openai-responses" }] });
   await emit("agent_settled", { aborted: false });
   row = await report();
   assert.ok(row.failure?.at, "an unclassified error has failure evidence");
@@ -151,7 +162,7 @@ fs.appendFileSync(process.env.PI_TEST_EVENTS, fs.readFileSync(0, "utf8") + "\\n"
 
   await emit("agent_start");
   await emit("turn_start");
-  await emit("turn_end", { message: refusal });
+  await emit("agent_end", { messages: [refusal] });
   await emit("session_shutdown");
   await emit("session_start", {}, second);
   await emit("agent_settled", { aborted: false }, first);
@@ -163,7 +174,7 @@ fs.appendFileSync(process.env.PI_TEST_EVENTS, fs.readFileSync(0, "utf8") + "\\n"
   const idB = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
   const pathA = join(dir, "a.jsonl");
   const pathB = join(dir, "b.jsonl");
-  const a = { sessionManager: { getSessionId: () => idA, getSessionFile: () => pathA } };
+  const a = { model: { id: "picker-model", provider: "anthropic" }, thinkingLevel: "high", sessionManager: { getSessionId: () => idA, getSessionFile: () => pathA } };
   const b = { sessionManager: { getSessionId: () => idB, getSessionFile: () => pathB } };
   async function starts() {
     return (await readFile(events, "utf8")).split("\n").filter(Boolean).map(line => JSON.parse(line));
@@ -171,6 +182,19 @@ fs.appendFileSync(process.env.PI_TEST_EVENTS, fs.readFileSync(0, "utf8") + "\\n"
   await emit("session_start", { reason: "startup" }, a);
   await emit("context", {}, a);
   assert.deepEqual(await starts(), [], "an in-memory launch has no saved ID");
+  const readReports = async () => (await readFile(reports, "utf8")).split("\n").filter(Boolean).map(line => JSON.parse(line));
+  assert.deepEqual((await readReports()).at(-1), { event: "statusline", session_id: idA, provider: "anthropic", model: "picker-model", effort: "high" });
+  a.thinkingLevel = "off";
+  await emit("thinking_level_select", {}, a);
+  assert.deepEqual((await readReports()).at(-1), { event: "statusline", session_id: idA, provider: "anthropic", model: "picker-model", effort: "off" });
+  await emit("agent_start", {}, a);
+  const executed = { ...refusal, model: "executed-model", stopReason: "stop", rawStopReason: "end_turn" };
+  await emit("turn_start", {}, a);
+  await emit("turn_end", { message: refusal }, a);
+  await emit("agent_end", { messages: [refusal, executed] }, a);
+  await emit("agent_settled", { aborted: false }, a);
+  assert.deepEqual((await readReports()).at(-1), { event: "pi_settled", session_id: idA, state: "idle", turn_model: "executed-model", turn_provider: "anthropic" });
+  assert.ok(!(await readFile(reports, "utf8")).includes("private"));
   const hashA = (await report()).session;
   await writeFile(pathA, "private user message\n");
   await emit("context", {}, a);

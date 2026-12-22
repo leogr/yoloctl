@@ -158,7 +158,7 @@ func TestFinalUpgradeStopsRetainUnattemptedRowsAfterReplacementFailure(t *testin
 }
 
 func TestUpgradeParticipantFailureKeepsTheOriginalRuns(t *testing.T) {
-	for _, scenario := range []string{"decline", "unattended", "partial"} {
+	for _, scenario := range []string{"decline", "unattended", "partial", "agent not started"} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 			root, err := layout.SpaceBundleDir("work")
@@ -175,7 +175,7 @@ func TestUpgradeParticipantFailureKeepsTheOriginalRuns(t *testing.T) {
 			views := map[string]boxDriftView{}
 			var targets []upgradeFinalStopTarget
 			// The server and this ordinary workload have identical command lines.
-			workload, err := agentbox.ParseManifest(upgradeFixtureBytes(t, "base/declarations/ordinary.yaml"))
+			workload, err := agentbox.ParseUpgradeManifest(upgradeFixtureBytes(t, "base/declarations/ordinary.yaml"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -212,12 +212,16 @@ func TestUpgradeParticipantFailureKeepsTheOriginalRuns(t *testing.T) {
 			var stopped []string
 			moved, converted := 0, 0
 			failure := errors.New("second participant conversion failed")
-			sendChatDataUpgrade = func(_ context.Context, _ *spaceconfig.Bootstrap, request chatDataUpgradeRequest, _, _ io.Writer) error {
-				if scenario != "partial" || !slices.Equal(request.Targets, plan.Targets) {
+			sendChatDataUpgrade = func(_ context.Context, _ *spaceconfig.Bootstrap, request chatDataUpgradeRequest, out, _ io.Writer) error {
+				if scenario != "partial" && scenario != "agent not started" || !slices.Equal(request.Targets, plan.Targets) {
 					t.Fatal("unapproved conversion")
 				}
 				converted++
 				inventory[0].Container.ID = strings.Repeat("e", 64)
+				if scenario == "agent not started" {
+					inventory[1].Container.ID = strings.Repeat("f", 64)
+					return json.NewEncoder(out).Encode([]chatAgentNotStarted{{Box: "first", Reason: "provider credentials expired"}})
+				}
 				return failure
 			}
 			callControllerView = func(_ context.Context, _ *spaceconfig.Bootstrap, req controller.Request, streams controller.ClientIO) error {
@@ -282,7 +286,7 @@ func TestUpgradeParticipantFailureKeepsTheOriginalRuns(t *testing.T) {
 			cmd.SetErr(&questions)
 			cmd.SetOut(io.Discard)
 			answer := "n\n"
-			if scenario == "partial" {
+			if scenario == "partial" || scenario == "agent not started" {
 				answer = "y\n"
 			}
 			cmd.SetIn(strings.NewReader(answer))
@@ -297,6 +301,11 @@ func TestUpgradeParticipantFailureKeepsTheOriginalRuns(t *testing.T) {
 				var saved chatDataUpgradePlan
 				if err != nil || json.Unmarshal(data, &saved) != nil || saved.Targets[1] != plan.Targets[1] {
 					t.Fatal("lost unconverted member or folders")
+				}
+			} else if scenario == "agent not started" {
+				want = []string{"ordinary"}
+				if err == nil || converted != 1 || strings.Count(log.String(), "first (agent session startup failed): provider credentials expired") != 1 {
+					t.Fatalf("migrated agent that did not start: %v\n%s", err, &log)
 				}
 			} else if (err == nil) != (scenario == "decline") || converted != 0 {
 				t.Fatalf("decline or unattended status: %v", err)

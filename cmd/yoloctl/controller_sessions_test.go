@@ -83,7 +83,7 @@ func TestSessionRestartOfferWithoutTerminalOnlyPrints(t *testing.T) {
 	for _, want := range []string{
 		"previous build, which this build cannot attach to: alpha, gamma.",
 		"ends its agent's current process",
-		"alpha: its conversation is not known here; resume it yourself after the restart\n",
+		"alpha: the agent session default is unavailable\n",
 		"Nothing was restarted",
 		"  yoloctl box restart alpha --space work --no-attach\n",
 		"  yoloctl box restart gamma --space work --no-attach\n",
@@ -628,7 +628,7 @@ func TestSessionRestartNotesAreLogRecords(t *testing.T) {
 				boxes, err := inventory(ctx)
 				for i := range boxes {
 					if boxes[i].Name == "alpha" {
-						boxes[i].Conversation = &agentsession.Status{Tracked: true, ID: "019a", Policy: "last (default)"}
+						boxes[i].Conversation = &agentsession.Status{Tracked: true, ID: "019a", Policy: "keep (default)"}
 					}
 				}
 				return boxes, err
@@ -640,7 +640,7 @@ func TestSessionRestartNotesAreLogRecords(t *testing.T) {
 				t.Fatalf("written raw to the terminal:\n%s", raw.String())
 			}
 			out := logs.String()
-			note := "the session requests conversation 019a again (resume policy: last, the default)"
+			note := "the box requests conversation 019a again (agent session default: keep, the default)"
 			want := "notice: host: Box alpha: " + note
 			if explicit {
 				want = "notice: host: Restarting box alpha: " + note
@@ -655,8 +655,8 @@ func TestSessionRestartNotesAreLogRecords(t *testing.T) {
 	}
 }
 
-func TestRestartConversationNoteKeepsAllocatedLaunchUnderNever(t *testing.T) {
-	for _, policy := range []string{"last", "never", "never (default)"} {
+func TestRestartConversationNoteUsesSavedDefaultForAllocatedResume(t *testing.T) {
+	for _, policy := range []string{"keep", "new", "new (default)"} {
 		for _, switched := range []bool{false, true} {
 			for _, allocated := range []bool{false, true} {
 				c := &agentsession.Status{Tracked: true, ID: "assigned", Policy: policy}
@@ -667,14 +667,14 @@ func TestRestartConversationNoteKeepsAllocatedLaunchUnderNever(t *testing.T) {
 					c.Launch = &agentsession.LaunchView{State: agentsession.StateAllocated, Kind: agentsession.KindResume}
 				}
 				note := restartConversationNote(c)
-				want := "the session requests conversation assigned again"
+				want := "the box requests conversation assigned again (agent session default: keep)"
 				switch {
-				case policy != "last" && !allocated:
-					want = "the box chooses a fresh conversation for each new launch"
+				case policy != "keep":
+					want = "with --agent-session-default=new, yoloctl requests a new conversation"
 				case switched:
-					want = "the session requests conversation switched, the one the agent last reported"
+					want = "the box requests conversation switched, the one the agent last reported (agent session default: keep)"
 				}
-				if !strings.Contains(note, want+" (resume policy: "+policyPhrase(policy)+")") {
+				if note != want {
 					t.Errorf("policy %q, switched=%v, allocated=%v: %q, want %q", policy, switched, allocated, note, want)
 				}
 			}

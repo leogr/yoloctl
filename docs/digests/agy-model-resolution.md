@@ -2,6 +2,7 @@
 
 Verification: `e83087689b8d40d5282e829b9169fd09197c3e41` and accompanying changes.
 Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
+Launch and catalog selection verified at `3166b4a4f86c4f2182b2ae2b5aa86dad6ddc1dae` and accompanying changes.
 
 [FACT] Composed-image preparation records the installed agy version for the
 exact OCI image and platform. Container allocation publishes that version for
@@ -14,8 +15,8 @@ check can restore a missing selection using the metadata it already read.
 
 [FACT] Once the installing operation releases setup, the controller queues a
 confined `agy --output-format json models` with native autoupdate disabled.
-The listing runs separately from startup. A successful response saves base
-slugs for that space account and installed version. A failed listing leaves
+The listing runs separately from startup. A successful response saves model IDs
+and native labels for that space account and installed version. A failed listing leaves
 the previous table in place. The controller checks the installer's observed run before listing and before
 publication, including after a same-container restart. A superseded install
 cannot publish. Launches read the previous snapshot while a catalog is saved. Removing the account retires its selections and
@@ -23,13 +24,14 @@ tables before the name can be reused. [5](#source-5) [6](#source-6) [7](#source-
 
 [FACT] A fresh managed agy launch with `model: hydrogen` and `effort: high`
 can send `--model gemini-4-hydrogen --effort high` from the shipped catalog.
-When an account catalog is available for that container's installed version,
-the resolver uses it and prefers the newest numeric version of the requested
-family. A known family absent from that table keeps native defaults and
-inspect gives the reason. Literal IDs and labels pass through. The launch omits generated effort
-when the literal already includes it. Raw model or effort flags override both
-declared fields. Resume keeps the conversation's native selection and may
-carry its observed model. Reattach never changes a running holder.
+The account table for that installed version takes precedence. An exact
+key wins, then a family with one recognized series selects its newest
+numeric version. A missing or ambiguous family passes through literally.
+Inspect shows the reason for a missing mapping. For a fixed effort-bearing
+model, yoloctl omits the separate effort.
+Personal arguments follow the managed arguments unchanged. Resume may
+carry a complete observed selection as one verified combined label.
+Reattaching keeps the running holder. [15](#source-15) [16](#source-16)
 [8](#source-8) [9](#source-9)
 
 [FACT] The launch pins its table from the controller's memory and records its selected version at launch, using the same
@@ -43,15 +45,17 @@ stopped container must start before that update. [9](#source-9) [10](#source-10)
 
 1. <a id="source-1"></a> [Image capture](../../internal/controller/image_agent_models.go#L116-L130) — native release version from the selected image.
 2. <a id="source-2"></a> [Allocation](../../internal/agentbox/openshell_create_linux.go#L399-L413) — seed the exact new container.
-3. <a id="source-3"></a> [Maintenance](../../cmd/yoloctl/agent_distribution.go#L161-L182) — invalidate, install, record and enqueue.
+3. <a id="source-3"></a> [Maintenance](../../cmd/yoloctl/agent_distribution.go#L164-L186) — invalidate, install, record and enqueue.
 4. <a id="source-4"></a> [No-op version check](../../cmd/yoloctl/autoupdate.go#L82-L93) — reuse observed installed metadata.
 5. <a id="source-5"></a> [Native selection state](../../internal/modelcatalog/agy_state.go#L41-L168) — restore, select, publish and retire a space account.
 6. <a id="source-6"></a> [Independent capture](../../cmd/yoloctl/controller_agy_capture.go#L24-L112) — exact run, confined listing and publication.
 7. <a id="source-7"></a> [Checkpoint dispatch](../../internal/controller/server.go#L895-L931).
-8. <a id="source-8"></a> [Catalog and seed](../../internal/modelcatalog/agy.go#L23-L110) — model listing normalization, family selection and literal effort.
-9. <a id="source-9"></a> [Launch selection](../../cmd/yoloctl/session_model.go#L19-L104) — `selectManagedModel`, verified at `821c3af0d2fa`.
+8. <a id="source-8"></a> [Catalog and seed](../../internal/modelcatalog/agy.go#L22-L163) — model listing normalization, family selection and literal effort.
+9. <a id="source-9"></a> [Launch selection](../../cmd/yoloctl/session_model.go#L27-L122) — `resolveLaunchModel` and notices.
 10. <a id="source-10"></a> [Inspect selection](../../cmd/yoloctl/agentbox_inspect.go#L147-L174) — source, version and refresh remedy.
 11. <a id="source-11"></a> [Ordinary applier](../../internal/agentbox/live.go#L456-L462) — seed after an exact allocation.
 12. <a id="source-12"></a> [Release fixture](../../internal/controller/agy_capture_test.go#L13-L52) — version available before work is queued.
-13. <a id="source-13"></a> [Pinned holder start](../../cmd/yoloctl/session_client.go#L658-L691).
+13. <a id="source-13"></a> [Pinned holder start](../../cmd/yoloctl/session_client.go#L690-L706).
 14. <a id="source-14"></a> [Holder fixture](../../cmd/yoloctl/agy_models_test.go#L20-L96) — one selection on fresh start and no new selection on reattach.
+15. <a id="source-15"></a> [Series and keys](../../internal/modelcatalog/lookup.go#L18-L77) — collision handling and exact keys.
+16. <a id="source-16"></a> [Resume](../../cmd/yoloctl/session_identity.go#L510-L532) — `verifiedAgyCarry`.

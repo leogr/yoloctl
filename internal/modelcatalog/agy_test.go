@@ -1,7 +1,7 @@
 package modelcatalog
 
 import (
-	"slices"
+	"encoding/json"
 	"testing"
 )
 
@@ -19,9 +19,22 @@ func TestNormalizeAgyUsesBaseSlugsAndNumericFamilies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := AgyCatalog{"claude-opus-5-10", "claude-opus-5-5", "gemini-4-neon", "gemini-5.10-neon", "gemini-5.9-neon", "gemini-pro-orchestrator-neon"}
-	if !slices.Equal(catalog, want) {
-		t.Fatalf("normalized = %v, want %v", catalog, want)
+	if len(catalog) != 7 {
+		t.Fatalf("lost exact keys: %v", catalog)
+	}
+	r := catalog.Resolve("1.2", "Gemini 4 Neon (XHigh)", "low")
+	if r.Model != "Gemini 4 Neon (XHigh)" || r.Key != "gemini-4-neon" || r.Level != "xhigh" || r.Effort != "" {
+		t.Fatal(r)
+	}
+	if r := catalog.Resolve("1.2", "hydrogen", "high"); r.Model != "hydrogen" || r.Key != "" || r.Effort != "high" {
+		t.Fatal(r)
+	}
+	var old AgyCatalog
+	if err := json.Unmarshal([]byte(`["gemini-4-neon"]`), &old); err != nil {
+		t.Fatal(err)
+	}
+	if r := old.Resolve("1.2", "neon", "medium"); r.Key != "gemini-4-neon" || r.Level != "" {
+		t.Fatal(r)
 	}
 	for request, expected := range map[string]string{
 		"neon": "gemini-5.10-neon", "opus": "claude-opus-5-10",
@@ -51,5 +64,15 @@ func TestAgyLiteralModelCanEncodeItsEffort(t *testing.T) {
 		if AgyModelHasEffort(model) {
 			t.Errorf("%q unexpectedly encoded effort", model)
 		}
+	}
+}
+
+func TestAgyConflictingSeriesKeepOnlyTheExactKeys(t *testing.T) {
+	catalog := AgyCatalog{{ID: "gemini-4-opus"}, {ID: "claude-opus-5-5-high"}, {ID: "gemini-6-opus"}}
+	if r := catalog.Resolve("1.2", "opus", "medium"); r.Key != "" || r.Model != "opus" || r.Effort != "medium" {
+		t.Fatalf("ambiguous family selected a series: %+v", r)
+	}
+	if r := catalog.Resolve("1.2", "claude-opus-5-5-high", "low"); r.Key != "claude-opus-5-5" || r.Level != "high" || r.Effort != "" {
+		t.Fatalf("lost the exact key: %+v", r)
 	}
 }

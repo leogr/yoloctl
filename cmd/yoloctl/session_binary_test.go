@@ -11,12 +11,18 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/session"
 	"github.com/spf13/cobra"
 )
 
 func swapBinarySeams(t *testing.T, tty, active bool, prepare func(context.Context, *container.Client) error) {
 	t.Helper()
 	oldTTY, oldActive, oldPrepare := stdinIsTerminalFn, holderUnitActiveFn, ensureVMBinaryFn
+	oldState := holderUnitStateFn
+	t.Cleanup(func() { holderUnitStateFn = oldState })
+	holderUnitStateFn = func(ctx context.Context, c *container.Client, name string) (bool, error) {
+		return holderUnitActiveFn(ctx, c, name), nil
+	}
 	stdinIsTerminalFn = func(io.Reader) bool { return tty }
 	holderUnitActiveFn = func(context.Context, *container.Client, string) bool { return active }
 	ensureVMBinaryFn = prepare
@@ -105,6 +111,11 @@ func TestSessionBinaryFailurePrecedesBoxMutation(t *testing.T) {
 			}
 			mutations := filepath.Join(home, "box-mutations")
 			t.Setenv("FAKE_LIMA_BOX_MUTATIONS", mutations)
+			oldProbe := probeVMMarkerFn
+			t.Cleanup(func() { probeVMMarkerFn = oldProbe })
+			probeVMMarkerFn = func(context.Context, *container.Client, string) (session.Marker, bool, error) {
+				return session.Marker{}, false, nil
+			}
 			unavailable := errors.New("test: missing or mismatched session executable")
 			swapBinarySeams(t, true, false, func(context.Context, *container.Client) error { return unavailable })
 			err = runSpaceCommand(t, newRootCmd(), append(args, "--space", "work", "--no-autoupdate")...)

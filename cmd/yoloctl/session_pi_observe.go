@@ -99,7 +99,7 @@ func hasPiHolderEvidence(box boxstate.Box) bool {
 		return false
 	}
 	_, holder := provenLaunch(box)
-	return holder != "" || untrackedPiConversation(box.Conversation)
+	return holder != "" || untrackedRecipeSelector(box) != "" || untrackedPiConversation(box.Conversation)
 }
 
 // piFailureView returns the current holder's failure and whether its snapshot

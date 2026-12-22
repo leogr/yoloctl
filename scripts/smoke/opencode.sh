@@ -71,7 +71,7 @@ assert selection["launch"] == {"model": "yolo-smoke/smoke-model", "effort": "hig
 ' "$1"
 }
 "$YOLOCTL" box set "$BOX" --space "$SMOKE_SPACE" --model yolo-smoke/smoke-model --effort high
-"$YOLOCTL" box restart "$BOX" --space "$SMOKE_SPACE" --new-session --no-attach --no-autoupdate
+"$YOLOCTL" box restart "$BOX" --space "$SMOKE_SPACE" --agent-session=new --no-attach --no-autoupdate
 check_opencode_launch saved
 "$YOLOCTL" box set "$BOX" --space "$SMOKE_SPACE" --model= --effort=
 check_opencode_launch cleared

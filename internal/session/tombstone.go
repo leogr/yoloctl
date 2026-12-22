@@ -45,9 +45,15 @@ type Marker struct {
 	// launch (UnitSpec.LaunchToken). It binds the holder to one conversation
 	// reservation; it is not a secret and grants nothing. Empty for holders
 	// started without one, including every older build's.
-	LaunchToken    string          `yaml:"launch_token,omitempty"`
+	LaunchToken string `yaml:"launch_token,omitempty"`
+	// LaunchPolicy and Tracked describe this launch even after a declaration edit.
+	// An empty policy is a marker from a holder with no mode evidence.
+	LaunchPolicy   string          `yaml:"launch_policy,omitempty"`
+	Tracked        bool            `yaml:"tracked,omitempty"`
+	Run            RunIdentity     `yaml:"run,omitempty"`
 	ModelSelection *ModelSelection `yaml:"model_selection,omitempty"`
 	// ModelStatsSession matches the opaque session in this holder's stats.
+	// It binds the marker even when there is no model selection.
 	ModelStatsSession string `yaml:"model_stats_session,omitempty"`
 }
 
@@ -58,6 +64,19 @@ func (m Marker) Identity() string {
 		return ""
 	}
 	return fmt.Sprintf("%d@%s", m.HolderPID, m.StartedAt.UTC().Format(time.RFC3339Nano))
+}
+
+// ValidLaunchPolicy checks the mode and tracking bit carried by the holder.
+// A legacy or non-agent holder can omit both.
+func ValidLaunchPolicy(mode string, tracked bool) bool {
+	switch mode {
+	case "keep", "new":
+		return tracked
+	case "", "unmanaged", "unsupported":
+		return !tracked
+	default:
+		return false
+	}
 }
 
 // ValidLaunchToken reports whether t is a launch correlation token: 32

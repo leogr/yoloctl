@@ -43,3 +43,36 @@ func TestRunIdentityReachesTheHolderUnit(t *testing.T) {
 		}
 	}
 }
+
+func TestLaunchPolicyReachesHolderUnit(t *testing.T) {
+	for _, tt := range []struct {
+		policy         string
+		tracked, valid bool
+	}{
+		{"keep", true, true}, {"new", true, true}, {"unmanaged", false, true}, {"unsupported", false, true},
+		{"", false, true}, {"", true, false}, {"new", false, false}, {"unmanaged", true, false}, {"other", false, false},
+	} {
+		spec := UnitSpec{Agentbox: "coder", Argv: []string{"codex"}, LaunchPolicy: tt.policy, Tracked: tt.tracked}
+		args, err := holderUnitArgs(spec)
+		if (err == nil) != tt.valid {
+			t.Fatalf("%+v: %v", tt, err)
+		}
+		if !tt.valid {
+			continue
+		}
+		i := slices.Index(args, "--launch-policy")
+		if tt.policy == "" {
+			if i >= 0 {
+				t.Fatalf("%+v: %q", tt, args)
+			}
+			continue
+		}
+		tracked := "--tracked=false"
+		if tt.tracked {
+			tracked = "--tracked=true"
+		}
+		if i < 0 || !slices.Equal(args[i:i+3], []string{"--launch-policy", tt.policy, tracked}) {
+			t.Fatalf("%+v: %q", tt, args)
+		}
+	}
+}

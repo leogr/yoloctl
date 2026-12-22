@@ -6,11 +6,10 @@ OpenCode v1.19.6 with a local synthetic provider. [13](#source-13)
 [FACT] Managed OpenCode starts the default full TUI without an ID on its
 first launch. After a foreground prompt establishes the box's root, its
 next tracked launch uses `opencode --session ID` with its ordinary arguments.
-`--new-session` and `agent_session.resume: never` start fresh. Attaching to a
-live holder keeps that terminal. An explicit selector, mini/network mode or
-non-default OpenCode command uses manual policy when unset. There is no
+`--agent-session=new` and `agent_session.default: new` start fresh. Attaching to a
+live holder keeps that terminal. Personal arguments leave the session setting unchanged. There is no
 saved-file check for OpenCode's database. If the exact ID cannot be opened,
-the shared failed-resume handling retains it and offers `--new-session`.
+the shared failed-resume handling retains it and offers `--agent-session=new`.
 [1](#source-1) [2](#source-2) [3](#source-3) [4](#source-4)
 
 [FACT] The `yolo.agent.observe-opencode` feature installs the two reporters
@@ -47,7 +46,7 @@ shows “OpenCode selection cannot be saved for managed resume.” The prompt
 reports carry identity. A separate [foreground snapshot](opencode-observation.md)
 supplies state, model, effort, context and version for the paired root. [7](#source-7) [8](#source-8) [9](#source-9) [10](#source-10) [11](#source-11)
 
-[FACT] `--new-session` retires a record that has only a launch, too: a
+[FACT] `--agent-session=new` retires a record that has only a launch, too: a
 learn launch has no assigned or current root until its first report is
 folded, and that report may already be in the observation file. Retiring
 the launch leaves the next start nothing of it to fold, so it starts fresh
@@ -95,6 +94,6 @@ Reattaching does not resubmit them. [24](#source-24)
 19. <a id="source-19"></a> [Composed image identity](../../internal/agentboximage/composed.go#L50-L83) — recipe changes select a new tag.
 20. <a id="source-20"></a> [OpenCode writer mode](../../helpers/agent-observe/src/opencode.rs#L14-L160) — `opencode_id`, `hook`: prompt and runtime envelope checks and the shared `writer::write`; `TestAgentObserveOpenCode` in reporter_linux_test.go.
 21. <a id="source-21"></a> [Fresh-session image guard](../../cmd/yoloctl/session_remedy.go#L298-L319) — resolves image drift before admitting a fresh managed launch.
-22. <a id="source-22"></a> [New-session retirement](../../cmd/yoloctl/session_identity.go#L446-L470) — `retireForNewSession`.
+22. <a id="source-22"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L274-L335) — retirement before fresh allocation.
 23. <a id="source-23"></a> [Restart regression](../../cmd/yoloctl/opencode_test.go#L405) — an unfolded learned root after `applySessionStart` with a new session.
 24. <a id="source-24"></a> [Launch and resume regression](../../cmd/yoloctl/opencode_test.go#L314) — `TestOpenCodeResumeThroughTrackedLaunch`. Verified at `311d6eb1e` and accompanying changes.

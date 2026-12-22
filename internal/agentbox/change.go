@@ -159,7 +159,7 @@ func requestedContainerChange(old, next *Config) (RequestedChange, error) {
 		Replacement: causes,
 		Restart:     !bytes.Equal(policy, actual.PolicyContent),
 		NextSession: !slices.Equal(old.AgentExtraArgs, next.AgentExtraArgs) || !slices.Equal(old.SessionCommand, next.SessionCommand) ||
-			old.ResumePolicy() != next.ResumePolicy() || old.Model != next.Model || old.Effort != next.Effort,
+			old.SessionDefault() != next.SessionDefault() || old.Model != next.Model || old.Effort != next.Effort,
 		Ports:    len(add)+len(remove) != 0,
 		Triggers: !slices.EqualFunc(old.Triggers, next.Triggers, func(a, b trigger.Entry) bool { return reflect.DeepEqual(a, b) }),
 	}, nil

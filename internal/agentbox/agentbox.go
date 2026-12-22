@@ -34,10 +34,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// SchemaVersion is the on-disk schema version. Every saved file has
-// `schema_version: 1`. Open rejects any other version (yoloctl is
-// pre-release — there is no prior on-disk format to migrate from).
-const SchemaVersion = 1
+// SchemaVersion is the current box declaration format. Only explicit
+// space upgrade can convert an earlier declaration.
+const SchemaVersion = 2
 
 const (
 	fileMode os.FileMode = 0o644
@@ -117,9 +116,7 @@ type Config struct {
 	RoleText *string             `yaml:"role_text,omitempty"` // Set by yoloctl when selecting a custom role, including an empty file.
 	Template *TemplateProvenance `yaml:"template,omitempty"`
 
-	// AgentSession selects how yoloctl owns the agent's conversation identity
-	// when its profile declares a session block. Nil leaves the policy unset:
-	// manual when AgentExtraArgs carry an identity argument, otherwise last.
+	// AgentSession sets the launch default. Omission means keep.
 	AgentSession *AgentSession `yaml:"agent_session,omitempty"`
 
 	// SessionCommand is the persisted argv for an agentless managed session.
@@ -203,27 +200,23 @@ func (t TemplateProvenance) String() string {
 	return t.Reference + ", variant " + t.Variant
 }
 
-// AgentSession is a box's conversation-identity policy.
+// AgentSession contains only the persisted default, never a launch override.
 type AgentSession struct {
-	// Resume is last (resume the box's conversation on every start), never
-	// (a new conversation on every start) or manual (yoloctl assigns and
-	// resumes nothing; agent_extra_args own identity).
-	Resume string `yaml:"resume,omitempty"`
+	Default string `yaml:"default" json:"default"`
 }
 
-// Conversation resume policies a manifest may declare.
 const (
-	AgentSessionResumeLast   = "last"
-	AgentSessionResumeNever  = "never"
-	AgentSessionResumeManual = "manual"
+	AgentSessionKeep      = "keep"
+	AgentSessionNew       = "new"
+	AgentSessionUnmanaged = "unmanaged"
 )
 
-// ResumePolicy returns the declared policy, or "" when it is unset.
-func (c *Config) ResumePolicy() string {
+// SessionDefault distinguishes omission from an explicit keep.
+func (c *Config) SessionDefault() string {
 	if c.AgentSession == nil {
 		return ""
 	}
-	return c.AgentSession.Resume
+	return c.AgentSession.Default
 }
 
 // Resources holds per-agentbox kernel-resource limits forwarded to
@@ -374,6 +367,9 @@ func Load(space, name string) (*Config, error) {
 	}
 	c, err := ParseManifest(raw)
 	if err != nil {
+		if errors.Is(err, ErrSchemaOne) {
+			return nil, storedSchemaOne{space}
+		}
 		if unsupportedSavedManifestSetting(err) {
 			return nil, fmt.Errorf("%w. Run yoloctl space upgrade %s to update the stored declaration", err, space)
 		}
@@ -405,7 +401,23 @@ func Open(path string) (*Config, error) {
 // ParseManifest accepts exactly one strict declaration, without resolving any
 // filesystem path. Validation against catalogs and grants is a separate step.
 func ParseManifest(raw []byte) (*Config, error) {
-	return parseManifest(raw, strictyaml.Decode)
+	c, err := parseManifest(raw, strictyaml.Decode)
+	if err != nil {
+		// Classify the version even when the retired field failed strict decoding.
+		if IsSchemaOne(raw) {
+			return nil, ErrSchemaOne
+		}
+		var fields struct {
+			Session map[string]any `yaml:"agent_session"`
+		}
+		if yaml.Unmarshal(raw, &fields) == nil {
+			if retired := RetiredSessionSetting(fields.Session); retired != nil {
+				return nil, retired
+			}
+		}
+		return nil, err
+	}
+	return c, nil
 }
 
 func parseManifest(raw []byte, decode func([]byte, any) error) (*Config, error) {
@@ -428,8 +440,25 @@ func parseManifest(raw []byte, decode func([]byte, any) error) (*Config, error) 
 	if _, err := c.DeclaredHelperFamily(); err != nil {
 		return nil, err
 	}
-	if c.SchemaVersion != SchemaVersion {
-		return nil, fmt.Errorf("schema_version %d not supported (this build supports %d)", c.SchemaVersion, SchemaVersion)
+	if err := checkSchema(c.SchemaVersion); err != nil {
+		return nil, err
+	}
+	if c.AgentSession == nil {
+		// yaml.v3 clears the pointer on explicit null. Only omission is valid.
+		var doc struct {
+			Session yaml.Node `yaml:"agent_session"`
+		}
+		if err := yaml.Unmarshal(raw, &doc); err != nil {
+			return nil, err
+		}
+		if doc.Session.Kind != 0 {
+			return nil, ValidateSessionDefault("")
+		}
+	}
+	if c.AgentSession != nil {
+		if err := ValidateSessionDefault(c.AgentSession.Default); err != nil {
+			return nil, err
+		}
 	}
 	c.dropEphemeralPaths()
 	return c, nil
@@ -601,6 +630,11 @@ func (c *Config) validateAccount() error {
 //     absolute target and a positive size, masking no other mount
 //   - Env keys are non-empty (values are literal, non-secret by convention)
 func (c *Config) Validate() error {
+	if c.SchemaVersion != 0 {
+		if err := checkSchema(c.SchemaVersion); err != nil {
+			return err
+		}
+	}
 	if err := c.Triggers.Validate(); err != nil {
 		return err
 	}
@@ -652,12 +686,10 @@ func (c *Config) Validate() error {
 	}
 	if c.AgentSession != nil {
 		if !c.HasAgent() {
-			return errors.New("agent_session requires a real agent (generic-shell boxes must leave it empty)")
+			return ErrAgentlessSession
 		}
-		switch c.AgentSession.Resume {
-		case AgentSessionResumeLast, AgentSessionResumeNever, AgentSessionResumeManual:
-		default:
-			return fmt.Errorf("agent_session.resume %q must be last, never or manual", c.AgentSession.Resume)
+		if err := ValidateSessionDefault(c.SessionDefault()); err != nil {
+			return err
 		}
 	}
 	if len(c.SessionCommand) > 0 {

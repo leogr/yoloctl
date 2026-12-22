@@ -110,50 +110,42 @@ func TestNewSessionCompactionAtRunnerRestartCheck(t *testing.T) {
 	}
 }
 
-func TestPiInterruptPreservesRestoredDraft(t *testing.T) {
-	for _, restore := range []bool{false, true} {
-		name := "empty after Escape"
-		if restore {
-			name = "restored draft"
-		}
-		t.Run(name, func(t *testing.T) {
+func TestPiInterruptRestartsWithoutTypingOrEscaping(t *testing.T) {
+	for _, choice := range []string{"no", "yes"} {
+		t.Run(choice, func(t *testing.T) {
 			idle := Frame{Rows: 5, Cols: 80, Lines: []string{"", "────────", "", "────────", "1%/10k pi"}, CursorRow: 2}
 			working := wire(idle)
 			working.Lines[1] = "──── pi working ────"
-			after := wire(idle)
-			if restore {
-				after.Lines[2], after.CursorCol = "existing work", 13
-			}
-			fake := newFakeAgent(t, working)
-			fake.onText = func(f *fakeAgent, text string) []Frame { return []Frame{typedOn(f.frame, text)} }
-			term := &scripted{fakeAgent: fake, after: map[string]Frame{"escape": after}}
+			term := newFakeAgent(t, idle)
 			r := builtinRecipe(t, "new-session")
 			screens, _, err := r.ScreensFor("pi")
 			if err != nil {
 				t.Fatal(err)
 			}
 			old := NewSessionForeground{ID: "original"}
+			restarts := 0
 			run := Run{
-				Recipe: r, Source: SourceBuiltin, Name: "new-session", Inputs: map[string]string{"interrupt": "yes"}, vars: map[string]string{},
-				term: &session{t: term, screens: screens, newSession: &newSessionProof{old: old, enrollment: "one"}},
+				Recipe: r, Source: SourceBuiltin, Name: "new-session", Inputs: map[string]string{"interrupt": choice}, vars: map[string]string{},
+				term: &session{t: term, screens: screens, newSession: &newSessionProof{old: old, enrollment: "one", restartAllowed: true}},
 				Box: Box{
 					Fields: map[string]string{"agent": "pi", "adapter": "pi", "name": "worker", "space": "dev"},
 					NewSession: func(context.Context, string) (NewSessionEvidence, error) {
-						return NewSessionEvidence{Foreground: old, StatusRead: true, Connected: true, Enrollment: "one", ReadAt: time.Now()}, nil
+						term.set(working)
+						return NewSessionEvidence{Foreground: old, StatusRead: true, Connected: true, Enrollment: "one", ReadAt: time.Now(), CanRestart: true}, nil
+					},
+					RestartNewSession: func(_ context.Context, proof NewSessionRestartProof) (Terminal, error) {
+						restarts++
+						if !proof.Interrupt {
+							t.Fatal("restart lacks interrupt authorization")
+						}
+						return newFakeAgent(t, idle), nil
 					},
 				},
 			}
-			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-			defer cancel()
-			run.typeText(ctx, &Step{Type: &TypeStep{Text: "/new", On: Names{"prompt_empty"}}})
-			want := []string{"key escape"}
-			if !restore {
-				run.submit(ctx, &Step{Submit: &Submit{NewSession: "switch"}})
-				want = append(want, "text /new", "key enter")
-			}
-			if !slices.Equal(term.events, want) || run.stopped != restore ||
-				restore && !strings.Contains(run.result.Reason, "draft after Escape") {
-				t.Fatalf("run = %+v, events = %v", run.result, term.events)
+			run.restartNewSession(t.Context(), &Step{})
+			if len(term.events) != 0 || choice == "yes" && (run.stopped || restarts != 1) ||
+				choice == "no" && (run.result.Outcome != OutcomeBusy || restarts != 0) {
+				t.Fatalf("run = %+v, restarts = %d, events = %v", run.result, restarts, term.events)
 			}
 		})
 	}

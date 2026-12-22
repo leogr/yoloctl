@@ -23,6 +23,7 @@ import (
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 	"github.com/spf13/cobra"
@@ -105,7 +106,7 @@ func TestDetachedRestartReportsOnlyItsSettledGenerationUnderQuiet(t *testing.T) 
 	}
 	oldStart := startSessionWithoutAttachFn
 	t.Cleanup(func() { startSessionWithoutAttachFn = oldStart })
-	startSessionWithoutAttachFn = func(ctx context.Context, c *container.Client, _, name string, _ io.Writer, _, _ bool) error {
+	startSessionWithoutAttachFn = func(ctx context.Context, c *container.Client, _, name string, _ io.Writer, _, _ bool, _ sessionStartOptions) error {
 		l := f.begin(cfg)
 		defer l.Release()
 		return l.launch(ctx, c, cfg, agentsession.KindResume, f.start(name))
@@ -114,7 +115,7 @@ func TestDetachedRestartReportsOnlyItsSettledGenerationUnderQuiet(t *testing.T) 
 	logger := prettylog.New(&shown, prettylog.Options{Format: prettylog.FormatPlain, Verbosity: prettylog.Quiet})
 	restore := logging.SetLogger(logger)
 	t.Cleanup(func() { _ = logger.Close(); restore() })
-	if err := startDetachedAgent(held(t.Context()), cfg, io.Discard, true, false, true); err != nil {
+	if err := startDetachedAgent(held(t.Context()), cfg, io.Discard, true, false, true, sessionStartOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	want := fmt.Sprintf("Box coder: the agent reported starting conversation %s without confirming a resume.", prior.Assigned.ID)
@@ -139,7 +140,10 @@ func (f *observeFixture) planObserved(cfg *agentbox.Config, opts sessionStartOpt
 	if err != nil {
 		return nil, err
 	}
-	if err := l.launch(f.t.Context(), container.New("work"), cfg, kind, f.start(cfg.Name)); err != nil {
+	ctx := context.WithValue(f.t.Context(), agyLaunchCatalogKey{}, agyCatalogLookup(func() (modelcatalog.AgyCatalog, string) {
+		return modelcatalog.AgyCatalog{{ID: "gemini-3-8-flash-high", Label: agyModelLabel}}, "1.5.3"
+	}))
+	if err := l.launch(ctx, container.New("work"), cfg, kind, f.start(cfg.Name)); err != nil {
 		return nil, err
 	}
 	rec, _, err := agentsession.Load("work", cfg.Name)
@@ -189,7 +193,8 @@ func TestLaunchCarriesTheGenerationOnlyWhenObservable(t *testing.T) {
 		t.Fatal(err)
 	}
 	argv := f.starts[0]
-	if len(argv) < 2 || argv[0] != "env" || argv[1] != "YOLOCTL_AGENT_GEN=1" {
+	selector := []string{"env", "-u", observe.EnvGeneration, "-u", observe.EnvLaunch, "YOLOCTL_AGENT_GEN=1"}
+	if i := slices.Index(argv, "claude"); i < len(selector) || !slices.Equal(argv[i-len(selector):i], selector) {
 		t.Fatalf("a bound launch carries its generation: %v", argv)
 	}
 	if rec.Observed == nil || rec.Observed.Generation != 1 || rec.Observed.Health != string(observe.HealthNoReport) {
@@ -210,8 +215,11 @@ func TestLaunchCarriesTheGenerationOnlyWhenObservable(t *testing.T) {
 		if err != nil || len(g.starts) != 1 {
 			t.Fatalf("%s: observation must never block a launch: %v", name, err)
 		}
-		if slices.ContainsFunc(g.starts[0], func(a string) bool { return strings.HasPrefix(a, observe.EnvGeneration) }) {
-			t.Errorf("%s: an unobservable launch got a generation: %v", name, g.starts[0])
+		// env -u takes bare names. Only an assignment selects a launch.
+		if slices.ContainsFunc(g.starts[0], func(a string) bool {
+			return strings.HasPrefix(a, observe.EnvGeneration+"=") || strings.HasPrefix(a, observe.EnvLaunch+"=")
+		}) {
+			t.Errorf("%s: an unobservable launch got a selector: %v", name, g.starts[0])
 		}
 		if rec.Observed == nil || (rec.Observed.Health != string(observe.HealthUnsupported) && rec.Observed.Health != string(observe.HealthUnavailable)) {
 			t.Errorf("%s: health not recorded: %+v", name, rec.Observed)
@@ -266,7 +274,7 @@ func TestPiResumeStartupExitKeepsScopedRepair(t *testing.T) {
 		wantCommand string
 	}{
 		{"validator", 1, session.PiResumeValidator, "yoloctl box recreate coder --space work"},
-		{"unverified", 1, session.PiResumeUnverified, "yoloctl box restart coder --space work --new-session"},
+		{"unverified", 1, session.PiResumeUnverified, "yoloctl box restart coder --space work --agent-session=new"},
 		{"same status without diagnostic", 1, "", ""},
 		{"former status collision", 78, "", ""},
 	} {
@@ -300,7 +308,7 @@ func TestPiResumeStartupExitKeepsScopedRepair(t *testing.T) {
 				if err := os.WriteFile(os.Getenv("TOMBSTONE_FIXTURE"), []byte(record), 0o600); err != nil {
 					t.Fatal(err)
 				}
-				f.tombstone[cfg.Name] = session.Tombstone{LaunchToken: token, ExitCode: tc.code, ExitedAt: sessionNow()}
+				readVMRecordedExitFn = session.ReadVMRecordedExit
 				return nil, waitForAttachSocket(t.Context(), c, cfg.Name, token)
 			})
 			var out strings.Builder
@@ -352,7 +360,7 @@ func TestPiTrackedLaunchKeepsItsOwnSavedSessionAndHolderBinding(t *testing.T) {
 		binding := observe.PiRecipeBinding(rec.Launch.Token)
 		dirIndex := slices.Index(argv, "PI_CODING_AGENT_DIR=/home/sandbox/.pi/agent")
 		bindingIndex := slices.Index(argv, observe.PiRecipeBindingEnv+"="+binding)
-		if argv[1] != "YOLOCTL_AGENT_GEN=1" || dirIndex < 0 || bindingIndex <= dirIndex || !slices.Contains(argv, "YOLOCTL_PI_RESUME_ID=") || argv[len(argv)-1] != "pi" {
+		if genIndex := slices.Index(argv, "YOLOCTL_AGENT_GEN=1"); genIndex <= dirIndex || dirIndex < 0 || bindingIndex <= genIndex || !slices.Contains(argv, "YOLOCTL_PI_RESUME_ID=") || argv[len(argv)-1] != "pi" {
 			t.Fatalf("tracked Pi wrapper and prefixes are out of order: %v", argv)
 		}
 	}
@@ -381,7 +389,7 @@ func TestPiTrackedLaunchKeepsItsOwnSavedSessionAndHolderBinding(t *testing.T) {
 	}
 	f.exit(first.Name, 0)
 	f.noteExit(first)
-	rec, err := f.planObserved(first, sessionStartOptions{NewSession: true})
+	rec, err := f.planObserved(first, sessionStartOptions{Override: "new"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -394,7 +402,7 @@ func TestPiTrackedLaunchKeepsItsOwnSavedSessionAndHolderBinding(t *testing.T) {
 	}}
 	f.exit(first.Name, 0)
 	f.noteExit(first)
-	first.AgentSession = &agentbox.AgentSession{Resume: "never"}
+	first.AgentSession = &agentbox.AgentSession{Default: "new"}
 	rec, err = f.planObserved(first, sessionStartOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -415,18 +423,25 @@ func TestPreviousGenerationIsDroppableOnlyAfterAClosedLaunch(t *testing.T) {
 	if _, err := f.planObserved(cfg, sessionStartOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	// Generation 2 ends without any same-token evidence: the box runs with
-	// no holder, so the launch becomes uncertain and only --new-session
-	// continues, without proof that launch 2 is gone.
+	// Neither keep nor new can skip settlement of a bound launch.
 	delete(f.marker, "coder")
 	f.unit["coder"] = false
-	if _, err := f.planObserved(cfg, sessionStartOptions{}); err == nil {
-		t.Fatal("an uncertain launch was replaced silently")
+	for _, mode := range []string{"keep", "new"} {
+		if _, err := f.planObserved(cfg, sessionStartOptions{Override: mode}); err == nil {
+			t.Fatalf("%s skipped settlement", mode)
+		}
 	}
-	if _, err := f.planObserved(cfg, sessionStartOptions{NewSession: true}); err != nil {
+	// Strict absence proves the launch ended without establishing an exit.
+	l := f.begin(cfg)
+	err := settlePreviousLaunch(held(t.Context()), nil, cfg, l.lock, "No session holder or marker remains.")
+	l.Release()
+	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(f.prepared, []string{"1/unproven", "2/gone", "3/unproven"}) {
+	if _, err := f.planObserved(cfg, sessionStartOptions{Override: "new"}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(f.prepared, []string{"1/unproven", "2/gone", "3/gone"}) {
 		t.Fatalf("previousGone comes only from a closed launch: %v", f.prepared)
 	}
 }
@@ -569,7 +584,7 @@ func TestTheNextStartResumesTheLastObservedConversation(t *testing.T) {
 		}
 	}
 	// An assigned conversation that the agent replaced with /clear, then
-	// --new-session: both are retired and a fresh one is chosen.
+	// --agent-session=new: both are retired and a fresh one is chosen.
 	f := newObserveFixture(t)
 	cfg := observedBox()
 	rec, err := f.planObserved(cfg, sessionStartOptions{})
@@ -580,18 +595,18 @@ func TestTheNextStartResumesTheLastObservedConversation(t *testing.T) {
 	f.reports[1] = []observe.Observation{{Offset: 10, Event: "SessionStart", SessionID: first, Source: "startup"}, {Offset: 20, Event: "SessionStart", SessionID: other, Source: "clear"}}
 	f.exit("coder", 0)
 	f.noteExit(cfg)
-	rec, err = f.planObserved(cfg, sessionStartOptions{NewSession: true})
+	rec, err = f.planObserved(cfg, sessionStartOptions{Override: "new"})
 	if err != nil || rec.Assigned.ID == first || rec.Assigned.ID == other || rec.Current != nil || slices.Contains(f.starts[1], "--resume") {
-		t.Fatalf("--new-session starts a fresh conversation: %v %+v %v", err, rec, f.starts)
+		t.Fatalf("--agent-session=new starts a fresh conversation: %v %+v %v", err, rec, f.starts)
 	}
 	if len(rec.Previous) != 2 || rec.Previous[0].ID != first || rec.Previous[1].ID != other || rec.Previous[1].Why != agentsession.WhyNewSession {
-		t.Fatalf("--new-session after a switch lists both: %+v", rec.Previous)
+		t.Fatalf("--agent-session=new after a switch lists both: %+v", rec.Previous)
 	}
 }
 
 // A resume that exits nonzero without any main-session report is failed; the
 // next start requests the same conversation again, says so once, and never
-// starts a new one. --new-session still does.
+// starts a new one. --agent-session=new still does.
 func TestAFailedResumeIsRetriedNeverReplaced(t *testing.T) {
 	f := newObserveFixture(t)
 	cfg := observedBox()
@@ -617,16 +632,16 @@ func TestAFailedResumeIsRetriedNeverReplaced(t *testing.T) {
 	if f.recordAtStart.Resume.Generation != 3 || rec.Resume.Outcome != agentsession.OutcomeUnverified {
 		t.Fatalf("the retry is a new request: %+v", rec.Resume)
 	}
-	want := "warning: session: the previous resume of " + assigned + " failed (agent exited with status 1 at 1970-01-01T00:03:20Z); retrying — yoloctl box restart coder --new-session starts a new conversation\n"
+	want := "warning: session: the previous resume of " + assigned + " failed (agent exited with status 1 at 1970-01-01T00:03:20Z). Retrying. To request a new conversation, run yoloctl box restart coder --space work --agent-session=new. This stops running work in the box and clears its tmpfs contents.\n"
 	if f.notices.String() != want {
 		t.Fatalf("one retry warning:\n%q\nwant\n%q", f.notices.String(), want)
 	}
-	// --new-session after a failed resume starts a new conversation.
+	// --agent-session=new after a failed resume starts a new conversation.
 	f.exit("coder", 1)
 	f.noteExit(cfg)
-	rec, err = f.planObserved(cfg, sessionStartOptions{NewSession: true})
+	rec, err = f.planObserved(cfg, sessionStartOptions{Override: "new"})
 	if err != nil || rec.Assigned.ID == assigned || rec.Previous[0].ID != assigned {
-		t.Fatalf("--new-session replaces a failed conversation: %v %+v", err, rec)
+		t.Fatalf("--agent-session=new replaces a failed conversation: %v %+v", err, rec)
 	}
 	// A nonzero exit after a reported resume is no failure, and a clean
 	// exit without a report is none either.
@@ -734,19 +749,20 @@ func TestViewsShowTheLiveLaunchsReportsWithoutWriting(t *testing.T) {
 	f.reports[1] = []observe.Observation{
 		{Offset: 10, Event: "SessionStart", SessionID: rec.Assigned.ID, Source: "startup", Model: "claude-sonnet-5-5", AgentTS: time.Unix(10, 0).UTC()},
 		{Offset: 20, Event: "Stop", Effort: "high", AgentTS: time.Unix(20, 0).UTC()},
+		{Offset: 25, Event: observe.StatusLine, SessionID: rec.Assigned.ID, Model: "claude-sonnet-5-5", Effort: "high", SelectionRead: true, AgentTS: time.Unix(25, 0).UTC()},
 		{Offset: 30, Event: "Stop", Effort: "max", Subagent: true, AgentTS: time.Unix(30, 0).UTC()},
 	}
 	before, mtime := recordBytes(t)
 	st := describe(t, cfg, f)
 	o := st.Observed
-	if o == nil || o.Live != "current" || o.Model.Value != "claude-sonnet-5-5" || o.Effort.Value != "high" || !o.Effort.At.Equal(time.Unix(20, 0)) {
-		t.Fatalf("the live holder's startup model and Stop effort are shown: %+v", o)
+	if o == nil || o.Live != "current" || o.Model == nil || o.Effort == nil || o.Model.Value != "claude-sonnet-5-5" || o.Effort.Value != "high" || !o.Effort.At.Equal(time.Unix(25, 0)) {
+		t.Fatalf("the live holder's complete status line selection is shown: %+v", o)
 	}
-	if !strings.Contains(st.Line(), "agent-reported model claude-sonnet-5-5, effort high") {
-		t.Fatalf("line: %q", st.Line())
+	if !strings.Contains(strings.Join(st.ReportLines(true), "\n"), "Model: claude-sonnet-5-5 · Effort: high") {
+		t.Fatalf("report lines: %q", st.ReportLines(true))
 	}
 	again := describe(t, cfg, f)
-	if !again.Observed.Effort.At.Equal(o.Effort.At) {
+	if again.Observed == nil || again.Observed.Effort == nil || !again.Observed.Effort.At.Equal(o.Effort.At) {
 		t.Fatal("a reread is never a new agent event")
 	}
 	after, mtime2 := recordBytes(t)
@@ -795,18 +811,22 @@ func TestViewsNeverShowAnotherGenerationsReports(t *testing.T) {
 func TestLiveJoinsFoldOnlyUnderTheSpaceOperation(t *testing.T) {
 	f := newObserveFixture(t)
 	cfg := observedBox()
-	if _, err := f.planObserved(cfg, sessionStartOptions{}); err != nil {
+	rec, err := f.planObserved(cfg, sessionStartOptions{})
+	if err != nil {
 		t.Fatal(err)
 	}
-	f.reports[1] = []observe.Observation{{Offset: 10, Event: "Stop", Effort: "medium", AgentTS: time.Unix(1, 0)}}
+	f.reports[1] = []observe.Observation{{Offset: 10, Event: observe.StatusLine, SessionID: rec.Assigned.ID, Model: "claude-sonnet-5-5", Effort: "medium", SelectionRead: true, AgentTS: time.Unix(1, 0)}}
 	before, _ := recordBytes(t)
 	foldLiveLaunch(t.Context(), "work", "coder")
 	if after, _ := recordBytes(t); string(after) != string(before) {
 		t.Fatal("a fast-path attach without the space operation wrote the record")
 	}
 	foldLiveLaunch(held(t.Context()), "work", "coder")
-	rec, _, _ := agentsession.Load("work", "coder")
-	if rec.Observed.Effort == nil || rec.Observed.Effort.Value != "medium" {
+	rec, _, err = agentsession.Load("work", "coder")
+	if err != nil || rec == nil {
+		t.Fatalf("read saved conversation: %v", err)
+	}
+	if !rec.Observed.CompleteSelection() || rec.Observed.Model.Value != "claude-sonnet-5-5" || rec.Observed.Effort.Value != "medium" {
 		t.Fatalf("a held live join persists the fold: %+v", rec.Observed)
 	}
 }
@@ -817,7 +837,7 @@ func TestNeverStartsFreshAfterADivergentLaunchButRefusesUncertainty(t *testing.T
 	const other = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
 	f := newObserveFixture(t)
 	cfg := observedBox()
-	cfg.AgentSession = &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeNever}
+	cfg.AgentSession = &agentbox.AgentSession{Default: agentbox.AgentSessionNew}
 	rec, err := f.planObserved(cfg, sessionStartOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -830,7 +850,7 @@ func TestNeverStartsFreshAfterADivergentLaunchButRefusesUncertainty(t *testing.T
 	if err != nil {
 		t.Fatalf("never must start fresh after a divergent launch: %v", err)
 	}
-	if rec.Assigned.ID == first || rec.Assigned.ID == other || rec.Previous[0].ID != first || rec.Previous[0].Why != agentsession.WhyNever || rec.Observed.Diverged != nil {
+	if rec.Assigned.ID == first || rec.Assigned.ID == other || rec.Previous[0].ID != first || rec.Previous[0].Why != agentsession.WhyNewSession || rec.Observed.Diverged != nil {
 		t.Fatalf("a fresh conversation, the old one retired by never, no divergence carried: %+v", rec)
 	}
 	// Launch 2 leaves no holder evidence: uncertain stays refused first.
@@ -846,10 +866,11 @@ func TestNeverStartsFreshAfterADivergentLaunchButRefusesUncertainty(t *testing.T
 func TestHeldEnsureEntryFoldsTheLiveLaunch(t *testing.T) {
 	f := newObserveFixture(t)
 	cfg := observedBox()
-	if _, err := f.planObserved(cfg, sessionStartOptions{}); err != nil {
+	rec, err := f.planObserved(cfg, sessionStartOptions{})
+	if err != nil {
 		t.Fatal(err)
 	}
-	f.reports[1] = []observe.Observation{{Offset: 10, Event: "Stop", Effort: "medium", AgentTS: time.Unix(1, 0)}}
+	f.reports[1] = []observe.Observation{{Offset: 10, Event: observe.StatusLine, SessionID: rec.Assigned.ID, Model: "claude-sonnet-5-5", Effort: "medium", SelectionRead: true, AgentTS: time.Unix(1, 0)}}
 	before, _ := recordBytes(t)
 	if _, err := ensureAgentSession(t.Context(), container.New("work"), "work", "coder", io.Discard, false, nil, sessionStartOptions{}); err != nil {
 		t.Fatal(err)
@@ -860,27 +881,30 @@ func TestHeldEnsureEntryFoldsTheLiveLaunch(t *testing.T) {
 	if _, err := ensureAgentSession(held(t.Context()), container.New("work"), "work", "coder", io.Discard, false, nil, sessionStartOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	rec, _, _ := agentsession.Load("work", "coder")
-	if rec.Observed.Effort == nil || rec.Observed.Effort.Value != "medium" {
+	rec, _, err = agentsession.Load("work", "coder")
+	if err != nil || rec == nil {
+		t.Fatalf("read saved conversation: %v", err)
+	}
+	if !rec.Observed.CompleteSelection() || rec.Observed.Model.Value != "claude-sonnet-5-5" || rec.Observed.Effort.Value != "medium" {
 		t.Fatalf("the held live join persists the fold: %+v", rec.Observed)
 	}
 }
 
 func TestBoxSessionTextShowsTheWholeObservation(t *testing.T) {
 	var out strings.Builder
-	writeBoxSession(&out, &boxSessionView{Box: "coder", Space: "work", Conversation: statusFixture()})
+	writeBoxSession(&out, &boxSessionView{Box: "coder", Space: "work", Session: boxSessionState{State: boxSessionRunning}, Conversation: statusFixture()})
 	text := out.String()
 	for _, want := range []string{
 		"Observed:     0b8f6e3c-1d2a-4f5b-8c7d-9e0f1a2b3c4d · resume · generation 3 · ok (agent-reported)",
-		"model claude-opus-5-5 (agent-reported by statusline at 2026-10-22T09:00:00Z, read 2026-10-22T09:00:00Z)",
-		"effort high (agent-reported by hook at",
-		"version 2.1.311 (agent-reported by statusline at",
-		"context 84000 of 200000 tokens, 42% (agent-reported by statusline at",
+		"Model: claude-opus-5-5 · Effort: high",
+		"Source: statusline · Reported at: 2026-10-22T09:00:00Z",
+		"version 2.1.311 (statusline at",
+		"context 84000 of 200000 tokens, 42% (statusline at",
 		"live reports read by this view",
 		"the agent switched from the assigned conversation to 5d1c0000-0000-4000-8000-000000000001 (clear), not yet folded",
 		"reported mismatch, not yet folded",
 		"Conversation: 0b8f6e3c-1d2a-4f5b-8c7d-9e0f1a2b3c4d  assigned 2026-10-22T09:00:00Z (switched)\n",
-		"Current:      5d1c0000-0000-4000-8000-000000000001 · last observed clear at 2026-10-22T09:00:00Z · next start resumes it\n",
+		"Current:      5d1c0000-0000-4000-8000-000000000001 · last observed clear at 2026-10-22T09:00:00Z\n",
 		"Selection:    reported by the agent\n",
 		"Previous:     5d1c0000-0000-4000-8000-000000000000  2026-10-22T09:00:00Z  new-session\n",
 		"              5d1c0000-0000-4000-8000-000000000002  2026-10-22T09:00:00Z  switched to 0b8f6e3c-1d2a-4f5b-8c7d-9e0f1a2b3c4d (resume)\n",
@@ -923,7 +947,7 @@ func TestBoxSessionTextNamesALearnedConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.Release()
-	if !slices.Equal(f.starts[0], []string{"env", "YOLOCTL_AGENT_GEN=1", "env", "-u", "YOLOCTL_PROMPT_FILE", "-u", teamSelectorEnv, "ANTHROPIC_CONFIG_DIR=/home/sandbox/.claude/anthropic", "CLAUDE_CONFIG_DIR=/home/sandbox/.claude", "DISABLE_AUTOUPDATER=1", "claude", "--dangerously-skip-permissions"}) {
+	if !slices.Equal(f.starts[0], []string{"env", "-u", "YOLOCTL_PROMPT_FILE", "-u", teamSelectorEnv, "ANTHROPIC_CONFIG_DIR=/home/sandbox/.claude/anthropic", "CLAUDE_CONFIG_DIR=/home/sandbox/.claude", "DISABLE_AUTOUPDATER=1", "env", "-u", observe.EnvGeneration, "-u", observe.EnvLaunch, "YOLOCTL_AGENT_GEN=1", "claude", "--dangerously-skip-permissions"}) {
 		t.Fatalf("a learn launch is today's argv with the generation: %v", f.starts[0])
 	}
 	const learned = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
@@ -943,7 +967,7 @@ func TestBoxSessionTextNamesALearnedConversation(t *testing.T) {
 	}
 }
 
-func TestCodexRestartsLeaveModelToTheSavedConversation(t *testing.T) {
+func TestCodexRestartsPreservePersonalArgsAfterResume(t *testing.T) {
 	f := newObserveFixture(t)
 	cfg := &agentbox.Config{
 		Name: "coder", Space: "work", Agent: "codex", Account: "main",
@@ -957,8 +981,8 @@ func TestCodexRestartsLeaveModelToTheSavedConversation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := append([]string{"env", "YOLOCTL_AGENT_GEN=" + strconv.Itoa(gen),
-			"env", "-u", "YOLOCTL_PROMPT_FILE", "-u", teamSelectorEnv, "CODEX_HOME=/home/sandbox/.codex", "codex"}, args...)
+		want := append([]string{"env", "-u", "YOLOCTL_PROMPT_FILE", "-u", teamSelectorEnv, "CODEX_HOME=/home/sandbox/.codex",
+			"env", "-u", observe.EnvGeneration, "-u", observe.EnvLaunch, "YOLOCTL_AGENT_GEN=" + strconv.Itoa(gen), "codex"}, args...)
 		if got := f.starts[gen-1]; !slices.Equal(got, want) {
 			t.Fatalf("launch %d argv = %q, want %q", gen, got, want)
 		}
@@ -966,7 +990,7 @@ func TestCodexRestartsLeaveModelToTheSavedConversation(t *testing.T) {
 	}
 	fresh := append(slices.Clone(defaults), cfg.AgentExtraArgs...)
 	resume := append([]string{"resume", id}, defaults...)
-	resume = append(resume, "--no-alt-screen")
+	resume = append(resume, cfg.AgentExtraArgs...)
 	launch(1, sessionStartOptions{}, fresh)
 	now := time.Unix(10, 0).UTC()
 	f.reports[1] = []observe.Observation{
@@ -987,21 +1011,25 @@ func TestCodexRestartsLeaveModelToTheSavedConversation(t *testing.T) {
 	}
 	f.exit(cfg.Name, 0)
 	f.noteExit(cfg)
-	launch(4, sessionStartOptions{NewSession: true}, fresh)
+	launch(4, sessionStartOptions{Override: "new"}, fresh)
 }
 
-func TestManualCodexResumeKeepsBoxModel(t *testing.T) {
+func TestUnmanagedCodexKeepsPersonalArguments(t *testing.T) {
 	cfg := &agentbox.Config{
 		Name: "coder", Space: "work", Agent: "codex", Account: "main",
 		AgentExtraArgs: []string{"resume", "7c9e6679-7425-40de-944b-e07fc1f90ae7", "-m", "gpt-6.1-sol"},
 	}
+	if tracking, _, err := sessionTrackingFor(cfg); err != nil || tracking == nil {
+		t.Fatalf("personal arguments changed tracking: %v", err)
+	}
+	cfg.AgentSession = &agentbox.AgentSession{Default: agentbox.AgentSessionUnmanaged}
 	tracking, _, err := sessionTrackingFor(cfg)
 	if err != nil || tracking != nil {
-		t.Fatalf("manual Codex launch tracked: %v (%v)", tracking, err)
+		t.Fatalf("unmanaged Codex launch tracked: %v (%v)", tracking, err)
 	}
 	got, _, err := resolveSessionArgv(t.Context(), cfg)
 	want := []string{"env", "-u", "YOLOCTL_PROMPT_FILE", "-u", teamSelectorEnv, "CODEX_HOME=/home/sandbox/.codex",
-		"codex", "--ask-for-approval", "never", "--sandbox", "danger-full-access",
+		"env", "-u", observe.EnvGeneration, "-u", observe.EnvLaunch, "codex", "--ask-for-approval", "never", "--sandbox", "danger-full-access",
 		"resume", "7c9e6679-7425-40de-944b-e07fc1f90ae7", "-m", "gpt-6.1-sol"}
 	if err != nil || !slices.Equal(got, want) {
 		t.Fatalf("manual argv = %q (%v), want %q", got, err, want)

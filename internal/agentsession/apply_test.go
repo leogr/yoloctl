@@ -84,6 +84,24 @@ func TestApplyMismatchKeepsBothIDs(t *testing.T) {
 	}
 }
 
+func TestStartupSelectionRequiresACompleteReportForThisLaunch(t *testing.T) {
+	r := resuming()
+	r.BeginObservation(3, observe.HealthNoReport, "")
+	for _, tc := range []struct {
+		gen    uint64
+		effort string
+		want   bool
+	}{{2, "low", false}, {3, "", false}, {3, "low", true}} {
+		current := line(tc.gen, 10, observe.StatusLine, func(o *observe.Observation) {
+			o.SessionID, o.Model, o.Effort = convA, "claude-sonnet-5-5", tc.effort
+		})
+		report := r.StartupObservation(result(3, observe.HealthOK, current), Fold{StatusLineIdentity: true})
+		if report.SelectionReported != tc.want || r.Observed.CompleteSelection() {
+			t.Fatalf("startup snapshot %+v: %+v", tc, report)
+		}
+	}
+}
+
 func TestStartupObservationKeepsDecidingReportOnPrivateCopy(t *testing.T) {
 	for _, tt := range []struct {
 		name, event, source, firstID, outcome string
@@ -185,7 +203,7 @@ func TestApplyIgnoresOtherGenerationsAndStartsNewOnesEmpty(t *testing.T) {
 	r.applyDefault(result(3, observe.HealthOK,
 		line(3, 10, "SessionStart", func(o *observe.Observation) { o.SessionID, o.Source, o.Model = convA, "resume", "" }),
 		line(3, 20, "Stop", func(o *observe.Observation) { o.Effort = "high" })))
-	if r.Observed.Model != nil || r.Observed.Effort.Value != "high" {
+	if r.Observed.Model != nil || r.Observed.Effort != nil {
 		t.Fatalf("a missing model stays unknown: %+v", r.Observed)
 	}
 	// The next launch (generation 4) begins without generation 3's values.
@@ -200,8 +218,8 @@ func TestApplyIgnoresOtherGenerationsAndStartsNewOnesEmpty(t *testing.T) {
 func TestApplyRereadsAndReemissionChangeNothing(t *testing.T) {
 	r := resuming()
 	first := result(3, observe.HealthOK,
-		line(3, 10, "SessionStart", func(o *observe.Observation) { o.SessionID, o.Source, o.Model = convA, "resume", "claude-sonnet-5-5" }),
-		line(3, 20, "Stop", func(o *observe.Observation) { o.Effort = "low" }))
+		line(3, 10, "SessionStart", start(convA, "resume")),
+		line(3, 20, observe.StatusLine, func(o *observe.Observation) { o.SessionID, o.Model, o.Effort = convA, "claude-sonnet-5-5", "low" }))
 	r.applyDefault(first)
 	stamped := *r.Observed.Effort
 	if r.applyDefault(first) {
@@ -212,9 +230,9 @@ func TestApplyRereadsAndReemissionChangeNothing(t *testing.T) {
 	rewritten := result(3, observe.HealthGap,
 		line(3, 10, "SessionStart", start(convB, "startup")),
 		line(3, 20, "Stop", func(o *observe.Observation) { o.Effort, o.AgentTS = "max", time.Unix(9999, 0) }),
-		line(3, 30, "PostModelSwitch", func(o *observe.Observation) { o.Model = "claude-opus-5-5" }))
+		line(3, 30, observe.StatusLine, func(o *observe.Observation) { o.SessionID, o.Model, o.Effort = convA, "claude-opus-5-5", "low" }))
 	r.applyDefault(rewritten)
-	if *r.Observed.Effort != stamped || r.Observed.ID != convA || r.Resume.Outcome != OutcomeResumed {
+	if r.Observed.Effort.Value != stamped.Value || r.Observed.Effort.At.Equal(time.Unix(9999, 0)) || r.Observed.ID != convA || r.Resume.Outcome != OutcomeResumed {
 		t.Fatalf("re-emitted lines were applied again: %+v %+v", r.Observed, r.Resume)
 	}
 	if r.Observed.Model.Value != "claude-opus-5-5" || r.Observed.Health != string(observe.HealthGap) {
@@ -229,7 +247,7 @@ func TestApplyRereadsAndReemissionChangeNothing(t *testing.T) {
 func TestApplyKeepsSubagentReportsOutOfBoxValues(t *testing.T) {
 	r := resuming()
 	r.applyDefault(result(3, observe.HealthOK,
-		line(3, 10, "Stop", func(o *observe.Observation) { o.Effort = "medium" }),
+		line(3, 10, observe.StatusLine, func(o *observe.Observation) { o.SessionID, o.Model, o.Effort = convA, "model", "medium" }),
 		line(3, 20, "SubagentStop", func(o *observe.Observation) { o.Effort, o.SessionID, o.Subagent = "max", convB, true }),
 		line(3, 30, "Stop", func(o *observe.Observation) { o.Effort, o.Subagent = "low", true })))
 	if r.Observed.Effort.Value != "medium" || r.Observed.ID != "" || r.Resume.Outcome != OutcomeUnverified {
@@ -270,8 +288,8 @@ func TestStatusLineLabelsObservationOfTheCurrentLaunch(t *testing.T) {
 	r.applyDefault(result(3, observe.HealthOK,
 		line(3, 10, "SessionStart", func(o *observe.Observation) { o.SessionID, o.Source, o.Model = convA, "resume", "claude-opus-5-5" }),
 		line(3, 20, "Stop", func(o *observe.Observation) { o.Effort = "high" })))
-	st := &Status{Provider: "claude", Policy: "last (default)", Launch: launchView(r.Launch), Resume: resumeView(r.Resume), Observed: observedView(r.Observed)}
-	if got := st.Line(); !strings.Contains(got, "resume resumed · observation ok (agent-reported model claude-opus-5-5, effort high)") {
+	st := &Status{Provider: "claude", Policy: "keep (default)", Launch: launchView(r.Launch), Resume: resumeView(r.Resume), Observed: observedView(r.Observed)}
+	if got := st.Line(); !strings.Contains(got, "resume resumed · observation ok") {
 		t.Fatalf("line = %q", got)
 	}
 	r.BeginObservation(3, observe.HealthUnsupported, "add yolo.agent.observe")
@@ -321,7 +339,7 @@ func TestApplyKeepsTheFirstDivergenceForTheLaunch(t *testing.T) {
 // shaped it: model, effort, version and context, no identity decision.
 func statusLine(model, effort string, ctx *observe.Context) func(*observe.Observation) {
 	return func(o *observe.Observation) {
-		o.SessionID, o.Model, o.Effort, o.Version, o.Context = convB, model, effort, "2.1.311", ctx
+		o.SessionID, o.Model, o.Effort, o.Version, o.Context = convA, model, effort, "2.1.311", ctx
 	}
 }
 
@@ -344,12 +362,12 @@ func TestApplyTakesValuesFromTheStatusLine(t *testing.T) {
 	if o.ID != convA || o.Diverged != nil || r.Resume.Outcome != OutcomeResumed {
 		t.Fatalf("a status line never changes identity, divergence or outcome: %+v %+v", o, r.Resume)
 	}
-	// A later hook Stop updates effort only; a status line without context
-	// or version keeps the last ones; unknown used tokens stay unknown.
+	// A later partial hook cannot update the pair. A complete status line
+	// without context or version keeps those groups.
 	r.applyDefault(result(3, observe.HealthOK,
 		line(3, 30, "Stop", func(o *observe.Observation) { o.Effort = "max" }),
-		line(3, 40, observe.StatusLine, func(o *observe.Observation) { o.Model = "claude-fable-5-1" })))
-	if o.Effort.Value != "max" || o.Effort.Source != SourceHook || o.Model.Value != "claude-fable-5-1" ||
+		line(3, 40, observe.StatusLine, func(o *observe.Observation) { o.SessionID, o.Model, o.Effort = convA, "claude-fable-5-1", "max" })))
+	if o.Effort.Value != "max" || o.Effort.Source != SourceStatusLine || o.Model.Value != "claude-fable-5-1" ||
 		o.Version.Value != "2.1.311" || *o.Context.Percent != 42 {
 		t.Fatalf("partial reports: %+v", o)
 	}
@@ -360,14 +378,14 @@ func TestApplyTakesValuesFromTheStatusLine(t *testing.T) {
 	if err := r.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	st := &Status{Provider: "claude", Policy: "last (default)", Launch: launchView(r.Launch), Resume: resumeView(r.Resume), Observed: observedView(r.Observed)}
-	if got := st.Line(); !strings.Contains(got, "(agent-reported model claude-fable-5-1, effort max, context 0%)") {
+	st := &Status{Provider: "claude", Policy: "keep (default)", Launch: launchView(r.Launch), Resume: resumeView(r.Resume), Observed: observedView(r.Observed)}
+	if got := st.Line(); !strings.Contains(got, "observation ok") {
 		t.Fatalf("line = %q", got)
 	}
 	lines := strings.Join(st.Observed.Lines(), "\n")
 	for _, want := range []string{
 		"model claude-fable-5-1 (agent-reported by statusline at 1970-01-01T00:34:00Z",
-		"effort max (agent-reported by hook at",
+		"effort max (agent-reported by statusline at",
 		"version 2.1.311 (agent-reported by statusline at",
 		"context 0% of 1000000 tokens (agent-reported by statusline at",
 	} {
@@ -605,11 +623,11 @@ func TestApplySavesAReportWithoutASessionGroup(t *testing.T) {
 	r := resuming()
 	cost := 0.52
 	r.applyDefault(result(3, observe.HealthOK, line(3, 20, observe.StatusLine, func(o *observe.Observation) {
-		o.SessionID, o.Model = convA, "m1"
+		o.SessionID, o.Model, o.Effort = convA, "m1", "low"
 		o.Session = &observe.Session{CostUSD: &cost}
 	})))
 	r.applyDefault(result(3, observe.HealthOK, line(3, 30, observe.StatusLine, func(o *observe.Observation) {
-		o.SessionID, o.Model = convA, "m2"
+		o.SessionID, o.Model, o.Effort = convA, "m2", "high"
 	})))
 	if err := r.Validate(); err != nil {
 		t.Fatal(err)
@@ -793,8 +811,8 @@ func TestApplyFoldsCodexReports(t *testing.T) {
 		t.Fatalf("a compaction keeps the conversation: %+v %+v", r.Current, r.Divergence())
 	}
 	o := r.Observed
-	if o.Model == nil || o.Model.Value != "gpt-5.6-sol" || o.Model.Source != SourceHook {
-		t.Fatalf("the Stop hook's model is the latest: %+v", o.Model)
+	if o.Model == nil || o.Model.Value != "gpt-5.6-luna" || o.Model.Source != SourceQuery {
+		t.Fatalf("the complete query remains the selection: %+v", o.Model)
 	}
 	if o.Effort == nil || o.Effort.Value != "high" || o.Effort.Source != SourceQuery {
 		t.Fatalf("the daemon read's effort: %+v", o.Effort)
@@ -827,7 +845,7 @@ func TestApplyAppliesAQueryOnlyToItsThread(t *testing.T) {
 	if r.Current == nil || r.Current.ID != convB {
 		t.Fatalf("the switch is folded: %+v", r.Current)
 	}
-	if o.Model == nil || o.Model.Value != "model-b" || o.Effort == nil || o.Effort.Value != "high" {
+	if o.Model != nil || o.Effort != nil {
 		t.Fatalf("a stale or unlabelled read overwrote the new thread's values: %+v %+v", o.Model, o.Effort)
 	}
 	if o.State == nil || o.State.Kind != observe.StateWorking || o.State.Source != SourceQuery {
@@ -922,14 +940,14 @@ func TestApplyFoldsTheAgentState(t *testing.T) {
 	if c == nil || c.Size != 0 || c.Percent != nil || c.Used == nil || *c.Used != 172000 || c.Source != SourceHook || r.Validate() != nil {
 		t.Fatalf("used-only context: %+v %v", c, r.Validate())
 	}
-	st := &Status{Provider: "codex", Policy: "last (default)", Launch: launchView(r.Launch), Resume: resumeView(r.Resume), Observed: observedView(r.Observed)}
-	if got := st.Line(); !strings.Contains(got, "context 172000 tokens used") {
+	st := &Status{Provider: "codex", Policy: "keep (default)", Launch: launchView(r.Launch), Resume: resumeView(r.Resume), Observed: observedView(r.Observed)}
+	if got := strings.Join(st.ReportLines(true), "\n"); !strings.Contains(got, "context 172000 tokens used") {
 		t.Fatalf("line = %q", got)
 	}
 	// Text views name a wait for people, on the line and in the details.
 	r.applyDefault(result(3, observe.HealthOK, line(3, 3, "PermissionRequest", func(o *observe.Observation) { o.State = observe.StateWaitingPermission })))
 	st.Observed = observedView(r.Observed)
-	if got := st.Line(); !strings.Contains(got, "state waiting for permission") {
+	if got := strings.Join(st.ReportLines(true), "\n"); !strings.Contains(got, "state waiting for permission") {
 		t.Fatalf("line = %q", got)
 	}
 	if got := strings.Join(st.Observed.Lines(), "\n"); !strings.Contains(got, "state waiting for permission (agent-reported by") {

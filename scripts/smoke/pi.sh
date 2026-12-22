@@ -63,7 +63,7 @@ assert selection["launch"] == {"provider": "yolo-smoke", "model": "smoke-model",
 ' "$1"
 }
 "$YOLOCTL" box set "$BOX" --space "$SMOKE_SPACE" --model yolo-smoke/smoke-model --effort high
-"$YOLOCTL" box restart "$BOX" --space "$SMOKE_SPACE" --new-session --no-attach --no-autoupdate
+"$YOLOCTL" box restart "$BOX" --space "$SMOKE_SPACE" --agent-session=new --no-attach --no-autoupdate
 check_pi_launch saved
 "$YOLOCTL" box set "$BOX" --space "$SMOKE_SPACE" --model= --effort=
 check_pi_launch cleared

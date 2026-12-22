@@ -158,7 +158,7 @@ func validateChatAttachCommand(cmd *cobra.Command, space string, args []string) 
 		if given != 0 || outside {
 			return errors.New("an existing-holder recipe attachment cannot include chat identities")
 		}
-		return validateRecipeExistingPiAttach(cmd, space, args[0])
+		return validateRecipeExistingAttach(cmd, space, args[0])
 	}
 	if given == 0 {
 		// No chat identity: only the exact running session a caller read
@@ -248,17 +248,18 @@ func validateChatAttachCommand(cmd *cobra.Command, space string, args []string) 
 	return nil
 }
 
-// validateRecipeExistingPiAttach is the exact box-use path for Pi profiles
-// without tracked launches. The holder's own marker still gates the stream.
-func validateRecipeExistingPiAttach(cmd *cobra.Command, space, name string) error {
+// A declaration alone retains the existing Pi attach contract. The original
+// holder of new-session also carries its verified untracked launch selector.
+func validateRecipeExistingAttach(cmd *cobra.Command, space, name string) error {
 	flags := cmd.Flags()
-	declaration, _ := flags.GetString(recipeDeclarationFlag)
+	identity, _ := flags.GetString(recipeDeclarationFlag)
+	declaration, selector, selected := strings.Cut(identity, ":")
 	boxUse, _ := flags.GetBool("box-use")
 	_, holder := chatAttachExpected(cmd)
 	if !boxUse || layout.ValidateIdentity(declaration) != nil || holder == "" {
 		return errors.New("an existing-holder recipe attachment requires box use, a declaration and a holder")
 	}
-	for _, name := range []string{"chat-generation", "chat-allow-start", newSessionFlag, "exec", "interactive", "passthrough", chatViewFlag} {
+	for _, name := range []string{"chat-generation", "chat-allow-start", sessionFlag, "exec", "interactive", "passthrough", chatViewFlag} {
 		if flags.Changed(name) {
 			return errors.New("an existing-holder recipe attachment cannot change the attach mode or start a session")
 		}
@@ -267,14 +268,32 @@ func validateRecipeExistingPiAttach(cmd *cobra.Command, space, name string) erro
 	if err != nil {
 		return err
 	}
-	if box.Name != name || existingPiRecipeLaunch(box, box.Config) != (recipeLaunch{Holder: holder, Declaration: declaration}) {
+	if box.Name != name {
+		return errExactSessionChanged
+	}
+	if selected {
+		if selector == "" || selector != untrackedRecipeSelector(box) || box.Config.ID != declaration || box.Session.Holder != holder {
+			return errExactSessionChanged
+		}
+		return nil
+	}
+	if existingPiRecipeLaunch(box, box.Config) != (recipeLaunch{Holder: holder, Declaration: declaration}) {
 		return errExactSessionChanged
 	}
 	return nil
 }
 
 func existingPiRecipeLaunch(state boxstate.Box, cfg *agentbox.Config) recipeLaunch {
-	if !runningPiHolder(state, cfg) || cfg.ID == "" || !untrackedPiConversation(state.Conversation) {
+	if !runningPiHolder(state, cfg) || cfg.ID == "" {
+		return recipeLaunch{}
+	}
+	// The matched holder's mode survives inventory encoding. A one-launch
+	// override can differ from the saved default in Conversation.
+	if state.Session.LaunchPolicy != "" {
+		if state.Session.LaunchPolicy != agentbox.AgentSessionUnmanaged || state.Session.Tracked {
+			return recipeLaunch{}
+		}
+	} else if !untrackedPiConversation(state.Conversation) {
 		return recipeLaunch{}
 	}
 	return recipeLaunch{Holder: state.Session.Holder, Declaration: cfg.ID}
@@ -286,7 +305,7 @@ func runningPiHolder(state boxstate.Box, cfg *agentbox.Config) bool {
 }
 
 func untrackedPiConversation(st *agentsession.Status) bool {
-	return st != nil && (st.Note == agentsession.Untracked || !st.Tracked && strings.HasPrefix(st.Policy, string(agentsession.PolicyManual)))
+	return st != nil && (st.Note == agentsession.Untracked || !st.Tracked && strings.HasPrefix(st.Policy, string(agentsession.PolicyUnmanaged)))
 }
 
 func validateChatAttachIdentity(r *managedchat.Room, boxes []boxstate.Box, expected managedchat.AttachTarget, allowStart bool) error {

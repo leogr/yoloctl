@@ -148,6 +148,45 @@ date, tell the team, and from then on follow the new way exactly.
 - Changes that do not touch the process (wording, typos) are listed in one line; ask whether to adopt them.
 - Until the person answers, keep working the way `TEAM.md` says now.
 
+**When you adopt a new skill version, check the box arguments.**
+
+1. The manager divides the boxes among the coordinators and covers the rest.
+   Review each box once with `yoloctl box inspect BOX --json`. Compare the saved
+   model, effort, role and extra argument list with the current rules. Inspect
+   shows the saved role. Keep private values out of chat and notes.
+2. Check the saved agent session default too. If
+   --agent-session-default=unmanaged or an intended launch with
+   --agent-session=unmanaged would leave the moved settings out, leave that box
+   unchanged and tell the manager. Check that the profile can use the settings
+   you plan to move. For Pi and OpenCode, move a model only when its provider is
+   explicit. If the setting or profile is unclear or you cannot preserve every
+   remaining argument exactly, leave that box unchanged and tell the manager. Do
+   these checks before making any change to the box.
+3. Before removing a Claude `--settings` wake override of `messages`, confirm
+   that the box uses managed chat and has the manager or coordinator role
+   installed. Use the existing installation result for this box and role. A
+   later change can make that result stale. If installation is pending or
+   uncertain, leave that box unchanged and tell the manager. Do not reinstall
+   the role or restart the box to check.
+4. Move model and effort options into `yoloctl box set BOX --model MODEL
+   --effort LEVEL`. Set only the fields you are moving. Remove the options and
+   their values from the extra arguments. Remove the confirmed redundant wake
+   override. Keep unrelated settings. Remove a `--settings` argument and its
+   value together only if nothing else remains in that setting.
+5. Include `--agent-extra-args` with the remaining list in the same save. It
+   replaces the whole list. Keep the order, argument boundaries and CSV quoting.
+   If nothing remains, use `--agent-extra-args=` to clear the list. Use
+   `--agent-extra-args='""'` for one empty argument. Preserve personal
+   arguments, including prompt text. If a value has no clear equivalent or
+   conflicts with another choice, leave that box unchanged and ask the person
+   through the manager.
+6. Check the saved declaration again. Report the boxes changed and anything
+   deferred to the manager. The arguments change at the next launch. With
+   --agent-session-default=keep, yoloctl asks the agent to restore the previous
+   conversation with its existing settings when available. It sends the saved
+   request on an eligible new conversation. Check what the agent reported. Do
+   not restart a box for this cleanup.
+
 ## When the startup text changes (manager)
 
 The rules and the roles are in each box's startup text. A new version

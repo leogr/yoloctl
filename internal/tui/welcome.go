@@ -156,7 +156,7 @@ func makeWelcomeTip(status WelcomeStatus, space, cwd, login, prefix string) welc
 			"space upgrade "+space, "\n  (it restarts sessions and asks before recreating any box)")
 	case WelcomeNoOperator:
 		return welcomeCommandTip("Tip: an operator is an agent that manages boxes for you, with full authority over this space. To create one, type:",
-			"box create space-commander --agent claude --operator --agent-extra-args --model,claude-opus-5-5,--effort,medium", "")
+			"box create space-commander --agent claude --operator --model opus --effort medium", "")
 	case WelcomeNoChat:
 		return welcomeCommandTip("Tip: your space has no chat room yet. To create it, type:", "chat ensure", "")
 	case WelcomeChatMove:

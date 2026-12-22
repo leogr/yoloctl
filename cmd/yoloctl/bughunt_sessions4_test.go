@@ -71,7 +71,7 @@ func TestBughuntSessions4SpaceStopKeepsTheReportedConversation(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				err = applySessionStart(lock, f.tracking(agent.cfg), true, false, io.Discard)
+				err = settlePreviousLaunch(held(t.Context()), container.New("work"), agent.cfg, lock, sessionEndedBeforeStart)
 				lock.Release()
 				if err != nil {
 					t.Fatal(err)

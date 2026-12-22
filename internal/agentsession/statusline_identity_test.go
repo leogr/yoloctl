@@ -21,6 +21,7 @@ const agyLabel = "Gemini 3.8 Flash (High)"
 func agyLine(id, model string, edit func(*observe.Observation)) func(*observe.Observation) {
 	return func(o *observe.Observation) {
 		o.SessionID, o.Model, o.Version = id, model, "1.5.3"
+		o.SelectionRead, o.EffortKind = true, observe.EffortDefault
 		if edit != nil {
 			edit(o)
 		}
@@ -93,8 +94,8 @@ func TestApplyLearnsTheConversationFromAStatusLine(t *testing.T) {
 	if d := r.Divergence(); d == nil || d.ID != convB || d.Source != SourceStatusLine {
 		t.Fatalf("a later conversation is the divergence: %+v", d)
 	}
-	if got := r.Carried(convB); got.Model != "Gemini 3.8 Pro" {
-		t.Fatalf("B's own model: %+v", got)
+	if got := r.Carried(convB); got.Model != "" {
+		t.Fatalf("an unverified label cannot be carried for B: %+v", got)
 	}
 	if got := r.Carried(convA); got.Model != "" {
 		t.Fatalf("A carries B's model: %+v", got)
@@ -102,6 +103,7 @@ func TestApplyLearnsTheConversationFromAStatusLine(t *testing.T) {
 	if err := r.Validate(); err != nil {
 		t.Fatal(err)
 	}
+	r.SandboxReplaced("previous run ended", t0)
 	if err := r.Allocate(KindResume, t0); err != nil {
 		t.Fatal(err)
 	}

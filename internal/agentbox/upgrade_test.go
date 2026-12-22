@@ -197,7 +197,7 @@ func TestOrdinarySavedDeclarationReportsUpgradeRemedy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	base := "schema_version: 1\nname: legacy\nspace: work\nimage: img:1\n"
+	base := "schema_version: 2\nname: legacy\nspace: work\nimage: img:1\n"
 	for _, tc := range []struct {
 		field  string
 		remedy bool

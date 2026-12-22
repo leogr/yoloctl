@@ -436,3 +436,22 @@ func TestModelSelectionMatchesRealHolderStats(t *testing.T) {
 		})
 	}
 }
+
+func TestLaunchPolicyWithoutSelectionMatchesRealHolderStats(t *testing.T) {
+	opts, _ := testPaths(t)
+	opts.LaunchToken = "0123456789abcdef0123456789abcdef"
+	opts.LaunchPolicy = "unmanaged"
+	fs := startFakeSandbox(t, opts.SSHSocket)
+	res := runHolderAsync(t.Context(), opts)
+	<-fs.started
+	stats := pollStats(t, opts.AttachSocket)
+	marker, err := readSessionFile[Marker](opts.MarkerPath)
+	fs.exit(0)
+	if r := <-res; r.err != nil || r.status != 0 {
+		t.Fatalf("holder exit: %+v", r)
+	}
+	if err != nil || marker.LaunchPolicy != "unmanaged" || marker.Tracked || marker.ModelSelection != nil ||
+		marker.LaunchToken != opts.LaunchToken || stats.Session == "" || marker.ModelStatsSession != stats.Session {
+		t.Fatalf("launch proof missing: %+v, %v; stats = %+v", marker, err, stats)
+	}
+}

@@ -22,7 +22,7 @@ func agyBox(args ...string) *agentbox.Config {
 
 // agyStatusLine is one main status line report naming conversation id.
 func agyStatusLine(off int64, id, model string) observe.Observation {
-	return observe.Observation{Offset: off, Event: observe.StatusLine, SessionID: id, Model: model, Version: "1.5.3", AgentTS: time.Unix(off, 0).UTC()}
+	return observe.Observation{Offset: off, Event: observe.StatusLine, SessionID: id, Model: model, Effort: "high", Version: "1.5.3", AgentTS: time.Unix(off, 0).UTC()}
 }
 
 func describeAgy(t *testing.T, cfg *agentbox.Config, f *observeFixture) *agentsession.Status {
@@ -36,7 +36,7 @@ func describeAgy(t *testing.T, cfg *agentbox.Config, f *observeFixture) *agentse
 
 // An agy box learns its conversation from the status line (view, live and
 // persisted folds alike), resumes it with --conversation and carries its own
-// model label as one argument after the box's --model; --new-session learns
+// model label as one argument before the box's --model; --agent-session=new learns
 // afresh with the box's arguments only.
 func TestAgyLearnsFromItsStatusLineAndResumesWithItsModel(t *testing.T) {
 	const conv = "0f8fad5b-d9cb-469f-a165-70867728950e"
@@ -77,9 +77,9 @@ func TestAgyLearnsFromItsStatusLineAndResumesWithItsModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	argv := f.starts[1]
-	want := []string{"env", "YOLOCTL_AGENT_GEN=2", "env", "-u", "YOLOCTL_PROMPT_FILE", "-u", teamSelectorEnv, "AGY_CLI_DISABLE_AUTO_UPDATE=true",
+	want := []string{"env", "-u", "YOLOCTL_PROMPT_FILE", "-u", teamSelectorEnv, "AGY_CLI_DISABLE_AUTO_UPDATE=true", "env", "-u", observe.EnvGeneration, "-u", observe.EnvLaunch, "YOLOCTL_AGENT_GEN=2",
 		"agy", "--conversation", conv, "--dangerously-skip-permissions", "--sandbox=false",
-		"--model", "gemini-box-default", "--model", agyModelLabel}
+		"--model", agyModelLabel, "--model", "gemini-box-default", "--effort", "medium"}
 	if !slices.Equal(argv, want) {
 		t.Fatalf("resume argv\n got %q\nwant %q", argv, want)
 	}
@@ -91,13 +91,13 @@ func TestAgyLearnsFromItsStatusLineAndResumesWithItsModel(t *testing.T) {
 	f.exit("coder", 0)
 	f.noteExit(cfg)
 
-	rec, err = f.planObserved(cfg, sessionStartOptions{NewSession: true})
+	rec, err = f.planObserved(cfg, sessionStartOptions{Override: "new"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if fresh := f.starts[2]; slices.Contains(fresh, "--conversation") || slices.Contains(fresh, agyModelLabel) ||
 		!slices.Equal(fresh[len(fresh)-len(box):], box) || rec.Launch.Kind != agentsession.KindLearn || rec.Assigned != nil {
-		t.Fatalf("--new-session learns afresh with the box's args: %v %+v", fresh, rec.Launch)
+		t.Fatalf("--agent-session=new learns afresh with the box's args: %v %+v", fresh, rec.Launch)
 	}
 	if len(rec.Previous) != 1 || rec.Previous[0].ID != conv || rec.Previous[0].Why != agentsession.WhyNewSession {
 		t.Fatalf("the learned conversation is retired: %+v", rec.Previous)
@@ -123,27 +123,26 @@ func TestAgyWithoutAReportLearnsAgain(t *testing.T) {
 	}
 }
 
-// agy defaults to last; never and manual stay respected, and its identity
-// arguments make an unset policy manual or refuse an explicit one.
+// Personal arguments never select or contradict a session default.
 func TestAgyResumePolicies(t *testing.T) {
 	newIdentityFixture(t)
-	if _, policy, err := sessionTrackingFor(agyBox()); err != nil || policy.Policy != agentsession.PolicyLast || policy.Declared {
-		t.Fatalf("agy defaults to last: %+v %v", policy, err)
+	if _, policy, err := sessionTrackingFor(agyBox()); err != nil || policy.Policy != agentsession.PolicyKeep || policy.Declared {
+		t.Fatalf("agy defaults to keep: %+v %v", policy, err)
 	}
 	for _, arg := range [][]string{{"--conversation", "0f8fad5b-d9cb-469f-a165-70867728950e"}, {"--conversation=x"}, {"--continue"}, {"-c"}} {
 		tr, policy, err := sessionTrackingFor(agyBox(arg...))
-		if err != nil || tr != nil || policy.Policy != agentsession.PolicyManual {
-			t.Errorf("%v: manual, untracked: %+v %v", arg, policy, err)
+		if err != nil || tr == nil || policy.Policy != agentsession.PolicyKeep {
+			t.Errorf("%v: keep, tracked: %+v %v", arg, policy, err)
 		}
 		explicit := agyBox(arg...)
-		explicit.AgentSession = &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeLast}
-		if _, _, err := sessionTrackingFor(explicit); err == nil || !strings.Contains(err.Error(), "--agent-session-resume manual") {
-			t.Errorf("%v with explicit last: %v", arg, err)
+		explicit.AgentSession = &agentbox.AgentSession{Default: agentbox.AgentSessionKeep}
+		if tr, _, err := sessionTrackingFor(explicit); err != nil || tr == nil {
+			t.Errorf("%v with explicit keep: %v", arg, err)
 		}
 	}
 	never := agyBox()
-	never.AgentSession = &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeNever}
-	if tr, policy, err := sessionTrackingFor(never); err != nil || tr == nil || policy.Policy != agentsession.PolicyNever {
+	never.AgentSession = &agentbox.AgentSession{Default: agentbox.AgentSessionNew}
+	if tr, policy, err := sessionTrackingFor(never); err != nil || tr == nil || policy.Policy != agentsession.PolicyNew {
 		t.Fatalf("never stays tracked: %+v %v", policy, err)
 	}
 }
@@ -153,7 +152,7 @@ func TestAgyNeverLearnsEachStart(t *testing.T) {
 	const conv = "0f8fad5b-d9cb-469f-a165-70867728950e"
 	f := newObserveFixture(t)
 	cfg := agyBox()
-	cfg.AgentSession = &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeNever}
+	cfg.AgentSession = &agentbox.AgentSession{Default: agentbox.AgentSessionNew}
 	if _, err := f.planObserved(cfg, sessionStartOptions{}); err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +164,7 @@ func TestAgyNeverLearnsEachStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	if argv := f.starts[1]; slices.Contains(argv, "--conversation") || slices.Contains(argv, agyModelLabel) || rec.Launch.Kind != agentsession.KindLearn ||
-		len(rec.Previous) != 1 || rec.Previous[0].ID != conv || rec.Previous[0].Why != agentsession.WhyNever {
+		len(rec.Previous) != 1 || rec.Previous[0].ID != conv || rec.Previous[0].Why != agentsession.WhyNewSession {
 		t.Fatalf("never learns afresh: %v %+v %+v", argv, rec.Launch, rec.Previous)
 	}
 }
@@ -206,7 +205,9 @@ func TestAgyResumeOutcomeFromTheStatusLine(t *testing.T) {
 		"Conversation: " + conv + "  assigned 1970-01-01T00:00:10Z (learned)\n",
 		"Resume:       requested " + conv + " · generation 2 · unverified; the status line reports it selected, which does not prove its history was restored\n",
 		"Observed:     " + conv + " · statusline · generation 2 · ok (agent-reported)\n",
-		"model " + agyModelLabel + " (agent-reported by statusline at",
+		"Model: " + agyModelLabel,
+		"Effort: high",
+		"Source: statusline · Reported at:",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("box session lacks %q:\n%s", want, text)
@@ -232,8 +233,8 @@ func TestAgyResumeOutcomeFromTheStatusLine(t *testing.T) {
 	if _, err := f.planObserved(cfg, sessionStartOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if argv := f.starts[2]; !slices.Contains(argv, other) || argv[len(argv)-1] != "Gemini 3.8 Pro" {
-		t.Fatalf("the next start resumes the reported conversation with its own model: %v", argv)
+	if argv := f.starts[2]; !slices.Contains(argv, other) || slices.Contains(argv, "--model") {
+		t.Fatalf("resume of the new foreground must omit the unverified label: %v", argv)
 	}
 }
 
@@ -283,8 +284,8 @@ func TestAgyFailedResumeRetriesWithTheBoxArguments(t *testing.T) {
 	if _, err := f.planObserved(cfg, sessionStartOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if argv := f.starts[1]; argv[len(argv)-1] != agyModelLabel || slices.Contains(argv, "--effort=medium") {
-		t.Fatalf("the resume carries the label and omits the inline effort: %v", argv)
+	if argv := f.starts[1]; !slices.Equal(argv[len(argv)-2-len(box):], slices.Concat([]string{"--model", agyModelLabel}, box)) {
+		t.Fatalf("the resume carries the label before the inline effort: %v", argv)
 	}
 	f.exit("coder", 1)
 	f.noteExit(cfg)
@@ -292,12 +293,12 @@ func TestAgyFailedResumeRetriesWithTheBoxArguments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "warning: session: the previous resume of " + conv + " failed (agent exited with status 1 at 1970-01-01T00:03:20Z); retrying — yoloctl box restart coder --new-session starts a new conversation\n"
+	want := "warning: session: the previous resume of " + conv + " failed (agent exited with status 1 at 1970-01-01T00:03:20Z). Retrying. To request a new conversation, run yoloctl box restart coder --space work --agent-session=new. This stops running work in the box and clears its tmpfs contents.\n"
 	if f.notices.String() != want {
 		t.Fatalf("retry warning:\n%q\nwant\n%q", f.notices.String(), want)
 	}
 	argv := f.starts[2]
-	if rec.Resume.Requested != conv || !slices.Contains(argv, conv) || slices.Contains(argv, agyModelLabel) || !slices.Equal(argv[len(argv)-len(box):], box) || len(rec.Previous) != 0 {
+	if rec.Resume.Requested != conv || !slices.Contains(argv, conv) || !slices.Contains(argv, agyModelLabel) || !slices.Equal(argv[len(argv)-len(box):], box) || len(rec.Previous) != 0 {
 		t.Fatalf("the retry keeps the conversation with the box's model and effort: %+v %v", rec.Resume, argv)
 	}
 }

@@ -40,6 +40,7 @@ func unsupportedSavedManifestSetting(err error) bool {
 type UpgradeProjection struct {
 	Config          *Config
 	Changed         bool
+	UnknownSettings bool
 	AddedTeam       bool
 	DroppedFeatures []string
 }
@@ -48,15 +49,24 @@ type UpgradeProjection struct {
 // caller supplies the successfully loaded user catalog. Inventory passes false
 // for addTeam so that a prospective feature cannot establish membership.
 func ProjectUpgradeManifest(raw []byte, userFeatures map[string]features.Feature, addTeam bool) (UpgradeProjection, error) {
-	c, err := ParseManifest(raw)
-	changed := err != nil
-	if changed {
-		c, err = parseManifest(raw, decodeUpgradeManifest)
+	current, err := upgradeSchema(raw)
+	if err != nil {
+		return UpgradeProjection{}, err
+	}
+	c, err := ParseManifest(current)
+	unknown := err != nil
+	if unknown {
+		var retired *RetiredSessionError
+		if errors.As(err, &retired) {
+			return UpgradeProjection{}, err
+		}
+
+		c, err = parseManifest(current, decodeUpgradeManifest)
 		if err != nil {
 			return UpgradeProjection{}, err
 		}
 	}
-	p := UpgradeProjection{Config: c, Changed: changed}
+	p := UpgradeProjection{Config: c, Changed: unknown || !bytes.Equal(raw, current), UnknownSettings: unknown}
 	eligible := addTeam && slices.Contains(c.Features, "yolo.chat.skill") && !slices.Contains(c.Features, "yolo.team")
 	kept := make([]string, 0, len(c.Features))
 	for _, name := range c.Features {
@@ -178,7 +188,8 @@ func ReadCorrectiveRole(raw []byte) (*Config, error) {
 }
 
 // ReadCorrectiveWorkdir reads only the box name and workdir of an invalid
-// declaration, for the notice about an ephemeral workdir's other folder.
+// declaration, for the notice about an ephemeral workdir's other folder and
+// for an edit of the workdir.
 func ReadCorrectiveWorkdir(raw []byte) (*Config, error) {
 	var old struct {
 		Name    string  `yaml:"name"`
@@ -191,6 +202,22 @@ func ReadCorrectiveWorkdir(raw []byte) (*Config, error) {
 	c := &Config{Name: old.Name, Space: old.Space, Workdir: old.Workdir}
 	c.dropEphemeralPaths()
 	return c, nil
+}
+
+// ReadCorrectiveBinds reads only the fields that say what a declaration binds,
+// also when another setting makes it invalid.
+func ReadCorrectiveBinds(raw []byte) (*Config, error) {
+	var c struct {
+		Space   string  `yaml:"space"`
+		Agent   string  `yaml:"agent"`
+		Account string  `yaml:"account"`
+		Workdir Workdir `yaml:"workdir"`
+		Mounts  []Mount `yaml:"mounts"`
+	}
+	if err := readCorrectiveFields(raw, []string{"space", "agent", "account", "workdir", "mounts"}, &c); err != nil {
+		return nil, err
+	}
+	return &Config{Space: c.Space, Agent: c.Agent, Account: c.Account, Workdir: c.Workdir, Mounts: c.Mounts}, nil
 }
 
 func readCorrectiveFields(raw []byte, names []string, out any) error {

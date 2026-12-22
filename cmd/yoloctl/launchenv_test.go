@@ -121,7 +121,7 @@ func TestResolveSessionArgv_AppendsAgentExtraArgs(t *testing.T) {
 		"ANTHROPIC_CONFIG_DIR=/home/sandbox/.claude/anthropic",
 		"CLAUDE_CONFIG_DIR=/home/sandbox/.claude",
 		"DISABLE_AUTOUPDATER=1",
-
+		"env", "-u", "YOLOCTL_AGENT_GEN", "-u", "YOLOCTL_AGENT_LAUNCH",
 		"claude",
 		"--dangerously-skip-permissions",
 		"--model",

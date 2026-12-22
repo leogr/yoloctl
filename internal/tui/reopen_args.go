@@ -213,7 +213,7 @@ func pinReopenArgs(args []string, resolve func() (string, error)) []string {
 
 func reopenAttachFlags(f *pflag.FlagSet) {
 	f.Bool("no-autoupdate", false, "")
-	f.Bool("new-session", false, "")
+	f.String("agent-session", "", "")
 	f.Bool("passthrough", false, "")
 	f.Bool("box-use", false, "")
 	f.String("chat-room-id", "", "")

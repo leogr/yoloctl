@@ -79,37 +79,62 @@ func resetObservationViewBudget() {
 // is unknown and views show only the persisted evidence.
 func init() {
 	agentsession.ReadCurrentReports = func(ctx context.Context, box string, gen uint64, cur observe.Cursor) (observe.Result, error) {
-		viewReads.Lock()
-		if viewReads.start.IsZero() {
-			viewReads.start = time.Now()
+		ctx, cancel, err := observationReadContext(ctx)
+		if err != nil {
+			return observe.Result{}, err
 		}
-		deadline := viewReads.start.Add(observationViewBudget)
-		parent := viewReads.parent
-		viewReads.Unlock()
-		if parent != nil {
-			if limit, ok := parent.Deadline(); ok && limit.Before(deadline) {
-				deadline = limit
-			}
-		}
-		if !time.Now().Before(deadline) {
-			return observe.Result{}, errors.New("skipped: this command's live-read budget is spent")
-		}
+		defer cancel()
+
 		dir, err := layout.AgentObserveDir(box)
 		uid, _, ok := observationOwnerFn()
 		if err != nil || !ok {
 			return observe.Result{}, observe.ErrUnavailable
 		}
-		ctx, cancel := context.WithDeadline(ctx, deadline)
-		defer cancel()
-		if parent != nil {
-			stop := context.AfterFunc(parent, cancel)
-			defer stop()
-			if parent.Err() != nil {
-				cancel()
-			}
-		}
 		return readObservationFn(ctx, dir, gen, cur, uid, sessionNow())
 	}
+	agentsession.ReadLaunchReports = func(ctx context.Context, box, selector string) (observe.LaunchSnapshot, error) {
+		ctx, cancel, err := observationReadContext(ctx)
+		if err != nil {
+			return observe.LaunchSnapshot{}, err
+		}
+		defer cancel()
+		dir, err := layout.AgentObserveDir(box)
+		uid, _, ok := observationOwnerFn()
+		if err != nil || !ok {
+			return observe.LaunchSnapshot{}, observe.ErrUnavailable
+		}
+		return observe.ReadLaunchSnapshot(ctx, dir, selector, uid, sessionNow())
+	}
+}
+
+func observationReadContext(ctx context.Context) (context.Context, context.CancelFunc, error) {
+	viewReads.Lock()
+	if viewReads.start.IsZero() {
+		viewReads.start = time.Now()
+	}
+	deadline := viewReads.start.Add(observationViewBudget)
+	parent := viewReads.parent
+	viewReads.Unlock()
+	if parent != nil {
+		if limit, ok := parent.Deadline(); ok && limit.Before(deadline) {
+			deadline = limit
+		}
+	}
+	if !time.Now().Before(deadline) {
+		return nil, nil, errors.New("skipped: this command's live-read budget is spent")
+	}
+
+	ctx, cancel := context.WithDeadline(ctx, deadline)
+
+	if parent != nil {
+		stop := context.AfterFunc(parent, cancel)
+		oldCancel := cancel
+		cancel = func() { stop(); oldCancel() }
+		if parent.Err() != nil {
+			cancel()
+		}
+	}
+	return ctx, cancel, nil
 }
 
 // foldLiveLaunch applies a live, launched session's new reports under the
@@ -129,6 +154,10 @@ func foldLaunchReports(ctx context.Context, space, name string, stoppingSpace bo
 	}
 	rec, ok, err := agentsession.Load(space, name)
 	if err != nil || !ok || !foldableLaunch(rec, stoppingSpace) {
+		return
+	}
+	last, _ := agentsession.LoadLastLaunch(space, name)
+	if last != nil && last.BoxID == rec.BoxID && last.Account == rec.Account && last.Provider == rec.Provider && !last.At.Before(rec.Launch.At) && (last.Generation != rec.Launch.Generation || last.Selector != observe.LaunchSelector(rec.Launch.Token)) {
 		return
 	}
 	// The record's agent's fold rule: applied lines are never folded again,
@@ -156,10 +185,47 @@ func foldLaunchReports(ctx context.Context, space, name string, stoppingSpace bo
 		return
 	}
 	res, err := readObservationFn(ctx, dir, gen, current.ObservationCursor(gen), uid, sessionNow())
-	if err != nil || current.Provider != rec.Provider || !current.Apply(res, agentsession.FoldFor(profile)) {
+	if err != nil || current.Provider != rec.Provider {
 		return
 	}
-	_ = agentsession.Save(lock, current)
+	changed := current.Apply(res, agentsession.FoldFor(profile))
+	if agentprofile.ModelAdapterFor(profile.Adapter) == agentprofile.ModelAgy {
+		if cfg, err := agentbox.Load(space, name); err == nil && cfg.ID == current.BoxID {
+			cfg.Agent, cfg.Account = current.Provider, current.Account
+			changed = current.ResolveListEffort(ctx, cfg, profile) || changed
+		}
+	}
+	if changed {
+		_ = agentsession.Save(lock, current)
+	}
+}
+
+// freezeSpaceReports retains the latest untracked sample before the VM
+// loses its tmpfs. Tracked boxes already used the regular generation fold.
+func freezeSpaceReports(ctx context.Context, cfg *agentbox.Config, ended bool) {
+	if cfg == nil || !spaceOperationHeld(ctx) {
+		return
+	}
+	last, err := agentsession.LoadLastLaunch(cfg.Space, cfg.Name)
+	if err != nil || last == nil || last.Generation != 0 || last.BoxID != cfg.ID || last.Frozen {
+		return
+	}
+	if spaceenv.Native() && !agentprofile.IsBuiltin(last.Provider) && spaceenv.CatalogDirectory() == spaceenv.Current().CatalogDir {
+		return
+	}
+	profile, err := lookupAgentProfile(last.Provider)
+	if err != nil {
+		return
+	}
+	lock, err := lockSessionBoxFn(cfg.Space, cfg.Name)
+	if err != nil {
+		return
+	}
+	defer lock.Release()
+	// Use the last holder's scope, even if a save has repointed the box.
+	previous := *cfg
+	previous.Account, previous.Agent = last.Account, last.Provider
+	_ = agentsession.SaveLastLaunchSample(ctx, lock, &previous, profile, ended)
 }
 
 func foldableLaunch(rec *agentsession.Record, stoppingSpace bool) bool {
@@ -231,27 +297,34 @@ func sourceLabel(source string) string {
 // before the next launch is planned. A box without a readable root has
 // nothing to fold; that never stops the start.
 func (l *trackedLaunch) observeCurrentLaunch(ctx context.Context, cfg *agentbox.Config) error {
-	rec := l.rec
-	if rec == nil || rec.Launch == nil || !rec.Observable(rec.Launch.Generation) {
+	if !foldSessionObservation(ctx, cfg, l.rec, l.profile) {
 		return nil
+	}
+	return l.save()
+}
+
+// A resume without a start can be called failed only after reading the
+// same generation and folding all eligible reports.
+func foldSessionObservation(ctx context.Context, cfg *agentbox.Config, rec *agentsession.Record, profile *agentprofile.Profile) bool {
+	if rec == nil || rec.Launch == nil || !rec.Observable(rec.Launch.Generation) {
+		return false
 	}
 	dir, err := layout.AgentObserveDir(cfg.Name)
 	uid, _, ok := observationOwnerFn()
 	if err != nil || !ok {
-		return nil
+		return false
 	}
 	gen := rec.Launch.Generation
 	res, err := readObservationFn(ctx, dir, gen, rec.ObservationCursor(gen), uid, sessionNow())
 	if err != nil {
-		return nil
+		return false
 	}
-	// Apply first: only a read that found no main-session start can settle
-	// a nonzero resume exit as failed.
-	changed := rec.Apply(res, agentsession.FoldFor(l.profile))
-	if !rec.SettleResume() && !changed {
-		return nil
+	if res.Cursor.Generation != gen {
+		return false
 	}
-	return l.save()
+	changed := rec.Apply(res, agentsession.FoldFor(profile))
+	changed = rec.ResolveListEffort(ctx, cfg, profile) || changed
+	return rec.SettleResume() || changed
 }
 
 // startupObservation samples only the newly settled launch's existing reports.
@@ -303,4 +376,41 @@ func startupConversationMessage(folded agentsession.StartupObservation, requeste
 		return fmt.Sprintf("the agent reported conversation %s.", folded.Current.ID)
 	}
 	return "started a new session. No conversation reported at startup."
+}
+
+// observationLaunchArgv goes inside the profile's environment wrapper so
+// inherited or profile-supplied selectors cannot survive. env holds at most
+// one controller-generated selector assignment for this actual launch.
+func observationLaunchArgv(argv, env []string) []string {
+	prefix := []string{"env", "-u", observe.EnvGeneration, "-u", observe.EnvLaunch}
+	return append(append(prefix, env...), argv...)
+}
+
+var prepareUntrackedObservationFn = observe.PrepareLaunch
+
+// prepareUntrackedObservation uses the same verified bind as a tracked
+// launch. Missing optional support returns no selector. retain names the
+// last proven untracked launch, whose evidence is still readable.
+func prepareUntrackedObservation(ctx context.Context, c *container.Client, cfg *agentbox.Config, token, retain string) ([]string, error) {
+	bound, err := observationBoundFn(ctx, c, cfg)
+	if errors.Is(err, agentbox.ErrObservationBind) {
+		return nil, fmt.Errorf("box %s: %w; nothing was launched — inspect it, or recover with yoloctl box recreate %s", cfg.Name, err, cfg.Name)
+	}
+	if err != nil || !bound {
+		return nil, nil
+	}
+	dir, err := layout.AgentObserveDir(cfg.Name)
+	uid, gid, ok := observationOwnerFn()
+	if err != nil || !ok {
+		return nil, nil
+	}
+	selector := observe.LaunchSelector(token)
+	err = prepareUntrackedObservationFn(dir, selector, retain, uid, gid)
+	if errors.Is(err, observe.ErrRootUnverified) {
+		return nil, fmt.Errorf("box %s binds an agent observation root that cannot be verified (%v); nothing was launched — inspect it, or recover with yoloctl box recreate %s", cfg.Name, err, cfg.Name)
+	}
+	if err != nil {
+		return nil, nil
+	}
+	return []string{observe.EnvLaunch + "=" + selector}, nil
 }

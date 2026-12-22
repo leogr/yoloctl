@@ -27,10 +27,12 @@ func TestReattachArgs(t *testing.T) {
 		{"root attach", []string{"attach", "claude", "--space", "dev"}, []string{"attach", "claude", "--space", "dev"}, "claude", true},
 		{"flag first", []string{"box", "attach", "--space", "dev", "api"}, []string{"box", "attach", "--space", "dev", "api"}, "api", true},
 		{"space= form", []string{"box", "attach", "--space=dev", "api", "--passthrough"}, []string{"box", "attach", "--space=dev", "api", "--passthrough"}, "api", true},
-		{"new session dropped", []string{"box", "attach", "api", "--new-session"}, []string{"box", "attach", "api"}, "api", true},
-		{"new session=true dropped", []string{"box", "attach", "--new-session=true", "api"}, []string{"box", "attach", "api"}, "api", true},
-		{"new session=false dropped", []string{"box", "attach", "api", "--new-session=false"}, []string{"box", "attach", "api"}, "api", true},
+		{"new session dropped", []string{"box", "attach", "api", "--agent-session", "new"}, []string{"box", "attach", "api"}, "api", true},
+		{"keep dropped", []string{"box", "attach", "--agent-session=keep", "api"}, []string{"box", "attach", "api"}, "api", true},
+		{"unmanaged dropped", []string{"box", "attach", "api", "--agent-session=unmanaged"}, []string{"box", "attach", "api"}, "api", true},
 		{"chat guards kept", chat, chat, "api", true},
+		{"option-like value", []string{"attach", "--chat-holder", "--agent-session", "--agent-session", "new", "api"}, []string{"attach", "--chat-holder", "--agent-session", "api"}, "api", true},
+		{"terminator", []string{"attach", "--agent-session=keep", "--", "api", "--agent-session=new"}, []string{"attach", "--", "api", "--agent-session=new"}, "api", true},
 		{"invalid name not shown", []string{"box", "attach", "Bad/Name"}, []string{"box", "attach", "Bad/Name"}, "", true},
 		{"help", []string{"box", "attach", "api", "--help"}, nil, "", false},
 		{"box-use", []string{"box", "attach", "api", "--box-use"}, nil, "", false},
@@ -89,14 +91,14 @@ func splitWithEnded(t *testing.T, m *model, ended *panes.Pane) (*tabs.Tab, *pane
 }
 
 // r on an ended box attach runs its own attach again in the same slot:
-// split, zoom and focus kept, --new-session dropped; the replaced
+// split, zoom and focus kept, --agent-session=new dropped; the replaced
 // session's late exit does not touch the new view.
 func TestEndedAttachReattachesInPlace(t *testing.T) {
 	old := executable
 	t.Cleanup(func() { executable = old })
 	executable = func() (string, error) { return truePath(t), nil } // never the test binary
 	m := newTestModel(t, 100, 26)
-	ended := endedAttach(t, "box", "attach", "api", "--space", "dev", "--new-session")
+	ended := endedAttach(t, "box", "attach", "api", "--space", "dev", "--agent-session=new")
 	tab, live := splitWithEnded(t, m, ended)
 	tab.Layout.ToggleZoom()
 	m.layoutTab(tab)
@@ -106,7 +108,7 @@ func TestEndedAttachReattachesInPlace(t *testing.T) {
 	p := tab.Focused()
 	if p == ended || p.Exited || !slices.Equal(p.Args, []string{"box", "attach", "api", "--space", "dev"}) ||
 		p.Command != "yoloctl box attach api --space dev" {
-		t.Fatalf("r re-attaches with the same attach minus --new-session: %q exited=%v", p.Args, p.Exited)
+		t.Fatalf("r re-attaches with the same attach minus --agent-session=new: %q exited=%v", p.Args, p.Exited)
 	}
 	if ps := tab.Layout.Panes(); len(ps) != 2 || ps[0] != live || ps[1] != p || p.Rect() != slot ||
 		tab.Layout.Zoomed() != p || m.focusPalette || len(m.tabs.Tabs) != 1 {

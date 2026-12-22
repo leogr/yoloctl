@@ -52,6 +52,7 @@ const FAILURE_CODES: &[&str] = &[
     "oauth_org_not_allowed",
     "cloud_credential_error",
     "server_error",
+    "model_not_found",
 ];
 
 fn notification_state(kind: &str) -> Option<&'static str> {
@@ -129,6 +130,10 @@ pub fn record(p: &Payload, ts: &str, pid: i64) -> Option<Line> {
         if !state.is_empty() {
             out.insert("state".into(), state.into());
         }
+    }
+    if event == "SessionStart" && out.get("source").and_then(Value::as_str) == Some("startup")
+        && p.get("pi_fresh") == Some(Value::Bool(true)) && out.contains_key("session_id") {
+        out.insert("pi_fresh".into(), true.into());
     }
     Some(out)
 }
@@ -220,7 +225,7 @@ fn correlate(lock: &File, key: &[u8], p: &Payload, out: &mut Option<Line>) -> Op
 /// `agent-observe`: one Claude hook.
 pub fn hook(run: &Run) {
     let ts = crate::timestamp(std::time::SystemTime::now());
-    let Some(gen) = writer::generation() else {
+    let Some(gen) = writer::selector() else {
         return;
     };
     let Some(raw) = crate::read_stdin(PAYLOAD_BYTES).filter(|r| r.len() <= PAYLOAD_BYTES) else {
@@ -266,12 +271,11 @@ pub fn statusline_record(
     if let Some(session) = text(p.get("session_id").as_ref(), 128) {
         out.insert("session_id".into(), session.into());
     }
-    if let Some(model) = printable(p.field("model", "id").as_ref(), 128) {
-        out.insert("model".into(), model.into());
-    }
-    if let Some(effort) = effort(p.field("effort", "level")) {
-        out.insert("effort".into(), effort.into());
-    }
+    selection(
+        &mut out,
+        printable(p.field("model", "id").as_ref(), 128),
+        p.field("effort", "level"),
+    );
     if let Some(version) = printable(p.get("version").as_ref(), 32) {
         out.insert("version".into(), version.into());
     }
@@ -287,6 +291,27 @@ pub fn statusline_record(
     }
     plan_session(p, &mut out);
     out
+}
+
+/// A complete selection read has one model and the result of reading its
+/// level. A missing/null level is different from a filtered native value.
+pub fn selection(out: &mut Line, model: Option<String>, level: Option<Value>) {
+    out.insert("selection_read".into(), true.into());
+    let Some(model) = model else { return };
+    out.insert("model".into(), model.into());
+    match level {
+        None => {
+            out.insert("effort_kind".into(), "unreported".into());
+        }
+        Some(Value::Null) => {
+            out.insert("effort_kind".into(), "default".into());
+        }
+        value => {
+            if let Some(level) = effort(value) {
+                out.insert("effort".into(), level.into());
+            }
+        }
+    }
 }
 
 /// The sum of a usage object's input, cache-creation and cache-read tokens.

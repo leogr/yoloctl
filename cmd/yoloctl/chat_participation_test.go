@@ -321,7 +321,7 @@ func TestManagedReconcileConnectsOnlyAnActualCreation(t *testing.T) {
 		"chat recreate": {agentbox.WithChatRecreate(t.Context()), agentbox.ReconcileResult{ContainerRecreated: true}, 0},
 	} {
 		calls = 0
-		if err := settleManagedReconcile(c.ctx, nil, nil, cfg, c.result, io.Discard); err != nil {
+		if err := settleManagedReconcile(c.ctx, nil, cfg, nil, c.result, io.Discard); err != nil {
 			t.Fatal(err)
 		}
 		if calls != c.want {

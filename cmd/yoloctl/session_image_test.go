@@ -123,21 +123,33 @@ func TestLiveHolderSkipsFreshSessionImageGuard(t *testing.T) {
 	}
 }
 
-func TestFreshSessionPromptFailureDoesNotAllocate(t *testing.T) {
-	sessionImageFixture(t, "local/recipe:new", nil)
-	oldBinary, oldPrompt := ensureVMBinaryFn, prepareSessionPromptFn
-	t.Cleanup(func() { ensureVMBinaryFn, prepareSessionPromptFn = oldBinary, oldPrompt })
+func TestFreshSessionPromptFailurePreservesUndispatchedAllocation(t *testing.T) {
+	f := sessionImageFixture(t, "local/recipe:new", nil)
+	oldBinary, oldPrompt, oldMode := ensureVMBinaryFn, prepareSessionPromptFn, sessionStartModeFn
+	t.Cleanup(func() { ensureVMBinaryFn, prepareSessionPromptFn, sessionStartModeFn = oldBinary, oldPrompt, oldMode })
+	sessionStartModeFn = func(context.Context, *container.Client, string) (sessionLaunchRun, error) {
+		return sessionLaunchRun{mode: startExec}, nil
+	}
 	ensureVMBinaryFn = func(context.Context, *container.Client) error { return nil }
 	refused := errors.New("could not publish coder's prompt")
 	prepareSessionPromptFn = func(context.Context, *container.Client, *agentbox.Config, io.Writer) (agentbox.PromptLaunch, error) {
 		return agentbox.PromptLaunch{}, refused
 	}
-	_, err := ensureAgentSession(held(t.Context()), container.New("work"), "work", "coder", io.Discard, true, nil, sessionStartOptions{})
-	if !errors.Is(err, refused) {
-		t.Fatalf("expected prompt publication failure, got %v", err)
-	}
-	if _, exists, err := agentsession.Load("work", "coder"); err != nil || exists {
-		t.Fatalf("prompt refusal allocated a launch: %t, %v", exists, err)
+	var id, token string
+	for _, override := range []string{"new", "keep"} {
+		_, err := ensureAgentSession(held(t.Context()), container.New("work"), "work", "coder", io.Discard, true, nil, sessionStartOptions{Override: override})
+		if !errors.Is(err, refused) {
+			t.Fatalf("expected prompt publication failure, got %v", err)
+		}
+		r, exists, err := agentsession.Load("work", "coder")
+		if err != nil || !exists || r.Assigned == nil || r.Launch == nil || r.Launch.State != agentsession.StateAllocated ||
+			r.Launch.Kind != agentsession.KindAssign || r.Launch.Generation != 1 || r.Launch.Request != nil || len(f.starts) != 0 {
+			t.Fatalf("prompt refusal must keep the fresh reservation: %+v, %v", r, err)
+		}
+		if id != "" && (r.Assigned.ID != id || r.Launch.Token != token) {
+			t.Fatal("retry replaced the undispatched assignment")
+		}
+		id, token = r.Assigned.ID, r.Launch.Token
 	}
 }
 func TestRealExit137IsNotRewrittenAsImageDrift(t *testing.T) {

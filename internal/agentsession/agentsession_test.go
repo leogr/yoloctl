@@ -12,6 +12,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 )
 
 var t0 = time.Date(2026, 10, 22, 9, 0, 0, 0, time.UTC)
@@ -166,9 +167,6 @@ func TestOnlyCurrentLaunchEvidenceMovesTheRecord(t *testing.T) {
 	if rec.Launch.State != StateDispatching {
 		t.Fatalf("unrelated evidence moved the launch to %s", rec.Launch.State)
 	}
-	if err := rec.Uncertain(gen-1, token, "x", t0); err == nil {
-		t.Fatal("an older generation marked the launch uncertain")
-	}
 	if err := rec.Bind(token, "7@x", t0); err != nil || rec.Launch.State != StateLaunched || rec.Launch.Holder != "7@x" {
 		t.Fatalf("own marker did not bind: %+v %v", rec.Launch, err)
 	}
@@ -181,9 +179,7 @@ func TestOnlyCurrentLaunchEvidenceMovesTheRecord(t *testing.T) {
 	}
 }
 
-// Fresh-sandbox proof (F10): launched launches and interrupted resumes close
-// and stay resumable; an interrupted first assignment stays uncertain; an
-// allocated reservation and a closed launch are untouched.
+// Only dispatched and launched attempts need closure on proof of end.
 func TestSandboxReplacedResumesOnlyKnownConversations(t *testing.T) {
 	for _, tc := range []struct {
 		kind, state, want string
@@ -192,9 +188,8 @@ func TestSandboxReplacedResumesOnlyKnownConversations(t *testing.T) {
 		{KindAssign, StateLaunched, StateClosed, true},
 		{KindResume, StateLaunched, StateClosed, true},
 		{KindResume, StateDispatching, StateClosed, true},
-		{KindResume, StateUncertain, StateClosed, true},
-		{KindAssign, StateDispatching, StateUncertain, true},
-		{KindAssign, StateUncertain, StateUncertain, false},
+		{KindAssign, StateDispatching, StateClosed, true},
+		{KindLearn, StateDispatching, StateClosed, true},
 		{KindAssign, StateAllocated, StateAllocated, false},
 		{KindResume, StateClosed, StateClosed, false},
 	} {
@@ -261,14 +256,14 @@ func TestLoadLockedRetiresAStaleScope(t *testing.T) {
 	}
 }
 
-func TestEffectivePolicyKeepsExistingLaunches(t *testing.T) {
+func TestEffectivePolicyUsesSettingAndCapability(t *testing.T) {
 	spec := claude().Session
 	// An observe-only profile tracks every launch as a new conversation.
 	observeOnly := &agentprofile.SessionSpec{IDFormat: "uuid", Observe: &agentprofile.ObserveSpec{Push: "yolo.agent.observe-agy"}}
 	box := func(policy string, args ...string) *agentbox.Config {
 		c := &agentbox.Config{Name: "coder", Agent: "claude", Account: "main", AgentExtraArgs: args}
 		if policy != "" {
-			c.AgentSession = &agentbox.AgentSession{Resume: policy}
+			c.AgentSession = &agentbox.AgentSession{Default: policy}
 		}
 		return c
 	}
@@ -279,19 +274,16 @@ func TestEffectivePolicyKeepsExistingLaunches(t *testing.T) {
 		want string
 		err  string
 	}{
-		{"unset", box(""), spec, "last (default)", ""},
-		{"unset legacy resume", box("", "--resume", "x"), spec, "manual (legacy: agent_extra_args carries --resume)", ""},
-		{"unset legacy assignment form", box("", "--session-id=x"), spec, "manual (legacy: agent_extra_args carries --session-id)", ""},
-		{"unset unrelated flag", box("", "--resumes"), spec, "last (default)", ""},
-		{"explicit manual", box("manual", "-c"), spec, "manual", ""},
-		{"explicit never", box("never"), spec, "never", ""},
-		{"explicit last with resume", box("last", "-r"), spec, "", "agent_extra_args uses -r"},
-		{"explicit never with continue", box("never", "--continue"), spec, "", "set --agent-session-resume manual or drop --continue"},
-		{"unsupported profile", box("last"), nil, "unsupported", ""},
-		{"observe-only unset", box(""), observeOnly, "never (default)", ""},
-		{"observe-only never", box("never"), observeOnly, "never", ""},
-		{"observe-only manual", box("manual"), observeOnly, "manual", ""},
-		{"observe-only last", box("last"), observeOnly, "", "cannot resume a conversation"},
+		{"unset", box(""), spec, "keep (default)", ""},
+		{"personal args", box("", "--resume", "x"), spec, "keep (default)", ""},
+		{"explicit keep", box("keep", "-r"), spec, "keep", ""},
+		{"explicit new", box("new", "--continue"), spec, "new", ""},
+		{"explicit unmanaged", box("unmanaged"), spec, "unmanaged", ""},
+		{"unsupported profile", box("keep"), nil, "unsupported", ""},
+		{"observe-only unset", box(""), observeOnly, "", "declares no resume command"},
+		{"observe-only new", box("new"), observeOnly, "new", ""},
+		{"observe-only unmanaged", box("unmanaged"), observeOnly, "unmanaged", ""},
+		{"observe-only keep", box("keep"), observeOnly, "", "declares no resume command"},
 	} {
 		got, err := EffectivePolicy(tc.spec, tc.cfg)
 		if tc.err != "" {
@@ -326,88 +318,27 @@ func TestArgvAssignsOrResumesByID(t *testing.T) {
 	}
 }
 
-func TestArgvCodexResumeOmitsOnlyTheModelOption(t *testing.T) {
+func TestArgvCodexResumePreservesEveryOperand(t *testing.T) {
 	profile, err := agentprofile.Lookup("codex")
 	if err != nil {
 		t.Fatal(err)
 	}
-	const id = "0b8f6e3c-1d2a-4f5b-8c7d-9e0f1a2b3c4d"
-	base := append([]string{"codex", "resume", id}, profile.DefaultArgs...)
-	other := []string{"-c", "model_reasoning_effort=high", "--", "--model"}
-	for _, model := range [][]string{
-		{"--model", "gpt-6.1-sol"},
-		{"-m", "gpt-6.1-sol"},
-		{"--model=gpt-6.1-sol"},
-		{"-m=gpt-6.1-sol"},
-		{"-mgpt-6.1-sol"},
-	} {
-		t.Run(strings.Join(model, " "), func(t *testing.T) {
-			extra := append(slices.Clone(model), other...)
-			original := slices.Clone(extra)
-			got, err := Argv(profile, KindResume, id, extra)
-			want := append(slices.Clone(base), other...)
-			if err != nil || !slices.Equal(got, want) || !slices.Equal(extra, original) {
-				t.Fatalf("argv = %q (%v), want %q, extra args = %q", got, err, want, extra)
-			}
-		})
-	}
-	for _, incomplete := range [][]string{
-		{"--model"},
-		{"-m", "--", "prompt"},
-		{"--model", "--sandbox", "read-only"},
-	} {
-		t.Run(strings.Join(incomplete, " "), func(t *testing.T) {
-			got, err := Argv(profile, KindResume, id, incomplete)
-			want := append(slices.Clone(base), incomplete...)
-			if err != nil || !slices.Equal(got, want) {
-				t.Fatalf("argv = %q (%v), want %q", got, err, want)
-			}
-		})
+	profile.Session.ResumeOmitValueArgs = []string{"--model", "-m"}
+	extra := []string{"--model", "seed", "-mseed", "--model=", "--image", "one", "two", "--", "--model", "", " ", "a\r\nb"}
+	want := slices.Concat([]string{"codex", "resume", convA}, profile.DefaultArgs, extra)
+	got, err := Argv(profile, KindResume, convA, extra)
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("got %q want %q (%v)", got, want, err)
 	}
 }
 
-func TestArgvCodexResumePreservesPromptBoundaries(t *testing.T) {
-	profile, err := agentprofile.Lookup("codex")
-	if err != nil {
-		t.Fatal(err)
-	}
-	const id = "0b8f6e3c-1d2a-4f5b-8c7d-9e0f1a2b3c4d"
-	base := append([]string{"codex", "resume", id}, profile.DefaultArgs...)
-	for _, tc := range []struct {
-		name  string
-		extra []string
-		want  []string
-	}{
-		{"model first", []string{"--model", "seed", "prompt"}, []string{"prompt"}},
-		{"joined model first", []string{"-mseed", "prompt"}, []string{"prompt"}},
-		{"model last", []string{"--no-alt-screen", "--model", "seed"}, []string{"--no-alt-screen"}},
-		{"option after model", []string{"--image", "a.png", "--model", "seed", "--no-alt-screen", "prompt"},
-			[]string{"--image", "a.png", "--no-alt-screen", "prompt"}},
-		{"explicit separator", []string{"--image", "a.png", "--model", "seed", "--", "prompt"},
-			[]string{"--image", "a.png", "--", "prompt"}},
-		{"bare prompt after image list", []string{"--image", "a.png", "b.png", "--model", "seed", "prompt"},
-			[]string{"--image", "a.png", "b.png", "--model", "seed", "prompt"}},
-		{"bare prompt after earlier option", []string{"--no-alt-screen", "--model=seed", "prompt"},
-			[]string{"--no-alt-screen", "--model=seed", "prompt"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got, err := Argv(profile, KindResume, id, tc.extra)
-			want := append(slices.Clone(base), tc.want...)
-			if err != nil || !slices.Equal(got, want) {
-				t.Fatalf("argv = %q (%v), want %q", got, err, want)
-			}
-		})
-	}
-}
-
-// Views name every state without a usable record instead of showing nothing.
 func TestDescribeNamesUntrackedAndUnreadableState(t *testing.T) {
 	useConfig(t)
 	cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "claude", Account: "main"}
-	if st := Describe(cfg, claude(), true, ""); st.Note != Untracked || st.ID != "" || !st.Tracked {
+	if st := Describe(cfg, claude(), true, ""); st.Note != "yoloctl could not verify the current launch." || st.ID != "" || !st.Tracked {
 		t.Fatalf("legacy live session = %+v", st)
 	}
-	if st := Describe(cfg, claude(), false, ""); st.Note != "" || st.Policy != "last (default)" {
+	if st := Describe(cfg, claude(), false, ""); st.Note != "" || st.Policy != "keep (not set)" {
 		t.Fatalf("untouched box = %+v", st)
 	}
 	l := lockFor(t, "coder")
@@ -422,16 +353,16 @@ func TestDescribeNamesUntrackedAndUnreadableState(t *testing.T) {
 	if st.ID != rec.Assigned.ID || st.Note != "" || !strings.Contains(st.Line(), "launch 1 assign launched") {
 		t.Fatalf("tracked session = %+v %q", st, st.Line())
 	}
-	if st := Describe(cfg, claude(), true, strings.Repeat("b", 32)); st.Note != Untracked {
+	if st := Describe(cfg, claude(), true, strings.Repeat("b", 32)); st.Note != "the running session has no matching tracked launch" {
 		t.Fatalf("a holder of another launch looked tracked: %+v", st)
 	}
 	manual := *cfg
-	manual.AgentExtraArgs = []string{"--continue"}
-	if st := Describe(&manual, claude(), true, ""); st.Tracked || !strings.Contains(st.Note, "not tracked") {
+	manual.AgentSession = &agentbox.AgentSession{Default: "unmanaged"}
+	if st := Describe(&manual, claude(), true, ""); st.Tracked || !strings.Contains(st.Note, "--agent-session-default=unmanaged") {
 		t.Fatalf("manual box = %+v", st)
 	}
 	codex := &agentprofile.Profile{Name: "codex", Command: "codex"}
-	if st := Describe(&agentbox.Config{Name: "cx", Space: "work", Agent: "codex", Account: "main"}, codex, true, ""); st.Policy != "unsupported" || st.Tracked {
+	if st := Describe(&agentbox.Config{Name: "cx", Space: "work", Agent: "codex", Account: "main"}, codex, true, ""); st.Policy != "keep (not set)" || st.Tracked {
 		t.Fatalf("unsupported agent = %+v", st)
 	}
 	path, _ := layout.BoxSessionPath("work", "coder")
@@ -484,7 +415,7 @@ func TestAllocateAdoptsTheLastObservedConversation(t *testing.T) {
 		"current source":     func(r *Record) { r.Current = &Current{ID: other, Source: "compact", Generation: 1} },
 		"assigned source":    func(r *Record) { r.Assigned = &Assigned{ID: other, Source: "guessed"} },
 		"switched to":        func(r *Record) { r.Previous = []Previous{{ID: other, Why: WhySwitched, To: "x"}} },
-		"to without switch":  func(r *Record) { r.Previous = []Previous{{ID: other, Why: WhyNever, To: other}} },
+		"to without switch":  func(r *Record) { r.Previous = []Previous{{ID: other, Why: WhyNewSession, To: other}} },
 		"resume outcome":     func(r *Record) { r.Resume = &Resume{Requested: other, Outcome: "lost"} },
 	} {
 		r := NewRecord(scope)
@@ -557,18 +488,18 @@ func TestCodexLearnsAndResumesByThread(t *testing.T) {
 	box := func(policy string, args ...string) *agentbox.Config {
 		c := &agentbox.Config{Name: "astra", Agent: "codex", Account: "main", AgentExtraArgs: args}
 		if policy != "" {
-			c.AgentSession = &agentbox.AgentSession{Resume: policy}
+			c.AgentSession = &agentbox.AgentSession{Default: policy}
 		}
 		return c
 	}
-	if got, err := EffectivePolicy(p.Session, box("", "resume", id)); err != nil || got.Describe() != "manual (legacy: agent_extra_args carries resume)" {
-		t.Fatalf("a pinned resume = %q (%v), want manual", got.Describe(), err)
+	if got, err := EffectivePolicy(p.Session, box("", "resume", id)); err != nil || got.Describe() != "keep (default)" {
+		t.Fatalf("a pinned resume = %q (%v), want keep", got.Describe(), err)
 	}
-	if got, err := EffectivePolicy(p.Session, box("")); err != nil || got.Describe() != "last (default)" {
+	if got, err := EffectivePolicy(p.Session, box("")); err != nil || got.Describe() != "keep (default)" {
 		t.Fatalf("unset = %q (%v)", got.Describe(), err)
 	}
-	if _, err := EffectivePolicy(p.Session, box("last", "resume", id)); err == nil || !strings.Contains(err.Error(), "agent_extra_args uses resume") {
-		t.Fatalf("declared last with a pinned resume: %v", err)
+	if e, err := EffectivePolicy(p.Session, box("keep", "resume", id)); err != nil || e.Policy != PolicyKeep {
+		t.Fatalf("declared keep with a pinned resume: %v", err)
 	}
 }
 
@@ -582,5 +513,103 @@ func TestArgvLearnsWithoutAnID(t *testing.T) {
 	}
 	if _, err := Argv(p, KindLearn, "0b8f6e3c-1d2a-4f5b-8c7d-9e0f1a2b3c4d", nil); err == nil {
 		t.Fatal("a learn launch passed an id")
+	}
+}
+
+func TestLegacyDispatchEvidenceIsReadOnly(t *testing.T) {
+	useConfig(t)
+	l := lockFor(t, "coder")
+	r := NewRecord(scope)
+	for i := 0; i < 2; i++ {
+		if err := r.Allocate(KindAssign, t0); err != nil {
+			t.Fatal(err)
+		}
+		r.Retire(WhyNewSession, t0)
+	}
+	if err := r.Allocate(KindAssign, t0); err != nil {
+		t.Fatal(err)
+	}
+	if r.Observable(r.Launch.Generation) {
+		t.Fatal("unstarted generation is observable")
+	}
+	if err := r.Dispatch(r.Launch.Generation, r.Launch.Token, "op", "inc", t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(l, r); err != nil {
+		t.Fatal(err)
+	}
+	path, _ := layout.BoxSessionPath("work", "coder")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := strings.Replace(string(raw), StateDispatching, legacyUncertain, 1)
+	old = strings.Replace(old, WhyNewSession, legacyNever, 1)
+	old = strings.Replace(old, WhyNewSession, legacyLaunchUncertain, 1)
+	if err := os.WriteFile(path, []byte(old), 0600); err != nil {
+		t.Fatal(err)
+	}
+	rec, ok, err := Load("work", "coder")
+	if err != nil || !ok || !reflect.DeepEqual(r, rec) {
+		t.Fatalf("read: %+v %v", rec, err)
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != old {
+		t.Fatalf("read changed record: %v", err)
+	}
+	if err := rec.Allocate(KindAssign, t0); err == nil {
+		t.Fatal("issued another launch before proof of end")
+	}
+	if !rec.SandboxReplaced("stopped", t0) || rec.SandboxReplaced("stopped", t0) || rec.Launch.ExitCode != nil {
+		t.Fatal("wrong repeated close")
+	}
+}
+
+func TestFrozenRequestOnlyAtFreshDispatch(t *testing.T) {
+	useConfig(t)
+	l := lockFor(t, "coder")
+	rec := NewRecord(scope)
+	request := modelcatalog.Resolution{Model: "gpt-6.2-sol", Key: "gpt-6.2-sol", Effort: "high", Level: "high", Source: "Codex", Version: "0.179.0"}
+	if err := rec.Allocate(KindAssign, t0); err != nil {
+		t.Fatal(err)
+	}
+	rec.FreezeRequest(request)
+	if rec.Launch.Request != nil || rec.Origin != nil {
+		t.Fatal("reservation became an actual request")
+	}
+	if err := rec.Dispatch(1, rec.Launch.Token, "op", "inc", t0); err != nil {
+		t.Fatal(err)
+	}
+	rec.FreezeRequest(request)
+	if err := Save(l, rec); err != nil {
+		t.Fatal(err)
+	}
+	rec, ok, err := Load("work", "coder")
+	if err != nil || !ok || rec.Origin == nil || rec.Origin.ID != rec.Target() || rec.Origin.Generation != 1 || rec.Origin.Request != request {
+		t.Fatalf("origin: %+v %v", rec, err)
+	}
+	rec.SandboxReplaced("stopped", t0)
+	if err := rec.Allocate(KindResume, t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := rec.Dispatch(2, rec.Launch.Token, "op", "inc", t0); err != nil {
+		t.Fatal(err)
+	}
+	rec.FreezeRequest(modelcatalog.Resolution{Effort: "low"})
+	if rec.Launch.Request != nil || rec.Origin.Request != request || rec.Origin.Generation != 1 {
+		t.Fatal("resume changed the request")
+	}
+	rec.Retire(WhyNewSession, t0)
+	if rec.Origin != nil {
+		t.Fatal("retained retired request")
+	}
+	if err := rec.Allocate(KindLearn, t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := rec.Dispatch(3, rec.Launch.Token, "op", "inc", t0); err != nil {
+		t.Fatal(err)
+	}
+	rec.FreezeRequest(request)
+	if rec.Launch.Request == nil || rec.Origin != nil {
+		t.Fatal("learn bound before a report")
 	}
 }

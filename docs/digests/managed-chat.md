@@ -62,8 +62,9 @@ own endpoint ID. [3](#source-3) [4](#source-4)
 [5](#source-5) [11](#source-11) [12](#source-12) [23](#source-23) [25](#source-25)
 
 [FACT] New declarations get an immutable ID when saved after preview checking.
-An ID-less legacy declaration receives one at its first authorized allocation
-or enrollment with no container. Ordinary edits preserve the old ID state.
+An old declaration without an ID can receive one at its first authorized
+Chat allocation, enrollment without a container, first trigger or proven
+agent launch. Ordinary edits preserve the old ID state. [36](#source-36)
 `box copy` gets its own ID. Identity means the pair
 of native disk ID and declaration ID, never the ID alone across spaces.
 Membership uses separate random member IDs/tokens, independent of shared
@@ -177,3 +178,4 @@ publishes the new ledger with no previous-seed hint. [32](#source-32) [33](#sour
 33. <a id="source-33"></a> [Access ledger](../../internal/managedchat/access_upgrade.go#L8) — `UpgradeInviteAccess`, `StartRoomWithInvites`. Verified against `3394ea212` and accompanying changes.
 34. <a id="source-34"></a> [One remedy](../../internal/legacychat/legacychat.go#L16-L61) — `Remedy`, `Error`, `Is`, `FromStatus`, `ErrRoom`; `requireServiceChatRoom` in cmd/yoloctl/chat_service.go; the status in `legacyChatStatus` (cmd/yoloctl/chat_observation.go); `checkChatDestroyMigration` in cmd/yoloctl/agentbox_destroy_chat.go; `TestRemedyRoundTrip` in legacychat_test.go, `TestLegacyRoomGetsTheOneRemedyAtEveryBoundary` in cmd/yoloctl/chat_legacy_boundary_test.go and `TestDestroyKeepsAMemberOfARoomThatHasToMove` in cmd/yoloctl/chat_destroy_fence_test.go.
 35. <a id="source-35"></a> [Old server box](../../internal/agentbox/chat.go#L41-L221) — `RequireNotOldChatServer` (reservation name and declaration ID), the server branch of `refreshChatProjection`, `ValidateChatDeclaration` (saves, recreation and reconcile) and `RequireNotRetiredChatServer`; `VerifyChatServerStart` (L287–L302) for launches; the start, restart and recreate preflights in cmd/yoloctl/agentbox.go, `restartableWorkload` in controller_sessions.go, `inspectIdentity.ChatMove` with the recreate offer and `oldChatServerRemedy` for Run cards; `guardRetiredChatServer` and `guardOperatorChatExecution` in cmd/yoloctl/chat_operator_server.go for attach, exec and run. `TestOldChatServerGetsTheOneRemedyAtTheBoxBoundary` in chat_old_server_boundary_test.go.
+36. <a id="source-36"></a> [First ID on launch](../../cmd/yoloctl/session_client.go#L1486-L1507) — `ensureLaunchIdentity`, the untracked proof at L883 and the tracked proof in cmd/yoloctl/session_identity.go L619–633. The first trigger uses internal/agentbox/identity.go L47–51. Verified on tree `c963d21bda6d` with these changes.

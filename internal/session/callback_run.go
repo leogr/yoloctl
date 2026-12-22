@@ -8,12 +8,12 @@ import "strings"
 // run's processes, and only after a person chose to receive a reply; a zero
 // value leaves the check unavailable.
 type RunIdentity struct {
-	ContainerID string
-	PID         int
-	StartedAt   string
+	ContainerID string `yaml:"container_id,omitempty"`
+	PID         int    `yaml:"pid,omitempty"`
+	StartedAt   string `yaml:"started_at,omitempty"`
 	// Tick is the task's start number in the VM's /proc, read once by the
 	// holder when it starts; the check compares it exactly, never a clock.
-	Tick uint64
+	Tick uint64 `yaml:"tick,omitempty"`
 }
 
 // Valid reports whether the starter's fields are present and well formed.

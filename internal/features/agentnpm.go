@@ -108,8 +108,11 @@ func agentNpmInstallDockerfile(pkg string) string {
 		user, home, prefix, shell = agentnpm.User, agentnpm.Home, agentnpm.Prefix, agentnpm.Shell
 	)
 	capture := ""
-	if pkg == agentnpm.CodexPackage {
+	switch pkg {
+	case agentnpm.CodexPackage:
 		capture = codexCatalogDockerfile()
+	case agentnpm.PiPackage:
+		capture = "LABEL " + agentnpm.PiCatalogLabel + "=1\n"
 	}
 	return fmt.Sprintf(`RUN set -e; \
     if id -u %[1]s >/dev/null 2>&1; then \

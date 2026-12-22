@@ -51,7 +51,7 @@ the user's task. It does not grant space, account, catalog, or host management.
   role again to apply edits to its text. Save active work before any stop.
   A restart interrupts processes and forwards and empties declared `tmpfs`
   mounts. It keeps the container and prompt version and uses the normal
-  conversation policy.
+  saved agent session default.
   A role change alone leaves a stopped box stopped and an absent box absent.
 - Image, effective feature, mount, workdir, account, resource, network mode,
   operator and `fs.workdir.write` changes can replace the container. A switch
@@ -61,8 +61,7 @@ the user's task. It does not grant space, account, catalog, or host management.
   mapping change on an existing container still needs explicit recreation.
 - Other policy-only changes restart a confined box. A verified privileged
   box keeps running for those changes alone. Agent extra args apply at the
-  next managed session start. Model and effort requests apply to a new
-  conversation. Use CSV quoting in `--agent-extra-args` for values containing
+  next managed session start. Use CSV quoting in `--agent-extra-args` for values containing
   quotes or commas, for example `'--settings,"{""env"":{""K"":""v""}}"'`.
   When a command creates or replaces an agent container and starts it,
   it also tries to start the agent session.
@@ -86,22 +85,33 @@ infrastructure, disk files, or account storage to work around it.
 
 ## Model and effort
 
-- Check the requested model and effort in the template or declaration.
-  On a supported adapter, use `box set BOX --model MODEL --effort LEVEL`
-  for new conversations. Codex reads its managed defaults from the
-  projected requirements file. Native model or effort arguments can
-  override the pair. Check existing arguments before changing settings.
-- A tracked Codex resume can omit `-m` or `--model` to restore the saved
-  selection. Use `--` before a positional prompt in the box arguments.
-  Explicit Codex configuration still applies. Claude carries values
-  reported for the conversation and uses the defaults for missing or
-  unsupported values. agy carries the reported model label.
-- After launch, check the `Conversation:` line of `yoloctl box show BOX`
-  once the agent has reported. Use the agent's own model picker to change
-  an active conversation.
-- Use `--new-session` only for a requested fresh conversation. The flag is
-  available on `box start`, `box restart` and `box attach`. While a session
-  runs, only restart can apply it. Save work before that interruption.
+Save a model, an effort or both in the box. Saving leaves a running conversation
+alone. When yoloctl requests a new conversation it sends your settings where the
+agent supports them. On managed resume it asks the agent to restore the previous
+conversation. Your extra arguments follow the managed arguments. The agent
+decides how to handle them and can reject a conflict. In `box inspect` you can
+compare the saved request, available launch details and what the agent reported.
+If the requested model does not exist, the agent can reject your first message
+or answer with a different model. You may see no warning before you send it.
+
+Use `box set BOX --model MODEL --effort LEVEL` to save a request. Leave the
+person’s extra arguments intact. They follow all managed arguments, even on
+resume. Claude and agy can reuse a supported pair reported for that
+conversation. When requesting a new Codex conversation, yoloctl puts the saved
+model and effort defaults in `requirements.toml`. Use --agent-session=new to
+request a new conversation, even with --agent-session-default=unmanaged. The
+saved default stays unchanged. Save work before restarting. For Pi and OpenCode,
+use provider/model when you specify a model.
+
+yoloctl looks for an exact model ID, then a family match in the known provider’s
+catalog. A family can select a different ID after an update. A value marked “not
+mapped” has no verified match. Use the full ID to request a particular model.
+For Pi and OpenCode, include the provider even for a family name. For example,
+use `--model github-copilot/gpt-5.6-sol`. If a saved name lacks the provider,
+upgrade keeps the name and tells you which box to correct before starting it.
+With --agent-session=unmanaged the box can start without that correction because
+yoloctl leaves the saved model and effort out. Use `box set BOX --model
+PROVIDER/MODEL` or clear it with `box set BOX --model=`.
 
 ## Administer managed chat
 

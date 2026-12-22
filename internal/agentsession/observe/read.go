@@ -65,8 +65,29 @@ func ValidHealth(h Health) bool {
 
 // ValidModel, ValidEffort, ValidVersion and Valid (on Context) apply the
 // reader's field rules to stored values.
-func ValidModel(s string) bool   { return s != "" && printable(s, 128) }
-func ValidEffort(s string) bool  { return slices.Contains(efforts, s) }
+func ValidModel(s string) bool  { return s != "" && printable(s, 128) }
+func ValidEffort(s string) bool { return slices.Contains(efforts, s) }
+
+const (
+	EffortDefault    = "default"
+	EffortUnreported = "unreported"
+	EffortVariant    = "variant"
+)
+
+// ValidEffortResult distinguishes a concrete level, native variant and a
+// model's full read whose level is absent. The display word is not an operand.
+func ValidEffortResult(value, kind string) bool {
+	switch kind {
+	case "":
+		return ValidEffort(value)
+	case EffortDefault, EffortUnreported:
+		return value == ""
+	case EffortVariant:
+		return value != "" && printable(value, 128)
+	default:
+		return false
+	}
+}
 func ValidVersion(s string) bool { return s != "" && printable(s, 32) }
 
 // ContextTokens bounds a reported context window or token count.
@@ -172,14 +193,20 @@ func (c *Cursor) UnmarshalText(text []byte) error {
 type Observation struct {
 	Generation uint64
 	// K and Offset place the end of the line: a per-generation sequence.
-	K         uint64
-	Offset    int64
-	PID       int
-	Event     string
-	SessionID string
-	Source    string
-	Model     string
-	Effort    string
+	K             uint64
+	Offset        int64
+	PID           int
+	Event         string
+	SessionID     string
+	Source        string
+	Model         string
+	Effort        string
+	ModelProvider string
+	TurnModel     string
+	TurnProvider  string
+	EffortKind    string
+	SelectionRead bool
+	PiFresh       bool
 	// Version comes from status line and query reports (a query takes it
 	// from the agent's own server), Context from status line, query and
 	// PostModelRequest reports.
@@ -414,25 +441,31 @@ func lineStart(data []byte, end int64) int64 {
 // Wrapped, Handover and DurMS are the writer's own diagnostics: validated,
 // then dropped.
 type wireEvent struct {
-	V         int      `json:"v"`
-	Event     string   `json:"event"`
-	SessionID string   `json:"session_id"`
-	Source    string   `json:"source"`
-	Model     string   `json:"model"`
-	Effort    string   `json:"effort"`
-	Subagent  bool     `json:"subagent"`
-	PID       int      `json:"pid"`
-	TS        string   `json:"ts"`
-	DurMS     *float64 `json:"dur_ms"`
-	Version   string   `json:"version"`
-	CtxSize   *int64   `json:"ctx_size"`
-	CtxUsed   *int64   `json:"ctx_used"`
-	CtxPct    *int     `json:"ctx_pct"`
-	Wrapped   *bool    `json:"wrapped"`
-	Handover  string   `json:"handover"`
-	State     string   `json:"state"`
-	PromptID  string   `json:"prompt_id"`
-	ErrorCode string   `json:"error_code"`
+	V             int      `json:"v"`
+	Event         string   `json:"event"`
+	SessionID     string   `json:"session_id"`
+	Source        string   `json:"source"`
+	Model         string   `json:"model"`
+	Effort        string   `json:"effort"`
+	ModelProvider string   `json:"model_provider"`
+	TurnModel     string   `json:"turn_model"`
+	TurnProvider  string   `json:"turn_provider"`
+	EffortKind    string   `json:"effort_kind"`
+	SelectionRead bool     `json:"selection_read"`
+	PiFresh       bool     `json:"pi_fresh"`
+	Subagent      bool     `json:"subagent"`
+	PID           int      `json:"pid"`
+	TS            string   `json:"ts"`
+	DurMS         *float64 `json:"dur_ms"`
+	Version       string   `json:"version"`
+	CtxSize       *int64   `json:"ctx_size"`
+	CtxUsed       *int64   `json:"ctx_used"`
+	CtxPct        *int     `json:"ctx_pct"`
+	Wrapped       *bool    `json:"wrapped"`
+	Handover      string   `json:"handover"`
+	State         string   `json:"state"`
+	PromptID      string   `json:"prompt_id"`
+	ErrorCode     string   `json:"error_code"`
 	// Optional plan and session groups (plan.go).
 	Plan         []wirePlanWindow `json:"plan"`
 	PlanName     string           `json:"plan_name"`
@@ -482,26 +515,27 @@ func (w wireEvent) context() (c *Context, ok bool) {
 
 // CodexTurnFinal comes from the same-user App Server history read.
 const CodexTurnFinal = "codex_turn_final"
+const PiSettled = "pi_settled"
 
 var (
 	// The reporters name conversations and tracked turns with canonical lowercase UUIDs.
 	promptEvents = []string{"UserPromptSubmit", "Stop", "StopFailure", "Notification", Query, CodexTurnFinal}
 	events       = []string{"SessionStart", "SessionEnd", "PostModelSwitch", "Stop", "SubagentStop", "SubagentStart", StatusLine, Query, PlanLine,
-		"UserPromptSubmit", "Notification", "StopFailure", "PostModelRequest", "PermissionRequest", CodexTurnFinal}
+		"UserPromptSubmit", "Notification", "StopFailure", "PostModelRequest", "PermissionRequest", CodexTurnFinal, PiSettled}
 	// stateEvents may carry a state; contextEvents a context.
-	stateEvents   = []string{"SessionStart", "SessionEnd", "Stop", StatusLine, Query, "UserPromptSubmit", "Notification", "StopFailure", "PostModelRequest", "PermissionRequest", CodexTurnFinal}
+	stateEvents   = []string{"SessionStart", "SessionEnd", "Stop", StatusLine, Query, "UserPromptSubmit", "Notification", "StopFailure", "PostModelRequest", "PermissionRequest", CodexTurnFinal, PiSettled}
 	contextEvents = []string{StatusLine, Query, "PostModelRequest"}
 	// versionEvents may carry the agent CLI's version: a status line, or a
 	// query of the agent's own server (its initialize response).
 	versionEvents = []string{StatusLine, Query}
 	// stateOnlyEvents carry a state and nothing the agent said: no prompt,
 	// message, tool input, model or context.
-	stateOnlyEvents = []string{"Notification", "PermissionRequest", CodexTurnFinal}
+	stateOnlyEvents = []string{"Notification", "PermissionRequest", CodexTurnFinal, PiSettled}
 	handovers       = []string{"too-large", "unavailable"}
 	sources         = []string{"startup", "resume", "fork", "clear", "compact"}
 	// Claude's levels plus Codex's named ones; a model-defined custom value
 	// is never written, so it stays unknown.
-	efforts = []string{"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"}
+	efforts = []string{"none", "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"}
 )
 
 // ParseLine validates one line, its newline included, as Read does; the
@@ -512,6 +546,12 @@ func ParseLine(line []byte) (Observation, bool) {
 }
 
 func parseLine(line []byte, gen, k uint64, end int64, readAt time.Time) (Observation, bool) {
+	return parseLineScoped(line, gen, k, end, readAt, false)
+}
+
+// A sanitized launch snapshot uses the same event shape without the
+// transient callback identities. It cannot update a tracked conversation.
+func parseLineScoped(line []byte, gen, k uint64, end int64, readAt time.Time, untracked bool) (Observation, bool) {
 	if len(line) > LineBytes {
 		return Observation{}, false
 	}
@@ -520,13 +560,23 @@ func parseLine(line []byte, gen, k uint64, end int64, readAt time.Time) (Observa
 	var w wireEvent
 	err := dec.Decode(&w)
 	if w.Event == OpenCodeRuntime {
+		if untracked {
+			return Observation{}, false
+		}
 		return parseOpenCodeRuntime(line, gen, k, end, readAt)
 	}
-	if err != nil || dec.InputOffset() != int64(len(line)-1) {
+	endOffset := len(line) - 1
+	if untracked {
+		endOffset = len(line)
+	}
+	if err != nil || dec.InputOffset() != int64(endOffset) {
 		return Observation{}, false
 	}
 	ts, err := time.Parse(time.RFC3339Nano, w.TS)
 	if IsOpenCodePromptEvent(w.Event) || w.Event == OpenCodeCompacted {
+		if untracked {
+			return Observation{}, false
+		}
 		return parseOpenCodeEvidence(line, gen, k, end, readAt)
 	}
 	ctx, ctxOK := w.context()
@@ -536,11 +586,15 @@ func parseLine(line []byte, gen, k uint64, end int64, readAt time.Time) (Observa
 	switch {
 	case err != nil || len(w.TS) > 40 || w.V != 1 || w.PID < 1 || !slices.Contains(events, w.Event):
 		return Observation{}, false
+	case untracked && (w.SessionID != "" || w.PromptID != "" || w.Subagent):
+		return Observation{}, false
 	case w.SessionID != "" && !agentprofile.ValidSessionID("", w.SessionID):
+		return Observation{}, false
+	case w.PiFresh && (w.Event != "SessionStart" || w.Source != "startup" || w.SessionID == "" || untracked):
 		return Observation{}, false
 	case w.Source != "" && (w.Event != "SessionStart" || !slices.Contains(sources, w.Source)):
 		return Observation{}, false
-	case w.Effort != "" && !slices.Contains(efforts, w.Effort):
+	case w.Effort != "" && !ValidEffortResult(w.Effort, w.EffortKind):
 		return Observation{}, false
 	case !printable(w.Model, 128):
 		return Observation{}, false
@@ -552,7 +606,15 @@ func parseLine(line []byte, gen, k uint64, end int64, readAt time.Time) (Observa
 		return Observation{}, false
 	case w.Version != "" && !slices.Contains(versionEvents, w.Event):
 		return Observation{}, false
-	case w.Event == Query && (w.Model == "" || w.Effort == "" || w.Subagent):
+	case w.Event == Query && (w.Subagent || !w.SelectionRead && (w.Model == "" || w.Effort == "")):
+		return Observation{}, false
+	case (w.EffortKind != "" || w.ModelProvider != "") && !w.SelectionRead:
+		return Observation{}, false
+	case w.EffortKind != "" && (!ValidEffortResult(w.Effort, w.EffortKind) || w.Model == ""):
+		return Observation{}, false
+	case w.ModelProvider != "" && (!ValidModel(w.ModelProvider) || w.Model == ""):
+		return Observation{}, false
+	case w.SelectionRead && (w.Subagent || !slices.Contains([]string{StatusLine, Query, "SessionStart", "PostModelSwitch"}, w.Event)):
 		return Observation{}, false
 	case w.Handover != "" && (*w.Wrapped || !slices.Contains(handovers, w.Handover)):
 		return Observation{}, false
@@ -560,7 +622,7 @@ func parseLine(line []byte, gen, k uint64, end int64, readAt time.Time) (Observa
 		return Observation{}, false
 	case !planOK || !sessionOK || (w.hasPlan() || w.hasSession()) && !slices.Contains(planEvents, w.Event):
 		return Observation{}, false
-	case w.Event == PlanLine && (w.SessionID == "" || plan == nil || w.hasSession() || w.Model != "" || w.Effort != "" ||
+	case w.Event == PlanLine && (!untracked && w.SessionID == "" || plan == nil || w.hasSession() || w.Model != "" || w.Effort != "" ||
 		w.State != "" || w.Version != "" || w.hasContext() || w.Source != "" || w.Subagent):
 		// A plan line carries the thread and its plan, nothing else.
 		return Observation{}, false
@@ -568,16 +630,20 @@ func parseLine(line []byte, gen, k uint64, end int64, readAt time.Time) (Observa
 		return Observation{}, false
 	case w.PromptID != "" && (w.Subagent || w.SessionID == "" || !agentprofile.ValidPromptID("", w.PromptID) || !slices.Contains(promptEvents, w.Event)):
 		return Observation{}, false
-	case w.Event == CodexTurnFinal && (w.PromptID == "" || w.State != StateFailed && w.State != StateIdle):
+	case w.Event == CodexTurnFinal && (!untracked && w.PromptID == "" || w.State != StateFailed && w.State != StateIdle):
 		return Observation{}, false
-	case w.ErrorCode != "" && ((w.Event != "StopFailure" && w.Event != CodexTurnFinal) || w.State != StateFailed || w.PromptID == "" || !agentfailure.ValidCode(w.ErrorCode)):
+	case w.ErrorCode != "" && ((w.Event != "StopFailure" && w.Event != CodexTurnFinal && w.Event != PiSettled) || w.State != StateFailed || !untracked && w.Event != PiSettled && w.PromptID == "" || !agentfailure.ValidCode(w.ErrorCode)):
+		return Observation{}, false
+	case w.Event == PiSettled && w.State != StateIdle && w.State != StateFailed:
+		return Observation{}, false
+	case (w.TurnModel != "" || w.TurnProvider != "") && (w.Event != PiSettled || !ValidModel(w.TurnModel) || w.TurnProvider != "" && !ValidModel(w.TurnProvider)):
 		return Observation{}, false
 	case slices.Contains(stateOnlyEvents, w.Event) && (w.State == "" || w.Model != "" || w.Effort != "" || w.Source != ""):
 		return Observation{}, false
 	}
 	return Observation{
 		Generation: gen, K: k, Offset: end, Event: w.Event, SessionID: w.SessionID, Source: w.Source,
-		Model: w.Model, Effort: w.Effort, Version: w.Version, Context: ctx, State: w.State, Plan: plan, Session: session,
+		Model: w.Model, Effort: w.Effort, ModelProvider: w.ModelProvider, TurnModel: w.TurnModel, TurnProvider: w.TurnProvider, EffortKind: w.EffortKind, SelectionRead: w.SelectionRead, PiFresh: w.PiFresh, Version: w.Version, Context: ctx, State: w.State, Plan: plan, Session: session,
 		PromptID: w.PromptID, ErrorCode: w.ErrorCode,
 		Subagent: w.Subagent || w.Event == "SubagentStop" || w.Event == "SubagentStart", AgentTS: ts, ReadAt: readAt,
 	}, true

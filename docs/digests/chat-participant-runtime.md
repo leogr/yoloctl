@@ -18,14 +18,12 @@ or a transient report miss (`Unread`) for the same directly observed holder,
 keeps the last good values on the line and in the card, whose Evidence row
 names the miss. The panel omits values older than two minutes; the card marks
 their read stale. A
-replacement, missing holder identity, absent report or stopped session clears
-the prior values on a successful inventory. [12](#source-12) Every participant is a two-row card, also when the
+replacement, missing holder identity or absent report clears the prior values on a successful inventory. An explicit other-build answer preserves the legacy marker token, or the new marker association when the container run still matches, retaining the reported state and wait tag across a controller update. [19](#source-19) A stopped holder shows the dated last-launch sample when available. [12](#source-12) Every participant is a two-row card, also when the
 panel scrolls. The details card keeps
 its Identity (`agent` or `human`, omitted when unconfirmed) and Agent rows, shows
 each observed raw value with its report (status line, hook, or a read of the
 agent's own server for Codex), a Context row
-(`84k of 200k, 42%`, or `40k used` without a size) only beside an observed
-model, a State row and wait tag ([agent state](agent-state.md)), Plan and Session rows ([shared plan readings](plan-sharing.md)), then an Evidence row (read time, or `stale:` with the
+(`84k of 200k, 42%`, or `40k used` without a size) when available, a State row and wait tag ([agent state](agent-state.md)), Plan and Session rows ([shared plan readings](plan-sharing.md)), then an Evidence row (read time, or `stale:` with the
 failure or last read time) and why a value is missing. Without observed values it has none of these rows; a disconnected
 participant's card omits the channel role. Help says unknown or
 stale values are left out. [1](#source-1) [2](#source-2) [6](#source-6)
@@ -64,10 +62,11 @@ non-revoked members, so a same-name box with a new ID gets none.
 [FACT] The controller includes the box's model, effort, version, context,
 state, session totals and report read result in the inventory reply. The
 member display consumes those reports for a running box and session with
-`Live=current` and `ok` health. Historical conversation notes, assignment,
-launch state and generation are independent of display. An unreadable read or
+`Live=current` and `ok` health. Historical groups carry their own report times.
+The stopped roster dates the selection itself. A compact fallback gives
+the latest report time across groups. [20](#source-20) Stopped activity never provides a live wait. Assignment and action proof remain independent of model evidence. [16](#source-16) [17](#source-17) [18](#source-18) An unreadable read or
 gap is unavailable. The time of a model report does not age it; the read
-time does. Missing effort stays unknown beside a known model. Launch
+time does. Model and effort come from one complete selection read. Launch
 arguments yield no observations. Model, effort, context, version and plan
 never come from the space telemetry stream, which chat reads only for
 [box activity](chat-presence.md). Pi’s bound holder snapshot supplies its
@@ -99,6 +98,8 @@ empty. [1](#source-1) [3](#source-3) [11](#source-11)
 created before it reports after its next recreate, a print-mode session never.
 Codex boxes report through their hook reporter ([Codex reporter](codex-observation.md)). [1](#source-1) [8](#source-8)
 
+[FACT] The same view reasons `model_differs` and `model_drift` render a warning `!` and a neutral `≠`, including together with a real wait. The two-row card budgets the marks before the name and moves wait words to row two when needed. Failed, stale or unreadable reads withhold comparison marks, including retained display copies. [16](#source-16) [17](#source-17) [18](#source-18)
+
 ## Sources
 
 1. <a id="source-1"></a> [Runtime display](../../internal/chatui/runtime.go#L17-L435) — `AgentRuntime`, `RuntimeValue`, `SourceHook`/`SourceStatusLine`/`SourceQuery`, `RuntimeContext`, `modelNames`, `agents`, `runtimeStale`, `runtimeSummary`, `reportedBy`, `tokens`, `RuntimeContext.text`, `runtimeRows`; card rows in overlay.go `cardRows` L911; Help row in overlay.go L154.
@@ -116,3 +117,10 @@ Codex boxes report through their hook reporter ([Codex reporter](codex-observati
 13. <a id="source-13"></a> [Pi participant regression](../../cmd/yoloctl/chat_participant_runtime_test.go#L50) — `TestChatPiFailureUsesCurrentHolder`.
 14. <a id="source-14"></a> [Inventory report projection](../../cmd/yoloctl/controller_views.go#L30-L70) — `boxReportView`, `boxReportedValues`, supplied by `boxInventoryView` in plan_share.go L59–75.
 15. <a id="source-15"></a> [Exact action waits](../../internal/chatui/yourcall.go#L345-L381) — `terminalRows` consumes the separate wait state and launch proof.
+
+16. <a id="source-16"></a> [Participant projection](../../cmd/yoloctl/chat_participant_runtime.go#L86-L214) — `participantRuntime`, `historicalReport`. Re-read on `b2a4c8191` and accompanying changes.
+17. <a id="source-17"></a> [Runtime](../../internal/chatui/runtime.go#L273-L479) — `comparisonReasons`, `runtimeRows`, `mergeRuntime`. Re-read on `b2a4c8191` and accompanying changes.
+18. <a id="source-18"></a> [Roster](../../internal/chatui/roster.go#L398-L482) — `memberCardContent`. Re-read on `b2a4c8191` and accompanying changes.
+
+19. <a id="source-19"></a> [Holder association](../../internal/boxstate/boxstate.go#L736-L765) — `acceptHolderStats` preserves a proven other-build association. `TestHolderAfterControllerUpdateKeepsProvenAssociation` in internal/boxstate/boxstate_test.go and `TestChatWaitingReportSurvivesControllerUpdate` in cmd/yoloctl/chat_participant_runtime_test.go. Checked on tree `010bab544c0e` and accompanying changes.
+20. <a id="source-20"></a> [Dated roster](../../internal/chatui/runtime.go#L315-L352) — `runtimeSummary` and `historicalSummary`, with the width choice in roster.go L478–482. Verified with the changes on tree `175ecfa98aec`.

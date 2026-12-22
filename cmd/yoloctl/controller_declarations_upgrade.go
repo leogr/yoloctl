@@ -31,6 +31,7 @@ type upgradedDeclaration struct {
 	AddedTeam       bool
 	DroppedFeatures []string
 	UnknownSettings bool
+	ModelNotice     string
 	IgnoredWorkdir  string // the other folder a rewritten ephemeral box named
 	Kept            string
 }
@@ -59,10 +60,7 @@ func runControllerDeclarationUpgrade(ctx context.Context, req controller.Request
 	if err := verifyUpgradeDeclarationStorage(ctx); err != nil {
 		return err
 	}
-	if err := upgradeFeatureCollision(req.Space); err != nil {
-		return err
-	}
-	userFeatures, err := features.LoadUserFeatures()
+	userFeatures, err := loadUpgradeFeatures(req.Space)
 	if err != nil {
 		return err
 	}
@@ -107,7 +105,7 @@ func runControllerDeclarationUpgrade(ctx context.Context, req controller.Request
 		if err != nil {
 			return err
 		}
-		if row.Kept != "" || row.AddedTeam || len(row.DroppedFeatures) > 0 || row.UnknownSettings {
+		if row.ModelNotice != "" || row.IgnoredWorkdir != "" || row.Kept != "" || row.AddedTeam || len(row.DroppedFeatures) > 0 || row.UnknownSettings {
 			reply.Boxes = append(reply.Boxes, row)
 			if err := reportDeclarationUpgrade(notice, row); err != nil {
 				return &controller.EffectsUncertain{Cause: fmt.Errorf("report declaration upgrade: %w", err)}
@@ -137,35 +135,50 @@ func upgradeOneDeclaration(ctx context.Context, space, name string, server manag
 	if server.Name == name && server.ID == identity.ID {
 		return row, nil
 	}
+	repair := func(cfg *agentbox.Config, cause error, team bool) string {
+		remedy := upgradeDeclarationRepair(space, name, cfg, cause, team)
+		if !agentbox.IsSchemaOne(raw) {
+			return remedy
+		}
+		if team || agentbox.UpgradeCodexMaskingTarget(cfg, cause) != "" {
+			return remedy + " " + agentbox.ErrSchemaOne.Error()
+		}
+		return fmt.Sprintf("Kept the declaration for box %s (%v). Run yoloctl box edit %s --space %s on the host. Set schema_version to 2, replace agent_session.resume with agent_session.default if present, map last to keep, never to new and manual to unmanaged, and correct the reported settings. Then run yoloctl space upgrade %s again.", name, cause, name, space, space)
+	}
 	projection, err := agentbox.ProjectUpgradeManifest(raw, userFeatures, addTeam)
 	if err != nil {
-		row.Kept = upgradeDeclarationRepair(space, name, nil, err, addTeam && agentbox.DeclaredTeamUpgradeDue(raw))
-		return row, nil
-	}
-	if !projection.Changed {
+		row.Kept = repair(nil, err, addTeam && agentbox.DeclaredTeamUpgradeDue(raw))
 		return row, nil
 	}
 	cfg := projection.Config
+	if err := validateAgentSessionPolicy(cfg); err != nil {
+		row.Kept = repair(cfg, err, projection.AddedTeam)
+		return row, nil
+	}
+	row.ModelNotice = storedModelNotice(cfg)
+	if !projection.Changed {
+		return row, nil
+	}
 	if err := cfg.Validate(); err != nil {
-		row.Kept = upgradeDeclarationRepair(space, name, cfg, err, projection.AddedTeam)
+		row.Kept = repair(cfg, err, projection.AddedTeam)
 		return row, nil
 	}
 	if err := validateTriggerActions(cfg, triggerRecipeCatalog, nil); err != nil {
-		row.Kept = upgradeDeclarationRepair(space, name, cfg, err, projection.AddedTeam)
+		row.Kept = repair(cfg, err, projection.AddedTeam)
 		return row, nil
 	}
 	data, err := strictyaml.Marshal(cfg)
 	if err != nil {
-		row.Kept = upgradeDeclarationRepair(space, name, cfg, err, projection.AddedTeam)
+		row.Kept = repair(cfg, err, projection.AddedTeam)
 		return row, nil
 	}
 	strict, err := agentbox.ParseManifest(data)
 	if err != nil {
-		row.Kept = upgradeDeclarationRepair(space, name, cfg, err, projection.AddedTeam)
+		row.Kept = repair(cfg, err, projection.AddedTeam)
 		return row, nil
 	}
 	if err := checkUpgradeReplacementIdentity(identity, strict); err != nil {
-		row.Kept = upgradeDeclarationRepair(space, name, cfg, err, projection.AddedTeam)
+		row.Kept = repair(cfg, err, projection.AddedTeam)
 		return row, nil
 	}
 	// Hold the referenced account through validation and publication, as an
@@ -177,12 +190,12 @@ func upgradeOneDeclaration(ctx context.Context, space, name string, server manag
 		}
 		defer release()
 		if err := ensureAccountSelectableLocked(space, strict.Account); err != nil {
-			row.Kept = upgradeDeclarationRepair(space, name, cfg, err, projection.AddedTeam)
+			row.Kept = repair(cfg, err, projection.AddedTeam)
 			return row, nil
 		}
 	}
 	if err := validateUpgradeDeclaration(ctx, strict); err != nil {
-		row.Kept = upgradeDeclarationRepair(space, name, cfg, err, projection.AddedTeam)
+		row.Kept = repair(cfg, err, projection.AddedTeam)
 		return row, nil
 	}
 	if err := admit(); err != nil {
@@ -192,12 +205,12 @@ func upgradeOneDeclaration(ctx context.Context, space, name string, server manag
 		if workerEffectsUncertain(err) {
 			return row, err
 		}
-		row.Kept = upgradeDeclarationRepair(space, name, cfg, err, projection.AddedTeam)
+		row.Kept = repair(cfg, err, projection.AddedTeam)
 		return row, nil
 	}
 	row.AddedTeam = projection.AddedTeam
 	row.DroppedFeatures = projection.DroppedFeatures
-	row.UnknownSettings = !row.AddedTeam && len(row.DroppedFeatures) == 0
+	row.UnknownSettings = projection.UnknownSettings && !row.AddedTeam && len(row.DroppedFeatures) == 0
 	row.IgnoredWorkdir = cfg.IgnoredWorkdirSource()
 	return row, nil
 }
@@ -222,7 +235,19 @@ func publishUpgradedDeclaration(path string, original, data []byte) error {
 	if errors.As(err, &committed) {
 		return &controller.EffectsUncertain{Cause: err}
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	// The candidate was strictly decoded before publication. Verify those
+	// same bytes under the lock before reporting the replacement.
+	saved, err := manifestio.Read(path)
+	if err != nil {
+		return &controller.EffectsUncertain{Cause: err}
+	}
+	if !bytes.Equal(saved, data) {
+		return &controller.EffectsUncertain{Cause: errors.New("box declaration changed after publication")}
+	}
+	return nil
 }
 
 // Validation is the existing offline policy and image path, with the saved
@@ -337,6 +362,11 @@ func reportDeclarationUpgrade(out io.Writer, row upgradedDeclaration) error {
 	if row.Kept != "" {
 		_, err := fmt.Fprintln(out, row.Kept)
 		return err
+	}
+	if row.ModelNotice != "" {
+		if _, err := fmt.Fprintln(out, row.ModelNotice); err != nil {
+			return err
+		}
 	}
 	if row.IgnoredWorkdir != "" {
 		if _, err := fmt.Fprintln(out, ignoredWorkdirSourceText(row.Name, row.IgnoredWorkdir)); err != nil {

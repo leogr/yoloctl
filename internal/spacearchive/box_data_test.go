@@ -30,7 +30,7 @@ import (
 
 func TestBoxDataArchiveRetainsInactiveFoldersAndResetsOnlyManagedAIRC(t *testing.T) {
 	disk, boot, _ := chatFixture(t)
-	box := &agentbox.Config{SchemaVersion: 1, Name: "plain", Space: boot.Name, Agent: "none", Account: "none", Image: "img:1",
+	box := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "plain", Space: boot.Name, Agent: "none", Account: "none", Image: "img:1",
 		DataMounts: boxdata.Declarations{"settings": "ro", "airc": "rw"}}
 	config, err := yaml.Marshal(box)
 	if err != nil {
@@ -158,7 +158,7 @@ func TestArchiveV1WithoutBoxDataStillReads(t *testing.T) {
 
 func TestBoxDataArchiveKeepsUnclassifiedAIRCWithoutDestinationProfile(t *testing.T) {
 	disk, boot, _ := chatFixture(t)
-	box := agentbox.Config{SchemaVersion: 1, Name: "plain", Space: boot.Name, Agent: "missing-profile", Account: "trial", Image: "img:1"}
+	box := agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "plain", Space: boot.Name, Agent: "missing-profile", Account: "trial", Image: "img:1"}
 	config, err := yaml.Marshal(box)
 	if err != nil {
 		t.Fatal(err)
@@ -477,7 +477,7 @@ func TestCodexArchiveLeavesRoomForRegenerationAndRetainsOwnerFiles(t *testing.T)
 	storage := boxdata.Storage{Disk: disk, UID: boot.UID, GID: boot.GID}
 	for _, box := range boxes {
 		cfg := &agentbox.Config{
-			SchemaVersion: 1, Name: box.name, Space: boot.Name, Agent: "codex", Account: "trial", ID: agentbox.NewIdentity(),
+			SchemaVersion: agentbox.SchemaVersion, Name: box.name, Space: boot.Name, Agent: "codex", Account: "trial", ID: agentbox.NewIdentity(),
 			Model: "sol", Effort: "high", Image: "local/codex:fixture", Workdir: agentbox.NewEphemeralWorkdir(),
 		}
 		if box.explicit {

@@ -25,12 +25,12 @@ const (
 
 // attachValueFlags are the `box attach` flags that take a separate value,
 // skipped when finding the box name for display.
-var attachValueFlags = map[string]bool{"--space": true, "--chat-room-id": true, "--chat-member-id": true, "--chat-box-id": true}
+var attachValueFlags = map[string]bool{"--space": true, "--chat-room-id": true, "--chat-member-id": true, "--chat-box-id": true, "--chat-holder": true, "--chat-generation": true, "--chat-disk-id": true, "--chat-declaration-id": true}
 
 // reattachArgs is the argv that re-attaches an ended view, and the box it
 // names (empty when it cannot be shown). Only `attach` and `box attach`
 // views qualify; a help request or the structured --box-use interface
-// does not. --new-session is dropped in every spelling so the box's own
+// does not. --agent-session is dropped in every spelling so the box's own
 // conversation resumes; every other argument, chat guards included, is
 // kept verbatim.
 func reattachArgs(args []string) (out []string, box string, ok bool) {
@@ -41,9 +41,6 @@ func reattachArgs(args []string) (out []string, box string, ok bool) {
 	case len(args) >= 2 && args[0] == "box" && args[1] == "attach":
 		out, rest = []string{"box", "attach"}, args[2:]
 	default:
-		return nil, "", false
-	}
-	if hasHelp(rest) {
 		return nil, "", false
 	}
 	for i := 0; i < len(rest); i++ {
@@ -58,7 +55,12 @@ func reattachArgs(args []string) (out []string, box string, ok bool) {
 			continue
 		case a == "--box-use" || strings.HasPrefix(a, "--box-use="), a == "--exec" || strings.HasPrefix(a, "--exec="):
 			return nil, "", false
-		case a == "--new-session" || strings.HasPrefix(a, "--new-session="):
+		case a == "--help" || a == "-h":
+			return nil, "", false
+		case a == "--agent-session":
+			i++
+			continue
+		case strings.HasPrefix(a, "--agent-session="):
 			continue
 		case attachValueFlags[a]:
 			out = append(out, a)

@@ -237,7 +237,7 @@ func TestCopyOptionsFromSource_CollectionsReplaceAndClear(t *testing.T) {
 
 	cleared, notices, err := copyOptionsFromSource(
 		copyChanged("features", "capability", "agent-extra-args", "port", "mount", "env"),
-		agentboxCreateOptions{Features: []string{""}, Capabilities: nil, AgentExtraArgs: []string{" "}},
+		agentboxCreateOptions{Features: []string{""}, Capabilities: nil, AgentExtraArgs: nil},
 		src, "default", "dst")
 	if err != nil {
 		t.Fatalf("clear: %v", err)
@@ -370,6 +370,41 @@ func TestCopyOptionsFromSource_ReadOnlyRoundTrip(t *testing.T) {
 	}
 	if !slices.Contains(cfg.Capabilities, capabilities.WorkdirWriteCapability) {
 		t.Errorf("--read-only=false must re-grant workdir write: %v", cfg.Capabilities)
+	}
+}
+
+// --capability with fs.workdir.write makes the copy of a read-only box
+// writable. --read-only, --drop-capability and a list without it still win.
+func TestCopyOptionsFromSource_ExplicitWorkdirWrite(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	const write = capabilities.WorkdirWriteCapability
+	src := copySourceConfig(t, t.TempDir())
+	src.Capabilities = []string{"network.github"}
+	for _, tc := range []struct {
+		name    string
+		changed []string
+		flags   agentboxCreateOptions
+		want    []string
+	}{
+		{"named", []string{"capability"}, agentboxCreateOptions{Capabilities: []string{write, "network.github"}}, []string{write, "network.github"}},
+		{"not named", []string{"capability"}, agentboxCreateOptions{Capabilities: []string{"network.npm"}}, []string{"network.npm"}},
+		{"named and read-only", []string{"capability", "read-only"}, agentboxCreateOptions{Capabilities: []string{write, "network.github"}, ReadOnly: true}, []string{"network.github"}},
+		{"named and dropped", []string{"capability", "drop-capability"}, agentboxCreateOptions{Capabilities: []string{write, "network.github"}, DropCapabilities: []string{write}}, []string{"network.github"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts, _, err := copyOptionsFromSource(copyChanged(tc.changed...), tc.flags, src, "default", "dst")
+			if err != nil {
+				t.Fatal(err)
+			}
+			opts.workdir = src.Workdir
+			cfg, _, err := buildAgentboxConfig(t.Context(), opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(cfg.Capabilities, tc.want) || cfg.WorkdirWritable() != slices.Contains(tc.want, write) {
+				t.Fatalf("capabilities %v, want %v", cfg.Capabilities, tc.want)
+			}
+		})
 	}
 }
 
@@ -775,5 +810,36 @@ func TestPrivilegedCopyOfOrdinaryHelper(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCopyExtraArgsControllerRoundTrip(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	src := copySourceConfig(t, t.TempDir())
+	for _, args := range [][]string{nil, {}, {""}, {" "}, {"x,y", "a\r\nb", "a\r\r\nb", "--", "", " \"", "x\n", "z\r"}} {
+		flags := map[string][]string{}
+		if args != nil {
+			flags["agent-extra-args"] = args
+		}
+		copyCmd := newAgentboxCopyCmd()
+		argv, err := controllerFlagArgs(copyCmd.Flags(), flags)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := copyCmd.ParseFlags(argv); err != nil {
+			t.Fatal(err)
+		}
+		got := controllerCommandFlags(copyCmd)["agent-extra-args"]
+		if (got == nil) != (args == nil) || !slices.Equal(got, args) {
+			t.Fatalf("RPC %q -> %q -> %q", args, argv, got)
+		}
+		opts, _, err := copyOptionsFromSource(copyCmd.Flags().Changed, agentboxCreateOptions{AgentExtraArgs: got}, src, "default", "dst")
+		want := args
+		if args == nil {
+			want = src.AgentExtraArgs
+		}
+		if err != nil || !slices.Equal(opts.AgentExtraArgs, want) {
+			t.Fatalf("copy %q: %q, want %q (%v)", args, opts.AgentExtraArgs, want, err)
+		}
 	}
 }

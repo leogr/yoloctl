@@ -90,6 +90,35 @@ Firecracker VM images from this build have no Python interpreter. After
 `space ssh`; boxes have their own images and keep theirs, and a Lima VM keeps
 what its Ubuntu image ships.
 
+Before upgrading, keep the yoloctl version that created your backup. You need it
+to import a backup containing a box with schema_version 1. Run `yoloctl space
+upgrade SPACE` on the host. Export the space again after upgrading. The upgrade
+updates valid box declarations to schema_version 2 and changes
+agent_session.resume to agent_session.default, mapping last to keep, never to
+new and manual to unmanaged. Update templates and scripts too. Replace
+--agent-session-resume with --agent-session-default and use the new values.
+Replace --new-session with --agent-session=new.
+
+Until now yoloctl left the conversation to the agent in a box that has no
+agent_session setting and whose extra arguments choose a conversation, for
+example --continue or --resume. After the upgrade such a box uses keep: yoloctl
+asks for the box’s conversation and your arguments follow. The agent can reject
+the conflict and not start. To keep the old behaviour, run `yoloctl box set BOX
+--agent-session-default=unmanaged`.
+
+For Pi and OpenCode, include the provider even for a family name. For example,
+use `--model github-copilot/gpt-5.6-sol`. If a saved name lacks the provider,
+upgrade keeps the name and tells you which box to correct before starting it.
+With --agent-session=unmanaged the box can start without that correction because
+yoloctl leaves the saved model and effort out. Use `box set BOX --model
+PROVIDER/MODEL` or clear it with `box set BOX --model=`.
+
+To switch builds and update box declarations, run `yoloctl space upgrade SPACE`
+on the host. Both `yoloctl space start SPACE --update-controller` and `yoloctl
+space recreate SPACE` leave the box declarations unchanged. If any still use
+schema_version 1, run `yoloctl space upgrade SPACE` before starting or
+restarting boxes.
+
 For a controller-only update with a separate session restart decision, use
 `yoloctl space start NAME --update-controller`. The installer advises
 `yoloctl space recreate NAME` directly if a Lima VM lacks the required
@@ -158,6 +187,12 @@ instead run `yoloctl space recreate NAME` with the new build. Back up files
 stored only inside containers first. Recreation keeps the native account
 disk, accounts, box declarations and host workdirs. It discards containers,
 sessions and VM-local workdirs.
+
+To switch builds and update box declarations, run `yoloctl space upgrade SPACE`
+on the host. Both `yoloctl space start SPACE --update-controller` and `yoloctl
+space recreate SPACE` leave the box declarations unchanged. If any still use
+schema_version 1, run `yoloctl space upgrade SPACE` before starting or
+restarting boxes.
 
 ## Making a release (maintainers)
 

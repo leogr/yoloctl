@@ -193,6 +193,9 @@ func (a *agentAllocation) prepare() error {
 	if !a.cfg.HasAgent() || agentbox.StoppedCreation(a.ctx) {
 		return nil
 	}
+	if _, _, err := trackingForLaunch(a.cfg, sessionStartOptions{}); err != nil {
+		return err
+	}
 	var err error
 	a.ctx, err = prepareSessionLaunch(a.ctx, a.cfg.Space, a.cfg.Name, true)
 	return err
@@ -205,7 +208,7 @@ func (a *agentAllocation) finish(lock *agentsession.BoxLock, result agentbox.Rec
 		return nil
 	}
 	lock.Release()
-	return startDetachedAgent(a.ctx, a.cfg, errw, true, false, false)
+	return startDetachedAgent(a.ctx, a.cfg, errw, true, false, false, sessionStartOptions{})
 }
 
 // runRebuild forces a fresh build of the box's feature-composed runtime image
@@ -221,10 +224,7 @@ func runRebuild(ctx context.Context, lock *agentsession.BoxLock, errw io.Writer,
 	if err := cfg.Validate(); err != nil {
 		return result, fmt.Errorf("validate config: %w", err)
 	}
-	tracking, _, err := sessionTrackingFor(cfg)
-	if err != nil {
-		return result, err
-	}
+	applier = withSessionSettlement(ctx, applier, client, cfg, lock)
 	if err := agentbox.ValidateChatDeclaration(cfg); err != nil {
 		return result, err
 	}
@@ -266,7 +266,7 @@ func runRebuild(ctx context.Context, lock *agentsession.BoxLock, errw io.Writer,
 		result.ContainerCreated = true
 		cliInfo(logging.Box, "Box %q: built composed image and created.", cfg.Name)
 	}
-	if err := applySessionStart(lock, tracking, true, false, errw); err != nil {
+	if err := settlePreviousLaunch(ctx, client, cfg, lock, sessionEndedByRecreate); err != nil {
 		return result, err
 	}
 	connectStartedChatParticipantFn(ctx, cfg, errw)
@@ -502,7 +502,13 @@ func runEdit(ctx context.Context, out io.Writer, spaceName, name string) error {
 	// We want Save to land at the canonical config path. Construct a fresh
 	// Config with the edited content but no path so Save resolves it.
 	edited = withCanonicalPath(edited)
+	if err := validateSessionSettings(edited, false, true); err != nil {
+		return err
+	}
 	previous, _ := agentbox.ParseManifest(pre)
+	if err := settleEditedBinds(previous, edited, ""); err != nil {
+		return err
+	}
 	if err := agentbox.SelectEditedRole(previous, edited); err != nil {
 		return asUserError(err)
 	}
@@ -584,7 +590,7 @@ func newAgentboxSetCmd() *cobra.Command {
 		model             string
 		effort            string
 		agentExtraArgs    []string
-		sessionResume     string
+		sessionDefault    string
 		featureNames      []string
 		extraFeatures     []string
 		featureOptions    []string
@@ -602,7 +608,8 @@ space controller and applies the changes requested by the supplied flags.
   yoloctl box set coder --read-only=false --cpus 4 --memory 4g
   yoloctl box set coder --capability network.github
   yoloctl box set coder --features go,github
-  yoloctl box set coder --agent-extra-args=--model,opus
+  yoloctl box set coder --model opus
+  yoloctl box set demo --agent-session-default=new
   yoloctl box set publisher --secret GITHUB_TOKEN_WORK:GH_TOKEN
   yoloctl box set builder --mount tmpfs:/tmp/yolo-ci:size=8g
 
@@ -624,14 +631,14 @@ recreation remedy. A team switch that would enroll or revoke a member is
 refused before saving until that recreation succeeds. Change privilege or
 secret mappings separately and recreate before switching team mode.
 An explicit role selection also checks the installed text.
-When its content changes, a running in-sync agent box restarts and resumes
-its conversation. A stopped box gets the text and stays stopped.
+If the running box already matches its saved settings, changing the installed
+role text restarts the box. Its agent session default applies at launch.
+A stopped box gets the text and stays stopped.
 
 When this command creates or replaces an agent container, it also requests the agent session without attaching. The agent can use the account, consume quota and run session triggers.
 
-` + "`--agent-extra-args`" + ` replaces the persisted argv suffix used when
-yoloctl next starts the managed agent session; restart the box/session to affect
-an already-running agent. For other list-shaped fields (port forwards) use the
+` + "`--agent-extra-args`" + ` replaces the entire list for the next managed launch.
+A running session stays unchanged. For other list-shaped fields (port forwards) use the
 dedicated commands (` + "`port forward`" + `) or ` + "`box edit`" + `.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -669,7 +676,7 @@ dedicated commands (` + "`port forward`" + `) or ` + "`box edit`" + `.`,
 				Effort:            stringFlag(cmd, "effort", effort),
 				AgentExtraArgs:    stringSliceFlag(cmd, "agent-extra-args", agentExtraArgs),
 				Role:              stringFlag(cmd, "role", role),
-				SessionResume:     stringFlag(cmd, "agent-session-resume", sessionResume),
+				SessionDefault:    stringFlag(cmd, "agent-session-default", sessionDefault),
 				SessionCommand:    stringSliceFlag(cmd, "session-command", sessionCommand),
 				Features:          selectedFeatureFlag(cmd, featureNames, extraFeatures),
 				FeatureOptions:    featureOptions,
@@ -689,11 +696,11 @@ dedicated commands (` + "`port forward`" + `) or ` + "`box edit`" + `.`,
 	cmd.Flags().BoolVar(&privileged, "privileged", false, privilegedFlagHelp+" Switching to privileged clears the saved OpenShell helper choice. Apply the saved mode with box recreate.")
 	cmd.Flags().StringVar(&triggerList, "triggers", "", "Replace the saved lifecycle trigger list as YAML or JSON; [] clears it")
 	cmd.Flags().StringArrayVar(&sessionCommand, "session-command", nil, "Replace agentless session_command argv (repeat for each argument; --session-command= clears it). Applied on next session start; non-secret only.")
-	cmd.Flags().StringVar(&model, "model", "", "Set the model request for a new managed conversation (--model= clears it)")
-	cmd.Flags().StringVar(&effort, "effort", "", "Set the effort request for a new managed conversation (--effort= clears it)")
-	cmd.Flags().StringSliceVar(&agentExtraArgs, "agent-extra-args", nil, "Replace persisted agent_extra_args (repeatable / comma-separated). Applied at the next managed agent start. On tracked Codex resumes, use -- before a prompt so -m/--model can be omitted. Non-secret only.")
+	cmd.Flags().StringVar(&model, "model", "", modelFlagHelp)
+	cmd.Flags().StringVar(&effort, "effort", "", effortFlagHelp)
+	cmd.Flags().StringSliceVar(&agentExtraArgs, "agent-extra-args", nil, "Replace the entire list of non-secret extra arguments for the next managed launch. Repeat the flag or separate arguments with commas. yoloctl passes them unchanged after all managed arguments. "+clearExtraArgsHelp)
 	cmd.Flags().StringVar(&role, "role", "", "Role folder as a built-in name or absolute box path (--role= clears it). Custom instructions are copied when selected.")
-	cmd.Flags().StringVar(&sessionResume, "agent-session-resume", "", "Set the conversation policy: last, never or manual (--agent-session-resume= unsets it). Applied on the next session start.")
+	registerSessionFlags(cmd, &sessionDefault, false)
 	cmd.Flags().StringArrayVar(&extraFeatures, "feature", nil, "Replace explicit features with these names or OCI references (repeatable)")
 	cmd.Flags().StringArrayVar(&featureOptions, "feature-option", nil, "Set OCI Feature option FEATURE.OPTION=VALUE (repeatable; non-secret)")
 	cmd.Flags().StringSliceVar(&featureNames, "features", nil, "Replace the box's explicit features (repeatable / comma-separated). Changing the effective feature set re-composes the runtime image and triggers a recreate.")
@@ -719,7 +726,7 @@ type setOptions struct {
 	Effort            *string
 	AgentExtraArgs    *[]string
 	Role              *string
-	SessionResume     *string
+	SessionDefault    *string
 	SessionCommand    *[]string
 	Features          *[]string
 	FeatureOptions    []string
@@ -734,7 +741,7 @@ type setOptions struct {
 // empty reports whether no field flag was passed at all.
 func (o setOptions) empty() bool {
 	return o.Triggers == nil && o.Image == nil && o.CPUs == nil && o.Memory == nil && o.ReadOnly == nil &&
-		o.UnconfinedNetwork == nil && o.Privileged == nil && o.AgentExtraArgs == nil && o.SessionResume == nil && o.SessionCommand == nil && o.Features == nil &&
+		o.UnconfinedNetwork == nil && o.Privileged == nil && o.AgentExtraArgs == nil && o.SessionDefault == nil && o.SessionCommand == nil && o.Features == nil &&
 		o.Model == nil && o.Effort == nil && o.Role == nil &&
 		len(o.Capabilities) == 0 && len(o.FeatureOptions) == 0 && len(o.SecretInjection) == 0 && len(o.Mounts) == 0
 }
@@ -849,6 +856,7 @@ type boxChangePlan struct {
 	blocked       error
 	retainedTmpfs []agentbox.Mount
 	roleSelected  bool
+	modelChanged  bool
 	membership    teamMembershipPlan
 }
 
@@ -913,6 +921,7 @@ func prepareBoxChange(ctx context.Context, previous, cfg *agentbox.Config, roleR
 	var p boxChangePlan
 	p.retainedTmpfs = slices.Clone(previous.Mounts)
 	p.roleSelected = roleRequested
+	p.modelChanged = previous.Model != cfg.Model || previous.Effort != cfg.Effort
 	if !roleRequested && onlyTriggerChanges(previous, cfg) {
 		if err := validateTriggerActions(cfg, triggerRecipeCatalog, nil); err != nil {
 			return p, asUserError(err)
@@ -1069,6 +1078,9 @@ func applyBoxChange(ctx context.Context, lock *agentsession.BoxLock, out io.Writ
 		}
 		err := save()
 		effects.declaration(err)
+		if p.modelChanged && (err == nil || effects != nil && effects.Declaration == teamDone) {
+			cliNotice(logging.Box, "%s", savedModelNotice(cfg))
+		}
 		if err != nil {
 			if effects != nil && effects.Declaration == teamDone {
 				// The YAML was committed, but releasing the old Codex projection failed.
@@ -1267,6 +1279,9 @@ func applySetOptions(cfg *agentbox.Config, opts setOptions) (bool, error) {
 			return false, asUserError(err)
 		}
 	}
+	if err := agentbox.ValidateBindTarget(opts.Mounts, cfg.Mounts, managedStateDest(cfg)); err != nil {
+		return false, asUserError(err)
+	}
 	mutated := cfg.AddSecretInjection(opts.SecretInjection)
 	if changed, err := setMounts(cfg, opts.Mounts, opts.MountSpecs); err != nil {
 		return false, err
@@ -1327,10 +1342,10 @@ func applySetOptions(cfg *agentbox.Config, opts setOptions) (bool, error) {
 		cfg.AgentExtraArgs = append([]string(nil), (*opts.AgentExtraArgs)...)
 		mutated = true
 	}
-	if opts.SessionResume != nil && cfg.ResumePolicy() != *opts.SessionResume {
+	if opts.SessionDefault != nil && cfg.SessionDefault() != *opts.SessionDefault {
 		cfg.AgentSession = nil
-		if *opts.SessionResume != "" {
-			cfg.AgentSession = &agentbox.AgentSession{Resume: *opts.SessionResume}
+		if *opts.SessionDefault != "" {
+			cfg.AgentSession = &agentbox.AgentSession{Default: *opts.SessionDefault}
 		}
 		mutated = true
 	}
@@ -1368,6 +1383,9 @@ func applySetOptions(cfg *agentbox.Config, opts setOptions) (bool, error) {
 		}
 		cfg.Capabilities = append(cfg.Capabilities, capName)
 		mutated = true
+	}
+	if err := validateSessionSettings(cfg, true, true); err != nil {
+		return false, err
 	}
 	return mutated, nil
 }
@@ -1468,19 +1486,8 @@ func reconcileManagedWithAllocation(ctx context.Context, lock *agentsession.BoxL
 	if err != nil {
 		return agentbox.ReconcileResult{}, err
 	}
-	tracking, _, err := sessionTrackingFor(cfg)
-	if err != nil {
-		return agentbox.ReconcileResult{}, err
-	}
 	inspector, applier := managedReconcileRuntime(client, notice)
-	// A restart or recreate proves the launch ended at its session cleanup,
-	// before the container operation; record it there, so a failure after
-	// the cleanup cannot leave the record claiming a launch whose evidence is
-	// gone.
-	if m, ok := applier.(managedApplier); ok && tracking != nil {
-		m.onSessionEnded = func(detail string) error { return recordSessionEnded(lock, tracking, detail) }
-		applier = m
-	}
+	applier = withSessionSettlement(ctx, applier, client, cfg, lock)
 	result, err := agentbox.ReconcileWithPreflight(ctx, cfg, inspector, applier, func(allocating bool) error {
 		if prepare != nil {
 			if err := prepare(allocating); err != nil {
@@ -1495,20 +1502,18 @@ func reconcileManagedWithAllocation(ctx context.Context, lock *agentsession.BoxL
 	if err != nil {
 		return result, err
 	}
-	return result, settleManagedReconcile(ctx, lock, tracking, cfg, result, notice)
+	return result, settleManagedReconcile(ctx, client, cfg, lock, result, notice)
 }
 
-// settleManagedReconcile records a created container for the box's
-// conversation, then gives any new run (created, recreated or restarted) the
-// start's one chat connect. A chat command owns the connection after its
-// membership publication. A no-op or a forwards-only change connects nothing.
-func settleManagedReconcile(ctx context.Context, lock *agentsession.BoxLock, tracking *conversationTracking, cfg *agentbox.Config, result agentbox.ReconcileResult, notice io.Writer) error {
+// Mark the completed runtime effect before recording the end of the
+// previous run. A chat command connects after membership publication.
+func settleManagedReconcile(ctx context.Context, client *container.Client, cfg *agentbox.Config, lock *agentsession.BoxLock, result agentbox.ReconcileResult, notice io.Writer) error {
 	started := result.ContainerCreated || result.ContainerRecreated || result.ContainerRestarted
 	if started {
 		teamOutcome(ctx).container(nil)
-	}
-	if err := applySessionStart(lock, tracking, result.ContainerCreated, false, notice); err != nil {
-		return fmt.Errorf("container of box %s was replaced, but recording that for its conversation failed: %w", cfg.Name, err)
+		if err := settlePreviousLaunch(ctx, client, cfg, lock, "the previous box run ended during reconcile"); err != nil {
+			return fmt.Errorf("container of box %s changed, but recording that for its conversation failed: %w", cfg.Name, err)
+		}
 	}
 	if started && !agentbox.StoppedCreation(ctx) && !agentbox.ChatRecreateAllowed(ctx) {
 		connectStartedChatParticipantFn(ctx, cfg, notice)

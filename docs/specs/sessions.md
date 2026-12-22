@@ -39,9 +39,9 @@ listener flags are recorded in [22](#source-22).
 [FACT] When an ordinary box omits its helper selector and still runs Go, a new
 interactive managed session offers recreation with the saved declaration.
 Declining continues the request. Joining the live holder skips the question.
-A box that does not track conversations refuses `--new-session` without
-offering recreation for helper migration or ordinary recreation drift.
-[20](#source-20) [22](#source-22)
+An accepted recreation carries the launch override to its worker.
+An agentless override or a tracked override on a profile without a session block
+skips both the helper and ordinary drift offers. [20](#source-20) [22](#source-22)
 
 [FACT] A fresh session in an existing container refuses verified recipe-image
 drift before launch, with explicit inspect/recreate guidance. Existing live
@@ -67,48 +67,61 @@ overflow closes its transport rather than silently dropping terminal bytes.
 Final output precedes the known exit status within a shared shutdown budget.
 [5](#source-5)
 
-[FACT] A box whose agent declares conversation identity resumes by its
-recorded ID. Claude gets an ID at launch. Codex, Antigravity, OpenCode
-and Pi report their IDs, and later sessions resume the recorded one under
-`agent_session.resume: last`. Pi reports its saved transcript's UUID.
+[FACT] With --agent-session-default=keep, yoloctl asks for the box’s conversation when
+available and requests a new one otherwise. With --agent-session-default=new,
+it requests a new conversation on each launch. With
+--agent-session-default=unmanaged, the agent chooses the conversation, model
+and effort. Your extra arguments do not change the setting. Use
+--agent-session=keep, --agent-session=new or --agent-session=unmanaged to
+override any default for one launch. Start and attach leave a running box up.
+They join a live session without applying or saving the override. Set
+agent_session.default to keep, new or unmanaged. A box without this setting
+uses keep. A template or copy can supply a default. Use
+--agent-session-default= to clear it. A launch override changes neither the
+declaration nor any copies.
+Claude assigns an ID on a new tracked launch. Codex, Antigravity, OpenCode and
+Pi learn their IDs from the agent. Pi reports its saved transcript UUID.
 [12](#source-12) [33](#source-33)
 
-[FACT] Launches bind to their holder by a launch token. A launch with no
-evidence is uncertain and never replayed. Explicit `--new-session` can
-replace a conversation. Before a new Claude
-resume allocation, confirmed absence of its saved file instead selects one
-fresh ID with a recorded reason and notice; unavailable storage refuses.
-An ordinary retry reuses the allocation. `box attach --new-session` discards a pending resume before dispatch. When the agent reports an
-in-app switch (`/clear`, `/resume`, fork), the next start resumes the last
-observed conversation, never a guessed current selection; a resume that exits
-nonzero without a report does not itself select a fresh conversation. There
-is no fallback after dispatch, and a present file is not proof of resumability.
-A policy-only restart ends the launch just as a verified container replacement by recreate, edit, set or reconcile does. With `resume: last`, yoloctl keeps the tracked conversation ID for the next resume attempt. Resume is reported
-unverified until the agent says otherwise. Claude uses the last model and effort
-reported by that conversation when available, and fills missing values from the
-ordinary launch arguments. A tracked Codex resume can omit the box's `-m`/`--model`
-so Codex can restore the thread's saved model and effort without fresh reports.
-Use `--` before a positional prompt in the box arguments to preserve its
-boundary. Other explicit Codex configuration overrides still apply. A new
-conversation uses the box arguments. Codex model and effort saves take
-effect at the next managed launch or allocation, using the selected
-installation catalog. Package updates also defer publication until launch.
-For a fresh Claude launch, optional box
-`model` and `effort` become native selectors unless native arguments already
-select either of them. For Pi, the launcher passes a fresh request through
-`--model`, a separate `--provider` for qualified names, and `--thinking`
-for effort.
+[FACT] Launches bind to their holder by a launch token. A dispatch without matching evidence
+stays dispatched until a holder, exit or proven end resolves it. A new request
+retires the previous target as part of the fresh reservation. Before a keep
+resume allocation, confirmed absence of the saved Claude file selects a fresh
+ID with a recorded reason and notice. Unavailable storage refuses the request.
+A retry can reuse an eligible undispatched fresh allocation. A proven in-app
+switch changes the eligible target. A nonzero resume exit without a matching
+report does not itself select a fresh conversation. The saved default applies
+after a policy restart or container replacement. [12](#source-12) [17](#source-17)
+[21](#source-21) [23](#source-23)
+
+[FACT] Claude can carry both fields of its last complete
+selection for that conversation. Codex restores a thread natively. Its
+allocation writes base and team content. A managed launch refreshes that
+file after target selection, contributing the box settings only for
+fresh requests. Package updates defer publication until launch. Claude
+and Pi pass fresh settings as native options. Pi sends the provider and
+remaining model ID separately. Personal arguments follow all managed
+arguments for these adapters and agy, without filtering.
 The agent chooses the effective values. Reattaching and resuming a saved
 Pi UUID leave new requests for a fresh launch. For OpenCode, a fresh
 launch forwards the model literally and can set a default variant on
 the selected built-in agent. Its reported selection remains independent
 of the submitted model and variant. [25](#source-25)
-Inspect can show the request, the running holder's
-launch selection and later agent reports. Clearing the request leaves the matching live launch’s model report visible. [25](#source-25)
-Records stay on the space's disk
-across space recreate but are not exported; an imported box starts a new
-tracked conversation. `box session NAME` shows a record read-only; an
-undecidable holder probe shows as unknown, never idle. [12](#source-12) [25](#source-25)
+Show, session, inspect and Chat use the same verified launch attribution.
+Untracked launches also collect available reports. A stopped box can retain
+its last-launch sample with each group’s time. A complete model and effort
+read compares independently with the originating request and the current
+saved settings. The resulting reasons appear in views and do not affect
+lifecycle. Inspect shows the saved request, the holder’s launch selection
+and later reports. Clearing saved settings leaves the attributable report
+visible. [14](#source-14) [25](#source-25)
+
+[FACT] A shared account can have several conversations. A model report alone does not
+identify a conversation to resume.
+Records stay on the space disk across space recreate but are not exported.
+An imported box has no previous record, and a fresh tracked launch assigns
+or learns its own ID. `box session NAME` reads the record without changing
+it. An undecidable holder probe shows as unknown. [12](#source-12) [25](#source-25)
 [17](#source-17) [21](#source-21) [23](#source-23)
 
 [FACT] Starting or resuming a managed agent verifies its installed solo
@@ -215,7 +228,8 @@ wait/read remain available.
 [9](#source-9)
 
 [FACT] Agent boxes bind a capped per-box tmpfs at `/run/yoloctl/agent`, with one
-sandbox-owned directory per launch generation. Hook and status line reports
+sandbox-owned directory for each tracked generation or holder-scoped untracked
+launch. Hook and status line reports
 written there are agent-reported evidence read without following links, with
 health shown separately; container creation binds it and old containers stay
 unobserved. [13](#source-13)
@@ -225,16 +239,25 @@ not "written by launch N's agent": the generation is a copyable environment
 string and the directory is writable by every sandbox-UID process.
 [13](#source-13)
 
-[FACT] Each tracked launch of an observable box carries its generation, and
-the current launch's reports are applied before the next launch is planned:
-only main-session reports of that generation decide the resume outcome, once,
-set model, effort, version, context and state, set the last observed conversation
-and record a divergence shown as a switch. A missing report never
-blocks a launch, but an unverifiable bound root or a foreign bind fails closed
-before dispatch. In a drained space shutdown, the controller also attempts to
-save each box’s remaining reports to the native disk, including those from
-previously stopped boxes. Views show the live launch's reports read-only.
-[14](#source-14)
+[FACT] A tracked launch carries its generation. Untracked reports bind to
+the matching holder without creating a conversation target. Reports are read
+against that scope and retain model and effort together when both are
+available. Main-session tracked reports can decide the resume outcome once
+and update the last observed conversation. A divergence appears as a switch.
+A missing optional report does not block launch, but an unverifiable bound
+root or foreign bind refuses it.
+In a drained space shutdown, the controller also attempts to save each
+box’s remaining reports to the native disk, including those from previously
+stopped boxes. Views read observations without mutation. The Pi extension reports the
+current model and thinking level together when available. Tracked launches
+also report conversation details.
+After a stop, the time beside a report tells you when the agent supplied it. A
+past request for input is no longer active. yoloctl records model and effort
+together. It shows the selected level or, when the agent uses its default, the
+level from the agent’s model list if known. If a full report gives a model but
+no level is available, you see `default`. That word alone says nothing about
+the effort used for a turn. After a change it can take another report to show
+both. Activity and plan usage can still appear separately. [14](#source-14) [33](#source-33)
 
 [FACT] A box's views also show its own plan and session reports. The chat's
 inventory, the space view and `account show --json` carry one plan reading per
@@ -252,8 +275,9 @@ current user prompt can carry a cause classified by the profile. Reminders
 leave that failure in place. Unknown notifications report nothing. Print-mode Claude sessions
 report no model, effort or context [15](#source-15). agy's reporter is the status line in the
 account's own settings; its profile learns the conversation from that line and
-resumes it with `--conversation`. When it carries the reported model label,
-it omits the box's separable `--effort`. [25](#source-25) A
+requests a resume with `--conversation`. A verified complete
+selection can supply one combined model label before personal arguments.
+[25](#source-25) A
 reported ID does not verify the resume [17](#source-17) [18](#source-18). Codex's
 daemon refresh can classify the exact tracked turn after it fails. An
 attempt or a retry supplies no cause. [28](#source-28)

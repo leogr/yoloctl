@@ -87,7 +87,7 @@ func TestLegacyRemedyRecreateRetiresOnlyARequestedConversation(t *testing.T) {
 			})
 			directRecreateApplier = func(*container.Client, io.Writer) agentbox.Applier { return replacement }
 			requests := 0
-			startSessionWithoutAttachFn = func(ctx context.Context, c *container.Client, space, name string, w io.Writer, noAutoupdate, updated bool) error {
+			startSessionWithoutAttachFn = func(ctx context.Context, c *container.Client, space, name string, w io.Writer, noAutoupdate, updated bool, launch sessionStartOptions) error {
 				requests++
 				rec, _, err := agentsession.Load(space, name)
 				if err != nil {
@@ -99,13 +99,26 @@ func TestLegacyRemedyRecreateRetiresOnlyARequestedConversation(t *testing.T) {
 						retired++
 					}
 				}
-				if tc.fresh && (assigned() == saved || retired != 1) || !tc.fresh && (assigned() != saved || retired != 0) {
+				if assigned() != saved || retired != 0 || (launch.Override == "new") != tc.fresh {
 					t.Fatalf("conversation at the session request: assigned=%q retired=%d", assigned(), retired)
 				}
-				return oldTail(ctx, c, space, name, w, noAutoupdate, updated)
+				return oldTail(ctx, c, space, name, w, noAutoupdate, updated, launch)
 			}
 			var holders []session.UnitSpec
 			startHolderUnitFn = func(_ context.Context, _ *container.Client, spec session.UnitSpec) error {
+				rec, _, err := agentsession.Load(cfg.Space, cfg.Name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				retired := 0
+				for _, prev := range rec.Previous {
+					if prev.ID == saved && prev.Why == agentsession.WhyNewSession {
+						retired++
+					}
+				}
+				if tc.fresh && (assigned() == saved || retired != 1) || !tc.fresh && (assigned() != saved || retired != 0) {
+					t.Fatalf("conversation at dispatch: assigned=%q retired=%d", assigned(), retired)
+				}
 				holders = append(holders, spec)
 				identity.unit["coder"] = true
 				identity.marker["coder"] = session.Marker{StartedAt: time.Unix(100, 0), HolderPID: 7, LaunchToken: spec.LaunchToken}
@@ -113,7 +126,7 @@ func TestLegacyRemedyRecreateRetiresOnlyARequestedConversation(t *testing.T) {
 			}
 			args := []string{"coder", "--space", "default", "--force", "--no-autoupdate", "--no-attach", "--" + legacyRemedyFlag}
 			if tc.fresh {
-				args = append(args, "--"+legacyNewSessionFlag)
+				args = append(args, "--agent-session=new")
 			}
 			cmd := newAgentboxRecreateCmd()
 			cmd.SetContext(held(t.Context()))

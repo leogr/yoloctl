@@ -76,6 +76,11 @@ func (a managedApplier) Create(ctx context.Context, c *agentbox.Config, policy [
 	if err != nil {
 		return err
 	}
+	if a.onSessionEnded != nil {
+		if err := a.onSessionEnded(sessionEndedBeforeStart); err != nil {
+			return err
+		}
+	}
 	if err := inner.Create(ctx, c, policy); err != nil {
 		return err
 	}
@@ -336,50 +341,39 @@ func (a managedApplier) inspector() func(context.Context, string) (*container.De
 // endSession runs the session cleanup and, when it proved the launch ended,
 // records that before the container operation.
 func (a managedApplier) endSession(ctx context.Context, c *agentbox.Config, detail string) error {
-	ended, err := a.cleanupSession(ctx, c)
-	if err != nil {
-		return err
+	ended := false
+	switch {
+	case a.cleanup != nil:
+		var err error
+		ended, err = a.cleanup(ctx, c)
+		if err != nil {
+			return err
+		}
+	case a.client != nil:
+		err := session.StopHolderUnit(ctx, a.client, c.Name)
+		ended = err == nil
+		if err != nil && a.notice != nil {
+			cliWarn(logging.Box, "session holder cleanup for %s: %v", c.Name, err)
+		}
 	}
 	if ended && a.onSessionEnded != nil {
 		if err := a.onSessionEnded(detail); err != nil {
 			return fmt.Errorf("the session of box %s ended, but recording that for its conversation failed: %w", c.Name, err)
 		}
 	}
+	if a.cleanup == nil && a.client != nil {
+		cleanup := cleanupStoppedSessionState
+		if ended && a.onSessionEnded != nil {
+			cleanup = clearConsumedSessionState
+		}
+		if err := cleanup(ctx, a.client, c.Name); err != nil && a.notice != nil {
+			cliWarn(logging.Box, "session state cleanup for %s: %v", c.Name, err)
+		}
+	}
 	return nil
 }
 
-func (a managedApplier) cleanupSession(ctx context.Context, cfg *agentbox.Config) (bool, error) {
-	if a.cleanup != nil {
-		return a.cleanup(ctx, cfg)
-	}
-	if a.client == nil {
-		return false, nil
-	}
-	return cleanupManagedSession(ctx, a.client, cfg.Name, a.notice), nil
-}
-
-// cleanupManagedSession stops the box's holder and removes its session state.
-// It reports true only when both succeeded, the proof that no holder of the
-// launch survives; a failure is a warning, and the marker or tombstone it may
-// leave is settled by the next start.
-func cleanupManagedSession(ctx context.Context, c *container.Client, name string, notice io.Writer) bool {
-	ended := true
-	if err := session.StopHolderUnit(ctx, c, name); err != nil {
-		ended = false
-		if notice != nil {
-			cliWarn(logging.Box, "session holder cleanup for %s: %v", name, err)
-		}
-	}
-	if err := cleanupStoppedSessionState(ctx, c, name); err != nil {
-		ended = false
-		if notice != nil {
-			cliWarn(logging.Box, "session state cleanup for %s: %v", name, err)
-		}
-	}
-	return ended
-}
-
-func cleanupStoppedSessionState(ctx context.Context, c *container.Client, name string) error {
+func clearConsumedSessionState(ctx context.Context, c *container.Client, name string) error {
 	return c.ShellQuiet(ctx, "sudo", "rm", "-rf", session.StateDirFor(name), session.SocketPath(name))
 }
 

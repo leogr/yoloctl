@@ -20,7 +20,9 @@ writer. [1](#source-1) [2](#source-2)
 
 [FACT] Export takes the host lifecycle lock, requires the selected controller
 build, and temporarily starts a stopped VM. It drains admission and requires
-stopped workloads; `--stop` explicitly stops consumers through shared teardown.
+stopped workloads. With `--stop` it uses shared teardown. A schema-1 box
+requires `space upgrade` before export. The native inventory check precedes
+the first box stop and chat shutdown [31](#source-31) [32](#source-32).
 [VM chat writers](chat-service.md) also follow this drain.
 The native exporter takes the VM operation lock and verifies native storage.
 Export refuses while a [data disk grow](data-disk-grow.md) is pending, since
@@ -198,3 +200,5 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 28. <a id="source-28"></a> [Second export regression](../../internal/spacearchive/chat_import_test.go#L72-L176) — completed import exports before chat starts.
 29. <a id="source-29"></a> [Old server folders](../../internal/spacearchive/box_data.go#L157-L303) — `restoreBoxData` classifies the archived server folder with `ArchivedChatServer`; `restoreRetiredChatServerData`; `TestRC5LegacyRoomJourney` in cmd/yoloctl/chat_rc5_journey_test.go runs an AIRC rc.5 room through export, both restore paths and repeat exports.
 30. <a id="source-30"></a> [Declaration checks](../../internal/controller/store.go#L77) — `StoreBundle.Documents`; `requireAccountForLifecycle` in cmd/yoloctl/agentauth.go refuses the start.
+31. <a id="source-31"></a> [Export stop](../../cmd/yoloctl/stop_workloads.go#L53) — `stopWorkloadsRequest.stop`, verified at `b2a4c8191` with these changes.
+32. <a id="source-32"></a> [Native export](../../cmd/yoloctl/space_archive_internal.go#L92) — `checkExportSchema`, verified at `b2a4c8191` with these changes.

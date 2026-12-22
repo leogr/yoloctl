@@ -193,7 +193,7 @@ physical power loss.
 8. <a id="source-8"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L78-L316) — create/start/recreate/destroy orchestration.
 9. <a id="source-9"></a> [cmd/yoloctl/controller_mounts.go](../../cmd/yoloctl/controller_mounts.go#L37) — dependent checks and mount lifecycle.
 10. <a id="source-10"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L470) — drain and bounded VM stop.
-11. <a id="source-11"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L313-L341) — `deleteSpaceRuntime`: verified runtime deletion.
+11. <a id="source-11"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L314-L342) — `deleteSpaceRuntime`: verified runtime deletion.
 12. <a id="source-12"></a> [internal/controller/store.go](../../internal/controller/store.go#L163) — staged publication, checksums and activation.
 13. <a id="source-13"></a> [Archive lifecycle](../../cmd/yoloctl/space_archive.go#L1) — export/import and recovery.
 
@@ -223,7 +223,7 @@ physical power loss.
 
 33. <a id="source-33"></a> [Saved apply errors](../../cmd/yoloctl/privileged_operator.go#L212) — `savedDeclarationError`.
 34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L910-L1191) — `prepareBoxChange` and `applyBoxChange`; `reconcileAndPrint` at L1433–1446.
-35. <a id="source-35"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L224-L302) — corrective edit before the requested-change plan and common apply.
+35. <a id="source-35"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L226-L317) — corrective edit before the requested-change plan and common apply.
 
 36. <a id="source-36"></a> [Declaration permission comparison](../../cmd/yoloctl/saved_permissions.go#L16) — immutable prior snapshot and removal warning, not runtime proof.
 

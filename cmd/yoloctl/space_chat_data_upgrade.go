@@ -32,6 +32,7 @@ type chatDataUpgradePlan struct {
 	RoomGeneration uint64 `json:",omitempty"`
 	Targets        []chatDataUpgradeTarget
 	stopTargets    []upgradeFinalStopTarget // never persisted or sent for consent
+	blockedModels  map[string]bool          // advisory only, computed from the current inventory
 }
 
 type chatDataUpgradeTarget struct {
@@ -45,6 +46,24 @@ type chatDataUpgradeTarget struct {
 type chatDataUpgradeRequest struct {
 	chatDataUpgradePlan
 	RecordVMRetirement bool `json:",omitempty"`
+}
+
+// chatAgentNotStarted is a migrated box whose agent did not start.
+type chatAgentNotStarted struct {
+	Box, Reason string
+}
+
+func (b chatAgentNotStarted) outstanding() string {
+	return fmt.Sprintf("%s (agent session startup failed): %s", b.Box, b.Reason)
+}
+
+// withAgentsNotStarted keeps those boxes in an error that ends the upgrade
+// before its outstanding list is printed.
+func withAgentsNotStarted(err error, boxes []chatAgentNotStarted) error {
+	for _, box := range boxes {
+		err = errors.Join(err, errors.New(box.outstanding()))
+	}
+	return err
 }
 
 type chatDataUpgradeApproval struct{}
@@ -122,7 +141,12 @@ func prepareChatDataUpgradeOnVM(cmd *cobra.Command, boot *spaceconfig.Bootstrap,
 	}
 	var replace, absent, resume []string
 	for _, target := range plan.Targets {
-		if target.Retired && target.Running {
+		if plan.blockedModels[target.Box] {
+			cliNotice(logging.Host, "%s: %s", target.Box, "The replacement box will stay stopped until you start it after correcting the model.")
+			if !target.Retired {
+				replace = append(replace, target.Box)
+			}
+		} else if target.Retired && target.Running {
 			resume = append(resume, target.Box)
 		} else if target.Run.ID == "" || target.Retired {
 			absent = append(absent, target.Box)
@@ -401,15 +425,21 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 		default:
 			return plan, fmt.Errorf("box %s runtime inventory is unavailable; rerun space upgrade after it can be inspected", m.Name)
 		}
+		if target.Running && blocksModelLaunch(box.Config, box.State.ModelNotice) {
+			if plan.blockedModels == nil {
+				plan.blockedModels = make(map[string]bool)
+			}
+			plan.blockedModels[m.Name] = true
+		}
 		plan.Targets = append(plan.Targets, target)
 	}
 	return plan, nil
 }
 
-func applySpaceChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) (map[string]string, error) {
+func applySpaceChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) (map[string]string, []chatAgentNotStarted, error) {
 	plan, err := prepareChatDataUpgrade(cmd, boot)
 	if err != nil || len(plan.Targets) == 0 {
-		return nil, err
+		return nil, nil, err
 	}
 	// The chat service must be ready before replacing any retired
 	// participant that was approved to run. Stopped participants stay stopped.
@@ -417,27 +447,34 @@ func applySpaceChatDataUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap) 
 		if err := ensureChatDataUpgradeRoom(cmd.Context(), boot, cmd.ErrOrStderr(), plan.Room); err != nil {
 			err = spaceUpgradeConnectionError(cmd.Context(), boot, err, false)
 			if haltSpaceUpgrade(err) || cmd.Context().Err() != nil {
-				return nil, fmt.Errorf("start the chat service before restarting participants: %w", err)
+				return nil, nil, fmt.Errorf("start the chat service before restarting participants: %w", err)
 			}
-			return nil, fmt.Errorf("start the chat service before restarting participants; resolve the error and rerun yoloctl space upgrade %s: %w", boot.Name, err)
+			return nil, nil, fmt.Errorf("start the chat service before restarting participants; resolve the error and rerun yoloctl space upgrade %s: %w", boot.Name, err)
 		}
 	}
-	if err := sendChatDataUpgrade(cmd.Context(), boot, chatDataUpgradeRequest{chatDataUpgradePlan: *plan}, cmd.OutOrStdout(), cmd.ErrOrStderr()); err != nil {
-		return nil, spaceUpgradeConnectionError(cmd.Context(), boot, err, false)
+	reply := boundedBuffer{Limit: managedchat.MaxDocument}
+	if err := sendChatDataUpgrade(cmd.Context(), boot, chatDataUpgradeRequest{chatDataUpgradePlan: *plan}, &reply, cmd.ErrOrStderr()); err != nil {
+		return nil, nil, spaceUpgradeConnectionError(cmd.Context(), boot, err, false)
+	}
+	var notStarted []chatAgentNotStarted
+	if reply.Len() > 0 {
+		if err := decodeBoundedJSON(&reply.Buffer, &notStarted, reply.Limit); err != nil {
+			return nil, nil, fmt.Errorf("read the result of the chat data migration: %w", err)
+		}
 	}
 	dir, err := layout.SpaceBundleDir(boot.Name)
 	if err != nil {
-		return nil, err
+		return nil, nil, withAgentsNotStarted(err, notStarted)
 	}
 	if err := removeChatDataUpgradeCheckpoint(dir); err != nil {
-		return nil, err
+		return nil, nil, withAgentsNotStarted(err, notStarted)
 	}
 	cliNotice(logging.Host, "Chat data is on the native disk. Active membership and room history were kept.")
 	handled := make(map[string]string, len(plan.Targets))
 	for _, target := range plan.Targets {
 		handled[target.Box] = target.BoxID
 	}
-	return handled, nil
+	return handled, notStarted, nil
 }
 
 // This continuation runs under the host lifecycle lock, only after the

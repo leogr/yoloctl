@@ -10,7 +10,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentprofile"
 )
 
-const newSessionRestartCommand = "box restart --new-session --no-autoupdate (ends box processes and interrupts forwards)"
+const newSessionRestartCommand = "box restart --agent-session=new --no-autoupdate (ends box processes, interrupts forwards and clears tmpfs contents)"
 
 // NewSessionRestartProof binds the restart to the enrolled client and the last
 // real input on the old holder when its idle composer was observed.
@@ -20,6 +20,8 @@ type NewSessionRestartProof struct {
 	LastNonFocus uint64
 	Interrupt    bool
 	WakeOverride string
+	Wake         string
+	Consumer     NewSessionConsumer
 }
 
 // NewSessionRestartError means the restart was requested. Restarted means
@@ -45,7 +47,7 @@ func (run *Run) restartNewSession(ctx context.Context, s *Step) {
 	ss := run.term
 	p := ss.newSession
 	if p == nil || !p.restartAllowed || p.restarted {
-		run.end(s, OutcomeInvalid, "new-session restart requires one capture of a tracked holder")
+		run.end(s, OutcomeInvalid, "new-session restart requires one capture of the original holder")
 		return
 	}
 	foreground := ""
@@ -62,7 +64,8 @@ func (run *Run) restartNewSession(ctx context.Context, s *Step) {
 		run.end(s, OutcomeNeedsHuman, "Delivery is pending. Review it in the original conversation using the installed AIRC recovery procedure.")
 		return
 	}
-	if !e.CanRestart || !p.sameClient(e) || e.Foreground != p.old || e.ReadAt.IsZero() {
+	if !e.CanRestart || !p.sameClient(e) || e.Foreground != p.old || e.ReadAt.IsZero() ||
+		e.Consumer != p.consumer || !e.canHandOffListener() {
 		run.end(s, OutcomeNeedsHuman, "the old foreground or named client changed before running new-session")
 		run.result.Remedy = run.sessionInspection()
 		return
@@ -81,11 +84,11 @@ func (run *Run) restartNewSession(ctx context.Context, s *Step) {
 	}
 	p.checkedAt = e.ReadAt
 	if interrupt {
-		run.interruptNotice("Restarting this box ends the turn and other box processes and interrupts forwards.")
+		run.interruptNotice("Restart interrupts processes and forwards and clears tmpfs contents.")
 	}
 	term, err := run.Box.RestartNewSession(ctx, NewSessionRestartProof{
 		Enrollment: p.enrollment, ForegroundID: p.old.ID, LastNonFocus: ss.frame.LastNonFocus,
-		Interrupt: interrupt, WakeOverride: run.Inputs["wake"],
+		Interrupt: interrupt, WakeOverride: run.Inputs["wake"], Wake: p.wake, Consumer: e.Consumer,
 	})
 	if err != nil {
 		var failure *NewSessionRestartError
@@ -147,51 +150,31 @@ func (run *Run) checkNewSessionSubmit(ctx context.Context, s *Step) bool {
 		return run.refuseNewSessionSubmit(s, "the enrolled client changed or could not be verified")
 	}
 	if evidence.Pending {
-		conversation := "the replacement conversation"
-		if s.Submit.NewSession == "switch" {
-			conversation = "the original conversation"
-		}
 		run.refuseNewSessionSubmit(s, "a delivery is pending on space")
-		run.result.Remedy = "Review that batch in " + conversation + " using the installed AIRC recovery procedure. Inspect the queued draft in that same composer."
+		run.result.Remedy = "Review that batch in the replacement conversation using the installed AIRC recovery procedure. Inspect the queued draft in that same composer."
 		return false
 	}
 	if evidence.Waiter {
 		return run.refuseNewSessionSubmit(s, "space already has a registered waiter")
 	}
-	switch s.Submit.NewSession {
-	case "switch":
-		matching := evidence.Consumer == (NewSessionConsumer{}) ||
-			evidence.ownsConsumer() && evidence.Consumer == p.consumer
-		if adapter != agentprofile.RecipeHolderExtension || ss.draft.text != "/new" || p.switchSubmit != nil || evidence.Foreground != p.old ||
-			evidence.ReadAt.IsZero() || !matching {
-			return run.refuseNewSessionSubmit(s, "the old Pi foreground or listener changed before the switch")
-		}
-		p.checkedAt = evidence.ReadAt
-	case "arm":
-		stillFresh := p.switched(evidence.Foreground) && evidence.Foreground.ID == run.vars["conversation"]
-		if adapter.CanArmFromHome() {
-			stillFresh = stillFresh || p.restarted && evidence.Home && evidence.Foreground.ID == ""
-		}
-		if evidence.Consumer != (NewSessionConsumer{}) {
-			return run.refuseNewSessionSubmit(s, "space already has a listener whose target is unverified")
-		}
-		if !p.fresh || p.armSubmitted || !stillFresh || evidence.ForegroundAt.Before(p.checkedAt) {
-			return run.refuseNewSessionSubmit(s, "the new conversation or the named client changed before arming")
-		}
-		p.armAt = evidence.ReadAt
+	stillFresh := p.switched(evidence.Foreground) && evidence.Foreground.ID == run.vars["conversation"]
+	if adapter.CanArmFromHome() {
+		stillFresh = stillFresh || p.restarted && evidence.Home && evidence.Foreground.ID == ""
 	}
+	if evidence.Consumer != (NewSessionConsumer{}) {
+		return run.refuseNewSessionSubmit(s, "space already has a listener whose target is unverified")
+	}
+	if !p.fresh || p.armSubmitted || !stillFresh || evidence.ForegroundAt.Before(p.checkedAt) {
+		return run.refuseNewSessionSubmit(s, "the new conversation or the named client changed before arming")
+	}
+	p.armAt = evidence.ReadAt
 	return true
 }
 
 func (run *Run) refuseNewSessionSubmit(s *Step, reason string) bool {
 	run.noteUnsent()
-	if s.Submit.NewSession == "switch" {
-		run.end(s, OutcomePartial, "/new was typed in the original conversation. Enter was withheld because "+reason+".")
-		run.result.Remedy = "Inspect that draft in the original conversation."
-	} else {
-		run.end(s, OutcomePartial, "Listener request typed. Enter was withheld because "+reason+".")
-		run.result.Remedy = "Inspect airc status space in the intended replacement. Leave any occupied registration in place."
-	}
+	run.end(s, OutcomePartial, "Listener request typed. Enter was withheld because "+reason+".")
+	run.result.Remedy = "Inspect airc status space in the intended replacement. Leave any occupied registration in place."
 	return false
 }
 
@@ -208,7 +191,7 @@ func (run *Run) readNewSession(ctx context.Context, s *Step) {
 	ss := run.term
 	mode := s.Read.NewSession
 	p := ss.newSession
-	if mode != "capture" && (p == nil || (!p.restarted && p.switchSubmit == nil)) {
+	if mode != "capture" && (p == nil || !p.restarted) {
 		run.end(s, OutcomeInvalid, "listener handoff requires a captured and replaced conversation")
 		return
 	}
@@ -284,9 +267,7 @@ func (run *Run) readNewSession(ctx context.Context, s *Step) {
 			if !run.newSessionActivityAllowsRestart(s, evidence.ForegroundState) {
 				return
 			}
-			if wake == "" || evidence.Kind == "" ||
-				!evidence.CanRestart && (adapter != agentprofile.RecipeHolderExtension || evidence.Waiter ||
-					evidence.Consumer != (NewSessionConsumer{}) && !evidence.ownsConsumer()) {
+			if wake == "" || evidence.Kind == "" || !evidence.CanRestart || !evidence.canHandOffListener() {
 				run.end(s, OutcomeNeedsHuman, "Could not establish the listener owner or wake in the original conversation. Inspect airc status space there.")
 				return
 			}
@@ -367,7 +348,7 @@ func (run *Run) originalNewSession() bool {
 		return false
 	}
 	p := run.term.newSession
-	return p == nil || (!p.restarted && p.switchSubmit == nil)
+	return p == nil || !p.restarted
 }
 
 func (run *Run) stopNewSessionWorking(s *Step) {
@@ -406,31 +387,6 @@ func (run *Run) interruptNotice(effect string) {
 	if run.Notice != nil {
 		run.Notice(fmt.Sprintf("Interrupt requested for %s in %s. %s", run.Box.Fields["agent"], run.Box.Fields["name"], effect))
 	}
-}
-
-func (run *Run) interruptPi(ctx context.Context, s *Step) bool {
-	ss := run.term
-	p := ss.newSession
-	evidence, err := run.Box.NewSession(ctx, "")
-	if err != nil || !p.sameClient(evidence) || evidence.Foreground != p.old || evidence.ReadAt.IsZero() || evidence.Pending || evidence.Waiter ||
-		evidence.Consumer != (NewSessionConsumer{}) && (!evidence.ownsConsumer() || evidence.Consumer != p.consumer) {
-		run.end(s, OutcomeUnconfirmed, "Could not recheck the original Pi conversation and its listener. Inspect airc status space there.")
-		return false
-	}
-	if !run.look(ctx, s, "key") {
-		return false
-	}
-	if ss.matchKind("busy") == "" {
-		return true
-	}
-	run.interruptNotice("Pi will receive Escape to end the current action. The box stays up.")
-	if err := ss.t.Key(ctx, "escape"); err != nil {
-		run.inputError(ctx, s, "key escape", err)
-		return false
-	}
-	p.interrupted = true
-	ss.sent = append(ss.sent, "key escape")
-	return true
 }
 
 func (run *Run) reportHandoffStop(mode string, e NewSessionEvidence) {

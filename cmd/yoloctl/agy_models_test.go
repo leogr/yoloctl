@@ -71,7 +71,7 @@ func TestAgyHolderUsesCatalogForItsPreparedRun(t *testing.T) {
 		}
 		installed := target
 		installed.Version = "1.5.25"
-		return controller.ImageReply{Agy: &installed, AgyCatalog: modelcatalog.AgyCatalog{"gemini-5-neon"}}, nil
+		return controller.ImageReply{Agy: &installed, AgyCatalog: modelcatalog.AgyCatalog{{ID: "gemini-5-neon"}}}, nil
 	}})
 	startHolderUnitFn = func(_ context.Context, _ *container.Client, spec session.UnitSpec) error {
 		launches++

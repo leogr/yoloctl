@@ -2,8 +2,7 @@
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; status line identity on `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes; re-read cited sources when changing behavior. Plan and session groups on `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes; Codex reset credits, usage allowed and the ownership scan on `f7c8ce674` and accompanying changes; conversation retention re-verified on `c002090ed` and accompanying changes.
 
-[FACT] Each tracked launch prepares its generation directory after
-allocation and before the dispatching write.
+[FACT] A tracked launch prepares its generation directory before dispatch. An untracked managed agent launch prepares a separate `launch-<digest>` directory derived from the holder token. Both use the same verified bind. [15](#source-15) [16](#source-16) [17](#source-17) [18](#source-18)
 
 A container without the bind, an inspect that cannot run, or a
 generation-level failure (a used directory, a full tmpfs without proof) starts
@@ -51,19 +50,7 @@ is lost. [14](#source-14)
 - The first main report of another conversation than the assigned one is kept
   as the launch's divergence, even after a return to the assigned ID. It is
   shown as a switch and refuses nothing; a new launch or retirement clears it.
-- Hooks give the model on SessionStart, PostModelSwitch or Stop (Codex) and
-  the effort on Stop (Claude). Every `statusline` line gives model, effort,
-  version and context, the last two only from there; a Codex `query` line
-  gives model, effort and state only while its `session_id` names the
-  conversation folded so far (current, else assigned), and is dropped
-  otherwise or when unlabelled. Context comes from any line carrying it. None
-  touches the ID, outcome or divergence, except a status line's ID under a
-  profile's opt-in `observe.identity: statusline` (agy and Claude; see
-  [following switches](conversation-following.md)), which decides only a
-  `mismatch`. Each value carries its source
-  (`hook`, `statusline` or `query`), the agent's time and the read time.
-  Absent fields keep the last value, unknown ones stay unknown, and a new
-  launch starts empty.
+- Claude and agy status lines, Codex thread queries and Pi's foreground extension supply one model and effort result in a complete read. Partial hooks cannot fill a pair. Switches, incomplete full reads, contradictory newer legacy status lines and conflicting equal-time pairs withdraw it. An absent level in a complete read has a distinct representation from a filtered value. Each group carries its source and times. [15](#source-15) [16](#source-16) [17](#source-17) [18](#source-18)
 - A `statusline` or `query` line may also give the plan (usage windows and
   plan name) and the session totals (cost with its estimate label, lines
   changed, prompt cache); a Codex `plan` line gives only the plan, applied
@@ -109,8 +96,7 @@ its agent or account, with `ownership inventory uncertain: box …`: the
 ownership scan decodes every other record first, stopped boxes included.
 A fresh conversation still starts. The way out is the same. [10](#source-10) [11](#source-11) [12](#source-12)
 
-[FACT] `box show`, `box list` and `box session` apply the current generation's
-unread reports to their loaded copy at read time. They follow the same rules
+[FACT] `box show`, `box list`, `box session`, inspect and Chat use the same status, reading current reports on a copy. Effective mode and tracking are bound by the holder marker, run and stats. An explicit other-build answer preserves the token of a legacy marker and preserves the association of a new marker when its run still matches. Launch input evidence still requires matching stats. A last-launch slot retains the latest proven association, including the verified container identity when available and a sanitized sample for untracked use. Locked folds preserve a list-derived effort with its list source, version and report times, and save before replacing the root and VM shutdown. The drained shutdown helper can read the existing agy account catalog once for these folds. [21](#source-21) A damaged optional last-launch slot leaves the independent stopped conversation readable. Human inspect shows the last-report read error in Model resolution. [22](#source-22) [19](#source-19) [20](#source-20) [15](#source-15) [16](#source-16) [17](#source-17) [18](#source-18) They follow the same rules
 and high-water mark, and never write or lock.
 
 - `read_at` is the sampling time, so a reread is never a new event.
@@ -138,7 +124,7 @@ and high-water mark, and never write or lock.
 sources existed stay valid without one. The cursor and applied position never
 appear. The summary line and the `box session` text share the notes, label
 values as agent-reported (with their source), add the context and state, and
-show only the current launch. [8](#source-8)
+show the bound launch or the last proven launch if stopped. Comparison reasons are appended at view output and do not enter reconciliation. [15](#source-15) [16](#source-16) [17](#source-17) [18](#source-18) [8](#source-8)
 
 [FACT] The profile requires its reporter (`session.observe.push`, also in
 `requires_features`; see the [Claude reporter](claude-reporter.md)), so no
@@ -149,7 +135,7 @@ with the box's next `yoloctl box recreate NAME`. [1](#source-1) [6](#source-6) [
 ## Sources
 
 1. <a id="source-1"></a> [Launch wiring](../../cmd/yoloctl/session_observe.go#L1-L259) — `observationViewBudget` and the view reader (restarted per space-view inventory by `telemetryBoxes` in cmd/yoloctl/plan_share.go), `foldLiveLaunch`, `unsupportedObservation`, `observationEnv`, `observeCurrentLaunch`.
-2. <a id="source-2"></a> [Allocation order](../../cmd/yoloctl/session_identity.go#L295-L450) — `launch` computes the closed previous launch before `Allocate` and calls `observationEnv` (failing closed on an unverified root) before `Dispatch`; the never retirement and the never and --new-session retirement in `plan` at L177-L226. Verified at `821c3af0d2fa`.
+2. <a id="source-2"></a> [Allocation order](../../cmd/yoloctl/session_identity.go#L295-L450) — `launch` computes the closed previous launch before `Allocate` and calls `observationEnv` (failing closed on an unverified root) before `Dispatch`; the saved and one-shot new conversation retirements in `plan` at L177-L226. Verified at `821c3af0d2fa`.
 3. <a id="source-3"></a> [Fold before plan](../../cmd/yoloctl/session_client.go#L813-L817) — `observeCurrentLaunch` precedes `plan`; `foldLiveLaunch` follows both `bindLiveLaunch` calls (L452–L453 and L559–L560).
 4. <a id="source-4"></a> [Apply](../../internal/agentsession/apply.go#L1-L406) — `ReadCurrentReports`, `foldForView`, `BeginObservation`, `ObservationCursor`, `Observable`, `Apply`, `Divergence`, `currentConversation`, `applyLine`; `Observed`, `Divergence`, `ObservedValue`, `ObservedContext`, `ObservedState` and the source checks in `Validate` in record.go.
 5. <a id="source-5"></a> [Apply regressions](../../internal/agentsession/apply_test.go#L1-L854) — resumed, mismatch, generations, rereads and rewrites, subagents, preparation states, summary line, divergence, status line values, stored bounds, the Codex fold, the state fold.
@@ -162,3 +148,15 @@ with the box's next `yoloctl box recreate NAME`. [1](#source-1) [6](#source-6) [
 12. <a id="source-12"></a> [Ownership scan](../../cmd/yoloctl/session_identity.go#L247-L284) — `checkOwner` loads every other box's record with `agentsession.Load` before comparing account, agent and format.
 13. <a id="source-13"></a> [Program set delivery](../../internal/browserbridge/pair.go#L95-L102) — the reporter checked against its build receipt; the set embedded per architecture in embed_linux_amd64.go and embed_linux_arm64.go (L5-L10), installed by `Install` in install_linux.go (L19-L35) and mounted read-only by `addBrowserMount` in internal/agentbox/browser.go (L87-L93); the links in `agentObserveLinks` (internal/features/agent_observe.go L153-L166) to `AgentObserveProgram` (L12-L16); verified at `1f405f25`.
 14. <a id="source-14"></a> [Space stop report fold](../../cmd/yoloctl/session_observe.go#L126-L171) — `foldLaunchReports`, `foldableLaunch`; `stopSpaceBoxes` in cmd/yoloctl/space_lifecycle.go L128–173, `stop-workloads` guard and catalog in cmd/yoloctl/controller_internal.go L275–309; cmd/yoloctl/bughunt_sessions4_test.go L16–135 (shutdown regressions).
+
+15. <a id="source-15"></a> [Launch sample](../../internal/agentsession/last_launch.go#L118-L274) — `PublishLastLaunch`, `FreezeLastLaunch`, `sampleLaunch`. Re-read on `b2a4c8191` and accompanying changes.
+16. <a id="source-16"></a> [Paired fold](../../internal/agentsession/apply.go#L329-L487) — `applySelection` and `applyLine` withdraw both the current pair and its saved copy on a model switch. Re-read on tree `c963d21bda6d` with these changes.
+17. <a id="source-17"></a> [Shared view](../../internal/agentsession/status.go#L477-L687) — `DescribeLaunchContext`, `describeUntracked`. Re-read on `b2a4c8191` and accompanying changes.
+18. <a id="source-18"></a> [Comparison](../../internal/agentsession/comparison.go#L109-L185) — `finishComparison`. Re-read on `b2a4c8191` and accompanying changes.
+
+19. <a id="source-19"></a> [Holder binding](../../internal/boxstate/boxstate.go#L736-L765) — `acceptHolderStats` preserves a verified other-build holder association without claiming its stats or launch inputs. Checked on tree `010bab544c0e` and accompanying changes.
+20. <a id="source-20"></a> [Frozen list evidence](../../internal/agentsession/last_launch.go#L242-L283) — `ResolveListEffort`, `resolveListEffort`, `retainListEffort`, locked sample publication. Checked on tree `010bab544c0e` and accompanying changes.
+
+21. <a id="source-21"></a> [Shutdown catalog](../../cmd/yoloctl/stop_workloads.go#L58-L74) — `stopWorkloadsRequest.stop`; `readAgySelection` in cmd/yoloctl/agy_models.go L24–38. Verified on `cf93a9f69e97` with these changes.
+
+22. <a id="source-22"></a> [Inspect absence](../../cmd/yoloctl/agentbox_inspect.go#L500-L508) — `buildInspectReport`, `TestInspectNamesDamagedStoppedLastReport` in cmd/yoloctl/agentbox_inspect_test.go. Verified on `cf93a9f69e97` with these changes.

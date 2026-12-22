@@ -741,6 +741,59 @@ func TestSpaceUpgradeGroupedConsentSkipsDeclarationChangedDuringPlanning(t *test
 	}
 }
 
+// A chat box whose agent did not start after its migration is left once in the
+// outstanding list. The ordinary boxes are still reviewed.
+func TestSpaceUpgradeListsMigratedAgentThatDidNotStart(t *testing.T) {
+	coder := upgradeTestBox("coder", boxstate.RuntimeRunning, boxstate.SessionBuildOther)
+	other := upgradeTestBox("other", boxstate.RuntimeRunning, boxstate.SessionBuildOther)
+	const line = "coder (agent session startup failed): provider credentials expired"
+	for _, tc := range []struct {
+		level     prettylog.Verbosity
+		planFails bool
+	}{{prettylog.Normal, false}, {prettylog.Quiet, false}, {prettylog.Errors, false}, {prettylog.Normal, true}} {
+		planFails := tc.planFails
+		var logs bytes.Buffer
+		log := prettylog.New(&logs, prettylog.Options{Format: prettylog.FormatPlain, Verbosity: tc.level})
+		restore := logging.SetLogger(log)
+		t.Cleanup(func() { _ = log.Close(); restore() })
+		var restarted []string
+		ops := spaceUpgradeOps{
+			chatHandled:    map[string]string{coder.Name: coder.Config.ID},
+			chatNotStarted: []chatAgentNotStarted{{Box: coder.Name, Reason: "provider credentials expired"}},
+			sessionRestartOffer: sessionRestartOffer{
+				inventory: func(context.Context) ([]boxstate.Box, error) {
+					if planFails {
+						return nil, errors.New("inventory unavailable")
+					}
+					return []boxstate.Box{coder, other}, nil
+				},
+				drift: func(context.Context, []string) ([]boxDriftView, error) {
+					return []boxDriftView{upgradeTestDrift(t, other, boxstate.DriftInSync)}, nil
+				},
+				errw: io.Discard,
+				restart: func(_ context.Context, name, _ string, _ bool) error {
+					restarted = append(restarted, name)
+					return nil
+				},
+			},
+			room: upgradeNoRoom,
+		}
+		err := runSpaceUpgrade(t.Context(), "test", ops)
+		if err == nil {
+			t.Fatal("upgrade succeeded with an agent that did not start")
+		}
+		if planFails {
+			if strings.Count(err.Error(), line) != 1 {
+				t.Fatalf("planning failure lost the agent that did not start: %v", err)
+			}
+			continue
+		}
+		if !slices.Equal(restarted, []string{"other"}) || !strings.Contains(err.Error(), "1 box action completed, 1 outstanding") || strings.Count(logs.String(), line) != 1 {
+			t.Fatalf("level %v: restarted %v, error %v\n%s", tc.level, restarted, err, &logs)
+		}
+	}
+}
+
 func TestSpaceUpgradeSkipsChatHandledBoxes(t *testing.T) {
 	moved := upgradeTestBox("moved", boxstate.RuntimeRunning, boxstate.SessionBuildOther)
 	reused := upgradeTestBox("reused", boxstate.RuntimeStopped, "")
@@ -1008,7 +1061,7 @@ func TestSpaceUpgradeGroupedReviewShowsEffectsBeforeConsent(t *testing.T) {
 		"Privileged launches: enter-root",
 		"Keep the existing contents of airc in airc-before-chat-2.",
 		"The box will try to start its agent session without attaching.",
-		"Box enter-root: its conversation is not known here",
+		"Box enter-root: the agent session default is unavailable",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in grouped review: %s", want, out)
@@ -1175,5 +1228,38 @@ func TestSpaceUpgradeDefersKnownStoppedDrift(t *testing.T) {
 				t.Fatalf("stopped box prompted or lacked its follow-up: %q\n%s", prompts.String(), out)
 			}
 		})
+	}
+}
+
+func TestSpaceUpgradeStoredProvider(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, mode := range []string{"keep", "new", "unmanaged"} {
+		b := upgradeTestBox("demo", boxstate.RuntimeRunning, boxstate.SessionBuildOther)
+		b.Config.Agent, b.Config.Model = "pi", "bare"
+		b.Config.AgentSession = &agentbox.AgentSession{Default: mode}
+		b.ModelNotice = storedModelNotice(b.Config)
+		if b.ModelNotice == "" {
+			t.Fatal("missing model notice")
+		}
+		blocked := mode != "unmanaged"
+		for _, drift := range []boxstate.DriftState{boxstate.DriftInSync, boxstate.DriftNeedsRestart, boxstate.DriftNeedsRecreate} {
+			row := classifySpaceUpgradeBox(b.Space, b, upgradeTestDrift(t, b, drift), managedchat.Status{}, nil)
+			if drift != boxstate.DriftNeedsRecreate {
+				if blocked && (row.action != upgradeKeep || row.command != "" || row.confirm || row.finalStop) || !blocked && row.action != upgradeRestart {
+					t.Errorf("%s/%s: %+v", mode, drift, row)
+				}
+				continue
+			}
+			if row.action != upgradeRecreate || !row.confirm || !row.finalStop {
+				t.Fatalf("lost consent or stop: %+v", row)
+			}
+			req, err := upgradeRecreateRequest(b.Space, row)
+			if err != nil || flagTrue(req.Flags, reportAgentStartupFlag) == blocked || !flagTrue(req.Flags, "no-attach") {
+				t.Errorf("mode %s flags=%v error=%v", mode, req.Flags, err)
+			}
+			if slices.Contains(spaceUpgradeSpecificEffects(row), "The replacement box will stay stopped until you start it after correcting the model.") != blocked {
+				t.Errorf("mode %s effects=%v", mode, spaceUpgradeSpecificEffects(row))
+			}
+		}
 	}
 }

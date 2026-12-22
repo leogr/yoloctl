@@ -42,7 +42,7 @@ func TestAgySelectionFollowsAccountVersionAndContainer(t *testing.T) {
 	sibling := install("two", "two-old", "working", "1.5.25")
 	otherAccount := install("three", "three", "separate", "1.5.25")
 	assertModel(first, "1.5.25", seed)
-	publish(first, AgyCatalog{"gemini-5-neon"}, true)
+	publish(first, AgyCatalog{{ID: "gemini-5-neon"}}, true)
 	assertModel(sibling, "1.5.25", "gemini-5-neon")
 	assertModel(otherAccount, "1.5.25", seed)
 
@@ -55,16 +55,16 @@ func TestAgySelectionFollowsAccountVersionAndContainer(t *testing.T) {
 	// A maintenance attempt invalidates the version before installation.
 	install("one", "one-old", "working", "")
 	assertModel(first, "", seed)
-	publish(first, AgyCatalog{"gemini-9-neon"}, false)
+	publish(first, AgyCatalog{{ID: "gemini-9-neon"}}, false)
 	updated := install("one", "one-old", "working", "1.5.26")
 	assertModel(updated, "1.5.26", seed)
-	publish(updated, AgyCatalog{"gemini-6-neon"}, true)
+	publish(updated, AgyCatalog{{ID: "gemini-6-neon"}}, true)
 
 	// A sibling recreated from its original image still selects V1.
 	recreated := install("two", "two-new", "working", "1.5.25")
 	assertModel(recreated, "1.5.25", "gemini-5-neon")
 	assertModel(sibling, "", seed)
-	publish(sibling, AgyCatalog{"gemini-9-neon"}, false)
+	publish(sibling, AgyCatalog{{ID: "gemini-9-neon"}}, false)
 
 	state, err = OpenAgyState(root)
 	if err != nil {
@@ -76,14 +76,14 @@ func TestAgySelectionFollowsAccountVersionAndContainer(t *testing.T) {
 
 	// An empty or superseded capture leaves the last good table alone.
 	reinstalled := install("one", "one-old", "working", "1.5.26")
-	publish(updated, AgyCatalog{"gemini-9-neon"}, false)
+	publish(updated, AgyCatalog{{ID: "gemini-9-neon"}}, false)
 	publish(reinstalled, nil, false)
 	assertModel(reinstalled, "1.5.26", "gemini-6-neon")
 
 	if err := state.ForgetAccount("working"); err != nil {
 		t.Fatal(err)
 	}
-	publish(reinstalled, AgyCatalog{"gemini-9-neon"}, false)
+	publish(reinstalled, AgyCatalog{{ID: "gemini-9-neon"}}, false)
 	freshAccount := install("four", "four", "working", "1.5.25")
 	assertModel(freshAccount, "1.5.25", seed)
 
@@ -103,7 +103,7 @@ func TestAgySelectionDoesNotWaitForPersistence(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if ok, err := state.Publish(first, "fixture", AgyCatalog{"gemini-5-neon"}); err != nil || !ok {
+		if ok, err := state.Publish(first, "fixture", AgyCatalog{{ID: "gemini-5-neon"}}); err != nil || !ok {
 			t.Fatal(ok, err)
 		}
 		persist := state.persist
@@ -115,7 +115,7 @@ func TestAgySelectionDoesNotWaitForPersistence(t *testing.T) {
 		}
 		published := make(chan error, 1)
 		go func() {
-			ok, err := state.Publish(first, "fixture", AgyCatalog{"gemini-6-neon"})
+			ok, err := state.Publish(first, "fixture", AgyCatalog{{ID: "gemini-6-neon"}})
 			if !ok && err == nil {
 				err = fmt.Errorf("publish refused the current install")
 			}
@@ -156,9 +156,9 @@ func TestAgyStateRestoresAggregateLargerThanImageMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	catalog := AgyCatalog{"gemini-5-neon"}
+	catalog := AgyCatalog{{ID: "gemini-5-neon"}}
 	for i := range 15000 {
-		catalog = append(catalog, fmt.Sprintf("gemini-%d-%s", i, strings.Repeat("h", 64)))
+		catalog = append(catalog, AgyEntry{ID: fmt.Sprintf("gemini-%d-%s", i, strings.Repeat("h", 64))})
 	}
 	var target AgyInstall
 	for version := 1; version <= 16; version++ {
@@ -186,7 +186,7 @@ func TestAgyStateRestoresAggregateLargerThanImageMetadata(t *testing.T) {
 		if got, _ := models.ResolveAgyModel("neon"); got != model || installed != target {
 			t.Fatalf("restored %q at %+v, want %q at %+v", got, installed, model, target)
 		}
-		if ok, err := state.Publish(target, "refresh", AgyCatalog{"gemini-6-neon"}); err != nil || !ok {
+		if ok, err := state.Publish(target, "refresh", AgyCatalog{{ID: "gemini-6-neon"}}); err != nil || !ok {
 			t.Fatal(ok, err)
 		}
 	}

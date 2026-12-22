@@ -2,105 +2,122 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
+	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/session"
 )
 
-// selectManagedModel applies a box's request only to a new conversation.
-// argv is already assembled for the actual target, before launch environment
-// wrapping. Native configuration and raw options take precedence as a pair.
-func selectManagedModel(ctx context.Context, cfg *agentbox.Config, profile *agentprofile.Profile, kind string, argv []string) ([]string, *session.ModelSelection, *agentprofile.Profile) {
+// launchModel is assembled after selecting the conversation. Personal
+// operands are outside this prefix and cannot change the managed request.
+type launchModel struct {
+	argv      []string
+	selection *session.ModelSelection
+	profile   *agentprofile.Profile
+	request   modelcatalog.Resolution
+}
+
+func resolveLaunchModel(ctx context.Context, cfg *agentbox.Config, profile *agentprofile.Profile, kind string, argv []string, table *modelcatalog.Catalog) launchModel {
+	result := launchModel{argv: argv, profile: profile}
 	if cfg.Model == "" && cfg.Effort == "" {
-		return argv, nil, profile
+		return result
 	}
 	selection := new(session.ModelSelection)
+	result.selection = selection
+	adapter := agentprofile.ModelAdapterFor(profile.Adapter)
 	if profile.Adapter == "" {
 		selection.Reason = "the custom agent profile controls model and effort"
-		return argv, selection, profile
-	}
-	adapter := agentprofile.ModelAdapterFor(profile.Adapter)
-	var option string
-	var manualSession bool
-	var openCode openCodeModelOptions
-	switch adapter {
-	case agentprofile.ModelPi:
-		pi := piModelOptions(argv[1:])
-		if pi.command {
-			selection.Reason = "yoloctl skipped the box model and effort for this Pi command"
-			return argv, selection, profile
-		}
-		option, manualSession = pi.override, pi.session && !pi.inMemory
-	case agentprofile.ModelOpenCode:
-		openCode = readOpenCodeModelOptions(argv[1:])
-		if openCode.command {
-			selection.Reason = "yoloctl skipped the box model and effort for this OpenCode command"
-			return argv, selection, profile
-		}
-		option, manualSession = openCode.override, openCode.session
-	default:
-		option = rawModelOption(profile.Adapter, argv[1:])
-	}
-	if option != "" {
-		selection.Reason = option + " in the native agent arguments overrides the requested model and effort"
-		cliWarn(logging.Session, "%s", selection.Reason)
-		return argv, selection, profile
-	}
-	resumeArgs := cfg.AgentExtraArgs
-	if adapter == agentprofile.ModelClaude || adapter == agentprofile.ModelAgy {
-		resumeArgs = argv[1:]
-	}
-	if kind == agentsession.KindResume || kind == "" && nativeResume(profile.Adapter, resumeArgs) {
-		selection.Reason = "resuming with the conversation's native selection"
-		return argv, selection, profile
-	}
-	if manualSession {
-		selection.Reason = "yoloctl skipped the box model and effort because a native session option was supplied"
-		return argv, selection, profile
-	}
-	if adapter == agentprofile.ModelPi {
-		args, submitted := piModelArguments(argv, cfg)
-		return args, submitted, profile
+		return result
 	}
 	if adapter == agentprofile.ModelOpenCode {
-		return openCodeModelArguments(argv, cfg, profile, openCode)
+		// Existing v1 transport, pending replacement by v2.
+		opts := readOpenCodeModelOptions(argv[1:])
+		switch {
+		case opts.command:
+			selection.Reason = "yoloctl skipped the box model and effort for this OpenCode command"
+		case opts.override != "":
+			selection.Reason = opts.override + " in the native agent arguments overrides the requested model and effort"
+		case kind == agentsession.KindResume:
+			selection.Reason = "resuming with the conversation's native selection"
+		case opts.session:
+			selection.Reason = "yoloctl skipped the box model and effort because a native session option was supplied"
+		default:
+			result.argv, result.selection, result.profile = openCodeModelArguments(argv, cfg, profile, opts)
+		}
+		return result
 	}
-	if adapter == agentprofile.ModelCodex {
-		// Codex reads its fresh-thread settings from system requirements.
-		// The separate projection receipt and agent reports describe them.
-		return argv, nil, profile
+	if kind == agentsession.KindResume {
+		selection.Reason = "The saved request is for a new conversation. yoloctl asked the agent to resume the previous conversation."
+		return result
 	}
-	if adapter == agentprofile.ModelAgy {
+	var r modelcatalog.Resolution
+	switch adapter {
+	case agentprofile.ModelCodex:
+		// The actual publication supplies the request.
+		result.selection = nil
+		return result
+	case agentprofile.ModelAgy:
 		catalog, version := agyLaunchCatalog(ctx)
-		selection.Source, selection.Version = "agy shipped catalog", version
-		if len(catalog) != 0 {
-			selection.Source = "agy account catalog"
+		r = catalog.Resolve(version, cfg.Model, cfg.Effort)
+	case agentprofile.ModelPi:
+		r = table.Resolve("pi-ai", cfg.Model, cfg.Effort, "off", "minimal", "low", "medium", "high", "xhigh", "max")
+		selection.Source = "pi argv"
+	case agentprofile.ModelClaude:
+		var levels []string
+		if s := profile.Session; s != nil && s.ResumeCarry != nil && s.ResumeCarry.Effort != nil {
+			levels = s.ResumeCarry.Effort.Values
 		}
-		model, available := catalog.ResolveAgyModel(cfg.Model)
-		if !available {
-			selection.Reason = agyMissingFamilyReason(cfg.Model)
-			return argv, selection, profile
-		}
-		selection.Model, selection.Effort = model, cfg.Effort
-		if selection.Effort != "" && modelcatalog.AgyModelHasEffort(selection.Model) {
-			selection.Effort = ""
-			selection.Reason = "the selected agy model already includes its effort"
-		}
-		return modelFlagArguments(argv, selection), selection, profile
-	}
-	if adapter != agentprofile.ModelClaude {
+		r = table.Resolve("", cfg.Model, cfg.Effort, levels...)
+		selection.Source = "claude argv"
+	default:
 		selection.Reason = "structured model selection is unavailable for this adapter; using native defaults"
-		return argv, selection, profile
+		return result
 	}
-	selection.Model, selection.Effort = cfg.Model, cfg.Effort
-	selection.Source = "claude argv"
-	return modelFlagArguments(argv, selection), selection, profile
+	result.request = r
+	if r.Source != "" {
+		selection.Source = r.Source
+	}
+	selection.Version = r.Version
+	selection.Model, selection.Effort = r.Model, r.Effort
+	selection.Reason = modelNotice(cfg, r)
+	if adapter == agentprofile.ModelPi {
+		result.argv = piModelArguments(argv, selection)
+	} else {
+		result.argv = modelFlagArguments(argv, selection)
+	}
+	return result
+}
+
+// Only announce fields contributed to this launch. Do not copy opaque
+// or unsafe input into a diagnostic or an observation record.
+func modelNotice(cfg *agentbox.Config, r modelcatalog.Resolution) string {
+	var notices []string
+	if r.Model != "" && r.Key == "" && observe.ValidModel(r.Model) {
+		notices = append(notices, fmt.Sprintf("Model %s is not mapped. yoloctl passed it unchanged.", r.Model))
+	}
+	if r.Effort != "" && r.Level == "" && observe.ValidModel(r.Effort) {
+		notices = append(notices, fmt.Sprintf("Effort %s is not mapped. yoloctl passed it unchanged.", r.Effort))
+	}
+	if cfg.Effort != "" && r.Effort == "" && r.Model != "" && agentprofile.ModelAdapterFor(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.ModelAgy {
+		notices = append(notices, "The agy model includes an effort. yoloctl left out the separate effort setting.")
+	}
+	return strings.Join(notices, " ")
+}
+
+func (m launchModel) notice(cfg *agentbox.Config) {
+	if m.request.Source == "Codex" && m.request.Key != "" && m.request.Model != cfg.Model {
+		cliNotice(logging.Session, "yoloctl expanded %s to %s using the catalog installed with Codex %s.", cfg.Model, m.request.Model, m.request.Version)
+	}
+	if m.selection != nil && m.selection.Reason != "" {
+		cliNotice(logging.Session, "%s", m.selection.Reason)
+	}
 }
 
 func modelFlagArguments(argv []string, selection *session.ModelSelection) []string {
@@ -116,152 +133,16 @@ func modelFlagArguments(argv []string, selection *session.ModelSelection) []stri
 	return slices.Insert(argv, 1, flags...)
 }
 
-func rawModelOption(adapter string, args []string) string {
-	switch agentprofile.ModelAdapterFor(adapter) {
-	case agentprofile.ModelClaude:
-		return firstNativeOption(args, "--model", "--effort")
-	case agentprofile.ModelCodex:
-		return modelcatalog.CodexModelOption(args)
-	case agentprofile.ModelAgy:
-		return firstNativeOption(args, "-m", "--model", "--effort")
-	default:
-		return ""
-	}
-}
-
-func nativeResume(adapter string, args []string) bool {
-	switch agentprofile.ModelAdapterFor(adapter) {
-	case agentprofile.ModelClaude:
-		return firstNativeOption(args, "-c", "--continue", "-r", "--resume", "--fork-session") != ""
-	case agentprofile.ModelAgy:
-		return firstNativeOption(args, "-c", "--continue", "--conversation") != ""
-	case agentprofile.ModelCodex:
-		for _, arg := range args {
-			switch arg {
-			case "--":
-				return false
-			case "resume", "fork":
-				return true
-			}
-		}
-		return false
-	default:
-		return false
-	}
-}
-
-func firstNativeOption(args []string, options ...string) string {
-	for _, arg := range args {
-		if arg == "--" {
-			break
-		}
-		name, _, _ := nativeOption(arg)
-		if slices.Contains(options, name) {
-			return name
-		}
-	}
-	return ""
-}
-
-// nativeOption recognizes attached values on short flags as well as long
-// --name=value. Positional words are returned intact.
-func nativeOption(arg string) (name, value string, inline bool) {
-	name, value, inline = strings.Cut(arg, "=")
-	if len(name) > 2 && name[0] == '-' && name[1] != '-' {
-		return name[:2], strings.TrimPrefix(arg[2:], "="), true
-	}
-	return name, value, inline
-}
-
-func piModelArguments(argv []string, cfg *agentbox.Config) ([]string, *session.ModelSelection) {
-	selection := &session.ModelSelection{Source: "pi argv", Model: cfg.Model, Effort: cfg.Effort}
+func piModelArguments(argv []string, selection *session.ModelSelection) []string {
 	var flags []string
-	if provider, model, ok := strings.Cut(cfg.Model, "/"); ok && provider != "" && model != "" {
-		selection.Provider, selection.Model = provider, model
-		flags = append(flags, "--provider", provider)
-	}
-	if selection.Model != "" {
-		flags = append(flags, "--model", selection.Model)
+	if provider, id, ok := strings.Cut(selection.Model, "/"); ok && provider != "" && id != "" {
+		selection.Provider, selection.Model = provider, id
+		flags = append(flags, "--provider", provider, "--model", id)
 	}
 	if selection.Effort != "" {
 		flags = append(flags, "--thinking", selection.Effort)
 	}
-	return slices.Insert(argv, 1, flags...), selection
-}
-
-type piOptions struct {
-	command, session, inMemory bool
-	override                   string
-}
-
-// Pi dispatches on the first word left after removing --agent-dir pairs.
-func piSubcommand(args []string) bool {
-	for len(args) >= 2 && args[0] == "--agent-dir" {
-		args = args[2:]
-	}
-	if len(args) > 0 {
-		switch args[0] {
-		case "auth", "mcp", "config", "install", "remove", "uninstall", "update", "list":
-			return true
-		}
-	}
-	return false
-}
-
-// Pi removes --agent-dir pairs before dispatching commands, even when the
-// pair follows another option. Keep the actual launch arguments intact.
-func piModelOptions(raw []string) piOptions {
-	if piSubcommand(raw) {
-		return piOptions{command: true}
-	}
-	args := make([]string, 0, len(raw))
-	for i := 0; i < len(raw); i++ {
-		if raw[i] == "--" {
-			args = append(args, raw[i:]...)
-			break
-		}
-		if raw[i] == "--agent-dir" {
-			i++
-			continue
-		}
-		args = append(args, raw[i])
-	}
-	// Pi 1.10 cli/args.ts consumes a separate operand even if it looks
-	// like a flag for the options listed below. Optional operands and
-	// unknown extension flags cannot consume a following option.
-	var opts piOptions
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--":
-			return opts
-		case "--help", "-h", "--version", "-v", "--list-models":
-			return piOptions{command: true}
-		case "--export":
-			// Pi exports only if the last supplied file is nonempty.
-			if i+1 < len(args) {
-				i++
-				opts.command = args[i] != ""
-			}
-		case "--provider", "--model", "--models", "--thinking":
-			if i+1 < len(args) && opts.override == "" {
-				opts.override = args[i]
-			}
-			i++
-		case "--session", "--session-id", "--fork":
-			if i+1 < len(args) {
-				opts.session = true
-			}
-			i++
-		case "--continue", "-c", "--resume", "-r":
-			opts.session = true
-		case "--no-session":
-			opts.inMemory = true
-		case "--api-key", "--system-prompt", "--append-system-prompt", "--name", "-n", "--session-dir",
-			"--tools", "-t", "--exclude-tools", "-xt", "--extension", "-e", "--skill", "--prompt-template", "--theme":
-			i++
-		}
-	}
-	return opts
+	return slices.Insert(argv, 1, flags...)
 }
 
 type openCodeModelOptions struct {
@@ -333,4 +214,25 @@ func readOpenCodeModelOptions(args []string) openCodeModelOptions {
 	// yargs also recognizes help as the final positional argument.
 	opts.command = opts.command || lastPositional == "help"
 	return opts
+}
+
+// savedModelNotice describes only the saved default. Changing the pair
+// does not consult the live holder or publish any launch settings.
+func savedModelNotice(cfg *agentbox.Config) string {
+	if cfg.Model == "" && cfg.Effort == "" {
+		return fmt.Sprintf("Cleared the model and effort request for new conversations in box %s.", cfg.Name)
+	}
+	if cfg.SessionDefault() == agentbox.AgentSessionUnmanaged {
+		return fmt.Sprintf("Saved the model and effort settings for box %s. With --agent-session-default=unmanaged, yoloctl leaves them out unless you override the default.", cfg.Name)
+	}
+	p, err := lookupBoxAgentProfile(cfg.Agent)
+	if err == nil && p.Session != nil && agentprofile.ModelAdapterFor(p.Adapter) != agentprofile.ModelNative {
+		if cfg.SessionDefault() == agentbox.AgentSessionNew {
+			return fmt.Sprintf("Saved the model and effort settings for box %s. With --agent-session-default=new, yoloctl requests them on every launch unless you override the default.", cfg.Name)
+		}
+		if p.Session.Resumes() {
+			return fmt.Sprintf("Saved the model and effort settings for box %s. With --agent-session-default=keep, yoloctl requests them for the next new conversation. When it resumes a conversation, it asks the agent to restore that conversation’s settings.", cfg.Name)
+		}
+	}
+	return fmt.Sprintf("Saved the model and effort settings for box %s.", cfg.Name)
 }

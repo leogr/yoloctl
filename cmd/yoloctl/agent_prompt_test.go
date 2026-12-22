@@ -202,7 +202,7 @@ func piArgumentRecorder(t *testing.T) func(*testing.T, []string, []string) {
 
 func checkPiCommandSelection(t *testing.T, selection *session.ModelSelection, requested bool) {
 	t.Helper()
-	const reason = "yoloctl skipped the box model and effort for this Pi command"
+	const reason = "For this launch, --agent-session=unmanaged was in effect. yoloctl left out the saved model and effort."
 	if !requested && selection != nil || requested && (selection == nil || *selection != (session.ModelSelection{Reason: reason})) {
 		t.Fatalf("command selection %+v, requested=%t", selection, requested)
 	}
@@ -224,7 +224,7 @@ func TestPiManualCommandPosition(t *testing.T) {
 		for _, binding := range []string{"", "fixture"} {
 			for _, requested := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/binding=%t/request=%t", mode, binding != "", requested), func(t *testing.T) {
-					cfg := &agentbox.Config{Name: "coder", Agent: "pi", AgentSession: &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual}}
+					cfg := &agentbox.Config{Name: "coder", Agent: "pi", AgentSession: &agentbox.AgentSession{Default: agentbox.AgentSessionUnmanaged}}
 					if requested {
 						cfg.Model, cfg.Effort = "one/model-a", "high"
 					}
@@ -234,18 +234,22 @@ func TestPiManualCommandPosition(t *testing.T) {
 					launch := agentbox.PromptLaunch{File: boxskills.PromptFile(cfg.Name), Version: agentbox.PromptTextVersion(mode)}
 					for _, verb := range []string{"auth", "mcp", "config", "install", "remove", "uninstall", "update", "list", "split"} {
 						cfg.AgentExtraArgs = []string{verb}
-						want := cfg.AgentExtraArgs
+						var want []string
+						if binding != "" {
+							want = append(want, "--extension", features.PiRecipeExtension)
+						}
 						if verb == "split" {
 							cfg.Agent = p.Name
 							cfg.AgentExtraArgs = []string{"custom path", "auth"}
-							want = slices.Concat(p.DefaultArgs, cfg.AgentExtraArgs)
+							want = append(want, p.DefaultArgs...)
 						}
 						argv, selection, err := resolveSessionArgvWithPiBinding(t.Context(), cfg, binding, launch)
 						if err != nil {
 							t.Fatal(err)
 						}
 						checkPiCommandSelection(t, selection, requested)
-						check(t, argv, want)
+						want = append(want, "-e", boxskills.PromptDir(cfg.Name)+"/pi.mjs")
+						check(t, argv, append(want, cfg.AgentExtraArgs...))
 					}
 				})
 			}

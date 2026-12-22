@@ -15,6 +15,10 @@ import (
 )
 
 const (
+	PiPackage                 = "@earendil-works/pi-coding-agent"
+	PiCatalogLabel            = "io.yoloctl.agent.pi-bundled-models"
+	PiAI                      = Prefix + "/lib/node_modules/" + PiPackage + "/node_modules/@earendil-works/pi-ai"
+	PiProviderData            = PiAI + "/dist/providers/data/"
 	CodexPackage              = "@openai/codex"
 	CodexArtifact             = Prefix + "/share/yoloctl/codex-models.json"
 	CodexCaptureManifest      = Prefix + "/share/yoloctl/codex-models-package.json"

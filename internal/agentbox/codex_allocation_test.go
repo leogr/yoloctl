@@ -49,7 +49,7 @@ func exercisePreviousRequirements(t *testing.T, image string, models *modelcatal
 				}
 				// Exercise the post-conversion declaration, keeping its explicit mount.
 				raw := bytes.Replace(fixture(set, "declaration.yaml"), []byte("no_default_prompt: true\n"), nil, 1)
-				cfg, err := ParseManifest(raw)
+				cfg, err := ParseUpgradeManifest(raw)
 				must(err)
 				if mode == ModeTeam {
 					cfg.Features = []string{boxskills.TeamFeature}
@@ -211,7 +211,7 @@ func exercisePreviousLaunchRequirements(t *testing.T, image string) {
 				}
 				read := func(path string) []byte { t.Helper(); data, err := os.ReadFile(path); must(err); return data }
 				fixture := func(file string) []byte { return read(filepath.Join("testdata/upgrade/codex/verified", file)) }
-				cfg, err := ParseManifest(bytes.Replace(fixture("declaration.yaml"), []byte("no_default_prompt: true\n"), nil, 1))
+				cfg, err := ParseUpgradeManifest(bytes.Replace(fixture("declaration.yaml"), []byte("no_default_prompt: true\n"), nil, 1))
 				must(err)
 				if mode == ModeTeam {
 					cfg.Features = []string{boxskills.TeamFeature}

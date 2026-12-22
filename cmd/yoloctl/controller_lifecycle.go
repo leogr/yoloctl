@@ -92,7 +92,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 			}
 		}
 		titles := map[string]string{"create": "Creating", "start": "Starting", "upgrade": "Upgrading", "stop": "Stopping", "recreate": "Recreating", "destroy": "Destroying"}
-		results := map[string]string{"create": "Created space " + space, "start": "Space " + space + " ready", "upgrade": "Upgraded space " + space, "stop": "Stopped space " + space, "recreate": "recreated space " + space + ". Start each box by name with yoloctl box start BOX --space " + space, "destroy": "Destroyed space " + space}
+		results := map[string]string{"create": "Created space " + space, "start": "Space " + space + " ready", "upgrade": "Upgraded space " + space, "stop": "Stopped space " + space, "recreate": fmt.Sprintf("recreated space %s", space), "destroy": "Destroyed space " + space}
 		upgrade := action == "upgrade"
 		if upgrade {
 			ctx := cmd.Context()
@@ -114,7 +114,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 			}
 			if action == "start" || upgrade {
 				if upgrade {
-					if err := upgradeFeatureCollision(space); err != nil {
+					if _, err := loadUpgradeFeatures(space); err != nil {
 						return err
 					}
 				}
@@ -269,7 +269,12 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					updateImage, _ := cmd.Flags().GetBool("update-vm-image")
 					rollbackImage, _ := cmd.Flags().GetBool("rollback-vm-image")
 					if updateImage || rollbackImage || cmd.Flags().Changed("vm-image") {
-						return recreateSpaceImage(cmd, boot)
+						if err := recreateSpaceImage(cmd, boot); err != nil {
+							return err
+						}
+						release()
+						recreationAdvice(cmd.Context(), space, hostSessionRestartOffer(cmd, boot))
+						return nil
 					}
 					if boot.ImageUpdate != nil {
 						return pendingImageUpdate(boot)
@@ -339,6 +344,8 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 				if saved, err := spaceconfig.VMDiskBytes(boot.VM.Disk); err == nil && replaced != 0 && replaced != saved {
 					cliInfo(logging.Host, "system disk %d → %d GiB (the saved setting)", replaced/spaceconfig.GiB, saved/spaceconfig.GiB)
 				}
+				release()
+				recreationAdvice(cmd.Context(), space, hostSessionRestartOffer(cmd, boot))
 				return nil
 			}
 			return errors.New("unknown space lifecycle action")

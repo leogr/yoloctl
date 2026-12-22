@@ -140,7 +140,7 @@ func checkUpgradeIdentityMerge(n *yaml.Node, fields map[string]*string, seen map
 // when it can be read, and the corrective identity proof for an incompatible
 // original.
 func UpgradeManifestIdentity(raw []byte, space, name string) (UpgradeIdentity, error) {
-	cfg, err := ParseManifest(raw)
+	cfg, err := ParseUpgradeManifest(raw)
 	if err != nil {
 		return ReadUpgradeIdentity(raw, space, name)
 	}

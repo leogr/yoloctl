@@ -24,6 +24,7 @@ func newAgentboxUseCmd() *cobra.Command {
 		Long: `Run a finite request or batch through box attach --box-use. This has the
 same authorization and ensure semantics: it may start a missing session or
 restart a stopped box (never one on the pre-native runtime). By default this convenience skips agent autoupdate.
+The session override applies only if this command launches the agent.
 It leaves the persistent session and other attachments running. A signal or
 timeout before the attachment starts exits 75 without cancelling a session start
 in progress; check box session before retrying.
@@ -66,6 +67,7 @@ Use box attach --box-use for an ongoing response-driven interaction.`,
 		ValidArgsFunction: completeAgentboxUse,
 	}
 	cmd.Flags().String("space", defaultSpaceName, "Space hosting the box")
+	registerSessionFlags(cmd, nil, true)
 	cmd.Flags().Bool("no-autoupdate", true, "Skip agent autoupdate if attachment restarts a stopped box. Use --no-autoupdate=false to allow the update")
 	cmd.Flags().Bool("stdin", false, "Read complete text or JSONL batch from stdin")
 	cmd.Flags().Duration("timeout", 2*time.Minute, "Overall deadline including session startup (1s..10m), excluding bounded receipt cleanup")
@@ -141,6 +143,9 @@ func runBoxUseBatch(ctx context.Context, out io.Writer, batch boxuse.Batch, atta
 func boxUseAttachCommand(cmd *cobra.Command) (*cobra.Command, []string) {
 	root := newClientRootCmd()
 	argv := []string{"box", "attach", "--box-use"}
+	if override := launchOptions(cmd).Override; override != "" {
+		argv = append(argv, "--"+sessionFlag+"="+override)
+	}
 	noUpdate, _ := cmd.Flags().GetBool("no-autoupdate")
 	argv = append(argv, fmt.Sprintf("--no-autoupdate=%t", noUpdate))
 	if cmd.Flags().Changed("space") {
@@ -160,7 +165,7 @@ func prepareBoxUseBatch(cmd *cobra.Command, args []string, input io.Reader) (box
 	}
 	var flagErr error
 	cmd.Flags().Visit(func(flag *pflag.Flag) {
-		if !strings.Contains(" space no-autoupdate timeout "+fields, " "+flag.Name+" ") {
+		if !strings.Contains(" space no-autoupdate agent-session timeout "+fields, " "+flag.Name+" ") {
 			flagErr = fmt.Errorf("--%s is not valid for %s", flag.Name, op)
 		}
 	})

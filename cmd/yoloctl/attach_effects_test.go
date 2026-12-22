@@ -76,7 +76,7 @@ func (f *attachWrapperFixture) run(args ...string) error {
 		return releaseSpaceOperation(cmd.Context())
 	}}
 	attach.Flags().String("space", "work", "")
-	attach.Flags().Bool(newSessionFlag, false, "")
+	attach.Flags().String(sessionFlag, "", "")
 	box.AddCommand(attach)
 	root.AddCommand(box)
 	registerSpaceOperations(root)

@@ -105,7 +105,7 @@ func statusFixture() *agentsession.Status {
 	used, percent := int64(84000), 42
 	cost, estimate, added, removed, warm, unlimited := 0.52, true, int64(120), int64(7), true, false
 	return &agentsession.Status{
-		Provider: "claude", Policy: "last (default)", Tracked: true,
+		Provider: "claude", Policy: "keep (default)", Tracked: true,
 		ID: "0b8f6e3c-1d2a-4f5b-8c7d-9e0f1a2b3c4d", AssignedAt: &at, AssignedSource: "switched", Selection: "reported",
 		Current: &agentsession.CurrentView{ID: "5d1c0000-0000-4000-8000-000000000001", Source: "clear", At: at, ReadAt: at, Generation: 3},
 		Launch:  &agentsession.LaunchView{Generation: 3, Kind: "resume", State: "launched", Operation: "req", Incarnation: "inc", Holder: "7@x", At: at, Detail: "d"},
@@ -302,7 +302,7 @@ func TestBoxSessionViewStates(t *testing.T) {
 		f.unit["coder"] = true
 		f.marker["coder"] = session.Marker{StartedAt: time.Unix(1, 0), HolderPID: 4}
 		view, _, err := runBoxSession(t, "--json")
-		if err != nil || view.Session.State != boxSessionRunning || view.Session.Tracked || view.Conversation.Note != agentsession.Untracked || view.Conversation.ID != "" {
+		if err != nil || view.Session.State != boxSessionRunning || view.Session.Tracked || view.Conversation.Note != "yoloctl could not verify the current launch." || view.Conversation.ID != "" {
 			t.Fatalf("untracked view = %+v (%v)", view, err)
 		}
 	})
@@ -338,15 +338,16 @@ func TestBoxSessionViewStates(t *testing.T) {
 	})
 	t.Run("manual, unsupported and agentless", func(t *testing.T) {
 		manual := claudeBox("--continue")
+		manual.AgentSession = &agentbox.AgentSession{Default: "unmanaged"}
 		sessionViewFixture(t, manual)
-		if view, _, err := runBoxSession(t, "--json"); err != nil || view.Conversation.Tracked || !strings.Contains(view.Conversation.Policy, "manual (legacy") {
+		if view, _, err := runBoxSession(t, "--json"); err != nil || view.Conversation.Tracked || view.Conversation.Policy != "unmanaged" {
 			t.Fatalf("manual view = %+v (%v)", view.Conversation, err)
 		}
 		unsupported := claudeBox()
 		unsupported.Agent = agentWithoutSession
 		sessionViewFixture(t, unsupported)
 		saveAgentWithoutSession(t)
-		if view, _, err := runBoxSession(t, "--json"); err != nil || view.Conversation.Policy != "unsupported" {
+		if view, _, err := runBoxSession(t, "--json"); err != nil || view.Conversation.Policy != "keep (not set)" || view.Conversation.Note != "This profile has no conversation tracking." {
 			t.Fatalf("unsupported view = %+v (%v)", view.Conversation, err)
 		}
 		shell := &agentbox.Config{Name: "coder", Space: "work", Agent: "none", Account: "none"}

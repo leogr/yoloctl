@@ -4,7 +4,7 @@
 // on the native disk beside the declarations, never in the manifest. It is
 // evidence for argv and display; it grants nothing and stops nothing.
 //
-// A launch moves allocated → dispatching → launched | closed | uncertain. The
+// A launch moves allocated → dispatching → launched | closed. The
 // dispatching write precedes StartHolderUnit and is the proof boundary: a
 // launch cannot have started without it. The holder writes the launch token
 // into its marker and tombstone, so only evidence carrying the same token
@@ -26,6 +26,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/manifestio"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/strictyaml"
 )
@@ -58,7 +59,7 @@ const (
 	StateDispatching = "dispatching"
 	StateLaunched    = "launched"
 	StateClosed      = "closed"
-	StateUncertain   = "uncertain"
+	legacyUncertain  = "uncertain"
 )
 
 // Resume outcomes. Only agent-reported evidence (D2) leaves unverified.
@@ -75,8 +76,8 @@ const (
 // Reasons a conversation was replaced.
 const (
 	WhyNewSession               = "new-session"
-	WhyNever                    = "never"
-	WhyLaunchUncertain          = "launch-uncertain"
+	legacyNever                 = "never"
+	legacyLaunchUncertain       = "launch-uncertain"
 	WhyAccountChanged           = "account-changed"
 	WhySavedConversationMissing = "saved-conversation-missing"
 	// WhySwitched: the agent last reported another conversation, which the
@@ -88,11 +89,12 @@ const (
 // a record whose account or agent differs from the box's declaration is
 // stale and never selects argv.
 type Record struct {
-	SchemaVersion int    `yaml:"schema_version"`
-	BoxID         string `yaml:"box_id,omitempty"`
-	Account       string `yaml:"account"`
-	Provider      string `yaml:"provider"`
-	IDFormat      string `yaml:"id_format,omitempty"`
+	Selection     *SavedSelection `yaml:"saved_selection,omitempty"`
+	SchemaVersion int             `yaml:"schema_version"`
+	BoxID         string          `yaml:"box_id,omitempty"`
+	Account       string          `yaml:"account"`
+	Provider      string          `yaml:"provider"`
+	IDFormat      string          `yaml:"id_format,omitempty"`
 	// LastGeneration is the highest launch generation ever issued for this
 	// record. It survives retirement, so a generation is never reused: the
 	// observation directories and cursors of earlier launches can never be
@@ -106,6 +108,8 @@ type Record struct {
 	Launch   *Launch   `yaml:"launch,omitempty"`
 	Resume   *Resume   `yaml:"resume,omitempty"`
 	Observed *Observed `yaml:"observed,omitempty"`
+
+	Origin *Origin `yaml:"origin,omitempty"`
 
 	OpenCodeUnsupported bool `yaml:"opencode_unsupported,omitempty"`
 
@@ -134,12 +138,22 @@ type Current struct {
 	Generation uint64    `yaml:"generation"`
 }
 
+// Origin binds the inputs of a fresh launch to its own conversation.
+// A later foreground switch never transfers the request to another ID.
+type Origin struct {
+	ID         string                  `yaml:"id"`
+	Generation uint64                  `yaml:"generation"`
+	Request    modelcatalog.Resolution `yaml:"request"`
+}
+
 // Launch is the latest launch of the current conversation.
 type Launch struct {
-	Generation uint64 `yaml:"generation"`
-	Kind       string `yaml:"kind"`
-	State      string `yaml:"state"`
-	Token      string `yaml:"launch_token"`
+	Policy     string                   `yaml:"policy,omitempty"`
+	Request    *modelcatalog.Resolution `yaml:"request,omitempty"`
+	Generation uint64                   `yaml:"generation"`
+	Kind       string                   `yaml:"kind"`
+	State      string                   `yaml:"state"`
+	Token      string                   `yaml:"launch_token"`
 	// Operation and Incarnation name the controller request and controller
 	// generation that wrote dispatching, for inspection.
 	Operation   string    `yaml:"operation,omitempty"`
@@ -174,15 +188,19 @@ type Observed struct {
 	OpenCodeRuntime      *openCodeRuntime          `yaml:"opencode_runtime,omitempty"`
 	Compaction           *ObservedCompaction       `yaml:"compaction,omitempty"`
 
-	ID         string         `yaml:"id,omitempty"`
-	At         time.Time      `yaml:"at,omitempty"`
-	ReadAt     time.Time      `yaml:"read_at,omitempty"`
-	Source     string         `yaml:"source,omitempty"`
-	Generation uint64         `yaml:"generation,omitempty"`
-	Health     string         `yaml:"health,omitempty"`
-	Detail     string         `yaml:"detail,omitempty"`
-	Model      *ObservedValue `yaml:"model,omitempty"`
-	Effort     *ObservedValue `yaml:"effort,omitempty"`
+	ID                string         `yaml:"id,omitempty"`
+	At                time.Time      `yaml:"at,omitempty"`
+	ReadAt            time.Time      `yaml:"read_at,omitempty"`
+	Source            string         `yaml:"source,omitempty"`
+	Generation        uint64         `yaml:"generation,omitempty"`
+	Health            string         `yaml:"health,omitempty"`
+	Detail            string         `yaml:"detail,omitempty"`
+	Model             *ObservedValue `yaml:"model,omitempty"`
+	Effort            *ObservedValue `yaml:"effort,omitempty"`
+	SelectionAt       time.Time      `yaml:"selection_at,omitempty"`
+	SelectionConflict bool           `yaml:"selection_conflict,omitempty"`
+	SelectionEndedAt  time.Time      `yaml:"selection_ended_at,omitempty"`
+	LastTurn          *ObservedValue `yaml:"last_turn,omitempty"`
 	// Version is the agent CLI's: from status line reports, or a query of
 	// the agent's own server (applied only for its own thread).
 	Version *ObservedValue   `yaml:"version,omitempty"`
@@ -239,14 +257,39 @@ const (
 // ObservedValue is one agent-reported runtime value with its source, the
 // agent's timestamp and the controller's read time.
 type ObservedValue struct {
-	Value  string    `yaml:"value"`
-	Source string    `yaml:"source,omitempty"`
-	At     time.Time `yaml:"at"`
-	ReadAt time.Time `yaml:"read_at"`
+	Value       string    `yaml:"value"`
+	Kind        string    `yaml:"kind,omitempty"`
+	ListVersion string    `yaml:"list_version,omitempty"`
+	ListSource  string    `yaml:"list_source,omitempty"`
+	Provider    string    `yaml:"provider,omitempty"`
+	Source      string    `yaml:"source,omitempty"`
+	At          time.Time `yaml:"at"`
+	ReadAt      time.Time `yaml:"read_at"`
 	// Session is the conversation the report that set the value named, when
 	// it named a valid one: a resume carries only its own conversation's
 	// values (see Carried).
 	Session string `yaml:"session,omitempty"`
+}
+
+const effortList = "list"
+
+func (v *ObservedValue) validEffort() bool {
+	if v.Kind == effortList {
+		return observe.ValidEffort(v.Value) && observe.ValidVersion(v.ListVersion) && observe.ValidModel(v.ListSource)
+	}
+	return v.ListVersion == "" && v.ListSource == "" && observe.ValidEffortResult(v.Value, v.Kind)
+}
+
+// CompleteSelection reports one current model and effort read. Older partial
+// reports and pairs assembled from separate events are historical evidence.
+func (o *Observed) CompleteSelection() bool {
+	if o == nil || o.Model == nil || o.Effort == nil || o.SelectionConflict {
+		return false
+	}
+	m, e := o.Model, o.Effort
+	return observe.ValidModel(m.Value) && e.validEffort() &&
+		!m.At.IsZero() && m.At.Equal(e.At) && m.ReadAt.Equal(e.ReadAt) && m.Session == e.Session && m.Source == e.Source &&
+		(o.SelectionAt.Equal(m.At) || o.SelectionAt.IsZero() && (m.Source == SourceStatusLine || m.Source == SourceQuery))
 }
 
 // ObservedContext is the agent-reported context window: its size and used
@@ -415,7 +458,9 @@ type Previous struct {
 
 // Validate checks the record's shape: known schema, states and reasons, and
 // conversation IDs and tokens in their canonical forms.
-func (r *Record) Validate() error {
+func (r *Record) Validate() error { return r.validate(false) }
+
+func (r *Record) validate(legacy bool) error {
 	if r.SchemaVersion != SchemaVersion {
 		return fmt.Errorf("unsupported session record schema %d", r.SchemaVersion)
 	}
@@ -459,10 +504,28 @@ func (r *Record) Validate() error {
 		if l.Kind != KindAssign && l.Kind != KindResume && l.Kind != KindLearn {
 			return fmt.Errorf("session record has an invalid launch kind %q", l.Kind)
 		}
+		if l.Policy != "" && (l.State == StateAllocated || l.Policy != string(PolicyKeep) && l.Policy != string(PolicyNew)) {
+			return errors.New("invalid effective conversation policy")
+		}
+		if l.Request != nil && (l.State == StateAllocated || l.Kind == KindResume || !validRequest(*l.Request)) {
+			return errors.New("session record has invalid launch inputs")
+		}
 		switch l.State {
-		case StateAllocated, StateDispatching, StateLaunched, StateClosed, StateUncertain:
+		case StateAllocated, StateDispatching, StateLaunched, StateClosed:
+		case legacyUncertain:
+			if !legacy {
+				return errors.New("obsolete launch state")
+			}
 		default:
 			return fmt.Errorf("session record has an invalid launch state %q", l.State)
+		}
+	}
+	if s := r.Selection; s != nil && (s.ID == "" || s.ID != r.Target() || s.Generation == 0 || s.Generation > r.LastGeneration || !observe.ValidModel(s.Model) || s.Effort != "" && !observe.ValidEffort(s.Effort)) {
+		return errors.New("invalid saved conversation selection")
+	}
+	if origin := r.Origin; origin != nil {
+		if origin.Generation == 0 || origin.Generation > r.LastGeneration || !agentprofile.ValidSessionID(r.IDFormat, origin.ID) || !validRequest(origin.Request) {
+			return errors.New("session record has invalid conversation inputs")
 		}
 	}
 	if s := r.Resume; s != nil {
@@ -482,9 +545,14 @@ func (r *Record) Validate() error {
 		if o.Health != "" && !observe.ValidHealth(observe.Health(o.Health)) {
 			return fmt.Errorf("session record has an invalid observation health %q", o.Health)
 		}
-		if (o.Model != nil && !observe.ValidModel(o.Model.Value)) || (o.Effort != nil && !observe.ValidEffort(o.Effort.Value)) ||
+		if (o.Model != nil && !observe.ValidModel(o.Model.Value)) || (o.Effort != nil && !o.Effort.validEffort()) ||
 			(o.Version != nil && !observe.ValidVersion(o.Version.Value)) || (o.Context != nil && !r.validObservedContext(o.Context)) {
 			return errors.New("session record has an invalid observed model, effort, version or context")
+		}
+		if o.Model != nil && (o.Model.Kind != "" || o.Model.ListVersion != "" || o.Model.ListSource != "" || o.Model.Provider != "" && !observe.ValidModel(o.Model.Provider)) ||
+			o.Effort != nil && o.Effort.Provider != "" || o.LastTurn != nil && (o.LastTurn.ListVersion != "" || o.LastTurn.ListSource != "" || !observe.ValidModel(o.LastTurn.Value) || o.LastTurn.Provider != "" && !observe.ValidModel(o.LastTurn.Provider) || !validSource(o.LastTurn.Source)) || o.Version != nil && (o.Version.Kind != "" || o.Version.ListVersion != "" || o.Version.ListSource != "" || o.Version.Provider != "") ||
+			!o.SelectionAt.IsZero() && !observe.StorableTime(o.SelectionAt) || !o.SelectionEndedAt.IsZero() && !observe.StorableTime(o.SelectionEndedAt) || o.SelectionConflict && (o.Model != nil || o.Effort != nil) {
+			return errors.New("session record has invalid selection evidence")
 		}
 		for _, v := range []*ObservedValue{o.Model, o.Effort, o.Version} {
 			if v != nil && !validSource(v.Source) {
@@ -536,7 +604,11 @@ func (r *Record) Validate() error {
 			return errors.New("session record has an invalid previous conversation id")
 		}
 		switch p.Why {
-		case WhyNewSession, WhyNever, WhyLaunchUncertain, WhyAccountChanged, WhySwitched, WhySavedConversationMissing:
+		case WhyNewSession, WhyAccountChanged, WhySwitched, WhySavedConversationMissing:
+		case legacyNever, legacyLaunchUncertain:
+			if !legacy {
+				return errors.New("obsolete replacement reason")
+			}
 		default:
 			return fmt.Errorf("session record has an invalid replacement reason %q", p.Why)
 		}
@@ -609,8 +681,18 @@ func Load(space, box string) (*Record, bool, error) {
 	if err := strictyaml.Decode(raw, &r); err != nil {
 		return nil, false, fmt.Errorf("session record of box %s: %w", box, err)
 	}
-	if err := r.Validate(); err != nil {
+	if err := r.validate(true); err != nil {
 		return nil, false, fmt.Errorf("session record of box %s: %w", box, err)
+	}
+	// Older attempts still require evidence. Normalization is in memory
+	// only, so status reads never rewrite an existing record.
+	if l := r.Launch; l != nil && l.State == legacyUncertain {
+		l.State, l.Detail = StateDispatching, ""
+	}
+	for i, p := range r.Previous {
+		if p.Why == legacyNever || p.Why == legacyLaunchUncertain {
+			r.Previous[i].Why = WhyNewSession
+		}
 	}
 	return &r, true, nil
 }
@@ -622,8 +704,14 @@ func Remove(space, box string) error {
 	if err != nil {
 		return err
 	}
-	if err := manifestio.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	observation, err := layout.BoxObservationPath(space, box)
+	if err != nil {
 		return err
+	}
+	for _, file := range []string{path, observation} {
+		if err := manifestio.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 	}
 	return nil
 }
@@ -656,6 +744,8 @@ func (r *Record) retire(why string, at time.Time) {
 		r.addPrevious(Previous{ID: c.ID, EndedAt: at, Why: why})
 	}
 	r.Assigned, r.Current, r.Launch, r.Resume, r.Observed = nil, nil, nil, nil, nil
+	r.Origin = nil
+	r.Selection = nil
 	r.OpenCodeUnsupported = false
 }
 
@@ -679,4 +769,29 @@ func (r *Record) Target() string {
 		return r.Assigned.ID
 	}
 	return ""
+}
+
+// Keep only display-safe structured inputs. An unrecognized literal can
+// still be submitted without becoming comparable evidence.
+func validRequest(r modelcatalog.Resolution) bool {
+	return (r.Model != "" || r.Effort != "") &&
+		(r.Model == "" || observe.ValidModel(r.Model)) &&
+		(r.Key == "" || r.Model != "" && observe.ValidModel(r.Key)) &&
+		(r.Effort == "" || observe.ValidModel(r.Effort)) &&
+		(r.Level == "" || observe.ValidEffort(r.Level)) &&
+		(r.Source == "" || observe.ValidModel(r.Source)) &&
+		(r.Version == "" || observe.ValidVersion(r.Version))
+}
+
+// FreezeRequest runs at dispatch, before the launch is published. A learn
+// launch waits for a positively associated new ID in the report fold.
+func (r *Record) FreezeRequest(request modelcatalog.Resolution) {
+	l := r.Launch
+	if l == nil || l.State != StateDispatching || l.Kind == KindResume || l.Request != nil || !validRequest(request) {
+		return
+	}
+	l.Request = &request
+	if l.Kind == KindAssign && r.Assigned != nil {
+		r.Origin = &Origin{ID: r.Assigned.ID, Generation: l.Generation, Request: request}
+	}
 }

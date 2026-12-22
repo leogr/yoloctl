@@ -323,7 +323,7 @@ func TestTeamEntryRecovery(t *testing.T) {
 			teamOutcome(ctx).client(nil)
 		}
 	}
-	startSessionWithoutAttachFn = func(ctx context.Context, c *container.Client, space, name string, _ io.Writer, _, _ bool) error {
+	startSessionWithoutAttachFn = func(ctx context.Context, c *container.Client, space, name string, _ io.Writer, _, _ bool, _ sessionStartOptions) error {
 		events = append(events, "launch")
 		if fault == "launch" {
 			return sentinel

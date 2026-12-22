@@ -162,7 +162,7 @@ func TestParticipantAwayDetails(t *testing.T) {
 		m := presenceModel(t)
 		m.opts.Identities["mlee"] = Identity{Name: "lee", Human: true}
 		m.Update(AgentsMsg{At: time.Now(), Agents: map[string]string{"mopus": "claude"}, Runtime: map[string]AgentRuntime{
-			"mopus": {Model: RuntimeValue{"claude-opus-5-5", SourceStatusLine}},
+			"mopus": {Model: RuntimeValue{Value: "claude-opus-5-5", Source: SourceStatusLine}},
 		}})
 		mem := Member{Nick: "opus", Account: "mopus", Away: true, AwayReason: "standby; awaiting assignment"}
 		lee := Member{Nick: "lee", Account: "mlee", Away: true, AwayReason: "afk"}

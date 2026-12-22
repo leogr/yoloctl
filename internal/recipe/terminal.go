@@ -716,7 +716,7 @@ func (run *Run) prepareTyping(ctx context.Context, s *Step, text string) (*draft
 			if p := ss.newSession; run.builtin("new-session") && p != nil && p.fresh && !p.armSubmitted &&
 				agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"]) == agentprofile.RecipeHolderExtension &&
 				text == "/airc-listen "+p.wake {
-				run.result.Remedy = "The replacement is open. No listener request was typed. Widen the view and confirm you are in that conversation. Check airc status space. If the composer is empty and the client is connected with no waiter, consumer or pending delivery, run " + text + " there once. Do not repeat /new."
+				run.result.Remedy = "The replacement is open. No listener request was typed. Widen the view and confirm you are in that conversation. Check airc status space. If the composer is empty and the client is connected with no waiter, consumer or pending delivery, run " + text + " there once. Do not restart again to arm the listener."
 			}
 		}
 		return nil, false
@@ -769,10 +769,7 @@ func (run *Run) submit(ctx context.Context, s *Step) {
 	ss.lastSubmit = &submission{
 		command: ss.draft.text, beforeTyping: ss.draft.beforeTyping, beforeEnter: before,
 	}
-	switch s.Submit.NewSession {
-	case "switch":
-		ss.newSession.switchSubmit = ss.lastSubmit
-	case "arm":
+	if s.Submit.NewSession == "arm" {
 		ss.newSession.armSubmitted = true
 	}
 	if p := run.armListener; p != nil {

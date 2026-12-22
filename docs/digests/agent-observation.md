@@ -97,7 +97,7 @@ Each line is decoded strictly against the writer's schema:
   [foreground runtime snapshot](opencode-observation.md); the runtime event permits
   context above 100% when the token counts reproduce it;
 - `source` only on SessionStart: startup, resume, fork, clear or compact;
-- an enumerated effort (Claude's and Codex's named levels);
+- an enumerated effort, including Pi’s `off`; a full read with an explicitly absent level has `effort_kind`, distinct from a missing half of the pair;
 - a model of at most 128 printable bytes;
 - an RFC 3339 timestamp, and `dur_ms` within 0–60 000 (0–130 000 on a Codex
   `plan` line, whose read has a two-minute wait of its own);
@@ -109,12 +109,7 @@ Each line is decoded strictly against the writer's schema:
 - context on `statusline`, `query` and PostModelRequest lines: `ctx_size`
   (1–10⁹) with `ctx_pct` (0–100) and optional `ctx_used` (0–10⁹), or
   `ctx_used` alone;
-- `query` lines with a model, an effort and the `session_id` they were read
-  for, never subagent evidence. Every current writer labels its query; the
-  reader still accepts an unlabelled one (a writer on an image not yet
-  recreated), which the fold never applies
-  ([agent reports](agent-reports.md)), so the box's health stays valid.
-  `SubagentStart` is subagent evidence ([Codex reporter](codex-observation.md));
+- `query` lines carry a full selection read or a legacy complete pair, scoped to the current thread. The untracked snapshot reader accepts sanitized groups with neither session nor prompt IDs. [30](#source-30) [31](#source-31)
 - an enumerated `state` on the events [agent state](agent-state.md) lists.
 
 The optional live reads of one view share a minute and follow earlier
@@ -159,6 +154,8 @@ reader's effort vocabulary. [27](#source-27) [28](#source-28)
 report. The launch source identifies the submitted flag and agent config
 target; the observed effort is supplied only by the agent. [29](#source-29)
 
+[FACT] The same writer lock protects untracked group's replacement in `snapshot.json`. The separate private callback witness carries current session and pending turn IDs. Readers require matching publication revisions and private ownership. A sample keeps only the last affected groups, without the identities. [30](#source-30) [31](#source-31)
+
 ## Sources
 
 1. <a id="source-1"></a> [Root path](../../internal/layout/observe.go#L1-L24) — `AgentObserveParent`, `AgentObserveDir`.
@@ -191,3 +188,6 @@ target; the observed effort is supplied only by the agent. [29](#source-29)
     [matching live report](../../cmd/yoloctl/agentbox_inspect.go#L527-L536) and [human output](../../cmd/yoloctl/agentbox_inspect.go#L889-L931). Verified at `821c3af0d2fa`.
 28. <a id="source-28"></a> [Reported effort values](../../internal/agentsession/observe/read.go#L501-L505) — `efforts`, checked at L543.
 29. <a id="source-29"></a> [OpenCode runtime views regression](../../cmd/yoloctl/opencode_runtime_test.go#L20) — distinct submitted and observed values. Verified at `311d6eb1e` and accompanying changes.
+
+30. <a id="source-30"></a> [Selector and snapshot reader](../../internal/agentsession/observe/launch.go#L26-L241) — `LaunchSelector`, `PrepareLaunch`, `ReadLaunchSnapshot`, `ReadLaunchQueryTarget`. Re-read on `b2a4c8191` and accompanying changes.
+31. <a id="source-31"></a> [Snapshot writer](../../helpers/agent-observe/src/snapshot.rs#L80-L232) — `publish`. Re-read on `b2a4c8191` and accompanying changes.

@@ -306,7 +306,7 @@ func runControllerInternal(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		return stopSpaceBoxes(ctx, space, boxes, os.Stderr, steps)
+		return req.stop(ctx, space, boxes, os.Stderr, steps)
 	case "initialize":
 		var bundle controller.StoreBundle
 		if err := decodeBoundedJSON(os.Stdin, &bundle, 64<<20); err != nil {
@@ -927,7 +927,7 @@ func executeControllerWorker(ctx context.Context, work controller.WorkerInput) e
 		return runControllerChatMigration(ctx, work.Request, os.Stdout, os.Stderr)
 	}
 	if work.Request.Method == chatDataUpgradeMethod {
-		return runControllerChatDataUpgrade(ctx, work.Request, os.Stderr)
+		return runControllerChatDataUpgrade(ctx, work.Request, os.Stdout, os.Stderr)
 	}
 	if handled, err := runControllerChatRuntime(ctx, work.Request, os.Stdout, os.Stderr); handled {
 		return err
@@ -1021,7 +1021,18 @@ func controllerFlagArgs(flags *pflag.FlagSet, values map[string][]string) ([]str
 					return nil, err
 				}
 			}
-			argv = append(argv, "--"+name+"="+strings.TrimSuffix(encoded.String(), "\n"))
+			value := strings.TrimSuffix(encoded.String(), "\n")
+			if name == "agent-extra-args" {
+				// A zero-field list clears inheritance. Go's CSV writer also
+				// emits an empty line for one empty operand, so quote it.
+				if len(v) == 1 && v[0] == "" {
+					value = "\"\""
+				}
+				// A CSV read normalizes each CRLF to LF, even inside quotes.
+				// Protect the CR from this one transport decode.
+				value = strings.ReplaceAll(value, "\r\n", "\r\r\n")
+			}
+			argv = append(argv, "--"+name+"="+value)
 		} else {
 			for _, value := range v {
 				argv = append(argv, "--"+name+"="+value)

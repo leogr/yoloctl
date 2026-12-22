@@ -50,11 +50,11 @@ func TestAgentProfiles_BuiltIns(t *testing.T) {
 			},
 			RequiresFeatures: []string{"claude", "github", "yolo.agent.observe"},
 			Session: &agentprofile.SessionSpec{
-				IDFormat:     agentprofile.SessionIDFormatUUID,
-				AssignArgs:   []string{"--session-id", "{{session_id}}"},
-				ResumeArgv:   []string{"{{command}}", "--resume", "{{session_id}}"},
-				ResumeFile:   "projects/*/{{session_id}}.jsonl",
-				ReservedArgs: []string{"--session-id", "--resume", "-r", "--continue", "-c", "--fork-session", "--bg"},
+				IDFormat:   agentprofile.SessionIDFormatUUID,
+				AssignArgs: []string{"--session-id", "{{session_id}}"},
+				ResumeArgv: []string{"{{command}}", "--resume", "{{session_id}}"},
+				ResumeFile: "projects/*/{{session_id}}.jsonl",
+
 				Observe: &agentprofile.ObserveSpec{
 					Push:      "yolo.agent.observe",
 					Selection: agentprofile.SelectionReported, Identity: agentprofile.IdentityStatusLine,
@@ -66,6 +66,7 @@ func TestAgentProfiles_BuiltIns(t *testing.T) {
 							"oauth_org_not_allowed":  {Category: "access"},
 							"cloud_credential_error": {Category: "cloud_credentials"},
 							"server_error":           {Category: "server_error", MinVersion: "2.1.267"},
+							"model_not_found":        {Category: "model_not_available"},
 						},
 					},
 				},
@@ -103,10 +104,9 @@ func TestAgentProfiles_BuiltIns(t *testing.T) {
 			SecretInjection:  []agentprofile.SecretInjection{{Secret: "AWS_ACCESS_KEY_ID"}, {Secret: "AWS_SECRET_ACCESS_KEY"}, {Secret: "AWS_SESSION_TOKEN"}, {Secret: "AWS_BEARER_TOKEN_BEDROCK"}},
 			RequiresFeatures: []string{"codex", "github", "yolo.agent.observe-codex"},
 			Session: &agentprofile.SessionSpec{
-				IDFormat:            "uuid",
-				ResumeArgv:          []string{"{{command}}", "resume", "{{session_id}}"},
-				ResumeOmitValueArgs: []string{"-m", "--model"},
-				ReservedArgs:        []string{"resume"},
+				IDFormat:   "uuid",
+				ResumeArgv: []string{"{{command}}", "resume", "{{session_id}}"},
+
 				Observe: &agentprofile.ObserveSpec{
 					Push:      "yolo.agent.observe-codex",
 					Selection: agentprofile.SelectionUnknown,
@@ -118,6 +118,7 @@ func TestAgentProfiles_BuiltIns(t *testing.T) {
 							"usageLimitExceeded":    {Category: "plan_limit"},
 							"unauthorized":          {Category: "authentication"},
 							"contextWindowExceeded": {Category: "context_limit"},
+							"modelNotFound":         {Category: "model_not_available"},
 						},
 					},
 				},

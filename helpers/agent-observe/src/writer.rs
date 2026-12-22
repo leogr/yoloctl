@@ -14,7 +14,7 @@ pub type Line = Map<String, Value>;
 /// The reader's line limit (observe.LineBytes).
 pub const LINE_BYTES: usize = 4096;
 /// A file is closed at this size and the next one started (observe.FileBytes).
-const FILE_BYTES: u64 = 262_144;
+pub(crate) const FILE_BYTES: u64 = 262_144;
 /// A hook must not hold up the agent: past this wait its line is dropped.
 const LOCK_WAIT: Duration = Duration::from_millis(500);
 
@@ -54,6 +54,23 @@ pub fn generation() -> Option<String> {
         .filter(|g| valid_generation(g))
 }
 
+/// Exactly one selector comes from the launch wrapper. Keep the existing
+/// numeric generation format and use an explicit launch directory name for
+/// an untracked holder.
+pub fn selector() -> Option<String> {
+    let generation = crate::env("YOLOCTL_AGENT_GEN");
+    let launch = crate::env("YOLOCTL_AGENT_LAUNCH");
+    match (generation, launch) {
+        (Some(g), None) => String::from_utf8(g).ok().filter(|g| valid_generation(g)),
+        (None, Some(s)) => String::from_utf8(s).ok().filter(|s| valid_launch(s)).map(|s| format!("launch-{s}")),
+        _ => None,
+    }
+}
+
+pub(crate) fn valid_launch(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+}
+
 /// A decimal generation number: 1 to 2^64 - 1, no leading zero.
 pub fn valid_generation(g: &str) -> bool {
     !g.starts_with('0') && g.bytes().all(|c| c.is_ascii_digit()) && g.parse::<u64>().is_ok()
@@ -74,10 +91,19 @@ pub fn write(run: &Run, gen: &str, out: Line) {
     locked(run, gen, |_| Some(out));
 }
 
+/// Codex prompt hooks also name the foreground thread.
+pub fn write_codex(run: &Run, gen: &str, out: Line) {
+    locked_with_identity(run, gen, true, |_| Some(out));
+}
+
 /// Takes generation `gen`'s lock, calls `f` with the lock file (which a
 /// mode may use for its own small state), and appends the line `f` returns,
 /// stamped with this run's time so far. Any failure drops the line.
 pub fn locked(run: &Run, gen: &str, f: impl FnOnce(&File) -> Option<Line>) {
+    locked_with_identity(run, gen, false, f);
+}
+
+fn locked_with_identity(run: &Run, gen: &str, codex: bool, f: impl FnOnce(&File) -> Option<Line>) {
     let Some(dir) = open_dir(&run.paths.root, gen) else {
         return;
     };
@@ -87,21 +113,28 @@ pub fn locked(run: &Run, gen: &str, f: impl FnOnce(&File) -> Option<Line>) {
     if !take(&lock) {
         return;
     }
-    let Some(mut out) = f(&lock) else { return };
+    let Some(mut out) = f(&lock) else {
+        return;
+    };
     let ms = run.started.elapsed().as_nanos() as f64 / 1e6;
     out.insert("dur_ms".into(), ((ms * 1000.0).round() / 1000.0).into());
-    if let Some(bytes) = encode(&out) {
+    if gen.starts_with("launch-") {
+        crate::snapshot::publish(&dir, out, codex);
+    } else if let Some(bytes) = encode(&out) {
         append(&dir, &bytes);
     }
 }
 
 fn open_dir(root: &str, gen: &str) -> Option<File> {
     let root = File::from(open(libc::AT_FDCWD, root, DIR_FLAGS)?);
-    Some(File::from(open(
-        root.as_raw_fd(),
-        &format!("gen-{gen}"),
-        DIR_FLAGS,
-    )?))
+    let leaf = if valid_generation(gen) {
+        format!("gen-{gen}")
+    } else if gen.strip_prefix("launch-").is_some_and(valid_launch) {
+        gen.to_owned()
+    } else {
+        return None;
+    };
+    Some(File::from(open(root.as_raw_fd(), &leaf, DIR_FLAGS)?))
 }
 
 pub(crate) fn open(dir: libc::c_int, name: &str, flags: libc::c_int) -> Option<OwnedFd> {
@@ -194,11 +227,15 @@ fn size(file: &File) -> Option<u64> {
 /// one before the previous removed, so two are kept. A short write is cut
 /// back, so no half line remains.
 fn append(dir: &File, line: &[u8]) {
-    let Some(mut k) = current(dir) else { return };
+    let Some(mut k) = current(dir) else {
+        return;
+    };
     let Some(mut file) = open_at(dir, &format!("events.{k}.jsonl"), FILE_FLAGS) else {
         return;
     };
-    let Some(mut at) = size(&file) else { return };
+    let Some(mut at) = size(&file) else {
+        return;
+    };
     if at + line.len() as u64 > FILE_BYTES {
         k += 1;
         let Some(next) = open_at(dir, &format!("events.{k}.jsonl"), FILE_FLAGS) else {
@@ -211,7 +248,9 @@ fn append(dir: &File, line: &[u8]) {
                 unsafe { libc::unlinkat(dir.as_raw_fd(), old.as_ptr(), 0) };
             }
         }
-        let Some(fresh) = size(&file) else { return };
+        let Some(fresh) = size(&file) else {
+            return;
+        };
         at = fresh;
     }
     // SAFETY: a valid descriptor and buffer.

@@ -105,6 +105,15 @@ Preview shows the requested values and their origins. An empty `--model=` or
 `--effort=` clears the inherited request and contributes to the preview digest.
 [18](#source-18) [19](#source-19)
 
+[FACT] Set agent_session.default to keep, new or unmanaged. A box without this setting
+uses keep. A template or copy can supply a default. Use --agent-session-default=
+to clear it. A launch override changes neither the declaration nor any copies.
+[18](#source-18)
+
+```yaml
+agent_session: {default: keep}
+```
+
 ## Sources
 
 1. <a id="source-1"></a> [Built-in and custom selection](../../internal/boxtemplate/catalog.go#L80-L115).
@@ -124,7 +133,7 @@ Preview shows the requested values and their origins. An empty `--model=` or
 15. <a id="source-15"></a> [Template preview](../../cmd/yoloctl/box_template.go#L379-L582) — `templatePreview` and role selection.
 16. <a id="source-16"></a> [Installed role](../../internal/agentbox/prompt_text.go#L331-L365) — `prepareLaunch`.
 17. <a id="source-17"></a> [Effective trigger settings](../../cmd/yoloctl/box_template.go#L270) — template selection and CLI override.
-18. <a id="source-18"></a> [Template model and effort requests](../../cmd/yoloctl/box_template.go#L216-L229).
+18. <a id="source-18"></a> [Template model and effort requests](../../cmd/yoloctl/box_template.go#L216-L241) — model, effort and saved session default verified at `b2a4c8191` and accompanying changes.
 19. <a id="source-19"></a> [Requested values and origins in preview](../../cmd/yoloctl/box_template.go#L434-L457).
 20. <a id="source-20"></a> [Embedded skill assets](../../assets/embed.go#L21-L24) — one source for the shipped catalog and skill publication.
 21. <a id="source-21"></a> [Manager template](../../assets/team/yolo-team/templates/team-manager/manifest.yaml#L1-L12) — the common settings, explicit operator feature and ordered model choices.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"time"
 
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
@@ -15,7 +16,7 @@ import (
 // that declares session.resume_carry, the effort (an allowlisted value) and
 // model (a plain id, never an option) appended to the next resume of the
 // conversation that reported them (see Carried). A hostile writer can at most
-// make the user choose --new-session or have that conversation resume with
+// make the user choose --agent-session=new or have that conversation resume with
 // another allowed effort or model.
 
 // ReadCurrentReports reads a box's unread reports of generation gen for
@@ -35,19 +36,21 @@ type Fold struct {
 	StatusLineIdentity bool
 	PiSavedIdentity    bool
 	Errors             *agentprofile.ErrorObservation
+	HolderFailure      *agentprofile.ErrorObservation
 }
 
 // FoldFor is profile's fold rule.
 func FoldFor(profile *agentprofile.Profile) Fold {
-	if profile == nil || profile.Session == nil {
+	if profile == nil {
 		return Fold{}
 	}
 	rule := Fold{
-		StatusLineIdentity: profile.Session.StatusLineIdentity(),
+		StatusLineIdentity: profile.Session != nil && profile.Session.StatusLineIdentity(),
 		PiSavedIdentity:    agentprofile.BuiltinRecipeAdapter(profile.Adapter) == agentprofile.RecipeHolderExtension,
+		HolderFailure:      profile.HolderFailure,
 	}
-	if o := profile.Session.Observe; o != nil {
-		rule.Errors = o.Errors
+	if profile.Session != nil && profile.Session.Observe != nil {
+		rule.Errors = profile.Session.Observe.Errors
 	}
 	return rule
 }
@@ -117,6 +120,9 @@ func (r *Record) ObservationCursor(gen uint64) observe.Cursor {
 // a launch whose preparation found the container unsupported or the root
 // unavailable has none to read.
 func (r *Record) Observable(gen uint64) bool {
+	if r.Launch != nil && r.Launch.State == StateAllocated && r.Launch.Generation == gen {
+		return false
+	}
 	o := r.Observed
 	return o == nil || o.Generation != gen || (o.Health != string(observe.HealthUnsupported) && o.Health != string(observe.HealthUnavailable))
 }
@@ -167,9 +173,10 @@ func (r *Record) Apply(res observe.Result, rule Fold) bool {
 // StartupObservation folds the launch's sampled reports on a private record.
 // The report that decides a resume can differ from the final Current.
 type StartupObservation struct {
-	Resume   *Resume
-	Deciding Current
-	Current  *Current
+	SelectionReported bool
+	Resume            *Resume
+	Deciding          Current
+	Current           *Current
 }
 
 func (r *Record) StartupObservation(res observe.Result, rule Fold) StartupObservation {
@@ -203,6 +210,7 @@ func (r *Record) StartupObservation(res observe.Result, rule Fold) StartupObserv
 	view.apply(res, rule, &result.Deciding)
 	view.SettleResume()
 	result.Resume = view.Resume
+	result.SelectionReported = view.Observed.CompleteSelection() && view.Observed.Generation == launch.Generation
 	if view.Current != nil && view.Current.Generation == launch.Generation {
 		result.Current = view.Current
 	}
@@ -238,6 +246,7 @@ func (r *Record) apply(res observe.Result, rule Fold, deciding *Current) bool {
 		if ob.Subagent {
 			continue
 		}
+		learnsOrigin := r.Assigned == nil && r.Launch.Kind == KindLearn && r.Launch.Request != nil
 		pending := deciding != nil && r.Resume != nil && r.Resume.Outcome == OutcomeUnverified
 		if ob.Event == observe.OpenCodeCompacted || ob.Event == "SessionStart" && ob.Source == "compact" {
 			changed = r.applyCompaction(o, ob) || changed
@@ -250,6 +259,11 @@ func (r *Record) apply(res observe.Result, rule Fold, deciding *Current) bool {
 		case ob.Event != observe.OpenCodeRuntime && !observe.IsOpenCodePromptEvent(ob.Event):
 			changed = r.applyLine(o, ob, rule) || changed
 		}
+		if learnsOrigin && r.Assigned != nil && r.Assigned.Source == AssignedLearned && r.IDFormat != agentprofile.SessionIDFormatOpenCode && ob.Source != "resume" && (!rule.PiSavedIdentity || ob.PiFresh) {
+			r.Origin = &Origin{ID: r.Assigned.ID, Generation: gen, Request: *r.Launch.Request}
+			changed = true
+		}
+		changed = r.rememberSelection() || changed
 		if pending && r.Resume.Outcome != OutcomeUnverified {
 			*deciding = Current{ID: o.ID, Source: o.Source, At: o.At, ReadAt: o.ReadAt, Generation: gen}
 		}
@@ -311,6 +325,68 @@ func after(ob observe.Observation, c observe.Cursor) bool {
 	return ob.K > c.K || (ob.K == c.K && ob.Offset > c.Offset)
 }
 
+// applySelection decides both fields together, including clearing a stale
+// selection on a foreground change or a partial switch report. The later
+// query's arrival time is not its observation time.
+func applySelection(o *Observed, ob observe.Observation, source, session, current string, switched bool) bool {
+	fullRead := ob.SelectionRead || (ob.Event == observe.StatusLine || ob.Event == observe.Query) && ob.Model != "" && ob.Effort != ""
+	// Older status lines may supply just one field. An explicit contradiction
+	// of the same foreground withdraws the pair without filling either half.
+	contradicts := ob.Event == observe.StatusLine && !fullRead && o.CompleteSelection() && session == current && session == o.Model.Session &&
+		(ob.Model != "" && ob.Model != o.Model.Value || ob.Effort != "" && ob.Effort != o.Effort.Value || ob.ModelProvider != "" && ob.ModelProvider != o.Model.Provider)
+	invalidates := switched || ob.Event == "PostModelSwitch" || ob.Event == "SessionEnd" || contradicts
+	if !fullRead && !invalidates {
+		return false
+	}
+	last := o.SelectionAt
+	if last.IsZero() && o.CompleteSelection() {
+		last = o.Model.At
+	}
+	if !switched && ob.AgentTS.Before(last) {
+		return false
+	}
+	if !switched && session != "" && current != "" && session != current {
+		if ob.Event == observe.StatusLine && fullRead {
+			o.Model, o.Effort, o.SelectionAt, o.SelectionConflict = nil, nil, ob.AgentTS, false
+			return true
+		}
+		return false
+	}
+	if ob.Event == "SessionEnd" {
+		if session == current && !ob.AgentTS.Before(o.SelectionEndedAt) {
+			o.SelectionEndedAt = ob.AgentTS
+			return true
+		}
+		return false
+	}
+	if !switched && !o.SelectionEndedAt.IsZero() && !ob.AgentTS.After(o.SelectionEndedAt) {
+		return false
+	}
+	o.SelectionEndedAt = time.Time{}
+	complete := fullRead && observe.ValidModel(ob.Model) && observe.ValidEffortResult(ob.Effort, ob.EffortKind) &&
+		(session == current || current == "" || session == "" && ob.SelectionRead && ob.Event == observe.StatusLine)
+	if !switched && o.SelectionAt.Equal(ob.AgentTS) && o.SelectionConflict {
+		return false
+	}
+	if complete && !switched && last.Equal(ob.AgentTS) && o.CompleteSelection() {
+		sameEffort := o.Effort.Value == ob.Effort && o.Effort.Kind == ob.EffortKind ||
+			o.Effort.Kind == effortList && ob.Effort == "" && ob.EffortKind == observe.EffortDefault
+		if o.Model.Value == ob.Model && o.Model.Provider == ob.ModelProvider && sameEffort && o.Model.Session == session {
+			return false
+		}
+		o.Model, o.Effort, o.SelectionConflict = nil, nil, true
+		return true
+	}
+	o.SelectionAt, o.SelectionConflict = ob.AgentTS, false
+	if !complete {
+		o.Model, o.Effort = nil, nil
+		return true
+	}
+	o.Model = &ObservedValue{Value: ob.Model, Provider: ob.ModelProvider, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt, Session: session}
+	o.Effort = &ObservedValue{Value: ob.Effort, Kind: ob.EffortKind, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt, Session: session}
+	return true
+}
+
 // applyLine applies one main-session report of the current generation.
 func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool {
 	if (ob.Event == observe.Query || ob.Event == observe.PlanLine) && (ob.SessionID == "" || ob.SessionID != r.currentConversation()) {
@@ -369,48 +445,53 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 				}
 			}
 		}
-		if ob.Model != "" {
-			o.Model, changed = value(ob.Model), true
-		}
-	case "PostModelSwitch":
-		if ob.Model != "" {
-			o.Model, changed = value(ob.Model), true
-		}
-	case "Stop":
-		// Claude reports the effort here; Codex hooks report the model.
-		if ob.Model != "" {
-			o.Model, changed = value(ob.Model), true
-		}
-		if ob.Effort != "" {
-			o.Effort, changed = value(ob.Effort), true
-		}
 	case observe.Query:
-		// A refresh can finish its turn-history read after a later report
-		// arrived. Compare each value's observation time within the thread.
-		canReplace := func(previous *ObservedValue) bool {
-			return previous == nil || previous.Session != session || !ob.AgentTS.Before(previous.At)
-		}
-		if canReplace(o.Model) {
-			o.Model, changed = value(ob.Model), true
-		}
-		if canReplace(o.Effort) {
-			o.Effort, changed = value(ob.Effort), true
-		}
-		if ob.Version != "" && canReplace(o.Version) {
+		if ob.Version != "" && (o.Version == nil || !ob.AgentTS.Before(o.Version.At)) {
 			o.Version, changed = value(ob.Version), true
 		}
 	case observe.StatusLine:
 		if rule.StatusLineIdentity && ValidID(ob.SessionID) {
 			changed = r.statusLineIdentity(o, ob) || changed
 		}
-		if ob.Model != "" {
-			o.Model, changed = value(ob.Model), true
-		}
-		if ob.Effort != "" {
-			o.Effort, changed = value(ob.Effort), true
-		}
-		if ob.Version != "" {
+		if ob.Version != "" && (o.Version == nil || !ob.AgentTS.Before(o.Version.At)) {
 			o.Version, changed = value(ob.Version), true
+		}
+	}
+	foreground := r.currentConversation()
+	switched := previousConversation != foreground
+	if rule.PiSavedIdentity && session != "" {
+		// Pi selects a foreground before that session has a saved file.
+		// Its extension reports that foreground without changing the saved
+		// resume target; carry and origin still use the saved identity.
+		if o.Model != nil && ob.Event == observe.StatusLine && !ob.AgentTS.Before(o.SelectionAt) && o.Model.Session != session {
+			switched = true
+		}
+		// Saving the foreground already reported by the picker changes the
+		// resume target, but does not change the active selection.
+		if switched && ob.Event == "SessionStart" && foreground == session && o.CompleteSelection() &&
+			o.Model.Session == session && o.SelectionEndedAt.IsZero() {
+			switched = false
+		}
+		if ob.Event == observe.StatusLine || ob.Event == "SessionEnd" && o.Model != nil && o.Model.Session == session || ob.Event == observe.PiSettled {
+			foreground = session
+		}
+	}
+	if applySelection(o, ob, source, session, foreground, switched) {
+		// An accepted invalidation also rules out carrying the old pair
+		// into a resume of this conversation. An end alone leaves it intact.
+		if ob.Event != "SessionEnd" && !o.CompleteSelection() && r.Selection != nil && r.Selection.ID == foreground {
+			r.Selection = nil
+		}
+		changed = true
+	}
+	if switched {
+		o.LastTurn = nil
+	}
+	if ob.Event == observe.PiSettled && rule.PiSavedIdentity && session != "" {
+		if ob.TurnModel != "" && (o.LastTurn == nil || !ob.AgentTS.Before(o.LastTurn.At)) {
+			o.LastTurn = value(ob.TurnModel)
+			o.LastTurn.Provider = ob.TurnProvider
+			changed = true
 		}
 	}
 	if rule.Errors != nil && previousConversation != r.currentConversation() {
@@ -419,6 +500,40 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 			o.State = nil
 		}
 	}
+	changed = applyReportGroups(o, ob, source, session) || changed
+	switch {
+	case ob.Event == observe.PiSettled:
+		if rule.PiSavedIdentity && session != "" && (o.State == nil || !ob.AgentTS.Before(o.State.At)) {
+			category := rule.HolderFailure.Category(agentprofile.PiHolderFailureSource, ob.ErrorCode, "")
+			o.State = &ObservedState{Kind: ob.State, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt, Category: category}
+			changed = true
+		}
+	case rule.Errors != nil && rule.Errors.Source == agentprofile.CodexFailedTurnSource &&
+		ob.State != "" && (o.PromptID != "" || ob.Event == observe.CodexTurnFinal ||
+		ob.Event == "UserPromptSubmit" && ob.PromptID != ""):
+		changed = r.applyCodexTurn(o, ob, source) || changed
+	case ob.Event == observe.CodexTurnFinal || ob.Event == observe.Query && ob.PromptID != "":
+		// Only a profile declaring this source consumes Codex turn state.
+	case ob.Event == "PostModelRequest" && ob.State == observe.StateWorking:
+		// A completed model request only clears a failed one of this
+		// conversation: Codex, the only writer of these lines, retries a
+		// failed request itself. An async completion landing after a Stop or
+		// a wait changes nothing.
+		if o.State != nil && o.State.Kind == observe.StateFailed && ob.SessionID != "" && ob.SessionID == r.currentConversation() {
+			o.State, changed = &ObservedState{Kind: ob.State, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt}, true
+		}
+	case ob.State != "":
+		changed = r.applyReportedState(o, ob, rule, source) || changed
+	case (ob.Event == observe.StatusLine || ob.Event == observe.Query) && o.State != nil && observe.Waiting(o.State.Kind):
+		// The agent is running again: Claude's status line hides while a
+		// prompt is open and runs on the next assistant message.
+		o.State, changed = &ObservedState{Kind: observe.StateWorking, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt}, true
+	}
+	return o.classifyPromptFailure(rule.Errors) || changed
+}
+
+func applyReportGroups(o *Observed, ob observe.Observation, source, session string) bool {
+	changed := false
 	// Each group is replaced whole, only by a report that carries it and was
 	// observed no earlier than the stored one (a delayed older report never
 	// replaces a newer reading; equal times follow the file order): a report
@@ -442,7 +557,7 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 			Source: source, Session: session, At: ob.AgentTS, ReadAt: ob.ReadAt}
 		changed = true
 	}
-	if c := ob.Context; c != nil {
+	if c := ob.Context; c != nil && (o.Context == nil || !ob.AgentTS.Before(o.Context.At)) {
 		o.Context = &ObservedContext{Size: c.Size, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt}
 		if c.Percent >= 0 {
 			percent := c.Percent
@@ -454,29 +569,7 @@ func (r *Record) applyLine(o *Observed, ob observe.Observation, rule Fold) bool 
 		}
 		changed = true
 	}
-	switch {
-	case rule.Errors != nil && rule.Errors.Source == agentprofile.CodexFailedTurnSource &&
-		ob.State != "" && (o.PromptID != "" || ob.Event == observe.CodexTurnFinal ||
-		ob.Event == "UserPromptSubmit" && ob.PromptID != ""):
-		changed = r.applyCodexTurn(o, ob, source) || changed
-	case ob.Event == observe.CodexTurnFinal || ob.Event == observe.Query && ob.PromptID != "":
-		// Only a profile declaring this source consumes Codex turn state.
-	case ob.Event == "PostModelRequest" && ob.State == observe.StateWorking:
-		// A completed model request only clears a failed one of this
-		// conversation: Codex, the only writer of these lines, retries a
-		// failed request itself. An async completion landing after a Stop or
-		// a wait changes nothing.
-		if o.State != nil && o.State.Kind == observe.StateFailed && ob.SessionID != "" && ob.SessionID == r.currentConversation() {
-			o.State, changed = &ObservedState{Kind: ob.State, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt}, true
-		}
-	case ob.State != "":
-		changed = r.applyReportedState(o, ob, rule, source) || changed
-	case (ob.Event == observe.StatusLine || ob.Event == observe.Query) && o.State != nil && observe.Waiting(o.State.Kind):
-		// The agent is running again: Claude's status line hides while a
-		// prompt is open and runs on the next assistant message.
-		o.State, changed = &ObservedState{Kind: observe.StateWorking, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt}, true
-	}
-	return o.classifyPromptFailure(rule.Errors) || changed
+	return changed
 }
 
 // statusLineIdentity applies a main-session status line naming conversation

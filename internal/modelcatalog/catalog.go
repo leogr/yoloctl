@@ -10,8 +10,13 @@ import (
 )
 
 type Model struct {
-	ID      string   `json:"id"`
-	Efforts []string `json:"efforts,omitempty"`
+	ID         string   `json:"id"`
+	NativeName string   `json:"native_name,omitempty"`
+	Family     string   `json:"family,omitempty"`
+	Number     string   `json:"number,omitempty"`
+	Base       string   `json:"base,omitempty"`
+	Level      string   `json:"level,omitempty"`
+	Efforts    []string `json:"efforts,omitempty"`
 }
 
 type Catalog struct {
@@ -48,6 +53,7 @@ func NormalizeCodex(raw []byte, version, platform string) (*Catalog, error) {
 	var reply struct {
 		Models []struct {
 			ID         string `json:"slug"`
+			Name       string `json:"display_name"`
 			Visibility string `json:"visibility"`
 			Levels     []struct {
 				Effort string `json:"effort"`
@@ -58,13 +64,17 @@ func NormalizeCodex(raw []byte, version, platform string) (*Catalog, error) {
 		return nil, err
 	}
 	out := &Catalog{Version: version, Platform: platform, Families: map[string]Model{}, Models: map[string]Model{}}
-	familyVersions := map[string]string{}
+
 	for _, row := range reply.Models {
 		if row.Visibility != "list" || row.ID == "" {
 			continue
 		}
 		model := out.Models[row.ID]
 		model.ID = row.ID
+		model.NativeName = row.Name
+		if key := codexFamily.FindStringSubmatch(row.ID); key != nil {
+			model.Family, model.Number = key[2], key[1]
+		}
 		for _, level := range row.Levels {
 			if level.Effort != "" {
 				model.Efforts = append(model.Efforts, level.Effort)
@@ -73,16 +83,7 @@ func NormalizeCodex(raw []byte, version, platform string) (*Catalog, error) {
 		slices.Sort(model.Efforts)
 		model.Efforts = slices.Compact(model.Efforts)
 		out.Models[row.ID] = model
-		key := codexFamily.FindStringSubmatch(row.ID)
-		if key == nil {
-			continue
-		}
-		family, number := key[2], key[1]
-		old := out.Families[family]
-		cmp := compareVersion(number, familyVersions[family])
-		if old.ID == "" || cmp > 0 || cmp == 0 && model.ID <= old.ID {
-			out.Families[family], familyVersions[family] = model, number
-		}
+		out.addFamily(model.Family, model)
 	}
 	if len(out.Models) == 0 {
 		return nil, errors.New("bundled catalog has no visible Codex models")

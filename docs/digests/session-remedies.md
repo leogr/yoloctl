@@ -73,8 +73,8 @@ The later checks stay. Interactive `box start`/`restart`/`attach` first read
 `box inspect --json`; only a `recreate` strategy prompts once, and a yes sends
 `box recreate --force --no-attach --session-follows` and then the original
 request unchanged. The inner recreate leaves session startup to that request.
-An unsupported `--new-session` request skips the recreation offer and reaches
-the worker's refusal. A running box's start or attach, `--no-attach`, structured
+An agentless override or a tracked override without a session block skips the
+recreation offer. A running box's start or attach, `--no-attach`, structured
 use and chat-guarded attaches are never offered. [11](#source-11)
 
 [FACT] Detached session startup exits 2 for a known session failure after the

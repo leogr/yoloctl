@@ -13,10 +13,12 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
+	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/catalogsnapshot"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/features"
+	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/sshtransport"
@@ -106,10 +108,11 @@ func runCodexObserveProcess(ctx context.Context) error {
 
 // codexObserveTarget is one tracked Codex launch to read.
 type codexObserveTarget struct {
-	box    string
-	gen    uint64
-	thread string
-	turn   string
+	box      string
+	gen      uint64
+	selector string
+	thread   string
+	turn     string
 }
 
 // collectCodexObservation is the short-lived worker: it reads every target,
@@ -138,7 +141,11 @@ func readCodexTargets(ctx context.Context, space string, targets []codexObserveT
 			return ctx.Err()
 		}
 		boxCtx, cancel := context.WithTimeout(ctx, codexObserveSSHReadBudget)
-		argv := []string{features.AgentObserveCodexQuery, strconv.FormatUint(t.gen, 10), t.thread}
+		target := strconv.FormatUint(t.gen, 10)
+		if t.selector != "" {
+			target = "launch-" + t.selector
+		}
+		argv := []string{features.AgentObserveCodexQuery, target, t.thread}
 		if t.turn != "" {
 			argv = append(argv, t.turn)
 		}
@@ -190,7 +197,20 @@ func selectCodexTarget(ctx context.Context, c *container.Client, cfg *agentbox.C
 	// within what remains of the box's own.
 	beginObservationViewBudget(ctx)
 	defer resetObservationViewBudget()
-	st := agentsession.Describe(cfg, profile, true, token)
+	if session.LaunchPolicy != "" && !session.Tracked {
+		selector := observe.LaunchSelector(token)
+		dir, err := layout.AgentObserveDir(cfg.Name)
+		uid, _, ok := observationOwnerFn()
+		if err != nil || !ok || selector == "" {
+			return codexObserveTarget{}, false
+		}
+		thread, turn := observe.ReadLaunchQueryTarget(dir, selector, uid)
+		if thread == "" {
+			return codexObserveTarget{}, false
+		}
+		return codexObserveTarget{box: cfg.Name, selector: selector, thread: thread, turn: turn}, true
+	}
+	st := agentsession.DescribeLaunchContext(ctx, cfg, profile, true, token, session.LaunchPolicy, session.Tracked)
 	if !st.LiveLaunch() || st.Launch == nil || st.Launch.State != agentsession.StateLaunched {
 		return codexObserveTarget{}, false
 	}

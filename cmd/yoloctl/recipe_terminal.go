@@ -23,11 +23,14 @@ import (
 )
 
 // recipeLaunch is the exact session read from inventory. Generation names
-// a tracked launch. Declaration names the box for Pi's untracked holder.
+// a tracked launch. Declaration names an existing untracked holder's box.
+// Selector binds a new-session origin to the verified launch without
+// sending its private token to the caller.
 type recipeLaunch struct {
 	Generation  uint64
 	Holder      string
 	Declaration string
+	Selector    string
 }
 
 // errRecipeSessionChanged is an exact attach refused because the session
@@ -118,7 +121,11 @@ func startBoxUseTerminal(ctx context.Context, target controllerTarget, box strin
 	if launch.Declaration == "" {
 		flags["chat-generation"] = []string{strconv.FormatUint(launch.Generation, 10)}
 	} else {
-		flags[recipeDeclarationFlag] = []string{launch.Declaration}
+		identity := launch.Declaration
+		if launch.Selector != "" {
+			identity += ":" + launch.Selector
+		}
+		flags[recipeDeclarationFlag] = []string{identity}
 	}
 	req := controller.Request{ID: rand.Text(), Method: "box.attach", Space: target.Space, Args: []string{box}, Dash: -1, Cwd: cwd, Flags: flags}
 	go func() {

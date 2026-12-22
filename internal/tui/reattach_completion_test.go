@@ -23,7 +23,7 @@ func TestReattachAfterRealAttachCompletion(t *testing.T) {
 				m := newTestModel(t, 100, 30)
 				args := []string{"box", "attach", "coder", "--space", "fixture",
 					"--chat-room-id", "room", "--chat-member-id", "member",
-					"--chat-box-id", "box-id", "--chat-allow-start", "--new-session"}
+					"--chat-box-id", "box-id", "--chat-allow-start", "--agent-session=new"}
 				opts := term.Options{TrustedView: true, Rows: m.viewRows(), Cols: m.width,
 					CellWidth: 8, CellHeight: 16, EndHint: m.reattachHint(args)}
 				var stop func()

@@ -40,8 +40,8 @@ func marqueeModel(t *testing.T, model string) *Model {
 
 func setRuntime(m *Model, model string) {
 	m.Update(AgentsMsg{Agents: map[string]string{"mqa": "codex", "mopus": "claude"}, At: time.Now(), Runtime: map[string]AgentRuntime{
-		"mqa":   {Model: RuntimeValue{model, SourceStatusLine}, Effort: RuntimeValue{"xhigh", SourceStatusLine}},
-		"mopus": {Model: RuntimeValue{"claude-opus-5-5", SourceStatusLine}, Effort: RuntimeValue{"max", SourceStatusLine}},
+		"mqa":   {Model: RuntimeValue{Value: model, Source: SourceStatusLine}, Effort: RuntimeValue{Value: "xhigh", Source: SourceStatusLine}},
+		"mopus": {Model: RuntimeValue{Value: "claude-opus-5-5", Source: SourceStatusLine}, Effort: RuntimeValue{Value: "max", Source: SourceStatusLine}},
 	}})
 }
 
@@ -205,7 +205,7 @@ func TestMarqueeStopsWhenItsRowChanges(t *testing.T) {
 	t.Run("label", func(t *testing.T) {
 		m, old := started(t)
 		_, cmd := m.Update(AgentsMsg{Agents: map[string]string{"mqa": "codex"}, At: time.Now(), Runtime: map[string]AgentRuntime{
-			"mqa": {Model: RuntimeValue{longModel + "-2", SourceStatusLine}, Effort: RuntimeValue{"xhigh", SourceStatusLine}},
+			"mqa": {Model: RuntimeValue{Value: longModel + "-2", Source: SourceStatusLine}, Effort: RuntimeValue{Value: "xhigh", Source: SourceStatusLine}},
 		}})
 		stopped(t, m, old)
 		if cmd == nil || m.marquee.target.text != longModel+"-2 (xhigh)" {

@@ -46,16 +46,11 @@ files stored only in the container. Workdir, declared cache and account state
 are preserved. Recreate NAME now? [y/N]". A lost reply, an uncertain result,
 an unrelated error or an unconfirmed stop asks nothing and keeps its result,
 whatever a later read shows. Default No, EOF and non-interactive use keep the
-refusal. A request for a new conversation on an agent box that the read
-does not show tracking one, including an agentless box, keeps the refusal and
-asks nothing. A yes sends one
-ordinary `box recreate NAME --force --no-attach --legacy-remedy`, keeping a
-skipped autoupdate. No request follows it, so that recreate starts the agent
-session detached as direct recreate does. A tracked fresh request adds the
-hidden `--legacy-new-session`: the recreate checks tracking again on the
-locked declaration before any preparation, refusing with the ordinary
-untracked `--new-session` error, and retires the conversation after the
-replacement. Neither request
+refusal. An agentless box cannot honor an agent override. A yes sends
+one `box recreate NAME --force --no-attach --legacy-remedy`, preserving
+the skip-autoupdate flag and the launch override. This recreate validates
+the launch on the locked declaration before replacement and starts the
+agent session detached. Neither request
 is replayed. [5](#source-5) [6](#source-6) [10](#source-10)
 
 [FACT] The hidden `--legacy-remedy` marker only adds cleanup: a failure of
@@ -88,5 +83,5 @@ validation on a retained pre-native VM. [6](#source-6)
 6. <a id="source-6"></a> [cmd/yoloctl/legacy_runtime_test.go](../../cmd/yoloctl/legacy_runtime_test.go#L97) — stop/refusal, unconfirmed stop, policy apply, offer, terminal path, restart-sessions and revival; `chat_runtime_output_test.go` chat server refusal.
 7. <a id="source-7"></a> [cmd/yoloctl/controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L341) — refused legacy restart leg; `setAsideRecreations`; `session_remedy.go` `boxDriftView.LegacyRuntime`.
 8. <a id="source-8"></a> [internal/controller/client.go](../../internal/controller/client.go#L38-L54) — `ExitError.Remedy` set in `Call` from the last outcome; `pkg/prettylog` `KeyRemedy`, `Structure.Remedy`; `cmd/yoloctl/legacy_runtime.go` `outcomeRemedy` used by `cli_logging.go` outcomes; `client_log_test.go` `TestCallExitCarriesOnlyTheLastOutcomeRemedyOfAKnownFailure`.
-9. <a id="source-9"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L3488-L3496) — `recreateAgentbox` remedy path through `runStartForResult`; `legacy_runtime.go` `exactRunStopSteps`, `legacyRemedyFlag`, `legacyRuntimeFirst`; `internal/container/expected_runs.go` `ExpectedRuns.Started`, `SameRun`, `recordStarted`; `box_stop_result.go` `boxTarget.Run`.
-10. <a id="source-10"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L3365-L3376) — `recreateAgentbox` reads `legacyNewSessionFlag` with the remedy and refuses an untracked locked declaration with `untrackedNewSession` before any preparation; it passes the choice to `applySessionStart` at L3394. `sendRecreateWithContext` in recreate_offer.go L292 omits `--session-follows` for the remedy; `TestLegacyRecreateStartsTheAgentWithTheReplacement` in legacy_runtime_test.go L712 and `TestLegacyRemedyRecreateRetiresOnlyARequestedConversation` in legacy_remedy_session_test.go L25.
+9. <a id="source-9"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L3515-L3522) — `recreateAgentbox` remedy path through `runStartForResult`; `legacy_runtime.go` `exactRunStopSteps`, `legacyRemedyFlag`, `legacyRuntimeFirst`; `internal/container/expected_runs.go` `ExpectedRuns.Started`, `SameRun`, `recordStarted`; `box_stop_result.go` `boxTarget.Run`.
+10. <a id="source-10"></a> [Locked recreation](../../cmd/yoloctl/agentbox.go#L3405-L3444) — `recreateAgentbox` reads `launchOptions` and checks `trackingForLaunch` before preparation. `sendRecreateWithContext` in recreate_offer.go L307–317 forwards the override and omits `--session-follows` for the remedy. See `TestLegacyRecreateStartsTheAgentWithTheReplacement` in legacy_runtime_test.go L712 and `TestLegacyRemedyRecreateRetiresOnlyARequestedConversation` in legacy_remedy_session_test.go L25.

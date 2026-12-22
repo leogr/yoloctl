@@ -195,6 +195,9 @@ func restoreBoxData(ctx context.Context, stage, disk, diskID string, b *controll
 			continue
 		}
 		cfg, err := agentbox.ParseManifest(b.Boxes[box])
+		if errors.Is(err, agentbox.ErrSchemaOne) {
+			return nil, ErrSchemaOne
+		}
 		if err != nil {
 			return nil, err
 		}

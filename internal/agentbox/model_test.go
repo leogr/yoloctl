@@ -9,7 +9,7 @@ import (
 
 func featureConfig() *Config {
 	return &Config{
-		SchemaVersion: 1,
+		SchemaVersion: SchemaVersion,
 		Name:          "coder",
 		Space:         "default",
 		Agent:         "claude",
@@ -125,7 +125,7 @@ func TestEncodeLabelsNoSecretValues(t *testing.T) {
 	// Build the labels for a box selecting this account through the real
 	// Config.Labels path.
 	box := &Config{
-		SchemaVersion: 1,
+		SchemaVersion: SchemaVersion,
 		Name:          "coder",
 		Space:         "default",
 		Agent:         "claude",
@@ -191,7 +191,7 @@ func TestComposeNoPolicyLockedDown(t *testing.T) {
 	// generic-shell box: it composes to a maximally locked-down policy
 	// (read-only /workdir, empty network_policies — default-deny egress), NOT
 	// an error. The empty capability set is the safest box, not a misconfig.
-	raw, err := ComposePolicy(&Config{SchemaVersion: 1, Name: "x", Space: "default"})
+	raw, err := ComposePolicy(&Config{SchemaVersion: SchemaVersion, Name: "x", Space: "default"})
 	if err != nil {
 		t.Fatalf("no-policy manifest must compose to a locked-down policy, got error: %v", err)
 	}

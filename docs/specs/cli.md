@@ -87,6 +87,22 @@ causes no drift, recreation offer or reconcile effect.
 Only full `box show` reports a damaged private copy or an unavailable Codex
 projection, with its remedy. [1](#source-1)
 
+[FACT] Before upgrading, keep the yoloctl version that created your backup. You need it
+to import a backup containing a box with schema_version 1. Run `yoloctl space
+upgrade SPACE` on the host. Export the space again after upgrading. The upgrade
+updates valid box declarations to schema_version 2 and changes
+agent_session.resume to agent_session.default, mapping last to keep, never to
+new and manual to unmanaged. Update templates and scripts too. Replace
+--agent-session-resume with --agent-session-default and use the new values.
+Replace --new-session with --agent-session=new. [36](#source-36)
+
+[FACT] Until now yoloctl left the conversation to the agent in a box that has no
+agent_session setting and whose extra arguments choose a conversation, for
+example --continue or --resume. After the upgrade such a box uses keep: yoloctl
+asks for the box’s conversation and your arguments follow. The agent can reject
+the conflict and not start. To keep the old behaviour, run `yoloctl box set BOX
+--agent-session-default=unmanaged`. [36](#source-36)
+
 [FACT] An ordinary create with the helper omitted installs Rust. Explicit
 `--openshell-helper go` selects Go. A copy inherits the stored choice,
 including omission. Inspect distinguishes the desired and installed helpers.
@@ -98,16 +114,65 @@ its grants. Apply the same inputs with
 `--expect-preview` to bind creation to that review. Use `--variant NAME` to
 choose explicitly or `--manifest-only` for a declaration. `box set --role`
 applies a changed role to the installed startup text. An in-sync running box
-restarts and resumes its agent. A stopped box keeps its container stopped;
+restarts and launches its agent with the saved agent session default. A stopped
+box keeps its container stopped;
 a missing container installs the selection at first creation. A box with
 recreation drift saves the role and names the recreation remedy. Repeating an
 already-installed selection does nothing. [47](#source-47)
 
-[FACT] Saving a model or effort leaves the running session alone. When yoloctl starts a fresh conversation, it passes the settings the launcher supports. On managed resume, yoloctl leaves the new request for a future fresh launch. A native model or effort argument takes precedence over both box settings. If you supply a native resume or continue option at launch, yoloctl skips both settings, except with Pi’s `--no-session`. In `box inspect`, compare the saved request, the settings passed at launch and the values the agent has reported. [59](#source-59)
+[FACT] Save a model, an effort or both in the box. Saving leaves a running conversation
+alone. When yoloctl requests a new conversation it sends your settings where the
+agent supports them. On managed resume it asks the agent to restore the previous
+conversation. Your extra arguments follow the managed arguments. The agent
+decides how to handle them and can reject a conflict. In `box inspect` you can
+compare the saved request, available launch details and what the agent reported.
+If the requested model does not exist, the agent can reject your first message
+or answer with a different model. You may see no warning before you send it.
+yoloctl looks for an exact model ID, then a family match in the known provider’s
+catalog. A family can select a different ID after an update. A value marked “not
+mapped” has no verified match. Use the full ID to request a particular model. [59](#source-59)
 
-[FACT] For Pi, yoloctl splits `provider/model` at the first slash and passes the provider and model separately. You can also give a model name alone. Pi’s name matching can ignore case, including in provider names. yoloctl passes effort as `--thinking`. With `--no-session`, yoloctl uses the fresh launch rules even if you supply a session ID. Otherwise, supplying a Pi session ID makes yoloctl skip both settings, even for a new ID. The native `--models` option overrides both box settings. [60](#source-60)
+[FACT] With --agent-session-default=keep, yoloctl asks for the box’s conversation when
+available and requests a new one otherwise. With --agent-session-default=new, it
+requests a new conversation on each launch. With
+--agent-session-default=unmanaged, the agent chooses the conversation, model and
+effort. Your extra arguments do not change the setting. Use
+--agent-session=keep, --agent-session=new or --agent-session=unmanaged to
+override any default for one launch. Start and attach leave a running box up.
+They join a live session without applying or saving the override. On a box with
+--agent-session-default=unmanaged, `yoloctl box restart demo
+--agent-session=new` requests a new tracked conversation with the saved
+settings. The next ordinary launch uses --agent-session-default=unmanaged again.
+Restart interrupts work and clears tmpfs contents. Set agent_session.default to
+keep, new or unmanaged. A box without this setting uses keep. A template or copy
+can supply a default. Use --agent-session-default= to clear it. A launch
+override changes neither the declaration nor any copies. [13](#source-13) [59](#source-59)
 
-[FACT] For OpenCode, yoloctl passes the model as written with `--model`. OpenCode expects `provider/model` and can warn about a bare name such as `opus`. To request effort, supply the full model key. yoloctl sets a default variant for `build` or for `plan` if selected in the launch arguments or profile. For an explicit custom agent, yoloctl passes only the model. A profile that already sets the model or the selected agent’s variant controls both settings. If applying effort would hide the selected agent’s settings under `agents` in the profile, yoloctl skips both box settings. For example, if `agents.build` contains only a prompt, yoloctl passes a full model key by itself. Request effort for `build` too and yoloctl skips both settings. The default can override that agent’s file settings. If a project or account starts another agent, the default stays on the target named in `box inspect`. OpenCode may use a remembered variant instead. Boxes sharing the account can share recent models and remembered variants. [61](#source-61)
+[FACT] For Pi and OpenCode, include the provider even for a family name. For example,
+use `--model github-copilot/gpt-5.6-sol`. If a saved name lacks the provider,
+upgrade keeps the name and tells you which box to correct before starting it.
+With --agent-session=unmanaged the box can start without that correction because
+yoloctl leaves the saved model and effort out. Use `box set BOX --model
+PROVIDER/MODEL` or clear it with `box set BOX --model=`. [59](#source-59) [60](#source-60) [61](#source-61)
+
+[FACT] For Pi, yoloctl splits `provider/model` at the first slash and passes
+the provider and model separately. Pi passes effort as `--thinking`.
+The agent can use a later argument, reject a duplicate or treat an argument as
+prompt text. For example, Pi’s mcp command can become prompt text after managed
+flags. [60](#source-60)
+
+[FACT] Save a model with `box set BOX --model MODEL`. A model label can include its
+effort. The agent handles any extra arguments you supply. With
+--agent-session=unmanaged, yoloctl leaves out the saved model and effort. [59](#source-59) [62](#source-62)
+
+[FACT] Codex can use a native model instead of both box defaults, including with Ollama
+or LM Studio. If your provider uses different model names, save the full model
+ID it lists. To pass a single empty argument in a shell, use
+`--agent-extra-args='""'`. To clear the list, use `--agent-extra-args=`. [59](#source-59)
+
+```sh
+yoloctl box copy source demo --agent-session-default=unmanaged --agent-session=new
+```
 
 [FACT] Each `box create --env KEY=VALUE` sets one nonsecret entry and leaves
 other template env keys alone. [47](#source-47)
@@ -161,9 +226,10 @@ recreation prompt offers `all` for the displayed list. A yes approves the
 named box. A verified build mismatch can offer replacement for a stopped
 box, which stays stopped after replacement. A stopped box with only saved
 edits keeps its follow-up command. The selected controller validates and writes
-upgraded declarations before chat and ordinary box review. The previous build's
-capability determines the one-time explicit chat to team addition. At the end
-of the upgrade, each verified running box still needing recreation stops,
+upgraded declarations before chat and ordinary box review. A custom feature
+that cannot be used stops the upgrade before it changes anything. The
+previous build's capability determines the one-time explicit chat to team
+addition. At the end of the upgrade, each verified running box still needing recreation stops,
 losing its sessions, forwards and tmpfs contents. Completed replacements and
 boxes without recreation drift stay running. Explicit declines keep a
 successful exit when everything else completes. Unresolved actions and
@@ -297,24 +363,35 @@ conversation. Built-in screen recipes close a recognized informational
 panel once per appearance. They leave decisions, drafts they cannot claim
 and unrecognized screens to the terminal's owner. [46](#source-46)
 
-[FACT] `recipe run new-session BOX` replaces a tracked conversation through a
-box restart or uses native `/new` on Pi. The default `interrupt=no` stops on
-recognized work in the original conversation. Use `--input interrupt=yes`
-only when intending to end that work. The restart ends box processes and
-forwards. Pi sends one Escape when needed and keeps the existing holder.
-Success requires a live AIRC listener bound to the new conversation at
-the wake mode captured from the saved role or an accepted explicit input.
-Follow the phase-specific recovery reported by a stopped run in the
-session it names. [54](#source-54)
+[FACT] The new-session recipe restarts the box with --agent-session=new for Claude,
+Codex, agy, OpenCode and Pi. It leaves the saved default unchanged. Restart
+interrupts processes and forwards and clears tmpfs contents.
+The default `interrupt=no` stops on recognized work in the original conversation.
+Use `--input interrupt=yes` only when intending to end that work. Success
+requires a live AIRC listener bound to the new conversation at the wake mode
+captured from the saved role or an accepted explicit input. Follow the
+phase-specific recovery reported by a stopped run in the session it names.
+If the restart succeeded but the listener is unconfirmed, check the active
+conversation and use the installed listen procedure there. Do not restart again
+to arm the listener. [54](#source-54)
 
-[FACT] Read-only `box session BOX [--json]` shows the conversation record: the
-assigned ID and how it was assigned (chosen, learned or switched), the last
-observed conversation when it differs (the next start resumes it), whether the
-agent reports in-app switches, launch, resume and observed evidence, and the
-conversations it replaced. JSON adds `assigned_source`, `current` and
-`selection` under `schema_version` 1. [13](#source-13) Observed evidence
-includes the agent's reported state and a context of unknown size as tokens
-used; it has no activity fallback. [16](#source-16)
+[FACT] Read-only `box session BOX [--json]` shows the box’s agent session
+default, launch setting, available tracking record, launch and resume requests,
+prior conversations and agent reports. Reports can include activity, usage,
+model and effort even without conversation tracking. This read-only view starts
+nothing and reads no transcripts or account state. [13](#source-13)
+When the agent reports that a model is unavailable, Chat shows “model error” and
+Details shows “Model not available”. ! means the reported model or effort
+differs from the original request for this conversation. ≠ means it differs from
+the current box settings. Both can appear together. A missing warning does not
+confirm which model answered. After a stop, the time beside a report tells you
+when the agent supplied it. A past request for input is no longer active.
+yoloctl records model and effort together. It shows the selected level or, when
+the agent uses its default, the level from the agent’s model list if known. If a
+full report gives a model but no level is available, you see `default`. That
+word alone says nothing about the effort used for a turn. After a change it can
+take another report to show both. Activity and plan usage can still appear
+separately. [16](#source-16) [59](#source-59)
 
 [FACT] Host-only `follow PATH` watches a file inside the selected running VM's
 current grants, with guest-side completion and no automatic boot. Relative paths
@@ -600,3 +677,4 @@ the displayed timezone. [49](#source-49)
 59. <a id="source-59"></a> [Launch model and effort](../digests/resume-model-effort.md).
 60. <a id="source-60"></a> [Pi launch arguments](../digests/pi.md).
 61. <a id="source-61"></a> [OpenCode launch arguments and variant default](../digests/opencode.md).
+62. <a id="source-62"></a> [Antigravity launch settings](../digests/agy-model-resolution.md).

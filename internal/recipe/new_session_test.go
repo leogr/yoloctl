@@ -91,14 +91,14 @@ func TestNewSessionTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	report := Check(r)
-	for _, agent := range []string{"claude", "codex", "opencode", "agy"} {
+	for _, agent := range []string{"claude", "codex", "opencode", "agy", "pi"} {
 		got := reportFor(report, agent)
 		if !report.Valid() || len(got.Refused) != 0 || got.Bound.Commands[newSessionRestartCommand] != 1 {
 			t.Fatalf("check %s: %+v", agent, report)
 		}
 	}
 	pi := reportFor(report, "pi")
-	if len(pi.Refused) != 0 || pi.Bound.Commands[newSessionRestartCommand] != 0 || pi.Bound.Enters != 2 {
+	if len(pi.Refused) != 0 || pi.Bound.Commands[newSessionRestartCommand] != 1 || pi.Bound.Enters != 1 || pi.Bound.Texts["/new"] != 0 {
 		t.Fatalf("check Pi = %+v", pi)
 	}
 	now := time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)
@@ -107,20 +107,21 @@ func TestNewSessionTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
 	previous := NewSessionConsumer{Kind: "subscribe", PID: 50, Since: now.Add(-time.Hour), Wake: "mentions"}
 	next := NewSessionConsumer{Kind: "subscribe", PID: 51, Since: now.Add(time.Second), Wake: "mentions"}
 	for _, tt := range []struct {
-		name       string
-		roleWake   string
-		input      string
-		oldWake    string
-		newWake    string
-		tracked    bool
-		pending    bool
-		firstBatch bool
-		fail       bool
-		oldPeer    bool
-		stale      bool
-		want       string
-		restarts   int
-		cleared    string
+		name         string
+		roleWake     string
+		input        string
+		oldWake      string
+		newWake      string
+		tracked      bool
+		pending      bool
+		firstBatch   bool
+		fail         bool
+		oldPeer      bool
+		changedOwner bool
+		stale        bool
+		want         string
+		restarts     int
+		cleared      string
 	}{
 		{name: "armed A to armed B", tracked: true, want: OutcomeOK, restarts: 1, cleared: "true"},
 		{name: "leader without prior registration", roleWake: "messages", newWake: "messages", tracked: true, want: OutcomeOK, restarts: 1, cleared: "true"},
@@ -130,9 +131,10 @@ func TestNewSessionTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
 		{name: "assertion lacks an original monitor", roleWake: "messages", input: "mentions", tracked: true, want: OutcomeNeedsHuman, cleared: "unconfirmed"},
 		{name: "assertion disagrees with monitor", roleWake: "messages", input: "all", oldWake: "mentions", tracked: true, want: OutcomeNeedsHuman, cleared: "unconfirmed"},
 		{name: "omission reports monitor override", roleWake: "messages", oldWake: "mentions", newWake: "mentions", tracked: true, want: OutcomeUnconfirmed, restarts: 1, cleared: "true"},
-		{name: "untracked refuses before restart", want: OutcomeNeedsHuman, cleared: "unconfirmed"},
+		{name: "missing holder proof refuses before restart", want: OutcomeNeedsHuman, cleared: "unconfirmed"},
 		{name: "pending refuses before restart", tracked: true, pending: true, want: OutcomeNeedsHuman, cleared: "unconfirmed"},
 		{name: "peer input during preflight", tracked: true, oldPeer: true, want: OutcomeNeedsHuman, cleared: "unconfirmed"},
+		{name: "listener changed before restart", tracked: true, oldWake: "mentions", changedOwner: true, want: OutcomeNeedsHuman, cleared: "unconfirmed"},
 		{name: "unknown restart is not repeated", tracked: true, fail: true, want: OutcomeUnconfirmed, restarts: 1, cleared: "unconfirmed"},
 		{name: "stale binding leaves B open", tracked: true, stale: true, want: OutcomeUnconfirmed, restarts: 1, cleared: "true"},
 	} {
@@ -171,6 +173,10 @@ func TestNewSessionTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
 							e.Consumer = previous
 							e.Consumer.Wake = tt.oldWake
 							e.Binding = NewSessionBinding{Foreground: old, PID: previous.PID, Since: previous.Since}
+							if tt.changedOwner && reads == 2 {
+								e.Consumer.PID++
+								e.Binding.PID++
+							}
 						}
 						return e, nil
 					}

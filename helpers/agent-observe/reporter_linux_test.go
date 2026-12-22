@@ -487,6 +487,18 @@ func TestAgentObserveCodex(t *testing.T) {
 			t.Fatalf("observations: %s", describe(obs))
 		}
 	})
+	t.Run("system error queries only the matching final failure", func(t *testing.T) {
+		b := newBox(t)
+		b.start(&daemon{replies: map[string]any{
+			"thread/read":       map[string]any{"thread": map[string]any{"id": session, "status": map[string]any{"type": "systemError"}}},
+			"thread/turns/list": map[string]any{"data": []any{map[string]any{"id": prompt, "status": "failed", "error": map[string]any{"codexErrorInfo": "modelNotFound", "message": "private"}}}},
+		}})
+		b.run("agent-observe-codex-query", nil, nil, "3", session, prompt)
+		obs := b.read()
+		if len(obs) != 1 || obs[0].Event != observe.CodexTurnFinal || obs[0].State != observe.StateFailed || obs[0].ErrorCode != "modelNotFound" || obs[0].Model != "" {
+			t.Fatalf("system error observations: %s", describe(obs))
+		}
+	})
 	t.Run("invalid arguments", func(t *testing.T) {
 		b := newBox(t)
 		b.start(&daemon{})
@@ -742,11 +754,11 @@ func TestAgentObserveCodexRead(t *testing.T) {
 		{"a thread without an effort still reads the plan", daemon{replies: map[string]any{
 			"thread/read":             thread(map[string]any{"type": "idle"}, "gpt-5.6-luna", nil),
 			"account/rateLimits/read": limits}},
-			"agent-observe-codex", hook("Stop"), nil, 0, []string{"Stop:idle", "plan:"}},
+			"agent-observe-codex", hook("Stop"), nil, 0, []string{"Stop:idle", "query:", "plan:"}},
 		{"a refused plan read is not asked again on another socket", daemon{second: true,
 			replies: map[string]any{"thread/read": thread(map[string]any{"type": "idle"}, "gpt-5.6-luna", nil)},
 			errors:  map[string]any{"account/rateLimits/read": map[string]any{"code": -32603, "message": "upstream"}}},
-			"agent-observe-codex", hook("Stop"), nil, 0, []string{"Stop:idle"}},
+			"agent-observe-codex", hook("Stop"), nil, 0, []string{"Stop:idle", "query:"}},
 		{"another thread reads no plan", daemon{second: true, replies: map[string]any{
 			"thread/read":             map[string]any{"thread": map[string]any{"id": prompt, "model": "gpt-5.6-luna", "status": map[string]any{"type": "idle"}}},
 			"account/rateLimits/read": limits}},
@@ -762,7 +774,7 @@ func TestAgentObserveCodexRead(t *testing.T) {
 		{"a final turn without the thread's values", daemon{replies: map[string]any{
 			"thread/read":       thread(map[string]any{"type": "idle"}, "", "high"),
 			"thread/turns/list": map[string]any{"data": []any{map[string]any{"id": prompt, "status": "completed"}}}}},
-			"agent-observe-codex-query", nil, []string{"3", session, prompt}, 0, []string{"codex_turn_final:idle"}},
+			"agent-observe-codex-query", nil, []string{"3", session, prompt}, 0, []string{"query:idle", "codex_turn_final:idle"}},
 		{"another turn gives no final", daemon{replies: map[string]any{
 			"thread/turns/list": map[string]any{"data": []any{map[string]any{"id": session, "status": "completed"}}}}},
 			"agent-observe-codex-query", nil, []string{"3", session, prompt}, 0, []string{"query:idle"}},
@@ -1099,4 +1111,73 @@ func readFrame(r *bufio.Reader) (byte, []byte, error) {
 		payload[i] ^= mask[i%4]
 	}
 	return head[0] & 0x0f, payload, nil
+}
+
+// The untracked writer keeps one atomic sample beside the private foreground
+// witness. A status line replaces both selection fields and a switch without
+// a full read withdraws them. The sample never carries the transient IDs.
+func TestAgentObserveUntrackedSnapshot(t *testing.T) {
+	b := newBox(t)
+	selector := strings.Repeat("d", 64)
+	leaf := filepath.Join(b.root, "launch-"+selector)
+	must(t, os.Mkdir(leaf, 0o700))
+	env := map[string]string{observe.EnvGeneration: "-", observe.EnvLaunch: selector}
+	run := func(mode, payload string) {
+		t.Helper()
+		if result := b.run(mode, []byte(payload), env); result.code != 0 {
+			t.Fatalf("%s: exit %d: %s", mode, result.code, result.stderr)
+		}
+	}
+	read := func() (map[string]json.RawMessage, map[string]json.RawMessage) {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join(leaf, "snapshot.json"))
+		must(t, err)
+		if bytes.Contains(raw, []byte(session)) || bytes.Contains(raw, []byte(prompt)) || bytes.Contains(raw, []byte("private")) {
+			t.Fatalf("sample retained private content: %s", raw)
+		}
+		var sample struct {
+			Revision uint64
+			Groups   map[string]json.RawMessage
+		}
+		must(t, json.Unmarshal(raw, &sample))
+		witnessRaw, err := os.ReadFile(filepath.Join(leaf, "recipe.json"))
+		must(t, err)
+		var witness map[string]json.RawMessage
+		must(t, json.Unmarshal(witnessRaw, &witness))
+		var revision uint64
+		must(t, json.Unmarshal(witness["revision"], &revision))
+		if sample.Revision == 0 || revision != sample.Revision {
+			t.Fatalf("torn sample, revisions %d and %d", sample.Revision, revision)
+		}
+		return sample.Groups, witness
+	}
+	run("agent-observe", `{"hook_event_name":"SessionStart","session_id":"`+session+`","source":"startup"}`)
+	run("agent-statusline", `{"session_id":"`+session+`","model":{"id":"model-a"},"effort":{"level":"high"},"version":"2.1.312"}`)
+	groups, _ := read()
+	if !bytes.Contains(groups["selection"], []byte(`"model":"model-a"`)) || !bytes.Contains(groups["selection"], []byte(`"effort":"high"`)) {
+		t.Fatalf("selection: %s", groups["selection"])
+	}
+	run("agent-observe", `{"hook_event_name":"PostModelSwitch","session_id":"`+session+`","to_model":{"id":"model-b"}}`)
+	groups, _ = read()
+	if bytes.Contains(groups["selection"], []byte(`"model":`)) || bytes.Contains(groups["selection"], []byte(`"effort":`)) || groups["version"] == nil {
+		t.Fatalf("switch retained a pair or erased the version: %+v", groups)
+	}
+	run("agent-statusline", `{"session_id":"`+session+`","model":{"id":"model-b"},"effort":{"level":null}}`)
+	groups, _ = read()
+	if !bytes.Contains(groups["selection"], []byte(`"effort_kind":"default"`)) {
+		t.Fatalf("default effort: %s", groups["selection"])
+	}
+	run("agent-observe", `{"hook_event_name":"UserPromptSubmit","session_id":"`+session+`","prompt_id":"`+prompt+`","prompt":"private input"}`)
+	run("agent-observe", `{"hook_event_name":"StopFailure","session_id":"`+session+`","prompt_id":"`+prompt+`","error":"model_not_found"}`)
+	groups, witness := read()
+	if !bytes.Contains(groups["state"], []byte(`"error_code":"model_not_found"`)) || !bytes.Contains(witness["prompt"], []byte(prompt)) {
+		t.Fatalf("typed failure %s, witness %s", groups["state"], witness["prompt"])
+	}
+	// No report from a separate process may replace the foreground through
+	// a stop callback alone.
+	run("agent-observe", `{"hook_event_name":"Stop","session_id":"`+prompt+`","prompt_id":"`+session+`"}`)
+	groups, _ = read()
+	if !bytes.Contains(groups["state"], []byte(`"error_code":"model_not_found"`)) {
+		t.Fatalf("another process replaced the foreground state: %s", groups["state"])
+	}
 }

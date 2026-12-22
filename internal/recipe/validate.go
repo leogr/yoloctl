@@ -1067,8 +1067,8 @@ func (c *checker) agentStep(s *Step, typed bool) (bool, flow) {
 		f.cont.Texts[text]++
 		f.cont.keys++
 		typed = true
-	case s.Submit != nil && s.Submit.NewSession != "" && !slices.Contains([]string{"switch", "arm"}, s.Submit.NewSession):
-		c.fail(line, "submit clear takes switch or arm")
+	case s.Submit != nil && s.Submit.NewSession != "" && s.Submit.NewSession != "arm":
+		c.fail(line, "submit clear takes arm")
 	case s.Submit != nil:
 		if !typed {
 			c.refuse(line, "submit with no type before it: Enter only on the text this run typed")

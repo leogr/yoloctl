@@ -128,7 +128,7 @@ func askedRetry(ctx context.Context, scenario string) error {
 	cmd := newAgentboxStartCmd()
 	cmd.SetContext(ctx)
 	if scenario == "offered retry" { // the recreation that a start may offer first
-		return sendRecreate(cmd, target, "coder", false, false, false)
+		return sendRecreate(cmd, target, "coder", false, false, "")
 	}
 	if err := cmd.Flags().Set("no-attach", "true"); err != nil {
 		return err

@@ -8,6 +8,7 @@ import (
 	"io"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxstate"
@@ -121,24 +122,33 @@ func upgradeTeamDecision(ctx context.Context, boot *spaceconfig.Bootstrap) (bool
 	return reader.upgradeSource != nil && reader.upgradeAddTeam, nil
 }
 
-func upgradeFeatureCollision(space string) error {
-	path, err := upgradeCollidingFeature()
-	if err != nil || path == "" {
-		return err
+// loadUpgradeFeatures reads every custom feature. The host calls it before the
+// upgrade changes anything, and the selected worker reads its own copy again.
+func loadUpgradeFeatures(space string) (map[string]features.Feature, error) {
+	user, err := features.LoadUserFeatures()
+	var file *features.UserFileError
+	if errors.As(err, &file) {
+		return nil, upgradeFeatureRepair(space, file)
 	}
+	return user, err
+}
+
+func upgradeFeatureRepair(space string, file *features.UserFileError) error {
+	path := file.Path
 	if native := spaceenv.Current(); native != nil {
 		path = filepath.Join(native.HostConfigRoot, "features", filepath.Base(path))
 	}
-	return fmt.Errorf("%[1]s conflicts with the built-in yolo.team. Copy the custom feature under a free name, update its name field and all its references with the matching builds, then move %[1]s out of the catalog and run yoloctl space upgrade %[2]s again.", path, space) //nolint:staticcheck // shown to the person as written
+	if file.BuiltIn != "" {
+		return fmt.Errorf("%[1]s conflicts with the built-in %[2]s. Copy the custom feature under a free name, update its name field and all its references with the matching builds, then move %[1]s out of the catalog and run yoloctl space upgrade %[3]s again.", path, file.BuiltIn, space) //nolint:staticcheck // shown to the person as written
+	}
+	reason := strings.Join(strings.Fields(file.Cause.Error()), " ")
+	return fmt.Errorf("Could not read the custom feature file %s (%s). Correct it, then run yoloctl space upgrade %s again.", path, reason, space) //nolint:staticcheck // shown to the person as written
 }
 
 // readUpgradeInventory uses the current typed view only for observation
 // during upgrade. It cannot authorize a new membership or a replacement.
 func readUpgradeInventory(ctx context.Context, space string) ([]boxstate.Box, error) {
-	if err := upgradeFeatureCollision(space); err != nil {
-		return nil, err
-	}
-	user, err := features.LoadUserFeatures()
+	user, err := loadUpgradeFeatures(space)
 	if err != nil {
 		return nil, err
 	}
@@ -336,6 +346,7 @@ func runUpgradeReviewInventory(ctx context.Context, req controller.Request, out 
 				}
 			}
 		}
+		box.ModelNotice = storedModelNotice(box.Config)
 		reply.Boxes = append(reply.Boxes, controllerBoxView{State: box, Config: cfg, Container: box.Container})
 		if slices.Contains(req.Args, box.Name) {
 			box.Config = cfg

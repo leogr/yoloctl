@@ -1,7 +1,7 @@
 # Agent maintenance and the managed npm prefix
 
 Verification: `8a5e840af94251837f9ad6e9bded0b026b458070` and accompanying changes; old-box install message `6fa0a8ced0566ecd2f18066a0fe3a442946b632b` and accompanying changes. Release discovery and status waits re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Bulk update selection verified at `356b1af` and accompanying changes. Auto-update skip notices re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. npm release discovery re-read at `049aeb07` and accompanying changes. Agentless status rows re-read at `a7b08d73` and accompanying changes; launch-only Codex changes verified at `c449b6f58` and accompanying changes. Receipt digest and recapture diagnostics re-read at `3cf969c09` and accompanying changes.
-Codex requirements verified at `df91933d7` and accompanying changes.
+Model publication verified at `3166b4a4f86c4f2182b2ae2b5aa86dad6ddc1dae` and accompanying changes.
 
 [FACT] npm is split by role. The package a box's agent profile names
 (`npm_package`, built-in or custom) is installed in `/opt/yoloctl/npm`, owned by
@@ -38,8 +38,15 @@ temporary home, EOF on stdin and a build step without networking. The managed
 prefix holds the raw catalog and a copy of the package manifest taken at
 capture. Extraction compares the captured version with the final image's
 installed version. A failed Codex capture leaves the catalog absent so the
-image can still be used with native defaults. The unmanaged Codex tool
+image can still pass unmapped requests literally. The unmanaged Codex tool
 recipe does not capture it. [30](#source-30) [31](#source-31)
+
+[FACT] The managed Pi image exposes its installed pi-ai provider data for
+offline extraction from the read-only snapshot. An update invalidates
+the old container selection before npm runs. The worker checks the run,
+reads the installed provider files and records the result for that container
+and platform. A failed capture after a successful update gives a command
+to retry. [36](#source-36) [37](#source-37)
 
 [FACT] Runtime npm installs (lifecycle autoupdate and `agent update`) run
 `nerdctl exec --user yoloctl-maint --workdir /var/lib/yoloctl-maint` with the
@@ -175,3 +182,5 @@ governs registry dial, TLS and response reads. [21](#source-21)
 34. <a id="source-34"></a> [Installed catalog selection and requirements writer](../../internal/agentbox/codex_projection.go#L653-L815).
 35. <a id="source-35"></a> [Inspect Codex runtime diagnostics](../../cmd/yoloctl/agentbox_inspect.go#L233-L265) — publication verification and `inspectPublishedCodexDefaults`;
     [`buildInspectReport`](../../cmd/yoloctl/agentbox_inspect.go#L507-L523) reports it without a declared model request.
+36. <a id="source-36"></a> [Image selection](../../internal/controller/image_agent_models.go#L49-L94) — marked Pi installations.
+37. <a id="source-37"></a> [Maintenance](../../cmd/yoloctl/pi_catalog.go#L30-L88) — `installPiWithCatalog`.

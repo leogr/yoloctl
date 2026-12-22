@@ -98,7 +98,7 @@ func TestFollowRemedyRequiresSelectedBundle(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "guest unavailable") {
 			t.Fatalf("bundle %q lost the reader diagnostic: %v", tc.bundle, err)
 		}
-		if got := strings.Contains(err.Error(), "yoloctl space start work --update-controller"); got != (tc.bundle != "") {
+		if got := strings.Contains(err.Error(), "yoloctl space upgrade work on the host"); got != (tc.bundle != "") {
 			t.Errorf("bundle %q wrong remedy: %v", tc.bundle, err)
 		}
 		if lookups != tc.lookups {

@@ -62,8 +62,8 @@ lifecycle refusal takes precedence over offering a start or attach. [3](#source-
 one selected box. The refresh compares the original declaration and holder
 and requires current evidence. OpenCode uses the selected TUI root. Pi
 uses the holder's foreground fingerprint and compaction timestamp for
-tracked and manual launches. The tracked attachment proves generation
-and holder. Manual and pre-tracking attachment prove declaration and holder.
+tracked and unmanaged launches. The tracked attachment proves generation
+and holder. Unmanaged and pre-tracking attachment prove declaration and holder.
 If evidence is unavailable, attach to the box and inspect
 the live conversation before compacting manually. Codex reads its native
 Session status panel before and after the operation. [12](#source-12)
@@ -125,8 +125,8 @@ recipe run. [15](#source-15) [16](#source-16) [17](#source-17)
 
 1. <a id="source-1"></a> [Command](../../cmd/yoloctl/recipe_run.go#L33) — `newRecipeRunCmd`, `parseRecipeInputs`, `printRecipeResult`.
 2. <a id="source-2"></a> [Runner](../../internal/recipe/run.go#L159) — `Execute`, `steps`, `cond`, `repeat`, `read`, `set`, `arithmetic`.
-3. <a id="source-3"></a> [Box metadata](../../cmd/yoloctl/recipe_run.go#L396-L446) — `recipeBoxFields`, with `adapter` from `agentprofile.AdapterOf`.
-4. <a id="source-4"></a> [Exec proof](../../cmd/yoloctl/recipe_run.go#L547-L642) — `recipeExec`, `recipeExecReceipt`, `execExitRecords`.
+3. <a id="source-3"></a> [Box metadata](../../cmd/yoloctl/recipe_run.go#L410-L471) — `recipeBoxFields`, with `adapter` from `agentprofile.AdapterOf`.
+4. <a id="source-4"></a> [Exec proof](../../cmd/yoloctl/recipe_run.go#L572-L667) — `recipeExec`, `recipeExecReceipt`, `execExitRecords`.
 5. <a id="source-5"></a> [Effect phase](../../internal/controller/receipts.go#L36) — `waiting` proves no permission; `started` permits effects.
 6. <a id="source-6"></a> [Receipt visibility](../../internal/controller/operation_views.go#L17-L43) — `visibleReceipt` and `operationView`.
 7. <a id="source-7"></a> [Runner tests](../../internal/recipe/run_test.go#L60) — `TestWorkdirChangesRun` and the exec, exit, input, repeat and deadline cases.
@@ -134,14 +134,14 @@ recipe run. [15](#source-15) [16](#source-16) [17](#source-17)
 9. <a id="source-9"></a> [Exit record](../../cmd/yoloctl/run.go#L215) — `ExecExitStatusKey`, `recordExecExit`.
 10. <a id="source-10"></a> [Operator route and space selection](../../cmd/yoloctl/controller_client.go#L49-L97) — `selectControllerTarget`, `operatorTarget`.
 11. <a id="source-11"></a> [Exact-session box use attachment](../../cmd/yoloctl/recipe_terminal.go#L92-L165) — `startBoxUseTerminal`.
-12. <a id="source-12"></a> [Conversation refresh](../../cmd/yoloctl/recipe_run.go#L477-L508) — `readRecipeConversation`.
-13. <a id="source-13"></a> [Named inventory](../../cmd/yoloctl/controller_views.go#L335-L371) — recipe `box.inventory` fields.
+12. <a id="source-12"></a> [Conversation refresh](../../cmd/yoloctl/recipe_run.go#L502-L540) — `readRecipeConversation`.
+13. <a id="source-13"></a> [Named inventory](../../cmd/yoloctl/controller_views.go#L391-L429) — recipe `box.inventory` fields verified at `b2a4c8191` and accompanying changes.
 14. <a id="source-14"></a> [Compact](../../internal/recipe/builtin/compact.yaml#L62) — the Codex status path.
-15. <a id="source-15"></a> [Typed recipe completion](../../cmd/yoloctl/recipe_run.go#L644-L647) — `printRecipeResult` reports the trigger result.
+15. <a id="source-15"></a> [Typed recipe completion](../../cmd/yoloctl/recipe_run.go#L669-L672) — `printRecipeResult` reports the trigger result.
 16. <a id="source-16"></a> [Literal stop projection](../../internal/recipe/run.go#L217-L226).
 17. <a id="source-17"></a> [Manual pre-attach remedy](../../internal/recipe/stop_remedy.go#L28-L40) — generated from validated box and space names.
 18. <a id="source-18"></a> [Resolve inputs and check the captured holder](../../cmd/yoloctl/recipe_run.go#L96-L140) — applies the selected wake after inventory.
-19. <a id="source-19"></a> [Wake selection from inventory](../../cmd/yoloctl/recipe_run.go#L431-L453) — `recipeBoxFields` and `applyRecipeWakeDefault`.
+19. <a id="source-19"></a> [Wake selection from inventory](../../cmd/yoloctl/recipe_run.go#L431-L478) — `recipeBoxFields` and `applyRecipeWakeDefault`.
 20. <a id="source-20"></a> [Role wake mode](../../cmd/yoloctl/chat_listener_wake.go#L5-L12) — `chatWakeForRole`.
 21. <a id="source-21"></a> [Built-in arming inputs](../../internal/recipe/builtin/arm-chat-listener.yaml#L1-L5) — `wake` falls back to `mentions`.
 22. <a id="source-22"></a> [Built-in recipe adapter data](../../internal/agentprofile/recipe.go#L16-L30).

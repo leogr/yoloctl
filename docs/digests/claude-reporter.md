@@ -39,7 +39,7 @@ interpreter. [3](#source-3) [13](#source-13) [15](#source-15)
   state, parent PID, UTC time and `dur_ms`. Notification keeps only state
   and its envelope (event, session ID, PID, time and duration).
 - Status lines: event `statusline`, `wrapped`, an optional `handover` reason,
-  session ID, `model.id`, `effort.level`, `version` and `dur_ms`. Context is
+  session ID, the full selection read of `model.id` and the presence and value of `effort.level`, `version` and `dur_ms`. A model-only hook cannot fill the selection; a switch waits for the next full status line. Context is
   `context_window_size` with an integer `used_percentage` (kept only as a pair).
   `ctx_used` is the sum of `current_usage` input, cache-creation and cache-read
   tokens, kept only when all three are integers (the documented basis of the

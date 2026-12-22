@@ -27,8 +27,10 @@ the existing context/default resolver for an unpinned model. The target is inser
 proper positional or `--space` before `--`, passed to the child and recorded.
 `follow --host` names a host file, so it receives no space and replays as launched.
 Reopen never resolves it again. Context errors preserve the initial CLI error
-path without offering unbound replay. Direct re-attach strips only new-session;
+path without offering unbound replay. Direct re-attach strips only the `--agent-session` override.
+For the next launch the saved default applies. The selected
 space, passthrough and chat identity/start-consent guards remain.
+Verified at `b2a4c8191` and accompanying changes.
 [1](#source-1) [2](#source-2) [10](#source-10)
 
 [FACT] Lifecycle create/copy/start/restart/recreate retains an ordinary attach

@@ -3,6 +3,7 @@ package agentbox
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentnpm"
@@ -236,6 +237,21 @@ func ValidateTmpfsTarget(c *Config, reserved string) error {
 	}
 	for _, m := range c.Mounts {
 		if m.IsTmpfs() && pathsOverlap(path.Clean(m.Target), path.Clean(reserved)) {
+			return mountConflict(path.Clean(m.Target), path.Clean(reserved))
+		}
+	}
+	return nil
+}
+
+// ValidateBindTarget refuses a bind at reserved, the destination of the
+// agent's account-state mount: normalization would replace it without a word.
+// saved holds the mounts that may stay there.
+func ValidateBindTarget(binds, saved []Mount, reserved string) error {
+	if reserved == "" {
+		return nil
+	}
+	for _, m := range binds {
+		if !m.IsTmpfs() && path.Clean(m.Target) == path.Clean(reserved) && !slices.ContainsFunc(saved, func(s Mount) bool { return SameMount(s, m) }) {
 			return mountConflict(path.Clean(m.Target), path.Clean(reserved))
 		}
 	}

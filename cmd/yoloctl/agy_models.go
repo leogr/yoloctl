@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
@@ -12,6 +11,7 @@ import (
 )
 
 type agyLaunchCatalogKey struct{}
+type stopAgyStateKey struct{}
 type agyCatalogLookup func() (modelcatalog.AgyCatalog, string)
 
 func agyLaunchCatalog(ctx context.Context) (modelcatalog.AgyCatalog, string) {
@@ -23,6 +23,13 @@ func agyLaunchCatalog(ctx context.Context) (modelcatalog.AgyCatalog, string) {
 
 func readAgySelection(ctx context.Context, cfg *agentbox.Config, cid string) (modelcatalog.AgyInstall, modelcatalog.AgyCatalog) {
 	target := modelcatalog.AgyInstall{Box: cfg.Name, Declaration: cfg.ID, Container: cid, Account: cfg.Account}
+	if lookup, ok := ctx.Value(stopAgyStateKey{}).(func() (*modelcatalog.AgyState, error)); ok {
+		state, err := lookup()
+		if err != nil {
+			return modelcatalog.AgyInstall{}, nil
+		}
+		return state.Selection(target)
+	}
 	reply, err := callAgySelection(ctx, "agy-selection", target, nil)
 	if err != nil || reply.Agy == nil {
 		return modelcatalog.AgyInstall{}, nil
@@ -52,8 +59,4 @@ func verifiedAgyInstall(ctx context.Context, c *container.Client, name string, p
 		return modelcatalog.AgyInstall{}
 	}
 	return modelcatalog.AgyInstall{Box: cfg.Name, Declaration: cfg.ID, Container: details.ID, Account: cfg.Account}
-}
-
-func agyMissingFamilyReason(model string) string {
-	return fmt.Sprintf("the agy account catalog has no model for family %q; using native defaults", model)
 }

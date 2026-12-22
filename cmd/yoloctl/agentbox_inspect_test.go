@@ -9,19 +9,23 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentnpm"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
+	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/boxendpoint"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/leogr/yoloctl/internal/modelcatalog"
 )
@@ -48,6 +52,13 @@ func TestInspectCodexCatalogUsesTheContainerImage(t *testing.T) {
 	models, reason := inspectCodexImageModels(runtime, boxstate.RuntimeRunning, registry, platform, "coder", "work")
 	if models == nil || models.CodexVersion != "0.175.0" || !models.CodexCatalog || reason != "" {
 		t.Fatalf("retained container: %+v, %q", models, reason)
+	}
+	var human bytes.Buffer
+	if err := writeInspectHuman(&human, inspectReport{ModelResolution: &inspectModelResolution{Image: models}}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(human.String(), "Catalog: bundled with the image · Version: 0.175.0") != 1 {
+		t.Fatalf("image catalog: %s", human.String())
 	}
 	// A replacement can keep the desired tag while gaining a different
 	// actual image and installed version, including a missing catalog.
@@ -642,7 +653,8 @@ func TestInspectCodexPublishedDefaultsAndCurrentRequest(t *testing.T) {
 				if err := cfg.Save(); err != nil {
 					t.Fatal(err)
 				}
-				paths, _ := nativeCodexFiles(t, cfg, image)
+				paths, models := nativeCodexFiles(t, cfg, image)
+				publishTestCodexRequest(t, cfg, image, models)
 				details := &container.Details{ImageID: image, ID: "run", Name: cfg.Name}
 				// The modern branch's private installed-prompt witness is
 				// exercised by agentbox's isolated projection tests. Use
@@ -670,7 +682,7 @@ func TestInspectCodexPublishedDefaultsAndCurrentRequest(t *testing.T) {
 					return r, human.String(), string(raw)
 				}
 				r, human, raw := report()
-				if r.ModelResolution == nil || r.ModelResolution.CodexDefaults == nil || tc.advice != "" && (!strings.Contains(human, tc.advice) || !strings.Contains(raw, tc.advice)) {
+				if r.ModelResolution == nil || r.ModelResolution.CodexDefaults == nil || tc.advice != "" && (strings.Contains(human, tc.advice) || strings.Contains(raw, tc.advice)) {
 					t.Fatalf("initial advice %s\n%s", human, raw)
 				}
 				cfg.Model, cfg.Effort = tc.nextModel, tc.nextEffort
@@ -700,14 +712,13 @@ func TestInspectCodexPublishedDefaultsAndCurrentRequest(t *testing.T) {
 				if tc.advice != "" && (strings.Contains(human, tc.advice) || strings.Contains(raw, tc.advice)) {
 					t.Fatalf("stale advice %s\n%s", human, raw)
 				}
-				if tc.name == "clear" {
-					if r.ModelResolution != nil || strings.Contains(raw, "model_resolution") || strings.Contains(human, "Codex new-thread defaults") {
-						t.Fatalf("clear: %s\n%s", human, raw)
-					}
-				} else {
+				{
 					res := r.ModelResolution
 					if res == nil || res.RequestedModel != tc.nextModel || res.RequestedEffort != tc.nextEffort || res.CodexDefaults == nil {
 						t.Fatalf("request missing from %s", raw)
+					}
+					if tc.name == "clear" && (res.CodexDefaults.Model != "ghost" || res.CodexDefaults.Effort != "" || res.CodexDefaults.Reason != "") {
+						t.Fatalf("unmapped defaults lost after clear: %+v", res.CodexDefaults)
 					}
 					if (tc.name == "A/B" || tc.name == "clear verified A") && (res.CodexDefaults.Model != "gpt-6.2-sol" || res.CodexDefaults.Effort != "high" || res.CodexDefaults.Version != "0.175.0" || !strings.Contains(human, "gpt-6.2-sol")) {
 						t.Fatal(human, raw)
@@ -716,8 +727,8 @@ func TestInspectCodexPublishedDefaultsAndCurrentRequest(t *testing.T) {
 				if modern && modernReads != 2 {
 					t.Fatalf("modern report reads=%d", modernReads)
 				}
-				if tc.name == "clear" || tc.name == "clear verified A" {
-					checkClearedModelReport(t, cfg, tc.name == "clear verified A")
+				if tc.name == "clear verified A" {
+					checkClearedModelReport(t, cfg, true)
 				}
 				for j, path := range paths {
 					info, err := os.Stat(path)
@@ -771,6 +782,7 @@ func TestInspectCodexRecapturesPublishedDefaults(t *testing.T) {
 				if err := registry.Save(image, models.Platform, modelcatalog.ImageModels{CodexVersion: models.CodexVersion, Codex: input.Catalog, CodexSystemRequirements: &input.SystemRequirements}); err != nil {
 					t.Fatal(err)
 				}
+				publishTestCodexRequest(t, cfg, image, models)
 				old, err := agentbox.ReadCodexProjection(cfg)
 				if err != nil || old == nil {
 					t.Fatalf("fixture publication: %+v %v", old, err)
@@ -923,17 +935,14 @@ func TestInspectCodexRecapturesPublishedDefaults(t *testing.T) {
 
 func TestInspectPiModelResolution(t *testing.T) {
 	const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
-	for _, tc := range []struct {
-		args   []string
-		reason string
-	}{
-		{[]string{"--no-session", "--session-id", id}, ""},
-		{[]string{"--session-id", id, "--no-session"}, ""},
-		{[]string{"--session-id", id}, "yoloctl skipped the box model and effort because a native session option was supplied"},
-		{[]string{"--models", "foo:high"}, "--models in the native agent arguments overrides the requested model and effort"},
-		{[]string{"auth"}, "yoloctl skipped the box model and effort for this Pi command"},
+	for _, args := range [][]string{
+		{"--no-session", "--session-id", id},
+		{"--session-id", id, "--no-session"},
+		{"--session-id", id},
+		{"--models", "foo:high"},
+		{"auth"},
 	} {
-		cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "pi", Account: "main", Model: "one/model-a", Effort: "high", AgentExtraArgs: tc.args}
+		cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "pi", Account: "main", Model: "one/model-a", Effort: "high", AgentExtraArgs: args}
 		_, selection, err := resolveSessionArgv(t.Context(), cfg)
 		if err != nil {
 			t.Fatal(err)
@@ -965,18 +974,13 @@ func TestInspectPiModelResolution(t *testing.T) {
 		if err := writeInspectHuman(&text, report); err != nil {
 			t.Fatal(err)
 		}
-		launch := `  Launched: model "model-a", effort "high", provider "one", source "pi argv"`
-		if tc.reason != "" {
-			launch = "  Launch: " + tc.reason
-			if len(r.Launch) != 1 || r.Launch["reason"] != tc.reason {
-				t.Fatalf("bypass %s", data)
-			}
-		} else if len(r.Launch) != 4 || r.Launch["model"] != "model-a" || r.Launch["provider"] != "one" || r.Launch["effort"] != "high" || r.Launch["source"] != "pi argv" {
+		const reason = "Model one/model-a is not mapped. yoloctl passed it unchanged."
+		if len(r.Launch) != 5 || r.Launch["reason"] != reason || r.Launch["model"] != "model-a" || r.Launch["provider"] != "one" || r.Launch["effort"] != "high" || r.Launch["source"] != "pi argv" {
 			t.Fatalf("submitted %s", data)
 		}
-		want := "Model resolution\n" + `  Requested: model "saved-b", effort "low"` + "\n" + launch + "\n" + `  Observed: model "reported-c", effort "medium"` + "\n"
-		if !strings.Contains(text.String(), want) || strings.Count(text.String(), "  Launch") != 1 {
-			t.Fatalf("inspect %q: %s", tc.args, &text)
+		want := "Model resolution\n" + `  Saved: model saved-b, effort low` + "\n  Launch: " + reason + "\n" + `  Passed at launch: model model-a, effort high, provider one, source pi argv`
+		if !strings.Contains(text.String(), want) || !strings.Contains(text.String(), "Model: reported-c · Effort: medium") || strings.Count(text.String(), reason) != 1 {
+			t.Fatalf("inspect %q: %s", args, &text)
 		}
 		var show bytes.Buffer
 		if err := writeAgentboxShow(&show, &container.Details{Name: cfg.Name}, cfg.Space, landlockState{}, agentStateMount{}, agentboxShowMetadata{}, sessionStatus{}, &box); err != nil || !strings.Contains(show.String(), "Conversation: "+box.Conversation.Line()+"\n") || strings.Contains(show.String(), "model-a") || strings.Contains(show.String(), "saved-b") {
@@ -992,12 +996,12 @@ func TestInspectOpenCodeModelResolution(t *testing.T) {
 		model, effort, source, submittedEffort, reason, launched string
 		extra                                                    []string
 	}{
-		{"opus", "", "opencode argv", "", "", `  Launched: model "opus", source "opencode argv"`, nil},
-		{"opus", "high", "opencode argv", "", missing, `  Launched: model "opus", source "opencode argv"`, nil},
+		{"opus", "", "opencode argv", "", "", `  Passed at launch: model opus, source opencode argv`, nil},
+		{"opus", "high", "opencode argv", "", missing, `  Passed at launch: model opus, source opencode argv`, nil},
 		{"", "high", "", "", missing, "", nil},
-		{"one/model-a", "high", "opencode argv and agent.build config", "high", "", `  Launched: model "one/model-a", effort "high", source "opencode argv and agent.build config"`, nil},
-		{"one/model-a", "high", "opencode argv and agent.plan config", "high", "", `  Launched: model "one/model-a", effort "high", source "opencode argv and agent.plan config"`, []string{"--agent=plan"}},
-		{"one/model-a", "high", "opencode argv", "", target, `  Launched: model "one/model-a", source "opencode argv"`, []string{"--agent=custom"}},
+		{"one/model-a", "high", "opencode argv and agent.build config", "high", "", `  Passed at launch: model one/model-a, effort high, source opencode argv and agent.build config`, nil},
+		{"one/model-a", "high", "opencode argv and agent.plan config", "high", "", `  Passed at launch: model one/model-a, effort high, source opencode argv and agent.plan config`, []string{"--agent=plan"}},
+		{"one/model-a", "high", "opencode argv", "", target, `  Passed at launch: model one/model-a, source opencode argv`, []string{"--agent=custom"}},
 	} {
 		cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "opencode", Model: tc.model, Effort: tc.effort, AgentExtraArgs: tc.extra}
 		_, selection, err := resolveSessionArgv(t.Context(), cfg)
@@ -1049,7 +1053,7 @@ func TestInspectOpenCodeModelResolution(t *testing.T) {
 			if tc.launched != "" {
 				fmt.Fprintln(&launch, tc.launched)
 			}
-			if !strings.Contains(human.String(), launch.String()) || tc.reason != "" && strings.Count(human.String(), tc.reason) != 1 || strings.Contains(human.String(), "  Launched:") != (tc.launched != "") || strings.Contains(human.String(), `Observed: model "reported-c", effort "low"`) != reported {
+			if !strings.Contains(human.String(), launch.String()) || tc.reason != "" && strings.Count(human.String(), tc.reason) != 1 || strings.Contains(human.String(), "  Passed at launch:") != (tc.launched != "") || strings.Contains(human.String(), `Model: reported-c · Effort: low`) != reported {
 				t.Fatalf("plain inspect %s want %s", &human, &launch)
 			}
 		}
@@ -1075,34 +1079,48 @@ func checkClearedModelReport(t *testing.T, cfg *agentbox.Config, defaults bool) 
 		t.Fatal(err)
 	}
 	token := strings.Repeat("a", 32)
+	at := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	prior := agentsession.ReadCurrentReports
+	t.Cleanup(func() { agentsession.ReadCurrentReports = prior })
+	agentsession.ReadCurrentReports = func(_ context.Context, _ string, gen uint64, cur observe.Cursor) (observe.Result, error) {
+		cur.Generation = gen
+		return observe.Result{Health: observe.HealthOK, Cursor: cur}, nil
+	}
 	for _, tc := range []struct {
-		name  string
-		live  bool
-		token string
-		gen   uint64
-		want  string
+		name                  string
+		live                  bool
+		token                 string
+		gen                   uint64
+		pair, version, absent bool
 	}{
-		{"model", true, token, 2, `model "reported"`},
-		{"effort", true, token, 2, `effort "high"`},
-		{"version", true, token, 2, `version "1.2.3"`},
-		{"other holder", true, strings.Repeat("b", 32), 2, ""},
-		{"old generation", true, token, 1, ""},
-		{"stopped", false, token, 2, ""},
-		{"empty report", true, token, 2, ""},
+		{"pair", true, token, 2, true, false, false},
+		{"partial model", true, token, 2, false, false, false},
+		{"partial effort", true, token, 2, false, false, false},
+		{"version", true, token, 2, false, true, false},
+		{"other holder", true, strings.Repeat("b", 32), 2, false, false, true},
+		{"old generation", true, token, 1, false, false, false},
+		{"stopped", false, token, 2, true, false, false},
+		{"empty report", true, token, 2, false, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := agentsession.NewRecord(agentsession.Scope{BoxID: cfg.ID, Provider: cfg.Agent, Account: cfg.Account, IDFormat: p.Session.RecordIDFormat()})
 			rec.LastGeneration = 2
-			rec.Launch = &agentsession.Launch{Generation: 2, Kind: agentsession.KindLearn, State: agentsession.StateLaunched, Token: token}
-			rec.Observed = &agentsession.Observed{Generation: tc.gen}
+			rec.Launch = &agentsession.Launch{Generation: 2, Kind: agentsession.KindLearn, State: agentsession.StateLaunched, Token: token, Holder: "holder", Policy: "keep", At: at}
+			rec.Observed = &agentsession.Observed{Generation: tc.gen, Health: string(observe.HealthOK)}
+			value := func(v string) *agentsession.ObservedValue {
+				return &agentsession.ObservedValue{Value: v, Source: agentsession.SourceStatusLine, At: at, ReadAt: at}
+			}
 			switch tc.name {
-			case "effort":
-				rec.Observed.Effort = &agentsession.ObservedValue{Value: "high"}
+			case "partial effort":
+				rec.Observed.Effort = value("high")
 			case "version":
-				rec.Observed.Version = &agentsession.ObservedValue{Value: "1.2.3"}
+				rec.Observed.Version = value("1.2.3")
 			case "empty report":
 			default:
-				rec.Observed.Model = &agentsession.ObservedValue{Value: "reported"}
+				rec.Observed.Model = value("reported")
+				if tc.name != "partial model" {
+					rec.Observed.Effort = value("high")
+				}
 			}
 			lock, err := agentsession.LockBox(cfg.Space, cfg.Name)
 			if err != nil {
@@ -1113,13 +1131,10 @@ func checkClearedModelReport(t *testing.T, cfg *agentbox.Config, defaults bool) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			state := agentsession.Describe(cfg, p, tc.live, tc.token)
-			if state.LiveLaunch() != (tc.live && tc.token == token) || state.Observed == nil || state.Observed.Generation != tc.gen {
-				t.Fatalf("invalid holder fixture: %+v", state)
-			}
-			b := boxstate.Box{Config: cfg, Conversation: state, Runtime: boxstate.RuntimeStopped}
+			state := agentsession.DescribeLaunchContext(t.Context(), cfg, p, tc.live, tc.token, "keep", true)
+			b := boxstate.Box{Config: cfg, Conversation: state, Runtime: boxstate.RuntimeStopped, Session: boxstate.SessionInfo{State: boxstate.SessionExited}}
 			if tc.live {
-				b.Runtime = boxstate.RuntimeRunning
+				b.Runtime, b.Session.State = boxstate.RuntimeRunning, boxstate.SessionRunning
 			}
 			if cfg.Agent == "codex" {
 				b.Container = &container.Container{Name: cfg.Name}
@@ -1129,36 +1144,130 @@ func checkClearedModelReport(t *testing.T, cfg *agentbox.Config, defaults bool) 
 			if err := writeInspectHuman(&human, r); err != nil {
 				t.Fatal(err)
 			}
-			raw, err := json.Marshal(r)
-			if err != nil {
-				t.Fatal(err)
+			m := r.ModelResolution
+			if defaults && (m == nil || m.CodexDefaults == nil || m.CodexDefaults.Model != "gpt-6.2-sol" || m.CodexDefaults.Effort != "high" || m.CodexDefaults.Reason != "" || !strings.Contains(human.String(), `Codex new-thread defaults: model "gpt-6.2-sol", effort "high"`)) {
+				t.Fatalf("defaults %+v\n%s", m, &human)
 			}
-			var data struct {
-				Resolution map[string]json.RawMessage `json:"model_resolution"`
-			}
-			if err := json.Unmarshal(raw, &data); err != nil {
-				t.Fatal(err)
-			}
-			m := data.Resolution
-			if defaults {
-				var d inspectCodexDefaults
-				if err := json.Unmarshal(m["codex_defaults"], &d); err != nil || d.Reason != "" || d.Model != "gpt-6.2-sol" || d.Effort != "high" || !strings.Contains(human.String(), `Codex new-thread defaults: model "gpt-6.2-sol", effort "high"`) {
-					t.Fatalf("defaults: %v %s", err, raw)
+			var o *inspectObservedModel
+			if m != nil {
+				o = m.Observed
+				if m.RequestedModel != "" || m.RequestedEffort != "" || m.Launch != nil {
+					t.Fatalf("invented settings: %+v", m)
 				}
-				delete(m, "codex_defaults")
 			}
-			if tc.want != "" {
-				var o inspectObservedModel
-				if err := json.Unmarshal(m["observed"], &o); err != nil || o.Generation != 2 || !strings.Contains(human.String(), "  Observed: "+tc.want+"\n") || !bytes.Contains(m["observed"], []byte(`"value":`+strings.SplitN(tc.want, " ", 2)[1])) {
-					t.Fatalf("report: %v %s\n%s", err, raw, &human)
+			if tc.absent {
+				if o != nil {
+					t.Fatalf("unattributed sample: %+v", o)
 				}
-				delete(m, "observed")
-			} else if strings.Contains(human.String(), "  Observed:") || !defaults && m != nil {
-				t.Fatalf("unexpected report: %s\n%s", raw, &human)
+				return
 			}
-			if len(m) != 0 || strings.Contains(human.String(), "  Requested:") || strings.Contains(human.String(), "  Launch") || strings.Contains(human.String(), "  Catalog:") {
-				t.Fatalf("invented settings: %s\n%s", raw, &human)
+			if o == nil || o.Generation != 2 || (o.Model != nil && o.Effort != nil) != tc.pair || (o.Version != nil) != tc.version {
+				t.Fatalf("sample: %+v\n%s", o, &human)
+			}
+			if tc.pair && (!strings.Contains(human.String(), "Model: ") || !strings.Contains(human.String(), "Effort: high")) {
+				t.Fatalf("pair: %s", &human)
+			}
+			if tc.version && !strings.Contains(human.String(), "version 1.2.3") {
+				t.Fatalf("version report: %s", &human)
+			}
+			if !tc.live && !strings.Contains(human.String(), "Last report at 2026-12-21T12:00:00Z") {
+				t.Fatalf("historical report: %s", &human)
 			}
 		})
 	}
+}
+
+func publishTestCodexRequest(t *testing.T, cfg *agentbox.Config, image string, models *modelcatalog.PreparedModels) {
+	t.Helper()
+	registry := modelcatalog.Registry{Root: t.TempDir()}
+	input := models.CodexInputs
+	if err := registry.Save(image, models.Platform, modelcatalog.ImageModels{CodexVersion: models.CodexVersion, Codex: input.Catalog, CodexSystemRequirements: &input.SystemRequirements}); err != nil {
+		t.Fatal(err)
+	}
+	state, err := agentbox.ReadCodexProjection(cfg)
+	if err != nil || state == nil || state.Model != "" || state.Effort != "" {
+		t.Fatalf("allocation: %+v %v", state, err)
+	}
+	if err := cfg.RepublishCodexProjection(*state, registry, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestInspectNamesUnverifiedLaunchWithoutAReport(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, model := range []string{"", "opus"} {
+		cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "claude", Account: "main", Model: model}
+		b := boxstate.Box{Config: cfg, Runtime: boxstate.RuntimeRunning, Session: boxstate.SessionInfo{State: boxstate.SessionRunning},
+			Conversation: &agentsession.Status{Provider: "claude", Note: "yoloctl could not verify the current launch."}}
+		r := buildInspectReport(t.Context(), cfg.Space, cfg.Name, b)
+		var text bytes.Buffer
+		if err := writeInspectHuman(&text, r); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Count(text.String(), "yoloctl could not verify the current launch.") != 1 || strings.Contains(text.String(), "Passed at launch:") || strings.Contains(text.String(), "Model: ") {
+			t.Fatalf("unverified report: %s", &text)
+		}
+	}
+	cfg := &agentbox.Config{Name: "shell", Space: "work", Agent: "none", Account: "none"}
+	r := buildInspectReport(t.Context(), cfg.Space, cfg.Name, boxstate.Box{Config: cfg, Runtime: boxstate.RuntimeRunning, Session: boxstate.SessionInfo{State: boxstate.SessionRunning}})
+	var text bytes.Buffer
+	if err := writeInspectHuman(&text, r); err != nil || strings.Contains(text.String(), "Model resolution") || strings.Contains(text.String(), "verify the current launch") {
+		t.Fatalf("agentless inspect: %v %s", err, &text)
+	}
+}
+
+func TestInspectNamesDamagedStoppedLastReport(t *testing.T) {
+	const note = "yoloctl could not read the agent report for this launch."
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "claude", Account: "main", ID: agentbox.NewIdentity()}
+	profile, err := agentprofile.Lookup(cfg.Agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock, err := agentsession.LockBox(cfg.Space, cfg.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := agentsession.NewRecord(agentsession.Scope{BoxID: cfg.ID, Account: cfg.Account, Provider: cfg.Agent})
+	if err := rec.Allocate(agentsession.KindAssign, time.Now()); err != nil {
+		lock.Release()
+		t.Fatal(err)
+	}
+	err = agentsession.Save(lock, rec)
+	lock.Release()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := layout.BoxObservationPath(cfg.Space, cfg.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(wantNotes int) {
+		t.Helper()
+		for _, model := range []string{"", "opus"} {
+			cfg.Model = model
+			st := agentsession.DescribeLaunchContext(t.Context(), cfg, profile, false, "", "", false)
+			if st.ID != rec.Assigned.ID || st.Observed != nil || st.LaunchInputs != nil {
+				t.Fatalf("stopped identity: %+v", st)
+			}
+			b := boxstate.Box{Config: cfg, Runtime: boxstate.RuntimeStopped, Session: boxstate.SessionInfo{State: boxstate.SessionExited}, Conversation: st}
+			r := buildInspectReport(t.Context(), cfg.Space, cfg.Name, b)
+			var text bytes.Buffer
+			if err := writeInspectHuman(&text, r); err != nil {
+				t.Fatal(err)
+			}
+			got := text.String()
+			if strings.Count(got, note) != wantNotes || strings.Contains(got, "yoloctl could not verify the current launch.") || strings.Contains(got, "Passed at launch:") || strings.Contains(got, "Last report at") {
+				t.Errorf("saved model %q: want %d damaged report notes:\n%s", model, wantNotes, got)
+			}
+		}
+	}
+	check(0)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("broken: [\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(1)
 }

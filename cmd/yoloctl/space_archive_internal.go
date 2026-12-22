@@ -89,6 +89,13 @@ func restoreNativeSpace(ctx context.Context, input io.Reader) error {
 	return spacearchive.RestoreState(ctx, reader, c.DiskMount, boot, req.State.SHA256, req.State.Size)
 }
 
+func checkExportSchema(space string, boxes []boxstate.Box) error {
+	if needsSchemaUpgrade(boxes) {
+		return fmt.Errorf(schemaOneRemedy, space) //nolint:staticcheck // approved sentence
+	}
+	return nil
+}
+
 func exportNativeSpace(ctx context.Context, output io.Writer, stopChat bool) error {
 	c := spaceenv.Current()
 	release, err := spacelock.Acquire(ctx, c.Space, true)
@@ -98,6 +105,9 @@ func exportNativeSpace(ctx context.Context, output io.Writer, stopChat bool) err
 	defer release()
 	boxes, err := resolveTeardownBoxes(ctx, c.Space)
 	if err != nil {
+		return err
+	}
+	if err := checkExportSchema(c.Space, boxes); err != nil {
 		return err
 	}
 	for _, box := range boxes {

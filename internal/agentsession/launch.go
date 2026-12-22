@@ -87,9 +87,9 @@ func NewRecord(scope Scope) *Record {
 }
 
 // Pending reports whether the record's launch has not reached a settled
-// state: allocated, dispatching or uncertain.
+// state. A dispatched launch needs evidence before it can be replaced.
 func (r *Record) Pending() bool {
-	return r != nil && r.Launch != nil && (r.Launch.State == StateAllocated || r.Launch.State == StateDispatching || r.Launch.State == StateUncertain)
+	return r != nil && r.Launch != nil && (r.Launch.State == StateAllocated || r.Launch.State == StateDispatching)
 }
 
 // Retire replaces the current conversation: it moves to Previous with why,
@@ -111,7 +111,7 @@ func (r *Record) Allocate(kind string, now time.Time) error {
 		}
 		return nil
 	}
-	if r.Pending() {
+	if r.Pending() || r.Launch != nil && r.Launch.State == StateLaunched {
 		return errors.New("the previous launch is unresolved")
 	}
 	if r.LastGeneration == math.MaxUint64 {
@@ -143,6 +143,7 @@ func (r *Record) Allocate(kind string, now time.Time) error {
 			r.addPrevious(Previous{ID: r.Assigned.ID, EndedAt: now, Why: WhySwitched, To: c.ID, Source: c.Source})
 			r.Assigned = &Assigned{ID: c.ID, At: now, Source: AssignedSwitched}
 		}
+		r.rememberSelection()
 		r.Resume = &Resume{Requested: r.Assigned.ID, Generation: generation, At: now, Outcome: OutcomeUnverified}
 	default:
 		return fmt.Errorf("unknown launch kind %q", kind)
@@ -172,7 +173,7 @@ func (r *Record) Bind(token, holder string, now time.Time) error {
 		return errors.New("holder evidence belongs to another launch")
 	}
 	switch r.Launch.State {
-	case StateDispatching, StateUncertain:
+	case StateDispatching:
 		r.Launch.State, r.Launch.Holder, r.Launch.At, r.Launch.Detail = StateLaunched, holder, now, ""
 	case StateLaunched:
 	default:
@@ -184,6 +185,9 @@ func (r *Record) Bind(token, holder string, now time.Time) error {
 // CloseExit closes the launch with its own tombstone's exit status, which a
 // later SettleResume reads.
 func (r *Record) CloseExit(token string, code int, exitedAt, now time.Time) error {
+	if exitedAt.IsZero() {
+		return errors.New("missing launch exit time")
+	}
 	detail := fmt.Sprintf("agent exited with status %d at %s", code, exitedAt.UTC().Format(time.RFC3339))
 	closed := r.Launch != nil && r.Launch.State == StateClosed
 	if err := r.Close(token, detail, now); err != nil || closed {
@@ -218,7 +222,7 @@ func (r *Record) Close(token, detail string, now time.Time) error {
 		return errors.New("exit evidence belongs to another launch")
 	}
 	switch r.Launch.State {
-	case StateDispatching, StateLaunched, StateUncertain:
+	case StateDispatching, StateLaunched:
 		r.Launch.State, r.Launch.At, r.Launch.Detail = StateClosed, now, detail
 		r.noteResumeDetail(detail)
 	case StateClosed:
@@ -228,41 +232,13 @@ func (r *Record) Close(token, detail string, now time.Time) error {
 	return nil
 }
 
-// SandboxReplaced applies proof that no holder or agent of this box can
-// survive: a positively stopped or missing runtime was started or reconciled
-// again, or the container was recreated. A launched launch closes. An
-// interrupted resume closes too, because its conversation existed before it.
-// An interrupted first assignment may never have created its conversation,
-// so it stays uncertain until an explicit new session.
+// SandboxReplaced closes a dispatched attempt once its end is proven.
+// A reservation never ran and remains available to the next start.
 func (r *Record) SandboxReplaced(detail string, now time.Time) bool {
-	if r == nil || r.Launch == nil {
+	if r == nil || r.Launch == nil || r.Launch.State == StateClosed || r.Launch.State == StateAllocated {
 		return false
 	}
-	l := r.Launch
-	switch {
-	case l.State == StateClosed, l.State == StateAllocated:
-		// Already ended, or never dispatched: the reservation stays usable.
-		return false
-	case l.State == StateLaunched, l.Kind == KindResume:
-		l.State, l.At, l.Detail = StateClosed, now, detail
-		r.noteResumeDetail(detail)
-		return true
-	case l.State == StateUncertain:
-		return false
-	default:
-		l.State, l.At = StateUncertain, now
-		l.Detail = "the first launch of this conversation was interrupted (" + detail + "); whether the conversation exists is unknown"
-		return true
-	}
-}
-
-// Uncertain records that a dispatched launch has no holder evidence.
-func (r *Record) Uncertain(generation uint64, token, detail string, now time.Time) error {
-	if err := r.current(generation, token); err != nil {
-		return err
-	}
-	r.Launch.State, r.Launch.At, r.Launch.Detail = StateUncertain, now, detail
-	return nil
+	return r.Close(r.Launch.Token, detail, now) == nil
 }
 
 func (r *Record) current(generation uint64, token string) error {

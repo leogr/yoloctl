@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/boxstate"
@@ -52,7 +53,7 @@ func TestChatPiFailureUsesCurrentHolder(t *testing.T) {
 	box := boxstate.Box{
 		Name: cfg.Name, Config: cfg, Runtime: boxstate.RuntimeRunning,
 		Session:      boxstate.SessionInfo{State: boxstate.SessionRunning, Holder: "holder", LaunchToken: "report-owner"},
-		Conversation: &agentsession.Status{Policy: "manual"},
+		Conversation: &agentsession.Status{Policy: "unmanaged"},
 	}
 	dir, err := layout.AgentObserveDir(box.Name)
 	if err != nil {
@@ -195,8 +196,6 @@ func TestObservedRuntimeUsesBoxReports(t *testing.T) {
 	}
 	for name, mutate := range map[string]func(*controllerBoxView){
 		"missing report": func(b *controllerBoxView) { b.Report = nil },
-		"box stopped":    func(b *controllerBoxView) { b.State.Runtime = boxstate.RuntimeStopped },
-		"session ended":  func(b *controllerBoxView) { b.State.Session.State = boxstate.SessionExited },
 		"read unavailable": func(b *controllerBoxView) {
 			b.Report.Live = "unavailable: skipped: this command's live-read budget is spent"
 		},
@@ -211,6 +210,14 @@ func TestObservedRuntimeUsesBoxReports(t *testing.T) {
 				t.Fatalf("unavailable report %+v", rt)
 			}
 		})
+	}
+	for _, ended := range []boxstate.RuntimeState{boxstate.RuntimeStopped, boxstate.RuntimeRunning} {
+		b := currentObservation(cfg, "claude-opus-5-5", "max")
+		b.State.Runtime, b.State.Session.State = ended, boxstate.SessionExited
+		rt := participantRuntime(b)
+		if !rt.Historical || rt.Model.Value == "" || rt.Effort.Value == "" || rt.ReportAt.IsZero() || rt.WaitState.Kind != "" {
+			t.Fatalf("historical report %+v", rt)
+		}
 	}
 	if model, effort, note := values(currentObservation(cfg, "claude-opus-5-5", "")); model == "" || effort != "" || note == "" {
 		t.Fatalf("partial report %q %q %q", model, effort, note)
@@ -246,12 +253,12 @@ func TestParticipantRuntimeKeysByImmutableBoxID(t *testing.T) {
 		t.Fatalf("only current members with agents: %+v", got)
 	}
 	opus := got["mopus"]
-	if opus.Model != (chatui.RuntimeValue{Value: "claude-opus-5-5", Source: chatui.SourceStatusLine}) || opus.Effort.Source != chatui.SourceStatusLine ||
+	if opus.Model.Value != "claude-opus-5-5" || opus.Model.Source != chatui.SourceStatusLine || opus.Model.At.IsZero() || opus.Effort.Source != chatui.SourceStatusLine ||
 		opus.Context == nil || *opus.Context != (chatui.RuntimeContext{Size: 200000, Used: 84000, Percent: 42}) {
 		t.Fatalf("observed: %+v", opus)
 	}
 	partial := got["mastra"]
-	if partial.Model != (chatui.RuntimeValue{Value: "gpt-6.1-sol", Source: chatui.SourceStatusLine}) ||
+	if partial.Model.Value != "gpt-6.1-sol" || partial.Model.Source != chatui.SourceStatusLine || partial.Model.At.IsZero() ||
 		partial.Effort != (chatui.RuntimeValue{}) || partial.Note == "" {
 		t.Fatalf("an unreported effort must stay unknown: %+v", partial)
 	}
@@ -364,7 +371,7 @@ func TestParticipantRuntimeCarriesTheReportedVersion(t *testing.T) {
 	cfg := &agentbox.Config{Name: "archyAstra", ID: "box-astra", Agent: "codex"}
 	b := currentObservation(cfg, "gpt-6-astra", "high")
 	b.State.Conversation.Observed.Version = &agentsession.ObservedValueView{Value: "0.166.0", Source: agentsession.SourceQuery, At: time.Now(), ReadAt: time.Now()}
-	if rt := fixtureParticipantRuntime(b); rt.Version != (chatui.RuntimeValue{Value: "0.166.0", Source: agentsession.SourceQuery}) || rt.Hint != "" {
+	if rt := fixtureParticipantRuntime(b); rt.Version.Value != "0.166.0" || rt.Version.Source != agentsession.SourceQuery || rt.Version.At.IsZero() || rt.Hint != "" {
 		t.Fatalf("version: %+v hint %q", rt.Version, rt.Hint)
 	}
 	b.State.Conversation.Observed.Live = ""
@@ -464,4 +471,30 @@ func TestAgentsLoopReadsEveryIntervalAndStopsOnClose(t *testing.T) {
 
 func (s *chatSession) resolveAttachWith(account string, lookup func(context.Context, string) (managedchat.AttachTarget, error)) tea.Msg {
 	return s.resolveAttachFrom(s.ctx, account, lookup)
+}
+
+func TestChatWaitingReportSurvivesControllerUpdate(t *testing.T) {
+	f := newObserveFixture(t)
+	cfg := observedBox()
+	cfg.ID = strings.Repeat("d", 32)
+	rec, err := f.planObserved(cfg, sessionStartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	marker := f.marker[cfg.Name]
+	f.reports[1] = []observe.Observation{{Offset: 10, Event: observe.StatusLine, SessionID: rec.Assigned.ID, Model: "claude-opus-5-5", Effort: "high", SelectionRead: true, AgentTS: time.Unix(10, 0).UTC()},
+		{Offset: 20, Event: "Notification", State: observe.StateWaitingPermission, AgentTS: time.Unix(20, 0).UTC()}}
+	profile, err := agentprofile.Lookup(cfg.Agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, build := range []boxstate.SessionBuild{boxstate.SessionBuildCurrent, boxstate.SessionBuildOther} {
+		info := boxstate.SessionInfo{State: boxstate.SessionRunning, Build: build, Holder: marker.Identity(), LaunchToken: marker.LaunchToken, LaunchPolicy: "keep", Tracked: true}
+		st := agentsession.DescribeLaunchContext(t.Context(), cfg, profile, true, info.LaunchToken, info.LaunchPolicy, info.Tracked)
+		b := controllerBoxView{Config: cfg, State: boxstate.Box{Name: cfg.Name, Config: cfg, Runtime: boxstate.RuntimeRunning, Session: info, Conversation: st}}
+		rt := fixtureParticipantRuntime(b)
+		if rt.Model.Value != "claude-opus-5-5" || rt.Effort.Value != "high" || rt.State.Kind != observe.StateWaitingPermission || rt.WaitState.Kind != observe.StateWaitingPermission {
+			t.Fatalf("build %s lost waiting report: %+v", build, rt)
+		}
+	}
 }

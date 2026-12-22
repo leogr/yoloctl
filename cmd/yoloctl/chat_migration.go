@@ -19,6 +19,7 @@ import (
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/manifestio"
 	"github.com/leogr/yoloctl/internal/openshell"
 	"github.com/leogr/yoloctl/internal/safepath"
 	"github.com/leogr/yoloctl/internal/spacelock"
@@ -152,7 +153,7 @@ func migrateChatRoom(ctx context.Context, space string, store managedchat.Store,
 		}
 		record = &chatMigrationRecord{DiskID: room.DiskID, RoomID: room.ID, ServerID: room.Server.ID, Generation: room.Generation, OriginalManifest: original}
 		if old != nil {
-			cfg, err := agentbox.Load(space, room.Server.Name)
+			cfg, err := loadMigrationServer(space, room.Server.Name)
 			if err != nil {
 				return chatNotMoved, err
 			}
@@ -311,7 +312,7 @@ func moveChatReservation(ctx context.Context, space string, store managedchat.St
 	base, _ := layout.ChatRoomRelative(room.ID)
 	withdrawn := filepath.Join(store.Disk, base, chatMigrationBoxFile)
 	declared := true
-	if cfg, err := agentbox.Load(space, room.Server.Name); err == nil {
+	if cfg, err := loadMigrationServer(space, room.Server.Name); err == nil {
 		if err := validateManagedServer(cfg, room); err != nil {
 			return chatNotMoved, err
 		}
@@ -378,7 +379,7 @@ func finishInheritedChatRestore(ctx context.Context, space string, store managed
 	} else if err != nil {
 		return err
 	}
-	cfg, err := agentbox.Load(space, room.Server.Name)
+	cfg, err := loadMigrationServer(space, room.Server.Name)
 	if err != nil {
 		return err
 	}
@@ -452,8 +453,27 @@ func migrationBox(ctx context.Context, client *container.Client, room *managedch
 	return d, nil
 }
 
+func loadMigrationServer(space, name string) (*agentbox.Config, error) {
+	path, err := layout.BoxPath(space, name)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := manifestio.Read(path)
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := agentbox.ParseUpgradeManifest(raw)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Space != space || cfg.Name != name {
+		return nil, fmt.Errorf("box manifest identity does not match %s/%s", space, name)
+	}
+	return cfg, nil
+}
+
 func checkMigrationDeclaration(space string, store managedchat.Store, room *managedchat.Room, base string, mayRun bool) error {
-	cfg, err := agentbox.Load(space, room.Server.Name)
+	cfg, err := loadMigrationServer(space, room.Server.Name)
 	if err == nil {
 		if mayRun {
 			return errors.New("managed chat migration found a restored server declaration next to the service")
@@ -467,7 +487,7 @@ func checkMigrationDeclaration(space string, store managedchat.Store, room *mana
 	if err != nil {
 		return err
 	}
-	cfg, err = agentbox.ParseManifest(raw)
+	cfg, err = agentbox.ParseUpgradeManifest(raw)
 	if err != nil {
 		return err
 	}

@@ -11,8 +11,10 @@ Listener status admission verified on `12fbbfb1a1c00b7a924d75ca628ddcb809c9eb64`
 Post-submit bordered echoes verified on `dbe3cb27ecc8ff07220e1380205b743f57061416` and accompanying changes.
 One-input Codex quota verified on `ce84dbee72fc9441110b929d9a986eb0799dfb05` and accompanying changes.
 Standalone arming and holder-scoped source references verified at `821761474` and accompanying changes.
+New-session attachment verified at `b2a4c8191` and accompanying changes.
+Pi overrides verified on tree `96889a684e8d` and accompanying changes.
 [new-session](recipe-new-session.md) first attaches through
-this path. Its box restart branch then replaces the runtime before attaching to
+this path. Its box restart then replaces the runtime before attaching to
 the new exact holder.
 Commands and box metadata are in the recipe runs digest; the format and
 check in [recipes](recipes.md).
@@ -29,10 +31,14 @@ can reach `else`, and without `else` exhaustion stops the run. Steps after
 a stop on every path need no screen.
 Ordinary tracked recipes use the inventory's
 generation and matching running holder, including on an ID-less declaration.
-Pi's untracked attachment requires its declaration ID and holder.
-Built-in `new-session` checks the declaration ID before attaching.
-For those two missing-ID refusals, the output points to host `box attach`
-and the manual action in the agent. A confirmed stopped session
+Pi's untracked attachment requires its declaration ID and holder. Inventory
+and attach use the verified holder's unmanaged mode even when the box saves
+`keep` or `new`. Only holders without a reported mode use the older
+conversation check. [3](#source-3) [28](#source-28)
+Built-in `new-session` checks the declaration ID before attaching. It can
+also use a verified unmanaged launch on Claude, Codex, agy or Pi.
+Missing proof leaves the session untouched and points to session inspection
+or the more specific remedy. For ordinary screen recipes a stopped session
 (`none`, `exited`, `lost`) is `no_running_session` with `box attach` as
 its remedy. Untracked or unreadable sessions are `unconfirmed`. An
 agentless box with no session is `unsupported`. An exec-only recipe
@@ -43,7 +49,9 @@ use, naming that launch's generation and holder and no chat identity. The
 attach guard takes one rule: all three chat identities, as the chat's
 [exact attachment](exact-session-attach.md); none of them, the generation and
 holder together and no start consent, the exact session only. Untracked Pi uses its
-declaration ID and holder with no chat identities or start consent. The
+declaration ID and holder with no chat identities or start consent.
+An unmanaged `new-session` source additionally supplies a launch selector,
+checked again against the resolved holder at attachment and before stop. The
 native lock, operator re-check, effect checkpoint and the holder's own
 check still apply. A session that changed is
 refused in plain words, and the worker marks that outcome record with
@@ -181,10 +189,10 @@ redraw. [22](#source-22) [23](#source-23) [24](#source-24) [27](#source-27)
 
 ## Sources
 
-1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L268) — `recipeSessionPrecheck`, `recipeAttachResult`, `recipeBoxLaunch` and `verifiedRecipeLaunch`. The ID remedies are in stop_remedy.go.
-2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L914-L972) — `NeedsScreen` and `stepsNeedScreen`. The caller passes both names in cmd/yoloctl/recipe_run.go (L176). Verified on tree `60d129869719` and accompanying changes.
-3. <a id="source-3"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L143) — `validateChatAttachCommand`, `existingPiRecipeLaunch`.
-4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L733) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.
+1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L269) — `recipeSessionPrecheck`, `recipeAttachResult`, `recipeBoxLaunch` and `verifiedRecipeLaunch`. The ID remedies are in stop_remedy.go.
+2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L911-L969) — `NeedsScreen` and `stepsNeedScreen`. The caller passes both names in cmd/yoloctl/recipe_run.go (L177). Verified on tree `9c63706a5a21` and accompanying changes.
+3. <a id="source-3"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L143-L308) — `validateChatAttachCommand`, `validateRecipeExistingAttach`, `existingPiRecipeLaunch`. Inventory uses `recipeBoxLaunch` in recipe_run.go L493–499. Restart uses `checkNewSessionRestartTarget` in recipe_new_session_restart.go L49.
+4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L756-L779) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.
 5. <a id="source-5"></a> [Stream client](../../cmd/yoloctl/recipe_terminal.go#L90) — `startBoxUseTerminal`, `boxUseTerminal` (`SubmitStatus`), `refusalRecords`; `boxUseLogSink` and `boxUseRecipeInputKey` in box_use.go; `IsSessionChanged` in internal/session/view.go.
 6. <a id="source-6"></a> [Screen steps](../../internal/recipe/terminal.go#L133) — `look`, `observe`, `screenCond`, `wait`, `checkUnmetWait`, `key`, `readScreen`.
 7. <a id="source-7"></a> [Draft and echo classification](../../internal/recipe/terminal.go#L245-L346) — `ownDraft`, `shownOn`, `echoOn`, `freshDraft`, `typeText`, `submit` and `cellPrefix`.
@@ -195,7 +203,7 @@ redraw. [22](#source-22) [23](#source-23) [24](#source-24) [27](#source-27)
 12. <a id="source-12"></a> [Reply matching](../../internal/recipe/screen.go#L382) — `NewReply`, `standaloneReply`, `clippedReply`.
 13. <a id="source-13"></a> [Compact](../../internal/recipe/builtin/compact.yaml#L41) — per-agent evidence, inputs and outcomes.
 14. <a id="source-14"></a> [Conversation reads](../../internal/recipe/conversation.go#L76) — `readConversation`.
-15. <a id="source-15"></a> [Holder-scoped evidence](../../cmd/yoloctl/recipe_run.go#L477-L487) — `readRecipeConversation`.
+15. <a id="source-15"></a> [Holder-scoped evidence](../../cmd/yoloctl/recipe_run.go#L502-L515) — `readRecipeConversation`.
 16. <a id="source-16"></a> [Status recovery](../../internal/recipe/stop_remedy.go#L51) — `setStatusWaitRemedy`, `setBusyStatusDraftRemedy` and `statusReadPhase`.
 
 17. <a id="source-17"></a> [Built-in inputs and panels](../../internal/recipe/builtin_terminal.go#L81) — `noteUnsent`, `prepareScreen`, `closePanel`, `waitReached`, `awaitInput`.
@@ -205,7 +213,8 @@ redraw. [22](#source-22) [23](#source-23) [24](#source-24) [27](#source-27)
 21. <a id="source-21"></a> [Startup replay and prompt tests](../../internal/recipe/cursor_hint_test.go#L14) — raw reads, qualified suggestions and echo proof.
 22. <a id="source-22"></a> [Listener guards](../../internal/recipe/arm_chat_listener.go#L162-L282) — `armListenerEvidence` and `checkArmInput`: status and native activity at capture and both input boundaries.
 23. <a id="source-23"></a> [Panels](../../internal/recipe/builtin_terminal.go#L90-L113) — an existing panel stays with its owner.
-24. <a id="source-24"></a> [Listener evidence rechecks](../../internal/recipe/new_session.go#L340-L359) — `waitListenerEvidence`.
+24. <a id="source-24"></a> [Listener evidence rechecks](../../internal/recipe/new_session.go#L321-L343) — `waitListenerEvidence`.
 25. <a id="source-25"></a> [One-input status](../../internal/recipe/terminal.go#L647-L730) — `submitStatus`, `prepareTyping`; `partialOn` and `followPending` at L279-L319; `OneInputStatus`, `StatusSubmitter` and `oneInputStatusPair` in builtin_terminal.go#L17-L42; dispatch in run.go#L284.
 26. <a id="source-26"></a> [One-input tests](../../internal/recipe/quota_one_input_test.go#L47) — redraw orders, clipped reply, stops, cancellation, a panel alone and a copy; `TestRecipeAttachmentSubmitsStatusOnItsView` in cmd/yoloctl/recipe_terminal_test.go.
-27. <a id="source-27"></a> [Status parser](../../cmd/yoloctl/recipe_new_session.go#L232-L370) — `parseNewSessionStatus`, `parseAIRCStatusHeader`, `aircIdentityHeader`, `parseAIRCDelivery` and `parseNewSessionConsumer`; `readNamedRecipeStatus` (L183-L195) reads the failed reply.
+27. <a id="source-27"></a> [Status parser](../../cmd/yoloctl/recipe_new_session.go#L297-L425) — `parseNewSessionStatus`, `parseAIRCStatusHeader`, `aircIdentityHeader`, `parseAIRCDelivery` and `parseNewSessionConsumer`. `readNamedRecipeStatus` (L245–256) reads the failed reply.
+28. <a id="source-28"></a> [Pi override](../../cmd/yoloctl/session_override_integration_test.go#L17-L90) — `TestPiRecipesUseUnmanagedLaunchOverride` checks the inventory response and worker guard.

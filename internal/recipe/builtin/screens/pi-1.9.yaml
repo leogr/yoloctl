@@ -16,7 +16,7 @@ screens:
     cursor_row: '^→\s+\S'
     kind: person
   prompt_empty:
-    line: '^\s*(?:[↑↓RW][0-9.]+[kKmM]?\s+|CH[0-9.]+%\s+|\$[0-9.]+(?: \(sub\))?\s+)*(\?|[0-9.]+%)/[0-9.]+[kKmM]?(?: \(auto\))?\s+\S'
+    line: '^\s*(?:[↑↓RW][0-9.]+[kKmM]?\s+|CH[0-9.]+%\s+|\$[0-9.]+(?: \((?:sub|payg)\))?\s+)*(\?|[0-9.]+%)/[0-9.]+[kKmM]?(?: \(auto\))?\s+\S'
     cursor_row: '^\s*$'
     cursor_col: 0
     cursor_border: '^─{3,}$'

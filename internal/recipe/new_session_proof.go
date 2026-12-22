@@ -63,6 +63,10 @@ func (e NewSessionEvidence) ownsConsumer() bool {
 		e.Binding.PID == e.Consumer.PID && e.Binding.Since.Equal(e.Consumer.Since)
 }
 
+func (e NewSessionEvidence) canHandOffListener() bool {
+	return !e.Waiter && (e.Consumer == (NewSessionConsumer{}) || e.Consumer.Kind == e.Kind && e.ownsConsumer())
+}
+
 type newSessionProof struct {
 	old            NewSessionForeground
 	consumer       NewSessionConsumer
@@ -73,9 +77,7 @@ type newSessionProof struct {
 	enrollment     string
 	restartAllowed bool
 	restarted      bool
-	interrupted    bool
 	armSubmitted   bool
-	switchSubmit   *submission
 	fresh          bool
 }
 

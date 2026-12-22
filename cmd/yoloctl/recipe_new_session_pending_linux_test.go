@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,18 +30,23 @@ func TestNewSessionPendingBatchStopsBeforeSwitchOrRestart(t *testing.T) {
 	t.Cleanup(func() { controllerTargetForCommand = previous })
 	const pending = "7e9f4b0d-505d-497b-8547-86c2f887dca6"
 	for _, tc := range []struct {
-		agent   string
-		restart bool
-		inputs  []string // only the Codex thread read before capture
+		agent              string
+		restart, unmanaged bool
+		inputs             []string // only the Codex thread read before capture
 	}{
 		{agent: "pi"},
+		{agent: "pi", unmanaged: true},
 		{agent: "pi", restart: true},
 		{agent: "codex", restart: true, inputs: []string{"/status", "\r", "\x1b[D", "\x1b"}},
 		{agent: "codex", inputs: []string{"/status", "\r", "\x1b[D", "\x1b"}},
+		{agent: "codex", unmanaged: true, inputs: []string{"/status", "\r", "\x1b[D", "\x1b"}},
 	} {
 		name := tc.agent
 		if tc.restart {
 			name += " copy after role restart"
+		}
+		if tc.unmanaged {
+			name += " unmanaged with saved keep"
 		}
 		t.Run(name, func(t *testing.T) {
 			gen := uint64(3)
@@ -61,6 +67,11 @@ func TestNewSessionPendingBatchStopsBeforeSwitchOrRestart(t *testing.T) {
 			if tc.restart {
 				restartedRecipeListener(t, &box, room.Room.ID, membership)
 			}
+			if tc.unmanaged {
+				box.Session.LaunchPolicy = agentbox.AgentSessionUnmanaged
+				box.Session.LaunchToken = strings.Repeat("a", 32)
+				box.Session.Tracked = false
+			}
 			since := at.Add(-time.Minute)
 			statusReads := 0
 			var unexpected []string
@@ -68,7 +79,7 @@ func TestNewSessionPendingBatchStopsBeforeSwitchOrRestart(t *testing.T) {
 				return controllerTarget{Space: "dev", Call: func(ctx context.Context, req controller.Request, streams controller.ClientIO) error {
 					switch req.Method {
 					case "box.inventory":
-						view := controllerBoxView{State: box, Config: box.Config, RecipeReadAt: at}
+						view := controllerBoxView{State: box, Config: box.Config, RecipeReadAt: at, RecipeSelector: untrackedRecipeSelector(box)}
 						conversation := *box.Conversation
 						conversation.Current = &agentsession.CurrentView{ID: armFixtureID, Generation: gen, At: at}
 						conversation.Observed = &agentsession.ObservedView{Generation: gen, Live: "current", Health: string(observe.HealthOK),
@@ -82,6 +93,9 @@ func TestNewSessionPendingBatchStopsBeforeSwitchOrRestart(t *testing.T) {
 					case "chat.status":
 						return json.NewEncoder(streams.Out).Encode(room)
 					case "box.attach":
+						if tc.unmanaged && !slices.Equal(req.Flags[recipeDeclarationFlag], []string{box.Config.ID + ":" + untrackedRecipeSelector(box)}) {
+							return fmt.Errorf("untracked attachment did not match the live launch")
+						}
 						return fixture.serve(streams)
 					case "box.exec":
 						var body string

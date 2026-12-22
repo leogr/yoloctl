@@ -1131,3 +1131,73 @@ func TestReadStateAndUsedOnlyContext(t *testing.T) {
 		}
 	}
 }
+
+func TestFullSelectionReadDistinguishesDefaultFromFilteredLevel(t *testing.T) {
+	for _, tc := range []struct {
+		body  string
+		valid bool
+		kind  string
+	}{
+		{`,"model":"gpt","effort":"high","selection_read":true`, true, ""},
+		{`,"model":"gpt","effort_kind":"default","selection_read":true`, true, EffortDefault},
+		{`,"model":"gpt","effort_kind":"unreported","selection_read":true`, true, EffortUnreported},
+		{`,"model":"gpt","selection_read":true`, true, ""},
+		{`,"selection_read":true`, true, ""},
+		{`,"model":"gpt","effort_kind":"default","effort":"high","selection_read":true`, false, ""},
+		{`,"model":"gpt","effort_kind":"default"`, false, ""},
+		{`,"model":"gpt","effort":"off","model_provider":"provider","selection_read":true`, true, ""},
+	} {
+		ob, ok := ParseLine([]byte(event(Query, tc.body)))
+		if ok != tc.valid || ok && (!ob.SelectionRead || ob.EffortKind != tc.kind) {
+			t.Errorf("%s: observation %+v, accepted %t", tc.body, ob, ok)
+		}
+	}
+}
+
+func TestUntrackedLaunchSnapshotAndWitness(t *testing.T) {
+	f := mountedRoot(t)
+	uid, gid := os.Getuid(), os.Getgid()
+	selector := LaunchSelector(strings.Repeat("a", 32))
+	if err := PrepareLaunch(f.dir, selector, "", uid, gid); err != nil {
+		t.Fatal(err)
+	}
+	leaf := filepath.Join(f.dir, launchName(selector))
+	if snapshot, err := ReadLaunchSnapshot(t.Context(), f.dir, selector, uid, time.Now()); err != nil || snapshot.Selection != nil {
+		t.Fatalf("empty prepared launch: %+v, %v", snapshot, err)
+	}
+	at := "2026-12-21T12:00:00Z"
+	witness := fmt.Sprintf(`{"v":1,"revision":1,"session":%q,"foreground_at":%q,"prompt":%q,"prompt_at":%q}`, sidA, at, sidB, at)
+	sample := fmt.Sprintf(`{"v":1,"revision":1,"ended_at":null,"groups":{"selection":{"v":1,"pid":5,"event":"query","ts":%q,"selection_read":true,"model":"sol","effort":"low"}}}`, at)
+	for name, raw := range map[string]string{"recipe.json": witness, "snapshot.json": sample} {
+		if err := os.WriteFile(filepath.Join(leaf, name), []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := ReadLaunchSnapshot(t.Context(), f.dir, selector, uid, time.Now())
+	if err != nil || got.Selection == nil || got.Selection.Model != "sol" || got.Selection.SessionID != "" {
+		t.Fatalf("snapshot = %+v, %v", got, err)
+	}
+	if thread, turn := ReadLaunchQueryTarget(f.dir, selector, uid); thread != sidA || turn != sidB {
+		t.Fatalf("private target = %q %q", thread, turn)
+	}
+	finalWitness := strings.TrimSuffix(witness, "}") + fmt.Sprintf(`,"final_at":%q}`, at)
+	if err := os.WriteFile(filepath.Join(leaf, "recipe.json"), []byte(finalWitness), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if thread, turn := ReadLaunchQueryTarget(f.dir, selector, uid); thread != sidA || turn != "" {
+		t.Fatalf("a settled prompt remained a pending read: %q %q", thread, turn)
+	}
+	if err := os.WriteFile(filepath.Join(leaf, "recipe.json"), []byte(strings.Replace(witness, `"revision":1`, `"revision":2`, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadLaunchSnapshot(t.Context(), f.dir, selector, uid, time.Now()); err == nil {
+		t.Fatal("torn publication supplied a snapshot")
+	}
+	newSelector := LaunchSelector(strings.Repeat("b", 32))
+	if err := PrepareLaunch(f.dir, newSelector, selector, uid, gid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(leaf); err != nil {
+		t.Fatalf("retained leaf disappeared: %v", err)
+	}
+}

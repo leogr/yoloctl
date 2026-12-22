@@ -128,7 +128,11 @@ are removed by the next start or stop with exact ownership checks; they never
 fail or hold a stop. `box stop` never waits for another operation, and no running
 operation or drain refuses it: when the space is busy it stops the exact container beside the
 running operation and leaves cleanup to the next stop or start. Stops are
-idempotent and never cancel each other or any other operation. An operation
+idempotent and never cancel each other or any other operation.
+When stop has no box lock, leave a complete exit with a launch token for the
+next locked start or replacement to check before cleanup. This never delays
+stop.
+An operation
 that finds its box's expected run gone performs no further effect on that box
 and never starts again a run it had started. Container liveness and
 agent-session liveness are distinct. A box whose session process (its agent
@@ -141,8 +145,10 @@ profile is dropped with a warning when the profile loads. A box created before
 a runtime change is recognized from its record. One that needs recreation gets
 a warning on every operation and, for a new interactive agent session, the
 offer to recreate it. Outside `space upgrade` it is never recreated
-automatically, because that loses data stored only in the container. One that
-needs only a restart is restarted automatically at its next session start when nothing else runs in it.
+automatically, because that loses data stored only in the container.
+Start and attach never stop a running box. If an older privileged endpoint needs
+only a restart, warn and start the missing session in place. An explicit restart
+replaces the endpoint.
 `space upgrade` asks one consent question for the boxes that need recreation
 and recreates those the person accepts; a declined box stays broken until the
 person recreates it. At the end of the upgrade, stop each running box that
@@ -162,6 +168,11 @@ remedy; recreation needs separate explicit consent, also under
 `--restart-sessions`. A new native run launches only the saved policy and never
 restores the previous one (see [pre-native boxes](docs/digests/pre-native-boxes.md)).
 
+To switch builds and update box declarations, run `yoloctl space upgrade SPACE`
+on the host. Both `yoloctl space start SPACE --update-controller` and `yoloctl
+space recreate SPACE` leave the box declarations unchanged. If any still use
+schema_version 1, run `yoloctl space upgrade SPACE` before starting or
+restarting boxes.
 `space recreate` preserves disk/accounts/declarations and starts a fresh VM;
 boxes require explicit starts. Ephemeral workdirs and sessions are lost.
 Firecracker image replacement is explicit: `space recreate --update-vm-image`

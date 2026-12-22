@@ -327,7 +327,7 @@ func TestAccountDestroyReportsUnreadableBox(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	raw := "schema_version: 1\nname: broken\nspace: default\nagent: claude\naccount: " + name + "\nbogus_field: true\n"
+	raw := "schema_version: 2\nname: broken\nspace: default\nagent: claude\naccount: " + name + "\nbogus_field: true\n"
 	if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
 		t.Fatal(err)
 	}

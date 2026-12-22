@@ -79,28 +79,22 @@ establishes reachability, not API/auth success; 5xx and transport errors fail.
 Unauthorized curl still requires an attributed denial. [7](#source-7)
 [22](#source-22) [23](#source-23)
 
-[FACT] On a fresh managed launch the Pi adapter inserts separate
-`--provider` and `--model` operands for a qualified request, or just
-`--model` for a bare name. It passes effort independently as `--thinking`.
-For example, `gateway/one/model-a` and `high` become
-`--provider gateway --model one/model-a --thinking high`. Pi resolves
-the spelling, including case-insensitive matches, and can reject a bare
-name as ambiguous. The holder records the submitted fields with source
-`pi argv`. [43](#source-43) [44](#source-44)
+[FACT] On a fresh tracked launch a qualified request such as
+`gateway/one/model-a` with effort `high` gives Pi
+`--provider gateway --model one/model-a --thinking high`.
+Effort can be supplied independently. A resume restores Pi's own settings.
+The launch uses the installed provider table when available. Pi makes
+its own final model choice. [43](#source-43) [44](#source-44)
 
-[FACT] The launcher discounts `--agent-dir DIR` pairs when identifying
-a leading command. Commands, help, version output and `--list-models`
-bypass selection. So does `--export` when its last supplied file name
-is nonempty. [48](#source-48) [49](#source-49) A native provider,
-model, model list or thinking option with a separate value overrides both
-requests. The scan respects prompt and extension operands and the option
-delimiter. Tracked resume and native continuation selectors skip the
-request. Pi's `--no-session` selects an in-memory conversation even with
-`--session-id`. [43](#source-43) [45](#source-45) [46](#source-46)
-[47](#source-47)
+[FACT] Personal options and commands follow the managed arguments unchanged.
+Pi parses them, including `--agent-dir`, help, version, export and model listing.
+A command that needs to be first can instead become prompt input.
+Pi's `--no-session` selects an in-memory conversation even with
+`--session-id`. [45](#source-45) [46](#source-46)
+[47](#source-47) [48](#source-48) [49](#source-49)
 
 [FACT] Built-in Pi learns its saved UUID and starts the next holder with
-`--session UUID`. A native selector keeps the box manual. Pi stores
+`--session UUID`. Use `unmanaged` to select a conversation by hand. Pi stores
 timestamped JSONL under its agent directory, partitioned by workdir unless
 a session directory is set. Its extension reports an ID when the transcript
 exists. Pi owns the transcript and cross-project fork prompt. A managed
@@ -109,7 +103,7 @@ longer ID picked by Pi’s native prefix search. The managed launch requires
 a flag registered by the validator for that launch. On exit 1, the holder
 records a matching validator-load diagnostic or Pi's rejection of the saved
 conversation. Validator failure names `box recreate BOX --space SPACE`.
-An unverified conversation names `box restart BOX --space SPACE --new-session`.
+An unverified conversation names `box restart BOX --space SPACE --agent-session=new`.
 Attach uses the matching launch's exit record before readiness or after a
 failed dial. The holder closes its socket before it records the exit, so after
 a failed dial attach reads again while the socket is gone and the holder still
@@ -122,8 +116,7 @@ agent-directory flag.
 [30](#source-30) [31](#source-31) [32](#source-32) [33](#source-33)
 [34](#source-34) [35](#source-35)
 
-[FACT] The extension also supplies Chat's [current-holder failure labels](agent-state.md#source-20)
-and the recipe snapshot. An old image keeps its live holder attachable.
+[FACT] The extension reports the current model, provider and thinking level together, including memory-only sessions. The fold preserves the pair and its original times when a save later identifies that same foreground. [52](#source-52) It reports the last assistant of a settled run separately and supplies Chat's [current-holder failure labels](agent-state.md#source-20) and the recipe snapshot. Reporting selects the managed launch independently of recipe support. [50](#source-50) [51](#source-51) An old image keeps its live holder attachable.
 A fresh launch uses the existing consented recreate remedy. `agent copy pi NAME`
 keeps the whole profile under its own name, including `adapter: pi`, tracking
 and `holder_failure`, so the copy keeps the holder extension. A profile without
@@ -148,7 +141,10 @@ registration is seen. The installed variant resolves the selected store once
 and passes it to both verbs; a failed selection gets the unreadable-client
 reason. [40](#source-40) [41](#source-41) [42](#source-42)
 
-[FACT] On a fresh or manual launch with a leading Pi subcommand, yoloctl omits the prompt and recipe extensions. For a solo or team conversation, yoloctl supplies the private Pi extension alongside any resume validator. It reads the stable file once, when Pi loads the
+[FACT] Personal Pi arguments follow the managed prefix, even when they
+start with a subcommand. Pi can interpret a displaced command as a prompt.
+For a solo or team conversation, yoloctl supplies the private Pi extension
+alongside any resume validator. It reads the stable file once, when Pi loads the
 extension, and each run appends that captured text to Pi's resolved
 `appendSystemPrompt`, after any existing text. For an eligible user prompt
 the extension can also return a separate `team-facts` message; start and
@@ -187,24 +183,29 @@ discovery of personal and project prompt sources. [37](#source-37)
 26. <a id="source-26"></a> [Pi v1.9.1 selector](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/src/main.ts#L433-L461) — local ID, cross-project fork and absent session.
 27. <a id="source-27"></a> [Pi v1.9.1 storage](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/src/core/session-manager.ts#L549-L564) — default path and header.
 28. <a id="source-28"></a> [Saved ID report](../../internal/features/pi-recipe-observe.mjs#L63-L79) — `reportSaved`. Verified on `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.
-29. <a id="source-29"></a> [Image-drift check](../../cmd/yoloctl/session_client.go#L554-L598) — live holder before the fresh-launch guard.
+29. <a id="source-29"></a> [Image-drift check](../../cmd/yoloctl/session_client.go#L468-L598) — live holder before the fresh-launch guard.
 30. <a id="source-30"></a> [Pi startup verification](../../internal/features/pi-recipe-observe.mjs#L14-L51) — exact UUID or fork from the requested transcript.
 31. <a id="source-31"></a> [Pi launch wrapper](../../cmd/yoloctl/session_pi_observe.go#L46-L69) — required validator for managed resume.
 32. <a id="source-32"></a> [Tracked startup result](../../cmd/yoloctl/session_identity.go#L398-L426) — launch scope and host-visible Pi recovery.
 33. <a id="source-33"></a> [Holder exit](../../internal/session/holder.go#L423-L469) — display and exit record.
 34. <a id="source-34"></a> [Pi diagnostic](../../internal/session/pi_resume.go#L10-L60) — launch flag, matching and scoped remedy.
-35. <a id="source-35"></a> [Attach handoff](../../cmd/yoloctl/session_client.go#L326-L361) — same-launch refusal after a failed dial; `awaitRecordedExitAfterDial` (L1243-L1280) rereads while the socket is gone and the holder runs, with the owned attach setup's two-minute fail-safe; `TestAwaitRecordedExitAfterDialEnds`; `TestPiResumeRefusalAfterAttachSocketWasReady`.
+35. <a id="source-35"></a> [Attach handoff](../../cmd/yoloctl/session_client.go#L363-L405) — same-launch refusal after a failed dial; `awaitRecordedExitAfterDial` (L1313-L1338) rereads while the socket is gone and the holder runs, with the owned attach setup's two-minute fail-safe; `TestAwaitRecordedExitAfterDialEnds`; `TestPiResumeRefusalAfterAttachSocketWasReady`.
 36. <a id="source-36"></a> [Pi listener command](../../internal/features/pi-airc-listener.mjs#L253-L287) — `registerCommand` uses the launch default or the exact requested mode.
-37. <a id="source-37"></a> [Pi extension flag](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`; validation wrapper in session_pi_observe.go L49-L69, `trackedLaunch.launch` (cmd/yoloctl/session_identity.go L364-L418) and `resolveSessionArgvWithPiBinding` (cmd/yoloctl/session_client.go L972-L997). Verified at `821c3af0d2fa`.
+37. <a id="source-37"></a> [Pi extension flag](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`; validation wrapper in session_pi_observe.go L49-L69, `trackedLaunch.launch` (cmd/yoloctl/session_identity.go L364-L418) and `resolveSessionArgvWithPiBinding` (cmd/yoloctl/session_client.go L1020-L1069). Verified at `821c3af0d2fa`.
 38. <a id="source-38"></a> [Pi instruction extension](../../assets/instructions-v1/hooks/pi.mjs#L21-L42) — stable append and prompt reminder.
 39. <a id="source-39"></a> [Pi v1.10.0 extension runner](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/core/extensions/runner.ts#L1357-L1403) — per-run append options.
 40. <a id="source-40"></a> [Pi listener admission](../../internal/features/pi-airc-listener.mjs#L15-L103) — `parseAIRCStatus`, `deliveryPending`, `consumerRow`, `registrationTime`; `start` (L198-L251) checks before spawn and polls for the registration.
 41. <a id="source-41"></a> [Installed listener](../../internal/features/airc_runtime.go#L47-L74) — `selectedPiListener` literal substitutions.
 42. <a id="source-42"></a> [AIRC rc.10 subscriber skip](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1706-L1755) — a plain subscriber registers with a pending batch and first delivers its skip notice.
-43. <a id="source-43"></a> [Pi launch selection](../../cmd/yoloctl/session_model.go#L176-L265) — `piModelArguments`, `piSubcommand` and `piModelOptions`, called by `selectManagedModel` at L19–70. Verified at `821c3af0d2fa`.
+43. <a id="source-43"></a> [Pi launch selection](../../cmd/yoloctl/session_model.go#L27-L146) — `resolveLaunchModel` and `piModelArguments`, verified at `b2a4c8191` with these changes.
 44. <a id="source-44"></a> [Pi 1.10.0 model resolution](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/core/model-resolver.ts#L460-L505) — provider match and ambiguity, model comparison at L242–251.
 45. <a id="source-45"></a> [Pi 1.10.0 agent directory](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/cli/agent-dir-arg.ts#L24-L42) — `takeAgentDirArg`.
 46. <a id="source-46"></a> [Pi 1.10.0 options](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/cli/args.ts#L119-L305) — `parseArgs`.
 47. <a id="source-47"></a> [Pi 1.10.0 session selection](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/main.ts#L357-L410) — `validateSessionIdFlags` and `createSessionManager`.
 48. <a id="source-48"></a> [Pi 1.10.0 command exits](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/main.ts#L678-L707) — diagnostics, version and export. Help and model listing exit at L975–987.
 49. <a id="source-49"></a> [Manual Pi arguments](../../cmd/yoloctl/session_pi_attach_test.go#L254-L279) — `TestPiManualCommandLeavesArgumentsAlone`, verified at `6c31be062` and accompanying changes.
+
+50. <a id="source-50"></a> [Pi extension](../../internal/features/pi-recipe-observe.mjs#L68-L222) — Foreground selection and settled-turn evidence. Re-read on `b2a4c8191` and accompanying changes.
+51. <a id="source-51"></a> [Pi reporter](../../helpers/agent-observe/src/pi.rs#L9-L72) — `record`, `hook`. Re-read on `b2a4c8191` and accompanying changes.
+
+52. <a id="source-52"></a> [Pi saved-foreground fold](../../internal/agentsession/apply.go#L458-L480) — `applyLine` keeps the complete pair for the already reported foreground when the saved ID is learned. `TestPiSavingTheSelectedConversationKeepsTheSelection` in internal/agentsession/selection_test.go. Checked on tree `010bab544c0e` and accompanying changes.

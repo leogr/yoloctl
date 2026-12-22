@@ -10,7 +10,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/recipe"
 	"github.com/spf13/cobra"
 )
@@ -192,7 +191,6 @@ type recipeAgent struct {
 	Commands             []string       `json:"commands,omitempty"`
 	MissingKinds         []string       `json:"missing_kinds,omitempty"`
 	IncidentalPanelClose string         `json:"incidental_panel_close,omitempty"`
-	ConditionalInput     string         `json:"conditional_input,omitempty"`
 }
 
 func checkItem(it recipe.Item) recipeCheck {
@@ -229,10 +227,6 @@ func checkParsedItem(it recipe.Item, parse func([]byte) (*recipe.Recipe, error))
 						break
 					}
 				}
-			}
-			if it.Name == "new-session" && agentprofile.BuiltinRecipeAdapter(a.Agent) == agentprofile.RecipeHolderExtension {
-				ra.ConditionalInput = "With --input interrupt=yes, one Escape if the original Pi conversation is working."
-				ra.Sends = strings.Replace(ra.Sends, "at most ", "programmed maximum: ", 1)
 			}
 		}
 		for c := range a.Bound.Commands {
@@ -281,9 +275,6 @@ func writeRecipeCheck(w io.Writer, c recipeCheck) {
 		_, _ = fmt.Fprintf(w, "  %s: %s\n", label, a.Sends)
 		if a.IncidentalPanelClose != "" {
 			_, _ = fmt.Fprintln(w, "    "+a.IncidentalPanelClose)
-		}
-		if a.ConditionalInput != "" {
-			_, _ = fmt.Fprintln(w, "    "+a.ConditionalInput)
 		}
 		for _, cmd := range a.Commands {
 			_, _ = fmt.Fprintf(w, "    %s\n", cmd)

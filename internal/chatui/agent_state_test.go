@@ -37,7 +37,7 @@ func TestReportedStateRowAndTag(t *testing.T) {
 	m.opts.Now = func() time.Time { return at.Add(time.Minute) }
 	report := func(kind string) {
 		m.Update(AgentsMsg{At: m.now(), Runtime: map[string]AgentRuntime{
-			"mopus": {Model: RuntimeValue{"claude-opus-5-5", SourceStatusLine}, State: RuntimeState{Kind: kind, Source: SourceHook, At: at}},
+			"mopus": {Model: RuntimeValue{Value: "claude-opus-5-5", Source: SourceStatusLine}, State: RuntimeState{Kind: kind, Source: SourceHook, At: at}},
 		}})
 	}
 	for _, c := range []struct {
@@ -58,7 +58,8 @@ func TestReportedStateRowAndTag(t *testing.T) {
 			t.Errorf("%s tag: %q, want %q", c.kind, got, c.tag)
 		}
 		panel := view(m)
-		if c.tag != "" && !strings.Contains(panel, c.tag) {
+		splitTag := strings.Contains(panel, "⏳") && strings.Contains(panel, strings.TrimPrefix(c.tag, "⏳ "))
+		if c.tag != "" && !strings.Contains(panel, c.tag) && !splitTag {
 			t.Errorf("%s: panel lacks %q:\n%s", c.kind, c.tag, panel)
 		}
 		for _, words := range []string{"working", "idle"} {
@@ -93,7 +94,7 @@ func TestReportedStateRowAndTag(t *testing.T) {
 func TestStateFallsBackToActivity(t *testing.T) {
 	m := presenceModel(t)
 	m.Update(AgentsMsg{At: time.Now(), Runtime: map[string]AgentRuntime{
-		"mopus": {Model: RuntimeValue{"claude-opus-5-5", SourceStatusLine}},
+		"mopus": {Model: RuntimeValue{Value: "claude-opus-5-5", Source: SourceStatusLine}},
 	}})
 	if row := stateRow(m, "mopus"); row != "" {
 		t.Fatalf("unknown activity is a state: %q", row)
@@ -149,7 +150,7 @@ func TestParticipantsRendersUnclassifiedFailure(t *testing.T) {
 			m.opts.Now = func() time.Time { return at.Add(time.Minute) }
 			m.opts.Identities["mopus"] = Identity{Name: "opus", Box: true, Agent: tc.agent}
 			m.Update(AgentsMsg{At: m.now(), Runtime: map[string]AgentRuntime{
-				"mopus": {Model: RuntimeValue{"example-model", SourceStatusLine}, State: RuntimeState{
+				"mopus": {Model: RuntimeValue{Value: "example-model", Source: SourceStatusLine}, State: RuntimeState{
 					Kind: StateFailed, Source: SourceHook, At: at, Category: tc.category,
 				}},
 			}})
@@ -198,7 +199,7 @@ func TestParticipantsRendersClassifiedFailureAtSidebarWidths(t *testing.T) {
 		{"server_error", "server error", "Provider server error"},
 	} {
 		m.Update(AgentsMsg{At: m.now(), Runtime: map[string]AgentRuntime{
-			"mopus": {Model: RuntimeValue{"claude-opus-5-5", SourceStatusLine}, State: RuntimeState{
+			"mopus": {Model: RuntimeValue{Value: "claude-opus-5-5", Source: SourceStatusLine}, State: RuntimeState{
 				Kind: StateFailed, Source: SourceHook, At: at, Category: tc.category,
 			}},
 		}})
@@ -233,7 +234,7 @@ func TestParticipantsRendersOpenCodeRateLimit(t *testing.T) {
 	m.opts.Identities["mopus"] = Identity{Name: "opus", Box: true, Agent: "opencode"}
 	m.Update(AgentsMsg{At: m.now(), Runtime: map[string]AgentRuntime{
 		"mopus": {
-			Model: RuntimeValue{"provider/model", "opencode_execution"},
+			Model: RuntimeValue{Value: "provider/model", Source: "opencode_execution"},
 			State: RuntimeState{Kind: StateFailed, Source: "opencode", Category: "rate_limit"},
 		},
 	}})

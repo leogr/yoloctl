@@ -123,7 +123,7 @@ func TestNativeBoxPolicyAndPortEditsPrepareBeforeAdmission(t *testing.T) {
 		{name: "edit-post-save-image-change", method: "box.edit.apply", loseImage: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := &agentbox.Config{Name: tc.name, ID: agentbox.NewIdentity(), Space: store.Space, Agent: "claude", Account: "fixture", Image: "local/showcase:cached", Workdir: workdir, AgentSession: &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual}}
+			cfg := &agentbox.Config{Name: tc.name, ID: agentbox.NewIdentity(), Space: store.Space, Agent: "claude", Account: "fixture", Image: "local/showcase:cached", Workdir: workdir, AgentSession: &agentbox.AgentSession{Default: agentbox.AgentSessionUnmanaged}}
 			if _, _, err := applyAgentStateMount(cfg); err != nil {
 				t.Fatal(err)
 			}

@@ -147,7 +147,9 @@ type besideWrapper struct {
 	events    []string
 	intents   []controller.EffectIntent
 	ranStop   bool
+	stopErr   error // what the lock-free stop returns
 	principal controller.Principal
+	streams   *controller.Streams // a real server's gate and records, if set
 }
 
 func (w *besideWrapper) run(t *testing.T, held bool, lock func(context.Context, string) (func(), error), box *fakeBox) (time.Duration, error) {
@@ -178,7 +180,7 @@ func (w *besideWrapper) run(t *testing.T, held bool, lock func(context.Context, 
 	stop := &cobra.Command{Use: "stop", Args: cobra.ExactArgs(1), RunE: func(*cobra.Command, []string) error {
 		w.ranStop = true
 		w.events = append(w.events, "slice2-stop")
-		return nil
+		return w.stopErr
 	}}
 	stop.Flags().String("space", "work", "")
 	group.AddCommand(stop)
@@ -190,8 +192,14 @@ func (w *besideWrapper) run(t *testing.T, held bool, lock func(context.Context, 
 	ctx = controller.WithEffectGate(ctx, func(_ context.Context, intent controller.EffectIntent) error {
 		w.events = append(w.events, "gate")
 		w.intents = append(w.intents, intent)
+		if w.streams != nil {
+			return w.streams.BeginEffects(ctx, intent)
+		}
 		return nil
 	})
+	if w.streams != nil {
+		ctx = controller.WithEffectRecorder(ctx, w.streams.RecordEvidence)
+	}
 	ctx = context.WithValue(ctx, workerCompletionKey{}, &workerCompletion{})
 	root.SetArgs([]string{"box", "stop", "coder", "--space", "work"})
 	started := time.Now()

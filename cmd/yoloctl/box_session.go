@@ -12,6 +12,7 @@ import (
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/timefmt"
 	"github.com/spf13/cobra"
 )
@@ -35,14 +36,17 @@ type boxSessionView struct {
 	Box           string                 `json:"box"`
 	Session       boxSessionState        `json:"session"`
 	Conversation  *agentsession.Status   `json:"conversation,omitempty"`
+	Reasons       []boxstate.Reason      `json:"reasons,omitempty"`
 }
 
 type boxSessionState struct {
 	// State is running, not-running, lost (marker without holder) or unknown.
 	State string `json:"state"`
 	// Tracked reports whether a running holder belongs to the recorded launch.
-	Tracked bool   `json:"tracked"`
-	Error   string `json:"error,omitempty"`
+	Tracked      bool   `json:"tracked"`
+	LaunchPolicy string `json:"launch_policy,omitempty"`
+	Error        string `json:"error,omitempty"`
+	selection    *session.ModelSelection
 }
 
 func newAgentboxSessionCmd() *cobra.Command {
@@ -53,18 +57,15 @@ func newAgentboxSessionCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "session BOX",
 		Short: "Show a box's agent conversation record (read-only)",
-		Long: `Shows the controller-owned conversation record of a box: its policy, the
-assigned conversation ID and how it was assigned (chosen, learned or
-switched), the conversation the agent last reported when it differs (the next
-start normally resumes it), whether the agent reports every in-app switch, the latest
-launch and resume request, agent-reported observations and the conversations
-it replaced. It reads only that record, the
-box declaration, the session holder's state and authorized running exec IDs. It never reads transcripts or
-account state, and it changes nothing: no resume, launch or record update.
+		Long: `Show the box’s agent session default, launch setting, available tracking record,
+launch and resume requests, prior conversations and agent reports. Reports can
+include activity, usage, model and effort even without conversation tracking. This
+read-only view starts nothing and reads no transcripts or account state.
 
-A holder probe that cannot decide shows the session as unknown, never as not
-running. Untracked, manual, unsupported and stale states are explained by a
-note. A missing declaration or an unreadable record is an error.
+If yoloctl cannot tell whether the session is running, it shows the session as
+unknown. A note explains when the launch used --agent-session=unmanaged, the agent
+lacks tracking support or the record is out of date.
+A missing declaration or an unreadable record is an error.
 
 For Claude, a later managed start checks for the saved conversation file before
 resuming. Confirmed absence selects a new ID and records the replacement reason;
@@ -158,9 +159,15 @@ func readBoxSession(ctx context.Context, c *container.Client, space, name string
 	}
 	// A running holder whose marker could not be read is neither tracked nor
 	// untracked: its session error says so instead.
-	known := view.Session.State == boxSessionRunning && view.Session.Error == ""
-	view.Conversation = agentsession.DescribeContext(ctx, resolved.Config, profile, known, token)
+	live := view.Session.State == boxSessionRunning || view.Session.State == boxSessionUnknown
+	if resolved.Container != nil {
+		ctx = agentsession.WithSelectionRun(ctx, container.Run{ID: resolved.Container.ID})
+	}
+	view.Conversation = agentsession.DescribeLaunchContext(ctx, resolved.Config, profile, live, token, view.Session.LaunchPolicy, view.Session.Tracked, view.Session.selection)
 	view.Session.Tracked = view.Conversation.LiveLaunch()
+	view.Session.LaunchPolicy = view.Conversation.LaunchPolicy
+	resolved.Conversation = view.Conversation
+	view.Reasons = resolved.ViewReasons()
 	return view, nil
 }
 
@@ -178,7 +185,8 @@ func probeBoxSession(ctx context.Context, c *container.Client, name string) (box
 	case err != nil:
 		return boxSessionState{State: boxSessionUnknown, Error: err.Error()}, ""
 	case active:
-		return boxSessionState{State: boxSessionRunning}, m.LaunchToken
+		info := boxstate.VerifyMarker(ctx, c, name, m)
+		return boxSessionState{State: boxSessionRunning, LaunchPolicy: info.LaunchPolicy, Tracked: info.Tracked, selection: info.ModelSelection}, info.LaunchToken
 	case present:
 		return boxSessionState{State: boxSessionLost, Error: "the holder left a marker but no longer runs"}, ""
 	}
@@ -202,7 +210,7 @@ func writeBoxSession(w io.Writer, v *boxSessionView) {
 	switch {
 	case v.Session.State == boxSessionRunning && v.Session.Tracked:
 		session += " (tracked launch)"
-	case v.Session.State == boxSessionRunning && v.Session.Error == "" && v.Conversation != nil && v.Conversation.Tracked:
+	case v.Session.State == boxSessionRunning && (v.Session.LaunchPolicy == "unmanaged" || v.Session.LaunchPolicy == "unsupported"):
 		session += " (untracked)"
 	}
 	if v.Session.Error != "" {
@@ -215,7 +223,9 @@ func writeBoxSession(w io.Writer, v *boxSessionView) {
 		return
 	}
 	_, _ = fmt.Fprintf(w, "Agent:        %s\n", c.Provider)
-	_, _ = fmt.Fprintf(w, "Policy:       %s\n", c.Policy)
+	for _, line := range c.InputLines(v.Session.LaunchPolicy, v.Session.State == boxSessionRunning) {
+		_, _ = fmt.Fprintln(w, line)
+	}
 	switch {
 	case c.ID != "" && c.AssignedAt != nil:
 		_, _ = fmt.Fprintf(w, "Conversation: %s  assigned %s (%s)\n", c.ID, c.AssignedAt.UTC().Format(time.RFC3339), c.AssignedSource)
@@ -225,10 +235,10 @@ func writeBoxSession(w io.Writer, v *boxSessionView) {
 		_, _ = fmt.Fprintln(w, "Conversation: none yet (the next session assigns one)")
 	}
 	if cur := c.Current; cur != nil && c.Switched() {
-		_, _ = fmt.Fprintf(w, "Current:      %s · last observed %s at %s · next start resumes it\n", cur.ID, sourceLabel(cur.Source), cur.At.UTC().Format(time.RFC3339))
+		_, _ = fmt.Fprintf(w, "Current:      %s · last observed %s at %s\n", cur.ID, sourceLabel(cur.Source), cur.At.UTC().Format(time.RFC3339))
 	}
 	switch {
-	case !c.Tracked:
+	case !c.Tracked || c.LaunchPolicy == "unmanaged" || c.LaunchPolicy == "unsupported":
 	case c.SelectionNeedsPrompt():
 		_, _ = fmt.Fprintln(w, "Selection:    /session picks are saved after a prompt in the selected conversation")
 	case c.Selection == agentsession.SelectionReported:
@@ -261,13 +271,15 @@ func writeBoxSession(w io.Writer, v *boxSessionView) {
 		}
 		_, _ = fmt.Fprintf(w, "Resume:       %s\n", line)
 	}
-	if o := c.Observed; o != nil && (o.ID != "" || o.Health != "") {
-		for i, line := range o.Lines() {
-			lead := "Observed:    "
-			if i > 0 {
-				lead = "             "
-			}
-			_, _ = fmt.Fprintf(w, "%s %s\n", lead, line)
+	if o := c.Observed; o != nil && o.Generation != 0 {
+		_, _ = fmt.Fprintf(w, "Observed:     %s\n", o.Lines()[0])
+	}
+	for _, line := range c.ReportLines(v.Session.State == boxSessionRunning, v.Session.LaunchPolicy) {
+		_, _ = fmt.Fprintln(w, line)
+	}
+	for _, reason := range v.Reasons {
+		if reason.Code == boxstate.ReasonModelDiffers || reason.Code == boxstate.ReasonModelDrift {
+			_, _ = fmt.Fprintln(w, reason.Message)
 		}
 	}
 	for i, p := range c.Previous {

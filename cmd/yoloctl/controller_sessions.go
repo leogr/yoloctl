@@ -269,6 +269,14 @@ func offerSessionRestarts(ctx context.Context, space string, o sessionRestartOff
 		cliWarn(logging.Host, "controller updated, but its agent sessions could not be listed (%v); check them with yoloctl box list --space %s", err, space)
 		return nil
 	}
+	if needsSchemaUpgrade(boxes) {
+		message := fmt.Sprintf(schemaOneRemedy, space)
+		if explicit {
+			return errors.New(message)
+		}
+		cliWarn(logging.Host, "%s", message)
+		return nil
+	}
 	chatServer, chatErr := o.chatServer(ctx)
 	if chatErr != nil {
 		cliWarn(logging.Host, "the managed chat room could not be read (%v); boxes with a managed workload are left running", chatErr)
@@ -285,8 +293,41 @@ func offerSessionRestarts(ctx context.Context, space string, o sessionRestartOff
 	if len(stale) > 0 {
 		stale, legacy = setAsideRecreations(ctx, space, o, stale, conversations)
 	}
+	// A refused model must not end this session or prevent a later
+	// restart. Report the correction once even if no sessions remain.
+	var skipped []string
+	blocked := func(all []boxstate.Box, s staleSession) bool {
+		if legacy[s.name] || s.kind != agentSession {
+			return false
+		}
+		for _, b := range all {
+			if b.Name == s.name && blocksModelLaunch(b.Config, b.ModelNotice) {
+				level := slog.LevelWarn
+				if explicit {
+					skipped = append(skipped, s.name)
+					level = slog.LevelError
+				}
+				cliLog(level, logging.Host, "%s", b.ModelNotice)
+				return true
+			}
+		}
+		return false
+	}
+	skippedError := func() error {
+		if len(skipped) == 0 {
+			return nil
+		}
+		return fmt.Errorf("could not restart %s", strings.Join(skipped, ", "))
+	}
+	eligible := stale[:0]
+	for _, s := range stale {
+		if !blocked(boxes, s) {
+			eligible = append(eligible, s)
+		}
+	}
+	stale = eligible
 	if len(stale) == 0 {
-		return nil
+		return skippedError()
 	}
 	names := make([]string, len(stale))
 	for i, s := range stale {
@@ -350,6 +391,9 @@ func offerSessionRestarts(ctx context.Context, space string, o sessionRestartOff
 			cliWarn(logging.Host, "Skipped box %s: its session changed since it was listed; left running.", s.name)
 			continue
 		}
+		if blocked(now, s) {
+			continue
+		}
 		if s.kind == agentSession {
 			cliNotice(logging.Host, "Restarting box %s: %s", s.name, restartConversationNote(conversations[s.name]))
 		} else {
@@ -388,9 +432,9 @@ func offerSessionRestarts(ctx context.Context, space string, o sessionRestartOff
 	if restarted > 0 {
 		cliNotice(logging.Host, "Restarted %s on this build.", boxCount(restarted))
 	}
-	var result error
+	result := skippedError()
 	if len(startupFailures) > 0 {
-		result = errors.New("agent session startup failed after box restart")
+		result = errors.Join(result, errors.New("agent session startup failed after box restart"))
 	}
 	if len(refused) > 0 {
 		commands := make([]string, len(refused))
@@ -465,32 +509,35 @@ func setAsideRecreations(ctx context.Context, space string, o sessionRestartOffe
 	return keep, legacy
 }
 
-// restartConversationNote says what the next session of a restarted agent
-// box does with its conversation. Nothing claims a resume succeeded.
+// The update restart has no override. Use the saved default before looking
+// at the current launch, which may have used a different setting.
 func restartConversationNote(c *agentsession.Status) string {
 	switch {
 	case c == nil:
-		return "its conversation is not known here; resume it yourself after the restart"
-	case c.Tracked && c.Note == "" && c.Launch != nil && c.Launch.State == agentsession.StateAllocated && c.Launch.Kind != agentsession.KindResume:
-		return "the session starts a new tracked conversation"
-	case c.Tracked && c.Note == "" && (c.Policy == "never" || c.Policy == "never (default)") &&
-		(c.Launch == nil || c.Launch.State != agentsession.StateAllocated):
-		return fmt.Sprintf("the box chooses a fresh conversation for each new launch (resume policy: %s)", policyPhrase(c.Policy))
-	case c.Tracked && c.Switched() && c.Note == "":
-		return fmt.Sprintf("the session requests conversation %s, the one the agent last reported (resume policy: %s)", c.Current.ID, policyPhrase(c.Policy))
-	case c.Tracked && c.ID != "" && c.Note == "":
-		return fmt.Sprintf("the session requests conversation %s again (resume policy: %s)", c.ID, policyPhrase(c.Policy))
-	case c.Note == agentsession.Untracked:
-		return "its conversation started before tracking, so the session starts a new tracked one"
+		return "the agent session default is unavailable"
+	case c.Policy == agentbox.AgentSessionUnmanaged:
+		return "with --agent-session-default=unmanaged, the agent chooses the conversation"
+	case c.Tracked && (c.Policy == agentbox.AgentSessionNew || c.Policy == "new (default)"):
+		return "with --agent-session-default=new, yoloctl requests a new conversation"
+	case c.Tracked && c.Launch != nil && c.Launch.State == agentsession.StateAllocated && c.Launch.Kind != agentsession.KindResume:
+		return "the session requests a new tracked conversation"
+	case c.Tracked && c.Switched():
+		return fmt.Sprintf("the box requests conversation %s, the one the agent last reported (agent session default: %s)", c.Current.ID, policyPhrase(c.Policy))
+	case c.Tracked && c.ID != "":
+		return fmt.Sprintf("the box requests conversation %s again (agent session default: %s)", c.ID, policyPhrase(c.Policy))
 	case c.Note != "":
-		return "its conversation is not resumed automatically (" + c.Note + ")"
+		return "conversation status: " + c.Note
+	case !c.Tracked:
+		return "the agent session default is unavailable"
 	}
-	return "the session starts a new tracked conversation"
+	return "the session requests a new tracked conversation"
 }
 
-// policyPhrase names a resume policy inside parentheses without nesting
-// them: "last (default)" reads "last, the default".
+// policyPhrase names a default inside parentheses without nesting them.
 func policyPhrase(policy string) string {
+	if policy == "keep (not set)" {
+		return "keep, the default"
+	}
 	if name, ok := strings.CutSuffix(policy, " (default)"); ok {
 		return name + ", the default"
 	}
@@ -592,4 +639,44 @@ func startRestartedWorkload(ctx context.Context, c *container.Client, space, nam
 	}
 	cliNotice(logging.Host, "Started the managed workload of box %s again on this build.", name)
 	return nil
+}
+
+const schemaOneRemedy = "One or more boxes use schema_version 1. Run yoloctl space upgrade %s on the host before starting or restarting boxes."
+
+func needsSchemaUpgrade(boxes []boxstate.Box) bool {
+	for _, b := range boxes {
+		for _, r := range b.Reasons {
+			if r.Code == boxstate.ReasonSchemaOne {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// A successful VM replacement remains successful even if the subsequent
+// inventory cannot tell us whether box start is available.
+func recreationAdvice(ctx context.Context, space string, o sessionRestartOffer) {
+	if isSpaceUpgrade(ctx) {
+		return
+	}
+	boxes, err := o.inventory(ctx)
+	if err != nil {
+		cliWarn(logging.Host, "Could not check the box declarations (%s). Run yoloctl box list --space %s on the host.", err, space)
+		return
+	}
+	if needsSchemaUpgrade(boxes) {
+		cliWarn(logging.Host, schemaOneRemedy, space)
+		return
+	}
+	invalid := false
+	for _, b := range boxes {
+		if b.Declaration == boxstate.DeclarationInvalid {
+			cliWarn(logging.Host, "Box %s: %s", b.Name, b.ConfigError)
+			invalid = true
+		}
+	}
+	if !invalid {
+		cliNotice(logging.Host, "If an upgrade or import told you to correct a box's model, do that first. Then start each box by name with yoloctl box start BOX --space %s", space)
+	}
 }

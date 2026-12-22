@@ -12,6 +12,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/account"
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/spaceenv"
@@ -60,6 +61,8 @@ re-defaults the account when the source's selection no longer fits.
 Ports are copied verbatim from the source manifest (the workdir's
 devcontainer.json is NOT re-read); the source and the copy cannot both
 hold the same published host port at the same time.
+
+` + firstLaunchHelp + `
 
 --space picks the DESTINATION space (flag > YOLOCTL_SPACE > global context > default);
 --from-space picks the space holding SOURCE (defaults to the
@@ -160,6 +163,9 @@ When this command creates an agent container, it tries to start the agent sessio
 				}
 				applyAgentProfileDefaults(cmd, &opts, profile)
 			}
+			if err := validateCreateSession(opts, launchOptions(cmd)); err != nil {
+				return err
+			}
 			wd, err := resolveCreateWorkdir(opts.Space, opts.Workdir, opts.WorkdirMode, !teamBoxPreview(cmd.Context()), teamBoxPreview(cmd.Context()))
 			if err != nil {
 				return err
@@ -195,6 +201,7 @@ When this command creates an agent container, it tries to start the agent sessio
 		},
 	}
 	registerAgentboxCreateFlags(cmd, &opts, &specs)
+	cmd.Flags().Lookup("agent-extra-args").Usage += " " + clearExtraArgsHelp
 	cmd.Flags().StringVar(&fromSpace, "from-space", "", "Space holding SOURCE (defaults to the destination space resolved from --space / the pinned context)")
 	return cmd
 }
@@ -287,20 +294,20 @@ func copyOptionsFromSource(changed func(string) bool, flags agentboxCreateOption
 
 	opts.AgentExtraArgs = slices.Clone(src.AgentExtraArgs)
 	if changed("agent-extra-args") {
-		opts.AgentExtraArgs = dropEmptySpecs(flags.AgentExtraArgs)
+		opts.AgentExtraArgs = slices.Clone(flags.AgentExtraArgs)
 	} else if !hasRealAgent(opts.Agent) && len(opts.AgentExtraArgs) > 0 {
 		notices = append(notices, fmt.Sprintf(
 			"dropping agent_extra_args %v: generic-shell boxes have no managed agent argv", opts.AgentExtraArgs))
 		opts.AgentExtraArgs = nil
 	}
 
-	opts.AgentSessionResume = src.ResumePolicy()
-	if changed("agent-session-resume") {
-		opts.AgentSessionResume = flags.AgentSessionResume
-	} else if !hasRealAgent(opts.Agent) && opts.AgentSessionResume != "" {
+	opts.AgentSessionDefault = src.SessionDefault()
+	if changed("agent-session-default") {
+		opts.AgentSessionDefault = flags.AgentSessionDefault
+	} else if !hasRealAgent(opts.Agent) && opts.AgentSessionDefault != "" {
 		notices = append(notices, fmt.Sprintf(
-			"dropping agent_session.resume %s: generic-shell boxes have no agent conversation", opts.AgentSessionResume))
-		opts.AgentSessionResume = ""
+			"Dropping agent_session.default=%s because this copy has no agent.", opts.AgentSessionDefault))
+		opts.AgentSessionDefault = ""
 	}
 
 	opts.SessionCommand = slices.Clone(src.SessionCommand)
@@ -353,16 +360,19 @@ func copyOptionsFromSource(changed func(string) bool, flags agentboxCreateOption
 	// --capability / --drop-capability / --read-only, so it feeds back
 	// verbatim (the implicit workdir-write append is Contains-guarded) with
 	// ReadOnly derived from the source's effective posture to re-drop
-	// workdir-write when absent. Drops themselves are never persisted:
-	// inherit none.
+	// workdir-write when absent, unless --capability names it. Drops
+	// themselves are never persisted: inherit none.
 	opts.Capabilities = slices.Clone(src.Capabilities)
 	if changed("capability") {
 		opts.Capabilities = dropEmptySpecs(flags.Capabilities)
 	}
 	opts.DropCapabilities = dropEmptySpecs(flags.DropCapabilities)
 	opts.ReadOnly = !src.WorkdirWritable()
-	if changed("read-only") {
+	switch {
+	case changed("read-only"):
 		opts.ReadOnly = flags.ReadOnly
+	case changed("capability") && slices.Contains(opts.Capabilities, capabilities.WorkdirWriteCapability):
+		opts.ReadOnly = false // asked for by name
 	}
 
 	opts.UnconfinedNetwork = src.UnconfinedNetwork

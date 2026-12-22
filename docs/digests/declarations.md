@@ -89,12 +89,27 @@ current directory. [3](#source-3)
 when the final path does not exist. Container destinations mirror the canonical
 host path under `/workdir`. Ephemeral workdirs are disposable VM-local storage
 at `/workdir`. Ordinary binds need a compatible most-specific host grant and a
-live shared directory; box commands never widen grants. Managed account binds
+live shared directory: writable for a writable mount and for the workdir of a
+box with `fs.workdir.write`, else read-only is enough. Box commands never widen
+grants. Managed account binds
 are derived separately. Host grant/bind checks cover intersections with config, the host VM build cache,
 Lima homes, account disk aliases and controller infrastructure. Before new Lima
 storage is placed, the [placement check](lima-storage.md) also rejects overlaps
 with previously saved grants, including during pending-allocation recovery. [9](#source-9)
-[10](#source-10) [11](#source-11)
+[10](#source-10) [11](#source-11) [39](#source-39)
+
+[FACT] `canonical` decides which folder a box gets. When an edit changes the
+workdir and leaves `canonical` out or as it was, `box edit` resolves `source`
+again before the preview and every check: on the host for a host caller, whose
+links and aliases the VM cannot follow, otherwise in the controller. An
+unchanged workdir and a `canonical` changed by hand stay as written. This also
+holds when other fields of the saved declaration cannot be read. [48](#source-48)
+
+[FACT] A bind at the agent's state folder, in any spelling, is refused in
+create, copy, set and edit, because the account's own mount replaces it.
+The box's own mount there and one the declaration already had are kept.
+When an edit changes the agent, the last agent's own mount leaves the
+declaration; a changed one stays and is checked like any other bind. [48](#source-48)
 
 [FACT] Host RPC path expansion checks canonical mount/workdir arguments against
 the same managed roots as host space grants, using the selected bootstrap's
@@ -152,6 +167,14 @@ state-relative paths/subtrees omitted by export; roots, traversal and globs are
 rejected. This does not delete native state or change credential import.
 [13](#source-13)
 
+[FACT] For a profile without a `session` block, the launch rule is as follows.
+This profile has no conversation tracking. With --agent-session=unmanaged,
+yoloctl also leaves out the saved model and effort. [13](#source-13) [47](#source-47)
+
+[FACT] Managed arguments come first. The launcher passes your extra arguments
+unchanged at the end. The old profile keys reserved_args,
+resume_omit_value_args and omit_value_args no longer affect them. [13](#source-13) [47](#source-47)
+
 [FACT] A real agent box may save `model` and `effort` requests for a new
 conversation. Existing declarations can omit them. Edit the manifest or use
 `box set` to change them. Copy inherits the request and a destination
@@ -204,7 +227,7 @@ Model-request fields verified on `e8308768` and accompanying changes.
 36. <a id="source-36"></a> [Mount schema and checks](../../internal/agentbox/mount.go#L38-L245) — `Mount`, `SizeBytes`, `SameMount`, `ValueProblem`, `CheckMountFieldPresence`, `checkManifestMountFields` (called by `ParseManifest`), `infrastructureTargets`, `validateMountPlacement`, `ValidateTmpfsTarget`; tests in mount_test.go.
 37. <a id="source-37"></a> [Mount flags](../../cmd/yoloctl/agentbox.go#L1523-L1600) — `mountFlagHelp`, `tmpfsMountPrefix`, `parseTmpfsMountSpec`; common validation in `requireResolvableManifestWithGrants` (L2529) and runtime preflight `validateAgentboxRuntime` (L2349).
 38. <a id="source-38"></a> [Set mounts](../../cmd/yoloctl/agentbox_reconcile.go#L1366-L1399) — `setMounts`; flag at L690; tests in tmpfs_mount_test.go.
-39. <a id="source-39"></a> [Host paths](../../cmd/yoloctl/agentstate.go#L116-L260) — tmpfs skipped by account-slot normalization, `canonicalizeUserMountSources` and `agentboxHostMounts`; also skipped in copy's `stripManagedStateMounts`, import remap and `validateImportedGrants`, and trigger path checks.
+39. <a id="source-39"></a> [Host paths](../../cmd/yoloctl/agentstate.go#L116-L260) — tmpfs skipped by account-slot normalization, `canonicalizeUserMountSources` and `agentboxHostMounts` (which says what needs write access, read_only_grant_test.go); also skipped in copy's `stripManagedStateMounts`, import remap and `validateImportedGrants`, and trigger path checks.
 40. <a id="source-40"></a> [Operator paths](../../cmd/yoloctl/controller_operator.go#L439-L520) — `mapOperatorPath`, `translateOperatorRequest`; the host's `expandControllerPaths` forwards the token the same way.
 
 41. <a id="source-41"></a> [Upgrade projection](../../internal/agentbox/upgrade.go#L50-L121) — `ProjectUpgradeManifest`, `LoadUpgradeView`. nested trigger projection (`internal/trigger/trigger.go:L260`) and identity repair (`internal/agentbox/identity.go:L65`).
@@ -213,3 +236,5 @@ Model-request fields verified on `e8308768` and accompanying changes.
 44. <a id="source-44"></a> [OpenCode holder changes](../../cmd/yoloctl/opencode_test.go#L314) — `TestOpenCodeResumeThroughTrackedLaunch`. Verified at `311d6eb1e` and accompanying changes.
 45. <a id="source-45"></a> [Ephemeral workdir](../../internal/agentbox/workdir.go#L35-L230) — `Config.WorkdirSource`, `NewEphemeralWorkdir`, `EphemeralSourceError`, `ParseEditedManifest`, `EditableManifest`, `dropEphemeralPaths`; ephemeral_workdir_test.go with declarations `c002090ed` wrote.
 46. <a id="source-46"></a> [Edit, notice and import](../../cmd/yoloctl/ephemeral_workdir_test.go#L1) — `noticeIgnoredWorkdirSource` and `prepareEphemeralWorkdir` (agentbox.go), `prepareImportedSpaceWith` (space_archive.go), with an archive `c002090ed` wrote; `reportDeclarationUpgrade` and `correctiveBoxEdit` name the path in space_upgrade_worker_linux_test.go and space_upgrade_declarations_test.go.
+47. <a id="source-47"></a> [Launch policy](../../cmd/yoloctl/session_identity.go#L57-L89) — `trackingForLaunch`, `untrackedArgv` in cmd/yoloctl/session_client.go and profile keys in internal/agentprofile/profile.go L153–184. Verified at `b2a4c8191` and accompanying changes.
+48. <a id="source-48"></a> [Edited binds](../../cmd/yoloctl/box_edit_binds.go#L1) — `resolveEditedWorkdir` (called by `editThroughController`), `settleEditedBinds` (called by `runControllerDocument` and `runEdit`); `Workdir.Unresolved` in internal/agentbox/workdir.go; `ValidateBindTarget` in internal/agentbox/mount.go, called also by `buildAgentboxConfig` and `applySetOptions`; box_edit_binds_test.go, bind_at_state_folder_test.go. Verified at `b2a4c8191` and accompanying changes.

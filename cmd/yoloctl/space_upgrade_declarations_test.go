@@ -207,7 +207,7 @@ func TestCorrectiveUpgradeSavePreservesMissingIdentity(t *testing.T) {
 		t.Fatal("fixture accepted by strict reader")
 	}
 	replacement := upgradeFixtureBytes(t, "release/released.yaml")
-	cfg, err := agentbox.ParseManifest(replacement)
+	cfg, err := agentbox.ParseUpgradeManifest(replacement)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,6 +290,10 @@ func TestCorrectiveDocumentEditRejectsStaleRevisionAndPreservesCurrentRole(t *te
 	// The editor's copy of this unreadable box already lacks the source line
 	// its older build wrote.
 	replacement := bytes.Replace(agentbox.EditableManifest(raw), []byte("obsolete: true\n"), nil, 1)
+	if err := apply(replacement, "catalog-a"); err == nil || !strings.Contains(err.Error(), agentbox.ErrSchemaOne.Error()) {
+		t.Fatalf("unconverted corrective input: %v", err)
+	}
+	replacement = bytes.Replace(replacement, []byte("schema_version: 1"), []byte("schema_version: 2"), 1)
 	if err := apply(replacement, "catalog-b"); err == nil || !strings.Contains(err.Error(), "changed while editing") {
 		t.Fatalf("stale catalog revision: %v", err)
 	}
@@ -341,7 +345,7 @@ func TestUpgradeCustomFeatureCollisionRepair(t *testing.T) {
 	if err := os.WriteFile(collision, oldFeature, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := upgradeFeatureCollision("work"); err == nil || !strings.Contains(err.Error(), collision) || !strings.Contains(err.Error(), "all its references") {
+	if _, err := loadUpgradeFeatures("work"); err == nil || !strings.Contains(err.Error(), collision) || !strings.Contains(err.Error(), "all its references") {
 		t.Fatalf("early collision: %v", err)
 	}
 	if _, err := features.LoadUserFeatures(); err == nil {
@@ -375,6 +379,10 @@ func TestUpgradeCustomFeatureCollisionRepair(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(private, "features", "yolo.team.yaml"), oldFeature, 0600); err != nil {
 		t.Fatal(err)
 	}
+	// The selected worker reads its private copy and names the file on the host.
+	if _, err := loadUpgradeFeatures("work"); err == nil || !strings.HasPrefix(err.Error(), collision+" conflicts") {
+		t.Fatalf("worker collision: %v", err)
+	}
 	if err := account.New("work", "fixture").Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -386,11 +394,11 @@ func TestUpgradeCustomFeatureCollisionRepair(t *testing.T) {
 	if err := manifestio.Write(path, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
-	previous, parseErr := agentbox.ParseManifest(raw)
+	previous, parseErr := agentbox.ParseUpgradeManifest(raw)
 	if parseErr != nil {
 		t.Fatal(parseErr)
 	}
-	cfg, err := agentbox.ParseManifest(bytes.Replace(raw, []byte("- yolo.team"), []byte("- team-tools"), 1))
+	cfg, err := agentbox.ParseUpgradeManifest(bytes.Replace(raw, []byte("- yolo.team"), []byte("- team-tools"), 1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,5 +428,66 @@ func TestUpgradeCustomFeatureCollisionRepair(t *testing.T) {
 	row, err := upgradeOneDeclaration(ctx, "work", cfg.Name, managedchat.Box{}, user, false, func() error { return nil })
 	if err != nil || row.Kept != "" || row.AddedTeam || row.UnknownSettings {
 		t.Fatalf("retry changed renamed custom feature: %+v %v", row, err)
+	}
+}
+
+func TestUpgradePreviousSessionWritersOnDisk(t *testing.T) {
+	for _, build := range []string{"v0.5.0", "c002090ed"} {
+		t.Run(build, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			if err := account.New("work", "fixture").Save(); err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range []string{"keep", "new", "unmanaged", "unset"} {
+				raw, err := os.ReadFile(filepath.Join("..", "..", "internal", "agentbox", "testdata", "session-schema", build, name+".yaml"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				path, err := layout.BoxPath("work", name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := manifestio.Write(path, raw, 0600); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := agentbox.Load("work", name); !errors.Is(err, agentbox.ErrSchemaOne) {
+					t.Fatalf("ordinary read: %v", err)
+				}
+				v1 := inspectImportCatalog(t.Context(), catalogProbe{Boxes: map[string][]byte{name: raw}})
+				if !strings.Contains(v1.Boxes[name].Problem, "schema_version 1") {
+					t.Fatal(v1.Boxes[name])
+				}
+				writes := 0
+				for attempt := 0; attempt < 2; attempt++ {
+					row, err := upgradeOneDeclaration(t.Context(), "work", name, managedchat.Box{}, nil, false, func() error { writes++; return nil })
+					if err != nil || row.Kept != "" || row.UnknownSettings || writes != 1 {
+						t.Fatalf("%s attempt %d: %+v writes=%d %v", name, attempt, row, writes, err)
+					}
+					got, err := agentbox.Load("work", name)
+					want := name
+					if want == "unset" {
+						want = ""
+					}
+					if err != nil || got.SessionDefault() != want || got.Workdir != agentbox.NewEphemeralWorkdir() {
+						t.Fatalf("%s: %+v %v", name, got, err)
+					}
+					if build == "c002090ed" && name == "keep" {
+						if got.Model != "opus" || !strings.Contains(row.ModelNotice, "box set keep --space work --model=PROVIDER/MODEL") {
+							t.Fatalf("stored key: %q %+v", got.Model, row)
+						}
+						current, err := manifestio.Read(path)
+						if err != nil {
+							t.Fatal(err)
+						}
+						reading := inspectImportCatalog(t.Context(), catalogProbe{Resolve: true, Boxes: map[string][]byte{name: current}})
+						if box := reading.Boxes[name]; box.Problem != "" || box.ModelNotice != row.ModelNotice || len(reading.Resolved[name]) == 0 {
+							t.Fatalf("catalog: %+v", box)
+						}
+					} else if row.ModelNotice != "" {
+						t.Fatalf("unexpected notice: %+v", row)
+					}
+				}
+			}
+		})
 	}
 }

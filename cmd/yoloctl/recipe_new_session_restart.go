@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
@@ -29,11 +30,14 @@ type newSessionRestartTarget struct {
 	BoxID        string
 	Generation   uint64
 	Holder       string
+	Selector     string
 	Enrollment   string
 	ForegroundID string
 	LastNonFocus *uint64
 	Interrupt    bool
 	WakeOverride string
+	Wake         string
+	Consumer     recipe.NewSessionConsumer
 }
 
 type newSessionRestartResult struct {
@@ -46,9 +50,10 @@ func checkNewSessionRestartTarget(v controllerBoxView, from newSessionRestartTar
 	if !tracked {
 		return errors.New("this agent conversation is not managed; use the native conversation reset and installed listener procedure from its attached session")
 	}
-	l := verifiedRecipeLaunch(v)
-	if l.BoxID == "" || l.BoxID != from.BoxID || l.Generation != from.Generation ||
-		l.Holder != from.Holder || from.Enrollment == "" {
+	v.RecipeSelector = untrackedRecipeSelector(v.State)
+	l := newSessionRecipeLaunch(v)
+	if v.Config == nil || v.Config.ID == "" || v.Config.ID != from.BoxID || l.Generation != from.Generation ||
+		l.Holder == "" || l.Holder != from.Holder || l.Selector != from.Selector || from.Enrollment == "" {
 		return errors.New("the selected box or holder changed before running new-session; nothing was restarted")
 	}
 	return nil
@@ -56,12 +61,13 @@ func checkNewSessionRestartTarget(v controllerBoxView, from newSessionRestartTar
 
 type newSessionRestartAdmission struct {
 	old   container.Run
+	from  newSessionRestartTarget
 	check newSessionStopCheck
 }
 
-func requireNewSessionRestart(ctx context.Context, c *container.Client, space, name, raw string) (context.Context, newSessionRestartAdmission, error) {
+func requireNewSessionRestart(ctx context.Context, c *container.Client, space, name, raw string, launch sessionStartOptions) (context.Context, newSessionRestartAdmission, error) {
 	var from newSessionRestartTarget
-	if err := decodeBoundedJSON(bytes.NewReader([]byte(raw)), &from, 4096); err != nil || from.LastNonFocus == nil {
+	if err := decodeBoundedJSON(bytes.NewReader([]byte(raw)), &from, 4096); err != nil || from.LastNonFocus == nil || from.ForegroundID == "" {
 		return ctx, newSessionRestartAdmission{}, errors.New("invalid new-session restart identity")
 	}
 	b, err := newBoxStateResolver().ResolveOneView(ctx, space, name, boxstate.RuntimeSummary)
@@ -71,7 +77,8 @@ func requireNewSessionRestart(ctx context.Context, c *container.Client, space, n
 	if b.Config == nil {
 		return ctx, newSessionRestartAdmission{}, missingBox(space, name)
 	}
-	tracking, _, err := sessionTrackingFor(b.Config)
+	// The requested replacement is tracked even if the saved default is unmanaged.
+	tracking, _, err := trackingForLaunch(b.Config, launch)
 	if err != nil {
 		return ctx, newSessionRestartAdmission{}, err
 	}
@@ -82,17 +89,7 @@ func requireNewSessionRestart(ctx context.Context, c *container.Client, space, n
 	if err != nil {
 		return ctx, newSessionRestartAdmission{}, err
 	}
-	r, err := store.Load()
-	if err != nil {
-		return ctx, newSessionRestartAdmission{}, err
-	}
-	cfg, member, err := resolveChatParticipant(r, []boxstate.Box{b}, name)
-	if err != nil {
-		return ctx, newSessionRestartAdmission{}, err
-	}
-	if member.ID != from.Enrollment {
-		return ctx, newSessionRestartAdmission{}, errors.New("the active enrollment changed before running new-session")
-	}
+	cfg := b.Config
 	details, err := c.Inspect(ctx, name)
 	run := container.RunOf(details)
 	if err != nil || details == nil || !details.Running || !container.SameRun(run, run) {
@@ -103,33 +100,55 @@ func requireNewSessionRestart(ctx context.Context, c *container.Client, space, n
 	}
 	ctx = container.WithExpectedRuns(ctx)
 	container.ExpectedRunsFrom(ctx).Expect(name, run)
-	_, state := agentbox.ChatClientPaths(cfg)
-	var out bytes.Buffer
-	argv := []string{"/usr/local/bin/airc", "--state-dir", state, "status", "--", defaultChatClient}
-	if err := runManagedChatExec(ctx, cfg, argv, nil, &boundedChatWriter{Out: &out, Remaining: managedchat.ControlLimit}, io.Discard); err != nil {
-		return ctx, newSessionRestartAdmission{}, fmt.Errorf("read the named client before running new-session: %w", err)
-	}
-	account, err := managedchat.AuthAccount(member.ID)
+	account, err := managedchat.AuthAccount(from.Enrollment)
 	if err != nil {
 		return ctx, newSessionRestartAdmission{}, err
 	}
-	var evidence recipe.NewSessionEvidence
-	parseNewSessionStatus(&evidence, out.String(), account)
-	if !evidence.StatusRead || !evidence.Connected {
-		return ctx, newSessionRestartAdmission{}, errors.New("could not verify the old client. Inspect airc status space in the original conversation")
+	readClient := func(ctx context.Context, current boxstate.Box) error {
+		r, err := store.Load()
+		if err != nil {
+			return err
+		}
+		cfg, member, err := resolveChatParticipant(r, []boxstate.Box{current}, name)
+		if err != nil {
+			return err
+		}
+		if member.ID != from.Enrollment {
+			return errors.New("the active enrollment changed before running new-session")
+		}
+		_, state := agentbox.ChatClientPaths(cfg)
+		var out bytes.Buffer
+		argv := []string{"/usr/local/bin/airc", "--state-dir", state, "status", "--", defaultChatClient}
+		if err := runManagedChatExec(ctx, cfg, argv, nil, &boundedChatWriter{Out: &out, Remaining: managedchat.ControlLimit}, io.Discard); err != nil {
+			return fmt.Errorf("read the named client before running new-session: %w", err)
+		}
+		var evidence recipe.NewSessionEvidence
+		parseNewSessionStatus(&evidence, out.String(), account)
+		if err := checkNewSessionRestartClient(cfg, from, evidence); err != nil {
+			return err
+		}
+		switch agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(cfg.Agent)) {
+		case agentprofile.RecipeObservedHook:
+			id, _ := originalRecipeForeground(current, from)
+			if id == "" || id != from.ForegroundID {
+				return errors.New("the old foreground or named client changed before running new-session")
+			}
+		case agentprofile.RecipeHolderExtension:
+			pi := readPiHolderEvidence(current)
+			if pi == nil || !pi.NewSessionReady || pi.Session != from.ForegroundID ||
+				evidence.Consumer != (recipe.NewSessionConsumer{}) && (pi.ListenerPID != evidence.Consumer.PID || !pi.ListenerSince.Equal(evidence.Consumer.Since)) {
+				return errors.New("the old foreground or named client changed before running new-session")
+			}
+		}
+		return nil
 	}
-	if evidence.Pending {
-		return ctx, newSessionRestartAdmission{}, errors.New("delivery is pending. Review it in the original conversation using the installed AIRC recovery procedure")
+	if err := readClient(ctx, b); err != nil {
+		return ctx, newSessionRestartAdmission{}, err
 	}
 	var readActivity func(context.Context) (string, string)
 	if agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(b.Config.Agent)) == agentprofile.RecipeNativeWait {
-		profile, err := agentprofile.LookupForBox(b.Config.Agent)
-		if err != nil {
-			return ctx, newSessionRestartAdmission{}, err
-		}
-		readActivity = func(ctx context.Context) (string, string) {
-			status := agentsession.DescribeContext(ctx, b.Config, profile, true, b.Session.LaunchToken)
-			return recipeNativeWaitForeground(status, from.Generation)
+		readActivity = func(context.Context) (string, string) {
+			return originalRecipeForeground(b, from)
 		}
 	}
 	check, err := buildNewSessionStopCheck(b.Config.Agent, space, name, from, func(ctx context.Context) (recipe.Frame, error) {
@@ -143,7 +162,65 @@ func requireNewSessionRestart(ctx context.Context, c *container.Client, space, n
 	if err != nil {
 		return ctx, newSessionRestartAdmission{}, err
 	}
-	return ctx, newSessionRestartAdmission{old: run, check: check}, nil
+	return ctx, newSessionRestartAdmission{old: run, from: from, check: func(ctx context.Context) error {
+		current, err := newBoxStateResolver().ResolveOneView(ctx, space, name, boxstate.RuntimeSummary)
+		if err != nil {
+			return err
+		}
+		if err := checkNewSessionRestartTarget(controllerBoxView{State: current, Config: current.Config}, from, tracking != nil); err != nil {
+			return err
+		}
+		if current.Config.Agent != cfg.Agent || current.Config.Account != cfg.Account {
+			return errors.New("the selected box or holder changed before running new-session; nothing was restarted")
+		}
+		if err := readClient(ctx, current); err != nil {
+			return err
+		}
+		b = current
+		return check(ctx)
+	}}, nil
+}
+
+func originalRecipeForeground(b boxstate.Box, from newSessionRestartTarget) (string, string) {
+	if from.Selector != "" {
+		if report := untrackedRecipeForeground(b); report != nil {
+			return report.Session, report.State
+		}
+		return "", "unknown"
+	}
+	return recipeNativeWaitForeground(b.Conversation, from.Generation)
+}
+
+func checkNewSessionRestartClient(cfg *agentbox.Config, from newSessionRestartTarget, evidence recipe.NewSessionEvidence) error {
+	if !evidence.StatusRead || !evidence.Connected {
+		return errors.New("could not verify the old client. Inspect airc status space in the original conversation")
+	}
+	if evidence.Pending {
+		return errors.New("delivery is pending. Review it in the original conversation using the installed AIRC recovery procedure")
+	}
+	adapter := agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(cfg.Agent))
+	if evidence.Waiter || evidence.Consumer != from.Consumer {
+		return errors.New("the old foreground or named client changed before running new-session")
+	}
+	wakes := []string{"mentions", "messages", "all"}
+	if !slices.Contains(wakes, from.Wake) || from.WakeOverride != "" && !slices.Contains(wakes, from.WakeOverride) {
+		return errors.New("invalid new-session restart identity")
+	}
+	wake := chatWakeForRole(cfg.Role)
+	if from.WakeOverride != "" && from.WakeOverride != wake {
+		switch {
+		case adapter.CanSelectWake():
+			wake = from.WakeOverride
+		case adapter == agentprofile.RecipeObservedHook && evidence.Consumer.Kind == "subscribe" && evidence.Consumer.Wake == from.WakeOverride:
+			wake = from.WakeOverride
+		default:
+			return errors.New("invalid new-session restart identity")
+		}
+	}
+	if wake != from.Wake {
+		return errors.New("the old foreground or named client changed before running new-session")
+	}
+	return nil
 }
 
 type newSessionStopCheckKey struct{}
@@ -164,7 +241,7 @@ func buildNewSessionStopCheck(agent, space, box string, target newSessionRestart
 	if err != nil {
 		return nil, err
 	}
-	screens, found, err := r.ScreensFor(agent)
+	screens, found, err := r.ScreensFor(agentprofile.AdapterOf(agent))
 	if err != nil {
 		return nil, err
 	}
@@ -231,16 +308,16 @@ func withNewSessionListenerOwner(ctx context.Context, box string) context.Contex
 	return context.WithValue(ctx, newSessionListenerOwnerKey{}, box)
 }
 
-func finishNewSessionRestart(ctx context.Context, c *container.Client, space, name string, old container.Run, out, errw io.Writer) error {
+func finishNewSessionRestart(ctx context.Context, c *container.Client, space, name string, admission newSessionRestartAdmission, launch sessionStartOptions, out, errw io.Writer) error {
 	expected, ok := container.ExpectedRunsFrom(ctx).Started(name)
-	if !ok || !container.SameRun(expected, expected) || container.SameRun(old, expected) {
+	if !ok || !container.SameRun(expected, expected) || container.SameRun(admission.old, expected) {
 		return errors.New("the new-session recipe could not confirm a new box run; inspect the restart operation before another effect")
 	}
 	if _, err := c.CheckExpectedRun(ctx, name, "starting the replacement holder"); err != nil {
 		return err
 	}
 	var updated bool
-	if _, err := ensureAgentSession(withNewSessionListenerOwner(ctx, name), c, space, name, errw, true, &updated, sessionStartOptions{}); err != nil {
+	if _, err := ensureAgentSession(withNewSessionListenerOwner(ctx, name), c, space, name, errw, true, &updated, launch); err != nil {
 		return err
 	}
 	if _, err := c.CheckExpectedRun(ctx, name, "reading the replacement holder"); err != nil {
@@ -250,23 +327,39 @@ func finishNewSessionRestart(ctx context.Context, c *container.Client, space, na
 	if err != nil {
 		return err
 	}
-	v := controllerBoxView{State: b, Config: b.Config}
-	l := verifiedRecipeLaunch(v)
-	if l.BoxID == "" || l.Generation == 0 || l.Holder == "" || b.Conversation.Launch.Kind == agentsession.KindResume {
+	result, ok := newSessionReplacement(controllerBoxView{State: b, Config: b.Config}, admission.from, expected)
+	if !ok {
 		return errors.New("the new managed holder could not be verified; inspect the box session before another effect")
 	}
-	return json.NewEncoder(out).Encode(newSessionRestartResult{
+	return json.NewEncoder(out).Encode(result)
+}
+
+func newSessionReplacement(v controllerBoxView, from newSessionRestartTarget, expected container.Run) (newSessionRestartResult, bool) {
+	l := verifiedRecipeLaunch(v)
+	if l.BoxID == "" || l.BoxID != from.BoxID || l.Holder == from.Holder || l.Generation <= from.Generation ||
+		!v.State.Session.Tracked || v.State.Session.LaunchPolicy != agentbox.AgentSessionNew {
+		return newSessionRestartResult{}, false
+	}
+	kind := v.State.Conversation.Launch.Kind
+	if kind != agentsession.KindAssign && kind != agentsession.KindLearn {
+		return newSessionRestartResult{}, false
+	}
+	return newSessionRestartResult{
 		BoxID: l.BoxID, Launch: recipeLaunch{Holder: l.Holder, Generation: l.Generation}, Run: expected,
-	})
+	}, true
 }
 
 func restartRecipeBox(ctx context.Context, target controllerTarget, box string, current recipeRuntime, proof recipe.NewSessionRestartProof) (recipeRuntime, error) {
-	from, err := json.Marshal(newSessionRestartTarget{BoxID: current.BoxID, Generation: current.Launch.Generation, Holder: current.Launch.Holder, Enrollment: proof.Enrollment, ForegroundID: proof.ForegroundID, LastNonFocus: &proof.LastNonFocus, Interrupt: proof.Interrupt, WakeOverride: proof.WakeOverride})
+	from, err := json.Marshal(newSessionRestartTarget{
+		BoxID: current.BoxID, Generation: current.Launch.Generation, Holder: current.Launch.Holder, Selector: current.Launch.Selector,
+		Enrollment: proof.Enrollment, ForegroundID: proof.ForegroundID, LastNonFocus: &proof.LastNonFocus,
+		Interrupt: proof.Interrupt, WakeOverride: proof.WakeOverride, Wake: proof.Wake, Consumer: proof.Consumer,
+	})
 	if err != nil {
 		return recipeRuntime{}, err
 	}
 	req := controller.Request{ID: rand.Text(), Method: "box.restart", Space: target.Space, Args: []string{box}, Dash: -1,
-		Flags: map[string][]string{newSessionRestartFlag: {string(from)}, "no-attach": {"true"}, "no-autoupdate": {"true"}, newSessionFlag: {"true"}}}
+		Flags: map[string][]string{newSessionRestartFlag: {string(from)}, "no-attach": {"true"}, "no-autoupdate": {"true"}, sessionFlag: {"new"}}}
 	var out, diag bytes.Buffer
 	lookup := fmt.Sprintf("From the host, inspect yoloctl space operation %s %s.", target.Space, req.ID)
 	if err := target.Call(ctx, req, controller.ClientIO{Out: &out, Err: &diag}); err != nil {
@@ -285,7 +378,7 @@ func restartRecipeBox(ctx context.Context, target controllerTarget, box string, 
 	}
 	var result newSessionRestartResult
 	if decodeBoundedJSON(&out, &result, 4096) != nil || result.BoxID != current.BoxID ||
-		result.Launch.Holder == "" || result.Launch.Holder == current.Launch.Holder ||
+		result.Launch.Holder == "" || result.Launch.Holder == current.Launch.Holder || result.Launch.Declaration != "" || result.Launch.Selector != "" ||
 		result.Launch.Generation <= current.Launch.Generation || !container.SameRun(result.Run, result.Run) {
 		return recipeRuntime{}, fmt.Errorf("restart request %s has no confirmed replacement. %s", req.ID, lookup)
 	}

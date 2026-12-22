@@ -250,7 +250,7 @@ esac
 		if err := os.Remove(inspectPath); err != nil {
 			t.Fatal(err)
 		}
-		if err := runChatDataUpgradeLocked(ctx, store.Space, chatDataUpgradeRequest{chatDataUpgradePlan: plans, RecordVMRetirement: true}, store, retirements, io.Discard); err != nil {
+		if _, err := runChatDataUpgradeLocked(ctx, store.Space, chatDataUpgradeRequest{chatDataUpgradePlan: plans, RecordVMRetirement: true}, store, retirements, io.Discard); err != nil {
 			t.Fatal(err)
 		}
 		if len(plans.Targets) != 1 || !plans.verifiesRetirement(plans.Targets[0], retirements.Read(member.BoxID)) {
@@ -306,7 +306,7 @@ esac
 	previous, parseErr := agentbox.ParseManifest(got)
 	fixed, _, _ := bytes.Cut(got, []byte("mounts:\n"))
 	fixed = bytes.Replace(fixed, []byte("no_default_prompt: true\n"), nil, 1)
-	next, err := agentbox.ParseManifest(append(bytes.Clone(fixed), []byte("    - yolo.team\n")...))
+	next, err := agentbox.ParseUpgradeManifest(append(bytes.Clone(fixed), []byte("    - yolo.team\n")...))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -370,7 +370,7 @@ esac
 		}}
 	}
 	var notice bytes.Buffer
-	if err := runChatDataUpgradeLocked(retryCtx, store.Space, chatDataUpgradeRequest{chatDataUpgradePlan: *plan}, store, retirements, &notice); err != nil {
+	if _, err := runChatDataUpgradeLocked(retryCtx, store.Space, chatDataUpgradeRequest{chatDataUpgradePlan: *plan}, store, retirements, &notice); err != nil {
 		t.Fatal(err)
 	}
 	if creates != 1 || stopped || notice.String() != overwriteLine(memberName) {

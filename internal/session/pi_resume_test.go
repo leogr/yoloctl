@@ -105,7 +105,7 @@ func TestManagedPiResumeRefusalSurvivesFinalRedraw(t *testing.T) {
 	held := view.vt.Mode(2026)
 	view.mu.Unlock()
 	grid := strings.Join(final, "\n")
-	const command = "yoloctl box restart box --space other-space --new-session"
+	const command = "yoloctl box restart box --space other-space --agent-session=new"
 	if err != nil || held || !strings.Contains(grid, "LAST_APP_FRAME") ||
 		strings.Count(grid, "Could not verify the saved Pi conversation.") != 1 ||
 		strings.Count(grid, command) != 1 {

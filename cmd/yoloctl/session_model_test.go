@@ -30,9 +30,9 @@ func TestManagedModelClaudeLaunch(t *testing.T) {
 		{name: "native alias", kind: agentsession.KindAssign, requested: "opus", flags: []string{"--model", "opus", "--effort", "medium"}},
 		{name: "literal", requested: "vendor:model/version", extra: []string{"--", "--model", "part of prompt"}, flags: []string{"--model", "vendor:model/version", "--effort", "medium"}},
 		{name: "effort alone", flags: []string{"--effort", "medium"}},
-		{name: "raw pair override", requested: "opus", extra: []string{"--effort=high"}, reason: "overrides the requested model and effort"},
-		{name: "managed resume", requested: "opus", kind: agentsession.KindResume, reason: "resuming with"},
-		{name: "native resume", requested: "opus", extra: []string{"-rconversation"}, reason: "resuming with"},
+		{name: "raw pair override", requested: "opus", extra: []string{"--effort=high"}, flags: []string{"--model", "opus", "--effort", "medium"}},
+		{name: "managed resume", requested: "opus", kind: agentsession.KindResume, reason: "The saved request is for a new conversation. yoloctl asked the agent to resume the previous conversation."},
+		{name: "native resume", requested: "opus", extra: []string{"-rconversation"}, flags: []string{"--model", "opus", "--effort", "medium"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := &agentbox.Config{Agent: "claude", Model: tc.requested, Effort: "medium", AgentExtraArgs: tc.extra}
@@ -76,24 +76,9 @@ func TestManagedModelFollowsTheAdapter(t *testing.T) {
 	}
 }
 
-func TestManagedModelRawCodexOptions(t *testing.T) {
-	for _, tc := range []struct {
-		args []string
-		want string
-	}{
-		{[]string{"-mgpt-6.2-sol"}, "-m"},
-		{[]string{"--model", "gpt-6.2-sol"}, "--model"},
-		{[]string{"--profile=custom"}, "--profile"},
-		{[]string{"-c", "model=override"}, "-c"},
-		{[]string{"-cmodel_reasoning_effort=high"}, "-c"},
-		{[]string{"--config", "model_reasoning_effort=high"}, "--config"},
-		{[]string{"--config=model=override"}, "--config"},
-		{[]string{"--config", "other_key=\"--model\"", "--", "--config=model=prompt"}, ""},
-	} {
-		if got := rawModelOption("codex", tc.args); got != tc.want {
-			t.Errorf("%q selects %q, want %q", tc.args, got, tc.want)
-		}
-	}
+func selectManagedModel(ctx context.Context, cfg *agentbox.Config, p *agentprofile.Profile, kind string, argv []string) ([]string, *session.ModelSelection, *agentprofile.Profile) {
+	m := resolveLaunchModel(ctx, cfg, p, kind, argv, nil)
+	return m.argv, m.selection, m.profile
 }
 
 func TestManagedModelTemplateClearAndSet(t *testing.T) {
@@ -177,7 +162,7 @@ func TestTrackedLaunchModelRequestFollowsResolvedTarget(t *testing.T) {
 		t.Fatalf("actual resume did not retain the saved conversation and prompt: %q", argv)
 	}
 	selection := f.marker[cfg.Name].ModelSelection
-	if selection == nil || selection.Model != "" || !strings.Contains(selection.Reason, "resuming with") {
+	if selection == nil || selection.Model != "" || !strings.Contains(selection.Reason, "The saved request is for a new conversation. yoloctl asked the agent to resume the previous conversation.") {
 		t.Fatalf("resume selection = %+v", selection)
 	}
 
@@ -238,13 +223,13 @@ func TestManagedModelAgyLaunch(t *testing.T) {
 	}{
 		{name: "before login", requested: "neon", effort: "xhigh", flags: []string{"--model", "gemini-4-neon", "--effort", "xhigh"}, lookups: 1},
 		{name: "template pair", requested: "hydrogen", effort: "high", flags: []string{"--model", "gemini-4-hydrogen", "--effort", "high"}, lookups: 1},
-		{name: "account version", requested: "neon", effort: "xhigh", models: modelcatalog.AgyCatalog{"gemini-5-neon"}, flags: []string{"--model", "gemini-5-neon", "--effort", "xhigh"}, lookups: 1},
-		{name: "missing known family", requested: "hydrogen", effort: "high", models: modelcatalog.AgyCatalog{"gemini-5-neon"}, reason: "no model for family \"hydrogen\"", lookups: 1},
-		{name: "literal missing from account", requested: "gemini-4-hydrogen", effort: "high", models: modelcatalog.AgyCatalog{"gemini-5-neon"}, flags: []string{"--model", "gemini-4-hydrogen", "--effort", "high"}, lookups: 1},
-		{name: "literal with effort", requested: "gemini-4-neon-high", effort: "xhigh", reason: "already includes its effort", flags: []string{"--model", "gemini-4-neon-high"}, lookups: 1},
-		{name: "raw pair override", requested: "hydrogen", effort: "high", extra: []string{"--effort=low"}, reason: "overrides the requested model and effort"},
-		{name: "managed resume", requested: "neon", effort: "xhigh", kind: agentsession.KindResume, reason: "resuming with"},
-		{name: "native resume", requested: "neon", effort: "xhigh", extra: []string{"--conversation=saved"}, reason: "resuming with"},
+		{name: "account version", requested: "neon", effort: "xhigh", models: modelcatalog.AgyCatalog{{ID: "gemini-5-neon"}}, flags: []string{"--model", "gemini-5-neon", "--effort", "xhigh"}, lookups: 1},
+		{name: "missing known family", requested: "hydrogen", effort: "high", models: modelcatalog.AgyCatalog{{ID: "gemini-5-neon"}}, flags: []string{"--model", "hydrogen", "--effort", "high"}, lookups: 1},
+		{name: "literal missing from account", requested: "gemini-4-hydrogen", effort: "high", models: modelcatalog.AgyCatalog{{ID: "gemini-5-neon"}}, flags: []string{"--model", "gemini-4-hydrogen", "--effort", "high"}, lookups: 1},
+		{name: "literal with effort", requested: "gemini-4-neon-high", effort: "xhigh", reason: "The agy model includes an effort. yoloctl left out the separate effort setting.", flags: []string{"--model", "gemini-4-neon-high"}, lookups: 1},
+		{name: "raw pair override", requested: "hydrogen", effort: "high", extra: []string{"--effort=low"}, flags: []string{"--model", "gemini-4-hydrogen", "--effort", "high"}, lookups: 1},
+		{name: "managed resume", requested: "neon", effort: "xhigh", kind: agentsession.KindResume, reason: "The saved request is for a new conversation. yoloctl asked the agent to resume the previous conversation."},
+		{name: "native resume", requested: "neon", effort: "xhigh", extra: []string{"--conversation=saved"}, flags: []string{"--model", "gemini-4-neon", "--effort", "xhigh"}, lookups: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls int
@@ -280,114 +265,52 @@ func TestManagedModelPiFreshArguments(t *testing.T) {
 		model, effort, provider, submitted string
 		flags                              []string
 	}{
-		{"opus", "", "", "opus", []string{"--model", "opus"}},
-		{"model-a", "off", "", "model-a", []string{"--model", "model-a", "--thinking", "off"}},
-		{"missing", "unsupported", "", "missing", []string{"--model", "missing", "--thinking", "unsupported"}},
 		{"one/model-a", "high", "one", "model-a", []string{"--provider", "one", "--model", "model-a", "--thinking", "high"}},
 		{"ONE/MODEL-A", "low", "ONE", "MODEL-A", []string{"--provider", "ONE", "--model", "MODEL-A", "--thinking", "low"}},
 		{"gateway/one/model-a:high", "off", "gateway", "one/model-a:high", []string{"--provider", "gateway", "--model", "one/model-a:high", "--thinking", "off"}},
 		{" one /Agent $A/Name ", " High ", " one ", "Agent $A/Name ", []string{"--provider", " one ", "--model", "Agent $A/Name ", "--thinking", " High "}},
-		{"/opus", "", "", "/opus", []string{"--model", "/opus"}},
-		{"one/", "", "", "one/", []string{"--model", "one/"}},
 		{"", "high", "", "", []string{"--thinking", "high"}},
 	} {
 		cfg := &agentbox.Config{Agent: "pi", Model: tc.model, Effort: tc.effort}
 		extra := []string{"--", "auth", "--thinking", "message"}
 		got, selection, _ := selectManagedModel(t.Context(), cfg, profile, agentsession.KindLearn, slices.Concat([]string{"pi"}, extra))
 		want := session.ModelSelection{Source: "pi argv", Provider: tc.provider, Model: tc.submitted, Effort: tc.effort}
+		if selection != nil {
+			want.Reason = selection.Reason
+		}
 		if !slices.Equal(got, slices.Concat([]string{"pi"}, tc.flags, extra)) || selection == nil || *selection != want {
 			t.Errorf("%q %q: argv %q, selection %+v, want %+v", tc.model, tc.effort, got, selection, want)
 		}
 	}
 }
 
-func TestManagedModelPiNativeOptions(t *testing.T) {
-	const (
-		command  = "yoloctl skipped the box model and effort for this Pi command"
-		manual   = "yoloctl skipped the box model and effort because a native session option was supplied"
-		resume   = "resuming with the conversation's native selection"
-		override = " in the native agent arguments overrides the requested model and effort"
-		id       = "0f8fad5b-d9cb-469f-a165-70867728950e"
-	)
-	check := func(kind, reason string, defaults []string, extra ...string) {
-		t.Helper()
-		var log strings.Builder
-		defer bindCLITestLogger(t, &log)()
-		profile := &agentprofile.Profile{Name: "copy", Adapter: "pi", Command: "pi", DefaultArgs: defaults}
-		cfg := &agentbox.Config{Agent: profile.Name, Model: "one/model-a", Effort: "high", AgentExtraArgs: extra}
-		args := slices.Concat([]string{profile.Command}, defaults, extra)
-		want := session.ModelSelection{Reason: reason}
-		wantArgs := slices.Clone(args)
-		if reason == "" {
-			want = session.ModelSelection{Provider: "one", Model: "model-a", Effort: "high", Source: "pi argv"}
-			wantArgs = slices.Insert(wantArgs, 1, "--provider", "one", "--model", "model-a", "--thinking", "high")
-		}
-		got, selection, _ := selectManagedModel(t.Context(), cfg, profile, kind, args)
-		if !slices.Equal(got, wantArgs) || selection == nil || *selection != want {
-			t.Fatalf("%s %q: got %q %+v, want %q %+v", kind, args, got, selection, wantArgs, want)
-		}
-		if strings.HasSuffix(reason, override) {
-			if strings.Count(log.String(), reason) != 1 || strings.Count(log.String(), override) != 1 {
-				t.Fatalf("%v warning %q", args, log.String())
-			}
-		} else if log.Len() != 0 {
-			t.Fatalf("%v unexpected warning %q", args, log.String())
-		}
+func TestManagedPiUnavailableMapKeepsLiteralAndIndependentEffort(t *testing.T) {
+	profile, err := agentprofile.Lookup("pi")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, name := range []string{"auth", "mcp", "config", "install", "remove", "uninstall", "update", "list"} {
-		check("", command, nil, name, "--model", "raw")
-		check("", command, []string{"--agent-dir", "dir"}, name, "--help")
-		check("", "", nil, "--system-prompt", name)
-		check("", "", nil, "--", name)
-	}
-	for _, flag := range []string{"-h", "--help", "-v", "--version", "--list-models"} {
-		check("", command, nil, flag)
-		check("", command, nil, "--model", "raw", flag)
-		check("", "", nil, "--", flag)
-		check("", "", nil, "-e", flag)
-		check("", "", nil, "--system-prompt", flag)
-	}
-	check("", command, nil, "--list-models", "opus")
-	check("", command, nil, "--model", "raw", "--export", "session.jsonl")
-	check("", command, nil, "--export", "--models", "foo")
-	check("", command, nil, "--export", "session.jsonl", "--export")
-	check("", command, nil, "--export", "", "--export", "session.jsonl", "--", "out.html")
-	check("", "", nil, "--export")
-	check("", "", nil, "--export", "")
-	check("", "", nil, "--export", "session.jsonl", "--export", "")
-	check("", "", nil, "--export", "--version", "--export", "")
-	check("", "", nil, "--system-prompt", "--export", "session.jsonl")
-	check("", "", nil, "--", "--export", "session.jsonl")
-	for _, option := range []string{"--model", "--models", "--provider", "--thinking"} {
-		check("", option+override, []string{option, "foo:high"}, "-r", "--model", "other")
-		check(agentsession.KindResume, option+override, nil, "--session", id, option, "*")
-		check("", "", nil, option)
-		check("", "", nil, option+"=foo")
-		check("", "", nil, "--", option, "foo")
-	}
-	for _, operand := range []string{"--api-key", "--system-prompt", "--append-system-prompt", "--name", "-n", "--session-dir", "--tools", "-t", "--exclude-tools", "-xt", "--extension", "-e", "--skill", "--prompt-template", "--theme"} {
-		check("", "", nil, operand, "--models", "foo")
-		check("", "", nil, operand, "--continue")
-	}
-	check("", "--models"+override, nil, "--system-prompt", "--", "--models", "*")
-	check("", "--models"+override, nil, "--extension", "addon", "--extra-flag", "--models", "foo")
-	check("", "--models"+override, nil, "--agent-dir", "--", "--models", "foo")
-	check("", "", nil, "--agent-dir", "--model", "prompt")
-	check("", command, nil, "--agent-dir", "one", "--agent-dir", "two", "auth")
-	check("", "", nil, "say", "auth")
-	check(agentsession.KindResume, resume, nil, "--session", id)
-	for _, opt := range []string{"--continue", "-c", "--resume", "-r"} {
-		check("", manual, nil, opt)
-	}
-	for _, opt := range []string{"--session", "--session-id", "--fork"} {
-		check("", manual, []string{opt, id})
-	}
-	for _, args := range [][]string{{"--no-session"}, {"--no-session", "--session-id", id}, {"--session-id", id, "--no-session"}} {
-		check("", "", nil, args...)
-		check("", "--model"+override, []string{"--model", "raw"}, args...)
+	cfg := &agentbox.Config{Agent: "pi", Model: "team/sol", Effort: "high"}
+	got := resolveLaunchModel(t.Context(), cfg, profile, agentsession.KindLearn, []string{"pi"}, nil)
+	if !slices.Equal(got.argv, []string{"pi", "--provider", "team", "--model", "sol", "--thinking", "high"}) || got.request.Level != "high" || got.request.Key != "" || got.selection.Reason != "Model team/sol is not mapped. yoloctl passed it unchanged." {
+		t.Fatalf("Pi literal: %+v", got)
 	}
 }
 
+func TestManagedPiPrefixBeforePersonalOptions(t *testing.T) {
+	p, err := agentprofile.Lookup("pi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	table := &modelcatalog.Catalog{Version: "1.10.0", Families: map[string]modelcatalog.Model{"provider/sol": {ID: "provider/route/ID:2"}}}
+	for _, extra := range [][]string{{"mcp"}, {"--session", "personal"}, {"--model", "other", "--", "prompt"}, {"", " ", "a\\b"}} {
+		cfg := &agentbox.Config{Agent: "pi", Model: "provider/sol", Effort: "high", AgentExtraArgs: extra}
+		m := resolveLaunchModel(t.Context(), cfg, p, agentsession.KindLearn, []string{"pi", "-e", "extension"}, table)
+		want := []string{"pi", "--provider", "provider", "--model", "route/ID:2", "--thinking", "high", "-e", "extension"}
+		if !slices.Equal(m.argv, want) || m.request.Key != "provider/route/ID:2" || m.request.Level != "high" || m.selection.Provider != "provider" {
+			t.Fatal(m)
+		}
+	}
+}
 func TestManagedModelOpenCodeFreshArguments(t *testing.T) {
 	const missing = "yoloctl skipped the box effort. To request effort, use the full OpenCode model key in the form provider/model."
 	for _, tc := range []struct {
@@ -453,12 +376,8 @@ func TestManagedModelOpenCodeNativeOptions(t *testing.T) {
 		if !slices.Equal(got, wantArgs) || selection == nil || *selection != want || (launch != p) != (reason == "") {
 			t.Fatalf("%q: got %q %+v; want %q %+v", args, got, selection, wantArgs, want)
 		}
-		if strings.HasSuffix(reason, override) {
-			if strings.Count(log.String(), reason) != 1 || strings.Count(log.String(), override) != 1 {
-				t.Fatalf("warning %q", log.String())
-			}
-		} else if log.Len() != 0 {
-			t.Fatalf("unexpected warning %q", log.String())
+		if log.Len() != 0 {
+			t.Fatalf("resolution must defer notices to dispatch: %q", log.String())
 		}
 	}
 	for _, opt := range []string{"-m", "--m", "--model", "--variant"} {
@@ -497,62 +416,13 @@ func TestManagedModelOpenCodeNativeOptions(t *testing.T) {
 	check("", "", "--prompt=--model", "--mini=false")
 }
 
-func TestManagedModelManualContinuationOnCopies(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	const resume = "resuming with the conversation's native selection"
-	for _, agent := range []string{"claude", "agy"} {
-		selector, model := "-rID", "opus"
-		if agent == "agy" {
-			selector, model = "--conversation=ID", "neon"
-		}
-		for _, tc := range []struct {
-			name            string
-			defaults, extra []string
-			reason          string
-		}{
-			{"profile", []string{"--continue"}, nil, resume},
-			{"box", nil, []string{"--continue"}, resume},
-			{"attached", []string{selector}, nil, resume},
-			{"native override", []string{"--continue"}, []string{"--model", "raw"}, "--model in the native agent arguments overrides the requested model and effort"},
-			{"prompt", []string{"--"}, []string{"--continue"}, ""},
-		} {
-			t.Run(agent+"/"+tc.name, func(t *testing.T) {
-				p, err := agentprofile.Lookup(agent)
-				if err != nil {
-					t.Fatal(err)
-				}
-				p.Name = "manual-" + agent
-				p.DefaultArgs = append(p.DefaultArgs, tc.defaults...)
-				if err := p.Save(); err != nil {
-					t.Fatal(err)
-				}
-				calls := 0
-				ctx := context.WithValue(t.Context(), agyLaunchCatalogKey{}, agyCatalogLookup(func() (modelcatalog.AgyCatalog, string) { calls++; return nil, "" }))
-				cfg := &agentbox.Config{Agent: p.Name, AgentSession: &agentbox.AgentSession{Resume: agentbox.AgentSessionResumeManual}, AgentExtraArgs: tc.extra}
-				native, _, err := resolveSessionArgv(ctx, cfg)
-				if err != nil {
-					t.Fatal(err)
-				}
-				cfg.Model, cfg.Effort = model, "high"
-				got, selection, err := resolveSessionArgv(ctx, cfg)
-				if err != nil || selection == nil {
-					t.Fatalf("launch %q: %+v %v", got, selection, err)
-				}
-				if tc.reason != "" {
-					if !slices.Equal(native, got) || calls != 0 || *selection != (session.ModelSelection{Reason: tc.reason}) {
-						t.Fatalf("changed %q to %q (%+v), lookups=%d", native, got, selection, calls)
-					}
-					return
-				}
-				wantModel := model
-				if agent == "agy" {
-					wantModel = "gemini-4-neon"
-				}
-				want := slices.Insert(native, slices.Index(native, p.Command)+1, "--model", wantModel, "--effort", "high")
-				if !slices.Equal(got, want) || selection.Model != wantModel || selection.Effort != "high" || (agent == "agy" && calls != 1) {
-					t.Fatalf("fresh %q %+v, want %q", got, selection, want)
-				}
-			})
+func TestManagedModelUnmanagedPreservesPersonalSuffix(t *testing.T) {
+	for _, agent := range []string{"claude", "agy", "pi", "codex"} {
+		extra := []string{"--continue", "--model", "personal", "--", "", " "}
+		cfg := &agentbox.Config{Agent: agent, AgentSession: &agentbox.AgentSession{Default: agentbox.AgentSessionUnmanaged}, AgentExtraArgs: extra, Model: "team/model", Effort: "high"}
+		got, selection, err := resolveSessionArgv(t.Context(), cfg)
+		if err != nil || selection == nil || selection.Reason != "For this launch, --agent-session=unmanaged was in effect. yoloctl left out the saved model and effort." || len(got) < len(extra) || !slices.Equal(got[len(got)-len(extra):], extra) || slices.Contains(got, "team/model") {
+			t.Fatalf("%s: %q %+v %v", agent, got, selection, err)
 		}
 	}
 }

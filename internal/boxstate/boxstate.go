@@ -100,6 +100,7 @@ type ReasonCode string
 
 const (
 	ReasonDeclarationInvalid ReasonCode = "declaration_invalid"
+	ReasonSchemaOne          ReasonCode = "box_schema_one"
 	ReasonRuntimeUnavailable ReasonCode = "runtime_unavailable"
 	ReasonRuntimeProbeFailed ReasonCode = "runtime_probe_failed"
 	ReasonContainerMissing   ReasonCode = "container_missing"
@@ -126,6 +127,8 @@ const (
 	// that only a new container resolves: its create or recreate cannot work.
 	// The message names the space recreation.
 	ReasonProgramSetDamaged ReasonCode = "program_set_damaged"
+	ReasonModelDiffers      ReasonCode = agentsession.ReasonModelDiffers
+	ReasonModelDrift        ReasonCode = agentsession.ReasonModelDrift
 )
 
 type Reason struct {
@@ -146,9 +149,15 @@ type SessionInfo struct {
 	// marker, empty when tokenless or unread. It binds the session to a
 	// conversation record; it is not shown.
 	LaunchToken string `json:"-"`
+	// LaunchPolicy and Tracked come from the matching ready holder, independent
+	// of the declaration. An empty policy means the launch mode is unavailable.
+	LaunchPolicy string `json:"launch_policy,omitempty"`
+	Tracked      bool   `json:"tracked,omitempty"`
 	// ModelSelection comes from the marker for the matching ready holder.
 	ModelSelection    *session.ModelSelection `json:"-"`
 	modelStatsSession string
+	launchRun         session.RunIdentity
+	launchRunMatched  bool
 }
 
 type Box struct {
@@ -168,6 +177,7 @@ type Box struct {
 	PromptText PromptText `json:"prompt_text"`
 
 	Config      *agentbox.Config     `json:"-"`
+	ModelNotice string               `json:"model_notice,omitempty"`
 	ConfigError string               `json:"config_error,omitempty"`
 	Container   *container.Container `json:"-"`
 	RuntimeText string               `json:"runtime_status,omitempty"`
@@ -198,6 +208,8 @@ type Resolver struct {
 	Conversation func(context.Context, Box) *agentsession.Status
 	// HolderStats samples the build and identity of a known running holder.
 	HolderStats func(context.Context, string) (SessionBuild, session.Stats)
+	// HolderRun reads the current exact container run for mode-aware markers.
+	HolderRun func(context.Context, string, string) session.RunIdentity
 	// Launcher reads how a box's container takes a managed session. Nil
 	// skips it; a failed read adds nothing (it is a warning only).
 	Launcher func(ctx context.Context, space, name string) (agentbox.LauncherSupport, error)
@@ -234,6 +246,7 @@ func NewResolver() Resolver {
 			return info
 		},
 		HolderStats: readHolderStats,
+		HolderRun:   readHolderRun,
 		Conversation: func(ctx context.Context, b Box) *agentsession.Status {
 			// Records live on the native disk; only a worker can read them.
 			if !spaceenv.Native() || b.Config == nil || !b.Config.HasAgent() {
@@ -241,9 +254,18 @@ func NewResolver() Resolver {
 			}
 			profile, err := agentprofile.LookupForBox(b.Config.Agent)
 			if err != nil {
-				return &agentsession.Status{Provider: b.Config.Agent, Policy: "unknown", Note: "agent profile unavailable: " + err.Error()}
+				policy := b.Config.SessionDefault()
+				if policy == "" {
+					policy = "keep (not set)"
+				}
+				return &agentsession.Status{Provider: b.Config.Agent, Policy: policy, Note: "agent profile unavailable: " + err.Error()}
 			}
-			return agentsession.DescribeContext(ctx, b.Config, profile, b.Session.State == SessionRunning, b.Session.LaunchToken)
+			run := container.Run{ID: b.Session.launchRun.ContainerID, StartedAt: b.Session.launchRun.StartedAt, PID: b.Session.launchRun.PID}
+			if run.ID == "" && b.Container != nil {
+				run.ID = b.Container.ID
+			}
+			ctx = agentsession.WithSelectionRun(ctx, run)
+			return agentsession.DescribeLaunchContext(ctx, b.Config, profile, b.Session.State == SessionRunning || b.Session.State == SessionUnknown && b.Runtime != RuntimeStopped && b.Runtime != RuntimeMissing, b.Session.LaunchToken, b.Session.LaunchPolicy, b.Session.Tracked, b.Session.ModelSelection)
 		},
 		Launcher: func(ctx context.Context, space, name string) (agentbox.LauncherSupport, error) {
 			// Only a native worker can read the box's runtime record.
@@ -556,7 +578,11 @@ func declaredBoxes(space string, load func(string, string) (*agentbox.Config, er
 		if err != nil {
 			b.Declaration = DeclarationInvalid
 			b.ConfigError = err.Error()
-			b.Reasons = append(b.Reasons, Reason{Code: ReasonDeclarationInvalid, Message: err.Error()})
+			code := ReasonDeclarationInvalid
+			if errors.Is(err, agentbox.ErrSchemaOne) {
+				code = ReasonSchemaOne
+			}
+			b.Reasons = append(b.Reasons, Reason{Code: code, Message: err.Error()})
 		} else {
 			b.Config = cfg
 		}
@@ -675,22 +701,83 @@ func ProbeHolder(ctx context.Context, c *container.Client, name string) (Session
 // the optional per-view pass. The handshake binds selection to a ready holder.
 func probeHolderMarker(ctx context.Context, c *container.Client, name string, info *SessionInfo) {
 	if m, ok := session.ReadVMMarker(ctx, c, name); ok {
-		info.Holder, info.LaunchToken = m.Identity(), m.LaunchToken
-		info.ModelSelection, info.modelStatsSession = m.ModelSelection, m.ModelStatsSession
+		info.setMarker(m)
 	}
 	info.Build = SessionBuildUnknown
 	if !defersInventoryDetails(ctx) {
+		if info.LaunchPolicy != "" {
+			info.matchHolderRun(readCurrentHolderRun(ctx, c, name))
+		}
 		info.acceptHolderStats(readHolderStats(ctx, name))
 	}
+}
+
+// setMarker copies private marker evidence before completing the ready-holder check.
+func (info *SessionInfo) setMarker(m session.Marker) {
+	info.Holder, info.LaunchToken = m.Identity(), m.LaunchToken
+	info.ModelSelection, info.modelStatsSession = m.ModelSelection, m.ModelStatsSession
+	info.LaunchPolicy, info.Tracked, info.launchRun = m.LaunchPolicy, m.Tracked, m.Run
+}
+
+// VerifyMarker applies the inventory holder proof to a marker obtained by a
+// caller that retains probe errors, such as box session.
+func VerifyMarker(ctx context.Context, c *container.Client, name string, marker session.Marker) SessionInfo {
+	info := SessionInfo{State: SessionRunning, Build: SessionBuildUnknown}
+	info.setMarker(marker)
+	if marker.LaunchPolicy != "" {
+		info.matchHolderRun(readCurrentHolderRun(ctx, c, name))
+	}
+	if marker.ModelStatsSession != "" || marker.LaunchPolicy != "" {
+		info.acceptHolderStats(readHolderStats(ctx, name))
+	}
+	return info
 }
 
 func (info *SessionInfo) acceptHolderStats(build SessionBuild, stats session.Stats) {
 	if build != "" {
 		info.Build = build
 	}
-	if build != SessionBuildCurrent || stats.Session == "" || stats.Session != info.modelStatsSession {
+	matched := build == SessionBuildCurrent && stats.Session != "" && stats.Session == info.modelStatsSession
+	// An explicit other-build answer proves the holder answered, even
+	// though its stats counters cannot be read with this build. Legacy
+	// markers predate mode and run evidence; retain their token association.
+	// New markers must match the run as well.
+	if build == SessionBuildOther && info.State == SessionRunning &&
+		info.modelStatsSession != "" && (stats.Session == "" || stats.Session == info.modelStatsSession) &&
+		(info.LaunchPolicy == "" || info.launchRunMatched) && info.Holder != "" &&
+		session.ValidLaunchToken(info.LaunchToken) && session.ValidLaunchPolicy(info.LaunchPolicy, info.Tracked) {
 		info.ModelSelection = nil
+		return
 	}
+	if !matched || !session.ValidLaunchPolicy(info.LaunchPolicy, info.Tracked) ||
+		info.LaunchPolicy != "" && (!info.launchRunMatched || info.Holder == "" || !session.ValidLaunchToken(info.LaunchToken)) {
+		info.ModelSelection = nil
+		// Older tracked records can still be attributed by their matching token
+		// when their marker predates the independent stats digest. For a marker
+		// carrying a digest or launch mode, failed verification proves no binding.
+		if info.modelStatsSession != "" || info.LaunchPolicy != "" {
+			info.LaunchToken = ""
+		}
+		info.LaunchPolicy, info.Tracked = "", false
+	}
+}
+
+func readHolderRun(ctx context.Context, space, name string) session.RunIdentity {
+	return readCurrentHolderRun(ctx, container.New(space), name)
+}
+
+func readCurrentHolderRun(ctx context.Context, c *container.Client, name string) session.RunIdentity {
+	d, err := c.Inspect(ctx, name)
+	if err != nil || d == nil || !d.Running || d.AmbiguousTaskStateObserved {
+		return session.RunIdentity{}
+	}
+	return session.RunIdentity{ContainerID: d.ID, PID: d.PID, StartedAt: d.StartedAt}
+}
+
+func (info *SessionInfo) matchHolderRun(current session.RunIdentity) {
+	old := info.launchRun
+	info.launchRunMatched = old.Valid() && current.Valid() && old.ContainerID == current.ContainerID &&
+		old.StartedAt == current.StartedAt && old.PID == current.PID
 }
 
 // sessionBuild classifies a stats handshake: only the holder's explicit
@@ -761,6 +848,26 @@ func sortBoxes(boxes []Box) {
 		}
 		return boxes[i].Name < boxes[j].Name
 	})
+}
+
+// ModelComparisonReasons are appended only when projecting a public view.
+// They do not enter reconciliation or lifecycle decision inputs.
+func ModelComparisonReasons(st *agentsession.Status) []Reason {
+	var reasons []Reason
+	for _, reason := range st.Comparisons() {
+		reasons = append(reasons, Reason{Code: ReasonCode(reason.Code), Message: reason.Message})
+	}
+	return reasons
+}
+
+func (b Box) ViewReasons() []Reason {
+	reasons := slices.Clone(b.Reasons)
+	for _, reason := range ModelComparisonReasons(b.Conversation) {
+		if !slices.ContainsFunc(reasons, func(r Reason) bool { return r.Code == reason.Code }) {
+			reasons = append(reasons, reason)
+		}
+	}
+	return reasons
 }
 
 func ReasonSummary(reasons []Reason) string {

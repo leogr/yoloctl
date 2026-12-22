@@ -18,6 +18,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/terminal"
 	"github.com/leogr/yoloctl/internal/termio"
@@ -28,8 +29,8 @@ import (
 const bughuntLBWorker = "bughunt-lb-typeahead"
 
 // The controller's worker for the test below: the real attachToSession (its
-// checkpoint, raw mode and relay), with a stand-in only for the holder's
-// socket. It runs when RunWorker starts this test binary as its worker.
+// checkpoint, raw mode and relay), with a stand-in for the holder's
+// marker and socket. It runs when RunWorker starts this test binary as its worker.
 func runBughuntLB1Worker() {
 	var work controller.WorkerInput
 	if err := json.NewDecoder(os.NewFile(3, "request")).Decode(&work); err != nil {
@@ -161,6 +162,9 @@ func runBughuntLB1Worker() {
 			waitTyped(probe)
 			return true
 		}
+		probeVMMarkerFn = func(context.Context, *container.Client, string) (session.Marker, bool, error) {
+			return session.Marker{HolderPID: 7, StartedAt: time.Unix(100, 0)}, true, nil
+		}
 		root := &cobra.Command{Use: "yoloctl", SilenceErrors: true, SilenceUsage: true}
 		box := &cobra.Command{Use: "box"}
 		attach := &cobra.Command{Use: "attach", RunE: func(*cobra.Command, []string) error { return errors.New("fixture entered ordinary attach setup") }}
@@ -186,7 +190,7 @@ func runBughuntLB1Worker() {
 // box starts, types a first line and Enter. The controller keeps that input
 // and delivers it after the setup, in order. The agent must receive the keys
 // as typed: Enter is CR. (Real controller server, client call, worker PTY and
-// attachToSession; the holder's socket is the only stand-in.)
+// attachToSession; the holder's marker and socket are stand-ins.)
 func TestBughuntLB1EnterTypedDuringAttachSetupReachesTheAgentAsTyped(t *testing.T) {
 	t.Setenv("YOLOCTL_HOME", t.TempDir())
 	for _, branch := range []string{"setup", "active"} {

@@ -23,6 +23,7 @@ import (
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/ocifeature"
 	"github.com/leogr/yoloctl/internal/recipe"
+	"github.com/leogr/yoloctl/internal/spacearchive"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/strictyaml"
 	"gopkg.in/yaml.v3"
@@ -45,10 +46,11 @@ type catalogItemReading struct {
 }
 
 type catalogBoxReading struct {
-	Grants   []capabilities.EffectiveCapability `json:"capabilities,omitempty"`
-	Policy   string                             `json:"policy,omitempty"`
-	Requires []hostdefinitions.Key              `json:"requires,omitempty"`
-	Problem  string                             `json:"problem,omitempty"`
+	ModelNotice string                             `json:"model_notice,omitempty"`
+	Grants      []capabilities.EffectiveCapability `json:"capabilities,omitempty"`
+	Policy      string                             `json:"policy,omitempty"`
+	Requires    []hostdefinitions.Key              `json:"requires,omitempty"`
+	Problem     string                             `json:"problem,omitempty"`
 }
 
 type catalogReading struct {
@@ -135,7 +137,11 @@ func inspectImportCatalog(ctx context.Context, probe catalogProbe) catalogReadin
 	for name, raw := range probe.Boxes {
 		cfg, err := agentbox.ParseManifest(raw)
 		if err != nil {
-			result.Boxes[name] = catalogBoxReading{Problem: "invalid box declaration"}
+			problem := "invalid box declaration"
+			if errors.Is(err, agentbox.ErrSchemaOne) {
+				problem = spacearchive.ErrSchemaOne.Error()
+			}
+			result.Boxes[name] = catalogBoxReading{Problem: problem}
 			continue
 		}
 		reading := inspectImportBox(cfg)
@@ -147,6 +153,10 @@ func inspectImportCatalog(ctx context.Context, probe catalogProbe) catalogReadin
 		if probe.Resolve && reading.Problem == "" {
 			if err := requireResolvableManifestWithGrants(ctx, cfg, probe.Space); err != nil {
 				reading.Problem = "box cannot resolve its policy, image, session or triggers"
+				var resume *missingResumeCommand
+				if errors.As(err, &resume) {
+					reading.Problem = resume.Error()
+				}
 				var missing *recipe.MissingItem
 				if errors.As(err, &missing) {
 					reading.Problem = fmt.Sprintf("install named recipe or screen set %q in the destination recipe catalog before retrying", missing.Name)
@@ -154,6 +164,7 @@ func inspectImportCatalog(ctx context.Context, probe catalogProbe) catalogReadin
 			} else if err := rejectAccountRootBinds(cfg); err != nil {
 				reading.Problem = "box binds intersect managed storage"
 			} else if data, err := strictyaml.Marshal(cfg); err == nil {
+				reading.ModelNotice = storedModelNotice(cfg)
 				result.Resolved[name] = data
 			} else {
 				reading.Problem = "cannot encode the validated box declaration"
@@ -248,6 +259,10 @@ func inspectImportItem(key hostdefinitions.Key) catalogItemReading {
 		// Parser errors can include the value of an invalid field. The plan
 		// and normal command output only name the definition and the problem.
 		result.Problem = "definition could not be loaded or validated"
+		var retired *agentbox.RetiredSessionError
+		if key.Kind == hostdefinitions.Template && errors.As(err, &retired) {
+			result.Problem = retired.Error()
+		}
 	}
 	for _, dep := range result.Requires {
 		switch dep.Kind {

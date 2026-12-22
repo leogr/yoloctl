@@ -29,7 +29,6 @@ secret_injection:
 session:
   id_format: uuid
   resume_argv: ["{{command}}", "--session", "{{session_id}}"]
-  reserved_args: ["--session", "--session-id", "--resume", "-r", "--continue", "-c", "--fork", "--no-session"]
   observe:
     push: pi
     selection: reported

@@ -8,11 +8,16 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/logging"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
+	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 	"golang.org/x/sys/unix"
 )
@@ -44,7 +49,27 @@ func stopWorkloadRecords() (*os.File, error) {
 // asks for one step record per stopped box on stdout; without it (or from an
 // older host, which sends nothing) the helper keeps its stderr notices.
 type stopWorkloadsRequest struct {
+	// Export uses the existing inventory to check schema before the first
+	// stop. Ordinary shutdown must still be able to stop every box.
+	Export   bool `json:"export,omitempty"`
 	Progress bool `json:"progress,omitempty"`
+}
+
+func (req stopWorkloadsRequest) stop(ctx context.Context, space string, boxes []boxstate.Box, notice io.Writer, steps *prettylog.Logger) error {
+	if req.Export {
+		if err := checkExportSchema(space, boxes); err != nil {
+			return err
+		}
+	}
+	// The drained helper has no worker channel. Read the already published
+	// account catalog at most once if a locked report fold needs it.
+	if native := spaceenv.Current(); native != nil && spaceOperationHeld(ctx) {
+		lookup := sync.OnceValues(func() (*modelcatalog.AgyState, error) {
+			return modelcatalog.OpenAgyState(filepath.Join(native.DiskMount, ".controller"))
+		})
+		ctx = context.WithValue(ctx, stopAgyStateKey{}, lookup)
+	}
+	return stopSpaceBoxes(ctx, space, boxes, notice, steps)
 }
 
 func readStopWorkloadsRequest(r io.Reader) (stopWorkloadsRequest, error) {
@@ -80,9 +105,9 @@ func endStopStep(step *prettylog.Step, err error) {
 // recreate, its output stays as it was. The helper's exit status alone decides
 // the result; the steps are presentation. An older helper ignores the request
 // and keeps its stderr notices. Nothing is retried.
-func runStopWorkloads(ctx context.Context, space string, errw io.Writer, progress bool) error {
-	if !progress {
-		return nativeInfrastructure(ctx, space, "stop-workloads", stopWorkloadsRequest{}, io.Discard, errw)
+func runStopWorkloads(ctx context.Context, space string, errw io.Writer, req stopWorkloadsRequest) error {
+	if !req.Progress {
+		return nativeInfrastructure(ctx, space, "stop-workloads", req, io.Discard, errw)
 	}
 	parent := ""
 	if step, ok := ctx.Value(cliStepContextKey{}).(*prettylog.Step); ok {
@@ -96,7 +121,7 @@ func runStopWorkloads(ctx context.Context, space string, errw io.Writer, progres
 			cliWarn(logging.Host, "box stop progress is not shown: %v", err)
 		}
 	}()
-	err := nativeInfrastructure(ctx, space, "stop-workloads", stopWorkloadsRequest{Progress: true}, pw, errw)
+	err := nativeInfrastructure(ctx, space, "stop-workloads", req, pw, errw)
 	_ = pw.Close()
 	<-done
 	return err

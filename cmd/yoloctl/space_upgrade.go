@@ -95,6 +95,7 @@ const (
 type spaceUpgradeOps struct {
 	sessionRestartOffer
 	chatHandled      map[string]string
+	chatNotStarted   []chatAgentNotStarted
 	room             func(context.Context) (managedchat.Status, error)
 	recreate         func(context.Context, spaceUpgradeRow) error
 	stop             func(context.Context, upgradeFinalStopTarget) (upgradeFinalStopResult, error)
@@ -208,7 +209,7 @@ func finishSpaceUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap, vm spac
 		cliNotice(logging.Host, "Chat access upgraded. Existing channel grants were kept. Use Invite to bring an absent box into a channel.")
 		cmd.SetContext(context.WithValue(cmd.Context(), chatAccessUpgradeKey{}, *migrated.Access))
 	}
-	chatHandled, err := applySpaceChatDataUpgrade(cmd, boot)
+	chatHandled, notStarted, err := applySpaceChatDataUpgrade(cmd, boot)
 	if err != nil {
 		if errors.Is(err, errChatDataUpgradeDeclined) {
 			cliNotice(logging.Host, "Chat data migration declined. Run yoloctl space upgrade %s when ready.", boot.Name)
@@ -227,6 +228,7 @@ func finishSpaceUpgrade(cmd *cobra.Command, boot *spaceconfig.Bootstrap, vm spac
 	if ops.chatHandled == nil {
 		ops.chatHandled = chatHandled
 	}
+	ops.chatNotStarted = notStarted
 	ops.participantStops = selected.participantStops
 	cliNotice(logging.Host, "Checking which boxes in %s need action.", boot.Name)
 	cliLog(slog.LevelDebug, logging.Host, "Selected controller build %s for space %s", boot.Bundle, boot.Name)
@@ -334,7 +336,11 @@ func classifySpaceUpgradeBox(space string, b boxstate.Box, d boxDriftView, statu
 		}
 		return r
 	}
+	blocked := blocksModelLaunch(b.Config, b.ModelNotice)
 	if b.Runtime == boxstate.RuntimeMissing && d.Drift == boxstate.DriftNeedsCreate {
+		if blocked {
+			return r
+		}
 		r.reason = fmt.Sprintf("no existing container; start explicitly with yoloctl box start %s --space %s if wanted", b.Name, space)
 		return r
 	}
@@ -373,6 +379,9 @@ func classifySpaceUpgradeBox(space string, b boxstate.Box, d boxDriftView, statu
 			r.reason = "recreation deferred until you want to use this box again"
 			r.command = upgradeRecreateCommand(space, b.Name)
 		case boxstate.DriftNeedsRestart, boxstate.DriftLiveOnly:
+			if blocked {
+				return r
+			}
 			r.reason = "saved changes apply on next start"
 			r.command = fmt.Sprintf("yoloctl box start %s --space %s", b.Name, space)
 		default:
@@ -406,11 +415,17 @@ func classifySpaceUpgradeBox(space string, b boxstate.Box, d boxDriftView, statu
 		}
 		r.command = upgradeRecreateCommand(space, b.Name)
 	case stale:
+		if blocked {
+			return r
+		}
 		r.action, r.reason = upgradeRestart, "session uses the previous build"
 		r.command = sessionRestartCommand(space, b.Name)
 	case b.Session.State == boxstate.SessionRunning && b.Session.Build != boxstate.SessionBuildCurrent:
 		return unavailable("could not identify the running session")
 	case d.Drift == boxstate.DriftNeedsRestart:
+		if blocked {
+			return r
+		}
 		r.action, r.confirm = upgradeRestart, true
 		r.reason = upgradeDriftReason(d, boxstate.ReasonDriftNeedsRestart)
 		r.command = sessionRestartCommand(space, b.Name)
@@ -442,7 +457,7 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) (re
 		defer func() { result = errors.Join(result, ops.selected.keptStopErr) }()
 	}
 	if err != nil {
-		return fmt.Errorf("controller updated, but box planning failed: %w", err)
+		return withAgentsNotStarted(fmt.Errorf("controller updated, but box planning failed: %w", err), ops.chatNotStarted)
 	}
 	pending := ordinaryUpgradeStopRows(rows)
 	if ops.selected != nil {
@@ -479,6 +494,9 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) (re
 		outstandingByBox[name] = len(outstanding)
 		outstanding = append(outstanding, line)
 	}
+	for _, box := range ops.chatNotStarted {
+		addOutstanding(box.Box, box.outstanding())
+	}
 	defer func() {
 		if len(ops.vm.declined) != 0 {
 			cliLogLines(prettylog.LevelWarn, logging.Host, "Space VM left as you chose", ops.vm.declined)
@@ -490,7 +508,11 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) (re
 			cliLogLines(prettylog.LevelWarn, logging.Host, "Boxes left as you chose", declined)
 		}
 		if len(outstanding) != 0 {
-			cliLogLines(prettylog.LevelWarn, logging.Host, "Outstanding box actions", outstanding)
+			level := prettylog.LevelWarn
+			if len(ops.chatNotStarted) != 0 {
+				level = slog.LevelError // nothing else names these failures
+			}
+			cliLogLines(level, logging.Host, "Outstanding box actions", outstanding)
 		}
 	}()
 	defer func() {
@@ -605,7 +627,7 @@ func runSpaceUpgrade(ctx context.Context, space string, ops spaceUpgradeOps) (re
 		}
 		if err != nil {
 			if reason := agentSessionFailureReason(ctx, err); r.kind == agentSession && reason != "" {
-				addOutstanding(r.box.Name, fmt.Sprintf("%s (agent session startup failed): %s", r.box.Name, reason))
+				addOutstanding(r.box.Name, chatAgentNotStarted{r.box.Name, reason}.outstanding())
 				continue
 			}
 			var exit *controller.ExitError
@@ -687,7 +709,9 @@ func spaceUpgradeSpecificEffects(r spaceUpgradeRow) []string {
 	var details []string
 	if r.kind == agentSession && r.drift.Upgrade != nil && r.drift.Upgrade.Running &&
 		(r.action == upgradeRestart || r.action == upgradeRecreate) {
-		if note := conversationNote(r.box); note != "" {
+		if blocksModelLaunch(r.box.Config, r.box.ModelNotice) {
+			details = append(details, "The replacement box will stay stopped until you start it after correcting the model.")
+		} else if note := conversationNote(r.box); note != "" {
 			details = append(details, "The box will try to start its agent session without attaching.", fmt.Sprintf("Box %s: %s", r.box.Name, note))
 		}
 	}

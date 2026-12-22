@@ -80,8 +80,14 @@ func prepareSessionLaunch(ctx context.Context, space, name string, replacing boo
 		return ctx, nil // finite lifecycle remains available without server attachment
 	}
 	c := container.New(space)
-	if !replacing && holderUnitActiveFn(ctx, c, name) {
-		return ctx, nil
+	if !replacing {
+		active, err := holderUnitStateFn(ctx, c, name)
+		if err != nil {
+			return ctx, err
+		}
+		if active {
+			return ctx, nil
+		}
 	}
 	if err := ensureSessionBinary(ctx, c); err != nil {
 		return ctx, err
@@ -359,7 +365,8 @@ func ensureAndAttachSession(ctx context.Context, c *container.Client, space, nam
 		return err
 	}
 	agentUpdated := alreadyUpdated
-	var piResumeToken string
+	var piResumeToken, joinHolder string
+	opts.joinHolder = &joinHolder
 	opts.piResumeAttachToken = &piResumeToken
 	agentName, err := ensureAgentSession(ctx, c, space, name, errw, noAutoupdate, &agentUpdated, opts)
 	if result, early := startupExitResult(err); early {
@@ -367,6 +374,9 @@ func ensureAndAttachSession(ctx context.Context, c *container.Client, space, nam
 	}
 	if err != nil {
 		return err
+	}
+	if joinHolder != "" {
+		ctx = withExpectedHolder(ctx, joinHolder)
 	}
 	attachErr := attachToSession(ctx, space, name)
 	var dial sessionDialError
@@ -453,25 +463,30 @@ func bindExpectedSessionRun(ctx context.Context, c *container.Client, name strin
 	return runs.Check(name, d, next)
 }
 
-// ensureAgentSession makes the named agentbox have a live session,
-// reviving box and session as needed (the deliberate divergence from
-// strict kubectl-attach: the session IS the box's main process, so
-// ensure-semantics keep day-2 UX one command):
-//
-//  1. Holder unit active → done.
-//  2. Tombstone present → report the detached exit once, clear it.
-//  3. Marker without a live unit while the container runs → the holder
-//     died and the session is an unrecoverable orphan (spike F2): error,
-//     pointing at recreate. yoloctl cannot adopt it and must not start
-//     a second session next to it.
-//  4. Container stopped → start it (same steps as `box start`,
-//     autoupdate included) and clear now-stale session state: a fresh
-//     sandbox means the previous session is definitively gone.
-//  5. Start the holder unit (argv resolved from the agent definition plus
-//     the box's persistent extra args — or the built-in login shell for a
-//     generic-shell box) and wait for its socket.
+// Join a live holder before resolving launch policy. Otherwise require
+// strict unit, marker and run evidence before changing any session state.
 func ensureAgentSession(ctx context.Context, c *container.Client, space, name string, errw io.Writer, noAutoupdate bool, updated *bool, opts sessionStartOptions) (agent string, err error) {
-	if !opts.NewSession && holderUnitActiveFn(ctx, c, name) {
+	active, err := holderUnitStateFn(ctx, c, name)
+	if err != nil {
+		return "", fmt.Errorf("cannot tell whether a session runs in box %s (%w); nothing was changed", name, err)
+	}
+	if active {
+		if opts.joinHolder != nil {
+			holder, err := joinHolderIdentity(ctx, c, name)
+			if err != nil {
+				return "", err
+			}
+			*opts.joinHolder = holder
+		}
+		if opts.Override != "" {
+			cfg, err := loadBoxCommandManifest(ctx, space, name)
+			if err != nil {
+				return "", err
+			}
+			if !cfg.HasAgent() {
+				return "", asUserError(errAgentlessSessionLaunch)
+			}
+		}
 		if container.ExpectedRunsFrom(ctx).Has(name) {
 			if err := bindExpectedSessionRun(ctx, c, name); err != nil {
 				return "", err
@@ -523,32 +538,29 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			return "", err
 		}
 	}
-	// Directive 56: a running privileged box whose endpoint predates the
-	// main-session request is restarted by its next managed session start
-	// when nothing else runs in it, before this session takes the box's lock.
-	if running && !opts.NewSession && (cfg.HasAgent() || len(cfg.SessionCommand) > 0) {
-		restarted, err := restartPrivilegedForMainSessionFn(ctx, c, space, name, errw)
-		if err != nil {
-			return "", sessionEndpointRestartError{err}
-		}
-		if restarted {
-			return ensureAgentSession(ctx, c, space, name, errw, noAutoupdate, updated, opts)
-		}
+	if resolved.Runtime == boxstate.RuntimeUnavailable {
+		return "", asUserError(fmt.Errorf("box %q runtime is unavailable in space %q: %s", name, space, boxStateReasonField(resolved)))
 	}
-
-	// A tracked box's conversation record changes only under its box lock,
-	// taken inside the command's space-operation lock and held until the
-	// holder is bound; agentless, unsupported and manual boxes take no lock.
-	tracking, policy, err := sessionTrackingFor(cfg)
+	_, markerPresent, err := probeVMMarkerFn(ctx, c, name)
+	if err != nil {
+		return "", fmt.Errorf("cannot tell whether a session runs in box %s (%w); nothing was changed", name, err)
+	}
+	if running && markerPresent {
+		if err := legacyRuntimeFirst(ctx, c, space, name); err != nil {
+			return "", refuseLegacyRun(ctx, c, space, name, io.Discard, err, legacyStart)
+		}
+		if err := refuseRecreateBeforeImageWork(ctx, space, cfg); err != nil {
+			return "", err
+		}
+		if damage := damagedProgramSetFn(space); damage != nil {
+			return "", damage
+		}
+		return "", asUserError(fmt.Errorf("The session holder is gone. Run yoloctl box restart %s --space %s to recover. Restart interrupts running work and empties folders mounted as temporary storage (tmpfs).", name, space)) //nolint:staticcheck // approved sentence
+	}
+	tracking, policy, err := trackingForLaunch(cfg, opts)
 	if err != nil {
 		return "", err
 	}
-	if opts.NewSession && tracking == nil {
-		return "", asUserError(fmt.Errorf("box %s does not track its agent conversation (resume policy manual or unsupported); --new-session has nothing to replace", name))
-	}
-	// A stopped box refuses recreate-only drift before any image work; the
-	// running branch begins effects only after its holder decisions and the
-	// fresh-session image guard below.
 	if !running {
 		// A pre-native box takes its own remedy before any drift refusal.
 		if err := legacyRuntimeFirst(ctx, c, space, name); err != nil {
@@ -567,49 +579,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			return "", err
 		}
 	}
-	// Identity decisions need definite holder evidence: an undecidable unit
-	// or marker probe refuses before any record change or launch, and
-	// --new-session refuses a live holder (only restart replaces one).
-	var tracked *trackedLaunch
-	var trackedMarker session.Marker
-	trackedMarkerPresent := false
-	if tracking != nil {
-		active, err := holderUnitStateFn(ctx, c, name)
-		if err != nil {
-			return "", asUserError(fmt.Errorf("cannot tell whether a session runs in box %s (%v); nothing was changed", name, err))
-		}
-		if active {
-			if opts.NewSession {
-				return "", asUserError(fmt.Errorf("a session is running in box %s; replace its conversation with yoloctl box restart %s --new-session", name, name))
-			}
-			if running {
-				if err := gateWithoutImageBuild(ctx); err != nil {
-					return "", err
-				}
-			}
-			bindLiveLaunch(ctx, c, space, name)
-			foldLiveLaunch(ctx, space, name)
-			if report := reportDetachedStartup(ctx); report != nil {
-				report.message = fmt.Sprintf("Box %s: kept the existing session.", name)
-			}
-			return "", nil
-		}
-		// Running or stopped: a stopped box's marker is a holder lost while
-		// its box stopped with its session (stop-box), recorded below before
-		// it is removed.
-		if running || resolved.Runtime == boxstate.RuntimeStopped {
-			m, present, err := probeVMMarkerFn(ctx, c, name)
-			if err != nil {
-				return "", asUserError(fmt.Errorf("cannot tell whether a session of box %s survives (%v); nothing was changed — inspect it, or recover with yoloctl box recreate %s", name, err, name))
-			}
-			trackedMarker, trackedMarkerPresent = m, present
-		}
-	}
-	// A living holder was handled above. Before any fresh launch, record change,
-	// stopped-container start or npm maintenance, classify recipe-image drift
-	// through the shared full resolver. A proven tracked marker still takes the
-	// existing lost-holder path rather than being treated as a fresh launch.
-	if (!trackedMarkerPresent || !running) && (resolved.Runtime == boxstate.RuntimeRunning || resolved.Runtime == boxstate.RuntimeStopped) {
+	if running || resolved.Runtime == boxstate.RuntimeStopped {
 		if err := guardFreshSessionImageFn(ctx, space, name); err != nil {
 			return "", err
 		}
@@ -628,67 +598,48 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			return "", refuseLegacyRun(ctx, c, space, name, io.Discard, err, legacyStart)
 		}
 	}
-	if tracking != nil {
-		if tracked, err = beginTrackedSession(ctx, tracking, space, name); err != nil {
+	var tracked *trackedLaunch
+	var lock *agentsession.BoxLock
+	if cfg.HasAgent() {
+		if !spaceOperationHeld(ctx) {
+			return "", fmt.Errorf("internal error: session start for %s without the space operation lock", name)
+		}
+		lock, err = lockSessionBoxFn(space, name)
+		if err != nil {
 			return "", err
 		}
-		defer tracked.Release()
+		defer lock.Release()
+		if err = settlePreviousLaunch(ctx, c, cfg, lock, "No session holder or marker remains."); err != nil {
+			return "", err
+		}
+		if tracking != nil {
+			rec, err := agentsession.LoadLocked(lock, tracking.scope, sessionNow())
+			if err != nil {
+				return "", err
+			}
+			tracked = &trackedLaunch{conversationTracking: tracking, rec: rec, lock: lock, space: space, name: name}
+		}
 	}
-
 	if stoppedNative {
 		if err := withdrawNativeStartForwards(ctx, c, name); err != nil {
 			return "", err
 		}
 	}
 
-	// Report the previous session's exit exactly once, then clear the
-	// tombstone. The holder writes it on every real exit — also when a
-	// client observed the exit live — so the wording must not claim
-	// the user was detached. A tracked launch closes first, so a crash
-	// before the removal only repeats the close.
-	if ts, ok := readVMTombstoneFn(ctx, c, name); ok {
-		cliNotice(logging.Session, "previous session exited with status %d at %s; starting a fresh one", ts.ExitCode, ts.ExitedAt.Format(time.RFC3339))
+	if ts, ok := readVMRecordedExitFn(ctx, c, name); ok {
+		cliNotice(logging.Session, "The previous session exited with status %d at %s.", ts.ExitCode, ts.ExitedAt.Format(time.RFC3339))
 		if tracked != nil {
-			cliNotice(logging.Session, "%s", tracked.exitHint(ts))
-			if err := tracked.noteExit(ts); err != nil {
-				return "", err
-			}
+			tracked.previousExit = ts
 		}
-		_ = c.Shell(ctx, "sudo", "rm", "-f", session.TombstonePath(name))
-	}
-
-	markerPresent := trackedMarkerPresent
-	if tracked == nil {
-		markerPresent = c.Shell(ctx, "sudo", "test", "-f", session.MarkerPath(name)) == nil
-	}
-	if running && markerPresent {
-		// Box up, marker on disk, no live unit: the holder died (spike
-		// F2). The session command may still be running headless, its
-		// output drained and its exit status lost; openshell-sandbox has
-		// no reattach API, so it cannot be adopted — and starting a
-		// second session next to it would be worse.
-		if tracked != nil {
-			if err := tracked.noteHolderLost(trackedMarker); err != nil {
-				return "", err
-			}
+		if err := c.Shell(ctx, "sudo", "rm", "-f", session.TombstonePath(name)); err != nil {
+			return "", err
 		}
-		return "", asUserError(fmt.Errorf(
-			"the session holder for %q died and its session cannot be re-attached (no reattach API in openshell-sandbox). "+
-				"Recreate the box to recover — workdir and account state survive: yoloctl box recreate %s",
-			name, name))
 	}
-	if !running && markerPresent {
-		// The holder was lost and the box stopped with its session
-		// (stop-box): record the lost launch, remove its stale marker, go on.
-		if tracked != nil {
-			if err := tracked.noteHolderLost(trackedMarker); err != nil {
-				return "", err
-			}
-		}
+	if markerPresent {
 		if err := removeVMMarkerFn(ctx, c, name); err != nil {
 			return "", fmt.Errorf("remove the lost session's marker of %s: %w", name, err)
 		}
-		cliNotice(logging.Session, "the previous session's holder was lost and the box stopped; starting a fresh one")
+		cliNotice(logging.Session, "The previous session lost its holder and the box stopped.")
 	}
 
 	// A missing/mismatched bundle or incompatible Linux loader must fail
@@ -731,11 +682,6 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 				return "", err
 			}
 		}
-		if fresh && tracked != nil {
-			if err := tracked.noteSandboxReplaced("the box was started from a stopped or missing runtime"); err != nil {
-				return "", err
-			}
-		}
 		if fresh {
 			connectStartedChatParticipantFn(ctx, cfg, errw)
 		}
@@ -763,10 +709,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 	}); err != nil {
 		return "", err
 	}
-	team, err := prepareSessionPromptFn(ctx, c, cfg, errw)
-	if err != nil {
-		return "", err
-	}
+	var team agentbox.PromptLaunch
 	termName, cols, rows := sessionTermGeometry()
 	ringBytes, titleTemplate, titleStrip := sessionHolderTuning(ctx, name, space, cfg.Agent, cfg.Account)
 	// A managed launch (an agent or a declared session command) learns how
@@ -787,7 +730,62 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 		installed, models := readAgySelection(ctx, cfg, prepared.run.ContainerID)
 		return models, installed.Version
 	}))
-	var piResumeSpace string
+	var piResumeSpace, mainRecord, mainRecordSHA string
+	var listener *session.CodexResumeListener
+	var live *agentbox.Config
+	prepare := func(resumeID string) (agentbox.PromptLaunch, *modelcatalog.Catalog, modelcatalog.Resolution, error) {
+		var table *modelcatalog.Catalog
+		var request modelcatalog.Resolution
+		prepared, err := prepareRun()
+		if err != nil {
+			return team, nil, request, err
+		}
+		launchCfg := cfg
+		if resumeID != "" || policy.Policy == agentsession.PolicyUnmanaged {
+			base := *cfg
+			base.Model, base.Effort = "", ""
+			launchCfg = &base
+		}
+		team, err = prepareSessionPromptFn(ctx, c, launchCfg, errw)
+		if err != nil {
+			return team, nil, request, err
+		}
+		if launchCfg.Model != "" || launchCfg.Effort != "" {
+			switch agentprofile.ModelAdapterFor(agentprofile.AdapterOf(cfg.Agent)) {
+			case agentprofile.ModelCodex:
+				state, err := agentbox.ReadCodexProjection(launchCfg)
+				if err != nil {
+					return team, nil, request, err
+				}
+				if state != nil && state.RequestedModel == cfg.Model && state.RequestedEffort == cfg.Effort {
+					request = state.Request
+				}
+			case agentprofile.ModelPi:
+				if launchCfg.Model == "" {
+					break // effort is independent of the model catalog
+				}
+				table, err = installedPiModels(prepared.details)
+				if err != nil {
+					return team, nil, request, err
+				}
+			}
+		}
+		live = promptLaunchConfig(cfg, team)
+		listener, err = planCodexResumeListener(ctx, live, prepared.details, resumeID == "", resumeID)
+		if err != nil {
+			return team, nil, request, err
+		}
+		if resumeID != "" && agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.RecipeHolderExtension {
+			piResumeSpace = space
+		}
+		if prepared.mode == startMain {
+			mainRecord, mainRecordSHA, err = mainRecordFn(ctx, c, name)
+			if err != nil {
+				return team, nil, request, fmt.Errorf("read the runtime generation of box %s: %w", name, err)
+			}
+		}
+		return team, table, request, nil
+	}
 	start := func(argv []string, token string, selection *session.ModelSelection, resumeID string) (*controller.ListenerStart, error) {
 		if !managed {
 			cliInfo(logging.Session, "%s", plainShellInfo(name))
@@ -797,19 +795,6 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			return nil, err
 		}
 		mode, run, programs := prepared.mode, prepared.run, prepared.programs
-		live := promptLaunchConfig(cfg, team)
-		listener, err := planCodexResumeListener(ctx, live, prepared.details, opts.NewSession, resumeID)
-		if err != nil {
-			return nil, err
-		}
-		var mainRecord, mainRecordSHA string
-		if mode == startMain {
-			// The holder's exit-status fallback reads PID 1's record for
-			// exactly this run's generation, selected and verified here.
-			if mainRecord, mainRecordSHA, err = mainRecordFn(ctx, c, name); err != nil {
-				return nil, fmt.Errorf("read the runtime generation of box %s: %w", name, err)
-			}
-		}
 		err = startSessionHolder(ctx, c, name, session.UnitSpec{
 			Agentbox:         name,
 			Argv:             sessionTerminalIdentity(ctx).Command(argv),
@@ -825,6 +810,8 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 			HostWorkdir:      sessionHostWorkdir(cfg.Workdir),
 			Run:              run,
 			LaunchToken:      token,
+			LaunchPolicy:     string(policy.Policy),
+			Tracked:          policy.Tracked(),
 			PiResumeSpace:    piResumeSpace,
 			CodexListener:    listener,
 			ModelSelection:   selection,
@@ -838,25 +825,25 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 		}
 		// If setup's reply is lost, settlement can still prove this launch
 		// using its exact marker and report the same starter decision.
-		return sessionListenerStart(ctx, live, prepared.details, opts.NewSession, resumeID), err
+		return sessionListenerStart(ctx, live, prepared.details, resumeID == "", resumeID), err
 	}
 	if tracked != nil {
-		if err := tracked.observeCurrentLaunch(ctx, cfg); err != nil {
-			return "", err
-		}
 		kind, err := tracked.plan(opts, errw)
 		if err != nil {
 			return "", err
 		}
-		if kind != "" {
-			if kind == agentsession.KindResume && agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.RecipeHolderExtension {
-				piResumeSpace = space
-			}
-			tracked.team = team
-			return cfg.Agent, tracked.launch(ctx, c, cfg, kind, start)
-		}
+		tracked.prepare = prepare
+		return cfg.Agent, tracked.launch(ctx, c, cfg, kind, start)
 	}
 	err = startUntracked(func(token string) error {
+		var env []string
+		if cfg.HasAgent() {
+			retain, _ := agentsession.RetainedLaunchSelector(cfg)
+			env, err = prepareUntrackedObservation(ctx, c, cfg, token, retain)
+			if err != nil {
+				return err
+			}
+		}
 		var binding string
 		if managed && agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(cfg.Agent)) == agentprofile.RecipeHolderExtension {
 			var err error
@@ -865,22 +852,52 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 				return err
 			}
 		}
-		argv, selection, err := resolveSessionArgvWithPiBinding(ctx, cfg, binding, team)
+		_, table, publication, err := prepare("")
 		if err != nil {
 			return err
+		}
+		argv, selection, err := untrackedArgv(ctx, cfg, binding, team, policy.Policy == agentsession.PolicyUnmanaged, table, publication, env)
+		if err != nil {
+			return err
+		}
+		if selection != nil && selection.Reason != "" {
+			cliNotice(logging.Session, "%s", selection.Reason)
 		}
 		listenerStart, startErr := start(argv, token, selection, "")
 		capture := controller.LifecycleCaptureFrom(ctx).Record != nil
 		var marker session.Marker
+		var exit *startupExitError
 		if startup := detachedStartupFrom(ctx); managed && startup != nil {
-			marker, _, startErr = detachedLaunchResult(ctx, c, name, token, startup, startErr)
-		} else if startErr == nil && managed && capture {
-			marker, _ = readVMMarkerFn(ctx, c, name)
+			marker, exit, startErr = detachedLaunchResult(ctx, c, name, token, startup, startErr)
+		} else if cfg.HasAgent() || managed && capture {
+			if !errors.As(startErr, &exit) {
+				if ts, ok := readVMRecordedExitFn(ctx, c, name); ok && ts.LaunchToken == token && !ts.ExitedAt.IsZero() {
+					exit = &startupExitError{At: ts.ExitedAt, Status: ts.ExitCode}
+				} else {
+					marker, _ = readVMMarkerFn(ctx, c, name)
+				}
+			}
+		}
+		// Keep the last proven association through failures with no
+		// corroborating marker or exit, even if a selector was prepared.
+		if (exit != nil || marker.LaunchToken == token && marker.Identity() != "") && ensureLaunchIdentity(ctx, cfg) {
+			run := session.RunIdentity{}
+			if marker.LaunchToken == token {
+				run = marker.Run
+			}
+			if err := agentsession.PublishLastLaunch(lock, cfg, token, string(policy.Policy), 0, sessionNow(), run, selection); err == nil && exit != nil {
+				if profile, err := lookupBoxAgentProfile(cfg.Agent); err == nil {
+					_ = agentsession.FreezeLastLaunch(ctx, lock, cfg, profile)
+				}
+			}
 		}
 		if startErr != nil {
 			return startErr
 		}
 		if marker.LaunchToken == token {
+			if startup := detachedStartupFrom(ctx); startup != nil && cfg.HasAgent() {
+				startup.selectionPending = true
+			}
 			if capture {
 				mode := ""
 				if cfg.HasAgent() {
@@ -1001,6 +1018,10 @@ func resolveSessionArgv(ctx context.Context, cfg *agentbox.Config) ([]string, *s
 }
 
 func resolveSessionArgvWithPiBinding(ctx context.Context, cfg *agentbox.Config, piBinding string, team agentbox.PromptLaunch) ([]string, *session.ModelSelection, error) {
+	return untrackedArgv(ctx, cfg, piBinding, team, cfg.SessionDefault() == agentbox.AgentSessionUnmanaged, nil, modelcatalog.Resolution{}, nil)
+}
+
+func untrackedArgv(ctx context.Context, cfg *agentbox.Config, piBinding string, team agentbox.PromptLaunch, unmanaged bool, table *modelcatalog.Catalog, publication modelcatalog.Resolution, env []string) ([]string, *session.ModelSelection, error) {
 	if !cfg.HasAgent() {
 		if len(cfg.SessionCommand) > 0 {
 			return applyRequiredEnv(nil, append([]string(nil), cfg.SessionCommand...)), nil, nil
@@ -1011,21 +1032,35 @@ func resolveSessionArgvWithPiBinding(ctx context.Context, cfg *agentbox.Config, 
 	if err != nil {
 		return nil, nil, err
 	}
-	prompt := team
-	if agentprofile.ModelAdapterFor(profile.Adapter) == agentprofile.ModelPi && piSubcommand(slices.Concat(profile.DefaultArgs, cfg.AgentExtraArgs)) {
-		prompt.File, piBinding = "", ""
-	}
-	profile, unset, err := sessionPromptProfile(cfg, profile, prompt)
+	profile, unset, err := sessionPromptProfile(cfg, profile, team)
 	if err != nil {
 		return nil, nil, err
 	}
-	argv := append([]string{profile.Command}, profile.DefaultArgs...)
-	argv = append(argv, cfg.AgentExtraArgs...)
-	argv, selection, profile := selectManagedModel(ctx, cfg, profile, "", argv)
-	if piBinding != "" {
+	argv := slices.Concat([]string{profile.Command}, profile.DefaultArgs)
+	var selection *session.ModelSelection
+	legacy := agentprofile.ModelAdapterFor(profile.Adapter) == agentprofile.ModelOpenCode
+	if legacy {
+		argv = append(argv, cfg.AgentExtraArgs...)
+	}
+	if unmanaged {
+		if cfg.Model != "" || cfg.Effort != "" {
+			selection = &session.ModelSelection{Reason: "For this launch, --agent-session=unmanaged was in effect. yoloctl left out the saved model and effort."}
+		}
+	} else {
+		m := resolveLaunchModel(ctx, cfg, profile, agentsession.KindLearn, argv, table)
+		argv, selection, profile = m.argv, m.selection, m.profile
+		if publication.Model != "" || publication.Effort != "" {
+			selection = &session.ModelSelection{Model: publication.Model, Effort: publication.Effort, Version: publication.Version, Source: publication.Source, Reason: modelNotice(cfg, publication)}
+		}
+	}
+	if !legacy {
+		argv = append(argv, cfg.AgentExtraArgs...)
+	}
+	if piBinding != "" || len(env) > 0 && agentprofile.ModelAdapterFor(profile.Adapter) == agentprofile.ModelPi {
 		argv = piRecipeArgv(argv, piBinding, "", "")
 	}
-	return agentLaunchArgv(profile, cfg, false, "", argv, team, unset...), selection, nil
+	argv = observationLaunchArgv(argv, env)
+	return agentLaunchArgv(profile, cfg, len(env) > 0, "", argv, team, unset...), selection, nil
 }
 
 // sessionHolderTuning reads tui.yaml for a new holder: the replay-ring
@@ -1231,17 +1266,21 @@ func sessionTerminalIdentity(ctx context.Context) termio.TerminalIdentity {
 	return termio.CurrentTerminalIdentity()
 }
 
+type beforeHolderStart struct{ error }
+
+func (e *beforeHolderStart) Unwrap() error { return e.error }
+
 // startSessionHolder starts the box's holder and waits for its socket. The
 // holder is started by box name and dials the name-based socket, so a
 // replacement would accept it: the box's container is compared with the run
 // the operation read or started right before (no holder starts otherwise).
 func startSessionHolder(ctx context.Context, c *container.Client, name string, spec session.UnitSpec) error {
 	if err := checkBoundSessionRun(ctx, c, name, "the session start"); err != nil {
-		return err
+		return &beforeHolderStart{err}
 	}
 	// Only this start's holder may leave a refusal record (directive 61).
 	if err := c.Shell(ctx, "sudo", "rm", "-f", session.RefusalPath(name)); err != nil {
-		return fmt.Errorf("remove the previous session refusal of %s: %w", name, err)
+		return &beforeHolderStart{fmt.Errorf("remove the previous session refusal of %s: %w", name, err)}
 	}
 	if startup := detachedStartupFrom(ctx); startup != nil {
 		startup.dispatched = true
@@ -1414,81 +1453,21 @@ func sessionStartModeOf(ctx context.Context, c *container.Client, name string) (
 	return run, nil
 }
 
-// restartPrivilegedForMainSessionFn is the directive-56 automatic restart;
-// tests replace it.
-var restartPrivilegedForMainSessionFn = restartPrivilegedForMainSession
-
-// restartPrivilegedForMainSession restarts a running privileged box whose
-// endpoint predates the main-session request, with one info line, when
-// nothing else runs in it: no live holder (the caller checked) and no
-// process in the container besides its PID 1, from one complete read tied to
-// the same run. Any read failure or change is "something may run": the
-// warning only, no restart. It reports whether it restarted.
-func restartPrivilegedForMainSession(ctx context.Context, c *container.Client, space, name string, errw io.Writer) (bool, error) {
-	d, err := c.Inspect(ctx, name)
+func joinHolderIdentity(ctx context.Context, c *container.Client, name string) (string, error) {
+	marker, present, err := probeVMMarkerFn(ctx, c, name)
 	if err != nil {
-		return false, nil // the session's own reads decide
+		return "", err
 	}
-	support, err := boxLauncherFn(ctx, c, name, d)
-	if err != nil || !support.NeedsRestart {
-		return false, nil
+	if !present || marker.Identity() == "" {
+		return "", errExactSessionChanged
 	}
-	others, err := otherContainerProcessesFn(d.PID)
-	after, afterErr := c.Inspect(ctx, name)
-	sameRun := afterErr == nil && after.ID == d.ID && after.PID == d.PID && after.StartedAt == d.StartedAt && after.Running
-	if err != nil || !sameRun || others != 0 {
-		warnStartModeOnce(ctx, startModeWarning(space, name, support, d))
-		return false, nil
-	}
-	if err := restartForMainSessionFn(ctx, c, space, name, errw); err != nil {
-		return true, err
-	}
-	cliInfo(logging.Box, "box %s was restarted to run this yoloctl version", name)
-	return true, nil
-}
-
-// otherContainerProcessesFn counts a container's other processes; tests
-// replace it.
-var otherContainerProcessesFn = agentbox.OtherContainerProcesses
-
-// restartForMainSessionFn is the ordinary box restart without attach; tests
-// replace it.
-var restartForMainSessionFn = restartForMainSession
-
-// A failed endpoint restart is a box lifecycle error.
-type sessionEndpointRestartError struct{ error }
-
-func (e sessionEndpointRestartError) Unwrap() error { return e.error }
-
-// restartForMainSession uses the shared stop and start core under the
-// privileged-restart authorization. The current session setup owns the
-// preflight and launch.
-func restartForMainSession(ctx context.Context, c *container.Client, space, name string, errw io.Writer) error {
-	cmd := &cobra.Command{}
-	cmd.SetContext(ctx)
-	cmd.SetOut(errw)
-	cmd.SetErr(errw)
-	restartCtx, err := authorizePrivilegedRestart(ctx, c, space, name)
-	if err != nil {
-		return err
-	}
-	if err := preflightAgentboxRestart(ctx, c, space, name, false, nil); err != nil {
-		return refuseLegacyRun(ctx, c, space, name, errw, err, legacyRestart)
-	}
-	if err := checkBoundSessionRun(ctx, c, name, "the restart's stop"); err != nil {
-		return err
-	}
-	if err := stopAgentboxRuntime(ctx, c, space, name, errw); err != nil && !containerAbsenceProven(ctx, name, err) {
-		return err
-	}
-	cmd.SetContext(restartCtx)
-	return startAgentboxCore(cmd, space, name, true, true, false, nil, false)
+	return marker.Identity(), nil
 }
 
 type expectedHolderKey struct{}
 
 // withExpectedHolder binds an attachment to the holder incarnation a chat
-// action observed: the holder admits the view only if it is that one.
+// action or join observed. Only that holder can admit the view.
 func withExpectedHolder(ctx context.Context, holder string) context.Context {
 	return context.WithValue(ctx, expectedHolderKey{}, holder)
 }
@@ -1503,3 +1482,26 @@ type sessionDialError struct{ err error }
 
 func (e sessionDialError) Error() string { return e.err.Error() }
 func (e sessionDialError) Unwrap() error { return e.err }
+
+// ensureLaunchIdentity runs under the box lock only on proof of the agent
+// launch this command dispatched. A failed save loses optional attribution,
+// never the launch result. Keep any launch-only settings out of the save.
+func ensureLaunchIdentity(ctx context.Context, cfg *agentbox.Config) bool {
+	if !cfg.HasAgent() {
+		return false
+	}
+	if cfg.ID != "" {
+		return true
+	}
+	stored, err := agentbox.Load(cfg.Space, cfg.Name)
+	if err != nil || stored.ID != "" || stored.Agent != cfg.Agent || stored.Account != cfg.Account {
+		return false
+	}
+	noticeIgnoredWorkdirSource(ctx, stored)
+	stored.ID = agentbox.NewIdentity()
+	if err := stored.Save(); err != nil {
+		return false
+	}
+	cfg.ID = stored.ID
+	return true
+}

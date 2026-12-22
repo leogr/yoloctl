@@ -2,6 +2,7 @@
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. Updated lifecycle behavior verified at `7fc8530fa9815fd7f871dc7ec58d44464543e4af` and accompanying changes.
 Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
+Restart defaults verified on tree `121210c9f307` and accompanying changes.
 Chat CLI, runtime and service anchors re-checked at `7fc8530f` and accompanying changes. The reserved server name's exclusion verified at `017926b0a` and accompanying changes.
 
 [FACT] On a running space, `space start --update-controller` redeploys only the
@@ -34,7 +35,13 @@ that inventory and `chat.status`. Sessions it could not check or identify
 room cannot be read) are named as left running. Boxes that also require
 recreation are set aside next with their explicit commands, also left running
 ([remedies](session-remedies.md)); a [pre-native box](pre-native-boxes.md) is
-never set aside: its restart stops and refuses it. It lists the remaining `other` boxes, warning that a restart ends the agent's current process and showing its conversation policy. A box at the room's
+never set aside: its restart stops and refuses it. It lists the remaining
+`other` boxes, warning that a restart ends the agent's current process.
+The restart uses the saved default. A tracked launch over a saved
+`unmanaged` default therefore leaves the next conversation to the agent.
+With a saved `keep` default, the offer names the retained conversation
+even when the current launch is unmanaged. [9](#source-9) [10](#source-10)
+A box at the room's
 reserved server name is neither listed nor restarted: `space upgrade` retires
 an old server box. Another `session_command` box is named as a managed
 workload started again. Only when stdin and
@@ -47,7 +54,7 @@ The shared `isInteractive` gate makes the same terminal check for its other
 prompts and `space ssh`. `--restart-sessions`, which requires
 `--update-controller` and is checked before the lock, restarts without asking.
 Every line is a log record: listings are one record's continuation lines, and an
-agent box's conversation note (resume policy shown as `last, the default`)
+agent box's conversation note
 rides on its "Restarting box" record, or before a decision on its own.
 [3](#source-3) [4](#source-4)
 
@@ -65,7 +72,7 @@ boxes and finishes nonzero. For each agent
 action the worker emits one startup result, including under quiet. A reused
 holder reports reuse. A newly settled tracked launch samples its own generation
 once and reports the observed conversation or resume outcome as of return.
-Manual and unsupported profiles report their effective policy. The summary
+Unmanaged launches and profiles without conversation tracking report their effective mode. The summary
 counts box restarts. [5](#source-5) [6](#source-6) [7](#source-7) [8](#source-8) For another `session_command` box the request adds the
 hidden `--start-workload`, which box restart checks before teardown (the box
 must declare a workload other than the chat server's `ChatServerCommand`,
@@ -89,9 +96,11 @@ fakes; no live VM update was run. [4](#source-4)
 
 1. <a id="source-1"></a> [stats.go](../../internal/session/stats.go#L41-L142) — `serveStats`, `ErrBuildMismatch`, `buildMismatch`, `holderMismatchReason`, `ReadStats`, `readStats`; view refusal in holder_view.go L255-L258.
 2. <a id="source-2"></a> [boxstate.go](../../internal/boxstate/boxstate.go#L62-L703) — `SessionBuild`, `SessionInfo`, `NewResolver`, `ProbeHolder`, `sessionBuild`; marker `Identity` in session/tombstone.go L56 and `ReadVMMarker` in unit.go L220; `box.inventory` in controller_views.go L321.
-3. <a id="source-3"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L31-L486) — `sessionRestartOffer`, `hostSessionRestartOffer`, `sessionRestartRequest`, `chatEnsureRequest`, `chatEnsureOutcome`, `staleSessions`, `offerSessionRestarts`, `checkStaleSession`, `requireStaleSession`, `restartableWorkload`, `startRestartedWorkload`; `defaultChatHuman` in chat.go; caller `hostControllerLifecycle` (its restart offer in controller_lifecycle.go L198-L208), preconditions and workload start in agentbox.go `newAgentboxRestartCmd` L2871-L3006, `isInteractive` in agent.go L357.
+3. <a id="source-3"></a> [controller_sessions.go](../../cmd/yoloctl/controller_sessions.go#L31-L682) — `sessionRestartOffer`, `hostSessionRestartOffer`, `sessionRestartRequest`, `chatEnsureRequest`, `chatEnsureOutcome`, `staleSessions`, `offerSessionRestarts`, `restartConversationNote`, `checkStaleSession`, `requireStaleSession`, `restartableWorkload`, `startRestartedWorkload`. See `hostControllerLifecycle` in controller_lifecycle.go L231, `newAgentboxRestartCmd` in agentbox.go L3136–3202 and `isInteractive` in agent.go L357.
 4. <a id="source-4"></a> [Restart offer regressions](../../cmd/yoloctl/controller_sessions_test.go#L1) — with `TestReadStatsClassifiesOnlyExplicitBuildAnswers` and `TestMarkerIdentityNeedsPIDAndStart` in session/stats_test.go L323-L408, and `TestSessionBuildFollowsTheHolderAnswer` in boxstate_test.go L211.
 5. <a id="source-5"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L340-L421) — `maybeAutoAttachOrStartSession`.
 6. <a id="source-6"></a> [Startup sampling](../../cmd/yoloctl/session_observe.go#L241-L288) — launch-scoped observation. `trackedLaunch.launch` uses it before releasing the box lock.
-7. <a id="source-7"></a> [Typed worker failure](../../cmd/yoloctl/controller_internal.go#L736-L762) — publishes the startup cause and remedy. `agentSessionFailureReason` in controller_sessions.go recognizes the result.
+7. <a id="source-7"></a> [Typed worker failure](../../cmd/yoloctl/controller_internal.go#L756-L779) — publishes the startup cause and remedy. `agentSessionFailureReason` in controller_sessions.go recognizes the result.
 8. <a id="source-8"></a> [Relayed startup diagnostic](../../internal/controller/client.go#L470-L516) — retains the worker's diagnostic on the known failure.
+9. <a id="source-9"></a> [Restart after an override](../../cmd/yoloctl/session_override_integration_test.go#L92-L154) — `TestRestartOfferUsesSavedDefaultAfterTrackedOverride` compares the notice, restart flags and resolved policy.
+10. <a id="source-10"></a> [Saved target](../../cmd/yoloctl/saved_conversation_test.go#L13-L96) — `TestSavedConversationIndependentOfLastHolder` and `TestRestartNoteForImplicitKeep` check the displayed ID, restart target and default.

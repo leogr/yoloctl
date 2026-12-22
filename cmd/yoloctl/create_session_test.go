@@ -61,7 +61,7 @@ func TestCreateAndCopyStartTheAgentSession(t *testing.T) {
 						Workdir: agentbox.NewEphemeralWorkdir()}
 					return cfg.Save()
 				}
-				startSessionWithoutAttachFn = func(ctx context.Context, _ *container.Client, space, name string, _ io.Writer, noAutoupdate, _ bool) error {
+				startSessionWithoutAttachFn = func(ctx context.Context, _ *container.Client, space, name string, _ io.Writer, noAutoupdate, _ bool, _ sessionStartOptions) error {
 					if name != target || ctx.Value(preparedSessionBinaryKey{}) != space || !noAutoupdate {
 						t.Fatalf("detached start for %s lost its preparation or update choice", name)
 					}

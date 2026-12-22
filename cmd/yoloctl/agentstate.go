@@ -177,9 +177,9 @@ func canonicalizeUserMountSources(cfg *agentbox.Config) (bool, error) {
 }
 
 // hostMount is a host path an agentbox needs Lima to share into its space VM,
-// tagged with whether yoloctl requires it to be host-WRITABLE. The workdir and
-// the account-state dir always need write (the agent persists into them); a
-// read-only extra_mount only needs to be readable on the host. Lima itself
+// tagged with whether yoloctl requires it to be host-WRITABLE. The workdir
+// needs write only with fs.workdir.write, an extra_mount only without
+// read_only; the others need to be readable on the host. Lima itself
 // always shares each path writable — it can't scope a share per-container, so
 // the per-mount read-only flag is enforced at the container bind (nerdctl `-v
 // SRC:DST:ro` in internal/agentbox/live.go), not at the Lima share. So Writable
@@ -214,16 +214,14 @@ func managedStateDest(cfg *agentbox.Config) string {
 }
 
 // agentboxHostMounts returns the host paths that must be visible as live Lima
-// mounts for cfg, each tagged with the writability yoloctl requires: the host
-// workdir and the resolved account-state leaf (writable), plus every non-managed
-// extra_mount source (writable unless the mount is read_only). Ephemeral
-// workdirs are VM-local and excluded. Deduped (writable wins on a path
-// collision) + sorted by path.
+// mounts for cfg, each tagged with the writability the box requires: the host
+// workdir (writable with fs.workdir.write) plus every non-managed extra_mount
+// source (writable unless the mount is read_only). Ephemeral workdirs are
+// VM-local and excluded. Deduped (writable wins on a path collision) + sorted
+// by path.
 //
-// The managed account-state mount is taken from the source resolved off the
-// CURRENT account (managedStateMount), NOT from cfg.Mounts: any stale
-// managed slot still sitting in Mounts (see managedStateDest) is skipped,
-// so a since-changed account can't mount both the old and new state dir.
+// The managed account-state slot in cfg.Mounts (see managedStateDest) is
+// native storage, not a host path, and is skipped.
 //
 // Single source of truth for the Lima writable set (spaceWritableMounts shares
 // every path writable) and the preflight mount-live checks
@@ -245,7 +243,7 @@ func agentboxHostMounts(cfg *agentbox.Config) []hostMount {
 		out = append(out, hostMount{Path: path, Writable: writable})
 	}
 	if cfg.Workdir.IsHost() {
-		add(cfg.Workdir.MountSource(), true)
+		add(cfg.Workdir.MountSource(), cfg.WorkdirWritable())
 	}
 	managedDest := managedStateDest(cfg)
 	for _, m := range cfg.Mounts {
@@ -253,7 +251,7 @@ func agentboxHostMounts(cfg *agentbox.Config) []hostMount {
 			continue // VM memory, not a host path
 		}
 		if managedDest != "" && m.Target == managedDest {
-			continue // managed account-state slot — resolved fresh above
+			continue // managed account-state slot
 		}
 		add(m.Source, !m.ReadOnly)
 	}

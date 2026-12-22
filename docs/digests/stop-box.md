@@ -75,12 +75,9 @@ sends `yoloctl-main-session` before today's exec; a refusal starts nothing.
 prints one info line: the box has no session process, the shell is temporary,
 the box keeps running after it, and how to stop it. [3](#source-3)
 
-[FACT] A privileged box that needs a restart is restarted once, with an info
-line, at its next managed session start when one complete read of the VM's
-/proc shows no process in its PID namespace besides PID 1 and the same run
-before and after; otherwise it warns and starts with exec. [4](#source-4) [5](#source-5)
-If the stop fails, the restart returns that error before starting the box
-unless the lookup established that the named container is absent. [16](#source-16)
+[FACT] For a privileged box needing only a restart, starting a session
+warns and uses exec in the current run. An explicit restart still stops
+the run. [4](#source-4) [5](#source-5)
 
 [FACT] Directive 56's warning is a resolver reason (`launcher_recreate`,
 `main_session_restart`), never drift; every one-box command except recreate,
@@ -120,9 +117,9 @@ nothing here was run on a VM. [7](#source-7) [9](#source-9) [14](#source-14) [15
 
 1. <a id="source-1"></a> [internal/openshell/launcher_capability_linux.go](../../internal/openshell/launcher_capability_linux.go#L1) — `LauncherCapabilityName`, `ContainerLauncherCapable`.
 2. <a id="source-2"></a> [internal/openshell/reserve_linux.go](../../internal/openshell/reserve_linux.go#L73) — `reserveOwnedContainerAt` writes the record after `origin.json`; `reservation_cleanup_linux.go` `reservationMember` admits it; tests in `reserve_linux_test.go` and `reservation_cleanup_linux_test.go`.
-3. <a id="source-3"></a> [cmd/yoloctl/session_client.go](../../cmd/yoloctl/session_client.go#L1) — `ensureAgentSession`, `sessionStartModeOf`, `restartPrivilegedForMainSession`, stopped-box marker handling.
+3. <a id="source-3"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L468-L590) — `ensureAgentSession` and the marker checks.
 4. <a id="source-4"></a> [internal/agentbox/launcher_linux.go](../../internal/agentbox/launcher_linux.go#L31) — `launcherSupport`; `main_session_probe_linux.go` defines `ProbeMainSession`; verified at `ae8cc5a2` and accompanying changes.
-5. <a id="source-5"></a> [internal/agentbox/launcher_idle_linux.go](../../internal/agentbox/launcher_idle_linux.go#L1) — `OtherContainerProcesses`.
+5. <a id="source-5"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L1431-L1454) — `sessionStartModeOf`.
 6. <a id="source-6"></a> [internal/boxstate/boxstate.go](../../internal/boxstate/boxstate.go#L1) — reasons, `ProbeSession`, `deriveDisplay`.
 7. <a id="source-7"></a> [cmd/yoloctl/launcher_warning.go](../../cmd/yoloctl/launcher_warning.go#L1) — `registerStartModeWarnings`, `startModeWarning` (the one choice) and `agentbox.OlderProgramSet`; tests in `launcher_warning_test.go`, `expected_run_test.go`, `start_old_programs_warning_test.go`; on a damaged copy `agentbox.RecreateWarningFor` (internal/agentbox/launcher.go) and the offer's warning (`TestRecreateOfferWarnsInsteadOfPromptingOnDamage` in program_set_damage_test.go), verified at `5f61fa11` and accompanying changes.
 8. <a id="source-8"></a> [cmd/yoloctl/recreate_offer.go](../../cmd/yoloctl/recreate_offer.go#L1) — `launcherRecreateOffered`, `offerLaunchesPrivileged`, `sendRecreateWithContext`; `recreate_offer_test.go`.
@@ -133,4 +130,3 @@ nothing here was run on a VM. [7](#source-7) [9](#source-9) [14](#source-14) [15
 13. <a id="source-13"></a> [internal/openshell/launcher_shell_linux.go](../../helpers/openshell-go/_src/internal/openshell/launcher_shell_linux.go#L1) — `launcherShell`; `runtime_exec_linux.go`, `prepare_linux.go`; `helperinputs.go`.
 14. <a id="source-14"></a> [internal/mainlaunch/mainlaunch.go](../../helpers/openshell-go/_src/internal/mainlaunch/mainlaunch.go#L121) — the Go producer’s `LauncherScript` and its shell tests in `mainlaunch_linux_test.go`.
 15. <a id="source-15"></a> [internal/session/handover.go](../../internal/session/handover.go#L1) — `openMainChannel`, `handOver`, `markMainSession`, `mainChannel.wait`, `mainExitFn`; `holder.go` `RunHolder` (status fallback); `holder_main_test.go` (`TestHolderMainStartStatusFallback`); `internal/openshell/main_exit_read_linux.go` `ReadMainExit` and its tests; `internal/agentbox/launcher_linux.go` `MainRecord`; the refusal record in `tombstone.go`, `unit.go` `ReadVMRefusal`, `cmd/yoloctl/session_client.go` `waitForAttachSocket`, `session_refusal_test.go`.
-16. <a id="source-16"></a> [Automatic restart](../../cmd/yoloctl/session_client.go#L1467-L1490) — `restartForMainSession` uses `containerAbsenceProven` in cmd/yoloctl/box_missing.go L76–84. Regression in agentbox_start_session_test.go, `TestEndpointRestartReturnsStopLookupFailure`. Verified at `8610d5a33463` and accompanying changes.

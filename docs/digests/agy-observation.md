@@ -17,7 +17,7 @@ box's reporter `/opt/yoloctl/box-programs/agent-observe`; that name runs it in
 
 [FACT] In `agy` mode the writer appends one `statusline` line per run:
 - `conversation_id` as `session_id` when it is a canonical UUID (lowered);
-- `model.id` and `model.effort` when enumerated (`model` may be null);
+- `model.id` and the presence and value of `model.effort` as one selection read (`model` may be null). A null model gives no pair; an absent level is explicit.
 - `version`;
 - `context_window`: `context_window_size` with `used_percentage` (a float,
   rounded) as size and percent, `current_usage` input, cache-creation and
@@ -91,18 +91,16 @@ inside the VM; its contents never leave it:
 
 [FACT] The profile learns its conversation from this status line
 (`session.observe.identity: statusline`), resumes with `agy --conversation
-<id>`, reserves `--conversation`, `--continue` and `-c`, and defaults to
-`last`. A resume carries the last reported model label as one `--model`
-value and omits the box's separable `--effort` for that launch. See
+<id>` and defaults to `keep`. A resume carries a verified label as one `--model`
+value before the complete personal argument list. See
 [model and effort on resume](resume-model-effort.md) for the argument
 boundaries and fallback. The requested ID
 leaves a resume `unverified`; another is a `mismatch`
-([following switches](conversation-following.md)). Carry is launch-scoped:
-a resume that exits before any report is retried with the same ID and box
-arguments.
+([following switches](conversation-following.md)). A retry can carry the last complete pair
+for the same conversation after a silent launch.
 Without reports each start learns again, and `box session` names `account
 observe … --enable` and its conditions. Pinning a conversation and model by
-hand is a deliberate `--agent-session-resume manual` with `--conversation`
+hand is a deliberate `--agent-session-default=unmanaged` with `--conversation`
 and `--model` in `--agent-extra-args`; it deletes nothing. [14](#source-14)
 [15](#source-15) [16](#source-16)
 

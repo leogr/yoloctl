@@ -395,7 +395,7 @@ esac
 		return err
 	}}
 	attach.Flags().String("space", cfg.Space, "")
-	attach.Flags().Bool(newSessionFlag, false, "")
+	attach.Flags().String(sessionFlag, "", "")
 	boxCmd.AddCommand(attach)
 	root.AddCommand(boxCmd)
 	registerSpaceOperations(root)

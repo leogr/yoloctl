@@ -38,7 +38,7 @@ func TestArchiveOfASpaceWithADestroyedAccount(t *testing.T) {
 				nativeTestFile(t, disk, "config/accounts/work.yaml", string(raw))
 				nativeTestFile(t, disk, "account-state/work/claude/history", "work history\n")
 			}
-			box, err := yaml.Marshal(agentbox.Config{SchemaVersion: 1, Name: "coder", Space: boot.Name, Agent: "claude", Account: tc.box, Image: "img:1"})
+			box, err := yaml.Marshal(agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "coder", Space: boot.Name, Agent: "claude", Account: tc.box, Image: "img:1"})
 			if err != nil {
 				t.Fatal(err)
 			}

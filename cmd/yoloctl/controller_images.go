@@ -119,9 +119,6 @@ func (state *imageWarmState) checkBoxBeforeEffects(ctx context.Context, c *conta
 }
 
 func (state *imageWarmState) checkBoxImageBeforeEffects(ctx context.Context, c *container.Client, cfg *agentbox.Config, persisted bool, features func(*agentbox.Config) ([]string, error)) error {
-	if _, _, err := sessionTrackingFor(cfg); err != nil {
-		return err
-	}
 	if !currentControllerPrincipal(ctx).Admin() && cfg.Privileged {
 		if !persisted {
 			if err := guardOperatorPrivilegedCreate(ctx, cfg); err != nil {

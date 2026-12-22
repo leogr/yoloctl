@@ -23,10 +23,11 @@ Codex and agy omit the field. [3](#source-3) [4](#source-4) [5](#source-5)
 `Target` (the last observed ID, otherwise the assigned one), then requests
 `resume-file` for that account/agent leaf. The request follows the caller. Controller-owned attach setup gives this
 single request a two-minute fail-safe. Only explicit `present` or `absent`
-outcomes are accepted. Errors, including an empty response, refuse dispatch. On an ordinary retry, allocated launches keep their recorded kind, ID, generation and token without
-another presence check. Ordinary live-holder, uncertain-launch and other-owner
-refusals remain; manual/never, explicit new-session and profiles without this
-field retain their paths. [6](#source-6) [7](#source-7) [8](#source-8)
+outcomes are accepted. Errors, including an empty response, refuse dispatch. A reserved resume rechecks ownership and file presence before dispatch.
+An undispatched fresh assignment reuses the same ID without probing a
+previous target. An explicit fresh request can replace a pending resume.
+Unmanaged launches do not probe or replace reservations.
+[6](#source-6) [7](#source-7) [8](#source-8)
 
 [FACT] The account-state action verifies the ext4 disk UUID, ownership marker and
 live account-state bind before opening the selected leaf. Its probe creates

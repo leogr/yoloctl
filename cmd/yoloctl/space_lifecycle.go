@@ -153,6 +153,7 @@ func stopSpaceBoxes(ctx context.Context, space string, boxes []boxstate.Box, not
 				// remaining reports under the box lock even for boxes that were
 				// already stopped; a failed optional fold cannot fail the stop.
 				foldLaunchReports(ctx, space, box.Name, true)
+				freezeSpaceReports(ctx, box.Config, errs[i] == nil)
 				endStopStep(step, errs[i])
 			}
 		})

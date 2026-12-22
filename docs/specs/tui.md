@@ -108,7 +108,7 @@ accepts input only with `--interactive` and has no managed re-attach action.
 [FACT] Enter, Ctrl+W and **Close** dismiss an ended tab or pane. Ended-pane
 keyboard actions require a fresh press. Its reported repeats and release stay
 consumed through the same key lifecycle. An ended `attach`/`box attach` view can re-attach in place. Pressing `r` or clicking
-**Re-attach** runs the same attach again (without `--new-session`) in the
+**Re-attach** runs the same attach again (without the one-shot `--agent-session` override) in the
 same pane slot. Nothing re-attaches on its own. Lifecycle auto-attach panes
 also offer ordinary `box attach` for their retained resolved target, including
 after a remote error. This does not prove lifecycle success or replay its
@@ -331,9 +331,24 @@ inline `[Image #n]` placeholders that keep the bytes captured at each paste.
 Images send in draft order as AIRC artifacts without retry. When the room's
 AIRC stages images, they are sent with the text as one message
 whose `[Image #k]` markers place them [22](#source-22). Participants show agent
-boxes' observed model and effort and leave out unknown or stale values; the
-details card adds the reported context window and report provenance
-[23](#source-23). Terminal wait actions require their own exact launch proof.
+boxes' observed model and effort when available and current. The details card
+adds the reported context window and report provenance [23](#source-23).
+When the agent reports that a model is unavailable, Chat shows “model error”
+and Details shows “Model not available”. ! means the reported model or effort
+differs from the original request for this conversation. ≠ means it differs
+from the current box settings. Both can appear together. A missing warning does
+not confirm which model answered. After a stop, the time beside a report tells
+you when the agent supplied it. A past request for input is no longer active.
+yoloctl records model and effort together. It shows the selected level or, when
+the agent uses its default, the level from the agent’s model list if known. If
+a full report gives a model but no level is available, you see `default`. That
+word alone says nothing about the effort used for a turn. After a change it can
+take another report to show both. Activity and plan usage can still appear
+separately. [23](#source-23)
+A stopped box’s last report includes its date. Comparison marks can appear
+alongside a wait. Failed or stale reads withdraw those marks. Terminal wait
+actions require their own exact launch proof. Historical waits never become
+actions. [23](#source-23)
 The card's State row shows the agent's reported state, or the box's activity
 when it reported none. A wait is tagged beside the name. A failure shows a
 short label on the Participants card and the explanation in Details. An
