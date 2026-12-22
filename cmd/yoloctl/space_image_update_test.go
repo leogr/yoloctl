@@ -258,3 +258,18 @@ func TestVMImageRecreateFlagsAreExclusive(t *testing.T) {
 		t.Fatal("conflicting update flags accepted")
 	}
 }
+
+func TestSpaceRecreateAsksWithEverythingANewVMChanges(t *testing.T) {
+	boot := retainedUpgradeFixture(t, "lima", false)
+	var asked bytes.Buffer
+	cmd := newClientRootCmd()
+	cmd.SetArgs([]string{"space", "recreate", boot.Name})
+	cmd.SetIn(strings.NewReader("n\n"))
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(&asked)
+	err := cmd.ExecuteContext(t.Context())
+	want := "recreate space " + boot.Name + "? Accounts, conversations, box settings and host workdirs stay. Running sessions stop. Ephemeral workdirs and files stored only in containers are lost. [y/N]: "
+	if err == nil || !strings.Contains(err.Error(), "recreate declined") || !strings.Contains(asked.String(), want) {
+		t.Fatalf("asked %q, %v", &asked, err)
+	}
+}

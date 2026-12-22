@@ -111,7 +111,7 @@ func offerSpaceVMRecreate(cmd *cobra.Command, boot *spaceconfig.Bootstrap, cause
 		// the person reads the one-way database warning before answering.
 		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), chatUploadsVMSentence(boot.Name))
 	}
-	prompt := fmt.Sprintf("This space's VM was made by an older yoloctl: its OpenShell setup cannot run this build's boxes. Recreate VM %s now? Accounts, box settings and host workdirs are kept; running boxes and sessions stop, and ephemeral workdirs are lost. The requested operation then continues. [y/N]: ", boot.Name)
+	prompt := fmt.Sprintf("This space's VM was made by an older yoloctl: its OpenShell setup cannot run this build's boxes. Recreate VM %s now? %s The requested operation then continues. [y/N]: ", boot.Name, newVMEffects)
 	consent, err := readSpaceUpgradeConsent(cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(), prompt)
 	if err != nil {
 		return err

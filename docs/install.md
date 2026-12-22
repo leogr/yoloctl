@@ -81,9 +81,10 @@ restart of a running box. On a VM you keep, stopped boxes stay stopped and get
 follow-up commands for known changes.
 
 Back up files stored only inside containers before accepting replacements.
-A VM recreate keeps the data disk, accounts, box settings and host workdirs.
-It discards containers, sessions, per-box caches and VM-local workdirs. Start
-the boxes you need afterwards. See the Upgrade notes section of the
+A VM recreate keeps the data disk, accounts, conversations, box settings and
+host workdirs. Running sessions stop. It discards containers, per-box caches
+and ephemeral workdirs. Start the boxes you need afterwards. See the Upgrade
+notes section of the
 [v0.4.0 release](https://github.com/leogr/yoloctl/releases/tag/v0.4.0) for what
 to expect when coming from v0.3.0.
 
@@ -187,8 +188,8 @@ with the build that created the space, or
 To adopt the updated boot provisioning on an initialized space, you can
 instead run `yoloctl space recreate NAME` with the new build. Back up files
 stored only inside containers first. Recreation keeps the native account
-disk, accounts, box declarations and host workdirs. It discards containers,
-sessions and VM-local workdirs.
+disk, accounts, conversations, box declarations and host workdirs. Running
+sessions stop. It discards containers and ephemeral workdirs.
 
 To switch builds and update box declarations, run `yoloctl space upgrade SPACE`
 on the host. Both `yoloctl space start SPACE --update-controller` and `yoloctl

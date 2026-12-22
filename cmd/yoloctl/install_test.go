@@ -297,6 +297,9 @@ func TestInstallSpaceAdviceRecreateTooOldLimaVM(t *testing.T) {
 	if len(advice) != 1 || len(advice[0].Items) != 1 || advice[0].Items[0].Label != "recreate" || advice[0].Items[0].Args[1] != "recreate" {
 		t.Fatalf("too-old Lima VM advice = %+v", advice)
 	}
+	if want := ": a fresh VM. Accounts, conversations, box settings and host workdirs stay. Running sessions stop. Ephemeral workdirs and files stored only in containers are lost. Start boxes afterwards."; !strings.HasSuffix(advice[0].Items[0].Note, want) {
+		t.Fatalf("recreate note = %q", advice[0].Items[0].Note)
+	}
 }
 
 // Installer data stays byte-exact; only records use the shared logger's colours.

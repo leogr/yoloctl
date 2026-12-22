@@ -132,7 +132,7 @@ func TestVMCompatibilityUpgradeQuestionWarnsAboutTheChatRoom(t *testing.T) {
 			if tc.recreates != recreated || (!tc.recreates && got != cause) {
 				t.Fatalf("recreated %v, error %v", recreated, got)
 			}
-			at, question := strings.Index(out, warning), strings.Index(out, "Recreate VM fixture now?")
+			at, question := strings.Index(out, warning), strings.Index(out, "Recreate VM fixture now? Accounts, conversations, box settings and host workdirs stay. Running sessions stop. Ephemeral workdirs and files stored only in containers are lost. The requested operation then continues. [y/N]: ")
 			if question < 0 || (at >= 0) != tc.warns || (tc.warns && at > question) {
 				t.Fatalf("warning before the answer = %v, want %v: %q", at >= 0 && at < question, tc.warns, out)
 			}

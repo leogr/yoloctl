@@ -1004,7 +1004,7 @@ sessions do not. Start boxes explicitly afterward. --force skips confirmation.`,
 				}
 			}
 			if !force {
-				ok, err := promptYesNo(cmd.Context(), fmt.Sprintf("recreate space %s? Accounts and manifests survive; VM-local workdirs and sessions are lost. [y/N]: ", name), cmd.InOrStdin(), cmd.ErrOrStderr())
+				ok, err := promptYesNo(cmd.Context(), recreateSpaceQuestion(name), cmd.InOrStdin(), cmd.ErrOrStderr())
 				if err != nil {
 					return err
 				}

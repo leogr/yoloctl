@@ -41,7 +41,15 @@ type adviceItem struct {
 	Note  string
 }
 
-const recreateEffects = "a fresh VM, sessions and VM-local workdirs are lost; accounts, box settings and host workdirs stay; start boxes afterwards"
+// newVMEffects is what every place says that replaces a space's VM.
+const newVMEffects = "Accounts, conversations, box settings and host workdirs stay. Running sessions stop. Ephemeral workdirs and files stored only in containers are lost."
+
+const recreateEffects = "a fresh VM. " + newVMEffects + " Start boxes afterwards."
+
+// recreateSpaceQuestion asks before a space's VM is replaced.
+func recreateSpaceQuestion(space string) string {
+	return fmt.Sprintf("recreate space %s? %s [y/N]: ", space, newVMEffects)
+}
 
 // installSpaceAdvice inventories every space read-only. It never boots,
 // locks or changes a space, and it never claims an image is current or

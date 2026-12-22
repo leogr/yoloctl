@@ -261,7 +261,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 				if !force {
 					prompt := fmt.Sprintf("destroy space %s, its persistent disk, accounts and declarations? [y/N]: ", space)
 					if action == "recreate" {
-						prompt = fmt.Sprintf("recreate space %s? Declarations and accounts survive; sessions and VM-local workdirs are lost. [y/N]: ", space)
+						prompt = recreateSpaceQuestion(space)
 					}
 					ok, err := promptYesNo(cmd.Context(), prompt, cmd.InOrStdin(), cmd.ErrOrStderr())
 					if err != nil {

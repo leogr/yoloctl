@@ -137,7 +137,7 @@ func askSpaceUpgradeVM(cmd *cobra.Command, boot *spaceconfig.Bootstrap, need *sp
 	}
 	result.asked = true
 	cliLogLines(prettylog.LevelNotice, logging.Host, fmt.Sprintf("Space %s needs a VM recreate to match this build: %s.", space, need.reason),
-		[]string{need.command(), "Recreation gives the space a fresh VM: " + recreateEffects + ".", chatUploadsVMSentence(space)})
+		[]string{need.command(), "Recreation gives the space " + recreateEffects, chatUploadsVMSentence(space)})
 	line := fmt.Sprintf("space %s VM (%%s): %s", space, need.command())
 	if !spaceUpgradeVMInteractive(cmd) {
 		result.noTerminal = true

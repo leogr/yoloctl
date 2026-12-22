@@ -182,7 +182,7 @@ ends the remaining advice walk. [9](#source-9)
    [publication regressions](../../internal/installer/engine_test.go#L95-L372), `TestPublishNoticesOverLegacySelection` and fault/concurrency tests;
    `TestLockRetriesOnlySpuriousENOENT` in lock_retry_test.go;
    [overlap regressions](../../internal/installer/paths_test.go#L1-L193).
-9. <a id="source-9"></a> [Space advice](../../cmd/yoloctl/install_migration.go#L1-L333), `installSpaceAdvice`, `printSpaceAdvice`, `installLimaAdvice`, `firecrackerImageState`, `readLimaStackState` (shared with `space upgrade`);
+9. <a id="source-9"></a> [Space advice](../../cmd/yoloctl/install_migration.go#L1-L341), `installSpaceAdvice`, `printSpaceAdvice`, `installLimaAdvice`, `firecrackerImageState`, `readLimaStackState` (shared with `space upgrade`);
    [inventory](../../cmd/yoloctl/install_inventory.go#L1-L45), `consentSnapshot`, `readInstallConsent`;
    [default metadata](../../internal/firecracker/recipe_linux.go#L61-L89), `ReadDefaultImage`.
 10. <a id="source-10"></a> [Install shell setup](install-shell-setup.md).
