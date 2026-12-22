@@ -1,6 +1,7 @@
 # Lifecycle trigger declarations and execution
 
 Verification: `40e501907d6a332187b47a363c207423149f7e81` and the accompanying declaration and catalog changes.
+Literal inputs verified on tree `e64d2a5a3029` and accompanying changes.
 Managed listener arming verified at `821761474` and accompanying changes.
 Automatic startup arming verified at `2b9b74d694ff1a2829caf312cad4f1f2aa26c771` and accompanying changes.
 Chat CLI, runtime and service anchors re-checked at `7fc8530f` and accompanying changes.
@@ -9,7 +10,9 @@ Chat allocation and membership paths re-read at `ae8cc5a25cbb4c6aad6f2b65d8fe262
 [FACT] A box manifest or template can carry an ordered `triggers` list.
 Each entry has a unique name, one event and one action. `when` compares
 supported event fields with literal strings. A recipe input is a literal
-string or a mapping with the one key `from`. A command records the argv
+string or a mapping with the one key `from`. On the way from worker to
+controller, the JSON decoder preserves literal strings, including empty
+strings, DEL and U+0085. [32](#source-32) A command records the argv
 after `yoloctl`, preserving the ordinary CLI's `--` separator.
 [1](#source-1) [2](#source-2)
 
@@ -126,3 +129,4 @@ attempts check the original member and holder before input.
 29. <a id="source-29"></a> [Run-scoped release ownership](../../internal/controller/lifecycle_listener.go#L59-L95) — `bindListenerOpportunities`.
 30. <a id="source-30"></a> [Action and membership matching](../../cmd/yoloctl/trigger_listener.go#L19-L98) — default entry, resolved source/client and original membership.
 31. <a id="source-31"></a> [Replacement session filter](../../cmd/yoloctl/trigger_lifecycle_linux.go#L19-L27).
+32. <a id="source-32"></a> [Input.UnmarshalJSON](../../internal/trigger/trigger.go#L175-L194) and `readLifecycleCheckpoint` in internal/controller/effects.go (L219–232). Tests in internal/trigger/input_json_test.go and internal/controller/lifecycle_inputs_test.go.

@@ -173,6 +173,16 @@ func (i *Input) UnmarshalYAML(node *yaml.Node) error {
 }
 
 func (i *Input) UnmarshalJSON(raw []byte) error {
+	// YAML can reject or fold characters in a JSON string (DEL, NEL).
+	// Keep the literal exactly as the worker encoded it.
+	if len(raw) > 0 && raw[0] == '"' {
+		var value string
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return err
+		}
+		*i = Input{Literal: &value}
+		return nil
+	}
 	var node yaml.Node
 	if err := yaml.Unmarshal(raw, &node); err != nil {
 		return err
