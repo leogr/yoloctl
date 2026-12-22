@@ -107,6 +107,7 @@ embedded; custom items are `recipes/NAME.yaml` and `recipes/screens/NAME.yaml`
 under the config root; a custom name reusing a built-in is an error; `recipe
 ls/show/copy/edit/destroy` share the catalog commands, `copy` keeps the file's
 bytes, and destroying a custom screen set lists the custom recipes using it.
+Destroying a custom recipe lists the boxes whose triggers run or check it.
 `check --file PATH` reads a recipe by path. [6](#source-6) [7](#source-7)
 
 Use `<verb>-session` for a recipe that replaces or branches the conversation,
@@ -138,7 +139,7 @@ exec and view attachment. [10](#source-10) [11](#source-11)
 3. <a id="source-3"></a> [Check](../../internal/recipe/validate.go#L289-L297) — `Check`, `checkAgent`, `agentSteps`, `Bound`, `CommandLine`.
 4. <a id="source-4"></a> [Screens](../../internal/recipe/screen.go#L105) — `Pattern`, `Match`, `ReadFields`, `NewReply`.
 5. <a id="source-5"></a> [Tests](../../internal/recipe/recipe_test.go#L62) — bounds, saved frames, new reply, wrapped and cut lines, Enter rules, catalog.
-6. <a id="source-6"></a> [CLI](../../cmd/yoloctl/recipe.go#L20) — `newRecipeCmd`, `recipeKind`, `newRecipeCheckCmd`.
+6. <a id="source-6"></a> [CLI](../../cmd/yoloctl/recipe.go#L23) — `newRecipeCmd`, `recipeKind`, `newRecipeCheckCmd`.
 7. <a id="source-7"></a> [Catalog](../../internal/recipe/catalog.go#L51) — `Lookup`, `CustomNames`, `ScreensFor`; `Dir` (recipes/ under `layout.ConfigRoot`).
 8. <a id="source-8"></a> [Built-ins](../../internal/recipe/builtin/quota.yaml#L1) — `quota.yaml`, `prompt.yaml`, `workdir-changes.yaml`, `screens/claude.yaml`, `screens/codex.yaml`.
 9. <a id="source-9"></a> [Read and verify a recipe snapshot](../../internal/recipe/snapshot.go#L29).

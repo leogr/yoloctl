@@ -20,6 +20,7 @@ import (
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
+	"github.com/leogr/yoloctl/internal/trigger"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/spf13/cobra"
 )
@@ -407,6 +408,13 @@ func seedRefAgent(t *testing.T, requires ...string) {
 	}
 }
 
+func seedRefRecipe(t *testing.T) {
+	t.Helper()
+	if _, _, err := execCmd(t, newRecipeCmd(), "", "copy", "workdir-changes", "my-changes"); err != nil {
+		t.Fatalf("seed recipe: %v", err)
+	}
+}
+
 // refSpace is one configured space whose controller tells its boxes, or that
 // is stopped, or whose controller does not answer, or whose start record
 // cannot be read.
@@ -416,6 +424,7 @@ type refSpace struct {
 	unreadable       bool
 	features, grants []string
 	agent, invalid   string
+	triggers         trigger.List
 }
 
 // seedRefSpaces configures spaces as the host sees them: only the start record
@@ -474,7 +483,7 @@ func seedRefSpaces(t *testing.T, spaces ...refSpace) {
 		if space.invalid != "" {
 			view.State.Declaration, view.State.ConfigError = boxstate.DeclarationInvalid, space.invalid
 		} else {
-			view.Config = &agentbox.Config{Name: "coder", Space: boot.Name, Agent: space.agent, Features: space.features, Capabilities: space.grants}
+			view.Config = &agentbox.Config{Name: "coder", Space: boot.Name, Agent: space.agent, Features: space.features, Capabilities: space.grants, Triggers: space.triggers}
 		}
 		return json.NewEncoder(streams.Out).Encode([]controllerBoxView{view})
 	}
@@ -516,6 +525,16 @@ func TestCatalogDestroyRefusesWhileReferenced(t *testing.T) {
 		{"agent selected by a box", newAgentCmd, refAgent, func(t *testing.T) {
 			seedRefSpaces(t, refSpace{name: "lab"}, refSpace{name: "prod", agent: refAgent})
 			seedRefAgent(t)
+		}, "box prod/coder"},
+		{"recipe run by a box's trigger", newRecipeCmd, "my-changes", func(t *testing.T) {
+			seedRefSpaces(t, refSpace{name: "lab"}, refSpace{name: "prod", triggers: trigger.List{{Name: "changes", On: trigger.BoxStarted, Run: trigger.Action{Recipe: "my-changes"}}}})
+			seedRefRecipe(t)
+		}, "box prod/coder"},
+		{"recipe named in a trigger's command", newRecipeCmd, "my-changes", func(t *testing.T) {
+			seedRefSpaces(t, refSpace{name: "lab"}, refSpace{name: "prod", triggers: trigger.List{
+				{Name: "changes", On: trigger.BoxStarted, Run: trigger.Action{Command: []string{"recipe", "run", "my-changes", "coder"}}},
+			}})
+			seedRefRecipe(t)
 		}, "box prod/coder"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -582,6 +601,7 @@ func TestCatalogDestroyRefusesWhenBoxesAreUnknown(t *testing.T) {
 		{"capability", refCapability, newCapabilityCmd, func(t *testing.T) { seedRefCapability(t) }},
 		{"feature", refFeature, newFeatureCmd, func(t *testing.T) { seedRefFeature(t) }},
 		{"agent", refAgent, newAgentCmd, func(t *testing.T) { seedRefAgent(t) }},
+		{"recipe", "my-changes", newRecipeCmd, seedRefRecipe},
 	}
 	for _, tc := range []struct {
 		name   string
@@ -656,18 +676,29 @@ func TestBoxListAllSpacesNamesAnUnreadableSpace(t *testing.T) {
 	}
 }
 
-// Only the kinds that a box can name ask the spaces, and only their help says so.
-func TestCatalogDestroyHelpNamesSpacesOnlyWhereTheyAreAsked(t *testing.T) {
+func TestCatalogDestroyHelpSaysWhatAMissingItemDoes(t *testing.T) {
+	const policy = "a dangling name makes every box that reaches it fail to compose its policy."
 	for _, tc := range []struct {
 		cmd  *cobra.Command
-		asks bool
-	}{{newCapabilityCmd(), true}, {newFeatureCmd(), true}, {newAgentCmd(), true}, {newRecipeCmd(), false}} {
+		does string
+	}{{newCapabilityCmd(), policy}, {newFeatureCmd(), policy}, {newAgentCmd(), policy}, {newRecipeCmd(), "a trigger that names a missing recipe fails at its next event."}} {
 		destroy, _, err := tc.cmd.Find([]string{"destroy"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := strings.Contains(destroy.Long, "a space cannot be checked"); got != tc.asks {
-			t.Errorf("%s destroy help names spaces = %t, want %t:\n%s", tc.cmd.Name(), got, tc.asks, destroy.Long)
+		want := "The " + tc.cmd.Name() + " is kept while something names it, or while a box or a space cannot be checked, unless --force is given: " + tc.does + " Confirmation is required unless --force is passed."
+		if got := strings.Join(strings.Fields(destroy.Long), " "); !strings.HasSuffix(got, want) {
+			t.Errorf("%s destroy help ends with\n%s\nwant\n%s", tc.cmd.Name(), got, want)
 		}
+	}
+}
+
+// A box with the recipe's name in a trigger's command is no reference.
+func TestRecipeDestroyIgnoresABoxOfThatName(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	seedRefSpaces(t, refSpace{name: "prod", triggers: trigger.List{{Name: "stop", On: trigger.BoxStarted, Run: trigger.Action{Command: []string{"box", "stop", "my-changes"}}}}})
+	seedRefRecipe(t)
+	if _, stderr, err := execCmd(t, newRecipeCmd(), "y\n", "destroy", "my-changes"); err != nil {
+		t.Fatalf("destroy: %v\n%s", err, stderr)
 	}
 }

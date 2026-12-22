@@ -88,8 +88,8 @@ rather than presenting unavailable declarations as empty. [4](#source-4)
 `--all-spaces` allows two minutes per space's request and reply.
 Caller cancellation stops the walk. It emits available results plus diagnostics and a nonzero status
 when any space is unavailable. [14](#source-14)
-`feature`, `capability` and `agent destroy` read the boxes of every space the
-same way. Without `--force` they refuse while a box names the item, a
+`feature`, `capability`, `agent` and `recipe destroy` read the boxes of every
+space the same way; a box names a recipe in its triggers. Without `--force` they refuse while a box names the item, a
 declaration is invalid or a space is unavailable. [41](#source-41)
 
 [FACT] `space list --json` lists VM runtime metadata and the saved data
@@ -202,5 +202,5 @@ adding a new command. [3](#source-3) [11](#source-11)
 38. <a id="source-38"></a> [Inspect views](../../cmd/yoloctl/agentbox_inspect.go#L308-L318) — `inspectMount`; declaration and runtime rendering at L1048 and L1149; tests in tmpfs_mount_test.go.
 39. <a id="source-39"></a> [Palette value matching](../../internal/tui/tui.go#L1998) — `matchCandidates`, shared by displayed suggestions and the delayed Tab. Regression in `palette_equals_completion_test.go`.
 40. <a id="source-40"></a> [Host completion scope](../../cmd/yoloctl/completion_host_scope_test.go#L21) — running audit space selection, operator and box-filter controls, actual equals completion protocol, native worker workdir projection.
-41. <a id="source-41"></a> [Catalog references](../../cmd/yoloctl/catalog.go#L412-L459) — `boxReferrers`.
+41. <a id="source-41"></a> [Catalog references](../../cmd/yoloctl/catalog.go#L407-L454) — `boxReferrers`.
 42. <a id="source-42"></a> [internal/firecracker/driver_linux.go](../../internal/firecracker/driver_linux.go#L44-L55) — `ListForDisplay`; `TestSpaceListShowsAnUnreadableSpaceBesideTheOthers`.

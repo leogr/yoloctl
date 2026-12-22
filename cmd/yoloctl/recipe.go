@@ -7,10 +7,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/recipe"
+	"github.com/leogr/yoloctl/internal/trigger"
 	"github.com/spf13/cobra"
 )
 
@@ -31,7 +34,9 @@ path. A custom item may not reuse a built-in name: copy it to a new name.`
 
 func recipeKind() catalogKind {
 	return catalogKind{
-		name:         "recipe",
+		name: "recipe",
+		whenMissing: `a
+trigger that names a missing recipe fails at its next event.`,
 		short:        "Manage recipes (small programs over a box: built-in + custom)",
 		builtinNames: func() ([]string, error) { return recipe.BuiltinNames(), nil },
 		customNames:  recipe.CustomNames,
@@ -120,11 +125,14 @@ func recipeKind() catalogKind {
 	}
 }
 
-// recipeReferrers lists the custom recipes that use a custom screen set.
-func recipeReferrers(_ *cobra.Command, name string, _ bool) ([]string, error) {
+// recipeReferrers lists the custom recipes that use a custom screen set, or
+// the boxes whose triggers name a recipe.
+func recipeReferrers(cmd *cobra.Command, name string, force bool) ([]string, error) {
 	set, ok := strings.CutPrefix(name, recipe.ScreensPrefix)
 	if !ok {
-		return nil, nil
+		return boxReferrers(cmd, "recipe", name, force, func(c *agentbox.Config) bool {
+			return slices.ContainsFunc(c.Triggers, func(entry trigger.Entry) bool { return triggerRecipeName(entry.Run) == name })
+		})
 	}
 	names, err := recipe.CustomNames()
 	if err != nil {

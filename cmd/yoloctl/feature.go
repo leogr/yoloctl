@@ -41,7 +41,7 @@ func featureKind() catalogKind {
 		validateAfterEdit: func(name string) error { _, err := features.Lookup(name); return err },
 		deleteCustom:      features.DeleteUser,
 		referrers:         featureReferrers,
-		namedByBoxes:      true,
+		whenMissing:       policyFails,
 	}
 }
 

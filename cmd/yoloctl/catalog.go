@@ -76,9 +76,9 @@ type catalogKind struct {
 	// referrers lists what still names the custom item, as "box SPACE/NAME" or
 	// "<kind> NAME". `destroy` refuses while it is non-empty, unless forced.
 	referrers func(cmd *cobra.Command, name string, force bool) ([]string, error)
-	// namedByBoxes says that box declarations can name an item, so that
-	// `destroy` asks every space.
-	namedByBoxes bool
+	// whenMissing ends the reason in `destroy --help`: what a name without its
+	// item does.
+	whenMissing string
 }
 
 // newCatalogCmd builds the parent command for a catalog kind, wiring the five
@@ -308,18 +308,11 @@ func runCatalogEdit(ctx context.Context, k catalogKind, name string) error {
 	return nil
 }
 
+const policyFails = `a
+dangling name makes every box that reaches it fail to compose its policy.`
+
 func newCatalogDestroyCmd(k catalogKind) *cobra.Command {
 	var force bool
-	kept := `A referenced %[1]s, or a box whose
-references cannot be read, is kept unless --force is given: a dangling name
-makes every box that reaches it fail to compose its policy. Confirmation is
-required unless --force is passed.`
-	if k.namedByBoxes {
-		kept = `The %[1]s is kept while something names it,
-or while a box or a space cannot be checked, unless --force is given: a
-dangling name makes every box that reaches it fail to compose its policy.
-Confirmation is required unless --force is passed.`
-	}
 	cmd := &cobra.Command{
 		Use:     "destroy NAME",
 		Aliases: []string{"rm"},
@@ -327,7 +320,9 @@ Confirmation is required unless --force is passed.`
 		Long: fmt.Sprintf(`Deletes a CUSTOM %[1]s. Built-ins are yoloctl-owned and cannot be deleted.
 
 Before anything is removed, every box manifest in every space and the custom
-catalogs are scanned for the name. `+kept, k.name),
+catalogs are scanned for the name. The %[1]s is kept while something names it,
+or while a box or a space cannot be checked, unless --force is given: %[2]s
+Confirmation is required unless --force is passed.`, k.name, k.whenMissing),
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runCatalogDestroy(cmd, k, args[0], force)

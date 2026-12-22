@@ -202,6 +202,21 @@ func planTriggerAction(cfg *agentbox.Config, entry trigger.Entry, catalog trigge
 	return empty, validateTriggerPaths(cfg.Space, flags, grants, method == "box.copy")
 }
 
+// triggerRecipeName is the recipe an action runs or checks, "" for none.
+func triggerRecipeName(run trigger.Action) string {
+	if run.Recipe != "" || len(run.Command) == 0 {
+		return run.Recipe
+	}
+	cmd, err := parseTriggerCommand(run.Command)
+	if err != nil {
+		return ""
+	}
+	if method := commandMethod(cmd); method != "recipe.run" && method != "recipe.check" {
+		return ""
+	}
+	return cmd.Flags().Arg(0)
+}
+
 func parseTriggerCommand(argv []string) (*cobra.Command, error) {
 	root := newClientRootCmd()
 	cmd, words, err := root.Find(argv)
