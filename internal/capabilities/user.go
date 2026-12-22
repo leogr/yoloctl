@@ -155,6 +155,25 @@ func policyNameBase(capName string) string {
 	return b.String()
 }
 
+// UserFileError names the custom capability file that could not be loaded.
+// BuiltIn is the name it shares with a built-in capability, when that is the
+// reason.
+type UserFileError struct {
+	Path    string
+	BuiltIn string
+	Cause   error
+}
+
+func (e *UserFileError) Error() string {
+	var read *fs.PathError
+	if errors.As(e.Cause, &read) {
+		return e.Cause.Error() // names the file already
+	}
+	return e.Path + ": " + e.Cause.Error()
+}
+
+func (e *UserFileError) Unwrap() error { return e.Cause }
+
 // LoadUser discovers user-defined capabilities under layout.CapabilitiesDir().
 // Each *.yaml is one custom capability authored in the HIGH-LEVEL grants
 // shape; the filename (without .yaml) must equal the capability's name. The
@@ -188,18 +207,18 @@ func LoadUser() (map[string]Capability, error) {
 		// copies and upgrade ambiguity. Reject loudly rather than silently
 		// override or silently ignore.
 		if IsBuiltin(name) {
-			return nil, fmt.Errorf("%s: %q is a built-in capability; custom items may not reuse a built-in name (copy it to a new name instead)", path, name)
+			return nil, &UserFileError{Path: path, BuiltIn: name, Cause: fmt.Errorf("%q is a built-in capability; custom items may not reuse a built-in name (copy it to a new name instead)", name)}
 		}
 		if name == RetiredPrivilegedCapability {
-			return nil, fmt.Errorf("%s: %w; remove this custom item", path, ErrRetiredPrivileged)
+			return nil, &UserFileError{Path: path, Cause: fmt.Errorf("%w; remove this custom item", ErrRetiredPrivileged)}
 		}
 		raw, err := os.ReadFile(path)
 		if err != nil {
-			return nil, err
+			return nil, &UserFileError{Path: path, Cause: err}
 		}
 		c, err := parseUserCapability(name, raw)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+			return nil, &UserFileError{Path: path, Cause: err}
 		}
 		out[name] = c
 	}

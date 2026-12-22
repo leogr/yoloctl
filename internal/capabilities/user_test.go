@@ -545,3 +545,24 @@ grants:
 		t.Fatal("invalid URL parsing permission was accepted")
 	}
 }
+
+// The error of a file that can't be opened names the file already.
+func TestLoadUserNamesAnUnreadableFileOnce(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir, err := layout.CapabilitiesDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "gone.yaml")
+	if err := os.Symlink(filepath.Join(dir, "missing"), path); err != nil {
+		t.Fatal(err)
+	}
+	_, err = LoadUser()
+	var file *UserFileError
+	if !errors.As(err, &file) || file.Path != path || strings.Count(err.Error(), path) != 1 {
+		t.Fatalf("got %v", err)
+	}
+}

@@ -11,7 +11,9 @@ import (
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/capabilities"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/features"
@@ -122,27 +124,69 @@ func upgradeTeamDecision(ctx context.Context, boot *spaceconfig.Bootstrap) (bool
 	return reader.upgradeSource != nil && reader.upgradeAddTeam, nil
 }
 
+// checkUpgradeCatalogs reads every custom feature, capability and agent on the
+// host before the upgrade changes anything. It stops at the first file that this
+// build can't use. The agents come last: the build that the space still runs
+// can't read one that is already corrected, and it can be needed until then to
+// change the references of the others.
+func checkUpgradeCatalogs(space string) error {
+	if _, err := loadUpgradeFeatures(space); err != nil {
+		return err
+	}
+	_, err := capabilities.LoadUser()
+	var file *capabilities.UserFileError
+	if errors.As(err, &file) {
+		return upgradeFileRepair(space, "capability", file.Path, file.BuiltIn, file.Cause)
+	}
+	if err != nil {
+		return err
+	}
+	names, err := agentprofile.Names()
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		if agentprofile.IsBuiltin(name) {
+			continue // an old copy of a built-in agent is not used
+		}
+		path, err := layout.AgentPath(name)
+		if err != nil {
+			return err
+		}
+		if _, err := agentprofile.Lookup(name); err != nil {
+			reason := strings.TrimPrefix(strings.TrimPrefix(err.Error(), "parse "), path+": ")
+			return upgradeFileRepair(space, "agent", path, "", errors.New(reason))
+		}
+	}
+	return nil
+}
+
 // loadUpgradeFeatures reads every custom feature. The host calls it before the
 // upgrade changes anything, and the selected worker reads its own copy again.
 func loadUpgradeFeatures(space string) (map[string]features.Feature, error) {
 	user, err := features.LoadUserFeatures()
 	var file *features.UserFileError
 	if errors.As(err, &file) {
-		return nil, upgradeFeatureRepair(space, file)
+		return nil, upgradeFileRepair(space, "feature", file.Path, file.BuiltIn, file.Cause)
 	}
 	return user, err
 }
 
-func upgradeFeatureRepair(space string, file *features.UserFileError) error {
-	path := file.Path
+// upgradeFileRepair says what to change in a custom file, the kind of which is
+// feature, capability or agent. Only features are read again inside the VM.
+func upgradeFileRepair(space, kind, path, builtIn string, cause error) error {
 	if native := spaceenv.Current(); native != nil {
 		path = filepath.Join(native.HostConfigRoot, "features", filepath.Base(path))
 	}
-	if file.BuiltIn != "" {
-		return fmt.Errorf("%[1]s conflicts with the built-in %[2]s. Copy the custom feature under a free name, update its name field and all its references with the matching builds, then move %[1]s out of the catalog and run yoloctl space upgrade %[3]s again.", path, file.BuiltIn, space) //nolint:staticcheck // shown to the person as written
+	if builtIn != "" {
+		name := "update its name field and"
+		if kind == "capability" { // the field can be missing there
+			name = "set its name field and update"
+		}
+		return fmt.Errorf("%[1]s conflicts with the built-in %[2]s. Copy the custom %[4]s under a free name, %[5]s all its references with the matching builds, then move %[1]s out of the catalog and run yoloctl space upgrade %[3]s again.", path, builtIn, space, kind, name) //nolint:staticcheck // shown to the person as written
 	}
-	reason := strings.Join(strings.Fields(file.Cause.Error()), " ")
-	return fmt.Errorf("Could not read the custom feature file %s (%s). Correct it, then run yoloctl space upgrade %s again.", path, reason, space) //nolint:staticcheck // shown to the person as written
+	reason := strings.Join(strings.Fields(cause.Error()), " ")
+	return fmt.Errorf("Could not read the custom %s file %s (%s). Correct it, then run yoloctl space upgrade %s again.", kind, path, reason, space) //nolint:staticcheck // shown to the person as written
 }
 
 // readUpgradeInventory uses the current typed view only for observation

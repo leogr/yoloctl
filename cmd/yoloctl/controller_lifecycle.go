@@ -114,7 +114,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 			}
 			if action == "start" || upgrade {
 				if upgrade {
-					if _, err := loadUpgradeFeatures(space); err != nil {
+					if err := checkUpgradeCatalogs(space); err != nil {
 						return err
 					}
 				}

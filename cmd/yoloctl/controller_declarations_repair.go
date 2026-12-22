@@ -10,7 +10,6 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxskills"
 	"github.com/leogr/yoloctl/internal/controller"
-	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/strictyaml"
@@ -44,10 +43,10 @@ func correctiveBoxEdit(ctx context.Context, space, name string, original []byte,
 	if collision != "" {
 		declared, err := agentbox.ReadCorrectiveFeatures(original)
 		if err != nil || !slices.Contains(declared, "yolo.team") {
-			return true, upgradeFeatureRepair(space, &features.UserFileError{Path: collision, BuiltIn: boxskills.TeamFeature})
+			return true, upgradeFileRepair(space, "feature", collision, boxskills.TeamFeature, nil)
 		}
 		if slices.Contains(cfg.Features, "yolo.team") {
-			return true, upgradeFeatureRepair(space, &features.UserFileError{Path: collision, BuiltIn: boxskills.TeamFeature})
+			return true, upgradeFileRepair(space, "feature", collision, boxskills.TeamFeature, nil)
 		}
 		// Only the worker's private catalog snapshot is changed. The revision
 		// checked by the dispatcher included the original colliding catalog.

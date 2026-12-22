@@ -71,12 +71,14 @@ unattended and nothing else.
 
 The installer leaves spaces untouched and prints follow-up commands for spaces
 that need them. If a space uses another controller build, run
-`yoloctl space upgrade NAME` on the host. It checks the VM and offers to
-recreate it if the Firecracker image or the Lima container stack differs from
-this build. It can start a stopped VM and restart eligible stale sessions. It
-asks separately for each container replacement or policy-only restart of a
-running box. On a VM you keep, stopped boxes stay stopped and get follow-up
-commands for known changes.
+`yoloctl space upgrade NAME` on the host. It first reads your own features,
+capabilities and agents. If this build can't use one of them, it names the
+file and what to change, and stops before any change. Then it checks the VM
+and offers to recreate it if the Firecracker image or the Lima container stack
+differs from this build. It can start a stopped VM and restart eligible stale
+sessions. It asks separately for each container replacement or policy-only
+restart of a running box. On a VM you keep, stopped boxes stay stopped and get
+follow-up commands for known changes.
 
 Back up files stored only inside containers before accepting replacements.
 A VM recreate keeps the data disk, accounts, box settings and host workdirs.
