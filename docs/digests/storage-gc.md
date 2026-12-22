@@ -1,7 +1,7 @@
 # Automatic VM storage cleanup
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior. nerdctl image identity re-read at `fcd4a112` and accompanying changes. Build preflight waiting re-read at `df8bb23207bf44b3c42ac46aa4d023f59049f207` and accompanying changes. Automatic cleanup output and partial-removal errors re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes.
-Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
+Updated worker and controller anchors checked at `eb2f9469` and accompanying changes. Reclamation cancellation re-read at tree `65fa5b3a84ef0d0c8b93103ab55091a71869a8df` and accompanying changes.
 Unnamed container image references re-read at tree `65fa5b3a84ef0d0c8b93103ab55091a71869a8df` and accompanying changes.
 
 [FACT] Lima deployment and Firecracker guest boot configure the rootful BuildKit containerd worker
@@ -87,9 +87,9 @@ reads a bounded JSON result from the fixed worker's private stdout; stderr
 remains journal progress.
 A valid result plus runtime-error exit is a known image-preparation failure,
 without interruption/retry advice. When preflight returns from canceled
-cleanup, the worker's stderr error includes the cancellation cause and any
-positive image removal count. The worker suppresses the private refusal
-result on cancellation. Signals, missing/invalid or oversized results, and
+cleanup or its subsequent reclamation wait, the worker's stderr error
+includes the cancellation cause and any positive image removal count. The
+worker suppresses the private refusal result on cancellation. Signals, missing/invalid or oversized results, and
 cleanup-permission failures keep their existing error paths. No build starts
 after refusal. [7](#source-7) [33](#source-33) [34](#source-34) [35](#source-35)
 [36](#source-36) [38](#source-38)

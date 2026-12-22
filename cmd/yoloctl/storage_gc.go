@@ -306,7 +306,7 @@ waiting:
 	for !reserve.Reserve.Admits(disk) {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return cleanupRemovalError(removed, ctx.Err())
 		case <-deadline.C:
 			break waiting
 		case <-tick.C:
@@ -317,7 +317,7 @@ waiting:
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return cleanupRemovalError(removed, err)
 	}
 	if !reserve.Reserve.Admits(disk) {
 		return fmt.Errorf("VM system disk has %.1f GiB free after cleanup; at least %.1f GiB is required before a build or pull (%s); retained images and box data were preserved; see yoloctl space storage, adjust the cap with yoloctl space storage set, or increase the VM system disk; %s", gib(disk.Available), gib(reserve.Reserve.AdmissionFree(disk)), reserve.description(), storageCacheRemedy)

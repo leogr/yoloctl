@@ -250,3 +250,63 @@ func TestStorageBeforeBuildKeepsKnownRemovalsOnCallerCancellation(t *testing.T) 
 		})
 	}
 }
+
+// Cancellation during reclamation and just as it succeeds must preserve the
+// completed image removals in the worker's error.
+func TestStorageBeforeBuildKeepsKnownRemovalsDuringReclamation(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		removed   int
+		reclaimed bool
+		want      string
+	}{
+		{name: "after two removals", removed: 2, want: "context canceled (2 images already removed)"},
+		{name: "no removals", want: "context canceled"},
+		{name: "after reclamation", removed: 1, reclaimed: true, want: "context canceled (1 image already removed)"},
+		{name: "after reclamation without removals", reclaimed: true, want: "context canceled"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				defer bindCLITestLogger(t, io.Discard)()
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				start := time.Now()
+				cleaned, pruned := false, false
+				c := storageCollector{
+					disk: func() (storagegc.Disk, error) {
+						free := uint64(5)
+						// The initial and cleanup measurements happen at time zero.
+						// Cancel on the first delayed read and optionally report
+						// sufficient space to leave the wait via its condition.
+						if time.Since(start) >= 100*time.Millisecond {
+							cancel()
+							if tc.reclaimed {
+								free = 30
+							}
+						}
+						return storagegc.Disk{Total: 100, Available: free}, nil
+					},
+					images: func(context.Context, []string) (int, error) {
+						cleaned = true
+						return tc.removed, nil
+					},
+					cache: func(context.Context, uint64) error {
+						pruned = true
+						return nil
+					},
+				}
+				err := c.beforeBuild(ctx, nil, io.Discard)
+				if !cleaned || !pruned || time.Since(start) != 100*time.Millisecond {
+					t.Fatalf("did not cancel during reclamation: cleaned=%v pruned=%v time=%s", cleaned, pruned, time.Since(start))
+				}
+				if !errors.Is(err, context.Canceled) || err.Error() != tc.want {
+					t.Fatalf("preflight error = %v, want %q", err, tc.want)
+				}
+				var stderr bytes.Buffer
+				if status := controllerInternalStatus(&stderr, err); status != exitRuntime || stderr.String() != "Error: "+tc.want+"\n" {
+					t.Fatalf("worker status = %d, stderr = %q", status, stderr.String())
+				}
+			})
+		})
+	}
+}
