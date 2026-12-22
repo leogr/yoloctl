@@ -509,6 +509,53 @@ func TestReceiptRetryBackoffAndExternalWake(t *testing.T) {
 	})
 }
 
+func TestNativeVerificationRetryBackoff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := storeServer(t)
+		// The receipt directory can remain readable when a different
+		// native directory is missing. This is not a missing receipt.
+		r, _ := provenReceipt(t, s, "test")
+		failure := &NativeStorageUnavailable{Cause: &os.PathError{Op: "open", Path: "config/accounts", Err: os.ErrNotExist}}
+		s.noteNativeStorageFailure(failure)
+		passes := 0
+		s.VerifyStorage = func(context.Context) error {
+			passes++
+			if passes <= 2 {
+				return failure
+			}
+			return nil
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go s.RunRecovery(ctx)
+		synctest.Wait()
+		if passes != 1 || s.nativeStorageFailure != failure {
+			t.Fatalf("before first retry: %d checks, failure %v", passes, s.nativeStorageFailure)
+		}
+		pending := s.pendingChecks[receiptCheckKey(r)].next.Observation
+		if pending == nil || s.receiptFailure != nil {
+			t.Fatalf("closing observation %v, receipt failure %v", pending, s.receiptFailure)
+		}
+		synctest.Sleep(recoveryBackoff[0])
+		synctest.Wait()
+		if passes != 2 || s.nativeStorageFailure != failure {
+			t.Fatalf("after timed retry: %d checks, failure %v", passes, s.nativeStorageFailure)
+		}
+		// A new failure from outside the checker still wakes it immediately.
+		s.mu.Lock()
+		s.noteNativeStorageFailure(errors.New("new native identity failure"))
+		s.mu.Unlock()
+		synctest.Wait()
+		if passes != 3 || s.nativeStorageFailure != nil {
+			t.Fatalf("after external wake: %d checks, failure %v", passes, s.nativeStorageFailure)
+		}
+		got, err := s.Receipts.Read(r.ID)
+		if err != nil || len(s.pendingChecks) != 0 || got.Observation == nil || !got.Observation.At.Equal(pending.At) {
+			t.Fatal("original closing observation was not published after repair", got.Observation, err)
+		}
+	})
+}
+
 func TestFinishedReceiptRetryPublishesLateWithoutSelfWake(t *testing.T) {
 	for _, kind := range []string{"settled", "historical"} {
 		t.Run(kind, func(t *testing.T) {

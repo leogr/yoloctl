@@ -404,9 +404,13 @@ func (s *Server) publishCheckedReceipt(checked, next Receipt) error {
 // Preserve its original refusal independently of best-effort record writes.
 // Caller holds s.mu.
 func (s *Server) noteNativeStorageFailure(err error) {
+	s.recordNativeStorageFailure(err)
+	s.wakeRecovery()
+}
+
+func (s *Server) recordNativeStorageFailure(err error) {
 	s.nativeStorageFailure = err
 	s.nativeStorageRevision++
-	s.wakeRecovery()
 	s.notifyReceipts() // the durable history is now unavailable to watchers
 }
 

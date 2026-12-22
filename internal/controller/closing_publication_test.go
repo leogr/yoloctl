@@ -60,13 +60,13 @@ func TestClosingObservationPublicationReadFailureRetriesOnlyPublication(t *testi
 		}
 		return []BoxObservation{{Name: "web", State: "running"}}, nil
 	}
-	retry := s.recoveryPass(t.Context())
+	checkPublicationRetries(t, s, 1)
 	if err := os.Rename(away, s.Receipts.Dir); err != nil {
 		t.Fatal(err)
 	}
-	if !retry || len(s.pendingChecks) != 1 {
-		t.Fatal("observation was dropped", retry, len(s.pendingChecks))
-	}
+	restore := breakStore(t, s.Receipts.Dir)
+	checkPublicationRetries(t, s, 2)
+	restore()
 	if s.recoveryPass(t.Context()) {
 		t.Fatal("publication did not settle")
 	}
@@ -140,9 +140,7 @@ func TestClosingObservationWriteFailureDoesNotRestoreOlderImageFact(t *testing.T
 	oldWrite := writeReceipt
 	writeReceipt = func(string, string, []byte, os.FileMode) error { return fmt.Errorf("closing observation write failed") }
 	t.Cleanup(func() { writeReceipt = oldWrite })
-	if err := s.publishClosingCheck(p); err == nil {
-		t.Fatal("failed publication accepted")
-	}
+	checkPublicationRetries(t, s, 2)
 	writeReceipt = oldWrite
 	current := r
 	phase := *r.Image
@@ -158,5 +156,20 @@ func TestClosingObservationWriteFailureDoesNotRestoreOlderImageFact(t *testing.T
 	got, err := s.Receipts.Read(r.ID)
 	if err != nil || !got.Image.LegacyAliasPending || got.Image.LegacyBoot != phase.LegacyBoot || got.Observation == nil {
 		t.Fatal(got, err)
+	}
+}
+
+func checkPublicationRetries(t *testing.T, s *Server, passes int) {
+	t.Helper()
+	s.recoveryWake = make(chan struct{}, 1)
+	for pass := 1; pass <= passes; pass++ {
+		if !s.recoveryPass(t.Context()) || len(s.pendingChecks) != 1 || s.receiptFailure == nil {
+			t.Fatalf("pass %d: missed publication retry, pending %d, failure %v", pass, len(s.pendingChecks), s.receiptFailure)
+		}
+		select {
+		case <-s.recoveryWake:
+			t.Fatalf("pass %d: failed publication woke itself", pass)
+		default:
+		}
 	}
 }

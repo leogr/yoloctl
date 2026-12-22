@@ -219,7 +219,9 @@ func (s *Server) repairStorage(ctx context.Context) error {
 		if err != nil {
 			if ctx.Err() == nil {
 				s.mu.Lock()
-				s.noteNativeStorageFailure(err)
+				// This pass already schedules a retry. Only a new failure
+				// outside recovery should wake it before the timer.
+				s.recordNativeStorageFailure(err)
 				s.mu.Unlock()
 			}
 			return err
@@ -428,10 +430,18 @@ func (s *Server) verifyOutcomes(ctx context.Context) bool {
 	return retry
 }
 
+// Both callers schedule a timed retry on error. Only a different admission
+// needs an immediate pass for work that was not checked.
 func (s *Server) publishClosingCheck(p pendingClosingCheck) error {
 	s.mu.Lock()
 	current, err := s.receiptForCheck(p.checked)
 	if err != nil {
+		if s.nativeStorageFailure != nil {
+			// The guard blocked the read. Even ErrNotExist may describe a
+			// different native directory, so retain the observation.
+			s.mu.Unlock()
+			return err
+		}
 		// A missing receipt is conclusive only while its store itself exists.
 		if errors.Is(err, fs.ErrNotExist) {
 			if info, rootErr := os.Lstat(s.Receipts.Dir); rootErr == nil && info.IsDir() {
@@ -443,7 +453,6 @@ func (s *Server) publishClosingCheck(p pendingClosingCheck) error {
 		if s.receiptFailure == nil {
 			s.receiptFailure = err
 		}
-		s.wakeRecovery()
 		s.mu.Unlock()
 		return err
 	}
@@ -481,13 +490,11 @@ func (s *Server) publishClosingCheck(p pendingClosingCheck) error {
 	} else {
 		err = s.publishObservation(checked, next)
 	}
-	s.mu.Lock()
 	if err == nil {
+		s.mu.Lock()
 		delete(s.pendingChecks, receiptCheckKey(p.checked))
-	} else {
-		s.wakeRecovery()
+		s.mu.Unlock()
 	}
-	s.mu.Unlock()
 	return err
 }
 
@@ -565,7 +572,6 @@ func (s *Server) keepClosingCheck(checked, next Receipt, observed []DocumentInte
 	if s.receiptFailure == nil {
 		s.receiptFailure = err
 	}
-	s.wakeRecovery()
 }
 
 // sameReceipt compares durable encodings, which is what a reader observes.
