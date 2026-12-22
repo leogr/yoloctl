@@ -316,7 +316,12 @@ func planRequestedReconcile(ctx context.Context, c *Config, inspector StateInspe
 		add, remove := portForwardDiff(c.Ports, previous.Ports)
 		actualAdd, actualRemove := portForwardDiff(c.Ports, actual.PortForwards)
 		plan.PortForwardsToAdd = slices.DeleteFunc(actualAdd, func(p Port) bool { return !slices.ContainsFunc(add, func(q Port) bool { return SameForward(p, q) }) })
-		plan.PortForwardsToRemove = slices.DeleteFunc(actualRemove, func(p Port) bool { return !slices.ContainsFunc(remove, func(q Port) bool { return SameForward(p, q) }) })
+		// An earlier change may be saved but not applied, so the live forward on
+		// a listener this request changes can have another target.
+		changed := slices.Concat(add, remove)
+		plan.PortForwardsToRemove = slices.DeleteFunc(actualRemove, func(p Port) bool {
+			return !slices.ContainsFunc(changed, func(q Port) bool { return sameListener(p, q) })
+		})
 		if actual.Stopped && len(plan.PortForwardsToAdd) > 0 {
 			plan.PortForwardsToAdd, plan.PortsWaitForStart = nil, true
 		}
@@ -327,5 +332,9 @@ func planRequestedReconcile(ctx context.Context, c *Config, inspector StateInspe
 // SameForward reports whether two declarations name the same forward: an
 // omitted protocol or host address equals its default.
 func SameForward(a, b Port) bool {
-	return a.Published == b.Published && a.Target == b.Target && a.ResolvedProtocol() == b.ResolvedProtocol() && a.ResolvedHostIP() == b.ResolvedHostIP()
+	return a.Target == b.Target && sameListener(a, b)
+}
+
+func sameListener(a, b Port) bool {
+	return a.Published == b.Published && a.ResolvedProtocol() == b.ResolvedProtocol() && a.ResolvedHostIP() == b.ResolvedHostIP()
 }

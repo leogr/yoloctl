@@ -442,3 +442,53 @@ func TestReconcile_StoppedBoxLeavesPortsToItsStart(t *testing.T) {
 		})
 	}
 }
+
+// A port change that was saved but not applied leaves the older forward live.
+// The next change of that port removes what is live, and nothing else.
+func TestRequestedPortChangeRemovesTheLiveForward(t *testing.T) {
+	saved := Port{Published: 3000, Target: 4000}
+	unrelated := Port{Published: 9000, Target: 9000}
+	for _, tc := range []struct {
+		name    string
+		next    []Port
+		live    Port
+		stopped bool
+		adds    []Port
+		removes []Port
+	}{
+		{"applied before", []Port{{Published: 3000, Target: 5000}}, saved, false, []Port{{Published: 3000, Target: 5000}}, []Port{saved}},
+		{"only saved before", []Port{{Published: 3000, Target: 5000}}, Port{Published: 3000, Target: 3000}, false, []Port{{Published: 3000, Target: 5000}}, []Port{{Published: 3000, Target: 3000}}},
+		{"only saved before, now deleted", nil, Port{Published: 3000, Target: 3000}, false, nil, []Port{{Published: 3000, Target: 3000}}},
+		{"back to the live one", []Port{{Published: 3000, Target: 3000}}, Port{Published: 3000, Target: 3000}, false, nil, nil},
+		{"stopped", []Port{{Published: 3000, Target: 5000}}, Port{Published: 3000, Target: 3000}, true, nil, []Port{{Published: 3000, Target: 3000}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			old := &Config{Name: "worker", Space: "default", Agent: "none", Account: "none", Image: "alpine:3", Workdir: NewEphemeralWorkdir(), Ports: []Port{saved}}
+			next := *old
+			next.Ports = tc.next
+			change, err := PlanChange(old, &next, PromptRecord{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			actual, err := ExpectedActual(old)
+			if err != nil {
+				t.Fatal(err)
+			}
+			actual.PortForwards, actual.Stopped = []Port{tc.live, unrelated}, tc.stopped
+			app := &fakeApplier{}
+			if _, err := Reconcile(WithRequestedChange(t.Context(), change), &next, &fakeInspector{state: actual}, app); err != nil {
+				t.Fatal(err)
+			}
+			var adds, removes []Port
+			for _, c := range app.addCalls {
+				adds = append(adds, c.pf)
+			}
+			for _, c := range app.removeCalls {
+				removes = append(removes, c.pf)
+			}
+			if !reflect.DeepEqual(adds, tc.adds) || !reflect.DeepEqual(removes, tc.removes) {
+				t.Fatalf("added %v, removed %v", adds, removes)
+			}
+		})
+	}
+}
