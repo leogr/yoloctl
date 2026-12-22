@@ -158,6 +158,13 @@ func TestNativeSweepComparesTheTwoReads(t *testing.T) {
 		{ContainerID: strings.Repeat("a", 64), Mounts: []container.NativeMount{{Type: "bind", Source: "/var/lib/x/containers/" + inc}, {Type: "proc", Source: "proc"}}},
 		{ContainerID: strings.Repeat("b", 64), Mounts: []container.NativeMount{{Type: "bind", Source: "/var/lib/x/containers/fedcba9876543210/generations"}}},
 	}
+	// Keep the bind source even when an unlabelled BuildKit executor has a
+	// different full identifier format than the retained box beside it.
+	buildID := "0tk329eehy2mkaxbroovfu8hk"
+	mixedList := slices.Clone(listed)
+	mixedList[1].ID = buildID
+	mixedInventory := slices.Clone(inventory)
+	mixedInventory[1].ContainerID = buildID
 	failure := errors.New("engine unavailable")
 	for _, tc := range []struct {
 		name      string
@@ -168,11 +175,13 @@ func TestNativeSweepComparesTheTwoReads(t *testing.T) {
 		swept     bool
 	}{
 		{name: "same containers", listed: listed, inventory: inventory, swept: true},
+		{name: "full BuildKit ID retains its mounted folder", listed: mixedList, inventory: mixedInventory, swept: true},
 		{name: "failed list", listErr: failure, inventory: inventory},
 		{name: "failed mount inventory", listed: listed, mountErr: failure},
 		{name: "one container more in the list", listed: append(slices.Clone(listed), sweepContainer("c", "")), inventory: inventory},
 		{name: "another container in the inventory", listed: listed, inventory: []container.NativeMountEntry{inventory[0], {ContainerID: strings.Repeat("c", 64)}}},
-		{name: "a short ID", listed: []container.Container{{ID: "aaaaaaaaaaaa"}}, inventory: inventory[:1]},
+		{name: "a truncated ID", listed: []container.Container{{ID: "aaaaaaaaaaaa"}}, inventory: inventory[:1]},
+		{name: "invalid containerd ID", listed: []container.Container{{ID: "../outside"}}, inventory: []container.NativeMountEntry{{ContainerID: "../outside"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var notices []string

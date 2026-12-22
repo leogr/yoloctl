@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/containerd/containerd/v2/pkg/identifiers"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/openshell"
 )
@@ -72,7 +73,7 @@ func nativeSweepReferences(listed []container.Container, inventory []container.N
 	var refs openshell.NativeIncarnationReferences
 	ids := map[string]bool{}
 	for _, c := range listed {
-		if !nativeLowerHex(c.ID, 32) || ids[c.ID] {
+		if identifiers.Validate(c.ID) != nil || ids[c.ID] {
 			return refs, fmt.Errorf("the container list has an incomplete or repeated ID %q", c.ID)
 		}
 		ids[c.ID] = true

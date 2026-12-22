@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/containerd/containerd/v2/pkg/identifiers"
 	"github.com/leogr/yoloctl/internal/execpipe"
 )
 
@@ -40,9 +41,10 @@ func (m NativeMount) GoString() string      { return m.String() }
 const nativeMountInventoryLimit = 1024
 
 // NativeMountInventory requires complete successful native inspections between
-// three matching unfiltered full-ID listings. Two matching spec reads detect
-// mount/root edits without treating mutable nerdctl label summaries as OCI
-// mount evidence. It never omits a vanished/uninspectable container, retries or
+// three matching unfiltered full-ID listings. Full listed IDs may be any valid
+// containerd identifiers, including BuildKit executor IDs. Two matching spec
+// reads detect mount/root edits without treating mutable nerdctl label summaries
+// as OCI mount evidence. It never omits a vanished/uninspectable container, retries or
 // substitutes another query after a failed/lost response.
 // This is not cross-namespace enumeration; complete consumer callers must
 // independently prove all affected namespaces and actual kernel projections.
@@ -60,7 +62,7 @@ func (c *Client) NativeMountInventory(ctx context.Context) ([]NativeMountEntry, 
 		}
 		seen := map[string]bool{}
 		for _, id := range ids {
-			if !nativeMountCID(id) || seen[id] {
+			if identifiers.Validate(id) != nil || seen[id] {
 				return nil, errors.New("native mount inventory requires unique full canonical CIDs")
 			}
 			seen[id] = true
@@ -220,7 +222,7 @@ func parseNativeMountEntries(raw []byte, ids []string) ([]NativeMountEntry, erro
 	}
 	wanted := map[string]bool{}
 	for _, id := range ids {
-		if !nativeMountCID(id) || wanted[id] {
+		if identifiers.Validate(id) != nil || wanted[id] {
 			return nil, errors.New("native mount inventory invalid original full IDs")
 		}
 		wanted[id] = true

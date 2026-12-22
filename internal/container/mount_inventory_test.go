@@ -88,12 +88,17 @@ func TestNativeMountInventoryActualAdapterUsesAllFullIDsAndNativeOCIInBothPasses
 		ids = append(ids, id)
 		entries[id] = nativeMountInspectFixture(id, fmt.Sprintf("/actual-oci/%d", n))
 	}
+	// BuildKit executor records have full containerd IDs of their own, not
+	// shortened versions of the ordinary 64-hex box IDs.
+	buildID := "0tk329eehy2mkaxbroovfu8hk"
+	ids = append(ids, buildID)
+	entries[buildID] = nativeMountInspectFixture(buildID, "/actual-oci/33")
 	client, log := nativeMountCommandFixture(t, map[string]any{"lists": []string{strings.Join(ids, "\n")}, "entries": entries})
 	got, err := client.NativeMountInventory(t.Context())
 	if err != nil {
 		t.Fatal("native OCI mount snapshot refused", err)
 	}
-	if len(got) != 33 {
+	if len(got) != len(ids) {
 		t.Fatal("native inventory dropped stopped/unlabelled containers", len(got))
 	}
 	for n, entry := range got {
@@ -179,7 +184,7 @@ func TestNativeMountInventoryRefusesChangedIDsOrOCIProjection(t *testing.T) {
 	other := strings.Repeat("b", 64)
 	first, _ := json.Marshal([]any{nativeMountInspectFixture(id, "/first")})
 	second, _ := json.Marshal([]any{nativeMountInspectFixture(id, "/second")})
-	for _, change := range []string{"middle-ID", "last-ID", "mounts", "missing-inspect", "foreign-inspect", "root"} {
+	for _, change := range []string{"middle-ID", "last-ID", "mounts", "missing-inspect", "foreign-inspect", "truncated-list", "ambiguous-prefix", "root"} {
 		t.Run(change, func(t *testing.T) {
 			config := map[string]any{"lists": []string{id}, "inspects": []string{string(first)}}
 			switch change {
@@ -193,6 +198,16 @@ func TestNativeMountInventoryRefusesChangedIDsOrOCIProjection(t *testing.T) {
 				config["inspects"] = []string{"[]"}
 			case "foreign-inspect":
 				raw, _ := json.Marshal([]any{nativeMountInspectFixture(other, "/first")})
+				config["inspects"] = []string{string(raw)}
+			case "truncated-list":
+				config["lists"] = []string{id[:12]}
+			case "ambiguous-prefix":
+				// Prefix lookup can return both containerd records for the
+				// short full ID and the longer one again for its own lookup.
+				// Even valid identifiers do not permit duplicate/extra evidence.
+				prefix := id[:12]
+				config["lists"] = []string{prefix + "\n" + id}
+				raw, _ := json.Marshal([]any{nativeMountInspectFixture(prefix, "/prefix"), nativeMountInspectFixture(id, "/full"), nativeMountInspectFixture(id, "/full")})
 				config["inspects"] = []string{string(raw)}
 			case "root":
 				e := nativeMountInspectFixture(id, "/first")
@@ -232,7 +247,7 @@ func TestNativeMountInventoryRejectsAliasesMalformedEvidenceAndUnboundedOutput(t
 			}
 		})
 	}
-	for _, list := range []string{strings.Repeat("a", 12), strings.Repeat("A", 64), id + "\n" + id, strings.Repeat(id+"\n", 1025)} {
+	for _, list := range []string{"../outside", "--inspect", strings.Repeat("a", 77), id + "\n" + id, strings.Repeat(id+"\n", 1025)} {
 		client, log := nativeMountCommandFixture(t, map[string]any{"lists": []string{list}})
 		if got, err := client.NativeMountInventory(t.Context()); err == nil || got != nil {
 			t.Fatal("invalid/unbounded CID list accepted", err)

@@ -1,7 +1,7 @@
 # Retirement of superseded generations and unreferenced box folders
 
 Verification: `859b9e0d8dfba218fc0ca63051cb69c01a251b10` and accompanying changes.
-Sweep warning wording verified at `f03e70a9` and accompanying changes.
+Sweep warning wording verified at `f03e70a9` and accompanying changes. Inventory identifiers re-read at tree `65fa5b3a84ef0d0c8b93103ab55091a71869a8df` and accompanying changes.
 
 [FACT] Every start of a stopped native box runs a cleanup in its own worker,
 after `stopPrevious` and before `prepare`, while `current.json` still names
@@ -43,8 +43,11 @@ descriptors and never cross a mount (`RESOLVE_NO_XDEV`).
 [FACT] Every native create runs the sweep between its preflight and its
 reservation, and every destroy ends with it. It reads all containers twice:
 a full-ID `ps -a --no-trunc` listing for incarnation labels, and the mount
-inventory for absolute sources. A failed read, or two reads that disagree,
-skips it with one warning. [5](#source-5) [6](#source-6)
+inventory for absolute sources. Both accept the full listed containerd
+identifier, including the 25-character BuildKit executor identifiers.
+An unlabelled executor still protects its bind sources; the sweep never
+removes any container. A failed read, ambiguous inspection, or disagreeing
+reads skip it with one warning. [5](#source-5) [6](#source-6)
 
 [FACT] A folder under `containers/` or `namespace-pins/` is protected when a
 label names it, or when a source is it, lies inside it or contains it,
@@ -88,8 +91,8 @@ pins and policy retirement need VM root and are not exercised.
 2. <a id="source-2"></a> [Start wiring](../../internal/agentbox/openshell_generation_start_transaction_linux.go#L12-L58) — `retireSuperseded`; hooks in openshell_generation_start_linux.go L203–L213.
 3. <a id="source-3"></a> [Namespace](../../internal/openshell/generation_linux.go#L945-L1334) — `namespaceRetirer`: `settle`, `finish`, `removeChain`, `removeOrphans`, `judgeExisting`, `settleExisting`.
 4. <a id="source-4"></a> [Detach and delete](../../internal/openshell/generation_linux.go#L740-L943) — `removeUnit`, `detachUnder`, `detachMountAt`, `removeTreeAt`.
-5. <a id="source-5"></a> [Create stage](../../internal/agentbox/openshell_create_transaction.go#L78-L118) — `sweep`; wired in openshell_create_linux.go L174; destroy's call in cmd/yoloctl/agentbox_destroy.go L168–L174.
-6. <a id="source-6"></a> [Two reads](../../internal/agentbox/openshell_sweep_linux.go#L14-L112) — `runNativeSweep`, `nativeSweepReferences`; `Client.ListAllFull` in internal/container/container.go L678–L692.
+5. <a id="source-5"></a> [Create stage](../../internal/agentbox/openshell_create_transaction.go#L78-L118) — `sweep`; wired in openshell_create_linux.go L174; destroy's call in cmd/yoloctl/agentbox_destroy.go L181–L187.
+6. <a id="source-6"></a> [Two reads](../../internal/agentbox/openshell_sweep_linux.go#L14-L112) — `runNativeSweep`, `nativeSweepReferences`; `Client.ListAllFull` in internal/container/container.go L687–L701; the mount inventory in internal/container/mount_inventory.go L52–L127 and L215–L259.
 7. <a id="source-7"></a> [Sweep](../../internal/openshell/container_removal_scope_linux.go#L289-L677) — `SweepUnreferencedIncarnations`, `sourceChain`, `incarnationSweep.run`, `removeIncarnation`, `RemoveNativeIncarnationFolders`, `announce`, `originBox`.
 8. <a id="source-8"></a> [retired/ first](../../internal/openshell/container_removal_scope_linux.go#L117-L129) — in `withNativeRemovalReadScope`, before `captureNativeContainerOwnershipAt`.
 9. <a id="source-9"></a> [Plain path](../../internal/agentbox/openshell_remove_linux.go#L35-L339) — the selection's route (L35–L47), `nativeDestroy`; `prepareSelectionPlainRemoval`, `prepareNativePlainRemoval` in openshell_abandoned_linux.go L287–L513; the operator steps, `prepareNativeOperatorCleanup`, in openshell_operator_remove_linux.go.
