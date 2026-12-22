@@ -65,7 +65,11 @@ if (input[2] === 'status') {
       !['mentions', 'messages'].includes(input[5]) || input[6] !== '--sink-timeout' ||
       input[7] !== '0' || input[8] !== '--' || input[9] !== 'node') process.exit(22);
   if (fs.existsSync(store + '/exit-while-arming')) process.exit(17);
-  fs.writeFileSync(lease, JSON.stringify({pid:process.pid,args:input}), { flag: 'wx' });
+  // Publish the complete registration at once, so a status call never reads
+  // an empty one. The link fails while another subscriber is registered.
+  fs.writeFileSync(lease + '.tmp', JSON.stringify({pid:process.pid,args:input}));
+  fs.linkSync(lease + '.tmp', lease);
+  fs.unlinkSync(lease + '.tmp');
   const finish = () => { fs.unlinkSync(lease); process.exit(0); };
   process.on('SIGTERM', finish);
   process.on('SIGUSR1', finish);
