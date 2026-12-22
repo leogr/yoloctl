@@ -650,8 +650,13 @@ func TestStartWorkerInputControls(t *testing.T) {
 		flags                     map[string][]string
 	}{
 		{"no-attach", "box.start", "prompt", "yes\r", true, map[string][]string{"no-attach": {"true"}}},
+		{"restart-no-attach", "box.restart", "prompt", "yes\r", true, map[string][]string{"no-attach": {"true"}}},
+		{"create-no-attach", "box.create", "prompt", "yes\r", true, map[string][]string{"no-attach": {"true"}}},
+		{"create-manifest-only", "box.create", "prompt", "yes\r", true, map[string][]string{"manifest-only": {"true"}}},
 		{"recreate-question", "box.recreate", "prompt", "yes\r", true, nil},
 		{"pipe", "box.start", "pipe", "a\x7f\r", false, nil},
+		{"restart-pipe", "box.restart", "pipe", "a\x7f\r", false, nil},
+		{"create-pipe", "box.create", "pipe", "a\x7f\r", false, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)

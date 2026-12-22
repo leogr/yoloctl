@@ -224,14 +224,30 @@ func TestBughuntLEnterTypedDuringBoxStartReachesTheAgentAsTyped(t *testing.T) {
 	}
 }
 
+// Restart and create may also attach automatically after setup. Exercise
+// their actual registered controller operation with the row 68 PTY fixture.
+func TestBughuntLEnterTypedDuringBoxRestartAndCreateReachesTheAgentAsTyped(t *testing.T) {
+	t.Setenv("YOLOCTL_HOME", t.TempDir())
+	for _, branch := range []string{"restart", "restart-edit", "create", "create-edit"} {
+		for _, managed := range []bool{true, false} {
+			name := "passthrough"
+			if managed {
+				name = "managed"
+			}
+			t.Run(branch+"/"+name, func(t *testing.T) { bughuntLBTypeDuringSetup(t, managed, branch) })
+		}
+	}
+}
+
 func bughuntLBTypeDuringSetup(t *testing.T, managed bool, branch string) {
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	dir := t.TempDir()
 	hello := controller.Hello{Protocol: controller.ProtocolVersion, Bundle: "fixture", Space: "work", Generation: "generation"}
 	method := "box.attach"
-	if strings.HasPrefix(branch, "start") {
-		method = "box.start"
+	switch action := strings.TrimSuffix(branch, "-edit"); action {
+	case "start", "restart", "create":
+		method = "box." + action
 	}
 	server := &controller.Server{Hello: hello, Receipts: controller.Receipts{Dir: t.TempDir()}, Execute: controller.RunWorker,
 		Operations: map[string]controller.Operation{method: controllerOperations[method]}}
@@ -264,7 +280,7 @@ func bughuntLBTypeDuringSetup(t *testing.T, managed bool, branch string) {
 	}()
 	// The host terminal is raw: the keys arrive as typed, Enter as CR.
 	typed := "continue\r!"
-	if branch == "start-edit" {
+	if strings.HasSuffix(branch, "-edit") {
 		typed = "a\x7fb\r\n!"
 	}
 	if _, err := typing.Write([]byte(typed)); err != nil {

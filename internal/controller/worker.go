@@ -575,7 +575,19 @@ func pollableDup(f *os.File) (*os.File, error) {
 }
 
 func startMayAttach(req Request) bool {
-	if req.Method != "box.start" || !req.Terminal {
+	if !req.Terminal {
+		return false
+	}
+	switch req.Method {
+	case "box.start", "box.restart":
+	case "box.create":
+		if values := req.Flags["manifest-only"]; len(values) != 0 {
+			manifestOnly, err := strconv.ParseBool(values[len(values)-1])
+			if err != nil || manifestOnly {
+				return false
+			}
+		}
+	default:
 		return false
 	}
 	values := req.Flags["no-attach"]
