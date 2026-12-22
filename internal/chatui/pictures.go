@@ -19,7 +19,11 @@ import (
 // host supports them, the profile is truecolor, and the pane is connected
 // and may send to its channel.
 func (m *Model) canShowPictures() bool {
-	return m.opts.PreviewImage != nil && m.previewCap.Supported && m.trueColor && m.connected && m.canSend()
+	return m.canShowPicturesIn(m.channelView)
+}
+
+func (m *Model) canShowPicturesIn(v *channelView) bool {
+	return m.opts.PreviewImage != nil && m.previewCap.Supported && m.trueColor && m.connected && m.canSendIn(v)
 }
 
 // imagePolicy classifies posted locators by the joined source, and local

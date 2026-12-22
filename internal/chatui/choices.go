@@ -90,35 +90,49 @@ func (m *Model) recordAnswer(msg Message, account, room string) {
 // choiceResult is one cached recognition, absence included, for the text
 // it was made from.
 type choiceResult struct {
-	text string
-	c    markdownview.Choices
-	ok   bool
+	text, admission string
+	c               markdownview.Choices
+	ok              bool
 }
 
 // messageChoices is msg's quick-reply question in the shown channel.
 func (m *Model) messageChoices(msg *Message) (markdownview.Choices, bool) {
-	return m.channelView.messageChoices(msg)
+	return m.messageChoicesFor(m.channelView, msg)
 }
 
 // messageChoices is msg's quick-reply question. A message with images or a
 // file shows those instead: its text is not the question's context. A text
-// is parsed once and the result, absence included, kept by message; text
+// is parsed once per reference admission and the result kept by message; text
 // without the word "choices" is never parsed. Results for messages the
 // channel no longer holds are dropped with the message (evict, release) and
 // as new ones arrive, so the cache never outgrows the retained messages.
-func (v *channelView) messageChoices(msg *Message) (markdownview.Choices, bool) {
+func (m *Model) messageChoicesFor(v *channelView, msg *Message) (markdownview.Choices, bool) {
 	if msg.Artifact != nil || len(msg.Attachments) > 0 || !strings.Contains(msg.Text, markdownview.ChoicesInfo) {
 		return markdownview.Choices{}, false
 	}
 	key := messageKey(*msg)
-	if r, ok := v.choices[key]; ok && r.text == msg.Text {
+	references := strings.Contains(msg.Text, "]:")
+	linkKey := linkCacheKey{v.name, key, msg.Text}
+	var admission string
+	pictures := false
+	if references {
+		pictures = msg.ID != "" && (m.canShowPicturesIn(v) || m.previewShown(msg))
+		admission = m.referenceAdmission(linkKey, pictures)
+	}
+	if r, ok := v.choices[key]; ok && r.text == msg.Text && r.admission == admission {
 		return r.c, r.ok
 	}
-	c, ok := markdownview.ParseChoices(msg.Text)
+	var links markdownview.LinkPolicy
+	var images markdownview.ImagePolicy
+	if references {
+		links = m.linkPolicyFor(linkKey)
+		images = m.imagePolicyWithLinks(msg, msg.Text, pictures, links)
+	}
+	c, ok := markdownview.ParseChoicesWithPolicy(msg.Text, links, images)
 	if v.choices == nil {
 		v.choices = map[string]choiceResult{}
 	}
-	v.choices[key] = choiceResult{msg.Text, c, ok}
+	v.choices[key] = choiceResult{text: msg.Text, admission: admission, c: c, ok: ok}
 	held := 0
 	for _, list := range v.lists() {
 		held += len(list)

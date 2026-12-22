@@ -91,10 +91,12 @@ func (m *Model) quoteSource(i int) ([]quoteLine, bool, string) {
 	body := m.body(msg, max(m.lastTextWidth, 1))
 	// A question's body is its context alone: map the same text it shows.
 	text := msg.Text
+	var references *markdownview.ReferenceContext
 	if c, ok := m.messageChoices(msg); ok && !m.source {
 		text = c.Context
+		references = c.References
 	}
-	displayLinesWith(m.widthMethod, text, m.source, m.theme, m.decorator(), &srcs, diagramLookup(body), m.opts.Commands, msg.Text, nil, m.imagePolicy(msg, msg.Text, m.canShowPictures() || m.previewShown(msg)), m.linkPolicy(messageKey(*msg), msg.Text), m.showLinkPolicy(messageKey(*msg), msg.Text))
+	displayLinesWith(m.widthMethod, text, m.source, m.theme, m.decorator(), &srcs, diagramLookup(body), m.opts.Commands, msg.Text, nil, m.imagePolicy(msg, msg.Text, m.canShowPictures() || m.previewShown(msg)), references, m.linkPolicy(messageKey(*msg), msg.Text), m.showLinkPolicy(messageKey(*msg), msg.Text))
 	lines := body.lines // with previews and drawings
 	if len(lines) != len(srcs) {
 		return nil, false, quoteCut
@@ -105,7 +107,7 @@ func (m *Model) quoteSource(i int) ([]quoteLine, bool, string) {
 			srcs[n].Src = subMap(lines[n]).Then(srcs[n].Src)
 		}
 	}
-	q := quoteSpans{lines: lines, srcs: srcs, text: plain(text), m: m, body: body}
+	q := quoteSpans{lines: lines, srcs: srcs, text: plain(text), m: m, body: body, references: references}
 	ia, la, oa, ib, lb, ob, _ := m.ordered(*m.sel)
 	if ia != i {
 		la, oa = 0, 0
@@ -201,6 +203,7 @@ type quoteSpans struct {
 	m          *Model
 	body       cachedBody // the message's body: its drawings render quoted fences
 	omitFormat bool
+	references *markdownview.ReferenceContext
 }
 
 // blank reports whether display lines from through to are all blank source
@@ -231,6 +234,9 @@ func (q quoteSpans) exact(la, oa, lb, ob int, startEdge, endEdge bool) (string, 
 	selection := markdownview.SourceSelection{Lines: q.lines, Sources: q.srcs, Text: q.text, OmitFormat: q.omitFormat, Render: func(s string) string { return rendered(s, q.m.source, q.m, body) }}
 	if !q.m.source {
 		references := sync.OnceValue(func() *markdownview.ReferenceContext {
+			if q.references != nil {
+				return q.references
+			}
 			var hidden []int
 			for _, source := range q.srcs {
 				if source.HiddenDefinition {
@@ -261,7 +267,7 @@ func (q quoteSpans) exact(la, oa, lb, ob int, startEdge, endEdge bool) (string, 
 func rendered(text string, source bool, m *Model, body cachedBody) string {
 	var out []string
 	// Card rows are decoration, never copied: the copyable text has none.
-	for _, dl := range displayLinesWith(m.widthMethod, text, source, m.theme, m.decorator(), nil, diagramBySource(body), nil, "", nil, body.images, body.links) {
+	for _, dl := range displayLinesWith(m.widthMethod, text, source, m.theme, m.decorator(), nil, diagramBySource(body), nil, "", nil, body.images, nil, body.links) {
 		if !dl.Decor {
 			out = append(out, dl.CopyText(0, len(dl.Text)))
 		}

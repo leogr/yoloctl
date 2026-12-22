@@ -55,7 +55,7 @@ func (m *Model) outcomePresentations(msg *Message) []outcomePresentation {
 		if !m.canCloseQuestion(v, channel, q, msg, msg.Account) {
 			continue
 		}
-		choices, _ := v.messageChoices(&q)
+		choices, _ := m.messageChoicesFor(v, &q)
 		winner := m.questionClose(v, channel, q)
 		if winner.id == "" {
 			continue

@@ -148,7 +148,7 @@ func (m *Model) diagramFor(ref fenceRef, source string, width int) (markdownview
 
 // parseDiagrams parses a message body with its diagram outcomes, recording
 // each closed mermaid fence's source, outcome and pending state in body.
-func (m *Model) parseDiagrams(key, text string, width int, body *cachedBody, commandDisplay func(string) string) []displayLine {
+func (m *Model) parseDiagrams(key, text string, width int, body *cachedBody, commandDisplay func(string) string, references *markdownview.ReferenceContext) []displayLine {
 	body.fences, body.outcomes, body.pending, body.class, body.transient = nil, nil, nil, nil, nil
 	body.drawWidth = width
 	body.drawHeight = m.lastBodyHeight
@@ -162,7 +162,7 @@ func (m *Model) parseDiagrams(key, text string, width int, body *cachedBody, com
 		body.transient = append(body.transient, class == fenceEligible && !pending && d.Lines == nil && m.diagrams.transient[diagramKey{source, markdownview.DiagramWidth(width)}].Status != "")
 		return d, ok
 	}
-	lines := markdownview.Parse(text, markdownview.ParseOptions{Method: m.widthMethod, Theme: m.theme, Decorate: m.decorator(), Diagrams: lookup, Links: m.linkPolicy(key, originalMessageText(m, key, text)), ShowLinks: m.showLinkPolicy(key, originalMessageText(m, key, text)), Images: body.images, Commands: m.opts.Commands, CommandSource: body.commandSource, CommandDisplay: commandDisplay}).Lines
+	lines := markdownview.Parse(text, markdownview.ParseOptions{Method: m.widthMethod, Theme: m.theme, Decorate: m.decorator(), Diagrams: lookup, Links: m.linkPolicy(key, originalMessageText(m, key, text)), ShowLinks: m.showLinkPolicy(key, originalMessageText(m, key, text)), Images: body.images, Commands: m.opts.Commands, CommandSource: body.commandSource, CommandDisplay: commandDisplay, References: references}).Lines
 	body.fenceAt = fenceLines(lines, len(body.fences))
 	return lines
 }

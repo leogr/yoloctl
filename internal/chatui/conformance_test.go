@@ -116,7 +116,7 @@ func chatConformanceRows(markdown string, theme spaceview.Theme) (shared, chat [
 	}
 	doc := markdownview.Parse(markdown, markdownview.ParseOptions{Method: wm, Theme: theme, Links: links, Images: images})
 	shared = chatConformanceSerialize(markdownview.Layout(doc, width, markdownview.LayoutOptions{Method: wm, Theme: theme, UnlimitedRows: true}).Rows)
-	lines := displayLinesWith(wm, markdown, false, theme, chatDecorator("me", nil), nil, nil, nil, markdown, nil, images, messageLinks(links), messageLinks(links))
+	lines := displayLinesWith(wm, markdown, false, theme, chatDecorator("me", nil), nil, nil, nil, markdown, nil, images, nil, messageLinks(links), messageLinks(links))
 	chat = chatConformanceSerialize(markdownview.Layout(markdownview.Document{Lines: lines}, width, markdownview.LayoutOptions{Method: wm, Theme: theme, UnlimitedRows: true}).Rows)
 	return shared, chat
 }

@@ -16,7 +16,8 @@ type Choices struct {
 	// Context is the Markdown before the question, as Plain(text) holds it,
 	// without trailing blank space: what is shown, selected and quoted above
 	// the question. It is a prefix of Plain(text).
-	Context string
+	Context    string
+	References *ReferenceContext // definitions from the whole message
 }
 
 // ParseChoices recognizes text's quick-reply question with the same parser
@@ -24,11 +25,17 @@ type Choices struct {
 // followed by any visible block, unclosed, quoted, inside a list item, or
 // holding a line that is not a "- label", is ordinary Markdown.
 func ParseChoices(text string) (Choices, bool) {
+	return ParseChoicesWithPolicy(text, nil, nil)
+}
+
+// ParseChoicesWithPolicy decides visibility using the same link and picture
+// admissions as the view that will draw the question.
+func ParseChoicesWithPolicy(text string, links LinkPolicy, images ImagePolicy) (Choices, bool) {
 	if !strings.Contains(text, ChoicesInfo) {
 		return Choices{}, false
 	}
 	plain := Plain(text)
-	doc := Parse(text, ParseOptions{MapSource: true})
+	doc := Parse(text, ParseOptions{MapSource: true, Links: links, Images: images})
 	lines := doc.Lines
 	if len(doc.Sources) != len(lines) {
 		return Choices{}, false
@@ -78,5 +85,12 @@ func ParseChoices(text string) (Choices, bool) {
 	if c.Prompt == "" {
 		return Choices{}, false
 	}
+	var hidden []int
+	for _, source := range doc.Sources {
+		if source.HiddenDefinition {
+			hidden = append(hidden, source.Start)
+		}
+	}
+	c.References = ReadReferences(plain, hidden)
 	return c, true
 }

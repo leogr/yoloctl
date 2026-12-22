@@ -34,7 +34,7 @@ func (m *Model) messageSummary(msg *Message) string {
 	if v == nil {
 		v = m.channelView
 	}
-	if c, ok := v.messageChoices(msg); ok {
+	if c, ok := m.messageChoicesFor(v, msg); ok {
 		return strings.Join(strings.Fields(oneLine(c.Prompt)), " ")
 	}
 	var outcomes []outcomePresentation
@@ -59,8 +59,8 @@ func (m *Model) messageSummary(msg *Message) string {
 	pictures := false
 	admission := ""
 	if references {
-		pictures = msg.ID != "" && (m.canShowPictures() || m.previewShown(msg))
-		admission = m.summaryAdmission(linkKey, pictures)
+		pictures = msg.ID != "" && (m.canShowPicturesIn(v) || m.previewShown(msg))
+		admission = m.referenceAdmission(linkKey, pictures)
 	}
 	if cached && r.admission == admission && slices.Equal(r.outcomes, outcomes) {
 		return r.summary
@@ -115,9 +115,9 @@ func (m *Model) messageSummary(msg *Message) string {
 	return summary
 }
 
-// summaryAdmission identifies which destinations in a message can act. A
-// definition-only change in admission must invalidate its cached preview.
-func (m *Model) summaryAdmission(key linkCacheKey, pictures bool) string {
+// referenceAdmission identifies which destinations in a message can act. A
+// definition-only change in admission invalidates its cached summary or question.
+func (m *Model) referenceAdmission(key linkCacheKey, pictures bool) string {
 	var admitted []string
 	if m.opts.FileSearch != nil {
 		for input, result := range m.fileSearches[key] {

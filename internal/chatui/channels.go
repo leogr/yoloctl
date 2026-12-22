@@ -256,7 +256,7 @@ func (m *Model) eachView(f func()) {
 
 func (m *Model) isCurrent() bool { return m.channelView == m.cur }
 
-func (m *Model) isDefault() bool { return strings.EqualFold(m.name, m.opts.Channel) }
+func (m *Model) isDefault(v *channelView) bool { return strings.EqualFold(v.name, m.opts.Channel) }
 
 // canSend reports whether the visible channel accepts a message from this user:
 // the channel is not deleted and membership is joined. A channel the stream never
@@ -264,7 +264,11 @@ func (m *Model) isDefault() bool { return strings.EqualFold(m.name, m.opts.Chann
 // Overall view send readiness also requires an active connection, Send callback,
 // and absence of unresolved actions (see composerStatus).
 func (m *Model) canSend() bool {
-	return !m.deleted && (m.membership == "joined" || m.membership == "" && m.isDefault())
+	return m.canSendIn(m.channelView)
+}
+
+func (m *Model) canSendIn(v *channelView) bool {
+	return v != nil && !v.deleted && (v.membership == "joined" || v.membership == "" && m.isDefault(v))
 }
 
 // switchTo shows another channel. Nothing is sent or reconnected; the old

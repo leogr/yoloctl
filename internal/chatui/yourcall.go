@@ -141,7 +141,7 @@ func (m *Model) mentionsMe(text string, b nameBindings) bool {
 // yourCallChannel reports whether a channel's questions are listed and can be
 // answered: one with confirmed membership, or the legacy single channel.
 func (m *Model) yourCallChannel(v *channelView) bool {
-	return v != nil && !v.deleted && (v.membership == "joined" || v.membership == "" && strings.EqualFold(v.name, m.opts.Channel))
+	return m.canSendIn(v)
 }
 
 // noteOwnReply remembers this account's latest confirmed threaded answer.
@@ -288,7 +288,7 @@ func (m *Model) yourCallQuestions() (rows []yourCallRow, gaps []string, order ma
 				if msg.Account == "" || msg.Account == m.opts.Account || msg.eventLine() {
 					continue // an event row reports; it asks nothing
 				}
-				c, ok := v.messageChoices(&msg) // the source channel owns its cache
+				c, ok := m.messageChoicesFor(v, &msg) // the source channel owns its cache
 				if !ok {
 					continue
 				}

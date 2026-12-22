@@ -294,7 +294,7 @@ when AIRC supports all-channel reads, with the current group first and
 highlighted. Opening a pin can deliberately visit its channel. The mark `⊡`
 on pinned messages and Alt+T retain the operator's pin and unpin actions
 [78](#source-78),
-quick-reply questions (a final `choices` fence drawn with the full prompt
+quick-reply questions (a `choices` fence that is the last visible block, drawn with the full prompt
 wrapped above transcript chips, where an answer sends a literal reply without changing the composer, the local account's confirmed reply
 disables the choices, and Write a reply opens the composer)
 [62](#source-62),

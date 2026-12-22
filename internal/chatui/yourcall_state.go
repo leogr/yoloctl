@@ -104,7 +104,7 @@ func (m *Model) canCloseQuestion(v *channelView, channel string, q Message, msg 
 		!m.inQuestionChannel(v, channel, q) || !m.inQuestionChannel(v, channel, *msg) {
 		return false
 	}
-	_, question := v.messageChoices(&q)
+	_, question := m.messageChoicesFor(v, &q)
 	return question && m.mayClose(channel, q, account)
 }
 

@@ -155,8 +155,16 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 	// before any cleaning; their places are found through the same steps.
 	commandSource := text
 	commandDisplay := chatimage.NeutralizeText
+	var references *markdownview.ReferenceContext
+	var contextOrigin int
+	question := false
 	if questionContext != nil {
 		text = *questionContext
+		if c, ok := m.messageChoices(msg); ok {
+			question = true
+			references = c.References
+			contextOrigin = len(c.Context) - len(text)
+		}
 		self := m.self
 		commandDisplay = func(prefix string) string {
 			// Map the fence through the same prefix removal that produced
@@ -168,13 +176,16 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 		// choices as rows after it (choiceRows); copies keep the Markdown.
 		if c, ok := m.messageChoices(msg); ok && len(tokens) == 0 {
 			text = c.Context
+			question = true
+			references = c.References
 		}
-
 	}
 	// Literal image placeholder characters in message text are display only
 	// spaces: only this pane's own preview rows draw image cells. Copy,
 	// Quote and the source copy keep the original text.
+	originalContext := text
 	text = chatimage.NeutralizeText(text)
+	references = references.ForExcerpt(contextOrigin, originalContext, text)
 	// The chip's button names the message's server ID, which an own message
 	// gains only when the room echoes it: the body is parsed again then.
 	previewID := ""
@@ -227,7 +238,7 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 	}
 	body, ok := m.bodyCache[key]
 	changed := false
-	if !ok || body.stale || body.text != text || body.rest != cacheRest || body.source != sourceMode || body.me != m.self || !slices.Equal(body.choiceOutcomes, choiceOutcomes) || len(body.fences) > 0 && (body.drawWidth != width || body.drawHeight != m.lastBodyHeight) {
+	if !ok || body.stale || body.text != text || question && body.commandSource != commandSource || body.rest != cacheRest || body.source != sourceMode || body.me != m.self || !slices.Equal(body.choiceOutcomes, choiceOutcomes) || len(body.fences) > 0 && (body.drawWidth != width || body.drawHeight != m.lastBodyHeight) {
 		changed = true
 		next := cachedBody{links: m.linkPolicy(key, msg.Text), images: m.imagePolicy(msg, msg.Text, pictures), text: text, rest: cacheRest, source: sourceMode, me: m.self, choiceOutcomes: choiceOutcomes, width: -1, commandSource: commandSource}
 		// parse is every parse of this body: with drawings (and the fence
@@ -237,9 +248,9 @@ func (m *Model) messageBody(msg *Message, width int, questionContext *string) ca
 		parse := func(text, source string) []displayLine {
 			next.commandSource = source
 			if m.opts.Mermaid != nil && !sourceMode {
-				return m.parseDiagrams(key, text, width, &next, commandDisplay)
+				return m.parseDiagrams(key, text, width, &next, commandDisplay, references)
 			}
-			return displayLinesWith(m.widthMethod, text, sourceMode, m.theme, m.decorator(), nil, nil, m.opts.Commands, source, commandDisplay, next.images, next.links, m.showLinkPolicy(key, msg.Text))
+			return displayLinesWith(m.widthMethod, text, sourceMode, m.theme, m.decorator(), nil, nil, m.opts.Commands, source, commandDisplay, next.images, references, next.links, m.showLinkPolicy(key, msg.Text))
 		}
 		base := parse(text, commandSource)
 		if len(tokens) > 0 {

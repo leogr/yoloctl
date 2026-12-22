@@ -84,7 +84,7 @@ func cellPictures(images ImagePolicy) ImagePolicy {
 	}
 }
 
-// ReferenceContext holds the definitions a quoted excerpt can resolve in its
+// ReferenceContext holds the definitions an excerpt can resolve in its
 // original document. It carries no display or action state.
 type ReferenceContext struct {
 	text              string // the original document
@@ -132,7 +132,7 @@ func (c *ReferenceContext) ForExcerpt(origin int, original, excerpt string) *Ref
 }
 
 type ParseOptions struct {
-	References *ReferenceContext // original document definitions, for quote validation
+	References *ReferenceContext // original document definitions and hidden rows for an excerpt
 	// Links classifies explicit Markdown destinations from caller admission data.
 	Links      LinkPolicy
 	ShowLinks  LinkPolicy  // optional separate admission for command-card Show
