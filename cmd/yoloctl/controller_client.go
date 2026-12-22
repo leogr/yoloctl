@@ -562,9 +562,10 @@ func localTerminal(in io.Reader) (*os.File, bool) {
 	return input, ok && term.IsTerminal(int(input.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
 }
 
-// callOnTerminal sends one request. The terminal's raw mode, its reader and
-// the forwarded signals last as long as the request: a question that follows
-// it is asked on an ordinary terminal, where Enter answers and Ctrl+C ends.
+// callOnTerminal sends one request. The terminal's raw mode, its reader, the
+// copy of the view and the forwarded signals last as long as the request: a
+// question that follows it is asked on an ordinary terminal, where Enter
+// answers and Ctrl+C ends.
 func callOnTerminal(ctx context.Context, cmd *cobra.Command, target controllerTarget, req controller.Request, streams controller.ClientIO, ordinaryRead bool) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -577,6 +578,15 @@ func callOnTerminal(ctx context.Context, cmd *cobra.Command, target controllerTa
 		if req.View && req.Method == "box.attach" {
 			defer forwardDetachRequests(signals)()
 		}
+	}
+	if view, ok := streams.View.(*os.File); ok {
+		// The client closes its view with the request; a retry needs it again.
+		own, err := termio.CopyView(view)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = own.Close() }()
+		streams.View = own
 	}
 	input, terminal := localTerminal(streams.In)
 	if ordinaryRead {

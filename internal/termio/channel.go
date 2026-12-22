@@ -40,6 +40,24 @@ func InheritedView() (*os.File, error) {
 	return ViewFile(fd)
 }
 
+// CopyView returns another descriptor of the same channel. Closing it ends its
+// own reader and leaves view open.
+func CopyView(view *os.File) (*os.File, error) {
+	raw, err := view.SyscallConn()
+	if err != nil {
+		return nil, err
+	}
+	var fd int
+	var copyErr error
+	if err := raw.Control(func(from uintptr) { fd, copyErr = unix.FcntlInt(from, unix.F_DUPFD_CLOEXEC, 3) }); err != nil {
+		return nil, err
+	}
+	if copyErr != nil {
+		return nil, copyErr
+	}
+	return ViewFile(fd)
+}
+
 func ViewFile(fd int) (*os.File, error) {
 	unix.CloseOnExec(fd) // descendants must not inherit the infrastructure channel
 	if err := unix.SetNonblock(fd, true); err != nil {

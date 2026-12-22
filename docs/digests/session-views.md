@@ -74,6 +74,8 @@ inherits a private Unix socket; the controller protocol relays this channel
 separately from stdout/stderr/stdin, with independent bounded input credits.
 Only registered managed-session methods can request it. The worker inherits
 another private descriptor and relays the holder frames, observing final status.
+Each request of the CLI child closes only its own copy of the socket, so the
+session of a retried image build still reaches the window.
 Descriptors are close-on-exec before starting descendants. The existing
 operation registry, grant validation, release callback and receipts still
 apply. No new daemon or box-mounted session socket is introduced.
@@ -129,7 +131,7 @@ holder view are unaffected. [24](#source-24)
 5. <a id="source-5"></a> [Holder and replay](session-replay.md) — canonical state, mixed viewers and compatibility limitations.
 6. <a id="source-6"></a> [view.go](../../internal/session/view.go#L21) — subscription, `Relay`, snapshot/event validation and clipboard framing.
 7. <a id="source-7"></a> [protocol.go](../../internal/session/protocol.go#L40-L88) — session version, frame bounds and status.
-8. <a id="source-8"></a> [channel.go](../../internal/termio/channel.go#L15-L54) — private pollable socket pair and inherited descriptor validation.
+8. <a id="source-8"></a> [channel.go](../../internal/termio/channel.go#L15-L77) — private pollable socket pair and inherited descriptor validation.
 9. <a id="source-9"></a> [server.go](../../internal/controller/server.go#L401) — separate view queues, worker streams and receipt completion; client counterpart in `client.go`.
 10. <a id="source-10"></a> [Worker view descriptor](../../internal/controller/worker.go#L100-L110) — `runWorker` creates the private socket pair and passes the child descriptor to the worker. View relay runs at L237–L248 and view wait and output drain at L405–L435. Request validation is in `protocol.go`.
 11. <a id="source-11"></a> [managed.go](../../internal/tui/term/managed.go#L63) — private attachment and replica publication; PTY ownership in `session.go` and `emulator.go`.
