@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -918,6 +919,31 @@ func TestEndpointRestartChecksBoundRunBeforeStop(t *testing.T) {
 	if !errors.As(err, &unknown) || unknown.Next != "the restart's stop" ||
 		!strings.Contains(err.Error(), "parse inspect coder") || len(*stops) != 0 {
 		t.Fatalf("unexpected stop after unverified run: stops=%v, error=%v", *stops, err)
+	}
+}
+
+func TestEndpointRestartReturnsStopLookupFailure(t *testing.T) {
+	dir := setupAgentStartFixture(t)
+	if err := os.WriteFile(filepath.Join(dir, "started"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The idle check sees the same running box twice. Only the stop's
+	// lookup fails. A start would see that unchanged run and succeed.
+	boxLauncherFn = func(context.Context, *container.Client, string, *container.Details) (agentbox.LauncherSupport, error) {
+		return agentbox.LauncherSupport{NeedsRestart: true}, nil
+	}
+	oldCount, oldStop := otherContainerProcessesFn, lifecycleTryNativeStop
+	t.Cleanup(func() { otherContainerProcessesFn, lifecycleTryNativeStop = oldCount, oldStop })
+	otherContainerProcessesFn = func(int) (int, error) { return 0, nil }
+	failure := fmt.Errorf("inspect coder: %w (snapshot not found)", exec.Command("sh", "-c", "exit 1").Run())
+	stops := 0
+	lifecycleTryNativeStop = func(context.Context, *container.Client, string, bool) (bool, *agentbox.NativeRetirement, error) {
+		stops++
+		return false, nil, failure
+	}
+	_, err := restartPrivilegedForMainSession(t.Context(), container.New("default"), "default", "coder", io.Discard)
+	if stops != 1 || !errors.Is(err, failure) {
+		t.Fatalf("stop lookups=%d, error=%v, want the original lookup failure", stops, err)
 	}
 }
 

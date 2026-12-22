@@ -79,6 +79,8 @@ the box keeps running after it, and how to stop it. [3](#source-3)
 line, at its next managed session start when one complete read of the VM's
 /proc shows no process in its PID namespace besides PID 1 and the same run
 before and after; otherwise it warns and starts with exec. [4](#source-4) [5](#source-5)
+If the stop fails, the restart returns that error before starting the box
+unless the lookup established that the named container is absent. [16](#source-16)
 
 [FACT] Directive 56's warning is a resolver reason (`launcher_recreate`,
 `main_session_restart`), never drift; every one-box command except recreate,
@@ -127,3 +129,4 @@ nothing here was run on a VM. [7](#source-7) [9](#source-9) [14](#source-14) [15
 13. <a id="source-13"></a> [internal/openshell/launcher_shell_linux.go](../../helpers/openshell-go/_src/internal/openshell/launcher_shell_linux.go#L1) — `launcherShell`; `runtime_exec_linux.go`, `prepare_linux.go`; `helperinputs.go`.
 14. <a id="source-14"></a> [internal/mainlaunch/mainlaunch.go](../../helpers/openshell-go/_src/internal/mainlaunch/mainlaunch.go#L121) — the Go producer’s `LauncherScript` and its shell tests in `mainlaunch_linux_test.go`.
 15. <a id="source-15"></a> [internal/session/handover.go](../../internal/session/handover.go#L1) — `openMainChannel`, `handOver`, `markMainSession`, `mainChannel.wait`, `mainExitFn`; `holder.go` `RunHolder` (status fallback); `holder_main_test.go` (`TestHolderMainStartStatusFallback`); `internal/openshell/main_exit_read_linux.go` `ReadMainExit` and its tests; `internal/agentbox/launcher_linux.go` `MainRecord`; the refusal record in `tombstone.go`, `unit.go` `ReadVMRefusal`, `cmd/yoloctl/session_client.go` `waitForAttachSocket`, `session_refusal_test.go`.
+16. <a id="source-16"></a> [Automatic restart](../../cmd/yoloctl/session_client.go#L1467-L1490) — `restartForMainSession` uses `containerAbsenceProven` in cmd/yoloctl/box_missing.go L76–84. Regression in agentbox_start_session_test.go, `TestEndpointRestartReturnsStopLookupFailure`. Verified at `8610d5a33463` and accompanying changes.

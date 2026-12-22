@@ -1482,7 +1482,7 @@ func restartForMainSession(ctx context.Context, c *container.Client, space, name
 	if err := checkBoundSessionRun(ctx, c, name, "the restart's stop"); err != nil {
 		return err
 	}
-	if err := stopAgentboxRuntime(ctx, c, space, name, errw); err != nil && !isContainerGone(err) {
+	if err := stopAgentboxRuntime(ctx, c, space, name, errw); err != nil && !containerAbsenceProven(ctx, name, err) {
 		return err
 	}
 	cmd.SetContext(restartCtx)
