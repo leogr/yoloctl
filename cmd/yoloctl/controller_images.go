@@ -379,7 +379,15 @@ func runPreparedControllerWorker(ctx context.Context, work controller.WorkerInpu
 	ctx = agentboximage.WithPreparedImage(ctx, state.consume)
 	imageLoops := make(map[string]int)
 	probeLoops := 0
+	var owedWarning func()
+	ctx = context.WithValue(ctx, startModeWarningOwedKey{}, &owedWarning)
+	defer func() {
+		if owedWarning != nil {
+			owedWarning()
+		}
+	}()
 	for {
+		owedWarning = nil
 		err := execute(ctx, work)
 		var image *imageWarmNeeded
 		var probe *npmProbeNeeded
@@ -666,4 +674,11 @@ func (s *imageWarmState) publishPrepared(ctx context.Context, p agentboximage.Pr
 func preparingRequest(p agentboximage.PreparedContext, box string) controller.ImageRequest {
 	names, more := controller.ProgressFeatureNames(p.Features)
 	return controller.ImageRequest{Action: "preparing", Reference: p.DesiredRef, Box: box, Features: names, MoreFeatures: more}
+}
+
+// preparationPending: the pass changed nothing and asks for an image or an npm
+// version before the command runs again.
+func preparationPending(err error) bool {
+	var probe *npmProbeNeeded
+	return imageWarmPending(err) || errors.As(err, &probe)
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/legacychat"
 	"github.com/leogr/yoloctl/internal/managedchat"
 	"github.com/spf13/cobra"
@@ -101,6 +103,26 @@ func oldServerBoundaryNative(t *testing.T) {
 	report := buildInspectReport(t.Context(), "work", room.Server.Name, boxstate.Box{Name: room.Server.Name, Space: "work", Declaration: boxstate.DeclarationDeclared, Config: cfg})
 	if report.Identity.ChatMove != want {
 		t.Fatalf("inspect of the old server: %q", report.Identity.ChatMove)
+	}
+
+	// Its programs are older too, but its recreate refuses: a refused restart
+	// and an inspect add no recreation advice. A participant on the same
+	// programs, and another box that reuses the server's label, still get it.
+	launcher, older := boxLauncherFn, olderProgramSetFn
+	t.Cleanup(func() { boxLauncherFn, olderProgramSetFn = launcher, older })
+	boxLauncherFn = func(context.Context, *container.Client, string, *container.Details) (agentbox.LauncherSupport, error) {
+		return agentbox.LauncherSupport{}, nil
+	}
+	olderProgramSetFn = func(*container.Details) bool { return true }
+	for _, tc := range []struct {
+		name, role string
+		advised    bool
+	}{{room.Server.Name, "server", false}, {"relay", "server", true}, {"relay", "member", true}, {"relay", "", true}} {
+		details := &container.Details{Name: tc.name, Labels: map[string]string{managedchat.RoleLabel: tc.role}}
+		got := commandStartModeWarning(t.Context(), container.New("work"), "work", tc.name, details)
+		if advised := got == agentbox.RecreateWarning("work", tc.name); advised != tc.advised || !advised && got != "" {
+			t.Errorf("%s with role %q: %q", tc.name, tc.role, got)
+		}
 	}
 
 	// The same argv on another identity is an ordinary workload.

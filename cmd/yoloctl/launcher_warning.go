@@ -13,6 +13,11 @@ import (
 
 type startModeWarnedKey struct{}
 
+// startModeWarningOwedKey holds the warning of a pass that only asked for a
+// preparation. The command runs again after it and may replace the container,
+// so runPreparedControllerWorker prints it only when no further pass runs.
+type startModeWarningOwedKey struct{}
+
 // warnStartModeOnce prints a directive-56 warning at most once per command.
 func warnStartModeOnce(ctx context.Context, message string) {
 	if warned, ok := ctx.Value(startModeWarnedKey{}).(*bool); ok {
@@ -31,8 +36,8 @@ var startModeWarningExcluded = map[string]bool{"box recreate": true, "box destro
 
 // registerStartModeWarnings makes every command that works on one named box
 // print, once and whatever its result, the warning of a box created before
-// the session launcher or a privileged box running an older endpoint
-// (directive 56).
+// the session launcher or with another build's box programs, or of a
+// privileged box running an older endpoint (directive 56).
 // The read is optional: when it fails nothing is printed and nothing changes.
 func registerStartModeWarnings(root *cobra.Command) {
 	for _, cmd := range root.Commands() {
@@ -51,11 +56,19 @@ func registerStartModeWarnings(root *cobra.Command) {
 		warned := false
 		cmd.SetContext(context.WithValue(cmd.Context(), startModeWarnedKey{}, &warned))
 		err := original(cmd, args)
-		if !warned {
+		warn := func() {
+			if warned {
+				return
+			}
 			if message := startModeWarningForFn(cmd, args[0]); message != "" {
 				warnStartModeOnce(cmd.Context(), message)
 			}
 		}
+		if owed, ok := cmd.Context().Value(startModeWarningOwedKey{}).(*func()); ok && preparationPending(err) {
+			*owed = warn
+			return err
+		}
+		warn()
 		return err
 	}
 }
@@ -79,14 +92,32 @@ func startModeWarningFor(cmd *cobra.Command, name string) string {
 	if err != nil {
 		return ""
 	}
-	support, err := boxLauncherFn(cmd.Context(), c, name, d)
-	switch {
-	case err != nil:
+	return commandStartModeWarning(cmd.Context(), c, space, name, d)
+}
+
+func commandStartModeWarning(ctx context.Context, c *container.Client, space, name string, d *container.Details) string {
+	if agentbox.AwaitsChatMove(space, name, d) {
+		return "" // it has its own remedy, and its recreate refuses
+	}
+	support, err := boxLauncherFn(ctx, c, name, d)
+	if err != nil {
 		return ""
-	case support.NeedsRecreate || support.RuntimeNeedsRecreate:
-		return agentbox.RecreateWarningFor(name, damagedProgramSetFn(space))
+	}
+	return startModeWarning(space, name, support, d)
+}
+
+// olderProgramSetFn reports a box with another build's box programs; tests
+// replace it.
+var olderProgramSetFn = agentbox.OlderProgramSet
+
+// startModeWarning is the one choice of a box's warning, "" for none. A
+// recreation also replaces what a restart would, so it comes first.
+func startModeWarning(space, name string, support agentbox.LauncherSupport, d *container.Details) string {
+	switch {
+	case support.NeedsRecreate || support.RuntimeNeedsRecreate || olderProgramSetFn(d):
+		return agentbox.RecreateWarningFor(space, name, damagedProgramSetFn(space))
 	case support.NeedsRestart:
-		return agentbox.RestartWarning(name)
+		return agentbox.RestartWarning(space, name)
 	}
 	return ""
 }

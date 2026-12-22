@@ -299,7 +299,7 @@ esac
 			run := drift.Upgrade.Run
 			if scenario == "agent" {
 				b.Drift = boxstate.DriftInSync
-				b.Reasons = []boxstate.Reason{{Code: boxstate.ReasonLauncherRecreate, Message: agentbox.RecreateWarning(b.Name)}}
+				b.Reasons = []boxstate.Reason{{Code: boxstate.ReasonLauncherRecreate, Message: agentbox.RecreateWarning(b.Space, b.Name)}}
 				drift.Drift, drift.Reasons = b.Drift, b.Reasons
 			}
 			argv := []string{sandbox.BinaryDirContainerPath + "/openshell-sandbox"}

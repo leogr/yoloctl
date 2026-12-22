@@ -91,7 +91,11 @@ names a privileged launch as the ⚠ Confirm popup does; yes
 sends one ordinary recreate, then the request. On a damaged copy of the VM's
 box programs (the reason `program_set_damaged`) the warning names
 `yoloctl space recreate SPACE` in place of the box recreate, and the terminal
-asks nothing. A pre-native box is not asked
+asks nothing. A box that still binds another build's box programs gets the same
+recreate warning, which adds no prompt of its own. It replaces the restart
+warning, because a restart keeps those programs. Both name the space.
+A pass that only asks for an image or an npm version prints none; the last pass
+does. The server box of a room that still has to move gets only its own remedy. A pre-native box is not asked
 before dispatch: its refusal is followed by [its own offer](pre-native-boxes.md). [6](#source-6) [7](#source-7) [8](#source-8)
 
 [FACT] The resolver reads the container first: a box that is not running is
@@ -120,7 +124,7 @@ nothing here was run on a VM. [7](#source-7) [9](#source-9) [14](#source-14) [15
 4. <a id="source-4"></a> [internal/agentbox/launcher_linux.go](../../internal/agentbox/launcher_linux.go#L31) — `launcherSupport`; `main_session_probe_linux.go` defines `ProbeMainSession`; verified at `ae8cc5a2` and accompanying changes.
 5. <a id="source-5"></a> [internal/agentbox/launcher_idle_linux.go](../../internal/agentbox/launcher_idle_linux.go#L1) — `OtherContainerProcesses`.
 6. <a id="source-6"></a> [internal/boxstate/boxstate.go](../../internal/boxstate/boxstate.go#L1) — reasons, `ProbeSession`, `deriveDisplay`.
-7. <a id="source-7"></a> [cmd/yoloctl/launcher_warning.go](../../cmd/yoloctl/launcher_warning.go#L1) — `registerStartModeWarnings`; tests in `launcher_warning_test.go`, `expected_run_test.go`; on a damaged copy `agentbox.RecreateWarningFor` (internal/agentbox/launcher.go) and the offer's warning (`TestRecreateOfferWarnsInsteadOfPromptingOnDamage` in program_set_damage_test.go), verified at `5f61fa11` and accompanying changes.
+7. <a id="source-7"></a> [cmd/yoloctl/launcher_warning.go](../../cmd/yoloctl/launcher_warning.go#L1) — `registerStartModeWarnings`, `startModeWarning` (the one choice) and `agentbox.OlderProgramSet`; tests in `launcher_warning_test.go`, `expected_run_test.go`, `start_old_programs_warning_test.go`; on a damaged copy `agentbox.RecreateWarningFor` (internal/agentbox/launcher.go) and the offer's warning (`TestRecreateOfferWarnsInsteadOfPromptingOnDamage` in program_set_damage_test.go), verified at `5f61fa11` and accompanying changes.
 8. <a id="source-8"></a> [cmd/yoloctl/recreate_offer.go](../../cmd/yoloctl/recreate_offer.go#L1) — `launcherRecreateOffered`, `offerLaunchesPrivileged`, `sendRecreateWithContext`; `recreate_offer_test.go`.
 9. <a id="source-9"></a> [cmd/yoloctl/session_identity_test.go](../../cmd/yoloctl/session_identity_test.go#L1) — `TestTrackedStoppedBoxRecordsItsLostHolder`.
 10. <a id="source-10"></a> [internal/agentprofile/profile.go](../../internal/agentprofile/profile.go#L1) — `LegacyDaemons`, `LegacyDaemonsNotice`.

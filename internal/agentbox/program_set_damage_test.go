@@ -37,10 +37,11 @@ func TestDamagedProgramSetIsTheOneSentence(t *testing.T) {
 	if !strings.HasPrefix(chat, "This VM's copy of the box programs is damaged. To open chat, run yoloctl space recreate work. It removes") {
 		t.Fatalf("chat line = %s", chat)
 	}
-	if got := RecreateWarningFor("coder", err); got != "box coder was created before this version. "+wantSetDamage {
+	if got := RecreateWarningFor("lab", "coder", err); got != "box coder was created before this version. "+wantSetDamage {
 		t.Fatalf("launcher warning = %s", got)
 	}
-	if got := RecreateWarningFor("coder", nil); got != RecreateWarning("coder") {
+	const recreate = "box coder was created before this version; recreate it (box recreate coder --space lab): data stored only inside the container is lost"
+	if got := RecreateWarningFor("lab", "coder", nil); got != recreate || RecreateWarning("lab", "coder") != recreate {
 		t.Fatalf("healthy launcher warning = %s", got)
 	}
 	// No damage, or anything that is not damage, gives nil.

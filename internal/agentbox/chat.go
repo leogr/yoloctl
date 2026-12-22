@@ -656,3 +656,14 @@ func ValidateChatMountTargets(c *Config) error {
 	}
 	return nil
 }
+
+// AwaitsChatMove reports the server box of a room that still has to move: only
+// the host's space upgrade replaces it. A server box that cannot be checked
+// counts too, so that nobody gets advice that may be refused.
+func AwaitsChatMove(space, name string, details *container.Details) bool {
+	if details == nil || details.Labels[managedchat.RoleLabel] != chatRole(&managedchat.Projection{Server: true}) {
+		return false
+	}
+	c, err := Load(space, name)
+	return err != nil || RequireNotOldChatServer(c) != nil
+}

@@ -129,7 +129,7 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 		if offerLaunchesPrivileged(report.Manifest, report.Runtime) {
 			launch = privilegedStartWarning + "\n"
 		}
-		ok, err := offer(agentbox.RecreateWarning(box) + ".\n" + launch + "Recreate now? [y/N]: ")
+		ok, err := offer(agentbox.RecreateWarning(target.Space, box) + ".\n" + launch + "Recreate now? [y/N]: ")
 		if err != nil || !ok {
 			return err
 		}

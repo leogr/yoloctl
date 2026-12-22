@@ -1402,15 +1402,11 @@ func sessionStartModeOf(ctx context.Context, c *container.Client, name string) (
 	if run.run.Valid() {
 		run.programs = agentbox.HostProgramsReady(d)
 	}
-	if support.RuntimeNeedsRecreate {
-		warnStartModeOnce(ctx, agentbox.RecreateWarningFor(name, damagedProgramSetFn(c.Env())))
+	if message := startModeWarning(c.Env(), name, support, d); message != "" {
+		warnStartModeOnce(ctx, message)
 	}
 	switch {
-	case support.NeedsRecreate:
-		warnStartModeOnce(ctx, agentbox.RecreateWarningFor(name, damagedProgramSetFn(c.Env())))
-		run.mode = startExec
-	case support.NeedsRestart:
-		warnStartModeOnce(ctx, agentbox.RestartWarning(name))
+	case support.NeedsRecreate, support.NeedsRestart:
 		run.mode = startExec
 	case support.Privileged:
 		run.mode = startMarked
@@ -1441,7 +1437,7 @@ func restartPrivilegedForMainSession(ctx context.Context, c *container.Client, s
 	after, afterErr := c.Inspect(ctx, name)
 	sameRun := afterErr == nil && after.ID == d.ID && after.PID == d.PID && after.StartedAt == d.StartedAt && after.Running
 	if err != nil || !sameRun || others != 0 {
-		warnStartModeOnce(ctx, agentbox.RestartWarning(name))
+		warnStartModeOnce(ctx, startModeWarning(space, name, support, d))
 		return false, nil
 	}
 	if err := restartForMainSessionFn(ctx, c, space, name, errw); err != nil {

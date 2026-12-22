@@ -163,9 +163,9 @@ func TestEnsureSessionDoesNotStartAnExpectedRunAgain(t *testing.T) {
 // nothing besides its PID 1; otherwise, or when that read fails, the warning
 // only and no restart. A box that needs no restart is left alone.
 func TestPrivilegedMainSessionRestartOnlyWhenIdle(t *testing.T) {
-	previousLauncher, previousCount, previousRestart := boxLauncherFn, otherContainerProcessesFn, restartForMainSessionFn
+	previousLauncher, previousCount, previousRestart, previousPrograms := boxLauncherFn, otherContainerProcessesFn, restartForMainSessionFn, olderProgramSetFn
 	t.Cleanup(func() {
-		boxLauncherFn, otherContainerProcessesFn, restartForMainSessionFn = previousLauncher, previousCount, previousRestart
+		boxLauncherFn, otherContainerProcessesFn, restartForMainSessionFn, olderProgramSetFn = previousLauncher, previousCount, previousRestart, previousPrograms
 	})
 	for _, tc := range []struct {
 		name     string
@@ -176,8 +176,9 @@ func TestPrivilegedMainSessionRestartOnlyWhenIdle(t *testing.T) {
 		want     string
 	}{
 		{"idle", true, 0, nil, true, "box coder was restarted to run this yoloctl version"},
-		{"an exec runs", true, 1, nil, false, "restart it (box restart coder) when nothing runs in it"},
-		{"unreadable inventory", true, 0, errors.New("permission denied"), false, "restart it (box restart coder) when nothing runs in it"},
+		{"an exec runs", true, 1, nil, false, "restart it (box restart coder --space work) when nothing runs in it"},
+		{"unreadable inventory", true, 0, errors.New("permission denied"), false, "restart it (box restart coder --space work) when nothing runs in it"},
+		{"an exec runs, older box programs", true, 1, nil, false, "recreate it (box recreate coder --space work)"},
 		{"no restart needed", false, 0, nil, false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -187,6 +188,7 @@ func TestPrivilegedMainSessionRestartOnlyWhenIdle(t *testing.T) {
 			boxLauncherFn = func(context.Context, *container.Client, string, *container.Details) (agentbox.LauncherSupport, error) {
 				return agentbox.LauncherSupport{NeedsRestart: tc.needs}, nil
 			}
+			olderProgramSetFn = func(*container.Details) bool { return strings.Contains(tc.name, "older box programs") }
 			otherContainerProcessesFn = func(int) (int, error) { return tc.others, tc.countErr }
 			restarts := 0
 			restartForMainSessionFn = func(context.Context, *container.Client, string, string, io.Writer) error { restarts++; return nil }

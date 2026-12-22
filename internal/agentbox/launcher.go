@@ -49,22 +49,23 @@ func earlierRuntimeRevision(revision string) bool {
 }
 
 // RecreateWarning is the directive-56 warning for a box that needs recreate.
-func RecreateWarning(name string) string {
-	return "box " + name + " was created before this version; recreate it (box recreate " + name + "): data stored only inside the container is lost"
+// It names the space: another one may have a box of the same name.
+func RecreateWarning(space, name string) string {
+	return "box " + name + " was created before this version; recreate it (box recreate " + name + " --space " + space + "): data stored only inside the container is lost"
 }
 
 // RecreateWarningFor is RecreateWarning, except that on a damaged copy of the
 // box programs (damage) the box recreate cannot work: the warning names the
 // space recreation instead.
-func RecreateWarningFor(name string, damage error) string {
+func RecreateWarningFor(space, name string, damage error) string {
 	if damage == nil {
-		return RecreateWarning(name)
+		return RecreateWarning(space, name)
 	}
 	return "box " + name + " was created before this version. " + damage.Error()
 }
 
 // RestartWarning is the warning for a privileged box that needs a restart but
 // runs something now.
-func RestartWarning(name string) string {
-	return "box " + name + " runs an endpoint from before this version; restart it (box restart " + name + ") when nothing runs in it"
+func RestartWarning(space, name string) string {
+	return "box " + name + " runs an endpoint from before this version; restart it (box restart " + name + " --space " + space + ") when nothing runs in it"
 }

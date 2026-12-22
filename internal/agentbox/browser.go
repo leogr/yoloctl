@@ -146,6 +146,20 @@ func inspectedProgramSource(details *container.Details) (string, error) {
 	return source, nil
 }
 
+// OlderProgramSet reports whether the container binds another build's box
+// programs, which only a recreation replaces. Anything unknown is false.
+func OlderProgramSet(details *container.Details) bool {
+	return olderProgramSet(details, browserbridge.Source())
+}
+
+func olderProgramSet(details *container.Details, current string) bool {
+	if details == nil || !details.MountsObserved || current == "" {
+		return false
+	}
+	bound := browserMountSource(details)
+	return bound != "" && bound != current
+}
+
 // NativeReleaseInstallerReady distinguishes pre-set boxes from failed set
 // verification. False without an error is evidence: an observed mount list
 // without the managed set, or a verified set whose receipt has no installer.

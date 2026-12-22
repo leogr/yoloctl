@@ -1049,7 +1049,7 @@ func TestSpaceUpgradeDeclinedOrUnansweredMigrationStopsOldRun(t *testing.T) {
 			if tc.legacy {
 				drift.LegacyRuntime = true
 			} else {
-				drift.Reasons = []boxstate.Reason{{Code: boxstate.ReasonLauncherRecreate, Message: agentbox.RecreateWarning(box.Name)}}
+				drift.Reasons = []boxstate.Reason{{Code: boxstate.ReasonLauncherRecreate, Message: agentbox.RecreateWarning("test", box.Name)}}
 			}
 			var calls []string
 			var logs bytes.Buffer

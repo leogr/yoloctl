@@ -250,7 +250,7 @@ func applyUpgradeTargetEvidence(view *boxDriftView, b boxstate.Box, read upgrade
 			}
 			if oldRuntime && upgradeDriftReason(*view, boxstate.ReasonLauncherRecreate) == "" {
 				view.Reasons = append(view.Reasons, boxstate.Reason{
-					Code: boxstate.ReasonLauncherRecreate, Message: agentbox.RecreateWarning(b.Name),
+					Code: boxstate.ReasonLauncherRecreate, Message: agentbox.RecreateWarning(b.Space, b.Name),
 				})
 			}
 			// The runtime needs a new container: ask the resolution's

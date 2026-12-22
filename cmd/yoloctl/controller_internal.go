@@ -834,8 +834,7 @@ func claimWorkerCompletion(ctx context.Context) bool {
 // result, never relabeled success. A failed record leaves the outcome to
 // finalization, so it is reported without changing the command's result.
 func recordWorkerCompletion(ctx context.Context, err error) {
-	var probe *npmProbeNeeded
-	if ctx.Err() != nil || workerEffectsUncertain(err) || imageWarmPending(err) || errors.As(err, &probe) {
+	if ctx.Err() != nil || workerEffectsUncertain(err) || preparationPending(err) {
 		return
 	}
 	if recordErr := controller.CompleteEffects(ctx, classifyError(err)); recordErr != nil {

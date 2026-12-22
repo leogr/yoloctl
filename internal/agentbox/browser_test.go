@@ -38,6 +38,32 @@ func TestBrowserMountRequiresSingleManagedReadOnlyBind(t *testing.T) {
 	}
 }
 
+func TestOlderProgramSetNeedsObservedDifferentManagedSet(t *testing.T) {
+	current := browserbridge.InstallRoot + "/" + strings.Repeat("a", 64)
+	older := browserbridge.InstallRoot + "/" + strings.Repeat("b", 64)
+	bind := func(source string) []container.DetailMount {
+		return []container.DetailMount{{Source: source, Destination: browserbridge.Mount, ReadOnly: true}}
+	}
+	for _, tc := range []struct {
+		name    string
+		details *container.Details
+		current string
+		want    bool
+	}{
+		{"older", &container.Details{MountsObserved: true, Mounts: bind(older)}, current, true},
+		{"current", &container.Details{MountsObserved: true, Mounts: bind(current)}, current, false},
+		{"mounts not reported", &container.Details{Mounts: bind(older)}, current, false},
+		{"no managed set", &container.Details{MountsObserved: true}, current, false},
+		{"not a managed set", &container.Details{MountsObserved: true, Mounts: bind("/workdir/opt")}, current, false},
+		{"this build's set unknown", &container.Details{MountsObserved: true, Mounts: bind(older)}, "", false},
+		{"no container", nil, current, false},
+	} {
+		if got := olderProgramSet(tc.details, tc.current); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestBrowserMountCollisionRefusedBeforeReplacement(t *testing.T) {
 	for _, privileged := range []bool{false, true} {
 		for _, target := range []string{browserbridge.Mount, browserbridge.Mount + "/open-url", "/opt/yoloctl"} {
