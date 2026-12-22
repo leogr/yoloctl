@@ -313,5 +313,13 @@ func readOnlyStartup(args []string) bool {
 	if len(args) > 1 && args[0] == "space" && args[1] == "import" {
 		return true
 	}
+	// Both are refused as root and must leave no folder behind.
+	if hostUID() == 0 {
+		for _, name := range []string{"create", "import"} {
+			if cmd, _ := findSpaceCommand(args, name); cmd != nil {
+				return true
+			}
+		}
+	}
 	return args[0] == "version" || args[0] == "install" || args[0] == "follow"
 }

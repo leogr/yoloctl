@@ -198,11 +198,11 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L551-L558) — `Profile.Validate` rejects unsafe exclusion paths.
 15. <a id="source-15"></a> [Managed chat archive implementation](../../internal/spacearchive/chat.go#L21-L114) — `writeChatState` (the pending-lifecycle refusal outside the backup), `validateChatEntry`, `restoreChatState`, `WriteChatBackup`; the old room's refusal in `exportNativeSpace` (cmd/yoloctl/space_archive_internal.go).
 16. <a id="source-16"></a> [Managed chat archive regressions](../../internal/spacearchive/chat_test.go#L1) — independent identities, interrupted restore and unsafe inventories; `TestPendingLifecycleIsExportedOnlyInThePrivateBackup` in chat_fence_test.go.
-17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L133-L135) — the `DataDiskGrow` refusal in `exportSpace`.
+17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L137-L139) — the `DataDiskGrow` refusal in `exportSpace`.
 18. <a id="source-18"></a> [Audit rules archive](../../internal/spacearchive/audit.go#L19) — `writeAuditRuleState`, `auditArchiveReader`; state.go reads `audit-rules/` beside `accounts` and `chat`.
 
 19. <a id="source-19"></a> [Import transform](../../internal/controller/chat.go#L27-L110) — `ReidentifyImportedChat`, `ArchivedChatServer` and `ImportedChatRoom`; tests in chat_import_room_test.go.
-20. <a id="source-20"></a> [Export progress](../../cmd/yoloctl/space_archive.go#L204-L294) — `exportSpace`, `spaceExportProgress`, `writeExclusiveArchive`.
+20. <a id="source-20"></a> [Export progress](../../cmd/yoloctl/space_archive.go#L208-L298) — `exportSpace`, `spaceExportProgress`, `writeExclusiveArchive`.
 21. <a id="source-21"></a> [Payload passes](../../internal/spacearchive/archive.go#L98-L159) — `WriteWithProgress`, `writePart`.
 22. <a id="source-22"></a> [Native box-data state](../../internal/spacearchive/box_data.go#L25-L74) — writer, link validation and restore; `TestImportNeverFollowsAnArchivedLink`.
 23. <a id="source-23"></a> [Imported chat projections](../../internal/managedchat/archive_member.go#L17) — generated credential files and ownership.

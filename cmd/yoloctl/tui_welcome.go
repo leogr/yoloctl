@@ -72,18 +72,10 @@ func readWelcomeStatus(ctx context.Context, space string) tui.WelcomeStatus {
 // tuiCreatedSpace names the space a palette argv creates: SPACE of
 // `space create SPACE`, found and parsed with the CLI's own space command,
 // aliases and root log flags. Help, a line the flags refuse and a create
-// without SPACE (it creates the TUI's own space) name none. Only a line with
-// the word create builds this small tree; the space commands register no flag
-// completions, so nothing stays in Cobra's process-wide table.
+// without SPACE (it creates the TUI's own space) name none.
 func tuiCreatedSpace(args []string) string {
-	if !slices.Contains(args, "create") {
-		return ""
-	}
-	root := &cobra.Command{Use: "yoloctl"}
-	addLogFlags(root)
-	root.AddCommand(newSpaceCmd())
-	cmd, rest, err := root.Find(args)
-	if err != nil || cmd != findByPath(root, "space", "create") {
+	cmd, rest := findSpaceCommand(args, "create")
+	if cmd == nil {
 		return ""
 	}
 	cmd.InitDefaultHelpFlag()
@@ -97,6 +89,26 @@ func tuiCreatedSpace(args []string) string {
 		return positional[0]
 	}
 	return ""
+}
+
+// findSpaceCommand returns `space NAME` and its arguments when args call it,
+// through aliases and root log flags too, and nil otherwise. Only a line with
+// the word NAME builds this small tree; the space commands register no flag
+// completions, so nothing stays in Cobra's process-wide table.
+func findSpaceCommand(args []string, name string) (*cobra.Command, []string) {
+	if !slices.Contains(args, name) {
+		return nil, nil
+	}
+	root := &cobra.Command{Use: "yoloctl"}
+	addLogFlags(root)
+	space := newSpaceCmd()
+	space.AddCommand(newSpaceImportCmd())
+	root.AddCommand(space)
+	cmd, rest, err := root.Find(args)
+	if err != nil || cmd != findByPath(root, "space", name) {
+		return nil, nil
+	}
+	return cmd, rest
 }
 
 // A bundle mismatch alone has no ordering (for example two dev builds or a

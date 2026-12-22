@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/account"
@@ -89,6 +90,11 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 		if action == "create" {
 			if err := layout.ValidateName("space", space); err != nil {
 				return asUserError(err)
+			}
+			// Before the space's lock: a file of root's in the person's
+			// folder would stop the run that the refusal advises.
+			if hostUID() == 0 {
+				return asUserError(rootSpaceRefusal("create", runtime.GOOS))
 			}
 		}
 		titles := map[string]string{"create": "Creating", "start": "Starting", "upgrade": "Upgrading", "stop": "Stopping", "recreate": "Recreating", "destroy": "Destroying"}
@@ -364,6 +370,18 @@ func lockHostLifecycle(cmd *cobra.Command, space string) (func(), error) {
 	return spacelock.AcquireWithWait(cmd.Context(), space, true, func() {
 		cliNotice(logging.Host, "Waiting for space %s lifecycle operation; Ctrl-C cancels.", space)
 	})
+}
+
+// hostUID is the user running this command; tests replace it.
+var hostUID = os.Getuid
+
+// rootSpaceRefusal answers space create and space import run as root.
+func rootSpaceRefusal(action, goos string) error {
+	refusal := "yoloctl can't " + action + " a space as root. Run it as your normal user, without sudo"
+	if goos == "linux" {
+		refusal += "; that user needs read and write access to /dev/kvm"
+	}
+	return errors.New(refusal + ".")
 }
 
 func createControllerSpace(cmd *cobra.Command, space string) error {

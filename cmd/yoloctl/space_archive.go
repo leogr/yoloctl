@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -85,6 +86,9 @@ in the archive path expands to your home directory.`, Args: validateSpaceImportA
 		}
 		if abandon, _ := cmd.Flags().GetString("abandon"); abandon != "" {
 			return importSpace(cmd, args)
+		}
+		if hostUID() == 0 {
+			return asUserError(rootSpaceRefusal("import", runtime.GOOS))
 		}
 		return cliOperation(cmd, "Importing space "+args[0], "Imported space "+args[0]+"; start boxes explicitly", args[0], func() error { return importSpace(cmd, args) })
 	}}

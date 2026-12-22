@@ -9,7 +9,7 @@ Stable text declaration upgrade and final stops verified on `df91933d70c1c43e769
 initialization, developer UID/GID, host grants, VM boot settings, selected bundle
 and generation, with a temporary checkpoint during explicit VM-image replacement.
 Native `config/space.yaml` is schema-1 settings: name, default
-account and default workdir, plus optional `storage` and `audit` sections. VM workers refuse host bootstrap reads, so those
+account and default workdir, plus optional `storage` and `audit` sections. `space create` and `space import` refuse to run as root before they write anything; the import preview and `--abandon` stay available. VM workers refuse host bootstrap reads, so those
 settings are never decoded as a bootstrap. Native `config/boxes` and `config/accounts` hold
 entity declarations. Normal clients never fall back to host entity files.
 Schema-2 records are rejected with a previous-build recovery hint. [1](#source-1)
@@ -192,7 +192,7 @@ Model-request fields verified on `e8308768` and accompanying changes.
 
 1. <a id="source-1"></a> [internal/spaceconfig/bootstrap.go](../../internal/spaceconfig/bootstrap.go#L25) — Bootstrap, Settings, strict schema parsing and `LoadBootstrap`.
 2. <a id="source-2"></a> [internal/layout/layout.go](../../internal/layout/layout.go#L118) — native/host path construction.
-3. <a id="source-3"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L355) — `createControllerSpace`: required default workdir and initial account (L334-L354), initialization seed (L416-L424); `saveControllerSeed` private write (L445-L455).
+3. <a id="source-3"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L379) — `rootSpaceRefusal`, used by `newSpaceImportCmd` too, with `TestRootLeavesNothingBehind`; `createControllerSpace`: required default workdir and initial account (L396-L403), initialization seed (L482-L485); `saveControllerSeed` private write (L513-L523).
 4. <a id="source-4"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L30-L58) — host grants and narrow read-only catalog mounts.
 5. <a id="source-5"></a> [internal/lima/template.go](../../internal/lima/template.go#L32) — template boot settings, Lima-selected backend/architecture.
 6. <a id="source-6"></a> [internal/agentbox/agentbox.go](../../internal/agentbox/agentbox.go#L59) — box schema and validation.
