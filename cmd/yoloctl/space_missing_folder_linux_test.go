@@ -39,6 +39,13 @@ func (v *missingFolderVM) CreateWithSpec(_ context.Context, _ string, spec vmhos
 	return nil
 }
 
+func (v *missingFolderVM) SetInstanceMounts(_ string, mounts []vmhost.Mount) error {
+	v.mounts = mounts
+	return nil
+}
+
+func (v *missingFolderVM) SetAccountDisk(string, string, bool) error { return nil }
+
 func (v *missingFolderVM) SetResources(context.Context, string, vmapi.Resources) error { return nil }
 
 func (v *missingFolderVM) Start(context.Context, string) error {
@@ -134,33 +141,87 @@ func (s *missingFolderSpace) saved(t *testing.T) *spaceconfig.Bootstrap {
 	return boot
 }
 
-// Without the folder the new VM couldn't boot, so the old one stays.
-func TestSpaceRecreateKeepsTheVMWithoutAFolder(t *testing.T) {
-	for _, flag := range []string{"", "--vm-image", "--rollback-vm-image"} {
-		t.Run("recreate "+flag, func(t *testing.T) {
+// The space gets its folder back, empty. When that isn't possible, nothing is
+// deleted and nothing started.
+func TestSpaceWithAMissingFolder(t *testing.T) {
+	for _, command := range []string{"start", "recreate", "recreate --vm-image", "recreate --rollback-vm-image"} {
+		for _, creatable := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/creatable %v", command, creatable), func(t *testing.T) {
+				s := newMissingFolderSpace(t)
+				args, wantDeleted := []string{"recreate", "--force"}, 1
+				switch command {
+				case "start":
+					args, wantDeleted = []string{"start"}, 0
+				case "recreate --vm-image":
+					args = append(args, "--vm-image", s.image)
+				case "recreate --rollback-vm-image":
+					args = append(args, "--rollback-vm-image")
+					s.selectUpdate(t)
+				}
+				if !creatable {
+					// A link to nowhere is at its place. That stops root too.
+					if err := os.Symlink("gone", s.folder); err != nil {
+						t.Fatal(err)
+					}
+				}
+				before, notices := s.saved(t), captureNotices(t)
+				err := s.run(t, args...)
+				if !creatable {
+					if err == nil || !strings.Contains(err.Error(), s.folder) || s.deleted != 0 || s.vm.boots != 0 {
+						t.Fatalf("VM deleted %d times, started %d times: %v", s.deleted, s.vm.boots, err)
+					}
+					if after := s.saved(t); !reflect.DeepEqual(before, after) {
+						t.Fatalf("the refusal changed the space: %+v, before %+v", after, before)
+					}
+					return
+				}
+				if !errors.Is(err, errReachedBoot) || s.deleted != wantDeleted || s.vm.boots != 1 {
+					t.Fatalf("VM deleted %d times, started %d times: %v", s.deleted, s.vm.boots, err)
+				}
+				if entries, err := os.ReadDir(s.folder); err != nil || len(entries) != 0 {
+					t.Fatalf("the folder: %v, %v", entries, err)
+				}
+				if n := strings.Count(notices.String(), "created "+s.folder); n != 1 {
+					t.Fatalf("%d notices of the new folder:\n%s", n, notices)
+				}
+			})
+		}
+	}
+}
+
+// A recreation that is refused for another reason leaves no folder behind. The
+// next start would find it and say nothing.
+func TestRefusedRecreateCreatesNoFolder(t *testing.T) {
+	for _, tc := range []struct {
+		name, flag, want string
+		prepare          func(*spaceconfig.Bootstrap)
+	}{
+		{"nothing to roll back", "--rollback-vm-image", "no pending VM image update to roll back", func(*spaceconfig.Bootstrap) {}},
+		{"another build's update", "--update-vm-image", "belongs to a different yoloctl build", func(b *spaceconfig.Bootstrap) {
+			b.ImageUpdate = &spaceconfig.VMImageUpdate{Previous: b.VM.Image, Target: b.VM.Image, Bundle: "other", Phase: "prepared"}
+		}},
+		{"no data disk", "", "disk", func(b *spaceconfig.Bootstrap) { b.DiskID = strings.Repeat("2", 32) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			s := newMissingFolderSpace(t)
-			args := []string{"recreate", "--force"}
-			switch flag {
-			case "--vm-image":
-				args = append(args, flag, s.image)
-			case "--rollback-vm-image":
-				args = append(args, flag)
-				s.selectUpdate(t)
+			tc.prepare(s.boot)
+			if err := s.boot.Save(); err != nil {
+				t.Fatal(err)
 			}
-			before := s.saved(t)
+			args := []string{"recreate", "--force"}
+			if tc.flag != "" {
+				args = append(args, tc.flag)
+			}
+			before, notices := s.saved(t), captureNotices(t)
 			err := s.run(t, args...)
-			if err == nil || !strings.Contains(err.Error(), s.folder) || s.deleted != 0 || s.vm.boots != 0 {
-				t.Fatalf("without the folder: VM deleted %d times, new VM started %d times: %v", s.deleted, s.vm.boots, err)
+			if err == nil || !strings.Contains(err.Error(), tc.want) || s.deleted != 0 || s.vm.boots != 0 {
+				t.Fatalf("VM deleted %d times, started %d times: %v", s.deleted, s.vm.boots, err)
 			}
 			if after := s.saved(t); !reflect.DeepEqual(before, after) {
 				t.Fatalf("the refusal changed the space: %+v, before %+v", after, before)
 			}
-			if err := os.Mkdir(s.folder, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			err = s.run(t, args...)
-			if !errors.Is(err, errReachedBoot) || s.deleted != 1 || s.vm.boots != 1 {
-				t.Fatalf("with the folder: VM deleted %d times, new VM started %d times: %v", s.deleted, s.vm.boots, err)
+			if _, err := os.Lstat(s.folder); !errors.Is(err, os.ErrNotExist) || strings.Contains(notices.String(), "created") {
+				t.Fatalf("the refusal created the folder: %v\n%s", err, notices)
 			}
 		})
 	}
@@ -177,5 +238,8 @@ func TestImageUpdateResumesWithoutAFolder(t *testing.T) {
 	}
 	if err := s.run(t, "recreate", "--force", "--update-vm-image"); !errors.Is(err, reached) || s.deleted != 0 {
 		t.Fatalf("VM deleted %d times: %v", s.deleted, err)
+	}
+	if _, err := os.Lstat(s.folder); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the retry created the folder: %v", err)
 	}
 }

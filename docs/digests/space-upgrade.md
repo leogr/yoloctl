@@ -309,7 +309,7 @@ history are kept. [18](#source-18) [19](#source-19)
     [`migrateOneChatDataBox`](../../cmd/yoloctl/controller_chat_data_upgrade.go#L227-L299) shares the expected run from allocation through detached startup. `TestChatDataUpgradeStartsOnlyTheReplacementAgent` covers running, stopped and absent targets and a stop before startup.
 20. <a id="source-20"></a> [Verified no-replace directory move](../../internal/managedchat/projection_move_linux.go#L18).
 21. <a id="source-21"></a> [VM-local retirement records](../../internal/managedchat/upgrade_retirement.go#L13). `forgetChatRetirementBeforeCreation` clears them at container create dispatch in internal/agentbox/live.go and openshell_create_linux.go.
-22. <a id="source-22"></a> [Replacement completion](../../cmd/yoloctl/space_image_update.go#L114). `hostControllerLifecycle` in cmd/yoloctl/controller_lifecycle.go records retirement after Lima replacement.
+22. <a id="source-22"></a> [Replacement completion](../../cmd/yoloctl/space_image_update.go#L125-L136). `hostControllerLifecycle` in cmd/yoloctl/controller_lifecycle.go records retirement after Lima replacement.
 23. <a id="source-23"></a> [Chat service readiness](../../cmd/yoloctl/space_chat_data_upgrade.go#L409-L424) — `applySpaceChatDataUpgrade` and `TestSpaceUpgradeStartsTheChatServiceBeforeMigratingRunningParticipant`.
 24. <a id="source-24"></a> [Runtime recreation advice](../../cmd/yoloctl/session_remedy.go#L193-L272) — `collectBoxDriftView` carries a verified older runtime record into the existing recreate action.
 25. <a id="source-25"></a> [Retained boot](../../cmd/yoloctl/space_upgrade_retained.go#L48-L122) — `prepareRetainedUpgradeVM`, `deployRetainedUpgradeController`.

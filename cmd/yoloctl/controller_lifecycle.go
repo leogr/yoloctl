@@ -284,10 +284,10 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					if boot.DiskUUID == "" {
 						return errors.New("initialization incomplete; run space start before recreating")
 					}
-					if err := requireReplacementMounts(boot); err != nil {
+					if err := vmhost.New().RequireAccountDisk(cmd.Context(), space, boot.DiskID); err != nil {
 						return err
 					}
-					if err := vmhost.New().RequireAccountDisk(cmd.Context(), space, boot.DiskID); err != nil {
+					if err := requireReplacementMounts(boot); err != nil {
 						return err
 					}
 				}

@@ -337,7 +337,7 @@ func startControllerSpaceImpl(ctx context.Context, boot *spaceconfig.Bootstrap, 
 			}); err != nil {
 				return err
 			}
-			if err := bootConfiguredVM(ctx, boot, vm); err != nil {
+			if err := bootConfiguredVM(ctx, boot, vm, mounts); err != nil {
 				return err
 			}
 		} else if err := bootExistingVM(ctx, boot, vm, mounts, format); err != nil {
@@ -402,11 +402,14 @@ func bootExistingVM(ctx context.Context, boot *spaceconfig.Bootstrap, vm control
 	if err := vm.SetAccountDisk(boot.Name, boot.DiskID, format); err != nil {
 		return err
 	}
-	return bootConfiguredVM(ctx, boot, vm)
+	return bootConfiguredVM(ctx, boot, vm, mounts)
 }
 
-func bootConfiguredVM(ctx context.Context, boot *spaceconfig.Bootstrap, vm controllerDeploymentVM) error {
+func bootConfiguredVM(ctx context.Context, boot *spaceconfig.Bootstrap, vm controllerDeploymentVM, mounts []vmhost.Mount) error {
 	if err := applySpaceBootResources(ctx, boot, vm); err != nil {
+		return err
+	}
+	if err := prepareBootFolders(boot, mounts); err != nil {
 		return err
 	}
 	return startSpaceVM(ctx, boot, vm)
