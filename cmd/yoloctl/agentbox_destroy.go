@@ -17,7 +17,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var destroyBoxData = agentbox.LiveApplier.RemoveBoxData
+var (
+	checkBoxDataRemoval = agentbox.LiveApplier.CheckBoxDataRemoval
+	destroyBoxData      = agentbox.LiveApplier.RemoveBoxData
+)
 
 func newAgentboxDestroyCmd() *cobra.Command {
 	var (
@@ -79,6 +82,10 @@ are preserved.`,
 				}
 			}
 			live := agentbox.LiveApplier{Client: c, VerifyStorage: controller.VerifyRuntimeStorage}
+			// Damaged data folders refuse here, while the box still runs.
+			if err := checkBoxDataRemoval(live, spaceName, name); err != nil {
+				return err
+			}
 			var prepared *agentbox.NativeContainerRemoval
 			native := false
 			if resolved.Runtime != boxstate.RuntimeMissing {

@@ -70,6 +70,27 @@ func (s Storage) Verify(box string, folders []string) error {
 	return nil
 }
 
+// CheckRemove finds, without changing anything, the damage to the folders that
+// hold a box's data for which Remove refuses. A missing folder is fine, and so
+// is any change that the workload made to its leaves.
+func (s Storage) CheckRemove(box string) error {
+	root, err := s.openBox(box, false)
+	if err == nil {
+		err = root.Close()
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	stage, err := s.openStagedReset(box)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return stage.Close()
+}
+
 // Remove is for destruction after the exact container has been removed. The
 // controller owns the verified box root. The workload may change or replace
 // its leaf contents, and removal never follows their links.

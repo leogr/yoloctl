@@ -315,6 +315,23 @@ func VerifyDataMountRuntime(c *Config, details *container.Details) error {
 	return nil
 }
 
+// CheckBoxDataRemoval refuses, before destroy changes anything, for the damaged
+// data folders that RemoveBoxData refuses after the container is gone.
+func (a LiveApplier) CheckBoxDataRemoval(space, name string) error {
+	if !spaceenv.Native() {
+		return nil
+	}
+	c := &Config{Space: space, Name: name}
+	storage, err := dataStorage(c)
+	if err != nil {
+		return err
+	}
+	if err := storage.CheckRemove(name); err != nil {
+		return dataStorageError(c, err)
+	}
+	return nil
+}
+
 // RemoveBoxData runs after authoritative container removal, including when
 // destroy retains the declaration. Recreate and cache clear never call it.
 func (a LiveApplier) RemoveBoxData(ctx context.Context, space, name string) error {

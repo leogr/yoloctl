@@ -162,3 +162,55 @@ func TestBoxDataEnsureRepairsModeAfterVerifyingLeafOwner(t *testing.T) {
 		t.Fatalf("repair changed the data: %q, %v", got, err)
 	}
 }
+
+// CheckRemove refuses for exactly the folders that Remove refuses, and it
+// changes nothing. The workload's own changes to a leaf are no damage.
+func TestBoxDataCheckRemoveFindsWhatRemoveRefuses(t *testing.T) {
+	s := testStorage(t)
+	if err := s.CheckRemove("first"); err != nil {
+		t.Fatalf("no box data at all: %v", err)
+	}
+	if err := s.Ensure("first", []string{"files"}); err != nil {
+		t.Fatal(err)
+	}
+	staged := filepath.Join(s.Disk, resetStageName, "first")
+	if err := os.MkdirAll(staged, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(s.Disk, "box-data", "first", "files"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, box := range []string{"first", "without-data"} {
+		if err := s.CheckRemove(box); err != nil {
+			t.Fatalf("%s: %v", box, err)
+		}
+	}
+	for _, folder := range []string{"box-data", "box-data/first", resetStageName, resetStageName + "/first"} {
+		name := filepath.Join(s.Disk, folder)
+		if err := os.Chmod(name, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.CheckRemove("first"); !errors.Is(err, errDirectoryMode) {
+			t.Errorf("%s with mode 0755: %v", folder, err)
+		}
+		if info, err := os.Stat(name); err != nil || info.Mode().Perm() != 0o755 {
+			t.Errorf("the check changed %s: %v, %v", folder, info, err)
+		}
+		if err := os.Chmod(name, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Remove("first"); err != nil {
+		t.Fatal(err)
+	}
+	for _, gone := range []string{filepath.Join(s.Disk, "box-data", "first"), staged} {
+		if _, err := os.Lstat(gone); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s remained: %v", gone, err)
+		}
+	}
+	damaged := s
+	damaged.Disk = filepath.Join(s.Disk, "absent")
+	if err := damaged.CheckRemove("first"); err == nil || errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a missing data disk: %v", err)
+	}
+}

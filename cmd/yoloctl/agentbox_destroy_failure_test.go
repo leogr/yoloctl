@@ -138,3 +138,65 @@ esac
 		})
 	}
 }
+
+// Damaged data folders refuse before the first effect of the destroy: the
+// session holder, the container and the declaration stay.
+func TestBoxDestroyChecksItsDataFoldersFirst(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("box destroy runs in the Linux controller")
+	}
+	fakeLima(t)
+	createTestSpace(t, "work")
+	cfg := &agentbox.Config{Name: "c1", Space: "work", Agent: "none", Account: "none", Image: "img:1", Workdir: agentbox.NewEphemeralWorkdir()}
+	if err := cfg.Save(); err != nil {
+		t.Fatal(err)
+	}
+	fallback, err := exec.LookPath("limactl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	t.Setenv("DESTROY_LIMA", fallback)
+	t.Setenv("DESTROY_DIR", dir)
+	const script = `#!/bin/sh
+printf '%s\n' "$*" >> "$DESTROY_DIR/calls"
+case "$*" in
+    *"nerdctl ps "*) printf '{"ID":"aaaaaaaaaaaa","Names":"c1","Status":"Up 1 minute"}\n' ;;
+    *) exec "$DESTROY_LIMA" "$@" ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "limactl"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	check, destroy := checkBoxDataRemoval, destroyBoxData
+	t.Cleanup(func() { checkBoxDataRemoval, destroyBoxData = check, destroy })
+	damage := errors.New("damaged data folder")
+	var before []byte
+	checkBoxDataRemoval = func(_ agentbox.LiveApplier, space, name string) error {
+		if space != cfg.Space || name != cfg.Name {
+			t.Errorf("unexpected target %s/%s", space, name)
+		}
+		before, _ = os.ReadFile(filepath.Join(dir, "calls"))
+		return damage
+	}
+	destroyBoxData = func(agentbox.LiveApplier, context.Context, string, string) error {
+		t.Error("the destroy went on to the data folders")
+		return nil
+	}
+	if err := runSpaceCommand(t, newAgentboxDestroyCmd(), cfg.Name, "--space", cfg.Space, "--force"); !errors.Is(err, damage) {
+		t.Errorf("destroy = %v", err)
+	}
+	after, err := os.ReadFile(filepath.Join(dir, "calls"))
+	if err != nil || !bytes.Equal(before, after) {
+		t.Errorf("commands after the refusal: %q, %v", bytes.TrimPrefix(after, before), err)
+	}
+	for _, effect := range []string{" rm ", "systemctl", " stop "} {
+		if bytes.Contains(before, []byte(effect)) {
+			t.Errorf("%q ran before the check:\n%s", effect, before)
+		}
+	}
+	if _, err := os.Stat(cfg.Path()); err != nil {
+		t.Errorf("the declaration is gone: %v", err)
+	}
+}

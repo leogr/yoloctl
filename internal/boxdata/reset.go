@@ -133,12 +133,7 @@ func ClearDirectory(leaf *os.Root, marker string) error {
 // removeStagedReset removes an interrupted reset's old private directories
 // after retirement, even if the published box data root is already gone.
 func (s Storage) removeStagedReset(box string) error {
-	disk, err := os.OpenRoot(s.Disk)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = disk.Close() }()
-	stage, err := openChildRoot(disk, resetStageName, false)
+	stage, err := s.openStagedReset(box)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -146,18 +141,31 @@ func (s Storage) removeStagedReset(box string) error {
 		return err
 	}
 	defer func() { _ = stage.Close() }()
-	old, err := openChildRoot(stage, box, false)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if err := old.Close(); err != nil {
-		return err
-	}
 	if err := stage.RemoveAll(box); err != nil {
 		return err
 	}
 	return syncRoot(stage)
+}
+
+// openStagedReset opens the folder of interrupted resets after verifying it and
+// the box's own folder in it. os.ErrNotExist means that this box has none.
+func (s Storage) openStagedReset(box string) (*os.Root, error) {
+	disk, err := os.OpenRoot(s.Disk)
+	if err != nil {
+		return nil, fmt.Errorf("cannot open the native data disk: %v", err)
+	}
+	defer func() { _ = disk.Close() }()
+	stage, err := openChildRoot(disk, resetStageName, false)
+	if err != nil {
+		return nil, err
+	}
+	old, err := openChildRoot(stage, box, false)
+	if err == nil {
+		err = old.Close()
+	}
+	if err != nil {
+		_ = stage.Close()
+		return nil, err
+	}
+	return stage, nil
 }

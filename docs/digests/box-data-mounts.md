@@ -38,6 +38,8 @@ restores the private mode of an existing leaf after verifying its owner.
 [FACT] Stop/start, restart, ordinary and cache-clearing recreation, and VM
 replacement on the same disk keep the folders. Both destroy forms remove the
 box's data root after runtime removal, even when a leaf's permissions changed.
+They check the folders that hold it first, so damage there refuses while the
+box still runs.
 If data removal fails, the declaration
 remains for retry. Data allocations contribute to the data-disk remainder.
 [5](#source-5) [10](#source-10) [11](#source-11)
@@ -89,20 +91,20 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 2. <a id="source-2"></a> [Resolution and collision handling](../../internal/agentbox/data_mounts.go#L30-L104).
 3. <a id="source-3"></a> [Show](../../cmd/yoloctl/agentbox.go#L453-L470).
 4. <a id="source-4"></a> [Relative and guest layout](../../internal/layout/boxdata.go#L1-L29).
-5. <a id="source-5"></a> [Disk proof, bind construction and lifecycle checks](../../internal/agentbox/data_mounts.go#L106-L339).
+5. <a id="source-5"></a> [Disk proof, bind construction and lifecycle checks](../../internal/agentbox/data_mounts.go#L106-L356).
 6. <a id="source-6"></a> [Ordinary creation](../../internal/agentbox/openshell_create_linux.go#L59-L89).
 7. <a id="source-7"></a> [Read and write policy](../../internal/agentbox/compose.go#L45-L80).
 8. <a id="source-8"></a> [Observed mounts and drift](../../internal/agentbox/diff.go#L380-L400).
 9. <a id="source-9"></a> [Copy carries declarations](../../cmd/yoloctl/agentbox_copy.go#L317-L345).
-10. <a id="source-10"></a> [Destroy ordering](../../cmd/yoloctl/agentbox_destroy.go#L133-L182).
+10. <a id="source-10"></a> [Destroy ordering](../../cmd/yoloctl/agentbox_destroy.go#L85-L189).
 11. <a id="source-11"></a> [Data-disk remainder calculation](../../cmd/yoloctl/space_storage_data_linux.go#L538-L552).
 12. <a id="source-12"></a> [Template settings](../../internal/boxtemplate/settings.go#L33-L48).
 13. <a id="source-13"></a> [Feature manifest](../../internal/features/features.go#L44-L62).
 14. <a id="source-14"></a> [Folder and mode validation](../../internal/boxdata/declaration.go#L17-L32).
 15. <a id="source-15"></a> [Show JSON](../../cmd/yoloctl/agentbox.go#L682-L735).
-16. <a id="source-16"></a> [Owned storage](../../internal/boxdata/storage.go#L21-L215).
+16. <a id="source-16"></a> [Owned storage](../../internal/boxdata/storage.go#L21-L236).
 17. <a id="source-17"></a> [Generic creation](../../internal/agentbox/live.go#L392-L442).
-18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2737-L2739) — `VerifyDataMountRuntime`.
+18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2788-L2790) — `VerifyDataMountRuntime`.
 19. <a id="source-19"></a> [Native box data in space archives](../../internal/spacearchive/box_data.go#L25-L72).
 20. <a id="source-20"></a> [Codex reservation](../../internal/agentbox/codex_projection.go#L47-L78) — `RequiresCodexRequirements`.
 21. <a id="source-21"></a> [Creation](../../internal/agentbox/codex_projection.go#L335-L368) — `prepareCodexProjection`. `PrepareCodexAllocation` (L924–926) supplies the notice writer for privileged (`internal/agentbox/live.go:L473`) and ordinary (`internal/agentbox/openshell_create_linux.go:L84`) allocation. Verified on `5898f5a36` and accompanying changes.
