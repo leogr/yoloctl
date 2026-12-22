@@ -105,12 +105,17 @@ func (d Driver) DeleteAccountDisk(ctx context.Context, id string) error {
 			return errors.New("remove VM metadata before deleting its data disk")
 		}
 	}
+	// A creation refused before allocation leaves no directory, and a deletion
+	// cut short leaves one without its disk.
+	if _, e := os.Lstat(dir); errors.Is(e, os.ErrNotExist) {
+		return nil
+	}
 	lock, e := lockFile(filepath.Join(dir, "lock"))
 	if e != nil {
 		return e
 	}
 	defer func() { _ = lock.Close() }()
-	if e = safepath.RemoveFile(dir, "data.ext4"); e != nil {
+	if e = safepath.RemoveFile(dir, "data.ext4"); e != nil && !errors.Is(e, os.ErrNotExist) {
 		return e
 	}
 	if e = os.Remove(filepath.Join(dir, "lock")); e != nil {

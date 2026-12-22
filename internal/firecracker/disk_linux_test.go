@@ -95,3 +95,71 @@ func TestProcessIdentityRefusesReusedPID(t *testing.T) {
 		t.Fatal("mismatched process accepted", e)
 	}
 }
+
+// A creation refused before allocation has no disk, and a deletion cut short
+// has none left. Destroy finishes both and touches no other disk; a VM record
+// that still names the disk refuses either way.
+func TestDeleteAccountDiskFinishesWithoutADisk(t *testing.T) {
+	for _, cut := range []bool{false, true} {
+		dir, c := resourceFixture(t, "dev")
+		d := Driver{}
+		const other = "22222222222222222222222222222222"
+		if err := d.CreateAccountDisk(t.Context(), other, 1<<30); err != nil {
+			t.Fatal(err)
+		}
+		gone, err := d.AccountDiskDir(diskID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cut {
+			if err := d.CreateAccountDisk(t.Context(), diskID, 1<<30); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(filepath.Join(gone, dataDiskFile)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c.Spec.DiskID = diskID
+		if err := WriteConfig(dir, c); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.DeleteAccountDisk(t.Context(), diskID); err == nil {
+			t.Fatalf("cut=%v: deleted a disk that a VM record names", cut)
+		}
+		c.Spec.DiskID = other
+		if err := WriteConfig(dir, c); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.DeleteAccountDisk(t.Context(), diskID); err != nil {
+			t.Fatalf("cut=%v: %v", cut, err)
+		}
+		if _, err := os.Lstat(gone); !os.IsNotExist(err) {
+			t.Fatalf("cut=%v: disk directory remains: %v", cut, err)
+		}
+		if info, err := d.AccountDisk(t.Context(), other); err != nil || info == nil {
+			t.Fatalf("cut=%v: another disk changed: %+v %v", cut, info, err)
+		}
+	}
+}
+
+// An unexpected file beside the missing disk still refuses the deletion.
+func TestDeleteAccountDiskKeepsUnexpectedFiles(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	d := Driver{}
+	if err := d.CreateAccountDisk(t.Context(), diskID, 1<<30); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := d.AccountDiskDir(diskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(dir, dataDiskFile), filepath.Join(dir, "mine")); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.DeleteAccountDisk(t.Context(), diskID); err == nil {
+		t.Fatal("deleted a directory with an unexpected file")
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "mine")); err != nil {
+		t.Fatal(err)
+	}
+}
