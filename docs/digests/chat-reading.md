@@ -35,6 +35,8 @@ returns to the live tail. [1](#source-1)
 ranges in the held transcript. Chat marks the break between them. The
 completed startup replay places its rows in server order and reconciles
 live arrivals by message ID. An ordered overlap can join retained ranges.
+A refused send, which never gets an ID, stays beside the ordered row it
+followed and draws no break of its own.
 A send receipt alone supplies no history cursor. The history window can
 return automatically only through overlap with the continuous live tail.
 When a break is pending, Jump to latest still opens the cached live list.
@@ -59,7 +61,7 @@ page marks the beginning at that edge. [13](#source-13) [14](#source-14)
 8. <a id="source-8"></a> [Reading regressions](../../internal/chatui/reading_test.go#L25-L79) — jump control.
 9. <a id="source-9"></a> [UI regressions](../../internal/chatui/ui_package_test.go#L71) — actions, jump, padding, lookups.
 10. <a id="source-10"></a> [Width transition and fresh hit coordinates](chat-width.md).
-11. <a id="source-11"></a> [Completed startup replay](../../internal/chatui/latest_history.go#L12-L129) — join and request correlation, server order, overlap and live arrivals.
+11. <a id="source-11"></a> [Completed startup replay](../../internal/chatui/latest_history.go#L14-L162) — join and request correlation, server order, overlap, live arrivals and `placeRefused`.
 12. <a id="source-12"></a> [View and wire correlation](../../cmd/yoloctl/chat_view.go#L1197) — current link; `finishHistory` in channel_history.go completes the attributed batch.
 13. <a id="source-13"></a> [Live window overlap](../../internal/chatui/window.go#L226) — join through the newest continuous range; `edgePage` rechecks its cursor.
 14. <a id="source-14"></a> [Scroll paging](../../internal/chatui/window.go#L458) — `seedHistoryWindow`, `scrollDown`, `edgePage`; `scrollUp` in model.go; the 900-message fixture in ordinary_history_test.go.

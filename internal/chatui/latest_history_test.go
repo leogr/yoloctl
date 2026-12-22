@@ -1,7 +1,11 @@
 package chatui
 
 import (
+	"cmp"
+	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -173,5 +177,145 @@ func TestHiddenChannelLatestUpdatesPickedMention(t *testing.T) {
 	m.runAction("copy")
 	if m.picked || slices.Contains(*copies, "@bob are you there?") {
 		t.Fatalf("filtered mention remains picked=%t, copy returned %v", m.picked, *copies)
+	}
+}
+
+// replayLatest drops the connection, joins #space again and completes its
+// latest history with messages.
+func replayLatest(m *Model, messages ...Message) {
+	m.Update(ConnectionMsg{Err: errors.New("link lost")})
+	m.Update(ConnectionMsg{Connected: true})
+	m.Update(MembershipMsg{Channel: "#space", State: "joined"})
+	m.Update(LatestHistoryMsg{Channel: "#space", ID: "again", Started: true})
+	replay := slices.Clone(messages)
+	for i := range replay {
+		replay[i].Channel, replay[i].Replay = "#space", true
+	}
+	m.Update(LatestHistoryMsg{Channel: "#space", ID: "again", Messages: replay})
+}
+
+// A refused send keeps its place after a reconnect, and no gap is drawn where
+// nothing is missing. A send without an outcome still goes below the history.
+func TestLatestHistoryKeepsRefusedSendsInPlace(t *testing.T) {
+	refused := func(id string) Message {
+		return Message{ClientID: id, Channel: "#space", Nick: "human", Text: id, Delivery: Rejected}
+	}
+	for _, tc := range []struct {
+		name  string
+		held  []Message // the messages 1 to 6 and the sends among them
+		first int       // the replay holds the messages from first to 6
+		want  string
+	}{
+		{"before the replayed page", slices.Concat(msgs("#space", 1, 3), []Message{refused("a")}, msgs("#space", 4, 6)), 4, "1 2 3 a 4 5 6"},
+		{"within the replayed page", slices.Concat(msgs("#space", 1, 4), []Message{refused("a"), refused("b")}, msgs("#space", 5, 6)), 3, "1 2 3 4 a b 5 6"},
+		{"before every message", slices.Concat([]Message{refused("a"), refused("b")}, msgs("#space", 1, 6)), 1, "a b 1 2 3 4 5 6"},
+		{"after every message", slices.Concat(msgs("#space", 1, 6), []Message{refused("a")}), 4, "1 2 3 4 5 6 a"},
+		{"beside an uncertain send", slices.Concat(msgs("#space", 1, 3), []Message{{ClientID: "u", Channel: "#space", Text: "u", Delivery: Uncertain}, refused("a")}, msgs("#space", 4, 6)), 4, "1 2 3 a 4 5 6 u"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newJumpRig(t, "#space", "#build").m
+			for i, msg := range tc.held {
+				if msg.ID != "" {
+					tc.held[i].Delivery = Confirmed
+				}
+				m.append(tc.held[i])
+			}
+			all := msgs("#space", 1, 6)
+			replayLatest(m, all[tc.first-1:]...)
+			number := map[string]string{}
+			for i, msg := range all {
+				number[msg.ID] = fmt.Sprint(i + 1)
+			}
+			var got []string
+			for _, row := range m.messages {
+				got = append(got, cmp.Or(number[row.ID], row.ClientID))
+				if row.breakBefore {
+					t.Errorf("a gap is drawn before %s although nothing is missing", got[len(got)-1])
+				}
+			}
+			if strings.Join(got, " ") != tc.want {
+				t.Fatalf("order after the reconnect: %v, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
+// Where messages may be missing, the gap stays, below the refused send.
+func TestLatestHistoryKeepsTheGapBesideARefusedSend(t *testing.T) {
+	m := newJumpRig(t, "#space", "#build").m
+	for _, msg := range msgs("#space", 1, 3) {
+		m.append(msg)
+	}
+	m.append(Message{ClientID: "a", Channel: "#space", Text: "a", Delivery: Rejected})
+	replayLatest(m, msgs("#space", 8, 9)...)
+	var gaps []int
+	for i, row := range m.messages {
+		if row.breakBefore {
+			gaps = append(gaps, i)
+		}
+	}
+	if len(m.messages) != 6 || m.messages[3].ClientID != "a" || !slices.Equal(gaps, []int{4}) {
+		t.Fatalf("rows %v, refused row fourth: %v, gaps before rows %v, want only 4", ids(m.messages), m.messages[3].ClientID == "a", gaps)
+	}
+}
+
+// A refused send must not make Your call lose an open question's answers.
+func TestLatestHistoryKeepsAQuestionOpenBesideARefusedSend(t *testing.T) {
+	m, _ := yourCallModel(t)
+	arriveIn(m, "#space", "q", "sol", "sol", question("human", "Ship it?"), t0)
+	m.append(Message{ClientID: "a", Channel: "#space", Nick: "human", Text: "refused", Delivery: Rejected})
+	var held []Message
+	for _, msg := range msgs("#space", 1, 20) {
+		arriveIn(m, "#space", msg.ID, "sol", "sol", msg.Text, t0)
+		held = append(held, Message{ID: msg.ID, Account: "sol", Nick: "sol", Text: msg.Text, Time: t0})
+	}
+	replayLatest(m, held...)
+	if got := stageOfRow(m); got != stageOpen {
+		t.Fatalf("nothing was missed, but the question is now at stage %d, want open (%d)", got, stageOpen)
+	}
+}
+
+// A receipt gives the person's own message an ID but no place in the order. A
+// replay that starts there proves nothing about what came before it: an answer
+// may be missing, so the gap stays and the questions are not known.
+func TestLatestHistoryKeepsTheGapBeforeAReceiptOnlySend(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		refused, ordered bool
+		stage            callStage
+	}{
+		{"receipt only, after refused sends", true, false, stageUnknown},
+		{"receipt only", false, false, stageUnknown},
+		{"in order, after refused sends", true, true, stageOpen},
+		{"in order", false, true, stageOpen},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _ := yourCallModel(t)
+			arriveIn(m, "#space", "q1", "sol", "sol", question("human", "Ship it?"), t0)
+			arriveIn(m, "#space", "q2", "sol", "sol", question("human", "Tag it?"), t0)
+			if tc.refused {
+				m.append(Message{ClientID: "a", Channel: "#space", Nick: "human", Text: "a", Delivery: Rejected})
+				m.append(Message{ClientID: "b", Channel: "#space", Nick: "human", Text: "b", Delivery: Rejected})
+			}
+			own := Message{ID: "x", ClientID: "out", Channel: "#space", Account: "mh", Nick: "human", Text: "unrelated", Time: t0}
+			m.append(Message{ClientID: own.ClientID, Channel: "#space", Nick: "human", Text: own.Text, Delivery: Pending})
+			m.Update(DeliveryMsg{ID: own.ClientID, Channel: "#space", MessageID: own.ID, State: Confirmed})
+			if tc.ordered {
+				m.Update(IncomingMsg{Message: own})
+			}
+			replayLatest(m, own)
+			rows, _ := m.yourCallRows()
+			stages := map[string]callStage{}
+			for _, row := range rows {
+				stages[row.key.id] = row.stage
+			}
+			if len(stages) != 2 || stages["q1"] != tc.stage || stages["q2"] != tc.stage {
+				t.Fatalf("stages %v, want both questions at %d (open is %d, not known is %d)", stages, tc.stage, stageOpen, stageUnknown)
+			}
+			last := m.messages[len(m.messages)-1]
+			if last.ID != own.ID || last.breakBefore == tc.ordered {
+				t.Fatalf("last row %q, gap before it: %v, want %v", last.ID, last.breakBefore, !tc.ordered)
+			}
+		})
 	}
 }

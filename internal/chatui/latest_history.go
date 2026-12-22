@@ -1,5 +1,7 @@
 package chatui
 
+import "slices"
+
 // LatestHistoryMsg brackets the initial history batch for the current channel
 // join. The closing message is the only one that can prove the batch's order.
 type LatestHistoryMsg struct {
@@ -89,17 +91,22 @@ func (m *Model) applyLatestHistory(batch LatestHistoryMsg) {
 	}
 	prefix := make([]Message, 0, len(old)+len(replay))
 	var arrivals, unordered []Message
-	var predecessor string
-	for i, row := range old {
-		if row.ID == replay[0].ID && i > 0 && !row.breakBefore {
-			predecessor = old[i-1].ID
+	var last, predecessor string // ordered rows only
+	for _, row := range old {
+		if orderedHistoryRow(row) {
+			if row.ID == replay[0].ID && !row.breakBefore {
+				predecessor = last
+			}
+			last = row.ID
 		}
 		if replayed[row.ID] {
 			continue
 		}
 		switch {
-		case row.ID == "" || row.awaitingOrder:
-			unordered = append(unordered, row)
+		case !orderedHistoryRow(row):
+			if row.Delivery != Rejected {
+				unordered = append(unordered, row)
+			}
 		case row.latestHistoryID == batch.ID:
 			arrivals = append(arrivals, row)
 		default:
@@ -113,7 +120,7 @@ func (m *Model) applyLatestHistory(batch LatestHistoryMsg) {
 		row.breakBefore = false
 		m.messages = append(m.messages, row)
 	}
-	m.messages = append(m.messages, unordered...)
+	m.messages = append(placeRefused(m.messages, old), unordered...)
 	m.historyBreakPending = false
 	m.placeAt(at)
 	m.release(old)
@@ -125,6 +132,33 @@ func (m *Model) applyLatestHistory(batch LatestHistoryMsg) {
 	if gap != nil {
 		m.yourCallCompletedLatest(gap, overlappedOld)
 	}
+}
+
+// placeRefused puts the refused sends of old back into rows, which holds every
+// ordered row of old: each after the ordered row it followed, or before the
+// first one. A refused send never gets an ID, so no replay can place it.
+func placeRefused(rows, old []Message) []Message {
+	index := func(id string) int {
+		return slices.IndexFunc(rows, func(row Message) bool { return row.ID == id })
+	}
+	at := len(rows)
+	if first := slices.IndexFunc(old, orderedHistoryRow); first >= 0 {
+		at = index(old[first].ID)
+	}
+	var after string // the ordered row passed since the last insertion
+	for _, row := range old {
+		switch {
+		case orderedHistoryRow(row):
+			after = row.ID
+		case row.Delivery == Rejected:
+			if after != "" {
+				at, after = index(after)+1, ""
+			}
+			rows = slices.Insert(rows, at, row)
+			at++
+		}
+	}
+	return rows
 }
 
 // breakHistory leaves the held rows available and invalidates the batch that
