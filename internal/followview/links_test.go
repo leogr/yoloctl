@@ -73,6 +73,7 @@ func TestFollowVisibleLocalLinksBeyondFirstBatchAndStandaloneRefusal(t *testing.
 		fmt.Fprintf(&text, "[file%d](file%d.md)\n", i, i)
 	}
 	m, _ := fileModel(t, text.String(), Markdown)
+	applyWork(t, m, key(m, tea.KeyEnd, 0)) // this case reads the end
 	calls := 0
 	n := &filelink.Navigator{Context: filelink.Context{Mode: "host", Base: "/p", Root: "/p"}, Probe: func(_ context.Context, ts []filelink.Target) map[filelink.Target]error {
 		calls++
@@ -264,7 +265,10 @@ func TestFollowRefusesAnInvisibleCharacterBeforeTheQuestion(t *testing.T) {
 	if m.linkPrompt != nil || opened != 0 {
 		t.Fatalf("asked about a refused link: %+v, opened %d", m.linkPrompt, opened)
 	}
-	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "browser URL contains whitespace or invisible characters") {
+	if m.notice != "browser URL contains whitespace or invisible characters" {
+		t.Fatalf("notice %q", m.notice)
+	}
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "browser URL contains whitespace") {
 		t.Fatalf("no refusal in\n%s", view)
 	}
 	m.activateLink(markdownview.Action{Kind: markdownview.IntentURL, Value: "https://example.org/plain"})

@@ -40,6 +40,10 @@ type guestFixture struct {
 	NoFile     uint64
 	Watchdog   time.Duration
 	HangOp     string
+	// Requests appends each request's JSON, one per line, to this file.
+	Requests string
+	// Old answers as a reader that predates Query.Reusable and Query.Reuse.
+	Old bool
 }
 
 func TestGuestReaderChild(t *testing.T) {
@@ -66,6 +70,17 @@ func TestGuestReaderChild(t *testing.T) {
 				_, _ = f.WriteString("x")
 				_ = f.Close()
 			}
+		}
+		if fx.Requests != "" {
+			f, err := os.OpenFile(fx.Requests, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+			if err == nil {
+				_, _ = f.Write(append(bytes.TrimSpace(data), '\n'))
+				_ = f.Close()
+			}
+		}
+		if fx.Old {
+			req.Reusable, req.Reuse = false, nil
+			data, _ = json.Marshal(req)
 		}
 		if fx.HangNumber != 0 && req.Number == fx.HangNumber {
 			select {}

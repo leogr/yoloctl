@@ -19,6 +19,7 @@ func wrappedLine(prefix string) string {
 
 func pausedRow(t *testing.T, m *Model, text string) (string, int) {
 	t.Helper()
+	drive(t, m, key(m, tea.KeyEnd, 0))
 	drive(t, m, key(m, tea.KeyPgUp, 0))
 	r := m.view.rows[m.top]
 	first := m.view.doc.Lines[r.Line].Text[r.Start:r.End]

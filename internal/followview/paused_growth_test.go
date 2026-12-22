@@ -14,6 +14,7 @@ func TestFollowPausedReaderKeepsItsPlacePastWholeFileLimit(t *testing.T) {
 	const line = "0123456789 abcdefghijklmnopqrstuvwxyz\r\n"
 	text := strings.Repeat(line, (WholeBytes-(100<<10))/len(line))
 	m, path := fileModel(t, text, Text)
+	applyWork(t, m, key(m, tea.KeyEnd, 0)) // this case reads the end
 	for range 3 {
 		drive(t, m, key(m, tea.KeyUp, 0))
 	}
@@ -75,6 +76,7 @@ func TestFollowScrollDuringWholeFilePoll(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			text := numberedLog(6400)
 			m, path := fileModel(t, text, Text)
+			applyWork(t, m, key(m, tea.KeyEnd, 0)) // this case reads the end
 			drive(t, m, key(m, tea.KeyPgUp, 0))
 			reads := &recordedReads{Reader: m.opts.Reader}
 			m.opts.Reader = reads
@@ -100,6 +102,7 @@ func TestFollowScrollDuringWholeFilePoll(t *testing.T) {
 
 func TestFollowPausedAfterLargeFileReplacement(t *testing.T) {
 	m, path := fileModel(t, numberedLog(4*WindowBytes), Text)
+	applyWork(t, m, key(m, tea.KeyEnd, 0)) // this case reads the end
 	drive(t, m, key(m, tea.KeyPgUp, 0))
 	replacement := numberedLog(WholeBytes + 1024)
 	writeFixture(t, path+".new", []byte(replacement))
@@ -131,6 +134,7 @@ func TestFollowMousePauseKeepsPlaceDuringGrowth(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			text := numberedLog(tc.size)
 			m, path := fileModel(t, text, Text)
+			applyWork(t, m, key(m, tea.KeyEnd, 0)) // this case reads the end
 			if tc.resume {
 				drive(t, m, key(m, tea.KeyPgUp, 0))
 				applyWork(t, m, key(m, tea.KeyEnd, 0))

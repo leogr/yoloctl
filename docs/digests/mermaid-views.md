@@ -115,7 +115,7 @@ image opens. **Source** or **Text** releases the tile. [15](#source-15)
 8. <a id="source-8"></a> [Chat wiring](../../cmd/yoloctl/chat_view.go#L1) — `configureChatDiagrams`; `TestChatDiagramsFollowPreferenceAndHost` in chat_browser_test.go; `Client.Lookup`, `OnHost` in internal/mermaid/client.go.
 9. <a id="source-9"></a> [Chat drawing](../../internal/chatui/mermaid.go#L1) — `diagramFor`, `parseDiagrams`, `fenceLines`, `settleDiagrams`, `visibleFences`, `rebuildDiagramBodies`, `holdReadingPosition`, `carryLine`, `requestDiagram`, `diagramResult`; `body` in transcript.go, `buildTranscript` in view.go, Quote lookups in quote.go.
 10. <a id="source-10"></a> [Chat regressions](../../internal/chatui/mermaid_test.go#L1) — drawing and Quote, twenty occurrences with repeats, scrolling, partly visible fences, tall drawings, resize, transient answers, reading position, fit with participants open/closed and no renderer; `FuzzCarryLine`.
-11. <a id="source-11"></a> [Follow publication](../../internal/followview/model.go#L453-L550) — `work`, diagram owner and link admissions.
+11. <a id="source-11"></a> [Follow publication](../../internal/followview/model.go#L540-L658) — `request`, diagram owner and link admissions.
 12. <a id="source-12"></a> [Viewport layout](../../internal/markdownview/diagram.go#L15) — `DiagramID`, `DiagramPosition.Crop`, `diagramCells` and the controls.
 13. <a id="source-13"></a> [Chat pan input](../../internal/chatui/diagram_input.go#L1) — `diagramAction`, `diagramMouse`, `diagramKey`.
 14. <a id="source-14"></a> [Follow pan input](../../internal/followview/diagram_input.go#L1) — `diagramAction`, `panDiagram`, `diagramMouse`, `diagramKey`.

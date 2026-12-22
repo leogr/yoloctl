@@ -239,9 +239,9 @@ different disk before any VM call. Other command cards offer Copy. [66](#source-
 header inside the view; content begins on its first row and the status footer
 remains. It uses the shared renderer for a live file pane, with source
 toggle, drag selection copied on release as in chat (plus explicit `y`) and the
-chat view's link handling (described below). It polls once per second,
-refreshes off the input loop, follows the end until scrolling up and retains a
-stale display on read failure. Page keys browse the active plain window for
+chat view's link handling (described below). It checks once per second,
+reading no content while the file rests, refreshes off the input loop, opens at the top and follows the end only after
+sustained appends or `f`/End, and retains a stale display on read failure. Page keys browse the active plain window for
 large files; the footer identifies omitted bytes. [45](#source-45) It draws admitted
 `mermaid` fences as text diagrams (default-on `markdown.mermaid`), with a reason
 row for any it does not draw. An `LR` flowchart that fits only top-down shows

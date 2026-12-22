@@ -90,3 +90,27 @@ func TestFollowPictureNoWiderThanTheView(t *testing.T) {
 		}
 	}
 }
+
+// Show, then f or End before the picture arrives: the picture still shows at
+// its reference, and the view keeps following the end with no focus back.
+func TestFollowPictureAskedBeforeEndStillShows(t *testing.T) {
+	for _, press := range []rune{'f', tea.KeyEnd} {
+		m, _ := fileModel(t, "![First](img/flow.png)\n\n"+numbered(0, 60), Markdown)
+		var asked []PictureRequest
+		m.opts.PreviewImage = func(r PictureRequest) tea.Cmd { asked = append(asked, r); return nil }
+		m.admissions = filelink.Admissions{flowDest: {Mode: "vm", Space: "dev", Root: "/w", Path: "/w/img/flow.png"}}
+		_, redraw := m.Update(PictureCapabilityMsg{Supported: true, Generation: 1, MaxCols: 60, MaxRows: 30})
+		applyWork(t, m, redraw)
+		key(m, tea.KeyTab, 0)
+		key(m, tea.KeyEnter, 0)
+		if len(asked) != 1 {
+			t.Fatalf("%q: Show asked %d pictures", press, len(asked))
+		}
+		applyWork(t, m, key(m, press, 0))
+		_, ready := m.Update(PictureReadyMsg{Request: asked[0].Request, Generation: 1, Token: "t", ID: 7, Cols: 4, Rows: 2})
+		drive(t, m, ready)
+		if len(m.pics.view().shown) != 1 || !m.following || m.top != m.maxTop() || m.chipFocus.Value != "" {
+			t.Fatalf("%q: shown %d, following=%v top=%d of %d, focus %+v", press, len(m.pics.view().shown), m.following, m.top, m.maxTop(), m.chipFocus)
+		}
+	}
+}

@@ -390,20 +390,26 @@ func (j *jobs) close()      { j.cancelWork(); j.wg.Wait() }
 
 type pollMsg struct{}
 type resultMsg struct {
-	read            bool
-	gen             uint64
-	requestedOffset int64
-	snapshot        Snapshot
-	raw             []byte
-	view            *rendered
-	admissions      filelink.Admissions
-	linkBatch       []string
-	linkEpoch       uint64
-	linksPending    bool
+	read         bool
+	gen          uint64
+	snapshot     Snapshot
+	raw          []byte
+	view         *rendered
+	admissions   filelink.Admissions
+	linkBatch    []string
+	linkEpoch    uint64
+	linksPending bool
 	// admitting delivers the visible links' admissions that the refresh did
 	// not wait for: it showed them inert at its publish point.
 	admitting <-chan filelink.Admissions
 	err       error
+	// scheduled marks a read that only the one-second poll asked for:
+	// only those count as growth evidence.
+	scheduled bool
+	// query is what the read asked, and owed that it began while a manual
+	// read was still owed (Model.owed).
+	query Query
+	owed  bool
 }
 type CopyResultMsg struct{ Err error }
 type ActionResultMsg struct {
@@ -483,6 +489,22 @@ type Model struct {
 	diagramWake     *diagramWake
 	diagramPosition map[string]markdownview.DiagramPosition
 	diagramPan      markdownview.DiagramPan
+
+	// pendingPoll and pendingManual record who asked for the pending read.
+	pendingPoll, pendingManual bool
+	growth                     growth // growth.go
+	// jump is a move to another window of a large file still on its way:
+	// the current page and its byte range stay until its read arrives.
+	jump jump
+	// reuse is the last accepted read when it was stable, of the window
+	// reuseQuery asked: a timer-only check of that window carries it, so an
+	// unchanged file is not read again. owed records a manual read that
+	// only an accepted real read answers: until then no check carries it.
+	reuse      *Reuse
+	reuseQuery Query
+	owed       bool
+	// viewGen is the generation view was made for.
+	viewGen uint64
 }
 
 // admissionsMsg carries link admissions that finished after their refresh
@@ -496,7 +518,7 @@ type admissionsMsg struct {
 
 func New(ctx context.Context, opts Options) *Model {
 	j := newJobs(ctx)
-	return &Model{opts: opts, jobs: j, dark: true, theme: spaceview.NewTheme(true, nil, nil), following: true, pendingRead: true, query: Query{Tail: true}, now: time.Now}
+	return &Model{opts: opts, jobs: j, dark: true, theme: spaceview.NewTheme(true, nil, nil), pendingRead: true, now: time.Now}
 }
 func (m *Model) Init() tea.Cmd {
 	return tea.Batch(tea.RequestBackgroundColor, m.poll(), m.work(false, false), m.watchCommands())
@@ -511,17 +533,34 @@ func (m *Model) Close() {
 func (m *Model) poll() tea.Cmd {
 	return tea.Tick(time.Second, func(time.Time) tea.Msg { return pollMsg{} })
 }
-func (m *Model) work(read, render bool) tea.Cmd {
+func (m *Model) work(read, render bool) tea.Cmd { return m.request(read, render, false) }
+
+// request queues a read and/or render; polled marks the read as the
+// one-second poll's.
+func (m *Model) request(read, render, polled bool) tea.Cmd {
 	if m.closed {
 		return nil
 	}
 	m.pendingRead = m.pendingRead || read
 	m.pendingRender = m.pendingRender || render
+	if read {
+		m.pendingPoll = m.pendingPoll || polled
+		m.pendingManual = m.pendingManual || !polled
+		m.owed = m.owed || !polled
+	}
 	if m.busy || m.width <= 0 || (!m.pendingRead && !m.pendingRender) {
 		return nil
 	}
 	m.busy = true
 	read, render = m.pendingRead || m.snapshot.Key == "", m.pendingRender
+	// The shown layout is reused only while it was made for the current
+	// generation: a resize, a theme or a move since lays out again.
+	retained := m.view
+	if retained != nil && m.viewGen != m.gen {
+		render = true
+	}
+	scheduled := read && m.pendingPoll && !m.pendingManual
+	m.pendingPoll, m.pendingManual = false, false
 	draw := drawing{renderer: m.opts.Mermaid, now: m.now, attempts: maps.Clone(m.diagramAttempts)}
 	m.pendingRead, m.pendingRender = false, false
 	gen, q, raw, snapshot := m.gen, m.query, m.raw, m.snapshot
@@ -533,15 +572,21 @@ func (m *Model) work(read, render bool) tea.Cmd {
 	requested := make(map[string]bool, len(m.observed)+len(m.checking))
 	maps.Copy(requested, m.observed)
 	maps.Copy(requested, m.checking)
-	top, height, following := m.top, m.bodyHeight(), m.following
+	top, height, following := m.top, m.bodyHeight(), m.pinned()
 	draw.height, draw.position = height, maps.Clone(m.diagramPosition)
 	draw.images, draw.dark = m.diagramImages.Snapshot(), m.dark
 	path := m.opts.Path
-	q.Previous = snapshot.Key
+	q.Previous, q.Reusable = snapshot.Key, true
 	// A whole file may grow into windows on this read. Ask for the
-	// paused row instead of byte zero. Whole-file reads ignore the offset.
-	if !following && !snapshot.Large {
+	// paused row instead of byte zero, unless a jump names the window.
+	// Whole-file reads ignore the offset.
+	if !m.following && m.jump == noJump && !snapshot.Large {
 		q.Offset = m.anchor
+	}
+	owed := m.owed
+	sameWindow := !snapshot.Large || q.Offset == m.reuseQuery.Offset && q.Tail == m.reuseQuery.Tail
+	if scheduled && !owed && m.reuse != nil && sameWindow {
+		q.Reuse = m.reuse
 	}
 	width, method, theme, source, format := m.width, m.method, m.theme, m.source, m.opts.Format
 	opened := map[followTableKey]bool{}
@@ -551,7 +596,7 @@ func (m *Model) work(read, render bool) tea.Cmd {
 	pics := m.pics.view()
 	return func() tea.Msg {
 		return m.jobs.run(func(ctx context.Context) tea.Msg {
-			result := resultMsg{gen: gen, read: read, requestedOffset: q.Offset, snapshot: snapshot, raw: raw, linkEpoch: epoch}
+			result := resultMsg{gen: gen, read: read, snapshot: snapshot, raw: raw, linkEpoch: epoch, scheduled: scheduled, query: q, owed: owed}
 			if read {
 				next, err := m.opts.Reader.Read(ctx, q)
 				result.err = err
@@ -559,15 +604,26 @@ func (m *Model) work(read, render bool) tea.Cmd {
 					result.snapshot = next
 					if next.Changed {
 						result.raw = next.Data
-						render = true
 					}
+					// The same bytes from another disk lay out again: their
+					// cards and links belong to that disk.
+					render = render || next.Changed || next.Disk != snapshot.Disk
 				}
 			}
 			if ctx.Err() != nil {
 				return resultMsg{gen: gen, read: read, err: ctx.Err()}
 			}
-			if read && m.opts.Navigation != nil && format == Markdown && !source {
-				render = true
+			links := m.opts.Navigation != nil && !source && format == Markdown && !result.snapshot.Large
+			checked := false
+			if read && !render && result.err == nil && links && retained != nil {
+				// A quiet check keeps its layout: only links it newly shows
+				// are checked, and admitted ones lay it out again.
+				result.linkBatch, result.linksPending = m.visibleLinks(retained, top, height, following, requested)
+				result.admissions, result.admitting = m.admit(ctx, result.linkBatch, m.now().Add(drawBudget))
+				if len(result.admissions) > 0 {
+					maps.Copy(admissions, result.admissions)
+					render, checked = true, true
+				}
 			}
 			if render && (result.err == nil || snapshot.Key != "") {
 				draw.owner = fmt.Sprintf("%s\x00%d", path, result.snapshot.Start)
@@ -575,40 +631,13 @@ func (m *Model) work(read, render bool) tea.Cmd {
 				// still being checked; those stay inert until they are.
 				publishAt := m.now().Add(drawBudget)
 				draw.fallback = publishAt
-				if result.snapshot.Key != snapshot.Key {
+				if result.snapshot.Key != snapshot.Key || result.snapshot.Disk != snapshot.Disk {
 					clear(admissions)
 					clear(requested)
 				}
 				result.view = renderFileTables(result.raw, result.snapshot.Large, source, format, width, method, theme, draw, opened, m.commandsFor(result.snapshot), pics, linkview.Policy(admissions, string(result.raw)), m.showPolicy(admissions, string(result.raw)))
-				if m.opts.Navigation != nil && !source && format == Markdown && !result.snapshot.Large {
-					start := min(top, max(0, len(result.view.rows)-height))
-					if following {
-						start = max(0, len(result.view.rows)-height)
-					}
-					// Queue shown pictures first so a full page of links
-					// cannot postpone their checks to another batch.
-					visible := slices.Sorted(maps.Keys(result.view.pictureChecks))
-					seen := map[string]bool{}
-					maps.Copy(seen, result.view.pictureChecks)
-					for _, row := range result.view.rows[start:min(start+height, len(result.view.rows))] {
-						for _, run := range row.Runs {
-							a := run.Act
-							key := m.fileInputKey(a)
-							if (a.Kind == markdownview.IntentNone || a.Kind == markdownview.IntentLocalFile) && a.Value != "" && !seen[key] {
-								seen[key] = true
-								visible = append(visible, key)
-							}
-						}
-					}
-					for _, s := range visible {
-						if !requested[s] {
-							if len(result.linkBatch) < filelink.MaxTargets {
-								result.linkBatch = append(result.linkBatch, s)
-							} else {
-								result.linksPending = true
-							}
-						}
-					}
+				if links && !checked {
+					result.linkBatch, result.linksPending = m.visibleLinks(result.view, top, height, following, requested)
 					// An older, still-wanted fence can be due before this
 					// refresh's link publish point.
 					for _, attempt := range result.view.drawn.attempts {
@@ -626,6 +655,42 @@ func (m *Model) work(read, render bool) tea.Cmd {
 			return result
 		})
 	}
+}
+
+// visibleLinks are the targets of view's shown pictures, then of the links on
+// screen from top (or at the end while following) in height rows, that were
+// not requested yet: at most filelink.MaxTargets, and pending when more wait.
+// Pictures come first so a full page of links cannot postpone their checks.
+func (m *Model) visibleLinks(view *rendered, top, height int, following bool, requested map[string]bool) (batch []string, pending bool) {
+	rows := view.rows
+	start := min(top, max(0, len(rows)-height))
+	if following {
+		start = max(0, len(rows)-height)
+	}
+	visible := slices.Sorted(maps.Keys(view.pictureChecks))
+	seen := map[string]bool{}
+	maps.Copy(seen, view.pictureChecks)
+	for _, row := range rows[start:min(start+height, len(rows))] {
+		for _, run := range row.Runs {
+			a := run.Act
+			key := m.fileInputKey(a)
+			if (a.Kind == markdownview.IntentNone || a.Kind == markdownview.IntentLocalFile) && a.Value != "" && !seen[key] {
+				seen[key] = true
+				visible = append(visible, key)
+			}
+		}
+	}
+	for _, target := range visible {
+		if requested[target] {
+			continue
+		}
+		if len(batch) < filelink.MaxTargets {
+			batch = append(batch, target)
+		} else {
+			pending = true
+		}
+	}
+	return batch, pending
 }
 
 // admit checks the visible links until publishAt. Admissions that finish
@@ -671,8 +736,11 @@ func (m *Model) recordLinkAdmissions(batch []string, admitted filelink.Admission
 	}
 }
 
+// acceptLinkBatch keeps a result's link checks while they are of the shown
+// bytes on the shown disk: equal bytes from another disk (a discarded read)
+// have the same key, but their links are that disk's.
 func (m *Model) acceptLinkBatch(msg resultMsg) tea.Cmd {
-	if len(msg.linkBatch) == 0 || msg.linkEpoch != m.linkEpoch || msg.snapshot.Key != m.snapshot.Key {
+	if len(msg.linkBatch) == 0 || msg.linkEpoch != m.linkEpoch || msg.snapshot.Key != m.snapshot.Key || msg.snapshot.Disk != m.snapshot.Disk {
 		return m.work(false, false)
 	}
 	if msg.admitting == nil {
@@ -805,7 +873,7 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 	case commandsChangedMsg:
 		return m, tea.Batch(m.work(false, true), m.watchCommands())
 	case pollMsg:
-		return m, tea.Batch(m.poll(), m.work(true, false))
+		return m, tea.Batch(m.poll(), m.request(true, false, true))
 	case resultMsg:
 		m.busy = false
 		if msg.gen != m.gen {
@@ -814,10 +882,30 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		// A reader can move while a whole-file poll is in flight. If the
 		// first window misses that new position, retain the visible file
 		// and read once for the current anchor. An unchanged request may
-		// legitimately be clamped after a rewrite.
-		if msg.read && msg.err == nil && !m.following && !m.snapshot.Large && msg.snapshot.Large &&
-			m.anchor != msg.requestedOffset && (m.anchor < msg.snapshot.Start || m.anchor >= msg.snapshot.End) {
+		// legitimately be clamped after a rewrite. A jump lands where it asked.
+		if msg.read && msg.err == nil && !m.following && m.jump == noJump && !m.snapshot.Large && msg.snapshot.Large &&
+			m.anchor != msg.query.Offset && (m.anchor < msg.snapshot.Start || m.anchor >= msg.snapshot.End) {
 			return m, m.work(true, false)
+		}
+		// A successful read is the destination of the jump on its way:
+		// moves and pauses bump gen, so no older read gets here.
+		arrived := msg.read && msg.err == nil && m.jump != noJump
+		var reread bool
+		if msg.read {
+			m.reuse = nil // only an accepted stable read arms it again
+			// A manual read queued while this one ran is still owed: its
+			// own read has not begun.
+			if msg.err == nil && msg.owed && !m.pendingManual {
+				m.owed = false
+			}
+			var withhold bool
+			if reread, withhold = m.detectGrowth(msg); withhold {
+				// A rewritten tail stays unseen while the top is read.
+				return m, m.work(true, false)
+			}
+		}
+		if arrived {
+			m.land()
 		}
 		keepTop := msg.view != nil && m.sameTopRow(msg.view, msg.snapshot.Start)
 		bodyHeight := m.bodyHeight()
@@ -830,18 +918,21 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 				m.stale = markdownview.Plain(msg.err.Error())
 			} else {
 				m.stale = ""
-				if msg.snapshot.Key != m.snapshot.Key {
-					m.resetLinkAdmissions()
+				if msg.snapshot.Key != m.snapshot.Key || msg.snapshot.Disk != m.snapshot.Disk {
+					m.resetLinkAdmissions() // another disk's checks are not this one's
 					msg.linkEpoch = m.linkEpoch
 				}
 				if !m.following && msg.snapshot.Large &&
-					(!m.snapshot.Large || msg.requestedOffset > msg.snapshot.Size-WindowBytes) {
+					(!m.snapshot.Large || msg.query.Offset > msg.snapshot.Size-WindowBytes) {
 					// Keep the window actually read, including a large-file
 					// rewrite that clamped the request to its last window.
 					m.query.Offset = msg.snapshot.Start
 				}
 				m.snapshot = msg.snapshot
 				m.raw = msg.raw
+				if msg.snapshot.Stable {
+					m.reuse, m.reuseQuery = msg.snapshot.reuse(), Query{Offset: msg.query.Offset, Tail: msg.query.Tail}
+				}
 				if msg.snapshot.Changed {
 					m.clearSelection()
 					m.drag = false
@@ -860,7 +951,7 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			// a refresh must not bring back a notice that was cleared or
 			// replaced (a copy's), as an unchanged poll redraws every second.
 			sameRefused := m.view != nil && slices.Equal(m.view.refused, msg.view.refused)
-			m.view = msg.view
+			m.view, m.viewGen = msg.view, msg.gen
 			if !slices.Contains(m.commandChips(), m.chipFocus) {
 				m.chipFocus = markdownview.Action{} // its fence changed or left
 			}
@@ -893,11 +984,15 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			// The stop command takes a footer row. Keep the same reading
 			// position, or the last line when following the end.
 			m.top = min(m.top, m.maxTop())
-			if m.following {
+			if m.pinned() {
 				m.top = m.maxTop()
 			}
 		}
-		return m, tea.Batch(m.acceptLinkBatch(msg), m.diagramCommands(), m.keepDrawnPictures())
+		var next tea.Cmd
+		if reread {
+			next = m.work(true, false) // the window the new mode shows
+		}
+		return m, tea.Batch(next, m.acceptLinkBatch(msg), m.diagramCommands(), m.keepDrawnPictures())
 	case diagramDoneMsg:
 		if msg.job != m.diagramActive {
 			return m, nil
@@ -958,16 +1053,26 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.gen++
 			return m, m.work(false, true)
 		case "f", "end":
+			m.chipFocus = markdownview.Action{}
 			m.following = true
+			m.growth.held, m.growth.auto = false, false
 			m.query.Tail = true
-			m.top = m.maxTop()
+			if m.snapshot.Large && m.snapshot.End < m.snapshot.Size {
+				m.hold(jumpEnd)
+			} else {
+				m.jump = noJump
+				m.top = m.maxTop()
+			}
 			m.gen++
 			return m, m.work(true, false)
 		case "home":
 			m.pause()
-			m.anchor = 0
 			m.query.Offset = 0
-			m.top = 0
+			if m.snapshot.Start > 0 {
+				m.hold(jumpTop)
+			} else {
+				m.anchor, m.top = 0, 0
+			}
 			m.gen++
 			return m, m.work(true, false)
 		case "up", "k":
@@ -1051,7 +1156,7 @@ func (m *Model) maxTop() int {
 // occupies the same position in the new layout.
 func (m *Model) sameTopRow(next *rendered, start int64) bool {
 	old := m.view
-	if m.following || old == nil || m.snapshot.Start != start || m.top >= len(old.rows) || m.top >= len(next.rows) {
+	if m.pinned() || old == nil || m.snapshot.Start != start || m.top >= len(old.rows) || m.top >= len(next.rows) {
 		return false
 	}
 	a, b := old.rows[m.top], next.rows[m.top]
@@ -1118,7 +1223,7 @@ func (m *Model) captureAnchor() {
 	}
 }
 func (m *Model) placeAnchor() {
-	if m.following {
+	if m.pinned() {
 		m.top = m.maxTop()
 		return
 	}
@@ -1196,10 +1301,13 @@ func (m *Model) focusChip(step int) {
 		i = (i + step + len(chips)) % len(chips)
 	}
 	m.chipFocus = chips[i]
+	// A control reached keeps reading at this position, even after f/End,
+	// so redraws and appends leave it where it is.
+	m.pause()
+	m.captureAnchor()
 	for r, row := range m.view.rows {
 		if slices.ContainsFunc(row.Runs, func(run markdownview.Run) bool { return run.Act == m.chipFocus }) {
 			if r < m.top || r >= m.top+m.bodyHeight() {
-				m.pause()
 				m.top = min(max(0, r-m.bodyHeight()/2), m.maxTop())
 				m.captureAnchor()
 			}
@@ -1208,14 +1316,21 @@ func (m *Model) focusChip(step int) {
 	}
 }
 
+// pause records the person's reading choice: following stays off, even
+// automatic following, until f or End. It cancels a jump on its way: the
+// current page stays.
 func (m *Model) pause() {
-	if m.following {
+	m.growth.held = true
+	m.growth.auto = false
+	if m.following || m.jump != noJump {
 		m.following = false
+		m.jump = noJump
 		m.query.Tail = false
 		m.query.Offset = m.snapshot.Start
 		if m.busy {
 			m.gen++
 			m.pendingRead = true
+			m.pendingManual = true
 		}
 	}
 }
@@ -1312,7 +1427,7 @@ func (m *Model) copyText(text string) tea.Cmd {
 	if lines > 1 {
 		what = fmt.Sprintf("%d lines", lines)
 	}
-	m.notice = "Copied " + what + " of displayed text · Esc clears the highlight"
+	m.notice = "Copied " + what + " of displayed text · " + escClears
 	return m.opts.Copy(text)
 }
 func (m *Model) copySelection() tea.Cmd { return m.copyText(m.selectedText()) }
@@ -1496,114 +1611,79 @@ func (m *Model) View() tea.View {
 		// selections keep their own backgrounds.
 		rows = append(rows, markdownview.Paint(m.method, runs, m.width, 0, highlight, spaceview.Style{FG: m.theme.Text, BG: m.theme.Raised}))
 	}
-	mode := "text"
-	if m.view != nil && m.view.markdown {
-		mode = "Markdown"
-		if m.source {
-			mode = "Markdown source"
-		}
-	}
+	// The mode follows the byte range it describes, so it stays within 80
+	// columns. A jump on its way says so over the page it keeps.
 	state := "reading"
-	if m.following {
+	switch {
+	case m.jump == jumpEnd:
+		state = "loading end"
+	case m.jump == jumpTop:
+		state = "loading start"
+	case m.following:
 		state = "following"
-	}
-	status := fmt.Sprintf("bytes %d–%d/%d · %s · %s · r refresh · f/End follow · Ctrl+S source · y copy · q quit", m.snapshot.Start, m.snapshot.End, m.snapshot.Size, state, mode)
-	if m.view != nil && len(m.view.controls) > 0 && !m.source {
-		status = "w expand/collapse · " + status
-	}
-	if m.snapshot.Large {
-		status = fmt.Sprintf("bytes %d–%d/%d · large file: plain 1 MiB window · other bytes omitted · %s · r refresh · f/End follow · y copy · q quit", m.snapshot.Start, m.snapshot.End, m.snapshot.Size, state)
-	}
-	if m.snapshot.Key == "" {
-		status = "Loading · " + status
 	}
 	act := m.hoverAction
 	if act.Value == "" {
 		act = m.chipFocus
 	}
-	// A Show chip's whole command and file, wrapped above the footer; the
-	// command alone when both do not fit.
+	// The footer names the pointer's or the focused control's action, then
+	// the destination it opens; a Show chip's whole command and file wrap
+	// above the footer, the command alone when both do not fit.
+	action, dest := "", ""
 	detail, detailCommand := "", ""
 	if act.Value != "" && act.Kind != markdownview.IntentDiagram {
-		what := "not admitted as a readable local file"
+		action, dest = "not admitted as a readable local file", act.Value
 		if act.Kind == markdownview.IntentLocalFile {
-			what = "click to open a new follow tab"
+			action = "click opens Follow"
+			if m.opts.OpenFile == nil {
+				action = "" // outside the TUI a click opens nothing
+			}
 		}
-		lead := act.Value
 		if act.Kind == markdownview.IntentImage {
-			lead = act.Value
 			switch m.pictureState(act.Extra) {
 			case "hide":
-				what = "click hides the picture"
+				action = "click hides the picture"
 				if m.hoverAction.Value == "" {
-					what = "Enter hides the picture · Esc"
+					action = "Enter hides the picture · Esc"
 				}
 			case "cancel":
-				what = "reading the picture · click stops"
+				action = "reading the picture · click stops"
 				if m.hoverAction.Value == "" {
-					what = "reading the picture · Enter or Esc stops"
+					action = "reading the picture · Enter or Esc stops"
 				}
 			default:
-				what = "click shows the picture"
+				action = "click shows the picture"
 				if m.hoverAction.Value == "" {
-					what = "Enter shows the picture · Esc"
+					action = "Enter shows the picture · Esc"
 				}
 			}
 		}
 		if act.Kind == markdownview.IntentLocalFile && act.Extra != "" {
-			lead, what = "", "click to show"
+			dest, action = "", "click to show"
 			detail, detailCommand = markdownview.ShowDetail(act.Extra)
 			if m.hoverAction.Value == "" {
-				what = "Enter shows · Esc"
+				action = "Enter shows · Esc"
 			}
 		}
 		if act.Kind == markdownview.IntentRun {
-			lead, what = "", "click to run"
+			dest, action = "", "click to run"
 			detail, detailCommand = markdownview.RunDetail(act.Value, act.Extra)
 			if m.hoverAction.Value == "" {
-				what = "Enter runs · Esc"
+				action = "Enter runs · Esc"
 			}
 		}
 		if act.Kind == markdownview.IntentURL {
-			what = "click to open host browser"
+			action = "click to open host browser"
 			if m.opts.OpenLink == nil {
-				what = "opening links is off (seams.browser)"
+				action = "opening links is off (seams.browser)"
 			} else if m.opts.ConfirmLinks {
-				what = "click, then Ctrl+O to open host browser"
+				action = "click, then Ctrl+O to open host browser"
 			}
 		}
-		if lead != "" {
-			what = lead + " · " + what
-		}
-		status = what + " · " + status
-	}
-	if m.notice != "" {
-		status = m.notice + " · " + status
 	}
 	style := spaceview.Style{FG: m.theme.Dim, BG: m.theme.Surface}
-	if m.stopped != "" {
-		status = "Space " + m.opts.Space + " is stopped"
-		if len(status) > m.width {
-			status = "Space stopped"
-		}
-		if m.snapshot.Key != "" {
-			status += " · last seen"
-		}
-		style.FG = m.theme.Bad
-	} else if m.stale != "" {
-		status = "Unavailable: " + m.stale
-		if m.snapshot.Key != "" {
-			status = "Unavailable (last display retained): " + m.stale
-		}
-		if m.opts.FileSearch != nil {
-			status = "File unavailable. Press r to refresh this file. " + m.stale
-			if m.snapshot.Key != "" {
-				status += " · last display retained"
-			}
-		}
-		style.FG = m.theme.Bad
-	}
 	m.detailRows = 0
+	cut := false
 	if detail != "" {
 		// Wrapped over the last body rows, which are then no click target.
 		ranges := markdownview.WrapRanges(m.method, detail, m.width, true)
@@ -1627,9 +1707,7 @@ func (m *Model) View() tea.View {
 		}
 		start, n := markdownview.PlaceDetail(len(rows), len(ranges), trigger)
 		m.detailTop, m.detailRows = start, n
-		if n == 0 {
-			status = "▤ … · " + status // no row left for the hint: say it is cut
-		}
+		cut = n == 0 // no row left for the hint: the footer says it is cut
 		hint := spaceview.Style{FG: m.theme.Bright, BG: m.theme.Raised}
 		for i, r := range ranges[:n] {
 			text := detail[r[0]:r[1]]
@@ -1638,6 +1716,34 @@ func (m *Model) View() tea.View {
 			}
 			rows[start+i] = markdownview.Paint(m.method, []markdownview.Run{markdownview.Deco(text, hint)}, m.width, m.theme.Raised, nil, spaceview.Style{})
 		}
+	}
+	status := m.footer(state, action, dest, cut, selected)
+	if m.stopped != "" || m.stale != "" {
+		// The stopped and unavailable lines replace the footer, as before.
+		if m.stopped != "" {
+			status = "Space " + m.opts.Space + " is stopped"
+			if len(status) > m.width {
+				status = "Space stopped"
+			}
+			if m.snapshot.Key != "" {
+				status += " · last seen"
+			}
+		} else {
+			status = "Unavailable: " + m.stale
+			if m.snapshot.Key != "" {
+				status = "Unavailable (last display retained): " + m.stale
+			}
+			if m.opts.FileSearch != nil {
+				status = "File unavailable. Press r to refresh this file. " + m.stale
+				if m.snapshot.Key != "" {
+					status += " · last display retained"
+				}
+			}
+		}
+		if cut {
+			status = "▤ … · " + status
+		}
+		style.FG = m.theme.Bad
 	}
 	rows = append(rows, markdownview.Paint(m.method, []markdownview.Run{markdownview.Deco(strings.ReplaceAll(status, "\n", " "), style)}, m.width, m.theme.Surface, nil, spaceview.Style{}))
 	for _, row := range m.stoppedCommandRows() {

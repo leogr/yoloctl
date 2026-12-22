@@ -40,9 +40,10 @@ func key(m *Model, code rune, mod tea.KeyMod) tea.Cmd {
 func TestFollowPauseRefreshRenameAndStaleRecovery(t *testing.T) {
 	text := strings.Repeat("first line\n", 50) + "old tail"
 	m, path := fileModel(t, text, Text)
-	if !m.following || m.top != m.maxTop() {
-		t.Fatal("not initially following end")
+	if m.following || m.top != 0 {
+		t.Fatal("did not open reading at the top")
 	}
+	applyWork(t, m, key(m, tea.KeyEnd, 0)) // this case reads the end
 	key(m, tea.KeyUp, 0)
 	if m.following {
 		t.Fatal("scroll did not pause follow")
@@ -94,6 +95,7 @@ func TestCompleteMarkdownPastChatLimitAndLargeFallbackRestoration(t *testing.T) 
 	line := "A Markdown document line with **strong** text and enough content for a realistic fixture.\n"
 	text := strings.Repeat(line, WholeBytes/len(line)-1) + "\nLAST CONTENT MUST BE REACHABLE"
 	m, path := fileModel(t, text, Markdown)
+	applyWork(t, m, key(m, tea.KeyEnd, 0)) // this case reads the end
 	if m.snapshot.Large || !m.view.markdown || len(m.view.rows) <= 16384 {
 		t.Fatal("fixture did not exceed chat row bound", len(m.view.rows))
 	}
@@ -106,7 +108,7 @@ func TestCompleteMarkdownPastChatLimitAndLargeFallbackRestoration(t *testing.T) 
 	}
 	writeFixture(t, path, []byte(strings.Repeat("line **literal**\n", WholeBytes/17+1000)))
 	applyWork(t, m, key(m, 'r', 0))
-	if !m.snapshot.Large || m.view.markdown || len(m.raw) > WindowBytes || !strings.Contains(ansi.Strip(m.View().Content), "large file") {
+	if !m.snapshot.Large || m.view.markdown || len(m.raw) > WindowBytes || !strings.Contains(ansi.Strip(m.View().Content), "plain 1 MiB window") {
 		t.Fatal("large Markdown did not visibly fall back", m.snapshot.Size)
 	}
 	writeFixture(t, path, []byte("# Small again"))
@@ -119,6 +121,7 @@ func TestCompleteMarkdownPastChatLimitAndLargeFallbackRestoration(t *testing.T) 
 func TestOlderWindowBrowsingRefreshesItsOwnBytes(t *testing.T) {
 	text := strings.Repeat("0123456789 abcdefghijklmnopqrstuvwxyz\n", WholeBytes/36+10000)
 	m, path := fileModel(t, text, Text)
+	applyWork(t, m, key(m, tea.KeyEnd, 0)) // this case reads the end
 	if !m.snapshot.Large || m.snapshot.Start == 0 {
 		t.Fatal("not a window fixture")
 	}
@@ -409,6 +412,7 @@ func TestLabelledTableDragCopiesCellWithoutLabels(t *testing.T) {
 func TestFollowStoppedSpaceRetainsDisplayAndRecovers(t *testing.T) {
 	const text = "last file contents"
 	m, _ := fileModel(t, strings.Repeat("earlier line\n", 15)+text, Text)
+	applyWork(t, m, key(m, tea.KeyEnd, 0)) // this case reads the end
 	reader := m.opts.Reader
 	m.opts.Space = "dev"
 	m.opts.Reader = VMReader{Path: m.opts.Path, Authority: func(context.Context) (VMAccess, error) {

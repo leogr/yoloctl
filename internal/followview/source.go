@@ -30,6 +30,34 @@ type Query struct {
 	Offset   int64  `json:"offset"`
 	Tail     bool   `json:"tail"`
 	Previous string `json:"previous"`
+	// Reusable asks the reader for the file's status and whether this read
+	// can be reused (Snapshot.Stable). A reader that predates it ignores
+	// it and answers as before, without either.
+	Reusable bool `json:"reusable,omitempty"`
+	// Reuse is the last accepted stable read of this window. While the open
+	// file's status and window still match it, the reader answers it
+	// unchanged without reading the bytes (Snapshot.Reused).
+	Reuse *Reuse `json:"reuse,omitempty"`
+}
+
+// Reuse is what a reader compares to skip a read: the file's identity, size,
+// times and mode, the window before its UTF-8 trim, and the trimmed range
+// and hash it answered. It names no path or grant.
+type Reuse struct {
+	Device   uint64 `json:"device"`
+	Inode    uint64 `json:"inode"`
+	Size     int64  `json:"size"`
+	MtimeNS  int64  `json:"mtime_ns"`
+	CtimeNS  int64  `json:"ctime_ns"`
+	Mode     uint32 `json:"mode"`
+	RawStart int64  `json:"raw_start"`
+	RawEnd   int64  `json:"raw_end"`
+	Start    int64  `json:"start"`
+	End      int64  `json:"end"`
+	Hash     string `json:"hash"`
+	// Route is where the read was answered (Snapshot.Route); a reader
+	// drops a hint from another route. It stays on the host.
+	Route string `json:"-"`
 }
 
 type Snapshot struct {
@@ -46,9 +74,65 @@ type Snapshot struct {
 	Key           string `json:"key"`
 	Changed       bool   `json:"changed"`
 	Data          []byte `json:"data,omitempty"`
+	// The rest answer Query.Reusable only. CtimeNS and Mode complete the
+	// status; RawStart and RawEnd are the window before its UTF-8 trim.
+	CtimeNS  int64  `json:"ctime_ns,omitempty"`
+	Mode     uint32 `json:"mode,omitempty"`
+	RawStart int64  `json:"raw_start,omitempty"`
+	RawEnd   int64  `json:"raw_end,omitempty"`
+	// Stable says a later check may reuse this read: the whole window was
+	// read, the open file's status was the same before and after, and the
+	// file was last modified more than reuseMargin before the read began.
+	Stable bool `json:"stable,omitempty"`
+	// Reused says the reader answered Query.Reuse without reading.
+	Reused bool `json:"reused,omitempty"`
 	// Disk is the space disk the read was routed to ("" for a host file):
 	// a ▶ Run chip in it binds to that disk.
 	Disk string `json:"-"`
+	// Route names the reader's route and grants for this read ("" for a
+	// host file).
+	Route string `json:"-"`
+}
+
+// reuseMargin is how long before a read begins its file must have been last
+// modified for a later check to reuse the read: a same-size edit in the same
+// second can leave every timestamp equal.
+const reuseMargin = 2 * time.Second
+
+// readClock is the reader's clock for reuseMargin; a test replaces it.
+var readClock = time.Now
+
+// reuse is the hint a later check of the same window carries.
+func (s Snapshot) reuse() *Reuse {
+	return &Reuse{Device: s.Device, Inode: s.Inode, Size: s.Size, MtimeNS: s.MtimeNS, CtimeNS: s.CtimeNS, Mode: s.Mode,
+		RawStart: s.RawStart, RawEnd: s.RawEnd, Start: s.Start, End: s.End, Hash: s.Hash, Route: s.Route}
+}
+
+// matches reports whether status s of the open file, whose window before
+// trimming is s.RawStart–s.RawEnd, is the one h recorded for the read keyed
+// previous. A missing identity never matches.
+func (h *Reuse) matches(s Snapshot, previous string) bool {
+	return h != nil && h.Inode != 0 && h.Device == s.Device && h.Inode == s.Inode && h.Size == s.Size &&
+		h.MtimeNS == s.MtimeNS && h.CtimeNS == s.CtimeNS && h.Mode == s.Mode &&
+		h.RawStart == s.RawStart && h.RawEnd == s.RawEnd && h.RawStart <= h.Start && h.Start <= h.End && h.End <= h.RawEnd &&
+		previous == snapshotKey(h.Start, h.End, s.Large, h.Hash)
+}
+
+func snapshotKey(start, end int64, large bool, hash string) string {
+	return fmt.Sprintf("%d:%d:%d:%s", start, end, boolInt(large), hash)
+}
+
+// fileStatus is the status part of a snapshot of the file info describes.
+func fileStatus(info os.FileInfo) Snapshot {
+	s := Snapshot{Size: info.Size(), Large: info.Size() > WholeBytes, MtimeNS: info.ModTime().UnixNano(), Mode: uint32(info.Mode())}
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		s.Device, s.Inode, s.CtimeNS = uint64(st.Dev), uint64(st.Ino), changeTime(st)
+	}
+	return s
+}
+
+func sameStatus(a, b Snapshot) bool {
+	return a.Device == b.Device && a.Inode == b.Inode && a.Size == b.Size && a.MtimeNS == b.MtimeNS && a.CtimeNS == b.CtimeNS && a.Mode == b.Mode
 }
 
 type Reader interface {
@@ -95,16 +179,21 @@ func (r HostReader) Read(ctx context.Context, q Query) (Snapshot, error) {
 	return s, nil
 }
 
+// openFile is the opened regular file snapshotOpen reads: an *os.File, or a
+// test's counting one.
+type openFile interface {
+	io.ReaderAt
+	Stat() (os.FileInfo, error)
+}
+
 // snapshotOpen reads the window q asks for from an opened regular file:
 // the whole file up to WholeBytes, else one WindowBytes window at the
 // clamped offset or the tail, trimmed to UTF-8 edges. Its key names exactly
-// the bytes returned; only a changed read carries them. Both the host and
-// the VM reader use it.
-func snapshotOpen(f *os.File, info os.FileInfo, q Query, started time.Time) (Snapshot, error) {
-	s := Snapshot{Size: info.Size(), Large: info.Size() > WholeBytes, MtimeNS: info.ModTime().UnixNano()}
-	if st, ok := info.Sys().(*syscall.Stat_t); ok {
-		s.Device, s.Inode = uint64(st.Dev), uint64(st.Ino)
-	}
+// the bytes returned; only a changed read carries them. While info and the
+// window still match q.Reuse it reads nothing and answers that read
+// unchanged. Both the host and the VM reader use it.
+func snapshotOpen(f openFile, info os.FileInfo, q Query, started time.Time) (Snapshot, error) {
+	s := fileStatus(info)
 	count := WholeBytes
 	if s.Large {
 		count = WindowBytes
@@ -113,11 +202,21 @@ func snapshotOpen(f *os.File, info os.FileInfo, q Query, started time.Time) (Sna
 			s.Start = max(0, s.Size-WindowBytes)
 		}
 	}
-	data := make([]byte, min(int64(count), max(0, s.Size-s.Start)))
+	s.RawStart = s.Start
+	s.RawEnd = s.Start + min(int64(count), max(0, s.Size-s.Start))
+	if q.Reusable && q.Reuse.matches(s, q.Previous) {
+		s.Start, s.End, s.Hash, s.Key = q.Reuse.Start, q.Reuse.End, q.Reuse.Hash, q.Previous
+		s.Stable, s.Reused = true, true
+		s.ReadNS = time.Since(started).Nanoseconds()
+		return s, nil
+	}
+	data := make([]byte, s.RawEnd-s.RawStart)
+	began := readClock()
 	n, err := f.ReadAt(data, s.Start)
 	if err != nil && err != io.EOF {
 		return Snapshot{}, err
 	}
+	complete := n == len(data)
 	data = data[:n]
 	if s.Large {
 		data, s.Start = trimWindow(data, s.Start, s.Size)
@@ -125,10 +224,20 @@ func snapshotOpen(f *os.File, info os.FileInfo, q Query, started time.Time) (Sna
 	s.End = s.Start + int64(len(data))
 	sum := sha256.Sum256(data)
 	s.Hash = hex.EncodeToString(sum[:])
-	s.Key = fmt.Sprintf("%d:%d:%d:%s", s.Start, s.End, boolInt(s.Large), s.Hash)
+	s.Key = snapshotKey(s.Start, s.End, s.Large, s.Hash)
 	s.Changed = s.Key != q.Previous
 	if s.Changed {
 		s.Data = data
+	}
+	if q.Reusable {
+		// Only a complete read of a file at rest arms reuse: its status
+		// the same after the bytes, and older than the margin before them.
+		if complete && began.Sub(time.Unix(0, s.MtimeNS)) > reuseMargin {
+			after, err := f.Stat()
+			s.Stable = err == nil && sameStatus(s, fileStatus(after))
+		}
+	} else {
+		s.CtimeNS, s.Mode, s.RawStart, s.RawEnd = 0, 0, 0, 0
 	}
 	s.ReadNS = time.Since(started).Nanoseconds()
 	return s, nil
@@ -254,6 +363,12 @@ func (r VMReader) readOnce(ctx context.Context, q Query) (Snapshot, bool, error)
 	if conn != nil && conn.process != nil && (access.Backend != "firecracker" || access.Disk != conn.disk) {
 		conn.drop(ctx)
 	}
+	// A hint from another route or grant set is dropped: that read says
+	// nothing about this one.
+	route := routeOf(access)
+	if q.Reuse != nil && q.Reuse.Route != route {
+		q.Reuse = nil
+	}
 	req := guestRequest{Op: "read", Path: r.Path, Query: q}
 	kept := conn != nil && access.Backend == "firecracker"
 	reused := kept && conn.process != nil
@@ -262,6 +377,11 @@ func (r VMReader) readOnce(ctx context.Context, q Query) (Snapshot, bool, error)
 		req.Number = conn.number
 	}
 	input, err := r.requestBytes(req, access.Roots)
+	if errors.Is(err, errRequestTooLarge) && (req.Reuse != nil || req.Reusable) {
+		// The optional fields never fail a read that fits without them.
+		req.Reuse, req.Reusable = nil, false
+		input, err = r.requestBytes(req, access.Roots)
+	}
 	if err != nil {
 		return Snapshot{}, false, err
 	}
@@ -282,7 +402,7 @@ func (r VMReader) readOnce(ctx context.Context, q Query) (Snapshot, bool, error)
 		return Snapshot{}, false, errors.New(result.Error)
 	}
 	if err == nil {
-		err = checkSnapshot(result.Snapshot, q)
+		err = checkSnapshot(result.Snapshot, req.Query)
 	}
 	if err != nil {
 		if kept {
@@ -294,15 +414,23 @@ func (r VMReader) readOnce(ctx context.Context, q Query) (Snapshot, bool, error)
 		}
 		return Snapshot{}, reused, withRemedy(ctx, err, access)
 	}
-	result.Disk = access.Disk
+	result.Disk, result.Route = access.Disk, route
 	return result.Snapshot, false, nil
 }
 
+// routeOf names a VM read's route: the backend, the disk and the grants.
+func routeOf(access VMAccess) string {
+	return strings.Join(append([]string{access.Backend, access.Disk}, access.Roots...), "\x00")
+}
+
 func checkSnapshot(s Snapshot, q Query) error {
-	expectedKey := fmt.Sprintf("%d:%d:%d:%s", s.Start, s.End, boolInt(s.Large), s.Hash)
+	expectedKey := snapshotKey(s.Start, s.End, s.Large, s.Hash)
 	digest, decodeErr := hex.DecodeString(s.Hash)
 	if decodeErr != nil || len(digest) != sha256.Size || s.Key != expectedKey || (!s.Changed && s.Key != q.Previous) {
 		return errors.New("invalid follow change signature")
+	}
+	if s.Reused && (q.Reuse == nil || s.Changed || !s.Stable || s.Size != q.Reuse.Size || s.Start != q.Reuse.Start || s.End != q.Reuse.End || s.Hash != q.Reuse.Hash) {
+		return errors.New("invalid follow reuse")
 	}
 	if s.Size < 0 || s.Start < 0 || s.End < s.Start || s.End > s.Size || s.End-s.Start > WholeBytes || (s.Large && s.End-s.Start > WindowBytes) {
 		return errors.New("invalid follow file bounds")
@@ -335,6 +463,8 @@ func (r VMReader) List(ctx context.Context, path, prefix string) ([]string, erro
 }
 
 const replyLimit = 3 << 20
+
+var errRequestTooLarge = errors.New("follow request too large")
 
 // call returns the grant lookup with a decoded reply so the operation can
 // use the same remedy if its payload validation fails.
@@ -386,7 +516,7 @@ func (r VMReader) requestBytes(req guestRequest, roots []string) ([]byte, error)
 		return nil, err
 	}
 	if len(input) > 1<<20 {
-		return nil, errors.New("follow request too large")
+		return nil, errRequestTooLarge
 	}
 	return input, nil
 }

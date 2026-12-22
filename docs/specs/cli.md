@@ -407,6 +407,9 @@ The forms `~` and `~/...` expand to the host user's home.
 Explicit `--host` reads an ordinarily readable host file and cannot combine with `--space`. `--format auto|text|markdown`
 selects rendering; auto recognizes Markdown extensions. Whole documents through
 2 MiB render completely; larger files use a browsable 1 MiB plain window.
+A file opens at the top; Follow moves to the end when both of its first two
+scheduled checks show appends, later after two in a row with the end visible,
+or on `f`/End. A check of a file at rest reads no content; `r` reads it again.
 [25](#source-25)
 
 [FACT] `space view` is a host-only live view of one running space. It reads

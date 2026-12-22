@@ -36,6 +36,8 @@ func TestFollowHomeDuringDocumentRender(t *testing.T) {
 	size := tea.WindowSizeMsg{Width: 80, Height: 12}
 	_, initial := m.Update(size)
 	m.Update(initial())
+	_, end := m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnd})) // this case starts at the tail
+	m.Update(end())
 	m.View()
 	if len(shown) != 0 {
 		t.Fatal("initial tail unexpectedly shows a command")

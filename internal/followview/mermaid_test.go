@@ -172,6 +172,7 @@ func TestFollowOutsidePressLeavesPanAndKeepsGesture(t *testing.T) {
 			const prose = "select this text"
 			const url = "https://example.test/"
 			m := mermaidModel(t, fence(1)+"\n\n"+prose+"\n\n[open]("+url+")\n", &fakeRenderer{rows: 30})
+			applyWork(t, m, key(m, tea.KeyEnd, 0)) // this case reads the end
 			var copied, opened string
 			m.opts.Copy = func(text string) tea.Cmd { copied = text; return nil }
 			m.opts.OpenLink = func(url string) tea.Cmd { opened = url; return nil }

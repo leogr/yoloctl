@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/markdownview"
 )
 
@@ -12,6 +13,7 @@ import (
 // scrolling back to the card reports it.
 func TestFollowReportsOnlyTheCardsOnScreen(t *testing.T) {
 	m, _ := fileModel(t, "```yoloctl\nbox exec review -- pwd\n```\n"+strings.Repeat("plain tail\n\n", 45), Markdown)
+	applyWork(t, m, key(m, tea.KeyEnd, 0)) // this case reads the end
 	const line = "box exec review --space dev -- pwd"
 	m.opts.CommandsAt = func(string) func(markdownview.CommandFence) (markdownview.CommandCard, bool) {
 		return func(markdownview.CommandFence) (markdownview.CommandCard, bool) {

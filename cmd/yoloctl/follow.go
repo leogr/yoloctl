@@ -86,13 +86,15 @@ changed. Symlink components in VM paths are refused: use a direct
 path inside a grant. --host explicitly reads a host file instead, relative
 to the launch directory, without contacting a VM; it cannot use --space.
 
-The view refreshes once per second and on r. Small files are read completely;
-Markdown renders through 2 MiB. Larger files use a 1 MiB plain-text window,
-including with --format markdown. Page up/down browses older/newer windows.
-Edits refresh the active window; this is a live viewer, not lossless logging.
-Scroll up to pause end-follow; f or End resumes it. Ctrl+S toggles Markdown
-source, drag selects displayed text, y copies through host clipboard policy,
-and q closes the view. In the TUI, Markdown file links open a Follow tab. In a VM, links also search from the document’s folder. Each tab keeps its selected path and navigation root. Standalone local
+Files open at the top. If new text keeps arriving at the end just after the
+file opens, or while the end is in view, Follow moves there and follows it.
+The view checks the file once per second; press r to refresh at once. Scroll,
+select text or focus a control to pause. Home goes to the start. Press f or
+End to follow even a slow log. Follow loads files through 2 MiB in full. Larger
+files use a 1 MiB plain text window even with --format markdown. Page up/down
+browses the windows. Ctrl+S toggles Markdown source. Drag to copy selected text
+or press y to copy it again. Both use the host clipboard policy. Press q to
+close the view. In the TUI, Markdown file links open a Follow tab. In a VM, links also search from the document’s folder. Each tab keeps its selected path and navigation root. Standalone local
 file opening requires a tab channel. HTTP(S) links use host seams.browser
 on/ask/off, including standalone. In ask mode, Ctrl+O opens and Esc cancels.
 Fragments open the file only. A failed read marks the last display stale.

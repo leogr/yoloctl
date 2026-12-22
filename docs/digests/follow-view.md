@@ -71,23 +71,61 @@ grant roots. Only explicit host mode uses host enumeration. [1](#source-1) [2](#
 
 [FACT] Files through 2 MiB are read completely. Above that, only one active
 1 MiB window is kept and shown as plain text, even for forced Markdown; the
-footer names its byte range and omitted bytes. Page keys browse earlier/later
+footer names its byte range of the whole size. Page keys browse earlier/later
 windows. If a paused file grows past 2 MiB, the first window includes
 the current reading position, including a scroll during the first poll. Later
 polls refresh that window, also after a large-file replacement clamps it. UTF-8 edges
 are trimmed without scanning for a newline. Returning
-below the threshold restores the selected format. Every refresh hashes the
-complete small file or active window, even with unchanged size/mtime. Unchanged
-VM bytes return metadata only; a changed response carries the same hashed
-buffer. Offset/length/mode join the hash in the comparison key. This is a live
-view, not lossless logging or an atomic concurrent-write snapshot.
-[2](#source-2) [3](#source-3) [4](#source-4)
+below the threshold restores the selected format. A read hashes the complete
+small file or active window. Unchanged VM bytes return metadata only; a changed
+response carries the same hashed buffer. Offset/length/mode join the hash in
+the comparison key. This is a live view, not lossless logging or an atomic
+concurrent-write snapshot. [2](#source-2) [3](#source-3) [4](#source-4)
+
+[FACT] A read is stable when it read the whole window, the open file's status
+was the same after the bytes, and the file was last modified more than two
+seconds before the read began. A timer-only check of the same window carries
+the last accepted stable read. While the open file's device, inode, size,
+mtime, change time, mode and window before its UTF-8 trim still match, the
+reader answers that read unchanged without reading or hashing; it still opens
+and stats the file on every check. The first open, `r` until an accepted
+read that began after it, an error, a move, and another disk, backend or
+grant set all read the bytes. A request that the optional fields would push
+over its size limit goes without them and reads the bytes. The status fields
+are sent only when asked, and a companion that predates them never arms
+reuse. An equal-length edit that leaves every status field unchanged
+stays unseen until `r`. A quiet check lays nothing out: a plain window keeps
+its layout, and Markdown checks only links newly shown on the kept rows. A
+layout is kept only for the generation it was made for; the same bytes from
+another disk lay out again. [21](#source-21)
 
 [FACT] One-second polling and manual `r` share a single background read/render
 job. Resizes coalesce, obsolete results are ignored, and close cancels and
 joins owned work. When the view returns normally, it kills and reaps its reader group. A TUI tab close kills the Follow process itself. Its input pipe closes, the SSH client sends EOF, and the guest reader exits.
-Initial display follows the end; scrolling up pauses end-follow while refreshing
-the active bytes. `f`/End resumes. An accepted render keeps the paused top row
+A pane opens reading at the top, a large file at its first window. It
+follows the end when both of the first two polls show appends, or later after
+two consecutive append polls that began with the last line visible. Scroll,
+Home, selection or Tab to a control hold reading until `f`/End, which also
+clears the control focus. An append is the same device/inode, larger, with
+equal bytes where the two reads overlap; manual `r` and a read it shares with
+a poll never count, and a reused check is a quiet poll. A rewrite resets the evidence and returns automatic
+following to the top; `f`/End follows through rotation. After a failed read
+the next success is compared with the last good one for a rewrite only. On a
+large file, a move to a window not loaded yet keeps the shown page and its
+byte range until that window arrives, with `loading end` or `loading start`
+as the footer's mode meanwhile; a later reading choice cancels it.
+Scrolling pauses following while refreshing the active bytes. [19](#source-19)
+The footer starts with the byte range and the mode, cut only by the pane's
+edge (`Loading ·` before them until the first read; the stopped and
+unavailable lines replace the footer). Whole segments follow in a fixed order,
+up to the first that does not fit: the mark of a hint with no row; the notice,
+whose first part alone may end cut with `…` (`Esc clears the highlight` only
+while text is highlighted, which a click is not, and no focused control or
+diagram takes Esc); the pointer's or focused control's
+action, then its destination (`click opens Follow` on a file link, no hint there outside the TUI); `f/End
+follow` while reading or loading the start; the format (`plain 1 MiB window`
+on a large file); then `q quit`, `Ctrl+S source`, `w expand/collapse`, `y copy`
+and `r refresh`. [20](#source-20) An accepted render keeps the paused top row
 if its source origin and laid-out text and ranges still match at that position.
 This preserves overlapping table subrows and rows adjacent to separators across
 refreshes. Other renders restore the source-byte anchor. Line starts use file bytes,
@@ -102,9 +140,10 @@ stopped VM labels retained content in the footer and puts the pinned space’s
 start command on separate rows when needed to fit the pane. Cached resize/source/theme rendering does not clear that state. Changed content clears
 selection. File-link checks can finish after publication. An unfinished link
 stays inert, and a successful reply survives a refresh or resize of the same
-snapshot. Rewrites and manual refresh discard the previous checks. Manual
-refresh also clears the stale file-link refresh advice, preserving other notices
-and source-read failure status.
+snapshot from the same disk. A rewrite, a switch to another disk or a manual
+refresh clears previous checks. A discarded read from another disk leaves the
+displayed page’s checks intact. Manual refresh also clears the stale file-link
+refresh advice, preserving other notices and source-read failure status.
 [2](#source-2) [4](#source-4) [13](#source-13)
 
 [FACT] Markdown parsing/layout/copy geometry comes from `markdownview`, with
@@ -146,25 +185,28 @@ and light themes. [7](#source-7) [8](#source-8)
 
 ## Sources
 
-1. <a id="source-1"></a> [CLI and completion](../../cmd/yoloctl/follow.go#L76) — `newFollowCmd`, `absoluteFollowPath`, `currentFollowGrants`, `completeFollowPaths`. `TestFollowCompletionOpensWorkdirRelativePath` in cmd/yoloctl/follow_test.go covers the Cobra reply and opening its relative result.
+1. <a id="source-1"></a> [CLI and completion](../../cmd/yoloctl/follow.go#L79) — `newFollowCmd`, `absoluteFollowPath`, `currentFollowGrants`, `completeFollowPaths`. `TestFollowCompletionOpensWorkdirRelativePath` in cmd/yoloctl/follow_test.go covers the Cobra reply and opening its relative result.
 2. <a id="source-2"></a> [Sources and transport](../../internal/followview/source.go#L26) — limits, `HostReader.Read`, `VMReader.readOnce`, `VMReader.call`, `Within`.
 3. <a id="source-3"></a> [VM descriptor reader](../../internal/followview/guest.go#L1) — `IsGuestReader`, `guestBudget`, `watchdog`, `serveGuest`, `guestAnswer`, `guestOpen`, `guestList`, `guestProbe`; `snapshotOpen` in source.go is shared with `HostReader.Read`; dispatch in cmd/yoloctl/main.go; guest_test.go.
-4. <a id="source-4"></a> [View and job ownership](../../internal/followview/model.go#L182) — `renderFile`, `jobs`, `Model.work`, `Model.Update`, paused_growth_test.go, `scroll`, `sameTopRow`, `fileLineStarts`, `anchorOffset`, `captureAnchor`, `placeAnchor`, window_anchor_test.go, wrapped_anchor_test.go, `View`, `Run`. Wheel and reflow regressions in `internal/followview/wheel_test.go`.
+4. <a id="source-4"></a> [View and job ownership](../../internal/followview/model.go#L182) — `renderFile`, `jobs`, `Model.request`, `Model.Update`, paused_growth_test.go, `scroll`, `sameTopRow`, `fileLineStarts`, `anchorOffset`, `captureAnchor`, `placeAnchor`, window_anchor_test.go, wrapped_anchor_test.go, `View`, `Run`. Wheel and reflow regressions in `internal/followview/wheel_test.go`.
 5. <a id="source-5"></a> [Source regressions](../../internal/followview/source_test.go#L44) — temporary-file and fixed-reader transport tests; model_test.go covers rendering/input/state and cmd/yoloctl/follow_test.go covers selection/completion.
 6. <a id="source-6"></a> [Shared layout option](../../internal/markdownview/document.go#L1) — `LayoutOptions.UnlimitedRows`; internal/tui/confirm_close.go `closeEffect` and tui.go `opensLiveSurface` own pane routing/closing.
-7. <a id="source-7"></a> [Body row painting](../../internal/followview/model.go#L1425) — `View`, body `Paint` fill.
+7. <a id="source-7"></a> [Body row painting](../../internal/followview/model.go#L1540) — `View`, body `Paint` fill.
 8. <a id="source-8"></a> [Background regression](../../internal/followview/background_test.go#L18) — `TestBodyRowsKeepTerminalBackground`.
 9. <a id="source-9"></a> [Reopen classification](../../internal/tui/reopen_args.go#L29) — `parseReopenView` `follow` case, `pinReopenArgs`; `viewEndAction` in reattach.go; follow cases in reopen_args_test.go, reopen_test.go and reopen_launch_test.go.
-10. <a id="source-10"></a> [Copy on release](../../internal/followview/model.go#L1298) — `copyText`, `clearSelection`, `mouse`; `TestDragCopiesOnReleaseAndControlsStayInert`, `TestReleaseCopyFollowsChatPolicy`, `TestClearingMidDragEndsTheGesture` in model_test.go; host callback in cmd/yoloctl/follow.go applies `seams.clipboard` and OSC 52 evaluation.
+10. <a id="source-10"></a> [Copy on release](../../internal/followview/model.go#L1413) — `copyText`, `clearSelection`, `mouse`; `TestDragCopiesOnReleaseAndControlsStayInert`, `TestReleaseCopyFollowsChatPolicy`, `TestClearingMidDragEndsTheGesture` in model_test.go; host callback in cmd/yoloctl/follow.go applies `seams.clipboard` and OSC 52 evaluation.
 
 11. <a id="source-11"></a> [Compact follow rows](../../internal/followview/table_compact.go#L1) — `toggleTableRows`, `followKey`; table_compact_test.go.
 
-12. <a id="source-12"></a> [Path title](../../internal/followview/model.go#L1425) — `Options.Workdir`, `Model.View`, `Within`; cmd/yoloctl/follow.go `newFollowCmd` pins the title base. Header-free viewport/scroll/copy/footer cases in row_layout_test.go; title cases in internal/followview/title_test.go and CLI base/path checks in cmd/yoloctl/follow_test.go.
-13. <a id="source-13"></a> [Link admission](../../internal/followview/model.go#L674) — `acceptLinkBatch`, `recordLinkAdmissions` and snapshot checks in `Update`; overlapping refresh, resize and rewrite in publish_test.go.
+12. <a id="source-12"></a> [Path title](../../internal/followview/model.go#L1540) — `Options.Workdir`, `Model.View`, `Within`; cmd/yoloctl/follow.go `newFollowCmd` pins the title base. Header-free viewport/scroll/copy/footer cases in row_layout_test.go; title cases in internal/followview/title_test.go and CLI base/path checks in cmd/yoloctl/follow_test.go.
+13. <a id="source-13"></a> [Link admission](../../internal/followview/model.go#L742) — `acceptLinkBatch` (snapshot key and disk), `recordLinkAdmissions` and snapshot checks in `Update`; overlapping refresh, resize and rewrite in publish_test.go; a discarded read from another disk in reuse_model_test.go.
 14. <a id="source-14"></a> [Firecracker reader lifetime](../../internal/followview/session.go#L15) — `ForView`, `exchange`, `stop`.
 15. <a id="source-15"></a> [Connection regressions](../../internal/followview/session_test.go#L19) — reselection, retry, reply framing and cleanup.
-16. <a id="source-16"></a> [Build remedy](../../cmd/yoloctl/follow.go#L380) — `currentFollowGrants` captures a known selected bundle for the lazy `VMAccess.Remedy`; `withRemedy` and `VMReader.call` in internal/followview/source.go; `TestReaderRemedyOnlyWithoutAValidReply` and `TestReaderRemedyForRejectedPayload` in guest_test.go.
+16. <a id="source-16"></a> [Build remedy](../../cmd/yoloctl/follow.go#L382) — `currentFollowGrants` captures a known selected bundle for the lazy `VMAccess.Remedy`; `withRemedy` and `VMReader.call` in internal/followview/source.go; `TestReaderRemedyOnlyWithoutAValidReply` and `TestReaderRemedyForRejectedPayload` in guest_test.go.
 
 17. <a id="source-17"></a> [Choices fence regression](../../internal/followview/choices_test.go#L11) — all question and answer bytes at narrow and wide widths.
 
 18. <a id="source-18"></a> [Initial resolution](../../internal/linkview/picker.go#L155) — `ResolveInitial`, `Picker`; shared candidates and checks in internal/filelink/search.go.
+19. <a id="source-19"></a> [Growth detection](../../internal/followview/growth.go#L74) — `classify`, `detectGrowth`, `endVisible`, and `hold`/`land`/`pinned` for a large file's jumps; `Model.request` marks poll reads, `pause` records reading choices and cancels a jump, `focusChip` pauses on a control, and `View` names the mode after the byte range, in model.go; cases in growth_test.go and hold_test.go, and `TestFollowPictureAskedBeforeEndStillShows` in pictures_cases_test.go.
+20. <a id="source-20"></a> [Footer](../../internal/followview/footer.go#L42) — `footer`, `fitFooter`, `escClears`, `escClearsHighlight`; `View` in model.go passes the hint's action, destination, missing-row mark and nonempty selection; cases at 80 and 79 columns and `TestFollowFooterEscHintNeedsARealHighlight` in footer_test.go, and the exact large-file footers in hold_test.go.
+21. <a id="source-21"></a> [Idle reuse](../../internal/followview/source.go#L29) — `Query.Reusable`, `Reuse`, `Reuse.matches`, `fileStatus`, `reuseMargin`, `snapshotOpen`, `checkSnapshot`, `routeOf` and the size fallback without the optional fields in `VMReader.readOnce`; `changeTime` in status_linux.go and status_darwin.go; in model.go `Model.request` (hint on timer-only checks, `owed`, `viewGen`) and `Update` (`owed` stays while another manual read waits), `visibleLinks` and the result's `reuse` bookkeeping; `classify` skips comparing a same-key window. Cases in reuse_test.go (bytes read and status calls, the two-second margin, short and changing reads, each mismatch, large windows, the equal-status limit, both VM routes, an old companion, the request limit with and without the hint) and reuse_model_test.go.
