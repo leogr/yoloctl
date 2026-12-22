@@ -86,8 +86,10 @@ grants:
     egress:
       - hosts: [a.example.com]
         ports: [443]
+        binaries: [/usr/bin/curl]
       - hosts: [b.example.com]
         ports: [8443]
+        binaries: [/usr/bin/curl]
 `)
 	c, err := Lookup("network.multi")
 	if err != nil {
@@ -194,6 +196,11 @@ func TestParseUserCapabilityValidation(t *testing.T) {
 			name: "network.no-ports",
 			body: "schema_version: 1\nname: network.no-ports\ngrants:\n  network:\n    egress:\n      - hosts: [a.example.com]\n",
 			want: "no ports",
+		},
+		{
+			name: "my-rule",
+			body: "schema_version: 1\nname: my-rule\ngrants:\n  network:\n    egress:\n      - hosts: [a.example.com]\n        ports: [443]\n",
+			want: `capability "my-rule": grants.network.egress[0] has no binaries; list the full paths of the programs that may connect, such as /usr/bin/curl`,
 		},
 	}
 	for _, tc := range cases {
@@ -463,6 +470,7 @@ grants:
     egress:
       - hosts: [a.example.com]
         ports: [443]
+        binaries: [/usr/bin/curl]
 `)
 	if _, err := Lookup("network.tmp"); err != nil {
 		t.Fatalf("precondition Lookup: %v", err)

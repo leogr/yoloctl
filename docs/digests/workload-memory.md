@@ -80,7 +80,7 @@ unit tests alone do not validate either backend's kernel enforcement.
 3. <a id="source-3"></a> [vmguest/buildkit_linux.go](../../internal/vmguest/buildkit_linux.go#L79) — daemon leaf, lazy startup and exit handling.
 4. <a id="source-4"></a> [buildkit_gc.go](../../cmd/yoloctl/buildkit_gc.go#L21) — systemd deployment, activation hash and rollback.
 5. <a id="source-5"></a> [container/container.go](../../internal/container/container.go#L126) — managed run placement, pool preflight and resource inspection.
-6. <a id="source-6"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L1371-L1372) — create CPU/memory defaults.
+6. <a id="source-6"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L1375-L1376) — create CPU/memory defaults.
 7. <a id="source-7"></a> [agentbox/diff.go](../../internal/agentbox/diff.go#L351-L369) — normalized limits and pool-version drift.
 8. <a id="source-8"></a> [agentbox/live.go](../../internal/agentbox/live.go#L362) — create-time pool membership label.
 9. <a id="source-9"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L226-L244) — preflight before session teardown (binding in `newManagedLiveApplier`).

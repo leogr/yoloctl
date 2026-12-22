@@ -246,6 +246,6 @@ application replies retain the normal fence contract.
 54. <a id="source-54"></a> [Pinned input capture](../../internal/controller/image_agent_models.go#L22) — `preparedImageModels`, `captureRegisteredImageModels`, and `imageWarmState.consume` in controller_images.go.
 55. <a id="source-55"></a> [Codex replacement preview](../../internal/agentbox/codex_replacement.go#L11) — `PreviewCodexReplacement` uses the selected inputs and the shared projection renderer.
 
-56. <a id="source-56"></a> [Requested image preparation](../../cmd/yoloctl/agentbox_reconcile.go#L1008-L1019) — `warmBoxChange`; `runPreparedControllerWorker` in controller_images.go preserves an expected-run record for set and edit.
+56. <a id="source-56"></a> [Requested image preparation](../../cmd/yoloctl/agentbox_reconcile.go#L1019-L1030) — `warmBoxChange`; `runPreparedControllerWorker` in controller_images.go preserves an expected-run record for set and edit.
 57. <a id="source-57"></a> [Native policy and port worker regression](../../cmd/yoloctl/box_edit_native_warm_test.go#L96) — `TestNativeBoxPolicyAndPortEditsPrepareBeforeAdmission` exercises image retention, the effect gate, reconcile preflight and post-save recovery.
 58. <a id="source-58"></a> [Image gate order](../../cmd/yoloctl/image_gate_order_test.go#L1) — `TestImageCommandsAndALockHolderBothFinish` and `TestImageCommandsArePermittedOnceUnderTheLock`; `publishesPreparedImages` in controller_images.go. Verified at `b2a4c8191` and accompanying changes.

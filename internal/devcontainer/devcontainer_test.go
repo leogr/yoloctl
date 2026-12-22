@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -91,23 +92,34 @@ func TestFindForProject(t *testing.T) {
 	}
 }
 
-func TestParsePortEntryInvalid(t *testing.T) {
+// One entry this box can't serve, such as another container's port, no longer
+// costs the other ports.
+func TestParseSkipsUnusablePortEntries(t *testing.T) {
 	dir := t.TempDir()
 	for _, tt := range []struct {
 		name string
 		src  string
 	}{
-		{"object_entry", `{"forwardPorts": [{"port": 3000}]}`},
-		{"invalid_string", `{"forwardPorts": ["abc"]}`},
-		{"invalid_pair", `{"forwardPorts": ["3000:abc"]}`},
+		{"object_entry", `{"forwardPorts": [3000, {"port": 5432}, "8080:80"]}`},
+		{"invalid_string", `{"forwardPorts": [3000, "db:5432", "8080:80"]}`},
+		{"invalid_pair", `{"forwardPorts": [3000, "3000:abc", "8080:80"]}`},
+		{"target_zero", `{"forwardPorts": [3000, "9090:0", "8080:80"]}`},
+		{"published_zero", `{"forwardPorts": [3000, "0:9090", "8080:80"]}`},
+		{"published_too_high", `{"forwardPorts": [3000, "65536:9090", "8080:80"]}`},
+		{"negative_number", `{"forwardPorts": [3000, -1, "8080:80"]}`},
+		{"null", `{"forwardPorts": [3000, null, "8080:80"]}`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			path := filepath.Join(dir, tt.name+".json")
 			if err := os.WriteFile(path, []byte(tt.src), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := Parse(path); err == nil {
-				t.Errorf("Parse(%s) succeeded, want error", tt.name)
+			cfg, err := Parse(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := []PortMapping{{3000, 3000}, {8080, 80}}; !slices.Equal(cfg.ForwardPorts, want) || !slices.Equal(cfg.SkippedPorts, []int{1}) {
+				t.Errorf("ports %v, skipped %v", cfg.ForwardPorts, cfg.SkippedPorts)
 			}
 		})
 	}

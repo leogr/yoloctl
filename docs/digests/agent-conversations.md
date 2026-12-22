@@ -116,7 +116,7 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 22. <a id="source-22"></a> [Pi session profile](../../internal/agentprofile/builtin/pi.yaml#L29-L35) — UUID resume, native selectors and reporter. Verified on `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.
 23. <a id="source-23"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L340-L421) — `maybeAutoAttachOrStartSession`; public entry points in `newAgentboxStartCmd`, `newAgentboxRestartCmd` and `recreateTail`.
 24. <a id="source-24"></a> [Shared ensure](../../cmd/yoloctl/session_client.go#L411-L570) — `bindExpectedSessionRun`, `ensureAgentSession`; the public running start calls the same run check at
-    [agentbox.go L1029–1033](../../cmd/yoloctl/agentbox.go#L1029-L1033).
+    [agentbox.go L1029–1033](../../cmd/yoloctl/agentbox.go#L1033-L1037).
 25. <a id="source-25"></a> [Lifecycle session tests](../../cmd/yoloctl/agentbox_start_session_test.go#L326) — detached starts, preflight, holder reuse, changed runs, malformed prompt and endpoint-restart inspections, recreate and offer boundaries.
 26. <a id="source-26"></a> [Prompt inspection](../../cmd/yoloctl/box_prompt.go#L22-L51) — `prepareSessionPrompt`; role publication and retirement are in `applyBoxChange` (cmd/yoloctl/agentbox_reconcile.go). `sessionStartModeOf` and `mainRecordFn` use the same check in session_client.go via `inspectSessionRun`. See also `TestRunningPrivilegedSessionNeverRestartsTheBox` in expected_run_test.go.
 27. <a id="source-27"></a> [Detached startup sampling](../../internal/agentsession/apply.go#L173-L218) — `StartupObservation` folds a private record and retains the deciding report.

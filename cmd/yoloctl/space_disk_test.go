@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -427,5 +428,47 @@ func TestDataDiskShownAndExportRefusedWhilePending(t *testing.T) {
 	cmd.SetArgs([]string{"space", "export", "dev", filepath.Join(t.TempDir(), "a.tar.gz")})
 	if err := cmd.ExecuteContext(t.Context()); err == nil || !strings.Contains(err.Error(), "data disk grow 10 GiB → 20 GiB is pending") {
 		t.Fatalf("export: %v", err)
+	}
+}
+
+// A size the host couldn't format is refused as on space create: it can't be
+// lowered again, and space recreate would delete the VM before it fails.
+func TestSpaceSetDiskRefusesASizeTheHostCannotFormat(t *testing.T) {
+	before, applied := resourceSpaceFixture(t)
+	old := measureSpaceBacking
+	t.Cleanup(func() { measureSpaceBacking = old })
+	measureSpaceBacking = func(string, string) (uint64, string, error) { return 12 * diskGiB, "/host", nil }
+	boot := *before
+	boot.VM.Backend = "firecracker"
+	const want = "cannot grow the system disk: 12 GiB free on /host, at least 20.1 GiB is needed to format a 1000 GiB system disk; free space first"
+	if _, err := growSpaceDisk(&boot, "1000GiB", io.Discard); err == nil || err.Error() != want {
+		t.Fatalf("got %v", err)
+	}
+	if got, err := growSpaceDisk(&boot, "100GiB", io.Discard); err != nil || got != "100GiB" {
+		t.Fatalf("a sparse disk that can be formatted: %q, %v", got, err)
+	}
+	boot.VM.Backend = "lima" // formats in the guest
+	if got, err := growSpaceDisk(&boot, "1000GiB", io.Discard); err != nil || got != "1000GiB" {
+		t.Fatalf("Lima: %q, %v", got, err)
+	}
+	if len(*applied) != 0 {
+		t.Fatalf("applied %v", *applied)
+	}
+}
+
+// Without a VM, a stop changes nothing: only a start and then a stop make the
+// stopped VM that space set needs.
+func TestSpaceSetWithoutAVMNamesStartAndStop(t *testing.T) {
+	resourceSpaceFixture(t)
+	lookupResourceSpace = func(context.Context, string) (vmapi.Instance, bool, error) { return vmapi.Instance{}, false, nil }
+	const missing = "space dev has no VM; run yoloctl space start dev, then yoloctl space stop dev, and repeat this command"
+	if err := resourceCommand(t, "space", "set", "dev", "--cpus", "6"); err == nil || !strings.Contains(err.Error(), missing) {
+		t.Fatalf("missing VM: %v", err)
+	}
+	lookupResourceSpace = func(context.Context, string) (vmapi.Instance, bool, error) {
+		return vmapi.Instance{Status: "Running"}, true, nil
+	}
+	if err := resourceCommand(t, "space", "set", "dev", "--cpus", "6"); err == nil || !strings.Contains(err.Error(), "space dev must have a stopped VM; run yoloctl space stop dev first") {
+		t.Fatalf("running VM: %v", err)
 	}
 }

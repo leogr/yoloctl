@@ -71,7 +71,7 @@ holder launch that can arm delivery after a tracked resume.
 ## Sources
 
 1. <a id="source-1"></a> [Start connect](../../cmd/yoloctl/chat_participation.go#L229-L346) — `connectStartedChatParticipant`, `publishStartedChatRole`, `startChatConnectWarning`, `chatStartParticipant`, `connectChatParticipantOnStart`, `settleStartedChatConnect`.
-2. <a id="source-2"></a> [Start and recreate calls](../../cmd/yoloctl/agentbox.go#L1118-L1161) — connect after create at L1114 and retained start at L1157. Recreate connects at L3400.
+2. <a id="source-2"></a> [Start and recreate calls](../../cmd/yoloctl/agentbox.go#L1122-L1165) — connect after create at L1114 and retained start at L1157. Recreate connects at L3400.
 3. <a id="source-3"></a> [Rebuild calls](../../cmd/yoloctl/agentbox_reconcile.go#L195-L248).
 4. <a id="source-4"></a> [Shared participation path](../../cmd/yoloctl/chat_participation.go#L143-L212) — `applyChatParticipation`.
 5. <a id="source-5"></a> [Connected-client check](../../cmd/yoloctl/chat_participation.go#L461-L501) — `chatClientUnacknowledged`, `chatClientStatus`.
@@ -82,11 +82,11 @@ holder launch that can arm delivery after a tracked resume.
 10. <a id="source-10"></a> [Server status marking](../../cmd/yoloctl/chat_participation.go#L395-L415) — `requireChatParticipationServer` refuses an old room, marks a failed status request and keeps the stopped service's `errChatServiceStopped` (chat_service.go).
 11. <a id="source-11"></a> [Start regressions](../../cmd/yoloctl/chat_participation_test.go#L170-L326).
 12. <a id="source-12"></a> [Copy regression](../../cmd/yoloctl/agentbox_copy_chat_test.go#L13).
-13. <a id="source-13"></a> [Managed reconcile tail](../../cmd/yoloctl/agentbox_reconcile.go#L1503-L1515) — `settleManagedReconcile`.
+13. <a id="source-13"></a> [Managed reconcile tail](../../cmd/yoloctl/agentbox_reconcile.go#L1514-L1526) — `settleManagedReconcile`.
 14. <a id="source-14"></a> [Verified client paths](../../internal/agentbox/chat.go#L596) — `ChatClientPaths`.
 15. <a id="source-15"></a> [Attach and use startup](../../cmd/yoloctl/session_client.go#L661-L726) — fresh container branches call connect before holder launch; the living holder returns before the container start.
 16. <a id="source-16"></a> [Attach order fixture](../../cmd/yoloctl/agentbox_start_test.go#L199) — `TestAttachConnectsChatBeforeFreshHolder` checks stopped, holder-only and repeated-attach paths.
-17. <a id="source-17"></a> [Recreate connect](../../cmd/yoloctl/agentbox.go#L3463-L3486) — connect after replacement while still inside the managed operation.
+17. <a id="source-17"></a> [Recreate connect](../../cmd/yoloctl/agentbox.go#L3485-L3508) — connect after replacement while still inside the managed operation.
 18. <a id="source-18"></a> [Chat migration startup](../../cmd/yoloctl/controller_chat_data_upgrade.go#L220-L286) — `migrateOneChatDataBox` shares the recorded replacement run with `startDetachedAgent`.
 19. <a id="source-19"></a> [Exact allocation inspection](../../cmd/yoloctl/session_client.go#L388) — `inspectSessionRun` compares the current run with the recorded expectation before session startup.
 20. <a id="source-20"></a> [In-place revocation regression](../../cmd/yoloctl/revoke_session_test.go#L20) — `TestChatRevokeWorkerLeavesTheParticipantRunInPlace`.

@@ -509,6 +509,9 @@ func runEdit(ctx context.Context, out io.Writer, spaceName, name string) error {
 	if err := settleEditedBinds(previous, edited, ""); err != nil {
 		return err
 	}
+	if err := checkEditedPorts(previous, edited); err != nil {
+		return err
+	}
 	if err := agentbox.SelectEditedRole(previous, edited); err != nil {
 		return asUserError(err)
 	}
@@ -524,6 +527,14 @@ func runEdit(ctx context.Context, out io.Writer, spaceName, name string) error {
 		return err
 	}
 	return applyBoxChange(ctx, box, out, client, edited, plan, !bytes.Equal(pre, after), func() error { return saveRepointableBoxManifest(edited) })
+}
+
+// checkEditedPorts adds the way to correct the entry: the box exists.
+func checkEditedPorts(saved, edited *agentbox.Config) error {
+	if err := agentbox.CheckPortBindings(saved, edited); err != nil {
+		return asUserError(fmt.Errorf("%w with yoloctl box edit %s --space %s", err, edited.Name, edited.Space))
+	}
+	return nil
 }
 
 // runEditor opens path in the user's $EDITOR (or `vi` when unset) and
@@ -692,7 +703,7 @@ dedicated commands (` + "`port forward`" + `) or ` + "`box edit`" + `.`,
 	cmd.Flags().StringVar(&cpus, "cpus", "", "CPU limit (passed to nerdctl --cpus; triggers a recreate)")
 	cmd.Flags().StringVar(&memory, "memory", "", "Memory limit (shared removes the box cap; e.g. 2g sets one; triggers a recreate)")
 	cmd.Flags().BoolVar(&readOnly, "read-only", false, "Toggle the fs.workdir.write capability (true → /workdir read-only; triggers a recreate)")
-	cmd.Flags().BoolVar(&unconfinedNetwork, "unconfined-network", false, "Toggle the network confinement layer (true → open egress, no allow-list/L7 proxy via openshell --mode=process; false → re-confine). Other layers stay on. Triggers a recreate.")
+	cmd.Flags().BoolVar(&unconfinedNetwork, "unconfined-network", false, "Toggle the network confinement layer (true → open internet access, no allow-list/L7 proxy; private networks stay restricted, via openshell --mode=process; false → re-confine). Other layers stay on. Triggers a recreate.")
 	cmd.Flags().BoolVar(&privileged, "privileged", false, privilegedFlagHelp+" Switching to privileged clears the saved OpenShell helper choice. Apply the saved mode with box recreate.")
 	cmd.Flags().StringVar(&triggerList, "triggers", "", "Replace the saved lifecycle trigger list as YAML or JSON; [] clears it")
 	cmd.Flags().StringArrayVar(&sessionCommand, "session-command", nil, "Replace agentless session_command argv (repeat for each argument; --session-command= clears it). Applied on next session start; non-secret only.")

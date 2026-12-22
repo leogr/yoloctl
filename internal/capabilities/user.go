@@ -54,7 +54,7 @@ type NetworkGrants struct {
 }
 
 // EgressGrant is one high-level egress allowance: a set of hosts reachable on
-// a set of ports, optionally attributed to specific binaries. It lowers to a
+// a set of ports, by the programs in Binaries. It lowers to a
 // NetworkGrant with one Endpoint per host (sharing this entry's ports).
 type EgressGrant struct {
 	Hosts    []string `yaml:"hosts"`
@@ -258,6 +258,9 @@ func parseUserCapability(name string, raw []byte) (Capability, error) {
 		}
 		if len(eg.Ports) == 0 {
 			return Capability{}, fmt.Errorf("capability %q: grants.network.egress[%d] has no ports; the rego matches endpoint.ports[_] so an egress grant with no ports can never match", doc.Name, i)
+		}
+		if len(eg.Binaries) == 0 {
+			return Capability{}, fmt.Errorf("capability %q: grants.network.egress[%d] has no binaries; list the full paths of the programs that may connect, such as /usr/bin/curl", doc.Name, i)
 		}
 	}
 	c := doc.Grants.translate(doc.Name)

@@ -265,6 +265,9 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 	if parseErr != nil {
 		return true, asUserError(fmt.Errorf("box %s has an invalid declaration; repair it on the host with yoloctl box edit %s --space %s: %w", name, name, req.Space, parseErr))
 	}
+	if err := checkEditedPorts(previous, cfg); err != nil {
+		return true, err
+	}
 	if err := agentbox.SelectEditedRole(previous, cfg); err != nil {
 		return true, asUserError(err)
 	}

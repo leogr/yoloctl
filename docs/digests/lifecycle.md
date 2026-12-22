@@ -211,9 +211,9 @@ physical power loss.
     [tests](../../internal/container/inspect_select_test.go#L1-L99).
 24. <a id="source-24"></a> [nerdctl v2.4.2](https://github.com/containerd/nerdctl/blob/v2.4.2/pkg/inspecttypes/dockercompat/dockercompat.go#L375-L384) — `Path`/`Args` from OCI argv.
 25. <a id="source-25"></a> [reconcile.go](../../internal/agentbox/reconcile.go#L97) — `ReconcileForStart`, `CheckStart`, shared planning.
-26. <a id="source-26"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L935-L940) — running start.
+26. <a id="source-26"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L939-L944) — running start.
     [detached session tail](../../cmd/yoloctl/agentbox.go#L340-L353) and [holder reuse](../../cmd/yoloctl/session_client.go#L442-L457).
-    [Restart preflight](../../cmd/yoloctl/agentbox.go#L2943-L2988), [pre-native stop and refusal](../../cmd/yoloctl/legacy_runtime.go#L57-L76), [restart entry](../../cmd/yoloctl/agentbox.go#L3035-L3110).
+    [Restart preflight](../../cmd/yoloctl/agentbox.go#L2965-L3010), [pre-native stop and refusal](../../cmd/yoloctl/legacy_runtime.go#L57-L76), [restart entry](../../cmd/yoloctl/agentbox.go#L3057-L3132).
 27. <a id="source-27"></a> [Command regressions](../../cmd/yoloctl/agentbox_start_test.go#L29) — early/late drift refusal and teardown ordering.
 
 28. <a id="source-28"></a> [Interrupted-outcome recovery](controller-recovery.md) — durable proofs, interrupted closing without holds and deferred records.
@@ -223,8 +223,8 @@ physical power loss.
 32. <a id="source-32"></a> [Legacy forwarding](../../internal/port/port.go#L94-L172) — inspected bridge/CID and `dnatExecArgs`; `legacyDNATTarget` verifies cleanup routing, and `TestLegacyDNATUsesSystemPathAndExactSelectedID` checks argv, mode and refusals.
 
 33. <a id="source-33"></a> [Saved apply errors](../../cmd/yoloctl/privileged_operator.go#L212) — `savedDeclarationError`.
-34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L910-L1191) — `prepareBoxChange` and `applyBoxChange`; `reconcileAndPrint` at L1433–1446.
-35. <a id="source-35"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L226-L317) — corrective edit before the requested-change plan and common apply.
+34. <a id="source-34"></a> [Set/edit apply tail](../../cmd/yoloctl/agentbox_reconcile.go#L921-L1202) — `prepareBoxChange` and `applyBoxChange`; `reconcileAndPrint` at L1433–1446.
+35. <a id="source-35"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L226-L320) — corrective edit before the requested-change plan and common apply.
 
 36. <a id="source-36"></a> [Declaration permission comparison](../../cmd/yoloctl/saved_permissions.go#L16) — immutable prior snapshot and removal warning, not runtime proof.
 
@@ -238,12 +238,12 @@ physical power loss.
 44. <a id="source-44"></a> [Observation and comparison](../../internal/agentbox/live.go#L168-L176) — inspector tmpfs case; `verifyPreparedMounts` at L537; `extraMountsRecreateReason` in diff.go compares with `SameMount`.
 
 45. <a id="source-45"></a> [Requested changes](../../internal/agentbox/change.go#L171-L195) — `PlanChange`, `TeamModeChange`.
-    [Role installation deferral](../../cmd/yoloctl/agentbox_reconcile.go#L1123-L1135), [role apply](../../cmd/yoloctl/agentbox_reconcile.go#L1207-L1225).
+    [Role installation deferral](../../cmd/yoloctl/agentbox_reconcile.go#L1134-L1146), [role apply](../../cmd/yoloctl/agentbox_reconcile.go#L1218-L1236).
 46. <a id="source-46"></a> [Declaration projection](../../internal/agentbox/change.go#L46-L123) — `ExpectedActual`.
 47. <a id="source-47"></a> [Requested reconciliation](../../internal/agentbox/reconcile.go#L261-L322) — `planRequestedReconcile`.
 48. <a id="source-48"></a> [Mixed switch refusal](../../internal/agentbox/change.go#L262-L286) — `TeamSwitchRecreateError`.
 49. <a id="source-49"></a> [Team membership admission](../../cmd/yoloctl/chat_team_membership.go#L335-L370) — `prepareTeamBoxChange`.
-50. <a id="source-50"></a> [Feature comparison](../../cmd/yoloctl/agentbox_reconcile.go#L1341-L1361) — `applySetOptions`.
+50. <a id="source-50"></a> [Feature comparison](../../cmd/yoloctl/agentbox_reconcile.go#L1352-L1372) — `applySetOptions`.
 
 51. <a id="source-51"></a> [Team apply failure](../../cmd/yoloctl/chat_team_membership.go#L443-L483) — `warnRetainedTeamPermissions`, `teamAllocationFailure`; caller `applyBoxChange` records the successful enrollment hook and allocation.
 52. <a id="source-52"></a> [Named lookup](../../internal/container/container.go#L639-L652) — `Client.Remove` calls `ResolveContainerID` in target.go L26–41.

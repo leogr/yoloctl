@@ -510,6 +510,10 @@ declared box.
 	return cmd
 }
 
+// unconfinedNetworkText is the network line of box show and box inspect for a
+// box with unconfined_network.
+const unconfinedNetworkText = "⚠ UNCONFINED — no allow-list/L7 proxy; new connections to private networks stay restricted (other confinement layers intact)"
+
 // writeAgentboxShow renders the human-readable view: a few identity
 // lines followed by mount and label tables. The landlock arg comes from
 // inspectLandlock and adds a "Landlock:" status line; the state arg
@@ -552,7 +556,7 @@ func writeAgentboxShow(w io.Writer, d *container.Details, querySpace string, ll 
 		}
 	}
 	if meta.UnconfinedNetwork {
-		_, _ = fmt.Fprintf(w, "Network:  ⚠ UNCONFINED — open egress, no allow-list/L7 proxy (other confinement layers intact)\n")
+		_, _ = fmt.Fprintf(w, "Network:  %s\n", unconfinedNetworkText)
 	}
 	if meta.privilegedView() {
 		_, _ = fmt.Fprintf(w, "Runtime:  %s\n", privilegedNotice(meta.Runtime))
@@ -1385,7 +1389,7 @@ func registerAgentboxCreateFlags(cmd *cobra.Command, opts *agentboxCreateOptions
 	cmd.Flags().StringVar(&opts.Memory, "memory", "shared", "Memory limit (shared uses the VM workload pool; e.g. 2g sets an additional box limit)")
 	cmd.Flags().BoolVar(&opts.ReadOnly, "read-only", false, "Drop the default fs.workdir.write capability so /workdir is mounted read-only (sugar for --drop-capability fs.workdir.write)")
 	cmd.Flags().Var(&opts.OpenShellHelper, "openshell-helper", "Select the built-in OpenShell helper for an ordinary box (go or rust). New boxes default to "+agentbox.DefaultOpenShellHelper+". Copies inherit the source choice")
-	cmd.Flags().BoolVar(&opts.UnconfinedNetwork, "unconfined-network", false, "Drop the network confinement layer: the agent gets the VM's OPEN outbound network — no egress allow-list, no L7 proxy (openshell --mode=process). Filesystem (Landlock), seccomp, and the VM boundary still apply, but a misaligned agent could exfiltrate to any reachable host. Opt-in for trusted workloads; declared network.* capabilities become moot.")
+	cmd.Flags().BoolVar(&opts.UnconfinedNetwork, "unconfined-network", false, "Drop the network confinement layer: the agent gets open outbound internet access — no egress allow-list, no L7 proxy (openshell --mode=process). New connections to private networks and VM infrastructure stay restricted. Filesystem (Landlock), seccomp, and the VM boundary still apply, but a misaligned agent could exfiltrate to any public host. Opt-in for trusted workloads; declared network.* capabilities become moot.")
 	cmd.Flags().BoolVar(&opts.Privileged, "privileged", false, privilegedFlagHelp)
 	cmd.Flags().StringArrayVar(&opts.ExtraFeatures, "feature", nil, "Feature name or OCI reference (repeatable)")
 	cmd.Flags().StringArrayVar(&opts.FeatureOptionSpecs, "feature-option", nil, "OCI Feature option: FEATURE.OPTION=VALUE (repeatable; non-secret)")
@@ -2213,6 +2217,22 @@ func ignoredWorkdirSourceText(box, source string) string {
 	return fmt.Sprintf("Box %s is ephemeral, but its settings name another folder: %s. yoloctl ignores it and uses the box's own folder.", box, quoteImportLine(source))
 }
 
+// warnSkippedDevcontainerPorts names the forwardPorts entries that
+// buildAgentboxConfig left out. It runs beside noticeEphemeralWorkdir, in the
+// pass that creates the box, so a pass that only prepares its image is silent.
+func warnSkippedDevcontainerPorts(opts agentboxCreateOptions) {
+	if opts.skipDevcontainerPorts || !opts.workdir.IsHost() {
+		return
+	}
+	dcfg, err := devcontainer.FindForWorkdir(opts.workdir.MountSource())
+	if err != nil || dcfg == nil {
+		return
+	}
+	for _, i := range dcfg.SkippedPorts {
+		cliWarn(logging.Box, `devcontainer.json: skipped forwardPorts[%d]; only port numbers such as 3000 or "8080:3000" work. The other ports are kept.`, i)
+	}
+}
+
 func noticeEphemeralWorkdir(cfg *agentbox.Config) {
 	if cfg.Workdir.Mode == agentbox.WorkdirModeEphemeral {
 		if agentbox.Mode(cfg) == agentbox.ModeTeam {
@@ -2339,6 +2359,7 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 			}
 		}
 		noticeEphemeralWorkdir(cfg)
+		warnSkippedDevcontainerPorts(opts)
 		warnTemplatePreview(preview)
 		if preview.ChatFolders != nil {
 			applier := agentbox.LiveApplier{Client: c, VerifyStorage: controller.VerifyRuntimeStorage}
@@ -2395,6 +2416,7 @@ func createAgentbox(ctx context.Context, opts agentboxCreateOptions, notice io.W
 
 	// Warming may unwind and re-enter create; only announce after it succeeds.
 	noticeEphemeralWorkdir(cfg)
+	warnSkippedDevcontainerPorts(opts)
 	warnTemplatePreview(preview)
 
 	// Persist under the account lock; the space guard covers runtime setup.

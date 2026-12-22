@@ -89,6 +89,7 @@ func TestBoxEditChangesTheWorkdir(t *testing.T) {
 		{"ephemeral to host", agentbox.NewEphemeralWorkdir(), replace("mode: ephemeral\n", "mode: host\n    source: "+second+"\n"), agentbox.Workdir{Mode: host.Mode, Source: second, Canonical: second}, ""},
 		{"host to ephemeral", host, replace("mode: host\n    source: "+first+"\n    canonical: "+first+"\n", "mode: ephemeral\n"), agentbox.NewEphemeralWorkdir(), ""},
 		{"another setting", agentbox.Workdir{Mode: host.Mode, Source: link}, replace("workdir:\n", "unconfined_network: true\nworkdir:\n"), agentbox.Workdir{Mode: host.Mode, Source: link}, ""},
+		{"a port that can't be served", host, replace("workdir:\n", "ports:\n    - target: 53\n      published: 53\n      protocol: udp\nworkdir:\n"), host, "ports[0]: a box port is always TCP on 127.0.0.1"},
 		{"relative", host, replace("source: "+first, "source: elsewhere"), host, "must be an absolute path"},
 		{"managed storage", host, replace("source: "+first, "source: /var/lib/yoloctl/account-state"), host, "intersects"},
 	} {

@@ -181,7 +181,10 @@ func requireResourceVMStopped(ctx context.Context, boot *spaceconfig.Bootstrap) 
 	if err != nil {
 		return fmt.Errorf("cannot establish stopped VM state: %w", err)
 	}
-	if !found || instance.Status != "Stopped" {
+	if !found {
+		return asUserError(fmt.Errorf("space %s has no VM; run yoloctl space start %s, then yoloctl space stop %s, and repeat this command", boot.Name, boot.Name, boot.Name))
+	}
+	if instance.Status != "Stopped" {
 		return asUserError(fmt.Errorf("space %s must have a stopped VM; run yoloctl space stop %s first", boot.Name, boot.Name))
 	}
 	return nil

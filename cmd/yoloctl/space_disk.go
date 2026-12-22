@@ -57,13 +57,18 @@ func resolveSpaceDisk(value, backend string, available uint64, path string, errw
 		cliInfo(logging.Host, "VM system disk: %s", diskBytesLabel(size))
 	}
 	if backend == "firecracker" {
-		if need := vmapi.HostStorageStartFree + vmapi.FormatAllocation(backend, size); available < need {
+		if need := diskFormatNeed(backend, size); available < need {
 			return "", asUserError(fmt.Errorf("cannot create space: %s free on %s, at least %.1f GiB is needed to format a %d GiB system disk; free space or choose another config root",
 				free, path, float64(need)/float64(spaceconfig.GiB), size/spaceconfig.GiB))
 		}
 	}
 	diskCapacityNotice(backend, size, available)
 	return spaceconfig.DiskSize(size), nil
+}
+
+// diskFormatNeed is the free space the host needs to format a new system disk.
+func diskFormatNeed(backend string, size uint64) uint64 {
+	return vmapi.HostStorageStartFree + vmapi.FormatAllocation(backend, size)
 }
 
 // diskCapacityNotice says when the host has less free space than the disk:
@@ -82,7 +87,8 @@ func diskCapacityNotice(backend string, size, available uint64) {
 // growSpaceDisk validates a requested system disk size for a saved space:
 // whole GiB above the minimum and never smaller than the saved size, since
 // the setting only grows. It returns the size to save (the saved one when
-// unchanged) and says when the host has less free space than the disk.
+// unchanged) and says when the host has less free space than the disk. A
+// Firecracker disk the host couldn't format is refused, as on space create.
 func growSpaceDisk(boot *spaceconfig.Bootstrap, requested string, errw io.Writer) (string, error) {
 	if requested == "" || requested == boot.VM.Disk {
 		return boot.VM.Disk, nil
@@ -101,7 +107,13 @@ func growSpaceDisk(boot *spaceconfig.Bootstrap, requested string, errw io.Writer
 	case size == saved:
 		return boot.VM.Disk, nil
 	}
-	if available, _, err := measureSpaceBacking(boot.VM.Backend, boot.Name); err == nil {
+	if available, path, err := measureSpaceBacking(boot.VM.Backend, boot.Name); err == nil {
+		// The size can't be lowered, and a recreate would delete the VM before
+		// it finds that the new disk can't be formatted.
+		if need := diskFormatNeed(boot.VM.Backend, size); boot.VM.Backend == "firecracker" && available < need {
+			return "", asUserError(fmt.Errorf("cannot grow the system disk: %s free on %s, at least %.1f GiB is needed to format a %d GiB system disk; free space first",
+				resources.FormatGiB(available), path, float64(need)/float64(spaceconfig.GiB), size/spaceconfig.GiB))
+		}
 		diskCapacityNotice(boot.VM.Backend, size, available)
 	}
 	return spaceconfig.DiskSize(size), nil

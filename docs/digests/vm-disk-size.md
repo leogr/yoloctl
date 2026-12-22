@@ -37,7 +37,9 @@ host. [4](#source-4) [5](#source-5)
 
 [FACT] `space set --disk SIZE` and `space edit` (`disk:`) on a verified
 stopped space only grow the saved size; a smaller or malformed value is
-refused and nothing changes. The size is saved and applies at the next
+refused and nothing changes. Firecracker also refuses a size the host could
+not format, with the create check above. Without a VM the command names
+`space start` and then `space stop`. The size is saved and applies at the next
 `space recreate`, which replaces the system disk anyway; no adapter call
 resizes a disk, and start never does. `space show` and `space list` name a
 saved size the VM does not have yet (`disk 50GiB saved, applies at the next
@@ -69,10 +71,10 @@ grow-only set with its refusals and notice, and the show/list wording.
 ## Sources
 
 1. <a id="source-1"></a> [Sizes](../../internal/spaceconfig/disk.go#L1-L48) — `VMDiskBytes`, `AutoVMDisk`, `DiskSize`; `Validate` and `Split` in bootstrap.go; import copies `m.Bootstrap.VM` in cmd/yoloctl/space_archive.go.
-2. <a id="source-2"></a> [CLI](../../cmd/yoloctl/space_disk.go#L26-L143) — `selectSpaceDisk`, `resolveSpaceDisk`, `diskCapacityNotice`, `growSpaceDisk`, `pendingDiskNote`, `diskShown`; `createControllerSpace` in controller_lifecycle.go.
-3. <a id="source-3"></a> [Set and edit](../../cmd/yoloctl/space_resources.go#L31-L248) — `spaceResourceDocument.Disk`, `changeSpaceResources`, `editSpaceResources`.
+2. <a id="source-2"></a> [CLI](../../cmd/yoloctl/space_disk.go#L26-L155) — `selectSpaceDisk`, `resolveSpaceDisk`, `diskCapacityNotice`, `growSpaceDisk`, `pendingDiskNote`, `diskShown`; `createControllerSpace` in controller_lifecycle.go.
+3. <a id="source-3"></a> [Set and edit](../../cmd/yoloctl/space_resources.go#L31-L251) — `spaceResourceDocument.Disk`, `changeSpaceResources`, `editSpaceResources`.
 4. <a id="source-4"></a> [Format estimate](../../internal/vmapi/storage.go#L9-L31) — `HostStorageStartFree`, `FormatInodeRatio`, `FormatAllocation`; `requireHostStorageFor` in internal/firecracker/host_storage_linux.go, used by `Driver.Create`.
-5. <a id="source-5"></a> [Measured cost](../../cmd/yoloctl/space_disk_test.go#L80-L90) — `TestFormatAllocationMatchesTheMeasuredCost` holds the 2026-10-28 measurement (go-diskfs `ext4.Create`, `SectorsPerBlock: 8, InodeRatio: 16384`, sparse file); the format notice precedes `CreateWithSpec` in cmd/yoloctl/controller_deploy.go.
+5. <a id="source-5"></a> [Measured cost](../../cmd/yoloctl/space_disk_test.go#L81-L91) — `TestFormatAllocationMatchesTheMeasuredCost` holds the 2026-10-28 measurement (go-diskfs `ext4.Create`, `SectorsPerBlock: 8, InodeRatio: 16384`, sparse file); the format notice precedes `CreateWithSpec` in cmd/yoloctl/controller_deploy.go.
 6. <a id="source-6"></a> [Views and recreate](../../cmd/yoloctl/space.go#L1222-L1725) — `spaceShowData.SavedDisk`, `writeSpaceShow`, `writeSpaceShowJSON`, `printInstances`; `controllerSpaceShow`/`controllerSpaceList` in controller_views.go; the recreate line in controller_lifecycle.go.
-7. <a id="source-7"></a> [Regressions](../../cmd/yoloctl/space_disk_test.go#L27-L174) — CLI sizing, set and views; internal/spaceconfig/disk_test.go; `TestCreateHeadroomCountsTheFormatAllocation` in internal/firecracker/host_storage_linux_test.go.
+7. <a id="source-7"></a> [Regressions](../../cmd/yoloctl/space_disk_test.go#L28-L175) — CLI sizing, set and views; internal/spaceconfig/disk_test.go; `TestCreateHeadroomCountsTheFormatAllocation` in internal/firecracker/host_storage_linux_test.go.
 8. <a id="source-8"></a> [First-start seeding](../../internal/firecracker/seed_linux.go#L1) — `recordPristine`, `seedSystemDisk`, `buildSeed`, `verifySeed`, `invalidatePristine`; called from `Driver.Create` (driver_linux.go) and `Helper` (helper_linux.go, before `openBackingStorage` and before the VMM start); `session.EnsureVMBinary` in cmd/yoloctl/controller_deploy.go; tests in internal/firecracker/seed_linux_test.go.

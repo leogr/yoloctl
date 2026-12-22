@@ -39,6 +39,10 @@ goldens and filesystem policy across network modes, and check that a read-only
 extra mount receives only a read-only entry. These checks establish computed
 policy, not live enforcement. [21](#source-21)
 
+[FACT] A custom network egress grant names its hosts, ports and binaries; a
+grant that lacks one of them is refused when the capability loads, as it could
+never match. [13](#source-13)
+
 [FACT] A network egress grant can opt into `allow_encoded_slash` for scoped npm
 URLs. The compiler emits a REST endpoint with enforced full HTTP access and the
 same host/port/binary scope. Copy preserves the opt-in per endpoint; show exposes

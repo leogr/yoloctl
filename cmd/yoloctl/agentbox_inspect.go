@@ -1113,6 +1113,9 @@ func writeInspectManifest(w io.Writer, m *inspectManifest, agent ...string) {
 	if len(m.Capabilities) > 0 {
 		_, _ = fmt.Fprintf(w, "  Capabilities: %s\n", strings.Join(m.Capabilities, ", "))
 	}
+	if m.UnconfinedNetwork {
+		_, _ = fmt.Fprintf(w, "  Network:      %s\n", unconfinedNetworkText)
+	}
 	for _, p := range m.Ports {
 		_, _ = fmt.Fprintf(w, "  Port:         %s:%d -> %d/%s\n", p.HostIP, p.Published, p.Target, p.Protocol)
 	}

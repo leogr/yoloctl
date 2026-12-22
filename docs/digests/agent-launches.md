@@ -82,11 +82,11 @@ no new publication. Only a selected reminder supplies
 6. <a id="source-6"></a> [tombstone.go](../../internal/session/tombstone.go#L13-L76) — `LaunchToken`, `ValidLaunchToken`; holder writes at holder.go L283, L460.
 7. <a id="source-7"></a> [unit.go](../../internal/session/unit.go#L36-L196) — `UnitSpec.LaunchToken`, `--launch-token`, `HolderUnitState`, `ProbeVMMarker`; parsed in session_hold.go L59-L61.
 8. <a id="source-8"></a> [session_end.go](../../cmd/yoloctl/session_end.go#L16-L75) — `settlePreviousLaunch` and `cleanupStoppedSessionState`.
-9. <a id="source-9"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L977-L1146) — `startAgentboxCore` and `recreateAgentbox` at L3386.
-10. <a id="source-10"></a> [agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L1468-L1517) — `reconcileManagedWithAllocation` and `settleManagedReconcile`.
+9. <a id="source-9"></a> [agentbox.go](../../cmd/yoloctl/agentbox.go#L981-L1150) — `startAgentboxCore` and `recreateAgentbox` at L3386.
+10. <a id="source-10"></a> [agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L1479-L1528) — `reconcileManagedWithAllocation` and `settleManagedReconcile`.
 11. <a id="source-11"></a> [replacement_settlement_test.go](../../cmd/yoloctl/replacement_settlement_test.go#L126-L364) — Managed cleanup, policy restart and replacement outcomes.
 12. <a id="source-12"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L343-L380) — `endSession` and `clearConsumedSessionState`.
-13. <a id="source-13"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L247-L295) — `runControllerDocument` plans and applies the requested change; allocations enter `reconcileAndPrint`.
+13. <a id="source-13"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L247-L298) — `runControllerDocument` plans and applies the requested change; allocations enter `reconcileAndPrint`.
 14. <a id="source-14"></a> [Selected launch paths](../../cmd/yoloctl/session_client.go#L735-L854) — preparation before tracked and untracked launch.
 15. <a id="source-15"></a> [Observed prompt preparation](../../cmd/yoloctl/box_prompt.go#L22-L51) — expected run and Codex refresh.
 16. <a id="source-16"></a> [Routes and environment](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`; `agentLaunchArgv` in opencode_launch.go L30-L49.

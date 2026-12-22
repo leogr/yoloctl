@@ -496,6 +496,9 @@ func buildTemplatePreview(ctx context.Context, opts agentboxCreateOptions, cfg *
 	if err := cfg.Validate(); err != nil {
 		return templatePreview{}, asUserError(err)
 	}
+	if err := agentbox.CheckPortBindings(nil, cfg); err != nil {
+		return templatePreview{}, asUserError(err)
+	}
 	if !opts.ManifestOnly {
 		if err := guardOperatorPrivilegedCreate(ctx, cfg); err != nil {
 			return templatePreview{}, err

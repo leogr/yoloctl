@@ -35,6 +35,9 @@ type Config struct {
 	// manifest's Docker-Compose-style Port shape (published = host port,
 	// target = container port) so the mapping into agentbox.Port is direct.
 	ForwardPorts []PortMapping
+	// SkippedPorts are the forwardPorts positions that aren't a port number,
+	// such as another container's "db:5432".
+	SkippedPorts []int
 }
 
 // PortMapping is a single (published, target) port pair from forwardPorts,
@@ -61,8 +64,9 @@ func FindForWorkdir(workdir string) (*Config, error) {
 }
 
 // Parse reads a devcontainer.json from path. Returns an error if the
-// file is unreadable, structurally broken, or has a forwardPorts entry
-// that isn't an int / "HOST:CONTAINER" / "PORT" string.
+// file is unreadable or structurally broken. A forwardPorts entry that isn't
+// an int / "HOST:CONTAINER" / "PORT" string with ports from 1 to 65535 is
+// skipped and reported.
 func Parse(path string) (*Config, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -80,13 +84,16 @@ func Parse(path string) (*Config, error) {
 	cfg := &Config{}
 	for i, entry := range rc.ForwardPorts {
 		mapping, err := parsePortEntry(entry)
-		if err != nil {
-			return nil, fmt.Errorf("%s: forwardPorts[%d]: %w", path, i, err)
+		if err != nil || !validPort(mapping.Published) || !validPort(mapping.Target) {
+			cfg.SkippedPorts = append(cfg.SkippedPorts, i)
+			continue
 		}
 		cfg.ForwardPorts = append(cfg.ForwardPorts, mapping)
 	}
 	return cfg, nil
 }
+
+func validPort(port int) bool { return port >= 1 && port <= 65535 }
 
 // parsePortEntry handles the two shapes the devcontainer spec allows:
 // a JSON number (mapped PORT:PORT) or a string "HOST:CONTAINER" /

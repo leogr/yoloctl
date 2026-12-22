@@ -102,10 +102,10 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 12. <a id="source-12"></a> [Template settings](../../internal/boxtemplate/settings.go#L33-L48).
 13. <a id="source-13"></a> [Feature manifest](../../internal/features/features.go#L44-L62).
 14. <a id="source-14"></a> [Folder and mode validation](../../internal/boxdata/declaration.go#L17-L32).
-15. <a id="source-15"></a> [Show JSON](../../cmd/yoloctl/agentbox.go#L682-L735).
+15. <a id="source-15"></a> [Show JSON](../../cmd/yoloctl/agentbox.go#L686-L739).
 16. <a id="source-16"></a> [Owned storage](../../internal/boxdata/storage.go#L21-L236).
 17. <a id="source-17"></a> [Generic creation](../../internal/agentbox/live.go#L392-L442).
-18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2803-L2805) — `VerifyDataMountRuntime`.
+18. <a id="source-18"></a> [Retained start](../../cmd/yoloctl/agentbox.go#L2825-L2827) — `VerifyDataMountRuntime`.
 19. <a id="source-19"></a> [Native box data in space archives](../../internal/spacearchive/box_data.go#L25-L72).
 20. <a id="source-20"></a> [Codex reservation](../../internal/agentbox/codex_projection.go#L47-L78) — `RequiresCodexRequirements`.
 21. <a id="source-21"></a> [Creation](../../internal/agentbox/codex_projection.go#L336-L371) — `prepareCodexProjection`. `PrepareCodexAllocation` (L920–922) supplies the notice writer for privileged (`internal/agentbox/live.go:L473`) and ordinary (`internal/agentbox/openshell_create_linux.go:L84`) allocation. Verified on `5898f5a36` and accompanying changes.
@@ -115,7 +115,7 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 25. <a id="source-25"></a> [Policy and declaration validation](../../internal/agentbox/data_mounts.go#L87-L142).
 26. <a id="source-26"></a> [Native projection regression](../../internal/agentbox/data_mounts_test.go#L98-L113) — legacy resolution keeps only explicit leaves.
 27. <a id="source-27"></a> [First identity assignment and manifest write](../../internal/agentbox/agentbox.go#L772-L831).
-28. <a id="source-28"></a> [Prospective set validation](../../cmd/yoloctl/agentbox_reconcile.go#L793-L822).
+28. <a id="source-28"></a> [Prospective set validation](../../cmd/yoloctl/agentbox_reconcile.go#L804-L833).
 29. <a id="source-29"></a> [Retained ownership recreate decision](../../internal/agentbox/diff.go#L394-L397).
 30. <a id="source-30"></a> [First assignment proof for the retained projection](../../internal/agentbox/codex_projection.go#L274-L310).
 31. <a id="source-31"></a> [First identity assignment](../../internal/agentbox/identity.go#L29-L55).
