@@ -77,7 +77,7 @@ ends and the helper reports a failure.
 7. <a id="source-7"></a> [Confined supervisor](../../helpers/agent-observe/src/codex_resume_listener.rs#L21-L251) — `parse_status`, `identity_header`, `delivery_row` and `read_status` (L21-L136) read one status; `start` (L227-L251) supervises the fixed command and reads nothing after it ends. `subscriber` (L190-L206) runs `/usr/local/bin/airc-codex`; `new_session.rs` `codex_subscriber` (L65-L78) accepts both forms on L74 (`CODEX` is L7).
 8. <a id="source-8"></a> [AIRC v0.4.0-rc.10 consumer registration](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1706-L1732) — refuses an active consumer; a plain subscriber with a pending batch registers and saves the skip.
 9. <a id="source-9"></a> [Codex 0.177.1 queue backend race](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/tui/src/session_queue_commands.rs#L41-L59).
-10. <a id="source-10"></a> [Exact recipe owner](../../cmd/yoloctl/recipe_new_session_restart.go#L228-L246) — passes the replacement box's owner context.
+10. <a id="source-10"></a> [Exact recipe owner](../../cmd/yoloctl/recipe_new_session_restart.go#L310-L314) — passes the replacement box's owner context.
 11. <a id="source-11"></a> [Running-holder shortcut](../../cmd/yoloctl/session_client.go#L474-L489).
 12. <a id="source-12"></a> [Native projection](../../internal/managedchat/projection.go#L44-L87) — excludes revoked, reused and unrelated identities.
 13. <a id="source-13"></a> [Receipt capability](../../internal/browserbridge/install_linux.go#L95-L100).

@@ -98,6 +98,9 @@ func requireNewSessionRestart(ctx context.Context, c *container.Client, space, n
 	if err := agentbox.VerifyChatRuntime(cfg, details); err != nil {
 		return ctx, newSessionRestartAdmission{}, err
 	}
+	// The stop check loads a fresh config, which holds no verified chat paths.
+	// Both client reads use this one; their exec requires this same run.
+	_, state := agentbox.ChatClientPaths(cfg)
 	ctx = container.WithExpectedRuns(ctx)
 	container.ExpectedRunsFrom(ctx).Expect(name, run)
 	account, err := managedchat.AuthAccount(from.Enrollment)
@@ -116,7 +119,9 @@ func requireNewSessionRestart(ctx context.Context, c *container.Client, space, n
 		if member.ID != from.Enrollment {
 			return errors.New("the active enrollment changed before running new-session")
 		}
-		_, state := agentbox.ChatClientPaths(cfg)
+		if state == "" {
+			return errors.New("could not verify the old client. Inspect airc status space in the original conversation")
+		}
 		var out bytes.Buffer
 		argv := []string{"/usr/local/bin/airc", "--state-dir", state, "status", "--", defaultChatClient}
 		if err := runManagedChatExec(ctx, cfg, argv, nil, &boundedChatWriter{Out: &out, Remaining: managedchat.ControlLimit}, io.Discard); err != nil {

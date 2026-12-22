@@ -125,13 +125,13 @@ replacement open and requests at most one restart and one kickoff.
 1. <a id="source-1"></a> [new-session](../../internal/recipe/builtin/new-session.yaml#L1) — built-in screen, restart and arming sequence.
 2. <a id="source-2"></a> [Admission and evidence](../../cmd/yoloctl/recipe_new_session.go#L40-L110) — `readRecipeNewSession` delegates to the holder and listener reader.
 3. <a id="source-3"></a> [Recipe bounds](../../internal/recipe/validate.go#L1079-L1081) — `agentStep` includes the explicit restart command.
-4. <a id="source-4"></a> [Exact restart](../../cmd/yoloctl/recipe_new_session_restart.go#L68-L182) — old holder, live account and new run. `restartRecipeBox` names the request lookup.
+4. <a id="source-4"></a> [Exact restart](../../cmd/yoloctl/recipe_new_session_restart.go#L68-L187) — old holder, live account and new run. `restartRecipeBox` names the request lookup.
 5. <a id="source-5"></a> [Runner](../../internal/recipe/new_session.go#L37-L112) — guarded restart and arming, partial results and restart effect reporting.
 6. <a id="source-6"></a> [Confined process proof](../../helpers/agent-observe/src/new_session.rs#L102-L168) — managed Claude, Codex and agy AIRC process checks.
 7. <a id="source-7"></a> [OpenCode subscriber](../../internal/features/opencode-delivery-server.mjs#L265) — registration evidence after Listen.
 8. <a id="source-8"></a> [Pi listener](../../internal/features/pi-airc-listener.mjs#L105-L288) — `piAIRCListener`: delivery (`accept`, `message_start`), session shutdown and the explicit native command.
 9. <a id="source-9"></a> [Native holder withdrawal](../../cmd/yoloctl/agentbox_destroy_holder.go#L41) — `new-session` rechecks the selected holder between inventory and the stop acknowledgement.
-10. <a id="source-10"></a> [Idle proof](../../cmd/yoloctl/recipe_new_session_restart.go#L235) — `buildNewSessionStopCheck` compares the last input, screen and current native activity where used.
+10. <a id="source-10"></a> [Idle proof](../../cmd/yoloctl/recipe_new_session_restart.go#L240) — `buildNewSessionStopCheck` compares the last input, screen and current native activity where used.
 11. <a id="source-11"></a> [Claude monitor declaration](../../internal/features/airc.go#L74) — passes the session ID into the packaged monitor's argv.
 12. <a id="source-12"></a> [OpenCode launch lookup](../../cmd/yoloctl/recipe_run.go#L480-L491) — `verifiedRecipeLaunch` verifies the holder independently of the fresh root's first prompt.
 13. <a id="source-13"></a> [Draft proof](../../internal/recipe/terminal.go#L245-L346) — recognizes the composer by its qualified borders and checks the exact draft and peer input.
@@ -152,4 +152,4 @@ replacement open and requests at most one restart and one kickoff.
 27. <a id="source-27"></a> [Named client status](../../cmd/yoloctl/recipe_new_session.go#L297-L344) — `parseNewSessionStatus` checks the authenticated account and reads the consumer.
 28. <a id="source-28"></a> [Fresh Pi holder](../../cmd/yoloctl/session_identity_test.go#L1091-L1167) — `TestTrackedLaunchPiModelOnlyOnFreshConversation` checks reattachment, UUID resume and the fresh launch override.
 29. <a id="source-29"></a> [Launch witness](../../internal/agentsession/observe/launch.go#L206-L222) — `ReadRecipeForeground` and `TestNewSessionUntrackedSourceNeedsThisLaunch` in cmd/yoloctl/recipe_new_session_test.go.
-30. <a id="source-30"></a> [Fresh restart](../../cmd/yoloctl/recipe_new_session_restart.go#L311-L351) — `finishNewSessionRestart`, `newSessionReplacement` and `TestNewSessionPiUsesCapturedWakeAndReportsNarrowRecovery` in internal/recipe/new_session_pi_test.go.
+30. <a id="source-30"></a> [Fresh restart](../../cmd/yoloctl/recipe_new_session_restart.go#L316-L355) — `finishNewSessionRestart`, `newSessionReplacement` and `TestNewSessionPiUsesCapturedWakeAndReportsNarrowRecovery` in internal/recipe/new_session_pi_test.go.

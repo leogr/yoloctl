@@ -22,20 +22,26 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func TestChatEnrollmentConnectWorkerRetainsTheOriginalTarget(t *testing.T) {
-	const child = "YOLOCTL_TEST_ENROLLED_CONNECT_WORKER_CHILD"
-	if os.Getenv(child) != "1" {
-		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestChatEnrollmentConnectWorkerRetainsTheOriginalTarget$")
-		cmd.Env = append(os.Environ(), child+"=1")
-		if output, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("native connect worker fixture: %v\n%s", err, output)
-		}
-		return
-	}
+// enrolledBoxFixture is one enrolled box on a native test disk, with an
+// inspect that answers from a file. Its caller runs in a child process: the
+// native space context stays configured.
+type enrolledBoxFixture struct {
+	store  managedchat.Store
+	cfg    *agentbox.Config
+	room   *managedchat.Room
+	target chatConnectTarget
+	// inspect sets what the engine reports for the box.
+	inspect func(run container.Run, running bool)
+	// unexpected records every engine command besides inspection.
+	unexpected string
+}
+
+func newEnrolledBoxFixture(t *testing.T, agent, account string) enrolledBoxFixture {
+	t.Helper()
 	store, inventory := roomRuntimeFixture(t)
 	store.Space = "work"
 	cfg := &agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "worker", ID: managedchat.NewID(), Space: store.Space,
-		Agent: "none", Account: "none", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir()}
+		Agent: agent, Account: account, Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir()}
 	inventory.Declarations[cfg.Name] = cfg.ID
 	if err := os.Mkdir(filepath.Join(store.Disk, "config", "accounts"), 0700); err != nil {
 		t.Fatal(err)
@@ -121,6 +127,22 @@ exit 91
 			t.Fatal(err)
 		}
 	}
+	return enrolledBoxFixture{store: store, cfg: cfg, room: room, target: target, inspect: inspect, unexpected: unexpected}
+}
+
+func TestChatEnrollmentConnectWorkerRetainsTheOriginalTarget(t *testing.T) {
+	const child = "YOLOCTL_TEST_ENROLLED_CONNECT_WORKER_CHILD"
+	if os.Getenv(child) != "1" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestChatEnrollmentConnectWorkerRetainsTheOriginalTarget$")
+		cmd.Env = append(os.Environ(), child+"=1")
+		if output, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("native connect worker fixture: %v\n%s", err, output)
+		}
+		return
+	}
+	f := newEnrolledBoxFixture(t, "none", "none")
+	store, room, target, inspect, unexpected := f.store, f.room, f.target, f.inspect, f.unexpected
+	box := managedchat.Box{Name: f.cfg.Name, ID: f.cfg.ID}
 	previousResolver, previousServer, previousExec := newBoxStateResolver, requireChatParticipationServerFn, managedChatNativeExec
 	t.Cleanup(func() {
 		newBoxStateResolver, requireChatParticipationServerFn, managedChatNativeExec = previousResolver, previousServer, previousExec
