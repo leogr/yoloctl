@@ -313,3 +313,44 @@ func TestImportSelectsDestinationLimaHome(t *testing.T) {
 		t.Fatalf("source placement reused: %q", boot.VM.LimaHome)
 	}
 }
+
+// The destination keeps the name of a destroyed account and does not create
+// it. Starting the box refuses it: TestRequireAccountForLifecycle.
+func TestImportKeepsABoxWhoseAccountWasDestroyed(t *testing.T) {
+	t.Setenv("YOLOCTL_HOME", t.TempDir())
+	project, _, err := canonicalizeMountArg(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := spaceconfig.New("source", project, "personal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.AccountDiskUUID = "source-uuid"
+	source, settings, err := spaceconfig.Split(c, 1000, 1000, "source-generation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	box, err := yaml.Marshal(agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: "coder", Space: "source", Agent: "claude", Account: "personal", Image: "img:1",
+		Workdir: agentbox.Workdir{Mode: agentbox.WorkdirModeHost, Source: project, Canonical: project}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed := &controller.StoreBundle{Schema: 1, Settings: *settings, Accounts: map[string][]byte{}, Boxes: map[string][]byte{"coder": box}}
+	cmd := newSpaceImportCmd()
+	cmd.SetContext(t.Context())
+	if err := cmd.Flags().Set("backend", "lima"); err != nil {
+		t.Fatal(err)
+	}
+	boot, err := prepareImportedSpace(cmd, "copy", spacearchive.Manifest{Bootstrap: *source}, seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := agentbox.ParseManifest(seed.Boxes["coder"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if boot.Name != "copy" || got.Account != "personal" || seed.Settings.DefaultAccount != "personal" || len(seed.Accounts) != 0 {
+		t.Fatalf("box account %q, default %q, accounts %d", got.Account, seed.Settings.DefaultAccount, len(seed.Accounts))
+	}
+}

@@ -173,7 +173,7 @@ physical power loss.
 9. <a id="source-9"></a> [cmd/yoloctl/controller_mounts.go](../../cmd/yoloctl/controller_mounts.go#L37) — dependent checks and mount lifecycle.
 10. <a id="source-10"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L437-L468) — drain and bounded VM stop.
 11. <a id="source-11"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L293-L321) — `deleteSpaceRuntime`: verified runtime deletion.
-12. <a id="source-12"></a> [internal/controller/store.go](../../internal/controller/store.go#L147) — staged publication, checksums and activation.
+12. <a id="source-12"></a> [internal/controller/store.go](../../internal/controller/store.go#L163) — staged publication, checksums and activation.
 13. <a id="source-13"></a> [Archive lifecycle](../../cmd/yoloctl/space_archive.go#L1) — export/import and recovery.
 
 14. <a id="source-14"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L128-L194) — stopSpaceBoxes; concurrent grace, report fold and one reaper; `foldLaunchReports` in session_observe.go L126–171 and `stop-workloads` guard in controller_internal.go L275–309; `onlyStoppedRunMountBusy` follows wrappers and one-error joins.

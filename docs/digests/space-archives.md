@@ -42,6 +42,10 @@ size and checksum before allocating a VM. Backend selection defaults to Firecrac
 and generation identities. Box declarations are renamed to the destination;
 accounts retain their names and native contents. Boxes stay stopped and their
 runtime is rebuilt on explicit start. [1](#source-1) [2](#source-2)
+A destroyed account stays absent, also when it is the default or a box still
+selects it: the names are kept, and that box does not start until the account
+exists. Files under an undeclared account are refused.
+[5](#source-5) [30](#source-30)
 
 [FACT] Host grants are reused from the archive unless remapped with `--workdir`
 or repeated `--mount-map OLD=NEW`. An OLD that covers no host folder of the
@@ -188,3 +192,4 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 27. <a id="source-27"></a> [Restore completion and recovery](../../internal/spacearchive/chat_import.go#L172-L257) — `FinishChatImport` and its database proof, verified on `2b9b74d69` and accompanying changes.
 28. <a id="source-28"></a> [Second export regression](../../internal/spacearchive/chat_import_test.go#L72-L176) — completed import exports before chat starts.
 29. <a id="source-29"></a> [Old server folders](../../internal/spacearchive/box_data.go#L157-L303) — `restoreBoxData` classifies the archived server folder with `ArchivedChatServer`; `restoreRetiredChatServerData`; `TestRC5LegacyRoomJourney` in cmd/yoloctl/chat_rc5_journey_test.go runs an AIRC rc.5 room through export, both restore paths and repeat exports.
+30. <a id="source-30"></a> [Declaration checks](../../internal/controller/store.go#L77) — `StoreBundle.Documents`; `requireAccountForLifecycle` in cmd/yoloctl/agentauth.go refuses the start.

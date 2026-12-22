@@ -648,3 +648,16 @@ func TestOperatorCannotResumeHostMaintenance(t *testing.T) {
 		t.Fatal("operator resumed maintenance", err)
 	}
 }
+
+// A space may have no account left, but an inventory always says so.
+func TestStoreRequiresAnAccountInventory(t *testing.T) {
+	boot := &spaceconfig.Bootstrap{Name: "work", DiskID: strings.Repeat("a", 32), DiskUUID: "uuid", Mounts: []spaceconfig.Mount{{Source: "/work", Writable: true}}}
+	bundle := StoreBundle{Schema: 1, Settings: spaceconfig.Settings{SchemaVersion: 1, Name: "work", DefaultAccount: "personal", DefaultWorkdir: "/work"}}
+	if _, err := bundle.Documents(boot); err == nil {
+		t.Fatal("accepted a store without an account inventory")
+	}
+	bundle.Accounts = map[string][]byte{}
+	if _, err := bundle.Documents(boot); err != nil {
+		t.Fatalf("a space whose last account was destroyed: %v", err)
+	}
+}

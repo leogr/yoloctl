@@ -81,8 +81,11 @@ func (b StoreBundle) Documents(boot *spaceconfig.Bootstrap) (map[string][]byte, 
 	if _, err := b.Settings.Compose(boot); err != nil {
 		return nil, err
 	}
-	if _, ok := b.Accounts[b.Settings.DefaultAccount]; !ok {
-		return nil, errors.New("default account missing from configuration inventory")
+	// The default account, or one that a box selects, may have been destroyed.
+	// Its absence is kept; the box's start refuses it. An inventory without the
+	// accounts part is damaged.
+	if b.Accounts == nil {
+		return nil, errors.New("missing declaration inventory")
 	}
 	docs := make(map[string][]byte, len(b.Boxes)+len(b.Accounts)+1)
 	for name, raw := range b.Accounts {
@@ -115,11 +118,6 @@ func (b StoreBundle) Documents(boot *spaceconfig.Bootstrap) (map[string][]byte, 
 		}
 		if err := c.Validate(); err != nil {
 			return nil, fmt.Errorf("box %s: %w", name, err)
-		}
-		if c.Account != "none" {
-			if _, ok := b.Accounts[c.Account]; !ok {
-				return nil, fmt.Errorf("box %s references missing account %s", name, c.Account)
-			}
 		}
 		docs["boxes/"+name+".yaml"] = raw
 	}
