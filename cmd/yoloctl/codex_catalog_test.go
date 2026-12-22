@@ -361,8 +361,9 @@ esac
 		t.Fatal("package update in a retained legacy container:", err)
 	}
 	raw, err := os.ReadFile(filepath.Join(engine, "calls"))
-	calls := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	calls := strings.SplitN(strings.TrimSpace(string(raw)), "\n", 4) // the install's script has several lines
 	if err != nil || len(calls) != 4 || !slices.Equal(calls[:3], []string{"inspect coder", "inspect coder", "inspect coder"}) ||
+		strings.Count(calls[3], "exec --user ") != 1 ||
 		!strings.HasPrefix(calls[3], "exec --user "+agentnpm.User+" ") ||
 		!strings.Contains(calls[3], replacement+" ") || !strings.HasSuffix(calls[3], agentnpm.CodexPackage+"@latest") {
 		t.Fatalf("expected a single npm update on the replacement: %q, %v", raw, err)

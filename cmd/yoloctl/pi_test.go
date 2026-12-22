@@ -1,7 +1,11 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -9,8 +13,12 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentboximage"
+	"github.com/leogr/yoloctl/internal/agentnpm"
 	"github.com/leogr/yoloctl/internal/agentprofile"
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
+	"github.com/leogr/yoloctl/internal/spaceenv"
 )
 
 func TestPiManagedLaunchAndState(t *testing.T) {
@@ -138,5 +146,55 @@ func TestPiCatalogCompletion(t *testing.T) {
 		if !slices.Contains(got, "pi") {
 			t.Fatalf("%v does not complete Pi: %v", path, got)
 		}
+	}
+}
+
+// While another install replaces the files, a second update must not save a
+// model list: it would be the old version's, beside the new version.
+func TestPiUpdateWhileAnotherRunsSavesNoModelList(t *testing.T) {
+	const child = "YOLOCTL_TEST_PI_UPDATE_BUSY"
+	if os.Getenv(child) != "1" {
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestPiUpdateWhileAnotherRunsSavesNoModelList$")
+		cmd.Env = append(os.Environ(), child+"=1")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("native fixture failed: %v\n%s", err, out)
+		}
+		return
+	}
+	disk := t.TempDir()
+	config := filepath.Join(disk, "config")
+	if err := os.Mkdir(config, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := spaceenv.Configure(spaceenv.Context{
+		Schema: 1, Space: "work", DiskID: agentbox.NewIdentity(), DiskUUID: "fixture",
+		DiskMount: disk, ConfigDir: config, CatalogDir: spaceenv.CatalogRoot, HostConfigRoot: filepath.Join(disk, "host"),
+		UID: 1000, GID: 1000, Bundle: "fixture", Generation: "fixture",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	registry := modelcatalog.Registry{Root: t.TempDir()}
+	piUpdateRegistry = func() (modelcatalog.Registry, error) { return registry, nil }
+	engine, id := t.TempDir(), strings.Repeat("b", 64)
+	t.Setenv("YOLOCTL_TEST_PI_ENGINE", engine)
+	t.Setenv("PATH", engine+string(os.PathListSeparator)+os.Getenv("PATH"))
+	script := fmt.Sprintf(`#!/bin/sh
+printf '%%s\n' "$*" >>"$YOLOCTL_TEST_PI_ENGINE/calls"
+case "$*" in
+    inspect*) printf '%%s' '[{"Id":"%s","Name":"coder","State":{"Status":"running","Running":true,"StartedAt":"2026-01-01T00:00:00Z"}}]' ;;
+    *npm-install*) exit %d ;;
+    *) exit 97 ;;
+esac
+`, id, agentnpm.Busy)
+	if err := os.WriteFile(filepath.Join(engine, "nerdctl"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	err := installPiWithCatalog(t.Context(), container.NewWithOutput("work", io.Discard, io.Discard), id, "coder", "pi")
+	if !errors.Is(err, errNpmInstallRunning) {
+		t.Fatalf("busy update: %v", err)
+	}
+	calls, err := os.ReadFile(filepath.Join(engine, "calls"))
+	if err != nil || strings.Contains(string(calls), " cat -- ") {
+		t.Fatalf("read the files of an unfinished install: %q, %v", calls, err)
 	}
 }

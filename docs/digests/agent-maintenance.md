@@ -57,7 +57,16 @@ skips the automatic update. A skip from an unavailable profile, release
 source, installed version or final box inspection gives the cause and says
 the operation continues without an update. Caller cancellation during the version read
 or before the install ends the automatic update. Explicit updates reinstall even at the same
-version, which also repairs a cut-off install. The native installer, metadata
+version, which also repairs a cut-off install. npm moves the installed package
+to a fixed hidden name beside it and refuses to install while both folders
+exist, as a killed npm leaves them. So the install command first removes that
+one folder, only while the package's own folder is there and neither is a
+link. npm then holds a lock on the maintenance home until it exits, also when
+its caller is gone. A busy lock, or any other process of `yoloctl-maint` (an
+npm from before the lock), ends the install before npm starts, with a sentence
+that names the agent and the box. A package script that ends npm with the
+same status is an ordinary failure. An image without `flock` runs npm alone.
+[38](#source-38) The native installer, metadata
 reads and the process probe still run as sandbox with the fixed PATH. Install
 errors propagate with `--no-autoupdate` guidance for npm; when a follow-up
 `test ! -d /opt/yoloctl/npm` succeeds (the image predates the managed folder),
@@ -145,17 +154,17 @@ governs registry dial, TLS and response reads. [21](#source-21)
 
 ## Sources
 
-1. <a id="source-1"></a> [internal/agentnpm/agentnpm.go](../../internal/agentnpm/agentnpm.go#L1-L48) — `Prefix`, `User`, `Home`, `Cache`, `PackageJSON`.
+1. <a id="source-1"></a> [internal/agentnpm/agentnpm.go](../../internal/agentnpm/agentnpm.go#L1-L51) — `Prefix`, `User`, `Home`, `Cache`, `PackageJSON`.
 2. <a id="source-2"></a> [internal/features/features.go](../../internal/features/features.go#L86-L90) — `NPMGlobalPrefix`, the box user's prefix.
 3. <a id="source-3"></a> [internal/agentbox/compose.go](../../internal/agentbox/compose.go#L128-L147) — `AgentNpmPackage`.
 4. <a id="source-4"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L31-L74) — `RuntimeFeatures`.
 5. <a id="source-5"></a> [internal/features/agentnpm.go](../../internal/features/agentnpm.go#L1-L138) — runtime feature name, `LookupRuntime`, `npmInstaller`, `recipe`, `agentNpmInstallDockerfile`, `agentNpmFinalPath`.
 6. <a id="source-6"></a> [internal/features/features.go](../../internal/features/features.go#L424-L497) — `renderDockerfile`.
 7. <a id="source-7"></a> [Rendering regressions](../../internal/features/agentnpm_test.go#L1-L152) — tool vs agent, first supplier, appended/pinned/duplicate, OpenCode check, names.
-8. <a id="source-8"></a> [cmd/yoloctl/autoupdate.go](../../cmd/yoloctl/autoupdate.go#L124-L201) — `agentMaintenanceExecArgs`, `npmInstallGlobalAtLatest`, `predatesAgentNpm`, `npmInstallGlobalAtLatestArgs`, `fetchInstalledNpmVersion`.
-9. <a id="source-9"></a> [Native install argv](../../cmd/yoloctl/agent_distribution.go#L116-L195) — `nativeInstallArgs` uses the shared exec builder.
-10. <a id="source-10"></a> [Maintenance argv regression](../../cmd/yoloctl/autoupdate_test.go#L18-L70) — `TestNpmAgentMaintenanceUsesExplicitConfigPaths`, `TestNpmAgentMaintenanceEndsOptionsBeforeThePackage`.
-11. <a id="source-11"></a> [Target and failure regressions](../../cmd/yoloctl/container_target_test.go#L68-L215) — `TestMaintenanceExecsUseSystemPathAndExactlySelectedContainer`, `TestNpmMaintenanceFailureExplainsSystemPathAndAutoupdateOptOut`, `TestNpmMaintenanceOnABoxWithoutTheManagedFolderNamesRecreate`.
+8. <a id="source-8"></a> [cmd/yoloctl/autoupdate.go](../../cmd/yoloctl/autoupdate.go#L125-L196) — `agentMaintenanceExecArgs`, `npmInstallGlobalAtLatest`, `predatesAgentNpm`, `npmInstallGlobalAtLatestArgs`, `fetchInstalledNpmVersion`.
+9. <a id="source-9"></a> [Native install argv](../../cmd/yoloctl/agent_distribution.go#L116-L201) — `nativeInstallArgs` uses the shared exec builder.
+10. <a id="source-10"></a> [Maintenance argv regression](../../cmd/yoloctl/autoupdate_test.go#L19-L76) — `TestNpmAgentMaintenanceUsesExplicitConfigPaths`, `TestNpmAgentMaintenanceEndsOptionsBeforeThePackage`.
+11. <a id="source-11"></a> [Target and failure regressions](../../cmd/yoloctl/container_target_test.go#L70-L235) — `TestMaintenanceExecsUseSystemPathAndExactlySelectedContainer`, `TestNpmMaintenanceFailureExplainsSystemPathAndAutoupdateOptOut`, `TestNpmMaintenanceOnABoxWithoutTheManagedFolderNamesRecreate`.
 12. <a id="source-12"></a> [Explicit update](../../cmd/yoloctl/agent.go#L138-L174) — selected ID, probe and same-version install.
 13. <a id="source-13"></a> [internal/capabilities/capabilities.go](../../internal/capabilities/capabilities.go#L98-L102) — `AgentNpmReadCapability`;
     [`OriginAgent`](../../internal/capabilities/capabilities.go#L483) in the `Origin` constants.
@@ -164,12 +173,12 @@ governs registry dial, TLS and response reads. [21](#source-21)
 16. <a id="source-16"></a> [Image regression](../../internal/agentbox/resolved_image_test.go#L112-L197) — `TestResolvedImage_AgentNpmPackageSelectsTheManagedPrefix`, `TestResolvedImage_UnsuppliedAgentNpmInstallFollowsOCIFeatures`.
 17. <a id="source-17"></a> [scripts/smoke/image-ensure.sh](../../scripts/smoke/image-ensure.sh#L23-L27) — managed and user package paths, write refusal and forced update.
 18. <a id="source-18"></a> [scripts/smoke/common.sh](../../scripts/smoke/common.sh#L105-L128) — `smoke_check_image_identity` managed-prefix owner and mode.
-19. <a id="source-19"></a> [Package names](../../internal/agentnpm/agentnpm.go#L50-L70) — `ValidatePackage`, `ShellQuote`; used by `Profile.Validate` and the runtime-name parser; regressions in agentnpm_test.go and profile_test.go `TestValidate`.
+19. <a id="source-19"></a> [Package names](../../internal/agentnpm/agentnpm.go#L121-L141) — `ValidatePackage`, `ShellQuote`; used by `Profile.Validate` and the runtime-name parser; regressions in agentnpm_test.go and profile_test.go `TestValidate`.
 20. <a id="source-20"></a> [OCI alias check](../../internal/ocifeature/runtime_env.go#L318-L344) — `networkToolPrefixes`; regression `TestAliasGuardLeavesTheManagedNpmPrefixToLinkGuard`.
 21. <a id="source-21"></a> [Prepared lookups](../../cmd/yoloctl/autoupdate_prepare.go#L50) — optional npm preparation and fallback.
 22. <a id="source-22"></a> [Status rows and shared latest budget](../../cmd/yoloctl/agent_status.go#L119).
 23. <a id="source-23"></a> [Registry transport](../../internal/callerhttp/transport.go#L1) — request ownership and cancellation; `agentRegistryTransport` in cmd/yoloctl/agent_distribution.go.
-24. <a id="source-24"></a> [Autoupdate skip](../../cmd/yoloctl/autoupdate.go#L27-L125) — soft lookup errors and caller cancellation.
+24. <a id="source-24"></a> [Autoupdate skip](../../cmd/yoloctl/autoupdate.go#L28-L123) — soft lookup errors and caller cancellation.
 25. <a id="source-25"></a> [Bulk and explicit selection](../../cmd/yoloctl/agent.go#L190-L245).
 26. <a id="source-26"></a> [Agent update regression](../../cmd/yoloctl/agent_update_test.go#L71) — stopped boxes, uncertain statuses, no-op, explicit target and failure paths.
 27. <a id="source-27"></a> [Affirmative stopped status](../../cmd/yoloctl/box_cache.go#L131-L149).
@@ -183,4 +192,5 @@ governs registry dial, TLS and response reads. [21](#source-21)
 35. <a id="source-35"></a> [Inspect Codex runtime diagnostics](../../cmd/yoloctl/agentbox_inspect.go#L233-L265) — publication verification and `inspectPublishedCodexDefaults`;
     [`buildInspectReport`](../../cmd/yoloctl/agentbox_inspect.go#L507-L523) reports it without a declared model request.
 36. <a id="source-36"></a> [Image selection](../../internal/controller/image_agent_models.go#L49-L94) — marked Pi installations.
-37. <a id="source-37"></a> [Maintenance](../../cmd/yoloctl/pi_catalog.go#L30-L88) — `installPiWithCatalog`.
+37. <a id="source-37"></a> [Maintenance](../../cmd/yoloctl/pi_catalog.go#L33-L96) — `installPiWithCatalog`.
+38. <a id="source-38"></a> [Install after a cut](../../internal/agentnpm/agentnpm.go#L55-L119) — `installScript`, `InstallCommand`, `Busy`, `retiredFolder`; install_test.go runs a real npm killed after the move, the leftover rules, a running first install, npm ending with that status and an image without `flock`. `errNpmInstallRunning` in cmd/yoloctl/autoupdate.go, its sentence in `installAgentLatest`; `TestInstallWhileAnotherRunsSaysSo`.

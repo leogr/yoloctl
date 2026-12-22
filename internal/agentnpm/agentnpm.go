@@ -9,7 +9,10 @@
 package agentnpm
 
 import (
+	"crypto/sha1"
+	"encoding/base64"
 	"fmt"
+	"path"
 	"regexp"
 	"strings"
 )
@@ -48,7 +51,75 @@ const (
 // PackageJSON is the installed package's manifest under Prefix, the file the
 // installed version is read from.
 func PackageJSON(pkg string) string {
-	return Prefix + "/lib/node_modules/" + pkg + "/package.json"
+	return packageFolder(Prefix, pkg) + "/package.json"
+}
+
+func packageFolder(prefix, pkg string) string { return prefix + "/lib/node_modules/" + pkg }
+
+// Busy is InstallCommand's exit status when another install is running, and
+// only then: a package script can end npm with the same number.
+const Busy = 75
+
+// installScript runs the npm command that follows its three arguments: the
+// installed package's folder, its retiredFolder and the process folder.
+//
+// npm inherits the lock on User's home and holds it until it exits, also when
+// its caller or this shell is gone. A second npm at that time could lose its
+// result to the first one's rollback, so it does not start. An npm from before
+// this lock holds none, so any other process of User counts as an install.
+//
+// An npm that was killed can leave both package folders, and every later
+// install then fails with ENOTEMPTY: the retired one goes first. Without the
+// installed one it is the only copy and stays.
+//
+// An image without flock runs npm alone.
+const installScript = `folder=$1 retired=$2 proc=$3
+shift 3
+if command -v flock >/dev/null; then
+	exec 9<"$HOME"
+	flock -n 9 || exit 75
+	for p in "$proc"/[0-9]*; do
+		if [ -O "$p" ] && [ "$p" != "$proc/$$" ]; then exit 75; fi
+	done
+	if [ -d "$folder" ] && [ ! -L "$folder" ] && [ -d "$retired" ] && [ ! -L "$retired" ]; then
+		rm -rf -- "$retired"
+	fi
+fi
+"$@"
+status=$?
+if [ "$status" = 75 ]; then status=1; fi
+exit "$status"`
+
+// InstallCommand installs or updates pkg in Prefix. It runs as User, with Home
+// as HOME.
+func InstallCommand(pkg string) []string { return installCommand(Prefix, Cache, "/proc", pkg) }
+
+func installCommand(prefix, cache, proc, pkg string) []string {
+	folder := packageFolder(prefix, pkg)
+	return []string{
+		"sh", "-c", installScript, "npm-install", folder, retiredFolder(folder), proc,
+		"npm", "install", "-g",
+		// Skip both npmrc files the box user could write. npm rejects loading the
+		// same path twice, so use a separate absent file under the container's /dev.
+		"--userconfig=/dev/null",
+		"--globalconfig=/dev/yoloctl-maintenance.npmrc",
+		"--prefix=" + prefix,
+		"--cache=" + cache,
+		"--prefer-online",
+		// A published name may start with "-"; "--" keeps it the package.
+		"--",
+		pkg + "@latest",
+	}
+}
+
+var notAlphanumeric = regexp.MustCompile(`[^a-zA-Z0-9]+`)
+
+// retiredFolder is where npm moves folder while it installs another version:
+// beside it, named by npm's own rule (@npmcli/arborist lib/retire-path.js).
+func retiredFolder(folder string) string {
+	sum := sha1.Sum([]byte(folder))
+	hash := notAlphanumeric.ReplaceAllString(base64.StdEncoding.EncodeToString(sum[:]), "")
+	return path.Dir(folder) + "/." + path.Base(folder) + "-" + hash[:8]
 }
 
 // packageName accepts every name npm can publish or has published (legacy

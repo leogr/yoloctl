@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 
 	"github.com/containerd/platforms"
 	"github.com/leogr/yoloctl/internal/agentbox"
@@ -27,11 +28,13 @@ func installedPiModels(details *container.Details) (*modelcatalog.Catalog, error
 	return &table.Catalog, nil
 }
 
+var piUpdateRegistry = agentbox.CodexImageRegistry
+
 func installPiWithCatalog(ctx context.Context, c *container.Client, target, name, profile string) error {
 	if !spaceenv.Native() {
 		return npmInstallGlobalAtLatest(ctx, c, target, name, agentnpm.PiPackage)
 	}
-	registry, err := agentbox.CodexImageRegistry()
+	registry, err := piUpdateRegistry()
 	if err != nil {
 		return err
 	}
@@ -57,6 +60,11 @@ func installPiWithCatalog(ctx context.Context, c *container.Client, target, name
 	installErr := npmInstallGlobalAtLatest(ctx, c, target, name, agentnpm.PiPackage)
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	// The other install is still replacing the files. A list read now would
+	// stay beside the version it leaves.
+	if errors.Is(installErr, errNpmInstallRunning) {
+		return installErr
 	}
 	table, captureErr := modelcatalog.CapturePi(platform, func(paths ...string) ([]byte, error) {
 		details, err := c.Inspect(ctx, name)

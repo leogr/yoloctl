@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentnpm"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/container"
@@ -19,13 +20,14 @@ import (
 func TestNpmAgentMaintenanceUsesExplicitConfigPaths(t *testing.T) {
 	id := strings.Repeat("f", 64)
 	for _, tc := range []struct {
-		agent string
-		pkg   string
+		agent   string
+		pkg     string
+		retired string // from npm's own lib/retire-path.js
 	}{
-		{agent: "claude", pkg: "@anthropic-ai/claude-code"},
-		{agent: "codex", pkg: "@openai/codex"},
-		{agent: "opencode", pkg: "@opencode/cli"},
-		{agent: "pi", pkg: "@earendil-works/pi-coding-agent"},
+		{agent: "claude", pkg: "@anthropic-ai/claude-code", retired: "/opt/yoloctl/npm/lib/node_modules/@anthropic-ai/.claude-code-4SQjZdL4"},
+		{agent: "codex", pkg: "@openai/codex", retired: "/opt/yoloctl/npm/lib/node_modules/@openai/.codex-UhlDG7Kr"},
+		{agent: "opencode", pkg: "@opencode/cli", retired: "/opt/yoloctl/npm/lib/node_modules/@opencode/.cli-T64J5Zq5"},
+		{agent: "pi", pkg: "@earendil-works/pi-coding-agent", retired: "/opt/yoloctl/npm/lib/node_modules/@earendil-works/.pi-coding-agent-YATjPnCc"},
 	} {
 		t.Run(tc.agent, func(t *testing.T) {
 			profile, err := agentprofile.Lookup(tc.agent)
@@ -51,6 +53,10 @@ func TestNpmAgentMaintenanceUsesExplicitConfigPaths(t *testing.T) {
 				"--env", "HOME=/var/lib/yoloctl-maint",
 				"--env", "TMPDIR=/var/lib/yoloctl-maint",
 				id,
+			}
+			want = append(want, agentnpm.InstallCommand(tc.pkg)[:4]...) // the script, tested in internal/agentnpm
+			want = append(want,
+				"/opt/yoloctl/npm/lib/node_modules/"+tc.pkg, tc.retired, "/proc",
 				"npm", "install", "-g",
 				"--userconfig=/dev/null",
 				"--globalconfig=/dev/yoloctl-maintenance.npmrc",
@@ -58,8 +64,8 @@ func TestNpmAgentMaintenanceUsesExplicitConfigPaths(t *testing.T) {
 				"--cache=/var/lib/yoloctl-maint/.npm",
 				"--prefer-online",
 				"--",
-				tc.pkg + "@latest",
-			}
+				tc.pkg+"@latest",
+			)
 			if got := calls(); len(got) != 1 || !slices.Equal(got[0], want) {
 				t.Fatalf("npm install calls = %q, want one call %q", got, want)
 			}

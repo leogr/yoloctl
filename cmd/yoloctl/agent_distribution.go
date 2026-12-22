@@ -117,16 +117,20 @@ func fetchInstalledAgentVersion(ctx context.Context, c *container.Client, box st
 // target selects the container; name is the box name error remedies use.
 func installAgentLatest(ctx context.Context, c *container.Client, target, name string, p *agentprofile.Profile) error {
 	if p.NativeRelease == "" {
+		var err error
 		if agentprofile.ModelAdapterFor(p.Adapter) == agentprofile.ModelOpenCode && p.NpmPackage == modelcatalog.OpenCodePackage {
-			return installOpenCodeWithCatalog(ctx, c, target, name)
+			err = installOpenCodeWithCatalog(ctx, c, target, name)
+		} else if agentprofile.ModelAdapterFor(p.Adapter) == agentprofile.ModelPi && p.NpmPackage == agentnpm.PiPackage {
+			err = installPiWithCatalog(ctx, c, target, name, p.Name)
+		} else if agentprofile.ModelAdapterFor(p.Adapter) == agentprofile.ModelCodex && p.NpmPackage == agentnpm.CodexPackage {
+			err = installCodexWithCatalog(ctx, c, target, name)
+		} else {
+			err = npmInstallGlobalAtLatest(ctx, c, target, name, p.NpmPackage)
 		}
-		if agentprofile.ModelAdapterFor(p.Adapter) == agentprofile.ModelPi && p.NpmPackage == agentnpm.PiPackage {
-			return installPiWithCatalog(ctx, c, target, name, p.Name)
+		if errors.Is(err, errNpmInstallRunning) {
+			return fmt.Errorf("Another update of %s is still running in box %s. Try again when it has finished.", p.Name, name) //nolint:staticcheck // Approved user-facing copy.
 		}
-		if agentprofile.ModelAdapterFor(p.Adapter) == agentprofile.ModelCodex && p.NpmPackage == agentnpm.CodexPackage {
-			return installCodexWithCatalog(ctx, c, target, name)
-		}
-		return npmInstallGlobalAtLatest(ctx, c, target, name, p.NpmPackage)
+		return err
 	}
 	r, err := nativerelease.Lookup(p.NativeRelease)
 	if err != nil {

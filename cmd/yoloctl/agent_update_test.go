@@ -56,7 +56,7 @@ func runAgentUpdateFixture(t *testing.T, boxes []agentUpdateFixtureBox, flags ..
 		case "inspect":
 			actions = append(actions, "inspect "+call[3])
 		case "exec":
-			if call[4] == "yoloctl-maint" && call[14] == "npm" {
+			if call[4] == "yoloctl-maint" && slices.Contains(call[14:], "npm") {
 				actions = append(actions, "install "+names[call[13]])
 			} else {
 				actions = append(actions, call[8]+" "+names[call[7]])

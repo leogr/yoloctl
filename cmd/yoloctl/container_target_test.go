@@ -8,9 +8,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/agentnpm"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/spf13/cobra"
@@ -181,6 +183,24 @@ func TestNpmMaintenanceFailureExplainsSystemPathAndAutoupdateOptOut(t *testing.T
 	}
 	if !strings.Contains(err.Error(), "npm is unavailable on that PATH") || !strings.Contains(err.Error(), "--no-autoupdate") {
 		t.Fatalf("npm maintenance error lacks PATH and autoupdate guidance: %v", err)
+	}
+}
+
+// Another npm install in the box ends this one with a sentence of its own,
+// for Codex as for the other agents, without the PATH hint.
+func TestInstallWhileAnotherRunsSaysSo(t *testing.T) {
+	id := strings.Repeat("f", 64)
+	for _, agent := range []string{"claude", "codex"} {
+		c, calls := maintenanceTargetFixture(t, "[]")
+		t.Setenv("YOLOCTL_TEST_MAINTENANCE_EXEC_EXIT", strconv.Itoa(agentnpm.Busy))
+		profile, err := agentprofile.Lookup(agent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = installAgentLatest(t.Context(), c, id, "coder", profile)
+		if want := "Another update of " + agent + " is still running in box coder. Try again when it has finished."; err == nil || err.Error() != want || len(calls()) != 1 {
+			t.Fatalf("%s: %v, calls %q", agent, err, calls())
+		}
 	}
 }
 

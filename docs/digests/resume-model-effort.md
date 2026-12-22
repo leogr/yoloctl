@@ -130,7 +130,7 @@ the image and account catalogs when their versions are known. [36](#source-36)
 28. <a id="source-28"></a> [agy account models](../../internal/modelcatalog/agy.go#L81-L130) — `AgyCatalog.Table` and `Resolve`.
 29. <a id="source-29"></a> [Common lookup](../../internal/modelcatalog/lookup.go#L18-L135) — `Resolve`, `Report` and `Display`.
 30. <a id="source-30"></a> [Offline Pi capture](../../internal/modelcatalog/pi.go#L49-L190) — `PiFiles`, `NormalizePi`, `CapturePi` and `Registry.Pi`.
-31. <a id="source-31"></a> [Pi maintenance](../../cmd/yoloctl/pi_catalog.go#L15-L88) — `installedPiModels` and `installPiWithCatalog`.
+31. <a id="source-31"></a> [Pi maintenance](../../cmd/yoloctl/pi_catalog.go#L15-L96) — `installedPiModels` and `installPiWithCatalog`.
 
 32. <a id="source-32"></a> [Comparison](../../internal/agentsession/comparison.go#L104-L199) — `finishComparison`, `reportedSelection`. Re-read on `b2a4c8191` and accompanying changes.
 33. <a id="source-33"></a> [Origin association](../../internal/agentsession/apply.go#L220-L288) — `apply`. Re-read on `b2a4c8191` and accompanying changes.

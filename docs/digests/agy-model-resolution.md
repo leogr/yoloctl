@@ -46,8 +46,8 @@ stopped container must start before that update. [9](#source-9) [10](#source-10)
 
 1. <a id="source-1"></a> [Image capture](../../internal/controller/image_agent_models.go#L116-L130) — native release version from the selected image.
 2. <a id="source-2"></a> [Allocation](../../internal/agentbox/openshell_create_linux.go#L399-L413) — seed the exact new container.
-3. <a id="source-3"></a> [Maintenance](../../cmd/yoloctl/agent_distribution.go#L164-L186) — invalidate, install, record and enqueue.
-4. <a id="source-4"></a> [No-op version check](../../cmd/yoloctl/autoupdate.go#L82-L93) — reuse observed installed metadata.
+3. <a id="source-3"></a> [Maintenance](../../cmd/yoloctl/agent_distribution.go#L169-L191) — invalidate, install, record and enqueue.
+4. <a id="source-4"></a> [No-op version check](../../cmd/yoloctl/autoupdate.go#L83-L94) — reuse observed installed metadata.
 5. <a id="source-5"></a> [Native selection state](../../internal/modelcatalog/agy_state.go#L41-L168) — restore, select, publish and retire a space account.
 6. <a id="source-6"></a> [Independent capture](../../cmd/yoloctl/controller_agy_capture.go#L24-L112) — exact run, confined listing and publication.
 7. <a id="source-7"></a> [Checkpoint dispatch](../../internal/controller/server.go#L895-L931).

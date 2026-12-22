@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os/exec"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentnpm"
@@ -133,6 +134,8 @@ func agentMaintenanceExecArgs(containerID string, args ...string) []string {
 	}, args...)
 }
 
+var errNpmInstallRunning = errors.New("another npm install is running in the box")
+
 // npmInstallGlobalAtLatest invokes `npm install -g <pkg>@latest` inside
 // agentboxName as the agent maintenance user, into the agent's managed prefix
 // (internal/agentnpm), with that user's private home as start folder,
@@ -140,7 +143,7 @@ func agentMaintenanceExecArgs(containerID string, args ...string) []string {
 // to is writable by the box user. --prefer-online revalidates registry metadata
 // after the host-side version check detects drift. Both autoupdate and
 // `yoloctl agent update PROFILE` use this installer, which also repairs an
-// install that was cut off.
+// install that was cut off. npm alone does not (agentnpm.InstallCommand).
 // target is the selected container (name or exact ID) every exec uses; box
 // is the box name the recreate remedy names.
 func npmInstallGlobalAtLatest(ctx context.Context, c *container.Client, target, box, pkg string) error {
@@ -149,6 +152,10 @@ func npmInstallGlobalAtLatest(ctx context.Context, c *container.Client, target, 
 		return err
 	}
 	if err := c.Shell(ctx, npmInstallGlobalAtLatestArgs(id, pkg)...); err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == agentnpm.Busy {
+			return errNpmInstallRunning
+		}
 		if predatesAgentNpm(ctx, c, id) {
 			return fmt.Errorf("this box predates the managed agent folder %s, so its agent cannot be updated in place; recreate it: yoloctl box recreate %s --space %s", agentnpm.Prefix, box, c.Env())
 		}
@@ -166,8 +173,6 @@ func predatesAgentNpm(ctx context.Context, c *container.Client, id string) bool 
 }
 
 func npmInstallGlobalAtLatestArgs(containerID, pkg string) []string {
-	// Skip both npmrc files the box user could write. npm rejects loading the
-	// same path twice, so use a separate absent file under the container's /dev.
 	return append([]string{
 		"sudo", "nerdctl", "exec",
 		"--user", agentnpm.User,
@@ -176,17 +181,7 @@ func npmInstallGlobalAtLatestArgs(containerID, pkg string) []string {
 		"--env", "HOME=" + agentnpm.Home,
 		"--env", "TMPDIR=" + agentnpm.Home,
 		containerID,
-	},
-		"npm", "install", "-g",
-		"--userconfig=/dev/null",
-		"--globalconfig=/dev/yoloctl-maintenance.npmrc",
-		"--prefix="+agentnpm.Prefix,
-		"--cache="+agentnpm.Cache,
-		"--prefer-online",
-		// A published name may start with "-"; "--" keeps it the package.
-		"--",
-		pkg+"@latest",
-	)
+	}, agentnpm.InstallCommand(pkg)...)
 }
 
 // fetchInstalledNpmVersion returns the version of the agent's pkg installed in
