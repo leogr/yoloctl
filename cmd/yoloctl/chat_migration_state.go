@@ -217,11 +217,15 @@ func retireCompletedChatBoxData(ctx context.Context, space string, store managed
 	return retireMigratedChatBoxData(store, room)
 }
 
-func backupMigrationChat(ctx context.Context, store managedchat.Store, room *managedchat.Room) error {
-	return backupStoppedChat(ctx, store, room, chatMigrationBackupFile, false)
+// backupMigrationChat keeps the old room. noServer says that no container was
+// seen or recorded: v0.5.0 enabled a new room before it made the server, so
+// that room can still be without a database.
+func backupMigrationChat(ctx context.Context, store managedchat.Store, room *managedchat.Room, noServer bool) error {
+	mayBeEmpty := noServer && room.Schema == 1 && room.Generation == 2 && len(room.Members) == 0
+	return backupStoppedChat(ctx, store, room, chatMigrationBackupFile, false, mayBeEmpty)
 }
 
-func backupStoppedChat(ctx context.Context, store managedchat.Store, room *managedchat.Room, name string, keep bool) error {
+func backupStoppedChat(ctx context.Context, store managedchat.Store, room *managedchat.Room, name string, keep, mayBeEmpty bool) error {
 	base, err := layout.ChatRoomRelative(room.ID)
 	if err != nil {
 		return err
@@ -251,15 +255,26 @@ func backupStoppedChat(ctx context.Context, store managedchat.Store, room *manag
 		if previous == hex.EncodeToString(prospective.Sum(nil)) {
 			return atomicfile.SyncDir(dir)
 		}
+		mayBeEmpty = false // an empty room never replaces another backup
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	database, err := os.Lstat(filepath.Join(dir, "server", "data", "airc.sqlite3"))
-	if err != nil {
-		return err
+	data := filepath.Join(dir, "server", "data")
+	if mayBeEmpty {
+		entries, err := os.ReadDir(data)
+		if err != nil {
+			return err
+		}
+		mayBeEmpty = len(entries) == 0
 	}
-	if !database.Mode().IsRegular() {
-		return errors.New("managed chat database is not a regular file")
+	if !mayBeEmpty {
+		database, err := os.Lstat(filepath.Join(data, "airc.sqlite3"))
+		if err != nil {
+			return err
+		}
+		if !database.Mode().IsRegular() {
+			return errors.New("managed chat database is not a regular file")
+		}
 	}
 	file, err := os.CreateTemp(dir, ".pre-service-backup-*")
 	if err != nil {

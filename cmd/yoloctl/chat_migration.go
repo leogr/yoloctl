@@ -215,7 +215,7 @@ func migrateChatRoom(ctx context.Context, space string, store managedchat.Store,
 	}
 	if room.Backend == "" {
 		if !record.ServiceMayRun {
-			if err := backupMigrationChat(ctx, store, room); err != nil {
+			if err := backupMigrationChat(ctx, store, room, old == nil && record.ContainerID == ""); err != nil {
 				return chatNotMoved, pending("back up managed chat", err)
 			}
 			if !record.NoDeclaration {

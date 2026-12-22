@@ -64,7 +64,9 @@ whose provisional service already runs skips that check. Native admission
 pins the room and the exact old container, if any; none is created. The stop
 is bound to that run through the session-aware teardown, and the cold backup
 `pre-service-backup.tar` of the declaration, database and artifacts waits for
-proven absence or native inactivity. The old declaration moves to
+proven absence or native inactivity. The database may be missing only in a new
+room where no server container is observed or recorded and whose data folder is empty; its backup is
+the declaration alone. The old declaration moves to
 `pre-service-box.yaml` before the service spelling is published. If the person
 had deleted the old server box, neither a declaration nor a container exists:
 the record says so, a resume checks it again, and box-data folders at that
@@ -76,7 +78,7 @@ then it removes the exact stopped container, moves its box-data folders to
 A resumed move finishes forward from the saved identities and backup,
 accepting only the exact settlement of a channel lifecycle carried across it;
 an earlier build's unfinished restoration of the old declaration is completed
-first. A room that never ran selects its spelling and reads its paths before
+first. A reservation that is unprepared or has runtime disabled selects its spelling and reads its paths before
 admission, creates its directory only after it, and sheds the old backend
 with no backup and no start. Upgrade also retires folders left by an earlier
 completed move when the withdrawn declaration proves ownership and the old

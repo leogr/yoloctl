@@ -207,7 +207,7 @@ func backupBeforeChatAccessUpgrade(ctx context.Context, store managedchat.Store,
 		return err
 	}
 	if present {
-		return backupStoppedChat(ctx, store, room, chatAccessUpgradeBackup, true)
+		return backupStoppedChat(ctx, store, room, chatAccessUpgradeBackup, true, false)
 	}
 	if !room.Backend.IsService() {
 		return legacychat.Error(store.Space)
@@ -246,7 +246,7 @@ func backupBeforeChatAccessUpgrade(ctx context.Context, store managedchat.Store,
 	if err := beginChatAccessUpgrade(ctx, room); err != nil {
 		return err
 	}
-	return backupStoppedChat(ctx, store, room, chatAccessUpgradeBackup, true)
+	return backupStoppedChat(ctx, store, room, chatAccessUpgradeBackup, true, false)
 }
 
 func verifyUpgradeSource(ctx context.Context, store managedchat.Store, room *managedchat.Room, control managedchat.Control) error {

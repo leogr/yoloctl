@@ -384,7 +384,7 @@ func TestChatUpgradeResumesAtEveryStep(t *testing.T) {
 		if err := writeChatMigration(store, room, &chatMigrationRecord{DiskID: room.DiskID, RoomID: room.ID, ServerID: room.Server.ID, Generation: room.Generation, OriginalManifest: original}); err != nil {
 			t.Fatal(err)
 		}
-		if err := backupMigrationChat(t.Context(), store, room); err != nil {
+		if err := backupMigrationChat(t.Context(), store, room, false); err != nil {
 			t.Fatal(err)
 		}
 		base, _ := layout.ChatRoomRelative(room.ID)
@@ -569,7 +569,7 @@ func TestChatUpgradeColdBackupIncludesSQLiteSidecarsAndArtifacts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := backupMigrationChat(t.Context(), store, room); err != nil {
+	if err := backupMigrationChat(t.Context(), store, room, false); err != nil {
 		t.Fatal(err)
 	}
 	backup := filepath.Join(store.Disk, base, chatMigrationBackupFile)
@@ -577,7 +577,7 @@ func TestChatUpgradeColdBackupIncludesSQLiteSidecarsAndArtifacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := backupMigrationChat(t.Context(), store, room); err != nil {
+	if err := backupMigrationChat(t.Context(), store, room, false); err != nil {
 		t.Fatal(err)
 	}
 	after, err := os.Stat(backup)
