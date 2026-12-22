@@ -93,7 +93,9 @@ same way. Without `--force` they refuse while a box names the item, a
 declaration is invalid or a space is unavailable. [41](#source-41)
 
 [FACT] `space list --json` lists VM runtime metadata and the saved data
-disk size when available. Box state JSON includes dimensions and optional reasons.
+disk size when available. A Firecracker VM that can't be read is a row with the
+status `Unavailable` and its reason; the other rows stay. [42](#source-42)
+Box state JSON includes dimensions and optional reasons.
 Read each command's writer for keys, omission rules and units; JSON shape is
 not inferred from its human table. The cited list writers produce `[]` when
 empty. [4](#source-4) [5](#source-5) [6](#source-6)
@@ -163,7 +165,7 @@ adding a new command. [3](#source-3) [11](#source-11)
 2. <a id="source-2"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L52) — box command tree, create defaults and `ensureAgentboxAbsent`; `newAgentboxCreateCmd` at L1059, Args/RunE validation at L1101–L1113.
 3. <a id="source-3"></a> [internal/boxstate/boxstate.go](../../internal/boxstate/boxstate.go#L23-L339) — `Depth` through `ResolveSpace`.
 4. <a id="source-4"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1464) — space JSON and unavailable declarations.
-5. <a id="source-5"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1671) — runtime list JSON and saved data disk bytes.
+5. <a id="source-5"></a> [cmd/yoloctl/space.go](../../cmd/yoloctl/space.go#L1677-L1734) — runtime list JSON and table, saved data disk bytes.
 6. <a id="source-6"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L3748-L3812) — box state JSON.
 7. <a id="source-7"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L187) — remote/user/runtime exit classification.
 8. <a id="source-8"></a> [cmd/yoloctl/main.go](../../cmd/yoloctl/main.go#L216) — shared root definitions and TUI.
@@ -201,3 +203,4 @@ adding a new command. [3](#source-3) [11](#source-11)
 39. <a id="source-39"></a> [Palette value matching](../../internal/tui/tui.go#L1998) — `matchCandidates`, shared by displayed suggestions and the delayed Tab. Regression in `palette_equals_completion_test.go`.
 40. <a id="source-40"></a> [Host completion scope](../../cmd/yoloctl/completion_host_scope_test.go#L21) — running audit space selection, operator and box-filter controls, actual equals completion protocol, native worker workdir projection.
 41. <a id="source-41"></a> [Catalog references](../../cmd/yoloctl/catalog.go#L412-L459) — `boxReferrers`.
+42. <a id="source-42"></a> [internal/firecracker/driver_linux.go](../../internal/firecracker/driver_linux.go#L44-L55) — `ListForDisplay`; `TestSpaceListShowsAnUnreadableSpaceBesideTheOthers`.

@@ -38,6 +38,23 @@ func (d Driver) LogPath(name string) (string, error) {
 	return filepath.Join(p, "vm.log"), e
 }
 func (d Driver) List(ctx context.Context) ([]vmapi.Instance, error) {
+	return d.list(ctx, d.readInstance)
+}
+
+// ListForDisplay is List for a view: a VM that can't be read is a row that says
+// why, and hides no other VM. It proves nothing about that VM, so effects and
+// totals use List.
+func (d Driver) ListForDisplay(ctx context.Context) ([]vmapi.Instance, error) {
+	return d.list(ctx, func(ctx context.Context, name, dir string) (vmapi.Instance, error) {
+		row, e := d.readInstance(ctx, name, dir)
+		if e != nil && ctx.Err() == nil {
+			return vmapi.Instance{Name: name, Status: "Unavailable", StatusDetail: e.Error(), VMType: d.Kind(), Dir: dir}, nil
+		}
+		return row, e
+	})
+}
+
+func (d Driver) list(ctx context.Context, read func(context.Context, string, string) (vmapi.Instance, error)) ([]vmapi.Instance, error) {
 	home, e := layout.FirecrackerHome()
 	if e != nil {
 		return nil, e
@@ -58,7 +75,7 @@ func (d Driver) List(ctx context.Context) ([]vmapi.Instance, error) {
 		if e != nil {
 			return nil, e
 		}
-		row, e := d.readInstance(ctx, item.Name(), dir)
+		row, e := read(ctx, item.Name(), dir)
 		if e != nil {
 			return nil, e
 		}

@@ -364,6 +364,23 @@ func (*Client) List(ctx context.Context) ([]Instance, error) {
 	if spaceenv.Native() {
 		return lima.New().List(ctx)
 	}
+	return listAdapters(ctx, vmapi.Driver.List)
+}
+
+// ListForDisplay is List for a view on the host. An adapter that can show a VM
+// it can't read does so, instead of failing for every VM.
+func (*Client) ListForDisplay(ctx context.Context) ([]Instance, error) {
+	return listAdapters(ctx, func(d vmapi.Driver, ctx context.Context) ([]Instance, error) {
+		if view, ok := d.(interface {
+			ListForDisplay(context.Context) ([]Instance, error)
+		}); ok {
+			return view.ListForDisplay(ctx)
+		}
+		return d.List(ctx)
+	})
+}
+
+func listAdapters(ctx context.Context, list func(vmapi.Driver, context.Context) ([]Instance, error)) ([]Instance, error) {
 	registry.RLock()
 	kinds := make([]string, 0, len(registry.factories))
 	for k := range registry.factories {
@@ -378,7 +395,7 @@ func (*Client) List(ctx context.Context) ([]Instance, error) {
 		if err != nil {
 			return nil, err
 		}
-		rows, err := d.List(ctx)
+		rows, err := list(d, ctx)
 		if err != nil {
 			return nil, err
 		}

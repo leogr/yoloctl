@@ -3,6 +3,7 @@
 package firecracker
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -143,4 +144,55 @@ func TestSetResourcesRequiresTheSpacesOwnInstance(t *testing.T) {
 		t.Fatal("rewrote another space's configuration")
 	}
 	requireConfig(t, dir, other)
+}
+
+// Only the view shows a VM that can't be read. The strict list, which effects
+// and totals use, still fails, and a canceled view is no row.
+func TestListForDisplayKeepsTheStrictListStrict(t *testing.T) {
+	dir, c := resourceFixture(t, "cut")
+	d := Driver{}
+	healthy, e := d.InstanceDir("healthy")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = os.MkdirAll(healthy, 0700); e != nil {
+		t.Fatal(e)
+	}
+	c.Name = "healthy"
+	if e = WriteConfig(healthy, c); e != nil {
+		t.Fatal(e)
+	}
+	dead, e := identity(os.Getpid())
+	if e != nil {
+		t.Fatal(e)
+	}
+	dead.Start += "0"
+	if e = writeState(dir, runtimeState{Helper: dead, Dir: "/tmp/yfc-fixture", LaunchPending: true}); e != nil {
+		t.Fatal(e)
+	}
+	_, want := d.List(t.Context())
+	if want == nil {
+		t.Fatal("the strict list accepted an interrupted launch")
+	}
+	rows, e := d.ListForDisplay(t.Context())
+	if e != nil || len(rows) != 2 {
+		t.Fatalf("rows %+v, %v", rows, e)
+	}
+	if r := rows[0]; r.Name != "cut" || r.Status != "Unavailable" || r.StatusDetail != want.Error() || r.Dir != dir || r.VMType != d.Kind() {
+		t.Errorf("unreadable row %+v", r)
+	}
+	if r := rows[1]; r.Name != "healthy" || r.Status != "Stopped" || r.StatusDetail != "" {
+		t.Errorf("healthy row %+v", r)
+	}
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, e = d.ListForDisplay(canceled); e == nil {
+		t.Error("a canceled view reported rows")
+	}
+	if e = os.WriteFile(filepath.Join(filepath.Dir(dir), "stray"), nil, 0600); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = d.ListForDisplay(t.Context()); e == nil {
+		t.Error("an unusable instances folder reported rows")
+	}
 }

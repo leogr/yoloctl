@@ -19,7 +19,8 @@ type Mount struct {
 type Instance struct {
 	Name   string `json:"name"`
 	Status string `json:"status"`
-	// StatusDetail explains a live VM paused for host storage recovery.
+	// StatusDetail explains a live VM paused for host storage recovery, or
+	// why a view could not read the VM.
 	StatusDetail string `json:"status_detail,omitempty"`
 	VMType       string `json:"vmType"`
 	Arch         string `json:"arch"`

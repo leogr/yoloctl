@@ -87,7 +87,7 @@ mounts, controller bundle and generation. [8](#source-8) [15](#source-15) [16](#
 16. <a id="source-16"></a> [deployment](../../cmd/yoloctl/controller_deploy.go#L171) — `startControllerSpace`.
 17. <a id="source-17"></a> [Vsock acknowledgment](../../internal/firecracker/api.go#L52) — `DialGuest`.
 18. <a id="source-18"></a> [Bootstrap API](../../internal/firecracker/api.go#L17) — `API`, `apiRequest`.
-19. <a id="source-19"></a> [Driver.Create](../../internal/firecracker/driver_linux.go#L130-L176), `prepareInstance` (lines 584–601) and `removeInstanceDir` (lines 492–497) in the same file, verified at `c002090eddcdca313757a08ecf853fbffc5779d6` and accompanying changes.
+19. <a id="source-19"></a> [Driver.Create](../../internal/firecracker/driver_linux.go#L147-L193), `prepareInstance` (lines 601–618) and `removeInstanceDir` (lines 509–514) in the same file, verified at `c002090eddcdca313757a08ecf853fbffc5779d6` and accompanying changes.
 20. <a id="source-20"></a> [Instance and disk paths](../../internal/layout/layout.go#L290-L301) — `FirecrackerInstanceDir`, `FirecrackerDiskDir`.
 21. <a id="source-21"></a> [Creation tests](../../internal/firecracker/interrupted_create_linux_test.go#L17-L111) — `TestInterruptedCreateLeavesNoVMToStart`, `TestCreatePreservesExistingVMWithMissingKey`.
 22. <a id="source-22"></a> [startControllerSpaceImpl](../../cmd/yoloctl/controller_deploy.go#L323-L345) and `TestImageUpdateResumesAfterInterruptedCreate` in `cmd/yoloctl/space_image_interrupted_create_linux_test.go` (lines 54–106).

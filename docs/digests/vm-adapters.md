@@ -70,4 +70,4 @@ observations. [5](#source-5)
 11. <a id="source-11"></a> [Deployment](../../cmd/yoloctl/controller_deploy.go#L234) — `startControllerSpaceImpl` before compatibility/disk work.
 12. <a id="source-12"></a> [Adapter dispatch](../../internal/vm/vm.go#L86) — optional `ValidateInstancePaths`.
 13. <a id="source-13"></a> [Lima entry points](../../internal/lima/lima.go#L41) — `Client.Create`, `Client.Start` before subprocesses.
-14. <a id="source-14"></a> [Firecracker instance lookup](../../internal/firecracker/driver_linux.go#L73) — `Lookup` and the shared inventory reader.
+14. <a id="source-14"></a> [Firecracker instance lookup](../../internal/firecracker/driver_linux.go#L90) — `Lookup` and the shared inventory reader.

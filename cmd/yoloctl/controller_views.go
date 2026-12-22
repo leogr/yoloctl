@@ -289,7 +289,7 @@ func savedMemoryBytes(saved string) uint64 {
 }
 
 func controllerSpaceList(cmd *cobra.Command, _ []string) error {
-	instances, err := vmhost.New().List(cmd.Context())
+	instances, err := vmhost.New().ListForDisplay(cmd.Context())
 	if err != nil {
 		return err
 	}
