@@ -3230,22 +3230,17 @@ func isContainerGone(err error) bool {
 // ordinary boxes have no immutable ID, so a later box of the same name,
 // account and agent would otherwise inherit the conversation. The kept
 // declaration lets a repeated destroy finish. A manifest removal failure is
-// a warning (the runtime teardown already succeeded); a missing file is fine.
+// returned to the caller; a missing file is fine.
 func removeAgentboxConfig(space, name string) error {
 	if err := removeSessionRecordFn(space, name); err != nil {
 		return fmt.Errorf("box %s runtime was removed, but its conversation record could not be removed (%w); its declaration is kept. Inspect the cause, then run yoloctl box destroy %s --space %s again to finish", name, err, name, space)
 	}
-	if cfg, err := agentbox.Load(space, name); err == nil {
-		if err := cfg.Delete(); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			cliWarn(logging.Box, "removing box manifest %s: %v", name, err)
-		}
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		// Couldn't load (parse/migration error) — try a direct unlink.
-		if path, perr := layout.BoxPath(space, name); perr == nil {
-			if rerr := manifestio.Remove(path); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
-				cliWarn(logging.Box, "removing box manifest %s: %v", name, rerr)
-			}
-		}
+	path, err := layout.BoxPath(space, name)
+	if err != nil {
+		return err
+	}
+	if err := manifestio.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("removing box manifest %s: %w", name, err)
 	}
 	return nil
 }
