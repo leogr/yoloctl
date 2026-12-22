@@ -163,7 +163,7 @@ func (e *OutcomeUnknown) Error() string {
 	if space == "" {
 		space = "SPACE"
 	}
-	return fmt.Sprintf("interrupted: %s did not finish; read the state with yoloctl space operation %s %s; do not replay it: %v", method, space, e.ID, e.Cause)
+	return fmt.Sprintf("interrupted: %s did not finish. On the host, inspect yoloctl space operation %s %s; do not replay it: %v", method, space, e.ID, e.Cause)
 }
 func (e *OutcomeUnknown) Unwrap() error { return e.Cause }
 

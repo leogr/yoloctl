@@ -29,7 +29,7 @@ func (r Receipt) interruptionText(space string) string {
 	if space == "" {
 		space = "SPACE"
 	}
-	detail := "not observed; read the state with yoloctl space operation " + space + " " + r.ID
+	detail := "not observed. On the host, inspect yoloctl space operation " + space + " " + r.ID
 	if o := r.Observation; o != nil {
 		detail = "closing observation at " + o.At.Format(time.RFC3339Nano)
 		if o.Reason != "" {

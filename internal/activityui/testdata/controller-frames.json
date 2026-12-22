@@ -60,7 +60,7 @@
           ]
         },
         "source": "history",
-        "explanation": "interrupted: test.evidence did not finish; not observed; read the state with yoloctl space operation work test-request-0123456789"
+        "explanation": "interrupted: test.evidence did not finish; not observed. On the host, inspect yoloctl space operation work test-request-0123456789"
       }
     ],
     "history_complete": true
