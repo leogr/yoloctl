@@ -4,6 +4,7 @@ Verification: `272abb082790962572505495756706d40d73f06c` and accompanying N1/N2 
 Caller and request deadlines re-read at `c6eca54e3cbaaba438bc3cd130a6d19e115ff5c5` and accompanying changes. A drain its caller ends verified on `f57e5f5bfc8200dfc4e7ca47de8cd9916abcdb60` and accompanying changes. A rendered failure's message on `ExitError` at `02bc8eb92737785f679257bff9aa85ff01692ea5` and accompanying changes.
 Worker drain and opening-exchange fail-safes verified on `608fe76786cd0cd7bfa4ea8ad3c436d60c048356` and accompanying changes.
 Storage verification route re-read at `b467b7db965825f46b0de9b3b48b992269595df8` and accompanying changes.
+Exec input handling verified at `5e00f928a404fb7027186acd35df045a548ff1c8` and accompanying changes.
 
 Catalog load reuse verified on `5a4b9acf13bce7f18501300ad49117613ee08a91` and accompanying changes.
 
@@ -55,7 +56,10 @@ does not grant effects. [28](#source-28) [29](#source-29) [30](#source-30) Stdou
 terminal calls relay a PTY, resize and signals. Managed attachments additionally
 relay a private duplex session channel, with independent input credits and
 no snapshot parsing from stdout. [21](#source-21) Stdin EOF does not stop output;
-input credits bound buffering. The inherited checkpoint stream has one physical
+input credits bound buffering. The initiating `box exec` client forwards bytes
+returned with a read error before sending EOF. On remote success it returns
+any local input failure already observed, without waiting for a blocked read.
+[17](#source-17) [14](#source-14) The inherited checkpoint stream has one physical
 owner for effect, image, advisory and original-handoff checks; canceled waiters
 leave active exchanges untouched. Fully received parent uncertainty survives
 concurrent cancellation. [32](#source-32) Untouched local cancellation also
@@ -152,8 +156,8 @@ stopped or unavailable targets return known refusals. SSH handshake, channel and
 PTY preparation precede command permission; setup releases immediately before the
 exec request. Setup failures say the command was not started. A lost exec-request
 reply, later interruption or missing remote exit status records non-fencing
-`interrupted`: queryable, never replayed and never reserving its box. Known
-remote exits keep their status; legacy exec outcomes migrate on controller startup. [2](#source-2) [13](#source-13) [25](#source-25)
+`interrupted`: queryable, never replayed and never reserving its box. Receipts
+keep known remote exit statuses. Legacy exec outcomes migrate on controller startup. [2](#source-2) [13](#source-13) [25](#source-25)
 
 [FACT] Unit/PTY tests exercise frame/scope rejection, byte streams, flow control,
 resize/final output, signal status, cancellation, revocation, failed receipt
@@ -184,10 +188,10 @@ this test seam does not change server authorization. [19](#source-19)
 11. <a id="source-11"></a> [internal/controller/catalogs.go](../../internal/controller/catalogs.go#L16) — CatalogSnapshot.
 12. <a id="source-12"></a> [internal/controller/server.go](../../internal/controller/server.go#L158) — Drain, admission, recovery refusal, receipts and stream dispatch.
 13. <a id="source-13"></a> [internal/controller/receipts.go](../../internal/controller/receipts.go#L103) — authorizedCommand, interrupt, Recover, Begin, retention.
-14. <a id="source-14"></a> [internal/controller/protocol_test.go](../../internal/controller/protocol_test.go#L21) — recovery, framing, stream, drain and publication regressions; `drain_caller_test.go` a drain its caller ends.
+14. <a id="source-14"></a> [internal/controller/protocol_test.go](../../internal/controller/protocol_test.go#L365-L426) — `TestExecInputReadError`, `TestExecExitDoesNotWaitForStdin` and other stream, recovery, framing, drain and publication regressions; `drain_caller_test.go` a drain its caller ends.
 15. <a id="source-15"></a> [internal/controller/worker_test.go](../../internal/controller/worker_test.go#L114) — worker byte streams, PTY and cancellation regressions.
 16. <a id="source-16"></a> [scripts/smoke/space-archive.sh](../../scripts/smoke/space-archive.sh#L1) — archive runtime smoke; controller-operator sibling covers live operator RPC.
-17. <a id="source-17"></a> [internal/controller/client.go](../../internal/controller/client.go#L166) — Call, methodHasInput.
+17. <a id="source-17"></a> [internal/controller/client.go](../../internal/controller/client.go#L176-L529) — `Call`, including stdin and exit handling, and `methodHasInput`.
 18. <a id="source-18"></a> [internal/controller/transport.go](../../internal/controller/transport.go#L39) — bounded graceful commandTransport.Close; subprocess regressions in transport_test.go.
 19. <a id="source-19"></a> [cmd/yoloctl/controller_client_test.go](../../cmd/yoloctl/controller_client_test.go#L149) — stubOperatorClient and frontend guard/routing regressions; host-offline fixture in controller_test.go.
 20. <a id="source-20"></a> [cmd/yoloctl/controller_client.go](../../cmd/yoloctl/controller_client.go#L44) — loadOperatorClient and selectControllerTarget; production metadata loader unchanged.

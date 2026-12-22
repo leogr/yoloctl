@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/iotest"
+	"testing/synctest"
 	"time"
 
 	"github.com/leogr/yoloctl/internal/safepath"
@@ -358,6 +360,69 @@ func TestStreamPreservesBytesEOFAndStatus(t *testing.T) {
 	if out.String() != "exact\r\n\x00bytes" || stderr.String() != "separate\x00stderr" {
 		t.Fatalf("changed stream: %q / %q", out.String(), stderr.String())
 	}
+}
+
+func TestExecInputReadError(t *testing.T) {
+	readErr := errors.New("input file unreadable")
+	for _, tc := range []struct {
+		name   string
+		method string
+		same   bool
+		end    error
+		status int
+		want   error
+	}{
+		{"after bytes", "box.exec", false, readErr, 0, readErr},
+		{"with bytes", "box.exec", true, readErr, 0, readErr},
+		{"normal EOF", "box.exec", true, io.EOF, 0, nil},
+		{"remote failure", "box.exec", true, readErr, 17, nil},
+		{"attach", "box.attach", true, readErr, 0, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const prefix = "first row\n"
+			in := io.MultiReader(strings.NewReader(prefix), iotest.ErrReader(tc.end))
+			if tc.same {
+				in = iotest.DataErrReader(in)
+			}
+			s := &Server{Hello: hello(), Operations: map[string]Operation{tc.method: {}},
+				Execute: func(_ context.Context, _ Principal, _ Request, s Streams) (int, error) {
+					_, err := io.Copy(s.Out, s.In)
+					return tc.status, err
+				},
+			}
+			var out bytes.Buffer
+			err := invoke(t, s, request(tc.method), in, &out, io.Discard)
+			if out.String() != prefix {
+				t.Fatalf("received %q, want %q", out.String(), prefix)
+			}
+			if tc.status != 0 {
+				var exit *ExitError
+				if !errors.As(err, &exit) || exit.Status != tc.status {
+					t.Fatalf("lost remote status %d: %v", tc.status, err)
+				}
+			} else if !errors.Is(err, tc.want) {
+				t.Fatalf("got %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestExecExitDoesNotWaitForStdin(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		in, writer := io.Pipe()
+		defer func() { _ = writer.Close() }()
+		s := &Server{Hello: hello(), Operations: map[string]Operation{"box.exec": {}},
+			Execute: func(_ context.Context, _ Principal, _ Request, s Streams) (int, error) {
+				_, err := io.CopyN(io.Discard, s.In, 1)
+				return 0, err
+			},
+		}
+		// The command needs one byte. Its caller owns the still-open pipe.
+		err := invoke(t, s, request("box.exec"), io.MultiReader(strings.NewReader("x"), in), io.Discard, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
 }
 
 func TestStreamInputFlowControlBeyondWindow(t *testing.T) {

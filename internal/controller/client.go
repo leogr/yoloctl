@@ -287,12 +287,21 @@ func Call(parent context.Context, conn io.ReadWriteCloser, hello Hello, req Requ
 	interactiveView := req.Method == ExecAttachMethod && len(req.Flags["interactive"]) == 1 && req.Flags["interactive"][0] == "true"
 	viewInputCredit := make(chan struct{}, 1)
 	viewInputCredit <- struct{}{}
+	// Only the originating exec reports local read failures. Its single
+	// reader can finish after the command exits, so neither waits for the other.
+	var execInputErr chan error
+	if req.Method == "box.exec" {
+		execInputErr = make(chan error, 1)
+	}
 	startInput := func(view bool) {
 		go func() {
 			if streams.In != nil {
 				buf := make([]byte, 32768)
 				for {
 					n, err := streams.In.Read(buf)
+					if execInputErr != nil && err != nil && !errors.Is(err, io.EOF) {
+						execInputErr <- err
+					}
 					if n > 0 {
 						if view {
 							select {
@@ -483,7 +492,12 @@ func Call(parent context.Context, conn io.ReadWriteCloser, hello Hello, req Requ
 				return &ImageInterrupted{JobID: f.ImageRetryJob, Retryable: true, Cause: errors.New(f.Error)}
 			}
 			if f.Status == 0 && f.Error == "" {
-				return nil
+				select {
+				case err := <-execInputErr:
+					return err
+				default:
+					return nil
+				}
 			}
 			if f.State != "" && f.State != "interrupted" && f.State != "uncertain" && f.State != "command-uncertain" {
 				return &OutcomeUnknown{ID: req.ID, Cause: errors.New("unexpected controller result state"), Method: req.Method, Space: req.Space}

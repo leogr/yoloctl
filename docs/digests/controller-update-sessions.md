@@ -94,4 +94,4 @@ fakes; no live VM update was run. [4](#source-4)
 5. <a id="source-5"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L340-L421) — `maybeAutoAttachOrStartSession`.
 6. <a id="source-6"></a> [Startup sampling](../../cmd/yoloctl/session_observe.go#L241-L288) — launch-scoped observation. `trackedLaunch.launch` uses it before releasing the box lock.
 7. <a id="source-7"></a> [Typed worker failure](../../cmd/yoloctl/controller_internal.go#L736-L762) — publishes the startup cause and remedy. `agentSessionFailureReason` in controller_sessions.go recognizes the result.
-8. <a id="source-8"></a> [Relayed startup diagnostic](../../internal/controller/client.go#L461-L495) — retains the worker's diagnostic on the known failure.
+8. <a id="source-8"></a> [Relayed startup diagnostic](../../internal/controller/client.go#L470-L516) — retains the worker's diagnostic on the known failure.
