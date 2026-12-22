@@ -7,6 +7,9 @@ Verification: `53018e0698203de9fb5e4bb099bf75be1d2acc01` and accompanying built-
 stores custom templates at `box-templates/NAME/manifest.yaml`, selected as
 `user/NAME`. A bare name selects the built-in even when a custom template
 shares its name. Copy publishes to the host library under the catalog lock.
+Copy opens an existing catalog without following links and requires its owner
+to be the caller, with no group or other write permission. It preserves the
+mode and inherited group, and creates a missing catalog privately. [28](#source-28)
 For a custom template, the controller snapshots the selected manifest and its
 dependencies through a no-follow directory descriptor. Old built-in references stay readable in
 saved declarations. An unknown built-in name directs the person to `box template ls`.
@@ -132,3 +135,5 @@ Preview shows the requested values and their origins. An empty `--model=` or
 26. <a id="source-26"></a> [Template preview](../../cmd/yoloctl/box_template.go#L326-L332) — `templatePreviewMount`; tmpfs entries at L610; tests in box_template_tmpfs_test.go.
 
 27. <a id="source-27"></a> [Role apply](../../cmd/yoloctl/agentbox_reconcile.go#L1014-L1238) — `applyBoxChange`, `installChangedRole`; `StagePromptRole` in internal/agentbox/prompt_text_role.go and `restartManaged` in cmd/yoloctl/agentbox.go.
+
+28. <a id="source-28"></a> [Copy admission](../../internal/boxtemplate/publish.go#L86-L131) — `AddItem`; import invokes the shared `PublishItem` in `internal/hostdefinitions/receipt.go` at L476.

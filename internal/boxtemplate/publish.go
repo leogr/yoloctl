@@ -11,6 +11,7 @@ import (
 	"github.com/leogr/yoloctl/internal/atomicfile"
 	"github.com/leogr/yoloctl/internal/hostcatalog"
 	"github.com/leogr/yoloctl/internal/safepath"
+	"golang.org/x/sys/unix"
 )
 
 // PublishItem publishes a complete, synced staging directory using the
@@ -91,8 +92,27 @@ func AddItem(lock *hostcatalog.Lock, key Key, files []File) (Item, error) {
 		return Item{}, err
 	}
 	parent := filepath.Dir(rel)
-	if err := safepath.PrivateDirectory(lock.Root(), parent, os.Geteuid(), os.Getegid()); err != nil {
+	// Import may already have created a readable host catalog with an inherited
+	// group. Copy still needs a caller-owned directory without other writers
+	// because its staging and cleanup use paths.
+	catalog, err := OpenCatalog(lock.Root(), key.Kind)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		if err := safepath.PrivateDirectory(lock.Root(), parent, os.Geteuid(), os.Getegid()); err != nil {
+			return Item{}, err
+		}
+	case err != nil:
 		return Item{}, err
+	default:
+		var st unix.Stat_t
+		err := unix.Fstat(int(catalog.Fd()), &st)
+		_ = catalog.Close()
+		if err != nil {
+			return Item{}, err
+		}
+		if st.Uid != uint32(os.Geteuid()) || st.Mode&0o022 != 0 {
+			return Item{}, fmt.Errorf("directory %s is not private to its expected owner", filepath.Join(lock.Root(), parent))
+		}
 	}
 	stage, err := os.MkdirTemp(filepath.Join(lock.Root(), parent), ".stage-")
 	if err != nil {
