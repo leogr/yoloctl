@@ -148,6 +148,12 @@ func streamActivity(ctx context.Context, target controllerTarget, send func(tea.
 		if ctx.Err() != nil {
 			return
 		}
+		// The controller records no operation for a watch. Keep the
+		// connection error without pointing at a nonexistent receipt.
+		var lost *controller.OutcomeUnknown
+		if errors.As(err, &lost) {
+			err = lost.Cause
+		}
 		if err == nil {
 			err = errors.New("the stream ended")
 		}

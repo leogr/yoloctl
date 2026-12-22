@@ -2,6 +2,7 @@
 
 Verification: `5a96980ff100e3d001aba01e8025dd80e06e58cf` and accompanying changes. Activity's controller note re-read at `01e0ad3e5c7020b0a153eaf1948795ce19925441` and accompanying changes. Columns re-read at `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.
 Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
+Watch loss verified on tree `e64d2a5a3029` and accompanying changes.
 
 [FACT] `yoloctl activity [SPACE] [--operation ID]` is a live, read-only view
 of the operations the space's controller records. On the host, SPACE defaults
@@ -44,10 +45,12 @@ Receipts decode strictly: an unknown field makes `Receipts.Read` fail, and one
 failed read fails `Receipts.List`. [8](#source-8)
 
 [FACT] When the stream ends, the view shows "the controller is not answering;
-trying again". Two seconds later it selects again the controller of the space
+trying again". A lost watch reports the connection error alone, since the
+controller records no operation for the watch. Two seconds later the view
+selects again the controller of the space
 resolved at start (the header's, never the space now in use), with a
 restarted controller's generation, and reopens the watch under a new request
-ID, one try at a time until the view closes. [1](#source-1)
+ID, one try at a time until the view closes. [1](#source-1) [2](#source-2)
 
 [FACT] The running section shows START and sorts by start time, newest
 first. Below a divider, the finished section shows END and sorts by end
@@ -117,12 +120,12 @@ outcomes. Saved-entry advice applies to saved actions.
 
 ## Sources
 
-1. <a id="source-1"></a> [Command and stream loop](../../cmd/yoloctl/activity.go#L28-L179) — `selectActivityTarget`, `newActivityCmd`, `streamActivity`, `activityLines`; `operatorTarget` (L74), `hostTarget` (L93) in cmd/yoloctl/controller_client.go; `guardOperatorCommands` in cmd/yoloctl/controller_mounts.go. Tests in cmd/yoloctl/activity_test.go.
-2. <a id="source-2"></a> [Watch frames](../../internal/controller/receipt_watch.go#L15-L102) — `ReceiptWatchFrame`, `receiptList`, `watchFrame`, `watchReceipts`; dispatch in internal/controller/server.go `ServeConn` (L489–L493).
+1. <a id="source-1"></a> [Command and stream loop](../../cmd/yoloctl/activity.go#L28-L185) — `selectActivityTarget`, `newActivityCmd`, `streamActivity`, `activityLines`; `operatorTarget` (L78), `hostTarget` (L101) in cmd/yoloctl/controller_client.go; `guardOperatorCommands` in cmd/yoloctl/controller_mounts.go. Tests in cmd/yoloctl/activity_test.go and cmd/yoloctl/activity_watch_test.go.
+2. <a id="source-2"></a> [Watch frames](../../internal/controller/receipt_watch.go#L15-L102) — `ReceiptWatchFrame`, `receiptList`, `watchFrame`, `watchReceipts`; dispatch in internal/controller/server.go `ServeConn` (L497–L501).
 3. <a id="source-3"></a> [Watch tests](../../internal/controller/receipt_watch_test.go#L163) — blocked write, idle client and drain, operator access, history availability.
 4. <a id="source-4"></a> [Change signal](../../internal/controller/live_receipts.go#L86) — `persistExecution`, `saveImageJob` (L229), `publishHistorical` (L256), `noteNativeStorageFailure` (L395); `receiptsChanged`, `notifyReceipts` in internal/controller/holds.go.
-5. <a id="source-5"></a> [Storage and maintenance signals](../../internal/controller/recovery_scheduler.go#L234) — `repairStorage`; `Drain` (L158) and `reopenLocked` (L247) in internal/controller/server.go.
-6. <a id="source-6"></a> [Handshake check](../../internal/controller/server.go#L310) — `Server.check` and the request space check in `ServeConn` (L396–L399).
+5. <a id="source-5"></a> [Storage and maintenance signals](../../internal/controller/recovery_scheduler.go#L234) — `repairStorage`; `Drain` (L163) and `reopenLocked` (L252) in internal/controller/server.go.
+6. <a id="source-6"></a> [Handshake check](../../internal/controller/server.go#L318) — `Server.check` and the request space check in `ServeConn` (L404–L407).
 7. <a id="source-7"></a> [Recorded target](../../internal/controller/receipt_target.go#L7-L27) — `boxTargetMethods`, `RequestTarget`; `beginExecution` in internal/controller/live_receipts.go (L42).
 8. <a id="source-8"></a> [Strict receipt decoding](../../internal/controller/receipts.go#L22) — `Receipt`, `Receipts.Read` (L63), `Receipts.List` (L311).
 9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L335) — `state`, `stepsAt` (L392), `clock`, `wrapped`, `on` (L286), `visible` (L127), `selectedIndex`, `record`, `layout` (L593), `View` (L715), `noteRows`. Rendered regressions in internal/activityui/layout_theme_test.go and internal/activityui/small_pane_test.go. Small panes verified on tree `e64d2a5a3029` and accompanying changes.
