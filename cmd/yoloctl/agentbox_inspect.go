@@ -374,6 +374,8 @@ type inspectManifest struct {
 	AgentExtraArgs     []string              `json:"agent_extra_args,omitempty"`
 	SessionCommand     []string              `json:"session_command,omitempty"`
 	TracksConversation bool                  `json:"tracks_conversation,omitempty"`
+	// ResumesConversation: the profile has a resume command, which keep needs.
+	ResumesConversation bool `json:"resumes_conversation,omitempty"`
 	// AgentState is the account-DERIVED native-state bind (not a manifest
 	// field): scope (space|host) + the host source dir + the in-container
 	// destination. Resolved from the box's account; absent for a generic-shell
@@ -648,6 +650,7 @@ func buildInspectManifest(cfg *agentbox.Config) *inspectManifest {
 			// This reports capability independent of the saved mode. An
 			// override can request tracking on an unmanaged box.
 			m.TracksConversation = profile.Session != nil
+			m.ResumesConversation = profile.Session.Resumes()
 			if st, err := resolveAgentStateMount(profile, cfg); err == nil && st.Enabled {
 				m.AgentState = &inspectAgentState{
 					Source:      st.Source,

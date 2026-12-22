@@ -365,9 +365,20 @@ func flagTrue(flags map[string][]string, name string) bool {
 	return len(values) > 0 && values[len(values)-1] == "true"
 }
 
+// canOfferSession reports whether the recreated box could launch with the
+// requested session mode. The worker would refuse it only after the yes.
 func canOfferSession(agent string, manifest *inspectManifest, override string) bool {
-	if override == "" {
+	switch {
+	case override == "":
 		return true
+	case !hasRealAgent(agent):
+		return false
+	case override == "unmanaged":
+		return true
+	case manifest == nil:
+		return false
+	case override == "keep":
+		return manifest.ResumesConversation
 	}
-	return hasRealAgent(agent) && (override == "unmanaged" || manifest != nil && manifest.TracksConversation)
+	return manifest.TracksConversation
 }

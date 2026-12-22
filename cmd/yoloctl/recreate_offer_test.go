@@ -15,6 +15,7 @@ import (
 
 	"github.com/creack/pty"
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/boxendpoint"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
@@ -739,12 +740,23 @@ func TestOrdinaryRecreateOfferWithNewSessionFlag(t *testing.T) {
 		{name: "unsupported keep", agent: agentWithoutSession, override: "keep"},
 		{name: "unsupported tracking, unmanaged launch", agent: agentWithoutSession, override: "unmanaged", replace: true},
 		{name: "tracked new session", agent: "codex", override: "new", replace: true},
+		{name: "tracked keep", agent: "codex", override: "keep", replace: true},
+		{name: "observed only, keep", agent: "observe-only", policy: "new", override: "keep"},
+		{name: "observed only, new session", agent: "observe-only", policy: "new", override: "new", replace: true},
 		{name: "unmanaged ordinary start", agent: "codex", policy: "unmanaged", replace: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := savedNoneBox(t, "api")
 			if tc.agent == agentWithoutSession {
 				saveAgentWithoutSession(t)
+			}
+			if tc.agent == "observe-only" {
+				// Its conversations are tracked, but it has no resume command.
+				profile := agentprofile.Profile{Name: tc.agent, Image: defaultAgentboxImage, Command: "agent", RequiresFeatures: []string{"yolo.agent.observe-agy"},
+					Session: &agentprofile.SessionSpec{IDFormat: agentprofile.SessionIDFormatUUID, Observe: &agentprofile.ObserveSpec{Push: "yolo.agent.observe-agy"}}}
+				if err := profile.Save(); err != nil {
+					t.Fatal(err)
+				}
 			}
 			cfg.Agent = tc.agent
 			if cfg.HasAgent() {
@@ -759,7 +771,7 @@ func TestOrdinaryRecreateOfferWithNewSessionFlag(t *testing.T) {
 				NeedsRecreate: true, RecreateReason: "image: a -> b",
 			}}
 			manifest, drift := buildInspectManifest(cfg), buildInspectDrift(box)
-			if manifest.TracksConversation != (tc.agent == "codex") || drift.DefaultHelperChange || drift.Strategy != "recreate" {
+			if manifest.TracksConversation != (tc.agent == "codex" || tc.agent == "observe-only") || drift.DefaultHelperChange || drift.Strategy != "recreate" {
 				t.Fatalf("unexpected fixture: manifest=%+v drift=%+v", manifest, drift)
 			}
 			for _, launch := range []struct{ method, runtime string }{

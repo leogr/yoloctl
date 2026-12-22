@@ -192,7 +192,7 @@ governs registry dial, TLS and response reads. [21](#source-21)
 33. <a id="source-33"></a> [Confined Codex capture](../../cmd/yoloctl/codex_catalog.go#L200-L264) — run gate, managed executable and catalog decoding.
 34. <a id="source-34"></a> [Installed catalog selection and requirements writer](../../internal/agentbox/codex_projection.go#L653-L815).
 35. <a id="source-35"></a> [Inspect Codex runtime diagnostics](../../cmd/yoloctl/agentbox_inspect.go#L233-L265) — publication verification and `inspectPublishedCodexDefaults`;
-    [`buildInspectReport`](../../cmd/yoloctl/agentbox_inspect.go#L507-L523) reports it without a declared model request.
+    [`buildInspectReport`](../../cmd/yoloctl/agentbox_inspect.go#L509-L525) reports it without a declared model request.
 36. <a id="source-36"></a> [Image selection](../../internal/controller/image_agent_models.go#L49-L94) — marked Pi installations.
 37. <a id="source-37"></a> [Maintenance](../../cmd/yoloctl/pi_catalog.go#L33-L96) — `installPiWithCatalog`.
 38. <a id="source-38"></a> [Install after a cut](../../internal/agentnpm/agentnpm.go#L57-L122) — `installScript`, `InstallCommand`, `Busy`, `retiredFolder`; install_test.go runs a real npm killed after the move, the leftover rules, a running first install, npm's own status and an image without `flock`. `Client.ShellUnless` in internal/container reads the answer; `errNpmInstallRunning` in cmd/yoloctl/autoupdate.go, its sentence in `installAgentLatest`; `TestInstallWhileAnotherRunsSaysSo` with a stand-in that ends like nerdctl.

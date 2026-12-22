@@ -120,8 +120,8 @@ the verified native source even outside the controller. [21](#source-21) [22](#s
 30. <a id="source-30"></a> [First assignment proof for the retained projection](../../internal/agentbox/codex_projection.go#L274-L310).
 31. <a id="source-31"></a> [First identity assignment](../../internal/agentbox/identity.go#L29-L55).
 32. <a id="source-32"></a> [Receipt verification on the retained run](../../internal/agentbox/codex_projection.go#L420-L496).
-33. <a id="source-33"></a> [Inspect](../../cmd/yoloctl/agentbox_inspect.go#L653-L658).
-34. <a id="source-34"></a> [Reduced Codex inspection](../../cmd/yoloctl/agentbox_inspect.go#L830-L852) — `inspectCodexTeamDetails`, verified by `TestInspectCodexTeamRetainsInstalledChatLayout` on `821761474` and accompanying changes.
+33. <a id="source-33"></a> [Inspect](../../cmd/yoloctl/agentbox_inspect.go#L656-L661).
+34. <a id="source-34"></a> [Reduced Codex inspection](../../cmd/yoloctl/agentbox_inspect.go#L833-L855) — `inspectCodexTeamDetails`, verified by `TestInspectCodexTeamRetainsInstalledChatLayout` on `821761474` and accompanying changes.
 35. <a id="source-35"></a> [Allocation and receipt](../../internal/agentbox/codex_projection.go#L762-L844) — `writeCodexProjection`.
 36. <a id="source-36"></a> [Preview](../../internal/agentbox/codex_replacement.go#L13) — `PreviewCodexReplacement`.
 37. <a id="source-37"></a> [Launch publication](../../internal/agentbox/codex_projection.go#L623-L643) — `RepublishCodexProjection`.

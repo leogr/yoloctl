@@ -75,7 +75,8 @@ The later checks stay. Interactive `box start`/`restart`/`attach` first read
 request unchanged. The inner recreate leaves session startup to that request.
 An agentless override or a tracked override without a session block skips the
 recreation offer. A running box's start or attach, `--no-attach`, structured
-use and chat-guarded attaches are never offered. [11](#source-11)
+use and chat-guarded attaches are never offered. Neither is `--agent-session=keep`
+for a profile without a resume command, which the launch refuses. [11](#source-11)
 
 [FACT] Detached session startup exits 2 for a known session failure after the
 box action. A startup exit requires a matching launch token, recorded status

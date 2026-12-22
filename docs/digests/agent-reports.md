@@ -171,7 +171,7 @@ with the box's next `yoloctl box recreate NAME`. [1](#source-1) [6](#source-6) [
 
 21. <a id="source-21"></a> [Shutdown catalog](../../cmd/yoloctl/stop_workloads.go#L58-L103) — `stopWorkloadsRequest.run` and `stop`, `withShutdownCatalog`; `readAgySelection` in cmd/yoloctl/agy_models.go L24–38. Verified on `cf93a9f69e97` with these changes.
 
-22. <a id="source-22"></a> [Inspect absence](../../cmd/yoloctl/agentbox_inspect.go#L500-L508) — `buildInspectReport`, `TestInspectNamesDamagedStoppedLastReport` in cmd/yoloctl/agentbox_inspect_test.go. Verified on `cf93a9f69e97` with these changes.
+22. <a id="source-22"></a> [Inspect absence](../../cmd/yoloctl/agentbox_inspect.go#L502-L510) — `buildInspectReport`, `TestInspectNamesDamagedStoppedLastReport` in cmd/yoloctl/agentbox_inspect_test.go. Verified on `cf93a9f69e97` with these changes.
 
 23. <a id="source-23"></a> [OpenCode snapshot](../../internal/agentsession/opencode_runtime.go#L76-L156) — `foldOpenCodeRuntime`, `publishOpenCodeRuntime`; regression in internal/agentsession/opencode_selection_test.go — `TestOpenCodePickerIsOnePair`, `TestOpenCodeComparesOnlyWhatIsKnown`, `TestOpenCodeStoppedReportIsSaved`.
 24. <a id="source-24"></a> [OpenCode request and conversation](../../internal/agentsession/opencode_runtime.go#L164-L201) — `learnOpenCodeOrigin`, `dropReplacedOrigin`, `confirmedOrigin`; regression in internal/agentsession/opencode_selection_test.go.

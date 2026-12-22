@@ -342,11 +342,11 @@ operator-box case was not rerun separately. [26](#source-26)
 43. <a id="source-43"></a> [agentbox_reconcile.go](../../cmd/yoloctl/agentbox_reconcile.go#L277) — `printDryRun` reports helper-family changes beside the reconcile plan.
 44. <a id="source-44"></a> [Create flag](../../cmd/yoloctl/agentbox.go#L1395) — `--manifest-only` saves the declaration for later materialization.
 45. <a id="source-45"></a> [Read-only box state](../../internal/boxstate/session_summary.go#L39) — `ResolveOneView` reports a helper change for the summary.
-46. <a id="source-46"></a> [Inspect report](../../cmd/yoloctl/agentbox_inspect.go#L537-L543) — `buildInspectReport` uses the displayed runtime for its helper advice.
+46. <a id="source-46"></a> [Inspect report](../../cmd/yoloctl/agentbox_inspect.go#L539-L545) — `buildInspectReport` uses the displayed runtime for its helper advice.
 47. <a id="source-47"></a> [Parent handoff](../../helpers/openshell-rust/src/spawn.rs#L133) — `start_children` selects the directory passed to both roles.
     [Child check](../../helpers/openshell-rust/src/handoff.rs#L134-L150), `verify_artifacts`.
     [FD 6 regression](../../internal/openshell/helper_rust_spawn_linux_test.go#L122), `TestRustPID1PassesRuntimePairFDToBothChildren`.
     [Linux gate](../../Makefile#L523-L530) and [peer selection](../../scripts/test-openshell-handoff.py#L16-L39) in the kept Cargo directory under `RUST_TEST_ROOT`.
 48. <a id="source-48"></a> [Host recreation offer](../../cmd/yoloctl/recreate_offer.go#L88-L117) — `offerRecreateWithin`, `startsManagedSession`, `boxRecreateOffer`;
-    [effective agent session mode](../../cmd/yoloctl/agentbox_inspect.go#L622-L626) and [session worker refusal](../../cmd/yoloctl/session_client.go#L515-L516).
+    [effective agent session mode](../../cmd/yoloctl/agentbox_inspect.go#L624-L628) and [session worker refusal](../../cmd/yoloctl/session_client.go#L515-L516).
     [verified family comparison](../../internal/agentbox/openshell_policy_read.go#L69) — `HelperFamilyChange`.
