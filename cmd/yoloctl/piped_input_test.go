@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"strings"
@@ -14,7 +15,7 @@ import (
 )
 
 // runWithInput runs a routed command and reports whether it passes its input on.
-func runWithInput(t *testing.T, in *os.File, args ...string) (passed bool, sent string) {
+func runWithInput(t *testing.T, in *os.File, method string, args ...string) (passed bool, sent string) {
 	t.Helper()
 	stubOperatorClient(t, nil)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -25,10 +26,13 @@ func runWithInput(t *testing.T, in *os.File, args ...string) (passed bool, sent 
 	calls := 0
 	controllerTargetForCommand = func(context.Context, *cobra.Command) (controllerTarget, error) {
 		return controllerTarget{Space: "work", Call: func(_ context.Context, req controller.Request, streams controller.ClientIO) error {
-			if req.Method != "box."+args[1] {
+			if req.Method != method {
 				return nil
 			}
 			calls++
+			if method == "account.secret.set" && len(req.Payload) == 0 {
+				return errors.New("the value was not captured")
+			}
 			if passed = streams.In != nil; passed && !stdinIsTerminal(in) {
 				raw, err := io.ReadAll(streams.In)
 				sent = string(raw)
@@ -52,19 +56,30 @@ func runWithInput(t *testing.T, in *os.File, args ...string) (passed bool, sent 
 // box: a command that never reads its input leaves the list to the loop.
 func TestCommandsLeavePipedInputToTheCaller(t *testing.T) {
 	const list = "beta\ngamma\n"
+	t.Setenv("PIPED_INPUT_TEST_VALUE", "value")
 	for _, tc := range []struct {
-		args  []string
-		reads bool
+		method, args string
+		reads        bool
 	}{
-		{[]string{"box", "stop", "alpha"}, false},
-		{[]string{"box", "start", "alpha"}, false},
-		{[]string{"box", "restart", "alpha"}, false},
-		{[]string{"box", "logs", "alpha"}, false},
-		{[]string{"box", "exec", "alpha", "--", "cat"}, true},
-		{[]string{"box", "attach", "alpha"}, true},
-		{[]string{"box", "recreate", "alpha"}, true}, // the answer to its question
+		{"box.stop", "box stop alpha", false},
+		{"box.start", "box start alpha", false},
+		{"box.restart", "box restart alpha", false},
+		{"box.logs", "box logs alpha", false},
+		{"box.set", "box set alpha --memory 2g", false},
+		{"box.destroy", "box destroy alpha", false},
+		{"box.exec", "box exec alpha -- cat", true},
+		{"box.attach", "box attach alpha", true},
+		// These two ask, unless told not to.
+		{"box.recreate", "box recreate alpha", true},
+		{"box.recreate", "box recreate alpha --force=false", true},
+		{"box.recreate", "box recreate alpha --force", false},
+		{"account.destroy", "account destroy personal", true},
+		{"account.destroy", "account destroy personal --yes=false", true},
+		{"account.destroy", "account destroy personal --yes", false},
+		{"account.destroy", "account destroy personal --force", false},
+		{"account.secret.set", "account secret set personal KEY --from-env=PIPED_INPUT_TEST_VALUE", false},
 	} {
-		t.Run(tc.args[1], func(t *testing.T) {
+		t.Run(tc.args, func(t *testing.T) {
 			in, w, err := os.Pipe()
 			if err != nil {
 				t.Fatal(err)
@@ -74,14 +89,30 @@ func TestCommandsLeavePipedInputToTheCaller(t *testing.T) {
 				t.Fatal(err)
 			}
 			_ = w.Close()
-			passed, sent := runWithInput(t, in, tc.args...)
+			passed, sent := runWithInput(t, in, tc.method, strings.Fields(tc.args)...)
 			if passed != tc.reads || tc.reads && sent != list {
-				t.Fatalf("%s: input passed on %v, want %v: %q", strings.Join(tc.args, " "), passed, tc.reads, sent)
+				t.Fatalf("%s: input passed on %v, want %v: %q", tc.args, passed, tc.reads, sent)
 			}
 			if rest, err := io.ReadAll(in); err != nil || !tc.reads && string(rest) != list {
 				t.Fatalf("left for the caller: %q %v", rest, err)
 			}
 		})
+	}
+}
+
+// The host reads a secret's value; the space gets it with the request only.
+func TestSecretFromAPipeIsNotSentAsInput(t *testing.T) {
+	in, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = in.Close() }()
+	if _, err := io.WriteString(w, "value\n"); err != nil {
+		t.Fatal(err)
+	}
+	_ = w.Close()
+	if passed, _ := runWithInput(t, in, "account.secret.set", "account", "secret", "set", "personal", "KEY"); passed {
+		t.Fatal("the input was passed on too")
 	}
 }
 
@@ -102,11 +133,11 @@ func TestTerminalInputFollowsTheOutput(t *testing.T) {
 	defer func() { os.Stdout = previous }()
 	for _, name := range []string{"stop", "start", "restart", "logs"} {
 		os.Stdout = output
-		if passed, _ := runWithInput(t, slave, "box", name, "alpha"); passed {
+		if passed, _ := runWithInput(t, slave, "box."+name, "box", name, "alpha"); passed {
 			t.Errorf("box %s | less takes the keys", name)
 		}
 		os.Stdout = slave
-		if passed, _ := runWithInput(t, slave, "box", name, "alpha"); !passed {
+		if passed, _ := runWithInput(t, slave, "box."+name, "box", name, "alpha"); !passed {
 			t.Errorf("box %s on a terminal lost its input", name)
 		}
 	}

@@ -63,9 +63,10 @@ leaves the original handoff reusable; active stream loss and original pin loss
 remain sticky. Classification ignores nested caller-supplied error markers.
 [33](#source-33)
 Control-only requests send no stdin/EOF frames.
-`box start`, `stop`, `restart` and `logs` leave input to the caller unless stdin
-and stdout are both terminals (`leavesPipedInput`): a shell loop keeps its list,
-a pager its keys. [41](#source-41)
+Unless stdin and stdout are both terminals, a routed command leaves input to the
+caller, so a shell loop keeps its list and a pager its keys. Only `box exec` and
+`attach`, and the questions of `box recreate` and `account destroy`, get it
+(`readsPipedInput`). [41](#source-41)
 A worker's structured log records use one more private pipe, appended after
 every other inherited descriptor and recorded by pipe identity; intake claims
 it close-on-exec before runtime loading, so tools never inherit it. The
@@ -220,7 +221,7 @@ this test seam does not change server authorization. [19](#source-19)
 39. <a id="source-39"></a> [Feature install planning](../../internal/features/features.go#L509-L544) — `InstallPlan`, using the snapshot loader from `internal/features/user.go`.
 40. <a id="source-40"></a> [Helper input audit](../../scripts/check-helper-inputs.py#L37-L76) — compares the compiled identity and actual Linux amd64/arm64 production inputs against Go's selected packages.
 
-41. <a id="source-41"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L430) — `callControllerTerminal`.
+41. <a id="source-41"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L434) — `callControllerTerminal`.
 42. <a id="source-42"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L120-L139) — `checkControllerSpace`.
 43. <a id="source-43"></a> [Worker drain](../../internal/controller/worker.go#L375-L451) — `drainUntil`, checkpoint and output joins after the group kill, own output pipes (L188–L209), `drainSource` (L482–L512), `pollableDup` (L547–L564).
 44. <a id="source-44"></a> [Opening exchange](../../internal/controller/server.go#L349-L383) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L1080–L1087), the cancellation before exit in finalization (L1130–L1136), the exit frame write (L1183).
