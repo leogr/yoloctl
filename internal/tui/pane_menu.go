@@ -184,6 +184,8 @@ func (m *model) bindingWhy(b paneBinding) string {
 		switch {
 		case l == nil:
 			return "no pane to split"
+		case l.Zoomed() != nil:
+			return "zoomed: press z first"
 		case l.Empty() != nil:
 			return "fill or close the empty pane first"
 		}

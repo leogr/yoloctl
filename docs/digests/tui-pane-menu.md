@@ -12,7 +12,8 @@ keys, tab digits and the prefix are dimmed information rows whose keys still
 act. A row whose binding cannot act now is dimmed (`bindingWhy`): splits that
 `CanSplit` refuses or with an empty pane, zoom on an undivided tab, spread and
 swaps unless divided, `j`/`w` without another tab, `c` while a palette command
-runs, pane and tab actions with no tab. [1](#source-1)
+runs, pane and tab actions with no tab. A split while zoomed gives the same
+`zoomed: press z first` advice as the spread and swap bindings. [1](#source-1) [6](#source-6)
 
 [FACT] There is no highlight and no Tab navigation. A key acts exactly as the
 key table dispatches and closes the menu; a dimmed row's key refuses instead;
@@ -76,3 +77,4 @@ golden of the menu over two panes. [5](#source-5)
 3. <a id="source-3"></a> [Mouse routing](../../internal/tui/mouse.go#L236-L262) — `handleMouse` calls `overlayMouse` before the prefix and chrome routes; `mouseTarget` gives no hover owner while it shows.
 4. <a id="source-4"></a> [View](../../internal/tui/tui.go#L2126-L2166) — `applyOverlay` on the base rows; `hostCursor`.
 5. <a id="source-5"></a> [Menu tests](../../internal/tui/pane_menu_test.go#L1-L626) — `TestPaneMenuOpensAtThePaneTopLeft`, `TestPaneMenuRefusalsStayInTheFooter`, `TestPaneMenuNoticeOutlivesItsMenu`, `TestPaneMenuGolden` and others; golden in internal/tui/testdata.
+6. <a id="source-6"></a> [Split while zoomed](../../internal/tui/pane_split_zoom_test.go#L8-L19) — both split bindings report the zoom remedy.
