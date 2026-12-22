@@ -39,8 +39,14 @@ func LimaHome(space string) (string, error) {
 
 // BootstrapForDisk finds the unique declaring space; nil means standalone
 // legacy disk tooling. Unreadable or duplicate ownership must not pick a home.
-func BootstrapForDisk(id string) (*Bootstrap, error) {
-	names, err := List()
+// A space whose folder can't be read is skipped, so it stops no other space.
+func BootstrapForDisk(id string) (*Bootstrap, error) { return bootstrapForDisk(id, List) }
+
+// BootstrapForDiskStrict refuses such a space: it may declare the disk too.
+func BootstrapForDiskStrict(id string) (*Bootstrap, error) { return bootstrapForDisk(id, ListStrict) }
+
+func bootstrapForDisk(id string, listSpaces func() ([]string, error)) (*Bootstrap, error) {
+	names, err := listSpaces()
 	if err != nil {
 		return nil, err
 	}

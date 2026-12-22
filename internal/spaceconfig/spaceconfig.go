@@ -216,7 +216,7 @@ func list(strict, uncertain bool) ([]string, error) {
 		}
 		exists, err := Exists(name)
 		if strict && err != nil {
-			return nil, fmt.Errorf("check space %q: %w", name, err)
+			return nil, &UnreadableError{Space: name, Err: err}
 		}
 		if exists || (uncertain && err != nil) {
 			names = append(names, name)
@@ -414,3 +414,12 @@ func New(name, workdir, acct string) (*Config, error) {
 	c := &Config{SchemaVersion: SchemaVersion, Name: name, DefaultWorkdir: workdir, DefaultAccount: acct, AccountDiskID: hex.EncodeToString(id[:]), Mounts: []Mount{{Source: workdir, Writable: true}}}
 	return c, c.Validate()
 }
+
+// UnreadableError names a space whose saved config ListStrict can't look up.
+type UnreadableError struct {
+	Space string
+	Err   error
+}
+
+func (e *UnreadableError) Error() string { return fmt.Sprintf("check space %q: %v", e.Space, e.Err) }
+func (e *UnreadableError) Unwrap() error { return e.Err }

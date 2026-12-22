@@ -335,7 +335,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 					// Another space can refuse the disk's deletion. Find that
 					// before this space's VM is gone.
 					if err := vmhost.New().CheckAccountDiskDeletion(cmd.Context(), space, boot.DiskID); err != nil {
-						return fmt.Errorf("delete persistent disk (bootstrap retained for retry): %w", err)
+						return dataDiskKept(space, err)
 					}
 				}
 				if err := deleteSpaceRuntime(cmd.Context(), space, cmd.ErrOrStderr()); err != nil {
@@ -344,7 +344,7 @@ func hostControllerLifecycle(action string) func(*cobra.Command, []string) error
 				resumeChat = nil // the old VM no longer exists
 				if action == "destroy" {
 					if err := vmhost.New().DeleteAccountDisk(cmd.Context(), boot.DiskID); err != nil {
-						return fmt.Errorf("delete persistent disk (bootstrap retained for retry): %w", err)
+						return dataDiskKept(space, err)
 					}
 					return purgeSpaceBundle(space)
 				}

@@ -26,7 +26,8 @@ its previous home selection and does not add the field on creation.
 VM create/start/stop/delete, SSH/copy, configuration/PID paths and account-disk
 inspection/allocation/blankness/deletion share that selection. Disk selection
 uses the unique bootstrap declaring its full disk ID; conflicting declarations
-fail. Listing inventories legacy/new/recorded roots, de-duplicates canonical
+fail. Deleting a data disk also fails while a space's folder can't be read, since
+that space may declare the same disk; other lookups skip it. Listing inventories legacy/new/recorded roots, de-duplicates canonical
 home aliases and rejects duplicate space instances or placement mismatches.
 Homes proved absent or without instance directories are skipped before invoking
 limactl; other inspection errors propagate. Missing recorded storage never

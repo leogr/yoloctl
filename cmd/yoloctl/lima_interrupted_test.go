@@ -11,6 +11,7 @@ import (
 
 	"github.com/leogr/yoloctl/internal/account"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/lima"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	"github.com/leogr/yoloctl/internal/strictyaml"
@@ -93,6 +94,44 @@ func runHostSpace(t *testing.T, args ...string) error {
 	root.SetOut(io.Discard)
 	root.SetErr(io.Discard)
 	return root.ExecuteContext(t.Context())
+}
+
+// Another space whose folder can't be read may use the same disk, so destroy
+// keeps the disk, says what to do, and finishes afterwards.
+func TestSpaceDestroyKeepsADiskOfAnUnreadableSpace(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every folder")
+	}
+	_, disk := cutLimaCreation(t)
+	simulatedLima(t, limaDisks)
+	path, err := layout.SpaceConfigPath("two")
+	if err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Dir(path)
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(folder, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
+	const want = "The data disk of space work was not deleted: the folder of space two can't be read (permission denied), and that space may use the same disk. Make the folder readable, then run yoloctl space destroy work again."
+	if err := runHostSpace(t, "destroy", "work", "--force"); err == nil || err.Error() != want || !IsUserError(err) {
+		t.Fatalf("destroy says\n%v\nwant\n%s", err, want)
+	}
+	if _, err := os.Lstat(disk); err != nil {
+		t.Errorf("the disk: %v", err)
+	}
+	if err := os.Chmod(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := runHostSpace(t, "destroy", "work", "--force"); err != nil {
+		t.Fatalf("destroy once the folder can be read: %v", err)
+	}
+	if _, err := os.Lstat(disk); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the disk folder remained: %v", err)
+	}
 }
 
 func TestLimaSpaceCutInsideDiskCreation(t *testing.T) {

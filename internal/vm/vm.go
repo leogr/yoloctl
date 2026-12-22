@@ -162,6 +162,14 @@ func forDisk(id string) (vmapi.Driver, error) {
 	return d, err
 }
 
+// forDiskDeletion is forDisk once every space that may own the disk was read.
+func forDiskDeletion(id string) (vmapi.Driver, error) {
+	if _, err := spaceconfig.BootstrapForDiskStrict(id); err != nil {
+		return nil, err
+	}
+	return forDisk(id)
+}
+
 // forDiskBootstrap also returns the bootstrap declaring the disk, or nil for
 // legacy standalone disk tooling.
 func forDiskBootstrap(id string) (vmapi.Driver, *spaceconfig.Bootstrap, error) {
@@ -335,7 +343,7 @@ func (*Client) CreateAccountDisk(ctx context.Context, id string) error {
 // CheckAccountDiskDeletion finds, before space's VM is removed, what
 // DeleteAccountDisk would refuse after it.
 func (*Client) CheckAccountDiskDeletion(ctx context.Context, space, id string) error {
-	d, e := forDisk(id)
+	d, e := forDiskDeletion(id)
 	if e != nil {
 		return e
 	}
@@ -347,7 +355,7 @@ func (*Client) CheckAccountDiskDeletion(ctx context.Context, space, id string) e
 	return nil
 }
 func (*Client) DeleteAccountDisk(ctx context.Context, id string) error {
-	d, e := forDisk(id)
+	d, e := forDiskDeletion(id)
 	if e != nil {
 		return e
 	}
