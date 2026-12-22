@@ -163,3 +163,58 @@ func TestDeleteAccountDiskKeepsUnexpectedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A pending grow leaves its copy of the old disk beside the disk. Destroy
+// removes both, also when an earlier attempt removed the disk only.
+func TestDeleteAccountDiskRemovesTheGrowCopy(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		prepare func(dir string) error
+		refused bool
+	}{
+		{"disk and copy", func(dir string) error {
+			return os.WriteFile(filepath.Join(dir, dataDiskBackup), []byte("copy"), 0o600)
+		}, false},
+		{"only the copy is left", func(dir string) error {
+			return os.Rename(filepath.Join(dir, dataDiskFile), filepath.Join(dir, dataDiskBackup))
+		}, false},
+		{"a link in place of the copy", func(dir string) error {
+			return os.Symlink(filepath.Join(filepath.Dir(dir), "keep"), filepath.Join(dir, dataDiskBackup))
+		}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			d := Driver{}
+			const other = "22222222222222222222222222222222"
+			for _, id := range []string{diskID, other} {
+				if err := d.CreateAccountDisk(t.Context(), id, 1<<30); err != nil {
+					t.Fatal(err)
+				}
+			}
+			dir, err := d.AccountDiskDir(diskID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			keep := filepath.Join(filepath.Dir(dir), "keep")
+			if err := os.WriteFile(keep, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := tc.prepare(dir); err != nil {
+				t.Fatal(err)
+			}
+			err = d.DeleteAccountDisk(t.Context(), diskID)
+			if (err != nil) != tc.refused {
+				t.Fatalf("delete: %v", err)
+			}
+			if _, err := os.Lstat(dir); os.IsNotExist(err) == tc.refused {
+				t.Fatalf("disk directory: %v", err)
+			}
+			if _, err := os.Lstat(keep); err != nil {
+				t.Fatal(err)
+			}
+			if info, err := d.AccountDisk(t.Context(), other); err != nil || info == nil {
+				t.Fatalf("another disk changed: %+v %v", info, err)
+			}
+		})
+	}
+}

@@ -115,8 +115,11 @@ func (d Driver) DeleteAccountDisk(ctx context.Context, id string) error {
 		return e
 	}
 	defer func() { _ = lock.Close() }()
-	if e = safepath.RemoveFile(dir, "data.ext4"); e != nil && !errors.Is(e, os.ErrNotExist) {
-		return e
+	// A grow keeps a copy of the old disk until the VM has booted and stopped.
+	for _, name := range []string{dataDiskBackup, dataDiskFile} {
+		if e = safepath.RemoveFile(dir, name); e != nil && !errors.Is(e, os.ErrNotExist) {
+			return e
+		}
 	}
 	if e = os.Remove(filepath.Join(dir, "lock")); e != nil {
 		return e

@@ -52,7 +52,8 @@ current and previous generations), then drop the checkpoint and the
 copy and print `data disk 10 GiB → 20 GiB, verified`. `space show` reports a
 pending phase or that a grow needs an image update; `--json` adds
 `data_disk_bytes` and `data_disk_grow`. Export refuses while a grow is
-pending. [2](#source-2) [7](#source-7)
+pending. `space destroy` removes the copy with the disk. [2](#source-2)
+[7](#source-7) [13](#source-13)
 
 [FACT] Never reformat: formatting keeps requiring the pending-initialization
 authority (`Initializing` and no UUID) and also no grow, while a grow
@@ -83,3 +84,4 @@ fallback, stopped-only reads and extends, the boot record and the log check.
 10. <a id="source-10"></a> [Grow refusal wording](../../cmd/yoloctl/space_disk.go#L147-L156) — `diskGrowBackupError`.
 11. <a id="source-11"></a> [Host list inventory](../../cmd/yoloctl/controller_views.go#L267-L315) — `savedMemoryBytes`, inventory and bootstrap metadata, also for `controllerSpaceShow`; `TestAbsentSpaceShowsItsSavedSizes` in space_absent_sizes_test.go. Verified on tree `fbaf9f243b18` and accompanying changes.
 12. <a id="source-12"></a> [List output](../../cmd/yoloctl/space.go#L1663-L1725) — text and JSON size fields.
+13. <a id="source-13"></a> [Disk deletion](../../internal/firecracker/disk_linux.go#L90-L131) — `DeleteAccountDisk`.
