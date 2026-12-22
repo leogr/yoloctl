@@ -86,7 +86,7 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 		// (stopping a running one first), and offerLegacyRecreate asks then.
 		return nil
 	}
-	if report.Drift.DefaultHelperChange && flagTrue(flags, newSessionFlag) && (report.Manifest == nil || !report.Manifest.TracksConversation) {
+	if flagTrue(flags, newSessionFlag) && (report.Manifest == nil || !report.Manifest.TracksConversation) {
 		// The worker will refuse this new conversation before it can launch.
 		return nil
 	}

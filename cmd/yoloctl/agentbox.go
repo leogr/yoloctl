@@ -2991,13 +2991,10 @@ func preflightAgentboxRestart(ctx context.Context, c *container.Client, space, n
 		return err
 	}
 	// A pre-native box is classified first: its restart stops it and takes
-	// its own remedy, whatever its drift. Then refuse recreate-only drift
-	// before preflight's image work; the check after preflight stays as the
-	// race guard.
+	// its own remedy, whatever its drift. Refuse an unsupported new session
+	// before advising recreation, and refuse recreate-only drift before
+	// preflight's image work; the later check stays as the race guard.
 	if err := legacyRuntimeFirst(ctx, c, space, name); err != nil {
-		return err
-	}
-	if err := refuseRecreateBeforeImageWork(ctx, space, cfg); err != nil {
 		return err
 	}
 	if newSession {
@@ -3008,6 +3005,9 @@ func preflightAgentboxRestart(ctx context.Context, c *container.Client, space, n
 		if tracking == nil {
 			return untrackedNewSession(name)
 		}
+	}
+	if err := refuseRecreateBeforeImageWork(ctx, space, cfg); err != nil {
+		return err
 	}
 	if prepareSession != nil && cfg.HasAgent() {
 		if err := prepareSession(cfg); err != nil {

@@ -40,8 +40,8 @@ listener flags are recorded in [22](#source-22).
 interactive managed session offers recreation with the saved declaration.
 Declining continues the request. Joining the live holder skips the question.
 A box that does not track conversations refuses `--new-session` without
-offering helper migration.
-[22](#source-22)
+offering recreation for helper migration or ordinary recreation drift.
+[20](#source-20) [22](#source-22)
 
 [FACT] A fresh session in an existing container refuses verified recipe-image
 drift before launch, with explicit inspect/recreate guidance. Existing live

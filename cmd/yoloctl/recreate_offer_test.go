@@ -285,7 +285,7 @@ func TestRecreateOfferContinuationThroughTheTerminalPath(t *testing.T) {
 	previous := recreateOfferInteractive
 	t.Cleanup(func() { recreateOfferInteractive = previous })
 	recreateOfferInteractive = func(*cobra.Command) bool { return true }
-	stopped := `{"identity":{"runtime":"stopped"},"drift":{"strategy":"recreate","reason":"image: a -> b"}}`
+	stopped := `{"identity":{"runtime":"stopped"},"manifest":{"tracks_conversation":true},"drift":{"strategy":"recreate","reason":"image: a -> b"}}`
 	for _, tc := range []struct {
 		name, method, answer string
 		flags                map[string][]string
@@ -707,6 +707,113 @@ func TestDefaultHelperOfferWithNewSessionFlag(t *testing.T) {
 						}
 					})
 				}
+			}
+		})
+	}
+}
+
+// A recreate-only drift must not make an unsupported new conversation
+// request destructive. The worker's original request still decides its result.
+func TestOrdinaryRecreateOfferWithNewSessionFlag(t *testing.T) {
+	t.Setenv("YOLOCTL_TUI", "1")
+	t.Setenv(termio.ViewFDEnv, "")
+	previous := recreateOfferInteractive
+	t.Cleanup(func() { recreateOfferInteractive = previous })
+	recreateOfferInteractive = func(*cobra.Command) bool { return true }
+
+	for _, tc := range []struct {
+		name, agent, policy string
+		newSession, replace bool
+	}{
+		{name: "manual new session", agent: "codex", policy: "manual", newSession: true},
+		{name: "agentless new session", agent: "none", newSession: true},
+		{name: "tracked new session", agent: "codex", newSession: true, replace: true},
+		{name: "manual ordinary start", agent: "codex", policy: "manual", replace: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := savedNoneBox(t, "api")
+			cfg.Agent = tc.agent
+			if cfg.HasAgent() {
+				cfg.Account = "person"
+			} else {
+				cfg.SessionCommand = []string{"worker"}
+			}
+			if tc.policy != "" {
+				cfg.AgentSession = &agentbox.AgentSession{Resume: tc.policy}
+			}
+			box := boxstate.Box{Config: cfg, DiffPlan: &agentbox.DiffPlan{
+				NeedsRecreate: true, RecreateReason: "image: a -> b",
+			}}
+			manifest, drift := buildInspectManifest(cfg), buildInspectDrift(box)
+			if manifest.TracksConversation != (tc.agent == "codex" && tc.policy == "") || drift.DefaultHelperChange || drift.Strategy != "recreate" {
+				t.Fatalf("unexpected fixture: manifest=%+v drift=%+v", manifest, drift)
+			}
+			for _, launch := range []struct{ method, runtime string }{
+				{"box.start", "stopped"},
+				{"box.attach", "stopped"},
+				{"box.restart", "stopped"},
+				{"box.restart", "running"},
+			} {
+				t.Run(launch.method+"/"+launch.runtime, func(t *testing.T) {
+					raw, err := json.Marshal(inspectReport{
+						Identity: inspectIdentity{Agent: cfg.Agent, RuntimeState: launch.runtime, SessionState: "none"},
+						Manifest: manifest, Drift: drift,
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+					var calls []offerCall
+					target := offerTarget(string(raw), &calls)
+					cmd, out := offerCmd("y\n")
+					flags := map[string][]string{}
+					if tc.newSession {
+						flags[newSessionFlag] = []string{"true"}
+					}
+					req := controller.Request{ID: "test", Method: launch.method, Space: target.Space, Args: []string{cfg.Name}, Flags: flags, Dash: -1}
+					if err := callControllerTerminal(cmd, target, req); err != nil {
+						t.Fatal(err)
+					}
+					want := []string{"box.inspect"}
+					if tc.replace {
+						want = append(want, "box.recreate")
+					}
+					want = append(want, launch.method)
+					var got []string
+					for _, c := range calls {
+						got = append(got, c.method)
+					}
+					if !slices.Equal(got, want) || flagTrue(calls[len(calls)-1].flags, newSessionFlag) != tc.newSession || strings.Contains(out.String(), "Recreate it now?") != tc.replace {
+						t.Fatalf("calls=%v, want %v; prompt=%q", calls, want, out.String())
+					}
+				})
+			}
+		})
+	}
+}
+
+// A request for an unsupported new conversation must not recommend a
+// destructive recreation first. The pre-native refusal retains priority.
+func TestRestartPreflightRefusesUntrackedBeforeDriftAdvice(t *testing.T) {
+	cfg := savedNoneBox(t, "api")
+	fakeDriftResolver(t, cfg, "Up 1 minute", "yoloctl/agentbox-composed:old", "yoloctl/agentbox-composed:new")
+	previous := legacyRuntimeFirst
+	t.Cleanup(func() { legacyRuntimeFirst = previous })
+	legacyErr := errors.New("legacy runtime refusal")
+	for _, tc := range []struct {
+		name         string
+		legacy, want error
+	}{
+		{"ordinary drift", nil, untrackedNewSession(cfg.Name)},
+		{"legacy runtime", legacyErr, legacyErr},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			legacyRuntimeFirst = func(context.Context, *container.Client, string, string) error { return tc.legacy }
+			err := preflightAgentboxRestart(t.Context(), container.New(cfg.Space), cfg.Space, cfg.Name, true, func(*agentbox.Config) error {
+				t.Fatal("prepared a session before refusing the request")
+				return nil
+			})
+			if err == nil || err.Error() != tc.want.Error() {
+				t.Fatalf("got %v, want %v", err, tc.want)
 			}
 		})
 	}
