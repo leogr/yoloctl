@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/layout"
 )
 
 type agentUpdateFixtureBox struct {
@@ -150,6 +153,7 @@ func TestAgentUpdatePreservesErrorsAndExplicitSelection(t *testing.T) {
 		{"bb-old", "codex", "Exited (0) 2 hours ago"},
 		{"aa-unknown", "codex", "Unknown"},
 		{"peer", "opencode", "Stopped"},
+		{"ancient", "", "Up"},
 	}
 	for _, tc := range []struct {
 		name, listExit, execExit, wantError string
@@ -157,6 +161,7 @@ func TestAgentUpdatePreservesErrorsAndExplicitSelection(t *testing.T) {
 	}{
 		{"list failure", "17", "", "list boxes:", nil, []string{"list"}},
 		{"explicit label mismatch", "", "", "has yoloctl.agent=opencode, not codex", []string{"--agentbox", "peer"}, []string{"list"}},
+		{"explicit without an agent label", "", "", `box "ancient" was created before yoloctl noted a box's agent. Recreate it, then repeat this command: yoloctl box recreate ancient --space fixture. Files stored only in its container are lost.`, []string{"--agentbox", "ancient"}, []string{"list"}},
 		{"explicit stopped", "", "7", `box "bb-old" is stopped in space "fixture"; start it with: yoloctl box start bb-old --space fixture`, []string{"--agentbox", "bb-old", "--force"},
 			[]string{"list"}},
 		{"unknown install failure", "", "7", "update @openai/codex in aa-unknown", []string{"--force"},
@@ -179,6 +184,45 @@ func TestAgentUpdatePreservesErrorsAndExplicitSelection(t *testing.T) {
 				t.Fatalf("engine actions = %q, want %q", actions, tc.actions)
 			}
 		})
+	}
+}
+
+// Recreate needs the saved settings, so a very old box that lost them gets the
+// sentence that starts with destroy.
+func TestAgentUpdateOfAnUnlabeledBoxNamesAStepThatWorks(t *testing.T) {
+	c, _ := maintenanceTargetFixture(t, "[]")
+	raw, err := json.Marshal(container.Container{ID: strings.Repeat("a", 64), Name: "ancient", Status: "Up", Labels: agentbox.LabelAgentbox + "=ancient"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("YOLOCTL_TEST_MAINTENANCE_LIST", string(raw)+"\n")
+	saveCompletionBox(t, "fixture", "ancient")
+	path, err := layout.BoxPath("fixture", "ancient")
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusal := func() string {
+		_, _, err := selectAgentUpdateTargets(t.Context(), c, "codex", "ancient", "fixture")
+		if !IsUserError(err) {
+			t.Fatalf("got %v", err)
+		}
+		return err.Error()
+	}
+	const recreate = "yoloctl box recreate ancient --space fixture"
+	if got := refusal(); !strings.Contains(got, recreate) {
+		t.Errorf("with settings: %q", got)
+	}
+	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := refusal(); !strings.Contains(got, recreate) {
+		t.Errorf("with unreadable settings: %q", got)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := refusal(), orphanedBox("fixture", "ancient").Error(); got != want {
+		t.Errorf("without settings: got %q, want %q", got, want)
 	}
 }
 

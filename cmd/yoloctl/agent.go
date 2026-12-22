@@ -208,10 +208,10 @@ func selectAgentUpdateTargets(ctx context.Context, c *container.Client, profileN
 		actualAgent := parseLabels(found.Labels)[agentbox.LabelAgent]
 		if actualAgent != profileName {
 			if actualAgent == "" {
-				return nil, nil, asUserError(fmt.Errorf(
-					"box %q has no yoloctl.agent label (created without --agent or by an older build); "+
-						"recreate it with `yoloctl box create %s --space %s --agent %s` to participate in `agent update`",
-					agentboxName, agentboxName, spaceName, profileName))
+				if _, err := agentbox.Load(spaceName, agentboxName); missingBoxLeaf(spaceName, agentboxName, err) {
+					return nil, nil, orphanedBox(spaceName, agentboxName)
+				}
+				return nil, nil, asUserError(fmt.Errorf("box %q was created before yoloctl noted a box's agent. Recreate it, then repeat this command: yoloctl box recreate %s --space %s. Files stored only in its container are lost.", agentboxName, agentboxName, spaceName)) //nolint:staticcheck // approved sentence
 			}
 			return nil, nil, asUserError(fmt.Errorf(
 				"box %q has yoloctl.agent=%s, not %s — refusing to update with the %s package",

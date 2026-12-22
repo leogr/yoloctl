@@ -122,7 +122,8 @@ Targets run in name order and the first update error ends the command.
 An all-stopped match succeeds with a notice. An empty match keeps the
 existing error. Explicit `--agentbox` selection checks the label, refuses a
 confirmed stopped box with its space-qualified start command, and attempts
-the named box for other statuses. [12](#source-12) [25](#source-25) [26](#source-26)
+the named box for other statuses. A named container without an agent label is
+refused with the `box recreate` that adds it. [12](#source-12) [25](#source-25) [26](#source-26)
 [27](#source-27)
 
 [FACT] An agent profile with an npm package adds `fs.agent-npm.read`
@@ -181,7 +182,7 @@ governs registry dial, TLS and response reads. [21](#source-21)
 23. <a id="source-23"></a> [Registry transport](../../internal/callerhttp/transport.go#L1) — request ownership and cancellation; `agentRegistryTransport` in cmd/yoloctl/agent_distribution.go.
 24. <a id="source-24"></a> [Autoupdate skip](../../cmd/yoloctl/autoupdate.go#L28-L123) — soft lookup errors and caller cancellation.
 25. <a id="source-25"></a> [Bulk and explicit selection](../../cmd/yoloctl/agent.go#L190-L245).
-26. <a id="source-26"></a> [Agent update regression](../../cmd/yoloctl/agent_update_test.go#L71) — stopped boxes, uncertain statuses, no-op, explicit target and failure paths.
+26. <a id="source-26"></a> [Agent update regression](../../cmd/yoloctl/agent_update_test.go#L74) — stopped boxes, uncertain statuses, no-op, explicit target and failure paths.
 27. <a id="source-27"></a> [Affirmative stopped status](../../cmd/yoloctl/box_cache.go#L131-L149).
 28. <a id="source-28"></a> [npm registry lookups](../../cmd/yoloctl/agent.go#L490-L526) — version-only lifecycle reply and metadata with publish times.
 29. <a id="source-29"></a> [Agentless rows skipped](../../cmd/yoloctl/agent_status.go#L137-L141) — covered by `TestAgentStatusSkipsAgentlessBoxes`.

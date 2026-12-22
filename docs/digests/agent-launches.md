@@ -76,7 +76,7 @@ no new publication. Only a selected reminder supplies
 
 1. <a id="source-1"></a> [space_operation.go](../../cmd/yoloctl/space_operation.go#L47-L92) — `spaceOperationHeld`, `joinActiveSession` and `attachFastPathEligible`. See the holder check in `internal/session/holder_view.go` L256–264.
 2. <a id="source-2"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L57-L89) — `trackingForLaunch` and `resolveSessionTracking`.
-3. <a id="source-3"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L468-L595) — `ensureAgentSession` and `joinHolderIdentity` at L1456–1465. Transport selection and release are at L103–135 and L165–173.
+3. <a id="source-3"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L468-L598) — `ensureAgentSession` and `joinHolderIdentity` at L1456–1465. Transport selection and release are at L103–135 and L165–173.
 4. <a id="source-4"></a> [launch.go](../../internal/agentsession/launch.go#L107-L243) — `Allocate`, `Dispatch`, `Bind`, `CloseExit`, `SettleResume`, `Close` and `SandboxReplaced`.
 5. <a id="source-5"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L195-L514) — `plan`, `checkOwner`, `launch` and `settle`.
 6. <a id="source-6"></a> [tombstone.go](../../internal/session/tombstone.go#L13-L76) — `LaunchToken`, `ValidLaunchToken`; holder writes at holder.go L283, L460.
@@ -87,11 +87,11 @@ no new publication. Only a selected reminder supplies
 11. <a id="source-11"></a> [replacement_settlement_test.go](../../cmd/yoloctl/replacement_settlement_test.go#L126-L364) — Managed cleanup, policy restart and replacement outcomes.
 12. <a id="source-12"></a> [managed_applier.go](../../cmd/yoloctl/managed_applier.go#L343-L380) — `endSession` and `clearConsumedSessionState`.
 13. <a id="source-13"></a> [Controller edit apply](../../cmd/yoloctl/controller_documents.go#L247-L298) — `runControllerDocument` plans and applies the requested change; allocations enter `reconcileAndPrint`.
-14. <a id="source-14"></a> [Selected launch paths](../../cmd/yoloctl/session_client.go#L735-L854) — preparation before tracked and untracked launch.
+14. <a id="source-14"></a> [Selected launch paths](../../cmd/yoloctl/session_client.go#L738-L857) — preparation before tracked and untracked launch.
 15. <a id="source-15"></a> [Observed prompt preparation](../../cmd/yoloctl/box_prompt.go#L22-L51) — expected run and Codex refresh.
 16. <a id="source-16"></a> [Routes and environment](../../cmd/yoloctl/agent_prompt.go#L21-L44) — `sessionPromptProfile`; `agentLaunchArgv` in opencode_launch.go L30-L49.
 17. <a id="source-17"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L331-L415) — `trackedLaunch.launch`.
-18. <a id="source-18"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L1032-L1071) — `untrackedArgv`.
+18. <a id="source-18"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L1035-L1074) — `untrackedArgv`.
 19. <a id="source-19"></a> [record.go](../../internal/agentsession/record.go#L675-L707) — `Load`.
 20. <a id="source-20"></a> [Detached result](../../cmd/yoloctl/agentbox.go#L385-L430) — `startDetachedAgent`, with the tracked decision in cmd/yoloctl/session_identity.go L425–445 and the untracked decision in cmd/yoloctl/session_client.go L874–901.
 21. <a id="source-21"></a> [Startup sample](../../internal/agentsession/apply.go#L173-L218) — `StartupObservation` and `trackedLaunch.startupObservation` in cmd/yoloctl/session_observe.go L332–354. Verified with the changes on tree `175ecfa98aec`.

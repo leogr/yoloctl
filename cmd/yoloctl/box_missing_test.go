@@ -171,8 +171,10 @@ func TestMissingBoxWorkerRoutesAndOrphanControl(t *testing.T) {
 	}
 
 	setRuntime([]container.Container{{ID: firstID, Name: "ghost", Status: "Up"}}, nil)
-	if err := attach(); err == nil || strings.Contains(err.Error(), missingDevBox) {
-		t.Fatalf("orphan attach: %v", err)
+	// box create would refuse beside the container, so destroy comes first.
+	const orphan = `box "ghost" has no settings in space "dev", but its container still exists. Files stored only in it are lost when you remove it: yoloctl box destroy ghost --space dev. Then create the box again: yoloctl box create ghost --space dev --agent AGENT`
+	if err := attach(); err == nil || err.Error() != orphan {
+		t.Fatalf("orphan attach: got %v, want %q", err, orphan)
 	}
 	if err := cache(); err == nil || !strings.Contains(err.Error(), "cache retained") {
 		t.Fatalf("orphan cache: %v", err)
@@ -182,6 +184,9 @@ func TestMissingBoxWorkerRoutesAndOrphanControl(t *testing.T) {
 		t.Fatalf("orphan start/read: %v", err)
 	}
 	setRuntime(nil, errors.New("inventory unavailable"))
+	if err := attach(); err == nil || strings.Contains(err.Error(), "container still exists") {
+		t.Fatalf("attach without an inventory: %v", err)
+	}
 	_, err = loadBoxCommandManifest(ctx, "dev", "ghost")
 	if err == nil || !strings.Contains(err.Error(), "not managed by yoloctl") {
 		t.Fatalf("unavailable inventory: %v", err)

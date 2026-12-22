@@ -516,6 +516,9 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 				return "", missingBox(space, name)
 			}
 		}
+		if resolved.Runtime == boxstate.RuntimeOrphaned {
+			return "", orphanedBox(space, name)
+		}
 		return "", asUserError(fmt.Errorf(
 			"no box %q in space %q — create one with `yoloctl box create %s --space %s --agent AGENT`",
 			name, space, name, space))

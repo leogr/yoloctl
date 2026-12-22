@@ -70,7 +70,7 @@ ends and the helper reports a failure.
 
 1. <a id="source-1"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L286-L402) — checks the target owner before allocating and supplies the UUID only on a resume.
 2. <a id="source-2"></a> [Listener admission](../../cmd/yoloctl/session_codex_listener.go#L16-L103) — declaration settings, run and bind verification, and old or damaged set remedies.
-3. <a id="source-3"></a> [Session start and holder spec](../../cmd/yoloctl/session_client.go#L799-L849).
+3. <a id="source-3"></a> [Session start and holder spec](../../cmd/yoloctl/session_client.go#L802-L852).
 4. <a id="source-4"></a> [Chat runtime proof and client paths](../../internal/agentbox/chat.go#L496-L601) — refreshes the projection and verifies the live binds.
 5. <a id="source-5"></a> [Mounted set check](../../internal/agentbox/browser.go#L109-L119).
 6. <a id="source-6"></a> [Holder listener channel](../../internal/session/codex_listener.go#L20-L56) — `runCodexResumeListener` discards both output streams and logs by exit status.

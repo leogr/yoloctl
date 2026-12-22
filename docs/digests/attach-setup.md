@@ -124,7 +124,7 @@ original view stays open. [25](#source-25)
 15. <a id="source-15"></a> [Start inventory selector](../../internal/agentbox/openshell_start_inventory.go#L15-L65) — `nativeStartForwardInventory` selects the caller's context and `preflightDeclaredForwards` checks the resulting services.
 16. <a id="source-16"></a> [Initial and repeated qualification](../../internal/agentbox/openshell_policy_restart_linux.go#L79-L120) — saved-policy qualification reused by `NativePreparedStart`.
 17. <a id="source-17"></a> [Generation start preflight](../../internal/agentbox/openshell_generation_start_linux.go#L160-L187) — independent read; `readServiceInventory` in vmservice inventory_bounded.go owns the two-minute capture.
-18. <a id="source-18"></a> [Missing container attach](../../cmd/yoloctl/session_client.go#L651-L663) — reconcile before session launch.
+18. <a id="source-18"></a> [Missing container attach](../../cmd/yoloctl/session_client.go#L654-L666) — reconcile before session launch.
 19. <a id="source-19"></a> [Native create transaction wiring](../../internal/agentbox/openshell_create_linux.go#L155-L176) — checks before reservation.
 20. <a id="source-20"></a> [Native create forward qualification](../../internal/agentbox/openshell_create_linux.go#L570-L578) — `preflightNativeCreateForwards` requires withdrawal of retained services.
 

@@ -106,7 +106,7 @@ the image and account catalogs when their versions are known. [36](#source-36)
 4. <a id="source-4"></a> [codex.yaml](../../internal/agentprofile/builtin/codex.yaml#L79-L99) — Codex resume declaration.
 5. <a id="source-5"></a> [Codex 0.170 resume configuration](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/tui/src/app/config_persistence.rs#L31-L55) — native restore and explicit overrides.
 6. <a id="source-6"></a> [session_model.go](../../cmd/yoloctl/session_model.go#L34-L137) — `resolveLaunchModel`, `openCodeComparable` and `modelNotice`.
-7. <a id="source-7"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L1032-L1071) — `untrackedArgv`.
+7. <a id="source-7"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L1035-L1074) — `untrackedArgv`.
 8. <a id="source-8"></a> [Holder check](../../internal/boxstate/boxstate.go#L736-L765) — `acceptHolderStats`.
 9. <a id="source-9"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L188-L212) — `buildInspectModelResolution`, `inspectModelObservation`, `buildInspectReport` (cmd/yoloctl/agentbox_inspect.go L507-L537) and `LiveLaunch` (internal/agentsession/status.go L241, holder proof L475-L495). Verified at `821c3af0d2fa`.
 10. <a id="source-10"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L275-L415) — `trackedLaunch.launch` and `verifiedAgyCarry` at L525.

@@ -8,7 +8,9 @@ absent. A declaration-based command changes its diagnostic only after a
 missing YAML leaf and a successful strict runtime inventory. Inaccessible
 parent directories, invalid declarations, retained containers and failed
 inventory keep their individual diagnostics. Show and inspect reuse their
-existing presentation row. Cross-space copy names its source space.
+existing presentation row. Cross-space copy names its source space. An attach to
+a container without settings names destroy and then create; so does `agent
+update` when the container also lacks the agent label.
 [1](#source-1) [2](#source-2) [3](#source-3)
 
 [FACT] Both stop paths use their existing initial and final container reads.
@@ -37,7 +39,7 @@ visible. An edit whose target disappeared keeps the edited file.
 
 ## Sources
 
-1. <a id="source-1"></a> [Missing target classification](../../cmd/yoloctl/box_missing.go#L20-L154) — leaf evidence, inventory, log selectors and stream exit.
+1. <a id="source-1"></a> [Missing target classification](../../cmd/yoloctl/box_missing.go#L20-L161) — leaf evidence, inventory, log selectors and stream exit.
 2. <a id="source-2"></a> [Document routing](../../cmd/yoloctl/controller_documents.go#L113-L198) — cross-space source and edit's locked read.
 3. <a id="source-3"></a> [Named command fixtures](../../cmd/yoloctl/box_missing_test.go#L71-L162).
 4. <a id="source-4"></a> [Locked stop and result](../../cmd/yoloctl/box_stop_result.go#L94-L207).
@@ -50,4 +52,4 @@ visible. An edit whose target disappeared keeps the edited file.
 11. <a id="source-11"></a> [nerdctl single-object inspection](https://github.com/containerd/nerdctl/blob/v2.4.2/cmd/nerdctl/inspect/inspect.go#L127-L162).
 12. <a id="source-12"></a> [Worker publishes the typed diagnostic](../../cmd/yoloctl/controller_internal.go#L723-L782).
 13. <a id="source-13"></a> [Client carries the diagnostic in the known exit](../../internal/controller/client.go#L470-L516).
-14. <a id="source-14"></a> [Stop and controller round-trip fixtures](../../cmd/yoloctl/box_missing_test.go#L274-L441).
+14. <a id="source-14"></a> [Stop and controller round-trip fixtures](../../cmd/yoloctl/box_missing_test.go#L279-L446).

@@ -56,7 +56,7 @@ stopped container must start before that update. [9](#source-9) [10](#source-10)
 10. <a id="source-10"></a> [Inspect selection](../../cmd/yoloctl/agentbox_inspect.go#L147-L174) — source, version and refresh remedy.
 11. <a id="source-11"></a> [Ordinary applier](../../internal/agentbox/live.go#L456-L462) — seed after an exact allocation.
 12. <a id="source-12"></a> [Release fixture](../../internal/controller/agy_capture_test.go#L13-L52) — version available before work is queued.
-13. <a id="source-13"></a> [Pinned holder start](../../cmd/yoloctl/session_client.go#L690-L706).
+13. <a id="source-13"></a> [Pinned holder start](../../cmd/yoloctl/session_client.go#L693-L709).
 14. <a id="source-14"></a> [Holder fixture](../../cmd/yoloctl/agy_models_test.go#L20-L96) — one selection on fresh start and no new selection on reattach.
 15. <a id="source-15"></a> [Series and keys](../../internal/modelcatalog/lookup.go#L18-L77) — collision handling and exact keys.
 16. <a id="source-16"></a> [Resume](../../cmd/yoloctl/session_identity.go#L522-L549) — `verifiedAgyCarry`.

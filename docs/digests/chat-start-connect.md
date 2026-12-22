@@ -84,7 +84,7 @@ holder launch that can arm delivery after a tracked resume.
 12. <a id="source-12"></a> [Copy regression](../../cmd/yoloctl/agentbox_copy_chat_test.go#L13).
 13. <a id="source-13"></a> [Managed reconcile tail](../../cmd/yoloctl/agentbox_reconcile.go#L1514-L1526) — `settleManagedReconcile`.
 14. <a id="source-14"></a> [Verified client paths](../../internal/agentbox/chat.go#L596) — `ChatClientPaths`.
-15. <a id="source-15"></a> [Attach and use startup](../../cmd/yoloctl/session_client.go#L661-L726) — fresh container branches call connect before holder launch; the living holder returns before the container start.
+15. <a id="source-15"></a> [Attach and use startup](../../cmd/yoloctl/session_client.go#L664-L729) — fresh container branches call connect before holder launch; the living holder returns before the container start.
 16. <a id="source-16"></a> [Attach order fixture](../../cmd/yoloctl/agentbox_start_test.go#L199) — `TestAttachConnectsChatBeforeFreshHolder` checks stopped, holder-only and repeated-attach paths.
 17. <a id="source-17"></a> [Recreate connect](../../cmd/yoloctl/agentbox.go#L3485-L3508) — connect after replacement while still inside the managed operation.
 18. <a id="source-18"></a> [Chat migration startup](../../cmd/yoloctl/controller_chat_data_upgrade.go#L220-L286) — `migrateOneChatDataBox` shares the recorded replacement run with `startDetachedAgent`.

@@ -27,6 +27,13 @@ func missingBox(space, name string) error {
 	return asUserError(&missingBoxError{space: space, name: name})
 }
 
+// orphanedBox answers for a container that yoloctl has seen without settings.
+func orphanedBox(space, name string) error {
+	return asUserError(fmt.Errorf(
+		"box %q has no settings in space %q, but its container still exists. Files stored only in it are lost when you remove it: yoloctl box destroy %s --space %s. Then create the box again: yoloctl box create %s --space %s --agent AGENT",
+		name, space, name, space, name, space))
+}
+
 func resolvedBoxMissing(box boxstate.Box) bool {
 	return box.Declaration == boxstate.DeclarationMissing && box.Runtime == boxstate.RuntimeMissing
 }

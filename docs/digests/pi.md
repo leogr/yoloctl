@@ -199,7 +199,7 @@ discovery of personal and project prompt sources. [37](#source-37)
 26. <a id="source-26"></a> [Pi v1.9.1 selector](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/src/main.ts#L433-L461) — local ID, cross-project fork and absent session.
 27. <a id="source-27"></a> [Pi v1.9.1 storage](https://github.com/earendil-works/pi/blob/v1.9.1/packages/coding-agent/src/core/session-manager.ts#L549-L564) — default path and header.
 28. <a id="source-28"></a> [Saved ID report](../../internal/features/pi-recipe-observe.mjs#L63-L79) — `reportSaved`. Verified on `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.
-29. <a id="source-29"></a> [Image-drift check](../../cmd/yoloctl/session_client.go#L468-L598) — live holder before the fresh-launch guard.
+29. <a id="source-29"></a> [Image-drift check](../../cmd/yoloctl/session_client.go#L468-L601) — live holder before the fresh-launch guard.
 30. <a id="source-30"></a> [Pi startup verification](../../internal/features/pi-recipe-observe.mjs#L14-L51) — exact UUID or fork from the requested transcript.
 31. <a id="source-31"></a> [Pi launch wrapper](../../cmd/yoloctl/session_pi_observe.go#L46-L69) — required validator for managed resume.
 32. <a id="source-32"></a> [Tracked startup result](../../cmd/yoloctl/session_identity.go#L392-L420) — launch scope and host-visible Pi recovery.
