@@ -6,7 +6,7 @@ Verification: `109759cec4212c4e92aba5374756d02facfc277f` and accompanying change
 not request mouse reporting, when viewing history, or after the child exits.
 Mouse-reporting applications retain their input. The palette has no local
 selection handler; the host terminal owns its selection/copy interaction.
-Local selection gestures retain their originating surface. [1](#source-1)
+Local selection gestures retain their originating surface. In a larger managed view, a new selection must start inside the displayed shared grid; blank padding can still receive focus. A drag begun on the grid retains its normal clamping and release. [23](#source-23) [1](#source-1)
 [2](#source-2) [6](#source-6)
 
 [FACT] The pinned core's `SelectionGesture` and tracked native screen pins
@@ -97,4 +97,6 @@ agent preferences still win. [12](#source-12) [13](#source-13) [14](#source-14)
 19. <a id="source-19"></a> [TUI panes](tui-panes.md) — selection kept inside its pane in a divided tab.
 20. <a id="source-20"></a> [selection_styled_test.go](../../internal/terminal/selection_styled_test.go#L1) — placeholder colours, order, breaks and size bound through the styled export.
 21. <a id="source-21"></a> [chatimage copy.go](../../internal/chatimage/copy.go#L1) — `Ledger`, `MapSelection`, `tokenize`, `parseSGR`; tests in copy_test.go, including the native styled path.
-22. <a id="source-22"></a> [TUI copy](../../internal/tui/selection.go#L100) — `copySelection`, `selectedCopyText`; `term.Options.ImageCopy` set for chat views in tui.go; image_copy_test.go.
+22. <a id="source-22"></a> [TUI copy](../../internal/tui/selection.go#L107) — `copySelection`, `selectedCopyText`; `term.Options.ImageCopy` set for chat views in tui.go; image_copy_test.go.
+
+23. <a id="source-23"></a> [Selection admission](../../internal/tui/selection.go#L58-L76) — `selectionTarget`; `TestHuntQSelectionInBlankSharedGridPadding` in internal/tui/hunt_q_test.go exercises a real holder and two managed views. Checked on `af723aa68323` with these changes.

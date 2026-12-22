@@ -62,7 +62,14 @@ func (m *model) selectionTarget(mo tea.Mouse) mouseOwner {
 	}
 	if p := m.paneAt(mo); p != nil && !p.Empty() {
 		if p.Exited || p.Session.ScrollOffset() != 0 || p.Session.MouseMode().Tracking == 0 {
-			return m.paneOwner(p, true)
+			owner := m.paneOwner(p, true)
+			// A larger view can show padding outside the shared display.
+			// Only a press on a displayed cell starts a selection.
+			f := p.Session.Frame()
+			x, y := mo.X-owner.col0, mo.Y-owner.row0
+			if x >= 0 && x < f.Cols && y >= 0 && y < len(f.Lines) {
+				return owner
+			}
 		}
 	}
 	return mouseOwner{}
