@@ -7,6 +7,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/session"
+	"github.com/leogr/yoloctl/internal/termio"
+	"github.com/leogr/yoloctl/internal/tui/term"
 )
 
 // clickPainted presses and releases the left button in the middle of the
@@ -87,5 +90,81 @@ func TestConfirmPopupIgnoresTheChipsDoubleClick(t *testing.T) {
 	f.clickPainted(t, "Run as me")
 	if f.m.browserDialog == nil || len(f.m.tabs.Tabs) != 1 {
 		t.Fatal("a double click on the chip confirmed the command")
+	}
+}
+
+// painted fails unless each text is on the screen.
+func (f *presentFixture) painted(t *testing.T, texts ...string) {
+	t.Helper()
+	screen := ansi.Strip(f.m.View().Content)
+	for _, text := range texts {
+		if !strings.Contains(screen, text) {
+			t.Fatalf("%q is not on the screen:\n%s", text, screen)
+		}
+	}
+}
+
+// Two chips are clicked before the first popup is up: a Confirm, then a Run.
+// The Run's tab opens behind the popup. The popup still takes every click, so
+// its command, losses and buttons stay on the screen until the person decides.
+func TestConfirmPopupStaysShownWhenATabOpens(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		close func(*testing.T, *presentFixture)
+		tabs  int
+	}{
+		{"Cancel", func(t *testing.T, f *presentFixture) { f.clickPainted(t, "Cancel") }, 2},
+		{"Esc", func(_ *testing.T, f *presentFixture) { f.key(tea.KeyEscape, false) }, 2},
+		{"Run as me", func(t *testing.T, f *presentFixture) { f.clickPainted(t, "Run as me") }, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newPresentFixture(t, "yoloctl chat --space dev")
+			now := time.Unix(1000, 0)
+			old := clock
+			clock = func() time.Time { return now }
+			t.Cleanup(func() { clock = old })
+			ask := termio.TabRequest{Op: "present", PresentLine: "box destroy review --space dev --force", PresentDisk: presentDisk, PresentBoxID: presentBox,
+				PresentGesture: 1, PresentClass: termio.PresentConfirm, PresentWarning: "container,cache,declaration"}
+			run := termio.TabRequest{Op: "present", PresentLine: "box list --space dev", PresentDisk: presentDisk, PresentGesture: 2}
+			for _, r := range []termio.TabRequest{ask, run} {
+				f.m.Update(tabRequestMsg{generation: f.m.spaceGeneration, req: r, from: f.source})
+			}
+			if len(f.m.tabs.Tabs) != 2 {
+				t.Fatal("control: the Run opened no tab", f.lastNotice())
+			}
+			t.Cleanup(func() {
+				for _, tab := range f.m.tabs.Tabs[1:] {
+					tab.Layout.Focus().Session.Close()
+				}
+			})
+			now = now.Add(time.Second)
+			f.painted(t, "yoloctl box destroy review --space dev --force", presentLosses["container"][:30], "Cancel", "Run as me")
+			tc.close(t, f)
+			if f.m.browserDialog != nil || f.m.focusPalette || len(f.m.tabs.Tabs) != tc.tabs {
+				t.Fatalf("popup open %v, palette focused %v, tabs %d; want %d tabs and the newest focused",
+					f.m.browserDialog != nil, f.m.focusPalette, len(f.m.tabs.Tabs), tc.tabs)
+			}
+		})
+	}
+}
+
+// A box asks to open a link while a Confirm is open, so its prompt waits.
+// Run as me opens a tab and the prompt: it takes every key, so it is shown.
+func TestLinkPromptIsShownAfterRunAsMe(t *testing.T) {
+	f := newPresentFixture(t, "yoloctl chat --space dev")
+	f.confirm(1, "box recreate review --space dev -f --no-attach")
+	f.m.browserPrompts = map[*term.Session]browserPrompt{f.source: {surface: f.source,
+		request: session.BrowserRequest{ID: "1", URL: "https://example.test/x"}, done: make(chan struct{})}}
+	f.painted(t, "Run as me")
+	f.key(tea.KeyTab, false)
+	f.key(tea.KeyEnter, false)
+	if len(f.m.tabs.Tabs) != 2 {
+		t.Fatal("control: Run as me opened no tab", f.lastNotice())
+	}
+	defer f.m.tabs.Focused().Session.Close()
+	f.painted(t, "example.test")
+	f.key(tea.KeyEscape, false)
+	if f.m.browserDialog != nil || f.m.focusPalette {
+		t.Fatal("after the prompt the focus is not in the new tab")
 	}
 }

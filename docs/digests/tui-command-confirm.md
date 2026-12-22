@@ -43,7 +43,9 @@ command, the box and each loss, wrapped at spaces. Cancel has focus. A click
 on a painted button does what Enter on it does; a click elsewhere in the popup
 does nothing, and no press reaches the pane below. For half a second after the
 popup opens a button takes no click, because a double click on the chip could
-land on it.
+land on it. An open popup stays on the screen: a tab that opens meanwhile opens
+behind it and gets the focus when it closes. Link and download prompts do the
+same.
 Esc, the header ✕, Enter on Cancel and a held key run nothing. ↑/↓, PgUp/PgDn and the wheel scroll a
 clipped body, which ends in "↓ more". The buttons stay whole, on one row or
 two. Where the body or a whole button cannot show, the popup says to make the
@@ -78,7 +80,7 @@ refusal says what changed, for example a /workdir now VM-local.
 
 1. <a id="source-1"></a> [The table](../../cmd/yoloctl/presenter_run.go#L125) — `runLines`, `presentWarning` (L325), `classFits` (L498); `presenterRun.card` in presenter_observe.go; tests in presenter_confirm_test.go.
 2. <a id="source-2"></a> [Facts](../../cmd/yoloctl/presenter_run.go#L740) — `runTarget`, `verdictRunTarget`.
-3. <a id="source-3"></a> [Popup](../../internal/tui/present.go#L204) — `openPresentConfirm`, `presentLosses`, `presentKey`, `decidePresent`, `presentClick`, `presentPopup`, `withdrawPresent`, `wrapWords`; `modalMaxContent` in tui.go; `ValidateWithdraw` in internal/termio/tabrequest.go; tests in present_confirm_test.go, present_confirm_mouse_test.go and present_confirm_review*_test.go.
+3. <a id="source-3"></a> [Popup](../../internal/tui/present.go#L204) — `openPresentConfirm`, `presentLosses`, `presentKey`, `decidePresent`, `presentClick`, `presentPopup`, `withdrawPresent`, `wrapWords`; `modalMaxContent` in tui.go; `syncFocus` in frames.go; `ValidateWithdraw` in internal/termio/tabrequest.go; tests in present_confirm_test.go, present_confirm_mouse_test.go and present_confirm_review*_test.go.
 4. <a id="source-4"></a> [Withdrawal](../../internal/chatui/model.go#L1940) — chat `runChipIn`, `syncConfirm`; Follow `activateChipAt`, `sameChip`, `syncConfirm` in internal/followview/links.go; cmd/yoloctl presenter_observe.go `presenterRun.claim`, `claimWithdraw`, `writeLoop`; tests in run_confirm_test.go and run_confirm_review*_test.go (both views), presenter_confirm*_test.go.
 5. <a id="source-5"></a> [Authority](../../internal/controller/protocol.go#L74) — `Present`, `PresentConfirm`, `Authorize`.
 6. <a id="source-6"></a> [Under the lock](../../cmd/yoloctl/presenter_run.go#L873) — `validatePresentedBox`, `presentedConfirmRefusal`, the hook in space_operation.go.

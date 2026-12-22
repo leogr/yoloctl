@@ -183,6 +183,13 @@ func frameCursor(c terminal.Cursor, y int) *tea.Cursor {
 }
 
 func (m *model) syncFocus() {
+	// An open prompt takes every key and click, so it keeps the focus that
+	// draws it. A tab opened meanwhile gets the focus when the prompt closes.
+	if d := m.browserDialog; d != nil && !m.focusPalette {
+		p := m.tabs.Focused()
+		d.returnPalette = p == nil || p.Empty()
+		m.focusPalette = true
+	}
 	// The close popup takes the palette area but not focus: panes and the
 	// console keep the focus they had when it opened.
 	palette := m.focusPalette
