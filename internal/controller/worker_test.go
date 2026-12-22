@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/binary"
@@ -138,6 +139,9 @@ func TestMain(m *testing.M) {
 				finishExit(97)
 			}
 			finishExit(0)
+		}
+		if len(work.Request.Args) == 2 && work.Request.Args[0] == "setup-input-fixture" {
+			setupInputFixture(work.Request.Args[1], finishExit)
 		}
 		switch work.Request.Method {
 		case "test.pid-namespace":
@@ -561,4 +565,102 @@ func holdTestVerifierLock(args []string) *os.File {
 		os.Exit(96)
 	}
 	return f
+}
+
+// A real worker PTY should produce ordinary CRLF setup output and preserve
+// signal delivery until full raw mode takes over at attachment.
+func setupInputFixture(mode string, finishExit func(int)) {
+	switch mode {
+	case "signal":
+		signals := make(chan os.Signal, 1)
+		signal.Notify(signals, syscall.SIGINT)
+		_, _ = fmt.Fprintln(os.Stdout, "setup")
+		<-signals
+		_, _ = fmt.Fprintln(os.Stdout, "interrupt")
+		if _, err := term.MakeRaw(int(os.Stdin.Fd())); err != nil {
+			finishExit(91)
+		}
+		_, _ = fmt.Fprintln(os.Stdout, "attached")
+		var input [1]byte
+		if _, err := io.ReadFull(os.Stdin, input[:]); err != nil || input[0] != 3 {
+			finishExit(92)
+		}
+	case "prompt":
+		_, _ = fmt.Fprintln(os.Stdout, "question")
+		var line [4]byte
+		if _, err := io.ReadFull(os.Stdin, line[:]); err != nil || string(line[:]) != "yes\n" {
+			finishExit(93)
+		}
+	case "pipe":
+		var input [3]byte
+		if _, err := io.ReadFull(os.Stdin, input[:]); err != nil || string(input[:]) != "a\x7f\r" {
+			finishExit(94)
+		}
+	default:
+		finishExit(95)
+	}
+	finishExit(0)
+}
+
+func TestStartWorkerSetupSignalsAndOutput(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	in, input := io.Pipe()
+	defer func() { _ = in.Close(); _ = input.Close() }()
+	out, writer := io.Pipe()
+	defer func() { _ = out.Close(); _ = writer.Close() }()
+	finished := make(chan error, 1)
+	go func() {
+		code, err := RunWorker(ctx, Principal{}, Request{Method: "box.start", Terminal: true, Cols: 80, Rows: 24,
+			Args: []string{"setup-input-fixture", "signal"}, Flags: map[string][]string{"no-attach": {"false"}}}, Streams{In: in, Out: writer, Err: writer})
+		_ = writer.Close()
+		if code != 0 || err != nil {
+			err = fmt.Errorf("worker exit %d: %v", code, err)
+		}
+		finished <- err
+	}()
+	reader := bufio.NewReader(out)
+	line := func(want string) {
+		t.Helper()
+		got, err := reader.ReadString('\n')
+		if err != nil || got != want {
+			t.Fatalf("output %q (%v), want %q", got, err, want)
+		}
+	}
+	line("setup\r\n")
+	if _, err := input.Write([]byte{3}); err != nil {
+		t.Fatal(err)
+	}
+	line("interrupt\r\n")
+	line("attached\n")
+	if _, err := input.Write([]byte{3}); err != nil {
+		t.Fatal(err)
+	}
+	_ = input.Close()
+	_, _ = io.Copy(io.Discard, reader)
+	if err := <-finished; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStartWorkerInputControls(t *testing.T) {
+	for _, tc := range []struct {
+		name, method, mode, input string
+		terminal                  bool
+		flags                     map[string][]string
+	}{
+		{"no-attach", "box.start", "prompt", "yes\r", true, map[string][]string{"no-attach": {"true"}}},
+		{"recreate-question", "box.recreate", "prompt", "yes\r", true, nil},
+		{"pipe", "box.start", "pipe", "a\x7f\r", false, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			var out bytes.Buffer
+			code, err := RunWorker(ctx, Principal{}, Request{Method: tc.method, Terminal: tc.terminal, Flags: tc.flags, Args: []string{"setup-input-fixture", tc.mode}, Cols: 80, Rows: 24}, Streams{In: strings.NewReader(tc.input), Out: &out, Err: io.Discard})
+			if code != 0 || err != nil || (tc.terminal && !strings.Contains(out.String(), "question\r\n")) {
+				t.Fatalf("worker exit %d: %v, output %q", code, err, out.String())
+			}
+		})
+	}
 }

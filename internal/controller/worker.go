@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -215,7 +216,16 @@ func runWorker(ctx context.Context, p Principal, req Request, streams Streams, k
 	// group keeps waiting.
 	var master *os.File
 	if terminal != nil {
-		if master, err = pollableDup(terminal); err != nil {
+		// A start that may attach already admits stdin. Preserve its bytes
+		// before the child sees the request or the copy starts, while still
+		// letting Ctrl+C signal setup and retaining ordinary startup output.
+		if startMayAttach(req) {
+			_, err = termio.MakeRawInputWithSignals(int(terminal.Fd()))
+		}
+		if err == nil {
+			master, err = pollableDup(terminal)
+		}
+		if err != nil {
 			_ = cmd.Process.Kill()
 			_ = cmd.Wait()
 			_ = terminal.Close()
@@ -562,4 +572,16 @@ func pollableDup(f *os.File) (*os.File, error) {
 		return nil, fmt.Errorf("worker terminal is not pollable: %w", err)
 	}
 	return dup, nil
+}
+
+func startMayAttach(req Request) bool {
+	if req.Method != "box.start" || !req.Terminal {
+		return false
+	}
+	values := req.Flags["no-attach"]
+	if len(values) == 0 {
+		return true
+	}
+	noAttach, err := strconv.ParseBool(values[len(values)-1])
+	return err == nil && !noAttach
 }

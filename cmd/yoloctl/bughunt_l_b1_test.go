@@ -200,13 +200,33 @@ func TestBughuntLB1EnterTypedDuringAttachSetupReachesTheAgentAsTyped(t *testing.
 	}
 }
 
+// Automatic attachment after box.start has a different operation policy from
+// box.attach. Exercise the same real worker, PTY and held-input witness with
+// that registered policy and compare the actual bytes at the holder.
+func TestBughuntLEnterTypedDuringBoxStartReachesTheAgentAsTyped(t *testing.T) {
+	t.Setenv("YOLOCTL_HOME", t.TempDir())
+	for _, branch := range []string{"start", "start-edit"} {
+		for _, managed := range []bool{true, false} {
+			name := "passthrough"
+			if managed {
+				name = "managed"
+			}
+			t.Run(branch+"/"+name, func(t *testing.T) { bughuntLBTypeDuringSetup(t, managed, branch) })
+		}
+	}
+}
+
 func bughuntLBTypeDuringSetup(t *testing.T, managed bool, branch string) {
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
 	dir := t.TempDir()
 	hello := controller.Hello{Protocol: controller.ProtocolVersion, Bundle: "fixture", Space: "work", Generation: "generation"}
+	method := "box.attach"
+	if strings.HasPrefix(branch, "start") {
+		method = "box.start"
+	}
 	server := &controller.Server{Hello: hello, Receipts: controller.Receipts{Dir: t.TempDir()}, Execute: controller.RunWorker,
-		Operations: map[string]controller.Operation{"box.attach": controllerOperations["box.attach"]}}
+		Operations: map[string]controller.Operation{method: controllerOperations[method]}}
 	client, peer := net.Pipe()
 	served := make(chan struct{})
 	go func() { server.ServeConn(ctx, peer, controller.Principal{}); close(served) }()
@@ -228,14 +248,17 @@ func bughuntLBTypeDuringSetup(t *testing.T, managed bool, branch string) {
 	keys, typing := io.Pipe()
 	defer func() { _ = typing.Close() }()
 	var out bytes.Buffer
-	req := controller.Request{ID: "test-request-0123456789", Method: "box.attach", Space: "work", Dash: -1,
+	req := controller.Request{ID: "test-request-0123456789", Method: method, Space: "work", Dash: -1,
 		Args: []string{bughuntLBWorker, dir, branch}, View: managed, Terminal: true, Cols: 80, Rows: 24, Term: "xterm-256color"}
 	called := make(chan error, 1)
 	go func() {
 		called <- controller.Call(ctx, client, hello, req, controller.ClientIO{In: keys, Out: &out, Err: io.Discard, View: remote})
 	}()
 	// The host terminal is raw: the keys arrive as typed, Enter as CR.
-	const typed = "continue\r!"
+	typed := "continue\r!"
+	if branch == "start-edit" {
+		typed = "a\x7fb\r\n!"
+	}
 	if _, err := typing.Write([]byte(typed)); err != nil {
 		t.Fatal(err)
 	}

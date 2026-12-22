@@ -88,7 +88,10 @@ local measured geometry waits for the canonical event. [19](#source-19) User inp
 ordered PTY/stdin path through setup and attachment; the worker forwards it
 after admission. The controller worker makes its terminal raw after selecting
 the holder socket and before releasing held input in either view mode, also
-when an active holder is joined directly.
+when an active holder is joined directly. A terminal `box.start` that may
+attach prepares its worker PTY's input before sending the command payload or
+copying stdin, retaining signal handling and setup output processing. Full raw
+mode still begins after selecting the holder. [10](#source-10)
 Publication never switches input paths or strands typeahead.
 Snapshot replacement discards setup
 filters/local selection. Ordinary exec/editor commands can leave the private
@@ -136,7 +139,7 @@ holder view are unaffected. [24](#source-24)
 7. <a id="source-7"></a> [protocol.go](../../internal/session/protocol.go#L40-L88) — session version, frame bounds and status.
 8. <a id="source-8"></a> [channel.go](../../internal/termio/channel.go#L15-L77) — private pollable socket pair and inherited descriptor validation.
 9. <a id="source-9"></a> [server.go](../../internal/controller/server.go#L401) — separate view queues, worker streams and receipt completion; client counterpart in `client.go`.
-10. <a id="source-10"></a> [Worker view descriptor](../../internal/controller/worker.go#L100-L110) — `runWorker` creates the private socket pair and passes the child descriptor to the worker. View relay runs at L237–L248 and view wait and output drain at L405–L435. Request validation is in `protocol.go`.
+10. <a id="source-10"></a> [Worker view descriptor](../../internal/controller/worker.go#L101-L111) — `runWorker` creates the private socket pair and passes the child descriptor to the worker. Worker input preparation runs at L218–L234, view relay at L247–L258 and view wait and output drain at L415–L453. Request validation is in `protocol.go`.
 11. <a id="source-11"></a> [managed.go](../../internal/tui/term/managed.go#L63) — private attachment and replica publication; PTY ownership in `session.go` and `emulator.go`.
 12. <a id="source-12"></a> [view_test.go](../../internal/controller/view_test.go#L17) — real RPC/worker/PTY stream, status and cancellation tests.
 13. <a id="source-13"></a> [managed_process_test.go](../../internal/tui/term/managed_process_test.go#L23) — inherited-channel fixture, `TestManagedExitFitsLocalViewport`, PTY forgery and typeahead; state contracts in `managed_test.go`.
