@@ -83,7 +83,9 @@ controller's list (running ones and up to 256 finished are kept)" or "not
 among the known records; the durable history is unavailable now"; ↑↓ picks
 another.
 STATE keeps 29 columns where it can. At tight widths, WHO, WHAT and ON can
-shrink to their headings to make room for the result. [9](#source-9)
+shrink to their headings to make room for the result. The list and the
+steps use the pane's actual size, reserving the last row for the footer
+and clipping each line to the available cells. [9](#source-9)
 
 [FACT] The TUI opens `activity` in a tab (not for help). The same typed line
 brings that tab forward, an ended tab with an explicit space offers a reopen,
@@ -123,7 +125,7 @@ outcomes. Saved-entry advice applies to saved actions.
 6. <a id="source-6"></a> [Handshake check](../../internal/controller/server.go#L310) — `Server.check` and the request space check in `ServeConn` (L396–L399).
 7. <a id="source-7"></a> [Recorded target](../../internal/controller/receipt_target.go#L7-L27) — `boxTargetMethods`, `RequestTarget`; `beginExecution` in internal/controller/live_receipts.go (L42).
 8. <a id="source-8"></a> [Strict receipt decoding](../../internal/controller/receipts.go#L22) — `Receipt`, `Receipts.Read` (L63), `Receipts.List` (L311).
-9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L335) — `state`, `stepsAt` (L392), `clock`, `wrapped`, `on` (L286), `visible` (L127), `selectedIndex`, `record`, `layout` (L593), `View` (L715), `noteRows`. Rendered regressions in internal/activityui/layout_theme_test.go.
+9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L335) — `state`, `stepsAt` (L392), `clock`, `wrapped`, `on` (L286), `visible` (L127), `selectedIndex`, `record`, `layout` (L593), `View` (L715), `noteRows`. Rendered regressions in internal/activityui/layout_theme_test.go and internal/activityui/small_pane_test.go. Small panes verified on tree `e64d2a5a3029` and accompanying changes.
 10. <a id="source-10"></a> [TUI routing](../../internal/tui/tui.go#L546) — `opensLiveSurface`; `parseReopenView` in internal/tui/reopen_args.go; `reusableView` in internal/tui/palette_reuse.go; the completion table in cmd/yoloctl/completion.go.
 11. <a id="source-11"></a> [Trigger Activity fields and recording](../../internal/controller/trigger_activity.go#L54).
 12. <a id="source-12"></a> [Activity details](../../internal/activityui/view.go#L405-L450).

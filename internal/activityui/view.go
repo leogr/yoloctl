@@ -715,7 +715,7 @@ func (m Model) wrapped(prefix string, indent int, ink spaceview.Color, text stri
 func (m Model) View() tea.View {
 	t := m.theme
 	heading := spaceview.Style{FG: t.Bright, Bold: true}
-	width, height := max(20, m.width), max(8, m.height)
+	width, height := max(1, m.width), max(1, m.height)
 	lines := []string{m.paint(spaceview.Style{FG: t.Brand, Bold: true}, "ACTIVITY") + "  /  " + m.paint(heading, m.opt.Space) + "   " +
 		m.ink(t.Dim, "what the controller recorded: who, what, on what, how it ended")}
 	if m.lost != "" {
