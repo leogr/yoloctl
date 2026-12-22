@@ -20,7 +20,9 @@ menu was steered since. A new word shows no list until its own arrives.
 echoes omit the working directory. Busy commands replace the left `yoloctl`
 brand with a fixed-width ASCII wave; right-hand status and input do not move.
 Width budgeting reserves a gap and trailing paint column to prevent wrapping.
-[21](#source-21) [22](#source-22)
+The palette cursor uses the cell width of the displayed text before its edit
+point, including any left overflow marker.
+[21](#source-21) [22](#source-22) [40](#source-40)
 
 [FACT] The window title uses `yoloctl⇢SPACE · TAB`. The space `default` or
 an absent space uses `yoloctl · TAB`. The main TUI uses its selected space and
@@ -170,3 +172,4 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 37. <a id="source-37"></a> [Space view window title](../../internal/tui/spaceview/model.go#L733) — `View` formats its title using `opts.Space`.
 38. <a id="source-38"></a> [Standalone attachment space](../../cmd/yoloctl/controller_client.go#L436-L454) — `callControllerTerminal` passes `req.Space` to `RunAttached`.
 39. <a id="source-39"></a> [Tab completion](../../internal/tui/tui.go#L2002-L2030) — `completePalette` asks `askCompletion`; `tabCompletionMsg` applies only to its line; `TestTabCompletionRunsOffTheUpdateLoop` in palette_tab_async_test.go.
+40. <a id="source-40"></a> [Host palette cursor](../../internal/tui/tui.go#L2298-L2313) — `hostCursor` maps the edit point to displayed cells (`TestBughuntF4PaletteCursorFollowsWideText` and `TestPaletteCursorFollowsWindowedText` in `palette_cursor_test.go`).

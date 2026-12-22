@@ -2309,11 +2309,12 @@ func (m *model) hostCursor() *tea.Cursor {
 			return m.runningCursor()
 		}
 		line, cur := m.pal.Line()
-		// Map the cursor through the same window inputLine renders, so a long
-		// line's cursor tracks the visible (rightmost) slice instead of
-		// running off-screen. Rune count for the brand: ❯ is 3 bytes, 1 col.
-		_, col, _, _ := visibleLine(line, cur, m.paletteRegion())
-		return tea.NewCursor(len([]rune(brandPrefix()))+col, 0)
+		// Use the same displayed slice and overflow markers as inputLine.
+		// The editor's rune index is not a terminal cell column.
+		disp, col, hidLeft, hidRight := visibleLine(line, cur, m.paletteRegion())
+		disp = stampEdges(disp, col, hidLeft, hidRight)
+		beforeCursor := string([]rune(disp)[:col])
+		return tea.NewCursor(runewidth.StringWidth(brandPrefix())+runewidth.StringWidth(beforeCursor), 0)
 	}
 	if t := m.tabs.Current(); t != nil {
 		m.laidOut(t)
@@ -2469,9 +2470,8 @@ func (m *model) paletteRegion() int {
 // the editing cursor stays visible. It prefers to reveal text to the
 // cursor's left — the rightmost slice of a long line, the typing-at-end
 // case — and reports whether text is hidden off each edge (for the ‹ ›
-// overflow markers). Measuring is by rune: the palette is ASCII-dominant
-// (commands, paths, flags) and the cursor from palette.Model is a rune
-// index, so rune math keeps render and cursor in lockstep. The cursor is
+// overflow markers). Windowing uses rune indices from palette.Model;
+// hostCursor measures the displayed prefix in terminal cells. The cursor is
 // kept within [0, avail-1]; at end-of-line it sits on the trailing cell
 // (one fewer rune shown, which is what surfaces the ‹ marker).
 func visibleLine(line string, cursor, avail int) (text string, col int, hidLeft, hidRight bool) {
