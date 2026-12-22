@@ -187,3 +187,71 @@ func TestLimaDeploymentKeepsTheSelectionUntilTheChatIsPending(t *testing.T) {
 		t.Fatalf("selected build: %+v, %v", saved, err)
 	}
 }
+
+// Builds before the early save could leave the new program in a VM whose
+// space still selects the old build. Each upgrade then deploys the old
+// selection and fails, so it names the commands that get out of it.
+func TestSpaceUpgradeNamesTheWayOutOfAnEarlierInterruption(t *testing.T) {
+	boot := retainedUpgradeFixture(t, "lima", false)
+	identity, err := controller.ExecutableIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(t.TempDir(), "chat-state")
+	t.Setenv("LIMA_CHAT", state)
+	if err := os.WriteFile(state, []byte("installed\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	simulatedLima(t, limaChatGuest)
+	installed := identity
+	oldVersion := readInstalledUpgradeVersion
+	t.Cleanup(func() { readInstalledUpgradeVersion = oldVersion })
+	readInstalledUpgradeVersion = func(context.Context, *spaceconfig.Bootstrap, io.Writer) ([]byte, error) {
+		return json.Marshal(map[string]string{"bundle": installed})
+	}
+	installControllerBinary = func(context.Context, string) error { installed = identity; return nil }
+	deployControllerInfrastructure = func(_ context.Context, _, _ string, input any, _, _ io.Writer) error {
+		if input.(controllerDeployment).Context.Bundle != identity {
+			return errors.New("exit status 2")
+		}
+		return nil
+	}
+	pingDeployedController = func(context.Context, *spaceconfig.Bootstrap, string, io.Writer) error { return nil }
+	created, status := true, ""
+	vm := retainedUpgradeVM{t: t, boot: boot, record: func(string) {}, start: func() error { status = "Running"; return nil }}
+	newDeploymentVM = func() controllerDeploymentVM { return createdLimaVM{vm, &created} }
+	lookupDeploymentVM = func(context.Context, string) (vmhost.Instance, bool, error) {
+		return vmhost.Instance{Status: "Running"}, true, nil
+	}
+	controllerSpaceLookup = func(context.Context, string) (vmhost.Instance, bool, error) {
+		return vmhost.Instance{Status: status}, true, nil
+	}
+	upgrade := func() error {
+		status = "Stopped" // as the upgrade advises
+		cmd := newClientRootCmd()
+		cmd.SetContext(t.Context())
+		_, _, err := prepareRetainedUpgradeVM(cmd, boot)
+		return err
+	}
+
+	want := "An earlier upgrade of space " + boot.Name + " was interrupted, and its VM already has another yoloctl build. Run yoloctl space start " + boot.Name + " --update-controller, then yoloctl space upgrade " + boot.Name + " again."
+	if err := upgrade(); err == nil || err.Error() != want {
+		t.Fatalf("got %v, want %q", err, want)
+	}
+	// The same failure with the selected build in the VM has another cause.
+	installed = boot.Bundle
+	if err := upgrade(); err == nil || !strings.Contains(err.Error(), "bring the selected controller online to check chat data: exit status 2") {
+		t.Fatalf("failure of the selected build: %v", err)
+	}
+
+	installed = identity
+	if err := updateController(t, boot); err != nil {
+		t.Fatalf("space start --update-controller: %v", err)
+	}
+	if boot, err = spaceconfig.LoadBootstrap(boot.Name); err != nil {
+		t.Fatal(err)
+	}
+	if err := upgrade(); err != nil {
+		t.Fatalf("upgrade after the first command: %v", err)
+	}
+}

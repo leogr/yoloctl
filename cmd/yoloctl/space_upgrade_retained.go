@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -133,9 +134,13 @@ func deployRetainedUpgradeController(ctx context.Context, boot *spaceconfig.Boot
 			return olderChatUpgradeError(boot.Name, err)
 		}
 		err = observeSpaceUpgradeFailure(ctx, boot, err, false)
-		if ctx.Err() == nil && !haltSpaceUpgrade(err) && !errors.Is(err, context.Canceled) &&
-			!errors.Is(err, context.DeadlineExceeded) && retainedCompanionMissing(ctx, boot) {
-			return fmt.Errorf("the compatible VM lacks its controller companion. Run yoloctl space start %s --update-controller: %w", boot.Name, err)
+		if ctx.Err() == nil && !haltSpaceUpgrade(err) && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			if retainedCompanionMissing(ctx, boot) {
+				return fmt.Errorf("the compatible VM lacks its controller companion. Run yoloctl space start %s --update-controller: %w", boot.Name, err)
+			}
+			if retainedCompanionDiffers(ctx, boot) {
+				return fmt.Errorf("An earlier upgrade of space %[1]s was interrupted, and its VM already has another yoloctl build. Run yoloctl space start %[1]s --update-controller, then yoloctl space upgrade %[1]s again.", boot.Name) //nolint:staticcheck // approved sentence
+			}
 		}
 		return fmt.Errorf("bring the selected controller online to check chat data: %w", err)
 	}
@@ -159,6 +164,20 @@ func retainedCompanionMissing(ctx context.Context, boot *spaceconfig.Bootstrap) 
 	raw, err := state.Output()
 	return err == nil && probe.Err() == nil && strings.TrimSpace(string(raw)) == "inactive" &&
 		checkSpaceOpenShellImage(probe, boot) == nil
+}
+
+// retainedCompanionDiffers reports a VM with the program of another build than
+// the space selects: an interrupted upgrade installed it and didn't get to
+// save its selection.
+func retainedCompanionDiffers(ctx context.Context, boot *spaceconfig.Bootstrap) bool {
+	probe, cancel := context.WithTimeout(ctx, vmhost.GuestProbeTimeout)
+	defer cancel()
+	raw, err := readInstalledUpgradeVersion(probe, boot, io.Discard)
+	if err != nil {
+		return false
+	}
+	var installed upgradeSourceVersion
+	return json.Unmarshal(raw, &installed) == nil && installed.Bundle != "" && installed.Bundle != boot.Bundle
 }
 
 func olderChatUpgradeError(space string, err error) error {
