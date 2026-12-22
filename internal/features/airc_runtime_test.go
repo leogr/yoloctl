@@ -35,7 +35,7 @@ func TestManagedAIRCLauncherSelectsOnlyTheCurrentMembershipStore(t *testing.T) {
 		raw, err := exec.CommandContext(t.Context(), path, args...).CombinedOutput()
 		return string(raw), err
 	}
-	if out, err := run("status", "space"); err == nil || !strings.Contains(out, "no current managed chat configuration") {
+	if out, err := run("status", "space"); err == nil || out != "! This box has no current managed chat configuration. Enroll the box before connecting its space client. For a client of your own, add --state-dir DIR.\n" {
 		t.Fatal("unenrolled managed invocation reached the personal store", out, err)
 	}
 	if out, err := run("--state-dir", dir, "status", "private"); err != nil || out != "--state-dir\n"+dir+"\nstatus\nprivate\n" {

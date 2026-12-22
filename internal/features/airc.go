@@ -97,7 +97,7 @@ case "$config" in
 esac
 
 if [ -z "${state-}" ]; then
-    printf '%%s\n' '! This box has no current managed chat configuration. Enroll the box before connecting its space client.' >&2
+    printf '%%s\n' '! This box has no current managed chat configuration. Enroll the box before connecting its space client. For a client of your own, add --state-dir DIR.' >&2
     exit 1
 fi
 if [ "$#" -eq 1 ] && [ "$1" = --managed-state-dir ]; then
