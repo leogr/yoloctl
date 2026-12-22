@@ -132,16 +132,17 @@ func (m *Model) commandsFor(s Snapshot) func(markdownview.CommandFence) (markdow
 }
 
 type rendered struct {
-	drawn    drawResult
-	doc      markdownview.Document
-	rows     []markdownview.BodyRow
-	starts   []int
-	text     string
-	markdown bool
-	records  []markdownview.TableRecord
-	refused  []markdownview.TableRowID
-	compact  map[int]bool
-	controls map[markdownview.TableRowID]bool
+	drawn      drawResult
+	doc        markdownview.Document
+	rows       []markdownview.BodyRow
+	starts     []int // line starts in the cleaned text
+	fileStarts []int // same lines in the bytes read from the file
+	text       string
+	markdown   bool
+	records    []markdownview.TableRecord
+	refused    []markdownview.TableRowID
+	compact    map[int]bool
+	controls   map[markdownview.TableRowID]bool
 	// lines maps each display line to its source line (an index of starts)
 	// when mermaid drawings or notes changed the line count; nil when they
 	// are the same lines.
@@ -276,6 +277,10 @@ func renderFileTables(raw []byte, large, source bool, format Format, width int, 
 		}
 	}
 	view := &rendered{drawn: result, doc: doc, rows: placePictures(layout.Rows, doc, pics, theme, max(1, width), method), pictureTotals: maps.Clone(totals), starts: starts, text: text, markdown: isMarkdown, records: records, refused: layout.RefusedTableRows, compact: compact, controls: controls}
+	view.fileStarts = starts
+	if string(raw) != text {
+		view.fileStarts = fileLineStarts(raw, len(starts))
+	}
 	if len(pics.shown) != 0 && options.Links != nil {
 		view.pictureChecks = map[string]bool{}
 		for key := range pics.shown {
@@ -292,6 +297,23 @@ func renderFileTables(raw []byte, large, source bool, format Format, width int, 
 		}
 	}
 	return view
+}
+
+// fileLineStarts counts CRLF as one line break, and a lone CR or LF as
+// one, as markdownview.Plain does. Keep the original byte offsets so a
+// different window can find a line even after display cleaning.
+func fileLineStarts(raw []byte, count int) []int {
+	starts := make([]int, 1, count)
+	for i := 0; i < len(raw); i++ {
+		if raw[i] != '\r' && raw[i] != '\n' {
+			continue
+		}
+		if raw[i] == '\r' && i+1 < len(raw) && raw[i+1] == '\n' {
+			i++
+		}
+		starts = append(starts, i+1)
+	}
+	return starts
 }
 
 // jobs joins owned reads/renders on exit. A queued Bubble Tea command that
@@ -987,8 +1009,8 @@ func (m *Model) sameTopRow(next *rendered, start int64) bool {
 		return false
 	}
 	oldLine, newLine := old.sourceLine(a.Line), next.sourceLine(b.Line)
-	if oldLine < 0 || oldLine >= len(old.starts) || newLine < 0 || newLine >= len(next.starts) ||
-		old.starts[oldLine] != next.starts[newLine] {
+	if oldLine < 0 || oldLine >= len(old.fileStarts) || newLine < 0 || newLine >= len(next.fileStarts) ||
+		old.fileStarts[oldLine] != next.fileStarts[newLine] {
 		return false
 	}
 	return old.doc.Lines[a.Line].Text == next.doc.Lines[b.Line].Text &&
@@ -1032,7 +1054,7 @@ func (m *Model) captureAnchor() {
 			}
 			offset = min(offset, end-v.starts[line])
 		}
-		m.anchor = m.snapshot.Start + int64(v.starts[line]+offset)
+		m.anchor = m.snapshot.Start + int64(v.fileStarts[line]+offset)
 	}
 }
 func (m *Model) placeAnchor() {
@@ -1045,7 +1067,7 @@ func (m *Model) placeAnchor() {
 	}
 	v := m.view
 	relative := max(0, m.anchor-m.snapshot.Start)
-	line := max(0, sort.Search(len(v.starts), func(i int) bool { return int64(v.starts[i]) > relative })-1)
+	line := max(0, sort.Search(len(v.fileStarts), func(i int) bool { return int64(v.fileStarts[i]) > relative })-1)
 	display := v.displayLine(line)
 	exact := v.sourceLine(display) == line && (v.lines == nil || v.doc.Lines[display].Diagram == 0)
 	target := 0
@@ -1059,7 +1081,7 @@ func (m *Model) placeAnchor() {
 		}
 		if exact {
 			offset := v.anchorOffset(row.Line, row.End)
-			end := int64(v.starts[line] + offset)
+			end := int64(v.fileStarts[line] + offset)
 			if end < relative {
 				continue
 			}

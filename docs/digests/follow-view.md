@@ -1,6 +1,6 @@
 # Live file view
 
-Verification: `bcb3698e5683f69c0ae7613816f602f7b61106ae` and accompanying changes.
+Verification: `9ab39bd2608c860aff19de02b54a721a738f0df7` and accompanying changes.
 
 [FACT] Host-only `yoloctl follow PATH [--space SPACE] [--format auto|text|markdown]`
 opens one live pane. Default mode pins the selected space and absolute VM path;
@@ -87,7 +87,9 @@ Initial display follows the end; scrolling up pauses end-follow while refreshing
 the active bytes. `f`/End resumes. An accepted render keeps the paused top row
 if its source origin and laid-out text and ranges still match at that position.
 This preserves overlapping table subrows and rows adjacent to separators across
-refreshes. Other renders restore the source-byte anchor. A display-only
+refreshes. Other renders restore the source-byte anchor. Line starts use file bytes,
+so a window overlap counts both bytes of CRLF even when the display
+uses one newline. A display-only
 picture failure note leaves the anchor's byte offsets unchanged. A byte at
 a shared wrap boundary selects the row starting there. Positions remain best-effort and clamp
 after rewrites. Rename-save follows the pinned name. Failures keep the last
@@ -141,7 +143,7 @@ and light themes. [7](#source-7) [8](#source-8)
 1. <a id="source-1"></a> [CLI and completion](../../cmd/yoloctl/follow.go#L76) — `newFollowCmd`, `absoluteFollowPath`, `currentFollowGrants`, `completeFollowPaths`. `TestFollowCompletionOpensWorkdirRelativePath` in cmd/yoloctl/follow_test.go covers the Cobra reply and opening its relative result.
 2. <a id="source-2"></a> [Sources and transport](../../internal/followview/source.go#L26) — limits, `HostReader.Read`, `VMReader.readOnce`, `VMReader.call`, `Within`.
 3. <a id="source-3"></a> [VM descriptor reader](../../internal/followview/guest.go#L1) — `IsGuestReader`, `guestBudget`, `watchdog`, `serveGuest`, `guestAnswer`, `guestOpen`, `guestList`, `guestProbe`; `snapshotOpen` in source.go is shared with `HostReader.Read`; dispatch in cmd/yoloctl/main.go; guest_test.go.
-4. <a id="source-4"></a> [View and job ownership](../../internal/followview/model.go#L174) — `renderFile`, `jobs`, `Model.Update`, `scroll`, `sameTopRow`, `captureAnchor`, `placeAnchor`, `View`, `Run`. Wheel and reflow regressions in `internal/followview/wheel_test.go`.
+4. <a id="source-4"></a> [View and job ownership](../../internal/followview/model.go#L174) — `renderFile`, `jobs`, `Model.Update`, `scroll`, `sameTopRow`, `fileLineStarts`, `captureAnchor`, `placeAnchor`, window_anchor_test.go, `View`, `Run`. Wheel and reflow regressions in `internal/followview/wheel_test.go`.
 5. <a id="source-5"></a> [Source regressions](../../internal/followview/source_test.go#L44) — temporary-file and fixed-reader transport tests; model_test.go covers rendering/input/state and cmd/yoloctl/follow_test.go covers selection/completion.
 6. <a id="source-6"></a> [Shared layout option](../../internal/markdownview/document.go#L1) — `LayoutOptions.UnlimitedRows`; internal/tui/confirm_close.go `closeEffect` and tui.go `opensLiveSurface` own pane routing/closing.
 7. <a id="source-7"></a> [Body row painting](../../internal/followview/model.go#L1281) — `View`, body `Paint` fill.
