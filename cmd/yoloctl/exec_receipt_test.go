@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -33,6 +34,7 @@ func TestBoxExecRegistrationGatesCommandEffects(t *testing.T) {
 type execEndpointFixture struct {
 	config         *ssh.ServerConfig
 	commands       atomic.Int32
+	lastCommand    atomic.Pointer[string]
 	dials          atomic.Int32
 	exit           int
 	hold           bool
@@ -88,6 +90,10 @@ func (f *execEndpointFixture) dial() (net.Conn, error) {
 					continue
 				}
 				f.commands.Add(1)
+				var body struct{ Command string }
+				if ssh.Unmarshal(req.Payload, &body) == nil {
+					f.lastCommand.Store(&body.Command)
+				}
 				if f.loseStartReply {
 					_ = server.Close()
 					return
@@ -134,6 +140,51 @@ func stubExecEndpoint(t *testing.T, fixture *execEndpointFixture) {
 	stdin := os.Stdin
 	os.Stdin = input
 	t.Cleanup(func() { dialOperatorSSH, os.Stdin = previous, stdin; _ = input.Close() })
+}
+
+func TestBoxExecTerminalIdentityPreservesCommand(t *testing.T) {
+	const program, version = "editor's terminal $HOME", "v1 $(printf expanded)"
+	identity := []string{"sh", "-c", `printf '%s|%s|%s' "$TERM_PROGRAM" "$TERM_PROGRAM_VERSION" "$1"`, "sh", "a 'quoted' argument"}
+	for _, tc := range []struct {
+		name, program, version string
+		args                   []string
+		exit                   int
+		output                 string
+	}{
+		{"builtin/plain", "", "", []string{"command", "-v", "sh"}, 0, ""},
+		{"builtin/named", program, version, []string{"command", "-v", "sh"}, 0, ""},
+		{"assignment/plain", "", "", []string{"GREETING=hi", "sh", "-c", "exit 0"}, 127, ""},
+		{"assignment/named", program, version, []string{"GREETING=hi", "sh", "-c", "exit 0"}, 127, ""},
+		{"literal", program, version, identity, 0, program + "|" + version + "|a 'quoted' argument"},
+		{"invalid", program, "invalid\n", identity, 0, "||a 'quoted' argument"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("TERM_PROGRAM", tc.program)
+			t.Setenv("TERM_PROGRAM_VERSION", tc.version)
+			endpoint := &execEndpointFixture{}
+			stubExecEndpoint(t, endpoint)
+			ctx := withControllerPrincipal(t.Context(), controller.Principal{Box: "caller", Incarnation: "live"})
+			ctx = context.WithValue(ctx, controllerReleaseKey{}, func() error { return nil })
+			ctx = controller.WithEffectGate(ctx, func(context.Context, controller.EffectIntent) error { return nil })
+			if err := execInAgentboxInteractive(ctx, "work", "peer", tc.args); err != nil {
+				t.Fatal(err)
+			}
+			sent := endpoint.lastCommand.Load()
+			if sent == nil || endpoint.commands.Load() != 1 {
+				t.Fatal("expected one SSH command")
+			}
+			// Exercise the exact request in a shell without the host's variables.
+			cmd := exec.Command("sh", "-c", *sent)
+			cmd.Env = []string{"PATH=/usr/bin:/bin"}
+			out, err := cmd.Output()
+			if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != tc.exit {
+				t.Fatalf("command %q: got %v, want exit %d", *sent, err, tc.exit)
+			}
+			if tc.output != "" && string(out) != tc.output {
+				t.Fatalf("output %q, want %q", out, tc.output)
+			}
+		})
+	}
 }
 
 // execReceiptServer uses the real wire, admission, receipts and production

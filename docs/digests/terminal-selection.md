@@ -1,6 +1,7 @@
 # Native selection and explicit copy
 
 Verification: `109759cec4212c4e92aba5374756d02facfc277f` and accompanying changes; re-read cited sources when changing behavior.
+Exec terminal identity verified at `5e00f928a404` and accompanying changes.
 
 [FACT] Plain left drag selects local text in tab content when the child does
 not request mouse reporting, when viewing history, or after the child exits.
@@ -74,6 +75,13 @@ retain their launch environment; reattachment does not update it. Explicit
 agent preferences still win. [12](#source-12) [13](#source-13) [14](#source-14)
 [15](#source-15) [16](#source-16) [17](#source-17) [18](#source-18)
 
+[FACT] For `box exec`, a valid terminal name supplies two fixed assignments
+in the SSH command. Each value and each command argument is separately
+quoted. The remote shell still resolves the first word as a command, including
+a builtin such as `command`. An argument such as `GREETING=hi` stays a literal
+word. An absent or invalid terminal identity adds no assignments.
+[14](#source-14) [16](#source-16) [24](#source-24) [25](#source-25) [26](#source-26)
+
 ## Sources
 
 1. <a id="source-1"></a> [selection.go](../../internal/tui/selection.go#L1-L148) — selection eligibility, autoscroll, key copy and highlighting.
@@ -91,7 +99,7 @@ agent preferences still win. [12](#source-12) [13](#source-13) [14](#source-14)
 13. <a id="source-13"></a> [Codex terminal detection at rust-v0.162.1](https://github.com/openai/codex/blob/rust-v0.162.1/codex-rs/terminal-detection/src/lib.rs#L248) — terminal environment detection.
 14. <a id="source-14"></a> [identity.go](../../internal/termio/identity.go#L5) — bounded metadata and confined child argv.
 15. <a id="source-15"></a> [controller_client.go](../../cmd/yoloctl/controller_client.go#L506) — host request metadata.
-16. <a id="source-16"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L700) — holder argv uses `sessionTerminalIdentity` (L700 and L1056).
+16. <a id="source-16"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L1224-L1232) — `sessionTerminalIdentity`, used for the holder argv at L815.
 17. <a id="source-17"></a> [controller_view_test.go](../../cmd/yoloctl/controller_view_test.go#L104) — wire preservation and control rejection.
 18. <a id="source-18"></a> [identity_test.go](../../internal/termio/identity_test.go#L10) — literal argv execution.
 19. <a id="source-19"></a> [TUI panes](tui-panes.md) — selection kept inside its pane in a divided tab.
@@ -100,3 +108,6 @@ agent preferences still win. [12](#source-12) [13](#source-13) [14](#source-14)
 22. <a id="source-22"></a> [TUI copy](../../internal/tui/selection.go#L107) — `copySelection`, `selectedCopyText`; `term.Options.ImageCopy` set for chat views in tui.go; image_copy_test.go.
 
 23. <a id="source-23"></a> [Selection admission](../../internal/tui/selection.go#L58-L76) — `selectionTarget`; `TestHuntQSelectionInBlankSharedGridPadding` in internal/tui/hunt_q_test.go exercises a real holder and two managed views. Checked on `af723aa68323` with these changes.
+24. <a id="source-24"></a> [Exec request](../../cmd/yoloctl/run.go#L170-L240) — `execInAgentboxInteractive` and `boxExecCommandString`.
+25. <a id="source-25"></a> [Remote shell quoting](../../cmd/yoloctl/names.go#L43-L68) — `shellQuote` and `remoteCommandString`.
+26. <a id="source-26"></a> [SSH command regression](../../cmd/yoloctl/exec_receipt_test.go#L145-L188) — `TestBoxExecTerminalIdentityPreservesCommand`.

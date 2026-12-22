@@ -57,7 +57,8 @@ This path does not start a holder or change managed session state. [30](#source-
 [FACT] New sessions receive the launching host's bounded terminal name/version
 for application preferences. Reattaching preserves the running process's original
 environment; terminal identity does not change VT capability/query ownership.
-[10](#source-10)
+For `box exec`, forwarding that identity preserves command lookup and literal
+argument boundaries, including for shell builtins. [10](#source-10)
 
 [FACT] Multiple attachments remain interactive; any client's resize applies.
 Each viewer has a bounded output queue and independent writer. A slow or

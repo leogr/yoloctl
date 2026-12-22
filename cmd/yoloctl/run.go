@@ -167,7 +167,7 @@ func execInAgentboxInteractive(ctx context.Context, env, agentbox string, cmdArg
 			_ = payload.Write(controller.Frame{Type: "exec-size", Cols: uint16(cols), Rows: uint16(rows)})
 		}
 	}
-	err = sshtransport.RunClientObserved(ctx, client, remoteCommandString(sessionTerminalIdentity(ctx).Command(cmdArgs)), pty, os.Stdin, stdout, stderr, func() error {
+	err = sshtransport.RunClientObserved(ctx, client, boxExecCommandString(ctx, cmdArgs), pty, os.Stdin, stdout, stderr, func() error {
 		// Handshake/channel/PTY setup cannot run the requested command. Keep
 		// their failures before permission, and retain setup until selection.
 		if err := conn.SetDeadline(time.Time{}); err != nil {
@@ -226,4 +226,15 @@ func recordExecExit(ctx context.Context, code int) {
 // the wrong probe here: /dev/null is a character device, not a terminal.
 func execWantsPTY(stdin, stdout *os.File) bool {
 	return term.IsTerminal(int(stdin.Fd())) && term.IsTerminal(int(stdout.Fd()))
+}
+
+// Keep the quoted command in command position so the remote shell can
+// resolve builtins. Only the two fixed names introduce assignments.
+func boxExecCommandString(ctx context.Context, args []string) string {
+	command := remoteCommandString(args)
+	id := sessionTerminalIdentity(ctx)
+	if id.Program == "" || !id.Valid() {
+		return command
+	}
+	return "TERM_PROGRAM=" + shellQuote(id.Program) + " TERM_PROGRAM_VERSION=" + shellQuote(id.Version) + " " + command
 }
