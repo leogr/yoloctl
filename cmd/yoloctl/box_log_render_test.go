@@ -102,13 +102,13 @@ func TestViewBoxLogs(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = master.Close() }()
+	defer func() { _ = slave.Close() }()
 	state, err := term.MakeRaw(int(slave.Fd()))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = term.Restore(int(slave.Fd()), state) }()
-	got := make(chan string, 1)
-	go func() { b, _ := io.ReadAll(master); got <- string(b) }()
+	got := readTerminalToMarker(master)
 	streams = controller.ClientIO{Out: slave, Err: slave}
 	closeViews = viewBoxLogs(&streams, slave, slave, true)
 	if _, err := streams.Out.Write(raw); err != nil {
@@ -117,10 +117,16 @@ func TestViewBoxLogs(t *testing.T) {
 	if err := closeViews(); err != nil {
 		t.Fatal(err)
 	}
-	_ = slave.Close()
+	// On macOS closing the slave can discard unread output.
+	if _, err := io.WriteString(slave, terminalDrainMarker); err != nil {
+		t.Fatal(err)
+	}
 	var text string
 	select {
 	case text = <-got:
+		if !strings.HasSuffix(text, terminalDrainMarker) {
+			t.Fatalf("incomplete terminal view %q", text)
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("terminal view did not finish")
 	}

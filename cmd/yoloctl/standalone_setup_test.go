@@ -70,7 +70,8 @@ func standaloneSetup(scenario string, client bool) int {
 	}
 	err := callControllerTerminal(cmd, target, controller.Request{ID: rand.Text(), Method: "box.attach", Space: "fixture", Args: []string{"coder"}, Flags: map[string][]string{}, Dash: -1})
 	if err != nil && !client {
-		fmt.Fprintln(os.Stderr, "COMMAND-ENDED:", err)
+		// The PTY reader can still be partway through the result after Wait.
+		fmt.Fprintf(os.Stderr, "COMMAND-RESULT: %v\nCOMMAND-ENDED:\n", err)
 	}
 	return classifyError(err)
 }
@@ -168,8 +169,9 @@ func (w *terminalCommand) ends(status int, text string) {
 		w.t.Fatalf("the window stays: %q", w.shown())
 	}
 	w.await("COMMAND-ENDED:")
-	_, result, _ := strings.Cut(w.shown(), "COMMAND-ENDED:")
-	if got := w.child.ProcessState.ExitCode(); got != status || !strings.Contains(result, text) || strings.Contains(w.shown(), "the session keeps running") {
+	shown := w.shown()
+	_, result, found := strings.Cut(shown, "COMMAND-RESULT: ")
+	if got := w.child.ProcessState.ExitCode(); got != status || !found || !strings.Contains(result, text) || strings.Contains(shown, "the session keeps running") {
 		w.t.Fatalf("status %d, want %d with %q; result %q", got, status, text, result)
 	}
 }

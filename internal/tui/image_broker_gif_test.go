@@ -51,10 +51,14 @@ func TestBrokerReadyNamesAGIFsFormat(t *testing.T) {
 	if p.Cols != 4 || p.Rows != 1 {
 		t.Fatalf("placement %+v: not the logical screen", p)
 	}
+	// The token may reach the grid before the rest of the ready frame.
+	var grid string
 	pump(t, m, s, func() bool {
-		return strings.Contains(s.GridText(), `"op":"ready"`) && strings.Contains(s.GridText(), p.Token)
+		grid = s.GridText()
+		_, tail, _ := strings.Cut(grid, p.Token)
+		return strings.Contains(grid, `"op":"ready"`) && strings.Contains(tail, "}")
 	})
-	if grid := s.GridText(); !strings.Contains(grid, `"format":"gif","animated":true`) {
+	if !strings.Contains(grid, `"format":"gif","animated":true`) {
 		t.Fatalf("ready frame without the GIF's format: %q", grid)
 	}
 }
