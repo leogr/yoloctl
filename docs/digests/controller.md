@@ -219,7 +219,7 @@ this test seam does not change server authorization. [19](#source-19)
 34. <a id="source-34"></a> [Worker log pipe](../../internal/controller/worker.go#L83) — log pipe creation, `LogFD`/`LogPipe` after the handoff pair, relay goroutine and `joinWorkerLog` before return; `OpenWorkerLog` in worker_log_linux.go; intake claim in cmd/yoloctl/controller_worker_intake.go and `InitWorker` in controller_internal.go `runControllerWorker`.
 35. <a id="source-35"></a> [Log frames](../../internal/controller/log_transport.go#L1) — `LogVerbosity`, `frameLog`, `relayWorkerLog`, `joinWorkerLog`; client.go `case "log"`/`"exit"`, `ExitError.Rendered`/`State`/`Outcome`, `OutcomeRendered`; server.go exit `State`.
 
-36. <a id="source-36"></a> [Deployment readiness](../../cmd/yoloctl/controller_deploy.go#L440) — `controllerReadyTimeout`, `waitControllerReady`.
+36. <a id="source-36"></a> [Deployment readiness](../../cmd/yoloctl/controller_deploy.go#L458) — `controllerReadyTimeout`, `waitControllerReady`.
 37. <a id="source-37"></a> [Snapshot loader](../../internal/catalogsnapshot/catalog.go#L14-L46) — `Use`, `Loader`; `executeControllerWorker` selects the private copy before dispatch.
 38. <a id="source-38"></a> [Capability consumers](../../internal/capabilities/capabilities.go#L464-L553) — `CatalogNetworkBinaries`, `EffectiveSet.Add`, `Capabilities`, `Effective`; reader check in `cmd/yoloctl/catalog_snapshot_consumers_test.go`.
 39. <a id="source-39"></a> [Feature install planning](../../internal/features/features.go#L509-L544) — `InstallPlan`, using the snapshot loader from `internal/features/user.go`.
