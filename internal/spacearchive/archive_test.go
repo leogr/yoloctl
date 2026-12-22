@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -75,6 +76,13 @@ func TestRoundTripPrivateNativeStateAndIndependentIdentity(t *testing.T) {
 		}
 		nativeTestLink(t, filepath.Join(source, "account-state/trial/claude"), name, target)
 	}
+	skills, when := filepath.Join(source, "account-state/trial/claude/skills"), time.Unix(1700000001, 0)
+	if err := os.Chmod(skills, 0750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(skills, when, when); err != nil {
+		t.Fatal(err)
+	}
 	state := stateFile(t)
 	if err := WriteState(t.Context(), state, source, boot); err != nil {
 		t.Fatal(err)
@@ -132,6 +140,9 @@ func TestRoundTripPrivateNativeStateAndIndependentIdentity(t *testing.T) {
 	}
 	if st.ModTime().Unix() != 1700000000 || st.Mode().Perm() != 0600 {
 		t.Fatal("file metadata lost", st)
+	}
+	if dir, err := os.Stat(filepath.Join(target, "account-state/trial/claude/skills")); err != nil || !dir.ModTime().Equal(when) || dir.Mode().Perm() != 0750 {
+		t.Fatalf("directory metadata lost: %v, %v", dir, err)
 	}
 	if got, err := os.ReadFile(a + "-link"); err != nil || string(got) != "private native bytes\n" {
 		t.Fatalf("relative link %q %v", got, err)
@@ -285,5 +296,43 @@ func TestRejectAdditionalOuterMembersAndChecksumMismatch(t *testing.T) {
 		if _, _, err := Read(t.Context(), &buf, stateFile(t)); err == nil {
 			t.Fatal("invalid outer archive accepted")
 		}
+	}
+}
+
+// Export counts no entries, so import must read a backup however many it has.
+// The stream stands in for a space with that many files.
+func TestImportReadsAMillionFiles(t *testing.T) {
+	disk, boot := fixture(t)
+	var clean bytes.Buffer
+	if err := WriteState(t.Context(), &clean, disk, boot); err != nil {
+		t.Fatal(err)
+	}
+	r, w := io.Pipe()
+	defer func() { _ = r.Close() }()
+	go func() {
+		in, out := tar.NewReader(&clean), tar.NewWriter(w)
+		for {
+			h, err := in.Next()
+			if err == io.EOF {
+				_ = w.CloseWithError(out.Close())
+				return
+			}
+			if err == nil {
+				err = out.WriteHeader(h)
+			}
+			if err == nil {
+				_, err = io.Copy(out, in)
+			}
+			for i := 0; err == nil && h.Name == "accounts/trial/claude" && i < 1_000_000; i++ {
+				err = out.WriteHeader(&tar.Header{Name: fmt.Sprintf("%s/f%d", h.Name, i), Typeflag: tar.TypeReg, Mode: 0600})
+			}
+			if err != nil {
+				_ = w.CloseWithError(err)
+				return
+			}
+		}
+	}()
+	if _, err := inspectState(t.Context(), r, boot, nil); err != nil {
+		t.Fatal(err)
 	}
 }

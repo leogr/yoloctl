@@ -74,7 +74,8 @@ links to the leaf root), and hardlinks are retained. Files/directories use the
 importing developer's UID/GID; account roots stay private to root. Import still
 rejects absolute/escaping hardlinks, relative symlinks escaping the leaf, unclean
 absolute symlinks, special files, duplicate entries, missing/link
-parents and unknown accounts. Export rejects non-socket special files too.
+parents and unknown accounts. It limits the total size, not the number of
+entries. Export rejects non-socket special files too.
 Extraction stages beneath a verified native disk, validates all payload bytes,
 then publishes complete account directories. Extended attributes/ACLs are not
 stored. [5](#source-5)

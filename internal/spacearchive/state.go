@@ -382,7 +382,7 @@ func inspectState(ctx context.Context, r io.Reader, boot *spaceconfig.Bootstrap,
 		}
 		seen[h.Name] = h.Typeflag
 		total += h.Size
-		if len(seen) > 1_000_000 || total > MaxState {
+		if total > MaxState {
 			return nil, errors.New("native archive inventory exceeds limit")
 		}
 		if extract != nil {
@@ -456,7 +456,12 @@ func RestoreState(ctx context.Context, r io.Reader, disk string, boot *spaceconf
 		return err
 	}
 	defer func() { _ = root.Close() }()
-	var dirs []*tar.Header
+	type directory struct {
+		name    string
+		mode    os.FileMode
+		modTime time.Time
+	}
+	var dirs []directory
 	hash := sha256.New()
 	limited := io.LimitReader(r, size+1)
 	count := &countReader{r: io.TeeReader(limited, hash)}
@@ -467,8 +472,7 @@ func RestoreState(ctx context.Context, r io.Reader, disk string, boot *spaceconf
 			if err := root.Mkdir(h.Name, 0700); err != nil {
 				return err
 			}
-			copy := *h
-			dirs = append(dirs, &copy)
+			dirs = append(dirs, directory{h.Name, mode, h.ModTime})
 		case tar.TypeSymlink:
 			if err := root.Symlink(h.Linkname, h.Name); err != nil {
 				return err
@@ -512,23 +516,22 @@ func RestoreState(ctx context.Context, r io.Reader, disk string, boot *spaceconf
 	// Restrict account roots to root; agent-owned leaves/files use the importing
 	// developer's identity. Apply directory modes only after writing children.
 	for i := len(dirs) - 1; i >= 0; i-- {
-		h := dirs[i]
-		if strings.Count(h.Name, "/") >= 2 {
-			if err := root.Chown(h.Name, boot.UID, boot.GID); err != nil {
+		d := dirs[i]
+		if strings.Count(d.name, "/") >= 2 {
+			if err := root.Chown(d.name, boot.UID, boot.GID); err != nil {
 				return err
 			}
 		}
-		mode := os.FileMode(h.Mode) & 0777
-		if strings.Count(h.Name, "/") == 1 {
-			mode = 0700
+		if strings.Count(d.name, "/") == 1 {
+			d.mode = 0700
 		}
-		if err := root.Chmod(h.Name, mode); err != nil {
+		if err := root.Chmod(d.name, d.mode); err != nil {
 			return err
 		}
-		if err := root.Chtimes(h.Name, h.ModTime, h.ModTime); err != nil {
+		if err := root.Chtimes(d.name, d.modTime, d.modTime); err != nil {
 			return err
 		}
-		if err := atomicfile.SyncDir(filepath.Join(stage, h.Name)); err != nil {
+		if err := atomicfile.SyncDir(filepath.Join(stage, d.name)); err != nil {
 			return err
 		}
 	}
