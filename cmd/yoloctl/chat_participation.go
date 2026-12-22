@@ -237,12 +237,30 @@ func connectStartedChatParticipant(ctx context.Context, cfg *agentbox.Config, no
 	if !spaceenv.Native() {
 		return
 	}
+	publishStartedChatRole(ctx, cfg)
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	err := connectChatParticipantOnStart(ctx, cfg, notice)
+	err := connectStartedChatClient(ctx, cfg, notice)
 	teamOutcome(ctx).client(err)
 	if warning := startChatConnectWarning(cfg, err); warning != "" {
 		cliWarn(logging.Chat, "%s", warning)
+	}
+}
+
+// connectStartedChatClient is a test seam for the connect of a started box.
+var connectStartedChatClient = connectChatParticipantOnStart
+
+// publishStartedChatRole makes the room name a started operator box before its
+// client connects: AIRC grants operator mode only when a client joins. A
+// failure never stops the connect. The operation's own synchronization still
+// runs at its end: it does nothing if this one succeeded, and it returns a
+// failure that is left (chatRoleOutcome).
+func publishStartedChatRole(ctx context.Context, cfg *agentbox.Config) {
+	if enabled, err := agentbox.OperatorEnabled(cfg); err != nil || !enabled {
+		return // the synchronization at the end reports an invalid grant
+	}
+	if err := syncNativeChatRolesFn(ctx, cfg.Space); err != nil && ctx.Value(chatRoleOutcomeKey{}) == nil {
+		cliWarn(logging.Chat, "%v", err) // no synchronization at an end reports it
 	}
 }
 

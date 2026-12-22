@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/atomicfile"
 	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
@@ -121,15 +122,40 @@ func synchronizeChatRoles(ctx context.Context, space string, store managedchat.S
 	if err != nil {
 		return err
 	}
+	outcome, _ := ctx.Value(chatRoleOutcomeKey{}).(*chatRoleOutcome)
+	if outcome == nil {
+		outcome = &chatRoleOutcome{}
+	}
 	next, err := store.SetOperators(want, r.Generation, i)
 	if err != nil {
+		if errors.As(err, new(*atomicfile.CommitError)) {
+			outcome.failed = err // the roles are saved: the next synchronization finds no change
+		}
 		return err
 	}
 	// Do not replay a previously interrupted reload when roles did not change.
 	// Explicit chat ensure owns recovery of pending generations.
 	if next.Generation == r.Generation {
-		return nil
+		return outcome.failed
 	}
+	outcome.failed = publishChatRoles(ctx, space, store, next)
+	return outcome.failed
+}
+
+// chatRoleOutcome is how the last role change of one operation ended. A start
+// publishes an operator box's role before the end of its operation. If that
+// saves the role and then fails, the synchronization at the end finds nothing
+// to change: it returns this failure, so the operation does not succeed.
+type chatRoleOutcome struct{ failed error }
+
+type chatRoleOutcomeKey struct{}
+
+func (o *chatRoleOutcome) in(ctx context.Context) context.Context {
+	return context.WithValue(ctx, chatRoleOutcomeKey{}, o)
+}
+
+// publishChatRoles applies saved roles to the room once.
+func publishChatRoles(ctx context.Context, space string, store managedchat.Store, next *managedchat.Room) error {
 	proof, err := store.Render(next)
 	if err != nil {
 		return fmt.Errorf("channel roles saved; publication pending: %w", err)
@@ -145,8 +171,10 @@ func synchronizeChatRoles(ctx context.Context, space string, store managedchat.S
 	return nil
 }
 
-// syncNativeChatRoles runs inside the existing mutation guard, after entity
-// locks are released and before the native space lock/admission is released.
+// syncNativeChatRoles runs inside the existing mutation guard, before the
+// native space lock/admission is released: once after entity locks are
+// released, and for a started operator box before its chat client connects,
+// while its start still holds the box lock. It takes no entity lock itself.
 var syncNativeChatRolesFn = syncNativeChatRoles
 
 func syncNativeChatRoles(ctx context.Context, space string) error {

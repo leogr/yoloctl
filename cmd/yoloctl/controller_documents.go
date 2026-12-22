@@ -293,10 +293,13 @@ func runControllerDocument(ctx context.Context, req controller.Request, catalogD
 	if err := controller.BeginScopedEffects(ctx, boxEditIntent(ctx, req.Space, cfg)); err != nil {
 		return true, err
 	}
+	ctx = (&chatRoleOutcome{}).in(ctx)
 	capture, publishLifecycleFacts := bufferLifecycle(container.WithExpectedRuns(ctx))
 	// The space lock remains held through role publication, including
 	// failures after a declaration save or partial lifecycle change; the box
 	// lock is already released when an agent allocation started its session.
+	// A started operator box had its role published before its chat connect;
+	// a failure of that publication is returned here too.
 	// A failed publication withholds the completion checkpoint.
 	defer func() {
 		syncErr := syncNativeChatRolesFn(ctx, req.Space)

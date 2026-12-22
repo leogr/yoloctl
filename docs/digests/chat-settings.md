@@ -15,7 +15,12 @@ configured independently. [1](#source-1) [2](#source-2)
 Changed roles advance generation, publish private configuration and reload the
 verified server once, followed by exact generation/digest proof. Existing
 box mutation guards, box editor application and chat membership/settings/ensure
-own synchronization. Attachment setup propagates synchronization errors before
+own synchronization. A started operator box also gets its role published before
+its chat client connects, because AIRC gives `+o` only when a client joins. A
+failure there does not stop the connect. If the role was saved but not applied,
+the synchronization at the end returns that failure without another reload, so
+the operation does not succeed or stream. [28](#source-28)
+Attachment setup propagates synchronization errors before
 releasing admission for its stream. Exec selection, participation connections,
 dry-run and status do not repair roles.
 External runtime changes remain pending until a managed mutation/ensure
@@ -95,11 +100,13 @@ transport before streaming. [3](#source-3) [7](#source-7) [17](#source-17)
 identity/token retention, role revocation/import, partial inventories, live-bind
 verification and lookup/action name reuse. A combined guarded-attachment fixture
 uses private native declarations and inert inspection to check selection before
-release-induced name reuse. The opt-in AIRC control fixture
-observes connected-peer `+o`/`-o` and account revocation over private Unix
-listeners; its peer verifier is stubbed. The real channel fixture checks
-human/operator MODE, NAMES and WHO in default/new channels, ordinary first
-join, part/rejoin and connected role grant/revoke. [19](#source-19)
+release-induced name reuse. The opt-in fixtures use a real aircd over private
+Unix listeners with a stubbed peer verifier. A stopped and started operator
+box has `+o` when its role is published before its client joins; a role
+published to a connected client takes effect at its next JOIN, and a removed
+one at once. [29](#source-29) The channel fixture checks human/operator MODE,
+NAMES and WHO in default/new channels, ordinary first join and part/rejoin.
+[19](#source-19)
 These checks do not establish VM
 confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 [8](#source-8) [9](#source-9) [10](#source-10) [15](#source-15) [16](#source-16)
@@ -134,3 +141,5 @@ confinement, actual UID/cgroup verification, UI reconnection or tab routing.
 25. <a id="source-25"></a> [Verified channel history](../../cmd/yoloctl/chat_choice_operator_store.go#L65-L154) — derived from the exact rendered operators, scoped ledger and atomic private union.
 26. <a id="source-26"></a> [Recording after application](../../cmd/yoloctl/chat_choice_operators.go#L20-L42) — `recordAppliedChoiceOperators` checks the applied digest; history failure is reported separately.
 27. <a id="source-27"></a> [Service ensure](../../cmd/yoloctl/chat_service.go#L164-L209) — `ensureManagedChatService`: matching status and successful application paths record evidence; `TestChoiceOperatorsFirstSeedViaMatchingEnsure` in chat_choice_operators_test.go.
+28. <a id="source-28"></a> [Role before the start's connect](../../cmd/yoloctl/chat_participation.go#L236-L265) — `connectStartedChatParticipant`, `publishStartedChatRole`; `chatRoleOutcome` in chat_roles.go; `TestStartedOperatorBoxGetsItsChatRoleBeforeTheConnect` and `TestStartedOperatorRoleFailureFailsTheOperation` in chat_start_role_test.go.
+29. <a id="source-29"></a> [Stop and start fixture](../../internal/managedchat/airc_operator_start_test.go#L22) — `TestRealAIRCOperatorRoleNeedsPublicationBeforeTheJoin`.

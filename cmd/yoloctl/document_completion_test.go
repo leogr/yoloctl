@@ -130,7 +130,10 @@ func TestBoxDocumentCompletionAfterGateAndRolePublication(t *testing.T) {
 				}
 				return err != nil
 			}
-			syncNativeChatRolesFn = func(context.Context, string) error {
+			syncNativeChatRolesFn = func(ctx context.Context, _ string) error {
+				if ctx.Value(chatRoleOutcomeKey{}) == nil {
+					t.Error("a failed role publication of a start in this edit is lost")
+				}
 				if !locked() {
 					t.Error("role publication ran after unlock")
 				}
