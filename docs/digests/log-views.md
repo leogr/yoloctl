@@ -31,11 +31,12 @@ records keep the plain parser. Other lines, markers included, stay generic text;
 unstamped lines take the last stamped line's time (the read time before one) and serial carriage returns
 are dropped for display. [4](#source-4) [5](#source-5)
 
-[FACT] For `box logs`, the worker streams filtered stderr from the container
-tool. After the tool exits, pipe reads share 200 ms, including the remaining
+[FACT] For `box logs`, the worker streams the local container tool's stderr
+without filtering Lima warnings. After the tool exits, pipe reads share
+200 ms, including the remaining
 part of a read already underway. A descendant that keeps writing cannot
 renew the interval. Time spent delivering output to a slow destination is
-excluded. The reader flushes the final partial line. [9](#source-9) [10](#source-10)
+excluded. The reader delivers partial lines as bytes arrive. [9](#source-9) [10](#source-10)
 
 [FACT] `box logs` renders the container's replayed stdout/stderr on the client
 through the same follow Logger, one view per stream. OpenShell tracing lines
@@ -76,5 +77,5 @@ still read locally. [7](#source-7) [8](#source-8)
 6. <a id="source-6"></a> [Box log view](../../cmd/yoloctl/box_log_render.go#L41) — `newBoxLogRecord`, `viewBoxLogs`; `controller_client.go` box.logs; `box_log_render_test.go` with real OpenShell output in `testdata/box-logs-openshell.txt`.
 7. <a id="source-7"></a> [Unit log view](../../cmd/yoloctl/space.go#L134) — `tailUnitLog`; `unit_log_render.go` `newUnitLogRecord`; `internal/vmservice/service.go` `LogCommand`, `logArgv`, `ErrControllerInVMLog`; `internal/vmwire/unit.go` `ManagedUnitName`; log_command_test.go, tcp_test.go `TestManagedUnitName`.
 8. <a id="source-8"></a> [Host box log routing](../../cmd/yoloctl/controller_client.go#L134) — checks for a confirmed stop after a lost log link.
-9. <a id="source-9"></a> [Container logs](../../internal/container/container.go#L628-L635) — `Client.Logs` calls `nerdctl` at L1135–1139, which uses `RunWithFilteredStderr` via internal/vm/compat.go L13.
-10. <a id="source-10"></a> [Filtered stderr](../../internal/lima/stderr.go#L190-L258) — `attachStderr` and `stderrDrainGrace` at L19. Slow output, quiet and writing grandchildren in stderr_test.go L18–93. Verified at `5e00f928a404` and accompanying changes.
+9. <a id="source-9"></a> [Container logs](../../internal/container/container.go#L628-L635) — `Client.Logs` calls `nerdctl` at L1135–1143. Only the local log command uses `RunWithRawStderr`. See `TestBoxLogsWorkerKeepsApplicationStderr` in cmd/yoloctl/box_logs_worker_test.go.
+10. <a id="source-10"></a> [Owned stderr pipe](../../internal/lima/stderr.go#L190-L282) — `attachStderr` and `RunWithRawStderr` share `pipeStderr` and `stderrDrainGrace` at L19. Slow output, quiet and writing grandchildren in stderr_test.go L18–93. Verified on tree `65fa5b3a84ef` and accompanying changes.

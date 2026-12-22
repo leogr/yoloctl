@@ -1135,6 +1135,10 @@ func (c *Client) ShellOutputQuiet(ctx context.Context, args ...string) (string, 
 func (c *Client) nerdctl(ctx context.Context, args ...string) error {
 	cmd := c.command(ctx, append([]string{"sudo", "nerdctl"}, args...)...)
 	cmd.Stdout = c.stdout
+	if len(args) > 0 && args[0] == "logs" && spaceenv.Native() {
+		// In the worker stderr is application output, even when it quotes a Lima warning.
+		return lima.RunWithRawStderr(cmd, c.stderr)
+	}
 	return vmhost.RunWithFilteredStderr(cmd, c.stderr)
 }
 

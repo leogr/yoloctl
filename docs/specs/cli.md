@@ -456,6 +456,9 @@ Line output streams progress and debug detail. [37](#source-37)
 followed by `VM launcher log: yoloctl space logs SPACE --host`; this names
 launcher diagnostics, not transient restart/npm details. [32](#source-32)
 
+[FACT] `box logs` preserves application output that resembles a Lima warning.
+At debug level both streams keep their original bytes. [39](#source-39)
+
 [FACT] `space logs` renders the VM log with the shared logger, follows its name
 across rotation, and preserves raw stdout bytes with `--log-level debug`.
 Lima host-agent status events show readable forwarding, vsock, cloud-init

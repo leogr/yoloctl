@@ -13,7 +13,7 @@ import (
 
 // stderrDrainGrace covers all pipe reads after the child exits. A
 // daemonized grandchild (e.g. Lima's host-agent) can keep writing.
-// Time spent delivering filtered output to a slow destination is separate.
+// Time spent delivering output to a slow destination is separate.
 // The diagnostic capture in diagnostics.go uses the same duration for its
 // final drain.
 const stderrDrainGrace = 200 * time.Millisecond
@@ -195,7 +195,8 @@ func attachStderr(cmd *exec.Cmd, stderr io.Writer, skip func(string) bool, maxLi
 		cmd.Stderr = stderr
 		return func() {}
 	}
-	pr, pw, err := os.Pipe()
+	filter := &stderrLineFilter{dst: stderr, skip: skip, maxLine: maxLine}
+	stop, err := pipeStderr(cmd, filter, filter.Flush)
 	if err != nil {
 		// Couldn't make a pipe — fall back to a direct attach. Callers pass
 		// an *os.File here, so this stays copier-free (no hang); the only
@@ -203,8 +204,29 @@ func attachStderr(cmd *exec.Cmd, stderr io.Writer, skip func(string) bool, maxLi
 		cmd.Stderr = stderr
 		return func() {}
 	}
+	return stop
+}
+
+// RunWithRawStderr streams application bytes through the same owned pipe
+// as filtered diagnostics, including the limited drain after the child exits.
+func RunWithRawStderr(cmd *exec.Cmd, stderr io.Writer) error {
+	if stderr == nil {
+		return cmd.Run()
+	}
+	stop, err := pipeStderr(cmd, stderr, nil)
+	if err != nil {
+		return err
+	}
+	defer stop()
+	return cmd.Run()
+}
+
+func pipeStderr(cmd *exec.Cmd, dst io.Writer, flush func()) (func(), error) {
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
 	cmd.Stderr = pw
-	filter := &stderrLineFilter{dst: stderr, skip: skip, maxLine: maxLine}
 	// The stop function arms the read in flight. The reader alone rearms
 	// subsequent reads, pausing the countdown while it delivers output.
 	var drainMu sync.Mutex
@@ -234,13 +256,15 @@ func attachStderr(cmd *exec.Cmd, stderr io.Writer, skip func(string) bool, maxLi
 			}
 			drainMu.Unlock()
 			if n > 0 {
-				_, _ = filter.Write(buf[:n])
+				_, _ = dst.Write(buf[:n])
 			}
 			if rerr != nil || remaining <= 0 {
 				break
 			}
 		}
-		filter.Flush()
+		if flush != nil {
+			flush()
+		}
 		close(done)
 	}()
 	var once sync.Once
@@ -254,7 +278,7 @@ func attachStderr(cmd *exec.Cmd, stderr io.Writer, skip func(string) bool, maxLi
 			<-done
 			_ = pr.Close()
 		})
-	}
+	}, nil
 }
 
 type stderrLineFilter struct {
