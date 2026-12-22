@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -442,6 +443,118 @@ func TestRecoverySchedulerBacksOffWithoutSpinning(t *testing.T) {
 	<-done
 	if n := len(calls); n != 1 {
 		t.Fatal("checks in 300ms:", n)
+	}
+}
+
+func TestReceiptRetryBackoffAndExternalWake(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := storeServer(t)
+		breakStore(t, s.Receipts.Dir)
+		if _, err := s.beginExecution(request("box.start"), Principal{}, true); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		passes := 0
+		release := make(chan struct{})
+		s.VerifyStorage = func(ctx context.Context) error {
+			passes++
+			switch {
+			case passes == 2:
+				// Leave the timed retry in flight while another admission fails to record.
+				select {
+				case <-release:
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			case passes > 3:
+				cancel() // bound a regression that never waits for the timer
+			}
+			return nil
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			s.RunRecovery(ctx)
+		}()
+		synctest.Wait()
+		if passes != 1 {
+			t.Fatalf("got %d passes before the first retry", passes)
+		}
+		synctest.Sleep(recoveryBackoff[0])
+		synctest.Wait()
+		if passes != 2 {
+			t.Fatalf("got %d passes at the first retry", passes)
+		}
+		next := request("box.start")
+		next.ID += "-next"
+		s.mu.Lock()
+		_, err := s.beginExecution(next, Principal{}, true)
+		s.mu.Unlock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		close(release)
+		synctest.Wait()
+		if passes != 3 {
+			t.Fatalf("expected one immediate pass for the second operation, got %d total", passes)
+		}
+		cancel()
+		synctest.Wait()
+		select {
+		case <-done:
+		default:
+			t.Fatal("cancellation did not stop recovery during backoff")
+		}
+	})
+}
+
+func TestFinishedReceiptRetryPublishesLateWithoutSelfWake(t *testing.T) {
+	for _, kind := range []string{"settled", "historical"} {
+		t.Run(kind, func(t *testing.T) {
+			s := storeServer(t)
+			s.recoveryWake = make(chan struct{}, 1)
+			req := request("box.start")
+			var restore func()
+			if kind == "historical" {
+				restore = breakStore(t, s.Receipts.Dir)
+				r := Receipt{ID: req.ID, Method: req.Method, State: "complete", Started: time.Now(), Finished: time.Now()}
+				if err := s.publishHistorical(r); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				r, err := s.beginExecution(req, Principal{}, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				restore = breakStore(t, s.Receipts.Dir)
+				r.State, r.Finished = "complete", time.Now()
+				if err := s.persistExecution(*r, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			select {
+			case <-s.recoveryWake:
+			default:
+				t.Fatal("missing initial wake")
+			}
+			if !s.recoveryPass(t.Context()) {
+				t.Fatal("failed publication needs a retry")
+			}
+			select {
+			case <-s.recoveryWake:
+				t.Fatal("retry woke itself")
+			default:
+			}
+			restore()
+			if s.recoveryPass(t.Context()) || s.receiptFailure != nil {
+				t.Fatal("receipt store did not recover", s.receiptFailure)
+			}
+			r, err := s.Receipts.Read(req.ID)
+			if err != nil || r.State != "complete" || !r.RecordedLate {
+				t.Fatal("missing late result", r, err)
+			}
+		})
 	}
 }
 

@@ -108,7 +108,17 @@ func (s *Server) persistExecution(r Receipt, settled bool) error {
 		logging.L().Info("Operation ended", "actor", logging.Controller, "request", r.ID, "method", r.Method, "result", r.Status, "state", r.State)
 	}
 	e.settled = e.settled || settled
-	return s.publishExecution(e)
+	err := s.publishExecution(e)
+	// Only a new revision needs to wake recovery. A failed flush of the
+	// same revision already gets a timed retry from RunRecovery.
+	if e.needsPublication() {
+		s.wakeRecovery()
+	}
+	return err
+}
+
+func (e *liveReceipt) needsPublication() bool {
+	return !e.strict && e.collision == nil && (e.written != e.revision || e.unpublished)
 }
 
 func (s *Server) publishExecution(e *liveReceipt) error {
@@ -199,7 +209,6 @@ func (s *Server) deferExecution(e *liveReceipt, err error) error {
 	if s.receiptFailure == nil {
 		s.receiptFailure = err
 	}
-	s.wakeRecovery()
 	return nil
 }
 
@@ -282,11 +291,14 @@ func (s *Server) deferHistorical(r Receipt, err error) error {
 	if s.historical == nil {
 		s.historical = map[string]Receipt{}
 	}
+	// A receipt already awaiting publication is on the retry schedule.
+	if _, pending := s.historical[r.ID]; !pending {
+		s.wakeRecovery()
+	}
 	s.historical[r.ID] = r
 	if s.receiptFailure == nil {
 		s.receiptFailure = err
 	}
-	s.wakeRecovery()
 	return nil
 }
 
@@ -294,10 +306,7 @@ func (s *Server) deferHistorical(r Receipt, err error) error {
 // It never finalizes, grants permission or removes an active reservation.
 func (s *Server) flushExecutions() error {
 	for _, e := range s.executions {
-		if e.strict || e.collision != nil {
-			continue
-		}
-		if e.written != e.revision || e.unpublished {
+		if e.needsPublication() {
 			if err := s.publishExecution(e); err != nil {
 				return err
 			}
@@ -309,7 +318,7 @@ func (s *Server) flushExecutions() error {
 		}
 	}
 	for _, e := range s.executions {
-		if !e.strict && e.collision == nil && (e.written != e.revision || e.unpublished) {
+		if e.needsPublication() {
 			return errors.New("operation records are still awaiting publication")
 		}
 	}
