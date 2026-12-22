@@ -303,3 +303,31 @@ func TestLiveInspectorComparesTmpfsByKindAndBytes(t *testing.T) {
 		})
 	}
 }
+
+func TestLiveInspectorReportsAStoppedBox(t *testing.T) {
+	c := validConfig()
+	inspector := fixtureLiveInspector(t, c, sandbox.EntrypointArgs(c.Workdir.ContainerPath(), false, "sleep", "infinity"), mustBuildMounts(c))
+	path := filepath.Join(os.Getenv("WORKDIR_TEST_FIXTURE"), "inspect.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, running := range []bool{false, true} {
+		var records []map[string]any
+		if err := json.Unmarshal(raw, &records); err != nil {
+			t.Fatal(err)
+		}
+		records[0]["State"] = map[string]any{"Running": running}
+		body, err := json.Marshal(records)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		state, err := inspector.Inspect(t.Context(), c)
+		if err != nil || !state.Exists || state.Stopped == running {
+			t.Fatalf("running=%v: %+v %v", running, state, err)
+		}
+	}
+}

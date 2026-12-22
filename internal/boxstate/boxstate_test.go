@@ -505,3 +505,39 @@ func TestHolderModelRequiresMatchingReadySession(t *testing.T) {
 		})
 	}
 }
+
+// A stop withdraws the box's forwards and the next start restores them, so a
+// stopped box with declared ports is stopped, not drifted.
+func TestStoppedBoxWithDeclaredPortsIsNotDrifted(t *testing.T) {
+	for _, tc := range []struct {
+		status string
+		state  DisplayState
+		drift  DriftState
+	}{
+		{"Up 10 seconds", DisplayDrifted, DriftLiveOnly},
+		{"Exited (0)", DisplayStopped, DriftInSync},
+	} {
+		t.Run(tc.status, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			cfg := saveBox(t, "default", "coder")
+			cfg.Ports = []agentbox.Port{{Published: 3000, Target: 3000}}
+			if err := cfg.Save(); err != nil {
+				t.Fatal(err)
+			}
+			r := testResolver([]container.Container{{Name: "coder", Status: tc.status, Image: "img"}})
+			inspect := r.InspectActual
+			r.InspectActual = func(ctx context.Context, c *agentbox.Config) (agentbox.ActualState, error) {
+				actual, err := inspect(ctx, c)
+				actual.Stopped = tc.drift == DriftInSync
+				return actual, err
+			}
+			boxes, err := r.ResolveSpace(t.Context(), "default", FullDiff)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if b := boxes[0]; b.State != tc.state || b.Drift != tc.drift {
+				t.Fatalf("state %s drift %s (plan %+v)", b.State, b.Drift, b.DiffPlan)
+			}
+		})
+	}
+}

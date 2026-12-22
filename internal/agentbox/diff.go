@@ -22,6 +22,8 @@ type ActualState struct {
 	// When false, every other field is the zero value and Diff
 	// returns NeedsCreate without consulting them.
 	Exists bool
+	// Stopped reports an existing container that is not running.
+	Stopped bool
 
 	// Container-level properties pulled from `nerdctl inspect`.
 	Image             string
@@ -175,6 +177,11 @@ type DiffPlan struct {
 
 	PortForwardsToAdd    []Port
 	PortForwardsToRemove []Port
+	// PortsWaitForStart reports missing forwards of a stopped box. Its next
+	// start adds them, so they are neither drift nor work for a reconcile. A
+	// forward to remove never waits: its service can outlive the box's run and
+	// reserves the port.
+	PortsWaitForStart bool
 }
 
 // HasChanges reports whether the plan represents any work.
@@ -267,7 +274,12 @@ func diff(c *Config, actual ActualState, desiredImage string, desiredPolicy []by
 	}
 
 	add, remove := portForwardDiff(c.Ports, actual.PortForwards)
+	wait := actual.Stopped && len(add) > 0
+	if wait {
+		add = nil
+	}
 	return DiffPlan{
+		PortsWaitForStart:    wait,
 		PolicyNote:           note,
 		PortForwardsToAdd:    add,
 		PortForwardsToRemove: remove,

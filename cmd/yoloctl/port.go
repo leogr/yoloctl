@@ -82,7 +82,7 @@ When this command creates or replaces an agent container, it also requests the a
 					if existing.Published != pf.Published {
 						continue
 					}
-					if existing == pf {
+					if agentbox.SameForward(existing, pf) {
 						// Idempotent: same mapping already declared.
 						return nil
 					}
@@ -100,6 +100,8 @@ When this command creates or replaces an agent container, it also requests the a
 				}
 				if len(result.PortForwardsAdded) > 0 {
 					cliInfo(logging.Box, "forwarded published:%d -> %s:%d", published, name, target)
+				} else if result.PortsWaitForStart {
+					cliInfo(logging.Box, "box %s: saved changes apply on next start", name)
 				} else if !allocated {
 					cliInfo(logging.Box, "published:%d -> %s:%d already forwarded", published, name, target)
 				}
@@ -143,7 +145,7 @@ When this command creates or replaces an agent container, it also requests the a
 			_, err = mutateAndReconcile(cmd.Context(), cmd.ErrOrStderr(), spaceName, name, func(cfg *agentbox.Config) error {
 				kept := cfg.Ports[:0]
 				for _, existing := range cfg.Ports {
-					if existing == pf {
+					if agentbox.SameForward(existing, pf) {
 						found = true
 						continue
 					}

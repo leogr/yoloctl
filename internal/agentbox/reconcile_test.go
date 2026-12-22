@@ -396,3 +396,49 @@ func (r *recordingApplier) RemovePortForward(ctx context.Context, c *Config, pf 
 	}
 	return r.fakeApplier.RemovePortForward(ctx, c, pf)
 }
+
+// The next start of a stopped box adds its declared forwards, so neither a
+// reconcile nor a requested port change does. A forward left from its last run
+// is still removed.
+func TestReconcile_StoppedBoxLeavesPortsToItsStart(t *testing.T) {
+	old := &Config{Name: "worker", Space: "default", Agent: "none", Account: "none", Image: "alpine:3", Workdir: NewEphemeralWorkdir(), Ports: []Port{{Published: 3000, Target: 3000}}}
+	next := *old
+	next.Ports = []Port{{Published: 3000, Target: 4000}}
+	change, err := PlanChange(old, &next, PromptRecord{})
+	if err != nil || !change.Ports {
+		t.Fatalf("change %+v, %v", change, err)
+	}
+	for _, tc := range []struct {
+		name      string
+		ctx       context.Context
+		cfg       *Config
+		live      []Port
+		stopped   bool
+		waits     bool
+		adds, rms int
+	}{
+		{"reconcile, stopped", t.Context(), old, nil, true, true, 0, 0},
+		{"reconcile, stopped with the declared forward left", t.Context(), old, old.Ports, true, false, 0, 0},
+		{"reconcile, stopped with another forward left", t.Context(), &next, old.Ports, true, true, 0, 1},
+		{"reconcile, running", t.Context(), old, nil, false, false, 1, 0},
+		{"request, stopped", WithRequestedChange(t.Context(), change), &next, nil, true, true, 0, 0},
+		{"request, stopped with a forward left", WithRequestedChange(t.Context(), change), &next, old.Ports, true, true, 0, 1},
+		{"request, running", WithRequestedChange(t.Context(), change), &next, old.Ports, false, false, 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			actual, err := ExpectedActual(tc.cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			actual.Stopped, actual.PortForwards = tc.stopped, tc.live
+			app := &fakeApplier{}
+			result, err := Reconcile(tc.ctx, tc.cfg, &fakeInspector{state: actual}, app)
+			if err != nil || result.PortsWaitForStart != tc.waits || len(app.addCalls) != tc.adds || len(app.removeCalls) != tc.rms {
+				t.Fatalf("result %+v, calls %+v, %v", result, app, err)
+			}
+			if result.HasChanges() != (tc.adds+tc.rms > 0) {
+				t.Fatalf("result %+v", result)
+			}
+		})
+	}
+}

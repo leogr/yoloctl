@@ -62,6 +62,11 @@ func (f failingInner) Restart(ctx context.Context, c *agentbox.Config, p []byte)
 	return f.err
 }
 
+func (f failingInner) RemovePortForward(ctx context.Context, c *agentbox.Config, p agentbox.Port) error {
+	_ = f.fakeManagedInner.RemovePortForward(ctx, c, p)
+	return f.err
+}
+
 func newReplacementFixture(t *testing.T) *replacementFixture {
 	t.Helper()
 	f := &replacementFixture{identityFixture: newIdentityFixture(t), inner: &fakeManagedInner{}}

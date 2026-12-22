@@ -15,7 +15,8 @@ recreation; operator infrastructure changes also recreate. Other policy changes
 restart. Extra agent args affect the next session. The live inspector reports
 normalized CPU/memory limits; changing or removing caps recreates, while equivalent
 units converge. Old containers recreate to join the workload memory pool.
-[1](#source-1) [2](#source-2)
+Missing forwards of a stopped box are neither drift nor live work: its next
+start adds the declared ports. A forward left from its last run is removed. [1](#source-1) [2](#source-2)
 
 [FACT] Before ending the session or removing a container, managed recreation
 checks the declared host ports against all other boxes' forwarding services.

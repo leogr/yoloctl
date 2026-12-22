@@ -16,6 +16,8 @@ type ReconcileResult struct {
 	ContainerRestarted  bool
 	PortForwardsAdded   []Port
 	PortForwardsRemoved []Port
+	// PortsWaitForStart reports forwards left to a stopped box's next start.
+	PortsWaitForStart bool
 }
 
 // HasChanges reports whether the result represents any work taken.
@@ -231,6 +233,7 @@ func reconcile(ctx context.Context, c *Config, inspector StateInspector, applier
 		result.PortForwardsAdded = plan.PortForwardsToAdd
 		result.PortForwardsRemoved = plan.PortForwardsToRemove
 	default:
+		result.PortsWaitForStart = plan.PortsWaitForStart
 		// Live-update only: just port-forward diffs. Remove
 		// first so a "change container port for same host port"
 		// rebuild doesn't collide on the host listener.
@@ -312,12 +315,17 @@ func planRequestedReconcile(ctx context.Context, c *Config, inspector StateInspe
 	if request.Ports {
 		add, remove := portForwardDiff(c.Ports, previous.Ports)
 		actualAdd, actualRemove := portForwardDiff(c.Ports, actual.PortForwards)
-		plan.PortForwardsToAdd = slices.DeleteFunc(actualAdd, func(p Port) bool { return !slices.ContainsFunc(add, func(q Port) bool { return sameForward(p, q) }) })
-		plan.PortForwardsToRemove = slices.DeleteFunc(actualRemove, func(p Port) bool { return !slices.ContainsFunc(remove, func(q Port) bool { return sameForward(p, q) }) })
+		plan.PortForwardsToAdd = slices.DeleteFunc(actualAdd, func(p Port) bool { return !slices.ContainsFunc(add, func(q Port) bool { return SameForward(p, q) }) })
+		plan.PortForwardsToRemove = slices.DeleteFunc(actualRemove, func(p Port) bool { return !slices.ContainsFunc(remove, func(q Port) bool { return SameForward(p, q) }) })
+		if actual.Stopped && len(plan.PortForwardsToAdd) > 0 {
+			plan.PortForwardsToAdd, plan.PortsWaitForStart = nil, true
+		}
 	}
 	return plan, policy, nil
 }
 
-func sameForward(a, b Port) bool {
+// SameForward reports whether two declarations name the same forward: an
+// omitted protocol or host address equals its default.
+func SameForward(a, b Port) bool {
 	return a.Published == b.Published && a.Target == b.Target && a.ResolvedProtocol() == b.ResolvedProtocol() && a.ResolvedHostIP() == b.ResolvedHostIP()
 }

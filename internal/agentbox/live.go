@@ -99,6 +99,7 @@ func (i LiveInspector) Inspect(ctx context.Context, c *Config) (ActualState, err
 	}
 	state := ActualState{
 		Exists:            true,
+		Stopped:           !details.Running,
 		Image:             details.Image,
 		Env:               details.Env,
 		Labels:            details.Labels,
