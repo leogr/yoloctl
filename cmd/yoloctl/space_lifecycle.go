@@ -212,7 +212,8 @@ func stopAccountUsers(ctx context.Context, space, acct string, force bool, notic
 	if err != nil {
 		return err
 	}
-	c := container.New(space)
+	// Check every box before the first stop: a refusal must stop nothing.
+	var users []string
 	for _, b := range boxes {
 		if b.Container == nil || !boxstate.ContainerRunning(b.Container.Status) {
 			continue
@@ -237,8 +238,12 @@ func stopAccountUsers(ctx context.Context, space, acct string, force bool, notic
 		if !force {
 			return asUserError(fmt.Errorf("account %s is used by running box %s; stop its boxes before modifying native state", acct, b.Name))
 		}
+		users = append(users, b.Name)
+	}
+	c := container.New(space)
+	for _, name := range users {
 		// "not found" can also come from a tool in the VM that a stop step ran.
-		if err := stopAgentboxRuntime(ctx, c, space, b.Name, notice); err != nil && (!isContainerGone(err) || !consumerStopped(ctx, c, b.Name)) {
+		if err := stopAgentboxRuntime(ctx, c, space, name, notice); err != nil && (!isContainerGone(err) || !consumerStopped(ctx, c, name)) {
 			return err
 		}
 	}

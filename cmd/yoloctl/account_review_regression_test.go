@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -341,6 +342,62 @@ func TestSpaceAccountsUnknownRuntimeStillBlocksNativeMutation(t *testing.T) {
 				t.Fatalf("labels=%s force=%v: %v", labels, force, err)
 			}
 		}
+	}
+}
+
+// "aaa" uses the account and comes first; "bbb" has no account label. The
+// refusal for "bbb" must come before "aaa" is stopped.
+func TestSpaceAccountsUnknownRuntimeStopsNoEarlierBox(t *testing.T) {
+	fakeLima(t)
+	createTestSpace(t, "work")
+	binary, err := exec.LookPath("limactl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	holder, unforward, stop, reap := lifecycleStopHolderUnit, lifecycleUnforwardAgentbox, lifecycleStopAgentboxContainer, lifecycleReapOrphanedNetns
+	t.Cleanup(func() {
+		lifecycleStopHolderUnit, lifecycleUnforwardAgentbox, lifecycleStopAgentboxContainer, lifecycleReapOrphanedNetns = holder, unforward, stop, reap
+	})
+	var effects []string
+	lifecycleStopHolderUnit = func(_ context.Context, _ *container.Client, name string) error {
+		effects = append(effects, "holder "+name)
+		return nil
+	}
+	lifecycleUnforwardAgentbox = func(_ context.Context, _ *container.Client, name string) error {
+		effects = append(effects, "forwards "+name)
+		return nil
+	}
+	lifecycleStopAgentboxContainer = func(_ context.Context, _ *container.Client, name string) error {
+		effects = append(effects, "container "+name)
+		return nil
+	}
+	lifecycleReapOrphanedNetns = func(context.Context, string, io.Writer) error { return nil }
+	run := func(second string) error {
+		t.Helper()
+		replacement := "elif args[0] == 'shell':\n    if 'ps' in args and 'nerdctl' in args:\n" +
+			"        print(json.dumps(dict(Names='aaa', Status='Up 1 minute', Labels='yoloctl.agent=claude,yoloctl.account=personal')))\n" +
+			"        print(json.dumps(dict(Names='bbb', Status='Up 1 minute', Labels='" + second + "')))\n        sys.exit(0)"
+		if err := os.WriteFile(binary, []byte(strings.Replace(string(raw), "elif args[0] == 'shell':", replacement, 1)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		effects = nil
+		return stopAccountUsers(t.Context(), "work", "personal", true, io.Discard)
+	}
+	if err := run("yoloctl.agent=claude"); err == nil || !strings.Contains(err.Error(), "cannot determine runtime account for box bbb") {
+		t.Fatalf("a box with an unknown account: %v", err)
+	}
+	if len(effects) != 0 {
+		t.Errorf("the refusal came after %q", effects)
+	}
+	if err := run("yoloctl.agent=claude,yoloctl.account=other"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"holder aaa", "forwards aaa", "container aaa"}; !slices.Equal(effects, want) {
+		t.Errorf("effects %q, want %q", effects, want)
 	}
 }
 
