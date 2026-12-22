@@ -83,6 +83,7 @@ func viewBoxLogs(streams *controller.ClientIO, stdout, stderr io.Writer, raw boo
 	}
 	out := newLogView(boxLogTarget(streams.Out, stdout, raw), settings, newBoxLogRecord())
 	errView := newLogView(boxLogTarget(streams.Err, stderr, raw), settings, newBoxLogRecord())
+	out.trimCR, errView.trimCR = true, true // PTY line ends on continuations too
 	streams.Out, streams.Err = out, errView
 	return func() error { return errors.Join(out.Close(), errView.Close()) }
 }

@@ -4,7 +4,9 @@ Verification: `4580b43c30412beb0d7f57e8a4a6ef9833ef82c7`; Lima view: `e1386faff0
 
 [FACT] `space logs` renders its existing VM-log output through the shared follow
 Logger and continues using `tail -F` for follow-by-name. Partial input lines are
-bounded at 64 KiB. Recognized plain prefixes supply presentation hints only;
+bounded at 64 KiB. For VM, unit and box logs, each stream parses only
+the first segment of a line. Later segments keep its time, level and labels
+until the newline or end of input. Recognized plain prefixes supply presentation hints only;
 the lossy file grammar cannot reconstruct typed outcomes or fields. Controls
 are escaped in ordinary display and consecutive records fold.
 `--log-level debug` preserves the original bytes on stdout. `warn`/`-q` hide ordinary/vendor text and blank
@@ -66,7 +68,7 @@ still read locally. [7](#source-7) [8](#source-8)
 
 ## Sources
 
-1. <a id="source-1"></a> [Log view](../../cmd/yoloctl/space_log_render.go#L24) — `spaceLogOutput`, `spaceLogRecord`; `space.go` `tailLimaLog`.
+1. <a id="source-1"></a> [Log view](../../cmd/yoloctl/space_log_render.go#L24-L178) — `spaceLogOutput.Write`, `Close`, `emit`, `spaceLogRecord` and `space.go` `tailLimaLog`. Continuation tests in `box_log_render_test.go` L177–214 verified at `65fa5b3a84ef` and accompanying changes.
 2. <a id="source-2"></a> [Lima adapter](../../cmd/yoloctl/lima_space_log_render.go#L56) — `limaSpaceLogRecord`; `lima_space_log_render_test.go` source isolation, controls and debug.
 3. <a id="source-3"></a> [Lima 2.2.1 event schema](https://github.com/lima-vm/lima/blob/v2.2.1/pkg/hostagent/events/events.go) — host-agent event fields.
 4. <a id="source-4"></a> [Firecracker adapter](../../cmd/yoloctl/firecracker_space_log_render.go#L41) — `newFirecrackerSpaceLogRecord`, `firecrackerRecord`; `firecracker_space_log_render_test.go` with real v1.17.0 console lines in `testdata/firecracker-vm-console.log`.

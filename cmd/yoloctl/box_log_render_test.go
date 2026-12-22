@@ -140,3 +140,75 @@ func TestBoxLogApplicationTextStaysText(t *testing.T) {
 		}
 	}
 }
+
+// Fragment the input across a real pipe. Filtering must follow physical
+// lines even when one record spans several bounded buffers.
+func renderBoxLogPipe(t *testing.T, level prettylog.Verbosity, line string) string {
+	t.Helper()
+	restore := logging.SetLogger(logging.Logger())
+	defer restore()
+	logging.InitWorker(io.Discard, level)
+	var out bytes.Buffer
+	streams := controller.ClientIO{Out: &out, Err: io.Discard}
+	closeViews := viewBoxLogs(&streams, &out, io.Discard, false)
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close() }()
+	done := make(chan error, 1)
+	go func() {
+		_, err := io.WriteString(w, line)
+		_ = w.Close()
+		done <- err
+	}()
+	if _, err := io.Copy(streams.Out, r); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if err := closeViews(); err != nil {
+		t.Fatal(err)
+	}
+	return out.String()
+}
+
+func TestBoxLogContinuationIsLiteral(t *testing.T) {
+	const inner = "2026-11-05T20:44:42Z ERROR app: copied diagnostics\n"
+	for _, start := range []string{"plain", "2026-11-05T20:44:41Z INFO app: copied text "} {
+		for _, size := range []int{spaceLogLineLimit - 1, spaceLogLineLimit, spaceLogLineLimit + 1} {
+			line := start + strings.Repeat("x", size-len(start)) + inner
+			if got := renderBoxLogPipe(t, prettylog.Errors, line); got != "" {
+				t.Errorf("suffix at %d after %q became an error: %q", size, start, got)
+			}
+			if got := renderBoxLogPipe(t, prettylog.Trace, line); got != line {
+				t.Errorf("debug changed bytes at %d", size)
+			}
+		}
+	}
+}
+
+func TestBoxLogLongErrorKeepsTail(t *testing.T) {
+	const prefix = "2026-11-05T20:44:42Z ERROR app: failure "
+	line := prefix + strings.Repeat("x", 2*spaceLogLineLimit-len(prefix)) + "last fragment"
+	for _, end := range []string{"", "\r\nordinary next line\n"} {
+		got := renderBoxLogPipe(t, prettylog.Errors, line+end)
+		if !strings.HasSuffix(got, "error: space>box: app: last fragment\n") {
+			t.Errorf("missing error tail or leaked next line for ending %q: %q", end, got)
+		}
+	}
+}
+
+func TestBoxLogFullSegmentNewline(t *testing.T) {
+	for _, first := range []string{
+		strings.Repeat("x", spaceLogLineLimit),
+		strings.Repeat("x", 2*spaceLogLineLimit-1) + "\r",
+	} {
+		got := renderBoxLogPipe(t, prettylog.Normal, first+"\nnext\n\nlast")
+		wantLines := len(first)/spaceLogLineLimit + 3
+		if strings.Count(got, "\n") != wantLines || !strings.Contains(got, "next\n\n") {
+			t.Fatalf("only the real blank line should be blank: %q", got)
+		}
+	}
+}

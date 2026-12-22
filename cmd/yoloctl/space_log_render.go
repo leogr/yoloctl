@@ -22,11 +22,13 @@ const spaceLogLineLimit = 64 << 10
 // Plain file headers carry presentation hints only: parsing them grants no
 // authority and does not participate in operation or disk-grow settlement.
 type spaceLogOutput struct {
-	target      io.Writer
-	logger      *prettylog.Logger
-	pending     []byte
-	showBlank   bool
-	parseRecord func(string) slog.Record
+	target       io.Writer
+	logger       *prettylog.Logger
+	pending      []byte
+	continuation *slog.Record
+	trimCR       bool
+	showBlank    bool
+	parseRecord  func(string) slog.Record
 }
 
 func newSpaceLogOutput(w io.Writer, settings logging.Settings, logPath string) *spaceLogOutput {
@@ -35,7 +37,9 @@ func newSpaceLogOutput(w io.Writer, settings logging.Settings, logPath string) *
 	case "ha.stdout.log":
 		parse = limaSpaceLogRecord
 	case "vm.log":
-		parse = newFirecrackerSpaceLogRecord()
+		out := newLogView(w, settings, newFirecrackerSpaceLogRecord())
+		out.trimCR = true
+		return out
 	}
 	return newLogView(w, settings, parse)
 }
@@ -68,9 +72,10 @@ func (w *spaceLogOutput) Write(p []byte) (int, error) {
 		w.pending = append(w.pending, p[:take]...)
 		used += take
 		p = p[take:]
-		if len(w.pending) == spaceLogLineLimit || w.pending[len(w.pending)-1] == '\n' {
+		endLine := w.pending[len(w.pending)-1] == '\n'
+		if len(w.pending) == spaceLogLineLimit || endLine {
 			line := bytes.TrimSuffix(w.pending, []byte{'\n'})
-			err := w.emit(string(line))
+			err := w.emit(string(line), endLine)
 			w.pending = w.pending[:0]
 			if err != nil {
 				return used, err
@@ -86,13 +91,30 @@ func (w *spaceLogOutput) Close() error {
 	}
 	var err error
 	if len(w.pending) != 0 {
-		err = w.emit(string(w.pending))
+		err = w.emit(string(w.pending), true)
 		w.pending = nil
 	}
+	w.continuation = nil
 	return errors.Join(err, w.logger.Close())
 }
 
-func (w *spaceLogOutput) emit(line string) error {
+// Only the start of a physical line can supply a timestamp or level.
+// A full buffer splits the message but keeps its record until LF or EOF.
+func (w *spaceLogOutput) emit(line string, endLine bool) error {
+	if w.continuation != nil {
+		record := *w.continuation
+		if endLine {
+			w.continuation = nil
+		}
+		if w.trimCR {
+			line = strings.TrimRight(line, "\r")
+		}
+		if line == "" {
+			return nil // Only the line ending followed the full buffer.
+		}
+		record.Message = line
+		return w.logger.Handle(context.Background(), record)
+	}
 	if line == "" {
 		if err := w.logger.Flush(); err != nil {
 			return err
@@ -103,7 +125,13 @@ func (w *spaceLogOutput) emit(line string) error {
 		_, err := io.WriteString(w.target, "\n")
 		return err
 	}
-	return w.logger.Handle(context.Background(), w.parseRecord(line))
+	record := w.parseRecord(line)
+	if !endLine {
+		header := record
+		header.Message = ""
+		w.continuation = &header
+	}
+	return w.logger.Handle(context.Background(), record)
 }
 
 func spaceLogRecord(line string) slog.Record {
