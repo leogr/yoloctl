@@ -118,9 +118,7 @@ func TestCompactPiComposerMovesWithSlashMenu(t *testing.T) {
 					return v, nil
 				},
 			}}
-			ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
-			defer cancel()
-			got := run.Execute(ctx)
+			got := execute(t, &run, 250*time.Millisecond)
 			want := []string{"text /compact"}
 			if tt.edit == nil {
 				want = append(want, "key enter")
@@ -177,9 +175,7 @@ func TestCompactAgyUsesCheckpointAndVerifiesForeground(t *testing.T) {
 					return ConversationEvidence{ID: "fixture", State: state}, nil
 				},
 			}}
-			ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
-			defer cancel()
-			got := run.Execute(ctx)
+			got := execute(t, &run, 250*time.Millisecond)
 			want := []string{"text /compact", "key enter"}
 			if got.Outcome != tt.outcome || !slices.Equal(term.events, want) {
 				t.Fatalf("outcome %+v, sent %q", got, term.events)
@@ -411,8 +407,7 @@ func TestCompactCodexVerifiesTheSelectedThreadOnBothStatusPanels(t *testing.T) {
 					return ConversationEvidence{}, nil
 				},
 			}}
-			ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
-			defer cancel()
+			limit := 250 * time.Millisecond
 			status := []string{"text /status", "key enter", "key arrow_left", "key escape"}
 			want := slices.Clone(status)
 			if tt.draftChange != nil || tt.moveBeforeEnter {
@@ -456,7 +451,7 @@ func TestCompactCodexVerifiesTheSelectedThreadOnBothStatusPanels(t *testing.T) {
 						term.lookErr = errors.New("the session ended")
 					}
 				}
-				ctx = t.Context()
+				limit = 0
 				run.ScreenWaitFailSafe = 100 * time.Millisecond
 				want = want[:len(want)-2] // no Left or Esc for the interrupted read
 			}
@@ -470,7 +465,7 @@ func TestCompactCodexVerifiesTheSelectedThreadOnBothStatusPanels(t *testing.T) {
 					want = want[:1]
 				}
 			}
-			got := run.Execute(ctx)
+			got := execute(t, &run, limit)
 			if got.Outcome != tt.outcome || got.Reason != tt.reason || got.Remedy != tt.remedy || !slices.Equal(term.events, want) ||
 				tt.interrupt != "" && !strings.HasPrefix(got.Step, "compact.yaml:") {
 				t.Fatalf("outcome %+v, sent %q", got, term.events)

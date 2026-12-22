@@ -196,7 +196,7 @@ redraw. [22](#source-22) [23](#source-23) [24](#source-24) [27](#source-27)
 5. <a id="source-5"></a> [Stream client](../../cmd/yoloctl/recipe_terminal.go#L90) — `startBoxUseTerminal`, `boxUseTerminal` (`SubmitStatus`), `refusalRecords`; `boxUseLogSink` and `boxUseRecipeInputKey` in box_use.go; `IsSessionChanged` in internal/session/view.go.
 6. <a id="source-6"></a> [Screen steps](../../internal/recipe/terminal.go#L133) — `look`, `observe`, `screenCond`, `wait`, `checkUnmetWait`, `key`, `readScreen`.
 7. <a id="source-7"></a> [Draft and echo classification](../../internal/recipe/terminal.go#L245-L346) — `ownDraft`, `shownOn`, `echoOn`, `freshDraft`, `typeText`, `submit` and `cellPrefix`.
-8. <a id="source-8"></a> [Engine tests](../../internal/recipe/terminal_test.go#L150) — the scripted prompt cases.
+8. <a id="source-8"></a> [Engine tests](../../internal/recipe/terminal_test.go#L166) — the scripted prompt cases.
 9. <a id="source-9"></a> [Command tests](../../cmd/yoloctl/recipe_attach_test.go#L103) — guard table, refusal, precheck; recipe_terminal_test.go.
 10. <a id="source-10"></a> [Quota focus regression](../../internal/session/holder_quota_test.go#L110) — the holder, private recipe view and relay, with the view stream split into bytes, process saved Codex frames with focus and peer input; `TestQuotaCutFrameQueuesNothing`.
 11. <a id="source-11"></a> [Claude screen definitions](../../internal/recipe/builtin/screens/claude.yaml#L3-L9) — read and close steps in `internal/recipe/builtin/quota.yaml`; recorded panel test `TestQuotaOnClaudeWeeklyOnlyPanel`.
@@ -215,6 +215,6 @@ redraw. [22](#source-22) [23](#source-23) [24](#source-24) [27](#source-27)
 23. <a id="source-23"></a> [Panels](../../internal/recipe/builtin_terminal.go#L90-L113) — an existing panel stays with its owner.
 24. <a id="source-24"></a> [Listener evidence rechecks](../../internal/recipe/new_session.go#L340-L362) — `waitListenerEvidence`.
 25. <a id="source-25"></a> [One-input status](../../internal/recipe/terminal.go#L647-L730) — `submitStatus`, `prepareTyping`; `partialOn` and `followPending` at L279-L319; `OneInputStatus`, `StatusSubmitter` and `oneInputStatusPair` in builtin_terminal.go#L17-L42; dispatch in run.go#L284.
-26. <a id="source-26"></a> [One-input tests](../../internal/recipe/quota_one_input_test.go#L47) — redraw orders, clipped reply, stops, cancellation, a panel alone and a copy; `TestRecipeAttachmentSubmitsStatusOnItsView` in cmd/yoloctl/recipe_terminal_test.go.
+26. <a id="source-26"></a> [One-input tests](../../internal/recipe/quota_one_input_test.go#L48) — redraw orders, clipped reply, stops, cancellation, a panel alone and a copy; `TestRecipeAttachmentSubmitsStatusOnItsView` in cmd/yoloctl/recipe_terminal_test.go.
 27. <a id="source-27"></a> [Status parser](../../cmd/yoloctl/recipe_new_session.go#L350-L483) — `parseNewSessionStatus`, `parseAIRCStatusHeader`, `aircIdentityHeader`, `parseAIRCDelivery` and `parseNewSessionConsumer`. `readNamedRecipeStatus` (L298–310) reads the failed reply.
 28. <a id="source-28"></a> [Pi override](../../cmd/yoloctl/session_override_integration_test.go#L17-L90) — `TestPiRecipesUseUnmanagedLaunchOverride` checks the inventory response and worker guard.

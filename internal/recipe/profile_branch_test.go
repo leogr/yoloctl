@@ -47,10 +47,8 @@ steps:
 			term := newFakeAgent(t, claudeFrame("", promptLine))
 			looks := 0
 			term.beforeLook = func(*fakeAgent) { looks++ }
-			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-			defer cancel()
 			run := &Run{Recipe: r, Name: "test", Source: SourceCustom, Box: Box{Fields: fields, Terminal: term}}
-			if result := run.Execute(ctx); result.Outcome != OutcomeOK || (looks > 0) != tc.wantScreen {
+			if result := execute(t, run, 2*time.Second); result.Outcome != OutcomeOK || (looks > 0) != tc.wantScreen {
 				t.Fatalf("result %+v, looks %d", result, looks)
 			}
 			if got := NeedsScreen(r, fields["agent"], fields["adapter"]); got != tc.wantScreen {

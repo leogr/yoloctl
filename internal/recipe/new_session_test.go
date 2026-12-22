@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -194,9 +195,7 @@ func TestNewSessionTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
 					return e, nil
 				},
 			}}
-			ctx, cancel := context.WithTimeout(t.Context(), 150*time.Millisecond)
-			defer cancel()
-			got := run.Execute(ctx)
+			got := execute(t, &run, 150*time.Millisecond)
 			if got.Outcome != tt.want || restarts != tt.restarts || got.Outputs["cleared"] != tt.cleared ||
 				len(oldTerm.events) != 0 || len(newTerm.events) != 0 {
 				t.Fatalf("result = %+v, restarts = %d, old/new keys = %q / %q", got, restarts, oldTerm.events, newTerm.events)
@@ -265,9 +264,7 @@ func TestNewSessionOpenCodeUsesRoleAndSameRootBinding(t *testing.T) {
 					return e, nil
 				},
 			}}
-			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-			defer cancel()
-			got := run.Execute(ctx)
+			got := execute(t, &run, time.Second)
 			if got.Outcome != tc.want {
 				t.Fatalf("result = %+v, events = %q", got, b.events)
 			}
@@ -415,8 +412,7 @@ func TestNewSessionKickoffFitsTheDefaultHolder(t *testing.T) {
 						}
 					}
 				}
-				ctx, cancel := context.WithCancel(t.Context())
-				defer cancel()
+				var cancel context.CancelFunc
 				question := func(term *newSessionKickoffTerminal) {
 					f := term.queue[0]
 					f.Lines[0] = "Would you like to continue?"
@@ -488,7 +484,13 @@ func TestNewSessionKickoffFitsTheDefaultHolder(t *testing.T) {
 							return e, nil
 						},
 					}}
-				got := run.Execute(ctx)
+				var got Result
+				synctest.Test(t, func(t *testing.T) {
+					var ctx context.Context
+					ctx, cancel = context.WithCancel(t.Context())
+					defer cancel()
+					got = run.Execute(ctx)
+				})
 				const fallback = " Leave any person's draft alone. If the observed terminal is unavailable, run `yoloctl box session sample --space dev` from the host to inspect the current session before starting or arming anything."
 				kickoffText := "text Arm AIRC space once with the Codex skill recipe, wake=" + wake + "."
 				statusKeys := []string{"text /status", "key enter", "key arrow_left", "key escape"}

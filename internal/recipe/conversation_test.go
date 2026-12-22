@@ -89,9 +89,7 @@ func TestCompactionProofRequiresNewEvidenceInTheSameConversation(t *testing.T) {
 					return ConversationEvidence{ID: id, CompactedAt: at, ReadAt: old.Add(500 * time.Millisecond)}, nil
 				},
 			}}
-			ctx, cancel := context.WithTimeout(t.Context(), 80*time.Millisecond)
-			defer cancel()
-			got := run.Execute(ctx)
+			got := execute(t, &run, 80*time.Millisecond)
 			want := []string{"text /compact"}
 			if tt.wantEnter {
 				want = append(want, "key enter")

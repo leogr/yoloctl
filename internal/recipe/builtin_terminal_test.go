@@ -48,9 +48,7 @@ func TestNewSessionChecksNativeActivityAtCaptureAndRestart(t *testing.T) {
 							return nil, errors.New("fixture ended before restart")
 						},
 					}}
-				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-				defer cancel()
-				res := run.Execute(ctx)
+				res := execute(t, &run, time.Second)
 				wantAttempt := tt.want == OutcomeUnconfirmed
 				if res.Outcome != tt.want || (attempts == 1) != wantAttempt || len(term.events) != 0 {
 					t.Fatalf("outcome = %+v, restart attempts = %d, inputs = %v", res, attempts, term.events)
@@ -171,13 +169,11 @@ func TestInformationalPanelLeavesDecisionsAndUncertainCloseAlone(t *testing.T) {
 			if choice == "still visible" {
 				target = &scripted{fakeAgent: term} // Escape acknowledged with no screen change
 			}
-			ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
-			defer cancel()
 			run := Run{
 				Recipe: builtinRecipe(t, "prompt"), Source: SourceBuiltin, Name: "prompt", Inputs: map[string]string{"prompt": "hello"},
 				Box: Box{Fields: map[string]string{"agent": "claude", "adapter": "claude"}, Terminal: target},
 			}
-			got := run.Execute(ctx)
+			got := execute(t, &run, 500*time.Millisecond)
 			if got.Outcome != wantOutcome || !slices.Equal(term.events, want) {
 				t.Fatalf("outcome = %+v, inputs = %v", got, term.events)
 			}
@@ -211,9 +207,7 @@ func TestPromptReturnsToBorderedCodexComposer(t *testing.T) {
 	run := Run{Recipe: builtinRecipe(t, "prompt"), Name: "prompt", Source: SourceBuiltin,
 		Inputs: map[string]string{"prompt": "test", "wait_reply": "yes"},
 		Box:    Box{Fields: map[string]string{"agent": "codex", "adapter": "codex"}, Terminal: term}}
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-	res := run.Execute(ctx)
+	res := execute(t, &run, time.Second)
 	if res.Outcome != OutcomeOK || res.Outputs["observed"] != "working_then_ready" ||
 		!slices.Equal(term.events, []string{"text test", "key enter"}) {
 		t.Fatalf("outcome = %+v, inputs = %v", res, term.events)
@@ -230,9 +224,7 @@ func TestQuotaAcceptsBareCodexComposerWhileWorking(t *testing.T) {
 			term.textErr = ErrInputUnknown // stop at the first attempted text
 			run := Run{Recipe: builtinRecipe(t, "quota"), Name: "quota", Source: SourceBuiltin,
 				Box: Box{Fields: map[string]string{"agent": "codex", "adapter": "codex"}, Terminal: &oneInput{Terminal: term, t: t}}}
-			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-			defer cancel()
-			res := run.Execute(ctx)
+			res := execute(t, &run, time.Second)
 			if res.Outcome != OutcomeDeliveryUnknown || !slices.Equal(term.events, []string{"text /status"}) {
 				t.Fatalf("outcome = %+v, inputs = %v", res, term.events)
 			}

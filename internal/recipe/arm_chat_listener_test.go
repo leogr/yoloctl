@@ -60,9 +60,7 @@ func listenerTestRun(t *testing.T, agent, client, wake string, term Terminal, re
 	}
 	run := Run{Recipe: r, Name: "arm-chat-listener", Source: SourceBuiltin, Inputs: in,
 		Box: Box{Fields: map[string]string{"name": "writer", "space": "dev", "agent": agent, "adapter": agent}, Terminal: term, NewSession: read}}
-	ctx, cancel := context.WithTimeout(t.Context(), 250*time.Millisecond)
-	defer cancel()
-	return run.Execute(ctx)
+	return execute(t, &run, 250*time.Millisecond)
 }
 
 func listenerTestEvidence(kind string, at time.Time) NewSessionEvidence {

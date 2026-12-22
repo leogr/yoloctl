@@ -93,9 +93,7 @@ func TestNewSessionPiUsesCapturedWakeAndReportsNarrowRecovery(t *testing.T) {
 						}
 						return e, nil
 					}}}
-			ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
-			defer cancel()
-			got := run.Execute(ctx)
+			got := execute(t, &run, 200*time.Millisecond)
 			if got.Outcome != tc.outcome {
 				t.Fatalf("outcome = %+v, events = %q", got, term.events)
 			}

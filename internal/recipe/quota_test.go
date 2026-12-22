@@ -34,14 +34,12 @@ func runQuota(t *testing.T, agent string, term Terminal) Result {
 // adapter, as a copied profile does.
 func runQuotaAs(t *testing.T, agent, adapter string, term Terminal) Result {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	defer cancel()
 	if _, ok := term.(StatusSubmitter); !ok && OneInputStatus("quota", SourceBuiltin, adapter) {
 		term = &oneInput{Terminal: term, t: t}
 	}
 	run := newQuotaRun(t, adapter, term)
 	run.Box.Fields["agent"] = agent
-	return run.Execute(ctx)
+	return execute(t, run, 3*time.Second)
 }
 
 // oneInput sends /status and Enter together, as the private recipe
@@ -130,22 +128,20 @@ func TestQuotaOnClaudeWeeklyOnlyPanel(t *testing.T) {
 		{"open on entry", "open_on_entry", "closed", panel, []string{"key escape"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				f := newFakeAgent(t, tc.start)
-				f.onText = func(_ *fakeAgent, text string) []Frame { return []Frame{typedOn(prompt, text)} }
-				term := &scripted{fakeAgent: f, after: map[string]Frame{"enter": panel, "escape": prompt}}
-				res := runQuota(t, "claude", term)
-				if res.Outcome != OutcomeOK || !slices.Equal(f.events, tc.sent) {
-					t.Fatalf("result %+v, sent %q", res, f.events)
+			f := newFakeAgent(t, tc.start)
+			f.onText = func(_ *fakeAgent, text string) []Frame { return []Frame{typedOn(prompt, text)} }
+			term := &scripted{fakeAgent: f, after: map[string]Frame{"enter": panel, "escape": prompt}}
+			res := runQuota(t, "claude", term)
+			if res.Outcome != OutcomeOK || !slices.Equal(f.events, tc.sent) {
+				t.Fatalf("result %+v, sent %q", res, f.events)
+			}
+			want := map[string]string{"session_used": Unavailable, "session_resets": Unavailable,
+				"week_used": "93", "week_resets": "Dec 1, 8am (UTC)", "read_from": tc.readFrom, "cleanup": tc.cleanup}
+			for k, v := range want {
+				if res.Outputs[k] != v {
+					t.Errorf("%s = %q, want %q", k, res.Outputs[k], v)
 				}
-				want := map[string]string{"session_used": Unavailable, "session_resets": Unavailable,
-					"week_used": "93", "week_resets": "Dec 1, 8am (UTC)", "read_from": tc.readFrom, "cleanup": tc.cleanup}
-				for k, v := range want {
-					if res.Outputs[k] != v {
-						t.Errorf("%s = %q, want %q", k, res.Outputs[k], v)
-					}
-				}
-			})
+			}
 		})
 	}
 }
@@ -153,16 +149,14 @@ func TestQuotaOnClaudeWeeklyOnlyPanel(t *testing.T) {
 func TestQuotaOnClaudeCurrentWeeklyPanel(t *testing.T) {
 	frames := recorded(t, "claude-usage-current.jsonl")
 	prompt, panel := frames[0], frames[1]
-	synctest.Test(t, func(t *testing.T) {
-		f := newFakeAgent(t, prompt)
-		f.onText = func(_ *fakeAgent, text string) []Frame { return []Frame{typedOn(prompt, text)} }
-		res := runQuota(t, "claude", &scripted{fakeAgent: f, after: map[string]Frame{"enter": panel, "escape": prompt}})
-		if res.Outcome != OutcomeOK || res.Outputs["week_used"] != "43" ||
-			res.Outputs["session_used"] != Unavailable || res.Outputs["cleanup"] != "closed" ||
-			!slices.Equal(f.events, []string{"text /usage", "key enter", "key escape"}) {
-			t.Fatalf("result %+v, sent %q", res, f.events)
-		}
-	})
+	f := newFakeAgent(t, prompt)
+	f.onText = func(_ *fakeAgent, text string) []Frame { return []Frame{typedOn(prompt, text)} }
+	res := runQuota(t, "claude", &scripted{fakeAgent: f, after: map[string]Frame{"enter": panel, "escape": prompt}})
+	if res.Outcome != OutcomeOK || res.Outputs["week_used"] != "43" ||
+		res.Outputs["session_used"] != Unavailable || res.Outputs["cleanup"] != "closed" ||
+		!slices.Equal(f.events, []string{"text /usage", "key enter", "key escape"}) {
+		t.Fatalf("result %+v, sent %q", res, f.events)
+	}
 }
 
 func TestQuotaClaudeWaitsFollowCaller(t *testing.T) {
@@ -209,7 +203,7 @@ func TestQuotaClaudeWaitsForInitialHeldScreen(t *testing.T) {
 		panel := frames[1]
 		panel.Holding = true
 		f := newFakeAgent(t, panel)
-		f.releaseAt = time.Now().Add(4 * time.Second)
+		f.releaseAfter = 4 * time.Second
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
 		res := newQuotaRun(t, "claude", f).Execute(ctx)
@@ -309,19 +303,17 @@ func TestQuotaOnCodexClippedStatus(t *testing.T) {
 		{"draft still present", prompt, heldDraft, OutcomeUnconfirmed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				f := newFakeAgent(t, tc.before)
-				f.onText = func(_ *fakeAgent, text string) []Frame { return []Frame{typedOn(tc.before, text)} }
-				term := &scripted{fakeAgent: f, after: map[string]Frame{"enter": tc.after}}
-				res := runQuota(t, "codex", term)
-				if res.Outcome != tc.want || !slices.Equal(f.events, []string{"text /status", "key enter"}) {
-					t.Fatalf("result %+v, sent %q", res, f.events)
-				}
-				if tc.want == OutcomeOK && (res.Outputs["week_used"] != "12" || res.Outputs["week_resets"] != "7:44 AM on 9 Dec" ||
-					res.Outputs["session_used"] != Unavailable || res.Outputs["read_from"] != "new_reply") {
-					t.Fatalf("outputs %+v", res.Outputs)
-				}
-			})
+			f := newFakeAgent(t, tc.before)
+			f.onText = func(_ *fakeAgent, text string) []Frame { return []Frame{typedOn(tc.before, text)} }
+			term := &scripted{fakeAgent: f, after: map[string]Frame{"enter": tc.after}}
+			res := runQuota(t, "codex", term)
+			if res.Outcome != tc.want || !slices.Equal(f.events, []string{"text /status", "key enter"}) {
+				t.Fatalf("result %+v, sent %q", res, f.events)
+			}
+			if tc.want == OutcomeOK && (res.Outputs["week_used"] != "12" || res.Outputs["week_resets"] != "7:44 AM on 9 Dec" ||
+				res.Outputs["session_used"] != Unavailable || res.Outputs["read_from"] != "new_reply") {
+				t.Fatalf("outputs %+v", res.Outputs)
+			}
 		})
 	}
 }
@@ -353,16 +345,14 @@ func TestQuotaOnRepeatedClippedCodexStatus(t *testing.T) {
 		{"old card had its first rows cut", cropped, cropped, old, OutcomeUnconfirmed, Unavailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				f := newFakeAgent(t, tc.entry)
-				f.onText = func(_ *fakeAgent, text string) []Frame { return []Frame{typedOn(tc.typed, text)} }
-				term := &scripted{fakeAgent: f, after: map[string]Frame{"enter": tc.after}}
-				res := runQuota(t, "codex", term)
-				if res.Outcome != tc.outcome || res.Outputs["week_used"] != tc.weekUsed ||
-					!slices.Equal(f.events, []string{"text /status", "key enter"}) {
-					t.Fatalf("result %+v, sent %q", res, f.events)
-				}
-			})
+			f := newFakeAgent(t, tc.entry)
+			f.onText = func(_ *fakeAgent, text string) []Frame { return []Frame{typedOn(tc.typed, text)} }
+			term := &scripted{fakeAgent: f, after: map[string]Frame{"enter": tc.after}}
+			res := runQuota(t, "codex", term)
+			if res.Outcome != tc.outcome || res.Outputs["week_used"] != tc.weekUsed ||
+				!slices.Equal(f.events, []string{"text /status", "key enter"}) {
+				t.Fatalf("result %+v, sent %q", res, f.events)
+			}
 		})
 	}
 }

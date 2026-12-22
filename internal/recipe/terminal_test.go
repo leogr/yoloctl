@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
@@ -28,8 +29,8 @@ type fakeAgent struct {
 	beforeLook func(f *fakeAgent)
 	keyErr     map[string]error
 	textErr    error
-	// releaseAt, when set, is when a held frame is released.
-	releaseAt time.Time
+	// releaseAfter, when set, is how long a wait takes to see a held frame released.
+	releaseAfter time.Duration
 }
 
 const promptLine = "❯ "
@@ -63,9 +64,9 @@ func (f *fakeAgent) Look(context.Context) (Frame, error) {
 }
 
 func (f *fakeAgent) Wait(ctx context.Context, since uint64, timeout time.Duration) (Frame, error) {
-	if !f.releaseAt.IsZero() && f.frame.Holding {
+	if f.releaseAfter != 0 && f.frame.Holding {
 		select {
-		case <-time.After(time.Until(f.releaseAt)):
+		case <-time.After(f.releaseAfter):
 			next := f.frame
 			next.Holding = false
 			f.set(next)
@@ -118,6 +119,23 @@ func (f *fakeAgent) Text(_ context.Context, text string) error {
 	return nil
 }
 
+// execute runs run with the caller's limit, or without one if it is 0. Time
+// passes only while the run waits: a loaded machine cannot use up the limit,
+// and a run that waits for it needs no real time.
+func execute(t *testing.T, run *Run, limit time.Duration) (res Result) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		if limit != 0 {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, limit)
+			defer cancel()
+		}
+		res = run.Execute(ctx)
+	})
+	return res
+}
+
 func builtinRecipe(t *testing.T, name string) *Recipe {
 	t.Helper()
 	raw, err := os.ReadFile("builtin/" + name + ".yaml")
@@ -139,10 +157,8 @@ func runPrompt(t *testing.T, term Terminal, prompt string) Result {
 		t.Fatal(err)
 	}
 	fields := map[string]string{"name": "qa", "space": "dev", "agent": "claude", "adapter": "claude", "account": "a", "state": "running", "session": "running", "workdir": "/w", "agent_version": "2"}
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer cancel()
 	run := &Run{Recipe: r, Name: "prompt", Source: SourceBuiltin, Inputs: in, Box: Box{Fields: fields, Terminal: term}}
-	return run.Execute(ctx)
+	return execute(t, run, 2*time.Second)
 }
 
 // The prompt recipe on a free Claude prompt types the text, sees exactly
@@ -343,9 +359,7 @@ func runCustom(t *testing.T, r *Recipe, agent string, term Terminal, inputs map[
 		t.Fatal(err)
 	}
 	fields := map[string]string{"name": "qa", "space": "dev", "agent": agent, "adapter": agent, "account": "a", "state": "running", "session": "running", "workdir": "/w", "agent_version": "2"}
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer cancel()
-	return (&Run{Recipe: r, Name: "custom", Inputs: in, Box: Box{Fields: fields, Terminal: term}}).Execute(ctx)
+	return execute(t, &Run{Recipe: r, Name: "custom", Inputs: in, Box: Box{Fields: fields, Terminal: term}}, 2*time.Second)
 }
 
 const typeAndSubmit = `version: 1
@@ -404,7 +418,7 @@ steps:
 	held := claudeFrame("", promptLine)
 	held.Holding = true
 	f := newFakeAgent(t, held)
-	f.releaseAt = time.Now().Add(100 * time.Millisecond)
+	f.releaseAfter = 100 * time.Millisecond
 	res := runCustom(t, r, "claude", f, nil)
 	if res.Outcome != OutcomeNeedsHuman || res.Reason != "not seen in time, then shown" {
 		t.Fatalf("result %+v", res)

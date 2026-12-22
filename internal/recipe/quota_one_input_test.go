@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -177,14 +178,16 @@ func TestQuotaOneInputStops(t *testing.T) {
 func TestQuotaOneInputCanceledAfterQueueing(t *testing.T) {
 	frames := recorded(t, "codex-status.jsonl")
 	start := withoutReply(frames[1])
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	defer cancel()
-	a := &statusAgent{fakeAgent: newFakeAgent(t, start), after: []Frame{start}, sent: cancel}
-	res := newQuotaRun(t, "codex", a).Execute(ctx)
-	if res.Outcome != OutcomeUnconfirmed || res.Reason != "the caller stopped the run" ||
-		a.submits != 1 || !slices.Equal(a.events, []string{"status+enter"}) || !slices.Equal(res.Sent, []string{"text", "enter"}) {
-		t.Fatalf("result %+v, sent %q", res, a.events)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		defer cancel()
+		a := &statusAgent{fakeAgent: newFakeAgent(t, start), after: []Frame{start}, sent: cancel}
+		res := newQuotaRun(t, "codex", a).Execute(ctx)
+		if res.Outcome != OutcomeUnconfirmed || res.Reason != "the caller stopped the run" ||
+			a.submits != 1 || !slices.Equal(a.events, []string{"status+enter"}) || !slices.Equal(res.Sent, []string{"text", "enter"}) {
+			t.Fatalf("result %+v, sent %q", res, a.events)
+		}
+	})
 }
 
 // The status panel alone is never a quota result: it is closed once as
@@ -218,9 +221,7 @@ func TestQuotaCopyTypesAndSubmitsApart(t *testing.T) {
 	a := &statusAgent{fakeAgent: f}
 	run := newQuotaRun(t, "codex", &scripted{fakeAgent: a.fakeAgent, after: map[string]Frame{"enter": reply}})
 	run.Source = SourceCustom
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	defer cancel()
-	if res := run.Execute(ctx); res.Outcome != OutcomeOK || !slices.Equal(f.events, []string{"text /status", "key enter"}) {
+	if res := execute(t, run, 3*time.Second); res.Outcome != OutcomeOK || !slices.Equal(f.events, []string{"text /status", "key enter"}) {
 		t.Fatalf("result %+v, sent %q", res, f.events)
 	}
 }
