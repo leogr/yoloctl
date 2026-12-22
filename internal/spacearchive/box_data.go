@@ -71,6 +71,8 @@ func writeBoxData(ctx context.Context, tw *tar.Writer, disk string, boot *spacec
 	})
 }
 
+// boxDataArchiveLink makes an absolute link into its own folder relative. Any
+// other target is kept as it is and never followed.
 func boxDataArchiveLink(disk string) func(string, string) (string, error) {
 	return func(rel, target string) (string, error) {
 		if !path.IsAbs(target) {
@@ -90,7 +92,7 @@ func boxDataArchiveLink(disk string) func(string, string) (string, error) {
 				return filepath.Rel(filepath.Dir(parts[2]), within)
 			}
 		}
-		return "", errors.New("absolute box data link must stay inside its folder")
+		return target, nil
 	}
 }
 
@@ -123,7 +125,13 @@ func validateBoxDataEntry(h *tar.Header, boxes map[string][]byte) error {
 	case tar.TypeDir, tar.TypeReg:
 		return nil
 	case tar.TypeSymlink, tar.TypeLink:
-		if h.Linkname == "" || path.IsAbs(h.Linkname) || strings.ContainsAny(h.Linkname, "\\\x00") {
+		if h.Linkname == "" || strings.ContainsAny(h.Linkname, "\\\x00") {
+			return errors.New("native box data link must stay inside its folder")
+		}
+		if path.IsAbs(h.Linkname) {
+			if h.Typeflag == tar.TypeSymlink && h.Linkname == path.Clean(h.Linkname) {
+				return nil // Retain the link itself; never follow its outside target.
+			}
 			return errors.New("native box data link must stay inside its folder")
 		}
 		target := h.Linkname
@@ -136,7 +144,7 @@ func validateBoxDataEntry(h *tar.Header, boxes map[string][]byte) error {
 				case "", ".":
 				case "..":
 					if entered {
-						return fmt.Errorf("symbolic link %s has a parent step after a path component; rewrite it with leading parent steps that stay in its box data folder", h.Name)
+						return fmt.Errorf("symbolic link %q has a parent step after a path component; rewrite it with leading parent steps that stay in its box data folder", h.Name)
 					}
 				default:
 					entered = true

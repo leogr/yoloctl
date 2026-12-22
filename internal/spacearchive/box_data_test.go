@@ -225,12 +225,208 @@ func TestBoxDataArchiveRefusesParentAfterIntermediateLink(t *testing.T) {
 	if err := validateBoxDataEntry(h, map[string][]byte{"coder": nil}); err == nil {
 		t.Error("archive validation accepted a symbolic link with unproved containment")
 	}
+	// A name from someone else's archive cannot add a line to the message.
+	h.Name = "box-data/coder/settings/part\nsecond\x1b"
+	if err := validateBoxDataEntry(h, map[string][]byte{"coder": nil}); err == nil || strings.ContainsAny(err.Error(), "\n\x1b") || !strings.Contains(err.Error(), `part\nsecond\x1b`) {
+		t.Errorf("got %q", err)
+	}
+}
+
+// A Python virtualenv links to the interpreter outside its folder. The link is
+// kept as it is, and its target may be missing.
+func TestBoxDataArchiveKeepsAbsoluteLinksToTheOutside(t *testing.T) {
+	disk, boot, _ := chatFixture(t)
+	data := boxdata.Storage{Disk: disk, UID: boot.UID, GID: boot.GID}
+	if err := data.Ensure("coder", []string{"tools"}); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "outside")
+	if err := os.WriteFile(outside, []byte("not archived"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	leaf := filepath.Join(layout.BoxDataRoot, "coder", "tools")
+	if err := os.MkdirAll(filepath.Join(disk, leaf, "venv/bin"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	links := map[string]string{
+		"venv/bin/python3": "/usr/bin/python3",
+		"missing":          "/no/such/file",
+		"outside":          outside,
+		"sibling":          layout.BoxDataGuestRoot + "/tools-other/file",
+	}
+	for name, target := range links {
+		if err := os.Symlink(target, filepath.Join(disk, leaf, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(layout.BoxDataGuestRoot+"/tools/venv", filepath.Join(disk, leaf, "inside")); err != nil {
+		t.Fatal(err)
+	}
+	links["inside"] = "venv" // a link into the folder still becomes relative
+	restored := restoreBoxDataFixture(t, disk, boot)
+	for name, want := range links {
+		if got, err := os.Readlink(filepath.Join(restored, leaf, name)); err != nil || got != want {
+			t.Errorf("%s: %q, want %q (%v)", name, got, want, err)
+		}
+	}
+	if got, err := os.ReadFile(outside); err != nil || string(got) != "not archived" {
+		t.Errorf("a target outside changed: %q (%v)", got, err)
+	}
+}
+
+func TestBoxDataArchiveLinkLimits(t *testing.T) {
+	const name = "box-data/coder/tools/a/link"
+	for _, tc := range []struct {
+		kind   byte
+		target string
+		ok     bool
+	}{
+		{tar.TypeSymlink, "/usr/bin/python3", true},
+		{tar.TypeSymlink, "/", true},
+		{tar.TypeSymlink, "../b", true},
+		{tar.TypeSymlink, "/usr/../etc", false},
+		{tar.TypeSymlink, "/usr/bin/", false},
+		{tar.TypeSymlink, "//usr", false},
+		{tar.TypeSymlink, "", false},
+		{tar.TypeSymlink, "../../other", false},
+		{tar.TypeSymlink, "../../../other/tools/x", false},
+		{tar.TypeLink, "/usr/bin/python3", false},
+		{tar.TypeLink, "box-data/other/tools/x", false},
+		{tar.TypeLink, "box-data/coder/tools/x", true},
+	} {
+		err := validateBoxDataEntry(&tar.Header{Name: name, Typeflag: tc.kind, Linkname: tc.target}, map[string][]byte{"coder": nil})
+		if (err == nil) != tc.ok {
+			t.Errorf("%c %q: %v", tc.kind, tc.target, err)
+		}
+	}
+	for _, private := range []string{"box-data/coder", "box-data/coder/tools"} {
+		if validateBoxDataEntry(&tar.Header{Name: private, Typeflag: tar.TypeSymlink, Linkname: "/etc"}, map[string][]byte{"coder": nil}) == nil {
+			t.Errorf("%s may be a link", private)
+		}
+	}
+}
+
+// An archive may come from someone else. No entry is written or read through
+// a link in it, whether the link or the entry under it comes first.
+func TestImportNeverFollowsAnArchivedLink(t *testing.T) {
+	disk, boot, _ := chatFixture(t)
+	data := boxdata.Storage{Disk: disk, UID: boot.UID, GID: boot.GID}
+	if err := data.Ensure("coder", []string{"tools"}); err != nil {
+		t.Fatal(err)
+	}
+	account := filepath.Join(disk, "account-state/trial/claude")
+	if err := os.MkdirAll(account, 0700); err != nil {
+		t.Fatal(err)
+	}
+	var clean bytes.Buffer
+	if err := WriteState(t.Context(), &clean, disk, boot); err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+	secret := filepath.Join(outside, "secret")
+	if err := os.WriteFile(secret, []byte("private"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	owner := func(h tar.Header) tar.Header {
+		h.Uid, h.Gid, h.Format = boot.UID, boot.GID, tar.FormatPAX
+		return h
+	}
+	for _, leaf := range []string{"box-data/coder/tools", "accounts/trial/claude"} {
+		link := owner(tar.Header{Name: leaf + "/data", Typeflag: tar.TypeSymlink, Linkname: outside, Mode: 0777})
+		file := owner(tar.Header{Name: leaf + "/data/x", Typeflag: tar.TypeReg, Size: 4, Mode: 0600})
+		for name, entries := range map[string][]tar.Header{
+			"file under a link":      {link, file},
+			"folder under a link":    {link, owner(tar.Header{Name: leaf + "/data/x", Typeflag: tar.TypeDir, Mode: 0700})},
+			"link over a folder":     {owner(tar.Header{Name: leaf + "/data", Typeflag: tar.TypeDir, Mode: 0700}), link, file},
+			"hard link through it":   {link, owner(tar.Header{Name: leaf + "/copy", Typeflag: tar.TypeLink, Linkname: leaf + "/data/secret", Mode: 0600})},
+			"hard link to the link":  {link, owner(tar.Header{Name: leaf + "/copy", Typeflag: tar.TypeLink, Linkname: leaf + "/data", Mode: 0600})},
+			"hard link to the host":  {owner(tar.Header{Name: leaf + "/copy", Typeflag: tar.TypeLink, Linkname: secret, Mode: 0600})},
+			"the same name replaced": {link, owner(tar.Header{Name: leaf + "/data", Typeflag: tar.TypeReg, Size: 4, Mode: 0600})},
+		} {
+			t.Run(leaf+" "+name, func(t *testing.T) {
+				if dst, err := restoreWithEntries(t, clean.Bytes(), boot, leaf, entries); err == nil {
+					t.Errorf("imported into %s", dst)
+				}
+				got, err := os.ReadDir(outside)
+				if err != nil || len(got) != 1 {
+					t.Fatalf("written through the link: %v (%v)", got, err)
+				}
+				if raw, err := os.ReadFile(secret); err != nil || string(raw) != "private" {
+					t.Fatalf("changed through the link: %q (%v)", raw, err)
+				}
+			})
+		}
+		// The link alone is data.
+		t.Run(leaf+" link alone", func(t *testing.T) {
+			dst, err := restoreWithEntries(t, clean.Bytes(), boot, leaf, []tar.Header{link})
+			if err != nil {
+				t.Fatal(err)
+			}
+			restored := filepath.Join(dst, strings.Replace(leaf, "accounts/", "account-state/", 1), "data")
+			if got, err := os.Readlink(restored); err != nil || got != outside {
+				t.Fatalf("%q (%v)", got, err)
+			}
+		})
+	}
+}
+
+// restoreWithEntries restores a state archive with entries added after leaf.
+func restoreWithEntries(t *testing.T, clean []byte, boot *spaceconfig.Bootstrap, leaf string, entries []tar.Header) (string, error) {
+	t.Helper()
+	state := stateFile(t)
+	in, out, added := tar.NewReader(bytes.NewReader(clean)), tar.NewWriter(state), false
+	for {
+		h, err := in.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := out.WriteHeader(h); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.Copy(out, in); err != nil {
+			t.Fatal(err)
+		}
+		if h.Name != leaf {
+			continue
+		}
+		added = true
+		for _, entry := range entries {
+			if err := out.WriteHeader(&entry); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := out.Write(bytes.Repeat([]byte("x"), int(entry.Size))); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if !added {
+		t.Fatalf("the archive has no %s", leaf)
+	}
+	if err := out.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return restoreState(t, state, boot)
 }
 
 func restoreBoxDataFixture(t *testing.T, disk string, boot *spaceconfig.Bootstrap) string {
 	t.Helper()
 	state := stateFile(t)
 	if err := WriteState(t.Context(), state, disk, boot); err != nil {
+		t.Fatal(err)
+	}
+	dst, err := restoreState(t, state, boot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dst
+}
+
+func restoreState(t *testing.T, state *os.File, boot *spaceconfig.Bootstrap) (string, error) {
+	t.Helper()
+	if _, err := state.Seek(0, io.SeekStart); err != nil {
 		t.Fatal(err)
 	}
 	sum, size, err := StateDigest(t.Context(), state)
@@ -247,10 +443,7 @@ func restoreBoxDataFixture(t *testing.T, disk string, boot *spaceconfig.Bootstra
 	if _, err := state.Seek(0, io.SeekStart); err != nil {
 		t.Fatal(err)
 	}
-	if err := RestoreState(t.Context(), state, dst, &next, sum, size); err != nil {
-		t.Fatal(err)
-	}
-	return dst
+	return dst, RestoreState(t.Context(), state, dst, &next, sum, size)
 }
 
 func TestCodexArchiveLeavesRoomForRegenerationAndRetainsOwnerFiles(t *testing.T) {

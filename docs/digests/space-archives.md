@@ -87,8 +87,11 @@ relative symlinks are confined to one folder. A symlink can use leading parent
 steps that stay inside its leaf. Parent steps after a named component can
 depend on an intermediate symlink and are refused. Clean
 absolute symlinks within the same native folder or guest bind translate to
-relative links. Restore stages complete roots, gives leaves and their files
-the destination UID/GID, and keeps controller parents private. For
+relative links. Other clean absolute symlinks, such as a Python virtualenv's
+interpreter, are retained verbatim and never followed; builds before this
+change refuse such a backup. Import refuses an entry beneath a link. Restore
+stages complete roots, gives leaves and their files the destination UID/GID,
+and keeps controller parents private. For
 Codex, only a `requirements.toml` verified as a source-generated projection
 is omitted. Explicitly mounted and unverified files retain their bytes.
 [22](#source-22) [24](#source-24) [5](#source-5)
@@ -176,7 +179,7 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 19. <a id="source-19"></a> [Import transform](../../internal/controller/chat.go#L27-L110) — `ReidentifyImportedChat`, `ArchivedChatServer` and `ImportedChatRoom`; tests in chat_import_room_test.go.
 20. <a id="source-20"></a> [Export progress](../../cmd/yoloctl/space_archive.go#L195-L284) — `exportSpace`, `spaceExportProgress`, `writeExclusiveArchive`.
 21. <a id="source-21"></a> [Payload passes](../../internal/spacearchive/archive.go#L99-L160) — `WriteWithProgress`, `writePart`.
-22. <a id="source-22"></a> [Native box-data state](../../internal/spacearchive/box_data.go#L25-L72) — writer, link validation and restore.
+22. <a id="source-22"></a> [Native box-data state](../../internal/spacearchive/box_data.go#L25-L74) — writer, link validation and restore; `TestImportNeverFollowsAnArchivedLink`.
 23. <a id="source-23"></a> [Imported chat projections](../../internal/managedchat/archive_member.go#L17) — generated credential files and ownership.
 24. <a id="source-24"></a> [Verified projection](../../internal/agentbox/codex_projection.go#L151-L163) — `GeneratedCodexRequirements`, the export skip's test; verified at `1f405f25`.
 25. <a id="source-25"></a> [Creation projection](../../internal/agentbox/codex_projection.go#L335-L368) — `prepareCodexProjection`, verified at `df91933d7` and accompanying changes.
