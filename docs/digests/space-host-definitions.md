@@ -63,6 +63,6 @@ abandon commands leave the native disk and VM alone. [7](#source-7) [8](#source-
 5. <a id="source-5"></a> [Private resolver](../../cmd/yoloctl/space_import_catalog.go#L93) — staged policy, dependency and manifest validation.
 6. <a id="source-6"></a> [Decision and review digest](../../internal/hostdefinitions/review.go#L47) — available choices and prospective catalog.
 7. <a id="source-7"></a> [Receipt and publication](../../internal/hostdefinitions/receipt.go#L117) — journal, per-item admission and explicit recovery.
-8. <a id="source-8"></a> [Abandon command](../../cmd/yoloctl/space_host_import.go#L579) — lock order and native destination guard.
+8. <a id="source-8"></a> [Abandon command](../../cmd/yoloctl/space_host_import.go#L588) — lock order and native destination guard.
 9. <a id="source-9"></a> [Private staging](../../internal/hostdefinitions/catalog.go#L224-L243) — retired roles are skipped when staging the catalog.
-10. <a id="source-10"></a> [Archived Markdown diff](../../cmd/yoloctl/space_host_import.go#L470-L485) — the diff reads the original archive items.
+10. <a id="source-10"></a> [Archived Markdown diff](../../cmd/yoloctl/space_host_import.go#L474-L489) — the diff reads the original archive items.

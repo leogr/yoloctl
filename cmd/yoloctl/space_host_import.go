@@ -218,6 +218,8 @@ func configureHostImport(cmd *cobra.Command, name, scratch string, manifest spac
 		return nil, nil
 	}
 
+	resumeSteps := suspendCLISteps()
+	defer resumeSteps()
 	printHostImportReview(cmd.OutOrStdout(), result)
 	if !privateImportTerminal(cmd) {
 		return nil, asUserError(errors.New("host definitions need explicit choices; use --preview --json to prepare a --host-plan file"))
@@ -246,6 +248,8 @@ func (h *hostSpaceImport) offerResume(cmd *cobra.Command, name string) (bool, er
 	if err != nil {
 		return false, asUserError(err)
 	}
+	resumeSteps := suspendCLISteps()
+	defer resumeSteps()
 	out := cmd.OutOrStdout()
 	_, _ = fmt.Fprintf(out, "Pending host import for %s · previously approved choices\n", name)
 	for _, decision := range plan.Decisions {
