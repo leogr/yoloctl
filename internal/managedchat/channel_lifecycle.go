@@ -200,7 +200,11 @@ func (s Store) SettleChannelLifecycle(want *Room) error {
 	if current.ChannelLifecycle != nil && current.ChannelLifecycle.Action == ChannelArchive {
 		current.ChannelLifecycle = nil
 	}
-	return s.save(current)
+	if err := s.save(current); err != nil {
+		return err
+	}
+	*want = *current // the caller goes on with the room as saved
+	return nil
 }
 
 func (s Store) archivedChannel(roomID, channelID, aircID string, generation uint64, inventory Inventory) (*Room, int, error) {

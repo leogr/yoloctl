@@ -1,7 +1,10 @@
 package managedchat
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"testing"
 )
@@ -134,4 +137,49 @@ func TestChannelArchivesDoNotUseTheActiveChannelLimit(t *testing.T) {
 	if len(r.ArchivedChannels) != MaxChannels+1 || len(r.Channels) != 1 {
 		t.Fatalf("unexpected archive or active catalog size: %d / %d", len(r.ArchivedChannels), len(r.Channels))
 	}
+}
+
+// The caller goes on with the settled room, but only once it is saved.
+func TestSettleChannelLifecycleUpdatesTheCallerAfterTheSave(t *testing.T) {
+	s, inventory := fixture(t)
+	r := ensure(t, s, inventory)
+	r, err := s.CreateChannel(r.ID, "#build", r.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err = s.ArchiveChannel(r.ID, r.Channels[1].ID, "5828f45c-8d70-4ecd-83e4-73a24efd1c23", r.Generation, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending, err := r.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := s
+	broken.write = func(string, string, []byte, os.FileMode, int, int) error { return errors.New("disk full") }
+	if err := broken.SettleChannelLifecycle(r); err == nil {
+		t.Fatal("a failed save reported the change as settled")
+	}
+	if got, err := r.Marshal(); err != nil || !bytes.Equal(got, pending) {
+		t.Fatalf("a failed save changed the caller's room: %s, %v", got, err)
+	}
+	if err := s.SettleChannelLifecycle(r); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := s.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := mustMarshal(t, r), mustMarshal(t, saved); r.ChannelLifecyclePending || !bytes.Equal(got, want) {
+		t.Fatalf("the caller's room differs from the saved one:\n%s\n%s", got, want)
+	}
+}
+
+func mustMarshal(t *testing.T, r *Room) []byte {
+	t.Helper()
+	raw, err := r.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
 }
