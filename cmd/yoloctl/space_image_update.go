@@ -10,6 +10,7 @@ import (
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
+	"github.com/leogr/yoloctl/internal/vmshare"
 	"github.com/spf13/cobra"
 )
 
@@ -24,7 +25,15 @@ func recreateSpaceImage(cmd *cobra.Command, boot *spaceconfig.Bootstrap) error {
 	if boot.Initializing || boot.DiskUUID == "" || boot.Import != nil {
 		return errors.New("finish space initialization/import before updating its VM image")
 	}
-	if _, err := controllerMounts(boot); err != nil {
+	rollback, _ := cmd.Flags().GetBool("rollback-vm-image")
+	var err error
+	if u := boot.ImageUpdate; u != nil && u.Phase == "selected" && !rollback {
+		// This retry deletes no VM, and the new one may already run.
+		_, err = controllerMounts(boot)
+	} else {
+		err = requireReplacementMounts(boot)
+	}
+	if err != nil {
 		return err
 	}
 	if err := vmhost.New().RequireAccountDisk(cmd.Context(), boot.Name, boot.DiskID); err != nil {
@@ -38,7 +47,6 @@ func recreateSpaceImage(cmd *cobra.Command, boot *spaceconfig.Bootstrap) error {
 	if cmd.Flags().Changed("vm-image") && source == "" {
 		return errors.New("--vm-image requires a prepared image directory")
 	}
-	rollback, _ := cmd.Flags().GetBool("rollback-vm-image")
 	err = replaceSpaceImage(cmd.Context(), boot, source, rollback, bundle, cmd.ErrOrStderr(), imageUpdateOps{
 		resolve: vmhost.ResolveImage,
 		remove:  deleteSpaceRuntime,
@@ -124,6 +132,24 @@ func replaceSpaceImage(ctx context.Context, boot *spaceconfig.Bootstrap, source 
 	}
 	if removed && !rollback && op.recordChatRetirement != nil {
 		return op.recordChatRetirement(ctx, boot, errw)
+	}
+	return nil
+}
+
+// requireReplacementMounts runs before a VM is deleted. It opens every folder
+// as the replacement's VM helper will: without one of them that VM can't boot.
+// Lima creates a missing folder itself.
+func requireReplacementMounts(boot *spaceconfig.Bootstrap) error {
+	mounts, err := controllerMounts(boot)
+	if err != nil || boot.VM.Backend != "firecracker" {
+		return err
+	}
+	for _, m := range mounts {
+		share, err := vmshare.Open(m.Location, m.Writable)
+		if err != nil {
+			return err
+		}
+		_ = share.Close()
 	}
 	return nil
 }

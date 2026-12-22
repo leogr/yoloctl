@@ -78,7 +78,9 @@ before teardown; mismatched bytes are rejected. [6](#source-6) [8](#source-8)
 `space recreate --update-vm-image` selects this build's image and controller;
 `--vm-image DIR` explicitly replaces them using verified media. Both discard the
 disposable VM runtime, retaining the existing native disk/UUID and declarations;
-boxes need explicit starts. Verification precedes old-VM teardown. A host-locked,
+boxes need explicit starts. Verification precedes old-VM teardown. On Firecracker
+both also open every granted folder before it, as the new VM's helper will: a
+missing one ends the command, and the old VM stays. A host-locked,
 fsynced bootstrap checkpoint records previous/target image, build and phase.
 `prepared` retries termination-proof deletion; `selected` resumes boot/deployment
 without deleting its replacement VM. [8](#source-8) [9](#source-9)
@@ -180,7 +182,7 @@ earlier. [32](#source-32)
 5. <a id="source-5"></a> [Native assembly](../../internal/firecracker/assemble_linux.go#L655) — `assembleLocalImage`: virtual tree, ELF checks and ext4.
 6. <a id="source-6"></a> [Media verification](../../internal/firecracker/config.go#L139) — `VerifyImage`, `unchangedImage`.
 7. <a id="source-7"></a> [Grant checks](../../cmd/yoloctl/space_lifecycle.go#L32) — `rejectManagedHostPath`, `rejectSpaceHostPath`.
-8. <a id="source-8"></a> [Image transaction](../../cmd/yoloctl/space_image_update.go#L20) — `recreateSpaceImage`, `replaceSpaceImage`.
+8. <a id="source-8"></a> [Image transaction](../../cmd/yoloctl/space_image_update.go#L21) — `recreateSpaceImage`, `replaceSpaceImage`.
 9. <a id="source-9"></a> [Lifecycle routing](../../cmd/yoloctl/controller_lifecycle.go#L29) — flags, host lock, dispatch.
 10. <a id="source-10"></a> [Checkpoint](../../internal/spaceconfig/bootstrap.go#L49) — `VMImageUpdate`, `Validate`, `Save`.
 11. <a id="source-11"></a> [Installer tests](../../internal/firecracker/images_linux_test.go#L44) — lazy install, failure/retry, cancellation, restored-file verification, identity, archives.
