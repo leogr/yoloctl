@@ -166,6 +166,7 @@ driver's own stop limits are separate).
 before guarded forced metadata removal. `recreate` preserves the data disk and
 native declarations/accounts but loses system-disk images, containers, sessions
 and ephemeral workdirs. `destroy` deletes VM, owned data disk, then host bundle;
+on Firecracker it first checks that no other space blocks the disk's deletion;
 failures retain recovery metadata. Host projects are never removed.
 [8](#source-8) [10](#source-10) [11](#source-11)
 

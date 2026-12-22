@@ -218,3 +218,35 @@ func TestDeleteAccountDiskRemovesTheGrowCopy(t *testing.T) {
 		})
 	}
 }
+
+// The early check allows the VM that the caller removes next. The deletion
+// allows none, so a VM that names the disk later still keeps it.
+func TestAccountDiskCheckLeavesTheFinalCheckStrict(t *testing.T) {
+	dir, c := resourceFixture(t, "dev")
+	d := Driver{}
+	c.Spec.DiskID = diskID
+	if err := WriteConfig(dir, c); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.CreateAccountDisk(t.Context(), diskID, 1<<30); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.CheckAccountDiskUnused(t.Context(), diskID, c.Name); err != nil {
+		t.Fatalf("the space's own VM blocked the early check: %v", err)
+	}
+	if err := d.CheckAccountDiskUnused(t.Context(), diskID, "other"); err == nil {
+		t.Error("another space's VM passed the early check")
+	}
+	if err := d.DeleteAccountDisk(t.Context(), diskID); err == nil {
+		t.Error("the deletion ignored a VM that names the disk")
+	}
+	if info, err := d.AccountDisk(t.Context(), diskID); err != nil || info == nil {
+		t.Errorf("the refused deletion removed the disk: %+v, %v", info, err)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.DeleteAccountDisk(t.Context(), diskID); err != nil {
+		t.Errorf("deletion without a VM: %v", err)
+	}
+}

@@ -84,4 +84,4 @@ fallback, stopped-only reads and extends, the boot record and the log check.
 10. <a id="source-10"></a> [Grow refusal wording](../../cmd/yoloctl/space_disk.go#L147-L156) — `diskGrowBackupError`.
 11. <a id="source-11"></a> [Host list inventory](../../cmd/yoloctl/controller_views.go#L281-L329) — `savedMemoryBytes`, inventory and bootstrap metadata, also for `controllerSpaceShow`; `TestAbsentSpaceShowsItsSavedSizes` in space_absent_sizes_test.go. Verified on tree `fbaf9f243b18` and accompanying changes.
 12. <a id="source-12"></a> [List output](../../cmd/yoloctl/space.go#L1663-L1725) — text and JSON size fields.
-13. <a id="source-13"></a> [Disk deletion](../../internal/firecracker/disk_linux.go#L90-L131) — `DeleteAccountDisk`.
+13. <a id="source-13"></a> [Disk deletion](../../internal/firecracker/disk_linux.go#L91-L144) — `CheckAccountDiskUnused`, `DeleteAccountDisk`.

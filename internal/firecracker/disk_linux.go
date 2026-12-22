@@ -87,16 +87,18 @@ func syncDir(path string) error {
 	defer func() { _ = f.Close() }()
 	return f.Sync()
 }
-func (d Driver) DeleteAccountDisk(ctx context.Context, id string) error {
-	dir, e := d.AccountDiskDir(id)
-	if e != nil {
-		return e
-	}
+
+// CheckAccountDiskUnused refuses while a VM other than owner names the disk, or
+// while any VM can't be read. An empty owner allows no VM.
+func (d Driver) CheckAccountDiskUnused(ctx context.Context, id, owner string) error {
 	rows, e := d.List(ctx)
 	if e != nil {
 		return e
 	}
 	for _, row := range rows {
+		if owner != "" && row.Name == owner {
+			continue
+		}
 		c, e := ReadConfig(row.Dir)
 		if e != nil {
 			return e
@@ -104,6 +106,17 @@ func (d Driver) DeleteAccountDisk(ctx context.Context, id string) error {
 		if c.Spec.DiskID == id {
 			return errors.New("remove VM metadata before deleting its data disk")
 		}
+	}
+	return nil
+}
+
+func (d Driver) DeleteAccountDisk(ctx context.Context, id string) error {
+	dir, e := d.AccountDiskDir(id)
+	if e != nil {
+		return e
+	}
+	if e = d.CheckAccountDiskUnused(ctx, id, ""); e != nil {
+		return e
 	}
 	// A creation refused before allocation leaves no directory, and a deletion
 	// cut short leaves one without its disk.

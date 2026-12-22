@@ -331,6 +331,21 @@ func (*Client) CreateAccountDisk(ctx context.Context, id string) error {
 	}
 	return d.CreateAccountDisk(ctx, id, size)
 }
+
+// CheckAccountDiskDeletion finds, before space's VM is removed, what
+// DeleteAccountDisk would refuse after it.
+func (*Client) CheckAccountDiskDeletion(ctx context.Context, space, id string) error {
+	d, e := forDisk(id)
+	if e != nil {
+		return e
+	}
+	if checker, ok := d.(interface {
+		CheckAccountDiskUnused(ctx context.Context, id, owner string) error
+	}); ok {
+		return checker.CheckAccountDiskUnused(ctx, id, space)
+	}
+	return nil
+}
 func (*Client) DeleteAccountDisk(ctx context.Context, id string) error {
 	d, e := forDisk(id)
 	if e != nil {
