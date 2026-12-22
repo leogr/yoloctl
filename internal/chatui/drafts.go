@@ -55,9 +55,8 @@ func (m *Model) setDrafts(opts DraftOptions) {
 		v.replyTo, v.literalFor, v.held = "", "", false
 		v.replyRevision++
 	}
-	m.imageRead, m.imageUpload, m.late, m.sentImages = nil, nil, nil, nil
-	m.inflight, m.inflightChannel, m.sentText, m.sentDraft = "", "", "", ""
-	m.sentFromDraft = false
+	m.imageRead, m.imageUpload, m.late = nil, nil, nil
+	m.endSend()
 	m.suggest, m.livePaste = nil, ""
 	m.seedDrafts(opts)
 }

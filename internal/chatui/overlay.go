@@ -300,18 +300,12 @@ func (m *Model) overlayKey(k tea.KeyPressMsg) tea.Cmd {
 	case "enter", "space":
 		if o.kind == overlayFile {
 			if key == "enter" && !k.IsRepeat && o.fileSelectionDrawn == o.index {
-				m.enterHeld = true
 				return m.chooseFile(o.index)
 			}
 			return nil
 		}
-		if o.kind == overlayPinned {
-			if k.IsRepeat {
-				return nil
-			}
-			if key == "enter" {
-				m.enterHeld = true
-			}
+		if o.kind == overlayPinned && k.IsRepeat {
+			return nil
 		}
 		return m.overlayActivate(-1)
 	}

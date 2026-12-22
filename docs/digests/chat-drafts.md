@@ -57,7 +57,7 @@ choice another view saved.
 ## Sources
 
 1. <a id="source-1"></a> [Draft store and writer](../../cmd/yoloctl/chat_drafts.go#L37-L408) — `chatCloseRequests`, `chatDraftWriter`, `chatDrafts`, `loadChatDrafts`, `setChatDraft` and `readChatDrafts`.
-2. <a id="source-2"></a> [Draft model](../../internal/chatui/drafts.go#L10-L178) — `Draft`, `seedDrafts`, `setDrafts`, `restoreDraft`, `rememberedDraft` and `syncDrafts`.
+2. <a id="source-2"></a> [Draft model](../../internal/chatui/drafts.go#L10-L177) — `Draft`, `seedDrafts`, `setDrafts`, `restoreDraft`, `rememberedDraft` and `syncDrafts`.
 3. <a id="source-3"></a> [Store and pane-close regressions](../../cmd/yoloctl/chat_drafts_test.go#L26-L385) — private permissions, metadata, scope, channel reuse, clearing, safe reads, writer, real tab close and reopen with the file locked, and `TestChatSubmittedQuitLeavesNoDraft` through the production writer.
 4. <a id="source-4"></a> [View regressions](../../internal/chatui/drafts_test.go#L76-L342) — rendered reopen, clearing, channel separation, image stripping, scope switch, literal reply and `TestChatDraftSubmittedQuitIsConsumed`.
 5. <a id="source-5"></a> [Draft path](../../internal/chatdrafts/path.go#L11-L20) — host-local config path, using `layout.ConfigRoot` and `layout.ValidateIdentity`.
@@ -70,6 +70,6 @@ choice another view saved.
 12. <a id="source-12"></a> [Child startup](../../internal/tui/term/chat_start.go#L19-L43) — a new pane waits for closing children before receiving permission to start and keeps the socket until close or exit.
 13. <a id="source-13"></a> [Host pane launch](../../internal/tui/tui.go#L950-L1024) — `startPaneWith` uses the parsed route and effective target for the draft drain.
 14. <a id="source-14"></a> [Close during startup](../../cmd/yoloctl/chat_draft_start_test.go#L22-L141) — PTY regressions cover close before command entry and during the status read.
-15. <a id="source-15"></a> [Submitted quit](../../internal/chatui/model.go#L2325-L2329) — `slashCommand` clears the composer before `tea.Quit`; `syncDrafts` runs later in the same `Update`. Verified on `591ea6089` and accompanying changes.
+15. <a id="source-15"></a> [Submitted quit](../../internal/chatui/model.go#L2300-L2304) — `slashCommand` clears the composer before `tea.Quit`; `syncDrafts` runs later in the same `Update`. Verified on `591ea6089` and accompanying changes.
 16. <a id="source-16"></a> [Joined preferences](../../cmd/yoloctl/chat_joined.go#L12-L132) — scoped queue, pending and failed edits, and per-channel merge.
 17. <a id="source-17"></a> [Joined preferences tests](../../cmd/yoloctl/chat_joined_test.go#L25) — scope, drafts, concurrent writes, held-lock and failed-write reconnects, and a later explicit JOIN.

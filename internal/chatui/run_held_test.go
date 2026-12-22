@@ -59,8 +59,7 @@ func TestChatHeldEnterRunsOnce(t *testing.T) {
 	}
 }
 
-// After a held Enter, a fresh press acts again: holding ends with the next
-// press that is not a repeat.
+// After a held Enter, a fresh press acts again.
 func TestChatFreshEnterAfterAHeldRun(t *testing.T) {
 	target := "trial/review · 4f2a91c0"
 	m, _, runs := runChatModel(t, &target)
@@ -83,12 +82,5 @@ func TestChatFreshEnterAfterAHeldRun(t *testing.T) {
 	press(false)
 	if len(*runs) != 2 {
 		t.Fatalf("a fresh press after holding ran %d times in all, want 2", len(*runs))
-	}
-	// Any fresh key ends the hold, so a later held Enter elsewhere (the
-	// composer) is not swallowed.
-	press(true)
-	m.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
-	if m.enterHeld {
-		t.Fatal("a fresh key did not end the held Enter")
 	}
 }

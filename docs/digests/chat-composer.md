@@ -3,6 +3,9 @@
 Verification: `6e7df48d9682ee224e6a013066f45a710eae6f4b` and accompanying changes; re-read affected cited symbols when changing behavior. The away mark re-read at `95a060d4179873739dd9af959ba996da0f784924` and accompanying changes.
 
 [FACT] Enter submits once; Alt+Enter, Shift+Enter or Ctrl+J insert newlines.
+An Enter that the terminal reports as a key repeat does nothing in the chat
+view, so one held in a dialog, on an action or on Reopen never sends the draft.
+Pastes and the live screen under Act here keep theirs.
 Bracketed paste never submits; committed text cannot impersonate shortcuts. The
 editor keeps newlines, tabs and indentation, normalizes CRLF/CR to LF, rejects
 invalid UTF-8 and strips other controls. Movement and deletion use pinned ANSI
@@ -14,9 +17,12 @@ fail atomically. Undo keeps at most 64 snapshots/4 MiB. [1](#source-1)
 
 [FACT] A draft remains editable while pending. Confirmation clears it only if
 its text and editor/reply revisions still match the submitted snapshot.
-Rejection preserves it; uncertainty or disconnect prevents another send until an
-explicit receipt resolves the outcome. The component never retries or reconnects automatically. A disconnected view
-can explicitly reopen its stream without replacing the model. [5](#source-5) A correlated full echo must also match the original text. Replay
+Rejection preserves it; uncertainty or disconnect prevents another send until a
+receipt resolves the outcome or the person's Reopen connects again. The component never retries or reconnects automatically. A disconnected view
+can explicitly reopen its stream without replacing the model. The draft and the
+uncertain mark stay, and sending the same text again is a separate message.
+[5](#source-5) A correlated full echo must also match the original text, and
+only it confirms an uncertain message. Replay
 overlap is deduplicated by message ID without counting as unread. When
 disconnected, reconnecting, unjoined, deleted or resolving actions, empty draft
 placeholders and the default footer truthfully display blocking status and draft
@@ -38,7 +44,7 @@ unavailable; explicit reconnect starts back with no replay. [6](#source-6)
 
 ## Sources
 
-1. <a id="source-1"></a> [Model and integration types](../../internal/chatui/model.go#L41) — messages, `Options`, `Update`, `submit`, `delivery`, `incoming`, `append`, `evict`.
+1. <a id="source-1"></a> [Model and integration types](../../internal/chatui/model.go#L41) — messages, `Options`, `Update`, `submit`, `delivery`, `incoming`, `append`, `evict`; `key` drops a repeated Enter (`held_enter_test.go`).
 2. <a id="source-2"></a> [Editor](../../internal/chatui/editor.go#L67) — bounds, `cleanInput`, grapheme editing and undo.
 3. <a id="source-3"></a> [Draft layout](../../internal/chatui/render.go#L159) — `draftLayout`, shared by cursor and composer.
 4. <a id="source-4"></a> [Composer readiness](../../internal/chatui/view.go#L838-L1120) — `composerStatus`, `inputRow`, `footer`.

@@ -22,6 +22,7 @@ func (m *Model) reopen() tea.Cmd {
 	}
 	// connection has already marked any in-flight delivery uncertain. Keep
 	// that marker and the draft in this model: reconnect never replays it.
+	// Once connected again, the person decides whether to send again.
 	m.endStopProbe()
 	m.reconnecting = true
 	m.focus = focusComposer

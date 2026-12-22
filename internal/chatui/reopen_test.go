@@ -53,8 +53,140 @@ func TestDisconnectedChatReopenPreservesUncertainDelivery(t *testing.T) {
 	m.Update(ConnectionMsg{}) // old stream shuts down during explicit replacement
 	m.Update(SessionMsg{Nick: "human"})
 	m.Update(ConnectionMsg{Connected: true})
-	if n != 1 || m.reconnecting || m.Draft() != before || m.replyTo != "previous" || m.inflight != id || len(*sends) != 1 || m.Messages()[0].Delivery != Uncertain {
-		t.Fatal("connection success changed retained state")
+	if n != 1 || m.reconnecting || m.Draft() != before || m.replyTo != "previous" || m.inflight != "" || len(*sends) != 1 || m.Messages()[0].Delivery != Uncertain {
+		t.Fatal("connection success changed the draft, resent it or lost the uncertain mark")
+	}
+}
+
+// reopened drops the link and completes an explicit Reopen of the same room
+// and account, with both channels joined again.
+func reopened(t *testing.T, m *Model) {
+	t.Helper()
+	m.opts.Reconnect = func() tea.Cmd { return func() tea.Msg { return nil } }
+	m.Update(ConnectionMsg{Err: errors.New("link lost")})
+	if m.reopen() == nil {
+		t.Fatal("Reopen was not offered")
+	}
+	m.Update(ConnectionMsg{}) // the old stream ends during the replacement
+	m.Update(SessionMsg{Nick: "human", RoomID: m.opts.RoomID, Account: m.opts.Account})
+	m.Update(ConnectionMsg{Connected: true})
+	for _, channel := range []string{"#space", "#build"} {
+		m.Update(MembershipMsg{Channel: channel, State: "joined"})
+	}
+}
+
+func uncertainSend(t *testing.T, text string) (*Model, *[]Outgoing) {
+	t.Helper()
+	m, sends, _ := channelModel(t)
+	m.opts.Account, m.opts.RoomID = "mhuman", "room"
+	paste(m, text)
+	press(m, tea.KeyEnter, 0)
+	if len(*sends) != 1 {
+		t.Fatal("the first message was not sent")
+	}
+	reopened(t, m)
+	return m, sends
+}
+
+// A send was on the wire when the link dropped. After Reopen the person can
+// write in every channel again, and the old message keeps its uncertain mark.
+func TestChatReopenAllowsSendingAfterAnUncertainSend(t *testing.T) {
+	m, sends := uncertainSend(t, "deploy the fix")
+	if len(*sends) != 1 || m.Draft() != "deploy the fix" {
+		t.Fatalf("Reopen resent or lost the draft: %d sends, draft %q", len(*sends), m.Draft())
+	}
+	m.edit(m.editor.replace(0, len(m.editor.text), "next message"))
+	press(m, tea.KeyEnter, 0)
+	if len(*sends) != 2 || (*sends)[1].Text != "next message" {
+		t.Fatalf("cannot send in #space after Reopen: %q", m.notice)
+	}
+	m.Update(DeliveryMsg{Channel: "#space", ID: (*sends)[1].ID, MessageID: "srv2", State: Confirmed})
+	alt(m, '2')
+	paste(m, "hello build")
+	press(m, tea.KeyEnter, 0)
+	if len(*sends) != 3 || (*sends)[2].Channel != "#build" {
+		t.Fatalf("cannot send in #build after Reopen: %q", m.notice)
+	}
+	alt(m, '1')
+	if got := m.Messages()[0]; got.Text != "deploy the fix" || got.Delivery != Uncertain {
+		t.Fatalf("the uncertain message lost its mark: %+v", got)
+	}
+}
+
+// The Enter that chose Reopen, or Take over after it, may still be held down
+// when the new stream is ready. It never sends the retained draft again; only
+// a fresh press does.
+func TestChatReopenHeldEnterSendsNothing(t *testing.T) {
+	held := tea.KeyPressMsg{Code: tea.KeyEnter, IsRepeat: true}
+	for _, takeOver := range []bool{false, true} {
+		m, sends, _ := channelModel(t)
+		m.opts.Account, m.opts.RoomID = "mhuman", "room"
+		m.opts.Reconnect = func() tea.Cmd { return func() tea.Msg { return nil } }
+		m.opts.TakeOver = m.opts.Reconnect
+		paste(m, "deploy")
+		press(m, tea.KeyEnter, 0)
+		m.Update(ConnectionMsg{Err: errors.New("link lost")})
+		press(m, tea.KeyTab, tea.ModShift)
+		press(m, tea.KeyEnter, 0)
+		if !m.reconnecting {
+			t.Fatal("Enter did not choose Reopen")
+		}
+		if takeOver {
+			m.nickHeld()
+			m.Update(held)
+			if m.overlay == nil || m.overlay.kind != overlayTakeOver {
+				t.Fatal("the Enter held on Reopen also chose Take over")
+			}
+			press(m, tea.KeyEnter, 0)
+			if m.overlay != nil || !m.reconnecting {
+				t.Fatal("Enter did not choose Take over")
+			}
+		}
+		m.Update(held)
+		m.Update(SessionMsg{Nick: "human", RoomID: m.opts.RoomID, Account: m.opts.Account})
+		m.Update(ConnectionMsg{Connected: true})
+		m.Update(MembershipMsg{Channel: "#space", State: "joined"})
+		m.Update(held)
+		if len(*sends) != 1 || m.Draft() != "deploy" {
+			t.Fatalf("take over %v: a held Enter sent the draft again: %d sends, draft %q", takeOver, len(*sends), m.Draft())
+		}
+		press(m, tea.KeyEnter, 0)
+		if len(*sends) != 2 {
+			t.Fatalf("take over %v: a fresh Enter did not send: %q", takeOver, m.notice)
+		}
+	}
+}
+
+// Only the link's own echo proves that the uncertain message arrived. It is
+// then shown once, as confirmed, and what the person wrote since then stays.
+func TestChatReopenShowsAProvenUncertainSendOnce(t *testing.T) {
+	m, sends := uncertainSend(t, "deploy the fix")
+	m.edit(m.editor.replace(0, len(m.editor.text), "next message"))
+	m.Update(IncomingMsg{Message: Message{ID: "srv1", ClientID: (*sends)[0].ID, Channel: "#space", Account: "mhuman", Nick: "human", Text: "deploy the fix"}})
+	if rows := m.Messages(); len(rows) != 1 || rows[0].ID != "srv1" || rows[0].Delivery != Confirmed || m.Draft() != "next message" {
+		t.Fatalf("proven echo: %+v, draft %q", rows, m.Draft())
+	}
+}
+
+// The person may send the same text again: it is another message. Neither its
+// receipt nor equal text in the history proves that the first one arrived.
+func TestChatReopenKeepsTwoIdenticalSendsApart(t *testing.T) {
+	m, sends := uncertainSend(t, "deploy the fix")
+	press(m, tea.KeyEnter, 0) // the retained draft, by the person's own Enter
+	if len(*sends) != 2 || (*sends)[1].Text != "deploy the fix" || (*sends)[1].ID == (*sends)[0].ID {
+		t.Fatalf("manual resend after Reopen: %+v, %q", *sends, m.notice)
+	}
+	m.Update(DeliveryMsg{Channel: "#space", ID: (*sends)[1].ID, MessageID: "srv2", State: Confirmed})
+	m.Update(LatestHistoryMsg{Channel: "#space", ID: "replay", Started: true})
+	m.Update(LatestHistoryMsg{Channel: "#space", ID: "replay", Messages: []Message{
+		{ID: "srv2", Channel: "#space", Account: "mhuman", Nick: "human", Text: "deploy the fix", Replay: true},
+	}})
+	states := map[string]Delivery{}
+	for _, row := range m.Messages() {
+		states[row.ClientID] = row.Delivery
+	}
+	if len(m.Messages()) != 2 || states[(*sends)[0].ID] != Uncertain || states[(*sends)[1].ID] != Confirmed || m.Draft() != "" {
+		t.Fatalf("two identical sends: %v, draft %q", states, m.Draft())
 	}
 }
 

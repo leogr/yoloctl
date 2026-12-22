@@ -407,9 +407,6 @@ type Model struct {
 	// commandGen counts redraws of the command cards' chips (their targets
 	// were read again), in every channel; it is part of each body's cache key.
 	commandGen uint64
-	// enterHeld is set by an Enter that showed a file or ran a command, until
-	// the next fresh key press: its repeats do nothing.
-	enterHeld bool
 	// shownCards is the last set of cards on screen told to CommandsShown.
 	shownCards     *string
 	fileLinks      map[linkCacheKey]filelink.Admissions
@@ -551,10 +548,9 @@ type Model struct {
 	// by an earlier gesture is ignored rather than doubling auto-scroll.
 	gesture uint64
 	// hover is the click target under a buttonless pointer (see hover.go).
-	hover           hoverKey
-	answerClick     answerClick
-	replyButtons    []paintedActionSpan // reply button cells in the latest frame
-	answerEnterHeld bool                // consume repeats even after sending moves focus to the composer
+	hover        hoverKey
+	answerClick  answerClick
+	replyButtons []paintedActionSpan // reply button cells in the latest frame
 	// marquee scrolls the hovered participant's clipped row (marquee.go).
 	marquee marquee
 	status  statusAnim // the status message's scroll and spinner
@@ -1007,9 +1003,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.refreshSuggest()
 	case tea.KeyReleaseMsg:
-		if msg.Code == tea.KeyEnter {
-			m.answerEnterHeld = false
-		}
 		m.liveRelease(msg)
 	case tea.KeyPressMsg:
 		return m, m.runPending(m.key(msg))
@@ -1306,6 +1299,9 @@ func (m *Model) connection(msg ConnectionMsg) tea.Cmd {
 	if msg.Connected {
 		if m.reconnecting {
 			m.reconnecting = false
+			// The new stream knows no send of the old one, so no receipt can
+			// come. The message stays marked uncertain; sending is possible again.
+			m.endSend()
 			m.say(levelOK, "Reconnected as "+m.opts.Nick)
 		} else if msg.Err != nil {
 			m.say(levelWarn, msg.Err.Error())
@@ -1389,14 +1385,6 @@ func (m *Model) edit(err error) {
 
 func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	m.answerClick = answerClick{}
-	if k.Code == tea.KeyEnter {
-		if k.IsRepeat && m.answerEnterHeld {
-			return nil
-		}
-		if !k.IsRepeat {
-			m.answerEnterHeld = false
-		}
-	}
 	e := &m.editor
 	k.Mod &^= tea.ModCapsLock | tea.ModNumLock
 	if k.Code == '[' && k.Mod == tea.ModCtrl {
@@ -1404,12 +1392,12 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		// Esc path (prompts, panels, back) takes it.
 		k = tea.KeyPressMsg{Code: tea.KeyEscape}
 	}
-	// The repeats of an Enter that showed a file or ran a command are its
-	// own, whatever is selected or focused by then (the action may be gone):
-	// only a fresh press acts again.
-	if !k.IsRepeat {
-		m.enterHeld = false
-	} else if m.enterHeld && strings.ToLower(k.Keystroke()) == "enter" {
+	// A held Enter acts once, where it was pressed: its repeats never act on
+	// what has the keyboard by then, such as the composer with an unfinished
+	// draft behind a closed dialog. Committed and pasted text and the live
+	// screen under Act here keep theirs.
+	if k.IsRepeat && k.Text == "" && strings.ToLower(k.Keystroke()) == "enter" && !m.pasting &&
+		(!m.acting || m.overlay != nil) {
 		return nil
 	}
 	if m.linkPrompt != nil {
@@ -1584,16 +1572,8 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.runAction("link")
 	}
 	if m.focus == focusMessages {
-		// A held Enter shows a file or runs a command once: its repeats are
-		// consumed. The action is resolved once, by the ID the person
-		// selected, for this check and the dispatch alike.
+		// The action is resolved by the ID the person selected.
 		m.syncAction()
-		if key == "enter" && k.IsRepeat {
-			actions := m.messageActions()
-			if m.choiceFocus.Kind == actChoice || m.actionIndex < len(actions) && (strings.HasPrefix(actions[m.actionIndex].id, "show:") || strings.HasPrefix(actions[m.actionIndex].id, "run:")) {
-				return nil
-			}
-		}
 		if cmd, handled := m.messageFocusKey(key); handled {
 			return cmd
 		}
@@ -1754,15 +1734,10 @@ func (m *Model) messageFocusKey(key string) (tea.Cmd, bool) {
 			if focused.Kind != actChoice {
 				return nil, true
 			}
-			before := m.inflight
-			cmd := m.activateChoice(focused)
-			m.answerEnterHeld = m.inflight != "" && m.inflight != before
-			return cmd, true
+			return m.activateChoice(focused), true
 		}
 		if actions := m.messageActions(); m.actionIndex < len(actions) {
-			id := actions[m.actionIndex].id
-			m.enterHeld = strings.HasPrefix(id, "show:") || strings.HasPrefix(id, "run:")
-			return m.runAction(id), true
+			return m.runAction(actions[m.actionIndex].id), true
 		}
 	case "esc":
 		m.choiceFocus = action{}
@@ -2406,11 +2381,16 @@ func (m *Model) delivery(d DeliveryMsg) {
 			m.stagedOutcome(d, *msg)
 		}
 		if m.inflight == d.ID && (d.State == Confirmed || d.State == Rejected) {
-			m.inflight, m.inflightChannel, m.sentText, m.sentDraft = "", "", "", ""
-			m.sentFromDraft = false
+			m.endSend()
 		}
 		return
 	}
+}
+
+// endSend stops waiting for the outcome of the current send.
+func (m *Model) endSend() {
+	m.inflight, m.inflightChannel, m.sentText, m.sentDraft = "", "", "", ""
+	m.sentFromDraft, m.sentImages = false, nil
 }
 
 func (m *Model) incoming(msg Message) {
