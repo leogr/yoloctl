@@ -130,6 +130,33 @@ func TestComparisonNeedsAKeyOutsideOpenCode(t *testing.T) {
 	}
 }
 
+// Only a current report with a conversation may ask for a missing agy list.
+func TestComparisonNamesAConversationReport(t *testing.T) {
+	profile, err := agentprofile.Lookup("agy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := ReadSelectionCatalog
+	t.Cleanup(func() { ReadSelectionCatalog = previous })
+	var reported bool
+	ReadSelectionCatalog = func(ctx context.Context, _ *agentbox.Config, _ *agentprofile.Profile) SelectionCatalog {
+		reported = ConversationReported(ctx)
+		return SelectionCatalog{}
+	}
+	for _, tc := range []struct {
+		id         string
+		live, want bool
+	}{{"", true, false}, {"9d427503-c008-4f72-82e3-8f77203d5afb", true, true}, {"9d427503-c008-4f72-82e3-8f77203d5afb", false, false}} {
+		at := time.Unix(1, 0)
+		st := &Status{Observed: &ObservedView{ID: tc.id, Health: string(observe.HealthOK), Live: "current",
+			Model: &ObservedValueView{Value: "Gemini Carbon (Medium)", At: at}, Effort: &ObservedValueView{Value: "medium", At: at}}}
+		st.finishComparison(t.Context(), &agentbox.Config{Agent: "agy"}, profile, nil, tc.live)
+		if reported != tc.want {
+			t.Errorf("conversation %q, live=%t: %t", tc.id, tc.live, reported)
+		}
+	}
+}
+
 func TestReportLinesKeepLastTurnProvider(t *testing.T) {
 	at := time.Unix(1000, 0).UTC()
 	for _, provider := range []string{"one", "two"} {

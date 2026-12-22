@@ -158,7 +158,7 @@ func inspectAgySelection(ctx context.Context, b boxstate.Box, rt *inspectRuntime
 	var install modelcatalog.AgyInstall
 	var catalog modelcatalog.AgyCatalog
 	if rt != nil {
-		install, catalog = readAgySelection(ctx, b.Config, rt.containerID)
+		install, catalog = readAgySelection(ctx, b.Config, rt.containerID, nil)
 	}
 	out := &inspectAgyCatalog{Version: install.Version, Source: "account catalog"}
 	if len(catalog) == 0 {

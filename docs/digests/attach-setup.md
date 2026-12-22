@@ -109,7 +109,7 @@ original view stays open. [25](#source-25)
 
 1. <a id="source-1"></a> [cmd/yoloctl/controller_internal.go](../../cmd/yoloctl/controller_internal.go#L111) — `controllerOperations["box.attach"]`.
 2. <a id="source-2"></a> [internal/controller/protocol.go](../../internal/controller/protocol.go#L241) — `Operation.OwnedSetup`; the `detached` frame (`Frame.Owned`).
-3. <a id="source-3"></a> [internal/controller/server.go](../../internal/controller/server.go#L330) — `ServeConn` execution context, input holding, signals, `setupDone`, gate and finalization.
+3. <a id="source-3"></a> [internal/controller/server.go](../../internal/controller/server.go#L332) — `ServeConn` execution context, input holding, signals, `setupDone`, gate and finalization.
 4. <a id="source-4"></a> [internal/controller/ownership.go](../../internal/controller/ownership.go#L1) — `setupOwner` (`detach`: `goneAtHandoff`), `clientOutput`, `clientSink`, `ErrClientDetached`, `ClientDetached`.
 5. <a id="source-5"></a> [internal/controller/effects.go](../../internal/controller/effects.go#L159) — acknowledged `WorkerCheckpoints.Release`, `serveWorkerCheckpoints`.
 6. <a id="source-6"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L57) — `releaseSpaceOperation`, wrapper gate order; operation_scope.go `beginOperationEffects` (L430).
@@ -129,7 +129,7 @@ original view stays open. [25](#source-25)
 20. <a id="source-20"></a> [Native create forward qualification](../../internal/agentbox/openshell_create_linux.go#L570-L578) — `preflightNativeCreateForwards` requires withdrawal of retained services.
 
 21. <a id="source-21"></a> [Lifecycle fact publication](../../cmd/yoloctl/space_operation.go#L215-L244) — worker role synchronization and release.
-22. <a id="source-22"></a> [Acknowledged handoff](../../internal/controller/server.go#L748-L788) — release of the originating admission before dispatch.
+22. <a id="source-22"></a> [Acknowledged handoff](../../internal/controller/server.go#L746-L786) — release of the originating admission before dispatch.
 23. <a id="source-23"></a> [Attach publication fixtures](../../cmd/yoloctl/attach_effects_test.go#L141-L170) — failed and successful role synchronization.
 24. <a id="source-24"></a> [Private release fixture](../../internal/controller/lifecycle_events_test.go#L57) — child admission with a viewer still open.
 25. <a id="source-25"></a> [Independent private streams](../../internal/controller/trigger_route_linux.go#L50).

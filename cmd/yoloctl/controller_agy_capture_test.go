@@ -150,11 +150,11 @@ esac
 	if err != nil || cfg.ID == "" || queue[1].install.Declaration != "" {
 		t.Fatalf("first trigger did not assign a declaration ID after queuing: %+v, %v", cfg, err)
 	}
-	if installed, models := readAgySelection(ctx, cfg, cid); installed.Version != "1.5.26" || len(models) != 0 {
+	if installed, models := readAgySelection(ctx, cfg, cid, nil); installed.Version != "1.5.26" || len(models) != 0 {
 		t.Fatalf("trigger-only save lost the running installation: %+v, %v", installed, models)
 	}
 	captureAgyModels(ctx, cfg.Space, state, queue[1])
-	installed, models := readAgySelection(ctx, cfg, cid)
+	installed, models := readAgySelection(ctx, cfg, cid, nil)
 	if got := models.Resolve(installed.Version, "Gemini Neon (High)", "low"); got.Key != "gemini-5-neon" || got.Level != "high" || got.Effort != "" {
 		t.Fatalf("capture lost fixed level: %+v", got)
 	}

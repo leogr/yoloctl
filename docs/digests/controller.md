@@ -187,7 +187,7 @@ this test seam does not change server authorization. [19](#source-19)
 9. <a id="source-9"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L23) — native mutation guard and fast attach.
 10. <a id="source-10"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L188-L301) — revision checks and editor apply.
 11. <a id="source-11"></a> [internal/controller/catalogs.go](../../internal/controller/catalogs.go#L18) — `CatalogSnapshot`; `TestCatalogSnapshotSkipsHiddenFiles` in protocol_test.go.
-12. <a id="source-12"></a> [internal/controller/server.go](../../internal/controller/server.go#L158) — Drain, admission, recovery refusal, receipts and stream dispatch.
+12. <a id="source-12"></a> [internal/controller/server.go](../../internal/controller/server.go#L160) — Drain, admission, recovery refusal, receipts and stream dispatch.
 13. <a id="source-13"></a> [internal/controller/receipts.go](../../internal/controller/receipts.go#L103) — authorizedCommand, interrupt, Recover, Begin, retention.
 14. <a id="source-14"></a> [internal/controller/protocol_test.go](../../internal/controller/protocol_test.go#L411-L472) — `TestExecInputReadError`, `TestExecExitDoesNotWaitForStdin` and other stream, recovery, framing, drain and publication regressions; `drain_caller_test.go` a drain its caller ends.
 15. <a id="source-15"></a> [internal/controller/worker_test.go](../../internal/controller/worker_test.go#L114) — worker byte streams, PTY and cancellation regressions.
@@ -229,6 +229,6 @@ this test seam does not change server authorization. [19](#source-19)
 41. <a id="source-41"></a> [Routed read](../../cmd/yoloctl/controller_client.go#L434) — `callControllerTerminal`.
 42. <a id="source-42"></a> [VM lookup](../../cmd/yoloctl/controller_deploy.go#L120-L139) — `checkControllerSpace`.
 43. <a id="source-43"></a> [Worker drain](../../internal/controller/worker.go#L385-L461) — `drainUntil`, checkpoint and output joins after the group kill, own output pipes (L189–L210), `drainSource` (L492–L533), `pollableDup` (L557–L575).
-44. <a id="source-44"></a> [Opening exchange](../../internal/controller/server.go#L349-L383) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L1080–L1087), the cancellation before exit in finalization (L1130–L1136), the exit frame write (L1183).
+44. <a id="source-44"></a> [Opening exchange](../../internal/controller/server.go#L351-L385) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L1080–L1087), the cancellation before exit in finalization (L1130–L1136), the exit frame write (L1183).
 45. <a id="source-45"></a> [Fail-safe](../../internal/controller/failsafe.go#L9) — `controllerFailSafe`.
 46. <a id="source-46"></a> [Stopped-space diagnostic](../../cmd/yoloctl/view_space_status.go#L15) — preflight wording, pinned lookup and error wrapping.

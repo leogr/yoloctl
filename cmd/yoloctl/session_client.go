@@ -730,7 +730,7 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 		if err != nil {
 			return nil, ""
 		}
-		installed, models := readAgySelection(ctx, cfg, prepared.run.ContainerID)
+		installed, models := readAgySelection(ctx, cfg, prepared.run.ContainerID, nil)
 		return models, installed.Version
 	}))
 	var piResumeSpace, mainRecord, mainRecordSHA string

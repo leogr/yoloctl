@@ -355,7 +355,7 @@ history are kept. [18](#source-18) [19](#source-19)
 30. <a id="source-30"></a> [Connection recovery](../../cmd/yoloctl/space_upgrade_retained.go#L207-L270) — `spaceUpgradeRequestError`, `spaceUpgradeConnectionError`, `observeSpaceUpgradeFailure`.
 31. <a id="source-31"></a> [Request boundary](../../internal/controller/client.go#L172-L223) — `Call`.
 32. <a id="source-32"></a> [Same-disk observation](../../cmd/yoloctl/view_space_status.go#L63-L76) — `lookupSpaceStateOnDisk`.
-33. <a id="source-33"></a> [Receipt creation during admission](../../internal/controller/server.go#L271-L287).
+33. <a id="source-33"></a> [Receipt creation during admission](../../internal/controller/server.go#L273-L289).
 34. <a id="source-34"></a> [Agent review](../../cmd/yoloctl/space_upgrade.go#L686) — `spaceUpgradeSpecificEffects`; `reportSpaceUpgradeRow` and `confirmSpaceUpgrade` show it before approval.
 35. <a id="source-35"></a> [Lifecycle session tail](../../cmd/yoloctl/agentbox.go#L340-L421) — a known detached session failure returns its cause and typed result after the box action.
 36. <a id="source-36"></a> [Restart report flag](../../cmd/yoloctl/controller_sessions.go#L131-L147) — also sent without a previous holder.

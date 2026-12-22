@@ -125,7 +125,7 @@ outcomes. Saved-entry advice applies to saved actions.
 3. <a id="source-3"></a> [Watch tests](../../internal/controller/receipt_watch_test.go#L163) — blocked write, idle client and drain, operator access, history availability.
 4. <a id="source-4"></a> [Change signal](../../internal/controller/live_receipts.go#L86) — `persistExecution`, `saveImageJob` (L229), `publishHistorical` (L256), `noteNativeStorageFailure` (L395); `receiptsChanged`, `notifyReceipts` in internal/controller/holds.go.
 5. <a id="source-5"></a> [Storage and maintenance signals](../../internal/controller/recovery_scheduler.go#L234) — `repairStorage`; `Drain` (L163) and `reopenLocked` (L252) in internal/controller/server.go.
-6. <a id="source-6"></a> [Handshake check](../../internal/controller/server.go#L318) — `Server.check` and the request space check in `ServeConn` (L404–L407).
+6. <a id="source-6"></a> [Handshake check](../../internal/controller/server.go#L320) — `Server.check` and the request space check in `ServeConn` (L404–L407).
 7. <a id="source-7"></a> [Recorded target](../../internal/controller/receipt_target.go#L7-L27) — `boxTargetMethods`, `RequestTarget`; `beginExecution` in internal/controller/live_receipts.go (L42).
 8. <a id="source-8"></a> [Strict receipt decoding](../../internal/controller/receipts.go#L22) — `Receipt`, `Receipts.Read` (L63), `Receipts.List` (L311).
 9. <a id="source-9"></a> [View](../../internal/activityui/view.go#L335) — `state`, `stepsAt` (L392), `clock`, `wrapped`, `on` (L286), `visible` (L127), `selectedIndex`, `record`, `layout` (L593), `View` (L715), `noteRows`. Rendered regressions in internal/activityui/layout_theme_test.go and internal/activityui/small_pane_test.go. Small panes verified on tree `e64d2a5a3029` and accompanying changes.
@@ -134,7 +134,7 @@ outcomes. Saved-entry advice applies to saved actions.
 12. <a id="source-12"></a> [Activity details](../../internal/activityui/view.go#L405-L450).
 13. <a id="source-13"></a> [Non-reserving attempt](../../internal/controller/holds.go#L29).
 14. <a id="source-14"></a> [Literal stop projection](../../internal/recipe/run.go#L78-L84).
-15. <a id="source-15"></a> [Known private admission refusals](../../internal/controller/server.go#L357-L409).
+15. <a id="source-15"></a> [Known private admission refusals](../../internal/controller/server.go#L359-L411).
 16. <a id="source-16"></a> [Worker refusal on effect recheck](../../cmd/yoloctl/controller_internal.go#L683-L707).
 17. <a id="source-17"></a> [Section order and end time](../../internal/activityui/view.go#L85-L125) — `running`, `recordedEndTime`, `sortOps`.
 18. <a id="source-18"></a> [Section rendering](../../internal/activityui/view.go#L578-L676) — `tableStamp`, `table`; ordering and selection regressions in internal/activityui/view_test.go.

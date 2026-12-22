@@ -63,7 +63,7 @@ views. [2](#source-2) [5](#source-5) [9](#source-9) [10](#source-10)
 
 ## Sources
 
-1. <a id="source-1"></a> [Admission and live finalization](../../internal/controller/server.go#L270-L302) — `admitOperation` and `ServeConn` (L1112–L1164), including publication before the Activity handoff.
+1. <a id="source-1"></a> [Admission and live finalization](../../internal/controller/server.go#L272-L304) — `admitOperation` and `ServeConn` (L1112–L1164), including publication before the Activity handoff.
 2. <a id="source-2"></a> [Failure selection and queue](../../internal/controller/chat_activity.go#L24-L273) — `ChatActivityMethod`, `activityTarget`, `activityFailure`, `activityIdentityChange`, `finishChatActivity`, `publishChatActivity` and `chatActivityStillBound`.
 3. <a id="source-3"></a> [Receipt status](../../internal/controller/receipts.go#L17-L65) — `receiptLimit` and `Receipt.ExitStatus`; `interrupt` (L115–L142).
 4. <a id="source-4"></a> [Audience and envelope](../../cmd/yoloctl/chat_activity_post.go#L18-L118) — `resolveChatActivity`, `chatActivityMember`, `buildChatActivity`.

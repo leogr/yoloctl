@@ -15,7 +15,8 @@ import (
 func init() { agentsession.ReadSelectionCatalog = readSelectionCatalog }
 
 // The current applicable installation is read with the same scope as its
-// launch resolver. A view never refreshes a catalog or publishes a request.
+// launch resolver. A view never waits for a list and never publishes one. For
+// agy it passes the run that reported a conversation; the controller decides.
 func readSelectionCatalog(ctx context.Context, cfg *agentbox.Config, profile *agentprofile.Profile) agentsession.SelectionCatalog {
 	var evidence agentsession.SelectionCatalog
 	adapter := agentprofile.ModelAdapterFor(profile.Adapter)
@@ -64,7 +65,13 @@ func readSelectionCatalog(ctx context.Context, cfg *agentbox.Config, profile *ag
 			case agentprofile.ModelOpenCode:
 				evidence.Table, _ = installedOpenCodeModels(details)
 			case agentprofile.ModelAgy:
-				install, catalog := readAgySelection(ctx, cfg, details.ID)
+				var reported *container.Run
+				// A restart keeps the container's ID, so a view that knows only
+				// the ID can't say that this run made the report.
+				if run := container.RunOf(details); agentsession.ConversationReported(ctx) && container.SameRun(expected, run) {
+					reported = &run
+				}
+				install, catalog := readAgySelection(ctx, cfg, details.ID, reported)
 				if len(catalog) != 0 {
 					evidence.Table = catalog.Table(install.Version)
 				}

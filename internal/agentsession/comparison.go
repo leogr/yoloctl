@@ -83,6 +83,20 @@ func SelectionRun(ctx context.Context) container.Run {
 	return run
 }
 
+type conversationReportKey struct{}
+
+// WithConversationReport tells ReadSelectionCatalog that the view read a
+// current report naming a conversation. agy names one with its first answer,
+// so its account is signed in.
+func WithConversationReport(ctx context.Context) context.Context {
+	return context.WithValue(ctx, conversationReportKey{}, true)
+}
+
+func ConversationReported(ctx context.Context) bool {
+	reported, _ := ctx.Value(conversationReportKey{}).(bool)
+	return reported
+}
+
 const (
 	ReasonModelDiffers = "model_differs"
 	ReasonModelDrift   = "model_drift"
@@ -189,6 +203,9 @@ func (s *Status) finishComparison(ctx context.Context, cfg *agentbox.Config, pro
 	}
 	var catalog SelectionCatalog
 	if ReadSelectionCatalog != nil {
+		if live && o.ID != "" {
+			ctx = WithConversationReport(ctx)
+		}
 		catalog = ReadSelectionCatalog(ctx, cfg, profile)
 	}
 	key, level := reportedSelection(o, adapter, catalog, live)

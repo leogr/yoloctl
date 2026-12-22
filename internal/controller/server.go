@@ -79,9 +79,11 @@ type Server struct {
 	lockHolder *lockAdvisory
 	Images     *ImageJobs
 	// Agy is optional controller-owned model selection state. CaptureAgy is
-	// a background listing on the exact container of a completed update.
+	// a background listing on the exact container of a completed update, or of a
+	// run whose agent reported a conversation while its account has no list.
 	Agy        *modelcatalog.AgyState
 	CaptureAgy func(modelcatalog.AgyInstall, container.Run)
+	agyAsked   map[string]agyCapture // by box, guarded by mu
 	Lifecycle  *LifecycleScheduler
 	Hello      Hello
 	Operations map[string]Operation
@@ -552,10 +554,6 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 		s.linkTriggerChild(TriggerProofFrom(parent), *receipt)
 	}
 	lifecycle := s.lifecycleFacts(req.ID)
-	type agyCapture struct {
-		install modelcatalog.AgyInstall
-		run     container.Run
-	}
 	var captures []agyCapture
 	releaseAgyCaptures := func() {
 		for _, capture := range captures {
@@ -911,6 +909,12 @@ func (s *Server) ServeConn(parent context.Context, conn net.Conn, principal Prin
 			switch r.Action {
 			case "agy-selection":
 				installed, models := s.Agy.Selection(target)
+				// The account can sign in after the installation's listing.
+				if run := r.AgyRun; s.CaptureAgy != nil && len(models) == 0 && installed.Version != "" &&
+					run != nil && run.ID == installed.Container && run.StartedAt != "" &&
+					s.firstAgyReport(agyCapture{install: installed, run: *run}) {
+					s.CaptureAgy(installed, *run)
+				}
 				return ImageReply{Agy: &installed, AgyCatalog: models}, nil
 			case "agy-forget-account":
 				if req.Method != "account.destroy" || !operation.Mutates {

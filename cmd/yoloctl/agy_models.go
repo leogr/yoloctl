@@ -21,7 +21,10 @@ func agyLaunchCatalog(ctx context.Context) (modelcatalog.AgyCatalog, string) {
 	return nil, ""
 }
 
-func readAgySelection(ctx context.Context, cfg *agentbox.Config, cid string) (modelcatalog.AgyInstall, modelcatalog.AgyCatalog) {
+// readAgySelection reads the installed version and the account's list. A run
+// that reported a conversation lets the controller list the models in the
+// background when the account has no list yet.
+func readAgySelection(ctx context.Context, cfg *agentbox.Config, cid string, reported *container.Run) (modelcatalog.AgyInstall, modelcatalog.AgyCatalog) {
 	target := modelcatalog.AgyInstall{Box: cfg.Name, Declaration: cfg.ID, Container: cid, Account: cfg.Account}
 	if lookup, ok := ctx.Value(stopAgyStateKey{}).(func() (*modelcatalog.AgyState, error)); ok {
 		state, err := lookup()
@@ -30,7 +33,7 @@ func readAgySelection(ctx context.Context, cfg *agentbox.Config, cid string) (mo
 		}
 		return state.Selection(target)
 	}
-	reply, err := callAgySelection(ctx, "agy-selection", target, nil)
+	reply, err := callAgySelection(ctx, "agy-selection", target, reported)
 	if err != nil || reply.Agy == nil {
 		return modelcatalog.AgyInstall{}, nil
 	}
