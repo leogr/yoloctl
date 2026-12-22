@@ -604,3 +604,13 @@ func TestImageReuseResultCannotSubstituteAnotherPath(t *testing.T) {
 		c.end()
 	}
 }
+
+func TestMorningNoBrowserViewNamesEnabledSetting(t *testing.T) {
+	h, listener := fanoutHolder(t)
+	_ = attachHostTestView(t, listener, false)
+	err := h.openBrowser("https://example.org/")
+	const want = "no managed host window is accepting browser requests; attach with seams.browser set to ask or on, then retry"
+	if !errors.Is(err, errNoBrowserView) || err.Error() != want {
+		t.Fatalf("no accepting view: %v, want %q", err, want)
+	}
+}

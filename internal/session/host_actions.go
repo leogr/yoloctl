@@ -171,7 +171,7 @@ func (h *holder) openBrowserRequest(value string, callbackPort int, verify func(
 	}
 }
 
-var errNoBrowserView = errors.New("no managed host window is accepting browser requests; attach and retry")
+var errNoBrowserView = errors.New("no managed host window is accepting browser requests; attach with seams.browser set to ask or on, then retry")
 
 func (h *holder) browserResult(c *holderClient, payload []byte) error {
 	var r hostResult

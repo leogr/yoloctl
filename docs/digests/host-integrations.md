@@ -97,7 +97,9 @@ pane is marked [24](#source-24).
 activity; ties choose the last attached. One request can be pending per holder.
 Only its chosen view can answer. Disconnection or a two-minute wait cancels it without
 retry/rerouting. There is no replay. Host `seams.browser` defaults to `on`;
-explicit `ask`/`off` persist; unknown values use `ask`. Ask immediately opens
+explicit `ask`/`off` persist; unknown values use `ask`. With no accepting
+view, the refusal names attachment with `seams.browser` set to `ask` or `on`.
+Ask immediately opens
 the palette/dialog with source, URL and Ctrl+O Open / Esc Cancel. A shared popup
 renderer supplies rounded borders, palette colors, cell-width padding and a
 reserved action footer. Pending asks queue without changing tabs; dismissal
