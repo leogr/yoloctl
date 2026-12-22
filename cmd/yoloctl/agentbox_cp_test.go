@@ -329,6 +329,25 @@ func TestBoxCPOperatorWithExplicitSpaceStillRefusesBeforeDestination(t *testing.
 	}
 }
 
+func TestBoxCPEscapedSourceFitsMetadata(t *testing.T) {
+	box := strings.Repeat("a", 63)
+	for _, ch := range []string{"x", "&", "\n"} {
+		path := strings.Repeat(ch, 4096)
+		source, err := parseBoxFilesSource(box + ":" + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload, err := json.Marshal(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := decodeBoxFilesRequest(controller.Request{Method: "box.files.export", Payload: payload})
+		if err != nil || got.Box != box || got.Source != path {
+			t.Errorf("4096 copies of %q, %d metadata bytes: changed or refused source (%v)", ch, len(payload), err)
+		}
+	}
+}
+
 func TestBoxCPContentsSelectionMatchesProducerPathBase(t *testing.T) {
 	previousAllowed, previousStream := boxCPAllowed, boxCPStream
 	t.Cleanup(func() { boxCPAllowed, boxCPStream = previousAllowed, previousStream })
