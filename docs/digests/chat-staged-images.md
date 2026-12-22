@@ -23,6 +23,9 @@ its marker's byte offset. A stage binds only when the reply is a stage of
 exactly that image's size and SHA-256. The next part follows only if the draft
 and reply are unchanged; otherwise Enter continues from the current draft, so a
 removed or moved image never attaches. Identical pastes stage separately.
+If something holds the send when the last image is ready, such as a join begun
+in another channel, the reason shows there with the draft's channel in front
+and the draft waits for Enter.
 [4](#source-4) [5](#source-5)
 
 [FACT] Outcomes never retry. A host refusal before dispatch (spent or expired

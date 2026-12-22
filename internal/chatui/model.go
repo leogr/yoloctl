@@ -2182,7 +2182,8 @@ func (m *Model) submit() tea.Cmd {
 func (m *Model) sendDraft() tea.Cmd {
 	e := &m.editor
 	if why := m.draftSendBlock(); why != "" {
-		m.say(levelWarn, why)
+		// The draft's last image may be ready while another channel is shown.
+		m.sayEverywhere(levelWarn, why)
 		return nil
 	}
 	if m.hasImages() {
