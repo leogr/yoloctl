@@ -160,7 +160,7 @@ func (run *Run) Execute(ctx context.Context) Result {
 	if interrupt, supplied := run.Inputs["interrupt"]; run.builtin("new-session") && supplied && !ValidNewSessionInterrupt(interrupt) {
 		return Result{Outcome: OutcomeInvalid, Reason: "Use --input interrupt=yes or --input interrupt=no."}
 	}
-	rep := Check(run.Recipe)
+	rep := checkForProfile(run.Recipe, run.Box.Fields["agent"])
 	if !rep.Valid() {
 		return Result{Outcome: OutcomeInvalid, Reason: strings.Join(rep.Errors, "; ")}
 	}

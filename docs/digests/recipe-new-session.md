@@ -121,7 +121,7 @@ replacement open and sends the switch and kickoff at most once.
 
 1. <a id="source-1"></a> [new-session](../../internal/recipe/builtin/new-session.yaml#L1) — built-in screen, switch and arming sequence.
 2. <a id="source-2"></a> [Admission and evidence](../../cmd/yoloctl/recipe_new_session.go#L38-L71) — `readRecipeNewSession` delegates to the holder and listener reader.
-3. <a id="source-3"></a> [Recipe bounds](../../internal/recipe/validate.go#L855) — `agentStep` includes the explicit restart command.
+3. <a id="source-3"></a> [Recipe bounds](../../internal/recipe/validate.go#L1062-L1064) — `agentStep` includes the explicit restart command.
 4. <a id="source-4"></a> [Exact restart](../../cmd/yoloctl/recipe_new_session_restart.go#L62) — old holder, live account and new run. `restartRecipeBox` names the request lookup.
 5. <a id="source-5"></a> [Runner](../../internal/recipe/new_session.go#L35) — guarded restart and arming, partial results and restart effect reporting.
 6. <a id="source-6"></a> [Confined process proof](../../helpers/agent-observe/src/new_session.rs#L102-L168) — managed Claude, Codex and agy AIRC process checks.

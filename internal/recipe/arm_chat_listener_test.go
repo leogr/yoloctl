@@ -341,7 +341,7 @@ func TestArmChatListenerWaitsForStartupBeforeSendingInput(t *testing.T) {
 
 func TestArmChatListenerClaudeObservesWithoutAttaching(t *testing.T) {
 	const agent = "claude"
-	if NeedsScreen(builtinRecipe(t, "arm-chat-listener"), agent) {
+	if NeedsScreen(builtinRecipe(t, "arm-chat-listener"), agent, agent) {
 		t.Fatal("observation-only adapter needs a screen")
 	}
 	now := time.Now()

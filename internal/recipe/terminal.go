@@ -909,19 +909,16 @@ func cursorLine(f Frame) string {
 	return f.Lines[i]
 }
 
-// NeedsScreen reports whether a run for adapter can reach a screen step (a
-// wait, key, type, submit, screen read or screen test): such a run needs
-// the box's running session before its first step. An if on the box's
-// adapter follows only its branch for adapter, and steps after a stop on every
-// path that reaches them are not reached.
-func NeedsScreen(r *Recipe, adapter string) bool {
-	needs, _ := stepsNeedScreen(r.Steps, adapter)
+// NeedsScreen reports whether this box can reach a screen step. The
+// caller must attach before the first step if so.
+func NeedsScreen(r *Recipe, profile, adapter string) bool {
+	needs, _ := stepsNeedScreen(r.Steps, profile, adapter)
 	return needs
 }
 
 // stepsNeedScreen reports whether steps can reach a screen step, and
 // whether every path through them stops.
-func stepsNeedScreen(steps []Step, agent string) (needs, stops bool) {
+func stepsNeedScreen(steps []Step, profile, adapter string) (needs, stops bool) {
 	for _, s := range steps {
 		switch {
 		case s.Stop != nil:
@@ -934,50 +931,41 @@ func stepsNeedScreen(steps []Step, agent string) (needs, stops bool) {
 			if isScreenCond(*s.If) {
 				return true, false
 			}
-			if a, ok := dispatchValue(s.If.Box); ok && a != agent {
-				// Another agent: only else can run, whatever else it tests.
-				n, st := stepsNeedScreen(s.Else, agent)
-				if n || st {
-					return n, st
+			allStop := true
+			for _, branch := range possiblePaths(s.If, profile, adapter).reachableBranches(&s) {
+				n, st := stepsNeedScreen(branch, profile, adapter)
+				if n {
+					return true, false
 				}
-				continue
+				allStop = allStop && st
 			}
-			if a, ok := dispatchValue(s.If.Box); ok && a == agent && len(s.If.Box) == 1 {
-				n, st := stepsNeedScreen(s.Then, agent)
-				if n || st {
-					return n, st
-				}
-				continue
-			}
-			n1, st1 := stepsNeedScreen(s.Then, agent)
-			n2, st2 := stepsNeedScreen(s.Else, agent)
-			if n1 || n2 {
-				return true, false
-			}
-			if st1 && st2 {
+			if allStop {
 				return false, true
 			}
 		case s.Repeat != nil:
-			if s.Repeat.Until != nil && isScreenCond(*s.Repeat.Until) {
+			rp := s.Repeat
+			if rp.Until != nil && isScreenCond(*rp.Until) {
 				return true, false
 			}
-			n, st := stepsNeedScreen(s.Repeat.Steps, agent)
-			switch {
-			case n:
+			until := possiblePaths(rp.Until, profile, adapter)
+			if !until.canMiss {
+				continue // already true on entry
+			}
+			n, st := stepsNeedScreen(rp.Steps, profile, adapter)
+			if n {
 				return true, false
-			case s.Repeat.Until == nil && st:
-				// No until: the first round runs, and every path through it
-				// stops. Without until there is no else either.
-				return false, true
-			case s.Repeat.Until != nil && !st:
-				// A round can finish, so the rounds can run out and reach
-				// else (run.repeat); an until true on entry skips past.
-				if n, _ := stepsNeedScreen(s.Repeat.Else, agent); n {
+			}
+			if !st && rp.Until != nil {
+				// Exhaustion ends the run unless an else can continue.
+				if rp.Else == nil {
+					st = true
+				} else if n, st = stepsNeedScreen(rp.Else, profile, adapter); n {
 					return true, false
 				}
 			}
-			// Otherwise the path goes on after the repeat (an until true on
-			// entry, or rounds that finish without until).
+			if st && !until.canMatch {
+				return false, true
+			}
 		}
 	}
 	return false, false

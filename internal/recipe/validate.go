@@ -2,6 +2,7 @@ package recipe
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/boxuse"
 )
 
@@ -23,15 +25,66 @@ var stopOutcomes = []string{"ok", "needs_human", "busy", "unsupported", "unconfi
 // Box metadata a recipe may read as ${box.NAME}.
 var boxFields = []string{"name", "space", "agent", "adapter", "account", "state", "session", "workdir", "agent_version"}
 
-// dispatchValue returns the adapter a box condition selects. Screens and the
-// per-agent analysis are keyed by adapter; a built-in profile's name equals
-// its adapter, so a test of box.agent still selects a branch the same way.
-func dispatchValue(box map[string]string) (string, bool) {
+// A static check knows the adapter named by an adapter test or a
+// reserved profile name. A custom name alone says nothing about it.
+func conditionAdapter(box map[string]string) (string, bool) {
 	if a, ok := box["adapter"]; ok {
 		return a, true
 	}
-	a, ok := box["agent"]
-	return a, ok
+	return profileAdapter(box["agent"])
+}
+
+func profileAdapter(name string) (string, bool) {
+	switch {
+	case name == "none":
+		return name, true
+	case name != "" && agentprofile.IsBuiltin(name):
+		return agentprofile.AdapterOf(name), true
+	}
+	return "", false
+}
+
+// A test can match, miss, or still have both paths open. Only until
+// can be absent: such a repeat never exits early on its condition.
+type conditionPaths struct{ canMatch, canMiss bool }
+
+// A run knows both names. A static check leaves the profile empty:
+// even a built-in adapter may be used by a copy with another name.
+func possiblePaths(test *Cond, profile, adapter string) conditionPaths {
+	if test == nil {
+		return conditionPaths{canMiss: true}
+	}
+	box := test.Box
+	known := 0
+	if want, ok := box["adapter"]; ok {
+		if adapter != want {
+			return conditionPaths{canMiss: true}
+		}
+		known++
+	}
+	if want, ok := box["agent"]; ok {
+		if profile == "" {
+			if required, fixed := profileAdapter(want); fixed && adapter != required {
+				return conditionPaths{canMiss: true}
+			}
+		} else {
+			if profile != want {
+				return conditionPaths{canMiss: true}
+			}
+			known++
+		}
+	}
+	return conditionPaths{canMatch: true, canMiss: known == 0 || known != len(box)}
+}
+
+func (p conditionPaths) reachableBranches(s *Step) [][]Step {
+	if !p.canMatch {
+		return [][]Step{s.Else}
+	}
+	if !p.canMiss {
+		return [][]Step{s.Then}
+	}
+	return [][]Step{s.Then, s.Else}
 }
 
 // Report is the result of checking a recipe, per agent.
@@ -50,7 +103,8 @@ func (r Report) Valid() bool { return len(r.Errors) == 0 }
 type AgentReport struct {
 	Agent        string
 	Set          string
-	Refused      []string // the recipe cannot run for this agent
+	Refused      []string // refusals for this adapter or particular profiles
+	Partial      bool     // another profile with this adapter can run the recipe
 	Bound        Bound
 	MissingKinds []string
 }
@@ -199,14 +253,16 @@ var identRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 func validIdent(s string) bool { return identRe.MatchString(s) }
 
-// checker walks a recipe once for the file and once per agent.
+// checker walks a recipe for the file, then per adapter and, when needed, per profile.
 type checker struct {
-	r       *Recipe
-	errs    map[string]bool
-	vars    map[string]bool // variables the recipe reads or sets
-	refused map[string]bool
-	scr     *Screens // nil for an agent without screens
-	agent   string
+	r        *Recipe
+	errs     map[string]bool
+	vars     map[string]bool // variables the recipe reads or sets
+	refused  map[string]bool
+	scr      *Screens        // nil for an agent without screens
+	agent    string          // adapter used for screen sets
+	profile  string          // empty during a static check
+	profiles map[string]bool // possible names encountered at profile branches
 }
 
 func (c *checker) fail(line int, format string, a ...any) {
@@ -228,7 +284,11 @@ func (c *checker) refuse(line int, format string, a ...any) {
 // Check validates a recipe and works out, per agent, what it can send.
 // Screen sets it names are loaded from the catalog.
 func Check(r *Recipe) Report {
-	c := &checker{r: r, errs: map[string]bool{}, vars: map[string]bool{}}
+	return checkForProfile(r, "")
+}
+
+func checkForProfile(r *Recipe, profile string) Report {
+	c := &checker{r: r, profile: profile, errs: map[string]bool{}, vars: map[string]bool{}}
 	if r.Version != 1 {
 		c.fail(0, "version must be 1, got %d", r.Version)
 	}
@@ -287,7 +347,7 @@ func Check(r *Recipe) Report {
 	sendsKeys := false
 	for _, a := range names {
 		ar := c.checkAgent(a)
-		if ar.Bound.KeyCount() > 0 && len(ar.Refused) == 0 {
+		if ar.Bound.KeyCount() > 0 && (len(ar.Refused) == 0 || ar.Partial) {
 			sendsKeys = true
 		}
 		rep.Agents = append(rep.Agents, ar)
@@ -364,8 +424,12 @@ func collectVars(steps []Step, vars map[string]bool) {
 func collectAgents(steps []Step, agents map[string]bool) {
 	for i := range steps {
 		s := &steps[i]
-		if s.If != nil {
-			if a, ok := dispatchValue(s.If.Box); ok {
+		cond := s.If
+		if s.Repeat != nil {
+			cond = s.Repeat.Until
+		}
+		if cond != nil {
+			if a, ok := conditionAdapter(cond.Box); ok {
 				agents[a] = true
 			}
 		}
@@ -745,8 +809,15 @@ func (c *checker) checkAgent(agent string) AgentReport {
 	for _, g := range c.r.Guards {
 		c.screenNames(0, condScreens(g.If))
 	}
+	c.profiles = nil
+	if c.profile == "" && len(c.refused) == 0 {
+		c.profiles = make(map[string]bool)
+	}
 	_, all := c.agentSteps(c.r.Steps, false)
 	ar.Bound = all.most()
+	if len(c.profiles) != 0 {
+		c.checkProfileBounds(&ar)
+	}
 	if c.scr != nil {
 		have := map[string]bool{}
 		for _, n := range c.scr.names {
@@ -763,6 +834,35 @@ func (c *checker) checkAgent(agent string) AgentReport {
 	}
 	sort.Strings(ar.Refused)
 	return ar
+}
+
+// Keep the same profile across conditions, including when a branch stops.
+// Walk each possible name and one matching none of the tests. Keep all
+// reachable refusals and take bounds only from profiles that can run.
+func (c *checker) checkProfileBounds(ar *AgentReport) {
+	other := "*"
+	for c.profiles[other] {
+		other += "*"
+	}
+	c.profiles[other] = true
+	probe := *c
+	probe.profiles = nil
+	refused := map[string]bool{}
+	bound := newBound()
+	runnable := false
+	for name := range c.profiles {
+		probe.profile, probe.refused = name, map[string]bool{}
+		_, paths := probe.agentSteps(c.r.Steps, false)
+		if len(probe.refused) != 0 {
+			maps.Copy(refused, probe.refused)
+			continue
+		}
+		bound = bound.either(paths.most())
+		runnable = true
+	}
+	ar.Bound = bound
+	ar.Partial = runnable && len(refused) != 0
+	c.refused = refused
 }
 
 func condScreens(cd Cond) []string {
@@ -855,6 +955,17 @@ func (c *checker) agentSteps(steps []Step, typed bool) (bool, flow) {
 	return typed, f
 }
 
+func (c *checker) paths(line int, test *Cond) conditionPaths {
+	p := possiblePaths(test, c.profile, c.agent)
+	if test != nil {
+		c.screenNames(line, condScreens(*test))
+		if name := test.Box["agent"]; c.profiles != nil && p.canMatch && p.canMiss && name != "" {
+			c.profiles[name] = true
+		}
+	}
+	return p
+}
+
 func (c *checker) agentStep(s *Step, typed bool) (bool, flow) {
 	line := c.r.Line(s)
 	f := newFlow()
@@ -866,25 +977,10 @@ func (c *checker) agentStep(s *Step, typed bool) (bool, flow) {
 		}
 		c.screenNames(line, names)
 	case s.If != nil:
-		c.screenNames(line, condScreens(*s.If))
-		// Only a test of the agent alone decides both branches; with more
-		// fields (agent and name) a box of that agent can take either.
-		want, isAgent := dispatchValue(s.If.Box)
-		thenOK, elseOK := true, true
-		if isAgent {
-			thenOK = c.agent == want
-			elseOK = c.agent != want || len(s.If.Box) > 1
-		}
 		out := flow{cont: newBound(), done: newBound()}
 		outTyped := false
-		for _, br := range []struct {
-			ok    bool
-			steps []Step
-		}{{thenOK, s.Then}, {elseOK, s.Else}} {
-			if !br.ok {
-				continue
-			}
-			t, bf := c.agentSteps(br.steps, typed)
+		for _, branch := range c.paths(line, s.If).reachableBranches(s) {
+			t, bf := c.agentSteps(branch, typed)
 			if bf.contOK {
 				// Text typed on a path that stopped never reaches a later submit.
 				outTyped = outTyped || t
@@ -901,8 +997,9 @@ func (c *checker) agentStep(s *Step, typed bool) (bool, flow) {
 		return outTyped, out
 	case s.Repeat != nil:
 		rp := s.Repeat
-		if rp.Until != nil {
-			c.screenNames(line, condScreens(*rp.Until))
+		until := c.paths(line, rp.Until)
+		if !until.canMiss {
+			return typed, f // true before the first round: no body or else
 		}
 		n := max(rp.Max, 1)
 		bodyTyped, bf := c.agentSteps(rp.Steps, typed)
@@ -914,12 +1011,6 @@ func (c *checker) agentStep(s *Step, typed bool) (bool, flow) {
 			c.agentSteps(rp.Steps, bodyTyped)
 		}
 		out := flow{cont: newBound(), done: newBound()}
-		// Paths leaving the loop: after some rounds that went on, or at once
-		// (until met before the first round).
-		after, afterOK := newBound(), rp.Until != nil
-		if bf.contOK {
-			after, afterOK = bf.cont.times(n), true
-		}
 		if bf.doneOK { // a round that stopped, after rounds that went on
 			pre := newBound()
 			if bf.contOK {
@@ -927,30 +1018,28 @@ func (c *checker) agentStep(s *Step, typed bool) (bool, flow) {
 			}
 			out.addDone(pre.add(bf.done))
 		}
-		// A body that stops lends its text to nothing after the loop; zero
-		// rounds keep the text typed before it.
-		afterTyped := rp.Until != nil && typed || bf.contOK && bodyTyped
-		if !afterOK {
-			return afterTyped, out
+		// A stopping body leaves only the path past a true until on entry.
+		if !bf.contOK {
+			out.contOK = until.canMatch
+			return until.canMatch && typed, out
 		}
-		if rp.Until == nil { // exactly n rounds, no else
+		after := bf.cont.times(n)
+		if rp.Until == nil {
 			out.cont, out.contOK = after, true
-			return afterTyped, out
+			return bodyTyped, out
 		}
-		if rp.Else == nil { // until never met: the run ends needs_human
-			out.addDone(after)
+		// If until cannot match, only a completing else can go on.
+		if until.canMatch {
 			out.cont, out.contOK = after, true
+		}
+		afterTyped := until.canMatch && (typed || bodyTyped)
+		if rp.Else == nil {
+			out.addDone(after) // exhausted: the run ends needs_human
 			return afterTyped, out
 		}
-		// The else runs only after a last round that went on, with what that
-		// round left; a body that always stops never reaches it.
-		elseTyped, ef := false, flow{}
-		if bf.contOK {
-			elseTyped, ef = c.agentSteps(rp.Else, bodyTyped)
-		}
-		out.cont, out.contOK = after, true // until met: past the loop
+		elseTyped, ef := c.agentSteps(rp.Else, bodyTyped)
 		if ef.contOK {
-			out.cont = after.add(ef.cont)
+			out.cont, out.contOK = after.add(ef.cont), true
 		}
 		if ef.doneOK {
 			out.addDone(after.add(ef.done))

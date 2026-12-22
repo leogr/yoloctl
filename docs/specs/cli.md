@@ -267,7 +267,10 @@ one box) and their screen sets like the feature catalog: built-ins plus custom
 files, a built-in name never reused. `recipe check NAME|--file PATH [--frames
 FILE]` validates a recipe and prints each agent's programmed input bound,
 commands, guards and whether the recipe answers questions. The preview
-shows incidental panel closes and Pi's conditional interruption separately.
+keeps the same profile throughout each possible run. When profiles share
+an adapter, a refusal for one leaves the possible actions of the others
+visible. The preview shows incidental panel closes and Pi's
+conditional interruption separately.
 Saved full frames can carry the same cursor suffix evidence as live recipe
 checks. Checking runs no recipe. Operators can run `recipe ls`, `show` and `check` against their local
 catalog and files. Catalog editing requires the host CLI. [44](#source-44)

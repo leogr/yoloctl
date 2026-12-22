@@ -177,6 +177,7 @@ type recipeFrame struct {
 }
 
 type recipeAgent struct {
+	partial     bool
 	Agent       string   `json:"agent"`
 	Refused     []string `json:"refused,omitempty"`
 	Sends       string   `json:"sends"`
@@ -216,8 +217,8 @@ func checkParsedItem(it recipe.Item, parse func([]byte) (*recipe.Recipe, error))
 	out.Guards = rep.Guards
 	out.AnswersQuestions = rep.AnswersQuestions
 	for _, a := range rep.Agents {
-		ra := recipeAgent{Agent: a.Agent, Refused: a.Refused, Sends: a.Bound.Describe(), MaxKeys: a.Bound.KeyCount(), MaxCommands: a.Bound.CommandCount(), MaxBeyondRange: a.Bound.Beyond(), Keys: a.Bound.Keys, Texts: a.Bound.Texts, Enters: a.Bound.Enters, MissingKinds: a.MissingKinds}
-		if it.Source == recipe.SourceBuiltin && len(a.Refused) == 0 {
+		ra := recipeAgent{partial: a.Partial, Agent: a.Agent, Refused: a.Refused, Sends: a.Bound.Describe(), MaxKeys: a.Bound.KeyCount(), MaxCommands: a.Bound.CommandCount(), MaxBeyondRange: a.Bound.Beyond(), Keys: a.Bound.Keys, Texts: a.Bound.Texts, Enters: a.Bound.Enters, MissingKinds: a.MissingKinds}
+		if it.Source == recipe.SourceBuiltin && (len(a.Refused) == 0 || a.Partial) {
 			screens, found, err := r.ScreensFor(a.Agent)
 			if err == nil && found {
 				for _, name := range screens.Names() {
@@ -273,7 +274,9 @@ func writeRecipeCheck(w io.Writer, c recipeCheck) {
 		}
 		if len(a.Refused) > 0 {
 			_, _ = fmt.Fprintf(w, "  %s: refused: %s\n", label, strings.Join(a.Refused, "; "))
-			continue
+			if !a.partial {
+				continue
+			}
 		}
 		_, _ = fmt.Fprintf(w, "  %s: %s\n", label, a.Sends)
 		if a.IncidentalPanelClose != "" {

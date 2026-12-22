@@ -423,10 +423,10 @@ steps:
   - wait: {for: [prompt_empty], within: 3s}
   - stop: {outcome: ok}
 `)
-	if NeedsScreen(r, "none") || !NeedsScreen(r, "claude") {
-		t.Fatalf("none %v claude %v", NeedsScreen(r, "none"), NeedsScreen(r, "claude"))
+	if NeedsScreen(r, "none", "none") || !NeedsScreen(r, "claude", "claude") {
+		t.Fatalf("none %v claude %v", NeedsScreen(r, "none", "none"), NeedsScreen(r, "claude", "claude"))
 	}
-	if NeedsScreen(builtinRecipe(t, "workdir-changes"), "claude") || !NeedsScreen(builtinRecipe(t, "prompt"), "codex") {
+	if NeedsScreen(builtinRecipe(t, "workdir-changes"), "claude", "claude") || !NeedsScreen(builtinRecipe(t, "prompt"), "codex", "codex") {
 		t.Fatal("built-ins")
 	}
 }
@@ -537,7 +537,7 @@ steps:
             - stop: {outcome: unsupported}
   - wait: {for: [prompt_empty], within: 3s}
 `)
-	if NeedsScreen(r, "none") || NeedsScreen(r, "claude") {
+	if NeedsScreen(r, "none", "none") || NeedsScreen(r, "claude", "claude") {
 		t.Fatal("a stopped first round still asks for a session")
 	}
 	r = customRecipe(t, `version: 1
@@ -548,8 +548,8 @@ steps:
       - wait: {for: [prompt_empty], within: 3s}
   - stop: {outcome: ok}
 `)
-	if NeedsScreen(r, "none") || !NeedsScreen(r, "claude") {
-		t.Fatalf("none %v claude %v", NeedsScreen(r, "none"), NeedsScreen(r, "claude"))
+	if NeedsScreen(r, "none", "none") || !NeedsScreen(r, "claude", "claude") {
+		t.Fatalf("none %v claude %v", NeedsScreen(r, "none", "none"), NeedsScreen(r, "claude", "claude"))
 	}
 }
 
@@ -613,8 +613,8 @@ steps:
         - wait: {for: [prompt_empty], within: 3s}
   - stop: {outcome: ok}
 `)
-	if NeedsScreen(r, "none") || !NeedsScreen(r, "claude") {
-		t.Fatalf("none %v claude %v", NeedsScreen(r, "none"), NeedsScreen(r, "claude"))
+	if NeedsScreen(r, "none", "none") || !NeedsScreen(r, "claude", "claude") {
+		t.Fatalf("none %v claude %v", NeedsScreen(r, "none", "none"), NeedsScreen(r, "claude", "claude"))
 	}
 }
 

@@ -19,12 +19,15 @@ check in [recipes](recipes.md).
 Updated worker and controller anchors checked at `eb2f9469`. Built-in panel closes and working prompts verified at `0d06ccf4` and accompanying changes.
 Cursor hints verified on `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
 
-[FACT] A run whose path for the box's adapter can reach a screen step (`wait`,
-`key`, `type`, `submit`, a screen `read` or a screen test; an `if` on
-`box.adapter` or `box.agent` follows only that adapter's branch, and nothing after a stop on
-every path counts; a repeat's `else` counts only when a round can finish and
-an `until` decides) needs the box's running
-session before its first step. Ordinary tracked recipes use the inventory's
+[FACT] A run that can reach a screen step needs the box's running session
+before its first step. These steps include `wait`, `key`, `type`, `submit`,
+screen reads, screen tests and the built-in session restart. The precheck
+matches `box.agent` to the profile name and `box.adapter` to the adapter.
+The same rule applies to `if` and `repeat.until`. A match on entry skips
+the body and `else`. If the test cannot match, only a round that finishes
+can reach `else`, and without `else` exhaustion stops the run. Steps after
+a stop on every path need no screen.
+Ordinary tracked recipes use the inventory's
 generation and matching running holder, including on an ID-less declaration.
 Pi's untracked attachment requires its declaration ID and holder.
 Built-in `new-session` checks the declaration ID before attaching.
@@ -179,7 +182,7 @@ redraw. [22](#source-22) [23](#source-23) [24](#source-24) [27](#source-27)
 ## Sources
 
 1. <a id="source-1"></a> [Precheck](../../cmd/yoloctl/recipe_run.go#L268) — `recipeSessionPrecheck`, `recipeAttachResult`, `recipeBoxLaunch` and `verifiedRecipeLaunch`. The ID remedies are in stop_remedy.go.
-2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L917-L920) — `NeedsScreen`.
+2. <a id="source-2"></a> [Reach](../../internal/recipe/terminal.go#L914-L972) — `NeedsScreen` and `stepsNeedScreen`. The caller passes both names in cmd/yoloctl/recipe_run.go (L176). Verified on tree `60d129869719` and accompanying changes.
 3. <a id="source-3"></a> [Guard](../../cmd/yoloctl/chat_attach.go#L143) — `validateChatAttachCommand`, `existingPiRecipeLaunch`.
 4. <a id="source-4"></a> [Worker outcome](../../cmd/yoloctl/controller_internal.go#L733) — `finishMissingBoxWorker`; agentbox.go maps a gone holder.
 5. <a id="source-5"></a> [Stream client](../../cmd/yoloctl/recipe_terminal.go#L90) — `startBoxUseTerminal`, `boxUseTerminal` (`SubmitStatus`), `refusalRecords`; `boxUseLogSink` and `boxUseRecipeInputKey` in box_use.go; `IsSessionChanged` in internal/session/view.go.

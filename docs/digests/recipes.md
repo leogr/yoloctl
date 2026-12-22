@@ -7,6 +7,7 @@ same local catalog. Explicit file paths are resolved by the caller.
 Compact additions verified on `6c8d77b2` and accompanying changes.
 Cursor hints verified on `ae8cc5a25cbb4c6aad6f2b65d8fe262377f48326` and accompanying changes.
 Profile adapters verified at `df91933d7` and accompanying changes.
+Profile conditions checked on tree `60d129869719` and accompanying changes.
 
 [FACT] A recipe is one strict YAML file (`version: 1`): declared `inputs`,
 `outputs`, per-adapter `screens` (a screen-set name per profile adapter) and
@@ -71,12 +72,18 @@ older 60%, also when it scrolled away and back. [4](#source-4) [5](#source-5)
 Its requirements are in `standaloneReply`; `readConversation` checks native
 session identity and compact evidence. [4](#source-4) [12](#source-12)
 
-[FACT] `recipe check` validates the file, then walks the steps each adapter can
-reach: paths that end in `stop` go no further, and `if: {box: {adapter: X}}`
-skips its other branch for X only when the adapter is the test's only field.
-A test of `box.agent` decides the same way, because a built-in profile's name
-is its adapter; the built-in recipes test `box.adapter`, so a copied profile
-follows its source's branches and screens. [3](#source-3) [18](#source-18) Per agent
+[FACT] `recipe check` validates the file, then walks the steps each adapter
+can reach. Paths end at `stop`. When the adapter alone cannot decide a
+profile test, the check tries each reachable name and the case where no
+name matches. Each walk keeps its name across `if` and `repeat.until`.
+The latter tests before the first round and after each round. The preview
+keeps the refusals reached by those walks. Only runnable profiles contribute
+commands, input and keys for the question warning. If all profiles in
+that split are refused, the command and input bounds are zero.
+`recipe show` uses that same preview. [19](#source-19) A run compares
+`box.agent` with the profile name and `box.adapter` with its adapter.
+Built-in recipes test the adapter, so a copied profile uses its source's
+branches and screens. [3](#source-3) [18](#source-18) Per agent
 it refuses a screen the agent's set lacks, `type` on a screen that is not
 free, Enter by `key` on a prompt screen (Enter on prompt text is `submit`) and
 a `submit` with no `type` before it on a path that reaches it (text typed on
@@ -127,7 +134,7 @@ exec and view attachment. [10](#source-10) [11](#source-11)
 
 1. <a id="source-1"></a> [Format](../../internal/recipe/format.go#L22) — `Recipe`, `Step`, `Screen`.
 2. <a id="source-2"></a> [Parsing](../../internal/recipe/lines.go#L13) — `ParseRecipe`.
-3. <a id="source-3"></a> [Check](../../internal/recipe/validate.go#L227) — `Check`, `checkAgent`, `agentSteps`, `Bound`, `CommandLine`.
+3. <a id="source-3"></a> [Check](../../internal/recipe/validate.go#L286-L294) — `Check`, `checkAgent`, `agentSteps`, `Bound`, `CommandLine`.
 4. <a id="source-4"></a> [Screens](../../internal/recipe/screen.go#L105) — `Pattern`, `Match`, `ReadFields`, `NewReply`.
 5. <a id="source-5"></a> [Tests](../../internal/recipe/recipe_test.go#L62) — bounds, saved frames, new reply, wrapped and cut lines, Enter rules, catalog.
 6. <a id="source-6"></a> [CLI](../../cmd/yoloctl/recipe.go#L20) — `newRecipeCmd`, `recipeKind`, `newRecipeCheckCmd`.
@@ -143,4 +150,5 @@ exec and view attachment. [10](#source-10) [11](#source-11)
 15. <a id="source-15"></a> [Claude screen set](../../internal/recipe/builtin/screens/claude.yaml#L1-L13) — measured startup declaration.
 16. <a id="source-16"></a> [Set resolution](../../internal/recipe/catalog.go#L213-L241) — `Recipe.ScreensFor`.
 17. <a id="source-17"></a> [Screen matching](../../internal/recipe/screen.go#L269-L292) — `Screens.Showing`.
-18. <a id="source-18"></a> [Adapter dispatch](../../internal/recipe/validate.go#L24-L37) — `boxFields`, `dispatchValue`; `if: {box: {adapter: …}}` in `internal/recipe/builtin/*.yaml`; `TestQuotaOnCopiedProfilesFollowsTheAdapter` in internal/recipe/quota_test.go.
+18. <a id="source-18"></a> [Adapter dispatch](../../internal/recipe/validate.go#L26-L88) — `boxFields`, `conditionAdapter`, `possiblePaths`, `reachableBranches`, `collectAgents` (L424–443), `paths` and `agentStep` (L958–1047). Concrete check and repeat in internal/recipe/run.go (L159–169, L396–409, L439–466). Regressions in internal/recipe/profile_branch_test.go. See `if: {box: {adapter: …}}` in `internal/recipe/builtin/*.yaml` and `TestQuotaOnCopiedProfilesFollowsTheAdapter` in internal/recipe/quota_test.go.
+19. <a id="source-19"></a> [Mixed profile results](../../internal/recipe/validate.go#L792-L866) — `checkAgent`, `checkProfileBounds`, `checkForProfile` (L347–356). cmd/yoloctl/recipe.go L202–317 — `checkParsedItem`, `writeRecipeCheck`, `writeRecipeShow`. See `TestRecipeProfilePreview`, `TestRecipeFixedProfilePreview` and `TestRecipeUntilProfilePreview` in cmd/yoloctl/recipe_test.go and `TestProfileBranchQuestion` and `TestProfileBranchBounds` in internal/recipe/profile_branch_test.go.

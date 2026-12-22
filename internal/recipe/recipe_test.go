@@ -331,8 +331,13 @@ steps:
 	if got := agentReport(t, rep, "claude").Bound.Keys["escape"]; got != 6 {
 		t.Errorf("escape bound %d, want 6", got)
 	}
-	if got := agentReport(t, rep, "none"); got.Bound.KeyCount() != 0 || len(got.Refused) != 0 {
+	// A static adapter of "none" can also mean a custom profile with
+	// no adapter. The agentless box itself always takes the stop.
+	if got := agentReport(t, checkForProfile(parse(t, src), "none"), "none"); got.Bound.KeyCount() != 0 || len(got.Refused) != 0 {
 		t.Errorf("agentless: %+v", got)
+	}
+	if got := agentReport(t, rep, "none"); len(got.Refused) == 0 {
+		t.Errorf("missed the path for a profile without an adapter: %+v", got)
 	}
 	if got := refusedFor(rep, ""); !strings.Contains(got, "no screens for any other agent") {
 		t.Errorf("other agents: %q", got)

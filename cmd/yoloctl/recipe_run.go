@@ -173,7 +173,7 @@ says so (outcome=unconfirmed) and never runs it again.`,
 				}
 			}()
 			newSession := it.Source == recipe.SourceBuiltin && it.Name == "new-session"
-			needsScreen := recipe.NeedsScreen(r, fields["adapter"])
+			needsScreen := recipe.NeedsScreen(r, fields["agent"], fields["adapter"])
 			if needsScreen || armListener {
 				builtin := ""
 				if it.Source == recipe.SourceBuiltin {
