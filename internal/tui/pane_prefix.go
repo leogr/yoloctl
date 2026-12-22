@@ -82,13 +82,25 @@ func (m *model) prefixLayer(k tea.Key) (tea.Cmd, bool) {
 	}
 	modifier := k.Code >= tea.KeyLeftShift && k.Code <= tea.KeyIsoLevel5Shift
 	cmd, taken := m.prefixRoute(k, modifier)
-	if taken && !modifier && m.keyOwners[id] == nil {
-		if m.consumedKeys == nil {
-			m.consumedKeys = make(map[rune]bool)
-		}
-		m.consumedKeys[id] = true
+	if taken {
+		m.consumeKey(k)
 	}
 	return cmd, taken
+}
+
+// consumeKey keeps a host-owned physical key taken through repeats and release.
+func (m *model) consumeKey(k tea.Key) {
+	if k.Code >= tea.KeyLeftShift && k.Code <= tea.KeyIsoLevel5Shift {
+		return
+	}
+	id := keyIdentity(k)
+	if m.keyOwners[id] != nil {
+		return
+	}
+	if m.consumedKeys == nil {
+		m.consumedKeys = make(map[rune]bool)
+	}
+	m.consumedKeys[id] = true
 }
 
 // takeConsumedRelease reports whether a release ends a taken key's

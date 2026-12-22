@@ -105,8 +105,9 @@ running exec. The viewer’s window does not resize the exec PTY. The view
 accepts input only with `--interactive` and has no managed re-attach action.
 [89](#source-89)
 
-[FACT] Enter and **Close** dismiss an ended tab or pane. An ended
-`attach`/`box attach` view can re-attach in place. Pressing `r` or clicking
+[FACT] Enter, Ctrl+W and **Close** dismiss an ended tab or pane. Ended-pane
+keyboard actions require a fresh press. Its reported repeats and release stay
+consumed through the same key lifecycle. An ended `attach`/`box attach` view can re-attach in place. Pressing `r` or clicking
 **Re-attach** runs the same attach again (without `--new-session`) in the
 same pane slot. Nothing re-attaches on its own. Lifecycle auto-attach panes
 also offer ordinary `box attach` for their retained resolved target, including

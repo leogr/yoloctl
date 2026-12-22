@@ -1,6 +1,6 @@
 # TUI pane prefix
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited symbols when changing behavior.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes. Popup key ownership re-verified on tree `fbaf9f243b18` and accompanying changes.
 
 [FACT] `tui.yaml pane_prefix` (default `ctrl+q`) is a second reserved key
 beside the palette key. It is parsed as a chord: modifiers in any order, then
@@ -11,16 +11,20 @@ Ctrl chord. An unparsable prefix, or one equal to the palette key as a chord,
 falls back to the first of `Ctrl+Q`, `Ctrl+^` that differs from the palette
 key, with a persistent toast at startup. [1](#source-1) [2](#source-2)
 
-[FACT] Key precedence, first match wins: a browser prompt; the close popup;
-an open tab picker; the inert notice popup; an armed prefix; a resize repeat
-window; the prefix key; focused notice input; then ordinary routes. It arms from a child, a busy
+[FACT] The first matching key route wins. The browser prompt, space picker,
+close popup and Escape during a chrome drag precede the tab picker, inert
+notice popup, armed prefix, resize repeat window, prefix key, focused notice
+input and ordinary routes. It arms from a child, a busy
 console, the palette or an exited pane, not standalone, and opens the
 [pane menu](tui-pane-menu.md), which owns the keys, clicks, refusals and
 closing; the input line keeps its idle legend. Modifier reports do not
 disarm. A tab switch, host blur or a paste close it and then take their
 normal route. No timeout. A key these layers take stays taken through its repeats and release,
 after its state ends or focus moves; a key a child already owns keeps its
-release, and a repeat is never a pane key. [3](#source-3) [4](#source-4)
+release, and a repeat is never a pane key. The early popup and drag routes
+also take physical keys through release. While a popup remains open, its
+supported arrow repeats still scroll it. Dismissing it consumes the held key
+through focus restoration. Standalone attach also checks a consumed repeat before considering a pending prefix. [3](#source-3) [4](#source-4) [9](#source-9) [10](#source-10)
 
 [FACT] A second prefix goes, as a press and paired release, to the surface
 captured at arming: the child or the busy console. The editor ignores
@@ -82,3 +86,7 @@ narrow sizes, the idle legend and standalone. PTY tests skip without `fs.pty.all
 6. <a id="source-6"></a> [Prefix tests](../../internal/tui/pane_prefix_test.go#L1-L971) — `TestConsumedKeysStayConsumedThroughRepeatAndRelease`, `TestResizeRepeatWindow`, `TestOverlaysFollowTheRenderedLayout`, `TestPaneKeyTableIsTheMapping` and others.
 7. <a id="source-7"></a> [Tab picker](../../internal/tui/tab_picker.go#L1-L265) — `tabPicker`, `checkPicker`, `pickerOverlay`, `pickerKey`, `pickerClick`.
 8. <a id="source-8"></a> [Layout and input tests](../../internal/tui/panes/layout_test.go#L129-L176) — `TestKeyboardResizeKeepsNestedMinimum`, `TestFocusNextAndSwap`; `TestPrefixPaneKeys` in pane_input_test.go.
+
+9. <a id="source-9"></a> [Early key routes](../../internal/tui/tui.go#L1316-L1344) — `Update` records keys consumed by browser, space picker, close popup and chrome drag. `consumeKey` in internal/tui/pane_prefix.go applies the same modifier and child-owner rule as the prefix. `TestHeldDialogKeyStaysConsumed` in internal/tui/dialog_key_repeat_test.go and `TestConfirmPopupListScrolls` in confirm_close_test.go.
+
+10. <a id="source-10"></a> [Standalone keys](../../internal/tui/attach.go#L60-L108) — `attachedKey`; `TestHeldStandaloneBrowserEscapeStaysConsumed` in internal/tui/dialog_key_repeat_test.go. Checked on `79dadfe73870` with this change.

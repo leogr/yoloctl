@@ -1,6 +1,6 @@
 # TUI re-attach and view reopen
 
-Verification: `5ab92ee7f49123d5581438727083e6934618565f` and accompanying changes; follow's context channel on `9adb7f8cca6334f45fd0291c4058eb27df226787` and accompanying changes. Ended close buttons checked against `ca5bf102bdbb658d2f41b8ead982c005ed2b2218` and accompanying changes.
+Verification: `5ab92ee7f49123d5581438727083e6934618565f` and accompanying changes; follow's context channel on `9adb7f8cca6334f45fd0291c4058eb27df226787` and accompanying changes. Ended close buttons checked against `ca5bf102bdbb658d2f41b8ead982c005ed2b2218` and accompanying changes. Ended-key ownership checked on tree `fbaf9f243b18` and accompanying changes.
 
 [FACT] Ended panes offer explicit actions:
 - `attach`/`box attach`: **Re-attach**, regardless of exit status.
@@ -48,7 +48,9 @@ to avoid pane-close/UI-loop deadlock. Metadata launches nothing; replacements
 have separate Sessions. PTY output is not metadata. [8](#source-8) [9](#source-9)
 
 [FACT] **Close** on the last row dismisses an ended tab or pane through the
-same path as Enter and Ctrl+W. Closing an unfocused pane leaves the focused
+same path as Enter and Ctrl+W. A fresh Enter, Ctrl+W or `r` starts the action, and a taken key stays consumed
+through reported repeats and release, even after focus moves or a replacement
+starts. A repeat arriving from a live pane cannot start an ended-pane action. [12](#source-12) Closing an unfocused pane leaves the focused
 pane in scrollback if it was scrolled up. Close appears before **Re-attach**
 or **Reopen**, or alone when there is no resume action. If both buttons
 cannot fit, the resume button has priority when it fits. Each button requires
@@ -80,3 +82,4 @@ The end banner says `Press Enter to close` and appends any `EndHint`
 
 10. <a id="source-10"></a> [View classification and target pinning](../../internal/tui/reopen_args.go#L1) — `parseReopenView`, `plainInteractiveShell`, `pinReopenArgs`; `reopenSpace` in reopen_space.go preserves trusted native scope and the per-TUI pin; `startPane` passes and records pinned argv. Regressions in reopen_args_test.go, reopen_space_test.go and reopen_launch_test.go.
 11. <a id="source-11"></a> [Space view reconnect](../../internal/tui/spaceview/run.go#L17) — `Run`, `keepConnected` retry an unavailable stream without booting a VM.
+12. <a id="source-12"></a> [Ended key routing](../../internal/tui/tui.go#L1859-L1869) — `handleExitedTabKey` calls `consumeKey`; `prefixLayer`, `prefixRoute` and `takeConsumedRelease` in internal/tui/pane_prefix.go preserve ownership through the repeat and release. Tests in internal/tui/ended_key_repeat_test.go cover Enter, Ctrl+W and `r` with a raw PTY peer, including a held key from a different pane.

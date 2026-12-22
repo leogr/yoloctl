@@ -95,6 +95,9 @@ func (m *model) attachedKey(k tea.Key) (tea.Model, tea.Cmd) {
 		m.sendKey(t.Session, k, false)
 		return m, nil
 	}
+	if k.IsRepeat && m.consumedKeys[keyIdentity(k)] {
+		return m, nil
+	}
 	prefix := isPaletteKey(tea.KeyPressMsg(k), m.cfg.GetPaletteKey())
 	if m.attachPrefix != nil {
 		previous := *m.attachPrefix
@@ -119,8 +122,6 @@ func (m *model) attachedKey(k tea.Key) (tea.Model, tea.Cmd) {
 		}
 	} else if !prefix && (m.toastEscape(k) || m.toastActionKey(k)) {
 		m.consumeToastKey(k)
-		return m, nil
-	} else if k.IsRepeat && m.consumedKeys[keyIdentity(k)] {
 		return m, nil
 	} else if prefix {
 		m.attachPrefix = &k

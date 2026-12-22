@@ -351,8 +351,11 @@ func TestConfirmPopupListScrolls(t *testing.T) {
 	if o := m.activeOverlay(); o.h > m.viewRows() || !strings.Contains(text, "▸Keep   Close ") || !strings.Contains(text, "job00") || strings.Contains(text, "job29") {
 		t.Fatalf("bounded, buttons visible:\n%s", text)
 	}
-	_, _ = m.Update(key(tea.KeyDown, 0, ""))
-	_, _ = m.Update(key(tea.KeyDown, 0, ""))
+	down := key(tea.KeyDown, 0, "")
+	_, _ = m.Update(down)
+	down.IsRepeat = true
+	_, _ = m.Update(down)
+	_, _ = m.Update(tea.KeyReleaseMsg{Code: tea.KeyDown})
 	if text = view(m); strings.Contains(text, "job01") || !strings.Contains(text, "job02") || !strings.Contains(text, "▸Keep ") {
 		t.Fatalf("↓ scrolls the list by row:\n%s", text)
 	}

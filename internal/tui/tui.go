@@ -171,7 +171,7 @@ type model struct {
 	confirm             *closeConfirm            // the open "close a running command?" popup
 	keyOwners           map[rune]keyTerminal
 	toastKeys           map[rune]bool                      // toast-owned physical presses through release
-	consumedKeys        map[rune]bool                      // keys the prefix layers took, until their release
+	consumedKeys        map[rune]bool                      // host-owned keys, until their release
 	pastes              map[*term.Session][]*imagePasteKey // image pastes a Ctrl+C on their pane may stop
 	hostKitty           bool
 	hostGraphemes       bool // mirrors Bubble Tea's mode-2027 width negotiation
@@ -1328,17 +1328,21 @@ func (m *model) Update(msg tea.Msg) (next tea.Model, cmd tea.Cmd) {
 		} else if m.toastKeys[keyIdentity(key)] {
 			return m, nil
 		}
-		if cmd, handled := m.browserKey(normalizeHostKey(msg.Key(), m.hostKitty)); handled {
+		if cmd, handled := m.browserKey(key); handled {
+			m.consumeKey(key)
 			return m, cmd
 		}
 		if m.spacePicker != nil {
-			m.spacePickerKey(normalizeHostKey(msg.Key(), m.hostKitty))
+			m.consumeKey(key)
+			m.spacePickerKey(key)
 			return m, nil
 		}
 		if m.confirm != nil {
+			m.consumeKey(key)
 			return m, m.confirmKey(key) // modal: every key is its
 		}
 		if k := msg.Key(); m.chrome != nil && k.Code == tea.KeyEscape {
+			m.consumeKey(key)
 			m.cancelChrome() // Esc cancels a chrome drag and is consumed
 			return m, nil
 		}
@@ -1863,10 +1867,11 @@ func (m *model) handleRunningKey(k tea.Key, paletteKey bool) (tea.Model, tea.Cmd
 // every other key is inert.
 func (m *model) handleExitedTabKey(k tea.Key) {
 	switch {
-	case k.Code == tea.KeyEnter,
-		k.Code == 'w' && k.Mod&tea.ModCtrl != 0:
+	case !k.IsRepeat && (k.Code == tea.KeyEnter || k.Code == 'w' && k.Mod&tea.ModCtrl != 0):
+		m.consumeKey(k)
 		m.closeEndedPane(m.tabs.Current(), m.tabs.Focused())
-	case k.Code == 'r' && k.Mod&^(tea.ModCapsLock|tea.ModNumLock) == 0:
+	case !k.IsRepeat && k.Code == 'r' && k.Mod&^(tea.ModCapsLock|tea.ModNumLock) == 0:
+		m.consumeKey(k)
 		m.reattachPane(m.tabs.Current(), m.tabs.Focused())
 	case k.Code == tea.KeyPgUp:
 		page := max(m.viewRows()-1, 1)
