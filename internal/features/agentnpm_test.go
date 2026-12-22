@@ -116,10 +116,10 @@ func TestAgentNpmInstallQuotesThePackage(t *testing.T) {
 
 func TestOpenCodeCheckFollowsItsPrefix(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	if out := render(t, "opencode"); !strings.Contains(out, "test -x /home/sandbox/.npm-global/lib/node_modules/opencode-ai/bin/opencode.exe") {
+	if out := render(t, "opencode"); !strings.Contains(out, "test -x /home/sandbox/.npm-global/lib/node_modules/@opencode/cli/bin/opencode.exe") {
 		t.Fatalf("OpenCode tool check:\n%s", out)
 	}
-	if out := render(t, "opencode", AgentNpmRuntime("opencode-ai")); !strings.Contains(out, "test -x /opt/yoloctl/npm/lib/node_modules/opencode-ai/bin/opencode.exe") {
+	if out := render(t, "opencode", AgentNpmRuntime("@opencode/cli")); !strings.Contains(out, "test -x /opt/yoloctl/npm/lib/node_modules/@opencode/cli/bin/opencode.exe") {
 		t.Fatalf("OpenCode agent check:\n%s", out)
 	}
 }

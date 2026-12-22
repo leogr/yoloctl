@@ -1229,10 +1229,7 @@ func TestAllocatedResumeAfterModelSave(t *testing.T) {
 					}
 					selection := f.marker[cfg.Name].ModelSelection
 					if !fresh {
-						reason := "The saved request is for a new conversation. yoloctl asked the agent to resume the previous conversation."
-						if agent == "opencode" {
-							reason = "resuming with the conversation's native selection"
-						}
+						const reason = "The saved request is for a new conversation. yoloctl asked the agent to resume the previous conversation."
 						if got.Launch.Generation != reserved.Generation || got.Launch.Token != reserved.Token || got.Target() != id || f.resumeIDs[0] != id || !slices.Contains(f.starts[0], id) || selection == nil || selection.Reason != reason {
 							t.Fatalf("retry %+v %+v %q", got, selection, f.starts[0])
 						}
@@ -1252,8 +1249,10 @@ func TestAllocatedResumeAfterModelSave(t *testing.T) {
 						if selection != nil {
 							t.Fatalf("Codex uses requirements: %+v", selection)
 						}
-					} else if selection == nil || selection.Model == "" || selection.Effort != cfg.Effort || !slices.Contains(f.starts[0], selection.Model) {
+					} else if selection == nil || selection.Model == "" || selection.Effort != cfg.Effort || !slices.Contains(f.starts[0], selection.Model) && agent != "opencode" {
 						t.Fatalf("missing fresh selection: %+v %q", selection, f.starts[0])
+					} else if agent == "opencode" && !strings.Contains(openCodeLaunchConfig(t, f.starts[0]), `"model":{"model":"model-b","providerID":"one","variant":"high"}`) {
+						t.Fatalf("missing fresh configuration: %q", f.starts[0])
 					}
 				})
 			}

@@ -214,34 +214,49 @@ func TestNewSessionTracksTheNewRunAndNeverRepeatsRestart(t *testing.T) {
 
 func TestNewSessionOpenCodeUsesRoleAndSameRootBinding(t *testing.T) {
 	r := builtinRecipe(t, "new-session")
-	for _, tc := range []struct{ role, input, want string }{
-		{"messages", "", OutcomeOK},
-		{"mentions", "", OutcomeOK},
-		{"messages", "messages", OutcomeOK},
-		{"messages", "mentions", OutcomeNeedsHuman},
+	for _, tc := range []struct {
+		role, input, want string
+		fromHome          bool
+	}{
+		{"messages", "", OutcomeOK, false},
+		{"messages", "", OutcomeOK, true},
+		{"mentions", "", OutcomeOK, false},
+		{"messages", "messages", OutcomeOK, false},
+		{"messages", "mentions", OutcomeNeedsHuman, false},
 	} {
 		t.Run(tc.role+"/"+tc.input, func(t *testing.T) {
-			old := Frame{Rows: 3, Cols: 80, Lines: []string{"", "  ┃", "ctrl+p commands"}, CursorRow: 1, CursorCol: 5}
-			home := Frame{Rows: 3, Cols: 80, Lines: []string{"", "   ┃", "tab agents    ctrl+p commands"}, CursorRow: 1, CursorCol: 6}
-			a, b := newFakeAgent(t, old), newFakeAgent(t, home)
+			frames := openCodeMeasuredFrames(t)
+			old, home := frames[11], frames[7]
+			source := old
+			if tc.fromHome {
+				source = home
+			}
+			a, b := newFakeAgent(t, source), newFakeAgent(t, home)
 			b.onText = func(f *fakeAgent, text string) []Frame { return []Frame{typedOn(f.frame, text)} }
 			newTerm := &scripted{fakeAgent: b, after: map[string]Frame{"enter": old}}
 			now := time.Now()
 			restarts := 0
 			run := Run{Recipe: r, Name: "new-session", Source: SourceBuiltin, Inputs: map[string]string{"wake": tc.input, "interrupt": "no"}, Box: Box{
 				Fields: map[string]string{"agent": "opencode", "adapter": "opencode"}, Terminal: a,
-				RestartNewSession: func(context.Context, NewSessionRestartProof) (Terminal, error) {
+				RestartNewSession: func(_ context.Context, proof NewSessionRestartProof) (Terminal, error) {
+					if proof.ForegroundHome != tc.fromHome || proof.ForegroundDirectory != "/work" || proof.ForegroundAt.IsZero() {
+						t.Fatalf("restart proof = %+v", proof)
+					}
 					restarts++
 					return newTerm, nil
 				},
 				NewSession: func(context.Context, string) (NewSessionEvidence, error) {
 					e := NewSessionEvidence{Wake: tc.role, Kind: "subscribe", CanRestart: true, StatusRead: true,
-						Connected: true, Enrollment: "enrolled", ReadAt: now, ForegroundAt: now}
+						Connected: true, Enrollment: "enrolled", ReadAt: now, ForegroundAt: now, ForegroundState: "idle"}
 					switch {
 					case restarts == 0:
 						e.Foreground = NewSessionForeground{ID: "original", Directory: "/work"}
+						if tc.fromHome {
+							e.Home, e.Foreground.ID = true, ""
+						}
 					case len(b.events) < 2:
 						e.Home = true
+						e.Foreground.Directory = "/work"
 					default:
 						e.Foreground = NewSessionForeground{ID: "replacement", Directory: "/work"}
 						e.Consumer = NewSessionConsumer{Kind: e.Kind, PID: 29, Since: now.Add(time.Second), Wake: tc.role}
@@ -558,5 +573,44 @@ func TestNewSessionKickoffFitsTheDefaultHolder(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestOpenCodeRecipeRequiresTheSameRouteThroughKickoff(t *testing.T) {
+	now := time.Now()
+	home := NewSessionEvidence{Foreground: NewSessionForeground{Directory: "/work"}, Home: true, ForegroundAt: now}
+	proof := newSessionProof{old: home.Foreground, oldHome: true, oldAt: now, freshRoute: home.Foreground, freshHome: true, freshAt: now, checkedAt: now}
+	if !proof.sameOldRoute(home) || !proof.sameFreshRoute(home) {
+		t.Fatal("proved Home must be usable")
+	}
+	advanced := home
+	advanced.ForegroundAt = now.Add(time.Second)
+	if !proof.sameOldRoute(advanced) || !proof.sameFreshRoute(advanced) {
+		t.Fatal("a newer sample of the same Home must be usable")
+	}
+	for _, change := range []func(*NewSessionEvidence){
+		func(e *NewSessionEvidence) { e.Foreground.Directory = "/other" },
+		func(e *NewSessionEvidence) { e.ForegroundAt = now.Add(-time.Second) },
+		func(e *NewSessionEvidence) { e.ForegroundAt = time.Time{} },
+		func(e *NewSessionEvidence) { e.Home = false },
+		func(e *NewSessionEvidence) { e.Foreground.ID = "other" },
+	} {
+		changed := home
+		change(&changed)
+		if proof.sameOldRoute(changed) || proof.sameFreshRoute(changed) {
+			t.Fatalf("changed Home was accepted: %+v", changed)
+		}
+	}
+	root := NewSessionEvidence{Foreground: NewSessionForeground{ID: "root", Directory: "/work"}, ForegroundAt: now.Add(time.Second)}
+	if proof.routedHandoff(root) {
+		t.Fatal("Home must not acquire a different foreground before submission")
+	}
+	proof.armSubmitted = true
+	if !proof.routedHandoff(root) {
+		t.Fatal("first root after the kickoff was not accepted")
+	}
+	root.Foreground.Directory = "/elsewhere"
+	if proof.routedHandoff(root) {
+		t.Fatal("first root in a different directory was accepted")
 	}
 }

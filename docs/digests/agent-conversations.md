@@ -99,8 +99,8 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
 5. <a id="source-5"></a> [layout.go](../../internal/layout/layout.go#L359) — `BoxSessionPath`.
 6. <a id="source-6"></a> [record.go](../../internal/agentsession/record.go#L90) — `Record`, `Validate`, `Load`, `Remove`, `save`, `retire`, `Target`.
 7. <a id="source-7"></a> [launch.go](../../internal/agentsession/launch.go#L15-L96) — `BoxLock`, `LoadLocked`, `Save`; destroy in cmd/yoloctl agentbox.go `removeAgentboxConfig`.
-8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L194-L421) — `plan`, `launch`, `checkOwner` and `namesConversation`.
-9. <a id="source-9"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L540-L574) — `bindLiveLaunch` and `sessionMayRun`.
+8. <a id="source-8"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L194-L415) — `plan`, `launch`, `checkOwner` and `namesConversation`.
+9. <a id="source-9"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L534-L568) — `bindLiveLaunch` and `sessionMayRun`.
 10. <a id="source-10"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L173-L190) — `noteExit` and `exitHint`.
 11. <a id="source-11"></a> [status.go](../../internal/agentsession/status.go#L22) — `Status` and its view types, `Describe`, `Line`.
 12. <a id="source-12"></a> [boxstate.go](../../internal/boxstate/boxstate.go#L153-L232) — `Box.Conversation`, resolver hook; projected at L485–L487 after inventory.
@@ -119,7 +119,7 @@ fixtures; no real Claude, VM, crash or reboot is exercised.
     [agentbox.go L1029–1033](../../cmd/yoloctl/agentbox.go#L1029-L1033).
 25. <a id="source-25"></a> [Lifecycle session tests](../../cmd/yoloctl/agentbox_start_session_test.go#L326) — detached starts, preflight, holder reuse, changed runs, malformed prompt and endpoint-restart inspections, recreate and offer boundaries.
 26. <a id="source-26"></a> [Prompt inspection](../../cmd/yoloctl/box_prompt.go#L22-L51) — `prepareSessionPrompt`; role publication and retirement are in `applyBoxChange` (cmd/yoloctl/agentbox_reconcile.go). `sessionStartModeOf` and `mainRecordFn` use the same check in session_client.go via `inspectSessionRun`. See also `TestRunningPrivilegedSessionNeverRestartsTheBox` in expected_run_test.go.
-27. <a id="source-27"></a> [Detached startup sampling](../../internal/agentsession/apply.go#L167-L260) — `StartupObservation` folds a private record and retains the deciding report.
+27. <a id="source-27"></a> [Detached startup sampling](../../internal/agentsession/apply.go#L173-L218) — `StartupObservation` folds a private record and retains the deciding report.
 28. <a id="source-28"></a> [Set and edit session tests](../../cmd/yoloctl/set_edit_session_test.go#L87-L333) — set on missing, confined, drifted, in-sync, restarted, failed and agentless OpenCode and Pi boxes; local and controller edit as host and operator; the allocated run bound through the real ensure, with a stop or a new start in the gap.
 29. <a id="source-29"></a> [Create, copy and help tests](../../cmd/yoloctl/create_session_test.go#L18) — detached, nonterminal, terminal attach, manifest-only and agentless forms; the proposed help words.
 30. <a id="source-30"></a> [Port session tests](../../cmd/yoloctl/port_session_test.go#L15) — an absent mapping on a missing container creates it and starts the session without a no-op claim; in-sync port changes start nothing.

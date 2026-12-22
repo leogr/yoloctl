@@ -5,9 +5,10 @@ Requires Python with PTYs and a disposable box or Linux host. The fixture
 uses a private home, one shared SQLite account and a synthetic local model.
 In a composed disposable box, pass the active controller-issued --generation.
 Pass --binary, --source and --reporter to exercise the checkout's plugins with
-a stock binary and a writable fixture root; --reporter is the reporter's test
-build (make test-agent-observe builds it as bin/agent-observe-target/release/
-agent-observe-harness), which writes under the fixture's own directories.
+a stock binary and a writable fixture root. With the default build directory,
+make test-agent-observe builds the reporter's test executable at
+bin/agent-observe-target/$(uname -m)-unknown-linux-musl/release/agent-observe-harness.
+It writes under the fixture's own directories.
 """
 
 import argparse
@@ -18,7 +19,9 @@ import json
 import os
 from pathlib import Path
 import pty
+import re
 import select
+import signal
 import stat
 import struct
 import subprocess
@@ -27,6 +30,7 @@ import termios
 import threading
 import time
 
+PROMPT_EVENTS = {"opencode_candidate", "opencode_foreground"}
 SUPPORT = Path("/usr/local/share/yoloctl/opencode")
 OBSERVATION = Path("/run/yoloctl/agent")
 WRITER = "/usr/local/libexec/yoloctl/agent-observe-opencode"
@@ -88,21 +92,23 @@ def prepared_generation(number):
         info.st_uid, info.st_gid
     ) != (os.geteuid(), os.getegid()):
         raise SystemExit(f"{path} is not the sandbox's private controller-prepared generation")
-    if any(path.iterdir()):
-        raise SystemExit(f"{path} already contains evidence. Use an untouched generation in the disposable box.")
+    # Home can already have runtime samples. Never reuse a generation
+    # in which someone has actually sent a prompt.
+    if any(json.loads(line)["event"] in PROMPT_EVENTS for line in report_lines(path / "events.0.jsonl")):
+        raise SystemExit(f"{path} already contains prompt evidence. Use a fresh disposable generation.")
     return path
 
 
 class TUI:
-    def __init__(self, binary, env, project, gen_dir, args):
+    def __init__(self, binary, env, project, gen_dir, args, size):
         self.events = gen_dir / "events.0.jsonl"
         self.previous_lines = len(report_lines(self.events))
         self.output = bytearray()
         self.master, slave = pty.openpty()
         try:
-            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 100, 0, 0))
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", *size, 0, 0))
             self.proc = subprocess.Popen(
-                [binary, "--model", "fixture/smoke", *args],
+                [binary, *args, "--standalone", "--auto"],
                 env=env, cwd=project, stdin=slave, stdout=slave, stderr=slave,
                 start_new_session=True,
             )
@@ -114,9 +120,15 @@ class TUI:
 
     def close(self):
         if self.proc.poll() is None:
-            self.proc.kill()
-        self.proc.wait()
-        os.close(self.master)
+            self.proc.terminate()
+        try:
+            self.proc.wait(timeout=120)
+        except subprocess.TimeoutExpired:
+            os.killpg(self.proc.pid, signal.SIGKILL)
+            self.proc.wait()
+            raise
+        finally:
+            os.close(self.master)
 
     def wait(self, ready, description):
         deadline = time.monotonic() + 120
@@ -127,37 +139,39 @@ class TUI:
                 except OSError:
                     break
         if not ready():
-            tail = self.output[-2000:].decode(errors="replace")
-            raise AssertionError(f"{description}: exit {self.proc.poll()}\n{tail}")
+            raise AssertionError(f"{description}: exit {self.proc.poll()}")
 
     def see(self, text):
-        self.wait(lambda: text.encode() in self.output, f"waiting for {text!r}")
+        self.wait(lambda: text.encode() in self.transcript(), f"waiting for {text!r}")
+
+    def transcript(self):
+        return re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", self.output)
 
     def type(self, text):
         os.write(self.master, text.encode() + b"\r")
 
     def reports(self):
         rows = (json.loads(line) for line in report_lines(self.events)[self.previous_lines:])
-        return [row for row in rows if row["pid"] == self.proc.pid]
+        return [row for row in rows if row["pid"] == self.proc.pid and row["event"] in PROMPT_EVENTS]
 
-    def confirmed(self, events=None):
-        expected = events or {"opencode_candidate", "opencode_foreground"}
-        self.wait(lambda: len(self.reports()) >= len(expected), "waiting for prompt evidence")
+    def confirmed(self):
+        self.wait(lambda: len(self.reports()) >= 2, "waiting for prompt evidence")
         records = self.reports()
-        assert {rec["event"] for rec in records} == expected, records
-        assert {rec["pid"] for rec in records} == {self.proc.pid}, records
+        assert len(records) == 2 and {rec["event"] for rec in records} == PROMPT_EVENTS, records
         assert len({rec["prompt_id"] for rec in records}) == 1, records
         assert len({rec["session_id"] for rec in records}) == 1, records
-        return records[0]["session_id"]
+        assert len({rec["ts"] for rec in records}) == 1, records
+        return records[0]["session_id"], records[0]["prompt_id"]
 
 
 def stage_plugins(source, fixture, observations, reporter):
     dest = fixture / "plugins"
     dest.mkdir()
     writer = dest / "observe"
-    for name in ("server", "tui", "foreground", "writer"):
+    for name in ("server", "tui", "foreground", "runtime", "writer"):
         text = (source / f"internal/features/opencode-resume-{name}.mjs").read_text()
-        (dest / f"resume-{name}.mjs").write_text(text.replace(WRITER, str(writer)))
+        installed = f"{name}.js" if name in ("server", "tui") else f"resume-{name}.mjs"
+        (dest / installed).write_text(text.replace(WRITER, str(writer)))
     # The test build picks the OpenCode mode by its name, as the image's link.
     mode = dest / "agent-observe-opencode"
     mode.symlink_to(reporter.resolve())
@@ -165,32 +179,18 @@ def stage_plugins(source, fixture, observations, reporter):
                       f'AGENT_OBSERVE_TEST_ROOT="{observations}" AGENT_OBSERVE_TEST_TMP="{fixture}" \\\n'
                       f'AGENT_OBSERVE_TEST_DAEMON_DIR="{fixture}/codex-daemon-%d" exec "{mode}"\n')
     writer.chmod(0o700)
-    (dest / "tui.json").write_text(json.dumps({"plugin": [(dest / "resume-tui.mjs").as_uri()]}))
     return dest
 
 
-def add_explicit_id_fixture(root, support):
-    """Submit a real SDK request with an explicit user-message ID."""
-    fixture = root / "explicit-id.mjs"
-    tui_uri = (support / "resume-tui.mjs").as_uri()
-    fixture.write_text('''export default {
-  id: "yoloctl-smoke-explicit-id",
-  tui: async (api) => {
-    const sessionID = api.route.current.params?.sessionID;
-    if (!sessionID) return;
-    const time = ((BigInt(Date.now()) << 12n) & 0xffffffffffffn).toString(16).padStart(12, "0");
-    const messageID = "msg_" + time + "fixture1234567";
-    void api.client.session.prompt({
-      sessionID, messageID,
-      model: { providerID: "fixture", modelID: "smoke" },
-      parts: [{ type: "text", text: "explicit ID from the test plugin" }],
-    }, { throwOnError: true });
-  },
-};
-''')
-    config = root / "combined-tui.json"
-    config.write_text(json.dumps({"plugin": [tui_uri, fixture.as_uri()]}))
-    return str(config)
+def exported_users(binary, env, project, sid):
+    # Ordinary V2 input already has a message ID. Compare both reports
+    # with the committed user messages, independently of plugin state.
+    data = subprocess.check_output(
+        [binary, "session", "--standalone", "export", sid], env=env, cwd=project, timeout=120
+    )
+    history = json.loads(data)
+    assert history["info"]["id"] == sid
+    return [(message["id"], message["text"]) for message in history["messages"] if message["type"] == "user"]
 
 
 def main():
@@ -218,13 +218,17 @@ def main():
         project.mkdir()
         config = {
             "share": "disabled",
-            "plugin": [(support / "resume-server.mjs").as_uri()],
-            "compaction": {"auto": False},
-            "provider": {
+            "plugins": [support.as_uri()],
+            "model": {"providerID": "fixture", "model": "smoke"},
+            "policies": [
+                {"action": "provider.use", "resource": "*", "effect": "deny"},
+                {"action": "provider.use", "resource": "fixture", "effect": "allow"},
+            ],
+            "providers": {
                 "fixture": {
-                    "npm": "@ai-sdk/openai-compatible",
+                    "package": "@opencode/ai/providers/openai-compatible",
                     "name": "Local model",
-                    "options": {
+                    "settings": {
                         "baseURL": f"http://127.0.0.1:{provider.server_port}/v1",
                         "apiKey": "synthetic",
                     },
@@ -237,15 +241,14 @@ def main():
             "XDG_DATA_HOME": str(home / "data"), "XDG_STATE_HOME": str(home / "state"),
             "XDG_CONFIG_HOME": str(home / "config"), "XDG_CACHE_HOME": str(home / "cache"),
             "OPENCODE_CONFIG_CONTENT": json.dumps(config),
-            "OPENCODE_TUI_CONFIG": str(support / "tui.json"),
             "OPENCODE_DISABLE_AUTOUPDATE": "true", "OPENCODE_DISABLE_MODELS_FETCH": "true",
-            "OPENCODE_DISABLE_LSP_DOWNLOAD": "true", "NO_PROXY": "localhost,127.0.0.1",
+            "NO_PROXY": "localhost,127.0.0.1",
             "NPM_CONFIG_OFFLINE": "true",
         }
         generation = 0
 
         @contextlib.contextmanager
-        def launch(*options):
+        def launch(*options, size=(32, 100)):
             nonlocal generation
             if prepared is None:
                 generation += 1
@@ -256,48 +259,40 @@ def main():
                 # The managed launcher owns generation creation and cleanup.
                 # All fixture workers can append here and are separated by PID.
                 gen_dir, number = prepared, args.generation
-            tui = TUI(binary, dict(env, YOLOCTL_AGENT_GEN=str(number)), project, gen_dir, options)
+            tui = TUI(binary, dict(env, YOLOCTL_AGENT_GEN=str(number)), project, gen_dir, options, size)
             try:
                 yield tui
             finally:
                 tui.close()
 
-        marker_a = "first marker from A"
-        marker_b = "first marker from B"
+        marker_a = "yolo-first-A"
+        marker_b = "yolo-first-B"
+        # OpenCode 2 submits --prompt itself. Never send a second Enter.
         with launch("--prompt", marker_a) as a:
-            a.see(marker_a)
-            a.type("")
-            id_a = a.confirmed()
+            id_a, first_a = a.confirmed()
             a.see("response from the local fixture")
-            with launch("--prompt", marker_b) as b:
-                b.see(marker_b)
-                b.type("")
-                id_b = b.confirmed()
+            with launch("--prompt", marker_b, size=(24, 80)) as b:
+                id_b, first_b = b.confirmed()
                 b.see("response from the local fixture")
                 assert id_a and id_b and id_a != id_b
-                assert len(a.reports()) == 2, a.reports()
-        for sid, own, other in [(id_a, marker_a, marker_b), (id_b, marker_b, marker_a)]:
+                assert first_a and first_b and first_a != first_b
+                assert len(a.reports()) == len(b.reports()) == 2
+        for sid, first, own, other in [(id_a, first_a, marker_a, marker_b), (id_b, first_b, marker_b, marker_a)]:
+            follow_up = "follow-" + first
             with launch("--session", sid) as tui:
                 tui.see(own)
-                assert other.encode() not in tui.output
+                assert other.encode() not in tui.transcript()
                 assert tui.reports() == [], "a bare resume must wait for an accepted prompt"
-                tui.type("follow-up")
-                assert tui.confirmed() == sid
+                tui.type(follow_up)
+                resumed, second = tui.confirmed()
+                assert resumed == sid and second != first
                 tui.wait(
-                    lambda: any("follow-up" in str(r["messages"]) and own in str(r["messages"])
+                    lambda: any(follow_up in str(r["messages"]) and own in str(r["messages"])
                                 and other not in str(r["messages"]) for r in provider.requests),
                     "waiting for the model request with the exact previous history",
                 )
-        print("PASS: two private OpenCode workers learned separate roots in one account and resumed only their own history")
-        env["OPENCODE_TUI_CONFIG"] = add_explicit_id_fixture(root, support)
-        with launch("--session", id_b) as tui:
-            assert tui.confirmed({"opencode_foreground"}) == id_b
-            tui.wait(
-                lambda: any("explicit ID from the test plugin" in str(r["messages"]) for r in provider.requests),
-                "waiting for OpenCode to process the explicit-ID prompt",
-            )
-            assert [record["event"] for record in tui.reports()] == ["opencode_foreground"]
-        print("PASS: the explicit-ID prompt reached the model and produced only the foreground half")
+            assert exported_users(binary, env, project, sid) == [(first, own), (second, follow_up)]
+        print("PASS: two private OpenCode 2 workers, exact foreground and message IDs, separate histories on one account")
 
 
 if __name__ == "__main__":

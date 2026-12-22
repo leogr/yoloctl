@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -79,10 +80,14 @@ type LaunchSnapshot struct {
 // RecipeForeground is the holder-scoped private evidence read only by a
 // recipe and its pre-stop checks. It is never included in the report sample.
 type RecipeForeground struct {
-	Session      string    `json:"session"`
-	ForegroundAt time.Time `json:"foreground_at"`
-	State        string    `json:"state"`
-	StateAt      time.Time `json:"state_at"`
+	Session             string    `json:"session"`
+	ForegroundAt        time.Time `json:"foreground_at"`
+	State               string    `json:"state"`
+	StateAt             time.Time `json:"state_at"`
+	Home                bool      `json:"home"`
+	Directory           string    `json:"directory"`
+	CompactionStartedAt time.Time `json:"compaction_started_at"`
+	CompactedAt         time.Time `json:"compacted_at"`
 }
 
 func readLaunchFile(dir, selector, name string, uid int, limit int64) ([]byte, error) {
@@ -117,11 +122,14 @@ type launchWitness struct {
 	V        int    `json:"v"`
 	Revision uint64 `json:"revision"`
 	RecipeForeground
-	EndedAt    time.Time `json:"ended_at"`
-	Prompt     string    `json:"prompt"`
-	PromptAt   time.Time `json:"prompt_at"`
-	IdentityAt time.Time `json:"identity_at"`
-	FinalAt    time.Time `json:"final_at"`
+	EndedAt        time.Time `json:"ended_at"`
+	Prompt         string    `json:"prompt"`
+	PromptAt       time.Time `json:"prompt_at"`
+	IdentityAt     time.Time `json:"identity_at"`
+	FinalAt        time.Time `json:"final_at"`
+	OpenCodePID    int       `json:"opencode_pid"`
+	OpenCodeSample uint64    `json:"opencode_sample"`
+	OpenCodeAt     time.Time `json:"opencode_at"`
 }
 
 func readLaunchWitness(dir, selector string, uid int) (launchWitness, error) {
@@ -220,6 +228,31 @@ func ReadRecipeForeground(dir, selector string, uid int) (RecipeForeground, erro
 		return RecipeForeground{}, unavailable("no verified recipe foreground report")
 	}
 	return witness.RecipeForeground, nil
+}
+
+// ReadOpenCodeRecipeForeground uses the same private launch leaf as the
+// UUID adapters, with OpenCode's native route and visit requirements.
+func ReadOpenCodeRecipeForeground(dir, selector string, uid int) (RecipeForeground, error) {
+	witness, err := readLaunchWitness(dir, selector, uid)
+	if err != nil || !witness.validOpenCodeForeground() {
+		return RecipeForeground{}, unavailable("no verified recipe foreground report")
+	}
+	return witness.RecipeForeground, nil
+}
+
+func (w launchWitness) validOpenCodeForeground() bool {
+	if w.OpenCodePID < 1 || w.OpenCodeSample == 0 || !w.EndedAt.IsZero() ||
+		w.ForegroundAt.IsZero() || !StorableTime(w.ForegroundAt) || !path.IsAbs(w.Directory) || strings.ContainsAny(w.Directory, "\x00\r\n") ||
+		w.Home && w.Session != "" || !w.Home && !agentprofile.ValidSessionID(agentprofile.SessionIDFormatOpenCode, w.Session) ||
+		w.State != "" && (!ValidState(w.State) || w.StateAt.IsZero() || !StorableTime(w.StateAt) || w.StateAt.Before(w.ForegroundAt)) {
+		return false
+	}
+	if w.CompactionStartedAt.IsZero() && w.CompactedAt.IsZero() {
+		return true
+	}
+	return !w.Home && !w.CompactionStartedAt.IsZero() && !w.CompactedAt.IsZero() &&
+		StorableTime(w.CompactionStartedAt) && StorableTime(w.CompactedAt) &&
+		!w.CompactedAt.Before(w.CompactionStartedAt) && !w.CompactedAt.After(w.ForegroundAt)
 }
 
 func (w launchWitness) validForeground() bool {

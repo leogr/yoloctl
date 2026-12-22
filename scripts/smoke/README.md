@@ -624,15 +624,19 @@ The phases are:
   need separate validation with a disposable account. Record Pi and terminal
   versions; the default smoke does not use real credentials.
 
-- `smoke-opencode`: latest npm native executable and ripgrep, executable-scoped
-  provider/registry HTTPS (including scoped npm URLs) with attributed curl/Node denials, native import refusal,
-  create-time secret replacement, and account state across box/VM replacement.
-  A local deterministic provider runs the real CLI, exercises shell tools without
-  a PTY grant, requires the npm plugin SDK installation and a controlled plugin
-  hook, checks operator skill discovery, and resumes its saved SQLite
-  session after VM replacement. A separate fresh managed holder checks the
-  literal qualified model and submitted `build` default variant in inspect;
-  clearing the saved request leaves that holder’s launch evidence intact.
+- `smoke-opencode` compares the native version with the installed
+  `@opencode/cli` package and checks ripgrep, provider and registry HTTPS
+  (including scoped npm URLs), attributed curl and Node denials, OpenCode 2
+  import and status refusals, create-time secret replacement and account
+  state across box and VM replacement. A local deterministic provider runs
+  the real CLI and exercises the shell tool without a PTY grant. It checks
+  a request hook loaded by the built-in plugin SDK, operator skill discovery
+  and exact session resume after VM replacement. A fresh holder checks the
+  qualified model and effort submitted through OpenCode config in inspect.
+  The fixture expects both to be unmapped. With an installed model list,
+  the source is OpenCode and the version must match the installed CLI.
+  Without a list, the source is `opencode config` with no version. Clearing
+  the saved request leaves that holder’s launch evidence intact.
   The loopback CLI fixture and launch check do not test full-TUI first-turn
   variant precedence. Compare the native and managed TUI on a disposable
   account with and without a remembered variant for that check.
@@ -642,9 +646,11 @@ The phases are:
   interactive resize, cancellation and detach/reattach need separate validation.
   Record the installed OpenCode and terminal versions.
 
-The separate `opencode-session.py` smoke checks two private TUI workers on one
-disposable account database. It captures each first prompt and verifies that
-each exact-ID restart restores its own history. For the installed reporters,
+The separate `opencode-session.py` smoke runs standalone OpenCode 2 clients at
+100×32 and 80×24 on one disposable account database. A loopback model receives
+both workers’ first prompts. After each exact-ID restart it must see that
+worker’s own history. The smoke compares the two prompt reports from each TUI
+with the actual user IDs in its session export. For the installed reporters,
 use a fresh disposable OpenCode box and account with `fs.pty.allocate`. In
 one terminal, attach and leave the managed OpenCode home prompt idle. The
 controller prepares that launch's private observation generation. In a

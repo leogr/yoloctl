@@ -185,6 +185,12 @@ func (sc Screen) match(f Frame, cursorRow string, inputs map[string]string) (boo
 			return false, nil
 		}
 	}
+	if sc.CursorPrefix != "" {
+		re, err := Pattern(sc.CursorPrefix, inputs)
+		if err != nil || !re.MatchString(cellPrefix(cursorLine(f), f.CursorCol)) {
+			return false, err
+		}
+	}
 	if sc.CursorBorder != "" {
 		re, err := Pattern(sc.CursorBorder, inputs)
 		if err != nil || !cursorBorder(f, re) {

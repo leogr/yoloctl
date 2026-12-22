@@ -26,23 +26,37 @@ type OpenCodeAIRC struct {
 	State     string    `json:"state"`
 }
 
-func ReadOpenCodeAIRC(dir string, generation uint64, uid int) (c OpenCodeAIRC, err error) {
+func ReadOpenCodeAIRC(dir string, generation uint64, uid int) (OpenCodeAIRC, error) {
 	if generation == 0 {
-		return c, ErrUnavailable
+		return OpenCodeAIRC{}, ErrUnavailable
 	}
 	root, err := openRoot(dir)
 	if err != nil {
-		return c, err
+		return OpenCodeAIRC{}, err
 	}
 	defer func() { _ = unix.Close(root) }()
 
 	raw, info, err := safepath.ReadFileInfo(dir, filepath.Join(genName(generation), openCodeAIRCFile), LineBytes)
 	if err != nil {
-		return c, err
+		return OpenCodeAIRC{}, err
 	}
 	if !singleOwned(info, uid) || info.Mode().Perm() != 0o600 {
-		return c, errors.New("the OpenCode listener report is not private")
+		return OpenCodeAIRC{}, errors.New("the OpenCode listener report is not private")
 	}
+	return decodeOpenCodeAIRC(raw)
+}
+
+// ReadLaunchOpenCodeAIRC reads the same report from the private folder of an
+// unmanaged launch. Only a recipe uses it.
+func ReadLaunchOpenCodeAIRC(dir, selector string, uid int) (OpenCodeAIRC, error) {
+	raw, err := readLaunchFile(dir, selector, openCodeAIRCFile, uid, LineBytes)
+	if err != nil {
+		return OpenCodeAIRC{}, err
+	}
+	return decodeOpenCodeAIRC(raw)
+}
+
+func decodeOpenCodeAIRC(raw []byte) (c OpenCodeAIRC, err error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&c); err != nil {

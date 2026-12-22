@@ -521,7 +521,6 @@ func TestCompactReadsRecordedNegativeResults(t *testing.T) {
 	for _, tt := range []struct{ agent, label, line string }{
 		{agent: "claude", label: "claude_empty", line: "  ⎿  Not enough messages to compact."},
 		{agent: "codex", label: "codex_cancelled", line: "■ Conversation interrupted - use /feedback if something went wrong"},
-		{agent: "opencode", label: "opencode_cancelled", line: "  ▣  Compaction · Fixture · interrupted"},
 	} {
 		t.Run(tt.agent, func(t *testing.T) {
 			for _, branch := range r.Steps {

@@ -17,27 +17,34 @@ function readFacts(session, memory) {
   }
 }
 
-export default async function yoloctlTeamFacts() {
+async function setup(ctx) {
+  if (!process.env.YOLOCTL_TEAM_SELECTOR) return;
   const memory = new Map();
-  return {
-    event: ({ event }) => {
-      if (event.type === "session.compacted" || event.type === "tui.session.select") {
-        memory.delete(event.properties.sessionID);
-      }
-    },
-    "chat.message": ({ sessionID }, { message }) => {
-      if (!process.env.YOLOCTL_TEAM_SELECTOR || typeof sessionID !== "string" || sessionID.length !== 30 ||
-          !sessionPattern.test(sessionID)) return;
+  // The conversations with a new message, and the reminder of each running turn.
+  const asked = new Set();
+  const reminders = new Map();
+
+  await ctx.session.hook("prompt", ({ sessionID }) => {
+    if (sessionPattern.test(sessionID)) asked.add(sessionID);
+  });
+  // This runs before every model step. A message reads the facts once, and its
+  // reminder stays for all steps of that turn. OpenCode does not save it.
+  await ctx.session.hook("context", ({ sessionID, system }) => {
+    if (asked.delete(sessionID)) {
       const reply = readFacts(sessionID, memory.get(sessionID) ?? null);
-      if (!reply) return;
-      if (reply.text) {
-        try {
-          message.system = message.system ? message.system + "\n\n" + reply.text : reply.text;
-        } catch {
-          return;
-        }
-      }
-      memory.set(sessionID, reply.memory);
-    },
-  };
+      if (reply) memory.set(sessionID, reply.memory);
+      reminders.set(sessionID, reply?.text);
+    }
+    const text = reminders.get(sessionID);
+    if (text) system.push({ type: "text", text });
+  });
+
+  const ended = new AbortController();
+  void (async () => {
+    const types = ["session.compaction.ended", "tui.session.select"];
+    for await (const { data } of ctx.event.subscribe({ types, signal: ended.signal })) memory.delete(data.sessionID);
+  })().catch(() => {});
+  return () => ended.abort();
 }
+
+export default { id: "yoloctl.team-facts", setup };

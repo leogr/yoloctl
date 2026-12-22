@@ -15,6 +15,13 @@ import (
 	"github.com/leogr/yoloctl/internal/session"
 )
 
+// OpenCode sets an effort only as part of a model, and its model names and
+// efforts can't contain a # sign.
+const (
+	openCodeEffortAlone   = "To request an effort in OpenCode, save it with a model in the form provider/model."
+	openCodeEffortSkipped = "yoloctl supplied the model and skipped the effort. Choose a level from OpenCode’s model list without a # sign."
+)
+
 // launchModel is assembled after selecting the conversation. Personal
 // operands are outside this prefix and cannot change the managed request.
 type launchModel struct {
@@ -36,28 +43,12 @@ func resolveLaunchModel(ctx context.Context, cfg *agentbox.Config, profile *agen
 		selection.Reason = "the custom agent profile controls model and effort"
 		return result
 	}
-	if adapter == agentprofile.ModelOpenCode {
-		// Existing v1 transport, pending replacement by v2.
-		opts := readOpenCodeModelOptions(argv[1:])
-		switch {
-		case opts.command:
-			selection.Reason = "yoloctl skipped the box model and effort for this OpenCode command"
-		case opts.override != "":
-			selection.Reason = opts.override + " in the native agent arguments overrides the requested model and effort"
-		case kind == agentsession.KindResume:
-			selection.Reason = "resuming with the conversation's native selection"
-		case opts.session:
-			selection.Reason = "yoloctl skipped the box model and effort because a native session option was supplied"
-		default:
-			result.argv, result.selection, result.profile = openCodeModelArguments(argv, cfg, profile, opts)
-		}
-		return result
-	}
 	if kind == agentsession.KindResume {
 		selection.Reason = "The saved request is for a new conversation. yoloctl asked the agent to resume the previous conversation."
 		return result
 	}
 	var r modelcatalog.Resolution
+	var skipped string
 	switch adapter {
 	case agentprofile.ModelCodex:
 		// The actual publication supplies the request.
@@ -69,6 +60,23 @@ func resolveLaunchModel(ctx context.Context, cfg *agentbox.Config, profile *agen
 	case agentprofile.ModelPi:
 		r = table.Resolve("pi-ai", cfg.Model, cfg.Effort, "off", "minimal", "low", "medium", "high", "xhigh", "max")
 		selection.Source = "pi argv"
+	case agentprofile.ModelOpenCode:
+		if cfg.Model == "" {
+			selection.Reason = openCodeEffortAlone
+			return result
+		}
+		effort := cfg.Effort
+		if strings.Contains(effort, "#") {
+			effort, skipped = "", openCodeEffortSkipped
+		}
+		r = table.Resolve("OpenCode", cfg.Model, effort)
+		launch, ok := openCodeModelProfile(profile, r.Model, r.Effort)
+		if !ok {
+			selection.Reason = "the custom agent profile controls model and effort"
+			return result
+		}
+		result.profile = launch
+		selection.Source = "opencode config"
 	case agentprofile.ModelClaude:
 		var levels []string
 		if s := profile.Session; s != nil && s.ResumeCarry != nil && s.ResumeCarry.Effort != nil {
@@ -81,18 +89,35 @@ func resolveLaunchModel(ctx context.Context, cfg *agentbox.Config, profile *agen
 		return result
 	}
 	result.request = r
+	if adapter == agentprofile.ModelOpenCode {
+		result.request = openCodeComparable(r)
+	}
 	if r.Source != "" {
 		selection.Source = r.Source
 	}
 	selection.Version = r.Version
 	selection.Model, selection.Effort = r.Model, r.Effort
-	selection.Reason = modelNotice(cfg, r)
-	if adapter == agentprofile.ModelPi {
+	selection.Reason = strings.TrimSpace(modelNotice(cfg, r) + " " + skipped)
+	switch adapter {
+	case agentprofile.ModelOpenCode:
+		// The request is in the profile's configuration. The full screen
+		// has no model option.
+	case agentprofile.ModelPi:
 		result.argv = piModelArguments(argv, selection)
-	} else {
+	default:
 		result.argv = modelFlagArguments(argv, selection)
 	}
 	return result
+}
+
+// openCodeComparable keeps a request that names a model's own variant, such as
+// thinking, without a level to compare: OpenCode lists every variant beside the
+// effort levels, and only a level says anything about the reported effort.
+func openCodeComparable(r modelcatalog.Resolution) modelcatalog.Resolution {
+	if !observe.ValidEffort(r.Level) {
+		r.Level = ""
+	}
+	return r
 }
 
 // Only announce fields contributed to this launch. Do not copy opaque
@@ -145,94 +170,32 @@ func piModelArguments(argv []string, selection *session.ModelSelection) []string
 	return slices.Insert(argv, 1, flags...)
 }
 
-type openCodeModelOptions struct {
-	command, session, ambiguousAgent bool
-	override, agent                  string
-}
-
-// Scan the assembled native argv, skipping operands of OpenCode's options.
-// A transport option alone is still eligible for fresh TUI defaults.
-func readOpenCodeModelOptions(args []string) openCodeModelOptions {
-	var opts openCodeModelOptions
-	sessions := &agentprofile.SessionSpec{IDFormat: agentprofile.SessionIDFormatOpenCode, ReservedArgs: []string{"-s", "--s", "--session", "-c", "--c", "--continue", "--fork"}}
-	agentSeen := false
-	var lastPositional string
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			break
-		}
-		name, value, inline := arg, "", false
-		if strings.HasPrefix(arg, "-") {
-			name, value, inline = strings.Cut(arg, "=")
-		} else {
-			lastPositional = arg
-		}
-		if opts.override == "" {
-			switch name {
-			case "-m", "--m", "--model", "--variant":
-				opts.override = name
-			default:
-				opts.override = agentsession.OpenCodeShortSelector(name, []string{"-m"})
-			}
-		}
-		if agentsession.ReservedArg(sessions, []string{arg}) != "" {
-			opts.session = true
-		}
-		if agentsession.OpenCodeShortSelector(name, []string{"-h", "-v"}) != "" {
-			opts.command = true
-		}
-		// A trailing value flag in a short group consumes the next word,
-		// just like the same flag written on its own.
-		if len(name) > 2 && name[0] == '-' && strings.Trim(name[1:], "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz") == "" {
-			switch name[len(name)-1] {
-			case 'm', 's':
-				name = "-" + name[len(name)-1:]
-			}
-		}
-		switch name {
-		case "acp", "mcp", "attach", "run", "generate", "debug", "console", "providers", "auth", "agent", "upgrade", "uninstall", "serve", "web", "models", "stats", "export", "import", "github", "pr", "session", "plugin", "plug", "db", "completion", "--help", "--h", "-h", "--version", "--v", "-v":
-			opts.command = true
-		case "--mini":
-			if !inline || value != "false" {
-				opts.command = true
-			}
-		case "--agent":
-			if !inline && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
-				i++
-				value = args[i]
-			}
-			opts.ambiguousAgent = agentSeen || value == ""
-			agentSeen = true
-			opts.agent = value
-		case "--model", "--m", "-m", "--variant", "--session", "--s", "-s", "--prompt", "--hostname", "--port", "--mdns-domain", "--log-level", "--replay-limit", "--cors":
-			if !inline && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
-				i++
-			}
-		}
-	}
-	// yargs also recognizes help as the final positional argument.
-	opts.command = opts.command || lastPositional == "help"
-	return opts
-}
-
 // savedModelNotice describes only the saved default. Changing the pair
 // does not consult the live holder or publish any launch settings.
 func savedModelNotice(cfg *agentbox.Config) string {
 	if cfg.Model == "" && cfg.Effort == "" {
 		return fmt.Sprintf("Cleared the model and effort request for new conversations in box %s.", cfg.Name)
 	}
-	if cfg.SessionDefault() == agentbox.AgentSessionUnmanaged {
-		return fmt.Sprintf("Saved the model and effort settings for box %s. With --agent-session-default=unmanaged, yoloctl leaves them out unless you override the default.", cfg.Name)
-	}
+	saved := fmt.Sprintf("Saved the model and effort settings for box %s.", cfg.Name)
 	p, err := lookupBoxAgentProfile(cfg.Agent)
+	if err == nil && agentprofile.ModelAdapterFor(p.Adapter) == agentprofile.ModelOpenCode {
+		switch {
+		case cfg.Model == "":
+			return saved + " " + openCodeEffortAlone
+		case strings.Contains(cfg.Effort, "#"):
+			return saved + " OpenCode cannot use this effort. Choose a level from OpenCode’s model list without a # sign."
+		}
+	}
+	if cfg.SessionDefault() == agentbox.AgentSessionUnmanaged {
+		return saved + " With --agent-session-default=unmanaged, yoloctl leaves them out unless you override the default."
+	}
 	if err == nil && p.Session != nil && agentprofile.ModelAdapterFor(p.Adapter) != agentprofile.ModelNative {
 		if cfg.SessionDefault() == agentbox.AgentSessionNew {
-			return fmt.Sprintf("Saved the model and effort settings for box %s. With --agent-session-default=new, yoloctl requests them on every launch unless you override the default.", cfg.Name)
+			return saved + " With --agent-session-default=new, yoloctl requests them on every launch unless you override the default."
 		}
 		if p.Session.Resumes() {
-			return fmt.Sprintf("Saved the model and effort settings for box %s. With --agent-session-default=keep, yoloctl requests them for the next new conversation. When it resumes a conversation, it asks the agent to restore that conversation’s settings.", cfg.Name)
+			return saved + " With --agent-session-default=keep, yoloctl requests them for the next new conversation. When it resumes a conversation, it asks the agent to restore that conversation’s settings."
 		}
 	}
-	return fmt.Sprintf("Saved the model and effort settings for box %s.", cfg.Name)
+	return saved
 }

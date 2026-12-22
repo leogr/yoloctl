@@ -31,6 +31,8 @@ func readSelectionCatalog(ctx context.Context, cfg *agentbox.Config, profile *ag
 		independent = []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 	case agentprofile.ModelCodex:
 		source = "Codex"
+	case agentprofile.ModelOpenCode:
+		source = "OpenCode"
 	case agentprofile.ModelAgy:
 		evidence.Table = modelcatalog.AgyCatalog(nil).Table("")
 		evidence.Saved = modelcatalog.AgyCatalog(nil).Resolve("", cfg.Model, cfg.Effort)
@@ -41,7 +43,7 @@ func readSelectionCatalog(ctx context.Context, cfg *agentbox.Config, profile *ag
 		readCtx, cancel, err := observationReadContext(ctx)
 		if err != nil {
 			if adapter != agentprofile.ModelAgy {
-				evidence.Saved = evidence.Table.Resolve(source, cfg.Model, cfg.Effort, independent...)
+				evidence.Saved = savedSelection(adapter, evidence.Table, source, cfg, independent)
 			}
 			return evidence
 		}
@@ -59,6 +61,8 @@ func readSelectionCatalog(ctx context.Context, cfg *agentbox.Config, profile *ag
 				evidence.Table, _ = cfg.InstalledCodexCatalog(details)
 			case agentprofile.ModelPi:
 				evidence.Table, _ = installedPiModels(details)
+			case agentprofile.ModelOpenCode:
+				evidence.Table, _ = installedOpenCodeModels(details)
 			case agentprofile.ModelAgy:
 				install, catalog := readAgySelection(ctx, cfg, details.ID)
 				if len(catalog) != 0 {
@@ -75,7 +79,15 @@ func readSelectionCatalog(ctx context.Context, cfg *agentbox.Config, profile *ag
 		}
 	}
 	if adapter != agentprofile.ModelAgy {
-		evidence.Saved = evidence.Table.Resolve(source, cfg.Model, cfg.Effort, independent...)
+		evidence.Saved = savedSelection(adapter, evidence.Table, source, cfg, independent)
 	}
 	return evidence
+}
+
+func savedSelection(adapter agentprofile.ModelAdapter, table *modelcatalog.Catalog, source string, cfg *agentbox.Config, independent []string) modelcatalog.Resolution {
+	saved := table.Resolve(source, cfg.Model, cfg.Effort, independent...)
+	if adapter == agentprofile.ModelOpenCode {
+		saved = openCodeComparable(saved)
+	}
+	return saved
 }

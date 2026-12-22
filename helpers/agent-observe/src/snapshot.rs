@@ -74,6 +74,38 @@ fn newer(line: &Line, prior: Option<&Value>) -> bool {
     prior.and_then(|v| v.get("ts")).and_then(Value::as_str).map_or(true, |old| ts >= old)
 }
 
+fn milliseconds(value: Option<&Value>) -> Option<String> {
+    let ms = value?.as_u64()?;
+    Some(format!("{}.{:03}Z", crate::civil((ms / 1000) as i64), ms % 1000))
+}
+
+// OpenCode's recipe-only route is updated with the same ordered full sample.
+// Public groups are sanitized below. The private route time is the time
+// of its newest verified sample.
+fn open_code_route(witness: &mut Value, line: &Line, ts: &str) {
+    let fields = witness.as_object_mut().unwrap();
+    for key in ["session", "home", "directory", "foreground_at", "compaction_started_at", "compacted_at"] {
+        fields.remove(key);
+    }
+    let Some(directory) = line.get("directory") else { return; };
+    if line.get("route_verified").and_then(Value::as_bool) != Some(true) { return; }
+    if line.get("route_home").and_then(Value::as_bool) == Some(true) {
+        fields.insert("home".into(), true.into());
+    } else if let Some(session) = line.get("session_id") {
+        fields.insert("session".into(), session.clone());
+    } else {
+        return;
+    }
+    fields.insert("directory".into(), directory.clone());
+    fields.insert("foreground_at".into(), ts.into());
+    if let (Some(start), Some(end)) = (milliseconds(line.get("started_at")), milliseconds(line.get("compacted_at"))) {
+        if start <= end && end.as_str() <= ts {
+            fields.insert("compaction_started_at".into(), start.into());
+            fields.insert("compacted_at".into(), end.into());
+        }
+    }
+}
+
 // The caller holds events.lock. Selection invalidation and group changes
 // are one sample publication. The matching witness revision lets readers
 // withhold an old sample if either of the two atomic publications fails.
@@ -87,8 +119,9 @@ pub fn publish(dir: &File, line: Line, codex: bool) {
     let Some(event) = line.get("event").and_then(Value::as_str) else {
         return;
     };
+    let open_code = event == "opencode_runtime" && line.get("report_version").and_then(Value::as_u64) == Some(2);
     let session = line.get("session_id").and_then(Value::as_str).filter(|s| crate::is_uuid(s));
-    if line.contains_key("session_id") && session.is_none() {
+    if !open_code && line.contains_key("session_id") && session.is_none() {
         return;
     }
     let old_sample = read(dir, SAMPLE, writer::FILE_BYTES);
@@ -100,7 +133,31 @@ pub fn publish(dir: &File, line: Line, codex: bool) {
     let Some(groups) = sample.get_mut("groups").and_then(Value::as_object_mut) else {
         return;
     };
-    let previous = witness.get("session").and_then(Value::as_str).map(str::to_owned);
+    if open_code {
+        let Some(pid) = line.get("pid").and_then(Value::as_i64) else { return; };
+        let Some(number) = line.get("sample").and_then(Value::as_u64) else { return; };
+        let previous_pid = witness.get("opencode_pid").and_then(Value::as_i64);
+        let previous_number = witness.get("opencode_sample").and_then(Value::as_u64);
+        let previous_at = witness.get("opencode_at").and_then(Value::as_str);
+        if previous_pid == Some(pid) && previous_number.is_some_and(|n| number <= n)
+            || previous_pid != Some(pid) && previous_at.is_some_and(|at| ts <= at)
+        {
+            return;
+        }
+        witness["opencode_pid"] = pid.into();
+        witness["opencode_sample"] = number.into();
+        witness["opencode_at"] = ts.into();
+        // Unlike sparse hooks, the v2 TUI sends a full synchronous snapshot.
+        // A missing group on that sample is no longer current, particularly
+        // after changing tabs. Route evidence belongs only to the private witness.
+        if line.get("selection_read").and_then(Value::as_bool) == Some(true) {
+            groups.clear();
+            witness.as_object_mut().unwrap().remove("state");
+            witness.as_object_mut().unwrap().remove("state_at");
+            open_code_route(&mut witness, &line, ts);
+        }
+    }
+    let previous = if open_code { None } else { witness.get("session").and_then(Value::as_str).map(str::to_owned) };
     let establishes = matches!(event, "SessionStart" | "statusline") || codex && event == "UserPromptSubmit";
     if witness.get("foreground_at").and_then(Value::as_str).is_some_and(|at| ts < at)
         || (establishes || event == "SessionEnd") && witness.get("identity_at").and_then(Value::as_str).is_some_and(|at| ts < at) {
@@ -154,6 +211,11 @@ pub fn publish(dir: &File, line: Line, codex: bool) {
     safe.remove("session_id");
     safe.remove("prompt_id");
     safe.remove("pi_fresh");
+    if open_code {
+        for key in ["route_verified", "route_home", "directory", "created_at", "fresh", "started_at", "compacted_at"] {
+            safe.remove(key);
+        }
+    }
     // A terminal cause is usable only for the current foreground prompt;
     // stale callbacks cannot overwrite a later turn's activity.
     let pending = witness.get("prompt").and_then(Value::as_str);
@@ -208,7 +270,7 @@ pub fn publish(dir: &File, line: Line, codex: bool) {
             groups.insert("selection".into(), Value::Object(invalidation));
         }
     }
-    if event == "pi_settled" && safe.contains_key("turn_model") && newer(&safe, groups.get("turn")) {
+    if matches!(event, "pi_settled" | "opencode_runtime") && safe.contains_key("turn_model") && newer(&safe, groups.get("turn")) {
         groups.insert("turn".into(), sample_event.clone());
     }
     for (group, keys) in GROUPS {

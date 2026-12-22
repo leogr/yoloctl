@@ -64,7 +64,7 @@ func TestRecipeRunOnBoxWithoutDeclarationID(t *testing.T) {
 				box.Config.DataMounts = boxdata.Declarations{"airc": boxdata.ReadWrite}
 			}
 			snapshot := recipe.Snapshot{Recipe: recipe.Item{Name: name, Source: recipe.SourceCustom, Raw: []byte(
-				"version: 1\nscreens: {claude: claude, opencode: opencode-1.19.6, pi: pi-1.9}\nsteps:\n  - wait: {for: prompt_empty}\n",
+				"version: 1\nscreens: {claude: claude, opencode: opencode-2.6.7, pi: pi-1.9}\nsteps:\n  - wait: {for: prompt_empty}\n",
 			)}}
 			if tt.recipeName != "" {
 				var err error

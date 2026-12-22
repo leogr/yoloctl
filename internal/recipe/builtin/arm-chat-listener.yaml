@@ -4,21 +4,8 @@ inputs:
   client: {required: true}
   wake: {default: mentions}
 outputs: [observed, listener]
-screens: {codex: codex-recipe, opencode: opencode-1.19.6, agy: agy-1.5.28, pi: pi-1.9}
+screens: {codex: codex-recipe, opencode: opencode-2.6.7, agy: agy-1.5.28, pi: pi-1.9}
 extra_screens:
-  opencode:
-    home_empty:
-      line: 'tab agents\s+ctrl\+p commands'
-      cursor_row: '^   ┃(?:  Ask anything… "[^"]+")?$'
-      cursor_col: 6
-      kind: free
-      prompt: true
-    home_draft:
-      line: 'tab agents\s+ctrl\+p commands'
-      cursor_row: '^   ┃  \S'
-      cursor_col: {min: 7}
-      kind: person
-      prompt: true
   agy:
     busy_progress:
       line: '^\s*(?:[⠀-⣿]\s+)?(?:Generating\.\.\.|Compacting conversation…)(\s|$)'

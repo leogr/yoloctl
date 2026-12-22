@@ -47,12 +47,13 @@ func (b *NativeImageBackend) preparedImageModels(ctx context.Context, pin Pinned
 		return nil, err
 	}
 	codex := spec.Config.Labels[agentnpm.CodexCatalogLabel] == "1"
+	openCode := spec.Config.Labels[modelcatalog.OpenCodeCatalogLabel] == "1"
 	pi := spec.Config.Labels[agentnpm.PiCatalogLabel] == "1"
 	agy := spec.Config.Labels[nativerelease.AgyVersionLabel] == "1"
 	requirements := codex && spec.Config.Labels[agentnpm.CodexRequirementsLabel] == "1"
 	return captureRegisteredImageModels(ctx, b.modelSelections, pin.Digest, platform, refresh, requirements, func() (modelcatalog.ImageModels, error) {
 		var models modelcatalog.ImageModels
-		if !codex && !agy && !pi {
+		if !codex && !agy && !pi && !openCode {
 			return models, nil
 		}
 
@@ -72,6 +73,9 @@ func (b *NativeImageBackend) preparedImageModels(ctx context.Context, pin Pinned
 		err = mount.WithReadonlyTempMount(ctx, mounts, func(root string) error {
 			var readErr error
 			models, readErr = readImageModels(root, platform, codex, agy)
+			if openCode && readErr == nil {
+				models.OpenCode, readErr = readOpenCodeModels(root, platform)
+			}
 			if pi && readErr == nil {
 				models.Pi, _ = modelcatalog.CapturePi(platform, func(paths ...string) ([]byte, error) {
 					var data []byte
@@ -154,4 +158,30 @@ func readImageModels(root, platform string, codex, agy bool) (modelcatalog.Image
 		models.AgyVersion, _ = modelcatalog.InstalledVersion(read(release.MetadataPath()))
 	}
 	return models, readErr
+}
+
+// Missing or unusable captures supply no names. Never ignore an unsafe
+// file or follow a link when looking at an image supplied by a user.
+func readOpenCodeModels(root, platform string) (*modelcatalog.OpenCodeCatalog, error) {
+	read := func(path string) ([]byte, error) {
+		data, err := safepath.ReadFile(root, strings.TrimPrefix(path, "/"), modelcatalog.ImageMetadataLimit)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return data, err
+	}
+	raw, err := read(modelcatalog.OpenCodeArtifact)
+	if err != nil || len(raw) == 0 {
+		return nil, err
+	}
+	packageJSON, err := read(agentnpm.PackageJSON(modelcatalog.OpenCodePackage))
+	if err != nil {
+		return nil, err
+	}
+	version, err := modelcatalog.InstalledVersion(packageJSON)
+	if err != nil {
+		return nil, nil
+	}
+	table, _ := modelcatalog.DecodeOpenCodeCapture(raw, version, platform)
+	return table, nil
 }

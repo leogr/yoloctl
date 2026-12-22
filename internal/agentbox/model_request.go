@@ -39,6 +39,9 @@ func ValidateModelProvider(adapter agentprofile.ModelAdapter, model string) erro
 	default:
 		return nil
 	}
+	if openCodeHash(adapter, model) {
+		return errors.New("OpenCode needs a model in the form provider/model without a # sign. Use a key from the OpenCode picker.") //nolint:staticcheck // approved sentence
+	}
 	provider, id, _ := strings.Cut(model, "/")
 	if provider == "" || id == "" {
 		return fmt.Errorf("%s needs a model in the form provider/model. Include both the provider and the model name.", name) //nolint:staticcheck // approved sentence
@@ -46,11 +49,21 @@ func ValidateModelProvider(adapter agentprofile.ModelAdapter, model string) erro
 	return nil
 }
 
+// openCodeHash reports a # sign, which OpenCode's configuration accepts in no
+// part of a model. In its short form it separates an effort, so passing it on
+// could request something else.
+func openCodeHash(adapter agentprofile.ModelAdapter, model string) bool {
+	return adapter == agentprofile.ModelOpenCode && strings.Contains(model, "#")
+}
+
 // ModelNotice is the correction for a stored request. Imports and upgrades
 // report it without changing the saved value.
 func (c *Config) ModelNotice(adapter agentprofile.ModelAdapter) string {
 	if ValidateModelProvider(adapter, c.Model) == nil {
 		return ""
+	}
+	if openCodeHash(adapter, c.Model) {
+		return fmt.Sprintf("Box %s needs an OpenCode model in the form provider/model without a # sign. Run yoloctl box set %s --space %s --model=PROVIDER/MODEL with the provider and model you want.", c.Name, c.Name, c.Space)
 	}
 	return fmt.Sprintf("Box %s needs a model in the form provider/model. Run yoloctl box set %s --space %s --model=PROVIDER/MODEL with the provider and model you want.", c.Name, c.Name, c.Space)
 }

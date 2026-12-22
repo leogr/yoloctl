@@ -15,10 +15,11 @@ import (
 
 // ImageModels holds the local registration for one image and platform.
 type ImageModels struct {
-	Pi           *PiCatalog `json:"-"`
-	CodexVersion string     `json:"codex_version,omitempty"`
-	Codex        *Catalog   `json:"codex,omitempty"`
-	AgyVersion   string     `json:"agy_version,omitempty"`
+	OpenCode     *OpenCodeCatalog `json:"-"`
+	Pi           *PiCatalog       `json:"-"`
+	CodexVersion string           `json:"codex_version,omitempty"`
+	Codex        *Catalog         `json:"codex,omitempty"`
+	AgyVersion   string           `json:"agy_version,omitempty"`
 	// A non-nil value proves the image supports the managed requirements
 	// projection. An empty value is an image with no original requirements.
 	CodexSystemRequirements *string `json:"codex_system_requirements,omitempty"`
@@ -106,6 +107,11 @@ func codexTablePath(encoded []byte) string {
 func (r Registry) Save(image, platform string, models ImageModels) error {
 	if _, err := digest.Parse(image); err != nil || platform == "" {
 		return errors.New("model registration requires an exact image digest and platform")
+	}
+	if models.OpenCode != nil {
+		if err := r.saveOpenCode("images", image, platform, models.OpenCode); err != nil {
+			return err
+		}
 	}
 	if models.Pi != nil {
 		if err := r.savePi("images", image, platform, models.Pi); err != nil {

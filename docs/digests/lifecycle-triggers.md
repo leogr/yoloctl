@@ -119,7 +119,7 @@ attempts check the original member and holder before input.
 19. <a id="source-19"></a> [Replacement observation and event order](../../cmd/yoloctl/lifecycle_recreate.go#L11-L60).
 20. <a id="source-20"></a> [Foreground-capable reporter features](../../cmd/yoloctl/lifecycle_foreground.go#L111-L114).
 21. <a id="source-21"></a> [Membership recreation run recorder](../../cmd/yoloctl/chat_runtime.go#L135-L139).
-22. <a id="source-22"></a> [Built-in listener branches](../../internal/recipe/builtin/arm-chat-listener.yaml#L1-L94) — the `capture` and `armed` reads call `readArmListener`.
+22. <a id="source-22"></a> [Built-in listener branches](../../internal/recipe/builtin/arm-chat-listener.yaml#L1-L81) — the `capture` and `armed` reads call `readArmListener`.
 23. <a id="source-23"></a> [new-session advice](../../internal/recipe/stop_remedy.go#L11-L24) — enrolled agy client and validated arguments.
 24. <a id="source-24"></a> [Choosing the matching saved or default action](../../cmd/yoloctl/trigger_dispatch_linux.go#L39-L117) — `dispatchTriggerActions`.
 25. <a id="source-25"></a> [Recipe runtime default](../../cmd/yoloctl/recipe_run.go#L118-L140) — launch mode or live role for a direct run.

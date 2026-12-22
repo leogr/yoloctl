@@ -74,7 +74,7 @@ func TestAIRCPackagesOpenCodeDeliveryOnPreinstalledBases(t *testing.T) {
 	if !found {
 		t.Fatal("OpenCode delivery install is missing outside the AIRC revision guard")
 	}
-	for _, name := range []string{"server.mjs", "sink.mjs", "README.md"} {
+	for _, name := range []string{"server.js", "tui.js", "contract.js", "sink.mjs", "README.md"} {
 		if !strings.Contains(install, "chmod 0444 "+openCodeDeliveryDir+"/"+name+"\n") {
 			t.Errorf("the packaged %s is missing or writable", name)
 		}
@@ -268,7 +268,7 @@ func TestAIRCLauncherNamesTheManagedStore(t *testing.T) {
 // The recipe is the runtime's: a profile's npm package adds its managed
 // runtime feature (agentbox.RuntimeFeatures).
 func TestAIRCLauncherInstallAndPath(t *testing.T) {
-	recipe, _, _, err := InstallPlan("base", []string{"yolo.chat.skill", "opencode", AgentNpmRuntime("opencode-ai")})
+	recipe, _, _, err := InstallPlan("base", []string{"yolo.chat.skill", "opencode", AgentNpmRuntime("@opencode/cli")})
 	if err != nil {
 		t.Fatal(err)
 	}

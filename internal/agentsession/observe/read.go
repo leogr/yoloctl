@@ -69,9 +69,10 @@ func ValidModel(s string) bool  { return s != "" && printable(s, 128) }
 func ValidEffort(s string) bool { return slices.Contains(efforts, s) }
 
 const (
-	EffortDefault    = "default"
-	EffortUnreported = "unreported"
-	EffortVariant    = "variant"
+	EffortDefault       = "default"
+	EffortUnreported    = "unreported"
+	EffortVariant       = "variant"
+	EffortPickerDefault = "picker_default"
 )
 
 // ValidEffortResult distinguishes a concrete level, native variant and a
@@ -83,6 +84,8 @@ func ValidEffortResult(value, kind string) bool {
 	case EffortDefault, EffortUnreported:
 		return value == ""
 	case EffortVariant:
+		return value != "" && printable(value, 128)
+	case EffortPickerDefault:
 		return value != "" && printable(value, 128)
 	default:
 		return false
@@ -193,20 +196,22 @@ func (c *Cursor) UnmarshalText(text []byte) error {
 type Observation struct {
 	Generation uint64
 	// K and Offset place the end of the line: a per-generation sequence.
-	K             uint64
-	Offset        int64
-	PID           int
-	Event         string
-	SessionID     string
-	Source        string
-	Model         string
-	Effort        string
-	ModelProvider string
-	TurnModel     string
-	TurnProvider  string
-	EffortKind    string
-	SelectionRead bool
-	PiFresh       bool
+	K              uint64
+	Offset         int64
+	PID            int
+	Event          string
+	SessionID      string
+	Source         string
+	Model          string
+	Effort         string
+	ModelProvider  string
+	TurnModel      string
+	TurnProvider   string
+	TurnEffort     string
+	TurnEffortKind string
+	EffortKind     string
+	SelectionRead  bool
+	PiFresh        bool
 	// Version comes from status line and query reports (a query takes it
 	// from the agent's own server), Context from status line, query and
 	// PostModelRequest reports.
@@ -219,10 +224,14 @@ type Observation struct {
 	PromptID  string
 	ErrorCode string
 	// OpenCodeSample orders foreground snapshots from the same launch process.
-	OpenCodeSample        uint64
-	OpenCodeRouteVerified bool
-	OpenCodeRouteHome     bool
-	OpenCodeDirectory     string
+	OpenCodeSample            uint64
+	OpenCodeRouteVerified     bool
+	OpenCodeRouteHome         bool
+	OpenCodeDirectory         string
+	OpenCodeCreated           uint64
+	OpenCodeFresh             bool
+	OpenCodeCompactionManual  bool
+	OpenCodeCompactionStarted uint64
 	// Plan and Session come from status line and query reports (plan.go).
 	Plan    *Plan
 	Session *Session
@@ -560,10 +569,13 @@ func parseLineScoped(line []byte, gen, k uint64, end int64, readAt time.Time, un
 	var w wireEvent
 	err := dec.Decode(&w)
 	if w.Event == OpenCodeRuntime {
+		return parseOpenCodeRuntime(line, gen, k, end, readAt, untracked)
+	}
+	if IsOpenCodePromptEvent(w.Event) || w.Event == OpenCodeCompacted || w.Event == OpenCodeDeleted {
 		if untracked {
 			return Observation{}, false
 		}
-		return parseOpenCodeRuntime(line, gen, k, end, readAt)
+		return parseOpenCodeEvidence(line, gen, k, end, readAt)
 	}
 	endOffset := len(line) - 1
 	if untracked {
@@ -573,12 +585,7 @@ func parseLineScoped(line []byte, gen, k uint64, end int64, readAt time.Time, un
 		return Observation{}, false
 	}
 	ts, err := time.Parse(time.RFC3339Nano, w.TS)
-	if IsOpenCodePromptEvent(w.Event) || w.Event == OpenCodeCompacted {
-		if untracked {
-			return Observation{}, false
-		}
-		return parseOpenCodeEvidence(line, gen, k, end, readAt)
-	}
+
 	ctx, ctxOK := w.context()
 	plan, planOK := w.plan()
 	session, sessionOK := w.session()

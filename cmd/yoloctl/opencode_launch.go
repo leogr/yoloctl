@@ -12,13 +12,15 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/features"
-	"github.com/leogr/yoloctl/internal/session"
 )
 
 // openCodeResumeEnv names, for the chat delivery plugin, the root this
 // launch resumes: the exact ID passed to opencode --session, or empty on a
 // fresh launch. The plugin restores a saved listener only for that root.
 const openCodeResumeEnv = "YOLOCTL_OPENCODE_RESUME_ID"
+
+// openCodeConfigEnv carries the profile's inline OpenCode configuration.
+const openCodeConfigEnv = "OPENCODE_CONFIG_CONTENT"
 
 func openCodeObserved(p *agentprofile.Profile, observed bool) bool {
 	return observed && p.Session.RecordIDFormat() == agentprofile.SessionIDFormatOpenCode &&
@@ -28,7 +30,7 @@ func openCodeObserved(p *agentprofile.Profile, observed bool) bool {
 func agentLaunchArgv(p *agentprofile.Profile, cfg *agentbox.Config, observed bool, resumeID string, argv []string, team agentbox.PromptLaunch, unset ...string) []string {
 	var plugins []string
 	if team.Selector != "" && agentprofile.BuiltinTeamAdapter(p.Adapter) == agentprofile.TeamOpenCode {
-		plugin := url.URL{Scheme: "file", Path: path.Join(path.Dir(team.File), "opencode.mjs")}
+		plugin := url.URL{Scheme: "file", Path: path.Join(path.Dir(team.File), agentbox.OpenCodeReminderFolder)}
 		plugins = append(plugins, plugin.String())
 	}
 	launch := agentLaunchProfile(p, promptLaunchConfig(cfg, team), observed, resumeID, plugins...)
@@ -43,13 +45,7 @@ func agentLaunchArgv(p *agentprofile.Profile, cfg *agentbox.Config, observed boo
 		withSelector.RequiredEnv[teamSelectorEnv] = team.Selector
 		launch = &withSelector
 	}
-	argv = applyRequiredEnv(launch, argv, unset...)
-	if !openCodeObserved(p, observed) {
-		return argv
-	}
-	// The child already has its applied workload environment. An empty value
-	// is intentional. The required prefix in argv still runs last.
-	return append([]string{"/bin/sh", "-c", `export OPENCODE_TUI_CONFIG="${OPENCODE_TUI_CONFIG-$1}"; shift; exec "$@"`, "sh", features.OpenCodeTUIConfig}, argv...)
+	return applyRequiredEnv(launch, argv, unset...)
 }
 
 func agentLaunchProfile(p *agentprofile.Profile, cfg *agentbox.Config, observed bool, resumeID string, plugins ...string) *agentprofile.Profile {
@@ -78,7 +74,6 @@ func agentLaunchProfile(p *agentprofile.Profile, cfg *agentbox.Config, observed 
 		return &out
 	}
 
-	const config = "OPENCODE_CONFIG_CONTENT"
 	if resume {
 		plugins = append(plugins, features.OpenCodeResumeServer)
 	}
@@ -86,158 +81,108 @@ func agentLaunchProfile(p *agentprofile.Profile, cfg *agentbox.Config, observed 
 		plugins = append(plugins, features.OpenCodeDeliveryServer)
 		out.RequiredEnv[openCodeResumeEnv] = resumeID
 	}
-	if merged, ok := openCodeConfigPlugin(out.RequiredEnv[config], plugins...); ok {
-		out.RequiredEnv[config] = merged
+	if merged, ok := openCodeConfigPlugins(out.RequiredEnv[openCodeConfigEnv], plugins...); ok {
+		out.RequiredEnv[openCodeConfigEnv] = merged
 	}
 	return &out
 }
 
-func openCodeConfigPlugin(content string, requested ...string) (string, bool) {
-	config := make(map[string]json.RawMessage)
-	if content != "" && (json.Unmarshal([]byte(content), &config) != nil || config == nil) {
+// openCodeConfigPlugins puts yoloctl's plugin folders before the profile's
+// own entries, so that an entry of the profile that switches a plugin off
+// still wins. OpenCode reads a version 1 list ("plugin") before "plugins";
+// a profile that has one gets the folders there.
+func openCodeConfigPlugins(content string, folders ...string) (string, bool) {
+	config, ok := openCodeConfig(content)
+	if !ok {
 		return "", false
 	}
-	var plugins []json.RawMessage
-	if raw, ok := config["plugin"]; ok && json.Unmarshal(raw, &plugins) != nil {
-		return "", false
-	}
-	for _, plugin := range requested {
-		if slices.ContainsFunc(plugins, func(raw json.RawMessage) bool { return openCodePluginURI(raw) == plugin }) {
+	lists := make(map[string][]json.RawMessage)
+	first := "plugins"
+	for _, name := range []string{"plugins", "plugin"} {
+		raw, ok := config[name]
+		if !ok {
 			continue
 		}
-		entry, _ := json.Marshal(plugin)
+		var list []json.RawMessage
+		if json.Unmarshal(raw, &list) != nil {
+			return "", false
+		}
+		lists[name], first = list, name
+	}
+	own := slices.Concat(lists["plugin"], lists["plugins"])
+	var plugins []json.RawMessage
+	for _, folder := range folders {
+		if slices.ContainsFunc(own, func(raw json.RawMessage) bool { return openCodePluginPackage(raw) == folder }) {
+			continue
+		}
+		entry, _ := json.Marshal(folder)
 		plugins = append(plugins, entry)
 	}
-	config["plugin"], _ = json.Marshal(plugins)
+	if len(plugins) == 0 {
+		return content, true
+	}
+	config[first], _ = json.Marshal(append(plugins, lists[first]...))
 	raw, err := json.Marshal(config)
 	return string(raw), err == nil
 }
 
-func openCodePluginURI(raw json.RawMessage) string {
-	var uri string
-	if json.Unmarshal(raw, &uri) != nil {
-		var tuple []json.RawMessage
-		if json.Unmarshal(raw, &tuple) == nil && len(tuple) > 0 {
-			_ = json.Unmarshal(tuple[0], &uri)
-		}
+// openCodePluginPackage names what an entry loads: the string itself, or the
+// package of an entry with options. Version 1 wrote that one as a pair.
+func openCodePluginPackage(raw json.RawMessage) string {
+	var name string
+	if json.Unmarshal(raw, &name) == nil {
+		return name
 	}
-	return uri
+	var entry struct {
+		Package string `json:"package"`
+	}
+	if json.Unmarshal(raw, &entry) == nil {
+		return entry.Package
+	}
+	var pair []json.RawMessage
+	if json.Unmarshal(raw, &pair) == nil && len(pair) > 0 {
+		_ = json.Unmarshal(pair[0], &name)
+	}
+	return name
 }
 
-// OpenCode receives every model literally. The effort default is a pair on
-// just one launch agent, in a copy of the profile's inline configuration.
-func openCodeModelArguments(argv []string, cfg *agentbox.Config, profile *agentprofile.Profile, opts openCodeModelOptions) ([]string, *session.ModelSelection, *agentprofile.Profile) {
-	selection := new(session.ModelSelection)
-	const key = "OPENCODE_CONFIG_CONTENT"
-	content := profile.RequiredEnv[key]
+func openCodeConfig(content string) (map[string]json.RawMessage, bool) {
 	config := make(map[string]json.RawMessage)
-	if content != "" && (json.Unmarshal([]byte(content), &config) != nil || config == nil) {
-		selection.Reason = "the custom agent profile controls model and effort"
-		return argv, selection, profile
+	if content == "" {
+		return config, true
 	}
-	target := opts.agent
-	if target == "" && !opts.ambiguousAgent {
-		if raw, ok := config["default_agent"]; ok && (json.Unmarshal(raw, &target) != nil || bytes.Equal(raw, []byte("null"))) {
-			selection.Reason = "the custom agent profile controls model and effort"
-			return argv, selection, profile
-		}
-		if target == "" {
-			target = "build"
-		}
+	return config, json.Unmarshal([]byte(content), &config) == nil && config != nil
+}
+
+// openCodeModelProfile gives OpenCode the request as its default model, in a
+// copy of the profile's inline configuration. key is provider/model, and only
+// its first slash separates the two. A profile with its own default keeps it.
+func openCodeModelProfile(profile *agentprofile.Profile, key, variant string) (*agentprofile.Profile, bool) {
+	config, ok := openCodeConfig(profile.RequiredEnv[openCodeConfigEnv])
+	if _, own := config["model"]; !ok || own {
+		return profile, false
 	}
-	agents := make(map[string]json.RawMessage)
-	agent := make(map[string]json.RawMessage)
-	_, profileModel := config["model"]
-	var targetConfig struct {
-		Disable  bool   `json:"disable"`
-		Disabled bool   `json:"disabled"`
-		Hidden   bool   `json:"hidden"`
-		Mode     string `json:"mode"`
+	provider, id, _ := strings.Cut(key, "/")
+	model := map[string]json.RawMessage{
+		"providerID": literalOpenCodeConfigString(provider),
+		"model":      literalOpenCodeConfigString(id),
 	}
-	var pluralTarget bool
-	// OpenCode lowers plural agents only when the singular entry is absent.
-	// Deprecated mode entries merge on top of the selected agent as primaries.
-	for _, field := range []string{"agent", "agents", "mode"} {
-		raw, exists := config[field]
-		if !exists {
-			continue
-		}
-		var entries map[string]json.RawMessage
-		if json.Unmarshal(raw, &entries) != nil || entries == nil {
-			selection.Reason = "the custom agent profile controls model and effort"
-			return argv, selection, profile
-		}
-		if field == "agent" {
-			agents = entries
-		}
-		raw, exists = entries[target]
-		if !exists || opts.ambiguousAgent {
-			continue
-		}
-		if _, singular := agents[target]; field == "agents" && singular {
-			continue
-		}
-		var entry map[string]json.RawMessage
-		if json.Unmarshal(raw, &entry) != nil || entry == nil || json.Unmarshal(raw, &targetConfig) != nil {
-			selection.Reason = "the custom agent profile controls model and effort"
-			return argv, selection, profile
-		}
-		_, agentModel := entry["model"]
-		_, agentVariant := entry["variant"]
-		profileModel = profileModel || agentModel || agentVariant
-		switch field {
-		case "agent":
-			agent = entry
-		case "agents":
-			pluralTarget = len(entry) != 0
-			targetConfig.Disable = targetConfig.Disabled
-		case "mode":
-			targetConfig.Mode = "primary"
-		}
+	if variant != "" {
+		model["variant"] = literalOpenCodeConfigString(variant)
 	}
-	provider, model, qualified := strings.Cut(cfg.Model, "/")
-	fullModel := qualified && provider != "" && model != ""
-	eligible := !opts.ambiguousAgent && (target == "build" || target == "plan") &&
-		!targetConfig.Disable && !targetConfig.Hidden && targetConfig.Mode != "subagent"
-	// Generating a singular pair would suppress the entire plural entry,
-	// including its prompt and other settings. Keep the profile in control.
-	if profileModel || pluralTarget && cfg.Effort != "" && fullModel && eligible {
-		selection.Reason = "the custom agent profile controls model and effort"
-		return argv, selection, profile
-	}
-	if cfg.Model != "" {
-		argv = slices.Insert(argv, 1, "--model", cfg.Model)
-		selection.Model, selection.Source = cfg.Model, "opencode argv"
-	}
-	if cfg.Effort == "" {
-		return argv, selection, profile
-	}
-	if !fullModel {
-		selection.Reason = "yoloctl skipped the box effort. To request effort, use the full OpenCode model key in the form provider/model."
-		return argv, selection, profile
-	}
-	if !eligible {
-		selection.Reason = "yoloctl passed only the model. To request effort, select one enabled OpenCode agent, build or plan."
-		return argv, selection, profile
-	}
-	// Both OpenCode's config substitution and the launch environment process
-	// braces before JSON decoding. Keep generated strings literal.
-	agent["model"] = literalOpenCodeConfigString(cfg.Model)
-	agent["variant"] = literalOpenCodeConfigString(cfg.Effort)
-	agents[target], _ = json.Marshal(agent)
-	config["agent"], _ = json.Marshal(agents)
+	config["model"], _ = json.Marshal(model)
 	raw, _ := json.Marshal(config)
 	launch := *profile
 	launch.RequiredEnv = maps.Clone(profile.RequiredEnv)
 	if launch.RequiredEnv == nil {
 		launch.RequiredEnv = make(map[string]string)
 	}
-	launch.RequiredEnv[key] = string(raw)
-	selection.Effort = cfg.Effort
-	selection.Source = "opencode argv and agent." + target + " config"
-	return argv, selection, &launch
+	launch.RequiredEnv[openCodeConfigEnv] = string(raw)
+	return &launch, true
 }
 
+// Both OpenCode's config substitution and the launch environment process
+// braces before JSON decoding. Keep generated strings literal.
 func literalOpenCodeConfigString(value string) json.RawMessage {
 	raw, _ := json.Marshal(value)
 	return bytes.ReplaceAll(raw, []byte("{"), []byte(`\u007b`))

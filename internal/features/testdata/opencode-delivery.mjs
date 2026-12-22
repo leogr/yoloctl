@@ -21,9 +21,11 @@ const generation = "7";
 const receipt = join(observations, "gen-" + generation, "opencode-airc.json");
 await mkdir(dirname(receipt), { recursive: true });
 process.env.YOLOCTL_AGENT_GEN = generation;
-for (const name of ["server", "sink"]) {
-  const text = await readFile(name === "server" ? server : join(source, "opencode-delivery-sink.mjs"), "utf8");
-  await writeFile(join(stage, `${name}.mjs`), text.replace('"@managed-airc-state-dir@"', rawAPI)
+await writeFile(join(stage, "package.json"), '{"type":"module"}');
+for (const [name, from] of [["server.js", server], ["sink.mjs", join(source, "opencode-delivery-sink.mjs")],
+  ["contract.js", join(source, "opencode-delivery-contract.mjs")]]) {
+  const text = await readFile(from, "utf8");
+  await writeFile(join(stage, name), text.replace('"@managed-airc-state-dir@"', rawAPI)
     .replace('"/usr/local/lib/airc/bin/airc"', JSON.stringify(fake))
     .replace('"@box-cache-dir@"', JSON.stringify(choiceDir)).replace('"/run/yoloctl/agent"', JSON.stringify(observations)));
 }
@@ -31,7 +33,7 @@ await mkdir(state, { recursive: true });
 const env = { ...process.env, PATH: stage + ":" + process.env.PATH };
 process.env.PATH = env.PATH;
 await writeFile(fake, `#!/usr/bin/env node
-const fs = require('node:fs');
+import fs from 'node:fs';
 const input = process.argv.slice(2);
 const store = ${rawAPI};
 if (input[0] === '--managed-state-dir') {
@@ -72,28 +74,52 @@ if (input[2] === 'status') {
 `);
 await chmod(fake, 0o700);
 const root = "ses_working";
-const context = { sessionID: root, directory: stage };
+const context = { sessionID: root };
 const calls = [];
 const notices = [];
-let variant = "low";
-let prompt = () => ({});
-const { default: createPlugin } = await import(pathToFileURL(join(stage, "server.mjs")));
-const client = { tui: { async showToast({ body }) { notices.push(body.message); } }, session: {
-  async get({ path }) {
-    return { data: { id: path.id, directory: stage, agent: "build",
-      model: { id: "m1", providerID: "fixture", variant } } };
+const guide = "Chat messages go to the conversation where you started the listener, even when another conversation is on screen. OpenCode can read them during its current task and chooses the model and effort. Chat counts a message as delivered when OpenCode confirms it saved the message. It still counts if you cancel the message or start a new conversation before the agent reads it. The new conversation does not get it. Without confirmation, the listener stops and the message stays pending.";
+const unverified = "OpenCode could not verify the conversation saved for Chat. In the conversation you want to use, ask the agent to call `airc_listen_here`.";
+const saves = input => ({ type: "user", id: input.id, sessionID: input.sessionID, delivery: input.delivery,
+  payload: { text: input.text }, time: { created: 1 } });
+let prompt = saves;
+// What OpenCode knows about a conversation. A test can replace it.
+let info = sessionID => ({ id: sessionID, location: { directory: stage } });
+const { default: definition } = await import(pathToFileURL(join(stage, "server.js")));
+const { contract } = await import(pathToFileURL(join(stage, "contract.js")));
+
+// A stand-in for OpenCode's plugin host. Every other session call is missing,
+// so a plugin that reads history or selects a model fails here.
+async function createPlugin(session, directory = stage) {
+  const tool = {};
+  let handlers;
+  const cleanup = await definition.setup({
+    location: { directory },
+    session,
+    rpc: { async register(registered, given) {
+      assert.equal(registered, contract);
+      handlers = given;
+      return { events: { async emit(name, data) { assert.equal(name, "notice"); notices.push(data.message); } } };
+    } },
+    tool: { async transform(edit) {
+      edit({ add(entry) {
+        assert.equal(entry.options.codemode, false);
+        tool[entry.name] = { execute: async (input, target) => (await entry.execute(input, target)).content };
+      } });
+    } },
+  });
+  return { tool, dispose: cleanup, foreground: sessionID => handlers.foreground({ sessionID }) };
+}
+const client = {
+  async get({ sessionID }) { return info(sessionID); },
+  async prompt(input, { signal }) {
+    assert.equal(input.sessionID, root);
+    calls.push(input);
+    return prompt(input, signal);
   },
-  async messages() { return { data: [] }; },
-  async prompt({ path, query, body, signal }) {
-    assert.equal(path.id, root);
-    assert.equal(query.directory, stage);
-    calls.push(body);
-    return prompt(signal);
-  },
-} };
+};
 delete process.env.YOLOCTL_OPENCODE_RESUME_ID;
 delete process.env.AIRC_DELIVERY_WAKE;
-const plugin = await createPlugin({ client, directory: stage });
+const plugin = await createPlugin(client);
 const call = (name, target = context) => plugin.tool[name].execute({}, target);
 
 async function send(text) {
@@ -124,7 +150,7 @@ async function eventually(observe, description) {
 }
 
 try {
-  const unsupported = await createPlugin({ client: {} });
+  const unsupported = await createPlugin({});
   assert.match(await unsupported.tool.airc_listen_here.execute({}, context), /^AIRC listening is not active\. .*lacks the chat delivery API/);
   if (process.argv[2]) {
     assert.match(await call("airc_listen_here"), /^AIRC listening is not active\./);
@@ -137,8 +163,7 @@ try {
   await unlink(join(store, "stopped"));
   await assert.rejects(readFile(choice), { code: "ENOENT" });
   const armed = await call("airc_listen_here");
-  assert.match(armed, /variant low/);
-  assert.match(armed, /After changing models in the picker, send one normal prompt in this conversation\. The next chat delivery uses its saved model\./);
+  assert.equal(armed, `Listening in ${root}. ${guide} Recipe /usr/local/share/yoloctl/opencode-chat-delivery/README.md`);
   assert.doesNotMatch(armed, /could not be saved/, `the listening choice was not saved: ${armed}`);
   assert.deepEqual(JSON.parse(await readFile(choice, "utf8")), { root, directory: stage });
   assert.equal((await stat(choice)).mode & 0o777, 0o600);
@@ -157,31 +182,49 @@ try {
   await assert.rejects(readFile(join(store, "consumer")), { code: "ENOENT" });
   assert.match(await call("airc_listen_here"), /Listening in/);
 
-  variant = "high";
+  // A busy conversation: OpenCode saves the message at once and the work goes
+  // on. One batch is one call, and the sink does not wait for the work.
   const text = "[airc batch]\nFirst message\nSecond message\n";
   if (process.argv[2]) await writeFile(selector, join(stage, "later-member"));
   const delivered = await send(text);
   if (process.argv[2]) await writeFile(selector, store);
   assert.equal(delivered.code, 0, delivered.stderr);
-  assert.deepEqual(calls, [{ agent: "build", model: { providerID: "fixture", modelID: "m1" },
-    variant: "high", parts: [{ type: "text", text }] }]);
+  const [{ id, ...first }] = calls;
+  assert.deepEqual(first, { sessionID: root, text, delivery: "steer" });
+  assert.match(id, /^msg_[0-9a-f]{12}[0-9A-Za-z]{14}$/);
+  assert.equal((await send("The next batch")).code, 0);
+  assert.equal(calls.length, 2);
+  assert.notEqual(calls[1].id, id);
 
-  variant = "default";
-  prompt = () => ({ data: { info: { error: { name: "ProviderAuthError" } } } });
-  const replyWithError = await send("A normal API return containing a provider error");
-  assert.equal(replyWithError.code, 0, replyWithError.stderr);
-  assert.deepEqual(calls[1], { agent: "build", model: { providerID: "fixture", modelID: "m1" },
-    parts: [{ type: "text", text: "A normal API return containing a provider error" }] });
-
-  let finish;
-  prompt = () => new Promise(resolve => { finish = resolve; });
-  const lateError = send("Wait for the prompt call");
-  await eventually(() => finish, "the submitted prompt did not reach OpenCode");
-  finish({ error: { name: "RequestFailed" } });
-  const rejected = await lateError;
-  assert.equal(rejected.code, 1, rejected.stderr);
-  assert.match(rejected.stderr, /OpenCode could not submit the AIRC batch/);
-  assert.equal(calls.length, 3);
+  // Only the saved message itself is a confirmation.
+  for (const other of [
+    () => undefined,
+    () => ({}),
+    input => ({ ...saves(input), id }),
+    input => ({ ...saves(input), sessionID: "ses_other" }),
+    input => ({ ...saves(input), type: "synthetic" }),
+  ]) {
+    prompt = other;
+    const before = calls.length;
+    const refused = await send("Not confirmed");
+    assert.equal(refused.code, 1, refused.stderr);
+    assert.match(refused.stderr, /OpenCode did not confirm the AIRC batch/);
+    assert.equal(calls.length, before + 1, "a batch without a confirmation was sent again");
+  }
+  // The conversation is checked again before each batch.
+  prompt = saves;
+  const known = info;
+  for (const changed of [
+    () => { throw new Error("Session not found"); },
+    sessionID => ({ ...known(sessionID), parentID: "ses_parent" }),
+    sessionID => ({ ...known(sessionID), location: { directory: join(stage, "elsewhere") } }),
+  ]) {
+    info = changed;
+    const before = calls.length;
+    assert.equal((await send("To a conversation that changed")).code, 1);
+    assert.equal(calls.length, before, "a batch went to a conversation that changed");
+  }
+  info = known;
 
   prompt = () => { throw new Error("ok"); };
   const failed = await send("A rejected prompt");
@@ -189,7 +232,7 @@ try {
   assert.match(failed.stderr, /OpenCode delivery failed: Error: ok/);
 
   let started = false;
-  prompt = signal => new Promise((_, reject) => {
+  prompt = (_input, signal) => new Promise((_, reject) => {
     signal.addEventListener("abort", () => reject(signal.reason), { once: true });
     started = true;
   });
@@ -200,6 +243,7 @@ try {
   const overlapping = call("airc_listen_here");
   assert.match(await overlapping, /listener is stopping/);
   assert.match(await stopped, /not restored after a restart/);
+  prompt = saves;
   await assert.rejects(readFile(choice), { code: "ENOENT" });
   const stoppedDelivery = await interrupted;
   assert.equal(stoppedDelivery.code, 1, stoppedDelivery.stderr);
@@ -224,27 +268,38 @@ try {
   await assert.rejects(readFile(join(store, "consumer")), { code: "ENOENT" });
   // Disposal keeps the choice for the next launch.
   assert.deepEqual(JSON.parse(await readFile(choice, "utf8")), { root, directory: stage });
-  assert.equal(calls.length, 5);
 
   // Restore at startup: only a launch resuming the saved root, in its
   // directory, re-arms; a fresh or different launch stays disarmed.
   async function launch(resume, dir = stage) {
     if (resume === undefined) delete process.env.YOLOCTL_OPENCODE_RESUME_ID;
     else process.env.YOLOCTL_OPENCODE_RESUME_ID = resume;
-    return createPlugin({ client, directory: dir });
+    return createPlugin(client, dir);
+  }
+  // The screen names the open conversation.
+  async function open(resume, dir) {
+    const opened = await launch(resume, dir);
+    await opened.foreground(resume || root);
+    return opened;
   }
   process.env.AIRC_DELIVERY_WAKE = "messages";
   for (const [resume, dir] of [[undefined, stage], ["", stage], ["ses_other", stage], [root, join(stage, "elsewhere")]]) {
-    const other = await launch(resume, dir);
+    const other = await open(resume, dir);
     await sleep(200);
     await assert.rejects(readFile(join(store, "consumer")), { code: "ENOENT" });
     // Stop from another root keeps this root's choice.
-    assert.equal(await other.tool.airc_stop_listening.execute({}, { sessionID: "ses_other", directory: stage }),
+    assert.equal(await other.tool.airc_stop_listening.execute({}, { sessionID: "ses_other" }),
       "This OpenCode worker has no AIRC listener.");
     await other.dispose();
     assert.deepEqual(JSON.parse(await readFile(choice, "utf8")), { root, directory: stage });
   }
+  // Only the open conversation counts. Home names none, and another
+  // conversation changes nothing.
   const resumedPlugin = await launch(root);
+  await resumedPlugin.foreground("ses_other");
+  await sleep(200);
+  await assert.rejects(readFile(join(store, "consumer")), { code: "ENOENT" });
+  await resumedPlugin.foreground(root);
   const armedPid = await eventually(async () => {
     let lease;
     try { lease = JSON.parse(await readFile(join(store, "consumer"), "utf8")); } catch { return undefined; }
@@ -254,8 +309,10 @@ try {
   assert.match(await resumedPlugin.tool.airc_listen_here.execute({}, context), /Listening in ses_working/);
   // Two workers in one box: an unbound worker stopping from root B leaves
   // root A's listener and its saved choice alone.
+  await resumedPlugin.foreground("ses_other");
+  assert.equal(JSON.parse(await readFile(join(store, "consumer"), "utf8")).pid, armedPid);
   const unbound = await launch(undefined);
-  assert.equal(await unbound.tool.airc_stop_listening.execute({}, { sessionID: "ses_other", directory: stage }),
+  assert.equal(await unbound.tool.airc_stop_listening.execute({}, { sessionID: "ses_other" }),
     "This OpenCode worker has no AIRC listener.");
   await unbound.dispose();
   assert.deepEqual(JSON.parse(await readFile(choice, "utf8")), { root, directory: stage });
@@ -268,7 +325,7 @@ try {
   assert.equal(JSON.parse(await readFile(join(store, "consumer"), "utf8")).args[5], "messages");
   await manual.dispose();
   process.env.AIRC_DELIVERY_WAKE = "mentions";
-  const workerResume = await launch(root);
+  const workerResume = await open(root);
   await eventually(async () => {
     let lease;
     try { lease = JSON.parse(await readFile(join(store, "consumer"), "utf8")); } catch { return false; }
@@ -277,76 +334,59 @@ try {
   }, "the resumed worker root was not re-armed");
   await workerResume.dispose();
 
-  // A failed restore runs before the TUI connects: its warning waits for the
-  // first idle session or the first prompt, once, with P4's exact text. The
-  // client is stopped (AIRC's diagnostic) or explicitly disconnected (status
-  // succeeds and starts "stopped;").
+  // A failed restore says why, once. The client is stopped (AIRC's
+  // diagnostic) or explicitly disconnected (status succeeds and starts
+  // "stopped;"), or OpenCode does not confirm the conversation.
   const stoppedLine = 'The AIRC client space is stopped. Run airc connect space --config "$YOLOCTL_CHAT_CONFIG", then call airc_listen_here again.';
-  const firstEvents = [
-    ["stopped", "first idle session", p => p.event({ event: { type: "session.idle", properties: { sessionID: root } } })],
-    ["disconnected", "first prompt", p => p["chat.message"]({ sessionID: root }, { message: { role: "user", sessionID: root } })],
-  ];
-  for (const [state, path, show] of firstEvents) {
+  for (const [state, message, change] of [
+    ["stopped", `AIRC listening was not restored in ses_working. ${stoppedLine}`],
+    ["disconnected", `AIRC listening was not restored in ses_working. ${stoppedLine}`],
+    ["unreadable", unverified, () => { throw new Error("Session not found"); }],
+    ["child", unverified, sessionID => ({ ...known(sessionID), parentID: "ses_parent" })],
+    ["moved", unverified, sessionID => ({ ...known(sessionID), location: { directory: join(stage, "elsewhere") } })],
+  ]) {
     await writeFile(choice, JSON.stringify({ root, directory: stage }));
     const before = notices.length;
     await writeFile(join(store, state), "");
+    info = change ?? known;
     const failedRestore = await launch(root);
-    await sleep(1000);
-    assert.equal(notices.length, before, `a ${state} restore warned before the TUI could show it`);
-    await show(failedRestore);
-    await eventually(() => notices.length > before, `the ${path} did not show the failed restore`);
-    assert.deepEqual(notices.slice(before), [`AIRC listening was not restored in ses_working. ${stoppedLine}`]);
-    await show(failedRestore);
-    await failedRestore.event({ event: { type: "session.idle", properties: {} } });
     await sleep(100);
-    assert.equal(notices.length, before + 1, "the startup warning was shown twice");
+    assert.equal(notices.length, before, `a ${state} restore ran before the conversation was open`);
+    await failedRestore.foreground(root);
+    await eventually(() => notices.length > before, `a ${state} restore failed silently`);
+    await failedRestore.foreground(root);
+    await sleep(100);
+    assert.deepEqual(notices.slice(before), [message]);
     await unlink(join(store, state));
+    info = known;
     await assert.rejects(readFile(join(store, "consumer")), { code: "ENOENT" });
     // An explicit Stop clears the choice even after a failed restore.
     assert.match(await failedRestore.tool.airc_stop_listening.execute({}, context), /no AIRC listener\. No listener is restored/);
     await assert.rejects(readFile(choice), { code: "ENOENT" });
     await failedRestore.dispose();
   }
-  // The other order: the TUI event comes while the restore is still running
-  // (its read of the saved choice is held). The warning is shown when the
-  // restore fails, with no second event.
-  for (const [state, path, show] of firstEvents) {
-    await writeFile(choice, JSON.stringify({ root, directory: stage }));
-    const before = notices.length;
-    await writeFile(join(store, state), "");
-    const fsp = (await import("node:fs/promises")).default;
-    const { syncBuiltinESMExports } = await import("node:module");
-    const original = fsp.readFile;
-    let observed, release;
-    const reading = new Promise(resolve => { observed = resolve; });
-    const held = new Promise(resolve => { release = resolve; });
-    let holdOnce = true;
-    fsp.readFile = async (...args) => {
-      const bytes = await original(...args);
-      if (args[0] === choice && holdOnce) { holdOnce = false; observed(); await held; }
-      return bytes;
-    };
-    syncBuiltinESMExports();
-    let early;
-    try {
-      early = await launch(root);
-      await reading;
-      await show(early);
-      assert.equal(notices.length, before, `the early ${path} showed a warning before the restore failed`);
-      release();
-      await eventually(() => notices.length > before, `an early ${path} left the failed restore silent`);
-      assert.deepEqual(notices.slice(before), [`AIRC listening was not restored in ses_working. ${stoppedLine}`]);
-      await sleep(100);
-      assert.equal(notices.length, before + 1, "the startup warning was shown twice");
-    } finally {
-      release();
-      fsp.readFile = original;
-      syncBuiltinESMExports();
-      await unlink(join(store, state));
-      assert.match(await early.tool.airc_stop_listening.execute({}, context), /No listener is restored/);
-      await early.dispose();
-    }
-  }
+
+  // An unmanaged launch has a private folder of its own for the same report.
+  // Two selectors name no folder.
+  const selector64 = "0123456789abcdef".repeat(4);
+  const launchReceipt = join(observations, "launch-" + selector64, "opencode-airc.json");
+  const readReport = file => readFile(file, "utf8").then(JSON.parse, () => undefined);
+  await mkdir(dirname(launchReceipt), { recursive: true });
+  await unlink(receipt);
+  process.env.YOLOCTL_AGENT_LAUNCH = selector64;
+  const twoSelectors = await launch(undefined);
+  delete process.env.YOLOCTL_AGENT_GEN;
+  const unmanaged = await launch(undefined);
+  assert.deepEqual(await eventually(() => readReport(launchReceipt), "an unmanaged launch wrote no report"), { state: "ready" });
+  assert.match(await unmanaged.tool.airc_listen_here.execute({}, context), /^Listening in ses_working\./);
+  const { pid: unmanagedPid, ...bound } = await readReport(launchReceipt);
+  assert.deepEqual(bound, { root, directory: stage, since: "2026-12-11T00:00:00.001Z", state: "armed" });
+  assert.equal(unmanagedPid, JSON.parse(await readFile(join(store, "consumer"), "utf8")).pid);
+  assert.equal(await readReport(receipt), undefined);
+  await unmanaged.dispose();
+  await twoSelectors.dispose();
+  delete process.env.YOLOCTL_AGENT_LAUNCH;
+  process.env.YOLOCTL_AGENT_GEN = generation;
 
   // A stopped client found by airc_listen_here gives the same line.
   await writeFile(join(store, "disconnected"), "");
@@ -373,6 +413,7 @@ try {
   syncBuiltinESMExports();
   const racing = await launch(root);
   try {
+    await racing.foreground(root);
     await reading;
     // The restore holds the lock for its read, so Stop waits for it; the
     // restore then sees the Stop and binds nothing.
@@ -428,7 +469,7 @@ try {
   const leftovers = async () => (await import("node:fs/promises")).readdir(choiceDir)
     .then(names => names.filter(name => !["opencode-airc-listener.json", "opencode-airc-listener.json.lock"].includes(name)));
   const worker = await launch(undefined);
-  const stopAs = sessionID => () => worker.tool.airc_stop_listening.execute({}, { sessionID, directory: stage });
+  const stopAs = sessionID => () => worker.tool.airc_stop_listening.execute({}, { sessionID });
   const isChoice = path => path === choice;
 
   // Stop/Listen: B's Stop finds no choice, or its own, while A arms and saves.
@@ -466,7 +507,7 @@ try {
   await writeFile(choice, JSON.stringify({ root, directory: stage }));
   const cWorker = await launch(undefined);
   try {
-    const published = { sessionID: "ses_published", directory: stage };
+    const published = { sessionID: "ses_published" };
     assert.match(await interleave(isChoice,
       () => cWorker.tool.airc_listen_here.execute({}, published), stopAs(root),
       async () => assert.equal(await current(), root, "C saved while A held the lock")), /No listener is restored/);
@@ -480,7 +521,7 @@ try {
   let resumedA;
   const consumer = () => readFile(join(store, "consumer"), "utf8").then(text => JSON.parse(text).pid, () => undefined);
   assert.equal(await interleave(isChoice, async () => {
-    resumedA = await launch(root);
+    resumedA = await open(root);
     await eventually(consumer, "A was not re-armed after B's Stop");
   }, stopAs("ses_other"), async () => assert.equal(await consumer(), undefined, "A armed while B held the lock")),
   "This OpenCode worker has no AIRC listener.");
@@ -496,7 +537,7 @@ try {
   await worker.dispose();
 
 
-  console.log("PASS: direct AIRC prompt, saved settings, prompt errors, readable tool failures, Stop and re-arm, subscriber exit, disposal and restore of the resumed root");
+  console.log("PASS: one confirmed AIRC message for each batch, refused confirmations, changed conversations, readable tool failures, Stop and re-arm, subscriber exit, disposal and restore of the resumed root");
 } finally {
   await plugin.dispose();
   await rm(stage, { recursive: true, force: true });

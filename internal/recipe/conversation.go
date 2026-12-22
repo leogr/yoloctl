@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/leogr/yoloctl/internal/agentprofile"
 )
 
 // ConversationEvidence names the running holder's foreground conversation
@@ -12,6 +14,10 @@ import (
 type ConversationEvidence struct {
 	ID          string
 	CompactedAt time.Time
+	// OpenCode proves the foreground directory and a correlated successful
+	// manual compaction. Automatic or unpaired events leave the start zero.
+	Directory              string
+	ManualCompactStartedAt time.Time
 	// ReadAt comes from the same clock as the native event. It rules out
 	// an earlier completion whose report arrives after the baseline read.
 	ReadAt time.Time
@@ -37,7 +43,14 @@ func (run *Run) conversationEvidence(ctx context.Context, s *Step) (Conversation
 		run.inspectCompaction()
 		return ConversationEvidence{}, false
 	}
-	if captured := run.term.conversation; captured != nil && current.ID != captured.evidence.ID {
+	routed := agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"]) == agentprofile.RecipeRoutedRoot
+	if routed && current.Directory == "" {
+		run.end(s, OutcomeUnconfirmed, "the agent did not report its foreground conversation")
+		run.inspectCompaction()
+		return ConversationEvidence{}, false
+	}
+	if captured := run.term.conversation; captured != nil && (current.ID != captured.evidence.ID ||
+		routed && current.Directory != captured.evidence.Directory) {
 		run.end(s, OutcomeUnconfirmed, "the foreground conversation changed during the recipe")
 		run.inspectCompaction()
 		return ConversationEvidence{}, false
@@ -71,6 +84,17 @@ func (run *Run) inspectCompaction() {
 		}
 		run.result.Remedy = run.sessionInspection()
 	}
+}
+
+func confirmedCompaction(adapter agentprofile.RecipeAdapter, before, current ConversationEvidence) bool {
+	if !current.CompactedAt.After(before.CompactedAt) || !current.CompactedAt.After(before.ReadAt) {
+		return false
+	}
+	if adapter == agentprofile.RecipeRoutedRoot {
+		return current.ManualCompactStartedAt.After(before.ReadAt) &&
+			!current.CompactedAt.Before(current.ManualCompactStartedAt)
+	}
+	return true
 }
 
 func (run *Run) readConversation(ctx context.Context, s *Step) {
@@ -124,8 +148,8 @@ func (run *Run) readConversation(ctx context.Context, s *Step) {
 		if idle && mode == "unchanged" {
 			return
 		}
-		if idle && mode == "compacted" && current.CompactedAt.After(captured.evidence.CompactedAt) &&
-			current.CompactedAt.After(captured.evidence.ReadAt) {
+		if idle && mode == "compacted" && confirmedCompaction(
+			agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"]), captured.evidence, current) {
 			return
 		}
 		if nb := s.Read.NewBlock; nb != nil {

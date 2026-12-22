@@ -206,12 +206,17 @@ Managed OpenCode installs its delivery plugin with `yolo.chat.skill`.
 OpenCode restores a listener for the same conversation. On a fresh start
 yoloctl can ask OpenCode to call `airc_listen_here` in the new conversation.
 `airc_stop_listening` clears the saved choice for restore. A
-failed tool call or restore shows its reason and remedy. After changing models
-in the picker, send one normal prompt; the next delivery uses its saved model.
-`airc status space` shows the named client's delivery consumer. The listener submits each delivery batch to the
-bound root with synchronous `session.prompt`, including during an active turn.
-A successful SDK return lets AIRC accept the batch. A request failure leaves
-it pending and stops delivery. A new subscriber skips that batch and delivers a notice. [OpenCode delivery](digests/opencode-chat-delivery.md)
+failed tool call or restore shows its reason and remedy.
+`airc status space` shows the named client's delivery consumer.
+
+Chat messages go to the conversation where you started the listener, even when
+another conversation is on screen. OpenCode can read them during its current
+task and chooses the model and effort. Chat counts a message as delivered when
+OpenCode confirms it saved the message. It still counts if you cancel the
+message or start a new conversation before the agent reads it. The new
+conversation does not get it. Without confirmation, the listener stops and the
+message stays pending.
+A new subscriber skips that batch and delivers a notice. [OpenCode delivery](digests/opencode-chat-delivery.md)
 
 The saved box role supplies the managed listener default. Managers and
 coordinators use `messages`. Other boxes, including those with an unset

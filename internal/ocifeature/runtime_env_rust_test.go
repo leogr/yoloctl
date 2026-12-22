@@ -16,7 +16,7 @@ func TestAliasGuardPrefixesKeepTheirImageIdentity(t *testing.T) {
 		"/home/sandbox/.npm-global/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe",
 		"/home/sandbox/.npm-global/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-arm64/vendor/aarch64-unknown-linux-musl/bin/codex",
 		"/home/sandbox/.npm-global/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex",
-		"/home/sandbox/.npm-global/lib/node_modules/opencode-ai/bin/opencode.exe",
+		"/home/sandbox/.npm-global/lib/node_modules/@opencode/cli/bin/opencode.exe",
 		"/usr/bin/cargo",
 		"/usr/bin/gh",
 		"/usr/bin/git",

@@ -54,7 +54,7 @@ func TestOpenCodeRuntimeWaitsForPairAndSurvivesReload(t *testing.T) {
 
 	snapshot := observe.Observation{
 		Event: observe.OpenCodeRuntime, SessionID: sessionA, OpenCodeSample: 3, AgentTS: start.Add(time.Second),
-		State: observe.StateWorking, Model: "test/executed", Source: "execution", Effort: "high", Version: "1.19.6",
+		State: observe.StateWorking, SelectionRead: true, ModelProvider: "test", Model: "team/picked", Effort: "high", TurnProvider: "test", TurnModel: "executed", Version: "2.6.6",
 		Context: &observe.Context{Size: 1000, Used: 1050, Percent: 105},
 	}
 	read(snapshot)
@@ -66,8 +66,8 @@ func TestOpenCodeRuntimeWaitsForPairAndSurvivesReload(t *testing.T) {
 		t.Fatalf("prompt pair did not select its conversation: %+v", r.Current)
 	}
 	v := observedView(r.Observed)
-	if v.Model == nil || v.Model.Source != "opencode_execution" || v.Model.Value != "test/executed" ||
-		v.Effort == nil || v.Effort.Value != "high" || v.Version == nil || v.Version.Value != "1.19.6" ||
+	if v.Model == nil || v.Model.Source != "opencode" || v.Model.ModelText() != "test/team/picked" || v.LastTurn == nil || v.LastTurn.ModelText() != "test/executed" ||
+		v.Effort == nil || v.Effort.Value != "high" || v.Version == nil || v.Version.Value != "2.6.6" ||
 		v.State == nil || v.State.Kind != observe.StateWorking || v.Context == nil || v.Context.Percent == nil || *v.Context.Percent != 105 {
 		t.Fatalf("published view: %+v", v)
 	}
@@ -95,15 +95,15 @@ func TestOpenCodeRuntimeWaitsForPairAndSurvivesReload(t *testing.T) {
 	}
 
 	snapshot.SessionID, snapshot.OpenCodeSample = sessionB, 5
-	snapshot.Model, snapshot.Source, snapshot.Effort = "test/submitted", "submitted", ""
+	snapshot.Model, snapshot.Effort, snapshot.EffortKind, snapshot.TurnModel = "next", "", observe.EffortDefault, ""
 	snapshot.Context, snapshot.State = &observe.Context{Used: 200, Percent: -1}, ""
 	read(snapshot)
-	if r.Current.ID != sessionA || r.Observed.Model.Value != "test/executed" {
+	if r.Current.ID != sessionA || r.Observed.Model.Value != "team/picked" {
 		t.Fatalf("a pending snapshot replaced the published root: %+v", r.Observed)
 	}
 	pair(sessionB, promptB, start.Add(time.Second))
 	v = observedView(r.Observed)
-	if r.Current.ID != sessionB || v.Model == nil || v.Model.Value != "test/submitted" || v.Effort != nil || v.State != nil ||
+	if r.Current.ID != sessionB || v.Model == nil || v.Model.Value != "next" || v.Effort == nil || v.Effort.Value != "default" || v.LastTurn != nil || v.State != nil ||
 		v.Context == nil || v.Context.Percent != nil || v.Context.Used == nil || *v.Context.Used != 200 {
 		t.Fatalf("second conversation's partial snapshot: %+v", v)
 	}

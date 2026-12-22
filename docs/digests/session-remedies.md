@@ -136,7 +136,7 @@ over after a two-minute fail-safe. [12](#source-12) [13](#source-13)
 13. <a id="source-13"></a> [Private-socket regressions](../../internal/tui/term/managed_process_test.go#L273) — `TestManagedMismatchPreservesAttachRemedy` and `TestPrivateHandshakeFailureDoesNotLeaveCLIHanging` (base `d8e881d3` and accompanying changes).
 14. <a id="source-14"></a> [Damaged copy](../../cmd/yoloctl/session_remedy.go#L115-L134) — `staleSessionMessage`; the guards at L308-L310 and L336-L344, the early guard's callers (agentbox.go `startAgentboxCore` L1054–L1067 for a stopped box, `preflightAgentboxRestart` L2884–L2920, session_client.go `ensureAgentSession` L451), the update offer (controller_sessions.go L413-L416) and the offer (recreate_offer.go L95-L104); `TestProgramSetDamageReplacesTheBoxRecreateAdvice`, `TestRecreateOfferWarnsInsteadOfPromptingOnDamage`, `TestFreshSessionOnADamagedCopy` and `TestEarlyRefusalOnADamagedCopy` in program_set_damage_test.go; verified at `5f61fa11` and accompanying changes.
 15. <a id="source-15"></a> [Detached startup](../../cmd/yoloctl/agentbox.go#L388) — `startDetachedAgent` reports known session failures and preserves uncertainty.
-16. <a id="source-16"></a> [Launch evidence](../../cmd/yoloctl/session_client.go#L1097-L1129) — `detachedLaunchResult`,
-    [`waitForAttachSocket`](../../cmd/yoloctl/session_client.go#L1131), [`startSessionHolder`](../../cmd/yoloctl/session_client.go#L1207).
-17. <a id="source-17"></a> [Tracked settlement](../../cmd/yoloctl/session_identity.go#L401-L457) — `launch` and `settle` record the outcome and carry the Pi remedy.
+16. <a id="source-16"></a> [Launch evidence](../../cmd/yoloctl/session_client.go#L1099-L1131) — `detachedLaunchResult`,
+    [`waitForAttachSocket`](../../cmd/yoloctl/session_client.go#L1133), [`startSessionHolder`](../../cmd/yoloctl/session_client.go#L1209).
+17. <a id="source-17"></a> [Tracked settlement](../../cmd/yoloctl/session_identity.go#L395-L451) — `launch` and `settle` record the outcome and carry the Pi remedy.
 18. <a id="source-18"></a> [Complete exit reader](../../internal/session/unit.go#L269) — `ReadVMRecordedExit` requires the recorded status and time.

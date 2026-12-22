@@ -23,13 +23,22 @@ func openCodeAIRCView(box boxstate.Box, view controllerBoxView) *observe.OpenCod
 	if box.Config == nil || agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(box.Config.Agent)) != agentprofile.RecipeRoutedRoot {
 		return nil
 	}
-	generation := verifiedRecipeLaunch(view).Generation
+	view.RecipeSelector = untrackedRecipeSelector(box)
+	launch := newSessionRecipeLaunch(view)
+	if launch.Holder == "" {
+		return nil
+	}
 	dir, err := layout.AgentObserveDir(box.Name)
 	uid, _, ok := observationOwnerFn()
 	if err != nil || !ok {
 		return nil
 	}
-	evidence, err := observe.ReadOpenCodeAIRC(dir, generation, uid)
+	var evidence observe.OpenCodeAIRC
+	if launch.Selector != "" {
+		evidence, err = observe.ReadLaunchOpenCodeAIRC(dir, launch.Selector, uid)
+	} else {
+		evidence, err = observe.ReadOpenCodeAIRC(dir, launch.Generation, uid)
+	}
 	if err != nil {
 		return nil
 	}
@@ -44,7 +53,7 @@ func untrackedRecipeSelector(b boxstate.Box) string {
 		return ""
 	}
 	switch agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(b.Config.Agent)) {
-	case agentprofile.RecipeObservedHook, agentprofile.RecipeNativeWait, agentprofile.RecipeStatusPanel, agentprofile.RecipeHolderExtension:
+	case agentprofile.RecipeObservedHook, agentprofile.RecipeNativeWait, agentprofile.RecipeStatusPanel, agentprofile.RecipeHolderExtension, agentprofile.RecipeRoutedRoot:
 		return observe.LaunchSelector(b.Session.LaunchToken)
 	}
 	return ""
@@ -56,6 +65,14 @@ func untrackedRecipeForeground(b boxstate.Box) *observe.RecipeForeground {
 		return nil
 	}
 	switch agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(b.Config.Agent)) {
+	case agentprofile.RecipeRoutedRoot:
+		dir, err := layout.AgentObserveDir(b.Name)
+		uid, _, ok := observationOwnerFn()
+		if err == nil && ok {
+			if report, err := observe.ReadOpenCodeRecipeForeground(dir, selector, uid); err == nil {
+				return &report
+			}
+		}
 	case agentprofile.RecipeObservedHook, agentprofile.RecipeNativeWait:
 		dir, err := layout.AgentObserveDir(b.Name)
 		uid, _, ok := observationOwnerFn()
@@ -82,6 +99,47 @@ func newSessionRecipeLaunch(v controllerBoxView) recipeLaunch {
 		return recipeLaunch{Holder: l.Holder, Generation: l.Generation}
 	}
 	return recipeLaunch{}
+}
+
+// OpenCode recipes identify the foreground route independently of the durable
+// conversation. Home has a directory and sample time but no conversation ID.
+func openCodeRecipeForeground(box boxstate.Box, launch recipeLaunch, private *observe.RecipeForeground) recipe.NewSessionEvidence {
+	var evidence recipe.NewSessionEvidence
+	if launch.Selector != "" {
+		if private != nil {
+			evidence.Foreground = recipe.NewSessionForeground{ID: private.Session, Directory: private.Directory}
+			evidence.Home, evidence.ForegroundAt, evidence.ForegroundState = private.Home, private.ForegroundAt, openCodeRecipeActivity(private.State)
+		}
+		return evidence
+	}
+	c := box.Conversation
+	if launch.Generation == 0 || c == nil || c.Observed == nil ||
+		c.Observed.Live != "current" || c.Observed.Generation != launch.Generation ||
+		c.Observed.Health != string(observe.HealthOK) {
+		return evidence
+	}
+	sl := c.Observed
+	if sl.OpenCodeDirectory == "" || sl.OpenCodeRouteAt.IsZero() ||
+		sl.OpenCodeHome == (sl.OpenCodeRoot != "") {
+		return evidence
+	}
+	evidence.Home, evidence.ForegroundAt = sl.OpenCodeHome, sl.OpenCodeRouteAt
+	evidence.Foreground = recipe.NewSessionForeground{ID: sl.OpenCodeRoot, Directory: sl.OpenCodeDirectory}
+	state := ""
+	if sl.State != nil {
+		state = sl.State.Kind
+	}
+	evidence.ForegroundState = openCodeRecipeActivity(state)
+	return evidence
+}
+
+// Only work and an open decision hold a recipe back. After a failed turn, and
+// in a conversation that never ran, the screen decides about the composer.
+func openCodeRecipeActivity(state string) string {
+	if state == observe.StateWorking || recipe.ForegroundDecision(state) != "" {
+		return state
+	}
+	return observe.StateIdle
 }
 
 func readRecipeNewSession(ctx context.Context, target controllerTarget, box string, expected recipeRuntime, foreground string) (recipe.NewSessionEvidence, error) {
@@ -122,14 +180,9 @@ func readRecipeListener(ctx context.Context, target controllerTarget, box string
 	case agentprofile.RecipeRoutedRoot:
 		evidence.CanRestart = true
 		evidence.Kind = "subscribe"
-		if c != nil && c.Observed != nil && c.Observed.Live == "current" &&
-			c.Observed.Generation == expected.Launch.Generation && c.Observed.Health == string(observe.HealthOK) {
-			sl := c.Observed
-			evidence.Home, evidence.ForegroundAt = sl.OpenCodeHome, sl.OpenCodeRouteAt
-			if sl.OpenCodeDirectory != "" && (!arming || sl.OpenCodeRoot != "") {
-				evidence.Foreground = recipe.NewSessionForeground{ID: sl.OpenCodeRoot, Directory: sl.OpenCodeDirectory}
-			}
-		}
+		route := openCodeRecipeForeground(v.State, expected.Launch, v.RecipeForeground)
+		evidence.Home, evidence.ForegroundAt, evidence.Foreground = route.Home, route.ForegroundAt, route.Foreground
+		evidence.ForegroundState = route.ForegroundState
 		if b := v.OpenCodeAIRC; b != nil {
 			evidence.Binding = recipe.NewSessionBinding{
 				Foreground: recipe.NewSessionForeground{ID: b.Root, Directory: b.Directory},

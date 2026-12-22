@@ -185,6 +185,9 @@ type Screen struct {
 	NotLine   Names        `yaml:"not_line,omitempty"`
 	CursorRow string       `yaml:"cursor_row,omitempty"`
 	CursorCol *Column      `yaml:"cursor_col,omitempty"`
+	// CursorPrefix matches the cells before the cursor. It stands in for an
+	// exact column in a composer whose indent follows the terminal's width.
+	CursorPrefix string `yaml:"cursor_prefix,omitempty"`
 	// CursorBorder matches each line immediately beside a one-row composer.
 	// It identifies that composer when a completion menu moves it vertically.
 	CursorBorder string   `yaml:"cursor_border,omitempty"`

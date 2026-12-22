@@ -256,7 +256,7 @@ func TestArmChatListenerWaitsForStartupBeforeSendingInput(t *testing.T) {
 			// during verification changes no outcome for a subscriber.
 			scenario, pendingBatch := strings.CutSuffix(test, " with pending batch")
 			t.Run(agent+"/"+test, func(t *testing.T) {
-				frame := Frame{Rows: 3, Cols: 80, Lines: []string{"", "   ┃", "tab agents    ctrl+p commands"}, CursorRow: 1, CursorCol: 6}
+				frame := openCodeMeasuredFrames(t)[7]
 				kickoff := "Call airc_listen_here once."
 				if agent == "pi" {
 					frame = piComposerFrame(false, false, "")
@@ -271,6 +271,9 @@ func TestArmChatListenerWaitsForStartupBeforeSendingInput(t *testing.T) {
 				got := listenerTestRun(t, agent, "space", wake, term, func(ctx context.Context, _ string) (NewSessionEvidence, error) {
 					reads++
 					e := listenerTestEvidence("subscribe", now)
+					if agent == "opencode" {
+						e.Foreground.Directory, e.ForegroundAt = "/work", now
+					}
 					e.Pending = pendingBatch
 					if term.ticks == 0 {
 						if len(term.events) > 0 {
@@ -301,7 +304,7 @@ func TestArmChatListenerWaitsForStartupBeforeSendingInput(t *testing.T) {
 						return e, nil
 					}
 					if agent == "opencode" && len(term.events) < 2 {
-						e.Foreground, e.Home = NewSessionForeground{}, true
+						e.Foreground, e.Home = NewSessionForeground{Directory: "/work"}, true
 					}
 					if len(term.events) == 2 && term.ticks >= 2 && scenario != "cancelled after submission" {
 						bindTestConsumer(&e, wake, now.Add(time.Second))

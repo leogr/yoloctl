@@ -258,12 +258,12 @@ func TestTeamOpenCodeMergesReminderWithOtherPlugins(t *testing.T) {
 		t.Fatal(err)
 	}
 	const config = "OPENCODE_CONFIG_CONTENT"
-	profile.RequiredEnv[config] = `{"share":"disabled","plugin":[["file:///owner.mjs",{"mode":"keep"}]]}`
+	profile.RequiredEnv[config] = `{"share":"disabled","plugins":[{"package":"file:///owner","options":{"mode":"keep"}}]}`
 	team := agentbox.PromptLaunch{
 		Version: agentbox.PromptTextVersion(agentbox.Mode(cfg)), File: boxskills.PromptFile(cfg.Name),
 		Role: cfg.Role, Selector: boxskills.PromptDir(cfg.Name) + "/facts.json",
 	}
-	teamPlugin := "file://" + boxskills.PromptDir(cfg.Name) + "/opencode.mjs"
+	teamPlugin := "file://" + boxskills.PromptDir(cfg.Name) + "/" + agentbox.OpenCodeReminderFolder
 	const root = "ses_0123456789abCdEf0123456789"
 	for _, observed := range []bool{false, true} {
 		for _, chat := range []bool{false, true} {
@@ -279,10 +279,10 @@ func TestTeamOpenCodeMergesReminderWithOtherPlugins(t *testing.T) {
 			launch := strings.Join(argv, " ")
 			if strings.Count(launch, teamPlugin) != 1 || !slices.Contains(argv, teamSelectorEnv+"="+team.Selector) ||
 				!strings.Contains(launch, `"instructions":["`+team.File+`"]`) ||
-				!strings.Contains(launch, `["file:///owner.mjs",{"mode":"keep"}]`) ||
+				!strings.Contains(launch, `{"package":"file:///owner","options":{"mode":"keep"}}`) ||
 				!strings.Contains(launch, `"share":"disabled"`) ||
-				strings.Contains(launch, features.OpenCodeResumeServer) != observed ||
-				strings.Contains(launch, features.OpenCodeDeliveryServer) != chat ||
+				strings.Contains(launch, `"`+features.OpenCodeResumeServer+`"`) != observed ||
+				strings.Contains(launch, `"`+features.OpenCodeDeliveryServer+`"`) != chat ||
 				strings.Contains(launch, openCodeResumeEnv+"="+root) != chat ||
 				slices.Contains(argv, aircDeliveryWakeEnv+"=messages") != chat {
 				t.Fatalf("observation=%v chat=%v: %q", observed, chat, argv)

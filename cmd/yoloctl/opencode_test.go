@@ -1,16 +1,18 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/leogr/yoloctl/internal/account"
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentboximage"
 	"github.com/leogr/yoloctl/internal/agentprofile"
@@ -19,6 +21,7 @@ import (
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/features"
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/session"
 )
 
@@ -43,7 +46,7 @@ func TestOpenCodeManagedLaunchAndState(t *testing.T) {
 		"XDG_CACHE_HOME=/home/sandbox/.local/share/opencode/cache", "XDG_CONFIG_HOME=/home/sandbox/.local/share/opencode/config",
 		"XDG_DATA_HOME=/home/sandbox/.local/share", "XDG_STATE_HOME=/home/sandbox/.local/share/opencode/state",
 		"env", "-u", "YOLOCTL_AGENT_GEN", "-u", "YOLOCTL_AGENT_LAUNCH",
-		"opencode", "--auto", "--model", "test-model",
+		"opencode", "--standalone", "--auto", "--model", "test-model",
 	}
 	if !slices.Equal(argv, want) {
 		t.Fatalf("managed launch = %v, want %v", argv, want)
@@ -71,77 +74,80 @@ func TestOpenCodeManagedLaunchAndState(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, recipe, installed, err := agentboximage.ComposedImageRef(cfg.Image, runtime)
-	if err != nil || !installed || !strings.Contains(recipe, "opencode-ai@latest") {
+	if err != nil || !installed || !strings.Contains(recipe, "@opencode/cli@latest") {
 		t.Fatalf("OpenCode image does not install CLI: installed=%v, error=%v", installed, err)
 	}
-	for _, required := range []string{"--no-install-recommends ripgrep", "test -x /opt/yoloctl/npm/lib/node_modules/opencode-ai/bin/opencode.exe"} {
+	for _, required := range []string{"--no-install-recommends ripgrep", "test -x /opt/yoloctl/npm/lib/node_modules/@opencode/cli/bin/opencode.exe"} {
 		if !strings.Contains(recipe, required) {
 			t.Fatalf("OpenCode recipe is missing %q", required)
 		}
 	}
 	// The agent's own package goes to the managed prefix, never the user's.
-	if !strings.Contains(recipe, "npm install -g --prefix=/opt/yoloctl/npm --cache=\"/var/cache/yoloctl/npm/$(id -u)\" --prefer-online -- 'opencode-ai@latest'") || strings.Contains(recipe, "opencode-ai@latest --prefix=/home/sandbox/.npm-global") {
+	if !strings.Contains(recipe, "npm install -g --prefix=/opt/yoloctl/npm --cache=\"/var/cache/yoloctl/npm/$(id -u)\" --prefer-online -- '@opencode/cli@latest'") || strings.Contains(recipe, "@opencode/cli@latest --prefix=/home/sandbox/.npm-global") {
 		t.Fatalf("OpenCode image does not install the agent in the managed prefix:\n%s", recipe)
 	}
-	if profile.NpmPackage != "opencode-ai" {
+	if profile.NpmPackage != "@opencode/cli" {
 		t.Fatalf("update package = %q", profile.NpmPackage)
 	}
 	argv = npmInstallGlobalAtLatestArgs(cfg.Name, profile.NpmPackage)
-	if !slices.Contains(argv, "opencode-ai@latest") || !slices.Contains(argv, "--prefix=/opt/yoloctl/npm") {
+	if !slices.Contains(argv, "@opencode/cli@latest") || !slices.Contains(argv, "--prefix=/opt/yoloctl/npm") {
 		t.Fatalf("OpenCode update does not use managed npm installation: %v", argv)
 	}
 }
 
-func TestOpenCodeNativeImportDoesNotCopySettingsOrSynchronize(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+func TestOpenCodeSignInHasNoFileRoute(t *testing.T) {
+	config := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", config)
 	hostHome := t.TempDir()
 	t.Setenv("HOME", hostHome)
 	native := fakeNativeAccounts(t)
 	mustCreate(t, "personal")
-	hostDir := filepath.Join(hostHome, ".local", "share", "opencode")
-	if err := os.MkdirAll(hostDir, 0700); err != nil {
+	host := filepath.Join(hostHome, ".local", "share", "opencode", "auth.json")
+	if err := os.MkdirAll(filepath.Dir(host), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	const initial = `{"openai":{"type":"api","key":"synthetic-import"}}`
-	hostAuth := filepath.Join(hostDir, "auth.json")
-	if err := os.WriteFile(hostAuth, []byte(initial), 0600); err != nil {
+	if err := os.WriteFile(host, []byte(`{"openai":{"type":"api","key":"synthetic-import"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(hostDir, "settings.json"), []byte("{}"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	out, stderr, err := execAccount(t, newAccountAuthImportCmd(), "", "personal", "opencode")
+	builtin, err := agentprofile.Lookup("opencode")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out+stderr, "synthetic-import") {
-		t.Fatal("import printed credential contents")
+	copied, custom := *builtin, *builtin
+	copied.Auth = &agentprofile.AuthSpec{CredentialFile: "auth.json", ImportHomeDir: ".local/share/opencode"}
+	custom.Auth = &agentprofile.AuthSpec{CredentialFile: "keys/mine.json"}
+	withFile := func(name string) *agentprofile.Profile {
+		p := *builtin
+		p.Auth = &agentprofile.AuthSpec{CredentialFile: name}
+		return &p
 	}
-	dst := filepath.Join(native("personal", "opencode"), "auth.json")
-	raw, err := os.ReadFile(dst)
-	if err != nil || string(raw) != initial {
-		t.Fatalf("import did not copy native credentials: %v", err)
-	}
-	info, err := os.Stat(dst)
-	if err != nil || info.Mode().Perm() != 0600 {
-		t.Fatalf("import permissions: %v, %v", info, err)
-	}
-	if _, err := os.Stat(filepath.Join(native("personal", "opencode"), "settings.json")); !os.IsNotExist(err) {
-		t.Fatal("credential import unexpectedly copied settings")
-	}
-	const refreshed = `{"openai":{"type":"api","key":"synthetic-agent-refresh"}}`
-	if err := os.WriteFile(dst, []byte(refreshed), 0600); err != nil {
+	codex, err := agentprofile.Lookup("codex")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(hostAuth); err != nil {
-		t.Fatal(err)
+	for name, tc := range map[string]struct {
+		profile *agentprofile.Profile
+		want    bool
+	}{"built-in": {builtin, true}, "copied from OpenCode 1": {&copied, true}, "own file": {&custom, false}, "codex": {codex, false},
+		"dotted root file": {withFile("./auth.json"), true}, "root file through a folder": {withFile("sub/../auth.json"), true},
+		"file in a folder": {withFile("sub/auth.json"), false}} {
+		if got := openCodeSignIn(tc.profile); got != tc.want {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
 	}
-	if _, _, err := execAccount(t, newAccountAuthStatusCmd(), "", "personal", "opencode"); err != nil {
-		t.Fatal(err)
+	const want = "OpenCode 2 stores sign-ins in its database. Sign in inside OpenCode or save a supported API key as an account secret."
+	for _, args := range [][]string{{"import"}, {"import", "--file", host}, {"status"}} {
+		cmd := newAccountAuthStatusCmd()
+		if args[0] == "import" {
+			cmd = newAccountAuthImportCmd()
+		}
+		out, stderr, err := execAccount(t, cmd, "", append([]string{"personal", "opencode"}, args[1:]...)...)
+		if err == nil || err.Error() != want || strings.Contains(out+stderr, "synthetic-import") {
+			t.Errorf("%v: %v", args, err)
+		}
 	}
-	raw, err = os.ReadFile(dst)
-	if err != nil || string(raw) != refreshed {
-		t.Fatal("status changed agent-owned credentials or depended on the host file")
+	if _, err := os.Stat(native("personal", "opencode")); !os.IsNotExist(err) {
+		t.Fatalf("refused import or status wrote native state: %v", err)
 	}
 }
 
@@ -195,49 +201,72 @@ func TestOpenCodeLaunchPreservesConfigAndInheritsTUI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := &agentbox.Config{}
-	p.RequiredEnv["OPENCODE_CONFIG_CONTENT"] = `{"share":"disabled","instructions":["file.md"],"plugin":[["file:///one.mjs",{"enabled":true}]]}`
-	got := agentLaunchProfile(p, cfg, true, "")
-	if got.RequiredEnv["OPENCODE_CONFIG_CONTENT"] != `{"instructions":["file.md"],"plugin":[["file:///one.mjs",{"enabled":true}],"file:///usr/local/share/yoloctl/opencode/resume-server.mjs"],"share":"disabled"}` {
-		t.Fatalf("managed profile = %+v", got.RequiredEnv)
+	p.RequiredEnv[openCodeConfigEnv] = `{"share":"disabled","instructions":["file.md"],"plugin":[["file:///old.mjs",{"enabled":true}]],"plugins":[{"package":"file:///one","options":{"enabled":true}},"-yoloctl.*"]}`
+	original := p.RequiredEnv[openCodeConfigEnv]
+	got := agentLaunchArgv(p, &agentbox.Config{}, true, "", []string{"opencode"}, agentbox.PromptLaunch{})
+	want := openCodeConfigEnv + `={"instructions":["file.md"],"plugin":["file:///usr/local/share/yoloctl/opencode",["file:///old.mjs",{"enabled":true}]],"plugins":[{"package":"file:///one","options":{"enabled":true}},"-yoloctl.*"],"share":"disabled"}`
+	if !slices.Contains(got, want) {
+		t.Fatalf("managed launch = %q, want %q", got, want)
 	}
-	if strings.Contains(p.RequiredEnv["OPENCODE_CONFIG_CONTENT"], "resume-server") {
+	if got[0] != "env" || got[len(got)-1] != "opencode" || strings.Contains(strings.Join(got, " "), "OPENCODE_TUI_CONFIG") {
+		t.Fatalf("OpenCode is not started directly: %q", got)
+	}
+	if p.RequiredEnv[openCodeConfigEnv] != original {
 		t.Fatal("modified original profile")
 	}
-	const key = "OPENCODE_TUI_CONFIG"
-	cfg = featureEnvConfig()
-	cfg.Agent = "opencode"
-	cfg.FeatureLocks[0] = goFeatureLock(cfg.Features[0], `{"id":"rust","version":"1","containerEnv":{"OPENCODE_TUI_CONFIG":"./feature/tui.json"}}`)
-	featureValue := agentbox.FeatureEnvironment(cfg)[key]
-	if featureValue != "./feature/tui.json" {
-		t.Fatalf("Feature fixture delivered %q", featureValue)
-	}
-	for _, tc := range []struct {
-		name      string
-		inherited []string
-		required  string
-		want      string
-	}{
-		{name: "fallback", want: features.OpenCodeTUIConfig},
-		{name: "Feature", inherited: []string{key + "=" + featureValue}, want: featureValue},
-		{name: "account", inherited: []string{key + "=./account/tui.json"}, want: "./account/tui.json"},
-		{name: "empty", inherited: []string{key + "="}},
-		{name: "required", inherited: []string{key + "=" + featureValue}, required: "./required/tui.json", want: "./required/tui.json"},
+	// The order counts: an entry that switches a plugin off has to follow it.
+	// An entry that already loads the folder stays alone, with its options.
+	const folder = features.OpenCodeResumeServer
+	for _, tc := range []struct{ content, want string }{
+		{``, `{"plugins":["` + folder + `"]}`},
+		{`{"plugins":["-yoloctl.*"]}`, `{"plugins":["` + folder + `","-yoloctl.*"]}`},
+		{`{"plugin":["-yoloctl.*"]}`, `{"plugin":["` + folder + `","-yoloctl.*"]}`},
+		{`{"plugin":["-yoloctl-opencode-resume-server"],"plugins":["file:///two"]}`, `{"plugin":["` + folder + `","-yoloctl-opencode-resume-server"],"plugins":["file:///two"]}`},
+		{`{"plugins":[{"options":{"level":2},"package":"` + folder + `"}]}`, ""},
+		{`{"plugin":[["` + folder + `",{"level":2}]],"plugins":["file:///two"]}`, ""},
+		{`{"plugin":["file:///one"],"plugins":["` + folder + `"]}`, ""},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if tc.required != "" {
-				p.RequiredEnv[key] = tc.required
-				t.Cleanup(func() { delete(p.RequiredEnv, key) })
-			}
-			argv := agentLaunchArgv(p, cfg, true, "", []string{"sh", "-c", `printf '%s' "$OPENCODE_TUI_CONFIG"`}, agentbox.PromptLaunch{})
-			cmd := exec.CommandContext(t.Context(), argv[0], argv[1:]...)
-			cmd.Env = append([]string{"PATH=" + os.Getenv("PATH")}, tc.inherited...)
-			out, err := cmd.CombinedOutput()
-			if err != nil || string(out) != tc.want {
-				t.Fatalf("launch output = %q (%v), want %q", out, err, tc.want)
-			}
-		})
+		if merged, ok := openCodeConfigPlugins(tc.content, folder); !ok || merged != cmp.Or(tc.want, tc.content) {
+			t.Errorf("%s became %q, want %q", tc.content, merged, cmp.Or(tc.want, tc.content))
+		}
 	}
+	for _, content := range []string{`{`, `null`, `[]`, `{"plugins":{}}`, `{"plugin":{}}`} {
+		if merged, ok := openCodeConfigPlugins(content, features.OpenCodeResumeServer); ok {
+			t.Fatalf("%s became %q", content, merged)
+		}
+	}
+}
+
+// openCodePlugins names what the inline configuration loads, in its order.
+func openCodePlugins(t *testing.T, content string) []string {
+	t.Helper()
+	config, ok := openCodeConfig(content)
+	if !ok {
+		t.Fatalf("invalid configuration %q", content)
+	}
+	var entries []json.RawMessage
+	if raw, ok := config["plugins"]; ok {
+		if err := json.Unmarshal(raw, &entries); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out []string
+	for _, entry := range entries {
+		out = append(out, openCodePluginPackage(entry))
+	}
+	return out
+}
+
+// openCodeLaunchConfig is the inline configuration that a launch carries.
+func openCodeLaunchConfig(t *testing.T, argv []string) string {
+	t.Helper()
+	for _, arg := range argv {
+		if content, ok := strings.CutPrefix(arg, openCodeConfigEnv+"="); ok {
+			return content
+		}
+	}
+	t.Fatalf("no configuration in %q", argv)
+	return ""
 }
 
 func TestOpenCodeLaunchRequiresObservationAndReporter(t *testing.T) {
@@ -263,17 +292,19 @@ func TestOpenCodeLaunchAddsChatPluginIndependently(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	profile.RequiredEnv["OPENCODE_CONFIG_CONTENT"] = `{"share":"disabled","plugin":[["file:///owner.mjs",{"mode":"keep"}]]}`
+	profile.RequiredEnv["OPENCODE_CONFIG_CONTENT"] = `{"share":"disabled","plugins":["file:///owner"]}`
 	cfg := &agentbox.Config{Features: []string{"yolo.chat.skill"}}
 	for _, observed := range []bool{false, true} {
 		launch := agentLaunchProfile(profile, cfg, observed, "")
-		content := launch.RequiredEnv["OPENCODE_CONFIG_CONTENT"]
-		if !strings.Contains(content, `[["file:///owner.mjs",{"mode":"keep"}]`) ||
-			!strings.Contains(content, `"share":"disabled"`) || strings.Count(content, features.OpenCodeDeliveryServer) != 1 ||
-			strings.Contains(content, features.OpenCodeResumeServer) != observed {
+		content := launch.RequiredEnv[openCodeConfigEnv]
+		want := []string{features.OpenCodeDeliveryServer, "file:///owner"}
+		if observed {
+			want = slices.Insert(want, 0, features.OpenCodeResumeServer)
+		}
+		if got := openCodePlugins(t, content); !slices.Equal(got, want) || !strings.Contains(content, `"share":"disabled"`) {
 			t.Fatalf("observed %t config = %q", observed, content)
 		}
-		if again, ok := openCodeConfigPlugin(content, features.OpenCodeDeliveryServer); !ok || again != content {
+		if again, ok := openCodeConfigPlugins(content, features.OpenCodeDeliveryServer); !ok || again != content {
 			t.Fatalf("composing already installed delivery changed the config: %q → %q", content, again)
 		}
 	}
@@ -301,12 +332,12 @@ func TestOpenCodeManualLaunchComposesChatDelivery(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		command := strings.Join(argv, " ")
-		pluginCount := strings.Count(command, features.OpenCodeDeliveryServer)
-		if (pluginCount == 1) != chat || pluginCount > 1 ||
-			strings.Contains(command, features.OpenCodeResumeServer) ||
-			strings.Contains(command, "OPENCODE_TUI_CONFIG=") ||
-			!slices.Equal(argv[len(argv)-len(cfg.AgentExtraArgs):], cfg.AgentExtraArgs) {
+		var want []string
+		if chat {
+			want = []string{features.OpenCodeDeliveryServer}
+		}
+		if !slices.Equal(openCodePlugins(t, openCodeLaunchConfig(t, argv)), want) ||
+			!slices.Equal(argv[len(argv)-len(cfg.AgentExtraArgs)-3:], append([]string{"opencode", "--standalone", "--auto"}, cfg.AgentExtraArgs...)) {
 			t.Fatalf("manual launch with chat=%t: %q", chat, argv)
 		}
 	}
@@ -325,17 +356,20 @@ func TestOpenCodeResumeThroughTrackedLaunch(t *testing.T) {
 	}
 	firstArgv := f.starts[0]
 	marker := f.marker[cfg.Name]
-	if marker.ModelSelection == nil || *marker.ModelSelection != (session.ModelSelection{Model: "test/smoke", Effort: "high", Source: "opencode argv and agent.build config"}) ||
-		!strings.Contains(strings.Join(firstArgv, " "), `"agent":{"build":{"model":"test/smoke","variant":"high"}}`) {
+	const unmapped = "Model %s is not mapped. yoloctl passed it unchanged. Effort %s is not mapped. yoloctl passed it unchanged."
+	if marker.ModelSelection == nil || *marker.ModelSelection != (session.ModelSelection{Model: "test/smoke", Effort: "high", Source: "opencode config", Reason: fmt.Sprintf(unmapped, "test/smoke", "high")}) ||
+		!strings.Contains(openCodeLaunchConfig(t, firstArgv), `"model":{"model":"smoke","providerID":"test","variant":"high"}`) {
 		t.Fatalf("first model selection %+v argv %q", marker.ModelSelection, firstArgv)
 	}
 	if first.Assigned != nil || first.Launch.Kind != agentsession.KindLearn ||
 		slices.Contains(firstArgv, "--continue") || slices.Contains(firstArgv, "--session") {
 		t.Fatalf("first launch = %+v, argv %q", first.Launch, firstArgv)
 	}
-	if !strings.Contains(strings.Join(firstArgv, " "), "resume-server.mjs") ||
-		!slices.Contains(firstArgv, features.OpenCodeTUIConfig) {
-		t.Fatalf("managed launch did not load both reporters: %q", firstArgv)
+	if got := openCodePlugins(t, openCodeLaunchConfig(t, firstArgv)); !slices.Equal(got, []string{features.OpenCodeResumeServer}) {
+		t.Fatalf("managed launch loads %q", got)
+	}
+	if i := slices.Index(firstArgv, "opencode"); !slices.Equal(firstArgv[i:], []string{"opencode", "--standalone", "--auto", "./project"}) {
+		t.Fatalf("fresh argv = %q", firstArgv)
 	}
 	const id = "ses_0123456789abCdEf0123456789"
 	const prompt = "msg_0123456789abCdEf0123456789"
@@ -368,10 +402,10 @@ func TestOpenCodeResumeThroughTrackedLaunch(t *testing.T) {
 	}
 	argv := f.starts[1]
 	if i := slices.Index(argv, "opencode"); i < 0 ||
-		!slices.Equal(argv[i:], []string{"opencode", "--session", id, "--auto", "./project"}) {
+		!slices.Equal(argv[i:], []string{"opencode", "--session", id, "--standalone", "--auto", "./project"}) {
 		t.Fatalf("exact resume argv = %q", argv)
 	}
-	if selection := f.marker[cfg.Name].ModelSelection; selection == nil || *selection != (session.ModelSelection{Reason: "resuming with the conversation's native selection"}) || strings.Contains(strings.Join(argv, " "), `"variant":"high"`) || strings.Contains(strings.Join(argv, " "), `"variant":"low"`) {
+	if selection := f.marker[cfg.Name].ModelSelection; selection == nil || *selection != (session.ModelSelection{Reason: "The saved request is for a new conversation. yoloctl asked the agent to resume the previous conversation."}) || strings.Contains(openCodeLaunchConfig(t, argv), `"model"`) {
 		t.Fatalf("resume selection %+v argv %q", selection, argv)
 	}
 	if second.Resume == nil || second.Resume.Outcome != agentsession.OutcomeUnverified || second.Target() != id {
@@ -389,7 +423,7 @@ func TestOpenCodeResumeThroughTrackedLaunch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if selection := f.marker[cfg.Name].ModelSelection; selection == nil || *selection != (session.ModelSelection{Model: nextModel, Effort: nextEffort, Source: "opencode argv and agent.build config"}) || !strings.Contains(strings.Join(f.starts[2], " "), `"agent":{"build":{"model":"test/next","variant":"low"}}`) {
+	if selection := f.marker[cfg.Name].ModelSelection; selection == nil || *selection != (session.ModelSelection{Model: nextModel, Effort: nextEffort, Source: "opencode config", Reason: fmt.Sprintf(unmapped, nextModel, nextEffort)}) || !strings.Contains(openCodeLaunchConfig(t, f.starts[2]), `"model":{"model":"next","providerID":"test","variant":"low"}`) {
 		t.Fatalf("fresh selection %+v", selection)
 	}
 	if third.Target() != "" || third.Launch.Generation != 3 || third.Launch.Kind != agentsession.KindLearn ||
@@ -467,115 +501,101 @@ func TestOpenCodeLaunchNamesItsResumedRootForTheDeliveryPlugin(t *testing.T) {
 	}
 }
 
-func TestOpenCodeModelTargetAndProfile(t *testing.T) {
-	const owner = "the custom agent profile controls model and effort"
-	const targetReason = "yoloctl passed only the model. To request effort, select one enabled OpenCode agent, build or plan."
+// The request is OpenCode's default model, never an option: the full screen
+// refuses --model. Personal arguments follow once, exactly as they were saved.
+func TestOpenCodeRequestIsOnlyInTheConfiguration(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	table := &modelcatalog.Catalog{
+		Version:  "2.6.6",
+		Models:   map[string]modelcatalog.Model{"p/team/m": {ID: "p/team/m", Efforts: []string{"low"}}, "p/m-2": {ID: "p/m-2"}},
+		Families: map[string]modelcatalog.Model{"p/m": {ID: "p/m-2"}},
+	}
+	const skipped = "yoloctl supplied the model and skipped the effort. Choose a level from OpenCode’s model list without a # sign."
 	for _, tc := range []struct {
-		content, target, reason string
-		extra                   []string
-		modelOnlyAllowed        bool
+		name, model, effort, want string
+		table                     *modelcatalog.Catalog
+		selection                 session.ModelSelection
 	}{
-		{content: `{"share":"disabled"}`, target: "build"},
-		{content: `{"default_agent":"plan"}`, target: "plan"},
-		{content: `{"default_agent":"plan"}`, target: "build", extra: []string{"--agent", "build"}},
-		{content: `{"default_agent":"build"}`, target: "plan", extra: []string{"--agent=plan"}},
-		{content: `{"agent":{"plan":{"model":"native/key"}}}`, target: "build"},
-		{content: `{"agents":{"build":{"model":"native/key","system":"Keep this prompt"} } }`, reason: owner},
-		{content: `{"agents":{"build":{"model":{"id":"native/key","variant":"low"}}}}`, reason: owner},
-		{content: `{"agents":{"build":{"system":"Keep this prompt"}}}`, reason: owner, modelOnlyAllowed: true},
-		{content: `{"agents":{"build":{}}}`, target: "build"},
-		{content: `{"agents":{"build":{"disabled":true}}}`, reason: targetReason},
-		{content: `{"agents":{"build":{"hidden":true}}}`, reason: targetReason},
-		{content: `{"agents":{"build":{"mode":"subagent"}}}`, reason: targetReason},
-		{content: `{"agents":{"plan":{"model":"native/key","system":"Keep this prompt"}}}`, target: "build"},
-		{content: `{"default_agent":"plan","agents":{"plan":{"model":"native/key"}}}`, reason: owner},
-		{content: `{"agents":{"build":{"model":"native/key","disabled":true}},"agent":{"build":{"prompt":"Keep singular"}}}`, target: "build"},
-		{content: `{"agents":{"build":{}},"agent":{"build":{"model":"native/key"}}}`, reason: owner},
-		{content: `{"mode":{"build":{"model":"native/key"} } }`, reason: owner},
-		{content: `{"mode":{"build":{"variant":"low"}}}`, reason: owner},
-		{content: `{"mode":{"build":{"disable":true}}}`, reason: targetReason},
-		{content: `{"mode":{"build":{"prompt":"Keep legacy"}}}`, target: "build"},
-		{content: `{"mode":{"plan":{"model":"native/key"}}}`, target: "build"},
-		{content: `{"mode":{"build":{"model":"native/key"}},"agent":{"build":{"prompt":"Keep singular"}}}`, reason: owner},
-		{content: `{"mode":{"build":{"disable":true}},"agent":{"build":{"disable":false}}}`, reason: targetReason},
-		{content: `{"mode":{"build":{"disable":false}},"agent":{"build":{"disable":true}}}`, target: "build"},
-		{content: `{"agents":[]}`, reason: owner},
-		{content: `{"mode":{"build":null}}`, reason: owner},
+		{name: "known", model: "p/team/m", effort: "low", table: table,
+			want:      `{"model":"team/m","providerID":"p","variant":"low"}`,
+			selection: session.ModelSelection{Model: "p/team/m", Effort: "low", Source: "OpenCode", Version: "2.6.6"}},
+		{name: "family", model: "p/m", table: table,
+			want:      `{"model":"m-2","providerID":"p"}`,
+			selection: session.ModelSelection{Model: "p/m-2", Source: "OpenCode", Version: "2.6.6"}},
+		{name: "unknown", model: "p/other", effort: "odd", table: table,
+			want:      `{"model":"other","providerID":"p","variant":"odd"}`,
+			selection: session.ModelSelection{Model: "p/other", Effort: "odd", Source: "OpenCode", Version: "2.6.6", Reason: "Model p/other is not mapped. yoloctl passed it unchanged. Effort odd is not mapped. yoloctl passed it unchanged."}},
+		{name: "no table", model: "p/team/m",
+			want:      `{"model":"team/m","providerID":"p"}`,
+			selection: session.ModelSelection{Model: "p/team/m", Source: "opencode config", Reason: "Model p/team/m is not mapped. yoloctl passed it unchanged."}},
+		{name: "effort with a hash", model: "p/team/m", effort: "bad#v", table: table,
+			want:      `{"model":"team/m","providerID":"p"}`,
+			selection: session.ModelSelection{Model: "p/team/m", Source: "OpenCode", Version: "2.6.6", Reason: skipped}},
+		{name: "effort alone", effort: "low", table: table,
+			selection: session.ModelSelection{Reason: "To request an effort in OpenCode, save it with a model in the form provider/model."}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := &agentbox.Config{Name: "open", Agent: "opencode", Model: tc.model, Effort: tc.effort, AgentExtraArgs: []string{"--agent", "plan", ""}}
+			argv, selection, err := untrackedArgv(t.Context(), cfg, "", agentbox.PromptLaunch{}, false, tc.table, modelcatalog.Resolution{}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if i := slices.Index(argv, "opencode"); i < 0 || !slices.Equal(argv[i:], []string{"opencode", "--standalone", "--auto", "--agent", "plan", ""}) {
+				t.Fatalf("argv = %q", argv)
+			}
+			if selection == nil || *selection != tc.selection {
+				t.Fatalf("selection = %+v, want %+v", selection, tc.selection)
+			}
+			config, _ := openCodeConfig(openCodeLaunchConfig(t, argv))
+			if string(config["model"]) != tc.want || string(config["share"]) != `"disabled"` {
+				t.Fatalf("model = %s, want %s", config["model"], tc.want)
+			}
+		})
+	}
+}
+
+// A profile that sets the default model itself, or whose configuration can't
+// be read, keeps control. Settings of single agents don't: they stay as they
+// are, and OpenCode decides between them and the default.
+func TestOpenCodeProfileKeepsItsOwnModel(t *testing.T) {
+	const owner = "the custom agent profile controls model and effort"
+	for _, tc := range []struct{ content, reason string }{
 		{content: `{"model":"native/key"}`, reason: owner},
-		{content: `{"agent":{"build":{"model":"native/key"}}}`, reason: owner},
-		{content: `{"default_agent":"plan","agent":{"plan":{"variant":"low"}}}`, reason: owner},
-		{content: `{"agent":{"plan":{"variant":"low"}}}`, reason: owner, extra: []string{"--agent=plan"}},
-		{content: `{"agent":[]}`, reason: owner},
-		{content: `{"agent":{"build":null}}`, reason: owner},
-		{content: `{"default_agent":42}`, reason: owner},
+		{content: `{"model":null}`, reason: owner},
 		{content: `null`, reason: owner},
 		{content: `{`, reason: owner},
-		{content: `{"default_agent":"unknown"}`, reason: targetReason},
-		{content: `{"agent":{"plan":{"disable":true}},"default_agent":"plan"}`, reason: targetReason},
-		{content: `{"agent":{"build":{"hidden":true}}}`, reason: targetReason},
-		{content: `{"agent":{"build":{"mode":"subagent"}}}`, reason: targetReason},
-		{content: `{}`, reason: targetReason, extra: []string{"--agent=custom"}},
-		{content: `{}`, reason: targetReason, extra: []string{"--agent", "build", "--agent=plan"}},
-		{content: `{}`, reason: targetReason, extra: []string{"--agent"}},
-		{content: `{}`, target: "build", extra: []string{"--prompt", "plan", "--", "--agent=plan"}},
+		{content: ``},
+		{content: `{"default_agent":"plan","agents":{"plan":{"model":"native/key","system":"Keep this prompt"}}}`},
 	} {
 		p, err := agentprofile.Lookup("opencode")
 		if err != nil {
 			t.Fatal(err)
 		}
-		p.RequiredEnv["OPENCODE_CONFIG_CONTENT"] = tc.content
-		for _, effort := range []string{"", "high"} {
-			cfg := &agentbox.Config{Agent: "opencode", Model: "provider/nested/model", Effort: effort}
-			reason := tc.reason
-			if effort == "" && (reason == targetReason || tc.modelOnlyAllowed) {
-				reason = ""
+		p.RequiredEnv[openCodeConfigEnv] = tc.content
+		cfg := &agentbox.Config{Agent: "opencode", Model: "provider/nested/model", Effort: "high"}
+		argv := []string{"opencode", "--standalone", "--auto"}
+		got, selection, launch := selectManagedModel(t.Context(), cfg, p, "", argv)
+		if !slices.Equal(got, argv) || selection == nil || p.RequiredEnv[openCodeConfigEnv] != tc.content {
+			t.Fatalf("%s: argv %q selection %+v profile %q", tc.content, got, selection, p.RequiredEnv[openCodeConfigEnv])
+		}
+		if tc.reason != "" {
+			if *selection != (session.ModelSelection{Reason: tc.reason}) || launch != p {
+				t.Fatalf("%s: selection %+v", tc.content, selection)
 			}
-			pair := tc.target != "" && effort != ""
-			args := slices.Concat([]string{"opencode"}, tc.extra)
-			got, selection, launch := selectManagedModel(t.Context(), cfg, p, "", args)
-			want := session.ModelSelection{Reason: reason}
-			wantArgs := slices.Clone(args)
-			if reason != owner {
-				wantArgs = slices.Insert(wantArgs, 1, "--model", cfg.Model)
-				want.Model, want.Source = cfg.Model, "opencode argv"
-			}
-			if pair {
-				want.Effort, want.Source = cfg.Effort, "opencode argv and agent."+tc.target+" config"
-			}
-			if selection == nil || *selection != want || !slices.Equal(got, wantArgs) || (p != launch) != pair {
-				t.Fatalf("%s %q effort %q: args %q selection %+v, want %q %+v", tc.content, tc.extra, effort, got, selection, wantArgs, want)
-			}
-			if p.RequiredEnv["OPENCODE_CONFIG_CONTENT"] != tc.content {
-				t.Fatal("original profile was changed")
-			}
-			if pair {
-				var merged struct{ Agent map[string]map[string]any }
-				if err := json.Unmarshal([]byte(launch.RequiredEnv["OPENCODE_CONFIG_CONTENT"]), &merged); err != nil {
-					t.Fatal(err)
-				}
-				if merged.Agent[tc.target]["model"] != cfg.Model || merged.Agent[tc.target]["variant"] != cfg.Effort {
-					t.Fatalf("incorrect target: %+v", merged)
-				}
-				var original, result map[string]json.RawMessage
-				if err := json.Unmarshal([]byte(tc.content), &original); err != nil {
-					t.Fatal(err)
-				}
-				if err := json.Unmarshal([]byte(launch.RequiredEnv["OPENCODE_CONFIG_CONTENT"]), &result); err != nil {
-					t.Fatal(err)
-				}
-				for _, name := range []string{"agents", "mode"} {
-					if raw := original[name]; raw != nil {
-						want, _ := json.Marshal(raw)
-						if string(result[name]) != string(want) {
-							t.Fatalf("profile %s changed: %s to %s", name, raw, result[name])
-						}
-					}
-				}
-				cfg.Effort = ""
-				_, second, next := selectManagedModel(t.Context(), cfg, p, "", args)
-				if next != p || second.Effort != "" || next.RequiredEnv["OPENCODE_CONFIG_CONTENT"] != tc.content {
-					t.Fatal("launch settings leaked")
-				}
+			continue
+		}
+		before, _ := openCodeConfig(tc.content)
+		after, ok := openCodeConfig(launch.RequiredEnv[openCodeConfigEnv])
+		if !ok || string(after["model"]) != `{"model":"nested/model","providerID":"provider","variant":"high"}` || selection.Model != cfg.Model {
+			t.Fatalf("%s became %s, selection %+v", tc.content, launch.RequiredEnv[openCodeConfigEnv], selection)
+		}
+		delete(after, "model")
+		if len(after) != len(before) {
+			t.Fatalf("%s lost settings: %v", tc.content, after)
+		}
+		for name, raw := range before {
+			if string(after[name]) != string(raw) {
+				t.Fatalf("%s changed from %s to %s", name, raw, after[name])
 			}
 		}
 	}
@@ -586,41 +606,41 @@ func TestOpenCodeModelConfigSurvivesWrapping(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const key = "OPENCODE_CONFIG_CONTENT"
-	const original = `{"share":"disabled","instructions":["{{state_dir}}/prompt.md"],"permission":{"bash":"ask"},"plugin":[["file:///one.mjs",{"keep":true}],"file:///two.mjs"],"agent":{"plan":{"description":"keep"},"custom":{"model":"other/model"}},"unknown":{"value":true}}`
-	p.RequiredEnv[key] = original
-	p.RequiredEnv["OPENCODE_TUI_CONFIG"] = "./explicit.json"
+	const original = `{"share":"disabled","instructions":["{{state_dir}}/prompt.md"],"permission":{"bash":"ask"},"plugins":[{"package":"file:///one","options":{"keep":true}},"file:///two"],"agents":{"custom":{"model":"other/model"}},"unknown":{"value":true}}`
+	p.RequiredEnv[openCodeConfigEnv] = original
 	cfg := &agentbox.Config{Name: "coder", Agent: "opencode", Model: `provider/nested/"{{state_dir}}/{env:SENTINEL}/{file:sentinel}`, Effort: `high"{{state_dir}}{env:SENTINEL}{file:sentinel}`}
 	for _, chat := range []bool{false, true} {
 		for _, observed := range []bool{false, true} {
 			for _, team := range []bool{false, true} {
 				cfg.Features = nil
-				if chat {
-					cfg.Features = []string{"yolo.chat.skill"}
-				}
+				var plugins []string
 				prompt := agentbox.PromptLaunch{}
 				if team {
 					prompt = agentbox.PromptLaunch{File: "/tmp/role.md", Selector: "team"}
+					plugins = append(plugins, "file:///tmp/"+agentbox.OpenCodeReminderFolder)
 				}
-				args, selection, launch := selectManagedModel(t.Context(), cfg, p, "", []string{"opencode", "--agent=plan", "--prompt", "run"})
+				if observed {
+					plugins = append(plugins, features.OpenCodeResumeServer)
+				}
+				if chat {
+					cfg.Features = []string{"yolo.chat.skill"}
+					plugins = append(plugins, features.OpenCodeDeliveryServer)
+				}
+				native := []string{"opencode", "--agent=plan", "--prompt", "run"}
+				args, selection, launch := selectManagedModel(t.Context(), cfg, p, "", native)
 				argv := agentLaunchArgv(launch, cfg, observed, "", args, prompt)
 				i := slices.Index(argv, "opencode")
-				if i < 0 || !slices.Equal(argv[i:], []string{"opencode", "--model", cfg.Model, "--agent=plan", "--prompt", "run"}) || selection.Source != "opencode argv and agent.plan config" {
+				if i < 0 || !slices.Equal(argv[i:], native) || selection.Model != cfg.Model || selection.Effort != cfg.Effort {
 					t.Fatalf("argv %q selection %+v", argv, selection)
 				}
-				var content string
-				for _, arg := range argv[:i] {
-					if value, ok := strings.CutPrefix(arg, key+"="); ok {
-						content = value
-					}
-				}
+				content := openCodeLaunchConfig(t, argv[:i])
 				if strings.Contains(content, "{{state_dir}}") || strings.Contains(content, "{env:SENTINEL}") || strings.Contains(content, "{file:sentinel}") {
 					t.Fatalf("unescaped generated value: %s", content)
 				}
 				var decoded struct {
-					Agent        map[string]map[string]any
+					Model        struct{ ProviderID, Model, Variant string }
+					Agents       map[string]map[string]any
 					Instructions []string
-					Plugin       []json.RawMessage
 					Share        string
 					Permission   map[string]string
 					Unknown      map[string]bool
@@ -628,11 +648,11 @@ func TestOpenCodeModelConfigSurvivesWrapping(t *testing.T) {
 				if err := json.Unmarshal([]byte(content), &decoded); err != nil {
 					t.Fatal(err)
 				}
-				if decoded.Agent["plan"]["model"] != cfg.Model || decoded.Agent["plan"]["variant"] != cfg.Effort || decoded.Agent["plan"]["description"] != "keep" || decoded.Agent["custom"]["model"] != "other/model" || decoded.Share != "disabled" || decoded.Permission["bash"] != "ask" || !decoded.Unknown["value"] || !slices.Equal(decoded.Instructions, []string{p.StateContainerPath + "/prompt.md"}) {
+				if decoded.Model.ProviderID+"/"+decoded.Model.Model != cfg.Model || decoded.Model.Variant != cfg.Effort || decoded.Agents["custom"]["model"] != "other/model" || decoded.Share != "disabled" || decoded.Permission["bash"] != "ask" || !decoded.Unknown["value"] || !slices.Equal(decoded.Instructions, []string{p.StateContainerPath + "/prompt.md"}) {
 					t.Fatalf("merged %s", content)
 				}
-				if len(decoded.Plugin) < 2 || string(decoded.Plugin[0]) != `["file:///one.mjs",{"keep":true}]` || string(decoded.Plugin[1]) != `"file:///two.mjs"` || strings.Contains(content, features.OpenCodeResumeServer) != observed || strings.Contains(content, features.OpenCodeDeliveryServer) != chat || !slices.Contains(argv, "OPENCODE_TUI_CONFIG=./explicit.json") {
-					t.Fatalf("wrapper %q", argv)
+				if got := openCodePlugins(t, content); !slices.Equal(got, append(plugins, "file:///one", "file:///two")) || !strings.Contains(content, `{"package":"file:///one","options":{"keep":true}}`) {
+					t.Fatalf("plugins %q in %s", got, content)
 				}
 				if team && !slices.Contains(argv, teamSelectorEnv+"=team") {
 					t.Fatalf("team selector lost: %q", argv)
@@ -640,7 +660,79 @@ func TestOpenCodeModelConfigSurvivesWrapping(t *testing.T) {
 			}
 		}
 	}
-	if p.RequiredEnv[key] != original {
+	if p.RequiredEnv[openCodeConfigEnv] != original {
 		t.Fatal("original profile changed")
+	}
+}
+
+// A box from an earlier version can hold a model with a # sign and personal
+// arguments that OpenCode 2 refuses. One box set corrects both, and a comma
+// inside a quoted argument stays in it.
+func TestOpenCodeBoxSetCorrectsAStoredBox(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := account.New("default", "main").Save(); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &agentbox.Config{Name: "coder", Space: "default", Agent: "opencode", Account: "main", Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Model: "p/m#fast", AgentExtraArgs: []string{"--model", "p/m", "--agent", "plan"}}
+	if err := cfg.Save(); err != nil {
+		t.Fatal(err)
+	}
+	stubSetReconcile(t)
+	before := readManifest(t, cfg.Path())
+	for _, model := range []string{"p/n#fast", "p#/m"} {
+		if _, _, err := execCmd(t, newAgentboxSetCmd(), "", "coder", "--model="+model); err == nil || err.Error() != "OpenCode needs a model in the form provider/model without a # sign. Use a key from the OpenCode picker." {
+			t.Fatalf("%s: %v", model, err)
+		}
+	}
+	if after := readManifest(t, cfg.Path()); after != before {
+		t.Fatalf("a refused model changed the box:\n%s", after)
+	}
+	for _, tc := range []struct {
+		flags []string
+		model string
+		args  []string
+	}{
+		{[]string{"--model=p/m", "--agent-extra-args="}, "p/m", nil},
+		{[]string{`--agent-extra-args=--prompt,"first, second"`}, "p/m", []string{"--prompt", "first, second"}},
+		{[]string{"--model="}, "", []string{"--prompt", "first, second"}},
+	} {
+		if _, _, err := execCmd(t, newAgentboxSetCmd(), "", append([]string{"coder"}, tc.flags...)...); err != nil && !strings.Contains(err.Error(), "declaration is saved") {
+			t.Fatalf("%q: %v", tc.flags, err)
+		}
+		saved, err := agentbox.Load("default", "coder")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if saved.Model != tc.model || !slices.Equal(saved.AgentExtraArgs, tc.args) {
+			t.Fatalf("%q saved model %q and arguments %q", tc.flags, saved.Model, saved.AgentExtraArgs)
+		}
+		argv, _, err := resolveSessionArgv(t.Context(), saved)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i := slices.Index(argv, "opencode"); i < 0 || !slices.Equal(argv[i:], append([]string{"opencode", "--standalone", "--auto"}, tc.args...)) {
+			t.Fatalf("%q launches %q", tc.flags, argv)
+		}
+	}
+}
+
+// Saving names a request that OpenCode can't use, before anything launches.
+func TestOpenCodeSavedRequestNotice(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	const saved = "Saved the model and effort settings for box coder."
+	for _, tc := range []struct{ model, effort, session, want string }{
+		{effort: "high", want: saved + " To request an effort in OpenCode, save it with a model in the form provider/model."},
+		{effort: "high", session: agentbox.AgentSessionUnmanaged, want: saved + " To request an effort in OpenCode, save it with a model in the form provider/model."},
+		{model: "p/m", effort: "bad#v", want: saved + " OpenCode cannot use this effort. Choose a level from OpenCode’s model list without a # sign."},
+		{model: "p/m", effort: "high", session: agentbox.AgentSessionNew, want: saved + " With --agent-session-default=new, yoloctl requests them on every launch unless you override the default."},
+		{want: "Cleared the model and effort request for new conversations in box coder."},
+	} {
+		cfg := &agentbox.Config{Name: "coder", Agent: "opencode", Model: tc.model, Effort: tc.effort}
+		if tc.session != "" {
+			cfg.AgentSession = &agentbox.AgentSession{Default: tc.session}
+		}
+		if got := savedModelNotice(cfg); got != tc.want {
+			t.Errorf("%q %q: %q, want %q", tc.model, tc.effort, got, tc.want)
+		}
 	}
 }

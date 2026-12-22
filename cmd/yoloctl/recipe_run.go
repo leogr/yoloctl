@@ -450,7 +450,7 @@ func recipeBoxFields(ctx context.Context, target controllerTarget, box string, n
 		rt.Launch = newSessionRecipeLaunch(v)
 		if rt.Launch.Selector != "" && v.RecipeForeground == nil {
 			switch agentprofile.BuiltinRecipeAdapter(adapter) {
-			case agentprofile.RecipeObservedHook, agentprofile.RecipeNativeWait:
+			case agentprofile.RecipeObservedHook, agentprofile.RecipeNativeWait, agentprofile.RecipeRoutedRoot:
 				// Without this holder's private witness an older tracked
 				// conversation cannot identify the original foreground.
 				rt.Launch = recipeLaunch{}
@@ -521,7 +521,9 @@ func readRecipeConversation(ctx context.Context, target controllerTarget, box st
 	}
 	evidence := recipe.ConversationEvidence{ReadAt: v.RecipeReadAt}
 	if adapter == agentprofile.RecipeRoutedRoot {
-		evidence.ID = c.Observed.OpenCodeRoot
+		route := openCodeRecipeForeground(v.State, expected.Launch, v.RecipeForeground)
+		evidence.ID, evidence.Directory = route.Foreground.ID, route.Foreground.Directory
+		evidence.State = route.ForegroundState
 	} else if c.Current != nil && c.Current.Generation == expected.Launch.Generation {
 		evidence.ID = c.Current.ID
 	}
@@ -536,6 +538,9 @@ func readRecipeConversation(ctx context.Context, target controllerTarget, box st
 	}
 	if compact := c.Observed.Compaction; compact != nil && compact.Session == evidence.ID {
 		evidence.CompactedAt = compact.At
+		if adapter == agentprofile.RecipeRoutedRoot && compact.Manual {
+			evidence.ManualCompactStartedAt = compact.StartedAt
+		}
 	}
 	return evidence, nil
 }

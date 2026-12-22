@@ -15,6 +15,7 @@ func TestOpenCodePromptWireUsesNativeIDs(t *testing.T) {
 		want                          bool
 	}{
 		{OpenCodeCandidate, session, prompt, "", true},
+		{OpenCodeCandidate, session, prompt, `,"created_at":1793136000000,"fresh":true`, true},
 		{"opencode_explicit", session, prompt, "", false},
 		{OpenCodeForeground, "", prompt, "", true},
 		{"opencode_delivery", session, prompt, "", false},
@@ -48,6 +49,31 @@ func TestOpenCodeCompactionEvidence(t *testing.T) {
 	} {
 		if _, ok := ParseLine([]byte(invalid + "\n")); ok {
 			t.Fatalf("accepted malformed compaction: %s", invalid)
+		}
+	}
+}
+
+func TestOpenCodeCompactionAndDeletionWire(t *testing.T) {
+	const root = "ses_0123456789abAbCdEfGhIjKlMn"
+	const header = `{"v":1,"pid":14,"ts":"2026-12-11T00:00:00Z","session_id":"` + root + `","event":`
+	for _, tc := range []struct {
+		wire   string
+		event  string
+		manual bool
+		start  uint64
+		ok     bool
+	}{
+		{`"opencode_compacted","manual":true,"started_at":1796947199000}`, OpenCodeCompacted, true, 1796947199000, true},
+		{`"opencode_compacted","manual":true}`, OpenCodeCompacted, true, 0, true},
+		{`"opencode_compacted","manual":false,"started_at":1796947199000}`, OpenCodeCompacted, false, 1796947199000, true},
+		{`"opencode_compacted","started_at":1796947199000}`, "", false, 0, false},
+		{`"opencode_compacted","manual":true,"started_at":253402300799999}`, "", false, 0, false},
+		{`"opencode_deleted"}`, OpenCodeDeleted, false, 0, true},
+		{`"opencode_deleted","manual":true}`, "", false, 0, false},
+	} {
+		got, ok := ParseLine([]byte(header + tc.wire + "\n"))
+		if ok != tc.ok || ok && (got.Event != tc.event || got.OpenCodeCompactionManual != tc.manual || got.OpenCodeCompactionStarted != tc.start) {
+			t.Fatalf("%s: %+v, %v", tc.wire, got, ok)
 		}
 	}
 }

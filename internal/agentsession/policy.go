@@ -75,52 +75,6 @@ func ResolvePolicy(spec *agentprofile.SessionSpec, cfg *agentbox.Config, overrid
 	return e, nil
 }
 
-// ReservedArg returns the first argument of args that the profile reserves
-// for conversation identity, matching the exact flag or its --flag=value
-// form, or "" when there is none.
-func ReservedArg(spec *agentprofile.SessionSpec, args []string) string {
-	if spec == nil {
-		return ""
-	}
-	openCode := spec.IDFormat == agentprofile.SessionIDFormatOpenCode
-	// Only session selectors took over a managed conversation
-	// when grouped; other profile-reserved flags keep exact matching.
-	var selectors []string
-	for _, selector := range []string{"-s", "-c"} {
-		if slices.Contains(spec.ReservedArgs, selector) {
-			selectors = append(selectors, selector)
-		}
-	}
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		var short string
-		if openCode {
-			if a == "--" {
-				break
-			}
-			// A prompt or model can be spelled like a reserved command
-			// (for example --prompt run). Keep explicit managed policy usable.
-			if (a == "--prompt" || a == "--model" || a == "-m" || a == "--m") &&
-				i+1 < len(args) && !optionToken(args[i+1]) {
-				i++
-				continue
-			}
-			name, _, _ := strings.Cut(a, "=")
-			short = OpenCodeShortSelector(name, selectors)
-		}
-		if short != "" {
-			return short
-		}
-		for _, r := range spec.ReservedArgs {
-			flag := strings.HasPrefix(r, "--") || openCode && strings.HasPrefix(r, "-")
-			if a == r || flag && strings.HasPrefix(a, r+"=") {
-				return r
-			}
-		}
-	}
-	return ""
-}
-
 // Argv builds the agent command line, before required_env, for a launch of
 // kind with conversation id: command, default_args and the assign arguments
 // for a new conversation, resume_argv and default_args for the recorded one,
@@ -164,8 +118,6 @@ func Argv(profile *agentprofile.Profile, kind, id string, extra []string) ([]str
 	}
 	return append(argv, extra...), nil
 }
-
-func optionToken(arg string) bool { return len(arg) > 1 && arg[0] == '-' }
 
 // Carried is what a resume of one conversation may carry from its last
 // observation.

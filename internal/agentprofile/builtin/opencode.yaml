@@ -7,8 +7,9 @@ default_prompt:
 image: yoloctl/agentbox:ubuntu-24.04
 command: opencode
 default_args:
+  - --standalone
   - --auto
-npm_package: opencode-ai
+npm_package: "@opencode/cli"
 state_container_path: /home/sandbox/.local/share/opencode
 requires_features:
   - opencode
@@ -28,10 +29,6 @@ required_env:
 env:
   # The bundled model catalog updates with the CLI.
   OPENCODE_DISABLE_MODELS_FETCH: "true"
-  OPENCODE_DISABLE_LSP_DOWNLOAD: "true"
-auth:
-  credential_file: auth.json
-  import_home_dir: .local/share/opencode
 secret_injection:
   - secret: OPENCODE_API_KEY
   - secret: ANTHROPIC_API_KEY
@@ -41,66 +38,21 @@ secret_injection:
 session:
   id_format: opencode_session
   resume_argv: ["{{command}}", "--session", "{{session_id}}"]
-  reserved_args:
-    - "-s"
-    - "--session"
-    - "--s"
-    - "-c"
-    - "--continue"
-    - "--c"
-    - "--fork"
-    - "--mini"
-    - "--port"
-    - "--hostname"
-    - "--mdns"
-    - acp
-    - mcp
-    - attach
-    - run
-    - generate
-    - debug
-    - console
-    - providers
-    - auth
-    - agent
-    - upgrade
-    - uninstall
-    - serve
-    - web
-    - models
-    - stats
-    - export
-    - import
-    - github
-    - pr
-    - session
-    - plugin
-    - plug
-    - db
-    - completion
   observe:
     push: yolo.agent.observe-opencode
     selection: unknown
     errors:
       source: opencode_root_failure
+      # OpenCode's other names each cover several causes, so they stay a
+      # failure without a reason.
       codes:
-        insufficientQuota:
-          category: plan_limit
-        opencodeUsageLimit:
-          category: plan_limit
-        contextOverflow:
-          category: context_limit
-        providerAuth:
+        provider.auth:
           category: authentication
-        headerTimeout:
-          category: timeout
-        connectionReset:
-          category: network
-        http401:
-          category: authentication
-        http408:
-          category: timeout
-        http429:
+        provider.rate-limit:
           category: rate_limit
-        http5xx:
-          category: server_error
+        provider.timeout:
+          category: timeout
+        model_not_found:
+          category: model_not_available
+        modelNotFound:
+          category: model_not_available

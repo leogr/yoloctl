@@ -253,6 +253,7 @@ func checkRecipeArmListenerFixture(t *testing.T, agent, scenario string, occupie
 					case "opencode":
 						view.OpenCodeAIRC = &observe.OpenCodeAIRC{State: "ready"}
 						conversation.Observed.OpenCodeHome = !registration()
+						conversation.Observed.OpenCodeDirectory, conversation.Observed.OpenCodeRouteAt = "/workdir", at
 						if registration() {
 							const root = "ses_0123456789abcdef"
 							view.OpenCodeAIRC = &observe.OpenCodeAIRC{State: "armed", Root: root, Directory: "/workdir", PID: 29, Since: at.Add(time.Second)}
@@ -558,7 +559,7 @@ func newArmRecipeFixture(t *testing.T, agent string) *armRecipeFixture {
 	case "codex":
 		f.idle = "› Ask Codex to do anything\x1b[1;3H"
 	case "opencode":
-		f.idle = "\r\n   ┃  \r\ntab agents    ctrl+p commands\x1b[2;7H"
+		f.idle = "   ┃\r\n   ┃  Ask anything… \"Fix broken tests\"\r\n   ┃\r\n   shift+tab agents  ctrl+p commands\x1b[2;7H"
 	case "pi":
 		f.idle = "\r\n────────\r\n\r\n────────\r\n8.0%/32k    fixture\x1b[3;1H"
 	case "claude":
@@ -630,7 +631,7 @@ func (f *armRecipeFixture) serve(streams controller.ClientIO) error {
 				update = "\x1b[2J\x1b[H" + f.idle
 			default:
 				lastText = input
-				if f.agent == "codex" {
+				if f.agent == "codex" || f.agent == "opencode" {
 					update = "\x1b[K" + input // replace the placeholder at the cursor
 				}
 			}

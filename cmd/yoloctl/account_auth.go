@@ -78,18 +78,17 @@ Pi prefers stored credentials over environment keys; use /logout to remove
 a superseded stored credential before switching to an account secret.
 Remote OAuth can require pasting the final browser redirect URL into Pi.
 
-For OpenCode, use --agent opencode. Store OPENCODE_API_KEY (Zen),
-ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_GENERATIVE_AI_API_KEY, or
-OPENROUTER_API_KEY as account secrets. Native import copies the entire
-~/.local/share/opencode/auth.json once, including all stored providers;
-use --file for a custom host XDG_DATA_HOME. Settings are not imported.
-For ChatGPT login in a remote terminal, select the headless device method:
+OpenCode 2 stores connections in its account database. The built-in profile
+does not import or check a host auth.json file. Sign in to each provider in
+OpenCode or set a supported account secret (OPENCODE_API_KEY, ANTHROPIC_API_KEY,
+OPENAI_API_KEY, GOOGLE_GENERATIVE_AI_API_KEY or OPENROUTER_API_KEY).
+Recreate the box after changing account secrets.
 
-  yoloctl box create opencode-login --agent opencode --account NAME --no-attach
-  yoloctl box exec opencode-login -- opencode auth login --provider openai --method 'ChatGPT Pro/Plus (headless)'
+For OpenAI device login, run /connect inside OpenCode and choose OpenAI,
+then Codex device code (legacy).
 
-Other providers require additional explicit network capabilities and, when
-using environment credentials, a custom profile's secret_injection rule.
+Other providers may need additional network access and a custom profile for
+their environment keys.
 
 For Antigravity CLI, use --agent agy and complete its Google URL/code login.
 Native import copies ~/.gemini/antigravity-cli/antigravity-oauth-token once;
@@ -135,6 +134,9 @@ func resolveAccountAuthTarget(space string, args []string) (accountAuthTarget, e
 	if err != nil {
 		return accountAuthTarget{}, err
 	}
+	if openCodeSignIn(profile) {
+		return accountAuthTarget{}, asUserError(errors.New("OpenCode 2 stores sign-ins in its database. Sign in inside OpenCode or save a supported API key as an account secret.")) //nolint:staticcheck // ST1005: the approved text is complete sentences.
+	}
 	if profile.Auth == nil {
 		return accountAuthTarget{}, asUserError(fmt.Errorf(
 			"agent %q has no account auth import/status declaration; use the agent's native login flow or configure an officially supported secret_injection",
@@ -145,6 +147,13 @@ func resolveAccountAuthTarget(space string, args []string) (accountAuthTarget, e
 		return accountAuthTarget{}, err
 	}
 	return accountAuthTarget{space: space, name: name, profile: profile, stateDir: stateDir}, nil
+}
+
+// openCodeSignIn reports a profile whose sign-ins no file can carry: OpenCode 2
+// without an auth block, or a copy that still names OpenCode 1's auth.json.
+func openCodeSignIn(p *agentprofile.Profile) bool {
+	return agentprofile.ModelAdapterFor(p.Adapter) == agentprofile.ModelOpenCode &&
+		(p.Auth == nil || p.Auth.Format == "" && filepath.Clean(p.Auth.CredentialFile) == "auth.json")
 }
 
 // defaultHostAuthPaths returns the candidate host login files `account auth
@@ -200,7 +209,6 @@ Without it, yoloctl looks for the agent's conventional login files:
   agy       ~/.gemini/antigravity-cli/antigravity-oauth-token
   claude    ~/.claude/.credentials.json
   codex     ~/.codex/auth.json
-  opencode  ~/.local/share/opencode/auth.json
   pi        ~/.pi/agent/auth.json
 
 When no Claude native login source is found and neither import flag is set,

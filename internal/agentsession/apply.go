@@ -252,6 +252,10 @@ func (r *Record) apply(res observe.Result, rule Fold, deciding *Current) bool {
 			changed = r.applyCompaction(o, ob) || changed
 		}
 		switch {
+		case r.IDFormat == agentprofile.SessionIDFormatOpenCode && ob.Event == observe.OpenCodeDeleted:
+			if r.Origin != nil && r.Origin.ID == ob.SessionID {
+				r.Origin, changed = nil, true
+			}
 		case r.IDFormat == agentprofile.SessionIDFormatOpenCode && ob.Event == observe.OpenCodeRuntime:
 			changed = r.foldOpenCodeRuntime(o, ob, rule) || changed
 		case r.IDFormat == agentprofile.SessionIDFormatOpenCode:
@@ -263,7 +267,9 @@ func (r *Record) apply(res observe.Result, rule Fold, deciding *Current) bool {
 			r.Origin = &Origin{ID: r.Assigned.ID, Generation: gen, Request: *r.Launch.Request}
 			changed = true
 		}
-		changed = r.rememberSelection() || changed
+		if r.IDFormat != agentprofile.SessionIDFormatOpenCode {
+			changed = r.rememberSelection() || changed
+		}
 		if pending && r.Resume.Outcome != OutcomeUnverified {
 			*deciding = Current{ID: o.ID, Source: o.Source, At: o.At, ReadAt: o.ReadAt, Generation: gen}
 		}
@@ -290,7 +296,10 @@ func (r *Record) applyCompaction(o *Observed, ob observe.Observation) bool {
 	} else if r.Current == nil || r.Current.Generation != o.Generation || r.Current.ID != ob.SessionID {
 		return false
 	}
-	c := ObservedCompaction{Session: ob.SessionID, At: ob.AgentTS}
+	c := ObservedCompaction{Session: ob.SessionID, At: ob.AgentTS, Manual: ob.OpenCodeCompactionManual}
+	if ob.OpenCodeCompactionStarted != 0 {
+		c.StartedAt = time.UnixMilli(int64(ob.OpenCodeCompactionStarted)).UTC()
+	}
 	if !c.valid(r.IDFormat) || o.Compaction != nil && !c.At.After(o.Compaction.At) {
 		return false
 	}

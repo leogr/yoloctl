@@ -51,7 +51,7 @@ func TestOpenCodeFailureFollowsThePairedRoot(t *testing.T) {
 			snapshot := func(id string, sample uint64, state, code string) {
 				apply(observe.Observation{Event: observe.OpenCodeRuntime, SessionID: id, OpenCodeSample: sample, State: state, ErrorCode: code})
 			}
-			snapshot(session, 1, observe.StateFailed, "http429")
+			snapshot(session, 1, observe.StateFailed, "provider.rate-limit")
 			if r.Target() != "" || r.Observed.State != nil {
 				t.Fatal("snapshot published a state before the prompt pair")
 			}
@@ -67,18 +67,18 @@ func TestOpenCodeFailureFollowsThePairedRoot(t *testing.T) {
 					t.Fatalf("failure after prompt pair: %+v, target %q", s, r.Target())
 				}
 			}
-			checkFailure("http429", mapped)
-			snapshot(other, 2, observe.StateFailed, "http401")
-			snapshot(session, 1, observe.StateFailed, "http5xx")
-			checkFailure("http429", mapped)
+			checkFailure("provider.rate-limit", mapped)
+			snapshot(other, 2, observe.StateFailed, "provider.auth")
+			snapshot(session, 1, observe.StateFailed, "provider.transport")
+			checkFailure("provider.rate-limit", mapped)
 			snapshot(session, 3, observe.StateWorking, "")
 			if s := r.Observed.State; s == nil || s.Kind != observe.StateWorking || s.Category != "" || s.ErrorCode != "" {
 				t.Fatalf("activity did not clear the label: %+v", s)
 			}
-			snapshot(session, 4, observe.StateFailed, "usageNotIncluded")
-			checkFailure("usageNotIncluded", false)
-			snapshot(session, 5, observe.StateFailed, "contentFilter")
-			checkFailure("contentFilter", false)
+			snapshot(session, 4, observe.StateFailed, "provider.quota")
+			checkFailure("provider.quota", false)
+			snapshot(session, 5, observe.StateFailed, "provider.no-route")
+			checkFailure("provider.no-route", false)
 		})
 	}
 }

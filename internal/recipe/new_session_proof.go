@@ -69,6 +69,11 @@ func (e NewSessionEvidence) canHandOffListener() bool {
 
 type newSessionProof struct {
 	old            NewSessionForeground
+	oldHome        bool
+	oldAt          time.Time
+	freshRoute     NewSessionForeground
+	freshHome      bool
+	freshAt        time.Time
 	consumer       NewSessionConsumer
 	checkedAt      time.Time
 	armAt          time.Time
@@ -79,6 +84,35 @@ type newSessionProof struct {
 	restarted      bool
 	armSubmitted   bool
 	fresh          bool
+}
+
+// A routed composer must name its location, including Home before OpenCode has
+// created a conversation. ForegroundAt is the time of the newest sample.
+func (e NewSessionEvidence) routedForegroundReady() bool {
+	return e.Foreground.Directory != "" && !e.ForegroundAt.IsZero() &&
+		(e.Home && e.Foreground.ID == "" || !e.Home && e.Foreground.ID != "")
+}
+
+func (p newSessionProof) sameOldRoute(e NewSessionEvidence) bool {
+	return e.routedForegroundReady() && e.Foreground == p.old &&
+		e.Home == p.oldHome && !e.ForegroundAt.Before(p.oldAt)
+}
+
+func (p newSessionProof) sameFreshRoute(e NewSessionEvidence) bool {
+	return e.routedForegroundReady() && e.Foreground == p.freshRoute &&
+		e.Home == p.freshHome && !e.ForegroundAt.Before(p.freshAt)
+}
+
+// Home can acquire its first root on the single kickoff. A previously
+// selected root must instead remain the same root and directory throughout handoff.
+func (p newSessionProof) routedHandoff(e NewSessionEvidence) bool {
+	if !e.routedForegroundReady() || e.Home || e.Foreground.Directory != p.freshRoute.Directory {
+		return false
+	}
+	if p.freshHome {
+		return p.armSubmitted && p.switched(e.Foreground) && !e.ForegroundAt.Before(p.checkedAt) && !e.ForegroundAt.Before(p.freshAt)
+	}
+	return p.sameFreshRoute(e)
 }
 
 func (p newSessionProof) sameClient(e NewSessionEvidence) bool {

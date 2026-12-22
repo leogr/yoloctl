@@ -208,7 +208,7 @@ func checkScreen(name string, sc Screen) error {
 	if !validIdent(name) {
 		return fmt.Errorf("screen name %q: use letters, digits and _", name)
 	}
-	if sc.Scope == nil && len(sc.Line) == 0 && len(sc.NotLine) == 0 && sc.CursorRow == "" && sc.CursorCol == nil && sc.After == nil {
+	if sc.Scope == nil && len(sc.Line) == 0 && len(sc.NotLine) == 0 && sc.CursorRow == "" && sc.CursorCol == nil && sc.CursorPrefix == "" && sc.After == nil {
 		return fmt.Errorf("screen %s has no condition", name)
 	}
 	if sc.Kind != "" && !slices.Contains(kinds, sc.Kind) {
@@ -231,6 +231,9 @@ func checkScreen(name string, sc Screen) error {
 	}
 	if sc.CursorRow != "" {
 		pats = append(pats, sc.CursorRow)
+	}
+	if sc.CursorPrefix != "" {
+		pats = append(pats, sc.CursorPrefix)
 	}
 	if sc.CursorBorder != "" {
 		if !sc.Prompt || sc.CursorRow == "" {

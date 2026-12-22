@@ -1,31 +1,36 @@
+import { Plugin } from "@opencode/plugin/tui";
 import { createEffect, createRoot } from "solid-js";
 import { foreground } from "./resume-foreground.mjs";
 import { runtimeObserver } from "./resume-runtime.mjs";
-import { reportPrompt, writeReport } from "./resume-writer.mjs";
+import { launchScope, writeReport } from "./resume-writer.mjs";
 
-export default {
+export default Plugin.define({
   id: "yoloctl-opencode-resume-tui",
-  tui: async (api) => {
-    const generation = process.env.YOLOCTL_AGENT_GEN;
-    if (!generation) return;
-    const runtime = runtimeObserver(api, (report) => {
-      if (process.env.YOLOCTL_AGENT_GEN === generation) writeReport(report);
-    });
-    const observer = foreground(api, (event, message) => {
-      reportPrompt(event, message);
-      runtime.refresh(message.sessionID);
-    });
+  setup(context) {
+    const scope = launchScope();
+    if (!scope) return;
+    let runtime;
+    function report(fields) {
+      if (launchScope()?.selector !== scope.selector || launchScope()?.tracked !== scope.tracked) return;
+      // For an unmanaged launch the native helper keeps route identity in
+      // its private recipe witness and sanitizes the public sample.
+      if (scope.tracked || fields.event === "opencode_runtime") writeReport(fields);
+    }
+    const observer = foreground(context, report, Date.now, () => runtime?.refresh());
+    runtime = runtimeObserver(context, report, Date.now, observer, scope.tracked);
     observer.refresh();
     runtime.refresh();
-    const dispose = createRoot((dispose) => {
-      createEffect(() => observer.refresh());
-      createEffect(() => runtime.refresh());
+    const dispose = createRoot(dispose => {
+      createEffect(() => {
+        observer.refresh();
+        runtime.refresh();
+      });
       return dispose;
     });
-    api.lifecycle.onDispose(() => {
+    return () => {
       dispose();
       observer.dispose();
       runtime.dispose();
-    });
+    };
   },
-};
+});

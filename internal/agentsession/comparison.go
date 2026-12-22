@@ -122,6 +122,15 @@ func reportedSelection(o *ObservedView, adapter agentprofile.ModelAdapter, catal
 			key = provider + "/" + model
 			m, known = table.Report(provider, key, "")
 		}
+	case agentprofile.ModelOpenCode:
+		// Its list can lack a signed-in provider, so only a listed model is
+		// comparable. A variant and the list's own default prove no level.
+		if provider != "" && model != "" {
+			m, known = table.Report(provider, provider+"/"+model, "")
+		}
+		if o.Effort.Kind != "" {
+			level = ""
+		}
 	case agentprofile.ModelCodex, agentprofile.ModelClaude:
 		key = model
 		m, known = table.Report("", key, "")
@@ -132,8 +141,8 @@ func reportedSelection(o *ObservedView, adapter agentprofile.ModelAdapter, catal
 		}
 	}
 	if known {
-		if adapter == agentprofile.ModelCodex {
-			if label := table.Display(m.ID); label != model {
+		if adapter == agentprofile.ModelCodex || adapter == agentprofile.ModelOpenCode {
+			if label := table.Display(m.ID); label != o.Model.ModelText() {
 				o.Model.Label = label
 			}
 		}
@@ -143,12 +152,12 @@ func reportedSelection(o *ObservedView, adapter agentprofile.ModelAdapter, catal
 		}
 		// A model with a fixed, catalogued level is a complete selection
 		// even when the producer had no separate chosen level.
-		if allowList && o.Effort.Kind == observe.EffortDefault && observe.ValidEffort(m.Level) &&
+		if allowList && adapter != agentprofile.ModelOpenCode && o.Effort.Kind == observe.EffortDefault && observe.ValidEffort(m.Level) &&
 			observe.ValidVersion(table.Version) && observe.ValidModel(catalog.Saved.Source) && (o.Version == nil || o.Version.Value == table.Version) {
 			level = m.Level
 			o.Effort.Value, o.Effort.Kind, o.Effort.ListVersion, o.Effort.ListSource = level, effortList, table.Version, catalog.Saved.Source
 		}
-	} else if adapter == agentprofile.ModelAgy || table != nil && (adapter == agentprofile.ModelCodex || adapter == agentprofile.ModelPi) {
+	} else if adapter == agentprofile.ModelAgy || table != nil && (adapter == agentprofile.ModelCodex || adapter == agentprofile.ModelPi || adapter == agentprofile.ModelOpenCode) {
 		o.Model.Label = o.Model.ModelText() + " (not mapped)"
 	}
 	return key, level
@@ -165,7 +174,7 @@ func (s *Status) finishComparison(ctx context.Context, cfg *agentbox.Config, pro
 		s.OriginRequest = requestInputs(*origin, adapter)
 	}
 	o := s.Observed
-	if o == nil || o.Model == nil || o.Effort == nil || live && o.Live != "current" || o.Health != string(observe.HealthOK) || adapter == agentprofile.ModelNative || adapter == agentprofile.ModelOpenCode {
+	if o == nil || o.Model == nil || o.Effort == nil || live && o.Live != "current" || o.Health != string(observe.HealthOK) || adapter == agentprofile.ModelNative {
 		return
 	}
 	var catalog SelectionCatalog

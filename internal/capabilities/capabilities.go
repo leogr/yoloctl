@@ -230,8 +230,8 @@ var registry = map[string]Capability{
 				{Host: "openrouter.ai", Ports: []int{443}},
 			},
 			Binaries: []string{
-				agentnpm.Prefix + "/lib/node_modules/opencode-ai/bin/opencode.exe",
-				"/home/sandbox/.npm-global/lib/node_modules/opencode-ai/bin/opencode.exe",
+				agentnpm.Prefix + "/lib/node_modules/@opencode/cli/bin/opencode.exe",
+				"/home/sandbox/.npm-global/lib/node_modules/@opencode/cli/bin/opencode.exe",
 			},
 		}},
 	},

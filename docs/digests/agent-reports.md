@@ -37,8 +37,20 @@ is lost. [14](#source-14)
 [FACT] `Record.Apply` takes only the current launch's generation.
 
 - Subagent lines never touch the ID, outcome, model, effort, context or state.
-- [OpenCode runtime snapshots](opencode-observation.md) replace the paired
-  root's display fields and leave identity decisions to the prompt pair.
+- [OpenCode runtime snapshots](opencode-observation.md) set the display
+  fields of the tab in front, Home included, before any prompt. The prompt
+  pair alone decides the identity. Picker model and effort are one reading: a
+  sparse snapshot of the same conversation keeps it, another conversation
+  never inherits it, and a picker read without a model withdraws it. The step
+  that ran is `last_turn`. A confirmed default shows `default`. A level that
+  only OpenCode's list names is shown and never compared. [23](#source-23)
+- A fresh OpenCode launch's request joins its conversation only when the first
+  accepted prompt proves that this process created it, and carries the
+  server's creation time. It is used while the running launch's confirmed
+  route names the same ID and time. A missing time suspends it. Another time,
+  a reported deletion or retirement ends it for good. [24](#source-24)
+- An OpenCode compaction keeps whether the person asked for it and when it
+  started, if the reporter saw the start. [25](#source-25)
 - Lines at or before the applied high-water mark are skipped, so rereads and
   rewrites never re-stamp; changed content at earlier offsets only shows as a
   gap.
@@ -135,13 +147,13 @@ with the box's next `yoloctl box recreate NAME`. [1](#source-1) [6](#source-6) [
 ## Sources
 
 1. <a id="source-1"></a> [Launch wiring](../../cmd/yoloctl/session_observe.go#L1-L259) — `observationViewBudget` and the view reader (restarted per space-view inventory by `telemetryBoxes` in cmd/yoloctl/plan_share.go), `foldLiveLaunch`, `unsupportedObservation`, `observationEnv`, `observeCurrentLaunch`.
-2. <a id="source-2"></a> [Allocation order](../../cmd/yoloctl/session_identity.go#L295-L450) — `launch` computes the closed previous launch before `Allocate` and calls `observationEnv` (failing closed on an unverified root) before `Dispatch`; the saved and one-shot new conversation retirements in `plan` at L177-L226. Verified at `821c3af0d2fa`.
-3. <a id="source-3"></a> [Fold before plan](../../cmd/yoloctl/session_client.go#L813-L817) — `observeCurrentLaunch` precedes `plan`; `foldLiveLaunch` follows both `bindLiveLaunch` calls (L452–L453 and L559–L560).
-4. <a id="source-4"></a> [Apply](../../internal/agentsession/apply.go#L1-L406) — `ReadCurrentReports`, `foldForView`, `BeginObservation`, `ObservationCursor`, `Observable`, `Apply`, `Divergence`, `currentConversation`, `applyLine`; `Observed`, `Divergence`, `ObservedValue`, `ObservedContext`, `ObservedState` and the source checks in `Validate` in record.go.
+2. <a id="source-2"></a> [Allocation order](../../cmd/yoloctl/session_identity.go#L295-L444) — `launch` computes the closed previous launch before `Allocate` and calls `observationEnv` (failing closed on an unverified root) before `Dispatch`; the saved and one-shot new conversation retirements in `plan` at L177-L226. Verified at `821c3af0d2fa`.
+3. <a id="source-3"></a> [Fold before plan](../../cmd/yoloctl/session_client.go#L821-L825) — `observeCurrentLaunch` precedes `plan`; `foldLiveLaunch` follows both `bindLiveLaunch` calls (L452–L453 and L559–L560).
+4. <a id="source-4"></a> [Apply](../../internal/agentsession/apply.go#L1-L542) — `ReadCurrentReports`, `foldForView`, `BeginObservation`, `ObservationCursor`, `Observable`, `Apply`, `Divergence`, `currentConversation`, `applyLine`; `Observed`, `Divergence`, `ObservedValue`, `ObservedContext`, `ObservedState` and the source checks in `Validate` in record.go.
 5. <a id="source-5"></a> [Apply regressions](../../internal/agentsession/apply_test.go#L1-L854) — resumed, mismatch, generations, rereads and rewrites, subagents, preparation states, summary line, divergence, status line values, stored bounds, the Codex fold, the state fold.
 6. <a id="source-6"></a> [Profile requirement](../../internal/agentprofile/profile.go#L235-L306) — `ObserveSpec`, `SelectionReport`, `PushFeature`; builtin/claude.yaml `requires_features` and `session.observe`.
 7. <a id="source-7"></a> [Wiring regressions](../../cmd/yoloctl/session_observe_test.go#L1-L1006) — bound and unobservable launches, previousGone, folded mismatch, the required reporter, resuming the reported conversation, failed resumes, never's fresh start, fail-closed root and bind, views without writes, other generations, live joins and the held ensure entry, box session text, slow live reads.
-8. <a id="source-8"></a> [Public view](../../internal/agentsession/status.go#L92-L334) — `ObservedView`, `DivergenceView`, `ObservedValueView`, `ContextView`, `StateView`, `observedView`; the view fold in `Describe`, `notes`/`Lines` (box session text), `ContextView.text` and `Line`; key set in cmd/yoloctl/box_session_test.go `checkConversationShape`.
+8. <a id="source-8"></a> [Public view](../../internal/agentsession/status.go#L91-L428) — `ObservedView`, `DivergenceView`, `ObservedValueView`, `ContextView`, `StateView`, `observedView`; the view fold in `Describe`, `notes`/`Lines` (box session text), `ContextView.text` and `Line`; key set in cmd/yoloctl/box_session_test.go `checkConversationShape`.
 9. <a id="source-9"></a> [Claude state reporter](claude-reporter.md) — hook state mapping, Notification allowlist and subagent exclusion.
 10. <a id="source-10"></a> [Plan and session groups](../../internal/agentsession/observe/plan.go#L1-L179) — `Plan`, `Session`, `wireEvent.plan`/`session`, `planEvents`, `epoch`, `StorableTime`; `ObservedPlan`, `ObservedSession` and their checks in internal/agentsession/record.go L252-L351, the group fold in apply.go `applyLine`; `TestApplyKeepsEachGroupUntilAReportCarriesIt`, `TestApplyAPlanLineChangesOnlyThePlan`, `TestApplyCarriesResetCreditsAndUsageBlockedOnlyWhenPresent`, `TestReadKeepsPlanReadingsAndPartialGroups`, `TestReadChecksTheResetCreditsAndUsageAllowed`; the writer `write` in helpers/agent-observe/src/writer.rs L72–L96.
 11. <a id="source-11"></a> [Strict decoding](../../internal/agentsession/observe/read.go#L514-L526) — `parseLine` with `DisallowUnknownFields`; record `strictyaml.Decode` in internal/agentsession/record.go; the Rust writer in helpers/agent-observe/src/writer.rs and the recreate rule in docs/digests/claude-reporter.md.
@@ -149,14 +161,18 @@ with the box's next `yoloctl box recreate NAME`. [1](#source-1) [6](#source-6) [
 13. <a id="source-13"></a> [Program set delivery](../../internal/browserbridge/pair.go#L95-L102) — the reporter checked against its build receipt; the set embedded per architecture in embed_linux_amd64.go and embed_linux_arm64.go (L5-L10), installed by `Install` in install_linux.go (L19-L35) and mounted read-only by `addBrowserMount` in internal/agentbox/browser.go (L87-L93); the links in `agentObserveLinks` (internal/features/agent_observe.go L153-L166) to `AgentObserveProgram` (L12-L16); verified at `1f405f25`.
 14. <a id="source-14"></a> [Space stop report fold](../../cmd/yoloctl/session_observe.go#L126-L171) — `foldLaunchReports`, `foldableLaunch`; `stopSpaceBoxes` in cmd/yoloctl/space_lifecycle.go L128–173, `stop-workloads` guard and catalog in cmd/yoloctl/controller_internal.go L275–309; cmd/yoloctl/bughunt_sessions4_test.go L16–135 (shutdown regressions).
 
-15. <a id="source-15"></a> [Launch sample](../../internal/agentsession/last_launch.go#L118-L274) — `PublishLastLaunch`, `FreezeLastLaunch`, `sampleLaunch`. Re-read on `b2a4c8191` and accompanying changes.
-16. <a id="source-16"></a> [Paired fold](../../internal/agentsession/apply.go#L329-L487) — `applySelection` and `applyLine` withdraw both the current pair and its saved copy on a model switch. Re-read on tree `c963d21bda6d` with these changes.
-17. <a id="source-17"></a> [Shared view](../../internal/agentsession/status.go#L477-L687) — `DescribeLaunchContext`, `describeUntracked`. Re-read on `b2a4c8191` and accompanying changes.
-18. <a id="source-18"></a> [Comparison](../../internal/agentsession/comparison.go#L109-L185) — `finishComparison`. Re-read on `b2a4c8191` and accompanying changes.
+15. <a id="source-15"></a> [Launch sample](../../internal/agentsession/last_launch.go#L121-L294) — `PublishLastLaunch`, `FreezeLastLaunch`, `sampleLaunch`. Re-read on `b2a4c8191` and accompanying changes.
+16. <a id="source-16"></a> [Paired fold](../../internal/agentsession/apply.go#L337-L542) — `applySelection` and `applyLine` withdraw both the current pair and its saved copy on a model switch. Re-read on tree `c963d21bda6d` with these changes.
+17. <a id="source-17"></a> [Shared view](../../internal/agentsession/status.go#L481-L711) — `DescribeLaunchContext`, `describeUntracked`. Re-read on `b2a4c8191` and accompanying changes.
+18. <a id="source-18"></a> [Comparison](../../internal/agentsession/comparison.go#L170-L199) — `finishComparison`. Re-read on `b2a4c8191` and accompanying changes.
 
 19. <a id="source-19"></a> [Holder binding](../../internal/boxstate/boxstate.go#L736-L765) — `acceptHolderStats` preserves a verified other-build holder association without claiming its stats or launch inputs. Checked on tree `010bab544c0e` and accompanying changes.
-20. <a id="source-20"></a> [Frozen list evidence](../../internal/agentsession/last_launch.go#L242-L283) — `ResolveListEffort`, `resolveListEffort`, `retainListEffort`, locked sample publication. Checked on tree `010bab544c0e` and accompanying changes.
+20. <a id="source-20"></a> [Frozen list evidence](../../internal/agentsession/last_launch.go#L243-L351) — `ResolveListEffort`, `resolveListEffort`, `retainListEffort`, locked sample publication. Checked on tree `010bab544c0e` and accompanying changes.
 
 21. <a id="source-21"></a> [Shutdown catalog](../../cmd/yoloctl/stop_workloads.go#L58-L74) — `stopWorkloadsRequest.stop`; `readAgySelection` in cmd/yoloctl/agy_models.go L24–38. Verified on `cf93a9f69e97` with these changes.
 
 22. <a id="source-22"></a> [Inspect absence](../../cmd/yoloctl/agentbox_inspect.go#L500-L508) — `buildInspectReport`, `TestInspectNamesDamagedStoppedLastReport` in cmd/yoloctl/agentbox_inspect_test.go. Verified on `cf93a9f69e97` with these changes.
+
+23. <a id="source-23"></a> [OpenCode snapshot](../../internal/agentsession/opencode_runtime.go#L76-L156) — `foldOpenCodeRuntime`, `publishOpenCodeRuntime`; regression in internal/agentsession/opencode_selection_test.go — `TestOpenCodePickerIsOnePair`, `TestOpenCodeComparesOnlyWhatIsKnown`, `TestOpenCodeStoppedReportIsSaved`.
+24. <a id="source-24"></a> [OpenCode request and conversation](../../internal/agentsession/opencode_runtime.go#L164-L201) — `learnOpenCodeOrigin`, `dropReplacedOrigin`, `confirmedOrigin`; regression in internal/agentsession/opencode_selection_test.go.
+25. <a id="source-25"></a> [Compaction fold](../../internal/agentsession/apply.go#L290-L308) — `applyCompaction`; `TestOpenCodeCompactionKeepsItsStart`.

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -85,6 +86,46 @@ func TestSessionFlagContract(t *testing.T) {
 				t.Fatalf("parsed trailing args: %v", err)
 			}
 		})
+	}
+}
+
+// OpenCode reads what follows a # sign as an effort, so a model with one is
+// refused when it is saved and before a launch that would send it. The other
+// agents keep theirs.
+func TestOpenCodeModelRefusesAHash(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	const (
+		hash   = "OpenCode needs a model in the form provider/model without a # sign. Use a key from the OpenCode picker."
+		bare   = "OpenCode needs a model in the form provider/model. Include both the provider and the model name."
+		stored = "Box coder needs an OpenCode model in the form provider/model without a # sign. Run yoloctl box set coder --space work --model=PROVIDER/MODEL with the provider and model you want."
+		old    = "Box coder needs a model in the form provider/model. Run yoloctl box set coder --space work --model=PROVIDER/MODEL with the provider and model you want."
+	)
+	for _, tc := range []struct{ model, save, launch string }{
+		{"p/m#fast", hash, stored}, {"p#/m", hash, stored}, {"#", hash, stored}, {"opus#fast", hash, stored},
+		{"opus", bare, old}, {"p/team/m", "", ""},
+	} {
+		cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "opencode", Account: "main", Model: tc.model}
+		for _, saved := range []string{"keep", "new", "unmanaged"} {
+			cfg.AgentSession = &agentbox.AgentSession{Default: saved}
+			if err := validateSessionSettings(cfg, true, true); fmt.Sprint(err) != cmp.Or(tc.save, "<nil>") {
+				t.Fatalf("save %q with %s: %v", tc.model, saved, err)
+			}
+			for _, override := range []string{"", "keep", "new", "unmanaged"} {
+				want := tc.launch
+				if cmp.Or(override, saved) == "unmanaged" {
+					want = ""
+				}
+				if _, _, err := trackingForLaunch(cfg, sessionStartOptions{Override: override}); fmt.Sprint(err) != cmp.Or(want, "<nil>") {
+					t.Fatalf("launch %q with %s/%s: %v", tc.model, saved, override, err)
+				}
+			}
+		}
+		if got := cfg.ModelNotice(agentprofile.ModelOpenCode); got != tc.launch || cfg.Model != tc.model {
+			t.Fatalf("stored %q: %q", tc.model, got)
+		}
+	}
+	if err := agentbox.ValidateModelProvider(agentprofile.ModelPi, "p/m#fast"); err != nil {
+		t.Fatalf("Pi: %v", err)
 	}
 }
 

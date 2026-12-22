@@ -1,6 +1,6 @@
 version: 1
 description: Compact the running conversation and confirm that the same agent is idle again
-screens: {claude: claude, codex: codex-recipe, opencode: opencode-1.19.6, pi: pi-1.9, agy: agy-1.5.28}
+screens: {claude: claude, codex: codex-recipe, opencode: opencode-2.6.7, pi: pi-1.9, agy: agy-1.5.28}
 guards:
   - if: {any_kind: person}
     stop: {outcome: needs_human, reason: "The agent is showing ${screen}. Have its owner resolve that screen."}
@@ -81,17 +81,7 @@ steps:
       - *before
       - *type
       - *submit
-      - read:
-          conversation: compacted
-          new_block:
-            after_command: /compact
-            start: '^\s*▣\s+Compaction · .+ · interrupted\s*$'
-            standalone: true
-          fields:
-            opencode_cancelled: {count: '^\s*▣\s+Compaction · .+ · interrupted\s*$'}
-      - if: {var: {opencode_cancelled: "1"}}
-        then:
-          - stop: {outcome: cancelled, reason: "OpenCode interrupted compaction"}
+      - read: {conversation: compacted}
       - *idle
       - *same
       - *done

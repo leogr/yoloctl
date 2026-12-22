@@ -30,6 +30,7 @@ func (r *Record) foldOpenCodePrompt(o *Observed, ob observe.Observation, rule Fo
 			previous.Event == p.Event {
 			return false
 		}
+		first := r.Assigned == nil && o.OpenCodeLastPromptAt.IsZero()
 		o.OpenCodeLastPromptAt = p.At
 		for id, pending := range o.OpenCodePrompts {
 			if !pending.At.After(p.At) {
@@ -48,6 +49,9 @@ func (r *Record) foldOpenCodePrompt(o *Observed, ob observe.Observation, rule Fo
 				ob.Source = "resume"
 			}
 			r.applyLine(o, ob, rule)
+			if first {
+				r.learnOpenCodeOrigin(ob)
+			}
 		}
 		r.publishOpenCodeRuntime(o, rule.Errors)
 		return true

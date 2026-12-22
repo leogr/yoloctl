@@ -92,7 +92,7 @@ func TestPromptTextApprovedInputs(t *testing.T) {
 					} else if _, err := os.Stat(filepath.Join(path, promptTextFactsFile)); !errors.Is(err, fs.ErrNotExist) {
 						t.Fatalf("unexpected selector: %v", err)
 					}
-					for profile, hook := range map[string]string{"agy": ".agents/hooks.json", "opencode": "opencode.mjs", "pi": "pi.mjs"} {
+					for profile, hook := range map[string]string{"agy": ".agents/hooks.json", "opencode": "opencode/server.js", "pi": "pi.mjs"} {
 						_, err := os.Stat(filepath.Join(path, hook))
 						if (err == nil) != (agent == profile && (profile == "pi" || wantFacts)) {
 							t.Fatalf("wrong hook %s: %v", hook, err)

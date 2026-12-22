@@ -366,10 +366,6 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 		return err
 	}
 	adapter := agentprofile.ModelAdapterFor(profile.Adapter)
-	if adapter == agentprofile.ModelOpenCode {
-		// The pending v2 transport replaces this v1 assembly.
-		prefix = append(prefix, cfg.AgentExtraArgs...)
-	}
 	model := resolveLaunchModel(ctx, cfg, profile, kind, prefix, table)
 	argv, selection, profile := model.argv, model.selection, model.profile
 	if kind == agentsession.KindResume {
@@ -390,9 +386,7 @@ func (l *trackedLaunch) launch(ctx context.Context, c *container.Client, cfg *ag
 		model.request = publication
 		selection = &session.ModelSelection{Model: publication.Model, Effort: publication.Effort, Version: publication.Version, Source: publication.Source, Reason: modelNotice(cfg, publication)}
 	}
-	if adapter != agentprofile.ModelOpenCode {
-		argv = slices.Concat(argv, cfg.AgentExtraArgs)
-	}
+	argv = slices.Concat(argv, cfg.AgentExtraArgs)
 	piResume := resumeID != "" && adapter == agentprofile.ModelPi
 	if adapter == agentprofile.ModelPi && (piBinding != "" || piResume || len(env) > 0) {
 		flag := ""

@@ -189,6 +189,12 @@ func TestImportRemapsGrantsAndCreatesIndependentIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	open := *pi
+	open.Name, open.ID, open.Agent, open.Model = "open", agentbox.NewIdentity(), "opencode", "p/m#fast"
+	seed.Boxes["open"], err = yaml.Marshal(&open)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range []string{"omitted", "keep-go"} {
 		variant := *box
 		variant.Name, variant.ID = name, agentbox.NewIdentity()
@@ -215,8 +221,12 @@ func TestImportRemapsGrantsAndCreatesIndependentIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(notices) != 1 || !strings.Contains(notices["pi"], "box set pi --space duplicate --model=PROVIDER/MODEL") {
+	if len(notices) != 2 || !strings.Contains(notices["pi"], "box set pi --space duplicate --model=PROVIDER/MODEL") ||
+		notices["open"] != "Box open needs an OpenCode model in the form provider/model without a # sign. Run yoloctl box set open --space duplicate --model=PROVIDER/MODEL with the provider and model you want." {
 		t.Fatalf("import notices: %v", notices)
+	}
+	if got, err := agentbox.ParseManifest(seed.Boxes["open"]); err != nil || got.Model != "p/m#fast" {
+		t.Fatalf("import changed the OpenCode model: %v %v", got, err)
 	}
 	if got, err := agentbox.ParseManifest(seed.Boxes["pi"]); err != nil || got.Model != "opus" {
 		t.Fatalf("import changed model: %v %v", got, err)

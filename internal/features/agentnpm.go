@@ -1,11 +1,13 @@
 package features
 
 import (
+	_ "embed"
 	"fmt"
 	"net/url"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentnpm"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 )
 
 // agentNpmRuntimePrefix names the installer that the composer appends for the
@@ -109,6 +111,8 @@ func agentNpmInstallDockerfile(pkg string) string {
 	)
 	capture := ""
 	switch pkg {
+	case modelcatalog.OpenCodePackage:
+		capture = openCodeCatalogDockerfile()
 	case agentnpm.CodexPackage:
 		capture = codexCatalogDockerfile()
 	case agentnpm.PiPackage:
@@ -141,4 +145,26 @@ ENV PATH=%[6]s:$PATH`, user, home, prefix, shell, agentnpm.ShellQuote(pkg+"@late
 // feature, including an npm feature that prepends the user's prefix later.
 func agentNpmFinalPath() string {
 	return "ENV PATH=" + agentnpm.Bin + ":$PATH\n"
+}
+
+// OpenCodeCatalogScript also runs through confined SSH after a managed update.
+//
+//go:embed opencode-catalog.sh
+var OpenCodeCatalogScript string
+
+func openCodeCatalogDockerfile() string {
+	return fmt.Sprintf(`RUN --network=none <<'YOLOCTL_OPENCODE_MODELS'
+#!/bin/sh
+set -eu
+mkdir -p -- %[1]s/share/yoloctl
+rm -f -- %[2]s
+if ! env -i PATH=/usr/local/bin:/usr/bin:/bin /bin/bash -s -- %[1]s/bin/opencode %[3]s >%[2]s 2>/dev/null <<'YOLOCTL_OPENCODE_DRIVER'
+%[4]sYOLOCTL_OPENCODE_DRIVER
+then
+    rm -f -- %[2]s
+    echo "yoloctl: bundled OpenCode model catalog unavailable" >&2
+fi
+YOLOCTL_OPENCODE_MODELS
+LABEL %[5]s=1
+`, agentnpm.Prefix, modelcatalog.OpenCodeArtifact, agentnpm.PackageJSON(modelcatalog.OpenCodePackage), OpenCodeCatalogScript, modelcatalog.OpenCodeCatalogLabel)
 }

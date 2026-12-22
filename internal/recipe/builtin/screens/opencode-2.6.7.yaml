@@ -1,0 +1,31 @@
+version: 1
+description: OpenCode 2.6.7 measured Home and session composers
+screens:
+  dialog:
+    line: '(?i)^\s*(Search commands|permission required|permission request|select a model|connect a provider)\b'
+    kind: person
+  prompt_draft:
+    not_line: '^ *┃  Ask anything… "[^"]*"$'
+    cursor_row: '^ *┃  \S'
+    cursor_border: '^ *┃$'
+    kind: person
+    prompt: true
+  working:
+    line: '(?i)\besc\s+(again to\s+)?interrupt\b'
+    kind: busy
+  home_empty:
+    line: 'shift\+tab agents\s+ctrl\+p commands'
+    not_line: '(?i)\besc\s+(again to\s+)?interrupt\b'
+    cursor_row: '^ *┃  Ask anything… "[^"]*"$'
+    cursor_prefix: '^ *┃  $'
+    cursor_border: '^ *┃$'
+    kind: free
+    prompt: true
+  prompt_empty:
+    line: 'shift\+tab agents\s+ctrl\+p commands'
+    not_line: '(?i)\besc\s+(again to\s+)?interrupt\b'
+    cursor_row: '^  ┃$'
+    cursor_col: 5
+    cursor_border: '^  ┃$'
+    kind: free
+    prompt: true

@@ -191,7 +191,7 @@ func TestGenerateDockerfile_AgentNpmFeaturesUseLatest(t *testing.T) {
 	}{
 		{feature: "claude", pkg: "@anthropic-ai/claude-code"},
 		{feature: "codex", pkg: "@openai/codex"},
-		{feature: "opencode", pkg: "opencode-ai"},
+		{feature: "opencode", pkg: "@opencode/cli"},
 		{feature: "pi", pkg: "@earendil-works/pi-coding-agent"},
 	} {
 		t.Run(tc.feature, func(t *testing.T) {

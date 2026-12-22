@@ -32,7 +32,19 @@ var categories = map[Category]Labels{
 	"model_not_available": {"model error", "Model not available"},
 }
 
-// ValidCode checks the bounded shape of a reporter's symbolic code.
-func ValidCode(code string) bool { return symbolicCode.MatchString(code) }
+// ValidCode checks the bounded shape of a reporter's symbolic code, or one of
+// OpenCode's own names, which contain a dot.
+func ValidCode(code string) bool { return symbolicCode.MatchString(code) || ValidOpenCodeCode(code) }
+
+// ValidOpenCodeCode is the exact set OpenCode's reporter passes on. Its other
+// errors stay a failure without a name.
+func ValidOpenCodeCode(code string) bool {
+	switch code {
+	case "provider.auth", "provider.rate-limit", "provider.timeout", "provider.quota", "provider.no-route",
+		"provider.invalid-request", "provider.transport", "model_not_found", "modelNotFound":
+		return true
+	}
+	return false
+}
 
 var symbolicCode = regexp.MustCompile(`^[a-z][A-Za-z0-9_]{0,31}$`)

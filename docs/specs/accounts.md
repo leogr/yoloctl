@@ -64,10 +64,12 @@ it. It is never implicit and never runs at launch. [7](#source-7)
 Pi credentials take precedence over environment keys. [4](#source-4)
 
 [FACT] Image composition gives sandbox ownership to parent directories of
-nested account binds under `/home/sandbox`. OpenCode uses this
-home for bare exec and persists its managed-session XDG config, cache and state
-alongside `auth.json` in the account leaf. It supports declared provider secrets,
-whole-file native import and headless ChatGPT device login. [5](#source-5)
+nested account binds under `/home/sandbox`. OpenCode 2 keeps its database and
+managed-session XDG config, cache and state in the selected account leaf.
+The built-in profile does not import or check a host auth.json file.
+Sign in to each provider in OpenCode or set a supported account secret
+(OPENCODE_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_GENERATIVE_AI_API_KEY
+or OPENROUTER_API_KEY). Recreate the box after changing account secrets. [5](#source-5)
 
 [FACT] yoloctl's skill and prompt binds sit outside the selected account
 leaf. The profile may add a startup prompt to the managed session without

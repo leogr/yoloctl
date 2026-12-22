@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/container"
@@ -23,7 +24,7 @@ func TestNpmAgentMaintenanceUsesExplicitConfigPaths(t *testing.T) {
 	}{
 		{agent: "claude", pkg: "@anthropic-ai/claude-code"},
 		{agent: "codex", pkg: "@openai/codex"},
-		{agent: "opencode", pkg: "opencode-ai"},
+		{agent: "opencode", pkg: "@opencode/cli"},
 		{agent: "pi", pkg: "@earendil-works/pi-coding-agent"},
 	} {
 		t.Run(tc.agent, func(t *testing.T) {
@@ -32,6 +33,11 @@ func TestNpmAgentMaintenanceUsesExplicitConfigPaths(t *testing.T) {
 				t.Fatal(err)
 			}
 			c, calls := maintenanceTargetFixture(t, "[]")
+			if tc.agent == "opencode" {
+				cfg := &agentbox.Config{Space: "work", Name: "coder", Agent: tc.agent, Account: "main"}
+				sessionImageFixtureFor(t, cfg, "local/recipe:new", nil)
+				c = container.NewWithOutput(cfg.Space, nil, nil)
+			}
 			if err := installAgentLatest(t.Context(), c, id, "coder", profile); err != nil {
 				t.Fatal(err)
 			}

@@ -89,7 +89,7 @@ func TestPiRecipesUseForegroundAndListenerWithEitherAttachment(t *testing.T) {
 func TestNewSessionUntrackedSourceNeedsThisLaunch(t *testing.T) {
 	previous := resolveChatSessionBox
 	t.Cleanup(func() { resolveChatSessionBox = previous })
-	for _, agent := range []string{"claude", "codex", "pi", "agy"} {
+	for _, agent := range []string{"claude", "codex", "pi", "agy", "opencode"} {
 		t.Run(agent, func(t *testing.T) {
 			// A saved policy edit and a previous tracked record must not
 			// change the identity of this untracked holder.
@@ -531,7 +531,7 @@ func TestNewSessionCodexStatusWaitAfterTerminalExit(t *testing.T) {
 	const thread = "01a26284-af51-72f3-9f53-1b01fcf299f7"
 	const remedy = "Run `yoloctl box session sample --space dev` from the host to inspect the current session before starting or arming anything."
 	const reason = "the session ended or could not be read: the session ended"
-	const step = "new-session.yaml:80"
+	const step = "new-session.yaml:66"
 	it, err := recipe.Lookup("new-session")
 	if err != nil {
 		t.Fatal(err)
@@ -744,7 +744,7 @@ func TestNewSessionStopCheckRechecksCursorRendition(t *testing.T) {
 
 func TestNewSessionUsesLiveHolderAfterDefaultEdit(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, agent := range []string{"claude", "codex", "pi", "agy"} {
+	for _, agent := range []string{"claude", "codex", "pi", "agy", "opencode"} {
 		for _, saved := range []string{agentbox.AgentSessionKeep, agentbox.AgentSessionUnmanaged} {
 			t.Run(agent+"/saved-"+saved, func(t *testing.T) {
 				box := exactBox(3, exactHolder, exactHolder)
@@ -753,6 +753,13 @@ func TestNewSessionUsesLiveHolderAfterDefaultEdit(t *testing.T) {
 				box.Config = cfg
 				box.Session.LaunchToken = strings.Repeat("a", 32)
 				box.Session.LaunchPolicy, box.Session.Tracked = agentbox.AgentSessionKeep, true
+				if agent == "opencode" {
+					// Before the first report the launch still has this note.
+					// Status.Tracked follows the saved default, not the launch.
+					box.Conversation.Provider, box.Conversation.Launch.Kind = agent, agentsession.KindLearn
+					box.Conversation.Tracked = saved != agentbox.AgentSessionUnmanaged
+					box.Conversation.Note = "OpenCode remembers the selected conversation after an accepted prompt"
+				}
 				want := recipeLaunch{Holder: exactHolder, Generation: 3}
 				if saved == agentbox.AgentSessionKeep {
 					box.Session.LaunchPolicy, box.Session.Tracked = agentbox.AgentSessionUnmanaged, false
@@ -772,6 +779,81 @@ func TestNewSessionUsesLiveHolderAfterDefaultEdit(t *testing.T) {
 					t.Fatal(err)
 				}
 			})
+		}
+	}
+}
+
+func TestOpenCodeRestartChecksTheOriginalHome(t *testing.T) {
+	now := time.Now().UTC()
+	box := boxstate.Box{Conversation: &agentsession.Status{Observed: &agentsession.ObservedView{
+		Live: "current", Health: string(observe.HealthOK), Generation: 7,
+		OpenCodeHome: true, OpenCodeDirectory: "/work", OpenCodeRouteAt: now,
+	}}}
+	from := newSessionRestartTarget{Generation: 7, ForegroundDirectory: "/work", ForegroundHome: true, ForegroundAt: now}
+	if err := checkOpenCodeRestartRoute(box, from); err != nil {
+		t.Fatal(err)
+	}
+	box.Conversation.Observed.OpenCodeRouteAt = now.Add(time.Second)
+	if err := checkOpenCodeRestartRoute(box, from); err != nil {
+		t.Fatalf("new sample for same Home: %v", err)
+	}
+	for _, change := range []func(*agentsession.ObservedView){
+		func(o *agentsession.ObservedView) { o.OpenCodeDirectory = "/other" },
+		func(o *agentsession.ObservedView) { o.OpenCodeRouteAt = now.Add(-time.Second) },
+		func(o *agentsession.ObservedView) { o.OpenCodeHome, o.OpenCodeRoot = false, "ses_0123456789abcdef" },
+		func(o *agentsession.ObservedView) { o.Generation++ },
+		func(o *agentsession.ObservedView) { o.Live = "stale" },
+	} {
+		saved := *box.Conversation.Observed
+		change(box.Conversation.Observed)
+		if err := checkOpenCodeRestartRoute(box, from); err == nil {
+			t.Fatalf("changed Home was accepted: %+v", box.Conversation.Observed)
+		}
+		*box.Conversation.Observed = saved
+	}
+}
+
+func TestOpenCodeUnmanagedRecipeDoesNotBorrowTrackedForeground(t *testing.T) {
+	now := time.Now().UTC()
+	box := exactBox(3, exactHolder, exactHolder)
+	box.Config = &agentbox.Config{ID: agentbox.NewIdentity(), Agent: "opencode"}
+	box.Session.LaunchPolicy, box.Session.LaunchToken = agentbox.AgentSessionUnmanaged, strings.Repeat("a", 32)
+	box.Session.Tracked = false
+	box.Conversation.Observed = &agentsession.ObservedView{Live: "current", Health: string(observe.HealthOK), Generation: 3,
+		OpenCodeRoot: "ses_0123456789abCdEf0123456789", OpenCodeDirectory: "/old", OpenCodeRouteAt: now.Add(-time.Hour)}
+	view := controllerBoxView{State: box, Config: box.Config, RecipeSelector: untrackedRecipeSelector(box)}
+	launch := newSessionRecipeLaunch(view)
+	if launch.Generation != 0 || launch.Selector == "" || launch.Holder != exactHolder {
+		t.Fatalf("unmanaged launch = %+v", launch)
+	}
+	private := &observe.RecipeForeground{Home: true, Directory: "/work", ForegroundAt: now}
+	if got := openCodeRecipeForeground(box, launch, private); !got.Home || got.Foreground.ID != "" ||
+		got.Foreground.Directory != "/work" || !got.ForegroundAt.Equal(now) {
+		t.Fatalf("unmanaged Home = %+v", got)
+	}
+	if got := openCodeRecipeForeground(box, launch, nil); got.Home || got.Foreground.ID != "" {
+		t.Fatalf("borrowed tracked root: %+v", got)
+	}
+}
+
+func TestOpenCodeRecipeStopsOnlyForWorkAndDecisions(t *testing.T) {
+	now := time.Now().UTC()
+	for state, want := range map[string]string{
+		"": "idle", "idle": "idle", "failed": "idle", "working": "working",
+		"waiting_permission": "waiting_permission", "waiting_input": "waiting_input",
+	} {
+		seen := &agentsession.ObservedView{Live: "current", Health: string(observe.HealthOK), Generation: 3,
+			OpenCodeRoot: "ses_0123456789abcdef", OpenCodeDirectory: "/work", OpenCodeRouteAt: now}
+		if state != "" {
+			seen.State = &agentsession.StateView{Kind: state}
+		}
+		box := boxstate.Box{Conversation: &agentsession.Status{Observed: seen}}
+		if got := openCodeRecipeForeground(box, recipeLaunch{Generation: 3}, nil).ForegroundState; got != want {
+			t.Errorf("tracked %q = %q; want %q", state, got, want)
+		}
+		private := &observe.RecipeForeground{Session: "ses_0123456789abcdef", Directory: "/work", ForegroundAt: now, State: state}
+		if got := openCodeRecipeForeground(box, recipeLaunch{Selector: "s"}, private).ForegroundState; got != want {
+			t.Errorf("unmanaged %q = %q; want %q", state, got, want)
 		}
 	}
 }

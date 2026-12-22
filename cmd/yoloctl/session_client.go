@@ -768,6 +768,14 @@ func ensureAgentSession(ctx context.Context, c *container.Client, space, name st
 				if err != nil {
 					return team, nil, request, err
 				}
+			case agentprofile.ModelOpenCode:
+				if launchCfg.Model == "" {
+					break // an effort alone is not sent
+				}
+				table, err = installedOpenCodeModels(prepared.details)
+				if err != nil {
+					return team, nil, request, err
+				}
 			}
 		}
 		live = promptLaunchConfig(cfg, team)
@@ -1038,10 +1046,6 @@ func untrackedArgv(ctx context.Context, cfg *agentbox.Config, piBinding string, 
 	}
 	argv := slices.Concat([]string{profile.Command}, profile.DefaultArgs)
 	var selection *session.ModelSelection
-	legacy := agentprofile.ModelAdapterFor(profile.Adapter) == agentprofile.ModelOpenCode
-	if legacy {
-		argv = append(argv, cfg.AgentExtraArgs...)
-	}
 	if unmanaged {
 		if cfg.Model != "" || cfg.Effort != "" {
 			selection = &session.ModelSelection{Reason: "For this launch, --agent-session=unmanaged was in effect. yoloctl left out the saved model and effort."}
@@ -1053,9 +1057,7 @@ func untrackedArgv(ctx context.Context, cfg *agentbox.Config, piBinding string, 
 			selection = &session.ModelSelection{Model: publication.Model, Effort: publication.Effort, Version: publication.Version, Source: publication.Source, Reason: modelNotice(cfg, publication)}
 		}
 	}
-	if !legacy {
-		argv = append(argv, cfg.AgentExtraArgs...)
-	}
+	argv = append(argv, cfg.AgentExtraArgs...)
 	if piBinding != "" || len(env) > 0 && agentprofile.ModelAdapterFor(profile.Adapter) == agentprofile.ModelPi {
 		argv = piRecipeArgv(argv, piBinding, "", "")
 	}

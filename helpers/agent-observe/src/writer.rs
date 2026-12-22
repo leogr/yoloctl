@@ -47,13 +47,6 @@ const FILE_FLAGS: libc::c_int = libc::O_WRONLY
 const LOCK_FLAGS: libc::c_int =
     libc::O_RDWR | libc::O_CREAT | libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK;
 
-/// The launch generation the controller passed, when it is one.
-pub fn generation() -> Option<String> {
-    String::from_utf8(crate::env("YOLOCTL_AGENT_GEN")?)
-        .ok()
-        .filter(|g| valid_generation(g))
-}
-
 /// Exactly one selector comes from the launch wrapper. Keep the existing
 /// numeric generation format and use an explicit launch directory name for
 /// an untracked holder.

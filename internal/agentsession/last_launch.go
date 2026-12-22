@@ -182,6 +182,8 @@ func snapshotSource(ob *observe.Observation) string {
 		return SourceStatusLine
 	case observe.Query, observe.PlanLine, observe.CodexTurnFinal:
 		return SourceQuery
+	case observe.OpenCodeRuntime:
+		return sourceOpenCode
 	default:
 		return SourceHook
 	}
@@ -225,6 +227,8 @@ func sampleLaunch(snapshot observe.LaunchSnapshot, rule Fold) *Observed {
 				o.State.Category = rule.Errors.Category(agentprofile.StopFailureSource, ob.ErrorCode, version)
 			case observe.CodexTurnFinal:
 				o.State.Category = rule.Errors.Category(agentprofile.CodexFailedTurnSource, ob.ErrorCode, version)
+			case observe.OpenCodeRuntime:
+				o.State.Category = rule.Errors.Category(agentprofile.OpenCodeRootFailureSource, ob.ErrorCode, version)
 			case observe.PiSettled:
 				o.State.Category = rule.HolderFailure.Category(agentprofile.PiHolderFailureSource, ob.ErrorCode, version)
 			}
@@ -317,8 +321,8 @@ func saveLastLaunchSample(ctx context.Context, lock *BoxLock, cfg *agentbox.Conf
 		if !ok || rec.BoxID != launch.BoxID || rec.Account != launch.Account || rec.Provider != launch.Provider || rec.Launch == nil || rec.Launch.Generation != launch.Generation || observe.LaunchSelector(rec.Launch.Token) != launch.Selector || rec.Observed == nil || rec.Observed.Generation != launch.Generation {
 			return nil
 		}
-		if rec.Origin != nil && rec.Origin.ID == rec.currentConversation() && (!rec.Observed.CompleteSelection() || rec.Origin.ID == rec.Observed.Model.Session) {
-			origin := rec.Origin.Request
+		if started := rec.confirmedOrigin(); started != nil && (!rec.Observed.CompleteSelection() || started.ID == rec.Observed.Model.Session) {
+			origin := started.Request
 			launch.Origin = &origin
 		} else {
 			launch.Origin = nil

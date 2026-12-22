@@ -162,10 +162,14 @@ func (p promptTextInstallation) writeRecord() error {
 	return p.writeFile(filepath.Join(p.rel, promptTextRecordFile), body, 0o600)
 }
 
+// OpenCodeReminderFolder is the team reminder's plugin folder beside the
+// installed instructions. Its server part is server.js.
+const OpenCodeReminderFolder = "opencode"
+
 func promptTextHook(adapter agentprofile.TeamAdapter) (source, guest string) {
 	switch adapter {
 	case agentprofile.TeamOpenCode:
-		return "opencode.mjs", "opencode.mjs"
+		return "opencode.mjs", OpenCodeReminderFolder + "/server.js"
 	case agentprofile.TeamPi:
 		return "pi.mjs", "pi.mjs"
 	case agentprofile.TeamAgy:

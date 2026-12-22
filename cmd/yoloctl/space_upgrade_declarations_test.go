@@ -491,3 +491,42 @@ func TestUpgradePreviousSessionWritersOnDisk(t *testing.T) {
 		})
 	}
 }
+
+// The upgrade and the import with a catalog keep a stored OpenCode model with
+// a # sign as it is and name its correction once.
+func TestUpgradeKeepsAnOpenCodeModelWithAHash(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := account.New("work", "fixture").Save(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join("..", "..", "internal", "agentbox", "testdata", "session-schema", "c002090ed", "keep.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = bytes.Replace(bytes.Replace(raw, []byte("agent: pi"), []byte("agent: opencode"), 1), []byte("model: opus"), []byte("model: p/m#fast"), 1)
+	path, err := layout.BoxPath("work", "keep")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manifestio.Write(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	const notice = "Box keep needs an OpenCode model in the form provider/model without a # sign. Run yoloctl box set keep --space work --model=PROVIDER/MODEL with the provider and model you want."
+	for range 2 {
+		row, err := upgradeOneDeclaration(t.Context(), "work", "keep", managedchat.Box{}, nil, false, func() error { return nil })
+		if err != nil || row.Kept != "" || row.ModelNotice != notice {
+			t.Fatalf("upgrade: %+v %v", row, err)
+		}
+	}
+	if got, err := agentbox.Load("work", "keep"); err != nil || got.Model != "p/m#fast" {
+		t.Fatalf("upgrade changed the model: %+v %v", got, err)
+	}
+	current, err := manifestio.Read(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reading := inspectImportCatalog(t.Context(), catalogProbe{Resolve: true, Boxes: map[string][]byte{"keep": current}})
+	if box := reading.Boxes["keep"]; box.Problem != "" || box.ModelNotice != notice || !bytes.Contains(reading.Resolved["keep"], []byte("model: p/m#fast")) {
+		t.Fatalf("import: %+v\n%s", box, reading.Resolved["keep"])
+	}
+}

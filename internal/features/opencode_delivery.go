@@ -16,11 +16,18 @@ const openCodeDeliveryDir = "/usr/local/share/yoloctl/opencode-chat-delivery"
 // own cache mount, so it survives restart and recreate but not a copy.
 const OpenCodeDeliveryChoiceDir = boxcache.Target + "/yoloctl"
 
-// OpenCodeDeliveryServer is the chat-installed server plugin URI.
-const OpenCodeDeliveryServer = "file://" + openCodeDeliveryDir + "/server.mjs"
+// OpenCodeDeliveryServer is the URI of the chat-installed plugin folder. Its
+// server part is server.js.
+const OpenCodeDeliveryServer = "file://" + openCodeDeliveryDir
 
 //go:embed opencode-delivery-server.mjs
 var openCodeDeliveryServer []byte
+
+//go:embed opencode-delivery-tui.mjs
+var openCodeDeliveryTUI []byte
+
+//go:embed opencode-delivery-contract.mjs
+var openCodeDeliveryContract []byte
 
 //go:embed opencode-delivery-sink.mjs
 var openCodeDeliverySink []byte
@@ -39,12 +46,14 @@ func openCodeDeliveryRecipeFor(server []byte) string {
 		name string
 		data []byte
 	}{
-		{"server.mjs", []byte(strings.NewReplacer(
+		{"server.js", []byte(strings.NewReplacer(
 			`"@managed-airc-state-dir@"`, `"`+ManagedAIRCStateDir+`"`,
 			`"@legacy-airc-state-dir@"`, `"`+managedchat.LegacyClientState+`"`,
 			`"@legacy-airc-member-config@"`, `"`+managedchat.IdentityMount+"/"+managedchat.ClientConfigFile+`"`,
 			`"@box-cache-dir@"`, `"`+OpenCodeDeliveryChoiceDir+`"`,
 		).Replace(string(server)))},
+		{"tui.js", openCodeDeliveryTUI},
+		{"contract.js", openCodeDeliveryContract},
 		{"sink.mjs", openCodeDeliverySink},
 		{"README.md", openCodeDeliveryRecipe},
 	} {

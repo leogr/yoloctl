@@ -990,20 +990,18 @@ func TestInspectPiModelResolution(t *testing.T) {
 }
 
 func TestInspectOpenCodeModelResolution(t *testing.T) {
-	const missing = "yoloctl skipped the box effort. To request effort, use the full OpenCode model key in the form provider/model."
-	const target = "yoloctl passed only the model. To request effort, select one enabled OpenCode agent, build or plan."
+	const alone = "To request an effort in OpenCode, save it with a model in the form provider/model."
+	const skipped = "Model one/model-a is not mapped. yoloctl passed it unchanged. yoloctl supplied the model and skipped the effort. Choose a level from OpenCode’s model list without a # sign."
+	const literal = "Model one/model-a is not mapped. yoloctl passed it unchanged."
 	for _, tc := range []struct {
 		model, effort, source, submittedEffort, reason, launched string
-		extra                                                    []string
 	}{
-		{"opus", "", "opencode argv", "", "", `  Passed at launch: model opus, source opencode argv`, nil},
-		{"opus", "high", "opencode argv", "", missing, `  Passed at launch: model opus, source opencode argv`, nil},
-		{"", "high", "", "", missing, "", nil},
-		{"one/model-a", "high", "opencode argv and agent.build config", "high", "", `  Passed at launch: model one/model-a, effort high, source opencode argv and agent.build config`, nil},
-		{"one/model-a", "high", "opencode argv and agent.plan config", "high", "", `  Passed at launch: model one/model-a, effort high, source opencode argv and agent.plan config`, []string{"--agent=plan"}},
-		{"one/model-a", "high", "opencode argv", "", target, `  Passed at launch: model one/model-a, source opencode argv`, []string{"--agent=custom"}},
+		{"", "high", "", "", alone, ""},
+		{"one/model-a", "", "opencode config", "", literal, `  Passed at launch: model one/model-a, source opencode config`},
+		{"one/model-a", "high", "opencode config", "high", literal + " Effort high is not mapped. yoloctl passed it unchanged.", `  Passed at launch: model one/model-a, effort high, source opencode config`},
+		{"one/model-a", "bad#v", "opencode config", "", skipped, `  Passed at launch: model one/model-a, source opencode config`},
 	} {
-		cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "opencode", Model: tc.model, Effort: tc.effort, AgentExtraArgs: tc.extra}
+		cfg := &agentbox.Config{Name: "coder", Space: "work", Agent: "opencode", Model: tc.model, Effort: tc.effort}
 		_, selection, err := resolveSessionArgv(t.Context(), cfg)
 		if err != nil {
 			t.Fatal(err)

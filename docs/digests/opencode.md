@@ -2,23 +2,23 @@
 
 Verification: `bfa83927136293f6dfdbfe32ddf7eca3b235a2c8` and accompanying changes; resume verified at `a5aee59742bfa7a3c3feb49f18c61194e5f94374` and accompanying changes; AIRC client store at `7ddb897c6819654706e82ab0dac0376cfd998cee` and accompanying changes. Environment redesign source verified at `67dc587b142473accdd67f7381f12506087d69c6` and accompanying changes.
 Managed launch source reference verified at `6c1a31b6` and accompanying changes.
-Upstream inspected at `v1.18.34` (`aec0b9a6d8898f68f923aaf08b7306d931fd9d76`).
+Upstream inspected at `v2.6.6`. Package, profile and sign-in verified on tree `1665b5386a7d`; npm metadata read for 2.6.6 and 2.6.7.
 Re-read cited sources when changing behavior.
-Startup prompt verified at `df91933d7` and accompanying changes.
 
 [FACT] The embedded `opencode` profile requires `opencode`, `github` and `yolo.agent.observe-opencode`, launches
-`opencode --auto`, and uses `opencode-ai` for npm versions/update commands.
+`opencode --standalone --auto`, and uses `@opencode/cli` for npm versions/update commands.
+`--standalone` runs a private server instead of the background service.
 `--auto` approves requests not explicitly denied by OpenCode configuration;
 OpenShell supplies confinement. The existing tab icon is `OC`.
 [1](#source-1) [2](#source-2) [3](#source-3) [4](#source-4)
 
-[FACT] The feature installs ripgrep and `opencode-ai@latest` at the managed npm
-prefix. Upstream postinstall selects the platform/CPU package and copies or
-hardlinks its native binary to `opencode-ai/bin/opencode.exe`, including Linux.
+[FACT] The feature installs ripgrep and `@opencode/cli@latest` at the managed npm
+prefix. Upstream postinstall selects the platform/CPU package and hardlinks or
+copies its native binary to `@opencode/cli/bin/opencode.exe`, including Linux.
 Consequently `network.opencode` attributes egress to that executable, not Node.
 The compiled Bun binary can also execute JavaScript with `BUN_BE_BUN=1`: this
 is a process-path grant, not an assertion that only trusted agent code can use it.
-[5](#source-5) [6](#source-6) [7](#source-7) [8](#source-8)
+[5](#source-5) [6](#source-6) [7](#source-7) [8](#source-8) [16](#source-16)
 
 [FACT] The capability grants HTTPS to `registry.npmjs.org`, `opencode.ai`, `api.anthropic.com`,
 `api.openai.com`, `auth.openai.com`, `chatgpt.com`,
@@ -29,32 +29,32 @@ remain opt-in. Policy goldens cover isolated, GitHub and read-only compositions.
 [7](#source-7) [8](#source-8) [9](#source-9) [10](#source-10)
 
 [FACT] Managed OpenCode keeps state paths, the CLI update switch, its plugin
-configuration and loopback bypass in `required_env`. Model fetching and LSP
-downloads are disabled through overridable profile defaults. Observed
-launches supply the packaged TUI config when `OPENCODE_TUI_CONFIG` is unset.
-[1](#source-1) [31](#source-31)
+configuration and loopback bypass in `required_env`. Model fetching is
+disabled through an overridable profile default. [1](#source-1) [28](#source-28)
 
 [FACT] The account's OpenCode leaf binds at
 `/home/sandbox/.local/share/opencode`. XDG data retains that conventional path;
 launch overrides place config, cache, state and npm's download cache beneath that leaf. Config
-is `config/opencode/opencode.json` there. Credentials (`auth.json`), SQLite
-sessions and agent settings therefore use the account mount. Temporary files
-under `/tmp/opencode` are disposable. Import copies only the entire credential
-file, including all stored providers; it does not copy host configuration.
-[1](#source-1) [11](#source-11) [12](#source-12) [13](#source-13) [23](#source-23)
+is `config/opencode/opencode.json` there. Sign-ins are rows of the
+`credential` table in OpenCode's SQLite database, so they and the agent
+settings use the account mount. The built-in profile has no `auth` block.
+`account auth import` and `status` refuse it, and a copied profile that still
+names an untyped root `auth.json`, with the same sentence; other
+declarations keep their route.
+[1](#source-1) [2](#source-2) [11](#source-11) [12](#source-12) [13](#source-13) [22](#source-22)
 The enrolled box's AIRC launcher and OpenCode delivery use the store selected
 by its managed chat projection. Migrated and new participant boxes use
 `/var/lib/yoloctl/box-data/airc`. Existing legacy participants use their original
-box-local store until the consented upgrade. [30](#source-30)
+box-local store until the consented upgrade. [27](#source-27)
 
 [FACT] Image composition creates OpenCode's `.local` and `.local/share`
 parents with sandbox ownership. Bare exec can create `.local/state`. The smoke
-runs bare `opencode --version`. [8](#source-8) [28](#source-28) [29](#source-29)
+runs bare `opencode --version`. [8](#source-8) [25](#source-25) [26](#source-26)
 
-[FACT] Optional `auth.import_home_dir` chooses the host directory relative to
-home; absent it, import retains `~/<basename(state_container_path)>`. Preferred
-`import_files` still precede `credential_file`, with duplicates removed.
-OpenCode selects `.local/share/opencode`; custom host XDG roots require `--file`.
+[FACT] A custom OpenCode profile that declares another file keeps the general
+file route: `auth.import_home_dir` chooses the host directory relative to home;
+absent it, import uses `~/<basename(state_container_path)>`. Preferred
+`import_files` precede `credential_file`, with duplicates removed.
 Validation rejects absolute/escaping directories. Active consumers prevent
 import; status establishes native-file presence, not provider acceptance.
 [2](#source-2) [13](#source-13) [14](#source-14)
@@ -62,29 +62,23 @@ import; status establishes native-file presence, not provider acceptance.
 [FACT] Declared account secrets are `OPENCODE_API_KEY`, `ANTHROPIC_API_KEY`,
 `OPENAI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY` and `OPENROUTER_API_KEY`.
 They use supervisor environment delivery, never launch argv. Changed secrets
-need box recreation. ChatGPT offers a headless device method through
-`opencode auth login --provider openai --method 'ChatGPT Pro/Plus (headless)'`;
-`yoloctl box create opencode-login --agent opencode --account NAME --no-attach`
-prepares a named box and also tries to start its agent session before any
-login; `box exec opencode-login -- opencode auth login ...` runs
-that explicit login and writes native state. Exec forwards the supplied argv;
-managed-session profile environment is not implicitly added.
-[1](#source-1) [9](#source-9) [15](#source-15) [16](#source-16) [35](#source-35)
+need box recreation. OpenAI offers a device login inside OpenCode, labelled
+`Codex device code (legacy)`.
+[1](#source-1) [9](#source-9) [15](#source-15)
 
-[FACT] Managed launch disables self-updates, model-catalog fetching and automatic
-LSP downloads, configures sharing disabled, and exempts loopback from proxies.
-The bundled model catalog remains available and updates with the CLI. Embedded
-auth plugins stay enabled. Operator guidance is discovered through the existing
-`~/.agents/skills` mount. These settings do not grant more network destinations.
-[1](#source-1) [17](#source-17) [18](#source-18) [19](#source-19) [21](#source-21) [22](#source-22)
+[FACT] Managed launch disables self-updates and model-catalog fetching,
+configures sharing disabled, and exempts loopback from proxies.
+OpenCode reads the inline configuration from `OPENCODE_CONFIG_CONTENT` and
+discovers operator guidance through the existing `~/.agents/skills` mount.
+These settings do not grant more network destinations.
+[1](#source-1) [17](#source-17) [18](#source-18) [19](#source-19) [21](#source-21)
 
-[FACT] Upstream installs `@opencode-ai/plugin` in configuration directories and
-resolves configured npm plugins through bundled Arborist in the native process.
-The registry grant permits encoded slashes used by scoped package URLs. npm
-lifecycle scripts remain disabled by upstream's `ignoreScripts: true`; loaded
-plugin hooks run within the agent's existing authority. `NPM_CONFIG_CACHE` keeps
-downloads in the account leaf. The fixture requires SDK installation and a local
-plugin hook. [1](#source-1) [20](#source-20) [24](#source-24) [25](#source-25) [26](#source-26) [27](#source-27)
+[FACT] OpenCode provides `@opencode/plugin` and `effect` to plugins from its own
+binary and rejects a plugin's separate copy. It installs configured npm plugins
+through bundled Arborist in the native process with `ignoreScripts: true`.
+The registry grant permits encoded slashes used by scoped package URLs. Loaded
+plugin hooks run within the agent's existing authority.
+[1](#source-1) [20](#source-20) [23](#source-23) [24](#source-24) [30](#source-30)
 
 [FACT] `smoke-opencode` tests installation, attributed HTTPS, secret replacement,
 import refusal and native state across box/VM replacement. Its local provider
@@ -94,86 +88,57 @@ provider request. These definitions do not establish live image/VM or OAuth
 validation; first login, token refresh and interactive terminal behavior require
 separate checks. [8](#source-8) [20](#source-20)
 
-[FACT] A solo or team prompt remains in OpenCode's native
-`instructions` list. Selecting a reminder adds the private plugin to the
-same configuration as the observer and chat delivery. Its `chat.message`
-callback appends due text to the user's message `system` field, including
-for AIRC prompts, while leaving message IDs and parts intact. The first
-prompt in each session starts with empty memory. A compaction or explicit
-`tui.session.select` event resets only the affected session. Fixtures cover
-interleaved prompts, both reset events and failed helper output. Event
-emission on real resume, saved messages and model uptake require the
-installed-agent trial. [31](#source-31)
-[32](#source-32) [33](#source-33) [34](#source-34)
+[FACT] A solo or team prompt remains in OpenCode's native `instructions` list.
+The launch adds yoloctl's plugin folders to `plugins` in the same inline
+configuration, before the profile's own entries; a profile with a version 1
+`plugin` list gets them there. Selecting a reminder registers
+a private plugin folder in the same configuration as the observer and chat
+delivery. Its `prompt` hook marks a conversation with a new message, including
+AIRC batches. Its `context` hook reads the facts once for that message and adds
+due text to the system context of every model step of the turn. OpenCode saves
+neither. The first message in each conversation starts with empty memory. A
+successful compaction or a `tui.session.select` event resets only that
+conversation.
+[28](#source-28) [29](#source-29) [31](#source-31)
 
 For the conversation saved per box, the bundled reporters, and compatibility
 when switching controller builds, see [OpenCode resume](opencode-resume.md).
 The [foreground observation](opencode-observation.md) supplies known failure
 categories to Chat Participants and Details.
 
-[FACT] On a fresh eligible launch `--model opus` passes the bare value
-unchanged. A full key and saved effort add model and variant to the
-selected `build` or `plan` entry in a launch-local inline config. The
-source names that target. An explicit native model or variant takes both
-fields; a profile model or selected agent model/variant does likewise.
-The selected inline singular `agent` entry takes precedence over a
-plural `agents` entry, and deprecated `mode` settings overlay it.
-If generating a singular pair would hide the active plural entry’s
-settings, the profile keeps control. The managed resume and manual
-session selectors omit the saved pair. Command matching uses whole
-positional words (for example `run=notes` stays a project argument),
-including trailing positional help and the help/version aliases.
-The merged config preserves other entries and encodes braces in generated
-strings so profile and OpenCode substitutions leave them literal.
-[36](#source-36) [37](#source-37) [41](#source-41) [42](#source-42)
-
-[FACT — OpenCode v1.19.6 source] A listed remembered variant is sent
-by the TUI and wins over the V1 agent default. Without a submitted
-variant, the default requires matching model IDs and a supported variant.
-Recent models and variants are saved in the account's state.
-[38](#source-38) [39](#source-39) [40](#source-40)
+[Chat delivery](opencode-chat-delivery.md) covers the listener. Saved model and
+effort at launch and resume are in [model and effort](resume-model-effort.md).
 
 ## Sources
 
 1. <a id="source-1"></a> [Embedded profile](../../internal/agentprofile/builtin/opencode.yaml#L1) — launch, state and secrets.
-2. <a id="source-2"></a> [Adapter tests](../../cmd/yoloctl/opencode_test.go#L25) — launch, install, import and completion.
-3. <a id="source-3"></a> [Upstream TUI CLI](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/src/cli/cmd/tui.ts#L108) — auto approval.
+2. <a id="source-2"></a> [Adapter tests](../../cmd/yoloctl/opencode_test.go#L25) — launch, install, completion and `TestOpenCodeSignInHasNoFileRoute`.
+3. <a id="source-3"></a> [Upstream CLI flags](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/cli/src/commands/commands.ts#L15-L53) — private server and auto approval.
 4. <a id="source-4"></a> [Icon table](../../internal/config/tui.go#L223) — OpenCode defaults.
 5. <a id="source-5"></a> [Feature recipe](../../internal/features/opencode.go#L3) — installation.
-6. <a id="source-6"></a> [Upstream installer](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/script/postinstall.mjs#L23) — native selection and target.
+6. <a id="source-6"></a> [Upstream installer](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/cli/script/postinstall.mjs#L14-L131) — native selection and target.
 7. <a id="source-7"></a> [Capabilities](../../internal/capabilities/capabilities.go#L217) — network.opencode.
 8. <a id="source-8"></a> [Isolated smoke](../../scripts/smoke/opencode.sh#L1) — binary/runtime/persistence checks.
-9. <a id="source-9"></a> [Upstream ChatGPT auth](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/src/plugin/openai/codex.ts#L471) — headless device flow and endpoints.
+9. <a id="source-9"></a> [Upstream OpenAI sign-in](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/core/src/plugin/provider/openai.ts#L194-L218) — device flow and endpoints.
 10. <a id="source-10"></a> [Policy tests](../../internal/agentbox/policy_golden_test.go#L50) — compositions and attribution.
-11. <a id="source-11"></a> [Upstream XDG paths](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/global.ts#L10) — persistent and temporary directories.
-12. <a id="source-12"></a> [Upstream auth storage](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/src/auth/index.ts#L10) — credential file.
-13. <a id="source-13"></a> [Import implementation](../../cmd/yoloctl/account_auth.go#L157) — defaultHostAuthPaths and import.
+11. <a id="source-11"></a> [Upstream directories](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/util/src/global.ts#L5-L22) — data, config, cache and state.
+12. <a id="source-12"></a> [Upstream sign-in storage](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/core/src/credential/sql.ts#L5-L14) — the `credential` table.
+13. <a id="source-13"></a> [Import and status target](../../cmd/yoloctl/account_auth.go#L127-L189) — `resolveAccountAuthTarget`, `openCodeSignIn` and `defaultHostAuthPaths`.
 14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L874) — validateAuth.
 15. <a id="source-15"></a> [Secret projection tests](../../internal/agentbox/secret_injection_test.go#L15) — declared keys and argv/label isolation.
-16. <a id="source-16"></a> [Confined exec](../../cmd/yoloctl/run.go#L110) — explicit argv through OpenShell SSH.
-17. <a id="source-17"></a> [Upstream catalog](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/models-dev.ts#L217) — snapshot and fetch control.
-18. <a id="source-18"></a> [Upstream skills](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/src/skill/index.ts#L21) — external skills.
-19. <a id="source-19"></a> [Upstream config](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/src/config/config.ts#L482) — inline config merge.
+16. <a id="source-16"></a> [Published package](https://registry.npmjs.org/@opencode%2Fcli) — `bin` names `bin/opencode.exe` in 2.6.6 and 2.6.7.
+17. <a id="source-17"></a> [Upstream server options](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/cli/src/server-process.ts#L118-L134) — model fetch switch and inline configuration.
+18. <a id="source-18"></a> [Upstream skills](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/core/src/config/plugin/skill.ts#L272-L286) — `.agents` skills.
+19. <a id="source-19"></a> [Upstream config](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/core/src/config.ts#L345-L360) — `OPENCODE_CONFIG_CONTENT`.
 20. <a id="source-20"></a> [Local provider fixture](../../scripts/smoke/opencode-runtime.mjs#L1) — real CLI/tool/session checks without real keys.
-21. <a id="source-21"></a> [Upstream runtime flags](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/src/effect/runtime-flags.ts#L16) — default plugins and LSP control.
-22. <a id="source-22"></a> [Upstream flag parsing](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/flag/flag.ts#L15) — update and model-fetch flags.
-23. <a id="source-23"></a> [Upstream database path](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/database/database.ts#L53) — SQLite under data.
-24. <a id="source-24"></a> [Upstream dependency bootstrap](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/opencode/src/config/config.ts#L452) — background plugin-SDK installation.
-25. <a id="source-25"></a> [Upstream npm service](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/npm.ts#L80) — Arborist, script suppression, package resolution and dependency installation.
-26. <a id="source-26"></a> [Endpoint compiler](../../internal/agentbox/compose.go#L494) — REST configuration and encoded slash permission.
-27. <a id="source-27"></a> [Upstream npm configuration](https://github.com/anomalyco/opencode/blob/v1.18.34/packages/core/src/npm-config.ts#L13) — environment and npm settings.
-28. <a id="source-28"></a> [State parent installation](../../internal/features/agent_state_parents.go#L20-L91).
-29. <a id="source-29"></a> [Image home ownership](../../internal/agentboximage/composed.go#L70-L78).
-30. <a id="source-30"></a> [Managed AIRC client store](../../internal/features/airc.go#L12-L54) — `ManagedAIRCStateDir` and the launcher; cmd/yoloctl `chat_participation_airc_test.go` runs it in OpenCode's launch environment.
-31. <a id="source-31"></a> [Managed OpenCode launch](../../cmd/yoloctl/opencode_launch.go#L28-L90) — `agentLaunchArgv` and `agentLaunchProfile` compose the required OpenCode config.
-32. <a id="source-32"></a> [Stable launch route](../../cmd/yoloctl/agent_prompt.go#L21-L44) — the native instructions list.
-33. <a id="source-33"></a> [OpenCode reminder plugin](../../assets/instructions-v1/hooks/opencode.mjs#L1-L43) — session baseline and output assignment.
-34. <a id="source-34"></a> [OpenCode prompt storage](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/session/prompt.ts#L949-L997) — the plugin receives the message before storage.
-35. <a id="source-35"></a> [Box create](../../cmd/yoloctl/agentbox.go#L1315-L1333) — prepares the session binary for a real agent and ends with `maybeAutoAttachOrStartSession`, which starts a detached agent session with `--no-attach` or without a terminal.
-36. <a id="source-36"></a> [Launch model selection](../../cmd/yoloctl/session_model.go#L19-L73) — `selectManagedModel`; `readOpenCodeModelOptions` at L274–336. Verified at `2f2f3c8c6` and accompanying changes.
-37. <a id="source-37"></a> [Launch model and variant config](../../cmd/yoloctl/opencode_launch.go#L129-L244) — `openCodeModelArguments`; final wrapping tested by `TestOpenCodeModelConfigSurvivesWrapping`.
-38. <a id="source-38"></a> [Native selected variant](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/tui/src/context/local.tsx#L362-L388) — the model’s listed variants.
-39. <a id="source-39"></a> [Native V1 user message](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/opencode/src/session/prompt.ts#L635-L689) — default and submitted variant.
-40. <a id="source-40"></a> [Native account model state](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/tui/src/context/local.tsx#L164-L189) — recent models and variants.
-41. <a id="source-41"></a> [Native plural agent lowering](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/opencode/src/config/v2-compat.ts#L207-L226) — singular entries take precedence; `lowerAgent` at L396–405.
-42. <a id="source-42"></a> [Native mode merge](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/opencode/src/config/config.ts#L550-L557) — deprecated settings overlay the agent.
+21. <a id="source-21"></a> [Upstream updater](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/cli/src/services/updater.ts#L608) — self-update switch.
+22. <a id="source-22"></a> [Upstream database path](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/cli/src/database-path.ts#L4-L13) — SQLite under data.
+23. <a id="source-23"></a> [Upstream npm service](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/util/src/npm.ts#L270-L285) — Arborist and script suppression.
+24. <a id="source-24"></a> [Endpoint compiler](../../internal/agentbox/compose.go#L494) — REST configuration and encoded slash permission.
+25. <a id="source-25"></a> [State parent installation](../../internal/features/agent_state_parents.go#L20-L91).
+26. <a id="source-26"></a> [Image home ownership](../../internal/agentboximage/composed.go#L70-L78).
+27. <a id="source-27"></a> [Managed AIRC client store](../../internal/features/airc.go#L12-L54) — `ManagedAIRCStateDir` and the launcher; cmd/yoloctl `chat_participation_airc_test.go` runs it in OpenCode's launch environment.
+28. <a id="source-28"></a> [Managed OpenCode launch](../../cmd/yoloctl/opencode_launch.go#L28-L90) — `agentLaunchArgv`, `agentLaunchProfile` and `openCodeConfigPlugins`.
+29. <a id="source-29"></a> [Stable launch route](../../cmd/yoloctl/agent_prompt.go#L21-L44) — the native instructions list.
+30. <a id="source-30"></a> [Upstream plugin runtime](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/plugin/src/runtime.ts#L8-L38) — provided modules and the refusal of copies.
+31. <a id="source-31"></a> [OpenCode reminder plugin](../../assets/instructions-v1/hooks/opencode.mjs#L20-L48) — hooks, memory and resets.

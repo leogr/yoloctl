@@ -103,11 +103,13 @@ and Pi pass fresh settings as native options. Pi sends the provider and
 remaining model ID separately. Personal arguments follow all managed
 arguments for these adapters and agy, without filtering.
 The agent chooses the effective values. Reattaching and resuming a saved
-Pi UUID leave new requests for a fresh launch. For OpenCode, a fresh
-launch forwards the model literally and can set a default variant on
-the selected built-in agent. Its reported selection remains independent
-of the submitted model and variant. [25](#source-25)
-Show, session, inspect and Chat use the same verified launch attribution.
+Pi UUID leave new requests for a fresh launch. [25](#source-25)
+
+[FACT] The built-in OpenCode 2 profile starts `opencode --standalone --auto`.
+A resume inserts `--session ID` before these defaults. OpenCode chooses
+the model on resume. [29](#source-29)
+
+[FACT] Show, session, inspect and Chat use the same verified launch attribution.
 Untracked launches also collect available reports. A stopped box can retain
 its last-launch sample with each group’s time. A complete model and effort
 read compares independently with the originating request and the current
@@ -282,11 +284,12 @@ reported ID does not verify the resume [17](#source-17) [18](#source-18). Codex'
 daemon refresh can classify the exact tracked turn after it fails. An
 attempt or a retry supplies no cause. [28](#source-28)
 
-[FACT] OpenCode's default full TUI pairs an accepted user prompt with its
-foreground root in the box's own worker. The next tracked launch requests
-that root by exact ID. A bare picker change keeps the last saved target.
-The managed TUI also reports the paired root's state, selected model, effort,
-context and running version. [29](#source-29) [31](#source-31)
+[FACT] OpenCode 2's full TUI pairs a user prompt accepted into the inbox
+with the confirmed foreground root. Both reports carry the same TUI process
+ID, message ID and event time. A bare picker change keeps the last saved target.
+The next launch with `keep` requests that target by exact ID. The managed TUI
+also reports available state, selected model, effort, context and running
+version. [12](#source-12) [29](#source-29) [31](#source-31)
 
 [FACT] A managed launch reads its box's start mode from the box's record. A
 box created by this version runs a fixed launcher as its supervisor's main

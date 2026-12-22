@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentprofile"
@@ -27,17 +28,20 @@ import (
 const newSessionRestartFlag = "if-clear-session"
 
 type newSessionRestartTarget struct {
-	BoxID        string
-	Generation   uint64
-	Holder       string
-	Selector     string
-	Enrollment   string
-	ForegroundID string
-	LastNonFocus *uint64
-	Interrupt    bool
-	WakeOverride string
-	Wake         string
-	Consumer     recipe.NewSessionConsumer
+	BoxID               string
+	Generation          uint64
+	Holder              string
+	Selector            string
+	Enrollment          string
+	ForegroundID        string
+	ForegroundDirectory string
+	ForegroundHome      bool
+	ForegroundAt        time.Time
+	LastNonFocus        *uint64
+	Interrupt           bool
+	WakeOverride        string
+	Wake                string
+	Consumer            recipe.NewSessionConsumer
 }
 
 type newSessionRestartResult struct {
@@ -56,6 +60,10 @@ func checkNewSessionRestartTarget(v controllerBoxView, from newSessionRestartTar
 		l.Holder == "" || l.Holder != from.Holder || l.Selector != from.Selector || from.Enrollment == "" {
 		return errors.New("the selected box or holder changed before running new-session; nothing was restarted")
 	}
+	if from.ForegroundHome && (from.ForegroundID != "" || v.Config == nil ||
+		agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(v.Config.Agent)) != agentprofile.RecipeRoutedRoot) {
+		return errors.New("invalid new-session restart identity")
+	}
 	return nil
 }
 
@@ -67,7 +75,7 @@ type newSessionRestartAdmission struct {
 
 func requireNewSessionRestart(ctx context.Context, c *container.Client, space, name, raw string, launch sessionStartOptions) (context.Context, newSessionRestartAdmission, error) {
 	var from newSessionRestartTarget
-	if err := decodeBoundedJSON(bytes.NewReader([]byte(raw)), &from, 4096); err != nil || from.LastNonFocus == nil || from.ForegroundID == "" {
+	if err := decodeBoundedJSON(bytes.NewReader([]byte(raw)), &from, 4096); err != nil || from.LastNonFocus == nil || (from.ForegroundID == "" && !from.ForegroundHome) {
 		return ctx, newSessionRestartAdmission{}, errors.New("invalid new-session restart identity")
 	}
 	b, err := newBoxStateResolver().ResolveOneView(ctx, space, name, boxstate.RuntimeSummary)
@@ -133,6 +141,16 @@ func requireNewSessionRestart(ctx context.Context, c *container.Client, space, n
 			return err
 		}
 		switch agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(cfg.Agent)) {
+		case agentprofile.RecipeRoutedRoot:
+			if err := checkOpenCodeRestartRoute(current, from); err != nil {
+				return err
+			}
+			binding := openCodeAIRCView(current, controllerBoxView{State: current, Config: current.Config})
+			if binding == nil || from.Consumer != (recipe.NewSessionConsumer{}) &&
+				(binding.Root != from.ForegroundID || binding.Directory != from.ForegroundDirectory ||
+					binding.PID != from.Consumer.PID || !binding.Since.Equal(from.Consumer.Since)) {
+				return errors.New("the old foreground or named client changed before running new-session")
+			}
 		case agentprofile.RecipeObservedHook:
 			id, _ := originalRecipeForeground(current, from)
 			if id == "" || id != from.ForegroundID {
@@ -151,7 +169,8 @@ func requireNewSessionRestart(ctx context.Context, c *container.Client, space, n
 		return ctx, newSessionRestartAdmission{}, err
 	}
 	var readActivity func(context.Context) (string, string)
-	if agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(b.Config.Agent)) == agentprofile.RecipeNativeWait {
+	adapter := agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(b.Config.Agent))
+	if adapter == agentprofile.RecipeNativeWait || adapter == agentprofile.RecipeRoutedRoot && !from.ForegroundHome {
 		readActivity = func(context.Context) (string, string) {
 			return originalRecipeForeground(b, from)
 		}
@@ -186,7 +205,21 @@ func requireNewSessionRestart(ctx context.Context, c *container.Client, space, n
 	}}, nil
 }
 
+func checkOpenCodeRestartRoute(box boxstate.Box, from newSessionRestartTarget) error {
+	route := openCodeRecipeForeground(box, recipeLaunch{Holder: from.Holder, Generation: from.Generation, Selector: from.Selector}, untrackedRecipeForeground(box))
+	if route.Foreground.Directory == "" || route.ForegroundAt.IsZero() ||
+		route.Foreground.ID != from.ForegroundID || route.Foreground.Directory != from.ForegroundDirectory ||
+		route.Home != from.ForegroundHome || from.ForegroundAt.IsZero() || route.ForegroundAt.Before(from.ForegroundAt) {
+		return errors.New("the old foreground or named client changed before running new-session")
+	}
+	return nil
+}
+
 func originalRecipeForeground(b boxstate.Box, from newSessionRestartTarget) (string, string) {
+	if b.Config != nil && agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(b.Config.Agent)) == agentprofile.RecipeRoutedRoot {
+		route := openCodeRecipeForeground(b, recipeLaunch{Holder: from.Holder, Generation: from.Generation, Selector: from.Selector}, untrackedRecipeForeground(b))
+		return route.Foreground.ID, route.ForegroundState
+	}
 	if from.Selector != "" {
 		if report := untrackedRecipeForeground(b); report != nil {
 			return report.Session, report.State
@@ -358,6 +391,7 @@ func restartRecipeBox(ctx context.Context, target controllerTarget, box string, 
 	from, err := json.Marshal(newSessionRestartTarget{
 		BoxID: current.BoxID, Generation: current.Launch.Generation, Holder: current.Launch.Holder, Selector: current.Launch.Selector,
 		Enrollment: proof.Enrollment, ForegroundID: proof.ForegroundID, LastNonFocus: &proof.LastNonFocus,
+		ForegroundDirectory: proof.ForegroundDirectory, ForegroundHome: proof.ForegroundHome, ForegroundAt: proof.ForegroundAt,
 		Interrupt: proof.Interrupt, WakeOverride: proof.WakeOverride, Wake: proof.Wake, Consumer: proof.Consumer,
 	})
 	if err != nil {

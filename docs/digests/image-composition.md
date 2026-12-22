@@ -73,7 +73,7 @@ seven literal hosts to Node and adds no PTY grant. [16](#source-16)
 
 [FACT] OpenCode installs its native executable through npm latest, alongside
 ripgrep. Its own capability grants provider and npm registry egress only to that executable;
-managed launch disables automatic LSP downloads and uses the bundled model catalog. [17](#source-17)
+managed launch uses the bundled model catalog. [17](#source-17)
 
 [FACT] Explicit OCI Features extend the installation plan using persisted digest
 locks and typed options; they add no capability grants. Their pinned artifacts

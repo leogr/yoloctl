@@ -45,6 +45,7 @@ type armListenerProof struct {
 	submitted        bool
 	statusOpen       bool
 	home             bool
+	routeAt          time.Time
 	seenRegistration bool
 }
 
@@ -96,7 +97,8 @@ func (run *Run) readArmListener(ctx context.Context, s *Step, verify bool) {
 		case p.lostRegistration(e):
 			run.armListenerUnconfirmed(s)
 			return
-		case !verify && !e.AwaitingForeground && !awaitingArmBinding(e, adapter):
+		case !verify && !e.AwaitingForeground && !awaitingArmBinding(e, adapter) &&
+			(adapter != agentprofile.RecipeRoutedRoot || e.routedForegroundReady()):
 			// Codex's first observation precedes the read of its thread ID.
 			// Only the status-panel sequence can establish ownership then.
 			if adapter == agentprofile.RecipeStatusPanel && foreground == "" {
@@ -129,6 +131,9 @@ func (run *Run) waitArmEvidence(ctx context.Context, s *Step) bool {
 }
 
 func (run *Run) armForegroundReady(e NewSessionEvidence, adapter agentprofile.RecipeAdapter) bool {
+	if adapter == agentprofile.RecipeRoutedRoot {
+		return !e.AwaitingForeground && e.routedForegroundReady()
+	}
 	return !e.AwaitingForeground && (e.Foreground.ID != "" || adapter.CanArmFromHome() && e.Home)
 }
 
@@ -157,6 +162,19 @@ func armBindingConflict(e NewSessionEvidence) bool {
 func awaitingArmBinding(e NewSessionEvidence, adapter agentprofile.RecipeAdapter) bool {
 	return (adapter == agentprofile.RecipeRoutedRoot || adapter == agentprofile.RecipeHolderExtension) &&
 		!e.Waiter && e.Consumer.valid() && e.Consumer.Kind == e.Kind && !e.ownsConsumer() && !armBindingConflict(e)
+}
+
+func (p *armListenerProof) routedTargetChanged(e NewSessionEvidence) bool {
+	if p.routeAt.IsZero() || e.AwaitingForeground {
+		return false
+	}
+	if !e.routedForegroundReady() || e.Foreground.Directory != p.foreground.Directory {
+		return true
+	}
+	if p.home && p.submitted && !e.Home && p.foreground.ID == "" {
+		return e.ForegroundAt.Before(p.requestAt)
+	}
+	return p.foreground != e.Foreground || e.ForegroundAt.Before(p.routeAt)
 }
 
 func (run *Run) armListenerEvidence(ctx context.Context, s *Step, foreground string) (NewSessionEvidence, bool) {
@@ -196,6 +214,8 @@ func (run *Run) armListenerEvidence(ctx context.Context, s *Step, foreground str
 		}
 	case (adapter == agentprofile.RecipeHolderExtension || adapter == agentprofile.RecipeRoutedRoot) && e.Wake != run.Inputs["wake"]:
 		run.end(s, OutcomeNeedsHuman, fmt.Sprintf("The box role selects %s. Omit the wake override.", e.Wake))
+	case adapter == agentprofile.RecipeRoutedRoot && p.routedTargetChanged(e):
+		run.armStop(s, OutcomeUnconfirmed, armTargetChanged)
 	case p.foreground.ID != "" && (e.Foreground.ID != "" || !e.AwaitingForeground) && p.foreground != e.Foreground,
 		p.home && !p.submitted && e.Foreground.ID != "":
 		run.armStop(s, OutcomeUnconfirmed, armTargetChanged)
@@ -203,6 +223,9 @@ func (run *Run) armListenerEvidence(ctx context.Context, s *Step, foreground str
 		p.enrollment = e.Enrollment
 		p.seenRegistration = p.seenRegistration || e.ListenerSeen || e.Waiter || e.Consumer.valid()
 		p.home = p.home || !e.AwaitingForeground && e.Home && e.Foreground.ID == ""
+		if adapter == agentprofile.RecipeRoutedRoot && e.routedForegroundReady() && !e.AwaitingForeground {
+			p.routeAt, p.foreground = e.ForegroundAt, e.Foreground
+		}
 		if e.Foreground.ID != "" {
 			p.foreground = e.Foreground
 		}
@@ -263,7 +286,7 @@ func (run *Run) checkArmInput(ctx context.Context, s *Step, command string) bool
 		run.armListenerUnconfirmed(s)
 		return false
 	}
-	if adapter == agentprofile.RecipeNativeWait && e.Foreground.ID != "" {
+	if (adapter == agentprofile.RecipeNativeWait || adapter == agentprofile.RecipeRoutedRoot) && e.Foreground.ID != "" {
 		switch e.ForegroundState {
 		case "working":
 			run.armStop(s, OutcomeBusy, "The agent is working. Wait for its empty idle prompt.")

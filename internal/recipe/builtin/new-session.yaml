@@ -4,21 +4,7 @@ inputs:
   wake: {}
   interrupt: {default: "no"}
 outputs: [cleared, conversation, listener]
-screens: {claude: claude, codex: codex-recipe, opencode: opencode-1.19.6, agy: agy-1.5.28, pi: pi-1.9}
-extra_screens:
-  opencode:
-    home_empty:
-      line: 'tab agents\s+ctrl\+p commands'
-      cursor_row: '^   ┃(?:  Ask anything… "[^"]+")?$'
-      cursor_col: 6
-      kind: free
-      prompt: true
-    home_draft:
-      line: 'tab agents\s+ctrl\+p commands'
-      cursor_row: '^   ┃  \S'
-      cursor_col: {min: 7}
-      kind: person
-      prompt: true
+screens: {claude: claude, codex: codex-recipe, opencode: opencode-2.6.7, agy: agy-1.5.28, pi: pi-1.9}
 guards:
   - if: {any_kind: person}
     stop: {outcome: needs_human, reason: "The agent is showing ${screen}. Have its owner resolve that screen."}
@@ -41,9 +27,9 @@ steps:
       - wait: {for: [prompt_empty, home_empty]}
       - *capture
       - *restart
-      - wait: {for: home_empty}
+      - wait: {for: [prompt_empty, home_empty]}
       - &fresh {read: {clear: fresh}}
-      - type: {text: Call airc_listen_here once., on: home_empty}
+      - type: {text: Call airc_listen_here once., on: [prompt_empty, home_empty]}
       - &arm {submit: {clear: arm}}
       - *idle
       - *armed

@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/leogr/yoloctl/internal/agentprofile"
 )
 
 const conversationProofRecipe = `version: 1
@@ -96,6 +98,30 @@ func TestCompactionProofRequiresNewEvidenceInTheSameConversation(t *testing.T) {
 			}
 			if got.Outcome != tt.want || !slices.Equal(terminal.events, want) {
 				t.Fatalf("outcome %+v, sent %q", got, terminal.events)
+			}
+		})
+	}
+}
+
+func TestOpenCodeCompactionNeedsNewManualStartAndMatchedOutcome(t *testing.T) {
+	now := time.Now()
+	before := ConversationEvidence{ID: "root", Directory: "/work", ReadAt: now}
+	for _, tc := range []struct {
+		name       string
+		start, end time.Time
+		want       bool
+	}{
+		{"automatic or no matching start", time.Time{}, now.Add(time.Second), false},
+		{"previous manual start", now.Add(-time.Second), now.Add(time.Second), false},
+		{"out of order completion", now.Add(2 * time.Second), now.Add(time.Second), false},
+		{"no outcome", now.Add(time.Second), time.Time{}, false},
+		{"manual pair", now.Add(time.Second), now.Add(2 * time.Second), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			current := before
+			current.ManualCompactStartedAt, current.CompactedAt = tc.start, tc.end
+			if got := confirmedCompaction(agentprofile.RecipeRoutedRoot, before, current); got != tc.want {
+				t.Fatalf("confirmed = %t; want %t", got, tc.want)
 			}
 		})
 	}

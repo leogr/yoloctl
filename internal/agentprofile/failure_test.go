@@ -14,7 +14,7 @@ func TestFailureMappingValidation(t *testing.T) {
 		ok     bool
 	}{
 		{"valid", StopFailureSource, "rate_limit", FailureRule{Category: "rate_limit"}, true},
-		{"valid OpenCode", OpenCodeRootFailureSource, "http429", FailureRule{Category: "rate_limit"}, true},
+		{"valid OpenCode", OpenCodeRootFailureSource, "provider.rate-limit", FailureRule{Category: "rate_limit"}, true},
 		{"valid Codex", CodexFailedTurnSource, "cyberPolicy", FailureRule{Category: "policy_refusal"}, true},
 		{"valid Pi", PiHolderFailureSource, "anthropic_refusal", FailureRule{Category: "policy_refusal"}, true},
 		{"bad source", "free_text", "rate_limit", FailureRule{Category: "rate_limit"}, false},
@@ -86,17 +86,16 @@ func TestOpenCodeFailureMappingUsesQualifiedCategories(t *testing.T) {
 	}
 	mapping := profile.Session.Observe.Errors
 	for code, want := range map[string]string{
-		"insufficientQuota": "plan_limit", "opencodeUsageLimit": "plan_limit",
-		"http401": "authentication", "http408": "timeout", "http429": "rate_limit",
-		"http5xx": "server_error", "contextOverflow": "context_limit", "providerAuth": "authentication",
-		"headerTimeout": "timeout", "connectionReset": "network",
-		"usageNotIncluded": "", "contentFilter": "", "http403": "", "futureCode": "",
+		"provider.auth": "authentication", "provider.rate-limit": "rate_limit", "provider.timeout": "timeout",
+		"model_not_found": "model_not_available", "modelNotFound": "model_not_available",
+		"provider.quota": "", "provider.no-route": "", "provider.invalid-request": "", "provider.transport": "",
+		"http429": "", "futureCode": "",
 	} {
-		if got := mapping.Category(OpenCodeRootFailureSource, code, "1.19.6"); string(got) != want {
+		if got := mapping.Category(OpenCodeRootFailureSource, code, "2.6.6"); string(got) != want {
 			t.Errorf("%s: got %q, want %q", code, got, want)
 		}
 	}
-	if mapping.Category(StopFailureSource, "http429", "1.19.6") != "" {
+	if mapping.Category(StopFailureSource, "provider.auth", "2.6.6") != "" {
 		t.Fatal("a Claude-source code used OpenCode's mapping")
 	}
 }

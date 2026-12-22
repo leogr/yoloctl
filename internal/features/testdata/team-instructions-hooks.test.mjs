@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 
-import loadOpenCodeFacts from "../../../assets/instructions-v1/hooks/opencode.mjs";
+import openCodeFacts from "../../../assets/instructions-v1/hooks/opencode.mjs";
 
 const hooks = new URL("../../../assets/instructions-v1/hooks/", import.meta.url);
 
@@ -49,62 +49,103 @@ function factsFixture(t, adapter) {
   return fixture;
 }
 
-test("OpenCode keeps user parts and appends reminders only when due", async t => {
+// A stand-in for OpenCode's plugin host. submit is one user or chat message,
+// step one model call, both as OpenCode runs their hooks.
+async function openCodeHost(t) {
+  const hooks = {};
+  const events = [];
+  let types, wake;
+  const cleanup = await openCodeFacts.setup({
+    session: { hook: async (name, run) => { hooks[name] = run; } },
+    event: { async *subscribe(options) {
+      types = options.types;
+      options.signal.addEventListener("abort", () => wake?.(), { once: true });
+      while (!options.signal.aborted) {
+        while (events.length) yield events.shift();
+        await new Promise(resolve => { wake = resolve; });
+      }
+    } },
+  });
+  if (cleanup) t.after(cleanup);
+  return {
+    hooks,
+    submit(sessionID) {
+      const event = Object.freeze({ sessionID, prompt: Object.freeze({ text: "[airc id=fixture] @coder" }) });
+      hooks.prompt(event);
+    },
+    step(sessionID) {
+      const event = { sessionID, system: [{ type: "text", text: "Earlier system text" }], messages: Object.freeze([]) };
+      hooks.context(event);
+      assert.deepEqual(event.system.shift(), { type: "text", text: "Earlier system text" });
+      return event.system.map(part => part.text);
+    },
+    async publish(type, sessionID) {
+      assert.ok(types.includes(type), type);
+      events.push({ type, data: { sessionID } });
+      wake();
+      await new Promise(resolve => setImmediate(resolve));
+    },
+  };
+}
+
+test("OpenCode adds a due reminder to the turn and changes no message", async t => {
   const fixture = factsFixture(t, "opencode");
   const home = "ses_0123456789abCdEf0123456789";
   const other = "ses_0123456789abCdEf0123456780";
-  const msg = "msg_0123456789abCdEf0123456789";
-  const plugin = await loadOpenCodeFacts();
-  const part = Object.freeze({ id: "prt_0123456789abCdEf0123456789", messageID: msg, sessionID: home, type: "text", text: "[airc id=fixture] @coder" });
-  const parts = Object.freeze([part]);
-  function submit(sessionID = home, message = { id: msg, system: "Earlier system text" }, target = plugin) {
-    target["chat.message"]({ sessionID, messageID: msg }, { message, parts });
-    return message.system;
+  const host = await openCodeHost(t);
+  function turn(sessionID = home) {
+    host.submit(sessionID);
+    return host.step(sessionID);
   }
 
-  assert.equal(submit(), "Earlier system text\n\n" + reminder);
-  assert.equal(submit(other, { id: msg }), reminder);
-  assert.equal(submit(home, { id: msg }), undefined);
-  assert.deepEqual(fixture.calls.slice(0, 3), [
+  // One message reads the facts once. All steps of its turn show the reminder.
+  assert.deepEqual(turn(), [reminder]);
+  assert.deepEqual(host.step(home), [reminder]);
+  assert.equal(fixture.calls.length, 1);
+  assert.deepEqual(turn(other), [reminder]);
+  assert.deepEqual(turn(), []);
+  assert.deepEqual(host.step(home), []);
+  assert.deepEqual(fixture.calls, [
     { session: home, memory: null },
     { session: other, memory: null },
     { session: home, memory: { opaque: [home, 1] } },
   ]);
 
-  plugin.event({ event: { type: "session.compacted", properties: { sessionID: other } } });
-  assert.equal(submit(home, { id: msg }), undefined);
-  assert.equal(submit(other, { id: msg }), reminder);
-  assert.equal(submit(other, { id: msg }), undefined);
+  await host.publish("session.compaction.ended", other);
+  assert.deepEqual(turn(), []);
+  assert.deepEqual(turn(other), [reminder]);
+  assert.deepEqual(turn(other), []);
 
-  plugin.event({ event: { type: "tui.session.select", properties: { sessionID: home } } });
-  assert.equal(submit(other, { id: msg }), undefined);
-  assert.equal(submit(home, { id: msg }), reminder);
-  assert.equal(submit(home, { id: msg }), undefined);
+  await host.publish("tui.session.select", home);
+  assert.deepEqual(turn(other), []);
+  assert.deepEqual(turn(), [reminder]);
+  assert.deepEqual(turn(), []);
 
+  // A failed read keeps the memory, so the reminder is still due.
   fixture.revision++;
   fixture.next = { status: 1, stdout: JSON.stringify({ memory: "must not adopt", text: "ignored" }) };
-  assert.equal(submit(home, { id: msg }), undefined);
+  assert.deepEqual(turn(), []);
   fixture.next = { status: 0, stdout: "malformed output" };
-  assert.equal(submit(home, { id: msg }), undefined);
-  assert.equal(submit(home, Object.freeze({ id: msg })), undefined);
+  assert.deepEqual(turn(), []);
+  assert.deepEqual(turn(), [reminder]);
   assert.deepEqual(fixture.calls.at(-1), { session: home, memory: { opaque: [home, 1] } });
-  assert.equal(submit(home, { id: msg }), reminder);
 
   fixture.next = { status: 0, stdout: JSON.stringify({ memory: { opaque: [home, 3] }, text: "" }) };
-  assert.equal(submit(home, { id: msg }), undefined);
+  assert.deepEqual(turn(), []);
   fixture.revision++;
-  assert.equal(submit(home, { id: msg }), undefined);
+  assert.deepEqual(turn(), []);
   assert.deepEqual(fixture.calls.at(-1), { session: home, memory: { opaque: [home, 3] } });
 
-  assert.equal(submit(home, { id: msg }, await loadOpenCodeFacts()), reminder);
+  const restarted = await openCodeHost(t);
+  restarted.submit(home);
+  assert.deepEqual(restarted.step(home), [reminder]);
 
   const calls = fixture.calls.length;
-  assert.equal(submit("", { id: msg }), undefined);
-  assert.equal(submit("invalid", { id: msg }), undefined);
+  assert.deepEqual(turn(""), []);
+  assert.deepEqual(turn("invalid"), []);
   delete process.env.YOLOCTL_TEAM_SELECTOR;
-  assert.equal(submit(home, { id: msg }), undefined);
+  assert.deepEqual((await openCodeHost(t)).hooks, {});
   assert.equal(fixture.calls.length, calls);
-  assert.strictEqual(parts[0], part);
 });
 
 test("Pi appends stable text on user and custom starts and resets the selected session", async t => {

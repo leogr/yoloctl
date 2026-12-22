@@ -68,16 +68,16 @@ ends and the helper reports a failure.
 
 ## Sources
 
-1. <a id="source-1"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L286-L408) — checks the target owner before allocating and supplies the UUID only on a resume.
+1. <a id="source-1"></a> [Tracked launch](../../cmd/yoloctl/session_identity.go#L286-L402) — checks the target owner before allocating and supplies the UUID only on a resume.
 2. <a id="source-2"></a> [Listener admission](../../cmd/yoloctl/session_codex_listener.go#L16-L103) — declaration settings, run and bind verification, and old or damaged set remedies.
-3. <a id="source-3"></a> [Session start and holder spec](../../cmd/yoloctl/session_client.go#L791-L841).
+3. <a id="source-3"></a> [Session start and holder spec](../../cmd/yoloctl/session_client.go#L799-L849).
 4. <a id="source-4"></a> [Chat runtime proof and client paths](../../internal/agentbox/chat.go#L496-L601) — refreshes the projection and verifies the live binds.
 5. <a id="source-5"></a> [Mounted set check](../../internal/agentbox/browser.go#L109-L119).
 6. <a id="source-6"></a> [Holder listener channel](../../internal/session/codex_listener.go#L20-L56) — `runCodexResumeListener` discards both output streams and logs by exit status.
 7. <a id="source-7"></a> [Confined supervisor](../../helpers/agent-observe/src/codex_resume_listener.rs#L21-L251) — `parse_status`, `identity_header`, `delivery_row` and `read_status` (L21-L136) read one status; `start` (L227-L251) supervises the fixed command and reads nothing after it ends. `subscriber` (L190-L206) runs `/usr/local/bin/airc-codex`; `new_session.rs` `codex_subscriber` (L65-L78) accepts both forms on L74 (`CODEX` is L7).
 8. <a id="source-8"></a> [AIRC v0.4.0-rc.10 consumer registration](https://github.com/leogr/airc/blob/2e0c7305759bd13267c2e3e51e3e0ed143e18d45/src/agent_session/mod.rs#L1706-L1732) — refuses an active consumer; a plain subscriber with a pending batch registers and saves the skip.
 9. <a id="source-9"></a> [Codex 0.177.1 queue backend race](https://github.com/openai/codex/blob/rust-v0.177.1/codex-rs/tui/src/session_queue_commands.rs#L41-L59).
-10. <a id="source-10"></a> [Exact recipe owner](../../cmd/yoloctl/recipe_new_session_restart.go#L310-L314) — passes the replacement box's owner context.
+10. <a id="source-10"></a> [Exact recipe owner](../../cmd/yoloctl/recipe_new_session_restart.go#L343-L347) — passes the replacement box's owner context.
 11. <a id="source-11"></a> [Running-holder shortcut](../../cmd/yoloctl/session_client.go#L474-L489).
 12. <a id="source-12"></a> [Native projection](../../internal/managedchat/projection.go#L44-L87) — excludes revoked, reused and unrelated identities.
 13. <a id="source-13"></a> [Receipt capability](../../internal/browserbridge/install_linux.go#L95-L100).

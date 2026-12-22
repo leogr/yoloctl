@@ -1,110 +1,119 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import { foreground } from "../../internal/features/opencode-resume-foreground.mjs";
 
+const A = "ses_000000000001abcdefghijklmn";
+const B = "ses_000000000002abcdefghijklmn";
+const first = "msg_000000000001abcdefghijklmn";
+const next = "msg_000000000002abcdefghijklmn";
+const compact = "msg_000000000003abcdefghijklmn";
+
 function harness() {
-  let time = 10;
-  let route = { name: "home" };
+  let time = 10, seq = 0;
+  let route = { type: "home" };
   const handlers = new Map(), pending = [], reports = [];
   const observer = foreground({
-    route: { get current() { return route; } },
-    event: {
-      on: (name, handler) => {
+    ui: { router: { current: () => route } },
+    data: {
+      on(name, handler) {
         handlers.set(name, handler);
         return () => handlers.delete(name);
       },
     },
     client: { session: {
-      get: ({ sessionID }) => new Promise(resolve => pending.push((info) => resolve({ data: { id: sessionID, ...info } }))),
+      get: ({ sessionID }) => new Promise(resolve => pending.push({ sessionID, resolve })),
     } },
-  }, (event, info) => reports.push([event, info.id]), () => time);
+  }, report => reports.push(report), () => time);
+  function emit(type, data, created = ++time) {
+    handlers.get(type)({ type, data, created, durable: { aggregateID: data.sessionID, seq: seq++ } });
+    return created;
+  }
   observer.refresh();
   return {
-    selection(id) {
+    selection(sessionID) {
       time += 10;
-      route = id ? { name: "session", params: { sessionID: id } } : { name: "home" };
+      route = sessionID ? { type: "session", sessionID } : { type: "home" };
       observer.refresh();
     },
-    create(id, parentID) {
-      time++;
-      handlers.get("session.created")({ properties: { info: { id, parentID, time: { created: time } } } });
+    create(sessionID) {
+      return emit("session.created", { sessionID });
     },
-    message(id, sessionID, created = time + 1) {
-      time++;
-      handlers.get("message.updated")({
-        properties: { info: { id, sessionID, role: "user", time: { created }, parts: ["message text"] } },
-      });
+    message(sessionID, inboxID, created, type = "user") {
+      return emit("session.inbox.enqueued", { sessionID, inboxID, item: { type } }, created);
     },
-    async read(info) {
-      pending.shift()(info);
+    async read(id, fields = {}) {
       await Promise.resolve();
+      const request = pending.shift();
+      assert.equal(request.sessionID, id);
+      request.resolve({ id, ...fields });
+      await setImmediate();
     },
-    ...observer,
     reports,
-    pending,
   };
 }
 
-test("the first Home prompt is accepted on either side of the route change", async () => {
+function pair(session_id, prompt_id, created, extra) {
+  return ["opencode_candidate", "opencode_foreground"].map(event => ({
+    event, session_id, prompt_id, created, ...extra,
+  }));
+}
+
+test("the first inbox item can precede or follow the route from Home", async () => {
   for (const beforeRoute of [true, false]) {
     const tui = harness();
-    tui.create("open");
-    if (beforeRoute) tui.message("prompt", "open", 11);
-    tui.selection("open");
-    if (!beforeRoute) tui.message("prompt", "open", 11);
+    const born = tui.create(A);
+    if (!beforeRoute) tui.selection(A);
+    const at = tui.message(A, first);
+    if (beforeRoute) tui.selection(A);
     assert.deepEqual(tui.reports, []);
-    await tui.read();
-    assert.deepEqual(tui.reports, [["opencode_foreground", "prompt"]]);
+    await tui.read(A, { time: { created: born } });
+    assert.deepEqual(tui.reports, pair(A, first, at, { created_at: born, fresh: true }));
   }
 });
 
-test("bare picks, failed routes, child sessions and hydrated history do not report", async () => {
+test("bare picks, older input, departed routes and child sessions do not report", async () => {
   const tui = harness();
-  tui.selection("B");
-  assert.deepEqual(tui.pending, []);
-  tui.message("older stored message", "B", 15);
-  assert.deepEqual(tui.pending, []);
-  tui.message("pending", "B");
+  tui.selection(B);
+  tui.message(B, first, 15);
+  await tui.read(B);
+  assert.deepEqual(tui.reports, []);
+  tui.selection(A);
+  tui.message(A, first);
   tui.selection();
-  await tui.read();
+  await tui.read(A);
+  tui.selection(B);
+  tui.message(B, next);
+  await tui.read(B, { parentID: A });
   assert.deepEqual(tui.reports, []);
-  tui.selection("child");
-  tui.message("child-prompt", "child");
-  await tui.read({ parentID: "A" });
+});
+
+test("returning to A cannot confirm its previous visit", async () => {
+  const tui = harness();
+  tui.selection(A);
+  tui.message(A, first);
+  tui.selection(B);
+  tui.selection(A);
+  const at = tui.message(A, next);
+  await tui.read(A);
+  await tui.read(B);
   assert.deepEqual(tui.reports, []);
+  await tui.read(A);
+  assert.deepEqual(tui.reports, pair(A, next, at));
 });
 
-test("a later route instance discards evidence from an earlier visit", async () => {
-  const tui = harness();
-  tui.selection("A");
-  tui.message("A1", "A");
-  tui.selection("B");
-  tui.selection("A");
-  tui.message("A2", "A");
-  await tui.read();
-  await tui.read();
-  assert.deepEqual(tui.reports, [["opencode_foreground", "A2"]]);
-});
-
-test("compaction cannot hide the typed prompt in the selected root", async () => {
-  const tui = harness();
-  tui.selection("B");
-  tui.message("typed", "B");
-  tui.message("compaction", "B");
-  await tui.read();
-  await tui.read();
-  assert.deepEqual(tui.reports, [["opencode_foreground", "typed"], ["opencode_foreground", "compaction"]]);
-});
-
-test("Home retains both user events when compaction precedes navigation", async () => {
-  const tui = harness();
-  tui.create("open");
-  tui.message("typed", "open");
-  tui.message("compaction", "open");
-  tui.selection("open");
-  assert.equal(tui.pending.length, 2);
-  await tui.read();
-  await tui.read();
-  assert.deepEqual(tui.reports, [["opencode_foreground", "typed"], ["opencode_foreground", "compaction"]]);
+test("compaction cannot hide or impersonate either user input while the root is pending", async () => {
+  for (const home of [true, false]) {
+    const tui = harness();
+    const born = home ? tui.create(A) : undefined;
+    if (!home) tui.selection(A);
+    const at = tui.message(A, first);
+    tui.message(A, compact, undefined, "compaction");
+    const later = tui.message(A, next);
+    if (home) tui.selection(A);
+    await tui.read(A, home ? { time: { created: born } } : {});
+    const extra = home ? { created_at: born, fresh: true } : undefined;
+    assert.deepEqual(tui.reports, [...pair(A, first, at, extra), ...pair(A, next, later, extra)]);
+  }
 });

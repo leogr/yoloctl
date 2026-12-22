@@ -127,7 +127,7 @@ var registry = map[string]Feature{
 	},
 	OpenCodeObserveFeature: {
 		Name:        OpenCodeObserveFeature,
-		Description: "OpenCode foreground prompt observation for managed conversation resume",
+		Description: "The OpenCode 2 interface reports the model and effort selected for the next message when available. Tracked launches also report conversation details.",
 		Install:     &Install{Kind: InstallDockerfile, Dockerfile: openCodeObserveInstall()},
 	},
 	"yolo.agent.observe-agy": {

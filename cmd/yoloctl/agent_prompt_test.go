@@ -152,7 +152,7 @@ func TestOpenCodeModelWithStablePrompt(t *testing.T) {
 		}
 		launch := agentbox.PromptLaunch{File: boxskills.PromptFile(cfg.Name), Version: agentbox.PromptTextVersion(mode), Role: cfg.Role}
 		argv, selection, err := resolveSessionArgvWithPiBinding(t.Context(), cfg, "", launch)
-		if err != nil || selection == nil || selection.Source != "opencode argv and agent.build config" {
+		if err != nil || selection == nil || selection.Source != "opencode config" {
 			t.Fatalf("launch %q selection %+v: %v", argv, selection, err)
 		}
 		out, err := exec.CommandContext(t.Context(), argv[0], argv[1:]...).CombinedOutput()
@@ -162,16 +162,16 @@ func TestOpenCodeModelWithStablePrompt(t *testing.T) {
 		lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
 		var config struct {
 			Instructions []string
-			Agent        map[string]map[string]string
-			Plugin       []string
+			Model        map[string]string
+			Plugins      []string
 		}
 		if err := json.Unmarshal([]byte(lines[0]), &config); err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(config.Instructions, []string{launch.File}) || config.Agent["build"]["model"] != cfg.Model || config.Agent["build"]["variant"] != cfg.Effort || !slices.Equal(lines[2:], []string{"--model", cfg.Model, "--auto"}) {
+		if !slices.Equal(config.Instructions, []string{launch.File}) || config.Model["providerID"]+"/"+config.Model["model"] != cfg.Model || config.Model["variant"] != cfg.Effort || !slices.Equal(lines[2:], []string{"--standalone", "--auto"}) {
 			t.Fatalf("%s: %q", mode, out)
 		}
-		if mode == agentbox.ModeTeam && (lines[1] != "messages" || !slices.Contains(config.Plugin, features.OpenCodeDeliveryServer)) {
+		if mode == agentbox.ModeTeam && (lines[1] != "messages" || !slices.Contains(config.Plugins, features.OpenCodeDeliveryServer)) {
 			t.Fatalf("missing team delivery: %q", out)
 		}
 	}

@@ -137,8 +137,10 @@ type ObservedView struct {
 }
 
 type CompactionView struct {
-	Session string    `json:"session"`
-	At      time.Time `json:"at"`
+	Session   string    `json:"session"`
+	At        time.Time `json:"at"`
+	Manual    bool      `json:"manual,omitempty"`
+	StartedAt time.Time `json:"started_at,omitzero"`
 }
 
 // SessionView is the agent's own totals for its conversation: cost
@@ -266,9 +268,10 @@ func (s *Status) SelectionNeedsPrompt() bool {
 const openCodeAwaitingPrompt = "OpenCode remembers the selected conversation after an accepted prompt"
 
 // AwaitingOpenCodePrompt identifies a fresh learn launch whose root will be
-// named by its first accepted prompt. It also works on the inventory JSON view.
+// named by its first accepted prompt. Only a tracked launch learns, also when
+// the box's saved default is unmanaged. It works on the inventory JSON view too.
 func (s *Status) AwaitingOpenCodePrompt() bool {
-	return s != nil && agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(s.Provider)) == agentprofile.RecipeRoutedRoot && s.Tracked && s.Note == openCodeAwaitingPrompt &&
+	return s != nil && agentprofile.BuiltinRecipeAdapter(agentprofile.AdapterOf(s.Provider)) == agentprofile.RecipeRoutedRoot && s.Note == openCodeAwaitingPrompt &&
 		s.ID == "" && s.Current == nil && s.Launch != nil && s.Launch.Kind == KindLearn
 }
 
@@ -383,7 +386,7 @@ func observedView(o *Observed) *ObservedView {
 	}
 	view := &ObservedView{ID: o.ID, At: o.At, ReadAt: o.ReadAt, Source: o.Source, Generation: o.Generation,
 		Health: o.Health, Detail: o.Detail, Version: value(o.Version), LastTurn: value(o.LastTurn)}
-	if o.CompleteSelection() || o.OpenCodeRuntime != nil || o.Model != nil && o.Model.Source == sourceOpenCode {
+	if o.CompleteSelection() {
 		view.Model, view.Effort = value(o.Model), value(o.Effort)
 	}
 	if c := o.Context; c != nil {
@@ -406,7 +409,7 @@ func observedView(o *Observed) *ObservedView {
 		view.Diverged = &DivergenceView{ID: d.ID, Source: d.Source, At: d.At, ReadAt: d.ReadAt}
 	}
 	if c := o.Compaction; c != nil {
-		view.Compaction = &CompactionView{Session: c.Session, At: c.At}
+		view.Compaction = &CompactionView{Session: c.Session, At: c.At, Manual: c.Manual, StartedAt: c.StartedAt}
 	}
 	if s := o.OpenCodeRuntime; s != nil && s.Route {
 		view.OpenCodeRoot = s.Session
@@ -621,10 +624,10 @@ func DescribeLaunchContext(ctx context.Context, cfg *agentbox.Config, profile *a
 		rec.Observed != nil && rec.Observed.Generation == rec.Launch.Generation && rec.Observed.PromptFinalAt.IsZero() {
 		st.pendingTurn = rec.Observed.PromptID
 	}
-	if (!live || st.liveLaunch) && rec.Origin != nil && rec.Origin.ID == rec.currentConversation() && rec.Launch != nil && (st.liveLaunch || rec.Launch.Holder != "" || last != nil) {
-		st.OriginRequest = requestInputs(rec.Origin.Request, agentprofile.ModelAdapterFor(profile.Adapter))
-		if rec.Observed != nil && rec.Observed.CompleteSelection() && rec.Observed.Model.Session == rec.Origin.ID {
-			origin = &rec.Origin.Request
+	if started := rec.confirmedOrigin(); (!live || st.liveLaunch) && started != nil && rec.Launch != nil && (st.liveLaunch || rec.Launch.Holder != "" || last != nil) {
+		st.OriginRequest = requestInputs(started.Request, agentprofile.ModelAdapterFor(profile.Adapter))
+		if rec.Observed != nil && rec.Observed.CompleteSelection() && rec.Observed.Model.Session == started.ID {
+			origin = &started.Request
 		}
 	}
 	if live && !st.liveLaunch {

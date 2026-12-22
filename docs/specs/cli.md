@@ -155,6 +155,12 @@ With --agent-session=unmanaged the box can start without that correction because
 yoloctl leaves the saved model and effort out. Use `box set BOX --model
 PROVIDER/MODEL` or clear it with `box set BOX --model=`. [59](#source-59) [60](#source-60) [61](#source-61)
 
+[FACT] When yoloctl requests a new conversation, it gives OpenCode any saved
+model and usable effort as defaults. OpenCode can still use another model, even
+for the first message. On resume, OpenCode chooses. If the saved conversation is
+missing, OpenCode can start a new one with that ID and its own defaults.
+[63](#source-63)
+
 [FACT] For Pi, yoloctl splits `provider/model` at the first slash and passes
 the provider and model separately. Pi passes effort as `--thinking`.
 The agent can use a later argument, reject a duplicate or treat an argument as
@@ -676,5 +682,6 @@ the displayed timezone. [49](#source-49)
 58. <a id="source-58"></a> [Team-mode chat membership](../digests/team-chat-membership.md).
 59. <a id="source-59"></a> [Launch model and effort](../digests/resume-model-effort.md).
 60. <a id="source-60"></a> [Pi launch arguments](../digests/pi.md).
-61. <a id="source-61"></a> [OpenCode launch arguments and variant default](../digests/opencode.md).
+61. <a id="source-61"></a> [OpenCode profile and account settings](../digests/opencode.md).
 62. <a id="source-62"></a> [Antigravity launch settings](../digests/agy-model-resolution.md).
+63. <a id="source-63"></a> [OpenCode launch settings and resume](../digests/opencode-resume.md).

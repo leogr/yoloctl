@@ -86,9 +86,9 @@ its provider setting; native import does not export a host keyring. [11](#source
 secrets. Import copies every credential in the file, not settings or history.
 Stored Pi credentials precede environment keys. [12](#source-12)
 
-[FACT] OpenCode imports the whole native auth.json, uses five declared provider
-secrets and persists XDG state in one leaf. Its optional auth.import_home_dir
-selects a home-relative host import directory; custom XDG roots use --file. [13](#source-13)
+[FACT] OpenCode 2 keeps sign-ins in its database, so yoloctl neither imports
+nor checks a sign-in file for it. It uses five declared provider secrets and
+persists XDG state in one leaf. [13](#source-13)
 
 [FACT] `account auth status` follows the caller context through its native
 read. `account show` gives optional state-leaf discovery one minute, and its plan readings a minute of their own ([shared plan readings](plan-sharing.md)). An

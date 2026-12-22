@@ -58,56 +58,16 @@ func TestOpenCodeLearnsAndResumesByExactID(t *testing.T) {
 		t.Fatal(err)
 	}
 	const id = "ses_0123456789abCdEf0123456789"
-	fresh, err := Argv(profile, KindLearn, "", []string{"--model", "test/model"})
-	if err != nil || !slices.Equal(fresh, []string{"opencode", "--auto", "--model", "test/model"}) {
+	fresh, err := Argv(profile, KindLearn, "", []string{"--prompt", "a, b", ""})
+	if err != nil || !slices.Equal(fresh, []string{"opencode", "--standalone", "--auto", "--prompt", "a, b", ""}) {
 		t.Fatalf("fresh argv = %q, err = %v", fresh, err)
 	}
-	resume, err := Argv(profile, KindResume, id, []string{"--model", "test/model"})
-	if err != nil || !slices.Equal(resume, []string{"opencode", "--session", id, "--auto", "--model", "test/model"}) {
+	resume, err := Argv(profile, KindResume, id, []string{"--prompt", "a, b", ""})
+	if err != nil || !slices.Equal(resume, []string{"opencode", "--session", id, "--standalone", "--auto", "--prompt", "a, b", ""}) {
 		t.Fatalf("resume argv = %q, err = %v", resume, err)
 	}
 	if _, err := Argv(profile, KindResume, "12345678-9abc-4def-b012-3456789abcde", nil); err == nil {
 		t.Fatal("an OpenCode launch accepted a UUID")
-	}
-}
-
-func TestOpenCodeManualArguments(t *testing.T) {
-	profile, err := agentprofile.Lookup("opencode")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, tc := range []struct {
-		args []string
-		want string
-	}{
-		{[]string{"-s", "root"}, "-s"},
-		{[]string{"-s=root"}, "-s"},
-		{[]string{"-sroot"}, "-s"},
-		{[]string{"--session=root"}, "--session"},
-		{[]string{"--continue"}, "--continue"},
-		{[]string{"-c"}, "-c"},
-		{[]string{"--fork"}, "--fork"},
-		{[]string{"--mini"}, "--mini"},
-		{[]string{"--mini=false", "./project"}, "--mini"},
-		{[]string{"--port=0"}, "--port"},
-		{[]string{"--hostname", "localhost"}, "--hostname"},
-		{[]string{"--mdns"}, "--mdns"},
-		{[]string{"--no-mdns", "./project"}, ""},
-		{[]string{"--log-level", "DEBUG", "attach", "https://example.test"}, "attach"},
-		{[]string{"--print-logs", "true", "run", "message"}, "run"},
-		{[]string{"--prompt", "run", "./project"}, ""},
-		{[]string{"--model", "run", "./project"}, ""},
-		{[]string{"-m/test/session", "./project"}, ""},
-		{[]string{"-mc"}, "-c"},
-		{[]string{"--s=root"}, "--s"},
-		{[]string{"--cors", "run", "./project"}, "run"},
-		{[]string{"./run", "--prompt=attach"}, ""},
-		{[]string{"./project", "-c"}, "-c"},
-		{[]string{"--", "run"}, ""},
-	} {
-		if got := ReservedArg(profile.Session, tc.args); got != tc.want {
-			t.Errorf("ReservedArg(%q) = %q, want %q", tc.args, got, tc.want)
-		}
 	}
 }
 

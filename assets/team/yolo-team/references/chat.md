@@ -273,10 +273,15 @@ queue, and follow the installed Codex recipe from the new thread.
 Claude follows its installed AIRC recipe. In OpenCode, keep a restored
 listener. If one is needed, call `airc_listen_here` once in a normal turn in
 the intended root. `airc_stop_listening` clears the saved choice. The next
-managed session starts with automatic arming again. After changing models
-in the picker, send one
-normal prompt in this conversation. The next chat delivery uses its saved
-model.
+managed session starts with automatic arming again.
+
+Chat messages go to the conversation where you started the listener,
+even when another conversation is on screen. OpenCode can read them
+during its current task and chooses the model and effort. Chat counts a
+message as delivered when OpenCode confirms it saved the message. It
+still counts if you cancel the message or start a new conversation
+before the agent reads it. The new conversation does not get it. Without
+confirmation, the listener stops and the message stays pending.
 
 Before running `yoloctl recipe run new-session BOX`, check the recipe with
 `yoloctl recipe check new-session`.

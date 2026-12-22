@@ -150,9 +150,9 @@ evidence. `box inspect` takes `launch` from the matching holder and
 can appear in the launch even though `off` is outside the observation
 reader's effort vocabulary. [27](#source-27) [28](#source-28)
 
-[FACT] OpenCode model and variant submissions can differ from the agent
-report. The launch source identifies the submitted flag and agent config
-target; the observed effort is supplied only by the agent. [29](#source-29)
+[FACT] OpenCode's saved model and variant can differ from the agent report.
+The launch evidence names what was submitted; the observed pair comes only
+from OpenCode's picker, and the step that ran is a separate value. [29](#source-29)
 
 [FACT] The same writer lock protects untracked group's replacement in `snapshot.json`. The separate private callback witness carries current session and pending turn IDs. Readers require matching publication revisions and private ownership. A sample keeps only the last affected groups, without the identities. [30](#source-30) [31](#source-31)
 
@@ -187,7 +187,7 @@ target; the observed effort is supplied only by the agent. [29](#source-29)
 27. <a id="source-27"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L188-L212) — `buildInspectModelResolution` and `inspectModelObservation`;
     [matching live report](../../cmd/yoloctl/agentbox_inspect.go#L527-L536) and [human output](../../cmd/yoloctl/agentbox_inspect.go#L889-L931). Verified at `821c3af0d2fa`.
 28. <a id="source-28"></a> [Reported effort values](../../internal/agentsession/observe/read.go#L501-L505) — `efforts`, checked at L543.
-29. <a id="source-29"></a> [OpenCode runtime views regression](../../cmd/yoloctl/opencode_runtime_test.go#L20) — distinct submitted and observed values. Verified at `311d6eb1e` and accompanying changes.
+29. <a id="source-29"></a> [OpenCode runtime views regression](../../cmd/yoloctl/opencode_runtime_test.go#L22) — distinct submitted, picked and executed values.
 
 30. <a id="source-30"></a> [Selector and snapshot reader](../../internal/agentsession/observe/launch.go#L26-L241) — `LaunchSelector`, `PrepareLaunch`, `ReadLaunchSnapshot`, `ReadLaunchQueryTarget`. Re-read on `b2a4c8191` and accompanying changes.
 31. <a id="source-31"></a> [Snapshot writer](../../helpers/agent-observe/src/snapshot.rs#L80-L232) — `publish`. Re-read on `b2a4c8191` and accompanying changes.

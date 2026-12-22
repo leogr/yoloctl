@@ -177,12 +177,12 @@ OpenRouter. Managed launches suppress automatic downloads and telemetry, while
 explicit model requests remain enabled. Its image includes search tools and
 adds no PTY grant. [6](#source-6)
 
-[FACT] OpenCode uses an npm-installed native executable with provider-specific
+[FACT] OpenCode 2 uses the native executable from `@opencode/cli` with provider-specific
 HTTPS grants and npm plugin installation enabled, including scoped packages.
 Registry access is restricted to that executable; custom registries need explicit
 grants. It includes ripgrep and no extra PTY grant. Managed launch
-disables CLI self-updates and sharing. Model-catalog fetching and automatic
-LSP downloads are disabled by overridable workload defaults. [7](#source-7)
+disables CLI self-updates and sharing. The profile disables model-catalog
+fetching by default. [7](#source-7)
 
 [FACT] OCI Dev Container Features install pinned tooling with typed options and
 shell/palette completion. Their privilege, runtime and lifecycle requests are

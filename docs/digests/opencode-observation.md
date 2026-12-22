@@ -1,71 +1,74 @@
 # OpenCode foreground observation
 
-Verification: `353c7c89b56a62abd57541c68bba4723c9011d01` and accompanying changes. The plugin API and sidebar formula were checked against OpenCode v1.19.6.
+Verification: `414fa96ff8206d4b0914e4eaa3f37298e3b50dea` and accompanying C1 changes. The plugin API and event shapes were read against OpenCode v2.6.6. The Node adapter fixture exercises those shapes.
 
-[FACT] The managed OpenCode TUI looks up its selected session in the
-synchronized store and reports a root only after matching its native ID and
-checking that it has no parent. On each visit it subscribes to status events
-before reading the workspace status map. A busy or retry status means
-working. An explicit idle event or a successful map with the root idle or
-absent means idle. A late reply cannot replace a newer status event or apply
-after the TUI leaves that visit. An unresolved permission takes precedence
-over a question. A completed assistant error stays visible through idle
-until the next activity. Aborts and transient session errors do not establish
-a failure. [1](#source-1) [8](#source-8) [9](#source-9)
+[FACT] The paired plugins load from the observation folder. The TUI resolves
+the current route once per visit with the native session endpoint and checks
+the returned root ID and absence of a parent. The TUI joins a committed user
+inbox admission with its confirmed foreground visit, including either order of
+Home creation and route change. The two identity envelopes share the native
+message ID, creation time, launch and TUI process. A confirmed fresh creation
+requires matching creation evidence and admission. Replayed admissions, late
+lookups and child routes cannot establish a different root. A confirmed fresh root also receives matching primary-step and outcome
+evidence that arrived on its Home visit before selection. [1](#source-1)
+[2](#source-2) [3](#source-3) [4](#source-4)
 
-[FACT] A snapshot includes the model from the current turn's assistant
-execution, the submitted selection, or the saved session selection, with
-its source. The chosen model's supported reasoning configuration supplies
-effort when known. The running TUI supplies the version. The last root
-assistant result with output tokens supplies context: input, output,
-reasoning, cache reads and cache writes. The limit comes from that result's
-model. An unknown limit leaves only the used token count. A reported
-percentage follows the sidebar's operation order: divide used tokens by the
-limit, multiply by 100, then round. It can exceed 100%.
-[1](#source-1) [2](#source-2) [3](#source-3) [4](#source-4)
+[FACT] The picker reading supplies a provider/model and variant in one sample.
+A missing variant means the picker selected the default. A unique matching
+model row with a listed default variant supplies that level with its separate
+source. If the read has no usable pair, the sample invalidates the previous
+selection. The last matching primary step supplies a separate execution pair;
+its missing variant is unreported. The runtime sample includes the app version
+and orders readings from the TUI with an increasing sample number.
+[5](#source-5) [6](#source-6)
 
-[FACT] The existing native OpenCode reporter writes `opencode_runtime` to
-the current generation. Its sample number orders snapshots from the same
-TUI process. The reader keeps good fields when context is malformed. The
-fold withholds values until the original accepted-prompt pair selects that
-root in the generation, and publishes a pending snapshot when the pair
-arrives. The controller's usual observation views expose the values in box
-list, box show and Chat Participants. [3](#source-3) [4](#source-4)
-[5](#source-5) [6](#source-6) [7](#source-7)
+[FACT] Activity uses native execution events and the confirmed root's state.
+An input form or a required permission for the root or its descendants is a
+positive wait. The active TUI permission mode is unavailable through this
+plugin interface, so a non-required permission alone does not establish a wait.
+A terminal failure retains its state until later execution evidence. Only known
+symbolic errors cross the writer. Provider error text stays inside OpenCode.
+[5](#source-5) [7](#source-7) [8](#source-8)
 
-[FACT] The TUI supplies a symbolic code from the completed assistant's
-typed error. Provider text stays inside OpenCode. The native writer and reader
-accept the code on a failed snapshot, and the controller classifies it against
-the profile of the same observed root. A structured usage limit takes precedence
-over its HTTP status. A failed state with an unmapped code stays generic.
-[10](#source-10) [11](#source-11) [12](#source-12)
+[FACT] Context uses the last eligible assistant's five token counts after
+completed compaction and before the revert boundary, with the same model's
+context limit where known. The calculation divides used tokens by the limit,
+multiplies by 100 and rounds. It may exceed 100%. A missing limit leaves the
+used count. The optional Go allowance uses only matching cached provider
+meters, with reset in seconds. Neither an unrelated provider nor a dollar
+meter supplies a percentage. [5](#source-5) [7](#source-7) [8](#source-8)
 
-[FACT] The TUI's route-verified runtime sample names the selected root, or
-clears the selection on home, child or unresolved routes. The recipe uses this
-sample before an ordinary prompt has established the saved resume root.
-`session.compacted` reports only its session ID and completion time, and the
-fold matches it to the selected root in the current launch. Verified on
-`6c8d77b2` and accompanying changes. [1](#source-1) [13](#source-13) [14](#source-14)
+[FACT] The server reports successful native compaction completion, its
+manual or automatic reason and a matching start if observed. Failure or
+interruption discharges the pending start. Deletion reports name the deleted
+native session even if another tab is open. The TUI's durable event feed
+supplies foreground primary steps and execution outcomes. Tracked reports use
+the generation writer and the existing 4,096-byte wire bound for input.
+Older tracked report shapes still decode. [9](#source-9) [7](#source-7)
+[8](#source-8) [12](#source-12)
 
-[FACT] The submitted model and agent variant default appear in inspect
-launch evidence. The reporter can supply a different model or supported
-effort from the actual session. Missing report fields stay absent.
-[15](#source-15)
+[FACT] The untracked runtime writer sanitizes conversation, prompt, directory,
+creation identity from every public group. An ordered new full
+sample clears obsolete groups, while sparse state events retain the pair.
+The same lock and revision witness reject late publication. The private
+recipe witness retains the confirmed Home or native root, directory, report time, activity and any matching successful manual compaction. An
+unconfirmed route withdraws that proof. The public reader requires matching
+revisions, and OpenCode's recipe reader validates its own route grammar.
+[10](#source-10) [11](#source-11) [13](#source-13)
 
 ## Sources
 
-1. <a id="source-1"></a> [Foreground snapshot](../../internal/features/opencode-resume-runtime.mjs#L89) — scoped status, independent values, deduplication and pending requests.
-2. <a id="source-2"></a> [OpenCode sidebar](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/tui/src/feature-plugins/sidebar/context.tsx#L13-L35) — context arithmetic.
-3. <a id="source-3"></a> [Native writer](../../helpers/agent-observe/src/opencode.rs#L49) — prompt and runtime inputs share the writer.
-4. <a id="source-4"></a> [Runtime reader](../../internal/agentsession/observe/opencode_runtime.go#L28) — exact percentage and independently validated context.
-5. <a id="source-5"></a> [Runtime fold](../../internal/agentsession/opencode_runtime.go#L54) — generation and root publication, carried across reads by the native record.
-6. <a id="source-6"></a> [Snapshot round trip](../../internal/agentsession/opencode_runtime_test.go#L13) — paired root, persistence, stale samples, 105% and used-only context.
-7. <a id="source-7"></a> [View regression](../../cmd/yoloctl/opencode_runtime_test.go#L19) — the same folded observation sent to all three view projections.
-8. <a id="source-8"></a> [OpenCode session state API](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/plugin/src/tui.ts#L375-L400) — synchronized session and pending-request getters.
-9. <a id="source-9"></a> [OpenCode completed error handling](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/session/processor.ts#L607-L637) — assistant completion and transient compaction errors.
-10. <a id="source-10"></a> [Plugin error code](../../internal/features/opencode-resume-runtime.mjs#L52) — typed and structured fields from the completed assistant.
-11. <a id="source-11"></a> [Provider error translation](https://github.com/anomalyco/opencode/blob/f4e363c8295fa90a03dddc451882fffe8fbce357/packages/opencode/src/provider/error.ts#L102-L195) — the structured stream body and HTTP status.
-12. <a id="source-12"></a> [Built-in mapping](../../internal/agentprofile/builtin/opencode.yaml#L85) — known codes from an OpenCode root failure.
-13. <a id="source-13"></a> [Native event bridge](../../internal/features/opencode-resume-server.mjs#L7) — `session.compacted`; `reportCompaction` in `opencode-resume-writer.mjs`.
-14. <a id="source-14"></a> [Compaction fold](../../internal/agentsession/apply.go#L216) — `applyCompaction`.
-15. <a id="source-15"></a> [Runtime versus launch evidence](../../cmd/yoloctl/opencode_runtime_test.go#L20) — `TestOpenCodeRuntimeViewsShareTheFoldedObservation`. Verified at `311d6eb1e` and accompanying changes.
+1. <a id="source-1"></a> [Foreground admission and lookup](../../internal/features/opencode-resume-foreground.mjs#L8-L120) — visit, live admission, matching creation, disposal.
+2. <a id="source-2"></a> [OpenCode v2 TUI context](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/plugin/src/tui/context.ts#L65-L140) — data subscriptions and session/location getters.
+3. <a id="source-3"></a> [Session events](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/schema/src/session-event.ts#L39-L58) — creation schema.
+4. <a id="source-4"></a> [Adapter fixture](../../internal/features/testdata/opencode-runtime.mjs#L61-L209) — Home, committed admission, independent selection and step, activity and stale lookups.
+5. <a id="source-5"></a> [Runtime sampler](../../internal/features/opencode-resume-runtime.mjs#L9-L214) — picker, step, context, usage and state.
+6. <a id="source-6"></a> [Picker API](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/plugin/src/tui/context.ts#L534-L549) — current model and variant semantics.
+7. <a id="source-7"></a> [Native writer](../../helpers/agent-observe/src/opencode.rs#L60-L400) — prompt/compaction identities, typed runtime pairs and context.
+8. <a id="source-8"></a> [Go reader](../../internal/agentsession/observe/opencode_runtime.go#L36-L159) — pair, context and symbolic failure validation.
+9. <a id="source-9"></a> [Server observer](../../internal/features/opencode-resume-server.mjs#L4-L21) — native compaction and deletion subscription.
+10. <a id="source-10"></a> [Untracked publication](../../helpers/agent-observe/src/snapshot.rs#L80-L294) — sample ordering, private route and public sanitization.
+11. <a id="source-11"></a> [Untracked reader](../../internal/agentsession/observe/launch.go#L128-L214) — matching revision and group validation.
+
+12. <a id="source-12"></a> [Server event correlation](../../internal/features/opencode-resume-writer.mjs#L22-L56) — start, successful end, interrupted and deleted events.
+13. <a id="source-13"></a> [Private recipe foreground](../../internal/agentsession/observe/launch.go#L233-L258) — OpenCode holder witness and native route validation.

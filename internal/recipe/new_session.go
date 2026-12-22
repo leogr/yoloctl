@@ -15,13 +15,16 @@ const newSessionRestartCommand = "box restart --agent-session=new --no-autoupdat
 // NewSessionRestartProof binds the restart to the enrolled client and the last
 // real input on the old holder when its idle composer was observed.
 type NewSessionRestartProof struct {
-	Enrollment   string
-	ForegroundID string
-	LastNonFocus uint64
-	Interrupt    bool
-	WakeOverride string
-	Wake         string
-	Consumer     NewSessionConsumer
+	Enrollment          string
+	ForegroundID        string
+	ForegroundDirectory string
+	ForegroundHome      bool
+	ForegroundAt        time.Time
+	LastNonFocus        uint64
+	Interrupt           bool
+	WakeOverride        string
+	Wake                string
+	Consumer            NewSessionConsumer
 }
 
 // NewSessionRestartError means the restart was requested. Restarted means
@@ -51,7 +54,8 @@ func (run *Run) restartNewSession(ctx context.Context, s *Step) {
 		return
 	}
 	foreground := ""
-	if agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"]) == agentprofile.RecipeStatusPanel {
+	adapter := agentprofile.BuiltinRecipeAdapter(run.Box.Fields["adapter"])
+	if adapter == agentprofile.RecipeStatusPanel {
 		foreground = p.old.ID
 	}
 	e, err := run.Box.NewSession(readCtx, foreground)
@@ -65,7 +69,8 @@ func (run *Run) restartNewSession(ctx context.Context, s *Step) {
 		return
 	}
 	if !e.CanRestart || !p.sameClient(e) || e.Foreground != p.old || e.ReadAt.IsZero() ||
-		e.Consumer != p.consumer || !e.canHandOffListener() {
+		e.Consumer != p.consumer || !e.canHandOffListener() ||
+		adapter == agentprofile.RecipeRoutedRoot && !p.sameOldRoute(e) {
 		run.end(s, OutcomeNeedsHuman, "the old foreground or named client changed before running new-session")
 		run.result.Remedy = run.sessionInspection()
 		return
@@ -88,6 +93,7 @@ func (run *Run) restartNewSession(ctx context.Context, s *Step) {
 	}
 	term, err := run.Box.RestartNewSession(ctx, NewSessionRestartProof{
 		Enrollment: p.enrollment, ForegroundID: p.old.ID, LastNonFocus: ss.frame.LastNonFocus,
+		ForegroundDirectory: p.old.Directory, ForegroundHome: p.oldHome, ForegroundAt: e.ForegroundAt,
 		Interrupt: interrupt, WakeOverride: run.Inputs["wake"], Wake: p.wake, Consumer: e.Consumer,
 	})
 	if err != nil {
@@ -161,6 +167,9 @@ func (run *Run) checkNewSessionSubmit(ctx context.Context, s *Step) bool {
 	if adapter.CanArmFromHome() {
 		stillFresh = stillFresh || p.restarted && evidence.Home && evidence.Foreground.ID == ""
 	}
+	if adapter == agentprofile.RecipeRoutedRoot {
+		stillFresh = stillFresh && p.sameFreshRoute(evidence) && (evidence.Home || evidence.ForegroundState == "idle")
+	}
 	if evidence.Consumer != (NewSessionConsumer{}) {
 		return run.refuseNewSessionSubmit(s, "space already has a listener whose target is unverified")
 	}
@@ -207,7 +216,8 @@ func (run *Run) readNewSession(ctx context.Context, s *Step) {
 	}
 	for {
 		evidence, err := run.Box.NewSession(ctx, foreground)
-		if mode != "capture" && !evidence.ForegroundAt.Before(p.checkedAt) && p.switched(evidence.Foreground) {
+		if mode != "capture" && !evidence.ForegroundAt.Before(p.checkedAt) && p.switched(evidence.Foreground) &&
+			(adapter != agentprofile.RecipeRoutedRoot || evidence.routedForegroundReady() && (!p.fresh || p.routedHandoff(evidence))) {
 			if id := run.vars["conversation"]; id != "" && id != evidence.Foreground.ID {
 				run.end(s, OutcomeUnconfirmed, "the foreground changed again during listener handoff")
 				run.result.Remedy = run.sessionInspection()
@@ -259,7 +269,8 @@ func (run *Run) readNewSession(ctx context.Context, s *Step) {
 				run.end(s, OutcomeNeedsHuman, "A delivery is pending on space. Review that batch in the original conversation using the installed AIRC recovery procedure.")
 				return
 			}
-			if evidence.Foreground.ID == "" {
+			if adapter == agentprofile.RecipeRoutedRoot && !evidence.routedForegroundReady() ||
+				adapter != agentprofile.RecipeRoutedRoot && evidence.Foreground.ID == "" {
 				run.end(s, OutcomeUnconfirmed, "Could not identify the original foreground.")
 				run.result.Remedy = run.sessionInspection()
 				return
@@ -272,7 +283,8 @@ func (run *Run) readNewSession(ctx context.Context, s *Step) {
 				return
 			}
 			ss.newSession = &newSessionProof{old: evidence.Foreground, consumer: evidence.Consumer, enrollment: evidence.Enrollment,
-				kind: evidence.Kind, wake: wake, restartAllowed: evidence.CanRestart}
+				kind: evidence.Kind, wake: wake, restartAllowed: evidence.CanRestart,
+				oldHome: evidence.Home, oldAt: evidence.ForegroundAt}
 			run.vars["clear_wake"] = wake
 			return
 		case "fresh":
@@ -280,12 +292,19 @@ func (run *Run) readNewSession(ctx context.Context, s *Step) {
 			if adapter.CanArmFromHome() {
 				fresh = fresh || p.restarted && evidence.Home && evidence.Foreground.ID == ""
 			}
+			if adapter == agentprofile.RecipeRoutedRoot {
+				fresh = fresh && evidence.routedForegroundReady()
+			}
 			if fresh && !evidence.ForegroundAt.Before(p.checkedAt) && evidence.Consumer == (NewSessionConsumer{}) &&
 				!evidence.Waiter && !evidence.Pending {
 				p.fresh = true
+				p.freshRoute, p.freshHome, p.freshAt = evidence.Foreground, evidence.Home, evidence.ForegroundAt
 				return
 			}
 		case "armed":
+			if adapter == agentprofile.RecipeRoutedRoot && !p.routedHandoff(evidence) {
+				break
+			}
 			if run.vars["conversation"] != evidence.Foreground.ID {
 				break
 			}

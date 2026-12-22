@@ -1,270 +1,229 @@
 import assert from "node:assert/strict";
-import { runtimeObserver } from "../opencode-resume-runtime.mjs";
+import { serverEvidence } from "../opencode-resume-writer.mjs";
+import { foreground } from "../opencode-resume-foreground.mjs";
+import { runtimeObserver, pickerValues, contextValues } from "../opencode-resume-runtime.mjs";
 
-const root = "ses_0123456789abAbCdEfGhIjKlMn";
-const child = "ses_0123456789acAbCdEfGhIjKlMn";
-const sessions = {
-  [root]: { id: root, workspaceID: "workspace", version: "old", model: { providerID: "test", id: "saved" } },
-  [child]: { id: child, parentID: root },
-};
+const X = "ses_0123456789abAbCdEfGhIjKlMn";
+const Y = "ses_0123456789acAbCdEfGhIjKlMn";
+const I = "msg_0123456789abAbCdEfGhIjKlMn";
+const J = "msg_0123456789acAbCdEfGhIjKlMn";
+const location = { directory: "/workdir" };
+const roots = new Map();
 const messages = [];
-const reads = [];
-const reports = [];
-const listeners = new Map();
-let route = { name: "session", params: { sessionID: root } };
-let permission = [];
-let question = [];
-let now = 1_793_136_000_123;
-const api = {
-  route: { get current() { return route; } },
-  event: {
-    on(event, listen) {
-      listeners.set(event, listen);
-      return () => listeners.delete(event);
-    },
-  },
+const events = new Map(), listeners = new Set(), records = [], lookups = [];
+let stamp = 1793136000000, sequence = 0;
+let route = { type: "home" }, picker = { providerID: "test", modelID: "team/m", variant: "low" };
+let required = [], forms = [], active = "idle";
+const models = [
+  { providerID: "wrong", id: "team/m", experimental: { defaultVariant: "low" }, variants: [{ id: "low" }] },
+  { providerID: "test", id: "team/m", experimental: { defaultVariant: "high" }, variants: [{ id: "high" }] },
+  { providerID: "other", id: "executed", limit: { context: 1000 } },
+];
+const context = {
+  location,
+  app: { version: "2.6.6" },
+  ui: { router: { current: () => route }, model: { current: () => picker } },
   client: { session: {
-    status(params) {
-      assert(listeners.has("session.status"), "subscribe before the workspace read");
-      assert.deepEqual(params, { workspace: "workspace" });
-      return new Promise((resolve, reject) => reads.push({ resolve, reject }));
-    },
+    get({ sessionID }) { return new Promise(resolve => lookups.push({ sessionID, resolve })); },
   } },
-  app: { version: "1.19.6" },
-  state: {
-    ready: true,
+  data: {
+    on(type, fn) { events.set(type, fn); return () => events.delete(type); },
+    listen(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     session: {
-      get: (id) => sessions[id],
-      messages: () => messages,
-      permission: () => permission,
-      question: () => question,
+      get: id => roots.get(id), family: () => [X, Y], status: () => active,
+      permission: { list: id => id === Y ? required : [] }, form: { list: id => id === X ? forms : [] },
+      message: { list: () => messages },
     },
-    provider: [{
-      id: "test",
-      models: {
-        saved: {},
-        submitted: { variants: { custom: { temperature: 0.3 } } },
-        executed: { limit: { context: 1000 }, variants: { focused: { reasoningEffort: "high" } } },
-      },
-    }],
+    location: { model: { list: where => { assert.equal(where, location); return models; } }, provider: { list: () => [] } },
   },
 };
-const observer = runtimeObserver(api, (report) => reports.push(JSON.parse(JSON.stringify(report))), () => now++);
-const current = () => reports.at(-1);
-const status = (type, sessionID = root) => listeners.get("session.status")({ properties: { sessionID, status: { type } } });
-const navigate = (id) => {
-  route = id ? { name: "session", params: { sessionID: id } } : { name: "home" };
-  observer.refresh();
-};
-
-observer.refresh();
-assert.deepEqual(current(), {
-  event: "opencode_runtime", session_id: root, created: 1_793_136_000_123, sample: 1,
-  route_verified: true, model: "test/saved", model_source: "saved", version: "1.19.6",
-});
-status("busy");
-status("idle", child);
-reads[0].resolve({ data: {} });
-await Promise.resolve();
-assert.equal(current().state, "working", "a late map cannot overwrite an event");
-status("retry");
-assert.equal(reports.length, 2, "equivalent working reports deduplicate");
-
-permission = [{ id: "first" }, { id: "second" }];
-question = [{ id: "q" }];
-observer.refresh();
-assert.equal(current().state, "waiting_permission");
-permission.shift();
-observer.refresh();
-assert.equal(reports.length, 3, "the second permission is still outstanding");
-permission = [];
-observer.refresh();
-assert.equal(current().state, "waiting_input");
-question = [];
-observer.refresh();
-assert.equal(current().state, "working");
-
-const submitted = { id: "user", role: "user", sessionID: root, model: { providerID: "test", modelID: "submitted", variant: "custom" } };
-messages.push(submitted);
-observer.refresh();
-assert.equal(current().model, "test/submitted");
-assert.equal(current().model_source, "submitted");
-assert.equal(current().effort, undefined);
-
-const assistant = {
-  id: "assistant", parentID: submitted.id, role: "assistant", sessionID: root, providerID: "test", modelID: "executed",
-  variant: "focused", time: {},
-  tokens: { input: 1000, output: 20, reasoning: 15, cache: { read: 10, write: 5 } },
-};
-messages.push(assistant);
-observer.refresh();
-assert.equal(current().model, "test/executed");
-assert.equal(current().model_source, "execution");
+function emit(type, data, created = stamp++, seq = sequence++) {
+  const event = { type, data, created, durable: { aggregateID: data.sessionID, seq } };
+  events.get(type)?.(event);
+  for (const listener of listeners) listener({ details: event });
+}
+const report = row => records.push(JSON.parse(JSON.stringify(row)));
+let runtime;
+const observer = foreground(context, report, () => stamp++, () => runtime?.refresh());
+runtime = runtimeObserver(context, report, () => stamp++, observer);
+const refresh = () => { observer.refresh(); runtime.refresh(); };
+const current = () => records.filter(row => row.event === "opencode_runtime").at(-1);
+const prompts = () => records.filter(row => ["opencode_candidate", "opencode_foreground"].includes(row.event));
+async function resolve(id, info) {
+  await Promise.resolve();
+  const call = lookups.shift();
+  assert.equal(call.sessionID, id);
+  call.resolve(info);
+  await new Promise(resolve => setImmediate(resolve));
+}
+refresh();
+assert.equal(current().route_home, true);
+assert.equal(current().directory, "/workdir");
+assert.equal(current().effort, "low");
+picker = { providerID: "test", modelID: "team/m" };
+refresh();
+assert.equal(current().effort_kind, "picker_default");
 assert.equal(current().effort, "high");
+models[1].variants = [];
+refresh();
+assert.equal(current().effort_kind, "default");
+assert.equal(current().effort, undefined);
+picker = undefined;
+refresh();
+assert.equal(current().selection_read, true);
+assert.equal(current().model, undefined);
+
+const born = stamp++;
+const root = { id: X, time: { created: born }, location };
+roots.set(X, root);
+emit("session.created", { sessionID: X }, born);
+const admission = stamp++;
+const admissionSeq = sequence;
+emit("session.inbox.enqueued", { sessionID: X, inboxID: I, item: { type: "user" } }, admission);
+assert.equal(prompts().length, 0, "Home must wait for actual foreground and server root");
+emit("session.execution.started", { sessionID: X });
+emit("session.step.started", { sessionID: X, model: { providerID: "test", id: "early" } });
+emit("session.execution.failed", { sessionID: X, error: { type: "provider.auth" } });
+emit("session.execution.failed", { sessionID: Y, error: { type: "provider.transport" } });
+assert.equal(current().state, undefined, "Home does not show a background failure");
+route = { type: "session", sessionID: X };
+picker = { providerID: "test", modelID: "team/m", variant: "low" };
+refresh();
+assert.equal(current().session_id, "");
+await resolve(X, root);
+assert.equal(prompts().length, 2);
+assert.equal(current().state, "failed");
+assert.equal(current().error_code, "provider.auth");
+assert.equal(current().turn_model, "early");
+for (const row of prompts()) {
+  assert.equal(row.session_id, X);
+  assert.equal(row.prompt_id, I);
+  assert.equal(row.created, admission);
+  assert.equal(row.created_at, born);
+  assert.equal(row.fresh, true);
+}
+emit("session.inbox.enqueued", { sessionID: X, inboxID: I, item: { type: "user" } }, admission, admissionSeq);
+emit("session.inbox.enqueued", { sessionID: X, inboxID: J, item: { type: "synthetic" } });
+assert.equal(prompts().length, 2, "replayed and synthetic input must not learn a root");
+
+// A server step may choose something else; it does not change the picker.
+emit("session.execution.started", { sessionID: X });
+emit("session.step.started", { sessionID: X, model: { providerID: "other", id: "executed", variant: "high" } });
+messages.push({ id: "assistant", type: "assistant", model: { providerID: "other", id: "executed" }, tokens: { input: 700, output: 100, reasoning: 50, cache: { read: 100, write: 100 } } });
+refresh();
+assert.equal(current().model, "team/m");
+assert.equal(current().effort, "low");
+assert.equal(current().turn_provider, "other");
+assert.equal(current().turn_model, "executed");
+assert.equal(current().turn_effort, "high");
 assert.equal(current().ctx_used, 1050);
 assert.equal(current().ctx_size, 1000);
-const integratedEnvelope = current();
-messages.push({ ...assistant, id: "child", sessionID: child, error: { name: "APIError", data: { statusCode: 429 } }, time: { completed: 2 }, tokens: { ...assistant.tokens, input: 3 } });
-observer.refresh();
-assert.equal(current(), integratedEnvelope);
-delete api.state.provider[0].models.executed.limit;
-observer.refresh();
-assert.equal(current().ctx_used, 1050);
-assert.equal(current().ctx_size, undefined);
-assert.equal(current().model, "test/executed");
-messages.shift();
-observer.refresh();
-assert.equal(current().model_source, "execution", "an assistant can be loaded without its submitted message");
-messages.unshift(submitted);
-
-api.state.provider.push({
-  id: "amazon-bedrock",
-  models: { adaptive: { variants: { high: { reasoningConfig: { maxReasoningEffort: "high" } } } } },
-});
-assistant.providerID = "amazon-bedrock";
-assistant.modelID = "adaptive";
-assistant.variant = "high";
-observer.refresh();
-assert.equal(current().model, "amazon-bedrock/adaptive");
-assert.equal(current().effort, "high", "Bedrock's adaptive variant exposes its maximum reasoning effort");
-assistant.providerID = "test";
-assistant.modelID = "executed";
-assistant.variant = "focused";
-observer.refresh();
-
-assert(!listeners.has("session.error"), "a transient overflow event does not establish a terminal failure");
-assistant.error = { name: "APIError", data: { statusCode: 429, message: "private provider message" } };
-observer.refresh();
-assert.equal(current().state, "working", "the assistant has not completed");
-assert.equal(current().error_code, undefined);
-assistant.time.completed = 3;
-observer.refresh();
-status("idle");
+assert.equal(current().state, "working");
+const envelope = current();
+required = [{ metadata: { required: true } }]; forms = [{}]; refresh();
+assert.equal(current().state, "waiting_permission");
+required = []; refresh();
+assert.equal(current().state, "waiting_input");
+forms = []; refresh();
+assert.equal(current().state, "working");
+emit("session.execution.failed", { sessionID: Y, error: { type: "provider.auth" } });
+assert.equal(current().state, "working");
+emit("session.execution.failed", { sessionID: X, error: { type: "provider.rate-limit", message: "private fixture" } });
 assert.equal(current().state, "failed");
-assert.equal(current().error_code, "http429");
-assert(!JSON.stringify(current()).includes("private provider message"));
-const failureEnvelope = current();
-status("busy");
+assert.equal(current().error_code, "provider.rate-limit");
+const failure = current();
+assert(!JSON.stringify(records).includes("private fixture"));
+active = "idle"; refresh();
+assert.equal(current().state, "failed");
+emit("session.execution.started", { sessionID: X });
 assert.equal(current().state, "working");
 assert.equal(current().error_code, undefined);
-messages.push({ ...submitted, id: "next" }, {
-  ...assistant, id: "aborted", parentID: "next", error: { name: "MessageAbortedError" },
-});
-observer.refresh();
-status("idle");
-assert.equal(current().state, "idle", "aborted is not a terminal failure");
-assert.equal(current().error_code, undefined);
-status("retry");
-messages.push({ ...submitted, id: "retried" }, {
-  ...assistant, id: "recovered", parentID: "retried", error: undefined,
-});
-observer.refresh();
-status("idle");
-assert.equal(current().error_code, undefined);
-messages.splice(-2);
+assert.equal(current().turn_model, undefined);
+assert.equal(contextValues([...messages, { type: "compaction", status: "completed" }], models).ctx_used, undefined);
+assert.equal(contextValues(messages, models, "missing").ctx_used, undefined);
 
-navigate();
-navigate(root);
-const pendingAtFailure = reads.at(-1);
-messages.push({
-  ...assistant, id: "failed-after-read", parentID: "next", error: { name: "ApiError" },
-});
-observer.refresh();
-assert.equal(current().state, "failed");
-pendingAtFailure.resolve({ data: { [root]: { type: "busy" } } });
-await Promise.resolve();
-assert.equal(current().state, "failed", "an earlier busy snapshot cannot erase a completed failure");
-status("idle");
-assert.equal(current().state, "failed", "idle preserves the completed failure");
-status("busy");
-assert.equal(current().state, "working", "a live busy event clears the old failure");
-messages.pop();
-
-navigate();
-navigate(root);
-const oldVisit = reads.at(-1);
-const beforeChild = reports.length;
-navigate(child);
-assert.equal(reports.length, beforeChild + 1, "a child route invalidates the previous foreground");
+// Late root lookups and background admissions cannot adopt a child or stale visit.
+route = { type: "session", sessionID: Y }; refresh();
+route = { type: "session", sessionID: X }; refresh();
+await resolve(Y, { id: Y, parentID: X, location, time: { created: stamp } });
 assert.equal(current().session_id, "");
-assert.equal(current().state, undefined);
-navigate(root);
-const newVisit = reads.at(-1);
-assert.notEqual(newVisit, oldVisit);
-oldVisit.resolve({ data: { [root]: { type: "busy" } } });
-await Promise.resolve();
-assert.equal(current().state, undefined, "a prior visit cannot equip the new visit with status");
-newVisit.resolve({ data: {} });
-await Promise.resolve();
-assert.equal(current().state, "idle");
-navigate();
-navigate(root);
-reads.at(-1).reject(new Error("offline"));
-await Promise.resolve();
-assert.equal(current().state, undefined, "a read error does not look idle");
-assert.equal(current().version, "1.19.6");
-const beforeForce = reports.length;
-observer.refresh(root);
-assert.equal(reports.length, beforeForce + 1, "the prompt pair can republish unchanged fields");
-const apiError = (data) => ({ name: "APIError", data });
-const body = (error) => JSON.stringify({ type: "error", error });
-const errors = [
-  [apiError({ statusCode: 429, responseBody: body({ code: "insufficient_quota", message: "secret" }) }), "insufficientQuota"],
-  [apiError({ responseBody: body({ code: "usage_not_included" }) }), "usageNotIncluded"],
-  [apiError({ statusCode: 429, responseBody: body({ type: "FreeUsageLimitError" }) }), "opencodeUsageLimit"],
-  [apiError({ statusCode: 429, responseBody: body({ type: "GoUsageLimitError" }) }), "opencodeUsageLimit"],
-  [{ name: "ContextOverflowError" }, "contextOverflow"],
-  [{ name: "ContentFilterError" }, "contentFilter"],
-  [{ name: "ProviderAuthError" }, "providerAuth"],
-  [apiError({ metadata: { code: "ProviderHeaderTimeoutError" } }), "headerTimeout"],
-  [apiError({ metadata: { code: "ECONNRESET" } }), "connectionReset"],
-  [apiError({ statusCode: 401 }), "http401"],
-  [apiError({ statusCode: 403 }), "http403"],
-  [apiError({ statusCode: 408 }), "http408"],
-  [apiError({ statusCode: 420 }), "http420"],
-  [apiError({ statusCode: 500 }), "http5xx"],
-  [apiError({ statusCode: 429, responseBody: body({ message: "insufficient_quota" }) }), "http429"],
-  [apiError({ statusCode: 503, responseBody: "<html>" }), "http5xx"],
-  [apiError({ statusCode: 429.5 }), undefined],
-  [{ name: "UnknownError", data: { message: "FreeUsageLimitError" } }, undefined],
-];
-for (const [i, [error, code]] of errors.entries()) {
-  const turn = `turn-${i}`;
-  messages.push({ ...submitted, id: turn }, {
-    ...assistant, id: `assistant-${i}`, parentID: turn, error,
-  });
-  observer.refresh();
-  assert.equal(current().state, "failed");
-  assert.equal(current().error_code, code, JSON.stringify(error));
-}
-// OpenCode can publish completion and ContentFilterError in two updates
-// to the same assistant message.
-for (const lateError of [true, false]) {
-  const turn = `filter-${lateError}`;
-  const error = { name: "ContentFilterError" };
-  const completion = {
-    ...assistant, id: `assistant-${turn}`, parentID: turn, error: lateError ? undefined : error,
-  };
-  messages.push({ ...submitted, id: turn }, completion);
-  observer.refresh();
-  status("idle");
-  if (lateError) {
-    assert.equal(current().state, "idle", "completion without an error stays idle");
-    completion.error = error;
-    observer.refresh();
-  }
-  assert.equal(current().state, "failed", "a completed assistant's content-filter error must be observed");
-  assert.equal(current().error_code, "contentFilter");
-  status("busy");
-  assert.equal(current().state, "working", "fresh activity clears the failure");
-  observer.refresh();
-  assert.equal(current().state, "working", "refresh must not reapply the same error after busy");
-  assert.equal(current().error_code, undefined);
-}
-observer.dispose();
+await resolve(X, root);
+assert.equal(current().session_id, X);
+assert.equal(current().created_at, born);
+assert.equal(current().fresh, undefined);
+assert.equal(prompts().length, 2, "bare return is a route report, not a new identity contribution");
+emit("session.inbox.enqueued", { sessionID: X, inboxID: J, item: { type: "user" } }, admission);
+assert.equal(prompts().length, 2, "old admission after return is ignored");
+route = { type: "home" }; refresh();
+const delayed = stamp++;
+route = { type: "session", sessionID: X }; refresh();
+emit("session.inbox.enqueued", { sessionID: X, inboxID: J, item: { type: "user" } }, delayed);
+await resolve(X, root);
+assert.equal(prompts().length, 2, "an older root does not inherit Home's admission window");
+// The route may arrive before the creation callback. An older inbox event
+// stays pending through lookup, and only the matching creation releases it.
+route = { type: "home" }; refresh();
+const newBorn = stamp++;
+const newAdmission = stamp++;
+const newRoot = { id: Y, time: { created: newBorn }, location };
+route = { type: "session", sessionID: Y }; refresh();
+emit("session.inbox.enqueued", { sessionID: Y, inboxID: J, item: { type: "user" } }, newAdmission);
+emit("session.execution.started", { sessionID: Y }, newAdmission);
+emit("session.step.started", { sessionID: Y, model: { providerID: "test", id: "delayed" } }, newAdmission);
+emit("session.execution.failed", { sessionID: Y, error: { type: "provider.auth" } }, newAdmission);
+await resolve(Y, newRoot);
+assert.equal(prompts().length, 2);
+emit("session.created", { sessionID: Y }, newBorn);
+assert.equal(prompts().length, 4);
+assert.equal(prompts().at(-1).fresh, true);
+assert.equal(prompts().at(-1).session_id, Y);
+assert.equal(current().state, "failed");
+assert.equal(current().error_code, "provider.auth");
+assert.equal(current().turn_model, "delayed");
+// Deletion while a root lookup is held must withdraw its proof permanently
+// for this visit, even if the old lookup subsequently succeeds.
+route = { type: "session", sessionID: X }; refresh();
+emit("session.deleted", { sessionID: X });
+await resolve(X, root);
+assert.equal(current().session_id, "");
+assert.equal(current().selection_read, true);
+assert.equal(prompts().length, 4);
+observer.dispose(); runtime.dispose();
 assert.equal(listeners.size, 0);
-assert.deepEqual(reports.map((report) => report.sample), reports.map((_, index) => index + 1));
+assert.equal(events.size, 0);
+// A manual compaction proof needs the matching observed start and outcome.
+let privateRuntime;
+const privateObserver = foreground(context, report, () => stamp++, () => privateRuntime?.refresh());
+privateRuntime = runtimeObserver(context, report, () => stamp++, privateObserver, false);
+const privateRefresh = () => { privateObserver.refresh(); privateRuntime.refresh(); };
+route = { type: "session", sessionID: X };
+privateRefresh();
+await resolve(X, root);
+const manualStart = stamp++;
+emit("session.compaction.started", { sessionID: X, reason: "manual" }, manualStart);
+emit("session.compaction.ended", { sessionID: X, reason: "manual" });
+assert.equal(current().started_at, manualStart);
+assert(current().compacted_at >= manualStart);
+emit("session.compaction.started", { sessionID: X, reason: "manual" });
+emit("session.compaction.failed", { sessionID: X, reason: "manual" });
+assert.equal(current().started_at, undefined);
+assert.equal(current().compacted_at, undefined);
+privateObserver.dispose(); privateRuntime.dispose();
+if (process.argv.includes("--envelope")) process.stdout.write(JSON.stringify(envelope));
+else if (process.argv.includes("--failure-envelope")) process.stdout.write(JSON.stringify(failure));
 
-if (process.argv.includes("--envelope")) console.log(JSON.stringify(integratedEnvelope));
-
-if (process.argv.includes("--failure-envelope")) console.log(JSON.stringify(failureEnvelope));
+const serverReports = [];
+const server = serverEvidence(row => serverReports.push(row));
+function serverEvent(type, sessionID, reason, seq) {
+  server({ type, data: { sessionID, reason }, created: 1793136000000 + seq, durable: { aggregateID: sessionID, seq } });
+}
+serverEvent("session.compaction.started", X, "manual", 1);
+serverEvent("session.compaction.started", Y, "auto", 2);
+serverEvent("session.compaction.failed", Y, "auto", 3);
+serverEvent("session.compaction.ended", X, "manual", 4);
+serverEvent("session.compaction.started", X, "manual", 5);
+serverEvent("session.execution.interrupted", X, undefined, 6);
+serverEvent("session.deleted", Y, undefined, 7);
+assert.equal(serverReports.length, 2);
+assert.deepEqual(serverReports[0], { event: "opencode_compacted", session_id: X, created: 1793136000004, manual: true, started_at: 1793136000001 });
+assert.deepEqual(serverReports[1], { event: "opencode_deleted", session_id: Y, created: 1793136000007 });

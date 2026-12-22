@@ -144,6 +144,8 @@ type Origin struct {
 	ID         string                  `yaml:"id"`
 	Generation uint64                  `yaml:"generation"`
 	Request    modelcatalog.Resolution `yaml:"request"`
+	// Created is the OpenCode server's creation time in milliseconds.
+	Created uint64 `yaml:"created,omitempty"`
 }
 
 // Launch is the latest launch of the current conversation.
@@ -239,10 +241,14 @@ type Divergence struct {
 type ObservedCompaction struct {
 	Session string    `yaml:"session"`
 	At      time.Time `yaml:"at"`
+	// OpenCode also reports who asked for it and when it started.
+	Manual    bool      `yaml:"manual,omitempty"`
+	StartedAt time.Time `yaml:"started_at,omitempty"`
 }
 
 func (c ObservedCompaction) valid(format string) bool {
-	return agentprofile.ValidSessionID(format, c.Session) && !c.At.IsZero() && observe.StorableTime(c.At)
+	return agentprofile.ValidSessionID(format, c.Session) && !c.At.IsZero() && observe.StorableTime(c.At) &&
+		observe.StorableTime(c.StartedAt) && !c.StartedAt.After(c.At)
 }
 
 // Observation sources: which agent report last set a value. Records written
@@ -409,7 +415,8 @@ func (r *Record) validObservedContext(c *ObservedContext) bool {
 	if c.Used != nil && *c.Used < 0 {
 		return false
 	}
-	if r.IDFormat == agentprofile.SessionIDFormatOpenCode && c.Source == sourceOpenCode {
+	// The last launch's sample names no conversation and has no ID format.
+	if c.Source == sourceOpenCode {
 		return c.context().ValidOpenCode()
 	}
 	return c.context().Valid()
@@ -524,7 +531,8 @@ func (r *Record) validate(legacy bool) error {
 		return errors.New("invalid saved conversation selection")
 	}
 	if origin := r.Origin; origin != nil {
-		if origin.Generation == 0 || origin.Generation > r.LastGeneration || !agentprofile.ValidSessionID(r.IDFormat, origin.ID) || !validRequest(origin.Request) {
+		if origin.Generation == 0 || origin.Generation > r.LastGeneration || !agentprofile.ValidSessionID(r.IDFormat, origin.ID) || !validRequest(origin.Request) ||
+			origin.Created != 0 && r.IDFormat != agentprofile.SessionIDFormatOpenCode {
 			return errors.New("session record has invalid conversation inputs")
 		}
 	}

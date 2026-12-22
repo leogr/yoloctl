@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestOpenCodeReporterInstallsItsWriterAndTUIConfig(t *testing.T) {
+func TestOpenCodeReporterInstallsPairedPluginFolder(t *testing.T) {
 	for _, enabled := range []bool{false, true} {
 		var selected []Feature
 		if enabled {
@@ -16,12 +16,14 @@ func TestOpenCodeReporterInstallsItsWriterAndTUIConfig(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		line := `'{"plugin":["file:///usr/local/share/yoloctl/opencode/resume-tui.mjs"]}' > ` + OpenCodeTUIConfig
 		link := "ln -sfn " + AgentObserveProgram + " " + openCodeObserveWriter + "\n"
-		for _, required := range []string{line, link, openCodeSupportDir + "/resume-runtime.mjs"} {
+		for _, required := range []string{link, openCodeSupportDir + "/server.js", openCodeSupportDir + "/tui.js", openCodeSupportDir + "/resume-runtime.mjs"} {
 			if strings.Contains(recipe, required) != enabled {
 				t.Fatalf("reporter config or writer presence differs from feature selection %t", enabled)
 			}
+		}
+		if strings.Contains(recipe, openCodeSupportDir+"/tui.json") {
+			t.Fatal("v2 loads the TUI part from the plugin folder")
 		}
 	}
 }

@@ -187,7 +187,7 @@ func TestPolicyBinaryAttribution(t *testing.T) {
 		},
 		{
 			feature: "opencode", policyName: "opencode",
-			wantBinaries: []string{"/opt/yoloctl/npm/lib/node_modules/opencode-ai/bin/opencode.exe", "/home/sandbox/.npm-global/lib/node_modules/opencode-ai/bin/opencode.exe"},
+			wantBinaries: []string{"/opt/yoloctl/npm/lib/node_modules/@opencode/cli/bin/opencode.exe", "/home/sandbox/.npm-global/lib/node_modules/@opencode/cli/bin/opencode.exe"},
 			wantHosts:    []string{"registry.npmjs.org", "opencode.ai", "api.anthropic.com", "api.openai.com", "auth.openai.com", "chatgpt.com", "generativelanguage.googleapis.com", "openrouter.ai"},
 		},
 		{

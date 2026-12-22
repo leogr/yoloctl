@@ -524,6 +524,28 @@ func TestAgentObserveOpenCode(t *testing.T) {
 	}
 }
 
+func TestAgentObserveOpenCodeTrackedHome(t *testing.T) {
+	b := newBox(t)
+	b.run("agent-observe-opencode", []byte(`{"event":"opencode_runtime","report_version":2,"selection_read":true,"route_verified":true,"route_home":true,"session_id":"","directory":"/workdir","created":1793136000001,"sample":1}`), nil)
+	obs := b.read()
+	if len(obs) != 1 || !obs[0].OpenCodeRouteHome || obs[0].SessionID != "" || obs[0].OpenCodeDirectory != "/workdir" {
+		t.Fatalf("tracked Home: %s", describe(obs))
+	}
+}
+func TestAgentObserveOpenCodeLifecycleEvidence(t *testing.T) {
+	b := newBox(t)
+	const root = "ses_0123456789abAbCdEfGhIjKlMn"
+	b.run("agent-observe-opencode", []byte(`{"event":"opencode_foreground","session_id":"`+root+`","prompt_id":"msg_0123456789abAbCdEfGhIjKlMn","created":1793136000123,"created_at":1793136000001,"fresh":true}`), nil)
+	b.run("agent-observe-opencode", []byte(`{"event":"opencode_compacted","session_id":"`+root+`","created":1793136000223,"manual":true,"started_at":1793136000150}`), nil)
+	b.run("agent-observe-opencode", []byte(`{"event":"opencode_deleted","session_id":"`+root+`","created":1793136000323}`), nil)
+	obs := b.read()
+	if len(obs) != 3 || obs[0].OpenCodeCreated != 1793136000001 || !obs[0].OpenCodeFresh ||
+		obs[1].Event != observe.OpenCodeCompacted || !obs[1].OpenCodeCompactionManual || obs[1].OpenCodeCompactionStarted != 1793136000150 ||
+		obs[2].Event != observe.OpenCodeDeleted || obs[2].SessionID != root {
+		t.Fatalf("lifecycle observations: %s", describe(obs))
+	}
+}
+
 func openCodeEnvelope(t *testing.T, option string) []byte {
 	t.Helper()
 	node, err := exec.LookPath("node")
@@ -555,8 +577,9 @@ func TestAgentObserveOpenCodeRuntime(t *testing.T) {
 		t.Fatalf("observations: %s", describe(obs))
 	}
 	for i, o := range obs {
-		if o.Event != observe.OpenCodeRuntime || o.OpenCodeSample == 0 || o.Model != "test/executed" ||
-			o.Source != "execution" || o.Effort != "high" || o.Version != "1.19.6" || o.State != observe.StateWorking || o.PromptID != "" {
+		if o.Event != observe.OpenCodeRuntime || o.OpenCodeSample == 0 || o.Model != "team/m" || o.ModelProvider != "test" || !o.SelectionRead ||
+			o.TurnProvider != "other" || o.TurnModel != "executed" || o.TurnEffort != "high" ||
+			o.Source != "" || o.Effort != "low" || o.Version != "2.6.6" || o.State != observe.StateWorking || o.PromptID != "" {
 			t.Fatalf("report %d: %+v", i, o)
 		}
 	}
@@ -568,17 +591,128 @@ func TestAgentObserveOpenCodeRuntime(t *testing.T) {
 	}
 }
 
+func TestAgentObserveOpenCodeLargeRuntime(t *testing.T) {
+	b := newBox(t)
+	envelope := openCodeEnvelope(t, "--envelope")
+	directory := "/" + strings.Repeat("x", 698)
+	envelope = bytes.Replace(envelope, []byte(`"/workdir"`), []byte(strconv.Quote(directory)), 1)
+	if len(envelope) <= 1024 || len(envelope) >= observe.LineBytes {
+		t.Fatalf("fixture is %d bytes", len(envelope))
+	}
+	b.run("agent-observe-opencode", envelope, nil)
+	obs := b.read()
+	if len(obs) != 1 || obs[0].OpenCodeDirectory != directory || obs[0].Model != "team/m" ||
+		obs[0].TurnModel != "executed" || obs[0].Context == nil || obs[0].Context.Percent != 105 {
+		t.Fatalf("large observation: %s", describe(obs))
+	}
+}
+
 func TestAgentObserveOpenCodeFailure(t *testing.T) {
 	b := newBox(t)
 	envelope := openCodeEnvelope(t, "--failure-envelope")
 	b.run("agent-observe-opencode", envelope, nil)
-	b.run("agent-observe-opencode", bytes.Replace(envelope, []byte(`"http429"`), []byte(`"raw provider text"`), 1), nil)
+	b.run("agent-observe-opencode", bytes.Replace(envelope, []byte(`"provider.rate-limit"`), []byte(`"raw provider text"`), 1), nil)
 	b.run("agent-observe-opencode", bytes.Replace(envelope, []byte(`"failed"`), []byte(`"working"`), 1), nil)
 	obs := b.read()
-	if len(obs) != 3 || obs[0].State != observe.StateFailed || obs[0].ErrorCode != "http429" ||
+	if len(obs) != 3 || obs[0].State != observe.StateFailed || obs[0].ErrorCode != "provider.rate-limit" ||
 		obs[1].State != observe.StateFailed || obs[1].ErrorCode != "" ||
 		obs[2].State != observe.StateWorking || obs[2].ErrorCode != "" {
 		t.Fatalf("failure observations: %s", describe(obs))
+	}
+}
+
+func TestAgentObserveOpenCodeUntrackedTabChange(t *testing.T) {
+	b := newBox(t)
+	selector := strings.Repeat("a", 64)
+	leaf := filepath.Join(b.root, "launch-"+selector)
+	must(t, os.Mkdir(leaf, 0o700))
+	env := map[string]string{"YOLOCTL_AGENT_GEN": "-", "YOLOCTL_AGENT_LAUNCH": selector}
+	publish := func(raw []byte) {
+		b.run("agent-observe-opencode", raw, env)
+	}
+	snapshot := func() map[string]map[string]any {
+		var sample struct {
+			Groups map[string]map[string]any `json:"groups"`
+		}
+		raw, err := os.ReadFile(filepath.Join(leaf, "snapshot.json"))
+		must(t, err)
+		must(t, json.Unmarshal(raw, &sample))
+		for _, group := range sample.Groups {
+			for _, name := range []string{"session_id", "directory", "created_at", "fresh", "prompt_id", "route_verified", "route_home", "started_at", "compacted_at"} {
+				if _, exists := group[name]; exists {
+					t.Fatalf("private identity leaked into %s: %s", name, raw)
+				}
+			}
+		}
+		return sample.Groups
+	}
+	x := openCodeEnvelope(t, "--failure-envelope")
+	publish(x)
+	groups := snapshot()
+	if groups["state"]["error_code"] != "provider.rate-limit" || groups["turn"]["turn_model"] != "executed" || groups["context"]["ctx_pct"] != float64(105) {
+		t.Fatalf("X: %+v", groups)
+	}
+	home := []byte(`{"event":"opencode_runtime","report_version":2,"selection_read":true,"route_verified":true,"route_home":true,"session_id":"","model_provider":"test","model":"home","effort_kind":"default","sample":14,"created":1793136000030}`)
+	publish(home)
+	publish(x) // an asynchronous writer for the earlier visit arrives late
+	groups = snapshot()
+	if len(groups) != 1 || groups["selection"]["model"] != "home" || groups["selection"]["effort_kind"] != "default" {
+		t.Fatalf("Home: %+v", groups)
+	}
+	// A sparse state event updates state without withdrawing the picker pair.
+	publish([]byte(`{"event":"opencode_runtime","report_version":2,"state":"working","sample":15,"created":1793136000031}`))
+	groups = snapshot()
+	if groups["selection"]["model"] != "home" || groups["state"]["state"] != "working" {
+		t.Fatalf("state-only: %+v", groups)
+	}
+	publish([]byte(`{"event":"opencode_runtime","report_version":2,"selection_read":true,"model_provider":"test","model":"next","effort":"high","sample":16,"created":1793136000032}`))
+	groups = snapshot()
+	if len(groups) != 1 || groups["selection"]["model"] != "next" {
+		t.Fatalf("Y: %+v", groups)
+	}
+}
+
+func TestAgentObserveOpenCodePrivateRecipeForeground(t *testing.T) {
+	b := newBox(t)
+	selector := strings.Repeat("b", 64)
+	leaf := filepath.Join(b.root, "launch-"+selector)
+	must(t, os.Mkdir(leaf, 0o700))
+	env := map[string]string{"YOLOCTL_AGENT_GEN": "-", "YOLOCTL_AGENT_LAUNCH": selector}
+	publish := func(payload string) observe.RecipeForeground {
+		b.run("agent-observe-opencode", []byte(payload), env)
+		raw, err := os.ReadFile(filepath.Join(leaf, "recipe.json"))
+		must(t, err)
+		var witness observe.RecipeForeground
+		must(t, json.Unmarshal(raw, &witness))
+		public, err := os.ReadFile(filepath.Join(leaf, "snapshot.json"))
+		must(t, err)
+		for _, private := range []string{"ses_0123456789abAbCdEfGhIjKlMn", "/workdir", `"started_at"`, `"compacted_at"`} {
+			if bytes.Contains(public, []byte(private)) {
+				t.Fatalf("public sample leaked private route: %s", public)
+			}
+		}
+		return witness
+	}
+	home := publish(`{"event":"opencode_runtime","report_version":2,"selection_read":true,"route_verified":true,"route_home":true,"session_id":"","directory":"/workdir","created":1793136000002,"sample":1}`)
+	if !home.Home || home.Session != "" || home.Directory != "/workdir" || home.ForegroundAt.UnixMilli() != 1793136000002 {
+		t.Fatalf("Home witness: %+v", home)
+	}
+	root := publish(`{"event":"opencode_runtime","report_version":2,"selection_read":true,"route_verified":true,"session_id":"ses_0123456789abAbCdEfGhIjKlMn","directory":"/workdir","created":1793136000004,"sample":2,"state":"working"}`)
+	if root.Home || root.Session == "" || root.ForegroundAt.UnixMilli() != 1793136000004 || root.State != observe.StateWorking {
+		t.Fatalf("Root witness: %+v", root)
+	}
+	compact := publish(`{"event":"opencode_runtime","report_version":2,"selection_read":true,"route_verified":true,"session_id":"ses_0123456789abAbCdEfGhIjKlMn","directory":"/workdir","created":1793136000009,"sample":3,"state":"idle","started_at":1793136000005,"compacted_at":1793136000008}`)
+	if compact.ForegroundAt.UnixMilli() != 1793136000009 || compact.CompactionStartedAt.UnixMilli() != 1793136000005 ||
+		compact.CompactedAt.UnixMilli() != 1793136000008 || compact.State != observe.StateIdle {
+		t.Fatalf("compaction witness: %+v", compact)
+	}
+	cleared := publish(`{"event":"opencode_runtime","report_version":2,"selection_read":true,"route_verified":true,"session_id":"","created":1793136000010,"sample":4}`)
+	if cleared.Home || cleared.Session != "" || cleared.Directory != "" || !cleared.ForegroundAt.IsZero() || !cleared.CompactedAt.IsZero() {
+		t.Fatalf("cleared witness: %+v", cleared)
+	}
+	late := publish(`{"event":"opencode_runtime","report_version":2,"selection_read":true,"route_verified":true,"session_id":"ses_0123456789abAbCdEfGhIjKlMn","directory":"/workdir","created":1793136000009,"sample":3}`)
+	if late != cleared {
+		t.Fatalf("late route was restored: %+v", late)
 	}
 }
 

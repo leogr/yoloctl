@@ -20,6 +20,7 @@ import (
 	"github.com/leogr/yoloctl/internal/browserbridge"
 	"github.com/leogr/yoloctl/internal/callerhttp"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/leogr/yoloctl/internal/nativerelease"
 )
 
@@ -116,6 +117,9 @@ func fetchInstalledAgentVersion(ctx context.Context, c *container.Client, box st
 // target selects the container; name is the box name error remedies use.
 func installAgentLatest(ctx context.Context, c *container.Client, target, name string, p *agentprofile.Profile) error {
 	if p.NativeRelease == "" {
+		if agentprofile.ModelAdapterFor(p.Adapter) == agentprofile.ModelOpenCode && p.NpmPackage == modelcatalog.OpenCodePackage {
+			return installOpenCodeWithCatalog(ctx, c, target, name)
+		}
 		if agentprofile.ModelAdapterFor(p.Adapter) == agentprofile.ModelPi && p.NpmPackage == agentnpm.PiPackage {
 			return installPiWithCatalog(ctx, c, target, name, p.Name)
 		}
