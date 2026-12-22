@@ -12,7 +12,7 @@
     "sha256": "3042159c6d7d4dcb3df9d49cd21e49ecb57f4ba8c4153a72102f512a4fc534a2"
   },
   "sudo.deb": {
-    "url": "https://archive.ubuntu.com/ubuntu/pool/main/s/sudo/sudo_1.9.15p5-3ubuntu5.24.04.4_amd64.deb",
+    "url": "https://launchpad.net/ubuntu/+archive/primary/+files/sudo_1.9.15p5-3ubuntu5.24.04.4_amd64.deb",
     "sha256": "deaf622cdfa623d3efca7b797e38ceae461769b2ec427e8ecd8e6c0fcb745f3c"
   },
   "sshfs.deb": {
@@ -20,7 +20,7 @@
     "sha256": "9f61fe87df1cbb924b6a02b7f1a3b5bf8ad57076f25d691a1e29ae9e880f93bd"
   },
   "libglib2.0-0t64.deb": {
-    "url": "https://archive.ubuntu.com/ubuntu/pool/main/g/glib2.0/libglib2.0-0t64_2.80.0-6ubuntu3.9_amd64.deb",
+    "url": "https://launchpad.net/ubuntu/+archive/primary/+files/libglib2.0-0t64_2.80.0-6ubuntu3.9_amd64.deb",
     "sha256": "a66ef54888a18e20b55dd3988177f6029caa81dc16198c043a715500b62cf06f"
   },
   "iptables.deb": {
@@ -56,7 +56,7 @@
     "sha256": "c94063499d1b0b336f39607107efb7de95d52a5d4e7e6a9368a5f7308f05b714"
   },
   "socat.deb": {
-    "url": "https://archive.ubuntu.com/ubuntu/pool/main/s/socat/socat_1.8.0.0-4ubuntu0.1_amd64.deb",
+    "url": "https://launchpad.net/ubuntu/+archive/primary/+files/socat_1.8.0.0-4ubuntu0.1_amd64.deb",
     "sha256": "46e854289b6b1c97e28be5d9293bea61e8633d00d6a65d9513f019c7232696fe"
   }
 }
