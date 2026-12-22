@@ -1,0 +1,293 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/spaceenv"
+	"github.com/leogr/yoloctl/internal/terminal"
+	"github.com/leogr/yoloctl/internal/termio"
+	"github.com/spf13/cobra"
+	"golang.org/x/term"
+)
+
+const bughuntLBWorker = "bughunt-lb-typeahead"
+
+// The controller's worker for the test below: the real attachToSession (its
+// checkpoint, raw mode and relay), with a stand-in only for the holder's
+// socket. It runs when RunWorker starts this test binary as its worker.
+func runBughuntLB1Worker() {
+	var work controller.WorkerInput
+	if err := json.NewDecoder(os.NewFile(3, "request")).Decode(&work); err != nil {
+		os.Exit(91)
+	}
+	if len(work.Request.Args) != 3 || work.Request.Args[0] != bughuntLBWorker {
+		os.Exit(92)
+	}
+	dir := work.Request.Args[1]
+	active := work.Request.Args[2] == "active"
+	checkpoints := controller.NewWorkerCheckpoints(os.NewFile(4, "release"))
+	exit := func(code int) { _ = checkpoints.Finish(); os.Exit(code) }
+	var view *os.File
+	if work.Request.View {
+		var err error
+		view, err = termio.ViewFile(5)
+		if err != nil {
+			exit(93)
+		}
+	}
+	// Record the actual raw termios shape before releasing any input.
+	fd := int(os.Stdin.Fd())
+	prior, err := term.MakeRaw(fd)
+	if err != nil {
+		exit(93)
+	}
+	wantRaw, err := term.GetState(fd)
+	if err != nil || term.Restore(fd, prior) != nil {
+		exit(93)
+	}
+	waitTyped := func(ctx context.Context) {
+		for {
+			if _, err := os.Stat(filepath.Join(dir, "typed")); err == nil {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				exit(95)
+			case <-time.After(5 * time.Millisecond):
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if !active {
+		if err := checkpoints.BeginEffects(context.Background(), controller.EffectIntent{}); err != nil {
+			exit(94)
+		}
+		_, _ = os.Stdout.Write([]byte("starting box\r\n"))
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		waitTyped(ctx)
+		cancel()
+	}
+
+	operatorManagedServerTargetFn = func(context.Context, string, string) (bool, error) { return false, nil }
+	nativeSessionTransportFn = func() bool { return false }
+	writeFrame := func(w io.Writer, kind byte, p []byte) error {
+		buf := append([]byte{kind, 0, 0}, p...)
+		binary.BigEndian.PutUint16(buf[1:3], uint16(len(p)))
+		_, err := w.Write(buf)
+		return err
+	}
+	readFrame := func(r io.Reader) (byte, []byte, error) {
+		var hdr [3]byte
+		if _, err := io.ReadFull(r, hdr[:]); err != nil {
+			return 0, nil, err
+		}
+		p := make([]byte, binary.BigEndian.Uint16(hdr[1:3]))
+		_, err := io.ReadFull(r, p)
+		return hdr[0], p, err
+	}
+	selected := false
+	dialSessionVMFn = func(context.Context, string, string) (io.ReadWriteCloser, error) {
+		selected = true
+		client, holder := net.Pipe()
+		go func() {
+			defer func() { _ = holder.Close() }()
+			_ = writeFrame(holder, 'h', []byte{6})
+			if kind, _, err := readFrame(holder); err != nil || kind != 'v' {
+				return
+			}
+			bundle, _ := controller.ExecutableIdentity()
+			state, _ := json.Marshal(map[string]any{"Bundle": bundle, "Core": terminal.CoreIdentity(), "Session": "s", "Client": "c", "SnapshotBytes": 0})
+			_ = writeFrame(holder, 'b', state)
+			var got []byte
+			for !bytes.Contains(got, []byte("!")) {
+				kind, p, err := readFrame(holder)
+				if err != nil {
+					return
+				}
+				if kind == 'd' {
+					got = append(got, p...)
+				}
+			}
+			_ = os.WriteFile(filepath.Join(dir, "agent-input.tmp"), got, 0o600)
+			_ = os.Rename(filepath.Join(dir, "agent-input.tmp"), filepath.Join(dir, "agent-input"))
+			_ = writeFrame(holder, 'e', []byte{0, 0, 0, 0})
+		}()
+		return client, nil
+	}
+	released := false
+	ctx := context.WithValue(context.Background(), controllerReleaseKey{}, func() error {
+		if !released {
+			released = true
+			actual, err := term.GetState(fd)
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(filepath.Join(dir, "raw-at-release"), []byte(strconv.FormatBool(reflect.DeepEqual(actual, wantRaw))), 0o600); err != nil {
+				return err
+			}
+			if err := os.WriteFile(filepath.Join(dir, "selected-at-release"), []byte(strconv.FormatBool(selected)), 0o600); err != nil {
+				return err
+			}
+		}
+		return checkpoints.Release()
+	})
+	if view != nil {
+		ctx = context.WithValue(ctx, controllerViewKey{}, view)
+	}
+	var attachErr error
+	if active {
+		// Run the actual wrapper's native-admin active-holder branch, not
+		// the ordinary ensure handler or a direct call to attachToSession.
+		if err := spaceenv.Configure(spaceenv.Context{Schema: 1, Space: "work", DiskID: strings.Repeat("a", 32), DiskUUID: "fixture", DiskMount: dir, ConfigDir: filepath.Join(dir, "config"), CatalogDir: spaceenv.CatalogRoot, HostConfigRoot: filepath.Join(dir, "host"), UID: 1000, GID: 1000, Bundle: "fixture", Generation: "fixture"}); err != nil {
+			_ = os.WriteFile(filepath.Join(dir, "attach-error"), []byte(err.Error()), 0o600)
+			exit(97)
+		}
+		holderUnitActiveFn = func(probe context.Context, _ *container.Client, _ string) bool {
+			waitTyped(probe)
+			return true
+		}
+		root := &cobra.Command{Use: "yoloctl", SilenceErrors: true, SilenceUsage: true}
+		box := &cobra.Command{Use: "box"}
+		attach := &cobra.Command{Use: "attach", RunE: func(*cobra.Command, []string) error { return errors.New("fixture entered ordinary attach setup") }}
+		attach.Flags().String("space", "work", "")
+		box.AddCommand(attach)
+		root.AddCommand(box)
+		registerSpaceOperations(root)
+		root.SetArgs([]string{"box", "attach", "coder", "--space", "work"})
+		ctx = context.WithValue(ctx, controllerRequestKey{}, work.Request.ID)
+		ctx = controller.WithEffectGate(ctx, checkpoints.BeginEffects)
+		attachErr = root.ExecuteContext(ctx)
+	} else {
+		attachErr = attachToSession(ctx, "work", "coder")
+	}
+	if attachErr != nil {
+		_ = os.WriteFile(filepath.Join(dir, "attach-error"), []byte(attachErr.Error()), 0o600)
+		exit(96)
+	}
+	exit(0)
+}
+
+// A person runs `yoloctl box attach coder` on a stopped box and, while the
+// box starts, types a first line and Enter. The controller keeps that input
+// and delivers it after the setup, in order. The agent must receive the keys
+// as typed: Enter is CR. (Real controller server, client call, worker PTY and
+// attachToSession; the holder's socket is the only stand-in.)
+func TestBughuntLB1EnterTypedDuringAttachSetupReachesTheAgentAsTyped(t *testing.T) {
+	t.Setenv("YOLOCTL_HOME", t.TempDir())
+	for _, branch := range []string{"setup", "active"} {
+		for _, managed := range []bool{true, false} {
+			name := "passthrough"
+			if managed {
+				name = "managed"
+			}
+			t.Run(branch+"/"+name, func(t *testing.T) { bughuntLBTypeDuringSetup(t, managed, branch) })
+		}
+	}
+}
+
+func bughuntLBTypeDuringSetup(t *testing.T, managed bool, branch string) {
+	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
+	defer cancel()
+	dir := t.TempDir()
+	hello := controller.Hello{Protocol: controller.ProtocolVersion, Bundle: "fixture", Space: "work", Generation: "generation"}
+	server := &controller.Server{Hello: hello, Receipts: controller.Receipts{Dir: t.TempDir()}, Execute: controller.RunWorker,
+		Operations: map[string]controller.Operation{"box.attach": controllerOperations["box.attach"]}}
+	client, peer := net.Pipe()
+	served := make(chan struct{})
+	go func() { server.ServeConn(ctx, peer, controller.Principal{}); close(served) }()
+
+	var remote io.ReadWriteCloser
+	if managed {
+		local, peer, err := termio.ViewPair()
+		if err != nil {
+			t.Fatal(err)
+		}
+		remote = peer
+		defer func() { _ = local.Close() }()
+		go func() { _, _ = io.Copy(io.Discard, local) }()
+		// The frontend's subscription, as the managed view sends it.
+		if _, err := local.Write([]byte{'v', 0, 2, '{', '}'}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keys, typing := io.Pipe()
+	defer func() { _ = typing.Close() }()
+	var out bytes.Buffer
+	req := controller.Request{ID: "test-request-0123456789", Method: "box.attach", Space: "work", Dash: -1,
+		Args: []string{bughuntLBWorker, dir, branch}, View: managed, Terminal: true, Cols: 80, Rows: 24, Term: "xterm-256color"}
+	called := make(chan error, 1)
+	go func() {
+		called <- controller.Call(ctx, client, hello, req, controller.ClientIO{In: keys, Out: &out, Err: io.Discard, View: remote})
+	}()
+	// The host terminal is raw: the keys arrive as typed, Enter as CR.
+	const typed = "continue\r!"
+	if _, err := typing.Write([]byte(typed)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "typed"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var got []byte
+	var err error
+	completed := false
+	var callErr error
+	for {
+		if got, err = os.ReadFile(filepath.Join(dir, "agent-input")); err == nil {
+			break
+		}
+		select {
+		case callErr = <-called:
+			completed = true
+			// The holder publishes the file before sending exit; the
+			// previous read may have happened just before publication.
+			got, err = os.ReadFile(filepath.Join(dir, "agent-input"))
+			if err != nil {
+				failure, _ := os.ReadFile(filepath.Join(dir, "attach-error"))
+				t.Fatalf("attach ended before the agent received the input: %v %q out=%q", callErr, failure, out.String())
+			}
+		case <-ctx.Done():
+			t.Fatal("the agent never received the input")
+		case <-time.After(10 * time.Millisecond):
+		}
+		if completed {
+			break
+		}
+	}
+	_ = typing.Close()
+	if !completed {
+		select {
+		case callErr = <-called:
+		case <-ctx.Done():
+			t.Fatal("attach did not complete")
+		}
+	}
+	if callErr != nil {
+		t.Fatalf("attach: %v, out=%q", callErr, out.String())
+	}
+	if string(got) != typed {
+		t.Errorf("typed %q during the setup, the agent received %q", typed, got)
+	}
+	mode, err := os.ReadFile(filepath.Join(dir, "raw-at-release"))
+	if err != nil || string(mode) != "true" {
+		t.Errorf("worker PTY was not raw at first release: %q, %v", mode, err)
+	}
+	selection, err := os.ReadFile(filepath.Join(dir, "selected-at-release"))
+	if err != nil || string(selection) != "true" {
+		t.Errorf("holder socket was not selected at first release: %q, %v", selection, err)
+	}
+}

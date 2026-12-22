@@ -19,6 +19,10 @@ const liveReexecEnv = "YOLOCTL_TEST_LIVE_REEXEC"
 var liveChatConfigHome, liveChatCacheHome string
 
 func TestMain(m *testing.M) {
+	if len(os.Args) == 3 && os.Args[1] == "controller-internal" && os.Args[2] == "worker" {
+		runBughuntLB1Worker()
+		os.Exit(2)
+	}
 	if len(os.Args) == 2 && os.Args[1] == importCatalogArgument {
 		main() // the private host-import catalog worker
 		os.Exit(2)

@@ -128,7 +128,7 @@ original view stays open. [25](#source-25)
 19. <a id="source-19"></a> [Native create transaction wiring](../../internal/agentbox/openshell_create_linux.go#L155-L176) — checks before reservation.
 20. <a id="source-20"></a> [Native create forward qualification](../../internal/agentbox/openshell_create_linux.go#L570-L578) — `preflightNativeCreateForwards` requires withdrawal of retained services.
 
-21. <a id="source-21"></a> [Lifecycle fact publication](../../cmd/yoloctl/space_operation.go#L218-L239) — worker role synchronization and release.
+21. <a id="source-21"></a> [Lifecycle fact publication](../../cmd/yoloctl/space_operation.go#L215-L236) — worker role synchronization and release.
 22. <a id="source-22"></a> [Acknowledged handoff](../../internal/controller/server.go#L748-L788) — release of the originating admission before dispatch.
 23. <a id="source-23"></a> [Attach publication fixtures](../../cmd/yoloctl/attach_effects_test.go#L141-L170) — failed and successful role synchronization.
 24. <a id="source-24"></a> [Private release fixture](../../internal/controller/lifecycle_events_test.go#L57) — child admission with a viewer still open.

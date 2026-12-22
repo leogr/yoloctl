@@ -72,7 +72,7 @@ no new publication. Only a selected reminder supplies
 
 ## Sources
 
-1. <a id="source-1"></a> [space_operation.go](../../cmd/yoloctl/space_operation.go#L47) — `spaceOperationHeld`, `attachFastPathEligible`; witness at L285-L288.
+1. <a id="source-1"></a> [space_operation.go](../../cmd/yoloctl/space_operation.go#L47) — `spaceOperationHeld`, `attachFastPathEligible`; witness at L282-L285.
 2. <a id="source-2"></a> [session_identity.go](../../cmd/yoloctl/session_identity.go#L60-L113) — `sessionTrackingFor`, `beginTrackedSession`.
 3. <a id="source-3"></a> [session_client.go](../../cmd/yoloctl/session_client.go#L442-L575) — `ensureAgentSession`.
 4. <a id="source-4"></a> [launch.go](../../internal/agentsession/launch.go#L107) — `Allocate`, `Dispatch`, `Bind`, `CloseExit`, `SettleResume`, `Close`, `SandboxReplaced`, `Uncertain`.

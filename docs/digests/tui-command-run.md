@@ -87,4 +87,4 @@ and says nothing was run. [9](#source-9) [10](#source-10)
 7. <a id="source-7"></a> [TUI](../../internal/tui/present.go#L51) — `handlePresentRequest`, `startPaneWith`; `viewActionForPane` in reattach.go; tests in present_test.go.
 8. <a id="source-8"></a> [Views](../../internal/chatui/model.go#L1916) — `runChipIn`, the run action; Follow's `activateChipAt` and release check; tests in internal/chatui/run_test.go and internal/followview/run_test.go.
 9. <a id="source-9"></a> [CLI](../../cmd/yoloctl/presenter_run.go#L70) — `claimPresent`, `checkPresentedCommand`, `presentRequest`, `admitPresentedRequest`; `Request.Present`, `Authorize` in internal/controller/protocol.go.
-10. <a id="source-10"></a> [Exec under the lock](../../cmd/yoloctl/space_operation.go#L310) — `validatePresentedBox`, `presentedExecRefusal`; tests in presenter_run_test.go.
+10. <a id="source-10"></a> [Exec under the lock](../../cmd/yoloctl/space_operation.go#L307) — `validatePresentedBox`, `presentedExecRefusal`; tests in presenter_run_test.go.

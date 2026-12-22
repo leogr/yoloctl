@@ -218,8 +218,15 @@ func TestChatAttachGuardedSelectionPinsValidatedIdentity(t *testing.T) {
 		}
 		return liveTarget, nil
 	}
-	transport, err := selectSessionTransport(ctx, cfg.Space, m.Name)
-	if err != nil || !selected || !released || transport != original {
+	prepared := false
+	transport, err := selectSessionTransport(ctx, cfg.Space, m.Name, func() error {
+		if !selected || released {
+			t.Fatal("terminal preparation was not between selection and release")
+		}
+		prepared = true
+		return nil
+	})
+	if err != nil || !selected || !prepared || !released || transport != original {
 		t.Fatal("guarded attachment followed the name after release", err, selected, released)
 	}
 	if err := validateChatAttachCommand(cmd, cfg.Space, []string{m.Name}); err == nil {

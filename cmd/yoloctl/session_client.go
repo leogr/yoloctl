@@ -94,7 +94,7 @@ func prepareSessionLaunch(ctx context.Context, space, name string, replacing boo
 // kubectl-attach-shaped (replay + live, lazily reviving the session
 // when the box has none).
 
-func selectSessionTransport(ctx context.Context, space, name string) (io.ReadWriteCloser, error) {
+func selectSessionTransport(ctx context.Context, space, name string, prepare func() error) (io.ReadWriteCloser, error) {
 	if err := guardOperatorChatExecution(ctx, space, name); err != nil {
 		return nil, err
 	}
@@ -115,6 +115,13 @@ func selectSessionTransport(ctx context.Context, space, name string) (io.ReadWri
 	}
 	// The native target socket is now selected. Releasing before DialVM could
 	// let a delayed attachment follow a name replaced by the managed server.
+	// The worker must also prepare its terminal before releasing held input.
+	if prepare != nil {
+		if err := prepare(); err != nil {
+			_ = transport.Close()
+			return nil, err
+		}
+	}
 	if err := releaseSpaceOperation(ctx); err != nil {
 		_ = transport.Close()
 		return nil, err
@@ -132,7 +139,32 @@ func attachToSession(ctx context.Context, space, name string) error {
 	resumeSteps := suspendCLISteps()
 	defer resumeSteps()
 	expect := expectedHolder(ctx)
-	transport, err := selectSessionTransport(ctx, space, name)
+	fd := int(os.Stdin.Fd())
+	var rawState *term.State
+	makeRaw := func() error {
+		if rawState != nil || !term.IsTerminal(fd) {
+			return nil
+		}
+		state, err := term.MakeRaw(fd)
+		if err == nil {
+			rawState = state
+		}
+		return err
+	}
+	defer func() {
+		if rawState != nil {
+			_ = term.Restore(fd, rawState)
+		}
+	}()
+	// Controller workers receive setup typeahead when the operation is
+	// released. Set their PTY raw after selecting the socket and before
+	// that release, in either frontend mode. Direct attach retains the
+	// existing raw-mode timing.
+	var prepare func() error
+	if ctx.Value(controllerReleaseKey{}) != nil {
+		prepare = makeRaw
+	}
+	transport, err := selectSessionTransport(ctx, space, name, prepare)
 	if err != nil {
 		// Only a holder that is gone is a changed session; a guard refusal,
 		// a checkpoint error or the person's cancellation stay what they are.
@@ -143,13 +175,9 @@ func attachToSession(ctx context.Context, space, name string) error {
 		return err
 	}
 	if view, ok := ctx.Value(controllerViewKey{}).(*os.File); ok {
-		if term.IsTerminal(int(os.Stdin.Fd())) {
-			state, err := term.MakeRaw(int(os.Stdin.Fd()))
-			if err != nil {
-				_ = transport.Close()
-				return err
-			}
-			defer func() { _ = term.Restore(int(os.Stdin.Fd()), state) }()
+		if err := makeRaw(); err != nil {
+			_ = transport.Close()
+			return err
 		}
 		return staleSessionGuidance(ctx, space, name, session.RelayExpect(ctx, transport, view, os.Stdin, expect))
 	}
@@ -194,11 +222,8 @@ func attachToSession(ctx context.Context, space, name string) error {
 	// a clean screen) when the stream died before a single output byte.
 	painted := &paintedWriter{w: aio.Stdout}
 	aio.Stdout = painted
-	fd := int(os.Stdin.Fd())
 	if term.IsTerminal(fd) {
-		oldState, rawErr := term.MakeRaw(fd)
-		if rawErr == nil {
-			defer func() { _ = term.Restore(fd, oldState) }()
+		if rawErr := makeRaw(); rawErr == nil {
 			if writerIsTerminal(os.Stderr) {
 				// A notice starts below the application's current line; MakeRaw
 				// also disables LF output processing. Route only diagnostics,

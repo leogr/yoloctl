@@ -203,7 +203,7 @@ func TestChatOperatorAttachmentSelectionReleasesBeforeStreaming(t *testing.T) {
 		}
 		return selected, nil
 	}
-	transport, err := selectSessionTransport(ctx, "work", "peer")
+	transport, err := selectSessionTransport(ctx, "work", "peer", nil)
 	if err != nil || transport != selected || !released {
 		t.Fatal("selected transport reached streaming before unlock", err, released)
 	}
@@ -243,7 +243,7 @@ func TestChatNativeAdminAttachmentSelectsTargetBeforeNameCanBeReused(t *testing.
 		}
 		return target, nil
 	}
-	transport, err := selectSessionTransport(ctx, "work", "peer")
+	transport, err := selectSessionTransport(ctx, "work", "peer", nil)
 	if err != nil || !released || transport != original || target != replacement {
 		t.Fatal("native admin followed a reused name after validation", err)
 	}
@@ -264,7 +264,7 @@ func TestChatHostBridgeRetainsParentContext(t *testing.T) {
 		}
 		return &operatorChatTransportFixture{}, nil
 	}
-	transport, err := selectSessionTransport(ctx, "work", "peer")
+	transport, err := selectSessionTransport(ctx, "work", "peer", nil)
 	if err != nil || ctx.Err() != nil {
 		t.Fatal("host bridge lifetime ended after selection", err)
 	}
@@ -295,7 +295,7 @@ func TestChatOperatorStalledAttachmentReturnsForOperationCleanup(t *testing.T) {
 				t.Error(err)
 			}
 		}()
-		_, err := selectSessionTransport(ctx, "work", "peer")
+		_, err := selectSessionTransport(ctx, "work", "peer", nil)
 		return err
 	}()
 	if !errors.Is(err, context.DeadlineExceeded) || !released {
@@ -361,7 +361,7 @@ func TestChatOperatorReleaseFailureClosesSelectedTransportBeforeStreaming(t *tes
 			switch action {
 			case "select":
 				var transport io.ReadWriteCloser
-				transport, err = selectSessionTransport(ctx, "work", "peer")
+				transport, err = selectSessionTransport(ctx, "work", "peer", nil)
 				if transport != nil {
 					t.Fatal("failed release returned a live transport")
 				}

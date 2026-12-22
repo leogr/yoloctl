@@ -184,9 +184,6 @@ func registerSpaceOperations(root *cobra.Command) {
 				if err := beginOperationEffects(cmd, path, space, args); err != nil {
 					return err
 				}
-				if err := releaseSpaceOperation(cmd.Context()); err != nil {
-					return err
-				}
 				return finishAttach(attachToSession(cmd.Context(), space, args[0]), space, args[0])
 			}
 		}

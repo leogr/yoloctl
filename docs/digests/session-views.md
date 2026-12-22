@@ -86,7 +86,10 @@ While attached, only private events can mutate the replica. Its native
 callback never sends query replies; local color reports become metadata and
 local measured geometry waits for the canonical event. [19](#source-19) User input stays on the original
 ordered PTY/stdin path through setup and attachment; the worker forwards it
-after admission. Publication never switches input paths or strands typeahead.
+after admission. The controller worker makes its terminal raw after selecting
+the holder socket and before releasing held input in either view mode, also
+when an active holder is joined directly.
+Publication never switches input paths or strands typeahead.
 Snapshot replacement discards setup
 filters/local selection. Ordinary exec/editor commands can leave the private
 channel unused and continue through their PTY. Closing a view cancels its
