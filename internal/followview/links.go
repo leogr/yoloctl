@@ -147,10 +147,10 @@ func (m *Model) activateLink(a markdownview.Action) tea.Cmd {
 		return nil
 	}
 	m.opening = true
-	gen, key := m.gen, m.snapshot.Key
+	gen := m.gen
 	return func() tea.Msg {
 		return m.jobs.run(func(ctx context.Context) tea.Msg {
-			return localCheckMsg{gen: gen, key: key, target: t, err: m.opts.Navigation.Check(ctx, t)}
+			return localCheckMsg{gen: gen, target: t, err: m.opts.Navigation.Check(ctx, t)}
 		})
 	}
 }
@@ -233,7 +233,6 @@ func (m *Model) admitFiles(ctx context.Context, batch []string) filelink.Admissi
 
 type fileSearchMsg struct {
 	gen          uint64
-	key          string
 	action       markdownview.Action
 	pictureTotal int
 	result       filelink.SearchResult
@@ -248,7 +247,7 @@ func (m *Model) findFile(a markdownview.Action) tea.Cmd {
 	}
 	m.opening = true
 	input := filelink.Input{Value: a.Value, Literal: markdownview.IsShowExtra(a.Extra)}
-	origin := fileSearchMsg{gen: m.gen, key: m.snapshot.Key, action: a}
+	origin := fileSearchMsg{gen: m.gen, action: a}
 	if a.Kind == markdownview.IntentImage {
 		origin.pictureTotal = m.pictureGroupTotal(a.Extra)
 	}
@@ -266,7 +265,7 @@ const refreshFileLinks = "File unavailable. Press r to refresh links."
 
 func (m *Model) finishFileSearch(msg fileSearchMsg) tea.Cmd {
 	m.opening = false
-	if msg.gen != m.gen || msg.key != m.snapshot.Key || m.source || m.linkPrompt != nil {
+	if msg.gen != m.gen || m.source || m.linkPrompt != nil {
 		return nil
 	}
 	if msg.action.Kind == markdownview.IntentImage && !m.pictureChoiceCurrent(msg.action, msg.pictureTotal) {
@@ -293,7 +292,7 @@ func (m *Model) finishFileSearch(msg fileSearchMsg) tea.Cmd {
 	return m.checkSearchFile(msg, msg.result.Matches[0], false)
 }
 func (m *Model) checkSearchFile(msg fileSearchMsg, t filelink.Target, picked bool) tea.Cmd {
-	if msg.gen != m.gen || msg.key != m.snapshot.Key {
+	if msg.gen != m.gen {
 		return nil
 	}
 	if msg.action.Kind == markdownview.IntentImage && !m.pictureChoiceCurrent(msg.action, msg.pictureTotal) {
@@ -303,7 +302,7 @@ func (m *Model) checkSearchFile(msg fileSearchMsg, t filelink.Target, picked boo
 	return func() tea.Msg {
 		return m.jobs.run(func(ctx context.Context) tea.Msg {
 			unavailable, err := m.opts.FileSearch.Check(ctx, t)
-			return localCheckMsg{gen: msg.gen, key: msg.key, target: t, picture: msg.action,
+			return localCheckMsg{gen: msg.gen, target: t, picture: msg.action,
 				pictureTotal: msg.pictureTotal, picked: picked, unavailable: unavailable, err: err}
 		})
 	}

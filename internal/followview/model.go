@@ -350,7 +350,6 @@ type ActionResultMsg struct {
 }
 type localCheckMsg struct {
 	gen          uint64
-	key          string
 	target       filelink.Target
 	picture      markdownview.Action
 	pictureTotal int
@@ -656,7 +655,7 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 				// The person chose an exact displayed target. Layout and
 				// subsequent document reads do not change that choice.
 				choice := m.fileChoice
-				choice.gen, choice.key = m.gen, m.snapshot.Key
+				choice.gen = m.gen
 				return m, m.checkSearchFile(choice, target, true)
 			}
 			return m, nil
@@ -672,7 +671,7 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.opening = false
 		pictureCurrent := msg.picture.Kind != markdownview.IntentImage || m.pictureChoiceCurrent(msg.picture, msg.pictureTotal)
 		m.fileChoice = fileSearchMsg{}
-		if !pictureCurrent || m.source || (!msg.picked && (msg.gen != m.gen || msg.key != m.snapshot.Key)) {
+		if !pictureCurrent || m.source || (!msg.picked && msg.gen != m.gen) {
 			return m, nil
 		}
 		if msg.err != nil {

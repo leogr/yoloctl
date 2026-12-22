@@ -1,6 +1,6 @@
 # Markdown file and browser navigation
 
-Verification: `c002090eddcdca313757a08ecf853fbffc5779d6` and accompanying changes.
+Verification: `c002090eddcdca313757a08ecf853fbffc5779d6` and accompanying changes. Follow click lifetime rechecked on `fbaf9f243b18fe1dbcb90347032f792b94f52e5a` with accompanying changes.
 
 [FACT] Native Chat resolves an ordinary relative Markdown file link against
 the space’s pinned default workdir while covered by a current grant, then
@@ -35,7 +35,7 @@ and nonregular leaves and normalize macOS's `/tmp` alias.
 [FACT] A miss keeps the destination visible and names the searched roots
 on hover. Re-entering a missed or incomplete link or Show chip probes afresh using the same typed input. A completed exact refusal shows the direct Follow shared-folder remedy. An incomplete lookup admits no partial results and gives the retry hint when a root disappears or the measurement fails; an unreadable workdir declaration gives its full-path remedy. A
 click searches again and uses the same retry hint if a search root disappears during that lookup. One readable match opens in the TUI; a
-tie shows the full paths in **Choose a file**. On selection Chat and Follow recheck only the chosen file and its current origin. A Follow chooser keeps the displayed choices through resize and document edits; after a deliberate choice it checks that exact target even if the document refreshes again. A picture choice also retains its occurrence group count from Show and drops the preview if a render changes that count or removes the reference. A lost choice closes the
+tie shows the full paths in **Choose a file**. On selection Chat and Follow recheck only the chosen file and its current origin. A Follow chooser keeps the displayed choices through resize and document edits; after a deliberate choice it checks that exact target even if the document refreshes again. A direct Follow click likewise keeps its typed destination through document edits, with the original view generation and the exact target check. [15](#source-15) A picture choice also retains its occurrence group count from Show and drops the preview if a render changes that count or removes the reference. A lost choice closes the
 picker with the remedy to click the link again. A failed measurement
 reports the reader’s diagnostic and any remedy it supplies, including when checking a selected origin. Standalone Chat
 gives the TUI remedy on hover and on click for readable matches. A stale message,
@@ -86,7 +86,7 @@ source-view URL scanner retain their whitespace-word scan and trimming.
 1. <a id="source-1"></a> [Navigation context](../../internal/filelink/navigation.go#L20) — `Context`, `Resolve`, `Accept`, `AdmitDestinations`.
 2. <a id="source-2"></a> [CLI binding](../../cmd/yoloctl/file_navigation.go#L22) — `fileNavigation`, `registerFileNavigation`, `chatFileSearch`; `chat_view.go:174–205` (Chat binding), `follow.go:191–209` (bounded reader).
 3. <a id="source-3"></a> [Linked readers](../../internal/followview/navigation.go#L17) — `openBounded`, `HostProbe`, `VMReader.ProbeBatch`; `source.go:341–389` (grant lookup, call); `guest.go` `guestOpen`, `guestProbe`.
-4. <a id="source-4"></a> [Follow actions](../../internal/followview/links.go#L119) — `activateLink`, `browserKey`, `browserView`; model.go `work`, `Update`, `mouse`, `View`; pictures.go `pictureChoiceCurrent`, `keepDrawnPictures`.
+4. <a id="source-4"></a> [Follow actions](../../internal/followview/links.go#L119) — `activateLink`, `findFile`, `finishFileSearch`, `checkSearchFile`, `browserKey`, `browserView`; model.go `work`, `Update`, `mouse`, `View`; pictures.go `pictureChoiceCurrent`, `keepDrawnPictures`.
 5. <a id="source-5"></a> [Pure link mapping](../../internal/markdownview/gm_walk.go#L2219) — `link`, `autolink`, `emitPlainText`, `visibleLinkLabel`, `protectBareAddresses`; links.go `linkShape`; document.go `ParseOptions.Links` and `ShowLinks`; gm_addresses.go `gmLiteralAddresses`, `sameParsedLinks`.
 6. <a id="source-6"></a> [Chat admission and click](../../internal/chatui/file_links.go#L86) — `linkPolicy`, `settleFileLinks`, `clearFileAdmissions`, `checkedFile`, `chooseFile`; quote.go `quoteSource`, `rendered` and mouse.go `mouseUp`.
 7. <a id="source-7"></a> [Typed parent routing](../../internal/tui/tab_requests.go#L32) — `tabRequestHandler`, `chatFollowOrigin`, `handleFollowRequest`, `pinFollowSource`, `navigationForSource`; `tui.go:1231–1260` (generations), `termio/tabrequest.go:338–354` (target).
@@ -98,3 +98,5 @@ source-view URL scanner retain their whitespace-word scan and trimming.
 13. <a id="source-13"></a> [Chooser and scrolling rows](../../internal/chatui/overlay.go#L539) — `overlayLines`; `mouse.go:268–281` (re-entry probe).
 
 14. <a id="source-14"></a> [Declaration-only projection](../../cmd/yoloctl/controller_views.go#L316) — `space.workdirs`; strict grouping in space.go `workdirsForSpaceShowMode`, host-only registry in controller_internal.go, client in file_navigation.go `followWorkdirs`, follow.go `followDefault` and file_navigation_test.go.
+
+15. <a id="source-15"></a> [Direct click regression](../../internal/followview/direct_click_edit_test.go#L25) — content changes during search and exact-target checks; stale view generation remains refused.
