@@ -39,8 +39,8 @@ a declared API-key extraction fallback stored as an account secret. The
 operation copies once; it does not synchronize later host edits or own the
 agent's subsequent credential updates. [2](#source-2) [5](#source-5) [9](#source-9)
 
-[FACT] Secret set captures stdin or `--from-env` in the caller, then sends a
-private request payload. On a terminal it turns echo off, then prompts on
+[FACT] Secret set captures the first line of stdin, or every line of a
+`--from-env` value, in the caller, then sends a private request payload. On a terminal it turns echo off, then prompts on
 stderr and reads one line; Ctrl+C ends the read with the terminal restored and
 sends nothing. It never reads the controller root environment for a host
 variable. Secret edit files are private and local; optimistic revision

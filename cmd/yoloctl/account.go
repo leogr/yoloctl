@@ -755,8 +755,9 @@ func newAccountSecretSetCmd() *cobra.Command {
 		Long: `Sets secret KEY on an existing account in the selected space.
 This updates the controller-owned declaration and requires a running space.
 
-By default the value is read from stdin so it never appears in the process
-list; on a terminal it prompts and hides the input. Pass --from-env (no value)
+By default the value is the first line of stdin, so it never appears in the
+process list; on a terminal it prompts and hides the input. For a value with
+several lines, such as a private key, use --from-env. Pass --from-env (no value)
 to read from the environment variable named KEY, or --from-env=VAR to read from
 a differently-named variable. The value is never echoed or logged.
 
