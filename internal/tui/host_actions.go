@@ -310,13 +310,18 @@ func (m *model) browserCloseHit(mouse tea.Mouse) bool {
 	if mouse.Button != tea.MouseLeft || mouse.X < 0 || mouse.X != spaceview.DialogCloseColumn(m.width) {
 		return false
 	}
-	height := 1 + m.modalMaxContent(m.overlayMaxContentRows())
-	y := 0
+	rows, top := m.modalRows()
+	return len(rows) >= 3 && mouse.Y == top
+}
+
+// modalRows is the open prompt as painted, and its first screen row.
+func (m *model) modalRows() ([]string, int) {
 	if m.standalone {
-		height = m.viewRows()
-		y = height - len(m.browserPopup(height))
+		height := m.viewRows()
+		rows := m.browserPopup(height)
+		return rows, height - len(rows)
 	}
-	return height-y >= 3 && mouse.Y == y
+	return m.browserPopup(1 + m.modalMaxContent(m.overlayMaxContentRows())), 0
 }
 
 // imagePasteKey is a temporary input owner for one Ctrl+V press/release pair.

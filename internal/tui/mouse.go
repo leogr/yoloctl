@@ -198,12 +198,13 @@ func (m *model) handleMouse(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.browserDialog != nil {
 		switch msg.(type) {
 		case tea.MouseClickMsg:
+			// Every press here stays chrome-owned through its release.
+			m.ownPopupPress(mo.Button)
 			if m.browserCloseHit(mo) {
-				m.ownPopupPress(mo.Button)
 				cmd, _ := m.browserKey(tea.Key{Code: tea.KeyEscape})
 				return m, cmd
 			}
-			return m, nil
+			return m, m.presentClick(mo)
 		case tea.MouseWheelMsg:
 			switch mo.Button {
 			case tea.MouseWheelUp:

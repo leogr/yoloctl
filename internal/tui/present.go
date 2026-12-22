@@ -275,26 +275,7 @@ func (m *model) presentKey(k tea.Key) tea.Cmd {
 	case (k.Code == tea.KeyTab || k.Code == tea.KeyLeft || k.Code == tea.KeyRight) && mods&^tea.ModShift == 0:
 		c.run = c.ready && !c.run
 	case k.Code == tea.KeyEnter && mods == 0:
-		source := m.browserDialog.surface
-		run := c.run && c.ready
-		argv, env := c.argv, c.env
-		m.closePresent()
-		if !run {
-			return nil
-		}
-		// The view that asked must still be there: its exit may be
-		// queued behind this key.
-		home, p := m.tabs.Owner(func(p *panes.Pane) bool { return p.Session == source })
-		select {
-		case <-source.Done():
-			p = nil
-		default:
-		}
-		if p == nil || p.Exited {
-			m.postTabNotice(home, prettylog.KindNotice, "The view that asked has closed; nothing was run.")
-			return nil
-		}
-		return m.runPresented(argv, env, c.live)
+		return m.decidePresent(c.run)
 	case k.Code == tea.KeyUp:
 		c.scroll = max(c.scroll-1, 0)
 	case k.Code == tea.KeyDown:
@@ -305,6 +286,70 @@ func (m *model) presentKey(k tea.Key) tea.Cmd {
 		c.scroll += 5
 	}
 	return nil
+}
+
+// decidePresent closes the popup and, for Run as me, runs its command once.
+func (m *model) decidePresent(run bool) tea.Cmd {
+	c, source := m.browserDialog.present, m.browserDialog.surface
+	run = run && c.ready
+	argv, env := c.argv, c.env
+	m.closePresent()
+	if !run {
+		return nil
+	}
+	// The view that asked must still be there: its exit may be
+	// queued behind this key.
+	home, p := m.tabs.Owner(func(p *panes.Pane) bool { return p.Session == source })
+	select {
+	case <-source.Done():
+		p = nil
+	default:
+	}
+	if p == nil || p.Exited {
+		m.postTabNotice(home, prettylog.KindNotice, "The view that asked has closed; nothing was run.")
+		return nil
+	}
+	return m.runPresented(argv, env, c.live)
+}
+
+// presentClick takes a left press on a painted button of the popup, as Enter
+// does with that button focused. A press anywhere else does nothing.
+func (m *model) presentClick(mo tea.Mouse) tea.Cmd {
+	d := m.browserDialog
+	if d.present == nil || mo.Button != tea.MouseLeft {
+		return nil
+	}
+	rows, top := m.modalRows()
+	y := mo.Y - top
+	for _, run := range []bool{false, true} {
+		row, x, w := d.present.button(rows, run)
+		if w > 0 && y == row && mo.X >= x && mo.X < x+w {
+			return m.decidePresent(run)
+		}
+	}
+	return nil
+}
+
+// button finds a painted button in the popup's last rows, where only the
+// footer is; the command above may hold the same words.
+func (c *presentConfirm) button(rows []string, run bool) (row, x, w int) {
+	if !c.ready {
+		return 0, 0, 0
+	}
+	label := "Cancel"
+	if run {
+		label = "Run as me"
+	}
+	for y := len(rows) - 2; y >= max(len(rows)-3, 1); y-- {
+		line := ansi.Strip(rows[y])
+		if !strings.Contains(line, "Cancel") && !strings.Contains(line, "Run as me") {
+			break
+		}
+		if i := strings.Index(line, label); i > 0 {
+			return y, ansi.StringWidth(line[:i]) - 1, ansi.StringWidth(label) + 2
+		}
+	}
+	return 0, 0, 0
 }
 
 // presentScroll moves the popup's body by delta rows (the wheel).
