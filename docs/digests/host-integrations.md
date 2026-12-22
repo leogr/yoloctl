@@ -112,7 +112,8 @@ invisible characters and URLs beyond 8192 bytes. The host runs fixed argv for
 managed surface starts the read: installed Wayland `wl-paste`, otherwise X11
 `xclip` when DISPLAY is set, or fixed macOS AppleScript. Linux requests offered
 targets, preferring a single local
-PNG file URI, then PNG pixels, then an absolute PNG pathname; macOS tries an
+PNG file URI, then PNG pixels, then an absolute PNG pathname. One URI that
+names no local PNG leaves the pixels; several files paste nothing. macOS tries an
 alias before PNG. Alias-query expiry ends the paste. Missing images/backends
 preserve the encoded key pair.
 Image paste requires a compatible helper verified against the bound set's

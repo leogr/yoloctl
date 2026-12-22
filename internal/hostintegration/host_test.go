@@ -118,6 +118,56 @@ func TestHostImageReaderRequestsOfferedPNGTarget(t *testing.T) {
 	}
 }
 
+// A copied picture often names its source too. Its pixels are read when that
+// source is no PNG; one of several files is never picked.
+func TestHostImageReaderTakesThePixelsBesideAnotherFile(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux clipboard dispatch; no real desktop")
+	}
+	dir, data := t.TempDir(), imageFixture(t)
+	t.Setenv("PATH", dir)
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("DISPLAY", ":0")
+	t.Setenv("YOLOCTL_TEST_DIR", dir)
+	script := []byte("#!/bin/sh\ncase \"$*\" in\n*TARGETS*) printf 'text/uri-list\\ntext/plain\\n%s\\n' \"$YOLOCTL_TEST_PIXELS\";;\n*image/png*) /bin/cat \"$YOLOCTL_TEST_DIR/pixels\";;\n*) /bin/cat \"$YOLOCTL_TEST_DIR/uris\";;\nesac\n")
+	if err := os.WriteFile(filepath.Join(dir, "xclip"), script, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "copied.png"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	copied, err := filepath.EvalSymlinks(filepath.Join(dir, "copied.png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, uris, offered, path string
+		pixels                    []byte
+		want                      bool
+	}{
+		{"a JPEG file", "file:///home/me/photo.jpg\r\n", "image/png", "", data, true},
+		{"a web address", "https://example.com/photo\r\n", "image/png", "", data, true},
+		{"an empty list", "\r\n", "image/png", "", data, true},
+		{"the PNG file comes first", "file://" + copied + "\r\n", "image/png", copied, []byte("other"), true},
+		{"several files", "file:///a.png\r\nfile:///b.jpg\r\n", "image/png", "", data, false},
+		{"no pixels offered", "file:///home/me/photo.jpg\r\n", "image/jpeg", "", data, false},
+		{"broken pixels", "file:///home/me/photo.jpg\r\n", "image/png", "", []byte("no PNG"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("YOLOCTL_TEST_PIXELS", tc.offered)
+			for name, p := range map[string][]byte{"pixels": tc.pixels, "uris": []byte(tc.uris)} {
+				if err := os.WriteFile(filepath.Join(dir, name), p, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := ReadImage(context.Background())
+			if (err == nil) != tc.want || tc.want && (got.Path != tc.path || !bytes.Equal(got.Data, data)) {
+				t.Fatalf("path=%q, %d bytes, %v", got.Path, len(got.Data), err)
+			}
+		})
+	}
+}
+
 func TestHostImageReaderFallsBackToX11WithoutWaylandTool(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("Linux clipboard dispatch; no real desktop")

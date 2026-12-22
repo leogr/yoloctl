@@ -16,18 +16,11 @@ import (
 // expand shell text, resolve remote authorities, or take just one of many files.
 func clipboardFilePath(value string, uriList bool) string {
 	if uriList {
-		var item string
-		for line := range strings.SplitSeq(value, "\n") {
-			line = strings.TrimSuffix(line, "\r")
-			if line == "" || strings.HasPrefix(line, "#") {
-				continue
-			}
-			if item != "" {
-				return ""
-			}
-			item = line
+		items := uriListItems(value)
+		if len(items) != 1 {
+			return ""
 		}
-		value = item
+		value = items[0]
 	} else {
 		value = strings.TrimSuffix(strings.TrimSuffix(value, "\n"), "\r")
 	}
@@ -45,6 +38,17 @@ func clipboardFilePath(value string, uriList bool) string {
 		return ""
 	}
 	return value
+}
+
+// uriListItems returns the entries of a text/uri-list, without its comments.
+func uriListItems(value string) []string {
+	var items []string
+	for line := range strings.SplitSeq(value, "\n") {
+		if line = strings.TrimSuffix(line, "\r"); line != "" && !strings.HasPrefix(line, "#") {
+			items = append(items, line)
+		}
+	}
+	return items
 }
 
 // ValidImageFilePath is shared by both ends of the private reuse probe. Paths

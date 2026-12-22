@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -111,14 +112,7 @@ func ReadImage(ctx context.Context) (ClipboardImage, error) {
 	}
 	types := strings.Fields(string(list))
 	for _, target := range []string{"text/uri-list", "image/png", "text/plain;charset=utf-8", "text/plain", "UTF8_STRING"} {
-		offered := false
-		for _, kind := range types {
-			if kind == target {
-				offered = true
-				break
-			}
-		}
-		if !offered {
+		if !slices.Contains(types, target) {
 			continue
 		}
 		limit := MaxImageBytes
@@ -140,6 +134,10 @@ func ReadImage(ctx context.Context) (ClipboardImage, error) {
 		}
 		if path := clipboardFilePath(string(p), target == "text/uri-list"); path != "" {
 			return readImageFile(path)
+		}
+		// A copied picture can also name its source, which need not be a PNG.
+		if target == "text/uri-list" && len(uriListItems(string(p))) < 2 && slices.Contains(types, "image/png") {
+			continue
 		}
 		// Multi-file selections and non-image text are not partial imports.
 		return ClipboardImage{}, ErrNoImage
