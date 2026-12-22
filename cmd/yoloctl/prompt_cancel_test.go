@@ -141,7 +141,8 @@ func askedRetry(ctx context.Context, scenario string) error {
 func TestQuestionEndsWithItsCommand(t *testing.T) {
 	if scenario := os.Getenv(questionEnv); scenario != "" {
 		err := askedCommand(t, scenario)
-		fmt.Printf("COMMAND-ENDED: status %d: %v\n", classifyError(err), err)
+		// A PTY read can stop between error lines. Publish completion last.
+		fmt.Printf("status %d: %v\nCOMMAND-ENDED:\n", classifyError(err), err)
 		return
 	}
 	const interrupted = "status 2: the shared image build was interrupted (job job-1)"
@@ -181,7 +182,7 @@ func TestQuestionEndsWithItsCommand(t *testing.T) {
 			} else {
 				command.press(tc.keys)
 			}
-			command.await("COMMAND-ENDED: ")
+			command.await("COMMAND-ENDED:")
 			command.await(tc.want)
 			if _, after, _ := strings.Cut(command.shown(), asks); strings.Contains(after, "[y/N]") || strings.Contains(after, "TOUCHED") {
 				t.Fatalf("went on: %q", after)
