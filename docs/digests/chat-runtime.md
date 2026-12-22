@@ -94,7 +94,7 @@ through the second RPC. [13](#source-13) [14](#source-14) [15](#source-15)
 7. <a id="source-7"></a> [Observation](../../cmd/yoloctl/chat_observation.go#L30-L165) — bounded snapshot reads.
 8. <a id="source-8"></a> [Open](../../cmd/yoloctl/chat_open.go#L17) — inspect-first decision.
 9. <a id="source-9"></a> [Native chat environment](../../internal/agentbox/openshell_chat_environment_linux.go#L10-L45) — `retainChatEnvironment`; called after chat option assembly in `openshell_create_linux.go`. `openshell_chat_environment_linux_test.go` covers actual plan/bootstrap, account secrecy, reserved collisions and unchanged no-injection/server selection.
-10. <a id="source-10"></a> [Server socket readiness](../../cmd/yoloctl/chat_runtime.go#L548) — `waitManagedServer`, called by the service start and reload in chat_service.go.
+10. <a id="source-10"></a> [Server socket readiness](../../cmd/yoloctl/chat_runtime.go#L558) — `waitManagedServer`, called by the service start and reload in chat_service.go.
 11. <a id="source-11"></a> [Backend selection](../../cmd/yoloctl/chat_service.go#L32) — selection, status, launch and reload. The host opener's upgrade remedy is in chat_open.go.
 12. <a id="source-12"></a> [Control peer](../../cmd/yoloctl/chat_service_peer_linux.go#L16) — PID, executable and credentials. Guest projection is in vmguest/chat_service_linux.go.
 13. <a id="source-13"></a> [Enrollment target](../../cmd/yoloctl/chat_enrollment_target.go#L108) — target admission and exact run.

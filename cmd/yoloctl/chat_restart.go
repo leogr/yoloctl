@@ -321,3 +321,21 @@ func withoutExportAdvice(err error) error {
 	}
 	return errors.New(strings.ReplaceAll(err.Error(), advice, ""))
 }
+
+const (
+	chatSilentFact       = "The chat service in %s did not answer within two minutes. "
+	chatSilentHostRemedy = "To restart it, run yoloctl chat ensure --restart --space %s. This disconnects everyone and keeps the room's history, memberships and credentials."
+)
+
+// chatEnsureSilentRemedy names the restart when the service did not answer an
+// explicit chat ensure. It may have exited meanwhile, so the text does not say
+// that it runs. Only the host can restart it. Every other result is kept.
+func chatEnsureSilentRemedy(ctx context.Context, space string, err error) error {
+	if silent := (chatServiceSilent{}); !errors.As(err, &silent) {
+		return err
+	}
+	if currentControllerPrincipal(ctx).Admin() {
+		return chatRestartf(chatSilentFact+chatSilentHostRemedy, space, space)
+	}
+	return chatRestartf(chatSilentFact+"%s", space, chatRestartHostError(space))
+}

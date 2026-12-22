@@ -40,6 +40,12 @@ and the same launch afterwards. History, memberships, credentials and the
 file limit are kept; live connections break. [4](#source-4) [6](#source-6)
 [7](#source-7)
 
+[FACT] A plain `chat ensure` whose service does not answer within the
+two-minute wait, silent or exited, names this restart for its space, and what it disconnects. An
+operator box is told to ask the person on the host. The caller's own
+cancellation or deadline, and `--restart` itself, get no such advice.
+[8](#source-8)
+
 ## Sources
 
 1. <a id="source-1"></a> [CLI](../../cmd/yoloctl/chat.go#L129) — `runChatRestart`, `chatRestartInBox`; the `restart` branch of `ensure.RunE` (L40).
@@ -49,3 +55,4 @@ file limit are kept; live connections break. [4](#source-4) [6](#source-6)
 5. <a id="source-5"></a> [Stop check](../../internal/vmservice/chat.go#L82) — `QuiesceChatForArchive`; vmguest chat_archive_linux.go `quiesceChatForArchive`, chat_lima_linux.go `quiesceLimaChat`.
 6. <a id="source-6"></a> [Cold start](../../cmd/yoloctl/chat_service.go#L219) — `startManagedChatService`, shared with `ensureManagedChatService`.
 7. <a id="source-7"></a> [Tests](../../cmd/yoloctl/chat_restart_test.go#L25) — `TestChatRestartWordsAreTheApprovedOnes` through `TestChatRestartLineIsNeverOneClick` (L407); the restart case of `TestLegacyRoomGetsTheOneRemedyAtEveryBoundary` in chat_legacy_boundary_test.go.
+8. <a id="source-8"></a> [Silent service](../../cmd/yoloctl/chat_restart.go#L325-L341) — `chatEnsureSilentRemedy`; `chatServiceSilent` and `waitManagedServer` in chat_runtime.go; chat_silent_service_test.go.

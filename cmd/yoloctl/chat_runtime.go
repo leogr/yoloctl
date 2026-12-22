@@ -188,6 +188,9 @@ func runControllerChatRuntime(ctx context.Context, req controller.Request, out, 
 	if restart {
 		return true, restartManagedChatService(ctx, req.Space, store, out, notice, publishRoles)
 	}
+	if req.Method == "chat.ensure" {
+		defer func() { result = chatEnsureSilentRemedy(ctx, req.Space, result) }()
+	}
 	if input.ExpectedRoom != "" {
 		room, err := store.Load()
 		if err != nil {
@@ -545,26 +548,39 @@ func applyManagedMembership(ctx context.Context, store managedchat.Store, r *man
 var managedServerReadyTimeout = 2 * time.Minute
 var managedServerStatusAttempt = 10 * time.Second
 
-func waitManagedServer(ctx context.Context, control managedchat.Control) (managedchat.Applied, error) {
-	ctx, cancel := context.WithTimeout(ctx, managedServerReadyTimeout)
+// chatServiceSilent is the end of that wait itself, never the caller's
+// cancellation or deadline. Only an explicit chat ensure adds a remedy.
+type chatServiceSilent struct{}
+
+func (chatServiceSilent) Error() string { return context.DeadlineExceeded.Error() }
+func (chatServiceSilent) Unwrap() error { return context.DeadlineExceeded }
+
+func waitManagedServer(caller context.Context, control managedchat.Control) (managedchat.Applied, error) {
+	ctx, cancel := context.WithTimeout(caller, managedServerReadyTimeout)
 	defer cancel()
+	ended := func() error {
+		if caller.Err() != nil {
+			return caller.Err()
+		}
+		return chatServiceSilent{}
+	}
 	for {
 		try, stop := context.WithTimeout(ctx, managedServerStatusAttempt)
 		status, err := control.Call(try, "status")
-		expired := errors.Is(err, context.DeadlineExceeded) && try.Err() == context.DeadlineExceeded
 		stop()
 		if err == nil {
 			return status, status.Validate()
 		}
 		if ctx.Err() != nil {
-			return status, ctx.Err()
+			return status, ended()
 		}
-		if !expired && !chatControlNotListening(err) {
+		// A dial can report its deadline just before the context does.
+		if !errors.Is(err, context.DeadlineExceeded) && !chatControlNotListening(err) {
 			return status, err
 		}
 		select {
 		case <-ctx.Done():
-			return status, ctx.Err()
+			return status, ended()
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
