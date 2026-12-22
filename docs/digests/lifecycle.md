@@ -3,6 +3,7 @@
 Verification: `0bfec5a3ac693f226a04d280634025bf35d66e1a` and accompanying changes (saved-declaration errors); `4bc09137374e91d374ba6454cd8cef3d3da44240` and accompanying changes (installer consent removal); exact inspect selection at `820e87cf0fdec4c48c82d51eb2a8296504b61b01` and accompanying changes; runtime target selection at `9169119ca6b27e530064dc49b8b7a1d06c17397b` and accompanying changes; box start/stop results at `19fe5134273d38642397a288132586b4e94dcd10` and accompanying changes; other facts at `1d265df3`; re-read cited sources when changing behavior; holding and source symbols re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`; legacy DNAT PATH at `f3a4aa1` and accompanying changes. nerdctl inspect sources re-read at `fcd4a112` and accompanying changes; busy namespace unmount after a stop at `ce84dbee72fc9441110b929d9a986eb0799dfb05` and accompanying changes. Tmpfs mounts verified on `a95644f7856d929890704d80f6652933cad1ff4e` and accompanying changes. Restart extraction anchors re-read at `df91933d7` and accompanying changes. Requested-change planning re-read at `5898f5a36b6527d8d8409993c1eae7e100e8b08e` and accompanying changes. Agentless-entry remedy and membership preservation re-read at `376984ade85a19d853e3448e972c4a8022f4ac46` and accompanying changes; conversation retention re-verified on `c002090ed` and accompanying changes.
 Go producer references verified against `98fd14d8` and accompanying changes.
 Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
+Box removal verified at `8610d5a33463` and accompanying changes.
 
 Native stop and smoke verified against `9829771d01bcb3ca14f7ec99e8b064f6ac77d4ba`
 and accompanying changes.
@@ -96,8 +97,10 @@ Native commands use the local sandbox SSH launch path.
 container or declaration cleanup. An unavailable space or failed container listing
 aborts, including with `--force` or `--keep-manifest`; it cannot become successful
 declaration-only deletion. A confirmed absent container still permits normal
-cleanup; failed and partial inventories are regression-tested to leave
-declaration bytes unchanged. [20](#source-20) [21](#source-21)
+cleanup. For legacy and privileged boxes, removal looks up the name again.
+If removal fails, cleanup of data and the declaration proceeds only when
+that lookup confirms the named container is absent.
+[20](#source-20) [21](#source-21) [52](#source-52) [53](#source-53)
 
 [FACT] Native confined stop uses `nerdctl stop` on the exact container ID.
 The helper handles TERM as PID 1, reaps both children and exits 0 on clean
@@ -184,7 +187,7 @@ physical power loss.
 17. <a id="source-17"></a> [scripts/smoke/box-stop.sh](../../scripts/smoke/box-stop.sh#L1) — isolated graceful shutdown acceptance.
 18. <a id="source-18"></a> [internal/sandbox/stop_test.go](../../internal/sandbox/stop_test.go#L18) — SSH request, timeout and fallback tests.
 19. <a id="source-19"></a> [OpenShell v0.0.72 process runner](https://github.com/NVIDIA/OpenShell/blob/v0.0.72/crates/openshell-supervisor-process/src/run.rs) — supervised entrypoint wait/cleanup.
-20. <a id="source-20"></a> [cmd/yoloctl/agentbox_destroy.go](../../cmd/yoloctl/agentbox_destroy.go#L49-L55) — `newAgentboxDestroyCmd` requires `RuntimeInventory` before teardown.
+20. <a id="source-20"></a> [cmd/yoloctl/agentbox_destroy.go](../../cmd/yoloctl/agentbox_destroy.go#L49-L180) — `newAgentboxDestroyCmd` checks the inventory and the removal result before data and declaration cleanup.
 21. <a id="source-21"></a> [cmd/yoloctl/agentbox_test.go](../../cmd/yoloctl/agentbox_test.go#L30) — `TestAgentboxDestroyUncertainRuntimePreservesDeclaration`: inventory failures, force/keep-manifest combinations.
 22. <a id="source-22"></a> [Inspector regressions](../../internal/agentbox/live_inspect_test.go#L21) — convergence, drift and refusal.
 23. <a id="source-23"></a> [Inspect selection](../../internal/container/container.go#L739-L869) — `parseContainerIP`, `parseInspect`, `selectInspectEntry`;
@@ -226,3 +229,5 @@ physical power loss.
 50. <a id="source-50"></a> [Feature comparison](../../cmd/yoloctl/agentbox_reconcile.go#L1341-L1361) — `applySetOptions`.
 
 51. <a id="source-51"></a> [Team apply failure](../../cmd/yoloctl/chat_team_membership.go#L443-L483) — `warnRetainedTeamPermissions`, `teamAllocationFailure`; caller `applyBoxChange` records the successful enrollment hook and allocation.
+52. <a id="source-52"></a> [Named lookup](../../internal/container/container.go#L639-L652) — `Client.Remove` calls `ResolveContainerID` in target.go L26–41.
+53. <a id="source-53"></a> [Absence check](../../cmd/yoloctl/box_missing.go#L73-L84) — `containerAbsenceProven` accepts named absence or the selector's typed prefix-only result. `TestBoxDestroyNeedsProofOfContainerAbsence` in agentbox_destroy_failure_test.go covers both.

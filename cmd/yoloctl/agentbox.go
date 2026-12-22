@@ -3192,9 +3192,9 @@ keep the installed version.
 	return cmd
 }
 
-// isContainerGone reports whether a nerdctl error means the container
-// doesn't exist (already removed / never created), so destroy can treat
-// it as benign and continue cleaning up the declaration + VM dirs.
+// isContainerGone recognizes broad hints of a missing container. Other
+// resources can produce the same diagnostics. For destructive cleanup,
+// use containerAbsenceProven on the named inspection.
 func isContainerGone(err error) bool {
 	if err == nil {
 		return true

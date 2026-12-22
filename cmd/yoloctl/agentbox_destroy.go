@@ -106,16 +106,16 @@ are preserved.`,
 				if err := port.UnforwardAgentbox(cmd.Context(), c, name); err != nil {
 					return fmt.Errorf("port forward cleanup for %s: %w", name, err)
 				}
-				// A missing container is not a failure: destroy must still
-				// clean up the declaration + VM dirs (that "configured but no
-				// runtime" stale state is exactly what this removes). Only a
-				// genuine removal error aborts.
+				// A missing container still permits cleanup. Remove looks
+				// up the name again, so require proof of absence there too.
+				// A missing snapshot or tool can also produce "not found"
+				// while the container still runs.
 				if resolved.Runtime != boxstate.RuntimeMissing {
 					if !force && resolved.Runtime == boxstate.RuntimeRunning {
 						_ = sandbox.Stop(cmd.Context(), c, name)
 					}
 					if err := c.Remove(cmd.Context(), name, force); err != nil {
-						if !isContainerGone(err) {
+						if !containerAbsenceProven(cmd.Context(), name, err) {
 							return err
 						}
 						cliNotice(logging.Box, "box %s has no running container; cleaning up its declaration and VM state", name)
