@@ -378,7 +378,7 @@ func observedView(o *Observed) *ObservedView {
 		}
 		// Every field but Session, which only scopes a resume's carry (see
 		// Carried) and is not part of the view's output.
-		view := ObservedValueView{Value: v.Value, Kind: v.Kind, ListVersion: v.ListVersion, ListSource: v.ListSource, Provider: v.Provider, Source: v.Source, At: v.At, ReadAt: v.ReadAt}
+		view := ObservedValueView{Value: v.Value, Label: v.Name, Kind: v.Kind, ListVersion: v.ListVersion, ListSource: v.ListSource, Provider: v.Provider, Source: v.Source, At: v.At, ReadAt: v.ReadAt}
 		if v.Kind == observe.EffortDefault || v.Kind == observe.EffortUnreported {
 			view.Value = "default"
 		}

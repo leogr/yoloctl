@@ -39,14 +39,14 @@ interpreter. [3](#source-3) [13](#source-13) [15](#source-15)
   state, parent PID, UTC time and `dur_ms`. Notification keeps only state
   and its envelope (event, session ID, PID, time and duration).
 - Status lines: event `statusline`, `wrapped`, an optional `handover` reason,
-  session ID, the full selection read of `model.id` and the presence and value of `effort.level`, `version` and `dur_ms`. A model-only hook cannot fill the selection; a switch waits for the next full status line. Context is
+  session ID, the full selection read of `model.id` and the presence and value of `effort.level`, `model.display_name` beside a kept ID, `version` and `dur_ms`. A model-only hook cannot fill the selection; a switch waits for the next full status line. Context is
   `context_window_size` with an integer `used_percentage` (kept only as a pair).
   `ctx_used` is the sum of `current_usage` input, cache-creation and cache-read
   tokens, kept only when all three are integers (the documented basis of the
   percentage).
 - Values the reader would refuse are left out, not written as invalid: an
-  effort outside the reader's enumeration, or a non-printable model or
-  version.
+  effort outside the reader's enumeration, or a non-printable model, model
+  name or version.
 [4](#source-4) [5](#source-5)
 
 [FACT] A status line also keeps two optional groups. The plan:
@@ -145,7 +145,7 @@ facts of that version, not a contract. [6](#source-6) [7](#source-7) [8](#source
 10. <a id="source-10"></a> [Official hooks reference](https://code.claude.com/docs/en/hooks#notification) — Notification timing/types, `stop-input` arrays and `stopfailure-input`, checked 2026-10-28.
 
 11. <a id="source-11"></a> [Capture limits](../../internal/agentsession/observe/testdata/claude-2.1.312-state/SOURCE.txt#L1-L17) — raw hashes, normalization, exec scope and remaining synthetic cases.
-12. <a id="source-12"></a> [Plan and session groups](../../helpers/agent-observe/src/claude.rs#L306-L348) — `plan_session`; `SESSION_KEYS`, `PLAN_KEYS` and `encode` in src/writer.rs L23-L37 and L136; `used_percent`, `epoch` in src/plan.rs; drop order in writer.rs test `long_lines_lose_the_session_group_then_the_plan_group`.
+12. <a id="source-12"></a> [Plan and session groups](../../helpers/agent-observe/src/claude.rs#L341-L380) — `plan_session`; `SESSION_KEYS`, `PLAN_KEYS` and `encode` in src/writer.rs L23-L37 and L136; `used_percent`, `epoch` in src/plan.rs; drop order in writer.rs test `long_lines_lose_the_session_group_then_the_plan_group`.
 13. <a id="source-13"></a> [Program set](../../internal/browserbridge/pair.go#L38-L134) — `ObserveName`, `readPair`; `members` and `verifyPair` in install_linux.go L261-L400; built by helpers/browser-bridge/build.py.
 14. <a id="source-14"></a> [Claude hook](../../helpers/agent-observe/src/claude.rs#L136-L248) — `add_prompt`, `prompt_key`, `correlate`, `hook`; helpers/agent-observe/reporter_linux_test.go `TestAgentObserveQuestion`.
 15. <a id="source-15"></a> [Mode by name](../../helpers/agent-observe/src/lib.rs#L63-L85) — `run` selects the mode by the name the program was called by.

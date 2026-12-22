@@ -8,8 +8,9 @@ the name row. Each part is left out when uncertain, so the line may be empty. It
 an `unverified` label, a staleness marker, the context window or an effort
 without its model. A trusted human's line instead reads
 `human`, then any away reason. The model comes first, so a
-narrow panel truncates the away reason. Only known Claude model IDs get
-friendly names; others stay raw, sanitized to one line of at most 64 cells. Nothing is inferred from an agent name, a provider default
+narrow panel truncates the away reason. The model reads as the
+name its report or the agent's own list gives it; without one, four known Claude IDs get
+friendly names and others stay raw. Each is sanitized to one line of at most 64 cells. Nothing is inferred from an agent name, a provider default
 or launch arguments. [1](#source-1) [2](#source-2) [6](#source-6)
 
 [FACT] The line shows a model only while it is an agent observation and the

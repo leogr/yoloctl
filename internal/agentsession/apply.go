@@ -391,7 +391,7 @@ func applySelection(o *Observed, ob observe.Observation, source, session, curren
 		o.Model, o.Effort = nil, nil
 		return true
 	}
-	o.Model = &ObservedValue{Value: ob.Model, Provider: ob.ModelProvider, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt, Session: session}
+	o.Model = &ObservedValue{Value: ob.Model, Name: ob.ModelName, Provider: ob.ModelProvider, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt, Session: session}
 	o.Effort = &ObservedValue{Value: ob.Effort, Kind: ob.EffortKind, Source: source, At: ob.AgentTS, ReadAt: ob.ReadAt, Session: session}
 	return true
 }

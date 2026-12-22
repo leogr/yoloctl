@@ -551,7 +551,7 @@ func TestParticipantsShowObservedModelAndEffortOnly(t *testing.T) {
 		"mson":   {Model: RuntimeValue{Value: "claude-sonnet-5-5", Source: SourceHook}, Note: "the agent has not reported every value"},
 		"msol":   {Effort: RuntimeValue{Value: "low", Source: SourceHook}, Context: ctx, Note: "the agent has not reported every value"},
 		"mqa":    {Note: "no agent reports for this box"},
-		"mfable": {Model: RuntimeValue{Value: "claude-fable-5-1", Source: ""}, Context: &RuntimeContext{Size: 1000000, Used: -1, Percent: 4}},
+		"mfable": {Model: RuntimeValue{Value: "claude-fable-5-2", Label: "Fable 5.2", Source: ""}, Context: &RuntimeContext{Size: 1000000, Used: -1, Percent: 4}},
 		"mleo":   {Model: RuntimeValue{Value: "forged", Source: SourceStatusLine}},
 	}})
 	summary := func(account string) string { return m.runtimeSummary(m.identify("", account), now) }
@@ -561,7 +561,7 @@ func TestParticipantsShowObservedModelAndEffortOnly(t *testing.T) {
 		{"mson", "Sonnet 5.5", "Sonnet 5.5"},                       // 3
 		{"msol", "", ""},                                           // 4: effort only
 		{"mqa", "", ""},                                            // 5: no reports
-		{"mfable", "Fable 5.1", "Fable 5.1"},                       // 6: model and context, no source
+		{"mfable", "Fable 5.2", "Fable 5.2"},                       // 6: model and context, no source
 		{"mnew", "", ""},                                           // 7: nothing known
 		{"mcx", "", "lunch"},                                       // 8
 		{"mleo", "", "human"},                                      // 10: human, even with a forged value
@@ -582,7 +582,7 @@ func TestParticipantsShowObservedModelAndEffortOnly(t *testing.T) {
 	out := view(m)
 	// The second row starts under the name (memberIndent), so it keeps two
 	// more cells than with the glyph tile.
-	if !strings.Contains(out, "Opus 5.5 (max) · revi…") || !strings.Contains(out, "Fable 5.1") {
+	if !strings.Contains(out, "Opus 5.5 (max) · revi…") || !strings.Contains(out, "Fable 5.2") {
 		t.Fatalf("panel:\n%s", out)
 	}
 	// Only the three trusted humans' rows read "human"; no box row does.

@@ -98,7 +98,8 @@ Each line is decoded strictly against the writer's schema:
   context above 100% when the token counts reproduce it;
 - `source` only on SessionStart: startup, resume, fork, clear or compact;
 - an enumerated effort, including Pi’s `off`; a full read with an explicitly absent level has `effort_kind`, distinct from a missing half of the pair;
-- a model of at most 128 printable bytes;
+- a model of at most 128 printable bytes; on a `statusline` line also the agent's
+  own name for that model (`model_name`), within the same limit;
 - an RFC 3339 timestamp, and `dur_ms` within 0–60 000 (0–130 000 on a Codex
   `plan` line, whose read has a two-minute wait of its own);
 - `wrapped` on `statusline` lines only, which alone may carry a `handover`
@@ -168,7 +169,7 @@ from OpenCode's picker, and the step that ran is a separate value. [29](#source-
 8. <a id="source-8"></a> [Feature](../../internal/features/agent_observe.go#L1-L171) — `AgentObserveProgram`, status line, async hooks, `agentObserveLinks` and drop-in.
 9. <a id="source-9"></a> [Writer](../../helpers/agent-observe/src/lib.rs#L1-L90) — mode by name in `run`, the C `main` in src/main.rs; `record`, `statusline_record` in src/claude.rs, `record` in src/codex.rs, `locked`, `take`, `append` in src/writer.rs; only used values decoded in src/payload.rs; set member `ObserveName` in internal/browserbridge/pair.go.
 10. <a id="source-10"></a> [Catalog entry](../../internal/features/features.go#L118-L122) — `yolo.agent.observe`.
-11. <a id="source-11"></a> [Reader](../../internal/agentsession/observe/read.go#L1-L594) — `Health`, `Context`, `StatusLine`, `Query`, the states, `Cursor`, `Observation`, `Read`, `listEvents`, `wireEvent`, `parseLine`.
+11. <a id="source-11"></a> [Reader](../../internal/agentsession/observe/read.go#L1-L661) — `Health`, `Context`, `StatusLine`, `Query`, the states, `Cursor`, `Observation`, `Read`, `listEvents`, `wireEvent`, `parseLine`.
 12. <a id="source-12"></a> [Substrate regressions](../../internal/agentsession/observe/observe_test.go#L1-L1130) — root, generations, exhaustion recovery, reader, status line and query validation, the Claude and Codex vectors.
 13. <a id="source-13"></a> [Writer regressions](../../helpers/agent-observe/reporter_linux_test.go#L230-L813) — the reporter's test build, its lines read by the reader's own line check: fixtures, skipped values, status line, hand-over and settings lookup, the question marker, Codex mode and its daemon read, OpenCode, rotation, lock contention, a linked generation and a short write; unit tests in its src; links in internal/features/agent_observe_test.go.
 14. <a id="source-14"></a> [Binding regressions](../../internal/agentbox/observe_test.go#L1-L128) — bind, overlap, runtime remount, destroy, no recreate reason.
@@ -186,7 +187,7 @@ from OpenCode's picker, and the step that ran is a separate value. [29](#source-
 26. <a id="source-26"></a> [Codex composition](../../internal/agentbox/codex_projection.go#L863-L899) — `composeCodexRequirements`. Verified at `821c3af0d2fa`.
 27. <a id="source-27"></a> [Inspect projection](../../cmd/yoloctl/agentbox_inspect.go#L188-L212) — `buildInspectModelResolution` and `inspectModelObservation`;
     [matching live report](../../cmd/yoloctl/agentbox_inspect.go#L527-L536) and [human output](../../cmd/yoloctl/agentbox_inspect.go#L889-L931). Verified at `821c3af0d2fa`.
-28. <a id="source-28"></a> [Reported effort values](../../internal/agentsession/observe/read.go#L501-L505) — `efforts`, checked at L543.
+28. <a id="source-28"></a> [Reported effort values](../../internal/agentsession/observe/read.go#L549) — `efforts`, checked at L606-L623.
 29. <a id="source-29"></a> [OpenCode runtime views regression](../../cmd/yoloctl/opencode_runtime_test.go#L22) — distinct submitted, picked and executed values.
 
 30. <a id="source-30"></a> [Selector and snapshot reader](../../internal/agentsession/observe/launch.go#L26-L241) — `LaunchSelector`, `PrepareLaunch`, `ReadLaunchSnapshot`, `ReadLaunchQueryTarget`. Re-read on `b2a4c8191` and accompanying changes.

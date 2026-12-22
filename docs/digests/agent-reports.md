@@ -62,7 +62,7 @@ is lost. [14](#source-14)
 - The first main report of another conversation than the assigned one is kept
   as the launch's divergence, even after a return to the assigned ID. It is
   shown as a switch and refuses nothing; a new launch or retirement clears it.
-- Claude and agy status lines, Codex thread queries and Pi's foreground extension supply one model and effort result in a complete read. Partial hooks cannot fill a pair. Switches, incomplete full reads, contradictory newer legacy status lines and conflicting equal-time pairs withdraw it. An absent level in a complete read has a distinct representation from a filtered value. Each group carries its source and times. [15](#source-15) [16](#source-16) [17](#source-17) [18](#source-18)
+- Claude and agy status lines, Codex thread queries and Pi's foreground extension supply one model and effort result in a complete read. Partial hooks cannot fill a pair. Switches, incomplete full reads, contradictory newer legacy status lines and conflicting equal-time pairs withdraw it. A Claude status line also gives the model's readable name: views show it, while every comparison and resume uses the ID. An absent level in a complete read has a distinct representation from a filtered value. Each group carries its source and times. [15](#source-15) [16](#source-16) [17](#source-17) [18](#source-18)
 - A `statusline` or `query` line may also give the plan (usage windows and
   plan name) and the session totals (cost with its estimate label, lines
   changed, prompt cache); a Codex `plan` line gives only the plan, applied
@@ -86,12 +86,12 @@ is lost. [14](#source-14)
 - Health is the worst read of the generation and never changes an outcome.
 [4](#source-4) [5](#source-5)
 
-[FACT] Known limit of the plan and session groups, only after a space is
+[FACT] Known limit of the plan and session groups and the model name, only after a space is
 moved back to an older yoloctl build (an older CLI selecting its own
 controller with `space start --update-controller` while a newer box runs):
 the reader decodes lines with unknown fields refused and the stored record
 with strict YAML. So the older reader refuses each **whole line** that
-carries the new groups, that line's model, effort and context included (the
+carries one of them, that line's model, effort and context included (the
 previous values stay; hook lines are unaffected). And it cannot read **the
 record** once it holds them: `box session` still prints its view (JSON too),
 says "record unavailable" and exits nonzero; starting a tracked session can
@@ -156,7 +156,7 @@ with the box's next `yoloctl box recreate NAME`. [1](#source-1) [6](#source-6) [
 8. <a id="source-8"></a> [Public view](../../internal/agentsession/status.go#L91-L428) — `ObservedView`, `DivergenceView`, `ObservedValueView`, `ContextView`, `StateView`, `observedView`; the view fold in `Describe`, `notes`/`Lines` (box session text), `ContextView.text` and `Line`; key set in cmd/yoloctl/box_session_test.go `checkConversationShape`.
 9. <a id="source-9"></a> [Claude state reporter](claude-reporter.md) — hook state mapping, Notification allowlist and subagent exclusion.
 10. <a id="source-10"></a> [Plan and session groups](../../internal/agentsession/observe/plan.go#L1-L179) — `Plan`, `Session`, `wireEvent.plan`/`session`, `planEvents`, `epoch`, `StorableTime`; `ObservedPlan`, `ObservedSession` and their checks in internal/agentsession/record.go L252-L351, the group fold in apply.go `applyLine`; `TestApplyKeepsEachGroupUntilAReportCarriesIt`, `TestApplyAPlanLineChangesOnlyThePlan`, `TestApplyCarriesResetCreditsAndUsageBlockedOnlyWhenPresent`, `TestReadKeepsPlanReadingsAndPartialGroups`, `TestReadChecksTheResetCreditsAndUsageAllowed`; the writer `write` in helpers/agent-observe/src/writer.rs L72–L96.
-11. <a id="source-11"></a> [Strict decoding](../../internal/agentsession/observe/read.go#L514-L526) — `parseLine` with `DisallowUnknownFields`; record `strictyaml.Decode` in internal/agentsession/record.go; the Rust writer in helpers/agent-observe/src/writer.rs and the recreate rule in docs/digests/claude-reporter.md.
+11. <a id="source-11"></a> [Strict decoding](../../internal/agentsession/observe/read.go#L565-L661) — `parseLine` with `DisallowUnknownFields`; record `strictyaml.Decode` in internal/agentsession/record.go; the Rust writer in helpers/agent-observe/src/writer.rs and the recreate rule in docs/digests/claude-reporter.md.
 12. <a id="source-12"></a> [Ownership scan](../../cmd/yoloctl/session_identity.go#L247-L284) — `checkOwner` loads every other box's record with `agentsession.Load` before comparing account, agent and format.
 13. <a id="source-13"></a> [Program set delivery](../../internal/browserbridge/pair.go#L95-L102) — the reporter checked against its build receipt; the set embedded per architecture in embed_linux_amd64.go and embed_linux_arm64.go (L5-L10), installed by `Install` in install_linux.go (L19-L35) and mounted read-only by `addBrowserMount` in internal/agentbox/browser.go (L87-L93); the links in `agentObserveLinks` (internal/features/agent_observe.go L153-L166) to `AgentObserveProgram` (L12-L16); verified at `1f405f25`.
 14. <a id="source-14"></a> [Space stop report fold](../../cmd/yoloctl/session_observe.go#L126-L171) — `foldLaunchReports`, `foldableLaunch`; `stopSpaceBoxes` in cmd/yoloctl/space_lifecycle.go L128–173, `stop-workloads` guard and catalog in cmd/yoloctl/controller_internal.go L275–309; cmd/yoloctl/bughunt_sessions4_test.go L16–135 (shutdown regressions).

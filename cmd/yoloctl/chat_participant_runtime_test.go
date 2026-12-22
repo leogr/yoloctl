@@ -482,7 +482,7 @@ func TestChatWaitingReportSurvivesControllerUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	marker := f.marker[cfg.Name]
-	f.reports[1] = []observe.Observation{{Offset: 10, Event: observe.StatusLine, SessionID: rec.Assigned.ID, Model: "claude-opus-5-5", Effort: "high", SelectionRead: true, AgentTS: time.Unix(10, 0).UTC()},
+	f.reports[1] = []observe.Observation{{Offset: 10, Event: observe.StatusLine, SessionID: rec.Assigned.ID, Model: "claude-opus-5-5", ModelName: "Opus 5.5", Effort: "high", SelectionRead: true, AgentTS: time.Unix(10, 0).UTC()},
 		{Offset: 20, Event: "Notification", State: observe.StateWaitingPermission, AgentTS: time.Unix(20, 0).UTC()}}
 	profile, err := agentprofile.Lookup(cfg.Agent)
 	if err != nil {
@@ -493,7 +493,7 @@ func TestChatWaitingReportSurvivesControllerUpdate(t *testing.T) {
 		st := agentsession.DescribeLaunchContext(t.Context(), cfg, profile, true, info.LaunchToken, info.LaunchPolicy, info.Tracked)
 		b := controllerBoxView{Config: cfg, State: boxstate.Box{Name: cfg.Name, Config: cfg, Runtime: boxstate.RuntimeRunning, Session: info, Conversation: st}}
 		rt := fixtureParticipantRuntime(b)
-		if rt.Model.Value != "claude-opus-5-5" || rt.Effort.Value != "high" || rt.State.Kind != observe.StateWaitingPermission || rt.WaitState.Kind != observe.StateWaitingPermission {
+		if rt.Model.Value != "claude-opus-5-5" || rt.Model.Label != "Opus 5.5" || rt.Effort.Value != "high" || rt.State.Kind != observe.StateWaitingPermission || rt.WaitState.Kind != observe.StateWaitingPermission {
 			t.Fatalf("build %s lost waiting report: %+v", build, rt)
 		}
 	}

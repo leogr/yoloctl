@@ -203,6 +203,7 @@ type Observation struct {
 	SessionID      string
 	Source         string
 	Model          string
+	ModelName      string // what a status line calls Model for people
 	Effort         string
 	ModelProvider  string
 	TurnModel      string
@@ -455,6 +456,7 @@ type wireEvent struct {
 	SessionID     string   `json:"session_id"`
 	Source        string   `json:"source"`
 	Model         string   `json:"model"`
+	ModelName     string   `json:"model_name"`
 	Effort        string   `json:"effort"`
 	ModelProvider string   `json:"model_provider"`
 	TurnModel     string   `json:"turn_model"`
@@ -605,6 +607,8 @@ func parseLineScoped(line []byte, gen, k uint64, end int64, readAt time.Time, un
 		return Observation{}, false
 	case !printable(w.Model, 128):
 		return Observation{}, false
+	case w.ModelName != "" && (!statusLine || w.Model == "" || !printable(w.ModelName, 128)):
+		return Observation{}, false
 	case w.DurMS != nil && (*w.DurMS < 0 || *w.DurMS > 60_000 && (w.Event != PlanLine || *w.DurMS > PlanLineDurMS)):
 		return Observation{}, false
 	case statusLine != (w.Wrapped != nil) || (!statusLine && w.statusLineOnly()) || (statusLine && w.Subagent):
@@ -650,7 +654,7 @@ func parseLineScoped(line []byte, gen, k uint64, end int64, readAt time.Time, un
 	}
 	return Observation{
 		Generation: gen, K: k, Offset: end, Event: w.Event, SessionID: w.SessionID, Source: w.Source,
-		Model: w.Model, Effort: w.Effort, ModelProvider: w.ModelProvider, TurnModel: w.TurnModel, TurnProvider: w.TurnProvider, EffortKind: w.EffortKind, SelectionRead: w.SelectionRead, PiFresh: w.PiFresh, Version: w.Version, Context: ctx, State: w.State, Plan: plan, Session: session,
+		Model: w.Model, ModelName: w.ModelName, Effort: w.Effort, ModelProvider: w.ModelProvider, TurnModel: w.TurnModel, TurnProvider: w.TurnProvider, EffortKind: w.EffortKind, SelectionRead: w.SelectionRead, PiFresh: w.PiFresh, Version: w.Version, Context: ctx, State: w.State, Plan: plan, Session: session,
 		PromptID: w.PromptID, ErrorCode: w.ErrorCode,
 		Subagent: w.Subagent || w.Event == "SubagentStop" || w.Event == "SubagentStart", AgentTS: ts, ReadAt: readAt,
 	}, true

@@ -1201,3 +1201,23 @@ func TestUntrackedLaunchSnapshotAndWitness(t *testing.T) {
 		t.Fatalf("retained leaf disappeared: %v", err)
 	}
 }
+
+// Only a status line names its model for people, beside the model's own ID.
+func TestReadTakesTheModelNameFromAStatusLine(t *testing.T) {
+	f := preparedGen(t, 1)
+	const model = `,"selection_read":true,"model":"claude-opus-5-6","effort":"high"`
+	writeEvents(t, f, 1, 0, event(StatusLine, `,"wrapped":false`+model+`,"model_name":"Opus 5.6"`))
+	res := read(t, f, 1, Cursor{})
+	if len(res.Observations) != 1 || res.Observations[0].Model != "claude-opus-5-6" || res.Observations[0].ModelName != "Opus 5.6" {
+		t.Fatalf("name beside the ID: %+v", res)
+	}
+	f = preparedGen(t, 2)
+	writeEvents(t, f, 2, 0,
+		event(StatusLine, `,"wrapped":false,"selection_read":true,"model_name":"Opus 5.6"`),
+		event(StatusLine, `,"wrapped":false`+model+`,"model_name":"Opus\u0007"`),
+		event(StatusLine, `,"wrapped":false`+model+`,"model_name":"`+strings.Repeat("n", 129)+`"`),
+		event("SessionStart", `,"source":"startup","session_id":"`+sidA+`"`+model+`,"model_name":"Opus 5.6"`))
+	if res := read(t, f, 2, Cursor{}); res.Rejected != 4 || len(res.Observations) != 0 {
+		t.Fatalf("a name without its model, with a control character, too long or from a hook: %+v", res)
+	}
+}

@@ -76,6 +76,31 @@ func TestComparisonUsesIndependentResolvedFields(t *testing.T) {
 	}
 }
 
+// The saved settings and the report are compared by ID, whatever name is shown.
+func TestComparisonIgnoresTheReportedModelName(t *testing.T) {
+	profile, err := agentprofile.Lookup("claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := ReadSelectionCatalog
+	t.Cleanup(func() { ReadSelectionCatalog = previous })
+	ReadSelectionCatalog = func(_ context.Context, cfg *agentbox.Config, _ *agentprofile.Profile) SelectionCatalog {
+		return SelectionCatalog{Saved: modelcatalog.Resolution{Model: cfg.Model, Key: cfg.Model, Effort: cfg.Effort, Level: cfg.Effort}}
+	}
+	for model, want := range map[string]int{"claude-opus-5-6": 0, "claude-opus-5-5": 1} {
+		st := &Status{Tracked: true, Observed: &ObservedView{Generation: 1, Health: string(observe.HealthOK), Live: "current",
+			Model:  &ObservedValueView{Value: "claude-opus-5-6", Label: "Opus 5.6", Source: SourceStatusLine, At: time.Unix(1, 0)},
+			Effort: &ObservedValueView{Value: "high", Source: SourceStatusLine, At: time.Unix(1, 0)}}}
+		st.finishComparison(t.Context(), &agentbox.Config{Agent: "claude", Model: model, Effort: "high"}, profile, nil, true)
+		if got := st.Comparisons(); len(got) != want {
+			t.Errorf("saved %s: %+v, want %d", model, got, want)
+		}
+		if got := st.Observed.Model.ModelText(); got != "Opus 5.6" {
+			t.Errorf("saved %s: shown %q", model, got)
+		}
+	}
+}
+
 func TestReportLinesKeepLastTurnProvider(t *testing.T) {
 	at := time.Unix(1000, 0).UTC()
 	for _, provider := range []string{"one", "two"} {

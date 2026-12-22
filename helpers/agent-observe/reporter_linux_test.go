@@ -369,7 +369,7 @@ func TestAgentObserveStatusLine(t *testing.T) {
 			t.Fatalf("environment gained a locale:\n%s", env)
 		}
 		obs := b.read()
-		if len(obs) != 1 || obs[0].Event != observe.StatusLine || obs[0].Model != "claude-opus-5-5" {
+		if len(obs) != 1 || obs[0].Event != observe.StatusLine || obs[0].Model != "claude-opus-5-5" || obs[0].ModelName != "Opus 5.5" {
 			t.Fatalf("observations: %s", describe(obs))
 		}
 	})

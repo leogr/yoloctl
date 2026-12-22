@@ -264,6 +264,7 @@ const (
 // agent's timestamp and the controller's read time.
 type ObservedValue struct {
 	Value       string    `yaml:"value"`
+	Name        string    `yaml:"name,omitempty"` // the agent's own name for a model whose ID is Value
 	Kind        string    `yaml:"kind,omitempty"`
 	ListVersion string    `yaml:"list_version,omitempty"`
 	ListSource  string    `yaml:"list_source,omitempty"`
@@ -557,8 +558,8 @@ func (r *Record) validate(legacy bool) error {
 			(o.Version != nil && !observe.ValidVersion(o.Version.Value)) || (o.Context != nil && !r.validObservedContext(o.Context)) {
 			return errors.New("session record has an invalid observed model, effort, version or context")
 		}
-		if o.Model != nil && (o.Model.Kind != "" || o.Model.ListVersion != "" || o.Model.ListSource != "" || o.Model.Provider != "" && !observe.ValidModel(o.Model.Provider)) ||
-			o.Effort != nil && o.Effort.Provider != "" || o.LastTurn != nil && (o.LastTurn.ListVersion != "" || o.LastTurn.ListSource != "" || !observe.ValidModel(o.LastTurn.Value) || o.LastTurn.Provider != "" && !observe.ValidModel(o.LastTurn.Provider) || !validSource(o.LastTurn.Source)) || o.Version != nil && (o.Version.Kind != "" || o.Version.ListVersion != "" || o.Version.ListSource != "" || o.Version.Provider != "") ||
+		if o.Model != nil && (o.Model.Kind != "" || o.Model.ListVersion != "" || o.Model.ListSource != "" || o.Model.Provider != "" && !observe.ValidModel(o.Model.Provider) || o.Model.Name != "" && !observe.ValidModel(o.Model.Name)) ||
+			o.Effort != nil && (o.Effort.Provider != "" || o.Effort.Name != "") || o.LastTurn != nil && (o.LastTurn.Name != "" || o.LastTurn.ListVersion != "" || o.LastTurn.ListSource != "" || !observe.ValidModel(o.LastTurn.Value) || o.LastTurn.Provider != "" && !observe.ValidModel(o.LastTurn.Provider) || !validSource(o.LastTurn.Source)) || o.Version != nil && (o.Version.Name != "" || o.Version.Kind != "" || o.Version.ListVersion != "" || o.Version.ListSource != "" || o.Version.Provider != "") ||
 			!o.SelectionAt.IsZero() && !observe.StorableTime(o.SelectionAt) || !o.SelectionEndedAt.IsZero() && !observe.StorableTime(o.SelectionEndedAt) || o.SelectionConflict && (o.Model != nil || o.Effort != nil) {
 			return errors.New("session record has invalid selection evidence")
 		}

@@ -259,7 +259,7 @@ pub fn publish(dir: &File, line: Line, codex: bool) {
             let mut selection = sample_event.clone();
             if conflict {
                 let m = selection.as_object_mut().unwrap();
-                for key in ["model", "model_provider", "effort", "effort_kind"] {
+                for key in ["model", "model_name", "model_provider", "effort", "effort_kind"] {
                     m.remove(key);
                 }
             }

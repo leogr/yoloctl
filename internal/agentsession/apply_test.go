@@ -1310,3 +1310,43 @@ func TestApplyKeepsNewerMetadataWhenOlderQueryAppendsLast(t *testing.T) {
 	r.applyDefault(result(3, observe.HealthOK, fresh))
 	assertMetadata(fresh)
 }
+
+// The name an agent reports beside its model's ID is what a person reads. The
+// ID stays the value, and without a name it is shown itself.
+func TestReportedModelNameIsShownAndTheIDIsKept(t *testing.T) {
+	named := func(name string) func(*observe.Observation) {
+		return func(o *observe.Observation) {
+			statusLine("claude-opus-5-6", "high", nil)(o)
+			o.ModelName = name
+		}
+	}
+	r := resuming()
+	r.applyDefault(result(3, observe.HealthOK, line(3, 20, observe.StatusLine, named("Opus 5.6"))))
+	if err := r.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range []*Observed{r.Observed, retainedReport(r.Observed)} {
+		v := observedView(o)
+		if v.Model.Value != "claude-opus-5-6" || v.Model.ModelText() != "Opus 5.6" {
+			t.Fatalf("named model: %+v", v.Model)
+		}
+		if got := strings.Join(v.ReportLines(true), "\n"); !strings.Contains(got, "Model: Opus 5.6 · Effort: high") {
+			t.Fatalf("report lines:\n%s", got)
+		}
+	}
+	if got := r.Observed.Model.Value; got != "claude-opus-5-6" {
+		t.Fatalf("a resume carries %q", got)
+	}
+	r.applyDefault(result(3, observe.HealthOK, line(3, 30, observe.StatusLine, named(""))))
+	if v := observedView(r.Observed); v.Model.ModelText() != "claude-opus-5-6" {
+		t.Fatalf("model without a name: %+v", v.Model)
+	}
+	r.Observed.Model.Name = "Opus\n5.6"
+	if r.Validate() == nil {
+		t.Fatal("a name of two lines was valid")
+	}
+	r.Observed.Model.Name, r.Observed.Effort.Name = "", "High"
+	if r.Validate() == nil {
+		t.Fatal("a named effort was valid")
+	}
+}

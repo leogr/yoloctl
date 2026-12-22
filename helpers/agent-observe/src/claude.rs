@@ -276,6 +276,13 @@ pub fn statusline_record(
         printable(p.field("model", "id").as_ref(), 128),
         p.field("effort", "level"),
     );
+    // The agent's own name for the model, for people to read; the ID above
+    // stays the value.
+    let model = p.get("model").filter(Value::is_object);
+    let name = printable(model.as_ref().and_then(|m| m.get("display_name")), 128);
+    if let (Some(name), true) = (name, out.contains_key("model")) {
+        out.insert("model_name".into(), name.into());
+    }
     if let Some(version) = printable(p.get("version").as_ref(), 32) {
         out.insert("version".into(), version.into());
     }
@@ -407,6 +414,28 @@ mod tests {
         assert!(sub["subagent"] == true && !sub.contains_key("state"));
         assert!(rec(r#"{"hook_event_name":"PermissionRequest"}"#).is_none());
         assert!(rec(r#"{"hook_event_name":"PostModelRequest","status":"completed"}"#).is_none());
+    }
+
+    #[test]
+    fn statusline_model_name() {
+        let line = |model: &str| {
+            let raw = format!(r#"{{"model":{model},"effort":{{"level":"high"}}}}"#);
+            statusline_record(&Payload::parse(raw.as_bytes()).unwrap(), "t", 1, true, None)
+        };
+        let named =
+            line(r#"{"id":"claude-sonnet-4-6[1m]","display_name":"Sonnet 4.6 (1M context)"}"#);
+        assert_eq!(named["model"], "claude-sonnet-4-6[1m]");
+        assert_eq!(named["model_name"], "Sonnet 4.6 (1M context)");
+        for unnamed in [
+            r#"{"id":"m"}"#,
+            r#"{"id":"m","display_name":null}"#,
+            r#"{"id":"m","display_name":""}"#,
+            r#"{"id":"m","display_name":"a\nb"}"#,
+            r#"{"display_name":"Opus 5.6"}"#,
+            r#""m""#,
+        ] {
+            assert!(!line(unnamed).contains_key("model_name"), "{unnamed}");
+        }
     }
 
     #[test]
