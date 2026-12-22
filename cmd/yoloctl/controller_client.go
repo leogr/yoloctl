@@ -416,6 +416,17 @@ func reportClientDetached(cmd *cobra.Command, req controller.Request, err error)
 	return err
 }
 
+// leavesPipedInput names commands that never read piped input. It belongs to
+// the caller: a shell loop's list of boxes, or the keys for a pager. A terminal
+// still sends its input: start and restart may attach, and Ctrl+C is a key.
+func leavesPipedInput(method string) bool {
+	switch method {
+	case "box.start", "box.stop", "box.restart", "box.logs":
+		return true
+	}
+	return false
+}
+
 func callControllerTerminal(cmd *cobra.Command, target controllerTarget, req controller.Request) (result error) {
 	passthrough, _ := cmd.Flags().GetBool("passthrough")
 	if chatView, _ := cmd.Flags().GetBool(chatViewFlag); chatView {
@@ -589,7 +600,7 @@ func callOnTerminal(ctx context.Context, cmd *cobra.Command, target controllerTa
 		streams.View = own
 	}
 	input, terminal := localTerminal(streams.In)
-	if ordinaryRead {
+	if ordinaryRead || !terminal && leavesPipedInput(req.Method) {
 		streams.In = nil
 	}
 	if terminal {
