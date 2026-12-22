@@ -21,6 +21,7 @@ import (
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/logging"
+	"github.com/leogr/yoloctl/internal/resources"
 	"github.com/leogr/yoloctl/internal/spaceconfig"
 	vmhost "github.com/leogr/yoloctl/internal/vm"
 	"github.com/spf13/cobra"
@@ -218,7 +219,7 @@ func controllerSpaceShow(cmd *cobra.Command, args []string) error {
 		if err != nil {
 			return err
 		}
-		view.Instance = vmhost.Instance{Name: space, Status: "Absent", CPUs: boot.VM.CPUs, Dir: dir}
+		view.Instance = vmhost.Instance{Name: space, Status: "Absent", CPUs: boot.VM.CPUs, Memory: savedMemoryBytes(boot.VM.Memory), Dir: dir}
 	}
 	readCtx, cancel := context.WithTimeout(cmd.Context(), time.Minute)
 	defer cancel()
@@ -263,6 +264,13 @@ func controllerSpaceShow(cmd *cobra.Command, args []string) error {
 	return writeSpaceShow(cmd.OutOrStdout(), &view)
 }
 
+// savedMemoryBytes is a saved VM memory size in bytes, or 0 when unset or
+// unreadable.
+func savedMemoryBytes(saved string) uint64 {
+	n, _ := resources.VMBytes(saved)
+	return n
+}
+
 func controllerSpaceList(cmd *cobra.Command, _ []string) error {
 	instances, err := vmhost.New().List(cmd.Context())
 	if err != nil {
@@ -295,7 +303,9 @@ func controllerSpaceList(cmd *cobra.Command, _ []string) error {
 		if err != nil {
 			return err
 		}
-		instances = append(instances, vmhost.Instance{Name: name, Status: "Absent", CPUs: boot.VM.CPUs, Dir: dir})
+		// A space without a VM shows the sizes saved for its next one.
+		instances = append(instances, vmhost.Instance{Name: name, Status: "Absent", CPUs: boot.VM.CPUs,
+			Memory: savedMemoryBytes(boot.VM.Memory), Disk: savedDiskBytes(boot.VM.Disk), Dir: dir})
 	}
 	sort.Slice(instances, func(i, j int) bool { return instances[i].Name < instances[j].Name })
 	if asJSON, _ := cmd.Flags().GetBool("json"); asJSON {

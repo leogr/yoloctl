@@ -15,7 +15,9 @@ saved size (Firecracker a sparse `data.ext4`, Lima `limactl disk create
 separate columns, using the host bootstrap for the data size even when a
 space is stopped. JSON retains `disk_bytes` for the system disk and adds
 `data_disk_bytes` when the saved size is available. The list prints a dash
-when the data size is unavailable. Neither format starts a VM.
+when the data size is unavailable. A space without a VM shows the memory and
+system disk saved for its next VM, and `space show` its saved memory.
+Neither format starts a VM.
 [11](#source-11) [12](#source-12)
 
 [FACT] `space set --data-disk SIZE` (or `space edit`'s `data_disk:`) on a
@@ -79,5 +81,5 @@ fallback, stopped-only reads and extends, the boot record and the log check.
 8. <a id="source-8"></a> [Image](../../internal/firecracker/config.go#L28-L43) — `Image.DataDiskGrow`, `DataDiskGrowVersion`; `verifyRuntime` and the manifest in assemble_linux.go; `imageRecipeVersion` in recipe_linux.go.
 9. <a id="source-9"></a> [Regressions](../../cmd/yoloctl/space_disk_test.go#L176-L431) — CLI grow, refusals, views and export; internal/vmguest/datadisk_linux_test.go, internal/firecracker/datadisk_linux_test.go and superblock_test.go, internal/spaceconfig/disk_test.go; scripts/smoke/disk.sh.
 10. <a id="source-10"></a> [Grow refusal wording](../../cmd/yoloctl/space_disk.go#L147-L156) — `diskGrowBackupError`.
-11. <a id="source-11"></a> [Host list inventory](../../cmd/yoloctl/controller_views.go#L241-L281) — inventory and bootstrap metadata.
+11. <a id="source-11"></a> [Host list inventory](../../cmd/yoloctl/controller_views.go#L267-L315) — `savedMemoryBytes`, inventory and bootstrap metadata, also for `controllerSpaceShow`; `TestAbsentSpaceShowsItsSavedSizes` in space_absent_sizes_test.go. Verified on tree `fbaf9f243b18` and accompanying changes.
 12. <a id="source-12"></a> [List output](../../cmd/yoloctl/space.go#L1663-L1725) — text and JSON size fields.
