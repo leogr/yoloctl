@@ -18,8 +18,11 @@ import (
 // deadline. A FIFO with no writer must be refused as a non-regular archive;
 // the command's own context is canceled well before the parent kills it.
 func TestSpaceImportRefusesNonregularSourceWithoutBlocking(t *testing.T) {
-	const childSource = "TEST_IMPORT_NONREGULAR_SOURCE"
+	const childSource, childHome = "TEST_IMPORT_NONREGULAR_SOURCE", "TEST_IMPORT_NONREGULAR_HOME"
 	if source := os.Getenv(childSource); source != "" {
+		// A test binary drops an inherited YOLOCTL_HOME. Without the parent's
+		// short one, macOS refuses the Lima socket path before the archive.
+		t.Setenv("YOLOCTL_HOME", os.Getenv(childHome))
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 		defer cancel()
 		cmd := newSpaceImportCmd()
@@ -54,7 +57,7 @@ func TestSpaceImportRefusesNonregularSourceWithoutBlocking(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestSpaceImportRefusesNonregularSourceWithoutBlocking$", "-test.v")
-			cmd.Env = append(os.Environ(), childSource+"="+tc.source)
+			cmd.Env = append(os.Environ(), childSource+"="+tc.source, childHome+"="+os.Getenv("YOLOCTL_HOME"))
 			out, err := cmd.CombinedOutput()
 			if ctx.Err() != nil {
 				t.Fatalf("import hung beyond its own canceled context: %v\n%s", ctx.Err(), out)

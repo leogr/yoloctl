@@ -86,7 +86,7 @@ start it with `yoloctl space start SPACE --update-controller`.
 5. <a id="source-5"></a> [Patched server](../../third_party/sftp-v2/server.go#L386) — `Serve` dispatch/cleanup.
 6. <a id="source-6"></a> [Server regressions](../../internal/vmshare/server_test.go#L62) — cleanup, count limits, fsync order/errors, modes and listing.
 7. <a id="source-7"></a> [Handle regressions](../../internal/vmshare/handle_test.go#L10) — rename/unlink metadata and mode-000 path access.
-8. <a id="source-8"></a> [Protocol regressions](../../internal/vmshare/protocol_test.go#L32) — creation attributes, FSETSTAT and fsync.
+8. <a id="source-8"></a> [Protocol regressions](../../internal/vmshare/protocol_test.go#L33) — creation attributes, FSETSTAT and fsync.
 9. <a id="source-9"></a> [SSHFS 3.7.3](https://github.com/libfuse/sshfs/blob/sshfs-3.7.3/sshfs.c) — `sshfs_fsync`, `sshfs_oper`, no fsyncdir callback.
 10. <a id="source-10"></a> [Namespace regressions](../../internal/vmshare/namespace_test.go#L16) — affected parents, host rename, failure, dangling symlinks.
 11. <a id="source-11"></a> [Validation regressions](../../internal/vmshare/validation_test.go#L22) — bytes, times, concurrent connections, malformed packets and read-only modes.

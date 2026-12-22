@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -154,7 +155,11 @@ func TestSFTPStickyDirectory(t *testing.T) {
 	}
 	local := stat("local")
 	request(14, "/group", 07777) // MKDIR
-	check("group", local.Mode())
+	// macOS ignores the sticky bit in mkdirat. The share runs only in the
+	// Firecracker helper, on Linux hosts.
+	if runtime.GOOS == "linux" {
+		check("group", local.Mode())
+	}
 	if attributes(stat("group")).GID != attributes(local).GID {
 		t.Error("MKDIR changed the inherited group")
 	}

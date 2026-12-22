@@ -10,7 +10,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -23,10 +22,24 @@ import (
 	"github.com/leogr/yoloctl/internal/terminal"
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/spf13/cobra"
-	"golang.org/x/term"
+	"golang.org/x/sys/unix"
 )
 
 const bughuntLBWorker = "bughunt-lb-typeahead"
+
+// terminalIsRaw checks only the settings that term.MakeRaw changes. The kernel
+// may keep flags of its own beside them, such as PENDIN on macOS.
+func terminalIsRaw(fd int) (bool, error) {
+	t, err := unix.IoctlGetTermios(fd, ioctlGetTermios)
+	if err != nil {
+		return false, err
+	}
+	return t.Iflag&(unix.IGNBRK|unix.BRKINT|unix.PARMRK|unix.ISTRIP|unix.INLCR|unix.IGNCR|unix.ICRNL|unix.IXON) == 0 &&
+		t.Oflag&unix.OPOST == 0 &&
+		t.Lflag&(unix.ECHO|unix.ECHONL|unix.ICANON|unix.ISIG|unix.IEXTEN) == 0 &&
+		t.Cflag&(unix.CSIZE|unix.PARENB) == unix.CS8 &&
+		t.Cc[unix.VMIN] == 1 && t.Cc[unix.VTIME] == 0, nil
+}
 
 // The controller's worker for the test below: the real attachToSession (its
 // checkpoint, raw mode and relay), with a stand-in for the holder's
@@ -51,16 +64,7 @@ func runBughuntLB1Worker() {
 			exit(93)
 		}
 	}
-	// Record the actual raw termios shape before releasing any input.
 	fd := int(os.Stdin.Fd())
-	prior, err := term.MakeRaw(fd)
-	if err != nil {
-		exit(93)
-	}
-	wantRaw, err := term.GetState(fd)
-	if err != nil || term.Restore(fd, prior) != nil {
-		exit(93)
-	}
 	waitTyped := func(ctx context.Context) {
 		for {
 			if _, err := os.Stat(filepath.Join(dir, "typed")); err == nil {
@@ -134,11 +138,11 @@ func runBughuntLB1Worker() {
 	ctx := context.WithValue(context.Background(), controllerReleaseKey{}, func() error {
 		if !released {
 			released = true
-			actual, err := term.GetState(fd)
+			raw, err := terminalIsRaw(fd)
 			if err != nil {
 				return err
 			}
-			if err := os.WriteFile(filepath.Join(dir, "raw-at-release"), []byte(strconv.FormatBool(reflect.DeepEqual(actual, wantRaw))), 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, "raw-at-release"), []byte(strconv.FormatBool(raw)), 0o600); err != nil {
 				return err
 			}
 			if err := os.WriteFile(filepath.Join(dir, "selected-at-release"), []byte(strconv.FormatBool(selected)), 0o600); err != nil {
