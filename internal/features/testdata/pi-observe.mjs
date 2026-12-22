@@ -256,14 +256,16 @@ fs.appendFileSync(process.env.PI_TEST_REPORTS, fs.readFileSync(0, "utf8") + "\\n
   });
   const calls = async name => (await readFile(join(dir, name), "utf8").catch(() => "")).split("\n").filter(Boolean);
   // Resolves once check passes, rechecking on each change in the fixture's
-  // directory; no timed polling.
+  // directory; no timed polling. The watch does not keep Node running: when the
+  // subscriber has ended and check can no longer pass, Node names this wait and
+  // exits instead of hanging.
   const until = check => new Promise((resolve, reject) => {
     const settle = () => void check().then(ok => {
       if (!ok) return;
       watcher.close();
       resolve();
     }, reject);
-    const watcher = watch(dir, settle);
+    const watcher = watch(dir, { persistent: false }, settle);
     settle();
   });
   // Each status read since `from`, the preflight and every poll, uses the
@@ -539,7 +541,8 @@ fs.appendFileSync(process.env.PI_TEST_REPORTS, fs.readFileSync(0, "utf8") + "\\n
   await writeFile(join(dir, "delivery"), pendingRow(P));
   await writeFile(join(dir, "first-delivery"), skippedRow);
   for (const name of ["row-written", "row-published"]) await writeFile(join(dir, `pause-${name}`), "");
-  const subscriber = spawn(airc, ["subscribe", "space", "--wake", "mentions", "--", process.execPath, sink], { stdio: "ignore" });
+  const subscriber = spawn(airc, ["subscribe", "space", "--wake", "mentions", "--", process.execPath, sink], { stdio: ["ignore", "ignore", "pipe"] });
+  subscriber.stderr.pipe(process.stderr); // Not inherited: a child that outlives this driver must not hold its output open.
   const closed = new Promise(resolve => subscriber.on("close", resolve));
   try {
     for (const [point, row] of [["row-written", pendingRow(P)], ["row-published", skippedRow]]) {
