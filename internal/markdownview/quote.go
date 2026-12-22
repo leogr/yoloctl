@@ -111,6 +111,11 @@ type LineSource struct {
 	Start, End int
 	Src        *SourceMap
 	Fence      int
+	// ListIndent counts leading spaces drawn from enclosing list items.
+	ListIndent int
+	// HiddenDefinition marks the first source row of a definition hidden
+	// by its use in this document, including a retained list marker row.
+	HiddenDefinition bool
 	// Diagram marks a drawing row: it shows the whole fence content
 	// [Start, End) as other text, so a highlight maps exactly only from the
 	// first row's start (DiagramFirst) or to the last row's end (DiagramLast).
@@ -234,17 +239,23 @@ func Fenced(text string, srcs []LineSource, la, lb, s, e int) string {
 	return fenced(text, srcs, la, lb, s, e, text[s:e])
 }
 
-func fenced(text string, srcs []LineSource, la, lb, s, e int, q string) string {
+func fencePrefix(text string, srcs []LineSource, la, s int) string {
 	if f := srcs[la].Fence; f > 0 {
 		if open := FenceLine(srcs, f, true); open >= 0 && s > srcs[open].Start {
 			line := text[srcs[open].Start:srcs[open].End]
+			prefix := line + "\n"
 			if s > srcs[la].Start {
 				_, content := quoteMarkers(line)
-				q = line[:len(line)-len(content)] + q
+				prefix += line[:len(line)-len(content)]
 			}
-			q = line + "\n" + q
+			return prefix
 		}
 	}
+	return ""
+}
+
+func fenced(text string, srcs []LineSource, la, lb, s, e int, q string) string {
+	q = fencePrefix(text, srcs, la, s) + q
 	if f := srcs[lb].Fence; f > 0 {
 		open, end := FenceLine(srcs, f, true), FenceLine(srcs, f, false)
 		switch {

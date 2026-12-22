@@ -272,10 +272,12 @@ var quoteFixtures = []string{
 	"- one\n* two\n> three **x**\n## four\nfive",
 	"x\n```go\nif a {\n\tb()\n}\n```\ny",
 	"```\nopen",
-	"| a | b |\n|:-|-:|\n| *1* | 22 |\nz",
+	"| a | b |\n|:-|-:|\n| *1* | 22 |\n\nz",
 	"p\n| **h** | i |\n|:-:|--:|\n| jk | `l` |",
 	"ü😀 **é** é\r\nend\x07",
 	"see " + sharedTarget + " **x**\n- msgid:" + refTarget,
+	"a `b\nc` d\n> `e\n> f` g",
+	"-\n  foo\n1.\n   bar\n   baz",
 }
 
 // The mapping is an optional output of the line builder: the lines are the
@@ -342,10 +344,10 @@ func TestQuoteEveryHighlightIsExactOrRefused(t *testing.T) {
 						continue
 					}
 					sliced++
-					if r := rendered(joinQuote(got), source, m, cachedBody{}); r != strings.Trim(want, "\n") {
+					if r := rendered(joinQuote(got), source, m, cachedBody{}); r != strings.Trim(want, "\n") && (source || flush(r) != flush(want)) {
 						t.Fatalf("%q %v %v-%v: %q renders %q, highlighted %q", text, source, p, q, joinQuote(got), r, want)
 					}
-					if !strings.Contains(src, joinQuote(got)) && !strings.Contains(src, trimFence(joinQuote(got))) {
+					if !strings.Contains(src, joinQuote(got)) && !strings.Contains(src, trimFence(joinQuote(got))) && !strings.Contains(flush(src), flush(joinQuote(got))) {
 						t.Fatalf("%q %v %v-%v: %q is not the source", text, source, p, q, joinQuote(got))
 					}
 				}
@@ -369,6 +371,16 @@ func TestQuoteEveryHighlightIsExactOrRefused(t *testing.T) {
 			}
 		}
 	}
+}
+
+// flush drops the indentation of every row: a quote that starts inside a
+// list item can draw its rows further left.
+func flush(text string) string {
+	rows := strings.Split(strings.Trim(text, "\n"), "\n")
+	for i := range rows {
+		rows[i] = strings.TrimLeft(rows[i], " ")
+	}
+	return strings.Trim(strings.Join(rows, "\n"), "\n")
 }
 
 // joinQuote is the text of quoted lines.

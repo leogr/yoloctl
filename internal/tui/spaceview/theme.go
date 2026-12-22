@@ -23,6 +23,7 @@ type Theme struct {
 	Builds, System                                Color
 
 	Surface, Raised, Popup Color // derived backgrounds
+	Code                   Color // Markdown code spans and fenced blocks
 	OperatorBG, OperatorFG Color
 
 	Heat    [4]Color
@@ -63,6 +64,7 @@ func newTheme(dark bool, bg color.Color, icons map[string]config.AgentIcon) Them
 		t.Popup = nudge(bg, dark, 26)
 		t.Raised = nudge(bg, dark, 48)
 	}
+	t.Code = t.Popup
 	t.Agents = map[string]Color{}
 	for name, icon := range icons {
 		hex := icon.Dark
@@ -72,6 +74,19 @@ func newTheme(dark bool, bg color.Color, icons map[string]config.AgentIcon) Them
 		if c, ok := parseHex(hex); ok {
 			t.Agents[name] = c
 		}
+	}
+	return t
+}
+
+// BasicColors adapts the theme to a terminal that draws only the 16 basic
+// colors. Its code shade is a few steps from the background, which such a
+// terminal draws as the background itself, so code takes the basic gray
+// beside it instead: bright black on a dark background, white (light gray)
+// on a light one.
+func (t Theme) BasicColors() Theme {
+	t.Code = ix(7)
+	if t.Dark {
+		t.Code = ix(8)
 	}
 	return t
 }

@@ -104,7 +104,7 @@ func (c *Console) Run(env []string, display string, argv ...string) (bool, error
 	if env == nil {
 		env = os.Environ()
 	}
-	cmd.Env = forceEnv(env, "TERM=xterm-256color", "YOLOCTL_TUI=1")
+	cmd.Env = childEnv(env)
 	ptmx, releaseSlave, err := startPTYGeometry(cmd, c.LocalGeometry())
 	if err != nil {
 		c.echo("\x18\x1b\\" + c.logNotice(1, err.Error()) + "\r\n")

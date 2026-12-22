@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leogr/yoloctl/internal/filelink"
 )
 
 // fix-markdown-rendering-all §1/§5: a reply to a confirmed recorded outcome
@@ -75,4 +76,54 @@ func TestLiteralQuestionInReplyAndReference(t *testing.T) {
 	if len(targetCells(m, actReply, refTarget)) == 0 || len(targetCells(m, actRef, refTarget)) == 0 {
 		t.Fatal("reply or reference lost its original target")
 	}
+}
+
+func TestUnusedDefinitionQuoteAndSummary(t *testing.T) {
+	m := quoteModel(t, "[Note]: done")
+	msg := &m.messages[m.indexOf("server:q")]
+	if got := m.messageSummary(msg); got != msg.Text {
+		t.Fatalf("summary %q, want %q", got, msg.Text)
+	}
+	highlightText(t, m, "q", 0, msg.Text)
+	m.quoteSelection()
+	if m.Draft() != "> [Note]: done\n\n" {
+		t.Fatalf("draft %q, notice %q", m.Draft(), m.notice)
+	}
+}
+
+func TestDefinitionSummaryFollowsAdmission(t *testing.T) {
+	m := quoteModel(t, "[docs]: docs/f.md\n\nRead [docs]")
+	m.opts.LinkActions = true
+	msg := &m.messages[m.indexOf("server:q")]
+	key := linkCacheKey{m.name, messageKey(*msg), msg.Text}
+	if got := m.messageSummary(msg); got != "[docs]: docs/f.md" {
+		t.Fatalf("refused summary %q", got)
+	}
+	m.fileLinks[key] = filelink.Admissions{"docs/f.md": {}}
+	if got := m.messageSummary(msg); got != "Read docs" {
+		t.Fatalf("admitted summary %q", got)
+	}
+	delete(m.fileLinks[key], "docs/f.md")
+	if got := m.messageSummary(msg); got != "[docs]: docs/f.md" {
+		t.Fatalf("refused again summary %q", got)
+	}
+}
+
+func TestQuoteListMarkerFromHiddenDefinition(t *testing.T) {
+	m, _, _ := filterModel(t)
+	m.opts.LinkActions = true
+	arrive(m, "q", "mq", "qa", "1. [d]: https://example.org\n   Read [d].\n2. Next")
+	m.View()
+	lines := m.body(&m.messages[m.indexOf("server:q")], 80).lines
+	for i, line := range lines {
+		if line.Text == "1. Read d." && !line.Decor {
+			highlight(m, "q", i, 0, i, len(line.Text))
+			m.quoteSelection()
+			if want := "> 1. [d]: https://example.org\n>    Read [d].\n\n"; m.Draft() != want {
+				t.Fatalf("draft %q, want %q (notice %q)", m.Draft(), want, m.notice)
+			}
+			return
+		}
+	}
+	t.Fatalf("no first instruction in %v", lines)
 }

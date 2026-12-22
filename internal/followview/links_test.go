@@ -579,3 +579,33 @@ func TestFollowPictureChoicePreservesOccurrence(t *testing.T) {
 		}
 	}
 }
+
+func TestFollowBareAddressMarkdownCharactersClick(t *testing.T) {
+	for _, tc := range []struct{ text, shown, dest string }{
+		{"[see https://en.wikipedia.org/wiki/Go_(programming_language)]", "[see https://en.wikipedia.org/wiki/Go_(programming_language)]", "https://en.wikipedia.org/wiki/Go_(programming_language)"},
+		{`see "https://en.wikipedia.org/wiki/Go_(programming_language)" now`, `see "https://en.wikipedia.org/wiki/Go_(programming_language)" now`, "https://en.wikipedia.org/wiki/Go_(programming_language)"},
+		{"[see https://example.org/a[1]/b]", "[see https://example.org/a[1]/b]", "https://example.org/a[1]/b"},
+		{"[see https://example.org/~user/~x]", "[see https://example.org/~user/~x]", "https://example.org/~user/~x"},
+		{`see "https://example.org/?a=1&amp;b=2" now`, `see "https://example.org/?a=1&amp;b=2" now`, "https://example.org/?a=1&amp;b=2"},
+		{"see http://[::1]:8080/x now", "see http://[::1]:8080/x now", "http://[::1]:8080/x"},
+		{"see https://example.org/a_", "see https://example.org/a_", "https://example.org/a_"},
+		{"_https://example.org/a_", "https://example.org/a", "https://example.org/a"},
+	} {
+		m, _ := fileModel(t, tc.text, Markdown)
+		var opened string
+		m.opts.OpenLink = func(url string) tea.Cmd { return func() tea.Msg { opened = url; return nil } }
+		applyWork(t, m, m.work(false, true))
+		if shown := m.view.doc.Lines[0].Text; shown != tc.shown {
+			t.Errorf("%q shows %q, want %q", tc.text, shown, tc.shown)
+			continue
+		}
+		x := strings.Index(tc.shown, tc.dest) + len(tc.dest) - 1
+		m.mouse(tea.MouseClickMsg(tea.Mouse{X: x, Y: 0, Button: tea.MouseLeft}))
+		if cmd := m.mouse(tea.MouseReleaseMsg(tea.Mouse{X: x, Y: 0, Button: tea.MouseLeft})); cmd != nil {
+			cmd()
+		}
+		if opened != tc.dest {
+			t.Errorf("%q clicked %q, want %q", tc.text, opened, tc.dest)
+		}
+	}
+}

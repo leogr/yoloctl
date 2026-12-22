@@ -163,9 +163,9 @@ func TestQuoteTableMixed(t *testing.T) {
 		to, want, note string
 	}{
 		{"intro **b**\n" + quoteTableExample, 0, "intro", 3, "pus2", "> intro **b**\n> Box\tStage\tNext\n> opus2\n\n", "prose into a table"},
-		{quoteTableExample + "\nmid\n" + quoteTableExample, 3, "sol", 5, "Box", "> sol\tBuild\trefresh fix\n> mid\n> Box\n\n", "two tables"},
+		{quoteTableExample + "\n# mid\n" + quoteTableExample, 3, "sol", 5, "Box", "> sol\tBuild\trefresh fix\n> # mid\n> Box\n\n", "two tables"},
 		{"```go\nx := 1\n```\n" + quoteTableExample, 1, "1", 5, "Revi", "> ```go\n> 1\n> ```\n> Box\tStage\tNext\n> opus2\tRevi\n\n", "fenced prose"},
-		{quoteTableExample + "\nafter **it**", 3, "Build", 4, "after **it**"[:5], "> Build\trefresh fix\n> after\n\n", "table into prose"},
+		{quoteTableExample + "\n# after **it**", 3, "Build", 4, "after **it**"[:5], "> Build\trefresh fix\n> # after\n\n", "table into a heading"},
 	} {
 		m := quoteModel(t, tc.text)
 		lines := m.body(&m.messages[m.indexOf("server:q")], 80).lines
@@ -275,8 +275,9 @@ func TestQuoteTableLayouts(t *testing.T) {
 }
 
 // A pipe inside a matched code span stays in its cell; an escaped pipe
-// stays in its cell too, and an unclosed backtick leaves its pipes
-// separators. Quote takes the selected cell text as shown.
+// stays in its cell too, shown as a pipe even in code (GFM 0.29 example
+// 200), and an unclosed backtick leaves its pipes separators. Quote takes
+// the selected cell text as shown.
 func TestQuoteTableCodeSpanPipes(t *testing.T) {
 	m := quoteModel(t, "| A | B | C | D |\n|---|---|---|---|\n| prefix | `left|right` | suffix |\n| p | a \\| b | c | d |\n| ``x|`y`` | `a\\|b` | `open | z |")
 	lines := m.body(&m.messages[m.indexOf("server:q")], 80).lines
@@ -290,7 +291,7 @@ func TestQuoteTableCodeSpanPipes(t *testing.T) {
 	for n, want := range map[int][]string{
 		2: {"prefix", "left|right", "suffix", ""},
 		3: {"p", "a | b", "c", "d"},
-		4: {"x|`y", "a\\|b", "`open", "z"},
+		4: {"x|`y", "a|b", "`open", "z"},
 	} {
 		if got := cells(n); !slices.Equal(got, want) {
 			t.Fatalf("row %d cells %q, want %q", n, got, want)

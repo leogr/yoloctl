@@ -105,7 +105,7 @@ both aliases and not counting a mention of the human's other alias. [13](#source
 ## Sources
 
 1. <a id="source-1"></a> [Filter and resolver](../../internal/chatui/filter.go#L13-L810) — `messageFilter`, `nameBindings`, `bindings`, `resolve`, `selfNames`, `mentionToken`, `isTransport`, `matches`, `shown`, `reconcile`, `arrivalShown`, `setFilter`, `shownAnchor`, `filterScopeRows`, `filterChip`, `filterCommand`, `filterChoices`.
-2. <a id="source-2"></a> [Mention tokens](../../internal/chatui/body.go#L114) — `eachMention`, `mentions`, `selfMention`; `decorateTokens` marks self.
+2. <a id="source-2"></a> [Mention tokens](../../internal/chatui/body.go#L122) — `eachMention`, `mentions`, `selfMention`; `decorateTokens` marks self.
 3. <a id="source-3"></a> [Host identities](../../cmd/yoloctl/chat_view.go#L35-L342) — `runChatView` supplies `Options.Nick` from `openChatHeader`'s saved nick; `chatIdentities` carries the saved `Nick`; `Identity.Nick` in chatui/model.go.
 4. <a id="source-4"></a> [Suggestions](../../internal/chatui/suggest.go#L64-L245) — `refreshSuggest`, `refreshOpenSuggest`, `accountAway`, `joinDetail`; `complete` and mention actions in model.go. `TestMentionsUseTheSavedNickPerAccount` (filter_test.go L448–495) checks name-prefix matching without displaying the name; nickname_display_test.go `TestIdentityRefreshKeepsSuggestionSelection`, `TestCatalogRefreshTracksSelectedAccountWhenRowsMove` and `TestCatalogRefreshClampsMissingSuggestion` cover selection retention and fallback.
 5. <a id="source-5"></a> [Mouse actions](../../internal/chatui/mouse.go#L378-L700) — `clickHit` (`hitFilter`), `activate` (`actFilter`), `showMessage`, `mentionCard`.
@@ -113,7 +113,7 @@ both aliases and not counting a mention of the human's other alias. [13](#source
 7. <a id="source-7"></a> [Transcript marks](../../internal/chatui/transcript.go#L135-L477) — `body` keyed by `selfNames`, `transcript`; unread mentions in model.go `incoming`.
 8. <a id="source-8"></a> [Divider](../../internal/chatui/view.go#L671-L804) — `composerDivider`, `withChip`.
 9. <a id="source-9"></a> [Channel state](../../internal/chatui/channels.go#L83-L85) — `channelView.filter`.
-10. <a id="source-10"></a> [Model paths](../../internal/chatui/model.go#L1227-L2710) — `scrollUp`, `slashCommand`, `incoming`, `selectedMessage`, `selectMessage`.
+10. <a id="source-10"></a> [Model paths](../../internal/chatui/model.go#L1233-L2716) — `scrollUp`, `slashCommand`, `incoming`, `selectedMessage`, `selectMessage`.
 11. <a id="source-11"></a> [Notices](../../internal/chatui/presence.go#L237-L251) — `presenceRows` keeps transport notices.
 12. <a id="source-12"></a> [Selection](../../internal/chatui/selection.go#L83-L138) — `selectedText` skips hidden messages.
 13. <a id="source-13"></a> [Filter regressions](../../internal/chatui/filter_test.go#L87-L892) — reply matching, filter controls and `TestReapplyingForMeByMouseUsesOnlyTheChip`; `TestOverlayControlsReceiveClicksAndHover` and `TestChatHeaderSharesDashboardStyle` keep card and band behavior.

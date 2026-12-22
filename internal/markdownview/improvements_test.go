@@ -64,25 +64,37 @@ func checkCoverage(t *testing.T, doc Document, rows []BodyRow) {
 func TestOrderedNumbersRightAlignPerRun(t *testing.T) {
 	options := documentOptions()
 	for _, tc := range []struct {
-		text string
-		want []string
+		text   string
+		want   []string
+		copied string // the display copy when it is not text with bullets
 	}{
-		{"8. eight\n9. nine\n10. ten\n11) eleven", []string{" 8. eight", " 9. nine", "10. ten", "11) eleven"}},
-		// A blank or other line ends the run.
-		{"9. a\n\n10. b\ntext\n100. c", []string{"9. a", "", "10. b", "text", "100. c"}},
+		{"8. eight\n9. nine\n10. ten\n11) eleven", []string{" 8. eight", " 9. nine", "10. ten", "11) eleven"}, ""},
+		// A blank or other line ends the run. text continues item b
+		// lazily (choice 4.2) and is drawn at its content column (4.4).
+		{"9. a\n\n10. b\ntext\n100. c", []string{"9. a", "", "10. b", "    text", "11. c"}, "9. a\n\n10. b\n    text\n11. c"},
 		// Deeper items continue the outer run; a nested run aligns alone.
-		{"9. a\n   - b\n     8. x\n     10. y\n10. c", []string{" 9. a", "   • b", "      8. x", "     10. y", "10. c"}},
+		// Its first item is 1: only a list starting at 1 interrupts a
+		// paragraph (CommonMark 0.31.2 example 304).
+		{"9. a\n   - b\n     1. x\n     10. y\n10. c", []string{" 9. a", "   • b", "     1. x", "     2. y", "10. c"}, "9. a\n   • b\n     1. x\n     2. y\n10. c"},
 		// An unordered item at the same indentation ends the run.
-		{"9. a\n- b\n10. c", []string{"9. a", "• b", "10. c"}},
-		// Written numbers and delimiters are kept, never renumbered.
-		{"3) c\n1. a\n0010. z", []string{"   3) c", "   1. a", "0010. z"}},
+		{"9. a\n- b\n10. c", []string{"9. a", "• b", "10. c"}, ""},
+		// Items count from their list's start number and keep the delimiter
+		// their author wrote; a new delimiter starts a new list (CommonMark
+		// 5.3, leogr's 08:38 choice).
+		{"3) c\n1. a\n0010. z", []string{"3) c", "1. a", "2. z"}, "3) c\n1. a\n2. z"},
+		{"1. a\n1. b\n1. c", []string{"1. a", "2. b", "3. c"}, "1. a\n2. b\n3. c"},
+		{"003. a\n7. b", []string{"3. a", "4. b"}, "3. a\n4. b"},
 	} {
 		doc := Parse(tc.text, options)
 		rows, got := painted(t, doc, options, 40)
 		if !slices.Equal(got, tc.want) {
 			t.Fatalf("%q:\n got %q\nwant %q", tc.text, got, tc.want)
 		}
-		if RenderText(doc) != strings.ReplaceAll(tc.text, "- ", "• ") {
+		copied := strings.ReplaceAll(tc.text, "- ", "• ")
+		if tc.copied != "" {
+			copied = tc.copied
+		}
+		if RenderText(doc) != copied {
 			t.Fatalf("display copy changed: %q", RenderText(doc))
 		}
 		checkCoverage(t, doc, rows)
@@ -98,11 +110,19 @@ func TestListItemsWrapUnderTheirText(t *testing.T) {
 	}{
 		{"9. alpha beta gamma\n10. delta epsilon zeta eta", 16, []string{" 9. alpha beta", "    gamma", "10. delta", "    epsilon zeta", "    eta"}},
 		{"- alpha beta gamma delta", 14, []string{"• alpha beta", "  gamma delta"}},
-		{"  - alpha beta gamma delta", 14, []string{"  • alpha beta", "    gamma", "    delta"}},
+		// The indentation typed before a marker is not drawn (choice 4.4).
+		{"  - alpha beta gamma delta", 14, []string{"• alpha beta", "  gamma delta"}},
 		{"1. top item text\n   * nested words wrap here", 18, []string{"1. top item text", "   • nested words", "     wrap here"}},
+		// A nested item typed 4 columns in is drawn at its parent's
+		// content column (choice 4.4). (Alone, a 4-column line is
+		// indented code.)
+		{"- a\n    - alpha beta gamma", 12, []string{"• a", "  • alpha", "    beta", "    gamma"}},
 		// Too narrow for a gutter: the item wraps from the row start, as before.
-		// (Under a list; alone, a 4-column line is indented code.)
-		{"- a\n    - alpha beta gamma", 12, []string{"• a", "    • alpha", "beta gamma"}},
+		{"- a\n  - b\n    - c\n      - alpha beta gamma", 12, []string{"• a", "  • b", "    • c", "      •", "alpha beta", "gamma"}},
+		// An HTML block opening an item shows its marker once and keeps its
+		// source column, like its following lines (CM 175).
+		{"- <div>\n- foo", 40, []string{"•", "  <div>", "• foo"}},
+		{"- <div>\n  text\n  </div>", 40, []string{"•", "  <div>", "  text", "  </div>"}},
 	} {
 		doc := Parse(tc.text, options)
 		rows, got := painted(t, doc, options, tc.width)
@@ -117,7 +137,7 @@ func TestListItemsWrapUnderTheirText(t *testing.T) {
 // byte, and nothing in them is copyable.
 func TestListGutterHitsTheRowStart(t *testing.T) {
 	options := documentOptions()
-	doc := Parse("8. one\n10. alpha beta gamma", options)
+	doc := Parse("9. one\n10. alpha beta gamma", options)
 	rows, _ := painted(t, doc, options, 14)
 	if len(rows) != 3 {
 		t.Fatalf("rows %+v", rows)
@@ -200,7 +220,9 @@ func TestAngleAutolinks(t *testing.T) {
 	text := "see <https://example.org/a>, <http://x.y>foo <mailto:a@b> <div> <https://> <https://a b> `<https://code>` https://bare"
 	doc := Parse(text, options)
 	dl := doc.Lines[0]
-	if want := "see https://example.org/a, http://x.yfoo <mailto:a@b> <div> <https://> <https://a b> <https://code> https://bare"; dl.Text != want {
+	// <mailto:a@b> and <https://> are URI autolinks (CommonMark 0.31.2,
+	// Autolinks), shown without their brackets; only the http(s) one acts.
+	if want := "see https://example.org/a, http://x.yfoo mailto:a@b <div> https:// <https://a b> <https://code> https://bare"; dl.Text != want {
 		t.Fatalf("text %q", dl.Text)
 	}
 	links := map[string]string{}
@@ -209,9 +231,8 @@ func TestAngleAutolinks(t *testing.T) {
 			links[dl.Text[p.Start:p.End]] = p.Act.Value
 		}
 	}
-	// Rejected autolinks stay literal text, where the existing bare-URL
-	// rule still applies ("https://>" and "https://a"); "foo" after an
-	// autolink is not part of it.
+	// A rejected angle autolink stays literal text, with the original bare
+	// address recognition inside it. "foo" after an autolink is not part of it.
 	want := map[string]string{"https://example.org/a": "https://example.org/a", "http://x.y": "http://x.y", "https://bare": "https://bare", "https://": "https://", "https://a": "https://a"}
 	if !maps.Equal(links, want) {
 		t.Fatalf("links %q", links)
@@ -222,7 +243,7 @@ func TestAngleAutolinks(t *testing.T) {
 			auto++
 		}
 	}
-	if auto != 2 {
+	if auto != 4 {
 		t.Fatal("autolink pieces", auto)
 	}
 	selection := SourceSelection{Lines: doc.Lines, Sources: doc.Sources, Text: text, Render: func(s string) string {
@@ -321,7 +342,53 @@ func TestTableSeparatorsLongLine(t *testing.T) {
 	if want := len(naiveSeparators(line)); count != want {
 		t.Fatal(count, want)
 	}
-	if !TableRow("x | `a|b`") || TableRow("x `a|b`") {
-		t.Fatal("a pipe only inside code does not continue a table")
+	if !TableRow("x | `a|b`") || !TableRow("x `a|b`") || TableRow("> x") || TableRow("  ") {
+		t.Fatal("any line but a blank line or another block continues a table (GFM 202)")
+	}
+}
+
+// A fence's info string decodes escapes and character references as prose
+// does (CM 24, 34); other bytes, a backslash before a letter among them,
+// stay as written, and a decoded control is never shown.
+func TestFenceInfoDecodes(t *testing.T) {
+	for _, tc := range []struct{ info, want string }{
+		{`foo\+bar`, "foo+bar"},
+		{"f&ouml;&ouml;", "föö"},
+		{"ruby startline=3 $%@#$", "ruby startline=3 $%@#$"},
+		{`go\x &amp`, `go\x &amp`},
+		{"a&#9;b&#0;", "a b�"},
+		// A special word that only an escape or a reference spells stays as
+		// typed, so no recognizer reads it as special.
+		{"yolo&#99;tl", "yolo&#99;tl"},
+		{`yoloctl\\`, `yoloctl\`}, // decodes, and is no special word
+		{"choice&#115;", "choice&#115;"},
+		{"choices&#58;ack", "choices&#58;ack"},
+		{`choices\:done`, `choices\:done`},
+		{"mer&#109;aid", "mer&#109;aid"},
+		{"choices:ack &amp;", "choices:ack &amp;"},
+	} {
+		lines := Parse("``` "+tc.info+"\nfoo\n```\n", ParseOptions{}).Lines
+		if len(lines) == 0 || lines[0].Fence != FenceOpen || lines[0].Text != tc.want {
+			t.Errorf("info %q: opener %+v, want text %q", tc.info, lines, tc.want)
+		}
+	}
+}
+
+// A fence whose info word only decodes to yoloctl is ordinary code, never a
+// command card: a card needs the word typed exactly.
+func TestEscapedCommandInfoIsNoCard(t *testing.T) {
+	for _, info := range []string{"yolo&#99;tl", `yoloctl\\`, "yolo&#x63;tl", `yoloc\tl`} {
+		text := "```" + info + "\nbox list\n```\n"
+		if got := CommandFences(text); len(got) != 0 {
+			t.Errorf("info %q: command fences %+v", info, got)
+		}
+		for _, dl := range Parse(text, ParseOptions{}).Lines {
+			if dl.Fence == FenceOpen && (dl.Text == CommandInfo || dl.Command) {
+				t.Errorf("info %q: opener %+v reads as a command", info, dl)
+			}
+		}
+	}
+	if got := CommandFences("```yoloctl\nbox list\n```\n"); len(got) != 1 {
+		t.Fatalf("a typed yoloctl fence: %+v", got)
 	}
 }

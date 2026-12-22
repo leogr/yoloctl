@@ -1,5 +1,4 @@
-// Package markdownview parses and lays out the existing bounded Markdown
-// subset. It has no transport, model, cache, clipboard or opener authority.
+// Package markdownview parses and lays out Markdown. It has no transport, model, cache, clipboard or opener authority.
 package markdownview
 
 import (
@@ -8,6 +7,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
+	"github.com/yuin/goldmark/v2/parser"
 )
 
 // Unrecognized action kinds are opaque caller IDs. Payload strings are
@@ -84,7 +84,55 @@ func cellPictures(images ImagePolicy) ImagePolicy {
 	}
 }
 
+// ReferenceContext holds the definitions a quoted excerpt can resolve in its
+// original document. It carries no display or action state.
+type ReferenceContext struct {
+	text              string // the original document
+	definitions       map[string]parser.LinkDefinition
+	hiddenDefinitions map[int]bool // original source line starts
+}
+
+func ReadReferences(text string, hidden []int) *ReferenceContext {
+	if !strings.Contains(text, "]:") {
+		return nil
+	}
+	_, rec := gmParse([]byte(Plain(text)), nil)
+	if len(rec.definitions) == 0 {
+		return nil
+	}
+	refs := &ReferenceContext{text: text, definitions: rec.definitions, hiddenDefinitions: map[int]bool{}}
+	for _, at := range hidden {
+		refs.hiddenDefinitions[at] = true
+	}
+	return refs
+}
+
+// ForExcerpt aligns hidden definition rows with the excerpt, even when
+// list indentation has been removed. Original and excerpt have the same rows.
+func (c *ReferenceContext) ForExcerpt(origin int, original, excerpt string) *ReferenceContext {
+	if c == nil {
+		return nil
+	}
+	out := &ReferenceContext{definitions: c.definitions, hiddenDefinitions: map[int]bool{}}
+	at := 0
+	for i, row := range strings.Split(excerpt, "\n") {
+		start := origin
+		if i == 0 && origin >= 0 { // a synthetic fence opener can precede the document
+			start = strings.LastIndexByte(c.text[:origin], '\n') + 1
+		}
+		if start >= 0 && c.hiddenDefinitions[start] {
+			out.hiddenDefinitions[at] = true
+		}
+		before, rest, _ := strings.Cut(original, "\n")
+		origin += len(before) + 1
+		at += len(row) + 1
+		original = rest
+	}
+	return out
+}
+
 type ParseOptions struct {
+	References *ReferenceContext // original document definitions, for quote validation
 	// Links classifies explicit Markdown destinations from caller admission data.
 	Links      LinkPolicy
 	ShowLinks  LinkPolicy  // optional separate admission for command-card Show
@@ -330,7 +378,11 @@ func Parse(text string, options ParseOptions) Document {
 		var unused []LineSource
 		sources = &unused
 	}
-	doc.Lines = parseLines(options.Method, text, options.Source, options.Theme, options.Decorate, sources, diagrams, options.Links, options.Images, cards, options.MarkFormat)
+	if options.Source {
+		doc.Lines = sourceLines(options.Method, text, options.Theme, options.Decorate, sources)
+	} else {
+		doc.Lines = gmParseLines(options.Method, text, options.Theme, options.Decorate, sources, diagrams, options.Links, options.Images, cards, options.MarkFormat, false, options.References)
+	}
 	if options.MarkFormat {
 		for n, line := range doc.Lines {
 			if line.Table == nil {

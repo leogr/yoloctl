@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/charmbracelet/colorprofile"
 	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/session"
 	"github.com/leogr/yoloctl/internal/terminal"
@@ -125,6 +126,7 @@ type Session struct {
 // contract, not proof that all of its capabilities are implemented.
 // YOLOCTL_TUI=1 marks the
 // nesting (insurance only; recursion is structurally impossible).
+// termio.HostColorsEnv gives a host's lower color depth (childEnv).
 func Start(opts Options) (*Session, error) {
 	if len(opts.Argv) == 0 {
 		return nil, fmt.Errorf("term: session needs an argv")
@@ -137,7 +139,7 @@ func Start(opts Options) (*Session, error) {
 	if env == nil {
 		env = os.Environ()
 	}
-	cmd.Env = forceEnv(env, "TERM=xterm-256color", "YOLOCTL_TUI=1")
+	cmd.Env = childEnv(env)
 	emu := newEmulator(opts.Rows, opts.Cols, nil, opts.ScrollbackLines)
 	if emu.err != nil {
 		return nil, emu.err
@@ -635,6 +637,20 @@ func dropEnv(base []string, key string) []string {
 		}
 	}
 	return out
+}
+
+// hostColors is the host's reduced color depth for termio.HostColorsEnv,
+// detected once as the TUI's own program detects it (its output is
+// os.Stdout); empty when the host shows 256 colors or more.
+var hostColors = sync.OnceValue(func() string {
+	return termio.HostColors(colorprofile.Detect(os.Stdout, os.Environ()))
+})
+
+// childEnv is a tab child's environment: the embedded terminal's TERM, the
+// nesting mark, and the host's real color depth when it is lower, so a
+// native view draws what the host can show. An inherited value is replaced.
+func childEnv(base []string) []string {
+	return forceEnv(base, "TERM=xterm-256color", "YOLOCTL_TUI=1", termio.HostColorsEnv+"="+hostColors())
 }
 
 // forceEnv returns base with each KEY=VALUE in forced applied,

@@ -1,14 +1,16 @@
 # Shared Markdown renderer
 
-Verification: `cd7ed7ef2b2c16e0e362e0f9073b8f82fccd89c8` and accompanying changes. Styled width tests on `7b73c96` and accompanying changes. Navigation symbols re-read at `dc857939b14bace057ca9c009367a0672facbaa3` and accompanying changes. Replacements in table cells re-read at `7902b51f738497843021b1df3223424229044350` and accompanying changes. Updated source anchors checked at `eb2f9469` and accompanying changes.
+Verification: `c002090eddcdca313757a08ecf853fbffc5779d6` and accompanying changes.
 
-[FACT] `internal/markdownview` owns the existing Markdown subset's pure parser,
+[FACT] `internal/markdownview` owns the pure Markdown parsing,
 lexer, logical lines, layout, source maps and copy/hit geometry. `Parse` takes
 text, source mode, theme, `ansi.Method` and optional synchronous decorator and explicit-link policy;
 `Layout` produces styled rows with logical byte ranges, table fragments and
 an explicit display-limit flag. `Paint` converts those runs to terminal text.
 The package owns no model, transport, file reader, cache, clipboard or opener.
-Styles and themes reuse `spaceview`; no Markdown dependency is added.
+Styles and themes reuse `spaceview`. Rendered mode uses Goldmark v2.1.17,
+vendored with a patch for linear column counting on nested TAB markers.
+Source mode uses `sourceLines`, with no Markdown parsing. [22](#source-22)
 [1](#source-1) [2](#source-2) [3](#source-3)
 
 [FACT] Layout seeks through ordered, nonoverlapping pieces when a line has
@@ -18,12 +20,12 @@ Small piece lists and reordered or overlapping decorator output use the
 full scan in supplied order. [21](#source-21)
 
 [FACT] Parsing sanitizes invalid UTF-8 and controls, normalizes line endings
-and expands tabs with the chosen width method. Source mode and the existing
-block/inline/lexer behavior share that implementation. Tables retain 32-column,
+before parsing. Display lines expand tabs with the chosen width method;
+styled spans and source maps move with them. Tables retain 32-column,
 512-body-row and aligned-text budgets; layout defaults to the 16,384-row bound and
 its existing notice. `LayoutOptions.UnlimitedRows` lets the file view render
 its complete admitted document; chat leaves that option unset. Code-card copy intents retain block source bytes. These
-are the existing subset and limits, not a CommonMark contract.
+are the display limits.
 [2](#source-2) [4](#source-4) [5](#source-5)
 
 [FACT] Styled run boundaries survive in the composed cells. Measuring a
@@ -38,7 +40,7 @@ A suffix with too little padding can remain locally displaced.
 its cell (`tableSeparators` pairs backtick runs as inline code does, in one
 pass with a binary search per run); headings stay bold at cell size, level 1 in
 the accent, 2 in body text, 3 in the label colour, 4–6 in the accent. Ordered
-items keep their written numbers and delimiter; decorative padding right-aligns
+items count from their list’s start number and retain the author’s delimiter; decorative padding right-aligns
 the numbers of a run of same-indentation items (deeper items continue it, other
 lines end it). Ordered and bullet items wrap under their text unless that column
 would be under 8 cells. A rule line is a decorative rule as wide as the text;
@@ -48,6 +50,12 @@ quotes, TAB-indented items, indented code and a small HTML subset are in the
 URL intent that decorators never re-style. Padding, gutters and rules are
 never copied; source maps drop the brackets as markup.
 [2](#source-2) [5](#source-5) [14](#source-14)
+
+[FACT] Every inline code span has the theme’s `Code` shade, including a span
+of spaces. Fenced code fills the text width beside its container’s gutter.
+A selection overrides the shade. For 16-color hosts Chat and Follow use gray
+(palette 8 in dark, 7 in light); the TUI passes the host profile in
+`YOLOCTL_TUI_HOST_COLORS`. Source view stays literal. [24](#source-24)
 
 [FACT] Fitting tables keep alignment. If a viewport allocation exceeds the
 byte budget, layout tries tighter allocations and keeps the widest that fits
@@ -86,25 +94,39 @@ requests `LineSource` mappings into sanitized source, including dropped markup
 and whole replacement units. `SourceSelection.Exact` tries the same bounded
 source/fence reconstruction and re-render comparison; `TableText` returns
 selected table cell text. Callers provide the matching pure renderer and
-retain selection eligibility, refusal messages and insertion effects.
+retain selection eligibility, refusal messages and insertion effects. Quote
+validation can restore the original link definitions and their hidden source
+rows. List excerpts may change prose indentation and remove corresponding
+leading spaces from subsequent rows. Code rows still match exactly, prose
+stays prose, and mapped units stay whole.
 [6](#source-6) [7](#source-7)
 
 [FACT] Caller admission can render an explicit clickable link's label once,
 with its destination retained in a typed local-file or URL intent. Inert links
-keep their destination echo; source mode remains literal. Inline link labels
-use matching brackets followed immediately by the destination. Separate or
-unmatched brackets remain literal, including in table cells. A nested link
-uses its own label. Balanced destination parentheses are kept; unbalanced
-destinations stay literal. Links inherit heading, emphasis and strike styling
-(the destination echo also retains the enclosing style). Pictures inside strike
-retain their literal reference. Code spans close at the next backtick run of
-the opening length, including within a styled run. Styled code retains its style;
-all code spans stay inert to token decoration. Code spans and angle autolinks keep their bracket bytes
-opaque during label matching. Scanning resumes at visible openers after
-rendered spans. [5](#source-5) Replacement mapping preserves whole-link Quote,
-including next to angle autolinks. [7](#source-7) A pure raw-destination pass keeps removed controls from creating a new
-admissible path; code/escaped text stays excluded. The parser does no readability or opener work; see
-[Markdown navigation](markdown-navigation.md) for native-view authority.
+keep their destination echo; source mode remains literal. Matching brackets, nested emphasis, code,
+reference definitions, escapes and destination parentheses are interpreted by
+the parser. Only a first reference definition used by a clickable link or
+picture is hidden; unused definitions are literal source lines with ordinary
+address and token actions. A hidden definition’s list marker moves to the
+item’s visible text or remains on a marker-only row. Links and
+their echoes inherit enclosing emphasis and strike.
+Code spans close at the next backtick run of the opener’s length, including
+inside styled runs, and stay opaque to token decoration. Struck pictures
+remain literal. An empty link label shows the
+destination once as plain text. Replacement mapping preserves whole-link
+Quote, including beside autolinks. The raw-destination pass uses the same
+grammar and excludes destinations or message labels tainted by removed
+controls. Table-cell checks apply the same tolerant tag removal and inline-only
+paragraph grammar as display. HTTP(S) addresses in literal text use the existing scanner and caller
+admission. A split literal address can be reparsed as plain text in the
+affected document or cell, retaining its original bytes and source offsets.
+All bare HTTP(S) addresses use the same trailing punctuation trim.
+A message link label is checked after inline projection so removed tags cannot
+disguise a different reference. A bare URL is admitted only after the visible row is complete; it stays inert when removed markup
+or escapes make the visible address extend past its target. Decoded controls cannot enter destination policies or painted
+link echoes and picture captions. The parser performs no readability or opener work. See
+[Markdown navigation](markdown-navigation.md). [5](#source-5) [7](#source-7)
+[23](#source-23)
 
 [FACT] Shared URL, local-file, message and code-copy regions carry inert intents. Other action kinds
 and payload strings are opaque caller data. With no decorator, mentions and
@@ -143,20 +165,19 @@ component parity, not native terminal, live-room or future file-view behavior.
 ## Sources
 
 1. <a id="source-1"></a> [Public document API](../../internal/markdownview/document.go#L1) — `ParseOptions`, `Parse`, `Layout`, `RenderText`, intents and default URL decoration.
-2. <a id="source-2"></a> [Logical lines and layout](../../internal/markdownview/body.go#L27) — `DisplayLine`, `parseLines`, `bodyRows`, `tableLines`, limits and code cards.
+2. <a id="source-2"></a> [Logical lines and layout](../../internal/markdownview/body.go#L32) — `DisplayLine`, `sourceLines`, `bodyRows`, `tableLines`, `CodeCard`; document.go `Parse` chooses source or rendered mode.
 3. <a id="source-3"></a> [Rows and painting](../../internal/markdownview/rows.go#L21) — `Run`, `Paint`, `WrapRanges`, `HitRun`, `ActionAt`.
 4. <a id="source-4"></a> [Sanitization and tabs](../../internal/markdownview/render.go#L11-L26) — `Plain`, `ExpandTabsMap`, fence helpers; width.go owns selected-method clipping.
-5. <a id="source-5"></a> [Inline parsing](../../internal/markdownview/inline.go#L39) — `inlineMarkdownMap`;
-    [bracket matching and balanced destinations](../../internal/markdownview/inline.go#L351-L496), verified at `7ebe32590` and accompanying changes. highlight.go holds the existing lexer.
+5. <a id="source-5"></a> [Inline walk](../../internal/markdownview/gm_walk.go#L1851) — `node`, `text`, `code`, `link`, `image`, `picture`, `autolink`, and `expandLineTabs`. highlight.go holds the code lexer.
 6. <a id="source-6"></a> [Source mapping](../../internal/markdownview/quote.go#L10) — `SourceMap`, `LineSource`, `TableText`, `LineStart`, `LineEnd`, `Fenced`.
-7. <a id="source-7"></a> [Source selection](../../internal/markdownview/selection.go#L15) — `SourceSelection.Blank`, `Exact`.
+7. <a id="source-7"></a> [Source selection](../../internal/markdownview/selection.go#L22) — `SourceSelection.Blank`, `Exact`.
 8. <a id="source-8"></a> [Chat adapters](../../internal/chatui/markdown.go#L10) — aliases, `chatDecorator`, `displayLinesMap`, `bodyRows`.
 9. <a id="source-9"></a> [Chat Quote effects](../../internal/chatui/quote.go#L26) — eligibility, source assembly, `quoteSpans`, `quoteSelection`, `insertQuote`; body.go keeps token identity recognition and preview.go keeps preview lookup/cache decisions.
 10. <a id="source-10"></a> [Generic replacements](../../internal/markdownview/replacement.go#L10) — `Replacement`, `ApplyReplacements`; atomic measuring in table_words.go `measuredText`, unbroken wrapping in rows.go `wrapRanges`, quote.go `TableText`.
 11. <a id="source-11"></a> [Replacement geometry](../../internal/markdownview/preview.go#L5) — `TextSub`, `ReplacementBounds`, `ReplacementSourceMap`, `DrawnWhole`, `atomicIn`.
 12. <a id="source-12"></a> [Frozen chat parity](../../internal/chatui/markdown_parity_test.go#L1) — `TestMarkdownFrozenParity`, testdata/markdown-parity.json; no regeneration path.
 13. <a id="source-13"></a> [Plain-consumer regressions](../../internal/markdownview/document_test.go#L15) — generic render/layout, explicit maps, replacement copy/refusal and limit metadata; highlight_test.go retains the lexer corpus.
-14. <a id="source-14"></a> [Subset additions](../../internal/markdownview/improvements_test.go#L64-L320) — list alignment, wrapping, coverage, rules, autolinks, headings and separators against a naive reference. See body.go `parseLines` (L201), `HeadingColor`, `listRanges` (L1223) and `tableSeparators` (L1817), plus inline.go `autolinkEnd`, `listItem` and `alignOrdered`.
+14. <a id="source-14"></a> [Display rules](../../internal/markdownview/improvements_test.go#L64-L324) — list alignment, wrapping, rule and autolink tests; gm_walk.go `prefix`, `prose`, `number`, `drawnMarker`; body.go `HeadingColor`, `listRanges` and `tableSeparators`; inline.go `alignOrdered`.
 
 15. <a id="source-15"></a> [Counted table fallbacks](../../internal/markdownview/table_fallback.go#L12) — `TableFitReason`, `labelledTable`, `fitTableInView`; body.go `tableLines`, `FitTableLayout`, `bodyRows`; table_fallback_test.go covers cutoffs, budgets, source/Quote and matched modes; wide_window_test.go covers widening and the widest admitted allocation.
 
@@ -171,3 +192,7 @@ component parity, not native terminal, live-room or future file-view behavior.
 20. <a id="source-20"></a> [Styled width and copy](../../internal/markdownview/width_limit_test.go#L23) — `assertStyledWidth`, `TestStyledGraphemeRenderWidth`, `TestPrependMarksArePreserved`.
 
 21. <a id="source-21"></a> [Piece traversal](../../internal/markdownview/piece_seek.go#L1) — `canSeekPieces` and `piecesAt` in `bodyRows`, `fitTableColumns`, `labelledTable` and `compactRecord`. Verified at `6411776` and accompanying changes.
+
+22. <a id="source-22"></a> [Parser](../../internal/markdownview/gm.go#L61) — `newGMParser`; gm_addresses.go `gmLiteralAddresses`, `sameParsedLinks`; go.mod pins the replacement; third_party/goldmark.patch and scripts/vendor-goldmark.py `--check --test` reproduce the vendor.
+23. <a id="source-23"></a> [Raw destination admission](../../internal/markdownview/unsafe_links.go#L16) — `UnsafeDestinations`; gm_walk.go `labelEnd`, links.go `linkShape` and `messageShape`.
+24. <a id="source-24"></a> [Code shade](../../internal/markdownview/body.go#L214) — `CodeCard`, `CodeCards`; gm_walk.go `code`; spaceview theme.go `BasicColors`; chatui and followview `setTheme`; termio hostcolors.go, tui/term session.go `childEnv`; code_shade_test.go in all three packages.

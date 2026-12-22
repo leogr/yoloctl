@@ -117,7 +117,7 @@ func checkWrappedTable(t *testing.T, lines []displayLine, rows []bodyRow, width 
 // that separates it from the line after it.
 func TestFittingTablesRenderAsBefore(t *testing.T) {
 	theme := New(Options{}).theme
-	lines := displayLines(ansi.WcWidth, sampleTable+"\nafter", false, theme, "")
+	lines := displayLines(ansi.WcWidth, sampleTable+"\n# after", false, theme, "")
 	natural := 0
 	for _, dl := range lines {
 		natural = max(natural, ansi.StringWidthWc(dl.Text))

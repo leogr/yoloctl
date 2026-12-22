@@ -106,7 +106,7 @@ when it invokes an entry that uses them. [25](#source-25)
 9. <a id="source-9"></a> [chat_view_telemetry.go](../../cmd/yoloctl/chat_view_telemetry.go#L12-L38) — `streamChatTelemetry`.
 10. <a id="source-10"></a> [telemetry.go](../../internal/chatui/telemetry.go#L1-L155) — `participantBox`, `memberPresence`, pulse tick and frame time.
 11. <a id="source-11"></a> [activity.go](../../internal/spacetelemetry/activity.go#L1-L239) — `ActivityCurrent`, `ActivityTracker`; classification rules in the box-activity digest.
-12. <a id="source-12"></a> [theme.go](../../internal/tui/spaceview/theme.go#L95-L156) — `PulseCycle`, `PulseFrame`, `ActiveTone`, `lift`, `Color.rgb`; `Warn` at L20; `slowTick` in model.go L101.
+12. <a id="source-12"></a> [theme.go](../../internal/tui/spaceview/theme.go#L110-L171) — `PulseCycle`, `PulseFrame`, `ActiveTone`, `lift`, `Color.rgb`; `Warn` at L20; `slowTick` in model.go L101.
 13. <a id="source-13"></a> [layout.go](../../internal/tui/spaceview/layout.go#L1160-L1196) — `statePill` active dot; LIVE mark in `titleBar` at L247-L261.
 14. <a id="source-14"></a> [roster.go](../../internal/chatui/roster.go#L385-L504) — `memberCard`, `listenerPresence`, `listenerDot` and human `presenceDot`. Detail text comes from `roleLine` in marquee.go L67.
 15. <a id="source-15"></a> [space_telemetry_chat_test.go](../../cmd/yoloctl/space_telemetry_chat_test.go#L54-L474) — applied proof, mapping, sharing, validation, ownership and stream; `TestManagedPresenceStatusVerifiesTheServiceControl` and `TestChatPresenceRefusesForeignOwnership`.

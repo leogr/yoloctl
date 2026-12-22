@@ -494,18 +494,18 @@ func TestWheelScrollsOneRowWithoutRebuildingRows(t *testing.T) {
 	}
 }
 
-// Inline code is accent text without a background or padding, and copies
+// Inline code is accent text on the code shade without padding, and copies
 // exactly as shown.
-func TestInlineCodeIsUnpaddedAccentText(t *testing.T) {
+func TestInlineCodeIsUnpaddedShadedAccentText(t *testing.T) {
 	m, copied := copyingModel(60, 20)
 	m.Update(IncomingMsg{Message: Message{ID: "a", Nick: "x", Text: "run `go test` now"}})
 	m.View()
 	if out := view(m); !strings.Contains(out, "run go test now") {
 		t.Fatalf("inline code renders without padding:\n%s", out)
 	}
-	code := spaceview.StyleText("go test", spaceview.Style{FG: m.theme.Brand})
-	if !strings.Contains(m.View().Content, code) {
-		t.Fatal("inline code uses the accent color and no background")
+	code := spaceview.StyleText("go test", spaceview.Style{FG: m.theme.Brand, BG: codeCard(m.theme)})
+	if !strings.Contains(m.View().Content, code) || !strings.Contains(m.View().Content, spaceview.StyleText(" now", spaceview.Style{FG: m.theme.Text})) {
+		t.Fatal("inline code uses the accent color on the code shade, and the text around it has none")
 	}
 	x0, y := cellOf(t, m, "server:a", 0, 0)
 	x1, _ := cellOf(t, m, "server:a", 0, len("run go test no"))

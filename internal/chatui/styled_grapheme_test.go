@@ -174,14 +174,17 @@ func TestStyledGraphemeMessageColumns(t *testing.T) {
 								}
 								if profile == colorprofile.TrueColor && strings.Contains(want, "right border") {
 									styled := graphemeGridRow(t, vt, false)
+									// The grid writes the code span's shade after its
+									// color, as separate tokens.
 									var codeStyle string
 									for _, cell := range screen.Line(0) {
 										if strings.ContainsRune(cell.Content, '١') {
-											codeStyle = cell.Style.String()
+											fg, bg := uv.Style{Fg: cell.Style.Fg}, uv.Style{Bg: cell.Style.Bg}
+											codeStyle = fg.String() + bg.String()
 											break
 										}
 									}
-									if codeStyle == "" || codeStyle == ansi.ResetStyle || !strings.Contains(styled, codeStyle+"│ \u0601١٢") {
+									if codeStyle == "" || codeStyle == ansi.ResetStyle+ansi.ResetStyle || !strings.Contains(styled, codeStyle+"│ \u0601١٢") {
 										t.Fatalf("code span lost the style boundary: %q", styled)
 									}
 								}

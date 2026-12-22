@@ -4,17 +4,19 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
-// ***both*** is bold and italic, ~~gone~~ is struck through; unpaired or
-// single markers stay literal, and the original text is untouched.
+// ***both*** is bold and italic, ~~gone~~ and ~one~ are struck through (GFM
+// 0.29 example 491); unpaired markers stay literal, and the original text
+// is untouched.
 func TestBoldItalicAndStrikethrough(t *testing.T) {
 	theme := New(Options{}).theme
 	line := parseMarkdownLine("a ***both*** b ~~gone~~ c ~one~ ~~open", theme)
 	text, spans := line.Text, line.Pieces
-	if text != "a both b gone c ~one~ ~~open" {
+	if text != "a both b gone c one ~~open" {
 		t.Fatalf("rendered %q", text)
 	}
 	var both, gone bool
@@ -270,6 +272,62 @@ func TestBlocksEndTables(t *testing.T) {
 		lines := displayLines(ansi.WcWidth, "| a | b |\n|---|---|\n| 1 | 2 |\n"+next, false, theme, "")
 		if last := lines[len(lines)-1].Text; strings.Contains(last, "│") {
 			t.Fatalf("%q continued the table: %q", next, last)
+		}
+	}
+}
+
+// The parser classifies every address in prose, table cells and hosts
+// without a dot included, so chat scans for bare URLs only in source mode.
+// Each URL is one clickable run either way.
+func TestBareURLsLinkedOnceInProseAndSource(t *testing.T) {
+	theme := New(Options{}).theme
+	for _, tc := range []struct{ text, url string }{
+		{"see http://localhost:8080/x ok", "http://localhost:8080/x"},
+		{"go https://example.com/a_b).", "https://example.com/a_b"},
+		{"| a |\n|---|\n| http://10.0.0.1/x |", "http://10.0.0.1/x"},
+	} {
+		for _, source := range []bool{false, true} {
+			var got []string
+			for _, l := range displayLines(ansi.GraphemeWidth, tc.text, source, theme, "me") {
+				for _, p := range l.Pieces {
+					if p.Act.Value == tc.url && l.Text[p.Start:p.End] == tc.url {
+						got = append(got, l.Text[p.Start:p.End])
+					}
+				}
+			}
+			if len(got) != 1 {
+				t.Errorf("%q source=%v: %d runs link %q", tc.text, source, len(got), tc.url)
+			}
+		}
+	}
+}
+
+func TestBareAddressMarkdownCharactersClick(t *testing.T) {
+	for _, tc := range []struct{ text, shown, dest string }{
+		{"[see https://en.wikipedia.org/wiki/Go_(programming_language)]", "[see https://en.wikipedia.org/wiki/Go_(programming_language)]", "https://en.wikipedia.org/wiki/Go_(programming_language)"},
+		{`see "https://en.wikipedia.org/wiki/Go_(programming_language)" now`, `see "https://en.wikipedia.org/wiki/Go_(programming_language)" now`, "https://en.wikipedia.org/wiki/Go_(programming_language)"},
+		{"[see https://example.org/a[1]/b]", "[see https://example.org/a[1]/b]", "https://example.org/a[1]/b"},
+		{"[see https://example.org/~user/~x]", "[see https://example.org/~user/~x]", "https://example.org/~user/~x"},
+		{`see "https://example.org/?a=1&amp;b=2" now`, `see "https://example.org/?a=1&amp;b=2" now`, "https://example.org/?a=1&amp;b=2"},
+		{"see http://[::1]:8080/x now", "see http://[::1]:8080/x now", "http://[::1]:8080/x"},
+		{"see https://example.org/a_", "see https://example.org/a_", "https://example.org/a_"},
+		{"_https://example.org/a_", "https://example.org/a", "https://example.org/a"},
+	} {
+		m, _, _ := filterModel(t)
+		m.opts.LinkActions = true
+		var opened string
+		m.opts.OpenLink = func(url string) tea.Cmd { opened = url; return nil }
+		arrive(m, "q", "mq", "qa", tc.text)
+		m.View()
+		line := m.body(&m.messages[m.indexOf("server:q")], 80).lines[0].Text
+		if line != tc.shown {
+			t.Errorf("%q shows %q, want %q", tc.text, line, tc.shown)
+			continue
+		}
+		x, y := cellOf(t, m, "server:q", 0, strings.Index(tc.shown, tc.dest)+len(tc.dest)-1)
+		click(m, x, y)
+		if opened != tc.dest {
+			t.Errorf("%q clicked %q, want %q", tc.text, opened, tc.dest)
 		}
 	}
 }

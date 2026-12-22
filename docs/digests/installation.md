@@ -165,7 +165,7 @@ ends the remaining advice walk. [9](#source-9)
    [notice assembler](../../internal/releasebundle/notices.go#L15-L122), `BuildNotices`, `goToolchainRoot`;
    [native preparation](../../Makefile#L52-L127), `native-embed` and `browser-embed`;
    [box program build](../../helpers/browser-bridge/build.py#L37), two browser peers, image-paste, the agent reporter, the agy launcher, the native release installer and the team board tool per Linux architecture;
-   [reproducibility proof](../../Makefile#L140-L146), `check-native-reproducible`, outside the [`check` gate](../../Makefile#L253), and its [browser comparison](../../helpers/browser-bridge/build.py#L144-L161), `main` with `--check`;
+   [reproducibility proof](../../Makefile#L140-L146), `check-native-reproducible`, outside the [`check` gate](../../Makefile#L260), and its [browser comparison](../../helpers/browser-bridge/build.py#L144-L161), `main` with `--check`;
    [Producer module pins](../../helperinputs.go#L155) and [linked helper check](../../internal/openshell/helper_producer.go#L34).
    [Go inputs](../../helpers/openshell-go/source.go#L13), [module staging](../../scripts/openshell_go_source.py#L15) and [Rust build](../../helpers/openshell-rust/build-release.py#L14).
 6. <a id="source-6"></a> [Toolchain setup](../../scripts/ci-openshell-toolchain.sh#L1);

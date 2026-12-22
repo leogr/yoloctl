@@ -30,6 +30,28 @@ import (
 // inexact: alone, that line starts a code block, so the unchanged exact-render
 // check refuses it rather than quote something that renders differently.
 // fix-chat-table-column-line-color gives body-rule column dividers the frame color.
+// fix-markdown-rendering-all follows CommonMark's lazy continuation (choice
+// 4.2: unicode's "\t@me" joins the quote) and GFM's table end (choice 4.3:
+// tables' "after" right under the table is one more row).
+// fix-markdown-rendering-all §4 keeps a link's displayed target opaque: chat
+// no longer decorates the URL inside an explicit link's dimmed echo again.
+// fix-markdown-rendering-all §3 reads rendered Markdown with Goldmark: every
+// case renders as before except inert-input, where "<html>" opens a
+// CommonMark HTML block (kind 6) that runs to the next blank line, so its
+// "---", the "[^note]" line and the picture reference are shown as the
+// literal raw HTML they now are, and its first lines are no longer a setext
+// heading. Its controls stay inert. In fences, the unclosed last fence no
+// longer shows the empty line after the message's final line break as code
+// (CommonMark 0.31.2 examples 126 and 127).
+// Choice 4.4 draws list items at their parsed depth and no paragraph line's
+// typed indentation: in prose, the lines after "9. literal ordered" continue
+// that item lazily and show at its content column; in unicode, "\t@me"
+// continues the quote's paragraph and shows as "@me"; in ragged, a quote
+// starting at the space after the first "|" of "| not | a table |" is
+// refused, since that space alone renders as nothing.
+// Code shading (leogr, 2026-12-15)
+// gives every code span the code background and makes a fenced block's card
+// as wide as the text, which moves its copy button to the right edge.
 func TestMarkdownFrozenParity(t *testing.T) {
 	got := markdownParityBytes(t)
 	want, err := os.ReadFile("testdata/markdown-parity.json")
@@ -72,11 +94,13 @@ func markdownParityValue(v reflect.Value) any {
 			// Newly added refusal flags have no observable effect when false; retain
 			// the old snapshot shape for all unaffected Markdown cases.
 			name := v.Type().Field(i).Name
-			if name == "WordFloor" || name == "CompactFloor" || name == "Opaque" || name == "Heading" || name == "HeadingEnd" {
+			if name == "WordFloor" || name == "CompactFloor" {
 				continue
-			} // Allocation caches and token-classification metadata; observable actions
-			// and styles remain in the snapshot.
-			if (name == "Unpadded" || name == "TableLimit" || name == "Tail" || name == "Closed" || name == "Atomic" || name == "Nested" || mermaidFields[name]) && v.Field(i).IsZero() {
+			} // Derived allocation caches, not observable state.
+			if name == "Opaque" || name == "Echo" || name == "BlockIndex" || name == "Heading" || name == "ListIndent" || name == "HiddenDefinition" {
+				continue
+			} // Classification for callers; its effects show in styles and actions.
+			if (name == "Unpadded" || name == "QuoteIndent" || name == "Indent" || name == "TableLimit" || name == "Tail" || name == "Closed" || name == "Atomic" || name == "Nested" || mermaidFields[name]) && v.Field(i).IsZero() {
 				continue
 			}
 			out[strings.ToLower(v.Type().Field(i).Name)] = markdownParityValue(v.Field(i))

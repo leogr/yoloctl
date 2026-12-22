@@ -2,6 +2,7 @@ package chatui
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -12,9 +13,11 @@ import (
 // summaryResult is a message's cached one-line summary, valid while its
 // text and verified outcomes are the same.
 type summaryResult struct {
-	text     string
-	outcomes []outcomePresentation
-	summary  string
+	text       string
+	outcomes   []outcomePresentation
+	summary    string
+	references bool
+	admission  string
 }
 
 // messageSummary is the one-line summary reply rows, the composer, Your
@@ -46,14 +49,27 @@ func (m *Model) messageSummary(msg *Message) string {
 		text = attachmentText(msg)
 	}
 	key := messageKey(*msg)
-	if r, ok := v.summaries[key]; ok && r.text == text && slices.Equal(r.outcomes, outcomes) {
+	r, cached := v.summaries[key]
+	cached = cached && r.text == text
+	references := r.references
+	if !cached {
+		references = strings.Contains(markdownview.Plain(text), "]:")
+	}
+	linkKey := linkCacheKey{v.name, key, msg.Text}
+	pictures := false
+	admission := ""
+	if references {
+		pictures = msg.ID != "" && (m.canShowPictures() || m.previewShown(msg))
+		admission = m.summaryAdmission(linkKey, pictures)
+	}
+	if cached && r.admission == admission && slices.Equal(r.outcomes, outcomes) {
 		return r.summary
 	}
 	// Project the verified file labels after Markdown parsing, so a name
 	// containing markup stays a literal label.
 	source, tokens, labels := chipText(msg)
 	marks := markdownview.ParseChoiceOutcomes(msg.Text)
-	summary := markdownview.Summary(source, markdownview.SummaryOptions{Outcome: func(n int) (string, bool) {
+	options := markdownview.SummaryOptions{Outcome: func(n int) (string, bool) {
 		i := slices.IndexFunc(marks, func(c markdownview.ChoiceOutcome) bool { return c.Occurrence == n })
 		if i < 0 {
 			return "", false // malformed: its body stays literal
@@ -68,7 +84,12 @@ func (m *Model) messageSummary(msg *Message) string {
 		}
 		// Unverified: its note alone, or nothing.
 		return oneLine(marks[i].Label), true
-	}})
+	}}
+	if references {
+		options.Links = m.linkPolicyFor(linkKey)
+		options.Images = m.imagePolicyWithLinks(msg, msg.Text, pictures, options.Links)
+	}
+	summary := markdownview.Summary(source, options)
 	if len(tokens) > 0 {
 		var replacements []string
 		for i, token := range tokens {
@@ -79,7 +100,7 @@ func (m *Model) messageSummary(msg *Message) string {
 	if v.summaries == nil {
 		v.summaries = map[string]summaryResult{}
 	}
-	v.summaries[key] = summaryResult{text, outcomes, summary}
+	v.summaries[key] = summaryResult{text: text, outcomes: outcomes, summary: summary, references: references, admission: admission}
 	held := 0
 	for _, list := range v.lists() {
 		held += len(list)
@@ -92,6 +113,28 @@ func (m *Model) messageSummary(msg *Message) string {
 		}
 	}
 	return summary
+}
+
+// summaryAdmission identifies which destinations in a message can act. A
+// definition-only change in admission must invalidate its cached preview.
+func (m *Model) summaryAdmission(key linkCacheKey, pictures bool) string {
+	var admitted []string
+	if m.opts.FileSearch != nil {
+		for input, result := range m.fileSearches[key] {
+			if !input.Literal && len(result.Matches) > 0 {
+				admitted = append(admitted, input.Value)
+			}
+		}
+	} else {
+		for dest := range m.fileLinks[key] {
+			admitted = append(admitted, dest)
+		}
+	}
+	for n, uri := range m.postedPictures.failed[key.key] {
+		admitted = append(admitted, strconv.Itoa(n)+"\x00"+uri)
+	}
+	slices.Sort(admitted)
+	return strconv.FormatBool(pictures) + strconv.FormatBool(m.opts.LinkActions || m.opts.Navigation != nil || m.opts.FileSearch != nil) + strconv.FormatUint(m.postedPictures.revision, 10) + "\x00" + strings.Join(admitted, "\x00")
 }
 
 // clipRunes cuts s to at most n runes between whole characters, marking a

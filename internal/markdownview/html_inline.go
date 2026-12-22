@@ -26,6 +26,25 @@ type tagStrip struct {
 	tags   bool       // whether anything was recognized
 }
 
+// inlineText inserts the spaces used for forced table-cell breaks. The
+// display and raw destination analysis read this same spelling.
+func (strip tagStrip) inlineText() (string, []int) {
+	if len(strip.breaks) == 0 {
+		return strip.text, nil
+	}
+	var b strings.Builder
+	var spaced []int
+	last := 0
+	for _, k := range strip.breaks {
+		b.WriteString(strip.text[last:k])
+		spaced = append(spaced, b.Len())
+		b.WriteByte(' ')
+		last = k
+	}
+	b.WriteString(strip.text[last:])
+	return b.String(), spaced
+}
+
 type tagStyle struct {
 	start, end int
 	kind       byte // 'b' bold, 'i' italic, 'c' code

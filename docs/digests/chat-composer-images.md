@@ -61,7 +61,7 @@ six captures sent together after eleven virtual minutes of composing. [6](#sourc
 2. <a id="source-2"></a> [Image contract](../../internal/chatui/images.go#L1) — `ImageRequest`, `ImagePreparedMsg`, `ImageUpload`, `ImageUploadedMsg`, `ArtifactRef`; host wiring in `cmd/yoloctl/chat_image_host.go` (`configureChatImages`).
 3. <a id="source-3"></a> [Image folds](../../internal/chatui/editor.go#L23-L524) — `fold`, `replace`, `remove`, `kill`, `restore`, `expandFold`, `insertImage`, `held`, `commit`, `forget`.
 4. <a id="source-4"></a> [Chips and clicks](../../internal/chatui/view.go#L904-L944) — `inputRow`; `chipLabel` in render.go, `hitFold` in mouse.go `clickHit`, `hoverHint` in hover.go.
-5. <a id="source-5"></a> [Whole-draft sends](../../internal/chatui/model.go#L802) — `Update` (settle), `submit`, `sendDraft`, `slashCommand`, `delivery`.
+5. <a id="source-5"></a> [Whole-draft sends](../../internal/chatui/model.go#L808) — `Update` (settle), `submit`, `sendDraft`, `slashCommand`, `delivery`.
 6. <a id="source-6"></a> [Image regressions](../../internal/chatui/attachments_test.go#L85) — reads, bounds, whole-draft refusal, in-flight protection, edits mid-send, uncertainty, artifact chips.
 7. <a id="source-7"></a> [Composer regressions](../../internal/chatui/composer_test.go#L13) — inline order, undo/redo and cuts, per-channel drafts, history boundaries.
 8. <a id="source-8"></a> [Host snapshot regression](../../cmd/yoloctl/chat_image_host_test.go#L240) — `TestChatPasteStagesEachClipboardSnapshot`.

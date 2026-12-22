@@ -763,3 +763,29 @@ func (e *emulator) scrollRegion() (int, int) {
 	defer e.mu.Unlock()
 	return e.vt.Get(12), e.vt.Get(13)
 }
+
+// A tab child learns the host's real color depth when it is lower than the
+// embedded terminal's 256 colors; an inherited value never survives.
+func TestSessionPassesHostColors(t *testing.T) {
+	saved := hostColors
+	t.Cleanup(func() { hostColors = saved })
+	for _, host := range []string{"16", ""} {
+		hostColors = func() string { return host }
+		s, err := Start(Options{
+			Argv: []string{"env"},
+			Env:  []string{termio.HostColorsEnv + "=none"},
+			Rows: 24, Cols: 80,
+		})
+		if err != nil {
+			t.Fatalf("Start: %v", err)
+		}
+		if err := s.Wait(5 * time.Second); err != nil {
+			t.Fatalf("child exit: %v", err)
+		}
+		grid := s.GridText()
+		s.Close()
+		if !strings.Contains(grid, termio.HostColorsEnv+"="+host+"\n") || strings.Contains(grid, termio.HostColorsEnv+"=none") {
+			t.Fatalf("host %q: child env:\n%s", host, grid)
+		}
+	}
+}

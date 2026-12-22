@@ -161,7 +161,7 @@ uses `YOLOCTL_TUI_DEBUG` and `YOLOCTL_TUI_DEBUG_LOG`. [11](#source-11)
 28. <a id="source-28"></a> [palette_quit_test.go](../../internal/tui/palette_quit_test.go#L9-L26) — empty/nonempty idle-palette draft quit regression.
 29. <a id="source-29"></a> [Palette arrow routing](../../internal/tui/pane_prefix.go#L138) — notice precedence before the palette handles modified arrows.
 30. <a id="source-30"></a> [Host arrow regression](../../internal/tui/palette_arrows_test.go#L10) — wire sequences with and without notice focus.
-31. <a id="source-31"></a> [session.go](../../internal/tui/term/session.go#L431-L496) — `pump` joins the private stream before `writeExitBanner` uses its retained error.
+31. <a id="source-31"></a> [session.go](../../internal/tui/term/session.go#L433-L498) — `pump` joins the private stream before `writeExitBanner` uses its retained error.
 32. <a id="source-32"></a> [tui.go](../../internal/tui/tui.go#L1436-L1475) — `reportViewErrors` routes private attachment diagnostics.
 33. <a id="source-33"></a> [Selected space update](../../internal/tui/space_switch.go#L571) — `switchTo` (also through `switchSpace`) changes `ctxSpace`; `initSpace` initializes it.
 34. <a id="source-34"></a> [Space switch title regression](../../internal/tui/space_switch_test.go#L49) — `TestSpaceSwitchConfirmationAndWarnings`.

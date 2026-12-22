@@ -128,27 +128,8 @@ func TestNestedQuoteBarsAtNarrowWidths(t *testing.T) {
 	}
 }
 
-// The list context's content columns are source columns: the marker column
-// (TABs expanded), the marker's width and the spaces after it (1 to 4, else 1).
-func TestListMarkerColumns(t *testing.T) {
-	for line, want := range map[string][2]int{
-		"- a": {0, 2}, "-  a": {0, 3}, "-    a": {0, 5}, "-     a": {0, 2}, "* a": {0, 2}, "+ a": {0, 2},
-		"1. a": {0, 3}, "10. a": {0, 4}, "3) a": {0, 3}, "  - b": {2, 4}, "\t- c": {4, 6}, " \t- c": {4, 6}, "- é": {0, 2},
-	} {
-		marker, content, ok := listMarker(line)
-		if !ok || marker != want[0] || content != want[1] {
-			t.Fatalf("%q: marker %d content %d ok %v, want %v", line, marker, content, ok, want)
-		}
-	}
-	for _, line := range []string{"-a", "1.a", "x", "", "1234567890. a"} {
-		if _, _, ok := listMarker(line); ok {
-			t.Fatalf("%q read as a marker", line)
-		}
-	}
-}
-
-// B1: inside a list a TAB-indented marker line is a nested item, its
-// indentation shown as the spaces it expands to; outside a list it stays text.
+// B1: inside a list a TAB-indented marker line is a nested item, drawn at
+// its parsed depth (choice 4.4); outside a list it stays text.
 func TestTabIndentedListItems(t *testing.T) {
 	for _, tc := range []struct {
 		text   string
@@ -156,19 +137,19 @@ func TestTabIndentedListItems(t *testing.T) {
 		item   bool
 		marker int
 	}{
-		{"- a\n\t- b", 1, true, 4},
+		{"- a\n\t- b", 1, true, 2},
 		{"- a\n  - b\n\t- c", 2, true, 4},
-		{"1. a\n\t- b", 1, true, 4},
-		{"- é\n\t- b", 1, true, 4},
-		{"- a\n\n\t- b", 2, true, 4},
-		{"- a\n    more\n\t- b", 2, true, 4},
+		{"1. a\n\t- b", 1, true, 3},
+		{"- é\n\t- b", 1, true, 2},
+		{"- a\n\n\t- b", 2, true, 2},
+		{"- a\n    more\n\t- b", 2, true, 2},
 		{"text\n\t- b", 1, false, 0},
 		{"\n\t- b", 1, false, 0},
-		{"- a\nplain\n\t- b", 2, false, 0},
+		{"- a\nplain\n\t- b", 2, true, 2}, // plain continues a lazily (choice 4.2)
 	} {
 		mapped(t, tc.text, func(_ ansi.Method, doc Document) {
 			dl := doc.Lines[tc.line]
-			if (dl.List.Content > 0) != tc.item || tc.item && (dl.List.Marker != tc.marker || !strings.HasPrefix(dl.Text, "    • ")) {
+			if (dl.List.Content > 0) != tc.item || tc.item && (dl.List.Marker != tc.marker || !strings.HasPrefix(dl.Text, strings.Repeat(" ", tc.marker)+"• ")) {
 				t.Fatalf("%q line %d: %q list %+v", tc.text, tc.line, dl.Text, dl.List)
 			}
 			// A whole-line Quote still takes the source line, TAB included.
@@ -180,33 +161,6 @@ func TestTabIndentedListItems(t *testing.T) {
 				t.Fatalf("%q line %d: start maps to %d, not %d", tc.text, tc.line, bare, src.Start)
 			}
 		})
-	}
-	// The context's nesting follows source columns: 10. opens content
-	// column 4, so a 3-column item does not nest and a 4-column one does.
-	var c listContext
-	c.item(0, 4)
-	c.item(3, 5)
-	if len(c.open) != 2 || c.open[1].marker != 3 {
-		t.Fatalf("3-column item %+v", c.open)
-	}
-	c = listContext{}
-	c.item(0, 4)
-	c.item(4, 6)
-	if len(c.open) != 2 {
-		t.Fatalf("4-column item %+v", c.open)
-	}
-	c.item(0, 2)
-	if len(c.open) != 1 || c.open[0] != (listOpen{0, 2}) {
-		t.Fatalf("a sibling closes the nested items: %+v", c.open)
-	}
-	c.other("    deeper text")
-	c.other("")
-	if !c.active() {
-		t.Fatal("context ended at an indented or blank line")
-	}
-	c.other("x")
-	if c.active() {
-		t.Fatal("context continued past an unindented line")
 	}
 }
 
@@ -265,7 +219,7 @@ func TestSetextHeadings(t *testing.T) {
 		"  Foo  \n  ---  ": "h2 hidden",
 		"Foo\nBar\n---":    "h2 h2 hidden",
 		"\n---":            "text rule",
-		"\n-":              "text text",
+		"\n-":              "text list", // an empty list item (CommonMark 0.31.2 example 280)
 		"- Foo\n---":       "list rule",
 		"> Foo\n---":       "quote rule",
 		"Foo\n- - -":       "text rule",
@@ -298,34 +252,39 @@ func TestSetextHeadings(t *testing.T) {
 	})
 }
 
+// lineKind is a display line's letter: c (code), f (a card frame), h, r, T
+// (table), q, l or t.
+func lineKind(dl DisplayLine) string {
+	switch {
+	case dl.Hidden:
+		return "h"
+	case dl.Fence != FenceNone:
+		return "f"
+	case dl.Code:
+		return "c"
+	case dl.Rule:
+		return "r"
+	case dl.Table != nil:
+		return "T"
+	case dl.Quote:
+		return "q"
+	case dl.List.Content > 0:
+		return "l"
+	}
+	return "t"
+}
+
 // C2: where an indented code block may start, what it owns and where it ends.
 // Each display line is c (code), f (a card frame) or another kind's letter.
 func TestIndentedCode(t *testing.T) {
-	kind := func(dl DisplayLine) string {
-		switch {
-		case dl.Hidden:
-			return "h"
-		case dl.Fence != FenceNone:
-			return "f"
-		case dl.Code:
-			return "c"
-		case dl.Rule:
-			return "r"
-		case dl.Table != nil:
-			return "T"
-		case dl.Quote:
-			return "q"
-		case dl.List.Content > 0:
-			return "l"
-		}
-		return "t"
-	}
+	kind := lineKind
 	for text, want := range map[string]string{
-		"    x = 1":                    "f c f",
-		"\n    x = 1":                  "t f c f",
-		"# H\n    x":                   "t f c f",
-		"***\n    x":                   "r f c f",
-		"```\ny\n```\n    x":           "f c f f c f",
+		"    x = 1":          "f c f",
+		"\n    x = 1":        "t f c f",
+		"# H\n    x":         "t f c f",
+		"***\n    x":         "r f c f",
+		"```\ny\n```\n    x": "f c f f c f",
+		// An indented line ends the table and starts a code block.
 		"a | b\n---|---\n    x":        "T T f c f",
 		"Foo\n===\n    x":              "t h f c f",
 		"    a\n    b":                 "f c c f",
@@ -333,7 +292,7 @@ func TestIndentedCode(t *testing.T) {
 		"    a\n\nb":                   "f c f t t",
 		"    a\nb":                     "f c f t",
 		"text\n    x":                  "t t",
-		"> q\n    x":                   "q t",
+		"> q\n    x":                   "q q", // lazy continuation (choice 4.2)
 		"- a\n    x":                   "l t",
 		"- a\n\n    x":                 "l t t",
 		"    ```\n    y\n    ```":      "f c c c f",
@@ -469,7 +428,9 @@ func TestInlineTags(t *testing.T) {
 		{"<b>x", "<b>x", "", ""},
 		{"x</b>", "x</b>", "", ""},
 		{"<b class=\"a\">x</b>", "<b class=\"a\">x</b>", "", ""},
-		{"<span>x</span> &amp;", "<span>x</span> &amp;", "", ""},
+		// A valid entity is decoded once in prose (fix-markdown-rendering-all
+		// PLAN §3, "HTML and text").
+		{"<span>x</span> &amp;", "<span>x</span> &", "", ""},
 		{"\\<b>x\\</b>", "<b>x</b>", "", ""},
 		{"`<b>x</b>`", "<b>x</b>", "", ""},
 		{"<details><summary>More</summary>body</details>", "Morebody", "", ""},

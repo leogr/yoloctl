@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image/color"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -14,11 +15,13 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/filelink"
 	"github.com/leogr/yoloctl/internal/linkview"
 	"github.com/leogr/yoloctl/internal/markdownview"
+	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 	"github.com/leogr/yoloctl/internal/vmapi"
 )
@@ -392,6 +395,7 @@ type Model struct {
 	theme                           spaceview.Theme
 	bg                              color.Color
 	dark                            bool
+	basicColors                     bool // 16 basic colors: their code shade
 	openTables                      map[followTableKey]bool
 	source, following, busy, closed bool
 	gen                             uint64
@@ -711,9 +715,15 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.work(false, true), m.refitPictures())
 	case tea.BackgroundColorMsg:
 		m.dark, m.bg = msg.IsDark(), msg.Color
-		m.theme = spaceview.NewTheme(m.dark, m.bg, nil)
-		m.gen++
+		m.setTheme()
 		return m, m.work(false, true)
+	case tea.ColorProfileMsg:
+		if basic := msg.Profile == colorprofile.ANSI; basic != m.basicColors {
+			m.basicColors = basic
+			m.setTheme()
+			return m, m.work(false, true)
+		}
+		return m, nil
 	case tea.ModeReportMsg:
 		if msg.Mode == ansi.ModeUnicodeCore && (msg.Value == ansi.ModeReset || msg.Value == ansi.ModeSet || msg.Value == ansi.ModePermanentlySet) && m.method != ansi.GraphemeWidth {
 			m.captureAnchor()
@@ -1542,6 +1552,17 @@ func (m *Model) View() tea.View {
 	v.WindowTitle = title
 	return v
 }
+
+// programOptions starts Follow's program; inside the TUI it draws for the
+// host's color depth when that is lower than the tab's (termio.HostColorsEnv).
+func programOptions(ctx context.Context, getenv func(string) string) []tea.ProgramOption {
+	options := []tea.ProgramOption{tea.WithContext(ctx), tea.WithoutSignalHandler()}
+	if profile, ok := termio.HostColorProfile(getenv); ok {
+		options = append(options, tea.WithColorProfile(profile))
+	}
+	return options
+}
+
 func Run(ctx context.Context, opts Options) error {
 	m := New(ctx, opts)
 	defer m.Close()
@@ -1549,7 +1570,7 @@ func Run(ctx context.Context, opts Options) error {
 	if opts.Wrap != nil {
 		model = opts.Wrap(m)
 	}
-	p := tea.NewProgram(model, tea.WithContext(ctx), tea.WithoutSignalHandler())
+	p := tea.NewProgram(model, programOptions(ctx, os.Getenv)...)
 	if opts.Relay != nil {
 		opts.Relay(p.Send)
 	}
@@ -1558,4 +1579,14 @@ func Run(ctx context.Context, opts Options) error {
 		return nil
 	}
 	return err
+}
+
+// setTheme rebuilds the theme for the terminal's background and color
+// profile; the caller renders again.
+func (m *Model) setTheme() {
+	m.theme = spaceview.NewTheme(m.dark, m.bg, nil)
+	if m.basicColors {
+		m.theme = m.theme.BasicColors()
+	}
+	m.gen++
 }

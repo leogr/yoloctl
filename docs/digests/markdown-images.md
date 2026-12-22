@@ -1,6 +1,6 @@
 # Markdown pictures of local files
 
-Verification: `9353736f1dc1fceb8952f441f1f1bf232101393e` and accompanying changes.
+Verification: `c002090eddcdca313757a08ecf853fbffc5779d6` and accompanying changes.
 
 See [posted images](markdown-posted-images.md) for `yoloctl://artifact/…`.
 
@@ -14,14 +14,16 @@ renders as "▣ Build flow" (an empty alt reads "Image"), followed by " [Show]" 
 as a local file. The underline and click target cover the bracketed label.
 While the picture is shown, its caption stays visible. The caption stands
 for the whole reference, so copy and Quote
-give the Markdown back. The alt text ends at its own first `]`, which the
-destination must follow at once, so an unfinished `![draft]` never takes a
-later link's destination; a backslash before `!` keeps the text literal. A
-picture inside strong or emphasis is read in that style. References outside
-tables are numbered in order, whatever the policy answers. A table cell shows the caption alone, with no Show and no link. A
-view without a policy and a destination the policy calls no picture keep
-today's link rendering; Follow and chat call every web address no picture, so
-`![chart](https://…)` stays a link. [1](#source-1) [2](#source-2)
+give the Markdown back. The parser recognizes the image's own label and
+destination, including escapes and references. An unfinished `![draft]`
+keeps a following separate link independent. A picture inside strong or
+emphasis keeps that style, while a struck picture stays literal. A picture
+inside a link shows its caption as that link's label, with the outer link's
+action. Standalone references outside tables are numbered in order, whatever
+the policy answers. A table cell shows the caption alone, without Show.
+For standalone pictures a view without a policy, or a destination the policy
+calls no picture, keeps link rendering. Follow and Chat call web addresses
+no picture, so `![chart](https://…)` is a link. [1](#source-1) [2](#source-2)
 
 [FACT] Follow and chat classify a picture as they admit a link: a file the
 link check admits offers Show where the view can show pictures, one not yet
@@ -82,7 +84,7 @@ and Follow deletes its pictures from the terminal when it exits.
 
 ## Sources
 
-1. <a id="source-1"></a> [Picture syntax](../../internal/markdownview/inline.go#L284) — the `!` case of `inlineMarkdownMap`, `pictureAt`, `emitPicture`, `emitRun` (emphasis), `pictureCaption`; `Picture`, `ImagePolicy`, `numberPictures`, `cellPictures`, `ParseOptions.Images` and `IntentImage` in document.go; `tableLines` and `tableCell` in body.go.
+1. <a id="source-1"></a> [Picture syntax](../../internal/markdownview/gm_walk.go#L2316) — `image`, `picture`; document.go `Picture`, `ImagePolicy`, `numberPictures`, `cellPictures`; body.go `tableLines`, `tableCell`.
 2. <a id="source-2"></a> [Syntax regressions](../../internal/markdownview/images_test.go#L35) — `TestPictureReferences`, `TestPictureReferenceMapsToItsSource`, `TestPictureReferencesInADocument` (numbering, tables, emphasis), `TestPictureShownOffersNoShow`; pictures_parse_test.go (emphasis, an unfinished label).
 3. <a id="source-3"></a> [Follow pictures](../../internal/followview/pictures.go#L161) — `imagePolicy`, `pictureKey`, `ambiguous`, `pictureFailureNotes`, `placePictures`, `framedPicture`, `pictureArea`, `fits`, `togglePicture`, `refitPictures`, `cancelPicture`, `pictureState`, `makePictureRoom`, `picturesUpdate`, `keepDrawnPictures`; the hooks in model.go (`renderFileTables`, resize, Esc, footer hints, `Options.PictureLimit` and `PicturesRefused`); `GIFCaption` and `Reason` in chatimage/frame.go; pictures_test.go, pictures_cases_test.go, pictures_refused_test.go, refit_abandoned_test.go, picture_failure_layout_test.go, links_test.go `TestFollowClickInterruptedByLostSearchRootCanRefresh` and `TestFollowPictureChoicePreservesOccurrence`.
 4. <a id="source-4"></a> [Bounded reads](../../internal/followview/image_read.go#L35) — `HostReader.ReadImage`, `VMReader.ReadImage`, `imageReplyBytes`, `errImageTooLarge` (a `chatimage.ErrTooLarge`); `guestReadImage` and `guestBudget` in guest.go; image_read_test.go, `TestGuestPictureLimit` in guest_test.go.

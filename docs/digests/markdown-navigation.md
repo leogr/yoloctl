@@ -1,6 +1,6 @@
 # Markdown file and browser navigation
 
-Verification: `9353736f1dc1fceb8952f441f1f1bf232101393e` and accompanying changes.
+Verification: `c002090eddcdca313757a08ecf853fbffc5779d6` and accompanying changes.
 
 [FACT] Native Chat resolves an ordinary relative Markdown file link against
 the space’s pinned default workdir while covered by a current grant, then
@@ -68,11 +68,18 @@ target, reusing the current Mermaid drawing outcome. Pictures and Show:
 [Markdown pictures](markdown-images.md); chat resolves
 [posted-image locators](markdown-posted-images.md) through its joined channels. [2](#source-2) [4](#source-4) [6](#source-6)
 
-[FACT] The bare URL scanner searches the original line suffix for the first
-ASCII space or TAB, else takes the line end. The intent drops a
-trailing `.,;:?!]>"'*~`, an unmatched `)`, and a `_` run closing one that
-opens right before the URL or its `[label](`; the scan boundary stays.
-Chat's first link trims alike. [10](#source-10)
+[FACT] Rendered blocks recognize bare HTTP(S) addresses in literal text, including
+inside unmatched brackets and visible reference definitions. The GFM linkifier
+and literal-text scanner share the trailing punctuation trim. When the
+first inline parse splits a literal address at Markdown punctuation, the
+affected document or cell is parsed again with those bytes treated as text.
+The original address bytes and source offsets are used for display and
+admission. The first parse's explicit links and images are preserved. A bare HTTP(S)
+address reaches admission only when its visible run does not extend past
+the parsed address after markup removal or escape decoding. `TrimURL` distinguishes ordinary closing
+punctuation from an extension of the address. Chat’s first-link action and
+source-view URL scanner retain their whitespace-word scan and trimming.
+[5](#source-5) [10](#source-10)
 
 ## Sources
 
@@ -80,14 +87,14 @@ Chat's first link trims alike. [10](#source-10)
 2. <a id="source-2"></a> [CLI binding](../../cmd/yoloctl/file_navigation.go#L22) — `fileNavigation`, `registerFileNavigation`, `chatFileSearch`; `chat_view.go:174–205` (Chat binding), `follow.go:191–209` (bounded reader).
 3. <a id="source-3"></a> [Linked readers](../../internal/followview/navigation.go#L17) — `openBounded`, `HostProbe`, `VMReader.ProbeBatch`; `source.go:341–389` (grant lookup, call); `guest.go` `guestOpen`, `guestProbe`.
 4. <a id="source-4"></a> [Follow actions](../../internal/followview/links.go#L119) — `activateLink`, `browserKey`, `browserView`; model.go `work`, `Update`, `mouse`, `View`; pictures.go `pictureChoiceCurrent`, `keepDrawnPictures`.
-5. <a id="source-5"></a> [Pure link mapping](../../internal/markdownview/inline.go#L39) — `inlineMarkdownMap`; document.go `ParseOptions.Links` and body.go `parseLines`, `tableLines`.
+5. <a id="source-5"></a> [Pure link mapping](../../internal/markdownview/gm_walk.go#L2219) — `link`, `autolink`, `emitPlainText`, `visibleLinkLabel`, `protectBareAddresses`; links.go `linkShape`; document.go `ParseOptions.Links` and `ShowLinks`; gm_addresses.go `gmLiteralAddresses`, `sameParsedLinks`.
 6. <a id="source-6"></a> [Chat admission and click](../../internal/chatui/file_links.go#L86) — `linkPolicy`, `settleFileLinks`, `clearFileAdmissions`, `checkedFile`, `chooseFile`; quote.go `quoteSource`, `rendered` and mouse.go `mouseUp`.
 7. <a id="source-7"></a> [Typed parent routing](../../internal/tui/tab_requests.go#L32) — `tabRequestHandler`, `chatFollowOrigin`, `handleFollowRequest`, `pinFollowSource`, `navigationForSource`; `tui.go:1231–1260` (generations), `termio/tabrequest.go:338–354` (target).
 8. <a id="source-8"></a> [Admission adapter](../../internal/linkview/policy.go#L10) — `Policy`.
-9. <a id="source-9"></a> [Raw destination analysis](../../internal/markdownview/unsafe_links.go#L15) — `UnsafeDestinations`.
-10. <a id="source-10"></a> [Bare URL scan](../../internal/markdownview/document.go#L373) — `URLAt`, `TrimURL`, `underscoreOpeners`; `chatui/render.go` `firstLink`.
+9. <a id="source-9"></a> [Raw destination analysis](../../internal/markdownview/unsafe_links.go#L16) — `UnsafeDestinations`.
+10. <a id="source-10"></a> [Bare URL scan](../../internal/markdownview/document.go#L431) — `URLAt`, `TrimURL`, `underscoreOpeners`; `chatui/render.go` `firstLink`.
 11. <a id="source-11"></a> [Shared path search](../../internal/filelink/search.go#L30) — `Origins`, `AcceptOrigin`, `FindInputs`, `Check`, `ExactTarget`.
-12. <a id="source-12"></a> [Separate Show policy](../../internal/markdownview/document.go#L299) — `Parse`; `chatui/pictures.go:24–60` (pictures), `chatui/hover.go:334–354` (file hints).
+12. <a id="source-12"></a> [Separate Show policy](../../internal/markdownview/document.go#L339) — `Parse`; `chatui/pictures.go:24–60` (pictures), `chatui/hover.go:334–354` (file hints).
 13. <a id="source-13"></a> [Chooser and scrolling rows](../../internal/chatui/overlay.go#L539) — `overlayLines`; `mouse.go:268–281` (re-entry probe).
 
 14. <a id="source-14"></a> [Declaration-only projection](../../cmd/yoloctl/controller_views.go#L316) — `space.workdirs`; strict grouping in space.go `workdirsForSpaceShowMode`, host-only registry in controller_internal.go, client in file_navigation.go `followWorkdirs`, follow.go `followDefault` and file_navigation_test.go.

@@ -8,14 +8,21 @@ import (
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
 )
 
-// decorateTokens marks bare http(s) URLs and, in prose (outside source
-// mode), @mentions and message references. An @ followed only by digits is
-// neither: it stays plain text.
+// decorateTokens marks bare http(s) URLs in source mode and, in prose,
+// @mentions and message references. In prose the parser already classifies
+// every address, table cells included, so only source text is scanned for
+// URLs. An @ followed only by digits is neither: it stays plain text. Text
+// the parser classified as not plain prose (code, links and their targets,
+// addresses, captions, escapes) is never decorated.
 func decorateTokens(text string, pieces []piece, theme spaceview.Theme, me string, prose bool) []piece {
 	for i := 0; i < len(text); {
 		switch {
-		case strings.HasPrefix(text[i:], "https://") || strings.HasPrefix(text[i:], "http://"):
+		case !prose && (strings.HasPrefix(text[i:], "https://") || strings.HasPrefix(text[i:], "http://")):
 			end, link, _ := markdownview.URLAt(text, i)
+			if opaque(pieces, i, i+len(link)) {
+				i = end
+				continue
+			}
 			pieces = overlay(pieces, i, i+len(link), func(p piece) piece {
 				if p.Act.Kind == markdownview.IntentLocalFile || p.Act.Kind == markdownview.IntentNone && p.Act.Value != "" {
 					return p
@@ -30,7 +37,7 @@ func decorateTokens(text string, pieces []piece, theme spaceview.Theme, me strin
 			// base64url's alphabet is the nickname bytes: a longer run, or
 			// padding after it, is not a reference with a valid prefix.
 			end := i + refLen
-			if end <= len(text) && (end == len(text) || !nickByte(text[end]) && text[end] != '=') && !linked(pieces, i, end) {
+			if end <= len(text) && (end == len(text) || !nickByte(text[end]) && text[end] != '=') && !linked(pieces, i, end) && !opaque(pieces, i, end) {
 				if id, ok := refID(text[i:end]); ok {
 					pieces = overlay(pieces, i, end, func(p piece) piece {
 						p.Style.FG, p.Style.Underline = theme.Label, true
@@ -43,7 +50,7 @@ func decorateTokens(text string, pieces []piece, theme spaceview.Theme, me strin
 			}
 		case prose && strings.HasPrefix(text[i:], msgidPrefix) && (i == 0 || !nickByte(text[i-1])):
 			end := i + len(msgidPrefix) + len("00000000-0000-0000-0000-000000000000")
-			if end <= len(text) && messageID(text[i+len(msgidPrefix):end]) && (end == len(text) || !nickByte(text[end])) && !linked(pieces, i, end) {
+			if end <= len(text) && messageID(text[i+len(msgidPrefix):end]) && (end == len(text) || !nickByte(text[end])) && !linked(pieces, i, end) && !opaque(pieces, i, end) {
 				id := text[i+len(msgidPrefix) : end]
 				pieces = overlay(pieces, i, end, func(p piece) piece {
 					p.Style.FG, p.Style.Underline = theme.Label, true
@@ -63,6 +70,7 @@ func decorateTokens(text string, pieces []piece, theme spaceview.Theme, me strin
 			case strings.Trim(text[i+1:end], "0123456789") == "":
 				// A nickname starts with a letter or _; nothing resolves a
 				// number such as @289 written in older messages.
+			case opaque(pieces, i, end):
 			default:
 				nick := text[i+1 : end]
 				self := selfMention(me, nick)

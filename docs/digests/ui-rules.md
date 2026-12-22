@@ -55,7 +55,7 @@ Neutral `Notices` opens retained history when the count reaches zero. [5](#sourc
 ## Sources
 
 1. <a id="source-1"></a> [Result and notice vocabulary](../../pkg/prettylog/level.go#L100).
-2. <a id="source-2"></a> [Shared palette](../../internal/tui/spaceview/theme.go#L33).
+2. <a id="source-2"></a> [Shared palette](../../internal/tui/spaceview/theme.go#L34).
 3. <a id="source-3"></a> [Primary face and focus mark](../../internal/tui/spaceview/dialog.go#L82-L105).
 4. <a id="source-4"></a> [Chat-local status line](../../internal/chatui/status_line.go#L15-L253).
 5. <a id="source-5"></a> [Window history and attention](../../internal/tui/notice_popup.go#L146).

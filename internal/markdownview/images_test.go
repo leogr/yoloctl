@@ -46,7 +46,9 @@ func TestPictureReferences(t *testing.T) {
 		{"![x](/abs/a.png)", "▣ x", ""},
 		{"![chart](https://example.com/c.png)", "!chart (https://example.com/c.png)", ""},
 		{"`![x](img/a.png)`", "![x](img/a.png)", ""},
-		{`\![x](img/a.png)`, `\!x (img/a.png)`, ""},
+		// \! escapes the '!' (CommonMark 0.31.2, Backslash escapes): what
+		// follows is a link.
+		{`\![x](img/a.png)`, `!x (img/a.png)`, ""},
 		{"![x] (img/a.png)", "![x] (img/a.png)", ""},
 		{"![x](img/a b.png)", "![x](img/a b.png)", ""},
 	} {
@@ -134,5 +136,35 @@ func TestPictureShownOffersNoShow(t *testing.T) {
 		if got[sp.Start:sp.End] == "▣ A" && sp.Act != act {
 			t.Fatalf("the caption acts %+v", sp.Act)
 		}
+	}
+}
+
+func TestLinkedPictureUsesOuterLink(t *testing.T) {
+	const raw = "[![chart](inside.png)](outside.md)"
+	opts := ParseOptions{
+		Theme: spaceview.NewTheme(true, nil, nil), MapSource: true,
+		Links: func(dest string) Action {
+			if dest != "outside.md" {
+				t.Errorf("unexpected link destination %q", dest)
+			}
+			return Action{Kind: IntentLocalFile, Value: dest}
+		},
+		Images: func(p Picture) (Action, bool) {
+			t.Errorf("image inside a link was independently classified: %+v", p)
+			return Action{Kind: IntentLocalFile, Value: p.Destination}, true
+		},
+	}
+	doc := Parse(raw, opts)
+	if got := RenderText(doc); got != "▣ chart" {
+		t.Fatalf("shown %q", got)
+	}
+	for _, p := range doc.Lines[0].Pieces {
+		if p.Act != (Action{Kind: IntentLocalFile, Value: "outside.md"}) {
+			t.Errorf("picture caption action %+v", p.Act)
+		}
+	}
+	selection := SourceSelection{Lines: doc.Lines, Sources: doc.Sources, Text: raw, Render: func(text string) string { return RenderText(Parse(text, opts)) }}
+	if got, ok := selection.Exact(0, 0, 0, len("▣ chart"), true, true); !ok || got != raw {
+		t.Fatalf("quote=%q exact=%t want %q", got, ok, raw)
 	}
 }

@@ -1,0 +1,77 @@
+[
+  {
+    "file": "bracket.md",
+    "text": "[FACT] The embedded tree (../../body.go#L2-L4) keeps the files.",
+    "acts": ["embedded tree (../../body.go#L2-L4)|0|../../body.go#L2-L4"],
+    "summary": "[FACT] The embedded tree keeps the files."
+  },
+  {
+    "file": "bold-link.md",
+    "text": "Read Team notes before the review.",
+    "acts": ["Team notes|1|https://example.org/a_(b)"],
+    "source": {"acts": ["https://example.org/a_(b)|1|https://example.org/a_(b)"]},
+    "summary": "Read Team notes before the review."
+  },
+  {
+    "file": "message-links.md",
+    "text": "Dispatched (m:DzwqTpsdTI6n9hI0VniQqw) and (m:fR6fIDxLSl2Ob6vN7wEjRQ); see the plan (m:DzwqTpsdTI6n9hI0VniQqw).",
+    "chat": {"acts": ["m:DzwqTpsdTI6n9hI0VniQqw|5|0f3c2a4e-9b1d-4c8e-a7f6-1234567890ab", "m:fR6fIDxLSl2Ob6vN7wEjRQ|5|7d1e9f20-3c4b-4a5d-8e6f-abcdef012345", "m:DzwqTpsdTI6n9hI0VniQqw|5|0f3c2a4e-9b1d-4c8e-a7f6-1234567890ab"]},
+    "follow": {"acts": []},
+    "summary": "Dispatched (m:DzwqTpsdTI6n9hI0VniQqw) and (m:fR6fIDxLSl2Ob6vN7wEjRQ); see the plan."
+  },
+  {
+    "file": "outcome-parent.md",
+    "follow": {
+      "text": "m:fR6fIDxLSl2Ob6vN7wEjRQ\nNo, wait for the full plan\n@dev-co Hold the slices until the plan is signed.",
+      "fences": ["choices:recorded:2"]
+    },
+    "summary": "No, wait for the full plan"
+  },
+  {
+    "file": "channel-reply.md",
+    "text": "ok, hurry up and we discuss it in #team-skill",
+    "acts": [],
+    "summary": "ok, hurry up and we discuss it in #team-skill"
+  },
+  {
+    "file": "fences-3.md",
+    "follow": {"fences": ["markdown:3", ":4"]},
+    "chat": {"choices": false},
+    "summary": "Release note draft: ```release-note Faster start"
+  },
+  {
+    "file": "fences-4.md",
+    "follow": {"fences": ["markdown:4", "choices:3"]},
+    "chat": {"choices": true, "summary": "Ship it?"},
+    "summary": "Release note draft: ```release-note Faster start ```"
+  },
+  {
+    "file": "tables.md",
+    "tables": [12, 5],
+    "prose": ["1. Done tonight:", "The last one has no header words."],
+    "copyHas": ["1. Done tonight:", "The last one has no header words."],
+    "quoteHas": [
+      "> **1. Done tonight:**",
+      "> Item\tState",
+      "> parser\tmerged",
+      "> chat\tmerged",
+      "> follow\tmerged",
+      "> preview\tmerged",
+      "> quote\tmerged",
+      "> 2. Decided with you:\t",
+      "> Item\tChoice",
+      "> ---\t---",
+      "> tables\tGFM",
+      "> lists\ttoday",
+      "> links\tonce",
+      "> words\tnone",
+      "> The last one has no header words.",
+      "> a\t1",
+      "> b\t2",
+      "> c\t3",
+      "> d\t4",
+      "> Nothing else is waiting.\t"
+    ],
+    "summary": "1. Done tonight:"
+  }
+]

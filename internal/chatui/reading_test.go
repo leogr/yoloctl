@@ -78,9 +78,9 @@ func TestJumpToLatestShortensOnNarrowScreens(t *testing.T) {
 	}
 }
 
-// A fenced block is a card as wide as its widest line plus one cell of
-// padding on each side: one light tint, the language as a quiet label row
-// (with the copy button flush right),
+// A fenced block is a card as wide as the message text, as GitHub draws one,
+// with one cell of padding on each side: one light tint, the language as a
+// quiet label row (with the copy button flush right),
 // a padding row below, no corner glyphs or "code" title, and no tint past
 // its width. Code keeps its whitespace; a drag copies exactly the code,
 // never the label or padding, even when it starts on the padding.
@@ -94,7 +94,7 @@ func TestCodeBlocksAreLightCardsThatCopyExactly(t *testing.T) {
 		}
 	}
 	body := m.body(&m.messages[0], m.lastTextWidth)
-	card := displayWidth(ansi.WcWidth, "\tindented  two") + 2
+	card := m.lastTextWidth
 	bg := codeCard(m.theme)
 	blockRows := 0
 	for _, r := range body.rows {

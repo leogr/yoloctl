@@ -173,7 +173,7 @@ reads, retry and both catalog modes for a Firecracker-service declaration.
 
 1. <a id="source-1"></a> [Channel views](../../internal/chatui/channels.go#L42) — `channelView`, `offeredChannels`, `openCatalogChannels`, `within`, `switchTo`, `selectChannel`, `cycle`, `refreshForUnknown`, `catalog`, `membershipChanged`, `showJoined`, `control`, `controlDone`, `unjoined`, `channelCommand`, `trimAggregate`.
 2. <a id="source-2"></a> [Channel regressions](../../internal/chatui/channels_test.go#L26-L275) — drafts, sends, membership, commands, catalog, trimming, identities.
-3. <a id="source-3"></a> [Submit and routing](../../internal/chatui/model.go#L802-L2346) — `Update`, `submit`, `slashCommand`.
+3. <a id="source-3"></a> [Submit and routing](../../internal/chatui/model.go#L808-L2352) — `Update`, `submit`, `slashCommand`.
 4. <a id="source-4"></a> [Channel rail](../../internal/chatui/roster.go#L178) — `channelRail`.
 5. <a id="source-5"></a> [Panel navigation](../../internal/chatui/panel_focus.go#L1) — `panelItems`, `keepPanelCursor`, `focusPanel`, `panelKey`, `panelFollow`, `openPanelItem`; `channelRail` in roster.go; `TestRestyleCtrlGMovesToThePanel`.
 6. <a id="source-6"></a> [Host channel view](../../cmd/yoloctl/chat_view.go#L348-L1003) — link lifetime, `adoptCatalogFor`, `refreshCatalogRead`, `refreshLoop` and `control`.
@@ -212,6 +212,6 @@ reads, retry and both catalog modes for a Firecracker-service declaration.
 34. <a id="source-34"></a> [Host preference queue](../../cmd/yoloctl/chat_joined.go#L37-L107) — queues confirmed changes, retains failed writes and overlays the remaining edits on reconnect.
 
 35. <a id="source-35"></a> [Restore completion](../../internal/chatstream/channels_client.go#L157-L172) — the channel driver reports completion after the restore queue and pending setup settle. Real AIRC restart in airc_views_integration_test.go.
-36. <a id="source-36"></a> [Send guard](../../internal/chatui/model.go#L2275) — `draftSendBlock` retains drafts until setup. The retained-view regression is in reopen_test.go.
+36. <a id="source-36"></a> [Send guard](../../internal/chatui/model.go#L2281) — `draftSendBlock` retains drafts until setup. The retained-view regression is in reopen_test.go.
 
 37. <a id="source-37"></a> [Channel links](../../internal/chatui/channel_links.go#L28) — `channelLinkSet`, `syncChannelLinks`, `activateChannel`, `decorateChannels`; channel_links_test.go checks token boundaries, join, revoked catalog, changed identity and source. Verified at `955262d06` and accompanying changes.

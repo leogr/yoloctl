@@ -17,8 +17,13 @@ type Piece struct {
 	Code       bool // inline code: never re-styled as a mention or URL
 	Strike     bool
 	Auto       bool // an angle autolink: likewise never re-styled
-	Opaque     bool // an escape or explicit link, inert to token decorators
-	Act        Action
+	// Opaque is text that is not plain prose: code, a link's label or
+	// echo, an address, a picture caption, escaped punctuation, raw HTML or
+	// a decoded entity. A caller decorates nothing inside it.
+	Opaque bool
+	// Echo is a link's destination shown dimmed after its label.
+	Echo bool
+	Act  Action
 }
 
 // DisplayLine is one logical line as shown: Markdown markers removed,
@@ -27,7 +32,20 @@ type Piece struct {
 type DisplayLine struct {
 	Text   string
 	Pieces []Piece
-	Quote  bool // quote bars precede every wrapped row
+	// BlockIndex numbers the source block this line shows (a paragraph,
+	// list item, heading, quote paragraph, table or fence), from 1 in
+	// source order; 0 on a line that shows no block's content.
+	BlockIndex int
+	// Heading is a heading line's level, 1 to 6 (0 on other lines).
+	Heading int
+	Quote   bool // quote bars precede every wrapped row
+	// QuoteIndent is the blank columns before the quote bars: the content
+	// column of the list items around a quote. Indent is the blank columns
+	// after them before a code card, table or rule: the content column of
+	// the list items around that block inside its quote. Prose carries its
+	// own indentation in Text.
+	QuoteIndent int
+	Indent      int
 	// QuoteDepth is a quote line's number of levels, one bar each (0
 	// outside a quote).
 	QuoteDepth int
@@ -58,8 +76,6 @@ type DisplayLine struct {
 	Subs []TextSub
 	// List is set on a list item's line (see ListItem).
 	List ListItem
-	// Heading and HeadingEnd mark the rendered heading block, including setext.
-	Heading, HeadingEnd bool
 	// Rule is a horizontal rule (a Decor line without text): bodyRows draws
 	// a thin line across the text width.
 	Rule       bool
@@ -191,529 +207,39 @@ type BodyRow struct {
 	Frags            [][2]int
 }
 
-// codeCard is a fenced block's background: a light raised tint over the
-// block's own width rather than a full-width slab.
-func CodeCard(t spaceview.Theme) spaceview.Color { return t.Popup }
+// CodeCard is the background of code: a fenced block's card, as wide as the
+// text beside its container's gutter, and every code span (leogr,
+// 2026-12-15).
+func CodeCard(t spaceview.Theme) spaceview.Color { return t.Code }
 
 // maxBodyRows bounds the rows one message can occupy; the original text
 // stays available to explicit copy.
 const MaxBodyRows = 16384
 
-// rawParse keeps the source controls for admission and source analysis.
-// A link observer sees the original label and destination before rendering.
-type rawParse struct {
-	observeLink func(label, destination string)
-}
-
-// parseLines optionally records where each display line comes from in
-// Plain(text), one LineSource per display line. Display is identical either way.
-func parseLines(wm ansi.Method, text string, source bool, theme spaceview.Theme, decorate Decorator, srcs *[]LineSource, diagrams func(string) (Diagram, bool), links LinkPolicy, images ImagePolicy, cards map[int]CommandCard, markFormat bool, raw ...rawParse) []DisplayLine {
+// sourceLines is source mode: every line as it is written, TABs shown as
+// spaces, decorated by the caller and mapped byte for byte. Plain(text) is
+// read; no Markdown applies.
+func sourceLines(wm ansi.Method, text string, theme spaceview.Theme, decorate Decorator, srcs *[]LineSource) []DisplayLine {
 	var out []DisplayLine
-	images = numberPictures(images)
-	fence, fences := "", 0
-	openerAt := 0   // the open fence's opener line offset in Plain(text)
-	openerSrcs := 0 // len(*srcs) right after the open fence's opener
-	var observeLink func(string, string)
-	if len(raw) == 0 {
-		text = Plain(text)
-	} else {
-		observeLink = raw[0].observeLink
-	}
-	rawLines := strings.Split(text, "\n")
-	lines := rawLines
-	var quoteDepths []int
-	if !source && strings.Contains(text, ">") {
-		lines = make([]string, len(rawLines))
-		quoteDepths = make([]int, len(rawLines))
-		for i, line := range rawLines {
-			quoteDepths[i], lines[i] = quoteMarkers(line)
-		}
-	}
-	depthAt := func(i int) int {
-		if quoteDepths == nil {
-			return 0
-		}
-		return quoteDepths[i]
-	}
-	opener := -1 // the open fence's display line
-	fenceDepth := 0
-	var block strings.Builder
-	var lang *syntax // the open fence's highlighter, nil for plain
-	var hl hlState
-	at := 0      // the source offset of lines[idx]
-	literal := 0 // lines of a rejected table: shown as text, never re-detected
-	var rootLists, quoteLists listContext
-	// Lookahead for a table, heading or list stays in the current run of
-	// explicitly marked lines at the same depth. An open fence has its own
-	// depth and can treat further quote markers as literal code.
-	scopeEnd := 0
-	// Comment blocks (C1): closer[k] is the first line at or after k that
-	// holds "-->", from one backward pass, so no opener searches the rest of
-	// the message; commentEnd is the open block's closing line.
-	closer := make([]int, len(lines)+1)
-	closer[len(lines)] = -1
-	for k := len(lines) - 1; k >= 0; k-- {
-		closer[k] = closer[k+1]
-		if strings.Contains(lines[k], "-->") {
-			closer[k] = k
-		}
-	}
-	commentStart, commentEnd, commentDepth := -1, -1, 0
-	commentAt := func(k int) int {
-		end := commentBlockEnd(lines, closer, k)
-		if depthAt(k) > 0 && end >= scopeEnd {
-			return -1
-		}
-		return end
-	}
-	// setext[k] is the heading level of paragraph line k when its run ends
-	// in an underline, -1 for line k being that underline, 0 when decided
-	// otherwise; a missing key is not decided yet.
-	setext := map[int]int{}
-	noTable := 0 // lines before it are known not to start a table
-	paragraphLine := func(k int) bool {
-		l := lines[k]
-		if strings.TrimSpace(l) == "" || FenceMarker(strings.TrimLeft(l, " ")) != "" || thematicBreak(l) || atxHeading(l) || commentAt(k) >= 0 ||
-			setextUnderline(l) > 0 {
-			return false
-		}
-		if _, _, item := listMarker(l); item {
-			return false
-		}
-		if strip := stripTags(l); strip.tags && len(strip.breaks) == 0 && strings.TrimSpace(strip.text) == "" {
-			return false // a tag-only line is hidden
-		}
-		if k < noTable {
-			return true
-		}
-		// A rejected table's lines are text: scan them once, as the main
-		// loop does.
-		table, n := tableLines(wm, lines[k:scopeEnd], theme, decorate, links, images, markFormat, observeLink)
-		if table == nil && n > 0 {
-			noTable = k + n
-		}
-		return table == nil
-	}
-	// decideSetext looks ahead from paragraph line k over its run: when the
-	// run ends in an underline, all its lines are that heading.
-	decideSetext := func(k int) {
-		j := k + 1
-		for j < scopeEnd && paragraphLine(j) {
-			j++
-		}
-		level := 0
-		if j < scopeEnd {
-			level = setextUnderline(lines[j])
-		}
-		for r := k; r < j; r++ {
-			setext[r] = level
-		}
-		if level > 0 {
-			setext[j] = -1
-		}
-	}
-	// An open indented code block (C2): its opener display line and the
-	// code it copies; prevText is whether the previous line was paragraph or
-	// quote text, which a code block cannot start under.
-	codeOpener, codeDepth, prevText := -1, 0, false
-	var code strings.Builder
-	closeCode := func(end int) {
-		out[codeOpener].Block = strings.TrimSuffix(code.String(), "\n")
-		closer := DisplayLine{Decor: true, Fence: FenceClose, Quote: codeDepth > 0, QuoteDepth: codeDepth, Pieces: []Piece{{Style: spaceview.Style{FG: theme.Dim, BG: CodeCard(theme)}}}}
-		out = append(out, closer)
-		if srcs != nil {
-			*srcs = append(*srcs, LineSource{Start: end, End: end})
-		}
-		codeOpener = -1
-	}
-	// A blank run belongs to the open code block if the next nonblank line
-	// is indented by at least four columns. A miss closes the block.
-	codeBlankEnd := 0
-	codeContinues := func(k int) bool {
-		if k < codeBlankEnd {
-			return true
-		}
-		for codeBlankEnd = k + 1; codeBlankEnd < scopeEnd; codeBlankEnd++ {
-			if strings.TrimSpace(lines[codeBlankEnd]) != "" {
-				col, _ := indentCols(lines[codeBlankEnd])
-				return col >= 4
-			}
-		}
-		return false
-	}
-	for idx := 0; idx < len(lines); at, idx = at+len(rawLines[idx])+1, idx+1 {
-		raw, depth := rawLines[idx], depthAt(idx)
-		if idx == scopeEnd {
-			scopeEnd = idx + 1
-			for scopeEnd < len(lines) && depthAt(scopeEnd) == depth {
-				scopeEnd++
-			}
-			quoteLists.open = quoteLists.open[:0]
-			if depth > 0 {
-				prevText = false
-			}
-		}
-		line := lines[idx]
-		if depth > 0 && (fence == "" || fenceDepth > 0) && (idx > commentEnd || commentDepth > 0) {
-			rootLists.other(raw)
-		}
-		if fence != "" {
-			if depth < fenceDepth {
-				// The quote ended before a closing marker.
-				out[opener].Block = block.String()
-				fence = ""
-			} else if fenceDepth == 0 {
-				depth, line = 0, raw
-			} else if depth > fenceDepth {
-				depth, line = quoteMarkersUpTo(raw, fenceDepth)
-			}
-		}
-		if idx <= commentEnd && commentDepth == 0 {
-			depth, line = 0, raw
-		}
-		content, cut := line, len(raw)-len(line)
-		lists := &rootLists
-		if depth > 0 {
-			lists = &quoteLists
-		}
-		if codeOpener >= 0 && depth != codeDepth {
-			closeCode(at - 1)
-		}
-		textAbove := prevText
-		prevText = false
-		col, _ := indentCols(line)
-		blank := strings.TrimSpace(line) == ""
-		if !source && fence == "" && idx > commentEnd {
-			if _, _, item := listMarker(line); !item {
-				lists.other(line)
-			}
-			if codeOpener >= 0 && col < 4 && (!blank || !codeContinues(idx)) {
-				closeCode(at - 1)
-			}
-			if codeOpener < 0 {
-				if end := commentAt(idx); end >= 0 {
-					commentStart, commentEnd, commentDepth = idx, end, depth
-				}
-			}
-		}
-		if !source && idx <= commentEnd {
-			// An open comment owns its lines: hidden, and the text after
-			// "-->" on its last line is shown literally.
-			dl := commentLine(wm, line, idx == commentStart, idx == commentEnd, at+cut, theme, srcs)
-			dl.Quote, dl.QuoteDepth = depth > 0, depth
-			includeQuotePrefix(srcs, at, cut)
-			out = append(out, dl)
-			continue
-		}
-		if !source && fence == "" {
-			if codeOpener < 0 && !blank && col >= 4 && !lists.active() && !textAbove {
-				// A code block starts: a card like a fence without a language.
-				codeOpener, codeDepth = len(out), depth
-				code.Reset()
-				out = append(out, DisplayLine{Decor: true, Fence: FenceOpen, Quote: depth > 0, QuoteDepth: depth, Pieces: []Piece{{Style: spaceview.Style{FG: theme.Dim, BG: CodeCard(theme)}}}})
-				if srcs != nil {
-					*srcs = append(*srcs, LineSource{Start: at, End: at})
-				}
-			}
-			if codeOpener >= 0 {
-				dl := indentedCodeLine(wm, line, at+cut, theme, srcs)
-				dl.Quote, dl.QuoteDepth = depth > 0, depth
-				includeQuotePrefix(srcs, at, cut)
-				out = append(out, dl)
-				code.WriteString(dl.Text + "\n")
-				continue
-			}
-		}
-		tableLimit := false
-		// A fence opener always wins over a table, even with pipes in it.
-		if !source && fence == "" && idx >= literal && FenceMarker(strings.TrimLeft(line, " ")) == "" {
-			table, n := tableLines(wm, lines[idx:scopeEnd], theme, decorate, links, images, markFormat, observeLink)
-			if table != nil {
-				// A blank or whitespace-only neighbour already separates the
-				// table; the message's own edges need nothing.
-				table[0].Table.SpaceBefore = idx > 0 && strings.TrimSpace(lines[idx-1]) != ""
-				table[0].Table.SpaceAfter = idx+n < len(lines) && strings.TrimSpace(lines[idx+n]) != ""
-				for k := range table {
-					table[k].Quote, table[k].QuoteDepth = depth > 0, depth
-				}
-				out = append(out, table...)
-				// A table's display lines are its source lines, rebuilt:
-				// header, rule (the delimiter row), then each row.
-				for k := range n {
-					if srcs != nil {
-						*srcs = append(*srcs, LineSource{Start: at, End: at + len(rawLines[idx+k])})
-					}
-					if k < n-1 {
-						at += len(rawLines[idx+k]) + 1
-					}
-					if depth > 0 && k > 0 {
-						rootLists.other(rawLines[idx+k])
-					}
-				}
-				idx += n - 1
-				continue
-			}
-			literal = idx + n
-			tableLimit = n > 0
-		}
-		st := spaceview.Style{FG: theme.Text}
-		trim := strings.TrimLeft(line, " ")
-		dl := DisplayLine{TableLimit: tableLimit, Quote: depth > 0, QuoteDepth: depth}
-		ls := LineSource{Start: at, End: at + len(raw)}
-		var lead *SourceMap // line → lines[idx], when mapping
-		if srcs != nil {
-			lead = &SourceMap{Hi: len(line)}
-		}
-		prose := false
-		if !source {
-			if marker := FenceMarker(trim); marker != "" && (fence != "" && ClosesFence(trim, fence) || fence == "" && fenceIndentOK(line, lists.active())) {
-				var note string
-				var card *CommandCard
-				if fence == "" {
-					fence, fences, fenceDepth = marker, fences+1, depth
-					dl.Text, dl.Fence = strings.TrimSpace(strings.TrimPrefix(trim, marker)), FenceOpen
-					dl.Nested = dl.Quote || lists.active()
-					opener, openerAt = len(out), at
-					block.Reset()
-					lang, hl = syntaxFor(dl.Text), hlState{}
-				} else {
-					dl.Text, dl.Fence, fence = "", FenceClose, ""
-					out[opener].Block = block.String()
-					// The card belongs to this fence only when its line is the one
-					// decided on the original text.
-					if c, ok := cards[openerAt]; ok && !out[opener].Nested && out[opener].Text == CommandInfo && fenceLine(out[opener].Block) == c.fence {
-						card = &c
-						written, _ := singleLine(out[opener].Block)
-						out[opener].Block = c.Line // Copy copies the command as typed
-						if c.Line == written {
-							c.Line = "" // the card already shows it
-						}
-					}
-					if diagrams != nil && out[opener].MermaidFence() {
-						if d, ok := diagrams(out[opener].Block); ok {
-							note = d.Note
-							if d.Pending {
-								out = out[:opener+1]
-								if srcs != nil {
-									*srcs = (*srcs)[:openerSrcs]
-								}
-							} else if len(d.Lines) > 0 {
-								out = drawDiagram(out, opener, fences, d, theme, srcs, openerSrcs, at)
-							}
-							if d.Controls.ID != "" {
-								out[opener].DiagramID, dl.DiagramID = d.Controls.ID, d.Controls.ID
-								out = append(out, diagramControlLine(d.Controls, theme))
-								if srcs != nil {
-									*srcs = append(*srcs, LineSource{Start: at, End: at, Fence: fences})
-								}
-							}
-						}
-					}
-				}
-				dl.Decor = true
-				dl.Pieces = []Piece{{End: len(dl.Text), Style: spaceview.Style{FG: theme.Dim, BG: CodeCard(theme)}}}
-				out = append(out, dl)
-				if srcs != nil {
-					ls.Fence = fences
-					*srcs = append(*srcs, ls)
-					if dl.Fence == FenceOpen {
-						openerSrcs = len(*srcs)
-					}
-				}
-				if note != "" {
-					// One reason row after the card: shown, never copied.
-					out = append(out, DisplayLine{Text: note, Decor: true, Pieces: []Piece{{End: len(note), Style: spaceview.Style{FG: theme.Dim, Italic: true}}}})
-					if srcs != nil {
-						*srcs = append(*srcs, LineSource{Start: ls.End, End: ls.End})
-					}
-				}
-				if card != nil {
-					out = appendCommandRows(out, srcs, ls.End, *card, theme)
-					for i := opener; i < len(out); i++ {
-						out[i].Card = card.Watch
-					}
-				}
-				continue
-			}
-			switch {
-			case fence != "":
-				dl.Code = true
-				block.WriteString(line)
-				if idx < len(lines)-1 {
-					block.WriteByte('\n')
-				}
-				st = spaceview.Style{FG: theme.Text, BG: CodeCard(theme)}
-				ls.Fence = fences
-			case setext[idx] == -1:
-				// A setext underline: hidden; its heading's last line maps over it.
-				dl.Decor, dl.Hidden = true, true
-				dl.Pieces = []Piece{{Style: st}}
-				out = append(out, dl)
-				if srcs != nil {
-					*srcs = append(*srcs, ls)
-				}
-				continue
-			case thematicBreak(line):
-				dl.Decor, dl.Rule = true, true
-				dl.Pieces = []Piece{{Style: spaceview.Style{FG: theme.Frame}}}
-				out = append(out, dl)
-				if srcs != nil {
-					*srcs = append(*srcs, ls)
-				}
-				continue
-			case atxHeading(line):
-				prose = true
-				dl.Heading, dl.HeadingEnd = true, true
-				if n := len(trim) - len(strings.TrimLeft(trim, "#")); n <= 6 && strings.HasPrefix(trim[n:], " ") {
-					heading := strings.TrimLeft(trim[n:], " ")
-					line, st.FG, st.Bold = withoutClosingHashes(heading), HeadingColor(theme, n), true
-					from := len(content) - len(heading)
-					lead.Add(line, content, from, from+len(line))
-				}
-			default:
-				if dl.Quote {
-					st.FG = theme.Dim
-				}
-				line, dl.List, lead = tolerantListItem(line, lead, lists.active())
-				prose = true
-				if dl.List.Content == 0 && !lists.active() && strings.TrimSpace(lines[idx]) != "" {
-					if _, known := setext[idx]; !known {
-						decideSetext(idx)
-					}
-					prevText = setext[idx] == 0
-					if level := setext[idx]; level > 0 {
-						dl.Heading, dl.HeadingEnd = true, setext[idx+1] == -1
-						content := strings.TrimLeft(lines[idx], " \t")
-						from := len(lines[idx]) - len(content)
-						line, st.FG, st.Bold = strings.TrimRight(content, " \t"), HeadingColor(theme, level), true
-						lead = nil
-						if srcs != nil {
-							lead = &SourceMap{Hi: len(lines[idx])}
-							if setext[idx+1] == -1 {
-								// A whole-line end of the heading's last line takes
-								// its underline too.
-								lead.Hi = len(lines[idx]) + 1 + len(rawLines[idx+1])
-							}
-							lead.Add(line, lines[idx], from, from+len(line))
-						}
-					}
-				}
-			}
-			if dl.List.Content > 0 {
-				marker, content, _ := listMarker(lines[idx])
-				lists.item(marker, content)
-			}
-		}
-		if lead != nil && len(lead.At) == 0 {
-			// line is what remains of lines[idx] after a marker the view drops.
-			lead.Add(line, content, len(content)-len(line), len(content))
-		}
-		var tabs, inline *SourceMap
+	at := 0
+	for _, line := range strings.Split(Plain(text), "\n") {
+		var tabs *SourceMap
 		if srcs != nil {
 			tabs = &SourceMap{Hi: len(line)}
 		}
-		dl.Text = ExpandTabsMap(wm, line, tabs)
-		var strip tagStrip
-		if prose {
-			var spans []Span
-			strip = stripTags(dl.Text)
-			if strip.tags {
-				dl.Text = strip.text
-			}
-			if srcs != nil || strip.tags {
-				inline = &SourceMap{Hi: len(dl.Text)}
-			}
-			dl.Text, spans = inlineMarkdownMap(dl.Text, st, theme, inline, links, images, observeLink)
-			for _, sp := range spans {
-				p := Piece{Start: sp.Start, End: sp.End, Style: sp.Style, Code: sp.Code, Strike: sp.Strike, Auto: sp.Auto, Opaque: sp.Opaque}
-				if sp.Classified {
-					p.Act = sp.Act
-				} else if sp.Link != "" {
-					p.Act = Action{Kind: IntentURL, Value: sp.Link}
-				}
-				dl.Pieces = append(dl.Pieces, p)
-			}
-			if strip.tags {
-				dl.Pieces = styleTags(dl.Pieces, inline, strip.styles, theme)
-			}
-		} else if dl.Code {
-			dl.Pieces, hl = highlightLine(lang, dl.Text, hl, st, theme)
-		} else {
-			dl.Pieces = []Piece{{End: len(dl.Text), Style: st}}
-		}
-		if !dl.Code {
-			dl.Pieces = decorateTokens(dl.Text, dl.Pieces, theme, decorate, !source)
-		}
-		var breaks []int
-		if strip.tags {
-			for _, b := range strip.breaks {
-				breaks = append(breaks, displayAt(inline, b))
-			}
-			if len(breaks) == 0 && strings.TrimSpace(dl.Text) == "" {
-				// Nothing left to show after hiding its tags or comment: a
-				// hidden line, not paragraph text a code block cannot follow.
-				dl.Decor, dl.Hidden = true, true
-				prevText = false
-			}
-		}
+		dl := DisplayLine{Text: ExpandTabsMap(wm, line, tabs)}
+		dl.Pieces = decorateTokens(dl.Text, []Piece{{End: len(dl.Text), Style: spaceview.Style{FG: theme.Text}}}, theme, decorate, false)
+		out = append(out, dl)
 		if srcs != nil {
-			m := tabs.Then(lead)
-			if strip.tags {
-				m = strip.src.Then(m)
-			}
-			if inline != nil {
-				m = inline.Then(m)
-			}
-			ls.Src = m.Shift(at + cut)
-			ls.Src.Lo = at
+			lead := &SourceMap{Hi: len(line)}
+			lead.Add(line, line, 0, len(line))
+			m := tabs.Then(lead).Shift(at)
+			m.Lo = at
+			*srcs = append(*srcs, LineSource{Start: at, End: at + len(line), Src: m})
 		}
-		parts, partSrcs := splitAtBreaks(dl, ls, breaks, srcs != nil)
-		out = append(out, parts...)
-		if srcs != nil {
-			*srcs = append(*srcs, partSrcs...)
-		}
+		at += len(line) + 1
 	}
-	if fence != "" {
-		out[opener].Block = block.String() // an unclosed fence runs to the end
-	}
-	if codeOpener >= 0 {
-		closeCode(len(Plain(text)))
-	}
-	alignOrdered(out)
 	return out
-}
-
-// tolerantListItem is listItem for a line under the list context: a marker
-// line whose indentation holds a TAB is an item only inside a list (B1), its
-// indentation then shown as the spaces it expands to; outside one it stays
-// text. lead maps the returned line to the source line.
-func tolerantListItem(line string, lead *SourceMap, inList bool) (string, ListItem, *SourceMap) {
-	col, at := indentCols(line)
-	if !inList || !strings.Contains(line[:at], "\t") {
-		text, item := listItem(line, lead)
-		return text, item, lead
-	}
-	if _, _, ok := listMarker(line); !ok {
-		text, item := listItem(line, lead)
-		return text, item, lead
-	}
-	spaces := strings.Repeat(" ", col)
-	norm := spaces + line[at:]
-	var normMap, itemMap *SourceMap
-	if lead != nil {
-		normMap = &SourceMap{Hi: len(line)}
-		normMap.Add(spaces, line, 0, at)
-		normMap.Add(line[at:], line, at, len(line))
-		itemMap = &SourceMap{Hi: len(norm)}
-	}
-	text, item := listItem(norm, itemMap)
-	if lead == nil {
-		return text, item, nil
-	}
-	if len(itemMap.At) == 0 {
-		itemMap.Add(text, norm, 0, len(norm))
-	}
-	return text, item, itemMap.Then(normMap)
 }
 
 // quoteMarkers strips a quote line's markers: up to 3 columns of
@@ -758,19 +284,9 @@ func quoteMarkersUpTo(line string, limit int) (int, string) {
 	return depth, line[i:]
 }
 
-func includeQuotePrefix(srcs *[]LineSource, at, cut int) {
-	if srcs != nil && cut > 0 {
-		ls := &(*srcs)[len(*srcs)-1]
-		ls.Start = at
-		if ls.Src != nil {
-			ls.Src.Lo = at
-		}
-	}
-}
-
 // tableCell renders one table cell's text: inline Markdown and the inline
 // tags of C1, a <br> shown as one space recorded as a forced break.
-func tableCell(text string, st spaceview.Style, theme spaceview.Theme, links LinkPolicy, images ImagePolicy, observeLink func(string, string)) struct {
+func tableCell(text string, st spaceview.Style, theme spaceview.Theme, links LinkPolicy, images ImagePolicy, record *gmRecord) struct {
 	text   string
 	pieces []Piece
 	breaks []int
@@ -781,32 +297,9 @@ func tableCell(text string, st spaceview.Style, theme spaceview.Theme, links Lin
 		breaks []int
 	}
 	strip := stripTags(text)
+	text, spaced := strip.inlineText()
 	var m *SourceMap
-	var spaced []int // the breaks' spaces, in the text inline Markdown reads
-	if strip.tags {
-		var b strings.Builder
-		last := 0
-		for _, k := range strip.breaks {
-			b.WriteString(strip.text[last:k])
-			spaced = append(spaced, b.Len())
-			b.WriteByte(' ')
-			last = k
-		}
-		b.WriteString(strip.text[last:])
-		text = b.String()
-		m = &SourceMap{Hi: len(text)}
-	}
-	shown, spans := inlineMarkdownMap(text, st, theme, m, links, images, observeLink)
-	out.text = shown
-	for _, sp := range spans {
-		p := Piece{Start: sp.Start, End: sp.End, Style: sp.Style, Code: sp.Code, Strike: sp.Strike, Auto: sp.Auto, Opaque: sp.Opaque}
-		if sp.Classified {
-			p.Act = sp.Act
-		} else if sp.Link != "" {
-			p.Act = Action{Kind: IntentURL, Value: sp.Link}
-		}
-		out.pieces = append(out.pieces, p)
-	}
+	out.text, out.pieces, m = gmInlineText(text, st, theme, links, images, record)
 	if strip.tags {
 		styles := make([]tagStyle, len(strip.styles))
 		for i, ts := range strip.styles {
@@ -908,24 +401,9 @@ func splitAtBreaks(dl DisplayLine, ls LineSource, breaks []int, mapped bool) ([]
 		if k+2 < len(bounds) {
 			sub.Hi = m.After(b)
 		}
-		srcs = append(srcs, LineSource{Start: sub.Lo, End: sub.Hi, Src: sub, Fence: ls.Fence})
+		srcs = append(srcs, LineSource{Start: sub.Lo, End: sub.Hi, Src: sub, Fence: ls.Fence, ListIndent: max(min(ls.ListIndent-a, b-a), 0)})
 	}
 	return parts, srcs
-}
-
-// commentBlockEnd is the closing line of a comment block opened at line k:
-// its first text, after up to 3 columns of indentation, is "<!--", and a
-// "-->" follows on that line or a later one. -1 when line k opens none: an
-// unclosed comment is shown as it is.
-func commentBlockEnd(lines []string, closer []int, k int) int {
-	col, at := indentCols(lines[k])
-	if col > 3 || !strings.HasPrefix(lines[k][at:], "<!--") {
-		return -1
-	}
-	if strings.Contains(lines[k][at+4:], "-->") {
-		return k
-	}
-	return closer[k+1]
 }
 
 // commentLine is a line of a comment block: hidden, unless it is the last
@@ -965,121 +443,6 @@ func commentLine(wm ansi.Method, line string, first, last bool, at int, theme sp
 		*srcs = append(*srcs, LineSource{Start: at, End: at + len(line), Src: tabs.Then(lead).Shift(at)})
 	}
 	return dl
-}
-
-// fenceIndentOK reports whether a fence opener's indentation lets it open
-// one: up to 3 columns, or any inside a list, where items are not containers
-// in this parser (today's leniency).
-func fenceIndentOK(line string, inList bool) bool {
-	col, _ := indentCols(line)
-	return col <= 3 || inList
-}
-
-// indentedCodeLine is one line of an indented code block: its text without
-// the first 4 columns of indentation (TABs expanded), unwrapped and not
-// highlighted. A whole-line Quote takes its source line, indentation
-// included, so the quotation stays code.
-func indentedCodeLine(wm ansi.Method, line string, at int, theme spaceview.Theme, srcs *[]LineSource) DisplayLine {
-	cut, col := 0, 0
-	for cut < len(line) && col < 4 && (line[cut] == ' ' || line[cut] == '\t') {
-		if line[cut] == '\t' {
-			col += 4 - col%4
-		} else {
-			col++
-		}
-		cut++
-	}
-	var tabs, lead *SourceMap
-	if srcs != nil {
-		tabs = &SourceMap{Hi: len(line) - cut}
-		lead = &SourceMap{Hi: len(line)}
-		lead.Add(line[cut:], line, cut, len(line))
-	}
-	dl := DisplayLine{Code: true}
-	dl.Text = ExpandTabsMap(wm, line[cut:], tabs)
-	dl.Pieces = []Piece{{End: len(dl.Text), Style: spaceview.Style{FG: theme.Text, BG: CodeCard(theme)}}}
-	if srcs != nil {
-		*srcs = append(*srcs, LineSource{Start: at, End: at + len(line), Src: tabs.Then(lead).Shift(at)})
-	}
-	return dl
-}
-
-// setextUnderline is the level of a setext underline line: up to 3 columns
-// of indentation, then one or more '=' (1) or '-' (2), then only spaces or
-// TABs; 0 for any other line.
-func setextUnderline(line string) int {
-	col, at := indentCols(line)
-	if col > 3 || at == len(line) || line[at] != '=' && line[at] != '-' {
-		return 0
-	}
-	mark := line[at]
-	end := at
-	for end < len(line) && line[end] == mark {
-		end++
-	}
-	if strings.Trim(line[end:], " \t") != "" {
-		return 0
-	}
-	if mark == '=' {
-		return 1
-	}
-	return 2
-}
-
-// atxHeading reports a '#' heading line as parseLines reads one.
-func atxHeading(line string) bool {
-	trim := strings.TrimLeft(line, " ")
-	n := len(trim) - len(strings.TrimLeft(trim, "#"))
-	return n > 0 && n <= 6 && strings.HasPrefix(trim[n:], " ")
-}
-
-// thematicBreak reports a rule line: up to 3 columns of indentation (TABs to
-// the next multiple of 4), then 3 or more of one of '-', '*' or '_',
-// optionally separated by spaces or TABs, and nothing else.
-func thematicBreak(line string) bool {
-	col, i := 0, 0
-	for ; i < len(line) && (line[i] == ' ' || line[i] == '\t'); i++ {
-		if line[i] == '\t' {
-			col += 4 - col%4
-		} else {
-			col++
-		}
-	}
-	if col > 3 {
-		return false
-	}
-	var mark byte
-	n := 0
-	for ; i < len(line); i++ {
-		switch c := line[i]; {
-		case c == ' ' || c == '\t':
-		case (c == '-' || c == '*' || c == '_') && (mark == 0 || c == mark):
-			mark, n = c, n+1
-		default:
-			return false
-		}
-	}
-	return n >= 3
-}
-
-// withoutClosingHashes drops an ATX heading's closing sequence: the final run
-// of unescaped '#', preceded by a space or TAB and followed only by spaces or
-// TABs, with the whitespace before it. A heading of only such a run is empty.
-func withoutClosingHashes(s string) string {
-	t := strings.TrimRight(s, " \t")
-	j := len(t)
-	for j > 0 && t[j-1] == '#' {
-		j--
-	}
-	switch {
-	case j == len(t):
-		return s
-	case j == 0:
-		return ""
-	case t[j-1] != ' ' && t[j-1] != '\t':
-		return s // "T#", or an escaped first '#'
-	}
-	return strings.TrimRight(t[:j], " \t")
 }
 
 // HeadingColor is the text colour of a heading of level n (1–6), shown bold
@@ -1152,7 +515,7 @@ func bodyRows(wm ansi.Method, lines []DisplayLine, width int, theme spaceview.Th
 		rowLimit = int(^uint(0) >> 1)
 	}
 	var rows []BodyRow
-	cards := CodeCards(wm, lines, width)
+	cards := CodeCards(lines, width)
 	tableIndex := -1
 	var fitted [][]BodyRow // the current table's rows, nil when it renders as text
 	var rowRule []Run      // shared decorative divider between logical body rows
@@ -1167,15 +530,16 @@ func bodyRows(wm ansi.Method, lines []DisplayLine, width int, theme spaceview.Th
 		if dl.Hidden {
 			continue
 		}
-		gutter := quoteColumns(dl, width)
+		before, bars, after := gutterColumns(dl, width)
+		gutter := before + bars + after
 		contentWidth := width - gutter
 		var bar Run
 		if gutter > 0 {
-			text := strings.Repeat("│ ", gutter/2)
-			if gutter == 1 {
+			text := strings.Repeat("│ ", bars/2)
+			if bars == 1 {
 				text = "│"
 			}
-			bar = Deco(text, spaceview.Style{FG: theme.Frame})
+			bar = Deco(strings.Repeat(" ", before)+text+strings.Repeat(" ", after), spaceview.Style{FG: theme.Frame})
 		}
 		appendRow := func(row BodyRow) {
 			if gutter > 0 {
@@ -1327,13 +691,28 @@ func bodyRows(wm ansi.Method, lines []DisplayLine, width int, theme spaceview.Th
 // Quote bars leave at least one cell for content. At width two the single
 // bar gives up its following space.
 func quoteColumns(line DisplayLine, width int) int {
-	if !line.Quote {
-		return 0
+	before, bars, after := gutterColumns(line, width)
+	return before + bars + after
+}
+
+// gutterColumns splits a line's gutter: the list indentation before its
+// quote bars, the bars, and the list indentation after them. A view too
+// narrow to keep listMinText beside the indentation drops it, as a list
+// item's hanging indent does.
+func gutterColumns(line DisplayLine, width int) (before, bars, after int) {
+	if line.Quote {
+		bars = 1
+		if width != 2 {
+			bars = 2 * min(max(line.QuoteDepth, 1), max(width-1, 0)/2)
+		}
 	}
-	if width == 2 {
-		return 1
+	if pad := line.QuoteIndent + line.Indent; pad > 0 && width-bars-pad >= listMinText {
+		before, after = line.QuoteIndent, line.Indent
+		if !line.Quote {
+			before, after = 0, pad
+		}
 	}
-	return 2 * min(max(line.QuoteDepth, 1), max(width-1, 0)/2)
+	return before, bars, after
 }
 
 // listMinText is the narrowest text column a list item keeps beside its
@@ -1363,10 +742,10 @@ func listRanges(wm ansi.Method, dl DisplayLine, textWidth int) (ranges [][2]int,
 	return ranges, li.Pad, hang, true
 }
 
-// codeCards sizes each fenced block, from its opener through its closer, to
-// its widest code line or label plus one cell of padding on each side,
-// within width. Other lines get 0.
-func CodeCards(wm ansi.Method, lines []DisplayLine, width int) []int {
+// CodeCards sizes each fenced block, from its opener through its closer, to
+// the full width beside its container's gutter, as GitHub draws one. Other
+// lines get 0.
+func CodeCards(lines []DisplayLine, width int) []int {
 	cards := make([]int, len(lines))
 	for n := 0; n < len(lines); {
 		if lines[n].Fence != FenceOpen {
@@ -1374,20 +753,15 @@ func CodeCards(wm ansi.Method, lines []DisplayLine, width int) []int {
 			continue
 		}
 		contentWidth := width - quoteColumns(lines[n], width)
-		pad := CardPad(contentWidth)
-		end, inner := n+1, wm.StringWidth(lines[n].Text)
-		if lines[n].Block != "" {
-			inner += CopyGap(lines[n].Text) + wm.StringWidth(CopyLabel)
-		}
+		end := n + 1
 		for end < len(lines) && (lines[end].Code || lines[end].Fence == FenceNone && lines[end].Decor && lines[end].DiagramID != "") {
-			inner = max(inner, wm.StringWidth(lines[end].Text))
 			end++
 		}
 		if end < len(lines) && lines[end].Fence == FenceClose {
 			end++
 		}
 		for k := n; k < end; k++ {
-			cards[k] = min(inner+2*pad, contentWidth)
+			cards[k] = contentWidth
 		}
 		n = end
 	}
@@ -1481,8 +855,8 @@ const (
 )
 
 // tableLines renders a Markdown table at the start of lines: a header row, a
-// delimiter row with the same number of cells, then body rows until a line
-// without a pipe. Columns align to their widest cell, as the delimiter row
+// delimiter row with the same number of cells, then body rows until a blank
+// line or another block (TableRow). Columns align to their widest cell, as the delimiter row
 // asks; bodyRows narrows them to a smaller view (see fitTable). The delimiter
 // becomes a frame line that is never copied; cells copy as laid out here,
 // separators and padding included, whatever the view's width.
@@ -1491,7 +865,7 @@ const (
 // which the caller then shows as text without detecting a table inside it,
 // so every line is examined a bounded number of times. Its cells show
 // picture references as images classifies them, caption only (cellPictures).
-func tableLines(wm ansi.Method, lines []string, theme spaceview.Theme, decorate Decorator, links LinkPolicy, images ImagePolicy, markFormat bool, observeLink func(string, string)) (out []DisplayLine, n int) {
+func tableLines(wm ansi.Method, lines []string, theme spaceview.Theme, decorate Decorator, links LinkPolicy, images ImagePolicy, markFormat bool, record *gmRecord) (out []DisplayLine, n int) {
 	images = cellPictures(images)
 	if len(lines) < 2 {
 		return nil, 0
@@ -1511,7 +885,7 @@ func tableLines(wm ansi.Method, lines []string, theme spaceview.Theme, decorate 
 	rows := [][]string{header}
 	source := len(lines[0]) + len(lines[1]) + 2
 	for _, line := range lines[2:n] {
-		cells, _ := TableCells(line)
+		cells := TableBodyCells(line)
 		cells = append(cells, make([]string, max(len(header)-len(cells), 0))...)
 		rows, source = append(rows, cells[:len(header)]), source+len(line)+1
 	}
@@ -1526,7 +900,7 @@ func tableLines(wm ansi.Method, lines []string, theme spaceview.Theme, decorate 
 	for r, cells := range rows {
 		st := spaceview.Style{FG: theme.Text, Bold: r == 0}
 		for c, raw := range cells {
-			cl := tableCell(ExpandTabs(wm, raw), st, theme, links, images, observeLink)
+			cl := tableCell(ExpandTabs(wm, raw), st, theme, links, images, record)
 			text := cl.text
 			if markFormat {
 				text = strings.Map(func(r rune) rune {
@@ -1915,22 +1289,20 @@ func WidestGrapheme(wm ansi.Method, s string) int {
 	return widest
 }
 
-// tableRow reports whether a line continues a table: it has a separator
-// pipe (see tableSeparators) and does not start another block (a fence,
-// heading, quote or list item), as in GFM. It allocates nothing unless the
-// line has backticks.
+// TableRow reports whether a line continues a table's body. As in GFM
+// (examples 201 and 202), only a blank line or the start of another block
+// (indented code, a fence, heading, quote or list item) ends a table, so a
+// line without a separator pipe is a one-cell row.
 func TableRow(line string) bool {
-	trim := strings.TrimLeft(line, " ")
-	bullet := len(trim) >= 2 && strings.IndexByte("-*+", trim[0]) >= 0 && trim[1] == ' '
-	if FenceMarker(trim) != "" || strings.HasPrefix(trim, "#") || strings.HasPrefix(trim, ">") || bullet || OrderedItem(trim) {
+	if indent := leadingColumns(line); indent >= 4 {
 		return false
 	}
-	found := false
-	tableSeparators(trim, func(int) bool {
-		found = true
+	trim := strings.TrimLeft(line, " \t")
+	if trim == "" {
 		return false
-	})
-	return found
+	}
+	bullet := len(trim) >= 2 && strings.IndexByte("-*+", trim[0]) >= 0 && trim[1] == ' '
+	return FenceMarker(trim) == "" && !strings.HasPrefix(trim, "#") && !strings.HasPrefix(trim, ">") && !bullet && !OrderedItem(trim)
 }
 
 // tableSeparators calls sep with the index of each pipe of t that separates
@@ -2036,6 +1408,37 @@ func TableCells(line string) ([]string, bool) {
 		cells[i] = strings.TrimSpace(cells[i])
 	}
 	return cells, true
+}
+
+// leadingColumns is the width of line's leading spaces and TABs, a TAB
+// advancing to the next multiple of 4. With stop false it measures a whole
+// container prefix instead, counting each other byte as one column.
+func leadingColumns(line string) int { return columns(line, true) }
+
+func columns(line string, stop bool) int {
+	col := 0
+	for _, c := range []byte(line) {
+		switch {
+		case c == ' ':
+			col++
+		case c == '\t':
+			col += 4 - col%4
+		case stop:
+			return col
+		default:
+			col++
+		}
+	}
+	return col
+}
+
+// TableBodyCells splits a body row into its cells. A row without a separator
+// pipe is one cell (GFM 202).
+func TableBodyCells(line string) []string {
+	if cells, ok := TableCells(line); ok {
+		return cells
+	}
+	return []string{strings.TrimSpace(line)}
 }
 
 // tableAlign parses a delimiter row such as "| :--- | :---: | ---: |" into

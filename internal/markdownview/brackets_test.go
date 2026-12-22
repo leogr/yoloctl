@@ -58,7 +58,7 @@ func TestLiteralBracketLinks(t *testing.T) {
 		{"[link [bar](/uri)", "[link bar", []string{"bar"}},                            // 514
 		{`[link \[bar](/uri)`, "link [bar", []string{"link [bar"}},                     // 515
 		{"[foo [bar](/uri)](/uri)", "[foo bar](/uri)", []string{"bar"}},                // 518
-		{"[literal `\\[x]`](/uri)", "literal `\\[x]`", []string{"literal `\\[x]`"}},
+		{"[literal `\\[x]`](/uri)", "literal \\[x]", []string{"literal ", "\\[x]"}},
 		{"[FACT] [ONE] [label](a.md) [TWO] [other](b.md)", "[FACT] [ONE] label [TWO] other", []string{"label", "other"}},
 	} {
 		opts := ParseOptions{Theme: spaceview.NewTheme(true, nil, nil), Links: bracketLinkPolicy, MapSource: true}
@@ -160,12 +160,12 @@ func TestBracketLinkQuoteKeepsItsOwnSource(t *testing.T) {
 func TestBracketLinkCodeRuns(t *testing.T) {
 	// CommonMark 0.31.2 gives code spans precedence within link labels.
 	// A longer run and brackets inside a single-backtick span are literal.
-	for _, label := range []string{
-		"show `a `` ] b` here",
-		"show `a `` ] \\] b` here",
+	for _, tc := range []struct{ label, shown string }{
+		{"show `a `` ] b` here", "show a `` ] b here"},
+		{"show `a `` ] \\] b` here", "show a `` ] \\] b here"},
 	} {
 		for _, dest := range []string{"tree.md", "https://example.com/tree"} {
-			raw := "[" + label + "](" + dest + ")"
+			raw := "[" + tc.label + "](" + dest + ")"
 			for _, admitted := range []bool{false, true} {
 				var seen []string
 				opts := ParseOptions{
@@ -179,7 +179,7 @@ func TestBracketLinkCodeRuns(t *testing.T) {
 					},
 				}
 				doc := Parse(raw, opts)
-				want := label
+				want := tc.shown
 				if !admitted {
 					want += " (" + dest + ")"
 				}
@@ -203,7 +203,7 @@ func TestBracketLinkCodeRuns(t *testing.T) {
 						Lines: doc.Lines, Sources: doc.Sources, Text: raw,
 						Render: func(text string) string { return RenderText(Parse(text, opts)) },
 					}
-					if got, ok := selection.Exact(0, 0, 0, len(label), true, true); !ok || got != raw {
+					if got, ok := selection.Exact(0, 0, 0, len(tc.shown), true, true); !ok || got != raw {
 						t.Fatalf("quote=%q exact=%t want %q", got, ok, raw)
 					}
 				}
@@ -226,7 +226,7 @@ func TestBracketLinkAfterAutolink(t *testing.T) {
 					Theme: spaceview.NewTheme(true, nil, nil), MapSource: true,
 					Links: func(value string) Action {
 						seen = append(seen, value)
-						if admitted {
+						if value == tc.auto || admitted {
 							return bracketLinkPolicy(value)
 						}
 						return Action{Value: value}
@@ -238,7 +238,7 @@ func TestBracketLinkAfterAutolink(t *testing.T) {
 					label += " (" + dest + ")"
 				}
 				want := tc.auto + tc.sep + label + tc.shownSuffix
-				if got := RenderText(doc); got != want || len(seen) != 1 || seen[0] != dest {
+				if got := RenderText(doc); got != want || len(seen) != 2 || seen[0] != tc.auto || seen[1] != dest {
 					t.Errorf("%q admitted=%t: text %q, policy %q; want %q and %q", raw, admitted, got, seen, want, dest)
 					continue
 				}
@@ -284,7 +284,7 @@ func TestBracketLinkAfterAutolink(t *testing.T) {
 func TestBracketLinkOpaqueBoundaries(t *testing.T) {
 	for _, tc := range []struct{ raw, shown, dest string }{
 		// CommonMark example 526: the bracket inside the angle URL cannot close the label.
-		{"[foo<https://example.com/?search=](uri)>", "[foohttps://example.com/?search=](uri)", ""},
+		{"[foo<https://example.com/?search=](uri)>", "[foohttps://example.com/?search=](uri)", "https://example.com/?search=](uri)"},
 		{`\<https://example.com/?q=[tree](tree.md)>`, "<https://example.com/?q=tree>", "tree.md"},
 		{`pre <!-- [x](y -->[tree](tree.md)`, "pre tree", "tree.md"},
 		{`<span title="literal">[tree](tree.md)</span>`, `<span title="literal">tree</span>`, "tree.md"},
@@ -293,7 +293,7 @@ func TestBracketLinkOpaqueBoundaries(t *testing.T) {
 		{`**[x](y**[tree](tree.md)`, "[x](ytree", "tree.md"},
 		{`[FACT] **[x](y**[tree](tree.md)`, "[FACT] [x](ytree", "tree.md"},
 		{`[literal **[x](y**[tree](tree.md)`, "[literal [x](ytree", "tree.md"},
-		{`[label <https://example.com/?q=\[x\]>](tree.md)`, `label <https://example.com/?q=\[x\]>`, "tree.md"},
+		{`[label <https://example.com/?q=\[x\]>](tree.md)`, `label https://example.com/?q=\[x\]`, "tree.md"},
 	} {
 		var seen []string
 		doc := Parse(tc.raw, ParseOptions{

@@ -16,8 +16,13 @@ func TestArtifactLocator(t *testing.T) {
 	if got, ok := ParseArtifactLocator(loc); !ok || got != want {
 		t.Fatalf("round trip got %+v, %v", got, ok)
 	}
+	// A space after the destination is not part of it (CommonMark 0.31.2,
+	// Links): "![test](LOC )" names the valid locator itself.
+	if _, ok := ParseArtifactLocator(loc + " "); ok {
+		t.Error("accepted a locator with a space")
+	}
 	for _, raw := range []string{
-		loc + "?foo=1", loc + "#f", loc + "/", loc + "/extra", loc + " ", strings.Replace(loc, "artifact/", "user@artifact/", 1),
+		loc + "?foo=1", loc + "#f", loc + "/", loc + "/extra", strings.Replace(loc, "artifact/", "user@artifact/", 1),
 		strings.Replace(loc, "/b", "/%62", 1), strings.Replace(loc, "/b", "//b", 1), strings.Replace(loc, "/a", "/A", 1),
 		strings.Replace(loc, want.Message, "m:2222222222222222222222", 1), strings.ToUpper(loc),
 	} {

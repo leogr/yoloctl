@@ -76,15 +76,19 @@ func (m *Model) CloseLinks() {
 	j.mu.Unlock()
 	j.wg.Wait()
 }
-func (m *Model) defaultLinkPolicy(key, text string) markdownview.LinkPolicy {
+func (m *Model) defaultLinkPolicy(key linkCacheKey) markdownview.LinkPolicy {
 	if m.opts.Navigation == nil && !m.opts.LinkActions {
 		return nil
 	}
-	a := m.fileLinks[linkCacheKey{m.name, key, text}]
-	return linkview.Policy(a, text)
+	a := m.fileLinks[key]
+	return linkview.Policy(a, key.text)
 }
 func (m *Model) linkPolicy(key, text string) markdownview.LinkPolicy {
-	policy := m.searchPolicy(key, text, false)
+	return m.linkPolicyFor(linkCacheKey{m.name, key, text})
+}
+
+func (m *Model) linkPolicyFor(key linkCacheKey) markdownview.LinkPolicy {
+	policy := m.searchPolicy(key, false)
 	if policy == nil {
 		return nil
 	}
@@ -92,15 +96,15 @@ func (m *Model) linkPolicy(key, text string) markdownview.LinkPolicy {
 }
 
 func (m *Model) showLinkPolicy(key, text string) markdownview.LinkPolicy {
-	return m.searchPolicy(key, text, true)
+	return m.searchPolicy(linkCacheKey{m.name, key, text}, true)
 }
 
-func (m *Model) searchPolicy(key, text string, literal bool) markdownview.LinkPolicy {
+func (m *Model) searchPolicy(key linkCacheKey, literal bool) markdownview.LinkPolicy {
 	if m.opts.FileSearch == nil {
-		return m.defaultLinkPolicy(key, text)
+		return m.defaultLinkPolicy(key)
 	}
 	a := filelink.Admissions{}
-	for dest, result := range m.fileSearches[linkCacheKey{m.name, key, text}] {
+	for dest, result := range m.fileSearches[key] {
 		if dest.Literal == literal && len(result.Matches) > 0 {
 			a[dest.Value] = result.Matches[0]
 		}
@@ -108,7 +112,7 @@ func (m *Model) searchPolicy(key, text string, literal bool) markdownview.LinkPo
 	if literal {
 		return linkview.LiteralPolicy(a)
 	}
-	return linkview.Policy(a, text)
+	return linkview.Policy(a, key.text)
 }
 
 // messageLinks admits a canonical message reference as a Chat action. The

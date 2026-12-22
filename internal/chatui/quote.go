@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leogr/yoloctl/internal/markdownview"
@@ -227,7 +228,29 @@ func (q quoteSpans) exact(la, oa, lb, ob int, startEdge, endEdge bool) (string, 
 	} else {
 		body.fences, body.outcomes = nil, nil
 	}
-	text, ok := (markdownview.SourceSelection{Lines: q.lines, Sources: q.srcs, Text: q.text, OmitFormat: q.omitFormat, Render: func(s string) string { return rendered(s, q.m.source, q.m, body) }}).Exact(la, oa, lb, ob, startEdge, endEdge)
+	selection := markdownview.SourceSelection{Lines: q.lines, Sources: q.srcs, Text: q.text, OmitFormat: q.omitFormat, Render: func(s string) string { return rendered(s, q.m.source, q.m, body) }}
+	if !q.m.source {
+		references := sync.OnceValue(func() *markdownview.ReferenceContext {
+			var hidden []int
+			for _, source := range q.srcs {
+				if source.HiddenDefinition {
+					hidden = append(hidden, source.Start)
+				}
+			}
+			return markdownview.ReadReferences(q.text, hidden)
+		})
+		selection.RenderContext = func(excerpt, original string, origin int) []markdownview.DisplayLine {
+			doc := markdownview.Parse(excerpt, markdownview.ParseOptions{Method: q.m.widthMethod, Theme: q.m.theme, MarkFormat: true, Decorate: q.m.decorator(), Diagrams: diagramBySource(body), Links: body.links, Images: body.images, References: references().ForExcerpt(origin, original, excerpt)})
+			var rows []markdownview.DisplayLine
+			for _, line := range doc.Lines {
+				if !line.Decor {
+					rows = append(rows, markdownview.DisplayLine{Text: line.CopyText(0, len(line.Text)), Code: line.Code})
+				}
+			}
+			return rows
+		}
+	}
+	text, ok := selection.Exact(la, oa, lb, ob, startEdge, endEdge)
 	if !ok {
 		return "", quoteCut
 	}

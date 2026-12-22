@@ -76,7 +76,7 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 ## Sources
 
-1. <a id="source-1"></a> [Model and integration types](../../internal/chatui/model.go#L39) — messages, `Options`, `Update`, `submit`, `delivery`, `incoming`, `append`, `evict`. The pager lives in window.go and the preference in internal/config/tui.go.
+1. <a id="source-1"></a> [Model and integration types](../../internal/chatui/model.go#L41) — messages, `Options`, `Update`, `submit`, `delivery`, `incoming`, `append`, `evict`. The pager lives in window.go and the preference in internal/config/tui.go.
 
 2. <a id="source-2"></a> [Transcript](../../internal/chatui/transcript.go#L51-L611) — `humanGlyph`, `identify`, `transcript`, `header`; `iconSlot` in hover.go.
 3. <a id="source-3"></a> [Browser confirmation](../../internal/chatui/link_prompt.go#L19) — fixed destination and modal input.
@@ -97,4 +97,4 @@ the adapter from `YOLOCTL_TEST_AIRC_BIN_DIR`. [8](#source-8) [9](#source-9)
 
 14. <a id="source-14"></a> [Nickname-in-use prompt](../../internal/chatui/overlay.go#L581-L584) — Cancel wording.
 15. <a id="source-15"></a> [Room header](../../internal/chatui/view.go#L591) — `topBar`; the away mark and the source view label in `composerDivider`; topic scrolling in marquee.go `hoveredLabel` and `topicWindow`; `TestRestyleTopBar` in restyle_panel_test.go and `TestUIRulesHeaderCarriesNoCounts` in ui_rules_test.go.
-16. <a id="source-16"></a> [Disconnect event](../../internal/chatui/model.go#L1252) — `connection` records the line on the live-to-offline transition; `presenceEvent.text` and `presenceRows` in presence.go format it with the leave arrow and local time.
+16. <a id="source-16"></a> [Disconnect event](../../internal/chatui/model.go#L1258) — `connection` records the line on the live-to-offline transition; `presenceEvent.text` and `presenceRows` in presence.go format it with the leave arrow and local time.

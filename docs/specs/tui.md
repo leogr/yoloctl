@@ -202,14 +202,12 @@ source/copy/Quote behavior and rendering limits remain. [43](#source-43)
 
 [FACT] Markdown parsing, layout, copy geometry and optional source maps live in
 `internal/markdownview`; chat retains identities, previews, model state and
-effects. The extraction preserved the existing syntax and bounds; the subset
-since adds code-span table pipes, heading levels, aligned ordered items, list
-hanging indents, rules and angle autolinks, then GitHub-aligned setext and
-closing-hash headings, rule spellings, Markdown blocks inside quotes, TAB-indented items,
-indented code cards and a small HTML subset (`<br>` in table cells included),
-with recorded deviations; source view applies none. Explicit links retain
-enclosing emphasis and strike, with balanced destination parentheses. Matching
-explicit message references display once, inert in Follow and actionable in Chat. [43](#source-43) [53](#source-53)
+effects. Rendered mode uses Goldmark v2.1.17's CommonMark grammar, GFM strikethrough
+and autolinks, and the shared table rule. Lazy continuation and table rows
+follow the spec. The renderer retains the approved HTML and terminal limits,
+numbering and layout rules, shows unused reference definitions literally, and
+shades code spans and fenced blocks. Source
+view stays literal. [43](#source-43) [53](#source-53)
 
 [FACT] In chat and Markdown Follow a closed top-level one-line ```` ```yoloctl ````
 fence is a command card. The same fence in a quote renders as code. A card
@@ -265,7 +263,10 @@ chat icon and a dashboard-style header, click-drag selection with copy on releas
 a Quote action (Alt+Q or a footer chip) that puts the original Markdown of a
 highlight inside one message into the draft as quoted lines and replies to it,
 omitting marked format controls in a partial highlight and refusing a part
-it cannot map exactly (a rendered table contributes selected cell text with
+it cannot map, using original reference definitions when needed and adjusting
+list indentation and visible list numbering while preserving highlighted
+text and code rows
+(a rendered table contributes selected cell text with
 TAB between cells and one line per row), without the clipboard [30](#source-30),
 renderer-matched Unicode widths for layout and hits (wcwidth until a supported
 mode-2027 report; grapheme widths thereafter),
@@ -695,7 +696,7 @@ the displayed timezone. [88](#source-88)
 
 52. <a id="source-52"></a> [Mermaid views](../digests/mermaid-views.md).
 
-53. <a id="source-53"></a> [Tolerant Markdown rules](../digests/markdown-tolerant.md).
+53. <a id="source-53"></a> [Markdown grammar and tolerant rules](../digests/markdown-tolerant.md).
 
 54. <a id="source-54"></a> [Expanding a running step](../digests/step-expand.md).
 

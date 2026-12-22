@@ -56,12 +56,13 @@ func TestReferencePreviewReplacesTheToken(t *testing.T) {
 	}
 }
 
-// Unloaded, unknown and self references, code, link targets and source view
-// keep the token; a table cell previews in place (#22).
+// Unloaded, unknown and self references, code and source view keep the
+// token; a table cell previews in place (#22). A descriptive link's target
+// previews (fix-markdown-rendering-all §4): see message_links_test.go.
 func TestReferencePreviewOnlyForLoadedTargets(t *testing.T) {
 	self, _ := compactRef("0f8fad5b-d9cb-469f-a165-70867728950e")
 	m := previewRoom(t, "x")
-	arrive(m, "0f8fad5b-d9cb-469f-a165-70867728950e", "mo", "opus", "me "+self+" and "+sharedMissing+" and `"+sharedTarget+"` and [a]("+sharedTarget+")")
+	arrive(m, "0f8fad5b-d9cb-469f-a165-70867728950e", "mo", "opus", "me "+self+" and "+sharedMissing+" and `"+sharedTarget+"`")
 	arrive(m, "tb", "mo", "opus", "| ref |\n|---|\n| "+sharedTarget+" |")
 	m.View()
 	if dl := lineOf(m, "0f8fad5b-d9cb-469f-a165-70867728950e", 0); dl.Subs != nil || !strings.Contains(dl.Text, self) || !strings.Contains(dl.Text, sharedMissing) {

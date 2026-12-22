@@ -1,8 +1,6 @@
 # Chat message references
 
-Verification: `88971b185d6b7e9a7e33c16325d90c48c477f33c` for the reference codec. Correlated history windows were checked at `1e70704ce` and accompanying changes. Keeping the exact reference within the history window verified on `ef57db875d05d2ce3c782e230946cad7d4497bc5` and accompanying changes.
-Unloaded lookup verified at `0398f1f6638de276139c93675958ecade7782073` and accompanying changes.
-Table-cell previews and the author hover verified at `7902b51f738497843021b1df3223424229044350` and accompanying changes.
+Verification: `c002090eddcdca313757a08ecf853fbffc5779d6` and accompanying changes.
 
 [FACT] In prose, a shared reference is `m:` plus exactly 22 base64url
 characters whose decoding is a server ID's 16 bytes in display order and
@@ -110,22 +108,22 @@ navigation.
 
 ## Sources
 
-1. <a id="source-1"></a> [Body tokens](../../internal/chatui/body.go#L15) — `decorateTokens`, `refPrefix`, `compactRef`, `refID`, `msgidPrefix`, `messageID`, `nickByte`; shared `Linked` prevents overriding link targets.
+1. <a id="source-1"></a> [Body tokens](../../internal/chatui/body.go#L18) — `decorateTokens`, `refPrefix`, `compactRef`, `refID`, `msgidPrefix`, `messageID`, `nickByte`; shared `Linked` prevents overriding link targets.
 2. <a id="source-2"></a> [Navigation](../../internal/chatui/mouse.go#L551-L676) — `activate`, `showMessage`, `selectLoaded`, `channelHolding`; channels.go `joinSwitch.ref` carries a deferred message with its join and `showJoined` shows it, `selectChannel` owns join admission.
 3. <a id="source-3"></a> [Hover hints](../../internal/chatui/hover.go#L311-L319) — `actRef`; kinds in rows.go L5–L13.
-4. <a id="source-4"></a> [Copy reference](../../internal/chatui/model.go#L1836-L2109) — `messageActions`, `runAction`; Help row in overlay.go L132.
+4. <a id="source-4"></a> [Copy reference](../../internal/chatui/model.go#L1842-L2115) — `messageActions`, `runAction`; Help row in overlay.go L132.
 5. <a id="source-5"></a> [Regressions](../../internal/chatui/reference_test.go#L22-L459) — `TestReferencesReachOtherOpenChannels`, `TestCrossChannelReferenceJoinsLeftChannel`, `TestCrossChannelReferenceEndsWithItsJoin`; shared vectors and unused bits, tokens, inert numbers, wrapped and missing targets, reply labels, copy, channels and deletion.
 6. <a id="source-6"></a> [Nickname grammar](../../internal/managedchat/settings.go#L8-L20) — `ValidateNickname`; mirrored by `validNick` in chatui/overlay.go.
 7. <a id="source-7"></a> [Packaged AIRC references](https://github.com/leogr/airc/blob/8a03beadfa18dfcc958711652547e1acdc3569c8/skills/airc/SKILL.md#L188-L196) — shared references, refused `@N`, full msgids; codec and saved-record presentation in `src/agent_session/reference.rs` and `state.rs` L319–593.
 8. <a id="source-8"></a> [Shared vectors](../../internal/chatui/testdata/message-references.json#L1-L53) — byte-identical copy of AIRC `tests/data/message-references.json` (SHA-256 `ee5a9cc849c6c3b1a603fdc6aa390500b987876da734f9e79876969e0f47a0ed`); this component checks the canonical entries, AIRC also the opaque ones.
 9. <a id="source-9"></a> [Previews](../../internal/chatui/preview.go#L23) — `previewLabel`, `previewLabelIn`, `loadedElsewhere`, `otherLoaded` (rebuild key in view.go), `previewKeys`, `substitute`, `refreshPreviews`; pure `ApplyReplacements`, `ReplacementBounds`, `ReplacementSourceMap` and `DisplayLine.CopyText` live in markdownview; transcript and selection remain chat-owned.
-10. <a id="source-10"></a> [Preview regressions](../../internal/chatui/preview_test.go#L1-L160) — span, copy, click, Quote, loaded-only, table cell, source view, budget, later targets, rename, wrapped atomic span and hover; spans in `quoteFixtures`.
+10. <a id="source-10"></a> [Preview regressions](../../internal/chatui/preview_test.go#L1-L161) — span, copy, click, Quote, loaded-only, table cell, source view, budget, later targets, rename, wrapped atomic span and hover; spans in `quoteFixtures`.
 11. <a id="source-11"></a> [Unloaded reference search](../../internal/chatui/reference_lookup.go#L55-L190) — `lookupReference`, `nextReference`, `referenceResult`; cross-channel and invalidation tests in reference_lookup_test.go.
 12. <a id="source-12"></a> [History lookup transport](../../internal/chatstream/channel_history.go#L95) — `wireRequest`, `finishHistory`, `historyRecord`; bounded batch controls in channel_lookup_test.go; chat_view.go maps the separate result.
 13. <a id="source-13"></a> [Table-cell preview regressions](../../internal/chatui/preview_table_test.go#L1) — widths 30–140 open and closed with identical frames and preview only where the token is whole, the name rule, table Quote, cell ranges across load/evict/reload, the dropping guard, author hover; `previewCell`, `middleCut`, `keepTableShapes`, `baseRows`, `refAuthor` in preview.go.
 14. <a id="source-14"></a> [Fetched previews](../../internal/chatui/reference_preview.go#L29-L214) — visible rows, correlated exact results, answer tracking, fallback and cache.
 15. <a id="source-15"></a> [Exact lookup scheduling](../../internal/chatstream/channel_history.go#L35-L111) — one automatic lookup at a time, behind explicit history, same `AROUND msgid=… 1`.
 
-16. <a id="source-16"></a> [Explicit message links](../../internal/chatui/file_links.go#L116) — `messageLinks` applies the existing destination denial before reference admission; `TestResumedMarkdownExplicitMessageReference`, `TestResumedMarkdownExplicitTargetsStayIntact`, `TestResumedMarkdownReferenceLabelAndOccurrences` in resumed_markdown_test.go; `TestTicketFollowSingleReference` in followview. Verified at `955262d06` and accompanying changes.
+16. <a id="source-16"></a> [Explicit message links](../../internal/markdownview/links.go#L43) — `linkShape`, `messageShape`; chatui file_links.go `messageLinks` applies the existing destination denial; `TestResumedMarkdownExplicitMessageReference`, `TestResumedMarkdownExplicitTargetsStayIntact`, `TestResumedMarkdownReferenceLabelAndOccurrences` in resumed_markdown_test.go; `TestTicketFollowSingleReference` in followview.
 
 17. <a id="source-17"></a> [Shared reference codec](../../internal/msgref/msgref.go#L23) — `Decode`, `Encode`, `MessageID`; chat body.go and markdownview choice_outcome.go use it. Verified at `955262d06` and accompanying changes.

@@ -76,19 +76,21 @@ func TestTablesAreSpacedFromNonBlankNeighbours(t *testing.T) {
 		source     bool
 		want       []string
 	}{
-		{"leogr's case", "intro\n" + spacedTable + "\noutro", false, rows("intro", "~", table, "~", "outro")},
+		{"leogr's case", "intro\n" + spacedTable + "\n- outro", false, rows("intro", "~", table, "~", "• outro")},
+		// GFM 202: a plain line right under a table is one more row.
+		{"text under a table", "intro\n" + spacedTable + "\noutro", false, rows("intro", "~", "a     │ b", "──────┼──", "1     │ 2", "───── │ ─", "outro │")},
 		{"table only", spacedTable, false, rows(table)},
-		{"first", spacedTable + "\noutro", false, rows(table, "~", "outro")},
+		{"first", spacedTable + "\n- outro", false, rows(table, "~", "• outro")},
 		{"last", "intro\n" + spacedTable, false, rows("intro", "~", table)},
 		{"trailing newline", "intro\n" + spacedTable + "\n", false, rows("intro", "~", table, "")},
-		{"header only", "intro\n| a | b |\n|---|---|\noutro", false, rows("intro", "~", "a │ b", "──┼──", "~", "outro")},
+		{"header only", "intro\n| a | b |\n|---|---|\n- outro", false, rows("intro", "~", "a │ b", "──┼──", "~", "• outro")},
 		{"one blank each side", "intro\n\n" + spacedTable + "\n\noutro", false, rows("intro", "", table, "", "outro")},
 		{"two blanks", "intro\n\n\n" + spacedTable + "\n\n\noutro", false, rows("intro", "", "", table, "", "", "outro")},
 		{"whitespace-only neighbours", "intro\n  \n" + spacedTable + "\n\t\noutro", false, rows("intro", "", table, "", "outro")},
 		{"empty heading is not blank", "# \n" + spacedTable, false, rows("", "~", table)},
 		{"fence closer is not blank", "```\nx\n```\n" + spacedTable, false, nil},
 		{"two tables, one real blank", spacedTable + "\n\n" + spacedTable, false, rows(table, "", table)},
-		{"two tables around prose", spacedTable + "\nmid\n" + spacedTable, false, rows(table, "~", "mid", "~", table)},
+		{"two tables around a heading", spacedTable + "\n# mid\n" + spacedTable, false, rows(table, "~", "mid", "~", table)},
 		{"invalid table", "intro\n| a | b |\noutro", false, rows("intro", "| a | b |", "outro")},
 		{"oversized table", "intro\n| a | b |\n|---|---|\n" + rows120 + "outro", false, nil},
 		{"fenced example", "```\nintro\n" + spacedTable + "\noutro\n```", false, nil},
@@ -120,7 +122,7 @@ func TestTablesAreSpacedFromNonBlankNeighbours(t *testing.T) {
 // before and one after and none inside it.
 func TestTableSpacingKeepsEveryLayout(t *testing.T) {
 	theme := New(Options{}).theme
-	text := "intro\n| Name | Notes |\n|---|:-:|\n| alpha beta gamma | 一二三四五六七八九十 wraps |\noutro"
+	text := "intro\n| Name | Notes |\n|---|:-:|\n| alpha beta gamma | 一二三四五六七八九十 wraps |\n# outro"
 	lines := displayLines(ansi.WcWidth, text, false, theme, "")
 	for _, width := range []int{200, 24, 6} {
 		got, want := bodyRows(ansi.WcWidth, lines, width, theme), bodyRows(ansi.WcWidth, unspaced(lines), width, theme)
@@ -154,7 +156,7 @@ func TestTableSpacingKeepsEveryLayout(t *testing.T) {
 // the table quotes as its cell text, and a drag to a spacer quotes the table
 // as far as the line that spacer borders. The source maps are unchanged.
 func TestTableSpacersCopyNothing(t *testing.T) {
-	text := "intro\n" + spacedTable + "\noutro"
+	text := "intro\n" + spacedTable + "\n# outro"
 	m, copied := copyingModel(60, 30)
 	m.Update(IncomingMsg{Message: Message{ID: "t", Nick: "x", Text: text}})
 	m.View()
@@ -207,7 +209,7 @@ func TestTableSpacersCopyNothing(t *testing.T) {
 	lines := q.body(&q.messages[q.indexOf("server:q")], 80).lines
 	highlight(q, "q", 0, 0, 4, len(lines[4].Text))
 	q.quoteSelection()
-	if q.Draft() != "> intro\n> a\tb\n> 1\t2\n> outro\n\n" {
+	if q.Draft() != "> intro\n> a\tb\n> 1\t2\n> # outro\n\n" {
 		t.Fatalf("whole message: %q (%q)", q.Draft(), q.notice)
 	}
 	_ = q.SetDraft("")
@@ -227,7 +229,7 @@ func TestTableSpacersCopyNothing(t *testing.T) {
 // resizes, the panel and an arrival; one on a spacer settles on the text of
 // the line it borders, never on another message.
 func TestTableSpacersKeepTheReadingPosition(t *testing.T) {
-	text := "intro\n" + spacedTable + "\noutro"
+	text := "intro\n" + spacedTable + "\n# outro"
 	for _, start := range []string{"cell", "outro", "spacer before", "spacer after"} {
 		t.Run(start, func(t *testing.T) {
 			m := tableModel(60, text)
@@ -302,9 +304,9 @@ func TestTableSpacingStaysWithinTheRowLimit(t *testing.T) {
 	}{
 		// k prose rows, the spacer before, three table rows: the spacer
 		// after is the row at the limit.
-		{"spacer after at the limit", prose(maxBodyRows-5) + spacedTable + "\noutro", spacer},
-		{"spacer before at the limit", prose(maxBodyRows-1) + spacedTable + "\noutro", spacer},
-		{"table near the limit", prose(maxBodyRows-3) + spacedTable + "\noutro", nil},
+		{"spacer after at the limit", prose(maxBodyRows-5) + spacedTable + "\n# outro", spacer},
+		{"spacer before at the limit", prose(maxBodyRows-1) + spacedTable + "\n# outro", spacer},
+		{"table near the limit", prose(maxBodyRows-3) + spacedTable + "\n# outro", nil},
 		{"fence frame at the limit", prose(maxBodyRows-1) + "```\ncode\n```", func(r bodyRow) bool { return r.Decor }},
 		{"repeated tables", strings.Repeat("p\n"+spacedTable+"\n", maxBodyRows/4), nil},
 	} {

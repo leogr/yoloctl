@@ -296,7 +296,8 @@ func TestInlineMarkdownStylesWithoutChangingTheOriginal(t *testing.T) {
 	theme := New(Options{}).theme
 	for _, tc := range []struct{ in, want string }{
 		{"use `go test ./...` **now** and *carefully*", "use go test ./... now and carefully"},
-		{"***both*** and ~~gone~~ and ~single~", "both and gone and ~single~"},
+		// One or two tildes strike (GFM 0.29 example 491).
+		{"***both*** and ~~gone~~ and ~single~", "both and gone and single"},
 		{"keep snake_case and a * b literal", "keep snake_case and a * b literal"},
 		{"see [docs](https://example.com/x)", "see docs (https://example.com/x)"},
 		{"`unclosed and **open", "`unclosed and **open"},

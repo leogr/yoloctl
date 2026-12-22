@@ -1,6 +1,6 @@
 # Mermaid drawings in Markdown views
 
-Verification: `b4a1c67f731092a5714834932418178d5483f31a` and accompanying changes. Independent publication and diagram scheduling verified on `032a18bd0874673d7fb61c33f3e6bef2b0d15c19` and accompanying changes. Fit note verified on `5d86629a11863f4f62a3c5cf955c87fcd0167217` and accompanying changes.
+Verification: `c002090eddcdca313757a08ecf853fbffc5779d6` and accompanying changes.
 
 Text viewport verified on `94d5d5b4d421f6fa0248aa37749bb61f959b2e3d` and accompanying changes.
 
@@ -97,9 +97,9 @@ image opens. **Source** or **Text** releases the tile. [15](#source-15)
 
 ## Sources
 
-1. <a id="source-1"></a> [Mermaid fence eligibility](../../internal/markdownview/document.go#L275) — `MermaidFence`, `ParseOptions.Diagrams`, `Diagram`, `DiagramWidth`.
-2. <a id="source-2"></a> [Drawing rows](../../internal/markdownview/body.go#L85) — `drawDiagram`, the fence-close branch and note row in `parseLines`.
-3. <a id="source-3"></a> [Quote mapping](../../internal/markdownview/quote.go#L117-L230) — `LineSource.Diagram`, `LineStart`, `LineEnd`.
+1. <a id="source-1"></a> [Mermaid fence eligibility](../../internal/markdownview/document.go#L330) — `MermaidFence`, `ParseOptions.Diagrams`, `Diagram`, `DiagramWidth`.
+2. <a id="source-2"></a> [Drawing rows](../../internal/markdownview/gm_walk.go#L1206) — `fence`; body.go `drawDiagram`.
+3. <a id="source-3"></a> [Quote mapping](../../internal/markdownview/quote.go#L110-L237) — `LineSource.Diagram`, `LineStart`, `LineEnd`.
 4. <a id="source-4"></a> [Follow drawing](../../internal/followview/mermaid.go#L22) — `drawBudget`, eligibility, attempt lifetimes, fallback timer and queue.
 5. <a id="source-5"></a> [Hook regressions](../../internal/markdownview/diagram_test.go#L1) — drawing rows and width, fallback note, lookup scope, whole/partial Quote; `FuzzDiagramSourceMap`.
 6. <a id="source-6"></a> [Follow regressions](../../internal/followview/mermaid_test.go#L1) — occurrence limit, source and draw timing across appends, late fallback delivery, unchanged poll before a wake, stale cancellation, transient retry, anchor, selection and fit note on resize.
@@ -107,7 +107,7 @@ image opens. **Source** or **Text** releases the tile. [15](#source-15)
 8. <a id="source-8"></a> [Chat wiring](../../cmd/yoloctl/chat_view.go#L1) — `configureChatDiagrams`; `TestChatDiagramsFollowPreferenceAndHost` in chat_browser_test.go; `Client.Lookup`, `OnHost` in internal/mermaid/client.go.
 9. <a id="source-9"></a> [Chat drawing](../../internal/chatui/mermaid.go#L1) — `diagramFor`, `parseDiagrams`, `fenceLines`, `settleDiagrams`, `visibleFences`, `rebuildDiagramBodies`, `holdReadingPosition`, `carryLine`, `requestDiagram`, `diagramResult`; `body` in transcript.go, `buildTranscript` in view.go, Quote lookups in quote.go.
 10. <a id="source-10"></a> [Chat regressions](../../internal/chatui/mermaid_test.go#L1) — drawing and Quote, twenty occurrences with repeats, scrolling, partly visible fences, tall drawings, resize, transient answers, reading position, fit with participants open/closed and no renderer; `FuzzCarryLine`.
-11. <a id="source-11"></a> [Follow publication](../../internal/followview/model.go#L439) — `work`, link admissions and result updates.
+11. <a id="source-11"></a> [Follow publication](../../internal/followview/model.go#L443) — `work`, link admissions and result updates.
 12. <a id="source-12"></a> [Viewport layout](../../internal/markdownview/diagram.go#L1) — `DiagramPosition.Crop`, `diagramCells` and the controls.
 13. <a id="source-13"></a> [Chat pan input](../../internal/chatui/diagram_input.go#L1) — `diagramAction`, `diagramMouse`, `diagramKey`.
 14. <a id="source-14"></a> [Follow pan input](../../internal/followview/diagram_input.go#L1) — `diagramAction`, `panDiagram`, `diagramMouse`, `diagramKey`.

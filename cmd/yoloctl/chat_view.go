@@ -299,7 +299,7 @@ func runChatView(cmd *cobra.Command, _ []string) error {
 		defer cancel()
 		model = &standaloneChatDownloads{Model: model, ctx: downloadCtx, policy: downloadPolicy, read: writeChatArtifactForSave}
 	}
-	s.program = tea.NewProgram(model, tea.WithoutSignalHandler(), tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout()))
+	s.program = tea.NewProgram(model, chatProgramOptions(cmd.InOrStdin(), cmd.OutOrStdout(), os.Getenv)...)
 	if standalone != nil {
 		standalone.send = s.program.Send
 	}
@@ -1396,4 +1396,15 @@ func chatViewMessage(m chatstream.Message, channel string, header chatstream.Hea
 		}
 	}
 	return row
+}
+
+// chatProgramOptions starts the chat program; inside the TUI it draws for
+// the host's color depth when that is lower than the tab's
+// (termio.HostColorsEnv).
+func chatProgramOptions(in io.Reader, out io.Writer, getenv func(string) string) []tea.ProgramOption {
+	options := []tea.ProgramOption{tea.WithoutSignalHandler(), tea.WithInput(in), tea.WithOutput(out)}
+	if profile, ok := termio.HostColorProfile(getenv); ok {
+		options = append(options, tea.WithColorProfile(profile))
+	}
+	return options
 }

@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"image/color"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"github.com/leogr/yoloctl/internal/timefmt"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leogr/yoloctl/internal/config"
 	"github.com/leogr/yoloctl/internal/tui/spaceview"
@@ -477,7 +479,11 @@ type Model struct {
 	previewRefit uint64
 	// trueColor says the pane's colour profile keeps 24-bit colours, which a
 	// placeholder's image ID needs.
-	trueColor     bool
+	trueColor bool
+	// basicColors says the pane draws only the 16 basic colors, so the theme
+	// takes their code shade. background is the terminal's reported one.
+	basicColors   bool
+	background    color.Color
 	width, height int
 	// Zero is WcWidth, as in Bubble Tea before a supported mode-2027 report.
 	widthMethod       ansi.Method
@@ -965,11 +971,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.linkPrompt.closeWidth = 0
 		}
 	case tea.BackgroundColorMsg:
-		m.theme = spaceview.NewTheme(msg.IsDark(), msg.Color, m.opts.Icons)
-		m.eachView(func() {
-			m.bodyCache = map[string]cachedBody{}
-			m.touch()
-		})
+		m.setTheme(msg.IsDark(), msg.Color, m.basicColors)
+	case tea.ColorProfileMsg:
+		if basic := msg.Profile == colorprofile.ANSI; basic != m.basicColors {
+			m.setTheme(m.theme.Dark, m.background, basic)
+		}
 	case tea.PasteStartMsg:
 		m.pasting = true
 		m.suggest = nil
@@ -2742,4 +2748,18 @@ func (m *Model) jumpToLatest() {
 	m.endWindow()
 	m.follow, m.unread, m.unreadMentions, m.anchor = true, 0, 0, nil
 	m.dropHistory()
+}
+
+// setTheme rebuilds the theme for a terminal background and color profile
+// and redraws every view's bodies with it.
+func (m *Model) setTheme(dark bool, background color.Color, basic bool) {
+	m.background, m.basicColors = background, basic
+	m.theme = spaceview.NewTheme(dark, background, m.opts.Icons)
+	if basic {
+		m.theme = m.theme.BasicColors()
+	}
+	m.eachView(func() {
+		m.bodyCache = map[string]cachedBody{}
+		m.touch()
+	})
 }

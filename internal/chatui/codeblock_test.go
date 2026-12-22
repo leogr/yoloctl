@@ -114,7 +114,7 @@ func TestCopyButtonOnNarrowCards(t *testing.T) {
 	lines := displayLines(wm, "```typescript-long-label\nab\n```", false, theme, "")
 	for _, width := range []int{40, 12, 7, 5, 3} {
 		rows := bodyRows(wm, lines, width, theme)
-		cards := codeCards(wm, lines, width)
+		cards := codeCards(lines, width)
 		label := rows[0]
 		if w := runsWidth(wm, label.Runs); w != cards[0] {
 			t.Fatalf("width %d: label row is %d cells, card %d", width, w, cards[0])
@@ -125,7 +125,7 @@ func TestCopyButtonOnNarrowCards(t *testing.T) {
 		if hasButton != (inner >= len(copyLabel)) {
 			t.Fatalf("width %d (inner %d): button shown %v in %q", width, inner, hasButton, text)
 		}
-		if width == 40 && !strings.Contains(text, "typescript-long-label  "+copyLabel) {
+		if width == 40 && (!strings.HasPrefix(text, " typescript-long-label ") || !strings.HasSuffix(text, " "+copyLabel+" ")) {
 			t.Fatalf("wide card: %q", text)
 		}
 		if width == 12 && !strings.Contains(text, "…") {

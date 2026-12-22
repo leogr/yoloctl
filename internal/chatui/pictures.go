@@ -25,8 +25,11 @@ func (m *Model) canShowPictures() bool {
 // imagePolicy classifies posted locators by the joined source, and local
 // paths against the default navigation root. Web addresses stay links.
 func (m *Model) imagePolicy(msg *Message, text string, show bool) markdownview.ImagePolicy {
+	return m.imagePolicyWithLinks(msg, text, show, m.linkPolicy(messageKey(*msg), text))
+}
+
+func (m *Model) imagePolicyWithLinks(msg *Message, text string, show bool, links markdownview.LinkPolicy) markdownview.ImagePolicy {
 	key := messageKey(*msg)
-	links := m.linkPolicy(key, text)
 	if links == nil && m.opts.RoomID == "" && !strings.Contains(text, markdownview.ArtifactPrefix) {
 		return nil
 	}
