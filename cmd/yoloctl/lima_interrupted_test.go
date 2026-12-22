@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/account"
+	"github.com/leogr/yoloctl/internal/aircrelease"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/layout"
 	"github.com/leogr/yoloctl/internal/lima"
@@ -150,11 +151,20 @@ func TestLimaSpaceCutInsideDiskCreation(t *testing.T) {
 	})
 	t.Run("start", func(t *testing.T) {
 		_, dir := cutLimaCreation(t)
-		calls := simulatedLima(t, limaDisks)
-		err := runHostSpace(t, "start", "work")
-		raw, _ := os.ReadFile(calls)
-		if !strings.Contains(string(raw), "\ncreate ") {
-			t.Fatalf("start never reached the VM creation: %v\n%s", err, raw)
+		simulatedLima(t, limaDisks)
+		// A folder in the chat archive's place ends the VM creation without a
+		// download.
+		cache, err := layout.CacheRoot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, asset := range aircrelease.Pinned().Assets {
+			if err := os.MkdirAll(filepath.Join(cache, "lima-chat", asset.SHA256+".tar.gz"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := runHostSpace(t, "start", "work"); err == nil || !strings.Contains(err.Error(), "invalid Lima chat cache entry") {
+			t.Fatalf("start never reached the VM creation: %v", err)
 		}
 		if _, err := os.Lstat(filepath.Join(dir, "datadisk")); err != nil {
 			t.Errorf("the data disk: %v", err)
