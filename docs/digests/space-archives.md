@@ -44,9 +44,10 @@ accounts retain their names and native contents. Boxes stay stopped and their
 runtime is rebuilt on explicit start. [1](#source-1) [2](#source-2)
 
 [FACT] Host grants are reused from the archive unless remapped with `--workdir`
-or repeated `--mount-map OLD=NEW`. Destination directories must already exist;
-changed host aliases, managed-storage intersections and box binds exceeding
-grants are rejected. An ephemeral box whose archived settings name another
+or repeated `--mount-map OLD=NEW`. An OLD that covers no host folder of the
+backup is refused before anything is created, with the list of its folders.
+Destination directories must already exist; changed host aliases,
+managed-storage intersections and box binds exceeding grants are rejected. An ephemeral box whose archived settings name another
 folder imports with a notice and uses its own folder. Destination catalogs
 must resolve imported boxes.
 Version-1 backups use the existing destination catalog. Archives with a host-definition part
@@ -162,18 +163,18 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 7. <a id="source-7"></a> [Bootstrap](../../internal/spaceconfig/bootstrap.go#L1) — `ImportState`, `ErrLegacySchema`, strict decoding.
 8. <a id="source-8"></a> [Archive regressions](../../internal/spacearchive/archive_test.go#L1) — round trip and unsafe archive tests.
 9. <a id="source-9"></a> [Archive runtime gate](../../scripts/smoke/space-archive.sh#L1) — isolated export, independent restore and lifecycle checks.
-10. <a id="source-10"></a> [Import mapping regression](../../cmd/yoloctl/space_archive_test.go#L56-L210) — canonical grants and a symlink destination exercise Firecracker-to-Lima mapping, preserving AIRC features and the resolved session argv.
+10. <a id="source-10"></a> [Import mapping regression](../../cmd/yoloctl/space_archive_test.go#L56-L210) — canonical grants and a symlink destination exercise Firecracker-to-Lima mapping, preserving AIRC features and the resolved session argv; `checkImportMappings` with space_import_mapping_test.go.
 11. <a id="source-11"></a> [Native export policy](../../internal/spacearchive/native_export.go#L35) — `nativeExportPolicy.skip`, `relativeLink`; bounded runtime exclusions and portable targets.
 12. <a id="source-12"></a> [Native export regressions](../../internal/spacearchive/native_export_test.go#L63) — Codex and custom-profile round trips, original bytes/links retained and unsafe targets rejected by name.
 13. <a id="source-13"></a> [Codex profile](../../internal/agentprofile/builtin/codex.yaml#L50-L61) — `state_archive_excludes` identifies disposable process state.
 14. <a id="source-14"></a> [Profile validation](../../internal/agentprofile/profile.go#L551-L558) — `Profile.Validate` rejects unsafe exclusion paths.
 15. <a id="source-15"></a> [Managed chat archive implementation](../../internal/spacearchive/chat.go#L21-L114) — `writeChatState` (the pending-lifecycle refusal outside the backup), `validateChatEntry`, `restoreChatState`, `WriteChatBackup`; the old room's refusal in `exportNativeSpace` (cmd/yoloctl/space_archive_internal.go).
 16. <a id="source-16"></a> [Managed chat archive regressions](../../internal/spacearchive/chat_test.go#L1) — independent identities, interrupted restore and unsafe inventories; `TestPendingLifecycleIsExportedOnlyInThePrivateBackup` in chat_fence_test.go.
-17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L130-L132) — the `DataDiskGrow` refusal in `exportSpace`.
+17. <a id="source-17"></a> [Export grow guard](../../cmd/yoloctl/space_archive.go#L131-L133) — the `DataDiskGrow` refusal in `exportSpace`.
 18. <a id="source-18"></a> [Audit rules archive](../../internal/spacearchive/audit.go#L18) — `writeAuditRuleState`, `auditArchiveReader`; state.go reads `audit-rules/` beside `accounts` and `chat`.
 
 19. <a id="source-19"></a> [Import transform](../../internal/controller/chat.go#L27-L110) — `ReidentifyImportedChat`, `ArchivedChatServer` and `ImportedChatRoom`; tests in chat_import_room_test.go.
-20. <a id="source-20"></a> [Export progress](../../cmd/yoloctl/space_archive.go#L194-L283) — `exportSpace`, `spaceExportProgress`, `writeExclusiveArchive`.
+20. <a id="source-20"></a> [Export progress](../../cmd/yoloctl/space_archive.go#L195-L284) — `exportSpace`, `spaceExportProgress`, `writeExclusiveArchive`.
 21. <a id="source-21"></a> [Payload passes](../../internal/spacearchive/archive.go#L99-L160) — `WriteWithProgress`, `writePart`.
 22. <a id="source-22"></a> [Native box-data state](../../internal/spacearchive/box_data.go#L25-L72) — writer, link validation and restore.
 23. <a id="source-23"></a> [Imported chat projections](../../internal/managedchat/archive_member.go#L17) — generated credential files and ownership.

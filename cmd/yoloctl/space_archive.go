@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -334,6 +335,9 @@ func importSpace(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := checkImportMappings(cmd, manifest, seed); err != nil {
+		return err
+	}
 	preview, _ := cmd.Flags().GetBool("preview")
 	var request *hostSpaceImport
 	if manifest.HostDefinitions != nil {
@@ -527,8 +531,8 @@ func prepareImportedSpaceWith(cmd *cobra.Command, name string, m spacearchive.Ma
 	sort.Slice(keys, func(i, j int) bool { return len(keys[i]) > len(keys[j]) })
 	remap := func(p string) string {
 		for _, old := range keys {
-			if p == old || strings.HasPrefix(p, old+string(filepath.Separator)) {
-				return mappings[old] + strings.TrimPrefix(p, old)
+			if moved, ok := mapHostPath(p, old, mappings[old]); ok {
+				return moved
 			}
 		}
 		return p
@@ -678,6 +682,75 @@ func restoreControllerSpace(ctx context.Context, boot *spaceconfig.Bootstrap, c 
 	flush := lima.AttachDiagnosticStderr(ctx, command, errw)
 	defer flush()
 	return command.Run()
+}
+
+// checkImportMappings refuses a --mount-map whose OLD covers no host folder of
+// the backup. It would change nothing, and on the same host the new space
+// would then share the original project.
+func checkImportMappings(cmd *cobra.Command, m spacearchive.Manifest, seed *controller.StoreBundle) error {
+	requested, _ := cmd.Flags().GetStringArray("mount-map")
+	if len(requested) == 0 {
+		return nil
+	}
+	vmState, err := layout.AccountStateRoot()
+	if err != nil {
+		return err
+	}
+	var folders []string
+	add := func(p string) string {
+		if filepath.IsAbs(p) && !pathWithinRoot(p, vmState) {
+			folders = append(folders, p)
+		}
+		return p
+	}
+	add(seed.Settings.DefaultWorkdir)
+	for _, mount := range m.Bootstrap.Mounts {
+		add(mount.Source)
+	}
+	for _, raw := range seed.Boxes {
+		cfg, err := agentbox.ParseManifest(raw)
+		if err != nil {
+			return nil // the import names this box and its problem
+		}
+		if cfg.Workdir.IsHost() {
+			add(cfg.Workdir.Canonical)
+		}
+		for _, mount := range cfg.Mounts {
+			add(mount.Source)
+		}
+		if _, err := rebindTriggers(cfg.Triggers, cfg.Space, cfg.Space, add); err != nil {
+			return nil // as above
+		}
+	}
+	slices.Sort(folders)
+	folders = slices.Compact(folders)
+	for _, value := range requested {
+		old, _, ok := strings.Cut(value, "=")
+		if !ok || !filepath.IsAbs(old) || filepath.Clean(old) != old {
+			continue // the import refuses its form
+		}
+		if slices.ContainsFunc(folders, func(p string) bool { _, ok := mapHostPath(p, old, old); return ok }) {
+			continue
+		}
+		var list strings.Builder
+		for _, folder := range folders {
+			list.WriteString("  " + quoteImportLine(folder) + "\n")
+		}
+		text := fmt.Sprintf("--mount-map %s: this backup has no such host folder. Nothing was imported.\nIts host folders are:\n%sRun the import again with one of them, or a folder above it, as OLD.",
+			quoteImportLine(old), list.String())
+		return asUserError(errors.New(text))
+	}
+	return nil
+}
+
+// mapHostPath moves a host path from the folder old to next. The account state
+// in the VM is no host path.
+func mapHostPath(p, old, next string) (string, bool) {
+	state, err := layout.AccountStateRoot()
+	if err != nil || !filepath.IsAbs(p) || pathWithinRoot(p, state) || !pathWithinRoot(p, old) {
+		return p, false
+	}
+	return filepath.Join(next, strings.TrimPrefix(p, old)), true
 }
 
 func validateImportedGrants(cfg *agentbox.Config, space *spaceconfig.Config) error {
