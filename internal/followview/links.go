@@ -267,6 +267,7 @@ func (m *Model) findFile(a markdownview.Action) tea.Cmd {
 }
 
 const refreshFileLinks = "File unavailable. Press r to refresh links."
+const openFilesInTUI = "Open local files from the yoloctl TUI"
 
 func (m *Model) finishFileSearch(msg fileSearchMsg) tea.Cmd {
 	m.opening = false
@@ -290,6 +291,10 @@ func (m *Model) finishFileSearch(msg fileSearchMsg) tea.Cmd {
 		return m.work(false, true)
 	}
 	if len(msg.result.Matches) > 1 {
+		if m.opts.OpenFile == nil && msg.action.Kind != markdownview.IntentImage {
+			m.notice = openFilesInTUI
+			return nil
+		}
 		m.filePicker = linkview.NewPicker(msg.result.Matches)
 		m.fileChoice = msg
 		return nil

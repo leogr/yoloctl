@@ -296,8 +296,10 @@ Fragments open the file only. A failed read marks the last display stale.
 		}
 		opts.Navigation = nav
 		opts.FileSearch = search
-		opts.OpenFile = func(t filelink.Target) tea.Cmd {
-			return func() tea.Msg { return followview.ActionResultMsg{Err: open(t), Text: "Opened file in follow"} }
+		if requests != nil {
+			opts.OpenFile = func(t filelink.Target) tea.Cmd {
+				return func() tea.Msg { return followview.ActionResultMsg{Err: open(t), Text: "Opened file in follow"} }
+			}
 		}
 		var browser chatui.Options
 		configureChatBrowser(cmd.Context(), &browser, prefs.BrowserPolicy(), hostintegration.OpenURL)

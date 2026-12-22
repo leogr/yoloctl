@@ -163,7 +163,7 @@ and light themes. [7](#source-7) [8](#source-8)
 13. <a id="source-13"></a> [Link admission](../../internal/followview/model.go#L674) — `acceptLinkBatch`, `recordLinkAdmissions` and snapshot checks in `Update`; overlapping refresh, resize and rewrite in publish_test.go.
 14. <a id="source-14"></a> [Firecracker reader lifetime](../../internal/followview/session.go#L15) — `ForView`, `exchange`, `stop`.
 15. <a id="source-15"></a> [Connection regressions](../../internal/followview/session_test.go#L19) — reselection, retry, reply framing and cleanup.
-16. <a id="source-16"></a> [Build remedy](../../cmd/yoloctl/follow.go#L342) — `currentFollowGrants` captures a known selected bundle for the lazy `VMAccess.Remedy`; `withRemedy` and `VMReader.call` in internal/followview/source.go; `TestReaderRemedyOnlyWithoutAValidReply` and `TestReaderRemedyForRejectedPayload` in guest_test.go.
+16. <a id="source-16"></a> [Build remedy](../../cmd/yoloctl/follow.go#L380) — `currentFollowGrants` captures a known selected bundle for the lazy `VMAccess.Remedy`; `withRemedy` and `VMReader.call` in internal/followview/source.go; `TestReaderRemedyOnlyWithoutAValidReply` and `TestReaderRemedyForRejectedPayload` in guest_test.go.
 
 17. <a id="source-17"></a> [Choices fence regression](../../internal/followview/choices_test.go#L11) — all question and answer bytes at narrow and wide widths.
 

@@ -496,6 +496,47 @@ func TestFollowSelectedFileCheckKeepsWorkdirRemedy(t *testing.T) {
 	}
 }
 
+// Outside the TUI no file can be opened, so a link that fits two files says
+// so instead of asking which one.
+func TestFollowOutsideTheTUIOffersNoChoiceOfFiles(t *testing.T) {
+	m, _ := fileModel(t, "[report](report.md)", Markdown)
+	c := filelink.Context{Mode: "vm", Space: "dev", Root: "/p", Base: "/p"}
+	m.opts.Navigation = &filelink.Navigator{Context: c}
+	m.opts.FileSearch = &filelink.Search{
+		Default:  c,
+		Grants:   func(context.Context) ([]string, error) { return []string{"/p"}, nil },
+		Workdirs: func(context.Context) ([]string, error) { return []string{"/p/a", "/p/b"}, nil },
+		Probe: func(_ context.Context, targets []filelink.Target) (map[filelink.Target]error, error) {
+			out := map[filelink.Target]error{}
+			for _, target := range targets {
+				if out[target] = nil; target.Path == "/p/report.md" {
+					out[target] = errors.New("missing")
+				}
+			}
+			return out, nil
+		},
+	}
+	click := func() {
+		t.Helper()
+		m.notice = ""
+		applyWork(t, m, m.work(false, true))
+		cmd := m.activateLink(markdownview.Action{Kind: markdownview.IntentLocalFile, Value: "report.md"})
+		if cmd == nil {
+			t.Fatal("the link was not admitted")
+		}
+		m.Update(cmd())
+	}
+	click()
+	if m.filePicker != nil || m.opening || m.notice != "Open local files from the yoloctl TUI" {
+		t.Fatalf("picker %v, opening %v, notice %q", m.filePicker != nil, m.opening, m.notice)
+	}
+	m.opts.OpenFile = func(filelink.Target) tea.Cmd { return nil }
+	click()
+	if m.filePicker == nil {
+		t.Fatal("inside the TUI the choice is gone")
+	}
+}
+
 func TestFollowPictureChoicePreservesOccurrence(t *testing.T) {
 	const first = "# Summary\n\n![Flow](img/flow.png)\n\n"
 	const second = "# Results\n\n![Flow](img/flow.png)\n"

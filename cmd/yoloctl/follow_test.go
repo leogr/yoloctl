@@ -569,7 +569,7 @@ func TestHostAbsoluteFollowSurvivesUnavailableLaunchDirectory(t *testing.T) {
 
 // A follow pane opens its file links through the tab channel the CLI claimed
 // at start: its registration and the typed request reach that channel. Without
-// the channel the link is refused, as outside the TUI.
+// the channel, as outside the TUI, the view gets no way to open one.
 func TestFollowOpensFileLinksThroughTheClaimedChannel(t *testing.T) {
 	followSeams(t)
 	dir := t.TempDir()
@@ -583,12 +583,15 @@ func TestFollowOpensFileLinksThroughTheClaimedChannel(t *testing.T) {
 		}
 	}
 	var result followview.ActionResultMsg
+	var offered bool
 	followRun = func(_ context.Context, opts followview.Options) error {
 		link, err := opts.Navigation.Context.Resolve("b.md")
 		if err != nil {
 			return err
 		}
-		result = opts.OpenFile(link)().(followview.ActionResultMsg)
+		if offered = opts.OpenFile != nil; offered {
+			result = opts.OpenFile(link)().(followview.ActionResultMsg)
+		}
 		return nil
 	}
 	run := func(ctx context.Context) error {
@@ -627,9 +630,8 @@ func TestFollowOpensFileLinksThroughTheClaimedChannel(t *testing.T) {
 		t.Fatalf("request: %+v", got[1])
 	}
 
-	result = followview.ActionResultMsg{}
-	if err := run(t.Context()); err != nil || result.Err == nil || result.Err.Error() != "open local files from the yoloctl TUI" {
-		t.Fatalf("follow outside the TUI: %v, open: %v", err, result.Err)
+	if err := run(t.Context()); err != nil || offered {
+		t.Fatalf("follow outside the TUI: %v, offers to open files: %v", err, offered)
 	}
 }
 

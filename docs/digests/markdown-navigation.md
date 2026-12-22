@@ -38,7 +38,8 @@ click searches again and uses the same retry hint if a search root disappears du
 tie shows the full paths in **Choose a file**. On selection Chat and Follow recheck only the chosen file and its current origin. A Follow chooser keeps the displayed choices through resize and document edits; after a deliberate choice it checks that exact target even if the document refreshes again. A direct Follow click likewise keeps its typed destination through document edits, with the original view generation and the exact target check. [15](#source-15) A picture choice also retains its occurrence group count from Show and drops the preview if a render changes that count or removes the reference. A lost choice closes the
 picker with the remedy to click the link again. A failed measurement
 reports the reader’s diagnostic and any remedy it supplies, including when checking a selected origin. Standalone Chat
-gives the TUI remedy on hover and on click for readable matches. A stale message,
+gives the TUI remedy on hover and on click for readable matches; standalone
+Follow gives it on click, without a chooser for a tie. Pictures keep theirs. A stale message,
 channel or view cannot open a file from its old result.
 [2](#source-2) [4](#source-4) [6](#source-6) [12](#source-12) [13](#source-13) [14](#source-14)
 

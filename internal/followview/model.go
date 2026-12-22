@@ -48,7 +48,7 @@ type Options struct {
 	DiagramControl func(chatimage.Frame) tea.Cmd
 	Navigation     *filelink.Navigator
 	FileSearch     *filelink.Search
-	OpenFile       func(filelink.Target) tea.Cmd
+	OpenFile       func(filelink.Target) tea.Cmd // nil outside the TUI: a click says so
 	OpenLink       func(string) tea.Cmd
 	ConfirmLinks   bool
 	Reader         Reader
@@ -755,7 +755,7 @@ func (m *Model) update(message tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.openSelectedPicture(msg.picture, msg.target, msg.pictureTotal, false)
 		}
 		if m.opts.OpenFile == nil {
-			m.notice = "Open local files from the yoloctl TUI"
+			m.notice = openFilesInTUI
 			return m, nil
 		}
 		return m, m.opts.OpenFile(msg.target)
