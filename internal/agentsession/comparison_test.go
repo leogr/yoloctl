@@ -101,6 +101,35 @@ func TestComparisonIgnoresTheReportedModelName(t *testing.T) {
 	}
 }
 
+// Only OpenCode compares a name its list lacks. For the others it may be a
+// short name such as sonnet, which says nothing about the reported ID.
+func TestComparisonNeedsAKeyOutsideOpenCode(t *testing.T) {
+	previous := ReadSelectionCatalog
+	t.Cleanup(func() { ReadSelectionCatalog = previous })
+	table := &modelcatalog.Catalog{Version: "1.2.3", Models: map[string]modelcatalog.Model{"listed": {ID: "listed"}}}
+	ReadSelectionCatalog = func(_ context.Context, cfg *agentbox.Config, _ *agentprofile.Profile) SelectionCatalog {
+		return SelectionCatalog{Table: table, Saved: table.Resolve("list", cfg.Model, "")}
+	}
+	for _, tc := range []struct{ agent, saved, provider, reported string }{
+		{"claude", "sonnet", "", "claude-sonnet-5-6"},
+		{"codex", "sol", "", "gpt-6.2-sol"},
+		{"pi", "openai/sol", "openai", "gpt-6.2-sol"},
+	} {
+		profile, err := agentprofile.Lookup(tc.agent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		origin, at := table.Resolve("list", tc.saved, ""), time.Unix(1, 0)
+		st := &Status{Observed: &ObservedView{Health: string(observe.HealthOK), Live: "current",
+			Model:  &ObservedValueView{Value: tc.reported, Provider: tc.provider, At: at},
+			Effort: &ObservedValueView{Value: "high", At: at}}}
+		st.finishComparison(t.Context(), &agentbox.Config{Agent: tc.agent, Model: tc.saved}, profile, &origin, true)
+		if got := st.Comparisons(); len(got) != 0 {
+			t.Errorf("%s, saved %s: %+v", tc.agent, tc.saved, got)
+		}
+	}
+}
+
 func TestReportLinesKeepLastTurnProvider(t *testing.T) {
 	at := time.Unix(1000, 0).UTC()
 	for _, provider := range []string{"one", "two"} {

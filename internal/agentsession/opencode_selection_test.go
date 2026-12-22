@@ -309,7 +309,7 @@ func TestOpenCodeComparesOnlyWhatIsKnown(t *testing.T) {
 		{"level named by the list alone", "p", "team/m", "high", observe.EffortPickerDefault, table, nil, "p/team/m"},
 		{"default", "p", "team/m", "default", observe.EffortDefault, table, nil, "p/team/m"},
 		{"unrelated variant", "p", "team/m", "thinking", observe.EffortVariant, table, nil, "p/team/m"},
-		{"model missing from the list", "github-copilot", "sol", "low", "", table, nil, "github-copilot/sol (not mapped)"},
+		{"model missing from the list", "github-copilot", "sol", "low", "", table, []string{ReasonModelDiffers, ReasonModelDrift}, "github-copilot/sol (not mapped)"},
 		{"no list, only the level is known", "q", "other", "high", "", nil, []string{ReasonModelDiffers}, "q/other"},
 	} {
 		for _, live := range []bool{true, false} {
@@ -326,6 +326,58 @@ func TestOpenCodeComparesOnlyWhatIsKnown(t *testing.T) {
 			}
 			if !slices.Equal(codes, tc.want) || st.Observed.Model.ModelText() != tc.label || st.Observed.Effort.Value != tc.effort {
 				t.Errorf("%s, live=%t: %v, shown %q %q", tc.name, live, codes, st.Observed.Model.ModelText(), st.Observed.Effort.Value)
+			}
+		}
+	}
+}
+
+// The list is read signed out, so it lacks the models of a signed-in provider.
+// yoloctl passes such a name unchanged and OpenCode reports the same form, so
+// the two names compare without the list.
+func TestOpenCodeComparesNamesTheListLacks(t *testing.T) {
+	profile, err := agentprofile.Lookup("opencode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	table := &modelcatalog.Catalog{Version: "2.6.6",
+		Models:   map[string]modelcatalog.Model{"opencode/gpt-6.2-sol": {ID: "opencode/gpt-6.2-sol"}},
+		Families: map[string]modelcatalog.Model{"opencode/sol": {ID: "opencode/gpt-6.2-sol"}},
+	}
+	both := []string{ReasonModelDiffers, ReasonModelDrift}
+	previous := ReadSelectionCatalog
+	t.Cleanup(func() { ReadSelectionCatalog = previous })
+	for _, tc := range []struct {
+		name, saved, provider, model string
+		table                        *modelcatalog.Catalog // the view's; the launch had the list
+		want                         []string
+	}{
+		{"the saved model", "github-copilot/gpt-5.6-luna", "github-copilot", "gpt-5.6-luna", table, nil},
+		{"another model of the provider", "github-copilot/gpt-5.6-luna", "github-copilot", "gpt-5-mini", table, both},
+		{"a listed model instead", "github-copilot/gpt-5.6-luna", "opencode", "gpt-6.2-sol", table, both},
+		{"the same model at another provider", "github-copilot/gpt-5.6-luna", "openai", "gpt-5.6-luna", table, both},
+		{"a model name with a slash", "openrouter/z-ai/glm-5", "openrouter", "z-ai/glm-5", table, nil},
+		{"a listed family", "opencode/sol", "opencode", "gpt-6.2-sol", table, nil},
+		// Without a list the saved name may be a family, so only the
+		// submitted name is compared.
+		{"a family, the list is gone", "opencode/sol", "opencode", "gpt-6.2-sol", nil, nil},
+		{"another model, the list is gone", "github-copilot/gpt-5.6-luna", "github-copilot", "gpt-5-mini", nil, []string{ReasonModelDiffers}},
+	} {
+		cfg := &agentbox.Config{Agent: "opencode", Model: tc.saved}
+		ReadSelectionCatalog = func(context.Context, *agentbox.Config, *agentprofile.Profile) SelectionCatalog {
+			return SelectionCatalog{Table: tc.table, Saved: tc.table.Resolve("OpenCode", cfg.Model, "")}
+		}
+		for _, live := range []bool{true, false} {
+			origin, at := table.Resolve("OpenCode", tc.saved, ""), time.Now()
+			st := &Status{Observed: &ObservedView{Health: string(observe.HealthOK), Live: "current",
+				Model:  &ObservedValueView{Value: tc.model, Provider: tc.provider, At: at},
+				Effort: &ObservedValueView{Value: "default", Kind: observe.EffortDefault, At: at}}}
+			st.finishComparison(t.Context(), cfg, profile, &origin, live)
+			var codes []string
+			for _, r := range st.Comparisons() {
+				codes = append(codes, r.Code)
+			}
+			if !slices.Equal(codes, tc.want) {
+				t.Errorf("%s, live=%t: %v, want %v", tc.name, live, codes, tc.want)
 			}
 		}
 	}

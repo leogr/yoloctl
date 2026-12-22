@@ -123,10 +123,11 @@ func reportedSelection(o *ObservedView, adapter agentprofile.ModelAdapter, catal
 			m, known = table.Report(provider, key, "")
 		}
 	case agentprofile.ModelOpenCode:
-		// Its list can lack a signed-in provider, so only a listed model is
-		// comparable. A variant and the list's own default prove no level.
+		// Its list can lack a signed-in provider, but the reported name is
+		// exact. A variant and the list's own default prove no level.
 		if provider != "" && model != "" {
-			m, known = table.Report(provider, provider+"/"+model, "")
+			key = provider + "/" + model
+			m, known = table.Report(provider, key, "")
 		}
 		if o.Effort.Kind != "" {
 			level = ""
@@ -167,6 +168,15 @@ func differs(r modelcatalog.Resolution, key, level string) bool {
 	return r.Key != "" && key != "" && r.Key != key || r.Level != "" && level != "" && r.Level != level
 }
 
+// openCodeRequest compares a request for a model its list lacks by the name
+// yoloctl passed unchanged. OpenCode reports the same provider/model form.
+func openCodeRequest(r modelcatalog.Resolution) modelcatalog.Resolution {
+	if r.Key == "" {
+		r.Key = r.Model
+	}
+	return r
+}
+
 func (s *Status) finishComparison(ctx context.Context, cfg *agentbox.Config, profile *agentprofile.Profile, origin *modelcatalog.Resolution, live bool) {
 	adapter := agentprofile.ModelAdapterFor(profile.Adapter)
 	s.Saved = requestInputs(modelcatalog.Resolution{Model: cfg.Model, Effort: cfg.Effort}, adapter)
@@ -182,6 +192,16 @@ func (s *Status) finishComparison(ctx context.Context, cfg *agentbox.Config, pro
 		catalog = ReadSelectionCatalog(ctx, cfg, profile)
 	}
 	key, level := reportedSelection(o, adapter, catalog, live)
+	if adapter == agentprofile.ModelOpenCode {
+		if origin != nil {
+			request := openCodeRequest(*origin)
+			origin = &request
+		}
+		// Without a list the saved name may be a family.
+		if catalog.Table != nil {
+			catalog.Saved = openCodeRequest(catalog.Saved)
+		}
+	}
 	at := o.Model.At.UTC().Format(time.RFC3339)
 	add := func(code, current, historical string) {
 		message := current

@@ -164,7 +164,7 @@ with the box's next `yoloctl box recreate NAME`. [1](#source-1) [6](#source-6) [
 15. <a id="source-15"></a> [Launch sample](../../internal/agentsession/last_launch.go#L121-L294) — `PublishLastLaunch`, `FreezeLastLaunch`, `sampleLaunch`. Re-read on `b2a4c8191` and accompanying changes.
 16. <a id="source-16"></a> [Paired fold](../../internal/agentsession/apply.go#L337-L542) — `applySelection` and `applyLine` withdraw both the current pair and its saved copy on a model switch. Re-read on tree `c963d21bda6d` with these changes.
 17. <a id="source-17"></a> [Shared view](../../internal/agentsession/status.go#L481-L711) — `DescribeLaunchContext`, `describeUntracked`. Re-read on `b2a4c8191` and accompanying changes.
-18. <a id="source-18"></a> [Comparison](../../internal/agentsession/comparison.go#L170-L199) — `finishComparison`. Re-read on `b2a4c8191` and accompanying changes.
+18. <a id="source-18"></a> [Comparison](../../internal/agentsession/comparison.go#L180-L219) — `finishComparison`. Re-read on `b2a4c8191` and accompanying changes.
 
 19. <a id="source-19"></a> [Holder binding](../../internal/boxstate/boxstate.go#L736-L765) — `acceptHolderStats` preserves a verified other-build holder association without claiming its stats or launch inputs. Checked on tree `010bab544c0e` and accompanying changes.
 20. <a id="source-20"></a> [Frozen list evidence](../../internal/agentsession/last_launch.go#L243-L351) — `ResolveListEffort`, `resolveListEffort`, `retainListEffort`, locked sample publication. Checked on tree `010bab544c0e` and accompanying changes.

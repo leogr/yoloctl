@@ -91,6 +91,11 @@ An effort without a model has nothing to belong to and is not sent.
 effort levels. A saved one is submitted and stays in the launch request, but
 is not compared with the reported effort. [6](#source-6) [43](#source-43)
 
+[FACT] OpenCode's list is read signed out and can lack a signed-in provider.
+The status compares such a request by the submitted `provider/model`, which is
+also the form OpenCode reports. When no list can be read, the saved model is not
+compared, because it may be a family name. [32](#source-32) [44](#source-44)
+
 [FACT] The shared status compares each comparable field of a complete report independently with the original positively associated request and the current saved settings. The origin remains frozen across a proven continuation. `model_differs` and `model_drift` are view reasons only; a stopped sample carries dated UTC comparisons. A confirmed list level retains its source and version with the report, and historical views do not fill its missing level from a later catalog. The drained shutdown helper reads the existing published agy catalog for a locked fold on demand. [35](#source-35) [32](#source-32) [33](#source-33) [34](#source-34)
 
 [FACT] The human report labels a current selection separately from
@@ -132,12 +137,12 @@ the image and account catalogs when their versions are known. [36](#source-36)
 30. <a id="source-30"></a> [Offline Pi capture](../../internal/modelcatalog/pi.go#L49-L190) — `PiFiles`, `NormalizePi`, `CapturePi` and `Registry.Pi`.
 31. <a id="source-31"></a> [Pi maintenance](../../cmd/yoloctl/pi_catalog.go#L15-L96) — `installedPiModels` and `installPiWithCatalog`.
 
-32. <a id="source-32"></a> [Comparison](../../internal/agentsession/comparison.go#L104-L199) — `finishComparison`, `reportedSelection`. Re-read on `b2a4c8191` and accompanying changes.
+32. <a id="source-32"></a> [Comparison](../../internal/agentsession/comparison.go#L104-L219) — `finishComparison`, `reportedSelection`. Re-read on `b2a4c8191` and accompanying changes.
 33. <a id="source-33"></a> [Origin association](../../internal/agentsession/apply.go#L220-L288) — `apply`. Re-read on `b2a4c8191` and accompanying changes.
 34. <a id="source-34"></a> [Retention](../../internal/agentsession/last_launch.go#L302-L351) — `saveLastLaunchSample`. Re-read on `b2a4c8191` and accompanying changes.
 
 35. <a id="source-35"></a> [Shutdown catalog](../../cmd/yoloctl/stop_workloads.go#L58-L103) — `stopWorkloadsRequest.run` and `stop`, `withShutdownCatalog`; `readAgySelection` in cmd/yoloctl/agy_models.go L24–38. Verified on `cf93a9f69e97` with these changes.
-36. <a id="source-36"></a> [Selection and provenance](../../internal/agentsession/comparison.go#L302-L387) — `ObservedView.ReportLines` and `writeInspectHuman` in cmd/yoloctl/agentbox_inspect.go L892. Verified with the changes on tree `175ecfa98aec`.
+36. <a id="source-36"></a> [Selection and provenance](../../internal/agentsession/comparison.go#L322-L407) — `ObservedView.ReportLines` and `writeInspectHuman` in cmd/yoloctl/agentbox_inspect.go L892. Verified with the changes on tree `175ecfa98aec`.
 37. <a id="source-37"></a> [Selection on resume](../../internal/agentsession/apply.go#L337-L542) — `applySelection` and `applyLine`, exercised by `TestCarryAfterModelSwitch` in internal/agentsession/carry_test.go. Checked on tree `c963d21bda6d` with these changes.
 38. <a id="source-38"></a> [OpenCode model schema](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/schema/src/config/model.ts#L8-L39) — the object form, the short form and the excluded `#`.
 39. <a id="source-39"></a> [OpenCode new-conversation model](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/tui/src/context/local.tsx#L190-L236) — the agent's own valid model before the configured default, and that before recent choices.
@@ -145,3 +150,4 @@ the image and account catalogs when their versions are known. [36](#source-36)
 41. <a id="source-41"></a> [Provider check](../../internal/agentbox/model_request.go#L26-L69) — `ValidateModelProvider`, `openCodeHash` and `ModelNotice`; `TestOpenCodeModelRefusesAHash` in cmd/yoloctl/agent_session_flags_test.go.
 42. <a id="source-42"></a> [Stored values](../../cmd/yoloctl/space_upgrade_declarations_test.go#L497-L532) — `TestUpgradeKeepsAnOpenCodeModelWithAHash` for the upgrade and the import with a catalog; `TestImportRemapsGrantsAndCreatesIndependentIdentity` in space_archive_test.go for the other import.
 43. <a id="source-43"></a> [Variant regression](../../cmd/yoloctl/opencode_runtime_test.go#L119-L203) — `TestOpenCodeSavedVariantIsNoLevel`, from the launch through the saved record to the comparison.
+44. <a id="source-44"></a> [Unlisted OpenCode models](../../internal/agentsession/opencode_selection_test.go#L337-L384) — `TestOpenCodeComparesNamesTheListLacks`, with and without a list; `openCodeRequest` in comparison.go.
