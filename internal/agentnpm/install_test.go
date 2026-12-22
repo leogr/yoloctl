@@ -7,7 +7,6 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -196,10 +195,9 @@ func TestInstallRemovesOnlyTheRetiredFolder(t *testing.T) {
 					folderWith(t, filepath.Join(i.proc, "4242"))
 				}
 				ran := filepath.Join(i.home, "ran")
-				err := i.command(t, pkg, fakeNpm(t, `for a; do :; done; printf %s "$a" > "$HOME/ran"`)).Run()
-				var exit *exec.ExitError
-				if busy := errors.As(err, &exit) && exit.ExitCode() == Busy; busy != tc.busy || !busy && err != nil {
-					t.Fatalf("busy %v: %v", busy, err)
+				out, err := i.command(t, pkg, fakeNpm(t, `for a; do :; done; printf %s "$a" > "$HOME/ran"`)).Output()
+				if busy := string(out) == Busy+"\n"; busy != tc.busy || err != nil {
+					t.Fatalf("busy %v: %q, %v", busy, out, err)
 				}
 				if got, _ := os.ReadFile(ran); tc.busy == (string(got) == pkg+"@latest") {
 					t.Fatalf("npm got %q", got)
@@ -241,10 +239,9 @@ func TestInstallRefusesWhileAnotherRuns(t *testing.T) {
 		if !vacant {
 			folderWith(t, folder)
 		}
-		err := i.command(t, "agent", second).Run()
-		var exit *exec.ExitError
-		if !errors.As(err, &exit) || exit.ExitCode() != Busy || exists(ran) || !exists(retiredFolder(folder)) {
-			t.Fatalf("vacant %v: %v, npm ran %v, retired folder %v", vacant, err, exists(ran), exists(retiredFolder(folder)))
+		out, err := i.command(t, "agent", second).Output()
+		if err != nil || string(out) != Busy+"\n" || exists(ran) || !exists(retiredFolder(folder)) {
+			t.Fatalf("vacant %v: %q, %v, npm ran %v, retired folder %v", vacant, out, err, exists(ran), exists(retiredFolder(folder)))
 		}
 	}
 	_ = in.Close()
@@ -254,15 +251,14 @@ func TestInstallRefusesWhileAnotherRuns(t *testing.T) {
 	}
 }
 
-// A package script can end npm with any status, Busy included. Only the
-// script's own refusal may say that another install is running.
-func TestInstallKeepsBusyForItsOwnRefusal(t *testing.T) {
-	for npm, want := range map[int]int{Busy: 1, 1: 1, 7: 7} {
+// npm's own result stays what it was.
+func TestInstallKeepsTheStatusOfNpm(t *testing.T) {
+	for _, want := range []int{0, 1, 75} {
 		i := newInstall(t)
-		err := i.command(t, "agent", fakeNpm(t, fmt.Sprintf("exit %d", npm))).Run()
-		var exit *exec.ExitError
-		if !errors.As(err, &exit) || exit.ExitCode() != want {
-			t.Errorf("npm ended with %d: %v, want %d", npm, err, want)
+		cmd := i.command(t, "agent", fakeNpm(t, fmt.Sprintf("echo done\nexit %d", want)))
+		out, _ := cmd.Output()
+		if got := cmd.ProcessState.ExitCode(); got != want || string(out) != "done\n" {
+			t.Errorf("npm ended with %d: %d and %q", want, got, out)
 		}
 	}
 }

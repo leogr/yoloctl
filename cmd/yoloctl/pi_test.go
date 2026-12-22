@@ -13,7 +13,6 @@ import (
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentboximage"
-	"github.com/leogr/yoloctl/internal/agentnpm"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/layout"
@@ -178,14 +177,15 @@ func TestPiUpdateWhileAnotherRunsSavesNoModelList(t *testing.T) {
 	engine, id := t.TempDir(), strings.Repeat("b", 64)
 	t.Setenv("YOLOCTL_TEST_PI_ENGINE", engine)
 	t.Setenv("PATH", engine+string(os.PathListSeparator)+os.Getenv("PATH"))
+	heldNpmLock(t, engine)
 	script := fmt.Sprintf(`#!/bin/sh
 printf '%%s\n' "$*" >>"$YOLOCTL_TEST_PI_ENGINE/calls"
 case "$*" in
     inspect*) printf '%%s' '[{"Id":"%s","Name":"coder","State":{"Status":"running","Running":true,"StartedAt":"2026-01-01T00:00:00Z"}}]' ;;
-    *npm-install*) exit %d ;;
+    *npm-install*) while [ "$1" != sh ]; do shift; done; "$@" || exit 1 ;; # nerdctl ends with 1 for any status
     *) exit 97 ;;
 esac
-`, id, agentnpm.Busy)
+`, id)
 	if err := os.WriteFile(filepath.Join(engine, "nerdctl"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}

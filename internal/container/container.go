@@ -1153,6 +1153,23 @@ func (c *Client) nerdctlEcho(ctx context.Context, args ...string) error {
 	return vmhost.RunWithFilteredStderr(cmd, c.stderr)
 }
 
+// ShellUnless is Shell for a command that may print one line, answer, and end
+// well instead of doing its work. It reports that answer and does not show it.
+// Any other stdout is shown when the command ends, stderr at once.
+func (c *Client) ShellUnless(ctx context.Context, answer string, args ...string) (bool, error) {
+	var stdout bytes.Buffer
+	cmd := c.command(ctx, args...)
+	cmd.Stdout = &stdout
+	flush := lima.AttachFilteredStderrContext(ctx, cmd, c.stderr, nil)
+	defer flush()
+	err := cmd.Run()
+	if err == nil && stdout.String() == answer+"\n" {
+		return true, nil
+	}
+	_, _ = c.stdout.Write(stdout.Bytes())
+	return false, err
+}
+
 func (c *Client) command(ctx context.Context, args ...string) *exec.Cmd {
 	return vmhost.ShellCommand(ctx, c.env, args...)
 }

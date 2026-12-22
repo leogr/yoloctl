@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os/exec"
 	"strings"
 
 	"github.com/leogr/yoloctl/internal/agentnpm"
@@ -151,11 +150,11 @@ func npmInstallGlobalAtLatest(ctx context.Context, c *container.Client, target, 
 	if err != nil {
 		return err
 	}
-	if err := c.Shell(ctx, npmInstallGlobalAtLatestArgs(id, pkg)...); err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) && exit.ExitCode() == agentnpm.Busy {
-			return errNpmInstallRunning
-		}
+	busy, err := c.ShellUnless(ctx, agentnpm.Busy, npmInstallGlobalAtLatestArgs(id, pkg)...)
+	if busy {
+		return errNpmInstallRunning
+	}
+	if err != nil {
 		if predatesAgentNpm(ctx, c, id) {
 			return fmt.Errorf("this box predates the managed agent folder %s, so its agent cannot be updated in place; recreate it: yoloctl box recreate %s --space %s", agentnpm.Prefix, box, c.Env())
 		}

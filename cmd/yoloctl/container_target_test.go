@@ -8,13 +8,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/leogr/yoloctl/internal/agentnpm"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/modelcatalog"
 	"github.com/spf13/cobra"
 )
 
@@ -25,7 +24,7 @@ func maintenanceTargetFixture(t *testing.T, raw string) (*container.Client, func
 	t.Setenv("YOLOCTL_TEST_MAINTENANCE_DIR", dir)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	script := `#!/usr/bin/env python3
-import json, os, pathlib, sys
+import json, os, pathlib, subprocess, sys
 p=pathlib.Path(os.environ['YOLOCTL_TEST_MAINTENANCE_DIR'])
 args=sys.argv[1:]
 args=args[args.index('--')+1:]
@@ -38,8 +37,12 @@ if args[2]=='inspect':
  sys.exit(int(os.environ.get('YOLOCTL_TEST_MAINTENANCE_INSPECT_EXIT','0')))
 if args[2]=='exec':
  if len(args)>8 and args[8]=='cat': print('{"version":"1.2.3"}')
- if len(args)>8 and args[8]=='test': sys.exit(int(os.environ.get('YOLOCTL_TEST_MAINTENANCE_PROBE_EXIT','1')))
- sys.exit(int(os.environ.get('YOLOCTL_TEST_MAINTENANCE_EXEC_EXIT','0')))
+ status=int(os.environ.get('YOLOCTL_TEST_MAINTENANCE_EXEC_EXIT','0'))
+ if len(args)>8 and args[8]=='test': status=int(os.environ.get('YOLOCTL_TEST_MAINTENANCE_PROBE_EXIT','1'))
+ if (p/'flock').exists() and 'npm-install' in args: status=subprocess.run(args[args.index('sh'):]).returncode
+ # Like nerdctl: it names the command's status and ends with 1.
+ if status: sys.exit('level=fatal msg="exec failed with exit code %d"' % status)
+ sys.exit(0)
 sys.exit(97)
 `
 	for name, body := range map[string]string{"limactl": script, "inspect.json": raw} {
@@ -186,21 +189,56 @@ func TestNpmMaintenanceFailureExplainsSystemPathAndAutoupdateOptOut(t *testing.T
 	}
 }
 
+// heldNpmLock makes the fixture run the install script itself, and flock says
+// that another install holds the lock.
+func heldNpmLock(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, "flock"), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Another npm install in the box ends this one with a sentence of its own,
-// for Codex as for the other agents, without the PATH hint.
+// for Codex and Pi as for the other agents, without the PATH hint and with no
+// other output.
 func TestInstallWhileAnotherRunsSaysSo(t *testing.T) {
 	id := strings.Repeat("f", 64)
-	for _, agent := range []string{"claude", "codex"} {
-		c, calls := maintenanceTargetFixture(t, "[]")
-		t.Setenv("YOLOCTL_TEST_MAINTENANCE_EXEC_EXIT", strconv.Itoa(agentnpm.Busy))
+	for _, agent := range []string{"claude", "codex", "pi"} {
+		_, calls := maintenanceTargetFixture(t, "[]")
+		heldNpmLock(t, os.Getenv("YOLOCTL_TEST_MAINTENANCE_DIR"))
 		profile, err := agentprofile.Lookup(agent)
 		if err != nil {
 			t.Fatal(err)
 		}
-		err = installAgentLatest(t.Context(), c, id, "coder", profile)
+		var out, notice strings.Builder
+		err = installAgentLatest(t.Context(), container.NewWithOutput("fixture", &out, &notice), id, "coder", profile)
 		if want := "Another update of " + agent + " is still running in box coder. Try again when it has finished."; err == nil || err.Error() != want || len(calls()) != 1 {
-			t.Fatalf("%s: %v, calls %q", agent, err, calls())
+			t.Errorf("%s: %v, calls %q", agent, err, calls())
 		}
+		if out.Len()+notice.Len() != 0 {
+			t.Errorf("%s: also printed %q and %q", agent, out.String(), notice.String())
+		}
+	}
+}
+
+// OpenCode's own update steps pass the same answer on and list no models.
+func TestOpenCodeUpdateWhileAnotherRuns(t *testing.T) {
+	c, _ := maintenanceTargetFixture(t, "[]")
+	heldNpmLock(t, os.Getenv("YOLOCTL_TEST_MAINTENANCE_DIR"))
+	steps := openCodeUpdateSteps{
+		verify: func() error { return nil },
+		install: func() error {
+			return npmInstallGlobalAtLatest(t.Context(), c, strings.Repeat("f", 64), "coder", modelcatalog.OpenCodePackage)
+		},
+		publish: func(table *modelcatalog.OpenCodeCatalog) error {
+			if table != nil {
+				t.Error("listed the models of an unfinished install")
+			}
+			return nil
+		},
+	}
+	if err := steps.run(t.Context(), nil); !errors.Is(err, errNpmInstallRunning) {
+		t.Fatalf("busy update: %v", err)
 	}
 }
 

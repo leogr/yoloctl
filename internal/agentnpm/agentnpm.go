@@ -56,9 +56,10 @@ func PackageJSON(pkg string) string {
 
 func packageFolder(prefix, pkg string) string { return prefix + "/lib/node_modules/" + pkg }
 
-// Busy is InstallCommand's exit status when another install is running, and
-// only then: a package script can end npm with the same number.
-const Busy = 75
+// Busy is all the install command prints, with status 0, when another install
+// is running. A status of its own would not arrive: `nerdctl exec` ends with 1
+// for every failure in the container.
+const Busy = "yoloctl-npm-busy"
 
 // installScript runs the npm command that follows its three arguments: the
 // installed package's folder, its retiredFolder and the process folder.
@@ -73,22 +74,20 @@ const Busy = 75
 // installed one it is the only copy and stays.
 //
 // An image without flock runs npm alone.
-const installScript = `folder=$1 retired=$2 proc=$3
+const installScript = `busy() { echo ` + Busy + `; exit; }
+folder=$1 retired=$2 proc=$3
 shift 3
 if command -v flock >/dev/null; then
 	exec 9<"$HOME"
-	flock -n 9 || exit 75
+	flock -n 9 || busy
 	for p in "$proc"/[0-9]*; do
-		if [ -O "$p" ] && [ "$p" != "$proc/$$" ]; then exit 75; fi
+		if [ -O "$p" ] && [ "$p" != "$proc/$$" ]; then busy; fi
 	done
 	if [ -d "$folder" ] && [ ! -L "$folder" ] && [ -d "$retired" ] && [ ! -L "$retired" ]; then
 		rm -rf -- "$retired"
 	fi
 fi
-"$@"
-status=$?
-if [ "$status" = 75 ]; then status=1; fi
-exit "$status"`
+"$@"`
 
 // InstallCommand installs or updates pkg in Prefix. It runs as User, with Home
 // as HOME.

@@ -64,8 +64,9 @@ one folder, only while the package's own folder is there and neither is a
 link. npm then holds a lock on the maintenance home until it exits, also when
 its caller is gone. A busy lock, or any other process of `yoloctl-maint` (an
 npm from before the lock), ends the install before npm starts, with a sentence
-that names the agent and the box. A package script that ends npm with the
-same status is an ordinary failure. An image without `flock` runs npm alone.
+that names the agent and the box. The script reports this on stdout, because
+`nerdctl exec` ends with 1 for every failure in the container. An image
+without `flock` runs npm alone.
 [38](#source-38) The native installer, metadata
 reads and the process probe still run as sandbox with the fixed PATH. Install
 errors propagate with `--no-autoupdate` guidance for npm; when a follow-up
@@ -193,4 +194,4 @@ governs registry dial, TLS and response reads. [21](#source-21)
     [`buildInspectReport`](../../cmd/yoloctl/agentbox_inspect.go#L507-L523) reports it without a declared model request.
 36. <a id="source-36"></a> [Image selection](../../internal/controller/image_agent_models.go#L49-L94) — marked Pi installations.
 37. <a id="source-37"></a> [Maintenance](../../cmd/yoloctl/pi_catalog.go#L33-L96) — `installPiWithCatalog`.
-38. <a id="source-38"></a> [Install after a cut](../../internal/agentnpm/agentnpm.go#L55-L119) — `installScript`, `InstallCommand`, `Busy`, `retiredFolder`; install_test.go runs a real npm killed after the move, the leftover rules, a running first install, npm ending with that status and an image without `flock`. `errNpmInstallRunning` in cmd/yoloctl/autoupdate.go, its sentence in `installAgentLatest`; `TestInstallWhileAnotherRunsSaysSo`.
+38. <a id="source-38"></a> [Install after a cut](../../internal/agentnpm/agentnpm.go#L57-L122) — `installScript`, `InstallCommand`, `Busy`, `retiredFolder`; install_test.go runs a real npm killed after the move, the leftover rules, a running first install, npm's own status and an image without `flock`. `Client.ShellUnless` in internal/container reads the answer; `errNpmInstallRunning` in cmd/yoloctl/autoupdate.go, its sentence in `installAgentLatest`; `TestInstallWhileAnotherRunsSaysSo` with a stand-in that ends like nerdctl.
