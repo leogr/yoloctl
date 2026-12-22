@@ -77,7 +77,7 @@ with fresh room and channel identities. [5](#source-5)
 6. <a id="source-6"></a> [Reconciliation](../../cmd/yoloctl/chat_channel_recovery.go#L17-L60) — verify current state and settle or finish the pending change.
 7. <a id="source-7"></a> [Private control](../../internal/managedchat/control.go#L120-L154) — generation, digest and process pin for channel status.
 8. <a id="source-8"></a> [Cold archive](../../internal/spacearchive/chat.go#L22-L71) — pending refusal and durable server data tree.
-9. <a id="source-9"></a> [Relay](../../cmd/yoloctl/chat_stream.go#L302-L342) — live desired active ACL.
+9. <a id="source-9"></a> [Relay](../../cmd/yoloctl/chat_stream.go#L306-L346) — live desired active ACL.
 10. <a id="source-10"></a> [Trusted catalog](../../internal/chatstream/channel_catalog.go#L116-L210) — identity validation, transitions, read-only state and rejoin.
 11. <a id="source-11"></a> [Channel creation](../../internal/managedchat/channels.go#L321-L371) — default-channel protection and legacy no-op.
 12. <a id="source-12"></a> [List JSON fields](../../cmd/yoloctl/chat_channels.go#L29-L50) — pending lifecycle action, channel name and native ID.

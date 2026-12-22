@@ -236,20 +236,24 @@ func writeChatStreamBytes(out io.Writer, data []byte) error {
 func (w *chatStreamOutput) refuseChannel(request chatstream.Request, denial chatstream.ChannelAccessDenied) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	code := chatstream.PinAccessDenied
-	if request.Op == "join" {
+	channel, code, reason := request.Channel, chatstream.PinAccessDenied, denial.Error()
+	switch request.Op {
+	case "join":
 		code = chatstream.JoinAccessDenied
+	case "send":
+		// The client takes only this prefix as proof that nothing was sent.
+		channel, code, reason = request.Target, "", "not sent: "+reason
 	}
 	return json.NewEncoder(w.out).Encode(struct {
 		ID        string `json:"id"`
 		OK        bool   `json:"ok"`
 		Operation string `json:"operation"`
 		Channel   string `json:"channel"`
-		Code      string `json:"code"`
+		Code      string `json:"code,omitempty"`
 		Error     string `json:"error"`
 	}{
-		ID: request.ID, Operation: request.Op, Channel: request.Channel,
-		Code: code, Error: denial.Error(),
+		ID: request.ID, Operation: request.Op, Channel: channel,
+		Code: code, Error: reason,
 	})
 }
 

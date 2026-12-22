@@ -157,6 +157,11 @@ func TestChatRelayRefusesOnlyRevokedJoin(t *testing.T) {
 	testChatRelayRefusesOnlyRevokedChannel(t, "join", chatstream.JoinAccessDenied)
 }
 
+// The person's chat may not know yet that a channel was deleted.
+func TestChatRelayRefusesOnlyTheSendToADeletedChannel(t *testing.T) {
+	testChatRelayRefusesOnlyRevokedChannel(t, "send", "")
+}
+
 func testChatRelayRefusesOnlyRevokedChannel(t *testing.T, operation, code string) {
 	t.Helper()
 	store, inventory, room, _ := attachObserveFixture(t)
@@ -193,8 +198,8 @@ func testChatRelayRefusesOnlyRevokedChannel(t *testing.T, operation, code string
 		done <- err
 	}()
 	type reply struct {
-		ID, Operation, Channel, Code string
-		OK                           bool
+		ID, Operation, Channel, Code, Error string
+		OK                                  bool
 	}
 	decoder := json.NewDecoder(responses)
 	read := func(id, channel, cursor string) reply {
@@ -202,6 +207,9 @@ func testChatRelayRefusesOnlyRevokedChannel(t *testing.T, operation, code string
 		request := chatstream.Request{ID: id, Op: operation, Channel: channel}
 		if operation == chatstream.PinsRead {
 			request.Cursor, request.Limit = cursor, 20
+		}
+		if operation == "send" {
+			request.Channel, request.Target, request.Text = "", channel, "hello"
 		}
 		if err := json.NewEncoder(requests).Encode(request); err != nil {
 			t.Fatal(err)
@@ -219,7 +227,8 @@ func testChatRelayRefusesOnlyRevokedChannel(t *testing.T, operation, code string
 		t.Fatal(err)
 	}
 	if denied := read("q2", "#design", "continuation"); denied.OK ||
-		denied.Operation != operation || denied.Channel != "#design" || denied.Code != code {
+		denied.Operation != operation || denied.Channel != "#design" || denied.Code != code ||
+		(operation == "send") != strings.HasPrefix(denied.Error, "not sent: channel was deleted") {
 		t.Fatalf("native refusal: %+v", denied)
 	}
 	if after := read("q3", "#space", "*"); !after.OK {
@@ -236,7 +245,17 @@ func testChatRelayRefusesOnlyRevokedChannel(t *testing.T, operation, code string
 	}
 }
 
-func TestChatRelayPinReadIdentityChangeEndsStream(t *testing.T) {
+func TestChatRelayIdentityChangeEndsStream(t *testing.T) {
+	for _, request := range []chatstream.Request{
+		{ID: "q1", Op: chatstream.PinsRead, Channel: "#space", Limit: 20},
+		{ID: "s1", Op: "send", Target: "#space", Text: "hello"},
+	} {
+		t.Run(request.Op, func(t *testing.T) { testChatRelayIdentityChangeEndsStream(t, request) })
+	}
+}
+
+func testChatRelayIdentityChangeEndsStream(t *testing.T, request chatstream.Request) {
+	t.Helper()
 	store, _, room, _ := attachObserveFixture(t)
 	stale := *room
 	stale.Human.ID = managedchat.NewID()
@@ -245,9 +264,7 @@ func TestChatRelayPinReadIdentityChangeEndsStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = input.Close(); _ = write.Close() }()
-	if err := json.NewEncoder(write).Encode(chatstream.Request{
-		ID: "q1", Op: chatstream.PinsRead, Channel: "#space", Limit: 20,
-	}); err != nil {
+	if err := json.NewEncoder(write).Encode(request); err != nil {
 		t.Fatal(err)
 	}
 	var out, forwarded bytes.Buffer

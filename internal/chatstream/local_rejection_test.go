@@ -293,3 +293,57 @@ func TestChannelsWrittenSendFailuresStayUncertain(t *testing.T) {
 		})
 	}
 }
+
+// The relay answers a send to a channel it no longer allows. Only that message
+// is rejected, with the relay's reason. The next explicit send is confirmed on
+// the same stream.
+func TestChannelsRelayRefusalRejectsOnlyThatSend(t *testing.T) {
+	fixture, _, _ := channelDriverFixture(t)
+	header := fixture.wire.header
+	hostRead, serverWrite := io.Pipe()
+	serverRead, hostWrite := io.Pipe()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	const reason = "not sent: channel was deleted/recreated after this stream opened; open a new chat connection to use it"
+	first := Send{ID: "refused", Channel: "#space", Text: "refused"}
+	second := Send{ID: "later", Channel: "#space", Text: "later"}
+	done := servePeer(fixture, header, serverRead, serverWrite, func(request Request) peerReply {
+		if request.Text == first.Text {
+			return peerReply{reply: map[string]any{"ok": false, "operation": "send", "channel": "#space", "error": reason}}
+		}
+		echo := selfRecord(fixture, "PRIVMSG", "#space", request.Text)
+		echo.Tags = map[string]string{"msgid": "m-later", "account": header.SelfAccount, "+airc-send": "r-later"}
+		return peerReply{
+			reply: map[string]any{"ok": true, "result": map[string]string{"receipt": "r-later", "state": "pending"}},
+			queue: []record{echo, {Event: "receipt", Receipt: "r-later", Target: "#space", State: "confirmed", MsgID: "m-later"}},
+		}
+	})
+	outgoing := make(chan Send, 1)
+	var deliveries []Event
+	var d *channelDriver
+	queued := false
+	d = newChannelDriver(hostRead, hostWrite, func(event Event) {
+		switch {
+		case event.Kind == "members" && event.Channel == "#space" && !d.setupPending() && !queued:
+			queued = true
+			outgoing <- first
+		case event.Kind == "delivery":
+			deliveries = append(deliveries, event)
+			if event.ID == first.ID {
+				outgoing <- second
+			} else if event.State == "confirmed" {
+				cancel()
+			}
+		}
+	})
+	err := d.run(ctx, outgoing, nil, nil, nil)
+	if len(deliveries) == 0 || deliveries[0].ID != first.ID || deliveries[0].State != "rejected" || deliveries[0].Err == nil || deliveries[0].Err.Error() != reason {
+		t.Fatalf("the refused send: %+v, run ended with %v", deliveries, err)
+	}
+	if last := deliveries[len(deliveries)-1]; last.ID != second.ID || last.State != "confirmed" {
+		t.Fatalf("the later send: %+v, run ended with %v", deliveries, err)
+	}
+	if peerErr := <-done; peerErr != nil {
+		t.Fatal(peerErr)
+	}
+}

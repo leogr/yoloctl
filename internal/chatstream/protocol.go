@@ -234,8 +234,8 @@ func (e ChannelAccessDenied) Error() string { return string(e) }
 
 const JoinAccessDenied = "CHANNEL_ACCESS_DENIED"
 
-// FilterChannelsWithRefusals answers a verified JOIN or pin read denial on
-// the same stream. The callback writes that request's response to the client.
+// FilterChannelsWithRefusals answers a verified JOIN, send or pin read denial
+// on the same stream, before anything is forwarded. The callback writes that request's response to the client.
 func FilterChannelsWithRefusals(in io.Reader, out io.Writer, authorize func(string) error, attachments bool, refuse func(Request, ChannelAccessDenied) error) error {
 	if authorize == nil {
 		return errors.New("managed chat channel authorization is unavailable")
@@ -260,7 +260,7 @@ func FilterChannelsWithRefusals(in io.Reader, out io.Writer, authorize func(stri
 		if channel != "" {
 			if err := authorize(channel); err != nil {
 				var denied ChannelAccessDenied
-				if (request.Op != PinsRead && request.Op != "join") || refuse == nil || !errors.As(err, &denied) {
+				if (request.Op != PinsRead && request.Op != "join" && request.Op != "send") || refuse == nil || !errors.As(err, &denied) {
 					return err
 				}
 				if err := refuse(request, denied); err != nil {

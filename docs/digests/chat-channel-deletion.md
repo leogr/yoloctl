@@ -35,8 +35,9 @@ remaps ledger IDs and rebases their generation to the restored room's first.
 [FACT] Each human stream freezes its original generation and channel IDs. The
 relay refuses a channel-bearing request whose name was deleted after that
 generation, or whose current ID differs from the original, even when a new
-channel reuses the name: open a new chat connection. The driver mirrors this
-before Write. A catalog may drop a channel only with its matching record, and
+channel reuses the name: open a new chat connection. A refused join, send or
+pin read ends only that request; a refused send reports that it was not sent.
+The driver mirrors this before Write. A catalog may drop a channel only with its matching record, and
 the ledger only grows. Names deleted after the connection opened report
 membership `deleted`; their sends, controls and history are refused locally,
 and queued setup/history is dropped. A pending send keeps its genuine server
@@ -77,7 +78,7 @@ refusal on older servers. None of these proves a VM or live room.
 6. <a id="source-6"></a> [Apply](../../cmd/yoloctl/chat_channels_runtime.go#L288-L375) — `mutateChatChannels`, `applyChatChannelProof`.
 7. <a id="source-7"></a> [Rendering](../../internal/managedchat/render.go#L76-L165) — `removed_channels`, `Bootstrap.DeletedChannels`; filled at L296.
 8. <a id="source-8"></a> [Stream header](../../internal/chatstream/protocol.go#L41-L70) — `RoomHeader`; catalog reads in `chatChannelCatalog` (chat_channels.go L350).
-9. <a id="source-9"></a> [Relay](../../cmd/yoloctl/chat_stream.go#L278-L342) — `chatStreamOrigin`, `authorizeChatStreamChannel`.
+9. <a id="source-9"></a> [Relay](../../cmd/yoloctl/chat_stream.go#L282-L346) — `chatStreamOrigin`, `authorizeChatStreamChannel`.
 10. <a id="source-10"></a> [Catalog](../../internal/chatstream/channel_catalog.go#L29-L221) — header ledger validation, `refreshCatalog`, `markDeleted`.
 11. <a id="source-11"></a> [Driver](../../internal/chatstream/channels_client.go#L19-L267) — `deleted`, `origin`, `send`; history refusal in channel_history.go.
 12. <a id="source-12"></a> [Controls](../../internal/chatstream/channel_events.go#L31-L359) — deleted refusals; `membershipEvent` finishes a pending action uncertain on a self-KICK.
