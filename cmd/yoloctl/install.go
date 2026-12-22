@@ -161,7 +161,7 @@ func newInstallCmd() *cobra.Command {
 			if !existing.Unknown {
 				prompt = fmt.Sprintf("Upgrade %s → %s? [y/N]: ", was, manifest.Version)
 			}
-			ok, err := confirmInstall(newInstallOut(cmd.ErrOrStderr()).paint(roleDim, prompt), cmd.InOrStdin(), cmd.ErrOrStderr())
+			ok, err := confirmInstall(cmd.Context(), newInstallOut(cmd.ErrOrStderr()).paint(roleDim, prompt), cmd.InOrStdin(), cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}

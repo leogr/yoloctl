@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -143,12 +144,12 @@ func askSpaceUpgradeVM(cmd *cobra.Command, boot *spaceconfig.Bootstrap, need *sp
 		result.outstanding = append(result.outstanding, fmt.Sprintf(line, "needs terminal consent"))
 		return false, result, nil
 	}
-	consent, err := confirmSpaceUpgradeVM(cmd.InOrStdin(), cmd.ErrOrStderr(), space)
+	consent, err := confirmSpaceUpgradeVM(cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(), space)
+	if err := cmd.Context().Err(); err != nil {
+		return false, result, err // the chat check may have started the space
+	}
 	if err != nil {
 		return false, result, fmt.Errorf("no change was made: %w", err)
-	}
-	if err := cmd.Context().Err(); err != nil {
-		return false, result, err
 	}
 	switch consent {
 	case upgradeAccepted:
@@ -171,36 +172,24 @@ func askSpaceUpgradeVM(cmd *cobra.Command, boot *spaceconfig.Bootstrap, need *sp
 // confirmSpaceUpgradeVM reads exactly one answer line byte by byte, so it never
 // consumes input meant for the box questions that follow. Blank, n and no
 // decline; y and yes accept; EOF or anything else leaves it unanswered.
-func confirmSpaceUpgradeVM(in io.Reader, out io.Writer, space string) (spaceUpgradeConsent, error) {
-	return readSpaceUpgradeConsent(in, out, fmt.Sprintf("Recreate VM %s now to match this build? The box review continues afterwards. [y/N]: ", space))
+func confirmSpaceUpgradeVM(ctx context.Context, in io.Reader, out io.Writer, space string) (spaceUpgradeConsent, error) {
+	return readSpaceUpgradeConsent(ctx, in, out, fmt.Sprintf("Recreate VM %s now to match this build? The box review continues afterwards. [y/N]: ", space))
 }
 
-func readSpaceUpgradeConsent(in io.Reader, out io.Writer, prompt string) (spaceUpgradeConsent, error) {
+func readSpaceUpgradeConsent(ctx context.Context, in io.Reader, out io.Writer, prompt string) (spaceUpgradeConsent, error) {
 	resume := suspendCLISteps()
 	defer resume()
 	if _, err := io.WriteString(out, prompt); err != nil {
 		return upgradeUnanswered, err
 	}
-	var answer strings.Builder
-	one := []byte{0}
-	for {
-		n, err := in.Read(one)
-		if n > 0 {
-			if one[0] == '\n' {
-				break
-			}
-			if answer.Len() < 128 {
-				answer.WriteByte(one[0])
-			}
-		}
-		if errors.Is(err, io.EOF) {
-			return upgradeUnanswered, nil
-		}
-		if err != nil {
-			return upgradeUnanswered, err
-		}
+	answer, err := readAnswer(ctx, in)
+	if errors.Is(err, io.EOF) {
+		return upgradeUnanswered, nil
 	}
-	switch strings.ToLower(strings.TrimSpace(answer.String())) {
+	if err != nil {
+		return upgradeUnanswered, err
+	}
+	switch answer {
 	case "y", "yes":
 		return upgradeAccepted, nil
 	case "", "n", "no":

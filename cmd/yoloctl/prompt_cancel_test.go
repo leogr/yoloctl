@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,7 +14,12 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/leogr/yoloctl/internal/boxstate"
 	"github.com/leogr/yoloctl/internal/controller"
+	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/spaceconfig"
+	"github.com/spf13/cobra"
 )
 
 const questionEnv = "YOLOCTL_TEST_QUESTION"
@@ -33,7 +39,81 @@ func askedCommand(t *testing.T, scenario string) error {
 		cmd := newAgentboxRecreateCmd()
 		cmd.SetArgs([]string{"coder", "--space", "default", "--no-attach"})
 		return cmd.ExecuteContext(ctx)
+	case "retry", "offered retry":
+		return askedRetry(ctx, scenario)
 	}
+	cmd := &cobra.Command{Use: "start"}
+	cmd.SetContext(ctx)
+	effect := errors.New("went on after the question")
+	old := &spaceVMReplacement{reason: "old", args: []string{"space", "recreate", "work"}}
+	recreateCompatibleSpace = func(*cobra.Command, *spaceconfig.Bootstrap) error { return effect }
+	switch scenario {
+	case "install":
+		home, bin, link := shellFixture(t)
+		err := installShellSteps(ctx, installOut{w: io.Discard}, bin, link, shellRequest{interactive: true, apply: true, completion: true, in: os.Stdin, prompt: os.Stderr})
+		if left, _ := os.ReadDir(home); len(left) != 1 { // .local, from the fixture
+			return effect
+		}
+		return err
+	case "chat":
+		return reviewTeamBoxSetup(cmd, controllerTarget{Space: "work", Call: func(_ context.Context, req controller.Request, s controller.ClientIO) error {
+			if req.Method != "box.create-team-preview" {
+				return effect
+			}
+			return json.NewEncoder(s.Out).Encode(teamBoxReview{NeedsRoom: true, Declaration: "hash", Box: "worker"})
+		}}, &controller.Request{Method: "box.create", Space: "work", Args: []string{"worker"}})
+	case "channel":
+		yes, err := confirmChannelModeChange(cmd, chatChannelSnapshot{
+			Channels:      []managedchat.Channel{{ID: "c1", Name: "#dev"}},
+			ChannelAccess: map[string]compactChatChannelAccess{"c1": {Mode: managedchat.ChannelClosed}},
+		}, chatChannelRequest{ChannelID: "c1"})
+		if yes {
+			return effect
+		}
+		return err
+	case "old VM":
+		return offerSpaceVMRecreate(cmd, saveSpaceLookupFixture(t, "work"), &spaceVMCompatibilityError{Space: "work"})
+	case "upgrade VM":
+		_, _, err := askSpaceUpgradeVM(cmd, saveSpaceLookupFixture(t, "work"), old, spaceUpgradeVMResult{})
+		return err
+	case "upgrade chat data":
+		boot := saveSpaceLookupFixture(t, "work")
+		readRetainedChatInventory = func(context.Context, *retainedChatReader, *spaceconfig.Bootstrap, bool, chatDataUpgradePlan, io.Writer) (chatUpgradeInventory, error) {
+			return chatUpgradeInventory{Plan: chatDataUpgradePlan{Disk: boot.DiskID, Room: "room", RoomGeneration: 7, Targets: []chatDataUpgradeTarget{{Box: "worker"}}}}, nil
+		}
+		cmd.SetContext(context.WithValue(ctx, retainedChatInventoryKey{}, &retainedChatReader{}))
+		_, err := prepareChatDataUpgrade(cmd, boot)
+		dir, dirErr := layout.SpaceBundleDir(boot.Name)
+		if _, statErr := os.Stat(filepath.Join(dir, chatDataUpgradeCheckpoint)); dirErr != nil || !errors.Is(statErr, os.ErrNotExist) {
+			return effect
+		}
+		return err
+	case "upgrade box": // the first answer is a yes, the second question gets the interrupt
+		boxes := []boxstate.Box{upgradeTestBox("alpha", boxstate.RuntimeRunning, boxstate.SessionBuildCurrent), upgradeTestBox("beta", boxstate.RuntimeRunning, boxstate.SessionBuildCurrent)}
+		touched := func(name string) error {
+			fmt.Println("TOUCHED", name)
+			return effect
+		}
+		return runSpaceUpgrade(ctx, "test", spaceUpgradeOps{
+			sessionRestartOffer: sessionRestartOffer{
+				interactive: true, in: io.MultiReader(strings.NewReader("y\n"), os.Stdin), errw: os.Stderr,
+				inventory: func(context.Context) ([]boxstate.Box, error) { return boxes, nil },
+				drift: func(context.Context, []string) ([]boxDriftView, error) {
+					return []boxDriftView{upgradeTestDrift(t, boxes[0], boxstate.DriftNeedsRecreate), upgradeTestDrift(t, boxes[1], boxstate.DriftNeedsRestart)}, nil
+				},
+				restart: func(_ context.Context, name, _ string, _ bool) error { return touched(name) },
+			},
+			room:     upgradeNoRoom,
+			recreate: func(_ context.Context, row spaceUpgradeRow) error { return touched(row.box.Name) },
+			stop: func(_ context.Context, target upgradeFinalStopTarget) (upgradeFinalStopResult, error) {
+				return upgradeFinalStopResult{}, touched(target.Name)
+			},
+		})
+	}
+	return fmt.Errorf("unknown scenario %q", scenario)
+}
+
+func askedRetry(ctx context.Context, scenario string) error {
 	calls, first := 0, ""
 	target := controllerTarget{Space: "work", Call: func(_ context.Context, req controller.Request, s controller.ClientIO) error {
 		if s.In != nil { // like the real client, which still reads when its request has ended
@@ -80,10 +160,22 @@ func TestQuestionEndsWithItsCommand(t *testing.T) {
 		{"offered retry, Ctrl+C", "offered retry", "\x03", interrupted + "\r\ncontext canceled"},
 		{"offered retry, signal", "offered retry", "", interrupted + "\r\ncontext canceled"},
 		{"offered retry, y", "offered retry", "y\r", "status 2: call 2, new ID true"},
+		{"install, Ctrl+C", "install", "\x03", "status 2: context canceled"},
+		{"first chat, Ctrl+C", "chat", "\x03", "status 2: context canceled"},
+		{"open a channel, Ctrl+C", "channel", "\x03", "status 2: context canceled"},
+		{"old VM, Ctrl+C", "old VM", "\x03", "status 2: context canceled"},
+		{"upgrade VM, Ctrl+C", "upgrade VM", "\x03", "status 2: context canceled"},
+		{"upgrade VM, signal", "upgrade VM", "", "status 2: context canceled"},
+		{"upgrade chat data, Ctrl+C", "upgrade chat data", "\x03", "status 2: context canceled"},
+		{"upgrade box, Ctrl+C", "upgrade box", "\x03", "status 2: Controller updated. Could not read the answer. context canceled"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			command := startOnTerminal(t, "-test.run=^TestQuestionEndsWithItsCommand$", questionEnv+"="+tc.scenario)
-			command.await("[y/N]: ")
+			asks := map[string]string{"chat": "Start managed chat for this space? [y/N] ", "channel": "Open #dev to the room? [y/N] ", "upgrade box": "box beta? [y/N]: "}[tc.scenario]
+			if asks == "" {
+				asks = "[y/N]: "
+			}
+			command.await(asks)
 			if tc.keys == "" {
 				command.signal(syscall.SIGTERM)
 			} else {
@@ -91,8 +183,8 @@ func TestQuestionEndsWithItsCommand(t *testing.T) {
 			}
 			command.await("COMMAND-ENDED: ")
 			command.await(tc.want)
-			if strings.Count(command.shown(), "[y/N]") != 1 {
-				t.Fatalf("asked again: %q", command.shown())
+			if _, after, _ := strings.Cut(command.shown(), asks); strings.Contains(after, "[y/N]") || strings.Contains(after, "TOUCHED") {
+				t.Fatalf("went on: %q", after)
 			}
 		})
 	}

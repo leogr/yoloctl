@@ -767,7 +767,7 @@ func confirmSpaceUpgrade(ctx context.Context, input *bufio.Reader, out io.Writer
 	if err := ctx.Err(); err != nil {
 		return upgradeUnanswered, err
 	}
-	line, err := input.ReadString('\n')
+	line, err := awaitLine(ctx, func() (string, error) { return input.ReadString('\n') })
 	if err != nil {
 		if errors.Is(err, io.EOF) {
 			return upgradeUnanswered, ctx.Err()

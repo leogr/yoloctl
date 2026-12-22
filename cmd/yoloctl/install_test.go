@@ -50,7 +50,7 @@ func TestInstallDecisionDoesNotTurnYesIntoConflictOrMigrationConsent(t *testing.
 
 func TestInstallConfirmDoesNotConsumeLaterInput(t *testing.T) {
 	in := strings.NewReader("yes\nnext command\n")
-	ok, err := confirmInstall("", in, &bytes.Buffer{})
+	ok, err := confirmInstall(t.Context(), "", in, &bytes.Buffer{})
 	if err != nil || !ok {
 		t.Fatal(ok, err)
 	}

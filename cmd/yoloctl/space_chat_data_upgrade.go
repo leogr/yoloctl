@@ -150,7 +150,7 @@ func prepareChatDataUpgradeOnVM(cmd *cobra.Command, boot *spaceconfig.Bootstrap,
 	if !spaceUpgradeVMInteractive(cmd) {
 		return nil, fmt.Errorf("chat data migration needs terminal consent; run yoloctl space upgrade %s in a terminal", boot.Name)
 	}
-	consent, err := readSpaceUpgradeConsent(cmd.InOrStdin(), cmd.ErrOrStderr(), "Move the chat data and replace the listed containers once? [y/N]: ")
+	consent, err := readSpaceUpgradeConsent(cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(), "Move the chat data and replace the listed containers once? [y/N]: ")
 	if err != nil {
 		return nil, err
 	}

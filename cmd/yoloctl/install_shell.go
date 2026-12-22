@@ -266,10 +266,7 @@ func installShellSteps(ctx context.Context, o installOut, bin, link string, req 
 		if stop = ctx.Err(); stop != nil {
 			return false
 		}
-		ok, err := confirmInstall(newInstallOut(req.prompt).paint(roleDim, question), req.in, req.prompt)
-		if err == nil {
-			err = ctx.Err()
-		}
+		ok, err := confirmInstall(ctx, newInstallOut(req.prompt).paint(roleDim, question), req.in, req.prompt)
 		stop = err
 		return err == nil && ok
 	}

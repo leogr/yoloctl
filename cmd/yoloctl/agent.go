@@ -344,9 +344,6 @@ func promptYesNo(ctx context.Context, prompt string, in io.Reader, out io.Writer
 		scanner.Scan()
 		return scanner.Text(), scanner.Err()
 	})
-	if ctx.Err() != nil {
-		return false, ctx.Err()
-	}
 	if err != nil {
 		return false, err
 	}
@@ -370,8 +367,35 @@ func awaitLine(ctx context.Context, read func() (string, error)) (string, error)
 	case <-ctx.Done():
 		return "", ctx.Err()
 	case result := <-done:
+		if err := ctx.Err(); err != nil {
+			return "", err // a late answer allows nothing
+		}
 		return result.line, result.err
 	}
+}
+
+// readAnswer reads precisely one answer without consuming input meant for a
+// later question or the inherited terminal of a child command. An input that
+// ends before the line does returns io.EOF.
+func readAnswer(ctx context.Context, in io.Reader) (string, error) {
+	return awaitLine(ctx, func() (string, error) {
+		var answer strings.Builder
+		one := []byte{0}
+		for {
+			n, err := in.Read(one)
+			if n > 0 {
+				if one[0] == '\n' {
+					return strings.ToLower(strings.TrimSpace(answer.String())), nil
+				}
+				if answer.Len() < 128 {
+					answer.WriteByte(one[0])
+				}
+			}
+			if err != nil {
+				return "", err
+			}
+		}
+	})
 }
 
 // isInteractive reports whether r is a terminal, so that prompting the user

@@ -321,31 +321,13 @@ func readLimaStackState(space string) (limaStackState, string) {
 	return limaStackDiffers, ""
 }
 
-// Read precisely one answer without consuming input meant for a later lifecycle
-// prompt or the inherited terminal of a child command.
-func confirmInstall(prompt string, in io.Reader, out io.Writer) (bool, error) {
+func confirmInstall(ctx context.Context, prompt string, in io.Reader, out io.Writer) (bool, error) {
 	resumeSteps := suspendCLISteps()
 	defer resumeSteps()
 	_, _ = fmt.Fprint(out, prompt)
-	var answer strings.Builder
-	one := []byte{0}
-	for {
-		n, err := in.Read(one)
-		if n > 0 {
-			if one[0] == '\n' {
-				break
-			}
-			if answer.Len() < 128 {
-				answer.WriteByte(one[0])
-			}
-		}
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				return false, nil
-			}
-			return false, err
-		}
+	answer, err := readAnswer(ctx, in)
+	if errors.Is(err, io.EOF) {
+		return false, nil
 	}
-	value := strings.ToLower(strings.TrimSpace(answer.String()))
-	return value == "y" || value == "yes", nil
+	return answer == "y" || answer == "yes", err
 }

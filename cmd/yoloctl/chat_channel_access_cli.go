@@ -316,6 +316,6 @@ func confirmChannelModeChange(cmd *cobra.Command, snapshot chatChannelSnapshot, 
 	if closing {
 		prompt = fmt.Sprintf("Close %s and keep joined accounts? [y/N] ", selected)
 	}
-	choice, err := readSpaceUpgradeConsent(cmd.InOrStdin(), notice, prompt)
+	choice, err := readSpaceUpgradeConsent(cmd.Context(), cmd.InOrStdin(), notice, prompt)
 	return choice == upgradeAccepted, err
 }

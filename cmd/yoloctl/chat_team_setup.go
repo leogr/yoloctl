@@ -182,7 +182,7 @@ func reviewTeamBoxSetup(cmd *cobra.Command, target controllerTarget, req *contro
 	if review.Box == managedchat.DefaultBox {
 		return fmt.Errorf("the first chat room reserves this box name; run yoloctl chat ensure --box NAME --space %s with a different server name", target.Space)
 	}
-	approved, err := confirmInstall("Start managed chat for this space? [y/N] ", cmd.InOrStdin(), cmd.ErrOrStderr())
+	approved, err := confirmInstall(cmd.Context(), "Start managed chat for this space? [y/N] ", cmd.InOrStdin(), cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}

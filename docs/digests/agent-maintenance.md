@@ -165,7 +165,7 @@ governs registry dial, TLS and response reads. [21](#source-21)
 25. <a id="source-25"></a> [Bulk and explicit selection](../../cmd/yoloctl/agent.go#L190-L242).
 26. <a id="source-26"></a> [Agent update regression](../../cmd/yoloctl/agent_update_test.go#L71) — stopped boxes, uncertain statuses, no-op, explicit target and failure paths.
 27. <a id="source-27"></a> [Affirmative stopped status](../../cmd/yoloctl/box_cache.go#L131-L149).
-28. <a id="source-28"></a> [npm registry lookups](../../cmd/yoloctl/agent.go#L463-L499) — version-only lifecycle reply and metadata with publish times.
+28. <a id="source-28"></a> [npm registry lookups](../../cmd/yoloctl/agent.go#L487-L523) — version-only lifecycle reply and metadata with publish times.
 29. <a id="source-29"></a> [Agentless rows skipped](../../cmd/yoloctl/agent_status.go#L137-L141) — covered by `TestAgentStatusSkipsAgentlessBoxes`.
 30. <a id="source-30"></a> [Codex capture recipe](../../internal/features/codex.go#L47-L63) — `codexCatalogDockerfile`.
 31. <a id="source-31"></a> [Managed install and capture](../../internal/features/agentnpm.go#L103-L132) — the managed Codex package alone adds the capture after npm and before returning to root.
