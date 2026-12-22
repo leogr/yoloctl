@@ -33,7 +33,7 @@ func TestExecViewRoutesBeforeManagedSetup(t *testing.T) {
 					if err := streams.ExecView(controller.Frame{Type: "exec-ready", Error: mode}); err != nil {
 						return err
 					}
-					if err := streams.ExecView(controller.Frame{Type: "exec-out", Data: []byte{0, 255}}); err != nil {
+					if err := streams.ExecView(controller.Frame{Type: "exec-out", Data: []byte{0, 255, '\n'}}); err != nil {
 						return err
 					}
 					if err := streams.ExecView(controller.Frame{Type: "exec-err", Data: []byte{0, 254, '\n'}}); err != nil {
@@ -51,7 +51,7 @@ func TestExecViewRoutesBeforeManagedSetup(t *testing.T) {
 			err := root.ExecuteContext(t.Context())
 			var status *controller.ExitError
 			if !errors.As(err, &status) || status.Status != 17 || handled.Method != controller.ExecAttachMethod || handled.Space != "selected" ||
-				strings.Join(handled.Args, " ") != "worker execution" || !bytes.Equal(out.Bytes(), []byte{0, 255}) || !bytes.Equal(diagnostic.Bytes(), []byte{0, 254, '\n'}) {
+				strings.Join(handled.Args, " ") != "worker execution" || !bytes.Equal(out.Bytes(), []byte{0, 255, '\n'}) || !bytes.Equal(diagnostic.Bytes(), []byte{0, 254, '\n'}) {
 				t.Fatalf("unexpected exec view: err=%v request=%+v output=%q diagnostic=%q", err, handled, out.Bytes(), diagnostic.Bytes())
 			}
 		})
@@ -190,5 +190,50 @@ func TestExecViewPaintsFirstLiveLineOnPTY(t *testing.T) {
 	case <-captured:
 	case <-budget.C:
 		fail("the PTY reader did not stop within 5s after the slave closed")
+	}
+}
+
+func TestExecDisplayUsesProducerLineEndings(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		pty  bool
+		want string
+	}{
+		{"pipe", false, "one\ntwo\nthree"},
+		{"pty", true, "one\n   two\nthree"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			master, slave, err := pty.Open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = master.Close() }()
+			defer func() { _ = slave.Close() }()
+			if err := pty.Setsize(slave, &pty.Winsize{Rows: 5, Cols: 20}); err != nil {
+				t.Fatal(err)
+			}
+			display := &execDisplay{out: slave}
+			go func() { _, _ = io.Copy(io.Discard, master) }()
+			defer display.close()
+			if err := display.open(controller.Frame{Type: "exec-ready", PTY: tc.pty}); err != nil {
+				t.Fatal(err)
+			}
+			// A bare LF, then CRLF split between frames.
+			for _, data := range []string{"one\ntwo\r", "\nthree"} {
+				if err := display.write([]byte(data)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			lines, err := display.vt.Lines(false, true, 0, 3)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i := range lines {
+				lines[i] = strings.TrimRight(lines[i], " ")
+			}
+			if got := strings.Join(lines, "\n"); got != tc.want {
+				t.Fatalf("displayed %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

@@ -288,10 +288,11 @@ func callExecAttachment(cmd *cobra.Command, target controllerTarget, box, id str
 }
 
 type execDisplay struct {
-	out    *os.File
-	device os.FileInfo
-	vt     *terminal.Terminal
-	note   string
+	out     *os.File
+	device  os.FileInfo
+	vt      *terminal.Terminal
+	vtInput io.Writer
+	note    string
 }
 
 func execTTY(w io.Writer) *execDisplay {
@@ -318,6 +319,11 @@ func (d *execDisplay) open(f controller.Frame) error {
 	if err != nil {
 		return err
 	}
+	d.vtInput = d.vt
+	if !f.PTY {
+		// A pipe has no terminal driver to return the cursor on LF.
+		d.vtInput = &rawTerminalStderr{out: d.vt}
+	}
 	d.note = f.Error
 	return d.paint()
 }
@@ -337,7 +343,7 @@ func (d *execDisplay) write(data []byte) error {
 	if err != nil {
 		return err
 	}
-	if _, err = d.vt.Write(clean); err != nil {
+	if _, err = d.vtInput.Write(clean); err != nil {
 		return err
 	}
 	return d.paint()

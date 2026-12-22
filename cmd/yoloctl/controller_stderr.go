@@ -5,9 +5,9 @@ import (
 	"io"
 )
 
-// rawTerminalStderr supplies the output processing disabled by MakeRaw for
-// controller diagnostics only. Keep CR state across frames so existing CRLF
-// and carriage-return progress updates survive arbitrary transport chunking.
+// rawTerminalStderr supplies CRLF processing for diagnostics and logs on raw
+// terminals and for the local display of execs without a PTY. Keep CR state
+// across frames to preserve CRLF and carriage-return progress updates.
 type rawTerminalStderr struct {
 	out    io.Writer
 	lastCR bool

@@ -50,8 +50,9 @@ and genuine agent exit statuses are preserved. A managed attach refused by an ol
 
 [FACT] `box attach --exec ID` watches an already running exec named by
 `box session`. Shared exec replay and live-only viewing use the initiating
-client’s mirror. This path does not start a holder or change managed session
-state. [30](#source-30)
+client’s mirror. When the exec has no PTY, its terminal viewer starts a new
+line at the first column on LF. Redirection preserves the original bytes.
+This path does not start a holder or change managed session state. [30](#source-30)
 
 [FACT] New sessions receive the launching host's bounded terminal name/version
 for application preferences. Reattaching preserves the running process's original
