@@ -17,6 +17,13 @@ and cancellation. [5](#source-5) [6](#source-6) [17](#source-17)
 `box exec` uses the same native client over its controller-authorized OpenShell
 proxy. [7](#source-7)
 
+[FACT] If `Create` returns an error after making the instance directory, it
+removes that directory and syncs its parent. It reports any cleanup error
+alongside the original failure. A pre-existing VM, even one missing a key,
+and the separate data disk stay in place. On retry, deployment creates a VM
+if none exists and reuses a completed one. [19](#source-19) [20](#source-20)
+[21](#source-21) [22](#source-22)
+
 [FACT] Firecracker start retries the guest ready-file probe with ten seconds
 per attempt and a two-minute output inactivity window. Validated current
 private log growth or a nonempty rotated generation renews it; retained history,
@@ -80,3 +87,7 @@ mounts, controller bundle and generation. [8](#source-8) [15](#source-15) [16](#
 16. <a id="source-16"></a> [deployment](../../cmd/yoloctl/controller_deploy.go#L171) — `startControllerSpace`.
 17. <a id="source-17"></a> [Vsock acknowledgment](../../internal/firecracker/api.go#L52) — `DialGuest`.
 18. <a id="source-18"></a> [Bootstrap API](../../internal/firecracker/api.go#L17) — `API`, `apiRequest`.
+19. <a id="source-19"></a> [Driver.Create](../../internal/firecracker/driver_linux.go#L130-L176), `prepareInstance` (lines 584–601) and `removeInstanceDir` (lines 492–497) in the same file, verified at `c002090eddcdca313757a08ecf853fbffc5779d6` and accompanying changes.
+20. <a id="source-20"></a> [Instance and disk paths](../../internal/layout/layout.go#L290-L301) — `FirecrackerInstanceDir`, `FirecrackerDiskDir`.
+21. <a id="source-21"></a> [Creation tests](../../internal/firecracker/interrupted_create_linux_test.go#L17-L111) — `TestInterruptedCreateLeavesNoVMToStart`, `TestCreatePreservesExistingVMWithMissingKey`.
+22. <a id="source-22"></a> [startControllerSpaceImpl](../../cmd/yoloctl/controller_deploy.go#L323-L345) and `TestImageUpdateResumesAfterInterruptedCreate` in `cmd/yoloctl/space_image_interrupted_create_linux_test.go` (lines 54–106).

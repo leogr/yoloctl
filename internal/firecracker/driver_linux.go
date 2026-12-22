@@ -156,30 +156,25 @@ func (d Driver) Create(ctx context.Context, name string, spec vmapi.Spec) error 
 	if e = requireHostStorageFor(vmapi.FormatAllocation(d.Kind(), uint64(size)), filepath.Dir(dir)); e != nil {
 		return e
 	}
-	if e = os.Mkdir(dir, 0700); e != nil {
-		return e
-	}
 	exe, e := os.Executable()
 	if e != nil {
 		return e
 	}
 	c := Config{Schema: 1, Name: name, Spec: spec, UID: boot.UID, GID: boot.GID, Executable: exe, Image: image, ImageFiles: files}
-	// Publish recoverable metadata before allocating the disposable system disk.
-	if e = WriteConfig(dir, c); e != nil {
+	if e = os.Mkdir(dir, 0700); e != nil {
 		return e
 	}
-	if e = sparse(filepath.Join(dir, "system.ext4"), int64(size)); e != nil {
+	// The host lifecycle lock excludes replacement. Only this call's
+	// successful Mkdir authorizes cleanup, before any helper has started.
+	if e = prepareInstance(ctx, dir, c, int64(size)); e != nil {
+		if cleanupErr := removeInstanceDir(dir); cleanupErr != nil {
+			return errors.Join(e, cleanupErr)
+		}
 		return e
 	}
-	if e = formatDisk(ctx, filepath.Join(dir, "system.ext4")); e != nil {
-		return e
-	}
-	// Record that no VMM has opened this disk yet (see seedSystemDisk).
-	if e = recordPristine(dir); e != nil {
-		return e
-	}
-	return createKeys(dir)
+	return nil
 }
+
 func (d Driver) SetMounts(name string, m []vmapi.Mount) error {
 	dir, e := d.InstanceDir(name)
 	if e != nil {
@@ -491,11 +486,16 @@ func (d Driver) Delete(ctx context.Context, name string, force bool) error {
 		return e
 	}
 	defer func() { _ = lock.Close() }()
-	if e = os.RemoveAll(dir); e != nil {
-		return e
+	return removeInstanceDir(dir)
+}
+
+func removeInstanceDir(dir string) error {
+	if err := os.RemoveAll(dir); err != nil {
+		return err
 	}
 	return syncDir(filepath.Dir(dir))
 }
+
 func (d Driver) ProcessIDs(name string) ([]int, error) {
 	dir, e := d.InstanceDir(name)
 	if e != nil {
@@ -579,4 +579,23 @@ func (d Driver) ControllerService(ctx context.Context, name, action string) *exe
 
 func (d Driver) InteractiveShell(ctx context.Context, name string, args []string) *exec.Cmd {
 	return d.shell(ctx, name, "", args, true)
+}
+
+func prepareInstance(ctx context.Context, dir string, c Config, size int64) error {
+	// Publish recoverable metadata before allocating the disposable system disk.
+	if e := WriteConfig(dir, c); e != nil {
+		return e
+	}
+	disk := filepath.Join(dir, "system.ext4")
+	if e := sparse(disk, size); e != nil {
+		return e
+	}
+	if e := formatDisk(ctx, disk); e != nil {
+		return e
+	}
+	// Record that no VMM has opened this disk yet (see seedSystemDisk).
+	if e := recordPristine(dir); e != nil {
+		return e
+	}
+	return createKeys(dir)
 }

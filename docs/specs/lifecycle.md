@@ -134,7 +134,9 @@ Space recreation preserves account disk/declarations and starts a fresh VM,
 but boxes require explicit starts. Destruction removes runtime before the disk
 and bundle, retaining recovery metadata after intermediate failures. VM
 termination proof and disk operations go through the selected adapter. An
-uncertain Firecracker launch cannot authorize disk deletion.
+uncertain Firecracker launch cannot authorize disk deletion. If Firecracker
+VM creation returns an error, it cleans up only the instance directory
+created by that attempt. The data disk survives for retry.
 [1](#source-1) [6](#source-6) [30](#source-30)
 
 [FACT] Interrupted commands are never replayed. The controller resolves only
