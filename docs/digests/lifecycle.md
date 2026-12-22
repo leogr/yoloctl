@@ -157,12 +157,18 @@ inactivity, counts as stopped. The sequence ends at that unmount, before endpoin
 and session-state cleanup. The recorded attempt lets the next same-boot
 retirement resume cleanup after its own Stop acknowledgement. Any other failure,
 also one joined to it, still fails the helper. [14](#source-14) [42](#source-42)
-The two-minute graceful budget reserves 30 seconds
-for VM poweroff after draining/cleanup (a drain that this budget ends reopens
-admission until the poweroff, as [controller](controller.md) drains do); failure uses a forced stop under the
-command's own deadline and Ctrl+C; the command adds no fixed bound (the VM
-driver's own stop limits are separate).
-[14](#source-14) Runtime deletion verifies termination
+The boxes stop once the space is closed, also beside an admitted operation that
+goes on. After 90 seconds of draining the command asks the controller, in tries of
+up to 10 seconds until two minutes are over, and only its answer that it is in
+maintenance counts. Without that answer the VM goes off with a warning and no box
+stop. The box stop has no limit but the command's own deadline and Ctrl+C. The
+drain call stays open until the VM is off, so the space stays closed. The helper
+tries the native space guard once before the stops and, if it was busy, once after
+them to save the reports. The VM's graceful poweroff has two minutes of its own;
+failure uses a forced stop under the command's own deadline and Ctrl+C, without a
+fixed bound (the VM driver's own stop limits are separate). Ctrl+C never forces the
+VM. It reopens the space, also after a completed drain while the VM still runs.
+[10](#source-10) [14](#source-14) Runtime deletion verifies termination
 before guarded forced metadata removal. `recreate` preserves the data disk and
 native declarations/accounts but loses system-disk images, containers, sessions
 and ephemeral workdirs. `destroy` deletes VM, owned data disk, then host bundle;
@@ -193,12 +199,12 @@ physical power loss.
 7. <a id="source-7"></a> [Controller evidence](controller.md) — transport, editor revisions, receipt recovery and drain.
 8. <a id="source-8"></a> [cmd/yoloctl/controller_lifecycle.go](../../cmd/yoloctl/controller_lifecycle.go#L79-L322) — create/start/recreate/destroy orchestration.
 9. <a id="source-9"></a> [cmd/yoloctl/controller_mounts.go](../../cmd/yoloctl/controller_mounts.go#L37) — dependent checks and mount lifecycle.
-10. <a id="source-10"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L488) — drain and bounded VM stop.
-11. <a id="source-11"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L314-L342) — `deleteSpaceRuntime`: verified runtime deletion.
+10. <a id="source-10"></a> [cmd/yoloctl/controller_deploy.go](../../cmd/yoloctl/controller_deploy.go#L492-L627) — `stopControllerSpace`, `spaceDrain`, `reopenStoppedSpace`: drain, box stop and VM stop; space_stop_busy_test.go.
+11. <a id="source-11"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L318-L346) — `deleteSpaceRuntime`: verified runtime deletion.
 12. <a id="source-12"></a> [internal/controller/store.go](../../internal/controller/store.go#L163) — staged publication, checksums and activation.
 13. <a id="source-13"></a> [Archive lifecycle](../../cmd/yoloctl/space_archive.go#L1) — export/import and recovery.
 
-14. <a id="source-14"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L128-L194) — stopSpaceBoxes; concurrent grace, report fold and one reaper; `foldLaunchReports` in session_observe.go L126–171 and `stop-workloads` guard in controller_internal.go L275–309; `onlyStoppedRunMountBusy` follows wrappers and one-error joins.
+14. <a id="source-14"></a> [cmd/yoloctl/space_lifecycle.go](../../cmd/yoloctl/space_lifecycle.go#L128-L202) — stopSpaceBoxes, saveLastReports; concurrent grace, report fold and one reaper; `run` in stop_workloads.go (second try of the guard); `foldLaunchReports` in session_observe.go L126–171 and `stop-workloads` guard in controller_internal.go L275–309; `onlyStoppedRunMountBusy` follows wrappers and one-error joins.
 15. <a id="source-15"></a> [internal/sandbox/stop.go](../../internal/sandbox/stop.go#L23) — bounded confined signalling and runtime fallback.
 16. <a id="source-16"></a> [runc v1.3.4 kill](https://github.com/opencontainers/runc/blob/v1.3.4/kill.go#L45) — obsolete all flag and init-only signal.
 17. <a id="source-17"></a> [scripts/smoke/box-stop.sh](../../scripts/smoke/box-stop.sh#L1) — isolated graceful shutdown acceptance.

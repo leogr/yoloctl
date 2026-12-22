@@ -136,7 +136,7 @@ the image and account catalogs when their versions are known. [36](#source-36)
 33. <a id="source-33"></a> [Origin association](../../internal/agentsession/apply.go#L220-L288) — `apply`. Re-read on `b2a4c8191` and accompanying changes.
 34. <a id="source-34"></a> [Retention](../../internal/agentsession/last_launch.go#L302-L351) — `saveLastLaunchSample`. Re-read on `b2a4c8191` and accompanying changes.
 
-35. <a id="source-35"></a> [Shutdown catalog](../../cmd/yoloctl/stop_workloads.go#L58-L74) — `stopWorkloadsRequest.stop`; `readAgySelection` in cmd/yoloctl/agy_models.go L24–38. Verified on `cf93a9f69e97` with these changes.
+35. <a id="source-35"></a> [Shutdown catalog](../../cmd/yoloctl/stop_workloads.go#L58-L103) — `stopWorkloadsRequest.run` and `stop`, `withShutdownCatalog`; `readAgySelection` in cmd/yoloctl/agy_models.go L24–38. Verified on `cf93a9f69e97` with these changes.
 36. <a id="source-36"></a> [Selection and provenance](../../internal/agentsession/comparison.go#L302-L387) — `ObservedView.ReportLines` and `writeInspectHuman` in cmd/yoloctl/agentbox_inspect.go L892. Verified with the changes on tree `175ecfa98aec`.
 37. <a id="source-37"></a> [Selection on resume](../../internal/agentsession/apply.go#L337-L542) — `applySelection` and `applyLine`, exercised by `TestCarryAfterModelSwitch` in internal/agentsession/carry_test.go. Checked on tree `c963d21bda6d` with these changes.
 38. <a id="source-38"></a> [OpenCode model schema](https://github.com/anomalyco/opencode/blob/v2.6.6/packages/schema/src/config/model.ts#L8-L39) — the object form, the short form and the excluded `#`.

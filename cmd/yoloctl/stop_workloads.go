@@ -55,21 +55,51 @@ type stopWorkloadsRequest struct {
 	Progress bool `json:"progress,omitempty"`
 }
 
+// run stops the space's boxes and saves their last reports. Saving needs the
+// native space guard: hold tries it once and returns a context without it when
+// another operation has it. The boxes stop either way; the guard is then tried
+// once more, for the reports alone. Waiting for it would wait for that
+// operation.
+func (req stopWorkloadsRequest) run(ctx context.Context, space string, hold func(context.Context) (context.Context, func()), notice io.Writer, steps *prettylog.Logger) error {
+	held, release := hold(ctx)
+	defer release()
+	boxes, err := resolveTeardownBoxes(held, space)
+	if err != nil {
+		return err
+	}
+	err = req.stop(held, space, boxes, notice, steps)
+	if spaceOperationHeld(held) {
+		return err
+	}
+	late, releaseLate := hold(ctx)
+	defer releaseLate()
+	late = withShutdownCatalog(late)
+	for _, box := range boxes {
+		saveLastReports(late, space, box, err == nil)
+	}
+	return err
+}
+
 func (req stopWorkloadsRequest) stop(ctx context.Context, space string, boxes []boxstate.Box, notice io.Writer, steps *prettylog.Logger) error {
 	if req.Export {
 		if err := checkExportSchema(space, boxes); err != nil {
 			return err
 		}
 	}
-	// The drained helper has no worker channel. Read the already published
-	// account catalog at most once if a locked report fold needs it.
-	if native := spaceenv.Current(); native != nil && spaceOperationHeld(ctx) {
-		lookup := sync.OnceValues(func() (*modelcatalog.AgyState, error) {
-			return modelcatalog.OpenAgyState(filepath.Join(native.DiskMount, ".controller"))
-		})
-		ctx = context.WithValue(ctx, stopAgyStateKey{}, lookup)
+	return stopSpaceBoxes(withShutdownCatalog(ctx), space, boxes, notice, steps)
+}
+
+// withShutdownCatalog serves the drained helper, which has no worker channel:
+// the already published account catalog is read at most once, if a locked
+// report fold needs it.
+func withShutdownCatalog(ctx context.Context) context.Context {
+	native := spaceenv.Current()
+	if native == nil || !spaceOperationHeld(ctx) {
+		return ctx
 	}
-	return stopSpaceBoxes(ctx, space, boxes, notice, steps)
+	return context.WithValue(ctx, stopAgyStateKey{}, sync.OnceValues(func() (*modelcatalog.AgyState, error) {
+		return modelcatalog.OpenAgyState(filepath.Join(native.DiskMount, ".controller"))
+	}))
 }
 
 func readStopWorkloadsRequest(r io.Reader) (stopWorkloadsRequest, error) {

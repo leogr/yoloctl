@@ -112,7 +112,7 @@ func rejectSpaceHostPathWith(path string, cfg *spaceconfig.Config, limaHomes fun
 
 // Lifecycle requires a successful runtime probe; read-side resolver degradation
 // must not be mistaken for proof that no account consumers remain.
-func resolveTeardownBoxes(ctx context.Context, space string) ([]boxstate.Box, error) {
+var resolveTeardownBoxes = func(ctx context.Context, space string) ([]boxstate.Box, error) {
 	return boxstate.NewResolver().ResolveSpace(ctx, space, boxstate.RuntimeInventory)
 }
 
@@ -149,11 +149,7 @@ func stopSpaceBoxes(ctx context.Context, space string, boxes []boxstate.Box, not
 				if err := stopAgentboxRuntimePartsObserved(ctx, c, space, box.Name, w, running, false, box.Container == nil); err != nil && !isContainerGone(err) && !onlyStoppedRunMountBusy(err) {
 					errs[i] = fmt.Errorf("stop box %s: %w", box.Name, err)
 				}
-				// The VM's observation tmpfs disappears on shutdown. Save the
-				// remaining reports under the box lock even for boxes that were
-				// already stopped; a failed optional fold cannot fail the stop.
-				foldLaunchReports(ctx, space, box.Name, true)
-				freezeSpaceReports(ctx, box.Config, errs[i] == nil)
+				saveLastReports(ctx, space, box, errs[i] == nil)
 				endStopStep(step, errs[i])
 			}
 		})
@@ -173,6 +169,14 @@ enqueue:
 	}
 	errs = append(errs, lifecycleReapOrphanedNetns(ctx, space, w))
 	return errors.Join(errs...)
+}
+
+// saveLastReports saves a box's remaining reports under the box lock, also for
+// a box that was already stopped: the VM's observation tmpfs disappears on
+// shutdown. A failed optional fold cannot fail the stop.
+func saveLastReports(ctx context.Context, space string, box boxstate.Box, ended bool) {
+	foldLaunchReports(ctx, space, box.Name, true)
+	freezeSpaceReports(ctx, box.Config, ended)
 }
 
 // onlyStoppedRunMountBusy reports whether err is a stopped run's busy

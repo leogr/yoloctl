@@ -291,22 +291,22 @@ func runControllerInternal(ctx context.Context, args []string) error {
 		}
 		native := spaceenv.Current()
 		space := native.Space
-		// The controller is drained, but box stop can still run beside it.
-		// The optional report fold requires the native space guard before
-		// acquiring box locks. If a stop holds it, continue the VM shutdown.
-		if unlock, err := spacelock.TryAcquire(ctx, space, true); err == nil {
-			defer unlock()
-			ctx = context.WithValue(ctx, spaceHeldKey{}, func() bool { return true })
-			if catalogs, _, cleanup, err := controller.CatalogSnapshot(native.CatalogDir, spaceenv.RunRoot); err == nil {
-				defer cleanup()
-				catalogsnapshot.Use(catalogs)
+		// The space is closed, but a box stop or the operation the drain waits
+		// for can still run beside this helper. The optional report fold
+		// requires the native space guard before acquiring box locks.
+		return req.run(ctx, space, func(ctx context.Context) (context.Context, func()) {
+			unlock, err := spacelock.TryAcquire(ctx, space, true)
+			if err != nil {
+				return ctx, func() {}
 			}
-		}
-		boxes, err := resolveTeardownBoxes(ctx, space)
-		if err != nil {
-			return err
-		}
-		return req.stop(ctx, space, boxes, os.Stderr, steps)
+			held := context.WithValue(ctx, spaceHeldKey{}, func() bool { return true })
+			catalogs, _, cleanup, err := controller.CatalogSnapshot(native.CatalogDir, spaceenv.RunRoot)
+			if err != nil {
+				return held, unlock
+			}
+			catalogsnapshot.Use(catalogs)
+			return held, func() { cleanup(); unlock() }
+		}, os.Stderr, steps)
 	case "initialize":
 		var bundle controller.StoreBundle
 		if err := decodeBoundedJSON(os.Stdin, &bundle, 64<<20); err != nil {

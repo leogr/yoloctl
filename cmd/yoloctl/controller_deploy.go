@@ -482,9 +482,20 @@ func waitControllerReady(ctx context.Context, ping func(context.Context) error) 
 	}
 }
 
+// The calls a space stop makes into the VM. Tests replace them.
+var (
+	spaceStopControl   = controllerControl
+	spaceStopWorkloads = runStopWorkloads
+	gracefulVMStop     = func(ctx context.Context, name string) error { return vmhost.New().Stop(ctx, name) }
+)
+
 // stopControllerSpace stops the space's boxes and VM. progress shows each box
 // stop as a step inside the caller's step (space stop); destroy, recreate and
 // export's restore of a stopped VM keep their output as it was.
+//
+// The boxes stop once the space is closed, also beside an operation that goes
+// on. Their stop has no limit but ctx. The drain call stays open until the VM
+// is off: given up, it would reopen the space beside the stops.
 func stopControllerSpace(ctx context.Context, boot *spaceconfig.Bootstrap, errw io.Writer, progress bool) error {
 	inst, found, err := findSpaceInstance(ctx, boot.Name)
 	if err != nil || !found || inst.Status == "Stopped" {
@@ -493,22 +504,32 @@ func stopControllerSpace(ctx context.Context, boot *spaceconfig.Bootstrap, errw 
 	if inst.Status == "Paused" && inst.StatusDetail != "" {
 		return asUserError(errors.New(inst.StatusDetail))
 	}
-	graceful, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	// Leave at least 30 seconds of the total budget for the VM's graceful
-	// poweroff (and guest filesystem flush), even if workload cleanup stalls.
-	cleanup, finishCleanup := context.WithTimeout(graceful, 90*time.Second)
-	defer finishCleanup()
-	if err := controllerControl(cleanup, boot, "control.drain", errw); err != nil {
+	drain := startSpaceDrain(ctx, boot)
+	defer func() {
+		// A drain that ends before it drained reopens the space by itself.
+		if drain.end() == nil && ctx.Err() != nil {
+			reopenStoppedSpace(ctx, boot, errw)
+		}
+	}()
+	err = drain.spaceClosed(ctx, boot, errw)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if err != nil {
 		cliWarn(logging.Host, "controller drain unavailable: %v", err)
 	} else {
 		// Root-only cleanup is callable after admission closes.
-		if err := runStopWorkloads(cleanup, boot.Name, errw, stopWorkloadsRequest{Progress: progress}); err != nil {
+		err := spaceStopWorkloads(ctx, boot.Name, errw, stopWorkloadsRequest{Progress: progress})
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
 			cliWarn(logging.Host, "workload cleanup failed: %v", err)
 		}
 	}
-	finishCleanup()
-	if err := cliRunStep(graceful, "Stopping VM", func(ctx context.Context) error { return vmhost.New().Stop(ctx, boot.Name) }); err == nil || errors.Is(err, vmapi.ErrHostStoragePaused) {
+	graceful, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	if err := cliRunStep(graceful, "Stopping VM", func(ctx context.Context) error { return gracefulVMStop(ctx, boot.Name) }); err == nil || errors.Is(err, vmapi.ErrHostStoragePaused) {
 		return err
 	}
 	if ctx.Err() != nil {
@@ -516,6 +537,93 @@ func stopControllerSpace(ctx context.Context, boot *spaceconfig.Bootstrap, errw 
 	}
 	cliWarn(logging.Host, "graceful shutdown failed; forcing VM stop; unflushed writes may be lost")
 	return cliRunStep(ctx, "Forcing VM stop", func(ctx context.Context) error { return forceVMStop(ctx, boot.Name) })
+}
+
+// spaceDrain is a drain call that goes on while its caller works. log and err
+// belong to the call until done is closed.
+type spaceDrain struct {
+	cancel context.CancelFunc
+	done   chan struct{}
+	log    bytes.Buffer
+	err    error
+}
+
+func startSpaceDrain(ctx context.Context, boot *spaceconfig.Bootstrap) *spaceDrain {
+	ctx, cancel := context.WithCancel(ctx)
+	d := &spaceDrain{cancel: cancel, done: make(chan struct{})}
+	go func() {
+		defer close(d.done)
+		d.err = spaceStopControl(ctx, boot, "control.drain", &d.log)
+	}()
+	return d
+}
+
+// end ends the call and returns its result: nil when the space was drained.
+func (d *spaceDrain) end() error {
+	d.cancel()
+	<-d.done
+	return d.err
+}
+
+// spaceClosed waits until the space takes no new operations: the drain
+// succeeded, or it still waits for one and the controller answers that it is
+// in maintenance. A busy controller and a VM that answers nothing look the same
+// from here, so it asks again until two minutes are over.
+func (d *spaceDrain) spaceClosed(ctx context.Context, boot *spaceconfig.Bootstrap, errw io.Writer) error {
+	ended := func() error {
+		_, _ = io.Copy(errw, &d.log)
+		return d.err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	select {
+	case <-d.done:
+		return ended()
+	case <-time.After(90 * time.Second):
+	}
+	for {
+		try, stop := context.WithTimeout(ctx, vmhost.GuestProbeTimeout)
+		err := spaceStopControl(try, boot, "control.ping", io.Discard)
+		stop()
+		var refused *controller.ExitError
+		closed := errors.As(err, &refused) && refused.Message == controller.InMaintenance
+		select {
+		case <-d.done:
+			return ended()
+		default:
+		}
+		if closed {
+			return nil
+		}
+		// A plain answer means that the drain has not arrived yet.
+		select {
+		case <-d.done:
+			return ended()
+		case <-ctx.Done():
+			if err == nil {
+				err = ctx.Err()
+			}
+			return err
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+// reopenStoppedSpace takes commands again after a stop that ended before its
+// VM did. The caller has left, so the call has a time limit of its own.
+func reopenStoppedSpace(ctx context.Context, boot *spaceconfig.Bootstrap, errw io.Writer) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+	defer cancel()
+	inst, found, err := findSpaceInstance(ctx, boot.Name)
+	if err == nil {
+		if !found || inst.Status != "Running" {
+			return
+		}
+		err = spaceStopControl(ctx, boot, "control.resume", errw)
+	}
+	if err != nil {
+		cliWarn(logging.Host, "the controller stays in maintenance; start the space to reopen it: %v", err)
+	}
 }
 
 // drainBeforeDeployment drains the running controller before this build is
