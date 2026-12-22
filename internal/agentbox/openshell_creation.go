@@ -61,6 +61,11 @@ func (a LiveApplier) PreflightRecreate(ctx context.Context, c *Config, policy []
 	if _, err := prepareBrowserMount(ctx, c); err != nil {
 		return err
 	}
+	if len(c.Ports) > 0 {
+		if err := a.preflightDeclaredForwards(ctx, c, true); err != nil {
+			return err
+		}
+	}
 	ctx = agentboximage.WithImagePreview(ctx)
 	if c.Privileged || a.nativeCreation == nil {
 		if !spaceenv.Native() || !c.RequiresCodexRequirements() {

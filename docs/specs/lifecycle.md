@@ -22,6 +22,11 @@ stopped box or restarting refuses changes requiring
 replacement, before teardown where detected. Post-start failures are returned
 without replacement; explicit reconcile/recreate applies replacement changes.
 
+[FACT] When another box holds a declared host port, recreation refuses
+before ending the old session, withdrawing its forwards or removing its
+container. The separate final stop of an unreplaced box during `space upgrade`
+still applies. [1](#source-1) [29](#source-29)
+
 [FACT] When reconcile creates or replaces an agent container, including with --rebuild, it also requests the agent session without attaching. `box set`, `box edit`, `port forward` and `port unforward` do the same when they create or replace one; `box create` and `box copy` try to start the new agent box's session even without a terminal, and the accepted pre-native recreation remedy starts it detached. The agent can use the account, consume quota and run session triggers. A session failure after that leaves the applied container and the saved declaration. [44](#source-44) [45](#source-45) [46](#source-46)
 [FACT] Set and both edit paths compare the old and new declaration before
 saving. On native confined boxes, plans that reach reconcile retain the image

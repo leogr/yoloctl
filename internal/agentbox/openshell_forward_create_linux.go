@@ -116,15 +116,6 @@ func prepareNativeForwardStart(ctx context.Context, spec port.Spec,
 	return selected, noNativeForwardConflict(known, spec)
 }
 
-func noNativeForwardConflict(known []port.ForwardService, spec port.Spec) error {
-	for _, existing := range known {
-		if existing.Spec.HostPort == spec.HostPort {
-			return fmt.Errorf("%w: published port %d retained by service %s", port.ErrPortInUse, spec.HostPort, existing.Unit)
-		}
-	}
-	return nil
-}
-
 // An acknowledged Start is owned continuously under the caller's admission.
 // A failed/lost Start reply never triggers an automatic stop or retry. After a
 // known Start, failed readiness stops only this attempt using independent proof.

@@ -250,6 +250,36 @@ func TestNativeStartForwardInventoryForegroundHasNoOwnedFailSafe(t *testing.T) {
 	}
 }
 
+func TestRecreateChecksPeerForwardsButCreateStillRequiresWithdrawal(t *testing.T) {
+	client, _ := startInventoryFixture(t)
+	t.Setenv("START_INVENTORY_MODE", "rows")
+	a := LiveApplier{Client: client}
+	cfg := &Config{Name: "fixture", Ports: []Port{{Published: 9000, Target: 8080}}}
+	if err := a.PreflightRecreate(t.Context(), cfg, nil); err != nil {
+		t.Fatal("own retained port blocked replacement", err)
+	}
+	if err := a.preflightNativeCreateForwards(t.Context(), cfg); err == nil || !strings.Contains(err.Error(), "retained forwarding services") {
+		t.Fatal("creation did not require prior withdrawal", err)
+	}
+	cfg.Ports[0].Published = 9200
+	// With a native selection, the port conflict must still be found
+	// without reaching the VM-root image and helper checks.
+	a.nativeCreation = &nativeCreationRelease{}
+	for _, tc := range []struct {
+		privileged bool
+		want       string
+	}{
+		{false, "host port in use by another forward: published port 9200 retained by service yoloctl-openshell-port-other-9200-7200.service"},
+		{true, "host port in use by another forward: host port 9200 already mapped by agentbox other (container port 7200)"},
+	} {
+		cfg.Privileged = tc.privileged
+		err := a.PreflightRecreate(t.Context(), cfg, nil)
+		if !errors.Is(err, port.ErrPortInUse) || err.Error() != tc.want {
+			t.Fatalf("privileged=%v: got %v, want %q", cfg.Privileged, err, tc.want)
+		}
+	}
+}
+
 // The create transaction runs the same forwarding preflight used by the
 // native adapter. Root-only image, storage and helper checks are separate.
 func TestNativeCreateOwnedInventoryTimeoutPrecedesReservation(t *testing.T) {

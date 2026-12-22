@@ -568,19 +568,8 @@ func removeOwnedNativeSSHSocket(directory *os.File) error {
 }
 
 func (a LiveApplier) preflightNativeCreateForwards(ctx context.Context, c *Config) error {
-	known, err := nativeStartForwardInventory(ctx, a.Client)
-	if err != nil {
-		return fmt.Errorf("matching-init forward inventory: %w", err)
-	}
-	for _, service := range known {
-		if service.Spec.Agentbox == c.Name {
-			return errors.New("new container still has retained forwarding services")
-		}
-	}
-	for _, pf := range c.Ports {
-		if err := noNativeForwardConflict(known, portSpec(c, pf)); err != nil {
-			return err
-		}
+	if err := a.preflightDeclaredForwards(ctx, c, false); err != nil {
+		return err
 	}
 	if len(c.Ports) > 0 {
 		return preflightForwardCLI(ctx)

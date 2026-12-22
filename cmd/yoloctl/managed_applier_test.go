@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/container"
+	"github.com/leogr/yoloctl/internal/port"
 )
 
 type fakeManagedInner struct {
@@ -116,6 +119,55 @@ func TestManagedApplierCleanupErrorStopsRecreate(t *testing.T) {
 	}
 	if len(inner.calls) != 0 {
 		t.Fatalf("inner called after cleanup failure: %v", inner.calls)
+	}
+}
+
+func TestManagedRecreateChecksForwardsBeforeSessionCleanup(t *testing.T) {
+	// Use the real replacement preflight with a local inventory. Stop the
+	// control at the first session effect, before it needs a live runtime.
+	dir := t.TempDir()
+	script, err := os.ReadFile("../../internal/port/testdata/limactl-forward-fixture.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "limactl"), script, 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("YOLOCTL_HOME", t.TempDir())
+	t.Setenv("LIMA_HOME", t.TempDir())
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("YOLOCTL_TEST_FORWARD_DIR", dir)
+	const peer = "yoloctl-openshell-port-qa-port-a-33033-8080.service"
+	const own = "yoloctl-port-qa-port-b-33034-8081.service"
+	units := peer + " loaded active running\n" + own + " loaded inactive dead\n"
+	if err := os.WriteFile(filepath.Join(dir, "units"), []byte(units), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &agentbox.Config{Name: "qa-port-b", Space: "work", Ports: []agentbox.Port{
+		{Published: 33034, Target: 9000}, {Published: 33033, Target: 9001},
+	}}
+	holder := errors.New("reached session cleanup")
+	a := managedApplier{
+		inner: agentbox.LiveApplier{Client: container.New("work")},
+		cleanup: func(context.Context, *agentbox.Config) (bool, error) {
+			return false, holder
+		},
+	}
+	err = a.Recreate(t.Context(), cfg, nil)
+	if !errors.Is(err, port.ErrPortInUse) || !strings.Contains(err.Error(), peer) {
+		t.Fatalf("want peer conflict before ending the session, got %v", err)
+	}
+	cfg.Ports = cfg.Ports[:1]
+	if err := a.Recreate(t.Context(), cfg, nil); !errors.Is(err, holder) {
+		t.Fatalf("own forward blocked replacement: %v", err)
+	}
+	t.Setenv("YOLOCTL_TEST_FORWARD_LIST_EXIT", "24")
+	if err := a.Recreate(t.Context(), cfg, nil); err == nil || errors.Is(err, holder) {
+		t.Fatalf("failed inventory allowed teardown: %v", err)
+	}
+	commands, err := os.ReadFile(filepath.Join(dir, "commands.log"))
+	if err != nil || strings.Count(string(commands), "systemctl list-units --all ") != 3 || strings.Count(string(commands), "\n") != 3 {
+		t.Fatalf("expected only three inventory reads, got %q, %v", commands, err)
 	}
 }
 

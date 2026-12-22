@@ -4,6 +4,7 @@ Verification: `0bfec5a3ac693f226a04d280634025bf35d66e1a` and accompanying change
 Go producer references verified against `98fd14d8` and accompanying changes.
 Lifecycle anchors re-checked at `ae8cc5a2` and accompanying changes.
 Box removal verified at `8610d5a33463` and accompanying changes.
+Replacement port checks verified at `507b9c8c4439` and accompanying changes.
 
 Native stop and smoke verified against `9829771d01bcb3ca14f7ec99e8b064f6ac77d4ba`
 and accompanying changes.
@@ -15,6 +16,13 @@ restart. Extra agent args affect the next session. The live inspector reports
 normalized CPU/memory limits; changing or removing caps recreates, while equivalent
 units converge. Old containers recreate to join the workload memory pool.
 [1](#source-1) [2](#source-2)
+
+[FACT] Before ending the session or removing a container, managed recreation
+checks the declared host ports against all other boxes' forwarding services.
+An inventory error or conflict stops replacement. The old box may still
+hold its own ports at this point. Native creation checks again after
+withdrawal and refuses any retained service of that box.
+[54](#source-54) [55](#source-55) [56](#source-56) [57](#source-57)
 
 [FACT] Reconcile detects removed managed environment keys by looking them up
 in the desired environment map. A container without the managed-key label
@@ -231,3 +239,7 @@ physical power loss.
 51. <a id="source-51"></a> [Team apply failure](../../cmd/yoloctl/chat_team_membership.go#L443-L483) — `warnRetainedTeamPermissions`, `teamAllocationFailure`; caller `applyBoxChange` records the successful enrollment hook and allocation.
 52. <a id="source-52"></a> [Named lookup](../../internal/container/container.go#L639-L652) — `Client.Remove` calls `ResolveContainerID` in target.go L26–41.
 53. <a id="source-53"></a> [Absence check](../../cmd/yoloctl/box_missing.go#L73-L84) — `containerAbsenceProven` accepts named absence or the selector's typed prefix-only result. `TestBoxDestroyNeedsProofOfContainerAbsence` in agentbox_destroy_failure_test.go covers both.
+54. <a id="source-54"></a> [Managed replacement order](../../cmd/yoloctl/managed_applier.go#L231-L259) — `managedApplier.Recreate`.
+55. <a id="source-55"></a> [Replacement preflight](../../internal/agentbox/openshell_creation.go#L54-L84) — `PreflightRecreate` checks declared ports before selecting the launch route.
+56. <a id="source-56"></a> [Forward inventory](../../internal/agentbox/openshell_start_inventory.go#L21-L65) — `nativeStartForwardInventory`, `preflightDeclaredForwards`, `noNativeForwardConflict`.
+57. <a id="source-57"></a> [Native creation](../../internal/agentbox/openshell_create_linux.go#L570-L578) — `preflightNativeCreateForwards`.

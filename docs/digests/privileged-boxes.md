@@ -170,7 +170,7 @@ were not run. [28](#source-28)
 13. <a id="source-13"></a> [internal/agentbox/diff.go](../../internal/agentbox/diff.go#L257-L308) — policy note and `runtimeModeReason`.
 14. <a id="source-14"></a> [internal/agentbox/privileged.go](../../internal/agentbox/privileged.go#L193-L221) — explicit-recreate mode gate.
 15. <a id="source-15"></a> [cmd/yoloctl/managed_applier.go](../../cmd/yoloctl/managed_applier.go#L65-L112) — launch guards before teardown and the shared recreate gate.
-16. <a id="source-16"></a> [internal/port/port.go](../../internal/port/port.go#L40-L48) — direct routing; teardown at L190-L223.
+16. <a id="source-16"></a> [Direct routing](../../internal/port/port.go#L40-L48) — `Spec.Direct` and the teardown code at L195-L246.
 17. <a id="source-17"></a> [cmd/yoloctl/privileged_operator.go](../../cmd/yoloctl/privileged_operator.go#L18-L245) — flag help, `guardPrivilegedLaunch`, `privilegedLaunchReason`, continuation, `authorizePrivilegedRestart`, create refusal, `savedDeclarationError` and `warnBoxAuthority`.
 18. <a id="source-18"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2694-L2700) — `startExistingAgentboxContainer` guard; `restartManaged` start-leg context at L2970–L2975 and L3021–L3025.
 19. <a id="source-19"></a> [cmd/yoloctl/agentbox.go](../../cmd/yoloctl/agentbox.go#L2288-L2327) — manifest-only notice and shared create/copy guard; `savedDeclarationError` calls in cmd/yoloctl/agentbox_reconcile.go at L1063 and L1186.

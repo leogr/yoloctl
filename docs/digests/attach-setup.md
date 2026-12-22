@@ -2,6 +2,7 @@
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; late detach at `658ead276` and accompanying changes; re-read cited sources when changing behavior. Source symbols re-read at `eddfb42a14f31c9f8d85069f2a861931367da86d`. Native start inventory re-read at `44534e62` and accompanying changes. Lifecycle fact capture checked at `40e50190` and accompanying changes. Post-handoff signal regression re-read at `1da000dbbfe7e958ea3aa225c8be0c32d9244fd2` and accompanying changes.
 Updated worker and controller anchors checked at `eb2f9469` and accompanying changes.
+Forward inventory anchors checked at `507b9c8c4439` and accompanying changes.
 
 [FACT] `box.attach` (box attach/use, root attach, managed, passthrough and
 guarded chat attachments) is the only operation registered as `EffectGated`
@@ -120,12 +121,12 @@ original view stays open. [25](#source-25)
 12. <a id="source-12"></a> [cmd/yoloctl/attach_signal_test.go](../../cmd/yoloctl/attach_signal_test.go#L1) — CLI-path signal regressions before and after handoff; `reportClientDetached`, `exitDetached` in `controller_client.go`/`main.go`.
 13. <a id="source-13"></a> [cmd/yoloctl/signals.go](../../cmd/yoloctl/signals.go#L20) — `commandSignalContext`: first signal forwarded, second cancels.
 14. <a id="source-14"></a> [Worker setup marker](../../cmd/yoloctl/controller_internal.go#L677-L682) — owned attach budget selection.
-15. <a id="source-15"></a> [Start inventory selector](../../internal/agentbox/openshell_start_inventory.go#L12-L24) — all-box inventory and caller context.
+15. <a id="source-15"></a> [Start inventory selector](../../internal/agentbox/openshell_start_inventory.go#L15-L65) — `nativeStartForwardInventory` selects the caller's context and `preflightDeclaredForwards` checks the resulting services.
 16. <a id="source-16"></a> [Initial and repeated qualification](../../internal/agentbox/openshell_policy_restart_linux.go#L79-L120) — saved-policy qualification reused by `NativePreparedStart`.
 17. <a id="source-17"></a> [Generation start preflight](../../internal/agentbox/openshell_generation_start_linux.go#L160-L187) — independent read; `readServiceInventory` in vmservice inventory_bounded.go owns the two-minute capture.
 18. <a id="source-18"></a> [Missing container attach](../../cmd/yoloctl/session_client.go#L593-L603) — reconcile before session launch.
 19. <a id="source-19"></a> [Native create transaction wiring](../../internal/agentbox/openshell_create_linux.go#L155-L176) — checks before reservation.
-20. <a id="source-20"></a> [Native create forward qualification](../../internal/agentbox/openshell_create_linux.go#L554-L573) — owned inventory, retained and conflicting services.
+20. <a id="source-20"></a> [Native create forward qualification](../../internal/agentbox/openshell_create_linux.go#L570-L578) — `preflightNativeCreateForwards` requires withdrawal of retained services.
 
 21. <a id="source-21"></a> [Lifecycle fact publication](../../cmd/yoloctl/space_operation.go#L218-L239) — worker role synchronization and release.
 22. <a id="source-22"></a> [Acknowledged handoff](../../internal/controller/server.go#L748-L788) — release of the originating admission before dispatch.

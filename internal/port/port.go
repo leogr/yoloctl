@@ -180,11 +180,16 @@ func assertNoConflict(ctx context.Context, c *container.Client, spec Spec) error
 	}
 	for _, s := range active {
 		if s.HostPort == spec.HostPort {
-			return fmt.Errorf("%w: host port %d already mapped by agentbox %s (container port %d)",
-				ErrPortInUse, spec.HostPort, s.Agentbox, s.ContainerPort)
+			return s.AlreadyMappedError()
 		}
 	}
 	return nil
+}
+
+// AlreadyMappedError identifies the existing mapping that blocks a direct forward.
+func (s Spec) AlreadyMappedError() error {
+	return fmt.Errorf("%w: host port %d already mapped by agentbox %s (container port %d)",
+		ErrPortInUse, s.HostPort, s.Agentbox, s.ContainerPort)
 }
 
 // Unforward removes each retained service for this mapping using its actual
