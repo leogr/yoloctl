@@ -157,13 +157,11 @@ func exportSpace(cmd *cobra.Command, args []string) (result error) {
 		return err
 	}
 	wasRunning := found && inst.Status == "Running"
-	if err := startControllerSpace(cmd.Context(), boot, false, nil, cmd.ErrOrStderr()); err != nil {
-		return err
-	}
+	restoreBeforeStart := !found || inst.Status == "Stopped"
 	// A host-only resume reopens admission without restarting the controller or
 	// interrupting unrelated read/attach streams. A previously stopped VM is
-	// returned to its original stopped state through the shared lifecycle.
-	defer func() {
+	// returned to its original stopped state even if temporary startup fails.
+	restoreVMState := func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
 		var recovery error
@@ -175,7 +173,16 @@ func exportSpace(cmd *cobra.Command, args []string) (result error) {
 		if recovery != nil {
 			result = errors.Join(result, fmt.Errorf("restore VM state after export: %w", recovery))
 		}
-	}()
+	}
+	if restoreBeforeStart {
+		defer restoreVMState()
+	}
+	if err := startControllerSpace(cmd.Context(), boot, false, nil, cmd.ErrOrStderr()); err != nil {
+		return err
+	}
+	if !restoreBeforeStart {
+		defer restoreVMState()
+	}
 	if err := controllerControl(cmd.Context(), boot, "control.drain", cmd.ErrOrStderr()); err != nil {
 		return err
 	}

@@ -1,7 +1,7 @@
 # Space archives and restore
 
 Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying fixes; audit rules payload `eddfb42a14f31c9f8d85069f2a861931367da86d`; archive-path expansion `1d265df3` and accompanying changes; grow guard `1d265df3cfae49026ec4202fe88e9cce83ad1ca9`; native links `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; re-read cited sources when changing behavior.
-Import source handling re-read at `5e00f928a404fb7027186acd35df045a548ff1c8` and accompanying changes. Export progress verified at `f03e70a9` and accompanying changes. Chat archive conversion to the VM service verified at `017926b0a` and accompanying changes.
+Import source handling and temporary export startup recovery re-read at `5e00f928a404fb7027186acd35df045a548ff1c8` and accompanying changes. Export progress verified at `f03e70a9` and accompanying changes. Chat archive conversion to the VM service verified at `017926b0a` and accompanying changes.
 
 [FACT] Host-only `space export SPACE ARCHIVE.tar.gz` stores a version-3
 manifest, `state.tar` and a separate [host-definition part](space-host-definitions.md)
@@ -25,8 +25,11 @@ stopped workloads; `--stop` explicitly stops consumers through shared teardown.
 The native exporter takes the VM operation lock and verifies native storage.
 Export refuses while a [data disk grow](data-disk-grow.md) is pending, since
 its temporary start would perform it [17](#source-17).
-A previously running controller resumes admission without restarting workers;
-a previously stopped VM is stopped afterward. Boxes are never automatically
+A previously running controller resumes admission without restarting workers
+after successful startup; a previously stopped VM is stopped afterward,
+including when temporary startup fails. Only an absent or stopped VM gets
+restoration registered before startup. For other VM states, export registers
+restoration only after successful startup. Boxes are never automatically
 restarted. Resume cannot clear uncertain receipts or a receipt-storage failure.
 [1](#source-1) [3](#source-3) [4](#source-4)
 
@@ -184,7 +187,7 @@ and stopped-space export; `SMOKE_IMPORT_BACKEND` selects cross-adapter restore; 
 18. <a id="source-18"></a> [Audit rules archive](../../internal/spacearchive/audit.go#L18) — `writeAuditRuleState`, `auditArchiveReader`; state.go reads `audit-rules/` beside `accounts` and `chat`.
 
 19. <a id="source-19"></a> [Import transform](../../internal/controller/chat.go#L27-L110) — `ReidentifyImportedChat`, `ArchivedChatServer` and `ImportedChatRoom`; tests in chat_import_room_test.go.
-20. <a id="source-20"></a> [Export progress](../../cmd/yoloctl/space_archive.go#L197-L287) — `exportSpace`, `spaceExportProgress`, `writeExclusiveArchive`.
+20. <a id="source-20"></a> [Export progress](../../cmd/yoloctl/space_archive.go#L204-L294) — `exportSpace`, `spaceExportProgress`, `writeExclusiveArchive`.
 21. <a id="source-21"></a> [Payload passes](../../internal/spacearchive/archive.go#L99-L160) — `WriteWithProgress`, `writePart`.
 22. <a id="source-22"></a> [Native box-data state](../../internal/spacearchive/box_data.go#L25-L74) — writer, link validation and restore; `TestImportNeverFollowsAnArchivedLink`.
 23. <a id="source-23"></a> [Imported chat projections](../../internal/managedchat/archive_member.go#L17) — generated credential files and ownership.
