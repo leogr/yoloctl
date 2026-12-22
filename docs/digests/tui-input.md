@@ -13,7 +13,7 @@ submits `strings.Fields` argv without shell interpretation. Completion runs the
 same binary's Cobra `__complete`, parses descriptions/directives and uses a
 two-second deadline, always off the event loop: Tab with no matching shown
 suggestion completes when its answer arrives for the same line, unless the
-menu was steered since.
+menu was steered since. A new word shows no list until its own arrives.
 [2](#source-2) [3](#source-3) [20](#source-20) [39](#source-39)
 
 [FACT] The palette ends with the bold, right-aligned `(space)` label. Command

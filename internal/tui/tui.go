@@ -1944,6 +1944,11 @@ func (m *model) refreshSuggestions(ask bool) {
 	if !ok {
 		return
 	}
+	if last == "" {
+		// Every entry of the last word's list extends an empty word: a Tab
+		// before the answer would insert one of them.
+		m.sugg, m.suggSel = nil, 0
+	}
 	askCompletion(m, m.suggestionsCommand(line, words, last, false))
 }
 

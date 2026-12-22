@@ -145,3 +145,35 @@ func TestLateTabAnswerCompletesWithTheListShown(t *testing.T) {
 		t.Fatalf("the answer did not complete the line with the list shown: %q", line)
 	}
 }
+
+// Until the next word's list arrives, the last word's is gone: a Tab in
+// between never writes the finished word again.
+func TestTabBeforeTheNextListRepeatsNoWord(t *testing.T) {
+	oldAsk := askCompletion
+	t.Cleanup(func() { askCompletion = oldAsk })
+	askCompletion = func(*model, tea.Cmd) {} // every answer is still on its way
+	tab := tea.KeyPressMsg{Code: tea.KeyTab}
+	for name, tc := range map[string]struct {
+		draft string
+		first func(m *model)
+	}{
+		"Tab":             {"box st", func(m *model) { _, _ = m.Update(tab) }},
+		"late Tab answer": {"box st", func(m *model) { _, _ = m.Update(tabCompletionMsg{Line: "box st", Value: "stop "}) }},
+		"typed space":     {"box stop", func(m *model) { _, _ = m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}) }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newTestModel(t, 80, 24)
+			m.focusPalette = true
+			m.pal.Insert(tc.draft)
+			m.sugg, m.suggSel = candidates("start", "stop"), 1
+			tc.first(m)
+			if line, _ := m.pal.Line(); line != "box stop " {
+				t.Fatalf("fixture: line %q", line)
+			}
+			_, _ = m.Update(tab)
+			if line, _ := m.pal.Line(); line != "box stop " {
+				t.Fatalf("Tab before the next list gives %q", line)
+			}
+		})
+	}
+}
