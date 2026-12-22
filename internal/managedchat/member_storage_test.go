@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/layout"
+	"github.com/leogr/yoloctl/internal/safepath"
 )
 
 func TestEnrollmentPreservesFoldersAndIsolatesSuccessiveClientStores(t *testing.T) {
@@ -181,6 +182,105 @@ func TestFailedEnrollmentClearsUnpublishedBindBeforeRetry(t *testing.T) {
 	}
 	if projection, err := s.Projection(box); err != nil || projection == nil || projection.MemberMount != MemberDataMount {
 		t.Fatalf("retry did not publish the enrolled member: %+v, %v", projection, err)
+	}
+}
+
+// The controller stops after a re-enrolled box's folder is written and before
+// the room is saved. chat ensure must still finish the room's other changes,
+// and the folder waits for that box's next enrollment.
+func TestRevokedCleanupLeavesAnInterruptedEnrollment(t *testing.T) {
+	setup := func(t *testing.T) (Store, Inventory, *Room, Box, string) {
+		t.Helper()
+		s, inventory := fixture(t)
+		inventory.Declarations["reviewer"] = NewID()
+		room := ensure(t, s, inventory)
+		coder := Box{Name: "coder", ID: inventory.Declarations["coder"]}
+		room, err := s.Enroll(coder, room.Generation, inventory)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if room, err = s.Revoke("coder", room.Generation, inventory); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.ClearRevokedProjections(room); err != nil {
+			t.Fatal(err)
+		}
+		interrupted := s
+		interrupted.write = func(root, rel string, raw []byte, mode os.FileMode, uid, gid int) error {
+			if rel == layout.ChatManifest {
+				panic("controller stopped")
+			}
+			return safepath.WriteFileOwned(root, rel, raw, mode, uid, gid)
+		}
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Fatal("the enrollment was not interrupted")
+				}
+			}()
+			_, _ = interrupted.Enroll(coder, room.Generation, inventory)
+		}()
+		if room, err = s.Load(); err != nil {
+			t.Fatal(err)
+		}
+		return s, inventory, room, coder, filepath.Join(s.Disk, "box-data", coder.Name, MemberDataFolder, memberOwnerFile)
+	}
+
+	t.Run("unpublished owner", func(t *testing.T) {
+		s, inventory, room, coder, marker := setup(t)
+		before, err := os.ReadFile(marker)
+		if err != nil {
+			t.Fatal(err)
+		}
+		room, err = s.Enroll(Box{Name: "reviewer", ID: inventory.Declarations["reviewer"]}, room.Generation, inventory)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.ClearRevokedProjections(room); err != nil {
+			t.Fatalf("another box's enrollment and chat ensure stay blocked: %v", err)
+		}
+		if after, err := os.ReadFile(marker); err != nil || !bytes.Equal(after, before) {
+			t.Fatalf("cleanup changed the interrupted enrollment: %s, %v", after, err)
+		}
+		if room, err = s.Enroll(coder, room.Generation, inventory); err != nil {
+			t.Fatalf("the box cannot enroll again: %v", err)
+		}
+		if err := s.ClearRevokedProjections(room); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Verify(room); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	// Every other marker the room does not own is still refused.
+	other := func(r Room, member, box string) []byte {
+		return encodeMemberOwner(&r, Member{ID: member, BoxID: box}, true)
+	}
+	for name, change := range map[string]func(*Room, Box) []byte{
+		"malformed":              func(*Room, Box) []byte { return []byte("{}") },
+		"extra field":            func(r *Room, b Box) []byte { return append(other(*r, NewID(), b.ID), ' ') },
+		"another room":           func(r *Room, b Box) []byte { n := *r; n.ID = NewID(); return other(n, NewID(), b.ID) },
+		"another disk":           func(r *Room, b Box) []byte { n := *r; n.DiskID = NewID(); return other(n, NewID(), b.ID) },
+		"the person":             func(r *Room, b Box) []byte { return other(*r, r.Human.ID, b.ID) },
+		"the server":             func(r *Room, b Box) []byte { return other(*r, r.Server.ID, b.ID) },
+		"a member's other box":   func(r *Room, _ Box) []byte { return other(*r, r.Members[0].ID, NewID()) },
+		"a box without a claim":  func(r *Room, _ Box) []byte { return other(*r, NewID(), NewID()) },
+		"an invalid member name": func(r *Room, b Box) []byte { return other(*r, "coder", b.ID) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _, room, coder, marker := setup(t)
+			raw := change(room, coder)
+			if err := os.WriteFile(marker, raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.ClearRevokedProjections(room); err == nil || !strings.Contains(err.Error(), "unknown owner") {
+				t.Fatalf("cleanup accepted a marker it does not own: %v", err)
+			}
+			if after, err := os.ReadFile(marker); err != nil || !bytes.Equal(after, raw) {
+				t.Fatalf("a refused cleanup changed the marker: %s, %v", after, err)
+			}
+		})
 	}
 }
 

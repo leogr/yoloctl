@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/leogr/yoloctl/internal/boxdata"
 	"github.com/leogr/yoloctl/internal/layout"
@@ -241,7 +242,37 @@ func (s Store) clearRevokedProjection(r *Room, m Member) error {
 	if err := s.clearLegacyMember(legacy, false); err != nil {
 		return err
 	}
+	if unpublished, err := s.unpublishedProjection(r, m.Name); err != nil || unpublished {
+		return err
+	}
 	return s.clearOwnedBoxProjection(r, m)
+}
+
+// unpublishedProjection reports whether a box's chat folder belongs to an
+// enrollment that stopped before its member reached the room ledger. Only the
+// box's next enrollment recovers such a folder; see recoverUnpublishedMember.
+func (s Store) unpublishedProjection(r *Room, box string) (bool, error) {
+	native, err := layout.BoxDataLeafRelative(box, MemberDataFolder)
+	if err != nil {
+		return false, err
+	}
+	raw, err := privateFile(s.Disk, filepath.Join(native, memberOwnerFile), 4096, os.Geteuid(), os.Getegid())
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var owner memberOwnerRecord
+	if json.Unmarshal(raw, &owner) != nil || layout.ValidateIdentity(owner.Member) != nil ||
+		!memberOwnerMatches(raw, r, Member{ID: owner.Member, BoxID: owner.Box}) ||
+		owner.Member == r.Human.ID || owner.Member == r.Server.ID ||
+		slices.ContainsFunc(r.Members, func(m Member) bool { return m.ID == owner.Member }) {
+		return false, nil
+	}
+	// The folder's claim must name the same box, as when enrolling it again.
+	_, err = s.ReadParticipantFolders(Box{Name: box, ID: owner.Box})
+	return err == nil, nil
 }
 
 func (s Store) clearOwnedBoxProjection(r *Room, m Member) error {

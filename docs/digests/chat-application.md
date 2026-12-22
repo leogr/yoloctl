@@ -21,6 +21,9 @@ collision fallbacks. Private `identity.json` maps authenticated identities;
 nicknames confer no authority. Client files publish before server TOML. Revoked
 recovery files remain until server ACL denial and client disconnection are
 confirmed. The controller then clears the exact credential leaf in place. [3](#source-3)
+A leaf that belongs to the box's newer enrollment, interrupted before the room
+was saved, is left for the box's next enrollment and blocks no other change.
+[21](#source-21)
 
 [FACT] Controller-derived operator roles, persistent human nicknames and
 identity-guarded participant attachment use the existing native lifecycle;
@@ -76,3 +79,4 @@ SQLite quiescence or graphical fidelity; isolated host validation remains requir
 18. <a id="source-18"></a> [Real control interoperability](../../internal/managedchat/airc_integration_test.go#L22) — `TestRealAIRCControlContract`; opt-in published server, stubbed local peer verification.
 19. <a id="source-19"></a> [Imported room](../../internal/controller/chat.go#L87-L110) — `ImportedChatRoom`; `ensureManagedChatService` in cmd/yoloctl/chat_service.go starts it after storage checks.
 20. <a id="source-20"></a> [Imported room regression](../../internal/controller/chat_import_room_test.go#L67) — `TestImportedChatRoomIsAlwaysTheVMService`.
+21. <a id="source-21"></a> [Interrupted enrollment](../../internal/managedchat/member_storage.go#L237-L276) — `clearRevokedProjection`, `unpublishedProjection`; `TestRevokedCleanupLeavesAnInterruptedEnrollment` in member_storage_test.go.
