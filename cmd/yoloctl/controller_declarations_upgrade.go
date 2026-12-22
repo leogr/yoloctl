@@ -215,8 +215,9 @@ func upgradeOneDeclaration(ctx context.Context, space, name string, server manag
 	return row, nil
 }
 
+// checkUpgradeReplacementIdentity lets no agent change except the removed Gemini.
 func checkUpgradeReplacementIdentity(identity agentbox.UpgradeIdentity, cfg *agentbox.Config) error {
-	if identity.Name != cfg.Name || identity.Space != cfg.Space || identity.ID != cfg.ID || identity.Agent != cfg.Agent {
+	if identity.Name != cfg.Name || identity.Space != cfg.Space || identity.ID != cfg.ID || identity.Agent != cfg.Agent && !usesRemovedGemini(identity.Agent) {
 		return errors.New("corrective edit cannot change the box identity or agent")
 	}
 	return nil

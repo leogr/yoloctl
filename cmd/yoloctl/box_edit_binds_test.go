@@ -212,7 +212,7 @@ func TestBoxEditChangesTheAgent(t *testing.T) {
 }
 
 // A corrective edit of a declaration that cannot be read changes the workdir
-// and the account the same way. It never changes the agent.
+// and the account the same way. It never changes an agent that still exists.
 func TestCorrectiveEditSettlesTheBinds(t *testing.T) {
 	fakeVMCommands(t)
 	first, second := canonicalTempDir(t), canonicalTempDir(t)
@@ -253,6 +253,65 @@ func TestCorrectiveEditSettlesTheBinds(t *testing.T) {
 			}
 			if err != nil || !strings.Contains(string(saved), "canonical: "+second) || strings.Contains(string(saved), first) {
 				t.Fatalf("got %v, saved:\n%s", err, saved)
+			}
+		})
+	}
+}
+
+// A box of the removed Gemini agent keeps its name, account and settings, and
+// gets an agent that exists. Its declaration may still be of schema 1.
+func TestCorrectiveEditReplacesTheRemovedGeminiAgent(t *testing.T) {
+	fakeVMCommands(t)
+	project := canonicalTempDir(t)
+	own := agentbox.Mount{Source: "/var/lib/yoloctl/account-state/main/gemini", Target: "/home/sandbox/.gemini"}
+	typed := agentbox.Mount{Source: project, Target: own.Target}
+	user := agentbox.Mount{Source: project, Target: "/srv/project"}
+	for _, tc := range []struct {
+		name, schema, agent, refused string
+		mounts, want                 []agentbox.Mount
+	}{
+		{name: "from schema 1", schema: "schema_version: 1", agent: "codex"},
+		{name: "from schema 2", schema: "schema_version: 2", agent: "codex"},
+		{name: "same agent", schema: "schema_version: 1", agent: "gemini", refused: "the Gemini CLI was removed"},
+		{name: "unknown agent", schema: "schema_version: 1", agent: "nobody", refused: "nobody"},
+		{name: "own mount", schema: "schema_version: 1", agent: "codex", mounts: []agentbox.Mount{own, user}, want: []agentbox.Mount{user}},
+		{name: "own mount, schema 2", schema: "schema_version: 2", agent: "codex", mounts: []agentbox.Mount{own, user}, want: []agentbox.Mount{user}},
+		{name: "own mount, agent with the same folder", schema: "schema_version: 1", agent: "agy", mounts: []agentbox.Mount{own, user}, want: []agentbox.Mount{user}},
+		{name: "typed source", schema: "schema_version: 1", agent: "codex", mounts: []agentbox.Mount{typed}, want: []agentbox.Mount{typed}},
+		{name: "typed target", schema: "schema_version: 1", agent: "codex", mounts: []agentbox.Mount{{Source: own.Source, Target: "/srv/state"}}, refused: "intersects"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := sessionStepFixture(t, "claude")
+			saveSpaceForTest(t, "work", project, spaceconfig.Mount{Source: project, Writable: true})
+			f.cfg.Workdir = agentbox.Workdir{Mode: agentbox.WorkdirModeHost, Source: project, Canonical: project}
+			f.cfg.Mounts = tc.mounts
+			body, err := strictyaml.Marshal(f.cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			path, err := layout.BoxPath("work", "coder")
+			if err != nil {
+				t.Fatal(err)
+			}
+			stored := strings.Replace(string(body), "agent: claude", "agent: gemini", 1)
+			stored = strings.Replace(stored, "schema_version: 2", tc.schema, 1)
+			if err := os.WriteFile(path, []byte(stored), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			apply, _ := editFixture(t, []byte(stored))
+			err = apply(controller.Principal{}, []byte(strings.Replace(string(body), "agent: claude", "agent: "+tc.agent, 1)))
+			if tc.refused != "" {
+				if saved, _ := os.ReadFile(path); err == nil || !strings.Contains(err.Error(), tc.refused) || string(saved) != stored {
+					t.Fatalf("got %v, saved:\n%s", err, saved)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			saved, err := agentbox.Load("work", "coder")
+			if err != nil || saved.Agent != tc.agent || saved.ID != f.cfg.ID || saved.Account != f.cfg.Account || saved.Workdir != f.cfg.Workdir || !slices.Equal(saved.Mounts, tc.want) {
+				t.Fatalf("saved %+v, %v", saved, err)
 			}
 		})
 	}

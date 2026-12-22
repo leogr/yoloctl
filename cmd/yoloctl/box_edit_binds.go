@@ -77,6 +77,10 @@ func settleEditedBinds(previous, cfg *agentbox.Config, workdir string) error {
 // generatedStateMount is the mount applyAgentStateMount gives cfg, if any.
 func generatedStateMount(cfg *agentbox.Config) (agentbox.Mount, bool) {
 	profile, err := agentprofile.Lookup(cfg.Agent)
+	if err != nil && cfg.Agent == "gemini" {
+		// The agent is gone, but the declarations of old boxes keep its mount.
+		profile, err = &agentprofile.Profile{StateContainerPath: "/home/sandbox/.gemini"}, nil
+	}
 	if !cfg.HasAgent() || err != nil {
 		return agentbox.Mount{}, false
 	}

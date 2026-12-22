@@ -126,7 +126,8 @@ a conversion target blocks that batch before consent reuse or movement. The
 worker keeps other readable declarations available to the independent service
 move. A selected host corrective edit validates the replacement and preserves
 the original name, space, agent and declaration ID or its absence, without
-applying runtime changes. Conflicting identities require the original
+applying runtime changes. Only the removed Gemini agent may be replaced, by an
+agent that validates. Conflicting identities require the original
 declaration and matching data from a consistent backup.
 [49](#source-49) [50](#source-50) [51](#source-51)
 
