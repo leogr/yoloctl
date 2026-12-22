@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/leogr/yoloctl/internal/accountstate"
 	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/safepath"
@@ -165,6 +167,29 @@ func nativeAuthWrites(target accountAuthTarget, doc authImportDocument) ([]authI
 		return nil, err
 	}
 	return []authImportFile{{Path: target.profile.Auth.CredentialFile, Data: doc.Native}}, nil
+}
+
+// writeNativeAuth replaces the login files in order. With more than one, every
+// destination is checked before the first write: a later one that can't be
+// replaced must not cost the earlier files.
+func writeNativeAuth(ctx context.Context, target accountAuthTarget, writes []authImportFile) error {
+	request := func(action string, file authImportFile) error {
+		_, err := accountStateOperation(ctx, target.space, accountstate.Request{Action: action, Account: target.name, Agent: target.profile.Name, Path: file.Path, Data: file.Data})
+		return err
+	}
+	if len(writes) > 1 {
+		for _, write := range writes {
+			if err := request("check-write", authImportFile{Path: write.Path}); err != nil {
+				return err
+			}
+		}
+	}
+	for _, write := range writes {
+		if err := request("write", write); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func defaultAnthropicImportDir(target accountAuthTarget) (string, error) {

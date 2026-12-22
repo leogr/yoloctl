@@ -1079,6 +1079,47 @@ func TestGuestWriteFailureHidesPrivateNames(t *testing.T) {
 	}
 }
 
+// check-write tells what write would refuse, and changes nothing: a directory
+// at the name, or a parent that is no directory. A link would be replaced and a
+// missing folder created, so both pass.
+func TestGuestCheckWriteFindsWhatWriteCannotReplace(t *testing.T) {
+	f := newGuestFixture(t)
+	f.must("check-write", withPath("anthropic/credentials/work.json"))
+	if exists(filepath.Join(f.root, "personal")) {
+		t.Fatal("the check created the account")
+	}
+	f.must("mkdir")
+	credentials := filepath.Join(f.leaf(), "anthropic/credentials")
+	if err := os.MkdirAll(filepath.Join(credentials, "folder.json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(credentials, "file.json"), []byte("kept"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("folder.json", filepath.Join(credentials, "link.json")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"file.json", "link.json", "new.json", "missing/new.json"} {
+		f.must("check-write", withPath("anthropic/credentials/"+name))
+	}
+	before := entries(t, credentials)
+	for path, want := range map[string]error{
+		"anthropic/credentials/folder.json":        unix.EISDIR,
+		"anthropic/credentials/file.json/new.json": unix.ENOTDIR,
+	} {
+		if err := f.refuse("check-write", withPath(path)); !errors.Is(err, want) || strings.Contains(err.Error(), ".json") {
+			t.Errorf("%s: %v", path, err)
+		}
+		_ = f.refuse("write", withPath(path), withData([]byte("new")))
+	}
+	if after := entries(t, credentials); !slices.Equal(before, after) {
+		t.Fatalf("the check changed the folder: %q, then %q", before, after)
+	}
+	if got, err := os.ReadFile(filepath.Join(credentials, "file.json")); err != nil || string(got) != "kept" {
+		t.Fatalf("the check changed a file: %q, %v", got, err)
+	}
+}
+
 // A removal that fails below the account names no entry it met.
 func TestGuestRemoveFailureHidesPrivateNames(t *testing.T) {
 	if os.Geteuid() == 0 {

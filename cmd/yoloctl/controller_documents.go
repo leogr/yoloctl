@@ -14,7 +14,6 @@ import (
 	"syscall"
 
 	"github.com/leogr/yoloctl/internal/account"
-	"github.com/leogr/yoloctl/internal/accountstate"
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/container"
@@ -404,10 +403,8 @@ func applyControllerAuthImport(ctx context.Context, req controller.Request) (res
 	if err := accountStopUsers(ctx, target.space, target.name, false, os.Stderr); err != nil {
 		return err
 	}
-	for _, write := range writes {
-		if _, err := accountStateOperation(ctx, target.space, accountstate.Request{Action: "write", Account: target.name, Agent: target.profile.Name, Path: write.Path, Data: write.Data}); err != nil {
-			return err
-		}
+	if err := writeNativeAuth(ctx, target, writes); err != nil {
+		return err
 	}
 	destination := target.authFilePath()
 	if len(doc.NativeFiles) > 0 {

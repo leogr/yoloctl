@@ -257,10 +257,8 @@ Native import refuses to overwrite state used by a running box.
 				return err
 			}
 			cliInfo(logging.Box, "importing %s", doc.Source)
-			for _, write := range writes {
-				if _, err := accountStateOperation(cmd.Context(), target.space, accountstate.Request{Action: "write", Account: target.name, Agent: target.profile.Name, Path: write.Path, Data: write.Data}); err != nil {
-					return err
-				}
+			if err := writeNativeAuth(cmd.Context(), target, writes); err != nil {
+				return err
 			}
 			cliInfo(logging.Box, "imported %s login into account %s (%s)", target.profile.Name, target.name, target.stateDir)
 			return nil

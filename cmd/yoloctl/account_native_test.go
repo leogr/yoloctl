@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -53,6 +54,14 @@ func fakeNativeAccounts(t *testing.T) func(string, string) string {
 				return result, err
 			}
 			return result, os.WriteFile(dst, req.Data, 0600)
+		case "check-write":
+			info, err := os.Lstat(filepath.Join(dir, req.Path))
+			if err == nil && info.IsDir() {
+				return result, errors.New("replace file: is a directory")
+			}
+			if err != nil && !os.IsNotExist(err) {
+				return result, err
+			}
 		case "exists":
 			_, err := os.Stat(filepath.Join(dir, req.Path))
 			result.Present = err == nil

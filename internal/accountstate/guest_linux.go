@@ -57,7 +57,7 @@ var (
 
 var guestActions = map[string]bool{
 	"initialize": true, "prepare": true, "verify": true, "remove": true, "mkdir": true, "list": true,
-	"exists": true, "write": true, "statusline": true, "auth-status": true, "resume-file": true,
+	"exists": true, "write": true, "check-write": true, "statusline": true, "auth-status": true, "resume-file": true,
 }
 
 // ServeGuest runs one account-storage request read from in and writes its
@@ -250,7 +250,7 @@ func removeEntry(dir int, name string) error {
 }
 
 // accountOperation runs the actions below one account: list, mkdir, exists,
-// write, statusline, auth-status and resume-file. Only mkdir and write
+// write, check-write, statusline, auth-status and resume-file. Only mkdir and write
 // create; a missing account, leaf or directory is absence for the others.
 func accountOperation(root int, req Request) (Result, error) {
 	create := req.Action == "mkdir" || req.Action == "write"
@@ -345,6 +345,8 @@ func accountOperation(root int, req Request) (Result, error) {
 	switch req.Action {
 	case "write":
 		return Result{}, guestWrite(dir, name, req.Data, req.UID, req.GID)
+	case "check-write":
+		return Result{}, guestCheckWrite(dir, name)
 	case "statusline":
 		var spec StatusLine
 		if err := json.Unmarshal(req.Data, &spec); err != nil {
@@ -444,6 +446,23 @@ func guestWrite(dir int, name string, data []byte, uid, gid int) error {
 	}
 	if err := unix.Fsync(dir); err != nil {
 		return storageErr("sync directory", err)
+	}
+	return nil
+}
+
+// guestCheckWrite refuses, without changing anything, the destination that
+// guestWrite can't replace: a directory. A link is replaced, so it is fine.
+func guestCheckWrite(dir int, name string) error {
+	var st unix.Stat_t
+	err := unix.Fstatat(dir, name, &st, unix.AT_SYMLINK_NOFOLLOW)
+	if errors.Is(err, unix.ENOENT) {
+		return nil
+	}
+	if err == nil && st.Mode&unix.S_IFMT == unix.S_IFDIR {
+		err = unix.EISDIR
+	}
+	if err != nil {
+		return storageErr("replace file", err)
 	}
 	return nil
 }

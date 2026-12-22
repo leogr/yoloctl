@@ -224,3 +224,45 @@ func TestAnthropicImportRejectsAmbiguousJSON(t *testing.T) {
 		})
 	}
 }
+
+// A destination that can't be replaced refuses before the first write: the
+// login that was there stays whole.
+func TestAnthropicImportChecksEveryDestinationBeforeTheFirstWrite(t *testing.T) {
+	files := []string{"configs/work.json", "credentials/work.json", "active_config"}
+	for _, obstructed := range files {
+		t.Run(obstructed, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			t.Setenv("HOME", t.TempDir())
+			native := fakeNativeAccounts(t)
+			mustCreate(t, "personal")
+			source := anthropicHostFixture(t)
+			leaf := filepath.Join(native("personal", "claude"), "anthropic")
+			for _, rel := range files {
+				name := filepath.Join(leaf, rel)
+				if rel == obstructed {
+					if err := os.MkdirAll(name, 0o700); err != nil {
+						t.Fatal(err)
+					}
+					continue
+				}
+				if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(name, []byte("earlier "+rel), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, _, err := execAccount(t, newAccountAuthImportCmd(), "", "personal", "claude", "--anthropic-dir", source); err == nil {
+				t.Fatal("the import accepted a destination that is a directory")
+			}
+			for _, rel := range files {
+				if rel == obstructed {
+					continue
+				}
+				if got, err := os.ReadFile(filepath.Join(leaf, rel)); err != nil || string(got) != "earlier "+rel {
+					t.Errorf("the refused import changed %s: %q, %v", rel, got, err)
+				}
+			}
+		})
+	}
+}
