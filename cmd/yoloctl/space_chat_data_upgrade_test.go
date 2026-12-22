@@ -30,9 +30,9 @@ func TestSpaceUpgradeChatDataPlanDistinguishesAbsenceFromUnverifiedRuntime(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := &agentbox.Config{Name: member.Name, ID: member.BoxID}
+	cfg := &agentbox.Config{Name: member.Name, ID: member.BoxID, SessionCommand: []string{"my-service"}}
 	row := controllerBoxView{
-		State:  boxstate.Box{Name: member.Name, Runtime: boxstate.RuntimeRunning},
+		State:  boxstate.Box{Name: member.Name, Runtime: boxstate.RuntimeRunning, Session: boxstate.SessionInfo{State: boxstate.SessionExited}},
 		Config: cfg, Container: &container.Container{ID: containerID[:12], Name: member.Name},
 	}
 	report := inspectReport{Runtime: &inspectRuntime{
@@ -69,6 +69,14 @@ func TestSpaceUpgradeChatDataPlanDistinguishesAbsenceFromUnverifiedRuntime(t *te
 	plan, err := readChatDataUpgradePlan(t.Context(), boot, io.Discard, chatDataUpgradePlan{})
 	if err != nil || len(plan.Targets) != 1 || plan.Targets[0].Run.ID != containerID || !plan.Targets[0].Running || !inspected {
 		t.Fatalf("legacy runtime plan: %+v, %v", plan, err)
+	}
+	if plan.Targets[0].Workload {
+		t.Fatal("an ended session_command was planned to run again")
+	}
+	row.State.Session.State = boxstate.SessionRunning
+	plan, err = readChatDataUpgradePlan(t.Context(), boot, io.Discard, chatDataUpgradePlan{})
+	if err != nil || len(plan.Targets) != 1 || !plan.Targets[0].Workload {
+		t.Fatalf("running session_command plan: %+v, %v", plan, err)
 	}
 	approved := plan
 	bound := &container.Details{ID: containerID, Running: true, StartedAt: "original run"}

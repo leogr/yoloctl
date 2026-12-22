@@ -43,6 +43,11 @@ func TestPostAutoupdateHintIsALogRecord(t *testing.T) {
 		!strings.Contains(got, "\n  yoloctl box recreate coder --space work\n  yoloctl box inspect coder --space work   # shows") {
 		t.Fatalf("record %q", got)
 	}
+	logs.Reset()
+	warnPostAutoupdateFailure("work", "coder", "", 1)
+	if got := logs.String(); !strings.Contains(got, "yoloctl box recreate coder --space work") || strings.Contains(got, "box inspect") {
+		t.Fatalf("agentless advice %q", got)
+	}
 }
 
 // A listing longer than one record's message limit is split across

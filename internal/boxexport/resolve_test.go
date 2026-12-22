@@ -43,6 +43,8 @@ func TestResolveNamesCopysEffect(t *testing.T) {
 		{out, Options{Contents: true}, "", "merge", out},
 		{file, Options{}, "x", "refuse", ""},
 		{file, Options{Overwrite: true}, "x", "replace", file},
+		{file + "/", Options{Overwrite: true}, "x", "refuse", ""},
+		{out + "/", Options{}, "new.txt", "create", filepath.Join(out, "new.txt")},
 		{file, Options{Contents: true, Overwrite: true}, "", "refuse", ""},
 		{filepath.Join(dir, "link"), Options{Overwrite: true}, "x", "refuse", ""},
 	} {

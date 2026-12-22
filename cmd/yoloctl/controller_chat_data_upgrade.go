@@ -260,8 +260,9 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 	sessionCtx := ctx
 	blocked := blocksModelLaunch(cfg, storedModelNotice(cfg))
 	startAgent := target.Running && cfg.HasAgent() && !blocked
-	if startAgent {
-		// Reconcile records its new run here. The detached start must use
+	startWorkload := target.Workload && len(cfg.SessionCommand) > 0
+	if startAgent || startWorkload {
+		// Reconcile records its new run here. The session start must use
 		// the same record so it cannot start the replacement again after a stop.
 		sessionCtx, err = prepareSessionLaunch(container.WithExpectedRuns(ctx), cfg.Space, cfg.Name, true)
 		if err != nil {
@@ -280,7 +281,12 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 			return err
 		}
 		if err := checkChatDataUpgradeRuntime(target, current); err != nil {
-			return err
+			return fmt.Errorf("%w; run yoloctl space upgrade %s again to review the current targets", err, cfg.Space)
+		}
+		// A retry reads the saved consent, which would start an ended command
+		// again. Refuse while the old container can still be reviewed.
+		if startWorkload && !holderUnitActiveFn(ctx, client, cfg.Name) {
+			return fmt.Errorf("box %s runtime changed since migration consent; run yoloctl space upgrade %s again to review the current targets", cfg.Name, cfg.Space)
 		}
 		if err := retireChatDataUpgradeRun(ctx, client, cfg, current, notice); err != nil {
 			return err
@@ -320,10 +326,13 @@ func migrateOneChatDataBox(ctx context.Context, client *container.Client, store 
 		sessionCtx = agentbox.WithStoppedCreation(sessionCtx)
 	}
 	result, err := reconcileManaged(sessionCtx, lock, client, cfg, notice)
-	if err != nil || !startAgent || (!result.ContainerCreated && !result.ContainerRecreated) {
+	if err != nil || !startAgent && !startWorkload || (!result.ContainerCreated && !result.ContainerRecreated) {
 		return err
 	}
 	lock.Release()
+	if startWorkload {
+		return startRestartedWorkload(sessionCtx, client, cfg.Space, cfg.Name, notice)
+	}
 	return startDetachedAgent(sessionCtx, cfg, notice, true, false, true, sessionStartOptions{})
 }
 

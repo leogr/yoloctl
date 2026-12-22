@@ -450,6 +450,7 @@ func collectRetainedChatInventoryWithRetirements(ctx context.Context, store mana
 				return snapshot, err
 			}
 			target.Run, target.Running = container.RunOf(details), details.Running
+			target.Workload = target.Running && len(box.Config.SessionCommand) > 0 && holderUnitActiveFn(ctx, client, member.Name)
 			if req.FinalStops && target.Running {
 				stop, err := participantStopTarget(store.Space, box.Config, details, room, member)
 				if err != nil {

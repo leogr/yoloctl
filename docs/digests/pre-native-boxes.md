@@ -43,7 +43,8 @@ or attach (or `box set`/`box reconcile` of a box read running before it) whose
 result carries that typed remedy, a person at the terminal is asked once, only
 when a fresh read still shows it pre-native and stopped: "Recreation deletes
 files stored only in the container. Workdir, declared cache and account state
-are preserved. Recreate NAME now? [y/N]". A lost reply, an uncertain result,
+are preserved. Recreate NAME now? [y/N]". For a box declared privileged the
+question names that launch, and an operator is not asked. A lost reply, an uncertain result,
 an unrelated error or an unconfirmed stop asks nothing and keeps its result,
 whatever a later read shows. Default No, EOF and non-interactive use keep the
 refusal. An agentless box cannot honor an agent override. A yes sends

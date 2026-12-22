@@ -39,8 +39,10 @@ type chatDataUpgradeTarget struct {
 	Box, BoxID, Member string
 	Run                container.Run
 	Running            bool
-	Retired            bool
-	ChatFolders        managedchat.ParticipantFolderMoves
+	// Workload is a running session_command, started again in the replacement.
+	Workload    bool `json:",omitempty"`
+	Retired     bool
+	ChatFolders managedchat.ParticipantFolderMoves
 }
 
 type chatDataUpgradeRequest struct {
@@ -422,6 +424,7 @@ func readChatDataUpgradePlan(ctx context.Context, boot *spaceconfig.Bootstrap, n
 				return plan, fmt.Errorf("exact runtime of box %s could not be verified; inspect it and rerun yoloctl space upgrade %s", m.Name, boot.Name)
 			}
 			target.Run, target.Running, target.ChatFolders = current.Run, current.Running, current.ChatFolders
+			target.Workload = target.Running && len(box.Config.SessionCommand) > 0 && box.State.Session.State == boxstate.SessionRunning
 		default:
 			return plan, fmt.Errorf("box %s runtime inventory is unavailable; rerun space upgrade after it can be inspected", m.Name)
 		}

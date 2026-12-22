@@ -52,7 +52,7 @@ func Resolve(destination string, o Options, child string) (Effect, error) {
 	}
 	exists := statErr == nil
 	switch {
-	case !exists && strings.HasSuffix(destination, string(filepath.Separator)):
+	case (!exists || existing.regular()) && strings.HasSuffix(destination, string(filepath.Separator)):
 		e.Kind, e.Reason = "refuse", "destination directory must already exist"
 	case !exists:
 		e.Kind = "create"

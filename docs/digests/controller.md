@@ -6,7 +6,7 @@ Worker drain and opening-exchange fail-safes verified on `608fe76786cd0cd7bfa4ea
 Storage verification route re-read at `b467b7db965825f46b0de9b3b48b992269595df8` and accompanying changes.
 Exec input handling verified at `5e00f928a404fb7027186acd35df045a548ff1c8` and accompanying changes.
 
-Catalog load reuse verified on `5a4b9acf13bce7f18501300ad49117613ee08a91` and accompanying changes.
+Catalog load reuse verified on `5a4b9acf13bce7f18501300ad49117613ee08a91` and accompanying changes. Editor recovery re-read on `1287d0b6c342fdb78f67f396aedc27af67296bbc` and accompanying changes.
 
 [FACT] Public clients reuse the service's Cobra definitions and route registered
 operations to one root controller inside the selected VM. Host clients use a
@@ -108,8 +108,11 @@ mutation lock. Editor save compares declaration/settings bytes and file identity
 catalog digest and boot generation, rejecting concurrent or identical-inode
 replacement. Each worker uses a private catalog snapshot from two matching
 inventories of the read-only host catalog directories. It skips hidden files,
-such as an editor's lock, and refuses symlinks with visible `.yaml` names.
-[9](#source-9) [10](#source-10) [11](#source-11)
+such as an editor's lock, and refuses symlinks with visible `.yaml` names. If
+the local box editor exits with an error or the edited copy cannot be read, the
+client retains a remaining regular file and reports its path without
+dispatching an apply. Account editor local failures still remove the temporary
+copy. [9](#source-9) [10](#source-10) [11](#source-11) [47](#source-47)
 
 [FACT] The worker lazily shares one custom capability load across effective-set
 additions and OCI folder grant calculations. Install planning lazily shares one
@@ -232,3 +235,4 @@ this test seam does not change server authorization. [19](#source-19)
 44. <a id="source-44"></a> [Opening exchange](../../internal/controller/server.go#L351-L385) — `readFrame`, `writeFrame`; `DrainDeadline` and `Exited` on the connection (L1080–L1087), the cancellation before exit in finalization (L1130–L1136), the exit frame write (L1183).
 45. <a id="source-45"></a> [Fail-safe](../../internal/controller/failsafe.go#L9) — `controllerFailSafe`.
 46. <a id="source-46"></a> [Stopped-space diagnostic](../../cmd/yoloctl/view_space_status.go#L15) — preflight wording, pinned lookup and error wrapping.
+47. <a id="source-47"></a> [Local editor recovery](../../cmd/yoloctl/controller_client.go#L320-L384) — `editThroughController`; `controller_edit_recovery_test.go`.

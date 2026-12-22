@@ -80,8 +80,8 @@ refusal and before image work. Every reader then gives the sentence or
 `program_set_damaged`, `box inspect` (its helper reason loses "Apply with"),
 the dry-run plan, the interactive offer (one warning, no prompt, going on as
 after no) and a new session with image drift. So do the stale-session and
-update remedies, `space upgrade`, the native installer lines and the launcher
-warning. A restart remedy and a box that needs no new
+update remedies, `space upgrade`, the native installer lines, the launcher
+warning and the confined-to-privileged launch refusal. A restart remedy and a box that needs no new
 container stay as they are.
 [42](#source-42) [43](#source-43) [44](#source-44) [45](#source-45)
 

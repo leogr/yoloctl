@@ -345,11 +345,17 @@ func editThroughController(cmd *cobra.Command, target controllerTarget, method s
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := runEditor(cmd.Context(), path); err != nil {
-		return err
+	var edited []byte
+	if err = runEditor(cmd.Context(), path); err == nil {
+		edited, err = safepath.ReadFile(filepath.Dir(path), filepath.Base(path), controller.MaxDocument)
 	}
-	edited, err := safepath.ReadFile(filepath.Dir(path), filepath.Base(path), controller.MaxDocument)
 	if err != nil {
+		if method == "box.edit" {
+			if info, statErr := os.Lstat(path); statErr == nil && info.Mode().IsRegular() {
+				retain = true
+				return fmt.Errorf("edits kept at %s: %w", path, err)
+			}
+		}
 		return err
 	}
 	if bytes.Equal(edited, doc.Data) {

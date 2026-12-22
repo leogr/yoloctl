@@ -598,7 +598,7 @@ func resolveCPDestination(p presentedLine) (boxexport.Effect, error) {
 	if err != nil {
 		return boxexport.Effect{}, err
 	}
-	destination, err := expandUserPath(p.args[1])
+	destination, err := expandCopyDestination(p.args[1])
 	if err != nil {
 		return boxexport.Effect{}, err
 	}

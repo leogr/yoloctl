@@ -311,10 +311,11 @@ prepared image and future policy before retiring a runtime. It rechecks the
 approved state under the box guard before preserving ordinary folders at the
 approved sibling names, moving the legacy member directory and preparing the
 AIRC store. Before retirement the worker prepares the session binary for an
-approved running agent. Reconcile records its replacement run and attempts
-one chat connection. The worker releases the box session lock, keeps the
-space lock and requests a detached session bound to the recorded run. A stop
-before startup leaves it stopped. Stopped replacements finish after verified
+approved running agent or active managed workload. A workload that
+ended since consent is refused for a new review before its container is removed. Reconcile records its
+replacement run and attempts one chat connection. The worker releases the box
+session lock, keeps the space lock and starts that session, bound to the
+recorded run. A stop before startup leaves it stopped. Stopped replacements finish after verified
 creation and preparation. Already absent boxes stay absent. This invocation excludes the
 handled names from the later box review. Membership, credentials and server
 history are kept. [18](#source-18) [19](#source-19)
@@ -341,7 +342,7 @@ history are kept. [18](#source-18) [19](#source-19)
 17. <a id="source-17"></a> [Damaged copy](../../cmd/yoloctl/space_upgrade.go#L365) — `classifySpaceUpgradeBox`. Covered by `TestSpaceUpgradeRowOnADamagedCopy`.
 18. <a id="source-18"></a> [Host consent and inventory](../../cmd/yoloctl/space_chat_data_upgrade.go#L63-L336).
 19. <a id="source-19"></a> [Controller retirement and replacement](../../cmd/yoloctl/controller_chat_data_upgrade.go#L30-L57) — `runControllerChatDataUpgrade` holds the space lock.
-    [`migrateOneChatDataBox`](../../cmd/yoloctl/controller_chat_data_upgrade.go#L227-L299) shares the expected run from allocation through detached startup. `TestChatDataUpgradeStartsOnlyTheReplacementAgent` covers running, stopped and absent targets and a stop before startup.
+    [`migrateOneChatDataBox`](../../cmd/yoloctl/controller_chat_data_upgrade.go#L254-L337) shares the expected run from allocation through the session start. `TestChatDataUpgradeStartsOnlyTheReplacementSession` covers running agents and workloads, ended workloads (refused when they end after consent), stopped and absent targets and a stop before startup.
 20. <a id="source-20"></a> [Verified no-replace directory move](../../internal/managedchat/projection_move_linux.go#L18).
 21. <a id="source-21"></a> [VM-local retirement records](../../internal/managedchat/upgrade_retirement.go#L13). `forgetChatRetirementBeforeCreation` clears them at container create dispatch in internal/agentbox/live.go and openshell_create_linux.go.
 22. <a id="source-22"></a> [Replacement completion](../../cmd/yoloctl/space_image_update.go#L125-L136). `hostControllerLifecycle` in cmd/yoloctl/controller_lifecycle.go records retirement after Lima replacement.

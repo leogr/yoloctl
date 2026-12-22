@@ -49,16 +49,21 @@ const (
 // that saved a declaration first reports that with savedDeclarationError.
 type privilegedLaunchError struct {
 	space, box, reason string
+	remedy             string
 	chip               bool // a one-click chip's line, held to the operator's rules
 }
 
 func (e *privilegedLaunchError) Error() string {
-	if e.chip {
-		return fmt.Sprintf("a one-click chip cannot start privileged box %s: %s. Nothing was started; click the chip again to confirm the launch, or start it yourself (yoloctl box start %s --space %s)",
-			e.box, e.reason, e.box, e.space)
+	remedy := e.remedy
+	if remedy == "" {
+		remedy = "start"
 	}
-	return fmt.Sprintf("box operators cannot start privileged box %s: %s; only the host starts it (yoloctl box start %s --space %s), after which operators may use, restart or recreate it while it runs",
-		e.box, e.reason, e.box, e.space)
+	if e.chip {
+		return fmt.Sprintf("a one-click chip cannot start privileged box %s: %s. Nothing was started; click the chip again to confirm the launch, or start it yourself (yoloctl box %s %s --space %s)",
+			e.box, e.reason, remedy, e.box, e.space)
+	}
+	return fmt.Sprintf("box operators cannot start privileged box %s: %s; only the host starts it (yoloctl box %s %s --space %s), after which operators may use, restart or recreate it while it runs",
+		e.box, e.reason, remedy, e.box, e.space)
 }
 
 // guardPrivilegedLaunch authorizes one launch of cfg's container. details and
@@ -76,7 +81,18 @@ func guardPrivilegedLaunch(ctx context.Context, cfg *agentbox.Config, launch pri
 	if inspectErr == nil && continuesPrivilegedRuntime(ctx, cfg, launch, details) {
 		return nil
 	}
-	return asUserError(&privilegedLaunchError{space: cfg.Space, box: cfg.Name, reason: why + launchGap(launch, details, inspectErr), chip: presentedOneClick(ctx)})
+	return privilegedLaunchRefusal(ctx, cfg, launch, details, inspectErr, why)
+}
+
+func privilegedLaunchRefusal(ctx context.Context, cfg *agentbox.Config, launch privilegedLaunch, details *container.Details, inspectErr error, why string) error {
+	var remedy string
+	if cfg.Privileged && inspectErr == nil && details != nil && agentbox.ClassifyRuntime(details).Mode == agentbox.RuntimeModeConfined {
+		if damage := damagedProgramSetFn(cfg.Space); damage != nil {
+			return asUserError(damage)
+		}
+		remedy = "recreate"
+	}
+	return asUserError(&privilegedLaunchError{space: cfg.Space, box: cfg.Name, reason: why + launchGap(launch, details, inspectErr), remedy: remedy, chip: presentedOneClick(ctx)})
 }
 
 // launchGap says why a privileged launch continues no host-started runtime.
@@ -175,7 +191,7 @@ func authorizePrivilegedRestart(ctx context.Context, runtime operatorChatRuntime
 		return ctx, nil
 	}
 	if inspectErr != nil || !runningPrivilegedLaunch(details) {
-		return ctx, asUserError(&privilegedLaunchError{space: space, box: name, reason: why + launchGap(launchRestart, details, inspectErr), chip: presentedOneClick(ctx)})
+		return ctx, privilegedLaunchRefusal(ctx, cfg, launchRestart, details, inspectErr, why)
 	}
 	return context.WithValue(ctx, privilegedRestartKey{}, privilegedRestart{space: space, box: name, id: details.ID}), nil
 }

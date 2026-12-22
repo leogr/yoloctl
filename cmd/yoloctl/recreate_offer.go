@@ -13,9 +13,11 @@ import (
 	"github.com/leogr/yoloctl/internal/agentbox"
 	"github.com/leogr/yoloctl/internal/boxendpoint"
 	"github.com/leogr/yoloctl/internal/boxstate"
+	"github.com/leogr/yoloctl/internal/container"
 	"github.com/leogr/yoloctl/internal/controller"
 	"github.com/leogr/yoloctl/internal/logging"
 	"github.com/leogr/yoloctl/internal/managedchat"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -96,12 +98,18 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 	// No box recreate works on a damaged copy of this VM's box programs: in
 	// place of a prompt, one warning names the space recreation, and the
 	// command goes on as after "no".
-	offer := func(prompt string) (bool, error) {
+	offer := func(facts, question string) (bool, error) {
 		if report.Drift.ProgramSetDamage != "" {
 			cliWarn(logging.Box, "%s", report.Drift.ProgramSetDamage)
 			return false, nil
 		}
-		return promptYesNo(ctx, prompt, cmd.InOrStdin(), cmd.ErrOrStderr())
+		if recreateLaunchesPrivileged(report.Manifest, report.Runtime) {
+			if target.Operator {
+				return false, nil // only the host can: the worker answers the request
+			}
+			facts += "\n" + spaceview.PrivilegedStartWarning
+		}
+		return promptYesNo(ctx, facts+"\n"+question, cmd.InOrStdin(), cmd.ErrOrStderr())
 	}
 	running := report.Identity.RuntimeState == string(boxstate.RuntimeRunning)
 	strategy := report.Drift.Strategy
@@ -111,7 +119,7 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 		if report.Drift.Reason != "" {
 			review += "\n" + report.Drift.Reason
 		}
-		ok, err := offer(fmt.Sprintf("%s\nRecreate box %s now using its saved declaration? [y/N]: ", review, box))
+		ok, err := offer(review, fmt.Sprintf("Recreate box %s now using its saved declaration? [y/N]: ", box))
 		if err != nil || !ok {
 			return err
 		}
@@ -125,11 +133,7 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 		if !launcherRecreateOffered(report.Identity, report.Manifest, report.Drift, kind) {
 			return nil
 		}
-		launch := ""
-		if offerLaunchesPrivileged(report.Manifest, report.Runtime) {
-			launch = privilegedStartWarning + "\n"
-		}
-		ok, err := offer(agentbox.RecreateWarning(target.Space, box) + ".\n" + launch + "Recreate now? [y/N]: ")
+		ok, err := offer(agentbox.RecreateWarning(target.Space, box)+".", "Recreate now? [y/N]: ")
 		if err != nil || !ok {
 			return err
 		}
@@ -139,8 +143,8 @@ func offerRecreateWithin(ctx context.Context, cmd *cobra.Command, target control
 	if running {
 		extra += "; its running session ends"
 	}
-	ok, err := offer(fmt.Sprintf("box %s requires recreation (%s).\nRecreate it now? Its container is replaced: the workdir and the account's native data are kept, other files in the container are lost%s. [y/N]: ",
-		box, report.Drift.Reason, extra))
+	ok, err := offer(fmt.Sprintf("box %s requires recreation (%s).", box, report.Drift.Reason),
+		fmt.Sprintf("Recreate it now? Its container is replaced: the workdir and the account's native data are kept, other files in the container are lost%s. [y/N]: ", extra))
 	if err != nil || !ok {
 		return err
 	}
@@ -226,7 +230,11 @@ func offerLegacyRecreate(cmd *cobra.Command, target controllerTarget, box string
 	if !canOfferSession(report.Identity.Agent, report.Manifest, override) {
 		return refusal
 	}
-	yes, err := promptYesNo(cmd.Context(), legacyRecreatePrompt(box), cmd.InOrStdin(), cmd.ErrOrStderr())
+	privileged := recreateLaunchesPrivileged(report.Manifest, nil)
+	if privileged && target.Operator {
+		return refusal // only the host can
+	}
+	yes, err := promptYesNo(cmd.Context(), legacyRecreatePrompt(box, privileged), cmd.InOrStdin(), cmd.ErrOrStderr())
 	if err != nil {
 		return errors.Join(refusal, err)
 	}
@@ -237,8 +245,12 @@ func offerLegacyRecreate(cmd *cobra.Command, target controllerTarget, box string
 }
 
 // legacyRecreatePrompt is the one confirmation for a pre-native box.
-func legacyRecreatePrompt(box string) string {
-	return "Recreation deletes files stored only in the container. Workdir, declared cache and account state are preserved. Recreate " + box + " now? [y/N]: "
+func legacyRecreatePrompt(box string, privileged bool) string {
+	launch := " "
+	if privileged {
+		launch = "\n" + spaceview.PrivilegedStartWarning + "\n"
+	}
+	return "Recreation deletes files stored only in the container. Workdir, declared cache and account state are preserved." + launch + "Recreate " + box + " now? [y/N]: "
 }
 
 // A stopped box can retire a lost holder's marker before starting fresh.
@@ -273,12 +285,27 @@ func launcherRecreateOffered(id inspectIdentity, manifest *inspectManifest, drif
 	return needs && managed && newSession
 }
 
-// privilegedStartWarning is the ⚠ Confirm popup's sentence for the same launch.
-const privilegedStartWarning = "Starts a privileged box: it runs with access to root in the space VM, which only you can launch."
+// recreateLaunchLine is the line on a privileged launch in the question of a
+// typed box recreate, or "" when it needs none. A box operator gets the
+// launch's refusal in its place: only the host can do what it would ask.
+func recreateLaunchLine(ctx context.Context, cfg *agentbox.Config) (string, error) {
+	if !cfg.Privileged {
+		return "", nil
+	}
+	details, inspectErr := container.New(cfg.Space).Inspect(ctx, cfg.Name)
+	if !hostLaunchAuthority(ctx) {
+		return "", guardPrivilegedLaunch(ctx, cfg, launchRecreate, details, inspectErr)
+	}
+	if inspectErr == nil && runningPrivilegedLaunch(details) {
+		return "", nil
+	}
+	return spaceview.PrivilegedStartWarning + "\n", nil
+}
 
-// offerLaunchesPrivileged is presentWarning's rule for a recreate: declared
-// privileged, and no running launch on the current endpoint to continue.
-func offerLaunchesPrivileged(manifest *inspectManifest, rt *inspectRuntime) bool {
+// recreateLaunchesPrivileged is presentWarning's rule for a recreate: declared
+// privileged, and no running launch on the current endpoint to continue. rt is
+// nil for a box without a running container.
+func recreateLaunchesPrivileged(manifest *inspectManifest, rt *inspectRuntime) bool {
 	continues := rt != nil && rt.Running && rt.RuntimeMode == string(agentbox.RuntimeModePrivileged) && rt.Launcher == boxendpoint.Launcher
 	return manifest != nil && manifest.Privileged && !continues
 }

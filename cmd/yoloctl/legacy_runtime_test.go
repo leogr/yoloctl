@@ -265,9 +265,23 @@ func TestLegacyRecreateOfferAsksOnlyAfterAVerifiedStop(t *testing.T) {
 			}
 		})
 	}
-	recreateOfferInteractive = func(*cobra.Command) bool { return false }
 	var calls []offerCall
-	cmd, errw := offerCmd("y\n")
+	cmd, errw := offerCmd("n\n")
+	privileged := `{"identity":{"runtime":"stopped","legacy_runtime":true},"manifest":{"privileged":true}}`
+	if err := offerLegacyRecreate(cmd, offerTarget(privileged, &calls), "api", nil, refusal); err != refusal ||
+		!strings.HasSuffix(errw.String(), " are preserved.\nStarts a privileged box: it runs with access to root in the space VM, which only you can launch.\nRecreate api now? [y/N]: ") {
+		t.Fatalf("a box declared privileged: %v\n%s", err, errw.String())
+	}
+	cmd, errw = offerCmd("y\n")
+	calls = nil
+	operator := offerTarget(privileged, &calls)
+	operator.Operator = true
+	if err := offerLegacyRecreate(cmd, operator, "api", nil, refusal); err != refusal || errw.Len() != 0 || len(calls) != 1 {
+		t.Fatalf("a box operator, who can't launch it: %v %+v\n%s", err, calls, errw.String())
+	}
+	recreateOfferInteractive = func(*cobra.Command) bool { return false }
+	calls = nil
+	cmd, errw = offerCmd("y\n")
 	if err := offerLegacyRecreate(cmd, offerTarget(stopped, &calls), "api", nil, refusal); err != refusal || len(calls) != 0 || errw.Len() != 0 {
 		t.Fatal("non-interactive caller inspected, prompted or recreated", calls, errw.String(), err)
 	}

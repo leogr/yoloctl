@@ -2,10 +2,16 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/boxendpoint"
+	"github.com/leogr/yoloctl/internal/sandbox"
 	"github.com/spf13/cobra"
 )
 
@@ -64,5 +70,78 @@ func TestBoxRecreateFailsUnlessConfirmed(t *testing.T) {
 	}
 	if _, err := agentbox.Load("default", "coder"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The question of a typed recreate names a privileged launch, unless it
+// continues a running one on the current endpoint. A box operator, who may only
+// continue one, gets the launch's refusal in place of that question.
+func TestBoxRecreateQuestionNamesAPrivilegedLaunch(t *testing.T) {
+	const launch = "Starts a privileged box: it runs with access to root in the space VM, which only you can launch.\n"
+	for _, tc := range []struct {
+		name                          string
+		declared, privileged, running bool // the declaration, then the container
+		named                         bool
+	}{
+		{"confined to privileged", true, false, true, true},
+		{"stopped privileged launch", true, true, false, true},
+		{"running privileged launch", true, true, true, false},
+		{"stays confined", false, false, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupExistingStartFixtureFor(t, "same", "none", "none")
+			cfg, err := agentbox.Load("default", "coder")
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg.Privileged = tc.declared
+			if err := cfg.Save(); err != nil {
+				t.Fatal(err)
+			}
+			args, labels := sandbox.EntrypointArgs("/workdir", false, "sleep", "infinity"), map[string]string{}
+			if tc.privileged {
+				args = sandbox.PrivilegedEntrypointArgs("/workdir")
+				labels = map[string]string{agentbox.LabelRuntimeMode: "privileged", agentbox.LabelLauncher: boxendpoint.Launcher}
+			}
+			state := map[string]any{"Status": "exited", "Running": false}
+			if tc.running {
+				state = map[string]any{"Status": "running", "Running": true, "Pid": 42, "StartedAt": "2026-12-10T00:00:00Z"}
+			}
+			raw, err := json.Marshal([]any{map[string]any{
+				"Id": strings.Repeat("f", 64), "Name": "coder", "Path": args[0], "Args": args[1:], "State": state,
+				"Config": map[string]any{"Labels": labels}, "HostConfig": map[string]any{"Privileged": tc.privileged},
+				"Mounts": []map[string]any{{"Type": "bind", "Source": boxendpoint.BinaryDir, "Destination": boxendpoint.BinaryDir, "RW": false}},
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(os.Getenv("START_TEST_FIXTURE"), "same.json"), raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var errw bytes.Buffer
+			cmd := &cobra.Command{}
+			cmd.SetContext(t.Context())
+			cmd.SetIn(strings.NewReader("n\n"))
+			cmd.SetErr(&errw)
+			if err := recreateAgentbox(cmd, "default", "coder", false, true, true, nil); err == nil || !strings.Contains(err.Error(), "not confirmed") {
+				t.Fatal("a declined recreate:", err)
+			}
+			want := "outside bind mounts is lost.\n"
+			if tc.named {
+				want += launch
+			}
+			if !strings.Contains(errw.String(), want+"continue? [y/N]") {
+				t.Fatalf("the question:\n%s", errw.String())
+			}
+
+			errw.Reset()
+			cmd.SetContext(withControllerPrincipal(t.Context(), testOperator))
+			cmd.SetIn(strings.NewReader("n\n"))
+			err = recreateAgentbox(cmd, "default", "coder", false, true, true, nil)
+			var refused *privilegedLaunchError
+			if errors.As(err, &refused) != tc.named || err == nil || strings.Contains(errw.String(), "[y/N]") == tc.named || strings.Contains(errw.String(), launch) {
+				t.Fatalf("a box operator: %v\n%s", err, errw.String())
+			}
+		})
 	}
 }

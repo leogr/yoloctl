@@ -68,6 +68,16 @@ func TestCPPopupNamesTheResolvedDestination(t *testing.T) {
 	if _, err := presentRunForTUI("box cp review:/tmp/report.txt ./file --space dev", "dev", testDisk, testBoxID, controller.PresentConfirm, []string{warnHostFile}); err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Fatal("an existing file without --overwrite:", err)
 	}
+	// A final slash names a folder, for the popup as for the copy.
+	for _, dest := range []string{"./missing/", "./missing/.", "./file/ --overwrite", "./file/. --overwrite"} {
+		if _, err := presentRunForTUI("box cp review:/tmp/report.txt "+dest+" --space dev", "dev", testDisk, testBoxID, controller.PresentConfirm, []string{warnHostFile}); err == nil || !strings.Contains(err.Error(), "destination directory must already exist") {
+			t.Errorf("%s: %v", dest, err)
+		}
+	}
+	d, err := presentRunForTUI("box cp review:/tmp/report.txt ./dir/ --space dev", "dev", testDisk, testBoxID, controller.PresentConfirm, []string{warnHostFile})
+	if err != nil || len(d.Detail) != 1 || !strings.Contains(d.Detail[0], "Creates "+filepath.Join(project, "dir", "report.txt")+".") {
+		t.Errorf("a folder with a final slash: %q %v", d.Detail, err)
+	}
 }
 
 // The copy resolves its destination again before it starts: a different

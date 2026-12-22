@@ -16,16 +16,23 @@ import (
 	"github.com/leogr/yoloctl/internal/session"
 )
 
-func TestChatDataUpgradeStartsOnlyTheReplacementAgent(t *testing.T) {
+func TestChatDataUpgradeStartsOnlyTheReplacementSession(t *testing.T) {
 	for _, tc := range []struct {
-		name             string
-		running, retired bool
-		stopAfterConnect bool
-		blocked          bool
-		want             string
+		name                 string
+		running, retired     bool
+		finishedAfterConsent bool
+		stopAfterConnect     bool
+		command              bool // no agent, a declared session_command
+		workload             bool // the command ran before the upgrade
+		blocked              bool
+		want                 string
 	}{
 		{name: "running", running: true, retired: true, want: "prepare allocate connect session holder"},
 		{name: "stopped after replacement", running: true, retired: true, stopAfterConnect: true, want: "prepare allocate connect session"},
+		{name: "running workload", running: true, retired: true, command: true, workload: true, want: "prepare allocate connect holder"},
+		{name: "workload stopped after replacement", running: true, retired: true, stopAfterConnect: true, command: true, workload: true, want: "prepare allocate connect"},
+		{name: "workload finished after consent", running: true, command: true, workload: true, finishedAfterConsent: true, want: "prepare"},
+		{name: "ended workload", running: true, retired: true, command: true, want: "allocate connect"},
 		{name: "previously stopped", retired: true, want: "allocate"},
 		{name: "running Pi without provider", running: true, retired: true, blocked: true, want: "allocate"},
 		{name: "initially absent"},
@@ -39,6 +46,13 @@ func TestChatDataUpgradeStartsOnlyTheReplacementAgent(t *testing.T) {
 			if tc.blocked {
 				cfg.Agent, cfg.Model, cfg.AgentSession = "pi", "bare", nil
 			}
+			if tc.command {
+				cfg.Agent, cfg.Account, cfg.AgentSession = "none", "none", nil
+				cfg.SessionCommand = []string{"my-service"}
+				if err := cfg.Save(); err != nil {
+					t.Fatal(err)
+				}
+			}
 			store, inventory := roomRuntimeFixture(t)
 			room, err := ensureManagedRoom(store, chatRuntimeRequest{DefaultHuman: "person", backend: managedchat.ServerBackendVM}, inventory)
 			if err != nil {
@@ -51,7 +65,7 @@ func TestChatDataUpgradeStartsOnlyTheReplacementAgent(t *testing.T) {
 			}
 			member := room.Members[0]
 			plan := chatDataUpgradePlan{Disk: store.DiskID, Room: room.ID}
-			target := chatDataUpgradeTarget{Box: cfg.Name, BoxID: cfg.ID, Member: member.ID, Running: tc.running, Retired: tc.retired}
+			target := chatDataUpgradeTarget{Box: cfg.Name, BoxID: cfg.ID, Member: member.ID, Running: tc.running, Workload: tc.workload, Retired: tc.retired}
 			retirements := managedchat.UpgradeRetirements{Dir: t.TempDir()}
 			if tc.retired {
 				target.Run = container.Run{ID: strings.Repeat("a", 64), StartedAt: "2026-12-10T00:00:00Z", PID: 41}
@@ -71,7 +85,12 @@ func TestChatDataUpgradeStartsOnlyTheReplacementAgent(t *testing.T) {
 			}
 			if err := os.WriteFile(limactl, []byte(`#!/bin/sh
 case "$*" in
+  *'systemctl is-active'*) printf 'inactive\n'; exit 3 ;;
   *'nerdctl inspect'*)
+    if [ -f "$START_TEST_FIXTURE/old-running.json" ]; then
+      cat "$START_TEST_FIXTURE/old-running.json"
+      exit 0
+    fi
     if [ ! -f "$START_TEST_FIXTURE/allocated" ]; then
       printf 'no such container\n' >&2
       exit 1
@@ -135,7 +154,57 @@ exec "$START_TEST_FIXTURE/limactl-fixture" "$@"
 				steps = append(steps, "holder")
 				return writeStartFixtureHolder(dir, spec.LaunchToken)
 			}
-			err = migrateOneChatDataBox(held(t.Context()), container.New(cfg.Space), store, room, member, plan, target, cfg, nil, retirements, io.Discard)
+			client := container.New(cfg.Space)
+			var old *container.Details
+			if tc.finishedAfterConsent {
+				// A pre-launcher container continues to run after its job exits.
+				// Consent saw a live holder. Before this participant's turn,
+				// the job finished. The holder is now inactive (swapBinarySeams).
+				raw, err := os.ReadFile(filepath.Join(dir, "same-running.json"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				legacy := filepath.Join(dir, "old-running.json")
+				raw = []byte(strings.ReplaceAll(string(raw), strings.Repeat("f", 64), strings.Repeat("e", 64)))
+				if err := os.WriteFile(legacy, raw, 0600); err != nil {
+					t.Fatal(err)
+				}
+				old, err = client.Inspect(t.Context(), cfg.Name)
+				if err != nil || old == nil || !old.Running || old.ID != strings.Repeat("e", 64) {
+					t.Fatalf("old participant: %+v, %v", old, err)
+				}
+				target.Run = container.RunOf(old)
+				retire := retireChatDataUpgradeRun
+				t.Cleanup(func() { retireChatDataUpgradeRun = retire })
+				retireChatDataUpgradeRun = func(_ context.Context, _ *container.Client, _ *agentbox.Config, current *container.Details, _ io.Writer) error {
+					if container.RunOf(current) != target.Run {
+						t.Fatal("expected the approved container run")
+					}
+					return os.Rename(legacy, filepath.Join(dir, "old-retired.json"))
+				}
+			}
+			if tc.finishedAfterConsent {
+				// Another container run than the approved one is refused with the
+				// same remedy.
+				other := target
+				other.Run.ID = strings.Repeat("d", 64)
+				err := migrateOneChatDataBox(held(t.Context()), client, store, room, member, plan, other, cfg, old, retirements, io.Discard)
+				if want := "box " + cfg.Name + " runtime changed since migration consent; run yoloctl space upgrade " + cfg.Space + " again to review the current targets"; err == nil || err.Error() != want {
+					t.Fatalf("another run: %v, want %q", err, want)
+				}
+				steps = nil
+			}
+			err = migrateOneChatDataBox(held(t.Context()), client, store, room, member, plan, target, cfg, old, retirements, io.Discard)
+			if tc.finishedAfterConsent {
+				// Refused before the retirement: a saved one would let a retry
+				// start the finished command again.
+				_, kept := os.Stat(filepath.Join(dir, "old-running.json"))
+				if err == nil || !strings.Contains(err.Error(), "changed since migration consent; run yoloctl space upgrade") ||
+					strings.Join(steps, " ") != tc.want || kept != nil || retirements.Read(cfg.ID) != nil {
+					t.Fatalf("finished command: steps=%v, error=%v, old container %v", steps, err, kept)
+				}
+				return
+			}
 			var stopped *container.StoppedDuringOperation
 			if strings.Join(steps, " ") != tc.want || tc.stopAfterConnect && !errors.As(err, &stopped) || !tc.stopAfterConnect && err != nil {
 				t.Fatalf("migration steps=%v, error=%v, want %q", steps, err, tc.want)

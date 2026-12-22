@@ -7,7 +7,10 @@ then prints another when the collector-drop count, the metadata-gap state
 (zero versus nonzero) or retention-gap state changes. Growth of an already
 nonzero metadata-gap counter stays quiet; status/export keep the counters.
 Sliding interval times, page counts and cursors do not produce notices. Each
-completed page advances the cursor even when filtering yields no events. JSONL stdout contains complete retained events, never summaries.
+completed page advances the cursor even when filtering yields no events. A
+finite `audit logs --since` page that hits its event limit before the upper
+cursor reports the limit on stderr and names `audit export` for the same space
+and filters. JSONL stdout contains complete retained events, never summaries.
 [1](#source-1) [2](#source-2)
 
 [FACT] Human headings and repeat endpoints include UTC `YYYY-MM-DD HH:MM:SS`,
@@ -104,5 +107,5 @@ shipped names retain the shipped template even when semantics differ. [5](#sourc
 17. <a id="source-17"></a> [Composed presentation](../../internal/auditui/composition_test.go#L17) — custom and built-in names, selected numeric fields, privacy and shared final folding.
 18. <a id="source-18"></a> [Mandatory extraction](../../internal/audit/config.go#L1) — `Configuration`, `RulesDigest`.
 19. <a id="source-19"></a> [Readability regressions](../../internal/audit/output_readability_test.go#L1) — output-only token parity, current rendering of older messages, duplicate names and retained JSON fields; cmd/yoloctl/audit_test.go `TestAuditFollowMetadataCounterGrowthIsOneDegradedState`.
-20. <a id="source-20"></a> [Audit space observation](../../cmd/yoloctl/audit.go#L521) — observe the VM after a poll failure.
+20. <a id="source-20"></a> [Audit space observation](../../cmd/yoloctl/audit.go#L540) — observe the VM after a poll failure.
 21. <a id="source-21"></a> [Retained results](../../internal/auditui/view.go#L275) — confirmed stop presentation.

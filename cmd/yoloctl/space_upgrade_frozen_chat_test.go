@@ -31,6 +31,7 @@ import (
 	"github.com/leogr/yoloctl/internal/spaceenv"
 	"github.com/leogr/yoloctl/internal/vmwire"
 	"github.com/spf13/cobra"
+	"gopkg.in/yaml.v3"
 )
 
 // Exercise the old declarations captured from df91933d7 against the real
@@ -191,6 +192,47 @@ esac
 			t.Fatalf("old stopped run was not identified: %+v", target)
 		}
 	}
+	// The same member as a running box whose session_command is active, then
+	// ended: only the active one is planned to run again.
+	func() {
+		listed, holder := newBoxStateResolver, holderUnitActiveFn
+		defer func() { newBoxStateResolver, holderUnitActiveFn = listed, holder }()
+		newBoxStateResolver = func() boxstate.Resolver {
+			return boxstate.Resolver{ListContainers: func(context.Context, string) ([]container.Container, error) {
+				return []container.Container{{Name: memberName, ID: cid, Status: "Up"}}, nil
+			}}
+		}
+		workload, err := yaml.Marshal(&agentbox.Config{SchemaVersion: agentbox.SchemaVersion, Name: memberName, ID: member.BoxID, Space: store.Space, Agent: "none", Account: "none",
+			Image: defaultAgentboxImage, Workdir: agentbox.NewEphemeralWorkdir(), Features: []string{"yolo.chat.skill"}, SessionCommand: []string{"my-service"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		running := bytes.Replace(inspect, []byte(`"Pid":0,"Running":false`), []byte(`"Pid":41,"Running":true`), 1)
+		running = bytes.Replace(running, []byte(`"exited"`), []byte(`"running"`), 1)
+		write := func(declaration, engine []byte) {
+			t.Helper()
+			if err := safepath.WriteFile(store.Disk, "config/boxes/"+memberName+".yaml", declaration, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(inspectPath, engine, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write(workload, running)
+		defer write(originals[memberName], inspect)
+		for _, active := range []bool{true, false} {
+			holderUnitActiveFn = func(context.Context, *container.Client, string) bool { return active }
+			snapshot, err := collectRetainedChatInventoryWithRetirements(t.Context(), store, chatUpgradeInventoryRequest{Participants: true}, retirements)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, target := range snapshot.Plan.Targets {
+				if target.Box == memberName && (!target.Running || target.Workload != active) || target.Box != memberName && target.Workload {
+					t.Fatalf("session_command active=%v planned as %+v", active, target)
+				}
+			}
+		}
+	}()
 	boot := &spaceconfig.Bootstrap{Name: store.Space, DiskID: store.DiskID}
 	spaceUpgradeVMInteractive = func(*cobra.Command) bool { return true }
 	readRetainedChatInventory = func(ctx context.Context, _ *retainedChatReader, _ *spaceconfig.Bootstrap, participants bool, approved chatDataUpgradePlan, _ io.Writer) (chatUpgradeInventory, error) {

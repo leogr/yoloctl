@@ -51,3 +51,7 @@ func RGB(r, g, b uint8) Color { return rgb(r, g, b) }
 // PaletteColor names one 256-color palette index, for native views that
 // need a shade the dashboard theme does not define.
 func PaletteColor(index int) Color { return ix(index) }
+
+// PrivilegedStartWarning is what a person reads before they confirm a launch
+// that needs the host's authority: in a popup, a dialog or a typed question.
+const PrivilegedStartWarning = "Starts a privileged box: it runs with access to root in the space VM, which only you can launch."

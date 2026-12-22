@@ -120,11 +120,18 @@ restart/recreate of a running privileged launch on the current endpoint
 protocol, or the start leg of an explicit restart bound to the container ID
 observed running before its stop.
 A stopped box, a confined-to-privileged recreate and a later request get no
-continuation; the start re-reads the container. An operator create or copy that
+continuation; the start re-reads the container. A refused launch of an inspected
+confined container now declared privileged names the host recreate command, or
+the existing space recreation remedy if the VM program set is damaged. An operator create or copy that
 would launch is refused before saving and names `--manifest-only`; a refusal
 after a set, edit or port save says the declaration is saved. Host launches
-print the operator-access warning. [15](#source-15) [17](#source-17)
-[18](#source-18) [19](#source-19)
+print the operator-access warning. The ⚠ Confirm popup, Manage's Start dialog
+and every typed recreate question name such a launch with one sentence,
+`spaceview.PrivilegedStartWarning`; a recreate that continues a running launch
+on the current endpoint protocol goes without it. An operator is not asked
+about a launch that only the host can do: a typed `box recreate` gives its
+refusal first, and a start, restart or attach goes on without the offer.
+[15](#source-15) [17](#source-17) [18](#source-18) [19](#source-19)
 
 [FACT] The setting adds no KVM device, module or kernel. A privileged
 container receives the VM's devices, and the bundled kernel recipe builds

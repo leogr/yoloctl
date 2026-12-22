@@ -383,7 +383,18 @@ func streamAuditLogs(cmd *cobra.Command, target controllerTarget, query audit.Qu
 			if summary.Drops > 0 || summary.MetadataGaps > 0 || summary.Gap || !first {
 				level = prettylog.LevelWarn
 			}
-			record := slog.NewRecord(time.Time{}, level, auditSummaryText(summary), 0)
+			message := auditSummaryText(summary)
+			if !follow && !query.Tail && !query.Since.IsZero() && summary.Count == query.Limit && summary.Last < summary.Upper {
+				export := fmt.Sprintf("yoloctl audit export --space %s --since %s", target.Space, query.Since.UTC().Format(time.RFC3339Nano))
+				if !query.Until.IsZero() {
+					export += " --until " + query.Until.UTC().Format(time.RFC3339Nano)
+				}
+				if query.Box != "" {
+					export += " --box " + query.Box
+				}
+				message += fmt.Sprintf("\nStopped at %s; there may be newer ones. For all of them: %s --output FILE", auditEventCountText(summary.Count), export)
+			}
+			record := slog.NewRecord(time.Time{}, level, message, 0)
 			record.AddAttrs(prettylog.Actor(logging.Audit), prettylog.Executor(logging.Falco))
 			if err := health.Handle(cmd.Context(), record); err != nil {
 				return err
@@ -409,8 +420,15 @@ func waitAuditPoll(ctx context.Context) error {
 	}
 }
 
+func auditEventCountText(count int) string {
+	if count == 1 {
+		return "1 event"
+	}
+	return fmt.Sprintf("%d events", count)
+}
+
 func auditSummaryText(s audit.Summary) string {
-	return fmt.Sprintf("Audit interval %s – %s: %d events; drops=%d metadata-gaps=%d retention-gap=%t", s.Since.UTC().Format(time.RFC3339), s.Until.UTC().Format(time.RFC3339), s.Count, s.Drops, s.MetadataGaps, s.Gap)
+	return fmt.Sprintf("Audit interval %s – %s: %s; drops=%d metadata-gaps=%d retention-gap=%t", s.Since.UTC().Format(time.RFC3339), s.Until.UTC().Format(time.RFC3339), auditEventCountText(s.Count), s.Drops, s.MetadataGaps, s.Gap)
 }
 func reportAuditSummary(out io.Writer, s audit.Summary) {
 	_, _ = fmt.Fprintln(out, auditSummaryText(s))

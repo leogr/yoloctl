@@ -138,3 +138,26 @@ func TestCloseNativeOperatorsRetiresScannedListeners(t *testing.T) {
 		}
 	}
 }
+
+// The scanner tries a held registration again. A storage failure is one: the
+// recovery check can clear it while the controller runs.
+func TestServeNativeOperatorIsHeldWhileStorageIsUnavailable(t *testing.T) {
+	s, _, _ := nativeNonceOwnerFixture(t)
+	made := stubNativeServeListener(t)
+	identity := nativeServeIdentity("other", strings.Repeat("d", 32))
+	cause := errors.New("storage check failed")
+	s.noteNativeStorageFailure(cause)
+	err := s.ServeNativeOperator(t.Context(), identity)
+	if !errors.Is(err, ErrNativeOperatorPublicationHeld) || !errors.Is(err, cause) || len(*made) != 0 {
+		t.Fatalf("err %v, %d listeners", err, len(*made))
+	}
+	if err.Error() != "native storage identity is unavailable\nstorage check failed" {
+		t.Fatalf("the refusal's text changed: %q", err)
+	}
+	s.mu.Lock()
+	s.nativeStorageFailure = nil
+	s.mu.Unlock()
+	if err := s.ServeNativeOperator(t.Context(), identity); err != nil || len(*made) != 1 {
+		t.Fatalf("after recovery: %v, %d listeners", err, len(*made))
+	}
+}

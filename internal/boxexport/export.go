@@ -79,11 +79,11 @@ func Copy(ctx context.Context, destination string, o Options, produce func(conte
 	if exists && !existing.directory() && !existing.regular() {
 		return errors.New("destination is a link or special file; not followed or replaced")
 	}
+	if (!exists || existing.regular()) && strings.HasSuffix(destination, string(filepath.Separator)) {
+		return errors.New("destination directory must already exist")
+	}
 	if exists && existing.regular() && !o.Overwrite {
 		return fmt.Errorf("destination %s already exists (use --overwrite for a regular file)", destination)
-	}
-	if !exists && strings.HasSuffix(destination, string(filepath.Separator)) {
-		return errors.New("destination directory must already exist")
 	}
 	var target *directory
 	if exists && existing.directory() {

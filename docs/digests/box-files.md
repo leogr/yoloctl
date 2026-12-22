@@ -38,7 +38,9 @@ or infrastructure path denylist is applied. Running files are best-effort live
 reads, not a consistent snapshot. [4](#source-4) [5](#source-5) [11](#source-11)
 
 [FACT] An existing host directory receives the archive's selected basename;
-a directory copied to a missing DEST becomes DEST. Source `.` or a final `/.` component (including a trailing slash) merges its
+a directory copied to a missing DEST becomes DEST. A DEST written with a final
+`/` or `/.` must be an existing directory: a missing one or a regular file
+refuses, also with `--overwrite` (`expandCopyDestination`). Source `.` or a final `/.` component (including a trailing slash) merges its
 contents. Filesystem extraction opens the existing destination parent before
 receiving and holds its directory authority. It tries to create a private
 staging folder beside DEST. If that first mkdir fails because the parent
@@ -79,7 +81,7 @@ retry occurs. [1](#source-1) [6](#source-6)
 
 ## Sources
 
-1. <a id="source-1"></a> [CLI and typed request](../../cmd/yoloctl/agentbox_cp.go#L22-L215) — `boxFilesRequest.MarshalJSON`, `decodeBoxFilesRequest`, `boxCPHostAllowed`, `boxCPStream`, `newAgentboxCPCmd` and `completeBoxCP`. Source bytes verified at `65fa5b3a84ef` and accompanying changes.
+1. <a id="source-1"></a> [CLI and typed request](../../cmd/yoloctl/agentbox_cp.go#L23-L228) — `boxFilesRequest.MarshalJSON`, `decodeBoxFilesRequest`, `boxCPHostAllowed`, `boxCPStream`, `newAgentboxCPCmd`, `expandCopyDestination` and `completeBoxCP`. Source bytes verified at `65fa5b3a84ef` and accompanying changes.
 2. <a id="source-2"></a> [Exact container selection](../../cmd/yoloctl/agentbox_cp_worker.go#L19-L105) — `runControllerBoxFiles`, `checkBoxFileContainer`, `exportRetainedBox`.
 3. <a id="source-3"></a> [Retained native ownership](../../internal/agentbox/file_export_linux.go#L20-L119) — `VerifyFileExportRuntime`, `verifyFileExportRecords`, `validateFileExportRecord`; reuses `openshell_native_linux.go` `readRuntimeMetadata`.
 4. <a id="source-4"></a> [Producer](../../internal/container/copy.go#L12-L26) — `CopyArchive`.

@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -149,7 +150,7 @@ or account-path filtering is applied. box copy copies settings; box cp copies fi
 		if args[1] == "-" {
 			return produce(cmd.Context(), cmd.OutOrStdout())
 		}
-		destination, err := expandUserPath(args[1])
+		destination, err := expandCopyDestination(args[1])
 		if err != nil {
 			return err
 		}
@@ -173,6 +174,18 @@ or account-path filtering is applied. box copy copies settings; box cp copies fi
 	cmd.ValidArgsFunction = completeBoxCP
 	return cmd
 }
+
+// expandCopyDestination keeps what expandUserPath drops: backup/ and backup/.
+// name a folder, so a copy must not create or replace a file named backup.
+func expandCopyDestination(p string) (string, error) {
+	const slash = string(filepath.Separator)
+	abs, err := expandUserPath(p)
+	if err == nil && (strings.HasSuffix(p, slash) || strings.HasSuffix(p, slash+".")) && !strings.HasSuffix(abs, slash) {
+		abs += slash
+	}
+	return abs, err
+}
+
 func completeBoxCP(cmd *cobra.Command, args []string, prefix string) ([]cobra.Completion, cobra.ShellCompDirective) {
 	none := cobra.ShellCompDirectiveNoFileComp
 	if boxCPAllowed() != nil {

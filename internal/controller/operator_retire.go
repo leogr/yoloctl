@@ -144,9 +144,16 @@ func (c *WorkerCheckpoints) RetireOperatorListener(ctx context.Context, box, inc
 	return checkpointParentError(c.SharedChannel().RetireOperator(ctx, box, incarnation))
 }
 
-// ErrNativeOperatorPublicationHeld marks an operation-policy publication refusal.
+// ErrNativeOperatorPublicationHeld marks a publication refusal that can end
+// while this controller runs, so the scanner tries the registration again.
 // Retrying never substitutes for registration/incarnation/grant validation.
 var ErrNativeOperatorPublicationHeld = errors.New("native operator publication is waiting for a running operation")
+
+// heldPublication is such a refusal under its own cause's text.
+type heldPublication struct{ error }
+
+func (heldPublication) Is(target error) bool { return target == ErrNativeOperatorPublicationHeld }
+func (h heldPublication) Unwrap() error      { return h.error }
 
 // CheckNativeOperatorPublication refuses to (re)publish box's native endpoint
 // against the current operation policy; ended outcomes never hold it.
@@ -161,7 +168,7 @@ func (s *Server) CheckNativeOperatorPublication(box string) error {
 	failure := s.nativeStorageFailure
 	s.mu.Unlock()
 	if failure != nil {
-		return errors.Join(errors.New("native storage identity is unavailable"), failure)
+		return heldPublication{errors.Join(errors.New("native storage identity is unavailable"), failure)}
 	}
 	// Registration, native claim and current grant checks remain in the
 	// publisher. Neither receipt health nor ended records grants or refuses it.

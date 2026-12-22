@@ -499,6 +499,58 @@ func TestLauncherRecreateOfferNamesAPrivilegedLaunch(t *testing.T) {
 			if !strings.Contains(errw.String(), want+"Recreate now? [y/N]") {
 				t.Errorf("%s, %v:\n%s", tc.name, kind, errw.String())
 			}
+
+			// A box operator may only continue the current launch.
+			cmd, errw = offerCmd("n\n")
+			target := offerTarget(report, &calls)
+			target.Operator = true
+			if err := offerRecreate(cmd, target, "api", kind, nil); err != nil {
+				t.Fatal(err)
+			}
+			if asked := strings.Contains(errw.String(), "Recreate now? [y/N]"); asked == tc.named {
+				t.Errorf("%s, %v, a box operator:\n%s", tc.name, kind, errw.String())
+			}
+		}
+	}
+}
+
+// Every question of a typed start, restart or attach names the launch, also
+// when the first reason for the recreate is another one.
+func TestEveryRecreateOfferNamesAPrivilegedLaunch(t *testing.T) {
+	previous := recreateOfferInteractive
+	t.Cleanup(func() { recreateOfferInteractive = previous })
+	recreateOfferInteractive = func(*cobra.Command) bool { return true }
+	const launch = "Starts a privileged box: it runs with access to root in the space VM, which only you can launch.\n"
+	for _, tc := range []struct{ name, drift, before, question string }{
+		{"changed declaration", `{"strategy":"recreate","reason":"chat binding changed"}`,
+			"box api requires recreation (chat binding changed).\n", "Recreate it now? Its container is replaced: "},
+		{"new default helper", `{"strategy":"recreate","reason":"runtime mode: confined -> privileged","default_helper_change":true}`,
+			"runtime mode: confined -> privileged\n", "Recreate box api now using its saved declaration? "},
+		{"before the session launcher", `{"state":"none","reasons":["launcher_recreate: box api was created before this version"]}`,
+			"data stored only inside the container is lost.\n", "Recreate now? "},
+	} {
+		for declared, named := range map[string]string{"true": launch, "false": ""} {
+			var calls []offerCall
+			cmd, errw := offerCmd("n\n")
+			report := `{"identity":{"runtime":"stopped","session":"none","agent":"claude"},"manifest":{"privileged":` + declared + `},"runtime":{"runtime_mode":"confined"},"drift":` + tc.drift + `}`
+			if err := offerRecreate(cmd, offerTarget(report, &calls), "api", offerStart, nil); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(errw.String(), tc.before+named+tc.question) {
+				t.Errorf("%s, declared privileged %s:\n%s", tc.name, declared, errw.String())
+			}
+
+			// A box operator can't launch it, so there is nothing to ask.
+			calls = nil
+			cmd, errw = offerCmd("y\n")
+			target := offerTarget(report, &calls)
+			target.Operator = true
+			if err := offerRecreate(cmd, target, "api", offerStart, nil); err != nil {
+				t.Fatal(err)
+			}
+			if want := named == ""; strings.Contains(errw.String(), "[y/N]") != want || slices.ContainsFunc(calls, func(c offerCall) bool { return c.method == "box.recreate" }) != want {
+				t.Errorf("%s, declared privileged %s, a box operator: %+v\n%s", tc.name, declared, calls, errw.String())
+			}
 		}
 	}
 }

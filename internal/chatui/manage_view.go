@@ -499,7 +499,7 @@ func (m *Model) manageButton(label string) tea.Cmd {
 			"On an agent box, this also tries to start the agent unattended. It can use the account, consume quota and run session triggers.",
 		}
 		if b.Privileged {
-			lines = append(lines, "Starts a privileged box: it runs with access to root in the space VM, which only you can launch.")
+			lines = append(lines, spaceview.PrivilegedStartWarning)
 		}
 		m.confirmFixed("Start "+b.Name+"?", "Start "+b.Name, lines,
 			ManageStep{Kind: ManageStart, Box: b.Name, BoxID: b.ID, Room: s.Room, Generation: s.Generation})

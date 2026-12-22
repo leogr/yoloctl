@@ -10,6 +10,7 @@ import (
 	"github.com/leogr/yoloctl/internal/chatimage"
 	"github.com/leogr/yoloctl/internal/termio"
 	"github.com/leogr/yoloctl/internal/tui/panes"
+	"github.com/leogr/yoloctl/internal/tui/spaceview"
 	"github.com/leogr/yoloctl/internal/tui/term"
 	"github.com/leogr/yoloctl/pkg/prettylog"
 )
@@ -208,7 +209,7 @@ var presentLosses = map[string]string{
 	"container-files":       "Stops its running sessions; conversations stay. Loses files written inside the container outside its binds (notably /tmp and /home/sandbox).",
 	"privileged":            "This command runs in a privileged box with access to root in the space VM.",
 	"chat-server":           "This command runs inside the space's chat server.",
-	"privileged-start":      "Starts a privileged box: it runs with access to root in the space VM, which only you can launch.",
+	"privileged-start":      spaceview.PrivilegedStartWarning,
 	"host-wide-read":        "Reads every space on this host, not only this one.",
 	"host-file":             "Writes files on this host, as you:",
 	"other-space":           "Acts on another space than the one this view shows.",

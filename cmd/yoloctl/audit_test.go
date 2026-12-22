@@ -285,3 +285,78 @@ func TestAuditFollowMetadataCounterGrowthIsOneDegradedState(t *testing.T) {
 		t.Fatal("counter growth repeated degraded state, or recovery/new degradation hidden", notices.String())
 	}
 }
+
+func TestMorningAuditLimitNamesExport(t *testing.T) {
+	since := time.Date(2026, 12, 22, 8, 0, 0, 0, time.UTC)
+	until := since.Add(9 * time.Hour)
+	for _, tc := range []struct {
+		name     string
+		count    int
+		upper    uint64
+		tail     bool
+		limit    int
+		filtered bool
+		want     string
+	}{
+		{"limited", 500, 501, false, 500, false, "Stopped at 500 events; there may be newer ones. For all of them: yoloctl audit export --space dev --since 2026-12-22T08:00:00Z --output FILE"},
+		{"filtered", 2, 501, false, 2, true, "Stopped at 2 events; there may be newer ones. For all of them: yoloctl audit export --space dev --since 2026-12-22T08:00:00Z --until 2026-12-22T17:00:00Z --box coder --output FILE"},
+		{"single-limited", 1, 2, false, 1, false, "Stopped at 1 event; there may be newer ones. For all of them: yoloctl audit export --space dev --since 2026-12-22T08:00:00Z --output FILE"},
+		{"single-complete", 1, 1, false, 1, false, ""},
+		{"zero", 0, 0, false, 500, false, ""},
+		{"exact-end", 500, 500, false, 500, false, ""},
+		{"under-limit", 499, 499, false, 500, false, ""},
+		{"tail", 500, 501, true, 500, false, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, diagnostics bytes.Buffer
+			cmd := &cobra.Command{}
+			cmd.SetContext(t.Context())
+			cmd.SetOut(&out)
+			cmd.SetErr(&diagnostics)
+			cmd.Flags().Bool("json", true, "")
+			cmd.Flags().Bool("verbose", false, "")
+			target := controllerTarget{Space: "dev", Call: func(_ context.Context, req controller.Request, streams controller.ClientIO) error {
+				if req.Method != "audit.logs" {
+					t.Fatalf("method %s", req.Method)
+				}
+				enc := json.NewEncoder(streams.Out)
+				for i := 1; i <= tc.count; i++ {
+					event := audit.Event{Cursor: uint64(i), Time: since, Rule: "test", Container: "host"}
+					if err := enc.Encode(audit.Frame{Type: "event", Event: &event}); err != nil {
+						return err
+					}
+				}
+				summary := audit.Summary{First: 1, Last: uint64(tc.count), Upper: tc.upper, Count: tc.count, Since: since, Until: until}
+				return enc.Encode(audit.Frame{Type: "summary", Summary: &summary})
+			}}
+			query := audit.Query{Since: since, Limit: tc.limit, Tail: tc.tail}
+			if tc.filtered {
+				query.Until, query.Box = until, "coder"
+			}
+			if tc.tail {
+				query.Since = time.Time{}
+			}
+			if err := streamAuditLogs(cmd, target, query, false, nil); err != nil {
+				t.Fatal(err)
+			}
+			got := diagnostics.String()
+			events := fmt.Sprintf("%d events", tc.count)
+			if tc.count == 1 {
+				events = "1 event"
+			}
+			wantSummary := "Audit interval 2026-12-22T08:00:00Z – 2026-12-22T17:00:00Z: " + events + "; drops=0 metadata-gaps=0 retention-gap=false"
+			if !strings.Contains(got, wantSummary) {
+				t.Errorf("summary %q, want %q", got, wantSummary)
+			}
+			if tc.want != "" && !strings.Contains(got, tc.want) {
+				t.Fatalf("missing export advice: %q", got)
+			}
+			if tc.want == "" && strings.Contains(got, "Stopped at") {
+				t.Fatalf("unexpected limit advice: %q", got)
+			}
+			if strings.Contains(out.String(), "Stopped at") || strings.Count(out.String(), "\n") != tc.count {
+				t.Fatal("advice mixed into JSONL or event count changed")
+			}
+		})
+	}
+}

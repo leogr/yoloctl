@@ -195,7 +195,11 @@ func TestOperatorPrivilegedLaunchBoundary(t *testing.T) {
 			continue
 		}
 		var refused *privilegedLaunchError
-		if err != nil && (!errors.As(err, &refused) || !IsUserError(err) || !strings.Contains(err.Error(), "only the host starts it (yoloctl box start dev --space work)")) {
+		remedy := "start"
+		if name == "confined to privileged recreate" {
+			remedy = "recreate"
+		}
+		if err != nil && (!errors.As(err, &refused) || !IsUserError(err) || !strings.Contains(err.Error(), "only the host starts it (yoloctl box "+remedy+" dev --space work)")) {
 			t.Errorf("%s: refusal is not actionable: %v", name, err)
 		}
 		// The host launches every one of them, warning about operator access.
@@ -304,6 +308,43 @@ func TestAuthorizePrivilegedRestart(t *testing.T) {
 			t.Errorf("%s: restart authorized: %v", name, err)
 		}
 	}
+	if _, err := authorizePrivilegedRestart(operator, runtime(confinedTestRuntime("c1", true), nil), "work", "dev"); err == nil || !strings.Contains(err.Error(), "yoloctl box recreate dev --space work") {
+		t.Errorf("confined container declared privileged restart remedy: %v", err)
+	}
+	t.Run("damaged program set", func(t *testing.T) {
+		calls := stubProgramSetDamage(t, true)
+		confined := confinedTestRuntime("c1", true)
+		_, restartErr := authorizePrivilegedRestart(operator, runtime(confined, nil), "work", "dev")
+		for _, tc := range []struct {
+			name string
+			err  error
+		}{
+			{"restart", restartErr},
+			{"recreate", guardPrivilegedLaunch(operator, cfg, launchRecreate, confined, nil)},
+			{"start", guardPrivilegedLaunch(operator, cfg, launchStart, confined, nil)},
+		} {
+			var damage agentbox.ProgramSetDamage
+			if tc.err == nil || tc.err.Error() != testSetDamage("work").Error() || !errors.As(tc.err, &damage) || !IsUserError(tc.err) {
+				t.Errorf("%s: expected the existing space recreation remedy, got %v", tc.name, tc.err)
+			}
+		}
+		for _, tc := range []struct {
+			name    string
+			launch  privilegedLaunch
+			details *container.Details
+		}{
+			{"absent", launchCreate, nil},
+			{"stopped privileged", launchStart, stopped},
+		} {
+			err := guardPrivilegedLaunch(operator, cfg, tc.launch, tc.details, nil)
+			if err == nil || !strings.Contains(err.Error(), "yoloctl box start dev --space work") {
+				t.Errorf("%s: ordinary host-start remedy changed: %v", tc.name, err)
+			}
+		}
+		if *calls != 3 {
+			t.Errorf("damage probes = %d, want one per mismatch and none for ordinary host-start remedies", *calls)
+		}
+	})
 	// Confined boxes and the host need no continuation.
 	if got, err := authorizePrivilegedRestart(operator, runtime(confinedTestRuntime("c1", true), nil), "work", "plain"); err != nil || got != operator {
 		t.Fatalf("ordinary restart: %v", err)

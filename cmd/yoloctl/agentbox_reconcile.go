@@ -204,7 +204,13 @@ func (a *agentAllocation) prepare() error {
 // finish releases the caller's box lock so session tracking can take it,
 // then starts the agent without attaching. The caller keeps its space guard.
 func (a *agentAllocation) finish(lock *agentsession.BoxLock, result agentbox.ReconcileResult, errw io.Writer) error {
-	if !a.cfg.HasAgent() || agentbox.StoppedCreation(a.ctx) || (!result.ContainerCreated && !result.ContainerRecreated) {
+	if !a.cfg.HasAgent() || agentbox.StoppedCreation(a.ctx) {
+		return nil
+	}
+	if !result.ContainerCreated && !result.ContainerRecreated {
+		if result.ContainerRestarted {
+			cliNotice(logging.Box, "box %s: the policy restart interrupted any running agent session. To start a session, run yoloctl box attach %s --space %s", a.cfg.Name, a.cfg.Name, a.cfg.Space)
+		}
 		return nil
 	}
 	lock.Release()

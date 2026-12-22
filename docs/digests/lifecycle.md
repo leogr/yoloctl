@@ -99,6 +99,9 @@ is never selected as the workdir bind. [43](#source-43) [44](#source-44)
 [FACT] Managed appliers clean session holders/artifacts before restart/recreate;
 a cleanup that positively stopped the holder and removed its state then lets a
 managed reconcile record the launch's end before the container operation.
+A successful policy restart of an agent box reports the interruption of any
+running agent session and names the attach command. The restart itself does
+not request a new agent session. [58](#source-58)
 `box stop` takes its result from a final read and, when another operation holds
 the space lock, stops beside it, as [box stop and start](box-stop-start.md) says. Socket readiness
 requires an SSH banner, not just an inode, and reports a confirmed container exit
@@ -258,3 +261,4 @@ physical power loss.
 55. <a id="source-55"></a> [Replacement preflight](../../internal/agentbox/openshell_creation.go#L55-L118) — `PreflightRecreate`, `validateReplacementProjectionMounts`; `addBoxSkillMounts` in skills.go and `validateObservationMountTargets` in observe.go; `TestReplacementPreflightRejectsProjectedMountOverlaps`.
 56. <a id="source-56"></a> [Forward inventory](../../internal/agentbox/openshell_start_inventory.go#L21-L65) — `nativeStartForwardInventory`, `preflightDeclaredForwards`, `noNativeForwardConflict`.
 57. <a id="source-57"></a> [Native creation](../../internal/agentbox/openshell_create_linux.go#L570-L578) — `preflightNativeCreateForwards`, plus the same `preflightForwardCLI` check from `PreflightRecreate`; `TestReplacementChecksNativeForwardProgramBeforeImageWork`.
+58. <a id="source-58"></a> [Agent allocation finish](../../cmd/yoloctl/agentbox_reconcile.go#L206-L216) — reports a successful policy restart for agent boxes without starting another agent.
