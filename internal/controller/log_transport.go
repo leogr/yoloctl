@@ -112,13 +112,19 @@ func joinWorkerLog(read io.Closer, done <-chan struct{}, relayErr *error, exited
 	defer timer.Stop()
 	select {
 	case <-done:
-		if *relayErr != nil {
-			_ = sink.Handle(context.Background(), controllerLogRecord(prettylog.LevelWarn, fmt.Sprintf("[log stream discarded: %v]", *relayErr)))
-		}
 	case <-timer.C:
-		_ = read.Close()
-		<-done
-		_ = sink.Handle(context.Background(), controllerLogRecord(prettylog.LevelWarn, "[log stream incomplete]"))
+		// Joining slow output can leave both the timer and the relay ready.
+		select {
+		case <-done:
+		default:
+			_ = read.Close()
+			<-done
+			_ = sink.Handle(context.Background(), controllerLogRecord(prettylog.LevelWarn, "[log stream incomplete]"))
+			return
+		}
+	}
+	if *relayErr != nil {
+		_ = sink.Handle(context.Background(), controllerLogRecord(prettylog.LevelWarn, fmt.Sprintf("[log stream discarded: %v]", *relayErr)))
 	}
 }
 

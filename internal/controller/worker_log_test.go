@@ -2,11 +2,14 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
 	"os/exec"
 	"syscall"
+	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -60,4 +63,24 @@ type recordLog struct{ records []slog.Record }
 func (r *recordLog) Handle(_ context.Context, rec slog.Record) error {
 	r.records = append(r.records, rec)
 	return nil
+}
+
+func TestWorkerLogAlreadyDoneAtExpiredDeadline(t *testing.T) {
+	done := make(chan struct{})
+	close(done)
+	exited := time.Now().Add(-workerLogJoin)
+	for _, relayErr := range []error{nil, errors.New("bad record")} {
+		// Both select cases are ready. Exercise both orders.
+		for range 64 {
+			var log recordLog
+			joinWorkerLog(io.NopCloser(nil), done, &relayErr, exited, &log)
+			if relayErr == nil {
+				if len(log.records) != 0 {
+					t.Fatal("complete stream produced a warning", log.records)
+				}
+			} else if len(log.records) != 1 || log.records[0].Message != "[log stream discarded: bad record]" {
+				t.Fatal("missing relay error", log.records)
+			}
+		}
+	}
 }
