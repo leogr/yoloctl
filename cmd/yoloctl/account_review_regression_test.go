@@ -34,7 +34,7 @@ func TestSpaceAccountsCreateMissingAccountHint(t *testing.T) {
 		t.Fatal(err)
 	}
 	createErr := runSpaceCommand(t, newRootCmd(), "box", "create", "foo", "--space", "work", "--agent", "claude", "--account", "typo", "--no-attach")
-	if createErr == nil || !strings.Contains(createErr.Error(), "create it first") || strings.Contains(createErr.Error(), "box edit") {
+	if createErr == nil || !strings.Contains(createErr.Error(), "On the host, run yoloctl account create typo --space work first.") || strings.Contains(createErr.Error(), "box edit") {
 		t.Fatalf("create: %v", createErr)
 	}
 	calls, err := os.ReadFile(filepath.Join(home, "calls"))
@@ -46,7 +46,7 @@ func TestSpaceAccountsCreateMissingAccountHint(t *testing.T) {
 	}
 	cfg := &agentbox.Config{Name: "foo", Space: "work", Agent: "claude", Account: "typo", Workdir: agentbox.NewEphemeralWorkdir()}
 	err = preflightAgentboxRuntime(t.Context(), container.New("work"), cfg, false)
-	if err == nil || strings.Contains(err.Error(), "box edit foo") || !strings.Contains(err.Error(), "create it first") {
+	if err == nil || strings.Contains(err.Error(), "box edit foo") || !strings.Contains(err.Error(), "On the host, run yoloctl account create typo --space work first.") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	t.Log(err)

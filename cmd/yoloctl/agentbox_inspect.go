@@ -165,7 +165,7 @@ func inspectAgySelection(ctx context.Context, b boxstate.Box, rt *inspectRuntime
 		out.Source = "shipped catalog"
 		if b.Runtime != boxstate.RuntimeMissing {
 			update := fmt.Sprintf("yoloctl agent update agy --agentbox %s --space %s", b.Name, b.Space)
-			out.Remedy = fmt.Sprintf("Run %s to refresh the installed selection and catalog", update)
+			out.Remedy = fmt.Sprintf("On the host, run %s to refresh the installed selection and catalog", update)
 			if b.Runtime == boxstate.RuntimeStopped {
 				out.Remedy = fmt.Sprintf("Run yoloctl box start %s --space %s, then %s to refresh the installed selection and catalog", b.Name, b.Space, update)
 			}

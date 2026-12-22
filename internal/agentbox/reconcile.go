@@ -136,10 +136,15 @@ func checkStartPlan(c *Config, plan DiffPlan) error {
 	return StartRecreateError(c, plan.RecreateReason)
 }
 
-// StartRecreateError is the start/restart refusal for recreate-only drift.
+// StartRecreateError is the start/restart refusal for recreate-only drift. Only
+// the host starts a stopped privileged box.
 func StartRecreateError(c *Config, reason string) error {
-	return fmt.Errorf("box %q requires recreation (%s); start/restart preserves the existing container: inspect with yoloctl box inspect %s --space %s, then explicitly use yoloctl box recreate %s --space %s if replacement is intended",
-		c.Name, reason, c.Name, c.Space, c.Name, c.Space)
+	host := ""
+	if c.Privileged {
+		host = ", on the host,"
+	}
+	return fmt.Errorf("box %q requires recreation (%s); start/restart preserves the existing container: inspect with yoloctl box inspect %s --space %s, then%s explicitly use yoloctl box recreate %s --space %s if replacement is intended",
+		c.Name, reason, c.Name, c.Space, host, c.Name, c.Space)
 }
 
 func planReconcile(ctx context.Context, c *Config, inspector StateInspector, starting bool) (DiffPlan, []byte, error) {

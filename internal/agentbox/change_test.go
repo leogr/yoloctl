@@ -304,3 +304,26 @@ func TestTeamSwitchRecreateError(t *testing.T) {
 		}
 	})
 }
+
+// Only the host starts a stopped privileged box or makes a box privileged, so
+// the advice says where to run the command. A confined box needs no such word.
+func TestRecreateAdviceNamesTheHostForAPrivilegedBox(t *testing.T) {
+	for _, tc := range []struct {
+		privileged   bool
+		start, modes string
+	}{
+		{true, "then, on the host, explicitly use yoloctl box recreate coder --space work if replacement is intended",
+			"box coder would change from a confined to a privileged launch; only an explicit `yoloctl box recreate coder --space work` on the host changes the launch mode"},
+		{false, "then explicitly use yoloctl box recreate coder --space work if replacement is intended",
+			"box coder would change from a privileged to a confined launch; only an explicit `yoloctl box recreate coder --space work` changes the launch mode"},
+	} {
+		c := &Config{Name: "coder", Space: "work", Privileged: tc.privileged}
+		if got := StartRecreateError(c, "image: a -> b").Error(); !strings.HasSuffix(got, tc.start) {
+			t.Errorf("start: %s", got)
+		}
+		change := &PrivilegeModeChange{Box: c.Name, Space: c.Space, Privileged: c.Privileged}
+		if got := change.Error(); got != tc.modes {
+			t.Errorf("mode: %s", got)
+		}
+	}
+}

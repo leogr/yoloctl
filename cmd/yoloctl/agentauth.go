@@ -16,7 +16,7 @@ import (
 func missingAccountError(cfg *agentbox.Config) error {
 	return asUserError(fmt.Errorf(
 		"box %q selects account %q, which does not exist — refusing to start it with a fresh, unauthenticated identity.\n"+
-			"  create the account:   yoloctl account create %s --space %s\n"+
+			"  on the host, create the account:   yoloctl account create %s --space %s\n"+
 			"  or re-point the box:  yoloctl box edit %s --space %s",
 		cfg.Name, cfg.Account, cfg.Account, cfg.Space, cfg.Name, cfg.Space))
 }

@@ -371,7 +371,7 @@ func Load(space, name string) (*Config, error) {
 			return nil, storedSchemaOne{space}
 		}
 		if unsupportedSavedManifestSetting(err) {
-			return nil, fmt.Errorf("%w. Run yoloctl space upgrade %s to update the stored declaration", err, space)
+			return nil, fmt.Errorf("%w. Run yoloctl space upgrade %s on the host to update the stored declaration", err, space)
 		}
 		return nil, err
 	}

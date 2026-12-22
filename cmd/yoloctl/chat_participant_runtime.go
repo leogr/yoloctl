@@ -224,7 +224,7 @@ func reporterHint(b controllerBoxView, note string) string {
 	}
 	account, space, agent := b.Config.Account, b.Config.Space, b.Config.Agent
 	return fmt.Sprintf("no usable report has been observed; the %s status line reporter may be off for account %s. "+
-		"To turn it on: stop every box that uses account %s, run yoloctl account observe %s %s --enable --space %s, then start the boxes again.",
+		"To turn it on: stop every box that uses account %s, run yoloctl account observe %s %s --enable --space %s on the host, then start the boxes again.",
 		agent, account, account, account, agent, space)
 }
 

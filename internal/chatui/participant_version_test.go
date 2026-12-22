@@ -9,7 +9,7 @@ import (
 )
 
 const agyHint = "no usable report has been observed; the agy status line reporter may be off for account leogr. " +
-	"To turn it on: stop every box that uses account leogr, run yoloctl account observe leogr agy --enable --space yolospace, then start the boxes again."
+	"To turn it on: stop every box that uses account leogr, run yoloctl account observe leogr agy --enable --space yolospace on the host, then start the boxes again."
 
 func versionModel(at time.Time) *Model {
 	m := New(Options{Space: "yolospace", Channel: "#space", Nick: "leo", Account: "mleo", NoMotion: true, Identities: map[string]Identity{

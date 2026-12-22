@@ -768,7 +768,7 @@ func loadCodexProjectionImage(c *Config, state CodexProjection, registry modelca
 }
 
 func codexUpdateRemedy(c *Config) string {
-	return fmt.Sprintf("the installed Codex catalog is unavailable; run yoloctl agent update codex --agentbox %s --space %s", c.Name, c.Space)
+	return fmt.Sprintf("the installed Codex catalog is unavailable; on the host, run yoloctl agent update codex --agentbox %s --space %s", c.Name, c.Space)
 }
 
 // The shared allocation and managed-launch writer replaces an unverified

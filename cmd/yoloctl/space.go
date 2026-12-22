@@ -876,13 +876,13 @@ func ensureBindGranted(ctx context.Context, spaceName string, spacecfg *spacecon
 	case bindNotGranted:
 		return asUserError(fmt.Errorf(
 			"%s (%s) is not under any mount grant for space %q — yoloctl shares only granted host paths into the VM.\n"+
-				"  grant it (a running space will confirm and restart), then retry:\n"+
+				"  grant it on the host (a running space will confirm and restart), then retry:\n"+
 				"    yoloctl space mount add %s %s",
 			label, path, spaceName, spaceName, path))
 	case bindReadOnlyConflict:
 		return asUserError(fmt.Errorf(
 			"%s (%s) needs write access but its space %q mount grant is read-only.\n"+
-				"  re-grant it writable (a running space will confirm and restart), then retry:\n"+
+				"  re-grant it writable on the host (a running space will confirm and restart), then retry:\n"+
 				"    yoloctl space mount add %s %s",
 			label, path, spaceName, spaceName, path))
 	}
@@ -901,7 +901,7 @@ func ensureBindGranted(ctx context.Context, spaceName string, spacecfg *spacecon
 	}
 	return asUserError(fmt.Errorf(
 		"%s (%s) is granted to space %q but its mount (%s) is not live yet — the VM needs a restart to apply mount changes.\n"+
-			"  restart the space to apply the grant, then retry:\n"+
+			"  restart the space on the host to apply the grant, then retry:\n"+
 			"    yoloctl space stop %s && yoloctl space start %s",
 		label, path, spaceName, probe, spaceName, spaceName))
 }

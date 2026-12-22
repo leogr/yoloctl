@@ -79,7 +79,7 @@ func (e ProgramSetDamage) Error() string {
 	if e.Action != "" {
 		run = "To " + e.Action + ", run"
 	}
-	return fmt.Sprintf("This VM's copy of the box programs is damaged. %s yoloctl space recreate %s. It removes the files stored only in the space's containers, its images, ephemeral workdirs and sessions, and every box then needs a start. Cause: %s", run, e.Space, e.Cause)
+	return fmt.Sprintf("This VM's copy of the box programs is damaged. %s yoloctl space recreate %s on the host. It removes the files stored only in the space's containers, its images, ephemeral workdirs and sessions, and every box then needs a start. Cause: %s", run, e.Space, e.Cause)
 }
 
 func (e ProgramSetDamage) Unwrap() error { return e.Cause }

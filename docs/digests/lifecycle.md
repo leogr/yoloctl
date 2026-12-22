@@ -240,7 +240,7 @@ physical power loss.
 45. <a id="source-45"></a> [Requested changes](../../internal/agentbox/change.go#L171-L195) — `PlanChange`, `TeamModeChange`.
     [Role installation deferral](../../cmd/yoloctl/agentbox_reconcile.go#L1123-L1135), [role apply](../../cmd/yoloctl/agentbox_reconcile.go#L1207-L1225).
 46. <a id="source-46"></a> [Declaration projection](../../internal/agentbox/change.go#L46-L123) — `ExpectedActual`.
-47. <a id="source-47"></a> [Requested reconciliation](../../internal/agentbox/reconcile.go#L256-L317) — `planRequestedReconcile`.
+47. <a id="source-47"></a> [Requested reconciliation](../../internal/agentbox/reconcile.go#L261-L322) — `planRequestedReconcile`.
 48. <a id="source-48"></a> [Mixed switch refusal](../../internal/agentbox/change.go#L262-L286) — `TeamSwitchRecreateError`.
 49. <a id="source-49"></a> [Team membership admission](../../cmd/yoloctl/chat_team_membership.go#L335-L370) — `prepareTeamBoxChange`.
 50. <a id="source-50"></a> [Feature comparison](../../cmd/yoloctl/agentbox_reconcile.go#L1341-L1361) — `applySetOptions`.

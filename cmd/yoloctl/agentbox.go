@@ -1828,8 +1828,8 @@ func ensureAccountSelectableLocked(space, acct string) error {
 		return err
 	}
 
-	return asUserError(fmt.Errorf(
-		"account %q does not exist in space %q; create it first: yoloctl account create %s --space %s",
+	return asUserError(fmt.Errorf( //nolint:staticcheck // approved sentence
+		"account %q does not exist in space %q. On the host, run yoloctl account create %s --space %s first.",
 		acct, space, acct, space))
 }
 
@@ -1898,8 +1898,8 @@ func saveRepointableBoxManifest(cfg *agentbox.Config) (result error) {
 	defer release()
 	if _, err := account.Load(cfg.Space, cfg.Account); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return asUserError(fmt.Errorf(
-				"box %s selects account %q, which does not exist — create it first: yoloctl account create %s --space %s",
+			return asUserError(fmt.Errorf( //nolint:staticcheck // approved sentence
+				"box %s selects account %q, which does not exist. On the host, run yoloctl account create %s --space %s first.",
 				cfg.Name, cfg.Account, cfg.Account, cfg.Space))
 		}
 		return err

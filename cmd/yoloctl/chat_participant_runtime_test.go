@@ -413,7 +413,7 @@ func TestReporterHintOnlyForAnAccountStatusLineAgentWithoutReports(t *testing.T)
 	}
 	rt := fixtureParticipantRuntime(noReport("agy"))
 	want := "no usable report has been observed; the agy status line reporter may be off for account leogr. " +
-		"To turn it on: stop every box that uses account leogr, run yoloctl account observe leogr agy --enable --space yolospace, then start the boxes again."
+		"To turn it on: stop every box that uses account leogr, run yoloctl account observe leogr agy --enable --space yolospace on the host, then start the boxes again."
 	if rt.Hint != want || rt.Note != "agent reports are no-report" || rt.Model.Value != "" {
 		t.Fatalf("agy hint:\n got %q\nwant %q (note %q)", rt.Hint, want, rt.Note)
 	}

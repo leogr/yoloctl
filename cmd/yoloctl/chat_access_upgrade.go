@@ -76,7 +76,7 @@ func requireChatBackupBeforeStart(ctx context.Context, space string, room *manag
 	if backup == (backedUpChatAccess{room: room.ID, disk: room.DiskID, generation: room.Generation}) {
 		return nil
 	}
-	return fmt.Errorf("run yoloctl space upgrade %s to back up and upgrade chat access before starting its server", space)
+	return fmt.Errorf("run yoloctl space upgrade %s on the host to back up and upgrade chat access before starting its server", space)
 }
 
 // requireInstalledChatPairFn is the guest pair check chat ensure runs.
@@ -92,7 +92,7 @@ func requireInstalledChatPair(ctx context.Context) error {
 		return err
 	}
 	if !pair.Invites {
-		return fmt.Errorf("the installed chat server and client need invitation support; run yoloctl space upgrade %s with the matching VM distribution", native.Space)
+		return fmt.Errorf("the installed chat server and client need invitation support; run yoloctl space upgrade %s on the host with the matching VM distribution", native.Space)
 	}
 	return nil
 }

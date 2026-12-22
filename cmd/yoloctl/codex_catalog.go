@@ -82,7 +82,7 @@ func installCodexWithCatalog(ctx context.Context, c *container.Client, target, n
 	}
 	unavailable, err := update.run(ctx)
 	if unavailable {
-		cliNotice(logging.Box, "Codex updated in %s without a model catalog. Run yoloctl agent update codex --agentbox %s --space %s to retry capture.", name, name, c.Env())
+		cliNotice(logging.Box, "Codex updated in %s without a model catalog. On the host, run yoloctl agent update codex --agentbox %s --space %s to retry capture.", name, name, c.Env())
 	}
 	return err
 }

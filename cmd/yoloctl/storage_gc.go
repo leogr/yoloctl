@@ -322,7 +322,7 @@ waiting:
 		return cleanupRemovalError(removed, err)
 	}
 	if !reserve.Reserve.Admits(disk) {
-		return fmt.Errorf("VM system disk has %.1f GiB free after cleanup; at least %.1f GiB is required before a build or pull (%s); retained images and box data were preserved; see %s, adjust the cap with yoloctl space storage set %s, or increase the VM system disk; %s", gib(disk.Available), gib(reserve.Reserve.AdmissionFree(disk)), reserve.description(), storageUsageCommand(c.space), c.space, storageCacheRemedy(c.space))
+		return fmt.Errorf("VM system disk has %.1f GiB free after cleanup; at least %.1f GiB is required before a build or pull (%s); retained images and box data were preserved; on the host, see %s, adjust the cap with yoloctl space storage set %s, or increase the VM system disk; %s", gib(disk.Available), gib(reserve.Reserve.AdmissionFree(disk)), reserve.description(), storageUsageCommand(c.space), c.space, storageCacheRemedy(c.space))
 	}
 	return nil
 }

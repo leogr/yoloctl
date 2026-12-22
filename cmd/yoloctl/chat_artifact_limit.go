@@ -34,7 +34,7 @@ func requireChatServiceArtifact8(ctx context.Context, c *container.Client) error
 		return fmt.Errorf("cannot verify the guest's 8 MiB chat reader; inspect the space and retry: %w", err)
 	}
 	if !ok {
-		return fmt.Errorf("the Firecracker guest cannot read 8 MiB chat files; run yoloctl space recreate %s --update-vm-image", c.Env())
+		return fmt.Errorf("the Firecracker guest cannot read 8 MiB chat files; run yoloctl space recreate %s --update-vm-image on the host", c.Env())
 	}
 	return nil
 }

@@ -45,7 +45,7 @@ func diskReserveWarning(space string) string {
 	if reserve.Reserve.Admits(disk) {
 		return ""
 	}
-	return fmt.Sprintf("VM system disk: %.1f GiB free; image preparation needs %.1f GiB (%s); see %s to identify large boxes and free their caches",
+	return fmt.Sprintf("VM system disk: %.1f GiB free; image preparation needs %.1f GiB (%s); on the host, see %s to identify large boxes and free their caches",
 		gib(disk.Available), gib(reserve.Reserve.AdmissionFree(disk)), reserve.description(), storageUsageCommand(space)) + "; " + storageCacheRemedy(space)
 }
 

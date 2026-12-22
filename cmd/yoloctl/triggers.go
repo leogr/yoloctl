@@ -63,7 +63,7 @@ func triggerRecipeCatalog(space, name string) (recipe.Snapshot, error) {
 		parent := filepath.Join(native.CatalogDir, recipe.Catalog)
 		snap, err := recipe.NamedSnapshot(parent, name, controller.MaxDocument)
 		if errors.Is(err, recipe.ErrCatalogUnavailable) {
-			return recipe.Snapshot{}, fmt.Errorf("recipe catalog is unavailable: %w; run yoloctl space stop %s, then yoloctl space start %s --update-controller", err, space, space)
+			return recipe.Snapshot{}, fmt.Errorf("recipe catalog is unavailable: %w; on the host, run yoloctl space stop %s, then yoloctl space start %s --update-controller", err, space, space)
 		}
 		return snap, err
 	}

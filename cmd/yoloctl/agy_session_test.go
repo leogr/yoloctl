@@ -254,7 +254,7 @@ func TestAgyUnlearnedLaunchNamesTheReporterOptIn(t *testing.T) {
 	text := agyBoxSession(t, cfg, f)
 	want := "Note:         launch 1 reported no conversation, so none was learned; the next start begins a new one. " +
 		"The agy status line reporter may be off for account main: stop every box that uses it, " +
-		"run yoloctl account observe main agy --enable --space work (it needs the account's existing settings), then start again\n"
+		"run yoloctl account observe main agy --enable --space work on the host (it needs the account's existing settings), then start again\n"
 	if !strings.Contains(text, want) {
 		t.Fatalf("box session:\n%s\nwant %q", text, want)
 	}

@@ -105,6 +105,10 @@ func TestAgyInspectShowsCatalogRemedyForRetainedContainer(t *testing.T) {
 	if got.Source != "shipped catalog" || got.Remedy != "Run yoloctl box start coder --space work, then yoloctl agent update agy --agentbox coder --space work to refresh the installed selection and catalog" {
 		t.Fatalf("retained selection = %+v", got)
 	}
+	b.Runtime = boxstate.RuntimeRunning
+	if got := inspectAgySelection(t.Context(), b, &inspectRuntime{containerID: "full-retained"}); got.Remedy != "On the host, run yoloctl agent update agy --agentbox coder --space work to refresh the installed selection and catalog" {
+		t.Fatalf("running selection = %+v", got)
+	}
 	b.Runtime, b.Container = boxstate.RuntimeMissing, nil
 	if got := inspectAgySelection(t.Context(), b, nil); got.Source != "shipped catalog" || got.Remedy != "" {
 		t.Fatalf("absent selection = %+v", got)

@@ -76,7 +76,7 @@ func catalogLookupError(root, kind, reference string, err error) error {
 		if openErr == nil {
 			_ = dir.Close()
 		} else if errors.Is(openErr, fs.ErrNotExist) {
-			return asUserError(fmt.Errorf("space has no %s catalog mount; use yoloctl space start %s --update-controller after stopping the space", kind, spaceenv.Current().Space))
+			return asUserError(fmt.Errorf("space has no %s catalog mount. On the host, stop the space and run yoloctl space start %s --update-controller.", kind, spaceenv.Current().Space)) //nolint:staticcheck // approved sentence
 		}
 	}
 	return asUserError(err)

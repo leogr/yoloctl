@@ -249,11 +249,11 @@ type PrivilegeModeChange struct {
 }
 
 func (e *PrivilegeModeChange) Error() string {
-	from, to := "confined", "privileged"
+	from, to, host := "confined", "privileged", " on the host"
 	if !e.Privileged {
-		from, to = to, from
+		from, to, host = to, from, ""
 	}
-	return fmt.Sprintf("box %s would change from a %s to a %s launch; only an explicit `yoloctl box recreate %s --space %s` changes the launch mode", e.Box, from, to, e.Box, e.Space)
+	return fmt.Sprintf("box %s would change from a %s to a %s launch; only an explicit `yoloctl box recreate %s --space %s`%s changes the launch mode", e.Box, from, to, e.Box, e.Space, host)
 }
 
 // TeamSwitchRecreateError refuses a combined team switch and a change whose

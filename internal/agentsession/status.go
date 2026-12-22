@@ -725,7 +725,7 @@ func unlearnedNote(cfg *agentbox.Config, profile *agentprofile.Profile, rec *Rec
 	if o != nil && o.Generation == l.Generation && o.Health == string(observe.HealthNoReport) &&
 		profile.Session != nil && profile.Session.Observe != nil && profile.Session.Observe.AccountStatusLine != nil {
 		note += fmt.Sprintf(". The %s status line reporter may be off for account %s: stop every box that uses it, "+
-			"run yoloctl account observe %s %s --enable --space %s (it needs the account's existing settings), then start again",
+			"run yoloctl account observe %s %s --enable --space %s on the host (it needs the account's existing settings), then start again",
 			cfg.Agent, cfg.Account, cfg.Account, cfg.Agent, cfg.Space)
 	}
 	return note
