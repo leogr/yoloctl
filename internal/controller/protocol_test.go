@@ -159,6 +159,52 @@ func TestCatalogSnapshotFreezesAtomicReplacements(t *testing.T) {
 	}
 }
 
+// While a definition has unsaved changes, Emacs keeps a lock beside it: the
+// link .#NAME.yaml, which points at no file. Hidden files are no definitions,
+// so every command still runs, on the same catalog revision.
+func TestCatalogSnapshotSkipsHiddenFiles(t *testing.T) {
+	source, parent := t.TempDir(), t.TempDir()
+	kinds := []string{"agents", "features", "capabilities"}
+	for _, kind := range kinds {
+		if err := os.Mkdir(filepath.Join(source, kind), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := safepath.WriteFile(source, filepath.Join(kind, "test.yaml"), []byte(kind), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, clean, cleanup, err := CatalogSnapshot(source, parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	for _, kind := range kinds {
+		if err := os.Symlink("person@host.4711:1790000000", filepath.Join(source, kind, ".#test.yaml")); err != nil {
+			t.Fatal(err)
+		}
+		if err := safepath.WriteFile(source, filepath.Join(kind, ".draft.yaml"), []byte("draft"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir, digest, cleanup2, err := CatalogSnapshot(source, parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup2()
+	if digest != clean {
+		t.Error("hidden files changed the catalog revision")
+	}
+	for _, kind := range kinds {
+		entries, err := os.ReadDir(filepath.Join(dir, kind))
+		if err != nil || len(entries) != 1 || entries[0].Name() != "test.yaml" {
+			t.Errorf("%s in the snapshot: %v, %v", kind, entries, err)
+		}
+		if raw, err := safepath.ReadFile(dir, filepath.Join(kind, "test.yaml"), MaxDocument); err != nil || string(raw) != kind {
+			t.Errorf("%s/test.yaml in the snapshot: %q, %v", kind, raw, err)
+		}
+	}
+}
+
 func request(method string) Request {
 	return Request{ID: "test-request-0123456789", Method: method, Space: "work", Dash: -1}
 }

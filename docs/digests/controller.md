@@ -107,8 +107,9 @@ active exec/attach streams release setup admission; local editor waits hold no
 mutation lock. Editor save compares declaration/settings bytes and file identity,
 catalog digest and boot generation, rejecting concurrent or identical-inode
 replacement. Each worker uses a private catalog snapshot from two matching
-inventories of the read-only host catalog directories. [9](#source-9)
-[10](#source-10) [11](#source-11)
+inventories of the read-only host catalog directories. It skips hidden files,
+such as an editor's lock, and refuses symlinks with visible `.yaml` names.
+[9](#source-9) [10](#source-10) [11](#source-11)
 
 [FACT] The worker lazily shares one custom capability load across effective-set
 additions and OCI folder grant calculations. Install planning lazily shares one
@@ -185,10 +186,10 @@ this test seam does not change server authorization. [19](#source-19)
 8. <a id="source-8"></a> [internal/controller/worker.go](../../internal/controller/worker.go#L60) — RunWorker process/PTY lifecycle.
 9. <a id="source-9"></a> [cmd/yoloctl/space_operation.go](../../cmd/yoloctl/space_operation.go#L23) — native mutation guard and fast attach.
 10. <a id="source-10"></a> [cmd/yoloctl/controller_documents.go](../../cmd/yoloctl/controller_documents.go#L188-L298) — revision checks and editor apply.
-11. <a id="source-11"></a> [internal/controller/catalogs.go](../../internal/controller/catalogs.go#L16) — CatalogSnapshot.
+11. <a id="source-11"></a> [internal/controller/catalogs.go](../../internal/controller/catalogs.go#L18) — `CatalogSnapshot`; `TestCatalogSnapshotSkipsHiddenFiles` in protocol_test.go.
 12. <a id="source-12"></a> [internal/controller/server.go](../../internal/controller/server.go#L158) — Drain, admission, recovery refusal, receipts and stream dispatch.
 13. <a id="source-13"></a> [internal/controller/receipts.go](../../internal/controller/receipts.go#L103) — authorizedCommand, interrupt, Recover, Begin, retention.
-14. <a id="source-14"></a> [internal/controller/protocol_test.go](../../internal/controller/protocol_test.go#L365-L426) — `TestExecInputReadError`, `TestExecExitDoesNotWaitForStdin` and other stream, recovery, framing, drain and publication regressions; `drain_caller_test.go` a drain its caller ends.
+14. <a id="source-14"></a> [internal/controller/protocol_test.go](../../internal/controller/protocol_test.go#L411-L472) — `TestExecInputReadError`, `TestExecExitDoesNotWaitForStdin` and other stream, recovery, framing, drain and publication regressions; `drain_caller_test.go` a drain its caller ends.
 15. <a id="source-15"></a> [internal/controller/worker_test.go](../../internal/controller/worker_test.go#L114) — worker byte streams, PTY and cancellation regressions.
 16. <a id="source-16"></a> [scripts/smoke/space-archive.sh](../../scripts/smoke/space-archive.sh#L1) — archive runtime smoke; controller-operator sibling covers live operator RPC.
 17. <a id="source-17"></a> [internal/controller/client.go](../../internal/controller/client.go#L176-L529) — `Call`, including stdin and exit handling, and `methodHasInput`.

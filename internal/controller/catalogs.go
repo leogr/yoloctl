@@ -13,6 +13,8 @@ import (
 // CatalogSnapshot captures only regular YAML catalog files from the read-only
 // mounts. Rechecking the inventory rejects host edits made during the copy.
 // Later host edits affect the next operation, never this worker's resolution.
+// Hidden files, such as an editor's lock, are no definitions: the catalogs
+// skip them, and so does the snapshot.
 func CatalogSnapshot(source, parent string) (string, string, func(), error) {
 	read := func() (map[string][]byte, error) {
 		docs := map[string][]byte{}
@@ -22,7 +24,7 @@ func CatalogSnapshot(source, parent string) (string, string, func(), error) {
 				return nil, err
 			}
 			for _, entry := range entries {
-				if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".yaml") {
+				if entry.IsDir() || strings.HasPrefix(entry.Name(), ".") || !strings.HasSuffix(entry.Name(), ".yaml") {
 					continue
 				}
 				rel := filepath.Join(kind, entry.Name())
