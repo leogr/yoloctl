@@ -118,7 +118,7 @@ link's context and carries it in the same action envelope. The driver checks
 the snapshot before admission and uses its last accepted catalog if the
 snapshot is refused. The relay and AIRC still check access. Unknown names get create-first guidance
 and no wire JOIN. Join refusal codes are `unknown-channel` and `acl-denied`
-(403). Authentic `422 No MOTD` is benign after server/recipient checks, never
+(403, or 473 without an invitation). Authentic `422 No MOTD` is benign after server/recipient checks, never
 a history gap or unrelated control refusal.
 [13](#source-13) [20](#source-20) [21](#source-21) [23](#source-23)
 

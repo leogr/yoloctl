@@ -786,7 +786,7 @@ func (m *Model) controlDone(msg ControlMsg) {
 			// The bare name: in a shell, a leading # would start a comment.
 			m.say(levelError, channel+" is not a channel of this room; create it with yoloctl chat channel create "+strings.TrimPrefix(channel, "#")+", then /join "+channel)
 		case kind == "join" && msg.Code == CodeACLDenied:
-			m.say(levelError, "The room does not give you access to "+channel+"; yoloctl chat channel list shows who may join")
+			m.say(levelError, "The room does not give you access to "+channel+". To check the channel's access settings, run yoloctl chat channel list --space "+m.opts.Space+" --json.")
 		default:
 			m.say(levelError, what+" failed: "+reason)
 		}

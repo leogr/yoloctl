@@ -172,7 +172,7 @@ func TestChannelsJoinKnownChannelAfterCatalogRefusal(t *testing.T) {
 }
 
 func TestChannelsRealRefusalRemainsCorrelated(t *testing.T) {
-	for _, code := range []string{"403", "474", "482"} {
+	for _, code := range []string{"403", "473", "474", "482"} {
 		t.Run(code, func(t *testing.T) {
 			d, events, _ := channelDriverFixture(t)
 			d.channels["#build"].membership = "left"
@@ -186,7 +186,7 @@ func TestChannelsRealRefusalRemainsCorrelated(t *testing.T) {
 			if d.control != nil || d.channels["#build"].membership != "left" || last.State != "refused" || !strings.Contains(last.Err.Error(), code) {
 				t.Fatalf("real refusal lost its outcome: %+v", last)
 			}
-			if (last.Code == "acl-denied") != (code == "403") {
+			if (last.Code == "acl-denied") != (code == "403" || code == "473") {
 				t.Fatalf("wrong ACL classification for %s: %+v", code, last)
 			}
 		})

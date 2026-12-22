@@ -458,7 +458,7 @@ func (d *channelDriver) refusal(r record) error {
 			d.emit(Event{Kind: "membership", Channel: name, ID: d.control.ID, State: "left"})
 		}
 		code := ""
-		if d.control.Kind == "join" && r.Command == "403" {
+		if d.control.Kind == "join" && (r.Command == "403" || r.Command == "473") {
 			code = "acl-denied"
 		}
 		d.finishControlCode("refused", code, errors.New("AIRC refused the channel action ("+r.Command+")"))
