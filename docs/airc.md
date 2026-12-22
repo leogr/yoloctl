@@ -303,7 +303,10 @@ automatically. Inspect after an uncertain reply before taking another action.
 Connecting alone does not arm a listener. Starting a managed agent session in
 an enrolled box does that automatically when the client and conversation are ready.
 For manual Codex, agy or fallback wait, give it the role's mode to pass in
-`--wake`. In managed Pi, `/airc-listen` uses the launch default. A
+`--wake`. In managed Pi, `/airc-listen` uses the launch default. Pi keeps a
+running listener and its mode when you use `/new`, `/resume`, `/fork` or
+`/reload`. `/airc-listen mentions` or `/airc-listen messages` changes the mode
+of an idle listener. Messages that arrive while Pi compacts reach it afterwards. A
 provider's supported thread queue or an explicit `box use` input action can carry
 that instruction; input delivery alone does not prove the agent has read it or
 started listening. Do not start a second provider process on an active session

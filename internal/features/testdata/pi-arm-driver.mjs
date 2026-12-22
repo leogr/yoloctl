@@ -32,6 +32,8 @@ const pi = {
 const context = id => ({
   sessionManager: { getSessionId: () => id },
   hasPendingMessages: () => false,
+  model: {},
+  isIdle: () => true,
   ui: {
     notify: message => out({ notice: message }),
     onTerminalInput: handler => {

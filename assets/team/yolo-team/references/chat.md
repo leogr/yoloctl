@@ -299,6 +299,8 @@ If the restart succeeded but the listener is unconfirmed, check the active
 conversation and use the installed listen procedure there. Do not restart again
 to arm the listener.
 
+In Pi, a running listener moves to the conversation you open with `/new`,
+`/resume`, `/fork` or `/reload`.
 For ordinary manual arming, `/airc-listen` uses Pi's launch setting. If the
 listener request in `new-session` would wrap and no listener request was typed,
 widen the view and confirm the replacement. Check `airc status space`.

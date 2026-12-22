@@ -220,10 +220,32 @@ fs.appendFileSync(process.env.PI_TEST_REPORTS, fs.readFileSync(0, "utf8") + "\\n
   const notices = [];
   const noticeWaiters = new Set();
   let editorText = "";
+  // What Pi shows an extension: compacting is busy without a run's signal.
+  const piState = { model: {}, idle: true, signal: undefined, onIdle: undefined };
+  const askers = new Set();
+  const ask = () => { for (const asked of askers) asked(); };
+  const untilAsked = times => new Promise(resolve => {
+    const asked = () => {
+      if (--times > 0) return;
+      askers.delete(asked);
+      resolve();
+    };
+    askers.add(asked);
+  });
   const terminalInputs = new Set();
   const listen = commands.get("airc-listen").handler;
   const listening = id => ({
     ...context(id),
+    get model() {
+      ask();
+      return piState.model;
+    },
+    get signal() { return piState.signal; },
+    isIdle: () => {
+      ask();
+      piState.onIdle?.();
+      return piState.idle;
+    },
     hasPendingMessages: () => false,
     ui: {
       notify: message => {
@@ -507,17 +529,83 @@ fs.appendFileSync(process.env.PI_TEST_REPORTS, fs.readFileSync(0, "utf8") + "\\n
   }
   await assert.rejects(readFile(lease), { code: "ENOENT" });
   const replacement = listening("replacement");
+  const settledTurn = () => new Promise(resolve => setImmediate(resolve));
+  notices.push("before /new");
   await emit("session_start", { reason: "new" }, replacement);
   try {
+    // The listener of the old conversation started again by itself, in its mode.
+    await untilNotice("Listening for AIRC in this conversation (wake=mentions).");
+    await listen("mentions", replacement);
+    assert.match(notices.at(-1), /already has an AIRC listener/);
+    // Another mode replaces it, even one that differs from the launch setting.
     if (process.argv[2]) await writeFile(selector, join(dir, "second-member"));
-    // The existing process still has its worker default after /new.
     const from = await statusReads();
     await listen("messages", replacement);
     await verifyWake("messages", from);
+    const subscriber = async () => JSON.parse(await readFile(lease, "utf8")).pid;
+
+    // Pi refuses a prompt while it compacts or has no model. The batch waits,
+    // reaches Pi once and leaves the subscriber ready for the next one.
+    const before = sent.length;
+    const reaches = (count, why) => Promise.race([
+      until(async () => sent.length === count), untilAsked(50).then(() => assert.fail(why)),
+    ]);
+    const hand = async (digit, state) => {
+      const id = `${digit.repeat(8)}-${digit.repeat(4)}-4${digit.repeat(3)}-8${digit.repeat(3)}-${digit.repeat(12)}`;
+      const text = `[airc id=${id} session=space]\nbatch ${digit}\n`;
+      Object.assign(piState, state);
+      await writeFile(join(dir, "next"), text);
+      process.kill(await subscriber(), "SIGUSR1");
+      return { id, text };
+    };
+    const free = { model: {}, idle: true, signal: undefined };
+    for (const [at, [digit, state, held]] of [
+      ["1", { idle: false }, true],
+      ["7", { model: undefined }, true],
+      ["8", { idle: false, signal: {} }, false], // A running turn queues it.
+      ["9", free, false],
+    ].entries()) {
+      const { id, text } = await hand(digit, state);
+      if (held) {
+        await Promise.race([untilAsked(3), until(async () => sent.length > before + at)]);
+        assert.equal(sent.length, before + at, `batch ${digit} was sent while Pi refuses it`);
+        // The same text from someone else cannot acknowledge a waiting batch.
+        await emit("message_start", { message: { role: "user", content: text } }, replacement);
+        assert.ok(!(await calls("sink-exits")).some(line => line.startsWith(id)));
+        Object.assign(piState, free);
+      }
+      await reaches(before + at + 1, `batch ${digit} did not reach Pi`);
+      assert.deepEqual(sent.at(-1), { text, options: { deliverAs: "followUp" } });
+      await emit("message_start", { message: { role: "user", content: text } }, replacement);
+      await until(async () => (await calls("sink-exits")).at(-1) === `${id} 0`);
+      Object.assign(piState, free);
+    }
+    // A conversation that ends while its batch waits never hands it on.
+    const { id: lostWaiting } = await hand("a", { idle: false });
+    await untilAsked(3);
+    await emit("session_shutdown");
+    Object.assign(piState, free);
+    await settledTurn();
+    assert.equal(sent.length, before + 4, "a waiting batch outlived its conversation");
+    // It can also end just as Pi becomes free.
+    notices.push("before the last conversation");
+    await emit("session_start", { reason: "new" }, replacement);
+    await untilNotice("Listening for AIRC in this conversation (wake=messages).");
+    let ended;
+    const { id: lostAtEnd } = await hand("b", { onIdle: () => { ended ??= emit("session_shutdown"); } });
+    await untilAsked(1);
+    await settledTurn();
+    await ended;
+    piState.onIdle = undefined;
+    assert.equal(sent.length, before + 4, "a batch reached Pi after its conversation ended");
+    const exits = await calls("sink-exits");
+    for (const id of [lostWaiting, lostAtEnd]) assert.ok(!exits.includes(`${id} 0`));
   } finally {
     await emit("session_shutdown");
   }
   await assert.rejects(readFile(lease), { code: "ENOENT" });
+  // A new Pi process has no listener to keep.
+  delete globalThis[Symbol.for("yoloctl.airc-listen")];
   process.env.AIRC_DELIVERY_WAKE = "messages";
   await emit("session_start", { reason: "startup" }, replacement);
   try {

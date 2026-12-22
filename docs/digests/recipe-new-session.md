@@ -87,8 +87,9 @@ subscriber by root and directory. Home can acquire its first root after the
 listener request. agy's kickoff asks for one
 native daemon task running `airc wait space --deliver --wake MODE`. `new-session`
 checks the matching process in the new run. The Pi extension retires its old
-subscriber on session shutdown and acknowledges only a matched Pi user
-message event. If Pi restores a queued batch to the editor, the sink fails
+subscriber on session shutdown and starts it again only in a conversation that
+the same Pi process opens next, so the new run has none. It acknowledges only a
+matched Pi user message event. If Pi restores a queued batch to the editor, the sink fails
 and AIRC keeps that batch pending.
 [2](#source-2) [5](#source-5) [6](#source-6) [7](#source-7) [8](#source-8)
 
@@ -135,7 +136,7 @@ replacement open and requests at most one restart and one kickoff.
 5. <a id="source-5"></a> [Runner](../../internal/recipe/new_session.go#L40-L118) — guarded restart and arming, partial results and restart effect reporting.
 6. <a id="source-6"></a> [Confined process proof](../../helpers/agent-observe/src/new_session.rs#L102-L168) — managed Claude, Codex and agy AIRC process checks.
 7. <a id="source-7"></a> [OpenCode subscriber](../../internal/features/opencode-delivery-server.mjs#L254) — registration evidence after Listen.
-8. <a id="source-8"></a> [Pi listener](../../internal/features/pi-airc-listener.mjs#L105-L288) — `piAIRCListener`: delivery (`accept`, `message_start`), session shutdown and the explicit native command.
+8. <a id="source-8"></a> [Pi listener](../../internal/features/pi-airc-listener.mjs#L108-L324) — `piAIRCListener`: delivery (`accept`, `message_start`), session shutdown and the explicit native command.
 9. <a id="source-9"></a> [Native holder withdrawal](../../cmd/yoloctl/agentbox_destroy_holder.go#L41) — `new-session` rechecks the selected holder between inventory and the stop acknowledgement.
 10. <a id="source-10"></a> [Idle proof](../../cmd/yoloctl/recipe_new_session_restart.go#L273) — `buildNewSessionStopCheck` compares the last input, screen and current native activity where used.
 11. <a id="source-11"></a> [Claude monitor declaration](../../internal/features/airc.go#L74) — passes the session ID into the packaged monitor's argv.

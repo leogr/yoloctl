@@ -17,6 +17,9 @@ const wakes = new Set(["mentions", "messages", "all"]);
 const occupiedClient = "another listener owns this client. Leave it running.";
 const stoppedClient = 'the client is stopped. Run airc connect space --config "$YOLOCTL_CHAT_CONFIG" in this box.';
 const invalidStatus = "the client returned invalid listener status. Ask the space operator to restore the enrolled client.";
+// Pi loads a new extension instance for /new, /resume, /fork and /reload. Only
+// the process outlives the old one, so it carries the listener to the next.
+const kept = Symbol.for("yoloctl.airc-listen");
 
 // The same cases as the Codex resume helper and the recipe: an identity
 // header, then exactly one delivery, waiter and consumer row. A second
@@ -129,6 +132,13 @@ export function piAIRCListener(pi, report) {
     return active.closing;
   }
 
+  // Pi refuses a prompt while it compacts or summarizes a branch, or without a
+  // model, and tells only its own window. A running turn, which has a signal,
+  // queues it.
+  async function promptable(ctx, signal) {
+    while (!ctx.model || !ctx.isIdle() && !ctx.signal) await sleep(100, undefined, { signal });
+  }
+
   async function accept(active, socket, ctx) {
     try {
       const chunks = [];
@@ -136,19 +146,24 @@ export function piAIRCListener(pi, report) {
       await once(socket, "end", { signal: active.stop.signal });
       const packet = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       const id = /^\[airc id=([0-9a-f-]{36}) session=space(?: |\])/.exec(packet.text ?? "")?.[1];
+      const lost = () => job !== active || current !== active.session || active.stop.signal.aborted;
       if (!id || packet.subscriber !== String(active.child?.pid) || packet.stateDir !== join(store, "space") ||
-          job !== active || current !== active.session || active.stop.signal.aborted || active.pending) {
+          lost() || active.pending) {
         throw new Error("the Pi conversation no longer owns this AIRC delivery");
       }
-      const accepted = Promise.withResolvers();
-      const pending = { text: packet.text, done: accepted.resolve };
+      const pending = { text: packet.text };
       active.pending = pending;
-      const abort = () => accepted.reject(new Error("the Pi conversation ended before receiving the batch"));
-      active.stop.signal.addEventListener("abort", abort, { once: true });
-      // Pi can move a queued follow-up into the editor on Escape or dequeue.
-      // Observe the restored batch after Pi handles the input; never consume the key.
+      let abort;
       let unsubscribe;
       try {
+        await promptable(ctx, active.stop.signal);
+        if (lost()) throw new Error("the Pi conversation no longer owns this AIRC delivery");
+        const accepted = Promise.withResolvers();
+        pending.done = accepted.resolve;
+        abort = () => accepted.reject(new Error("the Pi conversation ended before receiving the batch"));
+        active.stop.signal.addEventListener("abort", abort, { once: true });
+        // Pi can move a queued follow-up into the editor on Escape or dequeue.
+        // Observe the restored batch after Pi handles the input; never consume the key.
         unsubscribe = ctx.ui.onTerminalInput(() => {
           queueMicrotask(() => {
             if (active.pending === pending && !ctx.hasPendingMessages() && ctx.ui.getEditorText().includes(packet.text.trimEnd())) {
@@ -161,7 +176,7 @@ export function piAIRCListener(pi, report) {
         socket.end("ok\n");
       } finally {
         unsubscribe?.();
-        active.stop.signal.removeEventListener("abort", abort);
+        if (abort) active.stop.signal.removeEventListener("abort", abort);
         active.pending = undefined;
       }
     } catch (error) {
@@ -174,7 +189,7 @@ export function piAIRCListener(pi, report) {
     if (!active?.pending || current !== active.session || current !== sessionId(ctx) || message.role !== "user") return;
     const text = typeof message.content === "string" ? message.content :
       message.content?.map(part => part.type === "text" ? part.text : "").join("\n");
-    if (text === active.pending.text) active.pending.done();
+    if (text === active.pending.text) active.pending.done?.();
   });
 
   pi.on("session_start", async (_event, ctx) => {
@@ -187,12 +202,17 @@ export function piAIRCListener(pi, report) {
         ready = false;
       }
     }
+    const previous = globalThis[kept];
+    delete globalThis[kept];
+    if (previous) void listen(previous.wake, ctx, previous.pid).catch(() => {});
     report(ctx, observed());
   });
 
   pi.on("session_shutdown", async () => {
     current = undefined;
-    if (job) await close(job);
+    if (!job) return;
+    if (!job.closing) globalThis[kept] = { wake: job.wake, pid: job.child?.pid ?? job.replaces };
+    await close(job);
   });
 
   async function start(active, ctx) {
@@ -209,7 +229,13 @@ export function piAIRCListener(pi, report) {
         return { state: stopped ? "stopped" : "invalid" };
       }
     };
-    const before = await status();
+    let before = await status();
+    // The client can list the subscriber that this one replaces for a moment
+    // after its process ended.
+    while (before.consumer && before.consumer.pid === active.replaces) {
+      await sleep(100, undefined, { signal });
+      before = await status();
+    }
     if (before.state !== "connected") throw new Error(before.state === "stopped" ? stoppedClient : invalidStatus);
     if (before.waiter || before.consumer) throw new Error(occupiedClient);
     active.dir = await mkdtemp("/tmp/airc-pi-");
@@ -250,39 +276,49 @@ export function piAIRCListener(pi, report) {
     }
   }
 
+  // replaces is the PID of the subscriber whose place this one takes.
+  async function listen(args, ctx, replaces) {
+    if (!ready || !current || current !== sessionId(ctx)) {
+      ctx.ui.notify("Connect the enrolled AIRC client and check the installed chat feature before listening.", "error");
+      return;
+    }
+    const requested = args.trim();
+    if (requested && requested !== "mentions" && requested !== "messages") {
+      ctx.ui.notify("Use /airc-listen, /airc-listen mentions or /airc-listen messages.", "error");
+      return;
+    }
+    // Another mode replaces an idle listener.
+    if (job?.since && !job.pending && requested && requested !== job.wake) {
+      const old = job;
+      replaces = old.child.pid;
+      await close(old);
+      if (current !== old.session) return;
+    }
+    if (job) {
+      ctx.ui.notify("This conversation already has an AIRC listener or is still arming it.", "info");
+      return;
+    }
+    const wake = requested || (process.env.AIRC_DELIVERY_WAKE === "messages" ? "messages" : "mentions");
+    const active = { session: current, wake, replaces, stop: new AbortController(), sockets: new Set() };
+    job = active;
+    const signal = active.stop.signal;
+    try {
+      active.starting = start(active, ctx);
+      await active.starting;
+      signal.throwIfAborted();
+      report(ctx, observed());
+      ctx.ui.notify(`Listening for AIRC in this conversation (wake=${wake}).`, "info");
+    } catch (error) {
+      await close(active);
+      if (current === active.session) {
+        report(ctx, observed());
+        ctx.ui.notify(`AIRC listener could not start: ${error.message}`, "error");
+      }
+    }
+  }
+
   pi.registerCommand("airc-listen", {
     description: "Listen for AIRC in this Pi conversation (optional: mentions or messages)",
-    async handler(args, ctx) {
-      if (!ready || !current || current !== sessionId(ctx)) {
-        ctx.ui.notify("Connect the enrolled AIRC client and check the installed chat feature before listening.", "error");
-        return;
-      }
-      if (job) {
-        ctx.ui.notify("This conversation already has an AIRC listener or is still arming it.", "info");
-        return;
-      }
-      const requested = args.trim();
-      if (requested && requested !== "mentions" && requested !== "messages") {
-        ctx.ui.notify("Use /airc-listen, /airc-listen mentions or /airc-listen messages.", "error");
-        return;
-      }
-      const wake = requested || (process.env.AIRC_DELIVERY_WAKE === "messages" ? "messages" : "mentions");
-      const active = { session: current, wake, stop: new AbortController(), sockets: new Set() };
-      job = active;
-      const signal = active.stop.signal;
-      try {
-        active.starting = start(active, ctx);
-        await active.starting;
-        signal.throwIfAborted();
-        report(ctx, observed());
-        ctx.ui.notify(`Listening for AIRC in this conversation (wake=${wake}).`, "info");
-      } catch (error) {
-        await close(active);
-        if (current === active.session) {
-          report(ctx, observed());
-          ctx.ui.notify(`AIRC listener could not start: ${error.message}`, "error");
-        }
-      }
-    },
+    handler: (args, ctx) => listen(args, ctx),
   });
 }
