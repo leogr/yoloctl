@@ -30,6 +30,8 @@ const (
 	chatMigrationBoxData    = legacychat.RetiredServerData
 )
 
+// NoDeclaration says that the person had deleted the old server box: there is
+// neither a declaration to withdraw nor box data proven to be the server's.
 type chatMigrationRecord struct {
 	DiskID           string          `json:"disk_id"`
 	RoomID           string          `json:"room_id"`
@@ -39,6 +41,7 @@ type chatMigrationRecord struct {
 	WasRunning       bool            `json:"was_running"`
 	ServiceMayRun    bool            `json:"service_may_run"`
 	Restoring        bool            `json:"restoring,omitempty"`
+	NoDeclaration    bool            `json:"no_declaration,omitempty"`
 	OriginalManifest json.RawMessage `json:"original_manifest"`
 }
 

@@ -65,7 +65,10 @@ pins the room and the exact old container, if any; none is created. The stop
 is bound to that run through the session-aware teardown, and the cold backup
 `pre-service-backup.tar` of the declaration, database and artifacts waits for
 proven absence or native inactivity. The old declaration moves to
-`pre-service-box.yaml` before the service spelling is published; schema 1
+`pre-service-box.yaml` before the service spelling is published. If the person
+had deleted the old server box, neither a declaration nor a container exists:
+the record says so, a resume checks it again, and box-data folders at that
+name stay where they are, without proof of their owner. Schema 1
 first materializes its default channel. The controller starts the service and
 checks its launch, applied generation and authenticated IRC readiness. Only
 then it removes the exact stopped container, moves its box-data folders to
@@ -99,7 +102,7 @@ cgroup-bound client start, and reads its journal for `space logs --unit`.
 8. <a id="source-8"></a> [Ready-only restore](../../cmd/yoloctl/chat_open.go#L18) — `inspectOrEnsureChat`, `openChatHeader`; `reopenAll` in internal/tui/layout_restore.go; `TestChatPassiveRestoreLosingReadinessOffersReopen` in cmd/yoloctl/chat_passive_restore_test.go.
 
 9. <a id="source-9"></a> [Import backend](../../internal/controller/chat.go#L87-L110) — `ImportedChatRoom` is shared by the host seed and native restorer; `TestImportedChatRoomIsAlwaysTheVMService` in chat_import_room_test.go.
-10. <a id="source-10"></a> [Upgrade move](../../cmd/yoloctl/chat_migration.go#L67-L256) — `migrateChatRoom`; `checkSelectedChatService` and `moveChatReservation` (L258–L352), `finishInheritedChatRestore` (L354–L389), `removeMigratedChatBox` and `verifyMigratedChat`; `upgradeManagedChat` and its pair check in chat_access_upgrade.go. Covered by the `TestChatUpgrade*` and `TestChatMoveRecordAcceptsOnlyTheSettledLifecycle` tests in chat_migration_test.go and `TestRC5LegacyRoomJourney`.
-11. <a id="source-11"></a> [Migration record and backup](../../cmd/yoloctl/chat_migration_state.go#L44) — `readChatMigration`, `settledMigratedRoom`, `retireMigratedChatBoxData`, `retireCompletedChatBoxData`, `backupMigrationChat` and `promoteMigratedRoom`.
+10. <a id="source-10"></a> [Upgrade move](../../cmd/yoloctl/chat_migration.go#L68-L271) — `migrateChatRoom`; `checkSelectedChatService` and `moveChatReservation` (L273–L367), `finishInheritedChatRestore` (L369–L404), `removeMigratedChatBox` and `verifyMigratedChat`; `upgradeManagedChat` and its pair check in chat_access_upgrade.go. Covered by the `TestChatUpgrade*` and `TestChatMoveRecordAcceptsOnlyTheSettledLifecycle` tests in chat_migration_test.go and chat_migration_v050_test.go and `TestRC5LegacyRoomJourney`.
+11. <a id="source-11"></a> [Migration record and backup](../../cmd/yoloctl/chat_migration_state.go#L48) — `readChatMigration`, `settledMigratedRoom`, `retireMigratedChatBoxData`, `retireCompletedChatBoxData`, `backupMigrationChat` and `promoteMigratedRoom`.
 12. <a id="source-12"></a> [Export capability](../../internal/vmservice/chat.go#L122-L157) — `RequireChatExportDownload` and `chatClientSupports`.
 13. <a id="source-13"></a> [One remedy](../../internal/legacychat/legacychat.go#L16-L61) — `Remedy`, `Error`, `Is`, `FromStatus`, `ErrRoom`; outside `internal/managedchat` because the VM guest programs link that package. `requireServiceChatRoom` in cmd/yoloctl/chat_service.go.

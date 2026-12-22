@@ -151,7 +151,7 @@ func migrateChatRoom(ctx context.Context, space string, store managedchat.Store,
 		if err != nil {
 			return chatNotMoved, err
 		}
-		record = &chatMigrationRecord{DiskID: room.DiskID, RoomID: room.ID, ServerID: room.Server.ID, Generation: room.Generation, OriginalManifest: original}
+		record = &chatMigrationRecord{DiskID: room.DiskID, RoomID: room.ID, ServerID: room.Server.ID, Generation: room.Generation, OriginalManifest: original, NoDeclaration: old == nil}
 		if old != nil {
 			cfg, err := loadMigrationServer(space, room.Server.Name)
 			if err != nil {
@@ -166,8 +166,18 @@ func migrateChatRoom(ctx context.Context, space string, store managedchat.Store,
 	if old != nil && (old.ID != record.ContainerID || old.Running && record.ServiceMayRun) {
 		return chatNotMoved, errors.New("managed chat box changed during migration")
 	}
-	if err := checkMigrationDeclaration(space, store, room, base, record.ServiceMayRun); err != nil {
-		return chatNotMoved, err
+	if record.NoDeclaration {
+		// Only proven absence keeps it: a new record starts with it when there
+		// is no container, and a resumed one looks again.
+		record.NoDeclaration, err = migrationDeclarationAbsent(path, withdrawn)
+		if err != nil {
+			return chatNotMoved, err
+		}
+	}
+	if !record.NoDeclaration {
+		if err := checkMigrationDeclaration(space, store, room, base, record.ServiceMayRun); err != nil {
+			return chatNotMoved, err
+		}
 	}
 	var scope footprint
 	scope.write(chatDomain, boxResource(room.Server.Name))
@@ -208,8 +218,10 @@ func migrateChatRoom(ctx context.Context, space string, store managedchat.Store,
 			if err := backupMigrationChat(ctx, store, room); err != nil {
 				return chatNotMoved, pending("back up managed chat", err)
 			}
-			if err := withdrawChatDeclaration(path, withdrawn); err != nil {
-				return chatNotMoved, pending("withdraw the old chat server declaration", err)
+			if !record.NoDeclaration {
+				if err := withdrawChatDeclaration(path, withdrawn); err != nil {
+					return chatNotMoved, pending("withdraw the old chat server declaration", err)
+				}
 			}
 			record.ServiceMayRun = true
 			if err := writeChatMigration(store, room, record); err != nil {
@@ -247,8 +259,10 @@ func migrateChatRoom(ctx context.Context, space string, store managedchat.Store,
 	if err := removeMigratedChatBoxFn(ctx, client, room, record); err != nil {
 		return chatNotMoved, describeChatBoxRemovalFailure(room.Server.Name, err)
 	}
-	if err := retireMigratedChatBoxData(store, room); err != nil {
-		return chatNotMoved, pending("retire the old server's box data", err)
+	if !record.NoDeclaration {
+		if err := retireMigratedChatBoxData(store, room); err != nil {
+			return chatNotMoved, pending("retire the old server's box data", err)
+		}
 	}
 	if err := finishChatMigration(store, room); err != nil {
 		return chatNotMoved, err
@@ -470,6 +484,19 @@ func loadMigrationServer(space, name string) (*agentbox.Config, error) {
 		return nil, fmt.Errorf("box manifest identity does not match %s/%s", space, name)
 	}
 	return cfg, nil
+}
+
+// migrationDeclarationAbsent reports that the old server has neither an active
+// nor a withdrawn declaration.
+func migrationDeclarationAbsent(active, withdrawn string) (bool, error) {
+	for _, path := range []string{active, withdrawn} {
+		if _, err := os.Lstat(path); err == nil {
+			return false, nil
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 func checkMigrationDeclaration(space string, store managedchat.Store, room *managedchat.Room, base string, mayRun bool) error {
