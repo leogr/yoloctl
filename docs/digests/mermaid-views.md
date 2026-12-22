@@ -2,6 +2,8 @@
 
 Verification: `c002090eddcdca313757a08ecf853fbffc5779d6` and accompanying changes.
 
+Follow diagram identity verified on `f6c120cfff4bf851885c4befccc98669968f9671` and accompanying changes.
+
 Text viewport verified on `94d5d5b4d421f6fa0248aa37749bb61f959b2e3d` and accompanying changes.
 
 [FACT] `markdownview.Parse` takes an optional non-blocking `Diagrams` lookup,
@@ -29,6 +31,12 @@ wide glyphs whole. Each fence occurrence has its own offsets and Source mode.
 The focused canvas owns arrow and wheel panning and a drag through release.
 Ordinary drag copy uses the visible text and the host clipboard policy.
 **Text** restores the drawing position. [12](#source-12) [13](#source-13) [14](#source-14)
+
+[FACT] Follow keeps the pan position, Source mode and visible image when
+an editor saves by renaming a file over the pinned path. The diagram key
+uses the path, window start, occurrence and fence source. A changed
+diagram gets its own view. [4](#source-4) [11](#source-11) [12](#source-12)
+[16](#source-16) [17](#source-17)
 
 [FACT] At a new card width, a retained natural grid stays visible while
 the view checks the ordinary fit for that width. In Follow, an outside
@@ -107,8 +115,10 @@ image opens. **Source** or **Text** releases the tile. [15](#source-15)
 8. <a id="source-8"></a> [Chat wiring](../../cmd/yoloctl/chat_view.go#L1) — `configureChatDiagrams`; `TestChatDiagramsFollowPreferenceAndHost` in chat_browser_test.go; `Client.Lookup`, `OnHost` in internal/mermaid/client.go.
 9. <a id="source-9"></a> [Chat drawing](../../internal/chatui/mermaid.go#L1) — `diagramFor`, `parseDiagrams`, `fenceLines`, `settleDiagrams`, `visibleFences`, `rebuildDiagramBodies`, `holdReadingPosition`, `carryLine`, `requestDiagram`, `diagramResult`; `body` in transcript.go, `buildTranscript` in view.go, Quote lookups in quote.go.
 10. <a id="source-10"></a> [Chat regressions](../../internal/chatui/mermaid_test.go#L1) — drawing and Quote, twenty occurrences with repeats, scrolling, partly visible fences, tall drawings, resize, transient answers, reading position, fit with participants open/closed and no renderer; `FuzzCarryLine`.
-11. <a id="source-11"></a> [Follow publication](../../internal/followview/model.go#L443) — `work`, link admissions and result updates.
-12. <a id="source-12"></a> [Viewport layout](../../internal/markdownview/diagram.go#L1) — `DiagramPosition.Crop`, `diagramCells` and the controls.
+11. <a id="source-11"></a> [Follow publication](../../internal/followview/model.go#L453-L550) — `work`, diagram owner and link admissions.
+12. <a id="source-12"></a> [Viewport layout](../../internal/markdownview/diagram.go#L15) — `DiagramID`, `DiagramPosition.Crop`, `diagramCells` and the controls.
 13. <a id="source-13"></a> [Chat pan input](../../internal/chatui/diagram_input.go#L1) — `diagramAction`, `diagramMouse`, `diagramKey`.
 14. <a id="source-14"></a> [Follow pan input](../../internal/followview/diagram_input.go#L1) — `diagramAction`, `panDiagram`, `diagramMouse`, `diagramKey`.
 15. <a id="source-15"></a> [Shared graphics state](../../internal/markdownview/diagram_images.go#L1).
+16. <a id="source-16"></a> [Source and pan after a save](../../internal/followview/mermaid_test.go#L122-L138) — `TestFollowDiagramSourceSurvivesRenameSave`.
+17. <a id="source-17"></a> [Image after a save](../../internal/followview/diagram_images_test.go#L12-L55) — `TestFollowDiagramGraphicsCapabilityAndRelease`.

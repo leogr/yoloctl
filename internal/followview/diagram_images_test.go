@@ -40,6 +40,10 @@ func TestFollowDiagramGraphicsCapabilityAndRelease(t *testing.T) {
 	if !d.Controls.Image || d.Image.ID != 11 || !strings.ContainsRune(d.Lines[0], chatimage.Placeholder) {
 		t.Fatal("Follow did not render the host's tile")
 	}
+	saveMermaidByRename(t, m, fence(1)+"\nnew paragraph\n")
+	if got := m.view.drawn.diagrams[0]; !got.Controls.Image || got.Image.ID != 11 || released != "" {
+		t.Fatal("saving prose closed the unchanged diagram's image")
+	}
 	act("source")
 	if released != "follow-token" || !m.view.drawn.diagrams[0].Controls.Source || m.view.drawn.diagrams[0].Image.ID != 0 {
 		t.Fatal("Source did not release the tile and restore the fence")

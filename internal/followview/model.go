@@ -537,7 +537,7 @@ func (m *Model) work(read, render bool) tea.Cmd {
 				render = true
 			}
 			if render && (result.err == nil || snapshot.Key != "") {
-				draw.owner = fmt.Sprintf("%s\x00%d:%d:%d", path, result.snapshot.Device, result.snapshot.Inode, result.snapshot.Start)
+				draw.owner = fmt.Sprintf("%s\x00%d", path, result.snapshot.Start)
 				// The view shows by its publish point even while links are
 				// still being checked; those stay inert until they are.
 				publishAt := m.now().Add(drawBudget)

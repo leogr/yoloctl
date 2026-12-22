@@ -3,6 +3,7 @@ package followview
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -103,6 +104,37 @@ func mermaidModel(t *testing.T, text string, r Renderer) *Model {
 	_, cmd := m.Update(tea.WindowSizeMsg{Width: 80, Height: 12})
 	applyWork(t, m, cmd)
 	return m
+}
+
+func saveMermaidByRename(t *testing.T, m *Model, text string) {
+	t.Helper()
+	tmp := m.opts.Path + ".new"
+	writeFixture(t, tmp, []byte(text))
+	if err := os.Rename(tmp, m.opts.Path); err != nil {
+		t.Fatal(err)
+	}
+	applyWork(t, m, m.work(true, false))
+	if string(m.raw) != text {
+		t.Fatal("Follow did not read the replacement file")
+	}
+}
+
+func TestFollowDiagramSourceSurvivesRenameSave(t *testing.T) {
+	m := mermaidModel(t, fence(1), &fakeRenderer{rows: 30})
+	id := m.view.drawn.diagrams[0].Controls.ID
+	applyWork(t, m, m.diagramAction(markdownview.Action{Kind: markdownview.IntentDiagram, Value: id, Extra: "pan"}))
+	applyWork(t, m, m.panDiagram(0, 1))
+	applyWork(t, m, m.diagramAction(markdownview.Action{Kind: markdownview.IntentDiagram, Value: id, Extra: "source"}))
+
+	saveMermaidByRename(t, m, fence(1)+"\nnew paragraph\n")
+	if !m.view.drawn.diagrams[0].Controls.Source || m.diagramPosition[id].Row != 1 {
+		t.Fatal("saving prose reset the diagram's source view or pan position")
+	}
+
+	saveMermaidByRename(t, m, fence(2))
+	if d := m.view.drawn.diagrams[0]; d.Controls.Source || len(d.Lines) == 0 || !strings.HasPrefix(d.Lines[0], "drawn n2") {
+		t.Fatal("a different diagram inherited the old view")
+	}
 }
 
 func TestFollowDiagramDuplicateOccurrencesPanIndependently(t *testing.T) {

@@ -251,7 +251,9 @@ drawing can replace the source within the 20 s render budget. Oversized
 drawings have a **Pan** control and show their visible row and column range.
 Focus **Pan** with Tab and Enter in Follow, or Alt+D in Chat. Use arrows,
 wheel, Shift-wheel or drag to pan, and Esc to exit. Choose **Source** to
-read the fence and **Text** to return to its drawing position. [52](#source-52)
+read the fence and **Text** to return to its drawing position. When an editor
+replaces the file on save, Follow keeps the view of each diagram whose
+source and order stay the same. [52](#source-52)
 On a qualified terminal, **Image** opens an inline Mermaid tile with Pan and
 zoom. **Text** restores the drawing and **Source** opens the fence.
 [90](#source-90)
