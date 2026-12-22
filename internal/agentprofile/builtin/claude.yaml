@@ -78,6 +78,7 @@ session:
   observe:
     push: yolo.agent.observe
     selection: reported
+    identity: statusline
     errors:
       source: claude_stop_failure
       codes:

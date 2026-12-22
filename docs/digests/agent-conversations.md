@@ -1,6 +1,6 @@
 # Agent conversation identity
 
-Verification: `7fc8530fa9815fd7f871dc7ec58d44464543e4af` and accompanying changes. Saved-file preflight and agy were verified at `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and `37fa8447df51ccbea03fea6ce802418e42e3f30e` with accompanying changes; the Codex profile field at `c6e67053e4fd40a8987dc6be1c3f34bb4d6b1380` and accompanying changes; set and edit allocation at `821761474ff95a82204d8b18228a241663788f0d` and accompanying changes; launch-only Codex changes verified at `c449b6f58` and accompanying changes.
+Verification: `7fc8530fa9815fd7f871dc7ec58d44464543e4af` and accompanying changes. Saved-file preflight and agy were verified at `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and `37fa8447df51ccbea03fea6ce802418e42e3f30e` with accompanying changes; the Codex profile field at `c6e67053e4fd40a8987dc6be1c3f34bb4d6b1380` and accompanying changes; set and edit allocation at `821761474ff95a82204d8b18228a241663788f0d` and accompanying changes; launch-only Codex changes verified at `c449b6f58` and accompanying changes; conversation retention re-verified on `c002090ed` and accompanying changes.
 
 Launch locking, tokens and settlement are detailed in
 [tracked agent launches](agent-launches.md). Model and effort on a
@@ -11,8 +11,8 @@ an ID format (`uuid` or `opencode_session`), `assign_args` (fresh ID; without th
 report names it), `resume_argv`, optional `resume_omit_value_args` for box
 options with values and optional native `resume_file` presence check,
 identity-taking `reserved_args` and `observe.selection`. Claude declares it
-(`--session-id`, `--resume`) and
-Codex too: no assign arguments, so a launch learns the thread from the first
+(`--session-id`, `--resume`, and `observe.identity: statusline` for
+continued identification) and Codex too: no assign arguments, so a launch learns the thread from the first
 main `SessionStart` it reports, `codex resume <id>` ahead of the ordinary
 options, `resume` reserved and selection unknown. agy also learns, but from
 its status line (`observe.identity: statusline`), and resumes with

@@ -289,7 +289,19 @@ func runControllerInternal(ctx context.Context, args []string) error {
 			defer func() { _ = records.Close() }()
 			steps = prettylog.New(records, prettylog.Options{Format: prettylog.FormatWire, Verbosity: prettylog.Normal})
 		}
-		space := spaceenv.Current().Space
+		native := spaceenv.Current()
+		space := native.Space
+		// The controller is drained, but box stop can still run beside it.
+		// The optional report fold requires the native space guard before
+		// acquiring box locks. If a stop holds it, continue the VM shutdown.
+		if unlock, err := spacelock.TryAcquire(ctx, space, true); err == nil {
+			defer unlock()
+			ctx = context.WithValue(ctx, spaceHeldKey{}, func() bool { return true })
+			if catalogs, _, cleanup, err := controller.CatalogSnapshot(native.CatalogDir, spaceenv.RunRoot); err == nil {
+				defer cleanup()
+				catalogsnapshot.Use(catalogs)
+			}
+		}
 		boxes, err := resolveTeardownBoxes(ctx, space)
 		if err != nil {
 			return err

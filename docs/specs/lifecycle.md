@@ -104,7 +104,9 @@ its holder is gone; unmarked shell/exec exit does not stop the box.
 [14](#source-14)
 
 [FACT] Runtime teardown includes holder, session artifacts, ports and orphan
-network cleanup. A running container does not prove a living agent session;
+network cleanup. A drained space shutdown attempts to save all boxes’ remaining
+agent reports before the VM stops, including boxes already stopped.
+A running container does not prove a living agent session;
 a box that is not running is listed as stopped, its last exit or lost session
 beside it ([stop-box](../digests/stop-box.md)).
 A current confined box's stop is the engine stop of the exact container, with

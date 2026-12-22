@@ -10,10 +10,10 @@ import (
 )
 
 // applyDefault folds res under the default rule: only a start report names
-// the conversation (Claude, Codex).
+// the conversation.
 func (r *Record) applyDefault(res observe.Result) bool { return r.Apply(res, Fold{}) }
 
-// statusLineRule is agy's rule: its status line names the conversation.
+// statusLineRule is the rule for profiles whose status lines name the conversation.
 var statusLineRule = Fold{StatusLineIdentity: true}
 
 const agyLabel = "Gemini 3.8 Flash (High)"
@@ -38,7 +38,7 @@ func agyLearning(t *testing.T) *Record {
 }
 
 func TestFoldForTheProfilesIdentityRule(t *testing.T) {
-	for name, want := range map[string]bool{"agy": true, "claude": false, "codex": false} {
+	for name, want := range map[string]bool{"agy": true, "claude": true, "codex": false} {
 		p, err := agentprofile.Lookup(name)
 		if err != nil {
 			t.Fatal(err)
@@ -111,7 +111,7 @@ func TestApplyLearnsTheConversationFromAStatusLine(t *testing.T) {
 	}
 }
 
-// The default rule (Claude, Codex) keeps status lines out of identity.
+// The default rule keeps status lines out of identity.
 func TestDefaultRuleKeepsStatusLinesOutOfIdentity(t *testing.T) {
 	r := agyLearning(t)
 	r.applyDefault(result(1, observe.HealthOK, line(1, 10, observe.StatusLine, agyLine(convA, agyLabel, nil))))
@@ -193,5 +193,29 @@ func TestCarryArgsCarryAgysModelLabel(t *testing.T) {
 	}
 	if got := CarryArgs(claude, Carried{Model: agyLabel}); got != nil {
 		t.Errorf("claude carries only plain ids: %v", got)
+	}
+}
+
+func TestClaudeMainStatusLineRecoversAfterAnotherAgentProcess(t *testing.T) {
+	profile, err := agentprofile.Lookup("claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule := FoldFor(profile)
+	r := resuming()
+	r.Apply(result(3, observe.HealthOK,
+		line(3, 10, "SessionStart", start(convA, "resume")),
+		line(3, 20, "SessionStart", start(convB, "startup")),
+	), rule)
+	if r.Target() != convB {
+		t.Fatalf("fixture did not model a second agent process: %s", r.Target())
+	}
+	r.Apply(result(3, observe.HealthOK,
+		line(3, 30, observe.StatusLine, agyLine(convA, "claude-opus-5-6", nil)),
+		line(3, 40, "UserPromptSubmit", start(convB, "")),
+		line(3, 50, "Stop", start(convB, "")),
+	), rule)
+	if r.Target() != convA || r.Current.Source != SourceStatusLine || r.Resume.Outcome != OutcomeResumed || r.Validate() != nil {
+		t.Fatalf("the second process's prompt or stop displaced the foreground: %+v %+v", r.Current, r.Resume)
 	}
 }

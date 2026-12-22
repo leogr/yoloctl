@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/leogr/yoloctl/internal/agentbox"
+	"github.com/leogr/yoloctl/internal/agentprofile"
 	"github.com/leogr/yoloctl/internal/agentsession"
 	"github.com/leogr/yoloctl/internal/agentsession/observe"
 	"github.com/leogr/yoloctl/internal/container"
@@ -116,15 +117,25 @@ func init() {
 // does. A fast-path attach without it changes nothing; views still show the
 // reports read-only.
 func foldLiveLaunch(ctx context.Context, space, name string) {
+	foldLaunchReports(ctx, space, name, false)
+}
+
+// foldLaunchReports also accepts ended and interrupted launches during the
+// drained space shutdown. The record's own generation still scopes the
+// read, and a reservation that has never been dispatched has no reports.
+func foldLaunchReports(ctx context.Context, space, name string, stoppingSpace bool) {
 	if !spaceOperationHeld(ctx) {
 		return
 	}
 	rec, ok, err := agentsession.Load(space, name)
-	if err != nil || !ok || rec.Launch == nil || rec.Launch.State != agentsession.StateLaunched || !rec.Observable(rec.Launch.Generation) {
+	if err != nil || !ok || !foldableLaunch(rec, stoppingSpace) {
 		return
 	}
 	// The record's agent's fold rule: applied lines are never folded again,
 	// so a fold that cannot resolve it waits for one that can.
+	if stoppingSpace && spaceenv.Native() && !agentprofile.IsBuiltin(rec.Provider) && spaceenv.CatalogDirectory() == spaceenv.Current().CatalogDir {
+		return
+	}
 	profile, err := lookupAgentProfile(rec.Provider)
 	if err != nil {
 		return
@@ -135,7 +146,7 @@ func foldLiveLaunch(ctx context.Context, space, name string) {
 	}
 	defer lock.Release()
 	current, ok, err := agentsession.Load(space, name)
-	if err != nil || !ok || current.Launch == nil || current.Launch.Generation != rec.Launch.Generation || current.Launch.State != agentsession.StateLaunched {
+	if err != nil || !ok || !foldableLaunch(current, stoppingSpace) || current.Launch.Generation != rec.Launch.Generation || current.Launch.Token != rec.Launch.Token {
 		return
 	}
 	gen := current.Launch.Generation
@@ -149,6 +160,13 @@ func foldLiveLaunch(ctx context.Context, space, name string) {
 		return
 	}
 	_ = agentsession.Save(lock, current)
+}
+
+func foldableLaunch(rec *agentsession.Record, stoppingSpace bool) bool {
+	if rec == nil || rec.Launch == nil || !rec.Observable(rec.Launch.Generation) {
+		return false
+	}
+	return rec.Launch.State == agentsession.StateLaunched || stoppingSpace && rec.Launch.State != agentsession.StateAllocated
 }
 
 // unsupportedObservation is the note for a container created before the

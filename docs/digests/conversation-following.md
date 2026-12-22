@@ -1,6 +1,6 @@
 # Following agent conversation switches
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; resume-file preflight on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes; status line identity on `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes; re-read cited symbols when changing behavior. Member display and exact action proof re-read at `2d4f3f548` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; resume-file preflight on `f5928f39223f8851c230b898d6eb2fcfab16cc2c` and accompanying changes; status line identity on `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes; re-read cited symbols when changing behavior. Member display and exact action proof re-read at `2d4f3f548` and accompanying changes; conversation retention re-verified on `c002090ed` and accompanying changes.
 
 [FACT] A record keeps two identities. `assigned` (`id`, `at`, `source`) is
 the record's conversation: `chosen` when yoloctl passed it (records without a
@@ -11,17 +11,19 @@ reported starting, kept across launches. It is the last observed one, never a
 claim about what the agent shows now; the TUI's present selection is not
 recorded. [1](#source-1) [2](#source-2)
 
-[FACT] Only a main-session `SessionStart` of the current launch generation
+[FACT] A main-session `SessionStart` of the current launch generation
 that names a conversation sets `current`, with source `startup`, `resume`,
 `clear`, `fork` or none; `compact` never changes it. Subagent lines and other
 generations' lines are ignored, as for every fold. The same ID again refreshes
 `at`, `read_at` and `generation` only. Status lines set it only for a
-profile declaring `observe.identity: statusline` (agy, via `FoldFor`, in
+profile declaring `observe.identity: statusline` (agy and Claude, via `FoldFor`, in
 persisted, live and view folds alike): a main line naming a valid UUID learns,
 sets `current` and records a divergence with source `statusline`, refreshing
 only on a new ID or generation. It never verifies a resume: another ID sets
 `mismatch`, the requested one stays `unverified` and is never settled
-`failed`. A closed learn launch that named none says so in views. [3](#source-3) [4](#source-4)
+`failed`. Claude’s main status line restores the current ID after older
+start reports rotate out or another process publishes a start. Its prompt
+and stop reports carry activity and selection evidence only. A closed learn launch that named none says so in views. [3](#source-3) [4](#source-4)
 [14](#source-14)
 
 [FACT] The next resume requests `Target`: `current` when set, else
@@ -102,5 +104,5 @@ is exercised here. [7](#source-7) [8](#source-8) [13](#source-13)
 11. <a id="source-11"></a> [box session](../../cmd/yoloctl/box_session.go#L188) — `writeBoxSession`; keys in box_session_test.go `checkConversationShape`.
 12. <a id="source-12"></a> [Card row](../../cmd/yoloctl/chat_participant_runtime.go#L85-L185) — `participantRuntime`, `observedRuntime`; display rows and independent action evidence in internal/chatui/runtime.go.
 13. <a id="source-13"></a> [Card regressions](../../cmd/yoloctl/chat_participant_runtime_test.go#L149-L214) — `TestObservedRuntimeUsesBoxReports`; the card row in internal/chatui/ui_package_test.go `TestParticipantsShowObservedModelAndEffortOnly`.
-14. <a id="source-14"></a> [Status line identity](../../internal/agentsession/apply.go#L25-L52) — `Fold`, `FoldFor`, `statusLineIdentity` at L435; `recordedCurrentSource` in record.go L549; `SettleResume` in launch.go L203; tests statusline_identity_test.go, cmd/yoloctl/agy_session_test.go.
+14. <a id="source-14"></a> [Status line identity](../../internal/agentsession/apply.go#L25-L52) — `Fold`, `FoldFor`, `statusLineIdentity` at L489; `recordedCurrentSource` in record.go L564; `SettleResume` in launch.go L203; tests statusline_identity_test.go (`TestClaudeMainStatusLineRecoversAfterAnotherAgentProcess`), cmd/yoloctl/agy_session_test.go and cmd/yoloctl/bughunt_sessions5_test.go.
 15. <a id="source-15"></a> [Pi outcome cases](../../internal/agentsession/apply_test.go#L87) — initial ID, fork outcomes and later switches. Verified on `86c1afda7764ed5ba941b126a6f65cfdf6a49f75` and accompanying changes.

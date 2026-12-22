@@ -57,7 +57,7 @@ func TestAgentProfiles_BuiltIns(t *testing.T) {
 				ReservedArgs: []string{"--session-id", "--resume", "-r", "--continue", "-c", "--fork-session", "--bg"},
 				Observe: &agentprofile.ObserveSpec{
 					Push:      "yolo.agent.observe",
-					Selection: agentprofile.SelectionReported,
+					Selection: agentprofile.SelectionReported, Identity: agentprofile.IdentityStatusLine,
 					Errors: &agentprofile.ErrorObservation{
 						Source: agentprofile.StopFailureSource,
 						Codes: map[string]agentprofile.FailureRule{

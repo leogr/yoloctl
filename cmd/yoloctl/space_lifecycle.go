@@ -149,6 +149,10 @@ func stopSpaceBoxes(ctx context.Context, space string, boxes []boxstate.Box, not
 				if err := stopAgentboxRuntimePartsObserved(ctx, c, space, box.Name, w, running, false, box.Container == nil); err != nil && !isContainerGone(err) && !onlyStoppedRunMountBusy(err) {
 					errs[i] = fmt.Errorf("stop box %s: %w", box.Name, err)
 				}
+				// The VM's observation tmpfs disappears on shutdown. Save the
+				// remaining reports under the box lock even for boxes that were
+				// already stopped; a failed optional fold cannot fail the stop.
+				foldLaunchReports(ctx, space, box.Name, true)
 				endStopStep(step, errs[i])
 			}
 		})

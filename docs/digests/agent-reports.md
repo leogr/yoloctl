@@ -1,6 +1,6 @@
 # Agent reports in conversation tracking
 
-Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; status line identity on `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes; re-read cited sources when changing behavior. Plan and session groups on `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes; Codex reset credits, usage allowed and the ownership scan on `f7c8ce674` and accompanying changes.
+Verification: `1d265df3cfae49026ec4202fe88e9cce83ad1ca9` and accompanying changes; status line identity on `37fa8447df51ccbea03fea6ce802418e42e3f30e` and accompanying changes; re-read cited sources when changing behavior. Plan and session groups on `65dd264399a08fe8ba5971a9223ca3d8cc27177e` and accompanying changes; Codex reset credits, usage allowed and the ownership scan on `f7c8ce674` and accompanying changes; conversation retention re-verified on `c002090ed` and accompanying changes.
 
 [FACT] Each tracked launch prepares its generation directory after
 allocation and before the dispatching write.
@@ -28,6 +28,13 @@ reports under the box lock, so the next resume requests the conversation the
 agent last reported and a silent nonzero resume exit is settled as `failed`
 ([following switches](conversation-following.md)). [1](#source-1) [3](#source-3)
 
+[FACT] Drained space shutdown attempts the same generation fold after each
+box's stop, including boxes already stopped or absent. It uses the native
+space guard and each box lock; custom profiles use a private catalog snapshot.
+A report or save failure leaves the stop's outcome independent. Successful
+folds retain the latest evidence on the native disk before the VM tmpfs
+is lost. [14](#source-14)
+
 [FACT] `Record.Apply` takes only the current launch's generation.
 
 - Subagent lines never touch the ID, outcome, model, effort, context or state.
@@ -51,7 +58,7 @@ agent last reported and a silent nonzero resume exit is settled as `failed`
   conversation folded so far (current, else assigned), and is dropped
   otherwise or when unlabelled. Context comes from any line carrying it. None
   touches the ID, outcome or divergence, except a status line's ID under a
-  profile's opt-in `observe.identity: statusline` (agy; see
+  profile's opt-in `observe.identity: statusline` (agy and Claude; see
   [following switches](conversation-following.md)), which decides only a
   `mismatch`. Each value carries its source
   (`hook`, `statusline` or `query`), the agent's time and the read time.
@@ -141,7 +148,7 @@ with the box's next `yoloctl box recreate NAME`. [1](#source-1) [6](#source-6) [
 
 ## Sources
 
-1. <a id="source-1"></a> [Launch wiring](../../cmd/yoloctl/session_observe.go#L1-L201) — `observationViewBudget` and the view reader (restarted per space-view inventory by `telemetryBoxes` in cmd/yoloctl/plan_share.go), `foldLiveLaunch`, `unsupportedObservation`, `observationEnv`, `observeCurrentLaunch`.
+1. <a id="source-1"></a> [Launch wiring](../../cmd/yoloctl/session_observe.go#L1-L259) — `observationViewBudget` and the view reader (restarted per space-view inventory by `telemetryBoxes` in cmd/yoloctl/plan_share.go), `foldLiveLaunch`, `unsupportedObservation`, `observationEnv`, `observeCurrentLaunch`.
 2. <a id="source-2"></a> [Allocation order](../../cmd/yoloctl/session_identity.go#L295-L450) — `launch` computes the closed previous launch before `Allocate` and calls `observationEnv` (failing closed on an unverified root) before `Dispatch`; the never retirement and the never and --new-session retirement in `plan` at L177-L226. Verified at `821c3af0d2fa`.
 3. <a id="source-3"></a> [Fold before plan](../../cmd/yoloctl/session_client.go#L813-L817) — `observeCurrentLaunch` precedes `plan`; `foldLiveLaunch` follows both `bindLiveLaunch` calls (L452–L453 and L559–L560).
 4. <a id="source-4"></a> [Apply](../../internal/agentsession/apply.go#L1-L406) — `ReadCurrentReports`, `foldForView`, `BeginObservation`, `ObservationCursor`, `Observable`, `Apply`, `Divergence`, `currentConversation`, `applyLine`; `Observed`, `Divergence`, `ObservedValue`, `ObservedContext`, `ObservedState` and the source checks in `Validate` in record.go.
@@ -154,3 +161,4 @@ with the box's next `yoloctl box recreate NAME`. [1](#source-1) [6](#source-6) [
 11. <a id="source-11"></a> [Strict decoding](../../internal/agentsession/observe/read.go#L514-L526) — `parseLine` with `DisallowUnknownFields`; record `strictyaml.Decode` in internal/agentsession/record.go; the Rust writer in helpers/agent-observe/src/writer.rs and the recreate rule in docs/digests/claude-reporter.md.
 12. <a id="source-12"></a> [Ownership scan](../../cmd/yoloctl/session_identity.go#L247-L284) — `checkOwner` loads every other box's record with `agentsession.Load` before comparing account, agent and format.
 13. <a id="source-13"></a> [Program set delivery](../../internal/browserbridge/pair.go#L95-L102) — the reporter checked against its build receipt; the set embedded per architecture in embed_linux_amd64.go and embed_linux_arm64.go (L5-L10), installed by `Install` in install_linux.go (L19-L35) and mounted read-only by `addBrowserMount` in internal/agentbox/browser.go (L87-L93); the links in `agentObserveLinks` (internal/features/agent_observe.go L153-L166) to `AgentObserveProgram` (L12-L16); verified at `1f405f25`.
+14. <a id="source-14"></a> [Space stop report fold](../../cmd/yoloctl/session_observe.go#L126-L171) — `foldLaunchReports`, `foldableLaunch`; `stopSpaceBoxes` in cmd/yoloctl/space_lifecycle.go L128–173, `stop-workloads` guard and catalog in cmd/yoloctl/controller_internal.go L275–309; cmd/yoloctl/bughunt_sessions4_test.go L16–135 (shutdown regressions).

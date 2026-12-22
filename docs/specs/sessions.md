@@ -229,7 +229,9 @@ only main-session reports of that generation decide the resume outcome, once,
 set model, effort, version, context and state, set the last observed conversation
 and record a divergence shown as a switch. A missing report never
 blocks a launch, but an unverifiable bound root or a foreign bind fails closed
-before dispatch. Views show the live launch's reports read-only.
+before dispatch. In a drained space shutdown, the controller also attempts to
+save each box’s remaining reports to the native disk, including those from
+previously stopped boxes. Views show the live launch's reports read-only.
 [14](#source-14)
 
 [FACT] A box's views also show its own plan and session reports. The chat's
@@ -240,7 +242,8 @@ observed, named by its box. No view asks a provider for it. [26](#source-26)
 [FACT] A profile's reporter (`session.observe.push`) is one of its required
 features, so every box of that agent composes it and an existing box gains it
 with its next recreate; Claude's is a managed status line, which also runs the
-user's own status line, plus async identity and state hooks. Claude reports
+user's own status line, plus async identity and state hooks. The main status
+line can identify the conversation after earlier start reports rotate out. Claude reports
 working/idle, permission/input/dialog waits and API failures through those
 hooks. A matched AskUserQuestion reports waiting for input. A final failure for the
 current user prompt can carry a cause classified by the profile. Reminders

@@ -130,7 +130,7 @@ func TestBuiltinShape(t *testing.T) {
 		ReservedArgs: []string{"--session-id", "--resume", "-r", "--continue", "-c", "--fork-session", "--bg"},
 		Observe: &ObserveSpec{
 			Push:      "yolo.agent.observe",
-			Selection: SelectionReported,
+			Selection: SelectionReported, Identity: IdentityStatusLine,
 			Errors: &ErrorObservation{
 				Source: StopFailureSource,
 				Codes: map[string]FailureRule{
