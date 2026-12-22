@@ -31,6 +31,13 @@ var writeImageOrphan = safepath.WriteFile
 // program link, stays unchanged.
 var writerTempName = regexp.MustCompile(`^\.yoloctl-[0-9a-f]{32}\.tmp$`)
 
+// WriterLeftover reports the regular temporary file of a safepath writer that
+// was killed before its rename. It was never published, so a reader that knows
+// every name in its folder skips it.
+func WriterLeftover(entry fs.DirEntry) bool {
+	return entry.Type().IsRegular() && writerTempName.MatchString(entry.Name())
+}
+
 func (s Receipts) SaveImageOrphan(r Receipt) error {
 	if r.Image == nil || !r.abandonedImage() || !r.Image.Residual {
 		return errors.New("orphan requires abandoned private image evidence")
@@ -62,7 +69,7 @@ func (s Receipts) ImageOrphans() ([]ImageOrphan, error) {
 	}
 	var facts []ImageOrphan
 	for _, entry := range entries {
-		if entry.Type().IsRegular() && writerTempName.MatchString(entry.Name()) {
+		if WriterLeftover(entry) {
 			// A SaveImageOrphan killed before its rename leaves this regular
 			// file; the receipt list skips the same leftovers among the
 			// receipts. Any other entry stays refused.

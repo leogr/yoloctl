@@ -49,7 +49,7 @@ func readDeclarations(disk string, boot *spaceconfig.Bootstrap) (*controller.Sto
 			return nil, err
 		}
 		for _, entry := range entries {
-			if strings.HasSuffix(entry.Name(), ".lock") {
+			if strings.HasSuffix(entry.Name(), ".lock") || controller.WriterLeftover(entry) {
 				continue
 			}
 			if !strings.HasSuffix(entry.Name(), ".yaml") {

@@ -25,6 +25,8 @@ requires `space upgrade` before export. The native inventory check precedes
 the first box stop and chat shutdown [31](#source-31) [32](#source-32).
 [VM chat writers](chat-service.md) also follow this drain.
 The native exporter takes the VM operation lock and verifies native storage.
+It skips the temporary file that a cut-off save left beside a declaration
+(`controller.WriterLeftover`) and refuses every other unknown entry there [5](#source-5).
 Export refuses while a [data disk grow](data-disk-grow.md) is pending, since
 its temporary start would perform it [17](#source-17).
 A previously running controller resumes admission without restarting workers
