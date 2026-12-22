@@ -80,3 +80,11 @@ func TestWriteImagesJSON_SpaceField(t *testing.T) {
 		t.Errorf("repository field = %v, want yoloctl/agentbox", got[0]["repository"])
 	}
 }
+
+func TestMorningImageListHelpDescribesPartialResults(t *testing.T) {
+	cmd := newImageListCmd()
+	const want = "A stopped space can't be listed: the command warns about it, shows the images of the running spaces and exits with an error."
+	if !strings.Contains(strings.Join(strings.Fields(cmd.Long), " "), want) || strings.Contains(cmd.Flag("all-spaces").Usage, "skips stopped spaces") {
+		t.Fatalf("image list help: %s\nflag: %s", cmd.Long, cmd.Flag("all-spaces").Usage)
+	}
+}

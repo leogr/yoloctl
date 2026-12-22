@@ -166,9 +166,9 @@ images — arbitrary upstream bases pulled as FROM parents, image pull
 results, and custom --image refs (useful when debugging VM disk usage).
 
 Pass --all-spaces to aggregate every space's cache into one listing
-(the SPACE column then varies per row). Stopped spaces are skipped with
-a notice, since the listing runs nerdctl inside each VM. --all-spaces is
-mutually exclusive with --space.
+(the SPACE column then varies per row). A stopped space can't be listed: the
+command warns about it, shows the images of the running spaces and exits with an error.
+--all-spaces is mutually exclusive with --space.
 
   yoloctl image list                       # yoloctl/* in the current space
   yoloctl image list --all                 # + non-yoloctl images
@@ -209,7 +209,7 @@ mutually exclusive with --space.
 	}
 	cmd.Flags().StringVar(&spaceName, "space", defaultSpaceName, "Space whose image cache to read")
 	cmd.Flags().BoolVar(&showAll, "all", false, "Include non-yoloctl images")
-	cmd.Flags().BoolVar(&allSpaces, "all-spaces", false, "List across every space (skips stopped spaces; mutually exclusive with --space)")
+	cmd.Flags().BoolVar(&allSpaces, "all-spaces", false, "List across every space (mutually exclusive with --space)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Emit JSON instead of the table view")
 	return cmd
 }
