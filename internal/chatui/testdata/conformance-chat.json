@@ -1,0 +1,29 @@
+{
+  "comment": "Examples chat paints differently from the shared renderer; see TestChatConformance.",
+  "variances": [
+    {
+      "id": "CM 606",
+      "reason": "chat-mention",
+      "shared": [
+        "\"\u003cfoo\"{fg=253,copy@0} \"+\"{fg=253,copy@4} \"@bar.example.com\u003e\"{fg=253,copy@5}",
+        ""
+      ],
+      "chat": [
+        "\"\u003cfoo\"{fg=253,copy@0} \"+\"{fg=253,copy@4} \"@bar\"{fg=111,b,copy@5,act=4:\"bar\"} \".example.com\u003e\"{fg=253,copy@9}",
+        ""
+      ]
+    },
+    {
+      "id": "GFM 615",
+      "reason": "chat-mention",
+      "shared": [
+        "\"\u003cfoo\"{fg=253,copy@0} \"+\"{fg=253,copy@4} \"@bar.example.com\u003e\"{fg=253,copy@5}",
+        ""
+      ],
+      "chat": [
+        "\"\u003cfoo\"{fg=253,copy@0} \"+\"{fg=253,copy@4} \"@bar\"{fg=111,b,copy@5,act=4:\"bar\"} \".example.com\u003e\"{fg=253,copy@9}",
+        ""
+      ]
+    }
+  ]
+}

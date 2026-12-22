@@ -207,7 +207,9 @@ and autolinks, and the shared table rule. Lazy continuation and table rows
 follow the spec. The renderer retains the approved HTML and terminal limits,
 numbering and layout rules, shows unused reference definitions literally, and
 shades code spans and fenced blocks. Source
-view stays literal. [43](#source-43) [53](#source-53)
+view stays literal. Every numbered CommonMark and GFM example is compared
+through the shared renderer and Chat, with each variance recorded.
+[43](#source-43) [53](#source-53) [93](#source-93)
 
 [FACT] In chat and Markdown Follow a closed top-level one-line ```` ```yoloctl ````
 fence is a command card. The same fence in a quote renders as code. A card
@@ -739,3 +741,5 @@ the displayed timezone. [88](#source-88)
 90. <a id="source-90"></a> [Mermaid graphics](../digests/mermaid-graphics.md).
 91. <a id="source-91"></a> [Data disk usage](../digests/data-disk-usage.md).
 92. <a id="source-92"></a> [Saving a file from chat](../digests/chat-downloads.md).
+
+93. <a id="source-93"></a> [Markdown conformance](../digests/markdown-conformance.md).

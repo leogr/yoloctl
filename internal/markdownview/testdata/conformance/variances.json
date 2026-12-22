@@ -1,0 +1,2776 @@
+{
+  "about": "Every numbered CommonMark 0.31.2 and GFM 0.29-gfm example whose observation through the shared renderer differs from its published HTML, with exactly one reason each. TestConformance fails on any unrecorded, changed or stale entry; see README.md for the method.",
+  "surface": "markdownview.Parse and Layout, the renderer Chat, Follow and previews share: shipping parse options with in-memory admission of every destination and picture, dark theme, grapheme widths, 160 columns. Chat decoration, Follow and preview paths are not measured here.",
+  "reasons": [
+    {
+      "reason": "limit-bare-url",
+      "status": "limit",
+      "summary": "Bare http(s) addresses where core Markdown expects plain text: \u003c https://foo.bar \u003e, \u003c http://foo.bar \u003e, https://example.com and http://example.com. leogr approved GFM extended autolinks for all four (choice 4.1).",
+      "cost": "A clickable range where core Markdown has none; forcing plain text would contradict the GFM autolink extension the ticket asks for.",
+      "approval": "leogr 2026-12-15 07:12, Markdown choice 4.1: bare addresses stay clickable",
+      "ids": ["CM 608","CM 611","GFM 617","GFM 620"],
+      "example": {
+        "id": "CM 608",
+        "markdown": "\u003c https://foo.bar \u003e\n",
+        "terminal": [
+          "\u003c https://foo.bar \u003e"
+        ],
+        "html": "\u003cp\u003e\u0026lt; https://foo.bar \u0026gt;\u003c/p\u003e\n"
+      }
+    },
+    {
+      "reason": "limit-comment-rule",
+      "status": "limit",
+      "summary": "HTML comments follow CommonMark 0.31.2, which the shared grammar implements: \u003c!-- … --\u003e ends at the first --\u003e, and \u003c!--\u003e is an empty comment. GFM 0.29's older rule shows a comment holding -- as text (GFM 649) and treats \u003c!--\u003e as text (GFM 650). leogr chose CommonMark 0.31.2 where they disagree (choice 4.5), as GitHub’s API renders GFM 649/650-style cases. Checked for 4.5: \u003c!-- foo---\u003e is a comment here, so a line of it shows nothing and a b around it shows a  b (TestCommentEndsAtTheFirstCloser); GitHub's API shows it as text (leogr, 08:28; not re-queried), the one case found where the two differ.",
+      "cost": "Under the CommonMark rule these lines hide what GFM 0.29 shows as text, as current CommonMark renderers do.",
+      "approval": "leogr 2026-12-15 08:28, Markdown choice 4.5: keep CommonMark 0.31.2",
+      "ids": ["GFM 649","GFM 650"],
+      "example": {
+        "id": "GFM 649",
+        "markdown": "foo \u003c!-- not a comment -- two hyphens --\u003e\n",
+        "terminal": [
+          "foo"
+        ],
+        "html": "\u003cp\u003efoo \u0026lt;!-- not a comment -- two hyphens --\u0026gt;\u003c/p\u003e\n"
+      }
+    },
+    {
+      "reason": "limit-raw-html-literal",
+      "status": "limit",
+      "summary": "Raw HTML stays literal text, except the tolerant subset (\u003cbr\u003e, \u003cb\u003e/\u003cstrong\u003e, \u003ci\u003e/\u003cem\u003e, \u003ccode\u003e/\u003ckbd\u003e, hidden comments and \u003cdetails\u003e/\u003csummary\u003e); a browser renders the tags and hides their markup. PLAN §8 recommends keeping this safe treatment. The recorded result is the terminal expectation under test.",
+      "cost": "Readers see tags as written instead of their formatting, structure or hidden content.",
+      "approval": "leogr 2026-12-15 08:36: approved limit (literal raw HTML, 132)",
+      "ids": ["CM 21","CM 31","CM 148","CM 149","CM 150","CM 151","CM 152","CM 153","CM 154","CM 155","CM 156","CM 157","CM 158","CM 159","CM 160","CM 161","CM 162","CM 163","CM 164","CM 165","CM 166","CM 167","CM 168","CM 169","CM 170","CM 171","CM 172","CM 173","CM 174","CM 175","CM 176","CM 178","CM 180","CM 181","CM 182","CM 184","CM 185","CM 186","CM 187","CM 188","CM 189","CM 190","CM 191","CM 201","CM 344","CM 475","CM 476","CM 477","CM 491","CM 494","CM 524","CM 613","CM 614","CM 615","CM 616","CM 617","CM 623","CM 625","CM 627","CM 628","CM 629","CM 630","CM 631","CM 642","CM 643","GFM 118","GFM 119","GFM 120","GFM 121","GFM 122","GFM 123","GFM 124","GFM 125","GFM 126","GFM 127","GFM 128","GFM 129","GFM 130","GFM 131","GFM 132","GFM 133","GFM 134","GFM 135","GFM 136","GFM 137","GFM 138","GFM 139","GFM 140","GFM 141","GFM 142","GFM 143","GFM 144","GFM 145","GFM 147","GFM 149","GFM 150","GFM 151","GFM 153","GFM 154","GFM 155","GFM 156","GFM 157","GFM 158","GFM 159","GFM 160","GFM 170","GFM 317","GFM 327","GFM 354","GFM 484","GFM 485","GFM 486","GFM 501","GFM 504","GFM 533","GFM 636","GFM 637","GFM 638","GFM 639","GFM 640","GFM 646","GFM 648","GFM 651","GFM 652","GFM 653","GFM 654","GFM 655","GFM 657","GFM 667","GFM 668"],
+      "example": {
+        "id": "CM 21",
+        "markdown": "\u003ca href=\"/bar\\/)\"\u003e\n",
+        "terminal": [
+          "\u003ca href=\"/bar\\/)\"\u003e"
+        ],
+        "html": "\u003ca href=\"/bar\\/)\"\u003e\n"
+      }
+    },
+    {
+      "reason": "limit-list-marker-line",
+      "status": "limit",
+      "summary": "A list item whose first block is code, a table, a rule or raw HTML shows its marker alone on its row and the block on the next (recorded as -⏎); a browser sets that block beside the marker. Text that starts on the line after a lone marker shows on the marker’s row, as a browser shows it.",
+      "cost": "One extra row per such item; the block keeps its own frame and width.",
+      "approval": "leogr 2026-12-15 08:39, choice A: an item’s first text line shows on its marker’s row; a block that cannot share a row (code, table) still starts on the next row",
+      "ids": ["CM 7","CM 61","CM 273","CM 274","CM 278","CM 318","CM 324","GFM 7","GFM 31","GFM 251","GFM 252","GFM 256","GFM 298","GFM 304"],
+      "example": {
+        "id": "CM 7",
+        "markdown": "-\t\tfoo\n",
+        "terminal": [
+          "•",
+          "                                                       copy",
+          "     foo"
+        ],
+        "html": "\u003cul\u003e\n\u003cli\u003e\n\u003cpre\u003e\u003ccode\u003e  foo\n\u003c/code\u003e\u003c/pre\u003e\n\u003c/li\u003e\n\u003c/ul\u003e\n"
+      }
+    },
+    {
+      "reason": "limit-empty-alt-caption",
+      "status": "limit",
+      "summary": "A picture with an empty alt shows the caption ▣ Image, so it has text to open; a browser shows only the picture.",
+      "cost": "A generic word stands in for the missing alt text.",
+      "approval": "leogr 2026-12-15 08:42, choice A: approved limit (▣ Image)",
+      "ids": ["CM 581","GFM 590"],
+      "example": {
+        "id": "CM 581",
+        "markdown": "![](/url)\n",
+        "terminal": [
+          "▣ Image"
+        ],
+        "html": "\u003cp\u003e\u003cimg src=\"/url\" alt=\"\" /\u003e\u003c/p\u003e\n"
+      }
+    },
+    {
+      "reason": "limit-empty-link-label",
+      "status": "limit",
+      "summary": "A link with no visible label shows its destination once as plain text, with no action, so the reader sees where it pointed; a browser shows an empty link that cannot be seen or clicked.",
+      "cost": "The destination appears as text; copy gives it and Quote gives the original Markdown. PLAN §3 asks for this exception.",
+      "approval": "leogr 2026-12-15 08:43, choice A: approved limit (destination shown as plain text, no action)",
+      "ids": ["CM 484"],
+      "example": {
+        "id": "CM 484",
+        "markdown": "[](./target.md)\n",
+        "terminal": [
+          "./target.md"
+        ],
+        "html": "\u003cp\u003e\u003ca href=\"./target.md\"\u003e\u003c/a\u003e\u003c/p\u003e\n"
+      }
+    },
+    {
+      "reason": "limit-address-without-action",
+      "status": "limit",
+      "summary": "An address the view gives no action keeps its text, shown once, with no clickable range: autolinks with another scheme (irc:, MAILTO: in capitals, localhost:5001/…), email addresses and mailto:/xmpp: forms, and bare www. addresses; a browser makes each a link. PLAN L117 asks for exactly this: a recognized email, FTP, XMPP or bare www address can be visible without handing a new scheme or a synthesized URL to the browser.",
+      "cost": "Readers copy such an address instead of clicking it.",
+      "approval": "leogr 2026-12-15 08:36: approved limit (address without action, 27)",
+      "ids": ["CM 596","CM 597","CM 598","CM 599","CM 601","CM 604","CM 605","GFM 605","GFM 606","GFM 607","GFM 608","GFM 610","GFM 613","GFM 614","GFM 622","GFM 623","GFM 624","GFM 625","GFM 626","GFM 627","GFM 628","GFM 630","GFM 631","GFM 632","GFM 633","GFM 634","GFM 635"],
+      "example": {
+        "id": "CM 596",
+        "markdown": "\u003circ://foo.bar:2233/baz\u003e\n",
+        "terminal": [
+          "irc://foo.bar:2233/baz"
+        ],
+        "html": "\u003cp\u003e\u003ca href=\"irc://foo.bar:2233/baz\"\u003eirc://foo.bar:2233/baz\u003c/a\u003e\u003c/p\u003e\n"
+      }
+    },
+    {
+      "reason": "limit-picture-in-link",
+      "status": "limit",
+      "summary": "A picture inside a link shows its caption (▣ alt) as the link's label, with the outer link's action, as PLAN L70 asks (\"for an image inside a link, use the outer link for the caption\"); a browser shows the picture itself as the link.",
+      "cost": "The picture is not drawn inside the link; its caption stands in for it.",
+      "approval": "leogr 2026-12-15 08:42, choice A: approved limit (caption ▣ alt as the outer link’s label, outer link action)",
+      "ids": ["CM 517","CM 531","GFM 526","GFM 540"],
+      "example": {
+        "id": "CM 517",
+        "markdown": "[![moon](moon.jpg)](/uri)\n",
+        "terminal": [
+          "▣ moon"
+        ],
+        "html": "\u003cp\u003e\u003ca href=\"/uri\"\u003e\u003cimg src=\"moon.jpg\" alt=\"moon\" /\u003e\u003c/a\u003e\u003c/p\u003e\n"
+      }
+    },
+    {
+      "reason": "limit-unused-reference-definitions-visible",
+      "status": "limit",
+      "summary": "A reference definition whose first matching declaration enables no clickable link or picture in the document stays visible as typed; duplicate unused definitions also stay visible.",
+      "cost": "The listed examples show definition source lines that CommonMark or GFM hides. Literal reference names and destinations stay available to the reader.",
+      "approval": "leogr m:NkHe1dPRS2e1RvD3u9mxPA; dev-co m:UQ2S2j3bQFyLRvkzc26mZg replaces CM 536 and GFM 545.",
+      "ids": ["CM 204","CM 207","CM 208","CM 210","CM 317","CM 536","CM 537","CM 538","CM 544","CM 545","CM 563","CM 565","CM 567","CM 571","CM 592","GFM 173","GFM 176","GFM 177","GFM 179","GFM 188","GFM 297","GFM 545","GFM 546","GFM 547","GFM 553","GFM 554","GFM 572","GFM 574","GFM 576","GFM 580","GFM 601"],
+      "example": {
+        "id": "CM 204",
+        "markdown": "[foo]\n\n[foo]: first\n[foo]: second\n",
+        "terminal": [
+          "foo",
+          "",
+          "[foo]: second"
+        ],
+        "html": "\u003cp\u003e\u003ca href=\"first\"\u003efoo\u003c/a\u003e\u003c/p\u003e\n"
+      }
+    },
+    {
+      "reason": "limit-bare-address-in-incomplete-angle-form",
+      "status": "limit",
+      "summary": "An HTTP(S) address in literal text after an opening angle bracket opens up to the whitespace boundary even when the enclosing angle form is not a CommonMark autolink.",
+      "cost": "The address’s displayed bytes act; the angle brackets and following text stay literal. This keeps the urgent-base behavior.",
+      "approval": "Team choice m:CjF0tem7T1OF547wg33jVw, kept as on c002090ed.",
+      "ids": ["CM 602","GFM 611"],
+      "example": {
+        "id": "CM 602",
+        "markdown": "\u003chttps://foo.bar/baz bim\u003e\n",
+        "terminal": [
+          "\u003chttps://foo.bar/baz bim\u003e"
+        ],
+        "html": "\u003cp\u003e\u0026lt;https://foo.bar/baz bim\u0026gt;\u003c/p\u003e\n"
+      }
+    }
+  ],
+  "normalizations": [
+    {
+      "name": "soft-line-break",
+      "summary": "Normalized: a soft line break shows as a line break on the terminal, which keeps source lines; a browser shows a space. Both sides record a line break.",
+      "ids": ["CM 14","CM 25","CM 28","CM 37","CM 46","CM 49","CM 70","CM 81","CM 82","CM 87","CM 88","CM 93","CM 95","CM 104","CM 105","CM 106","CM 113","CM 138","CM 145","CM 161","CM 180","CM 187","CM 213","CM 216","CM 217","CM 220","CM 222","CM 223","CM 224","CM 228","CM 229","CM 230","CM 232","CM 233","CM 238","CM 243","CM 247","CM 250","CM 251","CM 253","CM 254","CM 285","CM 286","CM 287","CM 288","CM 290","CM 291","CM 292","CM 293","CM 304","CM 312","CM 334","CM 367","CM 384","CM 394","CM 405","CM 423","CM 432","CM 490","CM 494","CM 505","CM 543","CM 552","CM 556","CM 587","CM 621","CM 648","CM 649","GFM 16","GFM 19","GFM 40","GFM 51","GFM 52","GFM 57","GFM 58","GFM 63","GFM 65","GFM 74","GFM 75","GFM 76","GFM 83","GFM 108","GFM 115","GFM 131","GFM 149","GFM 156","GFM 182","GFM 185","GFM 186","GFM 190","GFM 192","GFM 193","GFM 194","GFM 203","GFM 206","GFM 207","GFM 208","GFM 210","GFM 211","GFM 216","GFM 221","GFM 225","GFM 228","GFM 229","GFM 231","GFM 232","GFM 263","GFM 264","GFM 265","GFM 266","GFM 268","GFM 269","GFM 270","GFM 271","GFM 284","GFM 292","GFM 310","GFM 321","GFM 324","GFM 333","GFM 344","GFM 376","GFM 393","GFM 403","GFM 414","GFM 432","GFM 441","GFM 500","GFM 504","GFM 514","GFM 552","GFM 561","GFM 565","GFM 596","GFM 644","GFM 673","GFM 674"]
+    },
+    {
+      "name": "hard-break",
+      "summary": "Normalized: a hard line break is recorded as a line break, like a soft one, so a renderer that drew one as the other would still match.",
+      "ids": ["CM 16","CM 226","CM 633","CM 634","CM 635","CM 636","CM 637","CM 638","CM 639","GFM 196","GFM 312","GFM 658","GFM 659","GFM 660","GFM 661","GFM 662","GFM 663","GFM 664"]
+    },
+    {
+      "name": "whitespace-as-typed",
+      "summary": "Normalized: the terminal shows prose whitespace as typed (several spaces, a tab, a line's indentation); the record folds it to one space or line break, as a browser shows it.",
+      "ids": ["CM 13","CM 39","CM 40","CM 138","CM 149","CM 150","CM 153","CM 154","CM 172","CM 173","CM 180","CM 182","CM 184","CM 191","CM 304","CM 331","CM 332","CM 334","CM 615","CM 626","CM 652","GFM 108","GFM 119","GFM 120","GFM 123","GFM 124","GFM 141","GFM 142","GFM 149","GFM 151","GFM 153","GFM 160","GFM 284","GFM 309","GFM 335","GFM 336","GFM 341","GFM 342","GFM 344","GFM 638","GFM 650","GFM 657","GFM 677"]
+    },
+    {
+      "name": "break-marks",
+      "summary": "Normalized: a line break takes the marks its two neighbours share, so two links or emphases on two lines read as one across the break.",
+      "ids": ["CM 81","CM 82","CM 95","CM 334","CM 394","CM 405","CM 423","CM 432","CM 505","CM 638","CM 639","GFM 51","GFM 52","GFM 65","GFM 344","GFM 403","GFM 414","GFM 432","GFM 441","GFM 514","GFM 663","GFM 664"]
+    },
+    {
+      "name": "code-tabs",
+      "summary": "Normalized: tabs in code expand at four-column stops on both sides.",
+      "ids": ["CM 1","CM 2","CM 3","GFM 1","GFM 2","GFM 3"]
+    },
+    {
+      "name": "destination-encoding",
+      "summary": "Normalized: link and picture destinations are percent-encoded as the CommonMark reference renderer writes href and src.",
+      "ids": ["CM 20","CM 21","CM 31","CM 32","CM 33","CM 195","CM 202","CM 206","CM 344","CM 346","CM 489","CM 502","CM 503","CM 504","CM 507","CM 526","CM 538","CM 603","CM 630","CM 631","CM 642","CM 643","GFM 164","GFM 171","GFM 175","GFM 316","GFM 317","GFM 327","GFM 328","GFM 329","GFM 354","GFM 356","GFM 499","GFM 511","GFM 512","GFM 513","GFM 516","GFM 535","GFM 547","GFM 612","GFM 654","GFM 655","GFM 667","GFM 668"]
+    },
+    {
+      "name": "heading-bold",
+      "summary": "Normalized: bold inside a heading or header cell is the block's own appearance and is not recorded.",
+      "ids": []
+    },
+    {
+      "name": "picture-caption",
+      "summary": "Normalized: the picture caption glyph ▣ is a decoration and is not recorded.",
+      "ids": ["CM 520","CM 572","CM 573","CM 574","CM 575","CM 576","CM 577","CM 578","CM 579","CM 580","CM 581","CM 582","CM 583","CM 584","CM 585","CM 586","CM 587","CM 588","CM 589","CM 591","GFM 529","GFM 581","GFM 582","GFM 583","GFM 584","GFM 585","GFM 586","GFM 587","GFM 588","GFM 589","GFM 590","GFM 591","GFM 592","GFM 593","GFM 594","GFM 595","GFM 596","GFM 597","GFM 598","GFM 600"]
+    },
+    {
+      "name": "list-delimiter",
+      "summary": "Normalized: an ordered item's delimiter. The terminal shows the one its author wrote (. or ), leogr's 08:38 choice); the published HTML keeps none, so the record writes a full stop on both sides.",
+      "ids": ["CM 296","CM 297","CM 302","GFM 274","GFM 275","GFM 282"]
+    },
+    {
+      "name": "empty-block",
+      "summary": "Normalized: a paragraph or heading without text shows only spacing in a browser and is not recorded.",
+      "ids": ["CM 79","CM 148","CM 484","CM 487","CM 613","CM 614","CM 615","CM 616","CM 623","CM 642","CM 643","GFM 49","GFM 118","GFM 636","GFM 637","GFM 638","GFM 639","GFM 646","GFM 667","GFM 668"]
+    },
+    {
+      "name": "encoded-line-feed",
+      "summary": "Normalized: a line feed written as a character reference reads as the space a browser shows; the published HTML writes it like a soft break.",
+      "ids": ["CM 39","GFM 335"]
+    },
+    {
+      "name": "link-title",
+      "summary": "Not observed: link and picture titles.",
+      "ids": ["CM 22","CM 23","CM 32","CM 33","CM 192","CM 193","CM 194","CM 195","CM 196","CM 202","CM 217","CM 475","CM 482","CM 505","CM 506","CM 509","CM 510","CM 527","CM 539","CM 542","CM 543","CM 553","CM 554","CM 555","CM 556","CM 557","CM 558","CM 559","CM 561","CM 572","CM 573","CM 576","CM 577","CM 579","CM 584","CM 585","CM 586","CM 587","CM 588","CM 589","CM 591","CM 593","GFM 161","GFM 162","GFM 163","GFM 164","GFM 165","GFM 171","GFM 186","GFM 318","GFM 319","GFM 328","GFM 329","GFM 484","GFM 494","GFM 514","GFM 515","GFM 518","GFM 519","GFM 536","GFM 548","GFM 551","GFM 552","GFM 562","GFM 563","GFM 564","GFM 565","GFM 566","GFM 567","GFM 568","GFM 570","GFM 581","GFM 582","GFM 585","GFM 586","GFM 588","GFM 593","GFM 594","GFM 595","GFM 596","GFM 597","GFM 598","GFM 600","GFM 602"]
+    },
+    {
+      "name": "tight-loose",
+      "summary": "Not observed: whether a list is tight or loose; a browser spaces a loose list's items, the terminal keeps the source's blank lines.",
+      "ids": ["CM 4","CM 5","CM 108","CM 109","CM 254","CM 256","CM 258","CM 259","CM 262","CM 263","CM 264","CM 270","CM 271","CM 273","CM 274","CM 277","CM 286","CM 287","CM 288","CM 290","CM 306","CM 307","CM 309","CM 311","CM 313","CM 314","CM 315","CM 316","CM 317","CM 319","CM 324","CM 325","CM 326","GFM 4","GFM 5","GFM 78","GFM 79","GFM 232","GFM 234","GFM 236","GFM 237","GFM 240","GFM 241","GFM 242","GFM 248","GFM 249","GFM 251","GFM 252","GFM 255","GFM 264","GFM 265","GFM 266","GFM 268","GFM 286","GFM 287","GFM 289","GFM 291","GFM 293","GFM 294","GFM 295","GFM 296","GFM 297","GFM 299","GFM 304","GFM 305","GFM 306"]
+    },
+    {
+      "name": "adjacent-lists",
+      "summary": "Not observed: the boundary between two adjacent lists of the same kind.",
+      "ids": ["CM 301","CM 302","GFM 281","GFM 282"]
+    },
+    {
+      "name": "container-order",
+      "summary": "Not observed: the order of quote and list nesting, only their depths.",
+      "ids": ["CM 235","CM 254","CM 259","CM 260","CM 263","CM 286","CM 287","CM 288","CM 290","CM 292","CM 293","CM 320","CM 321","GFM 213","GFM 232","GFM 237","GFM 238","GFM 241","GFM 264","GFM 265","GFM 266","GFM 268","GFM 270","GFM 271","GFM 300","GFM 301"]
+    },
+    {
+      "name": "heading-appearance",
+      "summary": "Not observed: how a heading looks. The record compares reported levels; the terminal shows levels 1 and 4 to 6 alike, and level 2 as bold body text.",
+      "ids": ["CM 10","CM 59","CM 62","CM 66","CM 67","CM 68","CM 71","CM 72","CM 75","CM 76","CM 77","CM 78","CM 79","CM 80","CM 81","CM 82","CM 83","CM 84","CM 86","CM 89","CM 90","CM 91","CM 95","CM 96","CM 102","CM 103","CM 115","CM 141","CM 214","CM 215","CM 227","CM 228","CM 229","CM 230","CM 232","CM 300","GFM 10","GFM 29","GFM 32","GFM 36","GFM 37","GFM 38","GFM 41","GFM 42","GFM 45","GFM 46","GFM 47","GFM 48","GFM 49","GFM 50","GFM 51","GFM 52","GFM 53","GFM 54","GFM 56","GFM 59","GFM 60","GFM 61","GFM 65","GFM 66","GFM 72","GFM 73","GFM 85","GFM 111","GFM 183","GFM 184","GFM 197","GFM 206","GFM 207","GFM 208","GFM 210","GFM 278"]
+    }
+  ],
+  "variances": [
+    {
+      "n": 1,
+      "id": "CM 7",
+      "section": "Tabs",
+      "expected": [
+        "- code: \"  foo\""
+      ],
+      "actual": [
+        "-⏎ code: \"  foo\""
+      ]
+    },
+    {
+      "n": 2,
+      "id": "CM 21",
+      "section": "Backslash escapes",
+      "expected": [],
+      "actual": [
+        "p: \u003ca href=\"/bar\\\\/)\"\u003e"
+      ]
+    },
+    {
+      "n": 3,
+      "id": "CM 31",
+      "section": "Entity and numeric character references",
+      "expected": [],
+      "actual": [
+        "p: \u003ca href=\"\u0026ouml;\u0026ouml;.html\"\u003e"
+      ]
+    },
+    {
+      "n": 4,
+      "id": "CM 61",
+      "section": "Thematic breaks",
+      "expected": [
+        "- p: Foo",
+        "- hr"
+      ],
+      "actual": [
+        "- p: Foo",
+        "-⏎ hr"
+      ]
+    },
+    {
+      "n": 5,
+      "id": "CM 148",
+      "section": "HTML blocks",
+      "expected": [
+        "td[l]: | `\\*\\*Hello\\*\\*,⏎world.` |"
+      ],
+      "actual": [
+        "p: \u003ctable\u003e\u003ctr\u003e\u003ctd\u003e⏎\u003cpre\u003e⏎\\*\\*Hello\\*\\*,",
+        "p: *world*.⏎\u003c/pre\u003e",
+        "p: \u003c/td\u003e\u003c/tr\u003e\u003c/table\u003e"
+      ]
+    },
+    {
+      "n": 6,
+      "id": "CM 149",
+      "section": "HTML blocks",
+      "expected": [
+        "td[l]: | hi |",
+        "p: okay."
+      ],
+      "actual": [
+        "p: \u003ctable\u003e⏎\u003ctr\u003e⏎\u003ctd\u003e⏎hi⏎\u003c/td\u003e⏎\u003c/tr\u003e⏎\u003c/table\u003e",
+        "p: okay."
+      ]
+    },
+    {
+      "n": 7,
+      "id": "CM 150",
+      "section": "HTML blocks",
+      "expected": [
+        "p: \\*hello\\*"
+      ],
+      "actual": [
+        "p: \u003cdiv\u003e⏎\\*hello\\*⏎\u003cfoo\u003e\u003ca\u003e"
+      ]
+    },
+    {
+      "n": 8,
+      "id": "CM 151",
+      "section": "HTML blocks",
+      "expected": [
+        "p: \\*foo\\*"
+      ],
+      "actual": [
+        "p: \u003c/div\u003e⏎\\*foo\\*"
+      ]
+    },
+    {
+      "n": 9,
+      "id": "CM 152",
+      "section": "HTML blocks",
+      "expected": [
+        "p: *Markdown*"
+      ],
+      "actual": [
+        "p: \u003cDIV CLASS=\"foo\"\u003e",
+        "p: *Markdown*",
+        "p: \u003c/DIV\u003e"
+      ]
+    },
+    {
+      "n": 10,
+      "id": "CM 153",
+      "section": "HTML blocks",
+      "expected": [],
+      "actual": [
+        "p: \u003cdiv id=\"foo\"⏎class=\"bar\"\u003e⏎\u003c/div\u003e"
+      ]
+    },
+    {
+      "n": 11,
+      "id": "CM 154",
+      "section": "HTML blocks",
+      "expected": [],
+      "actual": [
+        "p: \u003cdiv id=\"foo\" class=\"bar⏎baz\"\u003e⏎\u003c/div\u003e"
+      ]
+    },
+    {
+      "n": 12,
+      "id": "CM 155",
+      "section": "HTML blocks",
+      "expected": [
+        "p: \\*foo\\*",
+        "p: *bar*"
+      ],
+      "actual": [
+        "p: \u003cdiv\u003e⏎\\*foo\\*",
+        "p: *bar*"
+      ]
+    },
+    {
+      "n": 13,
+      "id": "CM 156",
+      "section": "HTML blocks",
+      "expected": [],
+      "actual": [
+        "p: \u003cdiv id=\"foo\"⏎\\*hi\\*"
+      ]
+    },
+    {
+      "n": 14,
+      "id": "CM 157",
+      "section": "HTML blocks",
+      "expected": [],
+      "actual": [
+        "p: \u003cdiv class⏎foo"
+      ]
+    },
+    {
+      "n": 15,
+      "id": "CM 158",
+      "section": "HTML blocks",
+      "expected": [],
+      "actual": [
+        "p: \u003cdiv \\*???-\u0026\u0026\u0026-\u003c---⏎\\*foo\\*"
+      ]
+    },
+    {
+      "n": 16,
+      "id": "CM 159",
+      "section": "HTML blocks",
+      "expected": [
+        "p: [\\*foo\\*](\u003cbar\u003e)"
+      ],
+      "actual": [
+        "p: \u003cdiv\u003e\u003ca href=\"bar\"\u003e\\*foo\\*\u003c/a\u003e\u003c/div\u003e"
+      ]
+    },
+    {
+      "n": 17,
+      "id": "CM 160",
+      "section": "HTML blocks",
+      "expected": [
+        "td[l]: | foo |"
+      ],
+      "actual": [
+        "p: \u003ctable\u003e\u003ctr\u003e\u003ctd\u003e⏎foo⏎\u003c/td\u003e\u003c/tr\u003e\u003c/table\u003e"
+      ]
+    },
+    {
+      "n": 18,
+      "id": "CM 161",
+      "section": "HTML blocks",
+      "expected": [
+        "p: \\`\\`\\` c⏎int x = 33;⏎\\`\\`\\`"
+      ],
+      "actual": [
+        "p: \u003cdiv\u003e\u003c/div\u003e⏎\\`\\`\\` c⏎int x = 33;⏎\\`\\`\\`"
+      ]
+    },
+    {
+      "n": 19,
+      "id": "CM 162",
+      "section": "HTML blocks",
+      "expected": [
+        "p: [\\*bar\\*](\u003cfoo\u003e)"
+      ],
+      "actual": [
+        "p: \u003ca href=\"foo\"\u003e⏎\\*bar\\*⏎\u003c/a\u003e"
+      ]
+    },
+    {
+      "n": 20,
+      "id": "CM 163",
+      "section": "HTML blocks",
+      "expected": [
+        "p: \\*bar\\*"
+      ],
+      "actual": [
+        "p: \u003cWarning\u003e⏎\\*bar\\*⏎\u003c/Warning\u003e"
+      ]
+    },
+    {
+      "n": 21,
+      "id": "CM 164",
+      "section": "HTML blocks",
+      "expected": [
+        "p: *\\*bar\\**"
+      ],
+      "actual": [
+        "p: \u003ci class=\"foo\"\u003e⏎\\*bar\\*⏎\u003c/i\u003e"
+      ]
+    },
+    {
+      "n": 22,
+      "id": "CM 165",
+      "section": "HTML blocks",
+      "expected": [
+        "p: \\*bar\\*"
+      ],
+      "actual": [
+        "p: \u003c/ins\u003e⏎\\*bar\\*"
+      ]
+    },
+    {
+      "n": 23,
+      "id": "CM 166",
+      "section": "HTML blocks",
+      "expected": [
+        "p: ~~\\*foo\\*~~"
+      ],
+      "actual": [
+        "p: \u003cdel\u003e⏎\\*foo\\*⏎\u003c/del\u003e"
+      ]
+    },
+    {
+      "n": 24,
+      "id": "CM 167",
+      "section": "HTML blocks",
+      "expected": [
+        "p: ~~*foo*~~"
+      ],
+      "actual": [
+        "p: \u003cdel\u003e",
+        "p: *foo*",
+        "p: \u003c/del\u003e"
+      ]
+    },
+    {
+      "n": 25,
+      "id": "CM 168",
+      "section": "HTML blocks",
+      "expected": [
+        "p: ~~*foo*~~"
+      ],
+      "actual": [
+        "p: \u003cdel\u003e*foo*\u003c/del\u003e"
+      ]
+    },
+    {
+      "n": 26,
+      "id": "CM 169",
+      "section": "HTML blocks",
+      "expected": [
+        "code: \"\\nimport Text.HTML.TagSoup\\n\\nmain :: IO ()\\nmain = print $ parseTags tags\"",
+        "p: okay"
+      ],
+      "actual": [
+        "p: \u003cpre language=\"haskell\"\u003e\u003ccode\u003e⏎import Text.HTML.TagSoup",
+        "p: main :: IO ()⏎main = print $ parseTags tags⏎\u003c/code\u003e\u003c/pre\u003e",
+        "p: okay"
+      ]
+    },
+    {
+      "n": 27,
+      "id": "CM 170",
+      "section": "HTML blocks",
+      "expected": [
+        "p: okay"
+      ],
+      "actual": [
+        "p: \u003cscript type=\"text/javascript\"\u003e⏎// JavaScript example",
+        "p: document.getElementById(\"demo\").innerHTML = \"Hello JavaScript!\";⏎\u003c/script\u003e",
+        "p: okay"
+      ]
+    },
+    {
+      "n": 28,
+      "id": "CM 171",
+      "section": "HTML blocks",
+      "expected": [],
+      "actual": [
+        "p: \u003ctextarea\u003e",
+        "p: \\*foo\\*",
+        "p: _bar_",
+        "p: \u003c/textarea\u003e"
+      ]
+    },
+    {
+      "n": 29,
+      "id": "CM 172",
+      "section": "HTML blocks",
+      "expected": [
+        "p: okay"
+      ],
+      "actual": [
+        "p: \u003cstyle⏎type=\"text/css\"\u003e⏎h1 {color:red;}",
+        "p: p {color:blue;}⏎\u003c/style\u003e",
+        "p: okay"
+      ]
+    },
+    {
+      "n": 30,
+      "id": "CM 173",
+      "section": "HTML blocks",
+      "expected": [],
+      "actual": [
+        "p: \u003cstyle⏎type=\"text/css\"\u003e",
+        "p: foo"
+      ]
+    },
+    {
+      "n": 31,
+      "id": "CM 174",
+      "section": "HTML blocks",
+      "expected": [
+        "\u003e p: foo",
+        "p: bar"
+      ],
+      "actual": [
+        "\u003e p: \u003cdiv\u003e⏎foo",
+        "p: bar"
+      ]
+    },
+    {
+      "n": 32,
+      "id": "CM 175",
+      "section": "HTML blocks",
+      "expected": [
+        "- empty",
+        "- p: foo"
+      ],
+      "actual": [
+        "-⏎ p: \u003cdiv\u003e",
+        "- p: foo"
+      ]
+    },
+    {
+      "n": 33,
+      "id": "CM 176",
+      "section": "HTML blocks",
+      "expected": [
+        "p: *foo*"
+      ],
+      "actual": [
+        "p: \u003cstyle\u003ep{color:red;}\u003c/style\u003e",
+        "p: *foo*"
+      ]
+    },
+    {
+      "n": 34,
+      "id": "CM 178",
+      "section": "HTML blocks",
+      "expected": [
+        "p: 1. \\*bar\\*"
+      ],
+      "actual": [
+        "p: \u003cscript\u003e⏎foo⏎\u003c/script\u003e1. \\*bar\\*"
+      ]
+    },
+    {
+      "n": 35,
+      "id": "CM 180",
+      "section": "HTML blocks",
+      "expected": [
+        "p: ';⏎?\u003e",
+        "p: okay"
+      ],
+      "actual": [
+        "p: \u003c?php",
+        "p: echo '\u003e';",
+        "p: ?\u003e",
+        "p: okay"
+      ]
+    },
+    {
+      "n": 36,
+      "id": "CM 181",
+      "section": "HTML blocks",
+      "expected": [],
+      "actual": [
+        "p: \u003c!DOCTYPE html\u003e"
+      ]
+    },
+    {
+      "n": 37,
+      "id": "CM 182",
+      "section": "HTML blocks",
+      "expected": [
+        "p: okay"
+      ],
+      "actual": [
+        "p: \u003c!\\[CDATA\\[⏎function matchwo(a,b)⏎{⏎if (a \u003c b \u0026\u0026 a \u003c 0) then {⏎return 1;",
+        "p: } else {",
+        "p: return 0;⏎}⏎}⏎\\]\\]\u003e",
+        "p: okay"
+      ]
+    },
+    {
+      "n": 38,
+      "id": "CM 184",
+      "section": "HTML blocks",
+      "expected": [
+        "code: \"\u003cdiv\u003e\""
+      ],
+      "actual": [
+        "p: \u003cdiv\u003e",
+        "code: \"\u003cdiv\u003e\""
+      ]
+    },
+    {
+      "n": 39,
+      "id": "CM 185",
+      "section": "HTML blocks",
+      "expected": [
+        "p: Foo",
+        "p: bar"
+      ],
+      "actual": [
+        "p: Foo",
+        "p: \u003cdiv\u003e⏎bar⏎\u003c/div\u003e"
+      ]
+    },
+    {
+      "n": 40,
+      "id": "CM 186",
+      "section": "HTML blocks",
+      "expected": [
+        "p: bar",
+        "p: \\*foo\\*"
+      ],
+      "actual": [
+        "p: \u003cdiv\u003e⏎bar⏎\u003c/div\u003e⏎\\*foo\\*"
+      ]
+    },
+    {
+      "n": 41,
+      "id": "CM 187",
+      "section": "HTML blocks",
+      "expected": [
+        "p: Foo⏎[baz](\u003cbar\u003e)"
+      ],
+      "actual": [
+        "p: Foo⏎\u003ca href=\"bar\"\u003e⏎baz"
+      ]
+    },
+    {
+      "n": 42,
+      "id": "CM 188",
+      "section": "HTML blocks",
+      "expected": [
+        "p: *Emphasized* text."
+      ],
+      "actual": [
+        "p: \u003cdiv\u003e",
+        "p: *Emphasized* text.",
+        "p: \u003c/div\u003e"
+      ]
+    },
+    {
+      "n": 43,
+      "id": "CM 189",
+      "section": "HTML blocks",
+      "expected": [
+        "p: \\*Emphasized\\* text."
+      ],
+      "actual": [
+        "p: \u003cdiv\u003e⏎\\*Emphasized\\* text.⏎\u003c/div\u003e"
+      ]
+    },
+    {
+      "n": 44,
+      "id": "CM 190",
+      "section": "HTML blocks",
+      "expected": [
+        "td[l]: | Hi |"
+      ],
+      "actual": [
+        "p: \u003ctable\u003e",
+        "p: \u003ctr\u003e",
+        "p: \u003ctd\u003e⏎Hi⏎\u003c/td\u003e",
+        "p: \u003c/tr\u003e",
+        "p: \u003c/table\u003e"
+      ]
+    },
+    {
+      "n": 45,
+      "id": "CM 191",
+      "section": "HTML blocks",
+      "expected": [
+        "code: \"\u003ctd\u003e\\n  Hi\\n\u003c/td\u003e\""
+      ],
+      "actual": [
+        "p: \u003ctable\u003e",
+        "p: \u003ctr\u003e",
+        "code: \"\u003ctd\u003e\\n  Hi\\n\u003c/td\u003e\"",
+        "p: \u003c/tr\u003e",
+        "p: \u003c/table\u003e"
+      ]
+    },
+    {
+      "n": 46,
+      "id": "CM 201",
+      "section": "Link reference definitions",
+      "expected": [
+        "p: \\[foo\\]: (baz)",
+        "p: \\[foo\\]"
+      ],
+      "actual": [
+        "p: \\[foo\\]: \u003cbar\u003e(baz)",
+        "p: \\[foo\\]"
+      ]
+    },
+    {
+      "n": 47,
+      "id": "CM 204",
+      "section": "Link reference definitions",
+      "expected": [
+        "p: [foo](\u003cfirst\u003e)"
+      ],
+      "actual": [
+        "p: [foo](\u003cfirst\u003e)",
+        "p: \\[foo\\]: second"
+      ]
+    },
+    {
+      "n": 48,
+      "id": "CM 207",
+      "section": "Link reference definitions",
+      "expected": [],
+      "actual": [
+        "p: \\[foo\\]: /url"
+      ]
+    },
+    {
+      "n": 49,
+      "id": "CM 208",
+      "section": "Link reference definitions",
+      "expected": [
+        "p: bar"
+      ],
+      "actual": [
+        "p: \\[⏎foo⏎\\]: /url",
+        "p: bar"
+      ]
+    },
+    {
+      "n": 50,
+      "id": "CM 210",
+      "section": "Link reference definitions",
+      "expected": [
+        "p: \"title\" ok"
+      ],
+      "actual": [
+        "p: \\[foo\\]: /url",
+        "p: \"title\" ok"
+      ]
+    },
+    {
+      "n": 51,
+      "id": "CM 273",
+      "section": "List items",
+      "expected": [
+        "1. code: \"indented code\"",
+        "· p: paragraph",
+        "· code: \"more code\""
+      ],
+      "actual": [
+        "1.⏎ code: \"indented code\"",
+        "· p: paragraph",
+        "· code: \"more code\""
+      ]
+    },
+    {
+      "n": 52,
+      "id": "CM 274",
+      "section": "List items",
+      "expected": [
+        "1. code: \" indented code\"",
+        "· p: paragraph",
+        "· code: \"more code\""
+      ],
+      "actual": [
+        "1.⏎ code: \" indented code\"",
+        "· p: paragraph",
+        "· code: \"more code\""
+      ]
+    },
+    {
+      "n": 53,
+      "id": "CM 278",
+      "section": "List items",
+      "expected": [
+        "- p: foo",
+        "- code: \"bar\"",
+        "- code: \"baz\""
+      ],
+      "actual": [
+        "- p: foo",
+        "-⏎ code: \"bar\"",
+        "-⏎ code: \"baz\""
+      ]
+    },
+    {
+      "n": 54,
+      "id": "CM 317",
+      "section": "Lists",
+      "expected": [
+        "- p: a",
+        "- p: b",
+        "- p: d"
+      ],
+      "actual": [
+        "- p: a",
+        "- p: b",
+        "· p: \\[ref\\]: /url",
+        "- p: d"
+      ]
+    },
+    {
+      "n": 55,
+      "id": "CM 318",
+      "section": "Lists",
+      "expected": [
+        "- p: a",
+        "- code: \"b\\n\\n\"",
+        "- p: c"
+      ],
+      "actual": [
+        "- p: a",
+        "-⏎ code: \"b\\n\\n\"",
+        "- p: c"
+      ]
+    },
+    {
+      "n": 56,
+      "id": "CM 324",
+      "section": "Lists",
+      "expected": [
+        "1. code: \"foo\"",
+        "· p: bar"
+      ],
+      "actual": [
+        "1.⏎ code: \"foo\"",
+        "· p: bar"
+      ]
+    },
+    {
+      "n": 57,
+      "id": "CM 344",
+      "section": "Code spans",
+      "expected": [
+        "p: [\\`](\u003c%60\u003e)"
+      ],
+      "actual": [
+        "p: \u003ca href=\"\\`\"\u003e\\`"
+      ]
+    },
+    {
+      "n": 58,
+      "id": "CM 475",
+      "section": "Emphasis and strong emphasis",
+      "expected": [
+        "p: \\*![](\u003cfoo\u003e)"
+      ],
+      "actual": [
+        "p: \\*\u003cimg src=\"foo\" title=\"\\*\"/\u003e"
+      ]
+    },
+    {
+      "n": 59,
+      "id": "CM 476",
+      "section": "Emphasis and strong emphasis",
+      "expected": [
+        "p: \\*\\*"
+      ],
+      "actual": [
+        "p: \\*\\*\u003ca href=\"\\*\\*\"\u003e"
+      ]
+    },
+    {
+      "n": 60,
+      "id": "CM 477",
+      "section": "Emphasis and strong emphasis",
+      "expected": [
+        "p: __"
+      ],
+      "actual": [
+        "p: __\u003ca href=\"__\"\u003e"
+      ]
+    },
+    {
+      "n": 61,
+      "id": "CM 484",
+      "section": "Links",
+      "expected": [],
+      "actual": [
+        "p: ./target.md"
+      ]
+    },
+    {
+      "n": 62,
+      "id": "CM 491",
+      "section": "Links",
+      "expected": [
+        "p: \\[link\\]()"
+      ],
+      "actual": [
+        "p: \\[link\\](\u003cfoo⏎bar\u003e)"
+      ]
+    },
+    {
+      "n": 63,
+      "id": "CM 494",
+      "section": "Links",
+      "expected": [
+        "p: \\[a\\](\u003cb)c⏎\\[a\\](\u003cb)c\u003e⏎\\[a\\](**c)**"
+      ],
+      "actual": [
+        "p: \\[a\\](\u003cb)c⏎\\[a\\](\u003cb)c\u003e⏎\\[a\\](\u003cb\u003ec)"
+      ]
+    },
+    {
+      "n": 64,
+      "id": "CM 517",
+      "section": "Links",
+      "expected": [
+        "p: [![moon](\u003cmoon.jpg\u003e)](\u003c/uri\u003e)"
+      ],
+      "actual": [
+        "p: [▣ moon](\u003c/uri\u003e)"
+      ]
+    },
+    {
+      "n": 65,
+      "id": "CM 524",
+      "section": "Links",
+      "expected": [
+        "p: \\[foo"
+      ],
+      "actual": [
+        "p: \\[foo \u003cbar attr=\"\\](baz)\"\u003e"
+      ]
+    },
+    {
+      "n": 66,
+      "id": "CM 531",
+      "section": "Links",
+      "expected": [
+        "p: [![moon](\u003cmoon.jpg\u003e)](\u003c/uri\u003e)"
+      ],
+      "actual": [
+        "p: [▣ moon](\u003c/uri\u003e)"
+      ]
+    },
+    {
+      "n": 67,
+      "id": "CM 536",
+      "section": "Links",
+      "expected": [
+        "p: \\[foo"
+      ],
+      "actual": [
+        "p: \\[foo \u003cbar attr=\"\\]\\[ref\\]\"\u003e",
+        "p: \\[ref\\]: /uri"
+      ]
+    },
+    {
+      "n": 68,
+      "id": "CM 537",
+      "section": "Links",
+      "expected": [
+        "p: \\[foo`\\]\\[ref\\]`"
+      ],
+      "actual": [
+        "p: \\[foo`\\]\\[ref\\]`",
+        "p: \\[ref\\]: /uri"
+      ]
+    },
+    {
+      "n": 69,
+      "id": "CM 538",
+      "section": "Links",
+      "expected": [
+        "p: \\[foo[https://example.com/?search=\\]\\[ref\\]](\u003chttps://example.com/?search=%5D%5Bref%5D\u003e)"
+      ],
+      "actual": [
+        "p: \\[foo[https://example.com/?search=\\]\\[ref\\]](\u003chttps://example.com/?search=%5D%5Bref%5D\u003e)",
+        "p: \\[ref\\]: /uri"
+      ]
+    },
+    {
+      "n": 70,
+      "id": "CM 544",
+      "section": "Links",
+      "expected": [
+        "p: [bar](\u003c/url1\u003e)"
+      ],
+      "actual": [
+        "p: \\[foo\\]: /url2",
+        "p: [bar](\u003c/url1\u003e)"
+      ]
+    },
+    {
+      "n": 71,
+      "id": "CM 545",
+      "section": "Links",
+      "expected": [
+        "p: \\[bar\\]\\[foo!\\]"
+      ],
+      "actual": [
+        "p: \\[bar\\]\\[foo!\\]",
+        "p: \\[foo!\\]: /url"
+      ]
+    },
+    {
+      "n": 72,
+      "id": "CM 563",
+      "section": "Links",
+      "expected": [
+        "p: \\[foo\\]"
+      ],
+      "actual": [
+        "p: \\[foo\\]",
+        "p: \\[foo\\]: /url \"title\""
+      ]
+    },
+    {
+      "n": 73,
+      "id": "CM 565",
+      "section": "Links",
+      "expected": [
+        "p: [foo](\u003c/url2\u003e)"
+      ],
+      "actual": [
+        "p: [foo](\u003c/url2\u003e)",
+        "p: \\[foo\\]: /url1"
+      ]
+    },
+    {
+      "n": 74,
+      "id": "CM 567",
+      "section": "Links",
+      "expected": [
+        "p: [foo](\u003c(empty)\u003e)"
+      ],
+      "actual": [
+        "p: [foo](\u003c(empty)\u003e)",
+        "p: \\[foo\\]: /url1"
+      ]
+    },
+    {
+      "n": 75,
+      "id": "CM 571",
+      "section": "Links",
+      "expected": [
+        "p: \\[foo\\][bar](\u003c/url1\u003e)"
+      ],
+      "actual": [
+        "p: \\[foo\\][bar](\u003c/url1\u003e)",
+        "p: \\[foo\\]: /url2"
+      ]
+    },
+    {
+      "n": 76,
+      "id": "CM 581",
+      "section": "Images",
+      "expected": [
+        "p: ![](\u003c/url\u003e)"
+      ],
+      "actual": [
+        "p: ![Image](\u003c/url\u003e)"
+      ]
+    },
+    {
+      "n": 77,
+      "id": "CM 592",
+      "section": "Images",
+      "expected": [
+        "p: !\\[foo\\]"
+      ],
+      "actual": [
+        "p: !\\[foo\\]",
+        "p: \\[foo\\]: /url \"title\""
+      ]
+    },
+    {
+      "n": 78,
+      "id": "CM 596",
+      "section": "Autolinks",
+      "expected": [
+        "p: [irc://foo.bar:2233/baz](\u003circ://foo.bar:2233/baz\u003e)"
+      ],
+      "actual": [
+        "p: irc://foo.bar:2233/baz"
+      ]
+    },
+    {
+      "n": 79,
+      "id": "CM 597",
+      "section": "Autolinks",
+      "expected": [
+        "p: [MAILTO:FOO@BAR.BAZ](\u003cMAILTO:FOO@BAR.BAZ\u003e)"
+      ],
+      "actual": [
+        "p: MAILTO:FOO@BAR.BAZ"
+      ]
+    },
+    {
+      "n": 80,
+      "id": "CM 598",
+      "section": "Autolinks",
+      "expected": [
+        "p: [a+b+c:d](\u003ca+b+c:d\u003e)"
+      ],
+      "actual": [
+        "p: a+b+c:d"
+      ]
+    },
+    {
+      "n": 81,
+      "id": "CM 599",
+      "section": "Autolinks",
+      "expected": [
+        "p: [made-up-scheme://foo,bar](\u003cmade-up-scheme://foo,bar\u003e)"
+      ],
+      "actual": [
+        "p: made-up-scheme://foo,bar"
+      ]
+    },
+    {
+      "n": 82,
+      "id": "CM 601",
+      "section": "Autolinks",
+      "expected": [
+        "p: [localhost:5001/foo](\u003clocalhost:5001/foo\u003e)"
+      ],
+      "actual": [
+        "p: localhost:5001/foo"
+      ]
+    },
+    {
+      "n": 83,
+      "id": "CM 602",
+      "section": "Autolinks",
+      "expected": [
+        "p: \u003chttps://foo.bar/baz bim\u003e"
+      ],
+      "actual": [
+        "p: \u003c[https://foo.bar/baz](\u003chttps://foo.bar/baz\u003e) bim\u003e"
+      ]
+    },
+    {
+      "n": 84,
+      "id": "CM 604",
+      "section": "Autolinks",
+      "expected": [
+        "p: [foo@bar.example.com](\u003cmailto:foo@bar.example.com\u003e)"
+      ],
+      "actual": [
+        "p: foo@bar.example.com"
+      ]
+    },
+    {
+      "n": 85,
+      "id": "CM 605",
+      "section": "Autolinks",
+      "expected": [
+        "p: [foo+special@Bar.baz-bar0.com](\u003cmailto:foo+special@Bar.baz-bar0.com\u003e)"
+      ],
+      "actual": [
+        "p: foo+special@Bar.baz-bar0.com"
+      ]
+    },
+    {
+      "n": 86,
+      "id": "CM 608",
+      "section": "Autolinks",
+      "expected": [
+        "p: \u003c https://foo.bar \u003e"
+      ],
+      "actual": [
+        "p: \u003c [https://foo.bar](\u003chttps://foo.bar\u003e) \u003e"
+      ]
+    },
+    {
+      "n": 87,
+      "id": "CM 611",
+      "section": "Autolinks",
+      "expected": [
+        "p: https://example.com"
+      ],
+      "actual": [
+        "p: [https://example.com](\u003chttps://example.com\u003e)"
+      ]
+    },
+    {
+      "n": 88,
+      "id": "CM 613",
+      "section": "Raw HTML",
+      "expected": [],
+      "actual": [
+        "p: \u003ca\u003e\u003cbab\u003e\u003cc2c\u003e"
+      ]
+    },
+    {
+      "n": 89,
+      "id": "CM 614",
+      "section": "Raw HTML",
+      "expected": [],
+      "actual": [
+        "p: \u003ca/\u003e\u003cb2/\u003e"
+      ]
+    },
+    {
+      "n": 90,
+      "id": "CM 615",
+      "section": "Raw HTML",
+      "expected": [],
+      "actual": [
+        "p: \u003ca /\u003e\u003cb2⏎data=\"foo\" \u003e"
+      ]
+    },
+    {
+      "n": 91,
+      "id": "CM 616",
+      "section": "Raw HTML",
+      "expected": [],
+      "actual": [
+        "p: \u003ca foo=\"bar\" bam = 'baz \u003cem\u003e\"\u003c/em\u003e'⏎_boolean zoop:33=zoop:33 /\u003e"
+      ]
+    },
+    {
+      "n": 92,
+      "id": "CM 617",
+      "section": "Raw HTML",
+      "expected": [
+        "p: Foo"
+      ],
+      "actual": [
+        "p: Foo \u003cresponsive-image src=\"foo.jpg\" /\u003e"
+      ]
+    },
+    {
+      "n": 93,
+      "id": "CM 623",
+      "section": "Raw HTML",
+      "expected": [],
+      "actual": [
+        "p: \u003c/a\u003e\u003c/foo \u003e"
+      ]
+    },
+    {
+      "n": 94,
+      "id": "CM 625",
+      "section": "Raw HTML",
+      "expected": [
+        "p: foo"
+      ],
+      "actual": [
+        "p: foo \u003c!-- this is a --⏎comment - with hyphens --\u003e"
+      ]
+    },
+    {
+      "n": 95,
+      "id": "CM 627",
+      "section": "Raw HTML",
+      "expected": [
+        "p: foo"
+      ],
+      "actual": [
+        "p: foo \u003c?php echo $a; ?\u003e"
+      ]
+    },
+    {
+      "n": 96,
+      "id": "CM 628",
+      "section": "Raw HTML",
+      "expected": [
+        "p: foo"
+      ],
+      "actual": [
+        "p: foo \u003c!ELEMENT br EMPTY\u003e"
+      ]
+    },
+    {
+      "n": 97,
+      "id": "CM 629",
+      "section": "Raw HTML",
+      "expected": [
+        "p: foo \u0026\u003c\\]\\]\u003e"
+      ],
+      "actual": [
+        "p: foo \u003c!\\[CDATA\\[\u003e\u0026\u003c\\]\\]\u003e"
+      ]
+    },
+    {
+      "n": 98,
+      "id": "CM 630",
+      "section": "Raw HTML",
+      "expected": [
+        "p: foo"
+      ],
+      "actual": [
+        "p: foo \u003ca href=\"\u0026ouml;\"\u003e"
+      ]
+    },
+    {
+      "n": 99,
+      "id": "CM 631",
+      "section": "Raw HTML",
+      "expected": [
+        "p: foo"
+      ],
+      "actual": [
+        "p: foo \u003ca href=\"\\\\\\*\"\u003e"
+      ]
+    },
+    {
+      "n": 100,
+      "id": "CM 642",
+      "section": "Hard line breaks",
+      "expected": [],
+      "actual": [
+        "p: \u003ca href=\"foo⏎bar\"\u003e"
+      ]
+    },
+    {
+      "n": 101,
+      "id": "CM 643",
+      "section": "Hard line breaks",
+      "expected": [],
+      "actual": [
+        "p: \u003ca href=\"foo\\\\⏎bar\"\u003e"
+      ]
+    },
+    {
+      "n": 102,
+      "id": "GFM 7",
+      "section": "Tabs",
+      "expected": [
+        "- code: \"  foo\""
+      ],
+      "actual": [
+        "-⏎ code: \"  foo\""
+      ]
+    },
+    {
+      "n": 103,
+      "id": "GFM 31",
+      "section": "Thematic breaks",
+      "expected": [
+        "- p: Foo",
+        "- hr"
+      ],
+      "actual": [
+        "- p: Foo",
+        "-⏎ hr"
+      ]
+    },
+    {
+      "n": 104,
+      "id": "GFM 118",
+      "section": "HTML blocks",
+      "expected": [
+        "td[l]: | `\\*\\*Hello\\*\\*,⏎world.` |"
+      ],
+      "actual": [
+        "p: \u003ctable\u003e\u003ctr\u003e\u003ctd\u003e⏎\u003cpre\u003e⏎\\*\\*Hello\\*\\*,",
+        "p: *world*.⏎\u003c/pre\u003e",
+        "p: \u003c/td\u003e\u003c/tr\u003e\u003c/table\u003e"
+      ]
+    },
+    {
+      "n": 105,
+      "id": "GFM 119",
+      "section": "HTML blocks",
+      "expected": [
+        "td[l]: | hi |",
+        "p: okay."
+      ],
+      "actual": [
+        "p: \u003ctable\u003e⏎\u003ctr\u003e⏎\u003ctd\u003e⏎hi⏎\u003c/td\u003e⏎\u003c/tr\u003e⏎\u003c/table\u003e",
+        "p: okay."
+      ]
+    },
+    {
+      "n": 106,
+      "id": "GFM 120",
+      "section": "HTML blocks",
+      "expected": [
+        "p: \\*hello\\*"
+      ],
+      "actual": [
+        "p: \u003cdiv\u003e⏎\\*hello\\*⏎\u003cfoo\u003e\u003ca\u003e"
+      ]
+    },
+    {
+      "n": 107,
+      "id": "GFM 121",
+      "section": "HTML blocks",
+      "expected": [
+        "p: \\*foo\\*"
+      ],
+      "actual": [
+        "p: \u003c/div\u003e⏎\\*foo\\*"
+      ]
+    },
+    {
+      "n": 108,
+      "id": "GFM 122",
+      "section": "HTML blocks",
+      "expected": [
+        "p: *Markdown*"
+      ],
+      "actual": [
+        "p: \u003cDIV CLASS=\"foo\"\u003e",
+        "p: *Markdown*",
+        "p: \u003c/DIV\u003e"
+      ]
+    },
+    {
+      "n": 109,
+      "id": "GFM 123",
+      "section": "HTML blocks",
+      "expected": [],
+      "actual": [
+        "p: \u003cdiv id=\"foo\"⏎class=\"bar\"\u003e⏎\u003c/div\u003e"
+      ]
+    },
+    {
+      "n": 110,
+      "id": "GFM 124",
+      "section": "HTML blocks",
+      "expected": [],
+      "actual": [
+        "p: \u003cdiv id=\"foo\" class=\"bar⏎baz\"\u003e⏎\u003c/div\u003e"
+      ]
+    },
+    {
+      "n": 111,
+      "id": "GFM 125",
+      "section": "HTML blocks",
+      "expected": [
+        "p: \\*foo\\*",
+        "p: *bar*"
+      ],
+      "actual": [
+        "p: \u003cdiv\u003e⏎\\*foo\\*",
+        "p: *bar*"
+      ]
+    },
+    {
+      "n": 112,
+      "id": "GFM 126",
+      "section": "HTML blocks",
+      "expected": [],
+      "actual": [
+        "p: \u003cdiv id=\"foo\"⏎\\*hi\\*"
+      ]
+    },
+    {
+      "n": 113,
+      "id": "GFM 127",
+      "section": "HTML blocks",
+      "expected": [],
+      "actual": [
+        "p: \u003cdiv class⏎foo"
+      ]
+    },
+    {
+      "n": 114,
+      "id": "GFM 128",
+      "section": "HTML blocks",
+      "expected": [],
+      "actual": [
+        "p: \u003cdiv \\*???-\u0026\u0026\u0026-\u003c---⏎\\*foo\\*"
+      ]
+    },
+    {
+      "n": 115,
+      "id": "GFM 129",
+      "section": "HTML blocks",
+      "expected": [
+        "p: [\\*foo\\*](\u003cbar\u003e)"
+      ],
+      "actual": [
+        "p: \u003cdiv\u003e\u003ca href=\"bar\"\u003e\\*foo\\*\u003c/a\u003e\u003c/div\u003e"
+      ]
+    },
+    {
+      "n": 116,
+      "id": "GFM 130",
+      "section": "HTML blocks",
+      "expected": [
+        "td[l]: | foo |"
+      ],
+      "actual": [
+        "p: \u003ctable\u003e\u003ctr\u003e\u003ctd\u003e⏎foo⏎\u003c/td\u003e\u003c/tr\u003e\u003c/table\u003e"
+      ]
+    },
+    {
+      "n": 117,
+      "id": "GFM 131",
+      "section": "HTML blocks",
+      "expected": [
+        "p: \\`\\`\\` c⏎int x = 33;⏎\\`\\`\\`"
+      ],
+      "actual": [
+        "p: \u003cdiv\u003e\u003c/div\u003e⏎\\`\\`\\` c⏎int x = 33;⏎\\`\\`\\`"
+      ]
+    },
+    {
+      "n": 118,
+      "id": "GFM 132",
+      "section": "HTML blocks",
+      "expected": [
+        "p: [\\*bar\\*](\u003cfoo\u003e)"
+      ],
+      "actual": [
+        "p: \u003ca href=\"foo\"\u003e⏎\\*bar\\*⏎\u003c/a\u003e"
+      ]
+    },
+    {
+      "n": 119,
+      "id": "GFM 133",
+      "section": "HTML blocks",
+      "expected": [
+        "p: \\*bar\\*"
+      ],
+      "actual": [
+        "p: \u003cWarning\u003e⏎\\*bar\\*⏎\u003c/Warning\u003e"
+      ]
+    },
+    {
+      "n": 120,
+      "id": "GFM 134",
+      "section": "HTML blocks",
+      "expected": [
+        "p: *\\*bar\\**"
+      ],
+      "actual": [
+        "p: \u003ci class=\"foo\"\u003e⏎\\*bar\\*⏎\u003c/i\u003e"
+      ]
+    },
+    {
+      "n": 121,
+      "id": "GFM 135",
+      "section": "HTML blocks",
+      "expected": [
+        "p: \\*bar\\*"
+      ],
+      "actual": [
+        "p: \u003c/ins\u003e⏎\\*bar\\*"
+      ]
+    },
+    {
+      "n": 122,
+      "id": "GFM 136",
+      "section": "HTML blocks",
+      "expected": [
+        "p: ~~\\*foo\\*~~"
+      ],
+      "actual": [
+        "p: \u003cdel\u003e⏎\\*foo\\*⏎\u003c/del\u003e"
+      ]
+    },
+    {
+      "n": 123,
+      "id": "GFM 137",
+      "section": "HTML blocks",
+      "expected": [
+        "p: ~~*foo*~~"
+      ],
+      "actual": [
+        "p: \u003cdel\u003e",
+        "p: *foo*",
+        "p: \u003c/del\u003e"
+      ]
+    },
+    {
+      "n": 124,
+      "id": "GFM 138",
+      "section": "HTML blocks",
+      "expected": [
+        "p: ~~*foo*~~"
+      ],
+      "actual": [
+        "p: \u003cdel\u003e*foo*\u003c/del\u003e"
+      ]
+    },
+    {
+      "n": 125,
+      "id": "GFM 139",
+      "section": "HTML blocks",
+      "expected": [
+        "code: \"\\nimport Text.HTML.TagSoup\\n\\nmain :: IO ()\\nmain = print $ parseTags tags\"",
+        "p: okay"
+      ],
+      "actual": [
+        "p: \u003cpre language=\"haskell\"\u003e\u003ccode\u003e⏎import Text.HTML.TagSoup",
+        "p: main :: IO ()⏎main = print $ parseTags tags⏎\u003c/code\u003e\u003c/pre\u003e",
+        "p: okay"
+      ]
+    },
+    {
+      "n": 126,
+      "id": "GFM 140",
+      "section": "HTML blocks",
+      "expected": [
+        "p: okay"
+      ],
+      "actual": [
+        "p: \u003cscript type=\"text/javascript\"\u003e⏎// JavaScript example",
+        "p: document.getElementById(\"demo\").innerHTML = \"Hello JavaScript!\";⏎\u003c/script\u003e",
+        "p: okay"
+      ]
+    },
+    {
+      "n": 127,
+      "id": "GFM 141",
+      "section": "HTML blocks",
+      "expected": [
+        "p: okay"
+      ],
+      "actual": [
+        "p: \u003cstyle⏎type=\"text/css\"\u003e⏎h1 {color:red;}",
+        "p: p {color:blue;}⏎\u003c/style\u003e",
+        "p: okay"
+      ]
+    },
+    {
+      "n": 128,
+      "id": "GFM 142",
+      "section": "HTML blocks",
+      "expected": [],
+      "actual": [
+        "p: \u003cstyle⏎type=\"text/css\"\u003e",
+        "p: foo"
+      ]
+    },
+    {
+      "n": 129,
+      "id": "GFM 143",
+      "section": "HTML blocks",
+      "expected": [
+        "\u003e p: foo",
+        "p: bar"
+      ],
+      "actual": [
+        "\u003e p: \u003cdiv\u003e⏎foo",
+        "p: bar"
+      ]
+    },
+    {
+      "n": 130,
+      "id": "GFM 144",
+      "section": "HTML blocks",
+      "expected": [
+        "- empty",
+        "- p: foo"
+      ],
+      "actual": [
+        "-⏎ p: \u003cdiv\u003e",
+        "- p: foo"
+      ]
+    },
+    {
+      "n": 131,
+      "id": "GFM 145",
+      "section": "HTML blocks",
+      "expected": [
+        "p: *foo*"
+      ],
+      "actual": [
+        "p: \u003cstyle\u003ep{color:red;}\u003c/style\u003e",
+        "p: *foo*"
+      ]
+    },
+    {
+      "n": 132,
+      "id": "GFM 147",
+      "section": "HTML blocks",
+      "expected": [
+        "p: 1. \\*bar\\*"
+      ],
+      "actual": [
+        "p: \u003cscript\u003e⏎foo⏎\u003c/script\u003e1. \\*bar\\*"
+      ]
+    },
+    {
+      "n": 133,
+      "id": "GFM 149",
+      "section": "HTML blocks",
+      "expected": [
+        "p: ';⏎?\u003e",
+        "p: okay"
+      ],
+      "actual": [
+        "p: \u003c?php",
+        "p: echo '\u003e';",
+        "p: ?\u003e",
+        "p: okay"
+      ]
+    },
+    {
+      "n": 134,
+      "id": "GFM 150",
+      "section": "HTML blocks",
+      "expected": [],
+      "actual": [
+        "p: \u003c!DOCTYPE html\u003e"
+      ]
+    },
+    {
+      "n": 135,
+      "id": "GFM 151",
+      "section": "HTML blocks",
+      "expected": [
+        "p: okay"
+      ],
+      "actual": [
+        "p: \u003c!\\[CDATA\\[⏎function matchwo(a,b)⏎{⏎if (a \u003c b \u0026\u0026 a \u003c 0) then {⏎return 1;",
+        "p: } else {",
+        "p: return 0;⏎}⏎}⏎\\]\\]\u003e",
+        "p: okay"
+      ]
+    },
+    {
+      "n": 136,
+      "id": "GFM 153",
+      "section": "HTML blocks",
+      "expected": [
+        "code: \"\u003cdiv\u003e\""
+      ],
+      "actual": [
+        "p: \u003cdiv\u003e",
+        "code: \"\u003cdiv\u003e\""
+      ]
+    },
+    {
+      "n": 137,
+      "id": "GFM 154",
+      "section": "HTML blocks",
+      "expected": [
+        "p: Foo",
+        "p: bar"
+      ],
+      "actual": [
+        "p: Foo",
+        "p: \u003cdiv\u003e⏎bar⏎\u003c/div\u003e"
+      ]
+    },
+    {
+      "n": 138,
+      "id": "GFM 155",
+      "section": "HTML blocks",
+      "expected": [
+        "p: bar",
+        "p: \\*foo\\*"
+      ],
+      "actual": [
+        "p: \u003cdiv\u003e⏎bar⏎\u003c/div\u003e⏎\\*foo\\*"
+      ]
+    },
+    {
+      "n": 139,
+      "id": "GFM 156",
+      "section": "HTML blocks",
+      "expected": [
+        "p: Foo⏎[baz](\u003cbar\u003e)"
+      ],
+      "actual": [
+        "p: Foo⏎\u003ca href=\"bar\"\u003e⏎baz"
+      ]
+    },
+    {
+      "n": 140,
+      "id": "GFM 157",
+      "section": "HTML blocks",
+      "expected": [
+        "p: *Emphasized* text."
+      ],
+      "actual": [
+        "p: \u003cdiv\u003e",
+        "p: *Emphasized* text.",
+        "p: \u003c/div\u003e"
+      ]
+    },
+    {
+      "n": 141,
+      "id": "GFM 158",
+      "section": "HTML blocks",
+      "expected": [
+        "p: \\*Emphasized\\* text."
+      ],
+      "actual": [
+        "p: \u003cdiv\u003e⏎\\*Emphasized\\* text.⏎\u003c/div\u003e"
+      ]
+    },
+    {
+      "n": 142,
+      "id": "GFM 159",
+      "section": "HTML blocks",
+      "expected": [
+        "td[l]: | Hi |"
+      ],
+      "actual": [
+        "p: \u003ctable\u003e",
+        "p: \u003ctr\u003e",
+        "p: \u003ctd\u003e⏎Hi⏎\u003c/td\u003e",
+        "p: \u003c/tr\u003e",
+        "p: \u003c/table\u003e"
+      ]
+    },
+    {
+      "n": 143,
+      "id": "GFM 160",
+      "section": "HTML blocks",
+      "expected": [
+        "code: \"\u003ctd\u003e\\n  Hi\\n\u003c/td\u003e\""
+      ],
+      "actual": [
+        "p: \u003ctable\u003e",
+        "p: \u003ctr\u003e",
+        "code: \"\u003ctd\u003e\\n  Hi\\n\u003c/td\u003e\"",
+        "p: \u003c/tr\u003e",
+        "p: \u003c/table\u003e"
+      ]
+    },
+    {
+      "n": 144,
+      "id": "GFM 170",
+      "section": "Link reference definitions",
+      "expected": [
+        "p: \\[foo\\]: (baz)",
+        "p: \\[foo\\]"
+      ],
+      "actual": [
+        "p: \\[foo\\]: \u003cbar\u003e(baz)",
+        "p: \\[foo\\]"
+      ]
+    },
+    {
+      "n": 145,
+      "id": "GFM 173",
+      "section": "Link reference definitions",
+      "expected": [
+        "p: [foo](\u003cfirst\u003e)"
+      ],
+      "actual": [
+        "p: [foo](\u003cfirst\u003e)",
+        "p: \\[foo\\]: second"
+      ]
+    },
+    {
+      "n": 146,
+      "id": "GFM 176",
+      "section": "Link reference definitions",
+      "expected": [],
+      "actual": [
+        "p: \\[foo\\]: /url"
+      ]
+    },
+    {
+      "n": 147,
+      "id": "GFM 177",
+      "section": "Link reference definitions",
+      "expected": [
+        "p: bar"
+      ],
+      "actual": [
+        "p: \\[⏎foo⏎\\]: /url",
+        "p: bar"
+      ]
+    },
+    {
+      "n": 148,
+      "id": "GFM 179",
+      "section": "Link reference definitions",
+      "expected": [
+        "p: \"title\" ok"
+      ],
+      "actual": [
+        "p: \\[foo\\]: /url",
+        "p: \"title\" ok"
+      ]
+    },
+    {
+      "n": 149,
+      "id": "GFM 188",
+      "section": "Link reference definitions",
+      "expected": [],
+      "actual": [
+        "p: \\[foo\\]: /url"
+      ]
+    },
+    {
+      "n": 150,
+      "id": "GFM 251",
+      "section": "List items",
+      "expected": [
+        "1. code: \"indented code\"",
+        "· p: paragraph",
+        "· code: \"more code\""
+      ],
+      "actual": [
+        "1.⏎ code: \"indented code\"",
+        "· p: paragraph",
+        "· code: \"more code\""
+      ]
+    },
+    {
+      "n": 151,
+      "id": "GFM 252",
+      "section": "List items",
+      "expected": [
+        "1. code: \" indented code\"",
+        "· p: paragraph",
+        "· code: \"more code\""
+      ],
+      "actual": [
+        "1.⏎ code: \" indented code\"",
+        "· p: paragraph",
+        "· code: \"more code\""
+      ]
+    },
+    {
+      "n": 152,
+      "id": "GFM 256",
+      "section": "List items",
+      "expected": [
+        "- p: foo",
+        "- code: \"bar\"",
+        "- code: \"baz\""
+      ],
+      "actual": [
+        "- p: foo",
+        "-⏎ code: \"bar\"",
+        "-⏎ code: \"baz\""
+      ]
+    },
+    {
+      "n": 153,
+      "id": "GFM 297",
+      "section": "Lists",
+      "expected": [
+        "- p: a",
+        "- p: b",
+        "- p: d"
+      ],
+      "actual": [
+        "- p: a",
+        "- p: b",
+        "· p: \\[ref\\]: /url",
+        "- p: d"
+      ]
+    },
+    {
+      "n": 154,
+      "id": "GFM 298",
+      "section": "Lists",
+      "expected": [
+        "- p: a",
+        "- code: \"b\\n\\n\"",
+        "- p: c"
+      ],
+      "actual": [
+        "- p: a",
+        "-⏎ code: \"b\\n\\n\"",
+        "- p: c"
+      ]
+    },
+    {
+      "n": 155,
+      "id": "GFM 304",
+      "section": "Lists",
+      "expected": [
+        "1. code: \"foo\"",
+        "· p: bar"
+      ],
+      "actual": [
+        "1.⏎ code: \"foo\"",
+        "· p: bar"
+      ]
+    },
+    {
+      "n": 156,
+      "id": "GFM 317",
+      "section": "Backslash escapes",
+      "expected": [],
+      "actual": [
+        "p: \u003ca href=\"/bar\\\\/)\"\u003e"
+      ]
+    },
+    {
+      "n": 157,
+      "id": "GFM 327",
+      "section": "Entity and numeric character references",
+      "expected": [],
+      "actual": [
+        "p: \u003ca href=\"\u0026ouml;\u0026ouml;.html\"\u003e"
+      ]
+    },
+    {
+      "n": 158,
+      "id": "GFM 354",
+      "section": "Code spans",
+      "expected": [
+        "p: [\\`](\u003c%60\u003e)"
+      ],
+      "actual": [
+        "p: \u003ca href=\"\\`\"\u003e\\`"
+      ]
+    },
+    {
+      "n": 159,
+      "id": "GFM 484",
+      "section": "Emphasis and strong emphasis",
+      "expected": [
+        "p: \\*![](\u003cfoo\u003e)"
+      ],
+      "actual": [
+        "p: \\*\u003cimg src=\"foo\" title=\"\\*\"/\u003e"
+      ]
+    },
+    {
+      "n": 160,
+      "id": "GFM 485",
+      "section": "Emphasis and strong emphasis",
+      "expected": [
+        "p: \\*\\*"
+      ],
+      "actual": [
+        "p: \\*\\*\u003ca href=\"\\*\\*\"\u003e"
+      ]
+    },
+    {
+      "n": 161,
+      "id": "GFM 486",
+      "section": "Emphasis and strong emphasis",
+      "expected": [
+        "p: __"
+      ],
+      "actual": [
+        "p: __\u003ca href=\"__\"\u003e"
+      ]
+    },
+    {
+      "n": 162,
+      "id": "GFM 501",
+      "section": "Links",
+      "expected": [
+        "p: \\[link\\]()"
+      ],
+      "actual": [
+        "p: \\[link\\](\u003cfoo⏎bar\u003e)"
+      ]
+    },
+    {
+      "n": 163,
+      "id": "GFM 504",
+      "section": "Links",
+      "expected": [
+        "p: \\[a\\](\u003cb)c⏎\\[a\\](\u003cb)c\u003e⏎\\[a\\](**c)**"
+      ],
+      "actual": [
+        "p: \\[a\\](\u003cb)c⏎\\[a\\](\u003cb)c\u003e⏎\\[a\\](\u003cb\u003ec)"
+      ]
+    },
+    {
+      "n": 164,
+      "id": "GFM 526",
+      "section": "Links",
+      "expected": [
+        "p: [![moon](\u003cmoon.jpg\u003e)](\u003c/uri\u003e)"
+      ],
+      "actual": [
+        "p: [▣ moon](\u003c/uri\u003e)"
+      ]
+    },
+    {
+      "n": 165,
+      "id": "GFM 533",
+      "section": "Links",
+      "expected": [
+        "p: \\[foo"
+      ],
+      "actual": [
+        "p: \\[foo \u003cbar attr=\"\\](baz)\"\u003e"
+      ]
+    },
+    {
+      "n": 166,
+      "id": "GFM 540",
+      "section": "Links",
+      "expected": [
+        "p: [![moon](\u003cmoon.jpg\u003e)](\u003c/uri\u003e)"
+      ],
+      "actual": [
+        "p: [▣ moon](\u003c/uri\u003e)"
+      ]
+    },
+    {
+      "n": 167,
+      "id": "GFM 545",
+      "section": "Links",
+      "expected": [
+        "p: \\[foo"
+      ],
+      "actual": [
+        "p: \\[foo \u003cbar attr=\"\\]\\[ref\\]\"\u003e",
+        "p: \\[ref\\]: /uri"
+      ]
+    },
+    {
+      "n": 168,
+      "id": "GFM 546",
+      "section": "Links",
+      "expected": [
+        "p: \\[foo`\\]\\[ref\\]`"
+      ],
+      "actual": [
+        "p: \\[foo`\\]\\[ref\\]`",
+        "p: \\[ref\\]: /uri"
+      ]
+    },
+    {
+      "n": 169,
+      "id": "GFM 547",
+      "section": "Links",
+      "expected": [
+        "p: \\[foo[http://example.com/?search=\\]\\[ref\\]](\u003chttp://example.com/?search=%5D%5Bref%5D\u003e)"
+      ],
+      "actual": [
+        "p: \\[foo[http://example.com/?search=\\]\\[ref\\]](\u003chttp://example.com/?search=%5D%5Bref%5D\u003e)",
+        "p: \\[ref\\]: /uri"
+      ]
+    },
+    {
+      "n": 170,
+      "id": "GFM 553",
+      "section": "Links",
+      "expected": [
+        "p: [bar](\u003c/url1\u003e)"
+      ],
+      "actual": [
+        "p: \\[foo\\]: /url2",
+        "p: [bar](\u003c/url1\u003e)"
+      ]
+    },
+    {
+      "n": 171,
+      "id": "GFM 554",
+      "section": "Links",
+      "expected": [
+        "p: \\[bar\\]\\[foo!\\]"
+      ],
+      "actual": [
+        "p: \\[bar\\]\\[foo!\\]",
+        "p: \\[foo!\\]: /url"
+      ]
+    },
+    {
+      "n": 172,
+      "id": "GFM 572",
+      "section": "Links",
+      "expected": [
+        "p: \\[foo\\]"
+      ],
+      "actual": [
+        "p: \\[foo\\]",
+        "p: \\[foo\\]: /url \"title\""
+      ]
+    },
+    {
+      "n": 173,
+      "id": "GFM 574",
+      "section": "Links",
+      "expected": [
+        "p: [foo](\u003c/url2\u003e)"
+      ],
+      "actual": [
+        "p: [foo](\u003c/url2\u003e)",
+        "p: \\[foo\\]: /url1"
+      ]
+    },
+    {
+      "n": 174,
+      "id": "GFM 576",
+      "section": "Links",
+      "expected": [
+        "p: [foo](\u003c(empty)\u003e)"
+      ],
+      "actual": [
+        "p: [foo](\u003c(empty)\u003e)",
+        "p: \\[foo\\]: /url1"
+      ]
+    },
+    {
+      "n": 175,
+      "id": "GFM 580",
+      "section": "Links",
+      "expected": [
+        "p: \\[foo\\][bar](\u003c/url1\u003e)"
+      ],
+      "actual": [
+        "p: \\[foo\\][bar](\u003c/url1\u003e)",
+        "p: \\[foo\\]: /url2"
+      ]
+    },
+    {
+      "n": 176,
+      "id": "GFM 590",
+      "section": "Images",
+      "expected": [
+        "p: ![](\u003c/url\u003e)"
+      ],
+      "actual": [
+        "p: ![Image](\u003c/url\u003e)"
+      ]
+    },
+    {
+      "n": 177,
+      "id": "GFM 601",
+      "section": "Images",
+      "expected": [
+        "p: !\\[foo\\]"
+      ],
+      "actual": [
+        "p: !\\[foo\\]",
+        "p: \\[foo\\]: /url \"title\""
+      ]
+    },
+    {
+      "n": 178,
+      "id": "GFM 605",
+      "section": "Autolinks",
+      "expected": [
+        "p: [irc://foo.bar:2233/baz](\u003circ://foo.bar:2233/baz\u003e)"
+      ],
+      "actual": [
+        "p: irc://foo.bar:2233/baz"
+      ]
+    },
+    {
+      "n": 179,
+      "id": "GFM 606",
+      "section": "Autolinks",
+      "expected": [
+        "p: [MAILTO:FOO@BAR.BAZ](\u003cMAILTO:FOO@BAR.BAZ\u003e)"
+      ],
+      "actual": [
+        "p: MAILTO:FOO@BAR.BAZ"
+      ]
+    },
+    {
+      "n": 180,
+      "id": "GFM 607",
+      "section": "Autolinks",
+      "expected": [
+        "p: [a+b+c:d](\u003ca+b+c:d\u003e)"
+      ],
+      "actual": [
+        "p: a+b+c:d"
+      ]
+    },
+    {
+      "n": 181,
+      "id": "GFM 608",
+      "section": "Autolinks",
+      "expected": [
+        "p: [made-up-scheme://foo,bar](\u003cmade-up-scheme://foo,bar\u003e)"
+      ],
+      "actual": [
+        "p: made-up-scheme://foo,bar"
+      ]
+    },
+    {
+      "n": 182,
+      "id": "GFM 610",
+      "section": "Autolinks",
+      "expected": [
+        "p: [localhost:5001/foo](\u003clocalhost:5001/foo\u003e)"
+      ],
+      "actual": [
+        "p: localhost:5001/foo"
+      ]
+    },
+    {
+      "n": 183,
+      "id": "GFM 611",
+      "section": "Autolinks",
+      "expected": [
+        "p: \u003chttp://foo.bar/baz bim\u003e"
+      ],
+      "actual": [
+        "p: \u003c[http://foo.bar/baz](\u003chttp://foo.bar/baz\u003e) bim\u003e"
+      ]
+    },
+    {
+      "n": 184,
+      "id": "GFM 613",
+      "section": "Autolinks",
+      "expected": [
+        "p: [foo@bar.example.com](\u003cmailto:foo@bar.example.com\u003e)"
+      ],
+      "actual": [
+        "p: foo@bar.example.com"
+      ]
+    },
+    {
+      "n": 185,
+      "id": "GFM 614",
+      "section": "Autolinks",
+      "expected": [
+        "p: [foo+special@Bar.baz-bar0.com](\u003cmailto:foo+special@Bar.baz-bar0.com\u003e)"
+      ],
+      "actual": [
+        "p: foo+special@Bar.baz-bar0.com"
+      ]
+    },
+    {
+      "n": 186,
+      "id": "GFM 617",
+      "section": "Autolinks",
+      "expected": [
+        "p: \u003c http://foo.bar \u003e"
+      ],
+      "actual": [
+        "p: \u003c [http://foo.bar](\u003chttp://foo.bar\u003e) \u003e"
+      ]
+    },
+    {
+      "n": 187,
+      "id": "GFM 620",
+      "section": "Autolinks",
+      "expected": [
+        "p: http://example.com"
+      ],
+      "actual": [
+        "p: [http://example.com](\u003chttp://example.com\u003e)"
+      ]
+    },
+    {
+      "n": 188,
+      "id": "GFM 622",
+      "section": "Autolinks (extension)",
+      "expected": [
+        "p: [www.commonmark.org](\u003chttp://www.commonmark.org\u003e)"
+      ],
+      "actual": [
+        "p: www.commonmark.org"
+      ]
+    },
+    {
+      "n": 189,
+      "id": "GFM 623",
+      "section": "Autolinks (extension)",
+      "expected": [
+        "p: Visit [www.commonmark.org/help](\u003chttp://www.commonmark.org/help\u003e) for more information."
+      ],
+      "actual": [
+        "p: Visit www.commonmark.org/help for more information."
+      ]
+    },
+    {
+      "n": 190,
+      "id": "GFM 624",
+      "section": "Autolinks (extension)",
+      "expected": [
+        "p: Visit [www.commonmark.org](\u003chttp://www.commonmark.org\u003e).",
+        "p: Visit [www.commonmark.org/a.b](\u003chttp://www.commonmark.org/a.b\u003e)."
+      ],
+      "actual": [
+        "p: Visit www.commonmark.org.",
+        "p: Visit www.commonmark.org/a.b."
+      ]
+    },
+    {
+      "n": 191,
+      "id": "GFM 625",
+      "section": "Autolinks (extension)",
+      "expected": [
+        "p: [www.google.com/search?q=Markup+(business)](\u003chttp://www.google.com/search?q=Markup+(business)\u003e)",
+        "p: [www.google.com/search?q=Markup+(business)](\u003chttp://www.google.com/search?q=Markup+(business)\u003e)))",
+        "p: ([www.google.com/search?q=Markup+(business)](\u003chttp://www.google.com/search?q=Markup+(business)\u003e))",
+        "p: ([www.google.com/search?q=Markup+(business)](\u003chttp://www.google.com/search?q=Markup+(business)\u003e)"
+      ],
+      "actual": [
+        "p: www.google.com/search?q=Markup+(business)",
+        "p: www.google.com/search?q=Markup+(business)))",
+        "p: (www.google.com/search?q=Markup+(business))",
+        "p: (www.google.com/search?q=Markup+(business)"
+      ]
+    },
+    {
+      "n": 192,
+      "id": "GFM 626",
+      "section": "Autolinks (extension)",
+      "expected": [
+        "p: [www.google.com/search?q=(business))+ok](\u003chttp://www.google.com/search?q=(business))+ok\u003e)"
+      ],
+      "actual": [
+        "p: www.google.com/search?q=(business))+ok"
+      ]
+    },
+    {
+      "n": 193,
+      "id": "GFM 627",
+      "section": "Autolinks (extension)",
+      "expected": [
+        "p: [www.google.com/search?q=commonmark\u0026hl=en](\u003chttp://www.google.com/search?q=commonmark\u0026hl=en\u003e)",
+        "p: [www.google.com/search?q=commonmark](\u003chttp://www.google.com/search?q=commonmark\u003e)\u0026hl;"
+      ],
+      "actual": [
+        "p: www.google.com/search?q=commonmark\u0026hl=en",
+        "p: www.google.com/search?q=commonmark\u0026hl;"
+      ]
+    },
+    {
+      "n": 194,
+      "id": "GFM 628",
+      "section": "Autolinks (extension)",
+      "expected": [
+        "p: [www.commonmark.org/he](\u003chttp://www.commonmark.org/he\u003e)\u003clp"
+      ],
+      "actual": [
+        "p: www.commonmark.org/he\u003clp"
+      ]
+    },
+    {
+      "n": 195,
+      "id": "GFM 630",
+      "section": "Autolinks (extension)",
+      "expected": [
+        "p: [foo@bar.baz](\u003cmailto:foo@bar.baz\u003e)"
+      ],
+      "actual": [
+        "p: foo@bar.baz"
+      ]
+    },
+    {
+      "n": 196,
+      "id": "GFM 631",
+      "section": "Autolinks (extension)",
+      "expected": [
+        "p: hello@mail+xyz.example isn't valid, but [hello+xyz@mail.example](\u003cmailto:hello+xyz@mail.example\u003e) is."
+      ],
+      "actual": [
+        "p: hello@mail+xyz.example isn't valid, but hello+xyz@mail.example is."
+      ]
+    },
+    {
+      "n": 197,
+      "id": "GFM 632",
+      "section": "Autolinks (extension)",
+      "expected": [
+        "p: [a.b-c_d@a.b](\u003cmailto:a.b-c_d@a.b\u003e)",
+        "p: [a.b-c_d@a.b](\u003cmailto:a.b-c_d@a.b\u003e).",
+        "p: a.b-c_d@a.b-",
+        "p: a.b-c_d@a.b_"
+      ],
+      "actual": [
+        "p: a.b-c_d@a.b",
+        "p: a.b-c_d@a.b.",
+        "p: a.b-c_d@a.b-",
+        "p: a.b-c_d@a.b_"
+      ]
+    },
+    {
+      "n": 198,
+      "id": "GFM 633",
+      "section": "Autolinks (extension)",
+      "expected": [
+        "p: [mailto:foo@bar.baz](\u003cmailto:foo@bar.baz\u003e)",
+        "p: [mailto:a.b-c_d@a.b](\u003cmailto:a.b-c_d@a.b\u003e)",
+        "p: [mailto:a.b-c_d@a.b](\u003cmailto:a.b-c_d@a.b\u003e).",
+        "p: [mailto:a.b-c_d@a.b](\u003cmailto:a.b-c_d@a.b\u003e)/",
+        "p: mailto:a.b-c_d@a.b-",
+        "p: mailto:a.b-c_d@a.b_",
+        "p: [xmpp:foo@bar.baz](\u003cxmpp:foo@bar.baz\u003e)",
+        "p: [xmpp:foo@bar.baz](\u003cxmpp:foo@bar.baz\u003e)."
+      ],
+      "actual": [
+        "p: mailto:foo@bar.baz",
+        "p: mailto:a.b-c_d@a.b",
+        "p: mailto:a.b-c_d@a.b.",
+        "p: mailto:a.b-c_d@a.b/",
+        "p: mailto:a.b-c_d@a.b-",
+        "p: mailto:a.b-c_d@a.b_",
+        "p: xmpp:foo@bar.baz",
+        "p: xmpp:foo@bar.baz."
+      ]
+    },
+    {
+      "n": 199,
+      "id": "GFM 634",
+      "section": "Autolinks (extension)",
+      "expected": [
+        "p: [xmpp:foo@bar.baz/txt](\u003cxmpp:foo@bar.baz/txt\u003e)",
+        "p: [xmpp:foo@bar.baz/txt@bin](\u003cxmpp:foo@bar.baz/txt@bin\u003e)",
+        "p: [xmpp:foo@bar.baz/txt@bin.com](\u003cxmpp:foo@bar.baz/txt@bin.com\u003e)"
+      ],
+      "actual": [
+        "p: xmpp:foo@bar.baz/txt",
+        "p: xmpp:foo@bar.baz/txt@bin",
+        "p: xmpp:foo@bar.baz/txt@bin.com"
+      ]
+    },
+    {
+      "n": 200,
+      "id": "GFM 635",
+      "section": "Autolinks (extension)",
+      "expected": [
+        "p: [xmpp:foo@bar.baz/txt](\u003cxmpp:foo@bar.baz/txt\u003e)/bin"
+      ],
+      "actual": [
+        "p: xmpp:foo@bar.baz/txt/bin"
+      ]
+    },
+    {
+      "n": 201,
+      "id": "GFM 636",
+      "section": "Raw HTML",
+      "expected": [],
+      "actual": [
+        "p: \u003ca\u003e\u003cbab\u003e\u003cc2c\u003e"
+      ]
+    },
+    {
+      "n": 202,
+      "id": "GFM 637",
+      "section": "Raw HTML",
+      "expected": [],
+      "actual": [
+        "p: \u003ca/\u003e\u003cb2/\u003e"
+      ]
+    },
+    {
+      "n": 203,
+      "id": "GFM 638",
+      "section": "Raw HTML",
+      "expected": [],
+      "actual": [
+        "p: \u003ca /\u003e\u003cb2⏎data=\"foo\" \u003e"
+      ]
+    },
+    {
+      "n": 204,
+      "id": "GFM 639",
+      "section": "Raw HTML",
+      "expected": [],
+      "actual": [
+        "p: \u003ca foo=\"bar\" bam = 'baz \u003cem\u003e\"\u003c/em\u003e'⏎_boolean zoop:33=zoop:33 /\u003e"
+      ]
+    },
+    {
+      "n": 205,
+      "id": "GFM 640",
+      "section": "Raw HTML",
+      "expected": [
+        "p: Foo"
+      ],
+      "actual": [
+        "p: Foo \u003cresponsive-image src=\"foo.jpg\" /\u003e"
+      ]
+    },
+    {
+      "n": 206,
+      "id": "GFM 646",
+      "section": "Raw HTML",
+      "expected": [],
+      "actual": [
+        "p: \u003c/a\u003e\u003c/foo \u003e"
+      ]
+    },
+    {
+      "n": 207,
+      "id": "GFM 648",
+      "section": "Raw HTML",
+      "expected": [
+        "p: foo"
+      ],
+      "actual": [
+        "p: foo \u003c!-- this is a⏎comment - with hyphen --\u003e"
+      ]
+    },
+    {
+      "n": 208,
+      "id": "GFM 649",
+      "section": "Raw HTML",
+      "expected": [
+        "p: foo \u003c!-- not a comment -- two hyphens --\u003e"
+      ],
+      "actual": [
+        "p: foo"
+      ]
+    },
+    {
+      "n": 209,
+      "id": "GFM 650",
+      "section": "Raw HTML",
+      "expected": [
+        "p: foo \u003c!--\u003e foo --\u003e",
+        "p: foo \u003c!-- foo---\u003e"
+      ],
+      "actual": [
+        "p: foo foo --\u003e",
+        "p: foo"
+      ]
+    },
+    {
+      "n": 210,
+      "id": "GFM 651",
+      "section": "Raw HTML",
+      "expected": [
+        "p: foo"
+      ],
+      "actual": [
+        "p: foo \u003c?php echo $a; ?\u003e"
+      ]
+    },
+    {
+      "n": 211,
+      "id": "GFM 652",
+      "section": "Raw HTML",
+      "expected": [
+        "p: foo"
+      ],
+      "actual": [
+        "p: foo \u003c!ELEMENT br EMPTY\u003e"
+      ]
+    },
+    {
+      "n": 212,
+      "id": "GFM 653",
+      "section": "Raw HTML",
+      "expected": [
+        "p: foo \u0026\u003c\\]\\]\u003e"
+      ],
+      "actual": [
+        "p: foo \u003c!\\[CDATA\\[\u003e\u0026\u003c\\]\\]\u003e"
+      ]
+    },
+    {
+      "n": 213,
+      "id": "GFM 654",
+      "section": "Raw HTML",
+      "expected": [
+        "p: foo"
+      ],
+      "actual": [
+        "p: foo \u003ca href=\"\u0026ouml;\"\u003e"
+      ]
+    },
+    {
+      "n": 214,
+      "id": "GFM 655",
+      "section": "Raw HTML",
+      "expected": [
+        "p: foo"
+      ],
+      "actual": [
+        "p: foo \u003ca href=\"\\\\\\*\"\u003e"
+      ]
+    },
+    {
+      "n": 215,
+      "id": "GFM 657",
+      "section": "Disallowed Raw HTML (extension)",
+      "expected": [
+        "p: **\u003ctitle\u003e \u003cstyle\u003e**",
+        "\u003e p: ***\u003cxmp\u003e is disallowed. \u003cXMP\u003e is also disallowed.***"
+      ],
+      "actual": [
+        "p: \u003cstrong\u003e \u003ctitle\u003e \u003cstyle\u003e \u003cem\u003e",
+        "p: \u003cblockquote\u003e⏎\u003cxmp\u003e is disallowed. \u003cXMP\u003e is also disallowed.⏎\u003c/blockquote\u003e"
+      ]
+    },
+    {
+      "n": 216,
+      "id": "GFM 667",
+      "section": "Hard line breaks",
+      "expected": [],
+      "actual": [
+        "p: \u003ca href=\"foo⏎bar\"\u003e"
+      ]
+    },
+    {
+      "n": 217,
+      "id": "GFM 668",
+      "section": "Hard line breaks",
+      "expected": [],
+      "actual": [
+        "p: \u003ca href=\"foo\\\\⏎bar\"\u003e"
+      ]
+    }
+  ]
+}

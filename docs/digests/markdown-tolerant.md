@@ -109,7 +109,8 @@ indentation changes that preserve the highlighted text and code rows. [2](#sourc
 
 [FACT] `tolerant_test.go` covers each rule, the corpus cases in
 `testdata/tolerant` (reviewed after-text), Copy and Quote mapping and
-`FuzzTolerantMarkdown`, whose seeds run in every test run.
+`FuzzTolerantMarkdown`, whose seeds run in every test run. Conformance with
+the published specs is in [Markdown conformance](markdown-conformance.md).
 [6](#source-6)
 
 ## Sources
@@ -117,7 +118,7 @@ indentation changes that preserve the highlighted text and code rows. [2](#sourc
 1. <a id="source-1"></a> [gm.go](../../internal/markdownview/gm.go#L61) — `newGMParser` (with `lazyContinuation`), `gmRecord`, the `gm…Parser` wrappers, `gmTableTransformer`, `gmCodeBlockParser`, `gmCellParagraph`, `gmBoundaryParser`, `gmDepthParser`; go.mod pins v2.1.17.
 2. <a id="source-2"></a> [gm_walk.go](../../internal/markdownview/gm_walk.go#L113) — `gmParseLines`, `gap` (L190), `prefix` (L568), `prose` (L716), `markerLine` (L947), `definition` (L967), `hideUsedDefinitions` (L1093), `keepDefinitionMarker` (L1135), `html` (L1376), `table` (L1481), `dropTag` (L1574).
 3. <a id="source-3"></a> [Inline walk](../../internal/markdownview/gm_walk.go#L1851) — `node`, `text`, `cleanDecoded` (L2032), `code`, `link`, `withLink`, `picture`, `autolink`.
-4. <a id="source-4"></a> [Boundary and table-end tests](../../internal/markdownview/tolerant_test.go#L279) — `TestIndentedCode` ("a | b\n---|---\n    x"; "> q\n    x" continues lazily), `TestSetextHeadings` (an empty list item, CommonMark 0.31.2 example 280); table_end_test.go `TestTableEndsOnlyAtABlankLineOrAnotherBlock`, `TestIndentedCodeUnderTable`.
+4. <a id="source-4"></a> [Boundary and table-end tests](../../internal/markdownview/tolerant_test.go#L279) — `TestIndentedCode` ("a | b\n---|---\n    x"; "> q\n    x" continues lazily), `TestSetextHeadings` (an empty list item, CommonMark 0.31.2 example 280); table_end_test.go `TestTableEndsOnlyAtABlankLineOrAnotherBlock`, `TestIndentedCodeUnderTable`; lazy continuation matches CM 93, 232, 233, 238, 247, 250, 251 and 290–293 and GFM 63, 210, 211, 216, 225, 228, 229 and 268–271 in conformance_test.go `TestConformance`.
 5. <a id="source-5"></a> [Table rows](../../internal/markdownview/body.go#L1296) — `TableRow`, `tableSeparators`, `TableCells`, `TableBodyCells`, `TableAlign`; gm.go `gmTableTransformer`.
 6. <a id="source-6"></a> [tolerant_test.go](../../internal/markdownview/tolerant_test.go#L1) — rule, corpus, mapping and fuzz tests; `TestInlineTags` decodes `&amp;` once; chatui markdown_parity_test.go (an `<html>` block runs to the blank line).
 7. <a id="source-7"></a> [Inline tags](../../internal/markdownview/gm_walk.go#L1757) — `tagStyled`, `tagPairs` (L1802), `bareTag`, `rawHTML`; html_inline.go `pairTags`, `stripTags`.

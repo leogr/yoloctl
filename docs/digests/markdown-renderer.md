@@ -25,7 +25,7 @@ styled spans and source maps move with them. Tables retain 32-column,
 512-body-row and aligned-text budgets; layout defaults to the 16,384-row bound and
 its existing notice. `LayoutOptions.UnlimitedRows` lets the file view render
 its complete admitted document; chat leaves that option unset. Code-card copy intents retain block source bytes. These
-are the display limits.
+are the display limits; see [conformance](markdown-conformance.md) for the recorded spec differences.
 [2](#source-2) [4](#source-4) [5](#source-5)
 
 [FACT] Styled run boundaries survive in the composed cells. Measuring a
